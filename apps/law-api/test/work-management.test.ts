@@ -33,6 +33,11 @@ describe('work management schema and contracts', () => {
     assert.equal(isLawWorkItem(validItem), true);
     assert.equal(isLawTaskWorkItem(validItem), true);
     for (const level of [0, 1, 2, 3, 4, 5]) assert.equal(isWorkItemConfidentialityLevel(level), true);
+    const missingTypeCode: Record<string, unknown> = { ...validItem };
+    delete missingTypeCode.typeCode;
+    assert.equal(isLawWorkItem(missingTypeCode), false);
+    assert.equal(isLawWorkItem({ ...validItem, typeCode: null }), false);
+    assert.equal(isLawWorkItem({ ...validItem, typeCode: ['task'] }), false);
     assert.equal(isLawWorkItem({ ...validItem, confidentialityLevel: 6 }), false);
     assert.equal(isLawWorkItem({ ...validItem, unitId: '' }), false);
     assert.equal(isLawWorkItem({ ...validItem, assignee: { subject: 'synthetic-user-a' } }), false);

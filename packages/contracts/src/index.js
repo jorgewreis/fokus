@@ -117,7 +117,7 @@ export const isLawWorkItem = (value) => {
   if (Object.keys(value).some((key) => !allowedKeys.has(key))) return false;
   if (!['organizationId', 'unitId', 'spaceId', 'id', 'typeId', 'workflowId', 'stageId']
     .every((key) => nonEmptyString(value[key], 64))) return false;
-  if (!/^[a-z][a-z0-9_-]{0,63}$/.test(value.typeCode)) return false;
+  if (typeof value.typeCode !== 'string' || !/^[a-z][a-z0-9_-]{0,63}$/.test(value.typeCode)) return false;
   if (!nonEmptyString(value.title, 500) || !isWorkItemConfidentialityLevel(value.confidentialityLevel)) return false;
   if (value.parentId !== undefined && value.parentId !== null && !nonEmptyString(value.parentId, 64)) return false;
   if (value.assignee !== null && (!isRecord(value.assignee)
