@@ -35,7 +35,11 @@ export async function GET(request: NextRequest) {
     if (!tokenResponse.ok) throw new Error();
     const tokens = await tokenResponse.json() as { id_token?: string };
     if (!tokens.id_token) throw new Error();
-    await createCloudOidcVerifier({ issuer: config.issuer, audience: config.clientId }).verify(tokens.id_token, nonce);
+    await createCloudOidcVerifier({
+      issuer: config.issuer,
+      audience: config.clientId,
+      allowLoopbackHttp: process.env.NODE_ENV !== 'production',
+    }).verify(tokens.id_token, nonce);
     const exchange = await fetch(new URL('/auth/exchange', config.apiUrl), {
       method: 'POST', cache: 'no-store', redirect: 'error',
       headers: { 'content-type': 'application/json', accept: 'application/json' },

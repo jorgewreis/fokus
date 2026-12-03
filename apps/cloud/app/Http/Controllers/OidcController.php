@@ -80,7 +80,7 @@ class OidcController extends Controller
             $enrollment = '<h1>Confirme sua identidade</h1><p>Digite novamente sua senha e o código do aplicativo autenticador.</p>';
         }
 
-        return $this->privateHtml('<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Verificação Fokus Cloud</title>'.$enrollment.'<form method="post" action="/oauth/authorize/verify"><input type="hidden" name="_token" value="'.e(csrf_token()).'"><label>Senha <input name="password" type="password" autocomplete="current-password" required></label><label>Código autenticador ou de recuperação <input name="code" autocomplete="one-time-code" required></label><button>Confirmar e continuar</button></form></html>');
+        return $this->verificationPage($enrollment);
     }
 
     public function verifyTotp(Request $request): Response
@@ -130,6 +130,11 @@ class OidcController extends Controller
         $codes = $request->session()->pull('oidc_recovery_codes_display');
         $auth = $request->session()->pull('oidc_authorization_request');
         abort_unless(is_array($codes) && is_array($auth), 400);
+        if (now()->timestamp - (int) $request->session()->get('oidc_authenticated_at', 0) > 45) {
+            $request->session()->put('oidc_authorization_request', $auth);
+
+            return $this->verificationPage('<h1>Confirme sua identidade novamente</h1><p>Como demorou para guardar os códigos, confirme senha e MFA para continuar.</p>');
+        }
 
         return $this->issueCode($auth, Auth::guard('web')->user());
     }
@@ -197,6 +202,11 @@ class OidcController extends Controller
     private function privateHtml(string $html): Response
     {
         return response($html)->header('Cache-Control', 'no-store, private')->header('Referrer-Policy', 'no-referrer')->header('X-Frame-Options', 'DENY');
+    }
+
+    private function verificationPage(string $intro): Response
+    {
+        return $this->privateHtml('<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Verificação Fokus Cloud</title>'.$intro.'<form method="post" action="/oauth/authorize/verify"><input type="hidden" name="_token" value="'.e(csrf_token()).'"><label>Senha <input name="password" type="password" autocomplete="current-password" required></label><label>Código autenticador ou de recuperação <input name="code" autocomplete="one-time-code" required></label><button>Confirmar e continuar</button></form></html>');
     }
 
     private function recoveryCodesPage(array $codes): Response
