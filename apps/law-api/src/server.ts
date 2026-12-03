@@ -1,8 +1,12 @@
 import Fastify from 'fastify';
 import cors from '@fastify/cors';
+import { randomBytes } from 'node:crypto';
 import { healthResponseSchema } from '@fokus/contracts';
+import { createCloudOidcVerifier } from '@fokus/auth/oidc';
+import { InMemoryLawSessionStore, registerLawAuthentication } from './auth.js';
 
 const app = Fastify({ logger: true });
+const nodeEnv = process.env.NODE_ENV ?? 'development';
 const corsOrigin = process.env.CORS_ORIGIN;
 
 if (corsOrigin) {
@@ -12,12 +16,37 @@ if (corsOrigin) {
   }
 }
 
+if (nodeEnv === 'production') {
+  throw new Error('Fokus Law exige um armazenamento persistente de sessões antes de iniciar em produção.');
+}
+
+const csrfSecret = process.env.LAW_CSRF_SECRET || randomBytes(32).toString('base64url');
+const oidcIssuer = process.env.CLOUD_OIDC_ISSUER;
+const oidcAudience = process.env.CLOUD_OIDC_AUDIENCE;
+if (Boolean(oidcIssuer) !== Boolean(oidcAudience)) {
+  throw new Error('CLOUD_OIDC_ISSUER e CLOUD_OIDC_AUDIENCE devem ser configurados juntos.');
+}
+const oidcVerifier = oidcIssuer && oidcAudience
+  ? createCloudOidcVerifier({ issuer: oidcIssuer, audience: oidcAudience, allowLoopbackHttp: nodeEnv !== 'production' })
+  : undefined;
+
 await app.register(cors, {
   origin: corsOrigin || false,
-  credentials: false,
+  credentials: Boolean(corsOrigin),
+  methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['content-type', 'x-csrf-token'],
+  maxAge: 600,
+});
+registerLawAuthentication(app, {
+  store: new InMemoryLawSessionStore(),
+  csrfSecret,
+  allowedOrigin: corsOrigin || null,
+  secureCookies: nodeEnv === 'production',
+  oidcVerifier,
 });
 
 app.get('/health', {
+  config: { auth: 'public' },
   schema: { response: { 200: healthResponseSchema } },
 }, async () => ({
   status: 'ok' as const,

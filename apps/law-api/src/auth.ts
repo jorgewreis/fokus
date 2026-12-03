@@ -1,0 +1,267 @@
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import {
+  isLawSession,
+  isVerifiedCloudIdentity,
+  type LawSession,
+  type SessionStore,
+  type VerifiedCloudIdentity,
+} from '@fokus/auth';
+import type { CloudOidcVerifier } from '@fokus/auth/oidc';
+
+const SESSION_BYTES = 32;
+const SESSION_COOKIE_MAX_LENGTH = 64;
+const CSRF_HEADER = 'x-csrf-token';
+const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+export type AuthOptions = {
+  store: SessionStore;
+  csrfSecret: string;
+  allowedOrigin: string | null;
+  secureCookies: boolean;
+  oidcVerifier?: CloudOidcVerifier;
+};
+
+export type LawSessionAuthority = ReturnType<typeof createLawSessionAuthority>;
+
+declare module 'fastify' {
+  interface FastifyRequest {
+    lawSession: LawSession | null;
+  }
+  interface FastifyInstance {
+    lawSessionAuthority: LawSessionAuthority;
+  }
+}
+
+const encode = (value: Buffer): string => value.toString('base64url');
+const sha256 = (value: string): string => createHash('sha256').update(value).digest('hex');
+const csrfFor = (sessionId: string, secret: string): string =>
+  encode(createHmac('sha256', secret).update(`law-csrf:v1:${sessionId}`).digest());
+
+const equal = (left: string, right: string): boolean => {
+  const a = Buffer.from(left);
+  const b = Buffer.from(right);
+  return a.length === b.length && timingSafeEqual(a, b);
+};
+
+const cookieNames = (secure: boolean) => ({
+  session: secure ? '__Host-law_session' : 'law_session',
+  csrf: secure ? '__Host-law_csrf' : 'law_csrf',
+});
+
+function parseCookies(header: string | undefined): Map<string, string> | null {
+  const result = new Map<string, string>();
+  if (!header) return result;
+  if (header.length > 8192) return null;
+  for (const pair of header.split(';')) {
+    const separator = pair.indexOf('=');
+    if (separator < 1) continue;
+    const name = pair.slice(0, separator).trim();
+    const value = pair.slice(separator + 1).trim();
+    if (!name || result.has(name)) return null;
+    result.set(name, value);
+  }
+  return result;
+}
+
+function cookieHeader(name: string, value: string, secure: boolean, httpOnly: boolean): string {
+  return `${name}=${value}; Path=/; SameSite=Strict${httpOnly ? '; HttpOnly' : ''}${secure ? '; Secure' : ''}`;
+}
+
+function clearedCookie(name: string, secure: boolean, httpOnly: boolean): string {
+  return `${name}=; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Strict${httpOnly ? '; HttpOnly' : ''}${secure ? '; Secure' : ''}`;
+}
+
+export function createLawSessionAuthority({ store, csrfSecret, secureCookies }: AuthOptions) {
+  if (Buffer.byteLength(csrfSecret) < 32) {
+    throw new Error('LAW_CSRF_SECRET deve conter ao menos 32 bytes.');
+  }
+
+  const names = cookieNames(secureCookies);
+
+  return {
+    async issue(identity: VerifiedCloudIdentity, reply: FastifyReply, previousSessionId?: string) {
+      const now = Date.now();
+      if (!isVerifiedCloudIdentity(identity, now)) {
+        throw new Error('A identidade Cloud precisa estar verificada, ativa e com MFA concluído.');
+      }
+
+      if (previousSessionId) await store.delete(sha256(previousSessionId));
+      const sessionId = encode(randomBytes(SESSION_BYTES));
+      const session: LawSession = {
+        issuer: identity.issuer,
+        subject: identity.subject,
+        issuedAt: now,
+        authenticatedAt: identity.authenticatedAt,
+        mfaVerifiedAt: identity.mfaVerifiedAt,
+        mfaMethods: [...identity.mfaMethods],
+      };
+
+      await store.put(sha256(sessionId), session);
+      reply.header('Set-Cookie', [
+        cookieHeader(names.session, sessionId, secureCookies, true),
+        cookieHeader(names.csrf, csrfFor(sessionId, csrfSecret), secureCookies, false),
+      ]);
+      reply.header('Cache-Control', 'no-store');
+      return session;
+    },
+
+    async resolve(sessionId: string | undefined): Promise<LawSession | null> {
+      if (!sessionId || sessionId.length > SESSION_COOKIE_MAX_LENGTH || !/^[A-Za-z0-9_-]+$/.test(sessionId)) {
+        return null;
+      }
+      const session = await store.get(sha256(sessionId));
+      return isLawSession(session) ? session : null;
+    },
+
+    async revoke(sessionId: string | undefined): Promise<void> {
+      if (sessionId && sessionId.length <= SESSION_COOKIE_MAX_LENGTH && /^[A-Za-z0-9_-]+$/.test(sessionId)) {
+        await store.delete(sha256(sessionId));
+      }
+    },
+
+    async revokeSubject(issuer: string, subject: string): Promise<void> {
+      await store.deleteSubject(issuer, subject);
+    },
+
+    csrfToken(sessionId: string): string {
+      return csrfFor(sessionId, csrfSecret);
+    },
+
+    clearCookies(reply: FastifyReply): void {
+      reply.header('Set-Cookie', [
+        clearedCookie(names.session, secureCookies, true),
+        clearedCookie(names.csrf, secureCookies, false),
+      ]);
+      reply.header('Cache-Control', 'no-store');
+    },
+
+    cookieNames: names,
+  };
+}
+
+export class InMemoryLawSessionStore implements SessionStore {
+  private readonly sessions = new Map<string, LawSession>();
+  private readonly consumedTokenIds = new Map<string, number>();
+
+  async get(idHash: string): Promise<LawSession | null> {
+    return this.sessions.get(idHash) ?? null;
+  }
+
+  async put(idHash: string, session: LawSession): Promise<void> {
+    this.sessions.set(idHash, session);
+  }
+
+  async delete(idHash: string): Promise<void> {
+    this.sessions.delete(idHash);
+  }
+
+  async deleteSubject(issuer: string, subject: string): Promise<void> {
+    for (const [id, session] of this.sessions) {
+      if (session.issuer === issuer && session.subject === subject) this.sessions.delete(id);
+    }
+  }
+
+  async consumeTokenId(idHash: string, expiresAt: number): Promise<boolean> {
+    const now = Date.now();
+    for (const [id, expiry] of this.consumedTokenIds) if (expiry <= now) this.consumedTokenIds.delete(id);
+    if (expiresAt <= now || this.consumedTokenIds.has(idHash)) return false;
+    this.consumedTokenIds.set(idHash, expiresAt);
+    return true;
+  }
+}
+
+export function registerLawAuthentication(app: FastifyInstance, options: AuthOptions): void {
+  const authority = createLawSessionAuthority(options);
+  app.decorateRequest('lawSession', null);
+  app.decorate('lawSessionAuthority', authority);
+
+  app.post<{ Body: { idToken: string; nonce: string } }>('/auth/exchange', {
+    config: { auth: 'public' },
+    schema: {
+      body: {
+        type: 'object', additionalProperties: false, required: ['idToken', 'nonce'],
+        properties: {
+          idToken: { type: 'string', minLength: 1, maxLength: 16384 },
+          nonce: { type: 'string', minLength: 16, maxLength: 256 },
+        },
+      },
+    },
+  }, async (request, reply) => {
+    if (!options.oidcVerifier) return reply.header('Cache-Control', 'no-store').code(503).send({ error: 'identity_provider_unavailable' });
+    try {
+      const identity = await options.oidcVerifier.verify(request.body.idToken, request.body.nonce);
+      if (!await options.store.consumeTokenId(sha256(identity.tokenId), identity.tokenExpiresAt)) {
+        return reply.header('Cache-Control', 'no-store').code(401).send({ error: 'invalid_identity_token' });
+      }
+      await authority.issue(identity, reply);
+      return reply.code(204).send();
+    } catch {
+      return reply.header('Cache-Control', 'no-store').code(401).send({ error: 'invalid_identity_token' });
+    }
+  });
+
+  app.addHook('onRequest', async (request: FastifyRequest, reply: FastifyReply) => {
+    if (request.method === 'OPTIONS') return;
+
+    const routeConfig = request.routeOptions.config as { auth?: 'public' | 'required' };
+    if (routeConfig.auth === 'public') return;
+
+    const cookies = parseCookies(request.headers.cookie);
+    const sessionId = cookies?.get(authority.cookieNames.session);
+    const session = await authority.resolve(sessionId);
+    if (!session) {
+      reply.header('Cache-Control', 'no-store').code(401).send({ error: 'unauthenticated' });
+      return;
+    }
+    request.lawSession = session;
+
+    if (SAFE_METHODS.has(request.method)) return;
+    const csrfCookie = cookies?.get(authority.cookieNames.csrf);
+    const csrfHeader = request.headers[CSRF_HEADER];
+    const origin = request.headers.origin;
+    const expected = authority.csrfToken(sessionId!);
+    if (options.allowedOrigin === null || origin !== options.allowedOrigin
+      || typeof csrfCookie !== 'string' || typeof csrfHeader !== 'string'
+      || !equal(csrfCookie, expected) || !equal(csrfHeader, expected)) {
+      reply.header('Cache-Control', 'no-store').code(403).send({ error: 'request_rejected' });
+    }
+  });
+
+  app.get('/auth/session', {
+    schema: {
+      response: {
+        200: {
+          type: 'object', additionalProperties: false,
+          required: ['subject', 'mfaMethods', 'authenticatedAt'],
+          properties: {
+            subject: { type: 'string', minLength: 1 },
+            mfaMethods: { type: 'array', items: { type: 'string', enum: ['totp', 'webauthn', 'recovery-code'] } },
+            authenticatedAt: { type: 'integer', minimum: 0 },
+          },
+        },
+      },
+    },
+  }, async (request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    return {
+      subject: request.lawSession!.subject,
+      mfaMethods: request.lawSession!.mfaMethods,
+      authenticatedAt: request.lawSession!.authenticatedAt,
+    };
+  });
+
+  app.get('/auth/csrf', async (request, reply) => {
+    const cookies = parseCookies(request.headers.cookie);
+    const sessionId = cookies?.get(authority.cookieNames.session);
+    reply.header('Cache-Control', 'no-store');
+    return { token: authority.csrfToken(sessionId!) };
+  });
+
+  app.post('/auth/logout', async (request, reply) => {
+    const cookies = parseCookies(request.headers.cookie);
+    await authority.revoke(cookies?.get(authority.cookieNames.session));
+    authority.clearCookies(reply);
+    return reply.code(204).send();
+  });
+}
