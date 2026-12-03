@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, it } from 'node:test';
 import Fastify, { type FastifyInstance } from 'fastify';
 import cors from '@fastify/cors';
 import { InMemoryLawSessionStore, registerLawAuthentication } from '../src/auth.js';
+import type { TenantContext } from '@fokus/auth';
 
 const origin = 'http://127.0.0.1:3400';
 const identity = {
@@ -14,11 +15,16 @@ const identity = {
   mfaVerifiedAt: Date.now() - 500,
   mfaMethods: ['totp'] as const,
 };
+const tenant: TenantContext = { organizationId: 'synthetic-org-a', unitId: 'synthetic-unit-a' };
 
 describe('Law API session boundary', () => {
   let app: FastifyInstance;
+  let tenantContext: TenantContext | null;
+  let resolvedIdentity: { issuer: string; subject: string } | null;
 
   beforeEach(async () => {
+    tenantContext = tenant;
+    resolvedIdentity = null;
     app = Fastify();
     await app.register(cors, {
       origin,
@@ -31,6 +37,12 @@ describe('Law API session boundary', () => {
       csrfSecret: randomBytes(32).toString('base64url'),
       allowedOrigin: origin,
       secureCookies: false,
+      tenantContextResolver: {
+        resolve: async (issuer, subject) => {
+          resolvedIdentity = { issuer, subject };
+          return tenantContext;
+        },
+      },
       oidcVerifier: {
         verify: async () => ({ ...identity, tokenId: 'synthetic-token-id-1234567890', tokenExpiresAt: Date.now() + 30_000 }),
       },
@@ -39,11 +51,11 @@ describe('Law API session boundary', () => {
     app.get('/private', async (request) => ({ subject: request.lawSession!.subject }));
     app.post('/private', async (request) => ({ subject: request.lawSession!.subject }));
     app.post('/__test/issue', { config: { auth: 'public' } }, async (_request, reply) => {
-      const session = await app.lawSessionAuthority.issue(identity, reply);
-      return { subject: session.subject };
+      const session = await app.lawSessionAuthority.issue(identity, tenant, reply);
+      return { subject: session.subject, tenant: session.tenant };
     });
     app.post('/__test/issue-invalid', { config: { auth: 'public' } }, async (_request, reply) => {
-      await app.lawSessionAuthority.issue({ ...identity, mfaMethods: [] }, reply);
+      await app.lawSessionAuthority.issue({ ...identity, mfaMethods: [] }, tenant, reply);
       return { ok: true };
     });
     await app.ready();
@@ -135,8 +147,40 @@ describe('Law API session boundary', () => {
     const first = await app.inject({ method: 'POST', url: '/auth/exchange', payload: body });
     assert.equal(first.statusCode, 204);
     assert.match(first.headers['set-cookie']!.toString(), /law_session=/);
+    assert.deepEqual(resolvedIdentity, { issuer: identity.issuer, subject: identity.subject });
+    const cookies = first.headers['set-cookie'] as string[];
+    const sessionCookie = cookies.find((cookie) => cookie.startsWith('law_session='))!.split(';')[0]!;
+    const sessionResponse = await app.inject({ url: '/auth/session', headers: { cookie: sessionCookie } });
+    assert.equal(sessionResponse.statusCode, 200);
+    assert.deepEqual(sessionResponse.json().tenant, tenant);
     const replay = await app.inject({ method: 'POST', url: '/auth/exchange', payload: body });
     assert.equal(replay.statusCode, 401);
     assert.deepEqual(replay.json(), { error: 'invalid_identity_token' });
+  });
+
+  it('fails closed when there is no unique server-assigned unit and ignores tenant request data', async () => {
+    tenantContext = null;
+    const denied = await app.inject({
+      method: 'POST', url: '/auth/exchange',
+      payload: { idToken: 'synthetic-signed-id-token', nonce: 'n'.repeat(32), tenant },
+    });
+    assert.equal(denied.statusCode, 403);
+    assert.deepEqual(denied.json(), { error: 'unit_context_unavailable' });
+
+    const noAssignment = await app.inject({
+      method: 'POST', url: '/auth/exchange',
+      payload: { idToken: 'synthetic-signed-id-token', nonce: 'n'.repeat(32) },
+      headers: { 'x-law-unit': 'synthetic-unit-attacker' },
+    });
+    assert.equal(noAssignment.statusCode, 403);
+    assert.deepEqual(noAssignment.json(), { error: 'unit_context_unavailable' });
+    assert.deepEqual(noAssignment.headers['set-cookie'], undefined);
+
+    tenantContext = tenant;
+    const assigned = await app.inject({
+      method: 'POST', url: '/auth/exchange',
+      payload: { idToken: 'synthetic-signed-id-token', nonce: 'n'.repeat(32) },
+    });
+    assert.equal(assigned.statusCode, 204);
   });
 });

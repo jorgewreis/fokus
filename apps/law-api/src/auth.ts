@@ -2,12 +2,15 @@ import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypt
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import {
   isLawSession,
+  isTenantContext,
   isVerifiedCloudIdentity,
   type LawSession,
   type SessionStore,
+  type TenantContext,
   type VerifiedCloudIdentity,
 } from '@fokus/auth';
 import type { CloudOidcVerifier } from '@fokus/auth/oidc';
+import type { MysqlTenantScopedRepository, TenantContextResolver } from './tenancy.js';
 
 const SESSION_BYTES = 32;
 const SESSION_COOKIE_MAX_LENGTH = 64;
@@ -20,6 +23,7 @@ export type AuthOptions = {
   allowedOrigin: string | null;
   secureCookies: boolean;
   oidcVerifier?: CloudOidcVerifier;
+  tenantContextResolver: TenantContextResolver;
 };
 
 export type LawSessionAuthority = ReturnType<typeof createLawSessionAuthority>;
@@ -30,6 +34,7 @@ declare module 'fastify' {
   }
   interface FastifyInstance {
     lawSessionAuthority: LawSessionAuthority;
+    tenantScopedRepository: MysqlTenantScopedRepository;
   }
 }
 
@@ -80,11 +85,12 @@ export function createLawSessionAuthority({ store, csrfSecret, secureCookies }: 
   const names = cookieNames(secureCookies);
 
   return {
-    async issue(identity: VerifiedCloudIdentity, reply: FastifyReply, previousSessionId?: string) {
+    async issue(identity: VerifiedCloudIdentity, tenant: TenantContext, reply: FastifyReply, previousSessionId?: string) {
       const now = Date.now();
       if (!isVerifiedCloudIdentity(identity, now)) {
         throw new Error('A identidade Cloud precisa estar verificada, ativa e com MFA concluído.');
       }
+      if (!isTenantContext(tenant)) throw new Error('O contexto organizacional precisa vir do cadastro autorizado no servidor.');
 
       if (previousSessionId) await store.delete(sha256(previousSessionId));
       const sessionId = encode(randomBytes(SESSION_BYTES));
@@ -95,6 +101,7 @@ export function createLawSessionAuthority({ store, csrfSecret, secureCookies }: 
         authenticatedAt: identity.authenticatedAt,
         mfaVerifiedAt: identity.mfaVerifiedAt,
         mfaMethods: [...identity.mfaMethods],
+        tenant: { organizationId: tenant.organizationId, unitId: tenant.unitId },
       };
 
       await store.put(sha256(sessionId), session);
@@ -189,15 +196,23 @@ export function registerLawAuthentication(app: FastifyInstance, options: AuthOpt
     },
   }, async (request, reply) => {
     if (!options.oidcVerifier) return reply.header('Cache-Control', 'no-store').code(503).send({ error: 'identity_provider_unavailable' });
+    let identity: Awaited<ReturnType<CloudOidcVerifier['verify']>>;
     try {
-      const identity = await options.oidcVerifier.verify(request.body.idToken, request.body.nonce);
+      identity = await options.oidcVerifier.verify(request.body.idToken, request.body.nonce);
+    } catch {
+      return reply.header('Cache-Control', 'no-store').code(401).send({ error: 'invalid_identity_token' });
+    }
+    try {
+      const tenant = await options.tenantContextResolver.resolve(identity.issuer, identity.subject);
+      if (!tenant) return reply.header('Cache-Control', 'no-store').code(403).send({ error: 'unit_context_unavailable' });
       if (!await options.store.consumeTokenId(sha256(identity.tokenId), identity.tokenExpiresAt)) {
         return reply.header('Cache-Control', 'no-store').code(401).send({ error: 'invalid_identity_token' });
       }
-      await authority.issue(identity, reply);
+      await authority.issue(identity, tenant, reply);
       return reply.code(204).send();
-    } catch {
-      return reply.header('Cache-Control', 'no-store').code(401).send({ error: 'invalid_identity_token' });
+    } catch (error) {
+      request.log.error({ err: error }, 'Law identity context or session store is unavailable');
+      return reply.header('Cache-Control', 'no-store').code(503).send({ error: 'authentication_unavailable' });
     }
   });
 
@@ -233,11 +248,18 @@ export function registerLawAuthentication(app: FastifyInstance, options: AuthOpt
       response: {
         200: {
           type: 'object', additionalProperties: false,
-          required: ['subject', 'mfaMethods', 'authenticatedAt'],
+          required: ['subject', 'mfaMethods', 'authenticatedAt', 'tenant'],
           properties: {
             subject: { type: 'string', minLength: 1 },
             mfaMethods: { type: 'array', items: { type: 'string', enum: ['totp', 'webauthn', 'recovery-code'] } },
             authenticatedAt: { type: 'integer', minimum: 0 },
+            tenant: {
+              type: 'object', additionalProperties: false, required: ['organizationId', 'unitId'],
+              properties: {
+                organizationId: { type: 'string', minLength: 1, maxLength: 128 },
+                unitId: { type: 'string', minLength: 1, maxLength: 128 },
+              },
+            },
           },
         },
       },
@@ -248,6 +270,7 @@ export function registerLawAuthentication(app: FastifyInstance, options: AuthOpt
       subject: request.lawSession!.subject,
       mfaMethods: request.lawSession!.mfaMethods,
       authenticatedAt: request.lawSession!.authenticatedAt,
+      tenant: request.lawSession!.tenant,
     };
   });
 

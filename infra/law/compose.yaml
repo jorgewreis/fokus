@@ -12,11 +12,34 @@ x-law-workspace-mounts: &law-workspace-mounts
   - ../../node_modules:/workspace/node_modules:ro
 
 services:
+  law-db:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: ${LAW_DATABASE_NAME:-fokus_law_synthetic}
+      MYSQL_USER: ${LAW_DATABASE_USER:-fokus_law}
+      MYSQL_PASSWORD: ${LAW_DATABASE_PASSWORD:?Configure LAW_DATABASE_PASSWORD in infra/law/.env}
+      MYSQL_ROOT_PASSWORD: ${LAW_DATABASE_ROOT_PASSWORD:?Configure LAW_DATABASE_ROOT_PASSWORD in infra/law/.env}
+    volumes:
+      - law-db-data:/var/lib/mysql
+    networks:
+      - runtime
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u$${MYSQL_USER} -p$${MYSQL_PASSWORD} --silent"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    init: true
+    security_opt:
+      - no-new-privileges:true
+
   law-api:
     image: node:24-bookworm-slim
     user: "${LOCAL_UID:-1000}:${LOCAL_GID:-1000}"
     working_dir: /workspace/apps/law-api
-    command: ["npm", "run", "dev"]
+    command: ["sh", "-lc", "npm run db:migrate && npm run dev"]
+    depends_on:
+      law-db:
+        condition: service_healthy
     env_file:
       - path: ../../apps/law-api/.env
         required: false
@@ -24,6 +47,11 @@ services:
       HOST: 0.0.0.0
       PORT: "3401"
       CORS_ORIGIN: ${LAW_WEB_ORIGIN:-http://127.0.0.1:3400}
+      LAW_DATABASE_HOST: law-db
+      LAW_DATABASE_PORT: "3306"
+      LAW_DATABASE_NAME: ${LAW_DATABASE_NAME:-fokus_law_synthetic}
+      LAW_DATABASE_USER: ${LAW_DATABASE_USER:-fokus_law}
+      LAW_DATABASE_PASSWORD: ${LAW_DATABASE_PASSWORD:?Configure LAW_DATABASE_PASSWORD in infra/law/.env}
       NODE_ENV: development
     volumes: *law-workspace-mounts
     networks:
@@ -98,3 +126,6 @@ networks:
     driver: bridge
     driver_opts:
       com.docker.network.bridge.enable_ip_masquerade: "false"
+
+volumes:
+  law-db-data:

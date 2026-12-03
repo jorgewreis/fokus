@@ -1,0 +1,104 @@
+import { isLawSession, type LawSession, type SessionStore } from '@fokus/auth';
+import type { Pool, RowDataPacket } from 'mysql2/promise';
+
+type SessionRow = RowDataPacket & {
+  issuer: string;
+  subject: string;
+  organizationId: string;
+  unitId: string;
+  issuedAt: number | string;
+  authenticatedAt: number | string;
+  mfaVerifiedAt: number | string;
+  mfaMethods: string | readonly string[];
+};
+
+/** MySQL-backed session and OIDC replay store for the isolated Law API. */
+export class MysqlLawSessionStore implements SessionStore {
+  constructor(private readonly pool: Pool) {}
+
+  async get(idHash: string): Promise<LawSession | null> {
+    const [rows] = await this.pool.execute<SessionRow[]>(`
+      SELECT s.issuer, s.subject, s.organization_id AS organizationId, s.unit_id AS unitId,
+        s.issued_at_ms AS issuedAt, s.authenticated_at_ms AS authenticatedAt,
+        s.mfa_verified_at_ms AS mfaVerifiedAt, s.mfa_methods AS mfaMethods
+      FROM law_sessions AS s
+      INNER JOIN law_user_unit_assignments AS a
+        ON a.issuer = s.issuer AND a.subject = s.subject
+        AND a.organization_id = s.organization_id AND a.unit_id = s.unit_id AND a.status = 'active'
+      INNER JOIN law_organizations AS o
+        ON o.organization_id = s.organization_id AND o.status = 'active'
+      INNER JOIN law_units AS u
+        ON u.organization_id = s.organization_id AND u.unit_id = s.unit_id AND u.status = 'active'
+      WHERE s.session_hash = ?
+      LIMIT 1
+    `, [idHash]);
+    const row = rows[0];
+    if (!row) return null;
+
+    let mfaMethods: unknown = row.mfaMethods;
+    if (typeof mfaMethods === 'string') {
+      try {
+        mfaMethods = JSON.parse(mfaMethods);
+      } catch {
+        return null;
+      }
+    }
+    const session: unknown = {
+      issuer: row.issuer,
+      subject: row.subject,
+      tenant: { organizationId: row.organizationId, unitId: row.unitId },
+      issuedAt: Number(row.issuedAt),
+      authenticatedAt: Number(row.authenticatedAt),
+      mfaVerifiedAt: Number(row.mfaVerifiedAt),
+      mfaMethods,
+    };
+    return isLawSession(session) ? session : null;
+  }
+
+  async put(idHash: string, session: LawSession): Promise<void> {
+    await this.pool.execute(`
+      INSERT INTO law_sessions (
+        session_hash, issuer, subject, organization_id, unit_id, issued_at_ms,
+        authenticated_at_ms, mfa_verified_at_ms, mfa_methods
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON DUPLICATE KEY UPDATE
+        issuer = VALUES(issuer), subject = VALUES(subject), organization_id = VALUES(organization_id),
+        unit_id = VALUES(unit_id), issued_at_ms = VALUES(issued_at_ms),
+        authenticated_at_ms = VALUES(authenticated_at_ms), mfa_verified_at_ms = VALUES(mfa_verified_at_ms),
+        mfa_methods = VALUES(mfa_methods)
+    `, [
+      idHash,
+      session.issuer,
+      session.subject,
+      session.tenant.organizationId,
+      session.tenant.unitId,
+      session.issuedAt,
+      session.authenticatedAt,
+      session.mfaVerifiedAt,
+      JSON.stringify(session.mfaMethods),
+    ]);
+  }
+
+  async delete(idHash: string): Promise<void> {
+    await this.pool.execute('DELETE FROM law_sessions WHERE session_hash = ?', [idHash]);
+  }
+
+  async deleteSubject(issuer: string, subject: string): Promise<void> {
+    await this.pool.execute('DELETE FROM law_sessions WHERE issuer = ? AND subject = ?', [issuer, subject]);
+  }
+
+  async consumeTokenId(idHash: string, expiresAt: number): Promise<boolean> {
+    if (!Number.isSafeInteger(expiresAt) || expiresAt <= Date.now()) return false;
+    await this.pool.execute('DELETE FROM law_consumed_oidc_tokens WHERE expires_at_ms <= ?', [Date.now()]);
+    try {
+      await this.pool.execute(
+        'INSERT INTO law_consumed_oidc_tokens (token_id_hash, expires_at_ms) VALUES (?, ?)',
+        [idHash, expiresAt],
+      );
+      return true;
+    } catch (error) {
+      if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'ER_DUP_ENTRY') return false;
+      throw error;
+    }
+  }
+}

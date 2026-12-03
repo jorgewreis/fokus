@@ -3,7 +3,10 @@ import cors from '@fastify/cors';
 import { randomBytes } from 'node:crypto';
 import { healthResponseSchema } from '@fokus/contracts';
 import { createCloudOidcVerifier } from '@fokus/auth/oidc';
-import { InMemoryLawSessionStore, registerLawAuthentication } from './auth.js';
+import { registerLawAuthentication } from './auth.js';
+import { createLawDatabase, readLawDatabaseConfig } from './database.js';
+import { MysqlLawSessionStore } from './mysql-session-store.js';
+import { createMysqlTenantScopedRepository, MysqlTenantContextResolver } from './tenancy.js';
 
 const app = Fastify({ logger: true });
 const nodeEnv = process.env.NODE_ENV ?? 'development';
@@ -16,10 +19,6 @@ if (corsOrigin) {
   }
 }
 
-if (nodeEnv === 'production') {
-  throw new Error('Fokus Law exige um armazenamento persistente de sessões antes de iniciar em produção.');
-}
-
 const csrfSecret = process.env.LAW_CSRF_SECRET || randomBytes(32).toString('base64url');
 const oidcIssuer = process.env.CLOUD_OIDC_ISSUER;
 const oidcAudience = process.env.CLOUD_OIDC_AUDIENCE;
@@ -30,6 +29,11 @@ const oidcVerifier = oidcIssuer && oidcAudience
   ? createCloudOidcVerifier({ issuer: oidcIssuer, audience: oidcAudience, allowLoopbackHttp: nodeEnv !== 'production' })
   : undefined;
 
+const database = createLawDatabase(readLawDatabaseConfig());
+await database.query('SELECT 1');
+app.addHook('onClose', async () => database.end());
+app.decorate('tenantScopedRepository', createMysqlTenantScopedRepository(database));
+
 await app.register(cors, {
   origin: corsOrigin || false,
   credentials: Boolean(corsOrigin),
@@ -38,7 +42,8 @@ await app.register(cors, {
   maxAge: 600,
 });
 registerLawAuthentication(app, {
-  store: new InMemoryLawSessionStore(),
+  store: new MysqlLawSessionStore(database),
+  tenantContextResolver: new MysqlTenantContextResolver(database),
   csrfSecret,
   allowedOrigin: corsOrigin || null,
   secureCookies: nodeEnv === 'production',
