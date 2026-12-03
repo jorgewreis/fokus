@@ -53,7 +53,7 @@ async function requiredAssets() {
 // exactly one trailing newline (CRLF-normalized) and validate it with
 // ssh-keygen -y without printing the key. The gate, environment, sealed
 // publisher and FPM policy are unchanged.
-const reviewedWorkflowSha256 = 'c29556cc02d18479ce72c0c101404a6bb2fc0626dd111731340dce45d19685ad';
+const reviewedWorkflowSha256 = '311e108cbb5be789b0689189d908cf0db1f0a2ed02974996545025d6a3fb52a6';
 // Monorepo jorgewreis/fokus (REI-315): the reviewed bytes stay in the inactive
 // source apps/cloud/.github/workflows/deploy.yml. The active root workflow
 // .github/workflows/cloud-deploy.yml is derived from it by
