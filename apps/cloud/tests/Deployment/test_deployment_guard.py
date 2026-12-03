@@ -529,6 +529,8 @@ class WorkflowContract(unittest.TestCase):
         # Keep the historical fixture immutable while matching updated action versions.
         self.assertGreater(composed.count('actions/checkout@v5'), 0)
         composed = composed.replace('actions/checkout@v5', 'actions/checkout@v7')
+        self.assertGreater(composed.count('actions/setup-node@v5'), 0)
+        composed = composed.replace('actions/setup-node@v5', 'actions/setup-node@v7')
         self.assertEqual(composed.count('actions/upload-artifact@v4'), 1)
         composed = composed.replace('actions/upload-artifact@v4', 'actions/upload-artifact@v7', 1)
         # Preserve all baseline/delta bytes, then apply the reviewed atomic publisher.
@@ -733,7 +735,7 @@ class WorkflowContract(unittest.TestCase):
         # derivada por tools/ci/promote-workflows.py e conferida em
         # test_operational_workflow_promotion.py.
         self.assert_workflow_preserved(reviewed_workflow_path('deploy.yml').read_text())
-        self.assertEqual(hashlib.sha256(reviewed_workflow_path('application-quality.yml').read_bytes()).hexdigest(), '63d3fbe2ba57e6fd9ac6323d8cc65e98fb1e5a37aaae1164f86a0c1a2e3643b0')
+        self.assertEqual(hashlib.sha256(reviewed_workflow_path('application-quality.yml').read_bytes()).hexdigest(), 'd0101cacc7fd75f78e82bf100d19ffba4178983b163e332260eaceb8f8572561')
 
     def test_publish_install_discovers_packages_without_shipping_a_runner_database(self):
         workflow = workflow_path('deploy.yml').read_text()
