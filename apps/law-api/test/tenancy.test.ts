@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { describe, it } from 'node:test';
+import { describe, it } from 'vitest';
 import type { LawSession } from '@fokus/auth';
 import type { Pool } from 'mysql2/promise';
 import {

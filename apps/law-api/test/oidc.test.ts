@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { generateKeyPairSync, sign } from 'node:crypto';
-import { describe, it } from 'node:test';
+import { describe, it } from 'vitest';
 import { createCloudOidcVerifier } from '@fokus/auth/oidc';
 
 const issuer = 'http://127.0.0.1:8000';

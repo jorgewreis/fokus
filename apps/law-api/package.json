@@ -9,7 +9,7 @@
     "db:migrate": "tsx scripts/migrate.ts",
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "tsx --test test/*.test.ts"
+    "test": "vitest run"
   },
   "dependencies": {
     "@fastify/cors": "^11.4.3",

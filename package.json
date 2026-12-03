@@ -13,5 +13,27 @@
     "packages/contracts",
     "packages/auth",
     "packages/config"
-  ]
+  ],
+  "scripts": {
+    "lint": "npm run lint:law-api && npm run lint:law-web",
+    "lint:law-api": "eslint apps/law-api/src apps/law-api/test packages/auth/src packages/contracts/src",
+    "lint:law-web": "eslint apps/law-web packages/auth/src packages/contracts/src packages/ui/src",
+    "typecheck": "npm run typecheck:law-api && npm run typecheck:law-web",
+    "typecheck:law-api": "npm run typecheck --workspace @fokus/law-api",
+    "typecheck:law-web": "npm run typecheck --workspace @fokus/law-web",
+    "test": "npm run test:law-api && npm run test:e2e",
+    "test:law-api": "npm run test --workspace @fokus/law-api",
+    "test:e2e": "playwright test --config=playwright.config.ts",
+    "build": "npm run build:law-api && npm run build:law-web",
+    "build:law-api": "npm run build --workspace @fokus/law-api",
+    "build:law-web": "npm run build --workspace @fokus/law-web",
+    "security": "npm audit --audit-level=high && npm run check:tracked-secrets",
+    "check:tracked-secrets": "node scripts/ci/check-tracked-secrets.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "eslint": "^10.16.0",
+    "eslint-config-next": "^16.5.0",
+    "vitest": "^5.1.2"
+  }
 }

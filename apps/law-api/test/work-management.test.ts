@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { describe, it } from 'node:test';
+import { describe, it } from 'vitest';
 import Fastify from 'fastify';
 import {
   expeditionWorkspacePreset,
@@ -127,7 +127,7 @@ describe('work management schema and contracts', () => {
     const migration = await readFile(new URL('../database/migrations/002_work_management.sql', import.meta.url), 'utf8');
     const tableBodies = [...migration.matchAll(/CREATE TABLE IF NOT EXISTS (\w+) \(([\s\S]*?)\) ENGINE=InnoDB/g)];
     assert.equal(tableBodies.length, 12);
-    for (const [, name, body] of tableBodies) {
+    for (const [, , body] of tableBodies) {
       assert.match(body!, /organization_id VARCHAR\(64\).*NOT NULL/);
       assert.match(body!, /unit_id VARCHAR\(64\).*NOT NULL/);
       assert.match(body!, /PRIMARY KEY \(organization_id, unit_id/);
