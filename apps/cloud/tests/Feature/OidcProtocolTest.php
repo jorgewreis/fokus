@@ -2,7 +2,9 @@
 
 namespace Tests\Feature;
 
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
@@ -99,5 +101,52 @@ class OidcProtocolTest extends TestCase
 
         $this->postJson('/api/oauth/token', $payload)->assertOk()->assertJsonStructure(['id_token', 'access_token', 'token_type']);
         $this->postJson('/api/oauth/token', $payload)->assertBadRequest();
+    }
+
+    public function test_initial_totp_activation_is_audited_without_recording_secrets_or_codes(): void
+    {
+        $userId = 'USR'.str_repeat('B', 27);
+        $secret = 'JBSWY3DPEHPK3PXP';
+        DB::table('users')->insert([
+            'id' => $userId, 'name' => 'Synthetic MFA User', 'cpf' => '12345678902', 'email' => 'mfa@example.test',
+            'password' => Hash::make('synthetic-password'), 'status' => 'ativa', 'email_verified_at' => now(),
+            'oidc_totp_secret' => Crypt::encryptString($secret), 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $counter = intdiv(now()->timestamp, 30);
+        $binarySecret = $this->decodeBase32($secret);
+        $digest = hash_hmac('sha1', pack('N*', 0).pack('N*', $counter), $binarySecret, true);
+        $offset = ord($digest[19]) & 0x0F;
+        $value = ((ord($digest[$offset]) & 0x7F) << 24) | ((ord($digest[$offset + 1]) & 0xFF) << 16)
+            | ((ord($digest[$offset + 2]) & 0xFF) << 8) | (ord($digest[$offset + 3]) & 0xFF);
+        $code = str_pad((string) ($value % 1_000_000), 6, '0', STR_PAD_LEFT);
+
+        $response = $this->actingAs(User::findOrFail($userId))
+            ->withSession(['oidc_authorization_request' => ['client_id' => 'fokus-law-web']])
+            ->post('/oauth/authorize/verify', ['password' => 'synthetic-password', 'code' => $code]);
+
+        $response->assertOk()->assertSee('Guarde seus códigos de recuperação');
+        $event = DB::table('platform_audit_events')->where('action', 'customer.mfa_activated')->first();
+        $this->assertNotNull($event);
+        $this->assertSame($userId, $event->entity_id);
+        $this->assertSame('customer', $event->actor_type);
+        $this->assertStringNotContainsString($secret, $event->metadata);
+        $this->assertStringNotContainsString($code, $event->metadata);
+    }
+
+    private function decodeBase32(string $secret): string
+    {
+        $alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+        $bits = '';
+        foreach (str_split($secret) as $character) {
+            $bits .= str_pad(decbin(strpos($alphabet, $character)), 5, '0', STR_PAD_LEFT);
+        }
+        $bytes = '';
+        foreach (str_split($bits, 8) as $byte) {
+            if (strlen($byte) === 8) {
+                $bytes .= chr(bindec($byte));
+            }
+        }
+
+        return $bytes;
     }
 }

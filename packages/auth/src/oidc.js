@@ -151,8 +151,11 @@ export function createCloudOidcVerifier({ issuer, audience, fetcher = fetch, all
         issuer,
         subject: payload.sub,
         emailVerified: true,
-        authenticatedAt: payload.auth_time * 1000,
-        mfaVerifiedAt: payload.auth_time * 1000,
+        // The issuer and relying party can have small clock differences. The signed
+        // timestamp was already bounded by CLOCK_SKEW_SECONDS above; clamp it to
+        // this host's clock so persisted sessions remain valid on subsequent checks.
+        authenticatedAt: Math.min(payload.auth_time * 1000, now()),
+        mfaVerifiedAt: Math.min(payload.auth_time * 1000, now()),
         mfaMethods,
         tokenId: payload.jti,
         tokenExpiresAt: payload.exp * 1000,

@@ -22,9 +22,10 @@ function signedIdToken(overrides: Record<string, unknown> = {}) {
   return `${input}.${sign('RSA-SHA256', Buffer.from(input), privateKey).toString('base64url')}`;
 }
 
-function createVerifier() {
+function createVerifier(options: { now?: () => number } = {}) {
   return createCloudOidcVerifier({
     issuer, audience, allowLoopbackHttp: true,
+    ...options,
     fetcher: async (url) => new Response(JSON.stringify(url.endsWith('openid-configuration')
       ? { issuer, jwks_uri: `${issuer}/oauth/jwks` }
       : { keys: [jwk] }), { status: 200, headers: { 'content-type': 'application/json' } }),
@@ -48,5 +49,16 @@ describe('Fokus Cloud OIDC token verifier', () => {
     const parts = signedIdToken().split('.');
     parts[2] = Buffer.alloc(256, 1).toString('base64url');
     await assert.rejects(createVerifier().verify(parts.join('.'), nonce), /invalid_oidc_signature/);
+  });
+
+  it('accepts issuer timestamps within clock skew and normalizes them for session validation', async () => {
+    const now = Date.now();
+    const futureSeconds = Math.floor(now / 1000) + 2;
+    const identity = await createVerifier({ now: () => now }).verify(signedIdToken({
+      iat: futureSeconds, auth_time: futureSeconds, exp: futureSeconds + 60,
+    }), nonce);
+
+    assert.equal(identity.authenticatedAt, now);
+    assert.equal(identity.mfaVerifiedAt, now);
   });
 });

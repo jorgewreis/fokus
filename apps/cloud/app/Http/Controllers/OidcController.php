@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use App\Services\PlatformAudit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Crypt;
@@ -100,11 +101,36 @@ class OidcController extends Controller
         $counter = preg_match('/^[0-9]{6}$/', $data['code']) ? $this->validTotpCounter($secret, $data['code']) : null;
         $method = $counter === null ? 'recovery-code' : 'totp';
         if ($counter !== null) {
-            $updated = DB::table('users')->where('id', $user->id)
-                ->where(function ($query) use ($counter): void {
-                    $query->whereNull('oidc_totp_last_counter')->orWhere('oidc_totp_last_counter', '<', $counter);
-                })->update(['oidc_totp_enabled_at' => $user->oidc_totp_enabled_at ?: now(), 'oidc_totp_last_counter' => $counter]);
-            abort_unless($updated === 1, 422, 'Código já utilizado.');
+            $codes = DB::transaction(function () use ($counter, $user, $wasEnabled, $request): array {
+                $updated = DB::table('users')->where('id', $user->id)
+                    ->where(function ($query) use ($counter): void {
+                        $query->whereNull('oidc_totp_last_counter')->orWhere('oidc_totp_last_counter', '<', $counter);
+                    })->update(['oidc_totp_enabled_at' => $user->oidc_totp_enabled_at ?: now(), 'oidc_totp_last_counter' => $counter]);
+                abort_unless($updated === 1, 422, 'Código já utilizado.');
+                if ($wasEnabled) {
+                    return [];
+                }
+
+                $codes = [];
+                foreach (range(1, 10) as $_) {
+                    $plain = strtoupper($this->base64url(random_bytes(10)));
+                    $codes[] = $plain;
+                    DB::table('oidc_recovery_codes')->insert(['user_id' => $user->id, 'code_hash' => hash('sha256', $plain), 'created_at' => now(), 'updated_at' => now()]);
+                }
+                app(PlatformAudit::class)->record(
+                    null,
+                    'customer.mfa_activated',
+                    'user',
+                    $user->id,
+                    metadata: ['factor' => 'totp', 'status' => 'activated'],
+                    request: $request,
+                    actorType: 'customer',
+                    channel: 'http',
+                    originContext: 'oauth/authorize/verify',
+                );
+
+                return $codes;
+            });
         } else {
             $used = DB::table('oidc_recovery_codes')->where('user_id', $user->id)
                 ->where('code_hash', hash('sha256', strtoupper(trim($data['code']))))->whereNull('used_at')
@@ -114,12 +140,6 @@ class OidcController extends Controller
         $request->session()->forget('oidc_authorization_request');
         $request->session()->put('oidc_authenticated_at', now()->timestamp);
         if (! $wasEnabled) {
-            $codes = [];
-            foreach (range(1, 10) as $_) {
-                $plain = strtoupper($this->base64url(random_bytes(10)));
-                $codes[] = $plain;
-                DB::table('oidc_recovery_codes')->insert(['user_id' => $user->id, 'code_hash' => hash('sha256', $plain), 'created_at' => now(), 'updated_at' => now()]);
-            }
             $request->session()->put(['oidc_recovery_codes_display' => $codes, 'oidc_authorization_request' => $auth, 'oidc_mfa_method' => 'totp']);
 
             return $this->recoveryCodesPage($codes);
