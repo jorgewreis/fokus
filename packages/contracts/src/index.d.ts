@@ -12,3 +12,182 @@ export declare const healthResponseSchema: {
     service: { type: 'string'; const: 'law-api' };
   };
 };
+
+export type WorkItemConfidentialityLevel = 0 | 1 | 2 | 3 | 4 | 5;
+export type WorkItemFieldType = 'text' | 'integer' | 'decimal' | 'date' | 'boolean' | 'single_select' | 'multi_select';
+export type WorkflowStageCategory = 'open' | 'active' | 'completed' | 'cancelled';
+
+export interface WorkItemAssignee {
+  issuer: string;
+  subject: string;
+}
+
+export interface LawWorkSpace {
+  organizationId: string;
+  unitId: string;
+  id: string;
+  code: string;
+  name: string;
+  status: 'active' | 'archived';
+}
+
+export interface LawWorkflowStage {
+  organizationId: string;
+  unitId: string;
+  spaceId: string;
+  workflowId: string;
+  id: string;
+  code: string;
+  name: string;
+  category: WorkflowStageCategory;
+  position: number;
+  terminal: boolean;
+}
+
+export interface LawWorkItemType {
+  organizationId: string;
+  unitId: string;
+  spaceId: string;
+  id: string;
+  workflowId: string;
+  code: string;
+  name: string;
+  requiresAssignee: boolean;
+  requiresDueDate: boolean;
+  completionPolicy: 'manual' | 'all_children_of_type_terminal';
+  completionChildTypeId: string | null;
+}
+
+export interface LawWorkItemHierarchyRule {
+  organizationId: string;
+  unitId: string;
+  spaceId: string;
+  id: string;
+  parentTypeId: string;
+  childTypeId: string;
+  relationshipCode: string;
+  minChildren: number;
+  maxChildren: number | null;
+}
+
+export interface LawCustomFieldDefinition {
+  organizationId: string;
+  unitId: string;
+  spaceId: string;
+  id: string;
+  code: string;
+  name: string;
+  fieldType: WorkItemFieldType;
+  required: boolean;
+  definition: JsonValue;
+}
+
+export interface LawWorkBoard {
+  organizationId: string;
+  unitId: string;
+  spaceId: string;
+  id: string;
+  code: string;
+  name: string;
+  kind: 'kanban' | 'list' | 'backlog';
+  filterDefinition: JsonValue;
+}
+
+export type JsonValue = string | number | boolean | null | readonly JsonValue[] | { readonly [key: string]: JsonValue };
+
+/** Public API representation of a tenant and unit scoped work item. */
+export interface LawWorkItem {
+  organizationId: string;
+  unitId: string;
+  spaceId: string;
+  id: string;
+  typeId: string;
+  typeCode: string;
+  workflowId: string;
+  stageId: string;
+  parentId?: string | null;
+  title: string;
+  confidentialityLevel: WorkItemConfidentialityLevel;
+  assignee: WorkItemAssignee | null;
+  dueAt: string | null;
+  customFieldValues?: readonly LawWorkItemCustomFieldValue[];
+}
+
+/** Task-specific contract enforces the required assignee and deadline. */
+export interface LawTaskWorkItem extends Omit<LawWorkItem, 'assignee' | 'dueAt' | 'typeCode'> {
+  typeCode: 'task';
+  assignee: WorkItemAssignee;
+  dueAt: string;
+}
+
+export interface LawWorkItemCustomFieldValue {
+  fieldId: string;
+  fieldType: WorkItemFieldType;
+  value: string | number | boolean | readonly string[];
+}
+
+export interface ExpeditionWorkspacePreset {
+  readonly code: 'gestao-expedicoes';
+  readonly name: string;
+  readonly version: number;
+  readonly workflow: {
+    readonly code: string;
+    readonly name: string;
+    readonly stages: readonly {
+      readonly code: string;
+      readonly name: string;
+      readonly category: WorkflowStageCategory;
+      readonly terminal: boolean;
+    }[];
+    readonly transitions: readonly {
+      readonly code: string;
+      readonly fromStageCode: string;
+      readonly toStageCode: string;
+    }[];
+  };
+  readonly itemTypes: readonly {
+    readonly code: string;
+    readonly name: string;
+    readonly workflowCode: string;
+    readonly requiresAssignee: boolean;
+    readonly requiresDueDate: boolean;
+    readonly completionPolicy: 'manual' | 'all_children_of_type_terminal';
+    readonly completionChildTypeCode?: string;
+  }[];
+  readonly hierarchy: readonly {
+    readonly parentTypeCode: string;
+    readonly childTypeCode: string;
+    readonly relationshipCode: string;
+    readonly minChildren: number;
+    readonly maxChildren: number | null;
+  }[];
+  readonly boards: readonly {
+    readonly code: string;
+    readonly name: string;
+    readonly kind: 'kanban' | 'backlog';
+    readonly columns?: readonly string[];
+  }[];
+  readonly customFields: readonly never[];
+}
+
+export declare const WORK_ITEM_CONFIDENTIALITY_LEVELS: readonly WorkItemConfidentialityLevel[];
+export declare const WORK_ITEM_FIELD_TYPES: readonly WorkItemFieldType[];
+export declare const WORKFLOW_STAGE_CATEGORIES: readonly WorkflowStageCategory[];
+export declare const lawWorkItemSchema: {
+  type: 'object';
+  additionalProperties: false;
+  required: readonly string[];
+  properties: Record<string, unknown>;
+};
+export declare const lawWorkItemCustomFieldValueSchema: { oneOf: readonly Record<string, unknown>[] };
+export declare const lawTaskWorkItemSchema: {
+  type: 'object';
+  additionalProperties: false;
+  required: readonly string[];
+  properties: Record<string, unknown>;
+};
+export declare function isWorkItemConfidentialityLevel(value: unknown): value is WorkItemConfidentialityLevel;
+export declare function isLawWorkItem(value: unknown): value is LawWorkItem;
+export declare function isLawTaskWorkItem(value: unknown): value is LawTaskWorkItem;
+export declare function isWorkItemCustomFieldValue(value: unknown): value is LawWorkItemCustomFieldValue;
+export declare const expeditionWorkspacePreset: ExpeditionWorkspacePreset;
