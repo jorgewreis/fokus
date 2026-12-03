@@ -24,6 +24,9 @@ export async function GET(request: NextRequest) {
     if (!metadataResponse.ok) throw new Error();
     const metadata = await metadataResponse.json() as { issuer?: string; token_endpoint?: string };
     if (metadata.issuer !== config.issuer || !metadata.token_endpoint) throw new Error();
+    const issuerUrl = new URL(config.issuer);
+    const tokenEndpoint = new URL(metadata.token_endpoint);
+    if (tokenEndpoint.origin !== issuerUrl.origin || (issuerUrl.protocol !== 'https:' && !(process.env.NODE_ENV !== 'production' && ['127.0.0.1', 'localhost', '[::1]'].includes(issuerUrl.hostname)))) throw new Error();
     const tokenResponse = await fetch(metadata.token_endpoint, {
       method: 'POST', cache: 'no-store', redirect: 'error',
       headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' },

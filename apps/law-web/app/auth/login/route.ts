@@ -15,12 +15,16 @@ export async function GET() {
   if (!metadataResponse.ok) return NextResponse.json({ error: 'identity_provider_unavailable' }, { status: 503 });
   const metadata = await metadataResponse.json() as { issuer?: string; authorization_endpoint?: string };
   if (metadata.issuer !== issuer || !metadata.authorization_endpoint) return NextResponse.json({ error: 'identity_provider_unavailable' }, { status: 503 });
+  const issuerUrl = new URL(issuer);
+  const authorizationUrl = new URL(metadata.authorization_endpoint);
+  if (issuerUrl.protocol !== 'https:' && !(process.env.NODE_ENV !== 'production' && ['127.0.0.1', 'localhost', '[::1]'].includes(issuerUrl.hostname))) return NextResponse.json({ error: 'identity_provider_unavailable' }, { status: 503 });
+  if (authorizationUrl.origin !== issuerUrl.origin) return NextResponse.json({ error: 'identity_provider_unavailable' }, { status: 503 });
 
   const state = b64(randomBytes(32));
   const nonce = b64(randomBytes(32));
   const verifier = b64(randomBytes(48));
   const challenge = b64(createHash('sha256').update(verifier).digest());
-  const authorize = new URL(metadata.authorization_endpoint);
+  const authorize = authorizationUrl;
   authorize.search = new URLSearchParams({
     response_type: 'code', client_id: clientId, redirect_uri: redirectUri,
     scope: 'openid', state, nonce, code_challenge: challenge, code_challenge_method: 'S256',

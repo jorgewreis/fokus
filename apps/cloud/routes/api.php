@@ -25,6 +25,7 @@ use App\Http\Controllers\Api\ProductInterestBackofficeController;
 use App\Http\Controllers\Api\ProductInterestController;
 use App\Http\Controllers\Api\SubscriptionController;
 use App\Http\Controllers\Api\UsageSnapshotController;
+use App\Http\Controllers\OidcController;
 use App\Http\Middleware\EnsureCompanyContext;
 use App\Http\Middleware\EnsureLawAdministrativeProcessContext;
 use App\Http\Middleware\EnsureLawCaseContext;
@@ -36,6 +37,11 @@ use App\Http\Middleware\LawCaseTransaction;
 use App\Http\Middleware\RejectCompanyIdempotencyEndpoints;
 use App\Http\Middleware\RejectUnimplementedCompanyIdempotency;
 use Illuminate\Support\Facades\Route;
+
+Route::get('/oauth/jwks.json', [OidcController::class, 'jwks'])->middleware('throttle:60,1,oidc-jwks');
+Route::post('/oauth/token', [OidcController::class, 'token'])
+    ->withoutMiddleware(RequireApiCsrfToken::class)
+    ->middleware('throttle:10,1,oidc-token');
 
 Route::post('/auth/register-company', [AuthController::class, 'registerCompany'])->middleware('throttle:5,10,customer-registration');
 Route::post('/auth/law-context', [AuthController::class, 'lawContext'])->middleware('throttle:10,1,customer-law-context');

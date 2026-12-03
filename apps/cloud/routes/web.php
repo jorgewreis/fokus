@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\OidcController;
 use App\Http\Controllers\SearchDiscoveryController;
 use App\Http\Middleware\RequireApiCsrfToken;
 use App\Services\SubscriptionAccess;
@@ -7,6 +8,11 @@ use App\Support\PublishedLawOffers;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
+
+Route::get('/.well-known/openid-configuration', [OidcController::class, 'metadata']);
+Route::get('/oauth/authorize', [OidcController::class, 'authorize'])->middleware('throttle:10,1,customer-oidc-authorize');
+Route::post('/oauth/authorize/verify', [OidcController::class, 'verifyTotp'])->middleware(['auth', 'throttle:5,1,customer-oidc-mfa']);
+Route::post('/oauth/authorize/continue', [OidcController::class, 'continueAfterRecoveryCodes'])->middleware('auth');
 
 // These resources must reach Laravel: both sites share the same public directory.
 Route::withoutMiddleware('web')->group(function () {

@@ -1,0 +1,102 @@
+<?php
+
+namespace Tests\Feature;
+
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Tests\TestCase;
+
+class OidcProtocolTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private string $keyPath;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_RSA, 'private_key_bits' => 2048]);
+        openssl_pkey_export($key, $privateKey);
+        $this->keyPath = tempnam(sys_get_temp_dir(), 'fokus-oidc-');
+        file_put_contents($this->keyPath, $privateKey);
+        config([
+            'services.fokus_oidc.issuer' => 'https://cloud.example.test',
+            'services.fokus_oidc.client_id' => 'fokus-law-web',
+            'services.fokus_oidc.redirect_uri' => 'https://law.example.test/auth/callback',
+            'services.fokus_oidc.private_key_path' => $this->keyPath,
+            'services.fokus_oidc.key_id' => 'test-key',
+        ]);
+    }
+
+    protected function tearDown(): void
+    {
+        @unlink($this->keyPath);
+        parent::tearDown();
+    }
+
+    public function test_metadata_publishes_code_flow_and_pkce_contract(): void
+    {
+        $this->get('/.well-known/openid-configuration')
+            ->assertOk()
+            ->assertJsonPath('issuer', 'https://cloud.example.test')
+            ->assertJsonPath('authorization_endpoint', 'https://cloud.example.test/oauth/authorize')
+            ->assertJsonPath('code_challenge_methods_supported.0', 'S256')
+            ->assertJsonPath('id_token_signing_alg_values_supported.0', 'RS256');
+    }
+
+    public function test_jwks_exposes_only_the_public_signing_key(): void
+    {
+        $response = $this->getJson('/api/oauth/jwks.json')->assertOk();
+        $this->assertSame('test-key', $response->json('keys.0.kid'));
+        $this->assertSame('RSA', $response->json('keys.0.kty'));
+        $this->assertArrayNotHasKey('d', $response->json('keys.0'));
+    }
+
+    public function test_authorization_rejects_unregistered_redirect_uri(): void
+    {
+        $this->get('/oauth/authorize?'.http_build_query([
+            'response_type' => 'code', 'client_id' => 'fokus-law-web',
+            'redirect_uri' => 'https://attacker.example/callback', 'scope' => 'openid',
+            'state' => str_repeat('s', 32), 'nonce' => str_repeat('n', 32),
+            'code_challenge' => str_repeat('c', 43), 'code_challenge_method' => 'S256',
+        ]))->assertBadRequest();
+    }
+
+    public function test_unauthenticated_authorization_preserves_the_valid_request_for_login_resume(): void
+    {
+        $this->get('/oauth/authorize?'.http_build_query([
+            'response_type' => 'code', 'client_id' => 'fokus-law-web',
+            'redirect_uri' => 'https://law.example.test/auth/callback', 'scope' => 'openid',
+            'state' => str_repeat('s', 32), 'nonce' => str_repeat('n', 32),
+            'code_challenge' => str_repeat('c', 43), 'code_challenge_method' => 'S256',
+        ]))->assertRedirect('/?acesso=cliente&oidc=1');
+
+        $this->assertSame('https://law.example.test/auth/callback', session('oidc_authorization_request.redirect_uri'));
+    }
+
+    public function test_token_endpoint_checks_pkce_and_consumes_authorization_code_once(): void
+    {
+        $userId = 'USR'.str_repeat('A', 27);
+        DB::table('users')->insert([
+            'id' => $userId, 'name' => 'Synthetic OIDC User', 'cpf' => '12345678901', 'email' => 'oidc@example.test',
+            'password' => Hash::make('synthetic-password'), 'status' => 'ativa', 'email_verified_at' => now(),
+            'oidc_totp_secret' => encrypt('JBSWY3DPEHPK3PXP'), 'oidc_totp_enabled_at' => now(),
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $code = str_repeat('c', 43);
+        $verifier = str_repeat('v', 43);
+        $challenge = rtrim(strtr(base64_encode(hash('sha256', $verifier, true)), '+/', '-_'), '=');
+        DB::table('oidc_authorization_codes')->insert([
+            'code_hash' => hash('sha256', $code), 'user_id' => $userId, 'client_id' => 'fokus-law-web',
+            'redirect_uri' => 'https://law.example.test/auth/callback', 'nonce' => str_repeat('n', 32),
+            'code_challenge' => $challenge, 'mfa_method' => 'totp', 'authenticated_at' => now(),
+            'expires_at' => now()->addMinute(), 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $payload = ['grant_type' => 'authorization_code', 'code' => $code, 'client_id' => 'fokus-law-web',
+            'redirect_uri' => 'https://law.example.test/auth/callback', 'code_verifier' => $verifier];
+
+        $this->postJson('/api/oauth/token', $payload)->assertOk()->assertJsonStructure(['id_token', 'access_token', 'token_type']);
+        $this->postJson('/api/oauth/token', $payload)->assertBadRequest();
+    }
+}

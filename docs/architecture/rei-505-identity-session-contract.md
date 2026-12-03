@@ -40,8 +40,9 @@ desta alteração.
 
 ## Estado da integração
 
-O pacote compartilhado implementa validação de ID tokens RS256 por discovery/JWKS e MFA;
-o Fastify implementa a barreira de sessão, CSRF e logout. O Cloud ainda precisa publicar o
-issuer OIDC para clientes, o fluxo de Authorization Code/PKCE, MFA TOTP de clientes e o
-armazenamento de códigos de uso único antes que o login centralizado possa ser ativado.
-Até lá, a validação e a emissão de sessão não podem ser tratadas como integração concluída.
+O Cloud publica discovery/JWKS e authorization/token endpoints, valida PKCE, usa códigos
+curtos de uso único e exige senha recente mais TOTP ou código de recuperação. O pacote
+compartilhado valida tokens RS256; Next e Fastify estabelecem a sessão própria do Law.
+O Fastify permanece bloqueado em produção até receber armazenamento persistente e atômico.
+Produção também exige provisionar a chave RSA e o redirect URI em ambiente seguro; nenhum
+segredo ou deploy é incluído nesta alteração.

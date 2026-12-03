@@ -7,6 +7,5 @@ valida as sessões server-side sem incluir organização ou permissões. `@fokus
 verifica ID tokens RS256 usando discovery/JWKS do emissor configurado, validando audiência,
 nonce, validade, email e evidência explícita de MFA.
 
-Este pacote não faz login de navegador, não armazena credenciais e não é um emissor OIDC.
-O Fokus Cloud ainda precisa implementar Authorization Code + PKCE e o MFA de clientes antes
-de o fluxo de login centralizado estar disponível.
+Este pacote não faz login de navegador nem armazena credenciais. O emissor OIDC e os desafios
+MFA pertencem ao Fokus Cloud; esta biblioteca verifica os tokens emitidos pelo Cloud.
