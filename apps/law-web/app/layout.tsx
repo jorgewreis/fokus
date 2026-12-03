@@ -1,16 +1,18 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
+import 'fokus-styles';
+import { AppShell } from './app-shell';
 import './styles.css';
 
 export const metadata: Metadata = {
-  title: 'Fokus Law | Piloto',
-  description: 'Ambiente independente de desenvolvimento do piloto Fokus Law.',
+  title: 'Fokus Law | Vara',
+  description: 'Workspace piloto para expedições e tarefas jurídicas.',
 };
 
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
   return (
-    <html lang="pt-BR">
-      <body>{children}</body>
+    <html lang="pt-BR" data-fs-brand="corporate">
+      <body><AppShell>{children}</AppShell></body>
     </html>
   );
 }
