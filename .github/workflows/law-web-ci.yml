@@ -1,0 +1,62 @@
+name: Fokus Law Web CI
+
+on:
+  pull_request:
+    branches: [develop]
+    paths:
+      - 'apps/law-web/**'
+      - 'packages/auth/**'
+      - 'packages/config/**'
+      - 'packages/contracts/**'
+      - 'packages/ui/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'eslint.config.mjs'
+      - 'playwright.config.ts'
+      - 'scripts/ci/check-tracked-secrets.mjs'
+      - '.github/workflows/law-web-ci.yml'
+  push:
+    branches: [develop]
+    paths:
+      - 'apps/law-web/**'
+      - 'packages/auth/**'
+      - 'packages/config/**'
+      - 'packages/contracts/**'
+      - 'packages/ui/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'eslint.config.mjs'
+      - 'playwright.config.ts'
+      - 'scripts/ci/check-tracked-secrets.mjs'
+      - '.github/workflows/law-web-ci.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: law-web-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run lint:law-web
+      - run: npm run typecheck:law-web
+      - run: npm run build:law-web
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+      - run: npm run security
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fokus-law-web-${{ github.sha }}
+          path: apps/law-web/.next/
+          if-no-files-found: error
+          retention-days: 7

@@ -1,0 +1,57 @@
+name: Fokus Law API CI
+
+on:
+  pull_request:
+    branches: [develop]
+    paths:
+      - 'apps/law-api/**'
+      - 'packages/auth/**'
+      - 'packages/contracts/**'
+      - 'packages/workspace/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'eslint.config.mjs'
+      - 'scripts/ci/check-tracked-secrets.mjs'
+      - '.github/workflows/law-api-ci.yml'
+  push:
+    branches: [develop]
+    paths:
+      - 'apps/law-api/**'
+      - 'packages/auth/**'
+      - 'packages/contracts/**'
+      - 'packages/workspace/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'eslint.config.mjs'
+      - 'scripts/ci/check-tracked-secrets.mjs'
+      - '.github/workflows/law-api-ci.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: law-api-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run lint:law-api
+      - run: npm run typecheck:law-api
+      - run: npm run test:law-api
+      - run: npm run build:law-api
+      - run: npm run security
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fokus-law-api-${{ github.sha }}
+          path: apps/law-api/dist/
+          if-no-files-found: error
+          retention-days: 7
