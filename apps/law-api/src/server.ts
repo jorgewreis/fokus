@@ -4,6 +4,7 @@ import { randomBytes } from 'node:crypto';
 import { healthResponseSchema } from '@fokus/contracts';
 import { createCloudOidcVerifier } from '@fokus/auth/oidc';
 import { registerLawAuthentication } from './auth.js';
+import { registerAuthorization } from './authorization.js';
 import { createLawDatabase, readLawDatabaseConfig } from './database.js';
 import { MysqlLawSessionStore } from './mysql-session-store.js';
 import { createMysqlTenantScopedRepository, MysqlTenantContextResolver } from './tenancy.js';
@@ -49,6 +50,7 @@ registerLawAuthentication(app, {
   secureCookies: nodeEnv === 'production',
   oidcVerifier,
 });
+registerAuthorization(app, database);
 
 app.get('/health', {
   config: { auth: 'public' },

@@ -1,0 +1,68 @@
+import { describe, expect, it } from 'vitest';
+import { AuthorizationDeniedError, AuthorizationService, hasLawPermission, resolveLawAuthorization } from '../src/authorization.js';
+import type { Pool } from 'mysql2/promise';
+
+describe('Law role authorization', () => {
+  it('applies the three profiles separately from module entitlement', () => {
+    const administrator = resolveLawAuthorization({ role: 'administrator', entitlementActive: true, overrides: [], policies: {}, substitute: false })!;
+    const lead = resolveLawAuthorization({ role: 'lead', entitlementActive: true, overrides: [], policies: {}, substitute: false })!;
+    const server = resolveLawAuthorization({ role: 'server', entitlementActive: true, overrides: [], policies: {}, substitute: false })!;
+
+    expect(hasLawPermission(administrator, 'profiles.manage')).toBe(true);
+    expect(hasLawPermission(lead, 'work.assign')).toBe(true);
+    expect(hasLawPermission(lead, 'unit.policies.manage')).toBe(false);
+    expect(hasLawPermission(server, 'work.read')).toBe(true);
+    expect(hasLawPermission(server, 'work.assign')).toBe(false);
+  });
+
+  it('denies business access when the module entitlement is inactive, even for an administrator', () => {
+    const snapshot = resolveLawAuthorization({ role: 'administrator', entitlementActive: false, overrides: [], policies: {}, substitute: false })!;
+    expect(snapshot.permissions).toContain('work.assign');
+    expect(hasLawPermission(snapshot, 'work.assign')).toBe(false);
+  });
+
+  it('applies explicit denials after role defaults and allows scoped grants', () => {
+    const snapshot = resolveLawAuthorization({
+      role: 'lead', entitlementActive: true,
+      overrides: [
+        { permission: 'work.assign', effect: 'deny' },
+        { permission: 'profiles.manage', effect: 'grant' },
+      ], policies: {}, substitute: false,
+    })!;
+    expect(hasLawPermission(snapshot, 'work.assign')).toBe(false);
+    expect(hasLawPermission(snapshot, 'profiles.manage')).toBe(true);
+  });
+
+  it('limits a designated substitute to temporary assignment and confirmation authority', () => {
+    const snapshot = resolveLawAuthorization({ role: 'server', entitlementActive: true, overrides: [], policies: {}, substitute: true })!;
+    expect(hasLawPermission(snapshot, 'work.assign')).toBe(true);
+    expect(hasLawPermission(snapshot, 'work.confirm_assignment')).toBe(true);
+    expect(hasLawPermission(snapshot, 'profiles.manage')).toBe(false);
+  });
+
+  it('does not create authorization for identities without an assigned profile', () => {
+    expect(resolveLawAuthorization({ role: null, entitlementActive: true, overrides: [], policies: {}, substitute: false })).toBeNull();
+  });
+
+  it('rejects assignment changes on the server for a server profile', async () => {
+    const calls: string[] = [];
+    const pool = {
+      async execute(sql: string) {
+        calls.push(sql);
+        if (sql.includes('SELECT r.role_code')) return [[{ role: 'server', moduleEnabled: 1 }], []];
+        if (sql.includes('law_user_permission_overrides')) return [[], []];
+        if (sql.includes('law_unit_policies')) return [[], []];
+        if (sql.includes('law_unit_substitutes')) return [[], []];
+        return [[], []];
+      },
+    } as unknown as Pool;
+    const service = new AuthorizationService(pool);
+    const session = {
+      issuer: 'https://cloud.example', subject: 'server-1',
+      tenant: { organizationId: 'org-1', unitId: 'unit-1' },
+    } as Parameters<AuthorizationService['changeWorkAssignment']>[0];
+
+    await expect(service.changeWorkAssignment(session, 'work-1', 'server-2', true)).rejects.toBeInstanceOf(AuthorizationDeniedError);
+    expect(calls.some((sql) => sql.includes('UPDATE law_work_items'))).toBe(false);
+  });
+});

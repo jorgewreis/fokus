@@ -1,0 +1,208 @@
+import type { Pool, RowDataPacket } from 'mysql2/promise';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { LawSession } from '@fokus/auth';
+
+export const LAW_ROLES = ['administrator', 'lead', 'server'] as const;
+export type LawRole = typeof LAW_ROLES[number];
+export const LAW_PERMISSIONS = [
+  'work.read', 'work.create', 'work.update', 'work.assign', 'work.confirm_assignment',
+  'profiles.read', 'profiles.manage', 'unit.policies.manage', 'substitutes.manage',
+] as const;
+export type LawPermission = typeof LAW_PERMISSIONS[number];
+export const LAW_MODULE = 'fokus_law';
+
+const rolePermissions: Record<LawRole, readonly LawPermission[]> = {
+  administrator: LAW_PERMISSIONS,
+  lead: ['work.read', 'work.create', 'work.update', 'work.assign', 'work.confirm_assignment', 'profiles.read', 'substitutes.manage'],
+  server: ['work.read', 'work.create', 'work.update'],
+};
+
+export type AuthorizationSnapshot = {
+  role: LawRole;
+  moduleEnabled: boolean;
+  permissions: readonly LawPermission[];
+  policies: Readonly<Record<string, boolean>>;
+  substitute: boolean;
+};
+
+export function hasLawPermission(snapshot: AuthorizationSnapshot, permission: LawPermission): boolean {
+  return snapshot.moduleEnabled && snapshot.permissions.includes(permission);
+}
+
+export function resolveLawAuthorization(input: {
+  role: LawRole | null;
+  entitlementActive: boolean;
+  overrides: readonly { permission: LawPermission; effect: 'grant' | 'deny' }[];
+  policies: Readonly<Record<string, boolean>>;
+  substitute: boolean;
+}): AuthorizationSnapshot | null {
+  if (!input.role) return null;
+  const permissions = new Set<LawPermission>(rolePermissions[input.role]);
+  for (const override of input.overrides) {
+    if (override.effect === 'grant') permissions.add(override.permission);
+    else permissions.delete(override.permission);
+  }
+  if (input.substitute) {
+    for (const permission of ['work.assign', 'work.confirm_assignment'] as const) {
+      if (!input.overrides.some((override) => override.permission === permission && override.effect === 'deny')) permissions.add(permission);
+    }
+  }
+  return {
+    role: input.role,
+    moduleEnabled: input.entitlementActive,
+    permissions: [...permissions],
+    policies: input.policies,
+    substitute: input.substitute,
+  };
+}
+
+type AuthorizationRow = RowDataPacket & { role: LawRole; moduleEnabled: number };
+type OverrideRow = RowDataPacket & { permission: LawPermission; effect: 'grant' | 'deny' };
+type PolicyRow = RowDataPacket & { policyCode: string; enabled: number };
+
+export class AuthorizationService {
+  constructor(private readonly pool: Pool) {}
+
+  async resolve(session: LawSession): Promise<AuthorizationSnapshot | null> {
+    const scope = [session.issuer, session.subject, session.tenant.organizationId, session.tenant.unitId] as const;
+    const [roles] = await this.pool.execute<AuthorizationRow[]>(`
+      SELECT r.role_code AS role,
+        EXISTS (
+          SELECT 1 FROM law_module_entitlements e
+          WHERE e.organization_id = r.organization_id AND e.module_code = ?
+            AND e.status = 'active' AND (e.valid_until IS NULL OR e.valid_until > CURRENT_TIMESTAMP(3))
+        ) AS moduleEnabled
+      FROM law_user_unit_roles r
+      WHERE r.issuer = ? AND r.subject = ? AND r.organization_id = ? AND r.unit_id = ? AND r.status = 'active'
+      LIMIT 1
+    `, [LAW_MODULE, ...scope]);
+    const role = roles[0];
+    if (!role || !LAW_ROLES.includes(role.role)) return null;
+
+    const [[overrides], [policyRows], [substitutes]] = await Promise.all([
+      this.pool.execute<OverrideRow[]>(`SELECT permission_code AS permission, effect FROM law_user_permission_overrides
+        WHERE issuer = ? AND subject = ? AND organization_id = ? AND unit_id = ?`, [...scope]),
+      this.pool.execute<PolicyRow[]>(`SELECT policy_code AS policyCode, enabled FROM law_unit_policies
+        WHERE organization_id = ? AND unit_id = ?`, [session.tenant.organizationId, session.tenant.unitId]),
+      this.pool.execute<RowDataPacket[]>(`SELECT 1 FROM law_unit_substitutes WHERE organization_id = ? AND unit_id = ?
+        AND substitute_issuer = ? AND substitute_subject = ? AND status = 'active'
+        AND valid_from <= CURRENT_TIMESTAMP(3) AND (valid_until IS NULL OR valid_until > CURRENT_TIMESTAMP(3)) LIMIT 1`,
+      [session.tenant.organizationId, session.tenant.unitId, session.issuer, session.subject]),
+    ]);
+    const validOverrides = overrides.filter((item) => LAW_PERMISSIONS.includes(item.permission));
+    const policies = {
+      assignment_changes_enabled: true,
+      assignments_require_confirmation: false,
+      substitute_assignment_enabled: true,
+      ...Object.fromEntries(policyRows.map((row) => [row.policyCode, Boolean(row.enabled)])),
+    };
+    return resolveLawAuthorization({
+      role: role.role,
+      entitlementActive: Boolean(role.moduleEnabled),
+      overrides: validOverrides,
+      policies,
+      substitute: substitutes.length > 0,
+    });
+  }
+
+  async assignSubstitute(session: LawSession, leadSubject: string, substituteSubject: string, validFrom: string, validUntil: string | null): Promise<void> {
+    const snapshot = await this.resolve(session);
+    if (!snapshot || !hasLawPermission(snapshot, 'substitutes.manage')) throw new AuthorizationDeniedError();
+    if (snapshot.role !== 'administrator' && leadSubject !== session.subject) throw new AuthorizationDeniedError();
+    if (!snapshot.policies.substitute_assignment_enabled) throw new UnitPolicyDeniedError();
+    if (leadSubject === substituteSubject) throw new InvalidAssignmentError();
+    const [members] = await this.pool.execute<RowDataPacket[]>(`
+      SELECT subject, role_code FROM law_user_unit_roles
+      WHERE issuer = ? AND subject IN (?, ?) AND organization_id = ? AND unit_id = ? AND status = 'active'
+    `, [session.issuer, leadSubject, substituteSubject, session.tenant.organizationId, session.tenant.unitId]);
+    const lead = members.find((member) => member.subject === leadSubject);
+    const substitute = members.find((member) => member.subject === substituteSubject);
+    if (!lead || lead.role_code !== 'lead' || !substitute || substitute.role_code !== 'server') throw new InvalidAssignmentError();
+    await this.pool.execute(`INSERT INTO law_unit_substitutes
+      (organization_id, unit_id, lead_issuer, lead_subject, substitute_issuer, substitute_subject, valid_from, valid_until, status)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active')
+      ON DUPLICATE KEY UPDATE substitute_issuer = VALUES(substitute_issuer), substitute_subject = VALUES(substitute_subject),
+        valid_from = VALUES(valid_from), valid_until = VALUES(valid_until), status = 'active'`,
+    [session.tenant.organizationId, session.tenant.unitId, session.issuer, leadSubject, session.issuer, substituteSubject, validFrom, validUntil]);
+  }
+
+  async changeWorkAssignment(session: LawSession, workItemId: string, assigneeSubject: string, confirm: boolean): Promise<void> {
+    const snapshot = await this.resolve(session);
+    if (!snapshot || !hasLawPermission(snapshot, 'work.assign')) throw new AuthorizationDeniedError();
+    if (confirm && !hasLawPermission(snapshot, 'work.confirm_assignment')) throw new AuthorizationDeniedError();
+    if (!snapshot.policies.assignment_changes_enabled) throw new UnitPolicyDeniedError();
+    if (snapshot.policies.assignments_require_confirmation && !confirm) throw new UnitPolicyDeniedError();
+    const [targets] = await this.pool.execute<RowDataPacket[]>(`SELECT issuer, subject FROM law_user_unit_roles
+      WHERE subject = ? AND organization_id = ? AND unit_id = ? AND status = 'active' LIMIT 1`,
+    [assigneeSubject, session.tenant.organizationId, session.tenant.unitId]);
+    if (targets.length !== 1) throw new InvalidAssignmentError();
+    const target = targets[0]!;
+    if (snapshot.substitute && !snapshot.policies.substitute_assignment_enabled) throw new UnitPolicyDeniedError();
+    const [result] = await this.pool.execute(`UPDATE law_work_items SET assignee_issuer = ?, assignee_subject = ?,
+      assignment_confirmed_at = ?, assignment_confirmed_by_issuer = ?, assignment_confirmed_by_subject = ?
+      WHERE organization_id = ? AND unit_id = ? AND work_item_id = ?`, [
+      target.issuer, target.subject, confirm ? new Date() : null,
+      confirm ? session.issuer : null, confirm ? session.subject : null,
+      session.tenant.organizationId, session.tenant.unitId, workItemId,
+    ]);
+    if ((result as { affectedRows?: number }).affectedRows !== 1) throw new WorkItemNotFoundError();
+  }
+}
+
+export class AuthorizationDeniedError extends Error {}
+export class UnitPolicyDeniedError extends Error {}
+export class InvalidAssignmentError extends Error {}
+export class WorkItemNotFoundError extends Error {}
+
+declare module 'fastify' {
+  interface FastifyInstance { authorizationService: AuthorizationService; }
+}
+
+export function registerAuthorization(app: FastifyInstance, pool: Pool): void {
+  const service = new AuthorizationService(pool);
+  app.decorate('authorizationService', service);
+
+  app.get('/auth/authorization', async (request, reply) => {
+    const snapshot = await service.resolve((request as FastifyRequest & { lawSession: LawSession }).lawSession);
+    reply.header('Cache-Control', 'no-store');
+    if (!snapshot) return reply.code(403).send({ error: 'profile_unavailable' });
+    return snapshot;
+  });
+
+  app.post<{ Body: { leadSubject: string; substituteSubject: string; validFrom: string; validUntil?: string | null } }>('/authorization/substitutes', {
+    schema: { body: { type: 'object', additionalProperties: false, required: ['leadSubject', 'substituteSubject', 'validFrom'], properties: {
+      leadSubject: { type: 'string', minLength: 1, maxLength: 255 }, substituteSubject: { type: 'string', minLength: 1, maxLength: 255 },
+      validFrom: { type: 'string', format: 'date-time' }, validUntil: { anyOf: [{ type: 'string', format: 'date-time' }, { type: 'null' }] },
+    } } },
+  }, async (request, reply) => {
+    const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
+    try {
+      await service.assignSubstitute(session, request.body.leadSubject, request.body.substituteSubject, request.body.validFrom, request.body.validUntil ?? null);
+      return reply.code(204).send();
+    } catch (error) {
+      if (error instanceof AuthorizationDeniedError) return reply.code(403).send({ error: 'permission_denied' });
+      if (error instanceof UnitPolicyDeniedError) return reply.code(403).send({ error: 'unit_policy_denied' });
+      if (error instanceof InvalidAssignmentError) return reply.code(422).send({ error: 'invalid_substitute' });
+      throw error;
+    }
+  });
+
+  app.patch<{ Params: { workItemId: string }; Body: { assigneeSubject: string; confirm: boolean } }>('/work-items/:workItemId/assignment', {
+    schema: { params: { type: 'object', required: ['workItemId'], properties: { workItemId: { type: 'string', minLength: 1, maxLength: 64 } } },
+      body: { type: 'object', additionalProperties: false, required: ['assigneeSubject', 'confirm'], properties: {
+        assigneeSubject: { type: 'string', minLength: 1, maxLength: 255 }, confirm: { type: 'boolean' },
+      } } },
+  }, async (request, reply) => {
+    const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
+    try {
+      await service.changeWorkAssignment(session, request.params.workItemId, request.body.assigneeSubject, request.body.confirm);
+      return reply.code(204).send();
+    } catch (error) {
+      if (error instanceof AuthorizationDeniedError) return reply.code(403).send({ error: 'permission_denied' });
+      if (error instanceof UnitPolicyDeniedError) return reply.code(403).send({ error: 'unit_policy_denied' });
+      if (error instanceof InvalidAssignmentError) return reply.code(422).send({ error: 'invalid_assignee' });
+      if (error instanceof WorkItemNotFoundError) return reply.code(404).send({ error: 'work_item_not_found' });
+      throw error;
+    }
+  });
+}

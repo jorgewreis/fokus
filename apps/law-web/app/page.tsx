@@ -1,4 +1,5 @@
 import { PageShell } from '@fokus/ui';
+import { AuthorizationSummary } from './authorization-summary';
 
 export default function HomePage() {
   return (
@@ -13,6 +14,7 @@ export default function HomePage() {
         <p className="notice" role="note">
           Use somente dados sintéticos. O sistema legado continua operando em seu ambiente próprio.
         </p>
+        <AuthorizationSummary />
       </section>
     </PageShell>
   );
