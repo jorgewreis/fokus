@@ -45,10 +45,10 @@ jobs:
       SESSION_DRIVER: array
       QUEUE_CONNECTION: sync
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v5
         with:
           path: proposed
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v5
         with:
           ref: b3d441ae81136f7c985b4a6e0eb96f4e5ca63026
           path: old-release
