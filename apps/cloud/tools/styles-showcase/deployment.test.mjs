@@ -53,9 +53,7 @@ async function requiredAssets() {
 // exactly one trailing newline (CRLF-normalized) and validate it with
 // ssh-keygen -y without printing the key. The gate, environment, sealed
 // publisher and FPM policy are unchanged.
-// ssh-keygen -y without printing the key. REI-22 adds a guarded recovery
-// step after switch/FPM/health failure, before the unchanged purge step.
-const reviewedWorkflowSha256 = 'PLACEHOLDER';
+const reviewedWorkflowSha256 = '164160c3c8fb4de8fa0b9f6d80722abec5c04711b65d314dae9ed39b05e34d9e';
 // Monorepo jorgewreis/fokus (REI-315): the reviewed bytes stay in the inactive
 // source apps/cloud/.github/workflows/deploy.yml. The active root workflow
 // .github/workflows/cloud-deploy.yml is derived from it by
