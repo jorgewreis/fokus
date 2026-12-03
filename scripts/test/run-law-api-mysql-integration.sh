@@ -1,0 +1,121 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+set +x
+
+repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+run_id="$(date -u +%Y%m%dt%H%M%sz | tr '[:upper:]' '[:lower:]')-$$"
+project="fokus-law-test-rei511-$run_id"
+report_root="${RUNNER_TEMP:-${TMPDIR:-/tmp}}/fokus-law-test-runs"
+report_dir="$report_root/$run_id"
+compose_file="$repo_root/infra/law/test/compose.yaml"
+container_id=""
+result=1
+cleanup_started=0
+
+mkdir -p "$report_dir"
+cat > "$report_dir/manifest.txt" <<EOF
+Run ID: $run_id
+Owner: REI-511 integration runner
+Purpose: MySQL migration, authorization-denial, tenant/confidentiality, audit, and backup/restore checks
+Expected resources: one uniquely named MySQL container, one project network, one project volume
+Consumer: scripts/test/run-law-api-mysql-integration.sh (foreground runner)
+Evidence directory: $report_dir
+Started at: $(date -u +%FT%TZ)
+Secret handling: database passwords generated in process memory; not written to Git or report files
+Status: creation intended
+EOF
+
+export LAW_TEST_RUN_ID="rei511-$run_id"
+export LAW_TEST_DATABASE="fokus_law_test"
+export LAW_TEST_DB_USER="fokus_law_test"
+export LAW_TEST_DB_PASSWORD="$(openssl rand -hex 32)"
+export LAW_TEST_ROOT_PASSWORD="$(openssl rand -hex 32)"
+export LAW_DATABASE_HOST="127.0.0.1"
+export LAW_DATABASE_NAME="$LAW_TEST_DATABASE"
+export LAW_DATABASE_USER="$LAW_TEST_DB_USER"
+export LAW_DATABASE_PASSWORD="$LAW_TEST_DB_PASSWORD"
+export NODE_ENV="test"
+
+docker_local() {
+  env -u DOCKER_HOST -u DOCKER_CONTEXT -u DOCKER_TLS -u DOCKER_TLS_VERIFY -u DOCKER_CERT_PATH \
+    docker --host=unix:///var/run/docker.sock "$@"
+}
+compose() {
+  docker_local compose --project-name "$project" --file "$compose_file" "$@"
+}
+
+cleanup() {
+  result=$?
+  if [ "$cleanup_started" = 1 ]; then exit "$result"; fi
+  cleanup_started=1
+  trap - EXIT
+  set +e
+  if [ -n "$container_id" ]; then
+    compose logs --no-color mysql > "$report_dir/mysql.log" 2>&1
+  fi
+  compose down --volumes --remove-orphans >> "$report_dir/cleanup.log" 2>&1
+  cleanup_result=$?
+  remaining_containers="$(docker_local ps -aq --filter "label=com.docker.compose.project=$project" 2>/dev/null)"
+  remaining_volumes="$(docker_local volume ls -q --filter "label=com.docker.compose.project=$project" 2>/dev/null)"
+  remaining_networks="$(docker_local network ls -q --filter "label=com.docker.compose.project=$project" 2>/dev/null)"
+  {
+    printf '\nFinished at: %s\n' "$(date -u +%FT%TZ)"
+    printf 'Exit status before cleanup: %s\n' "$result"
+    printf 'Compose cleanup status: %s\n' "$cleanup_result"
+    printf 'Remaining owned containers: %s\n' "${remaining_containers:-none}"
+    printf 'Remaining owned volumes: %s\n' "${remaining_volumes:-none}"
+    printf 'Remaining owned networks: %s\n' "${remaining_networks:-none}"
+  } >> "$report_dir/manifest.txt"
+  if [ "$cleanup_result" -ne 0 ] || [ -n "$remaining_containers$remaining_volumes$remaining_networks" ]; then
+    printf 'Test resource cleanup needs review. Evidence: %s\n' "$report_dir" >&2
+    result=1
+  fi
+  if [ -f "$report_dir/backup.sql" ]; then
+    sha256sum "$report_dir/backup.sql" > "$report_dir/backup.sha256"
+  fi
+  find "$report_dir" -maxdepth 1 -type f -printf '%f %s bytes\n' | sort > "$report_dir/evidence-index.txt"
+  printf 'MySQL integration evidence: %s\n' "$report_dir"
+  exit "$result"
+}
+trap cleanup EXIT
+
+cd "$repo_root"
+docker_local info --format '{{.ServerVersion}}' > "$report_dir/docker-version.txt"
+compose up --detach --wait --wait-timeout 120 mysql > "$report_dir/compose-up.log" 2>&1
+container_id="$(compose ps --quiet mysql)"
+if [ -z "$container_id" ]; then
+  printf 'The isolated MySQL container was not created.\n' >&2
+  exit 1
+fi
+docker_local inspect --format '{{.Id}} {{index .Config.Labels "com.fokus.test.owner"}} {{index .Config.Labels "com.fokus.test.run-id"}} {{index .Config.Labels "com.docker.compose.project"}}' "$container_id" >> "$report_dir/manifest.txt"
+container_owner="$(docker_local inspect --format '{{index .Config.Labels "com.fokus.test.owner"}}' "$container_id")"
+container_run_id="$(docker_local inspect --format '{{index .Config.Labels "com.fokus.test.run-id"}}' "$container_id")"
+if [ "$container_owner" != "rei-511" ] || [ "$container_run_id" != "$LAW_TEST_RUN_ID" ]; then
+  printf 'The created MySQL container labels did not match this run.\n' >&2
+  exit 1
+fi
+docker_local volume ls -q --filter "label=com.docker.compose.project=$project" >> "$report_dir/manifest.txt"
+docker_local network ls -q --filter "label=com.docker.compose.project=$project" >> "$report_dir/manifest.txt"
+
+port_mapping="$(compose port mysql 3306)"
+export LAW_DATABASE_PORT="${port_mapping##*:}"
+export LAW_MYSQL_INTEGRATION=1
+
+npm run db:migrate --workspace @fokus/law-api > "$report_dir/migrations.log" 2>&1
+cat "$report_dir/migrations.log"
+node apps/law-api/scripts/seed-synthetic-test.mjs > "$report_dir/seed.log" 2>&1
+cat "$report_dir/seed.log"
+npm run test --workspace @fokus/law-api -- test/security.integration.test.ts > "$report_dir/security-tests.log" 2>&1
+cat "$report_dir/security-tests.log"
+
+compose exec --no-TTY mysql sh -lc 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysqldump -u root --single-transaction "$MYSQL_DATABASE"' > "$report_dir/backup.sql"
+compose exec --no-TTY mysql sh -lc 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -u root -e "CREATE DATABASE fokus_law_restore"'
+compose exec --no-TTY mysql sh -lc 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -u root fokus_law_restore' < "$report_dir/backup.sql"
+compose exec --no-TTY mysql sh -lc 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -N -B -u root fokus_law_restore -e "SELECT COUNT(*) FROM law_work_items"' > "$report_dir/restore-work-item-count.txt"
+if ! grep -qx '2' "$report_dir/restore-work-item-count.txt"; then
+  printf 'The restored synthetic database has an unexpected work-item count.\n' >&2
+  exit 1
+fi
+printf 'Backup restore verified with %s synthetic work items.\n' "$(cat "$report_dir/restore-work-item-count.txt")"
+printf 'Status: passed; evidence captured before disposable database teardown\n' >> "$report_dir/manifest.txt"
+result=0

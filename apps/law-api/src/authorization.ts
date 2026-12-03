@@ -1,4 +1,5 @@
-import type { Pool, RowDataPacket } from 'mysql2/promise';
+import { randomUUID } from 'node:crypto';
+import type { Pool, PoolConnection, RowDataPacket } from 'mysql2/promise';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { LawSession } from '@fokus/auth';
 
@@ -6,6 +7,7 @@ export const LAW_ROLES = ['administrator', 'lead', 'server'] as const;
 export type LawRole = typeof LAW_ROLES[number];
 export const LAW_PERMISSIONS = [
   'work.read', 'work.create', 'work.update', 'work.assign', 'work.confirm_assignment',
+  'work.catalog.manage', 'process.read', 'process.create',
   'profiles.read', 'profiles.manage', 'unit.policies.manage', 'substitutes.manage',
 ] as const;
 export type LawPermission = typeof LAW_PERMISSIONS[number];
@@ -13,8 +15,9 @@ export const LAW_MODULE = 'fokus_law';
 
 const rolePermissions: Record<LawRole, readonly LawPermission[]> = {
   administrator: LAW_PERMISSIONS,
-  lead: ['work.read', 'work.create', 'work.update', 'work.assign', 'work.confirm_assignment', 'profiles.read', 'substitutes.manage'],
-  server: ['work.read', 'work.create', 'work.update'],
+  lead: ['work.read', 'work.create', 'work.update', 'work.assign', 'work.confirm_assignment', 'work.catalog.manage',
+    'process.read', 'process.create', 'profiles.read', 'substitutes.manage'],
+  server: ['work.read', 'work.create', 'work.update', 'process.read', 'process.create'],
 };
 
 export type AuthorizationSnapshot = {
@@ -62,6 +65,34 @@ type PolicyRow = RowDataPacket & { policyCode: string; enabled: number };
 
 export class AuthorizationService {
   constructor(private readonly pool: Pool) {}
+
+  private async withAudit<T>(
+    session: LawSession,
+    actionCode: string,
+    resourceType: string,
+    resourceId: string,
+    eventData: Readonly<Record<string, unknown>>,
+    operation: (connection: PoolConnection) => Promise<T>,
+  ): Promise<T> {
+    const connection = await this.pool.getConnection();
+    try {
+      await connection.beginTransaction();
+      const result = await operation(connection);
+      await connection.execute(`INSERT INTO law_audit_events
+        (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, [
+        randomUUID(), session.tenant.organizationId, session.tenant.unitId, session.issuer, session.subject,
+        actionCode, resourceType, resourceId, JSON.stringify(eventData),
+      ]);
+      await connection.commit();
+      return result;
+    } catch (error) {
+      await connection.rollback();
+      throw error;
+    } finally {
+      connection.release();
+    }
+  }
 
   async resolve(session: LawSession): Promise<AuthorizationSnapshot | null> {
     const scope = [session.issuer, session.subject, session.tenant.organizationId, session.tenant.unitId] as const;
@@ -118,12 +149,16 @@ export class AuthorizationService {
     const lead = members.find((member) => member.subject === leadSubject);
     const substitute = members.find((member) => member.subject === substituteSubject);
     if (!lead || lead.role_code !== 'lead' || !substitute || substitute.role_code !== 'server') throw new InvalidAssignmentError();
-    await this.pool.execute(`INSERT INTO law_unit_substitutes
-      (organization_id, unit_id, lead_issuer, lead_subject, substitute_issuer, substitute_subject, valid_from, valid_until, status)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active')
-      ON DUPLICATE KEY UPDATE substitute_issuer = VALUES(substitute_issuer), substitute_subject = VALUES(substitute_subject),
-        valid_from = VALUES(valid_from), valid_until = VALUES(valid_until), status = 'active'`,
-    [session.tenant.organizationId, session.tenant.unitId, session.issuer, leadSubject, session.issuer, substituteSubject, validFrom, validUntil]);
+    await this.withAudit(session, 'authorization.substitute.assigned', 'unit_substitute', leadSubject, {
+      substituteSubject, validFrom, validUntil,
+    }, async (connection) => {
+      await connection.execute(`INSERT INTO law_unit_substitutes
+        (organization_id, unit_id, lead_issuer, lead_subject, substitute_issuer, substitute_subject, valid_from, valid_until, status)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active')
+        ON DUPLICATE KEY UPDATE substitute_issuer = VALUES(substitute_issuer), substitute_subject = VALUES(substitute_subject),
+          valid_from = VALUES(valid_from), valid_until = VALUES(valid_until), status = 'active'`,
+      [session.tenant.organizationId, session.tenant.unitId, session.issuer, leadSubject, session.issuer, substituteSubject, validFrom, validUntil]);
+    });
   }
 
   async changeWorkAssignment(session: LawSession, workItemId: string, assigneeSubject: string, confirm: boolean): Promise<void> {
@@ -138,14 +173,21 @@ export class AuthorizationService {
     if (targets.length !== 1) throw new InvalidAssignmentError();
     const target = targets[0]!;
     if (snapshot.substitute && !snapshot.policies.substitute_assignment_enabled) throw new UnitPolicyDeniedError();
-    const [result] = await this.pool.execute(`UPDATE law_work_items SET assignee_issuer = ?, assignee_subject = ?,
-      assignment_confirmed_at = ?, assignment_confirmed_by_issuer = ?, assignment_confirmed_by_subject = ?
-      WHERE organization_id = ? AND unit_id = ? AND work_item_id = ?`, [
-      target.issuer, target.subject, confirm ? new Date() : null,
-      confirm ? session.issuer : null, confirm ? session.subject : null,
-      session.tenant.organizationId, session.tenant.unitId, workItemId,
-    ]);
-    if ((result as { affectedRows?: number }).affectedRows !== 1) throw new WorkItemNotFoundError();
+    await this.withAudit(session, confirm ? 'work.assignment.confirmed' : 'work.assignment.changed', 'work_item', workItemId, {
+      assigneeSubject: target.subject, confirmed: confirm,
+    }, async (connection) => {
+      const [items] = await connection.execute<RowDataPacket[]>(`SELECT work_item_id FROM law_work_items
+        WHERE organization_id = ? AND unit_id = ? AND work_item_id = ? FOR UPDATE`,
+      [session.tenant.organizationId, session.tenant.unitId, workItemId]);
+      if (items.length !== 1) throw new WorkItemNotFoundError();
+      await connection.execute(`UPDATE law_work_items SET assignee_issuer = ?, assignee_subject = ?,
+        assignment_confirmed_at = ?, assignment_confirmed_by_issuer = ?, assignment_confirmed_by_subject = ?
+        WHERE organization_id = ? AND unit_id = ? AND work_item_id = ?`, [
+        target.issuer, target.subject, confirm ? new Date() : null,
+        confirm ? session.issuer : null, confirm ? session.subject : null,
+        session.tenant.organizationId, session.tenant.unitId, workItemId,
+      ]);
+    });
   }
 }
 

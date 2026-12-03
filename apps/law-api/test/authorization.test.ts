@@ -11,7 +11,10 @@ describe('Law role authorization', () => {
     expect(hasLawPermission(administrator, 'profiles.manage')).toBe(true);
     expect(hasLawPermission(lead, 'work.assign')).toBe(true);
     expect(hasLawPermission(lead, 'unit.policies.manage')).toBe(false);
+    expect(hasLawPermission(lead, 'work.catalog.manage')).toBe(true);
     expect(hasLawPermission(server, 'work.read')).toBe(true);
+    expect(hasLawPermission(server, 'process.create')).toBe(true);
+    expect(hasLawPermission(server, 'work.catalog.manage')).toBe(false);
     expect(hasLawPermission(server, 'work.assign')).toBe(false);
   });
 

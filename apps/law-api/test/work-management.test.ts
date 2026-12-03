@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { describe, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import Fastify from 'fastify';
 import {
   expeditionWorkspacePreset,
+  initialTaskCatalogPreset,
+  TASK_ASSIGNMENT_MODES,
   isLawWorkItem,
   isLawTaskWorkItem,
   lawWorkItemSchema,
@@ -115,12 +117,32 @@ describe('work management schema and contracts', () => {
     assert.equal(expedition.completionChildTypeCode, 'task');
     assert.equal(task.requiresAssignee, true);
     assert.equal(task.requiresDueDate, true);
+    assert.equal(task.defaultAssignmentMode, 'rule');
     assert.equal(determination.completionPolicy, 'manual');
     assert.ok(expeditionWorkspacePreset.workflow.stages.some((stage) => stage.terminal));
-    assert.equal(expeditionWorkspacePreset.workflow.transitions.length, 2);
+    assert.deepEqual(expeditionWorkspacePreset.workflow.stages.map((stage) => stage.code), [
+      'pending', 'in_progress', 'completed', 'cancelled',
+    ]);
+    assert.deepEqual(expeditionWorkspacePreset.workflow.transitions.map((transition) => transition.code), [
+      'start', 'complete-pending', 'complete-active', 'cancel-pending', 'cancel-active',
+    ]);
     assert.equal(expeditionWorkspacePreset.boards.some((board) => board.kind === 'backlog'), true);
     assert.deepEqual(expeditionWorkspacePreset.boards.find((board) => board.kind === 'kanban')!.columns,
-      ['todo', 'in_progress', 'done']);
+      ['pending', 'in_progress', 'completed']);
+    assert.deepEqual(TASK_ASSIGNMENT_MODES, ['manual', 'rule', 'lottery', 'self_claim']);
+  });
+
+  it('defines a controlled initial task catalog with no database seeding side effect', async () => {
+    expect(initialTaskCatalogPreset.version).toBe(1);
+    expect(initialTaskCatalogPreset.types).toEqual([{
+      code: 'task', name: 'Tarefa', workflowCode: 'ciclo-operacional', defaultAssignmentMode: 'rule',
+    }]);
+    const migration = await readFile(new URL('../database/migrations/005_processes_and_task_catalog.sql', import.meta.url), 'utf8');
+    expect(migration).toMatch(/CREATE TABLE IF NOT EXISTS law_processes/);
+    expect(migration).toMatch(/UNIQUE KEY law_processes_cnj \(organization_id, unit_id, cnj_digits\)/);
+    expect(migration).toMatch(/confidentiality_level BETWEEN 0 AND 5/);
+    expect(migration).toMatch(/default_assignment_mode ENUM\('manual', 'rule', 'lottery', 'self_claim'\)/);
+    expect(migration).not.toMatch(/INSERT INTO/i);
   });
 
   it('keeps every persisted work table scoped by organization and unit', async () => {

@@ -9,10 +9,99 @@ export const healthResponseSchema = {
 };
 
 export const WORK_ITEM_CONFIDENTIALITY_LEVELS = Object.freeze([0, 1, 2, 3, 4, 5]);
+export const LAW_PROCESS_CONFIDENTIALITY_LEVELS = WORK_ITEM_CONFIDENTIALITY_LEVELS;
 export const WORK_ITEM_FIELD_TYPES = Object.freeze([
   'text', 'integer', 'decimal', 'date', 'boolean', 'single_select', 'multi_select',
 ]);
 export const WORKFLOW_STAGE_CATEGORIES = Object.freeze(['open', 'active', 'completed', 'cancelled']);
+export const TASK_ASSIGNMENT_MODES = Object.freeze(['manual', 'rule', 'lottery', 'self_claim']);
+
+const cnjInputPattern = '^(?:\\d{20}|\\d{7}-\\d{2}\\.\\d{4}\\.\\d\\.\\d{2}\\.\\d{4})$';
+const canonicalCnjPattern = '^\\d{7}-\\d{2}\\.\\d{4}\\.\\d\\.\\d{2}\\.\\d{4}$';
+
+export const lawProcessRegistrationSchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['cnj', 'defendantName', 'confidentialityLevel'],
+  properties: {
+    cnj: { type: 'string', minLength: 20, maxLength: 25, pattern: cnjInputPattern },
+    defendantName: { type: 'string', minLength: 1, maxLength: 255 },
+    confidentialityLevel: { type: 'integer', enum: LAW_PROCESS_CONFIDENTIALITY_LEVELS },
+  },
+};
+
+export const lawProcessSchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['organizationId', 'unitId', 'id', 'cnj', 'defendantName', 'confidentialityLevel', 'createdAt'],
+  properties: {
+    organizationId: { type: 'string', minLength: 1, maxLength: 64 },
+    unitId: { type: 'string', minLength: 1, maxLength: 64 },
+    id: { type: 'string', minLength: 1, maxLength: 64 },
+    cnj: { type: 'string', pattern: canonicalCnjPattern },
+    defendantName: { type: 'string', minLength: 1, maxLength: 255 },
+    confidentialityLevel: { type: 'integer', enum: LAW_PROCESS_CONFIDENTIALITY_LEVELS },
+    createdAt: { type: 'string', format: 'date-time' },
+  },
+};
+
+export const lawTaskTypeSchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['organizationId', 'unitId', 'spaceId', 'id', 'code', 'name', 'workflowId', 'defaultAssignmentMode'],
+  properties: {
+    organizationId: { type: 'string', minLength: 1, maxLength: 64 },
+    unitId: { type: 'string', minLength: 1, maxLength: 64 },
+    spaceId: { type: 'string', minLength: 1, maxLength: 64 },
+    id: { type: 'string', minLength: 1, maxLength: 64 },
+    code: { type: 'string', pattern: '^[a-z][a-z0-9_-]{0,63}$' },
+    name: { type: 'string', minLength: 1, maxLength: 120 },
+    workflowId: { type: 'string', minLength: 1, maxLength: 64 },
+    defaultAssignmentMode: { type: 'string', enum: TASK_ASSIGNMENT_MODES },
+  },
+};
+
+export const lawTaskCatalogSchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['workflow', 'taskTypes'],
+  properties: {
+    workflow: {
+      anyOf: [
+        { type: 'null' },
+        {
+          type: 'object', additionalProperties: false, required: ['id', 'code', 'name', 'stages', 'transitions'],
+          properties: {
+            id: { type: 'string', minLength: 1, maxLength: 64 },
+            code: { type: 'string', minLength: 1, maxLength: 80 },
+            name: { type: 'string', minLength: 1, maxLength: 160 },
+            stages: { type: 'array', items: {
+              type: 'object', additionalProperties: false, required: ['id', 'code', 'name', 'category', 'position', 'terminal'],
+              properties: {
+                id: { type: 'string', minLength: 1, maxLength: 64 },
+                code: { type: 'string', minLength: 1, maxLength: 80 },
+                name: { type: 'string', minLength: 1, maxLength: 120 },
+                category: { type: 'string', enum: WORKFLOW_STAGE_CATEGORIES },
+                position: { type: 'integer', minimum: 1 },
+                terminal: { type: 'boolean' },
+              },
+            } },
+            transitions: { type: 'array', items: {
+              type: 'object', additionalProperties: false, required: ['code', 'fromStageId', 'toStageId', 'name'],
+              properties: {
+                code: { type: 'string', minLength: 1, maxLength: 80 },
+                fromStageId: { type: 'string', minLength: 1, maxLength: 64 },
+                toStageId: { type: 'string', minLength: 1, maxLength: 64 },
+                name: { type: 'string', minLength: 1, maxLength: 120 },
+              },
+            } },
+          },
+        },
+      ],
+    },
+    taskTypes: { type: 'array', items: lawTaskTypeSchema },
+  },
+};
 
 export const lawWorkItemCustomFieldValueSchema = {
   oneOf: [
@@ -161,29 +250,33 @@ export const expeditionWorkspacePreset = deepFreeze({
   version: 1,
   workflow: {
     code: 'ciclo-operacional',
-    name: 'Ciclo operacional',
+    name: 'Etapas sequenciais da tarefa',
     stages: [
-      { code: 'todo', name: 'A fazer', category: 'open', terminal: false },
+      { code: 'pending', name: 'Pendente', category: 'open', terminal: false },
       { code: 'in_progress', name: 'Em andamento', category: 'active', terminal: false },
-      { code: 'done', name: 'Concluída', category: 'completed', terminal: true },
+      { code: 'completed', name: 'Concluída', category: 'completed', terminal: true },
+      { code: 'cancelled', name: 'Cancelada', category: 'cancelled', terminal: true },
     ],
     transitions: [
-      { code: 'start', fromStageCode: 'todo', toStageCode: 'in_progress' },
-      { code: 'complete', fromStageCode: 'in_progress', toStageCode: 'done' },
+      { code: 'start', fromStageCode: 'pending', toStageCode: 'in_progress' },
+      { code: 'complete-pending', fromStageCode: 'pending', toStageCode: 'completed' },
+      { code: 'complete-active', fromStageCode: 'in_progress', toStageCode: 'completed' },
+      { code: 'cancel-pending', fromStageCode: 'pending', toStageCode: 'cancelled' },
+      { code: 'cancel-active', fromStageCode: 'in_progress', toStageCode: 'cancelled' },
     ],
   },
   itemTypes: [
     {
       code: 'task', name: 'Tarefa', workflowCode: 'ciclo-operacional',
-      requiresAssignee: true, requiresDueDate: true, completionPolicy: 'manual',
+      requiresAssignee: true, requiresDueDate: true, defaultAssignmentMode: 'rule', completionPolicy: 'manual',
     },
     {
       code: 'determination', name: 'Determinação', workflowCode: 'ciclo-operacional',
-      requiresAssignee: false, requiresDueDate: false, completionPolicy: 'manual',
+      requiresAssignee: false, requiresDueDate: false, defaultAssignmentMode: 'manual', completionPolicy: 'manual',
     },
     {
       code: 'expedition', name: 'Expedição', workflowCode: 'ciclo-operacional',
-      requiresAssignee: false, requiresDueDate: false,
+      requiresAssignee: false, requiresDueDate: false, defaultAssignmentMode: 'manual',
       completionPolicy: 'all_children_of_type_terminal', completionChildTypeCode: 'task',
     },
   ],
@@ -199,7 +292,75 @@ export const expeditionWorkspacePreset = deepFreeze({
   ],
   boards: [
     { code: 'backlog', name: 'Backlog', kind: 'backlog' },
-    { code: 'operational-board', name: 'Quadro operacional', kind: 'kanban', columns: ['todo', 'in_progress', 'done'] },
+    { code: 'operational-board', name: 'Quadro operacional', kind: 'kanban', columns: ['pending', 'in_progress', 'completed'] },
   ],
   customFields: [],
 });
+
+export const initialTaskCatalogPreset = deepFreeze({
+  version: 1,
+  workflow: {
+    code: 'ciclo-operacional',
+    name: 'Etapas sequenciais da tarefa',
+    stages: [
+      { code: 'pending', name: 'Pendente', category: 'open', terminal: false },
+      { code: 'in_progress', name: 'Em andamento', category: 'active', terminal: false },
+      { code: 'completed', name: 'Concluída', category: 'completed', terminal: true },
+      { code: 'cancelled', name: 'Cancelada', category: 'cancelled', terminal: true },
+    ],
+    transitions: [
+      { code: 'start', fromStageCode: 'pending', toStageCode: 'in_progress', name: 'Iniciar' },
+      { code: 'complete-pending', fromStageCode: 'pending', toStageCode: 'completed', name: 'Concluir' },
+      { code: 'complete-active', fromStageCode: 'in_progress', toStageCode: 'completed', name: 'Concluir' },
+      { code: 'cancel-pending', fromStageCode: 'pending', toStageCode: 'cancelled', name: 'Cancelar' },
+      { code: 'cancel-active', fromStageCode: 'in_progress', toStageCode: 'cancelled', name: 'Cancelar' },
+    ],
+  },
+  types: [
+    {
+      code: 'task',
+      name: 'Tarefa',
+      workflowCode: 'ciclo-operacional',
+      defaultAssignmentMode: 'rule',
+    },
+  ],
+});
+
+const cnjDigits = (value) => {
+  if (typeof value !== 'string') return null;
+  if (/^\d{20}$/.test(value)) return value;
+  if (/^\d{7}-\d{2}\.\d{4}\.\d\.\d{2}\.\d{4}$/.test(value)) return value.replace(/\D/g, '');
+  return null;
+};
+
+export function isValidCnjNumber(value) {
+  const digits = cnjDigits(value);
+  if (!digits) return false;
+  const checkedNumber = `${digits.slice(0, 7)}${digits.slice(9)}00`;
+  const expectedCheckDigits = String(98n - (BigInt(checkedNumber) % 97n)).padStart(2, '0');
+  return digits.slice(7, 9) === expectedCheckDigits;
+}
+
+export function isLawProcessRegistration(value) {
+  return isRecord(value)
+    && Object.keys(value).every((key) => ['cnj', 'defendantName', 'confidentialityLevel'].includes(key))
+    && ['cnj', 'defendantName', 'confidentialityLevel'].every((key) => key in value)
+    && isValidCnjNumber(value.cnj)
+    && nonEmptyString(value.defendantName, 255)
+    && Number.isInteger(value.confidentialityLevel)
+    && LAW_PROCESS_CONFIDENTIALITY_LEVELS.includes(value.confidentialityLevel);
+}
+
+export function isLawProcess(value) {
+  return isRecord(value)
+    && Object.keys(value).every((key) => [
+      'organizationId', 'unitId', 'id', 'cnj', 'defendantName', 'confidentialityLevel', 'createdAt',
+    ].includes(key))
+    && ['organizationId', 'unitId', 'id'].every((key) => nonEmptyString(value[key], 64))
+    && typeof value.cnj === 'string'
+    && /^\d{7}-\d{2}\.\d{4}\.\d\.\d{2}\.\d{4}$/.test(value.cnj)
+    && isValidCnjNumber(value.cnj)
+    && nonEmptyString(value.defendantName, 255)
+    && LAW_PROCESS_CONFIDENTIALITY_LEVELS.includes(value.confidentialityLevel)
+    && isDateTime(value.createdAt);
+}

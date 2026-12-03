@@ -16,6 +16,60 @@ export declare const healthResponseSchema: {
 export type WorkItemConfidentialityLevel = 0 | 1 | 2 | 3 | 4 | 5;
 export type WorkItemFieldType = 'text' | 'integer' | 'decimal' | 'date' | 'boolean' | 'single_select' | 'multi_select';
 export type WorkflowStageCategory = 'open' | 'active' | 'completed' | 'cancelled';
+export type TaskAssignmentMode = 'manual' | 'rule' | 'lottery' | 'self_claim';
+
+export interface LawProcess {
+  organizationId: string;
+  unitId: string;
+  id: string;
+  cnj: string;
+  defendantName: string;
+  confidentialityLevel: WorkItemConfidentialityLevel;
+  createdAt: string;
+}
+
+export interface LawProcessRegistration {
+  cnj: string;
+  defendantName: string;
+  confidentialityLevel: WorkItemConfidentialityLevel;
+}
+
+export interface LawTaskType {
+  organizationId: string;
+  unitId: string;
+  spaceId: string;
+  id: string;
+  code: string;
+  name: string;
+  workflowId: string;
+  defaultAssignmentMode: TaskAssignmentMode;
+}
+
+export interface InitialTaskCatalogPreset {
+  readonly version: 1;
+  readonly workflow: {
+    readonly code: string;
+    readonly name: string;
+    readonly stages: readonly {
+      readonly code: string;
+      readonly name: string;
+      readonly category: WorkflowStageCategory;
+      readonly terminal: boolean;
+    }[];
+    readonly transitions: readonly {
+      readonly code: string;
+      readonly fromStageCode: string;
+      readonly toStageCode: string;
+      readonly name: string;
+    }[];
+  };
+  readonly types: readonly {
+    readonly code: string;
+    readonly name: string;
+    readonly workflowCode: string;
+    readonly defaultAssignmentMode: TaskAssignmentMode;
+  }[];
+}
 
 export interface WorkItemAssignee {
   issuer: string;
@@ -54,6 +108,7 @@ export interface LawWorkItemType {
   name: string;
   requiresAssignee: boolean;
   requiresDueDate: boolean;
+  defaultAssignmentMode: TaskAssignmentMode;
   completionPolicy: 'manual' | 'all_children_of_type_terminal';
   completionChildTypeId: string | null;
 }
@@ -151,6 +206,7 @@ export interface ExpeditionWorkspacePreset {
     readonly workflowCode: string;
     readonly requiresAssignee: boolean;
     readonly requiresDueDate: boolean;
+    readonly defaultAssignmentMode: TaskAssignmentMode;
     readonly completionPolicy: 'manual' | 'all_children_of_type_terminal';
     readonly completionChildTypeCode?: string;
   }[];
@@ -191,3 +247,34 @@ export declare function isLawWorkItem(value: unknown): value is LawWorkItem;
 export declare function isLawTaskWorkItem(value: unknown): value is LawTaskWorkItem;
 export declare function isWorkItemCustomFieldValue(value: unknown): value is LawWorkItemCustomFieldValue;
 export declare const expeditionWorkspacePreset: ExpeditionWorkspacePreset;
+
+export declare const LAW_PROCESS_CONFIDENTIALITY_LEVELS: readonly WorkItemConfidentialityLevel[];
+export declare const TASK_ASSIGNMENT_MODES: readonly TaskAssignmentMode[];
+export declare const lawProcessRegistrationSchema: {
+  type: 'object';
+  additionalProperties: false;
+  required: readonly ['cnj', 'defendantName', 'confidentialityLevel'];
+  properties: Record<string, unknown>;
+};
+export declare const lawProcessSchema: {
+  type: 'object';
+  additionalProperties: false;
+  required: readonly ['organizationId', 'unitId', 'id', 'cnj', 'defendantName', 'confidentialityLevel', 'createdAt'];
+  properties: Record<string, unknown>;
+};
+export declare const lawTaskTypeSchema: {
+  type: 'object';
+  additionalProperties: false;
+  required: readonly ['organizationId', 'unitId', 'spaceId', 'id', 'code', 'name', 'workflowId', 'defaultAssignmentMode'];
+  properties: Record<string, unknown>;
+};
+export declare const lawTaskCatalogSchema: {
+  type: 'object';
+  additionalProperties: false;
+  required: readonly ['workflow', 'taskTypes'];
+  properties: Record<string, unknown>;
+};
+export declare function isValidCnjNumber(value: unknown): value is string;
+export declare function isLawProcessRegistration(value: unknown): value is LawProcessRegistration;
+export declare function isLawProcess(value: unknown): value is LawProcess;
+export declare const initialTaskCatalogPreset: InitialTaskCatalogPreset;

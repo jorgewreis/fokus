@@ -47,6 +47,7 @@ jobs:
       - run: npm run lint:law-api
       - run: npm run typecheck:law-api
       - run: npm run test:law-api
+      - run: npm run test:law-api:integration
       - run: npm run build:law-api
       - run: npm run security
       - uses: actions/upload-artifact@v4
