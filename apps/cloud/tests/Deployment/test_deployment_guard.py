@@ -527,8 +527,8 @@ class WorkflowContract(unittest.TestCase):
             self.assertNotEqual(delta['before'], delta['after'])
             composed = composed.replace(delta['before'], delta['after'], 1)
         # Keep the historical fixture immutable while matching updated action versions.
-        self.assertGreater(composed.count('actions/checkout@v5'), 0)
-        composed = composed.replace('actions/checkout@v5', 'actions/checkout@v7')
+        self.assertGreater(composed.count('actions/setup-node@v5'), 0)
+        composed = composed.replace('actions/setup-node@v5', 'actions/setup-node@v7')
         self.assertEqual(composed.count('actions/upload-artifact@v4'), 1)
         composed = composed.replace('actions/upload-artifact@v4', 'actions/upload-artifact@v7', 1)
         # Preserve all baseline/delta bytes, then apply the reviewed atomic publisher.
