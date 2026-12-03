@@ -1,0 +1,17 @@
+{
+  "name": "fokus-monorepo",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "^22.11.0 || ^24.11.0 || >=26.0.0"
+  },
+  "workspaces": [
+    "apps/law-web",
+    "apps/law-api",
+    "packages/workspace",
+    "packages/ui",
+    "packages/contracts",
+    "packages/auth",
+    "packages/config"
+  ]
+}

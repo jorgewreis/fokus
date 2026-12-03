@@ -1,0 +1,33 @@
+:root {
+  color-scheme: light;
+  font-family: Arial, Helvetica, sans-serif;
+  color: #182230;
+  background: #f4f6f8;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; }
+.page-shell { min-height: 100vh; }
+.page-shell__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 64px;
+  padding: 0 32px;
+  background: #fff;
+  border-bottom: 1px solid #d9e0e7;
+}
+.page-shell__brand { color: #153b65; font-weight: 700; text-decoration: none; }
+.page-shell__context { color: #536273; font-size: 0.875rem; }
+.page-shell__content { width: min(100% - 32px, 960px); margin: 48px auto; }
+.welcome-card { padding: 32px; background: #fff; border: 1px solid #d9e0e7; border-radius: 12px; }
+.welcome-card h1 { margin: 8px 0 16px; font-size: clamp(1.75rem, 4vw, 2.5rem); }
+.welcome-card p { max-width: 68ch; line-height: 1.6; }
+.eyebrow { color: #315b80; font-size: 0.8125rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+.notice { margin-top: 24px; padding: 16px; background: #eef5fb; border-left: 4px solid #315b80; }
+
+@media (max-width: 600px) {
+  .page-shell__header { padding: 0 16px; }
+  .page-shell__content { margin: 24px auto; }
+  .welcome-card { padding: 24px; }
+}
