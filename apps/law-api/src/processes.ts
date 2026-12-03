@@ -70,7 +70,7 @@ export class ProcessService {
     try {
       await connection.beginTransaction();
       const processId = randomUUID();
-      const [insert] = await connection.execute<ResultSetHeader>(`
+      await connection.execute(`
         INSERT INTO law_processes
           (organization_id, unit_id, process_id, cnj_digits, defendant_name, confidentiality_level,
            created_by_issuer, created_by_subject)
@@ -80,7 +80,6 @@ export class ProcessService {
         session.tenant.organizationId, session.tenant.unitId, processId, cnjDigits, input.defendantName,
         input.confidentialityLevel, session.issuer, session.subject,
       ]);
-      const created = insert.affectedRows === 1;
       const [rows] = await connection.execute<ProcessRow[]>(`
         SELECT process_id AS processId, cnj_digits AS cnjDigits, defendant_name AS defendantName,
           confidentiality_level AS confidentialityLevel, created_at AS createdAt,
@@ -91,6 +90,7 @@ export class ProcessService {
       `, [session.tenant.organizationId, session.tenant.unitId, cnjDigits]);
       const row = rows[0];
       if (!row) throw new Error('Process insert did not return a tenant-scoped record.');
+      const created = row.processId === processId;
       if (!canReadProcess(row, session, role)) throw new ProcessNotFoundError();
 
       const [audit] = await connection.execute<ResultSetHeader>(`
