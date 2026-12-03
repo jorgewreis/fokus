@@ -36,7 +36,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with:
           node-version: '24'
       - name: Test conservative deployment classification
@@ -61,7 +61,7 @@ jobs:
         run: python3 -m unittest discover -s tests/Deployment -p 'test_operational_*.py' -v
 
       - name: Setup Node for deterministic Fokus Law asset generation
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@v7
         with:
           node-version: '24'
 
@@ -155,7 +155,7 @@ jobs:
           persist-credentials: false
 
       - name: Setup Node for immutable Fokus Law assets
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@v7
         with:
           node-version: '24'
 
