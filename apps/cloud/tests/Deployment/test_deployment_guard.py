@@ -527,6 +527,8 @@ class WorkflowContract(unittest.TestCase):
             self.assertNotEqual(delta['before'], delta['after'])
             composed = composed.replace(delta['before'], delta['after'], 1)
         # Keep the historical fixture immutable while matching updated action versions.
+        self.assertGreater(composed.count('actions/checkout@v5'), 0)
+        composed = composed.replace('actions/checkout@v5', 'actions/checkout@v7')
         self.assertGreater(composed.count('actions/setup-node@v5'), 0)
         composed = composed.replace('actions/setup-node@v5', 'actions/setup-node@v7')
         self.assertEqual(composed.count('actions/upload-artifact@v4'), 1)
@@ -706,7 +708,7 @@ class WorkflowContract(unittest.TestCase):
         # derivada por tools/ci/promote-workflows.py e conferida em
         # test_operational_workflow_promotion.py.
         self.assert_workflow_preserved(reviewed_workflow_path('deploy.yml').read_text())
-        self.assertEqual(hashlib.sha256(reviewed_workflow_path('application-quality.yml').read_bytes()).hexdigest(), 'be378a3ebd1b163c1394a4d6317270bcca2690ff7c04fff4b299f68994bb1081')
+        self.assertEqual(hashlib.sha256(reviewed_workflow_path('application-quality.yml').read_bytes()).hexdigest(), 'd0101cacc7fd75f78e82bf100d19ffba4178983b163e332260eaceb8f8572561')
 
     def test_publish_install_discovers_packages_without_shipping_a_runner_database(self):
         workflow = workflow_path('deploy.yml').read_text()
