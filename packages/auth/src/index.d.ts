@@ -10,7 +10,13 @@ export interface VerifiedCloudIdentity {
   mfaMethods: readonly MfaMethod[];
 }
 
-/** Law-specific server session. It deliberately contains no organization grants. */
+/** Server-selected organizational context bound to a Law session. */
+export interface TenantContext {
+  organizationId: string;
+  unitId: string;
+}
+
+/** Law-specific server session with its current organizational scope. */
 export interface LawSession {
   issuer: string;
   subject: string;
@@ -18,6 +24,7 @@ export interface LawSession {
   authenticatedAt: number;
   mfaVerifiedAt: number;
   mfaMethods: readonly MfaMethod[];
+  tenant: TenantContext;
 }
 
 export interface SessionStore {
@@ -31,4 +38,5 @@ export interface SessionStore {
 
 export declare const MFA_METHODS: readonly MfaMethod[];
 export declare function isVerifiedCloudIdentity(identity: unknown, now?: number): identity is VerifiedCloudIdentity;
+export declare function isTenantContext(value: unknown): value is TenantContext;
 export declare function isLawSession(session: unknown, now?: number): session is LawSession;
