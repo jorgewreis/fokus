@@ -526,6 +526,9 @@ class WorkflowContract(unittest.TestCase):
             self.assertEqual(composed.count(delta['before']), 1)
             self.assertNotEqual(delta['before'], delta['after'])
             composed = composed.replace(delta['before'], delta['after'], 1)
+        # Keep the historical main fixture immutable while matching the upgraded artifact action.
+        self.assertEqual(composed.count('actions/upload-artifact@v4'), 1)
+        composed = composed.replace('actions/upload-artifact@v4', 'actions/upload-artifact@v7', 1)
         # Preserve all baseline/delta bytes, then apply the reviewed atomic publisher.
         return self.with_atomic_publisher(self.add_legacy_block(composed))
 
