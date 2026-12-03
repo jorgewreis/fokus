@@ -108,11 +108,11 @@ cat "$report_dir/seed.log"
 npm run test --workspace @fokus/law-api -- test/security.integration.test.ts > "$report_dir/security-tests.log" 2>&1
 cat "$report_dir/security-tests.log"
 
-compose exec --no-TTY mysql sh -lc 'mysqldump -u root -p"$MYSQL_ROOT_PASSWORD" --single-transaction "$MYSQL_DATABASE"' > "$report_dir/backup.sql"
-compose exec --no-TTY mysql sh -lc 'mysql -u root -p"$MYSQL_ROOT_PASSWORD" -e "CREATE DATABASE fokus_law_restore"'
-compose exec --no-TTY mysql sh -lc 'mysql -u root -p"$MYSQL_ROOT_PASSWORD" fokus_law_restore' < "$report_dir/backup.sql"
-compose exec --no-TTY mysql sh -lc 'mysql -N -B -u root -p"$MYSQL_ROOT_PASSWORD" fokus_law_restore -e "SELECT COUNT(*) FROM law_work_items"' > "$report_dir/restore-work-item-count.txt"
-if ! rg -qx '2' "$report_dir/restore-work-item-count.txt"; then
+compose exec --no-TTY mysql sh -lc 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysqldump -u root --single-transaction "$MYSQL_DATABASE"' > "$report_dir/backup.sql"
+compose exec --no-TTY mysql sh -lc 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -u root -e "CREATE DATABASE fokus_law_restore"'
+compose exec --no-TTY mysql sh -lc 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -u root fokus_law_restore' < "$report_dir/backup.sql"
+compose exec --no-TTY mysql sh -lc 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -N -B -u root fokus_law_restore -e "SELECT COUNT(*) FROM law_work_items"' > "$report_dir/restore-work-item-count.txt"
+if ! grep -qx '2' "$report_dir/restore-work-item-count.txt"; then
   printf 'The restored synthetic database has an unexpected work-item count.\n' >&2
   exit 1
 fi
