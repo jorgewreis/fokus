@@ -526,6 +526,9 @@ class WorkflowContract(unittest.TestCase):
             self.assertEqual(composed.count(delta['before']), 1)
             self.assertNotEqual(delta['before'], delta['after'])
             composed = composed.replace(delta['before'], delta['after'], 1)
+        # Upgrade the reviewed checkout action while keeping the historical fixture immutable.
+        self.assertGreater(composed.count('actions/checkout@v5'), 0)
+        composed = composed.replace('actions/checkout@v5', 'actions/checkout@v7')
         # Preserve all baseline/delta bytes, then apply the reviewed atomic publisher.
         return self.with_atomic_publisher(self.add_legacy_block(composed))
 
