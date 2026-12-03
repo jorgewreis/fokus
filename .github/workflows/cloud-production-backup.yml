@@ -92,7 +92,7 @@ jobs:
           printf 'Database and private storage restored in an isolated runner.\n' >> "$GITHUB_STEP_SUMMARY"
 
       - name: Store encrypted backup for 30 days
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: fokuscloud-production-backup-${{ github.run_id }}
           path: ${{ runner.temp }}/fokuscloud-backup/

@@ -55,7 +55,7 @@ jobs:
           test "$app_status" = 0 && test "$qa_status" = 0 && test "$composer_status" = 0
       - name: Preserve audit readout even when it blocks release
         if: ${{ always() }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v4
         with:
           name: dependency-audit-${{ github.sha }}
           path: ${{ runner.temp }}/dependency-audit/
@@ -132,7 +132,7 @@ jobs:
         run: python3 tests/Deployment/scan-release-canaries.py --root "$RUNNER_TEMP/linux-release-evidence" --root "$RUNNER_TEMP/linux-release-host-browser" --output "$RUNNER_TEMP/security-canary-scan.json"
       - name: Upload synthetic validation evidence
         if: ${{ always() && steps.canary_scan.outcome == 'success' }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v4
         with:
           name: linux-release-${{ matrix.runtime }}-${{ github.sha }}
           path: |
@@ -144,7 +144,7 @@ jobs:
           retention-days: 14
       - name: Preserve canary scan without raw values
         if: ${{ always() }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v4
         with:
           name: canary-scan-${{ matrix.runtime }}-${{ github.sha }}
           path: ${{ runner.temp }}/security-canary-scan.json
