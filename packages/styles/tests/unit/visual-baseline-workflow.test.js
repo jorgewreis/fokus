@@ -8,7 +8,7 @@ const workflowPath = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   "../../../../.github/workflows/styles-update-visual-baselines.yml",
 );
-const workflow = yaml.load(readFileSync(workflowPath, "utf8"));
+const workflow = yaml.parse(readFileSync(workflowPath, "utf8"));
 
 describe("visual baseline update workflow security", () => {
   it("only runs manually and rejects dispatches outside main", () => {
