@@ -49,7 +49,8 @@ class OidcController extends Controller
 
     public function authorize(Request $request): Response
     {
-        $pending = $request->session()->pull('oidc_authorization_request');
+        $hasAuthorizationParameters = $request->query->has('response_type');
+        $pending = $hasAuthorizationParameters ? null : $request->session()->pull('oidc_authorization_request');
         $data = is_array($pending) ? $pending : $request->validate([
             'response_type' => ['required', 'in:code'], 'client_id' => ['required', 'string'],
             'redirect_uri' => ['required', 'url'], 'scope' => ['required', 'in:openid'],
@@ -57,6 +58,9 @@ class OidcController extends Controller
             'code_challenge' => ['required', 'regex:/^[A-Za-z0-9_-]{43}$/'],
             'code_challenge_method' => ['required', 'in:S256'],
         ]);
+        if ($hasAuthorizationParameters) {
+            $request->session()->forget(['oidc_authorization_request', 'oidc_mfa_method', 'oidc_authenticated_at', 'oidc_recovery_codes_display']);
+        }
         abort_unless($data['client_id'] === config('services.fokus_oidc.client_id')
             && hash_equals((string) config('services.fokus_oidc.redirect_uri'), $data['redirect_uri']), 400);
         $redirect = parse_url($data['redirect_uri']);

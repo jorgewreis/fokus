@@ -65,12 +65,13 @@ class OidcProtocolTest extends TestCase
 
     public function test_unauthenticated_authorization_preserves_the_valid_request_for_login_resume(): void
     {
-        $this->get('/oauth/authorize?'.http_build_query([
-            'response_type' => 'code', 'client_id' => 'fokus-law-web',
-            'redirect_uri' => 'https://law.example.test/auth/callback', 'scope' => 'openid',
-            'state' => str_repeat('s', 32), 'nonce' => str_repeat('n', 32),
-            'code_challenge' => str_repeat('c', 43), 'code_challenge_method' => 'S256',
-        ]))->assertRedirect('/?acesso=cliente&oidc=1');
+        $this->withSession(['oidc_authorization_request' => ['redirect_uri' => 'https://old.example/callback']])
+            ->get('/oauth/authorize?'.http_build_query([
+                'response_type' => 'code', 'client_id' => 'fokus-law-web',
+                'redirect_uri' => 'https://law.example.test/auth/callback', 'scope' => 'openid',
+                'state' => str_repeat('s', 32), 'nonce' => str_repeat('n', 32),
+                'code_challenge' => str_repeat('c', 43), 'code_challenge_method' => 'S256',
+            ]))->assertRedirect('/?acesso=cliente&oidc=1');
 
         $this->assertSame('https://law.example.test/auth/callback', session('oidc_authorization_request.redirect_uri'));
     }
