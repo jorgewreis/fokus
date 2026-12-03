@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@fokus/contracts": "*",
+    "@fastify/cors": "^11.4.3",
     "fastify": "^5.12.8"
   },
   "devDependencies": {

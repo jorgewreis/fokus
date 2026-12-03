@@ -1,7 +1,21 @@
 import Fastify from 'fastify';
+import cors from '@fastify/cors';
 import { healthResponseSchema } from '@fokus/contracts';
 
 const app = Fastify({ logger: true });
+const corsOrigin = process.env.CORS_ORIGIN;
+
+if (corsOrigin) {
+  const origin = new URL(corsOrigin);
+  if (!['http:', 'https:'].includes(origin.protocol) || origin.origin !== corsOrigin) {
+    throw new Error('CORS_ORIGIN deve ser uma origem HTTP(S) válida, sem caminho.');
+  }
+}
+
+await app.register(cors, {
+  origin: corsOrigin || false,
+  credentials: false,
+});
 
 app.get('/health', {
   schema: { response: { 200: healthResponseSchema } },
