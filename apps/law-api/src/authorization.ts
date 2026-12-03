@@ -7,6 +7,7 @@ export const LAW_ROLES = ['administrator', 'lead', 'server'] as const;
 export type LawRole = typeof LAW_ROLES[number];
 export const LAW_PERMISSIONS = [
   'work.read', 'work.create', 'work.update', 'work.assign', 'work.confirm_assignment',
+  'work.catalog.manage', 'process.read', 'process.create',
   'profiles.read', 'profiles.manage', 'unit.policies.manage', 'substitutes.manage',
 ] as const;
 export type LawPermission = typeof LAW_PERMISSIONS[number];
@@ -14,8 +15,9 @@ export const LAW_MODULE = 'fokus_law';
 
 const rolePermissions: Record<LawRole, readonly LawPermission[]> = {
   administrator: LAW_PERMISSIONS,
-  lead: ['work.read', 'work.create', 'work.update', 'work.assign', 'work.confirm_assignment', 'profiles.read', 'substitutes.manage'],
-  server: ['work.read', 'work.create', 'work.update'],
+  lead: ['work.read', 'work.create', 'work.update', 'work.assign', 'work.confirm_assignment', 'work.catalog.manage',
+    'process.read', 'process.create', 'profiles.read', 'substitutes.manage'],
+  server: ['work.read', 'work.create', 'work.update', 'process.read', 'process.create'],
 };
 
 export type AuthorizationSnapshot = {
