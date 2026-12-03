@@ -3,6 +3,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Pool, RowDataPacket } from 'mysql2/promise';
 import { AuthorizationDeniedError, AuthorizationService } from '../src/authorization.js';
 import { createLawDatabase } from '../src/database.js';
+import { ProcessNotFoundError, ProcessService } from '../src/processes.js';
+import { TaskCatalogAlreadyInitializedError, TaskCatalogService, WorkSpaceNotFoundError } from '../src/task-catalog.js';
 
 const integration = process.env.LAW_MYSQL_INTEGRATION === '1' ? describe : describe.skip;
 const issuer = 'https://cloud.synthetic.test';
@@ -81,5 +83,56 @@ integration('isolated MySQL security regression checks', () => {
     await expect(pool.execute(`UPDATE law_work_items SET confidentiality_level = 6
       WHERE organization_id = ? AND unit_id = ? AND work_item_id = ?`,
     [lead.tenant.organizationId, lead.tenant.unitId, 'work-synthetic'])).rejects.toMatchObject({ code: 'ER_CHECK_CONSTRAINT_VIOLATED' });
+  });
+
+  it('registers a CNJ once per unit, reuses it without overwriting, and fails closed for restricted secrecy', async () => {
+    const processes = new ProcessService(pool);
+    const cnj = '0000832-36.1997.8.19.0001';
+    const server = sessionFor('server-synthetic');
+    const created = await processes.createOrReuse(server, 'server', {
+      cnj, defendantName: 'Réu sintético de integração', confidentialityLevel: 3,
+    });
+    const otherUnit = await processes.createOrReuse(sessionFor('server-synthetic', 'other-unit'), 'server', {
+      cnj, defendantName: 'Réu de outra unidade', confidentialityLevel: 0,
+    });
+    const reused = await processes.createOrReuse(server, 'server', {
+      cnj, defendantName: 'Nome alternativo ignorado', confidentialityLevel: 0,
+    });
+    expect(created.reused).toBe(false);
+    expect(reused.reused).toBe(true);
+    expect(reused.process).toEqual(created.process);
+    expect(otherUnit.reused).toBe(false);
+    expect(otherUnit.process.id).not.toBe(created.process.id);
+    expect(await processes.findByCnj(server, 'server', cnj)).toEqual(created.process);
+    expect(await processes.findByCnj(sessionFor('server-synthetic'), 'server', cnj)).toEqual(created.process);
+    await expect(processes.findByCnj({ ...server, subject: 'other-server' }, 'server', cnj))
+      .resolves.toBeNull();
+    await expect(processes.createOrReuse({ ...server, subject: 'other-server' }, 'server', {
+      cnj, defendantName: 'Acesso não autorizado', confidentialityLevel: 0,
+    })).rejects.toBeInstanceOf(ProcessNotFoundError);
+
+    const [events] = await pool.execute<Array<RowDataPacket & { action_code: string; event_data: { confidentialityLevel: number } }>>(`
+      SELECT action_code, event_data FROM law_audit_events
+      WHERE organization_id = ? AND unit_id = ? AND resource_type = 'process' AND resource_id = ?
+      ORDER BY occurred_at
+    `, [server.tenant.organizationId, server.tenant.unitId, created.process.id]);
+    expect(events.map((event) => event.action_code)).toEqual(['process.created', 'process.reused']);
+    expect(JSON.stringify(events)).not.toContain(cnj);
+    expect(JSON.stringify(events)).not.toContain('Réu sintético de integração');
+  });
+
+  it('initializes a task workflow only through the explicit action and keeps it unit scoped', async () => {
+    const spaceId = 'empty-task-catalog-synthetic';
+    await pool.execute(`INSERT INTO law_work_spaces (organization_id, unit_id, space_id, code, name, status)
+      VALUES (?, ?, ?, ?, ?, 'active')`, ['synthetic-org', 'synthetic-unit', spaceId, 'empty-task-catalog', 'Empty Task Catalog']);
+    const catalog = new TaskCatalogService(pool);
+    const lead = sessionFor('lead-synthetic');
+
+    await catalog.initialize(lead, spaceId);
+    const result = await catalog.read(lead, spaceId);
+    expect(result.workflow?.stages.map((stage) => stage.code)).toEqual(['pending', 'in_progress', 'completed', 'cancelled']);
+    expect(result.taskTypes).toMatchObject([{ code: 'task', defaultAssignmentMode: 'rule' }]);
+    await expect(catalog.initialize(lead, spaceId)).rejects.toBeInstanceOf(TaskCatalogAlreadyInitializedError);
+    await expect(catalog.read(sessionFor('lead-synthetic', 'other-unit'), spaceId)).rejects.toBeInstanceOf(WorkSpaceNotFoundError);
   });
 });

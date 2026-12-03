@@ -5,6 +5,8 @@ import { healthResponseSchema } from '@fokus/contracts';
 import { createCloudOidcVerifier } from '@fokus/auth/oidc';
 import { registerLawAuthentication } from './auth.js';
 import { registerAuthorization } from './authorization.js';
+import { registerProcessRoutes } from './processes.js';
+import { registerTaskCatalogRoutes } from './task-catalog.js';
 import { createLawDatabase, readLawDatabaseConfig } from './database.js';
 import { MysqlLawSessionStore } from './mysql-session-store.js';
 import { createMysqlTenantScopedRepository, MysqlTenantContextResolver } from './tenancy.js';
@@ -51,6 +53,8 @@ registerLawAuthentication(app, {
   oidcVerifier,
 });
 registerAuthorization(app, database);
+registerProcessRoutes(app, database);
+registerTaskCatalogRoutes(app, database);
 
 app.get('/health', {
   config: { auth: 'public' },
