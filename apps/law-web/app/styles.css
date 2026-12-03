@@ -25,6 +25,9 @@ body { margin: 0; min-height: 100vh; }
 .welcome-card p { max-width: 68ch; line-height: 1.6; }
 .eyebrow { color: #315b80; font-size: 0.8125rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
 .notice { margin-top: 24px; padding: 16px; background: #eef5fb; border-left: 4px solid #315b80; }
+.authorization-card { margin-top: 24px; padding: 20px; background: #f7f9fb; border: 1px solid #d9e0e7; border-radius: 8px; }
+.authorization-card h2 { margin: 0 0 12px; font-size: 1.125rem; }
+.authorization-card p { margin: 8px 0; }
 
 @media (max-width: 600px) {
   .page-shell__header { padding: 0 16px; }
