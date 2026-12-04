@@ -38,3 +38,18 @@ test('marks a long list as read in requests the API accepts', async ({ page }) =
   const sent = calls.filter((call) => call.key === 'POST /workspaces/space/notifications/read');
   expect(sent.map((call) => (call.body as { keys: string[] }).keys.length)).toEqual([500, 1]);
 });
+
+test('drops the notices once access to them is refused', async ({ page }) => {
+  let refused = false;
+  await mockApi(page, {
+    ...signedIn,
+    'GET /workspaces/space/notifications': () => refused ? { status: 403, body: { code: 'forbidden' } } : { status: 200, body: { items: [notice], unread: 1 } },
+    'POST /workspaces/space/notifications/read': () => { refused = true; return { status: 204 }; },
+  });
+  await page.goto('/tasks');
+  await page.getByRole('button', { name: 'Avisos (1)' }).click();
+  await expect(page.getByText('Enviar intimação')).toBeVisible();
+  await page.getByRole('button', { name: 'Marcar todos como lidos' }).click();
+  await expect(page.getByText('Não foi possível carregar os avisos.')).toBeVisible();
+  await expect(page.getByText('Enviar intimação')).toHaveCount(0);
+});
