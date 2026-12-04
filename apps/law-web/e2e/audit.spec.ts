@@ -37,3 +37,19 @@ test('shows the source version and the draw behind an allocation', async ({ page
   await expect(detail).toContainText('Sorteio: Chefia Sintética');
   await expect(detail).toContainText('Semente semente-sintetica. Candidatos: Chefia Sintética (0).');
 });
+
+test('audits any of the workspaces of the unit', async ({ page }) => {
+  const calls = await mockApi(page, {
+    ...signedIn,
+    'GET /auth/authorization': { status: 200, body: { ...authorization, permissions: ['work.read', 'audit.read'] } },
+    'GET /workspaces': { status: 200, body: [{ id: 'space', code: 'one', name: 'Primeiro' }, { id: 'second', code: 'two', name: 'Segundo' }] },
+    'GET /workspaces/space/audit/records': { status: 200, body: [record] },
+    'GET /workspaces/second/audit/records': { status: 200, body: [{ ...record, id: 'other', title: 'Registro do segundo espaço' }] },
+  });
+  await page.goto('/audit');
+  await expect(page.getByRole('button', { name: /^Determinação auditada/ })).toBeVisible();
+  await page.getByRole('combobox', { name: 'Espaço de trabalho' }).selectOption('second');
+  await expect(page.getByRole('button', { name: /^Registro do segundo espaço/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Determinação auditada/ })).toHaveCount(0);
+  expect(calls.some((call) => call.key === 'GET /workspaces/second/audit/records')).toBe(true);
+});

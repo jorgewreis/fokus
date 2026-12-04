@@ -67,8 +67,9 @@ function Audit() {
   const [text, setText] = useState('');
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<string | null>(null);
+  const [chosen, setChosen] = useState('');
   const spaces = useRead<LawWorkSpaceSummary[]>('/workspaces', attempt);
-  const space = spaces?.value?.[0];
+  const space = spaces?.value?.find((item) => item.id === chosen) ?? spaces?.value?.[0];
   const base = space ? `/workspaces/${encodeURIComponent(space.id)}/audit/records` : null;
   const records = useRead<LawAuditRecord[]>(base && `${base}?${new URLSearchParams({ q: query })}`, attempt);
   const detail = useRead<LawAuditRecordDetail>(base && selected ? `${base}/${encodeURIComponent(selected)}` : null, attempt);
@@ -91,6 +92,13 @@ function Audit() {
 
   return (
     <div className="tasks-panel">
+      {spaces?.value && spaces.value.length > 1 && (
+        <label className="tasks-space">Espaço de trabalho
+          <select value={space?.id} onChange={(event) => { setSelected(null); setChosen(event.target.value); }}>
+            {spaces.value.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+          </select>
+        </label>
+      )}
       <form className="tasks-toolbar" role="search" onSubmit={search}>
         <input type="search" aria-label="Buscar por título da expedição ou número do processo" placeholder="Título ou número do processo"
           maxLength={100} value={text} onChange={(event) => setText(event.target.value)} />
