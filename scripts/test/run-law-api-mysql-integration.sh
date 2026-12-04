@@ -36,9 +36,15 @@ export LAW_DATABASE_USER="$LAW_TEST_DB_USER"
 export LAW_DATABASE_PASSWORD="$LAW_TEST_DB_PASSWORD"
 export NODE_ENV="test"
 
+# Always target the local daemon: Git Bash on Windows reaches Docker Desktop through a named pipe.
+case "$(uname -s)" in
+  MINGW*|MSYS*) docker_endpoint="npipe:////./pipe/docker_engine" ;;
+  *) docker_endpoint="unix:///var/run/docker.sock" ;;
+esac
+
 docker_local() {
   env -u DOCKER_HOST -u DOCKER_CONTEXT -u DOCKER_TLS -u DOCKER_TLS_VERIFY -u DOCKER_CERT_PATH \
-    docker --host=unix:///var/run/docker.sock "$@"
+    docker --host="$docker_endpoint" "$@"
 }
 compose() {
   docker_local compose --project-name "$project" --file "$compose_file" "$@"
@@ -81,7 +87,7 @@ trap cleanup EXIT
 
 cd "$repo_root"
 docker_local info --format '{{.ServerVersion}}' > "$report_dir/docker-version.txt"
-compose up --detach --wait --wait-timeout 120 mysql > "$report_dir/compose-up.log" 2>&1
+compose up --detach --wait --wait-timeout 300 mysql > "$report_dir/compose-up.log" 2>&1
 container_id="$(compose ps --quiet mysql)"
 if [ -z "$container_id" ]; then
   printf 'The isolated MySQL container was not created.\n' >&2
