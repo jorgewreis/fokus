@@ -121,6 +121,29 @@ integration('isolated MySQL security regression checks', () => {
     expect(JSON.stringify(events)).not.toContain('Réu sintético de integração');
   });
 
+  it('persists class, subjects and the five legal priorities with unit weights', async () => {
+    const processes = new ProcessService(pool);
+    const server = sessionFor('server-synthetic');
+    const cnj = '0000001-34.2020.8.26.0050';
+    const codes = ['child_or_adolescent', 'person_with_disability', 'elderly', 'detained_defendant', 'domestic_violence'] as const;
+    for (const [index, code] of codes.entries()) {
+      await pool.execute(`INSERT INTO law_legal_priority_weights (organization_id, unit_id, priority_code, weight)
+        VALUES (?, ?, ?, ?)`, [server.tenant.organizationId, server.tenant.unitId, code, (index + 1) * 10]);
+    }
+    const { process: created } = await processes.createOrReuse(server, 'server', {
+      cnj, defendantName: 'Réu sintético com prioridades', confidentialityLevel: 0,
+      className: 'Classe sintética', subjects: ['Assunto B', 'Assunto A'], legalPriorities: [...codes],
+    });
+    expect(await processes.findByCnj(server, 'server', cnj)).toEqual(created);
+    expect(created).toMatchObject({
+      className: 'Classe sintética', subjects: ['Assunto B', 'Assunto A'],
+      legalPriorities: codes.map((code, index) => ({ code, weight: (index + 1) * 10 })),
+    });
+    await expect(pool.execute(`INSERT INTO law_process_legal_priorities (organization_id, unit_id, process_id, priority_code)
+      VALUES (?, ?, ?, 'unknown')`, [server.tenant.organizationId, server.tenant.unitId, created.id]))
+      .rejects.toMatchObject({ code: 'ER_CHECK_CONSTRAINT_VIOLATED' });
+  });
+
   it('initializes a task workflow only through the explicit action and keeps it unit scoped', async () => {
     const spaceId = 'empty-task-catalog-synthetic';
     await pool.execute(`INSERT INTO law_work_spaces (organization_id, unit_id, space_id, code, name, status)

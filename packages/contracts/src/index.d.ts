@@ -18,6 +18,14 @@ export type WorkItemFieldType = 'text' | 'integer' | 'decimal' | 'date' | 'boole
 export type WorkflowStageCategory = 'open' | 'active' | 'completed' | 'cancelled';
 export type TaskAssignmentMode = 'manual' | 'rule' | 'lottery' | 'self_claim';
 
+export type LawLegalPriorityCode =
+  | 'child_or_adolescent' | 'person_with_disability' | 'elderly' | 'detained_defendant' | 'domestic_violence';
+
+export interface LawProcessLegalPriority {
+  code: LawLegalPriorityCode;
+  weight: number;
+}
+
 export interface LawProcess {
   organizationId: string;
   unitId: string;
@@ -25,6 +33,9 @@ export interface LawProcess {
   cnj: string;
   defendantName: string;
   confidentialityLevel: WorkItemConfidentialityLevel;
+  className: string | null;
+  subjects: string[];
+  legalPriorities: LawProcessLegalPriority[];
   createdAt: string;
 }
 
@@ -32,6 +43,9 @@ export interface LawProcessRegistration {
   cnj: string;
   defendantName: string;
   confidentialityLevel: WorkItemConfidentialityLevel;
+  className?: string | null;
+  subjects?: string[];
+  legalPriorities?: LawLegalPriorityCode[];
 }
 
 export interface LawTaskType {
@@ -249,6 +263,8 @@ export declare function isWorkItemCustomFieldValue(value: unknown): value is Law
 export declare const expeditionWorkspacePreset: ExpeditionWorkspacePreset;
 
 export declare const LAW_PROCESS_CONFIDENTIALITY_LEVELS: readonly WorkItemConfidentialityLevel[];
+export declare const LAW_LEGAL_PRIORITY_CODES: readonly LawLegalPriorityCode[];
+export declare const LAW_PROCESS_MAX_SUBJECTS: number;
 export declare const TASK_ASSIGNMENT_MODES: readonly TaskAssignmentMode[];
 export declare const lawProcessRegistrationSchema: {
   type: 'object';
@@ -259,7 +275,8 @@ export declare const lawProcessRegistrationSchema: {
 export declare const lawProcessSchema: {
   type: 'object';
   additionalProperties: false;
-  required: readonly ['organizationId', 'unitId', 'id', 'cnj', 'defendantName', 'confidentialityLevel', 'createdAt'];
+  required: readonly ['organizationId', 'unitId', 'id', 'cnj', 'defendantName', 'confidentialityLevel', 'className', 'subjects',
+    'legalPriorities', 'createdAt'];
   properties: Record<string, unknown>;
 };
 export declare const lawTaskTypeSchema: {
