@@ -27,6 +27,7 @@ type TypeRow = RowDataPacket & {
   id: string; code: string; name: string; workflowId: string; requiresAssignee: number; requiresDueDate: number;
   completionPolicy: 'manual' | 'all_children_of_type_terminal'; completionChildTypeId: string | null;
 };
+type StagedItemRow = RowDataPacket & { id: string; stateId: string; workflowId: string; stage: string; terminal: number };
 type StageRow = RowDataPacket & { id: string; code: string; name: string; terminal: number };
 type ExpeditionItemRow = RowDataPacket & {
   id: string; parentId: string | null; typeCode: string; typeName: string; title: string; stage: string;
@@ -610,46 +611,12 @@ export class ExpeditionService {
       if (!transitions.length) throw new ExpeditionInvalidStateError();
       await connection.execute(`UPDATE law_work_items SET state_id = ? WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND work_item_id = ?`,
         [target.id, session.tenant.organizationId, session.tenant.unitId, spaceId, workItemId]);
-      await connection.execute(`INSERT INTO law_work_item_stage_history
-        (organization_id, unit_id, space_id, event_id, work_item_id, workflow_id, from_state_id, to_state_id, actor_issuer, actor_subject)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [session.tenant.organizationId, session.tenant.unitId, spaceId,
-        randomUUID(), workItemId, item.workflowId, item.currentStageId, target.id, session.issuer, session.subject]);
+      await this.recordStage(connection, session, spaceId, workItemId, item.workflowId, item.currentStageId, target.id);
       await this.audit(connection, session, 'work.task.stage_changed', 'work_item', workItemId, {
         fromStage: item.currentStage, toStage: targetStageCode,
       });
 
-      if (target.terminal && item.parentId) {
-        const [remaining] = await connection.execute<Array<RowDataPacket & { count: number }>>(`SELECT COUNT(*) AS count
-          FROM law_work_items AS child JOIN law_work_item_types AS type ON type.organization_id = child.organization_id
-            AND type.unit_id = child.unit_id AND type.space_id = child.space_id AND type.item_type_id = child.item_type_id
-          JOIN law_workflow_states AS state ON state.organization_id = child.organization_id AND state.unit_id = child.unit_id
-            AND state.space_id = child.space_id AND state.workflow_id = child.workflow_id AND state.state_id = child.state_id
-          WHERE child.organization_id = ? AND child.unit_id = ? AND child.space_id = ? AND child.parent_item_id = ?
-            AND type.code = 'task' AND state.is_terminal = FALSE`,
-        [session.tenant.organizationId, session.tenant.unitId, spaceId, item.parentId]);
-        if (Number(remaining[0]?.count) === 0) {
-          const [parent] = await connection.execute<Array<RowDataPacket & { stateId: string; workflowId: string; stage: string }>>(`SELECT wi.state_id AS stateId,
-            wi.workflow_id AS workflowId, state.code AS stage FROM law_work_items AS wi JOIN law_workflow_states AS state
-            ON state.organization_id = wi.organization_id AND state.unit_id = wi.unit_id AND state.space_id = wi.space_id
-              AND state.workflow_id = wi.workflow_id AND state.state_id = wi.state_id
-            WHERE wi.organization_id = ? AND wi.unit_id = ? AND wi.space_id = ? AND wi.work_item_id = ? FOR UPDATE`,
-          [session.tenant.organizationId, session.tenant.unitId, spaceId, item.parentId]);
-          const root = parent[0];
-          if (root && root.stage !== 'completed' && root.stage !== 'cancelled') {
-            const [complete] = await connection.execute<Array<RowDataPacket & { id: string }>>(`SELECT state_id AS id FROM law_workflow_states
-              WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND workflow_id = ? AND code = 'completed' LIMIT 1`,
-            [session.tenant.organizationId, session.tenant.unitId, spaceId, root.workflowId]);
-            const [allowed] = await connection.execute<RowDataPacket[]>(`SELECT transition_id FROM law_workflow_transitions
-              WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND workflow_id = ? AND from_state_id = ? AND to_state_id = ? LIMIT 1`,
-            [session.tenant.organizationId, session.tenant.unitId, spaceId, root.workflowId, root.stateId, complete[0]?.id]);
-            if (complete[0] && allowed.length) {
-              await connection.execute(`UPDATE law_work_items SET state_id = ? WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND work_item_id = ?`,
-                [complete[0].id, session.tenant.organizationId, session.tenant.unitId, spaceId, item.parentId]);
-              await this.audit(connection, session, 'work.expedition.completed', 'work_item', item.parentId, { reason: 'all_tasks_terminal' });
-            }
-          }
-        }
-      }
+      if (item.parentId) await this.propagateToExpedition(connection, session, spaceId, item.parentId, targetStageCode);
       await connection.commit();
     } catch (error) {
       await connection.rollback();
@@ -689,6 +656,77 @@ export class ExpeditionService {
     [session.tenant.organizationId, session.tenant.unitId, spaceId, workItemId]);
     return history.map((entry) => ({ fromStage: entry.fromStage, toStage: entry.toStage,
       actorSubject: entry.actorSubject, occurredAt: asIso(entry.occurredAt) }));
+  }
+
+  // A started task starts its expedition; the expedition concludes once no task remains open.
+  private async propagateToExpedition(connection: PoolConnection, session: LawSession, spaceId: string,
+    expeditionId: string, taskStageCode: string): Promise<void> {
+    const scope = [session.tenant.organizationId, session.tenant.unitId, spaceId] as const;
+    const [roots] = await connection.execute<StagedItemRow[]>(`SELECT wi.work_item_id AS id, wi.state_id AS stateId,
+      wi.workflow_id AS workflowId, state.code AS stage, state.is_terminal AS terminal FROM law_work_items AS wi
+      JOIN law_work_item_types AS type ON type.organization_id = wi.organization_id AND type.unit_id = wi.unit_id
+        AND type.space_id = wi.space_id AND type.item_type_id = wi.item_type_id AND type.code = 'expedition'
+      JOIN law_workflow_states AS state ON state.organization_id = wi.organization_id AND state.unit_id = wi.unit_id
+        AND state.space_id = wi.space_id AND state.workflow_id = wi.workflow_id AND state.state_id = wi.state_id
+      WHERE wi.organization_id = ? AND wi.unit_id = ? AND wi.space_id = ? AND wi.work_item_id = ? FOR UPDATE`,
+    [...scope, expeditionId]);
+    const root = roots[0];
+    if (!root || root.terminal) return;
+    const [remaining] = await connection.execute<Array<RowDataPacket & { count: number }>>(`SELECT COUNT(*) AS count
+      FROM law_work_items AS child JOIN law_work_item_types AS type ON type.organization_id = child.organization_id
+        AND type.unit_id = child.unit_id AND type.space_id = child.space_id AND type.item_type_id = child.item_type_id
+      JOIN law_workflow_states AS state ON state.organization_id = child.organization_id AND state.unit_id = child.unit_id
+        AND state.space_id = child.space_id AND state.workflow_id = child.workflow_id AND state.state_id = child.state_id
+      WHERE child.organization_id = ? AND child.unit_id = ? AND child.space_id = ? AND child.parent_item_id = ?
+        AND type.code = 'task' AND state.is_terminal = FALSE`, [...scope, expeditionId]);
+    let next: 'in_progress' | 'completed';
+    if (Number(remaining[0]?.count) === 0) next = 'completed';
+    else if (root.stage === 'pending' && (taskStageCode === 'in_progress' || taskStageCode === 'completed')) next = 'in_progress';
+    else return;
+    if (!await this.moveItem(connection, session, spaceId, root, next)) return;
+    await this.audit(connection, session, next === 'completed' ? 'work.expedition.completed' : 'work.expedition.started',
+      'work_item', expeditionId, { reason: next === 'completed' ? 'all_tasks_terminal' : 'task_started' });
+
+    const [determinations] = await connection.execute<StagedItemRow[]>(`SELECT wi.work_item_id AS id, wi.state_id AS stateId,
+      wi.workflow_id AS workflowId, state.code AS stage, state.is_terminal AS terminal FROM law_work_items AS wi
+      JOIN law_work_item_types AS type ON type.organization_id = wi.organization_id AND type.unit_id = wi.unit_id
+        AND type.space_id = wi.space_id AND type.item_type_id = wi.item_type_id AND type.code = 'determination'
+      JOIN law_workflow_states AS state ON state.organization_id = wi.organization_id AND state.unit_id = wi.unit_id
+        AND state.space_id = wi.space_id AND state.workflow_id = wi.workflow_id AND state.state_id = wi.state_id
+      WHERE wi.organization_id = ? AND wi.unit_id = ? AND wi.space_id = ? AND wi.parent_item_id = ? FOR UPDATE`,
+    [...scope, expeditionId]);
+    for (const determination of determinations) {
+      if (determination.stage === next || !await this.moveItem(connection, session, spaceId, determination, next)) continue;
+      await this.audit(connection, session, 'work.determination.stage_changed', 'work_item', determination.id,
+        { fromStage: determination.stage, toStage: next, reason: 'follows_expedition' });
+    }
+  }
+
+  // Moves an item only along a registered transition and appends its stage history.
+  private async moveItem(connection: PoolConnection, session: LawSession, spaceId: string,
+    item: StagedItemRow, targetStageCode: string): Promise<boolean> {
+    const scope = [session.tenant.organizationId, session.tenant.unitId, spaceId] as const;
+    const [targets] = await connection.execute<Array<RowDataPacket & { id: string }>>(`SELECT target.state_id AS id
+      FROM law_workflow_states AS target JOIN law_workflow_transitions AS route
+        ON route.organization_id = target.organization_id AND route.unit_id = target.unit_id AND route.space_id = target.space_id
+          AND route.workflow_id = target.workflow_id AND route.to_state_id = target.state_id
+      WHERE target.organization_id = ? AND target.unit_id = ? AND target.space_id = ? AND target.workflow_id = ?
+        AND target.code = ? AND route.from_state_id = ? LIMIT 1`,
+    [...scope, item.workflowId, targetStageCode, item.stateId]);
+    const target = targets[0];
+    if (!target) return false;
+    await connection.execute(`UPDATE law_work_items SET state_id = ? WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND work_item_id = ?`,
+      [target.id, ...scope, item.id]);
+    await this.recordStage(connection, session, spaceId, item.id, item.workflowId, item.stateId, target.id);
+    return true;
+  }
+
+  private async recordStage(connection: PoolConnection, session: LawSession, spaceId: string, workItemId: string,
+    workflowId: string, fromStateId: string, toStateId: string): Promise<void> {
+    await connection.execute(`INSERT INTO law_work_item_stage_history
+      (organization_id, unit_id, space_id, event_id, work_item_id, workflow_id, from_state_id, to_state_id, actor_issuer, actor_subject)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [session.tenant.organizationId, session.tenant.unitId, spaceId,
+      randomUUID(), workItemId, workflowId, fromStateId, toStateId, session.issuer, session.subject]);
   }
 
   private async audit(connection: PoolConnection, session: LawSession, action: string, resourceType: string, resourceId: string, eventData: Record<string, unknown>): Promise<void> {

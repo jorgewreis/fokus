@@ -207,9 +207,12 @@ integration('isolated MySQL security regression checks', () => {
     expect(await service.list(server, 'administrator', spaceId)).toHaveLength(0);
     await setLevel(3);
     await service.transitionTask(server, 'server', spaceId, expedition.tasks[0]!.id, 'in_progress');
+    expect(await service.get(server, 'server', spaceId, expedition.id))
+      .toMatchObject({ stage: 'in_progress', determination: { stage: 'in_progress' } });
     await service.transitionTask(server, 'server', spaceId, expedition.tasks[0]!.id, 'completed');
     const completed = await service.get(server, 'server', spaceId, expedition.id);
     expect(completed?.stage).toBe('completed');
+    expect(completed?.determination.stage).toBe('completed');
     expect(completed?.tasks[0]?.stage).toBe('completed');
 
     const [events] = await pool.execute<Array<RowDataPacket & { action_code: string; actor_subject: string; event_data: unknown }>>(`
@@ -306,5 +309,33 @@ integration('isolated MySQL security regression checks', () => {
     await expect(service.transitionTask(lead, 'lead', spaceId, task.id, 'completed')).rejects.toBeInstanceOf(ExpeditionItemNotFoundError);
     await pool.execute(`UPDATE law_processes SET confidentiality_level = 0
       WHERE organization_id = ? AND unit_id = ? AND process_id = ?`, ['synthetic-org', 'synthetic-unit', task.processId]);
+  });
+
+  it('propagates task progress to the expedition and its determination with history', async () => {
+    const spaceId = 'expedition-propagation-synthetic';
+    await pool.execute(`INSERT INTO law_work_spaces (organization_id, unit_id, space_id, code, name, status)
+      VALUES (?, ?, ?, ?, ?, 'active')`, ['synthetic-org', 'synthetic-unit', spaceId, 'expedition-propagation', 'Expedition Propagation']);
+    const service = new ExpeditionService(pool);
+    const server = sessionFor('server-synthetic');
+    await service.initializeCatalog(server, spaceId);
+    const task = { assigneeSubject: 'server-synthetic', dueAt: '2027-04-01T12:00:00.000Z' };
+    const expedition = await service.create(server, 'server', spaceId, {
+      processCnj: '0000832-36.1997.8.19.0001', origin: 'Audiência', priority: 'low', determinationTitle: 'Cumprir em partes',
+      tasks: [{ ...task, title: 'Primeira' }, { ...task, title: 'Segunda' }, { ...task, title: 'Terceira' }],
+    });
+    const taskId = (title: string) => expedition.tasks.find((item) => item.title === title)!.id;
+    const read = () => service.get(server, 'server', spaceId, expedition.id);
+
+    await service.transitionTask(server, 'server', spaceId, taskId('Primeira'), 'cancelled');
+    expect(await read()).toMatchObject({ stage: 'pending', determination: { stage: 'pending' } });
+    await service.transitionTask(server, 'server', spaceId, taskId('Segunda'), 'completed');
+    expect(await read()).toMatchObject({ stage: 'in_progress', determination: { stage: 'in_progress' } });
+    await service.transitionTask(server, 'server', spaceId, taskId('Terceira'), 'cancelled');
+    expect(await read()).toMatchObject({ stage: 'completed', determination: { stage: 'completed' } });
+
+    const [history] = await pool.execute<Array<RowDataPacket & { work_item_id: string; count: number }>>(`SELECT work_item_id, COUNT(*) AS count
+      FROM law_work_item_stage_history WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND work_item_id IN (?, ?)
+      GROUP BY work_item_id`, ['synthetic-org', 'synthetic-unit', spaceId, expedition.id, expedition.determination.id]);
+    expect(history.map((row) => Number(row.count))).toEqual([2, 2]);
   });
 });
