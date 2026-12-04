@@ -8,7 +8,7 @@ import {
   InvalidDefaultAssigneeError, TaskCatalogAlreadyInitializedError, TaskCatalogService, TaskTypeNotFoundError,
   WorkSpaceNotFoundError,
 } from '../src/task-catalog.js';
-import { ExpeditionItemNotFoundError, ExpeditionService } from '../src/expeditions.js';
+import { ExpeditionItemNotFoundError, ExpeditionService, ExpeditionTemplateInUseError } from '../src/expeditions.js';
 
 const integration = process.env.LAW_MYSQL_INTEGRATION === '1' ? describe : describe.skip;
 const issuer = 'https://cloud.synthetic.test';
@@ -276,7 +276,7 @@ integration('isolated MySQL security regression checks', () => {
     ['synthetic-org', 'synthetic-unit', spaceId, standalone.id]);
     expect(row[0]?.parent_item_id).toBeNull();
 
-    await expect(service.archiveOrDeleteTemplate(server, spaceId, templateV1.id, true)).rejects.toMatchObject({ name: 'ExpeditionTemplateInUseError' });
+    await expect(service.archiveOrDeleteTemplate(server, spaceId, templateV1.id, true)).rejects.toBeInstanceOf(ExpeditionTemplateInUseError);
     expect((await service.getTemplate(server, spaceId, templateV1.id))?.status).toBe('archived');
   });
 });
