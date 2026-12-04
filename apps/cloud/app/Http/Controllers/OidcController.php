@@ -193,6 +193,10 @@ class OidcController extends Controller
             'amr' => $token->mfa_method === 'recovery-code' ? ['pwd', 'mfa'] : ['pwd', 'otp'],
             'fokus_mfa_method' => $token->mfa_method,
         ];
+        $name = trim(mb_substr(trim((string) $user->name), 0, 160));
+        if ($name !== '') {
+            $claims['name'] = $name;
+        }
         $header = ['alg' => 'RS256', 'typ' => 'JWT', 'kid' => $this->keyId()];
         $unsigned = $this->base64url(json_encode($header, JSON_THROW_ON_ERROR)).'.'.$this->base64url(json_encode($claims, JSON_THROW_ON_ERROR));
         openssl_sign($unsigned, $signature, $this->privateKey(), OPENSSL_ALGO_SHA256);

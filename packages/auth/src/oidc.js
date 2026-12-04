@@ -72,6 +72,13 @@ function mfaMethodsFromClaims(payload) {
   return [];
 }
 
+// The name is presentation data: an unusable value is dropped and never blocks sign-in.
+function displayNameFromClaims(payload) {
+  if (typeof payload.name !== 'string') return undefined;
+  const name = payload.name.replace(/[\p{Cc}\p{Cf}]/gu, ' ').replace(/\s+/gu, ' ').trim();
+  return name && [...name].length <= 160 ? name : undefined;
+}
+
 export function createCloudOidcVerifier({ issuer, audience, fetcher = fetch, allowLoopbackHttp = false, now = () => Date.now() }) {
   if (typeof issuer !== 'string' || typeof audience !== 'string' || !audience) {
     throw new Error('OIDC issuer and audience are required.');
@@ -147,9 +154,11 @@ export function createCloudOidcVerifier({ issuer, audience, fetcher = fetch, all
 
       const mfaMethods = mfaMethodsFromClaims(payload);
       if (mfaMethods.length !== 1) throw new Error('oidc_mfa_required');
+      const displayName = displayNameFromClaims(payload);
       const identity = {
         issuer,
         subject: payload.sub,
+        ...(displayName ? { displayName } : {}),
         emailVerified: true,
         // The issuer and relying party can have small clock differences. The signed
         // timestamp was already bounded by CLOCK_SKEW_SECONDS above; clamp it to

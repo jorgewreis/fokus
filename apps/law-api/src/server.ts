@@ -10,7 +10,7 @@ import { registerTaskCatalogRoutes } from './task-catalog.js';
 import { registerExpeditionRoutes } from './expeditions.js';
 import { createLawDatabase, readLawDatabaseConfig } from './database.js';
 import { MysqlLawSessionStore } from './mysql-session-store.js';
-import { createMysqlTenantScopedRepository, MysqlTenantContextResolver } from './tenancy.js';
+import { createMysqlTenantScopedRepository, MysqlLawProfileStore, MysqlTenantContextResolver } from './tenancy.js';
 
 const app = Fastify({ logger: true });
 const nodeEnv = process.env.NODE_ENV ?? 'development';
@@ -48,6 +48,7 @@ await app.register(cors, {
 registerLawAuthentication(app, {
   store: new MysqlLawSessionStore(database),
   tenantContextResolver: new MysqlTenantContextResolver(database),
+  profileStore: new MysqlLawProfileStore(database),
   csrfSecret,
   allowedOrigin: corsOrigin || null,
   secureCookies: nodeEnv === 'production',

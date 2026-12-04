@@ -21,10 +21,14 @@ describe('Law API session boundary', () => {
   let app: FastifyInstance;
   let tenantContext: TenantContext | null;
   let resolvedIdentity: { issuer: string; subject: string } | null;
+  let claimedName: string | undefined;
+  let savedNames: { subject: string; tenant: TenantContext; displayName: string }[];
 
   beforeEach(async () => {
     tenantContext = tenant;
     resolvedIdentity = null;
+    claimedName = undefined;
+    savedNames = [];
     app = Fastify();
     await app.register(cors, {
       origin,
@@ -43,8 +47,13 @@ describe('Law API session boundary', () => {
           return tenantContext;
         },
       },
+      profileStore: {
+        saveDisplayName: async (_issuer, subject, scope, displayName) => { savedNames.push({ subject, tenant: scope, displayName }); },
+        read: async () => ({ displayName: savedNames.at(-1)?.displayName ?? null, unitName: 'Unidade sintética' }),
+      },
       oidcVerifier: {
-        verify: async () => ({ ...identity, tokenId: 'synthetic-token-id-1234567890', tokenExpiresAt: Date.now() + 30_000 }),
+        verify: async () => ({ ...identity, ...(claimedName ? { displayName: claimedName } : {}),
+          tokenId: 'synthetic-token-id-1234567890', tokenExpiresAt: Date.now() + 30_000 }),
       },
     });
     app.get('/health', { config: { auth: 'public' } }, async () => ({ status: 'ok' }));
@@ -156,6 +165,27 @@ describe('Law API session boundary', () => {
     const replay = await app.inject({ method: 'POST', url: '/auth/exchange', payload: body });
     assert.equal(replay.statusCode, 401);
     assert.deepEqual(replay.json(), { error: 'invalid_identity_token' });
+  });
+
+  it('stores the Cloud name in the resolved unit and returns it with the session', async () => {
+    claimedName = 'Pessoa Sintética';
+    const exchange = await app.inject({
+      method: 'POST', url: '/auth/exchange', payload: { idToken: 'synthetic-signed-id-token', nonce: 'n'.repeat(32) },
+    });
+    assert.equal(exchange.statusCode, 204);
+    assert.deepEqual(savedNames, [{ subject: identity.subject, tenant, displayName: 'Pessoa Sintética' }]);
+    const cookie = (exchange.headers['set-cookie'] as string[]).find((value) => value.startsWith('law_session='))!.split(';')[0]!;
+    const session = await app.inject({ url: '/auth/session', headers: { cookie } });
+    assert.equal(session.json().displayName, 'Pessoa Sintética');
+    assert.equal(session.json().unitName, 'Unidade sintética');
+  });
+
+  it('signs in without a Cloud name and keeps any stored name untouched', async () => {
+    const exchange = await app.inject({
+      method: 'POST', url: '/auth/exchange', payload: { idToken: 'synthetic-signed-id-token', nonce: 'n'.repeat(32) },
+    });
+    assert.equal(exchange.statusCode, 204);
+    assert.deepEqual(savedNames, []);
   });
 
   it('fails closed when there is no unique server-assigned unit and ignores tenant request data', async () => {

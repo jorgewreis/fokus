@@ -43,6 +43,35 @@ export class MysqlTenantContextResolver implements TenantContextResolver {
   }
 }
 
+export type LawUserProfile = { displayName: string | null; unitName: string | null };
+
+export interface LawProfileStore {
+  saveDisplayName(issuer: string, subject: string, tenant: TenantContext, displayName: string): Promise<void>;
+  read(session: LawSession): Promise<LawUserProfile>;
+}
+
+/** Presentation data of the signed-in user, kept per server-managed unit assignment. */
+export class MysqlLawProfileStore implements LawProfileStore {
+  constructor(private readonly pool: Pool) {}
+
+  async saveDisplayName(issuer: string, subject: string, tenant: TenantContext, displayName: string): Promise<void> {
+    await this.pool.execute(`UPDATE law_user_unit_assignments SET display_name = ?
+      WHERE issuer = ? AND subject = ? AND organization_id = ? AND unit_id = ?`,
+    [displayName, issuer, subject, tenant.organizationId, tenant.unitId]);
+  }
+
+  async read(session: LawSession): Promise<LawUserProfile> {
+    const [rows] = await this.pool.execute<Array<RowDataPacket & LawUserProfile>>(`
+      SELECT a.display_name AS displayName, u.display_name AS unitName
+      FROM law_user_unit_assignments AS a
+      INNER JOIN law_units AS u ON u.organization_id = a.organization_id AND u.unit_id = a.unit_id
+      WHERE a.issuer = ? AND a.subject = ? AND a.organization_id = ? AND a.unit_id = ?
+      LIMIT 1
+    `, [session.issuer, session.subject, session.tenant.organizationId, session.tenant.unitId]);
+    return { displayName: rows[0]?.displayName ?? null, unitName: rows[0]?.unitName ?? null };
+  }
+}
+
 declare const tenantTableBrand: unique symbol;
 export type TenantTable = string & { readonly [tenantTableBrand]: true };
 

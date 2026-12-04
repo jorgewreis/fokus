@@ -99,7 +99,11 @@ class OidcProtocolTest extends TestCase
         $payload = ['grant_type' => 'authorization_code', 'code' => $code, 'client_id' => 'fokus-law-web',
             'redirect_uri' => 'https://law.example.test/auth/callback', 'code_verifier' => $verifier];
 
-        $this->postJson('/api/oauth/token', $payload)->assertOk()->assertJsonStructure(['id_token', 'access_token', 'token_type']);
+        $response = $this->postJson('/api/oauth/token', $payload)->assertOk()->assertJsonStructure(['id_token', 'access_token', 'token_type']);
+        $claims = json_decode(base64_decode(strtr(explode('.', $response->json('id_token'))[1], '-_', '+/')), true);
+        $this->assertSame('Synthetic OIDC User', $claims['name']);
+        $this->assertArrayNotHasKey('cpf', $claims);
+        $this->assertArrayNotHasKey('email', $claims);
         $this->postJson('/api/oauth/token', $payload)->assertBadRequest();
     }
 

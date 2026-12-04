@@ -7,7 +7,11 @@ com PKCE (S256), `state` e `nonce`; o navegador não recebe tokens de acesso nem
 o cookie do Cloud. O Next.js troca o código no servidor, valida o ID token e solicita ao
 Fastify uma sessão própria, opaca e armazenada no servidor.
 
-O ID token contém somente identificadores e evidências de autenticação. Ele não carrega
+O ID token contém identificadores, evidências de autenticação e o nome cadastrado (`name`,
+até 160 caracteres), usado apenas para exibição (REI-551). O Law grava o nome no vínculo da
+unidade resolvida a cada entrada; sem nome utilizável, a entrada prossegue e o valor anterior é
+mantido. `GET /auth/session` devolve `displayName` e `unitName`. CPF, e-mail e telefone não são
+enviados. O token não carrega
 organizações, permissões ou vínculos de acesso. Essas decisões pertencem às issues REI-506
 e REI-507. A API valida a sessão em cada requisição; o estado React nunca concede acesso.
 
@@ -17,7 +21,7 @@ e REI-507. A API valida a sessão em cada requisição; o estado React nunca con
 - Somente `response_type=code`, `scope=openid` e `code_challenge_method=S256`.
 - Código de autorização curto, de uso único, vinculado ao redirect URI e ao PKCE verifier.
 - ID token RS256 com `iss`, `sub`, `aud`, `iat`, `exp`, `auth_time`, `nonce`, `jti`,
-  `email_verified=true`, `acr=urn:fokus:loa:2`, `amr` e método MFA explícito.
+  `email_verified=true`, `acr=urn:fokus:loa:2`, `amr` e método MFA explícito; `name` opcional.
 - TOTP ou código de recuperação de uso único deve ser verificado pelo Cloud. `amr`/`acr`
   só são emitidos após essa verificação; login comum ou MFA apenas no Backoffice não contam.
 - O Next valida assinatura, emissor, audiência, nonce, validade, email verificado e MFA;
