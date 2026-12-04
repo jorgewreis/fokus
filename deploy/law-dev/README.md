@@ -27,6 +27,8 @@ Decisão do Jorge (04/12/2026): o módulo é publicado no **site fokus já exist
 
    Confira antes se as portas 3400 e 3401 estão livres no VPS.
 
+**Abertura direta bloqueada.** Desde 04/12/2026, uma regra de firewall personalizada do Cloudflare (zona fokuscloud.com.br, "Fokus Vara - bloquear abertura direta de law") recusa com 403 qualquer requisição a `law.fokuscloud.com.br` cujo `Sec-Fetch-Dest` não seja `iframe`, `empty` (fetch), `script`, `style`, `image`, `font`, worker ou `manifest`. Isso cobre quem digita o endereço, links abertos na aba, robôs e clientes sem esse cabeçalho. A entrada pelo iframe do site da Vara e as chamadas do próprio módulo passam normalmente.
+
 **Iframe entre sites.** Como o site da Vara (ios1vcrime.com.br) e o módulo (fokuscloud.com.br) são sites diferentes, os cookies do módulo são emitidos como `SameSite=None; Secure; Partitioned` (CHIPS), com `LAW_COOKIE_SITE=cross-site-embed`. Esses cookies ficam isolados por site que embute o módulo. Chrome, Edge e Firefox os aceitam. O Safari passou a suportá-los na versão 18.4, mas há relatos de falhas, então o Safari precisa entrar na homologação. A proteção contra CSRF continua pela conferência de `Origin` e pelo token.
 
 3. Instale o PM2 para o usuário do site (`npm install -g pm2`) e registre o início automático (`pm2 startup`, conforme o painel orientar).
