@@ -23,25 +23,10 @@ export type AuthOptions = {
   csrfSecret: string;
   allowedOrigin: string | null;
   secureCookies: boolean;
-  /** Default `strict`. `cross-site-embed` when the web app runs inside another site's iframe. */
-  cookieSite?: CookieSite;
   cpfIdentitySecret: string;
   oidcVerifier?: CloudOidcVerifier;
   tenantContextResolver: TenantContextResolver;
   profileStore: LawProfileStore;
-};
-
-/**
- * Identity vouched for by the Vara's legacy PHP site (CPF and password) and then
- * confirmed by a TOTP second factor verified by this API.
- */
-export type LegacyBridgeIdentity = {
-  issuer: string;
-  subject: string;
-  /** HMAC of the CPF asserted by the legacy site; the CPF itself is not kept by the bridge. */
-  cpfHash: string;
-  authenticatedAt: number;
-  mfaVerifiedAt: number;
 };
 
 export type LawSessionAuthority = ReturnType<typeof createLawSessionAuthority>;
@@ -87,49 +72,20 @@ function parseCookies(header: string | undefined): Map<string, string> | null {
   return result;
 }
 
-/**
- * SameSite attribute set. `cross-site-embed` serves an app embedded in an iframe of another site
- * (the Vara's legacy site): the cookie is partitioned per embedding site (CHIPS), so it is never
- * shared with other top-level sites, and CSRF rests on the Origin check plus the CSRF token.
- */
-export type CookieSite = 'strict' | 'cross-site-embed';
-
-export function sameSiteAttributes(site: CookieSite, secure: boolean): string {
-  if (site === 'cross-site-embed') {
-    if (!secure) throw new Error('Cookies para iframe entre sites exigem HTTPS (Secure).');
-    return 'SameSite=None; Secure; Partitioned';
-  }
-  return `SameSite=Strict${secure ? '; Secure' : ''}`;
+function cookieHeader(name: string, value: string, secure: boolean, httpOnly: boolean): string {
+  return `${name}=${value}; Path=/; SameSite=Strict${httpOnly ? '; HttpOnly' : ''}${secure ? '; Secure' : ''}`;
 }
 
-function cookieHeader(name: string, value: string, secure: boolean, httpOnly: boolean, site: CookieSite = 'strict'): string {
-  return `${name}=${value}; Path=/; ${sameSiteAttributes(site, secure)}${httpOnly ? '; HttpOnly' : ''}`;
+function clearedCookie(name: string, secure: boolean, httpOnly: boolean): string {
+  return `${name}=; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Strict${httpOnly ? '; HttpOnly' : ''}${secure ? '; Secure' : ''}`;
 }
 
-function clearedCookie(name: string, secure: boolean, httpOnly: boolean, site: CookieSite = 'strict'): string {
-  return `${name}=; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; ${sameSiteAttributes(site, secure)}${httpOnly ? '; HttpOnly' : ''}`;
-}
-
-export function createLawSessionAuthority({ store, csrfSecret, secureCookies, cpfIdentitySecret, cookieSite = 'strict' }: AuthOptions) {
-  sameSiteAttributes(cookieSite, secureCookies);
+export function createLawSessionAuthority({ store, csrfSecret, secureCookies, cpfIdentitySecret }: AuthOptions) {
   if (Buffer.byteLength(csrfSecret) < 32) {
     throw new Error('LAW_CSRF_SECRET deve conter ao menos 32 bytes.');
   }
 
   const names = cookieNames(secureCookies);
-
-  async function persist(session: LawSession, reply: FastifyReply, previousSessionId?: string) {
-    if (!isLawSession(session)) throw new Error('Sessão Law inválida.');
-    if (previousSessionId) await store.delete(sha256(previousSessionId));
-    const sessionId = encode(randomBytes(SESSION_BYTES));
-    await store.put(sha256(sessionId), session);
-    reply.header('Set-Cookie', [
-      cookieHeader(names.session, sessionId, secureCookies, true, cookieSite),
-      cookieHeader(names.csrf, csrfFor(sessionId, csrfSecret), secureCookies, false, cookieSite),
-    ]);
-    reply.header('Cache-Control', 'no-store');
-    return session;
-  }
 
   return {
     async issue(identity: VerifiedCloudIdentity, tenant: TenantContext, reply: FastifyReply, previousSessionId?: string) {
@@ -139,7 +95,9 @@ export function createLawSessionAuthority({ store, csrfSecret, secureCookies, cp
       }
       if (!isTenantContext(tenant)) throw new Error('O contexto organizacional precisa vir do cadastro autorizado no servidor.');
 
-      return persist({
+      if (previousSessionId) await store.delete(sha256(previousSessionId));
+      const sessionId = encode(randomBytes(SESSION_BYTES));
+      const session: LawSession = {
         issuer: identity.issuer,
         subject: identity.subject,
         cpfHash: createCpfIdentityHash(identity.cpf, cpfIdentitySecret),
@@ -148,28 +106,15 @@ export function createLawSessionAuthority({ store, csrfSecret, secureCookies, cp
         mfaVerifiedAt: identity.mfaVerifiedAt,
         mfaMethods: [...identity.mfaMethods],
         tenant: { organizationId: tenant.organizationId, unitId: tenant.unitId },
-      }, reply, previousSessionId);
-    },
+      };
 
-    /** Session for a legacy-site identity whose TOTP factor was just verified by the bridge. */
-    async issueLegacyBridge(identity: LegacyBridgeIdentity, tenant: TenantContext, reply: FastifyReply) {
-      const now = Date.now();
-      if (!identity.issuer || !identity.subject || !Number.isSafeInteger(identity.authenticatedAt)
-        || identity.authenticatedAt > now || !Number.isSafeInteger(identity.mfaVerifiedAt)
-        || identity.mfaVerifiedAt > now || identity.mfaVerifiedAt < identity.authenticatedAt) {
-        throw new Error('A identidade da ponte legada precisa de autenticação e TOTP verificados.');
-      }
-      if (!isTenantContext(tenant)) throw new Error('O contexto organizacional precisa vir do cadastro autorizado no servidor.');
-      return persist({
-        issuer: identity.issuer,
-        subject: identity.subject,
-        cpfHash: identity.cpfHash,
-        issuedAt: now,
-        authenticatedAt: identity.authenticatedAt,
-        mfaVerifiedAt: identity.mfaVerifiedAt,
-        mfaMethods: ['totp'],
-        tenant: { organizationId: tenant.organizationId, unitId: tenant.unitId },
-      }, reply);
+      await store.put(sha256(sessionId), session);
+      reply.header('Set-Cookie', [
+        cookieHeader(names.session, sessionId, secureCookies, true),
+        cookieHeader(names.csrf, csrfFor(sessionId, csrfSecret), secureCookies, false),
+      ]);
+      reply.header('Cache-Control', 'no-store');
+      return session;
     },
 
     async resolve(sessionId: string | undefined): Promise<LawSession | null> {
@@ -196,8 +141,8 @@ export function createLawSessionAuthority({ store, csrfSecret, secureCookies, cp
 
     clearCookies(reply: FastifyReply): void {
       reply.header('Set-Cookie', [
-        clearedCookie(names.session, secureCookies, true, cookieSite),
-        clearedCookie(names.csrf, secureCookies, false, cookieSite),
+        clearedCookie(names.session, secureCookies, true),
+        clearedCookie(names.csrf, secureCookies, false),
       ]);
       reply.header('Cache-Control', 'no-store');
     },

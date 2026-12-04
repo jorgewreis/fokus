@@ -4,9 +4,6 @@ import { randomBytes } from 'node:crypto';
 import { healthResponseSchema } from '@fokus/contracts';
 import { createCloudOidcVerifier } from '@fokus/auth/oidc';
 import { registerLawAuthentication } from './auth.js';
-import { readLegacyBridgeConfig, registerLegacyBridge } from './legacy-bridge.js';
-import { MysqlLegacyBridgeStore } from './legacy-bridge-store.js';
-import { createSecretBox } from './totp.js';
 import { registerAuthorization } from './authorization.js';
 import { registerProcessRoutes } from './processes.js';
 import { registerTaskCatalogRoutes } from './task-catalog.js';
@@ -14,6 +11,10 @@ import { registerExpeditionRoutes } from './expeditions.js';
 import { registerWorkListingRoutes } from './work-listing.js';
 import { registerOrderingRoutes } from './ordering.js';
 import { registerAllocationRoutes } from './allocation.js';
+import { registerSignatureRoutes } from './signatures.js';
+import { registerNotificationRoutes } from './notifications.js';
+import { registerMessageRoutes } from './messages.js';
+import { registerCourtConsultationRoutes } from './court-consultations.js';
 import { registerAuditTrailRoutes } from './audit-trail.js';
 import { registerAllocationRuleRoutes } from './allocation-rules.js';
 import { createLawDatabase, readLawDatabaseConfig } from './database.js';
@@ -45,10 +46,6 @@ const oidcVerifier = oidcIssuer && oidcAudience
   ? createCloudOidcVerifier({ issuer: oidcIssuer, audience: oidcAudience, allowLoopbackHttp: nodeEnv !== 'production' })
   : undefined;
 
-const legacyBridgeConfig = readLegacyBridgeConfig();
-// O módulo da Vara abre num iframe do site ios1vcrime.com.br, outro site: cookies particionados (CHIPS).
-const cookieSite = process.env.LAW_COOKIE_SITE === 'cross-site-embed' ? 'cross-site-embed' as const : 'strict' as const;
-
 const database = createLawDatabase(readLawDatabaseConfig());
 await database.query('SELECT 1');
 app.addHook('onClose', async () => database.end());
@@ -61,34 +58,16 @@ await app.register(cors, {
   allowedHeaders: ['content-type', 'x-csrf-token'],
   maxAge: 600,
 });
-const sessionStore = new MysqlLawSessionStore(database);
-const tenantContextResolver = new MysqlTenantContextResolver(database, cpfIdentitySecret);
-const profileStore = new MysqlLawProfileStore(database);
 registerLawAuthentication(app, {
-  store: sessionStore,
-  tenantContextResolver,
-  profileStore,
+  store: new MysqlLawSessionStore(database),
+  tenantContextResolver: new MysqlTenantContextResolver(database, cpfIdentitySecret),
+  profileStore: new MysqlLawProfileStore(database),
   csrfSecret,
   cpfIdentitySecret,
   allowedOrigin: corsOrigin || null,
   secureCookies: nodeEnv === 'production',
-  cookieSite,
   oidcVerifier,
 });
-if (legacyBridgeConfig) {
-  registerLegacyBridge(app, {
-    config: legacyBridgeConfig,
-    store: sessionStore,
-    bridgeStore: new MysqlLegacyBridgeStore(database),
-    secretBox: createSecretBox(legacyBridgeConfig.totpEncryptionKey),
-    tenantContextResolver,
-    profileStore,
-    cpfIdentitySecret,
-    webOrigin: corsOrigin || null,
-    secureCookies: nodeEnv === 'production',
-    cookieSite,
-  });
-}
 registerAuthorization(app, database, cpfIdentitySecret);
 registerProcessRoutes(app, database);
 registerTaskCatalogRoutes(app, database);
@@ -97,6 +76,11 @@ registerWorkListingRoutes(app, database);
 registerOrderingRoutes(app, database);
 registerAllocationRuleRoutes(app, database);
 registerAllocationRoutes(app, database);
+registerSignatureRoutes(app, database);
+registerNotificationRoutes(app, database);
+registerMessageRoutes(app, database);
+// No external source is registered yet, so consultations are reported as unavailable and no worker runs.
+registerCourtConsultationRoutes(app, database);
 registerAuditTrailRoutes(app, database);
 
 app.get('/health', {
