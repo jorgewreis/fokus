@@ -1,0 +1,252 @@
+'use client';
+
+import Button from '@atlaskit/button/default/button';
+import Checkbox from '@atlaskit/checkbox';
+import {
+  EXPEDITION_PRIORITIES,
+  LAW_TASK_LIST_DEFAULT_PAGE_SIZE,
+  type LawExpeditionList,
+  type LawExpeditionListRow,
+  type LawTaskListPreferences,
+} from '@fokus/contracts';
+import { columnVisibilityFeature, createColumnHelper, tableFeatures, useTable } from '@tanstack/react-table';
+import { ConfidentialityBadge, EmptyState, WorkStatusBadge } from '@fokus/ui';
+import { useCallback, useEffect, useState } from 'react';
+import { LawApiError, lawGet } from '../../lib/law-api';
+import { plural, priorityLabels, shortDay } from './format';
+import { ExpeditionPanel } from './item-panel';
+
+const features = tableFeatures({ columnVisibilityFeature });
+const helper = createColumnHelper<typeof features, LawExpeditionListRow>();
+
+const labels: Record<string, string> = {
+  cnj: 'Processo', title: 'Determinação', origin: 'Origem', priority: 'Prioridade', stage: 'Situação',
+  progress: 'Andamento', overdue: 'Atrasos', pending: 'Confirmações', due: 'Próximo prazo', created: 'Criada em', open: 'Ações',
+};
+const essential = ['cnj', 'title', 'open'];
+
+type Visibility = Record<string, boolean>;
+const STORAGE = 'law.expedition-columns';
+
+function readVisibility(): Visibility {
+  try {
+    const stored: unknown = JSON.parse(window.localStorage.getItem(STORAGE) ?? '{}');
+    if (!stored || typeof stored !== 'object') return {};
+    return Object.fromEntries(Object.entries(stored).filter(([id, value]) => id in labels && !essential.includes(id) && typeof value === 'boolean'));
+  } catch {
+    return {};
+  }
+}
+
+const columnsFor = (onOpen: (row: LawExpeditionListRow) => void) => helper.columns([
+  helper.display({
+    id: 'cnj',
+    cell: ({ row }) => (
+      <span className="task-cnj">
+        {row.original.cnj}
+        {row.original.confidentialityLevel > 0 && <ConfidentialityBadge level={row.original.confidentialityLevel} compact />}
+      </span>
+    ),
+  }),
+  helper.display({ id: 'title', cell: ({ row }) => row.original.title }),
+  helper.display({ id: 'origin', cell: ({ row }) => <span className="task-muted">{row.original.origin}</span> }),
+  helper.display({ id: 'priority', cell: ({ row }) => <span className="task-tag">{priorityLabels[row.original.priority]}</span> }),
+  helper.display({ id: 'stage', cell: ({ row }) => <WorkStatusBadge name={row.original.stage.name} category={row.original.stage.category} /> }),
+  helper.display({
+    id: 'progress',
+    cell: ({ row }) => (
+      <span className="task-muted">{row.original.completed} de {plural(row.original.tasks, 'tarefa', 'tarefas')} · {row.original.progress}%</span>
+    ),
+  }),
+  helper.display({
+    id: 'overdue',
+    cell: ({ row }) => row.original.overdue > 0
+      ? <span className="task-due--overdue">▲ {plural(row.original.overdue, 'vencida', 'vencidas')}</span>
+      : <span className="task-muted">{row.original.dueToday > 0 ? `${row.original.dueToday} a vencer hoje` : 'nenhuma'}</span>,
+  }),
+  helper.display({
+    id: 'pending',
+    cell: ({ row }) => row.original.pendingConfirmation > 0
+      ? <span className="task-pending">{row.original.pendingConfirmation} aguardando</span>
+      : <span className="task-muted">nenhuma</span>,
+  }),
+  helper.display({ id: 'due', cell: ({ row }) => row.original.nextDueAt ? shortDay(row.original.nextDueAt) : <span className="task-muted">—</span> }),
+  helper.display({ id: 'created', cell: ({ row }) => <span className="task-muted">{shortDay(row.original.createdAt)}</span> }),
+  helper.display({
+    id: 'open',
+    cell: ({ row }) => (
+      <button type="button" className="task-open" aria-label={`Dados da expedição ${row.original.title}`}
+        onClick={() => onOpen(row.original)}>Dados</button>
+    ),
+  }),
+]);
+
+type Filters = { q: string; mine: boolean; due: '' | 'overdue' | 'today'; pending: boolean; priority: string; sort: string };
+const empty: Filters = { q: '', mine: false, due: '', pending: false, priority: '', sort: '' };
+
+function queryOf(filters: Filters, page: number): string {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(filters)) {
+    const text = typeof value === 'string' ? value.trim() : value ? 'true' : '';
+    if (text) params.set(key, text);
+  }
+  params.set('page', String(page));
+  params.set('pageSize', String(LAW_TASK_LIST_DEFAULT_PAGE_SIZE));
+  return params.toString();
+}
+
+type Loaded = { path: string; list: LawExpeditionList | null; error: 'forbidden' | 'failed' | null };
+
+function useExpeditions(path: string) {
+  const [state, setState] = useState<Loaded>({ path: '', list: null, error: null });
+  const [version, setVersion] = useState(0);
+  const reload = useCallback(() => setVersion((current) => current + 1), []);
+  useEffect(() => {
+    let active = true;
+    lawGet<LawExpeditionList>(path).then(
+      (list) => { if (active) setState({ path, list, error: null }); },
+      (error: unknown) => {
+        if (!active) return;
+        const forbidden = error instanceof LawApiError && error.status === 403;
+        // Old rows are kept only for a failed refresh of the same query, never after access is refused.
+        setState((current) => ({ path, list: !forbidden && current.path === path ? current.list : null, error: forbidden ? 'forbidden' : 'failed' }));
+      },
+    );
+    return () => { active = false; };
+  }, [path, version]);
+  useEffect(() => {
+    const refresh = () => { if (document.visibilityState === 'visible') reload(); };
+    document.addEventListener('visibilitychange', refresh);
+    return () => document.removeEventListener('visibilitychange', refresh);
+  }, [reload]);
+  return { ...state, pending: state.path !== path, reload };
+}
+
+export type ExpeditionListProps = {
+  spaceId: string;
+  stages: readonly { code: string; name: string }[];
+  density: LawTaskListPreferences['density'];
+  canChange: boolean;
+  canCancel: boolean;
+};
+
+export function ExpeditionList({ spaceId, stages, density, canChange, canCancel }: ExpeditionListProps) {
+  const [filters, setFilters] = useState<Filters>(empty);
+  const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
+  const [choosing, setChoosing] = useState(false);
+  const [visibility, setVisibility] = useState<Visibility>(readVisibility);
+  const [opened, setOpened] = useState('');
+  const { list, error, pending, reload } = useExpeditions(`/workspaces/${encodeURIComponent(spaceId)}/expedition-list?${queryOf(filters, page)}`);
+
+  useEffect(() => {
+    if (search === filters.q) return;
+    const timer = window.setTimeout(() => { setFilters((value) => ({ ...value, q: search })); setPage(1); }, 300);
+    return () => window.clearTimeout(timer);
+  }, [search, filters.q]);
+
+  const lastPage = list ? Math.max(1, Math.ceil(list.total / list.pageSize)) : 1;
+  if (list && !pending && list.items.length === 0 && page > lastPage) setPage(lastPage);
+
+  const change = (next: Partial<Filters>) => { setFilters((value) => ({ ...value, ...next })); setPage(1); };
+  const toggle = (id: string) => {
+    const next = { ...visibility, [id]: visibility[id] === false };
+    setVisibility(next);
+    try { window.localStorage.setItem(STORAGE, JSON.stringify(next)); } catch { /* the choice just is not kept */ }
+  };
+
+  const table = useTable({
+    features,
+    columns: columnsFor((row) => setOpened(row.id)),
+    data: list?.items ?? [],
+    getRowId: (row) => row.id,
+    state: { columnVisibility: visibility },
+  });
+  const chip = (text: string, pressed: boolean, next: Partial<Filters>, count?: number) => (
+    <button type="button" className="task-chip" aria-pressed={pressed} onClick={() => change(next)}>
+      {text}{count === undefined ? null : <> <b>{count}</b></>}
+    </button>
+  );
+
+  return (
+    <>
+      <div className="tasks-toolbar">
+        <input type="search" aria-label="Buscar expedição por número CNJ ou determinação" placeholder="Buscar por CNJ ou determinação"
+          maxLength={100} value={search} onChange={(event) => setSearch(event.target.value)} />
+        {chip('Com tarefas minhas', filters.mine, { mine: !filters.mine })}
+        {chip('Com atraso', filters.due === 'overdue', { due: filters.due === 'overdue' ? '' : 'overdue' }, list?.quickCounts.overdue)}
+        {chip('Vencendo hoje', filters.due === 'today', { due: filters.due === 'today' ? '' : 'today' }, list?.quickCounts.dueToday)}
+        {chip('Aguardando confirmação', filters.pending, { pending: !filters.pending }, list?.quickCounts.pendingConfirmation)}
+        <label>Prioridade
+          <select value={filters.priority} onChange={(event) => change({ priority: event.target.value })}>
+            <option value="">Todas</option>
+            {EXPEDITION_PRIORITIES.map((priority) => <option key={priority} value={priority}>{priorityLabels[priority]}</option>)}
+          </select>
+        </label>
+        <label>Ordenar por
+          <select value={filters.sort} onChange={(event) => change({ sort: event.target.value })}>
+            <option value="">O que pede atenção</option>
+            <option value="due">Prazo mais próximo</option>
+            <option value="created">Mais recentes</option>
+          </select>
+        </label>
+        <span className="tasks-toolbar__view">
+          <div className="task-columns">
+            <Button aria-expanded={choosing} onClick={() => setChoosing((value) => !value)}>Colunas</Button>
+            {choosing && (
+              <div className="task-columns__panel" role="group" aria-label="Colunas visíveis">
+                <ul>
+                  {Object.entries(labels).filter(([id]) => !essential.includes(id)).map(([id, label]) => (
+                    <li key={id}><Checkbox label={label} isChecked={visibility[id] !== false} onChange={() => toggle(id)} /></li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+        </span>
+      </div>
+
+      {!pending && error && (
+        <section className="route-state fs-card" role="alert">
+          <h2>{error === 'forbidden' ? 'Sem permissão para consultar expedições' : 'Não foi possível carregar as expedições'}</h2>
+          {error === 'failed' && <Button onClick={reload}>Tentar novamente</Button>}
+        </section>
+      )}
+      {!list && (pending || !error) && <section className="route-state fs-card" role="status"><h2>Carregando expedições…</h2></section>}
+      {list && list.visibleTotal === 0 && <EmptyState title="Nenhuma expedição"><p>Ainda não há expedições visíveis para você neste espaço.</p></EmptyState>}
+      {list && list.visibleTotal > 0 && list.total === 0 && (
+        <EmptyState title="Nenhuma expedição corresponde à busca" action={<Button onClick={() => { setSearch(''); change(empty); }}>Limpar filtros</Button>}>
+          <p>Altere a busca ou os filtros para ver outras expedições.</p>
+        </EmptyState>
+      )}
+      {list && list.items.length > 0 && (
+        <div className="task-table-scroll" aria-busy={pending}>
+          <table className={`task-table task-table--${density}`} aria-label="Expedições">
+            <thead>
+              <tr>{table.getVisibleLeafColumns().map((column) => <th key={column.id} scope="col">{labels[column.id]}</th>)}</tr>
+            </thead>
+            <tbody>
+              {table.getRowModel().rows.map((row) => (
+                <tr key={row.id}>{row.getVisibleCells().map((cell) => <td key={cell.id}><table.FlexRender cell={cell} /></td>)}</tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {list && list.total > 0 && (
+        <footer className="tasks-footer">
+          <span>Exibindo {list.items.length} de {plural(list.total, 'expedição', 'expedições')} · {list.pageSize} por página</span>
+          <nav aria-label="Paginação">
+            <Button appearance="subtle" isDisabled={pending || page <= 1} onClick={() => setPage(page - 1)}>Anterior</Button>
+            <span>Página {page} de {lastPage}</span>
+            <Button appearance="subtle" isDisabled={pending || page >= lastPage} onClick={() => setPage(page + 1)}>Próxima</Button>
+          </nav>
+        </footer>
+      )}
+      {opened && (
+        <ExpeditionPanel spaceId={spaceId} expeditionId={opened} stages={stages} canChange={canChange} canCancel={canCancel}
+          onChanged={reload} onClose={() => setOpened('')} />
+      )}
+    </>
+  );
+}

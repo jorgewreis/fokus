@@ -554,6 +554,22 @@ export const lawTaskListQuerySchema = {
     stage: { type: 'string', minLength: 1, maxLength: 80 },
     assignee: { type: 'string', minLength: 1, maxLength: 255 },
     priority: { type: 'string', enum: EXPEDITION_PRIORITIES },
+    sort: { type: 'string', enum: ['ranking', 'due'] },
+    page: { type: 'integer', minimum: 1, maximum: 100000, default: 1 },
+    pageSize: { type: 'integer', minimum: 1, maximum: 100, default: LAW_TASK_LIST_DEFAULT_PAGE_SIZE },
+  },
+};
+
+export const lawExpeditionListQuerySchema = {
+  type: 'object', additionalProperties: false,
+  properties: {
+    q: { type: 'string', maxLength: 100 },
+    mine: { type: 'boolean' },
+    pending: { type: 'boolean' },
+    due: { type: 'string', enum: ['overdue', 'today'] },
+    stage: { type: 'string', minLength: 1, maxLength: 80 },
+    priority: { type: 'string', enum: EXPEDITION_PRIORITIES },
+    sort: { type: 'string', enum: ['attention', 'due', 'created'] },
     page: { type: 'integer', minimum: 1, maximum: 100000, default: 1 },
     pageSize: { type: 'integer', minimum: 1, maximum: 100, default: LAW_TASK_LIST_DEFAULT_PAGE_SIZE },
   },

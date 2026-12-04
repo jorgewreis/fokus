@@ -16,9 +16,11 @@ export type TaskFilters = {
   stage: string;
   assignee: string;
   priority: '' | ExpeditionPriority;
+  /** Empty keeps the unit's scoring. */
+  sort: '' | 'due';
 };
 
-export const emptyFilters: TaskFilters = { q: '', mine: false, pending: false, due: '', type: '', stage: '', assignee: '', priority: '' };
+export const emptyFilters: TaskFilters = { q: '', mine: false, pending: false, due: '', type: '', stage: '', assignee: '', priority: '', sort: '' };
 
 export function taskQuery(filters: TaskFilters, page: number, pageSize: number): string {
   const params = new URLSearchParams();
@@ -32,7 +34,8 @@ export function taskQuery(filters: TaskFilters, page: number, pageSize: number):
 }
 
 export const hasFilters = (filters: TaskFilters): boolean =>
-  Object.values(filters).some((value) => (typeof value === 'string' ? value.trim() !== '' : value));
+  // Ordering narrows nothing, so it does not count as a filter.
+  Object.entries(filters).some(([key, value]) => key !== 'sort' && (typeof value === 'string' ? value.trim() !== '' : value));
 
 export const columnLabels: Record<LawTaskListColumn, string> = {
   select: 'Seleção',
@@ -91,6 +94,8 @@ export function criterionLabel(criterion: LawTaskRankingCriterion): string {
 }
 
 const shortDate = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Bahia' });
+
+export const shortDay = (instant: string): string => shortDate.format(new Date(instant));
 
 export function groupTitle(group: Pick<LawTaskListGroup, 'expeditionId' | 'title' | 'createdAt'>): string {
   if (!group.expeditionId) return 'Tarefas avulsas';

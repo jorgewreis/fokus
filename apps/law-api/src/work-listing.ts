@@ -3,10 +3,13 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import {
   defaultLawTaskListPreferences,
   isLawTaskListPreferences,
+  lawExpeditionListQuerySchema,
   LAW_TASK_LIST_DEFAULT_PAGE_SIZE,
   lawTaskListPreferencesSchema,
   lawTaskListQuerySchema,
   type ExpeditionPriority,
+  type LawExpeditionList,
+  type LawExpeditionListQuery,
   type LawLegalPriorityCode,
   type LawTaskDueStatus,
   type LawTaskList,
@@ -67,6 +70,17 @@ type TaskRow = RowDataPacket & RankingColumns & {
   processId: string; confidentialityLevel: number; updatedAt: Date; spaceId: string; assignmentPending: number;
   groupTotal: number | string; groupOverdue: number | string; groupDueToday: number | string;
 };
+type ExpeditionRow = RowDataPacket & {
+  id: string; cnjDigits: string; title: string | null; origin: string; priority: ExpeditionPriority;
+  stageCode: string; stageName: string; stageCategory: WorkflowStageCategory; confidentialityLevel: number; createdAt: Date;
+  tasks: number | string; completed: number | string; overdue: number | string; dueToday: number | string;
+  pendingConfirmation: number | string; nextDueAt: Date | null;
+};
+const expeditionOrder = {
+  attention: 'overdue DESC, pendingConfirmation DESC, nextDueAt IS NULL, nextDueAt, createdAt, id',
+  due: 'nextDueAt IS NULL, nextDueAt, createdAt, id',
+  created: 'createdAt DESC, id',
+} as const;
 type GroupRow = RowDataPacket & {
   expeditionId: string | null; title: string | null; createdAt: Date | null;
   completed: number | string; countable: number | string;
@@ -139,7 +153,8 @@ export class WorkListingService {
         SUM(ranked.isOverdue) OVER (PARTITION BY ranked.expeditionId) AS groupOverdue,
         SUM(ranked.isDueToday) OVER (PARTITION BY ranked.expeditionId) AS groupDueToday,
         MAX(ranked.score) OVER (PARTITION BY ranked.expeditionId) AS groupScore,
-        MIN(ranked.groupBase) OVER (PARTITION BY ranked.expeditionId) AS groupCreatedAt
+        MIN(ranked.groupBase) OVER (PARTITION BY ranked.expeditionId) AS groupCreatedAt,
+        MIN(ranked.openDueAt) OVER (PARTITION BY ranked.expeditionId) AS groupDueAt
       FROM (SELECT scored.*, ${ranking.score} AS score FROM (SELECT wi.work_item_id AS id, parent.work_item_id AS expeditionId,
         p.cnj_digits AS cnjDigits, wi.title, t.code AS typeCode, t.name AS typeName, wi.workflow_id AS workflowId,
         s.state_id AS stageId, s.code AS stageCode, s.name AS stageName, s.category AS stageCategory,
@@ -148,13 +163,16 @@ export class WorkListingService {
         COALESCE(parent.priority, wi.priority) AS priority, p.process_id AS processId,
         p.confidentiality_level AS confidentialityLevel, wi.updated_at AS updatedAt,
         wi.created_at AS createdAt, COALESCE(parent.created_at, wi.created_at) AS groupBase,
+        IF(s.is_terminal, NULL, wi.due_at) AS openDueAt,
         COALESCE(s.is_terminal = FALSE AND wi.due_at < ?, FALSE) AS isOverdue,
         COALESCE(s.is_terminal = FALSE AND wi.due_at >= ? AND wi.due_at < ?, FALSE) AS isDueToday,
         ${ranking.columns}
       ${visible.from}
         ${ranking.legalJoin}
       WHERE ${where}) AS scored) AS ranked
-      ORDER BY groupScore DESC, groupCreatedAt, ranked.expeditionId, ranked.score DESC, ranked.createdAt, ranked.id
+      ORDER BY ${query.sort === 'due'
+        ? 'groupDueAt IS NULL, groupDueAt, groupCreatedAt, ranked.expeditionId, ranked.openDueAt IS NULL, ranked.openDueAt, ranked.createdAt, ranked.id'
+        : 'groupScore DESC, groupCreatedAt, ranked.expeditionId, ranked.score DESC, ranked.createdAt, ranked.id'}
       LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}`,
     [day.start, day.start, day.end, ...ranking.columnValues, ...ranking.legalJoinValues, ...values]);
 
@@ -201,6 +219,113 @@ export class WorkListingService {
           progress: progressOf(Number(summary?.completed ?? 0), Number(summary?.countable ?? 0)),
         };
       }),
+      total: Number(filtered[0]?.total ?? 0),
+      visibleTotal: Number(counts[0]?.total ?? 0),
+      page,
+      pageSize,
+      quickCounts: {
+        mine: Number(counts[0]?.mine ?? 0),
+        overdue: Number(counts[0]?.overdue ?? 0),
+        dueToday: Number(counts[0]?.dueToday ?? 0),
+        pendingConfirmation: Number(counts[0]?.pendingConfirmation ?? 0),
+      },
+    };
+  }
+
+  /**
+   * One row per expedition, with what the lead needs to spot delays and indications waiting. Every
+   * task of an expedition shares its process, so the secrecy of the process hides the whole row.
+   */
+  async listExpeditions(session: LawSession, role: LawRole, spaceId: string, query: LawExpeditionListQuery): Promise<LawExpeditionList> {
+    await this.requireWorkspace(session, spaceId);
+    const day = localDayBounds(this.now());
+    const page = query.page ?? 1;
+    const pageSize = query.pageSize ?? LAW_TASK_LIST_DEFAULT_PAGE_SIZE;
+    if (!Number.isInteger(page) || page < 1 || !Number.isInteger(pageSize) || pageSize < 1 || pageSize > 100) {
+      throw new TypeError('Invalid pagination.');
+    }
+    const scope = [session.tenant.organizationId, session.tenant.unitId, spaceId];
+    const visibility = processVisibilitySql('p', session, role);
+    const base = `(SELECT wi.work_item_id AS id, p.cnj_digits AS cnjDigits,
+        (SELECT d.title FROM law_work_items AS d
+          JOIN law_work_item_types AS dt ON dt.organization_id = d.organization_id AND dt.unit_id = d.unit_id
+            AND dt.space_id = d.space_id AND dt.item_type_id = d.item_type_id AND dt.code = 'determination'
+          WHERE d.organization_id = wi.organization_id AND d.unit_id = wi.unit_id
+            AND d.space_id = wi.space_id AND d.parent_item_id = wi.work_item_id LIMIT 1) AS title,
+        wi.origin, wi.priority, s.code AS stageCode, s.name AS stageName, s.category AS stageCategory,
+        p.confidentiality_level AS confidentialityLevel, wi.created_at AS createdAt,
+        COALESCE(counts.tasks, 0) AS tasks, COALESCE(counts.completed, 0) AS completed,
+        COALESCE(counts.overdue, 0) AS overdue, COALESCE(counts.dueToday, 0) AS dueToday,
+        COALESCE(counts.pendingConfirmation, 0) AS pendingConfirmation, COALESCE(counts.mine, 0) AS mine,
+        counts.nextDueAt
+      FROM law_work_items AS wi
+      JOIN law_work_item_types AS t ON t.organization_id = wi.organization_id AND t.unit_id = wi.unit_id
+        AND t.space_id = wi.space_id AND t.item_type_id = wi.item_type_id AND t.code = 'expedition'
+      JOIN law_workflow_states AS s ON s.organization_id = wi.organization_id AND s.unit_id = wi.unit_id
+        AND s.space_id = wi.space_id AND s.workflow_id = wi.workflow_id AND s.state_id = wi.state_id
+      JOIN law_processes AS p ON p.organization_id = wi.organization_id AND p.unit_id = wi.unit_id AND p.process_id = wi.process_id
+      LEFT JOIN (SELECT c.parent_item_id AS expeditionId,
+          SUM(cs.category <> 'cancelled') AS tasks, SUM(cs.category = 'completed') AS completed,
+          SUM(cs.is_terminal = FALSE AND c.due_at < ?) AS overdue,
+          SUM(cs.is_terminal = FALSE AND c.due_at >= ? AND c.due_at < ?) AS dueToday,
+          SUM(cs.is_terminal = FALSE AND c.assignment_pending) AS pendingConfirmation,
+          SUM(cs.is_terminal = FALSE AND c.assignee_issuer <=> ? AND c.assignee_subject <=> ?) AS mine,
+          MIN(IF(cs.is_terminal, NULL, c.due_at)) AS nextDueAt
+        FROM law_work_items AS c
+        JOIN law_work_item_types AS ct ON ct.organization_id = c.organization_id AND ct.unit_id = c.unit_id
+          AND ct.space_id = c.space_id AND ct.item_type_id = c.item_type_id AND ct.code = 'task'
+        JOIN law_workflow_states AS cs ON cs.organization_id = c.organization_id AND cs.unit_id = c.unit_id
+          AND cs.space_id = c.space_id AND cs.workflow_id = c.workflow_id AND cs.state_id = c.state_id
+        WHERE c.organization_id = ? AND c.unit_id = ? AND c.space_id = ? AND c.parent_item_id IS NOT NULL
+        GROUP BY c.parent_item_id) AS counts ON counts.expeditionId = wi.work_item_id
+      WHERE wi.organization_id = ? AND wi.unit_id = ? AND wi.space_id = ? AND ${visibility.sql}) AS expedition`;
+    const baseValues: SqlValue[] = [day.start, day.start, day.end, session.issuer, session.subject, ...scope, ...scope, ...visibility.values];
+
+    const clauses: string[] = [];
+    const values: SqlValue[] = [];
+    const add = (clause: string, ...clauseValues: SqlValue[]) => { clauses.push(clause); values.push(...clauseValues); };
+    const search = query.q?.trim();
+    if (search) {
+      const digits = /^[\d.\-\s]+$/.test(search) ? search.replace(/\D/g, '') : '';
+      if (digits) add('(title LIKE ? OR cnjDigits LIKE ?)', likePattern(search), `%${digits}%`);
+      else add('title LIKE ?', likePattern(search));
+    }
+    if (query.mine) add('mine > 0');
+    if (query.due === 'overdue') add('overdue > 0');
+    if (query.due === 'today') add('dueToday > 0');
+    if (query.pending) add('pendingConfirmation > 0');
+    if (query.stage) add('stageCode = ?', query.stage);
+    if (query.priority) add('priority = ?', query.priority);
+    const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
+
+    const [counts] = await this.pool.execute<CountRow[]>(`SELECT COUNT(*) AS total, COALESCE(SUM(mine > 0), 0) AS mine,
+        COALESCE(SUM(overdue > 0), 0) AS overdue, COALESCE(SUM(dueToday > 0), 0) AS dueToday,
+        COALESCE(SUM(pendingConfirmation > 0), 0) AS pendingConfirmation FROM ${base}`, baseValues);
+    const [filtered] = await this.pool.execute<Array<RowDataPacket & { total: number | string }>>(
+      `SELECT COUNT(*) AS total FROM ${base} ${where}`, [...baseValues, ...values]);
+    // The order comes from a closed list; LIMIT and OFFSET are validated integers.
+    const [rows] = await this.pool.execute<ExpeditionRow[]>(`SELECT * FROM ${base} ${where}
+      ORDER BY ${expeditionOrder[query.sort ?? 'attention']} LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}`,
+    [...baseValues, ...values]);
+
+    return {
+      items: rows.map((row) => ({
+        id: row.id,
+        cnj: formatCnjNumber(row.cnjDigits),
+        title: row.title ?? 'Sem título',
+        origin: row.origin,
+        priority: row.priority,
+        stage: { code: row.stageCode, name: row.stageName, category: row.stageCategory },
+        tasks: Number(row.tasks),
+        completed: Number(row.completed),
+        overdue: Number(row.overdue),
+        dueToday: Number(row.dueToday),
+        pendingConfirmation: Number(row.pendingConfirmation),
+        progress: progressOf(Number(row.completed), Number(row.tasks)),
+        nextDueAt: row.nextDueAt ? new Date(row.nextDueAt).toISOString() : null,
+        createdAt: row.createdAt.toISOString(),
+        confidentialityLevel: row.confidentialityLevel as WorkItemConfidentialityLevel,
+      })),
       total: Number(filtered[0]?.total ?? 0),
       visibleTotal: Number(counts[0]?.total ?? 0),
       page,
@@ -368,6 +493,15 @@ export function registerWorkListingRoutes(app: FastifyInstance, pool: Pool, serv
     const access = await authorize(request, reply, 'work.read');
     if (!access) return reply;
     try { return reply.send(await service.listTasks(access.session, access.role, request.params.spaceId, request.query)); }
+    catch (error) { return notFound(error, reply); }
+  });
+
+  app.get<{ Params: { spaceId: string }; Querystring: LawExpeditionListQuery }>('/workspaces/:spaceId/expedition-list', {
+    schema: { params: spaceParams, querystring: lawExpeditionListQuerySchema },
+  }, async (request, reply) => {
+    const access = await authorize(request, reply, 'work.read');
+    if (!access) return reply;
+    try { return reply.send(await service.listExpeditions(access.session, access.role, request.params.spaceId, request.query)); }
     catch (error) { return notFound(error, reply); }
   });
 
