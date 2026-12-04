@@ -984,6 +984,12 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     await expect(expeditions.createStandaloneTask(server, 'server', spaceId, { processCnj: syntheticCnj('9810001'), title: 'Direto na assinatura',
       dueInDays: 2, stage: 'awaiting_signature' })).rejects.toThrow('Unknown initial stage.');
 
+    // Subjects may carry any Unicode text, as in the identity tables.
+    const [columns] = await pool.execute<RowDataPacket[]>(`SELECT COUNT(*) AS narrow FROM information_schema.columns
+      WHERE table_schema = DATABASE() AND table_name LIKE 'law_signature%' AND column_name LIKE '%subject'
+        AND character_set_name <> 'utf8mb4'`);
+    expect(Number(columns[0]!.narrow)).toBe(0);
+
     // The only magistrate of the unit is taken by default, but no system can be guessed.
     await expect(request(taskId)).rejects.toBeInstanceOf(SignatureSystemMissingError);
     await expect(signatures.saveSettings(lead, spaceId, { signerSubject: 'server-synthetic', systemName: null }))
