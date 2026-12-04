@@ -26,7 +26,8 @@ type TaskRow = RowDataPacket & {
 /** Subjects carry any Unicode text up to 255 characters, so the key takes a short ASCII digest of them. */
 const digest = (value: string): string => createHash('sha256').update(value).digest('hex').slice(0, 32);
 
-const day = (value: Date | null): string => value ? value.toISOString().slice(0, 10) : 'none';
+/** The whole instant: any revised deadline makes the notice new, whatever the calendar. */
+const instant = (value: Date | null): string => value ? value.toISOString() : 'none';
 
 /**
  * What a task has to tell this user now. The key carries whatever makes the notice new again: a changed
@@ -39,8 +40,8 @@ export function taskNotices(task: {
   const notices: { key: string; type: LawNotificationType; daysUntilDue: number | null }[] = [];
   const add = (type: LawNotificationType, mark: string) => notices.push({ key: `${type}:${task.id}:${mark}`, type, daysUntilDue });
   if (task.mine) {
-    if (dueStatus === 'overdue') add('overdue', day(task.dueAt));
-    else if (daysUntilDue !== null && daysUntilDue <= LAW_NEAR_DUE_DAYS) add('due_soon', day(task.dueAt));
+    if (dueStatus === 'overdue') add('overdue', instant(task.dueAt));
+    else if (daysUntilDue !== null && daysUntilDue <= LAW_NEAR_DUE_DAYS) add('due_soon', instant(task.dueAt));
     if (!task.pending) add('assignment', 'mine');
   }
   if (task.pending && canConfirm) add('confirmation', digest(task.assigneeSubject ?? ''));

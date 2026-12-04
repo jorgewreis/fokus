@@ -24,6 +24,10 @@ describe('notices of a task', () => {
     const [first] = taskNotices(task('2026-12-05T15:00:00.000Z'), false, now);
     const [second] = taskNotices(task('2026-12-06T15:00:00.000Z'), false, now);
     expect(first!.key).not.toBe(second!.key);
+    // Both fall on the same UTC date and on different days in the unit.
+    const [late] = taskNotices(task('2026-12-05T23:00:00-03:00'), false, now);
+    const [noon] = taskNotices(task('2026-12-06T12:00:00-03:00'), false, now);
+    expect(late!.key).not.toBe(noon!.key);
   });
 
   it('keeps the key short and ASCII for any subject, and new for another person', () => {
