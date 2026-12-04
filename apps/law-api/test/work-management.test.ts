@@ -4,6 +4,8 @@ import { describe, expect, it } from 'vitest';
 import Fastify from 'fastify';
 import {
   expeditionWorkspacePreset,
+  EXPEDITION_PRIORITIES,
+  lawExpeditionRegistrationSchema,
   initialTaskCatalogPreset,
   TASK_ASSIGNMENT_MODES,
   isLawWorkItem,
@@ -130,6 +132,24 @@ describe('work management schema and contracts', () => {
     assert.deepEqual(expeditionWorkspacePreset.boards.find((board) => board.kind === 'kanban')!.columns,
       ['pending', 'in_progress', 'completed']);
     assert.deepEqual(TASK_ASSIGNMENT_MODES, ['manual', 'rule', 'lottery', 'self_claim']);
+  });
+
+  it('defines a strict expedition registration contract with an approved operational priority vocabulary', async () => {
+    expect(EXPEDITION_PRIORITIES).toEqual(['low', 'medium', 'high', 'urgent', 'critical']);
+    const app = Fastify();
+    app.post('/expeditions', { schema: { body: lawExpeditionRegistrationSchema } }, async (request) => request.body);
+    await app.ready();
+    try {
+      const valid = {
+        processCnj: '0000832-36.1997.8.19.0001', origin: 'Audiência', priority: 'high',
+        determinationTitle: 'Expedir intimação',
+        tasks: [{ title: 'Preparar mandado', assigneeSubject: 'user-a', dueAt: '2027-01-15T12:00:00.000Z' }],
+      };
+      expect((await app.inject({ method: 'POST', url: '/expeditions', payload: valid })).statusCode).toBe(200);
+      expect((await app.inject({ method: 'POST', url: '/expeditions', payload: { ...valid, priority: 'p0' } })).statusCode).toBe(400);
+      expect((await app.inject({ method: 'POST', url: '/expeditions', payload: { ...valid, tasks: [] } })).statusCode).toBe(400);
+      expect((await app.inject({ method: 'POST', url: '/expeditions', payload: { ...valid, origin: '   ' } })).statusCode).toBe(400);
+    } finally { await app.close(); }
   });
 
   it('defines a controlled initial task catalog with no database seeding side effect', async () => {

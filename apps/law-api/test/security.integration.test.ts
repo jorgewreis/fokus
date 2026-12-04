@@ -1,13 +1,14 @@
 import type { LawSession } from '@fokus/auth';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Pool, RowDataPacket } from 'mysql2/promise';
-import { AuthorizationDeniedError, AuthorizationService } from '../src/authorization.js';
+import { AuthorizationDeniedError, AuthorizationService, WorkItemNotFoundError } from '../src/authorization.js';
 import { createLawDatabase } from '../src/database.js';
 import { ProcessNotFoundError, ProcessService } from '../src/processes.js';
 import {
   InvalidDefaultAssigneeError, TaskCatalogAlreadyInitializedError, TaskCatalogService, TaskTypeNotFoundError,
   WorkSpaceNotFoundError,
 } from '../src/task-catalog.js';
+import { ExpeditionItemNotFoundError, ExpeditionService } from '../src/expeditions.js';
 
 const integration = process.env.LAW_MYSQL_INTEGRATION === '1' ? describe : describe.skip;
 const issuer = 'https://cloud.synthetic.test';
@@ -174,5 +175,54 @@ integration('isolated MySQL security regression checks', () => {
     expect((await catalog.read(lead, spaceId)).taskTypes[0]?.defaultAssigneeSubject).toBeNull();
     await expect(catalog.initialize(lead, spaceId)).rejects.toBeInstanceOf(TaskCatalogAlreadyInitializedError);
     await expect(catalog.read(sessionFor('lead-synthetic', 'other-unit'), spaceId)).rejects.toBeInstanceOf(WorkSpaceNotFoundError);
+  });
+
+  it('registers and tracks a process expedition atomically and concludes it after every task is terminal', async () => {
+    const spaceId = 'expedition-lifecycle-synthetic';
+    await pool.execute(`INSERT INTO law_work_spaces (organization_id, unit_id, space_id, code, name, status)
+      VALUES (?, ?, ?, ?, ?, 'active')`, ['synthetic-org', 'synthetic-unit', spaceId, 'expedition-lifecycle', 'Expedition lifecycle']);
+    const service = new ExpeditionService(pool);
+    const server = sessionFor('server-synthetic');
+    await service.initializeCatalog(server, spaceId);
+
+    const expedition = await service.create(server, 'server', spaceId, {
+      processCnj: '0000832-36.1997.8.19.0001', origin: 'Audiência', priority: 'high',
+      determinationTitle: 'Intimar testemunha sintética',
+      tasks: [{ title: 'Preparar intimação sintética', assigneeSubject: 'server-synthetic', dueAt: '2027-01-15T12:00:00.000Z' }],
+    });
+    expect(expedition).toMatchObject({ origin: 'Audiência', priority: 'high', stage: 'pending', tasks: [{ stage: 'pending' }] });
+    expect(await service.list(server, 'server', spaceId)).toHaveLength(1);
+    const lead = sessionFor('lead-synthetic');
+    expect(await service.get(lead, 'lead', spaceId, expedition.id)).toBeNull();
+    await expect(service.transitionTask(lead, 'lead', spaceId, expedition.tasks[0]!.id, 'completed'))
+      .rejects.toBeInstanceOf(ExpeditionItemNotFoundError);
+    await expect(authorization.changeWorkAssignment(lead, expedition.tasks[0]!.id, 'lead-synthetic', true))
+      .rejects.toBeInstanceOf(WorkItemNotFoundError);
+    const setLevel = (level: number) => pool.execute(`UPDATE law_processes SET confidentiality_level = ?
+      WHERE organization_id = ? AND unit_id = ? AND process_id = ?`, [level, 'synthetic-org', 'synthetic-unit', expedition.processId]);
+    await setLevel(1);
+    expect(await service.get(server, 'administrator', spaceId, expedition.id)).toBeNull();
+    expect(await service.list(server, 'administrator', spaceId)).toHaveLength(0);
+    await setLevel(3);
+    await service.transitionTask(server, 'server', spaceId, expedition.tasks[0]!.id, 'in_progress');
+    await service.transitionTask(server, 'server', spaceId, expedition.tasks[0]!.id, 'completed');
+    const completed = await service.get(server, 'server', spaceId, expedition.id);
+    expect(completed?.stage).toBe('completed');
+    expect(completed?.tasks[0]?.stage).toBe('completed');
+
+    const [events] = await pool.execute<Array<RowDataPacket & { action_code: string; actor_subject: string; event_data: unknown }>>(`
+      SELECT action_code, actor_subject, event_data FROM law_audit_events
+      WHERE organization_id = ? AND unit_id = ? AND resource_id IN (?, ?)
+      ORDER BY occurred_at, event_id`, ['synthetic-org', 'synthetic-unit', expedition.id, expedition.tasks[0]!.id]);
+    expect(events.map((event) => event.action_code)).toContain('work.expedition.created');
+    expect(events.map((event) => event.action_code)).toContain('work.task.stage_changed');
+    expect(events.map((event) => event.action_code)).toContain('work.expedition.completed');
+    expect(events.every((event) => event.actor_subject === 'server-synthetic')).toBe(true);
+    expect(JSON.stringify(events)).not.toContain('0000832-36.1997.8.19.0001');
+
+    await setLevel(1);
+    await authorization.changeWorkAssignment(lead, expedition.tasks[0]!.id, 'lead-synthetic', true);
+    expect((await service.get(lead, 'lead', spaceId, expedition.id))?.tasks[0]?.assigneeSubject).toBe('lead-synthetic');
+    await setLevel(3);
   });
 });

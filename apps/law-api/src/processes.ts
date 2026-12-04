@@ -13,7 +13,7 @@ import {
   type LawProcessRegistration,
 } from '@fokus/contracts';
 import type { LawSession } from '@fokus/auth';
-import { hasLawPermission, type LawRole } from './authorization.js';
+import { canReadProcess, hasLawPermission, type LawRole } from './authorization.js';
 
 type ProcessRow = RowDataPacket & {
   processId: string;
@@ -97,14 +97,6 @@ function mapProcess(session: LawSession, row: ProcessRow, details: ProcessDetail
 
 export class InvalidCnjError extends Error {}
 export class ProcessNotFoundError extends Error {}
-
-function canReadProcess(row: ProcessRow, session: LawSession, role: LawRole): boolean {
-  if (row.confidentialityLevel === 0) return true;
-  if (row.confidentialityLevel === 1) return role === 'lead' || role === 'server';
-  // Until per-process inclusion management is delivered, higher levels fail closed
-  // and remain visible only to the identity that registered the record.
-  return row.createdByIssuer === session.issuer && row.createdBySubject === session.subject;
-}
 
 export class ProcessService {
   constructor(private readonly pool: Pool) {}

@@ -20,6 +20,20 @@ const rolePermissions: Record<LawRole, readonly LawPermission[]> = {
   server: ['work.read', 'work.create', 'work.update', 'process.read', 'process.create'],
 };
 
+export type ProcessAccess = {
+  confidentialityLevel: number;
+  createdByIssuer: string;
+  createdBySubject: string;
+};
+
+export function canReadProcess(process: ProcessAccess, session: LawSession, role: LawRole): boolean {
+  if (process.confidentialityLevel === 0) return true;
+  if (process.confidentialityLevel === 1) return role === 'lead' || role === 'server';
+  // Until per-process inclusion management is delivered, higher levels fail closed
+  // and remain visible only to the identity that registered the record.
+  return process.createdByIssuer === session.issuer && process.createdBySubject === session.subject;
+}
+
 export type AuthorizationSnapshot = {
   role: LawRole;
   moduleEnabled: boolean;
@@ -180,6 +194,17 @@ export class AuthorizationService {
         WHERE organization_id = ? AND unit_id = ? AND work_item_id = ? FOR UPDATE`,
       [session.tenant.organizationId, session.tenant.unitId, workItemId]);
       if (items.length !== 1) throw new WorkItemNotFoundError();
+      // Expedition items inherit the secrecy of the process linked to their root.
+      const [processes] = await connection.execute<Array<RowDataPacket & ProcessAccess>>(`SELECT
+        p.confidentiality_level AS confidentialityLevel, p.created_by_issuer AS createdByIssuer, p.created_by_subject AS createdBySubject
+        FROM law_work_items AS wi
+        LEFT JOIN law_work_items AS root ON root.organization_id = wi.organization_id AND root.unit_id = wi.unit_id
+          AND root.space_id = wi.space_id AND root.work_item_id = wi.parent_item_id
+        JOIN law_processes AS p ON p.organization_id = wi.organization_id AND p.unit_id = wi.unit_id
+          AND p.process_id = COALESCE(wi.process_id, root.process_id)
+        WHERE wi.organization_id = ? AND wi.unit_id = ? AND wi.work_item_id = ?`,
+      [session.tenant.organizationId, session.tenant.unitId, workItemId]);
+      if (processes[0] && !canReadProcess(processes[0], session, snapshot.role)) throw new WorkItemNotFoundError();
       await connection.execute(`UPDATE law_work_items SET assignee_issuer = ?, assignee_subject = ?,
         assignment_confirmed_at = ?, assignment_confirmed_by_issuer = ?, assignment_confirmed_by_subject = ?
         WHERE organization_id = ? AND unit_id = ? AND work_item_id = ?`, [

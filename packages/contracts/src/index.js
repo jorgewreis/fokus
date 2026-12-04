@@ -15,13 +15,55 @@ export const WORK_ITEM_FIELD_TYPES = Object.freeze([
 ]);
 export const WORKFLOW_STAGE_CATEGORIES = Object.freeze(['open', 'active', 'completed', 'cancelled']);
 export const TASK_ASSIGNMENT_MODES = Object.freeze(['manual', 'rule', 'lottery', 'self_claim']);
-
+export const EXPEDITION_PRIORITIES = Object.freeze(['low', 'medium', 'high', 'urgent', 'critical']);
 export const LAW_LEGAL_PRIORITY_CODES = Object.freeze([
   'child_or_adolescent', 'person_with_disability', 'elderly', 'detained_defendant', 'domestic_violence',
 ]);
 export const LAW_PROCESS_MAX_SUBJECTS = 20;
-
 const cnjInputPattern = '^(?:\\d{20}|\\d{7}-\\d{2}\\.\\d{4}\\.\\d\\.\\d{2}\\.\\d{4})$';
+
+export const lawExpeditionRegistrationSchema = {
+  type: 'object', additionalProperties: false,
+  required: ['processCnj', 'origin', 'priority', 'determinationTitle', 'tasks'],
+  properties: {
+    processCnj: { type: 'string', minLength: 20, maxLength: 25, pattern: cnjInputPattern },
+    origin: { type: 'string', minLength: 1, maxLength: 120, pattern: '.*\\S.*' },
+    priority: { type: 'string', enum: EXPEDITION_PRIORITIES },
+    determinationTitle: { type: 'string', minLength: 1, maxLength: 500 },
+    tasks: { type: 'array', minItems: 1, maxItems: 100, items: {
+      type: 'object', additionalProperties: false, required: ['title', 'assigneeSubject', 'dueAt'], properties: {
+        title: { type: 'string', minLength: 1, maxLength: 500 },
+        assigneeSubject: { type: 'string', minLength: 1, maxLength: 255 },
+        dueAt: { type: 'string', format: 'date-time' },
+      },
+    } },
+  },
+};
+
+export const lawExpeditionSchema = {
+  type: 'object', additionalProperties: false,
+  required: ['id', 'spaceId', 'processId', 'origin', 'priority', 'stage', 'confidentialityLevel', 'createdAt', 'determination', 'tasks'],
+  properties: {
+    id: { type: 'string', minLength: 1, maxLength: 64 },
+    spaceId: { type: 'string', minLength: 1, maxLength: 64 },
+    processId: { type: 'string', minLength: 1, maxLength: 64 },
+    origin: { type: 'string', minLength: 1, maxLength: 120 },
+    priority: { type: 'string', enum: EXPEDITION_PRIORITIES },
+    stage: { type: 'string', minLength: 1, maxLength: 80 },
+    confidentialityLevel: { type: 'integer', enum: WORK_ITEM_CONFIDENTIALITY_LEVELS },
+    createdAt: { type: 'string', format: 'date-time' },
+    determination: { type: 'object', additionalProperties: false, required: ['id', 'title', 'stage'], properties: {
+      id: { type: 'string', minLength: 1, maxLength: 64 }, title: { type: 'string', minLength: 1, maxLength: 500 },
+      stage: { type: 'string', minLength: 1, maxLength: 80 },
+    } },
+    tasks: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['id', 'title', 'type', 'stage', 'assigneeSubject', 'dueAt'], properties: {
+      id: { type: 'string', minLength: 1, maxLength: 64 }, title: { type: 'string', minLength: 1, maxLength: 500 },
+      type: { type: 'string', minLength: 1, maxLength: 120 }, stage: { type: 'string', minLength: 1, maxLength: 80 },
+      assigneeSubject: { type: 'string', minLength: 1, maxLength: 255 }, dueAt: { type: 'string', format: 'date-time' },
+    } } },
+  },
+};
+
 const canonicalCnjPattern = '^\\d{7}-\\d{2}\\.\\d{4}\\.\\d\\.\\d{2}\\.\\d{4}$';
 
 export const lawProcessRegistrationSchema = {
@@ -296,11 +338,11 @@ export const expeditionWorkspacePreset = deepFreeze({
       { code: 'cancelled', name: 'Cancelada', category: 'cancelled', terminal: true },
     ],
     transitions: [
-      { code: 'start', fromStageCode: 'pending', toStageCode: 'in_progress' },
-      { code: 'complete-pending', fromStageCode: 'pending', toStageCode: 'completed' },
-      { code: 'complete-active', fromStageCode: 'in_progress', toStageCode: 'completed' },
-      { code: 'cancel-pending', fromStageCode: 'pending', toStageCode: 'cancelled' },
-      { code: 'cancel-active', fromStageCode: 'in_progress', toStageCode: 'cancelled' },
+      { code: 'start', fromStageCode: 'pending', toStageCode: 'in_progress', name: 'Iniciar' },
+      { code: 'complete-pending', fromStageCode: 'pending', toStageCode: 'completed', name: 'Concluir' },
+      { code: 'complete-active', fromStageCode: 'in_progress', toStageCode: 'completed', name: 'Concluir' },
+      { code: 'cancel-pending', fromStageCode: 'pending', toStageCode: 'cancelled', name: 'Cancelar' },
+      { code: 'cancel-active', fromStageCode: 'in_progress', toStageCode: 'cancelled', name: 'Cancelar' },
     ],
   },
   itemTypes: [
