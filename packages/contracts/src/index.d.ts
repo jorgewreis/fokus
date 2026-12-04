@@ -240,6 +240,7 @@ export interface ExpeditionWorkspacePreset {
       readonly code: string;
       readonly fromStageCode: string;
       readonly toStageCode: string;
+      readonly name: string;
     }[];
   };
   readonly itemTypes: readonly {

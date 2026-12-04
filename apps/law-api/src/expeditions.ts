@@ -10,7 +10,7 @@ import {
   type ExpeditionPriority,
 } from '@fokus/contracts';
 import type { LawSession } from '@fokus/auth';
-import { hasLawPermission, type LawRole } from './authorization.js';
+import { canReadProcess, hasLawPermission, type LawRole } from './authorization.js';
 import { isValidCnjNumber } from '@fokus/contracts';
 
 type WorkspaceRow = RowDataPacket & { status: 'active' | 'archived' };
@@ -35,12 +35,6 @@ export class ExpeditionProcessNotFoundError extends Error {}
 export class ExpeditionAssigneeNotFoundError extends Error {}
 export class ExpeditionInvalidStateError extends Error {}
 export class ExpeditionItemNotFoundError extends Error {}
-
-function canReadProcess(row: ProcessRow, session: LawSession, role: LawRole): boolean {
-  if (row.confidentialityLevel === 0) return true;
-  if (row.confidentialityLevel === 1) return role === 'lead' || role === 'server';
-  return row.createdByIssuer === session.issuer && row.createdBySubject === session.subject;
-}
 
 const asIso = (value: Date | string): string => value instanceof Date ? value.toISOString() : new Date(value).toISOString();
 
@@ -86,7 +80,7 @@ export class ExpeditionService {
         [...scope, workflowId, fromId, toId]);
         if (!existing.length) await connection.execute(`INSERT INTO law_workflow_transitions
           (organization_id, unit_id, space_id, workflow_id, transition_id, from_state_id, to_state_id, code, name)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, [...scope, workflowId, randomUUID(), fromId, toId, transition.code, transition.code]);
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, [...scope, workflowId, randomUUID(), fromId, toId, transition.code, transition.name]);
       }
 
       const types = new Map<string, string>();

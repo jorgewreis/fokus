@@ -1,7 +1,7 @@
 import type { LawSession } from '@fokus/auth';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Pool, RowDataPacket } from 'mysql2/promise';
-import { AuthorizationDeniedError, AuthorizationService } from '../src/authorization.js';
+import { AuthorizationDeniedError, AuthorizationService, WorkItemNotFoundError } from '../src/authorization.js';
 import { createLawDatabase } from '../src/database.js';
 import { ProcessNotFoundError, ProcessService } from '../src/processes.js';
 import {
@@ -196,6 +196,8 @@ integration('isolated MySQL security regression checks', () => {
     expect(await service.get(lead, 'lead', spaceId, expedition.id)).toBeNull();
     await expect(service.transitionTask(lead, 'lead', spaceId, expedition.tasks[0]!.id, 'completed'))
       .rejects.toBeInstanceOf(ExpeditionItemNotFoundError);
+    await expect(authorization.changeWorkAssignment(lead, expedition.tasks[0]!.id, 'lead-synthetic', true))
+      .rejects.toBeInstanceOf(WorkItemNotFoundError);
     const setLevel = (level: number) => pool.execute(`UPDATE law_processes SET confidentiality_level = ?
       WHERE organization_id = ? AND unit_id = ? AND process_id = ?`, [level, 'synthetic-org', 'synthetic-unit', expedition.processId]);
     await setLevel(1);
@@ -217,5 +219,10 @@ integration('isolated MySQL security regression checks', () => {
     expect(events.map((event) => event.action_code)).toContain('work.expedition.completed');
     expect(events.every((event) => event.actor_subject === 'server-synthetic')).toBe(true);
     expect(JSON.stringify(events)).not.toContain('0000832-36.1997.8.19.0001');
+
+    await setLevel(1);
+    await authorization.changeWorkAssignment(lead, expedition.tasks[0]!.id, 'lead-synthetic', true);
+    expect((await service.get(lead, 'lead', spaceId, expedition.id))?.tasks[0]?.assigneeSubject).toBe('lead-synthetic');
+    await setLevel(3);
   });
 });

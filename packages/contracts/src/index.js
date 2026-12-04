@@ -338,11 +338,11 @@ export const expeditionWorkspacePreset = deepFreeze({
       { code: 'cancelled', name: 'Cancelada', category: 'cancelled', terminal: true },
     ],
     transitions: [
-      { code: 'start', fromStageCode: 'pending', toStageCode: 'in_progress' },
-      { code: 'complete-pending', fromStageCode: 'pending', toStageCode: 'completed' },
-      { code: 'complete-active', fromStageCode: 'in_progress', toStageCode: 'completed' },
-      { code: 'cancel-pending', fromStageCode: 'pending', toStageCode: 'cancelled' },
-      { code: 'cancel-active', fromStageCode: 'in_progress', toStageCode: 'cancelled' },
+      { code: 'start', fromStageCode: 'pending', toStageCode: 'in_progress', name: 'Iniciar' },
+      { code: 'complete-pending', fromStageCode: 'pending', toStageCode: 'completed', name: 'Concluir' },
+      { code: 'complete-active', fromStageCode: 'in_progress', toStageCode: 'completed', name: 'Concluir' },
+      { code: 'cancel-pending', fromStageCode: 'pending', toStageCode: 'cancelled', name: 'Cancelar' },
+      { code: 'cancel-active', fromStageCode: 'in_progress', toStageCode: 'cancelled', name: 'Cancelar' },
     ],
   },
   itemTypes: [
