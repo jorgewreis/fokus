@@ -122,3 +122,13 @@
 .task-calendar__day.is-today { box-shadow: inset 0 0 0 2px var(--task-accent); }
 .task-calendar__day.is-outside { background: var(--task-soft); }
 .task-calendar__task { padding: 1px 4px; border: 1px solid var(--task-line); border-radius: 4px; background: var(--law-surface); font-size: 11px; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.signature-area { padding: 8px 12px; font-size: 13px; }
+.signature-area > p { margin: 0 0 8px; }
+.signature-scroll { overflow-x: auto; }
+.signature-table { width: 100%; border-collapse: collapse; }
+.signature-table th, .signature-table td { padding: 6px 8px; border-bottom: 1px solid var(--task-line); text-align: left; vertical-align: middle; }
+.signature-settings { margin-top: 12px; }
+.signature-settings summary { cursor: pointer; font-weight: 600; }
+.signature-settings__fields { display: grid; gap: 8px; justify-items: start; max-width: 420px; margin-top: 8px; }
+.signature-settings__fields label { display: grid; gap: 4px; width: 100%; }
+.signature-settings__fields input, .signature-settings__fields select { padding: 6px 8px; border: 1px solid var(--task-line); border-radius: 6px; color: var(--law-ink); background: var(--law-surface); font: inherit; }

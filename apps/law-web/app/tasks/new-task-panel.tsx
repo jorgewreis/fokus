@@ -2,6 +2,7 @@
 
 import Button from '@atlaskit/button/default/button';
 import {
+  LAW_SIGNATURE_STAGE,
   type LawAllocationCreationMode,
   type LawStandaloneTaskRegistration,
   type LawUnitMember,
@@ -159,7 +160,7 @@ export function NewTaskPanel({ spaceId, catalog, members, canReadProcess, onCrea
 
         <label>Etapa inicial
           <select value={fields.stage} required {...described('stage')} onChange={(event) => change({ stage: event.target.value })}>
-            {catalog.workflow?.stages.filter((stage) => !stage.terminal).map((stage) => <option key={stage.code} value={stage.code}>{stage.name}</option>)}
+            {catalog.workflow?.stages.filter((stage) => !stage.terminal && stage.code !== LAW_SIGNATURE_STAGE).map((stage) => <option key={stage.code} value={stage.code}>{stage.name}</option>)}
           </select>
         </label>
         {message('stage')}

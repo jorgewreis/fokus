@@ -21,10 +21,12 @@ import { ExpeditionPanel, TaskDetailPanel } from './item-panel';
 import { NewExpeditionPanel } from './new-expedition-panel';
 import { NewTaskPanel, type NewTaskCatalog } from './new-task-panel';
 import { emptyFilters, groupKey, hasFilters, personName, plural, priorityLabels, taskQuery, type TaskFilters } from './format';
+import { SignatureList } from './signature-list';
 import { TaskBoard } from './task-board';
 import { TaskCalendar } from './task-calendar';
 import { TaskTable } from './task-table';
 import { useTaskPreferences } from './use-preferences';
+import { useSignatures } from './use-signatures';
 import { useTaskList } from './use-task-list';
 
 type Catalog = {
@@ -122,7 +124,7 @@ function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps)
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [view, setView] = useState<'tasks' | 'board' | 'calendar' | 'expeditions'>('tasks');
+  const [view, setView] = useState<'tasks' | 'board' | 'calendar' | 'expeditions' | 'signatures'>('tasks');
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [members, setMembers] = useState<LawUnitMember[] | null>(null);
   const [report, setReport] = useState<BulkReport | null>(null);
@@ -131,6 +133,8 @@ function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps)
   // The board needs more of the work at once than a page of the list.
   const query = taskQuery(filters, page, view === 'board' ? BOARD_PAGE_SIZE : LAW_TASK_LIST_DEFAULT_PAGE_SIZE);
   const { list, error, changed, pending, refreshing, reload } = useTaskList(`${base}/tasks?${query}`);
+  const signatures = useSignatures(base, list);
+  const waiting = signatures.items?.length ?? 0;
   // Selection and opened groups belong to one query: a new filter or page starts clean, and going
   // back to a previous one does not bring its selection back.
   const [stored, setStored] = useState<Choices>(() => noChoices(query));
@@ -189,7 +193,8 @@ function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps)
 
   const views = (
     <div className="tasks-views" role="group" aria-label="Visão da lista">
-      {([['tasks', 'Tarefas'], ['board', 'Quadro'], ['calendar', 'Calendário'], ['expeditions', 'Expedições']] as const).map(([code, text]) => (
+      {([['tasks', 'Tarefas'], ['board', 'Quadro'], ['calendar', 'Calendário'], ['expeditions', 'Expedições'],
+        ['signatures', waiting ? `Assinaturas (${waiting})` : 'Assinaturas']] as const).map(([code, text]) => (
         <button type="button" key={code} className="task-chip" aria-pressed={view === code} disabled={running}
           onClick={() => {
             if (code === view) return;
@@ -198,10 +203,22 @@ function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps)
             setStored(noChoices(query));
             // Expeditions may change while they are shown, so the tasks are read again on the way back.
             if (view === 'expeditions') reload();
+            if (code === 'signatures') signatures.reload();
           }}>{text}</button>
       ))}
     </div>
   );
+
+  if (view === 'signatures') {
+    return (
+      <div className="tasks-panel">
+        {views}
+        <SignatureList spaceId={spaceId} items={signatures.items} failed={signatures.failed} canSign={allowed('work.update')}
+          canConfigure={allowed('work.catalog.manage')} onRetry={signatures.reload}
+          onSigned={() => { signatures.reload(); reload(); }} />
+      </div>
+    );
+  }
 
   if (view === 'expeditions') {
     return (
