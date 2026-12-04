@@ -149,6 +149,7 @@ export class ExpeditionService {
     const process = processRows[0];
     if (!process || !canReadProcess(process, session, role)) throw new ExpeditionProcessNotFoundError();
 
+    const expeditionId = randomUUID();
     const connection = await this.pool.getConnection();
     try {
       await connection.beginTransaction();
@@ -186,7 +187,7 @@ export class ExpeditionService {
         if (!rows.length) throw new ExpeditionAssigneeNotFoundError();
       }
 
-      const expeditionId = randomUUID(); const determinationId = randomUUID();
+      const determinationId = randomUUID();
       const itemBase = [session.tenant.organizationId, session.tenant.unitId, spaceId] as const;
       await connection.execute(`INSERT INTO law_work_items
         (organization_id, unit_id, space_id, work_item_id, item_type_id, workflow_id, state_id, title, process_id, origin, priority, confidentiality_level)
@@ -216,11 +217,13 @@ export class ExpeditionService {
         processId: process.processId, origin: input.origin, priority: input.priority, determinationId, taskIds,
       });
       await connection.commit();
-      return (await this.get(session, role, spaceId, expeditionId))!;
     } catch (error) {
       await connection.rollback();
       throw error;
     } finally { connection.release(); }
+    const created = await this.get(session, role, spaceId, expeditionId);
+    if (!created) throw new Error('Created expedition could not be read back.');
+    return created;
   }
 
   async list(session: LawSession, role: LawRole, spaceId: string): Promise<LawExpedition[]> {
