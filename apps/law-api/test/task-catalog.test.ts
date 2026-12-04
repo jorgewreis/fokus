@@ -6,7 +6,7 @@ import { resolveLawAuthorization, type AuthorizationService, type LawRole } from
 import { registerTaskCatalogRoutes } from '../src/task-catalog.js';
 
 const session: LawSession = {
-  issuer: 'https://cloud.synthetic.test', subject: 'synthetic-actor', issuedAt: Date.now(), authenticatedAt: Date.now(),
+  issuer: 'https://cloud.synthetic.test', subject: 'synthetic-actor', cpfHash: 'a'.repeat(64), issuedAt: Date.now(), authenticatedAt: Date.now(),
   mfaVerifiedAt: Date.now(), mfaMethods: ['totp'], tenant: { organizationId: 'synthetic-org', unitId: 'synthetic-unit' },
 };
 

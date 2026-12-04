@@ -55,6 +55,8 @@ export function ProfilesPermissionsPrototype() {
   const [failed, setFailed] = useState(false);
   const [saving, setSaving] = useState(false);
   const [canManage, setCanManage] = useState(false);
+  const [linkingMember, setLinkingMember] = useState<LawUnitMemberView | null>(null);
+  const [cpf, setCpf] = useState('');
 
   const refresh = useCallback(async () => {
     const [currentAuthorization, nextProfiles, nextMembers, nextAudit] = await Promise.all([
@@ -94,7 +96,7 @@ export function ProfilesPermissionsPrototype() {
   const activeProfile = profiles?.find((profile) => profile.profileCode === activeProfileCode) ?? null;
   const normalizedSearch = search.trim().toLocaleLowerCase('pt-BR');
   const visibleMembers = useMemo(() => members.filter((member) => !normalizedSearch
-    || `${member.displayName ?? ''} ${member.subject} ${member.profileName}`.toLocaleLowerCase('pt-BR').includes(normalizedSearch)),
+    || `${member.displayName ?? ''} ${member.userIdentifier} ${member.profileName}`.toLocaleLowerCase('pt-BR').includes(normalizedSearch)),
   [members, normalizedSearch]);
   const isDirty = activeProfile !== null
     && [...new Set(draftPermissions)].sort().join('|') !== [...activeProfile.permissions].sort().join('|');
@@ -145,6 +147,20 @@ export function ProfilesPermissionsPrototype() {
     } catch {
       setNotice('Não foi possível alterar a situação dessa conta.');
     }
+  }
+
+  async function linkCpf(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!linkingMember || !canManage) return;
+    setSaving(true);
+    try {
+      await lawSend('PUT', `/authorization/members/${encodeURIComponent(linkingMember.subject)}/identity`, { cpf });
+      setNotice(`CPF de ${linkingMember.displayName ?? 'servidor'} vinculado e auditado.`);
+      setLinkingMember(null);
+      setCpf('');
+      await refresh();
+    } catch { setFailed(true); }
+    finally { setSaving(false); }
   }
 
   async function createProfile(event: FormEvent<HTMLFormElement>) {
@@ -198,7 +214,7 @@ export function ProfilesPermissionsPrototype() {
           <tbody>
             {visibleMembers.map((member) => <tr key={member.subject}>
               <td><span className="person-cell"><span className="person-avatar" aria-hidden="true">{(member.displayName ?? '?').split(' ').slice(0, 2).map((part) => part[0]).join('')}</span><strong>{member.displayName ?? 'Sem nome cadastrado'}</strong></span></td>
-              <td className="muted-cell">{identifier(member.subject)}</td>
+              <td className="muted-cell">{member.userIdentifier}</td>
               <td>{canManage
                 ? <select className="permissions-member-profile" aria-label={`Perfil de ${member.displayName ?? identifier(member.subject)}`}
                   value={member.profileCode} onChange={(event) => void changeMemberProfile(member, event.target.value)}>
@@ -207,7 +223,7 @@ export function ProfilesPermissionsPrototype() {
                 : <span className={`role-label role-label--${member.role}`}>{member.profileName}</span>}</td>
               <td><span className={`status-label${member.status === 'suspended' ? ' is-inactive' : ''}`}><span aria-hidden="true" />{member.status === 'active' ? 'Ativo' : 'Inativo'}</span></td>
               <td className="muted-cell">{dateLabel(member.updatedAt)}</td>
-              <td>{canManage && <button className="permissions-row-action" type="button" onClick={() => void changeMemberStatus(member)}>{member.status === 'active' ? 'Suspender' : 'Ativar'}</button>}</td>
+              <td>{canManage && <><button className="permissions-row-action" type="button" onClick={() => { setLinkingMember(member); setCpf(''); }}>Vincular CPF</button> <button className="permissions-row-action" type="button" onClick={() => void changeMemberStatus(member)}>{member.status === 'active' ? 'Suspender' : 'Ativar'}</button></>}</td>
             </tr>)}
             {visibleMembers.length === 0 && <tr><td className="permissions-empty" colSpan={6}>Nenhuma pessoa corresponde a essa busca.</td></tr>}
           </tbody>
@@ -273,6 +289,18 @@ export function ProfilesPermissionsPrototype() {
             </select></label>
             <p className="permissions-form-note">O perfil-base continua controlando as regras de sigilo. Alterações ficam na trilha da unidade.</p>
             <div className="permissions-form-actions"><button type="button" className="permissions-secondary-button" onClick={() => setCreating(false)}>Cancelar</button><button type="submit" className="permissions-primary-button" disabled={saving}>{saving ? 'Criando…' : 'Criar perfil'}</button></div>
+          </form>
+        </section>
+      </div>}
+
+      {linkingMember && <div className="permissions-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setLinkingMember(null); }}>
+        <section className="permissions-dialog" role="dialog" aria-modal="true" aria-labelledby="link-cpf-title">
+          <div className="permissions-dialog-heading"><div><h2 id="link-cpf-title">Vincular CPF</h2><p>{linkingMember.displayName ?? 'Servidor'} · o CPF será usado como identificador desta pessoa.</p></div>
+            <button type="button" aria-label="Fechar" onClick={() => setLinkingMember(null)}>×</button></div>
+          <form onSubmit={(event) => void linkCpf(event)}>
+            <label className="permissions-field">CPF<input autoFocus required inputMode="numeric" autoComplete="off" maxLength={14} placeholder="000.000.000-00" value={cpf} onChange={(event) => setCpf(event.target.value)} /></label>
+            <p className="permissions-form-note">O sistema valida os dígitos, guarda somente um identificador criptográfico e registra a alteração na auditoria.</p>
+            <div className="permissions-form-actions"><button type="button" className="permissions-secondary-button" onClick={() => setLinkingMember(null)}>Cancelar</button><button type="submit" className="permissions-primary-button" disabled={saving}>{saving ? 'Vinculando…' : 'Vincular CPF'}</button></div>
           </form>
         </section>
       </div>}

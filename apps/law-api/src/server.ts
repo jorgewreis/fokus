@@ -28,6 +28,10 @@ if (corsOrigin) {
 }
 
 const csrfSecret = process.env.LAW_CSRF_SECRET || randomBytes(32).toString('base64url');
+const cpfIdentitySecret = process.env.LAW_CPF_IDENTITY_SECRET;
+if (!cpfIdentitySecret || Buffer.byteLength(cpfIdentitySecret) < 32) {
+  throw new Error('LAW_CPF_IDENTITY_SECRET deve conter ao menos 32 bytes e permanecer estável entre reinicializações.');
+}
 const oidcIssuer = process.env.CLOUD_OIDC_ISSUER;
 const oidcAudience = process.env.CLOUD_OIDC_AUDIENCE;
 if (Boolean(oidcIssuer) !== Boolean(oidcAudience)) {
@@ -51,14 +55,15 @@ await app.register(cors, {
 });
 registerLawAuthentication(app, {
   store: new MysqlLawSessionStore(database),
-  tenantContextResolver: new MysqlTenantContextResolver(database),
+  tenantContextResolver: new MysqlTenantContextResolver(database, cpfIdentitySecret),
   profileStore: new MysqlLawProfileStore(database),
   csrfSecret,
+  cpfIdentitySecret,
   allowedOrigin: corsOrigin || null,
   secureCookies: nodeEnv === 'production',
   oidcVerifier,
 });
-registerAuthorization(app, database);
+registerAuthorization(app, database, cpfIdentitySecret);
 registerProcessRoutes(app, database);
 registerTaskCatalogRoutes(app, database);
 registerExpeditionRoutes(app, database);

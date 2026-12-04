@@ -9,7 +9,7 @@ import {
 } from '../src/ordering.js';
 
 const session: LawSession = {
-  issuer: 'https://cloud.synthetic.test', subject: 'synthetic-lead', issuedAt: Date.now(), authenticatedAt: Date.now(),
+  issuer: 'https://cloud.synthetic.test', subject: 'synthetic-lead', cpfHash: 'a'.repeat(64), issuedAt: Date.now(), authenticatedAt: Date.now(),
   mfaVerifiedAt: Date.now(), mfaMethods: ['totp'], tenant: { organizationId: 'synthetic-org', unitId: 'synthetic-unit' },
 };
 const day = { start: new Date('2026-12-04T03:00:00.000Z'), end: new Date('2026-12-05T03:00:00.000Z') };

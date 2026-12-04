@@ -7,7 +7,7 @@ import type { AuthorizationService, AuthorizationSnapshot } from '../src/authori
 import { describeDue, localDayBounds, progressOf, registerWorkListingRoutes, WorkListingService } from '../src/work-listing.js';
 
 const session: LawSession = {
-  issuer: 'https://cloud.synthetic.test', subject: 'synthetic-server', issuedAt: Date.now(), authenticatedAt: Date.now(),
+  issuer: 'https://cloud.synthetic.test', subject: 'synthetic-server', cpfHash: 'a'.repeat(64), issuedAt: Date.now(), authenticatedAt: Date.now(),
   mfaVerifiedAt: Date.now(), mfaMethods: ['totp'], tenant: { organizationId: 'synthetic-org', unitId: 'synthetic-unit' },
 };
 

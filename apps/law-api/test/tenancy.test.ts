@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'vitest';
 import type { LawSession } from '@fokus/auth';
+import { createCpfIdentityHash } from '@fokus/auth';
 import type { Pool } from 'mysql2/promise';
 import {
   buildTenantScopedReadQuery,
@@ -15,6 +16,7 @@ const now = Date.now();
 const session: LawSession = {
   issuer: 'https://fokuscloud.example',
   subject: 'synthetic-user-a',
+  cpfHash: 'a'.repeat(64),
   issuedAt: now,
   authenticatedAt: now - 2_000,
   mfaVerifiedAt: now - 1_000,
@@ -31,23 +33,24 @@ const syntheticRows = [
 describe('Law tenant-scoped repository', () => {
   it('selects scope only from one active server-side identity assignment', async () => {
     const queries: string[] = [];
-    let assignments = [{ organizationId: 'synthetic-org-a', unitId: 'synthetic-unit-a' }];
+    const identityHash = createCpfIdentityHash('52998224725', 'test-secret-that-is-at-least-thirty-two-bytes');
+    let assignments = [{ organizationId: 'synthetic-org-a', unitId: 'synthetic-unit-a', cpfHash: identityHash }];
     const pool = {
       async execute(sql: string) {
         queries.push(sql);
         return [assignments, []];
       },
     } as unknown as Pool;
-    const resolver = new MysqlTenantContextResolver(pool);
+    const resolver = new MysqlTenantContextResolver(pool, 'test-secret-that-is-at-least-thirty-two-bytes');
 
-    assert.deepEqual(await resolver.resolve('https://fokuscloud.example', 'synthetic-user-a'), {
+    assert.deepEqual(await resolver.resolve('https://fokuscloud.example', 'synthetic-user-a', '52998224725'), {
       organizationId: 'synthetic-org-a', unitId: 'synthetic-unit-a',
     });
     assignments = [
-      { organizationId: 'synthetic-org-a', unitId: 'synthetic-unit-a' },
-      { organizationId: 'synthetic-org-a', unitId: 'synthetic-unit-b' },
+      { organizationId: 'synthetic-org-a', unitId: 'synthetic-unit-a', cpfHash: identityHash },
+      { organizationId: 'synthetic-org-a', unitId: 'synthetic-unit-b', cpfHash: identityHash },
     ];
-    assert.equal(await resolver.resolve('https://fokuscloud.example', 'synthetic-user-a'), null);
+    assert.equal(await resolver.resolve('https://fokuscloud.example', 'synthetic-user-a', '52998224725'), null);
     assert.match(queries[0]!, /a\.issuer = \? AND a\.subject = \? AND a\.status = 'active'/);
     assert.match(queries[0]!, /o\.status = 'active'/);
     assert.match(queries[0]!, /u\.status = 'active'/);

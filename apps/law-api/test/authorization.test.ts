@@ -73,7 +73,7 @@ describe('Law role authorization', () => {
         return [[], []];
       },
     } as unknown as Pool;
-    const service = new AuthorizationService(pool);
+    const service = new AuthorizationService(pool, 'test-secret-that-is-at-least-thirty-two-bytes');
     const session = {
       issuer: 'https://cloud.example', subject: 'server-1',
       tenant: { organizationId: 'org-1', unitId: 'unit-1' },
@@ -95,7 +95,7 @@ describe('Law role authorization', () => {
         return [[], []];
       },
     } as unknown as Pool;
-    const service = new AuthorizationService(pool);
+    const service = new AuthorizationService(pool, 'test-secret-that-is-at-least-thirty-two-bytes');
     const session = {
       issuer: 'https://cloud.example', subject: 'server-1', tenant: { organizationId: 'org-1', unitId: 'unit-1' },
     } as Parameters<AuthorizationService['grantProcessInclusion']>[0];

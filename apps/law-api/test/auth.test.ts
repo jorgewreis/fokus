@@ -17,6 +17,7 @@ const identity = {
   mfaMethods: ['totp'] as const,
 };
 const tenant: TenantContext = { organizationId: 'synthetic-org-a', unitId: 'synthetic-unit-a' };
+const cpfIdentitySecret = 'test-secret-that-is-at-least-thirty-two-bytes';
 
 describe('Law API session boundary', () => {
   let app: FastifyInstance;
@@ -42,15 +43,17 @@ describe('Law API session boundary', () => {
       csrfSecret: randomBytes(32).toString('base64url'),
       allowedOrigin: origin,
       secureCookies: false,
+      cpfIdentitySecret,
       tenantContextResolver: {
-        resolve: async (issuer, subject) => {
+        resolve: async (issuer, subject, cpf) => {
           resolvedIdentity = { issuer, subject };
+          assert.equal(cpf, identity.cpf);
           return tenantContext;
         },
       },
       profileStore: {
         saveDisplayName: async (_issuer, subject, scope, displayName) => { savedNames.push({ subject, tenant: scope, displayName }); },
-        read: async () => ({ displayName: savedNames.at(-1)?.displayName ?? null, unitName: 'Unidade sintética' }),
+        read: async () => ({ displayName: savedNames.at(-1)?.displayName ?? null, unitName: 'Unidade sintética', userIdentifier: 'CPF •••• 4725' }),
       },
       oidcVerifier: {
         verify: async () => ({ ...identity, ...(claimedName ? { displayName: claimedName } : {}),

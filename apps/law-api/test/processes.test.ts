@@ -8,6 +8,7 @@ const cnj = '0000832-36.1997.8.19.0001';
 const sessionFor = (unitId: string, subject = 'synthetic-server'): LawSession => ({
   issuer: 'https://cloud.synthetic.test',
   subject,
+  cpfHash: 'a'.repeat(64),
   issuedAt: Date.now(),
   authenticatedAt: Date.now(),
   mfaVerifiedAt: Date.now(),

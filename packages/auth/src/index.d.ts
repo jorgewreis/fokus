@@ -24,6 +24,8 @@ export interface TenantContext {
 export interface LawSession {
   issuer: string;
   subject: string;
+  /** HMAC of the normalized CPF claim; the CPF itself is never stored in a Law session. */
+  cpfHash: string;
   issuedAt: number;
   authenticatedAt: number;
   mfaVerifiedAt: number;
@@ -41,6 +43,8 @@ export interface SessionStore {
 }
 
 export declare const MFA_METHODS: readonly MfaMethod[];
+export declare function isValidCpf(cpf: unknown): cpf is string;
+export declare function createCpfIdentityHash(cpf: string, secret: string): string;
 export declare function isVerifiedCloudIdentity(identity: unknown, now?: number): identity is VerifiedCloudIdentity;
 export declare function isTenantContext(value: unknown): value is TenantContext;
 export declare function isLawSession(session: unknown, now?: number): session is LawSession;
