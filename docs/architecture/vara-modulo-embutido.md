@@ -1,28 +1,29 @@
-# Módulo do Fokus embutido no site da 1ª Vara Crime
+# Módulo Expedições do Fokus para a 1ª Vara Crime
 
-- Data: 04/12/2026
-- Decisão de: Jorge
-- Escopo: exclusivamente o sistema da 1ª Vara Crime de Ilhéus (ios1vcrime.com.br). O produto Fokus Law segue o contrato REI-505 sem alteração.
+- Data da decisão: 04/12/2026
+- Decisão de: Jorge (opção C na tarefa de 04/12, às 21h03)
+- Escopo: o módulo de Expedições, publicado no site fokus do CloudPanel e acessado a partir do site da 1ª Vara Crime de Ilhéus (ios1vcrime.com.br). O Fokus Law, em si, segue o contrato REI-505 sem alteração.
 
 ## Contexto
 
-O ADR-0002 prevê o piloto FOKUS-VARA em Next.js (`apps/law-web`) e Fastify (`apps/law-api`). A primeira entrega não é o Fokus Law completo: é um único módulo, Expedições (Kanban, calendário de prazos e expedições com etapas), aberto dentro do site atual da Vara, na mesma hospedagem. O site da Vara é PHP 8.2 num VPS Hostinger (KVM 1, Ubuntu 24.04 com CloudPanel), com usuários próprios que entram com CPF e senha.
+O piloto FOKUS-VARA (ADR-0002) é uma aplicação Next.js (`apps/law-web`) com Fastify (`apps/law-api`) e MySQL. A primeira entrega é um único módulo, Expedições, com Kanban, calendário de prazos e expedições com etapas. O site atual da Vara é PHP 8.2 num VPS Hostinger com CloudPanel, e os servidores entram nele com CPF e senha.
 
-O REI-505 exige identidade do Fokus Cloud via OIDC com MFA. Pedir aos servidores da Vara um novo cadastro no Fokus Cloud não foi aceito para este sistema.
+A versão anterior deste desenho fazia o próprio site da Vara atestar a identidade ao módulo, e o módulo exigia um código TOTP próprio. Essa solução foi retirada, porque o segundo fator passa a ser um requisito do Fokus Cloud, que é o emissor de identidade único.
 
 ## Decisão
 
-1. **Identidade.** O site da Vara atesta o usuário já autenticado com uma asserção HS256 de 60 s, de uso único, enviada por POST de formulário a `/api/auth/legacy-bridge` (emissor `FokusModuleBridge` no repositório do site; verificador `apps/law-api/src/legacy-bridge.ts`). A asserção leva `sub` = `id_usuario`, CPF e nome. A API confere assinatura, emissor, audiência (`fokus-law-legacy-bridge`), validade, origem (`Origin` igual ao site) e `jti`.
-2. **Segundo fator.** A asserção não abre sessão. Ela cria uma etapa pendente de 5 minutos (cookie `__Host-law_bridge_pending`). O módulo exige TOTP (RFC 6238, SHA-1, 6 dígitos, 30 s): cadastro por QR Code no primeiro acesso e código nos seguintes. São permitidas 5 tentativas por etapa, e o mesmo passo de tempo não pode ser reutilizado. Só então nasce a sessão Law com `mfaMethods: ['totp']`. A exigência de MFA do REI-505 fica preservada, e o que muda é apenas a origem da identidade.
-3. **Segredos.** Os segredos TOTP são guardados cifrados com AES-256-GCM (`LAW_TOTP_ENCRYPTION_KEY`), em `law_user_totp_factors`. O CPF não é armazenado: a etapa pendente guarda apenas o HMAC (`cpf_hash`), como as sessões.
-4. **Vínculo e autorização.** O usuário só entra se tiver vínculo ativo em `law_user_unit_assignments` e papel em `law_user_unit_roles` com `issuer` = `LAW_LEGACY_BRIDGE_ISSUER` e `subject` = `id_usuario` do site. A autorização fina continua sendo do próprio módulo.
-5. **Hospedagem.** O módulo é publicado no site fokus que já existe no CloudPanel do mesmo VPS e responde em `https://law.fokuscloud.com.br` (decisão do Jorge, 04/12/2026). O nginx encaminha `/` para o law-web (127.0.0.1:3400) e `/api/` para a law-api (127.0.0.1:3401), na mesma origem. A configuração do site PHP da Vara não é tocada. O law-web envia `Content-Security-Policy: frame-ancestors` apenas para a origem do site da Vara.
-   Como o iframe liga dois sites diferentes, os cookies do módulo usam `SameSite=None; Secure; Partitioned` (CHIPS, `LAW_COOKIE_SITE=cross-site-embed`). Eles ficam particionados pelo site que embute o módulo e não são compartilhados com outros sites. O CSRF continua protegido pela conferência de `Origin` e pelo token. O Safari tem suporte a CHIPS desde a versão 18.4, com relatos de falhas, e precisa estar na homologação.
-6. **Ativação.** A ponte só existe com `LAW_LEGACY_BRIDGE_ENABLED=true`. Sem ela, nenhuma rota da ponte é registrada.
+1. **Emissor único.** O Fokus Cloud é o único emissor de identidade para o módulo. O login usa OIDC com PKCE pelos endpoints que o law-web já implementa (`/auth/login`, `/auth/callback`) e pelo `/auth/exchange` da law-api. O token precisa trazer MFA verificado, e a sessão Law só é criada depois disso. O REI-505 fica integralmente preservado.
+2. **Contas dos servidores.** A chefia cria as contas do Fokus Cloud em lote, a partir da lista atual de usuários da Vara, sem cadastro individual. O vínculo com a pessoa é feito pelo CPF, que o Cloud envia como claim assinado, conforme o desenho do REI-535 (HMAC do CPF em `law_user_identity_links`). A criação em lote e o desenho de vínculo estão na issue a ser aberta a partir desta decisão.
+3. **Acesso pelo site da Vara.** O item de menu "Fokus › Expedições (Fokus)" aparece no site da Vara somente quando `FOKUS_MODULE_URL` está configurada. A página do menu não embute o módulo: ela leva o usuário à navegação de topo para o endereço do módulo, porque o login do Cloud não deve rodar dentro de um iframe de outro site.
+4. **Sem enquadramento.** O módulo envia `Content-Security-Policy: frame-ancestors 'none'` e `X-Frame-Options: DENY`, e não pode ser embutido por nenhum site.
+5. **Cookies.** Como o módulo é acessado em navegação de topo, seus cookies são de primeira parte em `law.fokuscloud.com.br`, com `SameSite=Strict`. Não há cookies particionados nem CHIPS neste desenho.
+6. **Endereço fechado.** Uma regra de firewall do Cloudflare recusa a abertura direta de `law.fokuscloud.com.br`. Ela permite requisições com `Sec-Fetch-Dest` de chamadas do próprio módulo (`empty`, `script`, `style`, `image`, `font`, `worker`, `manifest`) e navegações cujo `Referer` seja o site da Vara (ios1vcrime.com.br e dev.ios1vcrime.com.br) ou o próprio Cloud (fokuscloud.com.br e subdomínios). Ela não é um controle de autenticação: quem chega ao módulo ainda precisa do login do Cloud com MFA.
+7. **Indexação.** Todas as rotas enviam `X-Robots-Tag: noindex, nofollow, noarchive`, e `robots.txt` bloqueia tudo.
 
 ## Consequências
 
-- Recuperação do autenticador perdido: por ora, um administrador apaga a linha do usuário em `law_user_totp_factors`, e o cadastro por QR Code reaparece no próximo acesso. Uma tela administrativa fica como trabalho futuro.
-- O segredo da ponte é compartilhado entre o `.env` do site (`FOKUS_BRIDGE_SECRET`) e o `api.env` do módulo (`LAW_LEGACY_BRIDGE_SECRET`). Para trocá-lo, os dois lados precisam ser atualizados juntos.
-- A publicação começa embutida no DEV da Vara (`dev.ios1vcrime.com.br`). Produção depende de aprovação própria e do checklist da REI-534.
-- Implantação e configuração: ver `deploy/law-dev/README.md`.
+- Cada servidor precisa de uma conta no Fokus Cloud com MFA ativo. Isso é um custo operacional real, e é o ponto que a chefia precisa aceitar.
+- O site da Vara não emite identidade para o módulo, e não há segredo compartilhado entre os dois sistemas.
+- O endereço `law.fokuscloud.com.br` precisa estar no certificado de origem e no DNS, e o redirecionamento antigo do Cloudflare foi retirado em 04/12 a pedido do Jorge.
+- A publicação começa no DEV (`law.fokuscloud.com.br`, com dados de teste). Produção depende de aprovação própria e do checklist da REI-534.
+- Implantação e configuração: `deploy/law-dev/README.md`.
