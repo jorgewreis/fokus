@@ -5,6 +5,7 @@ import {
   EXPEDITION_PRIORITIES,
   LAW_TASK_LIST_DEFAULT_PAGE_SIZE,
   type LawTaskListGroup,
+  type LawTaskListRow,
   type LawUnitMember,
   type LawWorkSpaceSummary,
 } from '@fokus/contracts';
@@ -15,6 +16,7 @@ import { lawGet } from '../../lib/law-api';
 import { useLawSession } from '../session-context';
 import { BulkBar, type BulkReport } from './bulk-bar';
 import { ColumnMenu } from './column-menu';
+import { ExpeditionPanel, TaskDetailPanel } from './item-panel';
 import { NewExpeditionPanel } from './new-expedition-panel';
 import { NewTaskPanel, type NewTaskCatalog } from './new-task-panel';
 import { emptyFilters, groupKey, hasFilters, personName, plural, priorityLabels, taskQuery, type TaskFilters } from './format';
@@ -120,6 +122,7 @@ function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps)
   const [members, setMembers] = useState<LawUnitMember[] | null>(null);
   const [report, setReport] = useState<BulkReport | null>(null);
   const [creating, setCreating] = useState<'task' | 'expedition' | null>(null);
+  const [opened, setOpened] = useState<{ task: LawTaskListRow } | { expeditionId: string } | null>(null);
   const query = taskQuery(filters, page, LAW_TASK_LIST_DEFAULT_PAGE_SIZE);
   const { list, error, changed, pending, refreshing, reload } = useTaskList(`${base}/tasks?${query}`);
   // Selection and opened groups belong to one query: a new filter or page starts clean, and going
@@ -162,6 +165,7 @@ function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps)
   }
 
   const rows = list?.items ?? [];
+  const stages = catalog?.workflow?.stages ?? [];
   const selected = rows.filter((row) => choices.selection[row.id]);
   const filtering = hasFilters(filters);
   const isOpen = (group: LawTaskListGroup) => choices.groups[groupKey(group.expeditionId)]
@@ -249,6 +253,8 @@ function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps)
             changed={changed}
             isOpen={isOpen}
             onToggle={(group) => setStored({ ...choices, groups: { ...choices.groups, [groupKey(group.expeditionId)]: !isOpen(group) } })}
+            onOpenTask={(task) => setOpened({ task })}
+            onOpenExpedition={allowed('work.update') ? (expeditionId) => setOpened({ expeditionId }) : undefined}
           />
         </fieldset>
       )}
@@ -263,6 +269,15 @@ function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps)
       {creating === 'expedition' && (
         <NewExpeditionPanel spaceId={spaceId} members={canAssign ? members : null} canReadProcess={allowed('process.read')}
           onCreated={reload} onClose={() => setCreating(null)} />
+      )}
+
+      {opened && 'task' in opened && (
+        <TaskDetailPanel spaceId={spaceId} task={rows.find((row) => row.id === opened.task.id) ?? opened.task} stages={stages}
+          members={canAssign ? members : null} canChange={allowed('work.update')} onChanged={reload} onClose={() => setOpened(null)} />
+      )}
+      {opened && 'expeditionId' in opened && (
+        <ExpeditionPanel spaceId={spaceId} expeditionId={opened.expeditionId} stages={stages} canChange={allowed('work.update')}
+          canCancel={canAssign} onChanged={reload} onClose={() => setOpened(null)} />
       )}
 
       {(running || (!pending && selected.length > 0)) && (canAssign || allowed('work.update')) && (

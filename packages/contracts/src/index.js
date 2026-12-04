@@ -375,6 +375,25 @@ export const isWorkItemCustomFieldValue = (value) => {
   }
 };
 
+export const lawCancellationSchema = deepFreeze({
+  type: 'object', additionalProperties: false, required: ['reason'],
+  properties: { reason: { type: 'string', minLength: 3, maxLength: 500 } },
+});
+
+export const lawWorkTaskUpdateSchema = deepFreeze({
+  type: 'object', additionalProperties: false, minProperties: 1,
+  properties: { title: { type: 'string', minLength: 1, maxLength: 500 }, dueAt: { type: 'string', format: 'date-time' } },
+});
+
+export const lawExpeditionUpdateSchema = deepFreeze({
+  type: 'object', additionalProperties: false, minProperties: 1,
+  properties: {
+    origin: { type: 'string', minLength: 1, maxLength: 120 },
+    priority: { type: 'string', enum: ['low', 'medium', 'high', 'urgent', 'critical'] },
+    determinationTitle: { type: 'string', minLength: 1, maxLength: 500 },
+  },
+});
+
 /** A code-level preset only; applying it to a unit requires an explicit provisioning action. */
 export const expeditionWorkspacePreset = deepFreeze({
   code: 'gestao-expedicoes',

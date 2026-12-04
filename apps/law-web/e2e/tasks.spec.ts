@@ -11,14 +11,14 @@ test('groups the tasks and opens only the groups that need attention', async ({ 
 
   await expect(group(page, /Tarefas avulsas/)).toHaveAttribute('aria-expanded', 'true');
   await expect(group(page, /Ofício sintético · criada em 20\/11\/2026/)).toHaveAttribute('aria-expanded', 'true');
-  await expect(group(page, /Carta sintética/)).toHaveAttribute('aria-expanded', 'false');
+  await expect(group(page, /Expedição · Carta sintética/)).toHaveAttribute('aria-expanded', 'false');
   await expect(titleCell(page, 'Preparar mandado')).toBeHidden();
   await expect(page.getByRole('img', { name: 'Processo sigiloso, grau 1: Reservado' })).toBeVisible();
   await expect(page.getByText('▲ Vencida há 3 dias')).toBeVisible();
   await expect(page.getByText('Idoso')).toBeVisible();
   await expect(page.getByText('Exibindo 3 de 3 tarefas · 25 por página')).toBeVisible();
 
-  await group(page, /Carta sintética/).focus();
+  await group(page, /Expedição · Carta sintética/).focus();
   await page.keyboard.press('Enter');
   await expect(titleCell(page, 'Preparar mandado')).toBeVisible();
 });

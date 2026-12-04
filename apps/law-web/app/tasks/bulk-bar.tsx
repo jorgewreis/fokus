@@ -17,6 +17,7 @@ const failureReasons: Record<string, string> = {
   invalid_assignee: 'responsável inválido',
   work_item_not_found: 'tarefa não encontrada',
   invalid_stage_transition: INVALID_MOVE,
+  work_item_closed: 'tarefa encerrada',
   already_allocated: 'já tem responsável definido',
   no_allocation_candidate: 'não há quem possa ser indicado',
 };

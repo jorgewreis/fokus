@@ -583,3 +583,15 @@ export interface LawAuditRecordDetail extends LawAuditRecord {
     trail: readonly LawAllocationTrailEntry[];
   }[];
 }
+
+export interface LawCancellation { reason: string }
+export interface LawWorkTaskUpdate { title?: string; dueAt?: string }
+export interface LawExpeditionUpdate {
+  origin?: string;
+  priority?: 'low' | 'medium' | 'high' | 'urgent' | 'critical';
+  determinationTitle?: string;
+}
+export interface LawStageHistoryEntry { fromStage: string; toStage: string; actorSubject: string; occurredAt: string; reason: string | null }
+export declare const lawCancellationSchema: Readonly<Record<string, unknown>>;
+export declare const lawWorkTaskUpdateSchema: Readonly<Record<string, unknown>>;
+export declare const lawExpeditionUpdateSchema: Readonly<Record<string, unknown>>;

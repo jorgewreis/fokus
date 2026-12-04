@@ -610,8 +610,11 @@ export class AuthorizationService {
     await this.withAudit(session, confirm ? 'work.assignment.confirmed' : 'work.assignment.changed', 'work_item', workItemId, {
       assigneeSubject: target.subject, confirmed: confirm,
     }, async (connection) => {
-      const [items] = await connection.execute<RowDataPacket[]>(`SELECT work_item_id FROM law_work_items
-        WHERE organization_id = ? AND unit_id = ? AND work_item_id = ? FOR UPDATE`,
+      const [items] = await connection.execute<Array<RowDataPacket & { terminal: number }>>(`SELECT state.is_terminal AS terminal
+        FROM law_work_items AS wi
+        JOIN law_workflow_states AS state ON state.organization_id = wi.organization_id AND state.unit_id = wi.unit_id
+          AND state.space_id = wi.space_id AND state.workflow_id = wi.workflow_id AND state.state_id = wi.state_id
+        WHERE wi.organization_id = ? AND wi.unit_id = ? AND wi.work_item_id = ? FOR UPDATE`,
       [session.tenant.organizationId, session.tenant.unitId, workItemId]);
       if (items.length !== 1) throw new WorkItemNotFoundError();
       // Expedition items inherit the secrecy of the process linked to their root.
@@ -626,6 +629,8 @@ export class AuthorizationService {
         WHERE wi.organization_id = ? AND wi.unit_id = ? AND wi.work_item_id = ?`,
       [session.tenant.organizationId, session.tenant.unitId, workItemId]);
       if (processes[0] && !await canReadProcessInScope(connection, processes[0], session, snapshot.role)) throw new WorkItemNotFoundError();
+      // Only after the secrecy check: a hidden item does not reveal whether it is finished.
+      if (items[0]!.terminal) throw new WorkItemClosedError();
       // Confirming or replacing the indicated person ends the wait. Keeping it without confirming does not.
       // The columns that compare with the previous assignee come first: MySQL assigns from left to right.
       await connection.execute(`UPDATE law_work_items SET
@@ -647,6 +652,7 @@ export class AuthorizationDeniedError extends Error {}
 export class UnitPolicyDeniedError extends Error {}
 export class InvalidAssignmentError extends Error {}
 export class WorkItemNotFoundError extends Error {}
+export class WorkItemClosedError extends Error {}
 export class ProcessInclusionTargetNotFoundError extends Error {}
 export class InvalidRoleProfileError extends Error {}
 export class RoleProfileNotFoundError extends Error {}
@@ -884,6 +890,7 @@ export function registerAuthorization(app: FastifyInstance, pool: Pool, cpfIdent
       if (error instanceof UnitPolicyDeniedError) return reply.code(403).send({ error: 'unit_policy_denied' });
       if (error instanceof InvalidAssignmentError) return reply.code(422).send({ error: 'invalid_assignee' });
       if (error instanceof WorkItemNotFoundError) return reply.code(404).send({ error: 'work_item_not_found' });
+      if (error instanceof WorkItemClosedError) return reply.code(409).send({ error: 'work_item_closed' });
       throw error;
     }
   });
