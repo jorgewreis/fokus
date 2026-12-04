@@ -22,3 +22,19 @@ test('counts what is unread and marks it as read', async ({ page }) => {
   expect(calls.find((call) => call.key === 'POST /workspaces/space/notifications/read'))
     .toMatchObject({ csrf: 'csrf-synthetic', body: { keys: [notice.key] } });
 });
+
+test('marks a long list as read in requests the API accepts', async ({ page }) => {
+  const items = Array.from({ length: 501 }, (_, index) => ({ ...notice, key: `overdue:late-${index}:2026-12-01` }));
+  let marked = 0;
+  const calls = await mockApi(page, {
+    ...signedIn,
+    'GET /workspaces/space/notifications': () => ({ status: 200, body: { items: items.map((item) => ({ ...item, read: marked === 2 })), unread: marked === 2 ? 0 : 501 } }),
+    'POST /workspaces/space/notifications/read': () => { marked += 1; return { status: 204 }; },
+  });
+  await page.goto('/tasks');
+  await page.getByRole('button', { name: 'Avisos (501)' }).click();
+  await page.getByRole('button', { name: 'Marcar todos como lidos' }).click();
+  await expect(page.getByRole('button', { name: 'Avisos', exact: true })).toBeVisible();
+  const sent = calls.filter((call) => call.key === 'POST /workspaces/space/notifications/read');
+  expect(sent.map((call) => (call.body as { keys: string[] }).keys.length)).toEqual([500, 1]);
+});

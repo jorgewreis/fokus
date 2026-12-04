@@ -16,6 +16,9 @@ const titles: Record<LawNotificationType, string> = {
   assignment: 'Tarefa atribuída a você',
 };
 
+/** Most keys the API accepts in one request. */
+const readBatch = 500;
+
 const due = (item: LawNotification) => item.dueAt ? ` · prazo ${day.format(new Date(item.dueAt))}` : '';
 
 export type NotificationListProps = {
@@ -35,7 +38,9 @@ export function NotificationList({ spaceId, list, failed, onChanged }: Notificat
     setSaving(true);
     setProblem('');
     try {
-      await lawSend('POST', `/workspaces/${encodeURIComponent(spaceId)}/notifications/read`, { keys });
+      for (let from = 0; from < keys.length; from += readBatch) {
+        await lawSend('POST', `/workspaces/${encodeURIComponent(spaceId)}/notifications/read`, { keys: keys.slice(from, from + readBatch) });
+      }
     } catch {
       setProblem('Não foi possível marcar como lido. Tente novamente.');
     } finally {
