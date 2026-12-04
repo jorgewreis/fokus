@@ -98,3 +98,14 @@
 .panel-history h3 { margin: 8px 0 6px; font-size: 13px; font-weight: 600; }
 .panel-history ol { display: grid; gap: 6px; margin: 0; padding-left: 18px; font-size: 12px; }
 .tasks-views { display: flex; gap: 6px; padding: 10px 12px 0; }
+.task-board-area { padding: 8px 12px; font-size: 13px; }
+.task-board-area > p { margin: 0 0 8px; }
+.task-board { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; margin-bottom: 8px; }
+.task-board__column { min-height: 140px; padding: 8px; border: 1px solid var(--task-line); border-radius: 6px; background: var(--task-soft); }
+.task-board__column.is-over { border-color: var(--task-accent); box-shadow: inset 0 0 0 1px var(--task-accent); }
+.task-board__column h3 { margin: 0 0 6px; font-size: 13px; font-weight: 600; }
+.task-board__column ul { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.task-card { display: grid; gap: 4px; justify-items: start; padding: 8px; border: 1px solid var(--task-line); border-radius: 6px; background: var(--law-surface); }
+.task-card--movable { cursor: grab; }
+.task-card__title { padding: 0; border: 0; color: var(--law-ink); background: transparent; font-weight: 600; text-align: left; cursor: pointer; }
+.task-card .task-cnj { flex-wrap: wrap; white-space: normal; }
