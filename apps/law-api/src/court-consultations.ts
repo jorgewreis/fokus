@@ -1,0 +1,192 @@
+import { createHash, randomUUID } from 'node:crypto';
+import type { Pool, RowDataPacket } from 'mysql2/promise';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { isValidCnjNumber, type LawCourtConsultation, type LawCourtConsultationList, type LawCourtEntry,
+  type LawCourtSourceCode } from '@fokus/contracts';
+import type { LawSession } from '@fokus/auth';
+import { hasLawPermission, type LawRole } from './authorization.js';
+import { ProcessService } from './processes.js';
+
+export class CourtProcessNotFoundError extends Error {}
+export class CourtConsultationUnavailableError extends Error {}
+export class CourtConsultationRestrictedError extends Error {}
+
+/** An external base. No implementation is registered until credentials and authorization exist. */
+export interface CourtSource {
+  readonly code: LawCourtSourceCode;
+  consult(cnjDigits: string, signal: AbortSignal): Promise<readonly LawCourtEntry[]>;
+}
+
+export type CourtOptions = { timeoutMs: number; maxAttempts: number; retryBaseMs: number; staleClaimMs: number };
+const defaults: CourtOptions = { timeoutMs: 15_000, maxAttempts: 5, retryBaseMs: 60_000, staleClaimMs: 10 * 60_000 };
+const MAX_ENTRIES = 200;
+
+export const courtNotice = (status: LawCourtConsultation['status'], consulted: boolean, empty: boolean): string => {
+  if (status === 'failed') return 'A consulta não respondeu. Os dados exibidos podem estar incompletos ou desatualizados.';
+  if (!consulted) return 'Consulta aguardando resposta.';
+  return empty
+    ? 'A consulta não retornou resultado. Isso não significa que não existam movimentações ou publicações.'
+    : 'Resultado da fonte na data indicada. Pode haver movimentações ou publicações ainda não disponíveis.';
+};
+
+const fingerprint = (entries: readonly LawCourtEntry[]): string => createHash('sha256')
+  .update(JSON.stringify(entries.map((entry) => [entry.date, entry.title]).sort())).digest('hex');
+
+type Claimed = RowDataPacket & {
+  organizationId: string; unitId: string; processId: string; source: LawCourtSourceCode; attempts: number; cnjDigits: string;
+  resultHash: string | null; confidentialityLevel: number;
+};
+
+export class CourtConsultationService {
+  private readonly processes: ProcessService;
+  private readonly options: CourtOptions;
+
+  constructor(private readonly pool: Pool, private readonly sources: readonly CourtSource[] = [],
+    options: Partial<CourtOptions> = {}) {
+    this.processes = new ProcessService(pool);
+    this.options = { ...defaults, ...options };
+  }
+
+  private async readable(session: LawSession, role: LawRole, cnj: string) {
+    const process = await this.processes.findByCnj(session, role, cnj);
+    if (!process) throw new CourtProcessNotFoundError();
+    return process;
+  }
+
+  async list(session: LawSession, role: LawRole, cnj: string): Promise<LawCourtConsultationList> {
+    const process = await this.readable(session, role, cnj);
+    const [rows] = await this.pool.execute<Array<RowDataPacket & {
+      source: LawCourtSourceCode; status: LawCourtConsultation['status']; consultedAt: Date | null; news: number;
+      entries: LawCourtEntry[] | null;
+    }>>(`SELECT source, status, consulted_at AS consultedAt, has_news AS news, result_entries AS entries
+      FROM law_court_consultations WHERE organization_id = ? AND unit_id = ? AND process_id = ? ORDER BY source`,
+    [session.tenant.organizationId, session.tenant.unitId, process.id]);
+    return {
+      available: this.sources.length > 0 && process.confidentialityLevel === 0,
+      consultations: rows.map((row) => ({
+        source: row.source, status: row.status, consultedAt: row.consultedAt?.toISOString() ?? null, news: Boolean(row.news),
+        entries: row.entries ?? [], notice: courtNotice(row.status, Boolean(row.consultedAt), !row.entries?.length),
+      })),
+    };
+  }
+
+  /** Queues the consultation and returns at once. The answer arrives in the background. */
+  async request(session: LawSession, role: LawRole, cnj: string): Promise<void> {
+    const process = await this.readable(session, role, cnj);
+    // A restricted process number is not sent to an external base without a decision about it.
+    if (process.confidentialityLevel > 0) throw new CourtConsultationRestrictedError();
+    if (!this.sources.length) throw new CourtConsultationUnavailableError();
+    for (const source of this.sources) {
+      await this.pool.execute(`INSERT INTO law_court_consultations
+        (organization_id, unit_id, process_id, source, requested_by_issuer, requested_by_subject)
+        VALUES (?, ?, ?, ?, ?, ?)
+        ON DUPLICATE KEY UPDATE attempts = IF(status IN ('done', 'failed'), 0, attempts),
+          next_attempt_at = IF(status IN ('done', 'failed'), CURRENT_TIMESTAMP(3), next_attempt_at),
+          requested_at = CURRENT_TIMESTAMP(3), status = IF(status IN ('done', 'failed'), 'pending', status)`,
+      [session.tenant.organizationId, session.tenant.unitId, process.id, source.code, session.issuer, session.subject]);
+    }
+    await this.pool.execute(`INSERT INTO law_audit_events
+      (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
+      VALUES (?, ?, ?, ?, ?, 'process.consultation.requested', 'process', ?, ?)`,
+    [randomUUID(), session.tenant.organizationId, session.tenant.unitId, session.issuer, session.subject, process.id,
+      JSON.stringify({ sources: this.sources.map((source) => source.code) })]);
+  }
+
+  async markSeen(session: LawSession, role: LawRole, cnj: string): Promise<void> {
+    const process = await this.readable(session, role, cnj);
+    await this.pool.execute(`UPDATE law_court_consultations SET has_news = FALSE
+      WHERE organization_id = ? AND unit_id = ? AND process_id = ?`,
+    [session.tenant.organizationId, session.tenant.unitId, process.id]);
+  }
+
+  /** Runs what is due, one at a time. Several workers may call it: each row is claimed before it runs. */
+  async runDue(limit = 10, now = new Date()): Promise<number> {
+    if (!this.sources.length) return 0;
+    let done = 0;
+    const codes = this.sources.map((source) => source.code);
+    // Time goes by while the batch runs: claims, answers and retries are dated when they happen.
+    const began = performance.now();
+    const clock = () => new Date(now.getTime() + Math.round(performance.now() - began));
+    while (done < limit) {
+      const claimedAt = clock();
+      const stale = new Date(claimedAt.getTime() - this.options.staleClaimMs);
+      const token = randomUUID();
+      const [claim] = await this.pool.execute(`UPDATE law_court_consultations
+        SET status = 'running', claim_token = ?, claimed_at = ?
+        WHERE source IN (${codes.map(() => '?').join(', ')})
+          AND ((status = 'pending' AND next_attempt_at <= ?) OR (status = 'running' AND claimed_at < ?))
+        ORDER BY next_attempt_at LIMIT 1`, [token, claimedAt, ...codes, now, stale]);
+      if (!(claim as { affectedRows: number }).affectedRows) break;
+      const [rows] = await this.pool.execute<Claimed[]>(`SELECT c.organization_id AS organizationId, c.unit_id AS unitId,
+          c.process_id AS processId, c.source, c.attempts, c.result_hash AS resultHash, p.cnj_digits AS cnjDigits,
+          p.confidentiality_level AS confidentialityLevel
+        FROM law_court_consultations AS c JOIN law_processes AS p ON p.organization_id = c.organization_id
+          AND p.unit_id = c.unit_id AND p.process_id = c.process_id
+        WHERE c.claim_token = ? LIMIT 1`, [token]);
+      if (rows[0]) await this.run(rows[0], token, clock);
+      done += 1;
+    }
+    return done;
+  }
+
+  private async run(row: Claimed, token: string, clock: () => Date): Promise<void> {
+    const key = [row.organizationId, row.unitId, row.processId, row.source, token];
+    const where = 'WHERE organization_id = ? AND unit_id = ? AND process_id = ? AND source = ? AND claim_token = ?';
+    try {
+      // The process may have become restricted while the request waited.
+      if (row.confidentialityLevel > 0) {
+        await this.pool.execute(`UPDATE law_court_consultations SET status = 'failed', claim_token = NULL ${where}`, key);
+        return;
+      }
+      const source = this.sources.find((item) => item.code === row.source)!;
+      const signal = AbortSignal.timeout(this.options.timeoutMs);
+      const entries = (await Promise.race([
+        source.consult(row.cnjDigits, signal),
+        new Promise<never>((_, reject) => signal.addEventListener('abort', () => reject(new Error('timeout')), { once: true })),
+      ])).slice(0, MAX_ENTRIES);
+      const hash = fingerprint(entries);
+      const news = row.resultHash !== null && row.resultHash !== hash && entries.length > 0;
+      await this.pool.execute(`UPDATE law_court_consultations SET status = 'done', claim_token = NULL, attempts = 0,
+        consulted_at = ?, result_entries = ?, result_hash = ?, has_news = has_news OR ? ${where}`,
+      [clock(), JSON.stringify(entries), hash, news ? 1 : 0, ...key]);
+    } catch {
+      // The earlier result stays: a failure says nothing about the process.
+      const attempts = row.attempts + 1;
+      const next = new Date(clock().getTime() + this.options.retryBaseMs * 2 ** (attempts - 1));
+      await this.pool.execute(`UPDATE law_court_consultations SET status = ?, claim_token = NULL, attempts = ?,
+        next_attempt_at = ? ${where}`, [attempts >= this.options.maxAttempts ? 'failed' : 'pending', attempts, next, ...key]);
+    }
+  }
+}
+
+const cnjParams = {
+  type: 'object', additionalProperties: false, required: ['cnj'], properties: { cnj: { type: 'string', minLength: 1, maxLength: 25 } },
+} as const;
+
+export function registerCourtConsultationRoutes(app: FastifyInstance, pool: Pool,
+  service = new CourtConsultationService(pool)): void {
+  const handle = async <T>(request: FastifyRequest<{ Params: { cnj: string } }>, reply: FastifyReply,
+    action: (session: LawSession, role: LawRole, cnj: string) => Promise<T>) => {
+    reply.header('Cache-Control', 'no-store');
+    const session = (request as unknown as { lawSession: LawSession }).lawSession;
+    const authorization = await app.authorizationService.resolve(session);
+    if (!authorization || !hasLawPermission(authorization, 'process.read')) return reply.code(403).send({ error: 'permission_denied' });
+    if (!isValidCnjNumber(request.params.cnj)) return reply.code(422).send({ error: 'invalid_cnj' });
+    try {
+      const result = await action(session, authorization.role, request.params.cnj);
+      return result === undefined ? reply.code(202).send() : reply.send(result);
+    } catch (error) {
+      if (error instanceof CourtProcessNotFoundError) return reply.code(404).send({ error: 'process_not_found' });
+      if (error instanceof CourtConsultationRestrictedError) return reply.code(409).send({ error: 'court_consultation_restricted' });
+      if (error instanceof CourtConsultationUnavailableError) return reply.code(409).send({ error: 'court_consultation_unavailable' });
+      throw error;
+    }
+  };
+  type Route = { Params: { cnj: string } };
+  app.get<Route>('/processes/:cnj/consultations', { schema: { params: cnjParams } },
+    (request, reply) => handle(request, reply, (session, role, cnj) => service.list(session, role, cnj)));
+  app.post<Route>('/processes/:cnj/consultations', { schema: { params: cnjParams } },
+    (request, reply) => handle(request, reply, (session, role, cnj) => service.request(session, role, cnj)));
+  app.post<Route>('/processes/:cnj/consultations/seen', { schema: { params: cnjParams } },
+    (request, reply) => handle(request, reply, (session, role, cnj) => service.markSeen(session, role, cnj)));
+}
