@@ -16,6 +16,10 @@ export const WORK_ITEM_FIELD_TYPES = Object.freeze([
 export const WORKFLOW_STAGE_CATEGORIES = Object.freeze(['open', 'active', 'completed', 'cancelled']);
 export const TASK_ASSIGNMENT_MODES = Object.freeze(['manual', 'rule', 'lottery', 'self_claim']);
 export const EXPEDITION_PRIORITIES = Object.freeze(['low', 'medium', 'high', 'urgent', 'critical']);
+export const LAW_LEGAL_PRIORITY_CODES = Object.freeze([
+  'child_or_adolescent', 'person_with_disability', 'elderly', 'detained_defendant', 'domestic_violence',
+]);
+export const LAW_PROCESS_MAX_SUBJECTS = 20;
 const cnjInputPattern = '^(?:\\d{20}|\\d{7}-\\d{2}\\.\\d{4}\\.\\d\\.\\d{2}\\.\\d{4})$';
 
 export const lawExpeditionRegistrationSchema = {
@@ -70,13 +74,23 @@ export const lawProcessRegistrationSchema = {
     cnj: { type: 'string', minLength: 20, maxLength: 25, pattern: cnjInputPattern },
     defendantName: { type: 'string', minLength: 1, maxLength: 255 },
     confidentialityLevel: { type: 'integer', enum: LAW_PROCESS_CONFIDENTIALITY_LEVELS },
+    className: { type: ['string', 'null'], minLength: 1, maxLength: 255 },
+    subjects: {
+      type: 'array', maxItems: LAW_PROCESS_MAX_SUBJECTS, uniqueItems: true,
+      items: { type: 'string', minLength: 1, maxLength: 255 },
+    },
+    legalPriorities: {
+      type: 'array', maxItems: LAW_LEGAL_PRIORITY_CODES.length, uniqueItems: true,
+      items: { type: 'string', enum: LAW_LEGAL_PRIORITY_CODES },
+    },
   },
 };
 
 export const lawProcessSchema = {
   type: 'object',
   additionalProperties: false,
-  required: ['organizationId', 'unitId', 'id', 'cnj', 'defendantName', 'confidentialityLevel', 'createdAt'],
+  required: ['organizationId', 'unitId', 'id', 'cnj', 'defendantName', 'confidentialityLevel', 'className', 'subjects',
+    'legalPriorities', 'createdAt'],
   properties: {
     organizationId: { type: 'string', minLength: 1, maxLength: 64 },
     unitId: { type: 'string', minLength: 1, maxLength: 64 },
@@ -84,6 +98,18 @@ export const lawProcessSchema = {
     cnj: { type: 'string', pattern: canonicalCnjPattern },
     defendantName: { type: 'string', minLength: 1, maxLength: 255 },
     confidentialityLevel: { type: 'integer', enum: LAW_PROCESS_CONFIDENTIALITY_LEVELS },
+    className: { type: ['string', 'null'], minLength: 1, maxLength: 255 },
+    subjects: { type: 'array', maxItems: LAW_PROCESS_MAX_SUBJECTS, items: { type: 'string', minLength: 1, maxLength: 255 } },
+    legalPriorities: {
+      type: 'array', maxItems: LAW_LEGAL_PRIORITY_CODES.length,
+      items: {
+        type: 'object', additionalProperties: false, required: ['code', 'weight'],
+        properties: {
+          code: { type: 'string', enum: LAW_LEGAL_PRIORITY_CODES },
+          weight: { type: 'integer', minimum: 0, maximum: 65535 },
+        },
+      },
+    },
     createdAt: { type: 'string', format: 'date-time' },
   },
 };
@@ -384,9 +410,26 @@ export function isValidCnjNumber(value) {
   return digits.slice(7, 9) === expectedCheckDigits;
 }
 
+const isProcessSubjects = (value) => Array.isArray(value)
+  && value.length <= LAW_PROCESS_MAX_SUBJECTS
+  && value.every((subject) => nonEmptyString(subject, 255))
+  && new Set(value).size === value.length;
+const isLegalPriorityCodes = (value) => Array.isArray(value)
+  && value.every((code) => LAW_LEGAL_PRIORITY_CODES.includes(code))
+  && new Set(value).size === value.length;
+const isProcessLegalPriority = (value) => isRecord(value)
+  && Object.keys(value).every((key) => ['code', 'weight'].includes(key))
+  && LAW_LEGAL_PRIORITY_CODES.includes(value.code)
+  && Number.isInteger(value.weight) && value.weight >= 0 && value.weight <= 65535;
+
 export function isLawProcessRegistration(value) {
   return isRecord(value)
-    && Object.keys(value).every((key) => ['cnj', 'defendantName', 'confidentialityLevel'].includes(key))
+    && Object.keys(value).every((key) => [
+      'cnj', 'defendantName', 'confidentialityLevel', 'className', 'subjects', 'legalPriorities',
+    ].includes(key))
+    && (value.className === undefined || value.className === null || nonEmptyString(value.className, 255))
+    && (value.subjects === undefined || isProcessSubjects(value.subjects))
+    && (value.legalPriorities === undefined || isLegalPriorityCodes(value.legalPriorities))
     && ['cnj', 'defendantName', 'confidentialityLevel'].every((key) => key in value)
     && isValidCnjNumber(value.cnj)
     && nonEmptyString(value.defendantName, 255)
@@ -397,8 +440,14 @@ export function isLawProcessRegistration(value) {
 export function isLawProcess(value) {
   return isRecord(value)
     && Object.keys(value).every((key) => [
-      'organizationId', 'unitId', 'id', 'cnj', 'defendantName', 'confidentialityLevel', 'createdAt',
+      'organizationId', 'unitId', 'id', 'cnj', 'defendantName', 'confidentialityLevel', 'className', 'subjects',
+      'legalPriorities', 'createdAt',
     ].includes(key))
+    && (value.className === null || nonEmptyString(value.className, 255))
+    && isProcessSubjects(value.subjects)
+    && Array.isArray(value.legalPriorities)
+    && value.legalPriorities.every(isProcessLegalPriority)
+    && new Set(value.legalPriorities.map((priority) => priority.code)).size === value.legalPriorities.length
     && ['organizationId', 'unitId', 'id'].every((key) => nonEmptyString(value[key], 64))
     && typeof value.cnj === 'string'
     && /^\d{7}-\d{2}\.\d{4}\.\d\.\d{2}\.\d{4}$/.test(value.cnj)
