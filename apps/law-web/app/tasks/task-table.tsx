@@ -85,9 +85,12 @@ export type TaskTableProps = {
   changed: ReadonlySet<string>;
   isOpen: (group: LawTaskListGroup) => boolean;
   onToggle: (group: LawTaskListGroup) => void;
+  onOpenTask: (row: LawTaskListRow) => void;
+  /** Absent when the user cannot change expeditions. */
+  onOpenExpedition?: (expeditionId: string) => void;
 };
 
-export function TaskTable({ rows, groups, preferences, selection, onSelectionChange, changed, isOpen, onToggle }: TaskTableProps) {
+export function TaskTable({ rows, groups, preferences, selection, onSelectionChange, changed, isOpen, onToggle, onOpenTask, onOpenExpedition }: TaskTableProps) {
   const [explained, setExplained] = useState('');
   const table = useTable({
     features,
@@ -146,6 +149,10 @@ export function TaskTable({ rows, groups, preferences, selection, onSelectionCha
                         <span aria-hidden="true">{group.progress}%</span>
                       </span>
                     )}
+                    {group.expeditionId && onOpenExpedition && (
+                      <button type="button" className="task-open" aria-label={`Dados da expedição ${group.title ?? 'sem título'}`}
+                        onClick={() => onOpenExpedition(group.expeditionId!)}>Dados</button>
+                    )}
                   </div>
                 </th>
               </tr>
@@ -160,6 +167,10 @@ export function TaskTable({ rows, groups, preferences, selection, onSelectionCha
                           <button type="button" className="task-why" aria-expanded={explained === row.id}
                             aria-label={`Critérios da posição de ${row.original.title}`} title="Critérios da posição"
                             onClick={() => setExplained((current) => current === row.id ? '' : row.id)}>?</button>
+                        )}
+                        {cell.column.id === 'title' && (
+                          <button type="button" className="task-open" aria-label={`Detalhes de ${row.original.title}`}
+                            onClick={() => onOpenTask(row.original)}>Detalhes</button>
                         )}
                       </td>
                     ))}

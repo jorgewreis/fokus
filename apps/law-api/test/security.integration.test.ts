@@ -1,7 +1,7 @@
 import type { LawSession } from '@fokus/auth';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Pool, RowDataPacket } from 'mysql2/promise';
-import { AuthorizationDeniedError, AuthorizationService, WorkItemNotFoundError } from '../src/authorization.js';
+import { AuthorizationDeniedError, AuthorizationService, WorkItemNotFoundError, WorkItemClosedError } from '../src/authorization.js';
 import { createLawDatabase } from '../src/database.js';
 import { ProcessNotFoundError, ProcessService } from '../src/processes.js';
 import { MysqlLawProfileStore } from '../src/tenancy.js';
@@ -14,9 +14,7 @@ import {
   InvalidDefaultAssigneeError, TaskCatalogAlreadyInitializedError, TaskCatalogService, TaskTypeNotFoundError,
   WorkSpaceNotFoundError,
 } from '../src/task-catalog.js';
-import {
-  ExpeditionAssigneeNotFoundError, ExpeditionInvalidStateError, ExpeditionItemNotFoundError, ExpeditionService, ExpeditionTemplateChangedError, ExpeditionTemplateInUseError,
-} from '../src/expeditions.js';
+import { ExpeditionAssigneeNotFoundError, ExpeditionInvalidStateError, ExpeditionItemNotFoundError, ExpeditionService, ExpeditionTemplateChangedError, ExpeditionTemplateInUseError, CancellationReasonRequiredError, ExpeditionChangeNotAllowedError, ExpeditionClosedError } from '../src/expeditions.js';
 
 const integration = process.env.LAW_MYSQL_INTEGRATION === '1' ? describe : describe.skip;
 // Scenarios that build whole workspaces take longer than the default limit on a loaded machine.
@@ -322,8 +320,8 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     expect(JSON.stringify(events)).not.toContain('0000832-36.1997.8.19.0001');
 
     await setLevel(1);
-    await authorization.changeWorkAssignment(lead, expedition.tasks[0]!.id, 'lead-synthetic', true);
-    expect((await service.get(lead, 'lead', spaceId, expedition.id))?.tasks[0]?.assigneeSubject).toBe('lead-synthetic');
+    await expect(authorization.changeWorkAssignment(lead, expedition.tasks[0]!.id, 'lead-synthetic', true))
+      .rejects.toBeInstanceOf(WorkItemClosedError);
     await setLevel(3);
   });
 
@@ -335,13 +333,13 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     const server = sessionFor('server-synthetic');
     await service.initializeCatalog(server, spaceId);
     const templateV1 = await service.createTemplate(server, spaceId, {
-      name: 'Intimação de testemunha', tasks: [{ title: 'Preparar intimação', dueInDays: 3 }],
+      name: 'Intimação de testemunha', tasks: [{ title: 'Preparar intimação', dueInDays: 3 }, { title: 'Aguardar devolução', dueInDays: 4 }],
     });
-    expect(templateV1).toMatchObject({ currentVersion: 1, versions: [{ number: 1, tasks: [{ dueInDays: 3 }] }] });
+    expect(templateV1).toMatchObject({ currentVersion: 1, versions: [{ number: 1, tasks: [{ dueInDays: 3 }, { dueInDays: 4 }] }] });
     const expedition = await service.createFromTemplate(server, 'server', spaceId, {
       processCnj: '0000832-36.1997.8.19.0001', origin: 'Audiência', priority: 'medium',
       determinationTitle: 'Cumprir determinação', templateId: templateV1.id,
-      startAt: '2027-01-01T12:00:00.000Z', assigneeSubjects: ['server-synthetic'],
+      startAt: '2027-01-01T12:00:00.000Z', assigneeSubjects: ['server-synthetic', 'server-synthetic'],
     });
     expect(expedition.tasks[0]?.dueAt).toBe('2027-01-04T12:00:00.000Z');
     const [root] = await pool.execute<Array<RowDataPacket & { source_template_id: string; source_template_version: number }>>(`SELECT
@@ -354,7 +352,7 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
       { title: 'Preparar intimação revisada', dueInDays: 5 }, { title: 'Confirmar recebimento', dueInDays: 8 },
     ]);
     expect(templateV2).toMatchObject({ currentVersion: 2, versions: [
-      { number: 1, tasks: [{ title: 'Preparar intimação', dueInDays: 3 }] },
+      { number: 1, tasks: [{ title: 'Preparar intimação', dueInDays: 3 }, { title: 'Aguardar devolução' }] },
       { number: 2, tasks: [{ title: 'Preparar intimação revisada' }, { title: 'Confirmar recebimento' }] },
     ] });
     await service.migrateExpedition(server, 'server', spaceId, expedition.id, templateV1.id);
@@ -366,7 +364,11 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     const [snapshots] = await pool.execute<Array<RowDataPacket & { template_version_number: number; due_in_days: number }>>(`SELECT
       template_version_number, due_in_days FROM law_expedition_task_snapshots WHERE organization_id = ? AND unit_id = ? AND expedition_id = ?
       ORDER BY template_version_number, template_position`, ['synthetic-org', 'synthetic-unit', expedition.id]);
-    expect(snapshots.map((snapshot) => Number(snapshot.template_version_number))).toEqual([1, 2, 2]);
+    expect(snapshots.map((snapshot) => Number(snapshot.template_version_number))).toEqual([1, 1, 2, 2]);
+    await service.transitionTask(server, 'server', spaceId, afterMigration!.tasks[1]!.id, 'completed');
+    await service.migrateExpedition(server, 'server', spaceId, expedition.id, templateV1.id);
+    await service.publishTemplateVersion(server, spaceId, templateV1.id, [{ title: 'Tarefa posterior', dueInDays: 1 }]);
+    await expect(service.migrateExpedition(server, 'server', spaceId, expedition.id, templateV1.id)).rejects.toBeInstanceOf(ExpeditionClosedError);
 
     const standalone = await service.createStandaloneTask(server, 'server', spaceId, {
       processCnj: '0000832-36.1997.8.19.0001', title: 'Tarefa avulsa', assigneeSubject: 'server-synthetic', dueAt: '2027-02-01T12:00:00.000Z',
@@ -422,11 +424,12 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     const taskId = (title: string) => expedition.tasks.find((item) => item.title === title)!.id;
     const read = () => service.get(server, 'server', spaceId, expedition.id);
 
-    await service.transitionTask(server, 'server', spaceId, taskId('Primeira'), 'cancelled');
+    await expect(service.transitionTask(server, 'server', spaceId, taskId('Primeira'), 'cancelled')).rejects.toBeInstanceOf(CancellationReasonRequiredError);
+    await service.cancel(server, 'server', spaceId, taskId('Primeira'), 'Duplicada', false);
     expect(await read()).toMatchObject({ stage: 'pending', determination: { stage: 'pending' } });
     await service.transitionTask(server, 'server', spaceId, taskId('Segunda'), 'completed');
     expect(await read()).toMatchObject({ stage: 'in_progress', determination: { stage: 'in_progress' } });
-    await service.transitionTask(server, 'server', spaceId, taskId('Terceira'), 'cancelled');
+    await service.cancel(server, 'server', spaceId, taskId('Terceira'), 'Sem objeto', false);
     expect(await read()).toMatchObject({ stage: 'completed', determination: { stage: 'completed' } });
 
     const [history] = await pool.execute<Array<RowDataPacket & { work_item_id: string; count: number }>>(`SELECT work_item_id, COUNT(*) AS count
@@ -490,7 +493,7 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     ]);
     expect(forLead.items[0]).toMatchObject({
       cnj: openCnj, priority: 'high', legalPriorities: ['elderly'], dueStatus: 'overdue',
-      stage: { code: 'pending' }, nextStages: [{ code: 'in_progress' }, { code: 'completed' }, { code: 'cancelled' }],
+      stage: { code: 'pending' }, nextStages: [{ code: 'in_progress' }, { code: 'completed' }],
     });
 
     const forAdmin = await listing.listTasks(admin, 'administrator', spaceId, {});
@@ -868,6 +871,48 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     expect(migrated.template).toMatchObject({ version: 1 });
     expect(migrated.templateVersion).toMatchObject({ number: 1, tasks: [{ title: 'Minutar auditada' }] });
     expect(migrated.migratedTemplate).toMatchObject({ version: 2 });
+  });
+
+  it('corrects and cancels open records with history, and keeps finished ones closed', async () => {
+    const spaceId = 'corrections-synthetic';
+    await pool.execute(`INSERT INTO law_work_spaces (organization_id, unit_id, space_id, code, name, status)
+      VALUES (?, ?, ?, ?, ?, 'active')`, ['synthetic-org', 'synthetic-unit', spaceId, 'corrections', 'Corrections']);
+    const lead = sessionFor('lead-synthetic');
+    const server = sessionFor('server-synthetic');
+    const authorization = new AuthorizationService(pool);
+    const expeditions = new ExpeditionService(pool);
+    await expeditions.initializeCatalog(lead, spaceId);
+    const processCnj = syntheticCnj('9800001');
+    await new ProcessService(pool).createOrReuse(lead, 'lead', { cnj: processCnj, defendantName: 'Réu sintético da correção', confidentialityLevel: 0 });
+    const task = { dueAt: '2099-01-10T12:00:00.000Z', allocation: 'self_claim' as const };
+    const expedition = await expeditions.create(lead, 'lead', spaceId, {
+      processCnj, origin: 'Audiência', priority: 'medium', determinationTitle: 'Determinação a corrigir',
+      tasks: [{ ...task, title: 'Feita' }, { ...task, title: 'Aberta' }, { ...task, title: 'Outra aberta' }],
+    });
+    const taskId = (title: string) => expedition.tasks.find((item) => item.title === title)!.id;
+    await expeditions.transitionTask(server, 'server', spaceId, taskId('Feita'), 'completed');
+
+    await expeditions.updateTask(server, 'server', spaceId, taskId('Aberta'), { title: 'Aberta revisada', dueAt: '2099-02-01T12:00:00.000Z' });
+    await expeditions.updateExpedition(lead, 'lead', spaceId, expedition.id, { determinationTitle: 'Determinação corrigida', priority: 'high' });
+    await expect(expeditions.updateTask(server, 'server', spaceId, taskId('Feita'), { title: 'Tarde demais' })).rejects.toBeInstanceOf(ExpeditionClosedError);
+    await expect(expeditions.cancel(server, 'server', spaceId, taskId('Feita'), 'Tarde demais', false)).rejects.toBeInstanceOf(ExpeditionClosedError);
+    await expect(authorization.changeWorkAssignment(lead, taskId('Feita'), 'server-synthetic', true)).rejects.toBeInstanceOf(WorkItemClosedError);
+    await expect(expeditions.cancel(server, 'server', spaceId, taskId('Aberta'), '   ', false)).rejects.toBeInstanceOf(TypeError);
+    await expect(expeditions.cancel(server, 'server', spaceId, expedition.id, 'Sem permissão', false)).rejects.toBeInstanceOf(ExpeditionChangeNotAllowedError);
+    await expect(expeditions.updateTask(sessionFor('server-synthetic', 'other-unit'), 'server', spaceId, taskId('Aberta'), { title: 'Alheia' }))
+      .rejects.toBeInstanceOf(ExpeditionItemNotFoundError);
+
+    await expeditions.cancel(lead, 'lead', spaceId, expedition.id, 'Determinação revogada', true);
+    const after = (await expeditions.get(lead, 'lead', spaceId, expedition.id))!;
+    expect(after).toMatchObject({ stage: 'cancelled', priority: 'high', determination: { title: 'Determinação corrigida', stage: 'cancelled' } });
+    expect(after.tasks.map((item) => [item.title, item.stage]).sort())
+      .toEqual([['Aberta revisada', 'cancelled'], ['Feita', 'completed'], ['Outra aberta', 'cancelled']]);
+    expect((await expeditions.taskStageHistory(lead, 'lead', spaceId, taskId('Aberta')))!.at(-1))
+      .toMatchObject({ toStage: 'cancelled', reason: 'Determinação revogada' });
+    await expect(expeditions.updateExpedition(lead, 'lead', spaceId, expedition.id, { origin: 'Ofício' })).rejects.toBeInstanceOf(ExpeditionClosedError);
+    const [events] = await pool.execute<RowDataPacket[]>(`SELECT action_code AS action FROM law_audit_events
+      WHERE resource_id = ?`, [taskId('Aberta')]);
+    expect(events.map((event) => event.action)).toEqual(expect.arrayContaining(['work.task.updated', 'work.task.cancelled']));
   });
 
   it('keeps task list preferences per user and unit', async () => {
