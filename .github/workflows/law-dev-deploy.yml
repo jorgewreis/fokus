@@ -13,6 +13,11 @@ name: Fokus Law — deploy DEV (módulo no site da Vara)
 # Layout no servidor: $LAW_DEV_PATH/{releases/<sha>, current -> releases/<sha>, shared/{api,web,migrate}.env}
 
 on:
+  # TEMPORÁRIO (04/12/2026): o GitHub só oferece a execução manual de workflows que estão na
+  # branch padrão (main). Até este workflow chegar à main, cada push nesta branch publica no DEV.
+  # Remover este gatilho antes do merge.
+  push:
+    branches: [claude/project-thread-3c1y04]
   workflow_dispatch:
     inputs:
       ref:
@@ -35,7 +40,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.ref }}
+          ref: ${{ inputs.ref || github.sha }}
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:
