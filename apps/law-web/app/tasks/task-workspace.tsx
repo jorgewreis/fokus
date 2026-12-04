@@ -21,6 +21,7 @@ import { ExpeditionPanel, TaskDetailPanel } from './item-panel';
 import { NewExpeditionPanel } from './new-expedition-panel';
 import { NewTaskPanel, type NewTaskCatalog } from './new-task-panel';
 import { emptyFilters, groupKey, hasFilters, personName, plural, priorityLabels, taskQuery, type TaskFilters } from './format';
+import { TaskBoard } from './task-board';
 import { TaskTable } from './task-table';
 import { useTaskPreferences } from './use-preferences';
 import { useTaskList } from './use-task-list';
@@ -35,6 +36,7 @@ type Choices = { query: string; selection: RowSelectionState; groups: Record<str
 type Allowed = (permission: string) => boolean;
 
 const SEARCH_DELAY_MS = 300;
+const BOARD_PAGE_SIZE = 100;
 
 const noChoices = (query: string): Choices => ({ query, selection: {}, groups: {} });
 
@@ -119,13 +121,14 @@ function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps)
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [view, setView] = useState<'tasks' | 'expeditions'>('tasks');
+  const [view, setView] = useState<'tasks' | 'board' | 'expeditions'>('tasks');
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [members, setMembers] = useState<LawUnitMember[] | null>(null);
   const [report, setReport] = useState<BulkReport | null>(null);
   const [creating, setCreating] = useState<'task' | 'expedition' | null>(null);
   const [opened, setOpened] = useState<{ task: LawTaskListRow } | { expeditionId: string } | null>(null);
-  const query = taskQuery(filters, page, LAW_TASK_LIST_DEFAULT_PAGE_SIZE);
+  // The board needs more of the work at once than a page of the list.
+  const query = taskQuery(filters, page, view === 'board' ? BOARD_PAGE_SIZE : LAW_TASK_LIST_DEFAULT_PAGE_SIZE);
   const { list, error, changed, pending, refreshing, reload } = useTaskList(`${base}/tasks?${query}`);
   // Selection and opened groups belong to one query: a new filter or page starts clean, and going
   // back to a previous one does not bring its selection back.
@@ -185,14 +188,15 @@ function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps)
 
   const views = (
     <div className="tasks-views" role="group" aria-label="Visão da lista">
-      {([['tasks', 'Tarefas'], ['expeditions', 'Expedições']] as const).map(([code, text]) => (
+      {([['tasks', 'Tarefas'], ['board', 'Quadro'], ['expeditions', 'Expedições']] as const).map(([code, text]) => (
         <button type="button" key={code} className="task-chip" aria-pressed={view === code} disabled={running}
           onClick={() => {
             if (code === view) return;
             setView(code);
+            setPage(1);
+            setStored(noChoices(query));
             // Expeditions may change while they are shown, so the tasks are read again on the way back.
-            if (code === 'tasks') reload();
-            else setStored(noChoices(query));
+            if (view === 'expeditions') reload();
           }}>{text}</button>
       ))}
     </div>
@@ -278,7 +282,11 @@ function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps)
           <p>Altere a busca ou os filtros para ver outras tarefas.</p>
         </EmptyState>
       )}
-      {list && rows.length > 0 && (
+      {list && rows.length > 0 && view === 'board' && (
+        <TaskBoard spaceId={spaceId} rows={rows} stages={stages} canMove={allowed('work.update')} refreshing={pending || refreshing}
+          onMoved={reload} onOpen={(task) => setOpened({ task })} />
+      )}
+      {list && rows.length > 0 && view === 'tasks' && (
         <fieldset className="tasks-lock" disabled={running} aria-busy={pending || refreshing}>
           <TaskTable
             rows={rows}
