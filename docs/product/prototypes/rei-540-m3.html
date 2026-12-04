@@ -182,6 +182,8 @@ const today = '04/12/2026';
 const state = {
   role: 'lead', tab: 'types', template: null, filter: 'all', profile: 'Chefia', court: 'result',
   config: { version: 3, draft: false },
+  contains: ['Expedição>Tarefa'], rules: {},
+  granted: { Magistrada: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 13], Chefia: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 13], Servidor: [0, 1, 2, 6, 7], Administrador: [0, 1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13] },
   types: [
     { name: 'Tarefa', fields: [], items: 42 },
     { name: 'Expedição', fields: [{ name: 'Origem', kind: 'Lista' }], items: 17 },
@@ -262,12 +264,12 @@ function spaces() {
 function hierarchy() {
   if (!canConfigure()) return restricted('Hierarquia de itens');
   const rule = (name, title, options) => `<fieldset><legend>${title}</legend>${options.map(([label, hint], i) =>
-    `<label class="check"><input type="radio" name="${name}" ${i === 0 ? 'checked' : ''}><span>${label}<small>${hint}</small></span></label>`).join('')}</fieldset>`;
+    `<label class="check"><input type="radio" name="${name}" value="${i}" data-rule="${name}" ${(state.rules[name] ?? 0) === i ? 'checked' : ''}><span>${label}<small>${hint}</small></span></label>`).join('')}</fieldset>`;
   return `<div class="page">${header('Configuração', 'Hierarquia de itens', 'Quais tipos podem conter subitens. O arranjo expedição e tarefas já vem definido.', '<span class="badge violet">Regras a decidir</span>', '<button class="btn primary" data-do="saveHierarchy">Salvar hierarquia</button>')}
     <div class="card"><header><h2>O que cada tipo pode conter</h2></header><div class="scroll"><table><thead><tr><th>Tipo que contém</th>${state.types.map((t) => `<th>${esc(t.name)}</th>`).join('')}</tr></thead><tbody>
       ${state.types.map((parent) => `<tr><td><strong>${esc(parent.name)}</strong></td>${state.types.map((child) => {
         const fixed = parent.name === 'Expedição' && child.name === 'Tarefa';
-        return `<td><span class="inline"><input type="checkbox" aria-label="${esc(parent.name)} pode conter ${esc(child.name)}" ${fixed ? 'checked disabled' : ''} ${parent === child ? 'disabled' : ''}>${fixed ? '<span class="sm muted">predefinido</span>' : ''}</span></td>`;
+        return `<td><span class="inline"><input type="checkbox" aria-label="${esc(parent.name)} pode conter ${esc(child.name)}" data-contain="${esc(parent.name)}>${esc(child.name)}" ${state.contains.includes(`${parent.name}>${child.name}`) ? 'checked' : ''} ${fixed ? 'disabled' : ''} ${parent === child ? 'disabled' : ''}>${fixed ? '<span class="sm muted">predefinido</span>' : ''}</span></td>`;
       }).join('')}</tr>`).join('')}
     </tbody></table></div></div>
     <div class="card"><header><h2>Regras de propagação</h2><span class="sm muted">Decidir antes da construção. A primeira opção é a proposta.</span></header><div class="body halves">
@@ -341,8 +343,7 @@ function profiles() {
     ['Expedições, processos e tarefas', ['Consultar tarefas e expedições', 'Criar tarefas e expedições', 'Atualizar tarefas e etapas', 'Atribuir responsáveis', 'Confirmar atribuições', 'Gerenciar tipos e fluxos', 'Consultar processos', 'Criar processos']],
     ['Acesso e governança', ['Conceder acesso a itens sigilosos', 'Consultar perfis da unidade', 'Gerenciar perfis e permissões', 'Gerenciar políticas da unidade', 'Gerenciar substituições', 'Consultar a auditoria']],
   ];
-  const unitLead = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 13];
-  const granted = { Magistrada: unitLead, Chefia: unitLead, Servidor: [0, 1, 2, 6, 7], Administrador: [0, 1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13] };
+  const granted = state.granted;
   let index = 0;
   return `<div class="page">${header('Configuração', 'Perfis e permissões', 'O que cada perfil pode fazer. Cada alteração fica na auditoria.', editable ? '' : '<span class="badge">Somente leitura</span>',
       editable ? '<button class="btn" data-do="newProfile">Novo perfil</button><button class="btn primary" data-do="saveProfile">Salvar alterações</button>' : '')}
@@ -350,7 +351,7 @@ function profiles() {
     ${tabs(Object.keys(granted).map((p) => [p, p]), state.profile, 'profile')}
     <div class="card"><div class="body halves">${groups.map(([title, items]) => `<fieldset><legend>${title}</legend>${items.map((label) => {
       const i = index++;
-      return `<label class="check"><input type="checkbox" ${granted[state.profile].includes(i) ? 'checked' : ''} ${editable ? '' : 'disabled'}><span>${label}</span></label>`;
+      return `<label class="check"><input type="checkbox" data-permission="${i}" ${granted[state.profile].includes(i) ? 'checked' : ''} ${editable ? '' : 'disabled'}><span>${label}</span></label>`;
     }).join('')}</fieldset>`).join('')}</div></div></div>`;
 }
 
@@ -430,6 +431,11 @@ $('#main').addEventListener('click', (event) => {
   render();
 });
 $('#main').addEventListener('change', (event) => {
+  const { permission, contain, rule } = event.target.dataset;
+  const toggle = (list, value) => event.target.checked ? [...list, value] : list.filter((item) => item !== value);
+  if (permission !== undefined) state.granted[state.profile] = toggle(state.granted[state.profile], Number(permission));
+  if (contain) state.contains = toggle(state.contains, contain);
+  if (rule) state.rules[rule] = Number(event.target.value);
   if (event.target.dataset.choose) { state[event.target.dataset.choose] = event.target.value; render(); }
   if (event.target.dataset.days) { latest(selected()).tasks[event.target.dataset.days][1] = Number(event.target.value); render(); }
 });
