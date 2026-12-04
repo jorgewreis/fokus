@@ -6,6 +6,7 @@ import { createLawDatabase } from '../src/database.js';
 import { ProcessNotFoundError, ProcessService } from '../src/processes.js';
 import { MysqlLawProfileStore } from '../src/tenancy.js';
 import { AllocationItemNotFoundError, AllocationNotAllowedError, AllocationService, AlreadyAllocatedError, drawByDemand, NoAllocationCandidateError } from '../src/allocation.js';
+import { AuditRecordNotFoundError, AuditTrailService } from '../src/audit-trail.js';
 import { AllocationRuleConflictError, AllocationRuleService, InvalidAllocationRuleError } from '../src/allocation-rules.js';
 import { OrderingWeightsService } from '../src/ordering.js';
 import { ListingWorkspaceNotFoundError, WorkListingService } from '../src/work-listing.js';
@@ -799,6 +800,56 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
       FROM law_expedition_task_snapshots WHERE expedition_id = ?`, [created.id]);
     expect(snapshots[0]).toMatchObject({ days: 30, version: 1 });
     expect((await expeditions.getTemplate(lead, spaceId, template.id))!.versions[0]!.tasks[0]!.dueInDays).toBe(2);
+  });
+
+  it('shows the source version and the allocation trail only for records the profile may see', async () => {
+    const spaceId = 'audit-trail-synthetic';
+    await pool.execute(`INSERT INTO law_work_spaces (organization_id, unit_id, space_id, code, name, status)
+      VALUES (?, ?, ?, ?, ?, 'active')`, ['synthetic-org', 'synthetic-unit', spaceId, 'audit-trail', 'Audit Trail']);
+    const lead = sessionFor('lead-synthetic');
+    const server = sessionFor('server-synthetic');
+    const expeditions = new ExpeditionService(pool);
+    await expeditions.initializeCatalog(lead, spaceId);
+    const processes = new ProcessService(pool);
+    const openCnj = syntheticCnj('9700001');
+    const secretCnj = syntheticCnj('9700002');
+    await processes.createOrReuse(lead, 'lead', { cnj: openCnj, defendantName: 'Réu sintético auditado', confidentialityLevel: 0 });
+    await processes.createOrReuse(server, 'server', { cnj: secretCnj, defendantName: 'Réu sintético reservado', confidentialityLevel: 3 });
+    const template = await expeditions.createTemplate(lead, spaceId, { name: 'Modelo auditado', tasks: [{ title: 'Minutar auditada', dueInDays: 4 }] });
+    const created = await expeditions.createFromTemplate(lead, 'lead', spaceId, {
+      processCnj: openCnj, origin: 'Audiência', priority: 'medium', determinationTitle: 'Determinação auditada',
+      templateId: template.id, startAt: '2099-01-01T15:00:00.000Z', assigneeSubjects: [null], allocationModes: ['self_claim'],
+    });
+    const taskId = created.tasks[0]!.id;
+    await expeditions.transitionTask(server, 'server', spaceId, taskId, 'in_progress', true);
+    await expeditions.publishTemplateVersion(lead, spaceId, template.id, [{ title: 'Outra', dueInDays: 9 }]);
+    await expeditions.createStandaloneTask(server, 'server', spaceId, { processCnj: secretCnj, title: 'Auditada reservada', dueInDays: 1, assigneeSubject: 'server-synthetic' });
+
+    const audit = new AuditTrailService(pool);
+    const found = await audit.search(lead, 'lead', spaceId, '');
+    expect(found.map((record) => record.title)).toEqual(['Determinação auditada']);
+    expect(await audit.search(lead, 'lead', spaceId, openCnj)).toHaveLength(1);
+    expect(await audit.search(lead, 'lead', spaceId, secretCnj)).toEqual([]);
+    const detail = await audit.detail(lead, 'lead', spaceId, created.id);
+    expect(detail.templateVersion).toMatchObject({ number: 1, tasks: [{ title: 'Minutar auditada', dueInDays: 4 }] });
+    expect(detail.tasks[0]!.trail.map((entry) => [entry.mode, entry.assignee?.subject ?? null]))
+      .toEqual([['open', null], ['self_claim', 'server-synthetic']]);
+    const [secret] = await audit.search(server, 'server', spaceId, secretCnj);
+    await expect(audit.detail(lead, 'lead', spaceId, secret!.id)).rejects.toBeInstanceOf(AuditRecordNotFoundError);
+    await expect(audit.detail(sessionFor('lead-synthetic', 'other-unit'), 'lead', spaceId, created.id)).rejects.toBeInstanceOf(AuditRecordNotFoundError);
+
+    const accesses = async () => Number((await pool.execute<RowDataPacket[]>(`SELECT COUNT(*) AS total FROM law_audit_events
+      WHERE action_code = 'process.content.accessed' AND actor_subject = 'server-synthetic'
+        AND JSON_UNQUOTE(JSON_EXTRACT(event_data, '$.source')) = 'audit.read'`))[0][0]!.total);
+    const before = await accesses();
+    await audit.detail(server, 'server', spaceId, secret!.id);
+    expect(await accesses()).toBe(before + 1);
+
+    await expeditions.migrateExpedition(lead, 'lead', spaceId, created.id, template.id);
+    const migrated = await audit.detail(lead, 'lead', spaceId, created.id);
+    expect(migrated.template).toMatchObject({ version: 1 });
+    expect(migrated.templateVersion).toMatchObject({ number: 1, tasks: [{ title: 'Minutar auditada' }] });
+    expect(migrated.migratedTemplate).toMatchObject({ version: 2 });
   });
 
   it('keeps task list preferences per user and unit', async () => {

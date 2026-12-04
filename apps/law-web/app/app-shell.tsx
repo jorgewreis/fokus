@@ -21,6 +21,7 @@ const navigation: readonly { href: string; label: string; mark: string; permissi
   { href: '/tasks', label: 'Gestão de Expedições', mark: 'G' },
   { href: '/rules', label: 'Regras de alocação', mark: 'R', permission: 'work.catalog.manage' },
   { href: '/settings/permissions', label: 'Pessoas e permissões', mark: 'P' },
+  { href: '/audit', label: 'Auditoria', mark: 'A', permission: 'audit.read' },
 ];
 
 type SessionState =

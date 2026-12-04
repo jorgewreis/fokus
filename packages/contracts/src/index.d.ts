@@ -555,3 +555,31 @@ export interface LawExpeditionFromTemplate {
   assigneeSubjects: readonly (string | null)[];
   allocationModes?: readonly (LawAllocationCreationMode | null)[];
 }
+
+export type LawAllocationTrailMode = LawAllocationOrigin | 'open' | 'confirmation';
+export interface LawAuditPerson { subject: string; displayName: string | null }
+export interface LawAllocationTrailEntry {
+  occurredAt: string;
+  actor: LawAuditPerson;
+  mode: LawAllocationTrailMode;
+  assignee: LawAuditPerson | null;
+  draw: null | { seed: string; candidates: readonly (LawAuditPerson & { openTasks: number })[] };
+}
+export interface LawAuditRecord {
+  id: string;
+  kind: 'expedition' | 'task';
+  title: string;
+  cnj: string;
+  createdAt: string;
+  /** The template version the record was created from. */
+  template: null | { id: string; name: string; version: number };
+  /** The template version it follows today, when a migration changed it. */
+  migratedTemplate: null | { id: string; name: string; version: number };
+}
+export interface LawAuditRecordDetail extends LawAuditRecord {
+  templateVersion: null | { number: number; publishedAt: string; tasks: readonly { position: number; title: string; dueInDays: number }[] };
+  tasks: readonly {
+    id: string; title: string; stage: string; assignee: LawAuditPerson | null;
+    trail: readonly LawAllocationTrailEntry[];
+  }[];
+}

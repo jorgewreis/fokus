@@ -340,11 +340,11 @@ const spaceParams = {
 } as const;
 
 export function registerWorkListingRoutes(app: FastifyInstance, pool: Pool, service = new WorkListingService(pool)): void {
-  const authorize = async (request: FastifyRequest, reply: FastifyReply, permission: LawPermission) => {
+  const authorize = async (request: FastifyRequest, reply: FastifyReply, ...anyOf: LawPermission[]) => {
     reply.header('Cache-Control', 'no-store');
     const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
     const authorization = await app.authorizationService.resolve(session);
-    if (!authorization || !hasLawPermission(authorization, permission)) {
+    if (!authorization || !anyOf.some((permission) => hasLawPermission(authorization, permission))) {
       reply.code(403).send({ error: 'permission_denied' });
       return null;
     }
@@ -356,7 +356,8 @@ export function registerWorkListingRoutes(app: FastifyInstance, pool: Pool, serv
   };
 
   app.get('/workspaces', async (request, reply) => {
-    const access = await authorize(request, reply, 'work.read');
+    // Auditors need to choose a workspace even without access to the task list.
+    const access = await authorize(request, reply, 'work.read', 'audit.read');
     if (!access) return reply;
     return reply.send(await service.listWorkspaces(access.session));
   });
