@@ -53,6 +53,49 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
 
   afterAll(async () => pool?.end());
 
+  it('persists unit profiles, enforces server permissions, and audits changes atomically', async () => {
+    const admin = sessionFor('profile-admin-synthetic');
+    await pool.execute(`INSERT INTO law_user_unit_assignments (issuer, subject, organization_id, unit_id, status)
+      VALUES (?, ?, ?, ?, 'active') ON DUPLICATE KEY UPDATE status = 'active'`,
+    [issuer, admin.subject, admin.tenant.organizationId, admin.tenant.unitId]);
+    await pool.execute(`INSERT INTO law_user_unit_roles (issuer, subject, organization_id, unit_id, role_code, status)
+      VALUES (?, ?, ?, ?, 'administrator', 'active') ON DUPLICATE KEY UPDATE role_code = 'administrator', status = 'active'`,
+    [issuer, admin.subject, admin.tenant.organizationId, admin.tenant.unitId]);
+
+    const profileCode = await authorization.createRoleProfile(admin, {
+      displayName: `Perfil sintético ${Date.now()}`, baseRole: 'server',
+      permissions: ['work.read', 'work.create', 'process.read', 'process.create'],
+    });
+    await authorization.assignMemberProfile(admin, 'server-synthetic', profileCode);
+    expect(await authorization.resolve(sessionFor('server-synthetic'))).toMatchObject({
+      role: 'server', profileCode, permissions: ['work.read', 'work.create', 'process.read', 'process.create'],
+    });
+    try {
+      await authorization.updateRoleProfile(admin, profileCode, ['work.read']);
+      expect(await authorization.resolve(sessionFor('server-synthetic'))).toMatchObject({
+        role: 'server', profileCode, permissions: ['work.read'],
+      });
+
+      await authorization.setMemberStatus(admin, 'server-synthetic', 'suspended');
+      await expect(authorization.resolve(sessionFor('server-synthetic'))).resolves.toBeNull();
+      await expect(authorization.setMemberStatus(admin, admin.subject, 'suspended')).rejects.toThrow();
+
+      const [events] = await pool.execute<Array<RowDataPacket & { action_code: string; actor_subject: string }>>(`
+        SELECT action_code, actor_subject FROM law_audit_events
+        WHERE organization_id = ? AND unit_id = ? AND resource_id IN (?, 'server-synthetic')
+        ORDER BY occurred_at`, [admin.tenant.organizationId, admin.tenant.unitId, profileCode]);
+      expect(events.map((event) => event.action_code)).toEqual(expect.arrayContaining([
+        'authorization.profile.created', 'authorization.member.profile.changed',
+        'authorization.profile.permissions.updated', 'authorization.member.suspended',
+      ]));
+      expect(events.every((event) => event.actor_subject === admin.subject)).toBe(true);
+    } finally {
+      await authorization.setMemberStatus(admin, 'server-synthetic', 'active');
+      await authorization.assignMemberProfile(admin, 'server-synthetic', 'server');
+    }
+    expect(await authorization.resolve(sessionFor('server-synthetic'))).toMatchObject({ role: 'server', profileCode: 'server' });
+  });
+
   it('denies assignment changes for a server profile and writes no privileged audit event', async () => {
     const server = sessionFor('server-synthetic');
     await expect(authorization.changeWorkAssignment(server, 'work-synthetic', 'lead-synthetic', true))

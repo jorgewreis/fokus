@@ -18,7 +18,7 @@ describe('Law role authorization', () => {
     expect(hasLawPermission(server, 'work.catalog.manage')).toBe(false);
     expect(hasLawPermission(server, 'work.assign')).toBe(false);
     expect(hasLawPermission(judge, 'process.inclusions.manage')).toBe(true);
-    expect(hasLawPermission(administrator, 'process.inclusions.manage')).toBe(true);
+    expect(hasLawPermission(administrator, 'process.inclusions.manage')).toBe(false);
   });
 
   it('requires an explicit process inclusion for grades 2–5 even for the creator or an administrator', () => {
@@ -29,6 +29,7 @@ describe('Law role authorization', () => {
     expect(canReadProcess({ ...process, hasActiveInclusion: true }, session, 'server')).toBe(true);
     expect(canReadProcess({ ...process, hasActiveInclusion: true }, session, 'administrator')).toBe(false);
     expect(canReadProcess({ ...process, hasActiveInclusion: true, hasTimeLimitedInclusion: true }, session, 'administrator')).toBe(true);
+    expect(canReadProcess({ ...process, hasActiveInclusion: true }, session, 'administrator')).toBe(false);
   });
 
   it('denies business access when the module entitlement is inactive, even for an administrator', () => {
@@ -37,7 +38,7 @@ describe('Law role authorization', () => {
     expect(hasLawPermission(snapshot, 'work.assign')).toBe(false);
   });
 
-  it('applies explicit denials after role defaults and allows scoped grants', () => {
+  it('applies explicit denials while keeping high-impact profile grants role-bound', () => {
     const snapshot = resolveLawAuthorization({
       role: 'lead', entitlementActive: true,
       overrides: [
@@ -46,7 +47,7 @@ describe('Law role authorization', () => {
       ], policies: {}, substitute: false,
     })!;
     expect(hasLawPermission(snapshot, 'work.assign')).toBe(false);
-    expect(hasLawPermission(snapshot, 'profiles.manage')).toBe(true);
+    expect(hasLawPermission(snapshot, 'profiles.manage')).toBe(false);
   });
 
   it('limits a designated substitute to temporary assignment and confirmation authority', () => {

@@ -25,11 +25,17 @@ export class MysqlLawSessionStore implements SessionStore {
       INNER JOIN law_user_unit_assignments AS a
         ON a.issuer = s.issuer AND a.subject = s.subject
         AND a.organization_id = s.organization_id AND a.unit_id = s.unit_id AND a.status = 'active'
+      INNER JOIN law_user_unit_roles AS r
+        ON r.issuer = s.issuer AND r.subject = s.subject
+        AND r.organization_id = s.organization_id AND r.unit_id = s.unit_id AND r.status = 'active'
+      LEFT JOIN law_unit_role_profiles AS p
+        ON p.organization_id = r.organization_id AND p.unit_id = r.unit_id
+        AND p.profile_code = COALESCE(r.profile_code, r.role_code)
       INNER JOIN law_organizations AS o
         ON o.organization_id = s.organization_id AND o.status = 'active'
       INNER JOIN law_units AS u
         ON u.organization_id = s.organization_id AND u.unit_id = s.unit_id AND u.status = 'active'
-      WHERE s.session_hash = ?
+      WHERE s.session_hash = ? AND (p.status IS NULL OR p.status = 'active')
       LIMIT 1
     `, [idHash]);
     const row = rows[0];
