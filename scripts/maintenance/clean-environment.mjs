@@ -90,7 +90,10 @@ function readDockerState() {
 function perform(action) {
   switch (action.kind) {
     case 'worktree': return git('worktree', 'remove', action.target);
-    case 'local-branch': return git('update-ref', '-d', `refs/heads/${action.target}`, action.sha);
+    case 'local-branch':
+      // Read again: a worktree whose removal failed must not lose the branch under its checkout.
+      if (readWorktrees().some((worktree) => worktree.branch === action.target)) throw new Error('a branch continua em um worktree');
+      return git('update-ref', '-d', `refs/heads/${action.target}`, action.sha);
     // The lease refuses the deletion if somebody pushed to the branch after it was read.
     case 'remote-branch': return git('push', `--force-with-lease=refs/heads/${action.target}:${action.sha}`, 'origin', `:refs/heads/${action.target}`);
     case 'container': return run('docker', ['rm', action.target]);
