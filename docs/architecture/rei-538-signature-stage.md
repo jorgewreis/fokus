@@ -26,6 +26,6 @@ avisos é a REI-527.
 
 - Só magistrada ativa da unidade assina; sendo a única, é o padrão quando nada foi configurado.
 - A baixa conclui a tarefa.
-- Pela regra vigente de sigilo (REI-533), o perfil de magistrada não lê processos de grau 1, então
-  a assinatura deles é recusada. Confirmar se a regra deve mudar.
+- Magistrada e chefia leem todos os graus de sigilo (decisão de 04/12/2026, REI-533), então a
+  assinatura pode ser pedida em qualquer processo.
 - Construção segue o protótipo da REI-536, ainda sem aprovação registrada.
