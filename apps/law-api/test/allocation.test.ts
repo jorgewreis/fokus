@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { drawByDemand } from '../src/allocation.js';
+import { resolveLawAuthorization, type LawRole } from '../src/authorization.js';
+import { mayCreate } from '../src/expeditions.js';
 
 const candidates = [
   { subject: 'busy-synthetic', openTasks: 4 },
@@ -20,5 +22,15 @@ describe('lottery allocation', () => {
 
   it('indicates nobody without candidates', () => {
     expect(drawByDemand([], 'seed')).toBeUndefined();
+  });
+});
+
+describe('naming an assignee at creation', () => {
+  const profile = (role: LawRole) => resolveLawAuthorization({ role, entitlementActive: true, overrides: [], policies: {}, substitute: false })!;
+
+  it('is reserved to who may assign', () => {
+    expect(mayCreate(profile('server'), [undefined, null])).toBe(true);
+    expect(mayCreate(profile('server'), [undefined, 'someone-synthetic'])).toBe(false);
+    expect(mayCreate(profile('lead'), ['someone-synthetic'])).toBe(true);
   });
 });

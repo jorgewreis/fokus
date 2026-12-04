@@ -20,7 +20,7 @@ import {
 import type { LawSession } from '@fokus/auth';
 import { resolveRuleAssignee } from './allocation-rules.js';
 import { claimOnExecution, drawLottery } from './allocation.js';
-import { canReadProcess, hasLawPermission, processVisibilitySql, type LawRole } from './authorization.js';
+import { canReadProcess, hasLawPermission, processVisibilitySql, type AuthorizationSnapshot, type LawRole } from './authorization.js';
 import { isValidCnjNumber } from '@fokus/contracts';
 
 type WorkspaceRow = RowDataPacket & { status: 'active' | 'archived' };
@@ -43,6 +43,15 @@ type ExpeditionItemRow = RowDataPacket & {
 type Allocation = { subject: string | null; origin: LawAllocationOrigin | null; draw?: LawAllocationDraw };
 
 const awaitsConfirmation = (allocation: Allocation): boolean => allocation.origin === 'rule' || allocation.origin === 'lottery';
+
+const DAY_MS = 86_400_000;
+
+/** The due date of a standalone task: typed days counted from now, or an instant given by the caller. */
+function standaloneDueAt(input: LawStandaloneTaskRegistration): Date | null {
+  if ((input.dueAt === undefined) === (input.dueInDays === undefined)) return null;
+  const dueAt = input.dueInDays === undefined ? new Date(input.dueAt!) : new Date(Date.now() + input.dueInDays * DAY_MS);
+  return Number.isNaN(dueAt.getTime()) ? null : dueAt;
+}
 
 export class ExpeditionWorkspaceNotFoundError extends Error {}
 export class ExpeditionCatalogConflictError extends Error {}
@@ -390,9 +399,11 @@ export class ExpeditionService {
   async createStandaloneTask(session: LawSession, role: LawRole, spaceId: string, input: LawStandaloneTaskRegistration): Promise<{
     id: string; expeditionId: null; processId: string; title: string; stage: string; assigneeSubject: string | null; dueAt: string;
   }> {
-    if (!isValidCnjNumber(input.processCnj) || input.title.trim() !== input.title || !Number.isFinite(Date.parse(input.dueAt))) {
+    const dueAt = standaloneDueAt(input);
+    if (!isValidCnjNumber(input.processCnj) || input.title.trim() !== input.title || !dueAt) {
       throw new TypeError('Invalid standalone task.');
     }
+    const initialStage = input.stage ?? 'pending';
     const [processes] = await this.pool.execute<ProcessRow[]>(`SELECT process_id AS processId, cnj_digits AS cnjDigits,
       confidentiality_level AS confidentialityLevel, created_by_issuer AS createdByIssuer, created_by_subject AS createdBySubject
       FROM law_processes WHERE organization_id = ? AND unit_id = ? AND cnj_digits = ? LIMIT 1`,
@@ -412,10 +423,12 @@ export class ExpeditionService {
       [session.tenant.organizationId, session.tenant.unitId, spaceId]);
       const type = types[0];
       if (!type) throw new ExpeditionCatalogConflictError();
+      if (input.taskTypeId && input.taskTypeId !== type.id) throw new TypeError('Unknown task type.');
       const [stage] = await connection.execute<Array<RowDataPacket & { id: string; code: string }>>(`SELECT state_id AS id, code
-        FROM law_workflow_states WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND workflow_id = ? AND code = 'pending' LIMIT 1`,
-      [session.tenant.organizationId, session.tenant.unitId, spaceId, type.workflowId]);
-      if (!stage[0]) throw new ExpeditionCatalogConflictError();
+        FROM law_workflow_states WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND workflow_id = ? AND code = ?
+          AND is_terminal = FALSE LIMIT 1`,
+      [session.tenant.organizationId, session.tenant.unitId, spaceId, type.workflowId, initialStage]);
+      if (!stage[0]) throw new TypeError('Unknown initial stage.');
       const allocation = await this.allocate(connection, session, spaceId, type.id, process, input);
       await connection.execute(`INSERT INTO law_work_items
         (organization_id, unit_id, space_id, work_item_id, item_type_id, workflow_id, state_id, title, process_id,
@@ -423,17 +436,18 @@ export class ExpeditionService {
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '', 'medium', ?, ?, ?, ?, ?, ?)`, [
         session.tenant.organizationId, session.tenant.unitId, spaceId, id, type.id, type.workflowId, stage[0].id,
         input.title, process.processId, process.confidentialityLevel, allocation.subject && session.issuer, allocation.subject,
-        allocation.origin, awaitsConfirmation(allocation), new Date(input.dueAt),
+        allocation.origin, awaitsConfirmation(allocation), dueAt,
       ]);
       await this.audit(connection, session, 'work.task.created_standalone', 'work_item', id,
-        { processId: process.processId, expeditionId: null, dueAt: new Date(input.dueAt).toISOString(),
+        { processId: process.processId, expeditionId: null, dueAt: dueAt.toISOString(), initialStage,
+          ...(input.dueInDays === undefined ? {} : { dueInDays: input.dueInDays }),
           assigneeSubject: allocation.subject, allocationOrigin: allocation.origin, ...(allocation.draw ? { draw: allocation.draw } : {}) });
       await connection.commit();
       assigneeSubject = allocation.subject;
     } catch (error) { await connection.rollback(); throw error; }
     finally { connection.release(); }
-    return { id, expeditionId: null, processId: process.processId, title: input.title, stage: 'pending',
-      assigneeSubject, dueAt: new Date(input.dueAt).toISOString() };
+    return { id, expeditionId: null, processId: process.processId, title: input.title, stage: initialStage,
+      assigneeSubject, dueAt: dueAt.toISOString() };
   }
 
   async migrateExpedition(session: LawSession, role: LawRole, spaceId: string, expeditionId: string, templateId: string): Promise<void> {
@@ -819,6 +833,12 @@ export class ExpeditionService {
   }
 }
 
+/** Creating needs work.create; naming who will do a task is a manual allocation and also needs work.assign. */
+export function mayCreate(authorization: AuthorizationSnapshot, assignees: readonly (string | null | undefined)[]): boolean {
+  return hasLawPermission(authorization, 'work.create')
+    && (assignees.every((assignee) => !assignee) || hasLawPermission(authorization, 'work.assign'));
+}
+
 export function registerExpeditionRoutes(app: FastifyInstance, pool: Pool): void {
   const service = new ExpeditionService(pool);
   const params = { type: 'object', additionalProperties: false, required: ['spaceId'], properties: { spaceId: { type: 'string', minLength: 1, maxLength: 64 } } } as const;
@@ -916,7 +936,7 @@ export function registerExpeditionRoutes(app: FastifyInstance, pool: Pool): void
   }, async (request, reply) => {
     const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
     const authorization = await app.authorizationService.resolve(session);
-    if (!authorization || !hasLawPermission(authorization, 'work.create')) return reply.header('Cache-Control', 'no-store').code(403).send({ error: 'permission_denied' });
+    if (!authorization || !mayCreate(authorization, request.body.assigneeSubjects)) return reply.header('Cache-Control', 'no-store').code(403).send({ error: 'permission_denied' });
     try {
       const result = await service.createFromTemplate(session, authorization.role, request.params.spaceId, request.body);
       return reply.header('Cache-Control', 'no-store').code(201).send(result);
@@ -933,7 +953,7 @@ export function registerExpeditionRoutes(app: FastifyInstance, pool: Pool): void
   }, async (request, reply) => {
     const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
     const authorization = await app.authorizationService.resolve(session);
-    if (!authorization || !hasLawPermission(authorization, 'work.create')) return reply.header('Cache-Control', 'no-store').code(403).send({ error: 'permission_denied' });
+    if (!authorization || !mayCreate(authorization, [request.body.assigneeSubject])) return reply.header('Cache-Control', 'no-store').code(403).send({ error: 'permission_denied' });
     try { return reply.header('Cache-Control', 'no-store').code(201).send(await service.createStandaloneTask(session, authorization.role, request.params.spaceId, request.body)); }
     catch (error) {
       if (error instanceof ExpeditionWorkspaceNotFoundError) return reply.header('Cache-Control', 'no-store').code(404).send({ error: 'workspace_not_found' });
@@ -967,7 +987,7 @@ export function registerExpeditionRoutes(app: FastifyInstance, pool: Pool): void
   }, async (request, reply) => {
     const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
     const authorization = await app.authorizationService.resolve(session);
-    if (!authorization || !hasLawPermission(authorization, 'work.create')) return reply.header('Cache-Control', 'no-store').code(403).send({ error: 'permission_denied' });
+    if (!authorization || !mayCreate(authorization, request.body.tasks.map((task) => task.assigneeSubject))) return reply.header('Cache-Control', 'no-store').code(403).send({ error: 'permission_denied' });
     try {
       const result = await service.create(session, authorization.role, request.params.spaceId, request.body);
       return reply.header('Cache-Control', 'no-store').code(201).send(result);

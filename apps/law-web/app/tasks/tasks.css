@@ -72,3 +72,20 @@
 :root[data-law-theme='dark'] .empty-state h2, :root[data-law-theme='dark'] .route-state h2 { color: var(--law-ink); }
 :root[data-law-theme='dark'] .tasks { --task-line: #2c3340; --task-soft: #20262e; --task-selected: #232c46; --task-changed: #3a3016; --task-overdue: #ff9b90; --task-today: #f2c464; --task-accent: #8e98ee; }
 :root[data-law-theme='dark'] .tasks input[type='search'], :root[data-law-theme='dark'] .tasks select { border-color: #4a5361; }
+.task-panel { width: min(460px, 100%); max-width: 100%; height: 100%; max-height: 100%; margin: 0 0 0 auto; padding: 0; overflow-y: auto; border: 0; border-left: 1px solid var(--task-line); color: var(--law-ink); background: var(--law-surface); }
+.task-panel::backdrop { background: #09132359; }
+.task-panel form { display: grid; align-content: start; gap: 10px; padding: 18px; font-size: 13px; }
+.task-panel h2 { margin: 0; font-size: 16px; font-weight: 600; }
+.task-panel label { display: grid; gap: 4px; color: var(--law-ink-soft); font-size: 12px; }
+.task-panel input:not([type='radio']), .task-panel select { height: 32px; padding: 0 8px; border: 1px solid #c9ced6; border-radius: 6px; color: var(--law-ink); background: var(--law-surface); font-size: 13px; }
+.task-panel [aria-invalid='true'] { border-color: var(--task-overdue) !important; }
+.panel-error { margin: 0; color: var(--task-overdue); font-size: 12px; }
+.panel-note { margin: 0; color: var(--law-ink-soft); font-size: 12px; }
+.panel-process { padding: 8px 10px; border: 1px solid var(--task-line); border-radius: 6px; background: var(--task-soft); }
+.panel-process dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 0; font-size: 12px; }
+.panel-process dt { color: var(--law-ink-soft); }
+.panel-process dd { margin: 0; }
+.panel-allocation { display: grid; gap: 6px; margin: 0; padding: 8px 10px; border: 1px solid var(--task-line); border-radius: 6px; }
+.panel-allocation > label { display: flex; align-items: center; gap: 8px; color: var(--law-ink); font-size: 13px; }
+.panel-allocation > label:has(select) { display: grid; gap: 4px; }
+.panel-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; padding-top: 6px; }
