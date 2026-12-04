@@ -4,7 +4,7 @@ import Button from '@atlaskit/button/default/button';
 import type { LawMessagePreview, LawNotification, LawNotificationList, LawNotificationType } from '@fokus/contracts';
 import { ConfidentialityBadge, EmptyState } from '@fokus/ui';
 import { useState } from 'react';
-import { lawGet, lawSend } from '../../lib/law-api';
+import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
 
 const day = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Bahia', dateStyle: 'short' });
 
@@ -29,7 +29,8 @@ function MessagePreview({ spaceId }: { spaceId: string }) {
     setProblem('');
     try {
       setPreview(await lawGet<LawMessagePreview>(`/workspaces/${encodeURIComponent(spaceId)}/notifications/message-preview`));
-    } catch {
+    } catch (error) {
+      if (error instanceof LawApiError && error.status === 403) setPreview(null);
       setProblem('Não foi possível montar a prévia.');
     }
   }
@@ -100,7 +101,8 @@ export function NotificationList({ spaceId, list, failed, onChanged }: Notificat
           ))}
         </ul>
       )}
-      <MessagePreview spaceId={spaceId} />
+      {/* Leaves with the notices when access to them is refused, taking what it had read. */}
+      {list && <MessagePreview key={spaceId} spaceId={spaceId} />}
     </section>
   );
 }
