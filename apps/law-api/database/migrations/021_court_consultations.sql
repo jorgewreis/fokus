@@ -6,7 +6,7 @@ CREATE TABLE IF NOT EXISTS law_court_consultations (
   source ENUM('datajud', 'djen') NOT NULL,
   status ENUM('pending', 'running', 'done', 'failed') NOT NULL DEFAULT 'pending',
   requested_by_issuer VARCHAR(255) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-  requested_by_subject VARCHAR(255) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  requested_by_subject VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
   requested_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   attempts TINYINT UNSIGNED NOT NULL DEFAULT 0,
   next_attempt_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
