@@ -1,37 +1,53 @@
 import { randomUUID } from 'node:crypto';
-import type { Pool, PoolConnection, RowDataPacket } from 'mysql2/promise';
+import type { Pool, PoolConnection, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { LawSession } from '@fokus/auth';
 
-export const LAW_ROLES = ['administrator', 'lead', 'server'] as const;
+export const LAW_ROLES = ['administrator', 'judge', 'lead', 'server'] as const;
 export type LawRole = typeof LAW_ROLES[number];
 export const LAW_PERMISSIONS = [
   'work.read', 'work.create', 'work.update', 'work.assign', 'work.confirm_assignment',
   'work.catalog.manage', 'process.read', 'process.create',
-  'profiles.read', 'profiles.manage', 'unit.policies.manage', 'substitutes.manage',
+  'profiles.read', 'profiles.manage', 'unit.policies.manage', 'substitutes.manage', 'process.inclusions.manage',
 ] as const;
 export type LawPermission = typeof LAW_PERMISSIONS[number];
 export const LAW_MODULE = 'fokus_law';
 
 const rolePermissions: Record<LawRole, readonly LawPermission[]> = {
   administrator: LAW_PERMISSIONS,
+  judge: ['work.read', 'work.create', 'work.update', 'work.assign', 'work.confirm_assignment', 'work.catalog.manage',
+    'process.read', 'process.create', 'process.inclusions.manage', 'profiles.read', 'substitutes.manage'],
   lead: ['work.read', 'work.create', 'work.update', 'work.assign', 'work.confirm_assignment', 'work.catalog.manage',
-    'process.read', 'process.create', 'profiles.read', 'substitutes.manage'],
+    'process.read', 'process.create', 'process.inclusions.manage', 'profiles.read', 'substitutes.manage'],
   server: ['work.read', 'work.create', 'work.update', 'process.read', 'process.create'],
 };
 
 export type ProcessAccess = {
   confidentialityLevel: number;
-  createdByIssuer: string;
-  createdBySubject: string;
+  hasActiveInclusion?: number | boolean;
+  hasTimeLimitedInclusion?: number | boolean;
 };
 
 export function canReadProcess(process: ProcessAccess, session: LawSession, role: LawRole): boolean {
   if (process.confidentialityLevel === 0) return true;
   if (process.confidentialityLevel === 1) return role === 'lead' || role === 'server';
-  // Until per-process inclusion management is delivered, higher levels fail closed
-  // and remain visible only to the identity that registered the record.
-  return process.createdByIssuer === session.issuer && process.createdBySubject === session.subject;
+  // Inclusion for grades 2–5 is explicit, process-wide, and independent of profile.
+  // Administrators receive no implicit exception.
+  if (!process.hasActiveInclusion) return false;
+  return role !== 'administrator' || Boolean(process.hasTimeLimitedInclusion);
+}
+
+export async function canReadProcessInScope(database: Pool | PoolConnection, process: ProcessAccess & { processId?: string },
+  session: LawSession, role: LawRole): Promise<boolean> {
+  if (process.confidentialityLevel < 2) return canReadProcess(process, session, role);
+  if (!process.processId) return false;
+  const [inclusions] = await database.execute<RowDataPacket[]>(`SELECT 1 FROM law_process_inclusions
+    WHERE organization_id = ? AND unit_id = ? AND process_id = ? AND included_issuer = ? AND included_subject = ?
+      AND revoked_at IS NULL AND valid_from <= CURRENT_TIMESTAMP(3) AND (valid_until IS NULL OR valid_until > CURRENT_TIMESTAMP(3))
+      AND (? <> 'administrator' OR valid_until IS NOT NULL)
+    LIMIT 1`, [session.tenant.organizationId, session.tenant.unitId, process.processId, session.issuer, session.subject, role]);
+  return canReadProcess({ ...process, hasActiveInclusion: inclusions.length > 0,
+    hasTimeLimitedInclusion: role === 'administrator' && inclusions.length > 0 }, session, role);
 }
 
 /**
@@ -42,8 +58,12 @@ export function processVisibilitySql(alias: string, session: LawSession, role: L
   if (!/^[a-z]{1,20}$/.test(alias)) throw new Error('Process visibility alias is invalid.');
   return {
     sql: `(${alias}.confidentiality_level = 0 OR (${alias}.confidentiality_level = 1 AND ? IN ('lead', 'server'))
-      OR (${alias}.confidentiality_level >= 2 AND ${alias}.created_by_issuer = ? AND ${alias}.created_by_subject = ?))`,
-    values: [role, session.issuer, session.subject],
+      OR (${alias}.confidentiality_level >= 2 AND EXISTS (SELECT 1 FROM law_process_inclusions i
+        WHERE i.organization_id = ${alias}.organization_id AND i.unit_id = ${alias}.unit_id AND i.process_id = ${alias}.process_id
+          AND i.included_issuer = ? AND i.included_subject = ? AND i.revoked_at IS NULL
+          AND i.valid_from <= CURRENT_TIMESTAMP(3) AND (i.valid_until IS NULL OR i.valid_until > CURRENT_TIMESTAMP(3))
+          AND (? <> 'administrator' OR i.valid_until IS NOT NULL)))`,
+    values: [role, session.issuer, session.subject, role],
   };
 }
 
@@ -89,6 +109,10 @@ export function resolveLawAuthorization(input: {
 type AuthorizationRow = RowDataPacket & { role: LawRole; moduleEnabled: number };
 type OverrideRow = RowDataPacket & { permission: LawPermission; effect: 'grant' | 'deny' };
 type PolicyRow = RowDataPacket & { policyCode: string; enabled: number };
+type ProcessInclusionRow = RowDataPacket & {
+  includedSubject: string; validFrom: Date | string; validUntil: Date | string | null;
+  grantedBySubject: string; revokedAt: Date | string | null;
+};
 
 export class AuthorizationService {
   constructor(private readonly pool: Pool) {}
@@ -163,6 +187,77 @@ export class AuthorizationService {
     });
   }
 
+  async grantProcessInclusion(session: LawSession, processId: string, includedSubject: string, validUntil: string | null): Promise<void> {
+    const snapshot = await this.resolve(session);
+    if (!snapshot || !hasLawPermission(snapshot, 'process.inclusions.manage') || !['judge', 'lead'].includes(snapshot.role)) {
+      throw new AuthorizationDeniedError();
+    }
+    if (validUntil !== null && (!Number.isFinite(Date.parse(validUntil)) || Date.parse(validUntil) <= Date.now())) {
+      throw new InvalidAssignmentError();
+    }
+    const [targets] = await this.pool.execute<RowDataPacket[]>(`SELECT 1 FROM law_user_unit_roles
+      WHERE issuer = ? AND subject = ? AND organization_id = ? AND unit_id = ? AND status = 'active' LIMIT 1`,
+    [session.issuer, includedSubject, session.tenant.organizationId, session.tenant.unitId]);
+    if (targets.length !== 1) throw new InvalidAssignmentError();
+    const [administrators] = await this.pool.execute<RowDataPacket[]>(`SELECT 1 FROM law_user_unit_roles
+      WHERE issuer = ? AND subject = ? AND organization_id = ? AND unit_id = ? AND role_code = 'administrator' AND status = 'active' LIMIT 1`,
+    [session.issuer, includedSubject, session.tenant.organizationId, session.tenant.unitId]);
+    if (administrators.length && !validUntil) throw new InvalidAssignmentError();
+    await this.withAudit(session, 'process.inclusion.granted', 'process', processId,
+      { includedIssuer: session.issuer, includedSubject, validUntil }, async (connection) => {
+        const [processes] = await connection.execute<RowDataPacket[]>(`SELECT process_id FROM law_processes
+          WHERE organization_id = ? AND unit_id = ? AND process_id = ? AND confidentiality_level BETWEEN 2 AND 5 LIMIT 1 FOR UPDATE`,
+        [session.tenant.organizationId, session.tenant.unitId, processId]);
+        if (!processes.length) throw new ProcessInclusionTargetNotFoundError();
+        await connection.execute(`UPDATE law_process_inclusions SET revoked_at = CURRENT_TIMESTAMP(3)
+          WHERE organization_id = ? AND unit_id = ? AND process_id = ? AND included_issuer = ? AND included_subject = ? AND revoked_at IS NULL`,
+        [session.tenant.organizationId, session.tenant.unitId, processId, session.issuer, includedSubject]);
+        await connection.execute(`INSERT INTO law_process_inclusions
+          (inclusion_id, organization_id, unit_id, process_id, included_issuer, included_subject,
+           granted_by_issuer, granted_by_subject, valid_until)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, [randomUUID(), session.tenant.organizationId, session.tenant.unitId,
+          processId, session.issuer, includedSubject, session.issuer, session.subject, validUntil]);
+      });
+  }
+
+  async listProcessInclusions(session: LawSession, processId: string): Promise<Array<{
+    includedSubject: string; validFrom: string; validUntil: string | null; grantedBySubject: string; revokedAt: string | null;
+  }>> {
+    const snapshot = await this.resolve(session);
+    if (!snapshot || !hasLawPermission(snapshot, 'process.inclusions.manage') || !['judge', 'lead'].includes(snapshot.role)) {
+      throw new AuthorizationDeniedError();
+    }
+    const [processes] = await this.pool.execute<RowDataPacket[]>(`SELECT 1 FROM law_processes
+      WHERE organization_id = ? AND unit_id = ? AND process_id = ? AND confidentiality_level BETWEEN 2 AND 5 LIMIT 1`,
+    [session.tenant.organizationId, session.tenant.unitId, processId]);
+    if (!processes.length) throw new ProcessInclusionTargetNotFoundError();
+    const [rows] = await this.pool.execute<ProcessInclusionRow[]>(`SELECT included_subject AS includedSubject,
+      valid_from AS validFrom, valid_until AS validUntil, granted_by_subject AS grantedBySubject, revoked_at AS revokedAt
+      FROM law_process_inclusions WHERE organization_id = ? AND unit_id = ? AND process_id = ?
+      ORDER BY created_at DESC, inclusion_id`, [session.tenant.organizationId, session.tenant.unitId, processId]);
+    const toIso = (value: Date | string | null): string | null => value === null ? null : value instanceof Date ? value.toISOString() : new Date(value).toISOString();
+    return rows.map((row) => ({ includedSubject: row.includedSubject, validFrom: toIso(row.validFrom)!,
+      validUntil: toIso(row.validUntil), grantedBySubject: row.grantedBySubject, revokedAt: toIso(row.revokedAt) }));
+  }
+
+  async revokeProcessInclusion(session: LawSession, processId: string, includedSubject: string): Promise<void> {
+    const snapshot = await this.resolve(session);
+    if (!snapshot || !hasLawPermission(snapshot, 'process.inclusions.manage') || !['judge', 'lead'].includes(snapshot.role)) {
+      throw new AuthorizationDeniedError();
+    }
+    await this.withAudit(session, 'process.inclusion.revoked', 'process', processId,
+      { includedIssuer: session.issuer, includedSubject }, async (connection) => {
+        const [processes] = await connection.execute<RowDataPacket[]>(`SELECT process_id FROM law_processes
+          WHERE organization_id = ? AND unit_id = ? AND process_id = ? AND confidentiality_level BETWEEN 2 AND 5 LIMIT 1 FOR UPDATE`,
+        [session.tenant.organizationId, session.tenant.unitId, processId]);
+        if (!processes.length) throw new ProcessInclusionTargetNotFoundError();
+        const [result] = await connection.execute<ResultSetHeader>(`UPDATE law_process_inclusions SET revoked_at = CURRENT_TIMESTAMP(3)
+          WHERE organization_id = ? AND unit_id = ? AND process_id = ? AND included_issuer = ? AND included_subject = ? AND revoked_at IS NULL`,
+        [session.tenant.organizationId, session.tenant.unitId, processId, session.issuer, includedSubject]);
+        if (!result.affectedRows) throw new ProcessInclusionTargetNotFoundError();
+      });
+  }
+
   async assignSubstitute(session: LawSession, leadSubject: string, substituteSubject: string, validFrom: string, validUntil: string | null): Promise<void> {
     const snapshot = await this.resolve(session);
     if (!snapshot || !hasLawPermission(snapshot, 'substitutes.manage')) throw new AuthorizationDeniedError();
@@ -209,7 +304,8 @@ export class AuthorizationService {
       if (items.length !== 1) throw new WorkItemNotFoundError();
       // Expedition items inherit the secrecy of the process linked to their root.
       const [processes] = await connection.execute<Array<RowDataPacket & ProcessAccess>>(`SELECT
-        p.confidentiality_level AS confidentialityLevel, p.created_by_issuer AS createdByIssuer, p.created_by_subject AS createdBySubject
+        p.process_id AS processId, p.confidentiality_level AS confidentialityLevel,
+        p.created_by_issuer AS createdByIssuer, p.created_by_subject AS createdBySubject
         FROM law_work_items AS wi
         LEFT JOIN law_work_items AS root ON root.organization_id = wi.organization_id AND root.unit_id = wi.unit_id
           AND root.space_id = wi.space_id AND root.work_item_id = wi.parent_item_id
@@ -217,7 +313,7 @@ export class AuthorizationService {
           AND p.process_id = COALESCE(wi.process_id, root.process_id)
         WHERE wi.organization_id = ? AND wi.unit_id = ? AND wi.work_item_id = ?`,
       [session.tenant.organizationId, session.tenant.unitId, workItemId]);
-      if (processes[0] && !canReadProcess(processes[0], session, snapshot.role)) throw new WorkItemNotFoundError();
+      if (processes[0] && !await canReadProcessInScope(connection, processes[0], session, snapshot.role)) throw new WorkItemNotFoundError();
       // Confirming or replacing the indicated person ends the wait. Keeping it without confirming does not.
       // The columns that compare with the previous assignee come first: MySQL assigns from left to right.
       await connection.execute(`UPDATE law_work_items SET
@@ -239,6 +335,7 @@ export class AuthorizationDeniedError extends Error {}
 export class UnitPolicyDeniedError extends Error {}
 export class InvalidAssignmentError extends Error {}
 export class WorkItemNotFoundError extends Error {}
+export class ProcessInclusionTargetNotFoundError extends Error {}
 
 declare module 'fastify' {
   interface FastifyInstance { authorizationService: AuthorizationService; }
@@ -253,6 +350,63 @@ export function registerAuthorization(app: FastifyInstance, pool: Pool): void {
     reply.header('Cache-Control', 'no-store');
     if (!snapshot) return reply.code(403).send({ error: 'profile_unavailable' });
     return snapshot;
+  });
+
+  app.post<{ Params: { processId: string }; Body: { includedSubject: string; validUntil?: string | null } }>('/processes/:processId/inclusions', {
+    schema: { params: { type: 'object', additionalProperties: false, required: ['processId'], properties: {
+      processId: { type: 'string', minLength: 1, maxLength: 64 },
+    } }, body: { type: 'object', additionalProperties: false, required: ['includedSubject'], properties: {
+      includedSubject: { type: 'string', minLength: 1, maxLength: 255 },
+      validUntil: { anyOf: [{ type: 'string', format: 'date-time' }, { type: 'null' }] },
+    } } },
+  }, async (request, reply) => {
+    const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
+    try {
+      await service.grantProcessInclusion(session, request.params.processId, request.body.includedSubject, request.body.validUntil ?? null);
+      return reply.code(204).send();
+    } catch (error) {
+      if (error instanceof AuthorizationDeniedError) return reply.code(403).send({ error: 'permission_denied' });
+      if (error instanceof InvalidAssignmentError) return reply.code(422).send({ error: 'invalid_inclusion' });
+      if (error instanceof ProcessInclusionTargetNotFoundError) return reply.code(404).send({ error: 'process_not_found' });
+      throw error;
+    }
+  });
+
+  app.get<{ Params: { processId: string } }>('/processes/:processId/inclusions', {
+    schema: { params: { type: 'object', additionalProperties: false, required: ['processId'], properties: {
+      processId: { type: 'string', minLength: 1, maxLength: 64 },
+    } }, response: { 200: { type: 'array', items: { type: 'object', additionalProperties: false,
+      required: ['includedSubject', 'validFrom', 'validUntil', 'grantedBySubject', 'revokedAt'], properties: {
+        includedSubject: { type: 'string' }, validFrom: { type: 'string', format: 'date-time' },
+        validUntil: { anyOf: [{ type: 'string', format: 'date-time' }, { type: 'null' }] },
+        grantedBySubject: { type: 'string' }, revokedAt: { anyOf: [{ type: 'string', format: 'date-time' }, { type: 'null' }] },
+      } } } } },
+  }, async (request, reply) => {
+    const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
+    try {
+      reply.header('Cache-Control', 'no-store');
+      return await service.listProcessInclusions(session, request.params.processId);
+    } catch (error) {
+      if (error instanceof AuthorizationDeniedError) return reply.code(403).send({ error: 'permission_denied' });
+      if (error instanceof ProcessInclusionTargetNotFoundError) return reply.code(404).send({ error: 'process_not_found' });
+      throw error;
+    }
+  });
+
+  app.delete<{ Params: { processId: string; includedSubject: string } }>('/processes/:processId/inclusions/:includedSubject', {
+    schema: { params: { type: 'object', additionalProperties: false, required: ['processId', 'includedSubject'], properties: {
+      processId: { type: 'string', minLength: 1, maxLength: 64 }, includedSubject: { type: 'string', minLength: 1, maxLength: 255 },
+    } } },
+  }, async (request, reply) => {
+    const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
+    try {
+      await service.revokeProcessInclusion(session, request.params.processId, request.params.includedSubject);
+      return reply.code(204).send();
+    } catch (error) {
+      if (error instanceof AuthorizationDeniedError) return reply.code(403).send({ error: 'permission_denied' });
+      if (error instanceof ProcessInclusionTargetNotFoundError) return reply.code(404).send({ error: 'inclusion_not_found' });
+      throw error;
+    }
   });
 
   app.post<{ Body: { leadSubject: string; substituteSubject: string; validFrom: string; validUntil?: string | null } }>('/authorization/substitutes', {

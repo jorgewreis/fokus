@@ -6,7 +6,7 @@ export type LawSessionView = {
 };
 
 export type LawAuthorizationView = {
-  role: 'administrator' | 'lead' | 'server';
+  role: 'administrator' | 'judge' | 'lead' | 'server';
   moduleEnabled: boolean;
   permissions: string[];
   policies: Record<string, boolean>;
@@ -15,6 +15,7 @@ export type LawAuthorizationView = {
 
 export const roleNames: Record<LawAuthorizationView['role'], string> = {
   administrator: 'Administrador',
+  judge: 'Magistrada',
   lead: 'Chefia',
   server: 'Servidor',
 };

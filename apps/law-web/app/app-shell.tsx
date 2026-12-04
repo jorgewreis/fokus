@@ -20,6 +20,7 @@ const SIGNED_OUT_PATH = '/signed-out';
 const navigation: readonly { href: string; label: string; mark: string; permission?: string }[] = [
   { href: '/tasks', label: 'Gestão de Expedições', mark: 'G' },
   { href: '/rules', label: 'Regras de alocação', mark: 'R', permission: 'work.catalog.manage' },
+  { href: '/settings/permissions', label: 'Pessoas e permissões', mark: 'P' },
 ];
 
 type SessionState =
@@ -161,8 +162,9 @@ function SessionShell({ pathname, children }: { pathname: string; children: Reac
 type FrameProps = { pathname: string; unit: string | null; user?: ReactNode; permissions?: readonly string[]; children: ReactNode };
 
 function Frame({ pathname, unit, user, permissions = [], children }: FrameProps) {
+  const whiteSurface = pathname.startsWith('/settings/permissions');
   return (
-    <div className="law-app-shell">
+    <div className={`law-app-shell${whiteSurface ? ' law-app-shell--white' : ''}`}>
       <a className="skip-link" href="#main-content">Pular para o conteúdo</a>
       <header className="app-topbar">
         <Link className="brand-lockup" href="/" aria-label="Fokus Law, início">

@@ -138,12 +138,25 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
       cnj, defendantName: 'Acesso não autorizado', confidentialityLevel: 0,
     })).rejects.toBeInstanceOf(ProcessNotFoundError);
 
+    await pool.execute(`INSERT INTO law_user_unit_assignments (issuer, subject, organization_id, unit_id, status)
+      VALUES (?, 'other-server', ?, ?, 'active') ON DUPLICATE KEY UPDATE status = 'active'`, [issuer, server.tenant.organizationId, server.tenant.unitId]);
+    await pool.execute(`INSERT INTO law_user_unit_roles (issuer, subject, organization_id, unit_id, role_code, status)
+      VALUES (?, 'other-server', ?, ?, 'server', 'active') ON DUPLICATE KEY UPDATE role_code = 'server', status = 'active'`, [issuer, server.tenant.organizationId, server.tenant.unitId]);
+    const lead = sessionFor('lead-synthetic');
+    await authorization.grantProcessInclusion(lead, created.process.id, 'other-server', null);
+    expect(await processes.findByCnj({ ...server, subject: 'other-server' }, 'server', cnj)).not.toBeNull();
+    await authorization.revokeProcessInclusion(lead, created.process.id, 'other-server');
+    expect(await processes.findByCnj({ ...server, subject: 'other-server' }, 'server', cnj)).toBeNull();
+
     const [events] = await pool.execute<Array<RowDataPacket & { action_code: string; event_data: { confidentialityLevel: number } }>>(`
       SELECT action_code, event_data FROM law_audit_events
       WHERE organization_id = ? AND unit_id = ? AND resource_type = 'process' AND resource_id = ?
       ORDER BY occurred_at
     `, [server.tenant.organizationId, server.tenant.unitId, created.process.id]);
-    expect(events.map((event) => event.action_code)).toEqual(['process.created', 'process.reused']);
+    expect(events.map((event) => event.action_code)).toEqual(expect.arrayContaining([
+      'process.inclusion.autogranted', 'process.created', 'process.content.accessed', 'process.reused',
+      'process.content.accessed', 'process.inclusion.granted', 'process.inclusion.revoked',
+    ]));
     expect(JSON.stringify(events)).not.toContain(cnj);
     expect(JSON.stringify(events)).not.toContain('Réu sintético de integração');
   });
