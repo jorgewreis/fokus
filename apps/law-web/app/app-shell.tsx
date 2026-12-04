@@ -1,18 +1,57 @@
 'use client';
 
+import Button from '@atlaskit/button/default/button';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import type { ReactNode } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import {
+  clearLoginRedirectMark,
+  LawApiError,
+  lawGet,
+  lawSend,
+  roleNames,
+  type LawAuthorizationView,
+  type LawSessionView,
+} from '../lib/law-api';
+import { LawSessionContext, type LawSessionContextValue } from './session-context';
+
+const SIGNED_OUT_PATH = '/signed-out';
 
 const navigation = [
-  { href: '/', label: 'Visão geral', mark: 'V' },
-  { href: '/expeditions', label: 'Expedições', mark: 'E' },
-  { href: '/tasks', label: 'Tarefas', mark: 'T' },
-  { href: '/settings', label: 'Configurações', mark: 'C' },
+  { href: '/', label: 'Gestão de Expedições', mark: 'G' },
 ] as const;
 
-function NavigationLinks() {
-  const pathname = usePathname();
+type SessionState =
+  | { status: 'loading' }
+  | { status: 'ready'; value: LawSessionContextValue }
+  | { status: 'signed-out' }
+  | { status: 'unconfigured' }
+  | { status: 'unavailable' };
+
+async function loadSession(): Promise<LawSessionContextValue> {
+  const session = await lawGet<LawSessionView>('/auth/session');
+  const authorization = await lawGet<LawAuthorizationView>('/auth/authorization').catch((error: unknown) => {
+    if (error instanceof LawApiError && error.status === 403) return null;
+    throw error;
+  });
+  return { session, authorization };
+}
+
+function stateFor(error: unknown): SessionState {
+  if (error instanceof LawApiError && error.status === 401) return { status: 'signed-out' };
+  if (error instanceof LawApiError && error.code === 'api_not_configured') return { status: 'unconfigured' };
+  return { status: 'unavailable' };
+}
+
+function initials(name: string): string {
+  const parts = name.split(' ').filter(Boolean);
+  return [parts[0], parts.length > 1 ? parts.at(-1) : undefined]
+    .map((part) => part?.[0] ?? '')
+    .join('')
+    .toUpperCase();
+}
+
+function NavigationLinks({ pathname }: { pathname: string }) {
   return (
     <ul className="app-navigation__list">
       {navigation.map((item) => {
@@ -30,7 +69,94 @@ function NavigationLinks() {
   );
 }
 
-export function AppShell({ children }: { children: ReactNode }) {
+function SessionNotice({ state, onRetry }: { state: Exclude<SessionState, { status: 'ready' }>; onRetry: () => void }) {
+  if (state.status === 'loading') {
+    return <div className="route-state fs-card" role="status"><span className="route-state__spinner" aria-hidden="true" /> Carregando sua sessão…</div>;
+  }
+  if (state.status === 'signed-out') {
+    return (
+      <section className="route-state fs-card" role="alert">
+        <h2>Entre para continuar</h2>
+        <p>Sua sessão não foi reconhecida. Se o redirecionamento não acontecer, entre novamente pelo Fokus Cloud.</p>
+        <a className="fs-btn fs-btn-primary" href="/auth/login">Entrar</a>
+      </section>
+    );
+  }
+  if (state.status === 'unconfigured') {
+    return <section className="route-state fs-card" role="alert"><h2>Serviço não configurado</h2><p>O endereço da API do Fokus Law não foi definido nesta instalação.</p></section>;
+  }
+  return (
+    <section className="route-state fs-card" role="alert">
+      <h2>Não foi possível carregar sua sessão</h2>
+      <p>O serviço do Fokus Law não respondeu. Nenhuma informação foi alterada.</p>
+      <Button appearance="primary" onClick={onRetry}>Tentar novamente</Button>
+    </section>
+  );
+}
+
+function SessionShell({ pathname, children }: { pathname: string; children: ReactNode }) {
+  const [state, setState] = useState<SessionState>({ status: 'loading' });
+  const [attempt, setAttempt] = useState(0);
+  const [logoutFailed, setLogoutFailed] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    loadSession().then(
+      (value) => {
+        if (!active) return;
+        clearLoginRedirectMark();
+        setState({ status: 'ready', value });
+      },
+      (error: unknown) => { if (active) setState(stateFor(error)); },
+    );
+    return () => { active = false; };
+  }, [attempt]);
+
+  const retry = useCallback(() => {
+    setState({ status: 'loading' });
+    setAttempt((current) => current + 1);
+  }, []);
+
+  async function logout() {
+    setLeaving(true);
+    setLogoutFailed(false);
+    try {
+      await lawSend('POST', '/auth/logout');
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- a full load discards the session data in memory
+      window.location.assign(SIGNED_OUT_PATH);
+    } catch (error) {
+      // An already expired session is redirected to the login by the API client.
+      if (!(error instanceof LawApiError && error.status === 401)) setLogoutFailed(true);
+      setLeaving(false);
+    }
+  }
+
+  const ready = state.status === 'ready' ? state.value : null;
+  const userName = ready?.session.displayName ?? 'Sem nome cadastrado';
+  const role = ready?.authorization ? roleNames[ready.authorization.role] : 'Sem perfil na unidade';
+
+  return (
+    <Frame
+      pathname={pathname}
+      unit={ready ? ready.session.unitName ?? 'Unidade sem nome cadastrado' : null}
+      user={ready && (
+        <div className="app-topbar__user" role="group" aria-label="Sua sessão">
+          <span className="app-topbar__avatar" aria-hidden="true">{ready.session.displayName ? initials(ready.session.displayName) : '?'}</span>
+          <span className="app-topbar__identity"><strong>{userName}</strong><small>{role}</small></span>
+          <Button appearance="subtle" onClick={logout} isDisabled={leaving}>Sair</Button>
+        </div>
+      )}
+    >
+      {logoutFailed && <p className="shell-alert" role="alert">Não foi possível sair. Tente novamente.</p>}
+      {state.status === 'ready'
+        ? <LawSessionContext.Provider value={state.value}>{children}</LawSessionContext.Provider>
+        : <SessionNotice state={state} onRetry={retry} />}
+    </Frame>
+  );
+}
+
+function Frame({ pathname, unit, user, children }: { pathname: string; unit: string | null; user?: ReactNode; children: ReactNode }) {
   return (
     <div className="law-app-shell">
       <a className="skip-link" href="#main-content">Pular para o conteúdo</a>
@@ -39,20 +165,18 @@ export function AppShell({ children }: { children: ReactNode }) {
           <span className="brand-lockup__symbol" aria-hidden="true">F</span>
           <span><strong>fokus</strong><small>LAW</small></span>
         </Link>
-        <div className="unit-context" aria-label="Contexto da unidade">
-          <span className="unit-context__label">UNIDADE ATIVA</span>
-          <strong>Vara Criminal · Ambiente de demonstração</strong>
-          <span className="unit-context__privacy"><span aria-hidden="true">●</span> Dados fictícios</span>
-        </div>
-        <div className="app-topbar__user" aria-label="Sessão de demonstração">
-          <span className="app-topbar__avatar" aria-hidden="true">JD</span>
-          <span><strong>Joana Duarte</strong><small>Chefia · demonstração</small></span>
-        </div>
+        {unit && (
+          <div className="unit-context" role="group" aria-label="Contexto da unidade">
+            <span className="unit-context__label">UNIDADE ATIVA</span>
+            <strong>{unit}</strong>
+          </div>
+        )}
+        {user}
       </header>
       <div className="app-frame">
         <aside className="app-sidebar" aria-label="Área de navegação">
           <p className="app-navigation__caption">ESPAÇO DE TRABALHO</p>
-          <nav aria-label="Navegação principal"><NavigationLinks /></nav>
+          <nav aria-label="Navegação principal"><NavigationLinks pathname={pathname} /></nav>
           <div className="app-sidebar__footer">
             <span className="environment-indicator" aria-hidden="true" />
             <span>Ambiente piloto<small>Instância isolada</small></span>
@@ -64,4 +188,11 @@ export function AppShell({ children }: { children: ReactNode }) {
       </div>
     </div>
   );
+}
+
+export function AppShell({ children }: { children: ReactNode }) {
+  const pathname = usePathname();
+  // The farewell page must not ask for a session, or it would send the user straight back to the login.
+  if (pathname === SIGNED_OUT_PATH) return <Frame pathname={pathname} unit={null}>{children}</Frame>;
+  return <SessionShell pathname={pathname}>{children}</SessionShell>;
 }

@@ -1,5 +1,6 @@
 import { defineConfig } from '@playwright/test';
 
+// Build the web app with NEXT_PUBLIC_LAW_API_BASE_URL=http://127.0.0.1:3401 before running.
 const baseURL = 'http://127.0.0.1:3400';
 
 export default defineConfig({
