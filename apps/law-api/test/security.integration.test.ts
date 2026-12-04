@@ -16,6 +16,7 @@ import {
 } from '../src/task-catalog.js';
 import { ExpeditionAssigneeNotFoundError, ExpeditionInvalidStateError, ExpeditionItemNotFoundError, ExpeditionService, ExpeditionTemplateChangedError, ExpeditionTemplateInUseError, CancellationReasonRequiredError, ExpeditionChangeNotAllowedError, ExpeditionClosedError, SignatureRequiredError, SignatureNotFoundError, SignatureClosedError } from '../src/expeditions.js';
 import { NotificationService } from '../src/notifications.js';
+import { MessagePreviewService } from '../src/messages.js';
 import { SignatureService, SignatureSignerMissingError, SignatureSystemMissingError, SignerNoLongerEligibleError, SignerNotFoundError, SignerWithoutAccessError } from '../src/signatures.js';
 
 const integration = process.env.LAW_MYSQL_INTEGRATION === '1' ? describe : describe.skip;
@@ -1048,6 +1049,12 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     const mine = await notifications.list(server, 'server', spaceId, false);
     expect(mine.items.map((item) => item.type)).toContain('assignment');
     expect(mine.items.every((item) => !item.read)).toBe(true);
+    const messages = new MessagePreviewService(pool);
+    const preview = await messages.preview(judge, 'judge', spaceId, false);
+    expect(preview.sendingEnabled).toBe(false);
+    expect(preview.messages).toHaveLength(1);
+    expect(preview.messages[0]!.text).toContain('Réu: Réu sintético da assinatura');
+    expect(preview.messages[0]!.text).toContain('Sistema: Sistema externo sintético');
     const theirs = await notifications.list(judge, 'judge', spaceId, false);
     expect(theirs.items).toMatchObject([{ type: 'signature', workItemId: another.tasks[0]!.id, read: false }]);
     await notifications.markRead(judge, 'judge', spaceId, false, [theirs.items[0]!.key, mine.items[0]!.key, 'assignment:made-up:mine']);
@@ -1058,6 +1065,7 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     // A process that becomes secret disappears from the notices of whoever may not read it.
     await pool.execute(`UPDATE law_processes SET confidentiality_level = 1 WHERE process_id = ?`, [another.processId]);
     expect(await notifications.list(judge, 'judge', spaceId, false)).toEqual({ items: [], unread: 0 });
+    expect(await messages.preview(judge, 'judge', spaceId, false)).toEqual({ sendingEnabled: false, email: null, messages: [] });
     await expeditions.cancel(server, 'server', spaceId, another.tasks[0]!.id, 'Determinação revogada', false);
 
     // Cancelling a task that waits for a signature withdraws the request.

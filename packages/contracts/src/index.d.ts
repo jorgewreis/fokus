@@ -677,6 +677,12 @@ export interface LawNotification {
   read: boolean;
 }
 export interface LawNotificationList { items: LawNotification[]; unread: number }
+export interface LawMessagePreview {
+  /** Always false while no messenger or e-mail provider is configured. */
+  sendingEnabled: false;
+  email: { subject: string; body: string } | null;
+  messages: { key: string; text: string }[];
+}
 export interface LawCancellation { reason: string }
 export interface LawWorkTaskUpdate { title?: string; dueAt?: string }
 export interface LawExpeditionUpdate {
