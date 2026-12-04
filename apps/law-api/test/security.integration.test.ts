@@ -458,9 +458,10 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
       .rejects.toBeInstanceOf(ListingWorkspaceNotFoundError);
     expect((await listing.listWorkspaces(sessionFor('lead-synthetic', 'other-unit'))).map((space) => space.id))
       .not.toContain(spaceId);
-    // Named members come first, in name order; an earlier check named the server profile.
+    // Named members come first, in name order; the secrecy regression above also
+    // added another active server in this unit, so it remains a listed member.
     expect((await listing.listMembers(lead, spaceId)).map((member) => member.subject))
-      .toEqual(['lead-synthetic', 'server-synthetic', 'admin-synthetic']);
+      .toEqual(['lead-synthetic', 'server-synthetic', 'admin-synthetic', 'other-server']);
   });
 
   it('orders by the weights of the unit, caps legal priorities and breaks ties by creation', async () => {
