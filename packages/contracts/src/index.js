@@ -404,6 +404,15 @@ export const lawSignatureSettingsSchema = deepFreeze({
   },
 });
 
+/** A task is close to its deadline when it is due within this many calendar days. */
+export const LAW_NEAR_DUE_DAYS = 3;
+export const LAW_NOTIFICATION_TYPES = deepFreeze(['signature', 'overdue', 'due_soon', 'confirmation', 'assignment']);
+
+export const lawNotificationReadSchema = deepFreeze({
+  type: 'object', additionalProperties: false, required: ['keys'],
+  properties: { keys: { type: 'array', minItems: 1, maxItems: 500, uniqueItems: true, items: { type: 'string', minLength: 1, maxLength: 190 } } },
+});
+
 export const lawCancellationSchema = deepFreeze({
   type: 'object', additionalProperties: false, required: ['reason'],
   properties: { reason: { type: 'string', minLength: 3, maxLength: 500 } },

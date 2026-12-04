@@ -20,12 +20,14 @@ import { ExpeditionList } from './expedition-list';
 import { ExpeditionPanel, TaskDetailPanel } from './item-panel';
 import { NewExpeditionPanel } from './new-expedition-panel';
 import { NewTaskPanel, type NewTaskCatalog } from './new-task-panel';
+import { NotificationList } from './notification-list';
 import { emptyFilters, groupKey, hasFilters, personName, plural, priorityLabels, taskQuery, type TaskFilters } from './format';
 import { SignatureList } from './signature-list';
 import { TaskBoard } from './task-board';
 import { TaskCalendar } from './task-calendar';
 import { TaskTable } from './task-table';
 import { useTaskPreferences } from './use-preferences';
+import { useNotifications } from './use-notifications';
 import { useSignatures } from './use-signatures';
 import { useTaskList } from './use-task-list';
 
@@ -124,7 +126,7 @@ function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps)
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [view, setView] = useState<'tasks' | 'board' | 'calendar' | 'expeditions' | 'signatures'>('tasks');
+  const [view, setView] = useState<'tasks' | 'board' | 'calendar' | 'expeditions' | 'signatures' | 'notices'>('tasks');
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [members, setMembers] = useState<LawUnitMember[] | null>(null);
   const [report, setReport] = useState<BulkReport | null>(null);
@@ -135,6 +137,8 @@ function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps)
   const { list, error, changed, pending, refreshing, reload } = useTaskList(`${base}/tasks?${query}`);
   const signatures = useSignatures(base, list);
   const waiting = signatures.items?.length ?? 0;
+  const notifications = useNotifications(base, list);
+  const unread = notifications.list?.unread ?? 0;
   // Selection and opened groups belong to one query: a new filter or page starts clean, and going
   // back to a previous one does not bring its selection back.
   const [stored, setStored] = useState<Choices>(() => noChoices(query));
@@ -194,7 +198,8 @@ function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps)
   const views = (
     <div className="tasks-views" role="group" aria-label="Visão da lista">
       {([['tasks', 'Tarefas'], ['board', 'Quadro'], ['calendar', 'Calendário'], ['expeditions', 'Expedições'],
-        ['signatures', waiting ? `Assinaturas (${waiting})` : 'Assinaturas']] as const).map(([code, text]) => (
+        ['signatures', waiting ? `Assinaturas (${waiting})` : 'Assinaturas'],
+        ['notices', unread ? `Avisos (${unread})` : 'Avisos']] as const).map(([code, text]) => (
         <button type="button" key={code} className="task-chip" aria-pressed={view === code} disabled={running}
           onClick={() => {
             if (code === view) return;
@@ -204,6 +209,7 @@ function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps)
             // Expeditions may change while they are shown, so the tasks are read again on the way back.
             if (view === 'expeditions') reload();
             if (code === 'signatures') signatures.reload();
+            if (code === 'notices') notifications.reload();
           }}>{text}</button>
       ))}
     </div>
@@ -215,7 +221,16 @@ function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps)
         {views}
         <SignatureList spaceId={spaceId} items={signatures.items} failed={signatures.failed} canSign={allowed('work.update')}
           canConfigure={allowed('work.catalog.manage')} onRetry={signatures.reload}
-          onSigned={() => { signatures.reload(); reload(); }} />
+          onSigned={() => { signatures.reload(); notifications.reload(); reload(); }} />
+      </div>
+    );
+  }
+
+  if (view === 'notices') {
+    return (
+      <div className="tasks-panel">
+        {views}
+        <NotificationList spaceId={spaceId} list={notifications.list} failed={notifications.failed} onChanged={notifications.reload} />
       </div>
     );
   }

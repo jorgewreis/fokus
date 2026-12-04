@@ -17,6 +17,7 @@ import {
   type LawRole,
   type ProcessAccess,
 } from './authorization.js';
+import { recordConfidentialAccess } from './access-audit.js';
 
 export class SignatureWorkspaceNotFoundError extends Error {}
 export class SignerNotFoundError extends Error {}
@@ -156,8 +157,8 @@ export class SignatureService {
     await this.assertSpace(this.pool, session, spaceId);
     const visibility = processVisibilitySql('p', session, role);
     const [rows] = await this.pool.execute<Array<RowDataPacket & Omit<LawPendingSignature, 'requestedAt' | 'dueAt' | 'cnj'> & {
-      cnjDigits: string; requestedAt: Date; dueAt: Date | null;
-    }>>(`SELECT s.signature_id AS id, wi.work_item_id AS workItemId, wi.title, parent.title AS expeditionTitle,
+      processId: string; cnjDigits: string; requestedAt: Date; dueAt: Date | null;
+    }>>(`SELECT s.signature_id AS id, p.process_id AS processId, wi.work_item_id AS workItemId, wi.title, parent.title AS expeditionTitle,
         p.cnj_digits AS cnjDigits, p.confidentiality_level AS confidentialityLevel, s.system_name AS systemName,
         requester.display_name AS requestedBy, s.requested_at AS requestedAt, wi.due_at AS dueAt
       FROM law_signature_requests AS s
@@ -174,6 +175,7 @@ export class SignatureService {
         AND s.signer_issuer = ? AND s.signer_subject = ? AND ${visibility.sql}
       ORDER BY wi.due_at IS NULL, wi.due_at, s.requested_at, s.signature_id`,
     [session.tenant.organizationId, session.tenant.unitId, spaceId, session.issuer, session.subject, ...visibility.values]);
+    await recordConfidentialAccess(this.pool, session, rows, 'signature.list');
     return rows.map(({ cnjDigits, requestedAt, dueAt, ...row }) => ({
       id: row.id, workItemId: row.workItemId, title: row.title, expeditionTitle: row.expeditionTitle,
       cnj: cnj(cnjDigits), confidentialityLevel: row.confidentialityLevel, systemName: row.systemName,
