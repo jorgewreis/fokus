@@ -53,3 +53,35 @@ test('drops the notices once access to them is refused', async ({ page }) => {
   await expect(page.getByText('Não foi possível carregar os avisos.')).toBeVisible();
   await expect(page.getByText('Enviar intimação')).toHaveCount(0);
 });
+
+test('previews the external texts without any way to send them', async ({ page }) => {
+  await mockApi(page, {
+    ...signedIn,
+    'GET /workspaces/space/notifications/message-preview': { status: 200, body: {
+      sendingEnabled: false, email: { subject: 'Fokus Law · resumo do dia', body: '1 tarefa vencida' },
+      messages: [{ key: notice.key, text: 'Fokus Law · tarefa vencida\nRéu: Pessoa Fictícia' }],
+    } },
+  });
+  await page.goto('/tasks');
+  await page.getByRole('button', { name: 'Avisos', exact: true }).click();
+  await page.getByRole('button', { name: 'Ver prévia' }).click();
+  await expect(page.getByText('Réu: Pessoa Fictícia')).toBeVisible();
+  await expect(page.getByRole('button', { name: /Enviar/ })).toHaveCount(0);
+});
+
+test('drops the preview once it is refused', async ({ page }) => {
+  let refused = false;
+  await mockApi(page, {
+    ...signedIn,
+    'GET /workspaces/space/notifications/message-preview': () => refused ? { status: 403, body: { code: 'forbidden' } }
+      : { status: 200, body: { sendingEnabled: false, email: null, messages: [{ key: notice.key, text: 'Réu: Pessoa Fictícia' }] } },
+  });
+  await page.goto('/tasks');
+  await page.getByRole('button', { name: 'Avisos', exact: true }).click();
+  await page.getByRole('button', { name: 'Ver prévia' }).click();
+  await expect(page.getByText('Réu: Pessoa Fictícia')).toBeVisible();
+  refused = true;
+  await page.getByRole('button', { name: 'Ver prévia' }).click();
+  await expect(page.getByText('Não foi possível montar a prévia.')).toBeVisible();
+  await expect(page.getByText('Réu: Pessoa Fictícia')).toHaveCount(0);
+});

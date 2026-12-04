@@ -13,6 +13,7 @@ import { registerOrderingRoutes } from './ordering.js';
 import { registerAllocationRoutes } from './allocation.js';
 import { registerSignatureRoutes } from './signatures.js';
 import { registerNotificationRoutes } from './notifications.js';
+import { registerMessageRoutes } from './messages.js';
 import { registerAuditTrailRoutes } from './audit-trail.js';
 import { registerAllocationRuleRoutes } from './allocation-rules.js';
 import { createLawDatabase, readLawDatabaseConfig } from './database.js';
@@ -76,6 +77,7 @@ registerAllocationRuleRoutes(app, database);
 registerAllocationRoutes(app, database);
 registerSignatureRoutes(app, database);
 registerNotificationRoutes(app, database);
+registerMessageRoutes(app, database);
 registerAuditTrailRoutes(app, database);
 
 app.get('/health', {

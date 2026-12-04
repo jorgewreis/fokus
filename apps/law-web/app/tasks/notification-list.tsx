@@ -1,10 +1,10 @@
 'use client';
 
 import Button from '@atlaskit/button/default/button';
-import type { LawNotification, LawNotificationList, LawNotificationType } from '@fokus/contracts';
+import type { LawMessagePreview, LawNotification, LawNotificationList, LawNotificationType } from '@fokus/contracts';
 import { ConfidentialityBadge, EmptyState } from '@fokus/ui';
 import { useState } from 'react';
-import { lawSend } from '../../lib/law-api';
+import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
 
 const day = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Bahia', dateStyle: 'short' });
 
@@ -20,6 +20,33 @@ const titles: Record<LawNotificationType, string> = {
 const readBatch = 500;
 
 const due = (item: LawNotification) => item.dueAt ? ` · prazo ${day.format(new Date(item.dueAt))}` : '';
+
+function MessagePreview({ spaceId }: { spaceId: string }) {
+  const [preview, setPreview] = useState<LawMessagePreview | null>(null);
+  const [problem, setProblem] = useState('');
+
+  async function read() {
+    setProblem('');
+    try {
+      setPreview(await lawGet<LawMessagePreview>(`/workspaces/${encodeURIComponent(spaceId)}/notifications/message-preview`));
+    } catch (error) {
+      if (error instanceof LawApiError && error.status === 403) setPreview(null);
+      setProblem('Não foi possível montar a prévia.');
+    }
+  }
+
+  return (
+    <section aria-label="Prévia das mensagens externas" className="message-preview">
+      <h2>Mensagens externas</h2>
+      <p className="task-muted">Nada é enviado: ainda não há e-mail, WhatsApp ou Telegram configurado. A prévia mostra o texto dos avisos não lidos.</p>
+      <Button onClick={() => void read()}>Ver prévia</Button>
+      {problem && <p role="alert">{problem}</p>}
+      {preview && !preview.email && <p role="status">Não há aviso não lido para resumir.</p>}
+      {preview?.email && <pre>{`Assunto: ${preview.email.subject}\n\n${preview.email.body}`}</pre>}
+      {preview?.messages.map((message) => <pre key={message.key}>{message.text}</pre>)}
+    </section>
+  );
+}
 
 export type NotificationListProps = {
   spaceId: string;
@@ -74,6 +101,8 @@ export function NotificationList({ spaceId, list, failed, onChanged }: Notificat
           ))}
         </ul>
       )}
+      {/* Leaves with the notices when access to them is refused, taking what it had read. */}
+      {list && <MessagePreview key={spaceId} spaceId={spaceId} />}
     </section>
   );
 }

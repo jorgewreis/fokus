@@ -135,3 +135,6 @@
 .notice-list { display: grid; gap: 6px; margin: 8px 0 0; padding: 0; list-style: none; }
 .notice { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; padding: 8px 10px; border: 1px solid var(--task-line); border-radius: 6px; }
 .notice--read { opacity: .7; }
+.message-preview { margin-top: 16px; }
+.message-preview h2 { margin: 0 0 4px; font-size: 14px; }
+.message-preview pre { max-width: 480px; margin: 8px 0 0; padding: 8px 10px; border: 1px solid var(--task-line); border-radius: 6px; white-space: pre-wrap; font: inherit; }
