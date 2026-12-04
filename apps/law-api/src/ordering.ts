@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { Pool, RowDataPacket } from 'mysql2/promise';
+import type { Pool, PoolConnection, RowDataPacket } from 'mysql2/promise';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import {
   defaultLawTaskOrderingWeights,
@@ -125,12 +125,12 @@ export function explainRanking(row: RankingColumns, dueStatus: LawTaskDueStatus,
 export class OrderingWeightsService {
   constructor(private readonly pool: Pool) {}
 
-  async read(session: LawSession): Promise<LawTaskOrderingWeights> {
+  async read(session: LawSession, database: Pool | PoolConnection = this.pool): Promise<LawTaskOrderingWeights> {
     const scope = [session.tenant.organizationId, session.tenant.unitId];
     const [[stored], [legal]] = await Promise.all([
-      this.pool.execute<Array<RowDataPacket & { weights: unknown }>>(
+      database.execute<Array<RowDataPacket & { weights: unknown }>>(
         'SELECT weights FROM law_task_ordering_weights WHERE organization_id = ? AND unit_id = ?', scope),
-      this.pool.execute<Array<RowDataPacket & { code: LawLegalPriorityCode; weight: number }>>(
+      database.execute<Array<RowDataPacket & { code: LawLegalPriorityCode; weight: number }>>(
         'SELECT priority_code AS code, weight FROM law_legal_priority_weights WHERE organization_id = ? AND unit_id = ?', scope),
     ]);
     const defaults = defaultLawTaskOrderingWeights();
@@ -152,11 +152,14 @@ export class OrderingWeightsService {
   async save(session: LawSession, weights: LawTaskOrderingWeights): Promise<void> {
     const { legalPriorities, ...scalars } = validWeights(weights);
     const { organizationId, unitId } = session.tenant;
-    // Read before the transaction: a concurrent save records its own event with its own values.
-    const previous = await this.read(session);
     const connection = await this.pool.getConnection();
     try {
       await connection.beginTransaction();
+      // Holds the unit's row until commit, so the values recorded as previous are the ones being replaced.
+      const initial = { ...defaultLawTaskOrderingWeights(), legalPriorities: undefined };
+      await connection.execute(`INSERT INTO law_task_ordering_weights (organization_id, unit_id, weights)
+        VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE unit_id = unit_id`, [organizationId, unitId, JSON.stringify(initial)]);
+      const previous = await this.read(session, connection);
       await connection.execute(`INSERT INTO law_task_ordering_weights (organization_id, unit_id, weights)
         VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE weights = VALUES(weights)`,
       [organizationId, unitId, JSON.stringify(scalars)]);

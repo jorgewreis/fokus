@@ -616,6 +616,10 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     const [events] = await pool.execute<Array<RowDataPacket & { actor_subject: string }>>(`SELECT actor_subject FROM law_audit_events
       WHERE organization_id = ? AND unit_id = ? AND action_code = 'work.ordering_weights.changed'`, ['synthetic-org', 'synthetic-unit']);
     expect(events.map((event) => event.actor_subject)).toEqual(['lead-synthetic']);
+    const [recorded] = await pool.execute<Array<RowDataPacket & { data: unknown }>>(`SELECT event_data AS data FROM law_audit_events
+      WHERE organization_id = ? AND unit_id = ? AND action_code = 'work.ordering_weights.changed'`, ['synthetic-org', 'synthetic-unit']);
+    const data = typeof recorded[0]!.data === 'string' ? JSON.parse(recorded[0]!.data) : recorded[0]!.data;
+    expect(data.previous).toHaveProperty('legalPriorities');
   });
 
   it('indicates the assignee by rule, waits for the lead and lets the indicated person start', async () => {
