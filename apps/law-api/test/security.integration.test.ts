@@ -1,7 +1,7 @@
 import type { LawSession } from '@fokus/auth';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Pool, RowDataPacket } from 'mysql2/promise';
-import { AuthorizationDeniedError, AuthorizationService, WorkItemNotFoundError, WorkItemClosedError } from '../src/authorization.js';
+import { AuthorizationDeniedError, AuthorizationService, WorkItemClosedError } from '../src/authorization.js';
 import { createLawDatabase } from '../src/database.js';
 import { ProcessNotFoundError, ProcessService } from '../src/processes.js';
 import { MysqlLawProfileStore } from '../src/tenancy.js';
@@ -17,7 +17,7 @@ import {
 import { ExpeditionAssigneeNotFoundError, ExpeditionInvalidStateError, ExpeditionItemNotFoundError, ExpeditionService, ExpeditionTemplateChangedError, ExpeditionTemplateInUseError, CancellationReasonRequiredError, ExpeditionChangeNotAllowedError, ExpeditionClosedError, SignatureRequiredError, SignatureNotFoundError, SignatureClosedError } from '../src/expeditions.js';
 import { NotificationService } from '../src/notifications.js';
 import { MessagePreviewService } from '../src/messages.js';
-import { SignatureService, SignatureSignerMissingError, SignatureSystemMissingError, SignerNoLongerEligibleError, SignerNotFoundError, SignerWithoutAccessError } from '../src/signatures.js';
+import { SignatureService, SignatureSignerMissingError, SignatureSystemMissingError, SignerNoLongerEligibleError, SignerNotFoundError } from '../src/signatures.js';
 
 const integration = process.env.LAW_MYSQL_INTEGRATION === '1' ? describe : describe.skip;
 // Scenarios that build whole workspaces take longer than the default limit on a loaded machine.
@@ -301,11 +301,11 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     expect(expedition).toMatchObject({ origin: 'Audiência', priority: 'high', stage: 'pending', tasks: [{ stage: 'pending' }] });
     expect(await service.list(server, 'server', spaceId)).toHaveLength(1);
     const lead = sessionFor('lead-synthetic');
-    expect(await service.get(lead, 'lead', spaceId, expedition.id)).toBeNull();
-    await expect(service.transitionTask(lead, 'lead', spaceId, expedition.tasks[0]!.id, 'completed'))
+    const colleague = sessionFor('other-server');
+    expect(await service.get(colleague, 'server', spaceId, expedition.id)).toBeNull();
+    await expect(service.transitionTask(colleague, 'server', spaceId, expedition.tasks[0]!.id, 'completed'))
       .rejects.toBeInstanceOf(ExpeditionItemNotFoundError);
-    await expect(authorization.changeWorkAssignment(lead, expedition.tasks[0]!.id, 'lead-synthetic', true))
-      .rejects.toBeInstanceOf(WorkItemNotFoundError);
+    expect(await service.get(lead, 'lead', spaceId, expedition.id)).not.toBeNull();
     const setLevel = (level: number) => pool.execute(`UPDATE law_processes SET confidentiality_level = ?
       WHERE organization_id = ? AND unit_id = ? AND process_id = ?`, [level, 'synthetic-org', 'synthetic-unit', expedition.processId]);
     await setLevel(1);
@@ -414,9 +414,10 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     ]);
     await pool.execute(`UPDATE law_processes SET confidentiality_level = 3
       WHERE organization_id = ? AND unit_id = ? AND process_id = ?`, ['synthetic-org', 'synthetic-unit', task.processId]);
-    const lead = sessionFor('lead-synthetic');
-    expect(await service.taskStageHistory(lead, 'lead', spaceId, task.id)).toBeNull();
-    await expect(service.transitionTask(lead, 'lead', spaceId, task.id, 'completed')).rejects.toBeInstanceOf(ExpeditionItemNotFoundError);
+    const colleague = sessionFor('other-server');
+    expect(await service.taskStageHistory(colleague, 'server', spaceId, task.id)).toBeNull();
+    await expect(service.transitionTask(colleague, 'server', spaceId, task.id, 'completed')).rejects.toBeInstanceOf(ExpeditionItemNotFoundError);
+    expect(await service.taskStageHistory(sessionFor('lead-synthetic'), 'lead', spaceId, task.id)).toHaveLength(2);
     await pool.execute(`UPDATE law_processes SET confidentiality_level = 0
       WHERE organization_id = ? AND unit_id = ? AND process_id = ?`, ['synthetic-org', 'synthetic-unit', task.processId]);
   });
@@ -460,6 +461,7 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
       VALUES (?, 'admin-synthetic', 'synthetic-org', 'synthetic-unit', 'administrator', 'active')`, [issuer]);
     const server = sessionFor('server-synthetic');
     const lead = sessionFor('lead-synthetic');
+    const colleague = sessionFor('other-server');
     const admin = sessionFor('admin-synthetic');
     const processes = new ProcessService(pool);
     const [openCnj, reservedCnj, secretCnj] = ['9000001', '9000002', '9000003'].map(syntheticCnj) as [string, string, string];
@@ -496,56 +498,59 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     expect(forServer.items[3]).toMatchObject({ expeditionId: null, confidentialityLevel: 1 });
     expect(forServer.quickCounts).toEqual({ mine: 3, overdue: 2, dueToday: 0, pendingConfirmation: 0 });
 
-    const forLead = await listing.listTasks(lead, 'lead', spaceId, {});
-    expect(forLead.items.map((item) => item.title)).toEqual(['Aberta vencida', 'Aberta futura 100%', 'Avulsa reservada']);
-    expect(forLead).toMatchObject({ total: 3, visibleTotal: 3, quickCounts: { mine: 1, overdue: 1, dueToday: 0 } });
-    expect(forLead.groups).toMatchObject([
+    const forColleague = await listing.listTasks(colleague, 'server', spaceId, {});
+    expect(forColleague.items.map((item) => item.title)).toEqual(['Aberta vencida', 'Aberta futura 100%', 'Avulsa reservada']);
+    expect(forColleague).toMatchObject({ total: 3, visibleTotal: 3, quickCounts: { mine: 0, overdue: 1, dueToday: 0 } });
+    expect(forColleague.groups).toMatchObject([
       { expeditionId: open.id, title: 'Determinação aberta', total: 2, overdue: 1, progress: 0 },
       { expeditionId: null, total: 1, overdue: 0 },
     ]);
-    expect(forLead.items[0]).toMatchObject({
+    expect(forColleague.items[0]).toMatchObject({
       cnj: openCnj, priority: 'high', legalPriorities: ['elderly'], dueStatus: 'overdue',
       stage: { code: 'pending' }, nextStages: [{ code: 'in_progress' }, { code: 'awaiting_signature' }, { code: 'completed' }],
     });
 
+    // The lead reads every grade.
+    expect((await listing.listTasks(lead, 'lead', spaceId, {})).total).toBe(4);
+
     const forAdmin = await listing.listTasks(admin, 'administrator', spaceId, {});
     expect(forAdmin.items.map((item) => item.title)).toEqual(['Aberta vencida', 'Aberta futura 100%']);
 
-    // The expedition view hides the same processes and tells the lead where the delays are.
+    // The expedition view hides the same processes and shows where the delays are.
     const expeditionsForServer = await listing.listExpeditions(server, 'server', spaceId, {});
     expect(expeditionsForServer.items.map((item) => item.title)).toEqual(['Determinação aberta', 'Determinação sigilosa']);
-    const expeditionsForLead = await listing.listExpeditions(lead, 'lead', spaceId, {});
-    expect(expeditionsForLead).toMatchObject({ total: 1, visibleTotal: 1, quickCounts: { mine: 1, overdue: 1, pendingConfirmation: 0 } });
+    const expeditionsForLead = await listing.listExpeditions(colleague, 'server', spaceId, {});
+    expect(expeditionsForLead).toMatchObject({ total: 1, visibleTotal: 1, quickCounts: { mine: 0, overdue: 1, pendingConfirmation: 0 } });
     expect(expeditionsForLead.items[0]).toMatchObject({
       id: open.id, cnj: openCnj, origin: 'Audiência', priority: 'high', tasks: 2, completed: 0, overdue: 1, progress: 0, nextDueAt: past,
     });
-    expect(await listing.listExpeditions(lead, 'lead', spaceId, { q: 'sigilosa' })).toMatchObject({ total: 0, items: [] });
+    expect(await listing.listExpeditions(colleague, 'server', spaceId, { q: 'sigilosa' })).toMatchObject({ total: 0, items: [] });
     expect(await listing.listExpeditions(server, 'server', spaceId, { due: 'overdue', priority: 'low', sort: 'created' }))
       .toMatchObject({ total: 1, items: [{ title: 'Determinação sigilosa' }] });
-    expect((await listing.listTasks(lead, 'lead', spaceId, { dueFrom: '2020-01-10', dueTo: '2020-01-10' })).items.map((item) => item.title))
+    expect((await listing.listTasks(colleague, 'server', spaceId, { dueFrom: '2020-01-10', dueTo: '2020-01-10' })).items.map((item) => item.title))
       .toEqual(['Aberta vencida']);
     expect((await listing.listTasks(server, 'server', spaceId, { sort: 'due' })).items.map((item) => item.title).slice(0, 2))
       .toEqual(['Aberta vencida', 'Aberta futura 100%']);
     expect(forAdmin).toMatchObject({ total: 2, visibleTotal: 2 });
 
     for (const hidden of ['Sigilosa', secretCnj, secretCnj.replace(/\D/g, '')]) {
-      expect(await listing.listTasks(lead, 'lead', spaceId, { q: hidden })).toMatchObject({ total: 0, items: [], groups: [] });
+      expect(await listing.listTasks(colleague, 'server', spaceId, { q: hidden })).toMatchObject({ total: 0, items: [], groups: [] });
     }
-    expect((await listing.listTasks(lead, 'lead', spaceId, { q: openCnj })).total).toBe(2);
-    expect((await listing.listTasks(lead, 'lead', spaceId, { q: 'chefia sint' })).items[0]?.assignee)
+    expect((await listing.listTasks(colleague, 'server', spaceId, { q: openCnj })).total).toBe(2);
+    expect((await listing.listTasks(colleague, 'server', spaceId, { q: 'chefia sint' })).items[0]?.assignee)
       .toEqual({ subject: 'lead-synthetic', displayName: 'Chefia Sintética' });
     // Wildcards in the search are literal text.
-    expect((await listing.listTasks(lead, 'lead', spaceId, { q: '100%' })).total).toBe(1);
-    expect((await listing.listTasks(lead, 'lead', spaceId, { q: '_' })).total).toBe(0);
+    expect((await listing.listTasks(colleague, 'server', spaceId, { q: '100%' })).total).toBe(1);
+    expect((await listing.listTasks(colleague, 'server', spaceId, { q: '_' })).total).toBe(0);
 
-    const secondPage = await listing.listTasks(lead, 'lead', spaceId, { page: 2, pageSize: 2 });
+    const secondPage = await listing.listTasks(colleague, 'server', spaceId, { page: 2, pageSize: 2 });
     expect(secondPage.items.map((item) => item.title)).toEqual(['Avulsa reservada']);
     expect(secondPage.groups).toMatchObject([{ expeditionId: null, total: 1, overdue: 0 }]);
 
     await expeditions.transitionTask(server, 'server', spaceId, open.tasks.find((task) => task.title === 'Aberta vencida')!.id, 'completed');
-    const filtered = await listing.listTasks(lead, 'lead', spaceId, { stage: 'pending', priority: 'high' });
+    const filtered = await listing.listTasks(colleague, 'server', spaceId, { stage: 'pending', priority: 'high' });
     expect(filtered.groups).toMatchObject([{ total: 1, overdue: 0, progress: 50 }]);
-    expect((await listing.listTasks(lead, 'lead', spaceId, { mine: true })).total).toBe(1);
+    expect((await listing.listTasks(colleague, 'server', spaceId, { mine: true })).total).toBe(0);
 
     await expect(listing.listTasks(sessionFor('lead-synthetic', 'other-unit'), 'lead', spaceId, {}))
       .rejects.toBeInstanceOf(ListingWorkspaceNotFoundError);
@@ -879,16 +884,18 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     await expeditions.createStandaloneTask(server, 'server', spaceId, { processCnj: secretCnj, title: 'Auditada reservada', dueInDays: 1, assigneeSubject: 'server-synthetic' });
 
     const audit = new AuditTrailService(pool);
-    const found = await audit.search(lead, 'lead', spaceId, '');
+    const admin = sessionFor('admin-synthetic');
+    const found = await audit.search(admin, 'administrator', spaceId, '');
     expect(found.map((record) => record.title)).toEqual(['Determinação auditada']);
-    expect(await audit.search(lead, 'lead', spaceId, openCnj)).toHaveLength(1);
-    expect(await audit.search(lead, 'lead', spaceId, secretCnj)).toEqual([]);
+    expect(await audit.search(admin, 'administrator', spaceId, openCnj)).toHaveLength(1);
+    expect(await audit.search(admin, 'administrator', spaceId, secretCnj)).toEqual([]);
+    expect(await audit.search(lead, 'lead', spaceId, secretCnj)).toHaveLength(1);
     const detail = await audit.detail(lead, 'lead', spaceId, created.id);
     expect(detail.templateVersion).toMatchObject({ number: 1, tasks: [{ title: 'Minutar auditada', dueInDays: 4 }] });
     expect(detail.tasks[0]!.trail.map((entry) => [entry.mode, entry.assignee?.subject ?? null]))
       .toEqual([['open', null], ['self_claim', 'server-synthetic']]);
     const [secret] = await audit.search(server, 'server', spaceId, secretCnj);
-    await expect(audit.detail(lead, 'lead', spaceId, secret!.id)).rejects.toBeInstanceOf(AuditRecordNotFoundError);
+    await expect(audit.detail(admin, 'administrator', spaceId, secret!.id)).rejects.toBeInstanceOf(AuditRecordNotFoundError);
     await expect(audit.detail(sessionFor('lead-synthetic', 'other-unit'), 'lead', spaceId, created.id)).rejects.toBeInstanceOf(AuditRecordNotFoundError);
 
     const accesses = async () => Number((await pool.execute<RowDataPacket[]>(`SELECT COUNT(*) AS total FROM law_audit_events
@@ -980,16 +987,15 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     const expeditions = new ExpeditionService(pool);
     const signatures = new SignatureService(pool);
     await expeditions.initializeCatalog(lead, spaceId);
-    const register = async (sequence: string, confidentialityLevel: 0 | 1) => {
+    const register = async (sequence: string) => {
       const processCnj = syntheticCnj(sequence);
-      await new ProcessService(pool).createOrReuse(lead, 'lead', { cnj: processCnj, defendantName: 'Réu sintético da assinatura', confidentialityLevel });
+      await new ProcessService(pool).createOrReuse(lead, 'lead', { cnj: processCnj, defendantName: 'Réu sintético da assinatura', confidentialityLevel: 0 });
       return expeditions.create(lead, 'lead', spaceId, {
         processCnj, origin: 'Audiência', priority: 'medium', determinationTitle: 'Ofício a assinar',
         tasks: [{ title: 'Minutar ofício', dueAt: '2099-01-10T12:00:00.000Z', allocation: 'self_claim' }],
       });
     };
-    const open = await register('9810001', 0);
-    const restricted = await register('9810002', 1);
+    const open = await register('9810001');
     const taskId = open.tasks[0]!.id;
     const request = (id: string, choice?: { signerSubject?: string; systemName?: string }) =>
       expeditions.transitionTask(server, 'server', spaceId, id, 'awaiting_signature', true, choice);
@@ -1010,7 +1016,6 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     await expect(signatures.saveSettings(lead, spaceId, { signerSubject: 'server-synthetic', systemName: null }))
       .rejects.toBeInstanceOf(SignerNotFoundError);
     await signatures.saveSettings(lead, spaceId, { signerSubject: judge.subject, systemName: 'Sistema externo sintético' });
-    await expect(request(restricted.tasks[0]!.id)).rejects.toBeInstanceOf(SignerWithoutAccessError);
 
     await request(taskId);
     expect((await expeditions.get(server, 'server', spaceId, open.id))!)
@@ -1044,7 +1049,7 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
 
     // Notices follow the current state and each user marks their own.
     const notifications = new NotificationService(pool);
-    const another = await register('9810004', 0);
+    const another = await register('9810004');
     await request(another.tasks[0]!.id);
     const mine = await notifications.list(server, 'server', spaceId, false);
     expect(mine.items.map((item) => item.type)).toContain('assignment');
@@ -1062,14 +1067,14 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     expect((await notifications.list(server, 'server', spaceId, false)).unread).toBe(mine.unread);
     const [stored] = await pool.execute<RowDataPacket[]>(`SELECT notification_key FROM law_notification_reads WHERE space_id = ?`, [spaceId]);
     expect(stored).toHaveLength(1);
-    // A process that becomes secret disappears from the notices of whoever may not read it.
-    await pool.execute(`UPDATE law_processes SET confidentiality_level = 1 WHERE process_id = ?`, [another.processId]);
-    expect(await notifications.list(judge, 'judge', spaceId, false)).toEqual({ items: [], unread: 0 });
-    expect(await messages.preview(judge, 'judge', spaceId, false)).toEqual({ sendingEnabled: false, email: null, messages: [] });
-    await expeditions.cancel(server, 'server', spaceId, another.tasks[0]!.id, 'Determinação revogada', false);
+    // A process that becomes secret disappears from the notices of whoever may not read it, never from the magistrate's.
+    await pool.execute(`UPDATE law_processes SET confidentiality_level = 3 WHERE process_id = ?`, [another.processId]);
+    expect((await notifications.list(server, 'server', spaceId, false)).items.map((item) => item.workItemId)).not.toContain(another.tasks[0]!.id);
+    expect((await notifications.list(judge, 'judge', spaceId, false)).items).toMatchObject([{ type: 'signature', workItemId: another.tasks[0]!.id }]);
+    await expeditions.cancel(lead, 'lead', spaceId, another.tasks[0]!.id, 'Determinação revogada', false);
 
     // Cancelling a task that waits for a signature withdraws the request.
-    const cancelled = await register('9810003', 0);
+    const cancelled = await register('9810003');
     await request(cancelled.tasks[0]!.id);
     await expeditions.cancel(server, 'server', spaceId, cancelled.tasks[0]!.id, 'Determinação revogada', false);
     expect(await signatures.pending(judge, 'judge', spaceId)).toEqual([]);
