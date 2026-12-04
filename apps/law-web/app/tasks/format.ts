@@ -10,6 +10,7 @@ import type {
 export type TaskFilters = {
   q: string;
   mine: boolean;
+  pending: boolean;
   due: '' | 'overdue' | 'today';
   type: string;
   stage: string;
@@ -17,7 +18,7 @@ export type TaskFilters = {
   priority: '' | ExpeditionPriority;
 };
 
-export const emptyFilters: TaskFilters = { q: '', mine: false, due: '', type: '', stage: '', assignee: '', priority: '' };
+export const emptyFilters: TaskFilters = { q: '', mine: false, pending: false, due: '', type: '', stage: '', assignee: '', priority: '' };
 
 export function taskQuery(filters: TaskFilters, page: number, pageSize: number): string {
   const params = new URLSearchParams();

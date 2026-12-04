@@ -31,7 +31,7 @@ export const lawExpeditionRegistrationSchema = {
     priority: { type: 'string', enum: EXPEDITION_PRIORITIES },
     determinationTitle: { type: 'string', minLength: 1, maxLength: 500 },
     tasks: { type: 'array', minItems: 1, maxItems: 100, items: {
-      type: 'object', additionalProperties: false, required: ['title', 'assigneeSubject', 'dueAt'], properties: {
+      type: 'object', additionalProperties: false, required: ['title', 'dueAt'], properties: {
         title: { type: 'string', minLength: 1, maxLength: 500 },
         assigneeSubject: { type: 'string', minLength: 1, maxLength: 255 },
         dueAt: { type: 'string', format: 'date-time' },
@@ -101,7 +101,7 @@ export const lawExpeditionTemplateSchema = {
 
 export const lawStandaloneTaskRegistrationSchema = {
   type: 'object', additionalProperties: false,
-  required: ['processCnj', 'title', 'assigneeSubject', 'dueAt'],
+  required: ['processCnj', 'title', 'dueAt'],
   properties: {
     processCnj: { type: 'string', minLength: 20, maxLength: 25, pattern: cnjInputPattern },
     title: { type: 'string', minLength: 1, maxLength: 500 },
@@ -523,6 +523,7 @@ export const lawTaskListQuerySchema = {
   properties: {
     q: { type: 'string', maxLength: 100 },
     mine: { type: 'boolean' },
+    pending: { type: 'boolean' },
     due: { type: 'string', enum: ['overdue', 'today'] },
     type: { type: 'string', minLength: 1, maxLength: 80 },
     stage: { type: 'string', minLength: 1, maxLength: 80 },

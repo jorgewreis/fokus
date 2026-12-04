@@ -35,6 +35,8 @@ type ExpeditionItemRow = RowDataPacket & {
   priority: ExpeditionPriority; confidentialityLevel: number; createdAt: Date | string;
 };
 
+type Allocation = { subject: string; origin: 'manual' | 'rule' };
+
 export class ExpeditionWorkspaceNotFoundError extends Error {}
 export class ExpeditionCatalogConflictError extends Error {}
 export class ExpeditionProcessNotFoundError extends Error {}
@@ -184,14 +186,9 @@ export class ExpeditionService {
       const determinationRule = ruleFor(determinationType.id); const taskRule = ruleFor(taskType.id);
       if (!determinationRule || !taskRule) throw new ExpeditionCatalogConflictError();
 
-      const assignees = [...new Set(input.tasks.map((task) => task.assigneeSubject))];
-      for (const subject of assignees) {
-        const [rows] = await connection.execute<RowDataPacket[]>(`SELECT a.issuer FROM law_user_unit_assignments AS a
-          JOIN law_user_unit_roles AS r ON r.issuer = a.issuer AND r.subject = a.subject
-            AND r.organization_id = a.organization_id AND r.unit_id = a.unit_id AND r.status = 'active'
-          WHERE a.issuer = ? AND a.subject = ? AND a.organization_id = ? AND a.unit_id = ? AND a.status = 'active' LIMIT 1`,
-        [session.issuer, subject, session.tenant.organizationId, session.tenant.unitId]);
-        if (!rows.length) throw new ExpeditionAssigneeNotFoundError();
+      const allocations: Allocation[] = [];
+      for (const task of input.tasks) {
+        allocations.push(await this.allocate(connection, session, spaceId, taskType.id, task.assigneeSubject));
       }
 
       const determinationId = randomUUID();
@@ -211,14 +208,15 @@ export class ExpeditionService {
         expeditionId, expeditionType.id, determinationRule, input.determinationTitle, process.confidentialityLevel,
       ]);
       const taskIds: string[] = [];
-      for (const task of input.tasks) {
+      for (const [index, task] of input.tasks.entries()) {
         const id = randomUUID(); taskIds.push(id);
+        const allocation = allocations[index]!;
         await connection.execute(`INSERT INTO law_work_items
           (organization_id, unit_id, space_id, work_item_id, item_type_id, workflow_id, state_id, parent_item_id, parent_item_type_id,
-           hierarchy_rule_id, title, confidentiality_level, assignee_issuer, assignee_subject, due_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [
+           hierarchy_rule_id, title, confidentiality_level, assignee_issuer, assignee_subject, assignment_origin, assignment_pending, due_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [
           ...itemBase, id, taskType.id, taskType.workflowId, pending.id, expeditionId, expeditionType.id, taskRule, task.title,
-          process.confidentialityLevel, session.issuer, task.assigneeSubject, new Date(task.dueAt),
+          process.confidentialityLevel, session.issuer, allocation.subject, allocation.origin, allocation.origin === 'rule', new Date(task.dueAt),
         ]);
         const sourceTask = source?.tasks[taskIds.length - 1];
         if (source && sourceTask) await connection.execute(`INSERT INTO law_expedition_task_snapshots
@@ -229,6 +227,7 @@ export class ExpeditionService {
       }
       await this.audit(connection, session, 'work.expedition.created', 'work_item', expeditionId, {
         processId: process.processId, origin: input.origin, priority: input.priority, determinationId, taskIds,
+        allocations: allocations.map((allocation, index) => ({ taskId: taskIds[index], assigneeSubject: allocation.subject, origin: allocation.origin })),
         ...(source ? { templateId: source.templateId, templateVersion: source.version } : {}),
       });
       await connection.commit();
@@ -357,7 +356,9 @@ export class ExpeditionService {
 
   async createFromTemplate(session: LawSession, role: LawRole, spaceId: string, input: {
     processCnj: string; origin: string; priority: ExpeditionPriority; determinationTitle: string;
-    templateId: string; startAt: string; assigneeSubjects: readonly string[];
+    templateId: string; startAt: string;
+    /** One entry per template task; null leaves the task to the allocation rule of its type. */
+    assigneeSubjects: readonly (string | null)[];
   }): Promise<LawExpedition> {
     if (!Number.isFinite(Date.parse(input.startAt))) throw new TypeError('Invalid expedition start date.');
     const template = await this.getTemplate(session, spaceId, input.templateId);
@@ -366,7 +367,7 @@ export class ExpeditionService {
     if (!version || input.assigneeSubjects.length !== version.tasks.length) throw new TypeError('Invalid template assignments.');
     const start = new Date(input.startAt);
     const tasks = version.tasks.map((task, index) => ({
-      title: task.title, assigneeSubject: input.assigneeSubjects[index]!,
+      title: task.title, assigneeSubject: input.assigneeSubjects[index] ?? undefined,
       dueAt: new Date(start.getTime() + task.dueInDays * 86_400_000).toISOString(),
     }));
     return this.create(session, role, spaceId, {
@@ -388,6 +389,7 @@ export class ExpeditionService {
     const process = processes[0];
     if (!process || !canReadProcess(process, session, role)) throw new ExpeditionProcessNotFoundError();
     const id = randomUUID();
+    let assigneeSubject = '';
     const connection = await this.pool.getConnection();
     try {
       await connection.beginTransaction();
@@ -403,26 +405,24 @@ export class ExpeditionService {
         FROM law_workflow_states WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND workflow_id = ? AND code = 'pending' LIMIT 1`,
       [session.tenant.organizationId, session.tenant.unitId, spaceId, type.workflowId]);
       if (!stage[0]) throw new ExpeditionCatalogConflictError();
-      const [assignee] = await connection.execute<RowDataPacket[]>(`SELECT a.subject FROM law_user_unit_assignments AS a
-        JOIN law_user_unit_roles AS r ON r.issuer = a.issuer AND r.subject = a.subject AND r.organization_id = a.organization_id
-          AND r.unit_id = a.unit_id AND r.status = 'active'
-        WHERE a.issuer = ? AND a.subject = ? AND a.organization_id = ? AND a.unit_id = ? AND a.status = 'active' LIMIT 1`,
-      [session.issuer, input.assigneeSubject, session.tenant.organizationId, session.tenant.unitId]);
-      if (!assignee.length) throw new ExpeditionAssigneeNotFoundError();
+      const allocation = await this.allocate(connection, session, spaceId, type.id, input.assigneeSubject);
       await connection.execute(`INSERT INTO law_work_items
         (organization_id, unit_id, space_id, work_item_id, item_type_id, workflow_id, state_id, title, process_id,
-         origin, priority, confidentiality_level, assignee_issuer, assignee_subject, due_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '', 'medium', ?, ?, ?, ?)`, [
+         origin, priority, confidentiality_level, assignee_issuer, assignee_subject, assignment_origin, assignment_pending, due_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '', 'medium', ?, ?, ?, ?, ?, ?)`, [
         session.tenant.organizationId, session.tenant.unitId, spaceId, id, type.id, type.workflowId, stage[0].id,
-        input.title, process.processId, process.confidentialityLevel, session.issuer, input.assigneeSubject, new Date(input.dueAt),
+        input.title, process.processId, process.confidentialityLevel, session.issuer, allocation.subject,
+        allocation.origin, allocation.origin === 'rule', new Date(input.dueAt),
       ]);
       await this.audit(connection, session, 'work.task.created_standalone', 'work_item', id,
-        { processId: process.processId, expeditionId: null, dueAt: new Date(input.dueAt).toISOString() });
+        { processId: process.processId, expeditionId: null, dueAt: new Date(input.dueAt).toISOString(),
+          assigneeSubject: allocation.subject, allocationOrigin: allocation.origin });
       await connection.commit();
+      assigneeSubject = allocation.subject;
     } catch (error) { await connection.rollback(); throw error; }
     finally { connection.release(); }
     return { id, expeditionId: null, processId: process.processId, title: input.title, stage: 'pending',
-      assigneeSubject: input.assigneeSubject, dueAt: new Date(input.dueAt).toISOString() };
+      assigneeSubject, dueAt: new Date(input.dueAt).toISOString() };
   }
 
   async migrateExpedition(session: LawSession, role: LawRole, spaceId: string, expeditionId: string, templateId: string): Promise<void> {
@@ -765,6 +765,30 @@ export class ExpeditionService {
     }
   }
 
+  /**
+   * A named person is a manual allocation. Without one, the task type's rule names its default
+   * assignee, and that indication waits for the lead's confirmation.
+   */
+  private async allocate(connection: PoolConnection, session: LawSession, spaceId: string, taskTypeId: string,
+    requested: string | undefined): Promise<Allocation> {
+    const { organizationId, unitId } = session.tenant;
+    let subject = requested;
+    if (!subject) {
+      const [types] = await connection.execute<Array<RowDataPacket & { subject: string | null }>>(`SELECT default_assignee_subject AS subject
+        FROM law_work_item_types WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND item_type_id = ?
+          AND default_assignee_issuer = ? LIMIT 1`, [organizationId, unitId, spaceId, taskTypeId, session.issuer]);
+      subject = types[0]?.subject ?? undefined;
+    }
+    if (!subject) throw new ExpeditionAssigneeNotFoundError();
+    const [members] = await connection.execute<RowDataPacket[]>(`SELECT a.subject FROM law_user_unit_assignments AS a
+      JOIN law_user_unit_roles AS r ON r.issuer = a.issuer AND r.subject = a.subject
+        AND r.organization_id = a.organization_id AND r.unit_id = a.unit_id AND r.status = 'active'
+      WHERE a.issuer = ? AND a.subject = ? AND a.organization_id = ? AND a.unit_id = ? AND a.status = 'active' LIMIT 1`,
+    [session.issuer, subject, organizationId, unitId]);
+    if (!members.length) throw new ExpeditionAssigneeNotFoundError();
+    return { subject, origin: requested ? 'manual' : 'rule' };
+  }
+
   private async insertTaskSnapshot(connection: PoolConnection, session: LawSession, spaceId: string, expeditionId: string,
     taskId: string, templateId: string, version: number, position: number, title: string, dueInDays: number, dueAt: Date): Promise<void> {
     await connection.execute(`INSERT INTO law_expedition_task_snapshots
@@ -856,7 +880,7 @@ export function registerExpeditionRoutes(app: FastifyInstance, pool: Pool): void
   });
   app.post<{ Params: { spaceId: string }; Body: {
     processCnj: string; origin: string; priority: ExpeditionPriority; determinationTitle: string;
-    templateId: string; startAt: string; assigneeSubjects: readonly string[];
+    templateId: string; startAt: string; assigneeSubjects: readonly (string | null)[];
   } }>('/workspaces/:spaceId/expeditions/from-template', {
     schema: { params, body: { type: 'object', additionalProperties: false,
       required: ['processCnj', 'origin', 'priority', 'determinationTitle', 'templateId', 'startAt', 'assigneeSubjects'], properties: {
@@ -864,7 +888,7 @@ export function registerExpeditionRoutes(app: FastifyInstance, pool: Pool): void
         priority: { type: 'string', enum: ['low', 'medium', 'high', 'urgent', 'critical'] },
         determinationTitle: { type: 'string', minLength: 1, maxLength: 500 }, templateId: { type: 'string', format: 'uuid' },
         startAt: { type: 'string', format: 'date-time' }, assigneeSubjects: { type: 'array', minItems: 1, maxItems: 100,
-          items: { type: 'string', minLength: 1, maxLength: 255 } },
+          items: { type: ['string', 'null'], minLength: 1, maxLength: 255 } },
       } } },
   }, async (request, reply) => {
     const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;

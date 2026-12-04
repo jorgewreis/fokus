@@ -183,6 +183,9 @@ function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps)
           Vencidas {list && <b className="task-due--overdue">{list.quickCounts.overdue}</b>}
         </button>
         <button type="button" className="task-chip" aria-pressed={filters.due === 'today'} onClick={() => change({ due: filters.due === 'today' ? '' : 'today' })}>Vencendo hoje</button>
+        <button type="button" className="task-chip" aria-pressed={filters.pending} onClick={() => change({ pending: !filters.pending })}>
+          Aguardando confirmação {list && <b>{list.quickCounts.pendingConfirmation}</b>}
+        </button>
         <button type="button" className="task-chip" aria-expanded={filtersOpen} aria-controls="task-filters" onClick={() => setFiltersOpen((value) => !value)}>Filtros</button>
         {filtering && <Button appearance="subtle" onClick={clearFilters}>Limpar filtros</Button>}
         <span className="tasks-toolbar__view">

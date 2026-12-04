@@ -43,7 +43,12 @@ const columns = helper.columns([
   helper.display({ id: 'stage', cell: ({ row }) => <WorkStatusBadge name={row.original.stage.name} category={row.original.stage.category} /> }),
   helper.display({
     id: 'assignee',
-    cell: ({ row }) => <span className="task-muted">{row.original.assignee ? personName(row.original.assignee) : 'Sem responsável'}</span>,
+    cell: ({ row }) => (
+      <span className="task-assignee">
+        <span className="task-muted">{row.original.assignee ? personName(row.original.assignee) : 'Sem responsável'}</span>
+        {row.original.assignmentPending && <span className="task-pending">Aguardando confirmação</span>}
+      </span>
+    ),
   }),
   helper.display({
     id: 'due',

@@ -73,6 +73,13 @@ export function BulkBar({
     return null;
   });
 
+  const awaiting = rows.filter((row) => row.assignmentPending);
+  const confirmPending = () => run(async (row) => {
+    if (!row.assignmentPending || !row.assignee) return 'não aguarda confirmação';
+    await lawSend('PATCH', `/work-items/${encodeURIComponent(row.id)}/assignment`, { assigneeSubject: row.assignee.subject, confirm: true });
+    return null;
+  });
+
   const moveStage = () => run(async (row) => {
     if (!row.nextStages.some((next) => next.code === chosenStage)) return INVALID_MOVE;
     await lawSend('PATCH', `/workspaces/${encodeURIComponent(spaceId)}/work-items/${encodeURIComponent(row.id)}/stage`, { stage: chosenStage });
@@ -91,6 +98,9 @@ export function BulkBar({
           {canConfirm && <Checkbox label="Confirmar atribuição" isChecked={confirm} onChange={() => setConfirm((value) => !value)} isDisabled={busy} />}
           <Button onClick={assign} isDisabled={busy || !assignee}>Atribuir responsável</Button>
         </div>
+      )}
+      {members && canConfirm && awaiting.length > 0 && (
+        <Button onClick={confirmPending} isDisabled={busy}>Confirmar indicação ({awaiting.length})</Button>
       )}
       {canMove && (
         <div className="task-bulk__action">
