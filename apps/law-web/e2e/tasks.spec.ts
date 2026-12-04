@@ -193,3 +193,21 @@ test('locks the selection and the query while a batch runs and until the rows ar
   await expect(page.getByRole('searchbox')).toBeEnabled();
 });
 
+test('does not bring a selection back when the user returns to a previous query', async ({ page }) => {
+  await mockApi(page, signedIn);
+  await page.goto('/tasks');
+  const checkbox = page.getByRole('checkbox', { name: 'Selecionar Certidão avulsa' });
+  const mine = page.getByRole('button', { name: 'Minhas' });
+  await checkbox.check({ force: true });
+  await expect(page.getByRole('region', { name: 'Ações em lote' })).toBeVisible();
+
+  await mine.click();
+  await expect(mine).toHaveAttribute('aria-pressed', 'true');
+  await expect(checkbox).not.toBeChecked();
+  await mine.click();
+  await expect(mine).toHaveAttribute('aria-pressed', 'false');
+
+  await expect(checkbox).not.toBeChecked();
+  await expect(page.getByRole('region', { name: 'Ações em lote' })).toHaveCount(0);
+});
+

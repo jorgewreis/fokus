@@ -31,6 +31,8 @@ type Allowed = (permission: string) => boolean;
 
 const SEARCH_DELAY_MS = 300;
 
+const noChoices = (query: string): Choices => ({ query, selection: {}, groups: {} });
+
 function Notice({ title, children, alert }: { title: string; children?: ReactNode; alert?: boolean }) {
   return <section className="route-state fs-card" role={alert ? 'alert' : 'status'}><h2>{title}</h2>{children}</section>;
 }
@@ -117,9 +119,11 @@ function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps)
   const [report, setReport] = useState<BulkReport | null>(null);
   const query = taskQuery(filters, page, LAW_TASK_LIST_DEFAULT_PAGE_SIZE);
   const { list, error, changed, pending, refreshing, reload } = useTaskList(`${base}/tasks?${query}`);
-  // Selection and opened groups belong to one query: a new filter or page starts clean.
-  const [stored, setStored] = useState<Choices>({ query, selection: {}, groups: {} });
-  const choices = stored.query === query ? stored : { query, selection: {}, groups: {} };
+  // Selection and opened groups belong to one query: a new filter or page starts clean, and going
+  // back to a previous one does not bring its selection back.
+  const [stored, setStored] = useState<Choices>(() => noChoices(query));
+  const choices = stored.query === query ? stored : noChoices(query);
+  if (stored !== choices) setStored(choices);
   const canAssign = allowed('work.assign');
 
   useEffect(() => {
