@@ -4,7 +4,10 @@ import type { Pool, RowDataPacket } from 'mysql2/promise';
 import { AuthorizationDeniedError, AuthorizationService } from '../src/authorization.js';
 import { createLawDatabase } from '../src/database.js';
 import { ProcessNotFoundError, ProcessService } from '../src/processes.js';
-import { TaskCatalogAlreadyInitializedError, TaskCatalogService, WorkSpaceNotFoundError } from '../src/task-catalog.js';
+import {
+  InvalidDefaultAssigneeError, TaskCatalogAlreadyInitializedError, TaskCatalogService, TaskTypeNotFoundError,
+  WorkSpaceNotFoundError,
+} from '../src/task-catalog.js';
 
 const integration = process.env.LAW_MYSQL_INTEGRATION === '1' ? describe : describe.skip;
 const issuer = 'https://cloud.synthetic.test';
@@ -154,7 +157,21 @@ integration('isolated MySQL security regression checks', () => {
     await catalog.initialize(lead, spaceId);
     const result = await catalog.read(lead, spaceId);
     expect(result.workflow?.stages.map((stage) => stage.code)).toEqual(['pending', 'in_progress', 'completed', 'cancelled']);
-    expect(result.taskTypes).toMatchObject([{ code: 'task', defaultAssignmentMode: 'rule' }]);
+    expect(result.taskTypes).toMatchObject([{ code: 'task', defaultAssignmentMode: 'rule', defaultAssigneeSubject: null }]);
+    const typeId = result.taskTypes[0]!.id;
+    await catalog.setDefaultAssignee(lead, spaceId, typeId, 'server-synthetic');
+    expect((await catalog.read(lead, spaceId)).taskTypes[0]?.defaultAssigneeSubject).toBe('server-synthetic');
+    await expect(catalog.setDefaultAssignee(lead, spaceId, typeId, 'outsider-synthetic'))
+      .rejects.toBeInstanceOf(InvalidDefaultAssigneeError);
+    await expect(catalog.setDefaultAssignee(sessionFor('lead-synthetic', 'other-unit'), spaceId, typeId, null))
+      .rejects.toBeInstanceOf(TaskTypeNotFoundError);
+    const setStatus = (status: string) => pool.execute(`UPDATE law_user_unit_roles SET status = ?
+      WHERE subject = 'server-synthetic' AND organization_id = 'synthetic-org' AND unit_id = 'synthetic-unit'`, [status]);
+    await setStatus('suspended');
+    expect((await catalog.read(lead, spaceId)).taskTypes[0]?.defaultAssigneeSubject).toBeNull();
+    await setStatus('active');
+    await catalog.setDefaultAssignee(lead, spaceId, typeId, null);
+    expect((await catalog.read(lead, spaceId)).taskTypes[0]?.defaultAssigneeSubject).toBeNull();
     await expect(catalog.initialize(lead, spaceId)).rejects.toBeInstanceOf(TaskCatalogAlreadyInitializedError);
     await expect(catalog.read(sessionFor('lead-synthetic', 'other-unit'), spaceId)).rejects.toBeInstanceOf(WorkSpaceNotFoundError);
   });

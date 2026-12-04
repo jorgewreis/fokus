@@ -75,7 +75,8 @@ export const lawProcessSchema = {
 export const lawTaskTypeSchema = {
   type: 'object',
   additionalProperties: false,
-  required: ['organizationId', 'unitId', 'spaceId', 'id', 'code', 'name', 'workflowId', 'defaultAssignmentMode'],
+  required: ['organizationId', 'unitId', 'spaceId', 'id', 'code', 'name', 'workflowId', 'defaultAssignmentMode',
+    'defaultAssigneeSubject'],
   properties: {
     organizationId: { type: 'string', minLength: 1, maxLength: 64 },
     unitId: { type: 'string', minLength: 1, maxLength: 64 },
@@ -85,6 +86,16 @@ export const lawTaskTypeSchema = {
     name: { type: 'string', minLength: 1, maxLength: 120 },
     workflowId: { type: 'string', minLength: 1, maxLength: 64 },
     defaultAssignmentMode: { type: 'string', enum: TASK_ASSIGNMENT_MODES },
+    defaultAssigneeSubject: { type: ['string', 'null'], minLength: 1, maxLength: 255 },
+  },
+};
+
+export const lawTaskTypeDefaultAssigneeSchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['assigneeSubject'],
+  properties: {
+    assigneeSubject: { type: ['string', 'null'], minLength: 1, maxLength: 255 },
   },
 };
 

@@ -44,3 +44,15 @@ the new default catalog:
 
 The preset is greenfield and synthetic. It is separate from any catalog in the
 current Vara system. Screens for later configuration remain in REI-516.
+
+## Default assignee (REI-515)
+
+Each task type may name one default assignee, used by the `rule` allocation
+mode. `PUT /workspaces/:spaceId/task-types/:typeId/default-assignee` with
+`{ "assigneeSubject": "..." }` or `null` is restricted to the catalog
+management permission (lead and administrator). The person must have an active
+assignment and profile in the session unit, and every change is audited. The
+catalog read returns `defaultAssigneeSubject`, which is `null` when none is
+defined or the person is no longer active. The initial load defines nobody.
+Allocating tasks with this value belongs to the allocation engine (REI-549).
+
