@@ -225,4 +225,58 @@ integration('isolated MySQL security regression checks', () => {
     expect((await service.get(lead, 'lead', spaceId, expedition.id))?.tasks[0]?.assigneeSubject).toBe('lead-synthetic');
     await setLevel(3);
   });
+
+  it('publishes immutable template versions, snapshots expeditions, migrates explicitly, and creates standalone tasks', async () => {
+    const spaceId = 'versioned-template-synthetic';
+    await pool.execute(`INSERT INTO law_work_spaces (organization_id, unit_id, space_id, code, name, status)
+      VALUES (?, ?, ?, ?, ?, 'active')`, ['synthetic-org', 'synthetic-unit', spaceId, 'versioned-template', 'Versioned Template']);
+    const service = new ExpeditionService(pool);
+    const server = sessionFor('server-synthetic');
+    await service.initializeCatalog(server, spaceId);
+    const templateV1 = await service.createTemplate(server, spaceId, {
+      name: 'Intimação de testemunha', tasks: [{ title: 'Preparar intimação', dueInDays: 3 }],
+    });
+    expect(templateV1).toMatchObject({ currentVersion: 1, versions: [{ number: 1, tasks: [{ dueInDays: 3 }] }] });
+    const expedition = await service.createFromTemplate(server, 'server', spaceId, {
+      processCnj: '0000832-36.1997.8.19.0001', origin: 'Audiência', priority: 'medium',
+      determinationTitle: 'Cumprir determinação', templateId: templateV1.id,
+      startAt: '2027-01-01T12:00:00.000Z', assigneeSubjects: ['server-synthetic'],
+    });
+    expect(expedition.tasks[0]?.dueAt).toBe('2027-01-04T12:00:00.000Z');
+    const [root] = await pool.execute<Array<RowDataPacket & { source_template_id: string; source_template_version: number }>>(`SELECT
+      source_template_id, source_template_version FROM law_work_items WHERE organization_id = ? AND unit_id = ? AND work_item_id = ?`,
+    ['synthetic-org', 'synthetic-unit', expedition.id]);
+    expect(root[0]).toMatchObject({ source_template_id: templateV1.id, source_template_version: 1 });
+    await service.transitionTask(server, 'server', spaceId, expedition.tasks[0]!.id, 'in_progress');
+    await service.transitionTask(server, 'server', spaceId, expedition.tasks[0]!.id, 'completed');
+    const templateV2 = await service.publishTemplateVersion(server, spaceId, templateV1.id, [
+      { title: 'Preparar intimação revisada', dueInDays: 5 }, { title: 'Confirmar recebimento', dueInDays: 8 },
+    ]);
+    expect(templateV2).toMatchObject({ currentVersion: 2, versions: [
+      { number: 1, tasks: [{ title: 'Preparar intimação', dueInDays: 3 }] },
+      { number: 2, tasks: [{ title: 'Preparar intimação revisada' }, { title: 'Confirmar recebimento' }] },
+    ] });
+    await service.migrateExpedition(server, 'server', spaceId, expedition.id, templateV1.id);
+    const afterMigration = await service.get(server, 'server', spaceId, expedition.id);
+    expect(afterMigration?.tasks).toHaveLength(2);
+    expect(afterMigration?.tasks[0]?.stage).toBe('completed');
+    expect(afterMigration?.tasks[0]?.title).toBe('Preparar intimação');
+    expect(afterMigration?.tasks[1]).toMatchObject({ title: 'Confirmar recebimento', stage: 'pending' });
+    const [snapshots] = await pool.execute<Array<RowDataPacket & { template_version_number: number; due_in_days: number }>>(`SELECT
+      template_version_number, due_in_days FROM law_expedition_task_snapshots WHERE organization_id = ? AND unit_id = ? AND expedition_id = ?
+      ORDER BY template_version_number, template_position`, ['synthetic-org', 'synthetic-unit', expedition.id]);
+    expect(snapshots.map((snapshot) => Number(snapshot.template_version_number))).toEqual([1, 2, 2]);
+
+    const standalone = await service.createStandaloneTask(server, 'server', spaceId, {
+      processCnj: '0000832-36.1997.8.19.0001', title: 'Tarefa avulsa', assigneeSubject: 'server-synthetic', dueAt: '2027-02-01T12:00:00.000Z',
+    });
+    expect(standalone).toMatchObject({ expeditionId: null, title: 'Tarefa avulsa', stage: 'pending' });
+    const [row] = await pool.execute<Array<RowDataPacket & { parent_item_id: string | null }>>(`SELECT parent_item_id FROM law_work_items
+      WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND work_item_id = ?`,
+    ['synthetic-org', 'synthetic-unit', spaceId, standalone.id]);
+    expect(row[0]?.parent_item_id).toBeNull();
+
+    await expect(service.archiveOrDeleteTemplate(server, spaceId, templateV1.id, true)).rejects.toMatchObject({ name: 'ExpeditionTemplateInUseError' });
+    expect((await service.getTemplate(server, spaceId, templateV1.id))?.status).toBe('archived');
+  });
 });
