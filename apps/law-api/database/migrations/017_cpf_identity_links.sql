@@ -1,5 +1,5 @@
 -- CPF is the canonical human identifier for a Law user. Keep only a keyed
--- HMAC and the last four digits; never persist the complete CPF in Law.
+-- HMAC and the last four digits and never persist the complete CPF in Law.
 CREATE TABLE IF NOT EXISTS law_user_identity_links (
   issuer VARCHAR(255) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   subject VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
