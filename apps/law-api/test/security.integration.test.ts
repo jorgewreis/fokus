@@ -5,6 +5,7 @@ import { AuthorizationDeniedError, AuthorizationService, WorkItemNotFoundError }
 import { createLawDatabase } from '../src/database.js';
 import { ProcessNotFoundError, ProcessService } from '../src/processes.js';
 import { MysqlLawProfileStore } from '../src/tenancy.js';
+import { ListingWorkspaceNotFoundError, WorkListingService } from '../src/work-listing.js';
 import {
   InvalidDefaultAssigneeError, TaskCatalogAlreadyInitializedError, TaskCatalogService, TaskTypeNotFoundError,
   WorkSpaceNotFoundError,
@@ -347,5 +348,108 @@ integration('isolated MySQL security regression checks', () => {
       FROM law_work_item_stage_history WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND work_item_id IN (?, ?)
       GROUP BY work_item_id`, ['synthetic-org', 'synthetic-unit', spaceId, expedition.id, expedition.determination.id]);
     expect(history.map((row) => Number(row.count))).toEqual([2, 2]);
+  });
+
+  it('lists tasks without leaking hidden ones into rows, search, totals, counters, progress or pages', async () => {
+    const spaceId = 'task-listing-synthetic';
+    await pool.execute(`INSERT INTO law_work_spaces (organization_id, unit_id, space_id, code, name, status)
+      VALUES (?, ?, ?, ?, ?, 'active')`, ['synthetic-org', 'synthetic-unit', spaceId, 'task-listing', 'Task Listing']);
+    await pool.execute(`INSERT INTO law_user_unit_assignments (issuer, subject, organization_id, unit_id, status)
+      VALUES (?, 'admin-synthetic', 'synthetic-org', 'synthetic-unit', 'active')`, [issuer]);
+    await pool.execute(`INSERT INTO law_user_unit_roles (issuer, subject, organization_id, unit_id, role_code, status)
+      VALUES (?, 'admin-synthetic', 'synthetic-org', 'synthetic-unit', 'administrator', 'active')`, [issuer]);
+    const server = sessionFor('server-synthetic');
+    const lead = sessionFor('lead-synthetic');
+    const admin = sessionFor('admin-synthetic');
+    const processes = new ProcessService(pool);
+    const syntheticCnj = (sequence: string) => {
+      const check = String(98n - (BigInt(`${sequence}2026805000100`) % 97n)).padStart(2, '0');
+      return `${sequence}-${check}.2026.8.05.0001`;
+    };
+    const [openCnj, reservedCnj, secretCnj] = ['9000001', '9000002', '9000003'].map(syntheticCnj) as [string, string, string];
+    for (const [cnj, level] of [[openCnj, 0], [reservedCnj, 1], [secretCnj, 3]] as const) {
+      await processes.createOrReuse(server, 'server', {
+        cnj, defendantName: 'Réu sintético da listagem', confidentialityLevel: level, legalPriorities: level === 0 ? ['elderly'] : [],
+      });
+    }
+    const expeditions = new ExpeditionService(pool);
+    await expeditions.initializeCatalog(server, spaceId);
+    const past = '2020-01-10T12:00:00.000Z';
+    const future = '2099-01-10T12:00:00.000Z';
+    const open = await expeditions.create(server, 'server', spaceId, {
+      processCnj: openCnj, origin: 'Audiência', priority: 'high', determinationTitle: 'Determinação aberta',
+      tasks: [
+        { title: 'Aberta vencida', assigneeSubject: 'server-synthetic', dueAt: past },
+        { title: 'Aberta futura 100%', assigneeSubject: 'lead-synthetic', dueAt: future },
+      ],
+    });
+    await expeditions.create(server, 'server', spaceId, {
+      processCnj: secretCnj, origin: 'Audiência', priority: 'low', determinationTitle: 'Determinação sigilosa',
+      tasks: [{ title: 'Sigilosa vencida', assigneeSubject: 'server-synthetic', dueAt: past }],
+    });
+    await expeditions.createStandaloneTask(server, 'server', spaceId, {
+      processCnj: reservedCnj, title: 'Avulsa reservada', assigneeSubject: 'server-synthetic', dueAt: future,
+    });
+    await new MysqlLawProfileStore(pool).saveDisplayName(issuer, 'lead-synthetic', lead.tenant, 'Chefia Sintética');
+    const listing = new WorkListingService(pool);
+
+    const forServer = await listing.listTasks(server, 'server', spaceId, {});
+    expect(forServer.total).toBe(4);
+    expect(forServer.items[0]).toMatchObject({ title: 'Avulsa reservada', expeditionId: null, confidentialityLevel: 1 });
+    expect(forServer.quickCounts).toEqual({ mine: 3, overdue: 2, dueToday: 0 });
+
+    const forLead = await listing.listTasks(lead, 'lead', spaceId, {});
+    expect(forLead.items.map((item) => item.title)).toEqual(['Avulsa reservada', 'Aberta vencida', 'Aberta futura 100%']);
+    expect(forLead).toMatchObject({ total: 3, visibleTotal: 3, quickCounts: { mine: 1, overdue: 1, dueToday: 0 } });
+    expect(forLead.groups).toMatchObject([
+      { expeditionId: null, total: 1, overdue: 0 },
+      { expeditionId: open.id, title: 'Determinação aberta', total: 2, overdue: 1, progress: 0 },
+    ]);
+    expect(forLead.items[1]).toMatchObject({
+      cnj: openCnj, priority: 'high', legalPriorities: ['elderly'], dueStatus: 'overdue',
+      stage: { code: 'pending' }, nextStages: [{ code: 'in_progress' }, { code: 'completed' }, { code: 'cancelled' }],
+    });
+
+    const forAdmin = await listing.listTasks(admin, 'administrator', spaceId, {});
+    expect(forAdmin.items.map((item) => item.title)).toEqual(['Aberta vencida', 'Aberta futura 100%']);
+    expect(forAdmin).toMatchObject({ total: 2, visibleTotal: 2 });
+
+    for (const hidden of ['Sigilosa', secretCnj, secretCnj.replace(/\D/g, '')]) {
+      expect(await listing.listTasks(lead, 'lead', spaceId, { q: hidden })).toMatchObject({ total: 0, items: [], groups: [] });
+    }
+    expect((await listing.listTasks(lead, 'lead', spaceId, { q: openCnj })).total).toBe(2);
+    expect((await listing.listTasks(lead, 'lead', spaceId, { q: 'chefia sint' })).items[0]?.assignee)
+      .toEqual({ subject: 'lead-synthetic', displayName: 'Chefia Sintética' });
+    // Wildcards in the search are literal text.
+    expect((await listing.listTasks(lead, 'lead', spaceId, { q: '100%' })).total).toBe(1);
+    expect((await listing.listTasks(lead, 'lead', spaceId, { q: '_' })).total).toBe(0);
+
+    const secondPage = await listing.listTasks(lead, 'lead', spaceId, { page: 2, pageSize: 2 });
+    expect(secondPage.items.map((item) => item.title)).toEqual(['Aberta futura 100%']);
+    expect(secondPage.groups).toMatchObject([{ expeditionId: open.id, total: 2, overdue: 1 }]);
+
+    await expeditions.transitionTask(server, 'server', spaceId, open.tasks.find((task) => task.title === 'Aberta vencida')!.id, 'completed');
+    const filtered = await listing.listTasks(lead, 'lead', spaceId, { stage: 'pending', priority: 'high' });
+    expect(filtered.groups).toMatchObject([{ total: 1, overdue: 0, progress: 50 }]);
+    expect((await listing.listTasks(lead, 'lead', spaceId, { mine: true })).total).toBe(1);
+
+    await expect(listing.listTasks(sessionFor('lead-synthetic', 'other-unit'), 'lead', spaceId, {}))
+      .rejects.toBeInstanceOf(ListingWorkspaceNotFoundError);
+    expect((await listing.listWorkspaces(sessionFor('lead-synthetic', 'other-unit'))).map((space) => space.id))
+      .not.toContain(spaceId);
+    // Named members come first, in name order; an earlier check named the server profile.
+    expect((await listing.listMembers(lead, spaceId)).map((member) => member.subject))
+      .toEqual(['lead-synthetic', 'server-synthetic', 'admin-synthetic']);
+  });
+
+  it('keeps task list preferences per user and unit', async () => {
+    const listing = new WorkListingService(pool);
+    const server = sessionFor('server-synthetic');
+    const defaults = await listing.readPreferences(server);
+    await listing.savePreferences(server, { ...defaults, density: 'comfortable' });
+    await listing.savePreferences(server, { ...defaults, theme: 'dark' });
+    expect(await listing.readPreferences(server)).toEqual({ ...defaults, theme: 'dark' });
+    expect(await listing.readPreferences(sessionFor('lead-synthetic'))).toEqual(defaults);
+    expect(await listing.readPreferences(sessionFor('server-synthetic', 'other-unit'))).toEqual(defaults);
   });
 });

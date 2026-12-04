@@ -8,6 +8,7 @@ import { registerAuthorization } from './authorization.js';
 import { registerProcessRoutes } from './processes.js';
 import { registerTaskCatalogRoutes } from './task-catalog.js';
 import { registerExpeditionRoutes } from './expeditions.js';
+import { registerWorkListingRoutes } from './work-listing.js';
 import { createLawDatabase, readLawDatabaseConfig } from './database.js';
 import { MysqlLawSessionStore } from './mysql-session-store.js';
 import { createMysqlTenantScopedRepository, MysqlLawProfileStore, MysqlTenantContextResolver } from './tenancy.js';
@@ -58,6 +59,7 @@ registerAuthorization(app, database);
 registerProcessRoutes(app, database);
 registerTaskCatalogRoutes(app, database);
 registerExpeditionRoutes(app, database);
+registerWorkListingRoutes(app, database);
 
 app.get('/health', {
   config: { auth: 'public' },

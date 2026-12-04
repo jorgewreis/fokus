@@ -15,7 +15,7 @@ import {
   type ExpeditionPriority,
 } from '@fokus/contracts';
 import type { LawSession } from '@fokus/auth';
-import { canReadProcess, hasLawPermission, type LawRole } from './authorization.js';
+import { canReadProcess, hasLawPermission, processVisibilitySql, type LawRole } from './authorization.js';
 import { isValidCnjNumber } from '@fokus/contracts';
 
 type WorkspaceRow = RowDataPacket & { status: 'active' | 'archived' };
@@ -524,22 +524,23 @@ export class ExpeditionService {
   }
 
   async list(session: LawSession, role: LawRole, spaceId: string): Promise<LawExpedition[]> {
+    const visibility = processVisibilitySql('p', session, role);
     const [roots] = await this.pool.execute<Array<RowDataPacket & { id: string }>>(`SELECT root.work_item_id AS id
       FROM law_work_items AS root JOIN law_processes AS p ON p.organization_id = root.organization_id
         AND p.unit_id = root.unit_id AND p.process_id = root.process_id
       JOIN law_work_item_types AS t ON t.organization_id = root.organization_id AND t.unit_id = root.unit_id
         AND t.space_id = root.space_id AND t.item_type_id = root.item_type_id
       WHERE root.organization_id = ? AND root.unit_id = ? AND root.space_id = ? AND t.code = 'expedition'
-        AND (p.confidentiality_level = 0 OR (p.confidentiality_level = 1 AND ? IN ('lead', 'server'))
-          OR (p.confidentiality_level >= 2 AND p.created_by_issuer = ? AND p.created_by_subject = ?))
+        AND ${visibility.sql}
       ORDER BY root.created_at DESC, root.work_item_id`,
-    [session.tenant.organizationId, session.tenant.unitId, spaceId, role, session.issuer, session.subject]);
+    [session.tenant.organizationId, session.tenant.unitId, spaceId, ...visibility.values]);
     const items: LawExpedition[] = [];
     for (const root of roots) { const item = await this.get(session, role, spaceId, root.id); if (item) items.push(item); }
     return items;
   }
 
   async get(session: LawSession, role: LawRole, spaceId: string, expeditionId: string): Promise<LawExpedition | null> {
+    const visibility = processVisibilitySql('p', session, role);
     const [rows] = await this.pool.execute<ExpeditionItemRow[]>(`SELECT wi.work_item_id AS id, wi.parent_item_id AS parentId,
       wt.code AS typeCode, wt.name AS typeName, wi.title, s.code AS stage, wi.assignee_subject AS assigneeSubject,
       wi.due_at AS dueAt, wi.process_id AS processId, wi.origin, wi.priority, wi.confidentiality_level AS confidentialityLevel,
@@ -556,10 +557,9 @@ export class ExpeditionService {
       JOIN law_workflow_states AS s ON s.organization_id = wi.organization_id AND s.unit_id = wi.unit_id
         AND s.space_id = wi.space_id AND s.workflow_id = wi.workflow_id AND s.state_id = wi.state_id
       WHERE root.organization_id = ? AND root.unit_id = ? AND root.space_id = ? AND root.work_item_id = ?
-        AND (p.confidentiality_level = 0 OR (p.confidentiality_level = 1 AND ? IN ('lead', 'server'))
-          OR (p.confidentiality_level >= 2 AND p.created_by_issuer = ? AND p.created_by_subject = ?))
+        AND ${visibility.sql}
       ORDER BY CASE wt.code WHEN 'expedition' THEN 0 WHEN 'determination' THEN 1 ELSE 2 END, wi.created_at, wi.work_item_id`,
-    [session.tenant.organizationId, session.tenant.unitId, spaceId, expeditionId, role, session.issuer, session.subject]);
+    [session.tenant.organizationId, session.tenant.unitId, spaceId, expeditionId, ...visibility.values]);
     if (!rows.length) return null;
     const root = rows.find((row) => row.typeCode === 'expedition');
     const determination = rows.find((row) => row.typeCode === 'determination');

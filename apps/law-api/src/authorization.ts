@@ -34,6 +34,19 @@ export function canReadProcess(process: ProcessAccess, session: LawSession, role
   return process.createdByIssuer === session.issuer && process.createdBySubject === session.subject;
 }
 
+/**
+ * SQL counterpart of canReadProcess, for queries that must filter before counting or paginating.
+ * The alias is an application constant naming the law_processes table.
+ */
+export function processVisibilitySql(alias: string, session: LawSession, role: LawRole): { sql: string; values: string[] } {
+  if (!/^[a-z]{1,20}$/.test(alias)) throw new Error('Process visibility alias is invalid.');
+  return {
+    sql: `(${alias}.confidentiality_level = 0 OR (${alias}.confidentiality_level = 1 AND ? IN ('lead', 'server'))
+      OR (${alias}.confidentiality_level >= 2 AND ${alias}.created_by_issuer = ? AND ${alias}.created_by_subject = ?))`,
+    values: [role, session.issuer, session.subject],
+  };
+}
+
 export type AuthorizationSnapshot = {
   role: LawRole;
   moduleEnabled: boolean;

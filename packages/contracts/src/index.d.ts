@@ -354,3 +354,82 @@ export declare function isValidCnjNumber(value: unknown): value is string;
 export declare function isLawProcessRegistration(value: unknown): value is LawProcessRegistration;
 export declare function isLawProcess(value: unknown): value is LawProcess;
 export declare const initialTaskCatalogPreset: InitialTaskCatalogPreset;
+
+export type LawTaskListColumn = 'select' | 'cnj' | 'type' | 'title' | 'stage' | 'assignee' | 'due' | 'priorities';
+export type LawTaskDueStatus = 'overdue' | 'today' | 'upcoming' | 'closed';
+
+export interface LawTaskListQuery {
+  q?: string;
+  mine?: boolean;
+  due?: 'overdue' | 'today';
+  type?: string;
+  stage?: string;
+  assignee?: string;
+  priority?: ExpeditionPriority;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface LawTaskListRow {
+  id: string;
+  /** Null for standalone tasks. */
+  expeditionId: string | null;
+  cnj: string;
+  title: string;
+  type: { code: string; name: string };
+  stage: { code: string; name: string; category: WorkflowStageCategory };
+  /** Stages this task can move to from the current one. */
+  nextStages: readonly { code: string; name: string }[];
+  assignee: { subject: string; displayName: string | null } | null;
+  dueAt: string | null;
+  dueStatus: LawTaskDueStatus;
+  /** Calendar days in America/Bahia until the due date; negative when past. */
+  daysUntilDue: number | null;
+  priority: ExpeditionPriority;
+  legalPriorities: readonly LawLegalPriorityCode[];
+  confidentialityLevel: WorkItemConfidentialityLevel;
+  updatedAt: string;
+}
+
+export interface LawTaskListGroup {
+  /** Null for the group of standalone tasks. */
+  expeditionId: string | null;
+  title: string | null;
+  createdAt: string | null;
+  /** Tasks of the group that match the current filters and are visible to the user. */
+  total: number;
+  overdue: number;
+  dueToday: number;
+  /** Completed share of the visible, non-cancelled tasks of the group, regardless of filters. */
+  progress: number;
+}
+
+export interface LawTaskList {
+  items: readonly LawTaskListRow[];
+  /** Groups of the rows on this page, in display order. */
+  groups: readonly LawTaskListGroup[];
+  total: number;
+  /** Visible tasks of the workspace, regardless of filters. */
+  visibleTotal: number;
+  page: number;
+  pageSize: number;
+  /** Open visible tasks behind each shortcut, regardless of filters. */
+  quickCounts: { mine: number; overdue: number; dueToday: number };
+}
+
+export interface LawWorkSpaceSummary { id: string; code: string; name: string }
+export interface LawUnitMember { subject: string; displayName: string | null; role: 'administrator' | 'lead' | 'server' }
+
+export interface LawTaskListPreferences {
+  columns: readonly { id: LawTaskListColumn; visible: boolean }[];
+  density: 'compact' | 'comfortable';
+  theme: 'light' | 'dark';
+}
+
+export declare const LAW_TASK_LIST_COLUMNS: readonly LawTaskListColumn[];
+export declare const LAW_TASK_LIST_ESSENTIAL_COLUMNS: readonly LawTaskListColumn[];
+export declare const LAW_TASK_LIST_DEFAULT_PAGE_SIZE: number;
+export declare const lawTaskListQuerySchema: Record<string, unknown>;
+export declare const lawTaskListPreferencesSchema: Record<string, unknown>;
+export declare function defaultLawTaskListPreferences(): LawTaskListPreferences;
+export declare function isLawTaskListPreferences(value: unknown): value is LawTaskListPreferences;
