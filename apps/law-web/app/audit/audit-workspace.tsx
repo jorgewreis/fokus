@@ -145,6 +145,9 @@ function Detail({ record }: { record: LawAuditRecordDetail }) {
           </>
         ) : <p>Expedição criada sem modelo.</p>
       )}
+      {record.migratedTemplate && (
+        <p>Depois migrada: segue hoje o modelo “{record.migratedTemplate.name}”, versão {record.migratedTemplate.version}.</p>
+      )}
       {record.tasks.map((task) => (
         <article key={task.id}>
           <h3>{task.title}</h3>

@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { authorization, mockApi, signedIn } from './support';
 
-const record = { id: 'record', kind: 'expedition', title: 'Determinação auditada', cnj: '0000001-00.2026.8.05.0001', createdAt: '2026-12-01T12:00:00.000Z', template: { id: 't', name: 'Modelo auditado', version: 1 } };
+const record = { id: 'record', kind: 'expedition', title: 'Determinação auditada', cnj: '0000001-00.2026.8.05.0001', createdAt: '2026-12-01T12:00:00.000Z', template: { id: 't', name: 'Modelo auditado', version: 1 }, migratedTemplate: { id: 't', name: 'Modelo auditado', version: 2 } };
 const lead = { subject: 'lead-synthetic', displayName: 'Chefia Sintética' };
 
 test('hides the audit screen from who is not an audit profile', async ({ page }) => {
@@ -33,6 +33,7 @@ test('shows the source version and the draw behind an allocation', async ({ page
   await page.getByRole('button', { name: /^Determinação auditada/ }).click();
   const detail = page.getByRole('region', { name: 'Auditoria de Determinação auditada' });
   await expect(detail).toContainText('versão 1, publicada em');
+  await expect(detail).toContainText('segue hoje o modelo “Modelo auditado”, versão 2');
   await expect(detail.getByRole('list', { name: 'Conteúdo da versão de origem' })).toContainText('Minutar · 4 dias');
   await expect(detail).toContainText('Sorteio: Chefia Sintética');
   await expect(detail).toContainText('Semente semente-sintetica. Candidatos: Chefia Sintética (0).');

@@ -837,6 +837,19 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     const [secret] = await audit.search(server, 'server', spaceId, secretCnj);
     await expect(audit.detail(lead, 'lead', spaceId, secret!.id)).rejects.toBeInstanceOf(AuditRecordNotFoundError);
     await expect(audit.detail(sessionFor('lead-synthetic', 'other-unit'), 'lead', spaceId, created.id)).rejects.toBeInstanceOf(AuditRecordNotFoundError);
+
+    const accesses = async () => Number((await pool.execute<RowDataPacket[]>(`SELECT COUNT(*) AS total FROM law_audit_events
+      WHERE action_code = 'process.content.accessed' AND actor_subject = 'server-synthetic'
+        AND JSON_UNQUOTE(JSON_EXTRACT(event_data, '$.source')) = 'audit.read'`))[0][0]!.total);
+    const before = await accesses();
+    await audit.detail(server, 'server', spaceId, secret!.id);
+    expect(await accesses()).toBe(before + 1);
+
+    await expeditions.migrateExpedition(lead, 'lead', spaceId, created.id, template.id);
+    const migrated = await audit.detail(lead, 'lead', spaceId, created.id);
+    expect(migrated.template).toMatchObject({ version: 1 });
+    expect(migrated.templateVersion).toMatchObject({ number: 1, tasks: [{ title: 'Minutar auditada' }] });
+    expect(migrated.migratedTemplate).toMatchObject({ version: 2 });
   });
 
   it('keeps task list preferences per user and unit', async () => {

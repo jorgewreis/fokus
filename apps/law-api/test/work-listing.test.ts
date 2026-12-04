@@ -60,6 +60,7 @@ describe('task listing routes', () => {
     } as unknown as AuthorizationService);
     const service = new WorkListingService({} as Pool);
     service.listTasks = async (_session, _role, _spaceId, query) => { calls.push(query); return {} as never; };
+    service.listWorkspaces = async () => [];
     registerWorkListingRoutes(app, {} as Pool, service);
     await app.ready();
     return calls;
@@ -78,6 +79,12 @@ describe('task listing routes', () => {
     expect((await app.inject('/workspaces/space/tasks?pageSize=101')).statusCode).toBe(400);
     expect((await app.inject('/workspaces/space/tasks?due=someday')).statusCode).toBe(400);
     expect(calls).toEqual([]);
+  });
+
+  it('lets an auditor choose a workspace without opening its tasks', async () => {
+    await build(['audit.read']);
+    expect((await app.inject('/workspaces')).statusCode).toBe(200);
+    expect((await app.inject('/workspaces/space/tasks')).statusCode).toBe(403);
   });
 
   it('denies listing without work.read and members without work.assign', async () => {

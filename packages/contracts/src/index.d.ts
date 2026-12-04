@@ -571,7 +571,10 @@ export interface LawAuditRecord {
   title: string;
   cnj: string;
   createdAt: string;
+  /** The template version the record was created from. */
   template: null | { id: string; name: string; version: number };
+  /** The template version it follows today, when a migration changed it. */
+  migratedTemplate: null | { id: string; name: string; version: number };
 }
 export interface LawAuditRecordDetail extends LawAuditRecord {
   templateVersion: null | { number: number; publishedAt: string; tasks: readonly { position: number; title: string; dueInDays: number }[] };

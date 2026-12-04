@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { Pool, RowDataPacket } from 'mysql2/promise';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type {
@@ -17,8 +18,11 @@ const SEARCH_LIMIT = 25;
 
 type RecordRow = RowDataPacket & {
   id: string; kind: 'expedition' | 'task'; title: string; cnjDigits: string; createdAt: Date;
-  templateId: string | null; templateName: string | null; templateVersion: number | null;
+  processId: string; confidentialityLevel: number; templateId: string | null; templateVersion: number | null;
 };
+
+type TemplateReference = { id: string; version: number };
+type FoundRecord = { record: LawAuditRecord; processId: string; confidentialityLevel: number };
 
 type TaskRow = RowDataPacket & { id: string; title: string; stage: string; assigneeSubject: string | null };
 
@@ -32,6 +36,8 @@ type EventData = {
   assigneeSubject?: string | null;
   allocationOrigin?: LawAllocationTrailMode | null;
   draw?: StoredDraw;
+  templateId?: string;
+  templateVersion?: number;
   allocations?: { taskId: string; assigneeSubject: string | null; origin: LawAllocationTrailMode | null; draw?: StoredDraw }[];
 };
 
@@ -40,16 +46,7 @@ type Change = { taskId: string; mode: LawAllocationTrailMode; assigneeSubject: s
 const formatCnj = (digits: string): string =>
   digits.replace(/^(\d{7})(\d{2})(\d{4})(\d)(\d{2})(\d{4})$/, '$1-$2.$3.$4.$5.$6');
 
-const toRecord = (row: RecordRow): LawAuditRecord => ({
-  id: row.id,
-  kind: row.kind,
-  title: row.title,
-  cnj: formatCnj(row.cnjDigits),
-  createdAt: row.createdAt.toISOString(),
-  template: row.templateId && row.templateVersion !== null
-    ? { id: row.templateId, name: row.templateName ?? '', version: Number(row.templateVersion) }
-    : null,
-});
+const eventData = (data: unknown): EventData => (typeof data === 'string' ? JSON.parse(data) : data) as EventData;
 
 /** The allocation changes one audit event recorded, whatever action wrote it. */
 export function changesOf(action: string, resourceId: string, data: EventData): Change[] {
@@ -83,13 +80,19 @@ export class AuditTrailService {
       conditions.push(byNumber ? 'p.cnj_digits LIKE ?' : 'wi.title LIKE ?');
       values.push(byNumber ? `%${digits}%` : escaped);
     }
-    return this.records(session, role, spaceId, conditions, values);
+    return (await this.records(session, role, spaceId, conditions, values)).map((found) => found.record);
   }
 
   async detail(session: LawSession, role: LawRole, spaceId: string, recordId: string): Promise<LawAuditRecordDetail> {
-    const record = (await this.records(session, role, spaceId, ['wi.work_item_id = ?'], [recordId]))[0];
-    if (!record) throw new AuditRecordNotFoundError();
+    const found = (await this.records(session, role, spaceId, ['wi.work_item_id = ?'], [recordId]))[0];
+    if (!found) throw new AuditRecordNotFoundError();
+    const { record } = found;
     const { organizationId, unitId } = session.tenant;
+    // Reading a restricted record is itself recorded, with the process identifier and nothing of its content.
+    if (found.confidentialityLevel >= 2) await this.pool.execute(`INSERT INTO law_audit_events
+      (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
+      VALUES (?, ?, ?, ?, ?, 'process.content.accessed', 'process', ?, JSON_OBJECT('source', 'audit.read'))`,
+    [randomUUID(), organizationId, unitId, session.issuer, session.subject, found.processId]);
     const [tasks] = await this.pool.execute<TaskRow[]>(`SELECT wi.work_item_id AS id, wi.title, s.name AS stage,
         wi.assignee_subject AS assigneeSubject
       FROM law_work_items AS wi
@@ -108,8 +111,7 @@ export class AuditTrailService {
       WHERE organization_id = ? AND unit_id = ? AND resource_type = 'work_item' AND resource_id IN (${ids.map(() => '?').join(', ')})
       ORDER BY occurred_at, event_id`, [organizationId, unitId, ...ids]);
     const changes = events.flatMap((event) => {
-      const data = (typeof event.data === 'string' ? JSON.parse(event.data) : event.data) as EventData;
-      return changesOf(event.action, event.resourceId, data).map((change) => ({ ...change, event }));
+      return changesOf(event.action, event.resourceId, eventData(event.data)).map((change) => ({ ...change, event }));
     });
 
     const [members] = await this.pool.execute<Array<RowDataPacket & { subject: string; displayName: string | null }>>(`SELECT subject,
@@ -142,22 +144,67 @@ export class AuditTrailService {
   }
 
   private async records(session: LawSession, role: LawRole, spaceId: string, conditions: string[],
-    values: string[]): Promise<LawAuditRecord[]> {
+    values: string[]): Promise<FoundRecord[]> {
     const visibility = processVisibilitySql('p', session, role);
     const [rows] = await this.pool.execute<RecordRow[]>(`SELECT wi.work_item_id AS id, t.code AS kind, wi.title,
-        p.cnj_digits AS cnjDigits, wi.created_at AS createdAt, wi.source_template_id AS templateId,
-        template.name AS templateName, wi.source_template_version AS templateVersion
+        p.cnj_digits AS cnjDigits, wi.created_at AS createdAt, p.process_id AS processId,
+        p.confidentiality_level AS confidentialityLevel, wi.source_template_id AS templateId,
+        wi.source_template_version AS templateVersion
       FROM law_work_items AS wi
       JOIN law_work_item_types AS t ON t.organization_id = wi.organization_id AND t.unit_id = wi.unit_id
         AND t.space_id = wi.space_id AND t.item_type_id = wi.item_type_id AND t.code IN ('expedition', 'task')
       JOIN law_processes AS p ON p.organization_id = wi.organization_id AND p.unit_id = wi.unit_id AND p.process_id = wi.process_id
-      LEFT JOIN law_expedition_templates AS template ON template.organization_id = wi.organization_id
-        AND template.unit_id = wi.unit_id AND template.space_id = wi.space_id AND template.template_id = wi.source_template_id
       WHERE wi.organization_id = ? AND wi.unit_id = ? AND wi.space_id = ? AND wi.parent_item_id IS NULL
         AND ${visibility.sql}${conditions.map((condition) => ` AND ${condition}`).join('')}
       ORDER BY wi.created_at DESC, wi.work_item_id LIMIT ${SEARCH_LIMIT}`,
     [session.tenant.organizationId, session.tenant.unitId, spaceId, ...visibility.values, ...values]);
-    return rows.map(toRecord);
+    return this.withTemplates(session, spaceId, rows);
+  }
+
+  /**
+   * The work item holds the template it follows today, which a migration replaces. The one it was
+   * born from is read from the creation event.
+   */
+  private async withTemplates(session: LawSession, spaceId: string, rows: RecordRow[]): Promise<FoundRecord[]> {
+    if (!rows.length) return [];
+    const { organizationId, unitId } = session.tenant;
+    const [events] = await this.pool.execute<Array<RowDataPacket & { resourceId: string; data: unknown }>>(`SELECT
+      resource_id AS resourceId, event_data AS data FROM law_audit_events
+      WHERE organization_id = ? AND unit_id = ? AND resource_type = 'work_item' AND action_code = 'work.expedition.created'
+        AND resource_id IN (${rows.map(() => '?').join(', ')})`, [organizationId, unitId, ...rows.map((row) => row.id)]);
+    const creations = new Map(events.map((event) => [event.resourceId, eventData(event.data)]));
+    const references = rows.map((row) => {
+      const current: TemplateReference | null = row.templateId && row.templateVersion !== null
+        ? { id: row.templateId, version: Number(row.templateVersion) } : null;
+      const creation = creations.get(row.id);
+      const origin: TemplateReference | null = !creation ? current
+        : creation.templateId && creation.templateVersion ? { id: creation.templateId, version: creation.templateVersion } : null;
+      const migrated = current && (current.id !== origin?.id || current.version !== origin.version) ? current : null;
+      return { row, origin, migrated };
+    });
+    const ids = [...new Set(references.flatMap(({ origin, migrated }) => [origin?.id, migrated?.id]).filter((id): id is string => Boolean(id)))];
+    const names = new Map<string, string>();
+    if (ids.length) {
+      const [templates] = await this.pool.execute<Array<RowDataPacket & { id: string; name: string }>>(`SELECT template_id AS id, name
+        FROM law_expedition_templates WHERE organization_id = ? AND unit_id = ? AND space_id = ?
+          AND template_id IN (${ids.map(() => '?').join(', ')})`, [organizationId, unitId, spaceId, ...ids]);
+      for (const template of templates) names.set(template.id, template.name);
+    }
+    const named = (reference: TemplateReference | null) =>
+      reference ? { ...reference, name: names.get(reference.id) ?? '' } : null;
+    return references.map(({ row, origin, migrated }) => ({
+      processId: row.processId,
+      confidentialityLevel: Number(row.confidentialityLevel),
+      record: {
+        id: row.id,
+        kind: row.kind,
+        title: row.title,
+        cnj: formatCnj(row.cnjDigits),
+        createdAt: row.createdAt.toISOString(),
+        template: named(origin),
+        migratedTemplate: named(migrated),
+      },
+    }));
   }
 
   private async version(session: LawSession, spaceId: string, templateId: string,
