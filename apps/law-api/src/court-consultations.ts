@@ -104,14 +104,18 @@ export class CourtConsultationService {
     if (!this.sources.length) return 0;
     let done = 0;
     const codes = this.sources.map((source) => source.code);
-    const stale = new Date(now.getTime() - this.options.staleClaimMs);
+    // Time goes by while the batch runs: claims, answers and retries are dated when they happen.
+    const began = performance.now();
+    const clock = () => new Date(now.getTime() + Math.round(performance.now() - began));
     while (done < limit) {
+      const claimedAt = clock();
+      const stale = new Date(claimedAt.getTime() - this.options.staleClaimMs);
       const token = randomUUID();
       const [claim] = await this.pool.execute(`UPDATE law_court_consultations
         SET status = 'running', claim_token = ?, claimed_at = ?
         WHERE source IN (${codes.map(() => '?').join(', ')})
           AND ((status = 'pending' AND next_attempt_at <= ?) OR (status = 'running' AND claimed_at < ?))
-        ORDER BY next_attempt_at LIMIT 1`, [token, now, ...codes, now, stale]);
+        ORDER BY next_attempt_at LIMIT 1`, [token, claimedAt, ...codes, now, stale]);
       if (!(claim as { affectedRows: number }).affectedRows) break;
       const [rows] = await this.pool.execute<Claimed[]>(`SELECT c.organization_id AS organizationId, c.unit_id AS unitId,
           c.process_id AS processId, c.source, c.attempts, c.result_hash AS resultHash, p.cnj_digits AS cnjDigits,
@@ -119,13 +123,13 @@ export class CourtConsultationService {
         FROM law_court_consultations AS c JOIN law_processes AS p ON p.organization_id = c.organization_id
           AND p.unit_id = c.unit_id AND p.process_id = c.process_id
         WHERE c.claim_token = ? LIMIT 1`, [token]);
-      if (rows[0]) await this.run(rows[0], token, now);
+      if (rows[0]) await this.run(rows[0], token, clock);
       done += 1;
     }
     return done;
   }
 
-  private async run(row: Claimed, token: string, now: Date): Promise<void> {
+  private async run(row: Claimed, token: string, clock: () => Date): Promise<void> {
     const key = [row.organizationId, row.unitId, row.processId, row.source, token];
     const where = 'WHERE organization_id = ? AND unit_id = ? AND process_id = ? AND source = ? AND claim_token = ?';
     try {
@@ -144,11 +148,11 @@ export class CourtConsultationService {
       const news = row.resultHash !== null && row.resultHash !== hash && entries.length > 0;
       await this.pool.execute(`UPDATE law_court_consultations SET status = 'done', claim_token = NULL, attempts = 0,
         consulted_at = ?, result_entries = ?, result_hash = ?, has_news = has_news OR ? ${where}`,
-      [now, JSON.stringify(entries), hash, news ? 1 : 0, ...key]);
+      [clock(), JSON.stringify(entries), hash, news ? 1 : 0, ...key]);
     } catch {
       // The earlier result stays: a failure says nothing about the process.
       const attempts = row.attempts + 1;
-      const next = new Date(now.getTime() + this.options.retryBaseMs * 2 ** (attempts - 1));
+      const next = new Date(clock().getTime() + this.options.retryBaseMs * 2 ** (attempts - 1));
       await this.pool.execute(`UPDATE law_court_consultations SET status = ?, claim_token = NULL, attempts = ?,
         next_attempt_at = ? ${where}`, [attempts >= this.options.maxAttempts ? 'failed' : 'pending', attempts, next, ...key]);
     }

@@ -1114,6 +1114,10 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     expect(await service.runDue(10, at(0))).toBe(0);
     answer = 'hang';
     expect(await service.runDue(10, at(2))).toBe(1);
+    // The wait before the next attempt counts from the failure, after the time limit ran out.
+    const [[retry]] = await pool.execute<RowDataPacket[]>(`SELECT next_attempt_at AS next FROM law_court_consultations
+      WHERE process_id = ?`, [registered.id]);
+    expect((retry!.next as Date).getTime()).toBeGreaterThanOrEqual(at(2).getTime() + 2000 + 45);
     answer = [];
     expect(await service.runDue(10, at(10))).toBe(1);
     const [empty] = (await service.list(lead, 'lead', cnj)).consultations;
