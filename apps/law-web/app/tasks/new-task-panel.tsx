@@ -11,6 +11,7 @@ import { LawApiError, lawSend } from '../../lib/law-api';
 import { AllocationFields, type AllocationChoice } from './allocation-fields';
 import { ProcessBlock, useProcess } from './process-block';
 import { forecastLabel, parseDays } from './schedule';
+import { useNow } from './use-now';
 
 export type NewTaskCatalog = {
   workflow: null | { stages: { code: string; name: string; terminal: boolean }[] };
@@ -72,7 +73,8 @@ export function NewTaskPanel({ spaceId, catalog, members, canReadProcess, onCrea
   const [errors, setErrors] = useState<Errors>({});
   const [saving, setSaving] = useState(false);
   const [created, setCreated] = useState<string | null>(null);
-  const [now] = useState(() => new Date());
+  // The server counts the days from the submission, so an open panel must not keep yesterday as base.
+  const now = useNow();
   const process = useProcess(fields.cnj, canReadProcess);
 
   useEffect(() => {

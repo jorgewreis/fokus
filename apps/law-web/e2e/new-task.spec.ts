@@ -57,3 +57,15 @@ test('does not offer the manual allocation to who cannot assign', async ({ page 
   await expect(panel.getByRole('radio')).toHaveCount(3);
   await expect(panel.getByRole('radio', { name: 'Manual' })).toHaveCount(0);
 });
+
+test('moves the forecast when the day changes while the panel stays open', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-12-04T02:59:50.000Z') });
+  await mockApi(page, withPermissions());
+  await page.goto('/tasks');
+  await page.getByRole('button', { name: 'Nova tarefa' }).click();
+  const panel = page.getByRole('dialog', { name: 'Nova tarefa avulsa' });
+  await panel.getByLabel('Prazo de cumprimento (dias corridos)').fill('1');
+  await expect(panel.getByText('Conclusão prevista: 04/12/2026')).toBeVisible();
+  await page.clock.fastForward('00:30');
+  await expect(panel.getByText('Conclusão prevista: 05/12/2026')).toBeVisible();
+});
