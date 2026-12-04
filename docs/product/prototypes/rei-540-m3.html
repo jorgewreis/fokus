@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fokus Law · protótipo do M3 (dados fictícios)</title>
+<style>
+  :root { --ink:#172b4d; --soft:#5e6c84; --line:#dfe1e6; --bg:#fff; --alt:#f7f8f9; --accent:#0c66e4; --warn:#a54800; }
+  @media (prefers-color-scheme: dark) { :root { --ink:#dee4ea; --soft:#9fadbc; --line:#38414a; --bg:#1d2125; --alt:#22272b; --accent:#579dff; --warn:#fea362; } }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.45 system-ui,sans-serif; color:var(--ink); background:var(--bg); }
+  header { padding:12px 16px; border-bottom:1px solid var(--line); }
+  h1 { margin:0; font-size:18px; } h2 { font-size:15px; margin:0 0 8px; } h3 { font-size:13px; margin:16px 0 6px; }
+  nav { display:flex; flex-wrap:wrap; gap:6px; padding:8px 16px; border-bottom:1px solid var(--line); }
+  button, input, select { font:inherit; color:inherit; background:var(--bg); border:1px solid var(--line); border-radius:6px; padding:5px 10px; }
+  button { cursor:pointer; } button:disabled { opacity:.5; cursor:default; }
+  button[aria-pressed="true"], button.primary { border-color:var(--accent); color:var(--accent); font-weight:600; }
+  main { padding:16px; max-width:1000px; }
+  .soft { color:var(--soft); } .warn { color:var(--warn); }
+  .note { padding:8px 10px; background:var(--alt); border:1px solid var(--line); border-radius:6px; }
+  .scroll { overflow-x:auto; } table { width:100%; border-collapse:collapse; } th,td { padding:6px 8px; border-bottom:1px solid var(--line); text-align:left; vertical-align:top; }
+  form { display:flex; flex-wrap:wrap; gap:8px; align-items:end; margin:8px 0; } label { display:grid; gap:3px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Configuração e consultas · protótipo do M3</h1>
+  <span class="soft">Dados inteiramente fictícios. Nada é salvo nem consultado.</span>
+</header>
+<nav aria-label="Telas">
+  <button data-view="spaces" aria-pressed="true">Espaços, tipos e etapas</button>
+  <button data-view="hierarchy">Hierarquia</button>
+  <button data-view="templates">Modelos de expedição</button>
+  <button data-view="profiles">Perfis e permissões</button>
+  <button data-view="court">DataJud e DJEN</button>
+</nav>
+<main id="main" tabindex="-1"></main>
+<script>
+const main = document.getElementById('main');
+let view = 'spaces';
+let said = '';
+const stages = ['Pendente', 'Em andamento', 'Aguardando assinatura', 'Concluída', 'Cancelada'];
+const types = [{ name: 'Tarefa', fields: [] }, { name: 'Diligência', fields: ['Local (texto)'] }];
+const templates = [
+  { name: 'Carta precatória', status: 'publicado', version: 2, tasks: [['Minutar', 3], ['Conferir', 5], ['Remeter', 7]], previous: [['Minutar', 3], ['Remeter', 10]] },
+  { name: 'Ofício simples', status: 'rascunho', version: 1, tasks: [['Minutar', 2]], previous: null },
+];
+const permissions = ['Consultar tarefas', 'Criar tarefas', 'Alterar tarefas', 'Atribuir', 'Confirmar indicação', 'Configurar catálogo'];
+const profiles = { Chefia: [1, 1, 1, 1, 1, 1], Servidor: [1, 1, 1, 0, 0, 0] };
+
+function el(html) { const node = document.createElement('div'); node.innerHTML = html; return node; }
+const say = (text) => { said = text; render(); };
+
+function spaces() {
+  const node = el(`<h2>Gestão de Expedições · versão 3 da configuração</h2><p class="note">Mudanças criam nova versão. Itens em andamento continuam na versão em que nasceram.</p>
+    <h3>Tipos de item</h3><div class="scroll"><table><thead><tr><th>Tipo</th><th>Campos personalizados</th></tr></thead><tbody>${types.map((t) => `<tr><td>${t.name}</td><td>${t.fields.join(', ') || '<span class="soft">nenhum</span>'}</td></tr>`).join('')}</tbody></table></div>
+    <form id="add"><label>Novo tipo <input name="name" required maxlength="80"></label><button class="primary">Incluir</button></form>
+    <h3>Etapas, em ordem</h3><ol>${stages.map((s) => `<li>${s}</li>`).join('')}</ol><p class="soft">Sem editor visual de fluxos: lista ordenada e formulários.</p>`);
+  node.querySelector('#add').onsubmit = (e) => { e.preventDefault(); types.push({ name: e.target.name.value, fields: [] }); say('Tipo incluído em uma nova versão (simulação).'); };
+  return node;
+}
+
+function hierarchy() {
+  return el(`<h2>O que cada tipo pode conter</h2><div class="scroll"><table><thead><tr><th>Item</th><th>Pode conter</th><th>Quantidade</th></tr></thead>
+    <tbody><tr><td>Expedição</td><td>Determinação</td><td>exatamente 1</td></tr><tr><td>Expedição</td><td>Tarefa</td><td>1 ou mais</td></tr></tbody></table></div>
+    <h3>Regras a decidir antes da construção</h3><ul><li>Estado: a expedição inicia com a primeira tarefa iniciada e conclui quando nenhuma resta aberta (já vigente).</li>
+    <li>Prazo: a expedição herda o prazo mais próximo das tarefas abertas (proposta).</li><li>Conclusão: um item com subitens abertos não pode ser concluído à mão (proposta).</li>
+    <li>Mudança de hierarquia vale só para itens novos (proposta).</li></ul>`);
+}
+
+function templateView() {
+  const rows = templates.map((t, i) => `<tr><td>${t.name}</td><td>${t.status} · v${t.version}</td><td>${t.tasks.map((k) => `${k[0]} (${k[1]} d)`).join(', ')}</td>
+    <td>${t.status === 'rascunho' ? `<button data-publish="${i}">Publicar</button>` : t.status === 'publicado' ? `<button data-draft="${i}">Editar em novo rascunho</button> <button data-archive="${i}">Arquivar</button>` : ''} <button data-delete="${i}">Excluir</button></td></tr>`).join('');
+  const compared = templates.filter((t) => t.previous).map((t) => {
+    const before = new Map(t.previous); const after = new Map(t.tasks);
+    const lines = [...after].filter(([k]) => !before.has(k)).map(([k]) => `incluída: ${k}`)
+      .concat([...before].filter(([k]) => !after.has(k)).map(([k]) => `removida: ${k}`))
+      .concat([...after].filter(([k, v]) => before.has(k) && before.get(k) !== v).map(([k, v]) => `prazo de ${k}: ${before.get(k)} → ${v} dias`));
+    return `<h3>${t.name}: comparação com a versão anterior</h3><ul>${lines.map((l) => `<li>${l}</li>`).join('')}</ul>`;
+  }).join('');
+  const node = el(`<h2>Modelos de expedição</h2><p class="note">Acesso de chefia e administrador. Versão publicada não se edita.</p>
+    <div class="scroll"><table><thead><tr><th>Modelo</th><th>Situação</th><th>Tarefas</th><th>Ações</th></tr></thead><tbody>${rows}</tbody></table></div>${compared}`);
+  node.querySelectorAll('[data-publish]').forEach((b) => { b.onclick = () => { templates[b.dataset.publish].status = 'publicado'; say('Versão publicada e imutável (simulação).'); }; });
+  node.querySelectorAll('[data-draft]').forEach((b) => { b.onclick = () => { const t = templates[b.dataset.draft]; t.previous = t.tasks.map((k) => [...k]); t.version += 1; t.status = 'rascunho'; say('Rascunho de nova versão criado (simulação).'); }; });
+  node.querySelectorAll('[data-archive]').forEach((b) => { b.onclick = () => { templates[b.dataset.archive].status = 'arquivado'; say('Arquivado: sai da criação, histórico preservado (simulação).'); }; });
+  node.querySelectorAll('[data-delete]').forEach((b) => { b.onclick = () => { if (confirm('Excluir definitivamente? O autor e a data ficam registrados.')) { templates.splice(b.dataset.delete, 1); say('Excluído e registrado (simulação).'); } }; });
+  return node;
+}
+
+function profileView() {
+  return el(`<h2>Perfis e permissões</h2><p class="note">Nenhuma permissão dá acesso a processo sigiloso: isso depende de inclusão no próprio processo.</p>
+    <div class="scroll"><table><thead><tr><th>Permissão</th>${Object.keys(profiles).map((p) => `<th>${p}</th>`).join('')}</tr></thead>
+    <tbody>${permissions.map((p, i) => `<tr><th scope="row">${p}</th>${Object.entries(profiles).map(([n, v]) => `<td><input type="checkbox" aria-label="${p} para ${n}" ${v[i] ? 'checked' : ''}></td>`).join('')}</tr>`).join('')}</tbody></table></div>
+    <form><label>Novo perfil <input maxlength="120"></label><label>Baseado em <select><option>Servidor</option><option>Chefia</option></select></label><button type="button" class="primary">Criar</button></form>
+    <p class="soft">Cada alteração fica na auditoria.</p>`);
+}
+
+function court() {
+  return el(`<h2>Processo 0000001-11.2099.8.00.0001</h2><p class="soft">Réu: Pessoa Fictícia · digitado pela unidade</p>
+    <h3>DataJud <span class="soft">· consultado em 04/12/2026 09:12</span></h3><div class="scroll"><table><tbody><tr><th>Classe</th><td>Ação penal (fictícia)</td></tr><tr><th>Assunto</th><td>Assunto fictício</td></tr><tr><th>Última movimentação</th><td>01/12/2026 · Conclusos <strong class="warn">· novidade</strong></td></tr></tbody></table></div>
+    <p class="soft">O que a unidade digitou não é sobrescrito. Nenhuma tarefa é criada, alterada ou concluída.</p>
+    <h3>DJEN <span class="soft">· consultado em 04/12/2026 09:12</span></h3><p class="note">A consulta não retornou publicações. Isso não significa que não existam publicações ou movimentações.</p>
+    <p class="warn">Exemplo de falha: “A consulta não respondeu. Nova tentativa agendada.”</p>`);
+}
+
+const views = { spaces, hierarchy, templates: templateView, profiles: profileView, court };
+function render() {
+  main.replaceChildren(el(`<p role="status">${said}</p>`), views[view]());
+  document.querySelectorAll('nav button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.view === view)));
+}
+document.querySelectorAll('nav button').forEach((b) => { b.onclick = () => { view = b.dataset.view; said = ''; render(); main.focus(); }; });
+render();
+</script>
+</body>
+</html>
