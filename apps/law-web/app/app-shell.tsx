@@ -16,6 +16,8 @@ import {
 import { LawSessionContext, type LawSessionContextValue } from './session-context';
 
 const SIGNED_OUT_PATH = '/signed-out';
+/** Second-factor step of the Vara legacy bridge: there is no session yet, only a pending identity. */
+const LEGACY_TOTP_PATH = '/auth/totp';
 
 const navigation: readonly { href: string; label: string; mark: string; permission?: string }[] = [
   { href: '/tasks', label: 'Gestão de Expedições', mark: 'G', permission: 'work.read' },
@@ -200,6 +202,6 @@ function Frame({ pathname, unit, user, permissions = [], children }: FrameProps)
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   // The farewell page must not ask for a session, or it would send the user straight back to the login.
-  if (pathname === SIGNED_OUT_PATH) return <Frame pathname={pathname} unit={null}>{children}</Frame>;
+  if (pathname === SIGNED_OUT_PATH || pathname === LEGACY_TOTP_PATH) return <Frame pathname={pathname} unit={null}>{children}</Frame>;
   return <SessionShell pathname={pathname}>{children}</SessionShell>;
 }

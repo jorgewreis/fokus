@@ -29,6 +29,19 @@ export type AuthOptions = {
   profileStore: LawProfileStore;
 };
 
+/**
+ * Identity vouched for by the Vara's legacy PHP site (CPF and password) and then
+ * confirmed by a TOTP second factor verified by this API.
+ */
+export type LegacyBridgeIdentity = {
+  issuer: string;
+  subject: string;
+  /** HMAC of the CPF asserted by the legacy site; the CPF itself is not kept by the bridge. */
+  cpfHash: string;
+  authenticatedAt: number;
+  mfaVerifiedAt: number;
+};
+
 export type LawSessionAuthority = ReturnType<typeof createLawSessionAuthority>;
 
 declare module 'fastify' {
@@ -87,6 +100,19 @@ export function createLawSessionAuthority({ store, csrfSecret, secureCookies, cp
 
   const names = cookieNames(secureCookies);
 
+  async function persist(session: LawSession, reply: FastifyReply, previousSessionId?: string) {
+    if (!isLawSession(session)) throw new Error('Sessão Law inválida.');
+    if (previousSessionId) await store.delete(sha256(previousSessionId));
+    const sessionId = encode(randomBytes(SESSION_BYTES));
+    await store.put(sha256(sessionId), session);
+    reply.header('Set-Cookie', [
+      cookieHeader(names.session, sessionId, secureCookies, true),
+      cookieHeader(names.csrf, csrfFor(sessionId, csrfSecret), secureCookies, false),
+    ]);
+    reply.header('Cache-Control', 'no-store');
+    return session;
+  }
+
   return {
     async issue(identity: VerifiedCloudIdentity, tenant: TenantContext, reply: FastifyReply, previousSessionId?: string) {
       const now = Date.now();
@@ -95,9 +121,7 @@ export function createLawSessionAuthority({ store, csrfSecret, secureCookies, cp
       }
       if (!isTenantContext(tenant)) throw new Error('O contexto organizacional precisa vir do cadastro autorizado no servidor.');
 
-      if (previousSessionId) await store.delete(sha256(previousSessionId));
-      const sessionId = encode(randomBytes(SESSION_BYTES));
-      const session: LawSession = {
+      return persist({
         issuer: identity.issuer,
         subject: identity.subject,
         cpfHash: createCpfIdentityHash(identity.cpf, cpfIdentitySecret),
@@ -106,15 +130,28 @@ export function createLawSessionAuthority({ store, csrfSecret, secureCookies, cp
         mfaVerifiedAt: identity.mfaVerifiedAt,
         mfaMethods: [...identity.mfaMethods],
         tenant: { organizationId: tenant.organizationId, unitId: tenant.unitId },
-      };
+      }, reply, previousSessionId);
+    },
 
-      await store.put(sha256(sessionId), session);
-      reply.header('Set-Cookie', [
-        cookieHeader(names.session, sessionId, secureCookies, true),
-        cookieHeader(names.csrf, csrfFor(sessionId, csrfSecret), secureCookies, false),
-      ]);
-      reply.header('Cache-Control', 'no-store');
-      return session;
+    /** Session for a legacy-site identity whose TOTP factor was just verified by the bridge. */
+    async issueLegacyBridge(identity: LegacyBridgeIdentity, tenant: TenantContext, reply: FastifyReply) {
+      const now = Date.now();
+      if (!identity.issuer || !identity.subject || !Number.isSafeInteger(identity.authenticatedAt)
+        || identity.authenticatedAt > now || !Number.isSafeInteger(identity.mfaVerifiedAt)
+        || identity.mfaVerifiedAt > now || identity.mfaVerifiedAt < identity.authenticatedAt) {
+        throw new Error('A identidade da ponte legada precisa de autenticação e TOTP verificados.');
+      }
+      if (!isTenantContext(tenant)) throw new Error('O contexto organizacional precisa vir do cadastro autorizado no servidor.');
+      return persist({
+        issuer: identity.issuer,
+        subject: identity.subject,
+        cpfHash: identity.cpfHash,
+        issuedAt: now,
+        authenticatedAt: identity.authenticatedAt,
+        mfaVerifiedAt: identity.mfaVerifiedAt,
+        mfaMethods: ['totp'],
+        tenant: { organizationId: tenant.organizationId, unitId: tenant.unitId },
+      }, reply);
     },
 
     async resolve(sessionId: string | undefined): Promise<LawSession | null> {

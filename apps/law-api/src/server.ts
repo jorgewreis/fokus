@@ -4,6 +4,9 @@ import { randomBytes } from 'node:crypto';
 import { healthResponseSchema } from '@fokus/contracts';
 import { createCloudOidcVerifier } from '@fokus/auth/oidc';
 import { registerLawAuthentication } from './auth.js';
+import { readLegacyBridgeConfig, registerLegacyBridge } from './legacy-bridge.js';
+import { MysqlLegacyBridgeStore } from './legacy-bridge-store.js';
+import { createSecretBox } from './totp.js';
 import { registerAuthorization } from './authorization.js';
 import { registerProcessRoutes } from './processes.js';
 import { registerTaskCatalogRoutes } from './task-catalog.js';
@@ -42,6 +45,8 @@ const oidcVerifier = oidcIssuer && oidcAudience
   ? createCloudOidcVerifier({ issuer: oidcIssuer, audience: oidcAudience, allowLoopbackHttp: nodeEnv !== 'production' })
   : undefined;
 
+const legacyBridgeConfig = readLegacyBridgeConfig();
+
 const database = createLawDatabase(readLawDatabaseConfig());
 await database.query('SELECT 1');
 app.addHook('onClose', async () => database.end());
@@ -54,16 +59,32 @@ await app.register(cors, {
   allowedHeaders: ['content-type', 'x-csrf-token'],
   maxAge: 600,
 });
+const sessionStore = new MysqlLawSessionStore(database);
+const tenantContextResolver = new MysqlTenantContextResolver(database, cpfIdentitySecret);
+const profileStore = new MysqlLawProfileStore(database);
 registerLawAuthentication(app, {
-  store: new MysqlLawSessionStore(database),
-  tenantContextResolver: new MysqlTenantContextResolver(database, cpfIdentitySecret),
-  profileStore: new MysqlLawProfileStore(database),
+  store: sessionStore,
+  tenantContextResolver,
+  profileStore,
   csrfSecret,
   cpfIdentitySecret,
   allowedOrigin: corsOrigin || null,
   secureCookies: nodeEnv === 'production',
   oidcVerifier,
 });
+if (legacyBridgeConfig) {
+  registerLegacyBridge(app, {
+    config: legacyBridgeConfig,
+    store: sessionStore,
+    bridgeStore: new MysqlLegacyBridgeStore(database),
+    secretBox: createSecretBox(legacyBridgeConfig.totpEncryptionKey),
+    tenantContextResolver,
+    profileStore,
+    cpfIdentitySecret,
+    webOrigin: corsOrigin || null,
+    secureCookies: nodeEnv === 'production',
+  });
+}
 registerAuthorization(app, database, cpfIdentitySecret);
 registerProcessRoutes(app, database);
 registerTaskCatalogRoutes(app, database);
