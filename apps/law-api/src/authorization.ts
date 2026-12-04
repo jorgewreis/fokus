@@ -62,7 +62,7 @@ export function processVisibilitySql(alias: string, session: LawSession, role: L
         WHERE i.organization_id = ${alias}.organization_id AND i.unit_id = ${alias}.unit_id AND i.process_id = ${alias}.process_id
           AND i.included_issuer = ? AND i.included_subject = ? AND i.revoked_at IS NULL
           AND i.valid_from <= CURRENT_TIMESTAMP(3) AND (i.valid_until IS NULL OR i.valid_until > CURRENT_TIMESTAMP(3))
-          AND (? <> 'administrator' OR i.valid_until IS NOT NULL)))`,
+          AND (? <> 'administrator' OR i.valid_until IS NOT NULL))))`,
     values: [role, session.issuer, session.subject, role],
   };
 }
