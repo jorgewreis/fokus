@@ -29,6 +29,7 @@ const permissionGroups = [
     { id: 'profiles.manage', label: 'Gerenciar perfis e permissões' },
     { id: 'unit.policies.manage', label: 'Gerenciar políticas da unidade' },
     { id: 'substitutes.manage', label: 'Gerenciar substituições' },
+    { id: 'audit.read', label: 'Consultar a auditoria' },
   ] },
 ];
 

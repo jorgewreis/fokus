@@ -11,6 +11,7 @@ import { registerExpeditionRoutes } from './expeditions.js';
 import { registerWorkListingRoutes } from './work-listing.js';
 import { registerOrderingRoutes } from './ordering.js';
 import { registerAllocationRoutes } from './allocation.js';
+import { registerAuditTrailRoutes } from './audit-trail.js';
 import { registerAllocationRuleRoutes } from './allocation-rules.js';
 import { createLawDatabase, readLawDatabaseConfig } from './database.js';
 import { MysqlLawSessionStore } from './mysql-session-store.js';
@@ -66,6 +67,7 @@ registerWorkListingRoutes(app, database);
 registerOrderingRoutes(app, database);
 registerAllocationRuleRoutes(app, database);
 registerAllocationRoutes(app, database);
+registerAuditTrailRoutes(app, database);
 
 app.get('/health', {
   config: { auth: 'public' },
