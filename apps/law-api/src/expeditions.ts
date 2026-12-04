@@ -431,6 +431,8 @@ export class ExpeditionService {
       throw new TypeError('Invalid standalone task.');
     }
     const initialStage = input.stage ?? 'pending';
+    // Waiting for a signature is reached by asking for it, so that the request exists.
+    if (initialStage === LAW_SIGNATURE_STAGE) throw new TypeError('Unknown initial stage.');
     const [processes] = await this.pool.execute<ProcessRow[]>(`SELECT process_id AS processId, cnj_digits AS cnjDigits,
       confidentiality_level AS confidentialityLevel, created_by_issuer AS createdByIssuer, created_by_subject AS createdBySubject
       FROM law_processes WHERE organization_id = ? AND unit_id = ? AND cnj_digits = ? LIMIT 1`,
