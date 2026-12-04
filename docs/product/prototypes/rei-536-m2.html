@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Protótipo M2 · Acompanhamento e avisos</title>
+<style>
+  :root { --ink: #1c2333; --soft: #5b6475; --line: #e6e6ea; --bg: #f4f5f7; --card: #fff; --accent: #5e6ad2; --late: #b42318; --today: #8a5a00; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 13px/1.45 Inter, system-ui, sans-serif; color: var(--ink); background: var(--bg); }
+  header, main { max-width: 1200px; margin: 0 auto; padding: 12px 16px; }
+  h1 { margin: 0; font-size: 17px; } h2 { margin: 0 0 8px; font-size: 14px; }
+  .soft { color: var(--soft); } .late { color: var(--late); font-weight: 600; } .today { color: var(--today); font-weight: 600; }
+  .note { padding: 8px 10px; border: 1px dashed var(--today); border-radius: 6px; color: var(--today); }
+  nav { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  button { font: inherit; padding: 4px 10px; border: 1px solid var(--line); border-radius: 4px; background: var(--card); color: var(--ink); cursor: pointer; }
+  button[aria-pressed='true'] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+  button:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .board { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; }
+  .column { min-height: 160px; padding: 8px; border: 1px solid var(--line); border-radius: 6px; background: #eef0f4; }
+  .column.over { border-color: var(--accent); }
+  .card { margin-top: 6px; padding: 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); cursor: grab; }
+  .card select { font: inherit; margin-top: 6px; }
+  .mono { font-family: ui-monospace, monospace; font-size: 12px; }
+  .grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border-top: 1px solid var(--line); border-left: 1px solid var(--line); background: var(--card); }
+  .day { min-height: 84px; padding: 4px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+  .day.now { box-shadow: inset 0 0 0 2px var(--accent); }
+  .chip { display: block; margin-top: 3px; padding: 1px 4px; border: 1px solid var(--line); border-radius: 4px; font-size: 11px; overflow-wrap: anywhere; }
+  table { width: 100%; border-collapse: collapse; background: var(--card); }
+  th, td { padding: 7px 8px; border-bottom: 1px solid var(--line); text-align: left; }
+  .scroll { overflow-x: auto; }
+  .message { max-width: 460px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); white-space: pre-line; }
+  .messages { display: flex; flex-wrap: wrap; gap: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Protótipo M2 · Acompanhamento e avisos</h1>
+  <p class="soft">Vara Criminal (fictícia). Todos os nomes, números e datas são inventados. Referência para a REI-536.</p>
+  <nav aria-label="Telas do protótipo">
+    <button data-view="board" aria-pressed="true">Kanban</button>
+    <button data-view="calendar" aria-pressed="false">Calendário</button>
+    <button data-view="signatures" aria-pressed="false">Assinaturas</button>
+    <button data-view="notices" aria-pressed="false">Avisos</button>
+    <button data-view="messages" aria-pressed="false">Mensagens</button>
+  </nav>
+</header>
+<main id="main" aria-live="polite"></main>
+<script>
+const today = 10;
+const stages = ['Pendente', 'Em andamento', 'Aguardando assinatura', 'Concluída'];
+const tasks = [
+  { id: 1, cnj: '0000001-11.2099.8.00.0001', title: 'Expedir intimação', stage: 0, who: 'Servidora A', day: 7 },
+  { id: 2, cnj: '0000002-22.2099.8.00.0001', title: 'Juntar comprovante', stage: 0, who: 'Servidor B', day: 10 },
+  { id: 3, cnj: '0000003-33.2099.8.00.0001', title: 'Preparar mandado', stage: 1, who: 'Servidora A', day: 13 },
+  { id: 4, cnj: '0000004-44.2099.8.00.0001', title: 'Minutar ofício', stage: 2, who: 'Magistrada C', day: 11, system: 'Sistema externo X' },
+  { id: 5, cnj: '0000005-55.2099.8.00.0001', title: 'Certificar prazo', stage: 3, who: 'Servidor B', day: 4 },
+];
+const notices = [
+  { id: 1, kind: 'Atribuição', text: 'Você recebeu “Juntar comprovante”.', read: false },
+  { id: 2, kind: 'Confirmação pendente', text: '“Preparar mandado” foi indicada pela regra e aguarda a chefia.', read: false },
+  { id: 3, kind: 'Prazo vencido', text: '“Expedir intimação” venceu há 3 dias.', read: false },
+  { id: 4, kind: 'Prazo próximo', text: '“Preparar mandado” vence em 3 dias.', read: true },
+  { id: 5, kind: 'Assinatura', text: '“Minutar ofício” aguarda assinatura no Sistema externo X.', read: false },
+];
+let view = 'board', mode = 'month', dragged = null, said = '';
+
+const el = (html) => { const node = document.createElement('div'); node.innerHTML = html; return node; };
+const due = (task) => task.stage === 3 ? '<span class="soft">Encerrada</span>'
+  : task.day < today ? `<span class="late">▲ Vencida há ${today - task.day} dias</span>`
+  : task.day === today ? '<span class="today">● Vence hoje</span>' : `<span class="soft">em ${task.day - today} dias</span>`;
+
+function board() {
+  const node = el(`<p class="note">Arraste o cartão ou use “Mover para”. O servidor valida etapa e permissão; cancelar continua exigindo justificativa no painel.</p>
+    <p role="status" class="soft">${said}</p><div class="board"></div>`);
+  stages.forEach((name, index) => {
+    const column = el(`<h2>${name} <span class="soft">${tasks.filter((t) => t.stage === index).length}</span></h2>`);
+    column.className = 'column';
+    column.ondragover = (event) => { event.preventDefault(); column.classList.add('over'); };
+    column.ondragleave = () => column.classList.remove('over');
+    column.ondrop = () => move(dragged, index);
+    tasks.filter((t) => t.stage === index).forEach((task) => {
+      const card = el(`<strong>${task.title}</strong><div class="mono">${task.cnj}</div><div>${task.who} · ${due(task)}</div>
+        <label class="soft">Mover para <select aria-label="Mover ${task.title} para">${stages.map((s, i) => `<option value="${i}" ${i === index ? 'selected' : ''}>${s}</option>`).join('')}</select></label>`);
+      card.className = 'card';
+      card.draggable = task.stage !== 3;
+      card.ondragstart = () => { dragged = task.id; };
+      card.querySelector('select').disabled = task.stage === 3;
+      card.querySelector('select').onchange = (event) => move(task.id, Number(event.target.value));
+      column.append(card);
+    });
+    node.querySelector('.board').append(column);
+  });
+  return node;
+}
+function move(id, stage) {
+  const task = tasks.find((t) => t.id === id);
+  if (!task || task.stage === stage) return render();
+  if (task.stage === 3 || stage < task.stage) said = 'Movimentação recusada: a etapa não permite voltar.';
+  else { task.stage = stage; said = `“${task.title}” movida para ${stages[stage]}.`; if (stage === 2) task.system = 'Sistema externo X'; }
+  render();
+}
+
+function calendar() {
+  const node = el(`<div class="bar"><button data-mode="month" aria-pressed="${mode === 'month'}">Mensal</button>
+    <button data-mode="week" aria-pressed="${mode === 'week'}">Semanal</button><span class="soft">Dezembro de 2099 · dias corridos</span></div>
+    <p class="note">Proposta: “próximo” = vence nos próximos 3 dias. Precisa da sua decisão.</p><div class="scroll"><div class="grid"></div></div>`);
+  const days = mode === 'month' ? Array.from({ length: 28 }, (_, i) => i + 1) : Array.from({ length: 7 }, (_, i) => i + 7);
+  days.forEach((day) => {
+    const cell = el(`<strong>${day}</strong>${tasks.filter((t) => t.day === day).map((t) => {
+      const cls = t.stage === 3 ? 'soft' : t.day < today ? 'late' : t.day - today <= 3 ? 'today' : '';
+      const mark = t.stage === 3 ? '✓ ' : t.day < today ? '▲ ' : t.day - today <= 3 ? '● ' : '';
+      return `<span class="chip ${cls}">${mark}${t.title}</span>`;
+    }).join('')}`);
+    cell.className = `day${day === today ? ' now' : ''}`;
+    node.querySelector('.grid').append(cell);
+  });
+  node.querySelectorAll('[data-mode]').forEach((b) => { b.onclick = () => { mode = b.dataset.mode; render(); }; });
+  return node;
+}
+
+function signatures() {
+  const waiting = tasks.filter((t) => t.stage === 2);
+  const node = el(`<h2>Pendências de assinatura da magistrada</h2><p class="soft">O documento fica no sistema de origem: o Fokus Law não o recebe nem armazena.</p>
+    <p role="status" class="soft">${said}</p>${waiting.length ? `<div class="scroll"><table><thead><tr><th>Processo</th><th>Tarefa</th><th>Sistema</th><th>Prazo</th><th></th></tr></thead><tbody>
+    ${waiting.map((t) => `<tr><td class="mono">${t.cnj}</td><td>${t.title}</td><td>${t.system}</td><td>${due(t)}</td><td><button data-id="${t.id}">Dar baixa</button></td></tr>`).join('')}
+    </tbody></table></div>` : '<p>Nenhuma assinatura pendente.</p>'}`);
+  node.querySelectorAll('[data-id]').forEach((b) => { b.onclick = () => {
+    const task = tasks.find((t) => t.id === Number(b.dataset.id)); task.stage = 3; said = `Baixa registrada na auditoria: “${task.title}”.`; render(); }; });
+  return node;
+}
+
+function noticeList() {
+  const node = el(`<div class="bar"><h2>Central de avisos</h2><span class="soft">${notices.filter((n) => !n.read).length} não lidos</span><button id="all">Marcar todos como lidos</button></div>
+    <div class="scroll"><table><tbody>${notices.map((n) => `<tr><td>${n.read ? '' : '<strong>Novo</strong>'}</td><td>${n.kind}</td><td>${n.text}</td><td>${n.read ? '<span class="soft">lido</span>' : `<button data-id="${n.id}">Marcar como lido</button>`}</td></tr>`).join('')}</tbody></table></div>
+    <p class="soft">Um aviso sobre item fora do sigilo de quem lê não aparece.</p>`);
+  node.querySelectorAll('[data-id]').forEach((b) => { b.onclick = () => { notices.find((n) => n.id === Number(b.dataset.id)).read = true; render(); }; });
+  node.querySelector('#all').onclick = () => { notices.forEach((n) => { n.read = true; }); render(); };
+  return node;
+}
+
+function messages() {
+  return el(`<h2>Exemplos de mensagens externas (REI-539)</h2><p class="note">Nada é enviado antes dos contatos verificados e da conferência de que a autorização do tribunal abrange mensageiros.</p>
+    <div class="messages">
+      <div><h2>WhatsApp ou Telegram</h2><div class="message">Fokus Law · tarefa vencida
+Processo: 0000001-11.2099.8.00.0001
+Réu: Pessoa Fictícia
+Pendência: Expedir intimação
+Sistema: Fokus Law</div></div>
+      <div><h2>Aviso de assinatura</h2><div class="message">Fokus Law · aguardando assinatura
+Processo: 0000004-44.2099.8.00.0001
+Réu: Pessoa Inventada
+Documento pendente: Minutar ofício
+Sistema: Sistema externo X</div></div>
+      <div><h2>Resumo por e-mail</h2><div class="message">Assunto: Fokus Law · resumo do dia
+
+1 tarefa vencida
+1 vence hoje
+1 aguarda assinatura
+
+Abra o sistema para ver os itens.</div></div>
+    </div>`);
+}
+
+const views = { board, calendar, signatures, notices: noticeList, messages };
+function render() { document.getElementById('main').replaceChildren(views[view]()); }
+document.querySelectorAll('nav button').forEach((button) => { button.onclick = () => {
+  view = button.dataset.view; said = '';
+  document.querySelectorAll('nav button').forEach((b) => b.setAttribute('aria-pressed', String(b === button)));
+  render();
+}; });
+render();
+</script>
+</body>
+</html>
