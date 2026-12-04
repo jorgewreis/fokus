@@ -1,0 +1,52 @@
+import { expect, test } from '@playwright/test';
+import { authorization, mockApi, signedIn, type Replies } from './support';
+
+// One profile of each type over the same identified synthetic process. The permissions mirror the
+// role defaults of the API; the server tests enforce them over the data.
+const testProcess = '0000001-59.2026.8.05.0001';
+const server = ['work.read', 'work.create', 'work.update', 'process.read', 'process.create'];
+const lead = [...server, 'work.assign', 'work.confirm_assignment', 'work.catalog.manage', 'profiles.read', 'substitutes.manage', 'audit.read'];
+const judge = [...lead, 'process.inclusions.manage'];
+const administrator = [...lead, 'profiles.manage', 'unit.policies.manage'];
+const leadAreas = ['Gestão de Expedições', 'Regras de alocação', 'Pessoas e permissões', 'Auditoria'];
+
+const profiles = [
+  { role: 'judge', permissions: judge, areas: leadAreas, manual: true },
+  { role: 'administrator', permissions: administrator, areas: leadAreas, manual: true },
+  { role: 'lead', permissions: lead, areas: leadAreas, manual: true },
+  { role: 'server', permissions: server, areas: ['Gestão de Expedições', 'Pessoas e permissões'], manual: false },
+] as const;
+
+const signedInAs = (role: string, permissions: readonly string[], moduleEnabled = true): Replies => ({
+  ...signedIn,
+  'GET /auth/authorization': { status: 200, body: { ...authorization, role, permissions, moduleEnabled } },
+  [`GET /processes/${testProcess}`]: { status: 200, body: { className: 'Ação sintética', subjects: [], defendantName: 'Réu Sintético', legalPriorities: [] } },
+});
+
+for (const profile of profiles) {
+  test(`offers the ${profile.role} profile only its areas and actions`, async ({ page }) => {
+    const calls = await mockApi(page, signedInAs(profile.role, profile.permissions));
+    await page.goto('/tasks');
+    const navigation = page.getByRole('navigation', { name: 'Navegação principal' });
+    await expect(navigation.getByRole('link')).toHaveText(profile.areas.map((area) => new RegExp(`${area}$`)));
+
+    await page.getByRole('button', { name: 'Nova tarefa' }).click();
+    const panel = page.getByRole('dialog', { name: 'Nova tarefa avulsa' });
+    await panel.getByLabel('Número do processo (CNJ)').fill(testProcess);
+    await expect(panel.getByRole('region', { name: 'Dados do processo' })).toContainText('Réu Sintético');
+    await expect(panel.getByRole('radio', { name: 'Manual' })).toHaveCount(profile.manual ? 1 : 0);
+
+    // Without the permission to assign, the unit members are not even requested.
+    expect(calls.some((call) => call.key === 'GET /workspaces/space/members')).toBe(profile.manual);
+    expect(calls.filter((call) => !call.key.startsWith('GET '))).toEqual([]);
+  });
+}
+
+test('keeps the module out of the menu of who has no access to it', async ({ page }) => {
+  const calls = await mockApi(page, signedInAs('lead', lead, false));
+  await page.goto('/tasks');
+
+  await expect(page.getByRole('heading', { name: 'Sem permissão para consultar tarefas' })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Navegação principal' }).getByRole('link', { name: /Gestão de Expedições|Regras|Auditoria/ })).toHaveCount(0);
+  expect(calls.some((call) => call.key.startsWith('GET /workspaces'))).toBe(false);
+});
