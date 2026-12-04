@@ -587,7 +587,9 @@ export class ExpeditionService {
     };
   }
 
-  async transitionTask(session: LawSession, role: LawRole, spaceId: string, workItemId: string, targetStageCode: string): Promise<void> {
+  /** claimsAllowed follows the unit's assignment policy: when changes are frozen, executing assigns nobody. */
+  async transitionTask(session: LawSession, role: LawRole, spaceId: string, workItemId: string, targetStageCode: string,
+    claimsAllowed = false): Promise<void> {
     const connection = await this.pool.getConnection();
     try {
       await connection.beginTransaction();
@@ -627,7 +629,7 @@ export class ExpeditionService {
       await this.audit(connection, session, 'work.task.stage_changed', 'work_item', workItemId, {
         fromStage: item.currentStage, toStage: targetStageCode,
       });
-      if (item.assigneeSubject === null && (targetStageCode === 'in_progress' || targetStageCode === 'completed')) {
+      if (claimsAllowed && item.assigneeSubject === null && (targetStageCode === 'in_progress' || targetStageCode === 'completed')) {
         await claimOnExecution(connection, session, spaceId, workItemId);
       }
 
@@ -1020,7 +1022,8 @@ export function registerExpeditionRoutes(app: FastifyInstance, pool: Pool): void
     const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
     const authorization = await app.authorizationService.resolve(session);
     if (!authorization || !hasLawPermission(authorization, 'work.update')) return reply.header('Cache-Control', 'no-store').code(403).send({ error: 'permission_denied' });
-    try { await service.transitionTask(session, authorization.role, request.params.spaceId, request.params.workItemId, request.body.stage); return reply.header('Cache-Control', 'no-store').code(204).send(); }
+    try { await service.transitionTask(session, authorization.role, request.params.spaceId, request.params.workItemId, request.body.stage,
+      Boolean(authorization.policies.assignment_changes_enabled)); return reply.header('Cache-Control', 'no-store').code(204).send(); }
     catch (error) {
       if (error instanceof ExpeditionItemNotFoundError) return reply.header('Cache-Control', 'no-store').code(404).send({ error: 'work_item_not_found' });
       if (error instanceof ExpeditionInvalidStateError) return reply.header('Cache-Control', 'no-store').code(409).send({ error: 'invalid_stage_transition' });

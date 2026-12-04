@@ -15,6 +15,9 @@ indicação pendente; `open` desfaz a indicação. `self_claim` exige `work.upda
 responsável. Tarefa encerrada ou já definida responde `409 already_allocated`; sem quem indicar,
 `409 no_allocation_candidate`. Tarefa fora do sigilo de quem pede responde 404.
 
+Com a política `assignment_changes_enabled` desligada, iniciar ou concluir não atribui ninguém.
+Regra que aponta para vínculo ou perfil suspenso não indica ninguém.
+
 Na criação a partir de modelo, `allocationModes` traz um modo (ou `null`) por tarefa.
 
 ## Sorteio auditável

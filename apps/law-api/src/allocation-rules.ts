@@ -53,11 +53,11 @@ export function openTaskDemand(session: LawSession): { sql: string; values: stri
 }
 
 /**
- * Who the allocation rules of a task type indicate for a new task. Once the type has rules, only the
+ * Who the configuration of a task type points to. Once the type has rules, only the
  * active one applies, so deactivating it really stops the indication. Types that never had a rule
  * keep using their default assignee. Undefined means nobody is indicated.
  */
-export async function resolveRuleAssignee(connection: Queryable, session: LawSession, spaceId: string,
+async function indicatedByRule(connection: Queryable, session: LawSession, spaceId: string,
   taskTypeId: string): Promise<string | undefined> {
   const { organizationId, unitId } = session.tenant;
   const [rules] = await connection.execute<Array<RowDataPacket & {
@@ -85,6 +85,22 @@ export async function resolveRuleAssignee(connection: Queryable, session: LawSes
     ORDER BY COALESCE(demand.open_tasks, 0), r.subject LIMIT 1`,
   [...demand.values, organizationId, unitId, session.issuer, rule.role]);
   return candidates[0]?.subject;
+}
+
+/**
+ * Who the allocation rules of a task type indicate. A person whose membership or role is no longer
+ * active is not indicated.
+ */
+export async function resolveRuleAssignee(connection: Queryable, session: LawSession, spaceId: string,
+  taskTypeId: string): Promise<string | undefined> {
+  const subject = await indicatedByRule(connection, session, spaceId, taskTypeId);
+  if (!subject) return undefined;
+  const [members] = await connection.execute<RowDataPacket[]>(`SELECT r.subject FROM law_user_unit_roles AS r
+    JOIN law_user_unit_assignments AS a ON a.issuer = r.issuer AND a.subject = r.subject
+      AND a.organization_id = r.organization_id AND a.unit_id = r.unit_id AND a.status = 'active'
+    WHERE r.issuer = ? AND r.subject = ? AND r.organization_id = ? AND r.unit_id = ? AND r.status = 'active' LIMIT 1`,
+  [session.issuer, subject, session.tenant.organizationId, session.tenant.unitId]);
+  return members.length ? subject : undefined;
 }
 
 const isDuplicate = (error: unknown): boolean =>

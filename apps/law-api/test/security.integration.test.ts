@@ -636,8 +636,12 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     await expect(allocations.allocate(lead, leadAccess, spaceId, claimed.id, 'lottery')).rejects.toBeInstanceOf(AlreadyAllocatedError);
 
     const executed = await create('Para executar', openCnj, 'self_claim');
-    await expeditions.transitionTask(server, 'server', spaceId, executed.id, 'in_progress');
+    await expeditions.transitionTask(server, 'server', spaceId, executed.id, 'in_progress', true);
     expect(await stored(executed.id)).toMatchObject({ subject: 'server-synthetic', origin: 'self_claim', pending: 0 });
+
+    const frozen = await create('Com atribuições travadas', openCnj, 'self_claim');
+    await expeditions.transitionTask(server, 'server', spaceId, frozen.id, 'in_progress', false);
+    expect(await stored(frozen.id)).toMatchObject({ subject: null, origin: null });
 
     // The two newcomers hold nothing, so they tie ahead of whoever already has work.
     const drawn = await create('Para sortear', openCnj, 'self_claim');
@@ -666,7 +670,12 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     await expect(allocations.allocate(server, serverAccess, spaceId, secret.id, 'self_claim')).rejects.toBeInstanceOf(AllocationItemNotFoundError);
     await expect(create('Reservada ao nascer', secretCnj, 'lottery')).rejects.toBeInstanceOf(ExpeditionAssigneeNotFoundError);
 
+    // A rule that still points to someone suspended indicates nobody.
+    const rules = new AllocationRuleService(pool);
+    const taskTypeId = (await rules.list(lead, spaceId)).taskTypes[0]!.id;
+    await rules.create(lead, spaceId, { taskTypeId, criterion: 'user', assigneeSubject: newcomers[0]! });
     await pool.execute(`UPDATE law_user_unit_roles SET status = 'suspended' WHERE subject IN (?, ?)`, newcomers);
+    await expect(allocations.allocate(lead, leadAccess, spaceId, drawn.id, 'rule')).rejects.toBeInstanceOf(NoAllocationCandidateError);
   });
 
   it('keeps task list preferences per user and unit', async () => {
