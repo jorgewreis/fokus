@@ -11,7 +11,7 @@ services:
     volumes:
       - mysql-data:/var/lib/mysql
     labels:
-      com.fokus.test.owner: rei-511
+      com.fokus.test.owner: rei-517
       com.fokus.test.run-id: ${LAW_TEST_RUN_ID:?run the integration runner}
     healthcheck:
       test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u$${MYSQL_USER} -p$${MYSQL_PASSWORD} --silent"]
@@ -25,5 +25,5 @@ services:
 volumes:
   mysql-data:
     labels:
-      com.fokus.test.owner: rei-511
+      com.fokus.test.owner: rei-517
       com.fokus.test.run-id: ${LAW_TEST_RUN_ID:?run the integration runner}

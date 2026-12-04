@@ -17,6 +17,32 @@ export type WorkItemConfidentialityLevel = 0 | 1 | 2 | 3 | 4 | 5;
 export type WorkItemFieldType = 'text' | 'integer' | 'decimal' | 'date' | 'boolean' | 'single_select' | 'multi_select';
 export type WorkflowStageCategory = 'open' | 'active' | 'completed' | 'cancelled';
 export type TaskAssignmentMode = 'manual' | 'rule' | 'lottery' | 'self_claim';
+export type ExpeditionPriority = 'low' | 'medium' | 'high' | 'urgent' | 'critical';
+
+export declare const EXPEDITION_PRIORITIES: readonly ExpeditionPriority[];
+export declare const lawExpeditionRegistrationSchema: Record<string, unknown>;
+export declare const lawExpeditionSchema: Record<string, unknown>;
+
+export interface LawExpeditionRegistration {
+  processCnj: string;
+  origin: string;
+  priority: ExpeditionPriority;
+  determinationTitle: string;
+  tasks: readonly { title: string; assigneeSubject: string; dueAt: string }[];
+}
+
+export interface LawExpedition {
+  id: string;
+  spaceId: string;
+  processId: string;
+  origin: string;
+  priority: ExpeditionPriority;
+  stage: string;
+  confidentialityLevel: WorkItemConfidentialityLevel;
+  createdAt: string;
+  determination: { id: string; title: string; stage: string };
+  tasks: readonly { id: string; title: string; type: string; stage: string; assigneeSubject: string; dueAt: string }[];
+}
 
 export interface LawProcess {
   organizationId: string;

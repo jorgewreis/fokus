@@ -4,7 +4,7 @@ set +x
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 run_id="$(date -u +%Y%m%dt%H%M%sz | tr '[:upper:]' '[:lower:]')-$$"
-project="fokus-law-test-rei511-$run_id"
+project="fokus-law-test-rei517-$run_id"
 report_root="${RUNNER_TEMP:-${TMPDIR:-/tmp}}/fokus-law-test-runs"
 report_dir="$report_root/$run_id"
 compose_file="$repo_root/infra/law/test/compose.yaml"
@@ -15,8 +15,8 @@ cleanup_started=0
 mkdir -p "$report_dir"
 cat > "$report_dir/manifest.txt" <<EOF
 Run ID: $run_id
-Owner: REI-511 integration runner
-Purpose: MySQL migration, authorization-denial, tenant/confidentiality, audit, and backup/restore checks
+Owner: REI-517 integration runner
+Purpose: MySQL migration, expedition lifecycle, authorization-denial, tenant/confidentiality, audit, and backup/restore checks
 Expected resources: one uniquely named MySQL container, one project network, one project volume
 Consumer: scripts/test/run-law-api-mysql-integration.sh (foreground runner)
 Evidence directory: $report_dir
@@ -25,7 +25,7 @@ Secret handling: database passwords generated in process memory; not written to 
 Status: creation intended
 EOF
 
-export LAW_TEST_RUN_ID="rei511-$run_id"
+export LAW_TEST_RUN_ID="rei517-$run_id"
 export LAW_TEST_DATABASE="fokus_law_test"
 export LAW_TEST_DB_USER="fokus_law_test"
 export LAW_TEST_DB_PASSWORD="$(openssl rand -hex 32)"
@@ -90,7 +90,7 @@ fi
 docker_local inspect --format '{{.Id}} {{index .Config.Labels "com.fokus.test.owner"}} {{index .Config.Labels "com.fokus.test.run-id"}} {{index .Config.Labels "com.docker.compose.project"}}' "$container_id" >> "$report_dir/manifest.txt"
 container_owner="$(docker_local inspect --format '{{index .Config.Labels "com.fokus.test.owner"}}' "$container_id")"
 container_run_id="$(docker_local inspect --format '{{index .Config.Labels "com.fokus.test.run-id"}}' "$container_id")"
-if [ "$container_owner" != "rei-511" ] || [ "$container_run_id" != "$LAW_TEST_RUN_ID" ]; then
+if [ "$container_owner" != "rei-517" ] || [ "$container_run_id" != "$LAW_TEST_RUN_ID" ]; then
   printf 'The created MySQL container labels did not match this run.\n' >&2
   exit 1
 fi
