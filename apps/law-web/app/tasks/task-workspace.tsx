@@ -1,0 +1,280 @@
+'use client';
+
+import Button from '@atlaskit/button/default/button';
+import {
+  EXPEDITION_PRIORITIES,
+  LAW_TASK_LIST_DEFAULT_PAGE_SIZE,
+  type LawTaskListGroup,
+  type LawUnitMember,
+  type LawWorkSpaceSummary,
+} from '@fokus/contracts';
+import { EmptyState, PageShell } from '@fokus/ui';
+import type { RowSelectionState } from '@tanstack/react-table';
+import { useEffect, useState, type ReactNode } from 'react';
+import { lawGet } from '../../lib/law-api';
+import { useLawSession } from '../session-context';
+import { BulkBar, type BulkReport } from './bulk-bar';
+import { ColumnMenu } from './column-menu';
+import { emptyFilters, groupKey, hasFilters, personName, plural, priorityLabels, taskQuery, type TaskFilters } from './format';
+import { TaskTable } from './task-table';
+import { useTaskPreferences } from './use-preferences';
+import { useTaskList } from './use-task-list';
+
+type Catalog = {
+  workflow: null | { stages: { code: string; name: string }[] };
+  taskTypes: { code: string; name: string }[];
+};
+
+type Choices = { query: string; selection: RowSelectionState; groups: Record<string, boolean> };
+
+type Allowed = (permission: string) => boolean;
+
+const SEARCH_DELAY_MS = 300;
+
+const noChoices = (query: string): Choices => ({ query, selection: {}, groups: {} });
+
+function Notice({ title, children, alert }: { title: string; children?: ReactNode; alert?: boolean }) {
+  return <section className="route-state fs-card" role={alert ? 'alert' : 'status'}><h2>{title}</h2>{children}</section>;
+}
+
+export function TaskWorkspace() {
+  const { session, authorization } = useLawSession();
+  const allowed: Allowed = (permission) => Boolean(authorization?.moduleEnabled && authorization.permissions.includes(permission));
+
+  return (
+    <PageShell className="tasks">
+      <header className="tasks-heading">
+        <h1>Gestão de Expedições</h1>
+        <p>{session.unitName ?? 'Unidade sem nome cadastrado'}</p>
+      </header>
+      {allowed('work.read')
+        ? <Workspaces allowed={allowed} />
+        : (
+          <Notice title="Sem permissão para consultar tarefas">
+            <p>{authorization ? 'Seu perfil ou a assinatura da unidade não permitem consultar tarefas.' : 'Sua conta não tem perfil nesta unidade.'} Solicite o ajuste ao administrador.</p>
+          </Notice>
+        )}
+    </PageShell>
+  );
+}
+
+function Workspaces({ allowed }: { allowed: Allowed }) {
+  const [spaces, setSpaces] = useState<LawWorkSpaceSummary[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [chosen, setChosen] = useState('');
+  const [running, setRunning] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    lawGet<LawWorkSpaceSummary[]>('/workspaces').then(
+      (result) => { if (active) { setSpaces(result); setFailed(false); } },
+      () => { if (active) setFailed(true); },
+    );
+    return () => { active = false; };
+  }, [attempt]);
+
+  if (failed) {
+    return (
+      <Notice title="Não foi possível carregar os espaços de trabalho" alert>
+        <Button onClick={() => setAttempt((current) => current + 1)}>Tentar novamente</Button>
+      </Notice>
+    );
+  }
+  if (!spaces) return <Notice title="Carregando tarefas…" />;
+  const space = spaces.find((item) => item.id === chosen) ?? spaces[0];
+  if (!space) return <EmptyState title="Nenhum espaço de trabalho ativo"><p>A unidade ainda não tem um espaço de Gestão de Expedições ativo.</p></EmptyState>;
+  return (
+    <>
+      {spaces.length > 1 && (
+        <label className="tasks-space">Espaço de trabalho
+          <select value={space.id} disabled={running} onChange={(event) => setChosen(event.target.value)}>
+            {spaces.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+          </select>
+        </label>
+      )}
+      <TaskList key={space.id} spaceId={space.id} allowed={allowed} running={running} onRunningChange={setRunning} />
+    </>
+  );
+}
+
+type TaskListProps = {
+  spaceId: string;
+  allowed: Allowed;
+  /** While a batch runs, nothing that changes the selection or the query is available. */
+  running: boolean;
+  onRunningChange: (running: boolean) => void;
+};
+
+function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps) {
+  const { authorization } = useLawSession();
+  const base = `/workspaces/${encodeURIComponent(spaceId)}`;
+  const { preferences, loaded, problem, update } = useTaskPreferences();
+  const [filters, setFilters] = useState<TaskFilters>(emptyFilters);
+  const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [catalog, setCatalog] = useState<Catalog | null>(null);
+  const [members, setMembers] = useState<LawUnitMember[] | null>(null);
+  const [report, setReport] = useState<BulkReport | null>(null);
+  const query = taskQuery(filters, page, LAW_TASK_LIST_DEFAULT_PAGE_SIZE);
+  const { list, error, changed, pending, refreshing, reload } = useTaskList(`${base}/tasks?${query}`);
+  // Selection and opened groups belong to one query: a new filter or page starts clean, and going
+  // back to a previous one does not bring its selection back.
+  const [stored, setStored] = useState<Choices>(() => noChoices(query));
+  const choices = stored.query === query ? stored : noChoices(query);
+  if (stored !== choices) setStored(choices);
+  const canAssign = allowed('work.assign');
+
+  useEffect(() => {
+    if (running || search === filters.q) return;
+    const timer = window.setTimeout(() => {
+      setFilters((value) => ({ ...value, q: search }));
+      setPage(1);
+    }, SEARCH_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [running, search, filters.q]);
+
+  useEffect(() => {
+    let active = true;
+    // The list stays usable without these, only with fewer filter and bulk options.
+    lawGet<Catalog>(`${base}/task-catalog`).then((result) => { if (active) setCatalog(result); }, () => {});
+    if (canAssign) lawGet<LawUnitMember[]>(`${base}/members`).then((result) => { if (active) setMembers(result); }, () => {});
+    return () => { active = false; };
+  }, [base, canAssign]);
+
+  const lastPage = list ? Math.max(1, Math.ceil(list.total / list.pageSize)) : 1;
+  // A page emptied by changes made elsewhere falls back to the last page that has rows.
+  if (list && !pending && list.items.length === 0 && page > lastPage) setPage(lastPage);
+
+  function change(next: Partial<TaskFilters>) {
+    setFilters((value) => ({ ...value, ...next }));
+    setPage(1);
+    setReport(null);
+  }
+
+  function clearFilters() {
+    setSearch('');
+    change(emptyFilters);
+  }
+
+  const rows = list?.items ?? [];
+  const selected = rows.filter((row) => choices.selection[row.id]);
+  const filtering = hasFilters(filters);
+  const isOpen = (group: LawTaskListGroup) => choices.groups[groupKey(group.expeditionId)]
+    ?? (filtering || !group.expeditionId || group.overdue > 0);
+  const select = (label: string, key: 'type' | 'stage' | 'assignee' | 'priority', options: readonly (readonly [string, string])[]) => (
+    <label>{label}
+      <select value={filters[key]} onChange={(event) => change({ [key]: event.target.value })}>
+        <option value="">Todos</option>
+        {options.map(([value, text]) => <option key={value} value={value}>{text}</option>)}
+      </select>
+    </label>
+  );
+
+  return (
+    <div className="tasks-panel">
+      <fieldset className="tasks-lock" disabled={running}>
+      <div className="tasks-toolbar">
+        <input type="search" aria-label="Buscar por número CNJ, título ou responsável" placeholder="Buscar por CNJ, título ou responsável"
+          maxLength={100} value={search} onChange={(event) => setSearch(event.target.value)} />
+        <button type="button" className="task-chip" aria-pressed={filters.mine} onClick={() => change({ mine: !filters.mine })}>Minhas</button>
+        <button type="button" className="task-chip" aria-pressed={filters.due === 'overdue'} onClick={() => change({ due: filters.due === 'overdue' ? '' : 'overdue' })}>
+          Vencidas {list && <b className="task-due--overdue">{list.quickCounts.overdue}</b>}
+        </button>
+        <button type="button" className="task-chip" aria-pressed={filters.due === 'today'} onClick={() => change({ due: filters.due === 'today' ? '' : 'today' })}>Vencendo hoje</button>
+        <button type="button" className="task-chip" aria-expanded={filtersOpen} aria-controls="task-filters" onClick={() => setFiltersOpen((value) => !value)}>Filtros</button>
+        {filtering && <Button appearance="subtle" onClick={clearFilters}>Limpar filtros</Button>}
+        <span className="tasks-toolbar__view">
+          <ColumnMenu columns={preferences.columns} disabled={!loaded} onChange={(columns) => update({ ...preferences, columns })} />
+          <Button isDisabled={!loaded} onClick={() => update({ ...preferences, density: preferences.density === 'compact' ? 'comfortable' : 'compact' })}>
+            Densidade: {preferences.density === 'compact' ? 'compacta' : 'confortável'}
+          </Button>
+          <Button isDisabled={!loaded} onClick={() => update({ ...preferences, theme: preferences.theme === 'light' ? 'dark' : 'light' })}>
+            Tema: {preferences.theme === 'light' ? 'claro' : 'escuro'}
+          </Button>
+        </span>
+      </div>
+
+      <div id="task-filters" className="tasks-filters" hidden={!filtersOpen}>
+        {select('Tipo', 'type', (catalog?.taskTypes ?? []).map((type) => [type.code, type.name] as const))}
+        {select('Etapa', 'stage', (catalog?.workflow?.stages ?? []).map((stage) => [stage.code, stage.name] as const))}
+        {members && select('Responsável', 'assignee', members.map((member) => [member.subject, personName(member)] as const))}
+        {select('Prioridade', 'priority', EXPEDITION_PRIORITIES.map((priority) => [priority, priorityLabels[priority]] as const))}
+      </div>
+
+      {problem && <p className="tasks-alert" role="alert">{problem}</p>}
+      {report && (
+        <div className="tasks-report" role="status">
+          <p>{report.done} de {plural(report.total, 'tarefa atualizada', 'tarefas atualizadas')}.</p>
+          {report.failures.length > 0 && <ul>{report.failures.map((failure) => <li key={failure.id}>{failure.title}: {failure.reason}.</li>)}</ul>}
+          <Button appearance="subtle" onClick={() => setReport(null)}>Fechar</Button>
+        </div>
+      )}
+
+      {!pending && error === 'forbidden' && <Notice title="Sem permissão para consultar tarefas" alert />}
+      {!pending && error === 'failed' && (
+        <Notice title={list ? 'Não foi possível atualizar a lista' : 'Não foi possível carregar as tarefas'} alert>
+          <p>{list ? 'Os dados exibidos podem estar desatualizados.' : 'O serviço do Fokus Law não respondeu.'}</p>
+          <Button onClick={reload}>Tentar novamente</Button>
+        </Notice>
+      )}
+      {!list && (pending || !error) && <Notice title="Carregando tarefas…" />}
+      {list && list.visibleTotal === 0 && <EmptyState title="Nenhuma tarefa"><p>Ainda não há tarefas visíveis para você neste espaço.</p></EmptyState>}
+      {list && list.visibleTotal > 0 && list.total === 0 && (
+        <EmptyState title="Nenhuma tarefa corresponde à busca" action={<Button onClick={clearFilters}>Limpar filtros</Button>}>
+          <p>Altere a busca ou os filtros para ver outras tarefas.</p>
+        </EmptyState>
+      )}
+      {list && rows.length > 0 && (
+        <fieldset className="tasks-lock" disabled={running} aria-busy={pending || refreshing}>
+          <TaskTable
+            rows={rows}
+            groups={list.groups}
+            preferences={preferences}
+            selection={choices.selection}
+            onSelectionChange={(selection) => setStored({ ...choices, selection })}
+            changed={changed}
+            isOpen={isOpen}
+            onToggle={(group) => setStored({ ...choices, groups: { ...choices.groups, [groupKey(group.expeditionId)]: !isOpen(group) } })}
+          />
+        </fieldset>
+      )}
+      <p className="visually-hidden" role="status">{changed.size > 0 ? plural(changed.size, 'tarefa alterada desde a última leitura', 'tarefas alteradas desde a última leitura') : ''}</p>
+
+      </fieldset>
+
+      {(running || (!pending && selected.length > 0)) && (canAssign || allowed('work.update')) && (
+        <BulkBar
+          spaceId={spaceId}
+          rows={selected}
+          members={canAssign ? members : null}
+          canMove={allowed('work.update')}
+          canConfirm={allowed('work.confirm_assignment')}
+          requiresConfirmation={Boolean(authorization?.policies.assignments_require_confirmation)}
+          running={running}
+          refreshing={refreshing}
+          onRunningChange={onRunningChange}
+          onClear={() => setStored({ ...choices, selection: {} })}
+          onFinished={(result) => {
+            setReport(result);
+            // The failed tasks stay selected for another attempt.
+            setStored({ ...choices, selection: Object.fromEntries(result.failures.map((failure) => [failure.id, true as const])) });
+            reload();
+          }}
+        />
+      )}
+
+      {list && list.total > 0 && (
+        <footer className="tasks-footer">
+          <span>Exibindo {list.items.length} de {plural(list.total, 'tarefa', 'tarefas')} · {list.pageSize} por página</span>
+          <nav aria-label="Paginação">
+            <Button appearance="subtle" isDisabled={running || refreshing || pending || page <= 1} onClick={() => setPage(page - 1)}>Anterior</Button>
+            <span>Página {page} de {lastPage}</span>
+            <Button appearance="subtle" isDisabled={running || refreshing || pending || page >= lastPage} onClick={() => setPage(page + 1)}>Próxima</Button>
+          </nav>
+        </footer>
+      )}
+    </div>
+  );
+}

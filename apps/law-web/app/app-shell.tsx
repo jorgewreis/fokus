@@ -18,7 +18,7 @@ import { LawSessionContext, type LawSessionContextValue } from './session-contex
 const SIGNED_OUT_PATH = '/signed-out';
 
 const navigation = [
-  { href: '/', label: 'Gestão de Expedições', mark: 'G' },
+  { href: '/tasks', label: 'Gestão de Expedições', mark: 'G' },
 ] as const;
 
 type SessionState =
@@ -55,7 +55,7 @@ function NavigationLinks({ pathname }: { pathname: string }) {
   return (
     <ul className="app-navigation__list">
       {navigation.map((item) => {
-        const current = item.href === '/' ? pathname === '/' : pathname === item.href || pathname.startsWith(`${item.href}/`);
+        const current = pathname === item.href || pathname.startsWith(`${item.href}/`);
         return (
           <li key={item.href}>
             <Link className={`app-navigation__link${current ? ' is-active' : ''}`} href={item.href} aria-current={current ? 'page' : undefined}>

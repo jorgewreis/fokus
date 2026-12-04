@@ -1,0 +1,109 @@
+'use client';
+
+import Button from '@atlaskit/button/default/button';
+import Checkbox from '@atlaskit/checkbox';
+import type { LawTaskListRow, LawUnitMember } from '@fokus/contracts';
+import { useState } from 'react';
+import { LawApiError, lawSend } from '../../lib/law-api';
+import { personName, plural } from './format';
+
+export type BulkReport = { done: number; total: number; failures: { id: string; title: string; reason: string }[] };
+
+const INVALID_MOVE = 'mudança de etapa não permitida';
+
+const failureReasons: Record<string, string> = {
+  permission_denied: 'sem permissão',
+  unit_policy_denied: 'bloqueada pela política da unidade',
+  invalid_assignee: 'responsável inválido',
+  work_item_not_found: 'tarefa não encontrada',
+  invalid_stage_transition: INVALID_MOVE,
+};
+
+const reasonFor = (error: unknown): string =>
+  (error instanceof LawApiError ? failureReasons[error.code] : undefined) ?? 'não foi possível concluir';
+
+/** One request per task, in sequence, so each change keeps its own audit record. */
+async function applyEach(rows: readonly LawTaskListRow[], send: (row: LawTaskListRow) => Promise<string | null>): Promise<BulkReport> {
+  const report: BulkReport = { done: 0, total: rows.length, failures: [] };
+  for (const row of rows) {
+    const reason = await send(row).catch(reasonFor);
+    if (reason) report.failures.push({ id: row.id, title: row.title, reason });
+    else report.done += 1;
+  }
+  return report;
+}
+
+export type BulkBarProps = {
+  spaceId: string;
+  rows: readonly LawTaskListRow[];
+  /** Null when the user cannot assign. */
+  members: readonly LawUnitMember[] | null;
+  canMove: boolean;
+  canConfirm: boolean;
+  requiresConfirmation: boolean;
+  /** A batch in progress, owned by the list so that it outlives this bar. */
+  running: boolean;
+  /** True while the rows are being read again and their allowed moves may be stale. */
+  refreshing: boolean;
+  onRunningChange: (running: boolean) => void;
+  onFinished: (report: BulkReport) => void;
+  onClear: () => void;
+};
+
+export function BulkBar({
+  spaceId, rows, members, canMove, canConfirm, requiresConfirmation, running, refreshing, onRunningChange, onFinished, onClear,
+}: BulkBarProps) {
+  const [assignee, setAssignee] = useState('');
+  const [stage, setStage] = useState('');
+  const [confirm, setConfirm] = useState(requiresConfirmation);
+  const busy = running || refreshing;
+
+  const stages = [...new Map(rows.flatMap((row) => row.nextStages.map((next) => [next.code, next.name] as const)))];
+  const chosenStage = stages.some(([code]) => code === stage) ? stage : '';
+
+  async function run(send: (row: LawTaskListRow) => Promise<string | null>) {
+    onRunningChange(true);
+    const report = await applyEach(rows, send);
+    onRunningChange(false);
+    onFinished(report);
+  }
+
+  const assign = () => run(async (row) => {
+    await lawSend('PATCH', `/work-items/${encodeURIComponent(row.id)}/assignment`, { assigneeSubject: assignee, confirm: canConfirm && confirm });
+    return null;
+  });
+
+  const moveStage = () => run(async (row) => {
+    if (!row.nextStages.some((next) => next.code === chosenStage)) return INVALID_MOVE;
+    await lawSend('PATCH', `/workspaces/${encodeURIComponent(spaceId)}/work-items/${encodeURIComponent(row.id)}/stage`, { stage: chosenStage });
+    return null;
+  });
+
+  return (
+    <section className="task-bulk" aria-label="Ações em lote">
+      <strong>{plural(rows.length, 'selecionada', 'selecionadas')}</strong>
+      {members && (
+        <div className="task-bulk__action">
+          <select aria-label="Responsável pelas selecionadas" value={assignee} onChange={(event) => setAssignee(event.target.value)} disabled={busy}>
+            <option value="">Escolher responsável…</option>
+            {members.map((member) => <option key={member.subject} value={member.subject}>{personName(member)}</option>)}
+          </select>
+          {canConfirm && <Checkbox label="Confirmar atribuição" isChecked={confirm} onChange={() => setConfirm((value) => !value)} isDisabled={busy} />}
+          <Button onClick={assign} isDisabled={busy || !assignee}>Atribuir responsável</Button>
+        </div>
+      )}
+      {canMove && (
+        <div className="task-bulk__action">
+          <select aria-label="Nova etapa das selecionadas" value={chosenStage} onChange={(event) => setStage(event.target.value)} disabled={busy || stages.length === 0}>
+            <option value="">{stages.length ? 'Escolher etapa…' : 'Sem etapa seguinte'}</option>
+            {stages.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
+          </select>
+          <Button onClick={moveStage} isDisabled={busy || !chosenStage}>Mover de etapa</Button>
+        </div>
+      )}
+      <Button appearance="subtle" onClick={onClear} isDisabled={busy}>Limpar seleção</Button>
+      {running && <span role="status">Aplicando…</span>}
+      <span className="task-bulk__note">Itens sigilosos fora do seu acesso não aparecem nesta seleção</span>
+    </section>
+  );
+}

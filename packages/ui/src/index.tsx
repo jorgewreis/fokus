@@ -38,17 +38,30 @@ export function EmptyState({ title, children, action }: { title: string; childre
   );
 }
 
-export function WorkStatusBadge({ status }: { status: 'Aguardando confirmação' | 'Em andamento' | 'Concluída' }) {
-  const appearance = status === 'Aguardando confirmação' ? 'fs-badge-warning'
-    : status === 'Concluída' ? 'fs-badge-success' : 'fs-badge-primary';
-  return <span className={`fs-badge ${appearance}`}>{status}</span>;
+export function WorkStatusBadge({ name, category }: { name: string; category: 'open' | 'active' | 'completed' | 'cancelled' }) {
+  const appearance = category === 'active' ? ' fs-badge-primary'
+    : category === 'open' ? '' : ' fs-badge-success';
+  return <span className={`fs-badge${appearance}`}>{name}</span>;
 }
 
-export function ConfidentialityBadge({ level }: { level: 0 | 1 | 2 | 3 | 4 | 5 }) {
-  const names = ['Público', 'Reservado', 'Restrito', 'Sigiloso', 'Sigilo elevado', 'Sigilo máximo'] as const;
+const confidentialityNames = ['Público', 'Reservado', 'Restrito', 'Sigiloso', 'Sigilo elevado', 'Sigilo máximo'] as const;
+
+/** `compact` shows only the padlock, named for screen readers and on hover. */
+export function ConfidentialityBadge({ level, compact }: { level: 0 | 1 | 2 | 3 | 4 | 5; compact?: boolean }) {
+  if (compact) {
+    const label = `Processo sigiloso, grau ${level}: ${confidentialityNames[level]}`;
+    return (
+      <span className="confidentiality-lock" role="img" aria-label={label} title={label}>
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+          <rect x="5" y="11" width="14" height="10" rx="2" />
+          <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+        </svg>
+      </span>
+    );
+  }
   return (
-    <span className="confidentiality-badge" aria-label={`Grau de sigilo ${level}: ${names[level]}`}>
-      <span aria-hidden="true">▣</span> Sigilo {level} · {names[level]}
+    <span className="confidentiality-badge" aria-label={`Grau de sigilo ${level}: ${confidentialityNames[level]}`}>
+      <span aria-hidden="true">▣</span> Sigilo {level} · {confidentialityNames[level]}
     </span>
   );
 }

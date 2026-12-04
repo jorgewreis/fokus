@@ -9,6 +9,7 @@ export type LawAuthorizationView = {
   role: 'administrator' | 'lead' | 'server';
   moduleEnabled: boolean;
   permissions: string[];
+  policies: Record<string, boolean>;
   substitute: boolean;
 };
 
