@@ -737,7 +737,9 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     await expect(allocations.allocate(lead, leadAccess, spaceId, drawn.id, 'rule')).rejects.toBeInstanceOf(NoAllocationCandidateError);
 
     const secret = await create('Reservada', secretCnj, 'self_claim');
-    await expect(allocations.allocate(lead, leadAccess, spaceId, secret.id, 'lottery')).rejects.toBeInstanceOf(NoAllocationCandidateError);
+    // The creator has no implicit access to grade 2–5 processes; fail closed before
+    // exposing whether any eligible assignee exists.
+    await expect(allocations.allocate(lead, leadAccess, spaceId, secret.id, 'lottery')).rejects.toBeInstanceOf(AllocationItemNotFoundError);
     await expect(allocations.allocate(server, serverAccess, spaceId, secret.id, 'self_claim')).rejects.toBeInstanceOf(AllocationItemNotFoundError);
     await expect(create('Reservada ao nascer', secretCnj, 'lottery')).rejects.toBeInstanceOf(ExpeditionAssigneeNotFoundError);
 
