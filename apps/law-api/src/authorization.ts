@@ -218,9 +218,15 @@ export class AuthorizationService {
         WHERE wi.organization_id = ? AND wi.unit_id = ? AND wi.work_item_id = ?`,
       [session.tenant.organizationId, session.tenant.unitId, workItemId]);
       if (processes[0] && !canReadProcess(processes[0], session, snapshot.role)) throw new WorkItemNotFoundError();
-      await connection.execute(`UPDATE law_work_items SET assignee_issuer = ?, assignee_subject = ?,
+      // Confirming or replacing the indicated person ends the wait. Keeping it without confirming does not.
+      // The columns that compare with the previous assignee come first: MySQL assigns from left to right.
+      await connection.execute(`UPDATE law_work_items SET
+        assignment_pending = IF(? OR NOT (assignee_issuer <=> ? AND assignee_subject <=> ?), FALSE, assignment_pending),
+        assignment_origin = IF(assignee_issuer <=> ? AND assignee_subject <=> ?, COALESCE(assignment_origin, 'manual'), 'manual'),
+        assignee_issuer = ?, assignee_subject = ?,
         assignment_confirmed_at = ?, assignment_confirmed_by_issuer = ?, assignment_confirmed_by_subject = ?
         WHERE organization_id = ? AND unit_id = ? AND work_item_id = ?`, [
+        confirm, target.issuer, target.subject, target.issuer, target.subject,
         target.issuer, target.subject, confirm ? new Date() : null,
         confirm ? session.issuer : null, confirm ? session.subject : null,
         session.tenant.organizationId, session.tenant.unitId, workItemId,

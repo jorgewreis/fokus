@@ -33,7 +33,7 @@ export function row(overrides: RowOverrides) {
   return {
     expeditionId: null, cnj: '0000001-00.2026.8.05.0001', type: { code: 'task', name: 'Tarefa' },
     stage: { code: 'open', name: 'Aberta', category: 'open' }, nextStages: [{ code: 'doing', name: 'Em andamento' }],
-    assignee: null, dueAt: null, dueStatus: 'upcoming', daysUntilDue: null, priority: 'medium', legalPriorities: [],
+    assignee: null, assignmentPending: false, dueAt: null, dueStatus: 'upcoming', daysUntilDue: null, priority: 'medium', legalPriorities: [],
     confidentialityLevel: 0, updatedAt: '2026-12-01T12:00:00.000Z', ranking: { score: 0, criteria: [] }, ...overrides,
   };
 }
@@ -43,6 +43,7 @@ export const rows = [
   row({
     id: 'late', title: 'Enviar intimação', expeditionId: 'exp-late', confidentialityLevel: 1, legalPriorities: ['elderly'],
     ranking: { score: 1380, criteria: [{ code: 'overdue', points: 1030, days: 3 }, { code: 'legal_priorities', points: 350, uncappedPoints: 600, cap: 350 }] },
+    assignmentPending: true,
     dueStatus: 'overdue', daysUntilDue: -3, assignee: { subject: 'server-synthetic', displayName: 'Servidora Sintética' },
   }),
   row({ id: 'calm', title: 'Preparar mandado', expeditionId: 'exp-calm', daysUntilDue: 5, nextStages: [] }),
@@ -55,10 +56,10 @@ export const list = {
     { expeditionId: 'exp-late', title: 'Ofício sintético', createdAt: '2026-11-20T12:00:00.000Z', total: 1, overdue: 1, dueToday: 0, progress: 33 },
     { expeditionId: 'exp-calm', title: 'Carta sintética', createdAt: '2026-11-18T12:00:00.000Z', total: 1, overdue: 0, dueToday: 0, progress: 75 },
   ],
-  total: 3, visibleTotal: 3, page: 1, pageSize: 25, quickCounts: { mine: 0, overdue: 1, dueToday: 0 },
+  total: 3, visibleTotal: 3, page: 1, pageSize: 25, quickCounts: { mine: 0, overdue: 1, dueToday: 0, pendingConfirmation: 1 },
 };
 
-export const emptyList = { ...list, items: [], groups: [], total: 0, visibleTotal: 0, quickCounts: { mine: 0, overdue: 0, dueToday: 0 } };
+export const emptyList = { ...list, items: [], groups: [], total: 0, visibleTotal: 0, quickCounts: { mine: 0, overdue: 0, dueToday: 0, pendingConfirmation: 0 } };
 
 export const signedIn: Replies = {
   'GET /auth/session': { status: 200, body: session },

@@ -31,7 +31,8 @@ export interface LawExpeditionRegistration {
   origin: string;
   priority: ExpeditionPriority;
   determinationTitle: string;
-  tasks: readonly { title: string; assigneeSubject: string; dueAt: string }[];
+  /** Without an assignee, the task type's rule indicates one, pending the lead's confirmation. */
+  tasks: readonly { title: string; assigneeSubject?: string; dueAt: string }[];
 }
 
 export interface LawExpedition {
@@ -63,7 +64,7 @@ export interface LawExpeditionTemplate {
 export interface LawStandaloneTaskRegistration {
   processCnj: string;
   title: string;
-  assigneeSubject: string;
+  assigneeSubject?: string;
   dueAt: string;
 }
 
@@ -361,6 +362,8 @@ export type LawTaskDueStatus = 'overdue' | 'today' | 'upcoming' | 'closed';
 export interface LawTaskListQuery {
   q?: string;
   mine?: boolean;
+  /** Only tasks whose indicated assignee waits for confirmation. */
+  pending?: boolean;
   due?: 'overdue' | 'today';
   type?: string;
   stage?: string;
@@ -381,6 +384,8 @@ export interface LawTaskListRow {
   /** Stages this task can move to from the current one. */
   nextStages: readonly { code: string; name: string }[];
   assignee: { subject: string; displayName: string | null } | null;
+  /** Open task whose assignee was indicated by a rule and not yet confirmed. */
+  assignmentPending: boolean;
   dueAt: string | null;
   dueStatus: LawTaskDueStatus;
   /** Calendar days in America/Bahia until the due date; negative when past. */
@@ -452,7 +457,7 @@ export interface LawTaskList {
   page: number;
   pageSize: number;
   /** Open visible tasks behind each shortcut, regardless of filters. */
-  quickCounts: { mine: number; overdue: number; dueToday: number };
+  quickCounts: { mine: number; overdue: number; dueToday: number; pendingConfirmation: number };
 }
 
 export interface LawWorkSpaceSummary { id: string; code: string; name: string }

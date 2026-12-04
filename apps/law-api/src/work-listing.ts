@@ -64,7 +64,7 @@ type TaskRow = RowDataPacket & RankingColumns & {
   id: string; expeditionId: string | null; cnjDigits: string; title: string; typeCode: string; typeName: string;
   workflowId: string; stageId: string; stageCode: string; stageName: string; stageCategory: WorkflowStageCategory;
   assigneeSubject: string | null; assigneeName: string | null; dueAt: Date | null; priority: ExpeditionPriority;
-  processId: string; confidentialityLevel: number; updatedAt: Date; spaceId: string;
+  processId: string; confidentialityLevel: number; updatedAt: Date; spaceId: string; assignmentPending: number;
   groupTotal: number | string; groupOverdue: number | string; groupDueToday: number | string;
 };
 type GroupRow = RowDataPacket & {
@@ -73,6 +73,7 @@ type GroupRow = RowDataPacket & {
 };
 type CountRow = RowDataPacket & {
   total: number | string; mine: number | string; overdue: number | string; dueToday: number | string;
+  pendingConfirmation: number | string;
 };
 
 export class WorkListingService {
@@ -123,7 +124,8 @@ export class WorkListingService {
     const [counts] = await this.pool.execute<CountRow[]>(`SELECT COUNT(*) AS total,
         COALESCE(SUM(s.is_terminal = FALSE AND wi.assignee_issuer = ? AND wi.assignee_subject = ?), 0) AS mine,
         COALESCE(SUM(s.is_terminal = FALSE AND wi.due_at < ?), 0) AS overdue,
-        COALESCE(SUM(s.is_terminal = FALSE AND wi.due_at >= ? AND wi.due_at < ?), 0) AS dueToday
+        COALESCE(SUM(s.is_terminal = FALSE AND wi.due_at >= ? AND wi.due_at < ?), 0) AS dueToday,
+        COALESCE(SUM(s.is_terminal = FALSE AND wi.assignment_pending), 0) AS pendingConfirmation
       ${visible.from} WHERE ${visible.where}`,
     [session.issuer, session.subject, day.start, day.start, day.end, ...visible.values]);
     const [filtered] = await this.pool.execute<Array<RowDataPacket & { total: number | string }>>(
@@ -142,6 +144,7 @@ export class WorkListingService {
         p.cnj_digits AS cnjDigits, wi.title, t.code AS typeCode, t.name AS typeName, wi.workflow_id AS workflowId,
         s.state_id AS stageId, s.code AS stageCode, s.name AS stageName, s.category AS stageCategory,
         wi.assignee_subject AS assigneeSubject, a.display_name AS assigneeName, wi.due_at AS dueAt,
+        s.is_terminal = FALSE AND wi.assignment_pending AS assignmentPending,
         COALESCE(parent.priority, wi.priority) AS priority, p.process_id AS processId,
         p.confidentiality_level AS confidentialityLevel, wi.updated_at AS updatedAt,
         wi.created_at AS createdAt, COALESCE(parent.created_at, wi.created_at) AS groupBase,
@@ -175,6 +178,7 @@ export class WorkListingService {
           type: { code: row.typeCode, name: row.typeName },
           stage: { code: row.stageCode, name: row.stageName, category: row.stageCategory },
           nextStages: transitions.get(`${row.workflowId}/${row.stageId}`) ?? [],
+          assignmentPending: Boolean(row.assignmentPending),
           assignee: row.assigneeSubject ? { subject: row.assigneeSubject, displayName: row.assigneeName } : null,
           dueAt: row.dueAt ? row.dueAt.toISOString() : null,
           ...due,
@@ -205,6 +209,7 @@ export class WorkListingService {
         mine: Number(counts[0]?.mine ?? 0),
         overdue: Number(counts[0]?.overdue ?? 0),
         dueToday: Number(counts[0]?.dueToday ?? 0),
+        pendingConfirmation: Number(counts[0]?.pendingConfirmation ?? 0),
       },
     };
   }
@@ -268,6 +273,7 @@ export class WorkListingService {
     if (query.mine) add('wi.assignee_issuer = ? AND wi.assignee_subject = ?', session.issuer, session.subject);
     if (query.due === 'overdue') add('s.is_terminal = FALSE AND wi.due_at < ?', day.start);
     if (query.due === 'today') add('s.is_terminal = FALSE AND wi.due_at >= ? AND wi.due_at < ?', day.start, day.end);
+    if (query.pending) add('s.is_terminal = FALSE AND wi.assignment_pending = TRUE');
     if (query.type) add('t.code = ?', query.type);
     if (query.stage) add('s.code = ?', query.stage);
     if (query.assignee) add('wi.assignee_subject = ?', query.assignee);

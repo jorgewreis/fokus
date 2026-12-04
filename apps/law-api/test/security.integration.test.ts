@@ -12,7 +12,7 @@ import {
   WorkSpaceNotFoundError,
 } from '../src/task-catalog.js';
 import {
-  ExpeditionInvalidStateError, ExpeditionItemNotFoundError, ExpeditionService, ExpeditionTemplateInUseError,
+  ExpeditionAssigneeNotFoundError, ExpeditionInvalidStateError, ExpeditionItemNotFoundError, ExpeditionService, ExpeditionTemplateInUseError,
 } from '../src/expeditions.js';
 
 const integration = process.env.LAW_MYSQL_INTEGRATION === '1' ? describe : describe.skip;
@@ -400,7 +400,7 @@ integration('isolated MySQL security regression checks', () => {
     // Groups follow their highest score: the overdue ones come before the standalone task due in the future.
     expect(forServer.items.map((item) => item.title)).toEqual(['Aberta vencida', 'Aberta futura 100%', 'Sigilosa vencida', 'Avulsa reservada']);
     expect(forServer.items[3]).toMatchObject({ expeditionId: null, confidentialityLevel: 1 });
-    expect(forServer.quickCounts).toEqual({ mine: 3, overdue: 2, dueToday: 0 });
+    expect(forServer.quickCounts).toEqual({ mine: 3, overdue: 2, dueToday: 0, pendingConfirmation: 0 });
 
     const forLead = await listing.listTasks(lead, 'lead', spaceId, {});
     expect(forLead.items.map((item) => item.title)).toEqual(['Aberta vencida', 'Aberta futura 100%', 'Avulsa reservada']);
@@ -508,6 +508,52 @@ integration('isolated MySQL security regression checks', () => {
     const [events] = await pool.execute<Array<RowDataPacket & { actor_subject: string }>>(`SELECT actor_subject FROM law_audit_events
       WHERE organization_id = ? AND unit_id = ? AND action_code = 'work.ordering_weights.changed'`, ['synthetic-org', 'synthetic-unit']);
     expect(events.map((event) => event.actor_subject)).toEqual(['lead-synthetic']);
+  });
+
+  it('indicates the assignee by rule, waits for the lead and lets the indicated person start', async () => {
+    const spaceId = 'rule-allocation-synthetic';
+    await pool.execute(`INSERT INTO law_work_spaces (organization_id, unit_id, space_id, code, name, status)
+      VALUES (?, ?, ?, ?, ?, 'active')`, ['synthetic-org', 'synthetic-unit', spaceId, 'rule-allocation', 'Rule Allocation']);
+    const lead = sessionFor('lead-synthetic');
+    const server = sessionFor('server-synthetic');
+    const expeditions = new ExpeditionService(pool);
+    await expeditions.initializeCatalog(lead, spaceId);
+    const cnj = syntheticCnj('9200001');
+    await new ProcessService(pool).createOrReuse(lead, 'lead', { cnj, defendantName: 'Réu sintético da regra', confidentialityLevel: 0 });
+    const task = { processCnj: cnj, dueAt: '2099-01-10T12:00:00.000Z' };
+    await expect(expeditions.createStandaloneTask(lead, 'lead', spaceId, { ...task, title: 'Sem regra' }))
+      .rejects.toBeInstanceOf(ExpeditionAssigneeNotFoundError);
+
+    const [types] = await pool.execute<Array<RowDataPacket & { id: string }>>(`SELECT item_type_id AS id FROM law_work_item_types
+      WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND code = 'task'`, ['synthetic-org', 'synthetic-unit', spaceId]);
+    await new TaskCatalogService(pool).setDefaultAssignee(lead, spaceId, types[0]!.id, 'server-synthetic');
+    const indicated = await expeditions.createStandaloneTask(lead, 'lead', spaceId, { ...task, title: 'Pela regra' });
+    const manual = await expeditions.createStandaloneTask(lead, 'lead', spaceId, { ...task, title: 'Manual', assigneeSubject: 'server-synthetic' });
+    expect(indicated.assigneeSubject).toBe('server-synthetic');
+
+    const listing = new WorkListingService(pool);
+    const waiting = await listing.listTasks(server, 'server', spaceId, { pending: true });
+    expect(waiting.items.map((item) => [item.id, item.assignmentPending])).toEqual([[indicated.id, true]]);
+    expect(waiting.quickCounts.pendingConfirmation).toBe(1);
+
+    // The indicated person may start before the confirmation, which stays pending.
+    await expeditions.transitionTask(server, 'server', spaceId, indicated.id, 'in_progress');
+    expect((await listing.listTasks(server, 'server', spaceId, { pending: true })).total).toBe(1);
+
+    const stored = async (id: string) => (await pool.execute<Array<RowDataPacket & { origin: string; pending: number }>>(
+      `SELECT assignment_origin AS origin, assignment_pending AS pending FROM law_work_items WHERE organization_id = ? AND unit_id = ? AND work_item_id = ?`,
+      ['synthetic-org', 'synthetic-unit', id]))[0][0]!;
+    await authorization.changeWorkAssignment(lead, indicated.id, 'server-synthetic', false);
+    expect(await stored(indicated.id)).toEqual({ origin: 'rule', pending: 1 });
+    await authorization.changeWorkAssignment(lead, indicated.id, 'server-synthetic', true);
+    expect(await stored(indicated.id)).toEqual({ origin: 'rule', pending: 0 });
+    expect(await stored(manual.id)).toEqual({ origin: 'manual', pending: 0 });
+
+    const replaced = await expeditions.createStandaloneTask(lead, 'lead', spaceId, { ...task, title: 'Substituída' });
+    await authorization.changeWorkAssignment(lead, replaced.id, 'lead-synthetic', false);
+    expect(await stored(replaced.id)).toEqual({ origin: 'manual', pending: 0 });
+    await expect(authorization.changeWorkAssignment(server, indicated.id, 'server-synthetic', true))
+      .rejects.toBeInstanceOf(AuthorizationDeniedError);
   });
 
   it('keeps task list preferences per user and unit', async () => {

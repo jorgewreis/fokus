@@ -228,3 +228,19 @@ test('does not bring a selection back when the user returns to a previous query'
   await expect(page.getByRole('region', { name: 'Ações em lote' })).toHaveCount(0);
 });
 
+test('shows the indications waiting for confirmation and confirms them keeping the person', async ({ page }) => {
+  const calls = await mockApi(page, { ...signedIn, 'PATCH /work-items/late/assignment': { status: 204 } });
+  await page.goto('/tasks');
+  await expect(page.getByRole('row', { name: /Enviar intimação/ })).toContainText('Aguardando confirmação');
+  const chip = page.getByRole('button', { name: /^Aguardando confirmação/ });
+  await expect(chip).toContainText('1');
+
+  await page.getByRole('checkbox', { name: 'Selecionar Enviar intimação' }).check({ force: true });
+  await page.getByRole('button', { name: 'Confirmar indicação (1)' }).click();
+  await expect(page.getByText('1 de 1 tarefa atualizada.')).toBeVisible();
+  expect(calls.find((call) => call.key === 'PATCH /work-items/late/assignment')?.body).toEqual({ assigneeSubject: 'server-synthetic', confirm: true });
+
+  await chip.click();
+  await expect.poll(() => calls.some((call) => call.query.includes('pending=true'))).toBe(true);
+});
+
