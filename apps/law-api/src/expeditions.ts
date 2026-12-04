@@ -507,9 +507,24 @@ export class ExpeditionService {
         WHERE wi.organization_id = ? AND wi.unit_id = ? AND wi.space_id = ? AND wi.parent_item_id = ? AND t.code = 'task'
         ORDER BY wi.created_at, wi.work_item_id FOR UPDATE`,
       [session.tenant.organizationId, session.tenant.unitId, spaceId, expeditionId]);
+      // In an expedition that came from a template, only the tasks the template created answer for its
+      // positions: a task added by hand is never rewritten.
+      const positions = new Map<number, (typeof children)[number]>();
+      if (root.sourceTemplateId) {
+        const [snapshots] = await connection.execute<Array<RowDataPacket & { taskId: string; position: number }>>(`SELECT
+          task_id AS taskId, template_position AS position FROM law_expedition_task_snapshots
+          WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND expedition_id = ? ORDER BY created_at, template_version_number`,
+        [session.tenant.organizationId, session.tenant.unitId, spaceId, expeditionId]);
+        for (const snapshot of snapshots) {
+          const child = children.find((item) => item.id === snapshot.taskId);
+          if (child) positions.set(Number(snapshot.position), child);
+        }
+      } else {
+        children.forEach((child, index) => positions.set(index + 1, child));
+      }
       for (let index = 0; index < version.tasks.length; index++) {
         const definition = version.tasks[index]!;
-        const existing = children[index];
+        const existing = positions.get(index + 1);
         if (existing?.terminal) {
           const [oldSnapshot] = await connection.execute<Array<RowDataPacket & { title: string; dueInDays: number; dueAt: Date | string }>>(`SELECT title,
             due_in_days AS dueInDays, due_at AS dueAt FROM law_expedition_task_snapshots WHERE organization_id = ? AND unit_id = ? AND space_id = ?

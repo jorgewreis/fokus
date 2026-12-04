@@ -921,6 +921,16 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
       .toMatchObject({ title: 'Incluída depois', stage: 'pending', assigneeSubject: null });
     await expect(expeditions.addTask(sessionFor('server-synthetic', 'other-unit'), 'server', spaceId, expedition.id,
       { title: 'Alheia', dueInDays: 1, allocation: 'self_claim' })).rejects.toBeInstanceOf(ExpeditionItemNotFoundError);
+    const template = await expeditions.createTemplate(lead, spaceId, { name: 'Modelo com inclusão', tasks: [{ title: 'Do modelo', dueInDays: 3 }] });
+    const modelled = await expeditions.createFromTemplate(lead, 'lead', spaceId, {
+      processCnj, origin: 'Audiência', priority: 'medium', determinationTitle: 'Expedição de modelo',
+      templateId: template.id, startAt: '2099-01-01T12:00:00.000Z', assigneeSubjects: [null], allocationModes: ['self_claim'],
+    });
+    await expeditions.addTask(lead, 'lead', spaceId, modelled.id, { title: 'Feita à mão', dueInDays: 2, allocation: 'self_claim' });
+    await expeditions.publishTemplateVersion(lead, spaceId, template.id, [{ title: 'Do modelo revista', dueInDays: 3 }, { title: 'Nova do modelo', dueInDays: 6 }]);
+    await expeditions.migrateExpedition(lead, 'lead', spaceId, modelled.id, template.id);
+    expect((await expeditions.get(lead, 'lead', spaceId, modelled.id))!.tasks.map((item) => item.title).sort())
+      .toEqual(['Do modelo revista', 'Feita à mão', 'Nova do modelo']);
     await expeditions.cancel(lead, 'lead', spaceId, expedition.id, 'Determinação revogada', true);
     await expect(expeditions.addTask(lead, 'lead', spaceId, expedition.id, { title: 'Tardia', dueInDays: 1, allocation: 'self_claim' }))
       .rejects.toBeInstanceOf(ExpeditionClosedError);

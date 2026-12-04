@@ -14,6 +14,9 @@ também `work.assign`) inclui uma tarefa pendente em expedição aberta, com pra
 formas de alocação da REI-549. Expedição encerrada responde `409 work_item_closed`; fora do sigilo,
 404. O evento é `work.expedition.task_added`.
 
+Numa expedição criada de modelo, a migração de versão só reescreve as tarefas que o modelo criou;
+as incluídas à mão permanecem como estão.
+
 O bloco de dados do processo depende de `process.read`.
 
 ## Pendente
