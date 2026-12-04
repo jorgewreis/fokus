@@ -234,7 +234,7 @@ export class ExpeditionService {
         AND t.space_id = root.space_id AND t.item_type_id = root.item_type_id
       WHERE root.organization_id = ? AND root.unit_id = ? AND root.space_id = ? AND t.code = 'expedition'
         AND (p.confidentiality_level = 0 OR (p.confidentiality_level = 1 AND ? IN ('lead', 'server'))
-          OR (p.created_by_issuer = ? AND p.created_by_subject = ?))
+          OR (p.confidentiality_level >= 2 AND p.created_by_issuer = ? AND p.created_by_subject = ?))
       ORDER BY root.created_at DESC, root.work_item_id`,
     [session.tenant.organizationId, session.tenant.unitId, spaceId, role, session.issuer, session.subject]);
     const items: LawExpedition[] = [];
@@ -260,7 +260,7 @@ export class ExpeditionService {
         AND s.space_id = wi.space_id AND s.workflow_id = wi.workflow_id AND s.state_id = wi.state_id
       WHERE root.organization_id = ? AND root.unit_id = ? AND root.space_id = ? AND root.work_item_id = ?
         AND (p.confidentiality_level = 0 OR (p.confidentiality_level = 1 AND ? IN ('lead', 'server'))
-          OR (p.created_by_issuer = ? AND p.created_by_subject = ?))
+          OR (p.confidentiality_level >= 2 AND p.created_by_issuer = ? AND p.created_by_subject = ?))
       ORDER BY CASE wt.code WHEN 'expedition' THEN 0 WHEN 'determination' THEN 1 ELSE 2 END, wi.created_at, wi.work_item_id`,
     [session.tenant.organizationId, session.tenant.unitId, spaceId, expeditionId, role, session.issuer, session.subject]);
     if (!rows.length) return null;
@@ -279,7 +279,7 @@ export class ExpeditionService {
     };
   }
 
-  async transitionTask(session: LawSession, spaceId: string, workItemId: string, targetStageCode: string): Promise<void> {
+  async transitionTask(session: LawSession, role: LawRole, spaceId: string, workItemId: string, targetStageCode: string): Promise<void> {
     const connection = await this.pool.getConnection();
     try {
       await connection.beginTransaction();
@@ -293,6 +293,13 @@ export class ExpeditionService {
       [session.tenant.organizationId, session.tenant.unitId, spaceId, workItemId]);
       const item = items[0];
       if (!item || item.code !== 'task' || !item.parentId) throw new ExpeditionItemNotFoundError();
+      const [processes] = await connection.execute<ProcessRow[]>(`SELECT p.process_id AS processId, p.cnj_digits AS cnjDigits,
+        p.confidentiality_level AS confidentialityLevel, p.created_by_issuer AS createdByIssuer, p.created_by_subject AS createdBySubject
+        FROM law_work_items AS root JOIN law_processes AS p ON p.organization_id = root.organization_id
+          AND p.unit_id = root.unit_id AND p.process_id = root.process_id
+        WHERE root.organization_id = ? AND root.unit_id = ? AND root.space_id = ? AND root.work_item_id = ? LIMIT 1`,
+      [session.tenant.organizationId, session.tenant.unitId, spaceId, item.parentId]);
+      if (!processes[0] || !canReadProcess(processes[0], session, role)) throw new ExpeditionItemNotFoundError();
       const [targets] = await connection.execute<Array<RowDataPacket & { id: string; terminal: number }>>(`SELECT state_id AS id, is_terminal AS terminal
         FROM law_workflow_states WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND workflow_id = ? AND code = ? LIMIT 1`,
       [session.tenant.organizationId, session.tenant.unitId, spaceId, item.workflowId, targetStageCode]);
@@ -413,7 +420,7 @@ export function registerExpeditionRoutes(app: FastifyInstance, pool: Pool): void
     const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
     const authorization = await app.authorizationService.resolve(session);
     if (!authorization || !hasLawPermission(authorization, 'work.update')) return reply.header('Cache-Control', 'no-store').code(403).send({ error: 'permission_denied' });
-    try { await service.transitionTask(session, request.params.spaceId, request.params.workItemId, request.body.stage); return reply.header('Cache-Control', 'no-store').code(204).send(); }
+    try { await service.transitionTask(session, authorization.role, request.params.spaceId, request.params.workItemId, request.body.stage); return reply.header('Cache-Control', 'no-store').code(204).send(); }
     catch (error) {
       if (error instanceof ExpeditionItemNotFoundError) return reply.header('Cache-Control', 'no-store').code(404).send({ error: 'work_item_not_found' });
       if (error instanceof ExpeditionInvalidStateError) return reply.header('Cache-Control', 'no-store').code(409).send({ error: 'invalid_stage_transition' });

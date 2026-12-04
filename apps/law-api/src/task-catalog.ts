@@ -1,7 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import type { Pool, PoolConnection, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { initialTaskCatalogPreset, lawTaskCatalogSchema, type LawTaskType } from '@fokus/contracts';
+import {
+  initialTaskCatalogPreset,
+  lawTaskCatalogSchema,
+  lawTaskTypeDefaultAssigneeSchema,
+  type LawTaskType,
+} from '@fokus/contracts';
 import type { LawSession } from '@fokus/auth';
 import { hasLawPermission } from './authorization.js';
 
@@ -12,6 +17,7 @@ type TaskTypeRow = RowDataPacket & {
   name: string;
   workflowId: string;
   defaultAssignmentMode: LawTaskType['defaultAssignmentMode'];
+  defaultAssigneeSubject: string | null;
 };
 type StageRow = RowDataPacket & {
   id: string;
@@ -25,6 +31,8 @@ type TransitionRow = RowDataPacket & { code: string; fromStageId: string; toStag
 
 export class WorkSpaceNotFoundError extends Error {}
 export class TaskCatalogAlreadyInitializedError extends Error {}
+export class TaskTypeNotFoundError extends Error {}
+export class InvalidDefaultAssigneeError extends Error {}
 
 export class TaskCatalogService {
   constructor(private readonly pool: Pool) {}
@@ -130,7 +138,14 @@ export class TaskCatalogService {
 
     const [types] = await this.pool.execute<TaskTypeRow[]>(`
       SELECT t.item_type_id AS id, t.code, t.name, t.workflow_id AS workflowId,
-        t.default_assignment_mode AS defaultAssignmentMode
+        t.default_assignment_mode AS defaultAssignmentMode,
+        CASE WHEN EXISTS (
+          SELECT 1 FROM law_user_unit_roles AS r
+          JOIN law_user_unit_assignments AS a ON a.issuer = r.issuer AND a.subject = r.subject
+            AND a.organization_id = r.organization_id AND a.unit_id = r.unit_id AND a.status = 'active'
+          WHERE r.issuer = t.default_assignee_issuer AND r.subject = t.default_assignee_subject
+            AND r.organization_id = t.organization_id AND r.unit_id = t.unit_id AND r.status = 'active'
+        ) THEN t.default_assignee_subject END AS defaultAssigneeSubject
       FROM law_work_item_types AS t
       WHERE t.organization_id = ? AND t.unit_id = ? AND t.space_id = ?
         AND t.code = 'task' AND t.status = 'active'
@@ -177,20 +192,62 @@ export class TaskCatalogService {
     };
   }
 
+  async setDefaultAssignee(session: LawSession, spaceId: string, typeId: string, assigneeSubject: string | null): Promise<void> {
+    const { organizationId, unitId } = session.tenant;
+    const connection = await this.pool.getConnection();
+    try {
+      await connection.beginTransaction();
+      const [types] = await connection.execute<RowDataPacket[]>(`
+        SELECT t.item_type_id FROM law_work_item_types AS t
+        JOIN law_work_spaces AS s ON s.organization_id = t.organization_id AND s.unit_id = t.unit_id
+          AND s.space_id = t.space_id AND s.status = 'active'
+        WHERE t.organization_id = ? AND t.unit_id = ? AND t.space_id = ? AND t.item_type_id = ? AND t.status = 'active'
+        LIMIT 1 FOR UPDATE
+      `, [organizationId, unitId, spaceId, typeId]);
+      if (types.length !== 1) throw new TaskTypeNotFoundError();
+
+      if (assigneeSubject !== null) {
+        const [members] = await connection.execute<RowDataPacket[]>(`
+          SELECT r.subject FROM law_user_unit_roles AS r
+          JOIN law_user_unit_assignments AS a ON a.issuer = r.issuer AND a.subject = r.subject
+            AND a.organization_id = r.organization_id AND a.unit_id = r.unit_id AND a.status = 'active'
+          WHERE r.issuer = ? AND r.subject = ? AND r.organization_id = ? AND r.unit_id = ? AND r.status = 'active'
+          LIMIT 1 FOR SHARE
+        `, [session.issuer, assigneeSubject, organizationId, unitId]);
+        if (members.length !== 1) throw new InvalidDefaultAssigneeError();
+      }
+
+      await connection.execute(`
+        UPDATE law_work_item_types SET default_assignee_issuer = ?, default_assignee_subject = ?
+        WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND item_type_id = ?
+      `, [assigneeSubject === null ? null : session.issuer, assigneeSubject, organizationId, unitId, spaceId, typeId]);
+      await this.recordAudit(connection, session, 'work.task_type.default_assignee.changed', typeId, {
+        spaceId, assigneeSubject,
+      }, 'work_item_type');
+      await connection.commit();
+    } catch (error) {
+      await connection.rollback();
+      throw error;
+    } finally {
+      connection.release();
+    }
+  }
+
   private async recordAudit(
     connection: PoolConnection,
     session: LawSession,
     actionCode: string,
     resourceId: string,
     eventData: Readonly<Record<string, unknown>>,
+    resourceType: 'work_space' | 'work_item_type' = 'work_space',
   ): Promise<void> {
     const [result] = await connection.execute<ResultSetHeader>(`
       INSERT INTO law_audit_events
         (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
-      VALUES (?, ?, ?, ?, ?, ?, 'work_space', ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     `, [
       randomUUID(), session.tenant.organizationId, session.tenant.unitId, session.issuer, session.subject,
-      actionCode, resourceId, JSON.stringify(eventData),
+      actionCode, resourceType, resourceId, JSON.stringify(eventData),
     ]);
     if (result.affectedRows !== 1) throw new Error('Task catalog audit event was not recorded.');
   }
@@ -240,4 +297,35 @@ export function registerTaskCatalogRoutes(app: FastifyInstance, pool: Pool): voi
       throw error;
     }
   });
+
+  app.put<{ Params: { spaceId: string; typeId: string }; Body: { assigneeSubject: string | null } }>(
+    '/workspaces/:spaceId/task-types/:typeId/default-assignee', {
+      schema: {
+        params: {
+          type: 'object', additionalProperties: false, required: ['spaceId', 'typeId'],
+          properties: {
+            spaceId: { type: 'string', minLength: 1, maxLength: 64 },
+            typeId: { type: 'string', minLength: 1, maxLength: 64 },
+          },
+        },
+        body: lawTaskTypeDefaultAssigneeSchema,
+        response: { 200: lawTaskCatalogSchema },
+      },
+    }, async (request, reply) => {
+      const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
+      const authorization = await app.authorizationService.resolve(session);
+      reply.header('Cache-Control', 'no-store');
+      if (!authorization || !hasLawPermission(authorization, 'work.catalog.manage')) {
+        return reply.code(403).send({ error: 'permission_denied' });
+      }
+      const { spaceId, typeId } = request.params;
+      try {
+        await catalog.setDefaultAssignee(session, spaceId, typeId, request.body.assigneeSubject);
+        return await catalog.read(session, spaceId);
+      } catch (error) {
+        if (error instanceof TaskTypeNotFoundError) return reply.code(404).send({ error: 'task_type_not_found' });
+        if (error instanceof InvalidDefaultAssigneeError) return reply.code(422).send({ error: 'invalid_assignee' });
+        throw error;
+      }
+    });
 }

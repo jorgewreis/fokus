@@ -5,7 +5,7 @@
 - `POST /workspaces/:spaceId/expedition-catalog/initialize` aplica explicitamente o preset operacional à unidade autenticada. A ação é limitada a quem tem `work.catalog.manage`, não é executada pela migration e grava auditoria.
 - `POST /workspaces/:spaceId/expeditions` recebe processo CNJ, origem, prioridade operacional, título da determinação e uma ou mais tarefas com responsável ativo e prazo. O servidor valida processo, sigilo, catálogo, unidade e atribuições antes de gravar a árvore inteira em uma transação.
 - `GET /workspaces/:spaceId/expeditions` e `GET /workspaces/:spaceId/expeditions/:expeditionId` retornam somente expedições de processos visíveis à identidade autenticada. O identificador CNJ não é devolvido na listagem.
-- `PATCH /workspaces/:spaceId/work-items/:workItemId/stage` permite apenas transições cadastradas no workflow. Cada avanço é auditado; quando não restam tarefas não terminais, o estado da expedição avança para concluída na mesma transação.
+- `PATCH /workspaces/:spaceId/work-items/:workItemId/stage` exige que o processo da expedição seja visível à identidade (caso contrário responde como tarefa não encontrada) e permite apenas transições cadastradas no workflow. Cada avanço é auditado; quando não restam tarefas não terminais, o estado da expedição avança para concluída na mesma transação.
 
 ## Dados e segurança
 
