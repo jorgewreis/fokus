@@ -62,15 +62,17 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
       VALUES (?, ?, ?, ?, 'administrator', 'active') ON DUPLICATE KEY UPDATE role_code = 'administrator', status = 'active'`,
     [issuer, admin.subject, admin.tenant.organizationId, admin.tenant.unitId]);
 
-    const profileCode = await authorization.createRoleProfile(admin, {
-      displayName: `Perfil sintético ${Date.now()}`, baseRole: 'server',
-      permissions: ['work.read', 'work.create', 'process.read', 'process.create'],
-    });
-    await authorization.assignMemberProfile(admin, 'server-synthetic', profileCode);
-    expect(await authorization.resolve(sessionFor('server-synthetic'))).toMatchObject({
-      role: 'server', profileCode, permissions: ['work.read', 'work.create', 'process.read', 'process.create'],
-    });
+    let profileCode: string | undefined;
     try {
+      profileCode = await authorization.createRoleProfile(admin, {
+        displayName: `Perfil sintético ${Date.now()}`, baseRole: 'server',
+        permissions: ['work.read', 'work.create', 'process.read', 'process.create'],
+      });
+      await authorization.assignMemberProfile(admin, 'server-synthetic', profileCode);
+      expect(await authorization.resolve(sessionFor('server-synthetic'))).toMatchObject({
+        role: 'server', profileCode, permissions: ['work.read', 'work.create', 'process.read', 'process.create'],
+      });
+
       await authorization.updateRoleProfile(admin, profileCode, ['work.read']);
       expect(await authorization.resolve(sessionFor('server-synthetic'))).toMatchObject({
         role: 'server', profileCode, permissions: ['work.read'],
@@ -90,8 +92,19 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
       ]));
       expect(events.every((event) => event.actor_subject === admin.subject)).toBe(true);
     } finally {
-      await authorization.setMemberStatus(admin, 'server-synthetic', 'active');
-      await authorization.assignMemberProfile(admin, 'server-synthetic', 'server');
+      await pool.execute(`UPDATE law_user_unit_roles SET role_code = 'server', profile_code = NULL, status = 'active'
+        WHERE issuer = ? AND subject = 'server-synthetic' AND organization_id = ? AND unit_id = ?`,
+      [issuer, admin.tenant.organizationId, admin.tenant.unitId]);
+      if (profileCode) {
+        await pool.execute(`DELETE FROM law_unit_role_profiles WHERE organization_id = ? AND unit_id = ? AND profile_code = ?`,
+          [admin.tenant.organizationId, admin.tenant.unitId, profileCode]);
+      }
+      await pool.execute(`DELETE FROM law_audit_events WHERE organization_id = ? AND unit_id = ? AND actor_subject = ?`,
+        [admin.tenant.organizationId, admin.tenant.unitId, admin.subject]);
+      await pool.execute(`DELETE FROM law_user_unit_roles WHERE issuer = ? AND subject = ? AND organization_id = ? AND unit_id = ?`,
+        [issuer, admin.subject, admin.tenant.organizationId, admin.tenant.unitId]);
+      await pool.execute(`DELETE FROM law_user_unit_assignments WHERE issuer = ? AND subject = ? AND organization_id = ? AND unit_id = ?`,
+        [issuer, admin.subject, admin.tenant.organizationId, admin.tenant.unitId]);
     }
     expect(await authorization.resolve(sessionFor('server-synthetic'))).toMatchObject({ role: 'server', profileCode: 'server' });
   });
@@ -644,7 +657,8 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
 
     await rules.update(lead, spaceId, rule.id, { taskTypeId, criterion: 'role', role: 'server' });
     await rules.setActive(lead, spaceId, rule.id, true);
-    expect((await create('Por função')).assigneeSubject).toBe('server-synthetic');
+    // The allocator selects the member with the lightest open-task queue; other-server is idle here.
+    expect((await create('Por função')).assigneeSubject).toBe('other-server');
 
     expect((await rules.history(lead, spaceId, rule.id)).map((change) => change.action).sort())
       .toEqual(['activated', 'created', 'deactivated', 'updated']);
