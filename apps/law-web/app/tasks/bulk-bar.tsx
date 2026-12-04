@@ -2,7 +2,7 @@
 
 import Button from '@atlaskit/button/default/button';
 import Checkbox from '@atlaskit/checkbox';
-import type { LawTaskListRow, LawUnitMember } from '@fokus/contracts';
+import type { LawAllocationMode, LawTaskListRow, LawUnitMember } from '@fokus/contracts';
 import { useState } from 'react';
 import { LawApiError, lawSend } from '../../lib/law-api';
 import { personName, plural } from './format';
@@ -17,6 +17,8 @@ const failureReasons: Record<string, string> = {
   invalid_assignee: 'responsável inválido',
   work_item_not_found: 'tarefa não encontrada',
   invalid_stage_transition: INVALID_MOVE,
+  already_allocated: 'já tem responsável definido',
+  no_allocation_candidate: 'não há quem possa ser indicado',
 };
 
 const reasonFor = (error: unknown): string =>
@@ -80,6 +82,15 @@ export function BulkBar({
     return null;
   });
 
+  const undecided = rows.filter((row) => !row.assignee || row.assignmentPending);
+  const vacant = rows.filter((row) => !row.assignee);
+  const allocate = (mode: LawAllocationMode) => run(async (row) => {
+    if (mode === 'open' && !row.assignee) return 'já está sem responsável';
+    if (mode === 'self_claim' ? row.assignee : row.assignee && !row.assignmentPending) return failureReasons.already_allocated!;
+    await lawSend('POST', `/workspaces/${encodeURIComponent(spaceId)}/work-items/${encodeURIComponent(row.id)}/allocation`, { mode });
+    return null;
+  });
+
   const moveStage = () => run(async (row) => {
     if (!row.nextStages.some((next) => next.code === chosenStage)) return INVALID_MOVE;
     await lawSend('PATCH', `/workspaces/${encodeURIComponent(spaceId)}/work-items/${encodeURIComponent(row.id)}/stage`, { stage: chosenStage });
@@ -101,6 +112,16 @@ export function BulkBar({
       )}
       {members && canConfirm && awaiting.length > 0 && (
         <Button onClick={confirmPending} isDisabled={busy}>Confirmar indicação ({awaiting.length})</Button>
+      )}
+      {members && undecided.length > 0 && (
+        <div className="task-bulk__action">
+          <Button onClick={() => allocate('lottery')} isDisabled={busy}>Sortear ({undecided.length})</Button>
+          <Button onClick={() => allocate('rule')} isDisabled={busy}>Indicar pela regra ({undecided.length})</Button>
+          {awaiting.length > 0 && <Button onClick={() => allocate('open')} isDisabled={busy}>Deixar sem responsável ({awaiting.length})</Button>}
+        </div>
+      )}
+      {canMove && vacant.length > 0 && (
+        <Button onClick={() => allocate('self_claim')} isDisabled={busy}>Assumir ({vacant.length})</Button>
       )}
       {canMove && (
         <div className="task-bulk__action">

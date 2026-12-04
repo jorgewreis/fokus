@@ -7,6 +7,9 @@ import {
   lawExpeditionTemplateRegistrationSchema,
   lawStandaloneTaskRegistrationSchema,
   lawExpeditionSchema,
+  type LawAllocationDraw,
+  type LawAllocationCreationMode,
+  type LawAllocationOrigin,
   type LawExpedition,
   type LawExpeditionRegistration,
   type LawExpeditionTemplate,
@@ -16,6 +19,7 @@ import {
 } from '@fokus/contracts';
 import type { LawSession } from '@fokus/auth';
 import { resolveRuleAssignee } from './allocation-rules.js';
+import { claimOnExecution, drawLottery } from './allocation.js';
 import { canReadProcess, hasLawPermission, processVisibilitySql, type LawRole } from './authorization.js';
 import { isValidCnjNumber } from '@fokus/contracts';
 
@@ -36,7 +40,9 @@ type ExpeditionItemRow = RowDataPacket & {
   priority: ExpeditionPriority; confidentialityLevel: number; createdAt: Date | string;
 };
 
-type Allocation = { subject: string; origin: 'manual' | 'rule' };
+type Allocation = { subject: string | null; origin: LawAllocationOrigin | null; draw?: LawAllocationDraw };
+
+const awaitsConfirmation = (allocation: Allocation): boolean => allocation.origin === 'rule' || allocation.origin === 'lottery';
 
 export class ExpeditionWorkspaceNotFoundError extends Error {}
 export class ExpeditionCatalogConflictError extends Error {}
@@ -209,14 +215,14 @@ export class ExpeditionService {
       for (const [index, task] of input.tasks.entries()) {
         const id = randomUUID(); taskIds.push(id);
         // Allocated one at a time, so that a rule by role counts the tasks already created here.
-        const allocation = await this.allocate(connection, session, spaceId, taskType.id, task.assigneeSubject);
+        const allocation = await this.allocate(connection, session, spaceId, taskType.id, process, task);
         allocations[index] = allocation;
         await connection.execute(`INSERT INTO law_work_items
           (organization_id, unit_id, space_id, work_item_id, item_type_id, workflow_id, state_id, parent_item_id, parent_item_type_id,
            hierarchy_rule_id, title, confidentiality_level, assignee_issuer, assignee_subject, assignment_origin, assignment_pending, due_at)
           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [
           ...itemBase, id, taskType.id, taskType.workflowId, pending.id, expeditionId, expeditionType.id, taskRule, task.title,
-          process.confidentialityLevel, session.issuer, allocation.subject, allocation.origin, allocation.origin === 'rule', new Date(task.dueAt),
+          process.confidentialityLevel, allocation.subject && session.issuer, allocation.subject, allocation.origin, awaitsConfirmation(allocation), new Date(task.dueAt),
         ]);
         const sourceTask = source?.tasks[taskIds.length - 1];
         if (source && sourceTask) await connection.execute(`INSERT INTO law_expedition_task_snapshots
@@ -227,7 +233,8 @@ export class ExpeditionService {
       }
       await this.audit(connection, session, 'work.expedition.created', 'work_item', expeditionId, {
         processId: process.processId, origin: input.origin, priority: input.priority, determinationId, taskIds,
-        allocations: allocations.map((allocation, index) => ({ taskId: taskIds[index], assigneeSubject: allocation.subject, origin: allocation.origin })),
+        allocations: allocations.map((allocation, index) => ({ taskId: taskIds[index], assigneeSubject: allocation.subject,
+          origin: allocation.origin, ...(allocation.draw ? { draw: allocation.draw } : {}) })),
         ...(source ? { templateId: source.templateId, templateVersion: source.version } : {}),
       });
       await connection.commit();
@@ -357,17 +364,21 @@ export class ExpeditionService {
   async createFromTemplate(session: LawSession, role: LawRole, spaceId: string, input: {
     processCnj: string; origin: string; priority: ExpeditionPriority; determinationTitle: string;
     templateId: string; startAt: string;
-    /** One entry per template task; null leaves the task to the allocation rule of its type. */
+    /** One entry per template task; null leaves the task to its allocation mode. */
     assigneeSubjects: readonly (string | null)[];
+    /** One entry per template task, for those without a named person. The default is the rule. */
+    allocationModes?: readonly (LawAllocationCreationMode | null)[];
   }): Promise<LawExpedition> {
     if (!Number.isFinite(Date.parse(input.startAt))) throw new TypeError('Invalid expedition start date.');
     const template = await this.getTemplate(session, spaceId, input.templateId);
     if (!template || template.status !== 'active') throw new ExpeditionTemplateNotFoundError();
     const version = template.versions.find((item) => item.number === template.currentVersion);
-    if (!version || input.assigneeSubjects.length !== version.tasks.length) throw new TypeError('Invalid template assignments.');
+    if (!version || input.assigneeSubjects.length !== version.tasks.length
+      || (input.allocationModes && input.allocationModes.length !== version.tasks.length)) throw new TypeError('Invalid template assignments.');
     const start = new Date(input.startAt);
     const tasks = version.tasks.map((task, index) => ({
       title: task.title, assigneeSubject: input.assigneeSubjects[index] ?? undefined,
+      allocation: input.allocationModes?.[index] ?? undefined,
       dueAt: new Date(start.getTime() + task.dueInDays * 86_400_000).toISOString(),
     }));
     return this.create(session, role, spaceId, {
@@ -377,7 +388,7 @@ export class ExpeditionService {
   }
 
   async createStandaloneTask(session: LawSession, role: LawRole, spaceId: string, input: LawStandaloneTaskRegistration): Promise<{
-    id: string; expeditionId: null; processId: string; title: string; stage: string; assigneeSubject: string; dueAt: string;
+    id: string; expeditionId: null; processId: string; title: string; stage: string; assigneeSubject: string | null; dueAt: string;
   }> {
     if (!isValidCnjNumber(input.processCnj) || input.title.trim() !== input.title || !Number.isFinite(Date.parse(input.dueAt))) {
       throw new TypeError('Invalid standalone task.');
@@ -389,7 +400,7 @@ export class ExpeditionService {
     const process = processes[0];
     if (!process || !canReadProcess(process, session, role)) throw new ExpeditionProcessNotFoundError();
     const id = randomUUID();
-    let assigneeSubject = '';
+    let assigneeSubject: string | null = null;
     const connection = await this.pool.getConnection();
     try {
       await connection.beginTransaction();
@@ -405,18 +416,18 @@ export class ExpeditionService {
         FROM law_workflow_states WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND workflow_id = ? AND code = 'pending' LIMIT 1`,
       [session.tenant.organizationId, session.tenant.unitId, spaceId, type.workflowId]);
       if (!stage[0]) throw new ExpeditionCatalogConflictError();
-      const allocation = await this.allocate(connection, session, spaceId, type.id, input.assigneeSubject);
+      const allocation = await this.allocate(connection, session, spaceId, type.id, process, input);
       await connection.execute(`INSERT INTO law_work_items
         (organization_id, unit_id, space_id, work_item_id, item_type_id, workflow_id, state_id, title, process_id,
          origin, priority, confidentiality_level, assignee_issuer, assignee_subject, assignment_origin, assignment_pending, due_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '', 'medium', ?, ?, ?, ?, ?, ?)`, [
         session.tenant.organizationId, session.tenant.unitId, spaceId, id, type.id, type.workflowId, stage[0].id,
-        input.title, process.processId, process.confidentialityLevel, session.issuer, allocation.subject,
-        allocation.origin, allocation.origin === 'rule', new Date(input.dueAt),
+        input.title, process.processId, process.confidentialityLevel, allocation.subject && session.issuer, allocation.subject,
+        allocation.origin, awaitsConfirmation(allocation), new Date(input.dueAt),
       ]);
       await this.audit(connection, session, 'work.task.created_standalone', 'work_item', id,
         { processId: process.processId, expeditionId: null, dueAt: new Date(input.dueAt).toISOString(),
-          assigneeSubject: allocation.subject, allocationOrigin: allocation.origin });
+          assigneeSubject: allocation.subject, allocationOrigin: allocation.origin, ...(allocation.draw ? { draw: allocation.draw } : {}) });
       await connection.commit();
       assigneeSubject = allocation.subject;
     } catch (error) { await connection.rollback(); throw error; }
@@ -570,20 +581,23 @@ export class ExpeditionService {
       createdAt: asIso(root.createdAt),
       determination: { id: determination.id, title: determination.title, stage: determination.stage },
       tasks: rows.filter((row) => row.typeCode === 'task').map((row) => ({
-        id: row.id, title: row.title, type: row.typeName, stage: row.stage, assigneeSubject: row.assigneeSubject!,
+        id: row.id, title: row.title, type: row.typeName, stage: row.stage, assigneeSubject: row.assigneeSubject,
         dueAt: asIso(row.dueAt!),
       })),
     };
   }
 
-  async transitionTask(session: LawSession, role: LawRole, spaceId: string, workItemId: string, targetStageCode: string): Promise<void> {
+  /** claimsAllowed follows the unit's assignment policy: when changes are frozen, executing assigns nobody. */
+  async transitionTask(session: LawSession, role: LawRole, spaceId: string, workItemId: string, targetStageCode: string,
+    claimsAllowed = false): Promise<void> {
     const connection = await this.pool.getConnection();
     try {
       await connection.beginTransaction();
       const [items] = await connection.execute<Array<RowDataPacket & {
         itemTypeId: string; workflowId: string; currentStageId: string; currentStage: string; parentId: string | null; code: string;
+        assigneeSubject: string | null;
       }>>(`SELECT wi.item_type_id AS itemTypeId, wi.workflow_id AS workflowId, wi.state_id AS currentStageId,
-        s.code AS currentStage, wi.parent_item_id AS parentId, t.code FROM law_work_items AS wi
+        s.code AS currentStage, wi.parent_item_id AS parentId, wi.assignee_subject AS assigneeSubject, t.code FROM law_work_items AS wi
         JOIN law_work_item_types AS t ON t.organization_id = wi.organization_id AND t.unit_id = wi.unit_id AND t.space_id = wi.space_id AND t.item_type_id = wi.item_type_id
         JOIN law_workflow_states AS s ON s.organization_id = wi.organization_id AND s.unit_id = wi.unit_id AND s.space_id = wi.space_id AND s.workflow_id = wi.workflow_id AND s.state_id = wi.state_id
         WHERE wi.organization_id = ? AND wi.unit_id = ? AND wi.space_id = ? AND wi.work_item_id = ? LIMIT 1 FOR UPDATE`,
@@ -615,6 +629,9 @@ export class ExpeditionService {
       await this.audit(connection, session, 'work.task.stage_changed', 'work_item', workItemId, {
         fromStage: item.currentStage, toStage: targetStageCode,
       });
+      if (claimsAllowed && item.assigneeSubject === null && (targetStageCode === 'in_progress' || targetStageCode === 'completed')) {
+        await claimOnExecution(connection, session, spaceId, workItemId);
+      }
 
       if (item.parentId) await this.propagateToExpedition(connection, session, spaceId, item.parentId, targetStageCode);
       await connection.commit();
@@ -766,13 +783,22 @@ export class ExpeditionService {
   }
 
   /**
-   * A named person is a manual allocation. Without one, the task type's rule indicates somebody,
-   * and that indication waits for the lead's confirmation.
+   * A named person is a manual allocation. Without one, the task is indicated by the type's rule
+   * (the default) or by lottery, both waiting for the lead's confirmation, or is left unheld for
+   * whoever executes it.
    */
   private async allocate(connection: PoolConnection, session: LawSession, spaceId: string, taskTypeId: string,
-    requested: string | undefined): Promise<Allocation> {
+    process: ProcessRow, request: { assigneeSubject?: string; allocation?: LawAllocationCreationMode }): Promise<Allocation> {
     const { organizationId, unitId } = session.tenant;
-    const subject = requested || await resolveRuleAssignee(connection, session, spaceId, taskTypeId);
+    if (request.assigneeSubject && request.allocation) throw new TypeError('A named assignee takes no allocation mode.');
+    const mode = request.allocation ?? 'rule';
+    if (!request.assigneeSubject && mode === 'self_claim') return { subject: null, origin: null };
+    if (!request.assigneeSubject && mode === 'lottery') {
+      const result = await drawLottery(connection, session, process);
+      if (!result) throw new ExpeditionAssigneeNotFoundError();
+      return { subject: result.subject, origin: 'lottery', draw: result.draw };
+    }
+    const subject = request.assigneeSubject || await resolveRuleAssignee(connection, session, spaceId, taskTypeId);
     if (!subject) throw new ExpeditionAssigneeNotFoundError();
     const [members] = await connection.execute<RowDataPacket[]>(`SELECT a.subject FROM law_user_unit_assignments AS a
       JOIN law_user_unit_roles AS r ON r.issuer = a.issuer AND r.subject = a.subject
@@ -780,7 +806,7 @@ export class ExpeditionService {
       WHERE a.issuer = ? AND a.subject = ? AND a.organization_id = ? AND a.unit_id = ? AND a.status = 'active' LIMIT 1`,
     [session.issuer, subject, organizationId, unitId]);
     if (!members.length) throw new ExpeditionAssigneeNotFoundError();
-    return { subject, origin: requested ? 'manual' : 'rule' };
+    return { subject, origin: request.assigneeSubject ? 'manual' : 'rule' };
   }
 
   private async insertTaskSnapshot(connection: PoolConnection, session: LawSession, spaceId: string, expeditionId: string,
@@ -875,6 +901,7 @@ export function registerExpeditionRoutes(app: FastifyInstance, pool: Pool): void
   app.post<{ Params: { spaceId: string }; Body: {
     processCnj: string; origin: string; priority: ExpeditionPriority; determinationTitle: string;
     templateId: string; startAt: string; assigneeSubjects: readonly (string | null)[];
+    allocationModes?: readonly (LawAllocationCreationMode | null)[];
   } }>('/workspaces/:spaceId/expeditions/from-template', {
     schema: { params, body: { type: 'object', additionalProperties: false,
       required: ['processCnj', 'origin', 'priority', 'determinationTitle', 'templateId', 'startAt', 'assigneeSubjects'], properties: {
@@ -883,6 +910,8 @@ export function registerExpeditionRoutes(app: FastifyInstance, pool: Pool): void
         determinationTitle: { type: 'string', minLength: 1, maxLength: 500 }, templateId: { type: 'string', format: 'uuid' },
         startAt: { type: 'string', format: 'date-time' }, assigneeSubjects: { type: 'array', minItems: 1, maxItems: 100,
           items: { type: ['string', 'null'], minLength: 1, maxLength: 255 } },
+        allocationModes: { type: 'array', minItems: 1, maxItems: 100,
+          items: { type: ['string', 'null'], enum: ['rule', 'lottery', 'self_claim', null] } },
       } } },
   }, async (request, reply) => {
     const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
@@ -993,7 +1022,8 @@ export function registerExpeditionRoutes(app: FastifyInstance, pool: Pool): void
     const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
     const authorization = await app.authorizationService.resolve(session);
     if (!authorization || !hasLawPermission(authorization, 'work.update')) return reply.header('Cache-Control', 'no-store').code(403).send({ error: 'permission_denied' });
-    try { await service.transitionTask(session, authorization.role, request.params.spaceId, request.params.workItemId, request.body.stage); return reply.header('Cache-Control', 'no-store').code(204).send(); }
+    try { await service.transitionTask(session, authorization.role, request.params.spaceId, request.params.workItemId, request.body.stage,
+      Boolean(authorization.policies.assignment_changes_enabled)); return reply.header('Cache-Control', 'no-store').code(204).send(); }
     catch (error) {
       if (error instanceof ExpeditionItemNotFoundError) return reply.header('Cache-Control', 'no-store').code(404).send({ error: 'work_item_not_found' });
       if (error instanceof ExpeditionInvalidStateError) return reply.header('Cache-Control', 'no-store').code(409).send({ error: 'invalid_stage_transition' });

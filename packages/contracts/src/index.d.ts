@@ -32,7 +32,7 @@ export interface LawExpeditionRegistration {
   priority: ExpeditionPriority;
   determinationTitle: string;
   /** Without an assignee, the task type's rule indicates one, pending the lead's confirmation. */
-  tasks: readonly { title: string; assigneeSubject?: string; dueAt: string }[];
+  tasks: readonly { title: string; assigneeSubject?: string; allocation?: LawAllocationCreationMode; dueAt: string }[];
 }
 
 export interface LawExpedition {
@@ -45,7 +45,7 @@ export interface LawExpedition {
   confidentialityLevel: WorkItemConfidentialityLevel;
   createdAt: string;
   determination: { id: string; title: string; stage: string };
-  tasks: readonly { id: string; title: string; type: string; stage: string; assigneeSubject: string; dueAt: string }[];
+  tasks: readonly { id: string; title: string; type: string; stage: string; assigneeSubject: string | null; dueAt: string }[];
 }
 
 export interface LawExpeditionTemplateTaskInput { title: string; dueInDays: number }
@@ -65,6 +65,7 @@ export interface LawStandaloneTaskRegistration {
   processCnj: string;
   title: string;
   assigneeSubject?: string;
+  allocation?: LawAllocationCreationMode;
   dueAt: string;
 }
 
@@ -517,3 +518,19 @@ export interface LawAllocationRuleChange {
 
 export declare const LAW_ALLOCATION_ROLE_CODES: readonly LawAllocationRoleCode[];
 export declare const lawAllocationRuleInputSchema: Record<string, unknown>;
+
+/** Ways to allocate a task without naming a person: self_claim leaves it for whoever executes it. */
+export type LawAllocationCreationMode = 'rule' | 'lottery' | 'self_claim';
+/** 'open' releases an indication still waiting for confirmation, leaving the task unheld. */
+export type LawAllocationMode = LawAllocationCreationMode | 'open';
+export type LawAllocationOrigin = 'manual' | 'rule' | 'lottery' | 'self_claim';
+export interface LawAllocationDraw {
+  seed: string;
+  candidates: readonly { subject: string; openTasks: number }[];
+}
+export interface LawAllocationResult {
+  assigneeSubject: string | null;
+  origin: LawAllocationOrigin | null;
+  pending: boolean;
+}
+export declare const lawAllocationRequestSchema: Readonly<Record<string, unknown>>;
