@@ -87,8 +87,14 @@ export function TaskBoard({ spaceId, rows, stages, canMove, refreshing, onMoved,
   const [message, setMessage] = useState('');
   const busy = moving || refreshing;
 
+  // The catalog may be unavailable while the list is not: no card may vanish for lack of a column.
+  const known = new Map(stages.map((stage) => [stage.code, stage]));
+  for (const row of rows) if (!known.has(row.stage.code)) known.set(row.stage.code, row.stage);
+  // Cancelling asks for a justification, so it is not a column to drop on.
+  const columns = [...known.values()].filter((stage) => stage.code !== 'cancelled');
+
   async function move(row: LawTaskListRow, code: string) {
-    const name = stages.find((stage) => stage.code === code)?.name ?? code;
+    const name = (columns.find((stage) => stage.code === code) ?? row.nextStages.find((stage) => stage.code === code))?.name ?? code;
     if (busy || !code || row.stage.code === code) return;
     if (!canMove || !allows(row, code)) {
       setMessage(`“${row.title}” não pode ir para ${name} a partir de ${row.stage.name}.`);
@@ -120,8 +126,6 @@ export function TaskBoard({ spaceId, rows, stages, canMove, refreshing, onMoved,
     onDrop: ({ source, location }) => drop.current(source.data.taskId, location.current.dropTargets[0]?.data.stage),
   }), []);
 
-  // Cancelling asks for a justification, so it is not a column to drop on.
-  const columns = stages.filter((stage) => stage.code !== 'cancelled');
   const hidden = rows.filter((row) => row.stage.category === 'cancelled').length;
   return (
     <div className="task-board-area">

@@ -47,3 +47,10 @@ test('moves a task by dragging and opens the same panel of the list', async ({ p
   await page.getByRole('button', { name: 'Preparar mandado' }).click();
   await expect(page.getByRole('dialog').getByRole('heading', { name: 'Detalhes da tarefa' })).toBeVisible();
 });
+
+test('keeps the cards in sight when the stage catalog cannot be read', async ({ page }) => {
+  await mockApi(page, { ...replies, 'GET /workspaces/space/task-catalog': { status: 503, body: { error: 'unavailable' } } });
+  await openBoard(page);
+  await expect(column(page, /^Aberta: 1 tarefa/).getByRole('button', { name: 'Preparar mandado' })).toBeVisible();
+  await expect(column(page, /^Encerrada: 1 tarefa/).getByRole('button', { name: 'Certidão pronta' })).toBeVisible();
+});
