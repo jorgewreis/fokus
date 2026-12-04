@@ -441,7 +441,13 @@ $('#main').addEventListener('change', (event) => {
   if (contain) state.contains = toggle(state.contains, contain);
   if (rule) state.rules[rule] = Number(event.target.value);
   if (event.target.dataset.choose) { state[event.target.dataset.choose] = event.target.value; render(); }
-  if (event.target.dataset.days) { latest(selected()).tasks[event.target.dataset.days][1] = Number(event.target.value); render(); }
+  if (event.target.dataset.days) {
+    const days = Number(event.target.value);
+    // An invalid deadline is never stored, so it cannot reach a published version.
+    if (Number.isInteger(days) && days >= 1) latest(selected()).tasks[event.target.dataset.days][1] = days;
+    else toast('O prazo precisa ser um número inteiro de 1 dia ou mais.');
+    render();
+  }
 });
 $('#role').onchange = (event) => { state.role = event.target.value; render(); };
 window.addEventListener('hashchange', () => { state.template = null; render(); });
