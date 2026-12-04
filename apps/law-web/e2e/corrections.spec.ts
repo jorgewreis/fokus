@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { list, mockApi, row, signedIn } from './support';
+import { authorization, list, mockApi, row, signedIn } from './support';
 
 const open = row({ id: 'late', title: 'Enviar intimação', expeditionId: 'exp-late', dueStatus: 'overdue', daysUntilDue: -3, dueAt: '2026-12-01T15:00:00.000Z' });
 const done = row({ id: 'done', title: 'Certidão pronta', dueStatus: 'closed', stage: { code: 'done', name: 'Encerrada', category: 'completed' }, nextStages: [] });
@@ -68,3 +68,25 @@ test('corrects an expedition and reports a record closed meanwhile', async ({ pa
   await expect(panel.getByRole('alert')).toHaveText('O item já foi encerrado e não pode mais ser alterado.');
   expect(calls.find((call) => call.key === 'PATCH /workspaces/space/expeditions/exp-late')?.body).toEqual({ priority: 'high' });
 });
+
+test('adds a task to an expedition without leaving the list', async ({ page }) => {
+  const calls = await mockApi(page, {
+    ...replies,
+    'GET /auth/authorization': { status: 200, body: { ...authorization, permissions: [...authorization.permissions, 'work.create'] } },
+    'POST /workspaces/space/expeditions/exp-late/tasks': { status: 201, body: { id: 'new' } },
+  });
+  await page.goto('/tasks');
+
+  await page.getByRole('button', { name: 'Dados da expedição Ofício sintético' }).click();
+  const panel = page.getByRole('dialog');
+  await panel.getByRole('button', { name: 'Adicionar tarefa' }).click();
+  await expect(panel.getByRole('alert')).toContainText('Informe o título');
+  await panel.getByLabel('Título da nova tarefa').fill('Juntar comprovante');
+  await panel.getByLabel('Prazo em dias corridos').fill('5');
+  await panel.getByLabel('Auto-alocação (quem executar)').check();
+  await panel.getByRole('button', { name: 'Adicionar tarefa' }).click();
+  await expect(panel.getByLabel('Título da nova tarefa')).toHaveValue('');
+  expect(calls.find((call) => call.key === 'POST /workspaces/space/expeditions/exp-late/tasks')?.body)
+    .toEqual({ title: 'Juntar comprovante', dueInDays: 5, allocation: 'self_claim' });
+});
+

@@ -19,6 +19,8 @@ import {
   type ExpeditionPriority,
   lawCancellationSchema,
   lawExpeditionUpdateSchema,
+  lawExpeditionTaskAdditionSchema,
+  type LawExpeditionTaskAddition,
   lawWorkTaskUpdateSchema,
   type LawCancellation,
   type LawExpeditionUpdate,
@@ -505,9 +507,24 @@ export class ExpeditionService {
         WHERE wi.organization_id = ? AND wi.unit_id = ? AND wi.space_id = ? AND wi.parent_item_id = ? AND t.code = 'task'
         ORDER BY wi.created_at, wi.work_item_id FOR UPDATE`,
       [session.tenant.organizationId, session.tenant.unitId, spaceId, expeditionId]);
+      // In an expedition that came from a template, only the tasks the template created answer for its
+      // positions: a task added by hand is never rewritten.
+      const positions = new Map<number, (typeof children)[number]>();
+      if (root.sourceTemplateId) {
+        const [snapshots] = await connection.execute<Array<RowDataPacket & { taskId: string; position: number }>>(`SELECT
+          task_id AS taskId, template_position AS position FROM law_expedition_task_snapshots
+          WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND expedition_id = ? ORDER BY created_at, template_version_number`,
+        [session.tenant.organizationId, session.tenant.unitId, spaceId, expeditionId]);
+        for (const snapshot of snapshots) {
+          const child = children.find((item) => item.id === snapshot.taskId);
+          if (child) positions.set(Number(snapshot.position), child);
+        }
+      } else {
+        children.forEach((child, index) => positions.set(index + 1, child));
+      }
       for (let index = 0; index < version.tasks.length; index++) {
         const definition = version.tasks[index]!;
-        const existing = children[index];
+        const existing = positions.get(index + 1);
         if (existing?.terminal) {
           const [oldSnapshot] = await connection.execute<Array<RowDataPacket & { title: string; dueInDays: number; dueAt: Date | string }>>(`SELECT title,
             due_in_days AS dueInDays, due_at AS dueAt FROM law_expedition_task_snapshots WHERE organization_id = ? AND unit_id = ? AND space_id = ?
@@ -838,9 +855,54 @@ export class ExpeditionService {
     });
   }
 
+  /** Adds a pending task to an expedition that is still open. */
+  async addTask(session: LawSession, role: LawRole, spaceId: string, expeditionId: string,
+    input: LawExpeditionTaskAddition): Promise<{ id: string }> {
+    if (!input.title.trim() || input.title.trim() !== input.title || input.title.length > 500
+      || !Number.isInteger(input.dueInDays) || input.dueInDays < 0 || input.dueInDays > 3650) {
+      throw new TypeError('Invalid task.');
+    }
+    const id = randomUUID();
+    const dueAt = new Date(Date.now() + input.dueInDays * DAY_MS);
+    await this.correcting(session, role, spaceId, expeditionId, async (connection, item, process) => {
+      if (item.code !== 'expedition') throw new ExpeditionItemNotFoundError();
+      const scope = [session.tenant.organizationId, session.tenant.unitId, spaceId] as const;
+      const [catalog] = await connection.execute<Array<RowDataPacket & {
+        typeId: string; workflowId: string; parentTypeId: string; ruleId: string; stateId: string;
+      }>>(`SELECT child.item_type_id AS typeId, child.workflow_id AS workflowId, rule.parent_item_type_id AS parentTypeId,
+          rule.hierarchy_rule_id AS ruleId, state.state_id AS stateId
+        FROM law_work_items AS root
+        JOIN law_work_item_hierarchy_rules AS rule ON rule.organization_id = root.organization_id AND rule.unit_id = root.unit_id
+          AND rule.space_id = root.space_id AND rule.parent_item_type_id = root.item_type_id
+        JOIN law_work_item_types AS child ON child.organization_id = rule.organization_id AND child.unit_id = rule.unit_id
+          AND child.space_id = rule.space_id AND child.item_type_id = rule.child_item_type_id
+          AND child.code = 'task' AND child.status = 'active'
+        JOIN law_workflow_states AS state ON state.organization_id = child.organization_id AND state.unit_id = child.unit_id
+          AND state.space_id = child.space_id AND state.workflow_id = child.workflow_id AND state.code = 'pending'
+        WHERE root.organization_id = ? AND root.unit_id = ? AND root.space_id = ? AND root.work_item_id = ? LIMIT 1`,
+      [...scope, item.id]);
+      const type = catalog[0];
+      if (!type) throw new ExpeditionCatalogConflictError();
+      const allocation = await this.allocate(connection, session, spaceId, type.typeId, process, input);
+      await connection.execute(`INSERT INTO law_work_items
+        (organization_id, unit_id, space_id, work_item_id, item_type_id, workflow_id, state_id, parent_item_id, parent_item_type_id,
+         hierarchy_rule_id, title, confidentiality_level, assignee_issuer, assignee_subject, assignment_origin, assignment_pending, due_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [
+        ...scope, id, type.typeId, type.workflowId, type.stateId, item.id, type.parentTypeId, type.ruleId, input.title,
+        process.confidentialityLevel, allocation.subject && session.issuer, allocation.subject, allocation.origin,
+        awaitsConfirmation(allocation), dueAt,
+      ]);
+      await this.audit(connection, session, 'work.expedition.task_added', 'work_item', item.id, {
+        taskId: id, dueAt: dueAt.toISOString(), dueInDays: input.dueInDays, assigneeSubject: allocation.subject,
+        origin: allocation.origin, ...(allocation.draw ? { draw: allocation.draw } : {}),
+      });
+    });
+    return { id };
+  }
+
   /** Locks a task or an expedition the profile may read, refusing what is already finished. */
   private async correcting(session: LawSession, role: LawRole, spaceId: string, workItemId: string,
-    change: (connection: PoolConnection, item: CorrectableRow) => Promise<void>): Promise<void> {
+    change: (connection: PoolConnection, item: CorrectableRow, process: ProcessRow) => Promise<void>): Promise<void> {
     const connection = await this.pool.getConnection();
     try {
       await connection.beginTransaction();
@@ -865,7 +927,7 @@ export class ExpeditionService {
       if (!processes[0] || !await canReadProcessInScope(connection, processes[0], session, role)) throw new ExpeditionItemNotFoundError();
       // Only after the secrecy check: a hidden item does not reveal whether it is finished.
       if (item.terminal) throw new ExpeditionClosedError();
-      await change(connection, item);
+      await change(connection, item, processes[0]);
       await connection.commit();
     } catch (error) {
       await connection.rollback();
@@ -1237,6 +1299,25 @@ export function registerExpeditionRoutes(app: FastifyInstance, pool: Pool): void
     { schema: { params: itemParams, body: lawCancellationSchema } },
     (request, reply) => correct(request, reply, (session, authorization) => service.cancel(session, authorization.role,
       request.params.spaceId, request.params.workItemId, request.body.reason, hasLawPermission(authorization, 'work.assign'))));
+  app.post<{ Params: { spaceId: string; expeditionId: string }; Body: LawExpeditionTaskAddition }>(
+    '/workspaces/:spaceId/expeditions/:expeditionId/tasks', { schema: { params: expeditionParams, body: lawExpeditionTaskAdditionSchema } },
+    async (request, reply) => {
+      const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
+      const authorization = await app.authorizationService.resolve(session);
+      reply.header('Cache-Control', 'no-store');
+      if (!authorization || !mayCreate(authorization, [request.body.assigneeSubject])) return reply.code(403).send({ error: 'permission_denied' });
+      try {
+        return reply.code(201).send(await service.addTask(session, authorization.role,
+          request.params.spaceId, request.params.expeditionId, request.body));
+      } catch (error) {
+        if (error instanceof ExpeditionItemNotFoundError) return reply.code(404).send({ error: 'work_item_not_found' });
+        if (error instanceof ExpeditionClosedError) return reply.code(409).send({ error: 'work_item_closed' });
+        if (error instanceof ExpeditionAssigneeNotFoundError) return reply.code(422).send({ error: 'invalid_assignee' });
+        if (error instanceof ExpeditionCatalogConflictError) return reply.code(409).send({ error: 'expedition_catalog_unavailable' });
+        if (error instanceof TypeError) return reply.code(422).send({ error: 'invalid_change' });
+        throw error;
+      }
+    });
   app.patch<{ Params: ItemParams; Body: LawWorkTaskUpdate }>('/workspaces/:spaceId/work-items/:workItemId',
     { schema: { params: itemParams, body: lawWorkTaskUpdateSchema } },
     (request, reply) => correct(request, reply, (session, authorization) => service.updateTask(session, authorization.role,

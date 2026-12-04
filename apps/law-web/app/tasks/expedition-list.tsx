@@ -8,6 +8,7 @@ import {
   type LawExpeditionList,
   type LawExpeditionListRow,
   type LawTaskListPreferences,
+  type LawUnitMember,
 } from '@fokus/contracts';
 import { columnVisibilityFeature, createColumnHelper, tableFeatures, useTable } from '@tanstack/react-table';
 import { ConfidentialityBadge, EmptyState, WorkStatusBadge } from '@fokus/ui';
@@ -128,9 +129,10 @@ export type ExpeditionListProps = {
   density: LawTaskListPreferences['density'];
   canChange: boolean;
   canCancel: boolean;
+  adding?: { members: readonly LawUnitMember[] | null };
 };
 
-export function ExpeditionList({ spaceId, stages, density, canChange, canCancel }: ExpeditionListProps) {
+export function ExpeditionList({ spaceId, stages, density, canChange, canCancel, adding }: ExpeditionListProps) {
   const [filters, setFilters] = useState<Filters>(empty);
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
@@ -244,7 +246,7 @@ export function ExpeditionList({ spaceId, stages, density, canChange, canCancel 
         </footer>
       )}
       {opened && (
-        <ExpeditionPanel spaceId={spaceId} expeditionId={opened} stages={stages} canChange={canChange} canCancel={canCancel}
+        <ExpeditionPanel spaceId={spaceId} expeditionId={opened} stages={stages} canChange={canChange} canCancel={canCancel} adding={adding}
           onChanged={reload} onClose={() => setOpened('')} />
       )}
     </>
