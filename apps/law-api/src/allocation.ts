@@ -11,7 +11,7 @@ import {
 import type { LawSession } from '@fokus/auth';
 import { openTaskDemand, resolveRuleAssignee } from './allocation-rules.js';
 import {
-  canReadProcess,
+  canReadProcessInScope,
   hasLawPermission,
   type AuthorizationSnapshot,
   type LawRole,
@@ -25,6 +25,7 @@ export class AlreadyAllocatedError extends Error {}
 export class NoAllocationCandidateError extends Error {}
 
 export type LotteryCandidate = { subject: string; openTasks: number };
+type ScopedProcess = ProcessAccess & { processId: string };
 
 /**
  * Draws among the candidates with the fewest open tasks. The same seed and candidates always give
@@ -42,7 +43,7 @@ export function drawByDemand(candidates: readonly LotteryCandidate[], seed: stri
 
 /** Active servers of the unit who may read the process, each with the number of open tasks held. */
 async function lotteryCandidates(connection: PoolConnection, session: LawSession,
-  process: ProcessAccess): Promise<LotteryCandidate[]> {
+  process: ScopedProcess): Promise<LotteryCandidate[]> {
   const { organizationId, unitId } = session.tenant;
   const demand = openTaskDemand(session);
   const [rows] = await connection.execute<Array<RowDataPacket & { subject: string; openTasks: number | string }>>(`SELECT r.subject,
@@ -53,12 +54,17 @@ async function lotteryCandidates(connection: PoolConnection, session: LawSession
     LEFT JOIN (${demand.sql}) AS demand ON demand.subject = r.subject
     WHERE r.organization_id = ? AND r.unit_id = ? AND r.issuer = ? AND r.role_code = 'server' AND r.status = 'active'
     ORDER BY r.subject`, [...demand.values, organizationId, unitId, session.issuer]);
-  return rows.filter((row) => canReadProcess(process, { ...session, subject: row.subject }, 'server'))
-    .map((row) => ({ subject: row.subject, openTasks: Number(row.openTasks) }));
+  const candidates: LotteryCandidate[] = [];
+  // One at a time: a transaction connection runs a single query at once.
+  for (const row of rows) {
+    if (!await canReadProcessInScope(connection, process, { ...session, subject: row.subject }, 'server')) continue;
+    candidates.push({ subject: row.subject, openTasks: Number(row.openTasks) });
+  }
+  return candidates;
 }
 
 export async function drawLottery(connection: PoolConnection, session: LawSession,
-  process: ProcessAccess): Promise<{ subject: string; draw: LawAllocationDraw } | undefined> {
+  process: ScopedProcess): Promise<{ subject: string; draw: LawAllocationDraw } | undefined> {
   const candidates = await lotteryCandidates(connection, session, process);
   const seed = randomBytes(16).toString('hex');
   const subject = drawByDemand(candidates, seed);
@@ -119,7 +125,7 @@ export class AllocationService {
         subject = session.subject;
         origin = 'self_claim';
       } else if (mode === 'rule') {
-        subject = await resolveRuleAssignee(connection, session, spaceId, task.itemTypeId) ?? null;
+        subject = await resolveRuleAssignee(connection, session, spaceId, task.itemTypeId, task.process) ?? null;
         if (!subject) throw new NoAllocationCandidateError();
         origin = 'rule';
       } else if (mode === 'lottery') {
@@ -143,10 +149,10 @@ export class AllocationService {
   }
 
   private async lockTask(connection: PoolConnection, session: LawSession, role: LawRole, spaceId: string, workItemId: string) {
-    const [rows] = await connection.execute<Array<RowDataPacket & ProcessAccess & {
+    const [rows] = await connection.execute<Array<RowDataPacket & ScopedProcess & {
       itemTypeId: string; assigneeSubject: string | null; pending: number; terminal: number;
     }>>(`SELECT wi.item_type_id AS itemTypeId, wi.assignee_subject AS assigneeSubject, wi.assignment_pending AS pending,
-        s.is_terminal AS terminal, p.confidentiality_level AS confidentialityLevel,
+        s.is_terminal AS terminal, p.process_id AS processId, p.confidentiality_level AS confidentialityLevel,
         p.created_by_issuer AS createdByIssuer, p.created_by_subject AS createdBySubject
       FROM law_work_items AS wi
       JOIN law_work_item_types AS t ON t.organization_id = wi.organization_id AND t.unit_id = wi.unit_id
@@ -160,7 +166,7 @@ export class AllocationService {
       WHERE wi.organization_id = ? AND wi.unit_id = ? AND wi.space_id = ? AND wi.work_item_id = ?
       FOR UPDATE`, [session.tenant.organizationId, session.tenant.unitId, spaceId, workItemId]);
     const task = rows[0];
-    if (!task || !canReadProcess(task, session, role)) throw new AllocationItemNotFoundError();
+    if (!task || !await canReadProcessInScope(connection, task, session, role)) throw new AllocationItemNotFoundError();
     if (task.terminal) throw new AlreadyAllocatedError();
     return { itemTypeId: task.itemTypeId, assigneeSubject: task.assigneeSubject, pending: task.pending, process: task };
   }

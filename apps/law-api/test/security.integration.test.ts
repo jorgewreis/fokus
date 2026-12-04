@@ -738,16 +738,29 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     await expect(allocations.allocate(lead, leadAccess, spaceId, drawn.id, 'rule')).rejects.toBeInstanceOf(NoAllocationCandidateError);
 
     const secret = await create('Reservada', secretCnj, 'self_claim');
-    // The creator has no implicit access to grade 2–5 processes; fail closed before
-    // exposing whether any eligible assignee exists.
-    await expect(allocations.allocate(lead, leadAccess, spaceId, secret.id, 'lottery')).rejects.toBeInstanceOf(AllocationItemNotFoundError);
+    // Grade 2–5 processes take only who was included in them, in the draw as in the request.
     await expect(allocations.allocate(server, serverAccess, spaceId, secret.id, 'self_claim')).rejects.toBeInstanceOf(AllocationItemNotFoundError);
+    await expect(allocations.allocate(lead, leadAccess, spaceId, secret.id, 'lottery')).rejects.toBeInstanceOf(NoAllocationCandidateError);
     await expect(create('Reservada ao nascer', secretCnj, 'lottery')).rejects.toBeInstanceOf(ExpeditionAssigneeNotFoundError);
+    const [secretProcess] = await pool.execute<Array<RowDataPacket & { id: string }>>(`SELECT process_id AS id FROM law_work_items
+      WHERE work_item_id = ?`, [secret.id]);
+    const secretRules = new AllocationRuleService(pool);
+    const secretType = (await secretRules.list(lead, spaceId)).taskTypes[0]!.id;
+    const outsider = await secretRules.create(lead, spaceId, { taskTypeId: secretType, criterion: 'user', assigneeSubject: newcomers[1]! });
+    await expect(allocations.allocate(lead, leadAccess, spaceId, secret.id, 'rule')).rejects.toBeInstanceOf(NoAllocationCandidateError);
+    await authorization.grantProcessInclusion(lead, secretProcess[0]!.id, newcomers[0]!, null);
+    expect(await allocations.allocate(lead, leadAccess, spaceId, secret.id, 'lottery'))
+      .toMatchObject({ assigneeSubject: newcomers[0], origin: 'lottery' });
+    // By role, whoever has less work but no inclusion is passed over.
+    await secretRules.update(lead, spaceId, outsider.id, { taskTypeId: secretType, criterion: 'role', role: 'server' });
+    await allocations.allocate(lead, leadAccess, spaceId, secret.id, 'open');
+    expect(await allocations.allocate(lead, leadAccess, spaceId, secret.id, 'rule'))
+      .toMatchObject({ assigneeSubject: newcomers[0], origin: 'rule' });
+    await secretRules.setActive(lead, spaceId, outsider.id, false);
 
     // A rule that still points to someone suspended indicates nobody.
-    const rules = new AllocationRuleService(pool);
-    const taskTypeId = (await rules.list(lead, spaceId)).taskTypes[0]!.id;
-    await rules.create(lead, spaceId, { taskTypeId, criterion: 'user', assigneeSubject: newcomers[0]! });
+    await secretRules.update(lead, spaceId, outsider.id, { taskTypeId: secretType, criterion: 'user', assigneeSubject: newcomers[0]! });
+    await secretRules.setActive(lead, spaceId, outsider.id, true);
     await pool.execute(`UPDATE law_user_unit_roles SET status = 'suspended' WHERE subject IN (?, ?)`, newcomers);
     await expect(allocations.allocate(lead, leadAccess, spaceId, drawn.id, 'rule')).rejects.toBeInstanceOf(NoAllocationCandidateError);
   });

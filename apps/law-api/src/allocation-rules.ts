@@ -11,7 +11,7 @@ import {
   type LawAllocationRuleList,
 } from '@fokus/contracts';
 import type { LawSession } from '@fokus/auth';
-import { hasLawPermission } from './authorization.js';
+import { canReadProcessInScope, hasLawPermission, type LawRole, type ProcessAccess } from './authorization.js';
 
 export class AllocationWorkspaceNotFoundError extends Error {}
 export class AllocationRuleNotFoundError extends Error {}
@@ -58,7 +58,7 @@ export function openTaskDemand(session: LawSession): { sql: string; values: stri
  * keep using their default assignee. Undefined means nobody is indicated.
  */
 async function indicatedByRule(connection: Queryable, session: LawSession, spaceId: string,
-  taskTypeId: string): Promise<string | undefined> {
+  taskTypeId: string): Promise<string[]> {
   const { organizationId, unitId } = session.tenant;
   const [rules] = await connection.execute<Array<RowDataPacket & {
     criterion: 'user' | 'role'; subject: string | null; role: LawAllocationRoleCode | null; active: number;
@@ -70,10 +70,10 @@ async function indicatedByRule(connection: Queryable, session: LawSession, space
     const [types] = await connection.execute<Array<RowDataPacket & { subject: string | null }>>(`SELECT default_assignee_subject AS subject
       FROM law_work_item_types WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND item_type_id = ?
         AND default_assignee_issuer = ? LIMIT 1`, [organizationId, unitId, spaceId, taskTypeId, session.issuer]);
-    return types[0]?.subject ?? undefined;
+    return types[0]?.subject ? [types[0].subject] : [];
   }
-  if (!rule.active) return undefined;
-  if (rule.criterion === 'user') return rule.subject ?? undefined;
+  if (!rule.active) return [];
+  if (rule.criterion === 'user') return rule.subject ? [rule.subject] : [];
   // Several people may hold the role: the one with fewest open tasks, then by identifier.
   const demand = openTaskDemand(session);
   const [candidates] = await connection.execute<Array<RowDataPacket & { subject: string }>>(`SELECT r.subject
@@ -82,25 +82,28 @@ async function indicatedByRule(connection: Queryable, session: LawSession, space
       AND a.organization_id = r.organization_id AND a.unit_id = r.unit_id AND a.status = 'active'
     LEFT JOIN (${demand.sql}) AS demand ON demand.subject = r.subject
     WHERE r.organization_id = ? AND r.unit_id = ? AND r.issuer = ? AND r.role_code = ? AND r.status = 'active'
-    ORDER BY COALESCE(demand.open_tasks, 0), r.subject LIMIT 1`,
+    ORDER BY COALESCE(demand.open_tasks, 0), r.subject`,
   [...demand.values, organizationId, unitId, session.issuer, rule.role]);
-  return candidates[0]?.subject;
+  return candidates.map((candidate) => candidate.subject);
 }
 
 /**
  * Who the allocation rules of a task type indicate. A person whose membership or role is no longer
- * active is not indicated.
+ * active, or who may not read the process, is not indicated.
  */
 export async function resolveRuleAssignee(connection: Queryable, session: LawSession, spaceId: string,
-  taskTypeId: string): Promise<string | undefined> {
-  const subject = await indicatedByRule(connection, session, spaceId, taskTypeId);
-  if (!subject) return undefined;
-  const [members] = await connection.execute<RowDataPacket[]>(`SELECT r.subject FROM law_user_unit_roles AS r
-    JOIN law_user_unit_assignments AS a ON a.issuer = r.issuer AND a.subject = r.subject
-      AND a.organization_id = r.organization_id AND a.unit_id = r.unit_id AND a.status = 'active'
-    WHERE r.issuer = ? AND r.subject = ? AND r.organization_id = ? AND r.unit_id = ? AND r.status = 'active' LIMIT 1`,
-  [session.issuer, subject, session.tenant.organizationId, session.tenant.unitId]);
-  return members.length ? subject : undefined;
+  taskTypeId: string, process: ProcessAccess & { processId: string }): Promise<string | undefined> {
+  // The first of those indicated who is still a member and may read the process.
+  for (const subject of await indicatedByRule(connection, session, spaceId, taskTypeId)) {
+    const [members] = await connection.execute<Array<RowDataPacket & { role: LawRole }>>(`SELECT r.role_code AS role FROM law_user_unit_roles AS r
+      JOIN law_user_unit_assignments AS a ON a.issuer = r.issuer AND a.subject = r.subject
+        AND a.organization_id = r.organization_id AND a.unit_id = r.unit_id AND a.status = 'active'
+      WHERE r.issuer = ? AND r.subject = ? AND r.organization_id = ? AND r.unit_id = ? AND r.status = 'active' LIMIT 1`,
+    [session.issuer, subject, session.tenant.organizationId, session.tenant.unitId]);
+    const member = members[0];
+    if (member && await canReadProcessInScope(connection, process, { ...session, subject }, member.role)) return subject;
+  }
+  return undefined;
 }
 
 const isDuplicate = (error: unknown): boolean =>
