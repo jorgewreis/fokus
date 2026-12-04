@@ -498,6 +498,20 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
 
     const forAdmin = await listing.listTasks(admin, 'administrator', spaceId, {});
     expect(forAdmin.items.map((item) => item.title)).toEqual(['Aberta vencida', 'Aberta futura 100%']);
+
+    // The expedition view hides the same processes and tells the lead where the delays are.
+    const expeditionsForServer = await listing.listExpeditions(server, 'server', spaceId, {});
+    expect(expeditionsForServer.items.map((item) => item.title)).toEqual(['Determinação aberta', 'Determinação sigilosa']);
+    const expeditionsForLead = await listing.listExpeditions(lead, 'lead', spaceId, {});
+    expect(expeditionsForLead).toMatchObject({ total: 1, visibleTotal: 1, quickCounts: { mine: 1, overdue: 1, pendingConfirmation: 0 } });
+    expect(expeditionsForLead.items[0]).toMatchObject({
+      id: open.id, cnj: openCnj, origin: 'Audiência', priority: 'high', tasks: 2, completed: 0, overdue: 1, progress: 0, nextDueAt: past,
+    });
+    expect(await listing.listExpeditions(lead, 'lead', spaceId, { q: 'sigilosa' })).toMatchObject({ total: 0, items: [] });
+    expect(await listing.listExpeditions(server, 'server', spaceId, { due: 'overdue', priority: 'low', sort: 'created' }))
+      .toMatchObject({ total: 1, items: [{ title: 'Determinação sigilosa' }] });
+    expect((await listing.listTasks(server, 'server', spaceId, { sort: 'due' })).items.map((item) => item.title).slice(0, 2))
+      .toEqual(['Aberta vencida', 'Aberta futura 100%']);
     expect(forAdmin).toMatchObject({ total: 2, visibleTotal: 2 });
 
     for (const hidden of ['Sigilosa', secretCnj, secretCnj.replace(/\D/g, '')]) {

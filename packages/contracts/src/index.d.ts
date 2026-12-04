@@ -375,8 +375,54 @@ export interface LawTaskListQuery {
   stage?: string;
   assignee?: string;
   priority?: ExpeditionPriority;
+  /** The unit's scoring when absent; `due` puts the nearest due date first. */
+  sort?: 'ranking' | 'due';
   page?: number;
   pageSize?: number;
+}
+
+export interface LawExpeditionListQuery {
+  q?: string;
+  mine?: boolean;
+  pending?: boolean;
+  due?: 'overdue' | 'today';
+  stage?: string;
+  priority?: ExpeditionPriority;
+  /** `attention` when absent: overdue first, then waiting for confirmation, then the nearest due date. */
+  sort?: 'attention' | 'due' | 'created';
+  page?: number;
+  pageSize?: number;
+}
+
+export interface LawExpeditionListRow {
+  id: string;
+  cnj: string;
+  /** Title of the determination. */
+  title: string;
+  origin: string;
+  priority: ExpeditionPriority;
+  stage: { code: string; name: string; category: WorkflowStageCategory };
+  /** Tasks that were not cancelled. */
+  tasks: number;
+  completed: number;
+  overdue: number;
+  dueToday: number;
+  pendingConfirmation: number;
+  progress: number;
+  /** Earliest due date among the open tasks. */
+  nextDueAt: string | null;
+  createdAt: string;
+  confidentialityLevel: WorkItemConfidentialityLevel;
+}
+
+export interface LawExpeditionList {
+  items: readonly LawExpeditionListRow[];
+  total: number;
+  visibleTotal: number;
+  page: number;
+  pageSize: number;
+  /** Visible expeditions in each situation, regardless of filters. */
+  quickCounts: { mine: number; overdue: number; dueToday: number; pendingConfirmation: number };
 }
 
 export interface LawTaskListRow {
@@ -592,6 +638,7 @@ export interface LawExpeditionUpdate {
   determinationTitle?: string;
 }
 export interface LawStageHistoryEntry { fromStage: string; toStage: string; actorSubject: string; occurredAt: string; reason: string | null }
+export declare const lawExpeditionListQuerySchema: Readonly<Record<string, unknown>>;
 export declare const lawCancellationSchema: Readonly<Record<string, unknown>>;
 export declare const lawWorkTaskUpdateSchema: Readonly<Record<string, unknown>>;
 export declare const lawExpeditionUpdateSchema: Readonly<Record<string, unknown>>;

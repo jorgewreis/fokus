@@ -16,6 +16,7 @@ import { lawGet } from '../../lib/law-api';
 import { useLawSession } from '../session-context';
 import { BulkBar, type BulkReport } from './bulk-bar';
 import { ColumnMenu } from './column-menu';
+import { ExpeditionList } from './expedition-list';
 import { ExpeditionPanel, TaskDetailPanel } from './item-panel';
 import { NewExpeditionPanel } from './new-expedition-panel';
 import { NewTaskPanel, type NewTaskCatalog } from './new-task-panel';
@@ -118,6 +119,7 @@ function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps)
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [view, setView] = useState<'tasks' | 'expeditions'>('tasks');
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [members, setMembers] = useState<LawUnitMember[] | null>(null);
   const [report, setReport] = useState<BulkReport | null>(null);
@@ -179,8 +181,34 @@ function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps)
     </label>
   );
 
+  const views = (
+    <div className="tasks-views" role="group" aria-label="Visão da lista">
+      {([['tasks', 'Tarefas'], ['expeditions', 'Expedições']] as const).map(([code, text]) => (
+        <button type="button" key={code} className="task-chip" aria-pressed={view === code} disabled={running}
+          onClick={() => {
+            if (code === view) return;
+            setView(code);
+            // Expeditions may change while they are shown, so the tasks are read again on the way back.
+            if (code === 'tasks') reload();
+            else setStored(noChoices(query));
+          }}>{text}</button>
+      ))}
+    </div>
+  );
+
+  if (view === 'expeditions') {
+    return (
+      <div className="tasks-panel">
+        {views}
+        <ExpeditionList spaceId={spaceId} stages={stages} density={preferences.density}
+          canChange={allowed('work.update')} canCancel={canAssign} />
+      </div>
+    );
+  }
+
   return (
     <div className="tasks-panel">
+      {views}
       <fieldset className="tasks-lock" disabled={running}>
       <div className="tasks-toolbar">
         <input type="search" aria-label="Buscar por número CNJ, título ou responsável" placeholder="Buscar por CNJ, título ou responsável"
@@ -217,6 +245,12 @@ function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps)
         {select('Etapa', 'stage', (catalog?.workflow?.stages ?? []).map((stage) => [stage.code, stage.name] as const))}
         {members && select('Responsável', 'assignee', members.map((member) => [member.subject, personName(member)] as const))}
         {select('Prioridade', 'priority', EXPEDITION_PRIORITIES.map((priority) => [priority, priorityLabels[priority]] as const))}
+        <label>Ordenar por
+          <select value={filters.sort} onChange={(event) => change({ sort: event.target.value as TaskFilters['sort'] })}>
+            <option value="">Pontuação da unidade</option>
+            <option value="due">Prazo mais próximo</option>
+          </select>
+        </label>
       </div>
 
       {problem && <p className="tasks-alert" role="alert">{problem}</p>}
