@@ -12,6 +12,8 @@ on:
       - 'package-lock.json'
       - 'eslint.config.mjs'
       - 'scripts/ci/check-tracked-secrets.mjs'
+      - 'scripts/test/run-law-api-mysql-integration.sh'
+      - 'infra/law/test/**'
       - '.github/workflows/law-api-ci.yml'
   push:
     branches: [develop]
@@ -24,6 +26,8 @@ on:
       - 'package-lock.json'
       - 'eslint.config.mjs'
       - 'scripts/ci/check-tracked-secrets.mjs'
+      - 'scripts/test/run-law-api-mysql-integration.sh'
+      - 'infra/law/test/**'
       - '.github/workflows/law-api-ci.yml'
 
 permissions:
