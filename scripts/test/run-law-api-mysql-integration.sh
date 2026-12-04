@@ -56,6 +56,10 @@ cleanup() {
   cleanup_started=1
   trap - EXIT
   set +e
+  if [ "$result" -ne 0 ] && [ -s "$report_dir/compose-up.log" ]; then
+    printf 'MySQL container startup failed; final Compose output follows:\n' >&2
+    tail -n 60 "$report_dir/compose-up.log" >&2
+  fi
   if [ -n "$container_id" ]; then
     compose logs --no-color mysql > "$report_dir/mysql.log" 2>&1
   fi
