@@ -8,7 +8,9 @@ import {
   InvalidDefaultAssigneeError, TaskCatalogAlreadyInitializedError, TaskCatalogService, TaskTypeNotFoundError,
   WorkSpaceNotFoundError,
 } from '../src/task-catalog.js';
-import { ExpeditionItemNotFoundError, ExpeditionService, ExpeditionTemplateInUseError } from '../src/expeditions.js';
+import {
+  ExpeditionInvalidStateError, ExpeditionItemNotFoundError, ExpeditionService, ExpeditionTemplateInUseError,
+} from '../src/expeditions.js';
 
 const integration = process.env.LAW_MYSQL_INTEGRATION === '1' ? describe : describe.skip;
 const issuer = 'https://cloud.synthetic.test';
@@ -278,5 +280,31 @@ integration('isolated MySQL security regression checks', () => {
 
     await expect(service.archiveOrDeleteTemplate(server, spaceId, templateV1.id, true)).rejects.toBeInstanceOf(ExpeditionTemplateInUseError);
     expect((await service.getTemplate(server, spaceId, templateV1.id))?.status).toBe('archived');
+  });
+
+  it('advances standalone tasks sequentially with actor history and enforces process visibility', async () => {
+    const spaceId = 'standalone-task-stages-synthetic';
+    await pool.execute(`INSERT INTO law_work_spaces (organization_id, unit_id, space_id, code, name, status)
+      VALUES (?, ?, ?, ?, ?, 'active')`, ['synthetic-org', 'synthetic-unit', spaceId, 'standalone-task-stages', 'Standalone Task Stages']);
+    const service = new ExpeditionService(pool);
+    const server = sessionFor('server-synthetic');
+    await service.initializeCatalog(server, spaceId);
+    const task = await service.createStandaloneTask(server, 'server', spaceId, {
+      processCnj: '0000832-36.1997.8.19.0001', title: 'Tarefa sequencial', assigneeSubject: 'server-synthetic', dueAt: '2027-03-01T12:00:00.000Z',
+    });
+    await service.transitionTask(server, 'server', spaceId, task.id, 'in_progress');
+    await expect(service.transitionTask(server, 'server', spaceId, task.id, 'pending')).rejects.toBeInstanceOf(ExpeditionInvalidStateError);
+    await service.transitionTask(server, 'server', spaceId, task.id, 'completed');
+    expect(await service.taskStageHistory(server, 'server', spaceId, task.id)).toMatchObject([
+      { fromStage: 'pending', toStage: 'in_progress', actorSubject: 'server-synthetic' },
+      { fromStage: 'in_progress', toStage: 'completed', actorSubject: 'server-synthetic' },
+    ]);
+    await pool.execute(`UPDATE law_processes SET confidentiality_level = 3
+      WHERE organization_id = ? AND unit_id = ? AND process_id = ?`, ['synthetic-org', 'synthetic-unit', task.processId]);
+    const lead = sessionFor('lead-synthetic');
+    expect(await service.taskStageHistory(lead, 'lead', spaceId, task.id)).toBeNull();
+    await expect(service.transitionTask(lead, 'lead', spaceId, task.id, 'completed')).rejects.toBeInstanceOf(ExpeditionItemNotFoundError);
+    await pool.execute(`UPDATE law_processes SET confidentiality_level = 0
+      WHERE organization_id = ? AND unit_id = ? AND process_id = ?`, ['synthetic-org', 'synthetic-unit', task.processId]);
   });
 });

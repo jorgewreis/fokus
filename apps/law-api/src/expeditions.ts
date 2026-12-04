@@ -588,13 +588,16 @@ export class ExpeditionService {
         WHERE wi.organization_id = ? AND wi.unit_id = ? AND wi.space_id = ? AND wi.work_item_id = ? LIMIT 1 FOR UPDATE`,
       [session.tenant.organizationId, session.tenant.unitId, spaceId, workItemId]);
       const item = items[0];
-      if (!item || item.code !== 'task' || !item.parentId) throw new ExpeditionItemNotFoundError();
+      if (!item || item.code !== 'task') throw new ExpeditionItemNotFoundError();
       const [processes] = await connection.execute<ProcessRow[]>(`SELECT p.process_id AS processId, p.cnj_digits AS cnjDigits,
         p.confidentiality_level AS confidentialityLevel, p.created_by_issuer AS createdByIssuer, p.created_by_subject AS createdBySubject
-        FROM law_work_items AS root JOIN law_processes AS p ON p.organization_id = root.organization_id
-          AND p.unit_id = root.unit_id AND p.process_id = root.process_id
-        WHERE root.organization_id = ? AND root.unit_id = ? AND root.space_id = ? AND root.work_item_id = ? LIMIT 1`,
-      [session.tenant.organizationId, session.tenant.unitId, spaceId, item.parentId]);
+        FROM law_work_items AS wi
+        LEFT JOIN law_work_items AS parent ON parent.organization_id = wi.organization_id AND parent.unit_id = wi.unit_id
+          AND parent.space_id = wi.space_id AND parent.work_item_id = wi.parent_item_id
+        JOIN law_processes AS p ON p.organization_id = wi.organization_id AND p.unit_id = wi.unit_id
+          AND p.process_id = COALESCE(parent.process_id, wi.process_id)
+        WHERE wi.organization_id = ? AND wi.unit_id = ? AND wi.space_id = ? AND wi.work_item_id = ? LIMIT 1`,
+      [session.tenant.organizationId, session.tenant.unitId, spaceId, workItemId]);
       if (!processes[0] || !canReadProcess(processes[0], session, role)) throw new ExpeditionItemNotFoundError();
       const [targets] = await connection.execute<Array<RowDataPacket & { id: string; terminal: number }>>(`SELECT state_id AS id, is_terminal AS terminal
         FROM law_workflow_states WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND workflow_id = ? AND code = ? LIMIT 1`,
@@ -607,11 +610,15 @@ export class ExpeditionService {
       if (!transitions.length) throw new ExpeditionInvalidStateError();
       await connection.execute(`UPDATE law_work_items SET state_id = ? WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND work_item_id = ?`,
         [target.id, session.tenant.organizationId, session.tenant.unitId, spaceId, workItemId]);
+      await connection.execute(`INSERT INTO law_work_item_stage_history
+        (organization_id, unit_id, space_id, event_id, work_item_id, workflow_id, from_state_id, to_state_id, actor_issuer, actor_subject)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [session.tenant.organizationId, session.tenant.unitId, spaceId,
+        randomUUID(), workItemId, item.workflowId, item.currentStageId, target.id, session.issuer, session.subject]);
       await this.audit(connection, session, 'work.task.stage_changed', 'work_item', workItemId, {
         fromStage: item.currentStage, toStage: targetStageCode,
       });
 
-      if (target.terminal) {
+      if (target.terminal && item.parentId) {
         const [remaining] = await connection.execute<Array<RowDataPacket & { count: number }>>(`SELECT COUNT(*) AS count
           FROM law_work_items AS child JOIN law_work_item_types AS type ON type.organization_id = child.organization_id
             AND type.unit_id = child.unit_id AND type.space_id = child.space_id AND type.item_type_id = child.item_type_id
@@ -648,6 +655,40 @@ export class ExpeditionService {
       await connection.rollback();
       throw error;
     } finally { connection.release(); }
+  }
+
+  async taskStageHistory(session: LawSession, role: LawRole, spaceId: string, workItemId: string): Promise<readonly {
+    fromStage: string; toStage: string; actorSubject: string; occurredAt: string;
+  }[] | null> {
+    const [items] = await this.pool.execute<Array<RowDataPacket & { code: string; processId: string | null; parentProcessId: string | null }>>(`SELECT
+      type.code, item.process_id AS processId, parent.process_id AS parentProcessId FROM law_work_items AS item
+      JOIN law_work_item_types AS type ON type.organization_id = item.organization_id AND type.unit_id = item.unit_id
+        AND type.space_id = item.space_id AND type.item_type_id = item.item_type_id
+      LEFT JOIN law_work_items AS parent ON parent.organization_id = item.organization_id AND parent.unit_id = item.unit_id
+        AND parent.space_id = item.space_id AND parent.work_item_id = item.parent_item_id
+      WHERE item.organization_id = ? AND item.unit_id = ? AND item.space_id = ? AND item.work_item_id = ? LIMIT 1`,
+    [session.tenant.organizationId, session.tenant.unitId, spaceId, workItemId]);
+    const item = items[0];
+    const processId = item?.parentProcessId ?? item?.processId;
+    if (!item || item.code !== 'task' || !processId) return null;
+    const [processes] = await this.pool.execute<ProcessRow[]>(`SELECT process_id AS processId, cnj_digits AS cnjDigits,
+      confidentiality_level AS confidentialityLevel, created_by_issuer AS createdByIssuer, created_by_subject AS createdBySubject
+      FROM law_processes WHERE organization_id = ? AND unit_id = ? AND process_id = ? LIMIT 1`,
+    [session.tenant.organizationId, session.tenant.unitId, processId]);
+    if (!processes[0] || !canReadProcess(processes[0], session, role)) return null;
+    const [history] = await this.pool.execute<Array<RowDataPacket & {
+      fromStage: string; toStage: string; actorSubject: string; occurredAt: Date | string;
+    }>>(`SELECT fromState.code AS fromStage, toState.code AS toStage, history.actor_subject AS actorSubject,
+      history.occurred_at AS occurredAt FROM law_work_item_stage_history AS history
+      JOIN law_workflow_states AS fromState ON fromState.organization_id = history.organization_id AND fromState.unit_id = history.unit_id
+        AND fromState.space_id = history.space_id AND fromState.workflow_id = history.workflow_id AND fromState.state_id = history.from_state_id
+      JOIN law_workflow_states AS toState ON toState.organization_id = history.organization_id AND toState.unit_id = history.unit_id
+        AND toState.space_id = history.space_id AND toState.workflow_id = history.workflow_id AND toState.state_id = history.to_state_id
+      WHERE history.organization_id = ? AND history.unit_id = ? AND history.space_id = ? AND history.work_item_id = ?
+      ORDER BY history.occurred_at, history.event_id`,
+    [session.tenant.organizationId, session.tenant.unitId, spaceId, workItemId]);
+    return history.map((entry) => ({ fromStage: entry.fromStage, toStage: entry.toStage,
+      actorSubject: entry.actorSubject, occurredAt: asIso(entry.occurredAt) }));
   }
 
   private async audit(connection: PoolConnection, session: LawSession, action: string, resourceType: string, resourceId: string, eventData: Record<string, unknown>): Promise<void> {
@@ -871,6 +912,22 @@ export function registerExpeditionRoutes(app: FastifyInstance, pool: Pool): void
     const result = await service.get(session, authorization.role, request.params.spaceId, request.params.expeditionId);
     if (!result) return reply.header('Cache-Control', 'no-store').code(404).send({ error: 'expedition_not_found' });
     return reply.header('Cache-Control', 'no-store').send(result);
+  });
+  app.get<{ Params: { spaceId: string; workItemId: string } }>('/workspaces/:spaceId/work-items/:workItemId/stage-history', {
+    schema: { params: { type: 'object', additionalProperties: false, required: ['spaceId', 'workItemId'], properties: {
+      spaceId: { type: 'string', minLength: 1, maxLength: 64 }, workItemId: { type: 'string', minLength: 1, maxLength: 64 },
+    } }, response: { 200: { type: 'array', items: { type: 'object', additionalProperties: false,
+      required: ['fromStage', 'toStage', 'actorSubject', 'occurredAt'], properties: {
+        fromStage: { type: 'string', minLength: 1, maxLength: 80 }, toStage: { type: 'string', minLength: 1, maxLength: 80 },
+        actorSubject: { type: 'string', minLength: 1, maxLength: 255 }, occurredAt: { type: 'string', format: 'date-time' },
+      } } } } },
+  }, async (request, reply) => {
+    const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
+    const authorization = await app.authorizationService.resolve(session);
+    if (!authorization || !hasLawPermission(authorization, 'work.read')) return reply.header('Cache-Control', 'no-store').code(403).send({ error: 'permission_denied' });
+    const history = await service.taskStageHistory(session, authorization.role, request.params.spaceId, request.params.workItemId);
+    if (!history) return reply.header('Cache-Control', 'no-store').code(404).send({ error: 'work_item_not_found' });
+    return reply.header('Cache-Control', 'no-store').send(history);
   });
   app.patch<{ Params: { spaceId: string; workItemId: string }; Body: { stage: string } }>('/workspaces/:spaceId/work-items/:workItemId/stage', {
     schema: { params: { type: 'object', additionalProperties: false, required: ['spaceId', 'workItemId'], properties: {
