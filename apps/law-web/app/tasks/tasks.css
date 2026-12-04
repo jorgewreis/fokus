@@ -132,3 +132,6 @@
 .signature-settings__fields { display: grid; gap: 8px; justify-items: start; max-width: 420px; margin-top: 8px; }
 .signature-settings__fields label { display: grid; gap: 4px; width: 100%; }
 .signature-settings__fields input, .signature-settings__fields select { padding: 6px 8px; border: 1px solid var(--task-line); border-radius: 6px; color: var(--law-ink); background: var(--law-surface); font: inherit; }
+.notice-list { display: grid; gap: 6px; margin: 8px 0 0; padding: 0; list-style: none; }
+.notice { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; padding: 8px 10px; border: 1px solid var(--task-line); border-radius: 6px; }
+.notice--read { opacity: .7; }

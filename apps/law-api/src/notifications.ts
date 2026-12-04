@@ -1,0 +1,140 @@
+import type { Pool, RowDataPacket } from 'mysql2/promise';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import {
+  LAW_NEAR_DUE_DAYS,
+  LAW_NOTIFICATION_TYPES,
+  lawNotificationReadSchema,
+  type LawNotification,
+  type LawNotificationList,
+  type LawNotificationType,
+} from '@fokus/contracts';
+import type { LawSession } from '@fokus/auth';
+import { hasLawPermission, processVisibilitySql, type LawRole } from './authorization.js';
+import { formatCnjNumber } from './processes.js';
+import { SignatureService } from './signatures.js';
+import { describeDue } from './work-listing.js';
+
+export class NotificationWorkspaceNotFoundError extends Error {}
+
+type TaskRow = RowDataPacket & {
+  id: string; title: string; cnjDigits: string; confidentialityLevel: number; dueAt: Date | null;
+  assigneeSubject: string | null; assigneeIssuer: string | null; pending: number;
+};
+
+const day = (value: Date | null): string => value ? value.toISOString().slice(0, 10) : 'none';
+
+/**
+ * What a task has to tell this user now. The key carries whatever makes the notice new again: a changed
+ * deadline or another person indicated.
+ */
+export function taskNotices(task: {
+  id: string; dueAt: Date | null; mine: boolean; pending: boolean; assigneeSubject: string | null;
+}, canConfirm: boolean, now: Date): { key: string; type: LawNotificationType; daysUntilDue: number | null }[] {
+  const { dueStatus, daysUntilDue } = describeDue(task.dueAt, false, now);
+  const notices: { key: string; type: LawNotificationType; daysUntilDue: number | null }[] = [];
+  const add = (type: LawNotificationType, mark: string) => notices.push({ key: `${type}:${task.id}:${mark}`, type, daysUntilDue });
+  if (task.mine) {
+    if (dueStatus === 'overdue') add('overdue', day(task.dueAt));
+    else if (daysUntilDue !== null && daysUntilDue <= LAW_NEAR_DUE_DAYS) add('due_soon', day(task.dueAt));
+    if (!task.pending) add('assignment', 'mine');
+  }
+  if (task.pending && canConfirm) add('confirmation', (task.assigneeSubject ?? '').slice(0, 100));
+  return notices;
+}
+
+export class NotificationService {
+  private readonly signatures: SignatureService;
+
+  constructor(private readonly pool: Pool) { this.signatures = new SignatureService(pool); }
+
+  /** Read from the work as it is now, so nothing the user may no longer see survives in a notice. */
+  async list(session: LawSession, role: LawRole, spaceId: string, canConfirm: boolean,
+    now = new Date()): Promise<LawNotificationList> {
+    const scope = [session.tenant.organizationId, session.tenant.unitId, spaceId] as const;
+    const [spaces] = await this.pool.execute<RowDataPacket[]>(`SELECT space_id FROM law_work_spaces
+      WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND status = 'active' LIMIT 1`, [...scope]);
+    if (!spaces.length) throw new NotificationWorkspaceNotFoundError();
+    const visibility = processVisibilitySql('p', session, role);
+    const [rows] = await this.pool.execute<TaskRow[]>(`SELECT wi.work_item_id AS id, wi.title, p.cnj_digits AS cnjDigits,
+        p.confidentiality_level AS confidentialityLevel, wi.due_at AS dueAt, wi.assignee_subject AS assigneeSubject,
+        wi.assignee_issuer AS assigneeIssuer, wi.assignment_pending AS pending
+      FROM law_work_items AS wi
+      JOIN law_work_item_types AS t ON t.organization_id = wi.organization_id AND t.unit_id = wi.unit_id
+        AND t.space_id = wi.space_id AND t.item_type_id = wi.item_type_id AND t.code = 'task'
+      JOIN law_workflow_states AS s ON s.organization_id = wi.organization_id AND s.unit_id = wi.unit_id
+        AND s.space_id = wi.space_id AND s.workflow_id = wi.workflow_id AND s.state_id = wi.state_id AND s.is_terminal = FALSE
+      LEFT JOIN law_work_items AS parent ON parent.organization_id = wi.organization_id AND parent.unit_id = wi.unit_id
+        AND parent.space_id = wi.space_id AND parent.work_item_id = wi.parent_item_id
+      JOIN law_processes AS p ON p.organization_id = wi.organization_id AND p.unit_id = wi.unit_id
+        AND p.process_id = COALESCE(parent.process_id, wi.process_id)
+      WHERE wi.organization_id = ? AND wi.unit_id = ? AND wi.space_id = ?
+        AND ((wi.assignee_issuer = ? AND wi.assignee_subject = ?) OR (? = 1 AND wi.assignment_pending))
+        AND ${visibility.sql}
+      ORDER BY wi.due_at IS NULL, wi.due_at, wi.work_item_id LIMIT 500`,
+    [...scope, session.issuer, session.subject, canConfirm ? 1 : 0, ...visibility.values]);
+
+    const notices: Omit<LawNotification, 'read'>[] = (await this.signatures.pending(session, role, spaceId)).map((item) => ({
+      key: `signature:${item.id}`, type: 'signature' as const, workItemId: item.workItemId, title: item.title, cnj: item.cnj,
+      confidentialityLevel: item.confidentialityLevel, dueAt: item.dueAt,
+      daysUntilDue: describeDue(item.dueAt ? new Date(item.dueAt) : null, false, now).daysUntilDue,
+    }));
+    for (const row of rows) {
+      const mine = row.assigneeIssuer === session.issuer && row.assigneeSubject === session.subject;
+      for (const notice of taskNotices({ ...row, mine, pending: Boolean(row.pending) }, canConfirm, now)) {
+        notices.push({
+          ...notice, workItemId: row.id, title: row.title, cnj: formatCnjNumber(row.cnjDigits),
+          confidentialityLevel: row.confidentialityLevel as LawNotification['confidentialityLevel'],
+          dueAt: row.dueAt?.toISOString() ?? null,
+        });
+      }
+    }
+    const [reads] = await this.pool.execute<Array<RowDataPacket & { key: string }>>(`SELECT notification_key AS \`key\`
+      FROM law_notification_reads WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND subject = ? AND issuer = ?`,
+    [...scope, session.subject, session.issuer]);
+    const seen = new Set(reads.map((row) => row.key));
+    const items = notices.map((notice) => ({ ...notice, read: seen.has(notice.key) }))
+      .sort((left, right) => Number(left.read) - Number(right.read)
+        || LAW_NOTIFICATION_TYPES.indexOf(left.type) - LAW_NOTIFICATION_TYPES.indexOf(right.type));
+    return { items, unread: items.filter((item) => !item.read).length };
+  }
+
+  /** Only notices the user has right now can be marked, so the table never takes arbitrary text. */
+  async markRead(session: LawSession, role: LawRole, spaceId: string, canConfirm: boolean, keys: readonly string[]): Promise<void> {
+    const current = new Set((await this.list(session, role, spaceId, canConfirm)).items.map((item) => item.key));
+    for (const key of keys.filter((item) => current.has(item))) {
+      await this.pool.execute(`INSERT IGNORE INTO law_notification_reads
+        (organization_id, unit_id, space_id, issuer, subject, notification_key) VALUES (?, ?, ?, ?, ?, ?)`,
+      [session.tenant.organizationId, session.tenant.unitId, spaceId, session.issuer, session.subject, key]);
+    }
+  }
+}
+
+const spaceParams = {
+  type: 'object', additionalProperties: false, required: ['spaceId'],
+  properties: { spaceId: { type: 'string', minLength: 1, maxLength: 64 } },
+} as const;
+
+export function registerNotificationRoutes(app: FastifyInstance, pool: Pool, service = new NotificationService(pool)): void {
+  const handle = async <T>(request: FastifyRequest, reply: FastifyReply,
+    action: (session: LawSession, role: LawRole, canConfirm: boolean) => Promise<T>) => {
+    reply.header('Cache-Control', 'no-store');
+    const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
+    const authorization = await app.authorizationService.resolve(session);
+    if (!authorization || !hasLawPermission(authorization, 'work.read')) return reply.code(403).send({ error: 'permission_denied' });
+    try {
+      const result = await action(session, authorization.role, hasLawPermission(authorization, 'work.confirm_assignment'));
+      return result === undefined ? reply.code(204).send() : reply.send(result);
+    } catch (error) {
+      if (error instanceof NotificationWorkspaceNotFoundError) return reply.code(404).send({ error: 'workspace_not_found' });
+      throw error;
+    }
+  };
+  type Params = { spaceId: string };
+  app.get<{ Params: Params }>('/workspaces/:spaceId/notifications', { schema: { params: spaceParams } },
+    (request, reply) => handle(request, reply, (session, role, canConfirm) =>
+      service.list(session, role, request.params.spaceId, canConfirm)));
+  app.post<{ Params: Params; Body: { keys: string[] } }>('/workspaces/:spaceId/notifications/read',
+    { schema: { params: spaceParams, body: lawNotificationReadSchema } },
+    (request, reply) => handle(request, reply, (session, role, canConfirm) =>
+      service.markRead(session, role, request.params.spaceId, canConfirm, request.body.keys)));
+}

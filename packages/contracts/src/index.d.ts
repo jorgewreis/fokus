@@ -661,6 +661,22 @@ export interface LawPendingSignature {
   requestedAt: string;
   dueAt: string | null;
 }
+export declare const LAW_NEAR_DUE_DAYS: 3;
+export type LawNotificationType = 'signature' | 'overdue' | 'due_soon' | 'confirmation' | 'assignment';
+export declare const LAW_NOTIFICATION_TYPES: readonly LawNotificationType[];
+export declare const lawNotificationReadSchema: Readonly<Record<string, unknown>>;
+export interface LawNotification {
+  key: string;
+  type: LawNotificationType;
+  workItemId: string;
+  title: string;
+  cnj: string;
+  confidentialityLevel: 0 | 1 | 2 | 3 | 4 | 5;
+  dueAt: string | null;
+  daysUntilDue: number | null;
+  read: boolean;
+}
+export interface LawNotificationList { items: LawNotification[]; unread: number }
 export interface LawCancellation { reason: string }
 export interface LawWorkTaskUpdate { title?: string; dueAt?: string }
 export interface LawExpeditionUpdate {

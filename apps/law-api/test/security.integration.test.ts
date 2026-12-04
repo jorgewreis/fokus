@@ -15,6 +15,7 @@ import {
   WorkSpaceNotFoundError,
 } from '../src/task-catalog.js';
 import { ExpeditionAssigneeNotFoundError, ExpeditionInvalidStateError, ExpeditionItemNotFoundError, ExpeditionService, ExpeditionTemplateChangedError, ExpeditionTemplateInUseError, CancellationReasonRequiredError, ExpeditionChangeNotAllowedError, ExpeditionClosedError, SignatureRequiredError, SignatureNotFoundError, SignatureClosedError } from '../src/expeditions.js';
+import { NotificationService } from '../src/notifications.js';
 import { SignatureService, SignatureSignerMissingError, SignatureSystemMissingError, SignerNoLongerEligibleError, SignerNotFoundError, SignerWithoutAccessError } from '../src/signatures.js';
 
 const integration = process.env.LAW_MYSQL_INTEGRATION === '1' ? describe : describe.skip;
@@ -1039,6 +1040,25 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     expect(events.map((event) => event.action).sort())
       .toEqual(['work.signature.completed', 'work.signature.requested', 'work.signature.requested', 'work.signature.withdrawn']);
     expect(events.find((event) => event.action === 'work.signature.completed')!.actor).toBe(judge.subject);
+
+    // Notices follow the current state and each user marks their own.
+    const notifications = new NotificationService(pool);
+    const another = await register('9810004', 0);
+    await request(another.tasks[0]!.id);
+    const mine = await notifications.list(server, 'server', spaceId, false);
+    expect(mine.items.map((item) => item.type)).toContain('assignment');
+    expect(mine.items.every((item) => !item.read)).toBe(true);
+    const theirs = await notifications.list(judge, 'judge', spaceId, false);
+    expect(theirs.items).toMatchObject([{ type: 'signature', workItemId: another.tasks[0]!.id, read: false }]);
+    await notifications.markRead(judge, 'judge', spaceId, false, [theirs.items[0]!.key, mine.items[0]!.key, 'assignment:made-up:mine']);
+    expect(await notifications.list(judge, 'judge', spaceId, false)).toMatchObject({ unread: 0 });
+    expect((await notifications.list(server, 'server', spaceId, false)).unread).toBe(mine.unread);
+    const [stored] = await pool.execute<RowDataPacket[]>(`SELECT notification_key FROM law_notification_reads WHERE space_id = ?`, [spaceId]);
+    expect(stored).toHaveLength(1);
+    // A process that becomes secret disappears from the notices of whoever may not read it.
+    await pool.execute(`UPDATE law_processes SET confidentiality_level = 1 WHERE process_id = ?`, [another.processId]);
+    expect(await notifications.list(judge, 'judge', spaceId, false)).toEqual({ items: [], unread: 0 });
+    await expeditions.cancel(server, 'server', spaceId, another.tasks[0]!.id, 'Determinação revogada', false);
 
     // Cancelling a task that waits for a signature withdraws the request.
     const cancelled = await register('9810003', 0);
