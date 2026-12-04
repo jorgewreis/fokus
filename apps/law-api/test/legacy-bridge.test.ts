@@ -202,3 +202,49 @@ describe('legacy bridge with TOTP', () => {
     assert.equal((await bridge(sign(claims()))).statusCode, 403);
   });
 });
+
+describe('cookies for the cross-site iframe', () => {
+  it('uses partitioned SameSite=None cookies only over HTTPS', async () => {
+    const { sameSiteAttributes } = await import('../src/auth.js');
+    assert.equal(sameSiteAttributes('cross-site-embed', true), 'SameSite=None; Secure; Partitioned');
+    assert.throws(() => sameSiteAttributes('cross-site-embed', false), /HTTPS/);
+    assert.equal(sameSiteAttributes('strict', true), 'SameSite=Strict; Secure');
+  });
+
+  it('issues the pending and session cookies partitioned', async () => {
+    const app = Fastify();
+    const store = new InMemoryLawSessionStore();
+    const bridgeStore = new InMemoryLegacyBridgeStore();
+    const resolver = { resolve: async () => tenant };
+    const profileStore = { saveDisplayName: async () => {}, read: async () => ({ displayName: null, unitName: null, userIdentifier: 'x' }) };
+    const cpfIdentitySecret = 'test-secret-that-is-at-least-thirty-two-bytes';
+    registerLawAuthentication(app, {
+      store, csrfSecret: randomBytes(32).toString('base64url'), allowedOrigin: webOrigin, secureCookies: true,
+      cookieSite: 'cross-site-embed', cpfIdentitySecret, tenantContextResolver: resolver, profileStore,
+    });
+    const secretBox = createSecretBox(config.totpEncryptionKey);
+    registerLegacyBridge(app, {
+      config, store, bridgeStore, secretBox, tenantContextResolver: resolver, profileStore, cpfIdentitySecret,
+      webOrigin, secureCookies: true, cookieSite: 'cross-site-embed',
+    });
+    await app.ready();
+    const started = await app.inject({
+      method: 'POST', url: '/auth/legacy-bridge',
+      headers: { 'content-type': 'application/x-www-form-urlencoded', origin: config.legacyOrigin },
+      payload: new URLSearchParams({ assertion: sign(claims()) }).toString(),
+    });
+    const pendingHeader = [started.headers['set-cookie']].flat().find((v) => v?.startsWith('__Host-law_bridge_pending='))!;
+    assert.match(pendingHeader, /SameSite=None; Secure; Partitioned; HttpOnly/);
+    const pending = pendingHeader.split(';')[0]!;
+    const { secret } = (await app.inject({ method: 'GET', url: '/auth/legacy-bridge/totp', headers: { cookie: pending } })).json();
+    const done = await app.inject({
+      method: 'POST', url: '/auth/legacy-bridge/totp', headers: { cookie: pending, origin: webOrigin },
+      payload: { code: totpCode(secret, totpStep()) },
+    });
+    assert.equal(done.statusCode, 204);
+    const cookies = [done.headers['set-cookie']].flat().map(String);
+    assert.ok(cookies.some((v) => v.startsWith('__Host-law_session=') && v.includes('Partitioned')));
+    assert.ok(cookies.some((v) => v.startsWith('__Host-law_csrf=') && v.includes('Partitioned')));
+    await app.close();
+  });
+});

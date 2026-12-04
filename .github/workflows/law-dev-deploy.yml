@@ -1,13 +1,14 @@
 name: Fokus Law — deploy DEV (módulo no site da Vara)
 
-# Publica law-api + law-web no VPS da Vara (CloudPanel), apenas no ambiente DEV.
+# Publica law-api + law-web no site fokus existente do CloudPanel (VPS da Vara),
+# em https://law.fokuscloud.com.br, embutido no DEV da Vara.
 # Só manual: nenhum push dispara este workflow. Produção terá workflow e aprovação próprios.
 #
 # Environment GitHub "law-dev":
 #   secrets: LAW_DEV_SSH_KEY_B64 (chave privada ed25519 em base64), LAW_DEV_SSH_HOST,
-#            LAW_DEV_SSH_USER (usuário do site no CloudPanel), LAW_DEV_SSH_KNOWN_HOSTS
+#            LAW_DEV_SSH_USER (usuário do site fokus no CloudPanel), LAW_DEV_SSH_KNOWN_HOSTS
 #            (linha de known_hosts conferida no console), LAW_DEV_PATH (raiz do site Node)
-#   vars:    LAW_DEV_WEB_ORIGIN (ex.: https://fokus-dev.ios1vcrime.com.br)
+#   vars:    LAW_DEV_WEB_ORIGIN (ex.: https://law.fokuscloud.com.br)
 #            LAW_DEV_FRAME_ANCESTORS (ex.: https://dev.ios1vcrime.com.br)
 # Layout no servidor: $LAW_DEV_PATH/{releases/<sha>, current -> releases/<sha>, shared/{api,web,migrate}.env}
 

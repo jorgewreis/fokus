@@ -46,6 +46,8 @@ const oidcVerifier = oidcIssuer && oidcAudience
   : undefined;
 
 const legacyBridgeConfig = readLegacyBridgeConfig();
+// O módulo da Vara abre num iframe do site ios1vcrime.com.br, outro site: cookies particionados (CHIPS).
+const cookieSite = process.env.LAW_COOKIE_SITE === 'cross-site-embed' ? 'cross-site-embed' as const : 'strict' as const;
 
 const database = createLawDatabase(readLawDatabaseConfig());
 await database.query('SELECT 1');
@@ -70,6 +72,7 @@ registerLawAuthentication(app, {
   cpfIdentitySecret,
   allowedOrigin: corsOrigin || null,
   secureCookies: nodeEnv === 'production',
+  cookieSite,
   oidcVerifier,
 });
 if (legacyBridgeConfig) {
@@ -83,6 +86,7 @@ if (legacyBridgeConfig) {
     cpfIdentitySecret,
     webOrigin: corsOrigin || null,
     secureCookies: nodeEnv === 'production',
+    cookieSite,
   });
 }
 registerAuthorization(app, database, cpfIdentitySecret);

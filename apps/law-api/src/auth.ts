@@ -23,6 +23,8 @@ export type AuthOptions = {
   csrfSecret: string;
   allowedOrigin: string | null;
   secureCookies: boolean;
+  /** Default `strict`. `cross-site-embed` when the web app runs inside another site's iframe. */
+  cookieSite?: CookieSite;
   cpfIdentitySecret: string;
   oidcVerifier?: CloudOidcVerifier;
   tenantContextResolver: TenantContextResolver;
@@ -85,15 +87,31 @@ function parseCookies(header: string | undefined): Map<string, string> | null {
   return result;
 }
 
-function cookieHeader(name: string, value: string, secure: boolean, httpOnly: boolean): string {
-  return `${name}=${value}; Path=/; SameSite=Strict${httpOnly ? '; HttpOnly' : ''}${secure ? '; Secure' : ''}`;
+/**
+ * SameSite attribute set. `cross-site-embed` serves an app embedded in an iframe of another site
+ * (the Vara's legacy site): the cookie is partitioned per embedding site (CHIPS), so it is never
+ * shared with other top-level sites, and CSRF rests on the Origin check plus the CSRF token.
+ */
+export type CookieSite = 'strict' | 'cross-site-embed';
+
+export function sameSiteAttributes(site: CookieSite, secure: boolean): string {
+  if (site === 'cross-site-embed') {
+    if (!secure) throw new Error('Cookies para iframe entre sites exigem HTTPS (Secure).');
+    return 'SameSite=None; Secure; Partitioned';
+  }
+  return `SameSite=Strict${secure ? '; Secure' : ''}`;
 }
 
-function clearedCookie(name: string, secure: boolean, httpOnly: boolean): string {
-  return `${name}=; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Strict${httpOnly ? '; HttpOnly' : ''}${secure ? '; Secure' : ''}`;
+function cookieHeader(name: string, value: string, secure: boolean, httpOnly: boolean, site: CookieSite = 'strict'): string {
+  return `${name}=${value}; Path=/; ${sameSiteAttributes(site, secure)}${httpOnly ? '; HttpOnly' : ''}`;
 }
 
-export function createLawSessionAuthority({ store, csrfSecret, secureCookies, cpfIdentitySecret }: AuthOptions) {
+function clearedCookie(name: string, secure: boolean, httpOnly: boolean, site: CookieSite = 'strict'): string {
+  return `${name}=; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; ${sameSiteAttributes(site, secure)}${httpOnly ? '; HttpOnly' : ''}`;
+}
+
+export function createLawSessionAuthority({ store, csrfSecret, secureCookies, cpfIdentitySecret, cookieSite = 'strict' }: AuthOptions) {
+  sameSiteAttributes(cookieSite, secureCookies);
   if (Buffer.byteLength(csrfSecret) < 32) {
     throw new Error('LAW_CSRF_SECRET deve conter ao menos 32 bytes.');
   }
@@ -106,8 +124,8 @@ export function createLawSessionAuthority({ store, csrfSecret, secureCookies, cp
     const sessionId = encode(randomBytes(SESSION_BYTES));
     await store.put(sha256(sessionId), session);
     reply.header('Set-Cookie', [
-      cookieHeader(names.session, sessionId, secureCookies, true),
-      cookieHeader(names.csrf, csrfFor(sessionId, csrfSecret), secureCookies, false),
+      cookieHeader(names.session, sessionId, secureCookies, true, cookieSite),
+      cookieHeader(names.csrf, csrfFor(sessionId, csrfSecret), secureCookies, false, cookieSite),
     ]);
     reply.header('Cache-Control', 'no-store');
     return session;
@@ -178,8 +196,8 @@ export function createLawSessionAuthority({ store, csrfSecret, secureCookies, cp
 
     clearCookies(reply: FastifyReply): void {
       reply.header('Set-Cookie', [
-        clearedCookie(names.session, secureCookies, true),
-        clearedCookie(names.csrf, secureCookies, false),
+        clearedCookie(names.session, secureCookies, true, cookieSite),
+        clearedCookie(names.csrf, secureCookies, false, cookieSite),
       ]);
       reply.header('Cache-Control', 'no-store');
     },

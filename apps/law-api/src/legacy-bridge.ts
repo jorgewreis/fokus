@@ -3,6 +3,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import QRCode from 'qrcode';
 import { createCpfIdentityHash, isValidCpf, type SessionStore } from '@fokus/auth';
 import type { LawProfileStore, TenantContextResolver } from './tenancy.js';
+import { sameSiteAttributes, type CookieSite } from './auth.js';
 import { MAX_TOTP_ATTEMPTS, type LegacyBridgeStore } from './legacy-bridge-store.js';
 import { generateTotpSecret, matchTotp, otpauthUri, type SecretBox } from './totp.js';
 
@@ -28,7 +29,7 @@ export type LegacyBridgeConfig = {
   secret: string;
   /** Origem exata do site legado, conferida no cabeçalho Origin do POST. */
   legacyOrigin: string;
-  /** Página do law-web que pede o código TOTP (ex.: https://fokus-dev.exemplo/auth/totp). */
+  /** Página do law-web que pede o código TOTP (ex.: https://law.fokuscloud.com.br/auth/totp). */
   totpUrl: string;
   /** Chave AES-256 (base64) que cifra os segredos TOTP em repouso. */
   totpEncryptionKey: string;
@@ -140,6 +141,7 @@ export type LegacyBridgeOptions = {
   /** Origem do law-web, exigida no POST do código (mesma regra de CSRF por origem da API). */
   webOrigin: string | null;
   secureCookies: boolean;
+  cookieSite?: CookieSite;
 };
 
 function readCookie(header: string | undefined, name: string): string | undefined {
@@ -155,7 +157,7 @@ export function registerLegacyBridge(app: FastifyInstance, options: LegacyBridge
   const { config, bridgeStore, secretBox } = options;
   const pendingCookie = options.secureCookies ? '__Host-law_bridge_pending' : 'law_bridge_pending';
   const cookie = (value: string, maxAge: number) =>
-    `${pendingCookie}=${value}; Path=/; Max-Age=${maxAge}; SameSite=Strict; HttpOnly${options.secureCookies ? '; Secure' : ''}`;
+    `${pendingCookie}=${value}; Path=/; Max-Age=${maxAge}; ${sameSiteAttributes(options.cookieSite ?? 'strict', options.secureCookies)}; HttpOnly`;
 
   async function loadPending(request: FastifyRequest) {
     const id = readCookie(request.headers.cookie, pendingCookie);
