@@ -461,7 +461,10 @@ export class WorkListingService {
       FROM law_workflow_transitions AS tr
       JOIN law_workflow_states AS target ON target.organization_id = tr.organization_id AND target.unit_id = tr.unit_id
         AND target.space_id = tr.space_id AND target.workflow_id = tr.workflow_id AND target.state_id = tr.to_state_id
+      JOIN law_workflow_states AS source ON source.organization_id = tr.organization_id AND source.unit_id = tr.unit_id
+        AND source.space_id = tr.space_id AND source.workflow_id = tr.workflow_id AND source.state_id = tr.from_state_id
       WHERE tr.organization_id = ? AND tr.unit_id = ? AND tr.space_id = ? AND target.category <> 'cancelled'
+        AND NOT (source.code = 'awaiting_signature' AND target.category = 'completed')
         AND tr.workflow_id IN (${workflowIds.map(() => '?').join(', ')})
       ORDER BY target.position`, [session.tenant.organizationId, session.tenant.unitId, spaceId, ...workflowIds]);
     for (const row of rows) {

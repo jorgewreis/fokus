@@ -25,12 +25,21 @@ import {
   type LawCancellation,
   type LawExpeditionUpdate,
   type LawWorkTaskUpdate,
+  LAW_SIGNATURE_STAGE,
+  lawSignatureChoiceSchema,
+  type LawSignatureChoice,
 } from '@fokus/contracts';
 import type { LawSession } from '@fokus/auth';
 import { resolveRuleAssignee } from './allocation-rules.js';
 import { claimOnExecution, drawLottery } from './allocation.js';
 import { canReadProcessInScope, hasLawPermission, processVisibilitySql, type AuthorizationSnapshot, type LawRole } from './authorization.js';
 import { isValidCnjNumber } from '@fokus/contracts';
+import {
+  requestSignature, SignatureSignerMissingError, SignatureSystemMissingError, SignerNotFoundError, SignerWithoutAccessError,
+  withdrawSignature,
+  assertStillSigner,
+  SignerNoLongerEligibleError,
+} from './signatures.js';
 
 type CorrectableRow = RowDataPacket & {
   id: string; parentId: string | null; stateId: string; workflowId: string; stage: string; terminal: number; code: 'task' | 'expedition';
@@ -79,6 +88,9 @@ export class ExpeditionTemplateInUseError extends Error {}
 export class ExpeditionClosedError extends Error {}
 export class CancellationReasonRequiredError extends Error {}
 export class ExpeditionChangeNotAllowedError extends Error {}
+export class SignatureRequiredError extends Error {}
+export class SignatureNotFoundError extends Error {}
+export class SignatureClosedError extends Error {}
 
 type TemplateTask = { title: string; dueInDays: number };
 type ExpeditionTemplateSource = { templateId: string; version: number; tasks: readonly TemplateTask[] };
@@ -419,6 +431,8 @@ export class ExpeditionService {
       throw new TypeError('Invalid standalone task.');
     }
     const initialStage = input.stage ?? 'pending';
+    // Waiting for a signature is reached by asking for it, so that the request exists.
+    if (initialStage === LAW_SIGNATURE_STAGE) throw new TypeError('Unknown initial stage.');
     const [processes] = await this.pool.execute<ProcessRow[]>(`SELECT process_id AS processId, cnj_digits AS cnjDigits,
       confidentiality_level AS confidentialityLevel, created_by_issuer AS createdByIssuer, created_by_subject AS createdBySubject
       FROM law_processes WHERE organization_id = ? AND unit_id = ? AND cnj_digits = ? LIMIT 1`,
@@ -642,7 +656,8 @@ export class ExpeditionService {
 
   /** claimsAllowed follows the unit's assignment policy: when changes are frozen, executing assigns nobody. */
   async transitionTask(session: LawSession, role: LawRole, spaceId: string, workItemId: string, targetStageCode: string,
-    claimsAllowed = false): Promise<void> {
+    claimsAllowed = false, signature?: LawSignatureChoice): Promise<void> {
+    if (signature && targetStageCode !== LAW_SIGNATURE_STAGE) throw new ExpeditionInvalidStateError();
     const connection = await this.pool.getConnection();
     try {
       await connection.beginTransaction();
@@ -677,13 +692,21 @@ export class ExpeditionService {
         WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND workflow_id = ? AND from_state_id = ? AND to_state_id = ? LIMIT 1`,
       [session.tenant.organizationId, session.tenant.unitId, spaceId, item.workflowId, item.currentStageId, target.id]);
       if (!transitions.length) throw new ExpeditionInvalidStateError();
+      const leavingSignature = item.currentStage === LAW_SIGNATURE_STAGE;
+      // Only the signer concludes a task that waits for a signature, from the list of their own.
+      if (leavingSignature && target.category === 'completed') throw new SignatureRequiredError();
+      if (targetStageCode === LAW_SIGNATURE_STAGE) {
+        await requestSignature(connection, session, spaceId, workItemId, processes[0], signature);
+      } else if (leavingSignature) {
+        await withdrawSignature(connection, session, spaceId, workItemId);
+      }
       await connection.execute(`UPDATE law_work_items SET state_id = ? WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND work_item_id = ?`,
         [target.id, session.tenant.organizationId, session.tenant.unitId, spaceId, workItemId]);
       await this.recordStage(connection, session, spaceId, workItemId, item.workflowId, item.currentStageId, target.id);
       await this.audit(connection, session, 'work.task.stage_changed', 'work_item', workItemId, {
         fromStage: item.currentStage, toStage: targetStageCode,
       });
-      if (claimsAllowed && item.assigneeSubject === null && (targetStageCode === 'in_progress' || targetStageCode === 'completed')) {
+      if (claimsAllowed && item.assigneeSubject === null && target.category !== 'open') {
         await claimOnExecution(connection, session, spaceId, workItemId);
       }
 
@@ -756,7 +779,7 @@ export class ExpeditionService {
         AND type.code = 'task' AND state.is_terminal = FALSE`, [...scope, expeditionId]);
     let next: 'in_progress' | 'completed';
     if (Number(remaining[0]?.count) === 0) next = 'completed';
-    else if (root.stage === 'pending' && (taskStageCode === 'in_progress' || taskStageCode === 'completed')) next = 'in_progress';
+    else if (root.stage === 'pending' && ['in_progress', LAW_SIGNATURE_STAGE, 'completed'].includes(taskStageCode)) next = 'in_progress';
     else return;
     if (!await this.moveItem(connection, session, spaceId, root, next, reason)) return;
     await this.audit(connection, session, next === 'completed' ? 'work.expedition.completed' : 'work.expedition.started',
@@ -775,6 +798,34 @@ export class ExpeditionService {
       await this.audit(connection, session, 'work.determination.stage_changed', 'work_item', determination.id,
         { fromStage: determination.stage, toStage: next, reason: 'follows_expedition' });
     }
+  }
+
+  /** The signer's single click: records the signature made elsewhere and concludes the task. */
+  async completeSignature(session: LawSession, role: LawRole, spaceId: string, signatureId: string): Promise<void> {
+    const scope = [session.tenant.organizationId, session.tenant.unitId, spaceId] as const;
+    const [requests] = await this.pool.execute<Array<RowDataPacket & { workItemId: string }>>(`SELECT work_item_id AS workItemId
+      FROM law_signature_requests WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND signature_id = ?
+        AND signer_issuer = ? AND signer_subject = ? LIMIT 1`, [...scope, signatureId, session.issuer, session.subject]);
+    const workItemId = requests[0]?.workItemId;
+    if (!workItemId) throw new SignatureNotFoundError();
+    await this.correcting(session, role, spaceId, workItemId, async (connection, item) => {
+      await assertStillSigner(connection, session);
+      // Read again now that the task is locked: it may have been returned meanwhile.
+      const [pending] = await connection.execute<Array<RowDataPacket & { systemName: string }>>(`SELECT system_name AS systemName
+        FROM law_signature_requests WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND signature_id = ?
+          AND status = 'pending' FOR UPDATE`, [...scope, signatureId]);
+      if (!pending[0] || item.stage !== LAW_SIGNATURE_STAGE) throw new SignatureClosedError();
+      await connection.execute(`UPDATE law_signature_requests SET status = 'signed', closed_by_issuer = ?, closed_by_subject = ?,
+        closed_at = CURRENT_TIMESTAMP(3) WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND signature_id = ?`,
+      [session.issuer, session.subject, ...scope, signatureId]);
+      if (!await this.moveItem(connection, session, spaceId, { ...item, stage: 'signed' }, 'completed')) throw new ExpeditionInvalidStateError();
+      await this.audit(connection, session, 'work.signature.completed', 'work_item', item.id,
+        { signatureId, systemName: pending[0].systemName });
+      if (item.parentId) await this.propagateToExpedition(connection, session, spaceId, item.parentId, 'completed');
+    }).catch((error) => {
+      // A finished task has no signature left to give.
+      throw error instanceof ExpeditionClosedError ? new SignatureClosedError() : error;
+    });
   }
 
   /**
@@ -963,6 +1014,7 @@ export class ExpeditionService {
     [...scope, item.workflowId, targetStageCode, item.stateId]);
     const target = targets[0];
     if (!target) return false;
+    if (item.stage === LAW_SIGNATURE_STAGE) await withdrawSignature(connection, session, spaceId, item.id);
     await connection.execute(`UPDATE law_work_items SET state_id = ? WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND work_item_id = ?`,
       [target.id, ...scope, item.id]);
     await this.recordStage(connection, session, spaceId, item.id, item.workflowId, item.stateId, target.id, reason);
@@ -1055,6 +1107,14 @@ export function mayCreate(authorization: AuthorizationSnapshot, assignees: reado
   return hasLawPermission(authorization, 'work.create')
     && (assignees.every((assignee) => !assignee) || hasLawPermission(authorization, 'work.assign'));
 }
+
+const signatureRefusals = [
+  [SignatureRequiredError, 'signature_required'],
+  [SignatureSignerMissingError, 'signature_signer_missing'],
+  [SignatureSystemMissingError, 'signature_system_missing'],
+  [SignerNotFoundError, 'invalid_signer'],
+  [SignerWithoutAccessError, 'signer_without_access'],
+] as const;
 
 export function registerExpeditionRoutes(app: FastifyInstance, pool: Pool): void {
   const service = new ExpeditionService(pool);
@@ -1252,20 +1312,46 @@ export function registerExpeditionRoutes(app: FastifyInstance, pool: Pool): void
     if (!history) return reply.header('Cache-Control', 'no-store').code(404).send({ error: 'work_item_not_found' });
     return reply.header('Cache-Control', 'no-store').send(history);
   });
-  app.patch<{ Params: { spaceId: string; workItemId: string }; Body: { stage: string } }>('/workspaces/:spaceId/work-items/:workItemId/stage', {
+  app.patch<{ Params: { spaceId: string; workItemId: string }; Body: { stage: string; signature?: LawSignatureChoice } }>('/workspaces/:spaceId/work-items/:workItemId/stage', {
     schema: { params: { type: 'object', additionalProperties: false, required: ['spaceId', 'workItemId'], properties: {
       spaceId: { type: 'string', minLength: 1, maxLength: 64 }, workItemId: { type: 'string', minLength: 1, maxLength: 64 },
-    } }, body: { type: 'object', additionalProperties: false, required: ['stage'], properties: { stage: { type: 'string', minLength: 1, maxLength: 80 } } } },
+    } }, body: { type: 'object', additionalProperties: false, required: ['stage'], properties: {
+      stage: { type: 'string', minLength: 1, maxLength: 80 }, signature: lawSignatureChoiceSchema,
+    } } },
   }, async (request, reply) => {
     const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
     const authorization = await app.authorizationService.resolve(session);
     if (!authorization || !hasLawPermission(authorization, 'work.update')) return reply.header('Cache-Control', 'no-store').code(403).send({ error: 'permission_denied' });
     try { await service.transitionTask(session, authorization.role, request.params.spaceId, request.params.workItemId, request.body.stage,
-      Boolean(authorization.policies.assignment_changes_enabled)); return reply.header('Cache-Control', 'no-store').code(204).send(); }
+      Boolean(authorization.policies.assignment_changes_enabled), request.body.signature); return reply.header('Cache-Control', 'no-store').code(204).send(); }
     catch (error) {
       if (error instanceof ExpeditionItemNotFoundError) return reply.header('Cache-Control', 'no-store').code(404).send({ error: 'work_item_not_found' });
       if (error instanceof ExpeditionInvalidStateError) return reply.header('Cache-Control', 'no-store').code(409).send({ error: 'invalid_stage_transition' });
       if (error instanceof CancellationReasonRequiredError) return reply.header('Cache-Control', 'no-store').code(409).send({ error: 'cancellation_requires_reason' });
+      const refusal = signatureRefusals.find(([type]) => error instanceof type);
+      if (refusal) return reply.header('Cache-Control', 'no-store').code(409).send({ error: refusal[1] });
+      throw error;
+    }
+  });
+
+  app.post<{ Params: { spaceId: string; signatureId: string } }>('/workspaces/:spaceId/signatures/:signatureId/completion', {
+    schema: { params: { type: 'object', additionalProperties: false, required: ['spaceId', 'signatureId'], properties: {
+      spaceId: { type: 'string', minLength: 1, maxLength: 64 }, signatureId: { type: 'string', minLength: 1, maxLength: 64 },
+    } } },
+  }, async (request, reply) => {
+    const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
+    const authorization = await app.authorizationService.resolve(session);
+    reply.header('Cache-Control', 'no-store');
+    if (!authorization || !hasLawPermission(authorization, 'work.update')) return reply.code(403).send({ error: 'permission_denied' });
+    try {
+      await service.completeSignature(session, authorization.role, request.params.spaceId, request.params.signatureId);
+      return reply.code(204).send();
+    } catch (error) {
+      if (error instanceof SignatureNotFoundError || error instanceof ExpeditionItemNotFoundError) {
+        return reply.code(404).send({ error: 'signature_not_found' });
+      }
+      if (error instanceof SignatureClosedError) return reply.code(409).send({ error: 'signature_closed' });
+      if (error instanceof SignerNoLongerEligibleError) return reply.code(403).send({ error: 'signer_not_eligible' });
       throw error;
     }
   });

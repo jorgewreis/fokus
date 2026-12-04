@@ -641,6 +641,26 @@ export interface LawExpeditionTaskAddition {
   allocation?: LawAllocationCreationMode;
 }
 export declare const lawExpeditionTaskAdditionSchema: Readonly<Record<string, unknown>>;
+export declare const LAW_SIGNATURE_STAGE: 'awaiting_signature';
+export declare const lawSignatureChoiceSchema: Readonly<Record<string, unknown>>;
+export declare const lawSignatureSettingsSchema: Readonly<Record<string, unknown>>;
+export interface LawSignatureChoice { signerSubject?: string; systemName?: string }
+export interface LawSignatureSettings { signerSubject: string | null; systemName: string | null }
+export interface LawSignatureSettingsView extends LawSignatureSettings {
+  signers: { subject: string; displayName: string | null }[];
+}
+export interface LawPendingSignature {
+  id: string;
+  workItemId: string;
+  title: string;
+  expeditionTitle: string | null;
+  cnj: string;
+  confidentialityLevel: 0 | 1 | 2 | 3 | 4 | 5;
+  systemName: string;
+  requestedBy: string | null;
+  requestedAt: string;
+  dueAt: string | null;
+}
 export interface LawCancellation { reason: string }
 export interface LawWorkTaskUpdate { title?: string; dueAt?: string }
 export interface LawExpeditionUpdate {
