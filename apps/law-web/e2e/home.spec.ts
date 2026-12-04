@@ -10,7 +10,7 @@ test('shows the unit, the user and the access of the real session', async ({ pag
   await expect(page.getByRole('group', { name: 'Contexto da unidade' })).toContainText('Unidade Sintética');
   await expect(page.getByRole('group', { name: 'Sua sessão' })).toContainText('Chefia Sintética');
   await expect(page).toHaveURL(/\/tasks$/);
-  await expect(page.getByText('Atribuir responsáveis')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Pessoas e permissões' })).toBeVisible();
   await expect(page.getByRole('navigation', { name: 'Navegação principal' }).getByRole('link')).toHaveCount(2);
 });
 
