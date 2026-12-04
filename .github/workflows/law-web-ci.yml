@@ -51,6 +51,9 @@ jobs:
       - run: npm run lint:law-web
       - run: npm run typecheck:law-web
       - run: npm run build:law-web
+        env:
+          # O E2E intercepta este endereço com respostas sintéticas; ele é fixado no build.
+          NEXT_PUBLIC_LAW_API_BASE_URL: http://127.0.0.1:3401
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
       - run: npm run security
