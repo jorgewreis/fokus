@@ -53,8 +53,10 @@ function readGitState() {
   const describe = (branch) => ({
     ...branch,
     inBase: bases.some((base) => contains(branch.sha, base)),
-    // A branch left behind the head that was merged holds nothing of its own either.
-    inMergedHead: pulls.some((pull) => pull.state === 'MERGED' && pull.headRefName === branch.name && contains(branch.sha, pull.headRefOid)),
+    // A branch left behind the head that was merged holds nothing of its own either. Kept per pull request:
+    // with a reused name, only the one merged into a base may justify the removal.
+    behindHeadOf: pulls.filter((pull) => pull.state === 'MERGED' && pull.headRefName === branch.name && contains(branch.sha, pull.headRefOid))
+      .map((pull) => pull.number),
   });
   return { pulls, locals: locals.map(describe), remotes: remotes.map(describe), worktrees: readWorktrees() };
 }

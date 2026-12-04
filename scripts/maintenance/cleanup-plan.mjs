@@ -21,7 +21,7 @@ const normalize = (path) => path.replaceAll('\\', '/').replace(/\/+$/, '').toLow
 function integrationReason(branch, pulls) {
   const merged = pulls.find((pull) => pull.state === 'MERGED' && !pull.isCrossRepository
     && pull.headRefName === branch.name && integrationBases.has(pull.baseRefName)
-    && (pull.headRefOid === branch.sha || branch.inMergedHead));
+    && (pull.headRefOid === branch.sha || branch.behindHeadOf.includes(pull.number)));
   if (merged) return `PR ${merged.number} mesclado em ${merged.baseRefName}`;
   return branch.inBase ? 'todos os commits já estão em develop ou main' : null;
 }
