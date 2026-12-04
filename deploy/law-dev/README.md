@@ -34,6 +34,8 @@ Decisão do Jorge (04/12/2026): o módulo é publicado no **site fokus já exist
 3. Instale o PM2 para o usuário do site (`npm install -g pm2`) e registre o início automático (`pm2 startup`, conforme o painel orientar).
 4. Crie o banco MySQL `fokus_dev` com **duas** contas. A primeira é `fokus_migr`, com `ALL` no banco, usada só nas migrações, que criam tabelas e gatilhos. A segunda é `fokus_app`, só com `SELECT, INSERT, UPDATE, DELETE`, usada pela aplicação, sem DROP/ALTER/TRIGGER (REI-534). Nenhuma das duas tem acesso ao banco do site da Vara. Se o binlog estiver ativo, a migração 022 precisa de `log_bin_trust_function_creators=1` ou de conta privilegiada.
 
+   Use o script `create-dev-database.sh` deste diretório, rodado uma vez como administrador no terminal do servidor (`sudo bash deploy/law-dev/create-dev-database.sh`). Ele cria o banco e as duas contas, pede as senhas sem eco, aplica os privilégios exatos e confere o resultado com `SHOW GRANTS`. Não crie as contas pelo painel do CloudPanel, porque o formulário concede acesso total ao usuário criado.
+
 ## 2. Diretório e segredos
 
 Diretório do módulo dentro do site fokus (secret `LAW_DEV_PATH`, por exemplo `~/law-modulo`, fora da raiz pública do Cloud), com `releases/`, `current` (link) e `shared/`. Crie `shared/` com modo 700 e os arquivos abaixo com modo 600. Gere cada segredo com `openssl rand -base64 48`, e a chave TOTP com `openssl rand -base64 32`.
