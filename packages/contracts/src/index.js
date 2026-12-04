@@ -64,6 +64,52 @@ export const lawExpeditionSchema = {
   },
 };
 
+export const lawExpeditionTemplateRegistrationSchema = {
+  type: 'object', additionalProperties: false,
+  required: ['name', 'tasks'],
+  properties: {
+    name: { type: 'string', minLength: 1, maxLength: 160 },
+    tasks: { type: 'array', minItems: 1, maxItems: 100, items: {
+      type: 'object', additionalProperties: false, required: ['title', 'dueInDays'], properties: {
+        title: { type: 'string', minLength: 1, maxLength: 500 },
+        dueInDays: { type: 'integer', minimum: 1, maximum: 3650 },
+      },
+    } },
+  },
+};
+
+export const lawExpeditionTemplateSchema = {
+  type: 'object', additionalProperties: false,
+  required: ['id', 'name', 'status', 'currentVersion', 'versions'],
+  properties: {
+    id: { type: 'string', minLength: 1, maxLength: 36 },
+    name: { type: 'string', minLength: 1, maxLength: 160 },
+    status: { type: 'string', enum: ['active', 'archived'] },
+    currentVersion: { type: 'integer', minimum: 1 },
+    versions: { type: 'array', items: { type: 'object', additionalProperties: false,
+      required: ['number', 'publishedAt', 'tasks'], properties: {
+        number: { type: 'integer', minimum: 1 },
+        publishedAt: { type: 'string', format: 'date-time' },
+        tasks: { type: 'array', items: { type: 'object', additionalProperties: false,
+          required: ['position', 'title', 'dueInDays'], properties: {
+            position: { type: 'integer', minimum: 1 }, title: { type: 'string', minLength: 1, maxLength: 500 },
+            dueInDays: { type: 'integer', minimum: 1, maximum: 3650 },
+          } } },
+      } } },
+  },
+};
+
+export const lawStandaloneTaskRegistrationSchema = {
+  type: 'object', additionalProperties: false,
+  required: ['processCnj', 'title', 'assigneeSubject', 'dueAt'],
+  properties: {
+    processCnj: { type: 'string', minLength: 20, maxLength: 25, pattern: cnjInputPattern },
+    title: { type: 'string', minLength: 1, maxLength: 500 },
+    assigneeSubject: { type: 'string', minLength: 1, maxLength: 255 },
+    dueAt: { type: 'string', format: 'date-time' },
+  },
+};
+
 const canonicalCnjPattern = '^\\d{7}-\\d{2}\\.\\d{4}\\.\\d\\.\\d{2}\\.\\d{4}$';
 
 export const lawProcessRegistrationSchema = {

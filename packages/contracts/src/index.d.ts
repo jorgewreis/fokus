@@ -22,6 +22,9 @@ export type ExpeditionPriority = 'low' | 'medium' | 'high' | 'urgent' | 'critica
 export declare const EXPEDITION_PRIORITIES: readonly ExpeditionPriority[];
 export declare const lawExpeditionRegistrationSchema: Record<string, unknown>;
 export declare const lawExpeditionSchema: Record<string, unknown>;
+export declare const lawExpeditionTemplateRegistrationSchema: Record<string, unknown>;
+export declare const lawExpeditionTemplateSchema: Record<string, unknown>;
+export declare const lawStandaloneTaskRegistrationSchema: Record<string, unknown>;
 
 export interface LawExpeditionRegistration {
   processCnj: string;
@@ -42,6 +45,26 @@ export interface LawExpedition {
   createdAt: string;
   determination: { id: string; title: string; stage: string };
   tasks: readonly { id: string; title: string; type: string; stage: string; assigneeSubject: string; dueAt: string }[];
+}
+
+export interface LawExpeditionTemplateTaskInput { title: string; dueInDays: number }
+export interface LawExpeditionTemplateRegistration { name: string; tasks: readonly LawExpeditionTemplateTaskInput[] }
+export interface LawExpeditionTemplate {
+  id: string;
+  name: string;
+  status: 'active' | 'archived';
+  currentVersion: number;
+  versions: readonly {
+    number: number;
+    publishedAt: string;
+    tasks: readonly (LawExpeditionTemplateTaskInput & { position: number })[];
+  }[];
+}
+export interface LawStandaloneTaskRegistration {
+  processCnj: string;
+  title: string;
+  assigneeSubject: string;
+  dueAt: string;
 }
 
 export type LawLegalPriorityCode =

@@ -4,9 +4,14 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import {
   expeditionWorkspacePreset,
   lawExpeditionRegistrationSchema,
+  lawExpeditionTemplateRegistrationSchema,
+  lawStandaloneTaskRegistrationSchema,
   lawExpeditionSchema,
   type LawExpedition,
   type LawExpeditionRegistration,
+  type LawExpeditionTemplate,
+  type LawExpeditionTemplateRegistration,
+  type LawStandaloneTaskRegistration,
   type ExpeditionPriority,
 } from '@fokus/contracts';
 import type { LawSession } from '@fokus/auth';
@@ -35,6 +40,12 @@ export class ExpeditionProcessNotFoundError extends Error {}
 export class ExpeditionAssigneeNotFoundError extends Error {}
 export class ExpeditionInvalidStateError extends Error {}
 export class ExpeditionItemNotFoundError extends Error {}
+export class ExpeditionTemplateNotFoundError extends Error {}
+export class ExpeditionTemplateConflictError extends Error {}
+export class ExpeditionTemplateInUseError extends Error {}
+
+type TemplateTask = { title: string; dueInDays: number };
+type ExpeditionTemplateSource = { templateId: string; version: number; tasks: readonly TemplateTask[] };
 
 const asIso = (value: Date | string): string => value instanceof Date ? value.toISOString() : new Date(value).toISOString();
 
@@ -130,7 +141,8 @@ export class ExpeditionService {
     } finally { connection.release(); }
   }
 
-  async create(session: LawSession, role: LawRole, spaceId: string, input: LawExpeditionRegistration): Promise<LawExpedition> {
+  async create(session: LawSession, role: LawRole, spaceId: string, input: LawExpeditionRegistration,
+    source?: ExpeditionTemplateSource): Promise<LawExpedition> {
     if (!isValidCnjNumber(input.processCnj) || input.origin.trim() !== input.origin || !input.origin.trim()
       || input.origin.length > 120 || input.determinationTitle.trim() !== input.determinationTitle
       || input.tasks.some((task) => task.title.trim() !== task.title || task.title.length > 500
@@ -184,10 +196,11 @@ export class ExpeditionService {
       const determinationId = randomUUID();
       const itemBase = [session.tenant.organizationId, session.tenant.unitId, spaceId] as const;
       await connection.execute(`INSERT INTO law_work_items
-        (organization_id, unit_id, space_id, work_item_id, item_type_id, workflow_id, state_id, title, process_id, origin, priority, confidentiality_level)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [
+        (organization_id, unit_id, space_id, work_item_id, item_type_id, workflow_id, state_id, title, process_id,
+         source_template_id, source_template_version, origin, priority, confidentiality_level)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [
         ...itemBase, expeditionId, expeditionType.id, expeditionType.workflowId, pending.id, input.determinationTitle,
-        process.processId, input.origin, input.priority, process.confidentialityLevel,
+        process.processId, source?.templateId ?? null, source?.version ?? null, input.origin, input.priority, process.confidentialityLevel,
       ]);
       await connection.execute(`INSERT INTO law_work_items
         (organization_id, unit_id, space_id, work_item_id, item_type_id, workflow_id, state_id, parent_item_id, parent_item_type_id,
@@ -206,9 +219,16 @@ export class ExpeditionService {
           ...itemBase, id, taskType.id, taskType.workflowId, pending.id, expeditionId, expeditionType.id, taskRule, task.title,
           process.confidentialityLevel, session.issuer, task.assigneeSubject, new Date(task.dueAt),
         ]);
+        const sourceTask = source?.tasks[taskIds.length - 1];
+        if (source && sourceTask) await connection.execute(`INSERT INTO law_expedition_task_snapshots
+          (organization_id, unit_id, space_id, expedition_id, task_id, template_id, template_version_number,
+           template_position, title, due_in_days, due_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [...itemBase, expeditionId, id, source.templateId,
+          source.version, taskIds.length, task.title, sourceTask.dueInDays, new Date(task.dueAt)]);
       }
       await this.audit(connection, session, 'work.expedition.created', 'work_item', expeditionId, {
         processId: process.processId, origin: input.origin, priority: input.priority, determinationId, taskIds,
+        ...(source ? { templateId: source.templateId, templateVersion: source.version } : {}),
       });
       await connection.commit();
     } catch (error) {
@@ -218,6 +238,288 @@ export class ExpeditionService {
     const created = await this.get(session, role, spaceId, expeditionId);
     if (!created) throw new Error('Created expedition could not be read back.');
     return created;
+  }
+
+  async createTemplate(session: LawSession, spaceId: string, input: LawExpeditionTemplateRegistration): Promise<LawExpeditionTemplate> {
+    this.validateTemplateInput(input);
+    const templateId = randomUUID();
+    const connection = await this.pool.getConnection();
+    try {
+      await connection.beginTransaction();
+      await this.requireActiveSpace(connection, session, spaceId);
+      await connection.execute(`INSERT INTO law_expedition_templates
+        (organization_id, unit_id, space_id, template_id, name, current_version_number)
+        VALUES (?, ?, ?, ?, ?, 1)`, [session.tenant.organizationId, session.tenant.unitId, spaceId, templateId, input.name]);
+      await this.insertTemplateVersion(connection, session, spaceId, templateId, 1, input.tasks);
+      await this.audit(connection, session, 'work.expedition_template.published', 'expedition_template', templateId,
+        { version: 1, taskCount: input.tasks.length });
+      await connection.commit();
+    } catch (error) { await connection.rollback(); throw error; }
+    finally { connection.release(); }
+    const result = await this.getTemplate(session, spaceId, templateId);
+    if (!result) throw new Error('Created expedition template could not be read back.');
+    return result;
+  }
+
+  async publishTemplateVersion(session: LawSession, spaceId: string, templateId: string,
+    input: LawExpeditionTemplateRegistration['tasks']): Promise<LawExpeditionTemplate> {
+    this.validateTemplateInput({ name: 'version', tasks: input });
+    const connection = await this.pool.getConnection();
+    try {
+      await connection.beginTransaction();
+      const [templates] = await connection.execute<Array<RowDataPacket & { status: 'active' | 'archived'; version: number }>>(`SELECT status,
+        current_version_number AS version FROM law_expedition_templates WHERE organization_id = ? AND unit_id = ? AND space_id = ?
+          AND template_id = ? LIMIT 1 FOR UPDATE`, [session.tenant.organizationId, session.tenant.unitId, spaceId, templateId]);
+      const template = templates[0];
+      if (!template || template.status !== 'active') throw new ExpeditionTemplateNotFoundError();
+      const version = Number(template.version) + 1;
+      await this.insertTemplateVersion(connection, session, spaceId, templateId, version, input);
+      await connection.execute(`UPDATE law_expedition_templates SET current_version_number = ?
+        WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND template_id = ?`,
+      [version, session.tenant.organizationId, session.tenant.unitId, spaceId, templateId]);
+      await this.audit(connection, session, 'work.expedition_template.published', 'expedition_template', templateId,
+        { version, taskCount: input.length });
+      await connection.commit();
+    } catch (error) { await connection.rollback(); throw error; }
+    finally { connection.release(); }
+    const result = await this.getTemplate(session, spaceId, templateId);
+    if (!result) throw new Error('Published expedition template could not be read back.');
+    return result;
+  }
+
+  async listTemplates(session: LawSession, spaceId: string): Promise<LawExpeditionTemplate[]> {
+    const [rows] = await this.pool.execute<Array<RowDataPacket & { id: string }>>(`SELECT template_id AS id
+      FROM law_expedition_templates WHERE organization_id = ? AND unit_id = ? AND space_id = ?
+      ORDER BY status, name, template_id`, [session.tenant.organizationId, session.tenant.unitId, spaceId]);
+    const templates: LawExpeditionTemplate[] = [];
+    for (const row of rows) { const template = await this.getTemplate(session, spaceId, row.id); if (template) templates.push(template); }
+    return templates;
+  }
+
+  async getTemplate(session: LawSession, spaceId: string, templateId: string): Promise<LawExpeditionTemplate | null> {
+    const [templates] = await this.pool.execute<Array<RowDataPacket & {
+      id: string; name: string; status: 'active' | 'archived'; currentVersion: number;
+    }>>(`SELECT template_id AS id, name, status, current_version_number AS currentVersion
+      FROM law_expedition_templates WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND template_id = ? LIMIT 1`,
+    [session.tenant.organizationId, session.tenant.unitId, spaceId, templateId]);
+    const row = templates[0];
+    if (!row) return null;
+    const [versions] = await this.pool.execute<Array<RowDataPacket & { number: number; publishedAt: Date | string }>>(`SELECT version_number AS number, published_at AS publishedAt
+      FROM law_expedition_template_versions WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND template_id = ?
+      ORDER BY version_number`, [session.tenant.organizationId, session.tenant.unitId, spaceId, templateId]);
+    const resultVersions: LawExpeditionTemplate['versions'][number][] = [];
+    for (const version of versions) {
+      const [tasks] = await this.pool.execute<Array<RowDataPacket & { position: number; title: string; dueInDays: number }>>(`SELECT position, title,
+        due_in_days AS dueInDays FROM law_expedition_template_version_tasks WHERE organization_id = ? AND unit_id = ? AND space_id = ?
+          AND template_id = ? AND version_number = ? ORDER BY position`,
+      [session.tenant.organizationId, session.tenant.unitId, spaceId, templateId, version.number]);
+      resultVersions.push({ number: Number(version.number), publishedAt: asIso(version.publishedAt), tasks: tasks.map((task) => ({
+        position: Number(task.position), title: task.title, dueInDays: Number(task.dueInDays),
+      })) });
+    }
+    return { id: row.id, name: row.name, status: row.status, currentVersion: Number(row.currentVersion), versions: resultVersions };
+  }
+
+  async archiveOrDeleteTemplate(session: LawSession, spaceId: string, templateId: string, permanent: boolean): Promise<void> {
+    const connection = await this.pool.getConnection();
+    let preservedInUse = false;
+    try {
+      await connection.beginTransaction();
+      const [templates] = await connection.execute<RowDataPacket[]>(`SELECT template_id FROM law_expedition_templates
+        WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND template_id = ? LIMIT 1 FOR UPDATE`,
+      [session.tenant.organizationId, session.tenant.unitId, spaceId, templateId]);
+      if (!templates.length) throw new ExpeditionTemplateNotFoundError();
+      const [usage] = await connection.execute<Array<RowDataPacket & { count: number }>>(`SELECT COUNT(*) AS count FROM law_work_items
+        WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND source_template_id = ?`,
+      [session.tenant.organizationId, session.tenant.unitId, spaceId, templateId]);
+      if (!permanent || Number(usage[0]?.count) > 0) {
+        await connection.execute(`UPDATE law_expedition_templates SET status = 'archived'
+          WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND template_id = ?`,
+        [session.tenant.organizationId, session.tenant.unitId, spaceId, templateId]);
+        await this.audit(connection, session, 'work.expedition_template.archived', 'expedition_template', templateId,
+          { reason: permanent ? 'preserved_for_existing_expeditions' : 'explicit_archive' });
+        preservedInUse = permanent;
+      } else {
+        await this.audit(connection, session, 'work.expedition_template.deleted', 'expedition_template', templateId, { permanent: true });
+        await connection.execute(`DELETE FROM law_expedition_template_version_tasks WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND template_id = ?`,
+          [session.tenant.organizationId, session.tenant.unitId, spaceId, templateId]);
+        await connection.execute(`DELETE FROM law_expedition_template_versions WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND template_id = ?`,
+          [session.tenant.organizationId, session.tenant.unitId, spaceId, templateId]);
+        await connection.execute(`DELETE FROM law_expedition_templates WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND template_id = ?`,
+          [session.tenant.organizationId, session.tenant.unitId, spaceId, templateId]);
+      }
+      await connection.commit();
+    } catch (error) { await connection.rollback(); throw error; }
+    finally { connection.release(); }
+    if (preservedInUse) throw new ExpeditionTemplateInUseError();
+  }
+
+  async createFromTemplate(session: LawSession, role: LawRole, spaceId: string, input: {
+    processCnj: string; origin: string; priority: ExpeditionPriority; determinationTitle: string;
+    templateId: string; startAt: string; assigneeSubjects: readonly string[];
+  }): Promise<LawExpedition> {
+    if (!Number.isFinite(Date.parse(input.startAt))) throw new TypeError('Invalid expedition start date.');
+    const template = await this.getTemplate(session, spaceId, input.templateId);
+    if (!template || template.status !== 'active') throw new ExpeditionTemplateNotFoundError();
+    const version = template.versions.find((item) => item.number === template.currentVersion);
+    if (!version || input.assigneeSubjects.length !== version.tasks.length) throw new TypeError('Invalid template assignments.');
+    const start = new Date(input.startAt);
+    const tasks = version.tasks.map((task, index) => ({
+      title: task.title, assigneeSubject: input.assigneeSubjects[index]!,
+      dueAt: new Date(start.getTime() + task.dueInDays * 86_400_000).toISOString(),
+    }));
+    return this.create(session, role, spaceId, {
+      processCnj: input.processCnj, origin: input.origin, priority: input.priority,
+      determinationTitle: input.determinationTitle, tasks,
+    }, { templateId: template.id, version: version.number, tasks: version.tasks });
+  }
+
+  async createStandaloneTask(session: LawSession, role: LawRole, spaceId: string, input: LawStandaloneTaskRegistration): Promise<{
+    id: string; expeditionId: null; processId: string; title: string; stage: string; assigneeSubject: string; dueAt: string;
+  }> {
+    if (!isValidCnjNumber(input.processCnj) || input.title.trim() !== input.title || !Number.isFinite(Date.parse(input.dueAt))) {
+      throw new TypeError('Invalid standalone task.');
+    }
+    const [processes] = await this.pool.execute<ProcessRow[]>(`SELECT process_id AS processId, cnj_digits AS cnjDigits,
+      confidentiality_level AS confidentialityLevel, created_by_issuer AS createdByIssuer, created_by_subject AS createdBySubject
+      FROM law_processes WHERE organization_id = ? AND unit_id = ? AND cnj_digits = ? LIMIT 1`,
+    [session.tenant.organizationId, session.tenant.unitId, input.processCnj.replace(/\D/g, '')]);
+    const process = processes[0];
+    if (!process || !canReadProcess(process, session, role)) throw new ExpeditionProcessNotFoundError();
+    const id = randomUUID();
+    const connection = await this.pool.getConnection();
+    try {
+      await connection.beginTransaction();
+      await this.requireActiveSpace(connection, session, spaceId);
+      const [types] = await connection.execute<TypeRow[]>(`SELECT item_type_id AS id, code, name, workflow_id AS workflowId,
+        requires_assignee AS requiresAssignee, requires_due_date AS requiresDueDate, completion_policy AS completionPolicy,
+        completion_child_type_id AS completionChildTypeId FROM law_work_item_types
+        WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND code = 'task' AND status = 'active' LIMIT 1`,
+      [session.tenant.organizationId, session.tenant.unitId, spaceId]);
+      const type = types[0];
+      if (!type) throw new ExpeditionCatalogConflictError();
+      const [stage] = await connection.execute<Array<RowDataPacket & { id: string; code: string }>>(`SELECT state_id AS id, code
+        FROM law_workflow_states WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND workflow_id = ? AND code = 'pending' LIMIT 1`,
+      [session.tenant.organizationId, session.tenant.unitId, spaceId, type.workflowId]);
+      if (!stage[0]) throw new ExpeditionCatalogConflictError();
+      const [assignee] = await connection.execute<RowDataPacket[]>(`SELECT a.subject FROM law_user_unit_assignments AS a
+        JOIN law_user_unit_roles AS r ON r.issuer = a.issuer AND r.subject = a.subject AND r.organization_id = a.organization_id
+          AND r.unit_id = a.unit_id AND r.status = 'active'
+        WHERE a.issuer = ? AND a.subject = ? AND a.organization_id = ? AND a.unit_id = ? AND a.status = 'active' LIMIT 1`,
+      [session.issuer, input.assigneeSubject, session.tenant.organizationId, session.tenant.unitId]);
+      if (!assignee.length) throw new ExpeditionAssigneeNotFoundError();
+      await connection.execute(`INSERT INTO law_work_items
+        (organization_id, unit_id, space_id, work_item_id, item_type_id, workflow_id, state_id, title, process_id,
+         origin, priority, confidentiality_level, assignee_issuer, assignee_subject, due_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '', 'medium', ?, ?, ?, ?)`, [
+        session.tenant.organizationId, session.tenant.unitId, spaceId, id, type.id, type.workflowId, stage[0].id,
+        input.title, process.processId, process.confidentialityLevel, session.issuer, input.assigneeSubject, new Date(input.dueAt),
+      ]);
+      await this.audit(connection, session, 'work.task.created_standalone', 'work_item', id,
+        { processId: process.processId, expeditionId: null, dueAt: new Date(input.dueAt).toISOString() });
+      await connection.commit();
+    } catch (error) { await connection.rollback(); throw error; }
+    finally { connection.release(); }
+    return { id, expeditionId: null, processId: process.processId, title: input.title, stage: 'pending',
+      assigneeSubject: input.assigneeSubject, dueAt: new Date(input.dueAt).toISOString() };
+  }
+
+  async migrateExpedition(session: LawSession, role: LawRole, spaceId: string, expeditionId: string, templateId: string): Promise<void> {
+    const template = await this.getTemplate(session, spaceId, templateId);
+    if (!template || template.status !== 'active') throw new ExpeditionTemplateNotFoundError();
+    const version = template.versions.find((item) => item.number === template.currentVersion);
+    if (!version) throw new ExpeditionTemplateNotFoundError();
+    const connection = await this.pool.getConnection();
+    try {
+      await connection.beginTransaction();
+      const [roots] = await connection.execute<Array<RowDataPacket & {
+        id: string; processId: string; createdAt: Date | string; sourceTemplateId: string | null; sourceVersion: number | null;
+      }>>(`SELECT wi.work_item_id AS id, wi.process_id AS processId, wi.created_at AS createdAt,
+        wi.source_template_id AS sourceTemplateId, wi.source_template_version AS sourceVersion FROM law_work_items AS wi
+        JOIN law_work_item_types AS type ON type.organization_id = wi.organization_id AND type.unit_id = wi.unit_id
+          AND type.space_id = wi.space_id AND type.item_type_id = wi.item_type_id AND type.code = 'expedition'
+        WHERE wi.organization_id = ? AND wi.unit_id = ? AND wi.space_id = ? AND wi.work_item_id = ? AND wi.process_id IS NOT NULL FOR UPDATE`,
+      [session.tenant.organizationId, session.tenant.unitId, spaceId, expeditionId]);
+      const root = roots[0];
+      if (!root) throw new ExpeditionItemNotFoundError();
+      if (root.sourceTemplateId === templateId && Number(root.sourceVersion) === version.number) {
+        await connection.commit();
+        return;
+      }
+      const [processes] = await connection.execute<ProcessRow[]>(`SELECT process_id AS processId, cnj_digits AS cnjDigits,
+        confidentiality_level AS confidentialityLevel, created_by_issuer AS createdByIssuer, created_by_subject AS createdBySubject
+        FROM law_processes WHERE organization_id = ? AND unit_id = ? AND process_id = ? LIMIT 1`,
+      [session.tenant.organizationId, session.tenant.unitId, root.processId]);
+      if (!processes[0] || !canReadProcess(processes[0], session, role)) throw new ExpeditionItemNotFoundError();
+      const [children] = await connection.execute<Array<RowDataPacket & {
+        id: string; stateId: string; workflowId: string; stateCode: string; terminal: number; assigneeIssuer: string | null; assigneeSubject: string | null;
+      }>>(`SELECT wi.work_item_id AS id, wi.state_id AS stateId, wi.workflow_id AS workflowId, s.code AS stateCode, s.is_terminal AS terminal,
+        wi.assignee_issuer AS assigneeIssuer, wi.assignee_subject AS assigneeSubject FROM law_work_items AS wi
+        JOIN law_work_item_types AS t ON t.organization_id = wi.organization_id AND t.unit_id = wi.unit_id AND t.space_id = wi.space_id AND t.item_type_id = wi.item_type_id
+        JOIN law_workflow_states AS s ON s.organization_id = wi.organization_id AND s.unit_id = wi.unit_id AND s.space_id = wi.space_id
+          AND s.workflow_id = wi.workflow_id AND s.state_id = wi.state_id
+        WHERE wi.organization_id = ? AND wi.unit_id = ? AND wi.space_id = ? AND wi.parent_item_id = ? AND t.code = 'task'
+        ORDER BY wi.created_at, wi.work_item_id FOR UPDATE`,
+      [session.tenant.organizationId, session.tenant.unitId, spaceId, expeditionId]);
+      for (let index = 0; index < version.tasks.length; index++) {
+        const definition = version.tasks[index]!;
+        const existing = children[index];
+        if (existing?.terminal) {
+          const [oldSnapshot] = await connection.execute<Array<RowDataPacket & { title: string; dueInDays: number; dueAt: Date | string }>>(`SELECT title,
+            due_in_days AS dueInDays, due_at AS dueAt FROM law_expedition_task_snapshots WHERE organization_id = ? AND unit_id = ? AND space_id = ?
+              AND expedition_id = ? AND task_id = ? ORDER BY template_version_number DESC LIMIT 1`,
+          [session.tenant.organizationId, session.tenant.unitId, spaceId, expeditionId, existing.id]);
+          const preserved = oldSnapshot[0];
+          await this.insertTaskSnapshot(connection, session, spaceId, expeditionId, existing.id, templateId, version.number,
+            index + 1, preserved?.title ?? definition.title, preserved?.dueInDays ?? definition.dueInDays,
+            new Date(preserved?.dueAt ?? new Date(new Date(root.createdAt).getTime() + definition.dueInDays * 86_400_000)));
+          continue;
+        }
+        const dueAt = new Date(new Date(root.createdAt).getTime() + definition.dueInDays * 86_400_000);
+        if (existing) {
+          await connection.execute(`UPDATE law_work_items SET title = ?, due_at = ? WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND work_item_id = ?`,
+            [definition.title, dueAt, session.tenant.organizationId, session.tenant.unitId, spaceId, existing.id]);
+          await this.insertTaskSnapshot(connection, session, spaceId, expeditionId, existing.id, templateId, version.number,
+            index + 1, definition.title, definition.dueInDays, dueAt);
+        } else {
+          const [types] = await connection.execute<Array<RowDataPacket & { id: string; workflowId: string }>>(`SELECT item_type_id AS id, workflow_id AS workflowId
+            FROM law_work_item_types WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND code = 'task' AND status = 'active' LIMIT 1`,
+          [session.tenant.organizationId, session.tenant.unitId, spaceId]);
+          const type = types[0];
+          const [stage] = type ? await connection.execute<Array<RowDataPacket & { id: string }>>(`SELECT state_id AS id FROM law_workflow_states
+            WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND workflow_id = ? AND code = 'pending' LIMIT 1`,
+          [session.tenant.organizationId, session.tenant.unitId, spaceId, type.workflowId]) : [[]];
+          const [rule] = type ? await connection.execute<Array<RowDataPacket & { id: string }>>(`SELECT hierarchy_rule_id AS id FROM law_work_item_hierarchy_rules
+            WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND parent_item_type_id = (SELECT item_type_id FROM law_work_items WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND work_item_id = ?)
+              AND child_item_type_id = ? LIMIT 1`, [session.tenant.organizationId, session.tenant.unitId, spaceId,
+            session.tenant.organizationId, session.tenant.unitId, spaceId, expeditionId, type.id]) : [[]];
+          const pendingId = stage[0]?.id; const ruleId = rule[0]?.id;
+          if (!type || !pendingId || !ruleId) throw new ExpeditionCatalogConflictError();
+          const taskId = randomUUID();
+          await connection.execute(`INSERT INTO law_work_items (organization_id, unit_id, space_id, work_item_id, item_type_id, workflow_id, state_id,
+            parent_item_id, parent_item_type_id, hierarchy_rule_id, title, process_id, origin, priority, confidentiality_level,
+            assignee_issuer, assignee_subject, due_at)
+            SELECT ?, ?, ?, ?, ?, ?, ?, ?, parent.item_type_id, ?, ?, parent.process_id, parent.origin, parent.priority, parent.confidentiality_level,
+              ?, ?, ? FROM law_work_items AS parent WHERE parent.organization_id = ? AND parent.unit_id = ? AND parent.space_id = ? AND parent.work_item_id = ?`,
+          [session.tenant.organizationId, session.tenant.unitId, spaceId, taskId, type.id, type.workflowId, pendingId, expeditionId,
+            ruleId, definition.title, session.issuer, session.subject, dueAt, session.tenant.organizationId,
+            session.tenant.unitId, spaceId, expeditionId]);
+          await this.insertTaskSnapshot(connection, session, spaceId, expeditionId, taskId, templateId, version.number,
+            index + 1, definition.title, definition.dueInDays, dueAt);
+        }
+      }
+      const [rootType] = await connection.execute<Array<RowDataPacket & { id: string }>>(`SELECT item_type_id AS id FROM law_work_item_types
+        WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND code = 'expedition' LIMIT 1`,
+      [session.tenant.organizationId, session.tenant.unitId, spaceId]);
+      if (!rootType[0]) throw new ExpeditionCatalogConflictError();
+      await connection.execute(`UPDATE law_work_items SET source_template_id = ?, source_template_version = ?
+        WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND work_item_id = ?`,
+      [templateId, version.number, session.tenant.organizationId, session.tenant.unitId, spaceId, expeditionId]);
+      await this.audit(connection, session, 'work.expedition.migrated_template', 'work_item', expeditionId,
+        { templateId, version: version.number, completedTasksPreserved: children.filter((task) => task.terminal).length });
+      await connection.commit();
+    } catch (error) { await connection.rollback(); throw error; }
+    finally { connection.release(); }
   }
 
   async list(session: LawSession, role: LawRole, spaceId: string): Promise<LawExpedition[]> {
@@ -354,6 +656,44 @@ export class ExpeditionService {
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, [randomUUID(), session.tenant.organizationId, session.tenant.unitId,
       session.issuer, session.subject, action, resourceType, resourceId, JSON.stringify(eventData)]);
   }
+
+  private validateTemplateInput(input: LawExpeditionTemplateRegistration): void {
+    if (!input.name.trim() || input.name.trim() !== input.name || input.name.length > 160 || input.tasks.length < 1 || input.tasks.length > 100
+      || input.tasks.some((task) => !task.title.trim() || task.title.trim() !== task.title || task.title.length > 500
+        || !Number.isInteger(task.dueInDays) || task.dueInDays < 1 || task.dueInDays > 3650)) {
+      throw new TypeError('Invalid expedition template.');
+    }
+  }
+
+  private async requireActiveSpace(connection: PoolConnection, session: LawSession, spaceId: string): Promise<void> {
+    const [spaces] = await connection.execute<WorkspaceRow[]>(`SELECT status FROM law_work_spaces
+      WHERE organization_id = ? AND unit_id = ? AND space_id = ? LIMIT 1 FOR UPDATE`,
+    [session.tenant.organizationId, session.tenant.unitId, spaceId]);
+    if (spaces[0]?.status !== 'active') throw new ExpeditionWorkspaceNotFoundError();
+  }
+
+  private async insertTemplateVersion(connection: PoolConnection, session: LawSession, spaceId: string, templateId: string,
+    version: number, tasks: readonly TemplateTask[]): Promise<void> {
+    await connection.execute(`INSERT INTO law_expedition_template_versions
+      (organization_id, unit_id, space_id, template_id, version_number, created_by_issuer, created_by_subject)
+      VALUES (?, ?, ?, ?, ?, ?, ?)`, [session.tenant.organizationId, session.tenant.unitId, spaceId,
+      templateId, version, session.issuer, session.subject]);
+    for (const [index, task] of tasks.entries()) {
+      await connection.execute(`INSERT INTO law_expedition_template_version_tasks
+        (organization_id, unit_id, space_id, template_id, version_number, position, title, due_in_days)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, [session.tenant.organizationId, session.tenant.unitId, spaceId,
+        templateId, version, index + 1, task.title, task.dueInDays]);
+    }
+  }
+
+  private async insertTaskSnapshot(connection: PoolConnection, session: LawSession, spaceId: string, expeditionId: string,
+    taskId: string, templateId: string, version: number, position: number, title: string, dueInDays: number, dueAt: Date): Promise<void> {
+    await connection.execute(`INSERT INTO law_expedition_task_snapshots
+      (organization_id, unit_id, space_id, expedition_id, task_id, template_id, template_version_number,
+       template_position, title, due_in_days, due_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [session.tenant.organizationId, session.tenant.unitId, spaceId,
+      expeditionId, taskId, templateId, version, position, title, dueInDays, dueAt]);
+  }
 }
 
 export function registerExpeditionRoutes(app: FastifyInstance, pool: Pool): void {
@@ -367,6 +707,132 @@ export function registerExpeditionRoutes(app: FastifyInstance, pool: Pool): void
     catch (error) {
       if (error instanceof ExpeditionWorkspaceNotFoundError) return reply.header('Cache-Control', 'no-store').code(404).send({ error: 'workspace_not_found' });
       if (error instanceof ExpeditionCatalogConflictError) return reply.header('Cache-Control', 'no-store').code(409).send({ error: 'expedition_catalog_conflict' });
+      throw error;
+    }
+  });
+  app.get<{ Params: { spaceId: string } }>('/workspaces/:spaceId/expedition-templates', { schema: { params } }, async (request, reply) => {
+    const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
+    const authorization = await app.authorizationService.resolve(session);
+    if (!authorization || !hasLawPermission(authorization, 'work.read')) return reply.header('Cache-Control', 'no-store').code(403).send({ error: 'permission_denied' });
+    return reply.header('Cache-Control', 'no-store').send(await service.listTemplates(session, request.params.spaceId));
+  });
+  app.get<{ Params: { spaceId: string; templateId: string } }>('/workspaces/:spaceId/expedition-templates/:templateId', { schema: { params: {
+    type: 'object', additionalProperties: false, required: ['spaceId', 'templateId'], properties: {
+      spaceId: { type: 'string', minLength: 1, maxLength: 64 }, templateId: { type: 'string', format: 'uuid' },
+    },
+  } } }, async (request, reply) => {
+    const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
+    const authorization = await app.authorizationService.resolve(session);
+    if (!authorization || !hasLawPermission(authorization, 'work.read')) return reply.header('Cache-Control', 'no-store').code(403).send({ error: 'permission_denied' });
+    const result = await service.getTemplate(session, request.params.spaceId, request.params.templateId);
+    if (!result) return reply.header('Cache-Control', 'no-store').code(404).send({ error: 'expedition_template_not_found' });
+    return reply.header('Cache-Control', 'no-store').send(result);
+  });
+  app.post<{ Params: { spaceId: string }; Body: LawExpeditionTemplateRegistration }>('/workspaces/:spaceId/expedition-templates', {
+    schema: { params, body: lawExpeditionTemplateRegistrationSchema },
+  }, async (request, reply) => {
+    const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
+    const authorization = await app.authorizationService.resolve(session);
+    if (!authorization || !hasLawPermission(authorization, 'work.catalog.manage')) return reply.header('Cache-Control', 'no-store').code(403).send({ error: 'permission_denied' });
+    try { return reply.header('Cache-Control', 'no-store').code(201).send(await service.createTemplate(session, request.params.spaceId, request.body)); }
+    catch (error) {
+      if (error instanceof ExpeditionWorkspaceNotFoundError) return reply.header('Cache-Control', 'no-store').code(404).send({ error: 'workspace_not_found' });
+      if (error instanceof TypeError) return reply.header('Cache-Control', 'no-store').code(422).send({ error: 'invalid_expedition_template' });
+      throw error;
+    }
+  });
+  app.post<{ Params: { spaceId: string; templateId: string }; Body: { tasks: readonly TemplateTask[] } }>('/workspaces/:spaceId/expedition-templates/:templateId/versions', {
+    schema: { params: { type: 'object', additionalProperties: false, required: ['spaceId', 'templateId'], properties: {
+      spaceId: { type: 'string', minLength: 1, maxLength: 64 }, templateId: { type: 'string', format: 'uuid' },
+    } }, body: { type: 'object', additionalProperties: false, required: ['tasks'], properties: {
+      tasks: (lawExpeditionTemplateRegistrationSchema as { properties: { tasks: Record<string, unknown> } }).properties.tasks,
+    } } },
+  }, async (request, reply) => {
+    const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
+    const authorization = await app.authorizationService.resolve(session);
+    if (!authorization || !hasLawPermission(authorization, 'work.catalog.manage')) return reply.header('Cache-Control', 'no-store').code(403).send({ error: 'permission_denied' });
+    try { return reply.header('Cache-Control', 'no-store').send(await service.publishTemplateVersion(session, request.params.spaceId, request.params.templateId, request.body.tasks)); }
+    catch (error) {
+      if (error instanceof ExpeditionTemplateNotFoundError) return reply.header('Cache-Control', 'no-store').code(404).send({ error: 'expedition_template_not_found' });
+      if (error instanceof TypeError) return reply.header('Cache-Control', 'no-store').code(422).send({ error: 'invalid_expedition_template' });
+      throw error;
+    }
+  });
+  app.delete<{ Params: { spaceId: string; templateId: string }; Body: { permanent: boolean } }>('/workspaces/:spaceId/expedition-templates/:templateId', {
+    schema: { params: { type: 'object', additionalProperties: false, required: ['spaceId', 'templateId'], properties: {
+      spaceId: { type: 'string', minLength: 1, maxLength: 64 }, templateId: { type: 'string', format: 'uuid' },
+    } }, body: { type: 'object', additionalProperties: false, required: ['permanent'], properties: { permanent: { type: 'boolean' } } } },
+  }, async (request, reply) => {
+    const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
+    const authorization = await app.authorizationService.resolve(session);
+    if (!authorization || !hasLawPermission(authorization, 'work.catalog.manage')) return reply.header('Cache-Control', 'no-store').code(403).send({ error: 'permission_denied' });
+    try {
+      await service.archiveOrDeleteTemplate(session, request.params.spaceId, request.params.templateId, request.body.permanent);
+      return reply.header('Cache-Control', 'no-store').code(204).send();
+    } catch (error) {
+      if (error instanceof ExpeditionTemplateNotFoundError) return reply.header('Cache-Control', 'no-store').code(404).send({ error: 'expedition_template_not_found' });
+      if (error instanceof ExpeditionTemplateInUseError) return reply.header('Cache-Control', 'no-store').code(409).send({ error: 'template_archived_in_use' });
+      throw error;
+    }
+  });
+  app.post<{ Params: { spaceId: string }; Body: {
+    processCnj: string; origin: string; priority: ExpeditionPriority; determinationTitle: string;
+    templateId: string; startAt: string; assigneeSubjects: readonly string[];
+  } }>('/workspaces/:spaceId/expeditions/from-template', {
+    schema: { params, body: { type: 'object', additionalProperties: false,
+      required: ['processCnj', 'origin', 'priority', 'determinationTitle', 'templateId', 'startAt', 'assigneeSubjects'], properties: {
+        processCnj: { type: 'string', minLength: 20, maxLength: 25 }, origin: { type: 'string', minLength: 1, maxLength: 120 },
+        priority: { type: 'string', enum: ['low', 'medium', 'high', 'urgent', 'critical'] },
+        determinationTitle: { type: 'string', minLength: 1, maxLength: 500 }, templateId: { type: 'string', format: 'uuid' },
+        startAt: { type: 'string', format: 'date-time' }, assigneeSubjects: { type: 'array', minItems: 1, maxItems: 100,
+          items: { type: 'string', minLength: 1, maxLength: 255 } },
+      } } },
+  }, async (request, reply) => {
+    const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
+    const authorization = await app.authorizationService.resolve(session);
+    if (!authorization || !hasLawPermission(authorization, 'work.create')) return reply.header('Cache-Control', 'no-store').code(403).send({ error: 'permission_denied' });
+    try {
+      const result = await service.createFromTemplate(session, authorization.role, request.params.spaceId, request.body);
+      return reply.header('Cache-Control', 'no-store').code(201).send(result);
+    } catch (error) {
+      if (error instanceof ExpeditionTemplateNotFoundError) return reply.header('Cache-Control', 'no-store').code(404).send({ error: 'expedition_template_not_found' });
+      if (error instanceof ExpeditionProcessNotFoundError) return reply.header('Cache-Control', 'no-store').code(404).send({ error: 'process_not_found' });
+      if (error instanceof ExpeditionAssigneeNotFoundError) return reply.header('Cache-Control', 'no-store').code(422).send({ error: 'invalid_assignee' });
+      if (error instanceof TypeError) return reply.header('Cache-Control', 'no-store').code(422).send({ error: 'invalid_expedition' });
+      throw error;
+    }
+  });
+  app.post<{ Params: { spaceId: string }; Body: LawStandaloneTaskRegistration }>('/workspaces/:spaceId/standalone-tasks', {
+    schema: { params, body: lawStandaloneTaskRegistrationSchema },
+  }, async (request, reply) => {
+    const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
+    const authorization = await app.authorizationService.resolve(session);
+    if (!authorization || !hasLawPermission(authorization, 'work.create')) return reply.header('Cache-Control', 'no-store').code(403).send({ error: 'permission_denied' });
+    try { return reply.header('Cache-Control', 'no-store').code(201).send(await service.createStandaloneTask(session, authorization.role, request.params.spaceId, request.body)); }
+    catch (error) {
+      if (error instanceof ExpeditionWorkspaceNotFoundError) return reply.header('Cache-Control', 'no-store').code(404).send({ error: 'workspace_not_found' });
+      if (error instanceof ExpeditionCatalogConflictError) return reply.header('Cache-Control', 'no-store').code(409).send({ error: 'expedition_catalog_unavailable' });
+      if (error instanceof ExpeditionProcessNotFoundError) return reply.header('Cache-Control', 'no-store').code(404).send({ error: 'process_not_found' });
+      if (error instanceof ExpeditionAssigneeNotFoundError) return reply.header('Cache-Control', 'no-store').code(422).send({ error: 'invalid_assignee' });
+      if (error instanceof TypeError) return reply.header('Cache-Control', 'no-store').code(422).send({ error: 'invalid_standalone_task' });
+      throw error;
+    }
+  });
+  app.post<{ Params: { spaceId: string; expeditionId: string }; Body: { templateId: string } }>('/workspaces/:spaceId/expeditions/:expeditionId/migrate-template', {
+    schema: { params: { type: 'object', additionalProperties: false, required: ['spaceId', 'expeditionId'], properties: {
+      spaceId: { type: 'string', minLength: 1, maxLength: 64 }, expeditionId: { type: 'string', minLength: 1, maxLength: 64 },
+    } }, body: { type: 'object', additionalProperties: false, required: ['templateId'], properties: { templateId: { type: 'string', format: 'uuid' } } } },
+  }, async (request, reply) => {
+    const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
+    const authorization = await app.authorizationService.resolve(session);
+    if (!authorization || !hasLawPermission(authorization, 'work.update')) return reply.header('Cache-Control', 'no-store').code(403).send({ error: 'permission_denied' });
+    try {
+      await service.migrateExpedition(session, authorization.role, request.params.spaceId, request.params.expeditionId, request.body.templateId);
+      return reply.header('Cache-Control', 'no-store').code(204).send();
+    } catch (error) {
+      if (error instanceof ExpeditionTemplateNotFoundError) return reply.header('Cache-Control', 'no-store').code(404).send({ error: 'expedition_template_not_found' });
+      if (error instanceof ExpeditionItemNotFoundError) return reply.header('Cache-Control', 'no-store').code(404).send({ error: 'work_item_not_found' });
+      if (error instanceof ExpeditionCatalogConflictError) return reply.header('Cache-Control', 'no-store').code(409).send({ error: 'expedition_catalog_unavailable' });
       throw error;
     }
   });
