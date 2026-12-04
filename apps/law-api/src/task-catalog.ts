@@ -198,7 +198,7 @@ export class TaskCatalogService {
     try {
       await connection.beginTransaction();
       const [types] = await connection.execute<RowDataPacket[]>(`
-        SELECT t.item_type_id FROM law_work_item_types AS t
+        SELECT t.item_type_id, t.default_assignee_subject AS previousSubject FROM law_work_item_types AS t
         JOIN law_work_spaces AS s ON s.organization_id = t.organization_id AND s.unit_id = t.unit_id
           AND s.space_id = t.space_id AND s.status = 'active'
         WHERE t.organization_id = ? AND t.unit_id = ? AND t.space_id = ? AND t.item_type_id = ? AND t.status = 'active'
@@ -222,7 +222,7 @@ export class TaskCatalogService {
         WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND item_type_id = ?
       `, [assigneeSubject === null ? null : session.issuer, assigneeSubject, organizationId, unitId, spaceId, typeId]);
       await this.recordAudit(connection, session, 'work.task_type.default_assignee.changed', typeId, {
-        spaceId, assigneeSubject,
+        spaceId, assigneeSubject, previousAssigneeSubject: types[0]!.previousSubject ?? null,
       }, 'work_item_type');
       await connection.commit();
     } catch (error) {

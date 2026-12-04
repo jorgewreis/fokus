@@ -1,6 +1,8 @@
 services:
   mysql:
     image: mysql:8.4
+    # The migrations create the triggers that keep the audit trail append-only.
+    command: --log-bin-trust-function-creators=1
     environment:
       MYSQL_DATABASE: ${LAW_TEST_DATABASE:?run the integration runner}
       MYSQL_USER: ${LAW_TEST_DB_USER:?run the integration runner}
