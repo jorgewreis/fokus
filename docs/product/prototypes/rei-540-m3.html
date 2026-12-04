@@ -248,7 +248,7 @@ function spaces() {
   const off = draft ? '' : 'disabled';
   const content = state.tab === 'types' ? `<div class="card"><header><h2>Tipos de item</h2><button class="btn" data-do="newType" ${off}>Novo tipo</button></header>
       <div class="scroll"><table><thead><tr><th>Tipo</th><th>Campos personalizados</th><th class="end">Itens em uso</th><th class="end">Ações</th></tr></thead><tbody>
-      ${state.types.map((t, i) => `<tr><td><strong>${esc(t.name)}</strong></td><td><div class="tags">${t.fields.map((f) => `<span class="badge">${esc(f.name)} · ${esc(f.kind)}</span>`).join('') || '<span class="muted">Nenhum</span>'}</div></td><td class="end">${t.items}</td><td class="end"><button class="btn quiet" data-do="field" data-index="${i}" ${off}>Adicionar campo</button></td></tr>`).join('')}
+      ${state.types.map((t, i) => `<tr><td><strong>${esc(t.name)}</strong></td><td><div class="tags">${t.fields.map((f) => `<span class="badge">${esc(f.name)} · ${esc(f.kind)}${f.required ? ' · obrigatório' : ''}</span>`).join('') || '<span class="muted">Nenhum</span>'}</div></td><td class="end">${t.items}</td><td class="end"><button class="btn quiet" data-do="field" data-index="${i}" ${off}>Adicionar campo</button></td></tr>`).join('')}
       </tbody></table></div></div>`
     : `<div class="card"><header><h2>Etapas, na ordem em que acontecem</h2><button class="btn" data-do="newStage" ${off}>Nova etapa</button></header>
       <ol class="steps">${state.stages.map((s, i) => `<li><span class="n">${i + 1}</span><strong>${esc(s)}</strong><span class="spacer"></span>
@@ -348,7 +348,7 @@ function profiles() {
   return `<div class="page">${header('Configuração', 'Perfis e permissões', 'O que cada perfil pode fazer. Cada alteração fica na auditoria.', editable ? '' : '<span class="badge">Somente leitura</span>',
       editable ? '<button class="btn" data-do="newProfile">Novo perfil</button><button class="btn primary" data-do="saveProfile">Salvar alterações</button>' : '')}
     <div class="note"><h3>Sigilo não é uma permissão</h3><p>Magistrada e chefia veem todos os graus. Os demais precisam de inclusão individual nos graus 2 a 5; o administrador, só com inclusão temporária de suporte. Leituras de grau 2 a 5 são auditadas.</p></div>
-    ${tabs(Object.keys(granted).map((p) => [p, p]), state.profile, 'profile')}
+    ${tabs(Object.keys(granted).map((p) => [esc(p), esc(p)]), esc(state.profile), 'profile')}
     <div class="card"><div class="body halves">${groups.map(([title, items]) => `<fieldset><legend>${title}</legend>${items.map((label) => {
       const i = index++;
       return `<label class="check"><input type="checkbox" data-permission="${i}" ${granted[state.profile].includes(i) ? 'checked' : ''} ${editable ? '' : 'disabled'}><span>${label}</span></label>`;
@@ -391,7 +391,7 @@ const actions = {
   newType: () => openDialog('Novo tipo de item', '<label class="field">Nome do tipo<input type="text" name="name" required maxlength="80"></label>', 'Incluir tipo', (data) => { state.types.push({ name: data.get('name'), fields: [], items: 0 }); toast('Tipo incluído no rascunho.'); }, { side: true }),
   field: (el) => { const type = state.types[el.dataset.index]; openDialog(`Novo campo em ${type.name}`, `<label class="field">Nome do campo<input type="text" name="name" required maxlength="80"></label>
     <label class="field">Formato<select name="kind"><option>Texto</option><option>Número</option><option>Data</option><option>Lista</option></select></label>
-    <label class="check"><input type="checkbox" name="required"><span>Preenchimento obrigatório<small>Vale para itens criados depois da publicação.</small></span></label>`, 'Adicionar campo', (data) => { type.fields.push({ name: data.get('name'), kind: data.get('kind') }); toast('Campo incluído no rascunho.'); }, { side: true }); },
+    <label class="check"><input type="checkbox" name="required"><span>Preenchimento obrigatório<small>Vale para itens criados depois da publicação.</small></span></label>`, 'Adicionar campo', (data) => { type.fields.push({ name: data.get('name'), kind: data.get('kind'), required: data.has('required') }); toast('Campo incluído no rascunho.'); }, { side: true }); },
   newStage: () => openDialog('Nova etapa', '<label class="field">Nome da etapa<input type="text" name="name" required maxlength="80"><small>Entra no fim da sequência. Use as setas para reposicionar.</small></label>', 'Incluir etapa', (data) => { state.stages.push(data.get('name')); toast('Etapa incluída no rascunho.'); }, { side: true }),
   up: (el) => { const i = Number(el.dataset.index); [state.stages[i - 1], state.stages[i]] = [state.stages[i], state.stages[i - 1]]; },
   down: (el) => { const i = Number(el.dataset.index); [state.stages[i + 1], state.stages[i]] = [state.stages[i], state.stages[i + 1]]; },
@@ -411,7 +411,11 @@ const actions = {
     const button = $('[data-confirm]', layer); button.disabled = true;
     $('#confirm-name', layer).oninput = (event) => { button.disabled = event.target.value !== t.name; };
   },
-  newProfile: () => openDialog('Novo perfil', '<label class="field">Nome do perfil<input type="text" name="name" required maxlength="80"></label><label class="field">Perfil-base<select name="base"><option>Servidor</option><option>Chefia</option></select><small>O sigilo segue o perfil-base.</small></label>', 'Criar perfil', () => toast('Perfil criado.'), { side: true }),
+  newProfile: () => openDialog('Novo perfil', '<label class="field">Nome do perfil<input type="text" name="name" required maxlength="80"></label><label class="field">Perfil-base<select name="base"><option>Servidor</option><option>Chefia</option></select><small>O sigilo segue o perfil-base.</small></label>', 'Criar perfil', (data) => {
+    const name = data.get('name').trim();
+    if (!name || Object.hasOwn(state.granted, name)) { toast('Já existe um perfil com esse nome.'); return; }
+    state.granted[name] = [...state.granted[data.get('base')]]; state.profile = name; toast('Perfil criado.');
+  }, { side: true }),
   saveProfile: () => toast('Permissões salvas e auditadas.'),
   consult: () => { state.court = 'running'; toast('Consulta enviada para segundo plano.'); },
 };
