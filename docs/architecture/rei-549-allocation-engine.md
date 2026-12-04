@@ -16,7 +16,8 @@ responsável. Tarefa encerrada ou já definida responde `409 already_allocated`;
 `409 no_allocation_candidate`. Tarefa fora do sigilo de quem pede responde 404.
 
 Com a política `assignment_changes_enabled` desligada, iniciar ou concluir não atribui ninguém.
-Regra que aponta para vínculo ou perfil suspenso não indica ninguém.
+Regra que aponta para vínculo ou perfil suspenso, ou para quem não lê o processo, não indica ninguém.
+Nos graus 2 a 5, só concorre e só é indicado quem foi incluído no processo (REI-533).
 
 Na criação a partir de modelo, `allocationModes` traz um modo (ou `null`) por tarefa.
 

@@ -820,7 +820,7 @@ export class ExpeditionService {
       if (!result) throw new ExpeditionAssigneeNotFoundError();
       return { subject: result.subject, origin: 'lottery', draw: result.draw };
     }
-    const subject = request.assigneeSubject || await resolveRuleAssignee(connection, session, spaceId, taskTypeId);
+    const subject = request.assigneeSubject || await resolveRuleAssignee(connection, session, spaceId, taskTypeId, process);
     if (!subject) throw new ExpeditionAssigneeNotFoundError();
     const [members] = await connection.execute<RowDataPacket[]>(`SELECT a.subject FROM law_user_unit_assignments AS a
       JOIN law_user_unit_roles AS r ON r.issuer = a.issuer AND r.subject = a.subject

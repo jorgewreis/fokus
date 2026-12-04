@@ -11,7 +11,7 @@ import {
   type LawAllocationRuleList,
 } from '@fokus/contracts';
 import type { LawSession } from '@fokus/auth';
-import { hasLawPermission } from './authorization.js';
+import { canReadProcessInScope, hasLawPermission, type LawRole, type ProcessAccess } from './authorization.js';
 
 export class AllocationWorkspaceNotFoundError extends Error {}
 export class AllocationRuleNotFoundError extends Error {}
@@ -89,18 +89,20 @@ async function indicatedByRule(connection: Queryable, session: LawSession, space
 
 /**
  * Who the allocation rules of a task type indicate. A person whose membership or role is no longer
- * active is not indicated.
+ * active, or who may not read the process, is not indicated.
  */
 export async function resolveRuleAssignee(connection: Queryable, session: LawSession, spaceId: string,
-  taskTypeId: string): Promise<string | undefined> {
+  taskTypeId: string, process: ProcessAccess & { processId: string }): Promise<string | undefined> {
   const subject = await indicatedByRule(connection, session, spaceId, taskTypeId);
   if (!subject) return undefined;
-  const [members] = await connection.execute<RowDataPacket[]>(`SELECT r.subject FROM law_user_unit_roles AS r
+  const [members] = await connection.execute<Array<RowDataPacket & { role: LawRole }>>(`SELECT r.role_code AS role FROM law_user_unit_roles AS r
     JOIN law_user_unit_assignments AS a ON a.issuer = r.issuer AND a.subject = r.subject
       AND a.organization_id = r.organization_id AND a.unit_id = r.unit_id AND a.status = 'active'
     WHERE r.issuer = ? AND r.subject = ? AND r.organization_id = ? AND r.unit_id = ? AND r.status = 'active' LIMIT 1`,
   [session.issuer, subject, session.tenant.organizationId, session.tenant.unitId]);
-  return members.length ? subject : undefined;
+  const member = members[0];
+  if (!member) return undefined;
+  return await canReadProcessInScope(connection, process, { ...session, subject }, member.role) ? subject : undefined;
 }
 
 const isDuplicate = (error: unknown): boolean =>
