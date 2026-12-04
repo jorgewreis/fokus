@@ -750,6 +750,11 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     await authorization.grantProcessInclusion(lead, secretProcess[0]!.id, newcomers[0]!, null);
     expect(await allocations.allocate(lead, leadAccess, spaceId, secret.id, 'lottery'))
       .toMatchObject({ assigneeSubject: newcomers[0], origin: 'lottery' });
+    // By role, whoever has less work but no inclusion is passed over.
+    await secretRules.update(lead, spaceId, outsider.id, { taskTypeId: secretType, criterion: 'role', role: 'server' });
+    await allocations.allocate(lead, leadAccess, spaceId, secret.id, 'open');
+    expect(await allocations.allocate(lead, leadAccess, spaceId, secret.id, 'rule'))
+      .toMatchObject({ assigneeSubject: newcomers[0], origin: 'rule' });
     await secretRules.setActive(lead, spaceId, outsider.id, false);
 
     // A rule that still points to someone suspended indicates nobody.
