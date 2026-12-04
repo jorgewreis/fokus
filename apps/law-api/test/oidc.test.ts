@@ -40,6 +40,15 @@ describe('Fokus Cloud OIDC token verifier', () => {
     assert.equal(identity.emailVerified, true);
   });
 
+  it('exposes a cleaned display name and drops unusable ones without blocking sign-in', async () => {
+    const named = await createVerifier().verify(signedIdToken({ name: '  Pessoa\u202e \n Sintética  ' }), nonce);
+    assert.equal(named.displayName, 'Pessoa Sintética');
+    for (const name of [undefined, 42, '   ', 'a'.repeat(161)]) {
+      const identity = await createVerifier().verify(signedIdToken({ name }), nonce);
+      assert.equal(identity.displayName, undefined);
+    }
+  });
+
   it('rejects an ID token without verified MFA evidence', async () => {
     await assert.rejects(createVerifier().verify(signedIdToken({ acr: 'urn:fokus:loa:1' }), nonce), /oidc_mfa_required/);
   });

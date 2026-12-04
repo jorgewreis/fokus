@@ -4,6 +4,7 @@ import type { Pool, RowDataPacket } from 'mysql2/promise';
 import { AuthorizationDeniedError, AuthorizationService, WorkItemNotFoundError } from '../src/authorization.js';
 import { createLawDatabase } from '../src/database.js';
 import { ProcessNotFoundError, ProcessService } from '../src/processes.js';
+import { MysqlLawProfileStore } from '../src/tenancy.js';
 import {
   InvalidDefaultAssigneeError, TaskCatalogAlreadyInitializedError, TaskCatalogService, TaskTypeNotFoundError,
   WorkSpaceNotFoundError,
@@ -89,6 +90,15 @@ integration('isolated MySQL security regression checks', () => {
     await expect(pool.execute(`UPDATE law_work_items SET confidentiality_level = 6
       WHERE organization_id = ? AND unit_id = ? AND work_item_id = ?`,
     [lead.tenant.organizationId, lead.tenant.unitId, 'work-synthetic'])).rejects.toMatchObject({ code: 'ER_CHECK_CONSTRAINT_VIOLATED' });
+  });
+
+  it('keeps the display name per unit assignment', async () => {
+    const profiles = new MysqlLawProfileStore(pool);
+    const server = sessionFor('server-synthetic');
+    await profiles.saveDisplayName(issuer, server.subject, server.tenant, 'Pessoa Sintética');
+    expect(await profiles.read(server)).toEqual({ displayName: 'Pessoa Sintética', unitName: 'Synthetic Unit One' });
+    expect(await profiles.read(sessionFor('server-synthetic', 'other-unit')))
+      .toEqual({ displayName: null, unitName: 'Synthetic Unit Two' });
   });
 
   it('registers a CNJ once per unit, reuses it without overwriting, and fails closed for restricted secrecy', async () => {

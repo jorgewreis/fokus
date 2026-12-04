@@ -10,7 +10,7 @@ import {
   type VerifiedCloudIdentity,
 } from '@fokus/auth';
 import type { CloudOidcVerifier } from '@fokus/auth/oidc';
-import type { MysqlTenantScopedRepository, TenantContextResolver } from './tenancy.js';
+import type { LawProfileStore, MysqlTenantScopedRepository, TenantContextResolver } from './tenancy.js';
 
 const SESSION_BYTES = 32;
 const SESSION_COOKIE_MAX_LENGTH = 64;
@@ -24,6 +24,7 @@ export type AuthOptions = {
   secureCookies: boolean;
   oidcVerifier?: CloudOidcVerifier;
   tenantContextResolver: TenantContextResolver;
+  profileStore: LawProfileStore;
 };
 
 export type LawSessionAuthority = ReturnType<typeof createLawSessionAuthority>;
@@ -208,6 +209,9 @@ export function registerLawAuthentication(app: FastifyInstance, options: AuthOpt
       if (!await options.store.consumeTokenId(sha256(identity.tokenId), identity.tokenExpiresAt)) {
         return reply.header('Cache-Control', 'no-store').code(401).send({ error: 'invalid_identity_token' });
       }
+      if (identity.displayName) {
+        await options.profileStore.saveDisplayName(identity.issuer, identity.subject, tenant, identity.displayName);
+      }
       await authority.issue(identity, tenant, reply);
       return reply.code(204).send();
     } catch (error) {
@@ -248,9 +252,11 @@ export function registerLawAuthentication(app: FastifyInstance, options: AuthOpt
       response: {
         200: {
           type: 'object', additionalProperties: false,
-          required: ['subject', 'mfaMethods', 'authenticatedAt', 'tenant'],
+          required: ['subject', 'displayName', 'unitName', 'mfaMethods', 'authenticatedAt', 'tenant'],
           properties: {
             subject: { type: 'string', minLength: 1 },
+            displayName: { anyOf: [{ type: 'string' }, { type: 'null' }] },
+            unitName: { anyOf: [{ type: 'string' }, { type: 'null' }] },
             mfaMethods: { type: 'array', items: { type: 'string', enum: ['totp', 'webauthn', 'recovery-code'] } },
             authenticatedAt: { type: 'integer', minimum: 0 },
             tenant: {
@@ -266,7 +272,9 @@ export function registerLawAuthentication(app: FastifyInstance, options: AuthOpt
     },
   }, async (request, reply) => {
     reply.header('Cache-Control', 'no-store');
+    const profile = await options.profileStore.read(request.lawSession!);
     return {
+      ...profile,
       subject: request.lawSession!.subject,
       mfaMethods: request.lawSession!.mfaMethods,
       authenticatedAt: request.lawSession!.authenticatedAt,
