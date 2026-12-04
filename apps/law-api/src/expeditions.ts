@@ -20,7 +20,7 @@ import {
 import type { LawSession } from '@fokus/auth';
 import { resolveRuleAssignee } from './allocation-rules.js';
 import { claimOnExecution, drawLottery } from './allocation.js';
-import { canReadProcess, hasLawPermission, processVisibilitySql, type AuthorizationSnapshot, type LawRole } from './authorization.js';
+import { canReadProcessInScope, hasLawPermission, processVisibilitySql, type AuthorizationSnapshot, type LawRole } from './authorization.js';
 import { isValidCnjNumber } from '@fokus/contracts';
 
 type WorkspaceRow = RowDataPacket & { status: 'active' | 'archived' };
@@ -172,7 +172,7 @@ export class ExpeditionService {
       FROM law_processes WHERE organization_id = ? AND unit_id = ? AND cnj_digits = ? LIMIT 1`,
     [session.tenant.organizationId, session.tenant.unitId, digits]);
     const process = processRows[0];
-    if (!process || !canReadProcess(process, session, role)) throw new ExpeditionProcessNotFoundError();
+    if (!process || !await canReadProcessInScope(this.pool, process, session, role)) throw new ExpeditionProcessNotFoundError();
 
     const expeditionId = randomUUID();
     const connection = await this.pool.getConnection();
@@ -409,7 +409,7 @@ export class ExpeditionService {
       FROM law_processes WHERE organization_id = ? AND unit_id = ? AND cnj_digits = ? LIMIT 1`,
     [session.tenant.organizationId, session.tenant.unitId, input.processCnj.replace(/\D/g, '')]);
     const process = processes[0];
-    if (!process || !canReadProcess(process, session, role)) throw new ExpeditionProcessNotFoundError();
+    if (!process || !await canReadProcessInScope(this.pool, process, session, role)) throw new ExpeditionProcessNotFoundError();
     const id = randomUUID();
     let assigneeSubject: string | null = null;
     const connection = await this.pool.getConnection();
@@ -468,15 +468,15 @@ export class ExpeditionService {
       [session.tenant.organizationId, session.tenant.unitId, spaceId, expeditionId]);
       const root = roots[0];
       if (!root) throw new ExpeditionItemNotFoundError();
-      if (root.sourceTemplateId === templateId && Number(root.sourceVersion) === version.number) {
-        await connection.commit();
-        return;
-      }
       const [processes] = await connection.execute<ProcessRow[]>(`SELECT process_id AS processId, cnj_digits AS cnjDigits,
         confidentiality_level AS confidentialityLevel, created_by_issuer AS createdByIssuer, created_by_subject AS createdBySubject
         FROM law_processes WHERE organization_id = ? AND unit_id = ? AND process_id = ? LIMIT 1`,
       [session.tenant.organizationId, session.tenant.unitId, root.processId]);
-      if (!processes[0] || !canReadProcess(processes[0], session, role)) throw new ExpeditionItemNotFoundError();
+      if (!processes[0] || !await canReadProcessInScope(connection, processes[0], session, role)) throw new ExpeditionItemNotFoundError();
+      if (root.sourceTemplateId === templateId && Number(root.sourceVersion) === version.number) {
+        await connection.commit();
+        return;
+      }
       const [children] = await connection.execute<Array<RowDataPacket & {
         id: string; stateId: string; workflowId: string; stateCode: string; terminal: number; assigneeIssuer: string | null; assigneeSubject: string | null;
       }>>(`SELECT wi.work_item_id AS id, wi.state_id AS stateId, wi.workflow_id AS workflowId, s.code AS stateCode, s.is_terminal AS terminal,
@@ -589,6 +589,10 @@ export class ExpeditionService {
     const root = rows.find((row) => row.typeCode === 'expedition');
     const determination = rows.find((row) => row.typeCode === 'determination');
     if (!root || !determination || !root.processId) return null;
+    if (root.processConfidentialityLevel >= 2) await this.pool.execute(`INSERT INTO law_audit_events
+      (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
+      VALUES (?, ?, ?, ?, ?, 'process.content.accessed', 'process', ?, JSON_OBJECT('source', 'expedition.read'))`,
+    [randomUUID(), session.tenant.organizationId, session.tenant.unitId, session.issuer, session.subject, root.processId]);
     return {
       id: root.id, spaceId, processId: root.processId, origin: root.origin, priority: root.priority,
       stage: root.stage, confidentialityLevel: root.confidentialityLevel as LawExpedition['confidentialityLevel'],
@@ -627,7 +631,7 @@ export class ExpeditionService {
           AND p.process_id = COALESCE(parent.process_id, wi.process_id)
         WHERE wi.organization_id = ? AND wi.unit_id = ? AND wi.space_id = ? AND wi.work_item_id = ? LIMIT 1`,
       [session.tenant.organizationId, session.tenant.unitId, spaceId, workItemId]);
-      if (!processes[0] || !canReadProcess(processes[0], session, role)) throw new ExpeditionItemNotFoundError();
+      if (!processes[0] || !await canReadProcessInScope(connection, processes[0], session, role)) throw new ExpeditionItemNotFoundError();
       const [targets] = await connection.execute<Array<RowDataPacket & { id: string; terminal: number }>>(`SELECT state_id AS id, is_terminal AS terminal
         FROM law_workflow_states WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND workflow_id = ? AND code = ? LIMIT 1`,
       [session.tenant.organizationId, session.tenant.unitId, spaceId, item.workflowId, targetStageCode]);
@@ -673,7 +677,11 @@ export class ExpeditionService {
       confidentiality_level AS confidentialityLevel, created_by_issuer AS createdByIssuer, created_by_subject AS createdBySubject
       FROM law_processes WHERE organization_id = ? AND unit_id = ? AND process_id = ? LIMIT 1`,
     [session.tenant.organizationId, session.tenant.unitId, processId]);
-    if (!processes[0] || !canReadProcess(processes[0], session, role)) return null;
+    if (!processes[0] || !await canReadProcessInScope(this.pool, processes[0], session, role)) return null;
+    if (processes[0].confidentialityLevel >= 2) await this.pool.execute(`INSERT INTO law_audit_events
+      (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
+      VALUES (?, ?, ?, ?, ?, 'process.content.accessed', 'process', ?, JSON_OBJECT('source', 'task.stage_history'))`,
+    [randomUUID(), session.tenant.organizationId, session.tenant.unitId, session.issuer, session.subject, processes[0].processId]);
     const [history] = await this.pool.execute<Array<RowDataPacket & {
       fromStage: string; toStage: string; actorSubject: string; occurredAt: Date | string;
     }>>(`SELECT fromState.code AS fromStage, toState.code AS toStage, history.actor_subject AS actorSubject,

@@ -16,6 +16,7 @@ function signedIdToken(overrides: Record<string, unknown> = {}) {
   const payload = encode({
     iss: issuer, sub: 'synthetic-subject-1', aud: audience, iat: now, exp: now + 60,
     auth_time: now, nonce, jti: 'synthetic-token-id-1234567890', email_verified: true,
+    cpf: '52998224725',
     acr: 'urn:fokus:loa:2', amr: ['pwd', 'otp'], fokus_mfa_method: 'totp', ...overrides,
   });
   const input = `${head}.${payload}`;
@@ -36,6 +37,7 @@ describe('Fokus Cloud OIDC token verifier', () => {
   it('accepts an RS256 identity with exact issuer, audience, nonce, email, and TOTP claims', async () => {
     const identity = await createVerifier().verify(signedIdToken(), nonce);
     assert.equal(identity.subject, 'synthetic-subject-1');
+    assert.equal(identity.cpf, '52998224725');
     assert.deepEqual(identity.mfaMethods, ['totp']);
     assert.equal(identity.emailVerified, true);
   });
@@ -51,6 +53,11 @@ describe('Fokus Cloud OIDC token verifier', () => {
 
   it('rejects an ID token without verified MFA evidence', async () => {
     await assert.rejects(createVerifier().verify(signedIdToken({ acr: 'urn:fokus:loa:1' }), nonce), /oidc_mfa_required/);
+  });
+
+  it('rejects a missing or malformed CPF identity claim', async () => {
+    await assert.rejects(createVerifier().verify(signedIdToken({ cpf: undefined }), nonce), /invalid_oidc_cpf/);
+    await assert.rejects(createVerifier().verify(signedIdToken({ cpf: '12345678901' }), nonce), /invalid_oidc_identity/);
   });
 
   it('rejects a nonce mismatch and an invalid signature', async () => {

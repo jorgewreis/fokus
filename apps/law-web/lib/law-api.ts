@@ -6,15 +6,44 @@ export type LawSessionView = {
 };
 
 export type LawAuthorizationView = {
-  role: 'administrator' | 'lead' | 'server';
+  role: 'administrator' | 'judge' | 'lead' | 'server';
+  profileCode?: string;
+  profileName?: string;
   moduleEnabled: boolean;
   permissions: string[];
   policies: Record<string, boolean>;
   substitute: boolean;
 };
 
+export type LawRoleProfileView = {
+  profileCode: string;
+  displayName: string;
+  baseRole: LawAuthorizationView['role'];
+  custom: boolean;
+  permissions: string[];
+};
+
+export type LawUnitMemberView = {
+  subject: string;
+  displayName: string | null;
+  role: LawAuthorizationView['role'];
+  profileCode: string;
+  profileName: string;
+  status: 'active' | 'suspended';
+  updatedAt: string;
+};
+
+export type LawProfileAuditView = {
+  occurredAt: string;
+  action: string;
+  resourceId: string;
+  actorSubject: string;
+  eventData: Record<string, unknown>;
+};
+
 export const roleNames: Record<LawAuthorizationView['role'], string> = {
   administrator: 'Administrador',
+  judge: 'Magistrada',
   lead: 'Chefia',
   server: 'Servidor',
 };

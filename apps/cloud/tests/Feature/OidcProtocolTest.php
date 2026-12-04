@@ -82,7 +82,7 @@ class OidcProtocolTest extends TestCase
     {
         $userId = 'USR'.str_repeat('A', 27);
         DB::table('users')->insert([
-            'id' => $userId, 'name' => 'Synthetic OIDC User', 'cpf' => '12345678901', 'email' => 'oidc@example.test',
+            'id' => $userId, 'name' => 'Synthetic OIDC User', 'cpf' => '52998224725', 'email' => 'oidc@example.test',
             'password' => Hash::make('synthetic-password'), 'status' => 'ativa', 'email_verified_at' => now(),
             'oidc_totp_secret' => encrypt('JBSWY3DPEHPK3PXP'), 'oidc_totp_enabled_at' => now(),
             'created_at' => now(), 'updated_at' => now(),
@@ -102,7 +102,7 @@ class OidcProtocolTest extends TestCase
         $response = $this->postJson('/api/oauth/token', $payload)->assertOk()->assertJsonStructure(['id_token', 'access_token', 'token_type']);
         $claims = json_decode(base64_decode(strtr(explode('.', $response->json('id_token'))[1], '-_', '+/')), true);
         $this->assertSame('Synthetic OIDC User', $claims['name']);
-        $this->assertArrayNotHasKey('cpf', $claims);
+        $this->assertSame('52998224725', $claims['cpf']);
         $this->assertArrayNotHasKey('email', $claims);
         $this->postJson('/api/oauth/token', $payload)->assertBadRequest();
     }

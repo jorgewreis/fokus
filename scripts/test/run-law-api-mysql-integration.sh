@@ -111,7 +111,10 @@ npm run db:migrate --workspace @fokus/law-api > "$report_dir/migrations.log" 2>&
 cat "$report_dir/migrations.log"
 node apps/law-api/scripts/seed-synthetic-test.mjs > "$report_dir/seed.log" 2>&1
 cat "$report_dir/seed.log"
-npm run test --workspace @fokus/law-api -- test/security.integration.test.ts > "$report_dir/security-tests.log" 2>&1
+if ! npm run test --workspace @fokus/law-api -- test/security.integration.test.ts > "$report_dir/security-tests.log" 2>&1; then
+  cat "$report_dir/security-tests.log"
+  exit 1
+fi
 cat "$report_dir/security-tests.log"
 
 compose exec --no-TTY mysql sh -lc 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -N -B -u root "$MYSQL_DATABASE" -e "SELECT COUNT(*) FROM law_work_items"' > "$report_dir/expected-restore-work-item-count.txt"

@@ -116,3 +116,102 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
 }
+/* Permissions prototype: white canvas and compact admin chrome. */
+.law-app-shell--white { overflow-x: clip; }
+.law-app-shell--white,
+.law-app-shell--white .app-sidebar,
+.law-app-shell--white .app-main { background: #fff; }
+.law-app-shell--white .app-sidebar { border-right-color: #e5e7eb; }
+.permissions-page { width: min(100%, 1440px); }
+.permissions-page .page-heading { align-items: center; margin-bottom: 20px; }
+.permissions-page .page-heading h1 { margin: 0; color: #111827; font-size: 29px; letter-spacing: -.04em; }
+.permissions-page .page-heading__description { margin-top: 6px; color: #667085; font-size: 13px; }
+.permissions-demo-banner { margin-bottom: 18px; border-color: #e4e7ec; color: #475467; background: #f9fafb; }
+.permissions-primary-button, .permissions-secondary-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 38px; padding: 0 14px; border: 1px solid #202939; border-radius: 6px; color: #fff; background: #202939; font-size: 12px; font-weight: 650; cursor: pointer; }
+.permissions-primary-button:hover { background: #344054; }
+.permissions-secondary-button { border-color: #d0d5dd; color: #344054; background: #fff; }
+.permissions-secondary-button:hover { background: #f9fafb; }
+.permissions-section { margin-bottom: 19px; padding: 18px 20px 10px; border: 1px solid #e4e7ec; border-radius: 8px; background: #fff; }
+.permissions-toolbar, .permissions-section-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.permissions-toolbar { margin-bottom: 13px; }
+.permissions-toolbar h2, .permissions-section-heading h2 { margin: 0; color: #1d2939; font-size: 15px; font-weight: 650; letter-spacing: -.02em; }
+.permissions-toolbar h2 span { margin-left: 5px; color: #667085; font-size: 11px; font-weight: 500; }
+.permissions-section-heading { margin-bottom: 14px; }
+.permissions-section-heading p { margin: 5px 0 0; color: #667085; font-size: 11px; line-height: 1.5; }
+.permissions-search { display: flex; align-items: center; gap: 8px; width: min(100%, 285px); height: 34px; padding: 0 9px; border: 1px solid #d0d5dd; border-radius: 6px; color: #667085; }
+.permissions-search > span { font-size: 17px; line-height: 1; }
+.permissions-search input { min-width: 0; flex: 1; padding: 0; border: 0; outline: 0; color: #344054; background: transparent; font-size: 11px; }
+.permissions-search input::placeholder { color: #98a2b3; }
+.permissions-search kbd { padding: 2px 4px; border: 1px solid #eaecf0; border-radius: 4px; color: #98a2b3; font-family: inherit; font-size: 9px; }
+.permissions-table-scroll { overflow-x: auto; contain: layout; }
+.permissions-table { width: 100%; border-collapse: collapse; text-align: left; }
+.permissions-table th { padding: 10px 9px; border-bottom: 1px solid #eaecf0; color: #667085; font-size: 10px; font-weight: 650; white-space: nowrap; }
+.permissions-table td { padding: 11px 9px; border-bottom: 1px solid #f2f4f7; color: #344054; font-size: 11px; vertical-align: middle; }
+.permissions-table tbody tr:last-child td { border-bottom: 0; }
+.person-cell { display: inline-flex; align-items: center; gap: 9px; min-width: 145px; }
+.person-cell strong { color: #1d2939; font-size: 11px; font-weight: 600; }
+.person-avatar { display: grid; width: 26px; height: 26px; place-items: center; border-radius: 50%; color: #344054; background: #f2f4f7; font-size: 9px; font-weight: 700; }
+.muted-cell { color: #667085 !important; }
+.role-label { display: inline-flex; align-items: center; min-height: 22px; padding: 3px 7px; border-radius: 5px; color: #475467; background: #f2f4f7; font-size: 10px; font-weight: 550; white-space: nowrap; }
+.permissions-member-profile { max-width: 150px; min-height: 30px; padding: 4px 23px 4px 7px; border: 1px solid #d0d5dd; border-radius: 5px; color: #344054; background: #fff; font: inherit; font-size: 10px; }
+.role-label--judge, .role-label--lead { color: #344054; background: #eef2f6; }
+.status-label { display: inline-flex; align-items: center; gap: 6px; color: #027a48; font-size: 10px; font-weight: 550; }
+.status-label > span { width: 7px; height: 7px; border-radius: 50%; background: #12b76a; }
+.status-label.is-inactive { color: #667085; }
+.status-label.is-inactive > span { background: #98a2b3; }
+.permissions-row-action { border: 0; color: #475467; background: transparent; font-size: 10px; cursor: pointer; }
+.permissions-row-action:hover { color: #101828; text-decoration: underline; }
+.permissions-empty { padding: 24px !important; color: #667085 !important; text-align: center; }
+.permissions-profile-section { padding-bottom: 17px; }
+.permissions-draft-label { padding: 4px 7px; border-radius: 4px; color: #6941c6; background: #f4f3ff; font-size: 9px; font-weight: 650; }
+.permissions-tabs { display: flex; gap: 4px; overflow-x: auto; margin: 0 -1px 13px; border-bottom: 1px solid #eaecf0; }
+.permissions-tabs button { position: relative; flex: 0 0 auto; min-height: 37px; padding: 0 13px; border: 0; color: #667085; background: transparent; font-size: 11px; font-weight: 550; cursor: pointer; }
+.permissions-tabs button:hover { color: #344054; }
+.permissions-tabs button.is-selected { color: #1d2939; font-weight: 650; }
+.permissions-tabs button.is-selected::after { position: absolute; right: 9px; bottom: -1px; left: 9px; height: 2px; background: #344054; content: ''; }
+.permission-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 28px; padding: 4px 5px; }
+.permission-group { display: grid; gap: 2px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.permission-group legend { margin-bottom: 7px; color: #667085; font-size: 10px; font-weight: 650; }
+.permission-row { display: flex; align-items: flex-start; gap: 9px; min-height: 32px; padding: 5px 0; color: #344054; cursor: pointer; }
+.permission-row input { width: 14px; height: 14px; flex: 0 0 auto; margin: 1px 0 0; accent-color: #344054; }
+.permission-row input:disabled { cursor: not-allowed; }
+.permission-row__copy { display: grid; gap: 3px; }
+.permission-row__copy strong { font-size: 11px; font-weight: 500; }
+.permission-row__copy small { color: #667085; font-size: 9px; line-height: 1.4; }
+.permission-row.is-locked { color: #98a2b3; cursor: not-allowed; }
+.permissions-security-note { display: flex; align-items: center; gap: 11px; margin: 0 0 19px; padding: 12px 14px; border: 1px solid #e4e7ec; border-radius: 7px; color: #475467; background: #fcfcfd; }
+.permissions-lock { flex: 0 0 auto; color: #475467; font-size: 17px; }
+.permissions-security-note p { margin: 0; font-size: 11px; line-height: 1.55; }
+.permissions-security-note strong { color: #344054; font-weight: 650; }
+.permissions-audit-table td { padding-top: 9px; padding-bottom: 9px; }
+.permissions-audit-table td strong { color: #344054; font-size: 10px; font-weight: 600; }
+.permissions-link-button { border: 0; color: #475467; background: transparent; font-size: 10px; font-weight: 600; cursor: pointer; }
+.permissions-link-button:hover { color: #101828; }
+.permissions-live-notice { position: fixed; z-index: 60; right: 22px; bottom: 22px; display: flex; align-items: center; gap: 20px; max-width: min(440px, calc(100vw - 28px)); margin: 0; padding: 12px 14px; border: 1px solid #d0d5dd; border-radius: 7px; color: #344054; background: #fff; box-shadow: 0 8px 24px #10182820; font-size: 11px; line-height: 1.5; }
+.permissions-live-notice button, .permissions-dialog-heading > button { flex: 0 0 auto; padding: 2px 5px; border: 0; color: #667085; background: transparent; font-size: 18px; cursor: pointer; }
+.permissions-modal-backdrop { position: fixed; z-index: 70; inset: 0; display: grid; place-items: center; padding: 20px; background: #10182866; }
+.permissions-dialog { width: min(100%, 440px); padding: 22px; border: 1px solid #e4e7ec; border-radius: 9px; background: #fff; box-shadow: 0 20px 48px #10182833; }
+.permissions-dialog-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 19px; }
+.permissions-dialog-heading h2 { margin: 0; color: #1d2939; font-size: 17px; font-weight: 650; letter-spacing: -.02em; }
+.permissions-dialog-heading p { margin: 5px 0 0; color: #667085; font-size: 11px; line-height: 1.5; }
+.permissions-dialog form { display: grid; gap: 14px; }
+.permissions-field { display: grid; gap: 6px; color: #344054; font-size: 11px; font-weight: 600; }
+.permissions-field input, .permissions-field select { width: 100%; min-height: 38px; padding: 8px 10px; border: 1px solid #d0d5dd; border-radius: 5px; color: #344054; background: #fff; font-size: 11px; }
+.permissions-form-note { margin: 0; padding: 9px 10px; border-radius: 5px; color: #475467; background: #f9fafb; font-size: 10px; line-height: 1.5; }
+.permissions-form-actions { display: flex; justify-content: flex-end; gap: 9px; padding-top: 4px; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; clip-path: inset(50%); }
+
+@media (max-width: 760px) {
+  .permission-list { grid-template-columns: 1fr; gap: 13px; }
+}
+@media (max-width: 540px) {
+  .permissions-page .page-heading { align-items: flex-start; }
+  .permissions-page .page-heading__actions { width: auto; }
+  .permissions-page .page-heading__actions > * { width: auto; }
+  .permissions-section { padding: 15px 13px 9px; }
+  .permissions-toolbar, .permissions-section-heading { align-items: flex-start; flex-direction: column; }
+  .permissions-search { width: 100%; }
+  .permissions-table { min-width: 760px; }
+  .permissions-audit-table { min-width: 620px; }
+  .permissions-security-note { align-items: flex-start; }
+}

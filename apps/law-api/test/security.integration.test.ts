@@ -53,6 +53,62 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
 
   afterAll(async () => pool?.end());
 
+  it('persists unit profiles, enforces server permissions, and audits changes atomically', async () => {
+    const admin = sessionFor('profile-admin-synthetic');
+    await pool.execute(`INSERT INTO law_user_unit_assignments (issuer, subject, organization_id, unit_id, status)
+      VALUES (?, ?, ?, ?, 'active') ON DUPLICATE KEY UPDATE status = 'active'`,
+    [issuer, admin.subject, admin.tenant.organizationId, admin.tenant.unitId]);
+    await pool.execute(`INSERT INTO law_user_unit_roles (issuer, subject, organization_id, unit_id, role_code, status)
+      VALUES (?, ?, ?, ?, 'administrator', 'active') ON DUPLICATE KEY UPDATE role_code = 'administrator', status = 'active'`,
+    [issuer, admin.subject, admin.tenant.organizationId, admin.tenant.unitId]);
+
+    let profileCode: string | undefined;
+    try {
+      profileCode = await authorization.createRoleProfile(admin, {
+        displayName: `Perfil sintético ${Date.now()}`, baseRole: 'server',
+        permissions: ['work.read', 'work.create', 'process.read', 'process.create'],
+      });
+      await authorization.assignMemberProfile(admin, 'server-synthetic', profileCode);
+      expect(await authorization.resolve(sessionFor('server-synthetic'))).toMatchObject({
+        role: 'server', profileCode, permissions: ['work.read', 'work.create', 'process.read', 'process.create'],
+      });
+
+      await authorization.updateRoleProfile(admin, profileCode, ['work.read']);
+      expect(await authorization.resolve(sessionFor('server-synthetic'))).toMatchObject({
+        role: 'server', profileCode, permissions: ['work.read'],
+      });
+
+      await authorization.setMemberStatus(admin, 'server-synthetic', 'suspended');
+      await expect(authorization.resolve(sessionFor('server-synthetic'))).resolves.toBeNull();
+      await expect(authorization.setMemberStatus(admin, admin.subject, 'suspended')).rejects.toThrow();
+
+      const [events] = await pool.execute<Array<RowDataPacket & { action_code: string; actor_subject: string }>>(`
+        SELECT action_code, actor_subject FROM law_audit_events
+        WHERE organization_id = ? AND unit_id = ? AND resource_id IN (?, 'server-synthetic')
+        ORDER BY occurred_at`, [admin.tenant.organizationId, admin.tenant.unitId, profileCode]);
+      expect(events.map((event) => event.action_code)).toEqual(expect.arrayContaining([
+        'authorization.profile.created', 'authorization.member.profile.changed',
+        'authorization.profile.permissions.updated', 'authorization.member.suspended',
+      ]));
+      expect(events.every((event) => event.actor_subject === admin.subject)).toBe(true);
+    } finally {
+      await pool.execute(`UPDATE law_user_unit_roles SET role_code = 'server', profile_code = NULL, status = 'active'
+        WHERE issuer = ? AND subject = 'server-synthetic' AND organization_id = ? AND unit_id = ?`,
+      [issuer, admin.tenant.organizationId, admin.tenant.unitId]);
+      if (profileCode) {
+        await pool.execute(`DELETE FROM law_unit_role_profiles WHERE organization_id = ? AND unit_id = ? AND profile_code = ?`,
+          [admin.tenant.organizationId, admin.tenant.unitId, profileCode]);
+      }
+      await pool.execute(`DELETE FROM law_audit_events WHERE organization_id = ? AND unit_id = ? AND actor_subject = ?`,
+        [admin.tenant.organizationId, admin.tenant.unitId, admin.subject]);
+      await pool.execute(`DELETE FROM law_user_unit_roles WHERE issuer = ? AND subject = ? AND organization_id = ? AND unit_id = ?`,
+        [issuer, admin.subject, admin.tenant.organizationId, admin.tenant.unitId]);
+      await pool.execute(`DELETE FROM law_user_unit_assignments WHERE issuer = ? AND subject = ? AND organization_id = ? AND unit_id = ?`,
+        [issuer, admin.subject, admin.tenant.organizationId, admin.tenant.unitId]);
+    }
+    expect(await authorization.resolve(sessionFor('server-synthetic'))).toMatchObject({ role: 'server', profileCode: 'server' });
+  });
+
   it('denies assignment changes for a server profile and writes no privileged audit event', async () => {
     const server = sessionFor('server-synthetic');
     await expect(authorization.changeWorkAssignment(server, 'work-synthetic', 'lead-synthetic', true))
@@ -138,12 +194,25 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
       cnj, defendantName: 'Acesso não autorizado', confidentialityLevel: 0,
     })).rejects.toBeInstanceOf(ProcessNotFoundError);
 
+    await pool.execute(`INSERT INTO law_user_unit_assignments (issuer, subject, organization_id, unit_id, status)
+      VALUES (?, 'other-server', ?, ?, 'active') ON DUPLICATE KEY UPDATE status = 'active'`, [issuer, server.tenant.organizationId, server.tenant.unitId]);
+    await pool.execute(`INSERT INTO law_user_unit_roles (issuer, subject, organization_id, unit_id, role_code, status)
+      VALUES (?, 'other-server', ?, ?, 'server', 'active') ON DUPLICATE KEY UPDATE role_code = 'server', status = 'active'`, [issuer, server.tenant.organizationId, server.tenant.unitId]);
+    const lead = sessionFor('lead-synthetic');
+    await authorization.grantProcessInclusion(lead, created.process.id, 'other-server', null);
+    expect(await processes.findByCnj({ ...server, subject: 'other-server' }, 'server', cnj)).not.toBeNull();
+    await authorization.revokeProcessInclusion(lead, created.process.id, 'other-server');
+    expect(await processes.findByCnj({ ...server, subject: 'other-server' }, 'server', cnj)).toBeNull();
+
     const [events] = await pool.execute<Array<RowDataPacket & { action_code: string; event_data: { confidentialityLevel: number } }>>(`
       SELECT action_code, event_data FROM law_audit_events
       WHERE organization_id = ? AND unit_id = ? AND resource_type = 'process' AND resource_id = ?
       ORDER BY occurred_at
     `, [server.tenant.organizationId, server.tenant.unitId, created.process.id]);
-    expect(events.map((event) => event.action_code)).toEqual(['process.created', 'process.reused']);
+    expect(events.map((event) => event.action_code)).toEqual(expect.arrayContaining([
+      'process.inclusion.autogranted', 'process.created', 'process.content.accessed', 'process.reused',
+      'process.content.accessed', 'process.inclusion.granted', 'process.inclusion.revoked',
+    ]));
     expect(JSON.stringify(events)).not.toContain(cnj);
     expect(JSON.stringify(events)).not.toContain('Réu sintético de integração');
   });
@@ -445,9 +514,10 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
       .rejects.toBeInstanceOf(ListingWorkspaceNotFoundError);
     expect((await listing.listWorkspaces(sessionFor('lead-synthetic', 'other-unit'))).map((space) => space.id))
       .not.toContain(spaceId);
-    // Named members come first, in name order; an earlier check named the server profile.
+    // Named members come first, in name order; the secrecy regression above also
+    // added another active server in this unit, so it remains a listed member.
     expect((await listing.listMembers(lead, spaceId)).map((member) => member.subject))
-      .toEqual(['lead-synthetic', 'server-synthetic', 'admin-synthetic']);
+      .toEqual(['lead-synthetic', 'server-synthetic', 'admin-synthetic', 'other-server']);
   });
 
   it('orders by the weights of the unit, caps legal priorities and breaks ties by creation', async () => {
@@ -587,7 +657,8 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
 
     await rules.update(lead, spaceId, rule.id, { taskTypeId, criterion: 'role', role: 'server' });
     await rules.setActive(lead, spaceId, rule.id, true);
-    expect((await create('Por função')).assigneeSubject).toBe('server-synthetic');
+    // The allocator selects the member with the lightest open-task queue; other-server is idle here.
+    expect((await create('Por função')).assigneeSubject).toBe('other-server');
 
     expect((await rules.history(lead, spaceId, rule.id)).map((change) => change.action).sort())
       .toEqual(['activated', 'created', 'deactivated', 'updated']);
@@ -666,7 +737,9 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     await expect(allocations.allocate(lead, leadAccess, spaceId, drawn.id, 'rule')).rejects.toBeInstanceOf(NoAllocationCandidateError);
 
     const secret = await create('Reservada', secretCnj, 'self_claim');
-    await expect(allocations.allocate(lead, leadAccess, spaceId, secret.id, 'lottery')).rejects.toBeInstanceOf(NoAllocationCandidateError);
+    // The creator has no implicit access to grade 2–5 processes; fail closed before
+    // exposing whether any eligible assignee exists.
+    await expect(allocations.allocate(lead, leadAccess, spaceId, secret.id, 'lottery')).rejects.toBeInstanceOf(AllocationItemNotFoundError);
     await expect(allocations.allocate(server, serverAccess, spaceId, secret.id, 'self_claim')).rejects.toBeInstanceOf(AllocationItemNotFoundError);
     await expect(create('Reservada ao nascer', secretCnj, 'lottery')).rejects.toBeInstanceOf(ExpeditionAssigneeNotFoundError);
 

@@ -1,9 +1,21 @@
 export const MFA_METHODS = Object.freeze(['totp', 'webauthn', 'recovery-code']);
 
+const isValidCpf = (cpf) => {
+  if (typeof cpf !== 'string' || !/^\d{11}$/.test(cpf) || /^(\d)\1{10}$/.test(cpf)) return false;
+  for (let length = 9; length <= 10; length += 1) {
+    let sum = 0;
+    for (let index = 0; index < length; index += 1) sum += Number(cpf[index]) * (length + 1 - index);
+    const digit = (sum * 10) % 11 % 10;
+    if (digit !== Number(cpf[length])) return false;
+  }
+  return true;
+};
+
 export const isVerifiedCloudIdentity = (identity, now = Date.now()) => {
   if (!identity || typeof identity !== 'object') return false;
   if (typeof identity.issuer !== 'string' || identity.issuer.length === 0) return false;
   if (typeof identity.subject !== 'string' || identity.subject.length === 0) return false;
+  if (!isValidCpf(identity.cpf)) return false;
   if (identity.emailVerified !== true) return false;
   if (!Number.isSafeInteger(identity.authenticatedAt) || identity.authenticatedAt > now) return false;
   if (!Number.isSafeInteger(identity.mfaVerifiedAt) || identity.mfaVerifiedAt > now) return false;

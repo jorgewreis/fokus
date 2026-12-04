@@ -145,6 +145,7 @@ export function createCloudOidcVerifier({ issuer, audience, fetcher = fetch, all
       if (typeof payload.jti !== 'string' || payload.jti.length < 16 || payload.jti.length > 128) throw new Error('invalid_oidc_jti');
       if (payload.nonce !== expectedNonce) throw new Error('oidc_nonce_mismatch');
       if (payload.email_verified !== true) throw new Error('oidc_email_unverified');
+      if (typeof payload.cpf !== 'string' || !/^\d{11}$/.test(payload.cpf)) throw new Error('invalid_oidc_cpf');
       if (payload.acr !== 'urn:fokus:loa:2') throw new Error('oidc_mfa_required');
       if (!Number.isSafeInteger(payload.iat) || payload.iat > current + CLOCK_SKEW_SECONDS) throw new Error('invalid_oidc_time');
       if (!Number.isSafeInteger(payload.exp) || payload.exp <= current - CLOCK_SKEW_SECONDS
@@ -158,6 +159,7 @@ export function createCloudOidcVerifier({ issuer, audience, fetcher = fetch, all
       const identity = {
         issuer,
         subject: payload.sub,
+        cpf: payload.cpf,
         ...(displayName ? { displayName } : {}),
         emailVerified: true,
         // The issuer and relying party can have small clock differences. The signed

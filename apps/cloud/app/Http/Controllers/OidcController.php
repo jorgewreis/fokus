@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\User;
 use App\Services\PlatformAudit;
+use App\Support\BrazilianDocuments;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Crypt;
@@ -185,6 +186,7 @@ class OidcController extends Controller
         abort_unless($token, 400, 'Código inválido ou expirado.');
         $user = User::find($token->user_id);
         abort_unless($user && $user->status === 'ativa' && $user->email_verified_at && $user->oidc_totp_enabled_at, 401);
+        abort_unless(BrazilianDocuments::cpf((string) $user->cpf), 401, 'CPF cadastrado inválido.');
         $now = time();
         $claims = [
             'iss' => $this->issuer(), 'sub' => (string) $user->id, 'aud' => $input['client_id'],
@@ -192,6 +194,9 @@ class OidcController extends Controller
             'jti' => Str::random(48), 'email_verified' => true, 'acr' => 'urn:fokus:loa:2',
             'amr' => $token->mfa_method === 'recovery-code' ? ['pwd', 'mfa'] : ['pwd', 'otp'],
             'fokus_mfa_method' => $token->mfa_method,
+            // Identity-linking claim sourced from the dedicated Cloud account field.
+            // It is not evidence that the civil identity was independently verified.
+            'cpf' => BrazilianDocuments::digits((string) $user->cpf),
         ];
         $name = trim(mb_substr(trim((string) $user->name), 0, 160));
         if ($name !== '') {
