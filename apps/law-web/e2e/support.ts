@@ -34,7 +34,7 @@ export function row(overrides: RowOverrides) {
     expeditionId: null, cnj: '0000001-00.2026.8.05.0001', type: { code: 'task', name: 'Tarefa' },
     stage: { code: 'open', name: 'Aberta', category: 'open' }, nextStages: [{ code: 'doing', name: 'Em andamento' }],
     assignee: null, dueAt: null, dueStatus: 'upcoming', daysUntilDue: null, priority: 'medium', legalPriorities: [],
-    confidentialityLevel: 0, updatedAt: '2026-12-01T12:00:00.000Z', ...overrides,
+    confidentialityLevel: 0, updatedAt: '2026-12-01T12:00:00.000Z', ranking: { score: 0, criteria: [] }, ...overrides,
   };
 }
 
@@ -42,6 +42,7 @@ export const rows = [
   row({ id: 'loose', title: 'Certidão avulsa' }),
   row({
     id: 'late', title: 'Enviar intimação', expeditionId: 'exp-late', confidentialityLevel: 1, legalPriorities: ['elderly'],
+    ranking: { score: 1380, criteria: [{ code: 'overdue', points: 1030, days: 3 }, { code: 'legal_priorities', points: 350, uncappedPoints: 600, cap: 350 }] },
     dueStatus: 'overdue', daysUntilDue: -3, assignee: { subject: 'server-synthetic', displayName: 'Servidora Sintética' },
   }),
   row({ id: 'calm', title: 'Preparar mandado', expeditionId: 'exp-calm', daysUntilDue: 5, nextStages: [] }),

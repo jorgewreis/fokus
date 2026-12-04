@@ -44,6 +44,10 @@
 .task-due--overdue { color: var(--task-overdue); font-weight: 500; }
 .task-due--today { color: var(--task-today); font-weight: 500; }
 .task-due--upcoming, .task-due--closed { color: var(--law-ink-soft); }
+.task-why { width: 18px; height: 18px; margin-left: 8px; padding: 0; border: 1px solid var(--task-line); border-radius: 50%; color: var(--law-ink-soft); background: var(--law-surface); font-size: 11px; line-height: 1; cursor: pointer; }
+.task-why[aria-expanded='true'] { border-color: var(--task-accent); color: var(--law-ink); }
+.task-ranking td { padding: 8px 8px 8px 42px; background: var(--task-soft); font-size: 12px; }
+.task-ranking p, .task-ranking ul { margin: 2px 0; }
 .task-changed { margin-left: 8px; padding: 1px 6px; border: 1px solid currentColor; border-radius: 4px; color: var(--task-today); font-size: 11px; }
 .task-bulk { position: sticky; bottom: 0; z-index: 5; border-top: 1px solid var(--task-line); background: var(--law-surface); font-size: 13px; }
 .task-bulk__action { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }

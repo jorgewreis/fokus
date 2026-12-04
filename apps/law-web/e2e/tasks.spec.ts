@@ -2,6 +2,8 @@ import { expect, test, type Page } from '@playwright/test';
 import { authorization, emptyList, list, mockApi, mockLogin, preferences, rows, signedIn } from './support';
 
 const group = (page: Page, name: RegExp) => page.getByRole('button', { name });
+// The title cell also holds the button that explains the position.
+const titleCell = (page: Page, title: string) => page.getByRole('cell', { name: new RegExp(`^${title}`) });
 
 test('groups the tasks and opens only the groups that need attention', async ({ page }) => {
   await mockApi(page, signedIn);
@@ -10,7 +12,7 @@ test('groups the tasks and opens only the groups that need attention', async ({ 
   await expect(group(page, /Tarefas avulsas/)).toHaveAttribute('aria-expanded', 'true');
   await expect(group(page, /Ofício sintético · criada em 20\/11\/2026/)).toHaveAttribute('aria-expanded', 'true');
   await expect(group(page, /Carta sintética/)).toHaveAttribute('aria-expanded', 'false');
-  await expect(page.getByRole('cell', { name: 'Preparar mandado', exact: true })).toBeHidden();
+  await expect(titleCell(page, 'Preparar mandado')).toBeHidden();
   await expect(page.getByRole('img', { name: 'Processo sigiloso, grau 1: Reservado' })).toBeVisible();
   await expect(page.getByText('▲ Vencida há 3 dias')).toBeVisible();
   await expect(page.getByText('Idoso')).toBeVisible();
@@ -18,7 +20,22 @@ test('groups the tasks and opens only the groups that need attention', async ({ 
 
   await group(page, /Carta sintética/).focus();
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('cell', { name: 'Preparar mandado', exact: true })).toBeVisible();
+  await expect(titleCell(page, 'Preparar mandado')).toBeVisible();
+});
+
+test('shows the criteria behind the position of a task', async ({ page }) => {
+  await mockApi(page, signedIn);
+  await page.goto('/tasks');
+
+  const why = page.getByRole('button', { name: 'Critérios da posição de Enviar intimação' });
+  await expect(why).toHaveAttribute('aria-expanded', 'false');
+  await why.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByText('1380 pontos na ordenação')).toBeVisible();
+  await expect(page.getByText('Prazo vencido há 3 dias: 1030')).toBeVisible();
+  await expect(page.getByText('Prioridades legais (soma 600, limitada ao teto 350): 350')).toBeVisible();
+  await page.keyboard.press('Enter');
+  await expect(page.getByText('1380 pontos na ordenação')).toBeHidden();
 });
 
 test('sends search, shortcuts and filters to the server', async ({ page }) => {
@@ -57,12 +74,12 @@ test('shows no permission and a retry after a failure', async ({ page }) => {
 
   status = 200;
   await page.getByRole('button', { name: 'Tentar novamente' }).click();
-  await expect(page.getByRole('cell', { name: 'Certidão avulsa', exact: true })).toBeVisible();
+  await expect(titleCell(page, 'Certidão avulsa')).toBeVisible();
 
   status = 403;
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   await expect(page.getByRole('heading', { name: 'Sem permissão para consultar tarefas' })).toBeVisible();
-  await expect(page.getByRole('cell', { name: 'Certidão avulsa', exact: true })).toBeHidden();
+  await expect(titleCell(page, 'Certidão avulsa')).toBeHidden();
 });
 
 test('does not ask for tasks without permission to read them', async ({ page }) => {
@@ -85,7 +102,7 @@ test('marks the rows that changed while the user was away', async ({ page }) => 
   let items = rows;
   await mockApi(page, { ...signedIn, 'GET /workspaces/space/tasks': () => ({ status: 200, body: { ...list, items } }) });
   await page.goto('/tasks');
-  await expect(page.getByRole('cell', { name: 'Certidão avulsa', exact: true })).toBeVisible();
+  await expect(titleCell(page, 'Certidão avulsa')).toBeVisible();
   await expect(page.getByText('Alterada', { exact: true })).toHaveCount(0);
 
   items = rows.map((item) => item.id === 'loose' ? { ...item, updatedAt: '2026-12-02T12:00:00.000Z' } : item);

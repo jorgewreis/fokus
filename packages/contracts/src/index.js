@@ -565,3 +565,32 @@ export function isLawTaskListPreferences(value) {
   }
   return ids.size === LAW_TASK_LIST_COLUMNS.length;
 }
+
+export const LAW_ORDERING_WEIGHT_MAX = 10000;
+
+const weightSchema = { type: 'integer', minimum: 0, maximum: LAW_ORDERING_WEIGHT_MAX };
+const weightMapSchema = (keys) => ({
+  type: 'object', additionalProperties: false, required: [...keys],
+  properties: Object.fromEntries(keys.map((key) => [key, weightSchema])),
+});
+const orderingScalars = ['overdue', 'overduePerDay', 'overdueDaysCap', 'dueToday', 'upcoming', 'agePerDay', 'ageDaysCap', 'legalPriorityCap'];
+
+export const lawTaskOrderingWeightsSchema = {
+  type: 'object', additionalProperties: false,
+  required: [...orderingScalars, 'taskPriority', 'expeditionPriority', 'legalPriorities'],
+  properties: {
+    ...Object.fromEntries(orderingScalars.map((key) => [key, weightSchema])),
+    taskPriority: weightMapSchema(EXPEDITION_PRIORITIES),
+    expeditionPriority: weightMapSchema(EXPEDITION_PRIORITIES),
+    legalPriorities: weightMapSchema(LAW_LEGAL_PRIORITY_CODES),
+  },
+};
+
+/** Starting values used until the unit's lead defines its own. Legal priorities weigh nothing until then. */
+export const defaultLawTaskOrderingWeights = () => ({
+  overdue: 1000, overduePerDay: 10, overdueDaysCap: 60, dueToday: 600, upcoming: 0,
+  taskPriority: { low: 0, medium: 50, high: 150, urgent: 300, critical: 500 },
+  expeditionPriority: { low: 0, medium: 25, high: 75, urgent: 150, critical: 250 },
+  agePerDay: 1, ageDaysCap: 180, legalPriorityCap: 600,
+  legalPriorities: Object.fromEntries(LAW_LEGAL_PRIORITY_CODES.map((code) => [code, 0])),
+});

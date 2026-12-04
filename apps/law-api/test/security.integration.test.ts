@@ -5,6 +5,7 @@ import { AuthorizationDeniedError, AuthorizationService, WorkItemNotFoundError }
 import { createLawDatabase } from '../src/database.js';
 import { ProcessNotFoundError, ProcessService } from '../src/processes.js';
 import { MysqlLawProfileStore } from '../src/tenancy.js';
+import { OrderingWeightsService } from '../src/ordering.js';
 import { ListingWorkspaceNotFoundError, WorkListingService } from '../src/work-listing.js';
 import {
   InvalidDefaultAssigneeError, TaskCatalogAlreadyInitializedError, TaskCatalogService, TaskTypeNotFoundError,
@@ -25,6 +26,11 @@ const sessionFor = (subject: string, unitId = 'synthetic-unit'): LawSession => (
   mfaMethods: ['totp'],
   tenant: { organizationId: 'synthetic-org', unitId },
 });
+
+const syntheticCnj = (sequence: string) => {
+  const check = String(98n - (BigInt(`${sequence}2026805000100`) % 97n)).padStart(2, '0');
+  return `${sequence}-${check}.2026.8.05.0001`;
+};
 
 integration('isolated MySQL security regression checks', () => {
   let pool: Pool;
@@ -362,10 +368,6 @@ integration('isolated MySQL security regression checks', () => {
     const lead = sessionFor('lead-synthetic');
     const admin = sessionFor('admin-synthetic');
     const processes = new ProcessService(pool);
-    const syntheticCnj = (sequence: string) => {
-      const check = String(98n - (BigInt(`${sequence}2026805000100`) % 97n)).padStart(2, '0');
-      return `${sequence}-${check}.2026.8.05.0001`;
-    };
     const [openCnj, reservedCnj, secretCnj] = ['9000001', '9000002', '9000003'].map(syntheticCnj) as [string, string, string];
     for (const [cnj, level] of [[openCnj, 0], [reservedCnj, 1], [secretCnj, 3]] as const) {
       await processes.createOrReuse(server, 'server', {
@@ -395,17 +397,19 @@ integration('isolated MySQL security regression checks', () => {
 
     const forServer = await listing.listTasks(server, 'server', spaceId, {});
     expect(forServer.total).toBe(4);
-    expect(forServer.items[0]).toMatchObject({ title: 'Avulsa reservada', expeditionId: null, confidentialityLevel: 1 });
+    // Groups follow their highest score: the overdue ones come before the standalone task due in the future.
+    expect(forServer.items.map((item) => item.title)).toEqual(['Aberta vencida', 'Aberta futura 100%', 'Sigilosa vencida', 'Avulsa reservada']);
+    expect(forServer.items[3]).toMatchObject({ expeditionId: null, confidentialityLevel: 1 });
     expect(forServer.quickCounts).toEqual({ mine: 3, overdue: 2, dueToday: 0 });
 
     const forLead = await listing.listTasks(lead, 'lead', spaceId, {});
-    expect(forLead.items.map((item) => item.title)).toEqual(['Avulsa reservada', 'Aberta vencida', 'Aberta futura 100%']);
+    expect(forLead.items.map((item) => item.title)).toEqual(['Aberta vencida', 'Aberta futura 100%', 'Avulsa reservada']);
     expect(forLead).toMatchObject({ total: 3, visibleTotal: 3, quickCounts: { mine: 1, overdue: 1, dueToday: 0 } });
     expect(forLead.groups).toMatchObject([
-      { expeditionId: null, total: 1, overdue: 0 },
       { expeditionId: open.id, title: 'Determinação aberta', total: 2, overdue: 1, progress: 0 },
+      { expeditionId: null, total: 1, overdue: 0 },
     ]);
-    expect(forLead.items[1]).toMatchObject({
+    expect(forLead.items[0]).toMatchObject({
       cnj: openCnj, priority: 'high', legalPriorities: ['elderly'], dueStatus: 'overdue',
       stage: { code: 'pending' }, nextStages: [{ code: 'in_progress' }, { code: 'completed' }, { code: 'cancelled' }],
     });
@@ -425,8 +429,8 @@ integration('isolated MySQL security regression checks', () => {
     expect((await listing.listTasks(lead, 'lead', spaceId, { q: '_' })).total).toBe(0);
 
     const secondPage = await listing.listTasks(lead, 'lead', spaceId, { page: 2, pageSize: 2 });
-    expect(secondPage.items.map((item) => item.title)).toEqual(['Aberta futura 100%']);
-    expect(secondPage.groups).toMatchObject([{ expeditionId: open.id, total: 2, overdue: 1 }]);
+    expect(secondPage.items.map((item) => item.title)).toEqual(['Avulsa reservada']);
+    expect(secondPage.groups).toMatchObject([{ expeditionId: null, total: 1, overdue: 0 }]);
 
     await expeditions.transitionTask(server, 'server', spaceId, open.tasks.find((task) => task.title === 'Aberta vencida')!.id, 'completed');
     const filtered = await listing.listTasks(lead, 'lead', spaceId, { stage: 'pending', priority: 'high' });
@@ -440,6 +444,70 @@ integration('isolated MySQL security regression checks', () => {
     // Named members come first, in name order; an earlier check named the server profile.
     expect((await listing.listMembers(lead, spaceId)).map((member) => member.subject))
       .toEqual(['lead-synthetic', 'server-synthetic', 'admin-synthetic']);
+  });
+
+  it('orders by the weights of the unit, caps legal priorities and breaks ties by creation', async () => {
+    const spaceId = 'task-ordering-synthetic';
+    await pool.execute(`INSERT INTO law_work_spaces (organization_id, unit_id, space_id, code, name, status)
+      VALUES (?, ?, ?, ?, ?, 'active')`, ['synthetic-org', 'synthetic-unit', spaceId, 'task-ordering', 'Task Ordering']);
+    const lead = sessionFor('lead-synthetic');
+    const processes = new ProcessService(pool);
+    const expeditions = new ExpeditionService(pool);
+    await expeditions.initializeCatalog(lead, spaceId);
+    const cases = [
+      ['Sem prioridade', '9100001', []],
+      ['Uma prioridade', '9100002', ['elderly']],
+      ['Várias prioridades', '9100003', ['elderly', 'detained_defendant']],
+      ['Acima do teto', '9100004', ['child_or_adolescent', 'person_with_disability', 'elderly', 'detained_defendant', 'domestic_violence']],
+      ['Sem prioridade, mais nova', '9100005', []],
+    ] as const;
+    for (const [title, sequence, legalPriorities] of cases) {
+      const cnj = syntheticCnj(sequence);
+      await processes.createOrReuse(lead, 'lead', { cnj, defendantName: 'Réu sintético da ordenação', confidentialityLevel: 0, legalPriorities: [...legalPriorities] });
+      await expeditions.createStandaloneTask(lead, 'lead', spaceId, {
+        processCnj: cnj, title, assigneeSubject: 'server-synthetic', dueAt: '2099-01-10T12:00:00.000Z',
+      });
+    }
+    const weights = new OrderingWeightsService(pool);
+    const none = { low: 0, medium: 0, high: 0, urgent: 0, critical: 0 };
+    const configured = {
+      overdue: 1000, overduePerDay: 10, overdueDaysCap: 60, dueToday: 600, upcoming: 5,
+      taskPriority: { ...none, medium: 7 }, expeditionPriority: none, agePerDay: 1, ageDaysCap: 180, legalPriorityCap: 350,
+      legalPriorities: { child_or_adolescent: 100, person_with_disability: 100, elderly: 100, detained_defendant: 200, domestic_violence: 100 },
+    };
+    await weights.save(lead, configured);
+    expect(await weights.read(lead)).toEqual(configured);
+    expect((await weights.read(sessionFor('lead-synthetic', 'other-unit'))).legalPriorityCap).not.toBe(350);
+
+    const listed = await new WorkListingService(pool).listTasks(lead, 'lead', spaceId, {});
+    expect(listed.items.map((item) => [item.title, item.ranking.score])).toEqual([
+      ['Acima do teto', 362], ['Várias prioridades', 312], ['Uma prioridade', 112],
+      ['Sem prioridade', 12], ['Sem prioridade, mais nova', 12],
+    ]);
+    expect(listed.items[0]?.ranking.criteria).toEqual([
+      { code: 'upcoming', points: 5 },
+      { code: 'legal_priorities', points: 350, uncappedPoints: 600, cap: 350 },
+      { code: 'task_priority', points: 7, level: 'medium' },
+    ]);
+    expect(listed.items[3]?.ranking.criteria.map((criterion) => criterion.code)).toEqual(['upcoming', 'task_priority']);
+
+    // Calendar days, both overdue and since creation, are counted by the database in the unit's time zone.
+    const overdueId = listed.items[3]!.id;
+    await pool.execute(`UPDATE law_work_items SET due_at = ?, created_at = ? WHERE organization_id = ? AND unit_id = ? AND work_item_id = ?`,
+      [new Date('2026-12-01T12:00:00.000Z'), new Date('2026-11-28T12:00:00.000Z'), 'synthetic-org', 'synthetic-unit', overdueId]);
+    const later = await new WorkListingService(pool, () => new Date('2026-12-04T12:00:00.000Z')).listTasks(lead, 'lead', spaceId, {});
+    expect(later.items[0]?.ranking).toEqual({
+      score: 1043,
+      criteria: [
+        { code: 'overdue', points: 1030, days: 3 },
+        { code: 'task_priority', points: 7, level: 'medium' },
+        { code: 'age', points: 6, days: 6 },
+      ],
+    });
+
+    const [events] = await pool.execute<Array<RowDataPacket & { actor_subject: string }>>(`SELECT actor_subject FROM law_audit_events
+      WHERE organization_id = ? AND unit_id = ? AND action_code = 'work.ordering_weights.changed'`, ['synthetic-org', 'synthetic-unit']);
+    expect(events.map((event) => event.actor_subject)).toEqual(['lead-synthetic']);
   });
 
   it('keeps task list preferences per user and unit', async () => {

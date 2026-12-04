@@ -389,6 +389,44 @@ export interface LawTaskListRow {
   legalPriorities: readonly LawLegalPriorityCode[];
   confidentialityLevel: WorkItemConfidentialityLevel;
   updatedAt: string;
+  ranking: LawTaskRanking;
+}
+
+export type LawTaskRankingCriterionCode =
+  | 'overdue' | 'due_today' | 'upcoming' | 'legal_priorities' | 'task_priority' | 'expedition_priority' | 'age';
+
+export interface LawTaskRankingCriterion {
+  code: LawTaskRankingCriterionCode;
+  points: number;
+  /** Calendar days overdue, or since the task was created. */
+  days?: number;
+  /** Priority behind the task or expedition criterion. */
+  level?: ExpeditionPriority;
+  /** Sum of the legal priority weights before the ceiling, present with the ceiling itself. */
+  uncappedPoints?: number;
+  cap?: number;
+}
+
+export interface LawTaskRanking {
+  /** Sum of the criteria points. Closed tasks score zero. */
+  score: number;
+  /** Only criteria that added or were limited to points. */
+  criteria: readonly LawTaskRankingCriterion[];
+}
+
+export interface LawTaskOrderingWeights {
+  overdue: number;
+  overduePerDay: number;
+  overdueDaysCap: number;
+  dueToday: number;
+  upcoming: number;
+  taskPriority: Record<ExpeditionPriority, number>;
+  expeditionPriority: Record<ExpeditionPriority, number>;
+  agePerDay: number;
+  ageDaysCap: number;
+  /** Ceiling of the summed legal priority weights of a process. */
+  legalPriorityCap: number;
+  legalPriorities: Record<LawLegalPriorityCode, number>;
 }
 
 export interface LawTaskListGroup {
@@ -433,3 +471,7 @@ export declare const lawTaskListQuerySchema: Record<string, unknown>;
 export declare const lawTaskListPreferencesSchema: Record<string, unknown>;
 export declare function defaultLawTaskListPreferences(): LawTaskListPreferences;
 export declare function isLawTaskListPreferences(value: unknown): value is LawTaskListPreferences;
+
+export declare const LAW_ORDERING_WEIGHT_MAX: number;
+export declare const lawTaskOrderingWeightsSchema: Record<string, unknown>;
+export declare function defaultLawTaskOrderingWeights(): LawTaskOrderingWeights;
