@@ -375,6 +375,16 @@ export const isWorkItemCustomFieldValue = (value) => {
   }
 };
 
+export const lawExpeditionTaskAdditionSchema = deepFreeze({
+  type: 'object', additionalProperties: false, required: ['title', 'dueInDays'],
+  properties: {
+    title: { type: 'string', minLength: 1, maxLength: 500 },
+    dueInDays: { type: 'integer', minimum: 0, maximum: 3650 },
+    assigneeSubject: { type: 'string', minLength: 1, maxLength: 255 },
+    allocation: { type: 'string', enum: ['rule', 'lottery', 'self_claim'] },
+  },
+});
+
 export const lawCancellationSchema = deepFreeze({
   type: 'object', additionalProperties: false, required: ['reason'],
   properties: { reason: { type: 'string', minLength: 3, maxLength: 500 } },

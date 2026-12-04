@@ -168,6 +168,8 @@ function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps)
 
   const rows = list?.items ?? [];
   const stages = catalog?.workflow?.stages ?? [];
+  // Who can assign waits for the list of people, so the manual choice is not missing by accident.
+  const adding = allowed('work.create') && (!canAssign || members) ? { members: canAssign ? members : null } : undefined;
   const selected = rows.filter((row) => choices.selection[row.id]);
   const filtering = hasFilters(filters);
   const isOpen = (group: LawTaskListGroup) => choices.groups[groupKey(group.expeditionId)]
@@ -201,7 +203,7 @@ function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps)
       <div className="tasks-panel">
         {views}
         <ExpeditionList spaceId={spaceId} stages={stages} density={preferences.density}
-          canChange={allowed('work.update')} canCancel={canAssign} />
+          canChange={allowed('work.update')} canCancel={canAssign} adding={adding} />
       </div>
     );
   }
@@ -307,11 +309,12 @@ function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps)
 
       {opened && 'task' in opened && (
         <TaskDetailPanel spaceId={spaceId} task={rows.find((row) => row.id === opened.task.id) ?? opened.task} stages={stages}
-          members={canAssign ? members : null} canChange={allowed('work.update')} onChanged={reload} onClose={() => setOpened(null)} />
+          members={canAssign ? members : null} canChange={allowed('work.update')} canReadProcess={allowed('process.read')}
+          onChanged={reload} onClose={() => setOpened(null)} />
       )}
       {opened && 'expeditionId' in opened && (
         <ExpeditionPanel spaceId={spaceId} expeditionId={opened.expeditionId} stages={stages} canChange={allowed('work.update')}
-          canCancel={canAssign} onChanged={reload} onClose={() => setOpened(null)} />
+          canCancel={canAssign} adding={adding} onChanged={reload} onClose={() => setOpened(null)} />
       )}
 
       {(running || (!pending && selected.length > 0)) && (canAssign || allowed('work.update')) && (

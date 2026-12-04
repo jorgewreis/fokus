@@ -630,6 +630,14 @@ export interface LawAuditRecordDetail extends LawAuditRecord {
   }[];
 }
 
+export interface LawExpeditionTaskAddition {
+  title: string;
+  /** Calendar days counted from the addition. */
+  dueInDays: number;
+  assigneeSubject?: string;
+  allocation?: LawAllocationCreationMode;
+}
+export declare const lawExpeditionTaskAdditionSchema: Readonly<Record<string, unknown>>;
 export interface LawCancellation { reason: string }
 export interface LawWorkTaskUpdate { title?: string; dueAt?: string }
 export interface LawExpeditionUpdate {

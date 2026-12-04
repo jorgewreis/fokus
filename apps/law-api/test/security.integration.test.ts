@@ -916,11 +916,18 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     await expect(expeditions.updateTask(sessionFor('server-synthetic', 'other-unit'), 'server', spaceId, taskId('Aberta'), { title: 'Alheia' }))
       .rejects.toBeInstanceOf(ExpeditionItemNotFoundError);
 
+    const added = await expeditions.addTask(lead, 'lead', spaceId, expedition.id, { title: 'Incluída depois', dueInDays: 5, allocation: 'self_claim' });
+    expect((await expeditions.get(lead, 'lead', spaceId, expedition.id))!.tasks.find((item) => item.id === added.id))
+      .toMatchObject({ title: 'Incluída depois', stage: 'pending', assigneeSubject: null });
+    await expect(expeditions.addTask(sessionFor('server-synthetic', 'other-unit'), 'server', spaceId, expedition.id,
+      { title: 'Alheia', dueInDays: 1, allocation: 'self_claim' })).rejects.toBeInstanceOf(ExpeditionItemNotFoundError);
     await expeditions.cancel(lead, 'lead', spaceId, expedition.id, 'Determinação revogada', true);
+    await expect(expeditions.addTask(lead, 'lead', spaceId, expedition.id, { title: 'Tardia', dueInDays: 1, allocation: 'self_claim' }))
+      .rejects.toBeInstanceOf(ExpeditionClosedError);
     const after = (await expeditions.get(lead, 'lead', spaceId, expedition.id))!;
     expect(after).toMatchObject({ stage: 'cancelled', priority: 'high', determination: { title: 'Determinação corrigida', stage: 'cancelled' } });
     expect(after.tasks.map((item) => [item.title, item.stage]).sort())
-      .toEqual([['Aberta revisada', 'cancelled'], ['Feita', 'completed'], ['Outra aberta', 'cancelled']]);
+      .toEqual([['Aberta revisada', 'cancelled'], ['Feita', 'completed'], ['Incluída depois', 'cancelled'], ['Outra aberta', 'cancelled']]);
     expect((await expeditions.taskStageHistory(lead, 'lead', spaceId, taskId('Aberta')))!.at(-1))
       .toMatchObject({ toStage: 'cancelled', reason: 'Determinação revogada' });
     await expect(expeditions.updateExpedition(lead, 'lead', spaceId, expedition.id, { origin: 'Ofício' })).rejects.toBeInstanceOf(ExpeditionClosedError);
