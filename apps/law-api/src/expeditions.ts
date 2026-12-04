@@ -380,6 +380,8 @@ export class ExpeditionService {
     if (input.templateVersion !== undefined && input.templateVersion !== template.currentVersion) throw new ExpeditionTemplateChangedError();
     if (!version || [input.assigneeSubjects, input.allocationModes, input.dueInDays]
       .some((entries) => entries && entries.length !== version.tasks.length)) throw new TypeError('Invalid template assignments.');
+    // Task snapshots take the same range as template tasks.
+    if (input.dueInDays?.some((days) => !Number.isInteger(days) || days < 1 || days > 3650)) throw new TypeError('Invalid adjusted days.');
     // The adjusted days belong to this expedition; the template version keeps its own.
     const planned = version.tasks.map((task, index) => ({ ...task, dueInDays: input.dueInDays?.[index] ?? task.dueInDays }));
     const start = new Date(input.startAt);
@@ -923,7 +925,7 @@ export function registerExpeditionRoutes(app: FastifyInstance, pool: Pool): void
         priority: { type: 'string', enum: ['low', 'medium', 'high', 'urgent', 'critical'] },
         determinationTitle: { type: 'string', minLength: 1, maxLength: 500 }, templateId: { type: 'string', format: 'uuid' },
         startAt: { type: 'string', format: 'date-time' }, templateVersion: { type: 'integer', minimum: 1 },
-        dueInDays: { type: 'array', minItems: 1, maxItems: 100, items: { type: 'integer', minimum: 0, maximum: 3650 } },
+        dueInDays: { type: 'array', minItems: 1, maxItems: 100, items: { type: 'integer', minimum: 1, maximum: 3650 } },
         assigneeSubjects: { type: 'array', minItems: 1, maxItems: 100,
           items: { type: ['string', 'null'], minLength: 1, maxLength: 255 } },
         allocationModes: { type: 'array', minItems: 1, maxItems: 100,

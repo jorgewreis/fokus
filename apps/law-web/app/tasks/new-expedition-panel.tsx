@@ -47,6 +47,9 @@ const currentTasks = (template: LawExpeditionTemplate | undefined) =>
 const linesOf = (template: LawExpeditionTemplate | undefined): Line[] =>
   currentTasks(template).map((task) => ({ title: task.title, days: String(task.dueInDays), allocation: 'rule' }));
 
+/** A task of an expedition takes at least one day, as in the template. */
+const taskDays = (value: string): number | null => parseDays(value) || null;
+
 function validate(fields: Fields): Errors {
   const errors: Errors = {};
   if (!fields.cnj.trim()) errors.cnj = 'Informe o número do processo.';
@@ -54,7 +57,7 @@ function validate(fields: Fields): Errors {
   if (!fields.determinationTitle.trim()) errors.determinationTitle = 'Informe a determinação.';
   if (!fields.templateId) errors.templateId = 'Escolha o modelo.';
   if (!fields.startDate) errors.startDate = 'Informe a data de início.';
-  if (fields.lines.some((line) => parseDays(line.days) === null)) errors.tasks = 'Os dias de cada tarefa são um número inteiro, zero ou maior.';
+  if (fields.lines.some((line) => taskDays(line.days) === null)) errors.tasks = 'Os dias de cada tarefa são um número inteiro, um ou maior.';
   return errors;
 }
 
@@ -119,7 +122,7 @@ export function NewExpeditionPanel({ spaceId, members, canReadProcess, onCreated
       templateId: template.id,
       templateVersion: template.currentVersion,
       startAt: startInstant(fields.startDate).toISOString(),
-      dueInDays: fields.lines.map((line) => parseDays(line.days)!),
+      dueInDays: fields.lines.map((line) => taskDays(line.days)!),
       assigneeSubjects: fields.lines.map((line) => (line.allocation.startsWith(PERSON) ? line.allocation.slice(PERSON.length) : null)),
       allocationModes: fields.lines.map((line) => (line.allocation.startsWith(PERSON) ? null : line.allocation as LawAllocationCreationMode)),
     };
@@ -193,13 +196,13 @@ export function NewExpeditionPanel({ spaceId, members, canReadProcess, onCreated
         {fields.lines.length > 0 && (
           <ol className="panel-tasks" aria-label="Tarefas do modelo">
             {fields.lines.map((line, index) => {
-              const forecast = fields.startDate ? forecastLabel(startInstant(fields.startDate), line.days) : null;
+              const forecast = fields.startDate && taskDays(line.days) ? forecastLabel(startInstant(fields.startDate), line.days) : null;
               return (
                 <li key={index}>
                   <strong>{line.title}</strong>
                   <label>Dias
                     <input value={line.days} inputMode="numeric" maxLength={4} aria-label={`Dias de ${line.title}`}
-                      aria-invalid={parseDays(line.days) === null} onChange={(event) => changeLine(index, { days: event.target.value })} />
+                      aria-invalid={taskDays(line.days) === null} onChange={(event) => changeLine(index, { days: event.target.value })} />
                   </label>
                   <label>Alocação
                     <select value={line.allocation} aria-label={`Alocação de ${line.title}`} onChange={(event) => changeLine(index, { allocation: event.target.value })}>

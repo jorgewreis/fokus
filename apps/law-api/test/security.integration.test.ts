@@ -719,6 +719,7 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
 
     await expect(expeditions.createFromTemplate(lead, 'lead', spaceId, { ...input, templateVersion: 2 }))
       .rejects.toBeInstanceOf(ExpeditionTemplateChangedError);
+    await expect(expeditions.createFromTemplate(lead, 'lead', spaceId, { ...input, dueInDays: [0] })).rejects.toBeInstanceOf(TypeError);
     const created = await expeditions.createFromTemplate(lead, 'lead', spaceId, { ...input, templateVersion: 1, dueInDays: [30] });
     expect(created.tasks[0]).toMatchObject({ dueAt: '2099-01-31T15:00:00.000Z', assigneeSubject: null });
     const [snapshots] = await pool.execute<RowDataPacket[]>(`SELECT due_in_days AS days, template_version_number AS version
