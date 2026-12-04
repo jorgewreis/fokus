@@ -8,7 +8,7 @@ const cors = {
   'access-control-allow-credentials': 'true',
 };
 
-export type Reply = { status: number; body?: unknown };
+export type Reply = { status: number; body?: unknown; hold?: Promise<void> };
 export type Replies = Record<string, Reply | ((url: URL, body: unknown) => Reply)>;
 export type Call = { key: string; query: string; csrf: string | undefined; body: unknown };
 
@@ -82,6 +82,7 @@ export async function mockApi(page: Page, replies: Replies): Promise<Call[]> {
     calls.push({ key, query: url.search, csrf: request.headers()['x-csrf-token'], body: sent });
     const entry = replies[key] ?? { status: 404, body: { error: 'not_found' } };
     const reply = typeof entry === 'function' ? entry(url, sent) : entry;
+    await reply.hold;
     await route.fulfill({ status: reply.status, headers: cors, contentType: 'application/json', body: reply.body === undefined ? '' : JSON.stringify(reply.body) });
   });
   return calls;

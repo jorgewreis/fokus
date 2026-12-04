@@ -14,7 +14,8 @@ testes Playwright.
   Ordem, visibilidade, densidade e tema são salvos por usuário na unidade.
 - Em lote há "Atribuir responsável" (`work.assign`) e "Mover de etapa" (`work.update`), com uma
   chamada por tarefa para manter a auditoria. As que falham continuam selecionadas e aparecem
-  no relatório com o motivo.
+  no relatório com o motivo. Enquanto um lote roda, seleção, filtros e paginação ficam
+  travados; as ações e a paginação também esperam a releitura da lista.
 - Ao voltar à aba, a consulta é refeita e as linhas novas ou com outro `updatedAt` são marcadas.
   Se a API recusar o acesso, as linhas anteriores são descartadas.
 

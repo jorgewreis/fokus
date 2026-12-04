@@ -160,3 +160,36 @@ test('applies the saved density and theme and lets the user switch them', async 
   await expect(page.getByRole('table')).toHaveClass(/task-table--comfortable/);
   await expect.poll(() => calls.filter((call) => call.key === 'PUT /me/view-preferences/tasks').at(-1)?.body).toMatchObject({ theme: 'light', density: 'comfortable' });
 });
+
+test('locks the selection and the query while a batch runs and until the rows are read again', async ({ page }) => {
+  let release = () => {};
+  let reads = 0;
+  const gate = () => new Promise<void>((resolve) => { release = resolve; });
+  const calls = await mockApi(page, {
+    ...signedIn,
+    'GET /workspaces/space/tasks': () => ({ status: 200, body: list, hold: ++reads === 2 ? gate() : undefined }),
+    'PATCH /work-items/loose/assignment': () => ({ status: 403, body: { error: 'unit_policy_denied' }, hold: gate() }),
+  });
+  await page.goto('/tasks');
+
+  const checkbox = page.getByRole('checkbox', { name: 'Selecionar Certidão avulsa' });
+  await checkbox.check({ force: true });
+  const bar = page.getByRole('region', { name: 'Ações em lote' });
+  await bar.getByLabel('Responsável pelas selecionadas').selectOption('server-synthetic');
+  await bar.getByRole('button', { name: 'Atribuir responsável' }).click();
+
+  await expect(bar).toContainText('Aplicando…');
+  await expect(checkbox).toBeDisabled();
+  await expect(page.getByRole('searchbox')).toBeDisabled();
+  await expect(bar.getByRole('button', { name: 'Limpar seleção' })).toBeDisabled();
+
+  await expect.poll(() => calls.some((call) => call.key === 'PATCH /work-items/loose/assignment')).toBe(true);
+  release();
+  // The failed task stays selected, but cannot be acted on again until the list is read.
+  await expect.poll(() => reads).toBe(2);
+  await expect(bar.getByRole('button', { name: 'Atribuir responsável' })).toBeDisabled();
+  release();
+  await expect(bar.getByRole('button', { name: 'Atribuir responsável' })).toBeEnabled();
+  await expect(page.getByRole('searchbox')).toBeEnabled();
+});
+

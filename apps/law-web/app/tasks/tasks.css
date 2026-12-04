@@ -4,6 +4,7 @@
 .tasks-heading h1 { margin: 0; font-size: 17px; font-weight: 600; }
 .tasks-heading p { margin: 0; color: var(--law-ink-soft); font-size: 12px; }
 .tasks-space { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; font-size: 12px; }
+.tasks-lock { min-width: 0; margin: 0; padding: 0; border: 0; }
 .tasks-panel { background: var(--law-surface); border: 1px solid var(--task-line); border-radius: 6px; }
 .tasks-toolbar, .tasks-filters, .task-bulk { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--task-line); }
 .tasks-filters[hidden] { display: none; }

@@ -41,23 +41,30 @@ export type BulkBarProps = {
   canMove: boolean;
   canConfirm: boolean;
   requiresConfirmation: boolean;
+  /** A batch in progress, owned by the list so that it outlives this bar. */
+  running: boolean;
+  /** True while the rows are being read again and their allowed moves may be stale. */
+  refreshing: boolean;
+  onRunningChange: (running: boolean) => void;
   onFinished: (report: BulkReport) => void;
   onClear: () => void;
 };
 
-export function BulkBar({ spaceId, rows, members, canMove, canConfirm, requiresConfirmation, onFinished, onClear }: BulkBarProps) {
+export function BulkBar({
+  spaceId, rows, members, canMove, canConfirm, requiresConfirmation, running, refreshing, onRunningChange, onFinished, onClear,
+}: BulkBarProps) {
   const [assignee, setAssignee] = useState('');
   const [stage, setStage] = useState('');
   const [confirm, setConfirm] = useState(requiresConfirmation);
-  const [running, setRunning] = useState(false);
+  const busy = running || refreshing;
 
   const stages = [...new Map(rows.flatMap((row) => row.nextStages.map((next) => [next.code, next.name] as const)))];
   const chosenStage = stages.some(([code]) => code === stage) ? stage : '';
 
   async function run(send: (row: LawTaskListRow) => Promise<string | null>) {
-    setRunning(true);
+    onRunningChange(true);
     const report = await applyEach(rows, send);
-    setRunning(false);
+    onRunningChange(false);
     onFinished(report);
   }
 
@@ -77,24 +84,25 @@ export function BulkBar({ spaceId, rows, members, canMove, canConfirm, requiresC
       <strong>{plural(rows.length, 'selecionada', 'selecionadas')}</strong>
       {members && (
         <div className="task-bulk__action">
-          <select aria-label="Responsável pelas selecionadas" value={assignee} onChange={(event) => setAssignee(event.target.value)} disabled={running}>
+          <select aria-label="Responsável pelas selecionadas" value={assignee} onChange={(event) => setAssignee(event.target.value)} disabled={busy}>
             <option value="">Escolher responsável…</option>
             {members.map((member) => <option key={member.subject} value={member.subject}>{personName(member)}</option>)}
           </select>
-          {canConfirm && <Checkbox label="Confirmar atribuição" isChecked={confirm} onChange={() => setConfirm((value) => !value)} isDisabled={running} />}
-          <Button onClick={assign} isDisabled={running || !assignee}>Atribuir responsável</Button>
+          {canConfirm && <Checkbox label="Confirmar atribuição" isChecked={confirm} onChange={() => setConfirm((value) => !value)} isDisabled={busy} />}
+          <Button onClick={assign} isDisabled={busy || !assignee}>Atribuir responsável</Button>
         </div>
       )}
       {canMove && (
         <div className="task-bulk__action">
-          <select aria-label="Nova etapa das selecionadas" value={chosenStage} onChange={(event) => setStage(event.target.value)} disabled={running || stages.length === 0}>
+          <select aria-label="Nova etapa das selecionadas" value={chosenStage} onChange={(event) => setStage(event.target.value)} disabled={busy || stages.length === 0}>
             <option value="">{stages.length ? 'Escolher etapa…' : 'Sem etapa seguinte'}</option>
             {stages.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
           </select>
-          <Button onClick={moveStage} isDisabled={running || !chosenStage}>Mover de etapa</Button>
+          <Button onClick={moveStage} isDisabled={busy || !chosenStage}>Mover de etapa</Button>
         </div>
       )}
-      <Button appearance="subtle" onClick={onClear} isDisabled={running}>Limpar seleção</Button>
+      <Button appearance="subtle" onClick={onClear} isDisabled={busy}>Limpar seleção</Button>
+      {running && <span role="status">Aplicando…</span>}
       <span className="task-bulk__note">Itens sigilosos fora do seu acesso não aparecem nesta seleção</span>
     </section>
   );

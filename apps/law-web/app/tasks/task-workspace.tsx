@@ -61,6 +61,7 @@ function Workspaces({ allowed }: { allowed: Allowed }) {
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [chosen, setChosen] = useState('');
+  const [running, setRunning] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -85,17 +86,25 @@ function Workspaces({ allowed }: { allowed: Allowed }) {
     <>
       {spaces.length > 1 && (
         <label className="tasks-space">Espaço de trabalho
-          <select value={space.id} onChange={(event) => setChosen(event.target.value)}>
+          <select value={space.id} disabled={running} onChange={(event) => setChosen(event.target.value)}>
             {spaces.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
           </select>
         </label>
       )}
-      <TaskList key={space.id} spaceId={space.id} allowed={allowed} />
+      <TaskList key={space.id} spaceId={space.id} allowed={allowed} running={running} onRunningChange={setRunning} />
     </>
   );
 }
 
-function TaskList({ spaceId, allowed }: { spaceId: string; allowed: Allowed }) {
+type TaskListProps = {
+  spaceId: string;
+  allowed: Allowed;
+  /** While a batch runs, nothing that changes the selection or the query is available. */
+  running: boolean;
+  onRunningChange: (running: boolean) => void;
+};
+
+function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps) {
   const { authorization } = useLawSession();
   const base = `/workspaces/${encodeURIComponent(spaceId)}`;
   const { preferences, loaded, problem, update } = useTaskPreferences();
@@ -107,20 +116,20 @@ function TaskList({ spaceId, allowed }: { spaceId: string; allowed: Allowed }) {
   const [members, setMembers] = useState<LawUnitMember[] | null>(null);
   const [report, setReport] = useState<BulkReport | null>(null);
   const query = taskQuery(filters, page, LAW_TASK_LIST_DEFAULT_PAGE_SIZE);
-  const { list, error, changed, pending, reload } = useTaskList(`${base}/tasks?${query}`);
+  const { list, error, changed, pending, refreshing, reload } = useTaskList(`${base}/tasks?${query}`);
   // Selection and opened groups belong to one query: a new filter or page starts clean.
   const [stored, setStored] = useState<Choices>({ query, selection: {}, groups: {} });
   const choices = stored.query === query ? stored : { query, selection: {}, groups: {} };
   const canAssign = allowed('work.assign');
 
   useEffect(() => {
-    if (search === filters.q) return;
+    if (running || search === filters.q) return;
     const timer = window.setTimeout(() => {
       setFilters((value) => ({ ...value, q: search }));
       setPage(1);
     }, SEARCH_DELAY_MS);
     return () => window.clearTimeout(timer);
-  }, [search, filters.q]);
+  }, [running, search, filters.q]);
 
   useEffect(() => {
     let active = true;
@@ -161,6 +170,7 @@ function TaskList({ spaceId, allowed }: { spaceId: string; allowed: Allowed }) {
 
   return (
     <div className="tasks-panel">
+      <fieldset className="tasks-lock" disabled={running}>
       <div className="tasks-toolbar">
         <input type="search" aria-label="Buscar por número CNJ, título ou responsável" placeholder="Buscar por CNJ, título ou responsável"
           maxLength={100} value={search} onChange={(event) => setSearch(event.target.value)} />
@@ -213,7 +223,7 @@ function TaskList({ spaceId, allowed }: { spaceId: string; allowed: Allowed }) {
         </EmptyState>
       )}
       {list && rows.length > 0 && (
-        <div aria-busy={pending}>
+        <fieldset className="tasks-lock" disabled={running} aria-busy={pending || refreshing}>
           <TaskTable
             rows={rows}
             groups={list.groups}
@@ -224,11 +234,13 @@ function TaskList({ spaceId, allowed }: { spaceId: string; allowed: Allowed }) {
             isOpen={isOpen}
             onToggle={(group) => setStored({ ...choices, groups: { ...choices.groups, [groupKey(group.expeditionId)]: !isOpen(group) } })}
           />
-        </div>
+        </fieldset>
       )}
       <p className="visually-hidden" role="status">{changed.size > 0 ? plural(changed.size, 'tarefa alterada desde a última leitura', 'tarefas alteradas desde a última leitura') : ''}</p>
 
-      {!pending && selected.length > 0 && (canAssign || allowed('work.update')) && (
+      </fieldset>
+
+      {(running || (!pending && selected.length > 0)) && (canAssign || allowed('work.update')) && (
         <BulkBar
           spaceId={spaceId}
           rows={selected}
@@ -236,6 +248,9 @@ function TaskList({ spaceId, allowed }: { spaceId: string; allowed: Allowed }) {
           canMove={allowed('work.update')}
           canConfirm={allowed('work.confirm_assignment')}
           requiresConfirmation={Boolean(authorization?.policies.assignments_require_confirmation)}
+          running={running}
+          refreshing={refreshing}
+          onRunningChange={onRunningChange}
           onClear={() => setStored({ ...choices, selection: {} })}
           onFinished={(result) => {
             setReport(result);
@@ -250,9 +265,9 @@ function TaskList({ spaceId, allowed }: { spaceId: string; allowed: Allowed }) {
         <footer className="tasks-footer">
           <span>Exibindo {list.items.length} de {plural(list.total, 'tarefa', 'tarefas')} · {list.pageSize} por página</span>
           <nav aria-label="Paginação">
-            <Button appearance="subtle" isDisabled={page <= 1 || pending} onClick={() => setPage(page - 1)}>Anterior</Button>
+            <Button appearance="subtle" isDisabled={running || refreshing || pending || page <= 1} onClick={() => setPage(page - 1)}>Anterior</Button>
             <span>Página {page} de {lastPage}</span>
-            <Button appearance="subtle" isDisabled={page >= lastPage || pending} onClick={() => setPage(page + 1)}>Próxima</Button>
+            <Button appearance="subtle" isDisabled={running || refreshing || pending || page >= lastPage} onClick={() => setPage(page + 1)}>Próxima</Button>
           </nav>
         </footer>
       )}

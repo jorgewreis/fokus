@@ -7,29 +7,32 @@ import { LawApiError, lawGet } from '../../lib/law-api';
 type Loaded = {
   /** Path of the list or failure being shown; differs from the requested one while a new query loads. */
   path: string | null;
+  /** Reload that produced it, to tell a refresh of the same query still in flight. */
+  version: number;
   list: LawTaskList | null;
   error: 'forbidden' | 'failed' | null;
   /** Rows that are new or have another `updatedAt` since the previous load of the same query. */
   changed: ReadonlySet<string>;
 };
 
-const initial: Loaded = { path: null, list: null, error: null, changed: new Set() };
+const initial: Loaded = { path: null, version: 0, list: null, error: null, changed: new Set() };
 
 function changedRows(previous: LawTaskList, next: LawTaskList): Set<string> {
   const stamps = new Map(previous.items.map((row) => [row.id, row.updatedAt]));
   return new Set(next.items.filter((row) => stamps.get(row.id) !== row.updatedAt).map((row) => row.id));
 }
 
-function loadedList(current: Loaded, path: string, list: LawTaskList): Loaded {
+function loadedList(current: Loaded, path: string, version: number, list: LawTaskList): Loaded {
   const changed = current.path === path && current.list ? changedRows(current.list, list) : new Set<string>();
-  return { path, list, error: null, changed };
+  return { path, version, list, error: null, changed };
 }
 
-function failedList(current: Loaded, path: string, error: unknown): Loaded {
+function failedList(current: Loaded, path: string, version: number, error: unknown): Loaded {
   const forbidden = error instanceof LawApiError && error.status === 403;
   const sameQuery = current.path === path;
   return {
     path,
+    version,
     // Old rows are kept only for a failed refresh of the same query, never after access is refused.
     list: !forbidden && sameQuery ? current.list : null,
     error: forbidden ? 'forbidden' : 'failed',
@@ -46,8 +49,8 @@ export function useTaskList(path: string) {
   useEffect(() => {
     let active = true;
     lawGet<LawTaskList>(path).then(
-      (list) => { if (active) setState((current) => loadedList(current, path, list)); },
-      (error: unknown) => { if (active) setState((current) => failedList(current, path, error)); },
+      (list) => { if (active) setState((current) => loadedList(current, path, version, list)); },
+      (error: unknown) => { if (active) setState((current) => failedList(current, path, version, error)); },
     );
     return () => { active = false; };
   }, [path, version]);
@@ -58,5 +61,7 @@ export function useTaskList(path: string) {
     return () => document.removeEventListener('visibilitychange', refresh);
   }, [reload]);
 
-  return { ...state, pending: state.path !== path, reload };
+  const pending = state.path !== path;
+  // `pending`: the rows shown belong to another query. `refreshing`: same query, newer data on the way.
+  return { list: state.list, error: state.error, changed: state.changed, pending, refreshing: !pending && state.version !== version, reload };
 }
