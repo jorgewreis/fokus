@@ -18,6 +18,8 @@ services:
       interval: 3s
       timeout: 3s
       retries: 30
+      # First-run initialization can be slow on Docker Desktop; success still ends the wait at once.
+      start_period: 240s
     init: true
     security_opt:
       - no-new-privileges:true
