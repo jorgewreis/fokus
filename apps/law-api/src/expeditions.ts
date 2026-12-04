@@ -37,6 +37,8 @@ import { isValidCnjNumber } from '@fokus/contracts';
 import {
   requestSignature, SignatureSignerMissingError, SignatureSystemMissingError, SignerNotFoundError, SignerWithoutAccessError,
   withdrawSignature,
+  assertStillSigner,
+  SignerNoLongerEligibleError,
 } from './signatures.js';
 
 type CorrectableRow = RowDataPacket & {
@@ -805,6 +807,7 @@ export class ExpeditionService {
     const workItemId = requests[0]?.workItemId;
     if (!workItemId) throw new SignatureNotFoundError();
     await this.correcting(session, role, spaceId, workItemId, async (connection, item) => {
+      await assertStillSigner(connection, session);
       // Read again now that the task is locked: it may have been returned meanwhile.
       const [pending] = await connection.execute<Array<RowDataPacket & { systemName: string }>>(`SELECT system_name AS systemName
         FROM law_signature_requests WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND signature_id = ?
@@ -1346,6 +1349,7 @@ export function registerExpeditionRoutes(app: FastifyInstance, pool: Pool): void
         return reply.code(404).send({ error: 'signature_not_found' });
       }
       if (error instanceof SignatureClosedError) return reply.code(409).send({ error: 'signature_closed' });
+      if (error instanceof SignerNoLongerEligibleError) return reply.code(403).send({ error: 'signer_not_eligible' });
       throw error;
     }
   });

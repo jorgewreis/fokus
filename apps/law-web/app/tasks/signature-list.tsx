@@ -12,6 +12,7 @@ const day = new Intl.DateTimeFormat('pt-BR', { timeZone: TIME_ZONE, dateStyle: '
 
 const failures: Record<string, string> = {
   signature_closed: 'a pendência já não está aberta',
+  signer_not_eligible: 'só uma magistrada ativa da unidade conclui a assinatura',
   signature_not_found: 'a pendência não foi encontrada',
   permission_denied: 'seu perfil não permite esta ação',
   invalid_signer: 'quem foi indicado não é magistrada ativa da unidade',

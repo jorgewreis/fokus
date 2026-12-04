@@ -15,7 +15,7 @@ import {
   WorkSpaceNotFoundError,
 } from '../src/task-catalog.js';
 import { ExpeditionAssigneeNotFoundError, ExpeditionInvalidStateError, ExpeditionItemNotFoundError, ExpeditionService, ExpeditionTemplateChangedError, ExpeditionTemplateInUseError, CancellationReasonRequiredError, ExpeditionChangeNotAllowedError, ExpeditionClosedError, SignatureRequiredError, SignatureNotFoundError, SignatureClosedError } from '../src/expeditions.js';
-import { SignatureService, SignatureSignerMissingError, SignatureSystemMissingError, SignerNotFoundError, SignerWithoutAccessError } from '../src/signatures.js';
+import { SignatureService, SignatureSignerMissingError, SignatureSystemMissingError, SignerNoLongerEligibleError, SignerNotFoundError, SignerWithoutAccessError } from '../src/signatures.js';
 
 const integration = process.env.LAW_MYSQL_INTEGRATION === '1' ? describe : describe.skip;
 // Scenarios that build whole workspaces take longer than the default limit on a loaded machine.
@@ -1004,6 +1004,11 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     await request(taskId, { systemName: 'Outro sistema sintético' });
     const [second] = await signatures.pending(judge, 'judge', spaceId);
     expect(second).toMatchObject({ systemName: 'Outro sistema sintético' });
+    const setRole = (role: string) => pool.execute(`UPDATE law_user_unit_roles SET role_code = ?
+      WHERE organization_id = 'synthetic-org' AND unit_id = 'synthetic-unit' AND subject = ?`, [role, judge.subject]);
+    await setRole('lead');
+    await expect(expeditions.completeSignature(judge, 'lead', spaceId, second!.id)).rejects.toBeInstanceOf(SignerNoLongerEligibleError);
+    await setRole('judge');
     await expeditions.completeSignature(judge, 'judge', spaceId, second!.id);
     expect(await expeditions.get(server, 'server', spaceId, open.id)).toMatchObject({ stage: 'completed', tasks: [{ stage: 'completed' }] });
     await expect(expeditions.completeSignature(judge, 'judge', spaceId, second!.id)).rejects.toBeInstanceOf(SignatureClosedError);

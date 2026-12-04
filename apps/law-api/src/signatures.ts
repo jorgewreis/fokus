@@ -23,12 +23,24 @@ export class SignerNotFoundError extends Error {}
 export class SignatureSignerMissingError extends Error {}
 export class SignatureSystemMissingError extends Error {}
 export class SignerWithoutAccessError extends Error {}
+export class SignerNoLongerEligibleError extends Error {}
 
 type Querier = Pool | PoolConnection;
 type SignerRow = RowDataPacket & { subject: string; displayName: string | null };
 
 const cnj = (digits: string): string =>
   `${digits.slice(0, 7)}-${digits.slice(7, 9)}.${digits.slice(9, 13)}.${digits.slice(13, 14)}.${digits.slice(14, 16)}.${digits.slice(16)}`;
+
+/** The role can change after a request is raised, so it is checked again, and held, when the signature is given. */
+export async function assertStillSigner(connection: PoolConnection, session: LawSession): Promise<void> {
+  const [rows] = await connection.execute<RowDataPacket[]>(`SELECT r.subject FROM law_user_unit_roles AS r
+    JOIN law_user_unit_assignments AS a ON a.issuer = r.issuer AND a.subject = r.subject
+      AND a.organization_id = r.organization_id AND a.unit_id = r.unit_id AND a.status = 'active'
+    WHERE r.organization_id = ? AND r.unit_id = ? AND r.issuer = ? AND r.subject = ?
+      AND r.role_code = 'judge' AND r.status = 'active' LIMIT 1 FOR SHARE`,
+  [session.tenant.organizationId, session.tenant.unitId, session.issuer, session.subject]);
+  if (!rows.length) throw new SignerNoLongerEligibleError();
+}
 
 /** Those who may sign: active magistrates of the unit. */
 async function signers(db: Querier, session: LawSession): Promise<SignerRow[]> {
