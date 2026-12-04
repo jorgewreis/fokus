@@ -25,4 +25,10 @@ describe('notices of a task', () => {
     const [second] = taskNotices(task('2026-12-06T15:00:00.000Z'), false, now);
     expect(first!.key).not.toBe(second!.key);
   });
+
+  it('keeps the key short and ASCII for any subject, and new for another person', () => {
+    const key = (assigneeSubject: string) => taskNotices({ ...task(null, { mine: false, pending: true }), assigneeSubject }, true, now)[0]!.key;
+    expect(key('José'.repeat(60))).toMatch(/^[ -~]{1,190}$/);
+    expect(key('José')).not.toBe(key('Jose'));
+  });
 });

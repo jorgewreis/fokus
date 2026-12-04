@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { Pool, RowDataPacket } from 'mysql2/promise';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import {
@@ -22,6 +23,9 @@ type TaskRow = RowDataPacket & {
   assigneeSubject: string | null; assigneeIssuer: string | null; pending: number;
 };
 
+/** Subjects carry any Unicode text up to 255 characters, so the key takes a short ASCII digest of them. */
+const digest = (value: string): string => createHash('sha256').update(value).digest('hex').slice(0, 32);
+
 const day = (value: Date | null): string => value ? value.toISOString().slice(0, 10) : 'none';
 
 /**
@@ -39,7 +43,7 @@ export function taskNotices(task: {
     else if (daysUntilDue !== null && daysUntilDue <= LAW_NEAR_DUE_DAYS) add('due_soon', day(task.dueAt));
     if (!task.pending) add('assignment', 'mine');
   }
-  if (task.pending && canConfirm) add('confirmation', (task.assigneeSubject ?? '').slice(0, 100));
+  if (task.pending && canConfirm) add('confirmation', digest(task.assigneeSubject ?? ''));
   return notices;
 }
 
