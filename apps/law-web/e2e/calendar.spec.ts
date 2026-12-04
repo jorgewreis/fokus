@@ -27,3 +27,16 @@ test('shows the tasks by due day, month and week, with the filters of the list',
   await page.getByRole('button', { name: 'Minhas' }).click();
   await expect.poll(() => calls.some((call) => call.query.includes('mine=true') && call.query.includes('dueFrom=2026-12-06'))).toBe(true);
 });
+
+test('reads the period again when the court day changes', async ({ page }) => {
+  // 23:59:30 of 3 December in America/Bahia.
+  await page.clock.install({ time: new Date('2026-12-04T02:59:30.000Z') });
+  const calls = await mockApi(page, { ...signedIn, 'GET /workspaces/space/tasks': { status: 200, body: { ...list, items, total: 2 } } });
+  await page.goto('/tasks');
+  await page.getByRole('button', { name: 'Calendário' }).click();
+  await expect(page.getByRole('button', { name: 'Enviar intimação, vencida' })).toBeVisible();
+  const reads = () => calls.filter((call) => call.query.includes('dueFrom=')).length;
+  const before = reads();
+  await page.clock.fastForward('01:00');
+  await expect.poll(reads).toBeGreaterThan(before);
+});

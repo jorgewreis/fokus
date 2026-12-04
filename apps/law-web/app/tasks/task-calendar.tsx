@@ -83,7 +83,8 @@ export function TaskCalendar({ spaceId, filters, stamp, onOpen }: TaskCalendarPr
       () => { if (active) setRead({ key: path, rows: [], total: 0, failed: true }); },
     );
     return () => { active = false; };
-  }, [path, stamp]);
+    // The server classifies deadlines against the current court day, so a new day reads them again.
+  }, [path, stamp, today]);
 
   const current = read?.key === path ? read : null;
   const byDay = new Map<string, LawTaskListRow[]>();
