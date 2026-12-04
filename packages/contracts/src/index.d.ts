@@ -539,3 +539,19 @@ export interface LawAllocationResult {
   pending: boolean;
 }
 export declare const lawAllocationRequestSchema: Readonly<Record<string, unknown>>;
+
+export interface LawExpeditionFromTemplate {
+  processCnj: string;
+  origin: string;
+  priority: ExpeditionPriority;
+  determinationTitle: string;
+  templateId: string;
+  /** The version shown to whoever creates; refused when a newer one was published meanwhile. */
+  templateVersion?: number;
+  startAt: string;
+  /** One entry per template task, adjusting its days only for this expedition. */
+  dueInDays?: readonly number[];
+  /** One entry per template task; null leaves the task to its allocation mode. */
+  assigneeSubjects: readonly (string | null)[];
+  allocationModes?: readonly (LawAllocationCreationMode | null)[];
+}

@@ -15,6 +15,7 @@ import { lawGet } from '../../lib/law-api';
 import { useLawSession } from '../session-context';
 import { BulkBar, type BulkReport } from './bulk-bar';
 import { ColumnMenu } from './column-menu';
+import { NewExpeditionPanel } from './new-expedition-panel';
 import { NewTaskPanel, type NewTaskCatalog } from './new-task-panel';
 import { emptyFilters, groupKey, hasFilters, personName, plural, priorityLabels, taskQuery, type TaskFilters } from './format';
 import { TaskTable } from './task-table';
@@ -118,7 +119,7 @@ function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps)
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [members, setMembers] = useState<LawUnitMember[] | null>(null);
   const [report, setReport] = useState<BulkReport | null>(null);
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState<'task' | 'expedition' | null>(null);
   const query = taskQuery(filters, page, LAW_TASK_LIST_DEFAULT_PAGE_SIZE);
   const { list, error, changed, pending, refreshing, reload } = useTaskList(`${base}/tasks?${query}`);
   // Selection and opened groups belong to one query: a new filter or page starts clean, and going
@@ -191,7 +192,10 @@ function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps)
         <button type="button" className="task-chip" aria-expanded={filtersOpen} aria-controls="task-filters" onClick={() => setFiltersOpen((value) => !value)}>Filtros</button>
         {filtering && <Button appearance="subtle" onClick={clearFilters}>Limpar filtros</Button>}
         {allowed('work.create') && (
-          <Button appearance="primary" isDisabled={!catalog?.workflow || (canAssign && !members)} onClick={() => setCreating(true)}>Nova tarefa</Button>
+          <>
+            <Button appearance="primary" isDisabled={!catalog?.workflow || (canAssign && !members)} onClick={() => setCreating('task')}>Nova tarefa</Button>
+            <Button isDisabled={canAssign && !members} onClick={() => setCreating('expedition')}>Nova expedição</Button>
+          </>
         )}
         <span className="tasks-toolbar__view">
           <ColumnMenu columns={preferences.columns} disabled={!loaded} onChange={(columns) => update({ ...preferences, columns })} />
@@ -252,9 +256,13 @@ function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps)
 
       </fieldset>
 
-      {creating && catalog && (
+      {creating === 'task' && catalog && (
         <NewTaskPanel spaceId={spaceId} catalog={catalog} members={canAssign ? members : null} canReadProcess={allowed('process.read')}
-          onCreated={reload} onClose={() => setCreating(false)} />
+          onCreated={reload} onClose={() => setCreating(null)} />
+      )}
+      {creating === 'expedition' && (
+        <NewExpeditionPanel spaceId={spaceId} members={canAssign ? members : null} canReadProcess={allowed('process.read')}
+          onCreated={reload} onClose={() => setCreating(null)} />
       )}
 
       {(running || (!pending && selected.length > 0)) && (canAssign || allowed('work.update')) && (

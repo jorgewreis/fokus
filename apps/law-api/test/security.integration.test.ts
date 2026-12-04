@@ -14,7 +14,7 @@ import {
   WorkSpaceNotFoundError,
 } from '../src/task-catalog.js';
 import {
-  ExpeditionAssigneeNotFoundError, ExpeditionInvalidStateError, ExpeditionItemNotFoundError, ExpeditionService, ExpeditionTemplateInUseError,
+  ExpeditionAssigneeNotFoundError, ExpeditionInvalidStateError, ExpeditionItemNotFoundError, ExpeditionService, ExpeditionTemplateChangedError, ExpeditionTemplateInUseError,
 } from '../src/expeditions.js';
 
 const integration = process.env.LAW_MYSQL_INTEGRATION === '1' ? describe : describe.skip;
@@ -773,6 +773,32 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     await expect(create({ dueInDays: 1, dueAt: '2099-01-10T12:00:00.000Z' })).rejects.toBeInstanceOf(TypeError);
     await expect(create({ dueInDays: 1, stage: 'completed' })).rejects.toBeInstanceOf(TypeError);
     await expect(create({ dueInDays: 1, taskTypeId: 'unknown-type' })).rejects.toBeInstanceOf(TypeError);
+  });
+
+  it('adjusts the days of one expedition without changing the template and refuses a stale version', async () => {
+    const spaceId = 'template-days-synthetic';
+    await pool.execute(`INSERT INTO law_work_spaces (organization_id, unit_id, space_id, code, name, status)
+      VALUES (?, ?, ?, ?, ?, 'active')`, ['synthetic-org', 'synthetic-unit', spaceId, 'template-days', 'Template Days']);
+    const lead = sessionFor('lead-synthetic');
+    const expeditions = new ExpeditionService(pool);
+    await expeditions.initializeCatalog(lead, spaceId);
+    const processCnj = syntheticCnj('9600001');
+    await new ProcessService(pool).createOrReuse(lead, 'lead', { cnj: processCnj, defendantName: 'Réu sintético do modelo', confidentialityLevel: 0 });
+    const template = await expeditions.createTemplate(lead, spaceId, { name: 'Modelo ajustável', tasks: [{ title: 'Minutar', dueInDays: 2 }] });
+    const input = {
+      processCnj, origin: 'Audiência', priority: 'medium' as const, determinationTitle: 'Determinação ajustada',
+      templateId: template.id, startAt: '2099-01-01T15:00:00.000Z', assigneeSubjects: [null], allocationModes: ['self_claim' as const],
+    };
+
+    await expect(expeditions.createFromTemplate(lead, 'lead', spaceId, { ...input, templateVersion: 2 }))
+      .rejects.toBeInstanceOf(ExpeditionTemplateChangedError);
+    await expect(expeditions.createFromTemplate(lead, 'lead', spaceId, { ...input, dueInDays: [0] })).rejects.toBeInstanceOf(TypeError);
+    const created = await expeditions.createFromTemplate(lead, 'lead', spaceId, { ...input, templateVersion: 1, dueInDays: [30] });
+    expect(created.tasks[0]).toMatchObject({ dueAt: '2099-01-31T15:00:00.000Z', assigneeSubject: null });
+    const [snapshots] = await pool.execute<RowDataPacket[]>(`SELECT due_in_days AS days, template_version_number AS version
+      FROM law_expedition_task_snapshots WHERE expedition_id = ?`, [created.id]);
+    expect(snapshots[0]).toMatchObject({ days: 30, version: 1 });
+    expect((await expeditions.getTemplate(lead, spaceId, template.id))!.versions[0]!.tasks[0]!.dueInDays).toBe(2);
   });
 
   it('keeps task list preferences per user and unit', async () => {
