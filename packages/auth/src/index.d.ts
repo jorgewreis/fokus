@@ -4,6 +4,8 @@ export type MfaMethod = 'totp' | 'webauthn' | 'recovery-code';
 export interface VerifiedCloudIdentity {
   issuer: string;
   subject: string;
+  /** Normalized CPF claim from the dedicated Fokus Cloud user field; not a civil identity verification. */
+  cpf: string;
   /** Name registered in Fokus Cloud, for presentation only. Never used for authorization. */
   displayName?: string;
   emailVerified: true;

@@ -10,6 +10,7 @@ const origin = 'http://127.0.0.1:3400';
 const identity = {
   issuer: 'https://fokuscloud.com.br',
   subject: 'synthetic-user-001',
+  cpf: '52998224725',
   emailVerified: true as const,
   authenticatedAt: Date.now() - 1_000,
   mfaVerifiedAt: Date.now() - 500,
