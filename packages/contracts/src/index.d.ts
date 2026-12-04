@@ -66,7 +66,12 @@ export interface LawStandaloneTaskRegistration {
   title: string;
   assigneeSubject?: string;
   allocation?: LawAllocationCreationMode;
-  dueAt: string;
+  /** Exactly one of dueAt and dueInDays. Days are calendar days counted from the creation. */
+  dueAt?: string;
+  dueInDays?: number;
+  /** Initial stage; pending when absent. A finished stage is refused. */
+  stage?: string;
+  taskTypeId?: string;
 }
 
 export type LawLegalPriorityCode =

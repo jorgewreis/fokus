@@ -678,6 +678,30 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     await expect(allocations.allocate(lead, leadAccess, spaceId, drawn.id, 'rule')).rejects.toBeInstanceOf(NoAllocationCandidateError);
   });
 
+  it('creates a standalone task from calendar days and a chosen open stage', async () => {
+    const spaceId = 'standalone-days-synthetic';
+    await pool.execute(`INSERT INTO law_work_spaces (organization_id, unit_id, space_id, code, name, status)
+      VALUES (?, ?, ?, ?, ?, 'active')`, ['synthetic-org', 'synthetic-unit', spaceId, 'standalone-days', 'Standalone Days']);
+    const lead = sessionFor('lead-synthetic');
+    const expeditions = new ExpeditionService(pool);
+    await expeditions.initializeCatalog(lead, spaceId);
+    const processCnj = syntheticCnj('9500001');
+    await new ProcessService(pool).createOrReuse(lead, 'lead', { cnj: processCnj, defendantName: 'Réu sintético do prazo', confidentialityLevel: 0 });
+    const create = (extra: Record<string, unknown>) =>
+      expeditions.createStandaloneTask(lead, 'lead', spaceId, { processCnj, title: 'Prazo em dias', allocation: 'self_claim', ...extra });
+
+    const before = Date.now();
+    const created = await create({ dueInDays: 10, stage: 'in_progress' });
+    expect(created.stage).toBe('in_progress');
+    const elapsed = Date.parse(created.dueAt) - before - 10 * 86_400_000;
+    expect(elapsed).toBeGreaterThanOrEqual(0);
+    expect(elapsed).toBeLessThan(60_000);
+    await expect(create({})).rejects.toBeInstanceOf(TypeError);
+    await expect(create({ dueInDays: 1, dueAt: '2099-01-10T12:00:00.000Z' })).rejects.toBeInstanceOf(TypeError);
+    await expect(create({ dueInDays: 1, stage: 'completed' })).rejects.toBeInstanceOf(TypeError);
+    await expect(create({ dueInDays: 1, taskTypeId: 'unknown-type' })).rejects.toBeInstanceOf(TypeError);
+  });
+
   it('keeps task list preferences per user and unit', async () => {
     const listing = new WorkListingService(pool);
     const server = sessionFor('server-synthetic');

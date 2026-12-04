@@ -102,13 +102,17 @@ export const lawExpeditionTemplateSchema = {
 
 export const lawStandaloneTaskRegistrationSchema = {
   type: 'object', additionalProperties: false,
-  required: ['processCnj', 'title', 'dueAt'],
+  // Exactly one of dueAt and dueInDays; the service refuses anything else.
+  required: ['processCnj', 'title'],
   properties: {
     processCnj: { type: 'string', minLength: 20, maxLength: 25, pattern: cnjInputPattern },
     title: { type: 'string', minLength: 1, maxLength: 500 },
     assigneeSubject: { type: 'string', minLength: 1, maxLength: 255 },
     allocation: { type: 'string', enum: ['rule', 'lottery', 'self_claim'] },
     dueAt: { type: 'string', format: 'date-time' },
+    dueInDays: { type: 'integer', minimum: 0, maximum: 3650 },
+    stage: { type: 'string', minLength: 1, maxLength: 80 },
+    taskTypeId: { type: 'string', minLength: 1, maxLength: 64 },
   },
 };
 

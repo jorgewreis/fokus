@@ -15,14 +15,15 @@ import { lawGet } from '../../lib/law-api';
 import { useLawSession } from '../session-context';
 import { BulkBar, type BulkReport } from './bulk-bar';
 import { ColumnMenu } from './column-menu';
+import { NewTaskPanel, type NewTaskCatalog } from './new-task-panel';
 import { emptyFilters, groupKey, hasFilters, personName, plural, priorityLabels, taskQuery, type TaskFilters } from './format';
 import { TaskTable } from './task-table';
 import { useTaskPreferences } from './use-preferences';
 import { useTaskList } from './use-task-list';
 
 type Catalog = {
-  workflow: null | { stages: { code: string; name: string }[] };
-  taskTypes: { code: string; name: string }[];
+  workflow: NewTaskCatalog['workflow'];
+  taskTypes: { id: string; code: string; name: string }[];
 };
 
 type Choices = { query: string; selection: RowSelectionState; groups: Record<string, boolean> };
@@ -117,6 +118,7 @@ function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps)
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [members, setMembers] = useState<LawUnitMember[] | null>(null);
   const [report, setReport] = useState<BulkReport | null>(null);
+  const [creating, setCreating] = useState(false);
   const query = taskQuery(filters, page, LAW_TASK_LIST_DEFAULT_PAGE_SIZE);
   const { list, error, changed, pending, refreshing, reload } = useTaskList(`${base}/tasks?${query}`);
   // Selection and opened groups belong to one query: a new filter or page starts clean, and going
@@ -137,7 +139,7 @@ function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps)
 
   useEffect(() => {
     let active = true;
-    // The list stays usable without these, only with fewer filter and bulk options.
+    // The list stays usable without these, only with fewer filter, creation and bulk options.
     lawGet<Catalog>(`${base}/task-catalog`).then((result) => { if (active) setCatalog(result); }, () => {});
     if (canAssign) lawGet<LawUnitMember[]>(`${base}/members`).then((result) => { if (active) setMembers(result); }, () => {});
     return () => { active = false; };
@@ -188,6 +190,9 @@ function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps)
         </button>
         <button type="button" className="task-chip" aria-expanded={filtersOpen} aria-controls="task-filters" onClick={() => setFiltersOpen((value) => !value)}>Filtros</button>
         {filtering && <Button appearance="subtle" onClick={clearFilters}>Limpar filtros</Button>}
+        {allowed('work.create') && (
+          <Button appearance="primary" isDisabled={!catalog?.workflow || (canAssign && !members)} onClick={() => setCreating(true)}>Nova tarefa</Button>
+        )}
         <span className="tasks-toolbar__view">
           <ColumnMenu columns={preferences.columns} disabled={!loaded} onChange={(columns) => update({ ...preferences, columns })} />
           <Button isDisabled={!loaded} onClick={() => update({ ...preferences, density: preferences.density === 'compact' ? 'comfortable' : 'compact' })}>
@@ -246,6 +251,11 @@ function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps)
       <p className="visually-hidden" role="status">{changed.size > 0 ? plural(changed.size, 'tarefa alterada desde a última leitura', 'tarefas alteradas desde a última leitura') : ''}</p>
 
       </fieldset>
+
+      {creating && catalog && (
+        <NewTaskPanel spaceId={spaceId} catalog={catalog} members={canAssign ? members : null} canReadProcess={allowed('process.read')}
+          onCreated={reload} onClose={() => setCreating(false)} />
+      )}
 
       {(running || (!pending && selected.length > 0)) && (canAssign || allowed('work.update')) && (
         <BulkBar
