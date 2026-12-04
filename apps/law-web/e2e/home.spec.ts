@@ -1,37 +1,5 @@
-import { expect, test, type Page, type Route } from '@playwright/test';
-
-// Synthetic responses, intercepted only in this test. The web app must have been built with
-// NEXT_PUBLIC_LAW_API_BASE_URL=http://127.0.0.1:3401.
-const API = 'http://127.0.0.1:3401';
-const cors = {
-  'access-control-allow-origin': 'http://127.0.0.1:3400',
-  'access-control-allow-credentials': 'true',
-};
-
-type Reply = { status: number; body?: unknown };
-
-const signedIn: Record<string, Reply> = {
-  'GET /auth/session': { status: 200, body: { subject: 'lead-synthetic', displayName: 'Chefia Sintética', unitName: 'Unidade Sintética', mfaMethods: ['totp'], authenticatedAt: 0, tenant: { organizationId: 'org', unitId: 'unit' } } },
-  'GET /auth/authorization': { status: 200, body: { role: 'lead', moduleEnabled: true, permissions: ['work.read', 'work.assign'], substitute: false } },
-  'GET /auth/csrf': { status: 200, body: { token: 'csrf-synthetic' } },
-  'POST /auth/logout': { status: 204 },
-};
-
-async function mockApi(page: Page, replies: Record<string, Reply>) {
-  const calls: Array<{ key: string; csrf: string | undefined }> = [];
-  await page.route(`${API}/**`, async (route: Route) => {
-    const request = route.request();
-    const key = `${request.method()} ${new URL(request.url()).pathname}`;
-    calls.push({ key, csrf: request.headers()['x-csrf-token'] });
-    const reply = replies[key] ?? { status: 404, body: { error: 'not_found' } };
-    await route.fulfill({ status: reply.status, headers: cors, contentType: 'application/json', body: reply.body === undefined ? '' : JSON.stringify(reply.body) });
-  });
-  return calls;
-}
-
-async function mockLogin(page: Page) {
-  await page.route('**/auth/login', (route) => route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: '<h1>Login sintético</h1>' }));
-}
+import { expect, test } from '@playwright/test';
+import { mockApi, mockLogin, session, signedIn, type Replies } from './support';
 
 test('shows the unit, the user and the access of the real session', async ({ page }) => {
   await mockApi(page, signedIn);
@@ -41,20 +9,20 @@ test('shows the unit, the user and the access of the real session', async ({ pag
   await expect(page.getByRole('heading', { name: 'Gestão de Expedições' })).toBeVisible();
   await expect(page.getByRole('group', { name: 'Contexto da unidade' })).toContainText('Unidade Sintética');
   await expect(page.getByRole('group', { name: 'Sua sessão' })).toContainText('Chefia Sintética');
-  await expect(page.getByText('Atribuir responsáveis')).toBeVisible();
+  await expect(page).toHaveURL(/\/tasks$/);
   await expect(page.getByRole('navigation', { name: 'Navegação principal' }).getByRole('link')).toHaveCount(1);
 });
 
 test('names a user the Cloud has not named yet and explains a missing profile', async ({ page }) => {
   await mockApi(page, {
     ...signedIn,
-    'GET /auth/session': { status: 200, body: { ...(signedIn['GET /auth/session']!.body as object), displayName: null } },
+    'GET /auth/session': { status: 200, body: { ...session, displayName: null } },
     'GET /auth/authorization': { status: 403, body: { error: 'profile_unavailable' } },
   });
   await page.goto('/');
 
   await expect(page.getByRole('group', { name: 'Sua sessão' })).toContainText('Sem nome cadastrado');
-  await expect(page.getByRole('status')).toContainText('não tem perfil nesta unidade');
+  await expect(page.getByRole('status').filter({ hasText: 'não tem perfil nesta unidade' })).toBeVisible();
 });
 
 test('sends an unauthenticated visitor to the login', async ({ page }) => {
@@ -73,7 +41,7 @@ test('stops redirecting when the session is refused right after a login', async 
   await page.goto('/');
 
   await expect(page.getByRole('heading', { name: 'Entre para continuar' })).toBeVisible();
-  await expect(page).toHaveURL(/3400\/$/);
+  await expect(page).toHaveURL(/3400\/tasks$/);
 });
 
 test('signs out with the CSRF token and does not start a new login', async ({ page }) => {
@@ -87,7 +55,7 @@ test('signs out with the CSRF token and does not start a new login', async ({ pa
 });
 
 test('offers a retry when the service fails', async ({ page }) => {
-  const replies: Record<string, Reply> = { ...signedIn, 'GET /auth/session': { status: 503, body: { error: 'authentication_unavailable' } } };
+  const replies: Replies = { ...signedIn, 'GET /auth/session': { status: 503, body: { error: 'authentication_unavailable' } } };
   await mockApi(page, replies);
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Não foi possível carregar sua sessão' })).toBeVisible();

@@ -1,0 +1,162 @@
+import { expect, test, type Page } from '@playwright/test';
+import { authorization, emptyList, list, mockApi, mockLogin, preferences, rows, signedIn } from './support';
+
+const group = (page: Page, name: RegExp) => page.getByRole('button', { name });
+
+test('groups the tasks and opens only the groups that need attention', async ({ page }) => {
+  await mockApi(page, signedIn);
+  await page.goto('/tasks');
+
+  await expect(group(page, /Tarefas avulsas/)).toHaveAttribute('aria-expanded', 'true');
+  await expect(group(page, /Ofício sintético · criada em 20\/11\/2026/)).toHaveAttribute('aria-expanded', 'true');
+  await expect(group(page, /Carta sintética/)).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByRole('cell', { name: 'Preparar mandado', exact: true })).toBeHidden();
+  await expect(page.getByRole('img', { name: 'Processo sigiloso, grau 1: Reservado' })).toBeVisible();
+  await expect(page.getByText('▲ Vencida há 3 dias')).toBeVisible();
+  await expect(page.getByText('Idoso')).toBeVisible();
+  await expect(page.getByText('Exibindo 3 de 3 tarefas · 25 por página')).toBeVisible();
+
+  await group(page, /Carta sintética/).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('cell', { name: 'Preparar mandado', exact: true })).toBeVisible();
+});
+
+test('sends search, shortcuts and filters to the server', async ({ page }) => {
+  const calls = await mockApi(page, signedIn);
+  await page.goto('/tasks');
+  const asked = (part: string) => expect.poll(() => calls.some((call) => call.key === 'GET /workspaces/space/tasks' && call.query.includes(part))).toBe(true);
+
+  await page.getByRole('button', { name: /Vencidas 1/ }).click();
+  await asked('due=overdue');
+  await page.getByRole('button', { name: 'Minhas' }).click();
+  await asked('mine=true');
+  await page.getByRole('searchbox').fill('intimação');
+  await asked('q=intima');
+  await page.getByRole('button', { name: 'Filtros', exact: true }).click();
+  await page.getByLabel('Prioridade').selectOption('high');
+  await asked('priority=high');
+});
+
+test('tells apart an empty workspace and a search without matches', async ({ page }) => {
+  await mockApi(page, {
+    ...signedIn,
+    'GET /workspaces/space/tasks': (url) => ({ status: 200, body: url.searchParams.get('mine') ? { ...emptyList, visibleTotal: 3 } : emptyList }),
+  });
+  await page.goto('/tasks');
+  await expect(page.getByRole('heading', { name: 'Nenhuma tarefa', exact: true })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Minhas' }).click();
+  await expect(page.getByRole('heading', { name: 'Nenhuma tarefa corresponde à busca' })).toBeVisible();
+});
+
+test('shows no permission and a retry after a failure', async ({ page }) => {
+  let status = 503;
+  await mockApi(page, { ...signedIn, 'GET /workspaces/space/tasks': () => (status === 200 ? { status, body: list } : { status, body: { error: 'x' } }) });
+  await page.goto('/tasks');
+  await expect(page.getByRole('heading', { name: 'Não foi possível carregar as tarefas' })).toBeVisible();
+
+  status = 200;
+  await page.getByRole('button', { name: 'Tentar novamente' }).click();
+  await expect(page.getByRole('cell', { name: 'Certidão avulsa', exact: true })).toBeVisible();
+
+  status = 403;
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect(page.getByRole('heading', { name: 'Sem permissão para consultar tarefas' })).toBeVisible();
+  await expect(page.getByRole('cell', { name: 'Certidão avulsa', exact: true })).toBeHidden();
+});
+
+test('does not ask for tasks without permission to read them', async ({ page }) => {
+  const calls = await mockApi(page, { ...signedIn, 'GET /auth/authorization': { status: 200, body: { ...authorization, moduleEnabled: false } } });
+  await page.goto('/tasks');
+
+  await expect(page.getByRole('heading', { name: 'Sem permissão para consultar tarefas' })).toBeVisible();
+  expect(calls.some((call) => call.key.startsWith('GET /workspaces'))).toBe(false);
+});
+
+test('goes to the login when the session ends while listing', async ({ page }) => {
+  await mockLogin(page);
+  await mockApi(page, { ...signedIn, 'GET /workspaces/space/tasks': { status: 401, body: { error: 'unauthenticated' } } });
+  await page.goto('/tasks');
+
+  await expect(page).toHaveURL(/\/auth\/login$/);
+});
+
+test('marks the rows that changed while the user was away', async ({ page }) => {
+  let items = rows;
+  await mockApi(page, { ...signedIn, 'GET /workspaces/space/tasks': () => ({ status: 200, body: { ...list, items } }) });
+  await page.goto('/tasks');
+  await expect(page.getByRole('cell', { name: 'Certidão avulsa', exact: true })).toBeVisible();
+  await expect(page.getByText('Alterada', { exact: true })).toHaveCount(0);
+
+  items = rows.map((item) => item.id === 'loose' ? { ...item, updatedAt: '2026-12-02T12:00:00.000Z' } : item);
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+
+  await expect(page.getByRole('row', { name: /Certidão avulsa/ })).toContainText('Alterada');
+  await expect(page.getByText('Alterada', { exact: true })).toHaveCount(1);
+});
+
+test('assigns and moves the selected tasks one by one and reports failures', async ({ page }) => {
+  const calls = await mockApi(page, {
+    ...signedIn,
+    'PATCH /work-items/loose/assignment': { status: 204 },
+    'PATCH /work-items/late/assignment': { status: 403, body: { error: 'unit_policy_denied' } },
+    'PATCH /workspaces/space/work-items/late/stage': { status: 204 },
+  });
+  await page.goto('/tasks');
+
+  await page.getByRole('checkbox', { name: 'Selecionar Certidão avulsa' }).check({ force: true });
+  await page.getByRole('checkbox', { name: 'Selecionar Enviar intimação' }).check({ force: true });
+  const bar = page.getByRole('region', { name: 'Ações em lote' });
+  await expect(bar).toContainText('2 selecionadas');
+  await bar.getByLabel('Responsável pelas selecionadas').selectOption('server-synthetic');
+  await bar.getByRole('button', { name: 'Atribuir responsável' }).click();
+
+  await expect(page.getByText('1 de 2 tarefas atualizadas.')).toBeVisible();
+  await expect(page.getByText('Enviar intimação: bloqueada pela política da unidade.')).toBeVisible();
+  const first = calls.find((call) => call.key === 'PATCH /work-items/loose/assignment');
+  expect(first?.csrf).toBe('csrf-synthetic');
+  expect(first?.body).toEqual({ assigneeSubject: 'server-synthetic', confirm: false });
+
+  await expect(bar).toContainText('1 selecionada');
+  await bar.getByLabel('Nova etapa das selecionadas').selectOption('doing');
+  await bar.getByRole('button', { name: 'Mover de etapa' }).click();
+  await expect(page.getByText('1 de 1 tarefa atualizada.')).toBeVisible();
+  expect(calls.find((call) => call.key === 'PATCH /workspaces/space/work-items/late/stage')?.body).toEqual({ stage: 'doing' });
+});
+
+test('hides and reorders columns by keyboard, keeps the essential ones and saves the choice', async ({ page }) => {
+  const calls = await mockApi(page, signedIn);
+  await page.goto('/tasks');
+  const headers = () => page.getByRole('table').locator('thead th').allInnerTexts();
+  const saved = () => calls.filter((call) => call.key === 'PUT /me/view-preferences/tasks').at(-1)?.body as typeof preferences | undefined;
+
+  const menu = page.getByRole('button', { name: 'Colunas' });
+  await expect(menu).toBeEnabled();
+  await menu.focus();
+  await page.keyboard.press('Enter');
+  const panel = page.getByRole('group', { name: 'Colunas visíveis e ordem' });
+  await expect(panel.getByRole('checkbox', { name: 'Título (essencial)' })).toBeDisabled();
+  await panel.getByRole('checkbox', { name: 'Tipo', exact: true }).focus();
+  await page.keyboard.press('Space');
+  await expect(page.getByRole('columnheader', { name: 'Tipo' })).toHaveCount(0);
+  await panel.getByRole('button', { name: 'Mover Título para antes' }).focus();
+  await page.keyboard.press('Enter');
+  await expect.poll(async () => (await headers()).slice(1, 3).map((text) => text.trim())).toEqual(['Processo (CNJ)', 'Título']);
+
+  await expect.poll(() => saved()?.columns.find((column) => column.id === 'type')?.visible).toBe(false);
+  await page.keyboard.press('Escape');
+  await expect(panel).toBeHidden();
+  await expect(menu).toBeFocused();
+});
+
+test('applies the saved density and theme and lets the user switch them', async ({ page }) => {
+  const calls = await mockApi(page, { ...signedIn, 'GET /me/view-preferences/tasks': { status: 200, body: { ...preferences, theme: 'dark' } } });
+  await page.goto('/tasks');
+  await expect(page.locator('html')).toHaveAttribute('data-law-theme', 'dark');
+
+  await page.getByRole('button', { name: 'Tema: escuro' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-law-theme', 'light');
+  await page.getByRole('button', { name: 'Densidade: compacta' }).click();
+  await expect(page.getByRole('table')).toHaveClass(/task-table--comfortable/);
+  await expect.poll(() => calls.filter((call) => call.key === 'PUT /me/view-preferences/tasks').at(-1)?.body).toMatchObject({ theme: 'light', density: 'comfortable' });
+});

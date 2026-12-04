@@ -1,0 +1,92 @@
+import type { Page, Route } from '@playwright/test';
+
+// Synthetic responses, intercepted only in the tests. The web app must have been built with
+// NEXT_PUBLIC_LAW_API_BASE_URL=http://127.0.0.1:3401.
+const API = 'http://127.0.0.1:3401';
+const cors = {
+  'access-control-allow-origin': 'http://127.0.0.1:3400',
+  'access-control-allow-credentials': 'true',
+};
+
+export type Reply = { status: number; body?: unknown };
+export type Replies = Record<string, Reply | ((url: URL, body: unknown) => Reply)>;
+export type Call = { key: string; query: string; csrf: string | undefined; body: unknown };
+
+export const session = {
+  subject: 'lead-synthetic', displayName: 'Chefia Sintética', unitName: 'Unidade Sintética', mfaMethods: ['totp'], authenticatedAt: 0,
+  tenant: { organizationId: 'org', unitId: 'unit' },
+};
+
+export const authorization = {
+  role: 'lead', moduleEnabled: true, substitute: false,
+  permissions: ['work.read', 'work.update', 'work.assign', 'work.confirm_assignment'],
+  policies: { assignments_require_confirmation: false },
+};
+
+const columns = ['select', 'cnj', 'type', 'title', 'stage', 'assignee', 'due', 'priorities'];
+
+export const preferences = { columns: columns.map((id) => ({ id, visible: true })), density: 'compact', theme: 'light' };
+
+type RowOverrides = Record<string, unknown> & { id: string; title: string };
+
+export function row(overrides: RowOverrides) {
+  return {
+    expeditionId: null, cnj: '0000001-00.2026.8.05.0001', type: { code: 'task', name: 'Tarefa' },
+    stage: { code: 'open', name: 'Aberta', category: 'open' }, nextStages: [{ code: 'doing', name: 'Em andamento' }],
+    assignee: null, dueAt: null, dueStatus: 'upcoming', daysUntilDue: null, priority: 'medium', legalPriorities: [],
+    confidentialityLevel: 0, updatedAt: '2026-12-01T12:00:00.000Z', ...overrides,
+  };
+}
+
+export const rows = [
+  row({ id: 'loose', title: 'Certidão avulsa' }),
+  row({
+    id: 'late', title: 'Enviar intimação', expeditionId: 'exp-late', confidentialityLevel: 1, legalPriorities: ['elderly'],
+    dueStatus: 'overdue', daysUntilDue: -3, assignee: { subject: 'server-synthetic', displayName: 'Servidora Sintética' },
+  }),
+  row({ id: 'calm', title: 'Preparar mandado', expeditionId: 'exp-calm', daysUntilDue: 5, nextStages: [] }),
+];
+
+export const list = {
+  items: rows,
+  groups: [
+    { expeditionId: null, title: null, createdAt: null, total: 1, overdue: 0, dueToday: 0, progress: 0 },
+    { expeditionId: 'exp-late', title: 'Ofício sintético', createdAt: '2026-11-20T12:00:00.000Z', total: 1, overdue: 1, dueToday: 0, progress: 33 },
+    { expeditionId: 'exp-calm', title: 'Carta sintética', createdAt: '2026-11-18T12:00:00.000Z', total: 1, overdue: 0, dueToday: 0, progress: 75 },
+  ],
+  total: 3, visibleTotal: 3, page: 1, pageSize: 25, quickCounts: { mine: 0, overdue: 1, dueToday: 0 },
+};
+
+export const emptyList = { ...list, items: [], groups: [], total: 0, visibleTotal: 0, quickCounts: { mine: 0, overdue: 0, dueToday: 0 } };
+
+export const signedIn: Replies = {
+  'GET /auth/session': { status: 200, body: session },
+  'GET /auth/authorization': { status: 200, body: authorization },
+  'GET /auth/csrf': { status: 200, body: { token: 'csrf-synthetic' } },
+  'POST /auth/logout': { status: 204 },
+  'GET /workspaces': { status: 200, body: [{ id: 'space', code: 'gestao-expedicoes', name: 'Gestão de Expedições' }] },
+  'GET /workspaces/space/tasks': { status: 200, body: list },
+  'GET /workspaces/space/members': { status: 200, body: [{ subject: 'server-synthetic', displayName: 'Servidora Sintética', role: 'server' }] },
+  'GET /workspaces/space/task-catalog': { status: 200, body: { workflow: { stages: [{ code: 'open', name: 'Aberta' }] }, taskTypes: [{ code: 'task', name: 'Tarefa' }] } },
+  'GET /me/view-preferences/tasks': { status: 200, body: preferences },
+  'PUT /me/view-preferences/tasks': { status: 204 },
+};
+
+export async function mockApi(page: Page, replies: Replies): Promise<Call[]> {
+  const calls: Call[] = [];
+  await page.route(`${API}/**`, async (route: Route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    const key = `${request.method()} ${url.pathname}`;
+    const sent: unknown = request.postData() ? request.postDataJSON() : undefined;
+    calls.push({ key, query: url.search, csrf: request.headers()['x-csrf-token'], body: sent });
+    const entry = replies[key] ?? { status: 404, body: { error: 'not_found' } };
+    const reply = typeof entry === 'function' ? entry(url, sent) : entry;
+    await route.fulfill({ status: reply.status, headers: cors, contentType: 'application/json', body: reply.body === undefined ? '' : JSON.stringify(reply.body) });
+  });
+  return calls;
+}
+
+export async function mockLogin(page: Page): Promise<void> {
+  await page.route('**/auth/login', (route) => route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: '<h1>Login sintético</h1>' }));
+}
