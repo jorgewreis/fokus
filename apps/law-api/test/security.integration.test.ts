@@ -5,6 +5,7 @@ import { AuthorizationDeniedError, AuthorizationService, WorkItemNotFoundError }
 import { createLawDatabase } from '../src/database.js';
 import { ProcessNotFoundError, ProcessService } from '../src/processes.js';
 import { MysqlLawProfileStore } from '../src/tenancy.js';
+import { AllocationRuleConflictError, AllocationRuleService, InvalidAllocationRuleError } from '../src/allocation-rules.js';
 import { OrderingWeightsService } from '../src/ordering.js';
 import { ListingWorkspaceNotFoundError, WorkListingService } from '../src/work-listing.js';
 import {
@@ -16,6 +17,8 @@ import {
 } from '../src/expeditions.js';
 
 const integration = process.env.LAW_MYSQL_INTEGRATION === '1' ? describe : describe.skip;
+// Scenarios that build whole workspaces take longer than the default limit on a loaded machine.
+const SCENARIO_TIMEOUT_MS = 30_000;
 const issuer = 'https://cloud.synthetic.test';
 const sessionFor = (subject: string, unitId = 'synthetic-unit'): LawSession => ({
   issuer,
@@ -32,7 +35,7 @@ const syntheticCnj = (sequence: string) => {
   return `${sequence}-${check}.2026.8.05.0001`;
 };
 
-integration('isolated MySQL security regression checks', () => {
+integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIMEOUT_MS }, () => {
   let pool: Pool;
   let authorization: AuthorizationService;
 
@@ -554,6 +557,41 @@ integration('isolated MySQL security regression checks', () => {
     expect(await stored(replaced.id)).toEqual({ origin: 'manual', pending: 0 });
     await expect(authorization.changeWorkAssignment(server, indicated.id, 'server-synthetic', true))
       .rejects.toBeInstanceOf(AuthorizationDeniedError);
+  });
+
+  it('applies only the active allocation rule and keeps the history of its changes', async () => {
+    const spaceId = 'allocation-rules-synthetic';
+    await pool.execute(`INSERT INTO law_work_spaces (organization_id, unit_id, space_id, code, name, status)
+      VALUES (?, ?, ?, ?, ?, 'active')`, ['synthetic-org', 'synthetic-unit', spaceId, 'allocation-rules', 'Allocation Rules']);
+    const lead = sessionFor('lead-synthetic');
+    const expeditions = new ExpeditionService(pool);
+    await expeditions.initializeCatalog(lead, spaceId);
+    const cnj = syntheticCnj('9300001');
+    await new ProcessService(pool).createOrReuse(lead, 'lead', { cnj, defendantName: 'Réu sintético das regras', confidentialityLevel: 0 });
+    const rules = new AllocationRuleService(pool);
+    const taskTypeId = (await rules.list(lead, spaceId)).taskTypes[0]!.id;
+    const create = (title: string) => expeditions.createStandaloneTask(lead, 'lead', spaceId, { processCnj: cnj, title, dueAt: '2099-01-10T12:00:00.000Z' });
+
+    await expect(rules.create(lead, spaceId, { taskTypeId, criterion: 'user', assigneeSubject: 'nobody-synthetic' }))
+      .rejects.toBeInstanceOf(InvalidAllocationRuleError);
+    const rule = await rules.create(lead, spaceId, { taskTypeId, criterion: 'user', assigneeSubject: 'lead-synthetic' });
+    expect((await create('Por pessoa')).assigneeSubject).toBe('lead-synthetic');
+    await expect(rules.create(lead, spaceId, { taskTypeId, criterion: 'role', role: 'server' }))
+      .rejects.toBeInstanceOf(AllocationRuleConflictError);
+
+    await rules.setActive(lead, spaceId, rule.id, false);
+    // The default assignee of the type does not bring back a deactivated rule.
+    await new TaskCatalogService(pool).setDefaultAssignee(lead, spaceId, taskTypeId, 'server-synthetic');
+    await expect(create('Regra desativada')).rejects.toBeInstanceOf(ExpeditionAssigneeNotFoundError);
+
+    await rules.update(lead, spaceId, rule.id, { taskTypeId, criterion: 'role', role: 'server' });
+    await rules.setActive(lead, spaceId, rule.id, true);
+    expect((await create('Por função')).assigneeSubject).toBe('server-synthetic');
+
+    expect((await rules.history(lead, spaceId, rule.id)).map((change) => change.action).sort())
+      .toEqual(['activated', 'created', 'deactivated', 'updated']);
+    expect((await rules.list(sessionFor('lead-synthetic'), spaceId)).rules).toHaveLength(1);
+    await expect(rules.list(sessionFor('lead-synthetic', 'other-unit'), spaceId)).rejects.toThrow();
   });
 
   it('keeps task list preferences per user and unit', async () => {

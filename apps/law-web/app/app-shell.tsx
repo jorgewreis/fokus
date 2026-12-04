@@ -17,9 +17,10 @@ import { LawSessionContext, type LawSessionContextValue } from './session-contex
 
 const SIGNED_OUT_PATH = '/signed-out';
 
-const navigation = [
+const navigation: readonly { href: string; label: string; mark: string; permission?: string }[] = [
   { href: '/tasks', label: 'Gestão de Expedições', mark: 'G' },
-] as const;
+  { href: '/rules', label: 'Regras de alocação', mark: 'R', permission: 'work.catalog.manage' },
+];
 
 type SessionState =
   | { status: 'loading' }
@@ -51,10 +52,10 @@ function initials(name: string): string {
     .toUpperCase();
 }
 
-function NavigationLinks({ pathname }: { pathname: string }) {
+function NavigationLinks({ pathname, permissions }: { pathname: string; permissions: readonly string[] }) {
   return (
     <ul className="app-navigation__list">
-      {navigation.map((item) => {
+      {navigation.filter((item) => !item.permission || permissions.includes(item.permission)).map((item) => {
         const current = pathname === item.href || pathname.startsWith(`${item.href}/`);
         return (
           <li key={item.href}>
@@ -139,6 +140,7 @@ function SessionShell({ pathname, children }: { pathname: string; children: Reac
   return (
     <Frame
       pathname={pathname}
+      permissions={ready?.authorization?.moduleEnabled ? ready.authorization.permissions : []}
       unit={ready ? ready.session.unitName ?? 'Unidade sem nome cadastrado' : null}
       user={ready && (
         <div className="app-topbar__user" role="group" aria-label="Sua sessão">
@@ -156,7 +158,9 @@ function SessionShell({ pathname, children }: { pathname: string; children: Reac
   );
 }
 
-function Frame({ pathname, unit, user, children }: { pathname: string; unit: string | null; user?: ReactNode; children: ReactNode }) {
+type FrameProps = { pathname: string; unit: string | null; user?: ReactNode; permissions?: readonly string[]; children: ReactNode };
+
+function Frame({ pathname, unit, user, permissions = [], children }: FrameProps) {
   return (
     <div className="law-app-shell">
       <a className="skip-link" href="#main-content">Pular para o conteúdo</a>
@@ -176,7 +180,7 @@ function Frame({ pathname, unit, user, children }: { pathname: string; unit: str
       <div className="app-frame">
         <aside className="app-sidebar" aria-label="Área de navegação">
           <p className="app-navigation__caption">ESPAÇO DE TRABALHO</p>
-          <nav aria-label="Navegação principal"><NavigationLinks pathname={pathname} /></nav>
+          <nav aria-label="Navegação principal"><NavigationLinks pathname={pathname} permissions={permissions} /></nav>
           <div className="app-sidebar__footer">
             <span className="environment-indicator" aria-hidden="true" />
             <span>Ambiente piloto<small>Instância isolada</small></span>

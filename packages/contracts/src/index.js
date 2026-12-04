@@ -595,3 +595,15 @@ export const defaultLawTaskOrderingWeights = () => ({
   agePerDay: 1, ageDaysCap: 180, legalPriorityCap: 600,
   legalPriorities: Object.fromEntries(LAW_LEGAL_PRIORITY_CODES.map((code) => [code, 0])),
 });
+
+export const LAW_ALLOCATION_ROLE_CODES = Object.freeze(['lead', 'server']);
+
+export const lawAllocationRuleInputSchema = {
+  type: 'object', additionalProperties: false, required: ['taskTypeId', 'criterion'],
+  properties: {
+    taskTypeId: { type: 'string', minLength: 1, maxLength: 64 },
+    criterion: { type: 'string', enum: ['user', 'role'] },
+    assigneeSubject: { type: 'string', minLength: 1, maxLength: 255 },
+    role: { type: 'string', enum: LAW_ALLOCATION_ROLE_CODES },
+  },
+};
