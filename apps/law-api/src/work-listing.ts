@@ -21,6 +21,7 @@ import {
   type WorkflowStageCategory,
 } from '@fokus/contracts';
 import type { LawSession } from '@fokus/auth';
+import { recordConfidentialAccess } from './access-audit.js';
 import { hasLawPermission, processVisibilitySql, type LawPermission, type LawRole } from './authorization.js';
 import { explainRanking, OrderingWeightsService, orderingSql, type RankingColumns } from './ordering.js';
 import { formatCnjNumber } from './processes.js';
@@ -78,7 +79,7 @@ type TaskRow = RowDataPacket & RankingColumns & {
   groupTotal: number | string; groupOverdue: number | string; groupDueToday: number | string;
 };
 type ExpeditionRow = RowDataPacket & {
-  id: string; cnjDigits: string; title: string | null; origin: string; priority: ExpeditionPriority;
+  id: string; processId: string; cnjDigits: string; title: string | null; origin: string; priority: ExpeditionPriority;
   stageCode: string; stageName: string; stageCategory: WorkflowStageCategory; confidentialityLevel: number; createdAt: Date;
   tasks: number | string; completed: number | string; overdue: number | string; dueToday: number | string;
   pendingConfirmation: number | string; nextDueAt: Date | null;
@@ -189,6 +190,8 @@ export class WorkListingService {
       this.transitions(session, spaceId, [...new Set(rows.map((row) => row.workflowId))]),
     ]);
 
+    await recordConfidentialAccess(this.pool, session, rows, 'task.list');
+
     const groupRows = new Map<string | null, TaskRow>();
     for (const row of rows) if (!groupRows.has(row.expeditionId)) groupRows.set(row.expeditionId, row);
 
@@ -253,7 +256,7 @@ export class WorkListingService {
     }
     const scope = [session.tenant.organizationId, session.tenant.unitId, spaceId];
     const visibility = processVisibilitySql('p', session, role);
-    const base = `(SELECT wi.work_item_id AS id, p.cnj_digits AS cnjDigits,
+    const base = `(SELECT wi.work_item_id AS id, p.process_id AS processId, p.cnj_digits AS cnjDigits,
         (SELECT d.title FROM law_work_items AS d
           JOIN law_work_item_types AS dt ON dt.organization_id = d.organization_id AND dt.unit_id = d.unit_id
             AND dt.space_id = d.space_id AND dt.item_type_id = d.item_type_id AND dt.code = 'determination'
@@ -314,6 +317,7 @@ export class WorkListingService {
     const [rows] = await this.pool.execute<ExpeditionRow[]>(`SELECT * FROM ${base} ${where}
       ORDER BY ${expeditionOrder[query.sort ?? 'attention']} LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}`,
     [...baseValues, ...values]);
+    await recordConfidentialAccess(this.pool, session, rows, 'expedition.list');
 
     return {
       items: rows.map((row) => ({

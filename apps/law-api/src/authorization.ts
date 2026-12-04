@@ -159,7 +159,7 @@ export class AuthorizationService {
     actionCode: string,
     resourceType: string,
     resourceId: string,
-    eventData: Readonly<Record<string, unknown>>,
+    eventData: Record<string, unknown>,
     operation: (connection: PoolConnection) => Promise<T>,
   ): Promise<T> {
     const connection = await this.pool.getConnection();
@@ -375,7 +375,7 @@ export class AuthorizationService {
     const profileCode = `custom-${randomUUID().replaceAll('-', '').slice(0, 20)}`;
     try {
       await this.withAudit(session, 'authorization.profile.created', 'role_profile', profileCode,
-        { baseRole: input.baseRole, permissionCount: input.permissions.length }, async (connection) => {
+        { baseRole: input.baseRole, permissionCount: input.permissions.length, permissions: [...input.permissions].sort() }, async (connection) => {
           const [duplicate] = await connection.execute<RowDataPacket[]>(`SELECT profile_code FROM law_unit_role_profiles
             WHERE organization_id = ? AND unit_id = ? AND LOWER(display_name) = LOWER(?) LIMIT 1`,
           [session.tenant.organizationId, session.tenant.unitId, displayName]);
@@ -407,8 +407,10 @@ export class AuthorizationService {
     const baseRole = existing?.baseRole ?? profileCode as LawRole;
     if (!this.validProfilePermissions(baseRole, permissions)) throw new InvalidRoleProfileError();
     const displayName = existing?.displayName ?? roleDisplayNames[baseRole];
+    const change: Record<string, unknown> = { baseRole, permissionCount: permissions.length, permissions: [...permissions].sort() };
     await this.withAudit(session, 'authorization.profile.permissions.updated', 'role_profile', profileCode,
-      { baseRole, permissionCount: permissions.length }, async (connection) => {
+      change, async (connection) => {
+        change.previousPermissions = await this.readProfilePermissions(connection, session, profileCode, baseRole);
         await connection.execute(`INSERT INTO law_unit_role_profiles
           (organization_id, unit_id, profile_code, display_name, base_role, created_by_issuer, created_by_subject)
           VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -427,10 +429,11 @@ export class AuthorizationService {
     const targetRole = profiles[0]?.baseRole ?? baseRole;
     if (!targetRole) throw new RoleProfileNotFoundError();
     const normalizedProfileCode = profileCode === targetRole ? null : profileCode;
+    const change: Record<string, unknown> = { profileCode, baseRole: targetRole };
     await this.withAudit(session, 'authorization.member.profile.changed', 'law_user_unit_role', subject,
-      { profileCode, baseRole: targetRole }, async (connection) => {
-        const [members] = await connection.execute<Array<RowDataPacket & { roleCode: LawRole; status: string }>>(
-          `SELECT role_code AS roleCode, status FROM law_user_unit_roles WHERE issuer = ? AND subject = ?
+      change, async (connection) => {
+        const [members] = await connection.execute<Array<RowDataPacket & { roleCode: LawRole; status: string; profileCode: string | null }>>(
+          `SELECT role_code AS roleCode, status, profile_code AS profileCode FROM law_user_unit_roles WHERE issuer = ? AND subject = ?
            AND organization_id = ? AND unit_id = ? LIMIT 1 FOR UPDATE`,
           [session.issuer, subject, session.tenant.organizationId, session.tenant.unitId]);
         if (!members.length) throw new UnitMemberNotFoundError();
@@ -440,6 +443,8 @@ export class AuthorizationService {
               AND subject <> ? LIMIT 1 FOR UPDATE`, [session.tenant.organizationId, session.tenant.unitId, subject]);
           if (!admins.length) throw new LastAdministratorError();
         }
+        change.previousBaseRole = members[0]!.roleCode;
+        change.previousProfileCode = members[0]!.profileCode ?? members[0]!.roleCode;
         await connection.execute(`UPDATE law_user_unit_roles SET role_code = ?, profile_code = ?
           WHERE issuer = ? AND subject = ? AND organization_id = ? AND unit_id = ?`, [targetRole, normalizedProfileCode,
           session.issuer, subject, session.tenant.organizationId, session.tenant.unitId]);
@@ -448,8 +453,9 @@ export class AuthorizationService {
 
   async setMemberStatus(session: LawSession, subject: string, status: 'active' | 'suspended'): Promise<void> {
     await this.requireProfileManager(session);
+    const change: Record<string, unknown> = { status };
     await this.withAudit(session, status === 'active' ? 'authorization.member.activated' : 'authorization.member.suspended',
-      'law_user_unit_role', subject, { status }, async (connection) => {
+      'law_user_unit_role', subject, change, async (connection) => {
         const [members] = await connection.execute<Array<RowDataPacket & { roleCode: LawRole; status: string }>>(
           `SELECT role_code AS roleCode, status FROM law_user_unit_roles WHERE issuer = ? AND subject = ?
            AND organization_id = ? AND unit_id = ? LIMIT 1 FOR UPDATE`,
@@ -461,6 +467,7 @@ export class AuthorizationService {
               AND subject <> ? LIMIT 1 FOR UPDATE`, [session.tenant.organizationId, session.tenant.unitId, subject]);
           if (!admins.length) throw new LastAdministratorError();
         }
+        change.previousStatus = members[0]!.status;
         await connection.execute(`UPDATE law_user_unit_roles SET status = ? WHERE issuer = ? AND subject = ?
           AND organization_id = ? AND unit_id = ?`, [status, session.issuer, subject, session.tenant.organizationId, session.tenant.unitId]);
       });
@@ -482,6 +489,20 @@ export class AuthorizationService {
     if (baseRole !== 'administrator' && (values.has('profiles.manage') || values.has('unit.policies.manage'))) return false;
     if (baseRole === 'administrator' && !values.has('profiles.manage')) return false;
     return true;
+  }
+
+  private async readProfilePermissions(connection: PoolConnection, session: LawSession, profileCode: string,
+    baseRole: LawRole): Promise<LawPermission[]> {
+    const [rows] = await connection.execute<Array<RowDataPacket & { permission: LawPermission; effect: 'grant' | 'deny' }>>(
+      `SELECT permission_code AS permission, effect FROM law_unit_role_profile_permission_overrides
+       WHERE organization_id = ? AND unit_id = ? AND profile_code = ? FOR UPDATE`,
+      [session.tenant.organizationId, session.tenant.unitId, profileCode]);
+    const permissions = new Set<LawPermission>(rolePermissions[baseRole]);
+    for (const row of rows) {
+      if (row.effect === 'grant') permissions.add(row.permission);
+      else permissions.delete(row.permission);
+    }
+    return [...permissions].sort();
   }
 
   private async writeProfilePermissionOverrides(connection: PoolConnection, session: LawSession, profileCode: string,
@@ -515,12 +536,14 @@ export class AuthorizationService {
       WHERE issuer = ? AND subject = ? AND organization_id = ? AND unit_id = ? AND role_code = 'administrator' AND status = 'active' LIMIT 1`,
     [session.issuer, includedSubject, session.tenant.organizationId, session.tenant.unitId]);
     if (administrators.length && !validUntil) throw new InvalidAssignmentError();
+    const granted: Record<string, unknown> = { includedIssuer: session.issuer, includedSubject, validUntil };
     await this.withAudit(session, 'process.inclusion.granted', 'process', processId,
-      { includedIssuer: session.issuer, includedSubject, validUntil }, async (connection) => {
+      granted, async (connection) => {
         const [processes] = await connection.execute<RowDataPacket[]>(`SELECT process_id FROM law_processes
           WHERE organization_id = ? AND unit_id = ? AND process_id = ? AND confidentiality_level BETWEEN 2 AND 5 LIMIT 1 FOR UPDATE`,
         [session.tenant.organizationId, session.tenant.unitId, processId]);
         if (!processes.length) throw new ProcessInclusionTargetNotFoundError();
+        granted.previous = await this.readOpenInclusion(connection, session, processId, includedSubject);
         await connection.execute(`UPDATE law_process_inclusions SET revoked_at = CURRENT_TIMESTAMP(3)
           WHERE organization_id = ? AND unit_id = ? AND process_id = ? AND included_issuer = ? AND included_subject = ? AND revoked_at IS NULL`,
         [session.tenant.organizationId, session.tenant.unitId, processId, session.issuer, includedSubject]);
@@ -530,6 +553,18 @@ export class AuthorizationService {
           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, [randomUUID(), session.tenant.organizationId, session.tenant.unitId,
           processId, session.issuer, includedSubject, session.issuer, session.subject, validUntil]);
       });
+  }
+
+  private async readOpenInclusion(connection: PoolConnection, session: LawSession, processId: string,
+    includedSubject: string): Promise<{ validFrom: string; validUntil: string | null; grantedBySubject: string } | null> {
+    const [rows] = await connection.execute<ProcessInclusionRow[]>(`SELECT valid_from AS validFrom, valid_until AS validUntil,
+      granted_by_subject AS grantedBySubject FROM law_process_inclusions WHERE organization_id = ? AND unit_id = ?
+      AND process_id = ? AND included_issuer = ? AND included_subject = ? AND revoked_at IS NULL LIMIT 1 FOR UPDATE`,
+    [session.tenant.organizationId, session.tenant.unitId, processId, session.issuer, includedSubject]);
+    const row = rows[0];
+    return row ? { validFrom: new Date(row.validFrom).toISOString(),
+      validUntil: row.validUntil === null ? null : new Date(row.validUntil).toISOString(),
+      grantedBySubject: row.grantedBySubject } : null;
   }
 
   async listProcessInclusions(session: LawSession, processId: string): Promise<Array<{
@@ -557,12 +592,14 @@ export class AuthorizationService {
     if (!snapshot || !hasLawPermission(snapshot, 'process.inclusions.manage') || !['judge', 'lead'].includes(snapshot.role)) {
       throw new AuthorizationDeniedError();
     }
+    const revoked: Record<string, unknown> = { includedIssuer: session.issuer, includedSubject };
     await this.withAudit(session, 'process.inclusion.revoked', 'process', processId,
-      { includedIssuer: session.issuer, includedSubject }, async (connection) => {
+      revoked, async (connection) => {
         const [processes] = await connection.execute<RowDataPacket[]>(`SELECT process_id FROM law_processes
           WHERE organization_id = ? AND unit_id = ? AND process_id = ? AND confidentiality_level BETWEEN 2 AND 5 LIMIT 1 FOR UPDATE`,
         [session.tenant.organizationId, session.tenant.unitId, processId]);
         if (!processes.length) throw new ProcessInclusionTargetNotFoundError();
+        revoked.previous = await this.readOpenInclusion(connection, session, processId, includedSubject);
         const [result] = await connection.execute<ResultSetHeader>(`UPDATE law_process_inclusions SET revoked_at = CURRENT_TIMESTAMP(3)
           WHERE organization_id = ? AND unit_id = ? AND process_id = ? AND included_issuer = ? AND included_subject = ? AND revoked_at IS NULL`,
         [session.tenant.organizationId, session.tenant.unitId, processId, session.issuer, includedSubject]);
@@ -583,9 +620,17 @@ export class AuthorizationService {
     const lead = members.find((member) => member.subject === leadSubject);
     const substitute = members.find((member) => member.subject === substituteSubject);
     if (!lead || lead.role_code !== 'lead' || !substitute || substitute.role_code !== 'server') throw new InvalidAssignmentError();
-    await this.withAudit(session, 'authorization.substitute.assigned', 'unit_substitute', leadSubject, {
-      substituteSubject, validFrom, validUntil,
-    }, async (connection) => {
+    const assigned: Record<string, unknown> = { substituteSubject, validFrom, validUntil };
+    await this.withAudit(session, 'authorization.substitute.assigned', 'unit_substitute', leadSubject, assigned, async (connection) => {
+      const [current] = await connection.execute<Array<RowDataPacket & {
+        substituteSubject: string; validFrom: Date; validUntil: Date | null; status: string;
+      }>>(`SELECT substitute_subject AS substituteSubject, valid_from AS validFrom, valid_until AS validUntil, status
+        FROM law_unit_substitutes WHERE organization_id = ? AND unit_id = ? AND lead_issuer = ? AND lead_subject = ? FOR UPDATE`,
+      [session.tenant.organizationId, session.tenant.unitId, session.issuer, leadSubject]);
+      assigned.previous = current[0] ? { substituteSubject: current[0].substituteSubject,
+        validFrom: new Date(current[0].validFrom).toISOString(),
+        validUntil: current[0].validUntil === null ? null : new Date(current[0].validUntil).toISOString(),
+        status: current[0].status } : null;
       await connection.execute(`INSERT INTO law_unit_substitutes
         (organization_id, unit_id, lead_issuer, lead_subject, substitute_issuer, substitute_subject, valid_from, valid_until, status)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active')
@@ -607,10 +652,12 @@ export class AuthorizationService {
     if (targets.length !== 1) throw new InvalidAssignmentError();
     const target = targets[0]!;
     if (snapshot.substitute && !snapshot.policies.substitute_assignment_enabled) throw new UnitPolicyDeniedError();
-    await this.withAudit(session, confirm ? 'work.assignment.confirmed' : 'work.assignment.changed', 'work_item', workItemId, {
-      assigneeSubject: target.subject, confirmed: confirm,
-    }, async (connection) => {
-      const [items] = await connection.execute<Array<RowDataPacket & { terminal: number }>>(`SELECT state.is_terminal AS terminal
+    const assignment: Record<string, unknown> = { assigneeSubject: target.subject, confirmed: confirm };
+    await this.withAudit(session, confirm ? 'work.assignment.confirmed' : 'work.assignment.changed', 'work_item', workItemId,
+      assignment, async (connection) => {
+      const [items] = await connection.execute<Array<RowDataPacket & {
+        terminal: number; assigneeSubject: string | null; pending: number;
+      }>>(`SELECT state.is_terminal AS terminal, wi.assignee_subject AS assigneeSubject, wi.assignment_pending AS pending
         FROM law_work_items AS wi
         JOIN law_workflow_states AS state ON state.organization_id = wi.organization_id AND state.unit_id = wi.unit_id
           AND state.space_id = wi.space_id AND state.workflow_id = wi.workflow_id AND state.state_id = wi.state_id
@@ -631,6 +678,8 @@ export class AuthorizationService {
       if (processes[0] && !await canReadProcessInScope(connection, processes[0], session, snapshot.role)) throw new WorkItemNotFoundError();
       // Only after the secrecy check: a hidden item does not reveal whether it is finished.
       if (items[0]!.terminal) throw new WorkItemClosedError();
+      assignment.previousAssigneeSubject = items[0]!.assigneeSubject;
+      assignment.previousPending = Boolean(items[0]!.pending);
       // Confirming or replacing the indicated person ends the wait. Keeping it without confirming does not.
       // The columns that compare with the previous assignee come first: MySQL assigns from left to right.
       await connection.execute(`UPDATE law_work_items SET

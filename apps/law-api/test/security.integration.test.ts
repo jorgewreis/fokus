@@ -99,14 +99,23 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
         await pool.execute(`DELETE FROM law_unit_role_profiles WHERE organization_id = ? AND unit_id = ? AND profile_code = ?`,
           [admin.tenant.organizationId, admin.tenant.unitId, profileCode]);
       }
-      await pool.execute(`DELETE FROM law_audit_events WHERE organization_id = ? AND unit_id = ? AND actor_subject = ?`,
-        [admin.tenant.organizationId, admin.tenant.unitId, admin.subject]);
-      await pool.execute(`DELETE FROM law_user_unit_roles WHERE issuer = ? AND subject = ? AND organization_id = ? AND unit_id = ?`,
-        [issuer, admin.subject, admin.tenant.organizationId, admin.tenant.unitId]);
-      await pool.execute(`DELETE FROM law_user_unit_assignments WHERE issuer = ? AND subject = ? AND organization_id = ? AND unit_id = ?`,
+      // The audit trail cannot be erased, so the synthetic administrator it names stays, suspended.
+      await pool.execute(`UPDATE law_user_unit_roles SET status = 'suspended'
+        WHERE issuer = ? AND subject = ? AND organization_id = ? AND unit_id = ?`,
         [issuer, admin.subject, admin.tenant.organizationId, admin.tenant.unitId]);
     }
     expect(await authorization.resolve(sessionFor('server-synthetic'))).toMatchObject({ role: 'server', profileCode: 'server' });
+  });
+
+  it('keeps the audit trail append-only and records what was there before', async () => {
+    const [changes] = await pool.execute<Array<RowDataPacket & { data: unknown }>>(`SELECT event_data AS data FROM law_audit_events
+      WHERE organization_id = 'synthetic-org' AND unit_id = 'synthetic-unit'
+        AND action_code = 'authorization.profile.permissions.updated' ORDER BY occurred_at DESC LIMIT 1`);
+    const data = typeof changes[0]!.data === 'string' ? JSON.parse(changes[0]!.data) : changes[0]!.data;
+    expect(data).toMatchObject({ permissions: ['work.read'],
+      previousPermissions: ['process.create', 'process.read', 'work.create', 'work.read'] });
+    await expect(pool.execute(`UPDATE law_audit_events SET action_code = 'tampered'`)).rejects.toThrow(/append-only/);
+    await expect(pool.execute(`DELETE FROM law_audit_events`)).rejects.toThrow(/append-only/);
   });
 
   it('denies assignment changes for a server profile and writes no privileged audit event', async () => {

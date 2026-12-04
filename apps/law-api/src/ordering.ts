@@ -152,6 +152,8 @@ export class OrderingWeightsService {
   async save(session: LawSession, weights: LawTaskOrderingWeights): Promise<void> {
     const { legalPriorities, ...scalars } = validWeights(weights);
     const { organizationId, unitId } = session.tenant;
+    // Read before the transaction: a concurrent save records its own event with its own values.
+    const previous = await this.read(session);
     const connection = await this.pool.getConnection();
     try {
       await connection.beginTransaction();
@@ -166,7 +168,7 @@ export class OrderingWeightsService {
       await connection.execute(`INSERT INTO law_audit_events
         (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
         VALUES (?, ?, ?, ?, ?, 'work.ordering_weights.changed', 'unit', ?, ?)`,
-      [randomUUID(), organizationId, unitId, session.issuer, session.subject, unitId, JSON.stringify({ ...scalars, legalPriorities })]);
+      [randomUUID(), organizationId, unitId, session.issuer, session.subject, unitId, JSON.stringify({ ...scalars, legalPriorities, previous })]);
       await connection.commit();
     } catch (error) {
       await connection.rollback();
