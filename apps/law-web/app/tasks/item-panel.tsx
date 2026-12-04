@@ -3,6 +3,7 @@
 import Button from '@atlaskit/button/default/button';
 import {
   EXPEDITION_PRIORITIES,
+  LAW_SIGNATURE_STAGE,
   type ExpeditionPriority,
   type LawExpedition,
   type LawExpeditionTaskAddition,
@@ -19,6 +20,8 @@ import { AllocationFields, type AllocationChoice } from './allocation-fields';
 import { personName, priorityLabels } from './format';
 import { ProcessBlock, useProcess } from './process-block';
 import { forecastLabel, parseDays } from './schedule';
+import { SignatureFields, useSignatureDefaults } from './signature-fields';
+import { signatureRefusals } from './signature-refusals';
 import { useNow } from './use-now';
 
 const failures: Record<string, string> = {
@@ -31,8 +34,11 @@ const failures: Record<string, string> = {
   expedition_catalog_unavailable: 'O catálogo de tarefas deste espaço não está disponível.',
 };
 
-const failureMessage = (error: unknown): string =>
-  (error instanceof LawApiError ? failures[error.code] : undefined) ?? 'Não foi possível concluir. Tente novamente.';
+function failureMessage(error: unknown): string {
+  const code = error instanceof LawApiError ? error.code : '';
+  const refusal = signatureRefusals[code];
+  return failures[code] ?? (refusal ? `A assinatura não foi pedida: ${refusal}.` : 'Não foi possível concluir. Tente novamente.');
+}
 
 const TIME_ZONE = 'America/Bahia';
 const dayInBahia = new Intl.DateTimeFormat('en-CA', { timeZone: TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' });
@@ -140,6 +146,29 @@ function History({ path, stages, members }: { path: string; stages: Stages; memb
   );
 }
 
+function SignatureRequest({ spaceBase, saving, onRequest }: {
+  spaceBase: string; saving: boolean; onRequest: (signature: { signerSubject?: string; systemName?: string }) => void;
+}) {
+  const [asked, setAsked] = useState(false);
+  const { settings, value, setValue, failed } = useSignatureDefaults(spaceBase, asked);
+  return (
+    <fieldset className="panel-allocation">
+      <legend>Assinatura</legend>
+      {!asked && <Button isDisabled={saving} onClick={() => setAsked(true)}>Pedir assinatura</Button>}
+      {asked && !settings && <p className="panel-note" role="status">{failed ? 'Não foi possível carregar o padrão.' : 'Carregando padrão…'}</p>}
+      {settings && (
+        <>
+          <SignatureFields settings={settings} value={value} disabled={saving} onChange={setValue} />
+          <Button isDisabled={saving} onClick={() => onRequest({
+            ...(value.signerSubject ? { signerSubject: value.signerSubject } : {}),
+            ...(value.systemName.trim() ? { systemName: value.systemName.trim() } : {}),
+          })}>Enviar para assinatura</Button>
+        </>
+      )}
+    </fieldset>
+  );
+}
+
 export type TaskDetailPanelProps = {
   spaceId: string;
   task: LawTaskListRow;
@@ -194,6 +223,14 @@ export function TaskDetailPanel({ spaceId, task, stages, members, canChange, can
         <Button appearance="subtle" onClick={onClose} isDisabled={saving}>Fechar</Button>
         {editable && <Button type="submit" appearance="primary" isDisabled={saving || !dirty || !title.trim()}>Salvar alterações</Button>}
       </div>
+      {task.stage.code === LAW_SIGNATURE_STAGE && (
+        <p className="panel-note" role="status">Aguardando assinatura. A baixa é dada por quem assina, na lista de assinaturas.</p>
+      )}
+      {editable && task.nextStages.some((stage) => stage.code === LAW_SIGNATURE_STAGE) && (
+        <SignatureRequest spaceBase={`/workspaces/${encodeURIComponent(spaceId)}`} saving={saving}
+          onRequest={(signature) => void apply(() => lawSend('PATCH', `/workspaces/${encodeURIComponent(spaceId)}/work-items/${encodeURIComponent(opened.id)}/stage`,
+            { stage: LAW_SIGNATURE_STAGE, signature }))} />
+      )}
       {editable && (
         <Cancellation label="Cancelar tarefa" saving={saving}
           warning="A tarefa é encerrada e continua no histórico. Não há como reabrir."

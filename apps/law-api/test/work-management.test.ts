@@ -123,14 +123,15 @@ describe('work management schema and contracts', () => {
     assert.equal(determination.completionPolicy, 'manual');
     assert.ok(expeditionWorkspacePreset.workflow.stages.some((stage) => stage.terminal));
     assert.deepEqual(expeditionWorkspacePreset.workflow.stages.map((stage) => stage.code), [
-      'pending', 'in_progress', 'completed', 'cancelled',
+      'pending', 'in_progress', 'awaiting_signature', 'completed', 'cancelled',
     ]);
     assert.deepEqual(expeditionWorkspacePreset.workflow.transitions.map((transition) => transition.code), [
       'start', 'complete-pending', 'complete-active', 'cancel-pending', 'cancel-active',
+      'request-signature-pending', 'request-signature', 'return-signature', 'sign', 'cancel-signature',
     ]);
     assert.equal(expeditionWorkspacePreset.boards.some((board) => board.kind === 'backlog'), true);
     assert.deepEqual(expeditionWorkspacePreset.boards.find((board) => board.kind === 'kanban')!.columns,
-      ['pending', 'in_progress', 'completed']);
+      ['pending', 'in_progress', 'awaiting_signature', 'completed']);
     assert.deepEqual(TASK_ASSIGNMENT_MODES, ['manual', 'rule', 'lottery', 'self_claim']);
   });
 

@@ -14,7 +14,8 @@ import {
   InvalidDefaultAssigneeError, TaskCatalogAlreadyInitializedError, TaskCatalogService, TaskTypeNotFoundError,
   WorkSpaceNotFoundError,
 } from '../src/task-catalog.js';
-import { ExpeditionAssigneeNotFoundError, ExpeditionInvalidStateError, ExpeditionItemNotFoundError, ExpeditionService, ExpeditionTemplateChangedError, ExpeditionTemplateInUseError, CancellationReasonRequiredError, ExpeditionChangeNotAllowedError, ExpeditionClosedError } from '../src/expeditions.js';
+import { ExpeditionAssigneeNotFoundError, ExpeditionInvalidStateError, ExpeditionItemNotFoundError, ExpeditionService, ExpeditionTemplateChangedError, ExpeditionTemplateInUseError, CancellationReasonRequiredError, ExpeditionChangeNotAllowedError, ExpeditionClosedError, SignatureRequiredError, SignatureNotFoundError, SignatureClosedError } from '../src/expeditions.js';
+import { SignatureService, SignatureSignerMissingError, SignatureSystemMissingError, SignerNotFoundError, SignerWithoutAccessError } from '../src/signatures.js';
 
 const integration = process.env.LAW_MYSQL_INTEGRATION === '1' ? describe : describe.skip;
 // Scenarios that build whole workspaces take longer than the default limit on a loaded machine.
@@ -253,7 +254,7 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
 
     await catalog.initialize(lead, spaceId);
     const result = await catalog.read(lead, spaceId);
-    expect(result.workflow?.stages.map((stage) => stage.code)).toEqual(['pending', 'in_progress', 'completed', 'cancelled']);
+    expect(result.workflow?.stages.map((stage) => stage.code)).toEqual(['pending', 'in_progress', 'awaiting_signature', 'completed', 'cancelled']);
     expect(result.taskTypes).toMatchObject([{ code: 'task', defaultAssignmentMode: 'rule', defaultAssigneeSubject: null }]);
     const typeId = result.taskTypes[0]!.id;
     await catalog.setDefaultAssignee(lead, spaceId, typeId, 'server-synthetic');
@@ -493,7 +494,7 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     ]);
     expect(forLead.items[0]).toMatchObject({
       cnj: openCnj, priority: 'high', legalPriorities: ['elderly'], dueStatus: 'overdue',
-      stage: { code: 'pending' }, nextStages: [{ code: 'in_progress' }, { code: 'completed' }],
+      stage: { code: 'pending' }, nextStages: [{ code: 'in_progress' }, { code: 'awaiting_signature' }, { code: 'completed' }],
     });
 
     const forAdmin = await listing.listTasks(admin, 'administrator', spaceId, {});
@@ -946,6 +947,78 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     const [events] = await pool.execute<RowDataPacket[]>(`SELECT action_code AS action FROM law_audit_events
       WHERE resource_id = ?`, [taskId('Aberta')]);
     expect(events.map((event) => event.action)).toEqual(expect.arrayContaining(['work.task.updated', 'work.task.cancelled']));
+  });
+
+  it('raises a signature on entering the stage and lets only the signer conclude it', async () => {
+    const spaceId = 'signature-synthetic';
+    await pool.execute(`INSERT INTO law_work_spaces (organization_id, unit_id, space_id, code, name, status)
+      VALUES (?, ?, ?, ?, ?, 'active')`, ['synthetic-org', 'synthetic-unit', spaceId, 'signature', 'Signature']);
+    const judge = sessionFor('judge-synthetic');
+    await pool.execute(`INSERT INTO law_user_unit_assignments (issuer, subject, organization_id, unit_id, status)
+      VALUES (?, ?, 'synthetic-org', 'synthetic-unit', 'active') ON DUPLICATE KEY UPDATE status = 'active'`, [issuer, judge.subject]);
+    const judgeStatus = (status: string) => pool.execute(`INSERT INTO law_user_unit_roles
+      (issuer, subject, organization_id, unit_id, role_code, status) VALUES (?, ?, 'synthetic-org', 'synthetic-unit', 'judge', ?)
+      ON DUPLICATE KEY UPDATE role_code = 'judge', status = VALUES(status)`, [issuer, judge.subject, status]);
+    await judgeStatus('suspended');
+    const lead = sessionFor('lead-synthetic');
+    const server = sessionFor('server-synthetic');
+    const expeditions = new ExpeditionService(pool);
+    const signatures = new SignatureService(pool);
+    await expeditions.initializeCatalog(lead, spaceId);
+    const register = async (sequence: string, confidentialityLevel: 0 | 1) => {
+      const processCnj = syntheticCnj(sequence);
+      await new ProcessService(pool).createOrReuse(lead, 'lead', { cnj: processCnj, defendantName: 'Réu sintético da assinatura', confidentialityLevel });
+      return expeditions.create(lead, 'lead', spaceId, {
+        processCnj, origin: 'Audiência', priority: 'medium', determinationTitle: 'Ofício a assinar',
+        tasks: [{ title: 'Minutar ofício', dueAt: '2099-01-10T12:00:00.000Z', allocation: 'self_claim' }],
+      });
+    };
+    const open = await register('9810001', 0);
+    const restricted = await register('9810002', 1);
+    const taskId = open.tasks[0]!.id;
+    const request = (id: string, choice?: { signerSubject?: string; systemName?: string }) =>
+      expeditions.transitionTask(server, 'server', spaceId, id, 'awaiting_signature', true, choice);
+
+    await expect(request(taskId)).rejects.toBeInstanceOf(SignatureSignerMissingError);
+    await judgeStatus('active');
+    // The only magistrate of the unit is taken by default, but no system can be guessed.
+    await expect(request(taskId)).rejects.toBeInstanceOf(SignatureSystemMissingError);
+    await expect(signatures.saveSettings(lead, spaceId, { signerSubject: 'server-synthetic', systemName: null }))
+      .rejects.toBeInstanceOf(SignerNotFoundError);
+    await signatures.saveSettings(lead, spaceId, { signerSubject: judge.subject, systemName: 'Sistema externo sintético' });
+    await expect(request(restricted.tasks[0]!.id)).rejects.toBeInstanceOf(SignerWithoutAccessError);
+
+    await request(taskId);
+    expect((await expeditions.get(server, 'server', spaceId, open.id))!)
+      .toMatchObject({ stage: 'in_progress', tasks: [{ stage: 'awaiting_signature', assigneeSubject: 'server-synthetic' }] });
+    const [first] = await signatures.pending(judge, 'judge', spaceId);
+    expect(first).toMatchObject({ workItemId: taskId, title: 'Minutar ofício', systemName: 'Sistema externo sintético' });
+    expect(await signatures.pending(lead, 'lead', spaceId)).toEqual([]);
+    await expect(expeditions.transitionTask(server, 'server', spaceId, taskId, 'completed')).rejects.toBeInstanceOf(SignatureRequiredError);
+    await expect(expeditions.completeSignature(lead, 'lead', spaceId, first!.id)).rejects.toBeInstanceOf(SignatureNotFoundError);
+
+    await expeditions.transitionTask(server, 'server', spaceId, taskId, 'in_progress');
+    expect(await signatures.pending(judge, 'judge', spaceId)).toEqual([]);
+    await expect(expeditions.completeSignature(judge, 'judge', spaceId, first!.id)).rejects.toBeInstanceOf(SignatureClosedError);
+
+    await request(taskId, { systemName: 'Outro sistema sintético' });
+    const [second] = await signatures.pending(judge, 'judge', spaceId);
+    expect(second).toMatchObject({ systemName: 'Outro sistema sintético' });
+    await expeditions.completeSignature(judge, 'judge', spaceId, second!.id);
+    expect(await expeditions.get(server, 'server', spaceId, open.id)).toMatchObject({ stage: 'completed', tasks: [{ stage: 'completed' }] });
+    await expect(expeditions.completeSignature(judge, 'judge', spaceId, second!.id)).rejects.toBeInstanceOf(SignatureClosedError);
+    const [events] = await pool.execute<RowDataPacket[]>(`SELECT action_code AS action, actor_subject AS actor FROM law_audit_events
+      WHERE resource_id = ? AND action_code LIKE 'work.signature.%' ORDER BY occurred_at, event_id`, [taskId]);
+    expect(events.map((event) => event.action).sort())
+      .toEqual(['work.signature.completed', 'work.signature.requested', 'work.signature.requested', 'work.signature.withdrawn']);
+    expect(events.find((event) => event.action === 'work.signature.completed')!.actor).toBe(judge.subject);
+
+    // Cancelling a task that waits for a signature withdraws the request.
+    const cancelled = await register('9810003', 0);
+    await request(cancelled.tasks[0]!.id);
+    await expeditions.cancel(server, 'server', spaceId, cancelled.tasks[0]!.id, 'Determinação revogada', false);
+    expect(await signatures.pending(judge, 'judge', spaceId)).toEqual([]);
+    await judgeStatus('suspended');
   });
 
   it('keeps task list preferences per user and unit', async () => {
