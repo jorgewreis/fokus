@@ -123,7 +123,9 @@ jobs:
         run: |
           set -euo pipefail
           curl -fsS "$WEB_ORIGIN/api/health"
-          curl -fsSI "$WEB_ORIGIN/signed-out" | grep -i '^content-security-policy: .*frame-ancestors'
+          headers="$(curl -fsSI "$WEB_ORIGIN/signed-out")"
+          printf '%s\n' "$headers" | grep -i '^content-security-policy: .*frame-ancestors'
+          printf '%s\n' "$headers" | grep -i '^x-robots-tag: noindex'
 
       - name: Limpar chave
         if: always()

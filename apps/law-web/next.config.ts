@@ -21,11 +21,12 @@ const nextConfig: NextConfig = {
     return [{ source: '/', destination: '/tasks', permanent: false }];
   },
   async headers() {
-    if (frameAncestors.length === 0) return [];
-    return [{
-      source: '/:path*',
-      headers: [{ key: 'Content-Security-Policy', value: `frame-ancestors 'self' ${frameAncestors.join(' ')}` }],
-    }];
+    // Sistema interno: nada deve ser indexado por buscadores.
+    const headers = [{ key: 'X-Robots-Tag', value: 'noindex, nofollow, noarchive' }];
+    if (frameAncestors.length > 0) {
+      headers.push({ key: 'Content-Security-Policy', value: `frame-ancestors 'self' ${frameAncestors.join(' ')}` });
+    }
+    return [{ source: '/:path*', headers }];
   },
 };
 
