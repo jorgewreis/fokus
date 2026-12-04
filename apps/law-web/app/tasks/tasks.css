@@ -89,3 +89,7 @@
 .panel-allocation > label { display: flex; align-items: center; gap: 8px; color: var(--law-ink); font-size: 13px; }
 .panel-allocation > label:has(select) { display: grid; gap: 4px; }
 .panel-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; padding-top: 6px; }
+
+.panel-tasks { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.panel-tasks li { display: grid; grid-template-columns: 90px 1fr; gap: 6px 10px; padding: 8px 10px; border: 1px solid var(--task-line); border-radius: 6px; }
+.panel-tasks li > strong, .panel-tasks li > span { grid-column: 1 / -1; }

@@ -11,6 +11,7 @@ import {
   type LawAllocationCreationMode,
   type LawAllocationOrigin,
   type LawExpedition,
+  type LawExpeditionFromTemplate,
   type LawExpeditionRegistration,
   type LawExpeditionTemplate,
   type LawExpeditionTemplateRegistration,
@@ -58,6 +59,7 @@ export class ExpeditionCatalogConflictError extends Error {}
 export class ExpeditionProcessNotFoundError extends Error {}
 export class ExpeditionAssigneeNotFoundError extends Error {}
 export class ExpeditionInvalidStateError extends Error {}
+export class ExpeditionTemplateChangedError extends Error {}
 export class ExpeditionItemNotFoundError extends Error {}
 export class ExpeditionTemplateNotFoundError extends Error {}
 export class ExpeditionTemplateConflictError extends Error {}
@@ -370,22 +372,18 @@ export class ExpeditionService {
     if (preservedInUse) throw new ExpeditionTemplateInUseError();
   }
 
-  async createFromTemplate(session: LawSession, role: LawRole, spaceId: string, input: {
-    processCnj: string; origin: string; priority: ExpeditionPriority; determinationTitle: string;
-    templateId: string; startAt: string;
-    /** One entry per template task; null leaves the task to its allocation mode. */
-    assigneeSubjects: readonly (string | null)[];
-    /** One entry per template task, for those without a named person. The default is the rule. */
-    allocationModes?: readonly (LawAllocationCreationMode | null)[];
-  }): Promise<LawExpedition> {
+  async createFromTemplate(session: LawSession, role: LawRole, spaceId: string, input: LawExpeditionFromTemplate): Promise<LawExpedition> {
     if (!Number.isFinite(Date.parse(input.startAt))) throw new TypeError('Invalid expedition start date.');
     const template = await this.getTemplate(session, spaceId, input.templateId);
     if (!template || template.status !== 'active') throw new ExpeditionTemplateNotFoundError();
     const version = template.versions.find((item) => item.number === template.currentVersion);
-    if (!version || input.assigneeSubjects.length !== version.tasks.length
-      || (input.allocationModes && input.allocationModes.length !== version.tasks.length)) throw new TypeError('Invalid template assignments.');
+    if (input.templateVersion !== undefined && input.templateVersion !== template.currentVersion) throw new ExpeditionTemplateChangedError();
+    if (!version || [input.assigneeSubjects, input.allocationModes, input.dueInDays]
+      .some((entries) => entries && entries.length !== version.tasks.length)) throw new TypeError('Invalid template assignments.');
+    // The adjusted days belong to this expedition; the template version keeps its own.
+    const planned = version.tasks.map((task, index) => ({ ...task, dueInDays: input.dueInDays?.[index] ?? task.dueInDays }));
     const start = new Date(input.startAt);
-    const tasks = version.tasks.map((task, index) => ({
+    const tasks = planned.map((task, index) => ({
       title: task.title, assigneeSubject: input.assigneeSubjects[index] ?? undefined,
       allocation: input.allocationModes?.[index] ?? undefined,
       dueAt: new Date(start.getTime() + task.dueInDays * 86_400_000).toISOString(),
@@ -393,7 +391,7 @@ export class ExpeditionService {
     return this.create(session, role, spaceId, {
       processCnj: input.processCnj, origin: input.origin, priority: input.priority,
       determinationTitle: input.determinationTitle, tasks,
-    }, { templateId: template.id, version: version.number, tasks: version.tasks });
+    }, { templateId: template.id, version: version.number, tasks: planned });
   }
 
   async createStandaloneTask(session: LawSession, role: LawRole, spaceId: string, input: LawStandaloneTaskRegistration): Promise<{
@@ -918,17 +916,15 @@ export function registerExpeditionRoutes(app: FastifyInstance, pool: Pool): void
       throw error;
     }
   });
-  app.post<{ Params: { spaceId: string }; Body: {
-    processCnj: string; origin: string; priority: ExpeditionPriority; determinationTitle: string;
-    templateId: string; startAt: string; assigneeSubjects: readonly (string | null)[];
-    allocationModes?: readonly (LawAllocationCreationMode | null)[];
-  } }>('/workspaces/:spaceId/expeditions/from-template', {
+  app.post<{ Params: { spaceId: string }; Body: LawExpeditionFromTemplate }>('/workspaces/:spaceId/expeditions/from-template', {
     schema: { params, body: { type: 'object', additionalProperties: false,
       required: ['processCnj', 'origin', 'priority', 'determinationTitle', 'templateId', 'startAt', 'assigneeSubjects'], properties: {
         processCnj: { type: 'string', minLength: 20, maxLength: 25 }, origin: { type: 'string', minLength: 1, maxLength: 120 },
         priority: { type: 'string', enum: ['low', 'medium', 'high', 'urgent', 'critical'] },
         determinationTitle: { type: 'string', minLength: 1, maxLength: 500 }, templateId: { type: 'string', format: 'uuid' },
-        startAt: { type: 'string', format: 'date-time' }, assigneeSubjects: { type: 'array', minItems: 1, maxItems: 100,
+        startAt: { type: 'string', format: 'date-time' }, templateVersion: { type: 'integer', minimum: 1 },
+        dueInDays: { type: 'array', minItems: 1, maxItems: 100, items: { type: 'integer', minimum: 0, maximum: 3650 } },
+        assigneeSubjects: { type: 'array', minItems: 1, maxItems: 100,
           items: { type: ['string', 'null'], minLength: 1, maxLength: 255 } },
         allocationModes: { type: 'array', minItems: 1, maxItems: 100,
           items: { type: ['string', 'null'], enum: ['rule', 'lottery', 'self_claim', null] } },
@@ -941,6 +937,7 @@ export function registerExpeditionRoutes(app: FastifyInstance, pool: Pool): void
       const result = await service.createFromTemplate(session, authorization.role, request.params.spaceId, request.body);
       return reply.header('Cache-Control', 'no-store').code(201).send(result);
     } catch (error) {
+      if (error instanceof ExpeditionTemplateChangedError) return reply.header('Cache-Control', 'no-store').code(409).send({ error: 'template_changed' });
       if (error instanceof ExpeditionTemplateNotFoundError) return reply.header('Cache-Control', 'no-store').code(404).send({ error: 'expedition_template_not_found' });
       if (error instanceof ExpeditionProcessNotFoundError) return reply.header('Cache-Control', 'no-store').code(404).send({ error: 'process_not_found' });
       if (error instanceof ExpeditionAssigneeNotFoundError) return reply.header('Cache-Control', 'no-store').code(422).send({ error: 'invalid_assignee' });
