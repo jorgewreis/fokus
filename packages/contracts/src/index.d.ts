@@ -480,3 +480,40 @@ export declare function isLawTaskListPreferences(value: unknown): value is LawTa
 export declare const LAW_ORDERING_WEIGHT_MAX: number;
 export declare const lawTaskOrderingWeightsSchema: Record<string, unknown>;
 export declare function defaultLawTaskOrderingWeights(): LawTaskOrderingWeights;
+
+export type LawAllocationRoleCode = 'lead' | 'server';
+export type LawAllocationCriterion = 'user' | 'role';
+
+export interface LawAllocationRuleInput {
+  taskTypeId: string;
+  criterion: LawAllocationCriterion;
+  assigneeSubject?: string;
+  role?: LawAllocationRoleCode;
+}
+
+export interface LawAllocationRule {
+  id: string;
+  taskType: { id: string; name: string };
+  criterion: LawAllocationCriterion;
+  assignee: { subject: string; displayName: string | null } | null;
+  role: LawAllocationRoleCode | null;
+  active: boolean;
+  updatedAt: string;
+}
+
+export interface LawAllocationRuleList {
+  taskTypes: readonly { id: string; name: string }[];
+  rules: readonly LawAllocationRule[];
+}
+
+export type LawAllocationRuleChangeAction = 'created' | 'updated' | 'activated' | 'deactivated';
+
+export interface LawAllocationRuleChange {
+  action: LawAllocationRuleChangeAction;
+  actor: { subject: string; displayName: string | null };
+  occurredAt: string;
+  rule: { criterion: LawAllocationCriterion; assigneeSubject: string | null; role: LawAllocationRoleCode | null; active: boolean };
+}
+
+export declare const LAW_ALLOCATION_ROLE_CODES: readonly LawAllocationRoleCode[];
+export declare const lawAllocationRuleInputSchema: Record<string, unknown>;

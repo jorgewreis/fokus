@@ -1,0 +1,5 @@
+.rules-form { display: flex; align-items: end; flex-wrap: wrap; gap: 12px; padding: 12px; border-bottom: 1px solid var(--task-line); }
+.rules-form label { display: grid; gap: 4px; color: var(--law-ink-soft); font-size: 12px; }
+.rules-actions { display: flex; flex-wrap: wrap; gap: 4px; }
+.rules-history td { padding: 8px 8px 8px 24px; background: var(--task-soft); font-size: 12px; }
+.rules-history ul { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }

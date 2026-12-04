@@ -15,6 +15,7 @@ import {
   type ExpeditionPriority,
 } from '@fokus/contracts';
 import type { LawSession } from '@fokus/auth';
+import { resolveRuleAssignee } from './allocation-rules.js';
 import { canReadProcess, hasLawPermission, processVisibilitySql, type LawRole } from './authorization.js';
 import { isValidCnjNumber } from '@fokus/contracts';
 
@@ -187,9 +188,6 @@ export class ExpeditionService {
       if (!determinationRule || !taskRule) throw new ExpeditionCatalogConflictError();
 
       const allocations: Allocation[] = [];
-      for (const task of input.tasks) {
-        allocations.push(await this.allocate(connection, session, spaceId, taskType.id, task.assigneeSubject));
-      }
 
       const determinationId = randomUUID();
       const itemBase = [session.tenant.organizationId, session.tenant.unitId, spaceId] as const;
@@ -210,7 +208,9 @@ export class ExpeditionService {
       const taskIds: string[] = [];
       for (const [index, task] of input.tasks.entries()) {
         const id = randomUUID(); taskIds.push(id);
-        const allocation = allocations[index]!;
+        // Allocated one at a time, so that a rule by role counts the tasks already created here.
+        const allocation = await this.allocate(connection, session, spaceId, taskType.id, task.assigneeSubject);
+        allocations[index] = allocation;
         await connection.execute(`INSERT INTO law_work_items
           (organization_id, unit_id, space_id, work_item_id, item_type_id, workflow_id, state_id, parent_item_id, parent_item_type_id,
            hierarchy_rule_id, title, confidentiality_level, assignee_issuer, assignee_subject, assignment_origin, assignment_pending, due_at)
@@ -766,19 +766,13 @@ export class ExpeditionService {
   }
 
   /**
-   * A named person is a manual allocation. Without one, the task type's rule names its default
-   * assignee, and that indication waits for the lead's confirmation.
+   * A named person is a manual allocation. Without one, the task type's rule indicates somebody,
+   * and that indication waits for the lead's confirmation.
    */
   private async allocate(connection: PoolConnection, session: LawSession, spaceId: string, taskTypeId: string,
     requested: string | undefined): Promise<Allocation> {
     const { organizationId, unitId } = session.tenant;
-    let subject = requested;
-    if (!subject) {
-      const [types] = await connection.execute<Array<RowDataPacket & { subject: string | null }>>(`SELECT default_assignee_subject AS subject
-        FROM law_work_item_types WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND item_type_id = ?
-          AND default_assignee_issuer = ? LIMIT 1`, [organizationId, unitId, spaceId, taskTypeId, session.issuer]);
-      subject = types[0]?.subject ?? undefined;
-    }
+    const subject = requested || await resolveRuleAssignee(connection, session, spaceId, taskTypeId);
     if (!subject) throw new ExpeditionAssigneeNotFoundError();
     const [members] = await connection.execute<RowDataPacket[]>(`SELECT a.subject FROM law_user_unit_assignments AS a
       JOIN law_user_unit_roles AS r ON r.issuer = a.issuer AND r.subject = a.subject
