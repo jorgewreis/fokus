@@ -57,6 +57,8 @@ export interface LawTaskType {
   name: string;
   workflowId: string;
   defaultAssignmentMode: TaskAssignmentMode;
+  /** Used by the rule allocation mode. Null when none is defined or the person is no longer active. */
+  defaultAssigneeSubject: string | null;
 }
 
 export interface InitialTaskCatalogPreset {
@@ -279,10 +281,17 @@ export declare const lawProcessSchema: {
     'legalPriorities', 'createdAt'];
   properties: Record<string, unknown>;
 };
+export declare const lawTaskTypeDefaultAssigneeSchema: {
+  type: 'object';
+  additionalProperties: false;
+  required: readonly ['assigneeSubject'];
+  properties: Record<string, unknown>;
+};
 export declare const lawTaskTypeSchema: {
   type: 'object';
   additionalProperties: false;
-  required: readonly ['organizationId', 'unitId', 'spaceId', 'id', 'code', 'name', 'workflowId', 'defaultAssignmentMode'];
+  required: readonly ['organizationId', 'unitId', 'spaceId', 'id', 'code', 'name', 'workflowId', 'defaultAssignmentMode',
+    'defaultAssigneeSubject'];
   properties: Record<string, unknown>;
 };
 export declare const lawTaskCatalogSchema: {
