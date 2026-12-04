@@ -185,7 +185,13 @@ function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps)
     <div className="tasks-views" role="group" aria-label="Visão da lista">
       {([['tasks', 'Tarefas'], ['expeditions', 'Expedições']] as const).map(([code, text]) => (
         <button type="button" key={code} className="task-chip" aria-pressed={view === code} disabled={running}
-          onClick={() => { setView(code); if (code === 'expeditions') setStored(noChoices(query)); }}>{text}</button>
+          onClick={() => {
+            if (code === view) return;
+            setView(code);
+            // Expeditions may change while they are shown, so the tasks are read again on the way back.
+            if (code === 'tasks') reload();
+            else setStored(noChoices(query));
+          }}>{text}</button>
       ))}
     </div>
   );

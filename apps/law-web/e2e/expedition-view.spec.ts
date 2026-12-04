@@ -42,3 +42,16 @@ test('keeps the chosen expedition columns', async ({ page }) => {
   await expect(page.getByRole('columnheader', { name: 'Determinação' })).toBeVisible();
   await expect(page.getByRole('columnheader', { name: 'Origem' })).toHaveCount(0);
 });
+
+test('reads the tasks again when the user comes back from the expeditions', async ({ page }) => {
+  const calls = await mockApi(page, replies);
+  await page.goto('/tasks');
+  const reads = () => calls.filter((call) => call.key === 'GET /workspaces/space/tasks').length;
+  await expect(page.getByRole('table', { name: 'Tarefas por expedição' })).toBeVisible();
+  await page.getByRole('button', { name: 'Expedições', exact: true }).click();
+  await expect(page.getByRole('table', { name: 'Expedições' })).toBeVisible();
+  const before = reads();
+  await page.getByRole('button', { name: 'Tarefas', exact: true }).click();
+  await expect.poll(reads).toBeGreaterThan(before);
+});
+
