@@ -9,6 +9,7 @@ import {
   type LawNotificationType,
 } from '@fokus/contracts';
 import type { LawSession } from '@fokus/auth';
+import { recordConfidentialAccess } from './access-audit.js';
 import { hasLawPermission, processVisibilitySql, type LawRole } from './authorization.js';
 import { formatCnjNumber } from './processes.js';
 import { SignatureService } from './signatures.js';
@@ -17,7 +18,7 @@ import { describeDue } from './work-listing.js';
 export class NotificationWorkspaceNotFoundError extends Error {}
 
 type TaskRow = RowDataPacket & {
-  id: string; title: string; cnjDigits: string; confidentialityLevel: number; dueAt: Date | null;
+  id: string; processId: string; title: string; cnjDigits: string; confidentialityLevel: number; dueAt: Date | null;
   assigneeSubject: string | null; assigneeIssuer: string | null; pending: number;
 };
 
@@ -55,7 +56,7 @@ export class NotificationService {
       WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND status = 'active' LIMIT 1`, [...scope]);
     if (!spaces.length) throw new NotificationWorkspaceNotFoundError();
     const visibility = processVisibilitySql('p', session, role);
-    const [rows] = await this.pool.execute<TaskRow[]>(`SELECT wi.work_item_id AS id, wi.title, p.cnj_digits AS cnjDigits,
+    const [rows] = await this.pool.execute<TaskRow[]>(`SELECT wi.work_item_id AS id, p.process_id AS processId, wi.title, p.cnj_digits AS cnjDigits,
         p.confidentiality_level AS confidentialityLevel, wi.due_at AS dueAt, wi.assignee_subject AS assigneeSubject,
         wi.assignee_issuer AS assigneeIssuer, wi.assignment_pending AS pending
       FROM law_work_items AS wi
@@ -78,9 +79,12 @@ export class NotificationService {
       confidentialityLevel: item.confidentialityLevel, dueAt: item.dueAt,
       daysUntilDue: describeDue(item.dueAt ? new Date(item.dueAt) : null, false, now).daysUntilDue,
     }));
+    const shown: TaskRow[] = [];
     for (const row of rows) {
       const mine = row.assigneeIssuer === session.issuer && row.assigneeSubject === session.subject;
-      for (const notice of taskNotices({ ...row, mine, pending: Boolean(row.pending) }, canConfirm, now)) {
+      const found = taskNotices({ ...row, mine, pending: Boolean(row.pending) }, canConfirm, now);
+      if (found.length) shown.push(row);
+      for (const notice of found) {
         notices.push({
           ...notice, workItemId: row.id, title: row.title, cnj: formatCnjNumber(row.cnjDigits),
           confidentialityLevel: row.confidentialityLevel as LawNotification['confidentialityLevel'],
@@ -88,6 +92,7 @@ export class NotificationService {
         });
       }
     }
+    await recordConfidentialAccess(this.pool, session, shown, 'notification.list');
     const [reads] = await this.pool.execute<Array<RowDataPacket & { key: string }>>(`SELECT notification_key AS \`key\`
       FROM law_notification_reads WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND subject = ? AND issuer = ?`,
     [...scope, session.subject, session.issuer]);
