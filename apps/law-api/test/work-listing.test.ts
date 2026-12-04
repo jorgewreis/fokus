@@ -1,0 +1,91 @@
+import Fastify, { type FastifyInstance } from 'fastify';
+import { afterEach, describe, expect, it } from 'vitest';
+import type { Pool } from 'mysql2/promise';
+import { defaultLawTaskListPreferences, isLawTaskListPreferences, type LawTaskListQuery } from '@fokus/contracts';
+import type { LawSession } from '@fokus/auth';
+import type { AuthorizationService, AuthorizationSnapshot } from '../src/authorization.js';
+import { describeDue, localDayBounds, progressOf, registerWorkListingRoutes, WorkListingService } from '../src/work-listing.js';
+
+const session: LawSession = {
+  issuer: 'https://cloud.synthetic.test', subject: 'synthetic-server', issuedAt: Date.now(), authenticatedAt: Date.now(),
+  mfaVerifiedAt: Date.now(), mfaMethods: ['totp'], tenant: { organizationId: 'synthetic-org', unitId: 'synthetic-unit' },
+};
+
+describe('task listing deadlines', () => {
+  it('delimits the day in America/Bahia, not in UTC', () => {
+    // 01:30 UTC on the 5th is still the evening of the 4th in Bahia.
+    expect(localDayBounds(new Date('2026-12-05T01:30:00.000Z'))).toEqual({
+      start: new Date('2026-12-04T03:00:00.000Z'), end: new Date('2026-12-05T03:00:00.000Z'),
+    });
+  });
+
+  it('classifies due dates by calendar day and never marks closed tasks as overdue', () => {
+    const now = new Date('2026-12-04T12:00:00.000Z');
+    expect(describeDue(new Date('2026-12-04T02:59:59.000Z'), false, now)).toEqual({ dueStatus: 'overdue', daysUntilDue: -1 });
+    expect(describeDue(new Date('2026-12-04T03:00:00.000Z'), false, now)).toEqual({ dueStatus: 'today', daysUntilDue: 0 });
+    expect(describeDue(new Date('2026-12-05T03:00:00.000Z'), false, now)).toEqual({ dueStatus: 'upcoming', daysUntilDue: 1 });
+    expect(describeDue(new Date('2026-12-01T12:00:00.000Z'), true, now)).toMatchObject({ dueStatus: 'closed' });
+    expect(describeDue(null, false, now)).toEqual({ dueStatus: 'upcoming', daysUntilDue: null });
+  });
+
+  it('reports progress as the completed share of countable tasks', () => {
+    expect(progressOf(1, 3)).toBe(33);
+    expect(progressOf(0, 0)).toBe(0);
+  });
+});
+
+describe('task list preferences', () => {
+  it('requires every column once and keeps the essential ones visible', () => {
+    const base = defaultLawTaskListPreferences();
+    expect(isLawTaskListPreferences(base)).toBe(true);
+    const hide = (id: string) => ({ ...base, columns: base.columns.map((column) => column.id === id ? { id, visible: false } : column) });
+    expect(isLawTaskListPreferences(hide('stage'))).toBe(true);
+    expect(isLawTaskListPreferences(hide('cnj'))).toBe(false);
+    expect(isLawTaskListPreferences({ ...base, columns: base.columns.map(() => base.columns[0]) })).toBe(false);
+    expect(isLawTaskListPreferences({ ...base, theme: 'sepia' })).toBe(false);
+  });
+});
+
+describe('task listing routes', () => {
+  let app: FastifyInstance;
+  afterEach(async () => app.close());
+
+  async function build(permissions: AuthorizationSnapshot['permissions']) {
+    const calls: LawTaskListQuery[] = [];
+    app = Fastify();
+    app.decorateRequest('lawSession', null);
+    app.addHook('onRequest', async (request) => { request.lawSession = session; });
+    app.decorate('authorizationService', {
+      resolve: async () => ({ role: 'server', moduleEnabled: true, permissions, policies: {}, substitute: false }),
+    } as unknown as AuthorizationService);
+    const service = new WorkListingService({} as Pool);
+    service.listTasks = async (_session, _role, _spaceId, query) => { calls.push(query); return {} as never; };
+    registerWorkListingRoutes(app, {} as Pool, service);
+    await app.ready();
+    return calls;
+  }
+
+  it('coerces the query, applies page defaults and never caches', async () => {
+    const calls = await build(['work.read']);
+    const response = await app.inject('/workspaces/space/tasks?mine=true&due=overdue&page=2');
+    expect(response.statusCode).toBe(200);
+    expect(response.headers['cache-control']).toBe('no-store');
+    expect(calls).toEqual([{ mine: true, due: 'overdue', page: 2, pageSize: 25 }]);
+  });
+
+  it('rejects oversized pages and unknown filters values', async () => {
+    const calls = await build(['work.read']);
+    expect((await app.inject('/workspaces/space/tasks?pageSize=101')).statusCode).toBe(400);
+    expect((await app.inject('/workspaces/space/tasks?due=someday')).statusCode).toBe(400);
+    expect(calls).toEqual([]);
+  });
+
+  it('denies listing without work.read and members without work.assign', async () => {
+    await build([]);
+    expect((await app.inject('/workspaces/space/tasks')).statusCode).toBe(403);
+    expect((await app.inject('/workspaces')).statusCode).toBe(403);
+    await app.close();
+    await build(['work.read']);
+    expect((await app.inject('/workspaces/space/members')).statusCode).toBe(403);
+  });
+});

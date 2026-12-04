@@ -1,0 +1,374 @@
+import type { Pool, RowDataPacket } from 'mysql2/promise';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import {
+  defaultLawTaskListPreferences,
+  isLawTaskListPreferences,
+  LAW_TASK_LIST_DEFAULT_PAGE_SIZE,
+  lawTaskListPreferencesSchema,
+  lawTaskListQuerySchema,
+  type ExpeditionPriority,
+  type LawLegalPriorityCode,
+  type LawTaskDueStatus,
+  type LawTaskList,
+  type LawTaskListPreferences,
+  type LawTaskListQuery,
+  type LawUnitMember,
+  type LawWorkSpaceSummary,
+  type WorkItemConfidentialityLevel,
+  type WorkflowStageCategory,
+} from '@fokus/contracts';
+import type { LawSession } from '@fokus/auth';
+import { hasLawPermission, processVisibilitySql, type LawPermission, type LawRole } from './authorization.js';
+import { formatCnjNumber } from './processes.js';
+
+const TIME_ZONE = 'America/Bahia';
+const DAY_MS = 24 * 60 * 60 * 1000;
+const TASK_VIEW = 'tasks';
+
+export class ListingWorkspaceNotFoundError extends Error {}
+export class InvalidViewPreferencesError extends Error {}
+
+const wallClock = new Intl.DateTimeFormat('en-US', {
+  timeZone: TIME_ZONE, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit',
+  hour: '2-digit', minute: '2-digit', second: '2-digit',
+});
+
+function wallClockAsUtc(instant: Date): number {
+  const parts = Object.fromEntries(wallClock.formatToParts(instant).map((part) => [part.type, Number(part.value)]));
+  return Date.UTC(parts.year!, parts.month! - 1, parts.day!, parts.hour!, parts.minute!, parts.second!);
+}
+
+/** UTC instants that delimit the current calendar day in the unit's time zone. */
+export function localDayBounds(now: Date): { start: Date; end: Date } {
+  const wall = wallClockAsUtc(now);
+  const offset = wall - Math.floor(now.getTime() / 1000) * 1000;
+  const start = new Date(Math.floor(wall / DAY_MS) * DAY_MS - offset);
+  return { start, end: new Date(start.getTime() + DAY_MS) };
+}
+
+export function describeDue(dueAt: Date | null, closed: boolean, now: Date): { dueStatus: LawTaskDueStatus; daysUntilDue: number | null } {
+  if (!dueAt) return { dueStatus: closed ? 'closed' : 'upcoming', daysUntilDue: null };
+  const daysUntilDue = Math.floor((dueAt.getTime() - localDayBounds(now).start.getTime()) / DAY_MS);
+  if (closed) return { dueStatus: 'closed', daysUntilDue };
+  return { dueStatus: daysUntilDue < 0 ? 'overdue' : daysUntilDue === 0 ? 'today' : 'upcoming', daysUntilDue };
+}
+
+export const progressOf = (completed: number, countable: number): number =>
+  countable > 0 ? Math.round((completed / countable) * 100) : 0;
+
+const likePattern = (value: string): string => `%${value.replace(/[\\%_]/g, '\\$&')}%`;
+
+type SqlValue = string | number | Date;
+type TaskRow = RowDataPacket & {
+  id: string; expeditionId: string | null; cnjDigits: string; title: string; typeCode: string; typeName: string;
+  workflowId: string; stageId: string; stageCode: string; stageName: string; stageCategory: WorkflowStageCategory;
+  assigneeSubject: string | null; assigneeName: string | null; dueAt: Date | null; priority: ExpeditionPriority;
+  processId: string; confidentialityLevel: number; updatedAt: Date; spaceId: string;
+  groupTotal: number | string; groupOverdue: number | string; groupDueToday: number | string;
+};
+type GroupRow = RowDataPacket & {
+  expeditionId: string | null; title: string | null; createdAt: Date | null;
+  completed: number | string; countable: number | string;
+};
+type CountRow = RowDataPacket & {
+  total: number | string; mine: number | string; overdue: number | string; dueToday: number | string;
+};
+
+export class WorkListingService {
+  constructor(private readonly pool: Pool, private readonly now: () => Date = () => new Date()) {}
+
+  async listWorkspaces(session: LawSession): Promise<LawWorkSpaceSummary[]> {
+    const [rows] = await this.pool.execute<Array<RowDataPacket & LawWorkSpaceSummary>>(`SELECT space_id AS id, code, name
+      FROM law_work_spaces WHERE organization_id = ? AND unit_id = ? AND status = 'active' ORDER BY name, space_id`,
+    [session.tenant.organizationId, session.tenant.unitId]);
+    return rows.map(({ id, code, name }) => ({ id, code, name }));
+  }
+
+  async listMembers(session: LawSession, spaceId: string): Promise<LawUnitMember[]> {
+    await this.requireWorkspace(session, spaceId);
+    const [rows] = await this.pool.execute<Array<RowDataPacket & LawUnitMember>>(`SELECT a.subject,
+      a.display_name AS displayName, r.role_code AS role
+      FROM law_user_unit_assignments AS a
+      JOIN law_user_unit_roles AS r ON r.issuer = a.issuer AND r.subject = a.subject
+        AND r.organization_id = a.organization_id AND r.unit_id = a.unit_id AND r.status = 'active'
+      WHERE a.organization_id = ? AND a.unit_id = ? AND a.status = 'active'
+      ORDER BY a.display_name IS NULL, a.display_name, a.subject`,
+    [session.tenant.organizationId, session.tenant.unitId]);
+    return rows.map(({ subject, displayName, role }) => ({ subject, displayName, role }));
+  }
+
+  /**
+   * Lists the tasks of a workspace. Secrecy is applied inside every query, so hidden tasks never reach
+   * rows, search, totals, counters, progress or pagination. The number of queries does not grow with rows.
+   */
+  async listTasks(session: LawSession, role: LawRole, spaceId: string, query: LawTaskListQuery): Promise<LawTaskList> {
+    await this.requireWorkspace(session, spaceId);
+    const now = this.now();
+    const day = localDayBounds(now);
+    const page = query.page ?? 1;
+    const pageSize = query.pageSize ?? LAW_TASK_LIST_DEFAULT_PAGE_SIZE;
+    if (!Number.isInteger(page) || page < 1 || !Number.isInteger(pageSize) || pageSize < 1 || pageSize > 100) {
+      throw new TypeError('Invalid pagination.');
+    }
+    const visible = this.visibleTasks(session, role, spaceId);
+    const filter = this.filters(session, query, day);
+    const where = `${visible.where}${filter.sql}`;
+    const values = [...visible.values, ...filter.values];
+
+    const [counts] = await this.pool.execute<CountRow[]>(`SELECT COUNT(*) AS total,
+        COALESCE(SUM(s.is_terminal = FALSE AND wi.assignee_issuer = ? AND wi.assignee_subject = ?), 0) AS mine,
+        COALESCE(SUM(s.is_terminal = FALSE AND wi.due_at < ?), 0) AS overdue,
+        COALESCE(SUM(s.is_terminal = FALSE AND wi.due_at >= ? AND wi.due_at < ?), 0) AS dueToday
+      ${visible.from} WHERE ${visible.where}`,
+    [session.issuer, session.subject, day.start, day.start, day.end, ...visible.values]);
+    const [filtered] = await this.pool.execute<Array<RowDataPacket & { total: number | string }>>(
+      `SELECT COUNT(*) AS total ${visible.from} WHERE ${where}`, values);
+
+    // LIMIT and OFFSET are validated integers; MySQL rejects them as server-side prepared parameters.
+    const [rows] = await this.pool.execute<TaskRow[]>(`SELECT wi.work_item_id AS id, parent.work_item_id AS expeditionId,
+        p.cnj_digits AS cnjDigits, wi.title, t.code AS typeCode, t.name AS typeName, wi.workflow_id AS workflowId,
+        s.state_id AS stageId, s.code AS stageCode, s.name AS stageName, s.category AS stageCategory,
+        wi.assignee_subject AS assigneeSubject, a.display_name AS assigneeName, wi.due_at AS dueAt,
+        COALESCE(parent.priority, wi.priority) AS priority, p.process_id AS processId,
+        p.confidentiality_level AS confidentialityLevel, wi.updated_at AS updatedAt,
+        COUNT(*) OVER (PARTITION BY parent.work_item_id) AS groupTotal,
+        SUM(s.is_terminal = FALSE AND wi.due_at < ?) OVER (PARTITION BY parent.work_item_id) AS groupOverdue,
+        SUM(s.is_terminal = FALSE AND wi.due_at >= ? AND wi.due_at < ?) OVER (PARTITION BY parent.work_item_id) AS groupDueToday
+      ${visible.from} WHERE ${where}
+      ORDER BY (parent.work_item_id IS NULL) DESC, (groupOverdue > 0) DESC, parent.created_at DESC, parent.work_item_id,
+        wi.due_at IS NULL, wi.due_at, wi.work_item_id
+      LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}`,
+    [day.start, day.start, day.end, ...values]);
+
+    const [groups, priorities, transitions] = await Promise.all([
+      this.groupSummaries(session, role, spaceId, rows),
+      this.legalPriorities(session, [...new Set(rows.map((row) => row.processId))]),
+      this.transitions(session, spaceId, [...new Set(rows.map((row) => row.workflowId))]),
+    ]);
+
+    const groupRows = new Map<string | null, TaskRow>();
+    for (const row of rows) if (!groupRows.has(row.expeditionId)) groupRows.set(row.expeditionId, row);
+
+    return {
+      items: rows.map((row) => ({
+        id: row.id,
+        expeditionId: row.expeditionId,
+        cnj: formatCnjNumber(row.cnjDigits),
+        title: row.title,
+        type: { code: row.typeCode, name: row.typeName },
+        stage: { code: row.stageCode, name: row.stageName, category: row.stageCategory },
+        nextStages: transitions.get(`${row.workflowId}/${row.stageId}`) ?? [],
+        assignee: row.assigneeSubject ? { subject: row.assigneeSubject, displayName: row.assigneeName } : null,
+        dueAt: row.dueAt ? row.dueAt.toISOString() : null,
+        ...describeDue(row.dueAt, row.stageCategory === 'completed' || row.stageCategory === 'cancelled', now),
+        priority: row.priority,
+        legalPriorities: priorities.get(row.processId) ?? [],
+        confidentialityLevel: row.confidentialityLevel as WorkItemConfidentialityLevel,
+        updatedAt: row.updatedAt.toISOString(),
+      })),
+      groups: [...groupRows].map(([expeditionId, row]) => {
+        const summary = groups.get(expeditionId);
+        return {
+          expeditionId,
+          title: summary?.title ?? null,
+          createdAt: summary?.createdAt ? summary.createdAt.toISOString() : null,
+          total: Number(row.groupTotal),
+          overdue: Number(row.groupOverdue ?? 0),
+          dueToday: Number(row.groupDueToday ?? 0),
+          progress: progressOf(Number(summary?.completed ?? 0), Number(summary?.countable ?? 0)),
+        };
+      }),
+      total: Number(filtered[0]?.total ?? 0),
+      visibleTotal: Number(counts[0]?.total ?? 0),
+      page,
+      pageSize,
+      quickCounts: {
+        mine: Number(counts[0]?.mine ?? 0),
+        overdue: Number(counts[0]?.overdue ?? 0),
+        dueToday: Number(counts[0]?.dueToday ?? 0),
+      },
+    };
+  }
+
+  async readPreferences(session: LawSession): Promise<LawTaskListPreferences> {
+    const [rows] = await this.pool.execute<Array<RowDataPacket & { preferences: unknown }>>(`SELECT preferences
+      FROM law_user_view_preferences
+      WHERE issuer = ? AND subject = ? AND organization_id = ? AND unit_id = ? AND view_code = ?`,
+    [session.issuer, session.subject, session.tenant.organizationId, session.tenant.unitId, TASK_VIEW]);
+    const stored = typeof rows[0]?.preferences === 'string' ? JSON.parse(rows[0].preferences) : rows[0]?.preferences;
+    // A stored shape that no longer matches the available columns falls back to the defaults.
+    return isLawTaskListPreferences(stored) ? stored : defaultLawTaskListPreferences();
+  }
+
+  async savePreferences(session: LawSession, preferences: LawTaskListPreferences): Promise<void> {
+    if (!isLawTaskListPreferences(preferences)) throw new InvalidViewPreferencesError();
+    await this.pool.execute(`INSERT INTO law_user_view_preferences
+      (issuer, subject, organization_id, unit_id, view_code, preferences) VALUES (?, ?, ?, ?, ?, ?)
+      ON DUPLICATE KEY UPDATE preferences = VALUES(preferences)`,
+    [session.issuer, session.subject, session.tenant.organizationId, session.tenant.unitId, TASK_VIEW, JSON.stringify(preferences)]);
+  }
+
+  private async requireWorkspace(session: LawSession, spaceId: string): Promise<void> {
+    const [rows] = await this.pool.execute<RowDataPacket[]>(`SELECT space_id FROM law_work_spaces
+      WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND status = 'active' LIMIT 1`,
+    [session.tenant.organizationId, session.tenant.unitId, spaceId]);
+    if (!rows.length) throw new ListingWorkspaceNotFoundError();
+  }
+
+  /** Tasks of the workspace the user may see. The effective process is the expedition's, or the task's own. */
+  private visibleTasks(session: LawSession, role: LawRole, spaceId: string): { from: string; where: string; values: SqlValue[] } {
+    const visibility = processVisibilitySql('p', session, role);
+    return {
+      from: `FROM law_work_items AS wi
+        JOIN law_work_item_types AS t ON t.organization_id = wi.organization_id AND t.unit_id = wi.unit_id
+          AND t.space_id = wi.space_id AND t.item_type_id = wi.item_type_id
+        JOIN law_workflow_states AS s ON s.organization_id = wi.organization_id AND s.unit_id = wi.unit_id
+          AND s.space_id = wi.space_id AND s.workflow_id = wi.workflow_id AND s.state_id = wi.state_id
+        LEFT JOIN law_work_items AS parent ON parent.organization_id = wi.organization_id AND parent.unit_id = wi.unit_id
+          AND parent.space_id = wi.space_id AND parent.work_item_id = wi.parent_item_id
+        JOIN law_processes AS p ON p.organization_id = wi.organization_id AND p.unit_id = wi.unit_id
+          AND p.process_id = COALESCE(parent.process_id, wi.process_id)
+        LEFT JOIN law_user_unit_assignments AS a ON a.issuer = wi.assignee_issuer AND a.subject = wi.assignee_subject
+          AND a.organization_id = wi.organization_id AND a.unit_id = wi.unit_id`,
+      where: `wi.organization_id = ? AND wi.unit_id = ? AND wi.space_id = ? AND t.code = 'task' AND ${visibility.sql}`,
+      values: [session.tenant.organizationId, session.tenant.unitId, spaceId, ...visibility.values],
+    };
+  }
+
+  private filters(session: LawSession, query: LawTaskListQuery, day: { start: Date; end: Date }): { sql: string; values: SqlValue[] } {
+    const clauses: string[] = [];
+    const values: SqlValue[] = [];
+    const add = (clause: string, ...clauseValues: SqlValue[]) => { clauses.push(clause); values.push(...clauseValues); };
+    const search = query.q?.trim();
+    if (search) {
+      const pattern = likePattern(search);
+      const digits = /^[\d.\-\s]+$/.test(search) ? search.replace(/\D/g, '') : '';
+      if (digits) add('(wi.title LIKE ? OR a.display_name LIKE ? OR p.cnj_digits LIKE ?)', pattern, pattern, `%${digits}%`);
+      else add('(wi.title LIKE ? OR a.display_name LIKE ?)', pattern, pattern);
+    }
+    if (query.mine) add('wi.assignee_issuer = ? AND wi.assignee_subject = ?', session.issuer, session.subject);
+    if (query.due === 'overdue') add('s.is_terminal = FALSE AND wi.due_at < ?', day.start);
+    if (query.due === 'today') add('s.is_terminal = FALSE AND wi.due_at >= ? AND wi.due_at < ?', day.start, day.end);
+    if (query.type) add('t.code = ?', query.type);
+    if (query.stage) add('s.code = ?', query.stage);
+    if (query.assignee) add('wi.assignee_subject = ?', query.assignee);
+    if (query.priority) add('COALESCE(parent.priority, wi.priority) = ?', query.priority);
+    return { sql: clauses.map((clause) => ` AND ${clause}`).join(''), values };
+  }
+
+  private async groupSummaries(session: LawSession, role: LawRole, spaceId: string, rows: readonly TaskRow[]): Promise<Map<string | null, GroupRow>> {
+    if (!rows.length) return new Map();
+    const ids = [...new Set(rows.flatMap((row) => row.expeditionId ? [row.expeditionId] : []))];
+    const standalone = rows.some((row) => !row.expeditionId);
+    const scopes = [
+      ...(standalone ? ['parent.work_item_id IS NULL'] : []),
+      ...(ids.length ? [`parent.work_item_id IN (${ids.map(() => '?').join(', ')})`] : []),
+    ];
+    const visible = this.visibleTasks(session, role, spaceId);
+    const [summaries] = await this.pool.execute<GroupRow[]>(`SELECT parent.work_item_id AS expeditionId,
+        MAX((SELECT d.title FROM law_work_items AS d
+          JOIN law_work_item_types AS dt ON dt.organization_id = d.organization_id AND dt.unit_id = d.unit_id
+            AND dt.space_id = d.space_id AND dt.item_type_id = d.item_type_id AND dt.code = 'determination'
+          WHERE d.organization_id = parent.organization_id AND d.unit_id = parent.unit_id
+            AND d.space_id = parent.space_id AND d.parent_item_id = parent.work_item_id LIMIT 1)) AS title,
+        MAX(parent.created_at) AS createdAt,
+        SUM(s.category = 'completed') AS completed,
+        SUM(s.category <> 'cancelled') AS countable
+      ${visible.from} WHERE ${visible.where} AND (${scopes.join(' OR ')})
+      GROUP BY parent.work_item_id`, [...visible.values, ...ids]);
+    return new Map(summaries.map((summary) => [summary.expeditionId, summary]));
+  }
+
+  private async legalPriorities(session: LawSession, processIds: readonly string[]): Promise<Map<string, LawLegalPriorityCode[]>> {
+    const result = new Map<string, LawLegalPriorityCode[]>();
+    if (!processIds.length) return result;
+    const [rows] = await this.pool.execute<Array<RowDataPacket & { processId: string; code: LawLegalPriorityCode }>>(`SELECT
+      process_id AS processId, priority_code AS code FROM law_process_legal_priorities
+      WHERE organization_id = ? AND unit_id = ? AND process_id IN (${processIds.map(() => '?').join(', ')})
+      ORDER BY priority_code`, [session.tenant.organizationId, session.tenant.unitId, ...processIds]);
+    for (const row of rows) result.set(row.processId, [...(result.get(row.processId) ?? []), row.code]);
+    return result;
+  }
+
+  private async transitions(session: LawSession, spaceId: string, workflowIds: readonly string[]): Promise<Map<string, { code: string; name: string }[]>> {
+    const result = new Map<string, { code: string; name: string }[]>();
+    if (!workflowIds.length) return result;
+    const [rows] = await this.pool.execute<Array<RowDataPacket & { workflowId: string; fromId: string; code: string; name: string }>>(`SELECT
+      tr.workflow_id AS workflowId, tr.from_state_id AS fromId, target.code, target.name
+      FROM law_workflow_transitions AS tr
+      JOIN law_workflow_states AS target ON target.organization_id = tr.organization_id AND target.unit_id = tr.unit_id
+        AND target.space_id = tr.space_id AND target.workflow_id = tr.workflow_id AND target.state_id = tr.to_state_id
+      WHERE tr.organization_id = ? AND tr.unit_id = ? AND tr.space_id = ?
+        AND tr.workflow_id IN (${workflowIds.map(() => '?').join(', ')})
+      ORDER BY target.position`, [session.tenant.organizationId, session.tenant.unitId, spaceId, ...workflowIds]);
+    for (const row of rows) {
+      const key = `${row.workflowId}/${row.fromId}`;
+      result.set(key, [...(result.get(key) ?? []), { code: row.code, name: row.name }]);
+    }
+    return result;
+  }
+}
+
+const spaceParams = {
+  type: 'object', additionalProperties: false, required: ['spaceId'],
+  properties: { spaceId: { type: 'string', minLength: 1, maxLength: 64 } },
+} as const;
+
+export function registerWorkListingRoutes(app: FastifyInstance, pool: Pool, service = new WorkListingService(pool)): void {
+  const authorize = async (request: FastifyRequest, reply: FastifyReply, permission: LawPermission) => {
+    reply.header('Cache-Control', 'no-store');
+    const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
+    const authorization = await app.authorizationService.resolve(session);
+    if (!authorization || !hasLawPermission(authorization, permission)) {
+      reply.code(403).send({ error: 'permission_denied' });
+      return null;
+    }
+    return { session, role: authorization.role };
+  };
+  const notFound = (error: unknown, reply: FastifyReply) => {
+    if (error instanceof ListingWorkspaceNotFoundError) return reply.code(404).send({ error: 'workspace_not_found' });
+    throw error;
+  };
+
+  app.get('/workspaces', async (request, reply) => {
+    const access = await authorize(request, reply, 'work.read');
+    if (!access) return reply;
+    return reply.send(await service.listWorkspaces(access.session));
+  });
+
+  app.get<{ Params: { spaceId: string }; Querystring: LawTaskListQuery }>('/workspaces/:spaceId/tasks', {
+    schema: { params: spaceParams, querystring: lawTaskListQuerySchema },
+  }, async (request, reply) => {
+    const access = await authorize(request, reply, 'work.read');
+    if (!access) return reply;
+    try { return reply.send(await service.listTasks(access.session, access.role, request.params.spaceId, request.query)); }
+    catch (error) { return notFound(error, reply); }
+  });
+
+  app.get<{ Params: { spaceId: string } }>('/workspaces/:spaceId/members', { schema: { params: spaceParams } }, async (request, reply) => {
+    const access = await authorize(request, reply, 'work.assign');
+    if (!access) return reply;
+    try { return reply.send(await service.listMembers(access.session, request.params.spaceId)); }
+    catch (error) { return notFound(error, reply); }
+  });
+
+  app.get('/me/view-preferences/tasks', async (request, reply) => {
+    const access = await authorize(request, reply, 'work.read');
+    if (!access) return reply;
+    return reply.send(await service.readPreferences(access.session));
+  });
+
+  app.put<{ Body: LawTaskListPreferences }>('/me/view-preferences/tasks', {
+    schema: { body: lawTaskListPreferencesSchema },
+  }, async (request, reply) => {
+    const access = await authorize(request, reply, 'work.read');
+    if (!access) return reply;
+    try {
+      await service.savePreferences(access.session, request.body);
+      return reply.code(204).send();
+    } catch (error) {
+      if (error instanceof InvalidViewPreferencesError) return reply.code(422).send({ error: 'invalid_view_preferences' });
+      throw error;
+    }
+  });
+}

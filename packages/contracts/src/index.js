@@ -513,3 +513,55 @@ export function isLawProcess(value) {
     && LAW_PROCESS_CONFIDENTIALITY_LEVELS.includes(value.confidentialityLevel)
     && isDateTime(value.createdAt);
 }
+
+export const LAW_TASK_LIST_COLUMNS = Object.freeze(['select', 'cnj', 'type', 'title', 'stage', 'assignee', 'due', 'priorities']);
+export const LAW_TASK_LIST_ESSENTIAL_COLUMNS = Object.freeze(['select', 'cnj', 'title']);
+export const LAW_TASK_LIST_DEFAULT_PAGE_SIZE = 25;
+
+export const lawTaskListQuerySchema = {
+  type: 'object', additionalProperties: false,
+  properties: {
+    q: { type: 'string', maxLength: 100 },
+    mine: { type: 'boolean' },
+    due: { type: 'string', enum: ['overdue', 'today'] },
+    type: { type: 'string', minLength: 1, maxLength: 80 },
+    stage: { type: 'string', minLength: 1, maxLength: 80 },
+    assignee: { type: 'string', minLength: 1, maxLength: 255 },
+    priority: { type: 'string', enum: EXPEDITION_PRIORITIES },
+    page: { type: 'integer', minimum: 1, maximum: 100000, default: 1 },
+    pageSize: { type: 'integer', minimum: 1, maximum: 100, default: LAW_TASK_LIST_DEFAULT_PAGE_SIZE },
+  },
+};
+
+export const lawTaskListPreferencesSchema = {
+  type: 'object', additionalProperties: false, required: ['columns', 'density', 'theme'],
+  properties: {
+    columns: {
+      type: 'array', minItems: LAW_TASK_LIST_COLUMNS.length, maxItems: LAW_TASK_LIST_COLUMNS.length,
+      items: {
+        type: 'object', additionalProperties: false, required: ['id', 'visible'],
+        properties: { id: { type: 'string', enum: LAW_TASK_LIST_COLUMNS }, visible: { type: 'boolean' } },
+      },
+    },
+    density: { type: 'string', enum: ['compact', 'comfortable'] },
+    theme: { type: 'string', enum: ['light', 'dark'] },
+  },
+};
+
+export const defaultLawTaskListPreferences = () => ({
+  columns: LAW_TASK_LIST_COLUMNS.map((id) => ({ id, visible: true })), density: 'compact', theme: 'light',
+});
+
+/** Every column exactly once, and the essential ones always visible. */
+export function isLawTaskListPreferences(value) {
+  if (!value || typeof value !== 'object' || !Array.isArray(value.columns)) return false;
+  if (!['compact', 'comfortable'].includes(value.density) || !['light', 'dark'].includes(value.theme)) return false;
+  if (value.columns.length !== LAW_TASK_LIST_COLUMNS.length) return false;
+  const ids = new Set();
+  for (const column of value.columns) {
+    if (!column || !LAW_TASK_LIST_COLUMNS.includes(column.id) || typeof column.visible !== 'boolean') return false;
+    if (LAW_TASK_LIST_ESSENTIAL_COLUMNS.includes(column.id) && !column.visible) return false;
+    ids.add(column.id);
+  }
+  return ids.size === LAW_TASK_LIST_COLUMNS.length;
+}
