@@ -147,7 +147,7 @@ function SessionShell({ pathname, children }: { pathname: string; children: Reac
       user={ready && (
         <div className="app-topbar__user" role="group" aria-label="Sua sessão">
           <span className="app-topbar__avatar" aria-hidden="true">{ready.session.displayName ? initials(ready.session.displayName) : '?'}</span>
-          <span className="app-topbar__identity"><strong>{userName}</strong><small>{role}</small></span>
+          <span className="app-topbar__identity"><strong>{userName}</strong><small>{role} · {ready.session.userIdentifier}</small></span>
           <Button appearance="subtle" onClick={logout} isDisabled={leaving}>Sair</Button>
         </div>
       )}

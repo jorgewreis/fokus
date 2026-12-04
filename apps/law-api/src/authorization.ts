@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { Pool, PoolConnection, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { LawSession } from '@fokus/auth';
+import { createCpfIdentityHash, isValidCpf } from '@fokus/auth';
 
 export const LAW_ROLES = ['administrator', 'judge', 'lead', 'server'] as const;
 export type LawRole = typeof LAW_ROLES[number];
@@ -21,6 +22,7 @@ export type LawRoleProfile = {
 };
 export type LawUnitMember = {
   subject: string;
+  userIdentifier: string;
   displayName: string | null;
   role: LawRole;
   profileCode: string;
@@ -150,7 +152,7 @@ type ProcessInclusionRow = RowDataPacket & {
 };
 
 export class AuthorizationService {
-  constructor(private readonly pool: Pool) {}
+  constructor(private readonly pool: Pool, private readonly cpfIdentitySecret: string) {}
 
   private async withAudit<T>(
     session: LawSession,
@@ -279,19 +281,21 @@ export class AuthorizationService {
     if (!actor || !hasLawPermission(actor, 'profiles.read')) throw new AuthorizationDeniedError();
     const [rows] = await this.pool.execute<Array<RowDataPacket & {
       subject: string; displayName: string | null; role: LawRole; profileCode: string | null;
-      profileName: string | null; status: 'active' | 'suspended'; updatedAt: Date | string;
+      profileName: string | null; status: 'active' | 'suspended'; updatedAt: Date | string; cpfLastFour: string | null;
     }>>(`SELECT a.subject, a.display_name AS displayName, r.role_code AS role, r.profile_code AS profileCode,
-        p.display_name AS profileName, r.status, r.updated_at AS updatedAt
+        p.display_name AS profileName, r.status, r.updated_at AS updatedAt, i.cpf_last_four AS cpfLastFour
       FROM law_user_unit_assignments AS a
       JOIN law_user_unit_roles AS r ON r.issuer = a.issuer AND r.subject = a.subject
         AND r.organization_id = a.organization_id AND r.unit_id = a.unit_id
       LEFT JOIN law_unit_role_profiles AS p ON p.organization_id = r.organization_id AND p.unit_id = r.unit_id
         AND p.profile_code = COALESCE(r.profile_code, r.role_code)
+      LEFT JOIN law_user_identity_links AS i ON i.issuer = a.issuer AND i.subject = a.subject
       WHERE a.organization_id = ? AND a.unit_id = ? AND a.status = 'active'
       ORDER BY a.display_name IS NULL, a.display_name, a.subject`,
     [session.tenant.organizationId, session.tenant.unitId]);
     return rows.filter((row) => LAW_ROLES.includes(row.role)).map((row) => ({
       subject: row.subject,
+      userIdentifier: row.cpfLastFour ? `CPF •••• ${row.cpfLastFour}` : 'CPF não vinculado',
       displayName: row.displayName,
       role: row.role,
       profileCode: row.profileCode ?? row.role,
@@ -299,6 +303,39 @@ export class AuthorizationService {
       status: row.status,
       updatedAt: row.updatedAt instanceof Date ? row.updatedAt.toISOString() : new Date(row.updatedAt).toISOString(),
     }));
+  }
+
+  async linkMemberCpf(session: LawSession, subject: string, inputCpf: string): Promise<void> {
+    await this.requireProfileManager(session);
+    if (!/^\d{11}$|^\d{3}\.\d{3}\.\d{3}-\d{2}$/.test(inputCpf)) throw new InvalidMemberCpfError();
+    const cpf = inputCpf.replace(/\D/g, '');
+    if (!isValidCpf(cpf)) throw new InvalidMemberCpfError();
+    const cpfHash = createCpfIdentityHash(cpf, this.cpfIdentitySecret);
+    try {
+      await this.withAudit(session, 'authorization.member.identity.linked', 'law_user_identity_link', subject,
+        { source: 'administrator' }, async (connection) => {
+          const [members] = await connection.execute<RowDataPacket[]>(`SELECT 1 FROM law_user_unit_assignments a
+            JOIN law_user_unit_roles r ON r.issuer = a.issuer AND r.subject = a.subject
+              AND r.organization_id = a.organization_id AND r.unit_id = a.unit_id
+            WHERE a.issuer = ? AND a.subject = ? AND a.organization_id = ? AND a.unit_id = ?
+              AND a.status = 'active' AND r.status = 'active' LIMIT 1 FOR UPDATE`,
+          [session.issuer, subject, session.tenant.organizationId, session.tenant.unitId]);
+          if (!members.length) throw new UnitMemberNotFoundError();
+          await connection.execute('DELETE FROM law_sessions WHERE issuer = ? AND subject = ?', [session.issuer, subject]);
+          await connection.execute(`INSERT INTO law_user_identity_links
+            (issuer, subject, cpf_hash, cpf_last_four, organization_id, unit_id, linked_by_issuer, linked_by_subject)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            ON DUPLICATE KEY UPDATE cpf_hash = VALUES(cpf_hash), cpf_last_four = VALUES(cpf_last_four),
+              linked_by_issuer = VALUES(linked_by_issuer), linked_by_subject = VALUES(linked_by_subject), linked_at = CURRENT_TIMESTAMP(3)`,
+          [session.issuer, subject, cpfHash, cpf.slice(-4), session.tenant.organizationId, session.tenant.unitId,
+            session.issuer, session.subject]);
+        });
+    } catch (error) {
+      if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'ER_DUP_ENTRY') {
+        throw new MemberCpfAlreadyLinkedError();
+      }
+      throw error;
+    }
   }
 
   async listProfileAudit(session: LawSession): Promise<Array<{
@@ -615,13 +652,15 @@ export class InvalidRoleProfileError extends Error {}
 export class RoleProfileNotFoundError extends Error {}
 export class UnitMemberNotFoundError extends Error {}
 export class LastAdministratorError extends Error {}
+export class InvalidMemberCpfError extends Error {}
+export class MemberCpfAlreadyLinkedError extends Error {}
 
 declare module 'fastify' {
   interface FastifyInstance { authorizationService: AuthorizationService; }
 }
 
-export function registerAuthorization(app: FastifyInstance, pool: Pool): void {
-  const service = new AuthorizationService(pool);
+export function registerAuthorization(app: FastifyInstance, pool: Pool, cpfIdentitySecret: string): void {
+  const service = new AuthorizationService(pool, cpfIdentitySecret);
   app.decorate('authorizationService', service);
 
   app.get('/auth/authorization', async (request, reply) => {
@@ -657,6 +696,26 @@ export function registerAuthorization(app: FastifyInstance, pool: Pool): void {
       return await service.listProfileAudit((request as FastifyRequest & { lawSession: LawSession }).lawSession);
     } catch (error) {
       if (error instanceof AuthorizationDeniedError) return reply.code(403).send({ error: 'permission_denied' });
+      throw error;
+    }
+  });
+
+  app.put<{ Params: { subject: string }; Body: { cpf: string } }>('/authorization/members/:subject/identity', {
+    schema: { params: { type: 'object', additionalProperties: false, required: ['subject'], properties: {
+      subject: { type: 'string', minLength: 1, maxLength: 255 },
+    } }, body: { type: 'object', additionalProperties: false, required: ['cpf'], properties: {
+      cpf: { type: 'string', minLength: 11, maxLength: 14, pattern: '^(?:\\d{11}|\\d{3}\\.\\d{3}\\.\\d{3}-\\d{2})$' },
+    } } },
+  }, async (request, reply) => {
+    try {
+      await service.linkMemberCpf((request as FastifyRequest & { lawSession: LawSession }).lawSession,
+        request.params.subject, request.body.cpf);
+      return reply.header('Cache-Control', 'no-store').code(204).send();
+    } catch (error) {
+      if (error instanceof AuthorizationDeniedError) return reply.code(403).send({ error: 'permission_denied' });
+      if (error instanceof UnitMemberNotFoundError) return reply.code(404).send({ error: 'member_not_found' });
+      if (error instanceof InvalidMemberCpfError) return reply.code(422).send({ error: 'invalid_cpf' });
+      if (error instanceof MemberCpfAlreadyLinkedError) return reply.code(409).send({ error: 'cpf_already_linked' });
       throw error;
     }
   });

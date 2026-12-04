@@ -56,6 +56,18 @@ cleanup() {
   cleanup_started=1
   trap - EXIT
   set +e
+  if [ "$result" -ne 0 ] && [ -s "$report_dir/compose-up.log" ]; then
+    printf 'MySQL container startup failed; final Compose output follows:\n' >&2
+    tail -n 60 "$report_dir/compose-up.log" >&2
+  fi
+  if [ "$result" -ne 0 ]; then
+    for evidence_log in migrations.log seed.log security-tests.log; do
+      if [ -s "$report_dir/$evidence_log" ]; then
+        printf 'MySQL integration failed; %s follows:\n' "$evidence_log" >&2
+        tail -n 100 "$report_dir/$evidence_log" >&2
+      fi
+    done
+  fi
   if [ -n "$container_id" ]; then
     compose logs --no-color mysql > "$report_dir/mysql.log" 2>&1
   fi

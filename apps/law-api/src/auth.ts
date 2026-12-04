@@ -3,6 +3,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import {
   isLawSession,
   isTenantContext,
+  createCpfIdentityHash,
   isVerifiedCloudIdentity,
   type LawSession,
   type SessionStore,
@@ -22,6 +23,7 @@ export type AuthOptions = {
   csrfSecret: string;
   allowedOrigin: string | null;
   secureCookies: boolean;
+  cpfIdentitySecret: string;
   oidcVerifier?: CloudOidcVerifier;
   tenantContextResolver: TenantContextResolver;
   profileStore: LawProfileStore;
@@ -78,7 +80,7 @@ function clearedCookie(name: string, secure: boolean, httpOnly: boolean): string
   return `${name}=; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Strict${httpOnly ? '; HttpOnly' : ''}${secure ? '; Secure' : ''}`;
 }
 
-export function createLawSessionAuthority({ store, csrfSecret, secureCookies }: AuthOptions) {
+export function createLawSessionAuthority({ store, csrfSecret, secureCookies, cpfIdentitySecret }: AuthOptions) {
   if (Buffer.byteLength(csrfSecret) < 32) {
     throw new Error('LAW_CSRF_SECRET deve conter ao menos 32 bytes.');
   }
@@ -98,6 +100,7 @@ export function createLawSessionAuthority({ store, csrfSecret, secureCookies }: 
       const session: LawSession = {
         issuer: identity.issuer,
         subject: identity.subject,
+        cpfHash: createCpfIdentityHash(identity.cpf, cpfIdentitySecret),
         issuedAt: now,
         authenticatedAt: identity.authenticatedAt,
         mfaVerifiedAt: identity.mfaVerifiedAt,
@@ -204,7 +207,7 @@ export function registerLawAuthentication(app: FastifyInstance, options: AuthOpt
       return reply.header('Cache-Control', 'no-store').code(401).send({ error: 'invalid_identity_token' });
     }
     try {
-      const tenant = await options.tenantContextResolver.resolve(identity.issuer, identity.subject);
+      const tenant = await options.tenantContextResolver.resolve(identity.issuer, identity.subject, identity.cpf);
       if (!tenant) return reply.header('Cache-Control', 'no-store').code(403).send({ error: 'unit_context_unavailable' });
       if (!await options.store.consumeTokenId(sha256(identity.tokenId), identity.tokenExpiresAt)) {
         return reply.header('Cache-Control', 'no-store').code(401).send({ error: 'invalid_identity_token' });
@@ -252,9 +255,10 @@ export function registerLawAuthentication(app: FastifyInstance, options: AuthOpt
       response: {
         200: {
           type: 'object', additionalProperties: false,
-          required: ['subject', 'displayName', 'unitName', 'mfaMethods', 'authenticatedAt', 'tenant'],
+          required: ['subject', 'userIdentifier', 'displayName', 'unitName', 'mfaMethods', 'authenticatedAt', 'tenant'],
           properties: {
             subject: { type: 'string', minLength: 1 },
+            userIdentifier: { type: 'string', minLength: 1, maxLength: 32 },
             displayName: { anyOf: [{ type: 'string' }, { type: 'null' }] },
             unitName: { anyOf: [{ type: 'string' }, { type: 'null' }] },
             mfaMethods: { type: 'array', items: { type: 'string', enum: ['totp', 'webauthn', 'recovery-code'] } },

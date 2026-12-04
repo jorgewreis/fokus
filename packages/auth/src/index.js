@@ -1,6 +1,8 @@
+import { createHmac } from 'node:crypto';
+
 export const MFA_METHODS = Object.freeze(['totp', 'webauthn', 'recovery-code']);
 
-const isValidCpf = (cpf) => {
+export const isValidCpf = (cpf) => {
   if (typeof cpf !== 'string' || !/^\d{11}$/.test(cpf) || /^(\d)\1{10}$/.test(cpf)) return false;
   for (let length = 9; length <= 10; length += 1) {
     let sum = 0;
@@ -9,6 +11,15 @@ const isValidCpf = (cpf) => {
     if (digit !== Number(cpf[length])) return false;
   }
   return true;
+};
+
+/** Stable, non-reversible user key derived from the signed, normalized CPF claim. */
+export const createCpfIdentityHash = (cpf, secret) => {
+  if (!isValidCpf(cpf)) throw new Error('A CPF válido é necessário para identificar o usuário.');
+  if (typeof secret !== 'string' || Buffer.byteLength(secret) < 32) {
+    throw new Error('LAW_CPF_IDENTITY_SECRET deve conter ao menos 32 bytes.');
+  }
+  return createHmac('sha256', secret).update(`fokus-law:cpf:v1:${cpf}`, 'utf8').digest('hex');
 };
 
 export const isVerifiedCloudIdentity = (identity, now = Date.now()) => {
@@ -35,6 +46,7 @@ export const isLawSession = (session, now = Date.now()) => {
   if (!session || typeof session !== 'object') return false;
   if (typeof session.issuer !== 'string' || session.issuer.length === 0) return false;
   if (typeof session.subject !== 'string' || session.subject.length === 0) return false;
+  if (typeof session.cpfHash !== 'string' || !/^[a-f0-9]{64}$/.test(session.cpfHash)) return false;
   if (!Number.isSafeInteger(session.issuedAt) || session.issuedAt > now) return false;
   if (!Number.isSafeInteger(session.authenticatedAt) || session.authenticatedAt > now) return false;
   if (!Number.isSafeInteger(session.mfaVerifiedAt) || session.mfaVerifiedAt > now) return false;

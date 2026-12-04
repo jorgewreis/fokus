@@ -1,5 +1,6 @@
 export type LawSessionView = {
   subject: string;
+  userIdentifier: string;
   displayName: string | null;
   unitName: string | null;
   authenticatedAt: number;
@@ -25,6 +26,7 @@ export type LawRoleProfileView = {
 
 export type LawUnitMemberView = {
   subject: string;
+  userIdentifier: string;
   displayName: string | null;
   role: LawAuthorizationView['role'];
   profileCode: string;

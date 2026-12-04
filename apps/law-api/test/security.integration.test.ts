@@ -25,6 +25,7 @@ const issuer = 'https://cloud.synthetic.test';
 const sessionFor = (subject: string, unitId = 'synthetic-unit'): LawSession => ({
   issuer,
   subject,
+  cpfHash: 'a'.repeat(64),
   issuedAt: Date.now(),
   authenticatedAt: Date.now(),
   mfaVerifiedAt: Date.now(),
@@ -49,7 +50,7 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
       user: process.env.LAW_DATABASE_USER!,
       password: process.env.LAW_DATABASE_PASSWORD!,
     });
-    authorization = new AuthorizationService(pool);
+    authorization = new AuthorizationService(pool, 'integration-secret-that-is-at-least-32-bytes');
   });
 
   afterAll(async () => pool?.end());
@@ -163,10 +164,14 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
   it('keeps the display name per unit assignment', async () => {
     const profiles = new MysqlLawProfileStore(pool);
     const server = sessionFor('server-synthetic');
+    await pool.execute(`INSERT INTO law_user_identity_links
+      (issuer, subject, cpf_hash, cpf_last_four, organization_id, unit_id, linked_by_issuer, linked_by_subject)
+      VALUES (?, ?, ?, '4725', ?, ?, ?, ?) ON DUPLICATE KEY UPDATE cpf_hash = VALUES(cpf_hash)`,
+    [issuer, server.subject, server.cpfHash, server.tenant.organizationId, server.tenant.unitId, issuer, server.subject]);
     await profiles.saveDisplayName(issuer, server.subject, server.tenant, 'Pessoa Sintética');
-    expect(await profiles.read(server)).toEqual({ displayName: 'Pessoa Sintética', unitName: 'Synthetic Unit One' });
+    expect(await profiles.read(server)).toEqual({ displayName: 'Pessoa Sintética', unitName: 'Synthetic Unit One', userIdentifier: 'CPF •••• 4725' });
     expect(await profiles.read(sessionFor('server-synthetic', 'other-unit')))
-      .toEqual({ displayName: null, unitName: 'Synthetic Unit Two' });
+      .toEqual({ displayName: null, unitName: 'Synthetic Unit Two', userIdentifier: 'CPF •••• 4725' });
   });
 
   it('registers a CNJ once per unit, reuses it without overwriting, and fails closed for restricted secrecy', async () => {

@@ -4,6 +4,7 @@ import type { Pool, RowDataPacket } from 'mysql2/promise';
 type SessionRow = RowDataPacket & {
   issuer: string;
   subject: string;
+  cpfHash: string;
   organizationId: string;
   unitId: string;
   issuedAt: number | string;
@@ -18,13 +19,15 @@ export class MysqlLawSessionStore implements SessionStore {
 
   async get(idHash: string): Promise<LawSession | null> {
     const [rows] = await this.pool.execute<SessionRow[]>(`
-      SELECT s.issuer, s.subject, s.organization_id AS organizationId, s.unit_id AS unitId,
+      SELECT s.issuer, s.subject, s.cpf_hash AS cpfHash, s.organization_id AS organizationId, s.unit_id AS unitId,
         s.issued_at_ms AS issuedAt, s.authenticated_at_ms AS authenticatedAt,
         s.mfa_verified_at_ms AS mfaVerifiedAt, s.mfa_methods AS mfaMethods
       FROM law_sessions AS s
       INNER JOIN law_user_unit_assignments AS a
         ON a.issuer = s.issuer AND a.subject = s.subject
         AND a.organization_id = s.organization_id AND a.unit_id = s.unit_id AND a.status = 'active'
+      INNER JOIN law_user_identity_links AS i
+        ON i.issuer = s.issuer AND i.subject = s.subject AND i.cpf_hash = s.cpf_hash
       INNER JOIN law_user_unit_roles AS r
         ON r.issuer = s.issuer AND r.subject = s.subject
         AND r.organization_id = s.organization_id AND r.unit_id = s.unit_id AND r.status = 'active'
@@ -52,6 +55,7 @@ export class MysqlLawSessionStore implements SessionStore {
     const session: unknown = {
       issuer: row.issuer,
       subject: row.subject,
+      cpfHash: row.cpfHash,
       tenant: { organizationId: row.organizationId, unitId: row.unitId },
       issuedAt: Number(row.issuedAt),
       authenticatedAt: Number(row.authenticatedAt),
@@ -64,18 +68,19 @@ export class MysqlLawSessionStore implements SessionStore {
   async put(idHash: string, session: LawSession): Promise<void> {
     await this.pool.execute(`
       INSERT INTO law_sessions (
-        session_hash, issuer, subject, organization_id, unit_id, issued_at_ms,
+        session_hash, issuer, subject, cpf_hash, organization_id, unit_id, issued_at_ms,
         authenticated_at_ms, mfa_verified_at_ms, mfa_methods
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON DUPLICATE KEY UPDATE
         issuer = VALUES(issuer), subject = VALUES(subject), organization_id = VALUES(organization_id),
-        unit_id = VALUES(unit_id), issued_at_ms = VALUES(issued_at_ms),
+        cpf_hash = VALUES(cpf_hash), unit_id = VALUES(unit_id), issued_at_ms = VALUES(issued_at_ms),
         authenticated_at_ms = VALUES(authenticated_at_ms), mfa_verified_at_ms = VALUES(mfa_verified_at_ms),
         mfa_methods = VALUES(mfa_methods)
     `, [
       idHash,
       session.issuer,
       session.subject,
+      session.cpfHash,
       session.tenant.organizationId,
       session.tenant.unitId,
       session.issuedAt,
