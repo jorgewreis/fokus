@@ -14,6 +14,7 @@ import { registerAllocationRoutes } from './allocation.js';
 import { registerSignatureRoutes } from './signatures.js';
 import { registerNotificationRoutes } from './notifications.js';
 import { registerMessageRoutes } from './messages.js';
+import { registerCourtConsultationRoutes } from './court-consultations.js';
 import { registerAuditTrailRoutes } from './audit-trail.js';
 import { registerAllocationRuleRoutes } from './allocation-rules.js';
 import { createLawDatabase, readLawDatabaseConfig } from './database.js';
@@ -78,6 +79,8 @@ registerAllocationRoutes(app, database);
 registerSignatureRoutes(app, database);
 registerNotificationRoutes(app, database);
 registerMessageRoutes(app, database);
+// No external source is registered yet, so consultations are reported as unavailable and no worker runs.
+registerCourtConsultationRoutes(app, database);
 registerAuditTrailRoutes(app, database);
 
 app.get('/health', {

@@ -683,6 +683,18 @@ export interface LawMessagePreview {
   email: { subject: string; body: string } | null;
   messages: { key: string; text: string }[];
 }
+export type LawCourtSourceCode = 'datajud' | 'djen';
+export interface LawCourtEntry { date: string | null; title: string }
+export interface LawCourtConsultation {
+  source: LawCourtSourceCode;
+  status: 'pending' | 'running' | 'done' | 'failed';
+  /** When the entries shown were obtained; null until a consultation succeeds. */
+  consultedAt: string | null;
+  news: boolean;
+  entries: LawCourtEntry[];
+  notice: string;
+}
+export interface LawCourtConsultationList { available: boolean; consultations: LawCourtConsultation[] }
 export interface LawCancellation { reason: string }
 export interface LawWorkTaskUpdate { title?: string; dueAt?: string }
 export interface LawExpeditionUpdate {

@@ -17,6 +17,7 @@ import {
 import { ExpeditionAssigneeNotFoundError, ExpeditionInvalidStateError, ExpeditionItemNotFoundError, ExpeditionService, ExpeditionTemplateChangedError, ExpeditionTemplateInUseError, CancellationReasonRequiredError, ExpeditionChangeNotAllowedError, ExpeditionClosedError, SignatureRequiredError, SignatureNotFoundError, SignatureClosedError } from '../src/expeditions.js';
 import { NotificationService } from '../src/notifications.js';
 import { MessagePreviewService } from '../src/messages.js';
+import { CourtConsultationRestrictedError, CourtConsultationService, CourtConsultationUnavailableError, CourtProcessNotFoundError, type CourtSource } from '../src/court-consultations.js';
 import { SignatureService, SignatureSignerMissingError, SignatureSystemMissingError, SignerNoLongerEligibleError, SignerNotFoundError } from '../src/signatures.js';
 
 const integration = process.env.LAW_MYSQL_INTEGRATION === '1' ? describe : describe.skip;
@@ -1079,6 +1080,59 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     await expeditions.cancel(server, 'server', spaceId, cancelled.tasks[0]!.id, 'Determinação revogada', false);
     expect(await signatures.pending(judge, 'judge', spaceId)).toEqual([]);
     await judgeStatus('suspended');
+  });
+
+  it('consults external bases in the background with retries, without touching processes or tasks', async () => {
+    const lead = sessionFor('lead-synthetic');
+    const processes = new ProcessService(pool);
+    const cnj = syntheticCnj('9820001');
+    const { process: registered } = await processes.createOrReuse(lead, 'lead', { cnj, defendantName: 'Réu sintético da consulta', confidentialityLevel: 0 });
+    const restricted = syntheticCnj('9820002');
+    await processes.createOrReuse(lead, 'lead', { cnj: restricted, defendantName: 'Réu sintético restrito', confidentialityLevel: 1 });
+    await expect(new CourtConsultationService(pool).request(lead, 'lead', cnj)).rejects.toBeInstanceOf(CourtConsultationUnavailableError);
+
+    let answer: 'fail' | 'hang' | { date: string | null; title: string }[] = 'fail';
+    const source: CourtSource = { code: 'datajud', consult: async () => {
+      if (answer === 'fail') throw new Error('synthetic failure');
+      if (answer === 'hang') return new Promise(() => {});
+      return answer;
+    } };
+    const service = new CourtConsultationService(pool, [source], { timeoutMs: 50, maxAttempts: 3, retryBaseMs: 1000 });
+    await expect(service.request(lead, 'lead', restricted)).rejects.toBeInstanceOf(CourtConsultationRestrictedError);
+    await expect(service.list(sessionFor('lead-synthetic', 'other-unit'), 'lead', cnj)).rejects.toBeInstanceOf(CourtProcessNotFoundError);
+    const snapshot = async () => (await pool.execute<RowDataPacket[]>(`SELECT
+      (SELECT updated_at FROM law_work_items ORDER BY updated_at DESC LIMIT 1) AS items,
+      (SELECT COUNT(*) FROM law_work_items) AS total,
+      (SELECT defendant_name FROM law_processes WHERE process_id = ?) AS defendant`, [registered.id]))[0][0];
+    const before = await snapshot();
+    const start = Date.now() + 1000;
+    const at = (seconds: number) => new Date(start + seconds * 1000);
+
+    await service.request(lead, 'lead', cnj);
+    expect(await service.runDue(10, at(0))).toBe(1);
+    expect((await service.list(lead, 'lead', cnj)).consultations).toMatchObject([{ status: 'pending', consultedAt: null }]);
+    expect(await service.runDue(10, at(0))).toBe(0);
+    answer = 'hang';
+    expect(await service.runDue(10, at(2))).toBe(1);
+    answer = [];
+    expect(await service.runDue(10, at(10))).toBe(1);
+    const [empty] = (await service.list(lead, 'lead', cnj)).consultations;
+    expect(empty).toMatchObject({ status: 'done', news: false, entries: [] });
+    expect(empty!.notice).toContain('não significa');
+
+    answer = [{ date: '2026-12-01', title: 'Movimentação sintética' }];
+    await service.request(lead, 'lead', cnj);
+    await service.runDue(10, at(60));
+    expect((await service.list(lead, 'lead', cnj)).consultations[0]).toMatchObject({ news: true, entries: answer });
+    await service.markSeen(lead, 'lead', cnj);
+
+    // After the last attempt it stops, keeping what had been obtained.
+    answer = 'fail';
+    await service.request(lead, 'lead', cnj);
+    for (const seconds of [120, 130, 150]) await service.runDue(10, at(seconds));
+    expect((await service.list(lead, 'lead', cnj)).consultations[0])
+      .toMatchObject({ status: 'failed', news: false, entries: [{ title: 'Movimentação sintética' }] });
+    expect(await snapshot()).toEqual(before);
   });
 
   it('keeps task list preferences per user and unit', async () => {
