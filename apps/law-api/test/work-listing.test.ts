@@ -4,7 +4,7 @@ import type { Pool } from 'mysql2/promise';
 import { defaultLawTaskListPreferences, isLawTaskListPreferences, type LawTaskListQuery } from '@fokus/contracts';
 import type { LawSession } from '@fokus/auth';
 import type { AuthorizationService, AuthorizationSnapshot } from '../src/authorization.js';
-import { describeDue, localDayBounds, progressOf, registerWorkListingRoutes, WorkListingService } from '../src/work-listing.js';
+import { describeDue, localDayBounds, progressOf, registerWorkListingRoutes, WorkListingService, namedDayBounds } from '../src/work-listing.js';
 
 const session: LawSession = {
   issuer: 'https://cloud.synthetic.test', subject: 'synthetic-server', cpfHash: 'a'.repeat(64), issuedAt: Date.now(), authenticatedAt: Date.now(),
@@ -96,3 +96,11 @@ describe('task listing routes', () => {
     expect((await app.inject('/workspaces/space/members')).statusCode).toBe(403);
   });
 });
+
+describe('a named day of the court', () => {
+  it('starts and ends at midnight in America/Bahia', () => {
+    expect(namedDayBounds('2026-12-31')).toEqual({ start: new Date('2026-12-31T03:00:00.000Z'), end: new Date('2027-01-01T03:00:00.000Z') });
+    expect(() => namedDayBounds('2026-13-01')).toThrow(TypeError);
+  });
+});
+

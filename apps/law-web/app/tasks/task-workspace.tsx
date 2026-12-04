@@ -22,6 +22,7 @@ import { NewExpeditionPanel } from './new-expedition-panel';
 import { NewTaskPanel, type NewTaskCatalog } from './new-task-panel';
 import { emptyFilters, groupKey, hasFilters, personName, plural, priorityLabels, taskQuery, type TaskFilters } from './format';
 import { TaskBoard } from './task-board';
+import { TaskCalendar } from './task-calendar';
 import { TaskTable } from './task-table';
 import { useTaskPreferences } from './use-preferences';
 import { useTaskList } from './use-task-list';
@@ -121,7 +122,7 @@ function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps)
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [view, setView] = useState<'tasks' | 'board' | 'expeditions'>('tasks');
+  const [view, setView] = useState<'tasks' | 'board' | 'calendar' | 'expeditions'>('tasks');
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [members, setMembers] = useState<LawUnitMember[] | null>(null);
   const [report, setReport] = useState<BulkReport | null>(null);
@@ -188,7 +189,7 @@ function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps)
 
   const views = (
     <div className="tasks-views" role="group" aria-label="Visão da lista">
-      {([['tasks', 'Tarefas'], ['board', 'Quadro'], ['expeditions', 'Expedições']] as const).map(([code, text]) => (
+      {([['tasks', 'Tarefas'], ['board', 'Quadro'], ['calendar', 'Calendário'], ['expeditions', 'Expedições']] as const).map(([code, text]) => (
         <button type="button" key={code} className="task-chip" aria-pressed={view === code} disabled={running}
           onClick={() => {
             if (code === view) return;
@@ -276,11 +277,14 @@ function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps)
         </Notice>
       )}
       {!list && (pending || !error) && <Notice title="Carregando tarefas…" />}
-      {list && list.visibleTotal === 0 && <EmptyState title="Nenhuma tarefa"><p>Ainda não há tarefas visíveis para você neste espaço.</p></EmptyState>}
-      {list && list.visibleTotal > 0 && list.total === 0 && (
+      {view !== 'calendar' && list && list.visibleTotal === 0 && <EmptyState title="Nenhuma tarefa"><p>Ainda não há tarefas visíveis para você neste espaço.</p></EmptyState>}
+      {view !== 'calendar' && list && list.visibleTotal > 0 && list.total === 0 && (
         <EmptyState title="Nenhuma tarefa corresponde à busca" action={<Button onClick={clearFilters}>Limpar filtros</Button>}>
           <p>Altere a busca ou os filtros para ver outras tarefas.</p>
         </EmptyState>
+      )}
+      {view === 'calendar' && list && (
+        <TaskCalendar spaceId={spaceId} filters={query} stamp={list} onOpen={(task) => setOpened({ task })} />
       )}
       {list && rows.length > 0 && view === 'board' && (
         <TaskBoard spaceId={spaceId} rows={rows} stages={stages} canMove={allowed('work.update')} refreshing={pending || refreshing}
@@ -346,7 +350,7 @@ function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps)
         />
       )}
 
-      {list && list.total > 0 && (
+      {view !== 'calendar' && list && list.total > 0 && (
         <footer className="tasks-footer">
           <span>Exibindo {list.items.length} de {plural(list.total, 'tarefa', 'tarefas')} · {list.pageSize} por página</span>
           <nav aria-label="Paginação">

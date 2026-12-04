@@ -377,6 +377,9 @@ export interface LawTaskListQuery {
   priority?: ExpeditionPriority;
   /** The unit's scoring when absent; `due` puts the nearest due date first. */
   sort?: 'ranking' | 'due';
+  /** Calendar days in America/Bahia, both inclusive. */
+  dueFrom?: string;
+  dueTo?: string;
   page?: number;
   pageSize?: number;
 }
