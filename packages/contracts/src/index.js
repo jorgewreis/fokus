@@ -385,6 +385,34 @@ export const lawExpeditionTaskAdditionSchema = deepFreeze({
   },
 });
 
+/** The stage in which a task waits for a signature made in another system. */
+export const LAW_SIGNATURE_STAGE = 'awaiting_signature';
+
+const signerSubject = { type: 'string', minLength: 1, maxLength: 255 };
+const signatureSystem = { type: 'string', minLength: 1, maxLength: 120 };
+
+/** What a request may say besides the stage. There is deliberately no field for a document. */
+export const lawSignatureChoiceSchema = deepFreeze({
+  type: 'object', additionalProperties: false, properties: { signerSubject, systemName: signatureSystem },
+});
+
+export const lawSignatureSettingsSchema = deepFreeze({
+  type: 'object', additionalProperties: false, required: ['signerSubject', 'systemName'],
+  properties: {
+    signerSubject: { anyOf: [{ type: 'null' }, signerSubject] },
+    systemName: { anyOf: [{ type: 'null' }, signatureSystem] },
+  },
+});
+
+/** A task is close to its deadline when it is due within this many calendar days. */
+export const LAW_NEAR_DUE_DAYS = 3;
+export const LAW_NOTIFICATION_TYPES = deepFreeze(['signature', 'overdue', 'due_soon', 'confirmation', 'assignment']);
+
+export const lawNotificationReadSchema = deepFreeze({
+  type: 'object', additionalProperties: false, required: ['keys'],
+  properties: { keys: { type: 'array', minItems: 1, maxItems: 500, uniqueItems: true, items: { type: 'string', minLength: 1, maxLength: 190 } } },
+});
+
 export const lawCancellationSchema = deepFreeze({
   type: 'object', additionalProperties: false, required: ['reason'],
   properties: { reason: { type: 'string', minLength: 3, maxLength: 500 } },
@@ -415,6 +443,7 @@ export const expeditionWorkspacePreset = deepFreeze({
     stages: [
       { code: 'pending', name: 'Pendente', category: 'open', terminal: false },
       { code: 'in_progress', name: 'Em andamento', category: 'active', terminal: false },
+      { code: 'awaiting_signature', name: 'Aguardando assinatura', category: 'active', terminal: false },
       { code: 'completed', name: 'Concluída', category: 'completed', terminal: true },
       { code: 'cancelled', name: 'Cancelada', category: 'cancelled', terminal: true },
     ],
@@ -424,6 +453,11 @@ export const expeditionWorkspacePreset = deepFreeze({
       { code: 'complete-active', fromStageCode: 'in_progress', toStageCode: 'completed', name: 'Concluir' },
       { code: 'cancel-pending', fromStageCode: 'pending', toStageCode: 'cancelled', name: 'Cancelar' },
       { code: 'cancel-active', fromStageCode: 'in_progress', toStageCode: 'cancelled', name: 'Cancelar' },
+      { code: 'request-signature-pending', fromStageCode: 'pending', toStageCode: 'awaiting_signature', name: 'Pedir assinatura' },
+      { code: 'request-signature', fromStageCode: 'in_progress', toStageCode: 'awaiting_signature', name: 'Pedir assinatura' },
+      { code: 'return-signature', fromStageCode: 'awaiting_signature', toStageCode: 'in_progress', name: 'Devolver para ajuste' },
+      { code: 'sign', fromStageCode: 'awaiting_signature', toStageCode: 'completed', name: 'Dar baixa na assinatura' },
+      { code: 'cancel-signature', fromStageCode: 'awaiting_signature', toStageCode: 'cancelled', name: 'Cancelar' },
     ],
   },
   itemTypes: [
@@ -453,7 +487,7 @@ export const expeditionWorkspacePreset = deepFreeze({
   ],
   boards: [
     { code: 'backlog', name: 'Backlog', kind: 'backlog' },
-    { code: 'operational-board', name: 'Quadro operacional', kind: 'kanban', columns: ['pending', 'in_progress', 'completed'] },
+    { code: 'operational-board', name: 'Quadro operacional', kind: 'kanban', columns: ['pending', 'in_progress', 'awaiting_signature', 'completed'] },
   ],
   customFields: [],
 });
@@ -466,6 +500,7 @@ export const initialTaskCatalogPreset = deepFreeze({
     stages: [
       { code: 'pending', name: 'Pendente', category: 'open', terminal: false },
       { code: 'in_progress', name: 'Em andamento', category: 'active', terminal: false },
+      { code: 'awaiting_signature', name: 'Aguardando assinatura', category: 'active', terminal: false },
       { code: 'completed', name: 'Concluída', category: 'completed', terminal: true },
       { code: 'cancelled', name: 'Cancelada', category: 'cancelled', terminal: true },
     ],
@@ -475,6 +510,11 @@ export const initialTaskCatalogPreset = deepFreeze({
       { code: 'complete-active', fromStageCode: 'in_progress', toStageCode: 'completed', name: 'Concluir' },
       { code: 'cancel-pending', fromStageCode: 'pending', toStageCode: 'cancelled', name: 'Cancelar' },
       { code: 'cancel-active', fromStageCode: 'in_progress', toStageCode: 'cancelled', name: 'Cancelar' },
+      { code: 'request-signature-pending', fromStageCode: 'pending', toStageCode: 'awaiting_signature', name: 'Pedir assinatura' },
+      { code: 'request-signature', fromStageCode: 'in_progress', toStageCode: 'awaiting_signature', name: 'Pedir assinatura' },
+      { code: 'return-signature', fromStageCode: 'awaiting_signature', toStageCode: 'in_progress', name: 'Devolver para ajuste' },
+      { code: 'sign', fromStageCode: 'awaiting_signature', toStageCode: 'completed', name: 'Dar baixa na assinatura' },
+      { code: 'cancel-signature', fromStageCode: 'awaiting_signature', toStageCode: 'cancelled', name: 'Cancelar' },
     ],
   },
   types: [

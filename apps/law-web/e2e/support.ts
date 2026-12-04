@@ -69,6 +69,8 @@ export const signedIn: Replies = {
   'GET /workspaces': { status: 200, body: [{ id: 'space', code: 'gestao-expedicoes', name: 'Gestão de Expedições' }] },
   'GET /workspaces/space/tasks': { status: 200, body: list },
   'GET /workspaces/space/members': { status: 200, body: [{ subject: 'server-synthetic', displayName: 'Servidora Sintética', role: 'server' }] },
+  'GET /workspaces/space/signatures': { status: 200, body: [] },
+  'GET /workspaces/space/notifications': { status: 200, body: { items: [], unread: 0 } },
   'GET /workspaces/space/task-catalog': { status: 200, body: { workflow: { stages: [{ code: 'open', name: 'Aberta', terminal: false }, { code: 'done', name: 'Encerrada', terminal: true }] }, taskTypes: [{ id: 'type-task', code: 'task', name: 'Tarefa' }] } },
   'GET /me/view-preferences/tasks': { status: 200, body: preferences },
   'PUT /me/view-preferences/tasks': { status: 204 },

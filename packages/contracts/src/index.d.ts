@@ -641,6 +641,60 @@ export interface LawExpeditionTaskAddition {
   allocation?: LawAllocationCreationMode;
 }
 export declare const lawExpeditionTaskAdditionSchema: Readonly<Record<string, unknown>>;
+export declare const LAW_SIGNATURE_STAGE: 'awaiting_signature';
+export declare const lawSignatureChoiceSchema: Readonly<Record<string, unknown>>;
+export declare const lawSignatureSettingsSchema: Readonly<Record<string, unknown>>;
+export interface LawSignatureChoice { signerSubject?: string; systemName?: string }
+export interface LawSignatureSettings { signerSubject: string | null; systemName: string | null }
+export interface LawSignatureSettingsView extends LawSignatureSettings {
+  signers: { subject: string; displayName: string | null }[];
+}
+export interface LawPendingSignature {
+  id: string;
+  workItemId: string;
+  title: string;
+  expeditionTitle: string | null;
+  cnj: string;
+  confidentialityLevel: 0 | 1 | 2 | 3 | 4 | 5;
+  systemName: string;
+  requestedBy: string | null;
+  requestedAt: string;
+  dueAt: string | null;
+}
+export declare const LAW_NEAR_DUE_DAYS: 3;
+export type LawNotificationType = 'signature' | 'overdue' | 'due_soon' | 'confirmation' | 'assignment';
+export declare const LAW_NOTIFICATION_TYPES: readonly LawNotificationType[];
+export declare const lawNotificationReadSchema: Readonly<Record<string, unknown>>;
+export interface LawNotification {
+  key: string;
+  type: LawNotificationType;
+  workItemId: string;
+  title: string;
+  cnj: string;
+  confidentialityLevel: 0 | 1 | 2 | 3 | 4 | 5;
+  dueAt: string | null;
+  daysUntilDue: number | null;
+  read: boolean;
+}
+export interface LawNotificationList { items: LawNotification[]; unread: number }
+export interface LawMessagePreview {
+  /** Always false while no messenger or e-mail provider is configured. */
+  sendingEnabled: false;
+  email: { subject: string; body: string } | null;
+  messages: { key: string; text: string }[];
+}
+export type LawCourtSourceCode = 'datajud' | 'djen';
+export interface LawCourtEntry { date: string | null; title: string }
+export interface LawCourtConsultation {
+  source: LawCourtSourceCode;
+  status: 'pending' | 'running' | 'done' | 'failed';
+  /** When the entries shown were obtained; null until a consultation succeeds. */
+  consultedAt: string | null;
+  news: boolean;
+  entries: LawCourtEntry[];
+  notice: string;
+}
+export interface LawCourtConsultationList { available: boolean; consultations: LawCourtConsultation[] }
 export interface LawCancellation { reason: string }
 export interface LawWorkTaskUpdate { title?: string; dueAt?: string }
 export interface LawExpeditionUpdate {

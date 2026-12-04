@@ -262,7 +262,7 @@ export function ProfilesPermissionsPrototype() {
         {canManage && <div className="permissions-form-actions"><button type="button" className="permissions-primary-button" disabled={!isDirty || saving} onClick={() => void savePermissions()}>{saving ? 'Salvando…' : 'Salvar permissões'}</button></div>}
       </section>
 
-      <div className="permissions-security-note" role="note"><span className="permissions-lock" aria-hidden="true">▣</span><p><strong>Sigilo 2–5 exige inclusão individual no processo.</strong> Administrador só pode acessar conteúdo sigiloso com inclusão temporária de suporte; uma permissão de perfil nunca libera esse acesso.</p></div>
+      <div className="permissions-security-note" role="note"><span className="permissions-lock" aria-hidden="true">▣</span><p><strong>Magistrada e chefia veem todos os graus de sigilo.</strong> Os demais precisam de inclusão individual nos graus 2–5; o administrador, só com inclusão temporária de suporte. Uma permissão de perfil nunca libera esse acesso.</p></div>
 
       <section className="permissions-section permissions-audit-section" aria-labelledby="permissions-audit-title">
         <div className="permissions-section-heading"><div><h2 id="permissions-audit-title">Últimas alterações</h2><p>Eventos reais da unidade, sem CPF ou credenciais.</p></div></div>

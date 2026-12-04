@@ -6,6 +6,7 @@ import type { LawAllocationMode, LawTaskListRow, LawUnitMember } from '@fokus/co
 import { useState } from 'react';
 import { LawApiError, lawSend } from '../../lib/law-api';
 import { personName, plural } from './format';
+import { signatureRefusals } from './signature-refusals';
 
 export type BulkReport = { done: number; total: number; failures: { id: string; title: string; reason: string }[] };
 
@@ -18,6 +19,7 @@ const failureReasons: Record<string, string> = {
   work_item_not_found: 'tarefa não encontrada',
   invalid_stage_transition: INVALID_MOVE,
   work_item_closed: 'tarefa encerrada',
+  ...signatureRefusals,
   already_allocated: 'já tem responsável definido',
   no_allocation_candidate: 'não há quem possa ser indicado',
 };

@@ -49,9 +49,12 @@ export type ProcessAccess = {
   hasTimeLimitedInclusion?: number | boolean;
 };
 
+/** The magistrate and the lead answer for the whole unit, so they read every grade of secrecy. */
+const readsEveryGrade = (role: LawRole): boolean => role === 'judge' || role === 'lead';
+
 export function canReadProcess(process: ProcessAccess, session: LawSession, role: LawRole): boolean {
-  if (process.confidentialityLevel === 0) return true;
-  if (process.confidentialityLevel === 1) return role === 'lead' || role === 'server';
+  if (readsEveryGrade(role) || process.confidentialityLevel === 0) return true;
+  if (process.confidentialityLevel === 1) return role === 'server';
   // Inclusion for grades 2–5 is explicit, process-wide, and independent of profile.
   if (!process.hasActiveInclusion) return false;
   return role !== 'administrator' || Boolean(process.hasTimeLimitedInclusion);
@@ -59,7 +62,7 @@ export function canReadProcess(process: ProcessAccess, session: LawSession, role
 
 export async function canReadProcessInScope(database: Pool | PoolConnection, process: ProcessAccess & { processId?: string },
   session: LawSession, role: LawRole): Promise<boolean> {
-  if (process.confidentialityLevel < 2) return canReadProcess(process, session, role);
+  if (readsEveryGrade(role) || process.confidentialityLevel < 2) return canReadProcess(process, session, role);
   if (!process.processId) return false;
   const [inclusions] = await database.execute<RowDataPacket[]>(`SELECT 1 FROM law_process_inclusions
     WHERE organization_id = ? AND unit_id = ? AND process_id = ? AND included_issuer = ? AND included_subject = ?
@@ -77,13 +80,13 @@ export async function canReadProcessInScope(database: Pool | PoolConnection, pro
 export function processVisibilitySql(alias: string, session: LawSession, role: LawRole): { sql: string; values: string[] } {
   if (!/^[a-z]{1,20}$/.test(alias)) throw new Error('Process visibility alias is invalid.');
   return {
-    sql: `(${alias}.confidentiality_level = 0 OR (${alias}.confidentiality_level = 1 AND ? IN ('lead', 'server'))
+    sql: `(? IN ('judge', 'lead') OR ${alias}.confidentiality_level = 0 OR (${alias}.confidentiality_level = 1 AND ? = 'server')
       OR (${alias}.confidentiality_level >= 2 AND EXISTS (SELECT 1 FROM law_process_inclusions i
         WHERE i.organization_id = ${alias}.organization_id AND i.unit_id = ${alias}.unit_id AND i.process_id = ${alias}.process_id
           AND i.included_issuer = ? AND i.included_subject = ? AND i.revoked_at IS NULL
           AND i.valid_from <= CURRENT_TIMESTAMP(3) AND (i.valid_until IS NULL OR i.valid_until > CURRENT_TIMESTAMP(3))
           AND ? <> 'administrator')))`,
-    values: [role, session.issuer, session.subject, role],
+    values: [role, role, session.issuer, session.subject, role],
   };
 }
 

@@ -9,8 +9,10 @@ O decreto descreve níveis 0 a 5 com nomes, sujeitos e exceções próprios do P
 | Grau interno Fokus | Regra definida na REI-533 |
 | --- | --- |
 | 0 | Público dentro da unidade |
-| 1 | Segredo de justiça acessível aos servidores da Vara |
-| 2–5 | Acesso somente após inclusão individual, feita pela magistrada ou chefia |
+| 1 | Segredo de justiça acessível aos servidores da Vara, à chefia e à magistratura |
+| 2–5 | Magistrada e chefia; os demais somente após inclusão individual, feita pela magistrada ou chefia |
+
+Decisão do responsável pelo produto em 04/12/2026: os perfis Magistrada e Chefia veem todos os graus. A leitura de grau 2–5 continua auditada, para todos os perfis.
 
 Administradores de produto não recebem acesso ao conteúdo sigiloso. Acesso de suporte deve ser concedido por período limitado, com inclusão explícita e trilha de auditoria. A interface e as mensagens devem dizer que estes são graus internos do Fokus, sem afirmar que substituem ou replicam os controles do PJe.
 
