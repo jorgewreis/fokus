@@ -510,6 +510,8 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     expect(await listing.listExpeditions(lead, 'lead', spaceId, { q: 'sigilosa' })).toMatchObject({ total: 0, items: [] });
     expect(await listing.listExpeditions(server, 'server', spaceId, { due: 'overdue', priority: 'low', sort: 'created' }))
       .toMatchObject({ total: 1, items: [{ title: 'Determinação sigilosa' }] });
+    expect((await listing.listTasks(lead, 'lead', spaceId, { dueFrom: '2020-01-10', dueTo: '2020-01-10' })).items.map((item) => item.title))
+      .toEqual(['Aberta vencida']);
     expect((await listing.listTasks(server, 'server', spaceId, { sort: 'due' })).items.map((item) => item.title).slice(0, 2))
       .toEqual(['Aberta vencida', 'Aberta futura 100%']);
     expect(forAdmin).toMatchObject({ total: 2, visibleTotal: 2 });

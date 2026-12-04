@@ -57,6 +57,13 @@ export function describeDue(dueAt: Date | null, closed: boolean, now: Date): { d
   return { dueStatus: daysUntilDue < 0 ? 'overdue' : daysUntilDue === 0 ? 'today' : 'upcoming', daysUntilDue };
 }
 
+/** UTC instants that delimit a calendar day (YYYY-MM-DD) of the unit's time zone. */
+export function namedDayBounds(day: string): { start: Date; end: Date } {
+  const noon = new Date(`${day}T15:00:00.000Z`);
+  if (Number.isNaN(noon.getTime())) throw new TypeError('Invalid day.');
+  return localDayBounds(noon);
+}
+
 export const progressOf = (completed: number, countable: number): number =>
   countable > 0 ? Math.round((completed / countable) * 100) : 0;
 
@@ -398,6 +405,8 @@ export class WorkListingService {
     if (query.mine) add('wi.assignee_issuer = ? AND wi.assignee_subject = ?', session.issuer, session.subject);
     if (query.due === 'overdue') add('s.is_terminal = FALSE AND wi.due_at < ?', day.start);
     if (query.due === 'today') add('s.is_terminal = FALSE AND wi.due_at >= ? AND wi.due_at < ?', day.start, day.end);
+    if (query.dueFrom) add('wi.due_at >= ?', namedDayBounds(query.dueFrom).start);
+    if (query.dueTo) add('wi.due_at < ?', namedDayBounds(query.dueTo).end);
     if (query.pending) add('s.is_terminal = FALSE AND wi.assignment_pending = TRUE');
     if (query.type) add('t.code = ?', query.type);
     if (query.stage) add('s.code = ?', query.stage);

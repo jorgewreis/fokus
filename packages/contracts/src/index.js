@@ -565,6 +565,8 @@ export const lawTaskListQuerySchema = {
     assignee: { type: 'string', minLength: 1, maxLength: 255 },
     priority: { type: 'string', enum: EXPEDITION_PRIORITIES },
     sort: { type: 'string', enum: ['ranking', 'due'] },
+    dueFrom: { type: 'string', format: 'date' },
+    dueTo: { type: 'string', format: 'date' },
     page: { type: 'integer', minimum: 1, maximum: 100000, default: 1 },
     pageSize: { type: 'integer', minimum: 1, maximum: 100, default: LAW_TASK_LIST_DEFAULT_PAGE_SIZE },
   },
