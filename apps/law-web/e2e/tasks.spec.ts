@@ -244,3 +244,19 @@ test('shows the indications waiting for confirmation and confirms them keeping t
   await expect.poll(() => calls.some((call) => call.query.includes('pending=true'))).toBe(true);
 });
 
+test('draws a pending or vacant task and lets the user take a vacant one', async ({ page }) => {
+  const calls = await mockApi(page, {
+    ...signedIn,
+    'POST /workspaces/space/work-items/late/allocation': { status: 200, body: { assigneeSubject: 'server-synthetic', origin: 'lottery', pending: true } },
+    'POST /workspaces/space/work-items/loose/allocation': { status: 409, body: { error: 'no_allocation_candidate' } },
+  });
+  await page.goto('/tasks');
+  await page.getByRole('checkbox', { name: 'Selecionar Enviar intimação' }).check({ force: true });
+  await page.getByRole('checkbox', { name: 'Selecionar Certidão avulsa' }).check({ force: true });
+  await expect(page.getByRole('button', { name: 'Assumir (1)' })).toBeVisible();
+  await page.getByRole('button', { name: 'Sortear (2)' }).click();
+
+  await expect(page.getByText('1 de 2 tarefas atualizadas.')).toBeVisible();
+  await expect(page.getByText(/não há quem possa ser indicado/)).toBeVisible();
+  expect(calls.find((call) => call.key === 'POST /workspaces/space/work-items/late/allocation')?.body).toEqual({ mode: 'lottery' });
+});

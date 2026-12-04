@@ -5,6 +5,7 @@ import { AuthorizationDeniedError, AuthorizationService, WorkItemNotFoundError }
 import { createLawDatabase } from '../src/database.js';
 import { ProcessNotFoundError, ProcessService } from '../src/processes.js';
 import { MysqlLawProfileStore } from '../src/tenancy.js';
+import { AllocationItemNotFoundError, AllocationNotAllowedError, AllocationService, AlreadyAllocatedError, drawByDemand, NoAllocationCandidateError } from '../src/allocation.js';
 import { AllocationRuleConflictError, AllocationRuleService, InvalidAllocationRuleError } from '../src/allocation-rules.js';
 import { OrderingWeightsService } from '../src/ordering.js';
 import { ListingWorkspaceNotFoundError, WorkListingService } from '../src/work-listing.js';
@@ -592,6 +593,80 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
       .toEqual(['activated', 'created', 'deactivated', 'updated']);
     expect((await rules.list(sessionFor('lead-synthetic'), spaceId)).rules).toHaveLength(1);
     await expect(rules.list(sessionFor('lead-synthetic', 'other-unit'), spaceId)).rejects.toThrow();
+  });
+
+  it('allocates by lottery or on execution, records the draw and never overrides a settled assignee', async () => {
+    const spaceId = 'allocation-engine-synthetic';
+    await pool.execute(`INSERT INTO law_work_spaces (organization_id, unit_id, space_id, code, name, status)
+      VALUES (?, ?, ?, ?, ?, 'active')`, ['synthetic-org', 'synthetic-unit', spaceId, 'allocation-engine', 'Allocation Engine']);
+    const lead = sessionFor('lead-synthetic');
+    const server = sessionFor('server-synthetic');
+    const newcomers = ['lottery-a-synthetic', 'lottery-b-synthetic'];
+    for (const subject of newcomers) {
+      await pool.execute(`INSERT INTO law_user_unit_assignments (issuer, subject, organization_id, unit_id, status)
+        VALUES (?, ?, 'synthetic-org', 'synthetic-unit', 'active')`, [issuer, subject]);
+      await pool.execute(`INSERT INTO law_user_unit_roles (issuer, subject, organization_id, unit_id, role_code, status)
+        VALUES (?, ?, 'synthetic-org', 'synthetic-unit', 'server', 'active')`, [issuer, subject]);
+    }
+    const expeditions = new ExpeditionService(pool);
+    await expeditions.initializeCatalog(lead, spaceId);
+    const processes = new ProcessService(pool);
+    const openCnj = syntheticCnj('9400001');
+    const secretCnj = syntheticCnj('9400002');
+    await processes.createOrReuse(lead, 'lead', { cnj: openCnj, defendantName: 'Réu sintético da alocação', confidentialityLevel: 0 });
+    await processes.createOrReuse(lead, 'lead', { cnj: secretCnj, defendantName: 'Réu sintético reservado', confidentialityLevel: 3 });
+    const create = (title: string, processCnj: string, allocation: 'rule' | 'lottery' | 'self_claim') =>
+      expeditions.createStandaloneTask(lead, 'lead', spaceId, { processCnj, title, dueAt: '2099-01-10T12:00:00.000Z', allocation });
+    const allocations = new AllocationService(pool);
+    const snapshotOf = async (session: LawSession) => {
+      const snapshot = (await authorization.resolve(session))!;
+      return { ...snapshot, policies: { ...snapshot.policies, assignment_changes_enabled: true } };
+    };
+    const leadAccess = await snapshotOf(lead);
+    const serverAccess = await snapshotOf(server);
+    const stored = async (id: string) => (await pool.execute<RowDataPacket[]>(`SELECT assignee_subject AS subject,
+      assignment_origin AS origin, assignment_pending AS pending FROM law_work_items WHERE work_item_id = ?`, [id]))[0][0]!;
+
+    const claimed = await create('Para assumir', openCnj, 'self_claim');
+    expect(claimed.assigneeSubject).toBeNull();
+    await expect(allocations.allocate(server, serverAccess, spaceId, claimed.id, 'lottery')).rejects.toBeInstanceOf(AllocationNotAllowedError);
+    expect(await allocations.allocate(server, serverAccess, spaceId, claimed.id, 'self_claim'))
+      .toEqual({ assigneeSubject: 'server-synthetic', origin: 'self_claim', pending: false });
+    await expect(allocations.allocate(lead, leadAccess, spaceId, claimed.id, 'self_claim')).rejects.toBeInstanceOf(AlreadyAllocatedError);
+    await expect(allocations.allocate(lead, leadAccess, spaceId, claimed.id, 'lottery')).rejects.toBeInstanceOf(AlreadyAllocatedError);
+
+    const executed = await create('Para executar', openCnj, 'self_claim');
+    await expeditions.transitionTask(server, 'server', spaceId, executed.id, 'in_progress');
+    expect(await stored(executed.id)).toMatchObject({ subject: 'server-synthetic', origin: 'self_claim', pending: 0 });
+
+    // The two newcomers hold nothing, so they tie ahead of whoever already has work.
+    const drawn = await create('Para sortear', openCnj, 'self_claim');
+    const result = await allocations.allocate(lead, leadAccess, spaceId, drawn.id, 'lottery');
+    expect(newcomers).toContain(result.assigneeSubject);
+    expect(result).toMatchObject({ origin: 'lottery', pending: true });
+    const [events] = await pool.execute<RowDataPacket[]>(`SELECT event_data AS data FROM law_audit_events
+      WHERE action_code = 'work.allocation.lottery' AND resource_id = ?`, [drawn.id]);
+    const data = (typeof events[0]!.data === 'string' ? JSON.parse(events[0]!.data as string) : events[0]!.data) as {
+      draw: { seed: string; candidates: { subject: string; openTasks: number }[] };
+    };
+    expect(data.draw.candidates.filter((candidate) => candidate.openTasks === 0).map((candidate) => candidate.subject).sort()).toEqual(newcomers);
+    expect(drawByDemand(data.draw.candidates, data.draw.seed)).toBe(result.assigneeSubject);
+
+    // At creation the other newcomer is now the only one without work.
+    const born = await create('Sorteada ao nascer', openCnj, 'lottery');
+    expect(born.assigneeSubject).toBe(newcomers.find((subject) => subject !== result.assigneeSubject));
+    expect(await stored(born.id)).toMatchObject({ origin: 'lottery', pending: 1 });
+
+    expect(await allocations.allocate(lead, leadAccess, spaceId, drawn.id, 'open'))
+      .toEqual({ assigneeSubject: null, origin: null, pending: false });
+    await expect(allocations.allocate(lead, leadAccess, spaceId, drawn.id, 'rule')).rejects.toBeInstanceOf(NoAllocationCandidateError);
+
+    const secret = await create('Reservada', secretCnj, 'self_claim');
+    await expect(allocations.allocate(lead, leadAccess, spaceId, secret.id, 'lottery')).rejects.toBeInstanceOf(NoAllocationCandidateError);
+    await expect(allocations.allocate(server, serverAccess, spaceId, secret.id, 'self_claim')).rejects.toBeInstanceOf(AllocationItemNotFoundError);
+    await expect(create('Reservada ao nascer', secretCnj, 'lottery')).rejects.toBeInstanceOf(ExpeditionAssigneeNotFoundError);
+
+    await pool.execute(`UPDATE law_user_unit_roles SET status = 'suspended' WHERE subject IN (?, ?)`, newcomers);
   });
 
   it('keeps task list preferences per user and unit', async () => {

@@ -10,6 +10,7 @@ import { registerTaskCatalogRoutes } from './task-catalog.js';
 import { registerExpeditionRoutes } from './expeditions.js';
 import { registerWorkListingRoutes } from './work-listing.js';
 import { registerOrderingRoutes } from './ordering.js';
+import { registerAllocationRoutes } from './allocation.js';
 import { registerAllocationRuleRoutes } from './allocation-rules.js';
 import { createLawDatabase, readLawDatabaseConfig } from './database.js';
 import { MysqlLawSessionStore } from './mysql-session-store.js';
@@ -64,6 +65,7 @@ registerExpeditionRoutes(app, database);
 registerWorkListingRoutes(app, database);
 registerOrderingRoutes(app, database);
 registerAllocationRuleRoutes(app, database);
+registerAllocationRoutes(app, database);
 
 app.get('/health', {
   config: { auth: 'public' },

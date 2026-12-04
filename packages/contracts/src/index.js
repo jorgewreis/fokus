@@ -34,6 +34,7 @@ export const lawExpeditionRegistrationSchema = {
       type: 'object', additionalProperties: false, required: ['title', 'dueAt'], properties: {
         title: { type: 'string', minLength: 1, maxLength: 500 },
         assigneeSubject: { type: 'string', minLength: 1, maxLength: 255 },
+        allocation: { type: 'string', enum: ['rule', 'lottery', 'self_claim'] },
         dueAt: { type: 'string', format: 'date-time' },
       },
     } },
@@ -59,7 +60,7 @@ export const lawExpeditionSchema = {
     tasks: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['id', 'title', 'type', 'stage', 'assigneeSubject', 'dueAt'], properties: {
       id: { type: 'string', minLength: 1, maxLength: 64 }, title: { type: 'string', minLength: 1, maxLength: 500 },
       type: { type: 'string', minLength: 1, maxLength: 120 }, stage: { type: 'string', minLength: 1, maxLength: 80 },
-      assigneeSubject: { type: 'string', minLength: 1, maxLength: 255 }, dueAt: { type: 'string', format: 'date-time' },
+      assigneeSubject: { type: ['string', 'null'], minLength: 1, maxLength: 255 }, dueAt: { type: 'string', format: 'date-time' },
     } } },
   },
 };
@@ -106,6 +107,7 @@ export const lawStandaloneTaskRegistrationSchema = {
     processCnj: { type: 'string', minLength: 20, maxLength: 25, pattern: cnjInputPattern },
     title: { type: 'string', minLength: 1, maxLength: 500 },
     assigneeSubject: { type: 'string', minLength: 1, maxLength: 255 },
+    allocation: { type: 'string', enum: ['rule', 'lottery', 'self_claim'] },
     dueAt: { type: 'string', format: 'date-time' },
   },
 };
@@ -606,4 +608,9 @@ export const lawAllocationRuleInputSchema = {
     assigneeSubject: { type: 'string', minLength: 1, maxLength: 255 },
     role: { type: 'string', enum: LAW_ALLOCATION_ROLE_CODES },
   },
+};
+
+export const lawAllocationRequestSchema = {
+  type: 'object', additionalProperties: false, required: ['mode'],
+  properties: { mode: { type: 'string', enum: ['rule', 'lottery', 'self_claim', 'open'] } },
 };

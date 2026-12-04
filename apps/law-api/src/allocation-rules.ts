@@ -36,6 +36,23 @@ const toRule = (row: RuleRow): LawAllocationRule => ({
 });
 
 /**
+ * Demand of each person: the tasks they hold that are not finished, including indications still
+ * waiting for confirmation. A subquery with the columns subject and open_tasks.
+ */
+export function openTaskDemand(session: LawSession): { sql: string; values: string[] } {
+  return {
+    sql: `SELECT wi.assignee_subject AS subject, COUNT(*) AS open_tasks FROM law_work_items AS wi
+      JOIN law_work_item_types AS t ON t.organization_id = wi.organization_id AND t.unit_id = wi.unit_id
+        AND t.space_id = wi.space_id AND t.item_type_id = wi.item_type_id AND t.code = 'task'
+      JOIN law_workflow_states AS s ON s.organization_id = wi.organization_id AND s.unit_id = wi.unit_id
+        AND s.space_id = wi.space_id AND s.workflow_id = wi.workflow_id AND s.state_id = wi.state_id AND s.is_terminal = FALSE
+      WHERE wi.organization_id = ? AND wi.unit_id = ? AND wi.assignee_issuer = ?
+      GROUP BY wi.assignee_subject`,
+    values: [session.tenant.organizationId, session.tenant.unitId, session.issuer],
+  };
+}
+
+/**
  * Who the allocation rules of a task type indicate for a new task. Once the type has rules, only the
  * active one applies, so deactivating it really stops the indication. Types that never had a rule
  * keep using their default assignee. Undefined means nobody is indicated.
@@ -58,20 +75,15 @@ export async function resolveRuleAssignee(connection: Queryable, session: LawSes
   if (!rule.active) return undefined;
   if (rule.criterion === 'user') return rule.subject ?? undefined;
   // Several people may hold the role: the one with fewest open tasks, then by identifier.
+  const demand = openTaskDemand(session);
   const [candidates] = await connection.execute<Array<RowDataPacket & { subject: string }>>(`SELECT r.subject
     FROM law_user_unit_roles AS r
     JOIN law_user_unit_assignments AS a ON a.issuer = r.issuer AND a.subject = r.subject
       AND a.organization_id = r.organization_id AND a.unit_id = r.unit_id AND a.status = 'active'
-    LEFT JOIN (SELECT wi.assignee_subject AS subject, COUNT(*) AS open_tasks FROM law_work_items AS wi
-      JOIN law_work_item_types AS t ON t.organization_id = wi.organization_id AND t.unit_id = wi.unit_id
-        AND t.space_id = wi.space_id AND t.item_type_id = wi.item_type_id AND t.code = 'task'
-      JOIN law_workflow_states AS s ON s.organization_id = wi.organization_id AND s.unit_id = wi.unit_id
-        AND s.space_id = wi.space_id AND s.workflow_id = wi.workflow_id AND s.state_id = wi.state_id AND s.is_terminal = FALSE
-      WHERE wi.organization_id = ? AND wi.unit_id = ? AND wi.assignee_issuer = ?
-      GROUP BY wi.assignee_subject) AS demand ON demand.subject = r.subject
+    LEFT JOIN (${demand.sql}) AS demand ON demand.subject = r.subject
     WHERE r.organization_id = ? AND r.unit_id = ? AND r.issuer = ? AND r.role_code = ? AND r.status = 'active'
     ORDER BY COALESCE(demand.open_tasks, 0), r.subject LIMIT 1`,
-  [organizationId, unitId, session.issuer, organizationId, unitId, session.issuer, rule.role]);
+  [...demand.values, organizationId, unitId, session.issuer, rule.role]);
   return candidates[0]?.subject;
 }
 
