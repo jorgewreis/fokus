@@ -19,6 +19,7 @@ import {
 } from '@fokus/contracts';
 import type { LawSession } from '@fokus/auth';
 import { hasLawPermission, processVisibilitySql, type LawPermission, type LawRole } from './authorization.js';
+import { explainRanking, OrderingWeightsService, orderingSql, type RankingColumns } from './ordering.js';
 import { formatCnjNumber } from './processes.js';
 
 const TIME_ZONE = 'America/Bahia';
@@ -59,7 +60,7 @@ export const progressOf = (completed: number, countable: number): number =>
 const likePattern = (value: string): string => `%${value.replace(/[\\%_]/g, '\\$&')}%`;
 
 type SqlValue = string | number | Date;
-type TaskRow = RowDataPacket & {
+type TaskRow = RowDataPacket & RankingColumns & {
   id: string; expeditionId: string | null; cnjDigits: string; title: string; typeCode: string; typeName: string;
   workflowId: string; stageId: string; stageCode: string; stageName: string; stageCategory: WorkflowStageCategory;
   assigneeSubject: string | null; assigneeName: string | null; dueAt: Date | null; priority: ExpeditionPriority;
@@ -75,7 +76,11 @@ type CountRow = RowDataPacket & {
 };
 
 export class WorkListingService {
-  constructor(private readonly pool: Pool, private readonly now: () => Date = () => new Date()) {}
+  constructor(
+    private readonly pool: Pool,
+    private readonly now: () => Date = () => new Date(),
+    private readonly weights = new OrderingWeightsService(pool),
+  ) {}
 
   async listWorkspaces(session: LawSession): Promise<LawWorkSpaceSummary[]> {
     const [rows] = await this.pool.execute<Array<RowDataPacket & LawWorkSpaceSummary>>(`SELECT space_id AS id, code, name
@@ -124,21 +129,31 @@ export class WorkListingService {
     const [filtered] = await this.pool.execute<Array<RowDataPacket & { total: number | string }>>(
       `SELECT COUNT(*) AS total ${visible.from} WHERE ${where}`, values);
 
-    // LIMIT and OFFSET are validated integers; MySQL rejects them as server-side prepared parameters.
-    const [rows] = await this.pool.execute<TaskRow[]>(`SELECT wi.work_item_id AS id, parent.work_item_id AS expeditionId,
+    const ranking = orderingSql(await this.weights.read(session), session, day);
+    // Weights, LIMIT and OFFSET are validated integers; MySQL rejects the last two as prepared parameters.
+    // Groups follow their highest score, and equal scores fall back to the oldest creation first.
+    const [rows] = await this.pool.execute<TaskRow[]>(`SELECT ranked.*,
+        COUNT(*) OVER (PARTITION BY ranked.expeditionId) AS groupTotal,
+        SUM(ranked.isOverdue) OVER (PARTITION BY ranked.expeditionId) AS groupOverdue,
+        SUM(ranked.isDueToday) OVER (PARTITION BY ranked.expeditionId) AS groupDueToday,
+        MAX(ranked.score) OVER (PARTITION BY ranked.expeditionId) AS groupScore,
+        MIN(ranked.groupBase) OVER (PARTITION BY ranked.expeditionId) AS groupCreatedAt
+      FROM (SELECT scored.*, ${ranking.score} AS score FROM (SELECT wi.work_item_id AS id, parent.work_item_id AS expeditionId,
         p.cnj_digits AS cnjDigits, wi.title, t.code AS typeCode, t.name AS typeName, wi.workflow_id AS workflowId,
         s.state_id AS stageId, s.code AS stageCode, s.name AS stageName, s.category AS stageCategory,
         wi.assignee_subject AS assigneeSubject, a.display_name AS assigneeName, wi.due_at AS dueAt,
         COALESCE(parent.priority, wi.priority) AS priority, p.process_id AS processId,
         p.confidentiality_level AS confidentialityLevel, wi.updated_at AS updatedAt,
-        COUNT(*) OVER (PARTITION BY parent.work_item_id) AS groupTotal,
-        SUM(s.is_terminal = FALSE AND wi.due_at < ?) OVER (PARTITION BY parent.work_item_id) AS groupOverdue,
-        SUM(s.is_terminal = FALSE AND wi.due_at >= ? AND wi.due_at < ?) OVER (PARTITION BY parent.work_item_id) AS groupDueToday
-      ${visible.from} WHERE ${where}
-      ORDER BY (parent.work_item_id IS NULL) DESC, (groupOverdue > 0) DESC, parent.created_at DESC, parent.work_item_id,
-        wi.due_at IS NULL, wi.due_at, wi.work_item_id
+        wi.created_at AS createdAt, COALESCE(parent.created_at, wi.created_at) AS groupBase,
+        COALESCE(s.is_terminal = FALSE AND wi.due_at < ?, FALSE) AS isOverdue,
+        COALESCE(s.is_terminal = FALSE AND wi.due_at >= ? AND wi.due_at < ?, FALSE) AS isDueToday,
+        ${ranking.columns}
+      ${visible.from}
+        ${ranking.legalJoin}
+      WHERE ${where}) AS scored) AS ranked
+      ORDER BY groupScore DESC, groupCreatedAt, ranked.expeditionId, ranked.score DESC, ranked.createdAt, ranked.id
       LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}`,
-    [day.start, day.start, day.end, ...values]);
+    [day.start, day.start, day.end, ...ranking.columnValues, ...ranking.legalJoinValues, ...values]);
 
     const [groups, priorities, transitions] = await Promise.all([
       this.groupSummaries(session, role, spaceId, rows),
@@ -150,22 +165,26 @@ export class WorkListingService {
     for (const row of rows) if (!groupRows.has(row.expeditionId)) groupRows.set(row.expeditionId, row);
 
     return {
-      items: rows.map((row) => ({
-        id: row.id,
-        expeditionId: row.expeditionId,
-        cnj: formatCnjNumber(row.cnjDigits),
-        title: row.title,
-        type: { code: row.typeCode, name: row.typeName },
-        stage: { code: row.stageCode, name: row.stageName, category: row.stageCategory },
-        nextStages: transitions.get(`${row.workflowId}/${row.stageId}`) ?? [],
-        assignee: row.assigneeSubject ? { subject: row.assigneeSubject, displayName: row.assigneeName } : null,
-        dueAt: row.dueAt ? row.dueAt.toISOString() : null,
-        ...describeDue(row.dueAt, row.stageCategory === 'completed' || row.stageCategory === 'cancelled', now),
-        priority: row.priority,
-        legalPriorities: priorities.get(row.processId) ?? [],
-        confidentialityLevel: row.confidentialityLevel as WorkItemConfidentialityLevel,
-        updatedAt: row.updatedAt.toISOString(),
-      })),
+      items: rows.map((row) => {
+        const due = describeDue(row.dueAt, row.stageCategory === 'completed' || row.stageCategory === 'cancelled', now);
+        return {
+          id: row.id,
+          expeditionId: row.expeditionId,
+          cnj: formatCnjNumber(row.cnjDigits),
+          title: row.title,
+          type: { code: row.typeCode, name: row.typeName },
+          stage: { code: row.stageCode, name: row.stageName, category: row.stageCategory },
+          nextStages: transitions.get(`${row.workflowId}/${row.stageId}`) ?? [],
+          assignee: row.assigneeSubject ? { subject: row.assigneeSubject, displayName: row.assigneeName } : null,
+          dueAt: row.dueAt ? row.dueAt.toISOString() : null,
+          ...due,
+          priority: row.priority,
+          legalPriorities: priorities.get(row.processId) ?? [],
+          confidentialityLevel: row.confidentialityLevel as WorkItemConfidentialityLevel,
+          updatedAt: row.updatedAt.toISOString(),
+          ranking: explainRanking(row, due.dueStatus, ranking.weights.legalPriorityCap),
+        };
+      }),
       groups: [...groupRows].map(([expeditionId, row]) => {
         const summary = groups.get(expeditionId);
         return {

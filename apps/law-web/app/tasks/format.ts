@@ -4,6 +4,7 @@ import type {
   LawTaskListColumn,
   LawTaskListGroup,
   LawTaskListRow,
+  LawTaskRankingCriterion,
 } from '@fokus/contracts';
 
 export type TaskFilters = {
@@ -69,6 +70,23 @@ export function dueLabel(row: Pick<LawTaskListRow, 'dueStatus' | 'daysUntilDue'>
   if (row.dueStatus === 'overdue') return `▲ Vencida há ${plural(-row.daysUntilDue, 'dia', 'dias')}`;
   if (row.dueStatus === 'today') return '● Vence hoje';
   return `em ${plural(row.daysUntilDue, 'dia', 'dias')}`;
+}
+
+export function criterionLabel(criterion: LawTaskRankingCriterion): string {
+  const days = criterion.days ?? 0;
+  const level = criterion.level ? priorityLabels[criterion.level].toLowerCase() : '';
+  switch (criterion.code) {
+    case 'overdue': return `Prazo vencido há ${plural(days, 'dia', 'dias')}`;
+    case 'due_today': return 'Prazo vence hoje';
+    case 'upcoming': return 'Prazo a vencer';
+    case 'legal_priorities':
+      return (criterion.uncappedPoints ?? 0) > criterion.points
+        ? `Prioridades legais (soma ${criterion.uncappedPoints}, limitada ao teto ${criterion.cap})`
+        : 'Prioridades legais';
+    case 'task_priority': return `Prioridade da tarefa: ${level}`;
+    case 'expedition_priority': return `Prioridade da expedição: ${level}`;
+    case 'age': return `Criada há ${plural(days, 'dia', 'dias')}`;
+  }
 }
 
 const shortDate = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Bahia' });

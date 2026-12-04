@@ -12,7 +12,8 @@ import {
   type RowSelectionState,
 } from '@tanstack/react-table';
 import { ConfidentialityBadge, WorkStatusBadge } from '@fokus/ui';
-import { columnLabels, dueLabel, groupKey, groupTitle, legalPriorityLabels, personName, plural } from './format';
+import { Fragment, useState } from 'react';
+import { columnLabels, criterionLabel, dueLabel, groupKey, groupTitle, legalPriorityLabels, personName, plural } from './format';
 
 const features = tableFeatures({ columnOrderingFeature, columnVisibilityFeature, rowSelectionFeature });
 const helper = createColumnHelper<typeof features, LawTaskListRow>();
@@ -58,6 +59,18 @@ const columns = helper.columns([
   }),
 ]);
 
+function Ranking({ row }: { row: LawTaskListRow }) {
+  return (
+    <>
+      <p><strong>{plural(row.ranking.score, 'ponto', 'pontos')}</strong> na ordenação</p>
+      {row.ranking.criteria.length > 0
+        ? <ul>{row.ranking.criteria.map((criterion) => <li key={criterion.code}>{criterionLabel(criterion)}: {criterion.points}</li>)}</ul>
+        : <p>{row.dueStatus === 'closed' ? 'Tarefas encerradas não pontuam.' : 'Nenhum critério somou pontos.'}</p>}
+      <p className="task-muted">As expedições seguem a maior pontuação entre suas tarefas. Em caso de empate, a criada primeiro vem antes.</p>
+    </>
+  );
+}
+
 export type TaskTableProps = {
   rows: readonly LawTaskListRow[];
   groups: readonly LawTaskListGroup[];
@@ -70,6 +83,7 @@ export type TaskTableProps = {
 };
 
 export function TaskTable({ rows, groups, preferences, selection, onSelectionChange, changed, isOpen, onToggle }: TaskTableProps) {
+  const [explained, setExplained] = useState('');
   const table = useTable({
     features,
     columns,
@@ -131,14 +145,24 @@ export function TaskTable({ rows, groups, preferences, selection, onSelectionCha
                 </th>
               </tr>
               {open && tableRows.filter((row) => row.original.expeditionId === group.expeditionId).map((row) => (
-                <tr key={row.id} className={[row.getIsSelected() ? 'is-selected' : '', changed.has(row.id) ? 'is-changed' : ''].join(' ').trim() || undefined}>
-                  {row.getVisibleCells().map((cell) => (
-                    <td key={cell.id} className={`task-col task-col--${cell.column.id}`}>
-                      <table.FlexRender cell={cell} />
-                      {cell.column.id === 'title' && changed.has(row.id) && <span className="task-changed">Alterada</span>}
-                    </td>
-                  ))}
-                </tr>
+                <Fragment key={row.id}>
+                  <tr className={[row.getIsSelected() ? 'is-selected' : '', changed.has(row.id) ? 'is-changed' : ''].join(' ').trim() || undefined}>
+                    {row.getVisibleCells().map((cell) => (
+                      <td key={cell.id} className={`task-col task-col--${cell.column.id}`}>
+                        <table.FlexRender cell={cell} />
+                        {cell.column.id === 'title' && changed.has(row.id) && <span className="task-changed">Alterada</span>}
+                        {cell.column.id === 'title' && (
+                          <button type="button" className="task-why" aria-expanded={explained === row.id}
+                            aria-label={`Critérios da posição de ${row.original.title}`} title="Critérios da posição"
+                            onClick={() => setExplained((current) => current === row.id ? '' : row.id)}>?</button>
+                        )}
+                      </td>
+                    ))}
+                  </tr>
+                  {explained === row.id && (
+                    <tr className="task-ranking"><td colSpan={visible.length}><Ranking row={row.original} /></td></tr>
+                  )}
+                </Fragment>
               ))}
             </tbody>
           );
