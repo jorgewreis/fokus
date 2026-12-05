@@ -72,6 +72,7 @@ export class MysqlLawSessionStore implements SessionStore {
         authenticated_at_ms, mfa_verified_at_ms, mfa_methods
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON DUPLICATE KEY UPDATE
+        session_hash = VALUES(session_hash),
         issuer = VALUES(issuer), subject = VALUES(subject), organization_id = VALUES(organization_id),
         cpf_hash = VALUES(cpf_hash), unit_id = VALUES(unit_id), issued_at_ms = VALUES(issued_at_ms),
         authenticated_at_ms = VALUES(authenticated_at_ms), mfa_verified_at_ms = VALUES(mfa_verified_at_ms),

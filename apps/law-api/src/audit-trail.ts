@@ -35,6 +35,8 @@ type StoredDraw = { seed: string; candidates: { subject: string; openTasks: numb
 type EventData = {
   assigneeSubject?: string | null;
   allocationOrigin?: LawAllocationTrailMode | null;
+  origin?: LawAllocationTrailMode | null;
+  taskId?: string;
   draw?: StoredDraw;
   templateId?: string;
   templateVersion?: number;
@@ -55,6 +57,10 @@ export function changesOf(action: string, resourceId: string, data: EventData): 
       taskId: allocation.taskId, mode: allocation.origin ?? 'open', assigneeSubject: allocation.assigneeSubject,
       ...(allocation.draw ? { draw: allocation.draw } : {}),
     }));
+  }
+  if (action === 'work.expedition.task_added' && data.taskId) {
+    return [{ taskId: data.taskId, mode: data.origin ?? 'open', assigneeSubject: data.assigneeSubject ?? null,
+      ...(data.draw ? { draw: data.draw } : {}) }];
   }
   let mode: LawAllocationTrailMode;
   if (action === 'work.task.created_standalone') mode = data.allocationOrigin ?? 'open';
@@ -80,7 +86,17 @@ export class AuditTrailService {
       conditions.push(byNumber ? 'p.cnj_digits LIKE ?' : 'wi.title LIKE ?');
       values.push(byNumber ? `%${digits}%` : escaped);
     }
-    return (await this.records(session, role, spaceId, conditions, values)).map((found) => found.record);
+    const found = await this.records(session, role, spaceId, conditions, values);
+    // Each restricted process returned by a search is recorded once, before its content leaves the service.
+    const restricted = [...new Set(found.filter((item) => item.confidentialityLevel >= 2).map((item) => item.processId))];
+    const { organizationId, unitId } = session.tenant;
+    for (const processId of restricted) {
+      await this.pool.execute(`INSERT INTO law_audit_events
+        (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
+        VALUES (?, ?, ?, ?, ?, 'process.content.accessed', 'process', ?, JSON_OBJECT('source', 'audit.search'))`,
+      [randomUUID(), organizationId, unitId, session.issuer, session.subject, processId]);
+    }
+    return found.map((item) => item.record);
   }
 
   async detail(session: LawSession, role: LawRole, spaceId: string, recordId: string): Promise<LawAuditRecordDetail> {
