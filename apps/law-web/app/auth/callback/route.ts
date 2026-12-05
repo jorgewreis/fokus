@@ -2,6 +2,8 @@ import { createCloudOidcVerifier } from '@fokus/auth/oidc';
 import { NextRequest, NextResponse } from 'next/server';
 
 export const runtime = 'nodejs';
+// Lê a configuração do OIDC a cada pedido, nunca de um resultado gerado no build.
+export const dynamic = 'force-dynamic';
 
 /**
  * Where the browser goes after a successful login. LAW_WEB_POST_LOGIN_URL lets an installation
