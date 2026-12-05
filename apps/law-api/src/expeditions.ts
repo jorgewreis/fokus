@@ -1180,12 +1180,14 @@ export class ExpeditionService {
     return { subject, origin: request.assigneeSubject ? 'manual' : 'rule' };
   }
 
+  /** Grava o instantâneo da tarefa para a versão do modelo; uma reaplicação da mesma versão mantém o instantâneo já existente. */
   private async insertTaskSnapshot(connection: PoolConnection, session: LawSession, spaceId: string, expeditionId: string,
     taskId: string, templateId: string, version: number, position: number, title: string, dueInDays: number, dueAt: Date): Promise<void> {
     await connection.execute(`INSERT INTO law_expedition_task_snapshots
       (organization_id, unit_id, space_id, expedition_id, task_id, template_id, template_version_number,
        template_position, title, due_in_days, due_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [session.tenant.organizationId, session.tenant.unitId, spaceId,
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON DUPLICATE KEY UPDATE created_at = created_at`, [session.tenant.organizationId, session.tenant.unitId, spaceId,
       expeditionId, taskId, templateId, version, position, title, dueInDays, dueAt]);
   }
 }
