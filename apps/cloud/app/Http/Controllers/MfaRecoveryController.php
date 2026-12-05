@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\PlatformAdmin;
 use App\Models\User;
 use App\Services\PlatformAudit;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -13,10 +15,13 @@ use Illuminate\Validation\ValidationException;
 /**
  * Recuperação do segundo fator (TOTP) do Fokus Cloud.
  *
- * O usuário pede a recuperação com a senha; somente um administrador da
- * empresa à qual ele pertence pode aprovar. A aprovação revoga o TOTP
- * anterior e os códigos de recuperação ainda não usados, forçando novo
- * cadastro no próximo acesso. O pedido expira após o prazo registrado.
+ * O usuário pede a recuperação com a senha. A aprovação pode ser feita por:
+ * - administrador da empresa à qual o solicitante pertence (portal do cliente); ou
+ * - administrador da plataforma, autenticado pela própria identidade interna
+ *   (rota de backoffice), nunca por sessão de suporte que personifique o cliente.
+ *
+ * Em ambos os casos a aprovação revoga o TOTP anterior e os códigos de recuperação
+ * ainda não usados, e o pedido expira após o prazo registrado.
  */
 class MfaRecoveryController extends Controller
 {
@@ -67,16 +72,47 @@ class MfaRecoveryController extends Controller
             originContext: 'conta/mfa/recuperacao',
         );
 
-        return back()->with('status', 'Pedido de recuperação registrado. Um administrador da empresa precisa aprovar.');
+        return back()->with('status', 'Pedido de recuperação registrado. Um administrador da empresa ou da plataforma precisa aprovar.');
     }
 
+    /** Aprovação pelo administrador da empresa do solicitante (portal do cliente). */
     public function approve(Request $request, int $recovery): RedirectResponse
     {
         /** @var User $admin */
         $admin = $request->user();
 
-        // Uma sessão de suporte da plataforma age sobre a conta do cliente, mas não pode
-        // decidir sobre o segundo fator de outro usuário no lugar do administrador da empresa.
+        $outcome = $this->decide($request, $recovery, function (object $pedido) use ($admin): ?string {
+            abort_if($pedido->user_id === $admin->id, 403, 'Não é permitido aprovar o próprio pedido.');
+            abort_unless($this->isCompanyAdmin((string) $admin->id, (string) $pedido->company_id), 403,
+                'Somente o administrador da empresa pode aprovar a recuperação.');
+
+            return (string) $admin->id;
+        }, ['decided_by_user_id' => (string) $admin->id], 'portal/mfa-recuperacao/aprovar');
+
+        return back()->with('status', $outcome);
+    }
+
+    /** Aprovação pelo administrador da plataforma, autenticado pela própria identidade interna. */
+    public function approveAsPlatform(Request $request, int $recovery): JsonResponse
+    {
+        /** @var PlatformAdmin $platformAdmin */
+        $platformAdmin = $request->user();
+
+        $outcome = $this->decide($request, $recovery, fn (object $pedido): ?string => null,
+            ['decided_by_platform_admin_id' => (string) $platformAdmin->id], 'backoffice/mfa-recuperacao/aprovar',
+            (string) $platformAdmin->id);
+
+        return response()->json(['message' => $outcome]);
+    }
+
+    /**
+     * Fluxo comum de decisão. O callback $authorize valida a autoridade do decisor e
+     * retorna o identificador de auditoria do administrador de plataforma, se houver.
+     */
+    private function decide(Request $request, int $recovery, \Closure $authorize, array $decidedBy, string $origin, ?string $platformAdminId = null): string
+    {
+        // Uma sessão de suporte personifica o cliente pelo guard web; ela não pode decidir
+        // sobre o segundo fator de outro usuário, nem em nome da empresa, nem da plataforma.
         abort_if($request->session()->has('support_session_id'), 403, 'Ação indisponível durante acesso de suporte.');
 
         $pedido = DB::table('oidc_mfa_recovery_requests')->where('id', $recovery)->first();
@@ -86,12 +122,10 @@ class MfaRecoveryController extends Controller
             DB::table('oidc_mfa_recovery_requests')->where('id', $recovery)
                 ->update(['status' => 'expired', 'updated_at' => now()]);
 
-            return back()->with('status', 'O prazo deste pedido expirou.');
+            return 'O prazo deste pedido expirou.';
         }
 
-        abort_if($pedido->user_id === $admin->id, 403, 'Não é permitido aprovar o próprio pedido.');
-        abort_unless($this->isCompanyAdmin((string) $admin->id, (string) $pedido->company_id), 403,
-            'Somente o administrador da empresa pode aprovar a recuperação.');
+        $authorize($pedido);
 
         // O solicitante precisa continuar vinculado à empresa do pedido; se foi removido ou
         // suspenso durante o prazo, o pedido é cancelado sem redefinir o fator dele.
@@ -99,16 +133,15 @@ class MfaRecoveryController extends Controller
             DB::table('oidc_mfa_recovery_requests')->where('id', $recovery)
                 ->update(['status' => 'cancelled', 'updated_at' => now()]);
 
-            return back()->with('status', 'O solicitante não possui mais vínculo ativo com esta empresa. O pedido foi cancelado.');
+            return 'O solicitante não possui mais vínculo ativo com esta empresa. O pedido foi cancelado.';
         }
 
-        DB::transaction(function () use ($recovery, $pedido, $admin, $request): void {
-            DB::table('oidc_mfa_recovery_requests')->where('id', $recovery)->update([
+        DB::transaction(function () use ($recovery, $pedido, $decidedBy, $request, $platformAdminId, $origin): void {
+            DB::table('oidc_mfa_recovery_requests')->where('id', $recovery)->update(array_merge([
                 'status' => 'approved',
-                'decided_by_user_id' => $admin->id,
                 'decided_at' => now(),
                 'updated_at' => now(),
-            ]);
+            ], $decidedBy));
 
             DB::table('users')->where('id', $pedido->user_id)->update([
                 'oidc_totp_secret' => null,
@@ -122,33 +155,20 @@ class MfaRecoveryController extends Controller
                 ->update(['used_at' => now(), 'updated_at' => now()]);
 
             app(PlatformAudit::class)->record(
-                null,
+                $platformAdminId,
                 'customer.mfa_recovery_approved',
                 'mfa_recovery_request',
                 (string) $recovery,
                 companyId: (string) $pedido->company_id,
-                metadata: ['factor' => 'totp', 'status' => 'approved'],
+                metadata: ['factor' => 'totp', 'status' => 'approved', 'decided_by' => $platformAdminId ? 'platform' : 'company_admin'],
                 request: $request,
-                actorType: 'customer',
+                actorType: $platformAdminId ? 'platform' : 'customer',
                 channel: 'http',
-                originContext: 'portal/mfa-recuperacao/aprovar',
+                originContext: $origin,
             );
         });
 
-        return back()->with('status', 'Recuperação aprovada. O usuário deverá cadastrar um novo fator no próximo acesso.');
-    }
-
-    private function hasActiveMembership(string $userId, string $companyId): bool
-    {
-        return DB::table('company_memberships as membership')
-            ->join('companies as company', 'company.id', '=', 'membership.company_id')
-            ->where('membership.user_id', $userId)
-            ->where('membership.company_id', $companyId)
-            ->where('membership.status', 'ativo')
-            ->whereNull('membership.deleted_at')
-            ->where('company.status', 'ativa')
-            ->whereNull('company.deleted_at')
-            ->exists();
+        return 'Recuperação aprovada. O usuário deverá cadastrar um novo fator no próximo acesso.';
     }
 
     private function activeMembership(string $userId): ?object
@@ -162,6 +182,19 @@ class MfaRecoveryController extends Controller
             ->whereNull('company.deleted_at')
             ->select('membership.company_id')
             ->first();
+    }
+
+    private function hasActiveMembership(string $userId, string $companyId): bool
+    {
+        return DB::table('company_memberships as membership')
+            ->join('companies as company', 'company.id', '=', 'membership.company_id')
+            ->where('membership.user_id', $userId)
+            ->where('membership.company_id', $companyId)
+            ->where('membership.status', 'ativo')
+            ->whereNull('membership.deleted_at')
+            ->where('company.status', 'ativa')
+            ->whereNull('company.deleted_at')
+            ->exists();
     }
 
     private function isCompanyAdmin(string $userId, string $companyId): bool
