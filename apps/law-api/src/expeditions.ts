@@ -80,6 +80,7 @@ export class ExpeditionCatalogConflictError extends Error {}
 export class ExpeditionProcessNotFoundError extends Error {}
 export class ExpeditionAssigneeNotFoundError extends Error {}
 export class ExpeditionInvalidStateError extends Error {}
+export class ExpeditionRuleLimitError extends Error {}
 export class ExpeditionTemplateChangedError extends Error {}
 export class ExpeditionItemNotFoundError extends Error {}
 export class ExpeditionTemplateNotFoundError extends Error {}
@@ -223,12 +224,20 @@ export class ExpeditionService {
       const stageByCode = new Map(stages.map((stage) => [stage.code, stage]));
       const pending = stageByCode.get('pending');
       if (!pending) throw new ExpeditionCatalogConflictError();
-      const [rules] = await connection.execute<Array<RowDataPacket & { id: string; parentTypeId: string; childTypeId: string }>>(`SELECT hierarchy_rule_id AS id,
-        parent_item_type_id AS parentTypeId, child_item_type_id AS childTypeId FROM law_work_item_hierarchy_rules
+      const [rules] = await connection.execute<Array<RowDataPacket & { id: string; parentTypeId: string; childTypeId: string;
+        minChildren: number; maxChildren: number | null }>>(`SELECT hierarchy_rule_id AS id,
+        parent_item_type_id AS parentTypeId, child_item_type_id AS childTypeId, min_children AS minChildren,
+        max_children AS maxChildren FROM law_work_item_hierarchy_rules
         WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND parent_item_type_id = ?`, [...scope, expeditionType.id]);
       const ruleFor = (childTypeId: string) => rules.find((rule) => rule.childTypeId === childTypeId)?.id;
       const determinationRule = ruleFor(determinationType.id); const taskRule = ruleFor(taskType.id);
       if (!determinationRule || !taskRule) throw new ExpeditionCatalogConflictError();
+      // A quantidade de tarefas da expedição nova tem de respeitar os limites editáveis da regra (REI-541).
+      const taskLimits = rules.find((rule) => rule.id === taskRule);
+      if (taskLimits && (input.tasks.length < Number(taskLimits.minChildren)
+        || (taskLimits.maxChildren !== null && input.tasks.length > Number(taskLimits.maxChildren)))) {
+        throw new ExpeditionRuleLimitError();
+      }
 
       const allocations: Allocation[] = [];
 
@@ -569,6 +578,7 @@ export class ExpeditionService {
             session.tenant.organizationId, session.tenant.unitId, spaceId, expeditionId, type.id]) : [[]];
           const pendingId = stage[0]?.id; const ruleId = rule[0]?.id;
           if (!type || !pendingId || !ruleId) throw new ExpeditionCatalogConflictError();
+          await this.assertRuleCapacity(connection, session, spaceId, ruleId, expeditionId, 1);
           const taskId = randomUUID();
           await connection.execute(`INSERT INTO law_work_items (organization_id, unit_id, space_id, work_item_id, item_type_id, workflow_id, state_id,
             parent_item_id, parent_item_type_id, hierarchy_rule_id, title, process_id, origin, priority, confidentiality_level,
@@ -927,6 +937,21 @@ export class ExpeditionService {
     });
   }
 
+  /** Confere se acrescentar filhos a um item respeita o máximo editável da regra de hierarquia (REI-541). */
+  private async assertRuleCapacity(connection: PoolConnection, session: LawSession, spaceId: string, ruleId: string,
+    parentId: string, adding: number): Promise<void> {
+    const [rows] = await connection.execute<Array<RowDataPacket & { maxChildren: number | null; existing: number }>>(`SELECT rule.max_children AS maxChildren,
+      (SELECT COUNT(*) FROM law_work_items AS child WHERE child.organization_id = rule.organization_id
+        AND child.unit_id = rule.unit_id AND child.space_id = rule.space_id AND child.parent_item_id = ?
+        AND child.hierarchy_rule_id = rule.hierarchy_rule_id) AS existing
+      FROM law_work_item_hierarchy_rules AS rule
+      WHERE rule.organization_id = ? AND rule.unit_id = ? AND rule.space_id = ? AND rule.hierarchy_rule_id = ? LIMIT 1`,
+    [parentId, session.tenant.organizationId, session.tenant.unitId, spaceId, ruleId]);
+    const row = rows[0];
+    if (!row) throw new ExpeditionCatalogConflictError();
+    if (row.maxChildren !== null && Number(row.existing) + adding > Number(row.maxChildren)) throw new ExpeditionRuleLimitError();
+  }
+
   /** Adds a pending task to an expedition that is still open. */
   async addTask(session: LawSession, role: LawRole, spaceId: string, expeditionId: string,
     input: LawExpeditionTaskAddition): Promise<{ id: string }> {
@@ -955,6 +980,7 @@ export class ExpeditionService {
       [...scope, item.id]);
       const type = catalog[0];
       if (!type) throw new ExpeditionCatalogConflictError();
+      await this.assertRuleCapacity(connection, session, spaceId, type.ruleId, item.id, 1);
       const allocation = await this.allocate(connection, session, spaceId, type.typeId, process, input);
       await connection.execute(`INSERT INTO law_work_items
         (organization_id, unit_id, space_id, work_item_id, item_type_id, workflow_id, state_id, parent_item_id, parent_item_type_id,
@@ -1148,6 +1174,7 @@ export function registerExpeditionRoutes(app: FastifyInstance, pool: Pool): void
     catch (error) {
       if (error instanceof ExpeditionWorkspaceNotFoundError) return reply.header('Cache-Control', 'no-store').code(404).send({ error: 'workspace_not_found' });
       if (error instanceof ExpeditionCatalogConflictError) return reply.header('Cache-Control', 'no-store').code(409).send({ error: 'expedition_catalog_conflict' });
+      if (error instanceof ExpeditionRuleLimitError) return reply.header('Cache-Control', 'no-store').code(409).send({ error: 'expedition_catalog_conflict' });
       throw error;
     }
   });
@@ -1241,6 +1268,7 @@ export function registerExpeditionRoutes(app: FastifyInstance, pool: Pool): void
       if (error instanceof ExpeditionTemplateNotFoundError) return reply.header('Cache-Control', 'no-store').code(404).send({ error: 'expedition_template_not_found' });
       if (error instanceof ExpeditionProcessNotFoundError) return reply.header('Cache-Control', 'no-store').code(404).send({ error: 'process_not_found' });
       if (error instanceof ExpeditionAssigneeNotFoundError) return reply.header('Cache-Control', 'no-store').code(422).send({ error: 'invalid_assignee' });
+      if (error instanceof ExpeditionRuleLimitError) return reply.header('Cache-Control', 'no-store').code(409).send({ error: 'hierarchy_rule_limit' });
       if (error instanceof TypeError) return reply.header('Cache-Control', 'no-store').code(422).send({ error: 'invalid_expedition' });
       throw error;
     }
@@ -1255,6 +1283,7 @@ export function registerExpeditionRoutes(app: FastifyInstance, pool: Pool): void
     catch (error) {
       if (error instanceof ExpeditionWorkspaceNotFoundError) return reply.header('Cache-Control', 'no-store').code(404).send({ error: 'workspace_not_found' });
       if (error instanceof ExpeditionCatalogConflictError) return reply.header('Cache-Control', 'no-store').code(409).send({ error: 'expedition_catalog_unavailable' });
+      if (error instanceof ExpeditionRuleLimitError) return reply.header('Cache-Control', 'no-store').code(409).send({ error: 'hierarchy_rule_limit' });
       if (error instanceof ExpeditionProcessNotFoundError) return reply.header('Cache-Control', 'no-store').code(404).send({ error: 'process_not_found' });
       if (error instanceof ExpeditionAssigneeNotFoundError) return reply.header('Cache-Control', 'no-store').code(422).send({ error: 'invalid_assignee' });
       if (error instanceof TypeError) return reply.header('Cache-Control', 'no-store').code(422).send({ error: 'invalid_standalone_task' });
@@ -1277,6 +1306,7 @@ export function registerExpeditionRoutes(app: FastifyInstance, pool: Pool): void
       if (error instanceof ExpeditionItemNotFoundError) return reply.header('Cache-Control', 'no-store').code(404).send({ error: 'work_item_not_found' });
       if (error instanceof ExpeditionClosedError) return reply.header('Cache-Control', 'no-store').code(409).send({ error: 'work_item_closed' });
       if (error instanceof ExpeditionCatalogConflictError) return reply.header('Cache-Control', 'no-store').code(409).send({ error: 'expedition_catalog_unavailable' });
+      if (error instanceof ExpeditionRuleLimitError) return reply.header('Cache-Control', 'no-store').code(409).send({ error: 'hierarchy_rule_limit' });
       throw error;
     }
   });
@@ -1292,6 +1322,7 @@ export function registerExpeditionRoutes(app: FastifyInstance, pool: Pool): void
     } catch (error) {
       if (error instanceof ExpeditionWorkspaceNotFoundError) return reply.header('Cache-Control', 'no-store').code(404).send({ error: 'workspace_not_found' });
       if (error instanceof ExpeditionCatalogConflictError) return reply.header('Cache-Control', 'no-store').code(409).send({ error: 'expedition_catalog_unavailable' });
+      if (error instanceof ExpeditionRuleLimitError) return reply.header('Cache-Control', 'no-store').code(409).send({ error: 'hierarchy_rule_limit' });
       if (error instanceof ExpeditionProcessNotFoundError) return reply.header('Cache-Control', 'no-store').code(404).send({ error: 'process_not_found' });
       if (error instanceof ExpeditionAssigneeNotFoundError) return reply.header('Cache-Control', 'no-store').code(422).send({ error: 'invalid_assignee' });
       if (error instanceof TypeError) return reply.header('Cache-Control', 'no-store').code(422).send({ error: 'invalid_expedition' });
@@ -1420,6 +1451,7 @@ export function registerExpeditionRoutes(app: FastifyInstance, pool: Pool): void
         if (error instanceof ExpeditionClosedError) return reply.code(409).send({ error: 'work_item_closed' });
         if (error instanceof ExpeditionAssigneeNotFoundError) return reply.code(422).send({ error: 'invalid_assignee' });
         if (error instanceof ExpeditionCatalogConflictError) return reply.code(409).send({ error: 'expedition_catalog_unavailable' });
+        if (error instanceof ExpeditionRuleLimitError) return reply.code(409).send({ error: 'hierarchy_rule_limit' });
         if (error instanceof TypeError) return reply.code(422).send({ error: 'invalid_change' });
         throw error;
       }
