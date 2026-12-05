@@ -3,6 +3,24 @@ import { NextRequest, NextResponse } from 'next/server';
 
 export const runtime = 'nodejs';
 
+/**
+ * Where the browser goes after a successful login. LAW_WEB_POST_LOGIN_URL lets an installation
+ * embedded in another site (the Vara shell) send the user back to the page that frames the
+ * module; it must be an absolute https URL. Otherwise the module's own home page is used.
+ */
+function postLoginUrl(request: NextRequest): URL {
+  const configured = process.env.LAW_WEB_POST_LOGIN_URL?.trim();
+  if (configured) {
+    try {
+      const url = new URL(configured);
+      if (url.protocol === 'https:') return url;
+    } catch {
+      // Falls back to the module's home page below.
+    }
+  }
+  return new URL('/', request.url);
+}
+
 export async function GET(request: NextRequest) {
   const config = {
     issuer: process.env.CLOUD_OIDC_ISSUER,
@@ -46,7 +64,7 @@ export async function GET(request: NextRequest) {
       body: JSON.stringify({ idToken: tokens.id_token, nonce }),
     });
     if (!exchange.ok || exchange.status !== 204) throw new Error();
-    const response = NextResponse.redirect(new URL('/', request.url));
+    const response = NextResponse.redirect(postLoginUrl(request));
     const cookies = exchange.headers.getSetCookie();
     if (cookies.length !== 2) throw new Error();
     for (const cookie of cookies) response.headers.append('set-cookie', cookie);

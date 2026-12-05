@@ -22,7 +22,8 @@
 * { box-sizing: border-box; }
 body { margin: 0; min-height: 100vh; background: var(--law-canvas); }
 button, input, select, textarea { font: inherit; }
-a { color: var(--law-blue); }
+/* Buttons styled as links keep the colors of the design system (its layered rules lose to this one). */
+a:not(.fs-btn) { color: var(--law-blue); }
 a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus-visible {
   outline: 3px solid #ed9b33;
   outline-offset: 3px;

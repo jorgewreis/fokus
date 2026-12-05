@@ -63,13 +63,19 @@ CLOUD_OIDC_AUDIENCE=...            # audiência definida pelo Cloud para o módu
 `shared/web.env`:
 
 ```dotenv
-CLOUD_OIDC_ISSUER=https://www.fokuscloud.com.br
-CLOUD_OIDC_CLIENT_ID=...
-CLOUD_OIDC_REDIRECT_URI=https://law.fokuscloud.com.br/auth/callback
+CLOUD_OIDC_ISSUER=https://dev.fokuscloud.com.br
+CLOUD_OIDC_CLIENT_ID=fokus-law-web
+CLOUD_OIDC_REDIRECT_URI=https://law.ios1vcrime.com.br/auth/callback
 LAW_API_INTERNAL_URL=http://127.0.0.1:3401
+# Depois do login, volta ao shell da Vara já com o módulo aberto no iframe.
+LAW_WEB_POST_LOGIN_URL=https://dev.ios1vcrime.com.br/home.php?abrir=fokusexpedicoes
 ```
 
 Não há segredo compartilhado com o site da Vara.
+
+Dentro do iframe o módulo não redireciona sozinho para o login: o Cloud recusa ser emoldurado e
+os navegadores bloqueiam a navegação do topo sem clique. O botão "Entrar" abre o login em página
+inteira (`target="_top"`) e, concluído o login, `LAW_WEB_POST_LOGIN_URL` devolve o usuário à Vara.
 
 ## 6. Site da Vara (DEV)
 

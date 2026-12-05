@@ -68,12 +68,24 @@ const LOGIN_RETRY_WINDOW_MS = 30_000;
  * so a session the API keeps refusing does not become a redirect loop.
  */
 export function redirectToLogin(): boolean {
+  // Inside the Vara shell's iframe the Cloud login (which refuses to be framed) cannot load, and
+  // browsers block a top-level navigation without a click; the "Entrar" link (target=_top) handles it.
+  if (isEmbedded()) return false;
   const last = Number(window.sessionStorage.getItem(LOGIN_MARK) ?? 0);
   if (Date.now() - last < LOGIN_RETRY_WINDOW_MS) return false;
   window.sessionStorage.setItem(LOGIN_MARK, String(Date.now()));
   // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- route handler that leaves for the Cloud
   window.location.assign('/auth/login');
   return true;
+}
+
+/** True when the page runs inside another page's frame, such as the Vara site's shell. */
+export function isEmbedded(): boolean {
+  try {
+    return window.self !== window.top;
+  } catch {
+    return true;
+  }
 }
 
 export function clearLoginRedirectMark(): void {
