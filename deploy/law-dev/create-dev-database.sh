@@ -36,14 +36,16 @@ ROOT_PW=""
 read -rsp "Senha do usuário root do MySQL (deixe vazia se o acesso for pelo socket): " ROOT_PW
 echo >&2
 
-# Executa o cliente mysql como root. A senha, se houver, entra por um descritor
-# temporário, fora da linha de comando.
+# Executa o cliente mysql como root por TCP em 127.0.0.1: neste servidor o root existe
+# como 'root'@'127.0.0.1' (não há root@localhost). A senha, se houver, entra por um
+# descritor temporário, fora da linha de comando.
 mysql_admin() {
   if [[ -n "$ROOT_PW" ]]; then
-    mysql --defaults-extra-file=<(printf '[client]\nuser=root\npassword=%s\n' "$ROOT_PW") \
+    mysql --protocol=TCP -h 127.0.0.1 \
+      --defaults-extra-file=<(printf '[client]\nuser=root\npassword=%s\n' "$ROOT_PW") \
       --batch --skip-column-names "$@"
   else
-    mysql --batch --skip-column-names "$@"
+    mysql --protocol=TCP -h 127.0.0.1 --batch --skip-column-names "$@"
   fi
 }
 
