@@ -25,11 +25,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v5
         with:
           ref: ${{ inputs.candidate_sha }}
           persist-credentials: false
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v5
         with:
           node-version: '24.13.0'
       - name: Require exact source for audit
@@ -55,7 +55,7 @@ jobs:
           test "$app_status" = 0 && test "$qa_status" = 0 && test "$composer_status" = 0
       - name: Preserve audit readout even when it blocks release
         if: ${{ always() }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v4
         with:
           name: dependency-audit-${{ github.sha }}
           path: ${{ runner.temp }}/dependency-audit/
@@ -85,7 +85,7 @@ jobs:
       EXPECTED_BASELINE: ${{ inputs.baseline_sha }}
     steps:
       - name: Checkout exact candidate without persisted credentials
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v5
         with:
           ref: ${{ inputs.candidate_sha }}
           fetch-depth: 0
@@ -107,7 +107,7 @@ jobs:
           python3 -m unittest discover -s tests/Deployment -p test_release_gate.py
           python3 -m unittest discover -s tests/Deployment/linux-http -p test_readiness.py
       - name: Set isolated host Node runtime
-        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v5
         with:
           node-version: '24.13.0'
       - name: Prepare lockfile host browser clients
@@ -132,7 +132,7 @@ jobs:
         run: python3 tests/Deployment/scan-release-canaries.py --root "$RUNNER_TEMP/linux-release-evidence" --root "$RUNNER_TEMP/linux-release-host-browser" --output "$RUNNER_TEMP/security-canary-scan.json"
       - name: Upload synthetic validation evidence
         if: ${{ always() && steps.canary_scan.outcome == 'success' }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v4
         with:
           name: linux-release-${{ matrix.runtime }}-${{ github.sha }}
           path: |
@@ -144,7 +144,7 @@ jobs:
           retention-days: 14
       - name: Preserve canary scan without raw values
         if: ${{ always() }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v4
         with:
           name: canary-scan-${{ matrix.runtime }}-${{ github.sha }}
           path: ${{ runner.temp }}/security-canary-scan.json
@@ -162,7 +162,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v5
         with:
           ref: ${{ inputs.candidate_sha }}
           persist-credentials: false
