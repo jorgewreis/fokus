@@ -104,7 +104,7 @@ main { padding: var(--s5) var(--s6); min-width: 0; }
 .exp-top { display: flex; justify-content: space-between; gap: var(--s2); align-items: flex-start; }
 .exp-actions { display: flex; flex-wrap: wrap; gap: var(--s2); }
 .exp-log { font-size: var(--text-sm); color: var(--ink-2); }
-.bar-track { height: 6px; background: var(--line-2); border-radius: 999px; overflow: hidden; }
+.bar-track { height: 6px; background: var(--line-2); border-radius: 4px; overflow: hidden; }
 .bar-fill { height: 100%; background: var(--ok); }
 .reason { display: none; gap: var(--s2); flex-wrap: wrap; align-items: center; }
 .reason.open { display: flex; }
@@ -188,6 +188,33 @@ tr:last-child td { border-bottom: 0; }
   .table-wrap { border: 0; overflow: visible; }
   .msg-grid { grid-template-columns: 1fr; }
 }
+/* Menu "Exibir", cartão compacto com ícones e botão de status */
+.display-wrap { position: relative; }
+.display-menu {
+  position: absolute; right: 0; top: calc(100% + 6px); z-index: 5; width: 240px; padding: var(--s3);
+  background: var(--canvas); border: 1px solid var(--line); border-radius: 8px; box-shadow: var(--shadow);
+  display: grid; gap: 2px;
+}
+.display-menu[hidden] { display: none; }
+.menu-title { font-size: var(--text-sm); font-weight: var(--semibold); color: var(--ink-2); margin-bottom: 4px; }
+.menu-item { display: flex; align-items: center; gap: var(--s2); padding: 4px var(--s2); border-radius: 4px; color: var(--ink); cursor: pointer; }
+.menu-item:hover { background: var(--hover); }
+.menu-item input { accent-color: var(--accent); }
+.card-top { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.card-top .title { flex: 1; min-width: 0; overflow-wrap: break-word; }
+.card-meta { display: block; font-size: var(--text-sm); line-height: var(--line-sm); color: var(--ink-2); }
+.icon-btn {
+  flex: none; display: inline-grid; place-items: center; width: 24px; height: 24px; padding: 0;
+  border: 0; border-radius: 4px; background: transparent; color: var(--ink-2);
+}
+.icon-btn:hover:not(:disabled) { background: var(--hover); color: var(--accent); }
+.icon-btn:disabled { cursor: default; opacity: 1; }
+.icon-btn:disabled svg { color: var(--ok); }
+.prio { display: inline-flex; align-items: flex-end; gap: 2px; height: 14px; flex: none; color: var(--ink-2); }
+.prio i { display: block; width: 3px; border-radius: 1px; background: var(--line); }
+.prio i.on { background: var(--ink-2); }
+.pill.flag { font-size: var(--text-sm); line-height: 16px; padding: 0 6px; }
+.card .meta { color: var(--ink-2); }
 </style>
 </head>
 <body>
@@ -249,7 +276,7 @@ let mode = 'month';
 let dragged = null;
 let said = '';
 let nextNoticeId = 6;
-const cardFields = { cnj: true, exp: true, who: true, due: true };
+const cardFields = { cnj: true, exp: true, who: true, due: true, tprio: true, pprio: true, status: true };
 
 const isClosed = (t) => Boolean(t.closed);
 const dueInfo = (t) => {
@@ -301,20 +328,64 @@ function moveTask(id, stage) {
   render();
 }
 
+/* Prioridades e campos exibidos no cartão (escolhidos no menu "Exibir") */
+const TPRIO = { 1: 'alta', 2: 'média', 3: 'média', 4: 'alta', 5: 'baixa' };
+const EPRIO = { e1: 'urgente', e2: 'normal' };
+const PRIO_BARS = { alta: 3, 'média': 2, baixa: 1 };
+const FIELD_DEFS = [
+  ['cnj', 'Processo'],
+  ['exp', 'Expedição'],
+  ['who', 'Responsável'],
+  ['due', 'Prazo'],
+  ['tprio', 'Prioridade da tarefa'],
+  ['pprio', 'Prioridade do processo'],
+  ['status', 'Status'],
+];
+let displayOpen = false;
+
+const statusIcon = (index) => {
+  /* Ícones de estado, no estilo das listas do Linear: círculo vazio, meio, pontilhado e concluído */
+  const icons = [
+    '<circle cx="8" cy="8" r="5.5" fill="none" stroke="currentColor" stroke-width="1.5"/>',
+    '<circle cx="8" cy="8" r="5.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 2.5a5.5 5.5 0 0 1 0 11z" fill="currentColor"/>',
+    '<circle cx="8" cy="8" r="5.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="2 2"/><circle cx="8" cy="8" r="2" fill="currentColor"/>',
+    '<circle cx="8" cy="8" r="6.5" fill="currentColor"/><path d="M5 8.2l2 2 4-4.2" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>',
+  ];
+  return `<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">${icons[index]}</svg>`;
+};
+const prioIcon = (level, label) => {
+  const n = PRIO_BARS[level] || 1;
+  const bars = [0, 1, 2].map((i) => `<i class="${i < n ? 'on' : ''}" style="height:${4 + i * 3}px"></i>`).join('');
+  return `<span class="prio" title="${label}: ${level}" aria-label="${label}: ${level}">${bars}</span>`;
+};
+const procIcon = (level) => {
+  const color = level === 'urgente' ? 'var(--bad)' : 'var(--ink-2)';
+  return `<span class="flag" title="Prioridade do processo: ${level}" aria-label="Prioridade do processo: ${level}" style="color:${color}"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 14V2.5h8.5L10 5l1.5 2.5H3" fill="currentColor"/></svg></span>`;
+};
+
 function board() {
   const wrap = document.createElement('div');
+  const menu = FIELD_DEFS.map(([k, l]) => `<label class="menu-item"><input type="checkbox" data-field="${k}" ${cardFields[k] ? 'checked' : ''}> ${l}</label>`).join('');
   wrap.innerHTML = `
-    <div class="head"><div><h1>Quadro de tarefas</h1>
-    <p>Tarefas agrupadas por etapa. O servidor valida etapa e permissão a cada movimento.</p></div></div>
-    <p class="note">Cancelar ou concluir a expedição encerra as tarefas abertas, com autor e data. Concluir todas as tarefas conclui a expedição.</p>
-    <div class="fields" role="group" aria-label="Campos mostrados em cada cartão">
-      <span>Mostrar no cartão:</span>
-      <label><input type="checkbox" data-field="cnj" checked> Processo</label><label><input type="checkbox" data-field="exp" checked> Expedição</label><label><input type="checkbox" data-field="who" checked> Responsável</label><label><input type="checkbox" data-field="due" checked> Prazo</label>
+    <div class="head">
+      <div><h1>Quadro de tarefas</h1>
+      <p>Tarefas agrupadas por etapa. Arraste o cartão ou clique no ícone de status para avançar.</p></div>
+      <div class="display-wrap">
+        <button class="btn" id="display-btn" aria-expanded="${displayOpen}" aria-controls="display-menu">Exibir</button>
+        <div class="display-menu" id="display-menu" role="group" aria-label="Opções de exibição" ${displayOpen ? '' : 'hidden'}>
+          <p class="menu-title">Campos do cartão</p>
+          ${menu}
+        </div>
+      </div>
     </div>
+    <p class="note">Cancelar ou concluir a expedição encerra as tarefas abertas, com autor e data. Concluir todas as tarefas conclui a expedição.</p>
     <h2 style="margin-bottom:var(--s3)">Expedições</h2>
     <div class="exp-list">${expeditions.map(expCard).join('')}</div>
     <p class="status-live" role="status">${esc(said)}</p>
     <div class="board">${STAGES.map((name, i) => column(name, i)).join('')}</div>`;
+
+  wrap.querySelector('#display-btn').onclick = () => { displayOpen = !displayOpen; render(); if (displayOpen) document.getElementById('display-menu').querySelector('input').focus(); };
+  wrap.querySelectorAll('[data-field]').forEach((c) => c.onchange = () => { cardFields[c.dataset.field] = c.checked; render(); });
   wrap.querySelectorAll('[data-cancel-open]').forEach((b) => b.onclick = () => toggleReason(b.dataset.cancelOpen));
   wrap.querySelectorAll('[data-conclude]').forEach((b) => b.onclick = () => closeExpedition(b.dataset.conclude, 'concluída', 'conclusão manual'));
   wrap.querySelectorAll('[data-reason-confirm]').forEach((b) => b.onclick = () => {
@@ -323,8 +394,10 @@ function board() {
     if (!input.value.trim()) { said = 'Informe a justificativa para cancelar a expedição.'; return render(); }
     closeExpedition(id, 'cancelada', input.value.trim());
   });
-  wrap.querySelectorAll('[data-field]').forEach((c) => c.onchange = () => { cardFields[c.dataset.field] = c.checked; render(); });
-  wrap.querySelectorAll('[data-move]').forEach((s) => s.onchange = () => moveTask(Number(s.dataset.move), Number(s.value)));
+  wrap.querySelectorAll('[data-advance]').forEach((b) => b.onclick = () => {
+    const t = tasks.find((x) => x.id === Number(b.dataset.advance));
+    moveTask(t.id, t.stage + 1);
+  });
   wrap.querySelectorAll('.column').forEach((col) => {
     col.ondragover = (e) => { e.preventDefault(); col.classList.add('over'); };
     col.ondragleave = () => col.classList.remove('over');
@@ -333,6 +406,7 @@ function board() {
   wrap.querySelectorAll('.card[draggable="true"]').forEach((c) => c.ondragstart = () => { dragged = Number(c.dataset.id); });
   return wrap;
 }
+
 function expCard(e) {
   const p = progress(e.id);
   const closed = e.closed;
@@ -343,7 +417,7 @@ function expCard(e) {
   const actions = closed ? '' : `
     <div class="exp-actions">
       <button class="btn" data-conclude="${e.id}">Concluir expedição</button>
-      <button class="btn danger" data-cancel-open="${e.id}" aria-expanded="false">Cancelar expedição</button>
+      <button class="btn danger" data-cancel-open="${e.id}" aria-expanded="false" aria-controls="reason-${e.id}">Cancelar expedição</button>
     </div>
     <div class="reason" id="reason-${e.id}">
       <input class="field" data-reason-input="${e.id}" aria-label="Justificativa do cancelamento" placeholder="Justificativa obrigatória">
@@ -356,6 +430,7 @@ function expCard(e) {
     ${log}${actions}
   </article>`;
 }
+
 function toggleReason(id) {
   const box = document.getElementById(`reason-${id}`);
   const open = !box.classList.contains('open');
@@ -363,6 +438,7 @@ function toggleReason(id) {
   document.querySelector(`[data-cancel-open="${id}"]`).setAttribute('aria-expanded', String(open));
   if (open) box.querySelector('input').focus();
 }
+
 function column(name, index) {
   const list = tasks.filter((t) => t.stage === index);
   return `<section class="column" data-stage="${index}" aria-label="${name}">
@@ -370,24 +446,38 @@ function column(name, index) {
     ${list.map((t) => card(t, index)).join('') || '<p class="small">Nenhuma tarefa.</p>'}
   </section>`;
 }
+
 function card(t, index) {
   const d = dueInfo(t);
   const closed = isClosed(t);
   const locked = closed || index === 3;
-  const closedNote = closed ? `<span class="pill neutral">${esc(t.closed.status)}</span> <span class="small">${esc(t.closed.by)}, ${dateBR(TODAY)}</span>` : '';
-  const select = locked ? '' : `<label class="small">Mover para
-    <select data-move="${t.id}" aria-label="Mover ${esc(t.title)} para">${STAGES.map((s, i) => `<option value="${i}" ${i === index ? 'selected' : ''} ${i < index ? 'disabled' : ''}>${s}</option>`).join('')}</select></label>`;
-  const lines = [
-    cardFields.cnj ? `<span class="mono">${t.cnj}</span>` : '',
-    cardFields.exp ? `<span class="meta">${esc(expOf(t).name)}</span>` : '',
-    (cardFields.who || cardFields.due) ? `<span class="meta">${cardFields.who ? t.who : ''}${cardFields.who && cardFields.due ? ' · ' : ''}${cardFields.due ? `<span class="${d.cls}">${d.text}</span>` : ''}</span>` : '',
-  ].filter(Boolean).join('');
+  const exp = expOf(t);
+  const next = index < 3 ? STAGES[index + 1] : null;
+  const statusBtn = cardFields.status ? `<button class="icon-btn" data-advance="${t.id}" aria-label="Status: ${STAGES[index]}${next ? `. Avançar para ${next}` : ''}" title="${STAGES[index]}${next ? ` · avançar para ${next}` : ''}" ${locked ? 'disabled' : ''}>${statusIcon(index)}</button>` : '';
+  const meta = [];
+  if (cardFields.cnj) meta.push(`<span class="mono">${t.cnj}</span>`);
+  if (cardFields.exp) meta.push(`<span class="meta">${esc(exp.name)}</span>`);
+  if (cardFields.who) meta.push(`<span class="meta">${t.who}</span>`);
+  if (cardFields.due) meta.push(`<span class="${d.cls}">${d.text}</span>`);
+  const flags = [];
+  if (cardFields.pprio) flags.push(procIcon(EPRIO[exp.id]));
+  if (cardFields.tprio) flags.push(prioIcon(TPRIO[t.id], 'Prioridade da tarefa'));
+  const closedNote = closed ? `<span class="pill neutral">${esc(t.closed.status)}</span>` : '';
   return `<article class="card ${closed ? 'closed' : ''}" data-id="${t.id}" draggable="${locked ? 'false' : 'true'}">
-    <span class="title">${esc(t.title)}</span>
-    ${lines}
-    ${closedNote}${select}
+    <div class="card-top">${statusBtn}<span class="title">${esc(t.title)}</span>${flags.join('')}</div>
+    ${meta.length ? `<div class="card-meta">${meta.join('<span aria-hidden="true"> · </span>')}</div>` : ''}
+    ${closedNote}
   </article>`;
 }
+
+/* Fecha o menu "Exibir" com a tecla Escape */
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && displayOpen) {
+    displayOpen = false;
+    render();
+    document.getElementById('display-btn')?.focus();
+  }
+});
 
 function calendar() {
   const days = mode === 'month' ? Array.from({ length: 28 }, (_, i) => i + 1) : Array.from({ length: 7 }, (_, i) => i + 7);
