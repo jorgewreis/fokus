@@ -157,7 +157,7 @@ class MfaRecoveryTest extends TestCase
         $requester = $this->user($this->memberRoleId);
         $admin = $this->user($this->adminRoleId);
         $requestId = $this->recoveryRequestFor($requester);
-        DB::table('company_memberships')->where('user_id', $requester->id)->update(['status' => 'inativo']);
+        DB::table('company_memberships')->where('user_id', $requester->id)->update(['status' => 'suspenso']);
 
         $this->actingAs($admin)->post("/portal/mfa-recuperacao/{$requestId}/aprovar")->assertRedirect();
 
@@ -173,8 +173,8 @@ class MfaRecoveryTest extends TestCase
         $admin = $this->user($this->adminRoleId);
         $requestId = $this->recoveryRequestFor($requester);
 
-        $this->withSession(['support_session_id' => 'sup_sintetico'])
-            ->actingAs($admin)
+        $this->actingAs($admin)
+            ->withSession(['support_session_id' => 'sup_sintetico'])
             ->post("/portal/mfa-recuperacao/{$requestId}/aprovar")
             ->assertForbidden();
 
