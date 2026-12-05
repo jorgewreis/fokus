@@ -3,59 +3,265 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Protótipo M2 · Acompanhamento e avisos</title>
+<title>Fokus Law · Acompanhamento e avisos (protótipo M2, dados fictícios)</title>
 <style>
-  :root { --ink: #1c2333; --soft: #5b6475; --line: #e6e6ea; --bg: #f4f5f7; --card: #fff; --accent: #5e6ad2; --late: #b42318; --today: #8a5a00; }
-  * { box-sizing: border-box; }
-  body { margin: 0; font: 13px/1.45 Inter, system-ui, sans-serif; color: var(--ink); background: var(--bg); }
-  header, main { max-width: 1200px; margin: 0 auto; padding: 12px 16px; }
-  h1 { margin: 0; font-size: 17px; } h2 { margin: 0 0 8px; font-size: 14px; }
-  .soft { color: var(--soft); } .late { color: var(--late); font-weight: 600; } .today { color: var(--today); font-weight: 600; }
-  .note { padding: 8px 10px; border: 1px dashed var(--today); border-radius: 6px; color: var(--today); }
-  nav { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
-  button { font: inherit; padding: 4px 10px; border: 1px solid var(--line); border-radius: 4px; background: var(--card); color: var(--ink); cursor: pointer; }
-  button[aria-pressed='true'] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
-  button:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-  .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
-  .board { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; }
-  .column { min-height: 160px; padding: 8px; border: 1px solid var(--line); border-radius: 6px; background: #eef0f4; }
-  .column.over { border-color: var(--accent); }
-  .card { margin-top: 6px; padding: 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); cursor: grab; }
-  .card select { font: inherit; margin-top: 6px; }
-  .mono { font-family: ui-monospace, monospace; font-size: 12px; }
-  .grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border-top: 1px solid var(--line); border-left: 1px solid var(--line); background: var(--card); }
-  .day { min-height: 84px; padding: 4px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); }
-  .day.now { box-shadow: inset 0 0 0 2px var(--accent); }
-  .chip { display: block; margin-top: 3px; padding: 1px 4px; border: 1px solid var(--line); border-radius: 4px; font-size: 11px; overflow-wrap: anywhere; }
-  table { width: 100%; border-collapse: collapse; background: var(--card); }
-  th, td { padding: 7px 8px; border-bottom: 1px solid var(--line); text-align: left; }
-  .scroll { overflow-x: auto; }
-  .message { max-width: 460px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); white-space: pre-line; }
-  .messages { display: flex; flex-wrap: wrap; gap: 12px; }
+/* Mesmo padrão visual do protótipo M3 aprovado (REI-540): quatro tamanhos, três pesos, espaçamento em múltiplos de 4 px. */
+:root {
+  --text-sm: 12px; --line-sm: 16px;
+  --text-md: 14px; --line-md: 20px;
+  --text-lg: 16px; --line-lg: 24px;
+  --text-xl: 24px; --line-xl: 32px;
+  --regular: 400; --medium: 500; --semibold: 600;
+
+  --ink: #1f2328; --ink-2: #59636e;
+  --line: #d8dee4; --line-2: #eaeef2; --canvas: #ffffff; --subtle: #f6f8fa; --hover: #eff2f5;
+  --accent: #0b62d6; --accent-2: #084ea9; --accent-bg: #e8f1fd;
+  --ok: #176c2e; --ok-bg: #e4f3e8; --warn: #7d5200; --warn-bg: #fdf1d2;
+  --bad: #b4232a; --bad-bg: #fcebec; --violet: #5b32ab; --violet-bg: #f0eafb;
+  --r: 6px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif;
+  font-size: var(--text-md); line-height: var(--line-md); color: var(--ink);
+  background: var(--canvas); -webkit-font-smoothing: antialiased; min-width: 320px;
+}
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+h1 { font-size: var(--text-xl); line-height: var(--line-xl); font-weight: var(--semibold); letter-spacing: -.01em; }
+h2 { font-size: var(--text-lg); line-height: var(--line-lg); font-weight: var(--semibold); }
+p { color: var(--ink-2); }
+.muted { color: var(--ink-2); }
+.small { font-size: var(--text-sm); line-height: var(--line-sm); }
+.num { font-variant-numeric: tabular-nums; }
+.mono { font-family: ui-monospace, "SFMono-Regular", Menlo, monospace; font-size: var(--text-sm); }
+
+/* Cabeçalho e estrutura */
+.topbar {
+  height: 56px; display: flex; align-items: center; gap: var(--s4); padding: 0 var(--s5);
+  border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--canvas); z-index: 10;
+}
+.logo { display: flex; align-items: center; gap: var(--s2); font-weight: var(--semibold); }
+.logo-mark {
+  width: 24px; height: 24px; border-radius: var(--r); background: var(--ink); color: #fff;
+  display: grid; place-items: center; font-size: var(--text-sm); font-weight: var(--semibold);
+}
+.topbar .grow { flex: 1; }
+.badge-demo {
+  font-size: var(--text-sm); line-height: var(--line-sm); font-weight: var(--medium);
+  padding: 2px var(--s2); border-radius: 4px; background: var(--warn-bg); color: var(--warn);
+}
+.avatar {
+  width: 28px; height: 28px; border-radius: 50%; background: var(--accent-bg); color: var(--accent-2);
+  display: grid; place-items: center; font-size: var(--text-sm); font-weight: var(--semibold);
+}
+.shell { display: grid; grid-template-columns: 232px minmax(0, 1fr); min-height: calc(100vh - 56px); }
+.side { border-right: 1px solid var(--line); padding: var(--s4) var(--s3); background: var(--subtle); }
+.side-label {
+  font-size: var(--text-sm); line-height: var(--line-sm); font-weight: var(--semibold);
+  color: var(--ink-2); padding: var(--s2) var(--s2) 4px; margin-top: var(--s2);
+}
+.side-label:first-child { margin-top: 0; }
+.side nav { display: grid; gap: 2px; }
+.side button {
+  display: flex; width: 100%; align-items: center; gap: var(--s2); padding: 6px var(--s2);
+  border: 0; border-radius: var(--r); background: transparent; text-align: left; color: var(--ink);
+}
+.side button:hover { background: var(--hover); }
+.side button[aria-current="page"] { background: var(--canvas); box-shadow: inset 0 0 0 1px var(--line); font-weight: var(--medium); }
+.side .count { margin-left: auto; font-size: var(--text-sm); font-weight: var(--medium); color: var(--ink-2); }
+main { padding: var(--s5) var(--s6); min-width: 0; }
+.head { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--s3); justify-content: space-between; margin-bottom: var(--s4); }
+.head p { margin-top: 4px; }
+
+/* Blocos e controles */
+.note {
+  padding: var(--s3); border-radius: var(--r); background: var(--accent-bg); color: var(--accent-2);
+  font-size: var(--text-md); margin-bottom: var(--s4);
+}
+.btn {
+  padding: 6px var(--s3); border: 1px solid var(--line); border-radius: var(--r);
+  background: var(--canvas); font-weight: var(--medium);
+}
+.btn:hover:not(:disabled) { background: var(--hover); }
+.btn.danger { color: var(--bad); }
+.btn:disabled { opacity: .5; cursor: not-allowed; }
+.btn[aria-pressed="true"] { background: var(--accent-bg); border-color: var(--accent); color: var(--accent-2); }
+.field { padding: 6px var(--s2); border: 1px solid var(--line); border-radius: var(--r); background: var(--canvas); min-width: 0; }
+.pill { display: inline-block; padding: 0 6px; border-radius: 4px; line-height: 18px; white-space: nowrap; font-size: var(--text-sm); font-weight: var(--medium); }
+.pill.ok { background: var(--ok-bg); color: var(--ok); }
+.pill.bad { background: var(--bad-bg); color: var(--bad); }
+.pill.warn { background: var(--warn-bg); color: var(--warn); }
+.pill.neutral { background: var(--line-2); color: var(--ink-2); }
+.late { color: var(--bad); font-weight: var(--medium); }
+.soon { color: var(--warn); font-weight: var(--medium); }
+.status-live { color: var(--ink-2); min-height: 20px; margin: 0 0 var(--s3); }
+
+/* Expedições */
+.exp-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: var(--s4); margin-bottom: var(--s5); }
+.exp { border: 1px solid var(--line); border-radius: var(--r); padding: var(--s4); display: grid; gap: var(--s3); align-content: start; }
+.exp-top { display: flex; justify-content: space-between; gap: var(--s2); align-items: flex-start; }
+.exp-actions { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.exp-log { font-size: var(--text-sm); color: var(--ink-2); }
+.bar-track { height: 6px; background: var(--line-2); border-radius: 4px; overflow: hidden; }
+.bar-fill { height: 100%; background: var(--ok); }
+.reason { display: none; gap: var(--s2); flex-wrap: wrap; align-items: center; }
+.reason.open { display: flex; }
+.reason .field { flex: 1 1 200px; }
+
+/* Quadro */
+.board { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s3); align-items: start; }
+.column { background: var(--subtle); border: 1px solid var(--line-2); border-radius: var(--r); padding: var(--s3); min-height: 180px; }
+.column.over { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.column-h { display: flex; justify-content: space-between; align-items: center; gap: var(--s2); margin-bottom: var(--s2); }
+.card {
+  background: var(--canvas); border: 1px solid var(--line); border-radius: var(--r);
+  padding: var(--s2); margin-top: 6px; display: grid; gap: 2px; font-size: var(--text-sm); line-height: var(--line-sm);
+}
+.card .title { font-size: var(--text-md); line-height: var(--line-md); }
+.fields { display: flex; flex-wrap: wrap; gap: var(--s3); align-items: center; font-size: var(--text-sm); color: var(--ink-2); margin-bottom: var(--s3); }
+.fields label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+.card[draggable="true"] { cursor: grab; }
+.card .title { font-weight: var(--medium); color: var(--ink); }
+.card .meta { color: var(--ink-2); }
+.card select { padding: 4px var(--s2); border: 1px solid var(--line); border-radius: var(--r); background: var(--canvas); }
+.card.closed { background: var(--subtle); }
+.card.closed .title { color: var(--ink-2); text-decoration: line-through; }
+
+/* Calendário */
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); margin-bottom: var(--s3); }
+.cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border-top: 1px solid var(--line); border-left: 1px solid var(--line); background: var(--canvas); }
+.cal-h { padding: var(--s2); font-size: var(--text-sm); font-weight: var(--semibold); color: var(--ink-2); border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); background: var(--subtle); }
+.day { min-height: 96px; padding: var(--s2); border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); display: grid; align-content: start; gap: 4px; }
+.day.today { box-shadow: inset 0 0 0 2px var(--accent); }
+.day-n { font-size: var(--text-sm); font-weight: var(--semibold); color: var(--ink-2); }
+.chip { font-size: var(--text-sm); line-height: var(--line-sm); padding: 2px 6px; border-radius: 4px; border: 1px solid var(--line); background: var(--canvas); overflow-wrap: anywhere; }
+.chip.late { border-color: var(--bad); color: var(--bad); }
+.chip.soon { border-color: var(--warn); background: var(--warn-bg); color: var(--warn); }
+.chip.done { color: var(--ink-2); background: var(--subtle); text-decoration: line-through; }
+.legend { display: flex; flex-wrap: wrap; gap: var(--s3); font-size: var(--text-sm); color: var(--ink-2); margin-top: var(--s3); }
+
+/* Tabelas */
+.table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--r); }
+table { width: 100%; border-collapse: collapse; background: var(--canvas); }
+th, td { padding: var(--s2) var(--s3); text-align: left; border-bottom: 1px solid var(--line-2); vertical-align: middle; }
+th { font-size: var(--text-sm); font-weight: var(--semibold); color: var(--ink-2); background: var(--subtle); }
+tr:last-child td { border-bottom: 0; }
+
+/* Mensagens externas */
+.msg-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--s4); }
+.msg-card { border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; }
+.msg-card .msg-h { padding: var(--s2) var(--s3); background: var(--subtle); border-bottom: 1px solid var(--line-2); font-weight: var(--medium); }
+.msg-card pre {
+  white-space: pre-wrap; font-family: inherit; font-size: var(--text-md); line-height: var(--line-md);
+  color: var(--ink); padding: var(--s3); margin: 0;
+}
+
+/* Tablets: quadro em duas colunas */
+@media (max-width: 900px) {
+  .board { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+/* Celular: navegação no topo, uma coluna, tabelas empilhadas, calendário em lista */
+@media (max-width: 720px) {
+  .topbar { padding: 0 var(--s4); }
+  .badge-demo { display: none; }
+  .shell { grid-template-columns: 1fr; }
+  .side { border-right: 0; border-bottom: 1px solid var(--line); padding: var(--s2) var(--s4); overflow-x: auto; }
+  .side-label { display: none; }
+  .side nav { display: flex; gap: var(--s2); }
+  .side button { width: auto; white-space: nowrap; }
+  .side .count { display: none; }
+  main { padding: var(--s4); }
+  .board { grid-template-columns: 1fr; }
+  .exp-list { grid-template-columns: 1fr; }
+  .cal { grid-template-columns: 1fr; }
+  .cal-h { display: none; }
+  .day { min-height: 0; grid-template-columns: 56px minmax(0, 1fr); }
+  .day.empty { display: none; }
+  .stack-m thead { display: none; }
+  .stack-m, .stack-m tbody { display: block; }
+  .stack-m tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s2); padding: var(--s3); border-bottom: 1px solid var(--line-2); }
+  .stack-m td { border: 0; padding: 0; }
+  .stack-m td[data-k="acoes"] { grid-column: 1 / -1; }
+  .stack-m td[data-k="acoes"] .btn { width: 100%; }
+  .table-wrap { border: 0; overflow: visible; }
+  .msg-grid { grid-template-columns: 1fr; }
+}
+/* Menu "Exibir", cartão compacto com ícones e botão de status */
+.display-wrap { position: relative; }
+.display-menu {
+  position: absolute; right: 0; top: calc(100% + 6px); z-index: 5; width: 240px; padding: var(--s3);
+  background: var(--canvas); border: 1px solid var(--line); border-radius: 8px; box-shadow: var(--shadow);
+  display: grid; gap: 2px;
+}
+.display-menu[hidden] { display: none; }
+.menu-title { font-size: var(--text-sm); font-weight: var(--semibold); color: var(--ink-2); margin-bottom: 4px; }
+.menu-item { display: flex; align-items: center; gap: var(--s2); padding: 4px var(--s2); border-radius: 4px; color: var(--ink); cursor: pointer; }
+.menu-item:hover { background: var(--hover); }
+.menu-item input { accent-color: var(--accent); }
+.card-top { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.card-top .title { flex: 1; min-width: 0; overflow-wrap: break-word; }
+.card-meta { display: block; font-size: var(--text-sm); line-height: var(--line-sm); color: var(--ink-2); }
+.icon-btn {
+  flex: none; display: inline-grid; place-items: center; width: 24px; height: 24px; padding: 0;
+  border: 0; border-radius: 4px; background: transparent; color: var(--ink-2);
+}
+.icon-btn:hover:not(:disabled) { background: var(--hover); color: var(--accent); }
+.icon-btn:disabled { cursor: default; opacity: 1; }
+.icon-btn:disabled svg { color: var(--ok); }
+.prio { display: inline-flex; align-items: flex-end; gap: 2px; height: 14px; flex: none; color: var(--ink-2); }
+.prio i { display: block; width: 3px; border-radius: 1px; background: var(--line); }
+.prio i.on { background: var(--ink-2); }
+.pill.flag { font-size: var(--text-sm); line-height: 16px; padding: 0 6px; }
+.card .meta { color: var(--ink-2); }
 </style>
 </head>
 <body>
-<header>
-  <h1>Protótipo M2 · Acompanhamento e avisos</h1>
-  <p class="soft">Vara Criminal (fictícia). Todos os nomes, números e datas são inventados. Referência para a REI-536.</p>
-  <nav aria-label="Telas do protótipo">
-    <button data-view="board" aria-pressed="true">Kanban</button>
-    <button data-view="calendar" aria-pressed="false">Calendário</button>
-    <button data-view="signatures" aria-pressed="false">Assinaturas</button>
-    <button data-view="notices" aria-pressed="false">Avisos</button>
-    <button data-view="messages" aria-pressed="false">Mensagens</button>
-  </nav>
+<header class="topbar">
+  <div class="logo"><span class="logo-mark">F</span>Fokus Law</div>
+  <span class="badge-demo">Protótipo · dados fictícios</span>
+  <span class="grow"></span>
+  <span class="small muted">Servidora A</span>
+  <span class="avatar" aria-hidden="true">SA</span>
 </header>
-<main id="main" aria-live="polite"></main>
+<div class="shell">
+  <aside class="side" aria-label="Navegação do protótipo">
+    <div class="side-label">Expedições</div>
+    <nav>
+      <button data-view="board" aria-current="page">Quadro de tarefas</button>
+      <button data-view="calendar" aria-current="false">Calendário</button>
+    </nav>
+    <div class="side-label">Pendências</div>
+    <nav>
+      <button data-view="signatures" aria-current="false">Assinaturas <span class="count" id="count-sig"></span></button>
+      <button data-view="notices" aria-current="false">Central de avisos <span class="count" id="count-notice"></span></button>
+    </nav>
+    <div class="side-label">Canais externos</div>
+    <nav>
+      <button data-view="messages" aria-current="false">Mensagens de exemplo</button>
+    </nav>
+  </aside>
+  <main id="main" aria-live="polite"></main>
+</div>
+
 <script>
-const today = 10;
-const stages = ['Pendente', 'Em andamento', 'Aguardando assinatura', 'Concluída'];
+/* Dados fictícios. O dia 10 de dezembro de 2099 é hoje. "Prazo próximo" = de 0 a 3 dias corridos a partir de hoje. */
+const TODAY = 10;
+const ACTOR = 'Servidora A';
+const STAGES = ['Pendente', 'Em andamento', 'Aguardando assinatura', 'Concluída'];
+const dateBR = (d) => `${String(d).padStart(2, '0')}/12/2099`;
+
+const expeditions = [
+  { id: 'e1', name: 'Intimação de réu solto', created: 3, prazo: 10, closed: null },
+  { id: 'e2', name: 'Ofício ao Sistema X', created: 7, prazo: 12, closed: null },
+];
 const tasks = [
-  { id: 1, cnj: '0000001-11.2099.8.00.0001', title: 'Expedir intimação', stage: 0, who: 'Servidora A', day: 7 },
-  { id: 2, cnj: '0000002-22.2099.8.00.0001', title: 'Juntar comprovante', stage: 0, who: 'Servidor B', day: 10 },
-  { id: 3, cnj: '0000003-33.2099.8.00.0001', title: 'Preparar mandado', stage: 1, who: 'Servidora A', day: 13 },
-  { id: 4, cnj: '0000004-44.2099.8.00.0001', title: 'Minutar ofício', stage: 2, who: 'Magistrada C', day: 11, system: 'Sistema externo X' },
-  { id: 5, cnj: '0000005-55.2099.8.00.0001', title: 'Certificar prazo', stage: 3, who: 'Servidor B', day: 4 },
+  { id: 1, exp: 'e1', cnj: '0000001-11.2099.8.00.0001', title: 'Expedir intimação', stage: 0, who: 'Servidora A', due: 7 },
+  { id: 2, exp: 'e1', cnj: '0000001-11.2099.8.00.0001', title: 'Juntar comprovante', stage: 0, who: 'Servidor B', due: 12 },
+  { id: 3, exp: 'e1', cnj: '0000001-11.2099.8.00.0001', title: 'Preparar mandado', stage: 1, who: 'Servidora A', due: 13 },
+  { id: 4, exp: 'e2', cnj: '0000004-44.2099.8.00.0001', title: 'Minutar ofício', stage: 2, who: 'Magistrada C', due: 11, system: 'Sistema externo X' },
+  { id: 5, exp: 'e2', cnj: '0000004-44.2099.8.00.0001', title: 'Certificar prazo', stage: 3, who: 'Servidor B', due: 4 },
 ];
 const notices = [
   { id: 1, kind: 'Atribuição', text: 'Você recebeu “Juntar comprovante”.', read: false },
@@ -64,112 +270,317 @@ const notices = [
   { id: 4, kind: 'Prazo próximo', text: '“Preparar mandado” vence em 3 dias.', read: true },
   { id: 5, kind: 'Assinatura', text: '“Minutar ofício” aguarda assinatura no Sistema externo X.', read: false },
 ];
-let view = 'board', mode = 'month', dragged = null, said = '';
 
-const el = (html) => { const node = document.createElement('div'); node.innerHTML = html; return node; };
-const due = (task) => task.stage === 3 ? '<span class="soft">Encerrada</span>'
-  : task.day < today ? `<span class="late">▲ Vencida há ${today - task.day} dias</span>`
-  : task.day === today ? '<span class="today">● Vence hoje</span>' : `<span class="soft">em ${task.day - today} dias</span>`;
+let view = 'board';
+let mode = 'month';
+let dragged = null;
+let said = '';
+let nextNoticeId = 6;
+const cardFields = { cnj: true, exp: true, who: true, due: true, tprio: true, pprio: true, status: true };
 
-function board() {
-  const node = el(`<p class="note">Arraste o cartão ou use “Mover para”. O servidor valida etapa e permissão; cancelar continua exigindo justificativa no painel.</p>
-    <p role="status" class="soft">${said}</p><div class="board"></div>`);
-  stages.forEach((name, index) => {
-    const column = el(`<h2>${name} <span class="soft">${tasks.filter((t) => t.stage === index).length}</span></h2>`);
-    column.className = 'column';
-    column.ondragover = (event) => { event.preventDefault(); column.classList.add('over'); };
-    column.ondragleave = () => column.classList.remove('over');
-    column.ondrop = () => move(dragged, index);
-    tasks.filter((t) => t.stage === index).forEach((task) => {
-      const card = el(`<strong>${task.title}</strong><div class="mono">${task.cnj}</div><div>${task.who} · ${due(task)}</div>
-        <label class="soft">Mover para <select aria-label="Mover ${task.title} para">${stages.map((s, i) => `<option value="${i}" ${i === index ? 'selected' : ''}>${s}</option>`).join('')}</select></label>`);
-      card.className = 'card';
-      card.draggable = task.stage !== 3;
-      card.ondragstart = () => { dragged = task.id; };
-      card.querySelector('select').disabled = task.stage === 3;
-      card.querySelector('select').onchange = (event) => move(task.id, Number(event.target.value));
-      column.append(card);
-    });
-    node.querySelector('.board').append(column);
+const isClosed = (t) => Boolean(t.closed);
+const dueInfo = (t) => {
+  if (isClosed(t)) return { cls: 'muted', text: 'Encerrada' };
+  const n = t.due - TODAY;
+  if (n < 0) return { cls: 'late', text: `Vencida há ${-n} ${-n === 1 ? 'dia' : 'dias'}` };
+  if (n === 0) return { cls: 'soon', text: 'Vence hoje' };
+  if (n <= 3) return { cls: 'soon', text: `Prazo próximo: em ${n} ${n === 1 ? 'dia' : 'dias'}` };
+  return { cls: 'muted', text: `Vence em ${n} dias` };
+};
+const expOf = (t) => expeditions.find((e) => e.id === t.exp);
+const progress = (id) => {
+  const list = tasks.filter((t) => t.exp === id);
+  const done = list.filter((t) => t.stage === 3 && !isClosed(t)).length;
+  return { done, total: list.length, pct: list.length ? Math.round((done / list.length) * 100) : 0 };
+};
+const addNotice = (text, kind) => notices.unshift({ id: nextNoticeId++, kind, text, read: false });
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+/* Regras de propagação (REI-541) */
+function closeExpedition(id, status, reason) {
+  const exp = expeditions.find((e) => e.id === id);
+  exp.closed = { status, by: ACTOR, day: TODAY, reason };
+  tasks.filter((t) => t.exp === id && !isClosed(t) && t.stage !== 3).forEach((t) => {
+    t.closed = { status: status === 'cancelada' ? 'cancelada' : 'encerrada pela conclusão da expedição', by: ACTOR, day: TODAY };
   });
-  return node;
+  const label = status === 'cancelada' ? 'cancelada' : 'concluída';
+  addNotice(`Expedição “${exp.name}” ${label} por ${ACTOR} em ${dateBR(TODAY)}. Tarefas abertas foram encerradas.`, 'Expedição encerrada');
+  said = `Expedição ${label}. As tarefas abertas foram encerradas, com autor e data.`;
+  render();
 }
-function move(id, stage) {
-  const task = tasks.find((t) => t.id === id);
-  if (!task || task.stage === stage) return render();
-  if (task.stage === 3 || stage < task.stage) said = 'Movimentação recusada: a etapa não permite voltar.';
-  else { task.stage = stage; said = `“${task.title}” movida para ${stages[stage]}.`; if (stage === 2) task.system = 'Sistema externo X'; }
+function moveTask(id, stage) {
+  const t = tasks.find((x) => x.id === id);
+  if (!t || isClosed(t) || t.stage === stage) return render();
+  if (stage < t.stage) { said = 'Movimentação recusada: a etapa não permite voltar.'; return render(); }
+  if (stage === 3) {
+    t.stage = 3;
+    said = `“${t.title}” concluída por ${ACTOR} em ${dateBR(TODAY)}.`;
+    const exp = expOf(t);
+    if (!exp.closed && tasks.filter((x) => x.exp === exp.id).every((x) => x.stage === 3 && !isClosed(x))) {
+      exp.closed = { status: 'concluída', by: 'regra automática', day: TODAY, reason: 'todas as tarefas concluídas' };
+      addNotice(`Expedição “${exp.name}” concluída automaticamente: todas as tarefas foram concluídas.`, 'Expedição encerrada');
+      said += ` A expedição “${exp.name}” foi concluída, pois todas as tarefas estão concluídas.`;
+    }
+    return render();
+  }
+  t.stage = stage;
+  said = `“${t.title}” movida para ${STAGES[stage]}.`;
   render();
 }
 
-function calendar() {
-  const node = el(`<div class="bar"><button data-mode="month" aria-pressed="${mode === 'month'}">Mensal</button>
-    <button data-mode="week" aria-pressed="${mode === 'week'}">Semanal</button><span class="soft">Dezembro de 2099 · dias corridos</span></div>
-    <p class="note">Proposta: “próximo” = vence nos próximos 3 dias. Precisa da sua decisão.</p><div class="scroll"><div class="grid"></div></div>`);
-  const days = mode === 'month' ? Array.from({ length: 28 }, (_, i) => i + 1) : Array.from({ length: 7 }, (_, i) => i + 7);
-  days.forEach((day) => {
-    const cell = el(`<strong>${day}</strong>${tasks.filter((t) => t.day === day).map((t) => {
-      const cls = t.stage === 3 ? 'soft' : t.day < today ? 'late' : t.day - today <= 3 ? 'today' : '';
-      const mark = t.stage === 3 ? '✓ ' : t.day < today ? '▲ ' : t.day - today <= 3 ? '● ' : '';
-      return `<span class="chip ${cls}">${mark}${t.title}</span>`;
-    }).join('')}`);
-    cell.className = `day${day === today ? ' now' : ''}`;
-    node.querySelector('.grid').append(cell);
+/* Prioridades e campos exibidos no cartão (escolhidos no menu "Exibir") */
+const TPRIO = { 1: 'alta', 2: 'média', 3: 'média', 4: 'alta', 5: 'baixa' };
+const EPRIO = { e1: 'urgente', e2: 'normal' };
+const PRIO_BARS = { alta: 3, 'média': 2, baixa: 1 };
+const FIELD_DEFS = [
+  ['cnj', 'Processo'],
+  ['exp', 'Expedição'],
+  ['who', 'Responsável'],
+  ['due', 'Prazo'],
+  ['tprio', 'Prioridade da tarefa'],
+  ['pprio', 'Prioridade do processo'],
+  ['status', 'Status'],
+];
+let displayOpen = false;
+
+const statusIcon = (index) => {
+  /* Ícones de estado, no estilo das listas do Linear: círculo vazio, meio, pontilhado e concluído */
+  const icons = [
+    '<circle cx="8" cy="8" r="5.5" fill="none" stroke="currentColor" stroke-width="1.5"/>',
+    '<circle cx="8" cy="8" r="5.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 2.5a5.5 5.5 0 0 1 0 11z" fill="currentColor"/>',
+    '<circle cx="8" cy="8" r="5.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="2 2"/><circle cx="8" cy="8" r="2" fill="currentColor"/>',
+    '<circle cx="8" cy="8" r="6.5" fill="currentColor"/><path d="M5 8.2l2 2 4-4.2" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>',
+  ];
+  return `<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">${icons[index]}</svg>`;
+};
+const prioIcon = (level, label) => {
+  const n = PRIO_BARS[level] || 1;
+  const bars = [0, 1, 2].map((i) => `<i class="${i < n ? 'on' : ''}" style="height:${4 + i * 3}px"></i>`).join('');
+  return `<span class="prio" title="${label}: ${level}" aria-label="${label}: ${level}">${bars}</span>`;
+};
+const procIcon = (level) => {
+  const color = level === 'urgente' ? 'var(--bad)' : 'var(--ink-2)';
+  return `<span class="flag" title="Prioridade do processo: ${level}" aria-label="Prioridade do processo: ${level}" style="color:${color}"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 14V2.5h8.5L10 5l1.5 2.5H3" fill="currentColor"/></svg></span>`;
+};
+
+function board() {
+  const wrap = document.createElement('div');
+  const menu = FIELD_DEFS.map(([k, l]) => `<label class="menu-item"><input type="checkbox" data-field="${k}" ${cardFields[k] ? 'checked' : ''}> ${l}</label>`).join('');
+  wrap.innerHTML = `
+    <div class="head">
+      <div><h1>Quadro de tarefas</h1>
+      <p>Tarefas agrupadas por etapa. Arraste o cartão ou clique no ícone de status para avançar.</p></div>
+      <div class="display-wrap">
+        <button class="btn" id="display-btn" aria-expanded="${displayOpen}" aria-controls="display-menu">Exibir</button>
+        <div class="display-menu" id="display-menu" role="group" aria-label="Opções de exibição" ${displayOpen ? '' : 'hidden'}>
+          <p class="menu-title">Campos do cartão</p>
+          ${menu}
+        </div>
+      </div>
+    </div>
+    <p class="note">Cancelar ou concluir a expedição encerra as tarefas abertas, com autor e data. Concluir todas as tarefas conclui a expedição.</p>
+    <h2 style="margin-bottom:var(--s3)">Expedições</h2>
+    <div class="exp-list">${expeditions.map(expCard).join('')}</div>
+    <p class="status-live" role="status">${esc(said)}</p>
+    <div class="board">${STAGES.map((name, i) => column(name, i)).join('')}</div>`;
+
+  wrap.querySelector('#display-btn').onclick = () => { displayOpen = !displayOpen; render(); if (displayOpen) document.getElementById('display-menu').querySelector('input').focus(); };
+  wrap.querySelectorAll('[data-field]').forEach((c) => c.onchange = () => { cardFields[c.dataset.field] = c.checked; render(); });
+  wrap.querySelectorAll('[data-cancel-open]').forEach((b) => b.onclick = () => toggleReason(b.dataset.cancelOpen));
+  wrap.querySelectorAll('[data-conclude]').forEach((b) => b.onclick = () => closeExpedition(b.dataset.conclude, 'concluída', 'conclusão manual'));
+  wrap.querySelectorAll('[data-reason-confirm]').forEach((b) => b.onclick = () => {
+    const id = b.dataset.reasonConfirm;
+    const input = wrap.querySelector(`[data-reason-input="${id}"]`);
+    if (!input.value.trim()) { said = 'Informe a justificativa para cancelar a expedição.'; return render(); }
+    closeExpedition(id, 'cancelada', input.value.trim());
   });
-  node.querySelectorAll('[data-mode]').forEach((b) => { b.onclick = () => { mode = b.dataset.mode; render(); }; });
+  wrap.querySelectorAll('[data-advance]').forEach((b) => b.onclick = () => {
+    const t = tasks.find((x) => x.id === Number(b.dataset.advance));
+    moveTask(t.id, t.stage + 1);
+  });
+  wrap.querySelectorAll('.column').forEach((col) => {
+    col.ondragover = (e) => { e.preventDefault(); col.classList.add('over'); };
+    col.ondragleave = () => col.classList.remove('over');
+    col.ondrop = () => { col.classList.remove('over'); moveTask(dragged, Number(col.dataset.stage)); };
+  });
+  wrap.querySelectorAll('.card[draggable="true"]').forEach((c) => c.ondragstart = () => { dragged = Number(c.dataset.id); });
+  return wrap;
+}
+
+function expCard(e) {
+  const p = progress(e.id);
+  const closed = e.closed;
+  const log = closed ? `<p class="exp-log">${closed.status === 'cancelada' ? 'Cancelada' : 'Concluída'} por ${esc(closed.by)} em ${dateBR(closed.day)}${closed.reason ? `. Motivo: ${esc(closed.reason)}` : ''}.</p>` : '';
+  const status = closed
+    ? `<span class="pill ${closed.status === 'cancelada' ? 'bad' : 'ok'}">${closed.status === 'cancelada' ? 'Cancelada' : 'Concluída'}</span>`
+    : '<span class="pill neutral">Em curso</span>';
+  const actions = closed ? '' : `
+    <div class="exp-actions">
+      <button class="btn" data-conclude="${e.id}">Concluir expedição</button>
+      <button class="btn danger" data-cancel-open="${e.id}" aria-expanded="false" aria-controls="reason-${e.id}">Cancelar expedição</button>
+    </div>
+    <div class="reason" id="reason-${e.id}">
+      <input class="field" data-reason-input="${e.id}" aria-label="Justificativa do cancelamento" placeholder="Justificativa obrigatória">
+      <button class="btn danger" data-reason-confirm="${e.id}">Confirmar cancelamento</button>
+    </div>`;
+  return `<article class="exp">
+    <div class="exp-top"><div><h2>${esc(e.name)}</h2><p class="small">Criada em ${dateBR(e.created)} · prazo de ${e.prazo - e.created} dias corridos</p></div>${status}</div>
+    <div><div class="bar-track" aria-hidden="true"><div class="bar-fill" style="width:${p.pct}%"></div></div>
+    <p class="small num">${p.done} de ${p.total} tarefas concluídas</p></div>
+    ${log}${actions}
+  </article>`;
+}
+
+function toggleReason(id) {
+  const box = document.getElementById(`reason-${id}`);
+  const open = !box.classList.contains('open');
+  box.classList.toggle('open', open);
+  document.querySelector(`[data-cancel-open="${id}"]`).setAttribute('aria-expanded', String(open));
+  if (open) box.querySelector('input').focus();
+}
+
+function column(name, index) {
+  const list = tasks.filter((t) => t.stage === index);
+  return `<section class="column" data-stage="${index}" aria-label="${name}">
+    <div class="column-h"><h2>${name}</h2><span class="pill neutral num">${list.length}</span></div>
+    ${list.map((t) => card(t, index)).join('') || '<p class="small">Nenhuma tarefa.</p>'}
+  </section>`;
+}
+
+function card(t, index) {
+  const d = dueInfo(t);
+  const closed = isClosed(t);
+  const locked = closed || index === 3;
+  const exp = expOf(t);
+  const next = index < 3 ? STAGES[index + 1] : null;
+  const statusBtn = cardFields.status ? `<button class="icon-btn" data-advance="${t.id}" aria-label="Status: ${STAGES[index]}${next ? `. Avançar para ${next}` : ''}" title="${STAGES[index]}${next ? ` · avançar para ${next}` : ''}" ${locked ? 'disabled' : ''}>${statusIcon(index)}</button>` : '';
+  const meta = [];
+  if (cardFields.cnj) meta.push(`<span class="mono">${t.cnj}</span>`);
+  if (cardFields.exp) meta.push(`<span class="meta">${esc(exp.name)}</span>`);
+  if (cardFields.who) meta.push(`<span class="meta">${t.who}</span>`);
+  if (cardFields.due) meta.push(`<span class="${d.cls}">${d.text}</span>`);
+  const flags = [];
+  if (cardFields.pprio) flags.push(procIcon(EPRIO[exp.id]));
+  if (cardFields.tprio) flags.push(prioIcon(TPRIO[t.id], 'Prioridade da tarefa'));
+  const closedNote = closed ? `<span class="pill neutral">${esc(t.closed.status)}</span>` : '';
+  return `<article class="card ${closed ? 'closed' : ''}" data-id="${t.id}" draggable="${locked ? 'false' : 'true'}">
+    <div class="card-top">${statusBtn}<span class="title">${esc(t.title)}</span>${flags.join('')}</div>
+    ${meta.length ? `<div class="card-meta">${meta.join('<span aria-hidden="true"> · </span>')}</div>` : ''}
+    ${closedNote}
+  </article>`;
+}
+
+/* Fecha o menu "Exibir" com a tecla Escape */
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && displayOpen) {
+    displayOpen = false;
+    render();
+    document.getElementById('display-btn')?.focus();
+  }
+});
+
+function calendar() {
+  const days = mode === 'month' ? Array.from({ length: 28 }, (_, i) => i + 1) : Array.from({ length: 7 }, (_, i) => i + 7);
+  const head = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'].map((d) => `<div class="cal-h">${d}</div>`).join('');
+  const cells = days.map((day) => {
+    const items = tasks.filter((t) => t.due === day);
+    const chips = items.map((t) => {
+      const d = dueInfo(t);
+      const cls = isClosed(t) || t.stage === 3 ? 'done' : d.cls === 'late' ? 'late' : d.cls === 'soon' ? 'soon' : '';
+      const mark = t.stage === 3 ? '✓ ' : d.cls === 'late' ? '▲ ' : d.cls === 'soon' ? '● ' : '';
+      return `<span class="chip ${cls}">${mark}${esc(t.title)}</span>`;
+    }).join('');
+    return `<div class="day ${day === TODAY ? 'today' : ''} ${items.length ? '' : 'empty'}"><span class="day-n">Dia ${day}</span><div>${chips}</div></div>`;
+  }).join('');
+  const node = document.createElement('div');
+  node.innerHTML = `
+    <div class="head"><div><h1>Calendário de prazos</h1><p>Dezembro de 2099 · dias corridos. Cada prazo conta a partir da criação da expedição.</p></div></div>
+    <div class="bar"><button class="btn" data-mode="month" aria-pressed="${mode === 'month'}">Mensal</button>
+    <button class="btn" data-mode="week" aria-pressed="${mode === 'week'}">Semanal</button></div>
+    <p class="note">Regra proposta: “prazo próximo” é fixo em 3 dias corridos, contados a partir de hoje (dia ${TODAY}).</p>
+    <div class="cal">${mode === 'month' ? head : ''}${cells}</div>
+    <div class="legend"><span>▲ vencida</span><span>● prazo próximo (até 3 dias)</span><span>✓ concluída</span><span>Hoje: dia ${TODAY}</span></div>`;
+  node.querySelectorAll('[data-mode]').forEach((b) => b.onclick = () => { mode = b.dataset.mode; render(); });
   return node;
 }
 
 function signatures() {
-  const waiting = tasks.filter((t) => t.stage === 2);
-  const node = el(`<h2>Pendências de assinatura da magistrada</h2><p class="soft">O documento fica no sistema de origem: o Fokus Law não o recebe nem armazena.</p>
-    <p role="status" class="soft">${said}</p>${waiting.length ? `<div class="scroll"><table><thead><tr><th>Processo</th><th>Tarefa</th><th>Sistema</th><th>Prazo</th><th></th></tr></thead><tbody>
-    ${waiting.map((t) => `<tr><td class="mono">${t.cnj}</td><td>${t.title}</td><td>${t.system}</td><td>${due(t)}</td><td><button data-id="${t.id}">Dar baixa</button></td></tr>`).join('')}
-    </tbody></table></div>` : '<p>Nenhuma assinatura pendente.</p>'}`);
-  node.querySelectorAll('[data-id]').forEach((b) => { b.onclick = () => {
-    const task = tasks.find((t) => t.id === Number(b.dataset.id)); task.stage = 3; said = `Baixa registrada na auditoria: “${task.title}”.`; render(); }; });
+  const waiting = tasks.filter((t) => t.stage === 2 && !isClosed(t));
+  const node = document.createElement('div');
+  node.innerHTML = `
+    <div class="head"><div><h1>Pendências de assinatura</h1>
+    <p>A magistrada assina no sistema de origem. O Fokus Law não recebe nem armazena o documento.</p></div></div>
+    <p class="status-live" role="status">${esc(said)}</p>
+    ${waiting.length ? `<div class="table-wrap"><table class="stack-m"><thead><tr><th>Processo</th><th>Tarefa</th><th>Sistema</th><th>Prazo</th><th></th></tr></thead><tbody>
+    ${waiting.map((t) => { const d = dueInfo(t); return `<tr><td class="mono" data-k="processo">${t.cnj}</td><td data-k="tarefa">${esc(t.title)}</td><td data-k="sistema">${esc(t.system)}</td><td data-k="prazo"><span class="${d.cls}">${d.text}</span></td><td data-k="acoes"><button class="btn" data-sign="${t.id}">Dar baixa</button></td></tr>`; }).join('')}
+    </tbody></table></div>` : '<div class="table-wrap"><p style="padding:var(--s4)">Nenhuma assinatura pendente.</p></div>'}`;
+  node.querySelectorAll('[data-sign]').forEach((b) => b.onclick = () => {
+    const t = tasks.find((x) => x.id === Number(b.dataset.sign));
+    t.stage = 3;
+    said = `Baixa registrada na auditoria por ${ACTOR} em ${dateBR(TODAY)}: “${t.title}”.`;
+    render();
+  });
   return node;
 }
 
 function noticeList() {
-  const node = el(`<div class="bar"><h2>Central de avisos</h2><span class="soft">${notices.filter((n) => !n.read).length} não lidos</span><button id="all">Marcar todos como lidos</button></div>
-    <div class="scroll"><table><tbody>${notices.map((n) => `<tr><td>${n.read ? '' : '<strong>Novo</strong>'}</td><td>${n.kind}</td><td>${n.text}</td><td>${n.read ? '<span class="soft">lido</span>' : `<button data-id="${n.id}">Marcar como lido</button>`}</td></tr>`).join('')}</tbody></table></div>
-    <p class="soft">Um aviso sobre item fora do sigilo de quem lê não aparece.</p>`);
-  node.querySelectorAll('[data-id]').forEach((b) => { b.onclick = () => { notices.find((n) => n.id === Number(b.dataset.id)).read = true; render(); }; });
+  const unread = notices.filter((n) => !n.read).length;
+  const node = document.createElement('div');
+  node.innerHTML = `
+    <div class="head"><div><h1>Central de avisos</h1><p>${unread} ${unread === 1 ? 'aviso não lido' : 'avisos não lidos'}.</p></div>
+    <button class="btn" id="all">Marcar todos como lidos</button></div>
+    <div class="table-wrap"><table class="stack-m"><thead><tr><th>Tipo</th><th>Aviso</th><th>Situação</th><th></th></tr></thead><tbody>
+    ${notices.map((n) => `<tr><td data-k="tipo">${n.read ? '' : '<span class="pill warn">Novo</span> '}${esc(n.kind)}</td><td data-k="aviso">${esc(n.text)}</td><td data-k="situacao">${n.read ? '<span class="muted">Lido</span>' : 'Não lido'}</td><td data-k="acoes">${n.read ? '' : `<button class="btn" data-id="${n.id}">Marcar como lido</button>`}</td></tr>`).join('')}
+    </tbody></table></div>
+    <p class="small" style="margin-top:var(--s3)">Um aviso sobre item fora do sigilo de quem lê não aparece.</p>`;
+  node.querySelectorAll('[data-id]').forEach((b) => b.onclick = () => { notices.find((n) => n.id === Number(b.dataset.id)).read = true; render(); });
   node.querySelector('#all').onclick = () => { notices.forEach((n) => { n.read = true; }); render(); };
   return node;
 }
 
 function messages() {
-  return el(`<h2>Exemplos de mensagens externas (REI-539)</h2><p class="note">Nada é enviado antes dos contatos verificados e da conferência de que a autorização do tribunal abrange mensageiros.</p>
-    <div class="messages">
-      <div><h2>WhatsApp ou Telegram</h2><div class="message">Fokus Law · tarefa vencida
+  const node = document.createElement('div');
+  node.innerHTML = `
+    <div class="head"><div><h1>Mensagens externas de exemplo</h1>
+    <p>Texto dos canais de aviso, com dados fictícios (REI-539).</p></div></div>
+    <p class="note">Nada é enviado antes da verificação dos contatos. O conteúdo traz apenas identificação do processo, pendência e sistema de origem.</p>
+    <div class="msg-grid">
+      <article class="msg-card"><div class="msg-h">WhatsApp ou Telegram · tarefa vencida</div><pre>Fokus Law · tarefa vencida
 Processo: 0000001-11.2099.8.00.0001
-Réu: Pessoa Fictícia
 Pendência: Expedir intimação
-Sistema: Fokus Law</div></div>
-      <div><h2>Aviso de assinatura</h2><div class="message">Fokus Law · aguardando assinatura
+Sistema: Fokus Law</pre></article>
+      <article class="msg-card"><div class="msg-h">Aviso de assinatura</div><pre>Fokus Law · aguardando assinatura
 Processo: 0000004-44.2099.8.00.0001
-Réu: Pessoa Inventada
 Documento pendente: Minutar ofício
-Sistema: Sistema externo X</div></div>
-      <div><h2>Resumo por e-mail</h2><div class="message">Assunto: Fokus Law · resumo do dia
+Sistema: Sistema externo X</pre></article>
+      <article class="msg-card"><div class="msg-h">E-mail · resumo do dia</div><pre>Assunto: Fokus Law · resumo do dia
 
 1 tarefa vencida
-1 vence hoje
+1 vence em até 3 dias
 1 aguarda assinatura
 
-Abra o sistema para ver os itens.</div></div>
-    </div>`);
+Abra o sistema para ver os itens.</pre></article>
+    </div>`;
+  return node;
 }
 
 const views = { board, calendar, signatures, notices: noticeList, messages };
-function render() { document.getElementById('main').replaceChildren(views[view]()); }
-document.querySelectorAll('nav button').forEach((button) => { button.onclick = () => {
-  view = button.dataset.view; said = '';
-  document.querySelectorAll('nav button').forEach((b) => b.setAttribute('aria-pressed', String(b === button)));
-  render();
-}; });
+function counts() {
+  document.getElementById('count-sig').textContent = tasks.filter((t) => t.stage === 2 && !isClosed(t)).length || '';
+  document.getElementById('count-notice').textContent = notices.filter((n) => !n.read).length || '';
+}
+function render() {
+  document.getElementById('main').replaceChildren(views[view]());
+  counts();
+}
+document.querySelectorAll('.side nav button').forEach((button) => {
+  button.onclick = () => {
+    view = button.dataset.view;
+    said = '';
+    document.querySelectorAll('.side nav button').forEach((b) => b.setAttribute('aria-current', b === button ? 'page' : 'false'));
+    render();
+  };
+});
 render();
 </script>
 </body>
