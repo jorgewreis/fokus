@@ -78,6 +78,14 @@ class OidcProtocolTest extends TestCase
         $this->assertSame('https://law.example.test/auth/callback', session('oidc_authorization_request.redirect_uri'));
     }
 
+    public function test_authorization_pages_let_forms_redirect_to_the_registered_callback_only(): void
+    {
+        $policy = $this->get('/oauth/authorize')->headers->get('Content-Security-Policy');
+        $this->assertStringContainsString("form-action 'self' https://law.example.test;", $policy);
+
+        $this->assertStringContainsString("form-action 'self';", $this->get('/entrar')->headers->get('Content-Security-Policy'));
+    }
+
     public function test_token_endpoint_checks_pkce_and_consumes_authorization_code_once(): void
     {
         $userId = 'USR'.str_repeat('A', 27);
