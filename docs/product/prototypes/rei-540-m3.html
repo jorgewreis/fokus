@@ -231,6 +231,13 @@ td.r, th.r { text-align: right; }
   .versions > li { grid-template-columns: minmax(0, 1fr); }
   .diff li { grid-template-columns: minmax(0, 1fr); }
   .pub li { grid-template-columns: minmax(0, 1fr); }
+  .stack-m thead { display: none; }
+  .stack-m tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s2) var(--s3); align-items: center; padding: var(--s3) var(--s4); border-bottom: 1px solid var(--line-2); }
+  .stack-m tbody tr:last-child { border-bottom: 0; }
+  .stack-m td { display: block; height: auto; padding: 0; border: 0; }
+  .stack-m td:first-child { grid-column: 1 / -1; }
+  .stack-m td.r { grid-column: 1 / -1; text-align: left; }
+  .stack-m td.r .actions { justify-content: flex-start; }
   .topbar { padding: 0 var(--s4); }
   .badge-demo { display: none; }
 }
@@ -488,7 +495,7 @@ const pages = {
             </div>
           </div>
           <div class="table-wrap">
-            <table>
+            <table class="stack-m">
               <thead><tr><th>Modelo</th><th>Situação</th><th>Versão</th><th class="r"><span class="hidden">Ações</span></th></tr></thead>
               <tbody>${rows}</tbody>
             </table>
