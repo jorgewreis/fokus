@@ -13,6 +13,10 @@ name: Fokus Law — deploy DEV (módulo no site da Vara)
 # Layout no servidor: $LAW_DEV_PATH/{releases/<sha>, current -> releases/<sha>, shared/{api,web,migrate}.env}
 
 on:
+  # Gatilho só desta branch de publicação: o GitHub não oferece execução manual de workflows
+  # ausentes da branch padrão (main). Esta branch = develop + este commit; não abrir PR dela.
+  push:
+    branches: [claude/law-dev-from-develop]
   workflow_dispatch:
     inputs:
       ref:
