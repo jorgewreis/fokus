@@ -5,453 +5,656 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Fokus Law · Configuração e consultas (protótipo, dados fictícios)</title>
 <style>
+/* Escala tipográfica única: quatro tamanhos e três pesos. Espaçamento em múltiplos de 4 px. */
 :root {
-  /* Escala tipográfica única: quatro tamanhos e três pesos. Nenhum outro tamanho é usado. */
-  --text-sm: 12px; --line-sm: 16px;   /* legendas, selos, cabeçalhos de tabela */
-  --text-md: 14px; --line-md: 20px;   /* corpo, campos, botões, navegação */
-  --text-lg: 16px; --line-lg: 24px;   /* títulos de seção, painel e diálogo */
-  --text-xl: 24px; --line-xl: 32px;   /* título da página */
+  --text-sm: 12px; --line-sm: 16px;
+  --text-md: 14px; --line-md: 20px;
+  --text-lg: 16px; --line-lg: 24px;
+  --text-xl: 24px; --line-xl: 32px;
   --regular: 400; --medium: 500; --semibold: 600;
 
-  --ink: #1f2328; --ink-2: #59636e; --ink-3: #818b98;
-  --line: #d8dee4; --line-2: #eaeef2; --canvas: #fff; --subtle: #f6f8fa; --hover: #eff2f5;
+  --ink: #1f2328; --ink-2: #59636e;
+  --line: #d8dee4; --line-2: #eaeef2; --canvas: #ffffff; --subtle: #f6f8fa; --hover: #eff2f5;
   --accent: #0b62d6; --accent-2: #084ea9; --accent-bg: #e8f1fd;
-  --ok: #176c2e; --ok-bg: #e4f3e8; --warn: #7d5200; --warn-bg: #fdf1d2; --bad: #b4232a; --bad-bg: #fcebec;
-  --violet: #5b32ab; --violet-bg: #f0eafb;
-  --radius: 6px; --shadow: 0 12px 32px rgb(31 35 40 / .18);
+  --ok: #176c2e; --ok-bg: #e4f3e8; --warn: #7d5200; --warn-bg: #fdf1d2;
+  --bad: #b4232a; --bad-bg: #fcebec; --violet: #5b32ab; --violet-bg: #f0eafb;
+  --r: 6px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px;
+  --shadow: 0 12px 32px rgb(31 35 40 / .18);
 }
 * { box-sizing: border-box; margin: 0; padding: 0; }
-body { font-family: "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif; font-size: var(--text-md); line-height: var(--line-md); font-weight: var(--regular); color: var(--ink); background: var(--canvas); -webkit-font-smoothing: antialiased; }
+html, body { background: var(--canvas); }
+body {
+  font-family: "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif;
+  font-size: var(--text-md); line-height: var(--line-md); color: var(--ink);
+  -webkit-font-smoothing: antialiased; min-width: 320px;
+}
 button, input, select { font: inherit; color: inherit; }
-h1 { font-size: var(--text-xl); line-height: var(--line-xl); font-weight: var(--semibold); letter-spacing: -.02em; overflow-wrap: anywhere; }
-h2 { font-size: var(--text-lg); line-height: var(--line-lg); font-weight: var(--semibold); }
-h3 { font-size: var(--text-md); line-height: var(--line-md); font-weight: var(--semibold); }
-strong { font-weight: var(--semibold); }
-.sm { font-size: var(--text-sm); line-height: var(--line-sm); }
-small { display: block; font-size: var(--text-sm); line-height: var(--line-sm); color: var(--ink-2); font-weight: var(--regular); }
-.muted { color: var(--ink-2); }
+button { cursor: pointer; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+h1 { font-size: var(--text-xl); line-height: var(--line-xl); font-weight: var(--semibold); letter-spacing: -.01em; }
+h2 { font-size: var(--text-lg); line-height: var(--line-lg); font-weight: var(--semibold); }
+p { color: var(--ink-2); }
+.muted { color: var(--ink-2); }
+.small { font-size: var(--text-sm); line-height: var(--line-sm); }
+.num { font-variant-numeric: tabular-nums; }
+.hidden { display: none !important; }
 
-.topbar { display: flex; align-items: center; gap: 16px; min-height: 56px; padding: 0 20px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--canvas); z-index: 5; }
-.brand { display: flex; align-items: center; gap: 8px; width: 220px; font-weight: var(--semibold); }
-.brand i { display: grid; place-items: center; width: 28px; height: 28px; border-radius: var(--radius); background: var(--ink); color: #fff; font-style: normal; }
-.spacer { flex: 1; }
-.avatar { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--accent-bg); color: var(--accent-2); font-size: var(--text-sm); font-weight: var(--semibold); }
-.inline { display: flex; align-items: center; gap: 8px; }
+/* Cabeçalho global */
+.topbar {
+  height: 56px; display: flex; align-items: center; gap: var(--s4); padding: 0 var(--s5);
+  border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--canvas); z-index: 10;
+}
+.logo { display: flex; align-items: center; gap: var(--s2); font-weight: var(--semibold); }
+.logo-mark {
+  width: 24px; height: 24px; border-radius: var(--r); background: var(--ink); color: #fff;
+  display: grid; place-items: center; font-size: var(--text-sm); font-weight: var(--semibold);
+}
+.topbar .grow { flex: 1; }
+.badge-demo {
+  font-size: var(--text-sm); line-height: var(--line-sm); font-weight: var(--medium);
+  padding: 2px var(--s2); border-radius: 999px; background: var(--warn-bg); color: var(--warn);
+}
+.avatar {
+  width: 28px; height: 28px; border-radius: 50%; background: var(--accent-bg); color: var(--accent-2);
+  display: grid; place-items: center; font-size: var(--text-sm); font-weight: var(--semibold);
+}
 
-.frame { display: grid; grid-template-columns: 240px minmax(0, 1fr); min-height: calc(100vh - 56px); }
-nav { border-right: 1px solid var(--line); padding: 12px; background: var(--subtle); }
-nav p { padding: 12px 8px 4px; color: var(--ink-2); font-size: var(--text-sm); line-height: var(--line-sm); font-weight: var(--semibold); }
-nav a { display: flex; align-items: center; height: 32px; padding: 0 8px; border-radius: var(--radius); color: var(--ink); text-decoration: none; }
-nav a:hover { background: var(--hover); }
-nav a[aria-current] { background: var(--accent-bg); color: var(--accent-2); font-weight: var(--medium); }
-main { padding: 24px 32px 64px; min-width: 0; }
-.page { max-width: 1120px; display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr); }
-.head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-top: 4px; }
-.head .title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.head .title h1 { margin-right: 4px; }
-.head p { color: var(--ink-2); max-width: 640px; margin-top: 4px; }
-.actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+/* Estrutura */
+.shell { display: grid; grid-template-columns: 232px minmax(0, 1fr); min-height: calc(100vh - 56px); }
+.side { border-right: 1px solid var(--line); padding: var(--s4) var(--s3); background: var(--subtle); }
+.side-label {
+  font-size: var(--text-sm); line-height: var(--line-sm); font-weight: var(--semibold);
+  color: var(--ink-2); padding: var(--s2) var(--s2) 4px; margin-top: var(--s2);
+}
+.side-label:first-child { margin-top: 0; }
+.side a {
+  display: flex; align-items: center; gap: var(--s2); height: 32px; padding: 0 var(--s2);
+  border-radius: var(--r); color: var(--ink); text-decoration: none; margin-bottom: 2px;
+}
+.side a:hover { background: var(--hover); }
+.side a[aria-current="page"] { background: var(--accent-bg); color: var(--accent-2); font-weight: var(--medium); }
+main { padding: var(--s5) var(--s6) var(--s6); min-width: 0; }
+.wrap { max-width: 1120px; margin: 0 auto; display: grid; gap: var(--s5); }
 
-.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--canvas); font-weight: var(--medium); cursor: pointer; white-space: nowrap; }
+/* Cabeçalho de página */
+.page-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s4); flex-wrap: wrap; }
+.page-head p { margin-top: 4px; max-width: 640px; }
+.crumb { font-size: var(--text-sm); line-height: var(--line-sm); color: var(--ink-2); margin-bottom: 4px; }
+.actions { display: flex; gap: var(--s2); flex-wrap: wrap; align-items: center; }
+
+/* Botões e campos */
+.btn {
+  height: 32px; padding: 0 var(--s3); border: 1px solid var(--line); border-radius: var(--r);
+  background: var(--canvas); font-weight: var(--medium); white-space: nowrap;
+  display: inline-flex; align-items: center; gap: 4px;
+}
 .btn:hover:not(:disabled) { background: var(--hover); }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-.btn.primary:hover:not(:disabled) { background: var(--accent-2); }
-.btn.danger { color: var(--bad); }
-.btn.danger.solid { background: var(--bad); border-color: var(--bad); color: #fff; }
-.btn.quiet { border-color: transparent; background: transparent; color: var(--ink-2); }
-.btn.icon { width: 32px; padding: 0; }
+.btn.primary:hover:not(:disabled) { background: var(--accent-2); border-color: var(--accent-2); }
+.btn.danger-solid { background: var(--bad); border-color: var(--bad); color: #fff; }
+.btn.ghost { border-color: transparent; background: transparent; color: var(--ink-2); }
 .btn:disabled { opacity: .45; cursor: not-allowed; }
+.linkish { border: 0; background: none; padding: 0; color: var(--accent); font-weight: var(--medium); text-align: left; }
+.linkish:hover { text-decoration: underline; }
+.linkish.danger { color: var(--bad); }
+input[type="text"], select {
+  height: 32px; padding: 0 var(--s3); border: 1px solid var(--line); border-radius: var(--r);
+  background: var(--canvas); min-width: 0;
+}
+input[type="text"]:focus, select:focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 3px var(--accent-bg); }
+.field { display: grid; gap: 4px; }
+.field > span { font-weight: var(--medium); }
+.toolbar { display: flex; gap: var(--s2); align-items: center; flex-wrap: wrap; }
+.toolbar input[type="text"] { width: 260px; max-width: 100%; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; max-width: 100%; }
+.seg button { height: 32px; padding: 0 var(--s3); border: 0; background: var(--canvas); color: var(--ink-2); font-weight: var(--medium); }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button[aria-pressed="true"] { background: var(--ink); color: #fff; }
 
-.badge { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 999px; font-size: var(--text-sm); line-height: var(--line-sm); font-weight: var(--medium); white-space: nowrap; background: var(--subtle); color: var(--ink-2); border: 1px solid var(--line); }
-.badge.ok { background: var(--ok-bg); color: var(--ok); border-color: transparent; }
-.badge.warn { background: var(--warn-bg); color: var(--warn); border-color: transparent; }
-.badge.info { background: var(--accent-bg); color: var(--accent-2); border-color: transparent; }
-.badge.violet { background: var(--violet-bg); color: var(--violet); border-color: transparent; }
+/* Selos */
+.tag {
+  display: inline-flex; align-items: center; height: 20px; padding: 0 var(--s2); border-radius: 999px;
+  font-size: var(--text-sm); line-height: var(--line-sm); font-weight: var(--medium);
+  background: var(--subtle); color: var(--ink-2); white-space: nowrap; border: 1px solid transparent;
+}
+.tag.ok { background: var(--ok-bg); color: var(--ok); }
+.tag.warn { background: var(--warn-bg); color: var(--warn); }
+.tag.info { background: var(--accent-bg); color: var(--accent-2); }
+.tag.violet { background: var(--violet-bg); color: var(--violet); }
+.tag.bad { background: var(--bad-bg); color: var(--bad); }
 
-.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); overflow-x: auto; }
-.tabs button { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--ink-2); font-weight: var(--medium); cursor: pointer; white-space: nowrap; }
-.tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); }
-.count { padding: 0 6px; border-radius: 999px; background: var(--hover); font-size: var(--text-sm); line-height: var(--line-sm); }
-
-.card { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; min-width: 0; }
-.card > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--subtle); flex-wrap: wrap; }
-.body { padding: 16px; display: grid; gap: 16px; }
-.scroll { overflow-x: auto; }
+/* Cartões e tabelas */
+.card { border: 1px solid var(--line); border-radius: 8px; background: var(--canvas); min-width: 0; }
+.card-head {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--s3); flex-wrap: wrap;
+  padding: var(--s3) var(--s4); border-bottom: 1px solid var(--line);
+}
+.card-head small { display: block; color: var(--ink-2); font-size: var(--text-sm); line-height: var(--line-sm); }
+.card-body { padding: var(--s4); }
+.table-wrap { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; }
-th { text-align: left; padding: 8px 16px; color: var(--ink-2); font-size: var(--text-sm); line-height: var(--line-sm); font-weight: var(--semibold); border-bottom: 1px solid var(--line); white-space: nowrap; }
-td { padding: 8px 16px; height: 48px; border-bottom: 1px solid var(--line-2); vertical-align: middle; }
-tr:last-child td { border-bottom: 0; }
+th {
+  text-align: left; padding: var(--s2) var(--s4); font-size: var(--text-sm); line-height: var(--line-sm);
+  font-weight: var(--semibold); color: var(--ink-2); background: var(--subtle); border-bottom: 1px solid var(--line); white-space: nowrap;
+}
+td { padding: var(--s3) var(--s4); border-bottom: 1px solid var(--line-2); vertical-align: middle; }
+tbody tr:last-child td { border-bottom: 0; }
 tbody tr:hover { background: var(--subtle); }
-td.end, th.end { text-align: right; }
-.tags { display: flex; gap: 6px; flex-wrap: wrap; }
-.link { border: 0; background: none; padding: 0; color: var(--accent); font-weight: var(--medium); cursor: pointer; text-align: left; }
-.link:hover { text-decoration: underline; }
+td.r, th.r { text-align: right; }
+.row-title { font-weight: var(--medium); }
 
-.note { padding: 12px 16px; border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: var(--radius); }
-.note.bad { border-left-color: var(--bad); }
-.note p { color: var(--ink-2); }
-.columns { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 20px; align-items: start; }
-.stack { display: grid; gap: 20px; min-width: 0; grid-template-columns: minmax(0, 1fr); }
-.halves { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: start; }
+/* Grade de dois painéis */
+.split { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: var(--s5); align-items: start; }
+.stack { display: grid; gap: var(--s4); }
+.stat-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s3); }
+.stat { border: 1px solid var(--line); border-radius: 8px; padding: var(--s3) var(--s4); display: grid; gap: 4px; }
+.stat b { font-size: var(--text-xl); line-height: var(--line-xl); font-weight: var(--semibold); }
 
-.field { display: grid; gap: 6px; font-weight: var(--medium); }
-input[type=text], input[type=number], select { height: 32px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--canvas); min-width: 0; font-weight: var(--regular); }
-input[type=number] { width: 88px; }
-input[type=checkbox], input[type=radio] { width: 16px; height: 16px; margin-top: 2px; accent-color: var(--accent); flex: none; }
-.check { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
-fieldset { border: 0; display: grid; gap: 12px; align-content: start; }
-legend { font-weight: var(--semibold); margin-bottom: 12px; }
+/* Etapas */
+.steps { list-style: none; display: grid; gap: var(--s2); }
+.steps li {
+  display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: var(--s3); align-items: center;
+  padding: var(--s3); border: 1px solid var(--line); border-radius: var(--r);
+}
+.steps .n {
+  width: 24px; height: 24px; border-radius: 50%; border: 1px solid var(--line);
+  display: grid; place-items: center; font-size: var(--text-sm); color: var(--ink-2);
+}
+.steps small { display: block; color: var(--ink-2); font-size: var(--text-sm); line-height: var(--line-sm); }
 
-.steps { list-style: none; }
-.steps li { display: flex; align-items: center; gap: 12px; padding: 8px 16px; min-height: 48px; border-bottom: 1px solid var(--line-2); }
-.steps li:last-child { border-bottom: 0; }
-.steps .n { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; border: 1px solid var(--line); font-size: var(--text-sm); color: var(--ink-2); flex: none; }
+/* Hierarquia */
+.tree { list-style: none; display: grid; gap: var(--s2); }
+.tree li { border: 1px solid var(--line); border-radius: var(--r); padding: var(--s3) var(--s4); display: grid; gap: var(--s2); }
+.tree .row { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); flex-wrap: wrap; }
+.tree .kids { font-size: var(--text-sm); line-height: var(--line-sm); color: var(--ink-2); }
+.tree .rule { font-size: var(--text-sm); line-height: var(--line-sm); color: var(--ink-2); }
 
-.diff { list-style: none; }
-.diff li { display: grid; grid-template-columns: 16px minmax(0, 1fr) minmax(0, 1fr); gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--line-2); }
-.diff li:last-child { border-bottom: 0; }
-.diff .add { background: var(--ok-bg); } .diff .del { background: var(--bad-bg); } .diff .chg { background: var(--warn-bg); }
+/* Versões */
+.versions { list-style: none; display: grid; }
+.versions > li {
+  display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: var(--s3); align-items: start;
+  padding: var(--s3) 0; border-bottom: 1px solid var(--line-2);
+}
+.versions > li:last-child { border-bottom: 0; }
+.versions .v { font-weight: var(--semibold); }
+.versions small { display: block; color: var(--ink-2); font-size: var(--text-sm); line-height: var(--line-sm); }
+.diff { list-style: none; display: grid; gap: var(--s2); margin-top: var(--s2); }
+.diff li { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--s3); padding: var(--s2) var(--s3); border-radius: var(--r); }
+.diff li b { min-width: 72px; }
+.diff b { font-size: var(--text-sm); line-height: var(--line-sm); font-weight: var(--semibold); }
+.diff .add { background: var(--ok-bg); }
+.diff .del { background: var(--bad-bg); }
+.diff .chg { background: var(--warn-bg); }
 
-.timeline { list-style: none; }
-.timeline li { display: grid; grid-template-columns: 88px 12px minmax(0, 1fr); gap: 12px; padding-bottom: 16px; position: relative; }
-.timeline li:last-child { padding-bottom: 0; }
-.timeline li::before { content: ""; position: absolute; left: 105px; top: 16px; bottom: -4px; width: 1px; background: var(--line); }
-.timeline li:last-child::before { display: none; }
-.timeline i { width: 12px; height: 12px; margin-top: 4px; border-radius: 50%; border: 2px solid var(--ink-3); background: var(--canvas); position: relative; }
-.timeline .new i { border-color: var(--accent); background: var(--accent); }
-dl { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 12px 16px; }
-dt { color: var(--ink-2); }
-dd .badge { margin-left: 4px; }
-.empty { display: grid; justify-items: center; gap: 4px; padding: 32px 24px; text-align: center; }
-.empty p { color: var(--ink-2); max-width: 440px; }
+/* Permissões */
+.perm td, .perm th { text-align: center; }
+.perm td:first-child, .perm th:first-child { text-align: left; }
+.dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--ok); }
+.dot.no { background: var(--line); }
+.dot.part { background: var(--warn); }
 
-.overlay { position: fixed; inset: 0; background: rgb(31 35 40 / .4); z-index: 20; display: grid; place-items: center; padding: 16px; }
-.dialog { width: min(480px, 100%); background: var(--canvas); border-radius: 8px; box-shadow: var(--shadow); max-height: calc(100vh - 32px); overflow: auto; }
-.overlay.side { place-items: stretch end; padding: 0; }
-.overlay.side .dialog { width: min(440px, 100%); max-height: 100vh; border-radius: 0; display: flex; flex-direction: column; }
-.dialog > header, .dialog > footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 20px; }
-.dialog > header { border-bottom: 1px solid var(--line); }
-.dialog > footer { border-top: 1px solid var(--line); justify-content: flex-end; margin-top: auto; }
-.dialog .body { padding: 20px; align-content: start; }
-.toast { position: fixed; right: 20px; bottom: 20px; z-index: 30; max-width: 400px; padding: 12px 16px; border-radius: var(--radius); background: var(--ink); color: #fff; box-shadow: var(--shadow); }
-.toast small { color: #c8d1da; }
+/* Consultas */
+.query-state {
+  display: grid; gap: var(--s2); justify-items: start; padding: var(--s5); border: 1px dashed var(--line);
+  border-radius: 8px; background: var(--subtle);
+}
+.query-state p { max-width: 520px; }
+.pub { list-style: none; display: grid; }
+.pub li { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: var(--s3); padding: var(--s3) 0; border-bottom: 1px solid var(--line-2); }
+.pub li:last-child { border-bottom: 0; }
 
-@media (max-width: 1040px) { .columns, .halves { grid-template-columns: minmax(0, 1fr); } }
-@media (max-width: 760px) {
-  .frame { grid-template-columns: minmax(0, 1fr); align-content: start; }
-  nav { display: flex; gap: 4px; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--line); padding: 8px; }
-  nav p { display: none; } nav a { white-space: nowrap; }
-  .brand { width: auto; } .unit, .role-label { display: none; }
-  main { padding: 20px 16px 48px; }
-  .timeline li { grid-template-columns: 12px minmax(0, 1fr); row-gap: 0; }
-  .timeline time { grid-column: 2; grid-row: 1; } .timeline i { grid-row: 1; grid-column: 1; } .timeline li > div { grid-column: 2; } .timeline li::before { left: 5px; }
-  dl { grid-template-columns: minmax(0, 1fr); gap: 0; } dd { margin-bottom: 12px; }
+/* Diálogo e aviso */
+.scrim { position: fixed; inset: 0; background: rgb(31 35 40 / .4); display: none; place-items: center; padding: var(--s4); z-index: 20; }
+.scrim.open { display: grid; }
+.dialog { width: min(440px, 100%); background: var(--canvas); border-radius: 8px; box-shadow: var(--shadow); padding: var(--s5); display: grid; gap: var(--s4); }
+.dialog h2 { font-size: var(--text-lg); }
+.dialog .btns { display: flex; justify-content: flex-end; gap: var(--s2); }
+.toast {
+  position: fixed; right: var(--s5); bottom: var(--s5); background: var(--ink); color: #fff; padding: var(--s3) var(--s4);
+  border-radius: var(--r); box-shadow: var(--shadow); display: none; z-index: 30; max-width: 360px;
+}
+.toast.open { display: block; }
+
+/* Responsivo */
+@media (max-width: 960px) {
+  .shell { grid-template-columns: minmax(0, 1fr); }
+  .side { border-right: 0; border-bottom: 1px solid var(--line); display: flex; gap: 4px; overflow-x: auto; padding: var(--s2); }
+  .side-label { display: none; }
+  .side a { flex: none; }
+  .split { grid-template-columns: minmax(0, 1fr); }
+  .stat-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 600px) {
+  main { padding: var(--s4); }
+  .toolbar input[type="text"] { width: 100%; }
+  .stat-row { grid-template-columns: minmax(0, 1fr); }
+  .versions > li { grid-template-columns: minmax(0, 1fr); }
+  .diff li { grid-template-columns: minmax(0, 1fr); }
+  .pub li { grid-template-columns: minmax(0, 1fr); }
+  .topbar { padding: 0 var(--s4); }
+  .badge-demo { display: none; }
 }
 </style>
 </head>
 <body>
-<div class="topbar">
-  <div class="brand"><i aria-hidden="true">f</i> Fokus Law</div>
-  <span class="unit muted">Vara fictícia de demonstração</span>
-  <span class="spacer"></span>
-  <label class="inline"><span class="role-label muted">Ver como</span><select id="role" aria-label="Ver como"><option value="lead">Chefia</option><option value="admin">Administrador</option><option value="server">Servidor</option></select></label>
-  <span class="avatar" aria-hidden="true">PF</span>
-</div>
-<div class="frame">
-  <nav aria-label="Seções">
-    <p>Configuração</p>
-    <a href="#spaces">Espaços e etapas</a>
-    <a href="#hierarchy">Hierarquia de itens</a>
-    <a href="#templates">Modelos de expedição</a>
-    <a href="#profiles">Perfis e permissões</a>
-    <p>Consultas</p>
-    <a href="#court">DataJud e DJEN</a>
+
+<header class="topbar">
+  <div class="logo"><span class="logo-mark">F</span> Fokus Law</div>
+  <span class="badge-demo">Protótipo · dados fictícios</span>
+  <div class="grow"></div>
+  <div class="avatar" title="Perfil de demonstração">AD</div>
+</header>
+
+<div class="shell">
+  <nav class="side" aria-label="Módulos">
+    <div class="side-label">Expedições</div>
+    <a href="#" class="nolink">Painel</a>
+    <div class="side-label">Configuração</div>
+    <a href="#" data-go="spaces" aria-current="page">Espaços e etapas</a>
+    <a href="#" data-go="hierarchy">Hierarquia de itens</a>
+    <a href="#" data-go="templates">Modelos de expedição</a>
+    <a href="#" data-go="roles">Perfis e permissões</a>
+    <div class="side-label">Consultas</div>
+    <a href="#" data-go="datajud">DataJud e DJEN</a>
   </nav>
-  <main id="main" tabindex="-1"></main>
+
+  <main>
+    <div class="wrap" id="view"></div>
+  </main>
 </div>
-<div id="layer"></div>
-<div id="toast" role="status" aria-live="polite"></div>
+
+<div class="scrim" id="scrim" role="dialog" aria-modal="true" aria-labelledby="dlg-title">
+  <div class="dialog">
+    <h2 id="dlg-title">Excluir modelo definitivamente?</h2>
+    <p>Esta ação não pode ser desfeita. O registro de autor e data fica na auditoria.</p>
+    <label class="field"><span>Digite o nome do modelo para confirmar</span>
+      <input type="text" id="dlg-input" placeholder="Nome do modelo">
+    </label>
+    <div class="btns">
+      <button class="btn" id="dlg-cancel">Cancelar</button>
+      <button class="btn danger-solid" id="dlg-ok" disabled>Excluir definitivamente</button>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script>
-'use strict';
-const $ = (selector, root = document) => root.querySelector(selector);
-const esc = (value) => String(value).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const today = '04/12/2026';
+const $ = (s, el = document) => el.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const view = $('#view');
 
-const state = {
-  role: 'lead', tab: 'types', template: null, filter: 'all', profile: 'Chefia', court: 'result',
-  config: { version: 3, draft: false },
-  contains: ['Expedição>Tarefa'], rules: {},
-  granted: { Magistrada: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 13], Chefia: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 13], Servidor: [0, 1, 2, 6, 7], Administrador: [0, 1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13] },
-  types: [
-    { name: 'Tarefa', fields: [], items: 42 },
-    { name: 'Expedição', fields: [{ name: 'Origem', kind: 'Lista' }], items: 17 },
-    { name: 'Diligência', fields: [{ name: 'Local', kind: 'Texto' }, { name: 'Data prevista', kind: 'Data' }], items: 5 },
+const STATUS = {
+  ativo: ['ok', 'Ativo'], rascunho: ['warn', 'Rascunho'], publicado: ['info', 'Publicado'],
+  arquivado: ['', 'Arquivado'], concluido: ['ok', 'Concluído'],
+};
+const tag = (k) => { const [c, t] = STATUS[k] || ['', k]; return `<span class="tag ${c}">${esc(t)}</span>`; };
+
+/* Dados fictícios: nenhum processo real. */
+const DATA = {
+  spaces: [
+    { code: 'EXP', name: 'Expedições', status: 'ativo', flows: 1, types: 3, version: 2 },
+    { code: 'AUD', name: 'Audiências', status: 'rascunho', flows: 1, types: 2, version: 1 },
+    { code: 'CAR', name: 'Cartório', status: 'arquivado', flows: 2, types: 4, version: 3 },
   ],
-  stages: ['Pendente', 'Em andamento', 'Aguardando assinatura', 'Concluída', 'Cancelada'],
+  stages: [
+    { n: 1, name: 'A fazer', desc: 'Tarefa criada, sem responsável confirmado' },
+    { n: 2, name: 'Aguardando confirmação', desc: 'Indicado pela regra; a chefia confirma ou substitui' },
+    { n: 3, name: 'Em execução', desc: 'O responsável iniciou a tarefa' },
+    { n: 4, name: 'Assinatura', desc: 'Etapa de assinatura, sem geração de documento' },
+    { n: 5, name: 'Concluído', desc: 'Encerrada e registrada na auditoria' },
+  ],
+  hierarchy: [
+    { type: 'Expedição', contains: ['Tarefa', 'Tarefa de assinatura'], open: 3, rule: 'Concluída quando todas as tarefas se encerram' },
+    { type: 'Tarefa', contains: ['Subtarefa'], open: 1, rule: 'Não conclui com subitens abertos' },
+    { type: 'Subtarefa', contains: [], open: 0, rule: 'Último nível da hierarquia' },
+  ],
   templates: [
-    { id: 'cp', name: 'Carta precatória', archived: false, versions: [
-      { n: 1, status: 'published', at: '10/11/2026', tasks: [['Minutar carta', 3], ['Aguardar cumprimento', 30], ['Remeter ao juízo deprecado', 10]] },
-      { n: 2, status: 'published', at: '28/11/2026', tasks: [['Minutar carta', 3], ['Conferir minuta', 5], ['Remeter ao juízo deprecado', 7]] },
-    ] },
-    { id: 'of', name: 'Ofício simples', archived: false, versions: [{ n: 1, status: 'draft', at: today, tasks: [['Minutar ofício', 2]] }] },
-    { id: 'mi', name: 'Mandado de intimação', archived: true, versions: [{ n: 1, status: 'published', at: '02/10/2026', tasks: [['Expedir mandado', 2], ['Juntar certidão', 15]] }] },
+    { name: 'Intimação de réu solto', status: 'publicado', v: 3, tasks: 4, updated: '03/12/2026' },
+    { name: 'Expedição de mandado', status: 'rascunho', v: 2, tasks: 6, updated: '04/12/2026' },
+    { name: 'Ofício à Polícia Civil', status: 'arquivado', v: 1, tasks: 2, updated: '28/11/2026' },
   ],
-  history: [['28/11/2026', 'Pessoa Fictícia publicou a versão 2 de Carta precatória'], ['02/11/2026', 'Pessoa Fictícia arquivou Mandado de intimação']],
-};
-
-const canConfigure = () => state.role !== 'server';
-const latest = (t) => t.versions[t.versions.length - 1];
-const statusOf = (t) => t.archived ? ['Arquivado', ''] : latest(t).status === 'draft' ? ['Rascunho', 'warn'] : ['Publicado', 'ok'];
-const selected = () => state.templates.find((t) => t.id === state.template);
-const log = (what) => state.history.unshift([today, `Pessoa Fictícia ${what}`]);
-
-function toast(text) {
-  const box = $('#toast');
-  box.innerHTML = `<div class="toast">${esc(text)}<small>Simulação: nada é salvo.</small></div>`;
-  clearTimeout(toast.timer);
-  toast.timer = setTimeout(() => { box.innerHTML = ''; }, 3000);
-}
-
-function openDialog(title, body, confirmLabel, onConfirm, { side = false, danger = false } = {}) {
-  const layer = $('#layer');
-  const opener = document.activeElement;
-  layer.innerHTML = `<div class="overlay ${side ? 'side' : ''}"><form class="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title">
-    <header><h2 id="dialog-title">${esc(title)}</h2><button type="button" class="btn quiet icon" data-close aria-label="Fechar">✕</button></header>
-    <div class="body">${body}</div>
-    <footer><button type="button" class="btn" data-close>Cancelar</button><button class="btn ${danger ? 'danger solid' : 'primary'}" data-confirm>${esc(confirmLabel)}</button></footer>
-  </form></div>`;
-  const close = () => { layer.innerHTML = ''; opener?.focus?.(); };
-  layer.querySelectorAll('[data-close]').forEach((b) => { b.onclick = close; });
-  layer.onkeydown = (event) => { if (event.key === 'Escape') close(); };
-  $('form', layer).onsubmit = (event) => { event.preventDefault(); const data = new FormData(event.target); close(); onConfirm(data); render(); };
-  ($('input, select', layer) || $('[data-confirm]', layer)).focus();
-  return layer;
-}
-
-const header = (crumb, title, description, badges = '', actions = '') => `<div><div class="sm muted">${crumb}</div>
-  <div class="head"><div><div class="title"><h1>${title}</h1>${badges}</div><p>${description}</p></div><div class="actions">${actions}</div></div></div>`;
-const restricted = (title) => `<div class="page">${header('Configuração', title, 'Área de configuração da unidade.')}
-  <div class="card"><div class="empty"><h2>Acesso restrito à chefia e ao administrador</h2><p>Seu perfil usa as configurações publicadas, mas não as altera. Peça à chefia a mudança desejada.</p></div></div></div>`;
-const tabs = (items, current, key) => `<div class="tabs" role="tablist">${items.map(([id, label, count]) =>
-  `<button role="tab" aria-selected="${id === current}" data-set="${key}" data-value="${id}">${label}${count === undefined ? '' : `<span class="count">${count}</span>`}</button>`).join('')}</div>`;
-
-/* Espaços, tipos, campos e etapas (REI-516) */
-function spaces() {
-  if (!canConfigure()) return restricted('Espaços e etapas');
-  const { draft, version } = state.config;
-  const badge = draft ? `<span class="badge warn">Rascunho da versão ${version + 1}</span>` : `<span class="badge ok">Versão ${version} publicada</span>`;
-  const actions = draft
-    ? '<button class="btn" data-do="discard">Descartar rascunho</button><button class="btn primary" data-do="publishConfig">Publicar versão</button>'
-    : '<button class="btn primary" data-do="editConfig">Editar configuração</button>';
-  const off = draft ? '' : 'disabled';
-  const content = state.tab === 'types' ? `<div class="card"><header><h2>Tipos de item</h2><button class="btn" data-do="newType" ${off}>Novo tipo</button></header>
-      <div class="scroll"><table><thead><tr><th>Tipo</th><th>Campos personalizados</th><th class="end">Itens em uso</th><th class="end">Ações</th></tr></thead><tbody>
-      ${state.types.map((t, i) => `<tr><td><strong>${esc(t.name)}</strong></td><td><div class="tags">${t.fields.map((f) => `<span class="badge">${esc(f.name)} · ${esc(f.kind)}${f.required ? ' · obrigatório' : ''}</span>`).join('') || '<span class="muted">Nenhum</span>'}</div></td><td class="end">${t.items}</td><td class="end"><button class="btn quiet" data-do="field" data-index="${i}" ${off}>Adicionar campo</button></td></tr>`).join('')}
-      </tbody></table></div></div>`
-    : `<div class="card"><header><h2>Etapas, na ordem em que acontecem</h2><button class="btn" data-do="newStage" ${off}>Nova etapa</button></header>
-      <ol class="steps">${state.stages.map((s, i) => `<li><span class="n">${i + 1}</span><strong>${esc(s)}</strong><span class="spacer"></span>
-      <button class="btn quiet icon" aria-label="Subir ${esc(s)}" data-do="up" data-index="${i}" ${!draft || i === 0 ? 'disabled' : ''}>↑</button>
-      <button class="btn quiet icon" aria-label="Descer ${esc(s)}" data-do="down" data-index="${i}" ${!draft || i === state.stages.length - 1 ? 'disabled' : ''}>↓</button></li>`).join('')}</ol></div>`;
-  return `<div class="page">${header('Configuração', 'Espaços e etapas', 'Tipos de item, campos e etapas sequenciais de cada espaço de trabalho.', badge, actions)}
-    <label class="inline"><span class="muted">Espaço</span><select aria-label="Espaço"><option>Gestão de Expedições</option><option>Audiências (fictício)</option></select></label>
-    <div class="note"><h3>Itens em andamento não mudam</h3><p>Cada publicação cria uma versão. Itens já abertos continuam na versão em que nasceram; só os novos usam a versão publicada.</p></div>
-    ${tabs([['types', 'Tipos e campos', state.types.length], ['stages', 'Etapas', state.stages.length]], state.tab, 'tab')}${content}</div>`;
-}
-
-/* Hierarquia (REI-541) */
-function hierarchy() {
-  if (!canConfigure()) return restricted('Hierarquia de itens');
-  const rule = (name, title, options) => `<fieldset><legend>${title}</legend>${options.map(([label, hint], i) =>
-    `<label class="check"><input type="radio" name="${name}" value="${i}" data-rule="${name}" ${(state.rules[name] ?? 0) === i ? 'checked' : ''}><span>${label}<small>${hint}</small></span></label>`).join('')}</fieldset>`;
-  return `<div class="page">${header('Configuração', 'Hierarquia de itens', 'Quais tipos podem conter subitens. O arranjo expedição e tarefas já vem definido.', '<span class="badge violet">Regras a decidir</span>', '<button class="btn primary" data-do="saveHierarchy">Salvar hierarquia</button>')}
-    <div class="card"><header><h2>O que cada tipo pode conter</h2></header><div class="scroll"><table><thead><tr><th>Tipo que contém</th>${state.types.map((t) => `<th>${esc(t.name)}</th>`).join('')}</tr></thead><tbody>
-      ${state.types.map((parent) => `<tr><td><strong>${esc(parent.name)}</strong></td>${state.types.map((child) => {
-        const fixed = parent.name === 'Expedição' && child.name === 'Tarefa';
-        return `<td><span class="inline"><input type="checkbox" aria-label="${esc(parent.name)} pode conter ${esc(child.name)}" data-contain="${esc(parent.name)}>${esc(child.name)}" ${state.contains.includes(`${parent.name}>${child.name}`) ? 'checked' : ''} ${fixed ? 'disabled' : ''} ${parent === child ? 'disabled' : ''}>${fixed ? '<span class="sm muted">predefinido</span>' : ''}</span></td>`;
-      }).join('')}</tr>`).join('')}
-    </tbody></table></div></div>
-    <div class="card"><header><h2>Regras de propagação</h2><span class="sm muted">Decidir antes da construção. A primeira opção é a proposta.</span></header><div class="body halves">
-      ${rule('estado', 'Estado do item que contém', [['Segue os subitens', 'Inicia com o primeiro iniciado e conclui quando nenhum resta aberto. É a regra vigente.'], ['Alterado à mão', 'O responsável move o item independentemente.']])}
-      ${rule('prazo', 'Prazo do item que contém', [['Prazo mais próximo em aberto', 'Recalculado quando um subitem muda.'], ['Prazo próprio', 'Informado no item e não recalculado.']])}
-      ${rule('conclusao', 'Conclusão com subitens abertos', [['Bloqueada', 'É preciso concluir ou cancelar os subitens antes.'], ['Permitida com confirmação', 'Os subitens abertos são cancelados com motivo.']])}
-      ${rule('mudanca', 'Mudança de hierarquia', [['Vale só para itens novos', 'Itens existentes mantêm a estrutura em que nasceram.'], ['Aplicada aos itens abertos', 'Exige conferência item a item antes de aplicar.']])}
-    </div></div></div>`;
-}
-
-/* Modelos de expedição (REI-554) */
-function diff(before, after) {
-  const old = new Map(before.tasks); const now = new Map(after.tasks);
-  const rows = [];
-  for (const [name, days] of now) {
-    if (!old.has(name)) rows.push(['add', '+', name, `Tarefa incluída · ${days} dias`]);
-    else if (old.get(name) !== days) rows.push(['chg', '~', name, `Prazo: ${old.get(name)} → ${days} dias`]);
-    else rows.push(['', '', name, `Sem alteração · ${days} dias`]);
-  }
-  for (const [name, days] of old) if (!now.has(name)) rows.push(['del', '−', name, `Tarefa removida · ${days} dias`]);
-  return rows.map(([kind, mark, name, text]) => `<li class="${kind}"><span aria-hidden="true">${mark}</span><strong>${esc(name)}</strong><span>${text}</span></li>`).join('');
-}
-
-function templateDetail(t) {
-  const version = latest(t);
-  const [label, tone] = statusOf(t);
-  const isDraft = version.status === 'draft' && !t.archived;
-  const previous = t.versions[t.versions.length - 2];
-  const actions = [
-    '<button class="btn danger" data-do="remove">Excluir definitivamente</button>',
-    !t.archived ? '<button class="btn" data-do="archive">Arquivar</button>' : '',
-    isDraft ? '<button class="btn primary" data-do="publish">Publicar versão</button>' : '',
-    !isDraft && !t.archived ? '<button class="btn primary" data-do="newVersion">Editar em novo rascunho</button>' : '',
-  ].join('');
-  const description = isDraft ? 'Rascunho editável. Depois de publicada, a versão não pode ser alterada.'
-    : t.archived ? 'Fora da criação de expedições. As versões continuam consultáveis.' : 'Versão publicada é imutável. Correções geram um rascunho da próxima versão.';
-  return `<div class="page">${header(`<button class="link sm" data-do="back">Modelos de expedição</button> / ${esc(t.name)}`, esc(t.name), description,
-      `<span class="badge ${tone}">${label}</span><span class="badge">v${version.n}</span>`, actions)}
-    <div class="columns"><div class="stack">
-      <div class="card"><header><h2>Tarefas da versão ${version.n}</h2>${isDraft ? '<button class="btn" data-do="addTask">Adicionar tarefa</button>' : '<span class="sm muted">Somente leitura</span>'}</header>
-        <div class="scroll"><table><thead><tr><th>Ordem</th><th>Tarefa</th><th class="end">Prazo em dias</th></tr></thead><tbody>${version.tasks.map(([name, days], i) =>
-          `<tr><td class="muted">${i + 1}</td><td>${esc(name)}</td><td class="end">${isDraft ? `<input type="number" min="1" value="${days}" aria-label="Prazo de ${esc(name)} em dias" data-days="${i}">` : days}</td></tr>`).join('')}</tbody></table></div></div>
-      ${previous ? `<div class="card"><header><h2>O que mudou da versão ${previous.n} para a ${version.n}</h2></header><ul class="diff">${diff(previous, version)}</ul></div>` : ''}
-    </div>
-    <div class="card"><header><h2>Versões</h2></header><div class="scroll"><table><tbody>${[...t.versions].reverse().map((v) =>
-      `<tr><td><strong>Versão ${v.n}</strong><small>${v.status === 'draft' ? 'Criada' : 'Publicada'} por Pessoa Fictícia em ${v.at}</small></td><td class="end"><span class="badge ${v.status === 'draft' ? 'warn' : 'ok'}">${v.status === 'draft' ? 'Rascunho' : 'Publicada'}</span></td></tr>`).join('')}</tbody></table></div></div>
-    </div></div>`;
-}
-
-function templates() {
-  if (!canConfigure()) return restricted('Modelos de expedição');
-  const open = selected();
-  if (open) return templateDetail(open);
-  const match = { all: () => true, published: (t) => !t.archived && latest(t).status === 'published', draft: (t) => !t.archived && latest(t).status === 'draft', archived: (t) => t.archived };
-  const shown = state.templates.filter(match[state.filter]);
-  const count = (key) => state.templates.filter(match[key]).length;
-  return `<div class="page">${header('Configuração', 'Modelos de expedição', 'Sequências de tarefas usadas ao criar uma expedição, com prazos em dias.', '', '<button class="btn primary" data-do="newTemplate">Novo modelo</button>')}
-    ${tabs([['all', 'Todos', count('all')], ['published', 'Publicados', count('published')], ['draft', 'Rascunhos', count('draft')], ['archived', 'Arquivados', count('archived')]], state.filter, 'filter')}
-    <div class="card">${shown.length ? `<div class="scroll"><table><thead><tr><th>Modelo</th><th>Situação</th><th>Versão</th><th>Tarefas</th><th>Última alteração</th></tr></thead><tbody>${shown.map((t) => {
-      const [label, tone] = statusOf(t); const v = latest(t);
-      return `<tr><td><button class="link" data-do="open" data-id="${t.id}">${esc(t.name)}</button></td><td><span class="badge ${tone}">${label}</span></td><td>v${v.n}</td><td>${v.tasks.length}</td><td class="muted">${v.at} · Pessoa Fictícia</td></tr>`;
-    }).join('')}</tbody></table></div>` : '<div class="empty"><h2>Nenhum modelo nesta situação</h2><p>Crie um modelo ou escolha outro filtro.</p></div>'}</div>
-    <div class="card"><header><h2>Registro de alterações</h2></header><div class="scroll"><table><tbody>${state.history.map(([when, what]) => `<tr><td class="muted">${when}</td><td>${esc(what)}</td></tr>`).join('')}</tbody></table></div></div></div>`;
-}
-
-/* Perfis e permissões (REI-542) */
-function profiles() {
-  if (!canConfigure()) return restricted('Perfis e permissões');
-  const editable = state.role === 'admin';
-  const groups = [
-    ['Expedições, processos e tarefas', ['Consultar tarefas e expedições', 'Criar tarefas e expedições', 'Atualizar tarefas e etapas', 'Atribuir responsáveis', 'Confirmar atribuições', 'Gerenciar tipos e fluxos', 'Consultar processos', 'Criar processos']],
-    ['Acesso e governança', ['Conceder acesso a itens sigilosos', 'Consultar perfis da unidade', 'Gerenciar perfis e permissões', 'Gerenciar políticas da unidade', 'Gerenciar substituições', 'Consultar a auditoria']],
-  ];
-  const granted = state.granted;
-  let index = 0;
-  return `<div class="page">${header('Configuração', 'Perfis e permissões', 'O que cada perfil pode fazer. Cada alteração fica na auditoria.', editable ? '' : '<span class="badge">Somente leitura</span>',
-      editable ? '<button class="btn" data-do="newProfile">Novo perfil</button><button class="btn primary" data-do="saveProfile">Salvar alterações</button>' : '')}
-    <div class="note"><h3>Sigilo não é uma permissão</h3><p>Magistrada e chefia veem todos os graus. Os demais precisam de inclusão individual nos graus 2 a 5; o administrador, só com inclusão temporária de suporte. Leituras de grau 2 a 5 são auditadas.</p></div>
-    ${tabs(Object.keys(granted).map((p) => [esc(p), esc(p)]), esc(state.profile), 'profile')}
-    <div class="card"><div class="body halves">${groups.map(([title, items]) => `<fieldset><legend>${title}</legend>${items.map((label) => {
-      const i = index++;
-      return `<label class="check"><input type="checkbox" data-permission="${i}" ${granted[state.profile].includes(i) ? 'checked' : ''} ${editable ? '' : 'disabled'}><span>${label}</span></label>`;
-    }).join('')}</fieldset>`).join('')}</div></div></div>`;
-}
-
-/* DataJud e DJEN (REI-514) */
-function court() {
-  const mode = state.court;
-  const withData = mode === 'result' || mode === 'failure';
-  const stamp = mode === 'running' ? 'Consulta em andamento' : mode === 'failure' ? 'Última resposta em 03/12/2026 às 18:00' : 'Consultado em 04/12/2026 às 09:12';
-  const failure = mode === 'failure' ? '<div class="note bad" role="alert"><h3>A consulta não respondeu</h3><p>Tempo limite excedido. Nova tentativa automática às 09:42. Os dados abaixo são da última consulta com resposta.</p></div>' : '';
-  const datajud = withData ? '<div class="body"><dl><dt>Classe</dt><dd>Ação penal (fictícia)</dd><dt>Assunto</dt><dd>Assunto fictício</dd><dt>Órgão julgador</dt><dd>Vara fictícia <span class="badge warn">Difere do informado</span></dd></dl></div>'
-    : mode === 'running' ? '<div class="empty" role="status"><h3>Consultando em segundo plano…</h3><p>O cadastro continua disponível. A tela se atualiza quando a resposta chegar.</p></div>'
-    : '<div class="empty"><h3>A consulta não retornou dados</h3><p>Isso não significa que o processo não exista ou não tenha movimentações. Confira no sistema de origem.</p></div>';
-  const movements = withData ? `<div class="card"><header><h2>Movimentações</h2><span class="sm muted">Fonte: DataJud · ${stamp}</span></header><div class="body"><ul class="timeline">
-      <li class="new"><time class="muted">01/12/2026</time><i></i><div><strong>Conclusos para decisão</strong> <span class="badge info">Novidade</span></div></li>
-      <li><time class="muted">18/11/2026</time><i></i><div>Juntada de petição</div></li>
-      <li><time class="muted">03/11/2026</time><i></i><div>Distribuição</div></li></ul></div></div>` : '';
-  const djen = withData ? `<div class="scroll"><table><thead><tr><th>Disponibilização</th><th>Publicação</th><th class="end">Leitura</th></tr></thead><tbody>
-      <tr><td>02/12/2026</td><td>Intimação · texto fictício de publicação</td><td class="end"><span class="badge info">Novidade</span></td></tr>
-      <tr><td>19/11/2026</td><td>Despacho · texto fictício de publicação</td><td class="end"><span class="badge">Vista</span></td></tr></tbody></table></div>`
-    : mode === 'running' ? '<div class="empty"><h3>Aguardando a consulta</h3></div>'
-    : '<div class="empty"><h3>A consulta não retornou publicações</h3><p>Isso não significa que não existam publicações. Confira no DJEN.</p></div>';
-  return `<div class="page">${header('Consultas / Processo', '0000001-11.2099.8.00.0001', 'Réu: Pessoa Fictícia da Silva', '<span class="badge">Dados fictícios</span>', '<button class="btn primary" data-do="consult">Consultar agora</button>')}
-    <label class="inline"><span class="muted">Cenário do protótipo</span><select data-choose="court" aria-label="Cenário do protótipo">${[['result', 'Com resultado'], ['running', 'Consultando'], ['empty', 'Sem resultado'], ['failure', 'Falha na consulta']].map(([id, text]) => `<option value="${id}" ${mode === id ? 'selected' : ''}>${text}</option>`).join('')}</select></label>
-    ${failure}
-    <div class="halves"><div class="card"><header><h2>Informado pela unidade</h2><span class="sm muted">Nunca é sobrescrito</span></header><div class="body"><dl><dt>Classe</dt><dd>Ação penal (fictícia)</dd><dt>Assunto</dt><dd>Assunto fictício</dd><dt>Órgão julgador</dt><dd>1ª Vara fictícia</dd></dl></div></div>
-      <div class="card"><header><h2>DataJud</h2><span class="sm muted">${stamp}</span></header>${datajud}</div></div>
-    ${movements}
-    <div class="card"><header><h2>Publicações no DJEN</h2><span class="sm muted">${stamp}</span></header>${djen}</div>
-    <p class="muted sm">As consultas só informam. Nenhuma tarefa é criada, alterada ou concluída a partir delas.</p></div>`;
-}
-
-const daysField = '<label class="field">Prazo em dias<input type="number" name="days" min="1" value="3" required></label>';
-const actions = {
-  editConfig: () => { state.config.draft = true; state.snapshot = JSON.stringify([state.types, state.stages]); toast('Rascunho criado.'); },
-  discard: () => { state.config.draft = false; [state.types, state.stages] = JSON.parse(state.snapshot); toast('Rascunho descartado.'); },
-  publishConfig: () => openDialog(`Publicar a versão ${state.config.version + 1}`, '<p>Itens abertos continuam na versão em que nasceram. A publicação fica registrada com autor e data.</p>', 'Publicar', () => { state.config.version += 1; state.config.draft = false; toast('Versão publicada.'); }),
-  newType: () => openDialog('Novo tipo de item', '<label class="field">Nome do tipo<input type="text" name="name" required maxlength="80"></label>', 'Incluir tipo', (data) => { state.types.push({ name: data.get('name'), fields: [], items: 0 }); toast('Tipo incluído no rascunho.'); }, { side: true }),
-  field: (el) => { const type = state.types[el.dataset.index]; openDialog(`Novo campo em ${type.name}`, `<label class="field">Nome do campo<input type="text" name="name" required maxlength="80"></label>
-    <label class="field">Formato<select name="kind"><option>Texto</option><option>Número</option><option>Data</option><option>Lista</option></select></label>
-    <label class="check"><input type="checkbox" name="required"><span>Preenchimento obrigatório<small>Vale para itens criados depois da publicação.</small></span></label>`, 'Adicionar campo', (data) => { type.fields.push({ name: data.get('name'), kind: data.get('kind'), required: data.has('required') }); toast('Campo incluído no rascunho.'); }, { side: true }); },
-  newStage: () => openDialog('Nova etapa', '<label class="field">Nome da etapa<input type="text" name="name" required maxlength="80"><small>Entra no fim da sequência. Use as setas para reposicionar.</small></label>', 'Incluir etapa', (data) => { state.stages.push(data.get('name')); toast('Etapa incluída no rascunho.'); }, { side: true }),
-  up: (el) => { const i = Number(el.dataset.index); [state.stages[i - 1], state.stages[i]] = [state.stages[i], state.stages[i - 1]]; },
-  down: (el) => { const i = Number(el.dataset.index); [state.stages[i + 1], state.stages[i]] = [state.stages[i], state.stages[i + 1]]; },
-  saveHierarchy: () => toast('Hierarquia salva para itens novos.'),
-  open: (el) => { state.template = el.dataset.id; },
-  back: () => { state.template = null; },
-  newTemplate: () => openDialog('Novo modelo', `<label class="field">Nome do modelo<input type="text" name="name" required maxlength="120"></label><label class="field">Primeira tarefa<input type="text" name="task" required maxlength="120"></label>${daysField}`, 'Criar rascunho', (data) => {
-    const id = `m${Date.now()}`; state.templates.push({ id, name: data.get('name'), archived: false, versions: [{ n: 1, status: 'draft', at: today, tasks: [[data.get('task'), Number(data.get('days'))]] }] }); state.template = id; toast('Rascunho criado.'); }, { side: true }),
-  addTask: () => openDialog('Adicionar tarefa', `<label class="field">Nome da tarefa<input type="text" name="name" required maxlength="120"></label>${daysField}`, 'Adicionar', (data) => { latest(selected()).tasks.push([data.get('name'), Number(data.get('days'))]); toast('Tarefa incluída no rascunho.'); }, { side: true }),
-  publish: () => { const t = selected(); openDialog(`Publicar a versão ${latest(t).n}`, '<p>Depois de publicada, esta versão não poderá ser alterada. Correções exigirão uma nova versão.</p>', 'Publicar', () => { latest(t).status = 'published'; log(`publicou a versão ${latest(t).n} de ${t.name}`); toast('Versão publicada.'); }); },
-  newVersion: () => { const t = selected(); const v = latest(t); t.versions.push({ n: v.n + 1, status: 'draft', at: today, tasks: v.tasks.map((k) => [...k]) }); toast('Rascunho da nova versão criado.'); },
-  archive: () => { const t = selected(); openDialog(`Arquivar ${t.name}`, '<p>O modelo deixa de aparecer na criação de expedições. Versões e histórico continuam consultáveis.</p>', 'Arquivar', () => { t.archived = true; log(`arquivou ${t.name}`); toast('Modelo arquivado.'); }); },
-  remove: () => {
-    const t = selected();
-    const layer = openDialog('Excluir definitivamente', `<div class="note bad"><h3>Esta ação não pode ser desfeita</h3><p>Autor e data da exclusão ficam registrados.</p></div>
-      <label class="field">Digite “${esc(t.name)}” para confirmar<input type="text" id="confirm-name" autocomplete="off"></label>`, 'Excluir modelo', () => { state.templates.splice(state.templates.indexOf(t), 1); state.template = null; log(`excluiu definitivamente ${t.name}`); toast('Modelo excluído e registrado.'); }, { danger: true });
-    const button = $('[data-confirm]', layer); button.disabled = true;
-    $('#confirm-name', layer).oninput = (event) => { button.disabled = event.target.value !== t.name; };
+  versions: [
+    { n: 3, when: '04/12/2026 · 14:12', who: 'Chefia (demonstração)', note: 'Prazo da tarefa de assinatura de 2 para 3 dias', state: 'publicado', diff: [['chg', 'Prazo', 'Assinatura: 2 dias → 3 dias'], ['add', 'Tarefa', 'Conferir endereço']] },
+    { n: 2, when: '02/12/2026 · 09:40', who: 'Administrador (demonstração)', note: 'Inclusão da tarefa de assinatura', state: 'arquivado', diff: [['add', 'Tarefa', 'Assinatura do magistrado']] },
+    { n: 1, when: '28/11/2026 · 16:05', who: 'Administrador (demonstração)', note: 'Versão inicial', state: 'arquivado', diff: [] },
+  ],
+  roles: ['Administrador', 'Chefia', 'Servidor'],
+  perms: [
+    ['Ver expedições da unidade', ['ok', 'ok', 'ok']],
+    ['Criar e editar expedições', ['no', 'ok', 'part']],
+    ['Confirmar alocação', ['no', 'ok', 'no']],
+    ['Gerir modelos de expedição', ['ok', 'ok', 'no']],
+    ['Configurar espaços e etapas', ['ok', 'no', 'no']],
+    ['Ver processos sigilosos (graus 2 a 5)', ['no', 'part', 'no']],
+    ['Ver trilha de auditoria', ['ok', 'ok', 'no']],
+  ],
+  datajud: {
+    cnj: '0000000-00.2026.8.05.0000 (fictício)',
+    sources: [
+      { name: 'DataJud', when: 'Consultado em 05/12/2026 às 08:10', items: [
+        { date: '03/12/2026', text: 'Movimentação fictícia: juntada de laudo' },
+        { date: '01/12/2026', text: 'Movimentação fictícia: recebimento dos autos' },
+      ] },
+      { name: 'DJEN', when: 'Consultado em 05/12/2026 às 08:10', items: [] },
+    ],
   },
-  newProfile: () => openDialog('Novo perfil', '<label class="field">Nome do perfil<input type="text" name="name" required maxlength="80"></label><label class="field">Perfil-base<select name="base"><option>Servidor</option><option>Chefia</option></select><small>O sigilo segue o perfil-base.</small></label>', 'Criar perfil', (data) => {
-    const name = data.get('name').trim();
-    if (!name || Object.hasOwn(state.granted, name)) { toast('Já existe um perfil com esse nome.'); return; }
-    state.granted[name] = [...state.granted[data.get('base')]]; state.profile = name; toast('Perfil criado.');
-  }, { side: true }),
-  saveProfile: () => toast('Permissões salvas e auditadas.'),
-  consult: () => { state.court = 'running'; toast('Consulta enviada para segundo plano.'); },
 };
 
-const views = { spaces, hierarchy, templates, profiles, court };
-const route = () => Object.hasOwn(views, location.hash.slice(1)) ? location.hash.slice(1) : 'spaces';
-function render() {
-  const view = route();
-  $('#main').innerHTML = views[view]();
-  document.querySelectorAll('nav a').forEach((a) => { if (a.hash === `#${view}`) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
-}
+const pages = {
+  spaces() {
+    const rows = DATA.spaces.map((s) => `
+      <tr>
+        <td><div class="row-title">${esc(s.name)}</div><div class="small muted">Código ${esc(s.code)}</div></td>
+        <td>${tag(s.status)}</td>
+        <td class="num">${s.flows} fluxo(s)</td>
+        <td class="num">${s.types} tipo(s)</td>
+        <td class="num">Versão ${s.version}</td>
+        <td class="r"><button class="linkish" data-act="open">Abrir</button></td>
+      </tr>`).join('');
+    const steps = DATA.stages.map((s) => `
+      <li><span class="n">${s.n}</span><div><div class="row-title">${esc(s.name)}</div><small>${esc(s.desc)}</small></div><span class="small muted">Etapa</span></li>`).join('');
+    return `
+      <div class="page-head">
+        <div>
+          <div class="crumb">Configuração · Espaços</div>
+          <h1>Espaços e etapas</h1>
+          <p>Cada espaço reúne tipos de item, campos e um fluxo de etapas. Mudanças criam uma nova versão, e os itens em andamento permanecem na versão em que nasceram.</p>
+        </div>
+        <div class="actions">
+          <button class="btn" data-act="history">Ver histórico</button>
+          <button class="btn primary" data-act="new">Novo espaço</button>
+        </div>
+      </div>
+      <div class="stat-row">
+        <div class="stat"><span class="small muted">Espaços ativos</span><b class="num">1</b></div>
+        <div class="stat"><span class="small muted">Em rascunho</span><b class="num">1</b></div>
+        <div class="stat"><span class="small muted">Arquivados</span><b class="num">1</b></div>
+        <div class="stat"><span class="small muted">Itens em andamento</span><b class="num">12</b></div>
+      </div>
+      <div class="card">
+        <div class="card-head">
+          <h2>Espaços da unidade</h2>
+          <div class="toolbar"><input type="text" placeholder="Buscar espaço" aria-label="Buscar espaço"></div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Espaço</th><th>Situação</th><th>Fluxos</th><th>Tipos</th><th>Versão</th><th class="r"><span class="hidden">Ações</span></th></tr></thead>
+            <tbody>${rows}</tbody>
+          </table>
+        </div>
+      </div>
+      <div class="split">
+        <div class="card">
+          <div class="card-head">
+            <div><h2>Fluxo do espaço Expedições</h2><small>Etapas na ordem em que acontecem</small></div>
+            <span class="tag info">Versão 2 publicada</span>
+          </div>
+          <div class="card-body"><ol class="steps">${steps}</ol></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>Publicar alterações</h2></div>
+          <div class="card-body stack">
+            <p class="small">Há três alterações pendentes desde a versão 2: um campo novo, uma etapa renomeada e a troca de ordem de duas etapas.</p>
+            <button class="btn primary" data-act="publish">Publicar versão 3</button>
+            <button class="btn ghost" data-act="discard">Descartar rascunho</button>
+          </div>
+        </div>
+      </div>`;
+  },
 
-$('#main').addEventListener('click', (event) => {
-  const el = event.target.closest('[data-do], [data-set]');
-  if (!el || el.disabled) return;
-  if (el.dataset.set) state[el.dataset.set] = el.dataset.value; else actions[el.dataset.do](el);
-  render();
-});
-$('#main').addEventListener('change', (event) => {
-  const { permission, contain, rule } = event.target.dataset;
-  const toggle = (list, value) => event.target.checked ? [...list, value] : list.filter((item) => item !== value);
-  if (permission !== undefined) state.granted[state.profile] = toggle(state.granted[state.profile], Number(permission));
-  if (contain) state.contains = toggle(state.contains, contain);
-  if (rule) state.rules[rule] = Number(event.target.value);
-  if (event.target.dataset.choose) { state[event.target.dataset.choose] = event.target.value; render(); }
-  if (event.target.dataset.days) {
-    const days = Number(event.target.value);
-    // An invalid deadline is never stored, so it cannot reach a published version.
-    if (Number.isInteger(days) && days >= 1) latest(selected()).tasks[event.target.dataset.days][1] = days;
-    else toast('O prazo precisa ser um número inteiro de 1 dia ou mais.');
-    render();
+  hierarchy() {
+    const nodes = DATA.hierarchy.map((h) => `
+      <li>
+        <div class="row">
+          <div>
+            <div class="row-title">${esc(h.type)}</div>
+            <div class="kids">${h.contains.length ? 'Pode conter: ' + h.contains.map(esc).join(', ') : 'Não pode conter subitens'}</div>
+          </div>
+          <div class="toolbar">
+            <span class="tag ${h.open ? 'warn' : 'ok'}">${h.open} aberto(s)</span>
+            <button class="btn" data-act="edit">Editar</button>
+          </div>
+        </div>
+        <div class="rule">${esc(h.rule)}</div>
+      </li>`).join('');
+    return `
+      <div class="page-head">
+        <div>
+          <div class="crumb">Configuração · Espaço Expedições</div>
+          <h1>Hierarquia de itens</h1>
+          <p>Define quais tipos de item podem conter subitens. A alteração vale apenas para itens novos; os já existentes mantêm a estrutura em que foram criados.</p>
+        </div>
+        <div class="actions"><button class="btn primary" data-act="save">Salvar alterações</button></div>
+      </div>
+      <div class="split">
+        <div class="card">
+          <div class="card-head"><h2>Tipos e subitens</h2><span class="tag">Expedição › Tarefa › Subtarefa</span></div>
+          <div class="card-body"><ul class="tree">${nodes}</ul></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>Regras de propagação</h2></div>
+          <div class="card-body stack">
+            <div class="field"><span>Prazo da expedição</span><p class="small">Herda o prazo mais próximo entre as tarefas abertas.</p></div>
+            <div class="field"><span>Conclusão</span><p class="small">Não conclui enquanto houver subitens abertos.</p></div>
+            <div class="field"><span>Mudança de hierarquia</span><p class="small">Vale apenas para itens criados depois da alteração.</p></div>
+            <span class="tag violet">Regras propostas, a confirmar</span>
+          </div>
+        </div>
+      </div>`;
+  },
+
+  templates() {
+    const rows = DATA.templates.map((t) => `
+      <tr>
+        <td><div class="row-title">${esc(t.name)}</div><div class="small muted">${t.tasks} tarefas · atualizado em ${t.updated}</div></td>
+        <td>${tag(t.status)}</td>
+        <td class="num">Versão ${t.v}</td>
+        <td class="r">
+          <div class="actions" style="justify-content:flex-end">
+            <button class="linkish" data-act="open">Abrir</button>
+            ${t.status === 'arquivado'
+              ? `<button class="linkish danger" data-act="delete">Excluir</button>`
+              : `<button class="linkish" data-act="archive">Arquivar</button>`}
+          </div>
+        </td>
+      </tr>`).join('');
+    const versions = DATA.versions.map((v) => `
+      <li>
+        <div class="v num">v${v.n}</div>
+        <div>
+          <div>${esc(v.note)}</div>
+          <small>${esc(v.when)} · ${esc(v.who)}</small>
+          ${v.diff.length ? `<ul class="diff">${v.diff.map(([k, label, text]) => `<li class="${k}"><b>${esc(label)}</b><span>${esc(text)}</span></li>`).join('')}</ul>` : ''}
+        </div>
+        <div>${tag(v.state)}</div>
+      </li>`).join('');
+    return `
+      <div class="page-head">
+        <div>
+          <div class="crumb">Configuração · Espaço Expedições</div>
+          <h1>Modelos de expedição</h1>
+          <p>Modelos são versionados. Uma versão publicada não pode ser editada: qualquer correção cria uma nova versão. Arquivar preserva o histórico, e a exclusão definitiva exige confirmação.</p>
+        </div>
+        <div class="actions"><button class="btn primary" data-act="new">Novo modelo</button></div>
+      </div>
+      <div class="stack">
+        <div class="card">
+          <div class="card-head">
+            <h2>Modelos</h2>
+            <div class="seg" role="group" aria-label="Filtrar situação">
+              <button aria-pressed="true">Todos</button>
+              <button aria-pressed="false">Publicados</button>
+              <button aria-pressed="false">Arquivados</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Modelo</th><th>Situação</th><th>Versão</th><th class="r"><span class="hidden">Ações</span></th></tr></thead>
+              <tbody>${rows}</tbody>
+            </table>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>Versões</h2><small>Intimação de réu solto</small></div>
+          <div class="card-body"><ol class="versions">${versions}</ol></div>
+        </div>
+      </div>`;
+  },
+
+  roles() {
+    const head = DATA.roles.map((r) => `<th class="r">${esc(r)}</th>`).join('');
+    const label = { ok: 'permitido', part: 'parcial', no: 'negado' };
+    const dot = (v) => `<span class="dot ${v === 'no' ? 'no' : v === 'part' ? 'part' : ''}" role="img" aria-label="${label[v]}"></span>`;
+    const rows = DATA.perms.map(([name, vals]) => `
+      <tr><td class="row-title">${esc(name)}</td>${vals.map((v) => `<td class="r">${dot(v)}</td>`).join('')}</tr>`).join('');
+    return `
+      <div class="page-head">
+        <div>
+          <div class="crumb">Configuração · Acesso</div>
+          <h1>Perfis e permissões</h1>
+          <p>As permissões são aplicadas no servidor. Nenhuma delas contorna o sigilo por inclusão no item, e toda alteração de perfil fica registrada na auditoria.</p>
+        </div>
+        <div class="actions">
+          <label class="field" style="min-width:200px">
+            <span class="small muted">Ver como</span>
+            <select aria-label="Ver como">
+              <option>Administrador</option><option>Chefia</option><option>Servidor</option>
+            </select>
+          </label>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-head">
+          <h2>Matriz de permissões</h2>
+          <span class="small muted">Verde: permitido · amarelo: parcial · cinza: negado</span>
+        </div>
+        <div class="table-wrap">
+          <table class="perm">
+            <thead><tr><th>Permissão</th>${head}</tr></thead>
+            <tbody>${rows}</tbody>
+          </table>
+        </div>
+      </div>
+      <div class="split">
+        <div class="card">
+          <div class="card-head"><h2>Perfis</h2><button class="btn" data-act="new">Novo perfil</button></div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Perfil</th><th>Usuários</th><th class="r"><span class="hidden">Ações</span></th></tr></thead>
+              <tbody>
+                <tr><td class="row-title">Administrador</td><td class="num">2</td><td class="r"><button class="linkish" data-act="edit">Editar</button></td></tr>
+                <tr><td class="row-title">Chefia</td><td class="num">3</td><td class="r"><button class="linkish" data-act="edit">Editar</button></td></tr>
+                <tr><td class="row-title">Servidor</td><td class="num">14</td><td class="r"><button class="linkish" data-act="edit">Editar</button></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>Sigilo por inclusão</h2></div>
+          <div class="card-body stack">
+            <p class="small">Os graus 2 a 5 só são visíveis para quem foi incluído no item. O administrador não acessa o conteúdo, salvo inclusão temporária registrada.</p>
+            <span class="tag bad">Nenhum perfil contorna a inclusão</span>
+          </div>
+        </div>
+      </div>`;
+  },
+
+  datajud() {
+    const sources = DATA.datajud.sources.map((s) => {
+      const body = s.items.length
+        ? `<ul class="pub">${s.items.map((i) => `<li><span class="small muted num">${esc(i.date)}</span><span>${esc(i.text)}</span></li>`).join('')}</ul>`
+        : `<div class="query-state"><span class="tag">Sem resultado</span><p class="small">A consulta não retornou publicações. Isso não significa que não exista publicação, apenas que nada foi encontrado nesta fonte.</p></div>`;
+      return `
+        <div class="card">
+          <div class="card-head">
+            <div><h2>${esc(s.name)}</h2><small>${esc(s.when)}</small></div>
+            <button class="btn" data-act="requery">Consultar novamente</button>
+          </div>
+          <div class="card-body">${body}</div>
+        </div>`;
+    }).join('');
+    return `
+      <div class="page-head">
+        <div>
+          <div class="crumb">Consultas</div>
+          <h1>DataJud e DJEN</h1>
+          <p>As consultas rodam em segundo plano e não alteram tarefas nem dados digitados. Cada resultado mostra fonte e data. Processos sigilosos não são consultados.</p>
+        </div>
+        <div class="actions"><span class="tag">Processo ${esc(DATA.datajud.cnj)}</span></div>
+      </div>
+      <div class="stack">
+        <div class="seg" role="group" aria-label="Estado da consulta de demonstração">
+          <button aria-pressed="true" data-state="ok">Com resultado</button>
+          <button aria-pressed="false" data-state="loading">Consultando</button>
+          <button aria-pressed="false" data-state="fail">Falha</button>
+        </div>
+        <div class="split" id="sources">${sources}</div>
+      </div>`;
+  },
+};
+
+/* Roteamento e interações */
+function go(name) {
+  document.querySelectorAll('[data-go]').forEach((a) => a.toggleAttribute('aria-current', a.dataset.go === name));
+  view.innerHTML = pages[name]();
+  window.scrollTo(0, 0);
+}
+document.querySelectorAll('[data-go]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); go(a.dataset.go); }));
+document.querySelectorAll('.nolink').forEach((a) => a.addEventListener('click', (e) => e.preventDefault()));
+
+const toast = (msg) => {
+  const t = $('#toast'); t.textContent = msg; t.classList.add('open');
+  clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('open'), 2600);
+};
+
+const DEMO_ACTIONS = {
+  publish: 'Versão 3 publicada (simulação).',
+  discard: 'Rascunho descartado (simulação).',
+  archive: 'Modelo arquivado. O histórico foi preservado (simulação).',
+  save: 'Alterações salvas (simulação). Valem apenas para itens novos.',
+  requery: 'Nova consulta solicitada em segundo plano (simulação).',
+  open: 'A tela de edição não faz parte deste protótipo.',
+  edit: 'A tela de edição não faz parte deste protótipo.',
+  new: 'A tela de criação não faz parte deste protótipo.',
+  history: 'O histórico não faz parte deste protótipo.',
+};
+
+view.addEventListener('click', (e) => {
+  const seg = e.target.closest('.seg button');
+  if (seg && seg.parentElement.getAttribute('aria-label') === 'Estado da consulta de demonstração') {
+    seg.parentElement.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b === seg)));
+    const box = $('#sources');
+    const state = seg.dataset.state;
+    if (state === 'ok') { go('datajud'); return; }
+    const tagHtml = state === 'loading'
+      ? '<span class="tag info">Consultando em segundo plano…</span>'
+      : '<span class="tag bad">Falha na consulta</span>';
+    const msg = state === 'loading'
+      ? 'Você pode continuar cadastrando. Nada será alterado até a resposta.'
+      : 'A fonte não respondeu no tempo limite. A consulta será repetida automaticamente.';
+    box.innerHTML = DATA.datajud.sources.map((s) => `
+      <div class="card"><div class="card-head"><h2>${esc(s.name)}</h2></div>
+      <div class="card-body"><div class="query-state">${tagHtml}<p class="small">${msg}</p></div></div></div>`).join('');
+    return;
   }
+  const btn = e.target.closest('[data-act]');
+  if (!btn) return;
+  const act = btn.dataset.act;
+  if (act === 'delete') { openDialog(); return; }
+  toast(DEMO_ACTIONS[act] || 'Ação simulada.');
 });
-$('#role').onchange = (event) => { state.role = event.target.value; render(); };
-window.addEventListener('hashchange', () => { state.template = null; render(); });
-render();
+
+/* Diálogo de exclusão definitiva */
+const scrim = $('#scrim'), dlgInput = $('#dlg-input'), dlgOk = $('#dlg-ok');
+function openDialog() { dlgInput.value = ''; dlgOk.disabled = true; scrim.classList.add('open'); dlgInput.focus(); }
+function closeDialog() { scrim.classList.remove('open'); }
+dlgInput.addEventListener('input', () => { dlgOk.disabled = dlgInput.value.trim() !== 'Ofício à Polícia Civil'; });
+$('#dlg-cancel').addEventListener('click', closeDialog);
+dlgOk.addEventListener('click', () => { closeDialog(); toast('Exclusão simulada. O autor e a data ficam registrados na auditoria.'); });
+scrim.addEventListener('click', (e) => { if (e.target === scrim) closeDialog(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeDialog(); });
+
+go('spaces');
 </script>
 </body>
 </html>
