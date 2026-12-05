@@ -40,10 +40,10 @@ instalar() {
   fi
   as_site "cd '$REPO' && git log --oneline -1"
 
-  echo "2/7 Dependências PHP (sem pacotes de desenvolvimento)"
-  as_site "cd '$APP' && $PHP /usr/local/bin/composer install -q --no-dev --optimize-autoloader --no-interaction"
+  # O repositório não versiona storage/; o Laravel precisa destas pastas para iniciar.
+  as_site "cd '$APP' && mkdir -p storage/app/public storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs bootstrap/cache"
 
-  echo "3/7 Banco $DB_NAME e conta $DB_USER (só em 127.0.0.1)"
+  echo "2/7 Banco $DB_NAME e conta $DB_USER (só em 127.0.0.1)"
   local env_file="$APP/.env" dbpw
   if [ -f "$env_file" ]; then
     dbpw="$(grep -m1 '^DB_PASSWORD=' "$env_file" | cut -d= -f2-)"
@@ -56,14 +56,14 @@ ALTER USER '$DB_USER'@'127.0.0.1' IDENTIFIED BY '$dbpw';
 GRANT ALL PRIVILEGES ON \`$DB_NAME\`.* TO '$DB_USER'@'127.0.0.1';"
   unset P
 
-  echo "4/7 Chave RSA do OIDC"
+  echo "3/7 Chave RSA do OIDC"
   install -d -m 700 -o "$SITE_USER" -g "$SITE_USER" "$KEY_DIR"
   if [ ! -f "$KEY_DIR/private.pem" ]; then
     as_site "umask 077 && openssl genpkey -quiet -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out '$KEY_DIR/private.pem'"
   fi
   chmod 600 "$KEY_DIR/private.pem"
 
-  echo "5/7 Arquivo .env"
+  echo "4/7 Arquivo .env"
   if [ ! -f "$env_file" ]; then
     as_site "umask 077 && cat > '$env_file'" <<ENV
 APP_NAME="Fokus Cloud DEV"
@@ -97,10 +97,13 @@ FOKUS_OIDC_REDIRECT_URI=$REDIRECT_URI
 FOKUS_OIDC_PRIVATE_KEY_PATH=$KEY_DIR/private.pem
 FOKUS_OIDC_KEY_ID=fokus-cloud-dev-2026-12
 ENV
-    artisan "key:generate --force -q"
   fi
   chmod 600 "$env_file"
   unset dbpw
+
+  echo "5/7 Dependências PHP (sem pacotes de desenvolvimento)"
+  as_site "cd '$APP' && $PHP /usr/local/bin/composer install --no-dev --optimize-autoloader --no-interaction --no-progress"
+  grep -q '^APP_KEY=base64:' "$env_file" || artisan "key:generate --force"
 
   echo "6/7 Migrações e cache de configuração"
   artisan "migrate --force"
