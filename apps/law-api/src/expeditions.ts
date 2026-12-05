@@ -860,24 +860,22 @@ export class ExpeditionService {
    * Concludes an expedition by hand (REI-541). Open tasks are closed as cancelled, with the actor,
    * the date and the reason recorded in the stage history, and the expedition is completed.
    */
-  async conclude(session: LawSession, role: LawRole, spaceId: string, workItemId: string, reason: string,
+  async conclude(session: LawSession, role: LawRole, spaceId: string, workItemId: string,
     mayConcludeExpedition: boolean): Promise<void> {
-    const text = reason.trim();
-    if (text.length < 3 || text.length > 500) throw new TypeError('A conclusion needs a justification.');
     await this.correcting(session, role, spaceId, workItemId, async (connection, item) => {
       if (item.code !== 'expedition') throw new ExpeditionItemNotFoundError();
       if (!mayConcludeExpedition) throw new ExpeditionChangeNotAllowedError();
       const children = await this.openChildren(connection, session, spaceId, item.id);
       for (const child of children) {
-        if (!await this.moveItem(connection, session, spaceId, child, 'cancelled', `Encerrada pela conclusão da expedição: ${text}`)) {
+        if (!await this.moveItem(connection, session, spaceId, child, 'cancelled', 'Encerrada pela conclusão da expedição')) {
           throw new ExpeditionInvalidStateError();
         }
         await this.audit(connection, session, `work.${child.code}.cancelled`, 'work_item', child.id,
           { fromStage: child.stage, expeditionId: item.id, reason: 'expedition_concluded' });
       }
-      if (!await this.moveItem(connection, session, spaceId, item, 'completed', text)) throw new ExpeditionInvalidStateError();
+      if (!await this.moveItem(connection, session, spaceId, item, 'completed', null)) throw new ExpeditionInvalidStateError();
       await this.audit(connection, session, 'work.expedition.completed', 'work_item', item.id,
-        { fromStage: item.stage, reason: text, closedItemIds: children.map((child) => child.id) });
+        { fromStage: item.stage, closedItemIds: children.map((child) => child.id) });
     });
   }
 
@@ -1429,10 +1427,10 @@ export function registerExpeditionRoutes(app: FastifyInstance, pool: Pool): void
         throw error;
       }
     });
-  app.post<{ Params: ItemParams; Body: LawCancellation }>('/workspaces/:spaceId/work-items/:workItemId/conclusion',
-    { schema: { params: itemParams, body: lawCancellationSchema } },
+  app.post<{ Params: ItemParams }>('/workspaces/:spaceId/work-items/:workItemId/conclusion',
+    { schema: { params: itemParams } },
     (request, reply) => correct(request, reply, (session, authorization) => service.conclude(session, authorization.role,
-      request.params.spaceId, request.params.workItemId, request.body.reason, hasLawPermission(authorization, 'work.assign'))));
+      request.params.spaceId, request.params.workItemId, hasLawPermission(authorization, 'work.assign'))));
   app.patch<{ Params: ItemParams; Body: LawWorkTaskUpdate }>('/workspaces/:spaceId/work-items/:workItemId',
     { schema: { params: itemParams, body: lawWorkTaskUpdateSchema } },
     (request, reply) => correct(request, reply, (session, authorization) => service.updateTask(session, authorization.role,
