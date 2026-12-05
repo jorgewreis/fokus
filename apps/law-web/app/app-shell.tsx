@@ -82,8 +82,8 @@ function SessionNotice({ state, onRetry }: { state: Exclude<SessionState, { stat
     return (
       <section className="route-state fs-card" role="alert">
         <h2>Entre para continuar</h2>
-        <p>Sua sessão não foi reconhecida. Se o redirecionamento não acontecer, entre novamente pelo Fokus Cloud.</p>
-        <a className="fs-btn fs-btn-primary" href="/auth/login">Entrar</a>
+        <p>Sua sessão não foi reconhecida. Entre pelo Fokus Cloud; depois do login você volta para cá.</p>
+        <a className="fs-btn fs-btn-primary" href="/auth/login" target="_top">Entrar</a>
       </section>
     );
   }

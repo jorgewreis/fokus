@@ -69,7 +69,17 @@ LAW_TOTP_ISSUER_LABEL=Fokus Vara DEV
 
 ```dotenv
 LAW_LEGACY_LOGIN_URL=https://dev.ios1vcrime.com.br/frame.php?page=fokusexpedicoes
+# Login pelo Fokus Cloud (OIDC com MFA); sem estas três, "Entrar" cai em LAW_LEGACY_LOGIN_URL.
+CLOUD_OIDC_ISSUER=https://dev.fokuscloud.com.br
+CLOUD_OIDC_CLIENT_ID=fokus-law-web
+CLOUD_OIDC_REDIRECT_URI=https://law.ios1vcrime.com.br/auth/callback
+# Depois do login, volta ao shell da Vara já com o módulo aberto no iframe.
+LAW_WEB_POST_LOGIN_URL=https://dev.ios1vcrime.com.br/home.php?abrir=fokusexpedicoes
 ```
+
+Dentro do iframe o módulo não redireciona sozinho para o login: o Cloud recusa ser emoldurado e
+os navegadores bloqueiam a navegação do topo sem clique. O botão "Entrar" abre o login em página
+inteira (`target="_top"`) e, concluído o login, `LAW_WEB_POST_LOGIN_URL` devolve o usuário à Vara.
 
 No `.env` do site DEV da Vara:
 
