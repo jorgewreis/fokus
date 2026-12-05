@@ -325,6 +325,12 @@ const DATA = {
     { n: 2, when: '02/12/2026 · 09:40', who: 'Administrador (demonstração)', note: 'Inclusão da tarefa de assinatura', state: 'arquivado', diff: [['add', 'Tarefa', 'Assinatura do magistrado']] },
     { n: 1, when: '28/11/2026 · 16:05', who: 'Administrador (demonstração)', note: 'Versão inicial', state: 'arquivado', diff: [] },
   ],
+  modelTasks: [
+    { n: 1, name: 'Expedir intimação ao réu', type: 'Tarefa', prazo: '5 dias corridos', resp: 'Servidor' },
+    { n: 2, name: 'Conferir endereço', type: 'Tarefa', prazo: '2 dias corridos', resp: 'Servidor' },
+    { n: 3, name: 'Juntar certidão do oficial', type: 'Tarefa', prazo: '10 dias corridos', resp: 'Servidor' },
+    { n: 4, name: 'Assinatura do magistrado', type: 'Assinatura', prazo: '3 dias corridos', resp: 'Chefia' },
+  ],
   roles: ['Administrador', 'Chefia', 'Servidor'],
   perms: [
     ['Ver expedições da unidade', ['ok', 'ok', 'ok']],
@@ -470,7 +476,11 @@ const pages = {
   },
 
   templates() {
-    const rows = DATA.templates.map((t) => `
+    const f = TPL.filter;
+    const shown = DATA.templates.filter((t) => f === 'todos' || (f === 'publicados' ? t.status === 'publicado' : t.status === 'arquivado'));
+    const pressed = (k) => (k === f ? 'true' : 'false');
+    const taskRows = DATA.modelTasks.map((t) => `<li><span class="n">${t.n}</span><div><div class="row-title">${esc(t.name)}</div><small>${esc(t.type)} · prazo: ${esc(t.prazo)}</small></div><span class="small muted">${esc(t.resp)}</span></li>`).join('');
+    const rows = shown.map((t) => `
       <tr>
         <td><div class="row-title">${esc(t.name)}</div><div class="small muted">${t.tasks} tarefas · atualizado em ${t.updated}</div></td>
         <td>${tag(t.status)}</td>
@@ -508,9 +518,9 @@ const pages = {
           <div class="card-head">
             <h2>Modelos</h2>
             <div class="seg" role="group" aria-label="Filtrar situação">
-              <button aria-pressed="true">Todos</button>
-              <button aria-pressed="false">Publicados</button>
-              <button aria-pressed="false">Arquivados</button>
+              <button data-filter="todos" aria-pressed="${pressed('todos')}">Todos</button>
+              <button data-filter="publicados" aria-pressed="${pressed('publicados')}">Publicados</button>
+              <button data-filter="arquivados" aria-pressed="${pressed('arquivados')}">Arquivados</button>
             </div>
           </div>
           <div class="table-wrap">
@@ -523,6 +533,10 @@ const pages = {
         <div class="card">
           <div class="card-head"><h2>Versões</h2><small>Intimação de réu solto</small></div>
           <div class="card-body"><ol class="versions">${versions}</ol></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>Tarefas e prazos da versão 3</h2><small>Prazos em dias corridos, a partir da data de criação da expedição</small></div>
+          <div class="card-body"><ol class="steps">${taskRows}</ol></div>
         </div>
       </div>`;
   },
@@ -624,6 +638,7 @@ const pages = {
 
 /* Roteamento e interações */
 const ROLE = { current: 'Administrador' };
+const TPL = { filter: 'todos' };
 function go(name) {
   document.querySelectorAll('[data-go]').forEach((a) => {
     if (a.dataset.go === name) a.setAttribute('aria-current', 'page');
@@ -660,6 +675,8 @@ const DEMO_ACTIONS = {
 };
 
 view.addEventListener('click', (e) => {
+  const filterBtn = e.target.closest('button[data-filter]');
+  if (filterBtn) { TPL.filter = filterBtn.dataset.filter; go('templates'); return; }
   const seg = e.target.closest('.seg button');
   if (seg && seg.parentElement.getAttribute('aria-label') === 'Estado da consulta de demonstração') {
     seg.parentElement.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b === seg)));
