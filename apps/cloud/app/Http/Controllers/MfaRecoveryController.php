@@ -81,6 +81,10 @@ class MfaRecoveryController extends Controller
         /** @var User $admin */
         $admin = $request->user();
 
+        // Uma sessão de suporte personifica o cliente pelo guard web; ela não pode aprovar
+        // em nome da empresa. A aprovação pela plataforma usa a identidade interna e não é afetada.
+        abort_if($request->session()->has('support_session_id'), 403, 'Ação indisponível durante acesso de suporte.');
+
         $outcome = $this->decide($request, $recovery, function (object $pedido) use ($admin): ?string {
             abort_if($pedido->user_id === $admin->id, 403, 'Não é permitido aprovar o próprio pedido.');
             abort_unless($this->isCompanyAdmin((string) $admin->id, (string) $pedido->company_id), 403,
@@ -111,10 +115,6 @@ class MfaRecoveryController extends Controller
      */
     private function decide(Request $request, int $recovery, \Closure $authorize, array $decidedBy, string $origin, ?string $platformAdminId = null): string
     {
-        // Uma sessão de suporte personifica o cliente pelo guard web; ela não pode decidir
-        // sobre o segundo fator de outro usuário, nem em nome da empresa, nem da plataforma.
-        abort_if($request->session()->has('support_session_id'), 403, 'Ação indisponível durante acesso de suporte.');
-
         $pedido = DB::table('oidc_mfa_recovery_requests')->where('id', $recovery)->first();
         abort_unless($pedido && $pedido->status === 'pending', 404);
 

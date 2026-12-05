@@ -80,18 +80,4 @@ class MfaRecoveryPlatformTest extends TestCase
         $this->assertNull($requester->oidc_totp_secret);
         $this->assertDatabaseHas('platform_audit_events', ['action' => 'customer.mfa_recovery_approved', 'platform_admin_id' => $admin->id]);
     }
-
-    public function test_platform_approval_is_refused_during_a_support_session(): void
-    {
-        [$requester, $requestId] = $this->requesterWithPendingRecovery();
-        $admin = $this->platformAdmin();
-
-        $this->actingAs($admin, 'platform')
-            ->withSession(['support_session_id' => 'sup_sintetico'])
-            ->postJson("/api/backoffice/mfa-recuperacao/{$requestId}/aprovar");
-
-        $this->assertDatabaseHas('oidc_mfa_recovery_requests', ['id' => $requestId, 'status' => 'pending']);
-        $requester->refresh();
-        $this->assertNotNull($requester->oidc_totp_enabled_at);
-    }
 }
