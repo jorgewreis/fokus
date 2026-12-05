@@ -1,0 +1,709 @@
+export interface HealthResponse {
+  status: 'ok';
+  service: 'law-api';
+}
+
+export declare const healthResponseSchema: {
+  type: 'object';
+  additionalProperties: false;
+  required: readonly ['status', 'service'];
+  properties: {
+    status: { type: 'string'; const: 'ok' };
+    service: { type: 'string'; const: 'law-api' };
+  };
+};
+
+export type WorkItemConfidentialityLevel = 0 | 1 | 2 | 3 | 4 | 5;
+export type WorkItemFieldType = 'text' | 'integer' | 'decimal' | 'date' | 'boolean' | 'single_select' | 'multi_select';
+export type WorkflowStageCategory = 'open' | 'active' | 'completed' | 'cancelled';
+export type TaskAssignmentMode = 'manual' | 'rule' | 'lottery' | 'self_claim';
+export type ExpeditionPriority = 'low' | 'medium' | 'high' | 'urgent' | 'critical';
+
+export declare const EXPEDITION_PRIORITIES: readonly ExpeditionPriority[];
+export declare const lawExpeditionRegistrationSchema: Record<string, unknown>;
+export declare const lawExpeditionSchema: Record<string, unknown>;
+export declare const lawExpeditionTemplateRegistrationSchema: Record<string, unknown>;
+export declare const lawExpeditionTemplateSchema: Record<string, unknown>;
+export declare const lawStandaloneTaskRegistrationSchema: Record<string, unknown>;
+
+export interface LawExpeditionRegistration {
+  processCnj: string;
+  origin: string;
+  priority: ExpeditionPriority;
+  determinationTitle: string;
+  /** Without an assignee, the task type's rule indicates one, pending the lead's confirmation. */
+  tasks: readonly { title: string; assigneeSubject?: string; allocation?: LawAllocationCreationMode; dueAt: string }[];
+}
+
+export interface LawExpedition {
+  id: string;
+  spaceId: string;
+  processId: string;
+  origin: string;
+  priority: ExpeditionPriority;
+  stage: string;
+  confidentialityLevel: WorkItemConfidentialityLevel;
+  createdAt: string;
+  determination: { id: string; title: string; stage: string };
+  tasks: readonly { id: string; title: string; type: string; stage: string; assigneeSubject: string | null; dueAt: string }[];
+}
+
+export interface LawExpeditionTemplateTaskInput { title: string; dueInDays: number }
+export interface LawExpeditionTemplateRegistration { name: string; tasks: readonly LawExpeditionTemplateTaskInput[] }
+export interface LawExpeditionTemplate {
+  id: string;
+  name: string;
+  status: 'active' | 'archived';
+  currentVersion: number;
+  versions: readonly {
+    number: number;
+    publishedAt: string;
+    tasks: readonly (LawExpeditionTemplateTaskInput & { position: number })[];
+  }[];
+}
+export interface LawStandaloneTaskRegistration {
+  processCnj: string;
+  title: string;
+  assigneeSubject?: string;
+  allocation?: LawAllocationCreationMode;
+  /** Exactly one of dueAt and dueInDays. Days are calendar days counted from the creation. */
+  dueAt?: string;
+  dueInDays?: number;
+  /** Initial stage; pending when absent. A finished stage is refused. */
+  stage?: string;
+  taskTypeId?: string;
+}
+
+export type LawLegalPriorityCode =
+  | 'child_or_adolescent' | 'person_with_disability' | 'elderly' | 'detained_defendant' | 'domestic_violence';
+
+export interface LawProcessLegalPriority {
+  code: LawLegalPriorityCode;
+  weight: number;
+}
+
+export interface LawProcess {
+  organizationId: string;
+  unitId: string;
+  id: string;
+  cnj: string;
+  defendantName: string;
+  confidentialityLevel: WorkItemConfidentialityLevel;
+  className: string | null;
+  subjects: string[];
+  legalPriorities: LawProcessLegalPriority[];
+  createdAt: string;
+}
+
+export interface LawProcessRegistration {
+  cnj: string;
+  defendantName: string;
+  confidentialityLevel: WorkItemConfidentialityLevel;
+  className?: string | null;
+  subjects?: string[];
+  legalPriorities?: LawLegalPriorityCode[];
+}
+
+export interface LawTaskType {
+  organizationId: string;
+  unitId: string;
+  spaceId: string;
+  id: string;
+  code: string;
+  name: string;
+  workflowId: string;
+  defaultAssignmentMode: TaskAssignmentMode;
+  /** Used by the rule allocation mode. Null when none is defined or the person is no longer active. */
+  defaultAssigneeSubject: string | null;
+}
+
+export interface InitialTaskCatalogPreset {
+  readonly version: 1;
+  readonly workflow: {
+    readonly code: string;
+    readonly name: string;
+    readonly stages: readonly {
+      readonly code: string;
+      readonly name: string;
+      readonly category: WorkflowStageCategory;
+      readonly terminal: boolean;
+    }[];
+    readonly transitions: readonly {
+      readonly code: string;
+      readonly fromStageCode: string;
+      readonly toStageCode: string;
+      readonly name: string;
+    }[];
+  };
+  readonly types: readonly {
+    readonly code: string;
+    readonly name: string;
+    readonly workflowCode: string;
+    readonly defaultAssignmentMode: TaskAssignmentMode;
+  }[];
+}
+
+export interface WorkItemAssignee {
+  issuer: string;
+  subject: string;
+}
+
+export interface LawWorkSpace {
+  organizationId: string;
+  unitId: string;
+  id: string;
+  code: string;
+  name: string;
+  status: 'active' | 'archived';
+}
+
+export interface LawWorkflowStage {
+  organizationId: string;
+  unitId: string;
+  spaceId: string;
+  workflowId: string;
+  id: string;
+  code: string;
+  name: string;
+  category: WorkflowStageCategory;
+  position: number;
+  terminal: boolean;
+}
+
+export interface LawWorkItemType {
+  organizationId: string;
+  unitId: string;
+  spaceId: string;
+  id: string;
+  workflowId: string;
+  code: string;
+  name: string;
+  requiresAssignee: boolean;
+  requiresDueDate: boolean;
+  defaultAssignmentMode: TaskAssignmentMode;
+  completionPolicy: 'manual' | 'all_children_of_type_terminal';
+  completionChildTypeId: string | null;
+}
+
+export interface LawWorkItemHierarchyRule {
+  organizationId: string;
+  unitId: string;
+  spaceId: string;
+  id: string;
+  parentTypeId: string;
+  childTypeId: string;
+  relationshipCode: string;
+  minChildren: number;
+  maxChildren: number | null;
+}
+
+export interface LawCustomFieldDefinition {
+  organizationId: string;
+  unitId: string;
+  spaceId: string;
+  id: string;
+  code: string;
+  name: string;
+  fieldType: WorkItemFieldType;
+  required: boolean;
+  definition: JsonValue;
+}
+
+export interface LawWorkBoard {
+  organizationId: string;
+  unitId: string;
+  spaceId: string;
+  id: string;
+  code: string;
+  name: string;
+  kind: 'kanban' | 'list' | 'backlog';
+  filterDefinition: JsonValue;
+}
+
+export type JsonValue = string | number | boolean | null | readonly JsonValue[] | { readonly [key: string]: JsonValue };
+
+/** Public API representation of a tenant and unit scoped work item. */
+export interface LawWorkItem {
+  organizationId: string;
+  unitId: string;
+  spaceId: string;
+  id: string;
+  typeId: string;
+  typeCode: string;
+  workflowId: string;
+  stageId: string;
+  parentId?: string | null;
+  title: string;
+  confidentialityLevel: WorkItemConfidentialityLevel;
+  assignee: WorkItemAssignee | null;
+  dueAt: string | null;
+  customFieldValues?: readonly LawWorkItemCustomFieldValue[];
+}
+
+/** Task-specific contract enforces the required assignee and deadline. */
+export interface LawTaskWorkItem extends Omit<LawWorkItem, 'assignee' | 'dueAt' | 'typeCode'> {
+  typeCode: 'task';
+  assignee: WorkItemAssignee;
+  dueAt: string;
+}
+
+export interface LawWorkItemCustomFieldValue {
+  fieldId: string;
+  fieldType: WorkItemFieldType;
+  value: string | number | boolean | readonly string[];
+}
+
+export interface ExpeditionWorkspacePreset {
+  readonly code: 'gestao-expedicoes';
+  readonly name: string;
+  readonly version: number;
+  readonly workflow: {
+    readonly code: string;
+    readonly name: string;
+    readonly stages: readonly {
+      readonly code: string;
+      readonly name: string;
+      readonly category: WorkflowStageCategory;
+      readonly terminal: boolean;
+    }[];
+    readonly transitions: readonly {
+      readonly code: string;
+      readonly fromStageCode: string;
+      readonly toStageCode: string;
+      readonly name: string;
+    }[];
+  };
+  readonly itemTypes: readonly {
+    readonly code: string;
+    readonly name: string;
+    readonly workflowCode: string;
+    readonly requiresAssignee: boolean;
+    readonly requiresDueDate: boolean;
+    readonly defaultAssignmentMode: TaskAssignmentMode;
+    readonly completionPolicy: 'manual' | 'all_children_of_type_terminal';
+    readonly completionChildTypeCode?: string;
+  }[];
+  readonly hierarchy: readonly {
+    readonly parentTypeCode: string;
+    readonly childTypeCode: string;
+    readonly relationshipCode: string;
+    readonly minChildren: number;
+    readonly maxChildren: number | null;
+  }[];
+  readonly boards: readonly {
+    readonly code: string;
+    readonly name: string;
+    readonly kind: 'kanban' | 'backlog';
+    readonly columns?: readonly string[];
+  }[];
+  readonly customFields: readonly never[];
+}
+
+export declare const WORK_ITEM_CONFIDENTIALITY_LEVELS: readonly WorkItemConfidentialityLevel[];
+export declare const WORK_ITEM_FIELD_TYPES: readonly WorkItemFieldType[];
+export declare const WORKFLOW_STAGE_CATEGORIES: readonly WorkflowStageCategory[];
+export declare const lawWorkItemSchema: {
+  type: 'object';
+  additionalProperties: false;
+  required: readonly string[];
+  properties: Record<string, unknown>;
+};
+export declare const lawWorkItemCustomFieldValueSchema: { oneOf: readonly Record<string, unknown>[] };
+export declare const lawTaskWorkItemSchema: {
+  type: 'object';
+  additionalProperties: false;
+  required: readonly string[];
+  properties: Record<string, unknown>;
+};
+export declare function isWorkItemConfidentialityLevel(value: unknown): value is WorkItemConfidentialityLevel;
+export declare function isLawWorkItem(value: unknown): value is LawWorkItem;
+export declare function isLawTaskWorkItem(value: unknown): value is LawTaskWorkItem;
+export declare function isWorkItemCustomFieldValue(value: unknown): value is LawWorkItemCustomFieldValue;
+export declare const expeditionWorkspacePreset: ExpeditionWorkspacePreset;
+
+export declare const LAW_PROCESS_CONFIDENTIALITY_LEVELS: readonly WorkItemConfidentialityLevel[];
+export declare const LAW_LEGAL_PRIORITY_CODES: readonly LawLegalPriorityCode[];
+export declare const LAW_PROCESS_MAX_SUBJECTS: number;
+export declare const TASK_ASSIGNMENT_MODES: readonly TaskAssignmentMode[];
+export declare const lawProcessRegistrationSchema: {
+  type: 'object';
+  additionalProperties: false;
+  required: readonly ['cnj', 'defendantName', 'confidentialityLevel'];
+  properties: Record<string, unknown>;
+};
+export declare const lawProcessSchema: {
+  type: 'object';
+  additionalProperties: false;
+  required: readonly ['organizationId', 'unitId', 'id', 'cnj', 'defendantName', 'confidentialityLevel', 'className', 'subjects',
+    'legalPriorities', 'createdAt'];
+  properties: Record<string, unknown>;
+};
+export declare const lawTaskTypeDefaultAssigneeSchema: {
+  type: 'object';
+  additionalProperties: false;
+  required: readonly ['assigneeSubject'];
+  properties: Record<string, unknown>;
+};
+export declare const lawTaskTypeSchema: {
+  type: 'object';
+  additionalProperties: false;
+  required: readonly ['organizationId', 'unitId', 'spaceId', 'id', 'code', 'name', 'workflowId', 'defaultAssignmentMode',
+    'defaultAssigneeSubject'];
+  properties: Record<string, unknown>;
+};
+export declare const lawTaskCatalogSchema: {
+  type: 'object';
+  additionalProperties: false;
+  required: readonly ['workflow', 'taskTypes'];
+  properties: Record<string, unknown>;
+};
+export declare function isValidCnjNumber(value: unknown): value is string;
+export declare function isLawProcessRegistration(value: unknown): value is LawProcessRegistration;
+export declare function isLawProcess(value: unknown): value is LawProcess;
+export declare const initialTaskCatalogPreset: InitialTaskCatalogPreset;
+
+export type LawTaskListColumn = 'select' | 'cnj' | 'type' | 'title' | 'stage' | 'assignee' | 'due' | 'priorities';
+export type LawTaskDueStatus = 'overdue' | 'today' | 'upcoming' | 'closed';
+
+export interface LawTaskListQuery {
+  q?: string;
+  mine?: boolean;
+  /** Only tasks whose indicated assignee waits for confirmation. */
+  pending?: boolean;
+  due?: 'overdue' | 'today';
+  type?: string;
+  stage?: string;
+  assignee?: string;
+  priority?: ExpeditionPriority;
+  /** The unit's scoring when absent; `due` puts the nearest due date first. */
+  sort?: 'ranking' | 'due';
+  /** Calendar days in America/Bahia, both inclusive. */
+  dueFrom?: string;
+  dueTo?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface LawExpeditionListQuery {
+  q?: string;
+  mine?: boolean;
+  pending?: boolean;
+  due?: 'overdue' | 'today';
+  stage?: string;
+  priority?: ExpeditionPriority;
+  /** `attention` when absent: overdue first, then waiting for confirmation, then the nearest due date. */
+  sort?: 'attention' | 'due' | 'created';
+  page?: number;
+  pageSize?: number;
+}
+
+export interface LawExpeditionListRow {
+  id: string;
+  cnj: string;
+  /** Title of the determination. */
+  title: string;
+  origin: string;
+  priority: ExpeditionPriority;
+  stage: { code: string; name: string; category: WorkflowStageCategory };
+  /** Tasks that were not cancelled. */
+  tasks: number;
+  completed: number;
+  overdue: number;
+  dueToday: number;
+  pendingConfirmation: number;
+  progress: number;
+  /** Earliest due date among the open tasks. */
+  nextDueAt: string | null;
+  createdAt: string;
+  confidentialityLevel: WorkItemConfidentialityLevel;
+}
+
+export interface LawExpeditionList {
+  items: readonly LawExpeditionListRow[];
+  total: number;
+  visibleTotal: number;
+  page: number;
+  pageSize: number;
+  /** Visible expeditions in each situation, regardless of filters. */
+  quickCounts: { mine: number; overdue: number; dueToday: number; pendingConfirmation: number };
+}
+
+export interface LawTaskListRow {
+  id: string;
+  /** Null for standalone tasks. */
+  expeditionId: string | null;
+  cnj: string;
+  title: string;
+  type: { code: string; name: string };
+  stage: { code: string; name: string; category: WorkflowStageCategory };
+  /** Stages this task can move to from the current one. */
+  nextStages: readonly { code: string; name: string }[];
+  assignee: { subject: string; displayName: string | null } | null;
+  /** Open task whose assignee was indicated by a rule and not yet confirmed. */
+  assignmentPending: boolean;
+  dueAt: string | null;
+  dueStatus: LawTaskDueStatus;
+  /** Calendar days in America/Bahia until the due date; negative when past. */
+  daysUntilDue: number | null;
+  priority: ExpeditionPriority;
+  legalPriorities: readonly LawLegalPriorityCode[];
+  confidentialityLevel: WorkItemConfidentialityLevel;
+  updatedAt: string;
+  ranking: LawTaskRanking;
+}
+
+export type LawTaskRankingCriterionCode =
+  | 'overdue' | 'due_today' | 'upcoming' | 'legal_priorities' | 'task_priority' | 'expedition_priority' | 'age';
+
+export interface LawTaskRankingCriterion {
+  code: LawTaskRankingCriterionCode;
+  points: number;
+  /** Calendar days overdue, or since the task was created. */
+  days?: number;
+  /** Priority behind the task or expedition criterion. */
+  level?: ExpeditionPriority;
+  /** Sum of the legal priority weights before the ceiling, present with the ceiling itself. */
+  uncappedPoints?: number;
+  cap?: number;
+}
+
+export interface LawTaskRanking {
+  /** Sum of the criteria points. Closed tasks score zero. */
+  score: number;
+  /** Only criteria that added or were limited to points. */
+  criteria: readonly LawTaskRankingCriterion[];
+}
+
+export interface LawTaskOrderingWeights {
+  overdue: number;
+  overduePerDay: number;
+  overdueDaysCap: number;
+  dueToday: number;
+  upcoming: number;
+  taskPriority: Record<ExpeditionPriority, number>;
+  expeditionPriority: Record<ExpeditionPriority, number>;
+  agePerDay: number;
+  ageDaysCap: number;
+  /** Ceiling of the summed legal priority weights of a process. */
+  legalPriorityCap: number;
+  legalPriorities: Record<LawLegalPriorityCode, number>;
+}
+
+export interface LawTaskListGroup {
+  /** Null for the group of standalone tasks. */
+  expeditionId: string | null;
+  title: string | null;
+  createdAt: string | null;
+  /** Tasks of the group that match the current filters and are visible to the user. */
+  total: number;
+  overdue: number;
+  dueToday: number;
+  /** Completed share of the visible, non-cancelled tasks of the group, regardless of filters. */
+  progress: number;
+}
+
+export interface LawTaskList {
+  items: readonly LawTaskListRow[];
+  /** Groups of the rows on this page, in display order. */
+  groups: readonly LawTaskListGroup[];
+  total: number;
+  /** Visible tasks of the workspace, regardless of filters. */
+  visibleTotal: number;
+  page: number;
+  pageSize: number;
+  /** Open visible tasks behind each shortcut, regardless of filters. */
+  quickCounts: { mine: number; overdue: number; dueToday: number; pendingConfirmation: number };
+}
+
+export interface LawWorkSpaceSummary { id: string; code: string; name: string }
+export interface LawUnitMember { subject: string; displayName: string | null; role: 'administrator' | 'lead' | 'server' }
+
+export interface LawTaskListPreferences {
+  columns: readonly { id: LawTaskListColumn; visible: boolean }[];
+  density: 'compact' | 'comfortable';
+  theme: 'light' | 'dark';
+}
+
+export declare const LAW_TASK_LIST_COLUMNS: readonly LawTaskListColumn[];
+export declare const LAW_TASK_LIST_ESSENTIAL_COLUMNS: readonly LawTaskListColumn[];
+export declare const LAW_TASK_LIST_DEFAULT_PAGE_SIZE: number;
+export declare const lawTaskListQuerySchema: Record<string, unknown>;
+export declare const lawTaskListPreferencesSchema: Record<string, unknown>;
+export declare function defaultLawTaskListPreferences(): LawTaskListPreferences;
+export declare function isLawTaskListPreferences(value: unknown): value is LawTaskListPreferences;
+
+export declare const LAW_ORDERING_WEIGHT_MAX: number;
+export declare const lawTaskOrderingWeightsSchema: Record<string, unknown>;
+export declare function defaultLawTaskOrderingWeights(): LawTaskOrderingWeights;
+
+export type LawAllocationRoleCode = 'lead' | 'server';
+export type LawAllocationCriterion = 'user' | 'role';
+
+export interface LawAllocationRuleInput {
+  taskTypeId: string;
+  criterion: LawAllocationCriterion;
+  assigneeSubject?: string;
+  role?: LawAllocationRoleCode;
+}
+
+export interface LawAllocationRule {
+  id: string;
+  taskType: { id: string; name: string };
+  criterion: LawAllocationCriterion;
+  assignee: { subject: string; displayName: string | null } | null;
+  role: LawAllocationRoleCode | null;
+  active: boolean;
+  updatedAt: string;
+}
+
+export interface LawAllocationRuleList {
+  taskTypes: readonly { id: string; name: string }[];
+  rules: readonly LawAllocationRule[];
+}
+
+export type LawAllocationRuleChangeAction = 'created' | 'updated' | 'activated' | 'deactivated';
+
+export interface LawAllocationRuleChange {
+  action: LawAllocationRuleChangeAction;
+  actor: { subject: string; displayName: string | null };
+  occurredAt: string;
+  rule: { criterion: LawAllocationCriterion; assigneeSubject: string | null; role: LawAllocationRoleCode | null; active: boolean };
+}
+
+export declare const LAW_ALLOCATION_ROLE_CODES: readonly LawAllocationRoleCode[];
+export declare const lawAllocationRuleInputSchema: Record<string, unknown>;
+
+/** Ways to allocate a task without naming a person: self_claim leaves it for whoever executes it. */
+export type LawAllocationCreationMode = 'rule' | 'lottery' | 'self_claim';
+/** 'open' releases an indication still waiting for confirmation, leaving the task unheld. */
+export type LawAllocationMode = LawAllocationCreationMode | 'open';
+export type LawAllocationOrigin = 'manual' | 'rule' | 'lottery' | 'self_claim';
+export interface LawAllocationDraw {
+  seed: string;
+  candidates: readonly { subject: string; openTasks: number }[];
+}
+export interface LawAllocationResult {
+  assigneeSubject: string | null;
+  origin: LawAllocationOrigin | null;
+  pending: boolean;
+}
+export declare const lawAllocationRequestSchema: Readonly<Record<string, unknown>>;
+
+export interface LawExpeditionFromTemplate {
+  processCnj: string;
+  origin: string;
+  priority: ExpeditionPriority;
+  determinationTitle: string;
+  templateId: string;
+  /** The version shown to whoever creates; refused when a newer one was published meanwhile. */
+  templateVersion?: number;
+  startAt: string;
+  /** One entry per template task, adjusting its days only for this expedition. */
+  dueInDays?: readonly number[];
+  /** One entry per template task; null leaves the task to its allocation mode. */
+  assigneeSubjects: readonly (string | null)[];
+  allocationModes?: readonly (LawAllocationCreationMode | null)[];
+}
+
+export type LawAllocationTrailMode = LawAllocationOrigin | 'open' | 'confirmation';
+export interface LawAuditPerson { subject: string; displayName: string | null }
+export interface LawAllocationTrailEntry {
+  occurredAt: string;
+  actor: LawAuditPerson;
+  mode: LawAllocationTrailMode;
+  assignee: LawAuditPerson | null;
+  draw: null | { seed: string; candidates: readonly (LawAuditPerson & { openTasks: number })[] };
+}
+export interface LawAuditRecord {
+  id: string;
+  kind: 'expedition' | 'task';
+  title: string;
+  cnj: string;
+  createdAt: string;
+  /** The template version the record was created from. */
+  template: null | { id: string; name: string; version: number };
+  /** The template version it follows today, when a migration changed it. */
+  migratedTemplate: null | { id: string; name: string; version: number };
+}
+export interface LawAuditRecordDetail extends LawAuditRecord {
+  templateVersion: null | { number: number; publishedAt: string; tasks: readonly { position: number; title: string; dueInDays: number }[] };
+  tasks: readonly {
+    id: string; title: string; stage: string; assignee: LawAuditPerson | null;
+    trail: readonly LawAllocationTrailEntry[];
+  }[];
+}
+
+export interface LawExpeditionTaskAddition {
+  title: string;
+  /** Calendar days counted from the addition. */
+  dueInDays: number;
+  assigneeSubject?: string;
+  allocation?: LawAllocationCreationMode;
+}
+export declare const lawExpeditionTaskAdditionSchema: Readonly<Record<string, unknown>>;
+export declare const LAW_SIGNATURE_STAGE: 'awaiting_signature';
+export declare const lawSignatureChoiceSchema: Readonly<Record<string, unknown>>;
+export declare const lawSignatureSettingsSchema: Readonly<Record<string, unknown>>;
+export interface LawSignatureChoice { signerSubject?: string; systemName?: string }
+export interface LawSignatureSettings { signerSubject: string | null; systemName: string | null }
+export interface LawSignatureSettingsView extends LawSignatureSettings {
+  signers: { subject: string; displayName: string | null }[];
+}
+export interface LawPendingSignature {
+  id: string;
+  workItemId: string;
+  title: string;
+  expeditionTitle: string | null;
+  cnj: string;
+  confidentialityLevel: 0 | 1 | 2 | 3 | 4 | 5;
+  systemName: string;
+  requestedBy: string | null;
+  requestedAt: string;
+  dueAt: string | null;
+}
+export declare const LAW_NEAR_DUE_DAYS: 3;
+export type LawNotificationType = 'signature' | 'overdue' | 'due_soon' | 'confirmation' | 'assignment';
+export declare const LAW_NOTIFICATION_TYPES: readonly LawNotificationType[];
+export declare const lawNotificationReadSchema: Readonly<Record<string, unknown>>;
+export interface LawNotification {
+  key: string;
+  type: LawNotificationType;
+  workItemId: string;
+  title: string;
+  cnj: string;
+  confidentialityLevel: 0 | 1 | 2 | 3 | 4 | 5;
+  dueAt: string | null;
+  daysUntilDue: number | null;
+  read: boolean;
+}
+export interface LawNotificationList { items: LawNotification[]; unread: number }
+export interface LawMessagePreview {
+  /** Always false while no messenger or e-mail provider is configured. */
+  sendingEnabled: false;
+  email: { subject: string; body: string } | null;
+  messages: { key: string; text: string }[];
+}
+export type LawCourtSourceCode = 'datajud' | 'djen';
+export interface LawCourtEntry { date: string | null; title: string }
+export interface LawCourtConsultation {
+  source: LawCourtSourceCode;
+  status: 'pending' | 'running' | 'done' | 'failed';
+  /** When the entries shown were obtained; null until a consultation succeeds. */
+  consultedAt: string | null;
+  news: boolean;
+  entries: LawCourtEntry[];
+  notice: string;
+}
+export interface LawCourtConsultationList { available: boolean; consultations: LawCourtConsultation[] }
+export interface LawCancellation { reason?: string }
+export interface LawWorkTaskUpdate { title?: string; dueAt?: string }
+export interface LawExpeditionUpdate {
+  origin?: string;
+  priority?: 'low' | 'medium' | 'high' | 'urgent' | 'critical';
+  determinationTitle?: string;
+}
+export interface LawStageHistoryEntry { fromStage: string; toStage: string; actorSubject: string; occurredAt: string; reason: string | null }
+export declare const lawExpeditionListQuerySchema: Readonly<Record<string, unknown>>;
+export declare const lawCancellationSchema: Readonly<Record<string, unknown>>;
+export declare const lawWorkTaskUpdateSchema: Readonly<Record<string, unknown>>;
+export declare const lawExpeditionUpdateSchema: Readonly<Record<string, unknown>>;

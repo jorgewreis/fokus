@@ -1,0 +1,130 @@
+export type LawSessionView = {
+  subject: string;
+  userIdentifier: string;
+  displayName: string | null;
+  unitName: string | null;
+  authenticatedAt: number;
+};
+
+export type LawAuthorizationView = {
+  role: 'administrator' | 'judge' | 'lead' | 'server';
+  profileCode?: string;
+  profileName?: string;
+  moduleEnabled: boolean;
+  permissions: string[];
+  policies: Record<string, boolean>;
+  substitute: boolean;
+};
+
+export type LawRoleProfileView = {
+  profileCode: string;
+  displayName: string;
+  baseRole: LawAuthorizationView['role'];
+  custom: boolean;
+  permissions: string[];
+};
+
+export type LawUnitMemberView = {
+  subject: string;
+  userIdentifier: string;
+  displayName: string | null;
+  role: LawAuthorizationView['role'];
+  profileCode: string;
+  profileName: string;
+  status: 'active' | 'suspended';
+  updatedAt: string;
+};
+
+export type LawProfileAuditView = {
+  occurredAt: string;
+  action: string;
+  resourceId: string;
+  actorSubject: string;
+  eventData: Record<string, unknown>;
+};
+
+export const roleNames: Record<LawAuthorizationView['role'], string> = {
+  administrator: 'Administrador',
+  judge: 'Magistrada',
+  lead: 'Chefia',
+  server: 'Servidor',
+};
+
+// Inlined by `next build`: the API address has to be set when the web app is built.
+export const lawApiBaseUrl = process.env.NEXT_PUBLIC_LAW_API_BASE_URL ?? '';
+
+export class LawApiError extends Error {
+  constructor(readonly status: number, readonly code: string) {
+    super(`Law API respondeu ${status} (${code}).`);
+    this.name = 'LawApiError';
+  }
+}
+
+const LOGIN_MARK = 'law.login-redirect-at';
+const LOGIN_RETRY_WINDOW_MS = 30_000;
+
+/**
+ * Sends the browser to the Cloud login. Returns false when it already did so moments ago,
+ * so a session the API keeps refusing does not become a redirect loop.
+ */
+export function redirectToLogin(): boolean {
+  // Inside the Vara shell's iframe the Cloud login (which refuses to be framed) cannot load, and
+  // browsers block a top-level navigation without a click; the "Entrar" link (target=_top) handles it.
+  if (isEmbedded()) return false;
+  const last = Number(window.sessionStorage.getItem(LOGIN_MARK) ?? 0);
+  if (Date.now() - last < LOGIN_RETRY_WINDOW_MS) return false;
+  window.sessionStorage.setItem(LOGIN_MARK, String(Date.now()));
+  // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- route handler that leaves for the Cloud
+  window.location.assign('/auth/login');
+  return true;
+}
+
+/** True when the page runs inside another page's frame, such as the Vara site's shell. */
+export function isEmbedded(): boolean {
+  try {
+    return window.self !== window.top;
+  } catch {
+    return true;
+  }
+}
+
+export function clearLoginRedirectMark(): void {
+  window.sessionStorage.removeItem(LOGIN_MARK);
+}
+
+async function call(path: string, init: RequestInit): Promise<Response> {
+  if (!lawApiBaseUrl) throw new LawApiError(0, 'api_not_configured');
+  let response: Response;
+  try {
+    response = await fetch(`${lawApiBaseUrl}${path}`, { ...init, credentials: 'include', cache: 'no-store' });
+  } catch {
+    throw new LawApiError(0, 'api_unreachable');
+  }
+  if (response.ok) return response;
+  const body = await response.json().catch(() => null) as { error?: unknown } | null;
+  throw new LawApiError(response.status, typeof body?.error === 'string' ? body.error : 'request_failed');
+}
+
+/** A 401 on any call means the session ended: go back to the login. */
+async function request(path: string, init: RequestInit): Promise<Response> {
+  try {
+    return await call(path, init);
+  } catch (error) {
+    if (error instanceof LawApiError && error.status === 401) redirectToLogin();
+    throw error;
+  }
+}
+
+export async function lawGet<T>(path: string): Promise<T> {
+  const response = await request(path, { method: 'GET' });
+  return await response.json() as T;
+}
+
+export async function lawSend(method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: unknown): Promise<Response> {
+  const { token } = await lawGet<{ token: string }>('/auth/csrf');
+  return request(path, {
+    method,
+    headers: body === undefined ? { 'x-csrf-token': token } : { 'x-csrf-token': token, 'content-type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+}

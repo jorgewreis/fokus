@@ -1,6 +1,13 @@
 <?php
 
 return [
+    'fokus_oidc' => [
+        'issuer' => env('FOKUS_OIDC_ISSUER', 'https://fokuscloud.com.br'),
+        'client_id' => env('FOKUS_OIDC_CLIENT_ID', 'fokus-law-web'),
+        'redirect_uri' => env('FOKUS_OIDC_REDIRECT_URI'),
+        'private_key_path' => env('FOKUS_OIDC_PRIVATE_KEY_PATH'),
+        'key_id' => env('FOKUS_OIDC_KEY_ID', 'fokus-cloud-2026-01'),
+    ],
 
     /*
     |--------------------------------------------------------------------------
@@ -52,7 +59,6 @@ return [
         'base_url' => env('DJEN_API_BASE_URL', 'https://comunicaapi.pje.jus.br/api/v1'),
         'timeout' => (int) env('DJEN_TIMEOUT', 15),
     ],
-
 
     'resend' => [
         'key' => env('RESEND_API_KEY'),

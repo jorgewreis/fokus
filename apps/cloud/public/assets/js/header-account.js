@@ -145,6 +145,7 @@
         data.document = normalized;
         const result = await request("/auth/login", data);
         if (!result.user.email_verified) return window.location.assign("/verificar-email");
+        if (new URLSearchParams(window.location.search).get("oidc") === "1") return window.location.assign("/oauth/authorize");
         if (!result.companies.length) return showMessage("Sua conta não possui uma empresa ativa. Solicite o vínculo ao administrador da empresa.", "error");
         window.location.assign(result.companies.length > 1 ? "/portal/empresas" : "/portal");
       } catch (error) {
