@@ -10,10 +10,11 @@
 # previsto, o script para e mostra o que revogar, sem alterar nada.
 #
 # Segurança: as senhas são lidas do terminal sem eco. Não são passadas em argumentos
-# de processo nem gravadas em arquivo. O SQL segue por stdin do cliente mysql.
+# de processo nem gravadas em arquivo. A senha do root do MySQL vai por um descritor
+# temporário, não por argumento. O SQL segue por stdin do cliente mysql.
 #
-# Uso (no servidor, como root, com o acesso local do MySQL por socket):
-#   sudo bash deploy/law-dev/create-dev-database.sh
+# Uso (no servidor, como root):
+#   bash /root/create-dev-database.sh  (ou sudo bash deploy/law-dev/create-dev-database.sh)
 set -euo pipefail
 
 DB_NAME="fokus_dev"
@@ -30,9 +31,25 @@ die() {
 
 command -v mysql >/dev/null 2>&1 || die "cliente mysql não encontrado."
 
-# Executa SQL como root pelo socket local. O SQL vai por stdin.
+# Senha do root do MySQL, lida sem eco. Vazia significa acesso pelo socket do sistema.
+ROOT_PW=""
+read -rsp "Senha do usuário root do MySQL (deixe vazia se o acesso for pelo socket): " ROOT_PW
+echo >&2
+
+# Executa o cliente mysql como root. A senha, se houver, entra por um descritor
+# temporário, fora da linha de comando.
+mysql_admin() {
+  if [[ -n "$ROOT_PW" ]]; then
+    mysql --defaults-extra-file=<(printf '[client]\nuser=root\npassword=%s\n' "$ROOT_PW") \
+      --batch --skip-column-names "$@"
+  else
+    mysql --batch --skip-column-names "$@"
+  fi
+}
+
+# Executa SQL como root. O SQL vai por stdin.
 run_sql() {
-  printf '%s\n' "$1" | mysql --batch --skip-column-names
+  printf '%s\n' "$1" | mysql_admin
 }
 
 # Escapa um valor para uso dentro de literal SQL entre aspas simples.
@@ -74,7 +91,7 @@ account_missing_somewhere() {
 }
 
 echo "Conferindo acesso administrativo ao MySQL..."
-run_sql "SELECT 1;" >/dev/null || die "não foi possível conectar como administrador local."
+run_sql "SELECT 1;" >/dev/null || die "não foi possível conectar como administrador. Confira a senha do root."
 
 echo "Criando o banco ${DB_NAME}, se ainda não existir..."
 run_sql "CREATE DATABASE IF NOT EXISTS \`${DB_NAME}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
@@ -103,7 +120,7 @@ for host in "${HOSTS[@]}"; do
   fi
 done
 if [[ -n "$sql" ]]; then
-  printf '%s' "$sql" | mysql --batch --skip-column-names
+  printf '%s' "$sql" | mysql_admin
 fi
 # Limpa as senhas da memória do script assim que não forem mais necessárias.
 migr_password=""
@@ -116,8 +133,8 @@ for host in "${HOSTS[@]}"; do
   grants+="GRANT ALL PRIVILEGES ON \`${DB_NAME}\`.* TO '${MIGR_USER}'@'${host}';"$'\n'
   grants+="GRANT SELECT, INSERT, UPDATE, DELETE ON \`${DB_NAME}\`.* TO '${APP_USER}'@'${host}';"$'\n'
 done
-printf '%s' "$grants" | mysql --batch --skip-column-names
-printf 'FLUSH PRIVILEGES;\n' | mysql --batch --skip-column-names
+printf '%s' "$grants" | mysql_admin
+printf 'FLUSH PRIVILEGES;\n' | mysql_admin
 
 echo "Conferindo privilégios com SHOW GRANTS..."
 problems=0
@@ -159,4 +176,5 @@ if [[ "$problems" -ne 0 ]]; then
   die "privilégios de ${APP_USER} saíram do previsto. Revogue o excedente com REVOKE antes de continuar. Nenhuma senha foi exibida."
 fi
 
+ROOT_PW=""
 echo "Concluído. Banco ${DB_NAME} e contas ${MIGR_USER} e ${APP_USER} conferidos. Nenhuma senha foi exibida."
