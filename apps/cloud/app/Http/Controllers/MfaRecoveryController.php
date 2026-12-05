@@ -40,24 +40,34 @@ class MfaRecoveryController extends Controller
         $membership = $this->activeMembership((string) $user->id);
         abort_unless($membership, 422, 'Nenhuma empresa ativa vinculada a esta conta.');
 
-        $pending = DB::table('oidc_mfa_recovery_requests')
-            ->where('user_id', $user->id)
-            ->where('status', 'pending')
-            ->where('deadline_at', '>', now())
-            ->exists();
-        if ($pending) {
+        // A verificação de pedido pendente e a inserção ocorrem sob trava na linha do usuário,
+        // para que submissões simultâneas não criem dois pedidos aprováveis separadamente.
+        $requestId = DB::transaction(function () use ($user, $membership): ?int {
+            DB::table('users')->where('id', $user->id)->lockForUpdate()->first();
+
+            $pending = DB::table('oidc_mfa_recovery_requests')
+                ->where('user_id', $user->id)
+                ->where('status', 'pending')
+                ->where('deadline_at', '>', now())
+                ->exists();
+            if ($pending) {
+                return null;
+            }
+
+            return DB::table('oidc_mfa_recovery_requests')->insertGetId([
+                'user_id' => $user->id,
+                'company_id' => $membership->company_id,
+                'status' => 'pending',
+                'requested_at' => now(),
+                'deadline_at' => now()->addDays(self::DEADLINE_DAYS),
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        });
+
+        if ($requestId === null) {
             return back()->with('status', 'Já existe um pedido de recuperação em andamento.');
         }
-
-        $requestId = DB::table('oidc_mfa_recovery_requests')->insertGetId([
-            'user_id' => $user->id,
-            'company_id' => $membership->company_id,
-            'status' => 'pending',
-            'requested_at' => now(),
-            'deadline_at' => now()->addDays(self::DEADLINE_DAYS),
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
 
         app(PlatformAudit::class)->record(
             null,
