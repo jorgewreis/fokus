@@ -598,7 +598,12 @@ export class ExpeditionService {
           if (!type || !pendingId || !ruleId) throw new ExpeditionCatalogConflictError();
           await this.assertRuleCapacity(connection, session, spaceId, ruleId, expeditionId, 1);
           // A tarefa nova segue a regra de atribuição do tipo, como na criação, e entra na fila de confirmação quando couber.
-          const allocation = await this.allocate(connection, session, spaceId, type.id, migrationProcess, {});
+          // Sem regra que resolva um responsável, a tarefa fica livre para ser assumida, como no modelo de autoatribuição.
+          const allocation = await this.allocate(connection, session, spaceId, type.id, migrationProcess, {})
+            .catch((error: unknown) => {
+              if (error instanceof ExpeditionAssigneeNotFoundError) return { subject: null, origin: null } satisfies Allocation;
+              throw error;
+            });
           const taskId = randomUUID();
           await connection.execute(`INSERT INTO law_work_items (organization_id, unit_id, space_id, work_item_id, item_type_id, workflow_id, state_id,
             parent_item_id, parent_item_type_id, hierarchy_rule_id, title, process_id, origin, priority, confidentiality_level,
