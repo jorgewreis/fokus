@@ -124,15 +124,25 @@ jobs:
 
       - name: Conferir publicação
         env:
+          HOST: ${{ secrets.LAW_DEV_SSH_HOST }}
+          USER_NAME: ${{ secrets.LAW_DEV_SSH_USER }}
           WEB_ORIGIN: ${{ vars.LAW_DEV_WEB_ORIGIN }}
           FRAME_ORIGIN: ${{ vars.LAW_DEV_FRAME_ANCESTORS }}
         run: |
           set -euo pipefail
-          # A regra do Cloudflare recusa abertura direta; o CI se apresenta como chamada do módulo.
-          curl -fsS -H "Sec-Fetch-Dest: empty" "$WEB_ORIGIN/api/health"
-          headers="$(curl -fsS -D - -o /dev/null -H "Sec-Fetch-Dest: iframe" -H "Referer: ${FRAME_ORIGIN}/" "$WEB_ORIGIN/signed-out")"
+          # O Bot Fight Mode do Cloudflare desafia o curl do CI (não há como isentá-lo no plano
+          # gratuito), então a conferência roda no próprio servidor, pelo nginx do vhost publicado.
+          ssh -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes "$USER_NAME@$HOST" \
+            bash -s -- "$WEB_ORIGIN" "$FRAME_ORIGIN" <<'REMOTE'
+          set -euo pipefail
+          origin="$1"; frame="$2"; host="${origin#https://}"; host="${host%%/*}"
+          # Certificado de origem do Cloudflare: válido só atrás do proxy, por isso -k no loopback.
+          local_curl() { curl -fsS -k --resolve "$host:443:127.0.0.1" "$@"; }
+          local_curl "$origin/api/health"
+          headers="$(local_curl -D - -o /dev/null -H "Sec-Fetch-Dest: iframe" -H "Referer: $frame/" "$origin/signed-out")"
           printf '%s\n' "$headers" | grep -i '^content-security-policy: .*frame-ancestors'
           printf '%s\n' "$headers" | grep -i '^x-robots-tag: noindex'
+          REMOTE
 
       - name: Limpar chave
         if: always()
