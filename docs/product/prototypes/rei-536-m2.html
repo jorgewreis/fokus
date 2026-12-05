@@ -50,7 +50,7 @@ p { color: var(--ink-2); }
 .topbar .grow { flex: 1; }
 .badge-demo {
   font-size: var(--text-sm); line-height: var(--line-sm); font-weight: var(--medium);
-  padding: 2px var(--s2); border-radius: 999px; background: var(--warn-bg); color: var(--warn);
+  padding: 2px var(--s2); border-radius: 4px; background: var(--warn-bg); color: var(--warn);
 }
 .avatar {
   width: 28px; height: 28px; border-radius: 50%; background: var(--accent-bg); color: var(--accent-2);
@@ -89,7 +89,7 @@ main { padding: var(--s5) var(--s6); min-width: 0; }
 .btn:disabled { opacity: .5; cursor: not-allowed; }
 .btn[aria-pressed="true"] { background: var(--accent-bg); border-color: var(--accent); color: var(--accent-2); }
 .field { padding: 6px var(--s2); border: 1px solid var(--line); border-radius: var(--r); background: var(--canvas); min-width: 0; }
-.pill { display: inline-block; padding: 1px var(--s2); border-radius: 999px; font-size: var(--text-sm); font-weight: var(--medium); }
+.pill { display: inline-block; padding: 0 6px; border-radius: 4px; line-height: 18px; font-size: var(--text-sm); font-weight: var(--medium); }
 .pill.ok { background: var(--ok-bg); color: var(--ok); }
 .pill.bad { background: var(--bad-bg); color: var(--bad); }
 .pill.warn { background: var(--warn-bg); color: var(--warn); }
@@ -117,10 +117,14 @@ main { padding: var(--s5) var(--s6); min-width: 0; }
 .column-h { display: flex; justify-content: space-between; align-items: center; gap: var(--s2); margin-bottom: var(--s2); }
 .card {
   background: var(--canvas); border: 1px solid var(--line); border-radius: var(--r);
-  padding: var(--s3); margin-top: var(--s2); display: grid; gap: 6px;
+  padding: var(--s2); margin-top: 6px; display: grid; gap: 2px; font-size: var(--text-sm); line-height: var(--line-sm);
 }
+.card .title { font-size: var(--text-md); line-height: var(--line-md); }
+.fields { display: flex; flex-wrap: wrap; gap: var(--s3); align-items: center; font-size: var(--text-sm); color: var(--ink-2); margin-bottom: var(--s3); }
+.fields label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
 .card[draggable="true"] { cursor: grab; }
 .card .title { font-weight: var(--medium); color: var(--ink); }
+.card .meta { color: var(--ink-2); }
 .card select { padding: 4px var(--s2); border: 1px solid var(--line); border-radius: var(--r); background: var(--canvas); }
 .card.closed { background: var(--subtle); }
 .card.closed .title { color: var(--ink-2); text-decoration: line-through; }
@@ -245,6 +249,7 @@ let mode = 'month';
 let dragged = null;
 let said = '';
 let nextNoticeId = 6;
+const cardFields = { cnj: true, exp: true, who: true, due: true };
 
 const isClosed = (t) => Boolean(t.closed);
 const dueInfo = (t) => {
@@ -302,6 +307,10 @@ function board() {
     <div class="head"><div><h1>Quadro de tarefas</h1>
     <p>Tarefas agrupadas por etapa. O servidor valida etapa e permissão a cada movimento.</p></div></div>
     <p class="note">Cancelar ou concluir a expedição encerra as tarefas abertas, com autor e data. Concluir todas as tarefas conclui a expedição.</p>
+    <div class="fields" role="group" aria-label="Campos mostrados em cada cartão">
+      <span>Mostrar no cartão:</span>
+      <label><input type="checkbox" data-field="cnj" checked> Processo</label><label><input type="checkbox" data-field="exp" checked> Expedição</label><label><input type="checkbox" data-field="who" checked> Responsável</label><label><input type="checkbox" data-field="due" checked> Prazo</label>
+    </div>
     <h2 style="margin-bottom:var(--s3)">Expedições</h2>
     <div class="exp-list">${expeditions.map(expCard).join('')}</div>
     <p class="status-live" role="status">${esc(said)}</p>
@@ -314,6 +323,7 @@ function board() {
     if (!input.value.trim()) { said = 'Informe a justificativa para cancelar a expedição.'; return render(); }
     closeExpedition(id, 'cancelada', input.value.trim());
   });
+  wrap.querySelectorAll('[data-field]').forEach((c) => c.onchange = () => { cardFields[c.dataset.field] = c.checked; render(); });
   wrap.querySelectorAll('[data-move]').forEach((s) => s.onchange = () => moveTask(Number(s.dataset.move), Number(s.value)));
   wrap.querySelectorAll('.column').forEach((col) => {
     col.ondragover = (e) => { e.preventDefault(); col.classList.add('over'); };
@@ -367,11 +377,14 @@ function card(t, index) {
   const closedNote = closed ? `<span class="pill neutral">${esc(t.closed.status)}</span> <span class="small">${esc(t.closed.by)}, ${dateBR(TODAY)}</span>` : '';
   const select = locked ? '' : `<label class="small">Mover para
     <select data-move="${t.id}" aria-label="Mover ${esc(t.title)} para">${STAGES.map((s, i) => `<option value="${i}" ${i === index ? 'selected' : ''} ${i < index ? 'disabled' : ''}>${s}</option>`).join('')}</select></label>`;
+  const lines = [
+    cardFields.cnj ? `<span class="mono">${t.cnj}</span>` : '',
+    cardFields.exp ? `<span class="meta">${esc(expOf(t).name)}</span>` : '',
+    (cardFields.who || cardFields.due) ? `<span class="meta">${cardFields.who ? t.who : ''}${cardFields.who && cardFields.due ? ' · ' : ''}${cardFields.due ? `<span class="${d.cls}">${d.text}</span>` : ''}</span>` : '',
+  ].filter(Boolean).join('');
   return `<article class="card ${closed ? 'closed' : ''}" data-id="${t.id}" draggable="${locked ? 'false' : 'true'}">
     <span class="title">${esc(t.title)}</span>
-    <span class="mono">${t.cnj}</span>
-    <span class="small">${esc(expOf(t).name)}</span>
-    <span class="small">${t.who} · <span class="${d.cls}">${d.text}</span></span>
+    ${lines}
     ${closedNote}${select}
   </article>`;
 }
