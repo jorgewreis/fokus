@@ -38,6 +38,8 @@ Decisão do Jorge (04/12/2026): o módulo é publicado no **site fokus já exist
 
 ## 2. Diretório e segredos
 
+O restante do servidor (pasta do módulo, PM2 e arquivos de segredos em `shared/`) é preparado uma vez pelo script `prepare-server.sh` deste diretório, rodado como root. Ele gera os segredos no próprio servidor sem exibi-los e pede, sem eco, só as senhas das contas do MySQL. A chave de deploy é gerada no servidor e sua parte privada vai direto para o secret `LAW_DEV_SSH_KEY_B64`, sem passar por chat.
+
 Diretório do módulo dentro do site fokus (secret `LAW_DEV_PATH`, por exemplo `~/law-modulo`, fora da raiz pública do Cloud), com `releases/`, `current` (link) e `shared/`. Crie `shared/` com modo 700 e os arquivos abaixo com modo 600. Gere cada segredo com `openssl rand -base64 48`, e a chave TOTP com `openssl rand -base64 32`.
 
 `shared/api.env`:
