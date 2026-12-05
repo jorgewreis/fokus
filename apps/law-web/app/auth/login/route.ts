@@ -2,6 +2,8 @@ import { createHash, randomBytes } from 'node:crypto';
 import { NextResponse } from 'next/server';
 
 export const runtime = 'nodejs';
+// Lê a configuração do OIDC a cada pedido, nunca de um resultado gerado no build.
+export const dynamic = 'force-dynamic';
 
 const b64 = (value: Buffer) => value.toString('base64url');
 
