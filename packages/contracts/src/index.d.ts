@@ -695,7 +695,7 @@ export interface LawCourtConsultation {
   notice: string;
 }
 export interface LawCourtConsultationList { available: boolean; consultations: LawCourtConsultation[] }
-export interface LawCancellation { reason: string }
+export interface LawCancellation { reason?: string }
 export interface LawWorkTaskUpdate { title?: string; dueAt?: string }
 export interface LawExpeditionUpdate {
   origin?: string;

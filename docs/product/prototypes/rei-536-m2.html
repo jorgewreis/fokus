@@ -391,8 +391,7 @@ function board() {
   wrap.querySelectorAll('[data-reason-confirm]').forEach((b) => b.onclick = () => {
     const id = b.dataset.reasonConfirm;
     const input = wrap.querySelector(`[data-reason-input="${id}"]`);
-    if (!input.value.trim()) { said = 'Informe a justificativa para cancelar a expedição.'; return render(); }
-    closeExpedition(id, 'cancelada', input.value.trim());
+    closeExpedition(id, 'cancelada', input.value.trim() || null);
   });
   wrap.querySelectorAll('[data-advance]').forEach((b) => b.onclick = () => {
     const t = tasks.find((x) => x.id === Number(b.dataset.advance));
@@ -420,7 +419,7 @@ function expCard(e) {
       <button class="btn danger" data-cancel-open="${e.id}" aria-expanded="false" aria-controls="reason-${e.id}">Cancelar expedição</button>
     </div>
     <div class="reason" id="reason-${e.id}">
-      <input class="field" data-reason-input="${e.id}" aria-label="Justificativa do cancelamento" placeholder="Justificativa obrigatória">
+      <input class="field" data-reason-input="${e.id}" aria-label="Observação do cancelamento (opcional)" placeholder="Observação (opcional)">
       <button class="btn danger" data-reason-confirm="${e.id}">Confirmar cancelamento</button>
     </div>`;
   return `<article class="exp">
