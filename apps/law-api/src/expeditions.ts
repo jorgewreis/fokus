@@ -1083,12 +1083,17 @@ export class ExpeditionService {
     }
     const subject = request.assigneeSubject || await resolveRuleAssignee(connection, session, spaceId, taskTypeId, process);
     if (!subject) throw new ExpeditionAssigneeNotFoundError();
-    const [members] = await connection.execute<RowDataPacket[]>(`SELECT a.subject FROM law_user_unit_assignments AS a
+    const [members] = await connection.execute<Array<RowDataPacket & { role: LawRole }>>(`SELECT a.subject, r.role_code AS role
+      FROM law_user_unit_assignments AS a
       JOIN law_user_unit_roles AS r ON r.issuer = a.issuer AND r.subject = a.subject
         AND r.organization_id = a.organization_id AND r.unit_id = a.unit_id AND r.status = 'active'
       WHERE a.issuer = ? AND a.subject = ? AND a.organization_id = ? AND a.unit_id = ? AND a.status = 'active' LIMIT 1`,
     [session.issuer, subject, organizationId, unitId]);
     if (!members.length) throw new ExpeditionAssigneeNotFoundError();
+    // A named person must be able to read the process, as the rule and lottery paths already guarantee.
+    if (request.assigneeSubject && !await canReadProcessInScope(connection, process, { ...session, subject }, members[0]!.role)) {
+      throw new ExpeditionAssigneeNotFoundError();
+    }
     return { subject, origin: request.assigneeSubject ? 'manual' : 'rule' };
   }
 

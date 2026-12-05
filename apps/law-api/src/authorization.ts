@@ -82,7 +82,7 @@ export function processVisibilitySql(alias: string, session: LawSession, role: L
         WHERE i.organization_id = ${alias}.organization_id AND i.unit_id = ${alias}.unit_id AND i.process_id = ${alias}.process_id
           AND i.included_issuer = ? AND i.included_subject = ? AND i.revoked_at IS NULL
           AND i.valid_from <= CURRENT_TIMESTAMP(3) AND (i.valid_until IS NULL OR i.valid_until > CURRENT_TIMESTAMP(3))
-          AND ? <> 'administrator')))`,
+          AND (? <> 'administrator' OR i.valid_until IS NOT NULL))))`,
     values: [role, session.issuer, session.subject, role],
   };
 }
@@ -646,7 +646,7 @@ export class AuthorizationService {
     if (confirm && !hasLawPermission(snapshot, 'work.confirm_assignment')) throw new AuthorizationDeniedError();
     if (!snapshot.policies.assignment_changes_enabled) throw new UnitPolicyDeniedError();
     if (snapshot.policies.assignments_require_confirmation && !confirm) throw new UnitPolicyDeniedError();
-    const [targets] = await this.pool.execute<RowDataPacket[]>(`SELECT issuer, subject FROM law_user_unit_roles
+    const [targets] = await this.pool.execute<RowDataPacket[]>(`SELECT issuer, subject, role_code AS role FROM law_user_unit_roles
       WHERE subject = ? AND organization_id = ? AND unit_id = ? AND status = 'active' LIMIT 1`,
     [assigneeSubject, session.tenant.organizationId, session.tenant.unitId]);
     if (targets.length !== 1) throw new InvalidAssignmentError();
@@ -676,6 +676,9 @@ export class AuthorizationService {
         WHERE wi.organization_id = ? AND wi.unit_id = ? AND wi.work_item_id = ?`,
       [session.tenant.organizationId, session.tenant.unitId, workItemId]);
       if (processes[0] && !await canReadProcessInScope(connection, processes[0], session, snapshot.role)) throw new WorkItemNotFoundError();
+      // The indicated person must be able to read the process too, or the task would be assigned to someone who cannot see it.
+      if (processes[0] && !await canReadProcessInScope(connection, processes[0],
+        { ...session, issuer: target.issuer, subject: target.subject }, target.role as LawRole)) throw new InvalidAssignmentError();
       // Only after the secrecy check: a hidden item does not reveal whether it is finished.
       if (items[0]!.terminal) throw new WorkItemClosedError();
       assignment.previousAssigneeSubject = items[0]!.assigneeSubject;

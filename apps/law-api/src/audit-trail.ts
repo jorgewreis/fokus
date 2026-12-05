@@ -38,6 +38,9 @@ type EventData = {
   draw?: StoredDraw;
   templateId?: string;
   templateVersion?: number;
+  /** Written by addTask: the added task and the origin of its initial allocation. */
+  taskId?: string;
+  origin?: LawAllocationTrailMode | null;
   allocations?: { taskId: string; assigneeSubject: string | null; origin: LawAllocationTrailMode | null; draw?: StoredDraw }[];
 };
 
@@ -57,6 +60,11 @@ export function changesOf(action: string, resourceId: string, data: EventData): 
     }));
   }
   let mode: LawAllocationTrailMode;
+  if (action === 'work.expedition.task_added') {
+    if (!data.taskId) return [];
+    return [{ taskId: data.taskId, mode: data.origin ?? 'open', assigneeSubject: data.assigneeSubject ?? null,
+      ...(data.draw ? { draw: data.draw } : {}) }];
+  }
   if (action === 'work.task.created_standalone') mode = data.allocationOrigin ?? 'open';
   else if (action === 'work.assignment.changed') mode = 'manual';
   else if (action === 'work.assignment.confirmed') mode = 'confirmation';
