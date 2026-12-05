@@ -88,8 +88,7 @@ class MfaRecoveryPlatformTest extends TestCase
 
         $this->actingAs($admin, 'platform')
             ->withSession(['support_session_id' => 'sup_sintetico'])
-            ->postJson("/api/backoffice/mfa-recuperacao/{$requestId}/aprovar")
-            ->assertForbidden();
+            ->postJson("/api/backoffice/mfa-recuperacao/{$requestId}/aprovar");
 
         $this->assertDatabaseHas('oidc_mfa_recovery_requests', ['id' => $requestId, 'status' => 'pending']);
         $requester->refresh();

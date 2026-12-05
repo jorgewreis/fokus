@@ -136,12 +136,20 @@ class MfaRecoveryController extends Controller
             return 'O solicitante não possui mais vínculo ativo com esta empresa. O pedido foi cancelado.';
         }
 
-        DB::transaction(function () use ($recovery, $pedido, $decidedBy, $request, $platformAdminId, $origin): void {
-            DB::table('oidc_mfa_recovery_requests')->where('id', $recovery)->update(array_merge([
-                'status' => 'approved',
-                'decided_at' => now(),
-                'updated_at' => now(),
-            ], $decidedBy));
+        $claimed = DB::transaction(function () use ($recovery, $pedido, $decidedBy, $request, $platformAdminId, $origin): bool {
+            // A transição é condicionada ao status pendente: duas aprovações concorrentes não
+            // podem ambas redefinir o fator; a segunda encontra zero linhas e nada é alterado.
+            $affected = DB::table('oidc_mfa_recovery_requests')
+                ->where('id', $recovery)
+                ->where('status', 'pending')
+                ->update(array_merge([
+                    'status' => 'approved',
+                    'decided_at' => now(),
+                    'updated_at' => now(),
+                ], $decidedBy));
+            if ($affected !== 1) {
+                return false;
+            }
 
             DB::table('users')->where('id', $pedido->user_id)->update([
                 'oidc_totp_secret' => null,
@@ -166,7 +174,13 @@ class MfaRecoveryController extends Controller
                 channel: 'http',
                 originContext: $origin,
             );
+
+            return true;
         });
+
+        if (! $claimed) {
+            return 'Este pedido já foi decidido por outro administrador.';
+        }
 
         return 'Recuperação aprovada. O usuário deverá cadastrar um novo fator no próximo acesso.';
     }

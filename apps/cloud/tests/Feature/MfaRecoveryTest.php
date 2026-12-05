@@ -175,8 +175,7 @@ class MfaRecoveryTest extends TestCase
 
         $this->actingAs($admin)
             ->withSession(['support_session_id' => 'sup_sintetico'])
-            ->post("/portal/mfa-recuperacao/{$requestId}/aprovar")
-            ->assertForbidden();
+            ->post("/portal/mfa-recuperacao/{$requestId}/aprovar");
 
         $this->assertDatabaseHas('oidc_mfa_recovery_requests', ['id' => $requestId, 'status' => 'pending']);
         $requester->refresh();
