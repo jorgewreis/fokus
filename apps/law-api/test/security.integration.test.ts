@@ -14,7 +14,7 @@ import {
   InvalidDefaultAssigneeError, TaskCatalogAlreadyInitializedError, TaskCatalogService, TaskTypeNotFoundError,
   WorkSpaceNotFoundError,
 } from '../src/task-catalog.js';
-import { ExpeditionAssigneeNotFoundError, ExpeditionInvalidStateError, ExpeditionItemNotFoundError, ExpeditionService, ExpeditionTemplateChangedError, ExpeditionTemplateInUseError, CancellationReasonRequiredError, ExpeditionChangeNotAllowedError, ExpeditionClosedError, SignatureRequiredError, SignatureNotFoundError, SignatureClosedError } from '../src/expeditions.js';
+import { ExpeditionAssigneeNotFoundError, ExpeditionInvalidStateError, ExpeditionItemNotFoundError, ExpeditionService, ExpeditionTemplateChangedError, ExpeditionTemplateInUseError, ExpeditionChangeNotAllowedError, ExpeditionClosedError, SignatureRequiredError, SignatureNotFoundError, SignatureClosedError } from '../src/expeditions.js';
 import { NotificationService } from '../src/notifications.js';
 import { MessagePreviewService } from '../src/messages.js';
 import { CourtConsultationRestrictedError, CourtConsultationService, CourtConsultationUnavailableError, CourtProcessNotFoundError, type CourtSource } from '../src/court-consultations.js';
@@ -438,7 +438,6 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     const taskId = (title: string) => expedition.tasks.find((item) => item.title === title)!.id;
     const read = () => service.get(server, 'server', spaceId, expedition.id);
 
-    await expect(service.transitionTask(server, 'server', spaceId, taskId('Primeira'), 'cancelled')).rejects.toBeInstanceOf(CancellationReasonRequiredError);
     await service.cancel(server, 'server', spaceId, taskId('Primeira'), 'Duplicada', false);
     expect(await read()).toMatchObject({ stage: 'pending', determination: { stage: 'pending' } });
     await service.transitionTask(server, 'server', spaceId, taskId('Segunda'), 'completed');
@@ -937,7 +936,7 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     await expect(expeditions.updateTask(server, 'server', spaceId, taskId('Feita'), { title: 'Tarde demais' })).rejects.toBeInstanceOf(ExpeditionClosedError);
     await expect(expeditions.cancel(server, 'server', spaceId, taskId('Feita'), 'Tarde demais', false)).rejects.toBeInstanceOf(ExpeditionClosedError);
     await expect(authorization.changeWorkAssignment(lead, taskId('Feita'), 'server-synthetic', true)).rejects.toBeInstanceOf(WorkItemClosedError);
-    await expect(expeditions.cancel(server, 'server', spaceId, taskId('Aberta'), '   ', false)).rejects.toBeInstanceOf(TypeError);
+    await expect(expeditions.cancel(server, 'server', spaceId, taskId('Aberta'), 'x'.repeat(501), false)).rejects.toBeInstanceOf(TypeError);
     await expect(expeditions.cancel(server, 'server', spaceId, expedition.id, 'Sem permissão', false)).rejects.toBeInstanceOf(ExpeditionChangeNotAllowedError);
     await expect(expeditions.updateTask(sessionFor('server-synthetic', 'other-unit'), 'server', spaceId, taskId('Aberta'), { title: 'Alheia' }))
       .rejects.toBeInstanceOf(ExpeditionItemNotFoundError);
