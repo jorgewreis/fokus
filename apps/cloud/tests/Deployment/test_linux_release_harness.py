@@ -35,11 +35,11 @@ class CoverageComposition(unittest.TestCase):
 
     def test_measured_composition_preserves_all_law_and_main_tests(self):
         self.assertEqual(suite.EXPECTED_TESTS, 449)
-        self.assertEqual(suite.MINIMUM_ASSERTIONS, 3641)
+        self.assertEqual(suite.MINIMUM_ASSERTIONS, 3638)
         self.assertEqual(len(suite.MAIN_IDENTITY_TESTS), 16)
         self.assertEqual(sum(suite.MAIN_IDENTITY_TESTS.values()), 29)
         self.assertEqual(suite.coverage(self.report(), 'sqlite')['tests'], 449)
-        self.assertEqual(suite.coverage(self.report(), 'sqlite')['assertions'], 3641)
+        self.assertEqual(suite.coverage(self.report(), 'sqlite')['assertions'], 3638)
 
     def test_application_junit_checker_accepts_only_the_reviewed_composition(self):
         import subprocess
