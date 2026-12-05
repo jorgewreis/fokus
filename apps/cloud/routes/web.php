@@ -65,6 +65,8 @@ Route::prefix('api')->middleware(RequireApiCsrfToken::class)->group(base_path('r
 Route::get('/api/csrf-token', fn () => response()->json(['token' => csrf_token()]));
 
 Route::get('/acesso', fn () => redirect('/?acesso=cliente'));
+// Login da conta (CPF e senha) que continua uma autorização OIDC pendente, como a do Fokus Law.
+Route::get('/entrar', fn () => response()->file(public_path('auth/entrar.html')));
 Route::get('/portal', fn () => response()->file(public_path('portal/dashboard.html')));
 Route::get('/portal/painel', fn () => response()->file(public_path('portal/dashboard.html')));
 $serveFokusLawShell = function (string $page = 'overview', bool $redirectProfile = false, bool $adminOnly = false) {
