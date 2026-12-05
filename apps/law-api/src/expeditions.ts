@@ -382,9 +382,13 @@ export class ExpeditionService {
         WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND template_id = ? LIMIT 1 FOR UPDATE`,
       [session.tenant.organizationId, session.tenant.unitId, spaceId, templateId]);
       if (!templates.length) throw new ExpeditionTemplateNotFoundError();
-      const [usage] = await connection.execute<Array<RowDataPacket & { count: number }>>(`SELECT COUNT(*) AS count FROM law_work_items
-        WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND source_template_id = ?`,
-      [session.tenant.organizationId, session.tenant.unitId, spaceId, templateId]);
+      // Uso conta também os instantâneos de tarefas: uma expedição migrada guarda referências ao modelo anterior.
+      const [usage] = await connection.execute<Array<RowDataPacket & { count: number }>>(`SELECT
+        (SELECT COUNT(*) FROM law_work_items WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND source_template_id = ?)
+        + (SELECT COUNT(*) FROM law_expedition_task_snapshots WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND template_id = ?)
+        AS count`,
+      [session.tenant.organizationId, session.tenant.unitId, spaceId, templateId,
+        session.tenant.organizationId, session.tenant.unitId, spaceId, templateId]);
       if (!permanent || Number(usage[0]?.count) > 0) {
         await connection.execute(`UPDATE law_expedition_templates SET status = 'archived'
           WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND template_id = ?`,
@@ -507,6 +511,12 @@ export class ExpeditionService {
         WHERE wi.organization_id = ? AND wi.unit_id = ? AND wi.space_id = ? AND wi.work_item_id = ? AND wi.process_id IS NOT NULL FOR UPDATE`,
       [session.tenant.organizationId, session.tenant.unitId, spaceId, expeditionId]);
       const root = roots[0];
+      const [processRows] = await connection.execute<ProcessRow[]>(`SELECT process_id AS processId, cnj_digits AS cnjDigits,
+        confidentiality_level AS confidentialityLevel, created_by_issuer AS createdByIssuer, created_by_subject AS createdBySubject
+        FROM law_processes WHERE organization_id = ? AND unit_id = ? AND process_id = ? LIMIT 1`,
+      [session.tenant.organizationId, session.tenant.unitId, root?.processId ?? '']);
+      const migrationProcess = processRows[0];
+      if (!root || !migrationProcess) throw new ExpeditionItemNotFoundError();
       if (!root) throw new ExpeditionItemNotFoundError();
       const [processes] = await connection.execute<ProcessRow[]>(`SELECT process_id AS processId, cnj_digits AS cnjDigits,
         confidentiality_level AS confidentialityLevel, created_by_issuer AS createdByIssuer, created_by_subject AS createdBySubject
@@ -544,6 +554,14 @@ export class ExpeditionService {
       } else {
         children.forEach((child, index) => positions.set(index + 1, child));
       }
+      // A base de prazos é a data de início escolhida na criação: cada instantâneo guarda due_at = início + dias.
+      const [anchor] = await connection.execute<Array<RowDataPacket & { dueAt: Date | string; dueInDays: number }>>(`SELECT due_at AS dueAt,
+        due_in_days AS dueInDays FROM law_expedition_task_snapshots WHERE organization_id = ? AND unit_id = ? AND space_id = ?
+          AND expedition_id = ? ORDER BY created_at, template_version_number LIMIT 1`,
+      [session.tenant.organizationId, session.tenant.unitId, spaceId, expeditionId]);
+      const schedulingBase = anchor[0]
+        ? new Date(new Date(anchor[0].dueAt).getTime() - Number(anchor[0].dueInDays) * 86_400_000)
+        : new Date(root.createdAt);
       for (let index = 0; index < version.tasks.length; index++) {
         const definition = version.tasks[index]!;
         const existing = positions.get(index + 1);
@@ -555,10 +573,10 @@ export class ExpeditionService {
           const preserved = oldSnapshot[0];
           await this.insertTaskSnapshot(connection, session, spaceId, expeditionId, existing.id, templateId, version.number,
             index + 1, preserved?.title ?? definition.title, preserved?.dueInDays ?? definition.dueInDays,
-            new Date(preserved?.dueAt ?? new Date(new Date(root.createdAt).getTime() + definition.dueInDays * 86_400_000)));
+            new Date(preserved?.dueAt ?? new Date(schedulingBase.getTime() + definition.dueInDays * 86_400_000)));
           continue;
         }
-        const dueAt = new Date(new Date(root.createdAt).getTime() + definition.dueInDays * 86_400_000);
+        const dueAt = new Date(schedulingBase.getTime() + definition.dueInDays * 86_400_000);
         if (existing) {
           await connection.execute(`UPDATE law_work_items SET title = ?, due_at = ? WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND work_item_id = ?`,
             [definition.title, dueAt, session.tenant.organizationId, session.tenant.unitId, spaceId, existing.id]);
@@ -579,14 +597,22 @@ export class ExpeditionService {
           const pendingId = stage[0]?.id; const ruleId = rule[0]?.id;
           if (!type || !pendingId || !ruleId) throw new ExpeditionCatalogConflictError();
           await this.assertRuleCapacity(connection, session, spaceId, ruleId, expeditionId, 1);
+          // A tarefa nova segue a regra de atribuição do tipo, como na criação, e entra na fila de confirmação quando couber.
+          // Sem regra que resolva um responsável, a tarefa fica livre para ser assumida, como no modelo de autoatribuição.
+          const allocation = await this.allocate(connection, session, spaceId, type.id, migrationProcess, {})
+            .catch((error: unknown) => {
+              if (error instanceof ExpeditionAssigneeNotFoundError) return { subject: null, origin: null } satisfies Allocation;
+              throw error;
+            });
           const taskId = randomUUID();
           await connection.execute(`INSERT INTO law_work_items (organization_id, unit_id, space_id, work_item_id, item_type_id, workflow_id, state_id,
             parent_item_id, parent_item_type_id, hierarchy_rule_id, title, process_id, origin, priority, confidentiality_level,
-            assignee_issuer, assignee_subject, due_at)
+            assignee_issuer, assignee_subject, assignment_origin, assignment_pending, due_at)
             SELECT ?, ?, ?, ?, ?, ?, ?, ?, parent.item_type_id, ?, ?, parent.process_id, parent.origin, parent.priority, parent.confidentiality_level,
-              ?, ?, ? FROM law_work_items AS parent WHERE parent.organization_id = ? AND parent.unit_id = ? AND parent.space_id = ? AND parent.work_item_id = ?`,
+              ?, ?, ?, ?, ? FROM law_work_items AS parent WHERE parent.organization_id = ? AND parent.unit_id = ? AND parent.space_id = ? AND parent.work_item_id = ?`,
           [session.tenant.organizationId, session.tenant.unitId, spaceId, taskId, type.id, type.workflowId, pendingId, expeditionId,
-            ruleId, definition.title, session.issuer, session.subject, dueAt, session.tenant.organizationId,
+            ruleId, definition.title, allocation.subject && session.issuer, allocation.subject, allocation.origin,
+            awaitsConfirmation(allocation), dueAt, session.tenant.organizationId,
             session.tenant.unitId, spaceId, expeditionId]);
           await this.insertTaskSnapshot(connection, session, spaceId, expeditionId, taskId, templateId, version.number,
             index + 1, definition.title, definition.dueInDays, dueAt);
@@ -1136,6 +1162,16 @@ export class ExpeditionService {
       WHERE a.issuer = ? AND a.subject = ? AND a.organization_id = ? AND a.unit_id = ? AND a.status = 'active' LIMIT 1`,
     [session.issuer, subject, organizationId, unitId]);
     if (!members.length) throw new ExpeditionAssigneeNotFoundError();
+    if (request.assigneeSubject) {
+      // Responsável nomeado precisa poder ler o processo; senão a tarefa fica invisível para quem deve executá-la.
+      const [roleRows] = await connection.execute<Array<RowDataPacket & { role: LawRole }>>(`SELECT role_code AS role FROM law_user_unit_roles
+        WHERE issuer = ? AND subject = ? AND organization_id = ? AND unit_id = ? AND status = 'active' LIMIT 1`,
+      [session.issuer, subject, organizationId, unitId]);
+      const assigneeRole = roleRows[0]?.role;
+      if (!assigneeRole || !await canReadProcessInScope(connection, process, { ...session, subject }, assigneeRole)) {
+        throw new ExpeditionAssigneeNotFoundError();
+      }
+    }
     return { subject, origin: request.assigneeSubject ? 'manual' : 'rule' };
   }
 
@@ -1303,6 +1339,7 @@ export function registerExpeditionRoutes(app: FastifyInstance, pool: Pool): void
       return reply.header('Cache-Control', 'no-store').code(204).send();
     } catch (error) {
       if (error instanceof ExpeditionTemplateNotFoundError) return reply.header('Cache-Control', 'no-store').code(404).send({ error: 'expedition_template_not_found' });
+      if (error instanceof ExpeditionAssigneeNotFoundError) return reply.header('Cache-Control', 'no-store').code(422).send({ error: 'invalid_assignee' });
       if (error instanceof ExpeditionItemNotFoundError) return reply.header('Cache-Control', 'no-store').code(404).send({ error: 'work_item_not_found' });
       if (error instanceof ExpeditionClosedError) return reply.header('Cache-Control', 'no-store').code(409).send({ error: 'work_item_closed' });
       if (error instanceof ExpeditionCatalogConflictError) return reply.header('Cache-Control', 'no-store').code(409).send({ error: 'expedition_catalog_unavailable' });
