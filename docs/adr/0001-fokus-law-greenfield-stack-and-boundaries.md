@@ -1,9 +1,10 @@
 # ADR-0001: Fokus Law Greenfield stack and environment boundaries
 
-- Status: Accepted
+- Status: Superseded for the FOKUS-VARA pilot architecture and repository boundary by [ADR-0002](0002-fokus-vara-pilot-parallel-architecture.md)
 - Decision owner: Jorge, developer
 - Decision date: 2026-11-18
 - Recorded in this repository: 2026-11-19
+- Superseded for the current pilot target: 2026-12-02
 - Scope: Synthetic MVP for Fokus Cloud Law — on-demand institutional client
 - Source decisions: [Linear REI-195](https://linear.app/reis-developer/issue/REI-195), the approved [PRD](https://app.notion.com/p/41b6af4c510981e0b980eff10759823a) (sections 1, 4, 5, 7, 8, 9 and 10.1), and current product scope in [Linear REI-206](https://linear.app/reis-developer/issue/REI-206)
 

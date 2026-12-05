@@ -33,6 +33,11 @@ backoffice. O administrador de empresa nunca desbloqueia uma conta global.
 O MFA sera opcional para todos os perfis. O metodo inicial sera aplicativo
 autenticador com TOTP e codigos de recuperacao de uso unico.
 
+Exceção de integração: o cliente OIDC `fokus-law-web` exige confirmação de senha e
+TOTP em cada autorização; um código de recuperação de uso único pode substituir o TOTP.
+Essa exigência vale para emitir identidade federada ao Law e não altera o login comum
+do Cloud nem o MFA separado do Backoffice.
+
 Quando o dispositivo for perdido, o usuario podera usar um codigo de
 recuperacao. Sem codigo, a recuperacao exigira suporte, validacao de identidade
 e auditoria. O administrador da empresa nao podera remover o MFA de outro

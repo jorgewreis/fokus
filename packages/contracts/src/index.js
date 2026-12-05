@@ -1,0 +1,707 @@
+export const healthResponseSchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['status', 'service'],
+  properties: {
+    status: { type: 'string', const: 'ok' },
+    service: { type: 'string', const: 'law-api' },
+  },
+};
+
+export const WORK_ITEM_CONFIDENTIALITY_LEVELS = Object.freeze([0, 1, 2, 3, 4, 5]);
+export const LAW_PROCESS_CONFIDENTIALITY_LEVELS = WORK_ITEM_CONFIDENTIALITY_LEVELS;
+export const WORK_ITEM_FIELD_TYPES = Object.freeze([
+  'text', 'integer', 'decimal', 'date', 'boolean', 'single_select', 'multi_select',
+]);
+export const WORKFLOW_STAGE_CATEGORIES = Object.freeze(['open', 'active', 'completed', 'cancelled']);
+export const TASK_ASSIGNMENT_MODES = Object.freeze(['manual', 'rule', 'lottery', 'self_claim']);
+export const EXPEDITION_PRIORITIES = Object.freeze(['low', 'medium', 'high', 'urgent', 'critical']);
+export const LAW_LEGAL_PRIORITY_CODES = Object.freeze([
+  'child_or_adolescent', 'person_with_disability', 'elderly', 'detained_defendant', 'domestic_violence',
+]);
+export const LAW_PROCESS_MAX_SUBJECTS = 20;
+const cnjInputPattern = '^(?:\\d{20}|\\d{7}-\\d{2}\\.\\d{4}\\.\\d\\.\\d{2}\\.\\d{4})$';
+
+export const lawExpeditionRegistrationSchema = {
+  type: 'object', additionalProperties: false,
+  required: ['processCnj', 'origin', 'priority', 'determinationTitle', 'tasks'],
+  properties: {
+    processCnj: { type: 'string', minLength: 20, maxLength: 25, pattern: cnjInputPattern },
+    origin: { type: 'string', minLength: 1, maxLength: 120, pattern: '.*\\S.*' },
+    priority: { type: 'string', enum: EXPEDITION_PRIORITIES },
+    determinationTitle: { type: 'string', minLength: 1, maxLength: 500 },
+    tasks: { type: 'array', minItems: 1, maxItems: 100, items: {
+      type: 'object', additionalProperties: false, required: ['title', 'dueAt'], properties: {
+        title: { type: 'string', minLength: 1, maxLength: 500 },
+        assigneeSubject: { type: 'string', minLength: 1, maxLength: 255 },
+        allocation: { type: 'string', enum: ['rule', 'lottery', 'self_claim'] },
+        dueAt: { type: 'string', format: 'date-time' },
+      },
+    } },
+  },
+};
+
+export const lawExpeditionSchema = {
+  type: 'object', additionalProperties: false,
+  required: ['id', 'spaceId', 'processId', 'origin', 'priority', 'stage', 'confidentialityLevel', 'createdAt', 'determination', 'tasks'],
+  properties: {
+    id: { type: 'string', minLength: 1, maxLength: 64 },
+    spaceId: { type: 'string', minLength: 1, maxLength: 64 },
+    processId: { type: 'string', minLength: 1, maxLength: 64 },
+    origin: { type: 'string', minLength: 1, maxLength: 120 },
+    priority: { type: 'string', enum: EXPEDITION_PRIORITIES },
+    stage: { type: 'string', minLength: 1, maxLength: 80 },
+    confidentialityLevel: { type: 'integer', enum: WORK_ITEM_CONFIDENTIALITY_LEVELS },
+    createdAt: { type: 'string', format: 'date-time' },
+    determination: { type: 'object', additionalProperties: false, required: ['id', 'title', 'stage'], properties: {
+      id: { type: 'string', minLength: 1, maxLength: 64 }, title: { type: 'string', minLength: 1, maxLength: 500 },
+      stage: { type: 'string', minLength: 1, maxLength: 80 },
+    } },
+    tasks: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['id', 'title', 'type', 'stage', 'assigneeSubject', 'dueAt'], properties: {
+      id: { type: 'string', minLength: 1, maxLength: 64 }, title: { type: 'string', minLength: 1, maxLength: 500 },
+      type: { type: 'string', minLength: 1, maxLength: 120 }, stage: { type: 'string', minLength: 1, maxLength: 80 },
+      assigneeSubject: { type: ['string', 'null'], minLength: 1, maxLength: 255 }, dueAt: { type: 'string', format: 'date-time' },
+    } } },
+  },
+};
+
+export const lawExpeditionTemplateRegistrationSchema = {
+  type: 'object', additionalProperties: false,
+  required: ['name', 'tasks'],
+  properties: {
+    name: { type: 'string', minLength: 1, maxLength: 160 },
+    tasks: { type: 'array', minItems: 1, maxItems: 100, items: {
+      type: 'object', additionalProperties: false, required: ['title', 'dueInDays'], properties: {
+        title: { type: 'string', minLength: 1, maxLength: 500 },
+        dueInDays: { type: 'integer', minimum: 1, maximum: 3650 },
+      },
+    } },
+  },
+};
+
+export const lawExpeditionTemplateSchema = {
+  type: 'object', additionalProperties: false,
+  required: ['id', 'name', 'status', 'currentVersion', 'versions'],
+  properties: {
+    id: { type: 'string', minLength: 1, maxLength: 36 },
+    name: { type: 'string', minLength: 1, maxLength: 160 },
+    status: { type: 'string', enum: ['active', 'archived'] },
+    currentVersion: { type: 'integer', minimum: 1 },
+    versions: { type: 'array', items: { type: 'object', additionalProperties: false,
+      required: ['number', 'publishedAt', 'tasks'], properties: {
+        number: { type: 'integer', minimum: 1 },
+        publishedAt: { type: 'string', format: 'date-time' },
+        tasks: { type: 'array', items: { type: 'object', additionalProperties: false,
+          required: ['position', 'title', 'dueInDays'], properties: {
+            position: { type: 'integer', minimum: 1 }, title: { type: 'string', minLength: 1, maxLength: 500 },
+            dueInDays: { type: 'integer', minimum: 1, maximum: 3650 },
+          } } },
+      } } },
+  },
+};
+
+export const lawStandaloneTaskRegistrationSchema = {
+  type: 'object', additionalProperties: false,
+  // Exactly one of dueAt and dueInDays; the service refuses anything else.
+  required: ['processCnj', 'title'],
+  properties: {
+    processCnj: { type: 'string', minLength: 20, maxLength: 25, pattern: cnjInputPattern },
+    title: { type: 'string', minLength: 1, maxLength: 500 },
+    assigneeSubject: { type: 'string', minLength: 1, maxLength: 255 },
+    allocation: { type: 'string', enum: ['rule', 'lottery', 'self_claim'] },
+    dueAt: { type: 'string', format: 'date-time' },
+    dueInDays: { type: 'integer', minimum: 0, maximum: 3650 },
+    stage: { type: 'string', minLength: 1, maxLength: 80 },
+    taskTypeId: { type: 'string', minLength: 1, maxLength: 64 },
+  },
+};
+
+const canonicalCnjPattern = '^\\d{7}-\\d{2}\\.\\d{4}\\.\\d\\.\\d{2}\\.\\d{4}$';
+
+export const lawProcessRegistrationSchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['cnj', 'defendantName', 'confidentialityLevel'],
+  properties: {
+    cnj: { type: 'string', minLength: 20, maxLength: 25, pattern: cnjInputPattern },
+    defendantName: { type: 'string', minLength: 1, maxLength: 255 },
+    confidentialityLevel: { type: 'integer', enum: LAW_PROCESS_CONFIDENTIALITY_LEVELS },
+    className: { type: ['string', 'null'], minLength: 1, maxLength: 255 },
+    subjects: {
+      type: 'array', maxItems: LAW_PROCESS_MAX_SUBJECTS, uniqueItems: true,
+      items: { type: 'string', minLength: 1, maxLength: 255 },
+    },
+    legalPriorities: {
+      type: 'array', maxItems: LAW_LEGAL_PRIORITY_CODES.length, uniqueItems: true,
+      items: { type: 'string', enum: LAW_LEGAL_PRIORITY_CODES },
+    },
+  },
+};
+
+export const lawProcessSchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['organizationId', 'unitId', 'id', 'cnj', 'defendantName', 'confidentialityLevel', 'className', 'subjects',
+    'legalPriorities', 'createdAt'],
+  properties: {
+    organizationId: { type: 'string', minLength: 1, maxLength: 64 },
+    unitId: { type: 'string', minLength: 1, maxLength: 64 },
+    id: { type: 'string', minLength: 1, maxLength: 64 },
+    cnj: { type: 'string', pattern: canonicalCnjPattern },
+    defendantName: { type: 'string', minLength: 1, maxLength: 255 },
+    confidentialityLevel: { type: 'integer', enum: LAW_PROCESS_CONFIDENTIALITY_LEVELS },
+    className: { type: ['string', 'null'], minLength: 1, maxLength: 255 },
+    subjects: { type: 'array', maxItems: LAW_PROCESS_MAX_SUBJECTS, items: { type: 'string', minLength: 1, maxLength: 255 } },
+    legalPriorities: {
+      type: 'array', maxItems: LAW_LEGAL_PRIORITY_CODES.length,
+      items: {
+        type: 'object', additionalProperties: false, required: ['code', 'weight'],
+        properties: {
+          code: { type: 'string', enum: LAW_LEGAL_PRIORITY_CODES },
+          weight: { type: 'integer', minimum: 0, maximum: 65535 },
+        },
+      },
+    },
+    createdAt: { type: 'string', format: 'date-time' },
+  },
+};
+
+export const lawTaskTypeSchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['organizationId', 'unitId', 'spaceId', 'id', 'code', 'name', 'workflowId', 'defaultAssignmentMode',
+    'defaultAssigneeSubject'],
+  properties: {
+    organizationId: { type: 'string', minLength: 1, maxLength: 64 },
+    unitId: { type: 'string', minLength: 1, maxLength: 64 },
+    spaceId: { type: 'string', minLength: 1, maxLength: 64 },
+    id: { type: 'string', minLength: 1, maxLength: 64 },
+    code: { type: 'string', pattern: '^[a-z][a-z0-9_-]{0,63}$' },
+    name: { type: 'string', minLength: 1, maxLength: 120 },
+    workflowId: { type: 'string', minLength: 1, maxLength: 64 },
+    defaultAssignmentMode: { type: 'string', enum: TASK_ASSIGNMENT_MODES },
+    defaultAssigneeSubject: { type: ['string', 'null'], minLength: 1, maxLength: 255 },
+  },
+};
+
+export const lawTaskTypeDefaultAssigneeSchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['assigneeSubject'],
+  properties: {
+    assigneeSubject: { type: ['string', 'null'], minLength: 1, maxLength: 255 },
+  },
+};
+
+export const lawTaskCatalogSchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['workflow', 'taskTypes'],
+  properties: {
+    workflow: {
+      anyOf: [
+        { type: 'null' },
+        {
+          type: 'object', additionalProperties: false, required: ['id', 'code', 'name', 'stages', 'transitions'],
+          properties: {
+            id: { type: 'string', minLength: 1, maxLength: 64 },
+            code: { type: 'string', minLength: 1, maxLength: 80 },
+            name: { type: 'string', minLength: 1, maxLength: 160 },
+            stages: { type: 'array', items: {
+              type: 'object', additionalProperties: false, required: ['id', 'code', 'name', 'category', 'position', 'terminal'],
+              properties: {
+                id: { type: 'string', minLength: 1, maxLength: 64 },
+                code: { type: 'string', minLength: 1, maxLength: 80 },
+                name: { type: 'string', minLength: 1, maxLength: 120 },
+                category: { type: 'string', enum: WORKFLOW_STAGE_CATEGORIES },
+                position: { type: 'integer', minimum: 1 },
+                terminal: { type: 'boolean' },
+              },
+            } },
+            transitions: { type: 'array', items: {
+              type: 'object', additionalProperties: false, required: ['code', 'fromStageId', 'toStageId', 'name'],
+              properties: {
+                code: { type: 'string', minLength: 1, maxLength: 80 },
+                fromStageId: { type: 'string', minLength: 1, maxLength: 64 },
+                toStageId: { type: 'string', minLength: 1, maxLength: 64 },
+                name: { type: 'string', minLength: 1, maxLength: 120 },
+              },
+            } },
+          },
+        },
+      ],
+    },
+    taskTypes: { type: 'array', items: lawTaskTypeSchema },
+  },
+};
+
+export const lawWorkItemCustomFieldValueSchema = {
+  oneOf: [
+    { type: 'object', additionalProperties: false, required: ['fieldId', 'fieldType', 'value'], properties: { fieldId: { type: 'string', minLength: 1, maxLength: 64 }, fieldType: { const: 'text' }, value: { type: 'string' } } },
+    { type: 'object', additionalProperties: false, required: ['fieldId', 'fieldType', 'value'], properties: { fieldId: { type: 'string', minLength: 1, maxLength: 64 }, fieldType: { const: 'integer' }, value: { type: 'integer' } } },
+    { type: 'object', additionalProperties: false, required: ['fieldId', 'fieldType', 'value'], properties: { fieldId: { type: 'string', minLength: 1, maxLength: 64 }, fieldType: { const: 'decimal' }, value: { type: 'number' } } },
+    { type: 'object', additionalProperties: false, required: ['fieldId', 'fieldType', 'value'], properties: { fieldId: { type: 'string', minLength: 1, maxLength: 64 }, fieldType: { const: 'date' }, value: { type: 'string', format: 'date' } } },
+    { type: 'object', additionalProperties: false, required: ['fieldId', 'fieldType', 'value'], properties: { fieldId: { type: 'string', minLength: 1, maxLength: 64 }, fieldType: { const: 'boolean' }, value: { type: 'boolean' } } },
+    { type: 'object', additionalProperties: false, required: ['fieldId', 'fieldType', 'value'], properties: { fieldId: { type: 'string', minLength: 1, maxLength: 64 }, fieldType: { const: 'single_select' }, value: { type: 'string' } } },
+    { type: 'object', additionalProperties: false, required: ['fieldId', 'fieldType', 'value'], properties: { fieldId: { type: 'string', minLength: 1, maxLength: 64 }, fieldType: { const: 'multi_select' }, value: { type: 'array', items: { type: 'string' } } } },
+  ],
+};
+
+export const lawWorkItemSchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: [
+    'organizationId', 'unitId', 'spaceId', 'id', 'typeId', 'typeCode', 'workflowId', 'stageId',
+    'title', 'confidentialityLevel', 'assignee', 'dueAt',
+  ],
+  properties: {
+    organizationId: { type: 'string', minLength: 1, maxLength: 64 },
+    unitId: { type: 'string', minLength: 1, maxLength: 64 },
+    spaceId: { type: 'string', minLength: 1, maxLength: 64 },
+    id: { type: 'string', minLength: 1, maxLength: 64 },
+    typeId: { type: 'string', minLength: 1, maxLength: 64 },
+    typeCode: { type: 'string', pattern: '^[a-z][a-z0-9_-]{0,63}$' },
+    workflowId: { type: 'string', minLength: 1, maxLength: 64 },
+    stageId: { type: 'string', minLength: 1, maxLength: 64 },
+    parentId: { type: ['string', 'null'], minLength: 1, maxLength: 64 },
+    title: { type: 'string', minLength: 1, maxLength: 500 },
+    confidentialityLevel: { type: 'integer', enum: WORK_ITEM_CONFIDENTIALITY_LEVELS },
+    assignee: {
+      anyOf: [
+        { type: 'null' },
+        {
+          type: 'object', additionalProperties: false, required: ['issuer', 'subject'],
+          properties: {
+            issuer: { type: 'string', minLength: 1, maxLength: 255 },
+            subject: { type: 'string', minLength: 1, maxLength: 255 },
+          },
+        },
+      ],
+    },
+    dueAt: { type: ['string', 'null'], format: 'date-time' },
+    customFieldValues: { type: 'array', items: lawWorkItemCustomFieldValueSchema },
+  },
+};
+
+export const lawTaskWorkItemSchema = {
+  ...lawWorkItemSchema,
+  required: [...lawWorkItemSchema.required],
+  properties: {
+    ...lawWorkItemSchema.properties,
+    typeCode: { type: 'string', const: 'task' },
+    assignee: {
+      type: 'object', additionalProperties: false, required: ['issuer', 'subject'],
+      properties: {
+        issuer: { type: 'string', minLength: 1, maxLength: 255 },
+        subject: { type: 'string', minLength: 1, maxLength: 255 },
+      },
+    },
+    dueAt: { type: 'string', format: 'date-time' },
+  },
+};
+
+const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+const deepFreeze = (value) => {
+  if (Array.isArray(value)) {
+    value.forEach(deepFreeze);
+    return Object.freeze(value);
+  }
+  if (isRecord(value)) {
+    Object.values(value).forEach(deepFreeze);
+    return Object.freeze(value);
+  }
+  return value;
+};
+const nonEmptyString = (value, maxLength) => typeof value === 'string'
+  && value.trim() === value && value.length > 0 && value.length <= maxLength;
+const isCalendarDate = (value) => {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const parsed = new Date(`${value}T00:00:00.000Z`);
+  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+};
+const isDateTime = (value) => {
+  if (typeof value !== 'string'
+    || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/.test(value)
+    || !Number.isFinite(Date.parse(value))) return false;
+  return isCalendarDate(value.slice(0, 10));
+};
+
+export const isWorkItemConfidentialityLevel = (value) =>
+  Number.isInteger(value) && WORK_ITEM_CONFIDENTIALITY_LEVELS.includes(value);
+
+export const isLawWorkItem = (value) => {
+  if (!isRecord(value)) return false;
+  const allowedKeys = new Set([
+    'organizationId', 'unitId', 'spaceId', 'id', 'typeId', 'typeCode', 'workflowId', 'stageId',
+    'parentId', 'title', 'confidentialityLevel', 'assignee', 'dueAt', 'customFieldValues',
+  ]);
+  if (Object.keys(value).some((key) => !allowedKeys.has(key))) return false;
+  if (!['organizationId', 'unitId', 'spaceId', 'id', 'typeId', 'workflowId', 'stageId']
+    .every((key) => nonEmptyString(value[key], 64))) return false;
+  if (typeof value.typeCode !== 'string' || !/^[a-z][a-z0-9_-]{0,63}$/.test(value.typeCode)) return false;
+  if (!nonEmptyString(value.title, 500) || !isWorkItemConfidentialityLevel(value.confidentialityLevel)) return false;
+  if (value.parentId !== undefined && value.parentId !== null && !nonEmptyString(value.parentId, 64)) return false;
+  if (value.assignee !== null && (!isRecord(value.assignee)
+    || !nonEmptyString(value.assignee.issuer, 255) || !nonEmptyString(value.assignee.subject, 255))) return false;
+  if (value.dueAt !== null && !isDateTime(value.dueAt)) return false;
+  if (value.customFieldValues !== undefined && (!Array.isArray(value.customFieldValues)
+    || !value.customFieldValues.every(isWorkItemCustomFieldValue))) return false;
+  return true;
+};
+
+export const isLawTaskWorkItem = (value) => isLawWorkItem(value)
+  && value.typeCode === 'task' && value.assignee !== null && value.dueAt !== null;
+
+export const isWorkItemCustomFieldValue = (value) => {
+  if (!isRecord(value) || !nonEmptyString(value.fieldId, 64)
+    || !WORK_ITEM_FIELD_TYPES.includes(value.fieldType)) return false;
+  if (Object.keys(value).some((key) => !['fieldId', 'fieldType', 'value'].includes(key))) return false;
+  switch (value.fieldType) {
+    case 'text':
+    case 'single_select':
+      return typeof value.value === 'string';
+    case 'date':
+      return isCalendarDate(value.value);
+    case 'integer':
+      return Number.isSafeInteger(value.value);
+    case 'decimal':
+      return typeof value.value === 'number' && Number.isFinite(value.value);
+    case 'boolean':
+      return typeof value.value === 'boolean';
+    case 'multi_select':
+      return Array.isArray(value.value) && value.value.every((item) => typeof item === 'string');
+    default:
+      return false;
+  }
+};
+
+export const lawExpeditionTaskAdditionSchema = deepFreeze({
+  type: 'object', additionalProperties: false, required: ['title', 'dueInDays'],
+  properties: {
+    title: { type: 'string', minLength: 1, maxLength: 500 },
+    dueInDays: { type: 'integer', minimum: 0, maximum: 3650 },
+    assigneeSubject: { type: 'string', minLength: 1, maxLength: 255 },
+    allocation: { type: 'string', enum: ['rule', 'lottery', 'self_claim'] },
+  },
+});
+
+/** The stage in which a task waits for a signature made in another system. */
+export const LAW_SIGNATURE_STAGE = 'awaiting_signature';
+
+const signerSubject = { type: 'string', minLength: 1, maxLength: 255 };
+const signatureSystem = { type: 'string', minLength: 1, maxLength: 120 };
+
+/** What a request may say besides the stage. There is deliberately no field for a document. */
+export const lawSignatureChoiceSchema = deepFreeze({
+  type: 'object', additionalProperties: false, properties: { signerSubject, systemName: signatureSystem },
+});
+
+export const lawSignatureSettingsSchema = deepFreeze({
+  type: 'object', additionalProperties: false, required: ['signerSubject', 'systemName'],
+  properties: {
+    signerSubject: { anyOf: [{ type: 'null' }, signerSubject] },
+    systemName: { anyOf: [{ type: 'null' }, signatureSystem] },
+  },
+});
+
+/** A task is close to its deadline when it is due within this many calendar days. */
+export const LAW_NEAR_DUE_DAYS = 3;
+export const LAW_NOTIFICATION_TYPES = deepFreeze(['signature', 'overdue', 'due_soon', 'confirmation', 'assignment']);
+
+export const lawNotificationReadSchema = deepFreeze({
+  type: 'object', additionalProperties: false, required: ['keys'],
+  properties: { keys: { type: 'array', minItems: 1, maxItems: 500, uniqueItems: true, items: { type: 'string', minLength: 1, maxLength: 190 } } },
+});
+
+export const lawCancellationSchema = deepFreeze({
+  type: 'object', additionalProperties: false,
+  properties: { reason: { type: 'string', maxLength: 500 } },
+});
+
+export const lawWorkTaskUpdateSchema = deepFreeze({
+  type: 'object', additionalProperties: false, minProperties: 1,
+  properties: { title: { type: 'string', minLength: 1, maxLength: 500 }, dueAt: { type: 'string', format: 'date-time' } },
+});
+
+export const lawExpeditionUpdateSchema = deepFreeze({
+  type: 'object', additionalProperties: false, minProperties: 1,
+  properties: {
+    origin: { type: 'string', minLength: 1, maxLength: 120 },
+    priority: { type: 'string', enum: ['low', 'medium', 'high', 'urgent', 'critical'] },
+    determinationTitle: { type: 'string', minLength: 1, maxLength: 500 },
+  },
+});
+
+/** A code-level preset only; applying it to a unit requires an explicit provisioning action. */
+export const expeditionWorkspacePreset = deepFreeze({
+  code: 'gestao-expedicoes',
+  name: 'Gestão de Expedições',
+  version: 1,
+  workflow: {
+    code: 'ciclo-operacional',
+    name: 'Etapas sequenciais da tarefa',
+    stages: [
+      { code: 'pending', name: 'Pendente', category: 'open', terminal: false },
+      { code: 'in_progress', name: 'Em andamento', category: 'active', terminal: false },
+      { code: 'awaiting_signature', name: 'Aguardando assinatura', category: 'active', terminal: false },
+      { code: 'completed', name: 'Concluída', category: 'completed', terminal: true },
+      { code: 'cancelled', name: 'Cancelada', category: 'cancelled', terminal: true },
+    ],
+    transitions: [
+      { code: 'start', fromStageCode: 'pending', toStageCode: 'in_progress', name: 'Iniciar' },
+      { code: 'complete-pending', fromStageCode: 'pending', toStageCode: 'completed', name: 'Concluir' },
+      { code: 'complete-active', fromStageCode: 'in_progress', toStageCode: 'completed', name: 'Concluir' },
+      { code: 'cancel-pending', fromStageCode: 'pending', toStageCode: 'cancelled', name: 'Cancelar' },
+      { code: 'cancel-active', fromStageCode: 'in_progress', toStageCode: 'cancelled', name: 'Cancelar' },
+      { code: 'request-signature-pending', fromStageCode: 'pending', toStageCode: 'awaiting_signature', name: 'Pedir assinatura' },
+      { code: 'request-signature', fromStageCode: 'in_progress', toStageCode: 'awaiting_signature', name: 'Pedir assinatura' },
+      { code: 'return-signature', fromStageCode: 'awaiting_signature', toStageCode: 'in_progress', name: 'Devolver para ajuste' },
+      { code: 'sign', fromStageCode: 'awaiting_signature', toStageCode: 'completed', name: 'Dar baixa na assinatura' },
+      { code: 'cancel-signature', fromStageCode: 'awaiting_signature', toStageCode: 'cancelled', name: 'Cancelar' },
+    ],
+  },
+  itemTypes: [
+    {
+      code: 'task', name: 'Tarefa', workflowCode: 'ciclo-operacional',
+      requiresAssignee: true, requiresDueDate: true, defaultAssignmentMode: 'rule', completionPolicy: 'manual',
+    },
+    {
+      code: 'determination', name: 'Determinação', workflowCode: 'ciclo-operacional',
+      requiresAssignee: false, requiresDueDate: false, defaultAssignmentMode: 'manual', completionPolicy: 'manual',
+    },
+    {
+      code: 'expedition', name: 'Expedição', workflowCode: 'ciclo-operacional',
+      requiresAssignee: false, requiresDueDate: false, defaultAssignmentMode: 'manual',
+      completionPolicy: 'all_children_of_type_terminal', completionChildTypeCode: 'task',
+    },
+  ],
+  hierarchy: [
+    {
+      parentTypeCode: 'expedition', childTypeCode: 'determination', relationshipCode: 'contains_determination',
+      minChildren: 1, maxChildren: 1,
+    },
+    {
+      parentTypeCode: 'expedition', childTypeCode: 'task', relationshipCode: 'contains_task',
+      minChildren: 1, maxChildren: null,
+    },
+  ],
+  boards: [
+    { code: 'backlog', name: 'Backlog', kind: 'backlog' },
+    { code: 'operational-board', name: 'Quadro operacional', kind: 'kanban', columns: ['pending', 'in_progress', 'awaiting_signature', 'completed'] },
+  ],
+  customFields: [],
+});
+
+export const initialTaskCatalogPreset = deepFreeze({
+  version: 1,
+  workflow: {
+    code: 'ciclo-operacional',
+    name: 'Etapas sequenciais da tarefa',
+    stages: [
+      { code: 'pending', name: 'Pendente', category: 'open', terminal: false },
+      { code: 'in_progress', name: 'Em andamento', category: 'active', terminal: false },
+      { code: 'awaiting_signature', name: 'Aguardando assinatura', category: 'active', terminal: false },
+      { code: 'completed', name: 'Concluída', category: 'completed', terminal: true },
+      { code: 'cancelled', name: 'Cancelada', category: 'cancelled', terminal: true },
+    ],
+    transitions: [
+      { code: 'start', fromStageCode: 'pending', toStageCode: 'in_progress', name: 'Iniciar' },
+      { code: 'complete-pending', fromStageCode: 'pending', toStageCode: 'completed', name: 'Concluir' },
+      { code: 'complete-active', fromStageCode: 'in_progress', toStageCode: 'completed', name: 'Concluir' },
+      { code: 'cancel-pending', fromStageCode: 'pending', toStageCode: 'cancelled', name: 'Cancelar' },
+      { code: 'cancel-active', fromStageCode: 'in_progress', toStageCode: 'cancelled', name: 'Cancelar' },
+      { code: 'request-signature-pending', fromStageCode: 'pending', toStageCode: 'awaiting_signature', name: 'Pedir assinatura' },
+      { code: 'request-signature', fromStageCode: 'in_progress', toStageCode: 'awaiting_signature', name: 'Pedir assinatura' },
+      { code: 'return-signature', fromStageCode: 'awaiting_signature', toStageCode: 'in_progress', name: 'Devolver para ajuste' },
+      { code: 'sign', fromStageCode: 'awaiting_signature', toStageCode: 'completed', name: 'Dar baixa na assinatura' },
+      { code: 'cancel-signature', fromStageCode: 'awaiting_signature', toStageCode: 'cancelled', name: 'Cancelar' },
+    ],
+  },
+  types: [
+    {
+      code: 'task',
+      name: 'Tarefa',
+      workflowCode: 'ciclo-operacional',
+      defaultAssignmentMode: 'rule',
+    },
+  ],
+});
+
+const cnjDigits = (value) => {
+  if (typeof value !== 'string') return null;
+  if (/^\d{20}$/.test(value)) return value;
+  if (/^\d{7}-\d{2}\.\d{4}\.\d\.\d{2}\.\d{4}$/.test(value)) return value.replace(/\D/g, '');
+  return null;
+};
+
+export function isValidCnjNumber(value) {
+  const digits = cnjDigits(value);
+  if (!digits) return false;
+  const checkedNumber = `${digits.slice(0, 7)}${digits.slice(9)}00`;
+  const expectedCheckDigits = String(98n - (BigInt(checkedNumber) % 97n)).padStart(2, '0');
+  return digits.slice(7, 9) === expectedCheckDigits;
+}
+
+const isProcessSubjects = (value) => Array.isArray(value)
+  && value.length <= LAW_PROCESS_MAX_SUBJECTS
+  && value.every((subject) => nonEmptyString(subject, 255))
+  && new Set(value).size === value.length;
+const isLegalPriorityCodes = (value) => Array.isArray(value)
+  && value.every((code) => LAW_LEGAL_PRIORITY_CODES.includes(code))
+  && new Set(value).size === value.length;
+const isProcessLegalPriority = (value) => isRecord(value)
+  && Object.keys(value).every((key) => ['code', 'weight'].includes(key))
+  && LAW_LEGAL_PRIORITY_CODES.includes(value.code)
+  && Number.isInteger(value.weight) && value.weight >= 0 && value.weight <= 65535;
+
+export function isLawProcessRegistration(value) {
+  return isRecord(value)
+    && Object.keys(value).every((key) => [
+      'cnj', 'defendantName', 'confidentialityLevel', 'className', 'subjects', 'legalPriorities',
+    ].includes(key))
+    && (value.className === undefined || value.className === null || nonEmptyString(value.className, 255))
+    && (value.subjects === undefined || isProcessSubjects(value.subjects))
+    && (value.legalPriorities === undefined || isLegalPriorityCodes(value.legalPriorities))
+    && ['cnj', 'defendantName', 'confidentialityLevel'].every((key) => key in value)
+    && isValidCnjNumber(value.cnj)
+    && nonEmptyString(value.defendantName, 255)
+    && Number.isInteger(value.confidentialityLevel)
+    && LAW_PROCESS_CONFIDENTIALITY_LEVELS.includes(value.confidentialityLevel);
+}
+
+export function isLawProcess(value) {
+  return isRecord(value)
+    && Object.keys(value).every((key) => [
+      'organizationId', 'unitId', 'id', 'cnj', 'defendantName', 'confidentialityLevel', 'className', 'subjects',
+      'legalPriorities', 'createdAt',
+    ].includes(key))
+    && (value.className === null || nonEmptyString(value.className, 255))
+    && isProcessSubjects(value.subjects)
+    && Array.isArray(value.legalPriorities)
+    && value.legalPriorities.every(isProcessLegalPriority)
+    && new Set(value.legalPriorities.map((priority) => priority.code)).size === value.legalPriorities.length
+    && ['organizationId', 'unitId', 'id'].every((key) => nonEmptyString(value[key], 64))
+    && typeof value.cnj === 'string'
+    && /^\d{7}-\d{2}\.\d{4}\.\d\.\d{2}\.\d{4}$/.test(value.cnj)
+    && isValidCnjNumber(value.cnj)
+    && nonEmptyString(value.defendantName, 255)
+    && LAW_PROCESS_CONFIDENTIALITY_LEVELS.includes(value.confidentialityLevel)
+    && isDateTime(value.createdAt);
+}
+
+export const LAW_TASK_LIST_COLUMNS = Object.freeze(['select', 'cnj', 'type', 'title', 'stage', 'assignee', 'due', 'priorities']);
+export const LAW_TASK_LIST_ESSENTIAL_COLUMNS = Object.freeze(['select', 'cnj', 'title']);
+export const LAW_TASK_LIST_DEFAULT_PAGE_SIZE = 25;
+
+export const lawTaskListQuerySchema = {
+  type: 'object', additionalProperties: false,
+  properties: {
+    q: { type: 'string', maxLength: 100 },
+    mine: { type: 'boolean' },
+    pending: { type: 'boolean' },
+    due: { type: 'string', enum: ['overdue', 'today'] },
+    type: { type: 'string', minLength: 1, maxLength: 80 },
+    stage: { type: 'string', minLength: 1, maxLength: 80 },
+    assignee: { type: 'string', minLength: 1, maxLength: 255 },
+    priority: { type: 'string', enum: EXPEDITION_PRIORITIES },
+    sort: { type: 'string', enum: ['ranking', 'due'] },
+    dueFrom: { type: 'string', format: 'date' },
+    dueTo: { type: 'string', format: 'date' },
+    page: { type: 'integer', minimum: 1, maximum: 100000, default: 1 },
+    pageSize: { type: 'integer', minimum: 1, maximum: 100, default: LAW_TASK_LIST_DEFAULT_PAGE_SIZE },
+  },
+};
+
+export const lawExpeditionListQuerySchema = {
+  type: 'object', additionalProperties: false,
+  properties: {
+    q: { type: 'string', maxLength: 100 },
+    mine: { type: 'boolean' },
+    pending: { type: 'boolean' },
+    due: { type: 'string', enum: ['overdue', 'today'] },
+    stage: { type: 'string', minLength: 1, maxLength: 80 },
+    priority: { type: 'string', enum: EXPEDITION_PRIORITIES },
+    sort: { type: 'string', enum: ['attention', 'due', 'created'] },
+    page: { type: 'integer', minimum: 1, maximum: 100000, default: 1 },
+    pageSize: { type: 'integer', minimum: 1, maximum: 100, default: LAW_TASK_LIST_DEFAULT_PAGE_SIZE },
+  },
+};
+
+export const lawTaskListPreferencesSchema = {
+  type: 'object', additionalProperties: false, required: ['columns', 'density', 'theme'],
+  properties: {
+    columns: {
+      type: 'array', minItems: LAW_TASK_LIST_COLUMNS.length, maxItems: LAW_TASK_LIST_COLUMNS.length,
+      items: {
+        type: 'object', additionalProperties: false, required: ['id', 'visible'],
+        properties: { id: { type: 'string', enum: LAW_TASK_LIST_COLUMNS }, visible: { type: 'boolean' } },
+      },
+    },
+    density: { type: 'string', enum: ['compact', 'comfortable'] },
+    theme: { type: 'string', enum: ['light', 'dark'] },
+  },
+};
+
+export const defaultLawTaskListPreferences = () => ({
+  columns: LAW_TASK_LIST_COLUMNS.map((id) => ({ id, visible: true })), density: 'compact', theme: 'light',
+});
+
+/** Every column exactly once, and the essential ones always visible. */
+export function isLawTaskListPreferences(value) {
+  if (!value || typeof value !== 'object' || !Array.isArray(value.columns)) return false;
+  if (!['compact', 'comfortable'].includes(value.density) || !['light', 'dark'].includes(value.theme)) return false;
+  if (value.columns.length !== LAW_TASK_LIST_COLUMNS.length) return false;
+  const ids = new Set();
+  for (const column of value.columns) {
+    if (!column || !LAW_TASK_LIST_COLUMNS.includes(column.id) || typeof column.visible !== 'boolean') return false;
+    if (LAW_TASK_LIST_ESSENTIAL_COLUMNS.includes(column.id) && !column.visible) return false;
+    ids.add(column.id);
+  }
+  return ids.size === LAW_TASK_LIST_COLUMNS.length;
+}
+
+export const LAW_ORDERING_WEIGHT_MAX = 10000;
+
+const weightSchema = { type: 'integer', minimum: 0, maximum: LAW_ORDERING_WEIGHT_MAX };
+const weightMapSchema = (keys) => ({
+  type: 'object', additionalProperties: false, required: [...keys],
+  properties: Object.fromEntries(keys.map((key) => [key, weightSchema])),
+});
+const orderingScalars = ['overdue', 'overduePerDay', 'overdueDaysCap', 'dueToday', 'upcoming', 'agePerDay', 'ageDaysCap', 'legalPriorityCap'];
+
+export const lawTaskOrderingWeightsSchema = {
+  type: 'object', additionalProperties: false,
+  required: [...orderingScalars, 'taskPriority', 'expeditionPriority', 'legalPriorities'],
+  properties: {
+    ...Object.fromEntries(orderingScalars.map((key) => [key, weightSchema])),
+    taskPriority: weightMapSchema(EXPEDITION_PRIORITIES),
+    expeditionPriority: weightMapSchema(EXPEDITION_PRIORITIES),
+    legalPriorities: weightMapSchema(LAW_LEGAL_PRIORITY_CODES),
+  },
+};
+
+/** Starting values used until the unit's lead defines its own. Legal priorities weigh nothing until then. */
+export const defaultLawTaskOrderingWeights = () => ({
+  overdue: 1000, overduePerDay: 10, overdueDaysCap: 60, dueToday: 600, upcoming: 0,
+  taskPriority: { low: 0, medium: 50, high: 150, urgent: 300, critical: 500 },
+  expeditionPriority: { low: 0, medium: 25, high: 75, urgent: 150, critical: 250 },
+  agePerDay: 1, ageDaysCap: 180, legalPriorityCap: 600,
+  legalPriorities: Object.fromEntries(LAW_LEGAL_PRIORITY_CODES.map((code) => [code, 0])),
+});
+
+export const LAW_ALLOCATION_ROLE_CODES = Object.freeze(['lead', 'server']);
+
+export const lawAllocationRuleInputSchema = {
+  type: 'object', additionalProperties: false, required: ['taskTypeId', 'criterion'],
+  properties: {
+    taskTypeId: { type: 'string', minLength: 1, maxLength: 64 },
+    criterion: { type: 'string', enum: ['user', 'role'] },
+    assigneeSubject: { type: 'string', minLength: 1, maxLength: 255 },
+    role: { type: 'string', enum: LAW_ALLOCATION_ROLE_CODES },
+  },
+};
+
+export const lawAllocationRequestSchema = {
+  type: 'object', additionalProperties: false, required: ['mode'],
+  properties: { mode: { type: 'string', enum: ['rule', 'lottery', 'self_claim', 'open'] } },
+};

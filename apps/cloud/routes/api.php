@@ -25,6 +25,8 @@ use App\Http\Controllers\Api\ProductInterestBackofficeController;
 use App\Http\Controllers\Api\ProductInterestController;
 use App\Http\Controllers\Api\SubscriptionController;
 use App\Http\Controllers\Api\UsageSnapshotController;
+use App\Http\Controllers\MfaRecoveryController;
+use App\Http\Controllers\OidcController;
 use App\Http\Middleware\EnsureCompanyContext;
 use App\Http\Middleware\EnsureLawAdministrativeProcessContext;
 use App\Http\Middleware\EnsureLawCaseContext;
@@ -35,7 +37,14 @@ use App\Http\Middleware\EnsureSubscriptionViewer;
 use App\Http\Middleware\LawCaseTransaction;
 use App\Http\Middleware\RejectCompanyIdempotencyEndpoints;
 use App\Http\Middleware\RejectUnimplementedCompanyIdempotency;
+use App\Http\Middleware\RequireApiCsrfToken;
 use Illuminate\Support\Facades\Route;
+
+Route::get('/oauth/jwks.json', [OidcController::class, 'jwks'])->middleware('throttle:60,1,oidc-jwks');
+Route::post('/oauth/token', [OidcController::class, 'token'])
+    // Server-side token exchange uses PKCE and a single-use code; browser APIs keep CSRF.
+    ->withoutMiddleware(RequireApiCsrfToken::class)
+    ->middleware('throttle:10,1,oidc-token');
 
 Route::post('/auth/register-company', [AuthController::class, 'registerCompany'])->middleware('throttle:5,10,customer-registration');
 Route::post('/auth/law-context', [AuthController::class, 'lawContext'])->middleware('throttle:10,1,customer-law-context');
@@ -202,6 +211,7 @@ Route::get('/law/external/hearings/{token}', [LawHearingController::class, 'exte
 Route::middleware(EnsurePlatformAdmin::class)->prefix('backoffice')->group(function () {
     Route::get('/auth/me', [PlatformAuthController::class, 'me']);
     Route::post('/auth/logout', [PlatformAuthController::class, 'logout']);
+    Route::post('/mfa-recuperacao/{recovery}/aprovar', [MfaRecoveryController::class, 'approveAsPlatform'])->middleware([EnsurePlatformPermission::class.':platform.companies.manage', 'throttle:20,1']);
     Route::get('/dashboard', [BackofficeController::class, 'dashboard'])->middleware(EnsurePlatformPermission::class.':platform.dashboard.view');
     Route::get('/search', [BackofficeController::class, 'search'])->middleware(EnsurePlatformPermission::class.':platform.dashboard.view');
     Route::get('/catalog', [BackofficeController::class, 'catalog'])->middleware(EnsurePlatformPermission::class.':platform.catalog.manage');
