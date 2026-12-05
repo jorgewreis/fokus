@@ -20,9 +20,18 @@ export function readLawDatabaseConfig(env: NodeJS.ProcessEnv = process.env): Law
   return { host, port, database, user, password };
 }
 
+const LOOPBACK_HOSTS = new Set(['127.0.0.1', '::1', 'localhost']);
+
+// O MySQL 8.4 autentica com caching_sha2_password e, sem TLS, exige a chave pública RSA do servidor.
+// Buscá-la só é seguro quando o tráfego não sai da máquina; por isso a permissão vale apenas para loopback.
+export function allowsPublicKeyRetrieval(host: string): boolean {
+  return LOOPBACK_HOSTS.has(host.trim().toLowerCase());
+}
+
 export function createLawDatabase(config: LawDatabaseConfig): Pool {
   return createPool({
     ...config,
+    allowPublicKeyRetrieval: allowsPublicKeyRetrieval(config.host),
     charset: 'utf8mb4',
     connectionLimit: 10,
     enableKeepAlive: true,

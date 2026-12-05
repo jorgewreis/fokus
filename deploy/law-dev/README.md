@@ -2,6 +2,8 @@
 
 Decisão e desenho de identidade: `docs/architecture/vara-modulo-embutido.md`. Este guia cobre somente o DEV. Produção terá workflow e aprovação próprios.
 
+Desde 05/12/2026 o módulo é exibido num iframe do shell da Vara e publicado em `law.ios1vcrime.com.br` (cookies de primeira parte). O emissor OIDC do DEV é `dev.fokuscloud.com.br`, instalado com `deploy/cloud-dev/install-cloud-dev.sh`. Os passos 1 e 2 abaixo descrevem a primeira publicação em `law.fokuscloud.com.br`; os demais já usam os endereços atuais.
+
 ## 1. Cloudflare (zona fokuscloud.com.br)
 
 1. A regra antiga de redirecionamento de `law.fokuscloud.com.br` para o site do produto foi removida em 04/12/2026. As regras "Apex para www" e "Fokus Lead" permanecem.
@@ -33,7 +35,7 @@ Decisão e desenho de identidade: `docs/architecture/vara-modulo-embutido.md`. E
 
 ## 3. Cliente OIDC no Fokus Cloud
 
-O administrador do Fokus Cloud cadastra um cliente OIDC para o módulo, com redirect URI `https://law.fokuscloud.com.br/auth/callback`, escopo `openid`, PKCE obrigatório e MFA exigido. O token deve trazer `email_verified=true`, `acr` e `amr` com MFA, além da claim de CPF, conforme o REI-505 e o REI-535. Guarde o `client_id` e o emissor para os arquivos de ambiente.
+O administrador do Fokus Cloud cadastra um cliente OIDC para o módulo, com redirect URI `https://law.ios1vcrime.com.br/auth/callback`, escopo `openid`, PKCE obrigatório e MFA exigido. O token deve trazer `email_verified=true`, `acr` e `amr` com MFA, além da claim de CPF, conforme o REI-505 e o REI-535. Guarde o `client_id` e o emissor para os arquivos de ambiente.
 
 ## 4. Banco de dados
 
@@ -53,8 +55,8 @@ LAW_DATABASE_USER=fokus_app
 LAW_DATABASE_PASSWORD=...
 LAW_CPF_IDENTITY_SECRET=...        # estável; trocar invalida os vínculos por CPF
 LAW_CSRF_SECRET=...
-CORS_ORIGIN=https://law.fokuscloud.com.br
-CLOUD_OIDC_ISSUER=https://www.fokuscloud.com.br
+CORS_ORIGIN=https://law.ios1vcrime.com.br
+CLOUD_OIDC_ISSUER=https://dev.fokuscloud.com.br
 CLOUD_OIDC_AUDIENCE=...            # audiência definida pelo Cloud para o módulo
 ```
 
@@ -63,20 +65,26 @@ CLOUD_OIDC_AUDIENCE=...            # audiência definida pelo Cloud para o módu
 `shared/web.env`:
 
 ```dotenv
-CLOUD_OIDC_ISSUER=https://www.fokuscloud.com.br
-CLOUD_OIDC_CLIENT_ID=...
-CLOUD_OIDC_REDIRECT_URI=https://law.fokuscloud.com.br/auth/callback
+CLOUD_OIDC_ISSUER=https://dev.fokuscloud.com.br
+CLOUD_OIDC_CLIENT_ID=fokus-law-web
+CLOUD_OIDC_REDIRECT_URI=https://law.ios1vcrime.com.br/auth/callback
 LAW_API_INTERNAL_URL=http://127.0.0.1:3401
+# Depois do login, volta ao shell da Vara já com o módulo aberto no iframe.
+LAW_WEB_POST_LOGIN_URL=https://dev.ios1vcrime.com.br/home.php?abrir=fokusexpedicoes
 ```
 
 Não há segredo compartilhado com o site da Vara.
+
+Dentro do iframe o módulo não redireciona sozinho para o login: o Cloud recusa ser emoldurado e
+os navegadores bloqueiam a navegação do topo sem clique. O botão "Entrar" abre o login em página
+inteira (`target="_top"`) e, concluído o login, `LAW_WEB_POST_LOGIN_URL` devolve o usuário à Vara.
 
 ## 6. Site da Vara (DEV)
 
 No `.env` do DEV da Vara, defina somente:
 
 ```dotenv
-FOKUS_MODULE_URL=https://law.fokuscloud.com.br
+FOKUS_MODULE_URL=https://law.ios1vcrime.com.br
 ```
 
 Sem essa variável, o item "Fokus" não aparece no menu, e a página responde 404.
@@ -84,9 +92,9 @@ Sem essa variável, o item "Fokus" não aparece no menu, e a página responde 40
 ## 7. GitHub (environment `law-dev`)
 
 Secrets: `LAW_DEV_SSH_KEY_B64`, `LAW_DEV_SSH_HOST`, `LAW_DEV_SSH_USER` (usuário do site fokus no CloudPanel), `LAW_DEV_SSH_KNOWN_HOSTS` (linha conferida no console, nunca obtida por `ssh-keyscan` no CI) e `LAW_DEV_PATH`.
-Variables: `LAW_DEV_WEB_ORIGIN=https://law.fokuscloud.com.br`.
+Variables: `LAW_DEV_WEB_ORIGIN=https://law.ios1vcrime.com.br` e `LAW_DEV_FRAME_ANCESTORS=https://dev.ios1vcrime.com.br` (origens que podem emoldurar o módulo, lidas no build).
 
-O workflow **Fokus Law — deploy DEV** é manual. Ele roda testes e tipos no runner, monta o artefato, envia por rsync, aplica as migrações com `fokus_migr`, troca o link `current`, recarrega o PM2 e confere `/api/health`, o `frame-ancestors 'none'` e o `noindex`.
+O workflow **Fokus Law — deploy DEV** é manual. Ele roda testes e tipos no runner, monta o artefato, envia por rsync, aplica as migrações com `fokus_migr`, troca o link `current`, recria os processos do PM2 a partir de `current/` e confere, por SSH no próprio servidor (o Bot Fight Mode da zona desafia o curl do CI), `/api/health`, o `frame-ancestors` e o `noindex`.
 
 ## 8. Cargas iniciais (conta de migração)
 
@@ -103,3 +111,5 @@ INSERT INTO law_user_unit_roles (issuer, subject, organization_id, unit_id, role
 ```
 
 O catálogo de trabalho da unidade (espaço, fluxo, colunas e tipos de tarefa) ainda precisa de carga própria antes do uso real do Kanban. O desenho do lote de contas e do vínculo por CPF está na issue de acompanhamento.
+
+No DEV, `deploy/law-dev/provision-member.sh` faz essa carga para uma conta do Cloud DEV (emissor `https://dev.fokuscloud.com.br`, subject igual ao id `USR` do Cloud), de forma idempotente.

@@ -2,6 +2,40 @@ import { createCloudOidcVerifier } from '@fokus/auth/oidc';
 import { NextRequest, NextResponse } from 'next/server';
 
 export const runtime = 'nodejs';
+// Lê a configuração do OIDC a cada pedido, nunca de um resultado gerado no build.
+export const dynamic = 'force-dynamic';
+
+/**
+ * Where the browser goes after a successful login. LAW_WEB_POST_LOGIN_URL lets an installation
+ * embedded in another site (the Vara shell) send the user back to the page that frames the
+ * module; it must be an absolute https URL. Otherwise the module's own home page is used.
+ */
+function postLoginUrl(request: NextRequest): URL {
+  const configured = process.env.LAW_WEB_POST_LOGIN_URL?.trim();
+  if (configured) {
+    try {
+      const url = new URL(configured);
+      if (url.protocol === 'https:') return url;
+    } catch {
+      // Falls back to the module's home page below.
+    }
+  }
+  return new URL('/', request.url);
+}
+
+/**
+ * Leaves the callback with a page instead of an HTTP redirect. The callback is reached from the
+ * Cloud's verification form, and browsers apply that form's form-action CSP to every redirect
+ * in the chain, which would block the hop back to the Vara shell on another origin.
+ */
+function continueTo(target: URL): NextResponse {
+  const href = target.href.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+  const html = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=${href}"><title>Entrando…</title></head><body><p>Entrando… <a href="${href}">Continuar</a></p></body></html>`;
+  return new NextResponse(html, {
+    status: 200,
+    headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' },
+  });
+}
 
 export async function GET(request: NextRequest) {
   const config = {
@@ -46,7 +80,7 @@ export async function GET(request: NextRequest) {
       body: JSON.stringify({ idToken: tokens.id_token, nonce }),
     });
     if (!exchange.ok || exchange.status !== 204) throw new Error();
-    const response = NextResponse.redirect(new URL('/', request.url));
+    const response = continueTo(postLoginUrl(request));
     const cookies = exchange.headers.getSetCookie();
     if (cookies.length !== 2) throw new Error();
     for (const cookie of cookies) response.headers.append('set-cookie', cookie);

@@ -2,8 +2,11 @@
 // ../../shared/*.env, fora do artefato e do repositório.
 const path = require('node:path');
 
-const release = __dirname;
-const shared = path.resolve(release, '..', '..', 'shared');
+// O Node resolve o symlink de current em __dirname; os processos usam o caminho estável
+// .../current para que cada nova release valha no próximo start, sem guardar a pasta antiga.
+const base = path.resolve(__dirname, '..', '..');
+const release = path.join(base, 'current');
+const shared = path.join(base, 'shared');
 
 module.exports = {
   apps: [
