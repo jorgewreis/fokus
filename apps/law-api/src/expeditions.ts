@@ -1268,6 +1268,7 @@ export function registerExpeditionRoutes(app: FastifyInstance, pool: Pool): void
       if (error instanceof ExpeditionTemplateNotFoundError) return reply.header('Cache-Control', 'no-store').code(404).send({ error: 'expedition_template_not_found' });
       if (error instanceof ExpeditionProcessNotFoundError) return reply.header('Cache-Control', 'no-store').code(404).send({ error: 'process_not_found' });
       if (error instanceof ExpeditionAssigneeNotFoundError) return reply.header('Cache-Control', 'no-store').code(422).send({ error: 'invalid_assignee' });
+      if (error instanceof ExpeditionRuleLimitError) return reply.header('Cache-Control', 'no-store').code(409).send({ error: 'hierarchy_rule_limit' });
       if (error instanceof TypeError) return reply.header('Cache-Control', 'no-store').code(422).send({ error: 'invalid_expedition' });
       throw error;
     }
