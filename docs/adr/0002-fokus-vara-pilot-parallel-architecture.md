@@ -43,6 +43,10 @@ Para o fluxo de integração, a decisão vigente prevê `develop` para integraç
 
 O desenvolvimento e a validação inicial usarão dados sintéticos. Uso de dados reais depende da implementação e verificação de autenticação, autorização e isolamento por unidade, além das autorizações aplicáveis. O módulo de Expedições serve ao controle gerencial de registros e cumprimento; não deve elaborar, gerar, emitir, transmitir ou armazenar documentos judiciais.
 
+## Autenticação e segundo fator
+
+A identidade do piloto é a do Fokus Cloud, por OpenID Connect. Em 04/12/2026, decidiu-se que o segundo fator (TOTP) é implementado no próprio Fokus Cloud, como emissor único para o Fokus Law e para o site da 1ª Vara Crime. Não haverá implementação separada de TOTP no módulo nem no legado. As aplicações consumidoras validam as afirmações `acr` e `amr` do token antes de criar sessão, e o vínculo com a conta local se faz pelo CPF, conforme a REI-535. Esta seção substitui a alternativa de TOTP dentro do módulo, registrada em 04/12/2026 antes da decisão final.
+
 ## Consequências
 
 - O ADR-0001 permanece no histórico. Sua escolha Laravel deixa de ser a arquitetura-alvo do piloto, sem apagar os registros históricos de hospedagem, segurança e bootstrap do MVP sintético.
