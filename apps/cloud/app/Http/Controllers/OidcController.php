@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Http\Middleware\SecurityResponseHeaders;
 use App\Models\User;
 use App\Services\PlatformAudit;
 use App\Support\BrazilianDocuments;
@@ -75,7 +74,7 @@ class OidcController extends Controller
         if (! $user || $user->status !== 'ativa' || ! $user->email_verified_at) {
             $request->session()->put('oidc_authorization_request', $data);
 
-            return redirect('/?acesso=cliente&oidc=1');
+            return redirect('/entrar');
         }
         $request->session()->put('oidc_authorization_request', $data);
         if (! $user->oidc_totp_enabled_at) {
@@ -238,29 +237,16 @@ class OidcController extends Controller
         return response($html)->header('Cache-Control', 'no-store, private')->header('Referrer-Policy', 'no-referrer')->header('X-Frame-Options', 'DENY');
     }
 
-    /** Origin of the registered callback, the only extra destination the MFA forms may redirect to. */
-    private function callbackOrigin(): ?string
-    {
-        $parts = parse_url((string) config('services.fokus_oidc.redirect_uri'));
-        if (! is_array($parts) || empty($parts['scheme']) || empty($parts['host'])) {
-            return null;
-        }
-
-        return $parts['scheme'].'://'.$parts['host'].(isset($parts['port']) ? ':'.$parts['port'] : '');
-    }
-
     private function verificationPage(string $intro): Response
     {
-        return $this->privateHtml('<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Verificação Fokus Cloud</title>'.$intro.'<form method="post" action="/oauth/authorize/verify"><input type="hidden" name="_token" value="'.e(csrf_token()).'"><label>Senha <input name="password" type="password" autocomplete="current-password" required></label><label>Código autenticador ou de recuperação <input name="code" autocomplete="one-time-code" required></label><button>Confirmar e continuar</button></form></html>')
-            ->header('Content-Security-Policy', SecurityResponseHeaders::withFormAction($this->callbackOrigin()));
+        return $this->privateHtml('<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Verificação Fokus Cloud</title>'.$intro.'<form method="post" action="/oauth/authorize/verify"><input type="hidden" name="_token" value="'.e(csrf_token()).'"><label>Senha <input name="password" type="password" autocomplete="current-password" required></label><label>Código autenticador ou de recuperação <input name="code" autocomplete="one-time-code" required></label><button>Confirmar e continuar</button></form></html>');
     }
 
     private function recoveryCodesPage(array $codes): Response
     {
         $list = implode('', array_map(fn ($code) => '<li><code>'.e($code).'</code></li>', $codes));
 
-        return $this->privateHtml('<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Códigos de recuperação</title><h1>Guarde seus códigos de recuperação</h1><p>Cada código pode ser usado uma vez. Esta tela aparece somente agora.</p><ol>'.$list.'</ol><form method="post" action="/oauth/authorize/continue"><input type="hidden" name="_token" value="'.e(csrf_token()).'"><button>Guardei os códigos e continuar</button></form></html>')
-            ->header('Content-Security-Policy', SecurityResponseHeaders::withFormAction($this->callbackOrigin()));
+        return $this->privateHtml('<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Códigos de recuperação</title><h1>Guarde seus códigos de recuperação</h1><p>Cada código pode ser usado uma vez. Esta tela aparece somente agora.</p><ol>'.$list.'</ol><form method="post" action="/oauth/authorize/continue"><input type="hidden" name="_token" value="'.e(csrf_token()).'"><button>Guardei os códigos e continuar</button></form></html>');
     }
 
     private function keyId(): string

@@ -23,6 +23,14 @@ Aplicar pirâmide proporcional ao risco: unitários para regras isoladas; integr
 
 Manuais de aceitação descrevem pré-condições, perfil e permissões, massa sintética, passos, resultado esperado, evidência, critérios de bloqueio e limpeza. Não usar execução manual como substituto permanente para controles automatizados repetíveis.
 
+## Ciclo de vida das branches
+
+- Toda branch criada tem destino: depois do merge do PR ou do deploy, ela é removida (local, GitHub e worktree) ou integrada a `develop` ou `main`, conforme o caso. A tarefa não está concluída antes disso.
+- Não deixar arquivos sem commit ao encerrar um trabalho: commitar na branch da tarefa ou descartar de forma consciente.
+- Recursos Docker criados por testes ou provas são removidos ao fim da execução.
+- A limpeza diária confere o que sobrou. `npm run clean:env` apenas relata; `npm run clean:env -- --apply` remove. No Windows, `scripts/maintenance/register-daily-cleanup.ps1 -Repository <caminho>` agenda a execução à 1h, com registros em `%LOCALAPPDATA%\fokus-maintenance\logs`.
+- A automação remove somente o que não perde nada: branches com PR mesclado em `develop` ou `main` ou já contidas nelas, worktrees limpos dessas branches, sobras dos testes em contêineres, redes e volumes com prefixo de teste. Alterações sem commit, commits não integrados, volumes que podem guardar dados e recursos de outros sistemas são apenas listados para decisão.
+
 ## Git e releases
 
 - Estratégia padrão proposta: branch curta, PR pequeno, CI obrigatório e `main` integrável continuamente; nenhum branch de longa duração sem razão registrada.

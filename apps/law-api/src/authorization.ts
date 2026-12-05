@@ -49,9 +49,12 @@ export type ProcessAccess = {
   hasTimeLimitedInclusion?: number | boolean;
 };
 
+/** The magistrate and the lead answer for the whole unit, so they read every grade of secrecy. */
+const readsEveryGrade = (role: LawRole): boolean => role === 'judge' || role === 'lead';
+
 export function canReadProcess(process: ProcessAccess, session: LawSession, role: LawRole): boolean {
-  if (process.confidentialityLevel === 0) return true;
-  if (process.confidentialityLevel === 1) return role === 'lead' || role === 'server';
+  if (readsEveryGrade(role) || process.confidentialityLevel === 0) return true;
+  if (process.confidentialityLevel === 1) return role === 'server';
   // Inclusion for grades 2–5 is explicit, process-wide, and independent of profile.
   if (!process.hasActiveInclusion) return false;
   return role !== 'administrator' || Boolean(process.hasTimeLimitedInclusion);
@@ -59,7 +62,7 @@ export function canReadProcess(process: ProcessAccess, session: LawSession, role
 
 export async function canReadProcessInScope(database: Pool | PoolConnection, process: ProcessAccess & { processId?: string },
   session: LawSession, role: LawRole): Promise<boolean> {
-  if (process.confidentialityLevel < 2) return canReadProcess(process, session, role);
+  if (readsEveryGrade(role) || process.confidentialityLevel < 2) return canReadProcess(process, session, role);
   if (!process.processId) return false;
   const [inclusions] = await database.execute<RowDataPacket[]>(`SELECT 1 FROM law_process_inclusions
     WHERE organization_id = ? AND unit_id = ? AND process_id = ? AND included_issuer = ? AND included_subject = ?
@@ -77,13 +80,13 @@ export async function canReadProcessInScope(database: Pool | PoolConnection, pro
 export function processVisibilitySql(alias: string, session: LawSession, role: LawRole): { sql: string; values: string[] } {
   if (!/^[a-z]{1,20}$/.test(alias)) throw new Error('Process visibility alias is invalid.');
   return {
-    sql: `(${alias}.confidentiality_level = 0 OR (${alias}.confidentiality_level = 1 AND ? IN ('lead', 'server'))
+    sql: `(? IN ('judge', 'lead') OR ${alias}.confidentiality_level = 0 OR (${alias}.confidentiality_level = 1 AND ? = 'server')
       OR (${alias}.confidentiality_level >= 2 AND EXISTS (SELECT 1 FROM law_process_inclusions i
         WHERE i.organization_id = ${alias}.organization_id AND i.unit_id = ${alias}.unit_id AND i.process_id = ${alias}.process_id
           AND i.included_issuer = ? AND i.included_subject = ? AND i.revoked_at IS NULL
           AND i.valid_from <= CURRENT_TIMESTAMP(3) AND (i.valid_until IS NULL OR i.valid_until > CURRENT_TIMESTAMP(3))
           AND (? <> 'administrator' OR i.valid_until IS NOT NULL))))`,
-    values: [role, session.issuer, session.subject, role],
+    values: [role, role, session.issuer, session.subject, role],
   };
 }
 
@@ -321,6 +324,9 @@ export class AuthorizationService {
               AND a.status = 'active' AND r.status = 'active' LIMIT 1 FOR UPDATE`,
           [session.issuer, subject, session.tenant.organizationId, session.tenant.unitId]);
           if (!members.length) throw new UnitMemberNotFoundError();
+          const [holders] = await connection.execute<RowDataPacket[]>(`SELECT subject FROM law_user_identity_links
+            WHERE issuer = ? AND cpf_hash = ? AND subject <> ? LIMIT 1 FOR UPDATE`, [session.issuer, cpfHash, subject]);
+          if (holders.length) throw new MemberCpfAlreadyLinkedError();
           await connection.execute('DELETE FROM law_sessions WHERE issuer = ? AND subject = ?', [session.issuer, subject]);
           await connection.execute(`INSERT INTO law_user_identity_links
             (issuer, subject, cpf_hash, cpf_last_four, organization_id, unit_id, linked_by_issuer, linked_by_subject)
@@ -646,7 +652,7 @@ export class AuthorizationService {
     if (confirm && !hasLawPermission(snapshot, 'work.confirm_assignment')) throw new AuthorizationDeniedError();
     if (!snapshot.policies.assignment_changes_enabled) throw new UnitPolicyDeniedError();
     if (snapshot.policies.assignments_require_confirmation && !confirm) throw new UnitPolicyDeniedError();
-    const [targets] = await this.pool.execute<RowDataPacket[]>(`SELECT issuer, subject, role_code AS role FROM law_user_unit_roles
+    const [targets] = await this.pool.execute<Array<RowDataPacket & { issuer: string; subject: string; role: LawRole }>>(`SELECT issuer, subject, role_code AS role FROM law_user_unit_roles
       WHERE subject = ? AND organization_id = ? AND unit_id = ? AND status = 'active' LIMIT 1`,
     [assigneeSubject, session.tenant.organizationId, session.tenant.unitId]);
     if (targets.length !== 1) throw new InvalidAssignmentError();
@@ -676,9 +682,9 @@ export class AuthorizationService {
         WHERE wi.organization_id = ? AND wi.unit_id = ? AND wi.work_item_id = ?`,
       [session.tenant.organizationId, session.tenant.unitId, workItemId]);
       if (processes[0] && !await canReadProcessInScope(connection, processes[0], session, snapshot.role)) throw new WorkItemNotFoundError();
-      // The indicated person must be able to read the process too, or the task would be assigned to someone who cannot see it.
+      // A pessoa indicada precisa poder ler o processo; senão receberia uma tarefa que não consegue ver.
       if (processes[0] && !await canReadProcessInScope(connection, processes[0],
-        { ...session, issuer: target.issuer, subject: target.subject }, target.role as LawRole)) throw new InvalidAssignmentError();
+        { ...session, issuer: target.issuer, subject: target.subject }, target.role)) throw new InvalidAssignmentError();
       // Only after the secrecy check: a hidden item does not reveal whether it is finished.
       if (items[0]!.terminal) throw new WorkItemClosedError();
       assignment.previousAssigneeSubject = items[0]!.assigneeSubject;

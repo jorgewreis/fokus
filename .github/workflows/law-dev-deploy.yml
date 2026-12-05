@@ -1,23 +1,18 @@
 name: Fokus Law — deploy DEV (módulo no site da Vara)
 
 # Publica law-api + law-web no site fokus existente do CloudPanel (VPS da Vara),
-# em https://law.fokuscloud.com.br, embutido no DEV da Vara.
+# em https://law.ios1vcrime.com.br, embutido em iframe no DEV da Vara.
 # Só manual: nenhum push dispara este workflow. Produção terá workflow e aprovação próprios.
 #
 # Environment GitHub "law-dev":
 #   secrets: LAW_DEV_SSH_KEY_B64 (chave privada ed25519 em base64), LAW_DEV_SSH_HOST,
 #            LAW_DEV_SSH_USER (usuário do site fokus no CloudPanel), LAW_DEV_SSH_KNOWN_HOSTS
 #            (linha de known_hosts conferida no console), LAW_DEV_PATH (raiz do site Node)
-#   vars:    LAW_DEV_WEB_ORIGIN (ex.: https://law.fokuscloud.com.br)
+#   vars:    LAW_DEV_WEB_ORIGIN (ex.: https://law.ios1vcrime.com.br)
 #            LAW_DEV_FRAME_ANCESTORS (ex.: https://dev.ios1vcrime.com.br)
 # Layout no servidor: $LAW_DEV_PATH/{releases/<sha>, current -> releases/<sha>, shared/{api,web,migrate}.env}
 
 on:
-  # TEMPORÁRIO (04/12/2026): o GitHub só oferece a execução manual de workflows que estão na
-  # branch padrão (main). Até este workflow chegar à main, cada push nesta branch publica no DEV.
-  # Remover este gatilho antes do merge.
-  push:
-    branches: [claude/project-thread-3c1y04]
   workflow_dispatch:
     inputs:
       ref:
@@ -40,7 +35,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.ref || github.sha }}
+          ref: ${{ inputs.ref }}
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:

@@ -80,13 +80,13 @@ export class ExpeditionCatalogConflictError extends Error {}
 export class ExpeditionProcessNotFoundError extends Error {}
 export class ExpeditionAssigneeNotFoundError extends Error {}
 export class ExpeditionInvalidStateError extends Error {}
+export class ExpeditionRuleLimitError extends Error {}
 export class ExpeditionTemplateChangedError extends Error {}
 export class ExpeditionItemNotFoundError extends Error {}
 export class ExpeditionTemplateNotFoundError extends Error {}
 export class ExpeditionTemplateConflictError extends Error {}
 export class ExpeditionTemplateInUseError extends Error {}
 export class ExpeditionClosedError extends Error {}
-export class CancellationReasonRequiredError extends Error {}
 export class ExpeditionChangeNotAllowedError extends Error {}
 export class SignatureRequiredError extends Error {}
 export class SignatureNotFoundError extends Error {}
@@ -224,12 +224,20 @@ export class ExpeditionService {
       const stageByCode = new Map(stages.map((stage) => [stage.code, stage]));
       const pending = stageByCode.get('pending');
       if (!pending) throw new ExpeditionCatalogConflictError();
-      const [rules] = await connection.execute<Array<RowDataPacket & { id: string; parentTypeId: string; childTypeId: string }>>(`SELECT hierarchy_rule_id AS id,
-        parent_item_type_id AS parentTypeId, child_item_type_id AS childTypeId FROM law_work_item_hierarchy_rules
+      const [rules] = await connection.execute<Array<RowDataPacket & { id: string; parentTypeId: string; childTypeId: string;
+        minChildren: number; maxChildren: number | null }>>(`SELECT hierarchy_rule_id AS id,
+        parent_item_type_id AS parentTypeId, child_item_type_id AS childTypeId, min_children AS minChildren,
+        max_children AS maxChildren FROM law_work_item_hierarchy_rules
         WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND parent_item_type_id = ?`, [...scope, expeditionType.id]);
       const ruleFor = (childTypeId: string) => rules.find((rule) => rule.childTypeId === childTypeId)?.id;
       const determinationRule = ruleFor(determinationType.id); const taskRule = ruleFor(taskType.id);
       if (!determinationRule || !taskRule) throw new ExpeditionCatalogConflictError();
+      // A quantidade de tarefas da expedição nova tem de respeitar os limites editáveis da regra (REI-541).
+      const taskLimits = rules.find((rule) => rule.id === taskRule);
+      if (taskLimits && (input.tasks.length < Number(taskLimits.minChildren)
+        || (taskLimits.maxChildren !== null && input.tasks.length > Number(taskLimits.maxChildren)))) {
+        throw new ExpeditionRuleLimitError();
+      }
 
       const allocations: Allocation[] = [];
 
@@ -374,9 +382,13 @@ export class ExpeditionService {
         WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND template_id = ? LIMIT 1 FOR UPDATE`,
       [session.tenant.organizationId, session.tenant.unitId, spaceId, templateId]);
       if (!templates.length) throw new ExpeditionTemplateNotFoundError();
-      const [usage] = await connection.execute<Array<RowDataPacket & { count: number }>>(`SELECT COUNT(*) AS count FROM law_work_items
-        WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND source_template_id = ?`,
-      [session.tenant.organizationId, session.tenant.unitId, spaceId, templateId]);
+      // Uso conta também os instantâneos de tarefas: uma expedição migrada guarda referências ao modelo anterior.
+      const [usage] = await connection.execute<Array<RowDataPacket & { count: number }>>(`SELECT
+        (SELECT COUNT(*) FROM law_work_items WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND source_template_id = ?)
+        + (SELECT COUNT(*) FROM law_expedition_task_snapshots WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND template_id = ?)
+        AS count`,
+      [session.tenant.organizationId, session.tenant.unitId, spaceId, templateId,
+        session.tenant.organizationId, session.tenant.unitId, spaceId, templateId]);
       if (!permanent || Number(usage[0]?.count) > 0) {
         await connection.execute(`UPDATE law_expedition_templates SET status = 'archived'
           WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND template_id = ?`,
@@ -499,6 +511,12 @@ export class ExpeditionService {
         WHERE wi.organization_id = ? AND wi.unit_id = ? AND wi.space_id = ? AND wi.work_item_id = ? AND wi.process_id IS NOT NULL FOR UPDATE`,
       [session.tenant.organizationId, session.tenant.unitId, spaceId, expeditionId]);
       const root = roots[0];
+      const [processRows] = await connection.execute<ProcessRow[]>(`SELECT process_id AS processId, cnj_digits AS cnjDigits,
+        confidentiality_level AS confidentialityLevel, created_by_issuer AS createdByIssuer, created_by_subject AS createdBySubject
+        FROM law_processes WHERE organization_id = ? AND unit_id = ? AND process_id = ? LIMIT 1`,
+      [session.tenant.organizationId, session.tenant.unitId, root?.processId ?? '']);
+      const migrationProcess = processRows[0];
+      if (!root || !migrationProcess) throw new ExpeditionItemNotFoundError();
       if (!root) throw new ExpeditionItemNotFoundError();
       const [processes] = await connection.execute<ProcessRow[]>(`SELECT process_id AS processId, cnj_digits AS cnjDigits,
         confidentiality_level AS confidentialityLevel, created_by_issuer AS createdByIssuer, created_by_subject AS createdBySubject
@@ -536,6 +554,14 @@ export class ExpeditionService {
       } else {
         children.forEach((child, index) => positions.set(index + 1, child));
       }
+      // A base de prazos é a data de início escolhida na criação: cada instantâneo guarda due_at = início + dias.
+      const [anchor] = await connection.execute<Array<RowDataPacket & { dueAt: Date | string; dueInDays: number }>>(`SELECT due_at AS dueAt,
+        due_in_days AS dueInDays FROM law_expedition_task_snapshots WHERE organization_id = ? AND unit_id = ? AND space_id = ?
+          AND expedition_id = ? ORDER BY created_at, template_version_number LIMIT 1`,
+      [session.tenant.organizationId, session.tenant.unitId, spaceId, expeditionId]);
+      const schedulingBase = anchor[0]
+        ? new Date(new Date(anchor[0].dueAt).getTime() - Number(anchor[0].dueInDays) * 86_400_000)
+        : new Date(root.createdAt);
       for (let index = 0; index < version.tasks.length; index++) {
         const definition = version.tasks[index]!;
         const existing = positions.get(index + 1);
@@ -547,10 +573,10 @@ export class ExpeditionService {
           const preserved = oldSnapshot[0];
           await this.insertTaskSnapshot(connection, session, spaceId, expeditionId, existing.id, templateId, version.number,
             index + 1, preserved?.title ?? definition.title, preserved?.dueInDays ?? definition.dueInDays,
-            new Date(preserved?.dueAt ?? new Date(new Date(root.createdAt).getTime() + definition.dueInDays * 86_400_000)));
+            new Date(preserved?.dueAt ?? new Date(schedulingBase.getTime() + definition.dueInDays * 86_400_000)));
           continue;
         }
-        const dueAt = new Date(new Date(root.createdAt).getTime() + definition.dueInDays * 86_400_000);
+        const dueAt = new Date(schedulingBase.getTime() + definition.dueInDays * 86_400_000);
         if (existing) {
           await connection.execute(`UPDATE law_work_items SET title = ?, due_at = ? WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND work_item_id = ?`,
             [definition.title, dueAt, session.tenant.organizationId, session.tenant.unitId, spaceId, existing.id]);
@@ -570,17 +596,31 @@ export class ExpeditionService {
             session.tenant.organizationId, session.tenant.unitId, spaceId, expeditionId, type.id]) : [[]];
           const pendingId = stage[0]?.id; const ruleId = rule[0]?.id;
           if (!type || !pendingId || !ruleId) throw new ExpeditionCatalogConflictError();
+          await this.assertRuleCapacity(connection, session, spaceId, ruleId, expeditionId, 1);
+          // A tarefa nova segue a regra de atribuição do tipo, como na criação, e entra na fila de confirmação quando couber.
+          // Sem regra que resolva um responsável, a tarefa fica livre para ser assumida, como no modelo de autoatribuição.
+          const allocation: Allocation = await this.allocate(connection, session, spaceId, type.id, migrationProcess, {})
+            .catch((error: unknown) => {
+              if (error instanceof ExpeditionAssigneeNotFoundError) return { subject: null, origin: null } satisfies Allocation;
+              throw error;
+            });
           const taskId = randomUUID();
           await connection.execute(`INSERT INTO law_work_items (organization_id, unit_id, space_id, work_item_id, item_type_id, workflow_id, state_id,
             parent_item_id, parent_item_type_id, hierarchy_rule_id, title, process_id, origin, priority, confidentiality_level,
-            assignee_issuer, assignee_subject, due_at)
+            assignee_issuer, assignee_subject, assignment_origin, assignment_pending, due_at)
             SELECT ?, ?, ?, ?, ?, ?, ?, ?, parent.item_type_id, ?, ?, parent.process_id, parent.origin, parent.priority, parent.confidentiality_level,
-              ?, ?, ? FROM law_work_items AS parent WHERE parent.organization_id = ? AND parent.unit_id = ? AND parent.space_id = ? AND parent.work_item_id = ?`,
+              ?, ?, ?, ?, ? FROM law_work_items AS parent WHERE parent.organization_id = ? AND parent.unit_id = ? AND parent.space_id = ? AND parent.work_item_id = ?`,
           [session.tenant.organizationId, session.tenant.unitId, spaceId, taskId, type.id, type.workflowId, pendingId, expeditionId,
-            ruleId, definition.title, session.issuer, session.subject, dueAt, session.tenant.organizationId,
+            ruleId, definition.title, allocation.subject && session.issuer, allocation.subject, allocation.origin,
+            awaitsConfirmation(allocation), dueAt, session.tenant.organizationId,
             session.tenant.unitId, spaceId, expeditionId]);
           await this.insertTaskSnapshot(connection, session, spaceId, expeditionId, taskId, templateId, version.number,
             index + 1, definition.title, definition.dueInDays, dueAt);
+          // A trilha de atribuição precisa do responsável e da origem da tarefa criada pela migração.
+          await this.audit(connection, session, 'work.expedition.task_added', 'work_item', expeditionId, {
+            taskId, dueAt: dueAt.toISOString(), assigneeSubject: allocation.subject, origin: allocation.origin,
+            ...(allocation.draw ? { draw: allocation.draw } : {}), source: 'template_migration',
+          });
         }
       }
       const [rootType] = await connection.execute<Array<RowDataPacket & { id: string }>>(`SELECT item_type_id AS id FROM law_work_item_types
@@ -687,7 +727,6 @@ export class ExpeditionService {
       [session.tenant.organizationId, session.tenant.unitId, spaceId, item.workflowId, targetStageCode]);
       const target = targets[0];
       if (!target) throw new ExpeditionInvalidStateError();
-      if (target.category === 'cancelled') throw new CancellationReasonRequiredError();
       const [transitions] = await connection.execute<RowDataPacket[]>(`SELECT transition_id FROM law_workflow_transitions
         WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND workflow_id = ? AND from_state_id = ? AND to_state_id = ? LIMIT 1`,
       [session.tenant.organizationId, session.tenant.unitId, spaceId, item.workflowId, item.currentStageId, target.id]);
@@ -832,10 +871,10 @@ export class ExpeditionService {
    * Cancels a task, or an expedition with everything still open in it. Nothing is erased: the reason
    * stays in the stage history and in the audit. Finished items are left as they are.
    */
-  async cancel(session: LawSession, role: LawRole, spaceId: string, workItemId: string, reason: string,
+  async cancel(session: LawSession, role: LawRole, spaceId: string, workItemId: string, reason: string | undefined,
     mayCancelExpedition: boolean): Promise<void> {
-    const text = reason.trim();
-    if (text.length < 3 || text.length > 500) throw new TypeError('A cancellation needs a justification.');
+    const text = reason?.trim() || null;
+    if (text && text.length > 500) throw new TypeError('A cancellation reason is too long.');
     await this.correcting(session, role, spaceId, workItemId, async (connection, item) => {
       if (item.code === 'task') {
         if (!await this.moveItem(connection, session, spaceId, item, 'cancelled', text)) throw new ExpeditionInvalidStateError();
@@ -853,6 +892,29 @@ export class ExpeditionService {
       if (!await this.moveItem(connection, session, spaceId, item, 'cancelled', text)) throw new ExpeditionInvalidStateError();
       await this.audit(connection, session, 'work.expedition.cancelled', 'work_item', item.id,
         { fromStage: item.stage, reason: text, cancelledItemIds: children.map((child) => child.id) });
+    });
+  }
+
+  /**
+   * Concludes an expedition by hand (REI-541). Open tasks are closed as cancelled, with the actor,
+   * the date and the reason recorded in the stage history, and the expedition is completed.
+   */
+  async conclude(session: LawSession, role: LawRole, spaceId: string, workItemId: string,
+    mayConcludeExpedition: boolean): Promise<void> {
+    await this.correcting(session, role, spaceId, workItemId, async (connection, item) => {
+      if (item.code !== 'expedition') throw new ExpeditionItemNotFoundError();
+      if (!mayConcludeExpedition) throw new ExpeditionChangeNotAllowedError();
+      const children = await this.openChildren(connection, session, spaceId, item.id);
+      for (const child of children) {
+        if (!await this.moveItem(connection, session, spaceId, child, 'cancelled', 'Encerrada pela conclusão da expedição')) {
+          throw new ExpeditionInvalidStateError();
+        }
+        await this.audit(connection, session, `work.${child.code}.cancelled`, 'work_item', child.id,
+          { fromStage: child.stage, expeditionId: item.id, reason: 'expedition_concluded' });
+      }
+      if (!await this.moveItem(connection, session, spaceId, item, 'completed', null)) throw new ExpeditionInvalidStateError();
+      await this.audit(connection, session, 'work.expedition.completed', 'work_item', item.id,
+        { fromStage: item.stage, closedItemIds: children.map((child) => child.id) });
     });
   }
 
@@ -906,6 +968,21 @@ export class ExpeditionService {
     });
   }
 
+  /** Confere se acrescentar filhos a um item respeita o máximo editável da regra de hierarquia (REI-541). */
+  private async assertRuleCapacity(connection: PoolConnection, session: LawSession, spaceId: string, ruleId: string,
+    parentId: string, adding: number): Promise<void> {
+    const [rows] = await connection.execute<Array<RowDataPacket & { maxChildren: number | null; existing: number }>>(`SELECT rule.max_children AS maxChildren,
+      (SELECT COUNT(*) FROM law_work_items AS child WHERE child.organization_id = rule.organization_id
+        AND child.unit_id = rule.unit_id AND child.space_id = rule.space_id AND child.parent_item_id = ?
+        AND child.hierarchy_rule_id = rule.hierarchy_rule_id) AS existing
+      FROM law_work_item_hierarchy_rules AS rule
+      WHERE rule.organization_id = ? AND rule.unit_id = ? AND rule.space_id = ? AND rule.hierarchy_rule_id = ? LIMIT 1`,
+    [parentId, session.tenant.organizationId, session.tenant.unitId, spaceId, ruleId]);
+    const row = rows[0];
+    if (!row) throw new ExpeditionCatalogConflictError();
+    if (row.maxChildren !== null && Number(row.existing) + adding > Number(row.maxChildren)) throw new ExpeditionRuleLimitError();
+  }
+
   /** Adds a pending task to an expedition that is still open. */
   async addTask(session: LawSession, role: LawRole, spaceId: string, expeditionId: string,
     input: LawExpeditionTaskAddition): Promise<{ id: string }> {
@@ -934,6 +1011,7 @@ export class ExpeditionService {
       [...scope, item.id]);
       const type = catalog[0];
       if (!type) throw new ExpeditionCatalogConflictError();
+      await this.assertRuleCapacity(connection, session, spaceId, type.ruleId, item.id, 1);
       const allocation = await this.allocate(connection, session, spaceId, type.typeId, process, input);
       await connection.execute(`INSERT INTO law_work_items
         (organization_id, unit_id, space_id, work_item_id, item_type_id, workflow_id, state_id, parent_item_id, parent_item_type_id,
@@ -1083,26 +1161,33 @@ export class ExpeditionService {
     }
     const subject = request.assigneeSubject || await resolveRuleAssignee(connection, session, spaceId, taskTypeId, process);
     if (!subject) throw new ExpeditionAssigneeNotFoundError();
-    const [members] = await connection.execute<Array<RowDataPacket & { role: LawRole }>>(`SELECT a.subject, r.role_code AS role
-      FROM law_user_unit_assignments AS a
+    const [members] = await connection.execute<RowDataPacket[]>(`SELECT a.subject FROM law_user_unit_assignments AS a
       JOIN law_user_unit_roles AS r ON r.issuer = a.issuer AND r.subject = a.subject
         AND r.organization_id = a.organization_id AND r.unit_id = a.unit_id AND r.status = 'active'
       WHERE a.issuer = ? AND a.subject = ? AND a.organization_id = ? AND a.unit_id = ? AND a.status = 'active' LIMIT 1`,
     [session.issuer, subject, organizationId, unitId]);
     if (!members.length) throw new ExpeditionAssigneeNotFoundError();
-    // A named person must be able to read the process, as the rule and lottery paths already guarantee.
-    if (request.assigneeSubject && !await canReadProcessInScope(connection, process, { ...session, subject }, members[0]!.role)) {
-      throw new ExpeditionAssigneeNotFoundError();
+    if (request.assigneeSubject) {
+      // Responsável nomeado precisa poder ler o processo; senão a tarefa fica invisível para quem deve executá-la.
+      const [roleRows] = await connection.execute<Array<RowDataPacket & { role: LawRole }>>(`SELECT role_code AS role FROM law_user_unit_roles
+        WHERE issuer = ? AND subject = ? AND organization_id = ? AND unit_id = ? AND status = 'active' LIMIT 1`,
+      [session.issuer, subject, organizationId, unitId]);
+      const assigneeRole = roleRows[0]?.role;
+      if (!assigneeRole || !await canReadProcessInScope(connection, process, { ...session, subject }, assigneeRole)) {
+        throw new ExpeditionAssigneeNotFoundError();
+      }
     }
     return { subject, origin: request.assigneeSubject ? 'manual' : 'rule' };
   }
 
+  /** Grava o instantâneo da tarefa para a versão do modelo; uma reaplicação da mesma versão mantém o instantâneo já existente. */
   private async insertTaskSnapshot(connection: PoolConnection, session: LawSession, spaceId: string, expeditionId: string,
     taskId: string, templateId: string, version: number, position: number, title: string, dueInDays: number, dueAt: Date): Promise<void> {
     await connection.execute(`INSERT INTO law_expedition_task_snapshots
       (organization_id, unit_id, space_id, expedition_id, task_id, template_id, template_version_number,
        template_position, title, due_in_days, due_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [session.tenant.organizationId, session.tenant.unitId, spaceId,
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON DUPLICATE KEY UPDATE created_at = created_at`, [session.tenant.organizationId, session.tenant.unitId, spaceId,
       expeditionId, taskId, templateId, version, position, title, dueInDays, dueAt]);
   }
 }
@@ -1132,6 +1217,7 @@ export function registerExpeditionRoutes(app: FastifyInstance, pool: Pool): void
     catch (error) {
       if (error instanceof ExpeditionWorkspaceNotFoundError) return reply.header('Cache-Control', 'no-store').code(404).send({ error: 'workspace_not_found' });
       if (error instanceof ExpeditionCatalogConflictError) return reply.header('Cache-Control', 'no-store').code(409).send({ error: 'expedition_catalog_conflict' });
+      if (error instanceof ExpeditionRuleLimitError) return reply.header('Cache-Control', 'no-store').code(409).send({ error: 'expedition_catalog_conflict' });
       throw error;
     }
   });
@@ -1225,6 +1311,7 @@ export function registerExpeditionRoutes(app: FastifyInstance, pool: Pool): void
       if (error instanceof ExpeditionTemplateNotFoundError) return reply.header('Cache-Control', 'no-store').code(404).send({ error: 'expedition_template_not_found' });
       if (error instanceof ExpeditionProcessNotFoundError) return reply.header('Cache-Control', 'no-store').code(404).send({ error: 'process_not_found' });
       if (error instanceof ExpeditionAssigneeNotFoundError) return reply.header('Cache-Control', 'no-store').code(422).send({ error: 'invalid_assignee' });
+      if (error instanceof ExpeditionRuleLimitError) return reply.header('Cache-Control', 'no-store').code(409).send({ error: 'hierarchy_rule_limit' });
       if (error instanceof TypeError) return reply.header('Cache-Control', 'no-store').code(422).send({ error: 'invalid_expedition' });
       throw error;
     }
@@ -1239,6 +1326,7 @@ export function registerExpeditionRoutes(app: FastifyInstance, pool: Pool): void
     catch (error) {
       if (error instanceof ExpeditionWorkspaceNotFoundError) return reply.header('Cache-Control', 'no-store').code(404).send({ error: 'workspace_not_found' });
       if (error instanceof ExpeditionCatalogConflictError) return reply.header('Cache-Control', 'no-store').code(409).send({ error: 'expedition_catalog_unavailable' });
+      if (error instanceof ExpeditionRuleLimitError) return reply.header('Cache-Control', 'no-store').code(409).send({ error: 'hierarchy_rule_limit' });
       if (error instanceof ExpeditionProcessNotFoundError) return reply.header('Cache-Control', 'no-store').code(404).send({ error: 'process_not_found' });
       if (error instanceof ExpeditionAssigneeNotFoundError) return reply.header('Cache-Control', 'no-store').code(422).send({ error: 'invalid_assignee' });
       if (error instanceof TypeError) return reply.header('Cache-Control', 'no-store').code(422).send({ error: 'invalid_standalone_task' });
@@ -1258,9 +1346,11 @@ export function registerExpeditionRoutes(app: FastifyInstance, pool: Pool): void
       return reply.header('Cache-Control', 'no-store').code(204).send();
     } catch (error) {
       if (error instanceof ExpeditionTemplateNotFoundError) return reply.header('Cache-Control', 'no-store').code(404).send({ error: 'expedition_template_not_found' });
+      if (error instanceof ExpeditionAssigneeNotFoundError) return reply.header('Cache-Control', 'no-store').code(422).send({ error: 'invalid_assignee' });
       if (error instanceof ExpeditionItemNotFoundError) return reply.header('Cache-Control', 'no-store').code(404).send({ error: 'work_item_not_found' });
       if (error instanceof ExpeditionClosedError) return reply.header('Cache-Control', 'no-store').code(409).send({ error: 'work_item_closed' });
       if (error instanceof ExpeditionCatalogConflictError) return reply.header('Cache-Control', 'no-store').code(409).send({ error: 'expedition_catalog_unavailable' });
+      if (error instanceof ExpeditionRuleLimitError) return reply.header('Cache-Control', 'no-store').code(409).send({ error: 'hierarchy_rule_limit' });
       throw error;
     }
   });
@@ -1276,6 +1366,7 @@ export function registerExpeditionRoutes(app: FastifyInstance, pool: Pool): void
     } catch (error) {
       if (error instanceof ExpeditionWorkspaceNotFoundError) return reply.header('Cache-Control', 'no-store').code(404).send({ error: 'workspace_not_found' });
       if (error instanceof ExpeditionCatalogConflictError) return reply.header('Cache-Control', 'no-store').code(409).send({ error: 'expedition_catalog_unavailable' });
+      if (error instanceof ExpeditionRuleLimitError) return reply.header('Cache-Control', 'no-store').code(409).send({ error: 'hierarchy_rule_limit' });
       if (error instanceof ExpeditionProcessNotFoundError) return reply.header('Cache-Control', 'no-store').code(404).send({ error: 'process_not_found' });
       if (error instanceof ExpeditionAssigneeNotFoundError) return reply.header('Cache-Control', 'no-store').code(422).send({ error: 'invalid_assignee' });
       if (error instanceof TypeError) return reply.header('Cache-Control', 'no-store').code(422).send({ error: 'invalid_expedition' });
@@ -1332,7 +1423,6 @@ export function registerExpeditionRoutes(app: FastifyInstance, pool: Pool): void
     catch (error) {
       if (error instanceof ExpeditionItemNotFoundError) return reply.header('Cache-Control', 'no-store').code(404).send({ error: 'work_item_not_found' });
       if (error instanceof ExpeditionInvalidStateError) return reply.header('Cache-Control', 'no-store').code(409).send({ error: 'invalid_stage_transition' });
-      if (error instanceof CancellationReasonRequiredError) return reply.header('Cache-Control', 'no-store').code(409).send({ error: 'cancellation_requires_reason' });
       const refusal = signatureRefusals.find(([type]) => error instanceof type);
       if (refusal) return reply.header('Cache-Control', 'no-store').code(409).send({ error: refusal[1] });
       throw error;
@@ -1405,10 +1495,15 @@ export function registerExpeditionRoutes(app: FastifyInstance, pool: Pool): void
         if (error instanceof ExpeditionClosedError) return reply.code(409).send({ error: 'work_item_closed' });
         if (error instanceof ExpeditionAssigneeNotFoundError) return reply.code(422).send({ error: 'invalid_assignee' });
         if (error instanceof ExpeditionCatalogConflictError) return reply.code(409).send({ error: 'expedition_catalog_unavailable' });
+        if (error instanceof ExpeditionRuleLimitError) return reply.code(409).send({ error: 'hierarchy_rule_limit' });
         if (error instanceof TypeError) return reply.code(422).send({ error: 'invalid_change' });
         throw error;
       }
     });
+  app.post<{ Params: ItemParams }>('/workspaces/:spaceId/work-items/:workItemId/conclusion',
+    { schema: { params: itemParams } },
+    (request, reply) => correct(request, reply, (session, authorization) => service.conclude(session, authorization.role,
+      request.params.spaceId, request.params.workItemId, hasLawPermission(authorization, 'work.assign'))));
   app.patch<{ Params: ItemParams; Body: LawWorkTaskUpdate }>('/workspaces/:spaceId/work-items/:workItemId',
     { schema: { params: itemParams, body: lawWorkTaskUpdateSchema } },
     (request, reply) => correct(request, reply, (session, authorization) => service.updateTask(session, authorization.role,

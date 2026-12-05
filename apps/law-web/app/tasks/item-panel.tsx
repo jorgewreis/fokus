@@ -91,19 +91,16 @@ function Cancellation({ label, warning, saving, onConfirm }: {
   label: string; warning: string; saving: boolean; onConfirm: (reason: string) => void;
 }) {
   const [reason, setReason] = useState('');
-  const [missing, setMissing] = useState(false);
   return (
     <fieldset className="panel-allocation">
       <legend>{label}</legend>
       <p className="panel-note">{warning}</p>
-      <label>Justificativa
-        <textarea value={reason} maxLength={500} rows={3} aria-invalid={missing || undefined}
-          aria-describedby={missing ? 'cancellation-error' : undefined}
-          onChange={(event) => { setReason(event.target.value); setMissing(false); }} />
+      <label>Observação (opcional)
+        <textarea value={reason} maxLength={500} rows={3}
+          onChange={(event) => setReason(event.target.value)} />
       </label>
-      {missing && <span className="panel-error" id="cancellation-error">Explique o motivo do cancelamento.</span>}
       <Button appearance="danger" isDisabled={saving}
-        onClick={() => { if (reason.trim().length < 3) setMissing(true); else onConfirm(reason.trim()); }}>{label}</Button>
+        onClick={() => onConfirm(reason.trim())}>{label}</Button>
     </fieldset>
   );
 }

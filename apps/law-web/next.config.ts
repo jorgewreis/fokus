@@ -1,16 +1,25 @@
 import { fileURLToPath } from 'node:url';
 import type { NextConfig } from 'next';
 
-// Origens autorizadas a embutir o módulo num iframe (ex.: o site legado da Vara).
-// Lido no build; vazio mantém o comportamento anterior, sem cabeçalho de enquadramento.
+// Origens autorizadas a embutir o módulo num iframe (ex.: o shell do site da Vara). Lido no build.
+// Vazio mantém o módulo inemoldurável: frame-ancestors 'none' e X-Frame-Options DENY.
 const frameAncestors = (process.env.LAW_WEB_FRAME_ANCESTORS ?? '')
   .split(/\s+/)
   .filter(Boolean)
   .map((value) => {
-    const origin = new URL(value).origin;
-    if (origin !== value) throw new Error(`LAW_WEB_FRAME_ANCESTORS aceita apenas origens, sem caminho: ${value}`);
-    return origin;
+    const url = new URL(value);
+    if (url.protocol !== 'https:' || url.origin !== value) {
+      throw new Error(`LAW_WEB_FRAME_ANCESTORS aceita apenas origens https, sem caminho: ${value}`);
+    }
+    return url.origin;
   });
+
+const frameHeaders = frameAncestors.length > 0
+  ? [{ key: 'Content-Security-Policy', value: `frame-ancestors 'self' ${frameAncestors.join(' ')}` }]
+  : [
+      { key: 'Content-Security-Policy', value: "frame-ancestors 'none'" },
+      { key: 'X-Frame-Options', value: 'DENY' },
+    ];
 
 const nextConfig: NextConfig = {
   transpilePackages: ['@fokus/ui'],
@@ -21,12 +30,14 @@ const nextConfig: NextConfig = {
     return [{ source: '/', destination: '/tasks', permanent: false }];
   },
   async headers() {
-    // Sistema interno: nada deve ser indexado por buscadores.
-    const headers = [{ key: 'X-Robots-Tag', value: 'noindex, nofollow, noarchive' }];
-    if (frameAncestors.length > 0) {
-      headers.push({ key: 'Content-Security-Policy', value: `frame-ancestors 'self' ${frameAncestors.join(' ')}` });
-    }
-    return [{ source: '/:path*', headers }];
+    return [{
+      source: '/:path*',
+      headers: [
+        // Sistema interno: não é indexado; só as origens listadas podem embuti-lo (clickjacking).
+        { key: 'X-Robots-Tag', value: 'noindex, nofollow, noarchive' },
+        ...frameHeaders,
+      ],
+    }];
   },
 };
 

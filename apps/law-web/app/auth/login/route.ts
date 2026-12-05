@@ -11,12 +11,7 @@ export async function GET() {
   const issuer = process.env.CLOUD_OIDC_ISSUER;
   const clientId = process.env.CLOUD_OIDC_CLIENT_ID;
   const redirectUri = process.env.CLOUD_OIDC_REDIRECT_URI;
-  if (!issuer || !clientId || !redirectUri) {
-    // Instalação embutida no site da Vara: o login volta pela página do site que reemite a asserção da ponte.
-    const legacyLogin = process.env.LAW_LEGACY_LOGIN_URL;
-    if (legacyLogin && /^https?:\/\//.test(legacyLogin)) return NextResponse.redirect(legacyLogin, 303);
-    return NextResponse.json({ error: 'identity_provider_unavailable' }, { status: 503 });
-  }
+  if (!issuer || !clientId || !redirectUri) return NextResponse.json({ error: 'identity_provider_unavailable' }, { status: 503 });
 
   const metadataResponse = await fetch(new URL('/.well-known/openid-configuration', issuer), { cache: 'no-store', redirect: 'error' });
   if (!metadataResponse.ok) return NextResponse.json({ error: 'identity_provider_unavailable' }, { status: 503 });

@@ -23,7 +23,7 @@
   }
 
   .fs-tag-rounded {
-    --fs-badge-radius: 999px;
+    --fs-badge-radius: var(--fs-radius-sm);
     --fs-tag-padding-inline-start: 8px;
     --fs-tag-padding-inline-end: 8px;
   }

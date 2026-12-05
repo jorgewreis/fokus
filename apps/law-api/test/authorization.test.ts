@@ -32,6 +32,16 @@ describe('Law role authorization', () => {
     expect(canReadProcess({ ...process, hasActiveInclusion: true }, session, 'administrator')).toBe(false);
   });
 
+  it('lets the magistrate and the lead read every grade without an inclusion', () => {
+    const session = { issuer: 'https://cloud.example', subject: 'someone', tenant: { organizationId: 'org', unitId: 'unit' } } as never;
+    for (const confidentialityLevel of [0, 1, 2, 3, 4, 5]) {
+      expect(canReadProcess({ confidentialityLevel }, session, 'judge')).toBe(true);
+      expect(canReadProcess({ confidentialityLevel }, session, 'lead')).toBe(true);
+    }
+    expect(canReadProcess({ confidentialityLevel: 1 }, session, 'server')).toBe(true);
+    expect(canReadProcess({ confidentialityLevel: 1 }, session, 'administrator')).toBe(false);
+  });
+
   it('denies business access when the module entitlement is inactive, even for an administrator', () => {
     const snapshot = resolveLawAuthorization({ role: 'administrator', entitlementActive: false, overrides: [], policies: {}, substitute: false })!;
     expect(snapshot.permissions).toContain('work.assign');

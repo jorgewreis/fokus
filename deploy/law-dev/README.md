@@ -1,13 +1,19 @@
-# Implantação DEV do módulo do Fokus no VPS da Vara
+# Implantação DEV do módulo Expedições no VPS da Vara
 
-Decisão e fluxo de identidade: `docs/architecture/vara-modulo-embutido.md`. Este guia cobre só o DEV. Produção terá workflow e aprovação próprios.
+Decisão e desenho de identidade: `docs/architecture/vara-modulo-embutido.md`. Este guia cobre somente o DEV. Produção terá workflow e aprovação próprios.
 
-## 1. CloudPanel (uma vez)
+Desde 05/12/2026 o módulo é exibido num iframe do shell da Vara e publicado em `law.ios1vcrime.com.br` (cookies de primeira parte). O emissor OIDC do DEV é `dev.fokuscloud.com.br`, instalado com `deploy/cloud-dev/install-cloud-dev.sh`. Os passos 1 e 2 abaixo descrevem a primeira publicação em `law.fokuscloud.com.br`; os demais já usam os endereços atuais.
 
-Decisão do Jorge (04/12/2026): o módulo é publicado no **site fokus já existente** no CloudPanel e responde no **domínio fokuscloud.com.br**, no endereço reservado ao Law, `https://law.fokuscloud.com.br`. Ele não ganha um subdomínio da Vara.
+## 1. Cloudflare (zona fokuscloud.com.br)
 
-1. Hoje uma regra do Cloudflare redireciona `law.fokuscloud.com.br` para o app Cloud (ver `apps/cloud/.github/DEPLOYMENT.md`). Essa regra precisa sair, o DNS deve apontar para o VPS e o certificado de origem precisa incluir o nome `law`. Isso é feito pelo Jorge no Cloudflare, e o deploy não mexe em DNS.
-2. No vhost de `law.fokuscloud.com.br` dentro do site fokus, encaminhe `/` para o law-web (127.0.0.1:3400) e `/api/` para a law-api:
+1. A regra antiga de redirecionamento de `law.fokuscloud.com.br` para o site do produto foi removida em 04/12/2026. As regras "Apex para www" e "Fokus Lead" permanecem.
+2. O DNS `law` já aponta para o VPS (72.60.250.46, com proxy). Mantenha assim.
+3. A regra de firewall personalizada "Fokus Vara - bloquear abertura direta de law" fica ativa. Ela recusa com 403 a abertura direta na barra do navegador e permite as chamadas do módulo e as navegações vindas do site da Vara ou do Cloud. Não a altere sem conferir os casos com o rastreador de requisições: digitar o endereço, link vindo de `dev.ios1vcrime.com.br`, chamada `fetch` do módulo e requisição sem cabeçalhos.
+
+## 2. CloudPanel e nginx
+
+1. No site fokus já existente no CloudPanel, adicione o domínio `law.fokuscloud.com.br` e emita o certificado (o SSL do Cloudflare está em `full`).
+2. No vhost desse domínio, acrescente o encaminhamento abaixo. As portas 3400 e 3401 não podem estar em uso por outro serviço.
 
    ```nginx
    location /api/ {
@@ -25,22 +31,19 @@ Decisão do Jorge (04/12/2026): o módulo é publicado no **site fokus já exist
    }
    ```
 
-   Confira antes se as portas 3400 e 3401 estão livres no VPS.
+3. Instale o PM2 para o usuário do site (`npm install -g pm2`) e registre a inicialização automática (`pm2 startup`).
 
-**Abertura direta bloqueada.** Desde 04/12/2026, uma regra de firewall personalizada do Cloudflare (zona fokuscloud.com.br, "Fokus Vara - bloquear abertura direta de law") recusa com 403 qualquer requisição a `law.fokuscloud.com.br` cujo `Sec-Fetch-Dest` não seja `iframe`, `empty` (fetch), `script`, `style`, `image`, `font`, worker ou `manifest`. Isso cobre quem digita o endereço, links abertos na aba, robôs e clientes sem esse cabeçalho. A entrada pelo iframe do site da Vara e as chamadas do próprio módulo passam normalmente.
+## 3. Cliente OIDC no Fokus Cloud
 
-**Iframe no mesmo site.** O módulo é publicado em subdomínio do site da Vara (ex.: law.ios1vcrime.com.br), de modo que o iframe e o módulo pertencem ao mesmo site. Os cookies do módulo são de primeira parte, com `LAW_COOKIE_SITE=strict` (`SameSite=Strict`). Não se usa CHIPS: cookies particionados criados na navegação de topo do Fokus Cloud não chegam ao iframe do site da Vara, o que quebra a sessão. Safari e Chrome tratam o cenário como primeira parte. A proteção contra CSRF continua pela conferência de `Origin` e pelo token.
+O administrador do Fokus Cloud cadastra um cliente OIDC para o módulo, com redirect URI `https://law.ios1vcrime.com.br/auth/callback`, escopo `openid`, PKCE obrigatório e MFA exigido. O token deve trazer `email_verified=true`, `acr` e `amr` com MFA, além da claim de CPF, conforme o REI-505 e o REI-535. Guarde o `client_id` e o emissor para os arquivos de ambiente.
 
-3. Instale o PM2 para o usuário do site (`npm install -g pm2`) e registre o início automático (`pm2 startup`, conforme o painel orientar).
-4. Crie o banco MySQL `fokus_dev` com **duas** contas. A primeira é `fokus_migr`, com `ALL` no banco, usada só nas migrações, que criam tabelas e gatilhos. A segunda é `fokus_app`, só com `SELECT, INSERT, UPDATE, DELETE`, usada pela aplicação, sem DROP/ALTER/TRIGGER (REI-534). Nenhuma das duas tem acesso ao banco do site da Vara. Se o binlog estiver ativo, a migração 022 precisa de `log_bin_trust_function_creators=1` ou de conta privilegiada.
+## 4. Banco de dados
 
-   Use o script `create-dev-database.sh` deste diretório, rodado uma vez como administrador no terminal do servidor (`sudo bash deploy/law-dev/create-dev-database.sh`). Ele cria o banco e as duas contas, pede as senhas sem eco, aplica os privilégios exatos e confere o resultado com `SHOW GRANTS`. Não crie as contas pelo painel do CloudPanel, porque o formulário concede acesso total ao usuário criado.
+Crie o banco `fokus_dev` com duas contas. `fokus_migr` tem privilégios completos no banco e roda só as migrações. `fokus_app` tem apenas `SELECT, INSERT, UPDATE, DELETE`, sem DROP, ALTER ou TRIGGER (REI-534). Nenhuma das duas tem acesso ao banco do site da Vara. Se o binlog estiver ativo, a migração 022 exige `log_bin_trust_function_creators=1` ou conta privilegiada.
 
-## 2. Diretório e segredos
+## 5. Diretório e segredos
 
-O restante do servidor (pasta do módulo, PM2 e arquivos de segredos em `shared/`) é preparado uma vez pelo script `prepare-server.sh` deste diretório, rodado como root. Ele gera os segredos no próprio servidor sem exibi-los e pede, sem eco, só as senhas das contas do MySQL. A chave de deploy é gerada no servidor e sua parte privada vai direto para o secret `LAW_DEV_SSH_KEY_B64`, sem passar por chat.
-
-Diretório do módulo dentro do site fokus (secret `LAW_DEV_PATH`, por exemplo `~/law-modulo`, fora da raiz pública do Cloud), com `releases/`, `current` (link) e `shared/`. Crie `shared/` com modo 700 e os arquivos abaixo com modo 600. Gere cada segredo com `openssl rand -base64 48`, e a chave TOTP com `openssl rand -base64 32`.
+Crie em `LAW_DEV_PATH` as pastas `releases/` e `shared/` (modo 700). Os arquivos de `shared/` ficam com modo 600, e os segredos são gerados com `openssl rand -base64 48`.
 
 `shared/api.env`:
 
@@ -50,70 +53,65 @@ LAW_DATABASE_PORT=3306
 LAW_DATABASE_NAME=fokus_dev
 LAW_DATABASE_USER=fokus_app
 LAW_DATABASE_PASSWORD=...
-LAW_CPF_IDENTITY_SECRET=...            # estável; trocar invalida vínculos
+LAW_CPF_IDENTITY_SECRET=...        # estável; trocar invalida os vínculos por CPF
 LAW_CSRF_SECRET=...
-CORS_ORIGIN=https://law.fokuscloud.com.br
-LAW_COOKIE_SITE=strict
-LAW_LEGACY_BRIDGE_ENABLED=true
-LAW_LEGACY_BRIDGE_ISSUER=urn:ios1vcrime:legado-dev
-LAW_LEGACY_BRIDGE_SECRET=...           # igual a FOKUS_BRIDGE_SECRET do site
-LAW_LEGACY_BRIDGE_ORIGIN=https://dev.ios1vcrime.com.br
-LAW_LEGACY_BRIDGE_TOTP_URL=https://law.fokuscloud.com.br/auth/totp
-LAW_TOTP_ENCRYPTION_KEY=...            # 32 bytes em base64; perdê-la exige novo cadastro de todos
-LAW_TOTP_ISSUER_LABEL=Fokus Vara DEV
+CORS_ORIGIN=https://law.ios1vcrime.com.br
+CLOUD_OIDC_ISSUER=https://dev.fokuscloud.com.br
+CLOUD_OIDC_AUDIENCE=...            # audiência definida pelo Cloud para o módulo
 ```
 
-`shared/migrate.env`: as mesmas linhas `LAW_DATABASE_*`, com `fokus_migr`.
+`shared/migrate.env`: as mesmas linhas `LAW_DATABASE_*`, com `LAW_DATABASE_USER=fokus_migr`.
 
 `shared/web.env`:
 
 ```dotenv
-LAW_LEGACY_LOGIN_URL=https://dev.ios1vcrime.com.br/frame.php?page=fokusexpedicoes
-# Login pelo Fokus Cloud (OIDC com MFA); sem estas três, "Entrar" cai em LAW_LEGACY_LOGIN_URL.
 CLOUD_OIDC_ISSUER=https://dev.fokuscloud.com.br
 CLOUD_OIDC_CLIENT_ID=fokus-law-web
 CLOUD_OIDC_REDIRECT_URI=https://law.ios1vcrime.com.br/auth/callback
+LAW_API_INTERNAL_URL=http://127.0.0.1:3401
 # Depois do login, volta ao shell da Vara já com o módulo aberto no iframe.
 LAW_WEB_POST_LOGIN_URL=https://dev.ios1vcrime.com.br/home.php?abrir=fokusexpedicoes
 ```
+
+Não há segredo compartilhado com o site da Vara.
 
 Dentro do iframe o módulo não redireciona sozinho para o login: o Cloud recusa ser emoldurado e
 os navegadores bloqueiam a navegação do topo sem clique. O botão "Entrar" abre o login em página
 inteira (`target="_top"`) e, concluído o login, `LAW_WEB_POST_LOGIN_URL` devolve o usuário à Vara.
 
-No `.env` do site DEV da Vara:
+## 6. Site da Vara (DEV)
+
+No `.env` do DEV da Vara, defina somente:
 
 ```dotenv
-FOKUS_MODULE_URL=https://law.fokuscloud.com.br
-FOKUS_BRIDGE_ISSUER=urn:ios1vcrime:legado-dev
-FOKUS_BRIDGE_SECRET=...                # igual a LAW_LEGACY_BRIDGE_SECRET
+FOKUS_MODULE_URL=https://law.ios1vcrime.com.br
 ```
 
-Sem `FOKUS_MODULE_URL`, o item “Fokus” não aparece no menu, e a página responde 404.
+Sem essa variável, o item "Fokus" não aparece no menu, e a página responde 404.
 
-## 3. GitHub (environment `law-dev`)
+## 7. GitHub (environment `law-dev`)
 
 Secrets: `LAW_DEV_SSH_KEY_B64`, `LAW_DEV_SSH_HOST`, `LAW_DEV_SSH_USER` (usuário do site fokus no CloudPanel), `LAW_DEV_SSH_KNOWN_HOSTS` (linha conferida no console, nunca obtida por `ssh-keyscan` no CI) e `LAW_DEV_PATH`.
-Variables: `LAW_DEV_WEB_ORIGIN=https://law.fokuscloud.com.br` e `LAW_DEV_FRAME_ANCESTORS=https://dev.ios1vcrime.com.br`.
+Variables: `LAW_DEV_WEB_ORIGIN=https://law.ios1vcrime.com.br` e `LAW_DEV_FRAME_ANCESTORS=https://dev.ios1vcrime.com.br` (origens que podem emoldurar o módulo, lidas no build).
 
-O workflow **Fokus Law — deploy DEV** é só manual. Ele compila e testa no runner, envia o artefato pronto por rsync, roda as migrações com a conta de migração, troca o link `current`, recarrega o PM2 e confere `/api/health` e o cabeçalho `frame-ancestors`.
+O workflow **Fokus Law — deploy DEV** é manual. Ele roda testes e tipos no runner, monta o artefato, envia por rsync, aplica as migrações com `fokus_migr`, troca o link `current`, recria os processos do PM2 a partir de `current/` e confere, por SSH no próprio servidor (o Bot Fight Mode da zona desafia o curl do CI), `/api/health`, o `frame-ancestors` e o `noindex`.
 
-## 4. Cadastro inicial (SQL, conta de migração)
+## 8. Cargas iniciais (conta de migração)
 
-Use `issuer` igual a `LAW_LEGACY_BRIDGE_ISSUER` e `subject` igual a `usuarios.id_usuario` do site:
+As contas de servidores vêm do Fokus Cloud, criadas em lote pela chefia. Para cada uma, o `issuer` é o do Cloud e o `subject` é o identificador dado pelo Cloud, não o `id_usuario` do site:
 
 ```sql
 INSERT INTO law_organizations (organization_id, display_name) VALUES ('tjba', 'Tribunal de Justiça da Bahia');
 INSERT INTO law_units (organization_id, unit_id, display_name) VALUES ('tjba', '1vcrime-ilheus', '1ª Vara Crime de Ilhéus');
 INSERT INTO law_module_entitlements (organization_id, module_code, status) VALUES ('tjba', 'fokus_law', 'active');
-
--- Repita para cada servidor (role_code: administrator | lead | server)
 INSERT INTO law_user_unit_assignments (issuer, subject, organization_id, unit_id)
-  VALUES ('urn:ios1vcrime:legado-dev', '<id_usuario>', 'tjba', '1vcrime-ilheus');
+  VALUES ('<emissor do Cloud>', '<subject do Cloud>', 'tjba', '1vcrime-ilheus');
 INSERT INTO law_user_unit_roles (issuer, subject, organization_id, unit_id, role_code)
-  VALUES ('urn:ios1vcrime:legado-dev', '<id_usuario>', 'tjba', '1vcrime-ilheus', 'lead');
+  VALUES ('<emissor do Cloud>', '<subject do Cloud>', 'tjba', '1vcrime-ilheus', 'lead');
 ```
 
-O catálogo de trabalho da unidade (espaço, fluxo, colunas e tipos de tarefa) ainda precisa de carga inicial própria antes do uso real do Kanban.
+O catálogo de trabalho da unidade (espaço, fluxo, colunas e tipos de tarefa) ainda precisa de carga própria antes do uso real do Kanban. O desenho do lote de contas e do vínculo por CPF está na issue de acompanhamento.
 
-Para redefinir o autenticador de um usuário, use `DELETE FROM law_user_totp_factors WHERE issuer = ? AND subject = ?;`.
+No DEV, `deploy/law-dev/provision-member.sh` faz essa carga para uma conta do Cloud DEV (emissor `https://dev.fokuscloud.com.br`, subject igual ao id `USR` do Cloud), de forma idempotente.
+
+O espaço de trabalho "Expedições" é criado por `deploy/law-dev/seed-work-space.sh` (idempotente, depois do `provision-member.sh`). O catálogo em si, com o fluxo "ciclo-operacional" e o tipo "Tarefa", é carregado pela API em `POST /workspaces/expedicoes-1vcrime-ilheus/task-catalog/initialize`, por um administrador ou líder.

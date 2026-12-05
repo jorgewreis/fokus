@@ -25,15 +25,31 @@ class SecurityResponseHeaders
         $response->headers->set('X-Content-Type-Options', 'nosniff');
         $response->headers->set('X-Frame-Options', 'SAMEORIGIN');
         $response->headers->set('Referrer-Policy', 'same-origin');
-        // Pages that need a wider form-action set their own policy, which this default must not replace.
-        if (! $response->headers->has('Content-Security-Policy')) {
-            $response->headers->set('Content-Security-Policy', self::CSP);
-        }
+        $response->headers->set('Content-Security-Policy', self::policyFor($request));
 
         if (app()->environment('production')) {
             $response->headers->set('Strict-Transport-Security', 'max-age=31536000');
         }
 
         return $response;
+    }
+
+    /**
+     * The OIDC verification forms answer with a redirect to the registered client callback.
+     * Browsers apply form-action to that redirect, so only these pages also allow the
+     * callback's origin; every other page keeps form-action limited to 'self'.
+     */
+    public static function policyFor(Request $request): string
+    {
+        if (! $request->is('oauth/authorize', 'oauth/authorize/*')) {
+            return self::CSP;
+        }
+        $parts = parse_url((string) config('services.fokus_oidc.redirect_uri'));
+        if (! is_array($parts) || ! isset($parts['scheme'], $parts['host']) || ! in_array($parts['scheme'], ['https', 'http'], true)) {
+            return self::CSP;
+        }
+        $origin = $parts['scheme'].'://'.$parts['host'].(isset($parts['port']) ? ':'.$parts['port'] : '');
+
+        return str_replace("form-action 'self'", "form-action 'self' ".$origin, self::CSP);
     }
 }
