@@ -86,7 +86,6 @@ export class ExpeditionTemplateNotFoundError extends Error {}
 export class ExpeditionTemplateConflictError extends Error {}
 export class ExpeditionTemplateInUseError extends Error {}
 export class ExpeditionClosedError extends Error {}
-export class CancellationReasonRequiredError extends Error {}
 export class ExpeditionChangeNotAllowedError extends Error {}
 export class SignatureRequiredError extends Error {}
 export class SignatureNotFoundError extends Error {}
@@ -687,7 +686,6 @@ export class ExpeditionService {
       [session.tenant.organizationId, session.tenant.unitId, spaceId, item.workflowId, targetStageCode]);
       const target = targets[0];
       if (!target) throw new ExpeditionInvalidStateError();
-      if (target.category === 'cancelled') throw new CancellationReasonRequiredError();
       const [transitions] = await connection.execute<RowDataPacket[]>(`SELECT transition_id FROM law_workflow_transitions
         WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND workflow_id = ? AND from_state_id = ? AND to_state_id = ? LIMIT 1`,
       [session.tenant.organizationId, session.tenant.unitId, spaceId, item.workflowId, item.currentStageId, target.id]);
@@ -832,10 +830,10 @@ export class ExpeditionService {
    * Cancels a task, or an expedition with everything still open in it. Nothing is erased: the reason
    * stays in the stage history and in the audit. Finished items are left as they are.
    */
-  async cancel(session: LawSession, role: LawRole, spaceId: string, workItemId: string, reason: string,
+  async cancel(session: LawSession, role: LawRole, spaceId: string, workItemId: string, reason: string | undefined,
     mayCancelExpedition: boolean): Promise<void> {
-    const text = reason.trim();
-    if (text.length < 3 || text.length > 500) throw new TypeError('A cancellation needs a justification.');
+    const text = reason?.trim() || null;
+    if (text && text.length > 500) throw new TypeError('A cancellation reason is too long.');
     await this.correcting(session, role, spaceId, workItemId, async (connection, item) => {
       if (item.code === 'task') {
         if (!await this.moveItem(connection, session, spaceId, item, 'cancelled', text)) throw new ExpeditionInvalidStateError();
@@ -853,6 +851,29 @@ export class ExpeditionService {
       if (!await this.moveItem(connection, session, spaceId, item, 'cancelled', text)) throw new ExpeditionInvalidStateError();
       await this.audit(connection, session, 'work.expedition.cancelled', 'work_item', item.id,
         { fromStage: item.stage, reason: text, cancelledItemIds: children.map((child) => child.id) });
+    });
+  }
+
+  /**
+   * Concludes an expedition by hand (REI-541). Open tasks are closed as cancelled, with the actor,
+   * the date and the reason recorded in the stage history, and the expedition is completed.
+   */
+  async conclude(session: LawSession, role: LawRole, spaceId: string, workItemId: string,
+    mayConcludeExpedition: boolean): Promise<void> {
+    await this.correcting(session, role, spaceId, workItemId, async (connection, item) => {
+      if (item.code !== 'expedition') throw new ExpeditionItemNotFoundError();
+      if (!mayConcludeExpedition) throw new ExpeditionChangeNotAllowedError();
+      const children = await this.openChildren(connection, session, spaceId, item.id);
+      for (const child of children) {
+        if (!await this.moveItem(connection, session, spaceId, child, 'cancelled', 'Encerrada pela conclusão da expedição')) {
+          throw new ExpeditionInvalidStateError();
+        }
+        await this.audit(connection, session, `work.${child.code}.cancelled`, 'work_item', child.id,
+          { fromStage: child.stage, expeditionId: item.id, reason: 'expedition_concluded' });
+      }
+      if (!await this.moveItem(connection, session, spaceId, item, 'completed', null)) throw new ExpeditionInvalidStateError();
+      await this.audit(connection, session, 'work.expedition.completed', 'work_item', item.id,
+        { fromStage: item.stage, closedItemIds: children.map((child) => child.id) });
     });
   }
 
@@ -1327,7 +1348,6 @@ export function registerExpeditionRoutes(app: FastifyInstance, pool: Pool): void
     catch (error) {
       if (error instanceof ExpeditionItemNotFoundError) return reply.header('Cache-Control', 'no-store').code(404).send({ error: 'work_item_not_found' });
       if (error instanceof ExpeditionInvalidStateError) return reply.header('Cache-Control', 'no-store').code(409).send({ error: 'invalid_stage_transition' });
-      if (error instanceof CancellationReasonRequiredError) return reply.header('Cache-Control', 'no-store').code(409).send({ error: 'cancellation_requires_reason' });
       const refusal = signatureRefusals.find(([type]) => error instanceof type);
       if (refusal) return reply.header('Cache-Control', 'no-store').code(409).send({ error: refusal[1] });
       throw error;
@@ -1404,6 +1424,10 @@ export function registerExpeditionRoutes(app: FastifyInstance, pool: Pool): void
         throw error;
       }
     });
+  app.post<{ Params: ItemParams }>('/workspaces/:spaceId/work-items/:workItemId/conclusion',
+    { schema: { params: itemParams } },
+    (request, reply) => correct(request, reply, (session, authorization) => service.conclude(session, authorization.role,
+      request.params.spaceId, request.params.workItemId, hasLawPermission(authorization, 'work.assign'))));
   app.patch<{ Params: ItemParams; Body: LawWorkTaskUpdate }>('/workspaces/:spaceId/work-items/:workItemId',
     { schema: { params: itemParams, body: lawWorkTaskUpdateSchema } },
     (request, reply) => correct(request, reply, (session, authorization) => service.updateTask(session, authorization.role,

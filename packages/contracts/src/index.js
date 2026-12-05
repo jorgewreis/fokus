@@ -414,8 +414,8 @@ export const lawNotificationReadSchema = deepFreeze({
 });
 
 export const lawCancellationSchema = deepFreeze({
-  type: 'object', additionalProperties: false, required: ['reason'],
-  properties: { reason: { type: 'string', minLength: 3, maxLength: 500 } },
+  type: 'object', additionalProperties: false,
+  properties: { reason: { type: 'string', maxLength: 500 } },
 });
 
 export const lawWorkTaskUpdateSchema = deepFreeze({
