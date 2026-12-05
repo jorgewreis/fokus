@@ -29,7 +29,7 @@ Decisão do Jorge (04/12/2026): o módulo é publicado no **site fokus já exist
 
 **Abertura direta bloqueada.** Desde 04/12/2026, uma regra de firewall personalizada do Cloudflare (zona fokuscloud.com.br, "Fokus Vara - bloquear abertura direta de law") recusa com 403 qualquer requisição a `law.fokuscloud.com.br` cujo `Sec-Fetch-Dest` não seja `iframe`, `empty` (fetch), `script`, `style`, `image`, `font`, worker ou `manifest`. Isso cobre quem digita o endereço, links abertos na aba, robôs e clientes sem esse cabeçalho. A entrada pelo iframe do site da Vara e as chamadas do próprio módulo passam normalmente.
 
-**Iframe entre sites.** Como o site da Vara (ios1vcrime.com.br) e o módulo (fokuscloud.com.br) são sites diferentes, os cookies do módulo são emitidos como `SameSite=None; Secure; Partitioned` (CHIPS), com `LAW_COOKIE_SITE=cross-site-embed`. Esses cookies ficam isolados por site que embute o módulo. Chrome, Edge e Firefox os aceitam. O Safari passou a suportá-los na versão 18.4, mas há relatos de falhas, então o Safari precisa entrar na homologação. A proteção contra CSRF continua pela conferência de `Origin` e pelo token.
+**Iframe no mesmo site.** O módulo é publicado em subdomínio do site da Vara (ex.: law.ios1vcrime.com.br), de modo que o iframe e o módulo pertencem ao mesmo site. Os cookies do módulo são de primeira parte, com `LAW_COOKIE_SITE=strict` (`SameSite=Strict`). Não se usa CHIPS: cookies particionados criados na navegação de topo do Fokus Cloud não chegam ao iframe do site da Vara, o que quebra a sessão. Safari e Chrome tratam o cenário como primeira parte. A proteção contra CSRF continua pela conferência de `Origin` e pelo token.
 
 3. Instale o PM2 para o usuário do site (`npm install -g pm2`) e registre o início automático (`pm2 startup`, conforme o painel orientar).
 4. Crie o banco MySQL `fokus_dev` com **duas** contas. A primeira é `fokus_migr`, com `ALL` no banco, usada só nas migrações, que criam tabelas e gatilhos. A segunda é `fokus_app`, só com `SELECT, INSERT, UPDATE, DELETE`, usada pela aplicação, sem DROP/ALTER/TRIGGER (REI-534). Nenhuma das duas tem acesso ao banco do site da Vara. Se o binlog estiver ativo, a migração 022 precisa de `log_bin_trust_function_creators=1` ou de conta privilegiada.
@@ -53,7 +53,7 @@ LAW_DATABASE_PASSWORD=...
 LAW_CPF_IDENTITY_SECRET=...            # estável; trocar invalida vínculos
 LAW_CSRF_SECRET=...
 CORS_ORIGIN=https://law.fokuscloud.com.br
-LAW_COOKIE_SITE=cross-site-embed
+LAW_COOKIE_SITE=strict
 LAW_LEGACY_BRIDGE_ENABLED=true
 LAW_LEGACY_BRIDGE_ISSUER=urn:ios1vcrime:legado-dev
 LAW_LEGACY_BRIDGE_SECRET=...           # igual a FOKUS_BRIDGE_SECRET do site
