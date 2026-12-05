@@ -75,6 +75,10 @@ class MfaRecoveryController extends Controller
         /** @var User $admin */
         $admin = $request->user();
 
+        // Uma sessão de suporte da plataforma age sobre a conta do cliente, mas não pode
+        // decidir sobre o segundo fator de outro usuário no lugar do administrador da empresa.
+        abort_if($request->session()->has('support_session_id'), 403, 'Ação indisponível durante acesso de suporte.');
+
         $pedido = DB::table('oidc_mfa_recovery_requests')->where('id', $recovery)->first();
         abort_unless($pedido && $pedido->status === 'pending', 404);
 
@@ -88,6 +92,15 @@ class MfaRecoveryController extends Controller
         abort_if($pedido->user_id === $admin->id, 403, 'Não é permitido aprovar o próprio pedido.');
         abort_unless($this->isCompanyAdmin((string) $admin->id, (string) $pedido->company_id), 403,
             'Somente o administrador da empresa pode aprovar a recuperação.');
+
+        // O solicitante precisa continuar vinculado à empresa do pedido; se foi removido ou
+        // suspenso durante o prazo, o pedido é cancelado sem redefinir o fator dele.
+        if (! $this->hasActiveMembership((string) $pedido->user_id, (string) $pedido->company_id)) {
+            DB::table('oidc_mfa_recovery_requests')->where('id', $recovery)
+                ->update(['status' => 'cancelled', 'updated_at' => now()]);
+
+            return back()->with('status', 'O solicitante não possui mais vínculo ativo com esta empresa. O pedido foi cancelado.');
+        }
 
         DB::transaction(function () use ($recovery, $pedido, $admin, $request): void {
             DB::table('oidc_mfa_recovery_requests')->where('id', $recovery)->update([
@@ -123,6 +136,19 @@ class MfaRecoveryController extends Controller
         });
 
         return back()->with('status', 'Recuperação aprovada. O usuário deverá cadastrar um novo fator no próximo acesso.');
+    }
+
+    private function hasActiveMembership(string $userId, string $companyId): bool
+    {
+        return DB::table('company_memberships as membership')
+            ->join('companies as company', 'company.id', '=', 'membership.company_id')
+            ->where('membership.user_id', $userId)
+            ->where('membership.company_id', $companyId)
+            ->where('membership.status', 'ativo')
+            ->whereNull('membership.deleted_at')
+            ->where('company.status', 'ativa')
+            ->whereNull('company.deleted_at')
+            ->exists();
     }
 
     private function activeMembership(string $userId): ?object

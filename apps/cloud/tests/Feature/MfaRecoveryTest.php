@@ -151,4 +151,35 @@ class MfaRecoveryTest extends TestCase
         $requester->refresh();
         $this->assertNotNull($requester->oidc_totp_enabled_at);
     }
+
+    public function test_approval_is_cancelled_when_requester_lost_membership_in_the_company(): void
+    {
+        $requester = $this->user($this->memberRoleId);
+        $admin = $this->user($this->adminRoleId);
+        $requestId = $this->recoveryRequestFor($requester);
+        DB::table('company_memberships')->where('user_id', $requester->id)->update(['status' => 'inativo']);
+
+        $this->actingAs($admin)->post("/portal/mfa-recuperacao/{$requestId}/aprovar")->assertRedirect();
+
+        $this->assertDatabaseHas('oidc_mfa_recovery_requests', ['id' => $requestId, 'status' => 'cancelled']);
+        $requester->refresh();
+        $this->assertNotNull($requester->oidc_totp_enabled_at);
+        $this->assertDatabaseMissing('platform_audit_events', ['action' => 'customer.mfa_recovery_approved']);
+    }
+
+    public function test_support_session_cannot_approve_recovery_on_behalf_of_the_company(): void
+    {
+        $requester = $this->user($this->memberRoleId);
+        $admin = $this->user($this->adminRoleId);
+        $requestId = $this->recoveryRequestFor($requester);
+
+        $this->withSession(['support_session_id' => 'sup_sintetico'])
+            ->actingAs($admin)
+            ->post("/portal/mfa-recuperacao/{$requestId}/aprovar")
+            ->assertForbidden();
+
+        $this->assertDatabaseHas('oidc_mfa_recovery_requests', ['id' => $requestId, 'status' => 'pending']);
+        $requester->refresh();
+        $this->assertNotNull($requester->oidc_totp_enabled_at);
+    }
 }

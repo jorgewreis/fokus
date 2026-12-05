@@ -34,11 +34,11 @@ class CoverageComposition(unittest.TestCase):
         return report
 
     def test_measured_composition_preserves_all_law_and_main_tests(self):
-        self.assertEqual(suite.EXPECTED_TESTS, 449)
+        self.assertEqual(suite.EXPECTED_TESTS, 451)
         self.assertEqual(suite.MINIMUM_ASSERTIONS, 3638)
-        self.assertEqual(len(suite.MAIN_IDENTITY_TESTS), 16)
-        self.assertEqual(sum(suite.MAIN_IDENTITY_TESTS.values()), 29)
-        self.assertEqual(suite.coverage(self.report(), 'sqlite')['tests'], 449)
+        self.assertEqual(len(suite.MAIN_IDENTITY_TESTS), 18)
+        self.assertEqual(sum(suite.MAIN_IDENTITY_TESTS.values()), 31)
+        self.assertEqual(suite.coverage(self.report(), 'sqlite')['tests'], 451)
         self.assertEqual(suite.coverage(self.report(), 'sqlite')['assertions'], 3638)
 
     def test_application_junit_checker_accepts_only_the_reviewed_composition(self):
@@ -51,12 +51,12 @@ class CoverageComposition(unittest.TestCase):
             ET.ElementTree(report).write(path, encoding='utf-8', xml_declaration=True)
             accepted = subprocess.run([sys.executable, str(script), str(path)], capture_output=True, text=True)
             self.assertEqual(accepted.returncode, 0, accepted.stderr)
-            self.assertIn('449 tests', accepted.stdout)
+            self.assertIn('451 tests', accepted.stdout)
             report[0].set('tests', '435')
             ET.ElementTree(report).write(path, encoding='utf-8', xml_declaration=True)
             rejected = subprocess.run([sys.executable, str(script), str(path)], capture_output=True, text=True)
             self.assertEqual(rejected.returncode, 1)
-            self.assertIn('435/449', rejected.stderr)
+            self.assertIn('435/451', rejected.stderr)
 
     def test_omission_duplicate_or_weakened_identity_is_rejected_even_with_green_totals(self):
         for mutation in ('omit', 'duplicate', 'rename', 'assertions'):
