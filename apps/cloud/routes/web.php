@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\MfaRecoveryController;
 use App\Http\Controllers\OidcController;
 use App\Http\Controllers\SearchDiscoveryController;
 use App\Http\Middleware\RequireApiCsrfToken;
@@ -13,6 +14,8 @@ Route::get('/.well-known/openid-configuration', [OidcController::class, 'metadat
 Route::get('/oauth/authorize', [OidcController::class, 'authorize'])->middleware('throttle:10,1,customer-oidc-authorize');
 Route::post('/oauth/authorize/verify', [OidcController::class, 'verifyTotp'])->middleware(['auth', 'throttle:5,1,customer-oidc-mfa']);
 Route::post('/oauth/authorize/continue', [OidcController::class, 'continueAfterRecoveryCodes'])->middleware('auth');
+Route::post('/conta/mfa/recuperacao', [MfaRecoveryController::class, 'request'])->middleware(['auth', 'throttle:3,60']);
+Route::post('/portal/mfa-recuperacao/{recovery}/aprovar', [MfaRecoveryController::class, 'approve'])->middleware(['auth', 'throttle:20,1']);
 
 // These resources must reach Laravel: both sites share the same public directory.
 Route::withoutMiddleware('web')->group(function () {
