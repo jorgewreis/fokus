@@ -1,0 +1,174 @@
+#!/usr/bin/env bash
+# Instalação mínima do Fokus Cloud em dev.fokuscloud.com.br (só login, MFA e OIDC), para o
+# login do módulo Fokus no DEV da Vara (REI-559/560). Rodar como root no VPS:
+#   bash install-cloud-dev.sh            instala ou atualiza o Cloud (código da branch develop)
+#   bash install-cloud-dev.sh conta      cria ou atualiza a sua conta de teste no Cloud
+#   bash install-cloud-dev.sh modulo     aponta o módulo (law.ios1vcrime.com.br) para este Cloud
+# Fica de fora, de propósito: Lead (PostgreSQL), filas, agendador, e-mail real e pagamentos.
+# Nenhum segredo é exibido; o .env e a chave do OIDC ficam com modo 600 na conta do site.
+set -euo pipefail
+MODE="${1:-instalar}"
+SITE_USER=fokuscloud-dev
+HOME_DIR="/home/$SITE_USER"
+SITE="$HOME_DIR/htdocs/dev.fokuscloud.com.br"
+REPO="$HOME_DIR/fokus"
+APP="$REPO/apps/cloud"
+KEY_DIR="$HOME_DIR/oidc"
+ISSUER=https://dev.fokuscloud.com.br
+CLIENT_ID=fokus-law-web
+REDIRECT_URI=https://law.ios1vcrime.com.br/auth/callback
+LAW_SHARED=/home/law-fokus/law-modulo/shared
+PHP=php8.5   # mesma versão do pool PHP-FPM do site no CloudPanel
+DB_NAME=fokuscloud_dev
+DB_USER=fokuscloud_dev
+
+[ "$(id -u)" -eq 0 ] || { echo "ERRO: rode como root." >&2; exit 1; }
+as_site() { su - "$SITE_USER" -s /bin/bash -c "$1"; }
+artisan() { as_site "cd '$APP' && $PHP artisan $1"; }
+
+instalar() {
+  command -v "$PHP" >/dev/null || { echo "ERRO: $PHP não encontrado." >&2; exit 1; }
+  read -rsp "Senha do root do MySQL do servidor: " P; echo
+  root_sql() { mysql --defaults-extra-file=<(printf '[client]\nuser=root\npassword=%s\n' "$P") --protocol=TCP -h 127.0.0.1 --batch --skip-column-names -e "$1"; }
+  root_sql 'SELECT 1;' >/dev/null
+
+  echo "1/7 Código (develop, sem histórico)"
+  if [ -d "$REPO/.git" ]; then
+    as_site "cd '$REPO' && git fetch -q --depth 1 origin develop && git reset -q --hard FETCH_HEAD"
+  else
+    as_site "git clone -q --depth 1 -b develop https://github.com/jorgewreis/fokus.git '$REPO'"
+  fi
+  as_site "cd '$REPO' && git log --oneline -1"
+
+  # O repositório não versiona storage/; o Laravel precisa destas pastas para iniciar.
+  as_site "cd '$APP' && mkdir -p storage/app/public storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs bootstrap/cache"
+
+  echo "2/7 Banco $DB_NAME e conta $DB_USER (só em 127.0.0.1)"
+  local env_file="$APP/.env" dbpw
+  if [ -f "$env_file" ]; then
+    dbpw="$(grep -m1 '^DB_PASSWORD=' "$env_file" | cut -d= -f2-)"
+  else
+    dbpw="$(openssl rand -base64 48 | tr -dc 'A-Za-z0-9' | cut -c1-32)"
+  fi
+  root_sql "CREATE DATABASE IF NOT EXISTS \`$DB_NAME\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE USER IF NOT EXISTS '$DB_USER'@'127.0.0.1' IDENTIFIED BY '$dbpw';
+ALTER USER '$DB_USER'@'127.0.0.1' IDENTIFIED BY '$dbpw';
+GRANT ALL PRIVILEGES ON \`$DB_NAME\`.* TO '$DB_USER'@'127.0.0.1';"
+  unset P
+
+  echo "3/7 Chave RSA do OIDC"
+  install -d -m 700 -o "$SITE_USER" -g "$SITE_USER" "$KEY_DIR"
+  if [ ! -f "$KEY_DIR/private.pem" ]; then
+    as_site "umask 077 && openssl genpkey -quiet -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out '$KEY_DIR/private.pem'"
+  fi
+  chmod 600 "$KEY_DIR/private.pem"
+
+  echo "4/7 Arquivo .env"
+  if [ ! -f "$env_file" ]; then
+    as_site "umask 077 && cat > '$env_file'" <<ENV
+APP_NAME="Fokus Cloud DEV"
+APP_ENV=production
+APP_KEY=
+APP_DEBUG=false
+APP_URL=$ISSUER
+APP_LOCALE=pt_BR
+APP_FALLBACK_LOCALE=pt_BR
+LOG_CHANNEL=single
+LOG_LEVEL=info
+DB_CONNECTION=mysql
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_DATABASE=$DB_NAME
+DB_USERNAME=$DB_USER
+DB_PASSWORD=$dbpw
+SESSION_DRIVER=database
+SESSION_LIFETIME=120
+SESSION_ENCRYPT=true
+SESSION_SECURE_COOKIE=true
+CACHE_STORE=database
+QUEUE_CONNECTION=sync
+FILESYSTEM_DISK=local
+MAIL_MAILER=log
+LEAD_DB_ENABLED=false
+LEAD_METRICS_DB_ENABLED=false
+FOKUS_OIDC_ISSUER=$ISSUER
+FOKUS_OIDC_CLIENT_ID=$CLIENT_ID
+FOKUS_OIDC_REDIRECT_URI=$REDIRECT_URI
+FOKUS_OIDC_PRIVATE_KEY_PATH=$KEY_DIR/private.pem
+FOKUS_OIDC_KEY_ID=fokus-cloud-dev-2026-12
+ENV
+  fi
+  chmod 600 "$env_file"
+  unset dbpw
+
+  echo "5/7 Dependências PHP (sem pacotes de desenvolvimento)"
+  as_site "cd '$APP' && $PHP /usr/local/bin/composer install --no-dev --optimize-autoloader --no-interaction --no-progress"
+  grep -q '^APP_KEY=base64:' "$env_file" || artisan "key:generate --force"
+
+  echo "6/7 Migrações e cache de configuração"
+  artisan "migrate --force"
+  artisan "config:cache -q"
+
+  echo "7/7 Raiz pública do site aponta para o Cloud"
+  if [ ! -L "$SITE/public" ]; then
+    mv "$SITE/public" "$SITE/public.placeholder-$(date +%Y%m%d%H%M%S)"
+    ln -s "$APP/public" "$SITE/public"
+    chown -h "$SITE_USER:$SITE_USER" "$SITE/public"
+  fi
+  echo "Pronto. Falta, no CloudPanel: tirar a senha HTTP do site e liberar /.well-known/openid-configuration."
+}
+
+conta() {
+  read -rp "Seu nome completo: " NOME
+  read -rp "Seu e-mail: " EMAIL
+  read -rsp "Seu CPF (o mesmo do usuário da Vara no DEV): " CPF; echo; CPF="$(printf '%s' "$CPF" | tr -dc 0-9)"
+  read -rsp "Senha da conta de teste no Cloud (mín. 12): " S1; echo
+  read -rsp "Repita a senha: " S2; echo
+  [ "$S1" = "$S2" ] && [ "${#S1}" -ge 12 ] || { echo "ERRO: senhas diferentes ou curtas." >&2; exit 1; }
+  [ "${#CPF}" -eq 11 ] || { echo "ERRO: CPF deve ter 11 dígitos." >&2; exit 1; }
+  local php_file; php_file="$(as_site 'umask 077 && mktemp')"
+  as_site "cat > '$php_file'" <<'PHP'
+<?php
+require getenv('APP_DIR').'/vendor/autoload.php';
+$app = require getenv('APP_DIR').'/bootstrap/app.php';
+$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+$cpf = getenv('C_CPF');
+if (! App\Support\BrazilianDocuments::cpf($cpf)) { fwrite(STDERR, "ERRO: CPF inválido.\n"); exit(1); }
+$user = App\Models\User::where('cpf', $cpf)->first();
+$data = ['name' => getenv('C_NOME'), 'email' => strtolower(getenv('C_EMAIL')), 'password' => getenv('C_SENHA'),
+    'status' => 'ativa', 'email_verified_at' => now()];
+if ($user) { $user->forceFill($data)->save(); echo "Conta atualizada.\n"; }
+else { App\Models\User::create($data + ['id' => App\Services\PrefixedUlid::make('USR'), 'cpf' => $cpf]); echo "Conta criada.\n"; }
+PHP
+  # Os valores passam por variáveis de ambiente, nunca pela linha de comando (visível no ps).
+  C_NOME="$NOME" C_EMAIL="$EMAIL" C_CPF="$CPF" C_SENHA="$S1" APP_DIR="$APP" \
+    su "$SITE_USER" -s /bin/bash -c "cd '$APP' && $PHP '$php_file'" || true
+  shred -u "$php_file" 2>/dev/null || rm -f "$php_file"
+  unset S1 S2 CPF
+  echo "No primeiro login o Cloud mostra o QR Code do TOTP para o seu aplicativo autenticador."
+}
+
+modulo() {
+  set_kv() { # arquivo chave valor: substitui ou acrescenta, mantendo modo 600
+    local f="$1" k="$2" v="$3"
+    if grep -q "^$k=" "$f"; then sed -i "s|^$k=.*|$k=$v|" "$f"; else printf '%s=%s\n' "$k" "$v" >> "$f"; fi
+  }
+  local stamp; stamp="$(date +%Y%m%d%H%M%S)"
+  for f in web.env api.env; do cp -p "$LAW_SHARED/$f" "$LAW_SHARED/$f.bak-$stamp"; done
+  set_kv "$LAW_SHARED/web.env" CLOUD_OIDC_ISSUER "$ISSUER"
+  set_kv "$LAW_SHARED/web.env" CLOUD_OIDC_CLIENT_ID "$CLIENT_ID"
+  set_kv "$LAW_SHARED/web.env" CLOUD_OIDC_REDIRECT_URI "$REDIRECT_URI"
+  set_kv "$LAW_SHARED/web.env" LAW_API_INTERNAL_URL http://127.0.0.1:3401
+  set_kv "$LAW_SHARED/web.env" LAW_WEB_POST_LOGIN_URL "https://dev.ios1vcrime.com.br/home.php?abrir=fokusexpedicoes"
+  set_kv "$LAW_SHARED/api.env" CLOUD_OIDC_ISSUER "$ISSUER"
+  set_kv "$LAW_SHARED/api.env" CLOUD_OIDC_AUDIENCE "$CLIENT_ID"
+  su - law-fokus -s /bin/bash -c 'cd ~ && pm2 reload fokus-law-api fokus-law-web --update-env >/dev/null && pm2 save >/dev/null && pm2 list'
+  echo "Backups: $LAW_SHARED/*.bak-$stamp"
+}
+
+case "$MODE" in
+  instalar) instalar ;;
+  conta) conta ;;
+  modulo) modulo ;;
+  *) echo "Uso: bash install-cloud-dev.sh [instalar|conta|modulo]" >&2; exit 1 ;;
+esac

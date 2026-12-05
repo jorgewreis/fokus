@@ -1,0 +1,92 @@
+import { expect, test } from '@playwright/test';
+import { authorization, list, mockApi, row, signedIn } from './support';
+
+const open = row({ id: 'late', title: 'Enviar intimação', expeditionId: 'exp-late', dueStatus: 'overdue', daysUntilDue: -3, dueAt: '2026-12-01T15:00:00.000Z' });
+const done = row({ id: 'done', title: 'Certidão pronta', dueStatus: 'closed', stage: { code: 'done', name: 'Encerrada', category: 'completed' }, nextStages: [] });
+const replies = {
+  ...signedIn,
+  'GET /workspaces/space/tasks': { status: 200, body: { ...list, items: [done, open] } },
+  'GET /workspaces/space/work-items/late/stage-history': { status: 200, body: [] },
+  'GET /workspaces/space/work-items/done/stage-history': { status: 200, body: [
+    { fromStage: 'open', toStage: 'done', actorSubject: 'server-synthetic', occurredAt: '2026-11-30T12:00:00.000Z', reason: 'Cumprida em audiência' },
+  ] },
+  'GET /workspaces/space/expeditions/exp-late': { status: 200, body: {
+    id: 'exp-late', spaceId: 'space', processId: 'process', origin: 'Audiência', priority: 'medium', stage: 'open', confidentialityLevel: 0,
+    createdAt: '2026-11-20T12:00:00.000Z', determination: { id: 'determination', title: 'Ofício sintético', stage: 'open' }, tasks: [],
+  } },
+};
+
+test('edits only what changed in a task', async ({ page }) => {
+  const calls = await mockApi(page, { ...replies, 'PATCH /workspaces/space/work-items/late': { status: 204 } });
+  await page.goto('/tasks');
+
+  await page.getByRole('button', { name: 'Detalhes de Enviar intimação' }).click();
+  const panel = page.getByRole('dialog');
+  await expect(panel.getByRole('button', { name: 'Salvar alterações' })).toBeDisabled();
+  await panel.getByLabel('Prazo de cumprimento').fill('2026-12-20');
+  await panel.getByRole('button', { name: 'Salvar alterações' }).click();
+  await expect(panel).toBeHidden();
+  expect(calls.find((call) => call.key === 'PATCH /workspaces/space/work-items/late'))
+    .toMatchObject({ csrf: 'csrf-synthetic', body: { dueAt: '2026-12-20T12:00:00-03:00' } });
+});
+
+test('asks for a justification before cancelling', async ({ page }) => {
+  const calls = await mockApi(page, { ...replies, 'POST /workspaces/space/work-items/late/cancellation': { status: 204 } });
+  await page.goto('/tasks');
+
+  await page.getByRole('button', { name: 'Detalhes de Enviar intimação' }).click();
+  const panel = page.getByRole('dialog');
+  await panel.getByRole('button', { name: 'Cancelar tarefa' }).click();
+  await expect(panel.getByText('Explique o motivo do cancelamento.')).toBeVisible();
+  expect(calls.some((call) => call.key.endsWith('/cancellation'))).toBe(false);
+  await panel.getByLabel('Justificativa').fill('Registrada em duplicidade');
+  await panel.getByRole('button', { name: 'Cancelar tarefa' }).click();
+  await expect(panel).toBeHidden();
+  expect(calls.find((call) => call.key.endsWith('/cancellation'))?.body).toEqual({ reason: 'Registrada em duplicidade' });
+});
+
+test('keeps a finished task read-only and shows its history', async ({ page }) => {
+  await mockApi(page, replies);
+  await page.goto('/tasks');
+
+  await page.getByRole('button', { name: 'Detalhes de Certidão pronta' }).click();
+  const panel = page.getByRole('dialog');
+  await expect(panel.getByLabel('Título')).toBeDisabled();
+  await expect(panel.getByRole('button', { name: 'Cancelar tarefa' })).toHaveCount(0);
+  await expect(panel.getByText('Justificativa: Cumprida em audiência')).toBeVisible();
+  await expect(panel.getByText(/Aberta → Encerrada/)).toBeVisible();
+});
+
+test('corrects an expedition and reports a record closed meanwhile', async ({ page }) => {
+  const calls = await mockApi(page, { ...replies, 'PATCH /workspaces/space/expeditions/exp-late': { status: 409, body: { error: 'work_item_closed' } } });
+  await page.goto('/tasks');
+
+  await page.getByRole('button', { name: 'Dados da expedição Ofício sintético' }).click();
+  const panel = page.getByRole('dialog');
+  await panel.getByLabel('Prioridade').selectOption('high');
+  await panel.getByRole('button', { name: 'Salvar alterações' }).click();
+  await expect(panel.getByRole('alert')).toHaveText('O item já foi encerrado e não pode mais ser alterado.');
+  expect(calls.find((call) => call.key === 'PATCH /workspaces/space/expeditions/exp-late')?.body).toEqual({ priority: 'high' });
+});
+
+test('adds a task to an expedition without leaving the list', async ({ page }) => {
+  const calls = await mockApi(page, {
+    ...replies,
+    'GET /auth/authorization': { status: 200, body: { ...authorization, permissions: [...authorization.permissions, 'work.create'] } },
+    'POST /workspaces/space/expeditions/exp-late/tasks': { status: 201, body: { id: 'new' } },
+  });
+  await page.goto('/tasks');
+
+  await page.getByRole('button', { name: 'Dados da expedição Ofício sintético' }).click();
+  const panel = page.getByRole('dialog');
+  await panel.getByRole('button', { name: 'Adicionar tarefa' }).click();
+  await expect(panel.getByRole('alert')).toContainText('Informe o título');
+  await panel.getByLabel('Título da nova tarefa').fill('Juntar comprovante');
+  await panel.getByLabel('Prazo em dias corridos').fill('5');
+  await panel.getByLabel('Auto-alocação (quem executar)').check();
+  await panel.getByRole('button', { name: 'Adicionar tarefa' }).click();
+  await expect(panel.getByLabel('Título da nova tarefa')).toHaveValue('');
+  expect(calls.find((call) => call.key === 'POST /workspaces/space/expeditions/exp-late/tasks')?.body)
+    .toEqual({ title: 'Juntar comprovante', dueInDays: 5, allocation: 'self_claim' });
+});
+

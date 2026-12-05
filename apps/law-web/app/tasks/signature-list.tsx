@@ -1,0 +1,123 @@
+'use client';
+
+import Button from '@atlaskit/button/default/button';
+import type { LawPendingSignature } from '@fokus/contracts';
+import { ConfidentialityBadge, EmptyState } from '@fokus/ui';
+import { useState } from 'react';
+import { LawApiError, lawSend } from '../../lib/law-api';
+import { SignatureFields, useSignatureDefaults } from './signature-fields';
+
+const TIME_ZONE = 'America/Bahia';
+const day = new Intl.DateTimeFormat('pt-BR', { timeZone: TIME_ZONE, dateStyle: 'short' });
+
+const failures: Record<string, string> = {
+  signature_closed: 'a pendência já não está aberta',
+  signer_not_eligible: 'só uma magistrada ativa da unidade conclui a assinatura',
+  signature_not_found: 'a pendência não foi encontrada',
+  permission_denied: 'seu perfil não permite esta ação',
+  invalid_signer: 'quem foi indicado não é magistrada ativa da unidade',
+};
+const reason = (error: unknown) => (error instanceof LawApiError ? failures[error.code] : undefined) ?? 'não foi possível concluir';
+
+function Settings({ base }: { base: string }) {
+  const { settings, value, setValue, failed } = useSignatureDefaults(base, true);
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState('');
+
+  async function save() {
+    setSaving(true);
+    setMessage('');
+    try {
+      await lawSend('PUT', `${base}/signature-settings`,
+        { signerSubject: value.signerSubject || null, systemName: value.systemName.trim() || null });
+      setMessage('Padrão salvo.');
+    } catch (error) {
+      setMessage(`O padrão não foi salvo: ${reason(error)}.`);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <details className="signature-settings">
+      <summary>Padrão da etapa de assinatura</summary>
+      {failed && <p role="alert">Não foi possível carregar o padrão.</p>}
+      {settings && (
+        <div className="signature-settings__fields">
+          <SignatureFields settings={settings} value={value} disabled={saving} onChange={setValue} />
+          <Button isDisabled={saving} onClick={() => void save()}>Salvar padrão</Button>
+        </div>
+      )}
+      <p role="status">{message}</p>
+    </details>
+  );
+}
+
+export type SignatureListProps = {
+  spaceId: string;
+  items: readonly LawPendingSignature[] | null;
+  failed: boolean;
+  canSign: boolean;
+  canConfigure: boolean;
+  onRetry: () => void;
+  onSigned: () => void;
+};
+
+/** What waits for the signature of the signed-in user. The document itself never comes here. */
+export function SignatureList({ spaceId, items, failed, canSign, canConfigure, onRetry, onSigned }: SignatureListProps) {
+  const base = `/workspaces/${encodeURIComponent(spaceId)}`;
+  const [signing, setSigning] = useState('');
+  const [message, setMessage] = useState('');
+
+  async function sign(item: LawPendingSignature) {
+    setSigning(item.id);
+    setMessage('');
+    try {
+      await lawSend('POST', `${base}/signatures/${encodeURIComponent(item.id)}/completion`);
+      setMessage(`Baixa registrada em “${item.title}”.`);
+    } catch (error) {
+      setMessage(`“${item.title}” não recebeu baixa: ${reason(error)}.`);
+    } finally {
+      setSigning('');
+      onSigned();
+    }
+  }
+
+  return (
+    <section className="signature-area" aria-label="Minhas assinaturas pendentes">
+      <p className="task-muted">O documento fica no sistema de origem: o Fokus Law não o recebe nem armazena. Dê baixa depois de assinar lá.</p>
+      <p role="status">{message}</p>
+      {failed && (
+        <div role="alert"><p>Não foi possível carregar as assinaturas.</p><Button onClick={onRetry}>Tentar novamente</Button></div>
+      )}
+      {!failed && !items && <p role="status">Carregando assinaturas…</p>}
+      {items?.length === 0 && <EmptyState title="Nenhuma assinatura pendente"><p>Nada aguarda a sua assinatura neste espaço.</p></EmptyState>}
+      {items && items.length > 0 && (
+        <div className="signature-scroll">
+          <table className="signature-table">
+            <thead><tr><th scope="col">Tarefa</th><th scope="col">Processo</th><th scope="col">Sistema</th>
+              <th scope="col">Pedido</th><th scope="col">Prazo</th><th scope="col"><span className="visually-hidden">Ação</span></th></tr></thead>
+            <tbody>
+              {items.map((item) => (
+                <tr key={item.id}>
+                  <th scope="row">{item.title}{item.expeditionTitle && <span className="task-muted"> · {item.expeditionTitle}</span>}</th>
+                  <td className="task-cnj">{item.cnj}{item.confidentialityLevel > 0 && <ConfidentialityBadge level={item.confidentialityLevel} compact />}</td>
+                  <td>{item.systemName}</td>
+                  <td>{day.format(new Date(item.requestedAt))}{item.requestedBy ? ` · ${item.requestedBy}` : ''}</td>
+                  <td>{item.dueAt ? day.format(new Date(item.dueAt)) : 'Sem prazo'}</td>
+                  <td>
+                    {canSign && (
+                      <Button appearance="primary" isDisabled={Boolean(signing)} aria-label={`Dar baixa em ${item.title}`}
+                        onClick={() => void sign(item)}>Dar baixa</Button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {canConfigure && <Settings base={base} />}
+    </section>
+  );
+}

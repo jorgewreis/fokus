@@ -1,0 +1,16 @@
+{
+  "name": "@fokus/auth",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/index.d.ts",
+      "import": "./src/index.js"
+    },
+    "./oidc": {
+      "types": "./src/oidc.d.ts",
+      "import": "./src/oidc.js"
+    }
+  }
+}

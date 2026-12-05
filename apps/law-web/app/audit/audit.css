@@ -1,0 +1,11 @@
+.audit-note { margin: 0; padding: 12px; color: var(--law-ink-soft); font-size: 13px; }
+.audit-records { margin: 0; padding: 0; list-style: none; }
+.audit-records button { display: grid; gap: 2px; width: 100%; padding: 8px 12px; border: 0; border-bottom: 1px solid var(--task-line); color: var(--law-ink); background: transparent; font-size: 13px; text-align: left; cursor: pointer; }
+.audit-records button span { color: var(--law-ink-soft); font-size: 12px; }
+.audit-records button[aria-pressed='true'] { background: var(--task-selected); }
+.audit-detail { padding: 12px; font-size: 13px; }
+.audit-detail h2 { margin: 0 0 6px; font-size: 15px; }
+.audit-detail h3 { margin: 14px 0 4px; font-size: 13px; }
+.audit-detail p { margin: 0 0 4px; }
+.audit-detail ol { margin: 4px 0 0; padding-left: 20px; }
+.audit-draw { display: block; color: var(--law-ink-soft); font-size: 12px; overflow-wrap: anywhere; }

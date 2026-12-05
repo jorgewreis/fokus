@@ -1,0 +1,33 @@
+services:
+  mysql:
+    image: mysql:8.4
+    # The migrations create the triggers that keep the audit trail append-only.
+    command: --log-bin-trust-function-creators=1
+    environment:
+      MYSQL_DATABASE: ${LAW_TEST_DATABASE:?run the integration runner}
+      MYSQL_USER: ${LAW_TEST_DB_USER:?run the integration runner}
+      MYSQL_PASSWORD: ${LAW_TEST_DB_PASSWORD:?run the integration runner}
+      MYSQL_ROOT_PASSWORD: ${LAW_TEST_ROOT_PASSWORD:?run the integration runner}
+    ports:
+      - "127.0.0.1::3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+    labels:
+      com.fokus.test.owner: rei-517
+      com.fokus.test.run-id: ${LAW_TEST_RUN_ID:?run the integration runner}
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u$${MYSQL_USER} -p$${MYSQL_PASSWORD} --silent"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+      # First-run initialization can be slow on Docker Desktop; success still ends the wait at once.
+      start_period: 240s
+    init: true
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  mysql-data:
+    labels:
+      com.fokus.test.owner: rei-517
+      com.fokus.test.run-id: ${LAW_TEST_RUN_ID:?run the integration runner}

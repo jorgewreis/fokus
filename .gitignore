@@ -61,6 +61,7 @@ web_modules/
 
 # Output of 'npm pack'
 *.tgz
+**/dist/
 
 # Yarn Integrity file
 .yarn-integrity
@@ -77,6 +78,7 @@ web_modules/
 # Next.js build output
 .next
 out
+apps/law-web/next-env.d.ts
 
 # Nuxt.js build / generate output
 .nuxt

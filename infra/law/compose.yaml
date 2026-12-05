@@ -1,0 +1,131 @@
+name: ${COMPOSE_PROJECT_NAME:-fokus-law-local}
+
+x-law-workspace-mounts: &law-workspace-mounts
+  - ../../package.json:/workspace/package.json:ro
+  - ../../apps/law-web:/workspace/apps/law-web
+  - ../../apps/law-api:/workspace/apps/law-api
+  - ../../packages/workspace:/workspace/packages/workspace:ro
+  - ../../packages/ui:/workspace/packages/ui:ro
+  - ../../packages/contracts:/workspace/packages/contracts:ro
+  - ../../packages/auth:/workspace/packages/auth:ro
+  - ../../packages/config:/workspace/packages/config:ro
+  - ../../node_modules:/workspace/node_modules:ro
+
+services:
+  law-db:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: ${LAW_DATABASE_NAME:-fokus_law_synthetic}
+      MYSQL_USER: ${LAW_DATABASE_USER:-fokus_law}
+      MYSQL_PASSWORD: ${LAW_DATABASE_PASSWORD:?Configure LAW_DATABASE_PASSWORD in infra/law/.env}
+      MYSQL_ROOT_PASSWORD: ${LAW_DATABASE_ROOT_PASSWORD:?Configure LAW_DATABASE_ROOT_PASSWORD in infra/law/.env}
+    volumes:
+      - law-db-data:/var/lib/mysql
+    networks:
+      - runtime
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u$${MYSQL_USER} -p$${MYSQL_PASSWORD} --silent"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    init: true
+    security_opt:
+      - no-new-privileges:true
+
+  law-api:
+    image: node:24-bookworm-slim
+    user: "${LOCAL_UID:-1000}:${LOCAL_GID:-1000}"
+    working_dir: /workspace/apps/law-api
+    command: ["sh", "-lc", "npm run db:migrate && npm run dev"]
+    depends_on:
+      law-db:
+        condition: service_healthy
+    env_file:
+      - path: ../../apps/law-api/.env
+        required: false
+    environment:
+      HOST: 0.0.0.0
+      PORT: "3401"
+      CORS_ORIGIN: ${LAW_WEB_ORIGIN:-http://127.0.0.1:3400}
+      LAW_DATABASE_HOST: law-db
+      LAW_DATABASE_PORT: "3306"
+      LAW_DATABASE_NAME: ${LAW_DATABASE_NAME:-fokus_law_synthetic}
+      LAW_DATABASE_USER: ${LAW_DATABASE_USER:-fokus_law}
+      LAW_DATABASE_PASSWORD: ${LAW_DATABASE_PASSWORD:?Configure LAW_DATABASE_PASSWORD in infra/law/.env}
+      NODE_ENV: development
+    volumes: *law-workspace-mounts
+    networks:
+      - runtime
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3401/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    init: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+  law-web:
+    image: node:24-bookworm-slim
+    user: "${LOCAL_UID:-1000}:${LOCAL_GID:-1000}"
+    working_dir: /workspace/apps/law-web
+    command: ["npm", "exec", "--", "next", "dev", "--hostname", "0.0.0.0", "--port", "3400"]
+    depends_on:
+      law-api:
+        condition: service_healthy
+    env_file:
+      - path: ../../apps/law-web/.env
+        required: false
+    environment:
+      HOSTNAME: 0.0.0.0
+      PORT: "3400"
+      LAW_API_INTERNAL_URL: http://law-api:3401
+      NEXT_PUBLIC_LAW_API_BASE_URL: ${LAW_API_PUBLIC_URL:-/api}
+      CORS_ORIGIN: ""
+      NODE_ENV: development
+    volumes: *law-workspace-mounts
+    networks:
+      - runtime
+    init: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+  ingress:
+    image: nginx:alpine
+    user: "101:101"
+    entrypoint: ["nginx"]
+    command: ["-g", "daemon off;"]
+    depends_on:
+      law-api:
+        condition: service_healthy
+      law-web:
+        condition: service_started
+    ports:
+      - "127.0.0.1:${LAW_WEB_PORT:-3400}:8080"
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+    networks:
+      - runtime
+      - ingress
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m,uid=101,gid=101,mode=1777
+    init: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+networks:
+  runtime:
+    internal: true
+  ingress:
+    driver: bridge
+    driver_opts:
+      com.docker.network.bridge.enable_ip_masquerade: "false"
+
+volumes:
+  law-db-data:

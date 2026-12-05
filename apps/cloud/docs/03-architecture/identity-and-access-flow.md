@@ -29,6 +29,18 @@ flowchart TD
   G --> H
 ```
 
+## Login federado dos produtos
+
+O Fokus Cloud publica OIDC Authorization Code com PKCE (S256) para `fokus-law-web`.
+O redirect URI é cadastrado por correspondência exata; códigos duram um minuto e são
+consumidos uma única vez. O token ID é assinado com RS256, publicado no JWKS e leva
+somente o subject global e evidências de email/MFA. Empresa ativa, vínculos e permissões
+continuam sendo resolvidos pelo produto, nunca por claims de autenticação.
+
+Para emitir a identidade do Law, o Cloud exige senha recém-confirmada e TOTP. Códigos
+de recuperação são de uso único e emitidos somente ao ativar TOTP. A sessão do Cloud
+não é compartilhada com a sessão própria do Law.
+
 ## Fluxo de convite
 
 1. Admin ou gestor acessa usuarios dentro do escopo autorizado.

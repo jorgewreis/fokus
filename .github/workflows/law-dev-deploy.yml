@@ -1,0 +1,151 @@
+name: Fokus Law — deploy DEV (módulo no site da Vara)
+
+# Publica law-api + law-web no site fokus existente do CloudPanel (VPS da Vara),
+# em https://law.fokuscloud.com.br, embutido no DEV da Vara.
+# Só manual: nenhum push dispara este workflow. Produção terá workflow e aprovação próprios.
+#
+# Environment GitHub "law-dev":
+#   secrets: LAW_DEV_SSH_KEY_B64 (chave privada ed25519 em base64), LAW_DEV_SSH_HOST,
+#            LAW_DEV_SSH_USER (usuário do site fokus no CloudPanel), LAW_DEV_SSH_KNOWN_HOSTS
+#            (linha de known_hosts conferida no console), LAW_DEV_PATH (raiz do site Node)
+#   vars:    LAW_DEV_WEB_ORIGIN (ex.: https://law.fokuscloud.com.br)
+#            LAW_DEV_FRAME_ANCESTORS (ex.: https://dev.ios1vcrime.com.br)
+# Layout no servidor: $LAW_DEV_PATH/{releases/<sha>, current -> releases/<sha>, shared/{api,web,migrate}.env}
+
+on:
+  # TEMPORÁRIO (04/12/2026): o GitHub só oferece a execução manual de workflows que estão na
+  # branch padrão (main). Até este workflow chegar à main, cada push nesta branch publica no DEV.
+  # Remover este gatilho antes do merge.
+  push:
+    branches: [claude/project-thread-3c1y04]
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch ou commit a publicar
+        type: string
+        default: develop
+
+permissions:
+  contents: read
+
+concurrency:
+  group: law-dev-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: law-dev
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run test:law-api
+
+      - name: Montar artefato
+        env:
+          NEXT_PUBLIC_LAW_API_BASE_URL: /api
+          LAW_WEB_FRAME_ANCESTORS: ${{ vars.LAW_DEV_FRAME_ANCESTORS }}
+        run: |
+          set -euo pipefail
+          test -n "$LAW_WEB_FRAME_ANCESTORS"
+          bash scripts/deploy/build-law-bundle.sh "$RUNNER_TEMP/law-bundle"
+
+      - name: Preparar SSH
+        env:
+          KEY_B64: ${{ secrets.LAW_DEV_SSH_KEY_B64 }}
+          KNOWN_HOSTS: ${{ secrets.LAW_DEV_SSH_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          test -n "$KEY_B64" && test -n "$KNOWN_HOSTS"
+          install -d -m 700 ~/.ssh
+          printf '%s' "$KEY_B64" | base64 -d > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      - name: Enviar release
+        env:
+          HOST: ${{ secrets.LAW_DEV_SSH_HOST }}
+          USER_NAME: ${{ secrets.LAW_DEV_SSH_USER }}
+          BASE: ${{ secrets.LAW_DEV_PATH }}
+        run: |
+          set -euo pipefail
+          release="$(git rev-parse HEAD)"
+          echo "RELEASE=$release" >> "$GITHUB_ENV"
+          rsync -az --delete -e "ssh -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes" \
+            "$RUNNER_TEMP/law-bundle/" "$USER_NAME@$HOST:$BASE/releases/$release/"
+
+      - name: Migrar, ativar e conferir
+        env:
+          HOST: ${{ secrets.LAW_DEV_SSH_HOST }}
+          USER_NAME: ${{ secrets.LAW_DEV_SSH_USER }}
+          BASE: ${{ secrets.LAW_DEV_PATH }}
+          WEB_ORIGIN: ${{ vars.LAW_DEV_WEB_ORIGIN }}
+        run: |
+          set -euo pipefail
+          ssh -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes "$USER_NAME@$HOST" \
+            bash -s -- "$BASE" "$RELEASE" <<'REMOTE'
+          set -euo pipefail
+          base="$1"; release="$2"; dir="$base/releases/$release"
+          for file in api.env web.env migrate.env; do
+            test -f "$base/shared/$file" || { echo "Falta $base/shared/$file" >&2; exit 1; }
+          done
+          command -v pm2 >/dev/null || { echo "pm2 não encontrado para este usuário" >&2; exit 1; }
+          node -e 'const [major] = process.versions.node.split(".").map(Number); if (major < 22) process.exit(1)' \
+            || { echo "Node.js 22 ou superior é necessário" >&2; exit 1; }
+
+          # Migrações com conta própria (DDL); a aplicação usa conta sem DROP/ALTER/TRIGGER (REI-534).
+          (cd "$dir/api" && node --env-file="$base/shared/migrate.env" migrate.mjs)
+
+          ln -sfn "$dir" "$base/current.next" && mv -Tf "$base/current.next" "$base/current"
+          # reload manteria o diretório da release antiga gravado no processo; DEV aceita segundos fora do ar.
+          pm2 delete fokus-law-api fokus-law-web >/dev/null 2>&1 || true
+          pm2 start "$base/current/ecosystem.config.cjs"
+          pm2 save
+
+          for attempt in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:3401/health >/dev/null && curl -fsS -o /dev/null http://127.0.0.1:3400/signed-out; then
+              echo "Release $release ativa."
+              ls -1dt "$base"/releases/* | tail -n +6 | xargs -r rm -rf --
+              exit 0
+            fi
+            sleep 3
+          done
+          echo "Serviços não responderam após a ativação." >&2
+          pm2 logs --lines 50 --nostream fokus-law-api fokus-law-web >&2 || true
+          exit 1
+          REMOTE
+
+      - name: Conferir publicação
+        env:
+          HOST: ${{ secrets.LAW_DEV_SSH_HOST }}
+          USER_NAME: ${{ secrets.LAW_DEV_SSH_USER }}
+          WEB_ORIGIN: ${{ vars.LAW_DEV_WEB_ORIGIN }}
+          FRAME_ORIGIN: ${{ vars.LAW_DEV_FRAME_ANCESTORS }}
+        run: |
+          set -euo pipefail
+          # O Bot Fight Mode do Cloudflare desafia o curl do CI (não há como isentá-lo no plano
+          # gratuito), então a conferência roda no próprio servidor, pelo nginx do vhost publicado.
+          ssh -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes "$USER_NAME@$HOST" \
+            bash -s -- "$WEB_ORIGIN" "$FRAME_ORIGIN" <<'REMOTE'
+          set -euo pipefail
+          origin="$1"; frame="$2"; host="${origin#https://}"; host="${host%%/*}"
+          # Certificado de origem do Cloudflare: válido só atrás do proxy, por isso -k no loopback.
+          local_curl() { curl -fsS -k --resolve "$host:443:127.0.0.1" "$@"; }
+          local_curl "$origin/api/health"
+          headers="$(local_curl -D - -o /dev/null -H "Sec-Fetch-Dest: iframe" -H "Referer: $frame/" "$origin/signed-out")"
+          printf '%s\n' "$headers" | grep -i '^content-security-policy: .*frame-ancestors'
+          printf '%s\n' "$headers" | grep -i '^x-robots-tag: noindex'
+          REMOTE
+
+      - name: Limpar chave
+        if: always()
+        run: rm -f ~/.ssh/id_ed25519
