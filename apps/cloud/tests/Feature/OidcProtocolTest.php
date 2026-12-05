@@ -73,7 +73,7 @@ class OidcProtocolTest extends TestCase
                 'redirect_uri' => 'https://law.example.test/auth/callback', 'scope' => 'openid',
                 'state' => str_repeat('s', 32), 'nonce' => str_repeat('n', 32),
                 'code_challenge' => str_repeat('c', 43), 'code_challenge_method' => 'S256',
-            ]))->assertRedirect('/?acesso=cliente&oidc=1');
+            ]))->assertRedirect('/entrar');
 
         $this->assertSame('https://law.example.test/auth/callback', session('oidc_authorization_request.redirect_uri'));
     }

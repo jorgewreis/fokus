@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta name="robots" content="noindex, nofollow" />
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#1b1028" />
+    <title>Entrar | Fokus Cloud</title>
+    <link rel="stylesheet" href="/assets/css/shared/fokus.css?v=20261123-fokus-styles-3-0-0" />
+    <link rel="stylesheet" href="/marketing/products/fokus-law.css?v=20261013-law-horizontal-overflow-v1" />
+    <link rel="stylesheet" href="/auth/checkout.css?v=20261014-shared-register-consent-links-v2" />
+    <link rel="stylesheet" href="/auth/recuperar-senha.css?v=20261014-shared-auth-card-v1" />
+  </head>
+  <body class="shared-register-page law-checkout-page law-recovery-page">
+    <main class="checkout-wrap">
+      <section class="auth-card law-login-card law-checkout-card law-recovery-card" aria-labelledby="login-title">
+        <a class="law-checkout-brand" href="/">FOKUS CLOUD <span>LAW</span></a>
+        <div class="card-heading law-login-heading">
+          <p class="section-kicker">ACESSO À CONTA</p>
+          <h1 class="fs-card-title" id="login-title">ENTRE PARA CONTINUAR.</h1>
+          <p class="card-description">Use o CPF e a senha da sua conta. Em seguida, o Fokus Cloud pede o código do seu aplicativo autenticador.</p>
+        </div>
+        <form id="login-form" class="law-recovery-form">
+          <label class="form-field" for="login-cpf">
+            <span class="fs-form-label">CPF</span>
+            <input class="fs-form-control field-size-md" id="login-cpf" name="cpf" inputmode="numeric" maxlength="14" autocomplete="username" placeholder="000.000.000-00" aria-describedby="message" required />
+          </label>
+          <label class="form-field" for="login-password">
+            <span class="fs-form-label">Senha</span>
+            <input class="fs-form-control field-size-md" id="login-password" name="password" type="password" autocomplete="current-password" aria-describedby="message" required />
+          </label>
+          <button class="fs-btn fs-btn-primary law-submit" type="submit">Entrar</button>
+        </form>
+        <p id="message" class="form-message law-recovery-message" role="status" aria-live="polite"></p>
+        <a class="law-recovery-back" href="/auth/recuperar-senha.html">Esqueci minha senha</a>
+      </section>
+    </main>
+    <script src="/assets/js/api-client.js"></script>
+    <script src="/assets/js/brazilian-documents.js?v=20260930-document-validation-v1"></script>
+    <script src="/auth/entrar.js?v=20261205-oidc-login-v1"></script>
+  </body>
+</html>

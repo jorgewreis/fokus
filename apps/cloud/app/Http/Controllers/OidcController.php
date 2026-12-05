@@ -74,7 +74,7 @@ class OidcController extends Controller
         if (! $user || $user->status !== 'ativa' || ! $user->email_verified_at) {
             $request->session()->put('oidc_authorization_request', $data);
 
-            return redirect('/?acesso=cliente&oidc=1');
+            return redirect('/entrar');
         }
         $request->session()->put('oidc_authorization_request', $data);
         if (! $user->oidc_totp_enabled_at) {
