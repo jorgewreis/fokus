@@ -30,19 +30,15 @@ test('edits only what changed in a task', async ({ page }) => {
     .toMatchObject({ csrf: 'csrf-synthetic', body: { dueAt: '2026-12-20T12:00:00-03:00' } });
 });
 
-test('asks for a justification before cancelling', async ({ page }) => {
+test('cancels without asking for a justification', async ({ page }) => {
   const calls = await mockApi(page, { ...replies, 'POST /workspaces/space/work-items/late/cancellation': { status: 204 } });
   await page.goto('/tasks');
 
   await page.getByRole('button', { name: 'Detalhes de Enviar intimação' }).click();
   const panel = page.getByRole('dialog');
   await panel.getByRole('button', { name: 'Cancelar tarefa' }).click();
-  await expect(panel.getByText('Explique o motivo do cancelamento.')).toBeVisible();
-  expect(calls.some((call) => call.key.endsWith('/cancellation'))).toBe(false);
-  await panel.getByLabel('Justificativa').fill('Registrada em duplicidade');
-  await panel.getByRole('button', { name: 'Cancelar tarefa' }).click();
   await expect(panel).toBeHidden();
-  expect(calls.find((call) => call.key.endsWith('/cancellation'))?.body).toEqual({ reason: 'Registrada em duplicidade' });
+  expect(calls.find((call) => call.key.endsWith('/cancellation'))?.body).toEqual({ reason: '' });
 });
 
 test('keeps a finished task read-only and shows its history', async ({ page }) => {
