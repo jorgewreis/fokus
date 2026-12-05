@@ -7,6 +7,7 @@ import './styles.css';
 export const metadata: Metadata = {
   title: 'Fokus Law | Vara',
   description: 'Workspace piloto para expedições e tarefas jurídicas.',
+  robots: { index: false, follow: false },
 };
 
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
