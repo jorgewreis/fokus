@@ -5,10 +5,12 @@ namespace Tests\Feature;
 use App\Mail\FokusLawSystemMail;
 use App\Models\User;
 use App\Services\LawAuthorizationService;
+use App\Services\LawUnitProjection;
 use App\Services\PrefixedUlid;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
 
@@ -205,6 +207,38 @@ class LawPermissionsTest extends TestCase
         $this->membership($viewer, 'usuario');
         $this->actingAs($viewer)->withSession($session)->postJson('/api/portal/users/batch', ['rows' => [$row]])
             ->assertForbidden();
+    }
+
+    public function test_projection_grants_mapped_law_role_only_for_linked_units(): void
+    {
+        Http::fake(['*' => Http::response(['status' => 'active'], 200)]);
+        config(['services.law_api' => ['url' => 'http://law.test', 'issuer' => 'https://cloud.test', 'projection_secret' => str_repeat('s', 40)]]);
+        $operator = $this->user('Operadora', '39053344705', 'operadora-projecao@example.test');
+        $membershipId = $this->membership($operator, 'usuario');
+        $this->lawMembership($membershipId, $this->roles['operator']);
+
+        $this->assertSame(0, app(LawUnitProjection::class)->forMembership($membershipId));
+        Http::assertNothingSent();
+
+        DB::table('law_units')->where('id', $this->unitId)->update(['law_organization_id' => 'tjba', 'law_unit_id' => '1vcrime-ilheus']);
+        $this->assertSame(1, app(LawUnitProjection::class)->forMembership($membershipId));
+        Http::assertSent(fn ($request): bool => $request->url() === 'http://law.test/internal/unit-projections'
+            && $request['subject'] === $operator->id && $request['unit_id'] === '1vcrime-ilheus'
+            && $request['organization_id'] === 'tjba' && $request['role_code'] === 'server'
+            && $request->hasHeader('x-fokus-signature') && $request->hasHeader('x-fokus-timestamp'));
+    }
+
+    public function test_read_only_profile_is_projected_as_suspended_in_law(): void
+    {
+        Http::fake(['*' => Http::response(['status' => 'suspended'], 200)]);
+        config(['services.law_api' => ['url' => 'http://law.test', 'issuer' => 'https://cloud.test', 'projection_secret' => str_repeat('s', 40)]]);
+        DB::table('law_units')->where('id', $this->unitId)->update(['law_organization_id' => 'tjba', 'law_unit_id' => '1vcrime-ilheus']);
+        $viewer = $this->user('Leitora', '01234567890', 'leitora-projecao@example.test');
+        $membershipId = $this->membership($viewer, 'usuario');
+        $this->lawMembership($membershipId, $this->roles['viewer']);
+
+        $this->assertSame(1, app(LawUnitProjection::class)->forMembership($membershipId));
+        Http::assertSent(fn ($request): bool => $request['role_code'] === null);
     }
 
     public function test_transfer_acceptance_keeps_previous_admin_as_operator_when_requested(): void
