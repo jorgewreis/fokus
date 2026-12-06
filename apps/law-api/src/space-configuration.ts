@@ -43,6 +43,9 @@ export interface SpaceConfiguration {
   versions: Array<{ number: number; action: string; resourceType: string; resourceId: string; summary: Record<string, unknown>; actorSubject: string; createdAt: string }>;
 }
 
+/** Códigos do modelo inicial de tarefas, exigidos pela criação de expedições e tarefas. */
+const PRESET_TYPE_CODES = ['task', 'expedition', 'determination'];
+
 export class SpaceConfigurationService {
   constructor(private readonly pool: Pool) {}
 
@@ -224,9 +227,12 @@ export class SpaceConfigurationService {
   /** Arquiva o tipo. Tipo com itens não pode ser arquivado: os itens continuam apontando para ele. */
   async archiveItemType(session: LawSession, spaceId: string, itemTypeId: string): Promise<void> {
     await this.change(session, spaceId, 'work.configuration.item_type_archived', 'work_item_type', async (connection, change) => {
-      const [rows] = await connection.execute<RowDataPacket[]>(`SELECT name FROM law_work_item_types WHERE organization_id = ? AND unit_id = ?
+      const [rows] = await connection.execute<RowDataPacket[]>(`SELECT name, code FROM law_work_item_types WHERE organization_id = ? AND unit_id = ?
         AND space_id = ? AND item_type_id = ? AND status = 'active' LIMIT 1 FOR UPDATE`, [session.tenant.organizationId, session.tenant.unitId, spaceId, itemTypeId]);
       if (!rows[0]) throw new SpaceConfigurationNotFoundError();
+      // Os tipos do modelo inicial são exigidos pelos fluxos de criação de expedição e tarefa;
+      // arquivá-los os desativaria sem caminho de restauração.
+      if (PRESET_TYPE_CODES.includes(rows[0].code)) throw new SpaceConfigurationConflictError('preset_item_type_required');
       const [items] = await connection.execute<RowDataPacket[]>(`SELECT 1 FROM law_work_items WHERE organization_id = ? AND unit_id = ?
         AND space_id = ? AND item_type_id = ? LIMIT 1`, [session.tenant.organizationId, session.tenant.unitId, spaceId, itemTypeId]);
       if (items.length) throw new SpaceConfigurationConflictError('item_type_in_use');

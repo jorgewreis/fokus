@@ -20,6 +20,8 @@ const fieldTypeNames: Record<string, string> = {
   text: 'Texto', integer: 'Número inteiro', decimal: 'Número decimal', date: 'Data', boolean: 'Sim ou não',
   single_select: 'Escolha única', multi_select: 'Escolha múltipla',
 };
+/** Tipos do modelo inicial: exigidos pela criação de expedições e tarefas, não podem ser arquivados. */
+const presetTypeCodes = ['task', 'expedition', 'determination'];
 const categoryNames: Record<string, string> = { open: 'Aberta', active: 'Em andamento', completed: 'Concluída', cancelled: 'Cancelada' };
 
 const failureMessages: Record<string, string> = {
@@ -266,7 +268,7 @@ function ItemTypeRow({ type, disabled, onSave, onArchive }: {
       <td><input type="checkbox" aria-label={`Exige prazo: ${type.name}`} checked={type.requiresDueDate} disabled={disabled}
         onChange={(event) => onSave({ requiresDueDate: event.target.checked })} /></td>
       <td>{type.itemCount}</td>
-      <td><Button isDisabled={disabled || type.itemCount > 0} onClick={onArchive}>Arquivar</Button></td>
+      <td><Button isDisabled={disabled || type.itemCount > 0 || presetTypeCodes.includes(type.code)} onClick={onArchive}>Arquivar</Button></td>
     </tr>
   );
 }
