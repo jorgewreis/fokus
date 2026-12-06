@@ -87,13 +87,17 @@ export class ComplianceService {
     const access = await this.loadExpedition(this.pool, session, role, spaceId, expeditionId, false);
     if (!access) return null;
     const scope = this.scope(session, spaceId);
+    if (access.confidentialityLevel >= 2) await this.pool.execute(`INSERT INTO law_audit_events
+      (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
+      VALUES (?, ?, ?, ?, ?, 'process.content.accessed', 'process', ?, JSON_OBJECT('source', 'expedition.compliance'))`,
+    [randomUUID(), session.tenant.organizationId, session.tenant.unitId, session.issuer, session.subject, access.processId]);
     const [recipients] = await this.pool.execute<Array<RowDataPacket & { recipientId: string; name: string }>>(`SELECT recipient_id AS recipientId, name
       FROM law_expedition_recipients WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND expedition_id = ?
       ORDER BY name, recipient_id`, [...scope, expeditionId]);
     const [events] = await this.pool.execute<EventRow[]>(`SELECT event_id AS eventId, recipient_id AS recipientId, kind,
       occurred_at AS occurredAt, reason, observation, actor_subject AS actorSubject
       FROM law_expedition_compliance_events WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND expedition_id = ?
-      ORDER BY occurred_at, event_id`, [...scope, expeditionId]);
+      ORDER BY occurred_at, sequence_id`, [...scope, expeditionId]);
     const kindsByRecipient = new Map<string, LawComplianceEventKind[]>();
     for (const event of events) {
       if (event.recipientId === null || event.kind === LAW_COMPLIANCE_CLOSURE) continue;
@@ -158,7 +162,7 @@ export class ComplianceService {
       const [events] = await connection.execute<Array<RowDataPacket & { recipientId: string; kind: LawComplianceEventKind }>>(`SELECT
         recipient_id AS recipientId, kind FROM law_expedition_compliance_events
         WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND expedition_id = ? AND recipient_id IS NOT NULL
-        ORDER BY occurred_at, event_id`, [...scope, expeditionId]);
+        ORDER BY occurred_at, sequence_id`, [...scope, expeditionId]);
       const kindsByRecipient = new Map<string, LawComplianceEventKind[]>();
       for (const event of events) kindsByRecipient.set(event.recipientId, [...(kindsByRecipient.get(event.recipientId) ?? []), event.kind]);
       const allFinal = recipients.length > 0 && recipients.every((recipient) =>
@@ -185,7 +189,7 @@ export class ComplianceService {
   }
 
   private async loadExpedition(db: Pool | PoolConnection, session: LawSession, role: LawRole, spaceId: string,
-    expeditionId: string, lock: boolean): Promise<{ terminal: boolean } | null> {
+    expeditionId: string, lock: boolean): Promise<{ terminal: boolean; processId: string; confidentialityLevel: number } | null> {
     const [items] = await db.execute<ExpeditionAccessRow[]>(`SELECT type.code, state.is_terminal AS terminal, wi.process_id AS processId
       FROM law_work_items AS wi
       JOIN law_work_item_types AS type ON type.organization_id = wi.organization_id AND type.unit_id = wi.unit_id
@@ -201,7 +205,7 @@ export class ComplianceService {
       FROM law_processes WHERE organization_id = ? AND unit_id = ? AND process_id = ? LIMIT 1`,
     [session.tenant.organizationId, session.tenant.unitId, item.processId]);
     if (!processes[0] || !await canReadProcessInScope(db, processes[0], session, role)) return null;
-    return { terminal: item.terminal === 1 };
+    return { terminal: item.terminal === 1, processId: processes[0].processId, confidentialityLevel: processes[0].confidentialityLevel };
   }
 
   private scope(session: LawSession, spaceId: string): Scope {
