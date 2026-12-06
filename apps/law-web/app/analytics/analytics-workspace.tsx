@@ -10,7 +10,7 @@ import type {
 } from '@fokus/contracts';
 import { LAW_ANALYTICS_DEFAULT_LAYOUT } from '@fokus/contracts';
 import { EmptyState, PageShell } from '@fokus/ui';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { lawApiBaseUrl, lawGet, lawSend } from '../../lib/law-api';
 import { useLawSession } from '../session-context';
 
@@ -119,10 +119,16 @@ function Analytics() {
     setAttempt((n) => n + 1);
   }
 
+  // Gravações saem em fila, na ordem da interação: uma gravação antiga nunca sobrescreve a mais recente.
+  const saveQueue = useRef<Promise<unknown>>(Promise.resolve());
+
   function saveLayout(next: LawAnalyticsLayout) {
     setLayout(next);
     setSaveFailed(false);
-    lawSend('PUT', '/me/view-preferences/analytics', next).catch(() => setSaveFailed(true));
+    saveQueue.current = saveQueue.current
+      .catch(() => undefined)
+      .then(() => lawSend('PUT', '/me/view-preferences/analytics', next))
+      .catch(() => setSaveFailed(true));
   }
 
   function moveWidget(index: number, step: -1 | 1) {
