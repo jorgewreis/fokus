@@ -20,7 +20,9 @@
     "fokus-styles": "^3.0.0",
     "next": "^16.5.0",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "react-grid-layout": "^2.4.0",
+    "zustand": "^5.1.0"
   },
   "devDependencies": {
     "@types/node": "^24.10.0",

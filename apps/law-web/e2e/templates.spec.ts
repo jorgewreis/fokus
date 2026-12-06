@@ -1,0 +1,70 @@
+import { expect, test } from '@playwright/test';
+import { authorization, mockApi, signedIn, type Replies } from './support';
+
+const templateId = '6f1c0f7e-6a1e-4d55-9d7b-2a3b4c5d6e7f';
+const template = {
+  id: templateId, name: 'Expedição padrão', status: 'active' as const, currentVersion: 2,
+  versions: [
+    { number: 1, publishedAt: '2026-12-01T12:00:00.000Z', tasks: [
+      { position: 1, title: 'Intimar', dueInDays: 5 }, { position: 2, title: 'Certificar', dueInDays: 2 },
+    ] },
+    { number: 2, publishedAt: '2026-12-03T12:00:00.000Z', tasks: [
+      { position: 1, title: 'Intimar', dueInDays: 7 }, { position: 2, title: 'Publicar', dueInDays: 3 },
+    ] },
+  ],
+};
+const lead: Replies = {
+  ...signedIn,
+  'GET /auth/authorization': { status: 200, body: { ...authorization, permissions: [...authorization.permissions, 'work.catalog.manage'] } },
+  'GET /workspaces/space/expedition-templates': { status: 200, body: [template] },
+};
+
+test('hides the expedition templates from profiles that do not manage the catalog', async ({ page }) => {
+  const calls = await mockApi(page, signedIn);
+  await page.goto('/templates');
+
+  await expect(page.getByRole('heading', { name: 'Sem permissão para ver os modelos' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Modelos de expedição' })).toHaveCount(0);
+  expect(calls.some((call) => call.key.includes('expedition-templates'))).toBe(false);
+});
+
+test('publishes a new version as a draft and compares it with the previous one', async ({ page }) => {
+  const calls = await mockApi(page, {
+    ...lead,
+    [`POST /workspaces/space/expedition-templates/${templateId}/versions`]: { status: 200, body: template },
+  });
+  await page.goto('/templates');
+  await expect(page.getByRole('link', { name: 'Modelos de expedição' })).toHaveAttribute('aria-current', 'page');
+
+  await page.getByRole('button', { name: 'Nova versão', exact: true }).click();
+  const editor = page.getByRole('form', { name: 'Nova versão de Expedição padrão' });
+  await editor.getByRole('button', { name: 'Remover tarefa 2' }).click();
+  await editor.getByRole('button', { name: 'Adicionar tarefa' }).click();
+  await editor.getByRole('textbox', { name: 'Título da tarefa 2' }).fill('Ouvir partes');
+  await editor.getByRole('spinbutton', { name: 'Prazo em dias da tarefa 2' }).fill('4');
+  await expect(editor.getByText('Incluída: Ouvir partes, em 4 dias')).toBeVisible();
+  await editor.getByRole('button', { name: 'Publicar versão 3' }).click();
+
+  await expect.poll(() => calls.find((call) => call.key.endsWith('/versions'))?.body).toEqual({
+    tasks: [{ title: 'Intimar', dueInDays: 7 }, { title: 'Ouvir partes', dueInDays: 4 }],
+  });
+
+  await expect(page.getByText('Prazo alterado: Intimar, de 5 para 7 dias')).toBeVisible();
+  await expect(page.getByText('Removida: Certificar, que tinha 2 dias')).toBeVisible();
+  await expect(page.getByText('Incluída: Publicar, em 3 dias')).toBeVisible();
+});
+
+test('archives a model only after an explicit confirmation', async ({ page }) => {
+  const calls = await mockApi(page, {
+    ...lead,
+    [`DELETE /workspaces/space/expedition-templates/${templateId}`]: { status: 204 },
+  });
+  await page.goto('/templates');
+
+  await page.getByRole('button', { name: 'Arquivar', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Confirmar arquivamento' })).toBeVisible();
+  expect(calls.some((call) => call.key.startsWith('DELETE'))).toBe(false);
+  await page.getByRole('button', { name: 'Confirmar arquivamento' }).click();
+
+  await expect.poll(() => calls.find((call) => call.key.startsWith('DELETE'))?.body).toEqual({ permanent: false });
+});

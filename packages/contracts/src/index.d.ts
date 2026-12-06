@@ -532,6 +532,30 @@ export declare const lawTaskListPreferencesSchema: Record<string, unknown>;
 export declare function defaultLawTaskListPreferences(): LawTaskListPreferences;
 export declare function isLawTaskListPreferences(value: unknown): value is LawTaskListPreferences;
 
+export type LawCentralWidgetId = 'tasks' | 'signatures' | 'notifications' | 'expeditions';
+
+export interface LawCentralPlacement {
+  id: LawCentralWidgetId;
+  visible: boolean;
+  /** Grid units: column, row, width and height, inside a grid of LAW_CENTRAL_COLUMNS columns. */
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export interface LawCentralLayout {
+  version: 1;
+  widgets: readonly LawCentralPlacement[];
+}
+
+export declare const LAW_CENTRAL_WIDGET_IDS: readonly LawCentralWidgetId[];
+export declare const LAW_CENTRAL_COLUMNS: number;
+export declare const LAW_CENTRAL_LAYOUT_VERSION: 1;
+export declare const lawCentralLayoutSchema: Record<string, unknown>;
+export declare function defaultLawCentralLayout(): LawCentralLayout;
+export declare function isLawCentralLayout(value: unknown): value is LawCentralLayout;
+
 export declare const LAW_ORDERING_WEIGHT_MAX: number;
 export declare const lawTaskOrderingWeightsSchema: Record<string, unknown>;
 export declare function defaultLawTaskOrderingWeights(): LawTaskOrderingWeights;
@@ -559,6 +583,23 @@ export interface LawAllocationRule {
 export interface LawAllocationRuleList {
   taskTypes: readonly { id: string; name: string }[];
   rules: readonly LawAllocationRule[];
+}
+
+/** Regra de hierarquia exibida na tela de hierarquia de tipos (REI-541). Só os limites podem ser alterados. */
+export interface LawHierarchyRule {
+  id: string;
+  parentTypeCode: string;
+  parentTypeName: string;
+  childTypeCode: string;
+  childTypeName: string;
+  relationshipCode: string;
+  minChildren: number;
+  maxChildren: number | null;
+}
+
+export interface LawHierarchyRuleChange {
+  minChildren?: number;
+  maxChildren?: number | null;
 }
 
 export type LawAllocationRuleChangeAction = 'created' | 'updated' | 'activated' | 'deactivated';
@@ -707,3 +748,16 @@ export declare const lawExpeditionListQuerySchema: Readonly<Record<string, unkno
 export declare const lawCancellationSchema: Readonly<Record<string, unknown>>;
 export declare const lawWorkTaskUpdateSchema: Readonly<Record<string, unknown>>;
 export declare const lawExpeditionUpdateSchema: Readonly<Record<string, unknown>>;
+
+/** REI-520: registros gerenciais de cumprimento por destinatário. */
+export type LawComplianceEventKind = 'attempt' | 'return' | 'partial' | 'complied' | 'not_complied';
+export type LawRecipientStatus = 'pending' | 'attempted' | 'returned' | 'partial' | 'complied' | 'not_complied';
+export declare const LAW_COMPLIANCE_EVENT_KINDS: readonly LawComplianceEventKind[];
+export declare const LAW_RECIPIENT_STATUSES: readonly LawRecipientStatus[];
+export declare const LAW_COMPLIANCE_CLOSURE: 'closure';
+export interface LawExpeditionRecipientRegistration { name: string }
+export interface LawComplianceEventInput { kind: LawComplianceEventKind; reason?: string; observation?: string; occurredAt?: string }
+export interface LawComplianceClosure { observation?: string }
+export declare const lawExpeditionRecipientRegistrationSchema: Readonly<Record<string, unknown>>;
+export declare const lawComplianceEventSchema: Readonly<Record<string, unknown>>;
+export declare const lawComplianceClosureSchema: Readonly<Record<string, unknown>>;
