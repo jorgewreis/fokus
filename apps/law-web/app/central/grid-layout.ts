@@ -14,9 +14,11 @@ export const CENTRAL_WIDGET_TITLES: Readonly<Record<LawCentralWidgetId, string>>
 };
 
 /** Position of one widget in the grid, as react-grid-layout reads and writes it. */
-export type CentralGridItem = { i: LawCentralWidgetId; x: number; y: number; w: number; h: number };
+export type CentralGridItem = { i: LawCentralWidgetId; x: number; y: number; w: number; h: number; minW?: number; minH?: number; maxH?: number };
 
 export const CENTRAL_ROW_HEIGHT = 56;
+const CENTRAL_MIN_SIZE = 2;
+const CENTRAL_MAX_HEIGHT = 40;
 export const CENTRAL_NARROW_BREAKPOINT = 720;
 
 export function visibleWidgets(layout: LawCentralLayout): LawCentralPlacement[] {
@@ -33,7 +35,8 @@ export function toggleWidget(layout: LawCentralLayout, id: LawCentralWidgetId): 
 
 /** Positions of the visible widgets, in the grid's own units. */
 export function gridItems(layout: LawCentralLayout): CentralGridItem[] {
-  return visibleWidgets(layout).map(({ id, x, y, w, h }) => ({ i: id, x, y, w, h }));
+  // The same limits the contract accepts, so a drag or resize can never produce a layout that cannot be saved.
+  return visibleWidgets(layout).map(({ id, x, y, w, h }) => ({ i: id, x, y, w, h, minW: CENTRAL_MIN_SIZE, minH: CENTRAL_MIN_SIZE, maxH: CENTRAL_MAX_HEIGHT }));
 }
 
 /** Stores the positions react-grid-layout reports. Hidden widgets keep the place they had. */

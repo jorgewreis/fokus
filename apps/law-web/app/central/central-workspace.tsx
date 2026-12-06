@@ -11,7 +11,7 @@ import { ExpeditionsWidget, NotificationsWidget, SignaturesWidget, TasksWidget, 
 import { DisplayMenu } from './display-menu';
 import { useCentralLayout } from './use-central-layout';
 import { applyGridItems, CENTRAL_ROW_HEIGHT, CENTRAL_NARROW_BREAKPOINT, gridItems, stackedItems } from './grid-layout';
-import type { LawCentralLayout, LawCentralWidgetId } from '@fokus/contracts';
+import { isLawCentralLayout, type LawCentralLayout, type LawCentralWidgetId } from '@fokus/contracts';
 import './central.css';
 
 type Allowed = (permission: string) => boolean;
@@ -103,7 +103,9 @@ function Grid({ layout, onCommit, base }: GridProps) {
     if (narrow) return;
     const placed = next.map((item: LayoutItem) => ({ i: item.i as LawCentralWidgetId, x: item.x, y: item.y, w: item.w, h: item.h }));
     const updated = applyGridItems(layout, placed);
-    if (JSON.stringify(updated.widgets) !== JSON.stringify(layout.widgets)) onCommit(updated);
+    // Only a layout the API accepts is shown and saved; anything else is ignored and the last valid one stays.
+    if (!isLawCentralLayout(updated) || JSON.stringify(updated.widgets) === JSON.stringify(layout.widgets)) return;
+    onCommit(updated);
   };
 
   return (
