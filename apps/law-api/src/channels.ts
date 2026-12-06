@@ -99,7 +99,7 @@ export function createSmtpTransport(options: { host: string; port: number; user?
     host: options.host, port: options.port, secure: options.port === 465,
     auth: options.user ? { user: options.user, pass: options.password ?? '' } : undefined,
   });
-  return async (message: { to: string; subject: string; text: string; from: string }) => {
+  return async (message: { to: string; subject: string; text: string; from: string; replyTo?: string }) => {
     const info = await transport.sendMail(message);
     return { messageId: info.messageId ?? null };
   };
@@ -128,7 +128,8 @@ export function readMessagingConfig(env: NodeJS.ProcessEnv, fetchImpl?: Fetch): 
     const send = createSmtpTransport({ host: env.SMTP_HOST, port: Number(env.SMTP_PORT ?? 465),
       user: env.SMTP_USER, password: env.SMTP_PASSWORD });
     const from = env.SMTP_FROM;
-    adapters.email = createEmailAdapter((message) => send({ ...message, from }));
+    const replyTo = env.SMTP_REPLY_TO || undefined;
+    adapters.email = createEmailAdapter((message) => send({ ...message, from, replyTo }));
   }
   if (env.TELEGRAM_BOT_TOKEN) adapters.telegram = createTelegramAdapter(env.TELEGRAM_BOT_TOKEN, fetchImpl);
   if (env.WHATSAPP_PHONE_NUMBER_ID && env.WHATSAPP_ACCESS_TOKEN) {

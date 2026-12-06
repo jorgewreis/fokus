@@ -73,6 +73,14 @@ describe('messaging configuration', () => {
     expect(live.adapters.email?.simulated).toBe(false);
   });
 
+  it('live mode accepts an optional Reply-To for the e-mail adapter', () => {
+    const live = readMessagingConfig({ LAW_MESSAGING_MODE: 'live', LAW_MESSAGING_COURT_AUTHORIZATION: 'confirmed',
+      SMTP_HOST: 'smtp.example.test', SMTP_PORT: '465', SMTP_PASSWORD: 'SENHA-FICTICIA',
+      SMTP_FROM: 'Fokus Law <nao-responda@example.test>', SMTP_REPLY_TO: 'suporte@example.test' });
+    expect(Object.keys(live.adapters)).toEqual(['email']);
+    expect(live.adapters.email?.simulated).toBe(false);
+  });
+
   it('live mode waits for the court authorization before any provider is used', () => {
     const blocked = readMessagingConfig({ LAW_MESSAGING_MODE: 'live', TELEGRAM_BOT_TOKEN: 'TOKEN-FICTICIO' });
     expect(blocked).toMatchObject({ mode: 'off', adapters: {}, blockedReason: 'court_authorization_unconfirmed' });
