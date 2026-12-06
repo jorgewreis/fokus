@@ -352,9 +352,11 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     const expedition = await service.createFromTemplate(server, 'server', spaceId, {
       processCnj: '0000832-36.1997.8.19.0001', origin: 'Audiência', priority: 'medium',
       determinationTitle: 'Cumprir determinação', templateId: templateV1.id,
-      startAt: '2027-01-01T12:00:00.000Z', assigneeSubjects: ['server-synthetic', 'server-synthetic'],
+      assigneeSubjects: ['server-synthetic', 'server-synthetic'],
     });
-    expect(expedition.tasks[0]?.dueAt).toBe('2027-01-04T12:00:00.000Z');
+    // The days count from the creation: three calendar days after the instant of the call.
+    const createdMs = Date.now();
+    expect(Math.abs(Date.parse(expedition.tasks[0]!.dueAt) - (createdMs + 3 * 86_400_000))).toBeLessThan(60_000);
     const [root] = await pool.execute<Array<RowDataPacket & { source_template_id: string; source_template_version: number }>>(`SELECT
       source_template_id, source_template_version FROM law_work_items WHERE organization_id = ? AND unit_id = ? AND work_item_id = ?`,
     ['synthetic-org', 'synthetic-unit', expedition.id]);
@@ -846,14 +848,16 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     const template = await expeditions.createTemplate(lead, spaceId, { name: 'Modelo ajustável', tasks: [{ title: 'Minutar', dueInDays: 2 }] });
     const input = {
       processCnj, origin: 'Audiência', priority: 'medium' as const, determinationTitle: 'Determinação ajustada',
-      templateId: template.id, startAt: '2099-01-01T15:00:00.000Z', assigneeSubjects: [null], allocationModes: ['self_claim' as const],
+      templateId: template.id, assigneeSubjects: [null], allocationModes: ['self_claim' as const],
     };
 
     await expect(expeditions.createFromTemplate(lead, 'lead', spaceId, { ...input, templateVersion: 2 }))
       .rejects.toBeInstanceOf(ExpeditionTemplateChangedError);
     await expect(expeditions.createFromTemplate(lead, 'lead', spaceId, { ...input, dueInDays: [0] })).rejects.toBeInstanceOf(TypeError);
     const created = await expeditions.createFromTemplate(lead, 'lead', spaceId, { ...input, templateVersion: 1, dueInDays: [30] });
-    expect(created.tasks[0]).toMatchObject({ dueAt: '2099-01-31T15:00:00.000Z', assigneeSubject: null });
+    expect(created.tasks[0]).toMatchObject({ assigneeSubject: null });
+    // Thirty calendar days from the creation of the expedition, not from a typed date.
+    expect(Math.abs(Date.parse(created.tasks[0]!.dueAt) - (Date.now() + 30 * 86_400_000))).toBeLessThan(60_000);
     const [snapshots] = await pool.execute<RowDataPacket[]>(`SELECT due_in_days AS days, template_version_number AS version
       FROM law_expedition_task_snapshots WHERE expedition_id = ?`, [created.id]);
     expect(snapshots[0]).toMatchObject({ days: 30, version: 1 });
@@ -876,7 +880,7 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     const template = await expeditions.createTemplate(lead, spaceId, { name: 'Modelo auditado', tasks: [{ title: 'Minutar auditada', dueInDays: 4 }] });
     const created = await expeditions.createFromTemplate(lead, 'lead', spaceId, {
       processCnj: openCnj, origin: 'Audiência', priority: 'medium', determinationTitle: 'Determinação auditada',
-      templateId: template.id, startAt: '2099-01-01T15:00:00.000Z', assigneeSubjects: [null], allocationModes: ['self_claim'],
+      templateId: template.id, assigneeSubjects: [null], allocationModes: ['self_claim'],
     });
     const taskId = created.tasks[0]!.id;
     await expeditions.transitionTask(server, 'server', spaceId, taskId, 'in_progress', true);
@@ -949,7 +953,7 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     const template = await expeditions.createTemplate(lead, spaceId, { name: 'Modelo com inclusão', tasks: [{ title: 'Do modelo', dueInDays: 3 }] });
     const modelled = await expeditions.createFromTemplate(lead, 'lead', spaceId, {
       processCnj, origin: 'Audiência', priority: 'medium', determinationTitle: 'Expedição de modelo',
-      templateId: template.id, startAt: '2099-01-01T12:00:00.000Z', assigneeSubjects: [null], allocationModes: ['self_claim'],
+      templateId: template.id, assigneeSubjects: [null], allocationModes: ['self_claim'],
     });
     await expeditions.addTask(lead, 'lead', spaceId, modelled.id, { title: 'Feita à mão', dueInDays: 2, allocation: 'self_claim' });
     await expeditions.publishTemplateVersion(lead, spaceId, template.id, [{ title: 'Do modelo revista', dueInDays: 3 }, { title: 'Nova do modelo', dueInDays: 6 }]);

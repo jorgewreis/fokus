@@ -418,7 +418,6 @@ export class ExpeditionService {
   }
 
   async createFromTemplate(session: LawSession, role: LawRole, spaceId: string, input: LawExpeditionFromTemplate): Promise<LawExpedition> {
-    if (!Number.isFinite(Date.parse(input.startAt))) throw new TypeError('Invalid expedition start date.');
     const template = await this.getTemplate(session, spaceId, input.templateId);
     if (!template || template.status !== 'active') throw new ExpeditionTemplateNotFoundError();
     const version = template.versions.find((item) => item.number === template.currentVersion);
@@ -429,11 +428,12 @@ export class ExpeditionService {
     if (input.dueInDays?.some((days) => !Number.isInteger(days) || days < 1 || days > 3650)) throw new TypeError('Invalid adjusted days.');
     // The adjusted days belong to this expedition; the template version keeps its own.
     const planned = version.tasks.map((task, index) => ({ ...task, dueInDays: input.dueInDays?.[index] ?? task.dueInDays }));
-    const start = new Date(input.startAt);
+    // The days count from the creation of the expedition, in calendar days.
+    const created = new Date();
     const tasks = planned.map((task, index) => ({
       title: task.title, assigneeSubject: input.assigneeSubjects[index] ?? undefined,
       allocation: input.allocationModes?.[index] ?? undefined,
-      dueAt: new Date(start.getTime() + task.dueInDays * 86_400_000).toISOString(),
+      dueAt: new Date(created.getTime() + task.dueInDays * DAY_MS).toISOString(),
     }));
     return this.create(session, role, spaceId, {
       processCnj: input.processCnj, origin: input.origin, priority: input.priority,
@@ -1335,11 +1335,11 @@ export function registerExpeditionRoutes(app: FastifyInstance, pool: Pool): void
   });
   app.post<{ Params: { spaceId: string }; Body: LawExpeditionFromTemplate }>('/workspaces/:spaceId/expeditions/from-template', {
     schema: { params, body: { type: 'object', additionalProperties: false,
-      required: ['processCnj', 'origin', 'priority', 'determinationTitle', 'templateId', 'startAt', 'assigneeSubjects'], properties: {
+      required: ['processCnj', 'origin', 'priority', 'determinationTitle', 'templateId', 'assigneeSubjects'], properties: {
         processCnj: { type: 'string', minLength: 20, maxLength: 25 }, origin: { type: 'string', minLength: 1, maxLength: 120 },
         priority: { type: 'string', enum: ['low', 'medium', 'high', 'urgent', 'critical'] },
         determinationTitle: { type: 'string', minLength: 1, maxLength: 500 }, templateId: { type: 'string', format: 'uuid' },
-        startAt: { type: 'string', format: 'date-time' }, templateVersion: { type: 'integer', minimum: 1 },
+        templateVersion: { type: 'integer', minimum: 1 },
         dueInDays: { type: 'array', minItems: 1, maxItems: 100, items: { type: 'integer', minimum: 1, maximum: 3650 } },
         assigneeSubjects: { type: 'array', minItems: 1, maxItems: 100,
           items: { type: ['string', 'null'], minLength: 1, maxLength: 255 } },

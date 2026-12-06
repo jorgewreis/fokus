@@ -14,7 +14,7 @@ import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
 import { allocationLabels } from './allocation-fields';
 import { personName, plural, priorityLabels } from './format';
 import { ProcessBlock, useProcess } from './process-block';
-import { forecastLabel, parseDays, todayInCourt } from './schedule';
+import { forecastLabel, parseDays } from './schedule';
 
 type Line = { title: string; days: string; allocation: string };
 
@@ -24,11 +24,10 @@ type Fields = {
   priority: ExpeditionPriority;
   determinationTitle: string;
   templateId: string;
-  startDate: string;
   lines: Line[];
 };
 
-type Errors = Partial<Record<'cnj' | 'origin' | 'determinationTitle' | 'templateId' | 'startDate' | 'tasks' | 'form', string>>;
+type Errors = Partial<Record<'cnj' | 'origin' | 'determinationTitle' | 'templateId' | 'tasks' | 'form', string>>;
 
 const PERSON = 'person:';
 
@@ -56,13 +55,9 @@ function validate(fields: Fields): Errors {
   if (!fields.origin.trim()) errors.origin = 'Informe a origem.';
   if (!fields.determinationTitle.trim()) errors.determinationTitle = 'Informe a determinação.';
   if (!fields.templateId) errors.templateId = 'Escolha o modelo.';
-  if (!fields.startDate) errors.startDate = 'Informe a data de início.';
   if (fields.lines.some((line) => taskDays(line.days) === null)) errors.tasks = 'Os dias de cada tarefa são um número inteiro, um ou maior.';
   return errors;
 }
-
-/** Noon in the court's time zone, so that the chosen day survives any rounding. */
-const startInstant = (date: string): Date => new Date(`${date}T12:00:00-03:00`);
 
 export type NewExpeditionPanelProps = {
   spaceId: string;
@@ -79,7 +74,7 @@ export function NewExpeditionPanel({ spaceId, members, canReadProcess, onCreated
   const [templates, setTemplates] = useState<LawExpeditionTemplate[] | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [fields, setFields] = useState<Fields>(() => ({
-    cnj: '', origin: '', priority: 'medium', determinationTitle: '', templateId: '', startDate: todayInCourt(new Date()), lines: [],
+    cnj: '', origin: '', priority: 'medium', determinationTitle: '', templateId: '', lines: [],
   }));
   const [errors, setErrors] = useState<Errors>({});
   const [saving, setSaving] = useState(false);
@@ -121,7 +116,6 @@ export function NewExpeditionPanel({ spaceId, members, canReadProcess, onCreated
       determinationTitle: fields.determinationTitle.trim(),
       templateId: template.id,
       templateVersion: template.currentVersion,
-      startAt: startInstant(fields.startDate).toISOString(),
       dueInDays: fields.lines.map((line) => taskDays(line.days)!),
       assigneeSubjects: fields.lines.map((line) => (line.allocation.startsWith(PERSON) ? line.allocation.slice(PERSON.length) : null)),
       allocationModes: fields.lines.map((line) => (line.allocation.startsWith(PERSON) ? null : line.allocation as LawAllocationCreationMode)),
@@ -188,15 +182,12 @@ export function NewExpeditionPanel({ spaceId, members, canReadProcess, onCreated
         {loadFailed && <p className="panel-error" role="alert">Não foi possível carregar os modelos.</p>}
         {templates?.length === 0 && <p className="panel-note">Não há modelos ativos neste espaço.</p>}
 
-        <label>Data de início
-          <input type="date" value={fields.startDate} required {...described('startDate')} onChange={(event) => change({ startDate: event.target.value })} />
-        </label>
-        {message('startDate')}
+        <p className="panel-note">Os prazos contam a partir da criação da expedição.</p>
 
         {fields.lines.length > 0 && (
           <ol className="panel-tasks" aria-label="Tarefas do modelo">
             {fields.lines.map((line, index) => {
-              const forecast = fields.startDate && taskDays(line.days) ? forecastLabel(startInstant(fields.startDate), line.days) : null;
+              const forecast = taskDays(line.days) ? forecastLabel(new Date(), line.days) : null;
               return (
                 <li key={index}>
                   <strong>{line.title}</strong>
