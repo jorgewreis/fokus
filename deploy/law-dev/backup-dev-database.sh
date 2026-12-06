@@ -8,7 +8,10 @@
 # (migração 022), não rotinas; se rotinas passarem a existir, revisar esta decisão.
 # Nenhuma das contas da aplicação (fokus_app) ou das migrações (fokus_migr) é usada aqui.
 #
-# Credenciais: arquivo ${BASE}/shared/backup.cnf (modo 600), no formato de opções do cliente:
+# Credenciais: arquivo /root/.fokus-backup.cnf (dono root, modo 600), no formato de opções do cliente.
+# Fica fora do alcance do usuário do site: a conta fokus_backup tem TRIGGER, que permite
+# remover os gatilhos de auditoria (migração 022), então a credencial não pode estar onde
+# a aplicação lê.
 #   [client]
 #   user=fokus_backup
 #   password=...
@@ -16,21 +19,21 @@
 #   port=3306
 # A senha nunca entra na linha de comando nem é impressa.
 #
-# Saída: ${BASE}/backups/fokus_dev-AAAAMMDD-HHMMSS.sql.gz e .sha256 (modo 600).
-# Retenção: apaga backups com mais de RETENTION_DAYS dias, só dentro de backups/.
+# Saída: /var/backups/fokus-law/fokus_dev-AAAAMMDD-HHMMSS.sql.gz e .sha256 (dono root, modo 600),
+# fora do alcance do usuário do site. Retenção: apaga backups com mais de RETENTION_DAYS dias.
 #
-# Uso, como o usuário do site (law-fokus): bash backup-dev-database.sh
+# Uso, como root (por exemplo, por um timer do systemd): bash backup-dev-database.sh
 set -euo pipefail
 
 DB_NAME="fokus_dev"
-BASE="${LAW_DEV_BASE:-/home/law-fokus/law-modulo}"
-CNF="${BASE}/shared/backup.cnf"
-OUT_DIR="${BASE}/backups"
+CNF="${BACKUP_CNF:-/root/.fokus-backup.cnf}"
+OUT_DIR="${BACKUP_DIR:-/var/backups/fokus-law}"
 RETENTION_DAYS="${RETENTION_DAYS:-14}"
 
 die() { echo "ERRO: $*" >&2; exit 1; }
 
 command -v mysqldump >/dev/null 2>&1 || die "mysqldump não encontrado."
+[[ "$(id -u)" -eq 0 ]] || die "rode como root."
 [[ -r "$CNF" ]] || die "arquivo de credenciais ausente ou ilegível: ${CNF}."
 
 install -d -m 700 "$OUT_DIR"
@@ -70,4 +73,4 @@ while IFS= read -r old; do
 done < <(find "$OUT_DIR" -maxdepth 1 -name "${DB_NAME}-*.sql.gz" -mtime +"$RETENTION_DAYS" -print)
 
 echo "Backup concluído: ${file} ($(stat -c %s "$file") bytes). Antigos removidos: ${removed}."
-echo "Teste de restauração: restore-dev-database.sh ${file} fokus_dev_restore_test"
+echo "Teste de restauração: restore-dev-database.sh ${file} fokus_dev_restore_ensaio"
