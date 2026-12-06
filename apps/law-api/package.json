@@ -16,7 +16,7 @@
     "@fokus/contracts": "*",
     "fastify": "^5.12.8",
     "mysql2": "^3.26.1",
-    "nodemailer": "^7.0.13",
+    "nodemailer": "^10.6.4",
     "qrcode": "^1.5.4"
   },
   "devDependencies": {
