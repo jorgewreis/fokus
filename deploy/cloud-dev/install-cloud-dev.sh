@@ -178,7 +178,9 @@ projecao() { # segredo da projeção de lotação entre o Cloud e o law-api (REI
   cp -p "$APP/.env" "$APP/.env.bak-$stamp"
   set_kv "$LAW_SHARED/api.env" LAW_UNIT_PROJECTION_SECRET "$secret"
   # O .env do Cloud pertence à conta do site, por isso a alteração roda com ela.
-  su "$SITE_USER" -s /bin/bash -c "$(declare -f set_kv); set_kv '$APP/.env' LAW_UNIT_PROJECTION_SECRET '$secret'; set_kv '$APP/.env' LAW_API_URL http://127.0.0.1:3401; set_kv '$APP/.env' LAW_OIDC_ISSUER '$ISSUER'"
+  # Os valores passam por variáveis de ambiente, nunca pela linha de comando (visível no ps).
+  P_SECRET="$secret" P_ISSUER="$ISSUER" P_APP="$APP" \
+    su "$SITE_USER" -s /bin/bash -c "$(declare -f set_kv); set_kv \"\$P_APP/.env\" LAW_UNIT_PROJECTION_SECRET \"\$P_SECRET\"; set_kv \"\$P_APP/.env\" LAW_API_URL http://127.0.0.1:3401; set_kv \"\$P_APP/.env\" LAW_OIDC_ISSUER \"\$P_ISSUER\""
   unset secret
   as_site "cd '$APP' && php artisan config:cache >/dev/null"
   su - law-fokus -s /bin/bash -c 'cd ~ && pm2 reload fokus-law-api --update-env >/dev/null && pm2 save >/dev/null && pm2 list'
