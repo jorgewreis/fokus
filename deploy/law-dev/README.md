@@ -115,3 +115,25 @@ O catálogo de trabalho da unidade (espaço, fluxo, colunas e tipos de tarefa) a
 No DEV, `deploy/law-dev/provision-member.sh` faz essa carga para uma conta do Cloud DEV (emissor `https://dev.fokuscloud.com.br`, subject igual ao id `USR` do Cloud), de forma idempotente.
 
 O espaço de trabalho "Expedições" é criado por `deploy/law-dev/seed-work-space.sh` (idempotente, depois do `provision-member.sh`). O catálogo em si, com o fluxo "ciclo-operacional" e o tipo "Tarefa", é carregado pela API em `POST /workspaces/expedicoes-1vcrime-ilheus/task-catalog/initialize`, por um administrador ou líder.
+
+## 9. Backup e restauração do banco (REI-534)
+
+Conta de backup, criada pelo administrador do MySQL, somente leitura sobre `fokus_dev`:
+
+```sql
+CREATE USER 'fokus_backup'@'127.0.0.1' IDENTIFIED BY '...';
+GRANT SELECT, SHOW VIEW, LOCK TABLES, TRIGGER, EVENT ON fokus_dev.* TO 'fokus_backup'@'127.0.0.1';
+```
+
+Ela não tem INSERT, UPDATE, DELETE, DROP nem ALTER, e não é usada pela aplicação nem pelas migrações. As credenciais ficam em `shared/backup.cnf` (modo 600, formato `[client]`, com `host=127.0.0.1` e `port=3306`).
+
+- `backup-dev-database.sh`, executado pelo usuário do site, gera `backups/fokus_dev-AAAAMMDD-HHMMSS.sql.gz` com o respectivo `.sha256`, em modo 600, e remove backups com mais de 14 dias (`RETENTION_DAYS`). Usa `--single-transaction`, portanto não bloqueia as tabelas InnoDB.
+- `restore-dev-database.sh`, executado como root, valida o checksum e restaura o backup em um banco de ensaio. O destino precisa começar por `fokus_dev_restore_`, nunca pode ser `fokus_dev`, e a contagem de tabelas e gatilhos é comparada com a origem. As credenciais do administrador ficam em arquivo de modo 600 indicado por `ADMIN_CNF`.
+
+Rotinas (procedures e functions) não entram no backup: o MySQL exige o privilégio ALTER ROUTINE para exibir sua definição, e esse privilégio permite também DROP. O projeto usa gatilhos (migração 022), que entram no backup pelo privilégio TRIGGER. Se rotinas forem criadas, esta decisão deve ser revisada.
+
+Ensaio de restauração: `bash restore-dev-database.sh backups/<arquivo>.sql.gz fokus_dev_restore_ensaio`. O ensaio foi executado localmente com MySQL 8.0.46 (a produção usa Percona 8.4): as contagens coincidiram e o gatilho e os bytes binários foram preservados. O ensaio no próprio servidor ainda deve ser feito antes de o banco receber dados reais.
+
+## 10. Verificação somente leitura do servidor (REI-534)
+
+`check-server-node.sh` confere, sem alterar nada, a versão do Node (faixa do piloto), o PM2 e o systemd, as portas, o espaço, as permissões dos `.env` e a separação entre `fokus_dev` e os bancos da Vara. Rode no servidor como root ou como o usuário do site: `bash deploy/law-dev/check-server-node.sh`. Ele não substitui o ensaio de restauração com a conta `fokus_backup`, que ainda é pendente no servidor.
