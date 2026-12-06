@@ -7,7 +7,7 @@ const report = {
   generatedAt: '2026-12-06T12:00:00.000Z',
   dueSoonDays: 3,
   minimumGroupSize: 3,
-  totals: { total: 9, open: 7, overdue: 2, dueSoon: 1 },
+  totals: null,
   groups: [
     { key: 'open', label: 'Aberta', suppressed: false, counts: { total: 6, open: 6, overdue: 2, dueSoon: 1 } },
     { key: 'doing', label: 'Em andamento', suppressed: false, counts: { total: 1, open: 1, overdue: 0, dueSoon: 0 } },
@@ -34,12 +34,12 @@ test('shows indicators, a breakdown that hides small groups and an equivalent ta
   const calls = await mockApi(page, reads);
   await page.goto('/analytics');
   const indicators = page.getByRole('region', { name: 'Indicadores' });
-  await expect(indicators).toContainText('Vencidas');
-  await expect(indicators.locator('dd').nth(0)).toHaveText('9');
+  await expect(indicators).toContainText('Totais ocultos');
+  await expect(indicators.locator('dd')).toHaveCount(0);
   await expect(page.getByRole('region', { name: 'Distribuição por etapa' })).toContainText('Menos de 3 tarefas (oculto)');
   const table = page.getByRole('table');
   await expect(table.getByRole('row', { name: /^Aberta / })).toContainText('6');
-  await expect(table.getByRole('row', { name: 'Total' })).toContainText('9');
+  await expect(table.getByRole('row', { name: 'Total' })).toContainText('Oculto por tamanho de grupo');
   expect(calls.some((call) => call.key === 'GET /workspaces/space/analytics/report' && call.query.includes('dimension=stage'))).toBe(true);
 });
 

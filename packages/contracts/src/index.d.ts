@@ -758,7 +758,8 @@ export interface LawAnalyticsReport {
   generatedAt: string;
   dueSoonDays: number;
   minimumGroupSize: number;
-  totals: LawAnalyticsCounts;
+  /** Nulo quando um grupo foi suprimido, para não permitir deduzir suas contagens. */
+  totals: LawAnalyticsCounts | null;
   groups: LawAnalyticsGroup[];
 }
 /** REI-520: registros gerenciais de cumprimento por destinatário. */

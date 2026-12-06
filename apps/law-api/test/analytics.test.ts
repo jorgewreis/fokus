@@ -14,10 +14,17 @@ const row = (groupKey: string, groupLabel: string, total: number, open = total, 
 const now = new Date('2026-12-06T12:00:00Z');
 
 describe('buildAnalyticsReport', () => {
-  it('soma os totais de todos os grupos, inclusive os suprimidos', () => {
+  it('omite os totais quando há grupo suprimido, para não deduzir contagens ocultas por subtração', () => {
     const report = buildAnalyticsReport([row('a', 'Citação', 10, 8, 2, 1), row('b', 'Intimação', 2, 2, 1, 0)],
       { dimension: 'stage', createdFrom: null, createdTo: null }, now);
-    expect(report.totals).toEqual({ total: 12, open: 10, overdue: 3, dueSoon: 1 });
+    expect(report.totals).toBeNull();
+    expect(report.groups.find((g) => g.key === 'b')).toMatchObject({ suppressed: true, counts: null });
+  });
+
+  it('mantém os totais exatos quando nenhum grupo é suprimido', () => {
+    const report = buildAnalyticsReport([row('a', 'Citação', 10, 8, 2, 1), row('b', 'Intimação', 5, 5, 1, 0)],
+      { dimension: 'stage', createdFrom: null, createdTo: null }, now);
+    expect(report.totals).toEqual({ total: 15, open: 13, overdue: 3, dueSoon: 1 });
   });
 
   it('suprime contagens de grupos com menos tarefas que o mínimo', () => {
@@ -65,6 +72,7 @@ describe('CSV da central analítica', () => {
       { dimension: 'stage', createdFrom: null, createdTo: null }, now);
     const csv = toCsv(report);
     expect(csv.startsWith('﻿')).toBe(true);
+    expect(csv).toContain('Totais,<oculto>,,,');
     expect(csv).toContain('Citação,<3,,,');
     expect(csv).toContain('Audiência,4,3,1,0');
   });

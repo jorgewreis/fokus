@@ -217,7 +217,7 @@ function Analytics() {
           <p>Os dados anteriores não são exibidos para o recorte selecionado.</p>
           <button type="button" className="fs-btn" onClick={retry}>Tentar novamente</button>
         </section>
-      ) : !report ? <p role="status" className="route-state">Carregando indicadores…</p> : report.totals.total === 0 ? (
+      ) : !report ? <p role="status" className="route-state">Carregando indicadores…</p> : report.totals?.total === 0 ? (
         <EmptyState title="Nenhuma tarefa neste recorte">Ajuste o período ou as opções de exibição para ver outros dados.</EmptyState>
       ) : (
         <div className="analytics__grid">
@@ -235,7 +235,10 @@ function Analytics() {
   );
 }
 
-function Indicators({ counts }: { counts: LawAnalyticsCounts }) {
+function Indicators({ counts }: { counts: LawAnalyticsCounts | null }) {
+  if (!counts) {
+    return <p className="analytics__note">Totais ocultos: há um grupo com poucas tarefas. Remova o agrupamento para ver os totais.</p>;
+  }
   return (
     <dl className="analytics__indicators">
       {indicatorNames.map(({ key, label }) => (
@@ -302,10 +305,14 @@ function DataTable({ report }: { report: LawAnalyticsReport }) {
           ))}
           <tr className="analytics__total">
             <th scope="row">Total</th>
-            <td>{report.totals.total}</td>
-            <td>{report.totals.open}</td>
-            <td>{report.totals.overdue}</td>
-            <td>{report.totals.dueSoon}</td>
+            {report.totals ? (
+              <>
+                <td>{report.totals.total}</td>
+                <td>{report.totals.open}</td>
+                <td>{report.totals.overdue}</td>
+                <td>{report.totals.dueSoon}</td>
+              </>
+            ) : <td colSpan={4} className="analytics__note">Oculto por tamanho de grupo</td>}
           </tr>
         </tbody>
       </table>

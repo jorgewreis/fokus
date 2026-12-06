@@ -85,13 +85,16 @@ export function buildAnalyticsReport(rows: readonly GroupRow[], filter: Analytic
   groups.sort((a, b) => (filter.dimension === 'dueWindow'
     ? DUE_WINDOW_ORDER.indexOf(a.key as (typeof DUE_WINDOW_ORDER)[number]) - DUE_WINDOW_ORDER.indexOf(b.key as (typeof DUE_WINDOW_ORDER)[number])
     : a.label.localeCompare(b.label, 'pt-BR')));
+  // Com grupos suprimidos, os totais exatos permitiriam deduzir as contagens ocultas por subtração.
+  // Nesse caso os totais também são omitidos (null).
+  const totalsHidden = filter.dimension !== null && groups.some((group) => group.suppressed);
   return {
     dimension: filter.dimension,
     period: { createdFrom: filter.createdFrom, createdTo: filter.createdTo },
     generatedAt: generatedAt.toISOString(),
     dueSoonDays: ANALYTICS_DUE_SOON_DAYS,
     minimumGroupSize,
-    totals,
+    totals: totalsHidden ? null : totals,
     groups,
   };
 }
@@ -107,7 +110,9 @@ export function csvCell(value: string | number | null): string {
 export function toCsv(report: LawAnalyticsReport): string {
   const header = ['grupo', 'tarefas', 'abertas', 'vencidas', `vencem_hoje_ou_ate_${ANALYTICS_DUE_SOON_DAYS}_dias`];
   const lines = [header.join(',')];
-  lines.push(['Totais', report.totals.total, report.totals.open, report.totals.overdue, report.totals.dueSoon].map(csvCell).join(','));
+  const totals = report.totals;
+  lines.push(['Totais', totals?.total ?? '<oculto>', totals?.open ?? null, totals?.overdue ?? null, totals?.dueSoon ?? null]
+    .map(csvCell).join(','));
   for (const group of report.groups) {
     const counts = group.counts;
     lines.push([group.label, counts?.total ?? '<' + report.minimumGroupSize, counts?.open ?? null, counts?.overdue ?? null,
