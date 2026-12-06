@@ -84,9 +84,14 @@ if [[ ! -s "$ADMIN_CNF" ]]; then
   read -rsp "Senha do usuário root do MySQL (não é exibida): " root_pw
   echo >&2
   [[ -n "$root_pw" ]] || die "senha vazia."
+  # Valor entre aspas duplas, com barra invertida e aspas escapadas: senhas com #, \ ou espaços
+  # nas bordas continuam válidas no arquivo de opções do MySQL.
+  pw_escaped="${root_pw//\\/\\\\}"
+  pw_escaped="${pw_escaped//\"/\\\"}"
   ( umask 077
-    printf '[client]\nuser=root\npassword=%s\nhost=127.0.0.1\nport=3306\nprotocol=TCP\n' "$root_pw" >"$ADMIN_CNF"
+    printf '[client]\nuser=root\npassword="%s"\nhost=127.0.0.1\nport=3306\nprotocol=TCP\n' "$pw_escaped" >"$ADMIN_CNF"
   )
+  pw_escaped=""
   root_pw=""
   chown root:root "$ADMIN_CNF"; chmod 600 "$ADMIN_CNF"
   if ! mysql --defaults-extra-file="$ADMIN_CNF" -e 'SELECT 1;' >/dev/null 2>&1; then
