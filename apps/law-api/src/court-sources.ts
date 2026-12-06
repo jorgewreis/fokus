@@ -1,0 +1,88 @@
+import type { LawCourtEntry } from '@fokus/contracts';
+import type { CourtSource } from './court-consultations.js';
+
+/** Injectable transport, so tests never reach a real base. */
+export type CourtFetch = (url: string, init: RequestInit) => Promise<Response>;
+
+export type DatajudOptions = { endpoint: string; apiKey: string; fetch?: CourtFetch };
+export type DjenOptions = { endpoint: string; fetch?: CourtFetch };
+
+const isoDay = (value: unknown): string | null => {
+  if (typeof value !== 'string') return null;
+  const match = /^(\d{4}-\d{2}-\d{2})/.exec(value);
+  return match ? match[1]! : null;
+};
+
+const text = (value: unknown): string => (typeof value === 'string' ? value.trim() : '');
+
+/**
+ * A malformed answer is a failure, never an empty result: an empty list would be read as
+ * "no movement or publication", which the queue must not claim.
+ */
+async function readJson(response: Response): Promise<unknown> {
+  if (!response.ok) throw new Error(`court source answered ${response.status}`);
+  return response.json();
+}
+
+/** DataJud (CNJ, API pública): busca por número de processo no índice do tribunal. */
+export function datajudSource(options: DatajudOptions): CourtSource {
+  const transport: CourtFetch = options.fetch ?? ((url, init) => fetch(url, init));
+  return {
+    code: 'datajud',
+    async consult(cnjDigits, signal) {
+      const response = await transport(options.endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `APIKey ${options.apiKey}` },
+        body: JSON.stringify({ query: { match: { numeroProcesso: cnjDigits } }, size: 1 }),
+        signal,
+      });
+      const body = await readJson(response) as { hits?: { hits?: Array<{ _source?: { movimentos?: unknown } }> } };
+      const hits = body.hits?.hits;
+      if (!Array.isArray(hits)) throw new Error('datajud: resposta sem hits');
+      const entries: LawCourtEntry[] = [];
+      for (const hit of hits) {
+        const movements = hit._source?.movimentos;
+        if (!Array.isArray(movements)) continue;
+        for (const movement of movements as Array<{ dataHora?: unknown; nome?: unknown }>) {
+          const title = text(movement.nome);
+          if (title) entries.push({ date: isoDay(movement.dataHora), title });
+        }
+      }
+      return entries;
+    },
+  };
+}
+
+/** DJEN (Comunica PJe): comunicações publicadas no Diário de Justiça Eletrônico Nacional. */
+export function djenSource(options: DjenOptions): CourtSource {
+  const transport: CourtFetch = options.fetch ?? ((url, init) => fetch(url, init));
+  return {
+    code: 'djen',
+    async consult(cnjDigits, signal) {
+      const url = new URL(options.endpoint);
+      url.searchParams.set('numeroProcesso', cnjDigits);
+      const response = await transport(url.toString(), { method: 'GET', headers: { Accept: 'application/json' }, signal });
+      const body = await readJson(response) as { items?: unknown };
+      if (!Array.isArray(body.items)) throw new Error('djen: resposta sem items');
+      return (body.items as Array<{ datadisponibilizacao?: unknown; tipoComunicacao?: unknown; siglaTribunal?: unknown }>)
+        .map((item) => {
+          const kind = text(item.tipoComunicacao) || 'Comunicação';
+          const court = text(item.siglaTribunal);
+          return { date: isoDay(item.datadisponibilizacao), title: court ? `${kind} (${court})` : kind };
+        });
+    },
+  };
+}
+
+/**
+ * Sources are registered only when their address and, for DataJud, its key are configured.
+ * Nothing is committed here: the endpoints and the key are set in the environment of each deploy.
+ */
+export function courtSourcesFromEnv(env: NodeJS.ProcessEnv = process.env): CourtSource[] {
+  const sources: CourtSource[] = [];
+  if (env.LAW_DATAJUD_URL && env.LAW_DATAJUD_API_KEY) {
+    sources.push(datajudSource({ endpoint: env.LAW_DATAJUD_URL, apiKey: env.LAW_DATAJUD_API_KEY }));
+  }
+  if (env.LAW_DJEN_URL) sources.push(djenSource({ endpoint: env.LAW_DJEN_URL }));
+  return sources;
+}

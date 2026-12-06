@@ -8,12 +8,13 @@ espera crescente, fonte e data de cada resultado, marca de novidade e as rotas
 nessa tabela e na auditoria: não cria, altera nem conclui tarefas, e não muda o processo.
 Resultado vazio ou falha nunca é apresentado como inexistência de movimentação ou publicação.
 
-## O que não existe
+## Conectores
 
-Não há conector real com DataJud nem DJEN: o servidor não registra fonte, responde
-`409 court_consultation_unavailable` e não executa nada. Faltam endereço e credencial de cada base,
-limites de uso, agendamento do `runDue` e a autorização para consultar com números reais. A tela
-depende da aprovação do protótipo (REI-540).
+`apps/law-api/src/court-sources.ts` traz os conectores DataJud (`POST` de busca por número de processo, com chave `APIKey`) e DJEN (`GET` de comunicações). Cada um só é registrado quando seu endereço está no ambiente: `LAW_DATAJUD_URL` e `LAW_DATAJUD_API_KEY`, `LAW_DJEN_URL`. Sem configuração, o servidor responde `409 court_consultation_unavailable`. Nenhum endereço, chave ou número real está no repositório, e os testes usam respostas simuladas.
+
+Resposta malformada ou status de erro é tratada como falha e vai para nova tentativa; nunca é gravada como resultado vazio.
+
+Ainda faltam: a verificação dos formatos reais das respostas com a credencial autorizada, os limites de uso de cada base, a paginação do DJEN (só a primeira página é lida) e o agendamento do `runDue`, que roda quando `LAW_COURT_WORKER_INTERVAL_MS` estiver definido (mínimo 1000 ms). A tela depende da aprovação do protótipo (REI-540).
 
 ## Premissa, sujeita a confirmação
 

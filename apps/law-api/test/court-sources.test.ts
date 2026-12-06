@@ -1,0 +1,58 @@
+import { describe, expect, it } from 'vitest';
+import { courtSourcesFromEnv, datajudSource, djenSource, type CourtFetch } from '../src/court-sources.js';
+
+const cnj = '05001234520238050001';
+const signal = new AbortController().signal;
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+
+describe('DataJud (dados sintéticos)', () => {
+  it('envia a chave no cabeçalho e converte movimentos em entradas com data', async () => {
+    let seen: { url: string; init: RequestInit } | undefined;
+    const fetch: CourtFetch = async (url, init) => { seen = { url, init }; return json({ hits: { hits: [{ _source: {
+      movimentos: [{ dataHora: '2026-11-30T10:00:00.000Z', nome: 'Juntada de petição' }, { dataHora: null, nome: ' ' }],
+    } }] } }); };
+    const source = datajudSource({ endpoint: 'https://datajud.test/_search', apiKey: 'chave-sintetica', fetch });
+    const entries = await source.consult(cnj, signal);
+    expect(entries).toEqual([{ date: '2026-11-30', title: 'Juntada de petição' }]);
+    expect(seen?.url).toBe('https://datajud.test/_search');
+    expect((seen?.init.headers as Record<string, string>).Authorization).toBe('APIKey chave-sintetica');
+    expect(JSON.parse(String(seen?.init.body))).toMatchObject({ query: { match: { numeroProcesso: cnj } } });
+  });
+
+  it('trata resposta sem hits e status de erro como falha, não como resultado vazio', async () => {
+    const withoutHits = datajudSource({ endpoint: 'https://datajud.test', apiKey: 'x', fetch: async () => json({}) });
+    await expect(withoutHits.consult(cnj, signal)).rejects.toThrow('sem hits');
+    const refused = datajudSource({ endpoint: 'https://datajud.test', apiKey: 'x', fetch: async () => json({}, 503) });
+    await expect(refused.consult(cnj, signal)).rejects.toThrow('503');
+  });
+});
+
+describe('DJEN (dados sintéticos)', () => {
+  it('consulta pelo número do processo e descreve cada comunicação', async () => {
+    let requested = '';
+    const fetch: CourtFetch = async (url) => { requested = url; return json({ items: [
+      { datadisponibilizacao: '2026-12-01', tipoComunicacao: 'Intimação', siglaTribunal: 'TJBA' },
+      { datadisponibilizacao: null, tipoComunicacao: null, siglaTribunal: null },
+    ] }); };
+    const entries = await djenSource({ endpoint: 'https://djen.test/api/v1/comunicacao', fetch }).consult(cnj, signal);
+    expect(new URL(requested).searchParams.get('numeroProcesso')).toBe(cnj);
+    expect(entries).toEqual([{ date: '2026-12-01', title: 'Intimação (TJBA)' }, { date: null, title: 'Comunicação' }]);
+  });
+
+  it('falha quando a resposta não traz a lista de comunicações', async () => {
+    const source = djenSource({ endpoint: 'https://djen.test', fetch: async () => json({ status: 'manutenção' }) });
+    await expect(source.consult(cnj, signal)).rejects.toThrow('sem items');
+  });
+});
+
+describe('registro por ambiente', () => {
+  it('não registra fonte sem configuração', () => {
+    expect(courtSourcesFromEnv({})).toEqual([]);
+    expect(courtSourcesFromEnv({ LAW_DATAJUD_URL: 'https://datajud.test' })).toEqual([]);
+  });
+
+  it('registra cada fonte configurada', () => {
+    const sources = courtSourcesFromEnv({ LAW_DATAJUD_URL: 'https://datajud.test', LAW_DATAJUD_API_KEY: 'x', LAW_DJEN_URL: 'https://djen.test' });
+    expect(sources.map((source) => source.code)).toEqual(['datajud', 'djen']);
+  });
+});

@@ -16,7 +16,8 @@ import { registerAllocationRoutes } from './allocation.js';
 import { registerSignatureRoutes } from './signatures.js';
 import { registerNotificationRoutes } from './notifications.js';
 import { registerMessageRoutes } from './messages.js';
-import { registerCourtConsultationRoutes } from './court-consultations.js';
+import { CourtConsultationService, registerCourtConsultationRoutes } from './court-consultations.js';
+import { courtSourcesFromEnv } from './court-sources.js';
 import { registerAuditTrailRoutes } from './audit-trail.js';
 import { registerAnalyticsRoutes } from './analytics.js';
 import { registerAllocationRuleRoutes } from './allocation-rules.js';
@@ -86,8 +87,14 @@ registerAllocationRoutes(app, database);
 registerSignatureRoutes(app, database);
 registerNotificationRoutes(app, database);
 registerMessageRoutes(app, database);
-// No external source is registered yet, so consultations are reported as unavailable and no worker runs.
-registerCourtConsultationRoutes(app, database);
+// Sources exist only when configured in the environment; without them consultations answer as unavailable.
+const courtService = new CourtConsultationService(database, courtSourcesFromEnv());
+registerCourtConsultationRoutes(app, database, courtService);
+const courtIntervalMs = Number(process.env.LAW_COURT_WORKER_INTERVAL_MS ?? 0);
+if (Number.isInteger(courtIntervalMs) && courtIntervalMs >= 1000) {
+  const tick = () => { courtService.runDue().catch((error) => app.log.error(error)); };
+  setInterval(tick, courtIntervalMs);
+}
 registerAuditTrailRoutes(app, database);
 registerAnalyticsRoutes(app, database);
 
