@@ -47,6 +47,25 @@ class OidcProtocolTest extends TestCase
             ->assertJsonPath('id_token_signing_alg_values_supported.0', 'RS256');
     }
 
+    public function test_registered_extra_client_gets_its_own_redirect_and_unknown_clients_are_refused(): void
+    {
+        config(['services.fokus_oidc.extra_clients' => ['fokus-vara-web' => 'https://dev.vara.example.test/oidc_callback.php']]);
+        $base = ['response_type' => 'code', 'scope' => 'openid', 'state' => str_repeat('s', 32),
+            'nonce' => str_repeat('n', 32), 'code_challenge' => str_repeat('c', 43), 'code_challenge_method' => 'S256'];
+
+        $this->get('/oauth/authorize?'.http_build_query($base + ['client_id' => 'fokus-vara-web',
+            'redirect_uri' => 'https://dev.vara.example.test/oidc_callback.php']))
+            ->assertRedirect();
+
+        $this->get('/oauth/authorize?'.http_build_query($base + ['client_id' => 'fokus-vara-web',
+            'redirect_uri' => 'https://law.example.test/auth/callback']))
+            ->assertStatus(400);
+
+        $this->get('/oauth/authorize?'.http_build_query($base + ['client_id' => 'cliente-desconhecido',
+            'redirect_uri' => 'https://dev.vara.example.test/oidc_callback.php']))
+            ->assertStatus(400);
+    }
+
     public function test_jwks_exposes_only_the_public_signing_key(): void
     {
         $response = $this->getJson('/api/oauth/jwks.json')->assertOk();
