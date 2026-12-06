@@ -17,6 +17,7 @@ import { registerNotificationRoutes } from './notifications.js';
 import { registerMessageRoutes } from './messages.js';
 import { registerCourtConsultationRoutes } from './court-consultations.js';
 import { registerAuditTrailRoutes } from './audit-trail.js';
+import { registerAnalyticsRoutes } from './analytics.js';
 import { registerAllocationRuleRoutes } from './allocation-rules.js';
 import { createLawDatabase, readLawDatabaseConfig } from './database.js';
 import { MysqlLawSessionStore } from './mysql-session-store.js';
@@ -84,6 +85,7 @@ registerMessageRoutes(app, database);
 // No external source is registered yet, so consultations are reported as unavailable and no worker runs.
 registerCourtConsultationRoutes(app, database);
 registerAuditTrailRoutes(app, database);
+registerAnalyticsRoutes(app, database);
 
 app.get('/health', {
   config: { auth: 'public' },
