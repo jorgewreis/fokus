@@ -103,6 +103,13 @@ class OidcProtocolTest extends TestCase
         $this->assertStringContainsString("form-action 'self' https://law.example.test;", $policy);
 
         $this->assertStringContainsString("form-action 'self';", $this->get('/entrar')->headers->get('Content-Security-Policy'));
+
+        config(['services.fokus_oidc.extra_clients' => ['fokus-vara-web' => 'https://dev.vara.example.test/oidc_callback.php']]);
+        $this->assertStringContainsString(
+            "form-action 'self' https://law.example.test https://dev.vara.example.test;",
+            $this->get('/oauth/authorize')->headers->get('Content-Security-Policy')
+        );
+        $this->assertStringContainsString("form-action 'self';", $this->get('/entrar')->headers->get('Content-Security-Policy'));
     }
 
     public function test_token_endpoint_checks_pkce_and_consumes_authorization_code_once(): void

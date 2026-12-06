@@ -44,12 +44,41 @@ class SecurityResponseHeaders
         if (! $request->is('oauth/authorize', 'oauth/authorize/*')) {
             return self::CSP;
         }
-        $parts = parse_url((string) config('services.fokus_oidc.redirect_uri'));
-        if (! is_array($parts) || ! isset($parts['scheme'], $parts['host']) || ! in_array($parts['scheme'], ['https', 'http'], true)) {
+        $origins = self::callbackOrigins();
+        if ($origins === []) {
             return self::CSP;
         }
-        $origin = $parts['scheme'].'://'.$parts['host'].(isset($parts['port']) ? ':'.$parts['port'] : '');
 
-        return str_replace("form-action 'self'", "form-action 'self' ".$origin, self::CSP);
+        return str_replace("form-action 'self'", "form-action 'self' ".implode(' ', $origins), self::CSP);
+    }
+
+    /**
+     * Origens de todas as URLs de retorno registradas: o cliente padrão e os clientes adicionais
+     * (FOKUS_OIDC_EXTRA_CLIENTS). Cada uma pode ser o destino do redirecionamento após o formulário.
+     *
+     * @return list<string>
+     */
+    public static function callbackOrigins(): array
+    {
+        $uris = [(string) config('services.fokus_oidc.redirect_uri')];
+        $extra = config('services.fokus_oidc.extra_clients', []);
+        if (is_array($extra)) {
+            foreach ($extra as $uri) {
+                if (is_string($uri)) {
+                    $uris[] = $uri;
+                }
+            }
+        }
+
+        $origins = [];
+        foreach ($uris as $uri) {
+            $parts = parse_url($uri);
+            if (! is_array($parts) || ! isset($parts['scheme'], $parts['host']) || ! in_array($parts['scheme'], ['https', 'http'], true)) {
+                continue;
+            }
+            $origins[$parts['scheme'].'://'.$parts['host'].(isset($parts['port']) ? ':'.$parts['port'] : '')] = true;
+        }
+
+        return array_keys($origins);
     }
 }
