@@ -8,12 +8,16 @@ use App\Models\User;
 use App\Services\LawAuthorizationService;
 use App\Services\PrefixedUlid;
 use App\Support\BrazilianDocuments;
+use App\Support\DryRunRollback;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 class CompanyUserController extends Controller
 {
@@ -65,13 +69,71 @@ class CompanyUserController extends Controller
 
     public function store(Request $request, AuthController $auth, LawAuthorizationService $authorization)
     {
-        $data = $request->validate([
-            'name' => ['required', 'string', 'max:255'], 'cpf' => ['required', 'string'],
-            'email' => ['required', 'email:rfc', 'max:255'],
-            'law_assignments' => ['required', 'array', 'min:1'],
-            'law_assignments.*.unit_id' => ['required', 'string', 'size:30', 'distinct'],
-            'law_assignments.*.role_id' => ['required', 'string', 'size:30'],
+        $data = $request->validate($this->invitationRules());
+        $result = $this->invite($request, $auth, $authorization, $data);
+
+        return response()->json(['message' => 'Convite enviado para o e-mail cadastrado.', 'membership_id' => $result['membership_id']], 201);
+    }
+
+    /**
+     * Convites em lote pela chefia. Cada linha segue exatamente as regras do convite individual
+     * e é gravada na própria transação, de modo que uma linha inválida não impede as demais.
+     * Por padrão o lote é apenas simulado (dry_run), para a chefia conferir o resultado antes do envio.
+     */
+    public function storeBatch(Request $request, AuthController $auth, LawAuthorizationService $authorization)
+    {
+        $request->validate([
+            'dry_run' => ['sometimes', 'boolean'],
+            'rows' => ['required', 'array', 'min:1', 'max:200'],
         ]);
+        $dryRun = $request->boolean('dry_run', true);
+        $batchId = $dryRun ? null : PrefixedUlid::make('LOT');
+        $seenCpfs = [];
+        $results = [];
+
+        foreach (array_values($request->input('rows')) as $index => $row) {
+            try {
+                abort_unless(is_array($row), 422, 'Linha inválida.');
+                $data = Validator::make($row, $this->invitationRules())->validate();
+                $cpf = BrazilianDocuments::digits($data['cpf']);
+                abort_if(isset($seenCpfs[$cpf]), 422, 'Este CPF aparece mais de uma vez no lote.');
+                $seenCpfs[$cpf] = true;
+
+                $outcome = $this->invite($request, $auth, $authorization, $data, $batchId, $dryRun);
+                $status = $dryRun
+                    ? ($outcome['existing'] ? 'validar_vinculo_existente' : 'validar_novo_convite')
+                    : ($outcome['existing'] ? 'vinculo_existente_convidado' : 'convidado');
+                $results[] = ['index' => $index, 'status' => $status, 'cpf_last_four' => substr($cpf, -4), 'membership_id' => $outcome['membership_id']];
+            } catch (ValidationException $exception) {
+                $results[] = ['index' => $index, 'status' => 'erro', 'message' => $exception->validator->errors()->first()];
+            } catch (HttpException $exception) {
+                // Falta de permissão vale para o lote inteiro; os demais erros são de uma linha só.
+                if ($exception->getStatusCode() === 403) {
+                    throw $exception;
+                }
+                $results[] = ['index' => $index, 'status' => 'erro', 'message' => $exception->getMessage()];
+            }
+        }
+
+        $statuses = collect($results)->pluck('status');
+
+        return response()->json([
+            'dry_run' => $dryRun,
+            'batch_id' => $batchId,
+            'summary' => [
+                'total' => count($results),
+                'erros' => $statuses->filter(fn (string $status): bool => $status === 'erro')->count(),
+                'convidados' => $statuses->filter(fn (string $status): bool => in_array($status, ['convidado', 'vinculo_existente_convidado'], true))->count(),
+            ],
+            'rows' => $results,
+        ]);
+    }
+
+    /**
+     * @return array{membership_id: ?string, existing: bool}
+     */
+    private function invite(Request $request, AuthController $auth, LawAuthorizationService $authorization, array $data, ?string $batchId = null, bool $dryRun = false): array
+    {
         $cpf = BrazilianDocuments::digits($data['cpf']);
         abort_unless(BrazilianDocuments::cpf($cpf), 422, 'CPF inválido.');
         $companyId = (string) $request->attributes->get('active_company_id');
@@ -85,49 +147,74 @@ class CompanyUserController extends Controller
             abort_unless($role && $authorization->actorMayAssignRole($request, $role, (string) $unit->id), 403, 'Você não pode atribuir esse perfil neste setor.');
         }
 
-        $membershipId = DB::transaction(function () use ($data, $cpf, $companyId, $actor, $auth, $assignments): string {
-            $user = User::where('cpf', $cpf)->lockForUpdate()->first();
-            $existing = (bool) $user;
-            if ($user) {
-                $canonicalName = static fn (string $name): string => mb_strtolower(preg_replace('/\s+/u', ' ', trim($name)) ?? trim($name), 'UTF-8');
-                $identityMatches = $canonicalName($user->name) === $canonicalName($data['name'])
-                    && Str::lower(trim($user->email)) === Str::lower(trim($data['email']));
-                abort_unless($identityMatches, 409, 'Não foi possível enviar o convite com esses dados. Confira nome, CPF e e-mail antes de tentar novamente.');
-            }
-            if (! $user) {
-                abort_if(User::where('email', Str::lower($data['email']))->exists(), 422, 'Este e-mail já está vinculado a outra conta.');
-                $user = User::create([
-                    'id' => PrefixedUlid::make('USR'), 'name' => $data['name'], 'cpf' => $cpf,
-                    'email' => Str::lower($data['email']), 'password' => Str::random(48), 'status' => 'pendente',
+        try {
+            return DB::transaction(function () use ($data, $cpf, $companyId, $actor, $auth, $assignments, $batchId, $dryRun): array {
+                $user = User::where('cpf', $cpf)->lockForUpdate()->first();
+                $existing = (bool) $user;
+                if ($user) {
+                    $canonicalName = static fn (string $name): string => mb_strtolower(preg_replace('/\s+/u', ' ', trim($name)) ?? trim($name), 'UTF-8');
+                    $identityMatches = $canonicalName($user->name) === $canonicalName($data['name'])
+                        && Str::lower(trim($user->email)) === Str::lower(trim($data['email']));
+                    abort_unless($identityMatches, 409, 'Não foi possível enviar o convite com esses dados. Confira nome, CPF e e-mail antes de tentar novamente.');
+                }
+                if (! $user) {
+                    abort_if(User::where('email', Str::lower($data['email']))->exists(), 422, 'Este e-mail já está vinculado a outra conta.');
+                    $user = User::create([
+                        'id' => PrefixedUlid::make('USR'), 'name' => $data['name'], 'cpf' => $cpf,
+                        'email' => Str::lower($data['email']), 'password' => Str::random(48), 'status' => 'pendente',
+                    ]);
+                }
+                $legacyRoleId = DB::table('roles')->where('code', 'usuario')->value('id');
+                abort_unless($legacyRoleId, 422, 'Perfil de usuário indisponível.');
+                abort_if(DB::table('company_memberships')->where('company_id', $companyId)->where('user_id', $user->id)->exists(), 409, 'Esta pessoa já possui vínculo com a empresa.');
+                $id = PrefixedUlid::make('VNC');
+                DB::table('company_memberships')->insert([
+                    'id' => $id, 'company_id' => $companyId, 'user_id' => $user->id, 'role_id' => $legacyRoleId,
+                    'status' => 'pendente', 'version' => 1, 'created_by' => $actor->id, 'updated_by' => $actor->id,
+                    'created_at' => now(), 'updated_at' => now(),
                 ]);
-            }
-            $legacyRoleId = DB::table('roles')->where('code', 'usuario')->value('id');
-            abort_unless($legacyRoleId, 422, 'Perfil de usuário indisponível.');
-            abort_if(DB::table('company_memberships')->where('company_id', $companyId)->where('user_id', $user->id)->exists(), 409, 'Esta pessoa já possui vínculo com a empresa.');
-            $id = PrefixedUlid::make('VNC');
-            DB::table('company_memberships')->insert([
-                'id' => $id, 'company_id' => $companyId, 'user_id' => $user->id, 'role_id' => $legacyRoleId,
-                'status' => 'pendente', 'version' => 1, 'created_by' => $actor->id, 'updated_by' => $actor->id,
-                'created_at' => now(), 'updated_at' => now(),
-            ]);
-            foreach ($assignments as $assignment) {
-                DB::table('law_unit_memberships')->insert([
-                    'id' => PrefixedUlid::make('LUM'), 'company_id' => $companyId, 'law_unit_id' => $assignment['unit_id'],
-                    'company_membership_id' => $id, 'law_access_role_id' => $assignment['role_id'], 'status' => 'pendente',
-                    'version' => 1, 'created_by' => $actor->id, 'updated_by' => $actor->id, 'created_at' => now(), 'updated_at' => now(),
+                foreach ($assignments as $assignment) {
+                    DB::table('law_unit_memberships')->insert([
+                        'id' => PrefixedUlid::make('LUM'), 'company_id' => $companyId, 'law_unit_id' => $assignment['unit_id'],
+                        'company_membership_id' => $id, 'law_access_role_id' => $assignment['role_id'], 'status' => 'pendente',
+                        'version' => 1, 'created_by' => $actor->id, 'updated_by' => $actor->id, 'created_at' => now(), 'updated_at' => now(),
+                    ]);
+                }
+                DB::table('company_invitations')->insert([
+                    'id' => PrefixedUlid::make('CNV'), 'company_id' => $companyId, 'membership_id' => $id,
+                    'created_by' => $actor->id, 'expires_at' => now()->addDay(), 'created_at' => now(), 'updated_at' => now(),
                 ]);
-            }
-            DB::table('company_invitations')->insert([
-                'id' => PrefixedUlid::make('CNV'), 'company_id' => $companyId, 'membership_id' => $id,
-                'created_by' => $actor->id, 'expires_at' => now()->addDay(), 'created_at' => now(), 'updated_at' => now(),
-            ]);
-            $auth->sendToken($user, $existing ? 'membership_acceptance' : 'password_creation', $existing ? '/aceitar-vinculo' : '/criar-senha', ['membership_id' => $id]);
-            $this->audit($companyId, $actor->id, 'company_membership', $id, 'create', null, [
-                'status' => 'pendente', 'law_assignments' => array_map(fn ($assignment): array => ['unit_id' => $assignment['unit_id'], 'role_id' => $assignment['role_id']], $assignments),
-            ]);
-            return $id;
-        });
-        return response()->json(['message' => 'Convite enviado para o e-mail cadastrado.', 'membership_id' => $membershipId], 201);
+                if ($dryRun) {
+                    throw new DryRunRollback($existing);
+                }
+                $auth->sendToken($user, $existing ? 'membership_acceptance' : 'password_creation', $existing ? '/aceitar-vinculo' : '/criar-senha', ['membership_id' => $id]);
+                $after = [
+                    'status' => 'pendente', 'law_assignments' => array_map(fn ($assignment): array => ['unit_id' => $assignment['unit_id'], 'role_id' => $assignment['role_id']], $assignments),
+                ];
+                if ($batchId !== null) {
+                    $after['batch_id'] = $batchId;
+                }
+                $this->audit($companyId, $actor->id, 'company_membership', $id, 'create', null, $after);
+
+                return ['membership_id' => $id, 'existing' => $existing];
+            });
+        } catch (DryRunRollback $simulation) {
+            return ['membership_id' => null, 'existing' => $simulation->existingAccount];
+        }
+    }
+
+    /**
+     * @return array<string, array<int, mixed>|string>
+     */
+    private function invitationRules(): array
+    {
+        return [
+            'name' => ['required', 'string', 'max:255'], 'cpf' => ['required', 'string'],
+            'email' => ['required', 'email:rfc', 'max:255'],
+            'law_assignments' => ['required', 'array', 'min:1'],
+            'law_assignments.*.unit_id' => ['required', 'string', 'size:30', 'distinct'],
+            'law_assignments.*.role_id' => ['required', 'string', 'size:30'],
+        ];
     }
 
     public function update(Request $request, string $membership)
