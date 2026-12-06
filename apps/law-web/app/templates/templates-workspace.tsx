@@ -1,0 +1,368 @@
+'use client';
+
+import Button from '@atlaskit/button/default/button';
+import type { LawExpeditionTemplate, LawWorkSpaceSummary } from '@fokus/contracts';
+import { EmptyState, PageShell } from '@fokus/ui';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
+import { useLawSession } from '../session-context';
+import {
+  compareVersions, draftFromVersion, summarizeChanges, validateDraft, type DraftTask, type TaskChange,
+} from './template-versions';
+
+type Data = { space: LawWorkSpaceSummary; templates: LawExpeditionTemplate[] };
+type Mode = { kind: 'view' } | { kind: 'create' } | { kind: 'version' };
+type Version = LawExpeditionTemplate['versions'][number];
+
+const statusNames: Record<LawExpeditionTemplate['status'], string> = { active: 'Ativo', archived: 'Arquivado' };
+
+const failureMessages: Record<string, string> = {
+  permission_denied: 'Seu perfil não permite alterar modelos de expedição.',
+  expedition_template_not_found: 'O modelo não existe mais ou já está arquivado.',
+  invalid_expedition_template: 'Há dados inválidos no modelo. Revise nomes, títulos e prazos.',
+  workspace_not_found: 'O espaço de Gestão de Expedições não está ativo.',
+  template_archived_in_use: 'O modelo já foi usado em expedições, então foi arquivado em vez de excluído.',
+};
+
+const messageFor = (error: unknown): string =>
+  (error instanceof LawApiError ? failureMessages[error.code] : undefined) ?? 'Não foi possível concluir. Tente novamente.';
+
+const describeChange = (change: TaskChange): string | null => {
+  switch (change.kind) {
+    case 'added': return `Incluída: ${change.title}, em ${change.to} dias`;
+    case 'removed': return `Removida: ${change.title}, que tinha ${change.from} dias`;
+    case 'changed': return `Prazo alterado: ${change.title}, de ${change.from} para ${change.to} dias`;
+    case 'unchanged': return null;
+  }
+};
+
+async function load(): Promise<Data | null> {
+  const space = (await lawGet<LawWorkSpaceSummary[]>('/workspaces'))[0];
+  if (!space) return null;
+  const templates = await lawGet<LawExpeditionTemplate[]>(`/workspaces/${encodeURIComponent(space.id)}/expedition-templates`);
+  return { space, templates };
+}
+
+const templatesPath = (spaceId: string) => `/workspaces/${encodeURIComponent(spaceId)}/expedition-templates`;
+
+export function TemplatesWorkspace() {
+  const { authorization } = useLawSession();
+  const allowed = Boolean(authorization?.moduleEnabled && authorization.permissions.includes('work.catalog.manage'));
+  return (
+    <PageShell className="tasks">
+      <header className="tasks-heading">
+        <h1>Modelos de expedição</h1>
+        <p>Uma versão publicada não se edita: qualquer correção cria nova versão. Arquivar preserva o histórico.</p>
+      </header>
+      {allowed ? <Templates /> : (
+        <section className="route-state fs-card" role="status">
+          <h2>Sem permissão para ver os modelos</h2>
+          <p>Somente a chefia e o administrador criam e alteram modelos de expedição.</p>
+        </section>
+      )}
+    </PageShell>
+  );
+}
+
+function Templates() {
+  const [data, setData] = useState<Data | null | undefined>(undefined);
+  const [failed, setFailed] = useState(false);
+  const [revision, setRevision] = useState(0);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [mode, setMode] = useState<Mode>({ kind: 'view' });
+  const reload = useCallback(() => setRevision((current) => current + 1), []);
+
+  useEffect(() => {
+    let active = true;
+    load().then(
+      (result) => { if (active) { setData(result); setFailed(false); } },
+      () => { if (active) setFailed(true); },
+    );
+    return () => { active = false; };
+  }, [revision]);
+
+  if (failed) {
+    return (
+      <section className="route-state fs-card" role="alert">
+        <h2>Não foi possível carregar os modelos</h2>
+        <Button onClick={reload}>Tentar novamente</Button>
+      </section>
+    );
+  }
+  if (data === undefined) return <section className="route-state fs-card" role="status"><h2>Carregando modelos…</h2></section>;
+  if (data === null) {
+    return <EmptyState title="Nenhum espaço de trabalho ativo"><p>A unidade ainda não tem um espaço de Gestão de Expedições ativo.</p></EmptyState>;
+  }
+
+  const selected = data.templates.find((template) => template.id === selectedId) ?? data.templates[0] ?? null;
+  const select = (templateId: string) => { setSelectedId(templateId); setMode({ kind: 'view' }); };
+
+  return (
+    <div className="templates-layout">
+      <nav className="templates-list" aria-label="Modelos cadastrados">
+        <Button appearance="primary" onClick={() => setMode({ kind: 'create' })}>Novo modelo</Button>
+        {data.templates.length === 0 ? <p className="templates-note">Nenhum modelo cadastrado.</p> : (
+          <ul>
+            {data.templates.map((template) => (
+              <li key={template.id}>
+                <button type="button" className="templates-item" aria-current={selected?.id === template.id ? 'true' : undefined}
+                  onClick={() => select(template.id)}>
+                  <span className="templates-item__name">{template.name}</span>
+                  <span className="templates-meta">{statusNames[template.status]} · versão {template.currentVersion}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </nav>
+      <section className="templates-main" aria-live="polite">
+        {mode.kind === 'create' && (
+          <TemplateEditor spaceId={data.space.id} base={null} onCancel={() => setMode({ kind: 'view' })}
+            onSaved={(templateId) => { setSelectedId(templateId); setMode({ kind: 'view' }); reload(); }} />
+        )}
+        {mode.kind === 'version' && selected && (
+          <TemplateEditor key={selected.currentVersion} spaceId={data.space.id} base={selected} onCancel={() => setMode({ kind: 'view' })}
+            onSaved={(templateId) => { setSelectedId(templateId); setMode({ kind: 'view' }); reload(); }} />
+        )}
+        {mode.kind === 'view' && selected && (
+          <TemplateDetail key={selected.id} spaceId={data.space.id} template={selected}
+            onNewVersion={() => setMode({ kind: 'version' })} onChanged={reload}
+            onRemoved={() => { setSelectedId(null); reload(); }} />
+        )}
+        {mode.kind === 'view' && !selected && (
+          <EmptyState title="Nenhum modelo selecionado"><p>Crie um modelo para começar a publicar expedições a partir dele.</p></EmptyState>
+        )}
+      </section>
+    </div>
+  );
+}
+
+function TemplateEditor({ spaceId, base, onCancel, onSaved }: {
+  spaceId: string; base: LawExpeditionTemplate | null; onCancel: () => void; onSaved: (templateId: string) => void;
+}) {
+  const current = base?.versions.find((version) => version.number === base.currentVersion);
+  const [name, setName] = useState(base?.name ?? '');
+  const [tasks, setTasks] = useState<DraftTask[]>(() => (current ? draftFromVersion(current.tasks) : [{ title: '', dueInDays: 7 }]));
+  const [saving, setSaving] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const nextVersion = base ? base.currentVersion + 1 : 1;
+  const changes = current ? compareVersions(current.tasks, tasks) : null;
+  const summary = changes ? summarizeChanges(changes) : null;
+
+  const update = (index: number, patch: Partial<DraftTask>) =>
+    setTasks((list) => list.map((task, position) => (position === index ? { ...task, ...patch } : task)));
+  const move = (index: number, delta: number) => {
+    const target = index + delta;
+    if (target < 0 || target >= tasks.length) return;
+    setTasks((list) => {
+      const next = [...list];
+      [next[index], next[target]] = [next[target]!, next[index]!];
+      return next;
+    });
+  };
+  const remove = (index: number) => setTasks((list) => list.filter((_, position) => position !== index));
+
+  async function save(event: FormEvent) {
+    event.preventDefault();
+    const invalid = validateDraft(base ? base.name : name, tasks);
+    if (invalid) { setProblem(invalid); return; }
+    const payload = { tasks: tasks.map((task) => ({ title: task.title.trim(), dueInDays: task.dueInDays })) };
+    setSaving(true);
+    setProblem(null);
+    try {
+      if (base) {
+        await lawSend('POST', `${templatesPath(spaceId)}/${encodeURIComponent(base.id)}/versions`, payload);
+        onSaved(base.id);
+      } else {
+        const created = await (await lawSend('POST', templatesPath(spaceId), { name: name.trim(), ...payload })).json() as LawExpeditionTemplate;
+        onSaved(created.id);
+      }
+    } catch (error) {
+      setProblem(messageFor(error));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <form className="templates-editor" onSubmit={save} aria-label={base ? `Nova versão de ${base.name}` : 'Novo modelo'}>
+      <h2>{base ? `Nova versão ${nextVersion} de ${base.name}` : 'Novo modelo'}</h2>
+      <p className="templates-note">
+        {base
+          ? `A versão ${base.currentVersion} permanece como foi publicada. As alterações abaixo só entram em vigor quando a versão ${nextVersion} for publicada.`
+          : 'Ao criar, o modelo recebe a versão 1, que não poderá ser editada depois de publicada.'}
+      </p>
+      {!base && (
+        <label className="templates-field">Nome do modelo
+          <input required maxLength={160} value={name} onChange={(event) => setName(event.target.value)} />
+        </label>
+      )}
+      <ol className="templates-tasks">
+        {tasks.map((task, index) => (
+          <li key={index} className="templates-task">
+            <span className="templates-position" aria-hidden="true">{index + 1}</span>
+            <input className="templates-task__title" aria-label={`Título da tarefa ${index + 1}`} maxLength={500} value={task.title}
+              onChange={(event) => update(index, { title: event.target.value })} />
+            <label className="templates-task__due">
+              <span className="sr-only">Prazo em dias da tarefa {index + 1}</span>
+              <input type="number" min={1} max={3650} step={1} aria-label={`Prazo em dias da tarefa ${index + 1}`} value={task.dueInDays}
+                onChange={(event) => update(index, { dueInDays: Number(event.target.value) })} />
+              <span aria-hidden="true">dias</span>
+            </label>
+            <span className="templates-actions">
+              <button type="button" className="task-chip" aria-label={`Subir tarefa ${index + 1}`} disabled={index === 0} onClick={() => move(index, -1)}>↑</button>
+              <button type="button" className="task-chip" aria-label={`Descer tarefa ${index + 1}`} disabled={index === tasks.length - 1} onClick={() => move(index, 1)}>↓</button>
+              <button type="button" className="task-chip" aria-label={`Remover tarefa ${index + 1}`} disabled={tasks.length === 1} onClick={() => remove(index)}>Remover</button>
+            </span>
+          </li>
+        ))}
+      </ol>
+      <Button appearance="subtle" onClick={() => setTasks((list) => [...list, { title: '', dueInDays: 7 }])} isDisabled={tasks.length >= 100}>
+        Adicionar tarefa
+      </Button>
+      {summary && (
+        <section className="templates-changes" aria-label="Diferenças em relação à versão atual">
+          <p>{summary.added} incluída(s), {summary.removed} removida(s), {summary.changed} com prazo alterado.</p>
+          <ul>{changes?.map((change) => describeChange(change)).filter(Boolean).map((line) => <li key={line}>{line}</li>)}</ul>
+        </section>
+      )}
+      {problem && <p className="tasks-alert" role="alert">{problem}</p>}
+      <div className="templates-buttons">
+        <Button type="submit" appearance="primary" isDisabled={saving}>{base ? `Publicar versão ${nextVersion}` : 'Criar modelo'}</Button>
+        <Button appearance="subtle" onClick={onCancel} isDisabled={saving}>Cancelar</Button>
+      </div>
+    </form>
+  );
+}
+
+function TemplateDetail({ spaceId, template, onNewVersion, onChanged, onRemoved }: {
+  spaceId: string; template: LawExpeditionTemplate; onNewVersion: () => void; onChanged: () => void; onRemoved: () => void;
+}) {
+  const versions = template.versions;
+  const [viewNumber, setViewNumber] = useState(template.currentVersion);
+  const [fromNumber, setFromNumber] = useState(Math.max(1, template.currentVersion - 1));
+  const [toNumber, setToNumber] = useState(template.currentVersion);
+  const [confirm, setConfirm] = useState<'archive' | 'delete' | null>(null);
+  const [typedName, setTypedName] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const viewed: Version | undefined = versions.find((version) => version.number === viewNumber) ?? versions.at(-1);
+  const from = versions.find((version) => version.number === fromNumber);
+  const to = versions.find((version) => version.number === toNumber);
+  const differences = from && to ? compareVersions(from.tasks, to.tasks).map(describeChange).filter(Boolean) : [];
+  const active = template.status === 'active';
+  const path = `${templatesPath(spaceId)}/${encodeURIComponent(template.id)}`;
+
+  async function remove(permanent: boolean) {
+    setBusy(true);
+    setProblem(null);
+    setNotice(null);
+    try {
+      await lawSend('DELETE', path, { permanent });
+      if (permanent) { onRemoved(); return; }
+      setConfirm(null);
+      setNotice('Modelo arquivado. Ele sai da criação de expedições, e as versões e o histórico continuam consultáveis.');
+      onChanged();
+    } catch (error) {
+      if (error instanceof LawApiError && error.code === 'template_archived_in_use') {
+        setConfirm(null);
+        setNotice(failureMessages.template_archived_in_use ?? null);
+        onChanged();
+      } else {
+        setProblem(messageFor(error));
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <article className="templates-detail" aria-labelledby="templates-detail-title">
+      <header className="templates-detail__heading">
+        <h2 id="templates-detail-title">{template.name}</h2>
+        <span className={`templates-status templates-status--${template.status}`}>{statusNames[template.status]}</span>
+        <span className="templates-meta">Versão atual: {template.currentVersion}</span>
+        <span className="templates-buttons">
+          {active && <Button appearance="primary" onClick={onNewVersion} isDisabled={busy}>Nova versão</Button>}
+          {active && <Button onClick={() => { setConfirm('archive'); setNotice(null); }} isDisabled={busy}>Arquivar</Button>}
+          <Button appearance="danger" onClick={() => { setConfirm('delete'); setTypedName(''); setNotice(null); }} isDisabled={busy}>Excluir definitivamente</Button>
+        </span>
+      </header>
+
+      {notice && <p className="templates-notice" role="status">{notice}</p>}
+      {problem && <p className="tasks-alert" role="alert">{problem}</p>}
+
+      {confirm === 'archive' && (
+        <section className="templates-confirm" aria-label="Confirmar arquivamento">
+          <p>O modelo deixa de aparecer na criação de expedições. As versões e o histórico são preservados.</p>
+          <Button appearance="primary" onClick={() => void remove(false)} isDisabled={busy}>Confirmar arquivamento</Button>
+          <Button appearance="subtle" onClick={() => setConfirm(null)} isDisabled={busy}>Cancelar</Button>
+        </section>
+      )}
+      {confirm === 'delete' && (
+        <section className="templates-confirm templates-confirm--danger" aria-label="Confirmar exclusão definitiva">
+          <p>
+            A exclusão definitiva apaga o modelo e todas as versões. Ela só é possível se nenhuma expedição usou o modelo;
+            caso contrário, o modelo é arquivado. O ato fica registrado na auditoria com seu nome e a data.
+          </p>
+          <label className="templates-field">Digite <strong>{template.name}</strong> para confirmar
+            <input value={typedName} onChange={(event) => setTypedName(event.target.value)} autoComplete="off" />
+          </label>
+          <Button appearance="danger" onClick={() => void remove(true)} isDisabled={busy || typedName !== template.name}>
+            Excluir definitivamente
+          </Button>
+          <Button appearance="subtle" onClick={() => setConfirm(null)} isDisabled={busy}>Cancelar</Button>
+        </section>
+      )}
+
+      {!active && <p className="templates-note">Modelo arquivado: não é possível publicar novas versões nem criar expedições a partir dele.</p>}
+
+      <section className="templates-versions" aria-label="Versões">
+        <h3>Versões</h3>
+        <div className="templates-version-list">
+          {versions.map((version) => (
+            <button key={version.number} type="button" className="task-chip" aria-pressed={viewed?.number === version.number}
+              onClick={() => setViewNumber(version.number)}>
+              Versão {version.number}{version.number === template.currentVersion ? ' (atual)' : ''}
+            </button>
+          ))}
+        </div>
+        {viewed && (
+          <>
+            <p className="templates-meta">Publicada em {new Date(viewed.publishedAt).toLocaleString('pt-BR', { timeZone: 'America/Bahia' })}</p>
+            <table className="task-table task-table--comfortable" aria-label={`Tarefas da versão ${viewed.number}`}>
+              <thead><tr><th scope="col">Ordem</th><th scope="col">Tarefa</th><th scope="col">Prazo</th></tr></thead>
+              <tbody>
+                {viewed.tasks.map((task) => (
+                  <tr key={task.position}><td>{task.position}</td><td>{task.title}</td><td>{task.dueInDays} dias</td></tr>
+                ))}
+              </tbody>
+            </table>
+          </>
+        )}
+      </section>
+
+      <section className="templates-compare" aria-label="Comparar versões">
+        <h3>Comparar versões</h3>
+        <div className="templates-buttons">
+          <label className="templates-field">Versão de origem
+            <select value={fromNumber} onChange={(event) => setFromNumber(Number(event.target.value))}>
+              {versions.map((version) => <option key={version.number} value={version.number}>Versão {version.number}</option>)}
+            </select>
+          </label>
+          <label className="templates-field">Versão de comparação
+            <select value={toNumber} onChange={(event) => setToNumber(Number(event.target.value))}>
+              {versions.map((version) => <option key={version.number} value={version.number}>Versão {version.number}</option>)}
+            </select>
+          </label>
+        </div>
+        {fromNumber === toNumber
+          ? <p className="templates-note">Escolha duas versões diferentes para ver o que mudou.</p>
+          : differences.length === 0
+            ? <p className="templates-note">Nenhuma diferença de tarefas ou prazos entre as versões.</p>
+            : <ul className="templates-differences">{differences.map((line) => <li key={line}>{line}</li>)}</ul>}
+      </section>
+    </article>
+  );
+}

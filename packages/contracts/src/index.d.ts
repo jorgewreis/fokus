@@ -737,3 +737,15 @@ export interface LawAnalyticsReport {
   totals: LawAnalyticsCounts;
   groups: LawAnalyticsGroup[];
 }
+/** REI-520: registros gerenciais de cumprimento por destinatário. */
+export type LawComplianceEventKind = 'attempt' | 'return' | 'partial' | 'complied' | 'not_complied';
+export type LawRecipientStatus = 'pending' | 'attempted' | 'returned' | 'partial' | 'complied' | 'not_complied';
+export declare const LAW_COMPLIANCE_EVENT_KINDS: readonly LawComplianceEventKind[];
+export declare const LAW_RECIPIENT_STATUSES: readonly LawRecipientStatus[];
+export declare const LAW_COMPLIANCE_CLOSURE: 'closure';
+export interface LawExpeditionRecipientRegistration { name: string }
+export interface LawComplianceEventInput { kind: LawComplianceEventKind; reason?: string; observation?: string; occurredAt?: string }
+export interface LawComplianceClosure { observation?: string }
+export declare const lawExpeditionRecipientRegistrationSchema: Readonly<Record<string, unknown>>;
+export declare const lawComplianceEventSchema: Readonly<Record<string, unknown>>;
+export declare const lawComplianceClosureSchema: Readonly<Record<string, unknown>>;

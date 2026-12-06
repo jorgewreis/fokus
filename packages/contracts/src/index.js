@@ -751,3 +751,28 @@ export const analyticsLayoutSchema = {
     },
   },
 };
+
+/** Operações gerenciais de cumprimento de uma expedição (REI-520); não representam documento processual. */
+export const LAW_COMPLIANCE_EVENT_KINDS = Object.freeze(['attempt', 'return', 'partial', 'complied', 'not_complied']);
+export const LAW_RECIPIENT_STATUSES = Object.freeze(['pending', 'attempted', 'returned', 'partial', 'complied', 'not_complied']);
+export const LAW_COMPLIANCE_CLOSURE = 'closure';
+
+export const lawExpeditionRecipientRegistrationSchema = {
+  type: 'object', additionalProperties: false, required: ['name'],
+  properties: { name: { type: 'string', minLength: 1, maxLength: 200 } },
+};
+
+export const lawComplianceEventSchema = {
+  type: 'object', additionalProperties: false, required: ['kind'],
+  properties: {
+    kind: { type: 'string', enum: [...LAW_COMPLIANCE_EVENT_KINDS] },
+    reason: { type: 'string', minLength: 1, maxLength: 500 },
+    observation: { type: 'string', minLength: 1, maxLength: 2000 },
+    occurredAt: { type: 'string', format: 'date-time' },
+  },
+};
+
+export const lawComplianceClosureSchema = {
+  type: 'object', additionalProperties: false,
+  properties: { observation: { type: 'string', minLength: 1, maxLength: 2000 } },
+};
