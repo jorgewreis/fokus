@@ -138,3 +138,12 @@
 .message-preview { margin-top: 16px; }
 .message-preview h2 { margin: 0 0 4px; font-size: 14px; }
 .message-preview pre { max-width: 480px; margin: 8px 0 0; padding: 8px 10px; border: 1px solid var(--task-line); border-radius: 6px; white-space: pre-wrap; font: inherit; }
+
+/* REI-520: cumprimento da expedição. Etiquetas com raio de 4px, sem pílulas. */
+.compliance-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; font-size: 12px; }
+.compliance-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.compliance-status { padding: 2px 6px; border: 1px solid currentColor; border-radius: 4px; font-size: 11px; white-space: nowrap; }
+.compliance-status-complied { color: var(--task-done, #1f6f43); }
+.compliance-status-not_complied, .compliance-status-returned { color: var(--task-overdue); }
+.compliance-form { display: grid; gap: 6px; margin-top: 8px; font-size: 12px; }
+.compliance-timeline { display: grid; gap: 6px; margin: 8px 0 0; padding-left: 18px; font-size: 12px; }

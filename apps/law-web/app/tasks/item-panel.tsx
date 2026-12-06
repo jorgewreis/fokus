@@ -18,6 +18,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
 import { AllocationFields, type AllocationChoice } from './allocation-fields';
 import { personName, priorityLabels } from './format';
+import { CompliancePanel } from './compliance-section';
 import { ProcessBlock, useProcess } from './process-block';
 import { forecastLabel, parseDays } from './schedule';
 import { SignatureFields, useSignatureDefaults } from './signature-fields';
@@ -380,6 +381,7 @@ export function ExpeditionPanel({ spaceId, expeditionId, stages, canChange, canC
           </ol>
         </section>
       )}
+      {expedition && <CompliancePanel path={path} canChange={canChange && !closed} />}
       {expedition && !closed && adding && (
         <NewTaskOfExpedition path={path} adding={adding} onAdded={() => { setVersion((current) => current + 1); onChanged(); }} />
       )}
