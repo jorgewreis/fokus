@@ -22,11 +22,14 @@ export { SpaceConfigurationInvalidError };
 
 type Queryable = Pool | PoolConnection;
 
+/** mysql2 devolve colunas JSON já decodificadas; texto só aparece em drivers ou bancos sem tipo JSON. */
+const parseJson = <T,>(value: unknown): T => (typeof value === 'string' ? JSON.parse(value) : value) as T;
+
 interface StageRow extends RowDataPacket { id: string; workflowId: string; code: string; name: string; category: string; position: number; terminal: number; itemCount: number }
 interface TransitionRow extends RowDataPacket { code: string; fromStageId: string; toStageId: string; name: string }
 interface TypeRow extends RowDataPacket { id: string; code: string; name: string; workflowId: string; requiresAssignee: number; requiresDueDate: number; status: string; itemCount: number }
-interface FieldRow extends RowDataPacket { id: string; code: string; name: string; fieldType: ConfigurableFieldType; isRequired: number; status: string; definitionJson: string }
-interface VersionRow extends RowDataPacket { number: number; action: string; resourceType: string; resourceId: string; summary: string; actorSubject: string; createdAt: Date }
+interface FieldRow extends RowDataPacket { id: string; code: string; name: string; fieldType: ConfigurableFieldType; isRequired: number; status: string; definitionJson: unknown }
+interface VersionRow extends RowDataPacket { number: number; action: string; resourceType: string; resourceId: string; summary: unknown; actorSubject: string; createdAt: Date }
 
 export interface SpaceConfiguration {
   version: number;
@@ -96,12 +99,12 @@ export class SpaceConfigurationService {
       customFields: fields.map((field) => ({
         id: field.id, code: field.code, name: field.name, fieldType: field.fieldType, isRequired: Boolean(field.isRequired),
         status: field.status,
-        options: (JSON.parse(field.definitionJson) as { options?: FieldOptionInput[] }).options ?? [],
+        options: parseJson<{ options?: FieldOptionInput[] }>(field.definitionJson).options ?? [],
         itemTypeIds: links.filter((link) => link.fieldId === field.id).map((link) => String(link.itemTypeId)),
       })),
       versions: versions.map((version) => ({
         number: Number(version.number), action: version.action, resourceType: version.resourceType, resourceId: version.resourceId,
-        summary: JSON.parse(version.summary) as Record<string, unknown>, actorSubject: version.actorSubject,
+        summary: parseJson<Record<string, unknown>>(version.summary), actorSubject: version.actorSubject,
         createdAt: version.createdAt.toISOString(),
       })),
     };
@@ -147,11 +150,8 @@ export class SpaceConfigurationService {
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, FALSE)`,
       [session.tenant.organizationId, session.tenant.unitId, spaceId, workflowId, stateId, code, name, category, position]);
 
-      if (before[0] && after[0]) {
-        await connection.execute(`DELETE FROM law_workflow_transitions WHERE organization_id = ? AND unit_id = ? AND space_id = ?
-          AND workflow_id = ? AND from_state_id = ? AND to_state_id = ?`,
-        [session.tenant.organizationId, session.tenant.unitId, spaceId, workflowId, before[0].stateId, after[0].stateId]);
-      }
+      // A transição direta entre as etapas vizinhas não é removida: fluxos como a assinatura
+      // concluem o item por ela. A nova etapa soma caminhos e não substitui os existentes.
       if (before[0]) await this.addTransition(connection, session, spaceId, workflowId, before[0].stateId, stateId, code);
       if (after[0]) await this.addTransition(connection, session, spaceId, workflowId, stateId, after[0].stateId, after[0].code);
       change.resourceId = stateId;
