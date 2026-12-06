@@ -23,6 +23,7 @@ import { registerAnalyticsRoutes } from './analytics.js';
 import { registerAllocationRuleRoutes } from './allocation-rules.js';
 import { registerSpaceConfigurationRoutes } from './space-configuration.js';
 import { createLawDatabase, readLawDatabaseConfig } from './database.js';
+import { registerUnitProjectionRoutes } from './unit-projection.js';
 import { MysqlLawSessionStore } from './mysql-session-store.js';
 import { createMysqlTenantScopedRepository, MysqlLawProfileStore, MysqlTenantContextResolver } from './tenancy.js';
 
@@ -97,6 +98,13 @@ if (Number.isInteger(courtIntervalMs) && courtIntervalMs >= 1000) {
 }
 registerAuditTrailRoutes(app, database);
 registerAnalyticsRoutes(app, database);
+
+const unitProjectionSecret = process.env.LAW_UNIT_PROJECTION_SECRET;
+if (unitProjectionSecret) {
+  if (Buffer.byteLength(unitProjectionSecret) < 32) throw new Error('LAW_UNIT_PROJECTION_SECRET deve conter ao menos 32 bytes.');
+  if (!oidcIssuer) throw new Error('CLOUD_OIDC_ISSUER é obrigatório para a projeção de lotação.');
+  registerUnitProjectionRoutes(app, database, { secret: unitProjectionSecret, issuer: oidcIssuer });
+}
 
 app.get('/health', {
   config: { auth: 'public' },

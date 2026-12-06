@@ -84,4 +84,9 @@ return [
         ],
     ],
 
+    'law_api' => [
+        'url' => env('LAW_API_URL'),
+        'issuer' => env('LAW_OIDC_ISSUER'),
+        'projection_secret' => env('LAW_UNIT_PROJECTION_SECRET'),
+    ],
 ];

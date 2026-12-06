@@ -7,6 +7,7 @@ use App\Mail\FokusLawSystemMail;
 use App\Models\User;
 use App\Services\AuditRecorder;
 use App\Services\LawAuthorizationService;
+use App\Services\LawUnitProjection;
 use App\Services\PasswordSecurity;
 use App\Services\PlatformAudit;
 use App\Services\PrefixedUlid;
@@ -598,6 +599,7 @@ class AuthController extends Controller
             DB::table('law_unit_memberships')->where('company_membership_id', $payload['membership_id'])->where('status', 'pendente')
                 ->update(['status' => 'ativo', 'updated_at' => now(), 'version' => DB::raw('version + 1')]);
             DB::table('company_invitations')->where('membership_id', $payload['membership_id'])->whereNull('accepted_at')->update(['accepted_at' => now(), 'updated_at' => now()]);
+            app(LawUnitProjection::class)->forMembership((string) $payload['membership_id']);
         }
 
         return response()->json(['message' => 'Senha criada com sucesso. Agora você já pode entrar.']);
@@ -617,6 +619,7 @@ class AuthController extends Controller
                 ->update(['status' => 'ativo', 'updated_at' => now(), 'version' => DB::raw('version + 1')]);
             DB::table('company_invitations')->where('membership_id', $membershipId)->whereNull('accepted_at')->update(['accepted_at' => now(), 'updated_at' => now()]);
         });
+        app(LawUnitProjection::class)->forMembership((string) $membershipId);
         $user = User::findOrFail($token->user_id);
         $companyId = DB::table('company_memberships')->where('id', $membershipId)->value('company_id');
         $this->authenticateIntoSession($request, $user, $companyId);
