@@ -1,0 +1,63 @@
+name: Fokus Law — operações do DEV
+
+# Manual. Executa uma operação fixa no servidor do DEV pela conta fokus_deploy, que só pode
+# rodar os quatro wrappers em /usr/local/sbin via sudo (ver deploy/law-dev/ops/install-ops.sh).
+# Segredos (environment law-dev): LAW_DEV_OPS_SSH_KEY_B64, LAW_DEV_OPS_SSH_USER,
+# LAW_DEV_SSH_HOST e LAW_DEV_SSH_KNOWN_HOSTS (o known_hosts é conferido no console, nunca por ssh-keyscan).
+on:
+  workflow_dispatch:
+    inputs:
+      task:
+        description: Operação do DEV
+        required: true
+        type: choice
+        options:
+          - check-node
+          - provision-backup
+          - backup
+          - restore-rehearsal
+
+permissions:
+  contents: read
+
+concurrency:
+  group: law-dev-ops
+  cancel-in-progress: false
+
+jobs:
+  run:
+    name: ${{ inputs.task }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: law-dev
+    steps:
+      - name: Configurar SSH
+        env:
+          OPS_KEY_B64: ${{ secrets.LAW_DEV_OPS_SSH_KEY_B64 }}
+          OPS_USER: ${{ secrets.LAW_DEV_OPS_SSH_USER }}
+          OPS_HOST: ${{ secrets.LAW_DEV_SSH_HOST }}
+          KNOWN_HOSTS: ${{ secrets.LAW_DEV_SSH_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          test -n "$OPS_KEY_B64"
+          test -n "$OPS_USER"
+          test -n "$OPS_HOST"
+          test -n "$KNOWN_HOSTS"
+          install -d -m 700 ~/.ssh
+          printf '%s' "$OPS_KEY_B64" | base64 -d > ~/.ssh/fokus_ops
+          chmod 600 ~/.ssh/fokus_ops
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+          printf 'OPS_USER=%s\nOPS_HOST=%s\n' "$OPS_USER" "$OPS_HOST" >> "$GITHUB_ENV"
+
+      - name: Executar operação
+        env:
+          TASK: ${{ inputs.task }}
+        run: |
+          set -euo pipefail
+          case "$TASK" in
+            check-node|provision-backup|backup|restore-rehearsal) ;;
+            *) echo "Operação inválida: $TASK" >&2; exit 1 ;;
+          esac
+          ssh -i ~/.ssh/fokus_ops -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            "${OPS_USER}@${OPS_HOST}" "sudo -n /usr/local/sbin/fokus-law-${TASK}"
