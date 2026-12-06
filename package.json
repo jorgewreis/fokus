@@ -21,7 +21,7 @@
     "typecheck": "npm run typecheck:law-api && npm run typecheck:law-web",
     "typecheck:law-api": "npm run typecheck --workspace @fokus/law-api",
     "typecheck:law-web": "npm run typecheck --workspace @fokus/law-web",
-    "test": "npm run test:maintenance && npm run test:law-api && npm run test:law-api:integration && npm run test:e2e",
+    "test": "npm run test:maintenance && npm run test:workspace && npm run test:law-api && npm run test:law-api:integration && npm run test:e2e",
     "test:law-api": "npm run test --workspace @fokus/law-api",
     "test:law-api:integration": "bash scripts/test/run-law-api-mysql-integration.sh",
     "test:e2e": "playwright test --config=playwright.config.ts",
@@ -31,6 +31,7 @@
     "security": "npm audit --audit-level=high && npm run check:tracked-secrets",
     "check:tracked-secrets": "node scripts/ci/check-tracked-secrets.mjs",
     "test:maintenance": "node --test scripts/maintenance/cleanup-plan.test.mjs",
+    "test:workspace": "node --test scripts/ci/workspace-graph.test.mjs",
     "clean:env": "node scripts/maintenance/clean-environment.mjs"
   },
   "devDependencies": {
