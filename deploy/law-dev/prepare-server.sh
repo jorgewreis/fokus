@@ -63,15 +63,8 @@ LAW_DATABASE_USER=fokus_app
 LAW_DATABASE_PASSWORD=${app_pw}
 LAW_CPF_IDENTITY_SECRET=$(openssl rand -base64 48)
 LAW_CSRF_SECRET=$(openssl rand -base64 48)
-CORS_ORIGIN=https://law.fokuscloud.com.br
-LAW_COOKIE_SITE=cross-site-embed
-LAW_LEGACY_BRIDGE_ENABLED=true
-LAW_LEGACY_BRIDGE_ISSUER=urn:ios1vcrime:legado-dev
-LAW_LEGACY_BRIDGE_SECRET=$(openssl rand -base64 48)
-LAW_LEGACY_BRIDGE_ORIGIN=https://dev.ios1vcrime.com.br
-LAW_LEGACY_BRIDGE_TOTP_URL=https://law.fokuscloud.com.br/auth/totp
-LAW_TOTP_ENCRYPTION_KEY=$(openssl rand -base64 32)
-LAW_TOTP_ISSUER_LABEL=Fokus Vara DEV
+CORS_ORIGIN=https://law.ios1vcrime.com.br
+LAW_COOKIE_SITE=strict
 ENV
 fi
 if [[ -n "$migr_pw" ]]; then
@@ -86,7 +79,10 @@ fi
 app_pw=""; migr_pw=""
 
 write_secret_file web.env <<ENV
-LAW_LEGACY_LOGIN_URL=https://dev.ios1vcrime.com.br/frame.php?page=fokusexpedicoes
+CLOUD_OIDC_ISSUER=https://dev.fokuscloud.com.br
+CLOUD_OIDC_CLIENT_ID=fokus-law-web
+CLOUD_OIDC_REDIRECT_URI=https://law.ios1vcrime.com.br/auth/callback
+LAW_API_INTERNAL_URL=http://127.0.0.1:3401
 ENV
 
 echo "Estado final (sem conteúdo dos arquivos):"

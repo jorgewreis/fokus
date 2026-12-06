@@ -5,6 +5,7 @@
 # Uso: scripts/deploy/build-law-bundle.sh <diretório de saída>
 # Variáveis de build do law-web (fixadas no bundle do Next):
 #   NEXT_PUBLIC_LAW_API_BASE_URL  ex.: /api (mesma origem, via proxy do nginx)
+#   LAW_WEB_FRAME_ANCESTORS       origens que podem embutir o módulo, separadas por espaço
 set -euo pipefail
 
 out="${1:?informe o diretório de saída}"
