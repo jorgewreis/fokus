@@ -1,13 +1,14 @@
-import { randomUUID } from 'node:crypto';
-import type { Pool, RowDataPacket } from 'mysql2/promise';
-import type { FastifyInstance, FastifyRequest } from 'fastify';
+import { createHash, randomUUID } from 'node:crypto';
+import type { Pool, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { LawMessagePreview, LawNotification, LawNotificationType } from '@fokus/contracts';
 import type { LawSession } from '@fokus/auth';
 import { hasLawPermission, type LawRole } from './authorization.js';
 import { NotificationService, NotificationWorkspaceNotFoundError } from './notifications.js';
 import { SignatureService } from './signatures.js';
+import { ChannelError, readMessagingConfig, type ChannelAdapter, type MessageChannel, type MessagingConfig } from './channels.js';
 
-// REI-539: only the texts. There is no provider, contact or sending path here.
+// REI-539: textos, planejamento e envio. Sem canal configurado (padrão) nada sai do sistema.
 
 const headings: Record<LawNotificationType, string> = {
   signature: 'aguardando assinatura',
@@ -56,7 +57,7 @@ export class MessagePreviewService {
   private readonly notifications: NotificationService;
   private readonly signatures: SignatureService;
 
-  constructor(private readonly pool: Pool) {
+  constructor(private readonly pool: Pool, private readonly sendingEnabled = false) {
     this.notifications = new NotificationService(pool);
     this.signatures = new SignatureService(pool);
   }
@@ -66,7 +67,7 @@ export class MessagePreviewService {
     // The notices already carry only what the user reads now.
     const unread = (await this.notifications.list(session, role, spaceId, canConfirm)).items.filter((item) => !item.read);
     const email = composeEmailSummary(unread);
-    if (!unread.length) return { sendingEnabled: false, email, messages: [] };
+    if (!unread.length) return { sendingEnabled: this.sendingEnabled, email, messages: [] };
     const systems = new Map((await this.signatures.pending(session, role, spaceId))
       .map((item) => [`signature:${item.id}`, item.systemName]));
     const items = [...new Set(unread.map((item) => item.workItemId))];
@@ -91,7 +92,7 @@ export class MessagePreviewService {
       [randomUUID(), session.tenant.organizationId, session.tenant.unitId, session.issuer, session.subject, processId]);
     }
     return {
-      sendingEnabled: false,
+      sendingEnabled: this.sendingEnabled,
       email,
       messages: unread.flatMap((item) => {
         const process = processes.get(item.workItemId);
@@ -101,21 +102,129 @@ export class MessagePreviewService {
   }
 }
 
-export function registerMessageRoutes(app: FastifyInstance, pool: Pool, service = new MessagePreviewService(pool)): void {
-  app.get<{ Params: { spaceId: string } }>('/workspaces/:spaceId/notifications/message-preview', {
-    schema: { params: { type: 'object', additionalProperties: false, required: ['spaceId'],
-      properties: { spaceId: { type: 'string', minLength: 1, maxLength: 64 } } } },
-  }, async (request, reply) => {
+
+/** Planned sends for one channel: one e-mail summary per distinct content, one messenger text per unread notice. */
+export type PlannedMessage = { channel: MessageChannel; key: string; subject?: string; text: string };
+
+export function planMessages(channels: readonly MessageChannel[], preview: Pick<LawMessagePreview, 'email' | 'messages'>,
+  day: string): PlannedMessage[] {
+  return channels.flatMap((channel): PlannedMessage[] => {
+    if (channel !== 'email') return preview.messages.map((message) => ({ channel, key: message.key, text: message.text }));
+    if (!preview.email) return [];
+    const digest = createHash('sha256').update(preview.email.body).digest('hex').slice(0, 16);
+    return [{ channel, key: `summary:${day}:${digest}`, subject: preview.email.subject, text: preview.email.body }];
+  });
+}
+
+export const MAX_DELIVERY_ATTEMPTS = 5;
+
+export type DispatchSummary = { sent: number; simulated: number; failed: number; skipped: number };
+export type DispatchInput = {
+  session: LawSession; role: LawRole; spaceId: string; canConfirm: boolean;
+  adapters: Partial<Record<MessageChannel, ChannelAdapter>>; now?: Date;
+};
+
+type Scope = { organizationId: string; unitId: string; issuer: string; subject: string };
+
+const isDuplicate = (error: unknown): boolean =>
+  typeof error === 'object' && error !== null && 'code' in error && error.code === 'ER_DUP_ENTRY';
+
+/** Claims a delivery: a new row, or a failed one still under the attempt limit. A second run finds nothing to claim. */
+async function claimDelivery(pool: Pool, scope: Scope, channel: MessageChannel, key: string): Promise<string | null> {
+  const where = 'organization_id = ? AND unit_id = ? AND issuer = ? AND subject = ? AND channel = ? AND notification_key = ?';
+  const args = [scope.organizationId, scope.unitId, scope.issuer, scope.subject, channel, key];
+  const deliveryId = randomUUID();
+  try {
+    await pool.execute(`INSERT INTO law_message_deliveries
+      (delivery_id, organization_id, unit_id, issuer, subject, channel, notification_key, status)
+      VALUES (?, ?, ?, ?, ?, ?, ?, 'queued')`, [deliveryId, ...args]);
+    return deliveryId;
+  } catch (error) {
+    if (!isDuplicate(error)) throw error;
+  }
+  const [retried] = await pool.execute<ResultSetHeader>(`UPDATE law_message_deliveries
+    SET status = 'queued', attempts = attempts + 1, failure_code = NULL
+    WHERE ${where} AND status = 'failed' AND attempts < ?`, [...args, MAX_DELIVERY_ATTEMPTS]);
+  if (retried.affectedRows !== 1) return null;
+  const [rows] = await pool.execute<RowDataPacket[]>(`SELECT delivery_id AS deliveryId FROM law_message_deliveries WHERE ${where}`, args);
+  return rows[0]?.deliveryId ?? null;
+}
+
+async function recordDelivery(pool: Pool, scope: Scope, deliveryId: string, status: 'sent' | 'simulated' | 'failed',
+  providerMessageId: string | null, failureCode: string | null): Promise<void> {
+  await pool.execute(`UPDATE law_message_deliveries
+    SET status = ?, provider_message_id = ?, failure_code = ?, finished_at = CURRENT_TIMESTAMP(3)
+    WHERE delivery_id = ?`, [status, providerMessageId, failureCode, deliveryId]);
+  await pool.execute(`INSERT INTO law_audit_events
+    (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
+    VALUES (?, ?, ?, ?, ?, 'message.sent', 'message_delivery', ?, ?)`,
+  [randomUUID(), scope.organizationId, scope.unitId, scope.issuer, scope.subject, deliveryId,
+    JSON.stringify({ status, failureCode })]);
+}
+
+/**
+ * Sends the user's own unread notices to the verified contacts they enabled. Only the people who read the item
+ * receive it, and each notice goes once per channel: the delivery table holds the key, never the text.
+ */
+export async function dispatchForUser(pool: Pool, input: DispatchInput): Promise<DispatchSummary> {
+  const summary: DispatchSummary = { sent: 0, simulated: 0, failed: 0, skipped: 0 };
+  const channels = (Object.keys(input.adapters) as MessageChannel[]);
+  if (!channels.length) return summary;
+  const { session } = input;
+  const scope: Scope = { organizationId: session.tenant.organizationId, unitId: session.tenant.unitId,
+    issuer: session.issuer, subject: session.subject };
+  const preview = await new MessagePreviewService(pool, true).preview(session, input.role, input.spaceId, input.canConfirm);
+  const day = (input.now ?? new Date()).toISOString().slice(0, 10);
+  const [contacts] = await pool.execute<RowDataPacket[]>(`SELECT channel, address FROM law_message_contacts
+    WHERE organization_id = ? AND unit_id = ? AND issuer = ? AND subject = ?
+      AND enabled = TRUE AND verified_at IS NOT NULL AND channel IN (${channels.map(() => '?').join(', ')})`,
+  [scope.organizationId, scope.unitId, scope.issuer, scope.subject, ...channels]);
+  for (const contact of contacts as Array<RowDataPacket & { channel: MessageChannel; address: string }>) {
+    const adapter = input.adapters[contact.channel];
+    if (!adapter) continue;
+    for (const planned of planMessages([contact.channel], preview, day)) {
+      const deliveryId = await claimDelivery(pool, scope, contact.channel, planned.key);
+      if (!deliveryId) { summary.skipped += 1; continue; }
+      try {
+        const result = await adapter.send({ to: contact.address, subject: planned.subject, text: planned.text });
+        const status = adapter.simulated ? 'simulated' : 'sent';
+        await recordDelivery(pool, scope, deliveryId, status, result.providerMessageId, null);
+        summary[status === 'simulated' ? 'simulated' : 'sent'] += 1;
+      } catch (error) {
+        const code = error instanceof ChannelError ? error.code : 'unexpected';
+        await recordDelivery(pool, scope, deliveryId, 'failed', null, code);
+        summary.failed += 1;
+      }
+    }
+  }
+  return summary;
+}
+
+export function registerMessageRoutes(app: FastifyInstance, pool: Pool, messaging: MessagingConfig = readMessagingConfig(process.env)): void {
+  const sendingEnabled = Object.keys(messaging.adapters).length > 0;
+  const service = new MessagePreviewService(pool, sendingEnabled);
+  const guard = async (request: FastifyRequest, reply: FastifyReply, action: (session: LawSession, role: LawRole, canConfirm: boolean) => Promise<unknown>) => {
     reply.header('Cache-Control', 'no-store');
     const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
     const authorization = await app.authorizationService.resolve(session);
     if (!authorization || !hasLawPermission(authorization, 'work.read')) return reply.code(403).send({ error: 'permission_denied' });
     try {
-      return await service.preview(session, authorization.role, request.params.spaceId,
-        hasLawPermission(authorization, 'work.confirm_assignment'));
+      return await action(session, authorization.role, hasLawPermission(authorization, 'work.confirm_assignment'));
     } catch (error) {
       if (error instanceof NotificationWorkspaceNotFoundError) return reply.code(404).send({ error: 'workspace_not_found' });
       throw error;
     }
-  });
+  };
+  const params = { type: 'object', additionalProperties: false, required: ['spaceId'],
+    properties: { spaceId: { type: 'string', minLength: 1, maxLength: 64 } } } as const;
+  app.get<{ Params: { spaceId: string } }>('/workspaces/:spaceId/notifications/message-preview', { schema: { params } },
+    (request, reply) => guard(request, reply, (session, role, canConfirm) =>
+      service.preview(session, role, request.params.spaceId, canConfirm)));
+  app.post<{ Params: { spaceId: string } }>('/workspaces/:spaceId/notifications/dispatch', { schema: { params } },
+    (request, reply) => {
+      if (!sendingEnabled) return reply.code(409).send({ error: 'messaging_disabled', reason: messaging.blockedReason });
+      return guard(request, reply, (session, role, canConfirm) => dispatchForUser(pool, {
+        session, role, spaceId: request.params.spaceId, canConfirm, adapters: messaging.adapters,
+      }));
+    });
 }
