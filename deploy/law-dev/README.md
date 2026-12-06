@@ -133,3 +133,7 @@ Ela não tem INSERT, UPDATE, DELETE, DROP nem ALTER, e não é usada pela aplica
 Rotinas (procedures e functions) não entram no backup: o MySQL exige o privilégio ALTER ROUTINE para exibir sua definição, e esse privilégio permite também DROP. O projeto usa gatilhos (migração 022), que entram no backup pelo privilégio TRIGGER. Se rotinas forem criadas, esta decisão deve ser revisada.
 
 Ensaio de restauração: `bash restore-dev-database.sh backups/<arquivo>.sql.gz fokus_dev_restore_ensaio`. O ensaio foi executado localmente com MySQL 8.0.46 (a produção usa Percona 8.4): as contagens coincidiram e o gatilho e os bytes binários foram preservados. O ensaio no próprio servidor ainda deve ser feito antes de o banco receber dados reais.
+
+## 10. Verificação somente leitura do servidor (REI-534)
+
+`check-server-node.sh` confere, sem alterar nada, a versão do Node (faixa do piloto), o PM2 e o systemd, as portas, o espaço, as permissões dos `.env` e a separação entre `fokus_dev` e os bancos da Vara. Rode no servidor como root ou como o usuário do site: `bash deploy/law-dev/check-server-node.sh`. Ele não substitui o ensaio de restauração com a conta `fokus_backup`, que ainda é pendente no servidor.
