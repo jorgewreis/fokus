@@ -8,13 +8,13 @@ const server = ['work.read', 'work.create', 'work.update', 'process.read', 'proc
 const lead = [...server, 'work.assign', 'work.confirm_assignment', 'work.catalog.manage', 'profiles.read', 'substitutes.manage', 'audit.read'];
 const judge = [...lead, 'process.inclusions.manage'];
 const administrator = [...lead, 'profiles.manage', 'unit.policies.manage'];
-const leadAreas = ['Central', 'Gestão de Expedições', 'Modelos de expedição', 'Regras de alocação', 'Hierarquia de tipos', 'Pessoas e permissões', 'Auditoria'];
+const leadAreas = ['Central', 'Gestão de Expedições', 'Central analítica', 'Modelos de expedição', 'Regras de alocação', 'Hierarquia de tipos', 'Pessoas e permissões', 'Auditoria'];
 
 const profiles = [
   { role: 'judge', permissions: judge, areas: leadAreas, manual: true },
   { role: 'administrator', permissions: administrator, areas: leadAreas, manual: true },
   { role: 'lead', permissions: lead, areas: leadAreas, manual: true },
-  { role: 'server', permissions: server, areas: ['Central', 'Gestão de Expedições', 'Pessoas e permissões'], manual: false },
+  { role: 'server', permissions: server, areas: ['Central', 'Gestão de Expedições', 'Central analítica', 'Pessoas e permissões'], manual: false },
 ] as const;
 
 const signedInAs = (role: string, permissions: readonly string[], moduleEnabled = true): Replies => ({
