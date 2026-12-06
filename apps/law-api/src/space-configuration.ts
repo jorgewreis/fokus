@@ -157,6 +157,13 @@ export class SpaceConfigurationService {
       // concluem o item por ela. A nova etapa soma caminhos e não substitui os existentes.
       if (before[0]) await this.addTransition(connection, session, spaceId, workflowId, before[0].stateId, stateId, code);
       if (after[0]) await this.addTransition(connection, session, spaceId, workflowId, stateId, after[0].stateId, after[0].code);
+      // A etapa nova também precisa chegar às demais terminais (cancelamento, por exemplo),
+      // para que as ações existentes de cancelar e concluir a expedição continuem disponíveis.
+      const [terminals] = await connection.execute<Array<RowDataPacket & { stateId: string; code: string }>>(
+        `SELECT state_id AS stateId, code FROM law_workflow_states WHERE organization_id = ? AND unit_id = ? AND space_id = ?
+          AND workflow_id = ? AND is_terminal = TRUE AND state_id <> ?`,
+        [session.tenant.organizationId, session.tenant.unitId, spaceId, workflowId, after[0]?.stateId ?? '']);
+      for (const terminal of terminals) await this.addTransition(connection, session, spaceId, workflowId, stateId, terminal.stateId, terminal.code);
       change.resourceId = stateId;
       change.summary = { workflowId, code, name, category, position };
     });
