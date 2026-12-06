@@ -23,6 +23,7 @@ const navigation: readonly { href: string; label: string; mark: string; permissi
   { href: '/analytics', label: 'Central analítica', mark: 'C', permission: 'work.read' },
   { href: '/templates', label: 'Modelos de expedição', mark: 'M', permission: 'work.catalog.manage' },
   { href: '/rules', label: 'Regras de alocação', mark: 'R', permission: 'work.catalog.manage' },
+  { href: '/hierarchy', label: 'Hierarquia de tipos', mark: 'H', permission: 'work.catalog.manage' },
   { href: '/settings/permissions', label: 'Pessoas e permissões', mark: 'P' },
   { href: '/audit', label: 'Auditoria', mark: 'A', permission: 'audit.read' },
 ];

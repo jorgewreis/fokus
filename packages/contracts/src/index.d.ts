@@ -585,6 +585,23 @@ export interface LawAllocationRuleList {
   rules: readonly LawAllocationRule[];
 }
 
+/** Regra de hierarquia exibida na tela de hierarquia de tipos (REI-541). Só os limites podem ser alterados. */
+export interface LawHierarchyRule {
+  id: string;
+  parentTypeCode: string;
+  parentTypeName: string;
+  childTypeCode: string;
+  childTypeName: string;
+  relationshipCode: string;
+  minChildren: number;
+  maxChildren: number | null;
+}
+
+export interface LawHierarchyRuleChange {
+  minChildren?: number;
+  maxChildren?: number | null;
+}
+
 export type LawAllocationRuleChangeAction = 'created' | 'updated' | 'activated' | 'deactivated';
 
 export interface LawAllocationRuleChange {
