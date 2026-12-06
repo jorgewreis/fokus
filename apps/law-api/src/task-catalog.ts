@@ -148,8 +148,8 @@ export class TaskCatalogService {
         ) THEN t.default_assignee_subject END AS defaultAssigneeSubject
       FROM law_work_item_types AS t
       WHERE t.organization_id = ? AND t.unit_id = ? AND t.space_id = ?
-        AND t.code = 'task' AND t.status = 'active'
-      ORDER BY t.code
+        AND t.code NOT IN ('expedition', 'determination') AND t.status = 'active'
+      ORDER BY (t.code = 'task') DESC, t.code
     `, [session.tenant.organizationId, session.tenant.unitId, spaceId]);
     const taskTypes = types.map((type) => ({
       organizationId: session.tenant.organizationId,
