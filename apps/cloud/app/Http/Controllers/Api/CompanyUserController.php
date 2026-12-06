@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Mail\FokusLawSystemMail;
 use App\Models\User;
+use App\Services\AuditRecorder;
 use App\Services\LawAuthorizationService;
 use App\Services\PrefixedUlid;
 use App\Support\BrazilianDocuments;
@@ -36,7 +37,7 @@ class CompanyUserController extends Controller
             ->join('users', 'users.id', '=', 'membership.user_id')
             ->join('roles as legacy_role', 'legacy_role.id', '=', 'membership.role_id')
             ->where('membership.company_id', $companyId)->whereNull('membership.deleted_at')
-            ->when(! $authorization->isCompanyAdmin($request), fn ($query) => $query->join('law_unit_memberships as scoped', function ($join) use ($request, $unitId): void {
+            ->when(! $authorization->isCompanyAdmin($request), fn ($query) => $query->join('law_unit_memberships as scoped', function ($join) use ($unitId): void {
                 $join->on('scoped.company_id', '=', 'membership.company_id')->on('scoped.company_membership_id', '=', 'membership.id')
                     ->where('scoped.law_unit_id', '=', $unitId);
             }))
@@ -45,7 +46,9 @@ class CompanyUserController extends Controller
 
         $membershipIds = $rows->pluck('id')->all();
         $lawMemberships = DB::table('law_unit_memberships as lum')
-            ->join('law_units as unit', function ($join): void { $join->on('unit.id', '=', 'lum.law_unit_id')->on('unit.company_id', '=', 'lum.company_id'); })
+            ->join('law_units as unit', function ($join): void {
+                $join->on('unit.id', '=', 'lum.law_unit_id')->on('unit.company_id', '=', 'lum.company_id');
+            })
             ->join('law_access_roles as role', 'role.id', '=', 'lum.law_access_role_id')
             ->where('lum.company_id', $companyId)->whereIn('lum.company_membership_id', $membershipIds)
             ->when(! $authorization->isCompanyAdmin($request), fn ($query) => $query->where('lum.law_unit_id', $unitId))
@@ -230,14 +233,20 @@ class CompanyUserController extends Controller
         abort_unless($current, 404, 'Vínculo não encontrado.');
         abort_if($current->active_admin_company_id, 422, 'Use a transferência formal para alterar o administrador.');
         $changes = ['updated_by' => $request->user()->id, 'updated_at' => now(), 'version' => $current->version + 1];
-        if (! empty($data['role'])) $changes['role_id'] = DB::table('roles')->where('code', $data['role'])->value('id');
+        if (! empty($data['role'])) {
+            $changes['role_id'] = DB::table('roles')->where('code', $data['role'])->value('id');
+        }
         if (! empty($data['status'])) {
             $changes['status'] = $data['status'];
-            if ($data['status'] === 'removido') { $changes['deleted_at'] = now(); $changes['deleted_by'] = $request->user()->id; }
+            if ($data['status'] === 'removido') {
+                $changes['deleted_at'] = now();
+                $changes['deleted_by'] = $request->user()->id;
+            }
         }
         $updated = DB::table('company_memberships')->where('id', $membership)->where('company_id', $companyId)->where('version', $data['version'])->update($changes);
         abort_unless($updated, 409, 'Este vínculo foi alterado por outra pessoa. Atualize a tela e tente novamente.');
         $this->audit($companyId, $request->user()->id, 'company_membership', $membership, 'update', ['status' => $current->status], ['role' => $data['role'] ?? null, 'status' => $data['status'] ?? $current->status]);
+
         return response()->json(['message' => 'Vínculo atualizado.']);
     }
 
@@ -268,18 +277,23 @@ class CompanyUserController extends Controller
                 'created_at' => now(), 'updated_at' => now(),
             ]);
             $this->audit($companyId, $request->user()->id, 'law_unit_membership', $id, 'create', null, ['role_id' => $role->id, 'status' => $companyMembership->status === 'pendente' ? 'pendente' : 'ativo', 'law_unit_id' => $data['law_unit_id']]);
+
             return response()->json(['message' => 'Acesso ao setor concedido.'], 201);
         }
         abort_unless(isset($data['version']), 422, 'Informe a versão atual do acesso.');
         if (! empty($data['law_access_role_id'])) {
             $role = DB::table('law_access_roles')->where('id', $data['law_access_role_id'])->where('company_id', $companyId)->where('law_unit_id', $data['law_unit_id'])->first();
             abort_unless($role && $authorization->actorMayAssignRole($request, $role, $data['law_unit_id']), 403, 'Você não pode atribuir esse perfil neste setor.');
-            if ($role->code !== 'unit_admin') $this->assertNotLastUnitAdmin($lawMembership, $data['law_unit_id'], $companyId);
+            if ($role->code !== 'unit_admin') {
+                $this->assertNotLastUnitAdmin($lawMembership, $data['law_unit_id'], $companyId);
+            }
         } elseif (($data['status'] ?? null) !== 'ativo') {
             $this->assertNotLastUnitAdmin($lawMembership, $data['law_unit_id'], $companyId);
         }
         $changes = ['updated_by' => $request->user()->id, 'updated_at' => now(), 'version' => $lawMembership->version + 1];
-        if (! empty($data['law_access_role_id'])) $changes['law_access_role_id'] = $data['law_access_role_id'];
+        if (! empty($data['law_access_role_id'])) {
+            $changes['law_access_role_id'] = $data['law_access_role_id'];
+        }
         if (! empty($data['status'])) {
             $changes['status'] = $data['status'];
             $changes['deleted_at'] = $data['status'] === 'removido' ? now() : null;
@@ -287,6 +301,7 @@ class CompanyUserController extends Controller
         $updated = DB::table('law_unit_memberships')->where('id', $lawMembership->id)->where('version', $data['version'])->update($changes);
         abort_unless($updated, 409, 'O acesso deste setor foi alterado por outra pessoa. Atualize a tela e tente novamente.');
         $this->audit($companyId, $request->user()->id, 'law_unit_membership', $lawMembership->id, 'update', ['role_id' => $lawMembership->law_access_role_id, 'status' => $lawMembership->status], ['role_id' => $data['law_access_role_id'] ?? $lawMembership->law_access_role_id, 'status' => $data['status'] ?? $lawMembership->status, 'law_unit_id' => $data['law_unit_id']]);
+
         return response()->json(['message' => 'Acesso ao setor atualizado.']);
     }
 
@@ -300,6 +315,7 @@ class CompanyUserController extends Controller
         $updated = DB::table('company_memberships')->where('id', $membership)->where('version', $data['version'])->update(['status' => 'ativo', 'deleted_at' => null, 'deleted_by' => null, 'updated_by' => $request->user()->id, 'updated_at' => now(), 'version' => $current->version + 1]);
         abort_unless($updated, 409, 'Este vínculo foi alterado por outra pessoa. Atualize a tela e tente novamente.');
         $this->audit($companyId, $request->user()->id, 'company_membership', $membership, 'restore', ['status' => 'removido'], ['status' => 'ativo']);
+
         return response()->json(['message' => 'Vínculo restaurado.']);
     }
 
@@ -317,6 +333,7 @@ class CompanyUserController extends Controller
         $updated = DB::table('law_unit_memberships')->where('id', $current->id)->where('version', $data['version'])->update(['status' => 'ativo', 'deleted_at' => null, 'updated_by' => $request->user()->id, 'updated_at' => now(), 'version' => $current->version + 1]);
         abort_unless($updated, 409, 'Este acesso foi alterado por outra pessoa. Atualize a tela e tente novamente.');
         $this->audit($companyId, $request->user()->id, 'law_unit_membership', $current->id, 'restore', ['status' => 'removido'], ['status' => 'ativo', 'law_unit_id' => $data['law_unit_id']]);
+
         return response()->json(['message' => 'Acesso ao setor restaurado.']);
     }
 
@@ -348,21 +365,27 @@ class CompanyUserController extends Controller
             securityText: ' até que a transferência seja concluída pela pessoa indicada.',
             details: [['label' => 'PRODUTO', 'value' => 'Fokus Law · Fokus Cloud'], ['label' => 'SITUAÇÃO', 'value' => 'Aguardando resposta']],
         ));
+
         return response()->json(['message' => 'Enviamos o aceite de transferência ao novo administrador.']);
     }
 
     public function auditHistory(Request $request, LawAuthorizationService $authorization)
     {
         $transferHistory = $request->query('scope') === 'admin-transfer';
-        if ($transferHistory) $this->adminOnly($request);
+        if ($transferHistory) {
+            $this->adminOnly($request);
+        }
         $unitId = $authorization->activeUnitId($request);
-        if (! $transferHistory && ! $authorization->isCompanyAdmin($request)) $authorization->authorize($request, 'law.users.view', $unitId);
+        if (! $transferHistory && ! $authorization->isCompanyAdmin($request)) {
+            $authorization->authorize($request, 'law.users.view', $unitId);
+        }
         $entityIds = null;
         if (! $authorization->isCompanyAdmin($request)) {
             $entityIds = DB::table('law_unit_memberships')->where('company_id', $request->attributes->get('active_company_id'))->where('law_unit_id', $unitId)->pluck('id')
                 ->merge(DB::table('law_unit_memberships')->where('company_id', $request->attributes->get('active_company_id'))->where('law_unit_id', $unitId)->pluck('company_membership_id'))
                 ->merge(DB::table('law_access_roles')->where('company_id', $request->attributes->get('active_company_id'))->where('law_unit_id', $unitId)->pluck('id'));
         }
+
         return response()->json(DB::table('audit_events')->where('company_id', $request->attributes->get('active_company_id'))
             ->whereIn('entity_type', ['company_membership', 'law_unit_membership', 'law_access_role'])
             ->when($transferHistory, fn ($query) => $query->whereIn('operation', ['admin_transfer_requested', 'admin_transfer_accepted', 'admin_transfer_declined']))
@@ -372,13 +395,19 @@ class CompanyUserController extends Controller
 
     private function assertNotLastUnitAdmin(object $membership, string $unitId, string $companyId): void
     {
-        if ($membership->status !== 'ativo' || $membership->deleted_at !== null) return;
+        if ($membership->status !== 'ativo' || $membership->deleted_at !== null) {
+            return;
+        }
         $companyMembershipActive = DB::table('company_memberships')->where('id', $membership->company_membership_id)
             ->where('company_id', $companyId)->where('status', 'ativo')->whereNull('deleted_at')->exists();
-        if (! $companyMembershipActive) return;
+        if (! $companyMembershipActive) {
+            return;
+        }
 
         $roleCode = DB::table('law_access_roles')->where('id', $membership->law_access_role_id)->value('code');
-        if ($roleCode !== 'unit_admin') return;
+        if ($roleCode !== 'unit_admin') {
+            return;
+        }
         $remaining = DB::table('law_unit_memberships as lum')
             ->join('company_memberships as member', function ($join): void {
                 $join->on('member.id', '=', 'lum.company_membership_id')->on('member.company_id', '=', 'lum.company_id');
@@ -397,6 +426,6 @@ class CompanyUserController extends Controller
 
     private function audit(string $companyId, string $actorId, string $entityType, string $entityId, string $operation, ?array $before, ?array $after): void
     {
-        app(\App\Services\AuditRecorder::class)->company($companyId, $actorId, $entityType, $entityId, $operation, $before, $after, request: request());
+        app(AuditRecorder::class)->company($companyId, $actorId, $entityType, $entityId, $operation, $before, $after, request: request());
     }
 }

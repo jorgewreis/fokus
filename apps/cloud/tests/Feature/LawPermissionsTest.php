@@ -8,8 +8,8 @@ use App\Services\LawAuthorizationService;
 use App\Services\PrefixedUlid;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
 
 class LawPermissionsTest extends TestCase
@@ -17,8 +17,11 @@ class LawPermissionsTest extends TestCase
     use RefreshDatabase;
 
     private User $admin;
+
     private string $companyId;
+
     private string $unitId;
+
     private array $roles;
 
     protected function setUp(): void
@@ -301,6 +304,7 @@ class LawPermissionsTest extends TestCase
             'created_by' => $this->admin->id, 'updated_by' => $this->admin->id,
             'created_at' => now(), 'updated_at' => now(),
         ]);
+
         return $id;
     }
 
@@ -326,6 +330,7 @@ class LawPermissionsTest extends TestCase
                 'to_membership_id' => $targetMembership, 'keep_previous_access' => $keepAccess,
             ]), 'expires_at' => now()->addDay(), 'created_at' => now(), 'updated_at' => now(),
         ]);
+
         return $plain;
     }
 }
