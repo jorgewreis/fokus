@@ -15,16 +15,18 @@ import {
 } from '@fokus/contracts';
 import type { LawSession } from '@fokus/auth';
 import { hasLawPermission, processVisibilitySql, type LawPermission, type LawRole } from './authorization.js';
+import { localDayBounds } from './work-listing.js';
 
 /** Grupos menores que este número de tarefas não expõem contagens, para evitar inferência sobre poucos casos. */
 export const ANALYTICS_MINIMUM_GROUP_SIZE = 3;
 export const ANALYTICS_DUE_SOON_DAYS = 3;
 const ANALYTICS_VIEW = 'analytics';
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 const DUE_WINDOW_ORDER = ['overdue', 'soon', 'later', 'none', 'closed'] as const;
 const DUE_WINDOW_LABELS: Record<(typeof DUE_WINDOW_ORDER)[number], string> = {
   overdue: 'Vencidas',
-  soon: `Vencem em até ${ANALYTICS_DUE_SOON_DAYS} dias`,
+  soon: `Vencem hoje ou em até ${ANALYTICS_DUE_SOON_DAYS} dias`,
   later: 'Vencem depois',
   none: 'Sem prazo',
   closed: 'Concluídas ou canceladas',
@@ -42,7 +44,8 @@ type GroupRow = RowDataPacket & { groupKey: string; groupLabel: string; total: n
 type Sql = { text: string; values: (string | number | Date)[] };
 
 /** Expressões SQL fixas por dimensão. Nenhum valor do cliente entra no texto da consulta. */
-function dimensionSql(dimension: LawAnalyticsDimension | null, now: Date, soon: Date): { key: Sql; label: Sql } {
+/** `start` é o início do dia útil de Bahia; `soonEnd` fecha a janela "hoje ou em até N dias". */
+function dimensionSql(dimension: LawAnalyticsDimension | null, start: Date, soonEnd: Date): { key: Sql; label: Sql } {
   if (dimension === 'stage') return { key: { text: 's.state_id', values: [] }, label: { text: 's.name', values: [] } };
   if (dimension === 'taskType') return { key: { text: 't.item_type_id', values: [] }, label: { text: 't.name', values: [] } };
   if (dimension === 'dueWindow') {
@@ -50,7 +53,7 @@ function dimensionSql(dimension: LawAnalyticsDimension | null, now: Date, soon: 
       key: {
         text: `CASE WHEN s.is_terminal = TRUE THEN 'closed' WHEN wi.due_at IS NULL THEN 'none'
           WHEN wi.due_at < ? THEN 'overdue' WHEN wi.due_at < ? THEN 'soon' ELSE 'later' END`,
-        values: [now, soon],
+        values: [start, soonEnd],
       },
       label: { text: "''", values: [] },
     };
@@ -102,7 +105,7 @@ export function csvCell(value: string | number | null): string {
 }
 
 export function toCsv(report: LawAnalyticsReport): string {
-  const header = ['grupo', 'tarefas', 'abertas', 'vencidas', `vencem_em_ate_${ANALYTICS_DUE_SOON_DAYS}_dias`];
+  const header = ['grupo', 'tarefas', 'abertas', 'vencidas', `vencem_hoje_ou_ate_${ANALYTICS_DUE_SOON_DAYS}_dias`];
   const lines = [header.join(',')];
   lines.push(['Totais', report.totals.total, report.totals.open, report.totals.overdue, report.totals.dueSoon].map(csvCell).join(','));
   for (const group of report.groups) {
@@ -135,8 +138,10 @@ export class AnalyticsService {
   async report(session: LawSession, role: LawRole, spaceId: string, filter: AnalyticsFilter): Promise<LawAnalyticsReport> {
     await this.requireWorkspace(session, spaceId);
     const now = this.now();
-    const soon = new Date(now.getTime() + ANALYTICS_DUE_SOON_DAYS * 24 * 60 * 60 * 1000);
-    const { key, label } = dimensionSql(filter.dimension, now, soon);
+    // Mesma fronteira de dia de listTasks(): vencida é a tarefa com prazo anterior ao início de hoje.
+    const day = localDayBounds(now);
+    const soonEnd = new Date(day.start.getTime() + (ANALYTICS_DUE_SOON_DAYS + 1) * DAY_MS);
+    const { key, label } = dimensionSql(filter.dimension, day.start, soonEnd);
     const visibility = processVisibilitySql('p', session, role);
     const where: string[] = [
       'wi.organization_id = ?', 'wi.unit_id = ?', 'wi.space_id = ?', "t.code = 'task'", visibility.sql,
@@ -165,7 +170,7 @@ export class AnalyticsService {
           AND p.process_id = COALESCE(parent.process_id, wi.process_id)
         WHERE ${where.join(' AND ')}) AS x
       GROUP BY x.groupKey`,
-    [now, now, soon, ...innerValues]);
+    [day.start, day.start, soonEnd, ...innerValues]);
     return buildAnalyticsReport(rows, filter, now);
   }
 

@@ -52,3 +52,22 @@ test('hides a widget from the Display menu and saves the layout through the API'
   await expect.poll(() => calls.some((call) => call.key === 'PUT /me/view-preferences/analytics'
     && (call.body as { widgets: { id: string; visible: boolean }[] }).widgets.find((w) => w.id === 'table')?.visible === false)).toBe(true);
 });
+
+test('does not show old counts when a new query fails, and retries the same query', async ({ page }) => {
+  let attempts = 0;
+  await mockApi(page, {
+    ...reads,
+    'GET /workspaces/space/analytics/report': () => {
+      attempts += 1;
+      return attempts === 1 ? { status: 200, body: report } : attempts === 2 ? { status: 500, body: { error: 'boom' } } : { status: 200, body: report };
+    },
+  });
+  await page.goto('/analytics');
+  await expect(page.getByRole('region', { name: 'Indicadores' })).toBeVisible();
+  await page.getByRole('button', { name: 'Exibir' }).click();
+  await page.getByRole('radio', { name: 'Tipo de tarefa' }).check();
+  await expect(page.getByRole('heading', { name: 'Não foi possível atualizar esta consulta' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Indicadores' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Tentar novamente' }).click();
+  await expect(page.getByRole('region', { name: 'Indicadores' })).toBeVisible();
+});

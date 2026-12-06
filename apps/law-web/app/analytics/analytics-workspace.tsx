@@ -30,10 +30,12 @@ const indicatorNames: { key: keyof LawAnalyticsCounts; label: string }[] = [
   { key: 'total', label: 'Tarefas' },
   { key: 'open', label: 'Abertas' },
   { key: 'overdue', label: 'Vencidas' },
-  { key: 'dueSoon', label: 'Vencem em até 3 dias' },
+  { key: 'dueSoon', label: 'Vencem hoje ou em até 3 dias' },
 ];
 
 type Filters = { createdFrom: string; createdTo: string };
+/** Resultado de uma leitura; `report` nulo indica falha. Vale apenas para a chave que o gerou. */
+type ReportResult = { key: string; report: LawAnalyticsReport | null };
 
 function query(dimension: LawAnalyticsDimension, filters: Filters): string {
   const params = new URLSearchParams({ dimension });
@@ -62,15 +64,17 @@ export function AnalyticsWorkspace() {
 }
 
 function Analytics() {
+  const [attempt, setAttempt] = useState(0);
+  const [initFailed, setInitFailed] = useState(false);
   const [spaces, setSpaces] = useState<LawWorkSpaceSummary[] | null>(null);
   const [layout, setLayout] = useState<LawAnalyticsLayout>(LAW_ANALYTICS_DEFAULT_LAYOUT);
   const [layoutReady, setLayoutReady] = useState(false);
   const [filters, setFilters] = useState<Filters>({ createdFrom: '', createdTo: '' });
-  const [report, setReport] = useState<LawAnalyticsReport | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [result, setResult] = useState<ReportResult | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [loadedAt, setLoadedAt] = useState(0);
+  const [saveFailed, setSaveFailed] = useState(false);
 
+  // Carrega espaço e layout; "Tentar novamente" repete esta leitura pela troca de `attempt`.
   useEffect(() => {
     let active = true;
     Promise.all([
@@ -83,26 +87,42 @@ function Analytics() {
         setSpaces(available);
         setLayout(saved);
         setLayoutReady(true);
+        setInitFailed(false);
       })
-      .catch(() => { if (active) setFailed(true); });
+      .catch(() => { if (active) setInitFailed(true); });
     return () => { active = false; };
-  }, []);
+  }, [attempt]);
 
   const space = spaces?.[0] ?? null;
+  const path = space ? `/workspaces/${encodeURIComponent(space.id)}/analytics/report?${query(layout.dimension, filters)}` : null;
 
   useEffect(() => {
-    if (!space) return;
+    if (path === null) return;
+    const key = `${path}#${attempt}`;
     let active = true;
-    lawGet<LawAnalyticsReport>(`/workspaces/${encodeURIComponent(space.id)}/analytics/report?${query(layout.dimension, filters)}`)
-      .then((value) => { if (active) { setReport(value); setFailed(false); } })
-      .catch(() => { if (active) setFailed(true); });
+    lawGet<LawAnalyticsReport>(path).then(
+      (report) => { if (active) setResult({ key, report }); },
+      () => { if (active) setResult({ key, report: null }); },
+    );
     return () => { active = false; };
-    // A recarga é disparada pela mudança de espaço, dimensão, período ou nova leitura explícita.
-  }, [space?.id, layout.dimension, filters.createdFrom, filters.createdTo, loadedAt]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [path, attempt]);
+
+  // Só vale o resultado da combinação atual: troca de período, dimensão ou espaço nunca mostra dados antigos.
+  const requestKey = path === null ? null : `${path}#${attempt}`;
+  const current = result !== null && result.key === requestKey ? result : null;
+  const report = current?.report ?? null;
+  const failed = current !== null && current.report === null;
+
+  function retry() {
+    setInitFailed(false);
+    setResult(null);
+    setAttempt((n) => n + 1);
+  }
 
   function saveLayout(next: LawAnalyticsLayout) {
     setLayout(next);
-    lawSend('PUT', '/me/view-preferences/analytics', next).catch(() => setFailed(true));
+    setSaveFailed(false);
+    lawSend('PUT', '/me/view-preferences/analytics', next).catch(() => setSaveFailed(true));
   }
 
   function moveWidget(index: number, step: -1 | 1) {
@@ -121,12 +141,12 @@ function Analytics() {
     ? `${lawApiBaseUrl}/workspaces/${encodeURIComponent(space.id)}/analytics/report.csv?${query(layout.dimension, filters)}`
     : null), [space, layout.dimension, filters]);
 
-  if (failed && !report) {
+  if (initFailed) {
     return (
       <section className="route-state fs-card" role="alert">
         <h2>Não foi possível carregar a central analítica</h2>
         <p>Tente novamente em instantes. Se o problema continuar, a sessão pode ter expirado.</p>
-        <button type="button" className="fs-btn" onClick={() => { setFailed(false); setLoadedAt((n) => n + 1); }}>Tentar novamente</button>
+        <button type="button" className="fs-btn" onClick={retry}>Tentar novamente</button>
       </section>
     );
   }
@@ -185,10 +205,19 @@ function Analytics() {
             </div>
           )}
         </div>
-        {report && <span className="analytics__stamp">Atualizado em {new Date(report.generatedAt).toLocaleString('pt-BR', { timeZone: 'America/Bahia' })}</span>}
+        <div className="analytics__status">
+          {saveFailed && <span role="alert" className="analytics__note">Não foi possível salvar a exibição.</span>}
+          {report && <span className="analytics__stamp">Atualizado em {new Date(report.generatedAt).toLocaleString('pt-BR', { timeZone: 'America/Bahia' })}</span>}
+        </div>
       </div>
 
-      {!report ? <p role="status" className="route-state">Carregando indicadores…</p> : report.totals.total === 0 ? (
+      {failed ? (
+        <section className="route-state fs-card" role="alert">
+          <h2>Não foi possível atualizar esta consulta</h2>
+          <p>Os dados anteriores não são exibidos para o recorte selecionado.</p>
+          <button type="button" className="fs-btn" onClick={retry}>Tentar novamente</button>
+        </section>
+      ) : !report ? <p role="status" className="route-state">Carregando indicadores…</p> : report.totals.total === 0 ? (
         <EmptyState title="Nenhuma tarefa neste recorte">Ajuste o período ou as opções de exibição para ver outros dados.</EmptyState>
       ) : (
         <div className="analytics__grid">
@@ -254,7 +283,7 @@ function DataTable({ report }: { report: LawAnalyticsReport }) {
             <th scope="col">Tarefas</th>
             <th scope="col">Abertas</th>
             <th scope="col">Vencidas</th>
-            <th scope="col">Vencem em até {report.dueSoonDays} dias</th>
+            <th scope="col">Vencem hoje ou em até {report.dueSoonDays} dias</th>
           </tr>
         </thead>
         <tbody>
