@@ -2,12 +2,14 @@
 
 namespace Tests\Feature;
 
+use App\Mail\FokusLawSystemMail;
 use App\Models\User;
 use App\Services\LawAuthorizationService;
 use App\Services\PrefixedUlid;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
 
 class LawPermissionsTest extends TestCase
@@ -15,8 +17,11 @@ class LawPermissionsTest extends TestCase
     use RefreshDatabase;
 
     private User $admin;
+
     private string $companyId;
+
     private string $unitId;
+
     private array $roles;
 
     protected function setUp(): void
@@ -150,6 +155,58 @@ class LawPermissionsTest extends TestCase
         ]);
     }
 
+    public function test_batch_invitations_are_simulated_by_default_and_then_sent_row_by_row(): void
+    {
+        Mail::fake();
+        $session = ['active_company_id' => $this->companyId];
+        $assignment = [['unit_id' => $this->unitId, 'role_id' => $this->roles['operator']]];
+        $rows = [
+            ['name' => 'Servidora Um', 'cpf' => '39053344705', 'email' => 'um@example.test', 'law_assignments' => $assignment],
+            ['name' => 'Servidor Dois', 'cpf' => '01234567890', 'email' => 'dois@example.test', 'law_assignments' => $assignment],
+            ['name' => 'CPF inválido', 'cpf' => '12345678900', 'email' => 'tres@example.test', 'law_assignments' => $assignment],
+            ['name' => 'CPF repetido', 'cpf' => '39053344705', 'email' => 'quatro@example.test', 'law_assignments' => $assignment],
+        ];
+
+        $this->actingAs($this->admin)->withSession($session)->postJson('/api/portal/users/batch', ['rows' => $rows])
+            ->assertOk()
+            ->assertJsonPath('dry_run', true)
+            ->assertJsonPath('batch_id', null)
+            ->assertJsonPath('summary.erros', 2)
+            ->assertJsonPath('rows.0.status', 'validar_novo_convite')
+            ->assertJsonMissingPath('rows.0.cpf')
+            ->assertJsonMissing(['39053344705']);
+        $this->assertDatabaseMissing('users', ['email' => 'um@example.test']);
+        Mail::assertNothingSent();
+
+        $this->actingAs($this->admin)->withSession($session)->postJson('/api/portal/users/batch', ['rows' => $rows, 'dry_run' => false])
+            ->assertOk()
+            ->assertJsonPath('dry_run', false)
+            ->assertJsonPath('summary.convidados', 2)
+            ->assertJsonPath('summary.erros', 2)
+            ->assertJsonPath('rows.0.status', 'convidado')
+            ->assertJsonPath('rows.2.status', 'erro')
+            ->assertJsonPath('rows.3.status', 'erro');
+        $this->assertDatabaseHas('users', ['email' => 'um@example.test', 'status' => 'pendente']);
+        $this->assertDatabaseHas('users', ['email' => 'dois@example.test', 'status' => 'pendente']);
+        $this->assertDatabaseMissing('users', ['email' => 'tres@example.test']);
+        $this->assertDatabaseMissing('users', ['email' => 'quatro@example.test']);
+        $this->assertSame(2, DB::table('law_unit_memberships')->where('law_unit_id', $this->unitId)->where('status', 'pendente')->count());
+        Mail::assertSent(FokusLawSystemMail::class, 2);
+    }
+
+    public function test_batch_rejects_more_than_200_rows_and_requires_unit_permission(): void
+    {
+        $session = ['active_company_id' => $this->companyId];
+        $row = ['name' => 'Pessoa', 'cpf' => '39053344705', 'email' => 'x@example.test', 'law_assignments' => [['unit_id' => $this->unitId, 'role_id' => $this->roles['operator']]]];
+        $this->actingAs($this->admin)->withSession($session)->postJson('/api/portal/users/batch', ['rows' => array_fill(0, 201, $row)])
+            ->assertUnprocessable();
+
+        $viewer = $this->user('Visualizador', '01234567890', 'viewer-batch@example.test');
+        $this->membership($viewer, 'usuario');
+        $this->actingAs($viewer)->withSession($session)->postJson('/api/portal/users/batch', ['rows' => [$row]])
+            ->assertForbidden();
+    }
+
     public function test_transfer_acceptance_keeps_previous_admin_as_operator_when_requested(): void
     {
         $target = $this->user('Sucessor', '52998224725', 'successor@example.test');
@@ -247,6 +304,7 @@ class LawPermissionsTest extends TestCase
             'created_by' => $this->admin->id, 'updated_by' => $this->admin->id,
             'created_at' => now(), 'updated_at' => now(),
         ]);
+
         return $id;
     }
 
@@ -272,6 +330,7 @@ class LawPermissionsTest extends TestCase
                 'to_membership_id' => $targetMembership, 'keep_previous_access' => $keepAccess,
             ]), 'expires_at' => now()->addDay(), 'created_at' => now(), 'updated_at' => now(),
         ]);
+
         return $plain;
     }
 }
