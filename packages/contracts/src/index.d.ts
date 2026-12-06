@@ -532,6 +532,30 @@ export declare const lawTaskListPreferencesSchema: Record<string, unknown>;
 export declare function defaultLawTaskListPreferences(): LawTaskListPreferences;
 export declare function isLawTaskListPreferences(value: unknown): value is LawTaskListPreferences;
 
+export type LawCentralWidgetId = 'tasks' | 'signatures' | 'notifications' | 'expeditions';
+
+export interface LawCentralPlacement {
+  id: LawCentralWidgetId;
+  visible: boolean;
+  /** Grid units: column, row, width and height, inside a grid of LAW_CENTRAL_COLUMNS columns. */
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export interface LawCentralLayout {
+  version: 1;
+  widgets: readonly LawCentralPlacement[];
+}
+
+export declare const LAW_CENTRAL_WIDGET_IDS: readonly LawCentralWidgetId[];
+export declare const LAW_CENTRAL_COLUMNS: number;
+export declare const LAW_CENTRAL_LAYOUT_VERSION: 1;
+export declare const lawCentralLayoutSchema: Record<string, unknown>;
+export declare function defaultLawCentralLayout(): LawCentralLayout;
+export declare function isLawCentralLayout(value: unknown): value is LawCentralLayout;
+
 export declare const LAW_ORDERING_WEIGHT_MAX: number;
 export declare const lawTaskOrderingWeightsSchema: Record<string, unknown>;
 export declare function defaultLawTaskOrderingWeights(): LawTaskOrderingWeights;

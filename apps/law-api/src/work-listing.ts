@@ -5,6 +5,9 @@ import {
   isLawTaskListPreferences,
   lawExpeditionListQuerySchema,
   LAW_TASK_LIST_DEFAULT_PAGE_SIZE,
+  defaultLawCentralLayout,
+  isLawCentralLayout,
+  lawCentralLayoutSchema,
   lawTaskListPreferencesSchema,
   lawTaskListQuerySchema,
   type ExpeditionPriority,
@@ -13,6 +16,7 @@ import {
   type LawLegalPriorityCode,
   type LawTaskDueStatus,
   type LawTaskList,
+  type LawCentralLayout,
   type LawTaskListPreferences,
   type LawTaskListQuery,
   type LawUnitMember,
@@ -29,6 +33,7 @@ import { formatCnjNumber } from './processes.js';
 const TIME_ZONE = 'America/Bahia';
 const DAY_MS = 24 * 60 * 60 * 1000;
 const TASK_VIEW = 'tasks';
+const CENTRAL_VIEW = 'central';
 
 export class ListingWorkspaceNotFoundError extends Error {}
 export class InvalidViewPreferencesError extends Error {}
@@ -351,21 +356,40 @@ export class WorkListingService {
   }
 
   async readPreferences(session: LawSession): Promise<LawTaskListPreferences> {
-    const [rows] = await this.pool.execute<Array<RowDataPacket & { preferences: unknown }>>(`SELECT preferences
-      FROM law_user_view_preferences
-      WHERE issuer = ? AND subject = ? AND organization_id = ? AND unit_id = ? AND view_code = ?`,
-    [session.issuer, session.subject, session.tenant.organizationId, session.tenant.unitId, TASK_VIEW]);
-    const stored = typeof rows[0]?.preferences === 'string' ? JSON.parse(rows[0].preferences) : rows[0]?.preferences;
+    const stored = await this.readStored(session, TASK_VIEW);
     // A stored shape that no longer matches the available columns falls back to the defaults.
     return isLawTaskListPreferences(stored) ? stored : defaultLawTaskListPreferences();
   }
 
   async savePreferences(session: LawSession, preferences: LawTaskListPreferences): Promise<void> {
     if (!isLawTaskListPreferences(preferences)) throw new InvalidViewPreferencesError();
+    await this.writeStored(session, TASK_VIEW, preferences);
+  }
+
+  /** Widgets, positions and visibility of the central page. Only the layout is stored; access is checked by the route. */
+  async readCentralLayout(session: LawSession): Promise<LawCentralLayout> {
+    const stored = await this.readStored(session, CENTRAL_VIEW);
+    return isLawCentralLayout(stored) ? stored : defaultLawCentralLayout();
+  }
+
+  async saveCentralLayout(session: LawSession, layout: LawCentralLayout): Promise<void> {
+    if (!isLawCentralLayout(layout)) throw new InvalidViewPreferencesError();
+    await this.writeStored(session, CENTRAL_VIEW, layout);
+  }
+
+  private async readStored(session: LawSession, view: string): Promise<unknown> {
+    const [rows] = await this.pool.execute<Array<RowDataPacket & { preferences: unknown }>>(`SELECT preferences
+      FROM law_user_view_preferences
+      WHERE issuer = ? AND subject = ? AND organization_id = ? AND unit_id = ? AND view_code = ?`,
+    [session.issuer, session.subject, session.tenant.organizationId, session.tenant.unitId, view]);
+    return typeof rows[0]?.preferences === 'string' ? JSON.parse(rows[0].preferences) : rows[0]?.preferences;
+  }
+
+  private async writeStored(session: LawSession, view: string, value: unknown): Promise<void> {
     await this.pool.execute(`INSERT INTO law_user_view_preferences
       (issuer, subject, organization_id, unit_id, view_code, preferences) VALUES (?, ?, ?, ?, ?, ?)
       ON DUPLICATE KEY UPDATE preferences = VALUES(preferences)`,
-    [session.issuer, session.subject, session.tenant.organizationId, session.tenant.unitId, TASK_VIEW, JSON.stringify(preferences)]);
+    [session.issuer, session.subject, session.tenant.organizationId, session.tenant.unitId, view, JSON.stringify(value)]);
   }
 
   private async requireWorkspace(session: LawSession, spaceId: string): Promise<void> {
@@ -541,6 +565,25 @@ export function registerWorkListingRoutes(app: FastifyInstance, pool: Pool, serv
     if (!access) return reply;
     try {
       await service.savePreferences(access.session, request.body);
+      return reply.code(204).send();
+    } catch (error) {
+      if (error instanceof InvalidViewPreferencesError) return reply.code(422).send({ error: 'invalid_view_preferences' });
+      throw error;
+    }
+  });
+  app.get('/me/view-preferences/central', async (request, reply) => {
+    const access = await authorize(request, reply, 'work.read');
+    if (!access) return reply;
+    return reply.send(await service.readCentralLayout(access.session));
+  });
+
+  app.put<{ Body: LawCentralLayout }>('/me/view-preferences/central', {
+    schema: { body: lawCentralLayoutSchema },
+  }, async (request, reply) => {
+    const access = await authorize(request, reply, 'work.read');
+    if (!access) return reply;
+    try {
+      await service.saveCentralLayout(access.session, request.body);
       return reply.code(204).send();
     } catch (error) {
       if (error instanceof InvalidViewPreferencesError) return reply.code(422).send({ error: 'invalid_view_preferences' });

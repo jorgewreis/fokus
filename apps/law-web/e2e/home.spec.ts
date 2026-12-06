@@ -11,7 +11,7 @@ test('shows the unit, the user and the access of the real session', async ({ pag
   await expect(page.getByRole('group', { name: 'Sua sessão' })).toContainText('Chefia Sintética');
   await expect(page).toHaveURL(/\/tasks$/);
   await expect(page.getByRole('link', { name: 'Pessoas e permissões' })).toBeVisible();
-  await expect(page.getByRole('navigation', { name: 'Navegação principal' }).getByRole('link')).toHaveCount(2);
+  await expect(page.getByRole('navigation', { name: 'Navegação principal' }).getByRole('link')).toHaveCount(3);
 });
 
 test('names a user the Cloud has not named yet and explains a missing profile', async ({ page }) => {
