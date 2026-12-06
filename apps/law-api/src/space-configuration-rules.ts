@@ -1,0 +1,69 @@
+/** Regras puras da configuração de espaços (REI-516): nomes, códigos e campos personalizados. */
+
+export const STAGE_CATEGORIES = ['open', 'active'] as const;
+export type ConfigurableStageCategory = (typeof STAGE_CATEGORIES)[number];
+
+export const CUSTOM_FIELD_TYPES = ['text', 'integer', 'decimal', 'date', 'boolean', 'single_select', 'multi_select'] as const;
+export type ConfigurableFieldType = (typeof CUSTOM_FIELD_TYPES)[number];
+
+export interface FieldOptionInput { code: string; label: string }
+
+export class SpaceConfigurationInvalidError extends Error {}
+
+const CODE_PATTERN = /^[a-z][a-z0-9_]{1,79}$/;
+const MAX_OPTIONS = 50;
+
+export function requireCode(value: unknown, label: string): string {
+  if (typeof value !== 'string' || !CODE_PATTERN.test(value)) {
+    throw new SpaceConfigurationInvalidError(`${label} must start with a lowercase letter and use lowercase letters, digits or underscore (2 to 80 characters).`);
+  }
+  return value;
+}
+
+export function requireName(value: unknown, label: string, max = 120): string {
+  const name = typeof value === 'string' ? value.trim() : '';
+  if (name.length < 1 || name.length > max) throw new SpaceConfigurationInvalidError(`${label} must have 1 to ${max} characters.`);
+  return name;
+}
+
+export function requireStageCategory(value: unknown): ConfigurableStageCategory {
+  if (!STAGE_CATEGORIES.includes(value as ConfigurableStageCategory)) {
+    throw new SpaceConfigurationInvalidError('A new stage must be open or active; completion and cancellation are terminal stages.');
+  }
+  return value as ConfigurableStageCategory;
+}
+
+export function requireFieldType(value: unknown): ConfigurableFieldType {
+  if (!CUSTOM_FIELD_TYPES.includes(value as ConfigurableFieldType)) throw new SpaceConfigurationInvalidError('Unknown field type.');
+  return value as ConfigurableFieldType;
+}
+
+/** Só campos de escolha têm opções; cada opção tem código único e rótulo. */
+export function requireFieldOptions(fieldType: ConfigurableFieldType, options: unknown): FieldOptionInput[] {
+  const isChoice = fieldType === 'single_select' || fieldType === 'multi_select';
+  if (!isChoice) {
+    if (options !== undefined && options !== null && !(Array.isArray(options) && options.length === 0)) {
+      throw new SpaceConfigurationInvalidError('Only select fields take options.');
+    }
+    return [];
+  }
+  if (!Array.isArray(options) || options.length < 1 || options.length > MAX_OPTIONS) {
+    throw new SpaceConfigurationInvalidError(`A select field needs 1 to ${MAX_OPTIONS} options.`);
+  }
+  const codes = new Set<string>();
+  return options.map((option) => {
+    const code = requireCode((option as FieldOptionInput)?.code, 'Option code');
+    const label = requireName((option as FieldOptionInput)?.label, 'Option label', 80);
+    if (codes.has(code)) throw new SpaceConfigurationInvalidError('Option codes must be unique within a field.');
+    codes.add(code);
+    return { code, label };
+  });
+}
+
+/** Nomes de campos e tipos aceitam no máximo uma vez cada item da lista. */
+export function requireUniqueIds(ids: unknown): string[] {
+  if (!Array.isArray(ids) || ids.some((id) => typeof id !== 'string' || id.length === 0 || id.length > 64)) {
+    throw new SpaceConfigurationInvalidError('Item type identifiers are invalid.');
+  }
+  return [...new Set(ids as string[])];
+}
