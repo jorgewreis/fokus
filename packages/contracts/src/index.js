@@ -764,6 +764,52 @@ export const lawAllocationRequestSchema = {
   properties: { mode: { type: 'string', enum: ['rule', 'lottery', 'self_claim', 'open'] } },
 };
 
+// Central analítica: consultas agregadas por unidade. Nenhuma dimensão identifica pessoa.
+export const LAW_ANALYTICS_DIMENSIONS = ['stage', 'taskType', 'dueWindow'];
+export const LAW_ANALYTICS_WIDGETS = ['indicators', 'breakdown', 'table'];
+export const LAW_ANALYTICS_DEFAULT_LAYOUT = {
+  dimension: 'stage',
+  widgets: [
+    { id: 'indicators', visible: true },
+    { id: 'breakdown', visible: true },
+    { id: 'table', visible: true },
+  ],
+};
+
+export function isLawAnalyticsLayout(value) {
+  if (!value || typeof value !== 'object' || !LAW_ANALYTICS_DIMENSIONS.includes(value.dimension)) return false;
+  if (!Array.isArray(value.widgets) || value.widgets.length !== LAW_ANALYTICS_WIDGETS.length) return false;
+  const ids = new Set();
+  for (const widget of value.widgets) {
+    if (!widget || !LAW_ANALYTICS_WIDGETS.includes(widget.id) || typeof widget.visible !== 'boolean') return false;
+    ids.add(widget.id);
+  }
+  return ids.size === LAW_ANALYTICS_WIDGETS.length;
+}
+
+const analyticsDate = { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$', maxLength: 10 };
+export const analyticsReportQuerySchema = {
+  type: 'object', additionalProperties: false,
+  properties: {
+    dimension: { type: 'string', enum: LAW_ANALYTICS_DIMENSIONS },
+    createdFrom: analyticsDate,
+    createdTo: analyticsDate,
+  },
+};
+export const analyticsLayoutSchema = {
+  type: 'object', additionalProperties: false, required: ['dimension', 'widgets'],
+  properties: {
+    dimension: { type: 'string', enum: LAW_ANALYTICS_DIMENSIONS },
+    widgets: {
+      type: 'array', maxItems: LAW_ANALYTICS_WIDGETS.length,
+      items: {
+        type: 'object', additionalProperties: false, required: ['id', 'visible'],
+        properties: { id: { type: 'string', enum: LAW_ANALYTICS_WIDGETS }, visible: { type: 'boolean' } },
+      },
+    },
+  },
+};
+
 /** Operações gerenciais de cumprimento de uma expedição (REI-520); não representam documento processual. */
 export const LAW_COMPLIANCE_EVENT_KINDS = Object.freeze(['attempt', 'return', 'partial', 'complied', 'not_complied']);
 export const LAW_RECIPIENT_STATUSES = Object.freeze(['pending', 'attempted', 'returned', 'partial', 'complied', 'not_complied']);

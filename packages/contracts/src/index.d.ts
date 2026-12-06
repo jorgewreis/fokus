@@ -749,6 +749,36 @@ export declare const lawCancellationSchema: Readonly<Record<string, unknown>>;
 export declare const lawWorkTaskUpdateSchema: Readonly<Record<string, unknown>>;
 export declare const lawExpeditionUpdateSchema: Readonly<Record<string, unknown>>;
 
+export type LawAnalyticsDimension = 'stage' | 'taskType' | 'dueWindow';
+export type LawAnalyticsWidgetId = 'indicators' | 'breakdown' | 'table';
+export declare const LAW_ANALYTICS_DIMENSIONS: readonly LawAnalyticsDimension[];
+export declare const LAW_ANALYTICS_WIDGETS: readonly LawAnalyticsWidgetId[];
+export interface LawAnalyticsLayout {
+  dimension: LawAnalyticsDimension;
+  widgets: { id: LawAnalyticsWidgetId; visible: boolean }[];
+}
+export declare const LAW_ANALYTICS_DEFAULT_LAYOUT: LawAnalyticsLayout;
+export declare function isLawAnalyticsLayout(value: unknown): value is LawAnalyticsLayout;
+export declare const analyticsReportQuerySchema: Readonly<Record<string, unknown>>;
+export declare const analyticsLayoutSchema: Readonly<Record<string, unknown>>;
+export interface LawAnalyticsCounts { total: number; open: number; overdue: number; dueSoon: number }
+export interface LawAnalyticsGroup {
+  key: string;
+  label: string;
+  /** Grupos com menos de `minimumGroupSize` tarefas não revelam contagens. */
+  suppressed: boolean;
+  counts: LawAnalyticsCounts | null;
+}
+export interface LawAnalyticsReport {
+  dimension: LawAnalyticsDimension | null;
+  period: { createdFrom: string | null; createdTo: string | null };
+  generatedAt: string;
+  dueSoonDays: number;
+  minimumGroupSize: number;
+  /** Nulo quando um grupo foi suprimido, para não permitir deduzir suas contagens. */
+  totals: LawAnalyticsCounts | null;
+  groups: LawAnalyticsGroup[];
+}
 /** REI-520: registros gerenciais de cumprimento por destinatário. */
 export type LawComplianceEventKind = 'attempt' | 'return' | 'partial' | 'complied' | 'not_complied';
 export type LawRecipientStatus = 'pending' | 'attempted' | 'returned' | 'partial' | 'complied' | 'not_complied';
