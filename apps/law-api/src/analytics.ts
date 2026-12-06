@@ -15,7 +15,7 @@ import {
 } from '@fokus/contracts';
 import type { LawSession } from '@fokus/auth';
 import { hasLawPermission, processVisibilitySql, type LawPermission, type LawRole } from './authorization.js';
-import { localDayBounds } from './work-listing.js';
+import { localDayBounds, namedDayBounds } from './work-listing.js';
 
 /** Grupos menores que este número de tarefas não expõem contagens, para evitar inferência sobre poucos casos. */
 export const ANALYTICS_MINIMUM_GROUP_SIZE = 3;
@@ -150,8 +150,9 @@ export class AnalyticsService {
       ...key.values, ...label.values,
       session.tenant.organizationId, session.tenant.unitId, spaceId, ...visibility.values,
     ];
-    if (filter.createdFrom) { where.push('wi.created_at >= ?'); innerValues.push(filter.createdFrom); }
-    if (filter.createdTo) { where.push('wi.created_at < DATE_ADD(?, INTERVAL 1 DAY)'); innerValues.push(filter.createdTo); }
+    // Datas de criação usam o dia de Bahia, como os filtros da lista de tarefas, e não a sessão do banco.
+    if (filter.createdFrom) { where.push('wi.created_at >= ?'); innerValues.push(namedDayBounds(filter.createdFrom).start); }
+    if (filter.createdTo) { where.push('wi.created_at < ?'); innerValues.push(namedDayBounds(filter.createdTo).end); }
 
     const [rows] = await this.pool.execute<GroupRow[]>(`SELECT x.groupKey, MAX(x.groupLabel) AS groupLabel,
         COUNT(*) AS total,
