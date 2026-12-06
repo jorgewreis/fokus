@@ -113,6 +113,10 @@ export const lawStandaloneTaskRegistrationSchema = {
     dueInDays: { type: 'integer', minimum: 0, maximum: 3650 },
     stage: { type: 'string', minLength: 1, maxLength: 80 },
     taskTypeId: { type: 'string', minLength: 1, maxLength: 64 },
+    customFieldValues: { type: 'array', maxItems: 50, items: {
+      type: 'object', additionalProperties: false, required: ['fieldId', 'value'],
+      properties: { fieldId: { type: 'string', minLength: 1, maxLength: 64 }, value: {} },
+    } },
   },
 };
 
@@ -166,12 +170,29 @@ export const lawProcessSchema = {
   },
 };
 
+/** Campo personalizado ativo vinculado a um tipo de tarefa, como o cadastro de itens o usa (REI-566). */
+export const lawTaskCustomFieldSchema = {
+  type: 'object', additionalProperties: false, required: ['id', 'code', 'name', 'fieldType', 'isRequired', 'options'],
+  properties: {
+    id: { type: 'string', minLength: 1, maxLength: 64 },
+    code: { type: 'string', minLength: 1, maxLength: 80 },
+    name: { type: 'string', minLength: 1, maxLength: 120 },
+    fieldType: { type: 'string', enum: WORK_ITEM_FIELD_TYPES },
+    isRequired: { type: 'boolean' },
+    options: { type: 'array', items: {
+      type: 'object', additionalProperties: false, required: ['code', 'label'],
+      properties: { code: { type: 'string', minLength: 1, maxLength: 80 }, label: { type: 'string', minLength: 1, maxLength: 80 } },
+    } },
+  },
+};
+
 export const lawTaskTypeSchema = {
   type: 'object',
   additionalProperties: false,
   required: ['organizationId', 'unitId', 'spaceId', 'id', 'code', 'name', 'workflowId', 'defaultAssignmentMode',
     'defaultAssigneeSubject'],
   properties: {
+    customFields: { type: 'array', items: lawTaskCustomFieldSchema },
     organizationId: { type: 'string', minLength: 1, maxLength: 64 },
     unitId: { type: 'string', minLength: 1, maxLength: 64 },
     spaceId: { type: 'string', minLength: 1, maxLength: 64 },
@@ -350,7 +371,7 @@ export const isLawWorkItem = (value) => {
 };
 
 export const isLawTaskWorkItem = (value) => isLawWorkItem(value)
-  && value.typeCode === 'task' && value.assignee !== null && value.dueAt !== null;
+  && !['expedition', 'determination'].includes(value.typeCode) && value.assignee !== null && value.dueAt !== null;
 
 export const isWorkItemCustomFieldValue = (value) => {
   if (!isRecord(value) || !nonEmptyString(value.fieldId, 64)

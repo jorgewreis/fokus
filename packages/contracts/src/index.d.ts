@@ -71,7 +71,10 @@ export interface LawStandaloneTaskRegistration {
   dueInDays?: number;
   /** Initial stage; pending when absent. A finished stage is refused. */
   stage?: string;
+  /** Any active type that is not an expedition or determination; the task type when absent. */
   taskTypeId?: string;
+  /** Values of the custom fields linked to the chosen type. Required fields must be present. */
+  customFieldValues?: { fieldId: string; value: unknown }[];
 }
 
 export type LawLegalPriorityCode =
@@ -115,6 +118,17 @@ export interface LawTaskType {
   defaultAssignmentMode: TaskAssignmentMode;
   /** Used by the rule allocation mode. Null when none is defined or the person is no longer active. */
   defaultAssigneeSubject: string | null;
+  /** Active custom fields linked to this type, in the order of their codes. */
+  customFields?: readonly LawTaskCustomField[];
+}
+
+export interface LawTaskCustomField {
+  id: string;
+  code: string;
+  name: string;
+  fieldType: LawWorkItemCustomFieldValue['fieldType'];
+  isRequired: boolean;
+  options: readonly { code: string; label: string }[];
 }
 
 export interface InitialTaskCatalogPreset {

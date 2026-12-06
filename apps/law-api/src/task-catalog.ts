@@ -5,6 +5,7 @@ import {
   initialTaskCatalogPreset,
   lawTaskCatalogSchema,
   lawTaskTypeDefaultAssigneeSchema,
+  type LawTaskCustomField,
   type LawTaskType,
 } from '@fokus/contracts';
 import type { LawSession } from '@fokus/auth';
@@ -148,14 +149,33 @@ export class TaskCatalogService {
         ) THEN t.default_assignee_subject END AS defaultAssigneeSubject
       FROM law_work_item_types AS t
       WHERE t.organization_id = ? AND t.unit_id = ? AND t.space_id = ?
-        AND t.code = 'task' AND t.status = 'active'
+        AND t.code NOT IN ('expedition', 'determination') AND t.status = 'active'
       ORDER BY t.code
+    `, [session.tenant.organizationId, session.tenant.unitId, spaceId]);
+    const [fieldRows] = await this.pool.execute<Array<RowDataPacket & {
+      itemTypeId: string; id: string; code: string; name: string; fieldType: string; isRequired: number;
+      definitionJson: string | { options?: Array<{ code: string; label: string }> } | null;
+    }>>(`
+      SELECT link.item_type_id AS itemTypeId, def.field_id AS id, def.code, def.name, def.field_type AS fieldType,
+        def.is_required AS isRequired, def.definition_json AS definitionJson
+      FROM law_custom_field_item_types AS link
+      JOIN law_custom_field_definitions AS def ON def.organization_id = link.organization_id AND def.unit_id = link.unit_id
+        AND def.space_id = link.space_id AND def.field_id = link.field_id
+      WHERE link.organization_id = ? AND link.unit_id = ? AND link.space_id = ? AND def.status = 'active'
+      ORDER BY def.code
     `, [session.tenant.organizationId, session.tenant.unitId, spaceId]);
     const taskTypes = types.map((type) => ({
       organizationId: session.tenant.organizationId,
       unitId: session.tenant.unitId,
       spaceId,
       ...type,
+      customFields: fieldRows.filter((field) => field.itemTypeId === type.id).map((field) => {
+        const json = typeof field.definitionJson === 'string' ? JSON.parse(field.definitionJson) : (field.definitionJson ?? {});
+        return {
+          id: field.id, code: field.code, name: field.name, fieldType: field.fieldType as LawTaskCustomField['fieldType'],
+          isRequired: Boolean(field.isRequired), options: json.options ?? [],
+        };
+      }),
     }));
     const firstType = types[0];
     if (!firstType) return { workflow: null, taskTypes };
