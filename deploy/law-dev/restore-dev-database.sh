@@ -13,7 +13,6 @@
 #     o resultado. Não apaga o banco de ensaio: isso é decisão de quem testa.
 set -euo pipefail
 
-BASE="${LAW_DEV_BASE:-/home/law-fokus/law-modulo}"
 ADMIN_CNF="${ADMIN_CNF:-/root/.fokus-restore-admin.cnf}"
 dump="${1:-}"
 target="${2:-}"
