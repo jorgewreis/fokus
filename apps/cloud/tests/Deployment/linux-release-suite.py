@@ -17,10 +17,10 @@ from linux_release_common import ROOT, REPORT, guard, environment, php, run, ada
 # marketing copy case adds 36, and the www sitemap gained one URL (5 assertions).
 # REI-180 adds the subscription-viewer authorization case (436 tests).
 # REI-505 adds five OIDC protocol tests. The full SQLite suite now measures
-# 452 unique tests and 3638 assertions; keep the release composition strict.
+# 453 unique tests and 3638 assertions; keep the release composition strict.
 # The OIDC authorization pages' form-action policy test adds 1 test and 5 assertions.
 # The Cloud recovery of the second factor adds 6 tests and 26 assertions.
-EXPECTED_TESTS = 452
+EXPECTED_TESTS = 453
 MINIMUM_ASSERTIONS = 3638
 MAIN_IDENTITY_TESTS = {'Tests\\Unit\\Deployment\\ReleaseIdentityTest::test_valid_snapshot_is_accepted': 1, 'Tests\\Unit\\Deployment\\ReleaseIdentityTest::test_missing_identity_is_rejected': 1, 'Tests\\Unit\\Deployment\\ReleaseIdentityTest::test_invalid_release_is_rejected_without_echoing_input': 1, 'Tests\\Unit\\Deployment\\ReleaseIdentityTest::test_stale_captured_manifest_is_rejected': 1, 'Tests\\Unit\\Deployment\\ReleaseIdentityTest::test_in_place_code_change_is_rejected': 1, 'Tests\\Unit\\Deployment\\ReleaseIdentityTest::test_added_code_is_rejected': 1, 'Tests\\Unit\\Deployment\\ReleaseIdentityTest::test_asset_storage_link_does_not_change_runtime_identity': 1, 'Tests\\Feature\\Deployment\\DeploymentIdentityTest::test_unsealed_checkout_fails_closed_without_debug_details': 4, 'Tests\\Feature\\Deployment\\DeploymentIdentityTest::test_invalid_or_missing_nonce_is_not_reflected': 11, 'Tests\\Feature\\Deployment\\DeploymentIdentityTest::test_existing_health_endpoint_is_preserved': 1, 'Tests\\Feature\\MfaRecoveryTest::test_user_requests_recovery_with_password_and_deadline_is_seven_days': 1, 'Tests\\Feature\\MfaRecoveryTest::test_recovery_request_rejects_wrong_password': 1, 'Tests\\Feature\\MfaRecoveryTest::test_company_admin_approval_revokes_totp_and_unused_codes': 1, 'Tests\\Feature\\MfaRecoveryTest::test_non_admin_member_cannot_approve': 1, 'Tests\\Feature\\MfaRecoveryTest::test_admin_cannot_approve_own_request': 1, 'Tests\\Feature\\MfaRecoveryTest::test_expired_request_cannot_be_approved': 1, 'Tests\\Feature\\MfaRecoveryTest::test_approval_is_cancelled_when_requester_lost_membership_in_the_company': 1, 'Tests\\Feature\\MfaRecoveryTest::test_support_session_cannot_approve_recovery_on_behalf_of_the_company': 1, 'Tests\\Feature\\MfaRecoveryPlatformTest::test_platform_admin_approves_recovery_with_own_identity': 1}
 
