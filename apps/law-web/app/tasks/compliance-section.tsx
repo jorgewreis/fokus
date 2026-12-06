@@ -84,7 +84,7 @@ export function CompliancePanel({ path, canChange }: { path: string; canChange: 
   return (
     <section aria-label="Cumprimento da expedição" className="panel-history compliance">
       <h3>Cumprimento</h3>
-      {failed && <p className="panel-error" role="alert">{failed}</p>}
+      {failed && <p className="panel-note">Cumprimento indisponível no momento.</p>}
       {!failed && !data && <p className="panel-note" role="status">Carregando cumprimento…</p>}
       {data && (
         <>
