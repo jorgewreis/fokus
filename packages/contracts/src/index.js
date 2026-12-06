@@ -660,6 +660,64 @@ export function isLawTaskListPreferences(value) {
   return ids.size === LAW_TASK_LIST_COLUMNS.length;
 }
 
+/** Widgets of the central page. Their order here is the order of the Display menu. */
+export const LAW_CENTRAL_WIDGET_IDS = ['tasks', 'signatures', 'notifications', 'expeditions'];
+export const LAW_CENTRAL_COLUMNS = 12;
+export const LAW_CENTRAL_LAYOUT_VERSION = 1;
+
+const CENTRAL_DEFAULT_PLACEMENT = {
+  tasks: { x: 0, y: 0, w: 6, h: 4 },
+  signatures: { x: 6, y: 0, w: 6, h: 4 },
+  notifications: { x: 0, y: 4, w: 6, h: 4 },
+  expeditions: { x: 6, y: 4, w: 6, h: 4 },
+};
+
+const centralPlacementSchema = {
+  type: 'object', additionalProperties: false, required: ['id', 'visible', 'x', 'y', 'w', 'h'],
+  properties: {
+    id: { type: 'string', enum: LAW_CENTRAL_WIDGET_IDS },
+    visible: { type: 'boolean' },
+    x: { type: 'integer', minimum: 0, maximum: LAW_CENTRAL_COLUMNS - 2 },
+    y: { type: 'integer', minimum: 0, maximum: 10000 },
+    w: { type: 'integer', minimum: 2, maximum: LAW_CENTRAL_COLUMNS },
+    h: { type: 'integer', minimum: 2, maximum: 40 },
+  },
+};
+
+export const lawCentralLayoutSchema = {
+  type: 'object', additionalProperties: false, required: ['version', 'widgets'],
+  properties: {
+    version: { type: 'integer', enum: [LAW_CENTRAL_LAYOUT_VERSION] },
+    widgets: {
+      type: 'array', minItems: LAW_CENTRAL_WIDGET_IDS.length, maxItems: LAW_CENTRAL_WIDGET_IDS.length,
+      items: centralPlacementSchema,
+    },
+  },
+};
+
+export const defaultLawCentralLayout = () => ({
+  version: LAW_CENTRAL_LAYOUT_VERSION,
+  widgets: LAW_CENTRAL_WIDGET_IDS.map((id) => ({ id, visible: true, ...CENTRAL_DEFAULT_PLACEMENT[id] })),
+});
+
+/** Every widget exactly once, each inside the grid, and at least one widget visible. */
+export function isLawCentralLayout(value) {
+  if (!value || typeof value !== 'object' || value.version !== LAW_CENTRAL_LAYOUT_VERSION) return false;
+  if (!Array.isArray(value.widgets) || value.widgets.length !== LAW_CENTRAL_WIDGET_IDS.length) return false;
+  const ids = new Set();
+  let anyVisible = false;
+  for (const widget of value.widgets) {
+    if (!widget || typeof widget !== 'object' || !LAW_CENTRAL_WIDGET_IDS.includes(widget.id) || typeof widget.visible !== 'boolean') return false;
+    const { x, y, w, h } = widget;
+    if (![x, y, w, h].every(Number.isInteger)) return false;
+    if (x < 0 || x > LAW_CENTRAL_COLUMNS - 2 || y < 0 || y > 10000) return false;
+    if (w < 2 || w > LAW_CENTRAL_COLUMNS || x + w > LAW_CENTRAL_COLUMNS || h < 2 || h > 40) return false;
+    ids.add(widget.id);
+    anyVisible ||= widget.visible;
+  }
+  return ids.size === LAW_CENTRAL_WIDGET_IDS.length && anyVisible;
+}
+
 export const LAW_ORDERING_WEIGHT_MAX = 10000;
 
 const weightSchema = { type: 'integer', minimum: 0, maximum: LAW_ORDERING_WEIGHT_MAX };

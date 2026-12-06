@@ -18,6 +18,7 @@ import { LawSessionContext, type LawSessionContextValue } from './session-contex
 const SIGNED_OUT_PATH = '/signed-out';
 
 const navigation: readonly { href: string; label: string; mark: string; permission?: string }[] = [
+  { href: '/central', label: 'Central', mark: 'C', permission: 'work.read' },
   { href: '/tasks', label: 'Gestão de Expedições', mark: 'G', permission: 'work.read' },
   { href: '/analytics', label: 'Central analítica', mark: 'C', permission: 'work.read' },
   { href: '/templates', label: 'Modelos de expedição', mark: 'M', permission: 'work.catalog.manage' },
