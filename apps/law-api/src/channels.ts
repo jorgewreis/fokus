@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import nodemailer from 'nodemailer';
 
 // REI-539. Adaptadores de envio. Nenhum adaptador grava texto em disco; o conteúdo segue só para o provedor.
 
@@ -92,6 +93,18 @@ export function createEmailAdapter(transport: (message: { to: string; subject: s
   };
 }
 
+/** SMTP: servidor, porta, usuário e remetente vêm do ambiente; a senha só do ambiente, nunca do repositório. */
+export function createSmtpTransport(options: { host: string; port: number; user?: string; password?: string }) {
+  const transport = nodemailer.createTransport({
+    host: options.host, port: options.port, secure: options.port === 465,
+    auth: options.user ? { user: options.user, pass: options.password ?? '' } : undefined,
+  });
+  return async (message: { to: string; subject: string; text: string; from: string }) => {
+    const info = await transport.sendMail(message);
+    return { messageId: info.messageId ?? null };
+  };
+}
+
 export type MessagingMode = 'off' | 'simulated' | 'live';
 export type MessagingConfig = { mode: MessagingMode; adapters: Partial<Record<MessageChannel, ChannelAdapter>>; blockedReason: string | null };
 
@@ -111,6 +124,12 @@ export function readMessagingConfig(env: NodeJS.ProcessEnv, fetchImpl?: Fetch): 
     return { mode: 'off', adapters: {}, blockedReason: 'court_authorization_unconfirmed' };
   }
   const adapters: Partial<Record<MessageChannel, ChannelAdapter>> = {};
+  if (env.SMTP_HOST && env.SMTP_FROM) {
+    const send = createSmtpTransport({ host: env.SMTP_HOST, port: Number(env.SMTP_PORT ?? 465),
+      user: env.SMTP_USER, password: env.SMTP_PASSWORD });
+    const from = env.SMTP_FROM;
+    adapters.email = createEmailAdapter((message) => send({ ...message, from }));
+  }
   if (env.TELEGRAM_BOT_TOKEN) adapters.telegram = createTelegramAdapter(env.TELEGRAM_BOT_TOKEN, fetchImpl);
   if (env.WHATSAPP_PHONE_NUMBER_ID && env.WHATSAPP_ACCESS_TOKEN) {
     adapters.whatsapp = createWhatsAppAdapter({
