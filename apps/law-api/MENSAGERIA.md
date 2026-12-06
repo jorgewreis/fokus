@@ -17,6 +17,7 @@ O envio é desligado por padrão. Nenhuma variável abaixo vai ao repositório: 
 | `SMTP_USER` | conta de envio | opcional, se o servidor exigir autenticação |
 | `SMTP_PASSWORD` | senha ou token | somente no ambiente |
 | `SMTP_FROM` | `Fokus Law <conta@dominio>` | obrigatória para ativar o e-mail |
+| `SMTP_REPLY_TO` | `suporte@dominio` | opcional; endereço para respostas quando o remetente é de não-resposta |
 
 ## Telegram e WhatsApp
 
