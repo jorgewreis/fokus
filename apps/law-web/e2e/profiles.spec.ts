@@ -8,7 +8,7 @@ const server = ['work.read', 'work.create', 'work.update', 'process.read', 'proc
 const lead = [...server, 'work.assign', 'work.confirm_assignment', 'work.catalog.manage', 'profiles.read', 'substitutes.manage', 'audit.read'];
 const judge = [...lead, 'process.inclusions.manage'];
 const administrator = [...lead, 'profiles.manage', 'unit.policies.manage'];
-const leadAreas = ['Central', 'Gestão de Expedições', 'Modelos de expedição', 'Regras de alocação', 'Pessoas e permissões', 'Auditoria'];
+const leadAreas = ['Central', 'Gestão de Expedições', 'Modelos de expedição', 'Regras de alocação', 'Hierarquia de tipos', 'Pessoas e permissões', 'Auditoria'];
 
 const profiles = [
   { role: 'judge', permissions: judge, areas: leadAreas, manual: true },
