@@ -5,9 +5,10 @@ import type { LawHierarchyRule, LawHierarchyRuleChange, LawWorkSpaceSummary } fr
 import { EmptyState, PageShell } from '@fokus/ui';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
+import { WorkspaceSelect } from '../tasks/task-workspace';
 import { useLawSession } from '../session-context';
 
-type Data = { space: LawWorkSpaceSummary; rules: LawHierarchyRule[] };
+type Data = { spaces: LawWorkSpaceSummary[]; rules: LawHierarchyRule[]; space: LawWorkSpaceSummary };
 
 type Draft = { rule: LawHierarchyRule; minChildren: string; maxChildren: string };
 
@@ -36,11 +37,12 @@ function parseLimits(draft: Draft): LawHierarchyRuleChange | string {
   return { minChildren, maxChildren };
 }
 
-async function load(): Promise<Data | null> {
-  const space = (await lawGet<LawWorkSpaceSummary[]>('/workspaces'))[0];
-  if (!space) return null;
-  const rules = await lawGet<LawHierarchyRule[]>(`/workspaces/${encodeURIComponent(space.id)}/hierarchy-rules`);
-  return { space, rules };
+async function loadSpaces(): Promise<LawWorkSpaceSummary[]> {
+  return lawGet<LawWorkSpaceSummary[]>('/workspaces');
+}
+
+async function loadRules(space: LawWorkSpaceSummary): Promise<LawHierarchyRule[]> {
+  return lawGet<LawHierarchyRule[]>(`/workspaces/${encodeURIComponent(space.id)}/hierarchy-rules`);
 }
 
 export function HierarchyWorkspace() {
@@ -63,15 +65,16 @@ export function HierarchyWorkspace() {
 }
 
 function Hierarchy() {
-  const [data, setData] = useState<Data | null | undefined>(undefined);
+  const [spaces, setSpaces] = useState<LawWorkSpaceSummary[] | null | undefined>(undefined);
+  const [chosen, setChosen] = useState('');
   const [failed, setFailed] = useState(false);
   const [version, setVersion] = useState(0);
   const reload = useCallback(() => setVersion((current) => current + 1), []);
 
   useEffect(() => {
     let active = true;
-    load().then(
-      (result) => { if (active) { setData(result); setFailed(false); } },
+    loadSpaces().then(
+      (result) => { if (active) { setSpaces(result); setFailed(false); } },
       () => { if (active) setFailed(true); },
     );
     return () => { active = false; };
@@ -85,9 +88,43 @@ function Hierarchy() {
       </section>
     );
   }
-  if (data === undefined) return <section className="route-state fs-card" role="status"><h2>Carregando hierarquia…</h2></section>;
-  if (data === null) return <EmptyState title="Nenhum espaço de trabalho ativo"><p>A unidade ainda não tem um espaço de Gestão de Expedições ativo.</p></EmptyState>;
-  return <RuleList data={data} onChanged={reload} />;
+  if (spaces === undefined) return <section className="route-state fs-card" role="status"><h2>Carregando hierarquia…</h2></section>;
+  const space = spaces?.find((item) => item.id === chosen) ?? spaces?.[0];
+  if (!spaces?.length || !space) return <EmptyState title="Nenhum espaço de trabalho ativo"><p>A unidade ainda não tem um espaço de Gestão de Expedições ativo.</p></EmptyState>;
+  return (
+    <>
+      {spaces.length > 1 && <WorkspaceSelect spaces={spaces} value={space.id} onChange={setChosen} />}
+      <SpaceRules key={space.id} space={space} spaces={spaces} />
+    </>
+  );
+}
+
+/** Lê e altera as regras de um espaço. Cada espaço tem a própria hierarquia (REI-541). */
+function SpaceRules({ space, spaces }: { space: LawWorkSpaceSummary; spaces: LawWorkSpaceSummary[] }) {
+  const [rules, setRules] = useState<LawHierarchyRule[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [version, setVersion] = useState(0);
+  const reload = useCallback(() => setVersion((current) => current + 1), []);
+
+  useEffect(() => {
+    let active = true;
+    loadRules(space).then(
+      (result) => { if (active) { setRules(result); setFailed(false); } },
+      () => { if (active) setFailed(true); },
+    );
+    return () => { active = false; };
+  }, [space, version]);
+
+  if (failed) {
+    return (
+      <section className="route-state fs-card" role="alert">
+        <h2>Não foi possível carregar a hierarquia</h2>
+        <Button onClick={reload}>Tentar novamente</Button>
+      </section>
+    );
+  }
+  if (rules === null) return <section className="route-state fs-card" role="status"><h2>Carregando hierarquia…</h2></section>;
+  return <RuleList data={{ spaces, space, rules }} onChanged={reload} />;
 }
 
 function RuleList({ data, onChanged }: { data: Data; onChanged: () => void }) {

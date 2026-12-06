@@ -70,6 +70,22 @@ export function TaskWorkspace() {
   );
 }
 
+/** Seletor de espaço de trabalho, usado quando a unidade tem mais de um espaço ativo (REI-541). */
+export function WorkspaceSelect({ spaces, value, disabled, onChange }: {
+  spaces: readonly LawWorkSpaceSummary[];
+  value: string;
+  disabled?: boolean;
+  onChange: (spaceId: string) => void;
+}) {
+  return (
+    <label className="tasks-space">Espaço de trabalho
+      <select value={value} disabled={disabled} onChange={(event) => onChange(event.target.value)}>
+        {spaces.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+      </select>
+    </label>
+  );
+}
+
 function Workspaces({ allowed }: { allowed: Allowed }) {
   const [spaces, setSpaces] = useState<LawWorkSpaceSummary[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -98,13 +114,7 @@ function Workspaces({ allowed }: { allowed: Allowed }) {
   if (!space) return <EmptyState title="Nenhum espaço de trabalho ativo"><p>A unidade ainda não tem um espaço de Gestão de Expedições ativo.</p></EmptyState>;
   return (
     <>
-      {spaces.length > 1 && (
-        <label className="tasks-space">Espaço de trabalho
-          <select value={space.id} disabled={running} onChange={(event) => setChosen(event.target.value)}>
-            {spaces.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-          </select>
-        </label>
-      )}
+      {spaces.length > 1 && <WorkspaceSelect spaces={spaces} value={space.id} disabled={running} onChange={setChosen} />}
       <TaskList key={space.id} spaceId={space.id} allowed={allowed} running={running} onRunningChange={setRunning} />
     </>
   );

@@ -72,3 +72,30 @@ test('rejects a minimum above the maximum before calling the API', async ({ page
   await expect(page.locator('p.tasks-alert')).toContainText('O mínimo não pode ser maior que o máximo.');
   expect(calls.some((call) => call.key.startsWith('PATCH /workspaces/space/hierarchy-rules'))).toBe(false);
 });
+
+test('lists the hierarchy of the workspace chosen and saves in that workspace', async ({ page }) => {
+  const second = { id: 'space-2', code: 'gestao-expedicoes-2', name: 'Gestão de Expedições Anexa' };
+  const otherRule = { ...rule, id: 'rule-2', parentTypeName: 'Diligência', childTypeName: 'Tarefa', minChildren: 2, maxChildren: 3 };
+  const calls = await mockApi(page, {
+    ...manager,
+    'GET /workspaces': { status: 200, body: [{ id: 'space', code: 'gestao-expedicoes', name: 'Gestão de Expedições' }, second] },
+    'GET /workspaces/space-2/hierarchy-rules': { status: 200, body: [otherRule] },
+    'PATCH /workspaces/space-2/hierarchy-rules/rule-2': { status: 204 },
+  });
+  await page.goto('/hierarchy');
+
+  await expect(page.getByRole('cell', { name: 'Expedição', exact: true })).toBeVisible();
+  await page.getByLabel('Espaço de trabalho').selectOption('space-2');
+  await expect(page.getByRole('cell', { name: 'Diligência', exact: true })).toBeVisible();
+  await expect(page.getByRole('cell', { name: 'Expedição', exact: true })).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Editar limites: Diligência contém Tarefa' }).click();
+  const form = page.getByRole('form', { name: 'Editar limites de Diligência para Tarefa' });
+  await form.getByLabel('Máximo de tarefa').fill('4');
+  await form.getByRole('button', { name: 'Salvar limites' }).click();
+
+  await expect(page.getByRole('form', { name: 'Editar limites de Diligência para Tarefa' })).toHaveCount(0);
+  expect(calls.find((call) => call.key === 'PATCH /workspaces/space-2/hierarchy-rules/rule-2')).toMatchObject({
+    body: { minChildren: 2, maxChildren: 4 },
+  });
+});
