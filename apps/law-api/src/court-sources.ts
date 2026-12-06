@@ -4,7 +4,8 @@ import type { CourtSource } from './court-consultations.js';
 /** Injectable transport, so tests never reach a real base. */
 export type CourtFetch = (url: string, init: RequestInit) => Promise<Response>;
 
-export type DatajudOptions = { endpoint: string; apiKey: string; fetch?: CourtFetch };
+/** `authorization` is the full header value, as the CNJ credential defines it (for example `Basic <base64>`). */
+export type DatajudOptions = { endpoint: string; authorization: string; fetch?: CourtFetch };
 export type DjenOptions = { endpoint: string; fetch?: CourtFetch };
 
 const isoDay = (value: unknown): string | null => {
@@ -32,7 +33,7 @@ export function datajudSource(options: DatajudOptions): CourtSource {
     async consult(cnjDigits, signal) {
       const response = await transport(options.endpoint, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `APIKey ${options.apiKey}` },
+        headers: { 'Content-Type': 'application/json', Authorization: options.authorization },
         body: JSON.stringify({ query: { match: { numeroProcesso: cnjDigits } }, size: 1 }),
         signal,
       });
@@ -76,12 +77,12 @@ export function djenSource(options: DjenOptions): CourtSource {
 
 /**
  * Sources are registered only when their address and, for DataJud, its key are configured.
- * Nothing is committed here: the endpoints and the key are set in the environment of each deploy.
+ * Nothing is committed here: the endpoints and the credential are set in the environment of each deploy.
  */
 export function courtSourcesFromEnv(env: NodeJS.ProcessEnv = process.env): CourtSource[] {
   const sources: CourtSource[] = [];
-  if (env.LAW_DATAJUD_URL && env.LAW_DATAJUD_API_KEY) {
-    sources.push(datajudSource({ endpoint: env.LAW_DATAJUD_URL, apiKey: env.LAW_DATAJUD_API_KEY }));
+  if (env.LAW_DATAJUD_URL && env.LAW_DATAJUD_AUTHORIZATION) {
+    sources.push(datajudSource({ endpoint: env.LAW_DATAJUD_URL, authorization: env.LAW_DATAJUD_AUTHORIZATION }));
   }
   if (env.LAW_DJEN_URL) sources.push(djenSource({ endpoint: env.LAW_DJEN_URL }));
   return sources;
