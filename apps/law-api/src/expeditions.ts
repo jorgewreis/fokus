@@ -75,8 +75,6 @@ function standaloneDueAt(input: LawStandaloneTaskRegistration): Date | null {
   return Number.isNaN(dueAt.getTime()) ? null : dueAt;
 }
 
-/** Tipos do modelo inicial de tarefas, criados pela configuração inicial. */
-const PRESET_TYPE_CODES = ['task', 'expedition', 'determination'];
 
 export class ExpeditionWorkspaceNotFoundError extends Error {}
 export class ExpeditionCatalogConflictError extends Error {}
@@ -460,31 +458,20 @@ export class ExpeditionService {
     try {
       await connection.beginTransaction();
       await this.requireActiveSpace(connection, session, spaceId);
-      // Sem tipo informado, a tarefa usa o tipo 'task'. Com tipo informado, vale qualquer tipo ativo
-      // criado pela configuração do espaço; os tipos estruturais de expedição não entram aqui.
       const [types] = await connection.execute<TypeRow[]>(`SELECT item_type_id AS id, code, name, workflow_id AS workflowId,
         requires_assignee AS requiresAssignee, requires_due_date AS requiresDueDate, completion_policy AS completionPolicy,
         completion_child_type_id AS completionChildTypeId FROM law_work_item_types
-        WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND status = 'active'
-          AND code NOT IN ('expedition', 'determination')
-          AND ${input.taskTypeId ? 'item_type_id = ?' : "code = 'task'"} LIMIT 1`,
-      [session.tenant.organizationId, session.tenant.unitId, spaceId, ...(input.taskTypeId ? [input.taskTypeId] : [])]);
+        WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND code = 'task' AND status = 'active' LIMIT 1`,
+      [session.tenant.organizationId, session.tenant.unitId, spaceId]);
       const type = types[0];
-      if (!type) {
-        if (input.taskTypeId) throw new TypeError('Unknown task type.');
-        throw new ExpeditionCatalogConflictError();
-      }
+      if (!type) throw new ExpeditionCatalogConflictError();
+      if (input.taskTypeId && input.taskTypeId !== type.id) throw new TypeError('Unknown task type.');
       const [stage] = await connection.execute<Array<RowDataPacket & { id: string; code: string }>>(`SELECT state_id AS id, code
         FROM law_workflow_states WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND workflow_id = ? AND code = ?
           AND is_terminal = FALSE LIMIT 1`,
       [session.tenant.organizationId, session.tenant.unitId, spaceId, type.workflowId, initialStage]);
       if (!stage[0]) throw new TypeError('Unknown initial stage.');
       const allocation = await this.allocate(connection, session, spaceId, type.id, process, input);
-      // Tipos criados pela configuração exigem responsável na criação. Os tipos do modelo inicial
-      // mantêm o fluxo de atribuição por autoatribuição, como antes.
-      if (type.requiresAssignee && !PRESET_TYPE_CODES.includes(type.code) && !allocation.subject) {
-        throw new TypeError('This item type requires an assignee.');
-      }
       await connection.execute(`INSERT INTO law_work_items
         (organization_id, unit_id, space_id, work_item_id, item_type_id, workflow_id, state_id, title, process_id,
          origin, priority, confidentiality_level, assignee_issuer, assignee_subject, assignment_origin, assignment_pending, due_at)
