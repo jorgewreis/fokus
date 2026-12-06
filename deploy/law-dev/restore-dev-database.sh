@@ -35,7 +35,13 @@ else
   die "arquivo de checksum ausente: ${sha}."
 fi
 
-admin() { mysql --defaults-extra-file="$ADMIN_CNF" --batch --skip-column-names "$@"; }
+# Mesmo caso do backup: MySQL 8.4 com caching_sha2_password por TCP sem SSL precisa da chave pública.
+pubkey_opt=""
+client_help="$(mysql --help 2>/dev/null || true)"
+if grep -q -- '--get-server-public-key' <<<"$client_help"; then
+  pubkey_opt="--get-server-public-key"
+fi
+admin() { mysql --defaults-extra-file="$ADMIN_CNF" $pubkey_opt --batch --skip-column-names "$@"; }
 
 echo "Recriando o banco de ensaio ${target}..."
 admin -e "DROP DATABASE IF EXISTS \`${target}\`; CREATE DATABASE \`${target}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"

@@ -47,15 +47,22 @@ trap 'rm -f "$tmp"' EXIT
 # --set-gtid-purged=OFF: o restore independe de GTID do servidor de origem.
 # --set-gtid-purged existe só no MySQL; o MariaDB usa outra opção e não a aceita.
 gtid_opt=""
-if mysqldump --help 2>/dev/null | grep -q -- '--set-gtid-purged'; then
+dump_help="$(mysqldump --help 2>/dev/null || true)"
+if grep -q -- '--set-gtid-purged' <<<"$dump_help"; then
   gtid_opt="--set-gtid-purged=OFF"
+fi
+# MySQL 8.4 com caching_sha2_password: a primeira autenticação de uma conta por TCP sem SSL
+# exige a chave pública do servidor. Sem a opção, a conta nova falha com erro 2061.
+pubkey_opt=""
+if grep -q -- '--get-server-public-key' <<<"$dump_help"; then
+  pubkey_opt="--get-server-public-key"
 fi
 
 ( umask 077
   # shellcheck disable=SC2086
   mysqldump --defaults-extra-file="$CNF" \
     --single-transaction --events --triggers \
-    --no-tablespaces $gtid_opt --hex-blob \
+    --no-tablespaces $gtid_opt $pubkey_opt --hex-blob \
     --default-character-set=utf8mb4 \
     --databases "$DB_NAME" \
   | gzip -9 > "$tmp"
