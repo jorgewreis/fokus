@@ -113,7 +113,7 @@ export class AuditTrailService {
         wi.assignee_subject AS assigneeSubject
       FROM law_work_items AS wi
       JOIN law_work_item_types AS t ON t.organization_id = wi.organization_id AND t.unit_id = wi.unit_id
-        AND t.space_id = wi.space_id AND t.item_type_id = wi.item_type_id AND t.code = 'task'
+        AND t.space_id = wi.space_id AND t.item_type_id = wi.item_type_id AND t.code NOT IN ('expedition', 'determination')
       JOIN law_workflow_states AS s ON s.organization_id = wi.organization_id AND s.unit_id = wi.unit_id
         AND s.space_id = wi.space_id AND s.workflow_id = wi.workflow_id AND s.state_id = wi.state_id
       WHERE wi.organization_id = ? AND wi.unit_id = ? AND wi.space_id = ?
@@ -168,7 +168,7 @@ export class AuditTrailService {
         wi.source_template_version AS templateVersion
       FROM law_work_items AS wi
       JOIN law_work_item_types AS t ON t.organization_id = wi.organization_id AND t.unit_id = wi.unit_id
-        AND t.space_id = wi.space_id AND t.item_type_id = wi.item_type_id AND t.code IN ('expedition', 'task')
+        AND t.space_id = wi.space_id AND t.item_type_id = wi.item_type_id AND t.code NOT IN ('determination')
       JOIN law_processes AS p ON p.organization_id = wi.organization_id AND p.unit_id = wi.unit_id AND p.process_id = wi.process_id
       WHERE wi.organization_id = ? AND wi.unit_id = ? AND wi.space_id = ? AND wi.parent_item_id IS NULL
         AND ${visibility.sql}${conditions.map((condition) => ` AND ${condition}`).join('')}

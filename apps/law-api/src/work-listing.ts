@@ -288,7 +288,7 @@ export class WorkListingService {
           MIN(IF(cs.is_terminal, NULL, c.due_at)) AS nextDueAt
         FROM law_work_items AS c
         JOIN law_work_item_types AS ct ON ct.organization_id = c.organization_id AND ct.unit_id = c.unit_id
-          AND ct.space_id = c.space_id AND ct.item_type_id = c.item_type_id AND ct.code = 'task'
+          AND ct.space_id = c.space_id AND ct.item_type_id = c.item_type_id AND ct.code NOT IN ('expedition', 'determination')
         JOIN law_workflow_states AS cs ON cs.organization_id = c.organization_id AND cs.unit_id = c.unit_id
           AND cs.space_id = c.space_id AND cs.workflow_id = c.workflow_id AND cs.state_id = c.state_id
         WHERE c.organization_id = ? AND c.unit_id = ? AND c.space_id = ? AND c.parent_item_id IS NOT NULL
@@ -414,7 +414,7 @@ export class WorkListingService {
           AND p.process_id = COALESCE(parent.process_id, wi.process_id)
         LEFT JOIN law_user_unit_assignments AS a ON a.issuer = wi.assignee_issuer AND a.subject = wi.assignee_subject
           AND a.organization_id = wi.organization_id AND a.unit_id = wi.unit_id`,
-      where: `wi.organization_id = ? AND wi.unit_id = ? AND wi.space_id = ? AND t.code = 'task' AND ${visibility.sql}`,
+      where: `wi.organization_id = ? AND wi.unit_id = ? AND wi.space_id = ? AND t.code NOT IN ('expedition', 'determination') AND ${visibility.sql}`,
       values: [session.tenant.organizationId, session.tenant.unitId, spaceId, ...visibility.values],
     };
   }

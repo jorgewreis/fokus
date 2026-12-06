@@ -66,7 +66,7 @@ export class NotificationService {
         wi.assignee_issuer AS assigneeIssuer, wi.assignment_pending AS pending
       FROM law_work_items AS wi
       JOIN law_work_item_types AS t ON t.organization_id = wi.organization_id AND t.unit_id = wi.unit_id
-        AND t.space_id = wi.space_id AND t.item_type_id = wi.item_type_id AND t.code = 'task'
+        AND t.space_id = wi.space_id AND t.item_type_id = wi.item_type_id AND t.code NOT IN ('expedition', 'determination')
       JOIN law_workflow_states AS s ON s.organization_id = wi.organization_id AND s.unit_id = wi.unit_id
         AND s.space_id = wi.space_id AND s.workflow_id = wi.workflow_id AND s.state_id = wi.state_id AND s.is_terminal = FALSE
       LEFT JOIN law_work_items AS parent ON parent.organization_id = wi.organization_id AND parent.unit_id = wi.unit_id

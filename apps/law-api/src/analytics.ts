@@ -149,7 +149,7 @@ export class AnalyticsService {
     const { key, label } = dimensionSql(filter.dimension, day.start, soonEnd);
     const visibility = processVisibilitySql('p', session, role);
     const where: string[] = [
-      'wi.organization_id = ?', 'wi.unit_id = ?', 'wi.space_id = ?', "t.code = 'task'", visibility.sql,
+      'wi.organization_id = ?', 'wi.unit_id = ?', 'wi.space_id = ?', "t.code NOT IN ('expedition', 'determination')", visibility.sql,
     ];
     const innerValues: (string | number | Date)[] = [
       ...key.values, ...label.values,

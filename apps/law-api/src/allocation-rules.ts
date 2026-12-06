@@ -43,7 +43,7 @@ export function openTaskDemand(session: LawSession): { sql: string; values: stri
   return {
     sql: `SELECT wi.assignee_subject AS subject, COUNT(*) AS open_tasks FROM law_work_items AS wi
       JOIN law_work_item_types AS t ON t.organization_id = wi.organization_id AND t.unit_id = wi.unit_id
-        AND t.space_id = wi.space_id AND t.item_type_id = wi.item_type_id AND t.code = 'task'
+        AND t.space_id = wi.space_id AND t.item_type_id = wi.item_type_id AND t.code NOT IN ('expedition', 'determination')
       JOIN law_workflow_states AS s ON s.organization_id = wi.organization_id AND s.unit_id = wi.unit_id
         AND s.space_id = wi.space_id AND s.workflow_id = wi.workflow_id AND s.state_id = wi.state_id AND s.is_terminal = FALSE
       WHERE wi.organization_id = ? AND wi.unit_id = ? AND wi.assignee_issuer = ?
@@ -116,7 +116,7 @@ export class AllocationRuleService {
     await this.requireWorkspace(this.pool, session, spaceId);
     const { organizationId, unitId } = session.tenant;
     const [types] = await this.pool.execute<Array<RowDataPacket & { id: string; name: string }>>(`SELECT item_type_id AS id, name
-      FROM law_work_item_types WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND code = 'task' AND status = 'active'
+      FROM law_work_item_types WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND code NOT IN ('expedition', 'determination') AND status = 'active'
       ORDER BY name`, [organizationId, unitId, spaceId]);
     const rules = await this.select(this.pool, session, spaceId);
     return { taskTypes: types.map(({ id, name }) => ({ id, name })), rules };
@@ -210,7 +210,7 @@ export class AllocationRuleService {
     input: LawAllocationRuleInput): Promise<[string | null, string | null, string | null]> {
     const { organizationId, unitId } = session.tenant;
     const [types] = await connection.execute<RowDataPacket[]>(`SELECT item_type_id FROM law_work_item_types
-      WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND item_type_id = ? AND code = 'task' AND status = 'active' LIMIT 1`,
+      WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND item_type_id = ? AND code NOT IN ('expedition', 'determination') AND status = 'active' LIMIT 1`,
     [organizationId, unitId, spaceId, input.taskTypeId]);
     if (!types.length) throw new InvalidAllocationRuleError();
     if (input.criterion === 'role') {

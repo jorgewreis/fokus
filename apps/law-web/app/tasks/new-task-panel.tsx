@@ -5,9 +5,10 @@ import {
   LAW_SIGNATURE_STAGE,
   type LawAllocationCreationMode,
   type LawStandaloneTaskRegistration,
+  type LawTaskCustomField,
   type LawUnitMember,
 } from '@fokus/contracts';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { LawApiError, lawSend } from '../../lib/law-api';
 import { AllocationFields, type AllocationChoice } from './allocation-fields';
 import { ProcessBlock, useProcess } from './process-block';
@@ -16,8 +17,11 @@ import { useNow } from './use-now';
 
 export type NewTaskCatalog = {
   workflow: null | { stages: { code: string; name: string; terminal: boolean }[] };
-  taskTypes: { id: string; name: string }[];
+  taskTypes: { id: string; name: string; customFields?: readonly LawTaskCustomField[] }[];
 };
+
+/** Valor digitado de um campo personalizado: texto, lista de opções ou 'sim'/'nao' para campos de sim ou não. */
+type CustomValue = string | string[] | undefined;
 
 type Fields = {
   cnj: string;
@@ -26,13 +30,16 @@ type Fields = {
   stage: string;
   days: string;
   allocation: AllocationChoice;
+  customValues: Record<string, CustomValue>;
 };
 
-type Errors = Partial<Record<'cnj' | 'title' | 'taskTypeId' | 'stage' | 'days' | 'allocation' | 'form', string>>;
+type Errors = Partial<Record<string, string>>;
 
-const failures: Record<string, readonly [keyof Errors, string]> = {
+const failures: Record<string, readonly [string, string]> = {
   process_not_found: ['cnj', 'Não há processo cadastrado com este número, ou ele está fora do seu acesso.'],
   invalid_assignee: ['allocation', 'Ninguém pôde ser indicado desta forma. Escolha outra forma de alocação.'],
+  assignee_required: ['allocation', 'Este tipo de tarefa exige um responsável. Escolha uma pessoa ou outra forma de alocação que indique alguém.'],
+  invalid_custom_field: ['form', 'Um dos campos personalizados foi recusado. Revise os valores informados.'],
   invalid_standalone_task: ['form', 'A API recusou os dados informados. Revise os campos.'],
   expedition_catalog_unavailable: ['form', 'O catálogo de tarefas deste espaço não está disponível.'],
   permission_denied: ['form', 'Seu perfil não permite criar a tarefa desta forma.'],
@@ -45,9 +52,36 @@ const initialFields = (catalog: NewTaskCatalog): Fields => ({
   stage: catalog.workflow?.stages.find((stage) => !stage.terminal)?.code ?? '',
   days: '',
   allocation: { mode: 'rule', assignee: '' },
+  customValues: {},
 });
 
-function validate(fields: Fields): Errors {
+const customKey = (field: LawTaskCustomField) => `custom:${field.id}`;
+
+/** Converte o valor digitado no formato que a API aceita; undefined quando o campo ficou sem valor. */
+function customPayload(field: LawTaskCustomField, raw: CustomValue): unknown {
+  if (raw === undefined || raw === '' || (Array.isArray(raw) && raw.length === 0)) return undefined;
+  switch (field.fieldType) {
+    case 'integer': return /^-?\d+$/.test(String(raw).trim()) ? Number(String(raw).trim()) : undefined;
+    case 'decimal': {
+      const number = Number(String(raw).trim().replace(',', '.'));
+      return String(raw).trim() !== '' && Number.isFinite(number) ? number : undefined;
+    }
+    case 'boolean': return raw === 'sim' ? true : raw === 'nao' ? false : undefined;
+    case 'multi_select': return Array.isArray(raw) ? raw : undefined;
+    default: return typeof raw === 'string' ? raw.trim() || undefined : undefined;
+  }
+}
+
+function customError(field: LawTaskCustomField, raw: CustomValue): string | undefined {
+  const value = customPayload(field, raw);
+  if (value === undefined) return field.isRequired ? 'Campo obrigatório.' : undefined;
+  if (field.fieldType === 'integer' && !Number.isSafeInteger(value)) return 'Informe um número inteiro.';
+  if (field.fieldType === 'decimal' && typeof value !== 'number') return 'Informe um número.';
+  if (field.fieldType === 'date' && !/^\d{4}-\d{2}-\d{2}$/.test(String(raw))) return 'Informe uma data válida.';
+  return undefined;
+}
+
+function validate(fields: Fields, customFields: readonly LawTaskCustomField[]): Errors {
   const errors: Errors = {};
   if (!fields.cnj.trim()) errors.cnj = 'Informe o número do processo.';
   if (!fields.title.trim()) errors.title = 'Informe o título.';
@@ -55,6 +89,10 @@ function validate(fields: Fields): Errors {
   if (!fields.stage) errors.stage = 'Escolha a etapa inicial.';
   if (parseDays(fields.days) === null) errors.days = 'Informe os dias corridos: um número inteiro, zero ou maior.';
   if (fields.allocation.mode === 'manual' && !fields.allocation.assignee) errors.allocation = 'Escolha a pessoa responsável.';
+  for (const field of customFields) {
+    const message = customError(field, fields.customValues[field.id]);
+    if (message) errors[customKey(field)] = message;
+  }
   return errors;
 }
 
@@ -77,6 +115,8 @@ export function NewTaskPanel({ spaceId, catalog, members, canReadProcess, onCrea
   // The server counts the days from the submission, so an open panel must not keep yesterday as base.
   const now = useNow();
   const process = useProcess(fields.cnj, canReadProcess);
+  const selectedType = catalog.taskTypes.find((type) => type.id === fields.taskTypeId);
+  const customFields = selectedType?.customFields ?? [];
 
   useEffect(() => {
     const element = dialog.current;
@@ -87,24 +127,39 @@ export function NewTaskPanel({ spaceId, catalog, members, canReadProcess, onCrea
     setFields((value) => ({ ...value, ...next }));
     setErrors((value) => {
       const rest = { ...value };
-      for (const key of Object.keys(next) as (keyof Errors)[]) delete rest[key];
+      for (const key of Object.keys(next)) delete rest[key];
+      delete rest.form;
+      return rest;
+    });
+  }
+
+  function changeCustom(field: LawTaskCustomField, raw: CustomValue) {
+    setFields((value) => ({ ...value, customValues: { ...value.customValues, [field.id]: raw } }));
+    setErrors((value) => {
+      const rest = { ...value };
+      delete rest[customKey(field)];
       delete rest.form;
       return rest;
     });
   }
 
   async function create(another: boolean) {
-    const found = validate(fields);
+    const found = validate(fields, customFields);
     setErrors(found);
     setCreated(null);
     if (Object.keys(found).length) return;
     const { mode, assignee } = fields.allocation;
+    const customFieldValues = customFields.flatMap((field) => {
+      const value = customPayload(field, fields.customValues[field.id]);
+      return value === undefined ? [] : [{ fieldId: field.id, value }];
+    });
     const body: LawStandaloneTaskRegistration = {
       processCnj: fields.cnj.trim(),
       title: fields.title.trim(),
       taskTypeId: fields.taskTypeId,
       stage: fields.stage,
       dueInDays: parseDays(fields.days)!,
+      ...(customFieldValues.length ? { customFieldValues } : {}),
       ...(mode === 'manual' ? { assigneeSubject: assignee } : { allocation: mode as LawAllocationCreationMode }),
     };
     setSaving(true);
@@ -113,7 +168,7 @@ export function NewTaskPanel({ spaceId, catalog, members, canReadProcess, onCrea
       onCreated();
       if (!another) { onClose(); return; }
       // The process stays, so a series of tasks of the same case is quick to register.
-      setFields({ ...initialFields(catalog), cnj: fields.cnj });
+      setFields({ ...initialFields(catalog), cnj: fields.cnj, taskTypeId: fields.taskTypeId });
       setCreated(body.title);
     } catch (error) {
       const [field, message] = (error instanceof LawApiError ? failures[error.code] : undefined)
@@ -125,11 +180,11 @@ export function NewTaskPanel({ spaceId, catalog, members, canReadProcess, onCrea
   }
 
   const submit = (event: FormEvent) => { event.preventDefault(); void create(false); };
-  const described = (key: keyof Errors) => errors[key]
-    ? { 'aria-invalid': true, 'aria-describedby': `new-task-${key}-error` } as const
+  const described = (key: string) => errors[key]
+    ? { 'aria-invalid': true, 'aria-describedby': `new-task-${key.replace(':', '-')}-error` } as const
     : {};
-  const message = (key: keyof Errors) => errors[key]
-    ? <span className="panel-error" id={`new-task-${key}-error`}>{errors[key]}</span>
+  const message = (key: string) => errors[key]
+    ? <span className="panel-error" id={`new-task-${key.replace(':', '-')}-error`}>{errors[key]}</span>
     : null;
   const forecast = forecastLabel(now, fields.days);
 
@@ -152,11 +207,18 @@ export function NewTaskPanel({ spaceId, catalog, members, canReadProcess, onCrea
         {message('title')}
 
         <label>Tipo
-          <select value={fields.taskTypeId} required {...described('taskTypeId')} onChange={(event) => change({ taskTypeId: event.target.value })}>
+          <select value={fields.taskTypeId} required {...described('taskTypeId')}
+            onChange={(event) => change({ taskTypeId: event.target.value, customValues: {} })}>
             {catalog.taskTypes.map((type) => <option key={type.id} value={type.id}>{type.name}</option>)}
           </select>
         </label>
         {message('taskTypeId')}
+
+        {customFields.map((field) => (
+          <CustomFieldInput key={field.id} field={field} value={fields.customValues[field.id]}
+            describedBy={described(customKey(field))} error={message(customKey(field))}
+            onChange={(raw) => changeCustom(field, raw)} />
+        ))}
 
         <label>Etapa inicial
           <select value={fields.stage} required {...described('stage')} onChange={(event) => change({ stage: event.target.value })}>
@@ -184,5 +246,63 @@ export function NewTaskPanel({ spaceId, catalog, members, canReadProcess, onCrea
         </div>
       </form>
     </dialog>
+  );
+}
+
+type CustomFieldInputProps = {
+  field: LawTaskCustomField;
+  value: CustomValue;
+  describedBy: Record<string, unknown>;
+  error: ReactNode;
+  onChange: (value: CustomValue) => void;
+};
+
+/** Campo personalizado do cadastro, no tipo escolhido. Campos obrigatórios trazem o marcador no rótulo. */
+function CustomFieldInput({ field, value, describedBy, error, onChange }: CustomFieldInputProps) {
+  const label = `${field.name}${field.isRequired ? ' *' : ''}`;
+  const text = typeof value === 'string' ? value : '';
+  if (field.fieldType === 'multi_select') {
+    const selected = Array.isArray(value) ? value : [];
+    return (
+      <fieldset className="custom-field">
+        <legend>{label}</legend>
+        {field.options.map((option) => (
+          <label key={option.code} className="custom-field-option">
+            <input type="checkbox" checked={selected.includes(option.code)}
+              onChange={(event) => onChange(event.target.checked
+                ? [...selected, option.code] : selected.filter((code) => code !== option.code))} />
+            {option.label}
+          </label>
+        ))}
+        {error}
+      </fieldset>
+    );
+  }
+  if (field.fieldType === 'boolean' || field.fieldType === 'single_select') {
+    const options = field.fieldType === 'boolean'
+      ? [{ code: 'sim', label: 'Sim' }, { code: 'nao', label: 'Não' }]
+      : field.options;
+    return (
+      <>
+        <label>{label}
+          <select value={text} required={field.isRequired} {...describedBy} onChange={(event) => onChange(event.target.value)}>
+            <option value="">Não informado</option>
+            {options.map((option) => <option key={option.code} value={option.code}>{option.label}</option>)}
+          </select>
+        </label>
+        {error}
+      </>
+    );
+  }
+  const inputType = field.fieldType === 'date' ? 'date' : 'text';
+  const inputMode = field.fieldType === 'integer' ? 'numeric' : field.fieldType === 'decimal' ? 'decimal' : undefined;
+  return (
+    <>
+      <label>{label}
+        <input type={inputType} inputMode={inputMode} value={text} required={field.isRequired} {...describedBy}
+          onChange={(event) => onChange(event.target.value)} />
+      </label>
+      {error}
+    </>
   );
 }

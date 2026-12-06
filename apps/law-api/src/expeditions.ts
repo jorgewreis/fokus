@@ -31,6 +31,9 @@ import {
 } from '@fokus/contracts';
 import type { LawSession } from '@fokus/auth';
 import { resolveRuleAssignee } from './allocation-rules.js';
+import {
+  CustomFieldValueError, INITIAL_MODEL_TASK_CODE, isTaskKindCode, resolveCustomFieldValues, type CustomFieldDefinitionForType,
+} from './work-item-kinds.js';
 import { claimOnExecution, drawLottery } from './allocation.js';
 import { canReadProcessInScope, hasLawPermission, processVisibilitySql, type AuthorizationSnapshot, type LawRole } from './authorization.js';
 import { isValidCnjNumber } from '@fokus/contracts';
@@ -42,7 +45,7 @@ import {
 } from './signatures.js';
 
 type CorrectableRow = RowDataPacket & {
-  id: string; parentId: string | null; stateId: string; workflowId: string; stage: string; terminal: number; code: 'task' | 'expedition';
+  id: string; parentId: string | null; stateId: string; workflowId: string; stage: string; terminal: number; code: string;
   title: string; dueAt: Date | null; origin: string; priority: NonNullable<LawExpeditionUpdate['priority']>; processId: string;
 };
 type WorkspaceRow = RowDataPacket & { status: 'active' | 'archived' };
@@ -78,6 +81,8 @@ function standaloneDueAt(input: LawStandaloneTaskRegistration): Date | null {
 
 export class ExpeditionWorkspaceNotFoundError extends Error {}
 export class ExpeditionCatalogConflictError extends Error {}
+export class ExpeditionAssigneeRequiredError extends TypeError {}
+export class ExpeditionCustomFieldError extends TypeError {}
 export class ExpeditionProcessNotFoundError extends Error {}
 export class ExpeditionAssigneeNotFoundError extends Error {}
 export class ExpeditionInvalidStateError extends Error {}
@@ -458,20 +463,31 @@ export class ExpeditionService {
     try {
       await connection.beginTransaction();
       await this.requireActiveSpace(connection, session, spaceId);
+      // Tarefa pode ser de qualquer tipo ativo que não seja expedição ou determinação (REI-566). Sem tipo escolhido, vale o tipo task.
       const [types] = await connection.execute<TypeRow[]>(`SELECT item_type_id AS id, code, name, workflow_id AS workflowId,
         requires_assignee AS requiresAssignee, requires_due_date AS requiresDueDate, completion_policy AS completionPolicy,
         completion_child_type_id AS completionChildTypeId FROM law_work_item_types
-        WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND code = 'task' AND status = 'active' LIMIT 1`,
+        WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND status = 'active' AND code NOT IN ('expedition', 'determination')`,
       [session.tenant.organizationId, session.tenant.unitId, spaceId]);
-      const type = types[0];
-      if (!type) throw new ExpeditionCatalogConflictError();
-      if (input.taskTypeId && input.taskTypeId !== type.id) throw new TypeError('Unknown task type.');
+      const type = input.taskTypeId
+        ? types.find((candidate) => candidate.id === input.taskTypeId)
+        : types.find((candidate) => candidate.code === 'task');
+      if (!type) {
+        if (input.taskTypeId) throw new TypeError('Unknown task type.');
+        throw new ExpeditionCatalogConflictError();
+      }
       const [stage] = await connection.execute<Array<RowDataPacket & { id: string; code: string }>>(`SELECT state_id AS id, code
         FROM law_workflow_states WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND workflow_id = ? AND code = ?
           AND is_terminal = FALSE LIMIT 1`,
       [session.tenant.organizationId, session.tenant.unitId, spaceId, type.workflowId, initialStage]);
       if (!stage[0]) throw new TypeError('Unknown initial stage.');
+      const mode = input.allocation ?? 'rule';
       const allocation = await this.allocate(connection, session, spaceId, type.id, process, input);
+      // Tipo que exige responsável não aceita tarefa sem um: a regra e o sorteio precisam ter resolvido alguém. A autoatribuição
+      // continua valendo para o tipo task do modelo inicial, que a usa desde a origem (REI-566).
+      const selfClaimOfInitialModel = mode === 'self_claim' && type.code === INITIAL_MODEL_TASK_CODE;
+      if (type.requiresAssignee && !allocation.subject && !selfClaimOfInitialModel) throw new ExpeditionAssigneeRequiredError();
+      const customValues = await this.resolveCustomValues(connection, session, spaceId, type.id, input.customFieldValues);
       await connection.execute(`INSERT INTO law_work_items
         (organization_id, unit_id, space_id, work_item_id, item_type_id, workflow_id, state_id, title, process_id,
          origin, priority, confidentiality_level, assignee_issuer, assignee_subject, assignment_origin, assignment_pending, due_at)
@@ -480,8 +496,15 @@ export class ExpeditionService {
         input.title, process.processId, process.confidentialityLevel, allocation.subject && session.issuer, allocation.subject,
         allocation.origin, awaitsConfirmation(allocation), dueAt,
       ]);
+      for (const value of customValues) {
+        await connection.execute(`INSERT INTO law_work_item_custom_values
+          (organization_id, unit_id, space_id, work_item_id, item_type_id, field_id, value_json) VALUES (?, ?, ?, ?, ?, ?, ?)`, [
+          session.tenant.organizationId, session.tenant.unitId, spaceId, id, type.id, value.fieldId, JSON.stringify(value.value),
+        ]);
+      }
       await this.audit(connection, session, 'work.task.created_standalone', 'work_item', id,
-        { processId: process.processId, expeditionId: null, dueAt: dueAt.toISOString(), initialStage,
+        { processId: process.processId, expeditionId: null, dueAt: dueAt.toISOString(), initialStage, itemTypeCode: type.code,
+          customFieldIds: customValues.map((value) => value.fieldId),
           ...(input.dueInDays === undefined ? {} : { dueInDays: input.dueInDays }),
           assigneeSubject: allocation.subject, allocationOrigin: allocation.origin, ...(allocation.draw ? { draw: allocation.draw } : {}) });
       await connection.commit();
@@ -490,6 +513,29 @@ export class ExpeditionService {
     finally { connection.release(); }
     return { id, expeditionId: null, processId: process.processId, title: input.title, stage: initialStage,
       assigneeSubject, dueAt: dueAt.toISOString() };
+  }
+
+  /** Confere os valores de campos personalizados contra as definições ativas vinculadas ao tipo do item. */
+  private async resolveCustomValues(connection: PoolConnection, session: LawSession, spaceId: string, itemTypeId: string,
+    provided: LawStandaloneTaskRegistration['customFieldValues']): Promise<ReturnType<typeof resolveCustomFieldValues>> {
+    const [rows] = await connection.execute<Array<RowDataPacket & {
+      fieldId: string; fieldType: string; isRequired: number; definitionJson: string | { options?: Array<{ code: string }> } | null;
+    }>>(`SELECT d.field_id AS fieldId, d.field_type AS fieldType, d.is_required AS isRequired, d.definition_json AS definitionJson
+      FROM law_custom_field_item_types AS l JOIN law_custom_field_definitions AS d ON d.organization_id = l.organization_id
+        AND d.unit_id = l.unit_id AND d.space_id = l.space_id AND d.field_id = l.field_id
+      WHERE l.organization_id = ? AND l.unit_id = ? AND l.space_id = ? AND l.item_type_id = ? AND d.status = 'active'`,
+    [session.tenant.organizationId, session.tenant.unitId, spaceId, itemTypeId]);
+    const definitions: CustomFieldDefinitionForType[] = rows.map((row) => {
+      const json = typeof row.definitionJson === 'string' ? JSON.parse(row.definitionJson) as { options?: Array<{ code: string }> }
+        : (row.definitionJson ?? {});
+      return { fieldId: row.fieldId, fieldType: row.fieldType, isRequired: Boolean(row.isRequired), options: json.options ?? [] };
+    });
+    try {
+      return resolveCustomFieldValues(definitions, provided);
+    } catch (error) {
+      if (error instanceof CustomFieldValueError) throw new ExpeditionCustomFieldError();
+      throw error;
+    }
   }
 
   async migrateExpedition(session: LawSession, role: LawRole, spaceId: string, expeditionId: string, templateId: string): Promise<void> {
@@ -537,7 +583,7 @@ export class ExpeditionService {
         JOIN law_work_item_types AS t ON t.organization_id = wi.organization_id AND t.unit_id = wi.unit_id AND t.space_id = wi.space_id AND t.item_type_id = wi.item_type_id
         JOIN law_workflow_states AS s ON s.organization_id = wi.organization_id AND s.unit_id = wi.unit_id AND s.space_id = wi.space_id
           AND s.workflow_id = wi.workflow_id AND s.state_id = wi.state_id
-        WHERE wi.organization_id = ? AND wi.unit_id = ? AND wi.space_id = ? AND wi.parent_item_id = ? AND t.code = 'task'
+        WHERE wi.organization_id = ? AND wi.unit_id = ? AND wi.space_id = ? AND wi.parent_item_id = ? AND t.code NOT IN ('expedition', 'determination')
         ORDER BY wi.created_at, wi.work_item_id FOR UPDATE`,
       [session.tenant.organizationId, session.tenant.unitId, spaceId, expeditionId]);
       // In an expedition that came from a template, only the tasks the template created answer for its
@@ -688,7 +734,7 @@ export class ExpeditionService {
       stage: root.stage, confidentialityLevel: root.confidentialityLevel as LawExpedition['confidentialityLevel'],
       createdAt: asIso(root.createdAt),
       determination: { id: determination.id, title: determination.title, stage: determination.stage },
-      tasks: rows.filter((row) => row.typeCode === 'task').map((row) => ({
+      tasks: rows.filter((row) => isTaskKindCode(row.typeCode)).map((row) => ({
         id: row.id, title: row.title, type: row.typeName, stage: row.stage, assigneeSubject: row.assigneeSubject,
         dueAt: asIso(row.dueAt!),
       })),
@@ -712,7 +758,7 @@ export class ExpeditionService {
         WHERE wi.organization_id = ? AND wi.unit_id = ? AND wi.space_id = ? AND wi.work_item_id = ? LIMIT 1 FOR UPDATE`,
       [session.tenant.organizationId, session.tenant.unitId, spaceId, workItemId]);
       const item = items[0];
-      if (!item || item.code !== 'task') throw new ExpeditionItemNotFoundError();
+      if (!item || !isTaskKindCode(item.code)) throw new ExpeditionItemNotFoundError();
       const [processes] = await connection.execute<ProcessRow[]>(`SELECT p.process_id AS processId, p.cnj_digits AS cnjDigits,
         p.confidentiality_level AS confidentialityLevel, p.created_by_issuer AS createdByIssuer, p.created_by_subject AS createdBySubject
         FROM law_work_items AS wi
@@ -771,7 +817,7 @@ export class ExpeditionService {
     [session.tenant.organizationId, session.tenant.unitId, spaceId, workItemId]);
     const item = items[0];
     const processId = item?.parentProcessId ?? item?.processId;
-    if (!item || item.code !== 'task' || !processId) return null;
+    if (!item || !isTaskKindCode(item.code) || !processId) return null;
     const [processes] = await this.pool.execute<ProcessRow[]>(`SELECT process_id AS processId, cnj_digits AS cnjDigits,
       confidentiality_level AS confidentialityLevel, created_by_issuer AS createdByIssuer, created_by_subject AS createdBySubject
       FROM law_processes WHERE organization_id = ? AND unit_id = ? AND process_id = ? LIMIT 1`,
@@ -816,7 +862,7 @@ export class ExpeditionService {
       JOIN law_workflow_states AS state ON state.organization_id = child.organization_id AND state.unit_id = child.unit_id
         AND state.space_id = child.space_id AND state.workflow_id = child.workflow_id AND state.state_id = child.state_id
       WHERE child.organization_id = ? AND child.unit_id = ? AND child.space_id = ? AND child.parent_item_id = ?
-        AND type.code = 'task' AND state.is_terminal = FALSE`, [...scope, expeditionId]);
+        AND type.code NOT IN ('expedition', 'determination') AND state.is_terminal = FALSE`, [...scope, expeditionId]);
     let next: 'in_progress' | 'completed';
     if (Number(remaining[0]?.count) === 0) next = 'completed';
     else if (root.stage === 'pending' && ['in_progress', LAW_SIGNATURE_STAGE, 'completed'].includes(taskStageCode)) next = 'in_progress';
@@ -877,7 +923,7 @@ export class ExpeditionService {
     const text = reason?.trim() || null;
     if (text && text.length > 500) throw new TypeError('A cancellation reason is too long.');
     await this.correcting(session, role, spaceId, workItemId, async (connection, item) => {
-      if (item.code === 'task') {
+      if (isTaskKindCode(item.code)) {
         if (!await this.moveItem(connection, session, spaceId, item, 'cancelled', text)) throw new ExpeditionInvalidStateError();
         await this.audit(connection, session, 'work.task.cancelled', 'work_item', item.id, { fromStage: item.stage, reason: text });
         if (item.parentId) await this.propagateToExpedition(connection, session, spaceId, item.parentId, 'cancelled', text);
@@ -887,7 +933,7 @@ export class ExpeditionService {
       const children = await this.openChildren(connection, session, spaceId, item.id);
       for (const child of children) {
         if (!await this.moveItem(connection, session, spaceId, child, 'cancelled', text)) throw new ExpeditionInvalidStateError();
-        await this.audit(connection, session, `work.${child.code}.cancelled`, 'work_item', child.id,
+        await this.audit(connection, session, `work.${isTaskKindCode(child.code) ? 'task' : child.code}.cancelled`, 'work_item', child.id,
           { fromStage: child.stage, expeditionId: item.id, reason: text });
       }
       if (!await this.moveItem(connection, session, spaceId, item, 'cancelled', text)) throw new ExpeditionInvalidStateError();
@@ -910,7 +956,7 @@ export class ExpeditionService {
         if (!await this.moveItem(connection, session, spaceId, child, 'cancelled', 'Encerrada pela conclusão da expedição')) {
           throw new ExpeditionInvalidStateError();
         }
-        await this.audit(connection, session, `work.${child.code}.cancelled`, 'work_item', child.id,
+        await this.audit(connection, session, `work.${isTaskKindCode(child.code) ? 'task' : child.code}.cancelled`, 'work_item', child.id,
           { fromStage: child.stage, expeditionId: item.id, reason: 'expedition_concluded' });
       }
       if (!await this.moveItem(connection, session, spaceId, item, 'completed', null)) throw new ExpeditionInvalidStateError();
@@ -926,7 +972,7 @@ export class ExpeditionService {
     const dueAt = input.dueAt === undefined ? undefined : new Date(input.dueAt);
     if ((dueAt && Number.isNaN(dueAt.getTime())) || (input.title === undefined && !dueAt)) throw new TypeError('Invalid task change.');
     await this.correcting(session, role, spaceId, workItemId, async (connection, item) => {
-      if (item.code !== 'task') throw new ExpeditionItemNotFoundError();
+      if (!isTaskKindCode(item.code)) throw new ExpeditionItemNotFoundError();
       const changes: Record<string, { from: string | null; to: string }> = {};
       if (input.title !== undefined && input.title !== item.title) changes.title = { from: item.title, to: input.title };
       if (dueAt && dueAt.getTime() !== item.dueAt?.getTime()) changes.dueAt = { from: item.dueAt?.toISOString() ?? null, to: dueAt.toISOString() };
@@ -1005,7 +1051,7 @@ export class ExpeditionService {
           AND rule.space_id = root.space_id AND rule.parent_item_type_id = root.item_type_id
         JOIN law_work_item_types AS child ON child.organization_id = rule.organization_id AND child.unit_id = rule.unit_id
           AND child.space_id = rule.space_id AND child.item_type_id = rule.child_item_type_id
-          AND child.code = 'task' AND child.status = 'active'
+          AND child.code NOT IN ('expedition', 'determination') AND child.status = 'active'
         JOIN law_workflow_states AS state ON state.organization_id = child.organization_id AND state.unit_id = child.unit_id
           AND state.space_id = child.space_id AND state.workflow_id = child.workflow_id AND state.code = 'pending'
         WHERE root.organization_id = ? AND root.unit_id = ? AND root.space_id = ? AND root.work_item_id = ? LIMIT 1`,
@@ -1041,7 +1087,7 @@ export class ExpeditionService {
         wi.title, wi.due_at AS dueAt, wi.origin, wi.priority, COALESCE(parent.process_id, wi.process_id) AS processId
         FROM law_work_items AS wi
         JOIN law_work_item_types AS type ON type.organization_id = wi.organization_id AND type.unit_id = wi.unit_id
-          AND type.space_id = wi.space_id AND type.item_type_id = wi.item_type_id AND type.code IN ('task', 'expedition')
+          AND type.space_id = wi.space_id AND type.item_type_id = wi.item_type_id AND type.code NOT IN ('determination')
         JOIN law_workflow_states AS state ON state.organization_id = wi.organization_id AND state.unit_id = wi.unit_id
           AND state.space_id = wi.space_id AND state.workflow_id = wi.workflow_id AND state.state_id = wi.state_id
         LEFT JOIN law_work_items AS parent ON parent.organization_id = wi.organization_id AND parent.unit_id = wi.unit_id
@@ -1330,6 +1376,8 @@ export function registerExpeditionRoutes(app: FastifyInstance, pool: Pool): void
       if (error instanceof ExpeditionRuleLimitError) return reply.header('Cache-Control', 'no-store').code(409).send({ error: 'hierarchy_rule_limit' });
       if (error instanceof ExpeditionProcessNotFoundError) return reply.header('Cache-Control', 'no-store').code(404).send({ error: 'process_not_found' });
       if (error instanceof ExpeditionAssigneeNotFoundError) return reply.header('Cache-Control', 'no-store').code(422).send({ error: 'invalid_assignee' });
+      if (error instanceof ExpeditionAssigneeRequiredError) return reply.header('Cache-Control', 'no-store').code(422).send({ error: 'assignee_required' });
+      if (error instanceof ExpeditionCustomFieldError) return reply.header('Cache-Control', 'no-store').code(422).send({ error: 'invalid_custom_field' });
       if (error instanceof TypeError) return reply.header('Cache-Control', 'no-store').code(422).send({ error: 'invalid_standalone_task' });
       throw error;
     }
