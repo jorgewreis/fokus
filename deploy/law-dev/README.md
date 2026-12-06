@@ -115,3 +115,27 @@ O catálogo de trabalho da unidade (espaço, fluxo, colunas e tipos de tarefa) a
 No DEV, `deploy/law-dev/provision-member.sh` faz essa carga para uma conta do Cloud DEV (emissor `https://dev.fokuscloud.com.br`, subject igual ao id `USR` do Cloud), de forma idempotente.
 
 O espaço de trabalho "Expedições" é criado por `deploy/law-dev/seed-work-space.sh` (idempotente, depois do `provision-member.sh`). O catálogo em si, com o fluxo "ciclo-operacional" e o tipo "Tarefa", é carregado pela API em `POST /workspaces/expedicoes-1vcrime-ilheus/task-catalog/initialize`, por um administrador ou líder.
+
+## 9. Verificação do servidor, backup e restauração (REI-534)
+
+Verificação somente leitura, sem alterar nada, para rodar no servidor depois do `prepare-server.sh`. Mostra falhas e avisos e nunca imprime segredos:
+
+```bash
+bash deploy/law-dev/check-server-node.sh
+# LAW_VARA_DB_NAMES="<bancos do site atual>" bash deploy/law-dev/check-server-node.sh   (recusa apontar para eles)
+```
+
+Ela confere a faixa do Node do piloto (^22.11 || ^24.11 || >=26), PM2 e `pm2-law-fokus` no systemd, portas 3400 e 3401, permissões 600 dos `.env`, o banco `fokus_dev` e os privilégios de `fokus_app`, que não podem ter DROP, ALTER, TRIGGER, CREATE, INDEX, REFERENCES nem GRANT OPTION.
+
+Backup e restauração de teste do `fokus_dev`:
+
+```bash
+sudo bash deploy/law-dev/backup-dev-database.sh criar-conta     # uma vez; cria fokus_backup
+# shared/backup.env (modo 600): LAW_BACKUP_USER=fokus_backup e LAW_BACKUP_PASSWORD=...
+bash deploy/law-dev/backup-dev-database.sh backup               # dump comprimido + sha256 em backups/, retenção de 14 dias
+sudo bash deploy/law-dev/backup-dev-database.sh restaurar-teste # restaura o último backup em fokus_restore_check, compara e apaga
+```
+
+A conta `fokus_backup` tem apenas leitura de `fokus_dev`, mais `TRIGGER` para o `mysqldump` incluir os gatilhos de auditoria e a leitura das rotinas (`SHOW_ROUTINE` no MySQL, `SELECT` em `mysql.proc` no MariaDB). Não tem DROP, ALTER, CREATE, INSERT, UPDATE nem DELETE. A exigência de REI-534/REI-528 sem DROP, ALTER e TRIGGER vale para `fokus_app`, que não recebe nenhum desses privilégios. Sem a leitura de rotinas, o `mysqldump` omite procedimentos sem erro; por isso a restauração de teste compara também as rotinas.
+
+Os scripts de backup foram exercitados com MariaDB 10.11 local (dump, checksum adulterado detectado, restauração com comparação de tabelas, gatilhos e rotinas, e reprovação de `fokus_app` com ALTER). O MySQL 8.4 do servidor ainda precisa do mesmo ciclo, com o `SHOW_ROUTINE` no lugar do `mysql.proc`.
