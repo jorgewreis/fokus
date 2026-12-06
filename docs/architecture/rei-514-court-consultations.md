@@ -10,7 +10,7 @@ Resultado vazio ou falha nunca é apresentado como inexistência de movimentaç�
 
 ## Conectores
 
-`apps/law-api/src/court-sources.ts` traz os conectores DataJud (`POST` de busca por número de processo, com chave `APIKey`) e DJEN (`GET` de comunicações). Cada um só é registrado quando seu endereço está no ambiente: `LAW_DATAJUD_URL` e `LAW_DATAJUD_API_KEY`, `LAW_DJEN_URL`. Sem configuração, o servidor responde `409 court_consultation_unavailable`. Nenhum endereço, chave ou número real está no repositório, e os testes usam respostas simuladas.
+`apps/law-api/src/court-sources.ts` traz os conectores DataJud (`POST` de busca por número de processo) e DJEN (`GET` de comunicações). Cada um só é registrado quando seu endereço está no ambiente: `LAW_DATAJUD_URL` e `LAW_DATAJUD_AUTHORIZATION` (valor completo do cabeçalho `Authorization`), `LAW_DJEN_URL`. Sem configuração, o servidor responde `409 court_consultation_unavailable`. Nenhum endereço, chave ou número real está no repositório, e os testes usam respostas simuladas.
 
 Resposta malformada ou status de erro é tratada como falha e vai para nova tentativa; nunca é gravada como resultado vazio.
 

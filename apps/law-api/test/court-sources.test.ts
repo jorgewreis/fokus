@@ -11,18 +11,18 @@ describe('DataJud (dados sintéticos)', () => {
     const fetch: CourtFetch = async (url, init) => { seen = { url, init }; return json({ hits: { hits: [{ _source: {
       movimentos: [{ dataHora: '2026-11-30T10:00:00.000Z', nome: 'Juntada de petição' }, { dataHora: null, nome: ' ' }],
     } }] } }); };
-    const source = datajudSource({ endpoint: 'https://datajud.test/_search', apiKey: 'chave-sintetica', fetch });
+    const source = datajudSource({ endpoint: 'https://datajud.test/_search', authorization: 'Basic c2ludGV0aWNv', fetch });
     const entries = await source.consult(cnj, signal);
     expect(entries).toEqual([{ date: '2026-11-30', title: 'Juntada de petição' }]);
     expect(seen?.url).toBe('https://datajud.test/_search');
-    expect((seen?.init.headers as Record<string, string>).Authorization).toBe('APIKey chave-sintetica');
+    expect((seen?.init.headers as Record<string, string>).Authorization).toBe('Basic c2ludGV0aWNv');
     expect(JSON.parse(String(seen?.init.body))).toMatchObject({ query: { match: { numeroProcesso: cnj } } });
   });
 
   it('trata resposta sem hits e status de erro como falha, não como resultado vazio', async () => {
-    const withoutHits = datajudSource({ endpoint: 'https://datajud.test', apiKey: 'x', fetch: async () => json({}) });
+    const withoutHits = datajudSource({ endpoint: 'https://datajud.test', authorization: 'Basic eA==', fetch: async () => json({}) });
     await expect(withoutHits.consult(cnj, signal)).rejects.toThrow('sem hits');
-    const refused = datajudSource({ endpoint: 'https://datajud.test', apiKey: 'x', fetch: async () => json({}, 503) });
+    const refused = datajudSource({ endpoint: 'https://datajud.test', authorization: 'Basic eA==', fetch: async () => json({}, 503) });
     await expect(refused.consult(cnj, signal)).rejects.toThrow('503');
   });
 });
@@ -52,7 +52,7 @@ describe('registro por ambiente', () => {
   });
 
   it('registra cada fonte configurada', () => {
-    const sources = courtSourcesFromEnv({ LAW_DATAJUD_URL: 'https://datajud.test', LAW_DATAJUD_API_KEY: 'x', LAW_DJEN_URL: 'https://djen.test' });
+    const sources = courtSourcesFromEnv({ LAW_DATAJUD_URL: 'https://datajud.test', LAW_DATAJUD_AUTHORIZATION: 'Basic eA==', LAW_DJEN_URL: 'https://djen.test' });
     expect(sources.map((source) => source.code)).toEqual(['datajud', 'djen']);
   });
 });
