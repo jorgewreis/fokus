@@ -124,28 +124,34 @@ export type DispatchInput = {
   adapters: Partial<Record<MessageChannel, ChannelAdapter>>; now?: Date;
 };
 
-type Scope = { organizationId: string; unitId: string; issuer: string; subject: string };
+type Scope = { organizationId: string; unitId: string; spaceId: string; issuer: string; subject: string };
+
+/** A claim not finished within this lease is reclaimed; the provider may then receive the message twice, which is preferred to losing it. */
+export const CLAIM_LEASE_MINUTES = 10;
 
 const isDuplicate = (error: unknown): boolean =>
   typeof error === 'object' && error !== null && 'code' in error && error.code === 'ER_DUP_ENTRY';
 
-/** Claims a delivery: a new row, or a failed one still under the attempt limit. A second run finds nothing to claim. */
+/** Claims a delivery: a new row, a failed one still under the attempt limit, or a claim whose lease has expired. */
 async function claimDelivery(pool: Pool, scope: Scope, channel: MessageChannel, key: string): Promise<string | null> {
-  const where = 'organization_id = ? AND unit_id = ? AND issuer = ? AND subject = ? AND channel = ? AND notification_key = ?';
-  const args = [scope.organizationId, scope.unitId, scope.issuer, scope.subject, channel, key];
+  const where = 'organization_id = ? AND unit_id = ? AND space_id = ? AND issuer = ? AND subject = ? AND channel = ? AND notification_key = ?';
+  const args = [scope.organizationId, scope.unitId, scope.spaceId, scope.issuer, scope.subject, channel, key];
   const deliveryId = randomUUID();
   try {
     await pool.execute(`INSERT INTO law_message_deliveries
-      (delivery_id, organization_id, unit_id, issuer, subject, channel, notification_key, status)
-      VALUES (?, ?, ?, ?, ?, ?, ?, 'queued')`, [deliveryId, ...args]);
+      (delivery_id, organization_id, unit_id, space_id, issuer, subject, channel, notification_key, status, claimed_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'queued', CURRENT_TIMESTAMP(3))`, [deliveryId, ...args]);
     return deliveryId;
   } catch (error) {
     if (!isDuplicate(error)) throw error;
   }
-  const [retried] = await pool.execute<ResultSetHeader>(`UPDATE law_message_deliveries
-    SET status = 'queued', attempts = attempts + 1, failure_code = NULL
-    WHERE ${where} AND status = 'failed' AND attempts < ?`, [...args, MAX_DELIVERY_ATTEMPTS]);
-  if (retried.affectedRows !== 1) return null;
+  const [claimed] = await pool.execute<ResultSetHeader>(`UPDATE law_message_deliveries
+    SET status = 'queued', attempts = attempts + 1, claimed_at = CURRENT_TIMESTAMP(3), failure_code = NULL
+    WHERE ${where} AND attempts < ? AND (
+      (status = 'failed')
+      OR (status = 'queued' AND claimed_at < CURRENT_TIMESTAMP(3) - INTERVAL ${CLAIM_LEASE_MINUTES} MINUTE))`,
+  [...args, MAX_DELIVERY_ATTEMPTS]);
+  if (claimed.affectedRows !== 1) return null;
   const [rows] = await pool.execute<RowDataPacket[]>(`SELECT delivery_id AS deliveryId FROM law_message_deliveries WHERE ${where}`, args);
   return rows[0]?.deliveryId ?? null;
 }
@@ -172,7 +178,7 @@ export async function dispatchForUser(pool: Pool, input: DispatchInput): Promise
   if (!channels.length) return summary;
   const { session } = input;
   const scope: Scope = { organizationId: session.tenant.organizationId, unitId: session.tenant.unitId,
-    issuer: session.issuer, subject: session.subject };
+    issuer: session.issuer, subject: session.subject, spaceId: input.spaceId };
   const preview = await new MessagePreviewService(pool, true).preview(session, input.role, input.spaceId, input.canConfirm);
   const day = (input.now ?? new Date()).toISOString().slice(0, 10);
   const [contacts] = await pool.execute<RowDataPacket[]>(`SELECT channel, address FROM law_message_contacts
@@ -183,18 +189,22 @@ export async function dispatchForUser(pool: Pool, input: DispatchInput): Promise
     const adapter = input.adapters[contact.channel];
     if (!adapter) continue;
     for (const planned of planMessages([contact.channel], preview, day)) {
+      // Simulated runs write nothing to the queue, so a later live run still delivers the same notice.
+      if (adapter.simulated) { summary.simulated += 1; continue; }
       const deliveryId = await claimDelivery(pool, scope, contact.channel, planned.key);
       if (!deliveryId) { summary.skipped += 1; continue; }
+      let providerMessageId: string | null;
       try {
-        const result = await adapter.send({ to: contact.address, subject: planned.subject, text: planned.text });
-        const status = adapter.simulated ? 'simulated' : 'sent';
-        await recordDelivery(pool, scope, deliveryId, status, result.providerMessageId, null);
-        summary[status === 'simulated' ? 'simulated' : 'sent'] += 1;
+        providerMessageId = (await adapter.send({ to: contact.address, subject: planned.subject, text: planned.text })).providerMessageId;
       } catch (error) {
+        // Only a failed send is recorded as failed. A failure to record a successful send leaves the claim to expire.
         const code = error instanceof ChannelError ? error.code : 'unexpected';
         await recordDelivery(pool, scope, deliveryId, 'failed', null, code);
         summary.failed += 1;
+        continue;
       }
+      await recordDelivery(pool, scope, deliveryId, 'sent', providerMessageId, null);
+      summary.sent += 1;
     }
   }
   return summary;
