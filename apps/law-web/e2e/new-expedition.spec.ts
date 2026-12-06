@@ -6,6 +6,8 @@ const version = (number: number, tasks: { title: string; dueInDays: number }[]) 
   ({ number, publishedAt: '2026-12-01T12:00:00.000Z', tasks: tasks.map((task, index) => ({ ...task, position: index + 1 })) });
 
 test('creates an expedition from an active template, adjusting days only for it', async ({ page }) => {
+  // The days count from the creation, so the clock is fixed at the moment the panel opens.
+  await page.clock.setFixedTime(new Date('2026-12-10T15:00:00.000Z'));
   const calls = await mockApi(page, {
     ...signedIn,
     'GET /auth/authorization': { status: 200, body: { ...authorization, permissions: ['work.read', 'work.create', 'process.read'] } },
@@ -28,7 +30,6 @@ test('creates an expedition from an active template, adjusting days only for it'
   await panel.getByLabel('Origem').fill('Audiência sintética');
   await panel.getByLabel('Determinação').fill('Determinação sintética');
   await panel.getByLabel('Modelo').selectOption('template');
-  await panel.getByLabel('Data de início').fill('2026-12-10');
   const tasks = panel.getByRole('list', { name: 'Tarefas do modelo' }).getByRole('listitem');
   await expect(tasks).toHaveCount(2);
   await expect(tasks.nth(0)).toContainText('Conclusão prevista: 12/12/2026');
@@ -41,7 +42,7 @@ test('creates an expedition from an active template, adjusting days only for it'
   await expect(panel).toHaveCount(0);
   expect(calls.find((call) => call.key === 'POST /workspaces/space/expeditions/from-template')?.body).toEqual({
     processCnj: cnj, origin: 'Audiência sintética', priority: 'medium', determinationTitle: 'Determinação sintética',
-    templateId: 'template', templateVersion: 2, startAt: '2026-12-10T15:00:00.000Z', dueInDays: [2, 30],
+    templateId: 'template', templateVersion: 2, dueInDays: [2, 30],
     assigneeSubjects: [null, null], allocationModes: ['rule', 'self_claim'],
   });
 });
