@@ -107,6 +107,12 @@ ENV
 
   echo "6/7 Migrações e cache de configuração"
   artisan "migrate --force"
+  # O shell do Fokus Law serve cópias dos assets com o SHA-256 no nome; sem esta geração, o DEV serve a versão antiga.
+  if command -v node >/dev/null 2>&1; then
+    as_site "cd '$APP' && node tools/generate-fokus-law-assets.mjs"
+  else
+    echo "Aviso: Node.js não encontrado; os assets do shell do Fokus Law não foram regenerados."
+  fi
   artisan "config:cache -q"
 
   echo "7/7 Raiz pública do site aponta para o Cloud"
