@@ -355,8 +355,10 @@ function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps)
           <p>Altere a busca ou os filtros para ver outras tarefas.</p>
         </EmptyState>
       )}
-      {view === 'calendar' && list && (
-        <TaskCalendar spaceId={spaceId} filters={query} stamp={list} onOpen={(task) => setOpened({ task })} />
+      {view === 'calendar' && (list || pending) && error !== 'forbidden' && (
+        <div hidden={pending}>
+          <TaskCalendar spaceId={spaceId} filters={query} stamp={list} onOpen={(task) => setOpened({ task })} />
+        </div>
       )}
       {list && rows.length > 0 && view === 'board' && (
         <TaskBoard spaceId={spaceId} rows={rows} stages={stages} canMove={allowed('work.update')} refreshing={pending || refreshing}
