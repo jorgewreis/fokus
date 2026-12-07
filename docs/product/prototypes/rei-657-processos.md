@@ -7,7 +7,7 @@ Protótipo estático, com dados fictícios, de lista, cadastro por número CNJ e
 ## Decisões do Jorge (07/12/2026)
 
 1. Lista em tabela com indicador de novidade e menu "Display" para escolher colunas.
-2. Cadastro com número CNJ, nome do réu e sigilo (público por padrão). Ao digitar um CNJ válido, o sistema já consulta o DataJud e o DJEN em segundo plano e preenche classe e assuntos em campos bloqueados para edição manual (revisão de 07/12/2026, pergunta 5).
+2. Cadastro com número CNJ, nome do réu (opcional) e sigilo (público por padrão). Ao digitar um CNJ válido, o sistema já consulta o DataJud e o DJEN em segundo plano e preenche classe e assuntos em campos bloqueados para edição manual (revisão de 07/12/2026, pergunta 5).
 3. Detalhe em painel lateral aberto a partir da lista, com Consultas externas e tarefas vinculadas.
 4. Protótipo em imagens estáticas geradas por captura de HTML.
 
@@ -25,3 +25,7 @@ A implementação (REI-658 e REI-659) será conferida por captura, estado a esta
 | Conteúdo obrigatório | Aviso de que a ausência de resultado não indica ausência de movimentação ou publicação; consulta restrita não é enviada; data da consulta e fonte sempre visíveis. |
 | Responsivo | Abaixo de 720 px a navegação lateral some e o painel de detalhe ocupa a tela inteira. |
 | Acessibilidade | Foco visível, painel com nome acessível, botão de fechar com rótulo. |
+
+## Observação para a implementação
+
+O nome do réu é opcional (decisão do Jorge, 07/12/2026). Hoje o contrato e o banco exigem o campo; a REI-658 inclui tornar o nome do réu opcional no contrato, na API e em migração, e exibir "Réu não informado" quando ausente.
