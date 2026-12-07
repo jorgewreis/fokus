@@ -267,12 +267,26 @@ input.bad{border-color:var(--bad)}
  </div></div>
 </section>
 
-<section data-state="cadastro cadastro-erro">
- <div class="page-head"><div><div class="crumb">Vara · Processos · Cadastrar</div><h1>Cadastrar processo</h1><p>Informe o número CNJ. O dígito verificador é conferido antes de salvar.</p></div></div>
+<section data-state="cadastro cadastro-consultando cadastro-preenchido cadastro-sem-resultado cadastro-erro">
+ <div class="page-head"><div><div class="crumb">Vara · Processos · Cadastrar</div><h1>Cadastrar processo</h1><p>Informe o número CNJ. Ao digitar um número válido, o sistema consulta o DataJud e o DJEN em segundo plano.</p></div></div>
  <div class="card" style="max-width:560px"><div class="card-body stack">
-  <label class="field"><span>Número CNJ</span><input type="text" value="0000007-66.2026.8.05.0103" data-only="cadastro"><input type="text" class="bad" value="0000007-00.2026.8.05.0103" data-only="cadastro-erro"><em class="err" data-only="cadastro-erro">Número CNJ inválido: o dígito verificador não confere.</em></label>
-  <p class="small">Depois de salvar, o DataJud e o DJEN são consultados em segundo plano. O resultado aparece no detalhe do processo e não altera o cadastro. A ausência de resultado não indica que não haja movimentações ou publicações.</p>
-  <div class="actions"><button class="btn primary" data-only="cadastro">Salvar e consultar</button><button class="btn primary" data-only="cadastro-erro" disabled>Salvar e consultar</button><button class="btn ghost">Cancelar</button></div>
+  <label class="field"><span>Número CNJ</span><input type="text" value="0000007-66.2026.8.05.0103" data-only="cadastro cadastro-consultando cadastro-preenchido cadastro-sem-resultado"><input type="text" class="bad" value="0000007-00.2026.8.05.0103" data-only="cadastro-erro"><em class="err" data-only="cadastro-erro">Número CNJ inválido: o dígito verificador não confere.</em></label>
+  <label class="field"><span>Nome do réu</span><input type="text" value="Réu de teste" data-only="cadastro-preenchido cadastro-sem-resultado"><input type="text" placeholder="Nome do réu" data-only="cadastro cadastro-consultando cadastro-erro"></label>
+  <label class="field"><span>Sigilo</span><input type="text" value="Público" readonly></label>
+  <div class="field"><span>Classe <span class="tag" data-only="cadastro-preenchido">Preenchido pelo DataJud · bloqueado</span></span>
+   <input type="text" value="Ação penal" readonly data-only="cadastro-preenchido">
+   <div class="skel" style="width:50%" data-only="cadastro-consultando"></div>
+   <input type="text" placeholder="Aguardando um CNJ válido" readonly data-only="cadastro cadastro-erro">
+   <input type="text" placeholder="Não preenchida" readonly data-only="cadastro-sem-resultado"></div>
+  <div class="field"><span>Assuntos <span class="tag" data-only="cadastro-preenchido">Preenchido pelo DataJud · bloqueado</span></span>
+   <input type="text" value="Crimes contra a vida; Homicídio simples" readonly data-only="cadastro-preenchido">
+   <div class="skel" style="width:70%" data-only="cadastro-consultando"></div>
+   <input type="text" placeholder="Aguardando um CNJ válido" readonly data-only="cadastro cadastro-erro">
+   <input type="text" placeholder="Não preenchidos" readonly data-only="cadastro-sem-resultado"></div>
+  <p class="small" data-only="cadastro-consultando">Consultando o DataJud e o DJEN em segundo plano. Você pode salvar sem esperar.</p>
+  <p class="small" data-only="cadastro-sem-resultado">A consulta não retornou classe nem assuntos. A ausência de resultado não indica que o processo não exista; os campos continuam em branco e a consulta se repete em segundo plano depois de salvar.</p>
+  <p class="small" data-only="cadastro-preenchido">Classe e assuntos vêm do DataJud e não podem ser editados à mão. O resultado não altera tarefas.</p>
+  <div class="actions"><button class="btn primary" data-only="cadastro-preenchido cadastro-sem-resultado cadastro-consultando">Salvar</button><button class="btn primary" data-only="cadastro cadastro-erro" disabled>Salvar</button><button class="btn ghost">Cancelar</button></div>
  </div></div>
 </section>
 
