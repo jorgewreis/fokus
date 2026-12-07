@@ -185,9 +185,10 @@ export class AuthorizationService {
     }
   }
 
-  async resolve(session: LawSession): Promise<AuthorizationSnapshot | null> {
+  /** An explicit connection keeps reads in the caller's transaction; writers must share its locks. */
+  async resolve(session: LawSession, database: Pool | PoolConnection = this.pool): Promise<AuthorizationSnapshot | null> {
     const scope = [session.issuer, session.subject, session.tenant.organizationId, session.tenant.unitId] as const;
-    const [roles] = await this.pool.execute<AuthorizationRow[]>(`
+    const [roles] = await database.execute<AuthorizationRow[]>(`
       SELECT r.role_code AS role, COALESCE(r.profile_code, r.role_code) AS profileCode,
         p.display_name AS profileName, p.base_role AS profileBaseRole, p.status AS profileStatus,
         EXISTS (
@@ -207,13 +208,13 @@ export class AuthorizationService {
 
     const profileCode = role.profileCode ?? role.role;
     const [[overrides], [roleOverrides], [policyRows], [substitutes]] = await Promise.all([
-      this.pool.execute<OverrideRow[]>(`SELECT permission_code AS permission, effect FROM law_user_permission_overrides
+      database.execute<OverrideRow[]>(`SELECT permission_code AS permission, effect FROM law_user_permission_overrides
         WHERE issuer = ? AND subject = ? AND organization_id = ? AND unit_id = ?`, [...scope]),
-      this.pool.execute<RoleProfileOverrideRow[]>(`SELECT permission_code AS permission, effect FROM law_unit_role_profile_permission_overrides
+      database.execute<RoleProfileOverrideRow[]>(`SELECT permission_code AS permission, effect FROM law_unit_role_profile_permission_overrides
         WHERE organization_id = ? AND unit_id = ? AND profile_code = ?`, [session.tenant.organizationId, session.tenant.unitId, profileCode]),
-      this.pool.execute<PolicyRow[]>(`SELECT policy_code AS policyCode, enabled FROM law_unit_policies
+      database.execute<PolicyRow[]>(`SELECT policy_code AS policyCode, enabled FROM law_unit_policies
         WHERE organization_id = ? AND unit_id = ?`, [session.tenant.organizationId, session.tenant.unitId]),
-      this.pool.execute<RowDataPacket[]>(`SELECT 1 FROM law_unit_substitutes WHERE organization_id = ? AND unit_id = ?
+      database.execute<RowDataPacket[]>(`SELECT 1 FROM law_unit_substitutes WHERE organization_id = ? AND unit_id = ?
         AND substitute_issuer = ? AND substitute_subject = ? AND status = 'active'
         AND valid_from <= CURRENT_TIMESTAMP(3) AND (valid_until IS NULL OR valid_until > CURRENT_TIMESTAMP(3)) LIMIT 1`,
       [session.tenant.organizationId, session.tenant.unitId, session.issuer, session.subject]),
