@@ -144,7 +144,12 @@ function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps)
   const [opened, setOpened] = useState<{ task: LawTaskListRow } | { expeditionId: string } | null>(null);
   // The board needs more of the work at once than a page of the list.
   const query = taskQuery(filters, page, view === 'board' ? BOARD_PAGE_SIZE : LAW_TASK_LIST_DEFAULT_PAGE_SIZE);
-  const { list, error, changed, pending, refreshing, reload } = useTaskList(`${base}/tasks?${query}`);
+  const { list: loadedList, error: loadError, changed, pending: requestPending, refreshing, reload } = useTaskList(`${base}/tasks?${query}`);
+  // A typed search is already a new intent even before its debounced request starts.
+  const searchPending = search !== filters.q;
+  const list = searchPending ? null : loadedList;
+  const error = searchPending ? null : loadError;
+  const pending = requestPending || searchPending;
   const signatures = useSignatures(base, list);
   const waiting = signatures.items?.length ?? 0;
   const notifications = useNotifications(base, list);
@@ -193,7 +198,20 @@ function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps)
   // Who can assign waits for the list of people, so the manual choice is not missing by accident.
   const adding = allowed('work.create') && (!canAssign || members) ? { members: canAssign ? members : null } : undefined;
   const selected = rows.filter((row) => choices.selection[row.id]);
-  const filtering = hasFilters(filters);
+  const filtering = hasFilters(filters) || search.trim() !== '';
+  const activeFilters = [
+    search.trim() && `Busca: ${search.trim()}`,
+    filters.mine && 'Minhas tarefas',
+    filters.pending && 'Aguardando confirmação',
+    filters.due === 'overdue' && 'Vencidas',
+    filters.due === 'today' && 'Vencendo hoje',
+    filters.dueFrom && `Prazo a partir de: ${filters.dueFrom.split('-').reverse().join('/')}`,
+    filters.dueTo && `Prazo até: ${filters.dueTo.split('-').reverse().join('/')}`,
+    filters.type && `Tipo: ${catalog?.taskTypes.find((type) => type.code === filters.type)?.name ?? filters.type}`,
+    filters.stage && `Etapa: ${stages.find((stage) => stage.code === filters.stage)?.name ?? filters.stage}`,
+    filters.assignee && `Responsável: ${members?.find((member) => member.subject === filters.assignee)?.displayName ?? 'Selecionado'}`,
+    filters.priority && `Prioridade: ${priorityLabels[filters.priority]}`,
+  ].filter(Boolean);
   const isOpen = (group: LawTaskListGroup) => choices.groups[groupKey(group.expeditionId)]
     ?? (filtering || !group.expeditionId || group.overdue > 0);
   const select = (label: string, key: 'type' | 'stage' | 'assignee' | 'priority', options: readonly (readonly [string, string])[]) => (
@@ -294,6 +312,12 @@ function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps)
         {select('Etapa', 'stage', (catalog?.workflow?.stages ?? []).map((stage) => [stage.code, stage.name] as const))}
         {members && select('Responsável', 'assignee', members.map((member) => [member.subject, personName(member)] as const))}
         {select('Prioridade', 'priority', EXPEDITION_PRIORITIES.map((priority) => [priority, priorityLabels[priority]] as const))}
+        <label>Prazo a partir de
+          <input type="date" value={filters.dueFrom} max={filters.dueTo || undefined} onChange={(event) => change({ dueFrom: event.target.value })} />
+        </label>
+        <label>Prazo até
+          <input type="date" value={filters.dueTo} min={filters.dueFrom || undefined} onChange={(event) => change({ dueTo: event.target.value })} />
+        </label>
         <label>Ordenar por
           <select value={filters.sort} onChange={(event) => change({ sort: event.target.value as TaskFilters['sort'] })}>
             <option value="">Pontuação da unidade</option>
@@ -301,6 +325,12 @@ function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps)
           </select>
         </label>
       </div>
+
+      {activeFilters.length > 0 && (
+        <div className="tasks-active-filters" role="status" aria-label="Filtros ativos">
+          <strong>Filtros ativos:</strong> {activeFilters.join(' · ')}
+        </div>
+      )}
 
       {problem && <p className="tasks-alert" role="alert">{problem}</p>}
       {report && (

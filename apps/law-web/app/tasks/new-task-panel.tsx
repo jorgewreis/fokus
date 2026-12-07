@@ -10,7 +10,9 @@ import {
 } from '@fokus/contracts';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { LawApiError, lawSend } from '../../lib/law-api';
-import { AllocationFields, type AllocationChoice } from './allocation-fields';
+import { AllocationFields, allocationLabels, type AllocationChoice } from './allocation-fields';
+import { personName } from './format';
+import './new-task-panel.css';
 import { ProcessBlock, useProcess } from './process-block';
 import { forecastLabel, parseDays } from './schedule';
 import { useNow } from './use-now';
@@ -49,7 +51,7 @@ const initialFields = (catalog: NewTaskCatalog): Fields => ({
   cnj: '',
   title: '',
   taskTypeId: catalog.taskTypes[0]?.id ?? '',
-  stage: catalog.workflow?.stages.find((stage) => !stage.terminal)?.code ?? '',
+  stage: catalog.workflow?.stages.find((stage) => !stage.terminal && stage.code !== LAW_SIGNATURE_STAGE)?.code ?? '',
   days: '',
   allocation: { mode: 'rule', assignee: '' },
   customValues: {},
@@ -112,6 +114,11 @@ export function NewTaskPanel({ spaceId, catalog, members, canReadProcess, onCrea
   const [errors, setErrors] = useState<Errors>({});
   const [saving, setSaving] = useState(false);
   const [created, setCreated] = useState<string | null>(null);
+  const [reviewing, setReviewing] = useState(false);
+  const [createAnother, setCreateAnother] = useState(false);
+  const reviewHeading = useRef<HTMLHeadingElement>(null);
+  const titleInput = useRef<HTMLInputElement>(null);
+  const errorSummary = useRef<HTMLParagraphElement>(null);
   // The server counts the days from the submission, so an open panel must not keep yesterday as base.
   const now = useNow();
   const process = useProcess(fields.cnj, canReadProcess);
@@ -122,6 +129,14 @@ export function NewTaskPanel({ spaceId, catalog, members, canReadProcess, onCrea
     const element = dialog.current;
     if (element && !element.open) element.showModal();
   }, []);
+
+  useEffect(() => {
+    if (reviewing) reviewHeading.current?.focus();
+  }, [reviewing]);
+
+  function focusErrors() {
+    window.requestAnimationFrame(() => errorSummary.current?.focus());
+  }
 
   function change(next: Partial<Fields>) {
     setFields((value) => ({ ...value, ...next }));
@@ -143,11 +158,20 @@ export function NewTaskPanel({ spaceId, catalog, members, canReadProcess, onCrea
     });
   }
 
+  function beginReview(another: boolean) {
+    const found = validate(fields, customFields);
+    setErrors(found);
+    setCreated(null);
+    if (Object.keys(found).length) { focusErrors(); return; }
+    setCreateAnother(another);
+    setReviewing(true);
+  }
+
   async function create(another: boolean) {
     const found = validate(fields, customFields);
     setErrors(found);
     setCreated(null);
-    if (Object.keys(found).length) return;
+    if (Object.keys(found).length) { setReviewing(false); focusErrors(); return; }
     const { mode, assignee } = fields.allocation;
     const customFieldValues = customFields.flatMap((field) => {
       const value = customPayload(field, fields.customValues[field.id]);
@@ -169,17 +193,24 @@ export function NewTaskPanel({ spaceId, catalog, members, canReadProcess, onCrea
       if (!another) { onClose(); return; }
       // The process stays, so a series of tasks of the same case is quick to register.
       setFields({ ...initialFields(catalog), cnj: fields.cnj, taskTypeId: fields.taskTypeId });
+      setReviewing(false);
       setCreated(body.title);
     } catch (error) {
       const [field, message] = (error instanceof LawApiError ? failures[error.code] : undefined)
         ?? ['form', 'Não foi possível criar a tarefa. Tente novamente.'] as const;
+      setReviewing(false);
       setErrors({ [field]: message });
+      focusErrors();
     } finally {
       setSaving(false);
     }
   }
 
-  const submit = (event: FormEvent) => { event.preventDefault(); void create(false); };
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (reviewing) void create(createAnother);
+    else beginReview(false);
+  };
   const described = (key: string) => errors[key]
     ? { 'aria-invalid': true, 'aria-describedby': `new-task-${key.replace(':', '-')}-error` } as const
     : {};
@@ -193,7 +224,11 @@ export function NewTaskPanel({ spaceId, catalog, members, canReadProcess, onCrea
       onCancel={(event) => { if (saving) event.preventDefault(); }}>
       <form onSubmit={submit} noValidate>
         <h2 id="new-task-title">Nova tarefa avulsa</h2>
-
+        <p className="panel-note">Associe a tarefa a um processo e revise os dados antes de confirmar.</p>
+        {!reviewing && Object.keys(errors).length > 0 && (
+          <p ref={errorSummary} className="panel-error" role="alert" tabIndex={-1}>Revise os campos destacados antes de continuar.</p>
+        )}
+        <div className="new-task-fields" hidden={reviewing}>
         <label>Número do processo (CNJ)
           <input value={fields.cnj} maxLength={25} autoComplete="off" required {...described('cnj')}
             onChange={(event) => change({ cnj: event.target.value })} />
@@ -202,7 +237,7 @@ export function NewTaskPanel({ spaceId, catalog, members, canReadProcess, onCrea
         <ProcessBlock state={process} />
 
         <label>Título
-          <input value={fields.title} maxLength={500} required {...described('title')} onChange={(event) => change({ title: event.target.value })} />
+          <input ref={titleInput} value={fields.title} maxLength={500} required {...described('title')} onChange={(event) => change({ title: event.target.value })} />
         </label>
         {message('title')}
 
@@ -236,13 +271,46 @@ export function NewTaskPanel({ spaceId, catalog, members, canReadProcess, onCrea
         <AllocationFields name="new-task-allocation" legend="Alocação" value={fields.allocation} members={members}
           error={errors.allocation} onChange={(allocation) => change({ allocation })} />
 
-        {errors.form && <p className="panel-error" role="alert">{errors.form}</p>}
+        {errors.form && <p className="panel-error">{errors.form}</p>}
         {created && <p className="panel-note" role="status">Tarefa “{created}” criada.</p>}
 
+        </div>
+        {reviewing && (
+          <section className="new-task-review" aria-labelledby="new-task-review-title">
+            <h3 id="new-task-review-title" ref={reviewHeading} tabIndex={-1}>Conferir tarefa</h3>
+            <p>Confira os dados antes de criar a tarefa.</p>
+            <dl>
+              <dt>Processo</dt><dd>{fields.cnj.trim()}</dd>
+              <dt>Título</dt><dd>{fields.title.trim()}</dd>
+              <dt>Tipo</dt><dd>{selectedType?.name}</dd>
+              <dt>Etapa inicial</dt><dd>{catalog.workflow?.stages.find((stage) => stage.code === fields.stage)?.name}</dd>
+              <dt>Prazo gerencial</dt><dd>{fields.days.trim()} dias corridos · conclusão prevista {forecast}</dd>
+              <dt>Alocação</dt><dd>{allocationLabels[fields.allocation.mode]}{fields.allocation.mode === 'manual' && members ? ` · ${personName(members.find((member) => member.subject === fields.allocation.assignee) ?? { displayName: null })}` : ''}</dd>
+              {customFields.map((field) => {
+                const raw = fields.customValues[field.id];
+                if (customPayload(field, raw) === undefined) return null;
+                const options = field.options ?? [];
+                const label = (value: string) => options.find((option) => option.code === value)?.label ?? (value === 'sim' ? 'Sim' : value === 'nao' ? 'Não' : value);
+                const display = Array.isArray(raw) ? raw.map(label).join(', ') : label(String(raw));
+                return <div className="new-task-review-field" key={field.id}><dt>{field.name}</dt><dd>{display}</dd></div>;
+              })}
+            </dl>
+            <p className="panel-note">Este prazo é gerencial e não substitui prazo processual.</p>
+          </section>
+        )}
         <div className="panel-actions">
           <Button appearance="subtle" onClick={onClose} isDisabled={saving}>Cancelar</Button>
-          <Button onClick={() => void create(true)} isDisabled={saving}>Criar e adicionar outra</Button>
-          <Button type="submit" appearance="primary" isDisabled={saving}>Criar</Button>
+          {reviewing ? (
+            <>
+              <Button onClick={() => { setReviewing(false); window.requestAnimationFrame(() => titleInput.current?.focus()); }} isDisabled={saving}>Voltar e editar</Button>
+              <Button type="submit" appearance="primary" isDisabled={saving}>{saving ? 'Criando…' : 'Confirmar criação'}</Button>
+            </>
+          ) : (
+            <>
+              <Button onClick={() => beginReview(true)} isDisabled={saving}>Criar e adicionar outra</Button>
+              <Button type="submit" appearance="primary" isDisabled={saving}>Criar</Button>
+            </>
+          )}
         </div>
       </form>
     </dialog>

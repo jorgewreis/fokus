@@ -110,7 +110,7 @@ export function TaskTable({ rows, groups, preferences, selection, onSelectionCha
   const allSelected = table.getIsAllRowsSelected();
 
   return (
-    <div className="task-table-scroll">
+    <div className="task-table-scroll" role="region" aria-label="Lista de tarefas por expedição; role horizontalmente para ver as colunas" tabIndex={0}>
       <table className={`task-table task-table--${preferences.density}`} aria-label="Tarefas por expedição">
         <thead>
           <tr>

@@ -12,6 +12,8 @@ export type TaskFilters = {
   mine: boolean;
   pending: boolean;
   due: '' | 'overdue' | 'today';
+  dueFrom: string;
+  dueTo: string;
   type: string;
   stage: string;
   assignee: string;
@@ -20,7 +22,7 @@ export type TaskFilters = {
   sort: '' | 'due';
 };
 
-export const emptyFilters: TaskFilters = { q: '', mine: false, pending: false, due: '', type: '', stage: '', assignee: '', priority: '', sort: '' };
+export const emptyFilters: TaskFilters = { q: '', mine: false, pending: false, due: '', dueFrom: '', dueTo: '', type: '', stage: '', assignee: '', priority: '', sort: '' };
 
 export function taskQuery(filters: TaskFilters, page: number, pageSize: number): string {
   const params = new URLSearchParams();
