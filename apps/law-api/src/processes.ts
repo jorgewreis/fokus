@@ -1,24 +1,30 @@
-import { randomUUID } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
 import type { Pool, PoolConnection, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import {
   isValidCnjNumber,
   isLawProcessRegistration,
   LAW_LEGAL_PRIORITY_CODES,
+  lawProcessDefendantRegistrationSchema,
+  lawProcessDefendantSchema,
+  lawProcessListSchema,
   lawProcessRegistrationSchema,
   lawProcessSchema,
   type LawLegalPriorityCode,
   type LawProcess,
+  type LawProcessDefendant,
+  type LawProcessDefendantRegistration,
+  type LawProcessListItem,
   type LawProcessLegalPriority,
   type LawProcessRegistration,
 } from '@fokus/contracts';
-import type { LawSession } from '@fokus/auth';
-import { canReadProcessInScope, hasLawPermission, type LawRole } from './authorization.js';
+import { isValidCpf, type LawSession } from '@fokus/auth';
+import { canReadProcessInScope, hasLawPermission, processVisibilitySql, type LawRole } from './authorization.js';
 
 type ProcessRow = RowDataPacket & {
   processId: string;
   cnjDigits: string;
-  defendantName: string;
+  defendantName: string | null;
   confidentialityLevel: number;
   className: string | null;
   createdAt: Date | string;
@@ -121,7 +127,7 @@ export class ProcessService {
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON DUPLICATE KEY UPDATE process_id = law_processes.process_id
       `, [
-        session.tenant.organizationId, session.tenant.unitId, processId, cnjDigits, input.defendantName,
+        session.tenant.organizationId, session.tenant.unitId, processId, cnjDigits, input.defendantName ?? null,
         input.confidentialityLevel, input.className ?? null, session.issuer, session.subject,
       ]);
       const [rows] = await connection.execute<ProcessRow[]>(`
@@ -205,8 +211,102 @@ export class ProcessService {
   }
 }
 
-export function registerProcessRoutes(app: FastifyInstance, pool: Pool): void {
+
+type ListRow = RowDataPacket & {
+  processId: string; cnjDigits: string; className: string | null; confidentialityLevel: number; createdAt: Date | string;
+  lastConsultedAt: Date | string | null; lastConsultedSource: 'datajud' | 'djen' | null; hasNews: number;
+};
+type DefendantRow = RowDataPacket & { defendantId: string; fullName: string; cpfLast4: string; createdAt: Date | string };
+
+const isoDate = (value: Date | string): string => (value instanceof Date ? value : new Date(value)).toISOString();
+
+export class InvalidCpfError extends Error {}
+export class DuplicateDefendantError extends Error {}
+
+/** HMAC do CPF do réu: domínio próprio, para não coincidir com o identificador de usuário. */
+export function defendantCpfHash(cpfDigits: string, secret: string): string {
+  return createHmac('sha256', secret).update(`fokus-law:defendant-cpf:v1:${cpfDigits}`, 'utf8').digest('hex');
+}
+
+export class ProcessListService {
+  constructor(private readonly pool: Pool) {}
+
+  async list(session: LawSession, role: LawRole, options: { query?: string; limit: number }): Promise<LawProcessListItem[]> {
+    const visibility = processVisibilitySql('p', session, role);
+    const digits = (options.query ?? '').replace(/\D/g, '');
+    const search = digits.length > 0 ? ' AND p.cnj_digits LIKE ?' : '';
+    const [rows] = await this.pool.execute<ListRow[]>(`
+      SELECT p.process_id AS processId, p.cnj_digits AS cnjDigits, p.class_name AS className,
+        p.confidentiality_level AS confidentialityLevel, p.created_at AS createdAt,
+        (SELECT c.consulted_at FROM law_court_consultations c WHERE c.organization_id = p.organization_id
+          AND c.unit_id = p.unit_id AND c.process_id = p.process_id AND c.consulted_at IS NOT NULL
+          ORDER BY c.consulted_at DESC LIMIT 1) AS lastConsultedAt,
+        (SELECT c.source FROM law_court_consultations c WHERE c.organization_id = p.organization_id
+          AND c.unit_id = p.unit_id AND c.process_id = p.process_id AND c.consulted_at IS NOT NULL
+          ORDER BY c.consulted_at DESC LIMIT 1) AS lastConsultedSource,
+        EXISTS (SELECT 1 FROM law_court_consultations c WHERE c.organization_id = p.organization_id
+          AND c.unit_id = p.unit_id AND c.process_id = p.process_id AND c.has_news = TRUE) AS hasNews
+      FROM law_processes p
+      WHERE p.organization_id = ? AND p.unit_id = ? AND ${visibility.sql}${search}
+      ORDER BY p.created_at DESC, p.process_id
+      LIMIT ${Math.trunc(options.limit)}
+    `, [session.tenant.organizationId, session.tenant.unitId, ...visibility.values, ...(digits ? [`${digits}%`] : [])]);
+    return rows.map((row) => ({
+      id: row.processId,
+      cnj: formatCnjNumber(row.cnjDigits),
+      className: row.className,
+      confidentialityLevel: row.confidentialityLevel as LawProcessListItem['confidentialityLevel'],
+      lastConsultedAt: row.lastConsultedAt ? isoDate(row.lastConsultedAt) : null,
+      lastConsultedSource: row.lastConsultedSource,
+      hasNews: Boolean(row.hasNews),
+      createdAt: isoDate(row.createdAt),
+    }));
+  }
+}
+
+export class DefendantService {
+  constructor(private readonly pool: Pool, private readonly cpfSecret: string) {}
+
+  async list(session: LawSession, processId: string): Promise<LawProcessDefendant[]> {
+    const [rows] = await this.pool.execute<DefendantRow[]>(`
+      SELECT defendant_id AS defendantId, full_name AS fullName, cpf_last4 AS cpfLast4, created_at AS createdAt
+      FROM law_process_defendants WHERE organization_id = ? AND unit_id = ? AND process_id = ? ORDER BY created_at, defendant_id
+    `, [session.tenant.organizationId, session.tenant.unitId, processId]);
+    return rows.map((row) => ({ id: row.defendantId, fullName: row.fullName, cpfLast4: row.cpfLast4, createdAt: isoDate(row.createdAt) }));
+  }
+
+  /** Sem CPF válido o réu não é cadastrado. O CPF não é gravado: só o HMAC e os quatro últimos dígitos. */
+  async add(session: LawSession, processId: string, input: LawProcessDefendantRegistration): Promise<LawProcessDefendant> {
+    const cpf = input.cpf.replace(/\D/g, '');
+    const fullName = input.fullName.trim();
+    if (!fullName || !isValidCpf(cpf)) throw new InvalidCpfError();
+    const defendantId = randomUUID();
+    try {
+      await this.pool.execute(`
+        INSERT INTO law_process_defendants (organization_id, unit_id, process_id, defendant_id, full_name, cpf_hmac, cpf_last4,
+          created_by_issuer, created_by_subject) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `, [session.tenant.organizationId, session.tenant.unitId, processId, defendantId, fullName,
+        defendantCpfHash(cpf, this.cpfSecret), cpf.slice(-4), session.issuer, session.subject]);
+    } catch (error) {
+      if ((error as { code?: string }).code === 'ER_DUP_ENTRY') throw new DuplicateDefendantError();
+      throw error;
+    }
+    await this.pool.execute(`
+      INSERT INTO law_audit_events (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
+      VALUES (?, ?, ?, ?, ?, 'process.defendant.added', 'process', ?, JSON_OBJECT('defendantId', ?))
+    `, [randomUUID(), session.tenant.organizationId, session.tenant.unitId, session.issuer, session.subject, processId, defendantId]);
+    const [rows] = await this.pool.execute<DefendantRow[]>(`
+      SELECT defendant_id AS defendantId, full_name AS fullName, cpf_last4 AS cpfLast4, created_at AS createdAt
+      FROM law_process_defendants WHERE organization_id = ? AND unit_id = ? AND process_id = ? AND defendant_id = ?
+    `, [session.tenant.organizationId, session.tenant.unitId, processId, defendantId]);
+    return { id: defendantId, fullName, cpfLast4: cpf.slice(-4), createdAt: rows[0] ? isoDate(rows[0].createdAt) : new Date().toISOString() };
+  }
+}
+
+export function registerProcessRoutes(app: FastifyInstance, pool: Pool, cpfSecret: string): void {
   const processes = new ProcessService(pool);
+  const lists = new ProcessListService(pool);
+  const defendants = new DefendantService(pool, cpfSecret);
 
   app.post<{ Body: LawProcessRegistration }>('/processes', {
     schema: {
@@ -241,6 +341,67 @@ export function registerProcessRoutes(app: FastifyInstance, pool: Pool): void {
       if (error instanceof ProcessNotFoundError) return reply.header('Cache-Control', 'no-store').code(404).send({ error: 'process_not_found' });
       if (error instanceof ConfidentialProcessCreationDeniedError) return reply.header('Cache-Control', 'no-store').code(403).send({ error: 'permission_denied' });
       if (error instanceof TypeError) return reply.header('Cache-Control', 'no-store').code(422).send({ error: 'invalid_process' });
+      throw error;
+    }
+  });
+
+  app.get<{ Querystring: { q?: string; limit?: number } }>('/processes', {
+    schema: {
+      querystring: { type: 'object', additionalProperties: false, properties: {
+        q: { type: 'string', maxLength: 30 }, limit: { type: 'integer', minimum: 1, maximum: 100, default: 50 },
+      } },
+      response: { 200: lawProcessListSchema },
+    },
+  }, async (request, reply) => {
+    const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
+    const authorization = await app.authorizationService.resolve(session);
+    if (!authorization || !hasLawPermission(authorization, 'process.read')) {
+      return reply.header('Cache-Control', 'no-store').code(403).send({ error: 'permission_denied' });
+    }
+    const processesList = await lists.list(session, authorization.role, { query: request.query.q, limit: request.query.limit ?? 50 });
+    return reply.header('Cache-Control', 'no-store').send({ processes: processesList });
+  });
+
+  app.get<{ Params: { cnj: string } }>('/processes/:cnj/defendants', {
+    schema: {
+      params: { type: 'object', additionalProperties: false, required: ['cnj'], properties: { cnj: { type: 'string', minLength: 1, maxLength: 25 } } },
+      response: { 200: { type: 'object', additionalProperties: false, required: ['defendants'],
+        properties: { defendants: { type: 'array', items: lawProcessDefendantSchema } } } },
+    },
+  }, async (request, reply) => {
+    const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
+    const authorization = await app.authorizationService.resolve(session);
+    if (!authorization || !hasLawPermission(authorization, 'process.read')) {
+      return reply.header('Cache-Control', 'no-store').code(403).send({ error: 'permission_denied' });
+    }
+    if (!isValidCnjNumber(request.params.cnj)) return reply.header('Cache-Control', 'no-store').code(422).send({ error: 'invalid_cnj' });
+    const process = await processes.findByCnj(session, authorization.role, request.params.cnj);
+    reply.header('Cache-Control', 'no-store');
+    if (!process) return reply.code(404).send({ error: 'process_not_found' });
+    return { defendants: await defendants.list(session, process.id) };
+  });
+
+  app.post<{ Params: { cnj: string }; Body: LawProcessDefendantRegistration }>('/processes/:cnj/defendants', {
+    schema: {
+      params: { type: 'object', additionalProperties: false, required: ['cnj'], properties: { cnj: { type: 'string', minLength: 1, maxLength: 25 } } },
+      body: lawProcessDefendantRegistrationSchema,
+      response: { 201: lawProcessDefendantSchema },
+    },
+  }, async (request, reply) => {
+    const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
+    const authorization = await app.authorizationService.resolve(session);
+    if (!authorization || !hasLawPermission(authorization, 'process.create')) {
+      return reply.header('Cache-Control', 'no-store').code(403).send({ error: 'permission_denied' });
+    }
+    if (!isValidCnjNumber(request.params.cnj)) return reply.header('Cache-Control', 'no-store').code(422).send({ error: 'invalid_cnj' });
+    reply.header('Cache-Control', 'no-store');
+    const process = await processes.findByCnj(session, authorization.role, request.params.cnj);
+    if (!process) return reply.code(404).send({ error: 'process_not_found' });
+    try {
+      return reply.code(201).send(await defendants.add(session, process.id, request.body));
+    } catch (error) {
+      if (error instanceof InvalidCpfError) return reply.code(422).send({ error: 'invalid_cpf' });
+      if (error instanceof DuplicateDefendantError) return reply.code(409).send({ error: 'defendant_already_registered' });
       throw error;
     }
   });

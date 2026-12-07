@@ -24,12 +24,12 @@ const oneLine = (value: string): string => value.replace(/\s+/g, ' ').trim();
  * The messenger text, complete for every process, secret ones included (product decision). It may only
  * be built for someone who currently reads the item.
  */
-export function composeMessage(notice: Pick<LawNotification, 'type' | 'title' | 'cnj'>, defendantName: string,
+export function composeMessage(notice: Pick<LawNotification, 'type' | 'title' | 'cnj'>, defendantName: string | null,
   systemName: string | null): string {
   return [
     `Fokus Law · ${headings[notice.type]}`,
     `Processo: ${notice.cnj}`,
-    `Réu: ${oneLine(defendantName)}`,
+    `Réu: ${oneLine(defendantName ?? 'Não informado')}`,
     `${notice.type === 'signature' ? 'Documento pendente' : 'Pendência'}: ${oneLine(notice.title)}`,
     `Sistema: ${oneLine(systemName ?? 'Fokus Law')}`,
   ].join('\n');
@@ -72,7 +72,7 @@ export class MessagePreviewService {
       .map((item) => [`signature:${item.id}`, item.systemName]));
     const items = [...new Set(unread.map((item) => item.workItemId))];
     const [rows] = await this.pool.execute<Array<RowDataPacket & {
-      workItemId: string; processId: string; defendantName: string; confidentialityLevel: number;
+      workItemId: string; processId: string; defendantName: string | null; confidentialityLevel: number;
     }>>(`SELECT wi.work_item_id AS workItemId, p.process_id AS processId, p.defendant_name AS defendantName,
         p.confidentiality_level AS confidentialityLevel
       FROM law_work_items AS wi

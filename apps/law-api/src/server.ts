@@ -78,7 +78,7 @@ registerLawAuthentication(app, {
   oidcVerifier,
 });
 registerAuthorization(app, database, cpfIdentitySecret);
-registerProcessRoutes(app, database);
+registerProcessRoutes(app, database, cpfIdentitySecret);
 registerPeopleRoutes(app, database);
 registerTaskCatalogRoutes(app, database);
 registerExpeditionRoutes(app, database);

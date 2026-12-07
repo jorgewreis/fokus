@@ -125,10 +125,10 @@ const canonicalCnjPattern = '^\\d{7}-\\d{2}\\.\\d{4}\\.\\d\\.\\d{2}\\.\\d{4}$';
 export const lawProcessRegistrationSchema = {
   type: 'object',
   additionalProperties: false,
-  required: ['cnj', 'defendantName', 'confidentialityLevel'],
+  required: ['cnj', 'confidentialityLevel'],
   properties: {
     cnj: { type: 'string', minLength: 20, maxLength: 25, pattern: cnjInputPattern },
-    defendantName: { type: 'string', minLength: 1, maxLength: 255 },
+    defendantName: { type: ['string', 'null'], minLength: 1, maxLength: 255 },
     confidentialityLevel: { type: 'integer', enum: LAW_PROCESS_CONFIDENTIALITY_LEVELS },
     className: { type: ['string', 'null'], minLength: 1, maxLength: 255 },
     subjects: {
@@ -152,7 +152,7 @@ export const lawProcessSchema = {
     unitId: { type: 'string', minLength: 1, maxLength: 64 },
     id: { type: 'string', minLength: 1, maxLength: 64 },
     cnj: { type: 'string', pattern: canonicalCnjPattern },
-    defendantName: { type: 'string', minLength: 1, maxLength: 255 },
+    defendantName: { type: ['string', 'null'], minLength: 1, maxLength: 255 },
     confidentialityLevel: { type: 'integer', enum: LAW_PROCESS_CONFIDENTIALITY_LEVELS },
     className: { type: ['string', 'null'], minLength: 1, maxLength: 255 },
     subjects: { type: 'array', maxItems: LAW_PROCESS_MAX_SUBJECTS, items: { type: 'string', minLength: 1, maxLength: 255 } },
@@ -167,6 +167,47 @@ export const lawProcessSchema = {
       },
     },
     createdAt: { type: 'string', format: 'date-time' },
+  },
+};
+
+
+/** Linha da lista de processos: só o que a tabela mostra; sem réus, assuntos nem prioridades. */
+export const lawProcessListItemSchema = {
+  type: 'object', additionalProperties: false,
+  required: ['id', 'cnj', 'className', 'confidentialityLevel', 'lastConsultedAt', 'lastConsultedSource', 'hasNews', 'createdAt'],
+  properties: {
+    id: { type: 'string', minLength: 1, maxLength: 64 },
+    cnj: { type: 'string', pattern: canonicalCnjPattern },
+    className: { type: ['string', 'null'], minLength: 1, maxLength: 255 },
+    confidentialityLevel: { type: 'integer', enum: LAW_PROCESS_CONFIDENTIALITY_LEVELS },
+    lastConsultedAt: { type: ['string', 'null'], format: 'date-time' },
+    lastConsultedSource: { type: ['string', 'null'], enum: ['datajud', 'djen', null] },
+    hasNews: { type: 'boolean' },
+    createdAt: { type: 'string', format: 'date-time' },
+  },
+};
+
+export const lawProcessListSchema = {
+  type: 'object', additionalProperties: false, required: ['processes'],
+  properties: { processes: { type: 'array', maxItems: 100, items: lawProcessListItemSchema } },
+};
+
+/** Réu de um processo. O CPF nunca é devolvido inteiro: só os quatro últimos dígitos. */
+export const lawProcessDefendantSchema = {
+  type: 'object', additionalProperties: false, required: ['id', 'fullName', 'cpfLast4', 'createdAt'],
+  properties: {
+    id: { type: 'string', minLength: 1, maxLength: 64 },
+    fullName: { type: 'string', minLength: 1, maxLength: 255 },
+    cpfLast4: { type: 'string', pattern: '^\\d{4}$' },
+    createdAt: { type: 'string', format: 'date-time' },
+  },
+};
+
+export const lawProcessDefendantRegistrationSchema = {
+  type: 'object', additionalProperties: false, required: ['fullName', 'cpf'],
+  properties: {
+    fullName: { type: 'string', minLength: 1, maxLength: 255 },
+    cpf: { type: 'string', minLength: 11, maxLength: 14 },
   },
 };
 
@@ -583,9 +624,9 @@ export function isLawProcessRegistration(value) {
     && (value.className === undefined || value.className === null || nonEmptyString(value.className, 255))
     && (value.subjects === undefined || isProcessSubjects(value.subjects))
     && (value.legalPriorities === undefined || isLegalPriorityCodes(value.legalPriorities))
-    && ['cnj', 'defendantName', 'confidentialityLevel'].every((key) => key in value)
+    && ['cnj', 'confidentialityLevel'].every((key) => key in value)
     && isValidCnjNumber(value.cnj)
-    && nonEmptyString(value.defendantName, 255)
+    && (value.defendantName === undefined || value.defendantName === null || nonEmptyString(value.defendantName, 255))
     && Number.isInteger(value.confidentialityLevel)
     && LAW_PROCESS_CONFIDENTIALITY_LEVELS.includes(value.confidentialityLevel);
 }
@@ -605,7 +646,7 @@ export function isLawProcess(value) {
     && typeof value.cnj === 'string'
     && /^\d{7}-\d{2}\.\d{4}\.\d\.\d{2}\.\d{4}$/.test(value.cnj)
     && isValidCnjNumber(value.cnj)
-    && nonEmptyString(value.defendantName, 255)
+    && (value.defendantName === null || nonEmptyString(value.defendantName, 255))
     && LAW_PROCESS_CONFIDENTIALITY_LEVELS.includes(value.confidentialityLevel)
     && isDateTime(value.createdAt);
 }
