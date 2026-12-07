@@ -34,7 +34,8 @@ test('shows source, date and news, and marks them as seen without touching the t
   await expect(block).toContainText(/consultado em 06\/12\/2026.{1,3}12:00/);
   await expect(block.getByText('Novidade')).toBeVisible();
   await expect(block).toContainText('02/12/2026 · Conclusão sintética');
-  await expect(block).toContainText('Pode haver movimentações ou publicações ainda não disponíveis.');
+  await expect(block).not.toContainText('Resultado da fonte na data indicada');
+  await expect(block).toHaveClass(/panel-consultations--ok/);
 
   await block.getByRole('button', { name: 'Marcar como visto' }).click();
   await expect.poll(() => calls.some((call) => call.key === `POST ${consultationsPath}/seen`)).toBe(true);

@@ -30,3 +30,7 @@ A implementação (REI-658 e REI-659) será conferida por captura, estado a esta
 ## Observação para a implementação
 
 Mudanças que a REI-658 traz: o nome do réu sai do registro do processo e passa a uma tabela de réus (nome e CPF obrigatórios, vários por processo; CPF guardado como HMAC mais os quatro últimos dígitos, como no vínculo da REI-535); classe e assunto passam a ser guardados por código da tabela do CNJ, com o nome resolvido por tabela local; a fonte DataJud passa a devolver classe e assuntos; e é preciso uma consulta prévia ao CNJ digitado antes de salvar. Detalhes de migração entram no PR da implementação.
+
+## Critério adicional: consulta concluída com sucesso (07/12/2026)
+
+O cartão de Consultas externas ganha fundo verde oliva muito suave (#f4f6e6, borda #dfe5b8) quando ao menos uma fonte concluiu com entradas. A frase genérica "Resultado da fonte na data indicada" não aparece nesse caso. Em consulta vazia, falha ou em andamento a nota permanece, porque a ausência de resultado nunca pode ser lida como inexistência de movimentação. Todos os botões das barras de ação medem 32 px de altura, inclusive em largura estreita (390 px), onde o layout deixou de cortá-los.
