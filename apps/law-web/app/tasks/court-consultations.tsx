@@ -11,8 +11,6 @@ const WATCH_LIMIT = 20;
 const SHOWN_ENTRIES = 3;
 
 const day = (value: string | null): string => (value ? value.split('-').reverse().join('/') : 'sem data');
-const latest = (entries: LawCourtConsultation['entries']) =>
-  [...entries].sort((a, b) => (b.date ?? '').localeCompare(a.date ?? '')).slice(0, SHOWN_ENTRIES);
 
 type View = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; list: LawCourtConsultationList };
 
@@ -69,6 +67,11 @@ export function CourtConsultationsBlock({ cnj }: { cnj: string }) {
   const { list } = view;
   const hasNews = list.consultations.some((item) => item.news);
   const succeeded = (item: LawCourtConsultation) => item.status === 'done' && item.entries.length > 0;
+  const consulted = list.consultations.filter((item) => item.consultedAt);
+  const lastConsultedAt = consulted.map((item) => item.consultedAt!).sort().at(-1);
+  const merged = list.consultations
+    .flatMap((item) => item.entries.map((entry) => ({ ...entry, source: item.source })))
+    .sort((x, y) => (y.date ?? '').localeCompare(x.date ?? ''));
   const anySuccess = list.consultations.some(succeeded);
   return (
     <section className={`panel-process panel-consultations${anySuccess ? ' panel-consultations--ok' : ''}`} aria-label="Consultas externas">
@@ -77,25 +80,29 @@ export function CourtConsultationsBlock({ cnj }: { cnj: string }) {
       {list.consultations.length === 0 && list.available && (
         <p className="panel-note">Nenhuma consulta feita ainda. A ausência de consulta não indica que não haja movimentações ou publicações.</p>
       )}
-      <ul>
-        {list.consultations.map((item) => (
-          <li key={item.source}>
-            <p>
-              <strong>{sourceNames[item.source]}</strong>
-              {' · '}{item.consultedAt ? `consultado em ${stamp.format(new Date(item.consultedAt))}` : 'ainda não consultado'}
-              {item.news && <span className="fs-badge fs-badge-primary">Novidade</span>}
-            </p>
-            {item.entries.length > 0 && (
-              <ul>
-                {latest(item.entries).map((entry, index) => <li key={index}>{day(entry.date)} · {entry.title}</li>)}
-                {item.entries.length > SHOWN_ENTRIES && <li>e mais {item.entries.length - SHOWN_ENTRIES} registros</li>}
-              </ul>
-            )}
-            {/* Em caso de sucesso o aviso genérico é dispensado; vazio, falha e espera mantêm o aviso. */}
-            {!succeeded(item) && <p className="panel-note">{item.notice}</p>}
-          </li>
-        ))}
-      </ul>
+      {consulted.length > 0 && (
+        <p className="panel-stamp">
+          Consultado em {stamp.format(new Date(lastConsultedAt!))}
+          {hasNews && <span className="fs-badge fs-badge-primary">Novidade</span>}
+        </p>
+      )}
+      {merged.length > 0 && (
+        <ul className="panel-entries">
+          {merged.slice(0, SHOWN_ENTRIES).map((entry, index) => (
+            <li key={index}>
+              <span>{day(entry.date)} · {entry.title}</span>
+              <span className="panel-source-tag" title={`Origem: ${sourceNames[entry.source]}`}>{sourceNames[entry.source]}</span>
+            </li>
+          ))}
+          {merged.length > SHOWN_ENTRIES && <li>e mais {merged.length - SHOWN_ENTRIES} registros</li>}
+        </ul>
+      )}
+      {/* Em caso de sucesso o aviso genérico é dispensado; vazio, falha e espera mantêm o aviso, com a origem em tag. */}
+      {list.consultations.filter((item) => !succeeded(item)).map((item) => (
+        <p className="panel-note" key={item.source}>
+          <span className="panel-source-tag">{sourceNames[item.source]}</span> {item.consultedAt ? '' : 'Ainda não consultado. '}{item.notice}
+        </p>
+      ))}
       {message && <p className="panel-note" role="status">{message}</p>}
       <div className="panel-actions">
         {list.available && <button type="button" onClick={() => void act('', 'Consulta pedida. Ela roda em segundo plano e o resultado aparece aqui.')}>Consultar agora</button>}
