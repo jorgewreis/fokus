@@ -246,7 +246,17 @@ td.r, th.r { text-align: right; }
 input[type=text]{height:32px;border:1px solid var(--line);border-radius:var(--r);padding:0 var(--s3);width:100%}
 input.bad{border-color:var(--bad)}
 .page-head{margin-bottom:var(--s2)}.toolbar{margin-bottom:var(--s2)}
+.reus li{grid-template-columns:140px minmax(0,1fr)!important}
 .skel{height:12px;border-radius:4px;background:var(--line-2)}
+
+:root{--ink:#1e1a26;--ink-2:#6b6676;--line:#e6e3ea;--line-2:#efedf1;--subtle:#efede7;--hover:#e8e4ee;--accent:#3b1f5c;--accent-2:#2b1544;--accent-bg:#efe9f6;--ok:#24774d;--ok-bg:#e7ebc9;--warn:#99600a;--warn-bg:#fff5dd;--bad:#b4232a}
+html,body{background:#f6f5f1}
+.card,.panel-side,.topbar,.menu{background:#fff}
+.side{background:#efede7}
+.btn.primary{background:#3b1f5c;border-color:#3b1f5c;color:#fff}.btn.primary:hover:not(:disabled){background:#2b1544;border-color:#2b1544}
+.btn.primary:disabled{background:#3b1f5c;opacity:.4}
+.logo-mark{background:#3b1f5c}.tag.info{background:#e7ebc9;color:#4f5a1c}
+select{height:32px;border:1px solid var(--line);border-radius:var(--r);padding:0 var(--s3);width:100%;background:#fff}
 @media (max-width:720px){.shell{grid-template-columns:1fr}.side{display:none}.panel-side{width:100%;top:0}main{padding:var(--s4)}}
 </style></head><body><header class="topbar"><div class="logo"><span class="logo-mark">F</span>Fokus Law</div><span class="badge-demo">Protótipo · dados fictícios</span><div class="grow"></div><div class="avatar">JR</div></header>
 <div class="shell">
@@ -267,24 +277,41 @@ input.bad{border-color:var(--bad)}
  </div></div>
 </section>
 
-<section data-state="cadastro cadastro-erro">
- <div class="page-head"><div><div class="crumb">Vara · Processos · Cadastrar</div><h1>Cadastrar processo</h1><p>Informe o número CNJ. O dígito verificador é conferido antes de salvar.</p></div></div>
+<section data-state="cadastro cadastro-consultando cadastro-preenchido cadastro-sem-resultado cadastro-codigo cadastro-codigo-invalido cadastro-erro">
+ <div class="page-head"><div><div class="crumb">Vara · Processos · Cadastrar</div><h1>Cadastrar processo</h1><p>Informe o número CNJ. Ao digitar um número válido, o sistema consulta o DataJud e o DJEN em segundo plano. Os réus são adicionados depois, no detalhe do processo.</p></div></div>
  <div class="card" style="max-width:560px"><div class="card-body stack">
-  <label class="field"><span>Número CNJ</span><input type="text" value="0000007-66.2026.8.05.0103" data-only="cadastro"><input type="text" class="bad" value="0000007-00.2026.8.05.0103" data-only="cadastro-erro"><em class="err" data-only="cadastro-erro">Número CNJ inválido: o dígito verificador não confere.</em></label>
-  <p class="small">Depois de salvar, o DataJud e o DJEN são consultados em segundo plano. O resultado aparece no detalhe do processo e não altera o cadastro. A ausência de resultado não indica que não haja movimentações ou publicações.</p>
-  <div class="actions"><button class="btn primary" data-only="cadastro">Salvar e consultar</button><button class="btn primary" data-only="cadastro-erro" disabled>Salvar e consultar</button><button class="btn ghost">Cancelar</button></div>
+  <label class="field"><span>Número CNJ</span><input type="text" value="0000007-66.2026.8.05.0103" data-only="cadastro cadastro-consultando cadastro-preenchido cadastro-sem-resultado cadastro-codigo cadastro-codigo-invalido"><input type="text" class="bad" value="0000007-00.2026.8.05.0103" data-only="cadastro-erro"><em class="err" data-only="cadastro-erro">Número CNJ inválido: o dígito verificador não confere.</em></label>
+  <label class="field"><span>Sigilo</span><select aria-label="Sigilo"><option selected>0 · Público</option><option>1 · Segredo de justiça</option><option>2 · Sigilo mínimo</option><option>3 · Sigilo médio</option><option>4 · Sigilo intenso</option><option>5 · Sigilo absoluto</option></select></label>
+  <div class="field"><span>Classe <span class="tag" data-only="cadastro-preenchido">Preenchida pelo DataJud</span><span class="tag" data-only="cadastro-codigo">Informada por código</span></span>
+   <span data-only="cadastro-preenchido">283 · Ação penal de competência do júri</span>
+   <div class="skel" style="width:50%" data-only="cadastro-consultando"></div>
+   <span class="muted" data-only="cadastro cadastro-erro">Aguardando um CNJ válido</span>
+   <span class="muted" data-only="cadastro-sem-resultado">Não preenchida. Se quiser, informe o código da classe (tabela do CNJ).</span>
+   <span data-only="cadastro-codigo">283 · Ação penal de competência do júri</span><span data-only="cadastro-codigo-invalido" class="err">Código 99999 não existe na tabela de classes do CNJ.</span>
+   <label class="field" data-only="cadastro-sem-resultado cadastro-codigo cadastro-codigo-invalido"><input type="text" inputmode="numeric" placeholder="Código da classe, só números" value="" data-only="cadastro-sem-resultado"><input type="text" inputmode="numeric" value="283" data-only="cadastro-codigo"><input type="text" class="bad" inputmode="numeric" value="99999" data-only="cadastro-codigo-invalido"></label></div>
+  <div class="field"><span>Assuntos <span class="tag" data-only="cadastro-preenchido">Preenchidos pelo DataJud</span><span class="tag" data-only="cadastro-codigo">Informados por código</span></span>
+   <span data-only="cadastro-preenchido">3369 · Homicídio simples; 3370 · Homicídio qualificado</span>
+   <div class="skel" style="width:70%" data-only="cadastro-consultando"></div>
+   <span class="muted" data-only="cadastro cadastro-erro">Aguardando um CNJ válido</span>
+   <span class="muted" data-only="cadastro-sem-resultado">Não preenchidos. Se quiser, informe os códigos dos assuntos (tabela do CNJ), separados por vírgula.</span>
+   <span data-only="cadastro-codigo cadastro-codigo-invalido">3369 · Homicídio simples</span>
+   <label class="field" data-only="cadastro-sem-resultado cadastro-codigo cadastro-codigo-invalido"><input type="text" inputmode="numeric" placeholder="Códigos, só números" data-only="cadastro-sem-resultado"><input type="text" inputmode="numeric" value="3369" data-only="cadastro-codigo cadastro-codigo-invalido"></label></div>
+  <p class="small" data-only="cadastro-consultando">Consultando o DataJud e o DJEN em segundo plano. Você pode salvar sem esperar.</p>
+  <p class="small" data-only="cadastro-sem-resultado">A consulta não retornou classe nem assuntos. A ausência de resultado não indica que o processo não exista; a consulta se repete em segundo plano depois de salvar.</p>
+  <p class="small" data-only="cadastro-preenchido">Classe e assuntos vêm do DataJud. Nome de classe ou assunto nunca é digitado: só o código da tabela do CNJ pode ser informado, e o nome é mostrado em texto.</p>
+  <div class="actions"><button class="btn primary" data-only="cadastro-preenchido cadastro-sem-resultado cadastro-consultando cadastro-codigo">Salvar</button><button class="btn primary" data-only="cadastro cadastro-erro cadastro-codigo-invalido" disabled>Salvar</button><button class="btn ghost">Cancelar</button></div>
  </div></div>
 </section>
 
-<section data-state="detalhe detalhe-vazio detalhe-restrito detalhe-semperm">
+<section data-state="detalhe detalhe-vazio detalhe-restrito detalhe-semperm detalhe-reu-sem-cpf">
  <div class="page-head"><div><div class="crumb">Vara · Processos</div><h1>Processos</h1></div><div class="actions"><button class="btn primary">Cadastrar processo</button></div></div>
  <div class="card dim"><div class="table-wrap"><table><thead><tr><th>Número CNJ</th><th>Classe</th><th>Situação</th><th>Última consulta</th><th>Novidade</th><th>Sigilo</th></tr></thead><tbody><tr><td class="row-title num">0000001-59.2026.8.05.0103</td><td>Ação penal</td><td>Em andamento</td><td class="num small muted">06/12/2026 · DataJud</td><td><span class="tag info">Novidade</span></td><td><span class="tag">Público</span></td></tr><tr><td class="row-title num">0000002-44.2026.8.05.0103</td><td>Inquérito</td><td>Em andamento</td><td class="num small muted">05/12/2026 · DJEN</td><td><span class="tag info">Novidade</span></td><td><span class="tag">Público</span></td></tr><tr><td class="row-title num">0000003-29.2025.8.05.0103</td><td>Ação penal</td><td>Concluso</td><td class="num small muted">01/12/2026 · DataJud</td><td><span class="muted small">—</span></td><td><span class="tag">Público</span></td></tr><tr><td class="row-title num">0000004-14.2025.8.05.0103</td><td>Execução</td><td>Em andamento</td><td class="num small muted">28/11/2026 · DataJud</td><td><span class="muted small">—</span></td><td><span class="tag warn">Restrito</span></td></tr></tbody></table></div></div>
  <aside class="panel-side" aria-label="Detalhe do processo">
   <div class="page-head"><div><div class="crumb">Processo</div><h2 class="num">0000001-59.2026.8.05.0103</h2></div><button class="btn ghost" aria-label="Fechar">✕</button></div>
-  <div data-only="detalhe detalhe-vazio detalhe-restrito" class="stack">
-   <div class="small muted">Ação penal · Em andamento · <span class="tag">Público</span></div>
+  <div data-only="detalhe detalhe-vazio detalhe-restrito detalhe-reu-sem-cpf" class="stack">
+   <div class="small muted">283 · Ação penal de competência do júri · Em andamento · <span class="tag">Público</span></div>
    <section class="card"><div class="card-head"><div><h2>Consultas externas</h2></div></div><div class="card-body stack">
-    <div data-only="detalhe" class="stack">
+    <div data-only="detalhe detalhe-reu-sem-cpf" class="stack">
      <div class="row-title">DataJud <span class="tag info">Novidade</span></div><p class="small">Consultado em 06/12/2026, 10:40 · 60 movimentos</p>
      <ul class="pub"><li><span class="small num">05/12/2026</span><span>Juntada de petição</span></li><li><span class="small num">02/12/2026</span><span>Conclusos para despacho</span></li></ul>
      <div class="row-title">DJEN</div><p class="small">Consultado em 06/12/2026, 10:41 · 1 publicação</p>
@@ -292,6 +319,14 @@ input.bad{border-color:var(--bad)}
     </div>
     <div data-only="detalhe-vazio" class="stack"><div class="row-title">DJEN</div><p class="small">Consultado em 06/12/2026, 10:41 · nenhum resultado</p><p class="small">A ausência de resultado não indica que não haja movimentações ou publicações.</p><div class="actions"><button class="btn">Consultar agora</button></div></div>
     <div data-only="detalhe-restrito"><p class="small">Processo restrito: a consulta externa não é enviada.</p></div>
+   </div></section>
+   <section class="card"><div class="card-head"><div><h2>Réus</h2></div></div><div class="card-body stack">
+    <ul class="pub reus"><li><span class="small num">***.456.789-**</span><span>Réu de teste Um</span></li><li><span class="small num">***.987.654-**</span><span>Réu de teste Dois</span></li></ul>
+    <div class="stack"><div class="row-title">Adicionar réu</div>
+     <label class="field"><span>Nome do réu</span><input type="text" placeholder="Nome completo" data-only="detalhe detalhe-vazio detalhe-restrito"><input type="text" value="Réu de teste Três" data-only="detalhe-reu-sem-cpf"></label>
+     <label class="field"><span>CPF</span><input type="text" inputmode="numeric" placeholder="000.000.000-00" data-only="detalhe detalhe-vazio detalhe-restrito"><input type="text" class="bad" placeholder="000.000.000-00" data-only="detalhe-reu-sem-cpf"><em class="err" data-only="detalhe-reu-sem-cpf">Sem o CPF não é possível cadastrar o réu.</em></label>
+     <div class="actions"><button class="btn" disabled>Adicionar réu</button></div>
+     <p class="small">Cada réu exige nome e CPF. Podem ser adicionados quantos réus forem necessários, a qualquer momento.</p></div>
    </div></section>
    <section class="card"><div class="card-head"><div><h2>Tarefas vinculadas</h2></div></div><div class="card-body"><ul class="steps"><li><span class="n">1</span><div>Preparar mandado<small>Em andamento · prazo 10/12/2026</small></div></li><li><span class="n">2</span><div>Intimar parte<small>A fazer</small></div></li></ul></div></section>
   </div>
