@@ -653,7 +653,7 @@ export class AuthorizationService {
     if (!snapshot.policies.assignment_changes_enabled) throw new UnitPolicyDeniedError();
     if (snapshot.policies.assignments_require_confirmation && !confirm) throw new UnitPolicyDeniedError();
     const [targets] = await this.pool.execute<Array<RowDataPacket & { issuer: string; subject: string; role: LawRole }>>(`SELECT issuer, subject, role_code AS role FROM law_user_unit_roles
-      WHERE subject = ? AND organization_id = ? AND unit_id = ? AND status = 'active' LIMIT 1`,
+      WHERE subject = ? AND organization_id = ? AND unit_id = ? AND status = 'active' LIMIT 2`,
     [assigneeSubject, session.tenant.organizationId, session.tenant.unitId]);
     if (targets.length !== 1) throw new InvalidAssignmentError();
     const target = targets[0]!;
