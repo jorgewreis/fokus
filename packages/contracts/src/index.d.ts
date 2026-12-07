@@ -804,3 +804,33 @@ export interface LawComplianceClosure { observation?: string }
 export declare const lawExpeditionRecipientRegistrationSchema: Readonly<Record<string, unknown>>;
 export declare const lawComplianceEventSchema: Readonly<Record<string, unknown>>;
 export declare const lawComplianceClosureSchema: Readonly<Record<string, unknown>>;
+
+export type LawPersonKind = 'defendant' | 'witness' | 'victim' | 'lawyer' | 'other';
+export declare const LAW_PERSON_KINDS: readonly LawPersonKind[];
+export interface LawPerson {
+  organizationId: string;
+  unitId: string;
+  id: string;
+  fullName: string;
+  kind: LawPersonKind;
+  createdAt: string;
+  updatedAt: string;
+}
+export interface LawPersonRegistration {
+  fullName: string;
+  kind: LawPersonKind;
+}
+export declare const lawPersonRegistrationSchema: {
+  type: 'object';
+  additionalProperties: false;
+  required: readonly ['fullName', 'kind'];
+  properties: Record<string, unknown>;
+};
+export declare const lawPersonSchema: {
+  type: 'object';
+  additionalProperties: false;
+  required: readonly ['organizationId', 'unitId', 'id', 'fullName', 'kind', 'createdAt', 'updatedAt'];
+  properties: Record<string, unknown>;
+};
+export declare function isLawPersonRegistration(value: unknown): value is LawPersonRegistration;
+export declare function isLawPerson(value: unknown): value is LawPerson;

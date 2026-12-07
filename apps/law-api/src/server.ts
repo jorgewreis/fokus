@@ -6,6 +6,7 @@ import { createCloudOidcVerifier } from '@fokus/auth/oidc';
 import { registerLawAuthentication } from './auth.js';
 import { registerAuthorization } from './authorization.js';
 import { registerProcessRoutes } from './processes.js';
+import { registerPeopleRoutes } from './people.js';
 import { registerTaskCatalogRoutes } from './task-catalog.js';
 import { registerExpeditionRoutes } from './expeditions.js';
 import { registerComplianceRoutes } from './compliance.js';
@@ -76,6 +77,7 @@ registerLawAuthentication(app, {
 });
 registerAuthorization(app, database, cpfIdentitySecret);
 registerProcessRoutes(app, database);
+registerPeopleRoutes(app, database);
 registerTaskCatalogRoutes(app, database);
 registerExpeditionRoutes(app, database);
 registerComplianceRoutes(app, database);
