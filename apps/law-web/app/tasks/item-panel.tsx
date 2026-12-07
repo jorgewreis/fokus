@@ -19,6 +19,7 @@ import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
 import { AllocationFields, type AllocationChoice } from './allocation-fields';
 import { personName, priorityLabels } from './format';
 import { CompliancePanel } from './compliance-section';
+import { CourtConsultationsBlock } from './court-consultations';
 import { ProcessBlock, useProcess } from './process-block';
 import { forecastLabel, parseDays } from './schedule';
 import { SignatureFields, useSignatureDefaults } from './signature-fields';
@@ -207,6 +208,7 @@ export function TaskDetailPanel({ spaceId, task, stages, members, canChange, can
         {task.assignmentPending ? ' (aguardando confirmação)' : ''} · Prioridade {priorityLabels[task.priority].toLowerCase()}
       </p>
       <ProcessBlock state={process} />
+      {process.status === 'found' && <CourtConsultationsBlock cnj={opened.cnj} />}
       {closed && <p className="panel-note" role="status">Tarefa encerrada: os dados não podem mais ser alterados.</p>}
       <label>Título
         <input value={title} maxLength={500} disabled={!editable} aria-invalid={!title.trim() || undefined}
