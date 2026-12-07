@@ -1,5 +1,5 @@
 .new-task-fields:not([hidden]) { display: grid; gap: 10px; }
-.new-task-review { display: grid; gap: 12px; padding: 14px; border: 1px solid #ddd8e7; border-radius: 6px; background: #fbfaff; overflow-wrap: anywhere; }
+.new-task-review { display: grid; gap: 12px; padding: 14px; border: 1px solid var(--law-border); border-radius: 6px; background: var(--law-surface); overflow-wrap: anywhere; }
 .new-task-review h3, .new-task-review p { margin: 0; }
 .new-task-review h3 { font-size: 15px; }
 .new-task-review dl { display: grid; grid-template-columns: minmax(110px, 35%) minmax(0, 1fr); gap: 8px 12px; margin: 0; }
