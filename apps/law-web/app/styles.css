@@ -246,6 +246,8 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .panel-consultations li { margin: 2px 0; font-size: 12px; }
 .panel-consultations .fs-badge { margin-left: 8px; }
 .panel-consultations .panel-actions { display: flex; gap: 8px; margin-top: 8px; }
+/* Consulta com resultado: fundo verde oliva bem suave. */
+.panel-consultations--ok { background: #f4f6e6; border-color: #dfe5b8; }
 
 /* REI-625/626/624 — navegação textual, com acento violeta moderado. */
 .app-topbar { background: var(--law-surface); border-color: var(--law-border); }

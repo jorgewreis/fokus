@@ -68,8 +68,10 @@ export function CourtConsultationsBlock({ cnj }: { cnj: string }) {
 
   const { list } = view;
   const hasNews = list.consultations.some((item) => item.news);
+  const succeeded = (item: LawCourtConsultation) => item.status === 'done' && item.entries.length > 0;
+  const anySuccess = list.consultations.some(succeeded);
   return (
-    <section className="panel-process panel-consultations" aria-label="Consultas externas">
+    <section className={`panel-process panel-consultations${anySuccess ? ' panel-consultations--ok' : ''}`} aria-label="Consultas externas">
       <h3>Consultas externas</h3>
       {!list.available && <p className="panel-note">A consulta externa não está disponível neste ambiente ou para este processo.</p>}
       {list.consultations.length === 0 && list.available && (
@@ -89,7 +91,8 @@ export function CourtConsultationsBlock({ cnj }: { cnj: string }) {
                 {item.entries.length > SHOWN_ENTRIES && <li>e mais {item.entries.length - SHOWN_ENTRIES} registros</li>}
               </ul>
             )}
-            <p className="panel-note">{item.notice}</p>
+            {/* Em caso de sucesso o aviso genérico é dispensado; vazio, falha e espera mantêm o aviso. */}
+            {!succeeded(item) && <p className="panel-note">{item.notice}</p>}
           </li>
         ))}
       </ul>
