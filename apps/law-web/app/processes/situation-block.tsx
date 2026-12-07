@@ -28,7 +28,8 @@ export function SituationBlock({ item, canCreate, onSaved }: { item: LawProcessL
     <section aria-label="Situação" className="processes-situation">
       <h3>Situação</h3>
       {item.situation?.origin === 'datajud' && (
-        <p>{item.situation.date ? `${plainDate(item.situation.date)} · ` : ''}{item.situation.text}{' '}
+        <p><strong>{item.situation.text}</strong>
+          {item.situation.movement ? ` · ${item.situation.date ? `${plainDate(item.situation.date)} · ` : ''}${item.situation.movement}` : ''}{' '}
           <span className="panel-source-tag">{sourceNames.datajud}</span></p>
       )}
       {item.situation?.origin === 'manual' && !canCreate && <p>{item.situation.text} <span className="panel-source-tag">Unidade</span></p>}

@@ -225,6 +225,18 @@ function parseSubjects(raw: unknown): string[] {
   return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string' && item !== '') : [];
 }
 
+const plain = (value: string): string => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+/** Estado do processo a partir do nome do último andamento. Sem pista clara, "Em andamento". */
+export function situationLabel(title: string): string {
+  const text = plain(title);
+  if (/arquiv|baixa/.test(text)) return 'Arquivado';
+  if (/recurso|apelac|embargos|agravo|remessa|remetid/.test(text)) return 'Em grau de recurso';
+  if (/suspen|sobrest/.test(text)) return 'Suspenso';
+  if (/conclus/.test(text)) return 'Concluso';
+  return 'Em andamento';
+}
+
 type MovementEntry = { date: string | null; title: string };
 
 /** Último andamento (maior data) do resultado do DataJud, se houver. */
@@ -279,8 +291,8 @@ export class ProcessListService {
     return rows.map((row) => {
       const movement = latestMovement(row.datajudEntries);
       const situation: LawProcessListItem['situation'] = movement
-        ? { text: movement.title.slice(0, 255), date: movement.date && /^\d{4}-\d{2}-\d{2}/.test(movement.date) ? movement.date.slice(0, 10) : null, origin: 'datajud' }
-        : row.manualSituation ? { text: row.manualSituation, date: null, origin: 'manual' } : null;
+        ? { text: situationLabel(movement.title), movement: movement.title.slice(0, 255), date: movement.date && /^\d{4}-\d{2}-\d{2}/.test(movement.date) ? movement.date.slice(0, 10) : null, origin: 'datajud' }
+        : row.manualSituation ? { text: row.manualSituation, movement: null, date: null, origin: 'manual' } : null;
       return {
       situation,
       situationEditable: movement === null,

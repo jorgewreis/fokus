@@ -50,7 +50,7 @@
 .processes-detail .panel-consultations .panel-entries { padding-top: 4px; border-top: 1px solid var(--law-border); }
 .processes-detail .panel-consultations .panel-entries > li { display: flex; justify-content: space-between; gap: 8px; margin: 0; padding: 0; border: 0; }
 .processes-table .processes-row { white-space: nowrap; }
-.processes-table td { vertical-align: top; }
+
 .processes-table .processes-new { margin-left: 6px; vertical-align: middle; }
 .processes-table td:first-child { white-space: nowrap; }
 .processes-table .processes-tag { white-space: nowrap; }
@@ -58,3 +58,6 @@
 .processes-table .processes-number { display: block; }
 .processes-table .processes-class { display: block; margin-top: 2px; font-size: 12px; line-height: 16px; font-weight: 500; color: var(--law-primary); }
 .processes-table .processes-class--empty { font-weight: 400; color: #8a8794; }
+.processes-table td { vertical-align: middle; }
+.processes-table .processes-number { line-height: 16px; }
+.processes-table .processes-class { margin-top: 0; line-height: 14px; }

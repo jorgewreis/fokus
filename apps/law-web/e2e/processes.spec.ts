@@ -5,7 +5,7 @@ const cnj = '0000001-59.2026.8.05.0001';
 const items = [
   { id: 'p1', cnj, className: 'Ação penal sintética', confidentialityLevel: 0, lastConsultedAt: '2026-12-06T15:00:00.000Z',
     lastConsultedSource: 'datajud', hasNews: true,
-    situation: { text: 'Conclusão sintética', date: '2026-12-02', origin: 'datajud' }, situationEditable: false, subjects: ['Roubo', 'Associação criminosa'], createdAt: '2026-12-01T12:00:00.000Z' },
+    situation: { text: 'Concluso', movement: 'Conclusão sintética', date: '2026-12-02', origin: 'datajud' }, situationEditable: false, subjects: ['Roubo', 'Associação criminosa'], createdAt: '2026-12-01T12:00:00.000Z' },
   { id: 'p2', cnj: '0000002-44.2026.8.05.0001', className: null, confidentialityLevel: 3, lastConsultedAt: null,
     lastConsultedSource: null, hasNews: false,
     situation: null, situationEditable: true, subjects: [], createdAt: '2026-12-02T12:00:00.000Z' },
@@ -118,13 +118,14 @@ test('shows the latest DataJud movement as the situation and lets the unit regis
   });
   await page.goto('/processes');
   const rows = page.locator('tbody tr');
-  await expect(rows.nth(0)).toContainText('Conclusão sintética');
+  await expect(rows.nth(0)).toContainText('Concluso');
   await expect(rows.nth(0)).not.toContainText('02/12/2026');
+  await expect(rows.nth(0)).not.toContainText('Conclusão sintética');
   await expect(rows.nth(0).locator('.panel-source-tag')).toHaveCount(0);
 
   await page.getByRole('button', { name: cnj }).click();
   const detail = page.getByRole('dialog', { name: 'Detalhe do processo' });
-  await expect(detail.getByRole('region', { name: 'Situação' })).toContainText('Conclusão sintética');
+  await expect(detail.getByRole('region', { name: 'Situação' })).toContainText('Concluso · 02/12/2026 · Conclusão sintética');
   await expect(detail.getByLabel('Situação da unidade')).toHaveCount(0);
 
   await page.getByRole('button', { name: cnj2 }).click();

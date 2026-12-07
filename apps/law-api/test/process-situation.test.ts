@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Pool, ResultSetHeader } from 'mysql2/promise';
 import type { LawSession } from '@fokus/auth';
-import { latestMovement, ProcessListService } from '../src/processes.js';
+import { latestMovement, ProcessListService, situationLabel } from '../src/processes.js';
 
 const session = {
   issuer: 'https://cloud.synthetic.test', subject: 'synthetic-server', cpfHash: 'a'.repeat(64),
@@ -17,6 +17,16 @@ describe('situação do processo (REI-658)', () => {
     expect(latestMovement([])).toBeNull();
     expect(latestMovement(null)).toBeNull();
     expect(latestMovement('não é json')).toBeNull();
+  });
+
+  it('deriva o estado do nome do último andamento', () => {
+    expect(situationLabel('Conclusão')).toBe('Concluso');
+    expect(situationLabel('Conclusos os autos para despacho')).toBe('Concluso');
+    expect(situationLabel('Remetidos os autos para o Tribunal')).toBe('Em grau de recurso');
+    expect(situationLabel('Recebido o recurso de apelação')).toBe('Em grau de recurso');
+    expect(situationLabel('Arquivamento definitivo')).toBe('Arquivado');
+    expect(situationLabel('Suspensão ou Sobrestamento')).toBe('Suspenso');
+    expect(situationLabel('Juntada de petição')).toBe('Em andamento');
   });
 
   it('recusa a situação manual quando o DataJud já trouxe movimentação', async () => {
