@@ -57,6 +57,20 @@ test('merges the entries of both sources in one list with the origin as a tag', 
   await expect(items.nth(1).locator('.panel-source-tag')).toHaveText('DataJud');
 });
 
+test('lists each movement with date, time, code, description and origin, and expands the rest', async ({ page }) => {
+  const many = Array.from({ length: 7 }, (_, index) => ({ date: '2026-12-01', at: `2026-12-01T1${index}:00:00.000Z`, code: 100 + index, title: `Movimento ${index}` }));
+  await mockApi(page, withConsultations({ available: true, consultations: [
+    { source: 'datajud', status: 'done', consultedAt: '2026-12-06T15:00:00.000Z', news: false, notice: 'x', entries: many },
+  ] }));
+  const block = await openTask(page);
+  const items = block.locator('.panel-entries > li');
+  await expect(items).toHaveCount(6);
+  await expect(items.nth(0)).toContainText(/01\/12\/2026.{1,3}\d{2}:00 · 106 · Movimento 6/);
+  await expect(items.nth(0).locator('.panel-source-tag')).toHaveText('DataJud');
+  await block.getByRole('button', { name: 'Ver todos os 7 registros' }).click();
+  await expect(items).toHaveCount(8);
+});
+
 test('never presents an empty answer as the absence of movements or publications', async ({ page }) => {
   await mockApi(page, withConsultations({ available: true, consultations: [{
     source: 'djen', status: 'done', consultedAt: '2026-12-07T12:02:00.000Z', news: false, entries: [],

@@ -306,3 +306,4 @@ a.app-navigation__link.is-active { color: #fff; background: var(--law-primary); 
 .panel-consultations .panel-stamp { margin: 0 0 4px; font-size: 12px; }
 .panel-consultations .panel-entries li { display: flex; justify-content: space-between; gap: 8px; }
 .panel-source-tag { flex: none; padding: 0 6px; border: 1px solid var(--law-border); border-radius: 4px; background: var(--law-surface, #fff); color: var(--law-ink); font-size: 11px; line-height: 16px; }
+.panel-link { border: 0; background: none; padding: 0; color: var(--law-primary); font-size: 12px; cursor: pointer; text-decoration: underline; }

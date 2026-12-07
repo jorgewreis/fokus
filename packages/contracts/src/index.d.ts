@@ -773,7 +773,14 @@ export interface LawMessagePreview {
   messages: { key: string; text: string }[];
 }
 export type LawCourtSourceCode = 'datajud' | 'djen';
-export interface LawCourtEntry { date: string | null; title: string }
+export interface LawCourtEntry {
+  date: string | null;
+  title: string;
+  /** Data e hora do andamento, quando a fonte informa a hora. */
+  at?: string | null;
+  /** Código da movimentação na tabela unificada do CNJ, quando a fonte informa. */
+  code?: number | null;
+}
 export interface LawCourtConsultation {
   source: LawCourtSourceCode;
   status: 'pending' | 'running' | 'done' | 'failed';

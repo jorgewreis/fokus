@@ -3,10 +3,10 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { LawSession } from '@fokus/auth';
 import { hasLawPermission } from './authorization.js';
 
-export type CnjTableKind = 'class' | 'subject';
+export type CnjTableKind = 'class' | 'subject' | 'movement';
 export type CnjTableItem = { code: number; name: string; parentCode: number | null; active: boolean; version: string | null };
 
-const KINDS: Record<CnjTableKind, string> = { class: 'classes', subject: 'assuntos' };
+const KINDS: Record<CnjTableKind, string> = { class: 'classes', subject: 'assuntos', movement: 'movimentos' };
 const REFRESH_AFTER_MS = 30 * 24 * 60 * 60 * 1000;
 const BATCH = 500;
 
@@ -15,15 +15,17 @@ const wholeNumber = (value: unknown): number | null => {
   return typeof n === 'number' && Number.isSafeInteger(n) && n >= 0 && n <= 4_294_967_295 ? n : null;
 };
 
-/** Converte a lista plana da tabela unificada do CNJ (cod_item, nome, cod_item_pai, situacao, data_versao). Descarta o que não tem código e nome. */
+/** Converte a lista plana da tabela unificada do CNJ (cod_item ou id, nome, cod_item_pai, situacao, data_versao). Descarta o que não tem código e nome. */
 export function parseCnjTable(body: unknown): CnjTableItem[] {
   if (!Array.isArray(body)) throw new Error('tabela do CNJ: resposta não é uma lista');
   const items: CnjTableItem[] = [];
   for (const raw of body) {
     if (typeof raw !== 'object' || raw === null) continue;
     const row = raw as Record<string, unknown>;
-    const code = wholeNumber(row.cod_item);
-    const name = typeof row.nome === 'string' ? row.nome.trim().slice(0, 255) : '';
+    // Classes e assuntos usam cod_item. A tabela de movimentos pode trazer id ou cod_movimento no lugar.
+    const code = wholeNumber(row.cod_item ?? row.cod_movimento ?? row.id);
+    const rawName = row.nome ?? row.movimento;
+    const name = typeof rawName === 'string' ? rawName.trim().slice(0, 255) : '';
     if (code === null || !name) continue;
     items.push({
       code, name, parentCode: wholeNumber(row.cod_item_pai),
@@ -98,7 +100,7 @@ export class CnjTableService {
 export function registerCnjTableRoutes(app: FastifyInstance, service: CnjTableService): void {
   app.get<{ Params: { kind: CnjTableKind; code: string } }>('/cnj-tables/:kind/:code', {
     schema: { params: { type: 'object', additionalProperties: false, required: ['kind', 'code'], properties: {
-      kind: { type: 'string', enum: ['class', 'subject'] }, code: { type: 'string', pattern: '^\\d{1,10}$' } } } },
+      kind: { type: 'string', enum: ['class', 'subject', 'movement'] }, code: { type: 'string', pattern: '^\\d{1,10}$' } } } },
   }, async (request, reply) => {
     const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
     const authorization = await app.authorizationService.resolve(session);
