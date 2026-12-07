@@ -23,12 +23,14 @@ import { registerAuditTrailRoutes } from './audit-trail.js';
 import { registerAnalyticsRoutes } from './analytics.js';
 import { registerAllocationRuleRoutes } from './allocation-rules.js';
 import { registerSpaceConfigurationRoutes } from './space-configuration.js';
+import { lawFastifyOptions, registerErrorBoundary } from './observability.js';
 import { createLawDatabase, readLawDatabaseConfig } from './database.js';
 import { registerUnitProjectionRoutes } from './unit-projection.js';
 import { MysqlLawSessionStore } from './mysql-session-store.js';
 import { createMysqlTenantScopedRepository, MysqlLawProfileStore, MysqlTenantContextResolver } from './tenancy.js';
 
-const app = Fastify({ logger: true });
+const app = Fastify(lawFastifyOptions(true));
+registerErrorBoundary(app);
 const nodeEnv = process.env.NODE_ENV ?? 'development';
 const corsOrigin = process.env.CORS_ORIGIN;
 
