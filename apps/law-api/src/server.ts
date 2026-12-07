@@ -1,3 +1,4 @@
+import { CnjTableService, registerCnjTableRoutes } from './cnj-tables.js';
 import Fastify from 'fastify';
 import cors from '@fastify/cors';
 import { randomBytes } from 'node:crypto';
@@ -99,6 +100,17 @@ const courtIntervalMs = Number(process.env.LAW_COURT_WORKER_INTERVAL_MS ?? 0);
 if (Number.isInteger(courtIntervalMs) && courtIntervalMs >= 1000) {
   const tick = () => { courtService.runDue().catch((error) => app.log.error(error)); };
   setInterval(tick, courtIntervalMs);
+}
+// Tabelas unificadas de classes e assuntos do CNJ: cópia local, carregada na primeira vez e renovada quando antiga.
+// Em produção (que inclui o DEV) vale o endereço público da TPU, salvo LAW_TPU_SYNC=off. Fora dela, só se LAW_TPU_URL estiver definido.
+const tpuUrl = process.env.LAW_TPU_SYNC === 'off' ? null
+  : process.env.LAW_TPU_URL ?? (process.env.NODE_ENV === 'production' ? 'https://gateway.cloud.pje.jus.br/tpu/api/v1/publico/download' : null);
+const cnjTables = new CnjTableService(database, tpuUrl);
+registerCnjTableRoutes(app, cnjTables);
+if (tpuUrl) {
+  const syncTables = () => { cnjTables.syncDue().catch((error) => app.log.error(error)); };
+  setTimeout(syncTables, 5000);
+  setInterval(syncTables, Number(process.env.LAW_TPU_SYNC_INTERVAL_MS ?? 6 * 60 * 60 * 1000));
 }
 registerAuditTrailRoutes(app, database);
 registerAnalyticsRoutes(app, database);
