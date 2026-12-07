@@ -2,6 +2,8 @@ import type { Pool, RowDataPacket } from 'mysql2/promise';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { LawSession } from '@fokus/auth';
 import { hasLawPermission } from './authorization.js';
+import { isValidCnjNumber, type LawProcessPreview } from '@fokus/contracts';
+import type { CourtConsultationService } from './court-consultations.js';
 
 export type CnjTableKind = 'class' | 'subject' | 'movement';
 export type CnjTableItem = { code: number; name: string; parentCode: number | null; active: boolean; version: string | null };
@@ -111,5 +113,36 @@ export function registerCnjTableRoutes(app: FastifyInstance, service: CnjTableSe
     const item = await service.resolve(request.params.kind, Number(request.params.code));
     if (!item) return reply.code(404).send({ error: 'cnj_item_not_found' });
     return { kind: request.params.kind, code: item.code, name: item.name, active: item.active };
+  });
+}
+
+const digitsOf = (cnj: string): string => cnj.replace(/\D/g, '');
+
+/**
+ * Consulta prévia ao digitar o número do processo. Só com sigilo público ou de nível 1, porque processo restrito
+ * não é enviado à fonte externa. Os nomes vêm da fonte ou, na falta deles, da cópia local da tabela do CNJ.
+ */
+export function registerProcessPreviewRoute(app: FastifyInstance, court: CourtConsultationService, tables: CnjTableService): void {
+  app.get<{ Querystring: { cnj: string; confidentialityLevel?: number } }>('/processes/preview', {
+    schema: { querystring: { type: 'object', additionalProperties: false, required: ['cnj'], properties: {
+      cnj: { type: 'string', minLength: 20, maxLength: 25 }, confidentialityLevel: { type: 'integer', minimum: 0, maximum: 5, default: 0 },
+    } } },
+  }, async (request, reply) => {
+    const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
+    const authorization = await app.authorizationService.resolve(session);
+    reply.header('Cache-Control', 'no-store');
+    if (!authorization || !hasLawPermission(authorization, 'process.create')) return reply.code(403).send({ error: 'permission_denied' });
+    if (!isValidCnjNumber(request.query.cnj)) return reply.code(422).send({ error: 'invalid_cnj' });
+    const empty: LawProcessPreview = { available: false, found: false, class: null, subjects: [] };
+    if (!court.canDescribe || (request.query.confidentialityLevel ?? 0) >= 2) return empty;
+    const found = await court.describe(digitsOf(request.query.cnj));
+    if (!found) return { ...empty, available: true };
+    const name = async (kind: CnjTableKind, item: { code: number; name: string | null }) =>
+      ({ code: item.code, name: item.name ?? (await tables.resolve(kind, item.code))?.name ?? `Código ${item.code}` });
+    return {
+      available: true, found: true,
+      class: found.class ? await name('class', found.class) : null,
+      subjects: await Promise.all(found.subjects.map((item) => name('subject', item))),
+    } satisfies LawProcessPreview;
   });
 }

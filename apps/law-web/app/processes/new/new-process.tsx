@@ -1,12 +1,12 @@
 'use client';
 
 import Button from '@atlaskit/button/default/button';
-import { isValidCnjNumber } from '@fokus/contracts';
+import { isValidCnjNumber, type LawProcessPreview } from '@fokus/contracts';
 import { PageShell } from '@fokus/ui';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState, type FormEvent } from 'react';
-import { LawApiError, lawSend } from '../../../lib/law-api';
+import { useEffect, useState, type FormEvent } from 'react';
+import { LawApiError, lawGet, lawSend } from '../../../lib/law-api';
 import { useLawSession } from '../../session-context';
 import { secrecyLevels } from '../labels';
 
@@ -34,15 +34,67 @@ export function NewProcess() {
   );
 }
 
+type Answer = { key: string; data: LawProcessPreview | null };
+type Preview = { status: 'idle' | 'loading' | 'failed' } | { status: 'ready'; data: LawProcessPreview };
+type Named = { code: number; name: string | null };
+
+/** Nome de um número da tabela do CNJ, sempre mostrado como texto. Sem a tabela carregada o nome fica indisponível. */
+async function resolveCode(kind: 'class' | 'subject', code: number): Promise<Named> {
+  try {
+    const found = await lawGet<{ name: string }>(`/cnj-tables/${kind}/${code}`);
+    return { code, name: found.name };
+  } catch { return { code, name: null }; }
+}
+const label = (item: Named): string => (item.name ? `${item.name} (${item.code})` : `Código ${item.code} (nome ainda não disponível na tabela do CNJ)`);
+
 function Form() {
   const router = useRouter();
   const [cnj, setCnj] = useState('');
   const [level, setLevel] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [answer, setAnswer] = useState<Answer | null>(null);
+  const [manualClass, setManualClass] = useState<Named | null>(null);
+  const [manualSubjects, setManualSubjects] = useState<Named[]>([]);
+  const [classInput, setClassInput] = useState('');
+  const [subjectInput, setSubjectInput] = useState('');
   const typed = cnj.trim();
   const valid = isValidCnjNumber(typed);
   const complete = typed.replace(/\D/g, '').length >= 20;
+  const restricted = level >= 2;
+
+  // Assim que o número é válido, a consulta ao DataJud preenche classe e assuntos. Processo restrito não é enviado à fonte.
+  const key = `${typed}|${level}`;
+  useEffect(() => {
+    if (!valid || restricted) return;
+    let live = true;
+    lawGet<LawProcessPreview>(`/processes/preview?cnj=${encodeURIComponent(typed)}&confidentialityLevel=${level}`)
+      .then((data) => { if (live) setAnswer({ key, data }); })
+      .catch(() => { if (live) setAnswer({ key, data: null }); });
+    return () => { live = false; };
+  }, [typed, valid, restricted, level, key]);
+  const preview: Preview = !valid || restricted ? { status: 'idle' }
+    : answer?.key !== key ? { status: 'loading' }
+      : answer.data ? { status: 'ready', data: answer.data } : { status: 'failed' };
+
+  const fromSource = preview.status === 'ready' && preview.data.found ? preview.data : null;
+  const classValue: Named | null = fromSource ? fromSource.class : manualClass;
+  const subjectValues: Named[] = fromSource ? fromSource.subjects : manualSubjects;
+  const manualOpen = valid && preview.status !== 'loading' && !fromSource;
+
+  const setClass = async () => {
+    const code = Number(classInput);
+    if (!/^\d{1,10}$/.test(classInput.trim())) return;
+    setManualClass(await resolveCode('class', code));
+    setClassInput('');
+  };
+  const addSubject = async () => {
+    const code = Number(subjectInput);
+    if (!/^\d{1,10}$/.test(subjectInput.trim()) || manualSubjects.some((item) => item.code === code)) return;
+    const named = await resolveCode('subject', code);
+    setManualSubjects((current) => (current.some((item) => item.code === code) ? current : [...current, named]));
+    setSubjectInput('');
+  };
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -50,7 +102,11 @@ function Form() {
     setSaving(true);
     setError(null);
     try {
-      await lawSend('POST', '/processes', { cnj: typed, confidentialityLevel: level });
+      const codes = {
+        ...(classValue ? { classCode: classValue.code } : {}),
+        ...(subjectValues.length > 0 ? { subjectCodes: subjectValues.map((item) => item.code) } : {}),
+      };
+      await lawSend('POST', '/processes', { cnj: typed, confidentialityLevel: level, ...codes });
       // A consulta externa começa logo após o cadastro; se não estiver disponível, o processo continua cadastrado.
       await lawSend('POST', `/processes/${encodeURIComponent(typed)}/consultations`).catch(() => undefined);
       router.push('/processes');
@@ -72,15 +128,45 @@ function Form() {
           {secrecyLevels.map((option) => <option key={option.level} value={option.level}>{option.level} · {option.label}</option>)}
         </select>
       </label>
+      {preview.status === 'loading' && <span className="processes-help" role="status">Consultando o DataJud…</span>}
+      {restricted && valid && <span className="processes-help">Processo restrito: o número não é enviado à consulta externa. Informe classe e assuntos pelo número da tabela do CNJ.</span>}
+      {valid && !restricted && (preview.status === 'failed' || (preview.status === 'ready' && !preview.data.found)) && (
+        <span className="processes-help">O DataJud não respondeu para este número agora. Isso não significa que o processo não exista. Informe classe e assuntos pelo número da tabela do CNJ.</span>
+      )}
       <div className="processes-field">Classe
-        <span className="processes-help">Preenchida pelo DataJud depois de salvar.</span>
+        <span className="processes-value" data-locked={fromSource ? 'true' : undefined}>{classValue ? label(classValue) : 'Não informada'}</span>
+        {fromSource && <span className="processes-help">Preenchida pelo DataJud e bloqueada para edição.</span>}
+        {manualOpen && (
+          <span className="processes-code">
+            <input type="text" inputMode="numeric" aria-label="Número da classe na tabela do CNJ" placeholder="Número da classe" value={classInput}
+              onChange={(event) => setClassInput(event.target.value)} />
+            <Button appearance="default" onClick={() => void setClass()} isDisabled={!/^\d{1,10}$/.test(classInput.trim())}>Usar número</Button>
+          </span>
+        )}
       </div>
       <div className="processes-field">Assuntos
-        <span className="processes-help">Preenchidos pelo DataJud depois de salvar.</span>
+        {subjectValues.length === 0 ? <span className="processes-value">Nenhum informado</span> : (
+          <ul className="processes-subjects">
+            {subjectValues.map((item) => (
+              <li key={item.code}><span className="processes-value">{label(item)}</span>
+                {!fromSource && <button type="button" className="panel-link" aria-label={`Remover assunto ${item.code}`}
+                  onClick={() => setManualSubjects((current) => current.filter((other) => other.code !== item.code))}>remover</button>}
+              </li>
+            ))}
+          </ul>
+        )}
+        {fromSource && <span className="processes-help">Preenchidos pelo DataJud e bloqueados para edição.</span>}
+        {manualOpen && (
+          <span className="processes-code">
+            <input type="text" inputMode="numeric" aria-label="Número do assunto na tabela do CNJ" placeholder="Número do assunto" value={subjectInput}
+              onChange={(event) => setSubjectInput(event.target.value)} />
+            <Button appearance="default" onClick={() => void addSubject()} isDisabled={!/^\d{1,10}$/.test(subjectInput.trim())}>Adicionar assunto</Button>
+          </span>
+        )}
       </div>
       {error && <span className="processes-error" role="alert">{error}</span>}
       <div className="processes-actions">
-        <Button type="submit" appearance="primary" isDisabled={!valid || saving}>Salvar</Button>
+        <button type="submit" className="fs-btn fs-btn-primary" disabled={!valid || saving}>Salvar</button>
         <Link href="/processes" className="fs-btn">Cancelar</Link>
       </div>
     </form>

@@ -61,3 +61,9 @@
 .processes-table td { vertical-align: middle; }
 .processes-table .processes-number { line-height: 16px; }
 .processes-table .processes-class { margin-top: 0; line-height: 14px; }
+.processes-form .processes-value { display: block; color: var(--law-ink); font-weight: 500; }
+.processes-form .processes-value[data-locked='true'] { padding: 6px 8px; border: 1px solid var(--law-border); border-radius: 6px; background: var(--law-canvas-deep); }
+.processes-form .processes-code { display: flex; gap: 8px; align-items: center; margin-top: 6px; }
+.processes-form .processes-code input { width: 160px; }
+.processes-form .processes-subjects { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+.processes-form .processes-subjects li { display: flex; gap: 8px; align-items: center; }

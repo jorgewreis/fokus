@@ -135,6 +135,12 @@ export const lawProcessRegistrationSchema = {
       type: 'array', maxItems: LAW_PROCESS_MAX_SUBJECTS, uniqueItems: true,
       items: { type: 'string', minLength: 1, maxLength: 255 },
     },
+    // Classe e assuntos pelo número da tabela unificada do CNJ: o servidor resolve o nome, o texto nunca é digitado.
+    classCode: { type: ['integer', 'null'], minimum: 0, maximum: 4294967295 },
+    subjectCodes: {
+      type: 'array', maxItems: LAW_PROCESS_MAX_SUBJECTS, uniqueItems: true,
+      items: { type: 'integer', minimum: 0, maximum: 4294967295 },
+    },
     legalPriorities: {
       type: 'array', maxItems: LAW_LEGAL_PRIORITY_CODES.length, uniqueItems: true,
       items: { type: 'string', enum: LAW_LEGAL_PRIORITY_CODES },
@@ -636,8 +642,12 @@ const isProcessLegalPriority = (value) => isRecord(value)
 export function isLawProcessRegistration(value) {
   return isRecord(value)
     && Object.keys(value).every((key) => [
-      'cnj', 'defendantName', 'confidentialityLevel', 'className', 'subjects', 'legalPriorities',
+      'cnj', 'defendantName', 'confidentialityLevel', 'className', 'subjects', 'legalPriorities', 'classCode', 'subjectCodes',
     ].includes(key))
+    && (value.classCode === undefined || value.classCode === null || Number.isSafeInteger(value.classCode) && value.classCode >= 0)
+    && (value.subjectCodes === undefined || Array.isArray(value.subjectCodes) && value.subjectCodes.length <= LAW_PROCESS_MAX_SUBJECTS
+      && new Set(value.subjectCodes).size === value.subjectCodes.length
+      && value.subjectCodes.every((code) => Number.isSafeInteger(code) && code >= 0))
     && (value.className === undefined || value.className === null || nonEmptyString(value.className, 255))
     && (value.subjects === undefined || isProcessSubjects(value.subjects))
     && (value.legalPriorities === undefined || isLegalPriorityCodes(value.legalPriorities))

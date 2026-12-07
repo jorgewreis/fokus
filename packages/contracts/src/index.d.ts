@@ -105,7 +105,21 @@ export interface LawProcessRegistration {
   confidentialityLevel: WorkItemConfidentialityLevel;
   className?: string | null;
   subjects?: string[];
+  /** Classe pelo número da tabela unificada do CNJ. O servidor resolve o nome. */
+  classCode?: number | null;
+  /** Assuntos pelo número da tabela unificada do CNJ. */
+  subjectCodes?: number[];
   legalPriorities?: LawLegalPriorityCode[];
+}
+
+/** Consulta prévia ao DataJud ao digitar o número: classe e assuntos com código, para preencher e bloquear o cadastro. */
+export interface LawProcessPreview {
+  /** Falso quando não há fonte configurada ou o sigilo escolhido impede a consulta. */
+  available: boolean;
+  /** Falso quando a fonte não respondeu ou não achou o processo. Não significa que ele não exista. */
+  found: boolean;
+  class: { code: number; name: string } | null;
+  subjects: Array<{ code: number; name: string }>;
 }
 
 export interface LawProcessListItem {
