@@ -9,11 +9,11 @@ describe('DataJud (dados sintéticos)', () => {
   it('envia a chave no cabeçalho e converte movimentos em entradas com data', async () => {
     let seen: { url: string; init: RequestInit } | undefined;
     const fetch: CourtFetch = async (url, init) => { seen = { url, init }; return json({ hits: { hits: [{ _source: {
-      movimentos: [{ dataHora: '2026-11-30T10:00:00.000Z', nome: 'Juntada de petição' }, { dataHora: null, nome: ' ' }],
+      movimentos: [{ dataHora: '2026-11-30T10:00:00.000Z', codigo: 581, nome: 'Juntada de petição' }, { dataHora: null, nome: ' ' }],
     } }] } }); };
     const source = datajudSource({ endpoint: 'https://datajud.test/_search', authorization: 'Basic c2ludGV0aWNv', fetch });
     const entries = await source.consult(cnj, signal);
-    expect(entries).toEqual([{ date: '2026-11-30', title: 'Juntada de petição' }]);
+    expect(entries).toEqual([{ date: '2026-11-30', at: '2026-11-30T10:00:00.000Z', code: 581, title: 'Juntada de petição' }]);
     expect(seen?.url).toBe('https://datajud.test/_search');
     expect((seen?.init.headers as Record<string, string>).Authorization).toBe('Basic c2ludGV0aWNv');
     expect(JSON.parse(String(seen?.init.body))).toMatchObject({ query: { match: { numeroProcesso: cnj } } });

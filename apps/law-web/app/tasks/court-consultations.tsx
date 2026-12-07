@@ -8,9 +8,13 @@ const sourceNames: Record<LawCourtConsultation['source'], string> = { datajud: '
 const stamp = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Bahia' });
 const WATCH_EVERY_MS = 15_000;
 const WATCH_LIMIT = 20;
-const SHOWN_ENTRIES = 3;
+const SHOWN_ENTRIES = 5;
+const clock = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Bahia' });
 
-const day = (value: string | null): string => (value ? value.split('-').reverse().join('/') : 'sem data');
+const moment = (entry: { date: string | null; at?: string | null }): string => {
+  if (entry.at) return clock.format(new Date(entry.at)).replace(',', '');
+  return entry.date ? entry.date.split('-').reverse().join('/') : 'sem data';
+};
 
 type View = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; list: LawCourtConsultationList };
 
@@ -22,6 +26,7 @@ export function CourtConsultationsBlock({ cnj }: { cnj: string }) {
   const [view, setView] = useState<View>({ status: 'loading' });
   const [message, setMessage] = useState<string | null>(null);
   const [watching, setWatching] = useState(0);
+  const [allEntries, setAllEntries] = useState(false);
   const path = `/processes/${encodeURIComponent(cnj)}/consultations`;
 
   const load = useCallback(async () => {
@@ -71,7 +76,7 @@ export function CourtConsultationsBlock({ cnj }: { cnj: string }) {
   const lastConsultedAt = consulted.map((item) => item.consultedAt!).sort().at(-1);
   const merged = list.consultations
     .flatMap((item) => item.entries.map((entry) => ({ ...entry, source: item.source })))
-    .sort((x, y) => (y.date ?? '').localeCompare(x.date ?? ''));
+    .sort((x, y) => (y.at ?? y.date ?? '').localeCompare(x.at ?? x.date ?? ''));
   const anySuccess = list.consultations.some(succeeded);
   return (
     <section className={`panel-process panel-consultations${anySuccess ? ' panel-consultations--ok' : ''}`} aria-label="Consultas externas">
@@ -88,13 +93,16 @@ export function CourtConsultationsBlock({ cnj }: { cnj: string }) {
       )}
       {merged.length > 0 && (
         <ul className="panel-entries">
-          {merged.slice(0, SHOWN_ENTRIES).map((entry, index) => (
+          {(allEntries ? merged : merged.slice(0, SHOWN_ENTRIES)).map((entry, index) => (
             <li key={index}>
-              <span>{day(entry.date)} · {entry.title}</span>
+              <span>{moment(entry)}{entry.code ? ` · ${entry.code}` : ''} · {entry.title}</span>
               <span className="panel-source-tag" title={`Origem: ${sourceNames[entry.source]}`}>{sourceNames[entry.source]}</span>
             </li>
           ))}
-          {merged.length > SHOWN_ENTRIES && <li>e mais {merged.length - SHOWN_ENTRIES} registros</li>}
+          {merged.length > SHOWN_ENTRIES && (
+            <li><button type="button" className="panel-link" onClick={() => setAllEntries((value) => !value)}>
+              {allEntries ? 'Mostrar menos' : `Ver todos os ${merged.length} registros`}</button></li>
+          )}
         </ul>
       )}
       {/* Em caso de sucesso o aviso genérico é dispensado; vazio, falha e espera mantêm o aviso, com a origem em tag. */}

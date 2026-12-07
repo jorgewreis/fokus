@@ -14,6 +14,17 @@ const isoDay = (value: unknown): string | null => {
   return match ? match[1]! : null;
 };
 
+const instant = (value: unknown): string | null => {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(value)) return null;
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
+};
+
+const movementCode = (value: unknown): number | null => {
+  const n = typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value;
+  return typeof n === 'number' && Number.isSafeInteger(n) && n >= 0 ? n : null;
+};
+
 const text = (value: unknown): string => (typeof value === 'string' ? value.trim() : '');
 
 /**
@@ -44,9 +55,9 @@ export function datajudSource(options: DatajudOptions): CourtSource {
       for (const hit of hits) {
         const movements = hit._source?.movimentos;
         if (!Array.isArray(movements)) continue;
-        for (const movement of movements as Array<{ dataHora?: unknown; nome?: unknown }>) {
+        for (const movement of movements as Array<{ dataHora?: unknown; nome?: unknown; codigo?: unknown }>) {
           const title = text(movement.nome);
-          if (title) entries.push({ date: isoDay(movement.dataHora), title });
+          if (title) entries.push({ date: isoDay(movement.dataHora), at: instant(movement.dataHora), code: movementCode(movement.codigo), title });
         }
       }
       return entries;

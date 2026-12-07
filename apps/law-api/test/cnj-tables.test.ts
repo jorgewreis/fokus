@@ -31,18 +31,26 @@ describe('tabelas unificadas do CNJ (REI-658)', () => {
     expect(() => parseCnjTable([{ nome: 'x' }])).toThrow();
   });
 
+  it('aceita a tabela de movimentos, que pode trazer id e movimento no lugar de cod_item e nome', () => {
+    expect(parseCnjTable([{ id: 581, movimento: 'Juntada', cod_item_pai: 1 }, { cod_movimento: '22', nome: 'Baixa' }]))
+      .toEqual([
+        { code: 581, name: 'Juntada', parentCode: 1, active: true, version: null },
+        { code: 22, name: 'Baixa', parentCode: null, active: true, version: null },
+      ]);
+  });
+
   it('carrega as duas tabelas na primeira vez e não repete antes de 30 dias', async () => {
     const first = fakePool(null);
     const service = new CnjTableService(first.pool, 'https://cnj.example.test/download/', ok(sample));
-    expect(await service.syncDue()).toEqual(['class', 'subject']);
-    expect(first.inserts).toHaveLength(2);
+    expect(await service.syncDue()).toEqual(['class', 'subject', 'movement']);
+    expect(first.inserts).toHaveLength(3);
 
     const recent = fakePool(Date.now() - 24 * 3600 * 1000);
     expect(await new CnjTableService(recent.pool, 'https://cnj.example.test/download', ok(sample)).syncDue()).toEqual([]);
     expect(recent.inserts).toHaveLength(0);
 
     const old = fakePool(Date.now() - 40 * 24 * 3600 * 1000);
-    expect(await new CnjTableService(old.pool, 'https://cnj.example.test/download', ok(sample)).syncDue()).toEqual(['class', 'subject']);
+    expect(await new CnjTableService(old.pool, 'https://cnj.example.test/download', ok(sample)).syncDue()).toEqual(['class', 'subject', 'movement']);
   });
 
   it('não grava nada quando o CNJ falha e não faz nada sem endereço configurado', async () => {
