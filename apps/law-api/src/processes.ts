@@ -216,8 +216,14 @@ export class ProcessService {
 type ListRow = RowDataPacket & {
   processId: string; cnjDigits: string; className: string | null; confidentialityLevel: number; createdAt: Date | string;
   lastConsultedAt: Date | string | null; lastConsultedSource: 'datajud' | 'djen' | null; hasNews: number;
-  manualSituation: string | null; datajudEntries: unknown;
+  manualSituation: string | null; datajudEntries: unknown; subjectNames: unknown;
 };
+
+function parseSubjects(raw: unknown): string[] {
+  let value: unknown = raw;
+  if (typeof raw === 'string') { try { value = JSON.parse(raw); } catch { return []; } }
+  return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string' && item !== '') : [];
+}
 
 type MovementEntry = { date: string | null; title: string };
 
@@ -253,6 +259,8 @@ export class ProcessListService {
     const [rows] = await this.pool.execute<ListRow[]>(`
       SELECT p.process_id AS processId, p.cnj_digits AS cnjDigits, p.class_name AS className,
         p.confidentiality_level AS confidentialityLevel, p.created_at AS createdAt, p.manual_situation AS manualSituation,
+        (SELECT JSON_ARRAYAGG(s.subject_name) FROM law_process_subjects s WHERE s.organization_id = p.organization_id
+          AND s.unit_id = p.unit_id AND s.process_id = p.process_id) AS subjectNames,
         (SELECT c.result_entries FROM law_court_consultations c WHERE c.organization_id = p.organization_id
           AND c.unit_id = p.unit_id AND c.process_id = p.process_id AND c.source = 'datajud' AND c.status = 'done') AS datajudEntries,
         (SELECT c.consulted_at FROM law_court_consultations c WHERE c.organization_id = p.organization_id
@@ -276,6 +284,7 @@ export class ProcessListService {
       return {
       situation,
       situationEditable: movement === null,
+      subjects: parseSubjects(row.subjectNames),
       id: row.processId,
       cnj: formatCnjNumber(row.cnjDigits),
       className: row.className,

@@ -120,6 +120,7 @@ export interface LawProcessListItem {
   situation: { text: string; date: string | null; origin: 'datajud' | 'manual' } | null;
   /** Verdadeiro enquanto não há movimentação do DataJud: só então a unidade pode cadastrar a situação. */
   situationEditable: boolean;
+  subjects: string[];
   createdAt: string;
 }
 
