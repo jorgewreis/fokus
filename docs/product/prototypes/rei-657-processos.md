@@ -1,15 +1,16 @@
 # REI-657: protótipo do módulo de Processos
 
-Protótipo estático, com dados fictícios, de lista, cadastro por número CNJ e painel de detalhe: [rei-657-processos.html](rei-657-processos.html). O estado é escolhido pelo fragmento da URL (`#lista`, `#lista-display`, `#lista-vazia`, `#lista-carregando`, `#lista-erro`, `#cadastro`, `#cadastro-consultando`, `#cadastro-preenchido`, `#cadastro-sem-resultado`, `#cadastro-erro`, `#detalhe`, `#detalhe-vazio`, `#detalhe-restrito`, `#detalhe-semperm`). Capturas de cada estado, em largura de 1280 px e de 390 px, em [rei-657/](rei-657/).
+Protótipo estático, com dados fictícios, de lista, cadastro por número CNJ e painel de detalhe: [rei-657-processos.html](rei-657-processos.html). O estado é escolhido pelo fragmento da URL (`#lista`, `#lista-display`, `#lista-vazia`, `#lista-carregando`, `#lista-erro`, `#cadastro`, `#cadastro-consultando`, `#cadastro-preenchido`, `#cadastro-sem-resultado`, `#cadastro-codigo`, `#cadastro-codigo-invalido`, `#cadastro-erro`, `#detalhe`, `#detalhe-vazio`, `#detalhe-restrito`, `#detalhe-semperm`, `#detalhe-reu-sem-cpf`). Capturas de cada estado, em largura de 1280 px e de 390 px, em [rei-657/](rei-657/).
 
 **Aguarda a aprovação do Jorge.** A REI-658 só começa depois dela.
 
 ## Decisões do Jorge (07/12/2026)
 
 1. Lista em tabela com indicador de novidade e menu "Display" para escolher colunas.
-2. Cadastro com número CNJ, nome do réu (opcional) e sigilo (público por padrão). Ao digitar um CNJ válido, o sistema já consulta o DataJud e o DJEN em segundo plano e preenche classe e assuntos em campos bloqueados para edição manual (revisão de 07/12/2026, pergunta 5).
+2. Cadastro com número CNJ e sigilo (público por padrão). Ao digitar um CNJ válido, o sistema consulta o DataJud e o DJEN em segundo plano e preenche classe e assuntos. Classe e assunto são sempre texto (span), nunca campo nem seletor; a entrada manual é só pelo código da tabela do CNJ, e o nome é resolvido e mostrado em texto (revisões de 07/12/2026, perguntas 5 e seguintes).
 3. Detalhe em painel lateral aberto a partir da lista, com Consultas externas e tarefas vinculadas.
-4. Protótipo em imagens estáticas geradas por captura de HTML.
+4. Réus não fazem parte do cadastro do processo: são adicionados depois, no detalhe, com nome e CPF obrigatórios, em qualquer quantidade. Sem CPF o réu não é cadastrado.
+5. Protótipo em imagens estáticas geradas por captura de HTML.
 
 ## Critérios de comparação e validação
 
@@ -28,4 +29,4 @@ A implementação (REI-658 e REI-659) será conferida por captura, estado a esta
 
 ## Observação para a implementação
 
-O nome do réu é opcional (decisão do Jorge, 07/12/2026). Hoje o contrato e o banco exigem o campo; a REI-658 inclui tornar o nome do réu opcional no contrato, na API e em migração, e exibir "Réu não informado" quando ausente.
+Mudanças que a REI-658 traz: o nome do réu sai do registro do processo e passa a uma tabela de réus (nome e CPF obrigatórios, vários por processo; CPF guardado como HMAC mais os quatro últimos dígitos, como no vínculo da REI-535); classe e assunto passam a ser guardados por código da tabela do CNJ, com o nome resolvido por tabela local; a fonte DataJud passa a devolver classe e assuntos; e é preciso uma consulta prévia ao CNJ digitado antes de salvar. Detalhes de migração entram no PR da implementação.
