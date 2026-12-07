@@ -31,8 +31,10 @@ class SeedVaraDevelopmentUnit extends Command
 
     public function handle(LawAuthorizationService $authorization, LawUnitProjection $projection): int
     {
-        if (app()->environment('production')) {
-            $this->error('Este comando só pode ser executado no DEV.');
+        // O DEV roda com APP_ENV=production, então a trava usa o endereço público: só dev.* ou ambiente local.
+        $host = (string) parse_url((string) config('app.url'), PHP_URL_HOST);
+        if (! str_starts_with($host, 'dev.') && ! in_array($host, ['localhost', '127.0.0.1'], true)) {
+            $this->error('Este comando só pode ser executado no DEV (APP_URL com host dev.*).');
 
             return self::FAILURE;
         }
