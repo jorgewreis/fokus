@@ -1,6 +1,5 @@
 'use client';
 
-import Button from '@atlaskit/button/default/button';
 import type { LawProcessDefendant } from '@fokus/contracts';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
@@ -71,7 +70,7 @@ export function DefendantsBlock({ cnj, canCreate }: { cnj: string; canCreate: bo
             aria-invalid={error !== null} onChange={(event) => setCpf(formatCpfInput(event.target.value))} /></label>
           {!cpf && fullName.trim() && <span className="processes-error">Sem o CPF não é possível cadastrar o réu.</span>}
           {error && <span className="processes-error" role="alert">{error}</span>}
-          <div className="processes-actions"><Button type="submit" appearance="primary" isDisabled={!ready}>Adicionar réu</Button></div>
+          <div className="processes-actions"><button type="submit" className="fs-btn fs-btn-primary" disabled={!ready}>Adicionar réu</button></div>
           <p className="processes-help">Cada réu exige nome e CPF. Podem ser adicionados quantos réus forem necessários, a qualquer momento.</p>
         </form>
       )}

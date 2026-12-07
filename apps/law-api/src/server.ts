@@ -1,4 +1,4 @@
-import { CnjTableService, registerCnjTableRoutes } from './cnj-tables.js';
+import { CnjTableService, registerCnjTableRoutes, registerProcessPreviewRoute } from './cnj-tables.js';
 import Fastify from 'fastify';
 import cors from '@fastify/cors';
 import { randomBytes } from 'node:crypto';
@@ -79,7 +79,6 @@ registerLawAuthentication(app, {
   oidcVerifier,
 });
 registerAuthorization(app, database, cpfIdentitySecret);
-registerProcessRoutes(app, database, cpfIdentitySecret);
 registerPeopleRoutes(app, database);
 registerTaskCatalogRoutes(app, database);
 registerExpeditionRoutes(app, database);
@@ -107,6 +106,8 @@ const tpuUrl = process.env.LAW_TPU_SYNC === 'off' ? null
   : process.env.LAW_TPU_URL ?? (process.env.NODE_ENV === 'production' ? 'https://gateway.cloud.pje.jus.br/tpu/api/v1/publico/download' : null);
 const cnjTables = new CnjTableService(database, tpuUrl);
 registerCnjTableRoutes(app, cnjTables);
+registerProcessPreviewRoute(app, courtService, cnjTables);
+registerProcessRoutes(app, database, cpfIdentitySecret, { tables: cnjTables, court: courtService });
 if (tpuUrl) {
   const syncTables = () => { cnjTables.syncDue().catch((error) => app.log.error(error)); };
   setTimeout(syncTables, 5000);

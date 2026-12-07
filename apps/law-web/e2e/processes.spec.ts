@@ -165,3 +165,51 @@ test('classe and assuntos are never inputs on the registration form', async ({ p
   await expect(page.getByRole('textbox')).toHaveCount(1);
   await expect(page.getByRole('combobox')).toHaveCount(1);
 });
+
+test('fills class and subjects from the DataJud lookup as locked text and sends only their codes', async ({ page }) => {
+  const calls = await mockApi(page, {
+    ...both,
+    'GET /processes': { status: 200, body: { processes: [] } },
+    'GET /processes/preview': { status: 200, body: {
+      available: true, found: true, class: { code: 283, name: 'Ação Penal' }, subjects: [{ code: 3370, name: 'Roubo' }, { code: 3438, name: 'Associação criminosa' }] } },
+    'POST /processes': { status: 201, body: { process: {}, reused: false } },
+    [`POST /processes/${cnj}/consultations`]: { status: 202 },
+  });
+  await page.goto('/processes/new');
+  await page.getByLabel('Número CNJ').fill(cnj);
+  const form = page.getByRole('form', { name: 'Cadastrar processo' });
+  await expect(form).toContainText('Ação Penal (283)');
+  await expect(form).toContainText('Roubo (3370)');
+  await expect(form).toContainText('Preenchida pelo DataJud e bloqueada para edição.');
+  await expect(page.getByRole('textbox')).toHaveCount(1);
+  await shot(page, 'cadastro-preenchido');
+  await page.getByRole('button', { name: 'Salvar' }).click();
+  await expect.poll(() => calls.find((call) => call.key === 'POST /processes')?.body)
+    .toEqual({ cnj, confidentialityLevel: 0, classCode: 283, subjectCodes: [3370, 3438] });
+});
+
+test('without a DataJud answer the class and subjects are entered by CNJ table number and shown as text', async ({ page }) => {
+  const calls = await mockApi(page, {
+    ...both,
+    'GET /processes': { status: 200, body: { processes: [] } },
+    'GET /processes/preview': { status: 200, body: { available: true, found: false, class: null, subjects: [] } },
+    'GET /cnj-tables/class/283': { status: 200, body: { kind: 'class', code: 283, name: 'Ação Penal', active: true } },
+    'GET /cnj-tables/subject/3370': { status: 200, body: { kind: 'subject', code: 3370, name: 'Roubo', active: true } },
+    'POST /processes': { status: 201, body: { process: {}, reused: false } },
+    [`POST /processes/${cnj}/consultations`]: { status: 202 },
+  });
+  await page.goto('/processes/new');
+  await page.getByLabel('Número CNJ').fill(cnj);
+  const form = page.getByRole('form', { name: 'Cadastrar processo' });
+  await expect(form).toContainText('Isso não significa que o processo não exista.');
+  await form.getByLabel('Número da classe na tabela do CNJ').fill('283');
+  await form.getByRole('button', { name: 'Usar número' }).click();
+  await expect(form).toContainText('Ação Penal (283)');
+  await form.getByLabel('Número do assunto na tabela do CNJ').fill('3370');
+  await form.getByRole('button', { name: 'Adicionar assunto' }).click();
+  await expect(form).toContainText('Roubo (3370)');
+  await shot(page, 'cadastro-codigo');
+  await page.getByRole('button', { name: 'Salvar' }).click();
+  await expect.poll(() => calls.find((call) => call.key === 'POST /processes')?.body)
+    .toEqual({ cnj, confidentialityLevel: 0, classCode: 283, subjectCodes: [3370] });
+});

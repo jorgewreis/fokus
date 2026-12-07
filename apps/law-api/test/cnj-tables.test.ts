@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Pool, RowDataPacket } from 'mysql2/promise';
 import { CnjTableService, parseCnjTable } from '../src/cnj-tables.js';
+import { namesFromCodes } from '../src/processes.js';
 
 const sample = [
   { cod_item: 1116, nome: ' Execução Fiscal ', cod_item_pai: 1111, situacao: 'A', data_versao: '2026-11-01' },
@@ -64,5 +65,29 @@ describe('tabelas unificadas do CNJ (REI-658)', () => {
   it('resolve o nome pelo código', async () => {
     const service = new CnjTableService(fakePool().pool, null);
     expect(await service.resolve('class', 283)).toEqual({ code: 283, name: 'Ação Penal', parentCode: null, active: false, version: null });
+  });
+});
+
+describe('nomes a partir dos números da tabela do CNJ (REI-658)', () => {
+  const tables = (known: Record<string, string>) => ({
+    resolve: async (kind: string, code: number) => (known[`${kind}:${code}`] ? { code, name: known[`${kind}:${code}`]!, parentCode: null, active: true, version: null } : null),
+  });
+  const court = (found: { class: { code: number; name: string | null } | null; subjects: Array<{ code: number; name: string | null }> } | null) => ({ describe: async () => found });
+
+  it('usa a cópia local e, na falta dela, a fonte externa, e por fim o código', async () => {
+    const names = await namesFromCodes(
+      { tables: tables({ 'class:283': 'Ação Penal' }), court: court({ class: null, subjects: [{ code: 3370, name: 'Roubo' }] }) },
+      '0000001-59.2026.8.05.0001', 283, [3370, 9999]);
+    expect(names).toEqual({ className: 'Ação Penal', subjects: ['Roubo', 'Código 9999'] });
+  });
+
+  it('não inventa nome quando a fonte descreve outro código', async () => {
+    const names = await namesFromCodes(
+      { tables: tables({}), court: court({ class: { code: 1, name: 'Outra' }, subjects: [] }) }, '0000001-59.2026.8.05.0001', 283, undefined);
+    expect(names).toEqual({ className: 'Código 283' });
+  });
+
+  it('não devolve nada quando nada foi informado', async () => {
+    expect(await namesFromCodes({ tables: tables({}), court: court(null) }, '0000001-59.2026.8.05.0001', null, [])).toEqual({});
   });
 });

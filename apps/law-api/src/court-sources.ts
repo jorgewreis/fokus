@@ -62,6 +62,28 @@ export function datajudSource(options: DatajudOptions): CourtSource {
       }
       return entries;
     },
+    async describe(cnjDigits, signal) {
+      const response = await transport(options.endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: options.authorization },
+        body: JSON.stringify({ query: { match: { numeroProcesso: cnjDigits } }, size: 1 }),
+        signal,
+      });
+      const body = await readJson(response) as { hits?: { hits?: Array<{ _source?: { classe?: unknown; assuntos?: unknown } }> } };
+      const hits = body.hits?.hits;
+      if (!Array.isArray(hits)) throw new Error('datajud: resposta sem hits');
+      const source = hits[0]?._source;
+      if (!source) return null;
+      const pick = (value: unknown) => {
+        const item = value as { codigo?: unknown; nome?: unknown } | null;
+        const code = movementCode(item?.codigo);
+        return code === null ? null : { code, name: text(item?.nome) || null };
+      };
+      // assuntos pode vir como lista de objetos ou como lista de listas
+      const raw = Array.isArray(source.assuntos) ? (source.assuntos as unknown[]).flat() : [];
+      const subjects = raw.map(pick).filter((item): item is { code: number; name: string | null } => item !== null);
+      return { class: pick(source.classe), subjects: subjects.filter((item, index) => subjects.findIndex((other) => other.code === item.code) === index) };
+    },
   };
 }
 

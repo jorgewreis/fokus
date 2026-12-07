@@ -5,6 +5,26 @@ const cnj = '05001234520238050001';
 const signal = new AbortController().signal;
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
+describe('DataJud, consulta prévia (dados sintéticos)', () => {
+  it('devolve classe e assuntos com código, sem repetir assunto', async () => {
+    const fetch: CourtFetch = async () => json({ hits: { hits: [{ _source: {
+      classe: { codigo: 283, nome: 'Ação Penal' },
+      assuntos: [{ codigo: 3370, nome: 'Roubo' }, [{ codigo: 3370, nome: 'Roubo' }, { codigo: 3438 }]],
+    } }] } });
+    const source = datajudSource({ endpoint: 'https://datajud.test/_search', authorization: 'Basic eA==', fetch });
+    expect(await source.describe!(cnj, signal)).toEqual({
+      class: { code: 283, name: 'Ação Penal' }, subjects: [{ code: 3370, name: 'Roubo' }, { code: 3438, name: null }],
+    });
+  });
+
+  it('devolve nulo sem processo e falha em erro de rede, nunca um vazio enganoso', async () => {
+    const none = datajudSource({ endpoint: 'https://datajud.test', authorization: 'Basic eA==', fetch: async () => json({ hits: { hits: [] } }) });
+    expect(await none.describe!(cnj, signal)).toBeNull();
+    const refused = datajudSource({ endpoint: 'https://datajud.test', authorization: 'Basic eA==', fetch: async () => json({}, 503) });
+    await expect(refused.describe!(cnj, signal)).rejects.toThrow();
+  });
+});
+
 describe('DataJud (dados sintéticos)', () => {
   it('envia a chave no cabeçalho e converte movimentos em entradas com data', async () => {
     let seen: { url: string; init: RequestInit } | undefined;

@@ -20,6 +20,8 @@ import {
   type LawProcessRegistration,
 } from '@fokus/contracts';
 import { isValidCpf, type LawSession } from '@fokus/auth';
+import type { CnjTableService } from './cnj-tables.js';
+import type { CourtConsultationService } from './court-consultations.js';
 import { canReadProcessInScope, hasLawPermission, processVisibilitySql, type LawRole } from './authorization.js';
 
 type ProcessRow = RowDataPacket & {
@@ -362,7 +364,26 @@ export class DefendantService {
   }
 }
 
-export function registerProcessRoutes(app: FastifyInstance, pool: Pool, cpfSecret: string): void {
+type CodeResolvers = { tables: Pick<CnjTableService, 'resolve'>; court: Pick<CourtConsultationService, 'describe'> };
+
+/** Nomes de classe e assuntos a partir dos números da tabela do CNJ: cópia local, depois a fonte externa, e por fim "Código N". */
+export async function namesFromCodes(resolvers: CodeResolvers, cnj: string, classCode: number | null | undefined,
+  subjectCodes: readonly number[] | undefined): Promise<{ className?: string; subjects?: string[] }> {
+  const result: { className?: string; subjects?: string[] } = {};
+  let described: Awaited<ReturnType<CodeResolvers['court']['describe']>> | undefined;
+  const nameOf = async (kind: 'class' | 'subject', code: number): Promise<string> => {
+    const local = await resolvers.tables.resolve(kind, code);
+    if (local) return local.name;
+    described ??= await resolvers.court.describe(cnj.replace(/\D/g, ''));
+    const remote = kind === 'class' ? described?.class : described?.subjects.find((item) => item.code === code);
+    return remote && remote.code === code && remote.name ? remote.name : `Código ${code}`;
+  };
+  if (classCode !== undefined && classCode !== null) result.className = await nameOf('class', classCode);
+  if (subjectCodes && subjectCodes.length > 0) result.subjects = [...new Set(await Promise.all(subjectCodes.map((code) => nameOf('subject', code))))];
+  return result;
+}
+
+export function registerProcessRoutes(app: FastifyInstance, pool: Pool, cpfSecret: string, resolvers?: CodeResolvers): void {
   const processes = new ProcessService(pool);
   const lists = new ProcessListService(pool);
   const defendants = new DefendantService(pool, cpfSecret);
@@ -392,7 +413,10 @@ export function registerProcessRoutes(app: FastifyInstance, pool: Pool, cpfSecre
       return reply.header('Cache-Control', 'no-store').code(422).send({ error: 'invalid_process' });
     }
     try {
-      const result = await processes.createOrReuse(session, authorization.role, request.body);
+      const { classCode, subjectCodes, ...base } = request.body;
+      const named = resolvers && (classCode != null || (subjectCodes?.length ?? 0) > 0)
+        ? await namesFromCodes(resolvers, base.cnj, classCode, subjectCodes) : {};
+      const result = await processes.createOrReuse(session, authorization.role, { ...base, ...named });
       reply.header('Cache-Control', 'no-store');
       return reply.code(result.reused ? 200 : 201).send(result);
     } catch (error) {
