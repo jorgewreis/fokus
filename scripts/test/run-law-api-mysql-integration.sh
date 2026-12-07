@@ -61,7 +61,7 @@ cleanup() {
     tail -n 60 "$report_dir/compose-up.log" >&2
   fi
   if [ "$result" -ne 0 ]; then
-    for evidence_log in migrations.log seed.log security-tests.log production-repository-tests.log stage-heads-tests.log; do
+    for evidence_log in migrations.log seed.log security-tests.log production-repository-tests.log stage-heads-tests.log production-policy-tests.log authorization-locks-tests.log; do
       if [ -s "$report_dir/$evidence_log" ]; then
         printf 'MySQL integration failed; %s follows:\n' "$evidence_log" >&2
         tail -n 100 "$report_dir/$evidence_log" >&2
@@ -138,6 +138,16 @@ if ! npm run test --workspace @fokus/law-api -- test/stage-heads.integration.tes
   exit 1
 fi
 cat "$report_dir/stage-heads-tests.log"
+if ! npm run test --workspace @fokus/law-api -- test/production-policy.integration.test.ts > "$report_dir/production-policy-tests.log" 2>&1; then
+  cat "$report_dir/production-policy-tests.log"
+  exit 1
+fi
+cat "$report_dir/production-policy-tests.log"
+if ! npm run test --workspace @fokus/law-api -- test/authorization-locks.integration.test.ts > "$report_dir/authorization-locks-tests.log" 2>&1; then
+  cat "$report_dir/authorization-locks-tests.log"
+  exit 1
+fi
+cat "$report_dir/authorization-locks-tests.log"
 
 compose exec --no-TTY mysql sh -lc 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -N -B -u root "$MYSQL_DATABASE" -e "SELECT COUNT(*) FROM law_work_items"' > "$report_dir/expected-restore-work-item-count.txt"
 expected_work_item_count="$(cat "$report_dir/expected-restore-work-item-count.txt")"
