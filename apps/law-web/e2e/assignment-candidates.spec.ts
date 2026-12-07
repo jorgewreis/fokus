@@ -18,7 +18,7 @@ test('usa candidatos por finalidade e preserva membros nos filtros', async ({ pa
   });
   await page.goto('/tasks');
   await page.getByRole('button', { name: 'Filtros' }).click();
-  await expect(page.getByLabel('Responsável', { exact: true }).locator('option')).toContainText(['Todos', 'Pessoa elegível', 'Pessoa histórica']);
+  await expect(page.getByRole('combobox', { name: 'Responsável', exact: true }).locator('option')).toContainText(['Todos', 'Pessoa elegível', 'Pessoa histórica']);
   await page.getByRole('button', { name: 'Nova tarefa' }).click();
   const panel = page.getByRole('dialog', { name: 'Nova tarefa avulsa' });
   await panel.getByLabel('Manual', { exact: true }).check();
@@ -34,7 +34,7 @@ test('falha de candidatos não usa membros e mantém ações sem escolha de pess
     'GET /workspaces/space/assignment-candidates': { status: 503 },
   });
   await page.goto('/tasks');
-  await expect(page.getByRole('alert')).toContainText('Não foi possível carregar as pessoas');
+  await expect(page.getByRole('alert').filter({ hasText: 'Não foi possível carregar as pessoas' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Nova tarefa' })).toBeDisabled();
   await page.getByRole('checkbox', { name: 'Selecionar Certidão avulsa' }).check({ force: true });
   const bar = page.getByRole('region', { name: 'Ações em lote' });
@@ -54,11 +54,11 @@ test('edição de regra por pessoa exige nova seleção dentre candidatas', asyn
   await page.goto('/rules');
   await page.getByRole('button', { name: /^Editar regra/ }).click();
   const form = page.getByRole('form', { name: 'Editar regra' });
-  await expect(form.getByLabel('Pessoa', { exact: true })).toHaveValue('');
-  await expect(form.getByLabel('Pessoa', { exact: true }).locator('option')).toHaveText(['Escolher…', 'Pessoa elegível']);
+  await expect(form.getByRole('combobox', { name: 'Pessoa', exact: true })).toHaveValue('');
+  await expect(form.getByRole('combobox', { name: 'Pessoa', exact: true }).locator('option')).toHaveText(['Escolher…', 'Pessoa elegível']);
   await form.getByRole('button', { name: 'Salvar alteração' }).click();
   expect(calls.some((call) => call.key === 'PUT /workspaces/space/allocation-rules/rule-1')).toBe(false);
-  await form.getByLabel('Pessoa', { exact: true }).selectOption('eligible');
+  await form.getByRole('combobox', { name: 'Pessoa', exact: true }).selectOption('eligible');
   await form.getByRole('button', { name: 'Salvar alteração' }).click();
   await expect.poll(() => calls.find((call) => call.key === 'PUT /workspaces/space/allocation-rules/rule-1')?.body).toEqual({ taskTypeId: 'type-task', criterion: 'user', assigneeSubject: 'eligible' });
 });
