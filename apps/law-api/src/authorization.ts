@@ -8,7 +8,7 @@ export const LAW_ROLES = ['administrator', 'judge', 'lead', 'server'] as const;
 export type LawRole = typeof LAW_ROLES[number];
 export const LAW_PERMISSIONS = [
   'work.read', 'work.create', 'work.update', 'work.assign', 'work.confirm_assignment',
-  'work.catalog.manage', 'process.read', 'process.create',
+  'work.catalog.manage', 'process.read', 'process.create', 'person.read', 'person.manage',
   'profiles.read', 'profiles.manage', 'unit.policies.manage', 'substitutes.manage', 'process.inclusions.manage', 'audit.read',
 ] as const;
 export type LawPermission = typeof LAW_PERMISSIONS[number];
@@ -34,10 +34,10 @@ export type LawUnitMember = {
 const rolePermissions: Record<LawRole, readonly LawPermission[]> = {
   administrator: LAW_PERMISSIONS.filter((permission) => permission !== 'process.inclusions.manage'),
   judge: ['work.read', 'work.create', 'work.update', 'work.assign', 'work.confirm_assignment', 'work.catalog.manage',
-    'process.read', 'process.create', 'process.inclusions.manage', 'profiles.read', 'substitutes.manage', 'audit.read'],
+    'process.read', 'process.create', 'person.read', 'person.manage', 'process.inclusions.manage', 'profiles.read', 'substitutes.manage', 'audit.read'],
   lead: ['work.read', 'work.create', 'work.update', 'work.assign', 'work.confirm_assignment', 'work.catalog.manage',
-    'process.read', 'process.create', 'process.inclusions.manage', 'profiles.read', 'substitutes.manage', 'audit.read'],
-  server: ['work.read', 'work.create', 'work.update', 'process.read', 'process.create'],
+    'process.read', 'process.create', 'person.read', 'person.manage', 'process.inclusions.manage', 'profiles.read', 'substitutes.manage', 'audit.read'],
+  server: ['work.read', 'work.create', 'work.update', 'process.read', 'process.create', 'person.read', 'person.manage'],
 };
 const roleDisplayNames: Record<LawRole, string> = {
   administrator: 'Administrador', judge: 'Magistrada', lead: 'Chefia', server: 'Servidor',

@@ -855,3 +855,48 @@ export const lawComplianceClosureSchema = {
   type: 'object', additionalProperties: false,
   properties: { observation: { type: 'string', minLength: 1, maxLength: 2000 } },
 };
+
+/** Tipos de pessoa do cadastro (REI-512). O cadastro não guarda CPF: a deduplicação segue pendente. */
+export const LAW_PERSON_KINDS = Object.freeze(['defendant', 'witness', 'victim', 'lawyer', 'other']);
+
+export const lawPersonRegistrationSchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['fullName', 'kind'],
+  properties: {
+    fullName: { type: 'string', minLength: 1, maxLength: 255 },
+    kind: { type: 'string', enum: LAW_PERSON_KINDS },
+  },
+};
+
+export const lawPersonSchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['organizationId', 'unitId', 'id', 'fullName', 'kind', 'createdAt', 'updatedAt'],
+  properties: {
+    organizationId: { type: 'string', minLength: 1, maxLength: 64 },
+    unitId: { type: 'string', minLength: 1, maxLength: 64 },
+    id: { type: 'string', minLength: 1, maxLength: 64 },
+    fullName: { type: 'string', minLength: 1, maxLength: 255 },
+    kind: { type: 'string', enum: LAW_PERSON_KINDS },
+    createdAt: { type: 'string', format: 'date-time' },
+    updatedAt: { type: 'string', format: 'date-time' },
+  },
+};
+
+export function isLawPersonRegistration(value) {
+  return isRecord(value)
+    && Object.keys(value).every((key) => ['fullName', 'kind'].includes(key))
+    && nonEmptyString(value.fullName, 255)
+    && LAW_PERSON_KINDS.includes(value.kind);
+}
+
+export function isLawPerson(value) {
+  return isRecord(value)
+    && Object.keys(value).every((key) => lawPersonSchema.required.includes(key))
+    && ['organizationId', 'unitId', 'id'].every((key) => nonEmptyString(value[key], 64))
+    && nonEmptyString(value.fullName, 255)
+    && LAW_PERSON_KINDS.includes(value.kind)
+    && isDateTime(value.createdAt)
+    && isDateTime(value.updatedAt);
+}
