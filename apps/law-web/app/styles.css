@@ -228,7 +228,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .brand-lockup__symbol { background: #65508d; }
 .app-sidebar { overflow-y: auto; background: #f9f8fb; border-color: #e5e3eb; }
 .app-navigation__groups { display: grid; gap: 15px; }
-.app-navigation__group summary { display: flex; align-items: center; justify-content: space-between; padding: 7px 12px; color: #4c4759; cursor: pointer; font-size: 12px; font-weight: 700; list-style: none; }
+.app-navigation__group summary { display: flex; align-items: center; justify-content: space-between; padding: 7px 12px; color: var(--law-nav-group-ink, var(--law-ink-soft)); cursor: pointer; font-size: 12px; font-weight: 700; list-style: none; }
 .app-navigation__group summary::-webkit-details-marker { display: none; }
 .app-navigation__group summary span { transition: transform .18s ease; }
 .app-navigation__group:not([open]) summary span { transform: rotate(-90deg); }
@@ -247,7 +247,7 @@ a.app-navigation__link.is-active { color: #4c3378; background: #ede6f8; box-shad
   55% { transform: translateY(-2px) scale(1.04, 1.08); border-radius: 55% 45% 44% 56%; }
   100% { transform: translateY(0) scale(1); border-radius: 999px; }
 }
-.app-mobile-menu { max-width: min(340px, calc(100vw - 24px)); width: 100%; max-height: calc(100dvh - 24px); margin: 12px auto 12px 12px; padding: 16px; border: 1px solid #e0dde8; border-radius: 12px; color: #302a3d; background: #fbfafc; box-shadow: 0 16px 50px #1d163d44; }
+.app-mobile-menu { --law-nav-group-ink: #526171; max-width: min(340px, calc(100vw - 24px)); width: 100%; max-height: calc(100dvh - 24px); margin: 12px auto 12px 12px; padding: 16px; border: 1px solid #e0dde8; border-radius: 12px; color: #302a3d; background: #fbfafc; box-shadow: 0 16px 50px #1d163d44; }
 .app-mobile-menu::backdrop { background: #201b2d77; }
 .app-mobile-menu__heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 4px 4px 16px; }
 .app-mobile-menu__heading button { padding: 7px 10px; border: 1px solid #d7d3df; border-radius: 6px; color: #302a3d; background: #fff; cursor: pointer; }
