@@ -216,3 +216,9 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
   .permissions-audit-table { min-width: 620px; }
   .permissions-security-note { align-items: flex-start; }
 }
+
+.panel-consultations h3 { margin: 0 0 4px; font-size: 13px; font-weight: 600; }
+.panel-consultations ul { margin: 0; padding-left: 16px; }
+.panel-consultations li { margin: 2px 0; font-size: 12px; }
+.panel-consultations .fs-badge { margin-left: 8px; }
+.panel-consultations .panel-actions { display: flex; gap: 8px; margin-top: 8px; }
