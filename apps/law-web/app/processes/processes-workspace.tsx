@@ -12,9 +12,9 @@ import { DefendantsBlock } from './defendants-block';
 import { SituationBlock } from './situation-block';
 import { plainDate, secrecyLabel, shortDate } from './labels';
 
-type Column = 'className' | 'situation' | 'lastConsulted' | 'secrecy';
+type Column = 'subjects' | 'situation' | 'lastConsulted' | 'secrecy';
 const columnNames: Record<Column, string> = {
-  className: 'Classe', situation: 'Situação', lastConsulted: 'Última consulta', secrecy: 'Sigilo',
+  subjects: 'Assuntos', situation: 'Situação', lastConsulted: 'Última consulta', secrecy: 'Sigilo',
 };
 const allColumns = Object.keys(columnNames) as Column[];
 
@@ -110,7 +110,7 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
           <table className="task-table processes-table">
             <thead><tr>
               <th>Número CNJ</th>
-              {show('className') && <th>Classe</th>}
+              {show('subjects') && <th>Assuntos</th>}
               {show('situation') && <th>Situação</th>}
               {show('lastConsulted') && <th>Última consulta</th>}
               {show('secrecy') && <th>Sigilo</th>}
@@ -118,8 +118,9 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
             <tbody>
               {view.items.map((item) => (
                 <tr key={item.id} className={open?.id === item.id ? 'is-open' : undefined}>
-                  <td><button type="button" className="processes-row" onClick={() => setOpen(item)}>{item.cnj}</button>{item.hasNews && <NewMark />}</td>
-                  {show('className') && <td>{item.className ?? '—'}</td>}
+                  <td><span className="processes-number"><button type="button" className="processes-row" onClick={() => setOpen(item)}>{item.cnj}</button>{item.hasNews && <NewMark />}</span>
+                    <span className={item.className ? 'processes-class' : 'processes-class processes-class--empty'}>{item.className ?? 'Classe não informada'}</span></td>
+                  {show('subjects') && <td>{item.subjects.length > 0 ? item.subjects.join(' · ') : '—'}</td>}
                   {show('situation') && <td>{item.situation
                     ? <>{item.situation.date ? `${plainDate(item.situation.date)} · ` : ''}{item.situation.text}</> : '—'}</td>}
                   {show('lastConsulted') && <td>{item.lastConsultedAt && item.lastConsultedSource

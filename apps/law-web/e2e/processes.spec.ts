@@ -5,10 +5,10 @@ const cnj = '0000001-59.2026.8.05.0001';
 const items = [
   { id: 'p1', cnj, className: 'Ação penal sintética', confidentialityLevel: 0, lastConsultedAt: '2026-12-06T15:00:00.000Z',
     lastConsultedSource: 'datajud', hasNews: true,
-    situation: { text: 'Conclusão sintética', date: '2026-12-02', origin: 'datajud' }, situationEditable: false, createdAt: '2026-12-01T12:00:00.000Z' },
+    situation: { text: 'Conclusão sintética', date: '2026-12-02', origin: 'datajud' }, situationEditable: false, subjects: ['Roubo', 'Associação criminosa'], createdAt: '2026-12-01T12:00:00.000Z' },
   { id: 'p2', cnj: '0000002-44.2026.8.05.0001', className: null, confidentialityLevel: 3, lastConsultedAt: null,
     lastConsultedSource: null, hasNews: false,
-    situation: null, situationEditable: true, createdAt: '2026-12-02T12:00:00.000Z' },
+    situation: null, situationEditable: true, subjects: [], createdAt: '2026-12-02T12:00:00.000Z' },
 ];
 const withAccess = (permissions: string[]): Replies => ({
   ...signedIn,
@@ -26,6 +26,11 @@ test('lists the processes with news, secrecy and the display menu', async ({ pag
   const table = page.getByRole('table');
   await expect(table.getByRole('button', { name: cnj })).toBeVisible();
   await expect(table).toContainText('06/12/2026');
+  await expect(table.getByRole('columnheader', { name: 'Assuntos' })).toBeVisible();
+  await expect(table.getByRole('columnheader', { name: 'Classe' })).toHaveCount(0);
+  await expect(table).toContainText('Roubo · Associação criminosa');
+  await expect(table.locator('.processes-class').nth(0)).toHaveText('Ação penal sintética');
+  await expect(table.locator('.processes-class--empty')).toHaveText('Classe não informada');
   await expect(table).not.toContainText('DataJud');
   await expect(table.getByRole('columnheader', { name: 'Novidade' })).toHaveCount(0);
   await expect(table.getByRole('row').nth(1).getByRole('img', { name: 'Novidade' })).toBeVisible();
@@ -35,8 +40,8 @@ test('lists the processes with news, secrecy and the display menu', async ({ pag
   await shot(page, 'lista');
 
   await page.getByRole('button', { name: 'Display' }).click();
-  await page.getByRole('group', { name: 'Colunas exibidas' }).getByLabel('Classe').uncheck();
-  await expect(table.getByRole('columnheader', { name: 'Classe' })).toHaveCount(0);
+  await page.getByRole('group', { name: 'Colunas exibidas' }).getByLabel('Assuntos').uncheck();
+  await expect(table.getByRole('columnheader', { name: 'Assuntos' })).toHaveCount(0);
   await shot(page, 'lista-display');
 });
 

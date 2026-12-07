@@ -174,7 +174,7 @@ export const lawProcessSchema = {
 /** Linha da lista de processos: só o que a tabela mostra; sem réus, assuntos nem prioridades. */
 export const lawProcessListItemSchema = {
   type: 'object', additionalProperties: false,
-  required: ['id', 'cnj', 'className', 'confidentialityLevel', 'lastConsultedAt', 'lastConsultedSource', 'hasNews', 'situation', 'situationEditable', 'createdAt'],
+  required: ['id', 'cnj', 'className', 'confidentialityLevel', 'lastConsultedAt', 'lastConsultedSource', 'hasNews', 'situation', 'situationEditable', 'subjects', 'createdAt'],
   properties: {
     id: { type: 'string', minLength: 1, maxLength: 64 },
     cnj: { type: 'string', pattern: canonicalCnjPattern },
@@ -187,6 +187,7 @@ export const lawProcessListItemSchema = {
       },
     }] },
     situationEditable: { type: 'boolean' },
+    subjects: { type: 'array', maxItems: 50, items: { type: 'string', minLength: 1, maxLength: 255 } },
     className: { type: ['string', 'null'], minLength: 1, maxLength: 255 },
     confidentialityLevel: { type: 'integer', enum: LAW_PROCESS_CONFIDENTIALITY_LEVELS },
     lastConsultedAt: { type: ['string', 'null'], format: 'date-time' },
