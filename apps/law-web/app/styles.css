@@ -249,16 +249,28 @@ a.app-navigation__link.is-active { color: #4c3378; background: #ede6f8; box-shad
 }
 .app-mobile-menu { --law-nav-group-ink: #526171; max-width: min(340px, calc(100vw - 24px)); width: 100%; max-height: calc(100dvh - 24px); margin: 12px auto 12px 12px; padding: 16px; border: 1px solid #e0dde8; border-radius: 12px; color: #302a3d; background: #fbfafc; box-shadow: 0 16px 50px #1d163d44; }
 .app-mobile-menu::backdrop { background: #201b2d77; }
-.app-mobile-menu__heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 4px 4px 16px; }
+.app-mobile-menu__heading { position: sticky; z-index: 1; top: -16px; background: #fbfafc; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 4px 4px 16px; }
 .app-mobile-menu__heading button { padding: 7px 10px; border: 1px solid #d7d3df; border-radius: 6px; color: #302a3d; background: #fff; cursor: pointer; }
+/* Barras fixas do host legado: desktop 16px + 64px; móvel 8px + 56px. */
+.law-app-shell[data-legacy-host='true'] { padding-top: 80px; }
+.law-app-shell[data-legacy-host='true'] .app-topbar { top: 80px; }
+.law-app-shell[data-legacy-host='true'] .app-sidebar { top: 156px; height: calc(100vh - 156px); }
+@media (max-width: 767px) {
+  .law-app-shell[data-legacy-host='true'] { padding-top: 64px; }
+  .law-app-shell[data-legacy-host='true'] .app-topbar { top: 64px; }
+  .law-app-shell[data-legacy-host='true'] .app-sidebar { top: 140px; height: calc(100vh - 140px); }
+  .app-mobile-menu[data-embedded='true'] { margin-top: 76px; max-height: calc(100dvh - 88px); }
+}
 @media (max-width: 760px) {
   .app-sidebar { display: none; }
+  .app-mobile-menu .app-navigation__list { display: grid; overflow-x: visible; }
+  .app-mobile-menu .app-navigation__link { white-space: normal; overflow-wrap: anywhere; }
   .app-menu-button { display: inline-flex; }
-  .app-dock { right: 12px; bottom: max(10px, env(safe-area-inset-bottom)); left: 12px; width: auto; max-width: none; justify-content: safe center; }
+  .app-dock { right: 12px; bottom: max(10px, env(safe-area-inset-bottom)); left: 12px; width: auto; max-width: none; justify-content: center; overflow-x: hidden; }
+  .app-dock a { flex: 1 1 0; min-width: 0; justify-content: center; white-space: normal; overflow-wrap: anywhere; text-align: center; line-height: 1.2; }
   .app-main { padding-bottom: 90px; }
 }
 @media (max-width: 540px) {
-  .app-dock { justify-content: flex-start; }
   .app-dock a { min-height: 40px; padding: 0 12px; }
 }
 @media (prefers-reduced-motion: reduce) {
