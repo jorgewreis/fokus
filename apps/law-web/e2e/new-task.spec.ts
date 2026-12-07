@@ -37,6 +37,11 @@ test('shows the case data, forecasts the conclusion and creates another task of 
   await expect(panel.getByLabel('Etapa inicial').locator('option')).toHaveText(['Aberta']);
   await panel.getByRole('radio', { name: 'Sorteio' }).check();
   await panel.getByRole('button', { name: 'Criar e adicionar outra' }).click();
+  await expect(panel.getByRole('heading', { name: 'Conferir tarefa' })).toBeFocused();
+  await expect(panel).toContainText('Expedir ofício sintético');
+  await expect(panel).toContainText('Sorteio');
+  expect(calls.filter((call) => call.key === 'POST /workspaces/space/standalone-tasks')).toHaveLength(0);
+  await panel.getByRole('button', { name: 'Confirmar criação' }).click();
 
   await expect(panel.getByText('Tarefa “Expedir ofício sintético” criada.')).toBeVisible();
   await expect(panel.getByLabel('Número do processo (CNJ)')).toHaveValue(cnj);
@@ -68,4 +73,26 @@ test('moves the forecast when the day changes while the panel stays open', async
   await expect(panel.getByText('Conclusão prevista: 04/12/2026')).toBeVisible();
   await page.clock.fastForward('00:30');
   await expect(panel.getByText('Conclusão prevista: 05/12/2026')).toBeVisible();
+});
+
+
+test('review allows editing or cancelling without creating, and accepts zero days', async ({ page }) => {
+  const calls = await mockApi(page, withPermissions());
+  await page.goto('/tasks');
+  await page.getByRole('button', { name: 'Nova tarefa' }).click();
+  const panel = page.getByRole('dialog', { name: 'Nova tarefa avulsa' });
+  await panel.getByLabel('Número do processo (CNJ)').fill(cnj);
+  await panel.getByLabel('Título').fill('Conferir registro sintético');
+  await panel.getByLabel('Prazo de cumprimento (dias corridos)').fill('0');
+  await panel.getByRole('button', { name: 'Criar', exact: true }).click();
+  await expect(panel.getByRole('heading', { name: 'Conferir tarefa' })).toBeFocused();
+  await expect(panel).toContainText('0 dias corridos');
+  expect(calls.filter((call) => call.key === 'POST /workspaces/space/standalone-tasks')).toHaveLength(0);
+  await panel.getByRole('button', { name: 'Voltar e editar' }).click();
+  await expect(panel.getByLabel('Título')).toHaveValue('Conferir registro sintético');
+  await expect(panel.getByLabel('Título')).toBeFocused();
+  await panel.getByRole('button', { name: 'Criar', exact: true }).click();
+  await panel.getByRole('button', { name: 'Cancelar' }).click();
+  await expect(panel).toHaveCount(0);
+  expect(calls.filter((call) => call.key === 'POST /workspaces/space/standalone-tasks')).toHaveLength(0);
 });

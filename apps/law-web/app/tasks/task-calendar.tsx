@@ -71,8 +71,11 @@ export function TaskCalendar({ spaceId, filters, stamp, onOpen }: TaskCalendarPr
   const query = new URLSearchParams(filters);
   query.delete('page');
   query.delete('pageSize');
-  query.set('dueFrom', days[0]!);
-  query.set('dueTo', days[days.length - 1]!);
+  // The visible calendar interval narrows, rather than replaces, the user's date filters.
+  const from = query.get('dueFrom');
+  const to = query.get('dueTo');
+  query.set('dueFrom', from && from > days[0]! ? from : days[0]!);
+  query.set('dueTo', to && to < days[days.length - 1]! ? to : days[days.length - 1]!);
   query.set('sort', 'due');
   const path = `/workspaces/${encodeURIComponent(spaceId)}/tasks?${query.toString()}`;
 
