@@ -247,6 +247,14 @@ async function openUsers(page, viewport) {
         const id = decodeURIComponent(pathParts[pathParts.indexOf('users') + 1]);
         const body = request.postDataJSON() || {};
         mutations.push({ method: request.method(), path: url.pathname, body });
+        if (request.method() === 'POST' && url.pathname === '/api/portal/users/batch') {
+            const dryRun = body.dry_run !== false;
+            return route.fulfill({ json: {
+                dry_run: dryRun, batch_id: dryRun ? null : 'LOT_TEST',
+                summary: { total: body.rows.length, erros: 0, convidados: dryRun ? 0 : body.rows.length },
+                rows: body.rows.map((row, index) => ({ index, status: dryRun ? 'validar_novo_convite' : 'convidado', cpf_last_four: String(row.cpf).slice(-4), membership_id: null })),
+            } });
+        }
         if (request.method() === 'POST' && url.pathname === '/api/portal/users') {
             return route.fulfill({ status: 201, json: { message: 'Convite enviado para o e-mail cadastrado.' } });
         }
@@ -287,14 +295,22 @@ test('gestão de usuários integrada ao shell funciona em desktop, tablet e celu
         await selectFokusOption(page, 'Perfil para Setor Central', 'Operador');
         await page.getByRole('checkbox', { name: 'Setor Interior' }).check();
         await selectFokusOption(page, 'Perfil para Setor Interior', 'Operador');
-        await page.getByRole('button', { name: 'Enviar convite' }).click();
-        await expect(page.locator('#content-region .law-users-feedback').first()).toContainText('CPF válido');
+        await page.getByRole('button', { name: 'Adicionar à lista' }).click();
+        await expect(page.locator('#content-region .law-users-batch-feedback')).toContainText('CPF válido');
         expect(mutations.filter((item) => item.method === 'POST')).toHaveLength(0);
 
         await page.getByLabel('CPF').fill('52998224725');
-        await page.getByRole('button', { name: 'Enviar convite' }).click();
-        await expect(page.locator('#content-region .law-users-feedback').first()).toContainText('Convite enviado');
-        expect(mutations.some((item) => item.method === 'POST' && item.body.cpf === '52998224725' && item.body.law_assignments.length === 2)).toBe(true);
+        await page.getByRole('button', { name: 'Adicionar à lista' }).click();
+        await expect(page.locator('#content-region .law-users-queue-row')).toHaveCount(1);
+        await expect(page.locator('#content-region .law-users-queue-row')).toContainText('Pessoa Nova');
+        expect(mutations.filter((item) => item.method === 'POST')).toHaveLength(0);
+        await page.getByRole('button', { name: 'Simular e revisar' }).click();
+        await expect(page.locator('#content-region .law-users-batch-feedback')).toContainText('Simulação concluída');
+        await page.getByRole('button', { name: 'Enviar 1 convite' }).click();
+        await expect(page.locator('#content-region .law-users-feedback').first()).toContainText('convite enviado');
+        expect(mutations.some((item) => item.method === 'POST' && item.path === '/api/portal/users/batch' && item.body.dry_run === true)).toBe(true);
+        expect(mutations.some((item) => item.method === 'POST' && item.path === '/api/portal/users/batch' && item.body.dry_run === false
+            && item.body.rows[0].cpf === '52998224725' && item.body.rows[0].law_assignments.length === 2)).toBe(true);
 
         await selectFokusOption(page, 'Perfil de Ana Operadora', 'Gestor da unidade');
         await page.getByRole('button', { name: 'Salvar perfil' }).click();

@@ -1130,7 +1130,19 @@ button.law-record-detail-case-link:not(.fs-form-select):not(.fs-dropdown-item):n
 
 .law-page-navigation .law-module-pages .law-nav-item { font-size: 12px; }
 
-.law-users-batch-input{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.85rem;resize:vertical}
-.law-users-batch-table{width:100%;border-collapse:collapse;margin-top:1rem;font-size:.875rem}
-.law-users-batch-table th,.law-users-batch-table td{padding:.4rem .6rem;border-bottom:1px solid var(--bs-border-color,#dee2e6);text-align:left}
-.law-users-batch-table tr[data-state="error"] td{color:#b42318}
+.law-users-queue-actions { display: flex; flex: 1 0 100%; flex-wrap: wrap; align-items: center; gap: 8px; }
+.law-users-queue-heading { margin: 22px 0 8px; padding-top: 18px; border-top: 1px solid rgba(43,23,61,.09); }
+.law-users-queue-heading h4 { margin: 0; color: var(--law-shell-ink); font-size: 13px; font-weight: 600; }
+.law-users-queue { display: grid; gap: 8px; }
+.law-users-queue-empty { margin: 0; padding: 14px; border: 1px dashed rgba(43,23,61,.18); border-radius: 8px; color: var(--law-shell-muted); font-size: 12px; text-align: center; }
+.law-users-queue-row { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto auto; align-items: center; gap: 6px 14px; padding: 10px 12px; border: 1px solid rgba(43,23,61,.09); border-radius: 8px; background: #fff; }
+.law-users-queue-row[data-state="error"] { border-color: rgba(180,35,24,.35); background: #fff8f7; }
+.law-users-queue-identity { display: grid; min-width: 0; gap: 2px; }
+.law-users-queue-identity strong { overflow-wrap: anywhere; color: var(--law-shell-ink); font-size: 12px; font-weight: 600; }
+.law-users-queue-identity span, .law-users-queue-places { overflow-wrap: anywhere; color: var(--law-shell-muted); font-size: 11px; }
+.law-users-queue-status { color: #067647; font-size: 11px; font-weight: 600; }
+.law-users-queue-row[data-state="error"] .law-users-queue-status { color: #b42318; }
+.law-users-queue-row .fs-btn { min-height: 30px; padding: 4px 10px; font-size: 11px; }
+.law-users-queue-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; }
+.law-users-queue-footer .law-users-batch-feedback { flex: 1 1 240px; min-height: 0; margin: 0; }
+@media (max-width: 640px) { .law-users-queue-row { grid-template-columns: minmax(0, 1fr) auto; } .law-users-queue-places, .law-users-queue-status { grid-column: 1 / -1; } .law-users-queue-footer .fs-btn { width: 100%; } }
