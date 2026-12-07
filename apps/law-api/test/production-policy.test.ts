@@ -1,5 +1,5 @@
 import type { LawSession } from '@fokus/auth';
-import type { Pool, PoolConnection } from 'mysql2/promise';
+import type { Pool } from 'mysql2/promise';
 import { describe, expect, it, vi } from 'vitest';
 import { AuthorizationDeniedError, AuthorizationService, resolveLawAuthorization, type LawRole } from '../src/authorization.js';
 import { InvalidProductionPolicyError, ProductionPolicyService, type ProductionPolicyValues } from '../src/production-policy.js';
@@ -20,8 +20,12 @@ function fixture(options: Options = {}) {
     if (sql.includes('FROM law_organizations')) return [options.orgActive === false ? [] : [{ ok: 1 }], []];
     if (sql.includes('FROM law_units')) return [options.unitActive === false ? [] : [{ ok: 1 }], []];
     if (sql.includes('FROM law_user_unit_assignments a JOIN law_user_unit_roles')) {
-      return [options.memberActive === false ? [] : [{ role }], []];
+      return [options.memberActive === false ? [] : [{ role, profileCode: role }], []];
     }
+    if (sql.includes('FROM law_module_entitlements')) return [[{ active: 1 }], []];
+    if (sql.includes('FROM law_unit_role_profile_permission_overrides')) return [[], []];
+    if (sql.includes('FROM law_unit_role_profiles')) return [[], []];
+    if (sql.includes('FROM law_user_permission_overrides')) return [options.denyCatalog ? [{ effect: 'deny' }] : [], []];
     if (sql.includes('INSERT INTO law_production_policy_versions')) return [{ affectedRows: 1 }, []];
     if (sql.includes('INSERT INTO law_audit_events')) {
       if (options.auditFailure) throw new Error('synthetic audit failure');
@@ -34,7 +38,7 @@ function fixture(options: Options = {}) {
     }
     throw new Error(`Unexpected query: ${sql}`);
   });
-  const connection = { beginTransaction: vi.fn(), execute, commit: vi.fn(), rollback: vi.fn(), release: vi.fn() };
+  const connection = { query: vi.fn(), beginTransaction: vi.fn(), execute, commit: vi.fn(), rollback: vi.fn(), release: vi.fn() };
   const pool = { getConnection: vi.fn(async () => connection) };
   const authorization = new AuthorizationService(pool as unknown as Pool, 'test-secret-that-is-at-least-thirty-two-bytes');
   const resolve = vi.spyOn(authorization, 'resolve').mockResolvedValue(resolveLawAuthorization({ role,
@@ -56,7 +60,8 @@ describe('isolated production policy versions', () => {
     expect(calls[0]![0]).toContain('FOR UPDATE');
     expect(calls[1]![1]).toEqual(['org', 'unit']);
     expect(calls[2]![0]).toContain('a.status = \'active\'');
-    expect(resolve).toHaveBeenCalledWith(session, connection as unknown as PoolConnection);
+    expect(resolve).not.toHaveBeenCalled();
+    expect(connection.query).toHaveBeenCalledWith('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
     const insert = calls.find(([sql]) => sql.includes('INSERT INTO law_production_policy_versions'))!;
     expect(insert[1]).toEqual(['org', 'unit', created.id, 8, JSON.stringify(values.complexityWeightsTenths),
       JSON.stringify(values.taskPriorityWeightsTenths), 2, session.issuer, session.subject]);
@@ -105,6 +110,7 @@ describe('isolated production policy versions', () => {
     const read = connection.execute.mock.calls.find(([sql]) => sql.includes('FROM law_production_policy_versions'))!;
     expect(read[1]).toEqual(['org', 'unit', id]);
     await expect(service.read({ ...session, tenant: { organizationId: 'org', unitId: 'other' } }, id)).resolves.toBeNull();
-    expect(connection.execute.mock.calls.at(-1)![1]).toEqual(['org', 'other', id]);
+    expect(connection.execute.mock.calls.filter(([sql]) => sql.includes('FROM law_production_policy_versions')).at(-1)![1])
+      .toEqual(['org', 'other', id]);
   });
 });

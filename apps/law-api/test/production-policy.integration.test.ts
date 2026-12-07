@@ -133,4 +133,189 @@ integration('production policy versions in isolated MySQL', { timeout: 30_000 },
     finally { await pool.execute(`UPDATE law_user_unit_roles SET status = 'active'
       WHERE issuer = ? AND subject = ? AND organization_id = ? AND unit_id = ?`, [issuer, leadSubject, organizationId, unitId]); }
   });
+
+  const conflictCases = [
+    { label: 'entitlement', table: 'entitlement', present: true },
+    { label: 'absent individual deny', table: 'user', present: false },
+    { label: 'existing individual grant', table: 'user', present: true },
+    { label: 'absent profile deny', table: 'profile', present: false },
+    { label: 'existing profile grant', table: 'profile', present: true },
+  ] as const;
+  const overrideKey = 'work.catalog.manage';
+  const resetConflict = async (testCase: typeof conflictCases[number]) => {
+    await pool.execute(`UPDATE law_module_entitlements SET status = 'active', valid_until = NULL WHERE organization_id = ? AND module_code = 'fokus_law'`, [organizationId]);
+    await pool.execute(`DELETE FROM law_user_permission_overrides WHERE issuer = ? AND subject = ? AND organization_id = ? AND unit_id = ? AND permission_code = ?`, [issuer, leadSubject, organizationId, unitId, overrideKey]);
+    await pool.execute(`DELETE FROM law_unit_role_profile_permission_overrides WHERE organization_id = ? AND unit_id = ? AND profile_code = 'lead' AND permission_code = ?`, [organizationId, unitId, overrideKey]);
+    await pool.execute(`INSERT INTO law_unit_role_profiles (organization_id, unit_id, profile_code, display_name, base_role, status, created_by_issuer, created_by_subject)
+      VALUES (?, ?, 'lead', 'Chefia', 'lead', 'active', ?, ?) ON DUPLICATE KEY UPDATE status = 'active'`, [organizationId, unitId, issuer, leadSubject]);
+    if (testCase.present && testCase.table === 'user') await pool.execute(`INSERT INTO law_user_permission_overrides
+      (issuer, subject, organization_id, unit_id, permission_code, effect) VALUES (?, ?, ?, ?, ?, 'grant')`, [issuer, leadSubject, organizationId, unitId, overrideKey]);
+    if (testCase.present && testCase.table === 'profile') await pool.execute(`INSERT INTO law_unit_role_profile_permission_overrides
+      (organization_id, unit_id, profile_code, permission_code, effect) VALUES (?, ?, 'lead', ?, 'grant')`, [organizationId, unitId, overrideKey]);
+  };
+  const revoke = async (connection: PoolConnection, testCase: typeof conflictCases[number]) => {
+    if (testCase.table === 'entitlement') return connection.execute(`UPDATE law_module_entitlements SET status = 'suspended' WHERE organization_id = ? AND module_code = 'fokus_law'`, [organizationId]);
+    if (testCase.table === 'user') return connection.execute(`INSERT INTO law_user_permission_overrides (issuer, subject, organization_id, unit_id, permission_code, effect)
+      VALUES (?, ?, ?, ?, ?, 'deny') ON DUPLICATE KEY UPDATE effect = 'deny'`, [issuer, leadSubject, organizationId, unitId, overrideKey]);
+    return connection.execute(`INSERT INTO law_unit_role_profile_permission_overrides (organization_id, unit_id, profile_code, permission_code, effect)
+      VALUES (?, ?, 'lead', ?, 'deny') ON DUPLICATE KEY UPDATE effect = 'deny'`, [organizationId, unitId, overrideKey]);
+  };
+
+  it.each(conflictCases)('holds locks against uncooperative $label changes', async (testCase) => {
+    await resetConflict(testCase);
+    let release!: () => void;
+    let reached!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const held = new Promise<void>((resolve) => { reached = resolve; });
+    const delayedPool = { getConnection: async () => {
+      const real = await pool.getConnection();
+      return new Proxy(real, { get(target, prop) {
+        if (prop === 'execute') return async (sql: string, params: unknown[]) => {
+          if (sql.includes('INSERT INTO law_production_policy_versions')) { reached(); await gate; }
+          return target.execute(sql, params);
+        };
+        const value = Reflect.get(target, prop, target);
+        return typeof value === 'function' ? value.bind(target) : value;
+      } }) as PoolConnection;
+    } } as unknown as Pool;
+    const isolated = new ProductionPolicyService(delayedPool, new AuthorizationService(pool, 'integration-secret-that-is-at-least-32-bytes'));
+    const creating = isolated.create(lead, values);
+    await held;
+    const writer = await pool.getConnection();
+    const [timeoutRows] = await writer.query<Array<RowDataPacket & { seconds: number }>>('SELECT @@SESSION.innodb_lock_wait_timeout AS seconds');
+    try {
+      await writer.query('SET SESSION innodb_lock_wait_timeout = 1');
+      await writer.beginTransaction();
+      await expect(revoke(writer, testCase)).rejects.toMatchObject({ code: 'ER_LOCK_WAIT_TIMEOUT' });
+      await writer.rollback();
+    } finally { await writer.query('SET SESSION innodb_lock_wait_timeout = ?', [timeoutRows[0]!.seconds]); writer.release(); release(); }
+    await creating;
+  });
+
+  it.each([conflictCases[1], conflictCases[3]])('locks only the absent $label index gap against insertion', async (testCase) => {
+    await resetConflict(testCase);
+    const reader = await pool.getConnection();
+    const writer = await pool.getConnection();
+    const [timeoutRows] = await writer.query<Array<RowDataPacket & { seconds: number }>>('SELECT @@SESSION.innodb_lock_wait_timeout AS seconds');
+    try {
+      await reader.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
+      await reader.beginTransaction();
+      const [rows] = testCase.table === 'user'
+        ? await reader.execute<RowDataPacket[]>(`SELECT effect FROM law_user_permission_overrides FORCE INDEX (PRIMARY)
+          WHERE issuer = ? AND subject = ? AND organization_id = ? AND unit_id = ? AND permission_code = ? FOR UPDATE`, [issuer, leadSubject, organizationId, unitId, overrideKey])
+        : await reader.execute<RowDataPacket[]>(`SELECT effect FROM law_unit_role_profile_permission_overrides FORCE INDEX (PRIMARY)
+          WHERE organization_id = ? AND unit_id = ? AND profile_code = ? AND permission_code = ? FOR UPDATE`, [organizationId, unitId, 'lead', overrideKey]);
+      expect(rows).toHaveLength(0);
+      await writer.query('SET SESSION innodb_lock_wait_timeout = 1');
+      await writer.beginTransaction();
+      await expect(revoke(writer, testCase)).rejects.toMatchObject({ code: 'ER_LOCK_WAIT_TIMEOUT' });
+      await writer.rollback();
+      await reader.rollback();
+      await writer.beginTransaction();
+      await expect(revoke(writer, testCase)).resolves.toBeDefined();
+      await writer.rollback();
+    } finally {
+      await reader.rollback();
+      await writer.rollback();
+      await writer.query('SET SESSION innodb_lock_wait_timeout = ?', [timeoutRows[0]!.seconds]);
+      reader.release(); writer.release();
+    }
+  });
+
+  it.each(conflictCases.flatMap((testCase) => [true, false].map((commit) => ({ ...testCase, commit }))))
+  ('uses the committed current $label value after a competing transaction (commit=$commit)', async (testCase) => {
+    await resetConflict(testCase);
+    const writer = await pool.getConnection();
+    await writer.beginTransaction();
+    await revoke(writer, testCase);
+    let sent!: () => void;
+    const querySent = new Promise<void>((resolve) => { sent = resolve; });
+    const signaledPool = { getConnection: async () => {
+      const real = await pool.getConnection();
+      return new Proxy(real, { get(target, prop) {
+        if (prop === 'execute') return (sql: string, params: unknown[]) => {
+          const result = target.execute(sql, params);
+          if (sql.includes('FROM law_user_unit_assignments a JOIN law_user_unit_roles')) sent();
+          return result;
+        };
+        const value = Reflect.get(target, prop, target);
+        return typeof value === 'function' ? value.bind(target) : value;
+      } }) as PoolConnection;
+    } } as unknown as Pool;
+    const isolated = new ProductionPolicyService(signaledPool, new AuthorizationService(pool, 'integration-secret-that-is-at-least-32-bytes'));
+    const creating = isolated.create(lead, values).then(() => null, (error: unknown) => error);
+    try {
+      await querySent;
+      if (testCase.commit) await writer.commit(); else await writer.rollback();
+      const result = await creating;
+      if (testCase.commit) expect(result).toBeInstanceOf(AuthorizationDeniedError);
+      else expect(result).toBeNull();
+    } finally { await writer.rollback(); writer.release(); await resetConflict({ ...testCase, present: false }); }
+  });
+
+  it('uses complete primary keys for locked authorization inputs', async () => {
+    await resetConflict({ label: 'absent individual deny', table: 'user', present: false });
+    const queries: Array<[string, string[]]> = [
+      [`EXPLAIN SELECT status FROM law_module_entitlements FORCE INDEX (PRIMARY) WHERE organization_id = ? AND module_code = ? FOR UPDATE`, [organizationId, 'fokus_law']],
+      [`EXPLAIN SELECT effect FROM law_user_permission_overrides FORCE INDEX (PRIMARY) WHERE issuer = ? AND subject = ? AND organization_id = ? AND unit_id = ? AND permission_code = ? FOR UPDATE`, [issuer, leadSubject, organizationId, unitId, overrideKey]],
+      [`EXPLAIN SELECT effect FROM law_unit_role_profile_permission_overrides FORCE INDEX (PRIMARY) WHERE organization_id = ? AND unit_id = ? AND profile_code = ? AND permission_code = ? FOR UPDATE`, [organizationId, unitId, 'lead', overrideKey]],
+    ];
+    try {
+      for (const [sql, params] of queries) {
+        const [rows] = await pool.execute<Array<RowDataPacket & { key: string | null; Extra: string | null }>>(sql, params);
+        // The optimizer may report a missing unique key as an impossible const row.
+        // Preserve the actual plan in the runner log; insertion contention is tested separately.
+        console.info('EXPLAIN absent/current synthetic key:', sql, JSON.stringify(rows));
+        if (rows[0]?.key === null) expect(rows[0]?.Extra).toMatch(/no matching row in const table/i);
+        else expect(rows[0]?.key, JSON.stringify(rows)).toBe('PRIMARY');
+      }
+      await pool.execute(`INSERT INTO law_user_permission_overrides (issuer, subject, organization_id, unit_id, permission_code, effect)
+        VALUES (?, ?, ?, ?, ?, 'grant')`, [issuer, leadSubject, organizationId, unitId, overrideKey]);
+      await pool.execute(`INSERT INTO law_unit_role_profile_permission_overrides (organization_id, unit_id, profile_code, permission_code, effect)
+        VALUES (?, ?, 'lead', ?, 'grant')`, [organizationId, unitId, overrideKey]);
+      for (const [sql, params] of queries) {
+        const [rows] = await pool.execute<Array<RowDataPacket & { key: string }>>(sql, params);
+        console.info('EXPLAIN present synthetic key:', sql, JSON.stringify(rows));
+        expect(rows[0]?.key, JSON.stringify(rows)).toBe('PRIMARY');
+      }
+    } finally { await resetConflict({ label: 'absent individual deny', table: 'user', present: false }); }
+  });
+
+  it('rolls back policy writes when a lock wait times out', async () => {
+    await resetConflict(conflictCases[0]);
+    const before = await countVersions();
+    const writer = await pool.getConnection();
+    await writer.beginTransaction();
+    await revoke(writer, conflictCases[0]);
+    const disposablePool = createLawDatabase({ host: process.env.LAW_DATABASE_HOST!, port: Number(process.env.LAW_DATABASE_PORT),
+      database: process.env.LAW_DATABASE_NAME!, user: process.env.LAW_DATABASE_USER!, password: process.env.LAW_DATABASE_PASSWORD! });
+    const timedPool = { getConnection: async () => {
+      const connection = await disposablePool.getConnection();
+      await connection.query('SET SESSION innodb_lock_wait_timeout = 1');
+      return connection;
+    } } as unknown as Pool;
+    try {
+      const isolated = new ProductionPolicyService(timedPool, new AuthorizationService(pool, 'integration-secret-that-is-at-least-32-bytes'));
+      await expect(isolated.create(lead, values)).rejects.toMatchObject({ code: 'ER_LOCK_WAIT_TIMEOUT' });
+    } finally { await writer.rollback(); writer.release(); await disposablePool.end(); }
+    expect(await countVersions()).toBe(before);
+  });
+
+  it('rolls back when the database reports a deadlock', async () => {
+    const before = await countVersions();
+    const failingPool = { getConnection: async () => {
+      const real = await pool.getConnection();
+      return new Proxy(real, { get(target, prop) {
+        if (prop === 'execute') return (sql: string, params: unknown[]) => {
+          if (sql.includes('INSERT INTO law_audit_events')) throw Object.assign(new Error('synthetic deadlock'), { code: 'ER_LOCK_DEADLOCK' });
+          return target.execute(sql, params);
+        };
+        const value = Reflect.get(target, prop, target);
+        return typeof value === 'function' ? value.bind(target) : value;
+      } }) as PoolConnection;
+    } } as unknown as Pool;
+    const isolated = new ProductionPolicyService(failingPool, new AuthorizationService(pool, 'integration-secret-that-is-at-least-32-bytes'));
+    await expect(isolated.create(lead, values)).rejects.toMatchObject({ code: 'ER_LOCK_DEADLOCK' });
+    expect(await countVersions()).toBe(before);
+  });
 });

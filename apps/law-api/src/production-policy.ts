@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Pool, PoolConnection, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
 import type { LawSession } from '@fokus/auth';
-import { AuthorizationDeniedError, AuthorizationService, hasLawPermission, type LawRole } from './authorization.js';
+import { AuthorizationDeniedError, AuthorizationService, hasLawPermission, resolveLawAuthorization, type LawRole } from './authorization.js';
 
 type ComplexityLevel = '1' | '2' | '3' | '4' | '5';
 type PriorityLevel = 'low' | 'medium' | 'high' | 'urgent' | 'critical';
@@ -56,13 +56,15 @@ function sessionScope(session: LawSession): [string, string, string, string] {
  * make revocations atomic against writers that do not share the lock.
  */
 export class ProductionPolicyService {
-  constructor(private readonly pool: Pool, private readonly authorization: AuthorizationService) {}
+  constructor(private readonly pool: Pool, authorization: AuthorizationService) { void authorization; }
 
   private async withAuthorizedUnit<T>(session: LawSession, operation: (connection: PoolConnection, scope: [string, string, string, string]) => Promise<T>): Promise<T> {
     const scope = sessionScope(session);
     const [organizationId, unitId, issuer, subject] = scope;
     const connection = await this.pool.getConnection();
     try {
+      // Next-key locks for missing override rows require REPEATABLE READ on this transaction.
+      await connection.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
       await connection.beginTransaction();
       // Organization then unit are stable anchors, including before a policy exists.
       const [organizations] = await connection.execute<RowDataPacket[]>(`SELECT 1 FROM law_organizations
@@ -71,16 +73,42 @@ export class ProductionPolicyService {
       const [units] = await connection.execute<RowDataPacket[]>(`SELECT 1 FROM law_units
         WHERE organization_id = ? AND unit_id = ? AND status = 'active' LIMIT 1 FOR UPDATE`, [organizationId, unitId]);
       if (units.length !== 1) throw new AuthorizationDeniedError();
-      const [members] = await connection.execute<Array<RowDataPacket & { role: LawRole }>>(`SELECT r.role_code AS role
+      const [members] = await connection.execute<Array<RowDataPacket & { role: LawRole; profileCode: string }>>(`SELECT r.role_code AS role,
+        COALESCE(r.profile_code, r.role_code) AS profileCode
         FROM law_user_unit_assignments a JOIN law_user_unit_roles r ON r.issuer = a.issuer AND r.subject = a.subject
           AND r.organization_id = a.organization_id AND r.unit_id = a.unit_id
         WHERE a.issuer = ? AND a.subject = ? AND a.organization_id = ? AND a.unit_id = ?
           AND a.status = 'active' AND r.status = 'active' LIMIT 1 FOR UPDATE`, [issuer, subject, organizationId, unitId]);
       const member = members[0];
       if (!member || !['lead', 'administrator'].includes(member.role)) throw new AuthorizationDeniedError();
-      const snapshot = await this.authorization.resolve(session, connection);
-      if (!snapshot || snapshot.role !== member.role || !hasLawPermission(snapshot, 'work.catalog.manage')) throw new AuthorizationDeniedError();
+      // Lock and use the current values themselves: a repeatable-read snapshot taken before a
+      // wait would otherwise be older than the row version that the lock eventually acquired.
+      const [entitlements] = await connection.execute<Array<RowDataPacket & { active: number }>>(`SELECT
+        (status = 'active' AND (valid_until IS NULL OR valid_until > CURRENT_TIMESTAMP(3))) AS active
+        FROM law_module_entitlements FORCE INDEX (PRIMARY) WHERE organization_id = ? AND module_code = 'fokus_law' FOR UPDATE`, [organizationId]);
+      if (entitlements.length !== 1 || !entitlements[0]!.active) throw new AuthorizationDeniedError();
+      const [profiles] = await connection.execute<Array<RowDataPacket & { baseRole: LawRole; status: string }>>(`SELECT
+        base_role AS baseRole, status FROM law_unit_role_profiles FORCE INDEX (PRIMARY)
+        WHERE organization_id = ? AND unit_id = ? AND profile_code = ? FOR UPDATE`, [organizationId, unitId, member.profileCode]);
+      const profile = profiles[0];
+      if (profile && (profile.status !== 'active' || profile.baseRole !== member.role)) throw new AuthorizationDeniedError();
+      type Effect = RowDataPacket & { effect: 'grant' | 'deny' };
+      const [roleOverrides] = await connection.execute<Effect[]>(`SELECT effect FROM law_unit_role_profile_permission_overrides FORCE INDEX (PRIMARY)
+        WHERE organization_id = ? AND unit_id = ? AND profile_code = ? AND permission_code = 'work.catalog.manage' FOR UPDATE`,
+      [organizationId, unitId, member.profileCode]);
+      const [userOverrides] = await connection.execute<Effect[]>(`SELECT effect FROM law_user_permission_overrides FORCE INDEX (PRIMARY)
+        WHERE issuer = ? AND subject = ? AND organization_id = ? AND unit_id = ? AND permission_code = 'work.catalog.manage' FOR UPDATE`,
+      [issuer, subject, organizationId, unitId]);
+      const snapshot = resolveLawAuthorization({ role: member.role, entitlementActive: true,
+        roleOverrides: roleOverrides.map(({ effect }) => ({ permission: 'work.catalog.manage', effect })),
+        overrides: userOverrides.map(({ effect }) => ({ permission: 'work.catalog.manage', effect })), policies: {}, substitute: false });
+      if (!snapshot || !hasLawPermission(snapshot, 'work.catalog.manage')) throw new AuthorizationDeniedError();
       const result = await operation(connection, scope);
+      // A row lock cannot stop time passing; fail closed if entitlement expired during the operation.
+      const [stillActive] = await connection.execute<RowDataPacket[]>(`SELECT 1 FROM law_module_entitlements FORCE INDEX (PRIMARY)
+        WHERE organization_id = ? AND module_code = 'fokus_law' AND status = 'active'
+          AND (valid_until IS NULL OR valid_until > CURRENT_TIMESTAMP(3)) FOR UPDATE`, [organizationId]);
+      if (stillActive.length !== 1) throw new AuthorizationDeniedError();
       await connection.commit();
       return result;
     } catch (error) {
