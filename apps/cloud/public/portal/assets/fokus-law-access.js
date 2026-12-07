@@ -17,87 +17,17 @@
   const statusLabel = (status) => ({ ativo: 'Ativo', pendente: 'Convite pendente', suspenso: 'Suspenso', removido: 'Removido' })[status] || status;
 
 
-  // Convite em lote: o texto colado ou o arquivo CSV (nome;cpf;e-mail;perfil) é simulado antes de qualquer gravação.
-  function parseBatchCsv(text, roleByLabel, defaultRoleId) {
+  // Lista de convites: o CSV (nome;cpf;e-mail;perfil) só preenche a lista; a simulação e o envio são feitos pela própria lista.
+  function parseInviteCsv(text, roleByLabel, defaultRoleId) {
     const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
     if (lines.length && !/\d{3}\D*\d{3}\D*\d{3}\D*\d{2}/.test(lines[0])) lines.shift();
     return lines.map((line) => {
       const separator = line.includes(';') ? ';' : (line.includes('\t') ? '\t' : ',');
       const [name = '', cpf = '', email = '', roleText = ''] = line.split(separator).map((cell) => cell.trim().replace(/^"|"$/g, ''));
-      const roleId = roleText ? roleByLabel.get(roleText.toLocaleLowerCase('pt-BR')) : defaultRoleId;
-      return { name, cpf: cpf.replace(/\D/g, ''), email, roleId, roleText };
+      return { name, cpf: cpf.replace(/\D/g, ''), email, roleText, roleId: roleText ? roleByLabel.get(roleText.toLocaleLowerCase('pt-BR')) : defaultRoleId };
     });
   }
-  const batchStatusLabel = (status) => ({
-    validar_novo_convite: 'Novo convite', validar_vinculo_existente: 'Vínculo existente', convidado: 'Convidado',
-    vinculo_existente_convidado: 'Convidado (vínculo existente)', erro: 'Erro',
-  })[status] || status;
 
-  function buildBatchCard(context, region, roles, assignable, unitId) {
-    const card = node('section', 'law-profile-card law-users-batch');
-    const heading = node('div', 'law-users-batch-heading');
-    heading.append(node('h3', '', 'Convidar em lote'),
-      node('p', '', 'Uma pessoa por linha, no formato nome;CPF;e-mail;perfil (o perfil é opcional). Cole o texto ou escolha um arquivo CSV. O lote é simulado antes do envio e a simulação não grava nada.'));
-    const roleByLabel = new Map(); assignable.forEach((role) => { roleByLabel.set(visibleRoleName(role, context).toLocaleLowerCase('pt-BR'), role.id); roleByLabel.set(String(role.code || '').toLocaleLowerCase('pt-BR'), role.id); });
-    const form = node('div', 'law-profile-form law-users-form law-users-batch-form');
-    const defaultLabel = node('label', 'law-profile-field law-users-field'); defaultLabel.append(node('span', '', 'Perfil padrão do lote'));
-    const defaultRole = node('select', 'fs-form-select'); assignable.forEach((role) => defaultRole.append(new Option(visibleRoleName(role, context), role.id))); defaultLabel.append(defaultRole);
-    const fileLabel = node('label', 'law-profile-field law-users-field'); fileLabel.append(node('span', '', 'Arquivo CSV (opcional)'));
-    const file = node('input', 'fs-form-control law-users-batch-file'); file.type = 'file'; file.accept = '.csv,text/csv,text/plain'; fileLabel.append(file);
-    file.addEventListener('change', async () => { if (file.files[0]) { area.value = await file.files[0].text(); area.dispatchEvent(new Event('input')); } });
-    const textLabel = node('label', 'law-profile-field law-users-field law-users-batch-wide'); textLabel.append(node('span', '', 'Pessoas'));
-    const area = node('textarea', 'fs-form-control law-users-batch-input'); area.rows = 6; area.spellcheck = false; area.placeholder = 'Maria da Silva;000.000.000-00;maria@exemplo.gov.br;Operador'; textLabel.append(area);
-    const feedback = node('p', 'law-users-feedback law-users-batch-feedback'); feedback.setAttribute('role', 'status'); feedback.setAttribute('aria-live', 'polite');
-    const result = node('div', 'law-users-batch-result');
-    const footer = node('div', 'law-profile-form-footer law-users-batch-footer'); const actions = node('div', 'law-users-batch-actions');
-    const simulate = node('button', 'fs-btn fs-btn-outline-primary', 'Simular lote'); simulate.type = 'button';
-    const send = node('button', 'fs-btn fs-btn-primary', 'Enviar lote'); send.type = 'button'; send.disabled = true;
-    actions.append(simulate, send); footer.append(feedback, actions);
-    form.append(defaultLabel, fileLabel, textLabel, footer);
-    let prepared = null;
-    area.addEventListener('input', () => { prepared = null; send.disabled = true; });
-    defaultRole.addEventListener('change', () => { prepared = null; send.disabled = true; });
-    const fail = (message) => { feedback.dataset.state = 'error'; feedback.textContent = message; };
-    const payloadRows = (rows) => rows.map((row) => ({ name: row.name, cpf: row.cpf, email: row.email, law_assignments: [{ unit_id: unitId, role_id: row.roleId || '' }] }));
-    const showResult = (rows, response) => {
-      const table = node('table', 'law-users-batch-table'); const wrap = node('div', 'law-users-batch-table-wrap'); const head = node('tr'); ['Linha', 'Nome', 'CPF', 'Situação'].forEach((text) => head.append(node('th', '', text))); table.append(head);
-      response.rows.forEach((item) => {
-        const row = rows[item.index] || {}; const tr = node('tr'); tr.dataset.state = item.status === 'erro' ? 'error' : 'ok';
-        const situation = item.status === 'erro' ? `Erro: ${item.message || 'linha inválida'}` : batchStatusLabel(item.status);
-        [String(item.index + 1), row.name || '—', `•••.${item.cpf_last_four || '••••'}`, situation].forEach((text) => tr.append(node('td', '', text))); table.append(tr);
-      });
-      wrap.append(table); result.replaceChildren(wrap);
-    };
-    simulate.addEventListener('click', async () => {
-      feedback.dataset.state = ''; feedback.textContent = ''; result.replaceChildren(); send.disabled = true; prepared = null;
-      const rows = parseBatchCsv(area.value, roleByLabel, defaultRole.value);
-      if (!rows.length) { fail('Cole ao menos uma linha ou escolha um arquivo.'); return; }
-      if (rows.length > 200) { fail('O lote aceita até 200 pessoas por envio.'); return; }
-      const unknown = rows.findIndex((row) => row.roleText && !row.roleId);
-      if (unknown >= 0) { fail(`Linha ${unknown + 1}: perfil "${rows[unknown].roleText}" não existe neste setor.`); return; }
-      simulate.disabled = true; simulate.setAttribute('aria-busy', 'true');
-      try {
-        const response = await request('/portal/users/batch', { method: 'POST', body: { dry_run: true, rows: payloadRows(rows) } });
-        showResult(rows, response);
-        const { total, erros } = response.summary;
-        if (erros) fail(`${erros} de ${total} linhas com erro. Corrija e simule de novo; nada foi gravado.`);
-        else { feedback.dataset.state = 'success'; feedback.textContent = `Simulação concluída: ${total} convites válidos. Confira e envie.`; prepared = rows; send.disabled = false; }
-      } catch (error) { fail(error.message || 'Não foi possível simular o lote.'); }
-      finally { simulate.disabled = false; simulate.removeAttribute('aria-busy'); }
-    });
-    send.addEventListener('click', async () => {
-      if (!prepared) return; send.disabled = true; simulate.disabled = true; send.setAttribute('aria-busy', 'true');
-      try {
-        const response = await request('/portal/users/batch', { method: 'POST', body: { dry_run: false, rows: payloadRows(prepared) } });
-        const { total, erros, convidados } = response.summary;
-        if (erros) { showResult(prepared, response); fail(`${convidados} de ${total} convites enviados e ${erros} com erro (lote ${response.batch_id}).`); simulate.disabled = false; }
-        else await render(context, region, `Lote ${response.batch_id}: ${convidados} convites enviados. Os acessos serão ativados quando cada pessoa aceitar.`);
-      } catch (error) { fail(error.message || 'Não foi possível enviar o lote.'); send.disabled = false; simulate.disabled = false; }
-      finally { send.removeAttribute('aria-busy'); }
-    });
-    card.append(heading, form, result);
-    return card;
-  }
 
   async function render(context, region, success = '') {
     document.title = 'Usuários, perfis e permissões | Fokus Law';
@@ -124,7 +54,7 @@
 
     if (canManageUsers) {
       const invite = node('section', 'law-profile-card law-users-invite');
-      invite.append(node('h3', '', 'Convidar pessoa'), node('p', '', 'Escolha um perfil para cada setor antes de enviar o convite.'));
+      invite.append(node('h3', '', 'Convidar pessoas'), node('p', '', 'Preencha os dados, escolha o setor e o perfil e adicione à lista. Repita para quantas pessoas quiser e envie todos os convites de uma vez.'));
       const form = node('form', 'law-profile-form law-users-form'); form.noValidate = true;
       [['name', 'Nome completo', 'text'], ['cpf', 'CPF', 'text'], ['email', 'E-mail', 'email']].forEach(([name, labelText, type]) => {
         const label = node('label', 'law-profile-field law-users-field'); label.htmlFor = `invite-${name}`; label.append(node('span', '', labelText));
@@ -150,20 +80,95 @@
         });
       });
       form.append(assignmentSet);
-      const submit = node('button', 'fs-btn fs-btn-primary', 'Enviar convite'); submit.type = 'submit'; form.append(submit); invite.append(form); layout.append(invite);
+      const queue = []; let simulated = false;
+      const feedback = node('p', 'law-users-feedback law-users-batch-feedback'); feedback.setAttribute('role', 'status'); feedback.setAttribute('aria-live', 'polite');
+      const fail = (message) => { feedback.dataset.state = 'error'; feedback.textContent = message; };
+      const info = (message, state = '') => { feedback.dataset.state = state; feedback.textContent = message; };
+      const listBox = node('div', 'law-users-queue');
+      const addButton = node('button', 'fs-btn fs-btn-outline-primary', 'Adicionar à lista'); addButton.type = 'submit';
+      const importButton = node('button', 'fs-btn fs-btn-link', 'Importar CSV'); importButton.type = 'button';
+      const importInput = node('input'); importInput.type = 'file'; importInput.accept = '.csv,text/csv,text/plain'; importInput.hidden = true;
+      const formActions = node('div', 'law-users-queue-actions'); formActions.append(addButton, importButton, importInput);
+      form.append(formActions); invite.append(form);
+      const queueHeading = node('div', 'law-users-queue-heading'); const queueTitle = node('h4', '', 'Lista de convites'); queueHeading.append(queueTitle);
+      const sendButton = node('button', 'fs-btn fs-btn-primary', 'Simular e revisar'); sendButton.type = 'button'; sendButton.disabled = true;
+      const footer = node('div', 'law-users-queue-footer'); footer.append(feedback, sendButton);
+      invite.append(queueHeading, listBox, footer); layout.append(invite);
+
+      const roleName = (roleId, unitIdValue) => { const found = (unitRoles.get(unitIdValue) || []).find((role) => role.id === roleId); return found ? visibleRoleName(found, context) : 'Perfil'; };
+      const unitRoles = new Map([[unitId, roles]]);
+      const unitName = (id) => units.find((unit) => unit.id === id)?.name || 'Setor';
+      const payloadRows = () => queue.map((item) => ({ name: item.name, cpf: item.cpf, email: item.email, law_assignments: item.assignments.map(({ unit_id, role_id }) => ({ unit_id, role_id })) }));
+      const reset = () => { simulated = false; queue.forEach((item) => { delete item.status; delete item.message; }); };
+      const paint = () => {
+        queueTitle.textContent = queue.length ? `Lista de convites (${queue.length})` : 'Lista de convites';
+        listBox.replaceChildren();
+        if (!queue.length) listBox.append(node('p', 'law-users-queue-empty', 'Nenhum convite na lista ainda.'));
+        queue.forEach((item, index) => {
+          const row = node('article', 'law-users-queue-row'); if (item.status === 'erro') row.dataset.state = 'error';
+          const identity = node('div', 'law-users-queue-identity'); identity.append(node('strong', '', item.name), node('span', '', `${item.email} · CPF •••.${item.cpf.slice(-4)}`));
+          const places = node('span', 'law-users-queue-places', item.assignments.map((assignment) => `${unitName(assignment.unit_id)}: ${roleName(assignment.role_id, assignment.unit_id)}`).join(' · '));
+          const state = node('span', 'law-users-queue-status', item.status === 'erro' ? `Erro: ${item.message || 'linha inválida'}` : (item.status === 'ok' ? 'Válido' : ''));
+          const remove = node('button', 'fs-btn fs-btn-outline-primary law-users-remove-button', 'Remover'); remove.type = 'button'; remove.setAttribute('aria-label', `Remover ${item.name} da lista`);
+          remove.addEventListener('click', () => { queue.splice(index, 1); reset(); info(''); paint(); });
+          row.append(identity, places, state, remove); listBox.append(row);
+        });
+        sendButton.disabled = !queue.length;
+        sendButton.textContent = simulated ? `Enviar ${queue.length} ${queue.length === 1 ? 'convite' : 'convites'}` : 'Simular e revisar';
+      };
+      paint();
+
+      const addToQueue = (entry) => {
+        if (queue.some((item) => item.cpf === entry.cpf)) { fail('Este CPF já está na lista.'); return false; }
+        if (queue.length >= 200) { fail('A lista aceita até 200 pessoas por envio.'); return false; }
+        queue.push(entry); reset(); info(''); paint(); return true;
+      };
+
       form.addEventListener('submit', async (event) => {
         event.preventDefault(); if (!form.reportValidity()) return;
         const cpfField = form.elements.namedItem('cpf'); const cpf = cpfField.value.replace(/\D/g, '');
         const normalizedCpf = window.FokusDocuments?.normalize(cpf, 'cpf') || cpf;
-        if (!(window.FokusDocuments?.cpf(normalizedCpf) ?? window.FokusLawUserCpfValid?.(normalizedCpf))) { feedback.dataset.state = 'error'; feedback.textContent = 'Informe um CPF válido com 11 dígitos.'; cpfField.focus(); return; }
-        const law_assignments = [...selections].filter(([, item]) => item.checkbox.checked).map(([selectedUnit, item]) => ({ unit_id: selectedUnit, role_id: item.select.value }));
-        if (!law_assignments.length || law_assignments.some((assignment) => !assignment.role_id)) { feedback.dataset.state = 'error'; feedback.textContent = 'Selecione ao menos um setor e um perfil válido para cada setor.'; return; }
-        submit.disabled = true; submit.classList.add('is-loading'); submit.setAttribute('aria-busy', 'true'); submit.textContent = 'Enviando convite…';
-        try { const payload = Object.fromEntries(new FormData(form)); await request('/portal/users', { method: 'POST', body: { ...payload, cpf: normalizedCpf, law_assignments } }); await render(context, region, 'Convite enviado. Os acessos serão ativados quando a pessoa aceitar.'); }
-        catch (error) { feedback.dataset.state = 'error'; feedback.textContent = error.message || 'Não foi possível enviar o convite.'; }
-        finally { submit.disabled = false; submit.classList.remove('is-loading'); submit.removeAttribute('aria-busy'); submit.textContent = 'Enviar convite'; }
+        if (!(window.FokusDocuments?.cpf(normalizedCpf) ?? window.FokusLawUserCpfValid?.(normalizedCpf))) { fail('Informe um CPF válido com 11 dígitos.'); cpfField.focus(); return; }
+        const chosen = [...selections].filter(([, item]) => item.checkbox.checked);
+        if (!chosen.length || chosen.some(([, item]) => !item.select.value)) { fail('Selecione ao menos um setor e um perfil válido para cada setor.'); return; }
+        const assignments = chosen.map(([selectedUnit, item]) => { const options = [...item.select.options]; unitRoles.set(selectedUnit, unitRoles.get(selectedUnit) || options.map((option) => ({ id: option.value, name: option.text, is_system: false }))); return { unit_id: selectedUnit, role_id: item.select.value }; });
+        const name = form.elements.namedItem('name').value.trim(); const email = form.elements.namedItem('email').value.trim();
+        if (addToQueue({ name, cpf: normalizedCpf, email, assignments })) { form.elements.namedItem('name').value = ''; cpfField.value = ''; form.elements.namedItem('email').value = ''; form.elements.namedItem('name').focus(); }
       });
-      layout.append(buildBatchCard(context, region, roles, assignable, unitId));
+
+      importButton.addEventListener('click', () => importInput.click());
+      importInput.addEventListener('change', async () => {
+        const file = importInput.files[0]; if (!file) return; const text = await file.text(); importInput.value = '';
+        const roleByLabel = new Map(); assignable.forEach((role) => { roleByLabel.set(visibleRoleName(role, context).toLocaleLowerCase('pt-BR'), role.id); roleByLabel.set(String(role.code || '').toLocaleLowerCase('pt-BR'), role.id); });
+        let added = 0; const problems = [];
+        parseInviteCsv(text, roleByLabel, assignable[0]?.id).forEach((row, index) => {
+          if (!row.roleId) { problems.push(`linha ${index + 1}: perfil "${row.roleText}" não existe neste setor`); return; }
+          if (!(window.FokusDocuments?.cpf(row.cpf) ?? window.FokusLawUserCpfValid?.(row.cpf))) { problems.push(`linha ${index + 1}: CPF inválido`); return; }
+          if (queue.some((item) => item.cpf === row.cpf)) { problems.push(`linha ${index + 1}: CPF repetido`); return; }
+          queue.push({ name: row.name, cpf: row.cpf, email: row.email, assignments: [{ unit_id: unitId, role_id: row.roleId }] }); added += 1;
+        });
+        reset(); paint();
+        if (problems.length) fail(`${added} adicionadas. Ignoradas: ${problems.slice(0, 3).join('; ')}${problems.length > 3 ? `; e mais ${problems.length - 3}` : ''}.`);
+        else info(`${added} ${added === 1 ? 'pessoa adicionada' : 'pessoas adicionadas'} à lista. O arquivo vale para o setor atual.`, 'success');
+      });
+
+      sendButton.addEventListener('click', async () => {
+        if (!queue.length) return;
+        sendButton.disabled = true; sendButton.setAttribute('aria-busy', 'true');
+        try {
+          const response = await request('/portal/users/batch', { method: 'POST', body: { dry_run: !simulated, rows: payloadRows() } });
+          response.rows.forEach((row) => { const item = queue[row.index]; if (!item) return; item.status = row.status === 'erro' ? 'erro' : 'ok'; item.message = row.message; });
+          if (!simulated) {
+            if (response.rows.some((row) => row.status === 'erro')) { simulated = false; paint(); fail('Há linhas com erro. Remova ou corrija e simule de novo; nada foi gravado.'); }
+            else { simulated = true; paint(); info(`Simulação concluída: ${queue.length} ${queue.length === 1 ? 'convite válido' : 'convites válidos'}. Nada foi gravado ainda; confira e envie.`, 'success'); }
+          } else {
+            const { erros, convidados } = response.summary;
+            if (erros) { for (let index = queue.length - 1; index >= 0; index -= 1) if (queue[index].status !== 'erro') queue.splice(index, 1); simulated = false; paint(); fail(`${convidados} convites enviados e ${erros} com erro (lote ${response.batch_id}). Os com erro continuam na lista.`); }
+            else await render(context, region, `Lote ${response.batch_id}: ${convidados} ${convidados === 1 ? 'convite enviado' : 'convites enviados'}. Os acessos serão ativados quando cada pessoa aceitar.`);
+          }
+        } catch (error) { fail(error.message || 'Não foi possível concluir o envio.'); simulated = false; paint(); }
+        finally { sendButton.removeAttribute('aria-busy'); sendButton.disabled = !queue.length; }
+      });
     }
 
     const roleCard = node('section', 'law-profile-card law-users-profiles');
