@@ -61,7 +61,7 @@ cleanup() {
     tail -n 60 "$report_dir/compose-up.log" >&2
   fi
   if [ "$result" -ne 0 ]; then
-    for evidence_log in migrations.log seed.log security-tests.log issuer-tests.log production-repository-tests.log stage-heads-tests.log production-policy-tests.log authorization-locks-tests.log; do
+    for evidence_log in migrations.log seed.log security-tests.log issuer-tests.log candidate-tests.log production-repository-tests.log stage-heads-tests.log production-policy-tests.log authorization-locks-tests.log; do
       if [ -s "$report_dir/$evidence_log" ]; then
         printf 'MySQL integration failed; %s follows:\n' "$evidence_log" >&2
         tail -n 100 "$report_dir/$evidence_log" >&2
@@ -133,6 +133,11 @@ if ! npm run test --workspace @fokus/law-api -- test/allocation-rule-issuer.test
   exit 1
 fi
 cat "$report_dir/issuer-tests.log"
+if ! npm run test --workspace @fokus/law-api -- test/assignment-candidates.test.ts > "$report_dir/candidate-tests.log" 2>&1; then
+  cat "$report_dir/candidate-tests.log"
+  exit 1
+fi
+cat "$report_dir/candidate-tests.log"
 if ! npm run test --workspace @fokus/law-api -- test/production-repository.integration.test.ts > "$report_dir/production-repository-tests.log" 2>&1; then
   cat "$report_dir/production-repository-tests.log"
   exit 1

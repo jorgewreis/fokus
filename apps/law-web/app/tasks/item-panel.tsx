@@ -1,5 +1,7 @@
 'use client';
 
+import type { AssignmentCandidate } from './assignment-candidate';
+
 import Button from '@atlaskit/button/default/button';
 import {
   EXPEDITION_PRIORITIES,
@@ -249,7 +251,7 @@ export type ExpeditionPanelProps = {
   /** Cancelling a whole expedition also needs the permission to assign. */
   canCancel: boolean;
   /** Absent when the user cannot create tasks; `members` is null when they cannot name the assignee. */
-  adding?: { members: readonly LawUnitMember[] | null };
+  adding?: { members: readonly AssignmentCandidate[] | null };
   onChanged: () => void;
   onClose: () => void;
 };

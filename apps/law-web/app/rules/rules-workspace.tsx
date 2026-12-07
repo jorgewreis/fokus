@@ -1,5 +1,7 @@
 'use client';
 
+import type { AssignmentCandidate } from '../tasks/assignment-candidate';
+
 import Button from '@atlaskit/button/default/button';
 import type {
   LawAllocationCriterion,
@@ -18,7 +20,7 @@ import { LawApiError, lawGet, lawSend, roleNames } from '../../lib/law-api';
 import { useLawSession } from '../session-context';
 import { personName } from '../tasks/format';
 
-type Data = { space: LawWorkSpaceSummary; list: LawAllocationRuleList; members: LawUnitMember[] };
+type Data = { space: LawWorkSpaceSummary; list: LawAllocationRuleList; members: LawUnitMember[]; candidates: AssignmentCandidate[] };
 
 type Draft = { ruleId: string | null; taskTypeId: string; criterion: LawAllocationCriterion; target: string };
 
@@ -42,11 +44,12 @@ async function load(): Promise<Data | null> {
   const space = (await lawGet<LawWorkSpaceSummary[]>('/workspaces'))[0];
   if (!space) return null;
   const base = `/workspaces/${encodeURIComponent(space.id)}`;
-  const [list, members] = await Promise.all([
+  const [list, members, candidates] = await Promise.all([
     lawGet<LawAllocationRuleList>(`${base}/allocation-rules`),
     lawGet<LawUnitMember[]>(`${base}/members`),
+    lawGet<AssignmentCandidate[]>(`${base}/assignment-candidates?purpose=creation_rule`),
   ]);
-  return { space, list, members };
+  return { space, list, members, candidates };
 }
 
 export function RulesWorkspace() {
@@ -104,8 +107,8 @@ function RuleList({ data, onChanged }: { data: Data; onChanged: () => void }) {
   const [history, setHistory] = useState<{ ruleId: string; changes: LawAllocationRuleChange[] } | null>(null);
 
   const nameOf = (subject: string | null) => {
-    const member = data.members.find((item) => item.subject === subject);
-    return member ? personName(member) : 'Pessoa sem vínculo ativo';
+    const matches = data.members.filter((item) => item.subject === subject);
+    return matches.length === 1 ? personName(matches[0]) : 'Pessoa não identificada';
   };
   const targetOf = (criterion: LawAllocationCriterion, subject: string | null, role: LawAllocationRoleCode | null) =>
     criterion === 'role' ? `Função: ${role ? roleNames[role] : ''}` : `Pessoa: ${nameOf(subject)}`;
@@ -139,7 +142,7 @@ function RuleList({ data, onChanged }: { data: Data; onChanged: () => void }) {
 
   function edit(rule: LawAllocationRule) {
     setProblem(null);
-    setDraft({ ruleId: rule.id, taskTypeId: rule.taskType.id, criterion: rule.criterion, target: rule.assignee?.subject ?? rule.role ?? '' });
+    setDraft({ ruleId: rule.id, taskTypeId: rule.taskType.id, criterion: rule.criterion, target: rule.criterion === 'user' ? '' : rule.role ?? '' });
   }
 
   async function toggleHistory(ruleId: string) {
@@ -170,13 +173,14 @@ function RuleList({ data, onChanged }: { data: Data; onChanged: () => void }) {
           <select required value={draft.target} onChange={(event) => setDraft({ ...draft, target: event.target.value })}>
             <option value="">Escolher…</option>
             {draft.criterion === 'user'
-              ? data.members.map((member) => <option key={member.subject} value={member.subject}>{personName(member)}</option>)
+              ? data.candidates.map((member) => <option key={member.subject} value={member.subject}>{personName(member)}</option>)
               : (['lead', 'server'] as const).map((role) => <option key={role} value={role}>{roleNames[role]}</option>)}
           </select>
         </label>
         <Button type="submit" appearance="primary" isDisabled={saving}>{draft.ruleId ? 'Salvar alteração' : 'Criar regra'}</Button>
         {draft.ruleId && <Button appearance="subtle" onClick={() => setDraft(emptyDraft)} isDisabled={saving}>Cancelar</Button>}
       </form>
+      {draft.ruleId && draft.criterion === 'user' && <p className="tasks-report">Selecione novamente a pessoa para confirmar a identidade da regra.</p>}
       {draft.criterion === 'role' && <p className="tasks-report">Com várias pessoas na função, é indicada a que tem menos tarefas abertas.</p>}
       {problem && <p className="tasks-alert" role="alert">{problem}</p>}
       {data.list.rules.length === 0 ? <EmptyState title="Nenhuma regra"><p>Sem regra, a tarefa precisa nascer com um responsável.</p></EmptyState> : (
@@ -185,12 +189,12 @@ function RuleList({ data, onChanged }: { data: Data; onChanged: () => void }) {
             <thead><tr><th scope="col">Tipo de tarefa</th><th scope="col">Indica</th><th scope="col">Situação</th><th scope="col">Ações</th></tr></thead>
             <tbody>
               {data.list.rules.map((rule) => {
-                const label = `regra de ${rule.taskType.name}, ${targetOf(rule.criterion, rule.assignee?.subject ?? null, rule.role)}`;
+                const label = `regra de ${rule.taskType.name}, ${rule.criterion === 'user' ? `Pessoa: ${rule.assignee ? personName(rule.assignee) : 'Pessoa não identificada'}` : targetOf(rule.criterion, null, rule.role)}`;
                 return (
                   <Fragment key={rule.id}>
                     <tr>
                       <td>{rule.taskType.name}</td>
-                      <td>{targetOf(rule.criterion, rule.assignee?.subject ?? null, rule.role)}</td>
+                      <td>{rule.criterion === 'user' ? `Pessoa: ${rule.assignee ? personName(rule.assignee) : 'Pessoa não identificada'}` : targetOf(rule.criterion, null, rule.role)}</td>
                       <td>{rule.active ? 'Ativa' : 'Desativada'}</td>
                       <td>
                         <span className="rules-actions">

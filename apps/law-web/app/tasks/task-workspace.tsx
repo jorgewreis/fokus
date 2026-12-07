@@ -1,5 +1,7 @@
 'use client';
 
+import type { AssignmentCandidate } from './assignment-candidate';
+
 import Button from '@atlaskit/button/default/button';
 import {
   EXPEDITION_PRIORITIES,
@@ -139,6 +141,10 @@ function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps)
   const [view, setView] = useState<'tasks' | 'board' | 'calendar' | 'expeditions' | 'signatures' | 'notices'>('tasks');
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [members, setMembers] = useState<LawUnitMember[] | null>(null);
+  const [creationCandidates, setCreationCandidates] = useState<AssignmentCandidate[] | null>(null);
+  const [manualCandidates, setManualCandidates] = useState<AssignmentCandidate[] | null>(null);
+  const [candidateFailures, setCandidateFailures] = useState<string[]>([]);
+  const [candidateVersion, setCandidateVersion] = useState(0);
   const [report, setReport] = useState<BulkReport | null>(null);
   const [creating, setCreating] = useState<'task' | 'expedition' | null>(null);
   const [opened, setOpened] = useState<{ task: LawTaskListRow } | { expeditionId: string } | null>(null);
@@ -160,6 +166,7 @@ function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps)
   const choices = stored.query === query ? stored : noChoices(query);
   if (stored !== choices) setStored(choices);
   const canAssign = allowed('work.assign');
+  const canCreate = allowed('work.create');
 
   useEffect(() => {
     if (running || search === filters.q) return;
@@ -177,6 +184,24 @@ function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps)
     if (canAssign) lawGet<LawUnitMember[]>(`${base}/members`).then((result) => { if (active) setMembers(result); }, () => {});
     return () => { active = false; };
   }, [base, canAssign]);
+
+  useEffect(() => {
+    let active = true;
+    setCreationCandidates(null);
+    setManualCandidates(null);
+    setCandidateFailures([]);
+    const read = (purpose: 'manual' | 'creation_rule') => {
+      lawGet<AssignmentCandidate[]>(`${base}/assignment-candidates?purpose=${purpose}`).then(
+        (result) => { if (active) (purpose === 'manual' ? setManualCandidates : setCreationCandidates)(result); },
+        () => { if (active) setCandidateFailures((current) => [...current, purpose]); },
+      );
+    };
+    if (canAssign) {
+      read('manual');
+      if (canCreate) read('creation_rule');
+    }
+    return () => { active = false; };
+  }, [base, canAssign, canCreate, candidateVersion]);
 
   const lastPage = list ? Math.max(1, Math.ceil(list.total / list.pageSize)) : 1;
   // A page emptied by changes made elsewhere falls back to the last page that has rows.
@@ -196,7 +221,7 @@ function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps)
   const rows = list?.items ?? [];
   const stages = catalog?.workflow?.stages ?? [];
   // Who can assign waits for the list of people, so the manual choice is not missing by accident.
-  const adding = allowed('work.create') && (!canAssign || members) ? { members: canAssign ? members : null } : undefined;
+  const adding = canCreate && (!canAssign || creationCandidates) ? { members: canAssign ? creationCandidates : null } : undefined;
   const selected = rows.filter((row) => choices.selection[row.id]);
   const filtering = hasFilters(filters) || search.trim() !== '';
   const activeFilters = [
@@ -292,8 +317,8 @@ function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps)
         {filtering && <Button appearance="subtle" onClick={clearFilters}>Limpar filtros</Button>}
         {allowed('work.create') && (
           <>
-            <Button appearance="primary" isDisabled={!catalog?.workflow || (canAssign && !members)} onClick={() => setCreating('task')}>Nova tarefa</Button>
-            <Button isDisabled={canAssign && !members} onClick={() => setCreating('expedition')}>Nova expedição</Button>
+            <Button appearance="primary" isDisabled={!catalog?.workflow || (canAssign && !creationCandidates)} onClick={() => setCreating('task')}>Nova tarefa</Button>
+            <Button isDisabled={canAssign && !creationCandidates} onClick={() => setCreating('expedition')}>Nova expedição</Button>
           </>
         )}
         <span className="tasks-toolbar__view">
@@ -306,6 +331,12 @@ function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps)
           </Button>
         </span>
       </div>
+
+      {candidateFailures.length > 0 && (
+        <p className="tasks-alert" role="alert">Não foi possível carregar as pessoas disponíveis para atribuição.{' '}
+          <button type="button" onClick={() => setCandidateVersion((value) => value + 1)}>Tentar novamente</button>
+        </p>
+      )}
 
       <div id="task-filters" className="tasks-filters" hidden={!filtersOpen}>
         {select('Tipo', 'type', (catalog?.taskTypes ?? []).map((type) => [type.code, type.name] as const))}
@@ -385,11 +416,11 @@ function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps)
       </fieldset>
 
       {creating === 'task' && catalog && (
-        <NewTaskPanel spaceId={spaceId} catalog={catalog} members={canAssign ? members : null} canReadProcess={allowed('process.read')}
+        <NewTaskPanel spaceId={spaceId} catalog={catalog} members={canAssign ? creationCandidates : null} canReadProcess={allowed('process.read')}
           onCreated={reload} onClose={() => setCreating(null)} />
       )}
       {creating === 'expedition' && (
-        <NewExpeditionPanel spaceId={spaceId} members={canAssign ? members : null} canReadProcess={allowed('process.read')}
+        <NewExpeditionPanel spaceId={spaceId} members={canAssign ? creationCandidates : null} canReadProcess={allowed('process.read')}
           onCreated={reload} onClose={() => setCreating(null)} />
       )}
 
@@ -407,7 +438,8 @@ function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps)
         <BulkBar
           spaceId={spaceId}
           rows={selected}
-          members={canAssign ? members : null}
+          members={canAssign ? manualCandidates : null}
+          canAssign={canAssign}
           canMove={allowed('work.update')}
           canConfirm={allowed('work.confirm_assignment')}
           requiresConfirmation={Boolean(authorization?.policies.assignments_require_confirmation)}

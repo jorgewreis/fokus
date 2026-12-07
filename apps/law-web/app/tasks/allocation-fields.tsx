@@ -1,6 +1,8 @@
 'use client';
 
-import type { LawAllocationCreationMode, LawUnitMember } from '@fokus/contracts';
+import type { AssignmentCandidate } from './assignment-candidate';
+
+import type { LawAllocationCreationMode } from '@fokus/contracts';
 import { personName } from './format';
 
 export type AllocationChoice = { mode: LawAllocationCreationMode | 'manual'; assignee: string };
@@ -17,7 +19,7 @@ export type AllocationFieldsProps = {
   legend: string;
   value: AllocationChoice;
   /** Null when the user cannot name the assignee: the manual option is not offered. */
-  members: readonly LawUnitMember[] | null;
+  members: readonly AssignmentCandidate[] | null;
   error?: string;
   onChange: (value: AllocationChoice) => void;
 };

@@ -1,5 +1,7 @@
 'use client';
 
+import type { AssignmentCandidate } from './assignment-candidate';
+
 import Button from '@atlaskit/button/default/button';
 import {
   EXPEDITION_PRIORITIES,
@@ -7,7 +9,6 @@ import {
   type LawAllocationCreationMode,
   type LawExpeditionFromTemplate,
   type LawExpeditionTemplate,
-  type LawUnitMember,
 } from '@fokus/contracts';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
@@ -62,7 +63,7 @@ function validate(fields: Fields): Errors {
 export type NewExpeditionPanelProps = {
   spaceId: string;
   /** Null when the user cannot name assignees. */
-  members: readonly LawUnitMember[] | null;
+  members: readonly AssignmentCandidate[] | null;
   canReadProcess: boolean;
   onCreated: () => void;
   onClose: () => void;

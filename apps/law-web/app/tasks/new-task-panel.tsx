@@ -1,12 +1,13 @@
 'use client';
 
+import type { AssignmentCandidate } from './assignment-candidate';
+
 import Button from '@atlaskit/button/default/button';
 import {
   LAW_SIGNATURE_STAGE,
   type LawAllocationCreationMode,
   type LawStandaloneTaskRegistration,
   type LawTaskCustomField,
-  type LawUnitMember,
 } from '@fokus/contracts';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { LawApiError, lawSend } from '../../lib/law-api';
@@ -102,7 +103,7 @@ export type NewTaskPanelProps = {
   spaceId: string;
   catalog: NewTaskCatalog;
   /** Null when the user cannot name the assignee. */
-  members: readonly LawUnitMember[] | null;
+  members: readonly AssignmentCandidate[] | null;
   canReadProcess: boolean;
   onCreated: () => void;
   onClose: () => void;
