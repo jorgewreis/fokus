@@ -8,6 +8,7 @@ import {
   lawProcessDefendantRegistrationSchema,
   lawProcessDefendantSchema,
   lawProcessListSchema,
+  lawProcessSituationInputSchema,
   lawProcessRegistrationSchema,
   lawProcessSchema,
   type LawLegalPriorityCode,
@@ -215,7 +216,21 @@ export class ProcessService {
 type ListRow = RowDataPacket & {
   processId: string; cnjDigits: string; className: string | null; confidentialityLevel: number; createdAt: Date | string;
   lastConsultedAt: Date | string | null; lastConsultedSource: 'datajud' | 'djen' | null; hasNews: number;
+  manualSituation: string | null; datajudEntries: unknown;
 };
+
+type MovementEntry = { date: string | null; title: string };
+
+/** Último andamento (maior data) do resultado do DataJud, se houver. */
+export function latestMovement(raw: unknown): MovementEntry | null {
+  let entries: unknown = raw;
+  if (typeof raw === 'string') { try { entries = JSON.parse(raw); } catch { return null; } }
+  if (!Array.isArray(entries)) return null;
+  const valid = entries.filter((entry): entry is MovementEntry =>
+    typeof entry === 'object' && entry !== null && typeof (entry as MovementEntry).title === 'string' && (entry as MovementEntry).title.trim() !== '');
+  if (valid.length === 0) return null;
+  return [...valid].sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''))[0] ?? null;
+}
 type DefendantRow = RowDataPacket & { defendantId: string; fullName: string; cpfLast4: string; createdAt: Date | string };
 
 const isoDate = (value: Date | string): string => (value instanceof Date ? value : new Date(value)).toISOString();
@@ -237,7 +252,9 @@ export class ProcessListService {
     const search = digits.length > 0 ? ' AND p.cnj_digits LIKE ?' : '';
     const [rows] = await this.pool.execute<ListRow[]>(`
       SELECT p.process_id AS processId, p.cnj_digits AS cnjDigits, p.class_name AS className,
-        p.confidentiality_level AS confidentialityLevel, p.created_at AS createdAt,
+        p.confidentiality_level AS confidentialityLevel, p.created_at AS createdAt, p.manual_situation AS manualSituation,
+        (SELECT c.result_entries FROM law_court_consultations c WHERE c.organization_id = p.organization_id
+          AND c.unit_id = p.unit_id AND c.process_id = p.process_id AND c.source = 'datajud' AND c.status = 'done') AS datajudEntries,
         (SELECT c.consulted_at FROM law_court_consultations c WHERE c.organization_id = p.organization_id
           AND c.unit_id = p.unit_id AND c.process_id = p.process_id AND c.consulted_at IS NOT NULL
           ORDER BY c.consulted_at DESC LIMIT 1) AS lastConsultedAt,
@@ -251,7 +268,14 @@ export class ProcessListService {
       ORDER BY p.created_at DESC, p.process_id
       LIMIT ${Math.trunc(options.limit)}
     `, [session.tenant.organizationId, session.tenant.unitId, ...visibility.values, ...(digits ? [`${digits}%`] : [])]);
-    return rows.map((row) => ({
+    return rows.map((row) => {
+      const movement = latestMovement(row.datajudEntries);
+      const situation: LawProcessListItem['situation'] = movement
+        ? { text: movement.title.slice(0, 255), date: movement.date && /^\d{4}-\d{2}-\d{2}/.test(movement.date) ? movement.date.slice(0, 10) : null, origin: 'datajud' }
+        : row.manualSituation ? { text: row.manualSituation, date: null, origin: 'manual' } : null;
+      return {
+      situation,
+      situationEditable: movement === null,
       id: row.processId,
       cnj: formatCnjNumber(row.cnjDigits),
       className: row.className,
@@ -260,7 +284,21 @@ export class ProcessListService {
       lastConsultedSource: row.lastConsultedSource,
       hasNews: Boolean(row.hasNews),
       createdAt: isoDate(row.createdAt),
-    }));
+      };
+    });
+  }
+
+  /** Cadastro manual da situação, só enquanto o DataJud não trouxe movimentação. Texto vazio limpa. */
+  async setManualSituation(session: LawSession, processId: string, text: string): Promise<'ok' | 'has_movement' | 'not_found'> {
+    const [existing] = await this.pool.execute<RowDataPacket[]>(`
+      SELECT c.result_entries AS entries FROM law_court_consultations c
+      WHERE c.organization_id = ? AND c.unit_id = ? AND c.process_id = ? AND c.source = 'datajud' AND c.status = 'done'
+    `, [session.tenant.organizationId, session.tenant.unitId, processId]);
+    if (latestMovement(existing[0]?.entries)) return 'has_movement';
+    const [result] = await this.pool.execute<ResultSetHeader>(`
+      UPDATE law_processes SET manual_situation = ? WHERE organization_id = ? AND unit_id = ? AND process_id = ?
+    `, [text.trim() || null, session.tenant.organizationId, session.tenant.unitId, processId]);
+    return result.affectedRows > 0 ? 'ok' : 'not_found';
   }
 }
 
@@ -360,6 +398,25 @@ export function registerProcessRoutes(app: FastifyInstance, pool: Pool, cpfSecre
     }
     const processesList = await lists.list(session, authorization.role, { query: request.query.q, limit: request.query.limit ?? 50 });
     return reply.header('Cache-Control', 'no-store').send({ processes: processesList });
+  });
+
+  app.put<{ Params: { cnj: string }; Body: { text: string } }>('/processes/:cnj/situation', {
+    schema: {
+      params: { type: 'object', additionalProperties: false, required: ['cnj'], properties: { cnj: { type: 'string', minLength: 1, maxLength: 25 } } },
+      body: lawProcessSituationInputSchema,
+    },
+  }, async (request, reply) => {
+    const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
+    const authorization = await app.authorizationService.resolve(session);
+    reply.header('Cache-Control', 'no-store');
+    if (!authorization || !hasLawPermission(authorization, 'process.create')) return reply.code(403).send({ error: 'permission_denied' });
+    if (!isValidCnjNumber(request.params.cnj)) return reply.code(422).send({ error: 'invalid_cnj' });
+    const process = await processes.findByCnj(session, authorization.role, request.params.cnj);
+    if (!process) return reply.code(404).send({ error: 'process_not_found' });
+    const outcome = await lists.setManualSituation(session, process.id, request.body.text);
+    if (outcome === 'has_movement') return reply.code(409).send({ error: 'situation_from_datajud' });
+    if (outcome === 'not_found') return reply.code(404).send({ error: 'process_not_found' });
+    return reply.code(204).send();
   });
 
   app.get<{ Params: { cnj: string } }>('/processes/:cnj/defendants', {

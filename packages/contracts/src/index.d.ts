@@ -116,6 +116,10 @@ export interface LawProcessListItem {
   lastConsultedAt: string | null;
   lastConsultedSource: 'datajud' | 'djen' | null;
   hasNews: boolean;
+  /** Último andamento do DataJud ou, na ausência dele, a situação cadastrada pela unidade. */
+  situation: { text: string; date: string | null; origin: 'datajud' | 'manual' } | null;
+  /** Verdadeiro enquanto não há movimentação do DataJud: só então a unidade pode cadastrar a situação. */
+  situationEditable: boolean;
   createdAt: string;
 }
 
@@ -379,6 +383,7 @@ export declare const lawProcessSchema: {
 };
 export declare const lawProcessListItemSchema: Record<string, unknown>;
 export declare const lawProcessListSchema: Record<string, unknown>;
+export declare const lawProcessSituationInputSchema: Record<string, unknown>;
 export declare const lawProcessDefendantSchema: Record<string, unknown>;
 export declare const lawProcessDefendantRegistrationSchema: Record<string, unknown>;
 export declare const lawTaskTypeDefaultAssigneeSchema: {
