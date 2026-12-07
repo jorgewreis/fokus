@@ -248,6 +248,15 @@ input.bad{border-color:var(--bad)}
 .page-head{margin-bottom:var(--s2)}.toolbar{margin-bottom:var(--s2)}
 .reus li{grid-template-columns:140px minmax(0,1fr)!important}
 .skel{height:12px;border-radius:4px;background:var(--line-2)}
+
+:root{--ink:#1e1a26;--ink-2:#6b6676;--line:#e6e3ea;--line-2:#efedf1;--subtle:#efede7;--hover:#e8e4ee;--accent:#3b1f5c;--accent-2:#2b1544;--accent-bg:#efe9f6;--ok:#24774d;--ok-bg:#e7ebc9;--warn:#99600a;--warn-bg:#fff5dd;--bad:#b4232a}
+html,body{background:#f6f5f1}
+.card,.panel-side,.topbar,.menu{background:#fff}
+.side{background:#efede7}
+.btn.primary{background:#3b1f5c;border-color:#3b1f5c;color:#fff}.btn.primary:hover:not(:disabled){background:#2b1544;border-color:#2b1544}
+.btn.primary:disabled{background:#3b1f5c;opacity:.4}
+.logo-mark{background:#3b1f5c}.tag.info{background:#e7ebc9;color:#4f5a1c}
+select{height:32px;border:1px solid var(--line);border-radius:var(--r);padding:0 var(--s3);width:100%;background:#fff}
 @media (max-width:720px){.shell{grid-template-columns:1fr}.side{display:none}.panel-side{width:100%;top:0}main{padding:var(--s4)}}
 </style></head><body><header class="topbar"><div class="logo"><span class="logo-mark">F</span>Fokus Law</div><span class="badge-demo">Protótipo · dados fictícios</span><div class="grow"></div><div class="avatar">JR</div></header>
 <div class="shell">
@@ -272,7 +281,7 @@ input.bad{border-color:var(--bad)}
  <div class="page-head"><div><div class="crumb">Vara · Processos · Cadastrar</div><h1>Cadastrar processo</h1><p>Informe o número CNJ. Ao digitar um número válido, o sistema consulta o DataJud e o DJEN em segundo plano. Os réus são adicionados depois, no detalhe do processo.</p></div></div>
  <div class="card" style="max-width:560px"><div class="card-body stack">
   <label class="field"><span>Número CNJ</span><input type="text" value="0000007-66.2026.8.05.0103" data-only="cadastro cadastro-consultando cadastro-preenchido cadastro-sem-resultado cadastro-codigo cadastro-codigo-invalido"><input type="text" class="bad" value="0000007-00.2026.8.05.0103" data-only="cadastro-erro"><em class="err" data-only="cadastro-erro">Número CNJ inválido: o dígito verificador não confere.</em></label>
-  <label class="field"><span>Sigilo</span><input type="text" value="Público" readonly></label>
+  <label class="field"><span>Sigilo</span><select aria-label="Sigilo"><option selected>0 · Público</option><option>1 · Segredo de justiça</option><option>2 · Sigilo mínimo</option><option>3 · Sigilo médio</option><option>4 · Sigilo intenso</option><option>5 · Sigilo absoluto</option></select></label>
   <div class="field"><span>Classe <span class="tag" data-only="cadastro-preenchido">Preenchida pelo DataJud</span><span class="tag" data-only="cadastro-codigo">Informada por código</span></span>
    <span data-only="cadastro-preenchido">283 · Ação penal de competência do júri</span>
    <div class="skel" style="width:50%" data-only="cadastro-consultando"></div>
