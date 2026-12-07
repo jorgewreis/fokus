@@ -10,7 +10,7 @@ import { useLawSession } from '../session-context';
 import { CourtConsultationsBlock } from '../tasks/court-consultations';
 import { DefendantsBlock } from './defendants-block';
 import { SituationBlock } from './situation-block';
-import { plainDate, secrecyLabel, shortDate } from './labels';
+import { secrecyLabel, shortDate } from './labels';
 
 type Column = 'subjects' | 'situation' | 'lastConsulted' | 'secrecy';
 const columnNames: Record<Column, string> = {
@@ -122,7 +122,7 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
                     <span className={item.className ? 'processes-class' : 'processes-class processes-class--empty'}>{item.className ?? 'Classe não informada'}</span></td>
                   {show('subjects') && <td>{item.subjects.length > 0 ? item.subjects.join(' · ') : '—'}</td>}
                   {show('situation') && <td>{item.situation
-                    ? <>{item.situation.date ? `${plainDate(item.situation.date)} · ` : ''}{item.situation.text}</> : '—'}</td>}
+                    ? item.situation.text : '—'}</td>}
                   {show('lastConsulted') && <td>{item.lastConsultedAt && item.lastConsultedSource
                     ? shortDate(item.lastConsultedAt) : '—'}</td>}
                   {show('secrecy') && <td><span className={`processes-tag${item.confidentialityLevel > 0 ? ' processes-tag--secret' : ''}`}>

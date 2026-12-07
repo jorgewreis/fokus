@@ -118,7 +118,8 @@ test('shows the latest DataJud movement as the situation and lets the unit regis
   });
   await page.goto('/processes');
   const rows = page.locator('tbody tr');
-  await expect(rows.nth(0)).toContainText('02/12/2026 · Conclusão sintética');
+  await expect(rows.nth(0)).toContainText('Conclusão sintética');
+  await expect(rows.nth(0)).not.toContainText('02/12/2026');
   await expect(rows.nth(0).locator('.panel-source-tag')).toHaveCount(0);
 
   await page.getByRole('button', { name: cnj }).click();
