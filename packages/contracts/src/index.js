@@ -179,9 +179,10 @@ export const lawProcessListItemSchema = {
     id: { type: 'string', minLength: 1, maxLength: 64 },
     cnj: { type: 'string', pattern: canonicalCnjPattern },
     situation: { anyOf: [{ type: 'null' }, {
-      type: 'object', additionalProperties: false, required: ['text', 'date', 'origin'],
+      type: 'object', additionalProperties: false, required: ['text', 'movement', 'date', 'origin'],
       properties: {
         text: { type: 'string', minLength: 1, maxLength: 255 },
+        movement: { type: ['string', 'null'], minLength: 1, maxLength: 255 },
         date: { type: ['string', 'null'], pattern: '^\\d{4}-\\d{2}-\\d{2}$' },
         origin: { type: 'string', enum: ['datajud', 'manual'] },
       },
