@@ -1130,7 +1130,18 @@ button.law-record-detail-case-link:not(.fs-form-select):not(.fs-dropdown-item):n
 
 .law-page-navigation .law-module-pages .law-nav-item { font-size: 12px; }
 
-.law-users-batch-input{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.85rem;resize:vertical}
-.law-users-batch-table{width:100%;border-collapse:collapse;margin-top:1rem;font-size:.875rem}
-.law-users-batch-table th,.law-users-batch-table td{padding:.4rem .6rem;border-bottom:1px solid var(--bs-border-color,#dee2e6);text-align:left}
-.law-users-batch-table tr[data-state="error"] td{color:#b42318}
+.law-users-layout > .law-users-batch { grid-column: 1 / -1; }
+.law-users-batch-form { align-items: flex-end; }
+.law-users-batch-wide { flex: 1 0 100%; }
+.law-users-batch-input { min-height: 132px; resize: vertical; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; line-height: 1.6; }
+.law-users-batch-input::placeholder { color: #a79fb0; }
+.law-users-batch-file { padding: 7px 10px; font-size: 12px; }
+.law-users-batch-footer { margin-top: 0; }
+.law-users-batch-footer .law-users-batch-feedback { min-height: 0; margin: 0; flex: 1 1 auto; }
+.law-users-batch-actions { display: flex; flex: 0 0 auto; gap: 8px; margin-left: auto; }
+.law-users-batch-table-wrap { margin-top: 16px; overflow-x: auto; border: 1px solid rgba(43,23,61,.09); border-radius: 10px; }
+.law-users-batch-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.law-users-batch-table th { padding: 9px 14px; background: #faf8fc; color: var(--law-shell-muted); font-size: 10px; font-weight: 600; letter-spacing: .05em; text-align: left; text-transform: uppercase; }
+.law-users-batch-table td { padding: 10px 14px; border-top: 1px solid rgba(43,23,61,.075); color: var(--law-shell-ink); }
+.law-users-batch-table tr[data-state="error"] td { color: #b42318; }
+@media (max-width: 640px) { .law-users-batch-actions { width: 100%; } .law-users-batch-actions .fs-btn { flex: 1 1 auto; } }
