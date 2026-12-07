@@ -1,0 +1,29 @@
+import type { LawProcessDefendant } from '@fokus/contracts';
+
+/** Níveis de sigilo padrão do CNJ (0 a 5), na ordem do seletor aprovado no protótipo da REI-657. */
+export const secrecyLevels = [
+  { level: 0, label: 'Público' },
+  { level: 1, label: 'Segredo de justiça' },
+  { level: 2, label: 'Sigilo mínimo' },
+  { level: 3, label: 'Sigilo médio' },
+  { level: 4, label: 'Sigilo intenso' },
+  { level: 5, label: 'Sigilo absoluto' },
+] as const;
+
+export const secrecyLabel = (level: number): string => secrecyLevels[level]?.label ?? 'Desconhecido';
+
+/** Só os quatro últimos dígitos chegam do servidor; o restante aparece mascarado. */
+export const maskedCpf = (defendant: Pick<LawProcessDefendant, 'cpfLast4'>): string =>
+  `***.***.*${defendant.cpfLast4.slice(0, 2)}-${defendant.cpfLast4.slice(2)}`;
+
+export const formatCpfInput = (value: string): string => {
+  const digits = value.replace(/\D/g, '').slice(0, 11);
+  return digits
+    .replace(/^(\d{3})(\d)/, '$1.$2')
+    .replace(/^(\d{3})\.(\d{3})(\d)/, '$1.$2.$3')
+    .replace(/^(\d{3})\.(\d{3})\.(\d{3})(\d)/, '$1.$2.$3-$4');
+};
+
+const stamp = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeZone: 'America/Bahia' });
+export const shortDate = (iso: string): string => stamp.format(new Date(iso));
+export const sourceNames = { datajud: 'DataJud', djen: 'DJEN' } as const;

@@ -1,0 +1,128 @@
+import { expect, test } from '@playwright/test';
+import { authorization, mockApi, signedIn, type Replies } from './support';
+
+const cnj = '0000001-59.2026.8.05.0001';
+const items = [
+  { id: 'p1', cnj, className: 'Ação penal sintética', confidentialityLevel: 0, lastConsultedAt: '2026-12-06T15:00:00.000Z',
+    lastConsultedSource: 'datajud', hasNews: true, createdAt: '2026-12-01T12:00:00.000Z' },
+  { id: 'p2', cnj: '0000002-44.2026.8.05.0001', className: null, confidentialityLevel: 3, lastConsultedAt: null,
+    lastConsultedSource: null, hasNews: false, createdAt: '2026-12-02T12:00:00.000Z' },
+];
+const withAccess = (permissions: string[]): Replies => ({
+  ...signedIn,
+  'GET /auth/authorization': { status: 200, body: { ...authorization, permissions: [...authorization.permissions, ...permissions] } },
+});
+const both = withAccess(['process.read', 'process.create']);
+const capture = process.env.CAPTURE_DIR;
+const shot = async (page: import('@playwright/test').Page, name: string) => {
+  if (capture) await page.screenshot({ path: `${capture}/${name}.png` });
+};
+
+test('lists the processes with news, secrecy and the display menu', async ({ page }) => {
+  await mockApi(page, { ...both, 'GET /processes': { status: 200, body: { processes: items } } });
+  await page.goto('/processes');
+  const table = page.getByRole('table');
+  await expect(table.getByRole('button', { name: cnj })).toBeVisible();
+  await expect(table).toContainText('06/12/2026 · DataJud');
+  await expect(table.locator('tbody').getByText('Novidade', { exact: true })).toBeVisible();
+  await expect(table).toContainText('Sigilo médio');
+  await expect(table).toContainText('Público');
+  await shot(page, 'lista');
+
+  await page.getByRole('button', { name: 'Display' }).click();
+  await page.getByRole('group', { name: 'Colunas exibidas' }).getByLabel('Classe').uncheck();
+  await expect(table.getByRole('columnheader', { name: 'Classe' })).toHaveCount(0);
+  await shot(page, 'lista-display');
+});
+
+test('searches by CNJ number on the server', async ({ page }) => {
+  const calls = await mockApi(page, { ...both, 'GET /processes': { status: 200, body: { processes: items } } });
+  await page.goto('/processes');
+  await page.getByLabel('Buscar por número CNJ').fill('0000002');
+  await expect.poll(() => calls.some((call) => call.key === 'GET /processes' && call.query === '?q=0000002')).toBe(true);
+});
+
+test('shows the empty, error and no-permission states', async ({ page }) => {
+  await mockApi(page, { ...both, 'GET /processes': { status: 200, body: { processes: [] } } });
+  await page.goto('/processes');
+  await expect(page.getByText('Nenhum processo cadastrado')).toBeVisible();
+  await shot(page, 'lista-vazia');
+
+  await mockApi(page, { ...both, 'GET /processes': { status: 500 } });
+  await page.goto('/processes');
+  await expect(page.getByText('Não foi possível carregar os processos')).toBeVisible();
+  await shot(page, 'lista-erro');
+});
+
+test('without the read permission the list is not requested', async ({ page }) => {
+  const calls = await mockApi(page, signedIn);
+  await page.goto('/processes');
+  await expect(page.getByText('Sem permissão para ver os processos')).toBeVisible();
+  expect(calls.filter((call) => call.key === 'GET /processes')).toHaveLength(0);
+});
+
+test('opens the detail with consultations and defendants, and only adds a defendant with name and CPF', async ({ page }) => {
+  const calls = await mockApi(page, {
+    ...both,
+    'GET /processes': { status: 200, body: { processes: items } },
+    [`GET /processes/${cnj}/consultations`]: { status: 200, body: { available: true, consultations: [{
+      source: 'datajud', status: 'done', consultedAt: '2026-12-06T15:00:00.000Z', news: true,
+      entries: [{ date: '2026-12-02', title: 'Conclusão sintética' }], notice: 'Resultado da fonte na data indicada.',
+    }] } },
+    [`GET /processes/${cnj}/defendants`]: { status: 200, body: { defendants: [
+      { id: 'd1', fullName: 'Réu Sintético Um', cpfLast4: '4725', createdAt: '2026-12-03T12:00:00.000Z' },
+    ] } },
+    [`POST /processes/${cnj}/defendants`]: { status: 201, body: { id: 'd2', fullName: 'Réu Sintético Dois', cpfLast4: '0001', createdAt: '2026-12-07T12:00:00.000Z' } },
+  });
+  await page.goto('/processes');
+  await page.getByRole('button', { name: cnj }).click();
+  const detail = page.getByRole('dialog', { name: 'Detalhe do processo' });
+  await expect(detail.getByRole('region', { name: 'Consultas externas' })).toContainText('DataJud');
+  await expect(detail.getByRole('region', { name: 'Réus' })).toContainText('***.***.*47-25');
+  await expect(detail.getByRole('region', { name: 'Réus' })).toContainText('Réu Sintético Um');
+  await shot(page, 'detalhe');
+
+  const add = detail.getByRole('button', { name: 'Adicionar réu' });
+  await detail.getByLabel('Nome do réu').fill('Réu Sintético Dois');
+  await expect(add).toBeDisabled();
+  await expect(detail.getByText('Sem o CPF não é possível cadastrar o réu.')).toBeVisible();
+  await shot(page, 'detalhe-reu-sem-cpf');
+  await detail.getByLabel('CPF').fill('52998224725');
+  await expect(detail.getByLabel('CPF')).toHaveValue('529.982.247-25');
+  await expect(add).toBeEnabled();
+  await add.click();
+  await expect.poll(() => calls.find((call) => call.key === `POST /processes/${cnj}/defendants`)?.body)
+    .toEqual({ fullName: 'Réu Sintético Dois', cpf: '529.982.247-25' });
+});
+
+test('registers a process by CNJ number and secrecy level, then starts the background lookup', async ({ page }) => {
+  const calls = await mockApi(page, {
+    ...both,
+    'GET /processes': { status: 200, body: { processes: [] } },
+    'POST /processes': { status: 201, body: { process: {}, reused: false } },
+    [`POST /processes/${cnj}/consultations`]: { status: 202 },
+  });
+  await page.goto('/processes/new');
+  await shot(page, 'cadastro');
+  const save = page.getByRole('button', { name: 'Salvar' });
+  await page.getByLabel('Número CNJ').fill('0000001-00.2026.8.05.0001');
+  await expect(page.getByText('Número CNJ inválido: o dígito verificador não confere.')).toBeVisible();
+  await expect(save).toBeDisabled();
+  await shot(page, 'cadastro-erro');
+
+  await page.getByLabel('Número CNJ').fill(cnj);
+  await page.getByLabel('Sigilo').selectOption('2');
+  await expect(save).toBeEnabled();
+  await save.click();
+  await expect.poll(() => calls.find((call) => call.key === 'POST /processes')?.body)
+    .toEqual({ cnj, confidentialityLevel: 2 });
+  await expect.poll(() => calls.some((call) => call.key === `POST /processes/${cnj}/consultations`)).toBe(true);
+  await expect(page).toHaveURL(/\/processes$/);
+});
+
+test('classe and assuntos are never inputs on the registration form', async ({ page }) => {
+  await mockApi(page, both);
+  await page.goto('/processes/new');
+  await expect(page.getByRole('textbox')).toHaveCount(1);
+  await expect(page.getByRole('combobox')).toHaveCount(1);
+});

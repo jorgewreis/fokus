@@ -1,0 +1,30 @@
+.processes-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 12px; border-bottom: 1px solid var(--law-border); }
+.processes-toolbar input[type='search'] { width: 260px; max-width: 100%; height: 32px; padding: 0 12px; border: 1px solid var(--law-border); border-radius: 6px; background: var(--law-surface); color: var(--law-ink); }
+.processes-display { position: relative; }
+.processes-menu { position: absolute; right: 0; top: 36px; z-index: 5; display: grid; gap: 2px; width: 220px; padding: 8px; background: var(--law-surface); border: 1px solid var(--law-border); border-radius: 8px; box-shadow: 0 12px 32px rgb(30 26 38 / .18); }
+.processes-menu label { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 8px; font-size: 13px; }
+.processes-table button.processes-row { all: unset; cursor: pointer; font-weight: 500; font-variant-numeric: tabular-nums; }
+.processes-table button.processes-row:focus-visible { outline: 2px solid var(--law-primary); outline-offset: 2px; }
+.processes-table tr.is-open td { background: var(--law-primary-pale); }
+.processes-tag { display: inline-flex; align-items: center; min-height: 20px; padding: 0 8px; border-radius: 4px; background: var(--law-canvas-deep); color: var(--law-ink); font-size: 12px; }
+.processes-tag--news { background: var(--law-accent-pale); color: var(--law-accent-ink); }
+.processes-tag--secret { background: var(--law-warning-pale); color: var(--law-warning); }
+.processes-detail { position: fixed; top: 56px; right: 0; bottom: 0; z-index: 20; display: grid; align-content: start; gap: 16px; width: 480px; max-width: 100%; padding: 24px; overflow: auto; background: var(--law-surface); border-left: 1px solid var(--law-border); box-shadow: 0 12px 32px rgb(30 26 38 / .18); }
+.processes-detail header { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.processes-detail h2 { margin: 0; font-size: 16px; font-variant-numeric: tabular-nums; }
+.processes-detail h3 { margin: 0 0 8px; font-size: 14px; }
+.processes-detail section { padding: 12px 16px; border: 1px solid var(--law-border); border-radius: 8px; }
+.processes-detail ul.processes-defendants { display: grid; gap: 4px; margin: 0 0 12px; padding: 0; list-style: none; }
+.processes-detail ul.processes-defendants li { display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: 8px; font-size: 13px; }
+.processes-detail .processes-cpf { font-variant-numeric: tabular-nums; color: var(--law-ink-soft); }
+.processes-form { display: grid; gap: 12px; max-width: 560px; padding: 16px; background: var(--law-surface); border: 1px solid var(--law-border); border-radius: 8px; }
+.processes-form label, .processes-form .processes-field { display: grid; gap: 4px; font-size: 14px; font-weight: 500; }
+.processes-form input, .processes-form select { height: 32px; padding: 0 12px; border: 1px solid var(--law-border); border-radius: 6px; background: var(--law-surface); color: var(--law-ink); font: inherit; font-weight: 400; }
+.processes-form input[aria-invalid='true'] { border-color: var(--law-red); }
+.processes-form .processes-error { color: var(--law-red); font-size: 12px; font-weight: 400; }
+.processes-form .processes-help { margin: 0; color: var(--law-ink-soft); font-size: 12px; font-weight: 400; }
+.processes-form .processes-actions { display: flex; gap: 8px; }
+.processes-inline-form { display: grid; gap: 8px; }
+@media (max-width: 720px) { .processes-detail { top: 0; width: 100%; } }
+
+.processes-actions-group { display: flex; align-items: center; gap: 8px; }

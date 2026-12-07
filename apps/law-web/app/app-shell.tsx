@@ -22,6 +22,7 @@ type NavigationItem = { href: string; label: string; permission?: string; group:
 const navigation: readonly NavigationItem[] = [
   { group: 'Operação', href: '/central', label: 'Central', permission: 'work.read' },
   { group: 'Operação', href: '/tasks', label: 'Gestão de Expedições', permission: 'work.read' },
+  { group: 'Operação', href: '/processes', label: 'Processos', permission: 'process.read' },
   { group: 'Operação', href: '/analytics', label: 'Central analítica', permission: 'work.read' },
   { group: 'Configuração', href: '/spaces', label: 'Espaços e etapas', permission: 'work.catalog.manage' },
   { group: 'Configuração', href: '/templates', label: 'Modelos de expedição', permission: 'work.catalog.manage' },
