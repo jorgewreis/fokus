@@ -318,4 +318,123 @@ integration('production policy versions in isolated MySQL', { timeout: 30_000 },
     await expect(isolated.create(lead, values)).rejects.toMatchObject({ code: 'ER_LOCK_DEADLOCK' });
     expect(await countVersions()).toBe(before);
   });
+
+  it('rolls back a version if the entitlement expires before the final check', async () => {
+    const before = await countVersions();
+    await pool.execute(`UPDATE law_module_entitlements SET valid_until = CURRENT_TIMESTAMP(3) + INTERVAL 60 SECOND
+      WHERE organization_id = ? AND module_code = 'fokus_law'`, [organizationId]);
+    const clockPool = createLawDatabase({ host: process.env.LAW_DATABASE_HOST!, port: Number(process.env.LAW_DATABASE_PORT),
+      database: process.env.LAW_DATABASE_NAME!, user: process.env.LAW_DATABASE_USER!, password: process.env.LAW_DATABASE_PASSWORD! });
+    let advanced = false;
+    const shiftedPool = { getConnection: async () => {
+      const real = await clockPool.getConnection();
+      return new Proxy(real, { get(target, prop) {
+        if (prop === 'execute') return async (sql: string, params: unknown[]) => {
+          if (sql.includes('INSERT INTO law_production_policy_versions')) {
+            await target.query('SET timestamp = UNIX_TIMESTAMP() + 120');
+            advanced = true;
+          }
+          return target.execute(sql, params);
+        };
+        const value = Reflect.get(target, prop, target);
+        return typeof value === 'function' ? value.bind(target) : value;
+      } }) as PoolConnection;
+    } } as unknown as Pool;
+    try {
+      const isolated = new ProductionPolicyService(shiftedPool, new AuthorizationService(pool, 'integration-secret-that-is-at-least-32-bytes'));
+      await expect(isolated.create(lead, values)).rejects.toBeInstanceOf(AuthorizationDeniedError);
+      expect(advanced).toBe(true);
+      expect(await countVersions()).toBe(before);
+    } finally {
+      await clockPool.end();
+      await pool.execute(`UPDATE law_module_entitlements SET valid_until = NULL WHERE organization_id = ? AND module_code = 'fokus_law'`, [organizationId]);
+    }
+  });
+
+  it('allows a different organization to commit while the first organization is paused', async () => {
+    const otherOrg = 'policy-isolation-org';
+    const otherSubject = 'policy-isolation-lead';
+    await pool.execute(`INSERT INTO law_organizations (organization_id, display_name) VALUES (?, 'Synthetic isolation')`, [otherOrg]);
+    await pool.execute(`INSERT INTO law_units (organization_id, unit_id, display_name) VALUES (?, ?, 'Synthetic unit')`, [otherOrg, unitId]);
+    await pool.execute(`INSERT INTO law_module_entitlements (organization_id, module_code, status) VALUES (?, 'fokus_law', 'active')`, [otherOrg]);
+    await pool.execute(`INSERT INTO law_user_unit_assignments (issuer, subject, organization_id, unit_id, status) VALUES (?, ?, ?, ?, 'active')`, [issuer, otherSubject, otherOrg, unitId]);
+    await pool.execute(`INSERT INTO law_user_unit_roles (issuer, subject, organization_id, unit_id, role_code, status) VALUES (?, ?, ?, ?, 'lead', 'active')`, [issuer, otherSubject, otherOrg, unitId]);
+    const otherSession: LawSession = { ...session(otherSubject), tenant: { organizationId: otherOrg, unitId } };
+    let release!: () => void;
+    let reached!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const held = new Promise<void>((resolve) => { reached = resolve; });
+    const delayedPool = { getConnection: async () => {
+      const real = await pool.getConnection();
+      return new Proxy(real, { get(target, prop) {
+        if (prop === 'execute') return async (sql: string, params: unknown[]) => {
+          if (sql.includes('INSERT INTO law_production_policy_versions')) { reached(); await gate; }
+          return target.execute(sql, params);
+        };
+        const value = Reflect.get(target, prop, target);
+        return typeof value === 'function' ? value.bind(target) : value;
+      } }) as PoolConnection;
+    } } as unknown as Pool;
+    const first = new ProductionPolicyService(delayedPool, new AuthorizationService(pool, 'integration-secret-that-is-at-least-32-bytes')).create(lead, values);
+    await held;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const result = await Promise.race([
+        service.create(otherSession, values),
+        new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('other organization did not progress')), 15_000); }),
+      ]);
+      expect(result.id).toBeTruthy();
+    } finally { if (timer) clearTimeout(timer); release(); }
+    await first;
+  });
+
+  it('rolls back version and audit when MySQL selects the service as a real deadlock victim', async () => {
+    const beforeVersions = await countVersions();
+    const auditCount = async () => {
+      const [rows] = await pool.execute<Array<RowDataPacket & { n: number }>>(`SELECT COUNT(*) AS n FROM law_audit_events
+        WHERE organization_id = ? AND unit_id = ? AND actor_issuer = ? AND actor_subject = ? AND action_code = 'work.production_policy.created'`,
+      [organizationId, unitId, issuer, leadSubject]);
+      return Number(rows[0]!.n);
+    };
+    const beforeAudit = await auditCount();
+    await pool.query('CREATE TABLE law_test_policy_deadlock_weight (id INT PRIMARY KEY, n INT NOT NULL) ENGINE=InnoDB');
+    const writer = await pool.getConnection();
+    let release!: () => void;
+    let reached!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const held = new Promise<void>((resolve) => { reached = resolve; });
+    try {
+      await pool.query('INSERT INTO law_test_policy_deadlock_weight (id, n) VALUES ' + Array.from({ length: 32 }, (_, index) => `(${index}, 0)`).join(','));
+      await writer.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
+      await writer.beginTransaction();
+      await writer.query('UPDATE law_test_policy_deadlock_weight SET n = n + 1');
+      await writer.query("SELECT event_id FROM law_audit_events FORCE INDEX (PRIMARY) WHERE event_id >= '' FOR UPDATE");
+      const delayedPool = { getConnection: async () => {
+        const real = await pool.getConnection();
+        return new Proxy(real, { get(target, prop) {
+          if (prop === 'execute') return async (sql: string, params: unknown[]) => {
+            if (sql.includes('INSERT INTO law_audit_events')) { reached(); await gate; }
+            return target.execute(sql, params);
+          };
+          const value = Reflect.get(target, prop, target);
+          return typeof value === 'function' ? value.bind(target) : value;
+        } }) as PoolConnection;
+      } } as unknown as Pool;
+      const creating = new ProductionPolicyService(delayedPool, new AuthorizationService(pool, 'integration-secret-that-is-at-least-32-bytes'))
+        .create(lead, values).then(() => null, (error: unknown) => error);
+      await held;
+      const waitingWriter = writer.execute(`UPDATE law_organizations SET display_name = display_name WHERE organization_id = ?`, [organizationId]);
+      release();
+      expect(await creating).toMatchObject({ code: 'ER_LOCK_DEADLOCK' });
+      await waitingWriter;
+      await writer.rollback();
+      expect(await countVersions()).toBe(beforeVersions);
+      expect(await auditCount()).toBe(beforeAudit);
+    } finally {
+      release();
+      await writer.rollback();
+      writer.release();
+      await pool.query('DROP TABLE IF EXISTS law_test_policy_deadlock_weight');
+    }
+  });
 });
