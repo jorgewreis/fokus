@@ -21,7 +21,7 @@ describe('production allocation selection', () => {
     expect(selectByProduction(candidates, 5)).toBe('older');
   });
 
-  it('prioritizes never drawn over a previous draw and randomly resolves ties among never drawn', () => {
+  it('prioritizes no recorded draw since rollout and randomly resolves ties among those candidates', () => {
     const candidates = [person('previous', 100, 2, 999999), person('never-a', 100, 2, null), person('never-b', 100, 2, null)];
     const choose = vi.fn(() => 1);
     expect(selectByProduction(candidates, 5, choose)).toBe('never-b');
