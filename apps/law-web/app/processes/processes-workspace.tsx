@@ -9,11 +9,12 @@ import { lawGet } from '../../lib/law-api';
 import { useLawSession } from '../session-context';
 import { CourtConsultationsBlock } from '../tasks/court-consultations';
 import { DefendantsBlock } from './defendants-block';
-import { secrecyLabel, shortDate, sourceNames } from './labels';
+import { SituationBlock } from './situation-block';
+import { plainDate, secrecyLabel, shortDate, sourceNames } from './labels';
 
-type Column = 'className' | 'lastConsulted' | 'news' | 'secrecy';
+type Column = 'className' | 'situation' | 'lastConsulted' | 'news' | 'secrecy';
 const columnNames: Record<Column, string> = {
-  className: 'Classe', lastConsulted: 'Última consulta', news: 'Novidade', secrecy: 'Sigilo',
+  className: 'Classe', situation: 'Situação', lastConsulted: 'Última consulta', news: 'Novidade', secrecy: 'Sigilo',
 };
 const allColumns = Object.keys(columnNames) as Column[];
 
@@ -99,6 +100,7 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
             <thead><tr>
               <th>Número CNJ</th>
               {show('className') && <th>Classe</th>}
+              {show('situation') && <th>Situação</th>}
               {show('lastConsulted') && <th>Última consulta</th>}
               {show('news') && <th>Novidade</th>}
               {show('secrecy') && <th>Sigilo</th>}
@@ -108,6 +110,9 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
                 <tr key={item.id} className={open?.id === item.id ? 'is-open' : undefined}>
                   <td><button type="button" className="processes-row" onClick={() => setOpen(item)}>{item.cnj}</button></td>
                   {show('className') && <td>{item.className ?? '—'}</td>}
+                  {show('situation') && <td>{item.situation
+                    ? <>{item.situation.date ? `${plainDate(item.situation.date)} · ` : ''}{item.situation.text}{' '}
+                      <span className="panel-source-tag">{item.situation.origin === 'datajud' ? sourceNames.datajud : 'Unidade'}</span></> : '—'}</td>}
                   {show('lastConsulted') && <td>{item.lastConsultedAt && item.lastConsultedSource
                     ? `${shortDate(item.lastConsultedAt)} · ${sourceNames[item.lastConsultedSource]}` : '—'}</td>}
                   {show('news') && <td>{item.hasNews ? <span className="processes-tag processes-tag--news">Novidade</span> : '—'}</td>}
@@ -130,6 +135,7 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
             <Button appearance="subtle" aria-label="Fechar" onClick={() => setOpen(null)}>✕</Button>
           </header>
           {open.confidentialityLevel >= 2 && <p className="panel-note">Processo restrito: a consulta externa não é enviada.</p>}
+          <SituationBlock key={`s-${open.cnj}-${open.situation?.text ?? ''}`} item={open} canCreate={canCreate} onSaved={() => setReloads((count) => count + 1)} />
           <CourtConsultationsBlock key={open.cnj} cnj={open.cnj} />
           <DefendantsBlock key={`d-${open.cnj}`} cnj={open.cnj} canCreate={canCreate} />
         </aside>

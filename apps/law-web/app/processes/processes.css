@@ -49,3 +49,5 @@
 .processes-detail .panel-consultations .panel-stamp { margin: 0; font-size: 12px; line-height: 16px; }
 .processes-detail .panel-consultations .panel-entries { padding-top: 4px; border-top: 1px solid var(--law-border); }
 .processes-detail .panel-consultations .panel-entries > li { display: flex; justify-content: space-between; gap: 8px; margin: 0; padding: 0; border: 0; }
+.processes-table .processes-row { white-space: nowrap; }
+.processes-table td { vertical-align: top; }

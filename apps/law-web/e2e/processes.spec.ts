@@ -4,9 +4,11 @@ import { authorization, mockApi, signedIn, type Replies } from './support';
 const cnj = '0000001-59.2026.8.05.0001';
 const items = [
   { id: 'p1', cnj, className: 'Ação penal sintética', confidentialityLevel: 0, lastConsultedAt: '2026-12-06T15:00:00.000Z',
-    lastConsultedSource: 'datajud', hasNews: true, createdAt: '2026-12-01T12:00:00.000Z' },
+    lastConsultedSource: 'datajud', hasNews: true,
+    situation: { text: 'Conclusão sintética', date: '2026-12-02', origin: 'datajud' }, situationEditable: false, createdAt: '2026-12-01T12:00:00.000Z' },
   { id: 'p2', cnj: '0000002-44.2026.8.05.0001', className: null, confidentialityLevel: 3, lastConsultedAt: null,
-    lastConsultedSource: null, hasNews: false, createdAt: '2026-12-02T12:00:00.000Z' },
+    lastConsultedSource: null, hasNews: false,
+    situation: null, situationEditable: true, createdAt: '2026-12-02T12:00:00.000Z' },
 ];
 const withAccess = (permissions: string[]): Replies => ({
   ...signedIn,
@@ -93,6 +95,33 @@ test('opens the detail with consultations and defendants, and only adds a defend
   await add.click();
   await expect.poll(() => calls.find((call) => call.key === `POST /processes/${cnj}/defendants`)?.body)
     .toEqual({ fullName: 'Réu Sintético Dois', cpf: '529.982.247-25' });
+});
+
+test('shows the latest DataJud movement as the situation and lets the unit register it only without movement', async ({ page }) => {
+  const cnj2 = '0000002-44.2026.8.05.0001';
+  const calls = await mockApi(page, {
+    ...both,
+    'GET /processes': { status: 200, body: { processes: items } },
+    [`GET /processes/${cnj}/consultations`]: { status: 200, body: { available: true, consultations: [] } },
+    [`GET /processes/${cnj}/defendants`]: { status: 200, body: { defendants: [] } },
+    [`GET /processes/${cnj2}/consultations`]: { status: 200, body: { available: true, consultations: [] } },
+    [`GET /processes/${cnj2}/defendants`]: { status: 200, body: { defendants: [] } },
+    [`PUT /processes/${cnj2}/situation`]: { status: 204 },
+  });
+  await page.goto('/processes');
+  const rows = page.locator('tbody tr');
+  await expect(rows.nth(0)).toContainText('02/12/2026 · Conclusão sintética');
+  await expect(rows.nth(0).locator('.panel-source-tag')).toHaveText('DataJud');
+
+  await page.getByRole('button', { name: cnj }).click();
+  const detail = page.getByRole('dialog', { name: 'Detalhe do processo' });
+  await expect(detail.getByRole('region', { name: 'Situação' })).toContainText('Conclusão sintética');
+  await expect(detail.getByLabel('Situação da unidade')).toHaveCount(0);
+
+  await page.getByRole('button', { name: cnj2 }).click();
+  await detail.getByLabel('Situação da unidade').fill('Em instrução');
+  await detail.getByRole('button', { name: 'Salvar situação' }).click();
+  await expect.poll(() => calls.find((call) => call.key === `PUT /processes/${cnj2}/situation`)?.body).toEqual({ text: 'Em instrução' });
 });
 
 test('registers a process by CNJ number and secrecy level, then starts the background lookup', async ({ page }) => {

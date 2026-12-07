@@ -174,10 +174,19 @@ export const lawProcessSchema = {
 /** Linha da lista de processos: só o que a tabela mostra; sem réus, assuntos nem prioridades. */
 export const lawProcessListItemSchema = {
   type: 'object', additionalProperties: false,
-  required: ['id', 'cnj', 'className', 'confidentialityLevel', 'lastConsultedAt', 'lastConsultedSource', 'hasNews', 'createdAt'],
+  required: ['id', 'cnj', 'className', 'confidentialityLevel', 'lastConsultedAt', 'lastConsultedSource', 'hasNews', 'situation', 'situationEditable', 'createdAt'],
   properties: {
     id: { type: 'string', minLength: 1, maxLength: 64 },
     cnj: { type: 'string', pattern: canonicalCnjPattern },
+    situation: { anyOf: [{ type: 'null' }, {
+      type: 'object', additionalProperties: false, required: ['text', 'date', 'origin'],
+      properties: {
+        text: { type: 'string', minLength: 1, maxLength: 255 },
+        date: { type: ['string', 'null'], pattern: '^\\d{4}-\\d{2}-\\d{2}$' },
+        origin: { type: 'string', enum: ['datajud', 'manual'] },
+      },
+    }] },
+    situationEditable: { type: 'boolean' },
     className: { type: ['string', 'null'], minLength: 1, maxLength: 255 },
     confidentialityLevel: { type: 'integer', enum: LAW_PROCESS_CONFIDENTIALITY_LEVELS },
     lastConsultedAt: { type: ['string', 'null'], format: 'date-time' },
@@ -190,6 +199,12 @@ export const lawProcessListItemSchema = {
 export const lawProcessListSchema = {
   type: 'object', additionalProperties: false, required: ['processes'],
   properties: { processes: { type: 'array', maxItems: 100, items: lawProcessListItemSchema } },
+};
+
+/** Situação manual da unidade, liberada só enquanto o DataJud não trouxe movimentação. Texto vazio limpa o campo. */
+export const lawProcessSituationInputSchema = {
+  type: 'object', additionalProperties: false, required: ['text'],
+  properties: { text: { type: 'string', maxLength: 120 } },
 };
 
 /** Réu de um processo. O CPF nunca é devolvido inteiro: só os quatro últimos dígitos. */

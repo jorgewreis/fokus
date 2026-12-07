@@ -27,3 +27,6 @@ export const formatCpfInput = (value: string): string => {
 const stamp = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeZone: 'America/Bahia' });
 export const shortDate = (iso: string): string => stamp.format(new Date(iso));
 export const sourceNames = { datajud: 'DataJud', djen: 'DJEN' } as const;
+
+/** Data sem hora (AAAA-MM-DD) em dd/mm/aaaa, sem passar por fuso. */
+export const plainDate = (value: string): string => value.split('-').reverse().join('/');
