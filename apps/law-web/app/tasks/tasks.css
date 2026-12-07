@@ -1,4 +1,4 @@
-.tasks { --task-accent: #6941a5; --task-line: #e6e4eb; --task-soft: #f8f7fb; --task-selected: #f5f1fc; --task-changed: #fff7e0; --task-overdue: #b42318; --task-today: #8a5a00; }
+.tasks { --task-accent: var(--law-primary); --task-line: var(--law-border); --task-soft: var(--law-canvas-deep); --task-selected: var(--law-primary-pale); --task-changed: #fff7e0; --task-overdue: var(--law-red); --task-today: #8a5a00; --task-done: var(--law-accent-ink); }
 .page-shell__content.tasks { width: 100%; max-width: 1600px; font-family: Inter, system-ui, sans-serif; }
 .tasks-heading { display: flex; align-items: baseline; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
 .tasks-heading h1 { margin: 0; font-size: 17px; font-weight: 600; }
@@ -39,7 +39,7 @@
 .task-group__line { display: flex; align-items: center; flex-wrap: wrap; gap: 14px; }
 .task-group__line button { display: inline-flex; align-items: center; gap: 8px; padding: 4px 0; border: 0; color: var(--law-ink); background: transparent; font-weight: 600; text-align: left; cursor: pointer; }
 .task-progress { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; color: var(--law-ink-soft); font-weight: 400; }
-.task-progress progress { width: 120px; height: 6px; accent-color: var(--task-accent); }
+.task-progress progress { width: 120px; height: 6px; accent-color: var(--law-accent-strong); }
 .task-cnj { display: inline-flex; align-items: center; gap: 8px; font-family: ui-monospace, monospace; font-size: 12px; white-space: nowrap; }
 .task-tags { display: inline-flex; flex-wrap: wrap; gap: 4px; }
 .task-tag { padding: 1px 6px; border: 1px solid var(--task-line); border-radius: 4px; background: var(--task-soft); font-size: 12px; white-space: nowrap; }
@@ -66,11 +66,11 @@
 .tasks .empty-state, .tasks .route-state { border: 0; box-shadow: none; }
 @media (max-width: 760px) { .task-bulk { position: static; } .task-bulk__note { margin-left: 0; } }
 
-:root[data-law-theme='dark'] { color-scheme: dark; --law-ink: #e6e9ef; --law-ink-soft: #a7b0be; --law-border: #2c3340; --law-canvas: #111418; --law-surface: #181c22; --law-blue: #8ab4f0; --law-blue-dark: #b8d2f7; --law-blue-pale: #22304a; --law-red: #f0a2a6; }
+:root[data-law-theme='dark'] { color-scheme: dark; --law-ink: #e6e9ef; --law-ink-soft: #a7b0be; --law-border: #2c3340; --law-canvas: #111418; --law-canvas-deep: #20262e; --law-surface: #181c22; --law-primary: #c4a8e8; --law-primary-dark: #e0d0f5; --law-primary-pale: #2b1d40; --law-accent-strong: #b7be7e; --law-accent-pale: #2c3018; --law-accent-ink: #d3d9a0; --law-red: #f0a2a6; }
 :root[data-law-theme='dark'] body { color: var(--law-ink); background: var(--law-canvas); }
 :root[data-law-theme='dark'] .app-sidebar { background: var(--law-surface); }
 :root[data-law-theme='dark'] .app-navigation__link { color: var(--law-ink); }
-:root[data-law-theme='dark'] .app-navigation__link:hover, :root[data-law-theme='dark'] .app-navigation__link.is-active { color: var(--law-ink); background: var(--law-blue-pale); }
+:root[data-law-theme='dark'] .app-navigation__link:hover, :root[data-law-theme='dark'] .app-navigation__link.is-active { color: var(--law-ink); background: var(--law-primary-pale); }
 :root[data-law-theme='dark'] .app-sidebar__footer, :root[data-law-theme='dark'] .brand-lockup { color: var(--law-ink); }
 :root[data-law-theme='dark'] .brand-lockup__symbol { color: #111418; }
 :root[data-law-theme='dark'] .empty-state h2, :root[data-law-theme='dark'] .route-state h2 { color: var(--law-ink); }
@@ -147,7 +147,7 @@
 .compliance-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; font-size: 12px; }
 .compliance-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .compliance-status { padding: 2px 6px; border: 1px solid currentColor; border-radius: 4px; font-size: 11px; white-space: nowrap; }
-.compliance-status-complied { color: var(--task-done, #1f6f43); }
+.compliance-status-complied { color: var(--task-done); }
 .compliance-status-not_complied, .compliance-status-returned { color: var(--task-overdue); }
 .compliance-form { display: grid; gap: 6px; margin-top: 8px; font-size: 12px; }
 .compliance-timeline { display: grid; gap: 6px; margin: 8px 0 0; padding-left: 18px; font-size: 12px; }
