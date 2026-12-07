@@ -1,6 +1,6 @@
--- REI-658. O nome do réu deixa de ser obrigatório no processo; os réus passam a ter tabela própria,
--- cada um com nome e CPF obrigatórios, em qualquer quantidade. O CPF nunca é gravado em claro:
--- ficam o HMAC (mesma regra do vínculo por CPF, REI-535) e os quatro últimos dígitos para exibição.
+-- REI-658. O nome do réu deixa de ser obrigatório no processo e os réus passam a ter tabela própria,
+-- cada um com nome e CPF obrigatórios, em qualquer quantidade. O CPF nunca é gravado em claro.
+-- Ficam o HMAC (mesma regra do vínculo por CPF, REI-535) e os quatro últimos dígitos para exibição.
 ALTER TABLE law_processes MODIFY COLUMN defendant_name VARCHAR(255) NULL;
 
 CREATE TABLE IF NOT EXISTS law_process_defendants (
