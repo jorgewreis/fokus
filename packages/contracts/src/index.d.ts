@@ -90,7 +90,8 @@ export interface LawProcess {
   unitId: string;
   id: string;
   cnj: string;
-  defendantName: string;
+  /** Opcional: os réus são cadastrados depois, cada um com nome e CPF (REI-658). */
+  defendantName: string | null;
   confidentialityLevel: WorkItemConfidentialityLevel;
   className: string | null;
   subjects: string[];
@@ -100,11 +101,35 @@ export interface LawProcess {
 
 export interface LawProcessRegistration {
   cnj: string;
-  defendantName: string;
+  defendantName?: string | null;
   confidentialityLevel: WorkItemConfidentialityLevel;
   className?: string | null;
   subjects?: string[];
   legalPriorities?: LawLegalPriorityCode[];
+}
+
+export interface LawProcessListItem {
+  id: string;
+  cnj: string;
+  className: string | null;
+  confidentialityLevel: WorkItemConfidentialityLevel;
+  lastConsultedAt: string | null;
+  lastConsultedSource: 'datajud' | 'djen' | null;
+  hasNews: boolean;
+  createdAt: string;
+}
+
+export interface LawProcessDefendant {
+  id: string;
+  fullName: string;
+  /** Últimos quatro dígitos do CPF; o CPF inteiro nunca é devolvido. */
+  cpfLast4: string;
+  createdAt: string;
+}
+
+export interface LawProcessDefendantRegistration {
+  fullName: string;
+  cpf: string;
 }
 
 export interface LawTaskType {
@@ -342,7 +367,7 @@ export declare const TASK_ASSIGNMENT_MODES: readonly TaskAssignmentMode[];
 export declare const lawProcessRegistrationSchema: {
   type: 'object';
   additionalProperties: false;
-  required: readonly ['cnj', 'defendantName', 'confidentialityLevel'];
+  required: readonly ['cnj', 'confidentialityLevel'];
   properties: Record<string, unknown>;
 };
 export declare const lawProcessSchema: {
@@ -352,6 +377,10 @@ export declare const lawProcessSchema: {
     'legalPriorities', 'createdAt'];
   properties: Record<string, unknown>;
 };
+export declare const lawProcessListItemSchema: Record<string, unknown>;
+export declare const lawProcessListSchema: Record<string, unknown>;
+export declare const lawProcessDefendantSchema: Record<string, unknown>;
+export declare const lawProcessDefendantRegistrationSchema: Record<string, unknown>;
 export declare const lawTaskTypeDefaultAssigneeSchema: {
   type: 'object';
   additionalProperties: false;

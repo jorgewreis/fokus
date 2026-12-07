@@ -51,7 +51,7 @@ export function ProcessBlock({ state }: { state: ProcessState }) {
       <dl>
         <dt>Classe</dt><dd>{process.className ?? 'Não informada'}</dd>
         <dt>Assuntos</dt><dd>{process.subjects.join(', ') || 'Não informados'}</dd>
-        <dt>Réu</dt><dd>{process.defendantName}</dd>
+        <dt>Réu</dt><dd>{process.defendantName ?? 'Não informado'}</dd>
         <dt>Prioridades legais</dt>
         <dd>{process.legalPriorities.map((priority) => legalPriorityLabels[priority.code]).join(', ') || 'Nenhuma'}</dd>
       </dl>
