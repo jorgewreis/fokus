@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { mockApi, preferences, signedIn } from './support';
+import { authorization, mockApi, preferences, signedIn } from './support';
 
 test('desktop navigation groups are keyboard operable and dock identifies the current route', async ({ page }) => {
   await mockApi(page, signedIn);
@@ -82,5 +82,122 @@ for (const theme of ['light', 'dark'] as const) {
     const mobile = await contrast('.app-mobile-menu .app-navigation__group summary', '.app-mobile-menu');
     expect(mobile).toHaveLength(4);
     mobile.forEach((ratio) => expect(ratio).toBeGreaterThanOrEqual(4.5));
+  });
+}
+
+
+test('embedded mobile navigation remains vertical and clear of the host header', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockApi(page, {
+    ...signedIn,
+    'GET /auth/authorization': { status: 200, body: { ...authorization, permissions: [...authorization.permissions, 'work.catalog.manage', 'audit.read'] } },
+  });
+  await page.route('http://127.0.0.1:3400/__host-fixture', (route) => route.fulfill({
+    status: 200, contentType: 'text/html; charset=utf-8', body: `<!doctype html><html lang="pt-BR"><body style="margin:0">
+      <div data-testid="host-bar" style="position:fixed;z-index:10;top:8px;left:8px;right:8px;height:56px;background:#222">Barra do site</div>
+      <iframe title="Piloto sintético" referrerpolicy="no-referrer" src="http://127.0.0.1:3400/tasks" style="position:fixed;inset:0;border:0;width:100%;height:100%"></iframe>
+      </body></html>`,
+  }));
+  await page.goto('http://127.0.0.1:3400/__host-fixture');
+  const pilot = page.frameLocator('iframe[title="Piloto sintético"]');
+  await expect(pilot.getByRole('heading', { name: 'Gestão de Expedições' })).toBeVisible();
+  const dock = pilot.getByRole('navigation', { name: 'Atalhos de navegação' });
+  await expect(dock).toBeVisible();
+  expect(await dock.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  const open = pilot.getByRole('button', { name: 'Abrir menu de navegação' });
+  const hostBar = await page.getByTestId('host-bar').boundingBox();
+  const trigger = await open.boundingBox();
+  expect(trigger!.y).toBeGreaterThanOrEqual(hostBar!.y + hostBar!.height);
+  await open.click();
+  const dialog = pilot.getByRole('dialog', { name: 'Navegação' });
+  await expect(dialog).toHaveAttribute('data-embedded', 'true');
+  const close = dialog.getByRole('button', { name: 'Fechar' });
+  await expect(close).toBeVisible();
+  const barBox = await page.getByTestId('host-bar').boundingBox();
+  const closeBox = await close.boundingBox();
+  expect(barBox).not.toBeNull();
+  expect(closeBox).not.toBeNull();
+  expect(closeBox!.y).toBeGreaterThanOrEqual(barBox!.y + barBox!.height);
+  await expect(dialog.locator('.app-navigation__link')).toHaveCount(9);
+  for (const list of await dialog.locator('.app-navigation__list').all()) {
+    await expect(list).toHaveCSS('display', 'grid');
+    expect(await list.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    const links = list.locator('a');
+    for (let i = 0; i < await links.count(); i++) {
+      await links.nth(i).scrollIntoViewIfNeeded();
+      await expect(links.nth(i)).toBeVisible();
+    }
+  }
+  await expect(close).toBeInViewport();
+  await close.click();
+  await expect(dialog).not.toBeVisible();
+  await expect(open).toBeFocused();
+  await open.click();
+  await page.keyboard.press('Escape');
+  await expect(dialog).not.toBeVisible();
+  await expect(open).toBeFocused();
+});
+
+test('standalone mobile menu does not reserve the embedded header offset', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockApi(page, signedIn);
+  await page.goto('/tasks');
+  await page.getByRole('button', { name: 'Abrir menu de navegação' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Navegação' });
+  await expect(dialog).toHaveAttribute('data-embedded', 'false');
+  const box = await dialog.boundingBox();
+  expect(box).not.toBeNull();
+  expect(box!.y).toBeLessThan(64);
+  await expect(dialog.locator('.app-navigation__list').first()).toHaveCSS('display', 'grid');
+  const dock = page.getByRole('navigation', { name: 'Atalhos de navegação' });
+  expect(await dock.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+});
+
+
+test('iframe from another identified host does not reserve the host bar offset', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockApi(page, signedIn);
+  await page.route('http://127.0.0.1:3400/__other-host', (route) => route.fulfill({
+    status: 200, contentType: 'text/html; charset=utf-8', body: '<iframe title="Outro host" src="/tasks" style="position:fixed;inset:0;border:0;width:100%;height:100%"></iframe>',
+  }));
+  await page.goto('http://127.0.0.1:3400/__other-host');
+  const pilot = page.frameLocator('iframe[title="Outro host"]');
+  const open = pilot.getByRole('button', { name: 'Abrir menu de navegação' });
+  await expect(open).toBeVisible();
+  await expect(pilot.locator('.law-app-shell')).toHaveAttribute('data-legacy-host', 'false');
+  const box = await open.boundingBox();
+  expect(box!.y).toBeLessThan(64);
+  await open.click();
+  const dialog = pilot.getByRole('dialog', { name: 'Navegação' });
+  await expect(dialog).toHaveAttribute('data-embedded', 'false');
+  expect((await dialog.boundingBox())!.y).toBeLessThan(64);
+});
+
+
+for (const { width, top, height } of [{ width: 767, top: 8, height: 56 }, { width: 1280, top: 16, height: 64 }]) {
+  test(`embedded shell clears the host header at ${width}px, standalone stays in place`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await mockApi(page, signedIn);
+    await page.route('http://127.0.0.1:3400/__size-host', (route) => route.fulfill({
+      status: 200, contentType: 'text/html; charset=utf-8', body: `<!doctype html><html><body style="margin:0">
+        <div data-testid="host-bar" style="position:fixed;z-index:10;top:${top}px;left:8px;right:8px;height:${height}px;background:#222">Barra do site</div>
+        <iframe title="Piloto" referrerpolicy="no-referrer" src="/tasks" style="position:fixed;inset:0;border:0;width:100%;height:100%"></iframe>
+      </body></html>`,
+    }));
+    await page.goto('http://127.0.0.1:3400/__size-host');
+    const pilot = page.frameLocator('iframe[title="Piloto"]');
+    const brand = pilot.getByRole('link', { name: 'Fokus Law, início' });
+    await expect(brand).toBeVisible();
+    await expect(pilot.locator('.law-app-shell')).toHaveAttribute('data-legacy-host', 'true');
+    const bar = await page.getByTestId('host-bar').boundingBox();
+    const brandBox = await brand.boundingBox();
+    expect(brandBox!.y).toBeGreaterThanOrEqual(bar!.y + bar!.height);
+    await brand.click();
+    await expect(pilot.getByRole('heading', { name: 'Gestão de Expedições' })).toBeVisible();
+
+    await page.goto('/tasks');
+    await expect(page.locator('.law-app-shell')).toHaveAttribute('data-legacy-host', 'false');
+    const standaloneBar = await page.locator('.app-topbar').boundingBox();
+    expect(standaloneBar!.y).toBe(0);
   });
 }

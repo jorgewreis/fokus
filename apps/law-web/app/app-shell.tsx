@@ -200,12 +200,21 @@ type FrameProps = { pathname: string; unit: string | null; user?: ReactNode; per
 function Frame({ pathname, unit, user, permissions = [], children }: FrameProps) {
   const whiteSurface = pathname.startsWith('/settings/permissions');
   const mobileMenu = useRef<HTMLDialogElement>(null);
+  const shell = useRef<HTMLDivElement>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  useEffect(() => {
+    // Referrer is used only to adjust layout, never to grant access. When a host suppresses
+    // referrer, reserve room conservatively; other identifiable iframe hosts are unaffected.
+    let origin = '';
+    try { origin = new URL(document.referrer).origin; } catch { /* no referrer */ }
+    const legacyHost = window.self !== window.top && (!origin || origin === 'https://dev.ios1vcrime.com.br');
+    if (shell.current) shell.current.dataset.legacyHost = String(legacyHost);
+  }, []);
   return (
-    <div className={`law-app-shell${whiteSurface ? ' law-app-shell--white' : ''}`}>
+    <div ref={shell} className={`law-app-shell${whiteSurface ? ' law-app-shell--white' : ''}`}>
       <a className="skip-link" href="#main-content">Pular para o conteúdo</a>
       <header className="app-topbar">
-        <button type="button" className="app-menu-button" aria-label="Abrir menu de navegação" aria-haspopup="dialog" aria-controls="mobile-navigation" aria-expanded={menuOpen} onClick={() => { mobileMenu.current?.showModal(); setMenuOpen(true); }}>Menu</button>
+        <button type="button" className="app-menu-button" aria-label="Abrir menu de navegação" aria-haspopup="dialog" aria-controls="mobile-navigation" aria-expanded={menuOpen} onClick={() => { if (!mobileMenu.current) return; mobileMenu.current.dataset.embedded = shell.current?.dataset.legacyHost ?? 'false'; mobileMenu.current.showModal(); setMenuOpen(true); }}>Menu</button>
         <Link className="brand-lockup" href="/" aria-label="Fokus Law, início">
           <span className="brand-lockup__symbol" aria-hidden="true">F</span>
           <span><strong>fokus</strong><small>LAW</small></span>
