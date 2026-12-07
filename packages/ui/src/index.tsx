@@ -49,7 +49,7 @@ const confidentialityNames = ['Público', 'Reservado', 'Restrito', 'Sigiloso', '
 /** `compact` shows only the padlock, named for screen readers and on hover. */
 export function ConfidentialityBadge({ level, compact }: { level: 0 | 1 | 2 | 3 | 4 | 5; compact?: boolean }) {
   if (compact) {
-    const label = `Processo sigiloso, grau ${level}: ${confidentialityNames[level]}`;
+    const label = 'Processo sigiloso';
     return (
       <span className="confidentiality-lock" role="img" aria-label={label} title={label}>
         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
