@@ -34,7 +34,13 @@ export function CourtConsultationsBlock({ cnj }: { cnj: string }) {
     }
   }, [path]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    let live = true;
+    lawGet<LawCourtConsultationList>(path)
+      .then((list) => { if (live) setView({ status: 'ready', list }); })
+      .catch(() => { if (live) setView({ status: 'failed' }); });
+    return () => { live = false; };
+  }, [path]);
 
   // After a request the answer takes a worker cycle: look again a few times, then stop.
   useEffect(() => {
