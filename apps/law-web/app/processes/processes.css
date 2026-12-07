@@ -51,3 +51,7 @@
 .processes-detail .panel-consultations .panel-entries > li { display: flex; justify-content: space-between; gap: 8px; margin: 0; padding: 0; border: 0; }
 .processes-table .processes-row { white-space: nowrap; }
 .processes-table td { vertical-align: top; }
+.processes-table .processes-new { margin-left: 6px; vertical-align: middle; }
+.processes-table td:first-child { white-space: nowrap; }
+.processes-table .processes-tag { white-space: nowrap; }
+.processes-table td:has(> .processes-tag) { white-space: nowrap; }

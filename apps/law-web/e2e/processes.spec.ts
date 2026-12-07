@@ -25,8 +25,11 @@ test('lists the processes with news, secrecy and the display menu', async ({ pag
   await page.goto('/processes');
   const table = page.getByRole('table');
   await expect(table.getByRole('button', { name: cnj })).toBeVisible();
-  await expect(table).toContainText('06/12/2026 · DataJud');
-  await expect(table.locator('tbody').getByText('Novidade', { exact: true })).toBeVisible();
+  await expect(table).toContainText('06/12/2026');
+  await expect(table).not.toContainText('DataJud');
+  await expect(table.getByRole('columnheader', { name: 'Novidade' })).toHaveCount(0);
+  await expect(table.getByRole('row').nth(1).getByRole('img', { name: 'Novidade' })).toBeVisible();
+  await expect(table.getByRole('row').nth(2).getByRole('img', { name: 'Novidade' })).toHaveCount(0);
   await expect(table).toContainText('Sigilo médio');
   await expect(table).toContainText('Público');
   await shot(page, 'lista');
@@ -111,7 +114,7 @@ test('shows the latest DataJud movement as the situation and lets the unit regis
   await page.goto('/processes');
   const rows = page.locator('tbody tr');
   await expect(rows.nth(0)).toContainText('02/12/2026 · Conclusão sintética');
-  await expect(rows.nth(0).locator('.panel-source-tag')).toHaveText('DataJud');
+  await expect(rows.nth(0).locator('.panel-source-tag')).toHaveCount(0);
 
   await page.getByRole('button', { name: cnj }).click();
   const detail = page.getByRole('dialog', { name: 'Detalhe do processo' });
