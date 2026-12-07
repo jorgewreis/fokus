@@ -1,25 +1,25 @@
 .central-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 .central-heading h1 { margin: 0; }
-.central-heading p { margin: 4px 0 0; color: var(--fs-color-text-subtle, #5e6470); }
+.central-heading p { margin: 4px 0 0; color: var(--law-ink-soft); }
 
 .central-toolbar { display: flex; justify-content: flex-end; align-items: center; gap: 12px; margin: 12px 0; flex-wrap: wrap; }
-.central-problem { margin: 0; color: var(--fs-color-text-danger, #b42318); font-size: 13px; flex: 1; }
+.central-problem { margin: 0; color: var(--law-red); font-size: 13px; flex: 1; }
 
 .central-display { position: relative; }
 .central-display__trigger {
   font: inherit; font-size: 13px; padding: 4px 10px; border-radius: 6px;
-  border: 1px solid var(--fs-color-border, #d7dae0); background: var(--fs-color-surface, #fff); color: inherit; cursor: pointer;
+  border: 1px solid var(--law-border); background: var(--law-surface); color: inherit; cursor: pointer;
 }
-.central-display__trigger[aria-expanded='true'] { background: var(--fs-color-surface-sunken, #f1f2f4); }
+.central-display__trigger[aria-expanded='true'] { background: var(--law-canvas-deep); }
 .central-display__panel {
   position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; min-width: 240px; padding: 8px;
-  display: grid; gap: 8px; border-radius: 8px; background: var(--fs-color-surface, #fff);
-  border: 1px solid var(--fs-color-border, #d7dae0); box-shadow: 0 8px 24px rgba(20, 24, 31, 0.14);
+  display: grid; gap: 8px; border-radius: 6px; background: var(--law-surface);
+  border: 1px solid var(--law-border); box-shadow: 0 8px 24px #32244a1f;
 }
 .central-display__group { border: 0; margin: 0; padding: 0; display: grid; gap: 4px; }
-.central-display__group legend { font-size: 12px; color: var(--fs-color-text-subtle, #5e6470); padding: 0 0 4px; }
+.central-display__group legend { font-size: 12px; color: var(--law-ink-soft); padding: 0 0 4px; }
 .central-display__option { display: flex; align-items: center; gap: 8px; font-size: 13px; padding: 4px 4px; border-radius: 4px; }
-.central-display__option:hover { background: var(--fs-color-surface-sunken, #f1f2f4); }
+.central-display__option:hover { background: var(--law-canvas-deep); }
 .central-display__reset {
   font: inherit; font-size: 13px; justify-self: start; padding: 4px 8px; border-radius: 6px; cursor: pointer;
   border: 0; background: transparent; color: inherit; text-decoration: underline;
@@ -31,20 +31,20 @@
 
 .central-widget {
   height: 100%; display: flex; flex-direction: column; overflow: hidden; box-sizing: border-box;
-  border-radius: 8px; border: 1px solid var(--fs-color-border, #d7dae0); background: var(--fs-color-surface, #fff);
+  border-radius: 6px; border: 1px solid var(--law-border); background: var(--law-surface);
 }
 .central-widget__handle {
-  padding: 8px 12px; border-bottom: 1px solid var(--fs-color-border, #e6e8ec); cursor: grab; user-select: none;
+  padding: 8px 12px; border-bottom: 1px solid var(--law-border); cursor: grab; user-select: none;
 }
 .central-widget__handle h2 { margin: 0; font-size: 13px; font-weight: 600; }
 .central-widget__body { padding: 10px 12px; font-size: 13px; overflow: auto; flex: 1; display: grid; gap: 8px; align-content: start; }
-.central-note { margin: 0; color: var(--fs-color-text-subtle, #5e6470); }
+.central-note { margin: 0; color: var(--law-ink-soft); }
 .central-figure { margin: 0; }
 .central-link { color: inherit; text-decoration: underline; justify-self: start; }
 
 .central-counts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin: 0; }
-.central-count { border-radius: 6px; padding: 6px 8px; background: var(--fs-color-surface-sunken, #f5f6f8); }
-.central-count dt { font-size: 11px; color: var(--fs-color-text-subtle, #5e6470); }
+.central-count { border-radius: 6px; padding: 6px 8px; background: var(--law-canvas-deep); }
+.central-count dt { font-size: 11px; color: var(--law-ink-soft); }
 .central-count dd { margin: 0; font-size: 18px; font-weight: 600; }
 
 @media (prefers-reduced-motion: reduce) {
