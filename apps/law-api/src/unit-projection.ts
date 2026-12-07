@@ -87,10 +87,11 @@ export function registerUnitProjectionRoutes(app: FastifyInstance, pool: Pool, o
         [parsed.issuer, parsed.subject, parsed.organizationId, parsed.unitId]);
       }
 
+      // A auditoria exige que o ator tenha lotação na unidade (chave estrangeira); o ator é o próprio servidor projetado, já gravado acima.
       await connection.execute(`INSERT INTO law_audit_events
         (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
         VALUES (?, ?, ?, ?, ?, 'authorization.unit.projected', 'law_user_unit_role', ?, ?)`,
-      [randomUUID(), parsed.organizationId, parsed.unitId, parsed.issuer, 'cloud-projection', parsed.subject,
+      [randomUUID(), parsed.organizationId, parsed.unitId, parsed.issuer, parsed.subject, parsed.subject,
         JSON.stringify({ source: 'cloud_membership_acceptance', role: parsed.roleCode })]);
 
       await connection.commit();
