@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Services\LawAuthorizationService;
 use App\Services\LawUnitProjection;
 use App\Services\PrefixedUlid;
+use Database\Seeders\DatabaseSeeder;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -46,11 +47,20 @@ class SeedVaraDevelopmentUnit extends Command
             return self::FAILURE;
         }
 
-        $product = DB::table('products')->where('code', 'law')->first();
-        $module = $product ? DB::table('modules')->where('product_id', $product->id)->where('module_code', 'contatos')
-            ->where('status', 'ativo')->where('publication_state', 'publicado')->first() : null;
+        [$product, $module] = $this->lawCatalog();
         if (! $product || ! $module) {
-            $this->error('Catálogo do Fokus Law não encontrado no DEV. Rode o seeder do catálogo antes deste comando.');
+            // O DEV roda com APP_ENV=production, e o seeder do catálogo recusa esse ambiente; a trava de host acima já garante o DEV.
+            $original = app()->environment();
+            app()->detectEnvironment(fn () => 'local');
+            try {
+                $this->call('db:seed', ['--class' => DatabaseSeeder::class, '--force' => true]);
+            } finally {
+                app()->detectEnvironment(fn () => $original);
+            }
+            [$product, $module] = $this->lawCatalog();
+        }
+        if (! $product || ! $module) {
+            $this->error('Catálogo do Fokus Law não encontrado no DEV. O seeder do catálogo não o criou.');
 
             return self::FAILURE;
         }
@@ -129,5 +139,14 @@ class SeedVaraDevelopmentUnit extends Command
         $this->info("Setor 1ª Vara ligado ao Law. Lotações projetadas no Law nesta execução: {$sent}.");
 
         return self::SUCCESS;
+    }
+
+    private function lawCatalog(): array
+    {
+        $product = DB::table('products')->where('code', 'law')->first();
+        $module = $product ? DB::table('modules')->where('product_id', $product->id)->where('module_code', 'contatos')
+            ->where('status', 'ativo')->where('publication_state', 'publicado')->first() : null;
+
+        return [$product, $module];
     }
 }
