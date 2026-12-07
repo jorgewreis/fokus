@@ -10,11 +10,11 @@ import { useLawSession } from '../session-context';
 import { CourtConsultationsBlock } from '../tasks/court-consultations';
 import { DefendantsBlock } from './defendants-block';
 import { SituationBlock } from './situation-block';
-import { plainDate, secrecyLabel, shortDate, sourceNames } from './labels';
+import { plainDate, secrecyLabel, shortDate } from './labels';
 
-type Column = 'className' | 'situation' | 'lastConsulted' | 'news' | 'secrecy';
+type Column = 'className' | 'situation' | 'lastConsulted' | 'secrecy';
 const columnNames: Record<Column, string> = {
-  className: 'Classe', situation: 'Situação', lastConsulted: 'Última consulta', news: 'Novidade', secrecy: 'Sigilo',
+  className: 'Classe', situation: 'Situação', lastConsulted: 'Última consulta', secrecy: 'Sigilo',
 };
 const allColumns = Object.keys(columnNames) as Column[];
 
@@ -37,6 +37,17 @@ export function ProcessesWorkspace() {
         </section>
       )}
     </PageShell>
+  );
+}
+
+/** Selo "new" ao lado do número: há novidade nas consultas externas ainda não vista. */
+function NewMark() {
+  return (
+    <svg className="processes-new" role="img" aria-label="Novidade" width="28" height="16" viewBox="0 0 28 16">
+      <title>Novidade nas consultas externas</title>
+      <rect x="0.5" y="0.5" width="27" height="15" rx="4" fill="#e7ebc9" stroke="#b7be7e" />
+      <text x="14" y="11.5" textAnchor="middle" fontSize="9" fontWeight="700" fontFamily="inherit" fill="#4f5a1c">NEW</text>
+    </svg>
   );
 }
 
@@ -102,20 +113,17 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
               {show('className') && <th>Classe</th>}
               {show('situation') && <th>Situação</th>}
               {show('lastConsulted') && <th>Última consulta</th>}
-              {show('news') && <th>Novidade</th>}
               {show('secrecy') && <th>Sigilo</th>}
             </tr></thead>
             <tbody>
               {view.items.map((item) => (
                 <tr key={item.id} className={open?.id === item.id ? 'is-open' : undefined}>
-                  <td><button type="button" className="processes-row" onClick={() => setOpen(item)}>{item.cnj}</button></td>
+                  <td><button type="button" className="processes-row" onClick={() => setOpen(item)}>{item.cnj}</button>{item.hasNews && <NewMark />}</td>
                   {show('className') && <td>{item.className ?? '—'}</td>}
                   {show('situation') && <td>{item.situation
-                    ? <>{item.situation.date ? `${plainDate(item.situation.date)} · ` : ''}{item.situation.text}{' '}
-                      <span className="panel-source-tag">{item.situation.origin === 'datajud' ? sourceNames.datajud : 'Unidade'}</span></> : '—'}</td>}
+                    ? <>{item.situation.date ? `${plainDate(item.situation.date)} · ` : ''}{item.situation.text}</> : '—'}</td>}
                   {show('lastConsulted') && <td>{item.lastConsultedAt && item.lastConsultedSource
-                    ? `${shortDate(item.lastConsultedAt)} · ${sourceNames[item.lastConsultedSource]}` : '—'}</td>}
-                  {show('news') && <td>{item.hasNews ? <span className="processes-tag processes-tag--news">Novidade</span> : '—'}</td>}
+                    ? shortDate(item.lastConsultedAt) : '—'}</td>}
                   {show('secrecy') && <td><span className={`processes-tag${item.confidentialityLevel > 0 ? ' processes-tag--secret' : ''}`}>
                     {secrecyLabel(item.confidentialityLevel)}</span></td>}
                 </tr>
