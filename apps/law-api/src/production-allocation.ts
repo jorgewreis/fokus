@@ -3,7 +3,7 @@ import { randomInt } from 'node:crypto';
 /**
  * Input must already be filtered by unit, active status, distribution eligibility and process access.
  * The caller supplies consistent fixed-point production units and an elapsed interval for every
- * eligible candidate; null means the candidate has never received a task by draw.
+ * eligible candidate; null means no draw assignment has been recorded since the rollout.
  */
 export type ProductionAllocationCandidate = Readonly<{
   subject: string;
