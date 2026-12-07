@@ -34,6 +34,8 @@ const TIME_ZONE = 'America/Bahia';
 const DAY_MS = 24 * 60 * 60 * 1000;
 const TASK_VIEW = 'tasks';
 const CENTRAL_VIEW = 'central';
+type AssignmentCandidatePurpose = 'manual' | 'creation_rule';
+export type AssignmentCandidate = { subject: string; displayName: string | null; role: LawRole };
 
 export class ListingWorkspaceNotFoundError extends Error {}
 export class InvalidViewPreferencesError extends Error {}
@@ -127,6 +129,29 @@ export class WorkListingService {
       WHERE a.organization_id = ? AND a.unit_id = ? AND a.status = 'active'
       ORDER BY a.display_name IS NULL, a.display_name, a.subject`,
     [session.tenant.organizationId, session.tenant.unitId]);
+    return rows.map(({ subject, displayName, role }) => ({ subject, displayName, role }));
+  }
+
+  /** Advisory selector data only; writes must independently authorize and revalidate the chosen person. */
+  async listAssignmentCandidates(session: LawSession, spaceId: string, purpose: AssignmentCandidatePurpose): Promise<AssignmentCandidate[]> {
+    if (purpose !== 'manual' && purpose !== 'creation_rule') throw new TypeError('Invalid assignment candidate purpose.');
+    await this.requireWorkspace(session, spaceId);
+    const [rows] = await this.pool.execute<Array<RowDataPacket & AssignmentCandidate>>(`SELECT a.subject,
+      a.display_name AS displayName, r.role_code AS role
+      FROM law_user_unit_assignments AS a
+      JOIN law_user_unit_roles AS r ON r.issuer = a.issuer AND r.subject = a.subject
+        AND r.organization_id = a.organization_id AND r.unit_id = a.unit_id AND r.status = 'active'
+      WHERE a.organization_id = ? AND a.unit_id = ? AND a.status = 'active'
+        AND (? = 'manual' OR a.issuer = ?)
+        AND NOT EXISTS (
+          SELECT 1 FROM law_user_unit_roles AS other_role
+          JOIN law_user_unit_assignments AS other_assignment ON other_assignment.issuer = other_role.issuer AND other_assignment.subject = other_role.subject
+            AND other_assignment.organization_id = other_role.organization_id AND other_assignment.unit_id = other_role.unit_id
+          WHERE other_role.organization_id = a.organization_id AND other_role.unit_id = a.unit_id AND other_role.subject = a.subject
+            AND other_role.issuer <> a.issuer AND other_role.status = 'active' AND (? = 'manual' OR other_assignment.status = 'active')
+        )
+      ORDER BY a.display_name IS NULL, a.display_name, a.subject`,
+    [session.tenant.organizationId, session.tenant.unitId, purpose, session.issuer, purpose]);
     return rows.map(({ subject, displayName, role }) => ({ subject, displayName, role }));
   }
 
@@ -551,6 +576,17 @@ export function registerWorkListingRoutes(app: FastifyInstance, pool: Pool, serv
     try { return reply.send(await service.listMembers(access.session, request.params.spaceId)); }
     catch (error) { return notFound(error, reply); }
   });
+
+  app.get<{ Params: { spaceId: string }; Querystring: { purpose: AssignmentCandidatePurpose } }>(
+    '/workspaces/:spaceId/assignment-candidates', {
+      schema: { params: spaceParams, querystring: { type: 'object', additionalProperties: false, required: ['purpose'],
+        properties: { purpose: { type: 'string', enum: ['manual', 'creation_rule'] } } } },
+    }, async (request, reply) => {
+      const access = await authorize(request, reply, 'work.assign');
+      if (!access) return reply;
+      try { return reply.send(await service.listAssignmentCandidates(access.session, request.params.spaceId, request.query.purpose)); }
+      catch (error) { return notFound(error, reply); }
+    });
 
   app.get('/me/view-preferences/tasks', async (request, reply) => {
     const access = await authorize(request, reply, 'work.read');

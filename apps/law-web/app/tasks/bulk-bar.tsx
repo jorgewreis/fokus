@@ -1,8 +1,10 @@
 'use client';
 
+import type { AssignmentCandidate } from './assignment-candidate';
+
 import Button from '@atlaskit/button/default/button';
 import Checkbox from '@atlaskit/checkbox';
-import type { LawAllocationMode, LawTaskListRow, LawUnitMember } from '@fokus/contracts';
+import type { LawAllocationMode, LawTaskListRow } from '@fokus/contracts';
 import { useState } from 'react';
 import { LawApiError, lawSend } from '../../lib/law-api';
 import { personName, plural } from './format';
@@ -41,8 +43,9 @@ async function applyEach(rows: readonly LawTaskListRow[], send: (row: LawTaskLis
 export type BulkBarProps = {
   spaceId: string;
   rows: readonly LawTaskListRow[];
-  /** Null when the user cannot assign. */
-  members: readonly LawUnitMember[] | null;
+  /** Null while candidates are unavailable or assignment is not allowed. */
+  members: readonly AssignmentCandidate[] | null;
+  canAssign: boolean;
   canMove: boolean;
   canConfirm: boolean;
   requiresConfirmation: boolean;
@@ -56,7 +59,7 @@ export type BulkBarProps = {
 };
 
 export function BulkBar({
-  spaceId, rows, members, canMove, canConfirm, requiresConfirmation, running, refreshing, onRunningChange, onFinished, onClear,
+  spaceId, rows, members, canAssign, canMove, canConfirm, requiresConfirmation, running, refreshing, onRunningChange, onFinished, onClear,
 }: BulkBarProps) {
   const [assignee, setAssignee] = useState('');
   const [stage, setStage] = useState('');
@@ -110,13 +113,13 @@ export function BulkBar({
             {members.map((member) => <option key={member.subject} value={member.subject}>{personName(member)}</option>)}
           </select>
           {canConfirm && <Checkbox label="Confirmar atribuição" isChecked={confirm} onChange={() => setConfirm((value) => !value)} isDisabled={busy} />}
-          <Button onClick={assign} isDisabled={busy || !assignee}>Atribuir responsável</Button>
+          <Button onClick={assign} isDisabled={busy || !assignee || !members.some((member) => member.subject === assignee)}>Atribuir responsável</Button>
         </div>
       )}
-      {members && canConfirm && awaiting.length > 0 && (
+      {canAssign && canConfirm && awaiting.length > 0 && (
         <Button onClick={confirmPending} isDisabled={busy}>Confirmar indicação ({awaiting.length})</Button>
       )}
-      {members && undecided.length > 0 && (
+      {canAssign && undecided.length > 0 && (
         <div className="task-bulk__action">
           <Button onClick={() => allocate('lottery')} isDisabled={busy}>Sortear ({undecided.length})</Button>
           <Button onClick={() => allocate('rule')} isDisabled={busy}>Indicar pela regra ({undecided.length})</Button>

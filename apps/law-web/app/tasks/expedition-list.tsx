@@ -1,5 +1,7 @@
 'use client';
 
+import type { AssignmentCandidate } from './assignment-candidate';
+
 import Button from '@atlaskit/button/default/button';
 import Checkbox from '@atlaskit/checkbox';
 import {
@@ -8,7 +10,6 @@ import {
   type LawExpeditionList,
   type LawExpeditionListRow,
   type LawTaskListPreferences,
-  type LawUnitMember,
 } from '@fokus/contracts';
 import { columnVisibilityFeature, createColumnHelper, tableFeatures, useTable } from '@tanstack/react-table';
 import { ConfidentialityBadge, EmptyState, WorkStatusBadge } from '@fokus/ui';
@@ -129,7 +130,7 @@ export type ExpeditionListProps = {
   density: LawTaskListPreferences['density'];
   canChange: boolean;
   canCancel: boolean;
-  adding?: { members: readonly LawUnitMember[] | null };
+  adding?: { members: readonly AssignmentCandidate[] | null };
 };
 
 export function ExpeditionList({ spaceId, stages, density, canChange, canCancel, adding }: ExpeditionListProps) {
