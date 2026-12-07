@@ -31,7 +31,7 @@ test('shows source, date and news, and marks them as seen without touching the t
   const block = await openTask(page);
 
   await expect(block).toContainText('DataJud');
-  await expect(block).toContainText(/consultado em 06\/12\/2026.{1,3}12:00/);
+  await expect(block).toContainText(/[Cc]onsultado em 06\/12\/2026.{1,3}12:00/);
   await expect(block.getByText('Novidade')).toBeVisible();
   await expect(block).toContainText('02/12/2026 · Conclusão sintética');
   await expect(block).not.toContainText('Resultado da fonte na data indicada');
@@ -40,6 +40,21 @@ test('shows source, date and news, and marks them as seen without touching the t
   await block.getByRole('button', { name: 'Marcar como visto' }).click();
   await expect.poll(() => calls.some((call) => call.key === `POST ${consultationsPath}/seen`)).toBe(true);
   expect(calls.filter((call) => call.key.startsWith('PATCH') || call.key.startsWith('PUT'))).toHaveLength(0);
+});
+
+test('merges the entries of both sources in one list with the origin as a tag', async ({ page }) => {
+  await mockApi(page, withConsultations({ available: true, consultations: [
+    { source: 'datajud', status: 'done', consultedAt: '2026-12-06T15:00:00.000Z', news: false, notice: 'x',
+      entries: [{ date: '2026-12-02', title: 'Conclusão sintética' }] },
+    { source: 'djen', status: 'done', consultedAt: '2026-12-07T15:00:00.000Z', news: false, notice: 'x',
+      entries: [{ date: '2026-12-05', title: 'Publicação sintética' }] },
+  ] }));
+  const block = await openTask(page);
+  const items = block.locator('.panel-entries > li');
+  await expect(items).toHaveCount(2);
+  await expect(items.nth(0)).toContainText('05/12/2026 · Publicação sintética');
+  await expect(items.nth(0).locator('.panel-source-tag')).toHaveText('DJEN');
+  await expect(items.nth(1).locator('.panel-source-tag')).toHaveText('DataJud');
 });
 
 test('never presents an empty answer as the absence of movements or publications', async ({ page }) => {
