@@ -3,6 +3,7 @@ import type { Pool, PoolConnection, ResultSetHeader, RowDataPacket } from 'mysql
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { LawSession } from '@fokus/auth';
 import { createCpfIdentityHash, isValidCpf } from '@fokus/auth';
+import { lockOrganizationUnit } from './production-policy-lock.js';
 
 export const LAW_ROLES = ['administrator', 'judge', 'lead', 'server'] as const;
 export type LawRole = typeof LAW_ROLES[number];
@@ -383,6 +384,7 @@ export class AuthorizationService {
     try {
       await this.withAudit(session, 'authorization.profile.created', 'role_profile', profileCode,
         { baseRole: input.baseRole, permissionCount: input.permissions.length, permissions: [...input.permissions].sort() }, async (connection) => {
+          await this.requireProfileManagerLocked(session, connection);
           const [duplicate] = await connection.execute<RowDataPacket[]>(`SELECT profile_code FROM law_unit_role_profiles
             WHERE organization_id = ? AND unit_id = ? AND LOWER(display_name) = LOWER(?) LIMIT 1`,
           [session.tenant.organizationId, session.tenant.unitId, displayName]);
@@ -405,18 +407,20 @@ export class AuthorizationService {
   async updateRoleProfile(session: LawSession, profileCode: string, permissions: readonly LawPermission[]): Promise<void> {
     await this.requireProfileManager(session);
     const isBuiltIn = LAW_ROLES.includes(profileCode as LawRole);
-    const [rows] = await this.pool.execute<Array<RowDataPacket & { baseRole: LawRole; displayName: string }>>(
-      `SELECT base_role AS baseRole, display_name AS displayName FROM law_unit_role_profiles
-       WHERE organization_id = ? AND unit_id = ? AND profile_code = ? AND status = 'active' LIMIT 1`,
-      [session.tenant.organizationId, session.tenant.unitId, profileCode]);
-    const existing = rows[0];
-    if (!existing && !isBuiltIn) throw new RoleProfileNotFoundError();
-    const baseRole = existing?.baseRole ?? profileCode as LawRole;
-    if (!this.validProfilePermissions(baseRole, permissions)) throw new InvalidRoleProfileError();
-    const displayName = existing?.displayName ?? roleDisplayNames[baseRole];
-    const change: Record<string, unknown> = { baseRole, permissionCount: permissions.length, permissions: [...permissions].sort() };
+    const change: Record<string, unknown> = { permissionCount: permissions.length, permissions: [...permissions].sort() };
     await this.withAudit(session, 'authorization.profile.permissions.updated', 'role_profile', profileCode,
       change, async (connection) => {
+        await this.requireProfileManagerLocked(session, connection);
+        const [rows] = await connection.execute<Array<RowDataPacket & { baseRole: LawRole; displayName: string }>>(
+          `SELECT base_role AS baseRole, display_name AS displayName FROM law_unit_role_profiles
+           WHERE organization_id = ? AND unit_id = ? AND profile_code = ? AND status = 'active' LIMIT 1 FOR UPDATE`,
+          [session.tenant.organizationId, session.tenant.unitId, profileCode]);
+        const existing = rows[0];
+        if (!existing && !isBuiltIn) throw new RoleProfileNotFoundError();
+        const baseRole = existing?.baseRole ?? profileCode as LawRole;
+        if (!this.validProfilePermissions(baseRole, permissions)) throw new InvalidRoleProfileError();
+        const displayName = existing?.displayName ?? roleDisplayNames[baseRole];
+        change.baseRole = baseRole;
         change.previousPermissions = await this.readProfilePermissions(connection, session, profileCode, baseRole);
         await connection.execute(`INSERT INTO law_unit_role_profiles
           (organization_id, unit_id, profile_code, display_name, base_role, created_by_issuer, created_by_subject)
@@ -430,15 +434,17 @@ export class AuthorizationService {
   async assignMemberProfile(session: LawSession, subject: string, profileCode: string): Promise<void> {
     await this.requireProfileManager(session);
     const baseRole = LAW_ROLES.includes(profileCode as LawRole) ? profileCode as LawRole : null;
-    const [profiles] = await this.pool.execute<Array<RowDataPacket & { baseRole: LawRole }>>(
-      `SELECT base_role AS baseRole FROM law_unit_role_profiles WHERE organization_id = ? AND unit_id = ?
-       AND profile_code = ? AND status = 'active' LIMIT 1`, [session.tenant.organizationId, session.tenant.unitId, profileCode]);
-    const targetRole = profiles[0]?.baseRole ?? baseRole;
-    if (!targetRole) throw new RoleProfileNotFoundError();
-    const normalizedProfileCode = profileCode === targetRole ? null : profileCode;
-    const change: Record<string, unknown> = { profileCode, baseRole: targetRole };
+    const change: Record<string, unknown> = { profileCode };
     await this.withAudit(session, 'authorization.member.profile.changed', 'law_user_unit_role', subject,
       change, async (connection) => {
+        await this.requireProfileManagerLocked(session, connection);
+        const [profiles] = await connection.execute<Array<RowDataPacket & { baseRole: LawRole }>>(
+          `SELECT base_role AS baseRole FROM law_unit_role_profiles WHERE organization_id = ? AND unit_id = ?
+           AND profile_code = ? AND status = 'active' LIMIT 1 FOR UPDATE`, [session.tenant.organizationId, session.tenant.unitId, profileCode]);
+        const targetRole = profiles[0]?.baseRole ?? baseRole;
+        if (!targetRole) throw new RoleProfileNotFoundError();
+        const normalizedProfileCode = profileCode === targetRole ? null : profileCode;
+        change.baseRole = targetRole;
         const [members] = await connection.execute<Array<RowDataPacket & { roleCode: LawRole; status: string; profileCode: string | null }>>(
           `SELECT role_code AS roleCode, status, profile_code AS profileCode FROM law_user_unit_roles WHERE issuer = ? AND subject = ?
            AND organization_id = ? AND unit_id = ? LIMIT 1 FOR UPDATE`,
@@ -463,6 +469,7 @@ export class AuthorizationService {
     const change: Record<string, unknown> = { status };
     await this.withAudit(session, status === 'active' ? 'authorization.member.activated' : 'authorization.member.suspended',
       'law_user_unit_role', subject, change, async (connection) => {
+        await this.requireProfileManagerLocked(session, connection);
         const [members] = await connection.execute<Array<RowDataPacket & { roleCode: LawRole; status: string }>>(
           `SELECT role_code AS roleCode, status FROM law_user_unit_roles WHERE issuer = ? AND subject = ?
            AND organization_id = ? AND unit_id = ? LIMIT 1 FOR UPDATE`,
@@ -480,8 +487,25 @@ export class AuthorizationService {
       });
   }
 
-  private async requireProfileManager(session: LawSession): Promise<AuthorizationSnapshot> {
-    const snapshot = await this.resolve(session);
+  private async requireProfileManagerLocked(session: LawSession, connection: PoolConnection): Promise<void> {
+    if (!await lockOrganizationUnit(connection, session.tenant.organizationId, session.tenant.unitId)) throw new AuthorizationDeniedError();
+    const [activeScope] = await connection.execute<RowDataPacket[]>(`SELECT 1 FROM law_organizations o
+      JOIN law_units u ON u.organization_id = o.organization_id
+      WHERE o.organization_id = ? AND u.unit_id = ? AND o.status = 'active' AND u.status = 'active' LIMIT 1`,
+    [session.tenant.organizationId, session.tenant.unitId]);
+    if (activeScope.length !== 1) throw new AuthorizationDeniedError();
+    const [members] = await connection.execute<RowDataPacket[]>(`SELECT 1 FROM law_user_unit_assignments a
+      JOIN law_user_unit_roles r ON r.issuer = a.issuer AND r.subject = a.subject
+        AND r.organization_id = a.organization_id AND r.unit_id = a.unit_id
+      WHERE a.issuer = ? AND a.subject = ? AND a.organization_id = ? AND a.unit_id = ?
+        AND a.status = 'active' AND r.status = 'active' LIMIT 1 FOR UPDATE`,
+    [session.issuer, session.subject, session.tenant.organizationId, session.tenant.unitId]);
+    if (members.length !== 1) throw new AuthorizationDeniedError();
+    await this.requireProfileManager(session, connection);
+  }
+
+  private async requireProfileManager(session: LawSession, database: Pool | PoolConnection = this.pool): Promise<AuthorizationSnapshot> {
+    const snapshot = await this.resolve(session, database);
     if (!snapshot || snapshot.role !== 'administrator' || !hasLawPermission(snapshot, 'profiles.manage')) {
       throw new AuthorizationDeniedError();
     }

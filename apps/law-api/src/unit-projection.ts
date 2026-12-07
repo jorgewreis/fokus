@@ -1,6 +1,7 @@
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import type { Pool, RowDataPacket } from 'mysql2/promise';
 import type { FastifyInstance } from 'fastify';
+import { lockOrganizationUnit } from './production-policy-lock.js';
 
 /** Papéis do Law aceitos na projeção. A correspondência com os perfis do Cloud fica no próprio Cloud. */
 export const PROJECTED_LAW_ROLES = ['administrator', 'lead', 'server'] as const;
@@ -66,6 +67,10 @@ export function registerUnitProjectionRoutes(app: FastifyInstance, pool: Pool, o
     const connection = await pool.getConnection();
     try {
       await connection.beginTransaction();
+      if (!await lockOrganizationUnit(connection, parsed.organizationId, parsed.unitId)) {
+        await connection.rollback();
+        return reply.code(422).send({ error: 'unit_not_found' });
+      }
       const [units] = await connection.execute<RowDataPacket[]>(
         'SELECT 1 FROM law_units WHERE organization_id = ? AND unit_id = ? LIMIT 1', [parsed.organizationId, parsed.unitId]);
       if (!units.length) {
