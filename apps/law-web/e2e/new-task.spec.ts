@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { authorization, mockApi, signedIn, type Replies } from './support';
+import { authorization, mockApi, preferences, signedIn, type Replies } from './support';
 
 const cnj = '0000001-59.2026.8.05.0001';
 const withPermissions = (...extra: string[]): Replies => ({
@@ -96,3 +96,46 @@ test('review allows editing or cancelling without creating, and accepts zero day
   await expect(panel).toHaveCount(0);
   expect(calls.filter((call) => call.key === 'POST /workspaces/space/standalone-tasks')).toHaveLength(0);
 });
+
+
+for (const theme of ['light', 'dark'] as const) {
+  test(`review text is readable against its surface in ${theme} theme`, async ({ page }) => {
+    await mockApi(page, {
+      ...withPermissions(),
+      'GET /me/view-preferences/tasks': { status: 200, body: { ...preferences, theme } },
+    });
+    await page.goto('/tasks');
+    await expect(page.locator('html')).toHaveAttribute('data-law-theme', theme);
+    await page.getByRole('button', { name: 'Nova tarefa' }).click();
+    const panel = page.getByRole('dialog', { name: 'Nova tarefa avulsa' });
+    await panel.getByLabel('Número do processo (CNJ)').fill(cnj);
+    await panel.getByLabel('Título').fill('Conferir registro sintético');
+    await panel.getByLabel('Prazo de cumprimento (dias corridos)').fill('0');
+    await panel.getByRole('button', { name: 'Criar', exact: true }).click();
+    const review = panel.locator('.new-task-review');
+    await expect(review.getByRole('heading', { name: 'Conferir tarefa' })).toBeVisible();
+    const colors = await review.evaluate((element) => ({
+      background: getComputedStyle(element).backgroundColor,
+      text: Array.from(element.querySelectorAll('h3, p, dt, dd')).map((child) => ({
+        label: child.textContent, color: getComputedStyle(child).color,
+      })),
+    }));
+    // The surface is opaque, so text is measured against its actual computed background.
+    const luminance = (color: string) => {
+      const match = color.match(/^rgb\((\d+),\s*(\d+),\s*(\d+)\)$/);
+      expect(match, `Expected opaque RGB color: ${color}`).not.toBeNull();
+      const [red, green, blue] = match!.slice(1).map(Number).map((value) => {
+        const channel = value / 255;
+        return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+    };
+    const background = luminance(colors.background);
+    expect(colors.text.length).toBeGreaterThan(4);
+    for (const item of colors.text) {
+      const foreground = luminance(item.color);
+      const contrast = (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05);
+      expect(contrast, `${theme}: ${item.label} (${item.color} on ${colors.background})`).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+}
