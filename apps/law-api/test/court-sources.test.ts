@@ -36,7 +36,21 @@ describe('DJEN (dados sintéticos)', () => {
     ] }); };
     const entries = await djenSource({ endpoint: 'https://djen.test/api/v1/comunicacao', fetch }).consult(cnj, signal);
     expect(new URL(requested).searchParams.get('numeroProcesso')).toBe(cnj);
+    expect(new URL(requested).searchParams.get('itensPorPagina')).toBe('100');
     expect(entries).toEqual([{ date: '2026-12-01', title: 'Intimação (TJBA)' }, { date: null, title: 'Comunicação' }]);
+  });
+
+  it('aceita a data de disponibilização nas duas grafias do esquema publicado', async () => {
+    const fetch: CourtFetch = async () => json({ status: 'success', count: 1, items: [
+      { data_disponibilizacao: '2026-12-02', tipoComunicacao: 'Edital', siglaTribunal: 'TJBA' },
+    ] });
+    const entries = await djenSource({ endpoint: 'https://djen.test/api/v1/comunicacao', fetch }).consult(cnj, signal);
+    expect(entries).toEqual([{ date: '2026-12-02', title: 'Edital (TJBA)' }]);
+  });
+
+  it('trata limite de uso (429) como falha com nova tentativa', async () => {
+    const source = djenSource({ endpoint: 'https://djen.test', fetch: async () => json({}, 429) });
+    await expect(source.consult(cnj, signal)).rejects.toThrow('429');
   });
 
   it('falha quando a resposta não traz a lista de comunicações', async () => {

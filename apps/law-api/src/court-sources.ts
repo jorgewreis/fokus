@@ -54,7 +54,10 @@ export function datajudSource(options: DatajudOptions): CourtSource {
   };
 }
 
-/** DJEN (Comunica PJe): comunicações publicadas no Diário de Justiça Eletrônico Nacional. */
+/**
+ * DJEN (Comunica PJe, API pública do CNJ): comunicações publicadas no Diário de Justiça Eletrônico Nacional.
+ * A consulta `GET /api/v1/comunicacao` não exige autenticação; o uso abusivo é bloqueado (HTTP 429).
+ */
 export function djenSource(options: DjenOptions): CourtSource {
   const transport: CourtFetch = options.fetch ?? ((url, init) => fetch(url, init));
   return {
@@ -62,14 +65,20 @@ export function djenSource(options: DjenOptions): CourtSource {
     async consult(cnjDigits, signal) {
       const url = new URL(options.endpoint);
       url.searchParams.set('numeroProcesso', cnjDigits);
+      url.searchParams.set('itensPorPagina', '100');
       const response = await transport(url.toString(), { method: 'GET', headers: { Accept: 'application/json' }, signal });
       const body = await readJson(response) as { items?: unknown };
       if (!Array.isArray(body.items)) throw new Error('djen: resposta sem items');
-      return (body.items as Array<{ datadisponibilizacao?: unknown; tipoComunicacao?: unknown; siglaTribunal?: unknown }>)
+      // The published schema lists both spellings of the availability date; either may come filled.
+      return (body.items as Array<{ data_disponibilizacao?: unknown; datadisponibilizacao?: unknown;
+        tipoComunicacao?: unknown; siglaTribunal?: unknown }>)
         .map((item) => {
           const kind = text(item.tipoComunicacao) || 'Comunicação';
           const court = text(item.siglaTribunal);
-          return { date: isoDay(item.datadisponibilizacao), title: court ? `${kind} (${court})` : kind };
+          return {
+            date: isoDay(item.data_disponibilizacao) ?? isoDay(item.datadisponibilizacao),
+            title: court ? `${kind} (${court})` : kind,
+          };
         });
     },
   };
