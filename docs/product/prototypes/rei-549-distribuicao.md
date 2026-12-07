@@ -25,11 +25,12 @@ As telas possuem objetivos diferentes: a referência mostra o quadro de tarefas 
 ## Critérios funcionais da simulação
 
 - A amostra parte de pessoas fictícias; Daniela e Elisa começam desmarcadas e permitem exercitar o desempate por intervalo e o empate integral; para os valores iniciais Bruno é sugerido porque empata na produção com Carla e tem menos pendências.
+- A produção é contada a partir da implantação, com data inicial identificada; tarefas anteriores não recebem pontos estimados. A prévia não representa nem inventa a data real.
 - Participantes abaixo do limite são considerados; caso todos os selecionados estejam no limite ou acima, todos passam para comparação. O limite usado no exemplo é editável e não implica regra técnica já integrada.
-- A ordem é menor produção ponderada (complexidade + prioridade da tarefa + um ponto por prioridade processual), com prioridade da tarefa em cinco níveis de 0,2 a 1,0, menos pendências, maior intervalo desde último recebimento por sorteio, depois sorteio em empate integral. A prévia usa dados fixos de exemplo e não reproduz cálculos históricos reais.
+- A ordem é menor produção ponderada (pontuação própria individual da tarefa + complexidade + prioridade da tarefa + um ponto por prioridade processual), com prioridade da tarefa em cinco níveis de 0,2 a 1,0, menos pendências, maior intervalo desde último recebimento por sorteio, com preferência nesse critério para quem nunca recebeu por sorteio, depois sorteio em empate integral. Fábio começa desmarcado e permite demonstrar o critério de ausência de sorteio anterior. A prévia usa dados fixos de exemplo e não reproduz cálculos históricos reais.
 - Sem pessoas selecionadas mostra estado vazio; limite inválido mostra orientação e retorna foco ao campo.
 - Alterar o limite ou a seleção após uma sugestão invalida a prévia e exige nova simulação. A sugestão pode ser confirmada ou cancelada somente na prévia. Uma ação demonstra uma situação de conflito; nenhuma das ações chama servidor ou persiste alterações.
-- A escala inicial de complexidade individual é 0,2; 0,4; 0,6; 0,8; 1,0. No exemplo: 0,6 + 0,6 + 2 = 3,2 pontos. Classificação individual, peso padrão, revisão no mês original e pesos vigentes na conclusão são explicados; edição e gravação reais dependem de design, contratos, autorização, persistência e validação posteriores.
+- A escala inicial de complexidade individual é 0,2; 0,4; 0,6; 0,8; 1,0. A pontuação própria é definida ou alterada individualmente por tarefa pela chefia ou administrador autorizado, em escala inteira de 1 a 5 pontos; quando não definida, usa 1 ponto sem gerar revisão por esse motivo. No exemplo: 2 + 0,6 + 0,6 + 2 = 5,2 pontos. Classificação individual, peso padrão, revisão no mês original e pesos vigentes na conclusão são explicados; edição e gravação reais dependem de design, contratos, autorização, persistência e validação posteriores.
 
 ## Limitações e pendências
 
