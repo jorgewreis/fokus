@@ -66,5 +66,5 @@ test('summarises the records with indicators and an insight', async ({ page }) =
   await expect(summary).toContainText('Registros2registros');
   await expect(summary).toContainText('50% dos registros');
   await expect(summary).toContainText('1 registro foi migrado');
-  await expect(page.getByRole('heading', { name: 'Registros', exact: true })).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Registros encontrados' })).toBeVisible();
 });
