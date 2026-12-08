@@ -33,10 +33,13 @@ test('shows source, date and news, and marks them as seen without touching the t
   await expect(block).toContainText('DataJud');
   await expect(block).toContainText(/[Cc]onsultado em 06\/12\/2026.{1,3}12:00/);
   await expect(block.getByText('Novidade')).toBeVisible();
-  await expect(block).toContainText('02/12/2026 · Conclusão sintética');
+  await expect(block.getByRole('heading', { name: '02/12/2026' })).toBeVisible();
+  await expect(block).toContainText('Conclusão sintética');
+  await expect(block).toContainText('DataJud 2 movimentos');
   await expect(block).not.toContainText('Resultado da fonte na data indicada');
   await expect(block).toHaveClass(/panel-consultations--ok/);
 
+  await block.getByRole('button', { name: 'Ações das consultas externas' }).click();
   await block.getByRole('button', { name: 'Marcar como visto' }).click();
   await expect.poll(() => calls.some((call) => call.key === `POST ${consultationsPath}/seen`)).toBe(true);
   expect(calls.filter((call) => call.key.startsWith('PATCH') || call.key.startsWith('PUT'))).toHaveLength(0);
@@ -50,11 +53,18 @@ test('merges the entries of both sources in one list with the origin as a tag', 
       entries: [{ date: '2026-12-05', title: 'Publicação sintética' }] },
   ] }));
   const block = await openTask(page);
-  const items = block.locator('.panel-entries > li');
+  const items = block.locator('.consult__rows li');
   await expect(items).toHaveCount(2);
-  await expect(items.nth(0)).toContainText('05/12/2026 · Publicação sintética');
+  await expect(block.getByRole('heading', { name: '05/12/2026' })).toBeVisible();
+  await expect(items.nth(0)).toContainText('Publicação sintética');
   await expect(items.nth(0).locator('.panel-source-tag')).toHaveText('DJEN');
   await expect(items.nth(1).locator('.panel-source-tag')).toHaveText('DataJud');
+  // The origin filter keeps only the chosen source.
+  await block.getByRole('button', { name: 'DJEN · 1' }).click();
+  await expect(items).toHaveCount(1);
+  await expect(items.nth(0)).toContainText('Publicação sintética');
+  await block.getByRole('button', { name: 'Todos · 2' }).click();
+  await expect(items).toHaveCount(2);
 });
 
 test('lists each movement with date, time, code, description and origin, and expands the rest', async ({ page }) => {
@@ -63,12 +73,13 @@ test('lists each movement with date, time, code, description and origin, and exp
     { source: 'datajud', status: 'done', consultedAt: '2026-12-06T15:00:00.000Z', news: false, notice: 'x', entries: many },
   ] }));
   const block = await openTask(page);
-  const items = block.locator('.panel-entries > li');
-  await expect(items).toHaveCount(6);
-  await expect(items.nth(0)).toContainText(/01\/12\/2026.{1,3}\d{2}:00 · 106 · Movimento 6/);
+  const items = block.locator('.consult__rows li');
+  await expect(items).toHaveCount(5);
+  await expect(block.getByRole('heading', { name: '01/12/2026' })).toBeVisible();
+  await expect(items.nth(0)).toContainText(/\d{2}:00\s*Movimento 6código 106/);
   await expect(items.nth(0).locator('.panel-source-tag')).toHaveText('DataJud');
   await block.getByRole('button', { name: 'Ver todos os 7 registros' }).click();
-  await expect(items).toHaveCount(8);
+  await expect(items).toHaveCount(7);
 });
 
 test('never presents an empty answer as the absence of movements or publications', async ({ page }) => {
