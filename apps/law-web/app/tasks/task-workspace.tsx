@@ -18,6 +18,7 @@ import { lawGet } from '../../lib/law-api';
 import { useLawSession } from '../session-context';
 import { BulkBar, type BulkReport } from './bulk-bar';
 import { ColumnMenu } from './column-menu';
+import { ToolMenu } from './tool-menu';
 import { ExpeditionList } from './expedition-list';
 import { ExpeditionPanel, TaskDetailPanel } from './item-panel';
 import { NewExpeditionPanel } from './new-expedition-panel';
@@ -305,31 +306,35 @@ function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps)
       <div className="tasks-toolbar">
         <input type="search" aria-label="Buscar por número CNJ, título ou responsável" placeholder="Buscar por CNJ, título ou responsável"
           maxLength={100} value={search} onChange={(event) => setSearch(event.target.value)} />
-        <button type="button" className="task-chip" aria-pressed={filters.mine} onClick={() => change({ mine: !filters.mine })}>Minhas</button>
-        <button type="button" className="task-chip" aria-pressed={filters.due === 'overdue'} onClick={() => change({ due: filters.due === 'overdue' ? '' : 'overdue' })}>
-          Vencidas {list && <b className="task-due--overdue">{list.quickCounts.overdue}</b>}
-        </button>
-        <button type="button" className="task-chip" aria-pressed={filters.due === 'today'} onClick={() => change({ due: filters.due === 'today' ? '' : 'today' })}>Vencendo hoje</button>
-        <button type="button" className="task-chip" aria-pressed={filters.pending} onClick={() => change({ pending: !filters.pending })}>
-          Aguardando confirmação {list && <b>{list.quickCounts.pendingConfirmation}</b>}
-        </button>
-        <button type="button" className="task-chip" aria-expanded={filtersOpen} aria-controls="task-filters" onClick={() => setFiltersOpen((value) => !value)}>Filtros</button>
-        {filtering && <Button appearance="subtle" onClick={clearFilters}>Limpar filtros</Button>}
-        {allowed('work.create') && (
-          <>
-            <Button appearance="primary" isDisabled={!catalog?.workflow || (canAssign && !creationCandidates)} onClick={() => setCreating('task')}>Nova tarefa</Button>
-            <Button isDisabled={canAssign && !creationCandidates} onClick={() => setCreating('expedition')}>Nova expedição</Button>
-          </>
-        )}
-        <span className="tasks-toolbar__view">
+        <ToolMenu label="Filtros">
+          <span className="tool-menu__label">Atalhos</span>
+          <button type="button" aria-pressed={filters.mine} onClick={() => change({ mine: !filters.mine })}>Minhas</button>
+          <button type="button" aria-pressed={filters.due === 'overdue'} onClick={() => change({ due: filters.due === 'overdue' ? '' : 'overdue' })}>
+            Vencidas {list && <b className="task-due--overdue">{list.quickCounts.overdue}</b>}
+          </button>
+          <button type="button" aria-pressed={filters.due === 'today'} onClick={() => change({ due: filters.due === 'today' ? '' : 'today' })}>Vencendo hoje</button>
+          <button type="button" aria-pressed={filters.pending} onClick={() => change({ pending: !filters.pending })}>
+            Aguardando confirmação {list && <b>{list.quickCounts.pendingConfirmation}</b>}
+          </button>
+          <hr className="tool-menu__sep" />
+          <button type="button" aria-expanded={filtersOpen} aria-controls="task-filters" onClick={() => setFiltersOpen((value) => !value)}>Mais filtros</button>
+          {filtering && <button type="button" onClick={clearFilters}>Limpar filtros</button>}
+        </ToolMenu>
+        <ToolMenu label="Display">
           <ColumnMenu columns={preferences.columns} disabled={!loaded} onChange={(columns) => update({ ...preferences, columns })} />
-          <Button isDisabled={!loaded} onClick={() => update({ ...preferences, density: preferences.density === 'compact' ? 'comfortable' : 'compact' })}>
+          <button type="button" disabled={!loaded} onClick={() => update({ ...preferences, density: preferences.density === 'compact' ? 'comfortable' : 'compact' })}>
             Densidade: {preferences.density === 'compact' ? 'compacta' : 'confortável'}
-          </Button>
-          <Button isDisabled={!loaded} onClick={() => update({ ...preferences, theme: preferences.theme === 'light' ? 'dark' : 'light' })}>
+          </button>
+          <button type="button" disabled={!loaded} onClick={() => update({ ...preferences, theme: preferences.theme === 'light' ? 'dark' : 'light' })}>
             Tema: {preferences.theme === 'light' ? 'claro' : 'escuro'}
-          </Button>
-        </span>
+          </button>
+        </ToolMenu>
+        {allowed('work.create') && (
+          <ToolMenu label="Nova">
+            <button type="button" data-close-menu disabled={!catalog?.workflow || (canAssign && !creationCandidates)} onClick={() => setCreating('task')}>Nova tarefa</button>
+            <button type="button" data-close-menu disabled={canAssign && !creationCandidates} onClick={() => setCreating('expedition')}>Nova expedição</button>
+          </ToolMenu>
+        )}
       </div>
 
       {candidateFailures.length > 0 && (
