@@ -6,6 +6,8 @@ import { EmptyState, PageShell } from '@fokus/ui';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
 import { useLawSession } from '../session-context';
+import { Count, percent, stagger } from '../analytics/charts';
+import { plural } from '../tasks/format';
 
 type Stage = { id: string; code: string; name: string; category: string; position: number; terminal: boolean; itemCount: number };
 type Configuration = {
@@ -51,7 +53,7 @@ export function SpacesWorkspace() {
   const canManage = Boolean(authorization?.moduleEnabled && authorization.permissions.includes('work.catalog.manage'));
   const canRead = Boolean(authorization?.moduleEnabled && authorization.permissions.includes('work.read'));
   return (
-    <PageShell className="tasks">
+    <PageShell className="tasks spaces">
       <header className="tasks-heading">
         <h1>Espaços e etapas</h1>
         <p>Etapas, tipos de item e campos personalizados. Cada alteração cria uma nova versão; itens em andamento não mudam.</p>
@@ -94,6 +96,38 @@ function Configure({ canManage }: { canManage: boolean }) {
   return <Sections space={data.space} configuration={data.configuration} canManage={canManage} onChanged={reload} />;
 }
 
+function Summary({ configuration }: { configuration: Configuration }) {
+  const stages = configuration.workflows.flatMap((workflow) => workflow.stages);
+  const activeTypes = configuration.itemTypes.filter((type) => type.status === 'active').length;
+  const activeFields = configuration.customFields.filter((field) => field.status === 'active').length;
+  const items = stages.reduce((sum, stage) => sum + stage.itemCount, 0);
+  const busiest = stages.reduce<Stage | null>((top, stage) => (stage.itemCount > (top?.itemCount ?? 0) ? stage : top), null);
+  const cards = [
+    { title: 'Versão da configuração', value: configuration.version, unit: 'versão', hint: 'cada alteração cria uma nova' },
+    { title: 'Etapas', value: stages.length, unit: stages.length === 1 ? 'etapa' : 'etapas', hint: `em ${plural(configuration.workflows.length, 'fluxo', 'fluxos')}` },
+    { title: 'Tipos de item', value: activeTypes, unit: activeTypes === 1 ? 'tipo' : 'tipos', hint: 'ativos no espaço' },
+    { title: 'Campos personalizados', value: activeFields, unit: activeFields === 1 ? 'campo' : 'campos', hint: 'ativos no espaço' },
+  ];
+  return (
+    <section className="spaces-summary" aria-label="Resumo da configuração">
+      <div className="spaces-summary__kpis">
+        {cards.map((card, index) => (
+          <article key={card.title} className="spaces-kpi" style={stagger(index)}>
+            <h2>{card.title}</h2>
+            <p className="spaces-kpi__num"><Count value={card.value} /><span className="spaces-kpi__unit">{card.unit}</span></p>
+            <p className="spaces-kpi__hint">{card.hint}</p>
+          </article>
+        ))}
+      </div>
+      <p className="analytics__insight" style={stagger(4)}>
+        {busiest && items > 0
+          ? `A etapa “${busiest.name}” concentra ${percent(busiest.itemCount, items)}% dos ${items} itens do espaço. Itens em andamento não mudam quando a configuração é alterada.`
+          : 'Ainda não há itens nas etapas. Alterações de configuração valem apenas para itens criados depois.'}
+      </p>
+    </section>
+  );
+}
+
 function Sections({ space, configuration, canManage, onChanged }: {
   space: Space; configuration: Configuration; canManage: boolean; onChanged: () => void;
 }) {
@@ -118,6 +152,7 @@ function Sections({ space, configuration, canManage, onChanged }: {
 
   return (
     <>
+      <Summary configuration={configuration} />
       <section className="fs-card spaces-section" aria-labelledby="space-heading">
         <h2 id="space-heading">{space.name} · versão {configuration.version}</h2>
         {problem ? <p role="alert">{problem}</p> : null}
