@@ -9,6 +9,7 @@ import { lawGet } from '../../lib/law-api';
 import { useLawSession } from '../session-context';
 import { CourtConsultationsBlock } from '../tasks/court-consultations';
 import { DefendantsBlock } from './defendants-block';
+import { LinkedTasksBlock } from './linked-tasks-block';
 import { SituationBlock } from './situation-block';
 import { secrecyLabel, shortDate } from './labels';
 
@@ -146,6 +147,7 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
           {open.confidentialityLevel >= 2 && <p className="panel-note">Processo restrito: a consulta externa não é enviada.</p>}
           <SituationBlock key={`s-${open.cnj}-${open.situation?.text ?? ''}`} item={open} canCreate={canCreate} onSaved={() => setReloads((count) => count + 1)} />
           <CourtConsultationsBlock key={open.cnj} cnj={open.cnj} />
+          <LinkedTasksBlock key={`t-${open.cnj}`} cnj={open.cnj} />
           <DefendantsBlock key={`d-${open.cnj}`} cnj={open.cnj} canCreate={canCreate} />
         </aside>
       )}

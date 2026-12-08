@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { authorization, mockApi, signedIn, type Replies } from './support';
+import { authorization, list, mockApi, row, signedIn, type Replies } from './support';
 
 const cnj = '0000001-59.2026.8.05.0001';
 const items = [
@@ -212,4 +212,29 @@ test('without a DataJud answer the class and subjects are entered by CNJ table n
   await page.getByRole('button', { name: 'Salvar' }).click();
   await expect.poll(() => calls.find((call) => call.key === 'POST /processes')?.body)
     .toEqual({ cnj, confidentialityLevel: 0, classCode: 283, subjectCodes: [3370] });
+});
+
+test('shows the tasks linked to the process in the detail, only those of its number', async ({ page }) => {
+  await mockApi(page, {
+    ...both,
+    'GET /processes': { status: 200, body: { processes: items } },
+    'GET /workspaces/space/tasks': { status: 200, body: { ...list, items: [
+      row({ id: 't1', title: 'Preparar mandado', cnj, nextStages: [] }),
+      row({ id: 't2', title: 'Outra tarefa do número parecido', cnj: '0000009-17.2026.8.05.0001', nextStages: [] }),
+    ] } },
+    [`GET /processes/${cnj}/consultations`]: { status: 200, body: { available: true, consultations: [] } },
+    [`GET /processes/${cnj}/defendants`]: { status: 200, body: { defendants: [] } },
+    [`GET /processes/0000002-44.2026.8.05.0001/consultations`]: { status: 200, body: { available: true, consultations: [] } },
+    [`GET /processes/0000002-44.2026.8.05.0001/defendants`]: { status: 200, body: { defendants: [] } },
+  });
+  await page.goto('/processes');
+  await page.getByRole('button', { name: cnj }).click();
+  const linked = page.getByRole('dialog', { name: 'Detalhe do processo' }).getByRole('region', { name: 'Tarefas vinculadas' });
+  await expect(linked).toContainText('Preparar mandado');
+  await expect(linked).not.toContainText('Outra tarefa do número parecido');
+  await shot(page, 'detalhe-tarefas');
+
+  await page.getByRole('button', { name: '0000002-44.2026.8.05.0001' }).click();
+  await expect(page.getByRole('dialog', { name: 'Detalhe do processo' }).getByRole('region', { name: 'Tarefas vinculadas' }))
+    .toContainText('Nenhuma tarefa vinculada a este processo.');
 });
