@@ -116,6 +116,12 @@ export function CourtConsultationsBlock({ cnj }: { cnj: string }) {
     return () => clearTimeout(timer);
   }, [watching, load]);
 
+  // A consulta já pedida (por outra aba ou pelo cadastro) segue pendente: acompanhar até o resultado aparecer.
+  useEffect(() => {
+    if (view.status !== 'ready') return;
+    if (view.list.consultations.some((item) => item.status === 'pending' || item.status === 'running')) setWatching((count) => count || 1);
+  }, [view]);
+
   const act = async (suffix: '' | '/seen', done: string | null) => {
     setMessage(null);
     try {
