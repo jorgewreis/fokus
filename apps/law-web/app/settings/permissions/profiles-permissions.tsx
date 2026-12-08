@@ -118,6 +118,7 @@ export function ProfilesPermissionsPrototype() {
   const suspendedCount = members.filter((member) => member.status === 'suspended').length;
   const activeCount = members.length - suspendedCount;
   const activeShare = percent(activeCount, members.length);
+  const withoutCpfCount = members.filter((member) => !member.cpfLinked).length;
   const baseRolesInUse = new Set((profiles ?? []).map((profile) => profile.baseRole)).size;
   const profileBars = (profiles ?? []).map((profile) => ({
     profile,
@@ -257,14 +258,14 @@ export function ProfilesPermissionsPrototype() {
           <small>sem acesso</small>
         </article>
         <article className="perm-card perm-kpi" style={stagger(3)}>
-          <span>Alterações auditadas</span>
-          <strong><Count value={audit.length} /></strong>
-          <small>na trilha da unidade</small>
+          <span>Sem CPF vinculado</span>
+          <strong><Count value={withoutCpfCount} /></strong>
+          <small>a vincular</small>
         </article>
       </section>
 
       <p className="perm-insight" role="note" style={stagger(4)}>
-        <strong>Insight:</strong> {suspendedCount} de {members.length} contas estão suspensas e {activeShare}% da unidade segue com acesso. Cada mudança de perfil ou de situação fica registrada na trilha.
+        <strong>Insight:</strong> {suspendedCount} de {members.length} contas estão suspensas e {withoutCpfCount} pessoas ainda não têm CPF vinculado; sem o vínculo, o login pelo Fokus Cloud não as reconhece.
       </p>
 
       <section className="perm-charts" aria-label="Indicadores da unidade">
