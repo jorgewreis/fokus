@@ -23,6 +23,7 @@ import { courtSourcesFromEnv } from './court-sources.js';
 import { registerAuditTrailRoutes } from './audit-trail.js';
 import { registerAnalyticsRoutes } from './analytics.js';
 import { CentralSnapshotService, msUntilBahiaTime } from './central-snapshots.js';
+import { registerCentralHistoryRoutes } from './central-history.js';
 import { registerAllocationRuleRoutes } from './allocation-rules.js';
 import { registerSpaceConfigurationRoutes } from './space-configuration.js';
 import { lawFastifyOptions, registerErrorBoundary } from './observability.js';
@@ -126,6 +127,7 @@ const scheduleCentralSnapshot = (): void => {
   }, msUntilBahiaTime(new Date(), 0, 5));
 };
 scheduleCentralSnapshot();
+registerCentralHistoryRoutes(app, database);
 
 const unitProjectionSecret = process.env.LAW_UNIT_PROJECTION_SECRET;
 if (unitProjectionSecret) {
