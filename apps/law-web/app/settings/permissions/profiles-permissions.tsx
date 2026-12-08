@@ -1,7 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent, type MouseEvent } from 'react';
 import { PageHeading, PageShell } from '@fokus/ui';
+import { ActionMenu } from '../../tasks/task-table';
 import {
   lawGet,
   lawSend,
@@ -40,6 +41,11 @@ function dateLabel(value: string): string {
 
 function identifier(subject: string): string {
   return subject.length > 16 ? `${subject.slice(0, 8)}…${subject.slice(-4)}` : subject;
+}
+
+/** Closes the row menu after one of its actions is chosen. */
+function closeRowMenu(event: MouseEvent<HTMLButtonElement>) {
+  event.currentTarget.closest('details')?.removeAttribute('open');
 }
 
 export function ProfilesPermissionsPrototype() {
@@ -203,6 +209,44 @@ export function ProfilesPermissionsPrototype() {
         <span aria-hidden="true">ⓘ</span> Contas da unidade. Permissões, vínculos e suspensões são aplicados no servidor e registrados na auditoria.
       </p>
 
+      <div className="perm4-grid">
+        <aside className="perm4-card perm4-profiles" aria-labelledby="profiles-list-title">
+          <h2 id="profiles-list-title">Perfis da unidade</h2>
+          <div className="perm4-profile-list" role="tablist" aria-label="Selecionar perfil" aria-orientation="vertical">
+            {(profiles ?? []).map((profile) => <button key={profile.profileCode} type="button" role="tab" id={`tab-${profile.profileCode}`} aria-selected={activeProfileCode === profile.profileCode}
+              aria-controls="profile-permission-panel" className={activeProfileCode === profile.profileCode ? 'is-selected' : ''} onClick={() => selectProfile(profile)}>
+              {profile.displayName}
+            </button>)}
+          </div>
+        </aside>
+
+        <section className="perm4-card perm4-matrix" aria-labelledby="profile-permissions-title">
+          <div className="perm4-matrix__heading">
+            <div><h2 id="profile-permissions-title">Permissões do perfil</h2><p>Permissões efetivas por perfil-base, aplicadas pela API.</p></div>
+            {canManage && <span className={`permissions-draft-label${isDirty ? ' is-dirty' : ''}`}>{isDirty ? 'Alterações não salvas' : 'Salvo'}</span>}
+          </div>
+          <div className="permission-list perm4-permissions" id="profile-permission-panel" role="tabpanel" aria-labelledby={`tab-${activeProfileCode}`}>
+            {permissionGroups.map((group) => <fieldset className="permission-group" key={group.title}>
+              <legend>{group.title}</legend>
+              {group.items.map((permission) => {
+                const locked = !canManage || permissionLocked(permission.id);
+                const checked = draftPermissions.includes(permission.id);
+                return <label className={`permission-row${locked ? ' is-locked' : ''}`} key={permission.id}>
+                  <input type="checkbox" checked={checked} disabled={locked} onChange={(event) => setDraftPermissions((current) => event.target.checked
+                    ? [...new Set([...current, permission.id])]
+                    : current.filter((id) => id !== permission.id))} />
+                  <span className="permission-row__copy"><strong>{permission.label}</strong>
+                    {permission.id === 'process.inclusions.manage' && <small>Somente magistrada e chefia; não concede leitura sem inclusão individual.</small>}
+                    {permission.id === 'profiles.manage' && <small>Somente administrador.</small>}
+                  </span>
+                </label>;
+              })}
+            </fieldset>)}
+          </div>
+          {canManage && <div className="perm4-matrix__footer"><button type="button" className="permissions-primary-button" disabled={!isDirty || saving} onClick={() => void savePermissions()}>{saving ? 'Salvando…' : 'Salvar permissões'}</button></div>}
+        </section>
+      </div>
+
       <section className="permissions-section" aria-labelledby="people-list-title">
         <div className="permissions-toolbar">
           <h2 id="people-list-title">Pessoas da unidade <span>{members.length}</span></h2>
@@ -224,42 +268,16 @@ export function ProfilesPermissionsPrototype() {
                 : <span className={`role-label role-label--${member.role}`}>{member.profileName}</span>}</td>
               <td><span className={`status-label${member.status === 'suspended' ? ' is-inactive' : ''}`}><span aria-hidden="true" />{member.status === 'active' ? 'Ativo' : 'Inativo'}</span></td>
               <td className="muted-cell">{dateLabel(member.updatedAt)}</td>
-              <td>{canManage && <><button className="permissions-row-action" type="button" onClick={() => { setLinkingMember(member); setCpf(''); }}>Vincular CPF</button> <button className="permissions-row-action" type="button" onClick={() => void changeMemberStatus(member)}>{member.status === 'active' ? 'Suspender' : 'Ativar'}</button></>}</td>
+              <td className="perm4-row-actions">{canManage && (
+                <ActionMenu label={`Ações de ${member.displayName ?? identifier(member.subject)}`}>
+                  <li><button type="button" onClick={(event) => { closeRowMenu(event); setLinkingMember(member); setCpf(''); }}>Vincular CPF</button></li>
+                  <li><button type="button" onClick={(event) => { closeRowMenu(event); void changeMemberStatus(member); }}>{member.status === 'active' ? 'Suspender' : 'Ativar'}</button></li>
+                </ActionMenu>
+              )}</td>
             </tr>)}
             {visibleMembers.length === 0 && <tr><td className="permissions-empty" colSpan={6}>Nenhuma pessoa corresponde a essa busca.</td></tr>}
           </tbody>
         </table></div>
-      </section>
-
-      <section className="permissions-section permissions-profile-section" aria-labelledby="profile-permissions-title">
-        <div className="permissions-section-heading"><div><h2 id="profile-permissions-title">Permissões do perfil</h2><p>Permissões efetivas por perfil-base, aplicadas pela API.</p></div>
-          {canManage && <span className={`permissions-draft-label${isDirty ? ' is-dirty' : ''}`}>{isDirty ? 'Alterações não salvas' : 'Salvo'}</span>}
-        </div>
-        <div className="permissions-tabs" role="tablist" aria-label="Selecionar perfil">
-          {(profiles ?? []).map((profile) => <button key={profile.profileCode} type="button" role="tab" id={`tab-${profile.profileCode}`} aria-selected={activeProfileCode === profile.profileCode}
-            aria-controls="profile-permission-panel" className={activeProfileCode === profile.profileCode ? 'is-selected' : ''} onClick={() => selectProfile(profile)}>
-            {profile.displayName}
-          </button>)}
-        </div>
-        <div className="permission-list" id="profile-permission-panel" role="tabpanel" aria-labelledby={`tab-${activeProfileCode}`}>
-          {permissionGroups.map((group) => <fieldset className="permission-group" key={group.title}>
-            <legend>{group.title}</legend>
-            {group.items.map((permission) => {
-              const locked = !canManage || permissionLocked(permission.id);
-              const checked = draftPermissions.includes(permission.id);
-              return <label className={`permission-row${locked ? ' is-locked' : ''}`} key={permission.id}>
-                <input type="checkbox" checked={checked} disabled={locked} onChange={(event) => setDraftPermissions((current) => event.target.checked
-                  ? [...new Set([...current, permission.id])]
-                  : current.filter((id) => id !== permission.id))} />
-                <span className="permission-row__copy"><strong>{permission.label}</strong>
-                  {permission.id === 'process.inclusions.manage' && <small>Somente magistrada e chefia; não concede leitura sem inclusão individual.</small>}
-                  {permission.id === 'profiles.manage' && <small>Somente administrador.</small>}
-                </span>
-              </label>;
-            })}
-          </fieldset>)}
-        </div>
-        {canManage && <div className="permissions-form-actions"><button type="button" className="permissions-primary-button" disabled={!isDirty || saving} onClick={() => void savePermissions()}>{saving ? 'Salvando…' : 'Salvar permissões'}</button></div>}
       </section>
 
       <div className="permissions-security-note" role="note"><span className="permissions-lock" aria-hidden="true">▣</span><p><strong>Magistrada e chefia veem todos os graus de sigilo.</strong> Os demais precisam de inclusão individual nos graus 2–5; o administrador, só com inclusão temporária de suporte. Uma permissão de perfil nunca libera esse acesso.</p></div>
