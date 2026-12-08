@@ -1,5 +1,5 @@
 .tasks { --task-accent: var(--law-primary); --task-line: var(--law-border); --task-soft: var(--law-canvas-deep); --task-selected: var(--law-primary-pale); --task-changed: #fff7e0; --task-overdue: var(--law-red); --task-today: #8a5a00; --task-done: var(--law-accent-ink); }
-.page-shell__content.tasks { width: 100%; max-width: 1600px; font-family: Inter, system-ui, sans-serif; }
+.page-shell__content.tasks { width: 100%; max-width: 1600px; font-family: var(--law-font-text); }
 .tasks-heading { display: flex; align-items: baseline; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
 .tasks-heading h1 { margin: 0; font-size: 17px; font-weight: 600; }
 .tasks-heading p { margin: 0; color: var(--law-ink-soft); font-size: 12px; }
@@ -40,7 +40,7 @@
 .task-group__line button { display: inline-flex; align-items: center; gap: 8px; padding: 4px 0; border: 0; color: var(--law-ink); background: transparent; font-weight: 600; text-align: left; cursor: pointer; }
 .task-progress { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; color: var(--law-ink-soft); font-weight: 400; }
 .task-progress progress { width: 120px; height: 6px; accent-color: var(--law-accent-strong); }
-.task-cnj { display: inline-flex; align-items: center; gap: 8px; font-family: ui-monospace, monospace; font-size: 12px; white-space: nowrap; }
+.task-cnj { display: inline-flex; align-items: center; gap: 8px; font-family: var(--law-font-mono); font-size: 12px; white-space: nowrap; }
 .task-tags { display: inline-flex; flex-wrap: wrap; gap: 4px; }
 .task-tag { padding: 1px 6px; border: 1px solid var(--task-line); border-radius: 4px; background: var(--task-soft); font-size: 12px; white-space: nowrap; }
 .task-muted { color: var(--law-ink-soft); font-weight: 400; }

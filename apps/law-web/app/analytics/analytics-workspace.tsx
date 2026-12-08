@@ -6,6 +6,7 @@ import type {
   LawAnalyticsLayout,
   LawAnalyticsReport,
   LawAnalyticsWidgetId,
+  LawCentralHistory,
   LawWorkSpaceSummary,
 } from '@fokus/contracts';
 import { LAW_ANALYTICS_DEFAULT_LAYOUT } from '@fokus/contracts';
@@ -13,6 +14,7 @@ import { EmptyState, PageShell } from '@fokus/ui';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { lawApiBaseUrl, lawGet, lawSend } from '../../lib/law-api';
 import { useLawSession } from '../session-context';
+import { CardHead, Donut, Pills, Ring, StackedColumns, Trend, percent, stagger, type Scope } from './charts';
 
 const dimensionNames: Record<LawAnalyticsDimension, string> = {
   stage: 'Etapa',
@@ -23,15 +25,10 @@ const dimensionNames: Record<LawAnalyticsDimension, string> = {
 const widgetNames: Record<LawAnalyticsWidgetId, string> = {
   indicators: 'Indicadores',
   breakdown: 'Distribuição',
+  share: 'Proporção',
+  trend: 'Evolução',
   table: 'Tabela',
 };
-
-const indicatorNames: { key: keyof LawAnalyticsCounts; label: string }[] = [
-  { key: 'total', label: 'Tarefas' },
-  { key: 'open', label: 'Abertas' },
-  { key: 'overdue', label: 'Vencidas' },
-  { key: 'dueSoon', label: 'Vencem hoje ou em até 3 dias' },
-];
 
 type Filters = { createdFrom: string; createdTo: string };
 /** Resultado de uma leitura; `report` nulo indica falha. Vale apenas para a chave que o gerou. */
@@ -73,6 +70,12 @@ function Analytics() {
   const [result, setResult] = useState<ReportResult | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
+  const [history, setHistory] = useState<LawCentralHistory | null>(null);
+  const [range, setRange] = useState<14 | 30>(30);
+  const [breakdownScope, setBreakdownScope] = useState<Scope>('all');
+  const [shareScope, setShareScope] = useState<Scope>('open');
+  const [onlyOverdue, setOnlyOverdue] = useState(false);
+  const [tableMenu, setTableMenu] = useState(false);
 
   // Carrega espaço e layout; "Tentar novamente" repete esta leitura pela troca de `attempt`.
   useEffect(() => {
@@ -105,6 +108,29 @@ function Analytics() {
       () => { if (active) setResult({ key, report: null }); },
     );
     return () => { active = false; };
+  }, [path, attempt]);
+
+  // Retrato diário da unidade para a linha de evolução. Falha aqui não derruba o restante da tela.
+  const trendVisible = layout.widgets.some((w) => w.id === 'trend' && w.visible);
+  const spaceId = space?.id ?? null;
+  useEffect(() => {
+    if (spaceId === null || !trendVisible) return;
+    let active = true;
+    lawGet<LawCentralHistory>(`/workspaces/${encodeURIComponent(spaceId)}/central/history?days=70`)
+      .then((value) => { if (active) setHistory(value); }, () => { if (active) setHistory(null); });
+    return () => { active = false; };
+  }, [spaceId, trendVisible, attempt]);
+
+  // Tempo real: a cada 30 s a mesma consulta é lida de novo. Falha passageira mantém o que está na tela.
+  useEffect(() => {
+    if (path === null) return;
+    const key = `${path}#${attempt}`;
+    let active = true;
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'hidden') return;
+      lawGet<LawAnalyticsReport>(path).then((report) => { if (active) setResult({ key, report }); }, () => undefined);
+    }, LIVE_EVERY_MS);
+    return () => { active = false; clearInterval(timer); };
   }, [path, attempt]);
 
   // Só vale o resultado da combinação atual: troca de período, dimensão ou espaço nunca mostra dados antigos.
@@ -164,6 +190,16 @@ function Analytics() {
   return (
     <>
       <div className="analytics__toolbar">
+        <div role="group" aria-label="Agrupar por" className="analytics__tabs">
+          {(Object.keys(dimensionNames) as LawAnalyticsDimension[]).map((dimension) => (
+            <button type="button" key={dimension} aria-pressed={layout.dimension === dimension}
+              onClick={() => saveLayout({ ...layout, dimension })}>Por {dimensionNames[dimension].toLowerCase()}</button>
+          ))}
+        </div>
+        <div className="analytics__status">
+          {saveFailed && <span role="alert" className="analytics__note">Não foi possível salvar a exibição.</span>}
+          {report && <span className="analytics__stamp" key={report.generatedAt}><i className="analytics__live" aria-hidden="true" />Atualizado em {new Date(report.generatedAt).toLocaleString('pt-BR', { timeZone: 'America/Bahia' })}</span>}
+        </div>
         <div className="analytics__menu">
           <button type="button" className="fs-btn" aria-expanded={menuOpen} aria-controls="analytics-display"
             onClick={() => setMenuOpen((open) => !open)}>
@@ -171,16 +207,6 @@ function Analytics() {
           </button>
           {menuOpen && (
             <div id="analytics-display" className="analytics__panel fs-card">
-              <fieldset>
-                <legend>Agrupar por</legend>
-                {(Object.keys(dimensionNames) as LawAnalyticsDimension[]).map((dimension) => (
-                  <label key={dimension} className="analytics__option">
-                    <input type="radio" name="dimension" checked={layout.dimension === dimension}
-                      onChange={() => saveLayout({ ...layout, dimension })} />
-                    {dimensionNames[dimension]}
-                  </label>
-                ))}
-              </fieldset>
               <fieldset>
                 <legend>Widgets</legend>
                 {layout.widgets.map((widget, index) => (
@@ -211,10 +237,6 @@ function Analytics() {
             </div>
           )}
         </div>
-        <div className="analytics__status">
-          {saveFailed && <span role="alert" className="analytics__note">Não foi possível salvar a exibição.</span>}
-          {report && <span className="analytics__stamp">Atualizado em {new Date(report.generatedAt).toLocaleString('pt-BR', { timeZone: 'America/Bahia' })}</span>}
-        </div>
       </div>
 
       {failed ? (
@@ -226,99 +248,228 @@ function Analytics() {
       ) : !report ? <p role="status" className="route-state">Carregando indicadores…</p> : report.totals?.total === 0 ? (
         <EmptyState title="Nenhuma tarefa neste recorte">Ajuste o período ou as opções de exibição para ver outros dados.</EmptyState>
       ) : (
-        <div className="analytics__grid">
-          {visible.map((widget) => (
-            <section key={widget.id} className="analytics__card fs-card" aria-labelledby={`analytics-${widget.id}`}>
-              <h2 id={`analytics-${widget.id}`}>{widgetNames[widget.id]}{widget.id !== 'indicators' && report.dimension ? ` por ${dimensionNames[layout.dimension].toLowerCase()}` : ''}</h2>
-              {widget.id === 'indicators' && <Indicators counts={report.totals} />}
-              {widget.id === 'breakdown' && <Breakdown report={report} />}
-              {widget.id === 'table' && <DataTable report={report} />}
-            </section>
-          ))}
+        <div className="analytics__dash">
+          {visible.map((widget, index) => {
+            const head = `analytics-${widget.id}`;
+            const dim = dimensionNames[layout.dimension].toLowerCase();
+            return (
+              <section key={widget.id} style={stagger(index)} className={`analytics__card fs-card analytics__card--${widget.id}`} aria-labelledby={head}>
+                {widget.id === 'indicators' && <h2 id={head} className="analytics__sr">Indicadores</h2>}
+                {widget.id === 'breakdown' && (
+                  <CardHead id={head} title={`Distribuição por ${dim}`} subtitle="Tarefas por situação do prazo em cada grupo">
+                    <Pills label="Tarefas exibidas" value={breakdownScope} onChange={setBreakdownScope}
+                      options={[{ id: 'all', name: 'Todas' }, { id: 'open', name: 'Abertas' }]} />
+                  </CardHead>
+                )}
+                {widget.id === 'share' && (
+                  <CardHead id={head} title="Situação do prazo" subtitle="Parcela de cada situação no total da unidade">
+                    <Pills label="Base da proporção" value={shareScope} onChange={setShareScope}
+                      options={[{ id: 'open', name: 'Abertas' }, { id: 'all', name: 'Todas' }]} />
+                  </CardHead>
+                )}
+                {widget.id === 'trend' && (
+                  <CardHead id={head} title="Evolução das vencidas" subtitle={`Retrato diário da unidade nos últimos ${range} dias`}>
+                    <Pills label="Período" value={String(range) as '14' | '30'} onChange={(next) => setRange(next === '14' ? 14 : 30)}
+                      options={[{ id: '14', name: '14 dias' }, { id: '30', name: '30 dias' }]} />
+                  </CardHead>
+                )}
+                {widget.id === 'table' && (
+                  <CardHead id={head} title={`Detalhe por ${dim}`} subtitle="Contagem e proporção no prazo por grupo">
+                    <div className="analytics__menu">
+                      <button type="button" className="analytics__more" aria-label="Mais opções da tabela" aria-expanded={tableMenu}
+                        onClick={() => setTableMenu((open) => !open)}>⋯</button>
+                      {tableMenu && (
+                        <div className="analytics__popover fs-card">
+                          <label className="analytics__option">
+                            <input type="checkbox" checked={onlyOverdue} onChange={() => setOnlyOverdue((v) => !v)} />
+                            Só grupos com vencidas
+                          </label>
+                          {exportHref && <a href={exportHref} download>Exportar CSV auditado</a>}
+                        </div>
+                      )}
+                    </div>
+                  </CardHead>
+                )}
+                {widget.id === 'indicators' && <Indicators report={report} history={history} />}
+                {widget.id === 'breakdown' && <Breakdown report={report} scope={breakdownScope} />}
+                {widget.id === 'share' && (report.totals
+                  ? <Donut counts={report.totals} dueSoonDays={report.dueSoonDays} scope={shareScope} />
+                  : <p className="analytics__note">Totais ocultos: há um grupo com poucas tarefas. Remova o agrupamento para ver a proporção.</p>)}
+                {widget.id === 'trend' && (history ? <Trend days={history.days} range={range} />
+                  : <p className="analytics__note">Histórico diário indisponível no momento.</p>)}
+                {widget.id === 'table' && <DataTable report={report} onlyOverdue={onlyOverdue} />}
+              </section>
+            );
+          })}
         </div>
       )}
     </>
   );
 }
 
-function Indicators({ counts }: { counts: LawAnalyticsCounts | null }) {
+const LIVE_EVERY_MS = 30_000;
+
+/** Número que transita até o novo valor e acende por instantes quando muda. Sem movimento se o usuário pediu menos. */
+function Count({ value }: { value: number }) {
+  const [shown, setShown] = useState(value);
+  const [flash, setFlash] = useState(0);
+  const from = useRef(value);
+  useEffect(() => {
+    if (from.current === value) return;
+    const start = from.current;
+    const target = value;
+    from.current = value;
+    const reduce = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const duration = reduce ? 0 : 600;
+    const t0 = performance.now();
+    let raf = 0;
+    const step = (now: number) => {
+      const progress = duration === 0 ? 1 : Math.min(1, (now - t0) / duration);
+      setShown(Math.round(start + (target - start) * progress));
+      if (progress === 1) setFlash((n) => n + 1);
+      if (progress < 1) raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [value]);
+  return <span key={flash} className={flash > 0 ? 'analytics__count analytics__count--flash' : 'analytics__count'}>{shown.toLocaleString('pt-BR')}</span>;
+}
+
+const CUBES = 20;
+
+/** Proporção em cubos: quantos dos 20 cubos acendem para a parte do total. Mostra só o que a contagem diz. */
+function Share({ value, total, tone }: { value: number; total: number; tone: 'high' | 'alert' | 'soon' }) {
+  const lit = total > 0 && value > 0 ? Math.max(1, Math.round((value / total) * CUBES)) : 0;
+  return (
+    <span className="analytics__cubes" aria-hidden="true">
+      {Array.from({ length: CUBES }, (_, index) => <i key={index} className={index < lit ? `cube cube--${tone}` : 'cube cube--zero'} />)}
+    </span>
+  );
+}
+
+/** Variação das vencidas em 7 dias, lida do retrato diário. Nulo quando o histórico não cobre o intervalo. */
+function weekDelta(history: LawCentralHistory | null): { delta: number; from: number } | null {
+  if (!history) return null;
+  const days = history.days.filter((d) => d.unit !== null);
+  if (days.length < 2) return null;
+  const last = days[days.length - 1];
+  const before = days[Math.max(0, days.length - 8)];
+  if (before === last) return null;
+  return { delta: (last.unit?.overdue ?? 0) - (before.unit?.overdue ?? 0), from: before.unit?.overdue ?? 0 };
+}
+
+/** Frase calculada a partir dos próprios números, sem texto fixo sobre pessoas. */
+function insightText(report: LawAnalyticsReport, week: ReturnType<typeof weekDelta>): string {
+  const counts = report.totals;
+  if (!counts) return 'Há grupos com poucas tarefas e seus números ficam ocultos. Remova o agrupamento para ver os totais.';
+  const parts: string[] = [];
+  if (counts.overdue === 0) parts.push(`Nenhuma tarefa vencida entre as ${counts.open} abertas.`);
+  else {
+    parts.push(`${counts.overdue} das ${counts.open} tarefas abertas estão vencidas (${percent(counts.overdue, counts.open)}%).`);
+    const worst = report.groups.filter((g) => g.counts && g.counts.overdue > 0)
+      .sort((a, b) => (b.counts?.overdue ?? 0) - (a.counts?.overdue ?? 0))[0];
+    if (worst?.counts && report.groups.length > 1) parts.push(`A maior concentração está em ${worst.label} (${worst.counts.overdue} vencidas).`);
+  }
+  if (counts.dueSoon > 0) parts.push(`${counts.dueSoon} ${counts.dueSoon === 1 ? 'vence' : 'vencem'} hoje ou em até ${report.dueSoonDays} dias.`);
+  if (week) parts.push(week.delta === 0 ? 'As vencidas não mudaram em 7 dias.' : `Em 7 dias as vencidas ${week.delta > 0 ? 'subiram' : 'caíram'} de ${week.from} para ${week.from + week.delta}.`);
+  return parts.join(' ');
+}
+
+function Indicators({ report, history }: { report: LawAnalyticsReport; history: LawCentralHistory | null }) {
+  const counts = report.totals;
+  const dueSoonDays = report.dueSoonDays;
   if (!counts) {
     return <p className="analytics__note">Totais ocultos: há um grupo com poucas tarefas. Remova o agrupamento para ver os totais.</p>;
   }
+  const week = weekDelta(history);
+  const cards: { label: string; value: number; unit: string; context: string; tone: 'high' | 'alert' | 'soon'; alert?: boolean; trend?: string }[] = [
+    { label: 'Tarefas', value: counts.total, unit: 'tarefas', context: `${counts.open} abertas · ${Math.max(0, counts.total - counts.open)} concluídas`, tone: 'high' },
+    { label: 'Abertas', value: counts.open, unit: 'abertas', context: `${percent(counts.open, counts.total)}% do total da unidade`, tone: 'high' },
+    { label: 'Vencidas', value: counts.overdue, unit: 'vencidas', context: `${percent(counts.overdue, counts.open)}% das abertas`, tone: 'alert', alert: true,
+      trend: week && week.delta !== 0 ? `${week.delta > 0 ? '▲' : '▼'} ${Math.abs(week.delta)} em 7 dias` : undefined },
+    { label: 'Prazo próximo', value: counts.dueSoon, unit: `em ${dueSoonDays} dias`, context: `Hoje ou nos próximos ${dueSoonDays} dias`, tone: 'soon' },
+  ];
   return (
-    <dl className="analytics__indicators">
-      {indicatorNames.map(({ key, label }) => (
-        <div key={key} className="analytics__indicator">
-          <dt>{label}</dt>
-          <dd>{counts[key].toLocaleString('pt-BR')}</dd>
-        </div>
-      ))}
-    </dl>
+    <>
+      <dl className="analytics__indicators">
+        {cards.map((card, index) => (
+          <div key={card.label} className="analytics__indicator" style={stagger(index)} tabIndex={0}>
+            <dt>{card.label}{card.trend && <span className={week && week.delta > 0 ? 'analytics__chip analytics__chip--up' : 'analytics__chip analytics__chip--down'}>{card.trend}</span>}</dt>
+            <div className="analytics__indicator-row">
+              <dd className={card.alert && card.value > 0 ? 'analytics__indicator--red' : undefined}>
+                <Count value={card.value} /><small>{card.unit}</small>
+              </dd>
+              <Share value={card.value} total={counts.total} tone={card.tone} />
+            </div>
+            <p className="analytics__ctx">{card.context}</p>
+          </div>
+        ))}
+      </dl>
+      <p className="analytics__insight" role="note">
+        <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M8 1.5l1.6 4.4 4.4 1.6-4.4 1.6L8 13.5 6.4 9.1 2 7.5l4.4-1.6z" fill="currentColor" /></svg>
+        {insightText(report, week)}
+      </p>
+    </>
   );
 }
 
-function Breakdown({ report }: { report: LawAnalyticsReport }) {
-  const largest = Math.max(1, ...report.groups.map((g) => g.counts?.total ?? 0));
+/** Colunas empilhadas por situação do prazo, com legenda e tooltip. */
+function Breakdown({ report, scope }: { report: LawAnalyticsReport; scope: Scope }) {
   if (!report.dimension || report.groups.length === 0) return <p className="analytics__note">Sem grupos para exibir.</p>;
-  return (
-    <ul className="analytics__bars">
-      {report.groups.map((group) => (
-        <li key={group.key} className="analytics__bar-row">
-          <span className="analytics__bar-label">{group.label}</span>
-          {group.counts ? (
-            <>
-              <span className="analytics__bar-track" aria-hidden="true">
-                <span className="analytics__bar-fill" style={{ width: `${(group.counts.total / largest) * 100}%` }} />
-              </span>
-              <span className="analytics__bar-value">{group.counts.total.toLocaleString('pt-BR')}</span>
-            </>
-          ) : (
-            <span className="analytics__bar-value analytics__note">Menos de {report.minimumGroupSize} tarefas (oculto)</span>
-          )}
-        </li>
-      ))}
-    </ul>
-  );
+  return <StackedColumns report={report} scope={scope} count={(value) => <Count value={value} />} />;
 }
 
-function DataTable({ report }: { report: LawAnalyticsReport }) {
+function DataTable({ report, onlyOverdue }: { report: LawAnalyticsReport; onlyOverdue: boolean }) {
+  const groups = onlyOverdue ? report.groups.filter((g) => g.counts && g.counts.overdue > 0) : report.groups;
+  const onTime = (counts: LawAnalyticsCounts) => percent(Math.max(0, counts.open - counts.overdue), counts.open);
   return (
     <div className="analytics__table-wrap">
       <table className="analytics__table">
-        <caption>Tarefas por grupo; grupos com menos de {report.minimumGroupSize} tarefas têm contagens ocultas.</caption>
+        <caption className="analytics__sr">Tarefas por grupo; grupos com menos de {report.minimumGroupSize} tarefas têm contagens ocultas.</caption>
         <thead>
           <tr>
             <th scope="col">Grupo</th>
             <th scope="col">Tarefas</th>
             <th scope="col">Abertas</th>
             <th scope="col">Vencidas</th>
-            <th scope="col">Vencem hoje ou em até {report.dueSoonDays} dias</th>
+            <th scope="col">Em {report.dueSoonDays} dias</th>
+            <th scope="col">No prazo</th>
           </tr>
         </thead>
         <tbody>
-          {report.groups.map((group) => (
-            <tr key={group.key}>
-              <th scope="row">{group.label}</th>
+          {groups.map((group, index) => (
+            <tr key={group.key} style={stagger(index)}>
+              <th scope="row">
+                <i className={`central-dot${group.counts && group.counts.overdue > 0 ? ' central-dot--alert' : group.counts && group.counts.dueSoon > 0 ? ' central-dot--soon' : ''}`} aria-hidden="true" />
+                {group.label}
+              </th>
               {group.counts ? (
                 <>
-                  <td>{group.counts.total}</td>
-                  <td>{group.counts.open}</td>
-                  <td>{group.counts.overdue}</td>
-                  <td>{group.counts.dueSoon}</td>
+                  <td><Count value={group.counts.total} /></td>
+                  <td><Count value={group.counts.open} /></td>
+                  <td className={group.counts.overdue > 0 ? 'analytics__indicator--red' : undefined}><Count value={group.counts.overdue} /></td>
+                  <td><Count value={group.counts.dueSoon} /></td>
+                  <td className="analytics__ring-cell">{group.counts.open > 0
+                    ? <><Ring value={onTime(group.counts)} /><span>{onTime(group.counts)}%</span></> : '—'}</td>
                 </>
-              ) : <td colSpan={4} className="analytics__note">Oculto por tamanho do grupo</td>}
+              ) : <td colSpan={5} className="analytics__note">Oculto por tamanho do grupo</td>}
             </tr>
           ))}
+          {onlyOverdue && groups.length === 0 && (
+            <tr><td colSpan={6} className="analytics__note">Nenhum grupo com vencidas.</td></tr>
+          )}
           <tr className="analytics__total">
             <th scope="row">Total</th>
             {report.totals ? (
               <>
-                <td>{report.totals.total}</td>
-                <td>{report.totals.open}</td>
-                <td>{report.totals.overdue}</td>
-                <td>{report.totals.dueSoon}</td>
+                <td><Count value={report.totals.total} /></td>
+                <td><Count value={report.totals.open} /></td>
+                <td><Count value={report.totals.overdue} /></td>
+                <td><Count value={report.totals.dueSoon} /></td>
+                <td className="analytics__ring-cell">{report.totals.open > 0
+                  ? <><Ring value={onTime(report.totals)} /><span>{onTime(report.totals)}%</span></> : '—'}</td>
               </>
-            ) : <td colSpan={4} className="analytics__note">Oculto por tamanho de grupo</td>}
+            ) : <td colSpan={5} className="analytics__note">Oculto por tamanho de grupo</td>}
           </tr>
         </tbody>
       </table>
