@@ -19,6 +19,9 @@ const refusals: Record<string, string> = {
 
 const allows = (row: LawTaskListRow, stage: string) => row.nextStages.some((next) => next.code === stage);
 
+// Status is shown by an icon, so the card reads at a glance; the name stays in the accessible label.
+const statusIcon: Record<string, string> = { open: '○', doing: '◐', waiting: '◌', completed: '✔', done: '✔', closed: '✔' };
+
 function Card({ row, canMove, busy, onMove, onOpen }: {
   row: LawTaskListRow; canMove: boolean; busy: boolean; onMove: (stage: string) => void; onOpen: () => void;
 }) {
@@ -31,22 +34,34 @@ function Card({ row, canMove, busy, onMove, onOpen }: {
 
   return (
     <li ref={element} className={`task-card${movable ? ' task-card--movable' : ''}`}>
-      <button type="button" className="task-card__title" onClick={onOpen}>{row.title}</button>
+      <div className="task-card__head">
+        <span className="task-card__status" role="img" aria-label={`Etapa: ${row.stage.name}`}>{statusIcon[row.stage.category] ?? '○'}</span>
+        <button type="button" className="task-card__title" onClick={onOpen}>{row.title}</button>
+        {canMove && row.nextStages.length > 0 && (
+          <details className="task-menu">
+            <summary aria-label={`Ações de ${row.title}`}>⋯</summary>
+            <ul>
+              <li><button type="button" onClick={onOpen}>Abrir tarefa</button></li>
+              {row.nextStages.map((stage) => (
+                <li key={stage.code}>
+                  <button type="button" disabled={busy} onClick={(event) => { (event.currentTarget.closest('details') as HTMLDetailsElement | null)?.removeAttribute('open'); onMove(stage.code); }}>
+                    Mover para {stage.name}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
+      </div>
       <span className="task-cnj">
         {row.cnj}
         {row.confidentialityLevel > 0 && <ConfidentialityBadge level={row.confidentialityLevel} compact />}
       </span>
-      <span>
+      <span className="task-card__meta">
         <span className="task-muted">{row.assignee ? personName(row.assignee) : 'Sem responsável'}</span>
         {' · '}<span className={`task-due task-due--${row.dueStatus}`}>{dueLabel(row)}</span>
       </span>
       {row.assignmentPending && <span className="task-pending">Aguardando confirmação</span>}
-      {canMove && row.nextStages.length > 0 && (
-        <select aria-label={`Mover ${row.title} para`} value="" disabled={busy} onChange={(event) => onMove(event.target.value)}>
-          <option value="">Mover para…</option>
-          {row.nextStages.map((stage) => <option key={stage.code} value={stage.code}>{stage.name}</option>)}
-        </select>
-      )}
     </li>
   );
 }
