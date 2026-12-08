@@ -5,6 +5,7 @@ import type { LawProcessListItem } from '@fokus/contracts';
 import { PageShell } from '@fokus/ui';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { lawGet } from '../../lib/law-api';
 import { useLawSession } from '../session-context';
 import { CourtConsultationsBlock } from '../tasks/court-consultations';
@@ -137,7 +138,7 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
           </table>
         </div>
       )}
-      {open && (
+      {open && typeof document !== 'undefined' && createPortal(
         <aside className="processes-detail" role="dialog" aria-label="Detalhe do processo">
           <header>
             <div>
@@ -152,7 +153,8 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
           <CourtConsultationsBlock key={open.cnj} cnj={open.cnj} />
           <LinkedTasksBlock key={`t-${open.cnj}`} cnj={open.cnj} />
           <DefendantsBlock key={`d-${open.cnj}`} cnj={open.cnj} canCreate={canCreate} />
-        </aside>
+        </aside>,
+        document.body,
       )}
     </section>
     </>
