@@ -22,6 +22,7 @@ test('creates an expedition from an active template, adjusting days only for it'
     'POST /workspaces/space/expeditions/from-template': { status: 201, body: { id: 'expedition' } },
   });
   await page.goto('/tasks');
+  await page.getByRole('button', { name: 'Nova', exact: true }).click();
   await page.getByRole('button', { name: 'Nova expedição' }).click();
   const panel = page.getByRole('dialog', { name: 'Nova expedição' });
   await expect(panel.getByLabel('Modelo').locator('option')).toHaveText(['Escolher modelo…', 'Modelo sintético']);

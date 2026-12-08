@@ -19,6 +19,7 @@ test('shows the tasks by stage with the same filters and asks for more of them',
   await openBoard(page);
   await expect(column(page, /^Aberta: 1 tarefa/).getByRole('button', { name: 'Preparar mandado', exact: true })).toBeVisible();
   await expect(column(page, /^Encerrada: 1 tarefa/).getByRole('button', { name: 'Certidão pronta', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Filtros', exact: true }).click();
   await page.getByRole('button', { name: 'Minhas' }).click();
   await expect.poll(() => calls.some((call) => call.query.includes('mine=true') && call.query.includes('pageSize=100'))).toBe(true);
 });

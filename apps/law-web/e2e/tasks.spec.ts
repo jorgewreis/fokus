@@ -46,13 +46,14 @@ test('sends search, shortcuts and filters to the server', async ({ page }) => {
   await page.goto('/tasks');
   const asked = (part: string) => expect.poll(() => calls.some((call) => call.key === 'GET /workspaces/space/tasks' && call.query.includes(part))).toBe(true);
 
+  await page.getByRole('button', { name: 'Filtros', exact: true }).click();
   await page.getByRole('button', { name: /Vencidas 1/ }).click();
   await asked('due=overdue');
   await page.getByRole('button', { name: 'Minhas' }).click();
   await asked('mine=true');
   await page.getByRole('searchbox').fill('intimação');
   await asked('q=intima');
-  await page.getByRole('button', { name: 'Filtros', exact: true }).click();
+  await page.getByRole('button', { name: 'Mais filtros', exact: true }).click();
   await page.getByLabel('Prioridade').selectOption('high');
   await asked('priority=high');
 });
@@ -65,6 +66,7 @@ test('tells apart an empty workspace and a search without matches', async ({ pag
   await page.goto('/tasks');
   await expect(page.getByRole('heading', { name: 'Nenhuma tarefa', exact: true })).toBeVisible();
 
+  await page.getByRole('button', { name: 'Filtros', exact: true }).click();
   await page.getByRole('button', { name: 'Minhas' }).click();
   await expect(page.getByRole('heading', { name: 'Nenhuma tarefa corresponde à busca' })).toBeVisible();
 });
@@ -150,6 +152,7 @@ test('hides and reorders columns by keyboard, keeps the essential ones and saves
   const headers = () => page.getByRole('table').locator('thead th').allInnerTexts();
   const saved = () => calls.filter((call) => call.key === 'PUT /me/view-preferences/tasks').at(-1)?.body as typeof preferences | undefined;
 
+  await page.getByRole('button', { name: 'Display', exact: true }).click();
   const menu = page.getByRole('button', { name: 'Colunas' });
   await expect(menu).toBeEnabled();
   await menu.focus();
@@ -174,6 +177,7 @@ test('applies the saved density and theme and lets the user switch them', async 
   await page.goto('/tasks');
   await expect(page.locator('html')).toHaveAttribute('data-law-theme', 'dark');
 
+  await page.getByRole('button', { name: 'Display', exact: true }).click();
   await page.getByRole('button', { name: 'Tema: escuro' }).click();
   await expect(page.locator('html')).toHaveAttribute('data-law-theme', 'light');
   await page.getByRole('button', { name: 'Densidade: compacta' }).click();
@@ -221,6 +225,7 @@ test('does not bring a selection back when the user returns to a previous query'
   await checkbox.check({ force: true });
   await expect(page.getByRole('region', { name: 'Ações em lote' })).toBeVisible();
 
+  await page.getByRole('button', { name: 'Filtros', exact: true }).click();
   await mine.click();
   await expect(mine).toHaveAttribute('aria-pressed', 'true');
   await expect(checkbox).not.toBeChecked();
@@ -236,6 +241,7 @@ test('shows the indications waiting for confirmation and confirms them keeping t
   await page.goto('/tasks');
   await expect(page.getByRole('row', { name: /Enviar intimação/ })).toContainText('Aguardando confirmação');
   const chip = page.getByRole('button', { name: /^Aguardando confirmação/ });
+  await page.getByRole('button', { name: 'Filtros', exact: true }).click();
   await expect(chip).toContainText('1');
 
   await page.getByRole('checkbox', { name: 'Selecionar Enviar intimação' }).check({ force: true });
@@ -243,6 +249,7 @@ test('shows the indications waiting for confirmation and confirms them keeping t
   await expect(page.getByText('1 de 1 tarefa atualizada.')).toBeVisible();
   expect(calls.find((call) => call.key === 'PATCH /work-items/late/assignment')?.body).toEqual({ assigneeSubject: 'server-synthetic', confirm: true });
 
+  await page.getByRole('button', { name: 'Filtros', exact: true }).click();
   await chip.click();
   await expect.poll(() => calls.some((call) => call.query.includes('pending=true'))).toBe(true);
 });

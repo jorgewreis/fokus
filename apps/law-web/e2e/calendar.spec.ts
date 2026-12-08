@@ -24,6 +24,7 @@ test('shows the tasks by due day, month and week, with the filters of the list',
   await asked('dueFrom=2026-11-29&dueTo=2026-12-05');
   await page.getByRole('button', { name: 'Próximo' }).click();
   await asked('dueFrom=2026-12-06&dueTo=2026-12-12');
+  await page.getByRole('button', { name: 'Filtros', exact: true }).click();
   await page.getByRole('button', { name: 'Minhas' }).click();
   await expect.poll(() => calls.some((call) => call.query.includes('mine=true') && call.query.includes('dueFrom=2026-12-06'))).toBe(true);
 });

@@ -5,6 +5,7 @@ test('combines server filters, shows the active criteria and resets them', async
   const calls = await mockApi(page, signedIn);
   await page.goto('/tasks');
   await page.getByRole('button', { name: 'Filtros', exact: true }).click();
+  await page.getByRole('button', { name: 'Mais filtros', exact: true }).click();
   await page.getByRole('combobox', { name: 'Tipo', exact: true }).selectOption('task');
   await page.getByRole('combobox', { name: 'Etapa', exact: true }).selectOption('open');
   await page.getByRole('combobox', { name: 'Responsável', exact: true }).selectOption('server-synthetic');
@@ -41,6 +42,7 @@ test('intersects the calendar interval with the selected deadline filter', async
   });
   await page.goto('/tasks');
   await page.getByRole('button', { name: 'Filtros', exact: true }).click();
+  await page.getByRole('button', { name: 'Mais filtros', exact: true }).click();
   await page.getByLabel('Prazo a partir de').fill('2099-01-01');
   await page.getByRole('button', { name: 'Calendário', exact: true }).click();
   await expect.poll(() => calls.some(({ key, query }) => {
@@ -61,6 +63,7 @@ test('does not show results from the previous query while new filters load', asy
   await page.goto('/tasks');
   const oldRow = page.getByRole('cell', { name: /^Certidão avulsa/ });
   await expect(oldRow).toBeVisible();
+  await page.getByRole('button', { name: 'Filtros', exact: true }).click();
   await page.getByRole('button', { name: 'Minhas' }).click();
   await expect(oldRow).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Carregando tarefas…' })).toBeVisible();

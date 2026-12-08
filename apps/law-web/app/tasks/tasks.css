@@ -176,3 +176,14 @@
 .task-table .task-menu > summary { display: inline; }
 .task-menu > ul li { list-style: none; }
 .task-menu > ul li::marker { content: ''; }
+
+/* Barra da lista, opção 2 (REI-631): busca, menus Filtros, Display e Nova. */
+.tool-menu { position: relative; display: inline-block; }
+.tool-menu > button { height: 32px; padding: 0 10px; border: 1px solid #c9ced6; border-radius: 6px; color: var(--law-ink); background: var(--law-surface); font: inherit; font-size: 13px; cursor: pointer; }
+.tool-menu > button[aria-expanded='true'] { border-color: var(--task-accent); }
+.tool-menu__panel { position: absolute; right: 0; top: calc(100% + 4px); z-index: 10; min-width: 220px; display: grid; gap: 2px; padding: 6px; border: 1px solid var(--task-line); border-radius: 6px; background: var(--law-surface); box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12); }
+.tool-menu__panel > button, .tool-menu__panel > .task-columns > button { width: 100%; padding: 6px 8px; border: 0; border-radius: 4px; background: transparent; color: var(--law-ink); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.tool-menu__panel > button:hover, .tool-menu__panel > button:focus-visible { background: var(--task-soft); }
+.tool-menu__panel > button[aria-pressed='true'] { background: var(--task-selected); font-weight: 600; }
+.tool-menu__label { padding: 4px 8px 2px; color: var(--task-muted, #6b7280); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+.tool-menu__sep { margin: 4px 0; border: 0; border-top: 1px solid var(--task-line); }

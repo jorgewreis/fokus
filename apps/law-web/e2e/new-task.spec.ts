@@ -14,6 +14,7 @@ const withPermissions = (...extra: string[]): Replies => ({
 test('shows the case data, forecasts the conclusion and creates another task of the same case', async ({ page }) => {
   const calls = await mockApi(page, withPermissions('work.assign'));
   await page.goto('/tasks');
+  await page.getByRole('button', { name: 'Nova', exact: true }).click();
   await page.getByRole('button', { name: 'Nova tarefa' }).click();
   const panel = page.getByRole('dialog', { name: 'Nova tarefa avulsa' });
 
@@ -57,6 +58,7 @@ test('shows the case data, forecasts the conclusion and creates another task of 
 test('does not offer the manual allocation to who cannot assign', async ({ page }) => {
   await mockApi(page, withPermissions());
   await page.goto('/tasks');
+  await page.getByRole('button', { name: 'Nova', exact: true }).click();
   await page.getByRole('button', { name: 'Nova tarefa' }).click();
   const panel = page.getByRole('dialog', { name: 'Nova tarefa avulsa' });
   await expect(panel.getByRole('radio')).toHaveCount(3);
@@ -67,6 +69,7 @@ test('moves the forecast when the day changes while the panel stays open', async
   await page.clock.install({ time: new Date('2026-12-04T02:59:50.000Z') });
   await mockApi(page, withPermissions());
   await page.goto('/tasks');
+  await page.getByRole('button', { name: 'Nova', exact: true }).click();
   await page.getByRole('button', { name: 'Nova tarefa' }).click();
   const panel = page.getByRole('dialog', { name: 'Nova tarefa avulsa' });
   await panel.getByLabel('Prazo de cumprimento (dias corridos)').fill('1');
@@ -79,6 +82,7 @@ test('moves the forecast when the day changes while the panel stays open', async
 test('review allows editing or cancelling without creating, and accepts zero days', async ({ page }) => {
   const calls = await mockApi(page, withPermissions());
   await page.goto('/tasks');
+  await page.getByRole('button', { name: 'Nova', exact: true }).click();
   await page.getByRole('button', { name: 'Nova tarefa' }).click();
   const panel = page.getByRole('dialog', { name: 'Nova tarefa avulsa' });
   await panel.getByLabel('Número do processo (CNJ)').fill(cnj);
@@ -106,6 +110,7 @@ for (const theme of ['light', 'dark'] as const) {
     });
     await page.goto('/tasks');
     await expect(page.locator('html')).toHaveAttribute('data-law-theme', theme);
+    await page.getByRole('button', { name: 'Nova', exact: true }).click();
     await page.getByRole('button', { name: 'Nova tarefa' }).click();
     const panel = page.getByRole('dialog', { name: 'Nova tarefa avulsa' });
     await panel.getByLabel('Número do processo (CNJ)').fill(cnj);
