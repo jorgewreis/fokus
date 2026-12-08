@@ -33,3 +33,22 @@
 .templates-versions table { margin-top: 8px; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 @media (max-width: 760px) { .templates-layout { grid-template-columns: 1fr; } }
+
+/* Painel: gradiente suave, cards translúcidos, indicadores e faixa de insight */
+.app-main:has(.templates) { background: radial-gradient(900px 520px at 4% 0%, rgb(183 190 126 / .34), transparent 62%), radial-gradient(900px 560px at 100% 0%, rgb(59 31 92 / .16), transparent 60%), linear-gradient(180deg, #efe9f7 0%, #f6f5f1 55%, #f0f2e2 100%); }
+.templates-summary { display: grid; gap: 10px; margin-bottom: 12px; }
+.templates-summary__kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.templates-kpi, .templates .templates-main { background: rgb(255 255 255 / .68); border: 1px solid rgb(255 255 255 / .9); border-radius: 6px; box-shadow: 0 1px 2px rgb(59 31 92 / .06), 0 10px 28px rgb(59 31 92 / .07); backdrop-filter: blur(14px) saturate(1.15); -webkit-backdrop-filter: blur(14px) saturate(1.15); transition: box-shadow 200ms, border-color 200ms; animation: analytics-rise 420ms cubic-bezier(.2, .7, .2, 1) calc(var(--i, 0) * 60ms) both; }
+.templates-kpi:hover, .templates .templates-main:focus-within { border-color: #fff; box-shadow: 0 2px 4px rgb(59 31 92 / .08), 0 16px 36px rgb(59 31 92 / .12); }
+.templates .templates-item { background: rgb(255 255 255 / .68); transition: background 150ms, border-color 150ms; }
+.templates .templates-item:hover { background: rgb(183 190 126 / .2); }
+.templates .templates-item:focus-visible { outline: 2px solid #3B1F5C; outline-offset: 2px; }
+.templates-kpi { padding: 14px 16px; }
+.templates-kpi h2 { margin: 0; font-size: 13px; font-weight: 600; }
+.templates-kpi__num { margin: 6px 0 2px; display: flex; align-items: baseline; gap: 8px; font-family: var(--law-font-display); font-size: 40px; line-height: 40px; letter-spacing: .02em; }
+.templates-kpi__unit { font-family: var(--law-font-text); font-size: 13px; letter-spacing: 0; color: var(--law-ink-soft); }
+.templates-kpi__hint { margin: 0; font-size: 12px; color: var(--law-ink-soft); }
+.templates-summary .analytics__insight { margin: 0; }
+.templates-meta { font-family: var(--law-font-mono); }
+@media (max-width: 900px) { .templates-summary__kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (prefers-reduced-motion: reduce) { .templates-kpi, .templates .templates-main { animation: none; transition: none; } }
