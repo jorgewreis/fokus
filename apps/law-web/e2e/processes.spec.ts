@@ -144,9 +144,9 @@ test('shows the latest DataJud movement as the situation and lets the unit regis
   await expect(detail.getByLabel('Situação da unidade')).toHaveCount(0);
 
   await page.getByRole('button', { name: cnj2 }).click();
-  await detail.getByLabel('Situação da unidade').fill('Em instrução');
+  await detail.getByLabel('Situação da unidade').selectOption('Em andamento');
   await detail.getByRole('button', { name: 'Salvar situação' }).click();
-  await expect.poll(() => calls.find((call) => call.key === `PUT /processes/${cnj2}/situation`)?.body).toEqual({ text: 'Em instrução' });
+  await expect.poll(() => calls.find((call) => call.key === `PUT /processes/${cnj2}/situation`)?.body).toEqual({ text: 'Em andamento' });
 });
 
 test('registers a process by CNJ number and secrecy level, then starts the background lookup', async ({ page }) => {

@@ -415,6 +415,7 @@ export declare const lawProcessSchema: {
 };
 export declare const lawProcessListItemSchema: Record<string, unknown>;
 export declare const lawProcessListSchema: Record<string, unknown>;
+export declare const LAW_PROCESS_UNIT_SITUATIONS: readonly string[];
 export declare const lawProcessSituationInputSchema: Record<string, unknown>;
 export declare const lawProcessDefendantSchema: Record<string, unknown>;
 export declare const lawProcessDefendantRegistrationSchema: Record<string, unknown>;

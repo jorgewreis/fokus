@@ -8,6 +8,7 @@ import {
   lawProcessDefendantRegistrationSchema,
   lawProcessDefendantSchema,
   lawProcessListSchema,
+  LAW_PROCESS_UNIT_SITUATIONS,
   lawProcessSituationInputSchema,
   lawProcessRegistrationSchema,
   lawProcessSchema,
@@ -456,9 +457,13 @@ export function registerProcessRoutes(app: FastifyInstance, pool: Pool, cpfSecre
     reply.header('Cache-Control', 'no-store');
     if (!authorization || !hasLawPermission(authorization, 'process.create')) return reply.code(403).send({ error: 'permission_denied' });
     if (!isValidCnjNumber(request.params.cnj)) return reply.code(422).send({ error: 'invalid_cnj' });
+    const text = request.body.text.trim();
+    if (text !== '' && !(LAW_PROCESS_UNIT_SITUATIONS as readonly string[]).includes(text)) {
+      return reply.code(422).send({ error: 'invalid_situation' });
+    }
     const process = await processes.findByCnj(session, authorization.role, request.params.cnj);
     if (!process) return reply.code(404).send({ error: 'process_not_found' });
-    const outcome = await lists.setManualSituation(session, process.id, request.body.text);
+    const outcome = await lists.setManualSituation(session, process.id, text);
     if (outcome === 'has_movement') return reply.code(409).send({ error: 'situation_from_datajud' });
     if (outcome === 'not_found') return reply.code(404).send({ error: 'process_not_found' });
     return reply.code(204).send();

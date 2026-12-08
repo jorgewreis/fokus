@@ -210,6 +210,16 @@ export const lawProcessListSchema = {
 };
 
 /** Situação manual da unidade, liberada só enquanto o DataJud não trouxe movimentação. Texto vazio limpa o campo. */
+/** Situações que a unidade pode registrar à mão, quando o DataJud ainda não trouxe movimentação (08/12/2026). */
+export const LAW_PROCESS_UNIT_SITUATIONS = Object.freeze([
+  'Em fase de Inquérito',
+  'Em andamento',
+  'Suspenso',
+  'Em Grau de Recurso',
+  'Arquivado Provisoriamente',
+  'Arquivado Definitivamente',
+]);
+
 export const lawProcessSituationInputSchema = {
   type: 'object', additionalProperties: false, required: ['text'],
   properties: { text: { type: 'string', maxLength: 120 } },
