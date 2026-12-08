@@ -841,7 +841,7 @@ export declare const lawWorkTaskUpdateSchema: Readonly<Record<string, unknown>>;
 export declare const lawExpeditionUpdateSchema: Readonly<Record<string, unknown>>;
 
 export type LawAnalyticsDimension = 'stage' | 'taskType' | 'dueWindow';
-export type LawAnalyticsWidgetId = 'indicators' | 'breakdown' | 'table';
+export type LawAnalyticsWidgetId = 'indicators' | 'breakdown' | 'share' | 'trend' | 'table';
 export declare const LAW_ANALYTICS_DIMENSIONS: readonly LawAnalyticsDimension[];
 export declare const LAW_ANALYTICS_WIDGETS: readonly LawAnalyticsWidgetId[];
 export interface LawAnalyticsLayout {

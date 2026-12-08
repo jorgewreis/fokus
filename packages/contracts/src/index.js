@@ -859,12 +859,14 @@ export const lawAllocationRequestSchema = {
 
 // Central analítica: consultas agregadas por unidade. Nenhuma dimensão identifica pessoa.
 export const LAW_ANALYTICS_DIMENSIONS = ['stage', 'taskType', 'dueWindow'];
-export const LAW_ANALYTICS_WIDGETS = ['indicators', 'breakdown', 'table'];
+export const LAW_ANALYTICS_WIDGETS = ['indicators', 'breakdown', 'share', 'trend', 'table'];
 export const LAW_ANALYTICS_DEFAULT_LAYOUT = {
   dimension: 'stage',
   widgets: [
     { id: 'indicators', visible: true },
     { id: 'breakdown', visible: true },
+    { id: 'share', visible: true },
+    { id: 'trend', visible: true },
     { id: 'table', visible: true },
   ],
 };

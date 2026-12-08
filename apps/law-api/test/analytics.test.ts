@@ -82,7 +82,11 @@ describe('layout da central analítica', () => {
   it('aceita o padrão e rejeita widgets repetidos ou ausentes', () => {
     expect(isLawAnalyticsLayout(LAW_ANALYTICS_DEFAULT_LAYOUT)).toBe(true);
     const repeated = { dimension: 'stage', widgets: [
-      { id: 'indicators', visible: true }, { id: 'indicators', visible: true }, { id: 'table', visible: true }] };
+      { id: 'indicators', visible: true }, { id: 'indicators', visible: true }, { id: 'breakdown', visible: true },
+      { id: 'share', visible: true }, { id: 'table', visible: true }] };
+    const old = { dimension: 'stage', widgets: [
+      { id: 'indicators', visible: true }, { id: 'breakdown', visible: true }, { id: 'table', visible: true }] };
+    expect(isLawAnalyticsLayout(old)).toBe(false);
     expect(isLawAnalyticsLayout(repeated)).toBe(false);
     expect(isLawAnalyticsLayout({ dimension: 'user', widgets: [] })).toBe(false);
   });
