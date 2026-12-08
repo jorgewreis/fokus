@@ -1,7 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { PageHeading, PageShell } from '@fokus/ui';
+import { Count, percent, stagger } from '../../analytics/charts';
 import {
   lawGet,
   lawSend,
@@ -11,6 +12,7 @@ import {
   type LawRoleProfileView,
   type LawUnitMemberView,
 } from '../../../lib/law-api';
+import './permissions-panel.css';
 
 const permissionGroups = [
   { title: 'Expedições, processos e tarefas', items: [
@@ -33,6 +35,10 @@ const permissionGroups = [
   ] },
 ];
 
+/** Tons de uma mesma matiz (roxo do guia), com o verde oliva como último tom de apoio. */
+const profileShades = ['#3B1F5C', '#6B4A8A', '#9B84B5', '#C5B8D6', '#B7BE7E'];
+const situationColors = { active: '#5F6D1A', suspended: '#B0463A' };
+
 function dateLabel(value: string): string {
   const date = new Date(value);
   return Number.isNaN(date.valueOf()) ? '—' : new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' }).format(date);
@@ -42,12 +48,14 @@ function identifier(subject: string): string {
   return subject.length > 16 ? `${subject.slice(0, 8)}…${subject.slice(-4)}` : subject;
 }
 
+const sortedKey = (list: string[]) => [...new Set(list)].sort().join('|');
+
 export function ProfilesPermissionsPrototype() {
   const [profiles, setProfiles] = useState<LawRoleProfileView[] | null>(null);
   const [members, setMembers] = useState<LawUnitMemberView[]>([]);
   const [audit, setAudit] = useState<LawProfileAuditView[]>([]);
   const [activeProfileCode, setActiveProfileCode] = useState('');
-  const [draftPermissions, setDraftPermissions] = useState<string[]>([]);
+  const [drafts, setDrafts] = useState<Record<string, string[]>>({});
   const [search, setSearch] = useState('');
   const [creating, setCreating] = useState(false);
   const [profileName, setProfileName] = useState('');
@@ -73,18 +81,22 @@ export function ProfilesPermissionsPrototype() {
     setAudit(nextAudit);
     setActiveProfileCode((current) => nextProfiles.some((profile) => profile.profileCode === current)
       ? current : nextProfiles[0]?.profileCode ?? '');
-    setDraftPermissions((current) => {
-      const selected = nextProfiles.find((profile) => profile.profileCode === activeProfileCode);
-      return selected ? [...selected.permissions] : current;
-    });
     setFailed(false);
-  }, [activeProfileCode]);
+  }, []);
 
   useEffect(() => {
     let active = true;
     void Promise.resolve().then(refresh).catch(() => { if (active) setFailed(true); });
     return () => { active = false; };
   }, [refresh]);
+
+  // Atualização a cada 30 s, sem interromper formulários, diálogos nem gravações em curso.
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      if (!creating && !linkingMember && !saving) void refresh().catch(() => undefined);
+    }, 30000);
+    return () => window.clearInterval(timer);
+  }, [refresh, creating, linkingMember, saving]);
 
   useEffect(() => {
     if (!creating) return;
@@ -102,27 +114,54 @@ export function ProfilesPermissionsPrototype() {
   [members, normalizedSearch]);
   const inspected = members.find((member) => member.subject === inspectedSubject) ?? null;
   const inspectedAudit = inspected ? audit.filter((entry) => entry.resourceId === inspected.subject) : [];
-  const isDirty = activeProfile !== null
-    && [...new Set(draftPermissions)].sort().join('|') !== [...activeProfile.permissions].sort().join('|');
 
-  function selectProfile(profile: LawRoleProfileView) {
-    setActiveProfileCode(profile.profileCode);
-    setDraftPermissions([...profile.permissions]);
+  const suspendedCount = members.filter((member) => member.status === 'suspended').length;
+  const activeCount = members.length - suspendedCount;
+  const activeShare = percent(activeCount, members.length);
+  const baseRolesInUse = new Set((profiles ?? []).map((profile) => profile.baseRole)).size;
+  const profileBars = (profiles ?? []).map((profile) => ({
+    profile,
+    count: members.filter((member) => member.profileCode === profile.profileCode).length,
+  }));
+  const largestProfile = Math.max(1, ...profileBars.map((bar) => bar.count));
+
+  function draftOf(profile: LawRoleProfileView): string[] {
+    return drafts[profile.profileCode] ?? profile.permissions;
   }
 
-  function permissionLocked(permission: string): boolean {
-    if (!activeProfile) return true;
-    if (permission === 'process.inclusions.manage' && !['judge', 'lead'].includes(activeProfile.baseRole)) return true;
-    if (['profiles.manage', 'unit.policies.manage'].includes(permission) && activeProfile.baseRole !== 'administrator') return true;
-    if (permission === 'profiles.manage' && activeProfile.baseRole === 'administrator') return true;
+  function isDirtyProfile(profile: LawRoleProfileView): boolean {
+    return sortedKey(draftOf(profile)) !== sortedKey(profile.permissions);
+  }
+
+  const isDirty = activeProfile !== null && isDirtyProfile(activeProfile);
+
+  function permissionLocked(profile: LawRoleProfileView, permission: string): boolean {
+    if (permission === 'process.inclusions.manage' && !['judge', 'lead'].includes(profile.baseRole)) return true;
+    if (['profiles.manage', 'unit.policies.manage'].includes(permission) && profile.baseRole !== 'administrator') return true;
+    if (permission === 'profiles.manage' && profile.baseRole === 'administrator') return true;
     return false;
+  }
+
+  function togglePermission(profile: LawRoleProfileView, permission: string) {
+    if (!canManage || permissionLocked(profile, permission)) return;
+    const current = draftOf(profile);
+    const next = current.includes(permission)
+      ? current.filter((id) => id !== permission)
+      : [...current, permission];
+    setDrafts((existing) => ({ ...existing, [profile.profileCode]: next }));
+    setActiveProfileCode(profile.profileCode);
   }
 
   async function savePermissions() {
     if (!activeProfile || !canManage) return;
     setSaving(true);
     try {
-      await lawSend('PUT', `/authorization/profiles/${encodeURIComponent(activeProfile.profileCode)}`, { permissions: draftPermissions });
+      await lawSend('PUT', `/authorization/profiles/${encodeURIComponent(activeProfile.profileCode)}`, { permissions: draftOf(activeProfile) });
+      setDrafts((existing) => {
+        const next = { ...existing };
+        delete next[activeProfile.profileCode];
+        return next;
+      });
       await refresh();
       setNotice(`Permissões de ${activeProfile.displayName} atualizadas e auditadas.`);
     } catch {
@@ -179,7 +218,6 @@ export function ProfilesPermissionsPrototype() {
       const result = await response.json() as { profileCode: string };
       await refresh();
       setActiveProfileCode(result.profileCode);
-      setDraftPermissions([...base.permissions]);
       setProfileName('');
       setCreating(false);
       setNotice('Novo perfil criado com as permissões auditadas do perfil-base.');
@@ -191,89 +229,167 @@ export function ProfilesPermissionsPrototype() {
   }
 
   if (failed) {
-    return <PageShell className="permissions-page"><PageHeading title="Perfis e permissões" description="Acesso por unidade, com trilha de auditoria." />
+    return <PageShell className="permissions-page perm-page"><PageHeading title="Perfis e permissões" description="Acesso por unidade, com trilha de auditoria." />
       <p className="permissions-live-notice" role="alert">Não foi possível carregar os perfis desta unidade. Confira sua permissão de acesso e tente novamente.</p>
       <button className="permissions-secondary-button" type="button" onClick={() => { setFailed(false); void refresh().catch(() => setFailed(true)); }}>Tentar novamente</button>
     </PageShell>;
   }
 
   return (
-    <PageShell className="permissions-page">
+    <PageShell className="permissions-page perm-page">
       <PageHeading title="Perfis e permissões" description="Acesso por unidade, com trilha de auditoria."
         actions={canManage && <button className="permissions-primary-button" type="button" onClick={() => setCreating(true)}>＋ <span>Novo perfil</span></button>} />
 
-      <p className="demo-banner permissions-demo-banner" role="note">
-        <span aria-hidden="true">ⓘ</span> Contas da unidade. Permissões, vínculos e suspensões são aplicados no servidor e registrados na auditoria.
+      <section className="perm-kpis" aria-label="Resumo da unidade">
+        <article className="perm-card perm-kpi" style={stagger(0)}>
+          <span>Pessoas na unidade</span>
+          <strong><Count value={members.length} /></strong>
+          <small>contas cadastradas</small>
+        </article>
+        <article className="perm-card perm-kpi" style={stagger(1)}>
+          <span>Perfis</span>
+          <strong><Count value={profiles?.length ?? 0} /></strong>
+          <small>{baseRolesInUse} perfis-base em uso</small>
+        </article>
+        <article className="perm-card perm-kpi perm-kpi--danger" style={stagger(2)}>
+          <span>Contas suspensas</span>
+          <strong><Count value={suspendedCount} /></strong>
+          <small>sem acesso</small>
+        </article>
+        <article className="perm-card perm-kpi" style={stagger(3)}>
+          <span>Alterações auditadas</span>
+          <strong><Count value={audit.length} /></strong>
+          <small>na trilha da unidade</small>
+        </article>
+      </section>
+
+      <p className="perm-insight" role="note" style={stagger(4)}>
+        <strong>Insight:</strong> {suspendedCount} de {members.length} contas estão suspensas e {activeShare}% da unidade segue com acesso. Cada mudança de perfil ou de situação fica registrada na trilha.
       </p>
 
-      <div className="perm4-grid">
-        <aside className="perm4-card perm4-profiles" aria-labelledby="profiles-list-title">
-          <h2 id="profiles-list-title">Perfis da unidade</h2>
-          <div className="perm4-profile-list" role="tablist" aria-label="Selecionar perfil" aria-orientation="vertical">
-            {(profiles ?? []).map((profile) => <button key={profile.profileCode} type="button" role="tab" id={`tab-${profile.profileCode}`} aria-selected={activeProfileCode === profile.profileCode}
-              aria-controls="profile-permission-panel" className={activeProfileCode === profile.profileCode ? 'is-selected' : ''} onClick={() => selectProfile(profile)}>
-              {profile.displayName}
-            </button>)}
-          </div>
-        </aside>
+      <section className="perm-charts" aria-label="Indicadores da unidade">
+        <article className="perm-card" style={stagger(5)} aria-labelledby="perm-profiles-chart-title">
+          <header className="perm-card__head">
+            <div><h2 id="perm-profiles-chart-title">Pessoas por perfil</h2><p>Quantidade de contas em cada perfil</p></div>
+          </header>
+          <ul className="perm-bars">
+            {profileBars.map((bar, index) => (
+              <li key={bar.profile.profileCode} title={`${bar.profile.displayName}: ${bar.count}`}>
+                <span className="perm-bars__label">{bar.profile.displayName}</span>
+                <span className="perm-bars__track" aria-hidden="true">
+                  <span className="perm-bars__fill" style={{ width: `${(bar.count / largestProfile) * 100}%`, background: profileShades[index % profileShades.length] }} />
+                </span>
+                <b>{bar.count}</b>
+              </li>
+            ))}
+          </ul>
+        </article>
 
-        <section className="perm4-card perm4-matrix" aria-labelledby="profile-permissions-title">
-          <div className="perm4-matrix__heading">
-            <div><h2 id="profile-permissions-title">Permissões do perfil</h2><p>Permissões efetivas por perfil-base, aplicadas pela API.</p></div>
-            {canManage && <span className={`permissions-draft-label${isDirty ? ' is-dirty' : ''}`}>{isDirty ? 'Alterações não salvas' : 'Salvo'}</span>}
+        <article className="perm-card" style={stagger(6)} aria-labelledby="perm-situation-chart-title">
+          <header className="perm-card__head">
+            <div><h2 id="perm-situation-chart-title">Situação das contas</h2><p>Sobre {members.length} pessoas da unidade</p></div>
+          </header>
+          <div className="perm-donut">
+            <svg viewBox="0 0 42 42" width="132" height="132" role="img" aria-label={`${activeShare}% das contas ativas`}>
+              <circle cx="21" cy="21" r="15.9155" pathLength="100" className="perm-donut__track" />
+              <circle cx="21" cy="21" r="15.9155" pathLength="100" fill="none" stroke={situationColors.active}
+                strokeDasharray={`${activeShare} ${100 - activeShare}`} transform="rotate(-90 21 21)" className="perm-donut__segment" />
+              <circle cx="21" cy="21" r="15.9155" pathLength="100" fill="none" stroke={situationColors.suspended}
+                strokeDasharray={`${100 - activeShare} ${activeShare}`} strokeDashoffset={-activeShare} transform="rotate(-90 21 21)" className="perm-donut__segment" />
+            </svg>
+            <strong className="perm-donut__value">{activeShare}%</strong>
+            <ul className="perm-legend">
+              <li><i style={{ background: situationColors.active }} aria-hidden="true" />Ativas<b>{activeCount}</b></li>
+              <li><i style={{ background: situationColors.suspended }} aria-hidden="true" />Suspensas<b>{suspendedCount}</b></li>
+            </ul>
           </div>
-          <div className="permission-list perm4-permissions" id="profile-permission-panel" role="tabpanel" aria-labelledby={`tab-${activeProfileCode}`}>
-            {permissionGroups.map((group) => <fieldset className="permission-group" key={group.title}>
-              <legend>{group.title}</legend>
-              {group.items.map((permission) => {
-                const locked = !canManage || permissionLocked(permission.id);
-                const checked = draftPermissions.includes(permission.id);
-                return <label className={`permission-row${locked ? ' is-locked' : ''}`} key={permission.id}>
-                  <input type="checkbox" checked={checked} disabled={locked} onChange={(event) => setDraftPermissions((current) => event.target.checked
-                    ? [...new Set([...current, permission.id])]
-                    : current.filter((id) => id !== permission.id))} />
-                  <span className="permission-row__copy"><strong>{permission.label}</strong>
-                    {permission.id === 'process.inclusions.manage' && <small>Somente magistrada e chefia; não concede leitura sem inclusão individual.</small>}
-                    {permission.id === 'profiles.manage' && <small>Somente administrador.</small>}
-                  </span>
-                </label>;
-              })}
-            </fieldset>)}
-          </div>
-          {canManage && <div className="perm4-matrix__footer"><button type="button" className="permissions-primary-button" disabled={!isDirty || saving} onClick={() => void savePermissions()}>{saving ? 'Salvando…' : 'Salvar permissões'}</button></div>}
-        </section>
-      </div>
+        </article>
+      </section>
 
-      <section className="permissions-section" aria-labelledby="people-list-title">
-        <div className="permissions-toolbar">
-          <h2 id="people-list-title">Pessoas da unidade <span>{members.length}</span></h2>
-          <label className="permissions-search"><span aria-hidden="true">⌕</span>
-            <input aria-label="Buscar pessoas" type="search" placeholder="Buscar pessoas" value={search} onChange={(event) => setSearch(event.target.value)} />
-          </label>
+      <section className="perm-card perm-matrix" style={stagger(7)} aria-labelledby="matrix-title">
+        <header className="perm-card__head">
+          <div><h2 id="matrix-title">Matriz de permissões</h2><p>Perfis nas colunas, permissões nas linhas; clique em um ponto para alterar.</p></div>
+          {canManage && <span className={`permissions-draft-label${isDirty ? ' is-dirty' : ''}`}>{isDirty ? 'Alterações não salvas' : 'Salvo'}</span>}
+        </header>
+        <div className="perm-matrix__scroll">
+          <table className="perm-matrix__table">
+            <thead>
+              <tr>
+                <th scope="col"><span className="visually-hidden">Permissão</span></th>
+                {(profiles ?? []).map((profile) => (
+                  <th scope="col" key={profile.profileCode}>
+                    <button type="button" className={`perm-matrix__profile${profile.profileCode === activeProfileCode ? ' is-active' : ''}`}
+                      aria-pressed={profile.profileCode === activeProfileCode} onClick={() => setActiveProfileCode(profile.profileCode)}>
+                      {profile.displayName}{isDirtyProfile(profile) && <i className="perm-matrix__pending" role="img" aria-label="alterações não salvas" />}
+                    </button>
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {permissionGroups.map((group) => (
+                <Fragment key={group.title}>
+                  <tr className="perm-matrix__group"><th scope="colgroup" colSpan={(profiles?.length ?? 0) + 1}>{group.title}</th></tr>
+                  {group.items.map((permission) => (
+                    <tr key={permission.id}>
+                      <th scope="row">{permission.label}</th>
+                      {(profiles ?? []).map((profile) => {
+                        const on = draftOf(profile).includes(permission.id);
+                        const locked = !canManage || permissionLocked(profile, permission.id);
+                        return (
+                          <td key={profile.profileCode}>
+                            <button type="button" className={`perm-dot${on ? ' is-on' : ''}`} aria-pressed={on} disabled={locked}
+                              aria-label={`${permission.label} para ${profile.displayName}`}
+                              title={locked ? 'Permissão restrita pelo perfil-base' : undefined}
+                              onClick={() => togglePermission(profile, permission.id)} />
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  ))}
+                </Fragment>
+              ))}
+            </tbody>
+          </table>
         </div>
-        <div className={`perm4-people${inspected ? ' has-panel' : ''}`}>
-        <div className="permissions-table-scroll"><table className="permissions-table">
-          <thead><tr><th scope="col">Pessoa</th><th scope="col">Identificador</th><th scope="col">Perfil</th><th scope="col">Situação</th><th scope="col">Última alteração</th></tr></thead>
-          <tbody>
-            {visibleMembers.map((member) => <tr key={member.subject} className={member.subject === inspectedSubject ? 'is-inspected' : undefined}>
-              <td><button type="button" className="perm4-person" aria-pressed={member.subject === inspectedSubject}
-                onClick={() => setInspectedSubject(member.subject === inspectedSubject ? null : member.subject)}>
-                <span className="person-avatar" aria-hidden="true">{(member.displayName ?? '?').split(' ').slice(0, 2).map((part) => part[0]).join('')}</span><strong>{member.displayName ?? 'Sem nome cadastrado'}</strong>
-              </button></td>
-              <td className="muted-cell">{member.userIdentifier}</td>
-              <td>{canManage
-                ? <select className="permissions-member-profile" aria-label={`Perfil de ${member.displayName ?? identifier(member.subject)}`}
-                  value={member.profileCode} onChange={(event) => void changeMemberProfile(member, event.target.value)}>
-                  {(profiles ?? []).map((profile) => <option key={profile.profileCode} value={profile.profileCode}>{profile.displayName}</option>)}
-                </select>
-                : <span className={`role-label role-label--${member.role}`}>{member.profileName}</span>}</td>
-              <td><span className={`status-label${member.status === 'suspended' ? ' is-inactive' : ''}`}><span aria-hidden="true" />{member.status === 'active' ? 'Ativo' : 'Inativo'}</span></td>
-              <td className="muted-cell">{dateLabel(member.updatedAt)}</td>
-            </tr>)}
-            {visibleMembers.length === 0 && <tr><td className="permissions-empty" colSpan={5}>Nenhuma pessoa corresponde a essa busca.</td></tr>}
-          </tbody>
-        </table></div>
-        {inspected && <aside className="perm4-card perm4-panel" aria-label={`Dados de ${inspected.displayName ?? 'pessoa'}`}>
+        {canManage && <div className="perm-card__footer">
+          <p className="task-muted">Permissões de {activeProfile?.displayName ?? 'nenhum perfil'} são salvas uma de cada vez.</p>
+          <button type="button" className="permissions-primary-button" disabled={!isDirty || saving} onClick={() => void savePermissions()}>{saving ? 'Salvando…' : 'Salvar permissões'}</button>
+        </div>}
+      </section>
+
+      <section className="perm-people-grid" aria-labelledby="people-list-title">
+        <div className="perm-card">
+          <div className="permissions-toolbar">
+            <h2 id="people-list-title">Pessoas da unidade <span>{members.length}</span></h2>
+            <label className="permissions-search"><span aria-hidden="true">⌕</span>
+              <input aria-label="Buscar pessoas" type="search" placeholder="Buscar pessoas" value={search} onChange={(event) => setSearch(event.target.value)} />
+            </label>
+          </div>
+          <div className="permissions-table-scroll"><table className="permissions-table">
+            <thead><tr><th scope="col">Pessoa</th><th scope="col">Identificador</th><th scope="col">Perfil</th><th scope="col">Situação</th><th scope="col">Última alteração</th></tr></thead>
+            <tbody>
+              {visibleMembers.map((member) => <tr key={member.subject} className={member.subject === inspectedSubject ? 'is-inspected' : undefined}>
+                <td><button type="button" className="perm4-person" aria-pressed={member.subject === inspectedSubject}
+                  onClick={() => setInspectedSubject(member.subject === inspectedSubject ? null : member.subject)}>
+                  <span className="person-avatar" aria-hidden="true">{(member.displayName ?? '?').split(' ').slice(0, 2).map((part) => part[0]).join('')}</span><strong>{member.displayName ?? 'Sem nome cadastrado'}</strong>
+                </button></td>
+                <td className="muted-cell">{member.userIdentifier}</td>
+                <td>{canManage
+                  ? <select className="permissions-member-profile" aria-label={`Perfil de ${member.displayName ?? identifier(member.subject)}`}
+                    value={member.profileCode} onChange={(event) => void changeMemberProfile(member, event.target.value)}>
+                    {(profiles ?? []).map((profile) => <option key={profile.profileCode} value={profile.profileCode}>{profile.displayName}</option>)}
+                  </select>
+                  : <span className={`role-label role-label--${member.role}`}>{member.profileName}</span>}</td>
+                <td><span className={`status-label${member.status === 'suspended' ? ' is-inactive' : ''}`}><span aria-hidden="true" />{member.status === 'active' ? 'Ativo' : 'Inativo'}</span></td>
+                <td className="muted-cell">{dateLabel(member.updatedAt)}</td>
+              </tr>)}
+              {visibleMembers.length === 0 && <tr><td className="permissions-empty" colSpan={5}>Nenhuma pessoa corresponde a essa busca.</td></tr>}
+            </tbody>
+          </table></div>
+        </div>
+
+        {inspected && <aside className="perm-card perm4-panel" aria-label={`Dados de ${inspected.displayName ?? 'pessoa'}`}>
           <div className="perm4-panel__heading">
             <div><h3>{inspected.displayName ?? 'Sem nome cadastrado'}</h3><p className="task-muted">{inspected.userIdentifier}</p></div>
             <button type="button" className="perm4-panel__close" aria-label="Fechar painel" onClick={() => setInspectedSubject(null)}>×</button>
@@ -294,22 +410,21 @@ export function ProfilesPermissionsPrototype() {
                 <strong>{entry.action.replaceAll('.', ' ')}</strong> <span className="task-muted">{dateLabel(entry.occurredAt)} · por {identifier(entry.actorSubject)}</span>
               </li>)}</ul>}
         </aside>}
-        </div>
       </section>
 
       <div className="permissions-security-note" role="note"><span className="permissions-lock" aria-hidden="true">▣</span><p><strong>Magistrada e chefia veem todos os graus de sigilo.</strong> Os demais precisam de inclusão individual nos graus 2–5; o administrador, só com inclusão temporária de suporte. Uma permissão de perfil nunca libera esse acesso.</p></div>
 
-      <section className="permissions-section permissions-audit-section" aria-labelledby="permissions-audit-title">
-        <div className="permissions-section-heading"><div><h2 id="permissions-audit-title">Últimas alterações</h2><p>Eventos reais da unidade, sem CPF ou credenciais.</p></div></div>
-        <div className="permissions-table-scroll"><table className="permissions-table permissions-audit-table">
-          <thead><tr><th scope="col">Data e hora</th><th scope="col">Alteração</th><th scope="col">Detalhes</th></tr></thead>
-          <tbody>{audit.map((entry, index) => <tr key={`${entry.occurredAt}-${entry.action}-${index}`}>
-            <td className="muted-cell">{dateLabel(entry.occurredAt)}</td><td><strong>{entry.action.replaceAll('.', ' ')}</strong></td>
-            <td>{entry.resourceId} · por {identifier(entry.actorSubject)}</td>
-          </tr>)}
-          {audit.length === 0 && <tr><td className="permissions-empty" colSpan={3}>Nenhuma alteração registrada.</td></tr>}
-          </tbody>
-        </table></div>
+      <section className="perm-card perm-events" style={stagger(8)} aria-labelledby="permissions-audit-title">
+        <header className="perm-card__head">
+          <div><h2 id="permissions-audit-title">Últimas alterações</h2><p>Eventos reais da unidade, sem CPF ou credenciais.</p></div>
+        </header>
+        {audit.length === 0
+          ? <p className="task-muted">Nenhuma alteração registrada.</p>
+          : <ol className="perm-events__list">{audit.map((entry, index) => <li key={`${entry.occurredAt}-${entry.action}-${index}`}>
+              <time dateTime={entry.occurredAt}>{dateLabel(entry.occurredAt)}</time>
+              <strong>{entry.action.replaceAll('.', ' ')}</strong>
+              <span>{entry.resourceId} · por {identifier(entry.actorSubject)}</span>
+            </li>)}</ol>}
       </section>
 
       {notice && <p className="permissions-live-notice" role="status">{notice}<button type="button" aria-label="Fechar aviso" onClick={() => setNotice('')}>×</button></p>}
