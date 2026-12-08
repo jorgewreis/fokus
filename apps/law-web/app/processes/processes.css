@@ -59,3 +59,5 @@
 .processes-linked-list li { display: grid; gap: 2px; padding: 6px 0; border-top: 1px solid var(--law-border); }
 .processes-linked-title { font-size: 13px; font-weight: 500; color: var(--law-ink); }
 .processes-linked-meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12px; color: #5f5b6a; }
+.processes-table tbody tr { height: 45px; }
+.processes-table tbody td { height: 45px; padding-top: 0; padding-bottom: 0; box-sizing: border-box; }
