@@ -275,11 +275,17 @@ a.app-navigation__link.is-active { color: #fff; background: var(--law-primary); 
 .app-mobile-menu::backdrop { background: #201b2d77; }
 .app-mobile-menu__heading { position: sticky; z-index: 1; top: -16px; background: #fbfafc; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 4px 4px 16px; }
 .app-mobile-menu__heading button { padding: 7px 10px; border: 1px solid #d7d3df; border-radius: 6px; color: #302a3d; background: #fff; cursor: pointer; }
-/* Dentro do iframe da Vara, a barra superior é a da Vara: o cabeçalho do Law some (08/12/2026, confirmado por Jorge). */
-.law-app-shell[data-legacy-host='true'] .app-topbar { display: none; }
-.law-app-shell[data-legacy-host='true'] .app-sidebar { top: 0; height: 100vh; }
+/* Barras fixas do host legado: desktop 16px + 64px; móvel 8px + 56px. No desktop o cabeçalho do Law some dentro do iframe (08/12/2026, confirmado por Jorge); no móvel ele permanece, pois contém o botão de menu. */
+.law-app-shell[data-legacy-host='true'] { padding-top: 80px; }
+.law-app-shell[data-legacy-host='true'] .app-sidebar { top: 80px; height: calc(100vh - 80px); }
+@media (min-width: 768px) {
+  .law-app-shell[data-legacy-host='true'] .app-topbar { display: none; }
+}
 @media (max-width: 767px) {
-  .app-mobile-menu[data-embedded='true'] { margin-top: 12px; max-height: calc(100dvh - 24px); }
+  .law-app-shell[data-legacy-host='true'] { padding-top: 64px; }
+  .law-app-shell[data-legacy-host='true'] .app-topbar { top: 64px; }
+  .law-app-shell[data-legacy-host='true'] .app-sidebar { top: 140px; height: calc(100vh - 140px); }
+  .app-mobile-menu[data-embedded='true'] { margin-top: 76px; max-height: calc(100dvh - 88px); }
 }
 @media (max-width: 760px) {
   .app-sidebar { display: none; }

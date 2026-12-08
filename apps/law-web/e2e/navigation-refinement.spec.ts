@@ -186,14 +186,21 @@ for (const { width, top, height } of [{ width: 767, top: 8, height: 56 }, { widt
     }));
     await page.goto('http://127.0.0.1:3400/__size-host');
     const pilot = page.frameLocator('iframe[title="Piloto"]');
-    const brand = pilot.getByRole('link', { name: 'Fokus Law, início' });
-    await expect(brand).toBeVisible();
     await expect(pilot.locator('.law-app-shell')).toHaveAttribute('data-legacy-host', 'true');
     const bar = await page.getByTestId('host-bar').boundingBox();
-    const brandBox = await brand.boundingBox();
-    expect(brandBox!.y).toBeGreaterThanOrEqual(bar!.y + bar!.height);
-    await brand.click();
-    await expect(pilot.getByRole('heading', { name: 'Gestão de Expedições' })).toBeVisible();
+    if (width < 768) {
+      const brand = pilot.getByRole('link', { name: 'Fokus Law, início' });
+      await expect(brand).toBeVisible();
+      const brandBox = await brand.boundingBox();
+      expect(brandBox!.y).toBeGreaterThanOrEqual(bar!.y + bar!.height);
+      await brand.click();
+      await expect(pilot.getByRole('heading', { name: 'Gestão de Expedições' })).toBeVisible();
+    } else {
+      await expect(pilot.locator('.app-topbar')).toBeHidden();
+      await expect(pilot.getByRole('heading', { name: 'Gestão de Expedições' })).toBeVisible();
+      const sidebar = await pilot.locator('.app-sidebar').boundingBox();
+      expect(sidebar!.y).toBeGreaterThanOrEqual(bar!.y + bar!.height);
+    }
 
     await page.goto('/tasks');
     await expect(page.locator('.law-app-shell')).toHaveAttribute('data-legacy-host', 'false');
