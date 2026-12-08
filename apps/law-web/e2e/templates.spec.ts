@@ -68,3 +68,13 @@ test('archives a model only after an explicit confirmation', async ({ page }) =>
 
   await expect.poll(() => calls.find((call) => call.key.startsWith('DELETE'))?.body).toEqual({ permanent: false });
 });
+
+test('summarises the templates with indicators and an insight', async ({ page }) => {
+  await mockApi(page, lead);
+  await page.goto('/templates');
+  const summary = page.getByRole('region', { name: 'Resumo dos modelos' });
+  await expect(summary).toContainText('Modelos ativos1modelo');
+  await expect(summary).toContainText('Versões publicadas2versões');
+  await expect(summary).toContainText('Prazo médio5dias');
+  await expect(summary).toContainText('O modelo “Expedição padrão” é o mais extenso, com 2 tarefas na versão 2');
+});

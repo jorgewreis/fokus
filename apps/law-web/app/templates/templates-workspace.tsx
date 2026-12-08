@@ -6,6 +6,7 @@ import { EmptyState, PageShell } from '@fokus/ui';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
 import { useLawSession } from '../session-context';
+import { Count, stagger } from '../analytics/charts';
 import {
   compareVersions, draftFromVersion, summarizeChanges, validateDraft, type DraftTask, type TaskChange,
 } from './template-versions';
@@ -49,7 +50,7 @@ export function TemplatesWorkspace() {
   const { authorization } = useLawSession();
   const allowed = Boolean(authorization?.moduleEnabled && authorization.permissions.includes('work.catalog.manage'));
   return (
-    <PageShell className="tasks">
+    <PageShell className="tasks templates">
       <header className="tasks-heading">
         <h1>Modelos de expedição</h1>
         <p>Uma versão publicada não se edita: qualquer correção cria nova versão. Arquivar preserva o histórico.</p>
@@ -61,6 +62,43 @@ export function TemplatesWorkspace() {
         </section>
       )}
     </PageShell>
+  );
+}
+
+const currentOf = (template: LawExpeditionTemplate): Version | undefined =>
+  template.versions.find((version) => version.number === template.currentVersion);
+
+function Summary({ templates }: { templates: LawExpeditionTemplate[] }) {
+  const active = templates.filter((template) => template.status === 'active');
+  const archived = templates.length - active.length;
+  const published = templates.reduce((sum, template) => sum + template.versions.length, 0);
+  const shapes = active.map((template) => ({ template, tasks: currentOf(template)?.tasks ?? [] }));
+  const allTasks = shapes.flatMap((shape) => shape.tasks);
+  const meanDays = allTasks.length ? Math.round(allTasks.reduce((sum, task) => sum + task.dueInDays, 0) / allTasks.length) : 0;
+  const largest = shapes.reduce<(typeof shapes)[number] | null>((top, shape) => (shape.tasks.length > (top?.tasks.length ?? 0) ? shape : top), null);
+  const cards = [
+    { title: 'Modelos ativos', value: active.length, unit: active.length === 1 ? 'modelo' : 'modelos', hint: `${archived} arquivado${archived === 1 ? '' : 's'}` },
+    { title: 'Versões publicadas', value: published, unit: published === 1 ? 'versão' : 'versões', hint: 'nenhuma é editada depois de publicada' },
+    { title: 'Tarefas nos modelos', value: allTasks.length, unit: allTasks.length === 1 ? 'tarefa' : 'tarefas', hint: 'nas versões atuais dos modelos ativos' },
+    { title: 'Prazo médio', value: meanDays, unit: 'dias', hint: 'por tarefa, nas versões atuais' },
+  ];
+  return (
+    <section className="templates-summary" aria-label="Resumo dos modelos">
+      <div className="templates-summary__kpis">
+        {cards.map((card, index) => (
+          <article key={card.title} className="templates-kpi" style={stagger(index)}>
+            <h2>{card.title}</h2>
+            <p className="templates-kpi__num"><Count value={card.value} /><span className="templates-kpi__unit">{card.unit}</span></p>
+            <p className="templates-kpi__hint">{card.hint}</p>
+          </article>
+        ))}
+      </div>
+      <p className="analytics__insight" style={stagger(4)}>
+        {largest && largest.tasks.length > 0
+          ? `O modelo “${largest.template.name}” é o mais extenso, com ${largest.tasks.length} ${largest.tasks.length === 1 ? 'tarefa' : 'tarefas'} na versão ${largest.template.currentVersion}. Corrigir um modelo cria uma nova versão e não altera expedições já criadas.`
+          : 'Ainda não há modelos ativos. Crie um para padronizar as tarefas e os prazos das expedições.'}
+      </p>
+    </section>
   );
 }
 
@@ -98,6 +136,8 @@ function Templates() {
   const select = (templateId: string) => { setSelectedId(templateId); setMode({ kind: 'view' }); };
 
   return (
+    <>
+    <Summary templates={data.templates} />
     <div className="templates-layout">
       <nav className="templates-list" aria-label="Modelos cadastrados">
         <Button appearance="primary" onClick={() => setMode({ kind: 'create' })}>Novo modelo</Button>
@@ -134,6 +174,7 @@ function Templates() {
         )}
       </section>
     </div>
+    </>
   );
 }
 
