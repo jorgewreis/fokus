@@ -10,7 +10,7 @@ import type {
 } from '@fokus/contracts';
 import { LAW_ANALYTICS_DEFAULT_LAYOUT } from '@fokus/contracts';
 import { EmptyState, PageShell } from '@fokus/ui';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { lawApiBaseUrl, lawGet, lawSend } from '../../lib/law-api';
 import { useLawSession } from '../session-context';
 
@@ -22,7 +22,7 @@ const dimensionNames: Record<LawAnalyticsDimension, string> = {
 
 const widgetNames: Record<LawAnalyticsWidgetId, string> = {
   indicators: 'Indicadores',
-  breakdown: 'Barras',
+  breakdown: 'Distribuição',
   table: 'Tabela',
 };
 
@@ -100,6 +100,18 @@ function Analytics() {
     return () => { active = false; };
   }, [path, attempt]);
 
+  // Tempo real: a cada 30 s a mesma consulta é lida de novo. Falha passageira mantém o que está na tela.
+  useEffect(() => {
+    if (path === null) return;
+    const key = `${path}#${attempt}`;
+    let active = true;
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'hidden') return;
+      lawGet<LawAnalyticsReport>(path).then((report) => { if (active) setResult({ key, report }); }, () => undefined);
+    }, LIVE_EVERY_MS);
+    return () => { active = false; clearInterval(timer); };
+  }, [path, attempt]);
+
   // Só vale o resultado da combinação atual: troca de período, dimensão ou espaço nunca mostra dados antigos.
   const requestKey = path === null ? null : `${path}#${attempt}`;
   const current = result !== null && result.key === requestKey ? result : null;
@@ -165,7 +177,7 @@ function Analytics() {
         </div>
         <div className="analytics__status">
           {saveFailed && <span role="alert" className="analytics__note">Não foi possível salvar a exibição.</span>}
-          {report && <span className="analytics__stamp">Atualizado em {new Date(report.generatedAt).toLocaleString('pt-BR', { timeZone: 'America/Bahia' })}</span>}
+          {report && <span className="analytics__stamp" key={report.generatedAt}><i className="analytics__live" aria-hidden="true" />Atualizado em {new Date(report.generatedAt).toLocaleString('pt-BR', { timeZone: 'America/Bahia' })}</span>}
         </div>
         <div className="analytics__menu">
           <button type="button" className="fs-btn" aria-expanded={menuOpen} aria-controls="analytics-display"
@@ -215,107 +227,155 @@ function Analytics() {
       ) : !report ? <p role="status" className="route-state">Carregando indicadores…</p> : report.totals?.total === 0 ? (
         <EmptyState title="Nenhuma tarefa neste recorte">Ajuste o período ou as opções de exibição para ver outros dados.</EmptyState>
       ) : (
-        <div className="analytics__layout">
-          {(['breakdown', 'table'] as const).some((id) => visible.some((w) => w.id === id)) && (
-            <section className="analytics__card fs-card" aria-label={`Tarefas por ${dimensionNames[layout.dimension].toLowerCase()}`}>
-              <h2>Tarefas por {dimensionNames[layout.dimension].toLowerCase()}</h2>
-              <GroupTable report={report} bars={visible.some((w) => w.id === 'breakdown')} counts={visible.some((w) => w.id === 'table')} />
+        <div className="analytics__dash">
+          {visible.map((widget, index) => (
+            <section key={widget.id} style={stagger(index)} className={`analytics__card fs-card analytics__card--${widget.id}`} aria-labelledby={`analytics-${widget.id}`}>
+              {widget.id === 'indicators' ? <h2 id={`analytics-${widget.id}`} className="analytics__sr">Indicadores</h2>
+                : <h2 id={`analytics-${widget.id}`}>{widget.id === 'breakdown' ? `Distribuição por ${dimensionNames[layout.dimension].toLowerCase()}` : `Detalhe por ${dimensionNames[layout.dimension].toLowerCase()}`}</h2>}
+              {widget.id === 'indicators' && <Indicators counts={report.totals} dueSoonDays={report.dueSoonDays} />}
+              {widget.id === 'breakdown' && <Breakdown report={report} />}
+              {widget.id === 'table' && <DataTable report={report} />}
             </section>
-          )}
-          {visible.some((w) => w.id === 'indicators') && (
-            <section className="analytics__side" aria-label="Indicadores">
-              <Indicators counts={report.totals} dueSoonDays={report.dueSoonDays} />
-            </section>
-          )}
+          ))}
         </div>
       )}
     </>
   );
 }
 
+const LIVE_EVERY_MS = 30_000;
+const stagger = (index: number): CSSProperties => ({ '--i': index } as CSSProperties);
+
+/** Número que transita até o novo valor e acende por instantes quando muda. Sem movimento se o usuário pediu menos. */
+function Count({ value }: { value: number }) {
+  const [shown, setShown] = useState(value);
+  const [flash, setFlash] = useState(0);
+  const from = useRef(value);
+  useEffect(() => {
+    if (from.current === value) return;
+    const start = from.current;
+    const target = value;
+    from.current = value;
+    const reduce = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const duration = reduce ? 0 : 600;
+    const t0 = performance.now();
+    let raf = 0;
+    const step = (now: number) => {
+      const progress = duration === 0 ? 1 : Math.min(1, (now - t0) / duration);
+      setShown(Math.round(start + (target - start) * progress));
+      if (progress === 1) setFlash((n) => n + 1);
+      if (progress < 1) raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [value]);
+  return <span key={flash} className={flash > 0 ? 'analytics__count analytics__count--flash' : 'analytics__count'}>{shown.toLocaleString('pt-BR')}</span>;
+}
+
+const CUBES = 20;
+
+/** Proporção em cubos: quantos dos 20 cubos acendem para a parte do total. Mostra só o que a contagem diz. */
+function Share({ value, total, tone }: { value: number; total: number; tone: 'high' | 'alert' | 'soon' }) {
+  const lit = total > 0 && value > 0 ? Math.max(1, Math.round((value / total) * CUBES)) : 0;
+  return (
+    <span className="analytics__cubes" aria-hidden="true">
+      {Array.from({ length: CUBES }, (_, index) => <i key={index} className={index < lit ? `cube cube--${tone}` : 'cube cube--zero'} />)}
+    </span>
+  );
+}
+
 function Indicators({ counts, dueSoonDays }: { counts: LawAnalyticsCounts | null; dueSoonDays: number }) {
   if (!counts) {
-    return <p className="analytics__note fs-card analytics__card">Totais ocultos: há um grupo com poucas tarefas. Remova o agrupamento para ver os totais.</p>;
+    return <p className="analytics__note">Totais ocultos: há um grupo com poucas tarefas. Remova o agrupamento para ver os totais.</p>;
   }
-  const share = counts.total > 0 ? Math.round((counts.overdue / counts.total) * 100) : 0;
-  const cards: { label: string; value: number; sub?: string; tone?: string }[] = [
-    { label: 'Tarefas', value: counts.total, sub: `${counts.open.toLocaleString('pt-BR')} abertas` },
-    { label: 'Vencidas', value: counts.overdue, sub: `${share}% das tarefas`, tone: 'red' },
-    { label: `Vencem hoje ou em até ${dueSoonDays} dias`, value: counts.dueSoon, tone: 'olive' },
+  const cards: { label: string; value: number; tone: 'high' | 'alert' | 'soon'; alert?: boolean }[] = [
+    { label: 'Tarefas', value: counts.total, tone: 'high' },
+    { label: 'Abertas', value: counts.open, tone: 'high' },
+    { label: 'Vencidas', value: counts.overdue, tone: 'alert', alert: true },
+    { label: `Vencem hoje ou em até ${dueSoonDays} dias`, value: counts.dueSoon, tone: 'soon' },
   ];
   return (
     <dl className="analytics__indicators">
-      {cards.map((card) => (
-        <div key={card.label} className="analytics__indicator fs-card">
+      {cards.map((card, index) => (
+        <div key={card.label} className="analytics__indicator" style={stagger(index)} tabIndex={0}>
           <dt>{card.label}</dt>
-          <dd className={card.tone ? `analytics__indicator--${card.tone}` : undefined}>{card.value.toLocaleString('pt-BR')}</dd>
-          {card.sub && <small>{card.sub}</small>}
+          <div className="analytics__indicator-row">
+            <dd className={card.alert && card.value > 0 ? 'analytics__indicator--red' : undefined}><Count value={card.value} /></dd>
+            <Share value={card.value} total={counts.total} tone={card.tone} />
+          </div>
         </div>
       ))}
     </dl>
   );
 }
 
-const barColors = ['#3B1F5C', '#7A5BA6', '#9DA83F', '#B7BE7E', '#C9BEDB'];
-
-/** Uma tabela só: a barra mostra a proporção do grupo e as colunas trazem as contagens. */
-function GroupTable({ report, bars, counts }: { report: LawAnalyticsReport; bars: boolean; counts: boolean }) {
+/** Colunas verticais sobre uma trilha: a altura é a parte do maior grupo. */
+function Breakdown({ report }: { report: LawAnalyticsReport }) {
   if (!report.dimension || report.groups.length === 0) return <p className="analytics__note">Sem grupos para exibir.</p>;
   const largest = Math.max(1, ...report.groups.map((g) => g.counts?.total ?? 0));
-  const span = (bars ? 1 : 0) + 1 + (counts ? 3 : 0);
+  return (
+    <div className="analytics__chart">
+      <ul className="analytics__columns">
+        {report.groups.map((group, index) => (
+          <li key={group.key} style={stagger(index)}>
+            <span className="analytics__column-value">{group.counts ? <Count value={group.counts.total} /> : '—'}</span>
+            <span className="analytics__column-track" title={group.counts ? undefined : `Menos de ${report.minimumGroupSize} tarefas (oculto)`}>
+              {group.counts && <span className="analytics__column-fill" style={{ height: `${Math.max(4, (group.counts.total / largest) * 100)}%` }} />}
+            </span>
+            <span className="analytics__column-label">{group.label}</span>
+            {!group.counts && <span className="analytics__sr">Menos de {report.minimumGroupSize} tarefas (oculto)</span>}
+          </li>
+        ))}
+      </ul>
+      <p className="analytics__note">Altura proporcional ao maior grupo. Grupos com menos de {report.minimumGroupSize} tarefas ficam ocultos.</p>
+    </div>
+  );
+}
+
+function DataTable({ report }: { report: LawAnalyticsReport }) {
   return (
     <div className="analytics__table-wrap">
       <table className="analytics__table">
+        <caption className="analytics__sr">Tarefas por grupo; grupos com menos de {report.minimumGroupSize} tarefas têm contagens ocultas.</caption>
         <thead>
           <tr>
             <th scope="col">Grupo</th>
-            {bars && <th scope="col"><span className="analytics__sr">Proporção</span></th>}
             <th scope="col">Tarefas</th>
-            {counts && <><th scope="col">Abertas</th><th scope="col">Vencidas</th><th scope="col">Em {report.dueSoonDays} dias</th></>}
+            <th scope="col">Abertas</th>
+            <th scope="col">Vencidas</th>
+            <th scope="col">Em {report.dueSoonDays} dias</th>
           </tr>
         </thead>
         <tbody>
           {report.groups.map((group, index) => (
-            <tr key={group.key}>
-              <th scope="row">{group.label}</th>
+            <tr key={group.key} style={stagger(index)}>
+              <th scope="row">
+                <i className={`central-dot${group.counts && group.counts.overdue > 0 ? ' central-dot--alert' : group.counts && group.counts.dueSoon > 0 ? ' central-dot--soon' : ''}`} aria-hidden="true" />
+                {group.label}
+              </th>
               {group.counts ? (
                 <>
-                  {bars && (
-                    <td className="analytics__bar-cell" aria-hidden="true">
-                      <span className="analytics__bar-track">
-                        <span className="analytics__bar-fill" style={{ width: `${(group.counts.total / largest) * 100}%`, background: barColors[index % barColors.length] }} />
-                      </span>
-                    </td>
-                  )}
-                  <td>{group.counts.total}</td>
-                  {counts && (
-                    <>
-                      <td>{group.counts.open}</td>
-                      <td className="analytics__indicator--red">{group.counts.overdue}</td>
-                      <td className="analytics__indicator--olive">{group.counts.dueSoon}</td>
-                    </>
-                  )}
+                  <td><Count value={group.counts.total} /></td>
+                  <td><Count value={group.counts.open} /></td>
+                  <td className={group.counts.overdue > 0 ? 'analytics__indicator--red' : undefined}><Count value={group.counts.overdue} /></td>
+                  <td><Count value={group.counts.dueSoon} /></td>
                 </>
-              ) : <td colSpan={span} className="analytics__note">Menos de {report.minimumGroupSize} tarefas (oculto)</td>}
+              ) : <td colSpan={4} className="analytics__note">Oculto por tamanho do grupo</td>}
             </tr>
           ))}
-          {counts && (
-            <tr className="analytics__total">
-              <th scope="row">Total</th>
-              {report.totals ? (
-                <>
-                  {bars && <td />}
-                  <td>{report.totals.total}</td>
-                  <td>{report.totals.open}</td>
-                  <td>{report.totals.overdue}</td>
-                  <td>{report.totals.dueSoon}</td>
-                </>
-              ) : <td colSpan={span} className="analytics__note">Oculto por tamanho de grupo</td>}
-            </tr>
-          )}
+          <tr className="analytics__total">
+            <th scope="row">Total</th>
+            {report.totals ? (
+              <>
+                <td><Count value={report.totals.total} /></td>
+                <td><Count value={report.totals.open} /></td>
+                <td><Count value={report.totals.overdue} /></td>
+                <td><Count value={report.totals.dueSoon} /></td>
+              </>
+            ) : <td colSpan={4} className="analytics__note">Oculto por tamanho de grupo</td>}
+          </tr>
         </tbody>
       </table>
-      <p className="analytics__note">Grupos com menos de {report.minimumGroupSize} tarefas têm contagens ocultas.</p>
     </div>
   );
 }

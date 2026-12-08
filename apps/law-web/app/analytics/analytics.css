@@ -32,21 +32,64 @@
 .analytics__tabs button[aria-pressed='true'] { background: #ECE6F3; border-color: #D9CFE8; color: #3B1F5C; font-weight: 600; }
 .analytics__toolbar .analytics__status { flex: 1; text-align: right; }
 .analytics__panel { left: auto; right: 0; }
-.analytics__layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 12px; align-items: start; }
-.analytics__side { display: grid; gap: 12px; }
-.analytics__side .analytics__indicators { display: grid; grid-template-columns: 1fr; gap: 12px; }
-.analytics__indicators .analytics__indicator { padding: 14px 16px; border: 1px solid #E6E3EA; }
-.analytics__indicator dd { font-size: 28px; font-weight: 700; }
-.analytics__indicator small { color: var(--law-ink-soft); font-size: 12px; }
-.analytics__indicator--red { color: #B3261E; }
-.analytics__indicator--olive { color: #6B7A1F; }
-.analytics__table th, .analytics__table td { padding: 12px 8px; }
-.analytics__table thead th { font-weight: 500; color: var(--law-ink-soft); }
+/* Linguagem da Central aprovada: indicadores com cubos, colunas sobre trilha cinza e lista com pontos. */
+.analytics__dash { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 12px; align-items: stretch; }
+.analytics__card--indicators { grid-column: 1 / -1; padding: 0; border: 0; background: transparent; box-shadow: none; }
+.analytics__card--breakdown { grid-column: span 7; }
+.analytics__card--table { grid-column: span 5; }
+.analytics__card h2 { font-size: 17px; font-weight: 600; margin: 4px 0 14px; }
+.analytics__indicators { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 0; }
+.analytics__indicators .analytics__indicator { padding: 16px 18px; border: 1px solid var(--law-border); border-radius: 6px; background: var(--law-surface); }
+.analytics__indicator dt { font-size: 12px; color: var(--law-ink-soft); }
+.analytics__indicator-row { display: flex; align-items: flex-end; justify-content: space-between; margin-top: 18px; }
+.analytics__indicator dd { margin: 0; font-size: 28px; font-weight: 600; line-height: 1; }
+.analytics__indicator dd.analytics__indicator--red, .analytics__indicator--red { color: #B0463A; }
+.analytics__cubes { display: grid; grid-template-columns: repeat(10, 6px); gap: 2px; }
+.cube--alert { background: #B0463A; }
+.cube--soon { background: #B7BE7E; }
+.analytics__chart { display: grid; gap: 8px; }
+.analytics__columns { display: flex; gap: 16px; margin: 0; padding: 0; list-style: none; }
+.analytics__columns li { flex: 0 1 72px; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.analytics__column-value { font-size: 13px; font-weight: 600; }
+.analytics__column-track { display: flex; align-items: flex-end; width: 100%; height: 220px; border-radius: 5px; background: #EEF0EE; overflow: hidden; }
+.analytics__column-fill { display: block; width: 100%; background: #2F7A55; border-radius: 5px; transition: height 200ms ease; }
+.analytics__column-label { font-size: 12px; color: var(--law-ink-soft); text-align: center; }
+.analytics__table th, .analytics__table td { padding: 10px 6px; border-bottom: 1px solid var(--law-border); }
+.analytics__table thead th { font-size: 11px; font-weight: 500; color: var(--law-ink-soft); }
 .analytics__table thead th:not(:first-child) { text-align: right; }
-.analytics__table tbody th { font-size: 14px; }
-.analytics__bar-cell { width: 38%; }
-.analytics__bar-cell .analytics__bar-track { display: block; }
+.analytics__table tbody th { font-size: 13px; font-weight: 600; }
+.analytics__table tbody th .central-dot { display: inline-block; margin-right: 10px; vertical-align: middle; }
 .analytics__sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-@media (max-width: 960px) { .analytics__layout { grid-template-columns: 1fr; } }
-.analytics__indicator dd.analytics__indicator--red { color: #B3261E; }
-.analytics__indicator dd.analytics__indicator--olive { color: #6B7A1F; }
+@media (max-width: 1100px) { .analytics__card--breakdown, .analytics__card--table { grid-column: 1 / -1; } .analytics__indicators { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (prefers-reduced-motion: reduce) { .analytics__column-fill { transition: none; } }
+
+/* Movimento: entrada escalonada, foco e atualização ao vivo. Tudo cai para o estado final se o usuário pediu menos movimento. */
+@keyframes analytics-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes analytics-grow { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+@keyframes analytics-flash { 0% { background: #DDE2BC; } 100% { background: transparent; } }
+@keyframes analytics-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+.analytics__card, .analytics__indicator, .analytics__columns li, .analytics__table tbody tr { animation: analytics-rise 420ms cubic-bezier(.2, .7, .2, 1) both; animation-delay: calc(var(--i, 0) * 70ms); }
+.analytics__column-fill { transform-origin: bottom; animation: analytics-grow 600ms cubic-bezier(.2, .7, .2, 1) both; animation-delay: calc(var(--i, 0) * 70ms + 120ms); }
+.analytics__card, .analytics__indicator { transition: border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease; }
+.analytics__card--indicators { animation: none; }
+.analytics__card:hover, .analytics__card:focus-within, .analytics__indicator:hover, .analytics__indicator:focus-visible { border-color: #C9BEDB; box-shadow: 0 6px 18px rgb(59 31 92 / .10); }
+.analytics__indicator:hover, .analytics__indicator:focus-visible { transform: translateY(-2px); }
+.analytics__indicator:focus-visible { outline: 2px solid #3B1F5C; outline-offset: 2px; }
+.analytics__table tbody tr { transition: background 160ms ease; }
+.analytics__table tbody tr:hover { background: #F7F5FA; }
+.analytics__count--flash { animation: analytics-flash 1200ms ease-out; border-radius: 4px; }
+.analytics__live { display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; background: #2F7A55; animation: analytics-pulse 1.6s ease-in-out 2; }
+.cube { transition: background 300ms ease; }
+@media (prefers-reduced-motion: reduce) {
+  .analytics__card, .analytics__indicator, .analytics__columns li, .analytics__table tbody tr, .analytics__column-fill, .analytics__count--flash, .analytics__live { animation: none; }
+  .analytics__card, .analytics__indicator { transition: none; }
+}
+/* Cubos e pontos da linguagem da Central, repetidos aqui porque o estilo da Central só carrega naquela rota. */
+.analytics .cube { display: block; width: 6px; height: 6px; border-radius: 1px; background: #EEF0EE; }
+.analytics .cube--high { background: #2F7A55; }
+.analytics .cube--alert { background: #B0463A; }
+.analytics .cube--soon { background: #B7BE7E; }
+.analytics .central-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: #E4E6E2; }
+.analytics .central-dot--alert { background: #B0463A; }
+.analytics .central-dot--soon { background: #B7BE7E; }
+.analytics__columns li { flex: 1 1 0; max-width: 110px; }

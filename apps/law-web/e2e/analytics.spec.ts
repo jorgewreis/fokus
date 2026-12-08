@@ -36,7 +36,7 @@ test('shows indicators, a breakdown that hides small groups and an equivalent ta
   const indicators = page.getByRole('region', { name: 'Indicadores' });
   await expect(indicators).toContainText('Totais ocultos');
   await expect(indicators.locator('dd')).toHaveCount(0);
-  await expect(page.getByRole('region', { name: 'Tarefas por etapa' })).toContainText('Menos de 3 tarefas (oculto)');
+  await expect(page.getByRole('region', { name: 'Distribuição por etapa' })).toContainText('Menos de 3 tarefas (oculto)');
   const table = page.getByRole('table');
   await expect(table.getByRole('row', { name: /^Aberta / })).toContainText('6');
   await expect(table.getByRole('row', { name: 'Total' })).toContainText('Oculto por tamanho de grupo');
@@ -48,7 +48,7 @@ test('hides a widget from the Display menu and saves the layout through the API'
   await page.goto('/analytics');
   await page.getByRole('button', { name: 'Exibir' }).click();
   await page.getByRole('checkbox', { name: 'Tabela' }).uncheck();
-  await expect(page.getByRole('table').getByRole('columnheader', { name: 'Abertas' })).toHaveCount(0);
+  await expect(page.getByRole('table')).toHaveCount(0);
   await expect.poll(() => calls.some((call) => call.key === 'PUT /me/view-preferences/analytics'
     && (call.body as { widgets: { id: string; visible: boolean }[] }).widgets.find((w) => w.id === 'table')?.visible === false)).toBe(true);
 });
@@ -69,4 +69,18 @@ test('does not show old counts when a new query fails, and retries the same quer
   await expect(page.getByRole('region', { name: 'Indicadores' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Tentar novamente' }).click();
   await expect(page.getByRole('region', { name: 'Indicadores' })).toBeVisible();
+});
+
+test('reads the report again on its own and moves the changed number to the new value', async ({ page }) => {
+  let calls = 0;
+  const grown = { ...report, generatedAt: '2026-12-06T12:00:30.000Z', groups: [
+    { ...report.groups[0], counts: { total: 9, open: 9, overdue: 2, dueSoon: 1 } }, report.groups[1], report.groups[2]] };
+  await page.clock.install();
+  await mockApi(page, { ...reads, 'GET /workspaces/space/analytics/report': () => { calls += 1; return { status: 200, body: calls === 1 ? report : grown }; } });
+  await page.goto('/analytics');
+  const table = page.getByRole('table');
+  await expect(table.getByRole('row', { name: /^Aberta / })).toContainText('6');
+  await page.clock.fastForward(31_000);
+  await expect(table.getByRole('row', { name: /^Aberta / })).toContainText('9');
+  expect(calls).toBeGreaterThan(1);
 });
