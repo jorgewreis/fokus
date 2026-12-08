@@ -16,3 +16,7 @@ Em 07/12/2026, após três revisões, o usuário aprovou uma direção com base 
 ## Critérios de implementação
 
 Aplicar a direção ao shell existente preservando rotas e permissões reais; agrupar tarefas por expedição e manter avulsas identificáveis; permitir filtros, recuperação de erros e revisão de criação antes do envio. A autorização e o sigilo permanecem no servidor; frontend com dados fictícios não os comprova. Responsividade, teclado, foco e movimento reduzido precisam de testes no navegador. Detalhes de documentação de domínio: https://app.notion.com/p/42b6af4c510981da8fb7e228fefaa218.
+
+## REI-660 — painéis conferidos por referência
+
+Os painéis no estilo ui.iliasmiah000 (indicadores com unidade, insight calculado, gráficos e cards) já estavam em `develop` para Pessoas e permissões (`d7398089`, `34cf4d90`) e Gestão de Expedições (`80429010`). A lacuna era a ausência de E2E que afirmasse, com dados sintéticos, indicadores, insight e gráficos nessas duas telas. Cobertura: `apps/law-web/e2e/permissions.spec.ts` (`summarises the unit with indicators, insight and charts from cpfLinked`) e `apps/law-web/e2e/tasks.spec.ts` (`summarises the expedition list with indicators, insight and charts`). Sem documentos judiciais.
