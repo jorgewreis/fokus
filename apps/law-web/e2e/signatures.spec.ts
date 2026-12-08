@@ -24,7 +24,7 @@ test('announces what waits for a signature and records it in one click', async (
   });
   await page.goto('/tasks');
   await page.getByRole('button', { name: 'Assinaturas (1)' }).click();
-  await expect(page.getByRole('cell', { name: 'Sistema externo sintético' })).toBeVisible();
+  await expect(page.getByRole('rowheader', { name: /Sistema externo sintético/ })).toBeVisible();
   await page.getByRole('button', { name: 'Dar baixa em Minutar ofício' }).click();
   await expect(page.getByText('Baixa registrada em “Minutar ofício”.')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Nenhuma assinatura pendente' })).toBeVisible();
