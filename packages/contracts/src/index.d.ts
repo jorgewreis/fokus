@@ -595,7 +595,7 @@ export declare const lawTaskListPreferencesSchema: Record<string, unknown>;
 export declare function defaultLawTaskListPreferences(): LawTaskListPreferences;
 export declare function isLawTaskListPreferences(value: unknown): value is LawTaskListPreferences;
 
-export type LawCentralWidgetId = 'tasks' | 'signatures' | 'notifications' | 'expeditions';
+export type LawCentralWidgetId = 'mine' | 'overdue' | 'dueToday' | 'pendingConfirmation' | 'deadlines' | 'pendencies' | 'expeditions';
 
 export interface LawCentralPlacement {
   id: LawCentralWidgetId;
@@ -608,13 +608,13 @@ export interface LawCentralPlacement {
 }
 
 export interface LawCentralLayout {
-  version: 1;
+  version: 2;
   widgets: readonly LawCentralPlacement[];
 }
 
 export declare const LAW_CENTRAL_WIDGET_IDS: readonly LawCentralWidgetId[];
 export declare const LAW_CENTRAL_COLUMNS: number;
-export declare const LAW_CENTRAL_LAYOUT_VERSION: 1;
+export declare const LAW_CENTRAL_LAYOUT_VERSION: 2;
 export declare const lawCentralLayoutSchema: Record<string, unknown>;
 export declare function defaultLawCentralLayout(): LawCentralLayout;
 export declare function isLawCentralLayout(value: unknown): value is LawCentralLayout;

@@ -7,15 +7,21 @@ const SAVE = 'PUT /me/view-preferences/central';
 
 const placement = (id: string, visible = true) => {
   const at: Record<string, { x: number; y: number; w: number; h: number }> = {
-    tasks: { x: 0, y: 0, w: 6, h: 4 },
-    signatures: { x: 6, y: 0, w: 6, h: 4 },
-    notifications: { x: 0, y: 4, w: 6, h: 4 },
-    expeditions: { x: 6, y: 4, w: 6, h: 4 },
+    mine: { x: 0, y: 0, w: 3, h: 2 },
+    overdue: { x: 3, y: 0, w: 3, h: 2 },
+    dueToday: { x: 6, y: 0, w: 3, h: 2 },
+    pendingConfirmation: { x: 9, y: 0, w: 3, h: 2 },
+    deadlines: { x: 0, y: 2, w: 8, h: 6 },
+    pendencies: { x: 8, y: 2, w: 4, h: 4 },
+    expeditions: { x: 8, y: 6, w: 4, h: 2 },
   };
   return { id, visible, ...at[id] };
 };
 
-const defaults = { version: 1, widgets: ['tasks', 'signatures', 'notifications', 'expeditions'].map((id) => placement(id)) };
+const defaults = {
+  version: 2,
+  widgets: ['mine', 'overdue', 'dueToday', 'pendingConfirmation', 'deadlines', 'pendencies', 'expeditions'].map((id) => placement(id)),
+};
 
 const withReplies = (stored: unknown): Replies => ({
   ...signedIn,
@@ -33,50 +39,50 @@ test('shows the widgets of the stored layout and saves a widget hidden from the 
   await page.goto('/central');
 
   await expect(page.getByRole('heading', { name: 'Central' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Tarefas', level: 2 })).toBeVisible();
-  await expect(page.getByText('Vencidas')).toBeVisible();
-  await expect(page.getByText('2 avisos não lidos.')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Vencidas', level: 2 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Pendências', level: 2 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Prazos dos últimos 15 dias', level: 2 })).toBeVisible();
 
   await page.getByRole('button', { name: 'Exibir' }).click();
-  await page.getByRole('checkbox', { name: 'Avisos' }).uncheck();
-  await expect(page.getByRole('heading', { name: 'Avisos', level: 2 })).toHaveCount(0);
+  await page.getByRole('checkbox', { name: 'Pendências' }).uncheck();
+  await expect(page.getByRole('heading', { name: 'Pendências', level: 2 })).toHaveCount(0);
 
   await expect.poll(() => savedLayouts(calls).length).toBe(1);
   const [saved] = savedLayouts(calls);
-  expect(saved.widgets.find((widget) => widget.id === 'notifications')).toMatchObject({ visible: false, x: 0, y: 4, w: 6, h: 4 });
+  expect(saved.widgets.find((widget) => widget.id === 'pendencies')).toMatchObject({ visible: false, x: 8, y: 2, w: 4, h: 4 });
   expect(calls.filter((call) => call.key === 'GET /workspaces/space/notifications').length).toBeGreaterThan(0);
 });
 
 test('keeps the last visible widget on the page', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
-  await mockApi(page, withReplies({ ...defaults, widgets: defaults.widgets.map((widget) => ({ ...widget, visible: widget.id === 'tasks' })) }));
+  await mockApi(page, withReplies({ ...defaults, widgets: defaults.widgets.map((widget) => ({ ...widget, visible: widget.id === 'mine' })) }));
   await page.goto('/central');
 
   await page.getByRole('button', { name: 'Exibir' }).click();
-  await expect(page.getByRole('checkbox', { name: 'Tarefas' })).toBeDisabled();
-  await expect(page.getByRole('checkbox', { name: 'Avisos' })).toBeEnabled();
+  await expect(page.getByRole('checkbox', { name: 'Minhas tarefas' })).toBeDisabled();
+  await expect(page.getByRole('checkbox', { name: 'Vencidas' })).toBeEnabled();
 });
 
 test('restores the default layout from the Display menu', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
-  const calls = await mockApi(page, withReplies({ ...defaults, widgets: defaults.widgets.map((widget) => ({ ...widget, visible: widget.id !== 'signatures' })) }));
+  const calls = await mockApi(page, withReplies({ ...defaults, widgets: defaults.widgets.map((widget) => ({ ...widget, visible: widget.id !== 'expeditions' })) }));
   await page.goto('/central');
-  await expect(page.getByRole('heading', { name: 'Assinaturas pendentes', level: 2 })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Expedições', level: 2 })).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Exibir' }).click();
   await page.getByRole('button', { name: 'Restaurar disposição padrão' }).click();
-  await expect(page.getByRole('heading', { name: 'Assinaturas pendentes', level: 2 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Expedições', level: 2 })).toBeVisible();
   await expect.poll(() => savedLayouts(calls).length).toBe(1);
   expect(savedLayouts(calls)[0]).toEqual(defaults);
 });
 
 test('falls back to the default layout when the stored one no longer fits', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
-  await mockApi(page, withReplies({ version: 1, widgets: [placement('tasks')] }));
+  await mockApi(page, withReplies({ version: 2, widgets: [placement('mine')] }));
   await page.goto('/central');
 
   await expect(page.getByRole('heading', { name: 'Expedições', level: 2 })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Avisos', level: 2 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Pendências', level: 2 })).toBeVisible();
 });
 
 test('names the failure when the saved layout cannot be read', async ({ page }) => {
@@ -109,13 +115,20 @@ test('draws the 70-day cubes and the 15-day deadline bars from the API', async (
     ...withReplies(defaults),
     'GET /workspaces/space/central/history': { status: 200, body: { spaceId: 'space', from: '', to: '', days: historyDays } },
     'GET /workspaces/space/central/deadlines': { status: 200, body: { spaceId: 'space', from: '2026-11-24', to: '2026-12-08', days: deadlineDays } },
+    'GET /workspaces/space/notifications': { status: 200, body: { unread: 2, items: [
+      { key: 'a', type: 'overdue', workItemId: 'w1', title: 'Enviar intimação', cnj: '', confidentialityLevel: 0, dueAt: '2026-12-01T15:00:00Z', daysUntilDue: -7, read: false },
+      { key: 'b', type: 'due_soon', workItemId: 'w2', title: 'Juntar comprovante', cnj: '', confidentialityLevel: 0, dueAt: '2026-12-10T15:00:00Z', daysUntilDue: 2, read: false },
+    ] } },
   });
   await page.goto('/central');
 
   await expect(page.getByRole('img', { name: 'Vencidas nos últimos 70 dias' })).toBeVisible();
   await expect(page.getByRole('img', { name: 'Minhas tarefas nos últimos 70 dias' }).locator('.cube')).toHaveCount(70);
-  await expect(page.getByText('Prazos dos últimos 15 dias')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Prazos dos últimos 15 dias', level: 2 })).toBeVisible();
   await expect(page.getByText('24/11 a 08/12')).toBeVisible();
+  await expect(page.getByText('Enviar intimação')).toBeVisible();
+  await expect(page.getByText('Prazo vencido · 01/12')).toBeVisible();
+  await expect(page.getByText('Prazo próximo · 10/12')).toBeVisible();
   await page.screenshot({ path: '/tmp/claude-0/-home-user/da17e750-9b6f-5801-b4f1-269bf5dbd80c/scratchpad/central-ui.png', fullPage: true });
 });
 
@@ -128,6 +141,6 @@ test('keeps today numbers when the history and deadlines cannot be read', async 
   });
   await page.goto('/central');
 
-  await expect(page.getByText('Vencidas')).toBeVisible();
-  await expect(page.getByText('Prazos dos últimos 15 dias')).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Vencidas', level: 2 })).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: 'Não foi possível carregar os prazos.' })).toBeVisible();
 });

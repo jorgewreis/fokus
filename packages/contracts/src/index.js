@@ -750,15 +750,19 @@ export function isLawTaskListPreferences(value) {
 }
 
 /** Widgets of the central page. Their order here is the order of the Display menu. */
-export const LAW_CENTRAL_WIDGET_IDS = ['tasks', 'signatures', 'notifications', 'expeditions'];
+export const LAW_CENTRAL_WIDGET_IDS = ['mine', 'overdue', 'dueToday', 'pendingConfirmation', 'deadlines', 'pendencies', 'expeditions'];
 export const LAW_CENTRAL_COLUMNS = 12;
-export const LAW_CENTRAL_LAYOUT_VERSION = 1;
+export const LAW_CENTRAL_LAYOUT_VERSION = 2;
 
+// Disposição padrão da tela v9: faixa de quatro indicadores, gráfico de prazos à esquerda, pendências e expedições à direita.
 const CENTRAL_DEFAULT_PLACEMENT = {
-  tasks: { x: 0, y: 0, w: 6, h: 4 },
-  signatures: { x: 6, y: 0, w: 6, h: 4 },
-  notifications: { x: 0, y: 4, w: 6, h: 4 },
-  expeditions: { x: 6, y: 4, w: 6, h: 4 },
+  mine: { x: 0, y: 0, w: 3, h: 2 },
+  overdue: { x: 3, y: 0, w: 3, h: 2 },
+  dueToday: { x: 6, y: 0, w: 3, h: 2 },
+  pendingConfirmation: { x: 9, y: 0, w: 3, h: 2 },
+  deadlines: { x: 0, y: 2, w: 8, h: 6 },
+  pendencies: { x: 8, y: 2, w: 4, h: 4 },
+  expeditions: { x: 8, y: 6, w: 4, h: 2 },
 };
 
 const centralPlacementSchema = {

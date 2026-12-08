@@ -63,13 +63,13 @@ describe('central layout', () => {
 
   it('refuses duplicated, missing, out-of-grid or fully hidden widgets', () => {
     const base = defaultLawCentralLayout();
-    const [first, second, third, fourth] = base.widgets;
-    expect(isLawCentralLayout({ ...base, widgets: [first, first, third, fourth] })).toBe(false);
-    expect(isLawCentralLayout({ ...base, widgets: [first, second, third] })).toBe(false);
-    expect(isLawCentralLayout({ ...base, widgets: [{ ...first, x: 9, w: 6 }, second, third, fourth] })).toBe(false);
-    expect(isLawCentralLayout({ ...base, widgets: [{ ...first, w: 1 }, second, third, fourth] })).toBe(false);
+    const [first, second, ...rest] = base.widgets;
+    expect(isLawCentralLayout({ ...base, widgets: [first, first, ...rest] })).toBe(false);
+    expect(isLawCentralLayout({ ...base, widgets: [first, second] })).toBe(false);
+    expect(isLawCentralLayout({ ...base, widgets: [{ ...first, x: 11, w: 3 }, second, ...rest] })).toBe(false);
+    expect(isLawCentralLayout({ ...base, widgets: [{ ...first, w: 1 }, second, ...rest] })).toBe(false);
     expect(isLawCentralLayout({ ...base, widgets: base.widgets.map((widget) => ({ ...widget, visible: false })) })).toBe(false);
-    expect(isLawCentralLayout({ ...base, version: 2 })).toBe(false);
+    expect(isLawCentralLayout({ ...base, version: 1 })).toBe(false);
   });
 });
 

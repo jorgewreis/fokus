@@ -19,7 +19,6 @@ export function DeadlinesChart({ days }: { days: CentralDeadlineDay[] }) {
   const done = days.reduce((sum, entry) => sum + (entry.due - entry.open), 0);
   return (
     <figure className="deadlines-chart">
-      <figcaption>Prazos dos últimos {days.length} dias</figcaption>
       <ol className="deadlines-chart__bars">
         {days.map((entry, index) => (
           <li key={entry.day} title={`${label(entry.day)}: ${entry.due} ${entry.due === 1 ? 'tarefa' : 'tarefas'}, ${entry.open} em aberto`}>
