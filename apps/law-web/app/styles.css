@@ -244,10 +244,8 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .panel-consultations h3 { margin: 0 0 4px; font-size: 13px; font-weight: 600; }
 .panel-consultations ul { margin: 0; padding-left: 16px; }
 .panel-consultations li { margin: 2px 0; font-size: 12px; }
-.panel-consultations .fs-badge { margin-left: 8px; }
-.panel-consultations .panel-actions { display: flex; gap: 8px; margin-top: 8px; }
 /* Consulta com resultado: fundo verde oliva bem suave. */
-.panel-consultations--ok { background: #f4f6e6; border-color: #dfe5b8; }
+.panel-consultations--ok { background: #f9faf1; border-color: #e6eac8; }
 
 /* REI-625/626/624 — navegação textual, com acento violeta moderado. */
 .app-topbar { background: var(--law-surface); border-color: var(--law-border); }
@@ -303,8 +301,6 @@ a.app-navigation__link.is-active { color: #fff; background: var(--law-primary); 
   .app-dock a, .app-navigation__group summary span { transition: none; }
   .app-dock a.is-active::before { animation: none; }
 }
-.panel-consultations .panel-stamp { margin: 0 0 4px; font-size: 12px; }
-.panel-consultations .panel-entries li { display: flex; justify-content: space-between; gap: 8px; }
 .panel-source-tag { flex: none; padding: 0 6px; border: 1px solid var(--law-border); border-radius: 4px; background: var(--law-surface, #fff); color: var(--law-ink); font-size: 11px; line-height: 16px; }
 .panel-link { border: 0; background: none; padding: 0; color: var(--law-primary); font-size: 12px; cursor: pointer; text-decoration: underline; }
 
@@ -403,3 +399,25 @@ a.app-navigation__link.is-active { color: #fff; background: var(--law-primary); 
 .inbox__primary { padding: 7px 14px; border: 0; border-radius: 6px; background: #3B1F5C; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
 .inbox .tool-menu > button { height: 28px; font-size: 13px; }
 @media (max-width: 900px) { .inbox__body { grid-template-columns: minmax(0, 1fr); } }
+
+/* Consultas externas: cabeçalho com ações, filtro por origem e linha do tempo por dia. */
+.panel-consultations.consult, .processes-detail .panel-consultations.consult { display: block; padding: 0; }
+.consult__head { display: flex; align-items: center; gap: 8px; padding: 14px 16px 8px; }
+.consult__head h3 { flex: 1; margin: 0; font-size: 15px; font-weight: 600; }
+.consult__news { padding: 2px 6px; border-radius: 4px; background: #DDE2BC; color: #4F5520; font-size: 11px; font-weight: 600; }
+.consult__button { height: 28px; padding: 0 10px; border: 1px solid #E6E3EA; border-radius: 6px; background: #fff; color: #1E1A26; font: inherit; font-size: 13px; cursor: pointer; }
+.consult .task-menu > summary { display: inline-flex; align-items: center; justify-content: center; min-width: 32px; height: 28px; padding: 0 8px; border: 1px solid #E6E3EA; border-radius: 6px; background: #fff; color: #1E1A26; cursor: pointer; list-style: none; }
+.consult .task-menu > summary::-webkit-details-marker { display: none; }
+.consult__pad { margin: 0; padding: 0 16px 10px; }
+.consult .panel-stamp { color: #6B6676; font-size: 12px; }
+.consult__filter { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 16px 10px; }
+.consult__filter button { padding: 4px 10px; border: 1px solid #E6E3EA; border-radius: 6px; background: #fff; color: #1E1A26; font: inherit; font-size: 12px; cursor: pointer; }
+.consult__filter button[aria-pressed='true'] { background: #ECE6F3; border-color: #D9CFE8; color: #3B1F5C; font-weight: 600; }
+.consult__day h4 { margin: 0; padding: 8px 16px 4px; font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: #3B1F5C; }
+.consult .consult__rows { margin: 0; padding: 0; list-style: none; }
+.consult .consult__rows li { display: flex; align-items: baseline; gap: 12px; margin: 0; padding: 9px 16px; border-top: 1px solid #eceed9; font-size: 13px; }
+.consult__time { flex: none; width: 44px; color: #6B6676; font-size: 12px; }
+.consult__title { flex: 1; min-width: 0; }
+.consult__title small { margin-left: 6px; color: #6B6676; font-size: 12px; }
+.consult .panel-source-tag { padding: 2px 6px; border: 0; background: #ECE6F3; color: #3B1F5C; }
+.consult__more { display: block; width: 100%; padding: 10px 16px; border-top: 1px solid #eceed9; text-align: left; }

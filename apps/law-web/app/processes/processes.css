@@ -33,22 +33,9 @@
 .processes-actions-group > * { box-sizing: border-box; height: 32px; min-height: 32px; }
 .processes-actions-group a.fs-btn { display: inline-flex; align-items: center; padding: 0 12px; font-size: 14px; line-height: 20px; }
 .processes-detail .panel-consultations { display: grid; gap: 4px; padding: 8px 12px; background: var(--law-surface); border: 1px solid var(--law-border); }
-.processes-detail .panel-consultations.panel-consultations--ok { background: #f4f6e6; border-color: #dfe5b8; }
-.processes-detail .panel-consultations--ok > ul > li { border-top-color: #dfe5b8; }
-.processes-detail .panel-consultations h3 { margin: 0; font-size: 13px; }
+.processes-detail .panel-consultations.panel-consultations--ok { background: #f9faf1; border-color: #e6eac8; }
 .processes-detail .panel-consultations ul { margin: 0; padding: 0; list-style: none; }
-.processes-detail .panel-consultations > ul > li { display: grid; gap: 2px; margin: 0; padding: 4px 0; border-top: 1px solid var(--law-border); }
-.processes-detail .panel-consultations > ul > li > p { margin: 0; font-size: 12px; line-height: 16px; }
-.processes-detail .panel-consultations ul ul li { margin: 0; font-size: 12px; line-height: 16px; color: var(--law-ink); }
 .processes-detail .panel-consultations .panel-note { font-size: 11px; line-height: 14px; }
-.processes-detail .panel-consultations .panel-actions { justify-content: flex-start; gap: 6px; margin-top: 4px; }
-.processes-detail .panel-consultations .panel-actions button { height: 24px; padding: 0 8px; font-size: 12px; line-height: 16px; }
-.processes-detail .panel-consultations .panel-actions { margin: 4px 0 0; padding: 0; border: 0; }
-.processes-detail .panel-consultations .panel-actions button { border: 1px solid var(--law-border); border-radius: 6px; background: var(--law-surface); color: var(--law-ink); cursor: pointer; }
-.processes-detail .panel-consultations .panel-actions button:hover { background: var(--law-canvas-deep); }
-.processes-detail .panel-consultations .panel-stamp { margin: 0; font-size: 12px; line-height: 16px; }
-.processes-detail .panel-consultations .panel-entries { padding-top: 4px; border-top: 1px solid var(--law-border); }
-.processes-detail .panel-consultations .panel-entries > li { display: flex; justify-content: space-between; gap: 8px; margin: 0; padding: 0; border: 0; }
 .processes-table .processes-row { white-space: nowrap; }
 
 .processes-table .processes-new { margin-left: 6px; vertical-align: middle; }

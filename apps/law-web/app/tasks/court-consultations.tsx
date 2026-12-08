@@ -1,19 +1,34 @@
 'use client';
 
-import type { LawCourtConsultation, LawCourtConsultationList } from '@fokus/contracts';
+import type { LawCourtConsultation, LawCourtConsultationList, LawCourtEntry } from '@fokus/contracts';
 import { useCallback, useEffect, useState } from 'react';
 import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
+import { ActionMenu } from './task-table';
 
 const sourceNames: Record<LawCourtConsultation['source'], string> = { datajud: 'DataJud', djen: 'DJEN' };
 const stamp = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Bahia' });
 const WATCH_EVERY_MS = 15_000;
 const WATCH_LIMIT = 20;
 const SHOWN_ENTRIES = 5;
-const clock = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Bahia' });
+const dayKey = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bahia', year: 'numeric', month: '2-digit', day: '2-digit' });
+const hour = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Bahia', hour: '2-digit', minute: '2-digit' });
 
-const moment = (entry: { date: string | null; at?: string | null }): string => {
-  if (entry.at) return clock.format(new Date(entry.at)).replace(',', '');
-  return entry.date ? entry.date.split('-').reverse().join('/') : 'sem data';
+type Merged = LawCourtEntry & { source: LawCourtConsultation['source'] };
+
+/** The calendar day of an entry in the unit time zone: from its instant when it has one, else its date. */
+const entryDay = (entry: LawCourtEntry): string => entry.at ? dayKey.format(new Date(entry.at)) : (entry.date ?? '');
+
+const dayHeading = (key: string, now: Date): string => {
+  if (!key) return 'Sem data';
+  if (key === dayKey.format(now)) return 'Hoje';
+  if (key === dayKey.format(new Date(now.getTime() - 86_400_000))) return 'Ontem';
+  return key.split('-').reverse().join('/');
+};
+
+const counted = (item: LawCourtConsultation): string => {
+  const total = item.entries.length;
+  const noun = item.source === 'datajud' ? (total === 1 ? 'movimento' : 'movimentos') : (total === 1 ? 'publicação' : 'publicações');
+  return `${sourceNames[item.source]} ${total} ${noun}`;
 };
 
 type View = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; list: LawCourtConsultationList };
@@ -27,6 +42,7 @@ export function CourtConsultationsBlock({ cnj }: { cnj: string }) {
   const [message, setMessage] = useState<string | null>(null);
   const [watching, setWatching] = useState(0);
   const [allEntries, setAllEntries] = useState(false);
+  const [only, setOnly] = useState<'all' | LawCourtConsultation['source']>('all');
   const path = `/processes/${encodeURIComponent(cnj)}/consultations`;
 
   const load = useCallback(async () => {
@@ -74,48 +90,77 @@ export function CourtConsultationsBlock({ cnj }: { cnj: string }) {
   const succeeded = (item: LawCourtConsultation) => item.status === 'done' && item.entries.length > 0;
   const consulted = list.consultations.filter((item) => item.consultedAt);
   const lastConsultedAt = consulted.map((item) => item.consultedAt!).sort().at(-1);
-  const merged = list.consultations
+  const merged: Merged[] = list.consultations
     .flatMap((item) => item.entries.map((entry) => ({ ...entry, source: item.source })))
     .sort((x, y) => (y.at ?? y.date ?? '').localeCompare(x.at ?? x.date ?? ''));
+  const sources = list.consultations.filter((item) => item.entries.length > 0);
+  const shownSource = sources.some((item) => item.source === only) ? only : 'all';
+  const filtered = shownSource === 'all' ? merged : merged.filter((entry) => entry.source === shownSource);
+  const visible = allEntries ? filtered : filtered.slice(0, SHOWN_ENTRIES);
+  const now = new Date();
+  const days: { key: string; entries: Merged[] }[] = [];
+  for (const entry of visible) {
+    const key = entryDay(entry);
+    const day = days.find((item) => item.key === key);
+    if (day) day.entries.push(entry); else days.push({ key, entries: [entry] });
+  }
   const anySuccess = list.consultations.some(succeeded);
   return (
-    <section className={`panel-process panel-consultations${anySuccess ? ' panel-consultations--ok' : ''}`} aria-label="Consultas externas">
-      <h3>Consultas externas</h3>
-      {!list.available && <p className="panel-note">A consulta externa não está disponível neste ambiente ou para este processo.</p>}
+    <section className={`panel-process panel-consultations consult${anySuccess ? ' panel-consultations--ok' : ''}`} aria-label="Consultas externas">
+      <div className="consult__head">
+        <h3>Consultas externas</h3>
+        {hasNews && <span className="consult__news">Novidade</span>}
+        {list.available && <button type="button" className="consult__button" onClick={() => void act('', 'Consulta pedida. Ela roda em segundo plano e o resultado aparece aqui.')}>Consultar agora</button>}
+        {hasNews && (
+          <ActionMenu label="Ações das consultas externas">
+            <li><button type="button" onClick={(event) => { event.currentTarget.closest('details')?.removeAttribute('open'); void act('/seen', null); }}>Marcar como visto</button></li>
+          </ActionMenu>
+        )}
+      </div>
+      {!list.available && <p className="panel-note consult__pad">A consulta externa não está disponível neste ambiente ou para este processo.</p>}
       {list.consultations.length === 0 && list.available && (
-        <p className="panel-note">Nenhuma consulta feita ainda. A ausência de consulta não indica que não haja movimentações ou publicações.</p>
+        <p className="panel-note consult__pad">Nenhuma consulta feita ainda. A ausência de consulta não indica que não haja movimentações ou publicações.</p>
       )}
       {consulted.length > 0 && (
-        <p className="panel-stamp">
+        <p className="panel-stamp consult__pad">
           Consultado em {stamp.format(new Date(lastConsultedAt!))}
-          {hasNews && <span className="fs-badge fs-badge-primary">Novidade</span>}
+          {sources.map((item) => ` · ${counted(item)}`).join('')}
         </p>
       )}
-      {merged.length > 0 && (
-        <ul className="panel-entries">
-          {(allEntries ? merged : merged.slice(0, SHOWN_ENTRIES)).map((entry, index) => (
-            <li key={index}>
-              <span>{moment(entry)}{entry.code ? ` · ${entry.code}` : ''} · {entry.title}</span>
-              <span className="panel-source-tag" title={`Origem: ${sourceNames[entry.source]}`}>{sourceNames[entry.source]}</span>
-            </li>
+      {sources.length > 1 && (
+        <div className="consult__filter" role="group" aria-label="Origem dos registros">
+          <button type="button" aria-pressed={shownSource === 'all'} onClick={() => { setOnly('all'); setAllEntries(false); }}>Todos · {merged.length}</button>
+          {sources.map((item) => (
+            <button type="button" key={item.source} aria-pressed={shownSource === item.source}
+              onClick={() => { setOnly(item.source); setAllEntries(false); }}>{sourceNames[item.source]} · {item.entries.length}</button>
           ))}
-          {merged.length > SHOWN_ENTRIES && (
-            <li><button type="button" className="panel-link" onClick={() => setAllEntries((value) => !value)}>
-              {allEntries ? 'Mostrar menos' : `Ver todos os ${merged.length} registros`}</button></li>
-          )}
-        </ul>
+        </div>
+      )}
+      {days.map((day) => (
+        <div className="consult__day" key={day.key}>
+          <h4>{dayHeading(day.key, now)}</h4>
+          <ul className="panel-entries consult__rows">
+            {day.entries.map((entry, index) => (
+              <li key={index}>
+                <span className="consult__time">{entry.at ? hour.format(new Date(entry.at)) : '—'}</span>
+                <span className="consult__title">{entry.title}{entry.code ? <small>código {entry.code}</small> : null}</span>
+                <span className="panel-source-tag" title={`Origem: ${sourceNames[entry.source]}`}>{sourceNames[entry.source]}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+      {filtered.length > SHOWN_ENTRIES && (
+        <button type="button" className="panel-link consult__more" onClick={() => setAllEntries((value) => !value)}>
+          {allEntries ? 'Mostrar menos' : `Ver todos os ${filtered.length} registros`}</button>
       )}
       {/* Em caso de sucesso o aviso genérico é dispensado; vazio, falha e espera mantêm o aviso, com a origem em tag. */}
       {list.consultations.filter((item) => !succeeded(item)).map((item) => (
-        <p className="panel-note" key={item.source}>
+        <p className="panel-note consult__pad" key={item.source}>
           <span className="panel-source-tag">{sourceNames[item.source]}</span> {item.consultedAt ? '' : 'Ainda não consultado. '}{item.notice}
         </p>
       ))}
-      {message && <p className="panel-note" role="status">{message}</p>}
-      <div className="panel-actions">
-        {list.available && <button type="button" onClick={() => void act('', 'Consulta pedida. Ela roda em segundo plano e o resultado aparece aqui.')}>Consultar agora</button>}
-        {hasNews && <button type="button" onClick={() => void act('/seen', null)}>Marcar como visto</button>}
-      </div>
+      {message && <p className="panel-note consult__pad" role="status">{message}</p>}
     </section>
   );
 }
