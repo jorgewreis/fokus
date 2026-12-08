@@ -28,6 +28,7 @@ import type { LawSession } from '@fokus/auth';
 import { recordConfidentialAccess } from './access-audit.js';
 import { hasLawPermission, processVisibilitySql, type LawPermission, type LawRole } from './authorization.js';
 import { explainRanking, OrderingWeightsService, orderingSql, type RankingColumns } from './ordering.js';
+import { openTaskDemand } from './allocation-rules.js';
 import { formatCnjNumber } from './processes.js';
 
 const TIME_ZONE = 'America/Bahia';
@@ -35,7 +36,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const TASK_VIEW = 'tasks';
 const CENTRAL_VIEW = 'central';
 type AssignmentCandidatePurpose = 'manual' | 'creation_rule';
-export type AssignmentCandidate = { subject: string; displayName: string | null; role: LawRole };
+export type AssignmentCandidate = { subject: string; displayName: string | null; role: LawRole; openTasks: number };
 
 export class ListingWorkspaceNotFoundError extends Error {}
 export class InvalidViewPreferencesError extends Error {}
@@ -136,11 +137,13 @@ export class WorkListingService {
   async listAssignmentCandidates(session: LawSession, spaceId: string, purpose: AssignmentCandidatePurpose): Promise<AssignmentCandidate[]> {
     if (purpose !== 'manual' && purpose !== 'creation_rule') throw new TypeError('Invalid assignment candidate purpose.');
     await this.requireWorkspace(session, spaceId);
-    const [rows] = await this.pool.execute<Array<RowDataPacket & AssignmentCandidate>>(`SELECT a.subject,
-      a.display_name AS displayName, r.role_code AS role
+    const demand = openTaskDemand(session);
+    const [rows] = await this.pool.execute<Array<RowDataPacket & Omit<AssignmentCandidate, 'openTasks'> & { issuer: string; openTasks: number | string }>>(`SELECT a.subject, a.issuer,
+      a.display_name AS displayName, r.role_code AS role, COALESCE(demand.open_tasks, 0) AS openTasks
       FROM law_user_unit_assignments AS a
       JOIN law_user_unit_roles AS r ON r.issuer = a.issuer AND r.subject = a.subject
         AND r.organization_id = a.organization_id AND r.unit_id = a.unit_id AND r.status = 'active'
+      LEFT JOIN (${demand.sql}) AS demand ON demand.subject = a.subject
       WHERE a.organization_id = ? AND a.unit_id = ? AND a.status = 'active'
         AND (? = 'manual' OR a.issuer = ?)
         AND NOT EXISTS (
@@ -151,8 +154,11 @@ export class WorkListingService {
             AND other_role.issuer <> a.issuer AND other_role.status = 'active' AND (? = 'manual' OR other_assignment.status = 'active')
         )
       ORDER BY a.display_name IS NULL, a.display_name, a.subject`,
-    [session.tenant.organizationId, session.tenant.unitId, purpose, session.issuer, purpose]);
-    return rows.map(({ subject, displayName, role }) => ({ subject, displayName, role }));
+    [...demand.values, session.tenant.organizationId, session.tenant.unitId, purpose, session.issuer, purpose]);
+    // Open tasks are counted for the issuer of the session only; a person from another issuer shows none.
+    return rows.map(({ subject, issuer, displayName, role, openTasks }) => ({
+      subject, displayName, role, openTasks: issuer === session.issuer ? Number(openTasks) : 0,
+    }));
   }
 
   /**

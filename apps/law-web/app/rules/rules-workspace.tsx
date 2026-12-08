@@ -188,7 +188,12 @@ function RuleEditor({ row, data, base, saving, indicates, targetOf, counts, send
     return () => { live = false; };
   }, [base, ruleId]);
 
-  const roleMembers = criterion === 'role' && target ? data.members.filter((member) => member.role === target) : [];
+  // The same order the API applies: fewest open tasks first, then by identifier.
+  const roleMembers = criterion === 'role' && target
+    ? data.candidates.filter((member) => member.role === target)
+      .sort((left, right) => (left.openTasks ?? 0) - (right.openTasks ?? 0) || (left.subject < right.subject ? -1 : left.subject > right.subject ? 1 : 0))
+    : [];
+  const peak = Math.max(1, ...roleMembers.map((member) => member.openTasks ?? 0));
   const chosen = criterion === 'user' && target ? data.candidates.find((member) => member.subject === target) : undefined;
 
   function save(event: FormEvent) {
@@ -237,13 +242,23 @@ function RuleEditor({ row, data, base, saving, indicates, targetOf, counts, send
       </section>
       <div className="rules-pair">
         <section className="rules-card" style={stagger(4)} aria-label="Quem seria considerado">
-          <header className="rules-card__head"><div><h2>Quem seria considerado</h2><p>{criterion === 'role' ? 'Pessoas da função escolhida' : 'Pessoa escolhida'}</p></div></header>
+          <header className="rules-card__head"><div><h2>Quem seria considerado</h2><p>{criterion === 'role' ? 'Pessoas da função, por tarefas abertas' : 'Pessoa escolhida'}</p></div></header>
           {criterion === 'role' && target ? (
             roleMembers.length === 0 ? <p className="rules-note">Nenhuma pessoa com esta função na unidade.</p> : (
-              <ul className="rules-people">{roleMembers.map((member) => <li key={member.subject}><i>{initials(personName(member))}</i>{personName(member)}</li>)}</ul>
+              <ul className="rules-people">{roleMembers.map((member, index) => (
+                <li key={member.subject} className={index === 0 ? 'is-picked' : undefined}>
+                  <i>{initials(personName(member))}</i><span className="rules-people__name">{personName(member)}</span>
+                  {member.openTasks === undefined ? null : (
+                    <>
+                      <span className="rules-people__track" role="img" aria-label={`${plural(member.openTasks, 'tarefa aberta', 'tarefas abertas')}`}><u style={{ width: `${percent(member.openTasks, peak)}%` }} /></span>
+                      <span className="rules-people__count">{member.openTasks}{index === 0 ? ' · indicada' : ''}</span>
+                    </>
+                  )}
+                </li>
+              ))}</ul>
             )
           ) : chosen ? (
-            <ul className="rules-people"><li><i>{initials(personName(chosen))}</i>{personName(chosen)}</li></ul>
+            <ul className="rules-people"><li><i>{initials(personName(chosen))}</i><span className="rules-people__name">{personName(chosen)}</span>{chosen.openTasks === undefined ? null : <span className="rules-people__count">{plural(chosen.openTasks, 'tarefa aberta', 'tarefas abertas')}</span>}</li></ul>
           ) : <p className="rules-note">Escolha {criterion === 'role' ? 'uma função' : 'uma pessoa'} na frase acima para ver quem seria considerado.</p>}
         </section>
         <section className="rules-card" style={stagger(5)} aria-label="Histórico da regra">

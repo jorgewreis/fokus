@@ -19,7 +19,7 @@ describe('assignment candidate route', () => {
     app.decorate('authorizationService', { resolve: async () => ({ role: 'lead', moduleEnabled: true,
       permissions, policies: {}, substitute: false }) } as unknown as AuthorizationService);
     const service = new WorkListingService({} as Pool);
-    service.listAssignmentCandidates = vi.fn(async () => [{ subject: 'person', displayName: 'Pessoa', role: 'server' }]);
+    service.listAssignmentCandidates = vi.fn(async () => [{ subject: 'person', displayName: 'Pessoa', role: 'server', openTasks: 2 }]);
     service.listMembers = vi.fn(async () => [{ subject: 'same', displayName: 'Primeira', role: 'server' },
       { subject: 'same', displayName: 'Segunda', role: 'server' }]);
     registerWorkListingRoutes(app, {} as Pool, service);
@@ -37,7 +37,7 @@ describe('assignment candidate route', () => {
     const response = await app.inject('/workspaces/space/assignment-candidates?purpose=creation_rule');
     expect(response.statusCode).toBe(200);
     expect(response.headers['cache-control']).toBe('no-store');
-    expect(response.json()).toEqual([{ subject: 'person', displayName: 'Pessoa', role: 'server' }]);
+    expect(response.json()).toEqual([{ subject: 'person', displayName: 'Pessoa', role: 'server', openTasks: 2 }]);
     expect(service.listAssignmentCandidates).toHaveBeenCalledWith(session, 'space', 'creation_rule');
   });
   it('keeps the existing members endpoint unchanged', async () => {
@@ -91,6 +91,8 @@ if (mysql && (process.env.LAW_DATABASE_HOST !== '127.0.0.1' || process.env.LAW_D
         .map((row) => row.subject).filter((subject) => subject.startsWith('candidate-')).sort();
       expect(await selected('manual')).toEqual(['candidate-cross-org', 'candidate-cross-unit', 'candidate-foreign', 'candidate-judge', 'candidate-local', 'candidate-role-inactive']);
       expect(await selected('creation_rule')).toEqual(['candidate-assignment-inactive', 'candidate-cross-org', 'candidate-cross-unit', 'candidate-judge', 'candidate-local', 'candidate-role-inactive']);
+      const local = (await service.listAssignmentCandidates(session, spaceId, 'creation_rule')).find((row) => row.subject === 'candidate-local');
+      expect(local?.openTasks).toBe(0);
       const members = (await service.listMembers(session, spaceId)).filter((row) => row.subject === 'candidate-collision');
       expect(members).toHaveLength(2);
       await expect(service.listAssignmentCandidates({ ...session, tenant: { ...session.tenant, unitId: 'other-unit' } }, spaceId, 'manual'))

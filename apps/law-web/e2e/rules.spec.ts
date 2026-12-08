@@ -28,6 +28,10 @@ const withTypes: Replies = {
     { subject: 'server-synthetic', displayName: 'Servidora Sintética', role: 'server' },
     { subject: 'server-two', displayName: 'Servidor Dois', role: 'server' },
   ] },
+  'GET /workspaces/space/assignment-candidates': { status: 200, body: [
+    { subject: 'server-synthetic', displayName: 'Servidora Sintética', role: 'server', openTasks: 4 },
+    { subject: 'server-two', displayName: 'Servidor Dois', role: 'server', openTasks: 1 },
+  ] },
   'GET /workspaces/space/allocation-rules/rule-1/history': { status: 200, body: [{
     action: 'created', actor: { subject: 'lead-synthetic', displayName: 'Chefia Sintética' }, occurredAt: '2026-12-01T12:00:00.000Z',
     rule: { criterion: 'user', assigneeSubject: 'server-synthetic', role: null, active: true },
@@ -47,6 +51,11 @@ test('summarises the coverage and shows who would be considered for a role', asy
   const who = page.getByRole('region', { name: 'Quem seria considerado' });
   await expect(who).toContainText('Servidora Sintética');
   await expect(who).toContainText('Servidor Dois');
+  const people = who.getByRole('listitem');
+  await expect(people.first()).toContainText('Servidor Dois');
+  await expect(people.first()).toContainText('1 · indicada');
+  await expect(people.nth(1)).toContainText('Servidora Sintética');
+  await expect(people.nth(1)).toContainText('4');
 });
 
 test('creates a rule by role, refused when one is already active', async ({ page }) => {

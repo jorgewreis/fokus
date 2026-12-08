@@ -32,7 +32,13 @@
 .rules-sentence button[type='submit'] { margin-left: auto; }
 .rules-note { margin: 8px 0 0; font-size: 12px; color: var(--law-ink-soft); }
 .rules-people { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
-.rules-people li { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--task-line); font-size: 14px; }
+.rules-people li { display: flex; align-items: center; gap: 10px; padding: 8px; border-top: 1px solid var(--task-line); font-size: 14px; }
+.rules-people li.is-picked { border-top-color: transparent; border-radius: 6px; background: #F6F2FA; box-shadow: inset 0 0 0 2px #3B1F5C; }
+.rules-people__name { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.rules-people__track { flex: 0 0 120px; height: 10px; border-radius: 4px; background: #e6e3ea; overflow: hidden; }
+.rules-people__track u { display: block; height: 100%; border-radius: 4px; background: #B7BE7E; text-decoration: none; transition: width 600ms cubic-bezier(.2, .7, .2, 1); }
+.rules-people li.is-picked .rules-people__track u { background: #5F6D1A; }
+.rules-people__count { flex: 0 0 auto; min-width: 70px; text-align: right; font-family: var(--law-font-mono); font-size: 13px; font-weight: 600; }
 .rules-people i { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: #EFE9F7; color: #3B1F5C; font: normal 600 11px var(--law-font-text); }
 .rules-timeline { position: relative; margin: 4px 0 0 8px; padding: 0 0 0 18px; list-style: none; border-left: 2px solid #d9d4e0; }
 .rules-timeline li { position: relative; padding: 4px 0 12px; font-size: 13px; }
@@ -46,6 +52,6 @@
 .rules-menu__list button { padding: 7px 10px; border: 0; border-radius: 4px; background: transparent; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
 .rules-menu__list button:hover:not(:disabled) { background: #f1f4dc; }
 @media (max-width: 1000px) { .rules-split, .rules-pair, .rules-kpis { grid-template-columns: 1fr; } }
-@media (prefers-reduced-motion: reduce) { .rules-nav, .rules-card, .rules-kpi { animation: none; transition: none; } }
+@media (prefers-reduced-motion: reduce) { .rules-nav, .rules-card, .rules-kpi { animation: none; transition: none; } .rules-people__track u { transition: none; } }
 .rules .rules-sentence button[type='submit']:not(:disabled) { background: #3B1F5C; color: #fff; }
 .rules .rules-sentence button[type='submit']:not(:disabled):hover { background: #4a2a70; }
