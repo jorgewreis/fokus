@@ -117,3 +117,23 @@
     transition: none !important;
   }
 }
+
+/* Painel de perfis e permissões (proposta B, REI-660). Cores e raios seguem o guia: card 6px, sem pílulas. */
+.perm-split { display: grid; grid-template-columns: minmax(200px, 260px) minmax(0, 1fr); gap: 12px; margin-bottom: 12px; }
+.perm-profiles__list { display: grid; gap: 4px; }
+.perm-profiles__item { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 10px; border: 1px solid transparent; border-radius: 6px; background: transparent; font: inherit; font-size: 13px; color: #1E1A26; text-align: left; cursor: pointer; }
+.perm-profiles__item:hover { background: #F6F5F1; }
+.perm-profiles__item.is-active { border-color: #3B1F5C; }
+.perm-profiles__item b { font-size: 12px; color: #6B6575; font-weight: 500; }
+.perm-checklist__group { margin: 14px 0 4px; font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; color: #6B6575; font-weight: 600; }
+.perm-checklist__list { list-style: none; margin: 0; padding: 0; }
+.perm-checklist__list li + li { border-top: 1px solid #EEEBF2; }
+.perm-checklist__item { display: flex; align-items: center; gap: 10px; padding: 8px 2px; font-size: 13px; cursor: pointer; }
+.perm-checklist__item.is-locked { color: #8A8496; cursor: not-allowed; }
+.perm-checklist__item input { accent-color: #3B1F5C; width: 16px; height: 16px; }
+.perm-checklist__lock { margin-left: auto; font-size: 12px; }
+@media (max-width: 760px) { .perm-split { grid-template-columns: 1fr; } }
+
+/* Título de página no padrão da marca (Bebas Neue, caixa-alta, roxo escuro) e identificadores em fonte monoespaçada. */
+.perm-page h1 { font-family: var(--law-font-display, 'Bebas Neue', sans-serif); font-weight: 400; font-size: var(--law-fs-page-title, 40px); line-height: 40px; letter-spacing: .02em; text-transform: uppercase; color: #3B1F5C; }
+.permissions-table td:nth-child(2) { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; }

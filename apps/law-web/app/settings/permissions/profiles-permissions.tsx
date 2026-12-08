@@ -307,56 +307,58 @@ export function ProfilesPermissionsPrototype() {
         </article>
       </section>
 
-      <section className="perm-card perm-matrix" style={stagger(7)} aria-labelledby="matrix-title">
-        <header className="perm-card__head">
-          <div><h2 id="matrix-title">Matriz de permissões</h2><p>Perfis nas colunas, permissões nas linhas; clique em um ponto para alterar.</p></div>
-          {canManage && <span className={`permissions-draft-label${isDirty ? ' is-dirty' : ''}`}>{isDirty ? 'Alterações não salvas' : 'Salvo'}</span>}
-        </header>
-        <div className="perm-matrix__scroll">
-          <table className="perm-matrix__table">
-            <thead>
-              <tr>
-                <th scope="col"><span className="visually-hidden">Permissão</span></th>
-                {(profiles ?? []).map((profile) => (
-                  <th scope="col" key={profile.profileCode}>
-                    <button type="button" role="tab" id={`tab-${profile.profileCode}`} className={`perm-matrix__profile${profile.profileCode === activeProfileCode ? ' is-active' : ''}`}
-                      aria-selected={profile.profileCode === activeProfileCode} onClick={() => setActiveProfileCode(profile.profileCode)}>
-                      {profile.displayName}{isDirtyProfile(profile) && <i className="perm-matrix__pending" role="img" aria-label="alterações não salvas" />}
-                    </button>
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {permissionGroups.map((group) => (
-                <Fragment key={group.title}>
-                  <tr className="perm-matrix__group"><th scope="colgroup" colSpan={(profiles?.length ?? 0) + 1}>{group.title}</th></tr>
-                  {group.items.map((permission) => (
-                    <tr key={permission.id}>
-                      <th scope="row">{permission.label}</th>
-                      {(profiles ?? []).map((profile) => {
-                        const on = draftOf(profile).includes(permission.id);
-                        const locked = !canManage || permissionLocked(profile, permission.id);
-                        return (
-                          <td key={profile.profileCode}>
-                            <button type="button" className={`perm-dot${on ? ' is-on' : ''}`} aria-pressed={on} disabled={locked}
-                              aria-label={`${permission.label} para ${profile.displayName}`}
-                              title={locked ? 'Permissão restrita pelo perfil-base' : undefined}
-                              onClick={() => togglePermission(profile, permission.id)} />
-                          </td>
-                        );
-                      })}
-                    </tr>
-                  ))}
-                </Fragment>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        {canManage && <div className="perm-card__footer">
-          <p className="task-muted">Permissões de {activeProfile?.displayName ?? 'nenhum perfil'} são salvas uma de cada vez.</p>
-          <button type="button" className="permissions-primary-button" disabled={!isDirty || saving} onClick={() => void savePermissions()}>{saving ? 'Salvando…' : 'Salvar permissões'}</button>
-        </div>}
+      <section className="perm-split" aria-label="Perfis e permissões do perfil selecionado">
+        <article className="perm-card perm-profiles" style={stagger(7)} aria-labelledby="perm-profiles-title">
+          <header className="perm-card__head">
+            <div><h2 id="perm-profiles-title">Perfis da unidade</h2><p>Selecione para ver as permissões</p></div>
+          </header>
+          <div className="perm-profiles__list" role="tablist" aria-label="Perfis da unidade" aria-orientation="vertical">
+            {(profiles ?? []).map((profile) => {
+              const count = members.filter((member) => member.profileCode === profile.profileCode).length;
+              const selected = profile.profileCode === activeProfileCode;
+              return (
+                <button key={profile.profileCode} type="button" role="tab" id={`tab-${profile.profileCode}`}
+                  className={`perm-profiles__item${selected ? ' is-active' : ''}`} aria-selected={selected}
+                  onClick={() => setActiveProfileCode(profile.profileCode)}>
+                  <span>{profile.displayName}{isDirtyProfile(profile) && <i className="perm-matrix__pending" role="img" aria-label="alterações não salvas" />}</span>
+                  <b>{count}</b>
+                </button>
+              );
+            })}
+          </div>
+        </article>
+
+        <article className="perm-card perm-checklist" style={stagger(8)} aria-labelledby="perm-checklist-title">
+          <header className="perm-card__head">
+            <div><h2 id="perm-checklist-title">Permissões do perfil {activeProfile?.displayName ?? '—'}</h2><p>Permissões efetivas do perfil-base, aplicadas pela API</p></div>
+            {canManage && <span className={`permissions-draft-label${isDirty ? ' is-dirty' : ''}`}>{isDirty ? 'Alterações não salvas' : 'Salvo'}</span>}
+          </header>
+          {activeProfile && permissionGroups.map((group) => (
+            <Fragment key={group.title}>
+              <h3 className="perm-checklist__group">{group.title}</h3>
+              <ul className="perm-checklist__list">
+                {group.items.map((permission) => {
+                  const on = draftOf(activeProfile).includes(permission.id);
+                  const locked = !canManage || permissionLocked(activeProfile, permission.id);
+                  return (
+                    <li key={permission.id}>
+                      <label className={`perm-checklist__item${locked ? ' is-locked' : ''}`} title={locked ? 'Permissão restrita pelo perfil-base' : undefined}>
+                        <input type="checkbox" checked={on} disabled={locked}
+                          onChange={() => togglePermission(activeProfile, permission.id)} />
+                        <span>{permission.label}</span>
+                        {locked && <span className="perm-checklist__lock" aria-hidden="true">🔒</span>}
+                      </label>
+                    </li>
+                  );
+                })}
+              </ul>
+            </Fragment>
+          ))}
+          {canManage && <div className="perm-card__footer">
+            <p className="task-muted">Cada perfil é salvo separadamente.</p>
+            <button type="button" className="permissions-primary-button" disabled={!isDirty || saving} onClick={() => void savePermissions()}>{saving ? 'Salvando…' : 'Salvar permissões'}</button>
+          </div>}
+        </article>
       </section>
 
       <section className="perm-people-grid" aria-labelledby="people-list-title">
