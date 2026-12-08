@@ -121,3 +121,16 @@ test('groups the notices by day, shows the chosen one in the detail and filters 
   await expect(page.getByRole('heading', { name: 'Assinaturas · 1' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Prazo vencido: Enviar intimação' })).toBeVisible();
 });
+
+test('summarises the inbox with indicators and an insight', async ({ page }) => {
+  const items = [notice, { ...notice, key: 'overdue:late2:2026-12-01', workItemId: 'late2', read: true }];
+  await mockApi(page, {
+    ...signedIn,
+    'GET /workspaces/space/notifications': () => ({ status: 200, body: { items, unread: 1 } }),
+  });
+  await page.goto('/tasks');
+  await page.getByRole('button', { name: 'Avisos (1)' }).click();
+  await expect(page.getByRole('heading', { name: 'Caixa de entrada' })).toBeVisible();
+  await expect(page.getByText('de 2 no total')).toBeVisible();
+  await expect(page.getByText(/1 aviso não lido/)).toBeVisible();
+});
