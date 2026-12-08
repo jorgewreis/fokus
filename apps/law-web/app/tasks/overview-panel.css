@@ -1,0 +1,70 @@
+/* Painel da Gestão de Expedições, no padrão aprovado para o Law (08/12/2026): cards brancos com borda 1px,
+   raio 6px, números em Bebas Neue, animação de entrada e atualização, prefers-reduced-motion respeitado. */
+
+.ov-panel { display: grid; gap: 12px; margin: 12px 0; }
+
+.ov-card {
+  padding: 14px 16px;
+  border: 1px solid #E6E3EA;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 1px 2px rgba(30, 26, 38, 0.04);
+  transition: box-shadow 0.2s ease, transform 0.2s ease;
+  animation: ov-enter 0.42s ease both;
+  animation-delay: calc(var(--i, 0) * 60ms);
+}
+.ov-card:focus-within, .ov-card:hover { box-shadow: 0 4px 14px rgba(59, 31, 92, 0.10); transform: translateY(-1px); }
+
+.ov-card__head h2 { margin: 0; color: #1E1A26; font-size: 14px; letter-spacing: -0.01em; }
+.ov-card__head p { margin: 2px 0 10px; color: #6B6575; font-size: 12px; }
+.ov-empty { margin: 0; color: #6B6575; font-size: 13px; }
+
+.ov-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.ov-kpi { display: flex; flex-direction: column; gap: 4px; }
+.ov-kpi > span { color: #6B6575; font-size: 12px; }
+.ov-kpi > strong {
+  display: inline-flex; align-items: baseline; color: #3B1F5C;
+  font-family: var(--law-font-display, 'Bebas Neue', sans-serif); font-weight: 400; font-size: 44px; line-height: 1;
+}
+.ov-kpi > small { color: #6B6575; font-size: 12px; }
+.ov-kpi--danger > strong { color: #B0463A; }
+.ov-kpi--soon > strong { color: #8A6A10; }
+
+.ov-insight {
+  margin: 0; padding: 10px 14px; border-radius: 6px; border: 1px solid #DCD6E6;
+  background: linear-gradient(90deg, #ECE7F3 0%, #F1F3E6 100%); color: #3B1F5C; font-size: 13px;
+  animation: ov-enter 0.42s ease both; animation-delay: 240ms;
+}
+
+.ov-charts { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 12px; }
+
+.ov-bars { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.ov-bars li { display: grid; grid-template-columns: 180px minmax(0, 1fr) 40px; align-items: center; gap: 10px; font-size: 13px; color: #1E1A26; }
+.ov-bars__label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ov-bars__track { height: 10px; border-radius: 4px; background: #F0EEF4; overflow: hidden; }
+.ov-bars__fill { display: block; height: 100%; border-radius: 4px; background: #5F6D1A; transition: width 0.6s ease; animation: ov-grow 0.6s ease both; transform-origin: left; }
+.ov-bars__fill.is-late { background: #B0463A; }
+.ov-bars b { font-family: 'JetBrains Mono', ui-monospace, monospace; font-weight: 500; text-align: right; }
+
+.ov-donut { display: flex; align-items: center; gap: 20px; position: relative; }
+.ov-donut__value { position: absolute; left: 66px; top: 50%; transform: translate(-50%, -50%); color: #1E1A26; font-family: var(--law-font-display, 'Bebas Neue', sans-serif); font-size: 28px; font-weight: 400; line-height: 1; }
+.ov-donut svg { flex: none; }
+.ov-donut__track { fill: none; stroke: #F0EEF4; stroke-width: 4; }
+.ov-donut__segment { transition: stroke-dasharray 0.6s ease; animation: ov-fade 0.6s ease both; }
+.ov-legend { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; font-size: 13px; }
+.ov-legend li { display: grid; grid-template-columns: 10px 1fr auto; align-items: center; gap: 8px; min-width: 150px; }
+.ov-legend i { width: 10px; height: 10px; border-radius: 2px; }
+.ov-legend b { font-family: 'JetBrains Mono', ui-monospace, monospace; font-weight: 500; }
+
+@keyframes ov-enter { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes ov-grow { from { width: 0; } }
+@keyframes ov-fade { from { opacity: 0; } to { opacity: 1; } }
+
+@media (max-width: 1100px) {
+  .ov-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ov-charts { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ov-panel *, .ov-panel *::before, .ov-panel *::after { animation: none !important; transition: none !important; }
+}

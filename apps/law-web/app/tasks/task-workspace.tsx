@@ -25,6 +25,7 @@ import { ExpeditionPanel, TaskDetailPanel } from './item-panel';
 import { NewExpeditionPanel } from './new-expedition-panel';
 import { NewTaskPanel, type NewTaskCatalog } from './new-task-panel';
 import { NotificationList } from './notification-list';
+import { ExpeditionsOverview } from './overview-panel';
 import { emptyFilters, groupKey, hasFilters, personName, plural, priorityLabels, taskQuery, type TaskFilters } from './format';
 import { SignatureList } from './signature-list';
 import { TaskBoard } from './task-board';
@@ -309,6 +310,7 @@ function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps)
   return (
     <div className="tasks-panel">
       {views}
+      {list && <ExpeditionsOverview groups={list.groups} total={list.total} />}
       <fieldset className="tasks-lock" disabled={running}>
       <div className="tasks-toolbar">
         <input type="search" aria-label="Buscar por número CNJ, título ou responsável" placeholder="Buscar por CNJ, título ou responsável"
