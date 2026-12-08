@@ -2,7 +2,15 @@ import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import 'fokus-styles';
 import { AppShell } from './app-shell';
+import '@fontsource/bebas-neue/latin-400.css';
+import '@fontsource/google-sans/latin-400.css';
+import '@fontsource/google-sans/latin-500.css';
+import '@fontsource/google-sans/latin-600.css';
+import '@fontsource/google-sans/latin-700.css';
+import '@fontsource/jetbrains-mono/latin-400.css';
+import '@fontsource/jetbrains-mono/latin-600.css';
 import './styles.css';
+import './typography.css';
 
 export const metadata: Metadata = {
   title: 'Fokus Law | Vara',
