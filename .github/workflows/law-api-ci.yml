@@ -54,7 +54,7 @@ jobs:
       - run: npm run test:law-api:integration
       - run: npm run build:law-api
       - run: npm run security
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: fokus-law-api-${{ github.sha }}
           path: apps/law-api/dist/
