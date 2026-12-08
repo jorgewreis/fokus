@@ -3,10 +3,13 @@
 import type { LawCentralWidgetId } from '@fokus/contracts';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
+import type { CentralHistoryDay } from './use-central-history';
 import { useNotifications } from '../tasks/use-notifications';
 import { useSignatures } from '../tasks/use-signatures';
 import { useTaskList } from '../tasks/use-task-list';
 import { CENTRAL_WIDGET_TITLES } from './grid-layout';
+import { CubeMatrix } from './cube-matrix';
+import { useCentralHistory } from './use-central-history';
 
 /** The card around every widget. Its header is the only drag handle, so the content keeps its own clicks and scrolling. */
 export function WidgetCard({ id, children }: { id: LawCentralWidgetId; children: ReactNode }) {
@@ -22,24 +25,33 @@ export function WidgetCard({ id, children }: { id: LawCentralWidgetId; children:
 
 type WidgetProps = { base: string };
 
-function Count({ label, value }: { label: string; value: number }) {
-  return <div className="central-count"><dt>{label}</dt><dd>{value}</dd></div>;
+function Count({ label, value, matrix }: { label: string; value: number; matrix: ReactNode }) {
+  return (
+    <div className="central-count">
+      <dt>{label}</dt>
+      <dd>{value}</dd>
+      <div className="central-count__matrix">{matrix}</div>
+    </div>
+  );
 }
 
-/** Quick counts of the tasks the user can see, read from the same listing as the Gestão de Expedições page. */
+/** Quick counts of the tasks the user can see, read from the same listing as the Gestão de Expedições page, with the last 70 days as cubes. */
 export function TasksWidget({ base }: WidgetProps) {
   const { list, error } = useTaskList(`${base}/tasks?pageSize=1`);
+  const history = useCentralHistory(base);
   if (error === 'forbidden') return <p className="central-note">Sem permissão para consultar tarefas.</p>;
   if (error === 'failed' && !list) return <p className="central-note" role="alert">Não foi possível carregar as tarefas.</p>;
   if (!list) return <p className="central-note" role="status">Carregando…</p>;
   const counts = list.quickCounts;
+  const days = history.days ?? [];
+  const series = (pick: (day: CentralHistoryDay) => number | null) => days.map(pick);
   return (
     <>
       <dl className="central-counts">
-        <Count label="Minhas" value={counts.mine} />
-        <Count label="Vencidas" value={counts.overdue} />
-        <Count label="Vencem hoje" value={counts.dueToday} />
-        <Count label="Aguardando confirmação" value={counts.pendingConfirmation} />
+        <Count label="Minhas" value={counts.mine} matrix={<CubeMatrix label="Minhas tarefas nos últimos 70 dias" values={days.map((day) => (day.person ? day.person.open : null))} />} />
+        <Count label="Vencidas" value={counts.overdue} matrix={<CubeMatrix label="Vencidas nos últimos 70 dias" values={series((day) => day.unit?.overdue ?? null)} />} />
+        <Count label="Vencem hoje" value={counts.dueToday} matrix={<CubeMatrix label="Vencem hoje nos últimos 70 dias" values={series((day) => day.unit?.dueToday ?? null)} />} />
+        <Count label="Aguardando confirmação" value={counts.pendingConfirmation} matrix={<CubeMatrix label="Aguardando confirmação nos últimos 70 dias" values={series((day) => day.unit?.pendingConfirmation ?? null)} />} />
       </dl>
       <Link className="central-link" href="/tasks">Abrir Gestão de Expedições</Link>
     </>
