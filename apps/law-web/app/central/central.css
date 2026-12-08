@@ -91,3 +91,56 @@
 .deadlines-chart__day { font-size: 11px; color: var(--law-ink-soft); white-space: nowrap; min-height: 14px; }
 .deadlines-chart__summary { margin: 8px 0 0; font-size: 11px; color: var(--law-ink-soft); }
 
+
+/* Painel no estilo da referência: tipografia aprovada, cards translúcidos, número com unidade e contexto. */
+.central-heading h1 { font-family: var(--law-font-display); font-size: var(--law-fs-page-title); line-height: 40px; font-weight: 400; letter-spacing: .02em; color: var(--law-text-title); }
+.central-heading p { font-size: 14px; line-height: 20px; color: var(--law-text-support); }
+.central-widget { background: rgb(255 255 255 / .68); border: 1px solid rgb(255 255 255 / .9); box-shadow: 0 1px 2px rgb(59 31 92 / .06), 0 10px 28px rgb(59 31 92 / .07); backdrop-filter: blur(14px) saturate(1.15); -webkit-backdrop-filter: blur(14px) saturate(1.15); transition: box-shadow 160ms ease, transform 160ms ease; animation: analytics-rise 420ms cubic-bezier(.2, .7, .2, 1) both; }
+@supports not (backdrop-filter: blur(1px)) { .central-widget { background: rgb(255 255 255 / .92); } }
+.central-widget:hover, .central-widget:focus-within { box-shadow: 0 2px 4px rgb(59 31 92 / .08), 0 16px 36px rgb(59 31 92 / .12); }
+.central-grid > :nth-child(2) .central-widget { animation-delay: 70ms; }
+.central-grid > :nth-child(3) .central-widget { animation-delay: 140ms; }
+.central-grid > :nth-child(4) .central-widget { animation-delay: 210ms; }
+.central-grid > :nth-child(5) .central-widget { animation-delay: 280ms; }
+.central-grid > :nth-child(6) .central-widget { animation-delay: 350ms; }
+.central-grid > :nth-child(7) .central-widget { animation-delay: 420ms; }
+.central-widget__handle h2 { font-size: var(--law-fs-section); line-height: 20px; color: var(--law-text-main); }
+.central-widget__sub { margin: 2px 0 0; font-size: 12px; line-height: 16px; color: var(--law-text-support); }
+.central-widget--kpi .central-widget__handle h2 { font-size: 13px; font-weight: 600; color: var(--law-text-main); }
+.central-widget__tools { display: flex; justify-content: flex-end; }
+.central-widget__body { font-size: 13px; }
+
+.central-widget--kpi .central-widget__body { align-items: flex-end; padding-bottom: 14px; }
+.central-kpi__main { display: grid; gap: 4px; min-width: 0; }
+.central-kpi__value { display: flex; align-items: baseline; gap: 8px; font-family: var(--law-font-display); font-size: var(--law-fs-number-xl); line-height: 40px; font-weight: 400; letter-spacing: .02em; color: var(--law-text-main); }
+.central-kpi__value small { font-family: var(--law-font-text); font-size: 13px; line-height: 20px; font-weight: 500; letter-spacing: 0; color: var(--law-text-support); }
+.central-kpi__value--alert { color: var(--law-text-error); }
+.central-kpi__ctx { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: 0; font-size: 12px; line-height: 16px; color: var(--law-text-support); }
+
+.central .analytics__insight { margin: 0 0 12px; }
+
+.cube--soon { background: #D9A62E; }
+.central-dot--soon { background: #D9A62E; }
+.central-pendencies__text strong { font-size: 13px; }
+.central-open { background: rgb(255 255 255 / .7); }
+
+.central-expedition { display: flex; align-items: center; gap: 14px; }
+.central-expedition__text { display: grid; gap: 6px; min-width: 0; flex: 1; }
+.central-expedition__head { font-size: 13px; }
+.central-expedition__bar { background: rgb(59 31 92 / .08); }
+.central-expedition__bar i { transition: width 400ms ease; }
+
+/* Barras empilhadas dos prazos, com legenda e tooltip. */
+.deadlines-chart__bars li { position: relative; animation: analytics-rise 420ms cubic-bezier(.2, .7, .2, 1) both; animation-delay: calc(var(--i, 0) * 40ms + 200ms); }
+.deadlines-chart__bars li:focus-visible { outline: 2px solid #3B1F5C; outline-offset: 2px; border-radius: 4px; }
+.deadlines-chart__track { background: rgb(59 31 92 / .06); }
+.deadlines-chart__value { min-height: 16px; font-family: var(--law-font-mono); font-size: 11px; line-height: 16px; font-weight: 600; color: var(--law-text-main); }
+.deadlines-chart__value--peak { padding: 0 5px; border-radius: 4px; background: var(--law-text-main); color: #fff; }
+.deadlines-chart__day { font-family: var(--law-font-mono); }
+.deadlines-chart .analytics__legend { margin: 0 0 8px; }
+.deadlines-chart .analytics__tooltip { bottom: auto; top: 22px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .central-widget, .deadlines-chart__bars li { animation: none; transition: none; }
+}
+.deadlines-chart .analytics__tooltip { min-width: 190px; }

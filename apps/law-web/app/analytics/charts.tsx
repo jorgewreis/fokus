@@ -1,7 +1,8 @@
 'use client';
 
 import type { LawAnalyticsCounts, LawAnalyticsReport, LawCentralHistoryDay } from '@fokus/contracts';
-import { useId, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
+import './charts.css';
 
 export type Tone = 'overdue' | 'soon' | 'ok' | 'done';
 export type Scope = 'all' | 'open';
@@ -22,6 +23,32 @@ export function segmentsOf(counts: LawAnalyticsCounts, dueSoonDays: number, scop
   ];
   if (scope === 'all') list.push({ tone: 'done', label: 'Concluídas', value: Math.max(0, counts.total - open) });
   return list;
+}
+
+/** Número que transita até o novo valor e acende por instantes quando muda. Sem movimento se o usuário pediu menos. */
+export function Count({ value }: { value: number }) {
+  const [shown, setShown] = useState(value);
+  const [flash, setFlash] = useState(0);
+  const from = useRef(value);
+  useEffect(() => {
+    if (from.current === value) return;
+    const start = from.current;
+    const target = value;
+    from.current = value;
+    const reduce = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const duration = reduce ? 0 : 600;
+    const t0 = performance.now();
+    let raf = 0;
+    const step = (now: number) => {
+      const progress = duration === 0 ? 1 : Math.min(1, (now - t0) / duration);
+      setShown(Math.round(start + (target - start) * progress));
+      if (progress === 1) setFlash((n) => n + 1);
+      if (progress < 1) raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [value]);
+  return <span key={flash} className={flash > 0 ? 'analytics__count analytics__count--flash' : 'analytics__count'}>{shown.toLocaleString('pt-BR')}</span>;
 }
 
 export function Pills<T extends string>({ label, value, options, onChange }: {
@@ -62,10 +89,11 @@ export function Legend({ items }: { items: { tone: Tone; label: string; value?: 
 }
 
 /** Anel de progresso pequeno: a parte das abertas que ainda está no prazo. */
-export function Ring({ value }: { value: number }) {
+export function Ring({ value, large }: { value: number; large?: boolean }) {
+  const size = large ? 56 : 24;
   const tone = value >= 80 ? toneColor.ok : value >= 50 ? toneColor.soon : toneColor.overdue;
   return (
-    <svg className="analytics__ring" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
+    <svg className="analytics__ring" viewBox="0 0 24 24" width={size} height={size} aria-hidden="true">
       <circle cx="12" cy="12" r="9" pathLength="100" className="analytics__ring-track" />
       <circle cx="12" cy="12" r="9" pathLength="100" className="analytics__ring-fill" stroke={tone}
         strokeDasharray={`${Math.max(0, Math.min(100, value))} 100`} transform="rotate(-90 12 12)" />

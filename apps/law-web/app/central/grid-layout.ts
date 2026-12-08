@@ -16,10 +16,21 @@ export const CENTRAL_WIDGET_TITLES: Readonly<Record<LawCentralWidgetId, string>>
   expeditions: 'Expedições',
 };
 
+/** Linha de contexto de cada card, logo abaixo do título. */
+export const CENTRAL_WIDGET_SUBTITLES: Readonly<Record<LawCentralWidgetId, string>> = {
+  mine: 'Atribuídas a você',
+  overdue: 'Prazo antes de hoje',
+  dueToday: 'Prazo no dia de hoje',
+  pendingConfirmation: 'Atribuições a aceitar',
+  deadlines: 'Prazo de cada dia e como está agora',
+  pendencies: 'O que precisa de atenção agora',
+  expeditions: 'A expedição mais urgente',
+};
+
 /** Position of one widget in the grid, as react-grid-layout reads and writes it. */
 export type CentralGridItem = { i: LawCentralWidgetId; x: number; y: number; w: number; h: number; minW?: number; minH?: number; maxH?: number };
 
-export const CENTRAL_ROW_HEIGHT = 56;
+export const CENTRAL_ROW_HEIGHT = 72;
 const CENTRAL_MIN_SIZE = 2;
 const CENTRAL_MAX_HEIGHT = 40;
 export const CENTRAL_NARROW_BREAKPOINT = 720;
