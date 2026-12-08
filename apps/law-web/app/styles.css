@@ -325,3 +325,5 @@ a.app-navigation__link.is-active { color: #fff; background: var(--law-primary); 
 .perm4-matrix__footer { display: flex; justify-content: flex-end; margin-top: 16px; padding-top: 12px; border-top: 1px solid #E6E3EA; }
 .perm4-row-actions { width: 48px; text-align: right; }
 @media (max-width: 900px) { .perm4-grid { grid-template-columns: 1fr; } }
+.perm4-row-actions summary { list-style: none; }
+.perm4-row-actions summary::-webkit-details-marker { display: none; }
