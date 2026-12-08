@@ -104,7 +104,12 @@ export function CourtConsultationsBlock({ cnj }: { cnj: string }) {
   useEffect(() => {
     let live = true;
     lawGet<LawCourtConsultationList>(path)
-      .then((list) => { if (live) setView({ status: 'ready', list }); })
+      .then((list) => {
+        if (!live) return;
+        setView({ status: 'ready', list });
+        // Consulta já pedida (por outra aba ou pelo cadastro) segue pendente: acompanhar até o resultado aparecer.
+        if (list.consultations.some((item) => item.status === 'pending' || item.status === 'running')) setWatching((count) => count || 1);
+      })
       .catch(() => { if (live) setView({ status: 'failed' }); });
     return () => { live = false; };
   }, [path]);
@@ -115,12 +120,6 @@ export function CourtConsultationsBlock({ cnj }: { cnj: string }) {
     const timer = setTimeout(() => { void load().then(() => setWatching((count) => count + 1)); }, WATCH_EVERY_MS);
     return () => clearTimeout(timer);
   }, [watching, load]);
-
-  // A consulta já pedida (por outra aba ou pelo cadastro) segue pendente: acompanhar até o resultado aparecer.
-  useEffect(() => {
-    if (view.status !== 'ready') return;
-    if (view.list.consultations.some((item) => item.status === 'pending' || item.status === 'running')) setWatching((count) => count || 1);
-  }, [view]);
 
   const act = async (suffix: '' | '/seen', done: string | null) => {
     setMessage(null);
