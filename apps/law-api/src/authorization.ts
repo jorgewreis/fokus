@@ -24,6 +24,7 @@ export type LawRoleProfile = {
 export type LawUnitMember = {
   subject: string;
   userIdentifier: string;
+  cpfLinked: boolean;
   displayName: string | null;
   role: LawRole;
   profileCode: string;
@@ -301,6 +302,7 @@ export class AuthorizationService {
     return rows.filter((row) => LAW_ROLES.includes(row.role)).map((row) => ({
       subject: row.subject,
       userIdentifier: row.cpfLastFour ? `CPF •••• ${row.cpfLastFour}` : 'CPF não vinculado',
+      cpfLinked: row.cpfLastFour !== null && row.cpfLastFour !== '',
       displayName: row.displayName,
       role: row.role,
       profileCode: row.profileCode ?? row.role,

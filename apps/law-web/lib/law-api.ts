@@ -27,6 +27,7 @@ export type LawRoleProfileView = {
 export type LawUnitMemberView = {
   subject: string;
   userIdentifier: string;
+  cpfLinked: boolean;
   displayName: string | null;
   role: LawAuthorizationView['role'];
   profileCode: string;
