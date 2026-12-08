@@ -116,7 +116,10 @@
 .task-calendar-area { padding: 8px 12px; font-size: 13px; }
 .task-calendar-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
 .task-calendar-bar h3 { min-width: 160px; margin: 0; font-size: 13px; font-weight: 600; text-align: center; }
-.task-calendar-bar label { display: flex; align-items: center; gap: 6px; margin-left: auto; color: var(--law-ink-soft); font-size: 12px; }
+.task-calendar-bar__step { width: 32px; height: 32px; border: 1px solid #c9ced6; border-radius: 6px; background: var(--law-surface); color: var(--law-ink); font: inherit; font-size: 16px; line-height: 1; cursor: pointer; }
+.task-calendar-bar__step:hover, .task-calendar-bar__step:focus-visible { background: var(--task-soft); }
+.task-calendar-bar__spacer { flex: 1; }
+.task-calendar-bar .tool-menu > button { border-color: #3B1F5C; background: #3B1F5C; color: #fff; font-weight: 600; }
 .task-calendar-scroll { overflow-x: auto; }
 .task-calendar { display: grid; grid-template-columns: repeat(7, minmax(90px, 1fr)); margin: 0; padding: 0; border-top: 1px solid var(--task-line); border-left: 1px solid var(--task-line); list-style: none; }
 .task-calendar li { border-right: 1px solid var(--task-line); border-bottom: 1px solid var(--task-line); }

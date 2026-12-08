@@ -1,12 +1,12 @@
 'use client';
 
-import Button from '@atlaskit/button/default/button';
 import type { LawTaskList, LawTaskListRow } from '@fokus/contracts';
 import { useEffect, useState } from 'react';
 import { lawGet } from '../../lib/law-api';
 import { addDays, addMonths, calendarDays } from './calendar-days';
 import { plural } from './format';
 import { todayInCourt } from './schedule';
+import { ToolMenu } from './tool-menu';
 import { useNow } from './use-now';
 
 const PAGE_SIZE = 100;
@@ -106,18 +106,22 @@ export function TaskCalendar({ spaceId, filters, stamp, onOpen }: TaskCalendarPr
   return (
     <div className="task-calendar-area">
       <div className="task-calendar-bar">
-        {([['month', 'Mensal'], ['week', 'Semanal']] as const).map(([code, text]) => (
-          <button type="button" key={code} className="task-chip" aria-pressed={mode === code} onClick={() => setMode(code)}>{text}</button>
-        ))}
-        <Button appearance="subtle" onClick={() => step(-1)}>Anterior</Button>
+        <button type="button" className="task-calendar-bar__step" aria-label="Anterior" onClick={() => step(-1)}>‹</button>
         <h3 aria-live="polite">{title}</h3>
-        <Button appearance="subtle" onClick={() => step(1)}>Próximo</Button>
-        <Button onClick={() => setAnchor(today)}>Hoje</Button>
-        <label>Destacar como próximas as que vencem em até
-          <select value={near} onChange={(event) => choose(Number(event.target.value))}>
-            {NEAR_CHOICES.map((value) => <option key={value} value={value}>{plural(value, 'dia', 'dias')}</option>)}
-          </select>
-        </label>
+        <button type="button" className="task-calendar-bar__step" aria-label="Próximo" onClick={() => step(1)}>›</button>
+        <span className="task-calendar-bar__spacer" />
+        <ToolMenu label="Visualização">
+          <span className="tool-menu__label">Modo</span>
+          {([['month', 'Mensal'], ['week', 'Semanal']] as const).map(([code, text]) => (
+            <button type="button" key={code} aria-pressed={mode === code} data-close-menu onClick={() => setMode(code)}>{text}</button>
+          ))}
+          <hr className="tool-menu__sep" />
+          <button type="button" data-close-menu onClick={() => setAnchor(today)}>Ir para hoje</button>
+          <span className="tool-menu__label">Destacar próximas em</span>
+          {NEAR_CHOICES.map((value) => (
+            <button type="button" key={value} aria-pressed={near === value} data-close-menu onClick={() => choose(value)}>{plural(value, 'dia', 'dias')}</button>
+          ))}
+        </ToolMenu>
       </div>
       {!current && <p className="task-muted" role="status">Carregando o período…</p>}
       {current?.failed && <p className="panel-error" role="alert">Não foi possível carregar o período.</p>}
