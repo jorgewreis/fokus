@@ -84,7 +84,7 @@ function closeMenu(event: { currentTarget: HTMLElement }) {
 }
 
 /** A "⋯" menu whose list is placed with fixed positioning, so the table's scroll area does not clip it. */
-function ActionMenu({ label, children }: { label: string; children: React.ReactNode }) {
+export function ActionMenu({ label, children }: { label: string; children: React.ReactNode }) {
   const element = useRef<HTMLDetailsElement>(null);
   const [place, setPlace] = useState<{ top: number; left: number } | null>(null);
   return (

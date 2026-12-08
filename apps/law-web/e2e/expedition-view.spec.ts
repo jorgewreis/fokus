@@ -20,8 +20,11 @@ test('switches to expeditions and shows delays and indications waiting', async (
 
   const table = page.getByRole('table', { name: 'Expedições' });
   await expect(table.getByText('▲ 2 vencidas')).toBeVisible();
+  await page.getByRole('button', { name: 'Display', exact: true }).click();
+  await page.getByRole('group', { name: 'Display' }).getByText('Confirmações').click();
+  await page.keyboard.press('Escape');
   await expect(table.getByText('1 aguardando')).toBeVisible();
-  await expect(table.getByText('1 de 3 tarefas · 33%')).toBeVisible();
+  await expect(table.getByText('1 de 3 · 33%')).toBeVisible();
 
   await page.getByRole('button', { name: 'Filtros', exact: true }).click();
   await page.getByRole('button', { name: /Com atraso 1/ }).click();
@@ -36,13 +39,13 @@ test('keeps the chosen expedition columns', async ({ page }) => {
   await page.goto('/tasks');
   await page.getByRole('button', { name: 'Expedições', exact: true }).click();
   await page.getByRole('button', { name: 'Display', exact: true }).click();
-  await page.getByRole('group', { name: 'Display' }).getByText('Origem').click();
-  await expect(page.getByRole('columnheader', { name: 'Origem' })).toHaveCount(0);
+  await page.getByRole('group', { name: 'Display' }).getByText('Atrasos').click();
+  await expect(page.getByRole('columnheader', { name: 'Atrasos' })).toHaveCount(0);
 
   await page.reload();
   await page.getByRole('button', { name: 'Expedições', exact: true }).click();
-  await expect(page.getByRole('columnheader', { name: 'Determinação' })).toBeVisible();
-  await expect(page.getByRole('columnheader', { name: 'Origem' })).toHaveCount(0);
+  await expect(page.getByRole('columnheader', { name: 'Expedição' })).toBeVisible();
+  await expect(page.getByRole('columnheader', { name: 'Atrasos' })).toHaveCount(0);
 });
 
 test('reads the tasks again when the user comes back from the expeditions', async ({ page }) => {
