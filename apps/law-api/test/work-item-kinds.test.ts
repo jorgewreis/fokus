@@ -47,3 +47,42 @@ describe('custom field values on creation', () => {
     expect(resolveCustomFieldValues(definitions, [{ fieldId: 'f-text', value: 'ok' }, { fieldId: 'f-int', value: null }])).toHaveLength(1);
   });
 });
+
+describe('custom fields by moment and condition', () => {
+  const channelDefinitions: CustomFieldDefinitionForType[] = [
+    { fieldId: 'canal', fieldType: 'single_select', isRequired: true, moment: 'complete', options: [{ code: 'pje' }, { code: 'malote' }, { code: 'email' }] },
+    { fieldId: 'protocolo', fieldType: 'text', isRequired: true, moment: 'complete', options: [],
+      visibleWhen: { connector: 'or', items: [{ fieldId: 'canal', test: 'equals', value: 'malote' }, { fieldId: 'canal', test: 'equals', value: 'pje' }] } },
+    { fieldId: 'destinatario', fieldType: 'text', isRequired: true, moment: 'complete', options: [],
+      visibleWhen: { fieldId: 'canal', test: 'equals', value: 'email' } },
+    { fieldId: 'obs', fieldType: 'text', isRequired: false, options: [] },
+  ];
+
+  it('ignores completion fields while creating and creation fields while completing', () => {
+    expect(resolveCustomFieldValues(channelDefinitions, [{ fieldId: 'obs', value: 'x' }])).toHaveLength(1);
+    expect(() => resolveCustomFieldValues(channelDefinitions, [{ fieldId: 'canal', value: 'pje' }])).toThrow(CustomFieldValueError);
+    expect(() => resolveCustomFieldValues(channelDefinitions, [{ fieldId: 'obs', value: 'x' }], 'complete')).toThrow(CustomFieldValueError);
+  });
+
+  it('requires the conditional field only when its or-condition holds', () => {
+    expect(() => resolveCustomFieldValues(channelDefinitions, [{ fieldId: 'canal', value: 'malote' }], 'complete')).toThrow(CustomFieldValueError);
+    expect(resolveCustomFieldValues(channelDefinitions, [
+      { fieldId: 'canal', value: 'malote' }, { fieldId: 'protocolo', value: '123' }], 'complete')).toHaveLength(2);
+    expect(() => resolveCustomFieldValues(channelDefinitions, [{ fieldId: 'canal', value: 'email' }], 'complete')).toThrow(CustomFieldValueError);
+    expect(resolveCustomFieldValues(channelDefinitions, [
+      { fieldId: 'canal', value: 'email' }, { fieldId: 'destinatario', value: 'a@b.c' }], 'complete')).toHaveLength(2);
+  });
+
+  it('refuses a field filled when its condition does not hold', () => {
+    expect(() => resolveCustomFieldValues(channelDefinitions, [
+      { fieldId: 'canal', value: 'email' }, { fieldId: 'destinatario', value: 'a@b.c' }, { fieldId: 'protocolo', value: '1' }], 'complete'))
+      .toThrow(CustomFieldValueError);
+  });
+
+  it('reads creation values from the context when a completion condition depends on them', () => {
+    const defs: CustomFieldDefinitionForType[] = [{ fieldId: 'laudo', fieldType: 'text', isRequired: true, moment: 'complete', options: [],
+      visibleWhen: { fieldId: 'urgente', test: 'equals', value: true } }];
+    expect(resolveCustomFieldValues(defs, [], 'complete', { urgente: false })).toEqual([]);
+    expect(() => resolveCustomFieldValues(defs, [], 'complete', { urgente: true })).toThrow(CustomFieldValueError);
+  });
+});

@@ -81,3 +81,30 @@ test('is read-only for profiles without the catalog permission', async ({ page }
   await expect(page.getByRole('button', { name: '+ Adicionar ▾' })).toHaveCount(0);
   await expect(page.getByRole('textbox', { name: 'Novo nome de Aberta' })).toBeDisabled();
 });
+
+test('builds a completion field with an and/or condition and shows it live in the preview', async ({ page }) => {
+  const calls = await mockApi(page, { ...replies, 'POST /workspaces/space/custom-fields': { status: 201, body: {} } });
+  await page.goto('/spaces');
+  await page.getByRole('button', { name: '+ Adicionar ▾' }).click();
+  await page.getByRole('menuitem', { name: 'Novo campo personalizado' }).click();
+  const form = page.getByRole('region', { name: 'Novo campo personalizado' });
+  await form.getByLabel('Código', { exact: true }).fill('protocolo');
+  await form.getByLabel('Nome', { exact: true }).fill('Nº do protocolo');
+  await form.getByLabel('Quando pedir').selectOption('complete');
+  await form.getByRole('checkbox', { name: 'Tarefa', exact: true }).check();
+  await form.getByRole('button', { name: '+ Condição' }).click();
+  await form.getByRole('button', { name: '+ Condição' }).click();
+  await form.getByRole('button', { name: /^Conector e/ }).click();
+  await expect(form.getByText(/Vara de origem = Primeira ou Vara de origem = Primeira/)).toBeVisible();
+
+  const preview = page.getByLabel('Prévia de Concluir tarefa');
+  await expect(preview.getByText('Nº do protocolo · oculto pela condição')).toBeVisible();
+  await preview.getByLabel('Vara de origem · da criação').selectOption('a');
+  await expect(preview.getByText('Nº do protocolo · apareceu pela condição')).toBeVisible();
+
+  await form.getByRole('button', { name: 'Criar campo' }).click();
+  await expect.poll(() => calls.find((call) => call.key === 'POST /workspaces/space/custom-fields')?.body).toMatchObject({
+    code: 'protocolo', moment: 'complete', itemTypeIds: ['t1'],
+    visibleWhen: { connector: 'or', items: [{ fieldId: 'f1', test: 'equals', value: 'a' }, { fieldId: 'f1', test: 'equals', value: 'a' }] },
+  });
+});

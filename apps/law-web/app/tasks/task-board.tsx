@@ -1,12 +1,13 @@
 'use client';
 
 import { draggable, dropTargetForElements, monitorForElements } from '@atlaskit/pragmatic-drag-and-drop/element/adapter';
-import type { LawTaskListRow } from '@fokus/contracts';
+import type { LawTaskCustomField, LawTaskListRow } from '@fokus/contracts';
 import { ConfidentialityBadge } from '@fokus/ui';
 import { useEffect, useRef, useState } from 'react';
 import { LawApiError, lawSend } from '../../lib/law-api';
 import { dueLabel, personName, plural } from './format';
 import { signatureRefusals } from './signature-refusals';
+import { CompletionDialog } from './completion-dialog';
 
 type Stage = { code: string; name: string };
 
@@ -14,6 +15,7 @@ const refusals: Record<string, string> = {
   invalid_stage_transition: 'a etapa não permite essa mudança',
   permission_denied: 'seu perfil não permite essa mudança',
   work_item_not_found: 'a tarefa não foi encontrada',
+  invalid_custom_field: 'faltam informações da conclusão; abra a tarefa e conclua pelo formulário',
   ...signatureRefusals,
 };
 
@@ -96,11 +98,15 @@ export type TaskBoardProps = {
   refreshing: boolean;
   onMoved: () => void;
   onOpen: (row: LawTaskListRow) => void;
+  /** Campos que o tipo da tarefa exige ao concluir; vazio quando não exige nenhum. */
+  completionFields?: (row: LawTaskListRow) => readonly LawTaskCustomField[];
 };
 
 /** The same tasks and filters of the list, by stage. The server decides whether each move is valid. */
-export function TaskBoard({ spaceId, rows, stages, canMove, refreshing, onMoved, onOpen }: TaskBoardProps) {
+export function TaskBoard({ spaceId, rows, stages, canMove, refreshing, onMoved, onOpen, completionFields }: TaskBoardProps) {
   const [moving, setMoving] = useState(false);
+  const [completing, setCompleting] = useState<{ row: LawTaskListRow; code: string; fields: readonly LawTaskCustomField[] } | null>(null);
+  const [completionProblem, setCompletionProblem] = useState<string | null>(null);
   const [message, setMessage] = useState('');
   const busy = moving || refreshing;
 
@@ -110,21 +116,27 @@ export function TaskBoard({ spaceId, rows, stages, canMove, refreshing, onMoved,
   // Cancelling asks for a justification, so it is not a column to drop on.
   const columns = [...known.values()].filter((stage) => stage.code !== 'cancelled');
 
-  async function move(row: LawTaskListRow, code: string) {
+  async function move(row: LawTaskListRow, code: string, customFieldValues?: { fieldId: string; value: unknown }[]) {
     const name = (columns.find((stage) => stage.code === code) ?? row.nextStages.find((stage) => stage.code === code))?.name ?? code;
     if (busy || !code || row.stage.code === code) return;
     if (!canMove || !allows(row, code)) {
       setMessage(`“${row.title}” não pode ir para ${name} a partir de ${row.stage.name}.`);
       return;
     }
+    const required = code === 'completed' && !customFieldValues ? completionFields?.(row) ?? [] : [];
+    if (required.length) { setCompletionProblem(null); setCompleting({ row, code, fields: required }); return; }
     setMoving(true);
     setMessage('');
     try {
-      await lawSend('PATCH', `/workspaces/${encodeURIComponent(spaceId)}/work-items/${encodeURIComponent(row.id)}/stage`, { stage: code });
+      await lawSend('PATCH', `/workspaces/${encodeURIComponent(spaceId)}/work-items/${encodeURIComponent(row.id)}/stage`,
+        { stage: code, ...(customFieldValues ? { customFieldValues } : {}) });
       setMessage(`“${row.title}” movida para ${name}.`);
+      setCompleting(null);
     } catch (error) {
       const reason = (error instanceof LawApiError ? refusals[error.code] : undefined) ?? 'não foi possível concluir';
-      setMessage(`“${row.title}” não foi movida: ${reason}.`);
+      if (customFieldValues) setCompletionProblem(error instanceof LawApiError && error.code === 'invalid_custom_field'
+        ? 'Os campos informados foram recusados. Revise e tente de novo.' : `Não foi possível concluir: ${reason}.`);
+      else setMessage(`“${row.title}” não foi movida: ${reason}.`);
     } finally {
       setMoving(false);
       onMoved();
@@ -147,6 +159,11 @@ export function TaskBoard({ spaceId, rows, stages, canMove, refreshing, onMoved,
   return (
     <div className="task-board-area">
       <p className="task-muted" role="status">{message}</p>
+      {completing ? (
+        <CompletionDialog title={completing.row.title} fields={completing.fields} saving={moving} problem={completionProblem}
+          onCancel={() => { setCompleting(null); setCompletionProblem(null); }}
+          onSubmit={(values) => void move(completing.row, completing.code, values)} />
+      ) : null}
       <div className="task-board">
         {columns.map((stage) => {
           const cards = rows.filter((row) => row.stage.code === stage.code);

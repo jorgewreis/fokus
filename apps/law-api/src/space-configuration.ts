@@ -2,9 +2,10 @@ import { randomUUID } from 'node:crypto';
 import type { Pool, PoolConnection, RowDataPacket } from 'mysql2/promise';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { LawSession } from '@fokus/auth';
+import { fieldConditionFieldIds, type LawFieldCondition, type LawFieldMoment } from '@fokus/contracts';
 import { hasLawPermission } from './authorization.js';
 import {
-  requireCode, requireFieldOptions, requireFieldType, requireName, requireStageCategory, requireUniqueIds,
+  requireCode, requireFieldCondition, requireFieldMoment, requireFieldOptions, requireFieldType, requireName, requireStageCategory, requireUniqueIds,
   SpaceConfigurationInvalidError, type ConfigurableFieldType, type ConfigurableStageCategory, type FieldOptionInput,
 } from './space-configuration-rules.js';
 
@@ -39,7 +40,7 @@ export interface SpaceConfiguration {
     transitions: Array<{ code: string; fromStageId: string; toStageId: string; name: string }>;
   }>;
   itemTypes: Array<{ id: string; code: string; name: string; workflowId: string; requiresAssignee: boolean; requiresDueDate: boolean; status: string; itemCount: number }>;
-  customFields: Array<{ id: string; code: string; name: string; fieldType: string; isRequired: boolean; status: string; options: FieldOptionInput[]; itemTypeIds: string[] }>;
+  customFields: Array<{ id: string; code: string; name: string; fieldType: string; isRequired: boolean; moment: LawFieldMoment; visibleWhen: LawFieldCondition | null; status: string; options: FieldOptionInput[]; itemTypeIds: string[] }>;
   versions: Array<{ number: number; action: string; resourceType: string; resourceId: string; summary: Record<string, unknown>; actorSubject: string; createdAt: string }>;
 }
 
@@ -102,6 +103,8 @@ export class SpaceConfigurationService {
       customFields: fields.map((field) => ({
         id: field.id, code: field.code, name: field.name, fieldType: field.fieldType, isRequired: Boolean(field.isRequired),
         status: field.status,
+        moment: parseJson<{ moment?: LawFieldMoment }>(field.definitionJson).moment ?? 'create',
+        visibleWhen: parseJson<{ visibleWhen?: LawFieldCondition | null }>(field.definitionJson).visibleWhen ?? null,
         options: parseJson<{ options?: FieldOptionInput[] }>(field.definitionJson).options ?? [],
         itemTypeIds: links.filter((link) => link.fieldId === field.id).map((link) => String(link.itemTypeId)),
       })),
@@ -252,6 +255,7 @@ export class SpaceConfigurationService {
 
   async createCustomField(session: LawSession, spaceId: string, input: {
     code: unknown; name: unknown; fieldType: unknown; isRequired: unknown; options?: unknown; itemTypeIds: unknown;
+    moment?: unknown; visibleWhen?: unknown;
   }): Promise<void> {
     const code = requireCode(input.code, 'Field code');
     const name = requireName(input.name, 'Field name');
@@ -259,6 +263,8 @@ export class SpaceConfigurationService {
     const options = requireFieldOptions(fieldType, input.options);
     const itemTypeIds = requireUniqueIds(input.itemTypeIds);
     const isRequired = input.isRequired === true;
+    const moment = requireFieldMoment(input.moment);
+    const visibleWhen = requireFieldCondition(input.visibleWhen);
     await this.change(session, spaceId, 'work.configuration.custom_field_created', 'custom_field', async (connection, change) => {
       const [dup] = await connection.execute<RowDataPacket[]>(`SELECT 1 FROM law_custom_field_definitions WHERE organization_id = ? AND unit_id = ?
         AND space_id = ? AND code = ? LIMIT 1`, [session.tenant.organizationId, session.tenant.unitId, spaceId, code]);
@@ -268,17 +274,22 @@ export class SpaceConfigurationService {
           AND space_id = ? AND item_type_id = ? AND status = 'active' LIMIT 1`, [session.tenant.organizationId, session.tenant.unitId, spaceId, itemTypeId]);
         if (!type[0]) throw new SpaceConfigurationNotFoundError();
       }
+      for (const citedId of new Set(fieldConditionFieldIds(visibleWhen))) {
+        const [cited] = await connection.execute<RowDataPacket[]>(`SELECT 1 FROM law_custom_field_definitions WHERE organization_id = ? AND unit_id = ?
+          AND space_id = ? AND field_id = ? AND status = 'active' LIMIT 1`, [session.tenant.organizationId, session.tenant.unitId, spaceId, citedId]);
+        if (!cited[0]) throw new SpaceConfigurationInvalidError('The field condition cites an unknown field.');
+      }
       const fieldId = randomUUID();
       await connection.execute(`INSERT INTO law_custom_field_definitions
         (organization_id, unit_id, space_id, field_id, code, name, field_type, is_required, definition_json)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [session.tenant.organizationId, session.tenant.unitId, spaceId, fieldId, code, name, fieldType, isRequired, JSON.stringify({ options })]);
+      [session.tenant.organizationId, session.tenant.unitId, spaceId, fieldId, code, name, fieldType, isRequired, JSON.stringify({ options, moment, visibleWhen })]);
       for (const itemTypeId of itemTypeIds) {
         await connection.execute(`INSERT INTO law_custom_field_item_types (organization_id, unit_id, space_id, field_id, item_type_id)
           VALUES (?, ?, ?, ?, ?)`, [session.tenant.organizationId, session.tenant.unitId, spaceId, fieldId, itemTypeId]);
       }
       change.resourceId = fieldId;
-      change.summary = { code, name, fieldType, isRequired, optionCodes: options.map((option) => option.code), itemTypeIds };
+      change.summary = { code, name, fieldType, isRequired, moment, hasCondition: visibleWhen !== null, optionCodes: options.map((option) => option.code), itemTypeIds };
     });
   }
 

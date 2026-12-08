@@ -7,6 +7,7 @@ import {
   LAW_SIGNATURE_STAGE,
   type LawAllocationCreationMode,
   type LawStandaloneTaskRegistration,
+  evaluateFieldCondition,
   type LawTaskCustomField,
 } from '@fokus/contracts';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
@@ -24,7 +25,7 @@ export type NewTaskCatalog = {
 };
 
 /** Valor digitado de um campo personalizado: texto, lista de opções ou 'sim'/'nao' para campos de sim ou não. */
-type CustomValue = string | string[] | undefined;
+export type CustomValue = string | string[] | undefined;
 
 type Fields = {
   cnj: string;
@@ -58,10 +59,10 @@ const initialFields = (catalog: NewTaskCatalog): Fields => ({
   customValues: {},
 });
 
-const customKey = (field: LawTaskCustomField) => `custom:${field.id}`;
+export const customKey = (field: LawTaskCustomField) => `custom:${field.id}`;
 
 /** Converte o valor digitado no formato que a API aceita; undefined quando o campo ficou sem valor. */
-function customPayload(field: LawTaskCustomField, raw: CustomValue): unknown {
+export function customPayload(field: LawTaskCustomField, raw: CustomValue): unknown {
   if (raw === undefined || raw === '' || (Array.isArray(raw) && raw.length === 0)) return undefined;
   switch (field.fieldType) {
     case 'integer': return /^-?\d+$/.test(String(raw).trim()) ? Number(String(raw).trim()) : undefined;
@@ -75,7 +76,7 @@ function customPayload(field: LawTaskCustomField, raw: CustomValue): unknown {
   }
 }
 
-function customError(field: LawTaskCustomField, raw: CustomValue): string | undefined {
+export function customError(field: LawTaskCustomField, raw: CustomValue): string | undefined {
   const value = customPayload(field, raw);
   if (value === undefined) return field.isRequired ? 'Campo obrigatório.' : undefined;
   if (field.fieldType === 'integer' && !Number.isSafeInteger(value)) return 'Informe um número inteiro.';
@@ -124,7 +125,10 @@ export function NewTaskPanel({ spaceId, catalog, members, canReadProcess, onCrea
   const now = useNow();
   const process = useProcess(fields.cnj, canReadProcess);
   const selectedType = catalog.taskTypes.find((type) => type.id === fields.taskTypeId);
-  const customFields = selectedType?.customFields ?? [];
+  // Só os campos pedidos na criação, e só os que a condição e/ou deixa aparecer diante do que já foi preenchido.
+  const creationFields = (selectedType?.customFields ?? []).filter((field) => (field.moment ?? 'create') === 'create');
+  const answered = Object.fromEntries(creationFields.map((field) => [field.id, customPayload(field, fields.customValues[field.id])]));
+  const customFields = creationFields.filter((field) => evaluateFieldCondition(field.visibleWhen, answered));
 
   useEffect(() => {
     const element = dialog.current;
@@ -318,7 +322,7 @@ export function NewTaskPanel({ spaceId, catalog, members, canReadProcess, onCrea
   );
 }
 
-type CustomFieldInputProps = {
+export type CustomFieldInputProps = {
   field: LawTaskCustomField;
   value: CustomValue;
   describedBy: Record<string, unknown>;
@@ -327,7 +331,7 @@ type CustomFieldInputProps = {
 };
 
 /** Campo personalizado do cadastro, no tipo escolhido. Campos obrigatórios trazem o marcador no rótulo. */
-function CustomFieldInput({ field, value, describedBy, error, onChange }: CustomFieldInputProps) {
+export function CustomFieldInput({ field, value, describedBy, error, onChange }: CustomFieldInputProps) {
   const label = `${field.name}${field.isRequired ? ' *' : ''}`;
   const text = typeof value === 'string' ? value : '';
   if (field.fieldType === 'multi_select') {

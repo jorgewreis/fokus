@@ -5,6 +5,8 @@ import {
   initialTaskCatalogPreset,
   lawTaskCatalogSchema,
   lawTaskTypeDefaultAssigneeSchema,
+  type LawFieldCondition,
+  type LawFieldMoment,
   type LawTaskCustomField,
   type LawTaskType,
 } from '@fokus/contracts';
@@ -154,7 +156,7 @@ export class TaskCatalogService {
     `, [session.tenant.organizationId, session.tenant.unitId, spaceId]);
     const [fieldRows] = await this.pool.execute<Array<RowDataPacket & {
       itemTypeId: string; id: string; code: string; name: string; fieldType: string; isRequired: number;
-      definitionJson: string | { options?: Array<{ code: string; label: string }> } | null;
+      definitionJson: string | { options?: Array<{ code: string; label: string }>; moment?: LawFieldMoment; visibleWhen?: LawFieldCondition | null } | null;
     }>>(`
       SELECT link.item_type_id AS itemTypeId, def.field_id AS id, def.code, def.name, def.field_type AS fieldType,
         def.is_required AS isRequired, def.definition_json AS definitionJson
@@ -173,7 +175,8 @@ export class TaskCatalogService {
         const json = typeof field.definitionJson === 'string' ? JSON.parse(field.definitionJson) : (field.definitionJson ?? {});
         return {
           id: field.id, code: field.code, name: field.name, fieldType: field.fieldType as LawTaskCustomField['fieldType'],
-          isRequired: Boolean(field.isRequired), options: json.options ?? [],
+          isRequired: Boolean(field.isRequired), moment: json.moment ?? 'create', visibleWhen: json.visibleWhen ?? null,
+          options: json.options ?? [],
         };
       }),
     }));
