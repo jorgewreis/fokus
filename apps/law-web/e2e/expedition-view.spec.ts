@@ -23,7 +23,9 @@ test('switches to expeditions and shows delays and indications waiting', async (
   await expect(table.getByText('1 aguardando')).toBeVisible();
   await expect(table.getByText('1 de 3 tarefas · 33%')).toBeVisible();
 
+  await page.getByRole('button', { name: 'Filtros', exact: true }).click();
   await page.getByRole('button', { name: /Com atraso 1/ }).click();
+  await page.getByRole('button', { name: 'Display', exact: true }).click();
   await page.getByLabel('Ordenar por').selectOption('created');
   await expect.poll(() => calls.some((call) => call.key === 'GET /workspaces/space/expedition-list'
     && call.query.includes('due=overdue') && call.query.includes('sort=created'))).toBe(true);
@@ -33,8 +35,8 @@ test('keeps the chosen expedition columns', async ({ page }) => {
   await mockApi(page, replies);
   await page.goto('/tasks');
   await page.getByRole('button', { name: 'Expedições', exact: true }).click();
-  await page.getByRole('button', { name: 'Colunas' }).click();
-  await page.getByRole('group', { name: 'Colunas visíveis' }).getByText('Origem').click();
+  await page.getByRole('button', { name: 'Display', exact: true }).click();
+  await page.getByRole('group', { name: 'Display' }).getByText('Origem').click();
   await expect(page.getByRole('columnheader', { name: 'Origem' })).toHaveCount(0);
 
   await page.reload();
