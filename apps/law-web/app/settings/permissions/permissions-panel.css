@@ -1,7 +1,7 @@
 /* Painel de Pessoas e permissões, proposta 5 (matriz da C com gráficos da B), aprovada em 08/12/2026.
    Cards brancos com borda 1px e raio 6px; números grandes em Bebas Neue; nada de raio 999px. */
 
-.perm-page { background: linear-gradient(180deg, #F6F5F1 0%, #EEF0E4 100%); }
+/* Sem fundo próprio: a página usa o fundo do shell, como as demais telas do Law. */
 
 .perm-card {
   padding: 16px;
