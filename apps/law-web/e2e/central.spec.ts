@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { mockApi, signedIn, type Call, type Replies } from './support';
+import { list, mockApi, signedIn, type Call, type Replies } from './support';
 
 // The layout is only display: each widget reads its own data from the API, as in the expeditions page.
 const KEY = 'GET /me/view-preferences/central';
@@ -143,4 +143,51 @@ test('keeps today numbers when the history and deadlines cannot be read', async 
 
   await expect(page.getByRole('heading', { name: 'Vencidas', level: 2 })).toBeVisible();
   await expect(page.getByRole('alert').filter({ hasText: 'Não foi possível carregar os prazos.' })).toBeVisible();
+});
+
+const panelReplies = (counts = { mine: 7, overdue: 6, dueToday: 3, pendingConfirmation: 2 }): Replies => ({
+  ...withReplies(defaults),
+  'GET /workspaces/space/tasks': { status: 200, body: { ...list, quickCounts: counts } },
+  'GET /workspaces/space/central/history': { status: 200, body: { spaceId: 'space', from: '', to: '', days: historyDays } },
+  'GET /workspaces/space/central/deadlines': { status: 200, body: { spaceId: 'space', from: '2026-11-24', to: '2026-12-08', days: deadlineDays } },
+});
+
+test('shows each indicator with unit, week change and a computed insight', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await mockApi(page, panelReplies());
+  await page.goto('/central');
+  const overdue = page.getByRole('article', { name: 'Vencidas' });
+  await expect(overdue).toContainText('Prazo antes de hoje');
+  await expect(overdue).toContainText('vencidas');
+  await expect(overdue).toContainText('em 7 dias');
+  await expect(page.getByRole('note')).toContainText('6 tarefas vencidas na unidade.');
+  await expect(page.getByRole('note')).toContainText('3 vencem hoje.');
+});
+
+test('stacks the deadline bars by status and reads a day on focus', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await mockApi(page, panelReplies());
+  await page.goto('/central');
+  const card = page.getByRole('article', { name: 'Prazos dos últimos 15 dias' });
+  await expect(card).toContainText('Em aberto no prazo');
+  await card.getByRole('listitem', { name: /^28\/11:/ }).focus();
+  await expect(card.getByRole('tooltip')).toContainText('Vencidas');
+  await card.getByRole('button', { name: 'Em aberto' }).click();
+  await expect(card).not.toContainText('Concluídas');
+});
+
+test('reads the numbers again every 30 seconds and moves them to the new value', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  let reads = 0;
+  await page.clock.install();
+  await mockApi(page, {
+    ...panelReplies(),
+    'GET /workspaces/space/tasks': () => { reads += 1; return { status: 200, body: { ...list, quickCounts: { mine: 7, overdue: reads === 1 ? 6 : 9, dueToday: 3, pendingConfirmation: 2 } } }; },
+  });
+  await page.goto('/central');
+  const overdue = page.getByRole('article', { name: 'Vencidas' });
+  await expect(overdue).toContainText('6');
+  await page.clock.fastForward(31_000);
+  await expect(overdue).toContainText('9');
+  expect(reads).toBeGreaterThan(1);
 });

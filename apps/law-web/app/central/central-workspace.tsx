@@ -7,7 +7,7 @@ import { ResponsiveGridLayout, useContainerWidth, type Layout, type LayoutItem }
 import 'react-grid-layout/css/styles.css';
 import { lawGet } from '../../lib/law-api';
 import { useLawSession } from '../session-context';
-import { DeadlinesWidget, ExpeditionsWidget, KpiWidget, PendenciesWidget, TaskDataProvider, WidgetCard } from './central-widgets';
+import { CentralInsight, DeadlinesWidget, ExpeditionsWidget, KpiWidget, PendenciesWidget, TaskDataProvider, WidgetCard } from './central-widgets';
 import { DisplayMenu } from './display-menu';
 import { useCentralLayout } from './use-central-layout';
 import { applyGridItems, CENTRAL_ROW_HEIGHT, CENTRAL_NARROW_BREAKPOINT, gridItems, stackedItems } from './grid-layout';
@@ -77,7 +77,7 @@ function CentralBoard() {
         {problem && <p className="central-problem" role="alert">{problem}</p>}
         <DisplayMenu layout={layout} onChange={commit} />
       </div>
-      <TaskDataProvider base={base}><Grid layout={layout} onCommit={commit} base={base} /></TaskDataProvider>
+      <TaskDataProvider base={base}><CentralInsight /><Grid layout={layout} onCommit={commit} base={base} /></TaskDataProvider>
     </>
   );
 }

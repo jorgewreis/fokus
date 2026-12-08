@@ -14,7 +14,7 @@ import { EmptyState, PageShell } from '@fokus/ui';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { lawApiBaseUrl, lawGet, lawSend } from '../../lib/law-api';
 import { useLawSession } from '../session-context';
-import { CardHead, Donut, Pills, Ring, StackedColumns, Trend, percent, stagger, type Scope } from './charts';
+import { CardHead, Count, Donut, Pills, Ring, StackedColumns, Trend, percent, stagger, type Scope } from './charts';
 
 const dimensionNames: Record<LawAnalyticsDimension, string> = {
   stage: 'Etapa',
@@ -308,32 +308,6 @@ function Analytics() {
 }
 
 const LIVE_EVERY_MS = 30_000;
-
-/** Número que transita até o novo valor e acende por instantes quando muda. Sem movimento se o usuário pediu menos. */
-function Count({ value }: { value: number }) {
-  const [shown, setShown] = useState(value);
-  const [flash, setFlash] = useState(0);
-  const from = useRef(value);
-  useEffect(() => {
-    if (from.current === value) return;
-    const start = from.current;
-    const target = value;
-    from.current = value;
-    const reduce = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const duration = reduce ? 0 : 600;
-    const t0 = performance.now();
-    let raf = 0;
-    const step = (now: number) => {
-      const progress = duration === 0 ? 1 : Math.min(1, (now - t0) / duration);
-      setShown(Math.round(start + (target - start) * progress));
-      if (progress === 1) setFlash((n) => n + 1);
-      if (progress < 1) raf = requestAnimationFrame(step);
-    };
-    raf = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(raf);
-  }, [value]);
-  return <span key={flash} className={flash > 0 ? 'analytics__count analytics__count--flash' : 'analytics__count'}>{shown.toLocaleString('pt-BR')}</span>;
-}
 
 const CUBES = 20;
 
