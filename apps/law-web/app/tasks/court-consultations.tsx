@@ -153,12 +153,14 @@ export function CourtConsultationsBlock({ cnj }: { cnj: string }) {
     if (day) day.entries.push(entry); else days.push({ key, entries: [entry] });
   }
   const anySuccess = list.consultations.some(succeeded);
+  const busy = list.consultations.some((item) => item.status === 'pending' || item.status === 'running');
   return (
     <section className={`panel-process panel-consultations consult${anySuccess ? ' panel-consultations--ok' : ''}`} aria-label="Consultas externas">
       <div className="consult__head">
         <h3>Consultas externas</h3>
         {hasNews && <span className="consult__news">Novidade</span>}
-        {list.available && <button type="button" className="consult__button" onClick={() => void act('', 'Consulta pedida. Ela roda em segundo plano e o resultado aparece aqui.')}>Consultar agora</button>}
+        {busy && <span className="consult__busy" role="status"><i aria-hidden="true" />Consultando no servidor</span>}
+        {list.available && <button type="button" className="consult__button" disabled={busy} aria-busy={busy || undefined} onClick={() => void act('', 'Consulta pedida. Ela roda em segundo plano e o resultado aparece aqui.')}>{busy ? 'Consultando…' : 'Consultar agora'}</button>}
         {hasNews && (
           <ActionMenu label="Ações das consultas externas">
             <li><button type="button" onClick={(event) => { event.currentTarget.closest('details')?.removeAttribute('open'); void act('/seen', null); }}>Marcar como visto</button></li>
