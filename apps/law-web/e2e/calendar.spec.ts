@@ -15,11 +15,13 @@ test('shows the tasks by due day, month and week, with the filters of the list',
   const month = page.getByRole('list', { name: 'Prazos: dezembro de 2026' });
   await expect(month.getByRole('listitem', { name: '2 de dezembro: 1 tarefa' }).getByRole('button', { name: 'Enviar intimação, vencida' })).toBeVisible();
   await expect(month.getByRole('button', { name: 'Juntar comprovante, no prazo' })).toBeVisible();
-  await page.getByLabel('Destacar como próximas as que vencem em até').selectOption('5');
+  await page.getByRole('button', { name: 'Visualização' }).click();
+  await page.getByRole('button', { name: '5 dias', exact: true }).click();
   await expect(month.getByRole('button', { name: 'Juntar comprovante, próxima do vencimento' })).toBeVisible();
 
   const asked = (part: string) => expect.poll(() => calls.some((call) => call.query.includes(part))).toBe(true);
   await asked('dueFrom=2026-11-29&dueTo=2027-01-02');
+  await page.getByRole('button', { name: 'Visualização' }).click();
   await page.getByRole('button', { name: 'Semanal' }).click();
   await asked('dueFrom=2026-11-29&dueTo=2026-12-05');
   await page.getByRole('button', { name: 'Próximo' }).click();
