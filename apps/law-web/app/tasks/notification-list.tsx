@@ -7,6 +7,7 @@ import { useState, type MouseEvent } from 'react';
 import { ToolMenu } from './tool-menu';
 import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
 import { ActionMenu } from './task-table';
+import { Count, percent, stagger } from '../analytics/charts';
 
 const day = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Bahia', dateStyle: 'short' });
 const dayKey = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bahia', year: 'numeric', month: '2-digit', day: '2-digit' });
@@ -74,6 +75,52 @@ function MessagePreview({ spaceId }: { spaceId: string }) {
       {preview?.email && <pre>{`Assunto: ${preview.email.subject}\n\n${preview.email.body}`}</pre>}
       {preview?.messages.map((message) => <pre key={message.key}>{message.text}</pre>)}
     </section>
+  );
+}
+
+const meterTone: Record<string, string> = { Prazos: '#B0463A', Assinaturas: '#3B1F5C', Atribuições: '#5F6D1A' };
+
+/** Resumo dos não lidos: quatro números com unidade e contexto, a divisão por tipo e uma frase calculada. */
+function Summary({ all, unread }: { all: LawNotification[]; unread: LawNotification[] }) {
+  const kind = (item: LawNotification) => groupOf.find(([, types]) => types.includes(item.type))![0];
+  const counts = groupOf.map(([heading]) => ({ heading, value: unread.filter((item) => kind(item) === heading).length }));
+  const overdue = unread.filter((item) => item.type === 'overdue').length;
+  const oldest = [...unread].sort((a, b) => a.firstSeenAt.localeCompare(b.firstSeenAt))[0];
+  const cards = [
+    { label: 'Não lidos', value: unread.length, unit: 'avisos', context: `de ${all.length} no total` },
+    { label: 'Prazos', value: counts[0].value, unit: 'avisos', context: overdue > 0 ? `${overdue} com prazo vencido` : 'nenhum vencido' },
+    { label: 'Assinaturas', value: counts[1].value, unit: 'a assinar', context: 'aguardam a sua assinatura' },
+    { label: 'Atribuições', value: counts[2].value, unit: 'avisos', context: 'tarefas atribuídas ou a confirmar' },
+  ];
+  const text = unread.length === 0
+    ? 'Nada pedindo a sua atenção agora.'
+    : `${unread.length} ${unread.length === 1 ? 'aviso não lido' : 'avisos não lidos'}${overdue > 0 ? `, ${overdue} de prazo vencido` : ''}. O mais antigo chegou ${dayLabel(oldest.firstSeenAt, new Date()).toLowerCase()}.`;
+  return (
+    <div className="inbox__summary">
+      <dl className="inbox__kpis">
+        {cards.map((card, index) => (
+          <div key={card.label} className="inbox__kpi" style={stagger(index)} tabIndex={0}>
+            <dt>{card.label}</dt>
+            <dd><Count value={card.value} /><small>{card.unit}</small></dd>
+            <p>{card.context}</p>
+          </div>
+        ))}
+      </dl>
+      <div className="inbox__split" aria-label="Não lidos por tipo">
+        <ul className="analytics__legend">
+          {counts.map((entry) => <li key={entry.heading}><i style={{ background: meterTone[entry.heading] }} aria-hidden="true" />{entry.heading}<b>{entry.value}</b></li>)}
+        </ul>
+        <span className="inbox__meter" role="img" aria-label={counts.map((entry) => `${entry.heading} ${percent(entry.value, unread.length)}%`).join(', ')}>
+          {counts.filter((entry) => entry.value > 0).map((entry) => (
+            <span key={entry.heading} title={`${entry.heading}: ${entry.value}`} style={{ flexGrow: entry.value, background: meterTone[entry.heading] }} />
+          ))}
+        </span>
+      </div>
+      <p className="analytics__insight" role="note">
+        <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M8 1.5l1.6 4.4 4.4 1.6-4.4 1.6L8 13.5 6.4 9.1 2 7.5l4.4-1.6z" fill="currentColor" /></svg>
+        {text}
+      </p>
+    </div>
   );
 }
 
@@ -157,9 +204,14 @@ export function NotificationList({ spaceId, list, failed, onChanged, onOpenTask 
       {!failed && !list && <p role="status">Carregando avisos…</p>}
       {problem && <p role="alert">{problem}</p>}
       {list?.items.length === 0 && <EmptyState title="Nenhum aviso"><p>Não há atribuições, prazos ou assinaturas pedindo a sua atenção.</p></EmptyState>}
+      {list && all.length > 0 && <Summary all={all} unread={unread} />}
       {list && all.length > 0 && (
         <div className="inbox__body">
           <div className="inbox__list">
+            <header className="inbox__listhead">
+              <h2>Caixa de entrada</h2>
+              <p className="analytics__sub">{visible.length} de {all.length} {all.length === 1 ? 'aviso' : 'avisos'}, agrupados por {by === 'day' ? 'dia' : 'tipo'}</p>
+            </header>
             {visible.length === 0 && <p className="task-muted inbox__none">Nenhum aviso {tab === 'unread' ? 'não lido' : ''} com estes filtros.</p>}
             {sections.map((section) => (
               <div key={section.heading}>
@@ -186,6 +238,7 @@ export function NotificationList({ spaceId, list, failed, onChanged, onOpenTask 
             ))}
           </div>
           <aside className="inbox__detail" aria-label="Detalhe do aviso">
+            <p className="inbox__overline">Detalhe do aviso</p>
             {selected ? (
               <>
                 <div className="inbox__head">
