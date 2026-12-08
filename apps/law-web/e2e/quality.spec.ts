@@ -14,7 +14,7 @@ const replies: Replies = {
 };
 
 const screens = [
-  { path: '/tasks', ready: (page: Page) => page.getByRole('button', { name: 'Detalhes de Certidão avulsa' }) },
+  { path: '/tasks', ready: (page: Page) => page.getByRole('button', { name: 'Ações de Certidão avulsa' }) },
   { path: '/rules', ready: (page: Page) => page.getByRole('form', { name: 'Nova regra' }) },
   { path: '/settings/permissions', ready: (page: Page) => page.getByRole('button', { name: 'Novo perfil' }) },
   { path: '/audit', ready: (page: Page) => page.getByRole('searchbox') },

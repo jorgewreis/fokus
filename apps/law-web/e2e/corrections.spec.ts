@@ -20,6 +20,8 @@ test('edits only what changed in a task', async ({ page }) => {
   const calls = await mockApi(page, { ...replies, 'PATCH /workspaces/space/work-items/late': { status: 204 } });
   await page.goto('/tasks');
 
+  await page.getByRole('button', { name: 'Ações de Enviar intimação' }).click();
+
   await page.getByRole('button', { name: 'Detalhes de Enviar intimação' }).click();
   const panel = page.getByRole('dialog');
   await expect(panel.getByRole('button', { name: 'Salvar alterações' })).toBeDisabled();
@@ -34,6 +36,8 @@ test('cancels without asking for a justification', async ({ page }) => {
   const calls = await mockApi(page, { ...replies, 'POST /workspaces/space/work-items/late/cancellation': { status: 204 } });
   await page.goto('/tasks');
 
+  await page.getByRole('button', { name: 'Ações de Enviar intimação' }).click();
+
   await page.getByRole('button', { name: 'Detalhes de Enviar intimação' }).click();
   const panel = page.getByRole('dialog');
   await panel.getByRole('button', { name: 'Cancelar tarefa' }).click();
@@ -44,6 +48,8 @@ test('cancels without asking for a justification', async ({ page }) => {
 test('keeps a finished task read-only and shows its history', async ({ page }) => {
   await mockApi(page, replies);
   await page.goto('/tasks');
+
+  await page.getByRole('button', { name: 'Ações de Certidão pronta' }).click();
 
   await page.getByRole('button', { name: 'Detalhes de Certidão pronta' }).click();
   const panel = page.getByRole('dialog');
@@ -56,6 +62,8 @@ test('keeps a finished task read-only and shows its history', async ({ page }) =
 test('corrects an expedition and reports a record closed meanwhile', async ({ page }) => {
   const calls = await mockApi(page, { ...replies, 'PATCH /workspaces/space/expeditions/exp-late': { status: 409, body: { error: 'work_item_closed' } } });
   await page.goto('/tasks');
+
+  await page.getByRole('button', { name: 'Ações da expedição Ofício sintético' }).click();
 
   await page.getByRole('button', { name: 'Dados da expedição Ofício sintético' }).click();
   const panel = page.getByRole('dialog');
@@ -72,6 +80,8 @@ test('adds a task to an expedition without leaving the list', async ({ page }) =
     'POST /workspaces/space/expeditions/exp-late/tasks': { status: 201, body: { id: 'new' } },
   });
   await page.goto('/tasks');
+
+  await page.getByRole('button', { name: 'Ações da expedição Ofício sintético' }).click();
 
   await page.getByRole('button', { name: 'Dados da expedição Ofício sintético' }).click();
   const panel = page.getByRole('dialog');
