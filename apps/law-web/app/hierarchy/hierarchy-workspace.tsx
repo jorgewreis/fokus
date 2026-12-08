@@ -7,6 +7,8 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
 import { WorkspaceSelect } from '../tasks/task-workspace';
 import { useLawSession } from '../session-context';
+import { Count, percent, stagger } from '../analytics/charts';
+import { plural } from '../tasks/format';
 
 type Data = { spaces: LawWorkSpaceSummary[]; rules: LawHierarchyRule[]; space: LawWorkSpaceSummary };
 
@@ -49,7 +51,7 @@ export function HierarchyWorkspace() {
   const { authorization } = useLawSession();
   const allowed = Boolean(authorization?.moduleEnabled && authorization.permissions.includes('work.catalog.manage'));
   return (
-    <PageShell className="tasks">
+    <PageShell className="tasks hierarchy">
       <header className="tasks-heading">
         <h1>Hierarquia de tipos</h1>
         <p>Define quais tipos de item podem conter subitens e em que quantidade. O arranjo de expedição e tarefas vem predefinido.</p>
@@ -127,33 +129,99 @@ function SpaceRules({ space, spaces }: { space: LawWorkSpaceSummary; spaces: Law
   return <RuleList data={{ spaces, space, rules }} onChanged={reload} />;
 }
 
+const open = (rule: LawHierarchyRule) => rule.maxChildren === null;
+const itemsOf = (count: number, rule: LawHierarchyRule) => `${count} ${count === 1 ? 'item' : 'itens'} do tipo ${rule.childTypeName}`;
+const rangeLabel = (rule: LawHierarchyRule) => `${rule.minChildren} a ${rule.maxChildren ?? '∞'}`;
+
+/** Frase de leitura: o que a hierarquia exige hoje, calculado das regras do espaço. */
+function insight(rules: LawHierarchyRule[]): string {
+  const parts: string[] = [];
+  for (const rule of rules) {
+    if (rule.minChildren > 0) parts.push(`${rule.parentTypeName} exige no mínimo ${itemsOf(rule.minChildren, rule)}`);
+    if (rule.maxChildren !== null) parts.push(`${rule.parentTypeName} aceita no máximo ${itemsOf(rule.maxChildren, rule)}`);
+  }
+  if (parts.length === 0) return 'Nenhuma regra impõe mínimo ou máximo: todos os tipos aceitam qualquer quantidade de subitens.';
+  return `${parts.join('; ')}. Reduzir limites só é aceito se os itens existentes continuarem dentro da regra.`;
+}
+
 function RuleList({ data, onChanged }: { data: Data; onChanged: () => void }) {
-  const [draft, setDraft] = useState<Draft | null>(null);
+  const [picked, setPicked] = useState<string | null>(null);
+  const rules = data.rules;
+  const selected = rules.find((rule) => rule.id === picked) ?? rules[0];
+  const withMax = rules.filter((rule) => rule.maxChildren !== null);
+  const withMin = rules.filter((rule) => rule.minChildren > 0);
+  const types = new Set(rules.flatMap((rule) => [rule.parentTypeCode, rule.childTypeCode]));
+  const kpis = [
+    { title: 'Regras de hierarquia', value: rules.length, unit: rules.length === 1 ? 'regra' : 'regras', hint: `entre ${plural(types.size, 'tipo', 'tipos')} de item` },
+    { title: 'Com limite máximo', value: withMax.length, unit: `de ${rules.length}`, hint: withMax[0] ? `${withMax[0].parentTypeName} aceita no máximo ${itemsOf(withMax[0].maxChildren ?? 0, withMax[0])}` : 'nenhuma regra limita a quantidade' },
+    { title: 'Com mínimo obrigatório', value: withMin.length, unit: `de ${rules.length}`, hint: withMin[0] ? `${withMin[0].parentTypeName} exige no mínimo ${itemsOf(withMin[0].minChildren, withMin[0])}` : 'nenhuma regra exige subitens' },
+  ];
+  if (rules.length === 0 || !selected) {
+    return <EmptyState title="Nenhuma regra de hierarquia"><p>Este espaço ainda não tem tipos relacionados.</p></EmptyState>;
+  }
+  return (
+    <div className="hierarchy-layout">
+      <div className="hierarchy-kpis">
+        {kpis.map((card, index) => (
+          <article key={card.title} className="hierarchy-kpi" style={stagger(index)}>
+            <h2>{card.title}</h2>
+            <p className="hierarchy-kpi__num"><Count value={card.value} /><span className="hierarchy-kpi__unit">{card.unit}</span></p>
+            <p className="hierarchy-kpi__hint">{card.hint}</p>
+          </article>
+        ))}
+      </div>
+      <div className="hierarchy-split">
+        <section className="hierarchy-card" style={stagger(3)} aria-label="Mapa da hierarquia">
+          <header className="hierarchy-card__head"><div><h2>Mapa da hierarquia</h2><p>Clique em uma ligação para editar os limites</p></div></header>
+          <ul className="hierarchy-map">
+            {rules.map((rule) => (
+              <li key={rule.id}>
+                <button type="button" className="hierarchy-link" aria-current={rule.id === selected.id ? 'true' : undefined}
+                  aria-label={`Editar limites: ${rule.parentTypeName} contém ${rule.childTypeName}`} onClick={() => setPicked(rule.id)}>
+                  <span className="hierarchy-node"><b>{rule.parentTypeName}</b><i>{rule.parentTypeCode}</i></span>
+                  <span className="hierarchy-arrow"><em>contém</em><u /><strong className={open(rule) ? 'is-open' : ''}>{rangeLabel(rule)}</strong></span>
+                  <span className="hierarchy-node"><b>{rule.childTypeName}</b><i>{rule.childTypeCode}</i></span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          <p className="analytics__insight hierarchy-insight">{insight(rules)}</p>
+        </section>
+        <LimitsEditor key={`${selected.id}:${selected.minChildren}:${selected.maxChildren}`} space={data.space} rule={selected} onChanged={onChanged} />
+      </div>
+    </div>
+  );
+}
+
+/** Limites da ligação selecionada; o formulário nasce dos valores atuais e o `key` o refaz depois de salvar. */
+function LimitsEditor({ space, rule, onChanged }: { space: LawWorkSpaceSummary; rule: LawHierarchyRule; onChanged: () => void }) {
+  const [draft, setDraft] = useState<Draft>({ rule, minChildren: String(rule.minChildren), maxChildren: rule.maxChildren === null ? '' : String(rule.maxChildren) });
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const child = rule.childTypeName.toLowerCase();
+  const parsed = parseLimits(draft);
+  const limits = typeof parsed === 'string' ? null : parsed;
+  const min = limits?.minChildren ?? 0;
+  const cap = Math.max(10, limits?.maxChildren ?? min);
+  const left = limits ? percent(min, cap) : 0;
+  const width = limits ? percent((limits.maxChildren ?? cap) - min, cap) : 0;
+  const dirty = draft.minChildren !== String(rule.minChildren) || draft.maxChildren !== (rule.maxChildren === null ? '' : String(rule.maxChildren));
 
-  function edit(rule: LawHierarchyRule) {
-    setProblem(null);
-    setDraft({
-      rule,
-      minChildren: String(rule.minChildren),
-      maxChildren: rule.maxChildren === null ? '' : String(rule.maxChildren),
-    });
-  }
+  const step = (field: 'minChildren' | 'maxChildren', delta: number) => {
+    const raw = draft[field];
+    const floor = field === 'minChildren' ? 0 : 1;
+    // Sem máximo, o primeiro clique define um limite igual ao mínimo; depois o passo é de uma unidade.
+    const next = raw === '' ? Math.max(floor, Number(draft.minChildren) || 0) : Math.min(999, Math.max(floor, Number(raw) + delta));
+    setDraft({ ...draft, [field]: String(next) });
+  };
 
   async function save(event: FormEvent) {
     event.preventDefault();
-    if (!draft) return;
-    const limits = parseLimits(draft);
-    if (typeof limits === 'string') {
-      setProblem(limits);
-      return;
-    }
+    if (typeof parsed === 'string') { setProblem(parsed); return; }
     setSaving(true);
     setProblem(null);
     try {
-      await lawSend('PATCH', `/workspaces/${encodeURIComponent(data.space.id)}/hierarchy-rules/${encodeURIComponent(draft.rule.id)}`, limits);
-      setDraft(null);
+      await lawSend('PATCH', `/workspaces/${encodeURIComponent(space.id)}/hierarchy-rules/${encodeURIComponent(rule.id)}`, parsed);
       onChanged();
     } catch (error) {
       setProblem(messageFor(error));
@@ -163,46 +231,39 @@ function RuleList({ data, onChanged }: { data: Data; onChanged: () => void }) {
   }
 
   return (
-    <div className="tasks-panel">
-      {draft && (
-        <form className="hierarchy-form" onSubmit={save} aria-label={`Editar limites de ${draft.rule.parentTypeName} para ${draft.rule.childTypeName}`}>
-          <label>Mínimo de {draft.rule.childTypeName.toLowerCase()}
-            <input type="number" min={0} max={999} step={1} required value={draft.minChildren}
-              onChange={(event) => setDraft({ ...draft, minChildren: event.target.value })} />
-          </label>
-          <label>Máximo de {draft.rule.childTypeName.toLowerCase()}
-            <input type="number" min={1} max={999} step={1} placeholder="Sem limite" value={draft.maxChildren}
-              onChange={(event) => setDraft({ ...draft, maxChildren: event.target.value })} />
-          </label>
-          <Button type="submit" appearance="primary" isDisabled={saving}>Salvar limites</Button>
-          <Button appearance="subtle" onClick={() => { setDraft(null); setProblem(null); }} isDisabled={saving}>Cancelar</Button>
-          <p className="hierarchy-note">Reduzir os limites só é aceito quando todos os {draft.rule.parentTypeName.toLowerCase()} existentes continuam dentro da regra.</p>
-        </form>
-      )}
-      {problem && <p className="tasks-alert" role="alert">{problem}</p>}
-      {data.rules.length === 0 ? <EmptyState title="Nenhuma regra de hierarquia"><p>Este espaço ainda não tem tipos relacionados.</p></EmptyState> : (
-        <div className="task-table-scroll">
-          <table className="task-table task-table--comfortable" aria-label="Regras de hierarquia de tipos">
-            <thead><tr><th scope="col">Tipo pai</th><th scope="col">Pode conter</th><th scope="col">Mínimo</th><th scope="col">Máximo</th><th scope="col">Ações</th></tr></thead>
-            <tbody>
-              {data.rules.map((rule) => {
-                const label = `${rule.parentTypeName} contém ${rule.childTypeName}`;
-                return (
-                  <tr key={rule.id}>
-                    <td>{rule.parentTypeName}</td>
-                    <td>{rule.childTypeName}</td>
-                    <td>{rule.minChildren}</td>
-                    <td>{rule.maxChildren === null ? 'Sem limite' : rule.maxChildren}</td>
-                    <td>
-                      <button type="button" className="task-chip" aria-label={`Editar limites: ${label}`} disabled={saving} onClick={() => edit(rule)}>Editar</button>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+    <section className="hierarchy-card hierarchy-editor" style={stagger(4)} aria-label={`${rule.parentTypeName} contém ${rule.childTypeName}`}>
+      <header className="hierarchy-card__head"><div><h2>{rule.parentTypeName} contém {rule.childTypeName}</h2><p>Limites da ligação selecionada</p></div></header>
+      <form onSubmit={save} aria-label={`Editar limites de ${rule.parentTypeName} para ${rule.childTypeName}`}>
+        <div className="hierarchy-field">
+          <div>
+            <label htmlFor="hierarchy-min">Mínimo de {child}</label>
+            <span className="hierarchy-stepper">
+              <button type="button" aria-label={`Diminuir mínimo de ${child}`} disabled={saving} onClick={() => step('minChildren', -1)}>−</button>
+              <input id="hierarchy-min" type="number" min={0} max={999} step={1} required value={draft.minChildren} onChange={(event) => setDraft({ ...draft, minChildren: event.target.value })} />
+              <button type="button" aria-label={`Aumentar mínimo de ${child}`} disabled={saving} onClick={() => step('minChildren', 1)}>+</button>
+            </span>
+          </div>
         </div>
-      )}
-    </div>
+        <div className="hierarchy-field">
+          <div>
+            <label htmlFor="hierarchy-max">Máximo de {child}</label>
+            <span className="hierarchy-stepper">
+              <button type="button" aria-label={`Diminuir máximo de ${child}`} disabled={saving} onClick={() => step('maxChildren', -1)}>−</button>
+              <input id="hierarchy-max" type="number" min={1} max={999} step={1} placeholder="Sem limite" value={draft.maxChildren} onChange={(event) => setDraft({ ...draft, maxChildren: event.target.value })} />
+              <button type="button" aria-label={`Aumentar máximo de ${child}`} disabled={saving} onClick={() => step('maxChildren', 1)}>+</button>
+            </span>
+          </div>
+          <button type="button" className="hierarchy-clear" disabled={saving || draft.maxChildren === ''} onClick={() => setDraft({ ...draft, maxChildren: '' })}>Sem limite</button>
+        </div>
+        <div className="hierarchy-range" aria-hidden="true"><i className={limits?.maxChildren === null ? 'is-open' : ''} style={{ left: `${left}%`, width: `${width}%` }} /></div>
+        <p className="hierarchy-range__label">{limits ? `Faixa aceita: ${min} a ${limits.maxChildren ?? 'sem limite'} itens do tipo ${rule.childTypeName}` : 'Confira os valores'}</p>
+        {problem && <p className="tasks-alert" role="alert">{problem}</p>}
+        <div className="hierarchy-actions">
+          <Button type="submit" appearance="primary" isDisabled={saving || !dirty}>Salvar limites</Button>
+          <Button appearance="subtle" onClick={() => { setDraft({ rule, minChildren: String(rule.minChildren), maxChildren: rule.maxChildren === null ? '' : String(rule.maxChildren) }); setProblem(null); }} isDisabled={saving || !dirty}>Cancelar</Button>
+        </div>
+        <p className="hierarchy-note">Reduzir os limites só é aceito quando todos os itens do tipo {rule.parentTypeName} existentes continuam dentro da regra.</p>
+      </form>
+    </section>
   );
 }
