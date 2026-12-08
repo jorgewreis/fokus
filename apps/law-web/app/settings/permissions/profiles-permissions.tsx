@@ -1,8 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState, type FormEvent, type MouseEvent } from 'react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { PageHeading, PageShell } from '@fokus/ui';
-import { ActionMenu } from '../../tasks/task-table';
 import {
   lawGet,
   lawSend,
@@ -43,11 +42,6 @@ function identifier(subject: string): string {
   return subject.length > 16 ? `${subject.slice(0, 8)}…${subject.slice(-4)}` : subject;
 }
 
-/** Closes the row menu after one of its actions is chosen. */
-function closeRowMenu(event: MouseEvent<HTMLButtonElement>) {
-  event.currentTarget.closest('details')?.removeAttribute('open');
-}
-
 export function ProfilesPermissionsPrototype() {
   const [profiles, setProfiles] = useState<LawRoleProfileView[] | null>(null);
   const [members, setMembers] = useState<LawUnitMemberView[]>([]);
@@ -63,6 +57,7 @@ export function ProfilesPermissionsPrototype() {
   const [saving, setSaving] = useState(false);
   const [canManage, setCanManage] = useState(false);
   const [linkingMember, setLinkingMember] = useState<LawUnitMemberView | null>(null);
+  const [inspectedSubject, setInspectedSubject] = useState<string | null>(null);
   const [cpf, setCpf] = useState('');
 
   const refresh = useCallback(async () => {
@@ -105,6 +100,8 @@ export function ProfilesPermissionsPrototype() {
   const visibleMembers = useMemo(() => members.filter((member) => !normalizedSearch
     || `${member.displayName ?? ''} ${member.userIdentifier} ${member.profileName}`.toLocaleLowerCase('pt-BR').includes(normalizedSearch)),
   [members, normalizedSearch]);
+  const inspected = members.find((member) => member.subject === inspectedSubject) ?? null;
+  const inspectedAudit = inspected ? audit.filter((entry) => entry.resourceId === inspected.subject) : [];
   const isDirty = activeProfile !== null
     && [...new Set(draftPermissions)].sort().join('|') !== [...activeProfile.permissions].sort().join('|');
 
@@ -254,11 +251,15 @@ export function ProfilesPermissionsPrototype() {
             <input aria-label="Buscar pessoas" type="search" placeholder="Buscar pessoas" value={search} onChange={(event) => setSearch(event.target.value)} />
           </label>
         </div>
+        <div className={`perm4-people${inspected ? ' has-panel' : ''}`}>
         <div className="permissions-table-scroll"><table className="permissions-table">
-          <thead><tr><th scope="col">Pessoa</th><th scope="col">Identificador</th><th scope="col">Perfil</th><th scope="col">Situação</th><th scope="col">Última alteração</th><th scope="col"><span className="visually-hidden">Ações</span></th></tr></thead>
+          <thead><tr><th scope="col">Pessoa</th><th scope="col">Identificador</th><th scope="col">Perfil</th><th scope="col">Situação</th><th scope="col">Última alteração</th></tr></thead>
           <tbody>
-            {visibleMembers.map((member) => <tr key={member.subject}>
-              <td><span className="person-cell"><span className="person-avatar" aria-hidden="true">{(member.displayName ?? '?').split(' ').slice(0, 2).map((part) => part[0]).join('')}</span><strong>{member.displayName ?? 'Sem nome cadastrado'}</strong></span></td>
+            {visibleMembers.map((member) => <tr key={member.subject} className={member.subject === inspectedSubject ? 'is-inspected' : undefined}>
+              <td><button type="button" className="perm4-person" aria-pressed={member.subject === inspectedSubject}
+                onClick={() => setInspectedSubject(member.subject === inspectedSubject ? null : member.subject)}>
+                <span className="person-avatar" aria-hidden="true">{(member.displayName ?? '?').split(' ').slice(0, 2).map((part) => part[0]).join('')}</span><strong>{member.displayName ?? 'Sem nome cadastrado'}</strong>
+              </button></td>
               <td className="muted-cell">{member.userIdentifier}</td>
               <td>{canManage
                 ? <select className="permissions-member-profile" aria-label={`Perfil de ${member.displayName ?? identifier(member.subject)}`}
@@ -268,16 +269,32 @@ export function ProfilesPermissionsPrototype() {
                 : <span className={`role-label role-label--${member.role}`}>{member.profileName}</span>}</td>
               <td><span className={`status-label${member.status === 'suspended' ? ' is-inactive' : ''}`}><span aria-hidden="true" />{member.status === 'active' ? 'Ativo' : 'Inativo'}</span></td>
               <td className="muted-cell">{dateLabel(member.updatedAt)}</td>
-              <td className="perm4-row-actions">{canManage && (
-                <ActionMenu label={`Ações de ${member.displayName ?? identifier(member.subject)}`}>
-                  <li><button type="button" onClick={(event) => { closeRowMenu(event); setLinkingMember(member); setCpf(''); }}>Vincular CPF</button></li>
-                  <li><button type="button" onClick={(event) => { closeRowMenu(event); void changeMemberStatus(member); }}>{member.status === 'active' ? 'Suspender' : 'Ativar'}</button></li>
-                </ActionMenu>
-              )}</td>
             </tr>)}
-            {visibleMembers.length === 0 && <tr><td className="permissions-empty" colSpan={6}>Nenhuma pessoa corresponde a essa busca.</td></tr>}
+            {visibleMembers.length === 0 && <tr><td className="permissions-empty" colSpan={5}>Nenhuma pessoa corresponde a essa busca.</td></tr>}
           </tbody>
         </table></div>
+        {inspected && <aside className="perm4-card perm4-panel" aria-label={`Dados de ${inspected.displayName ?? 'pessoa'}`}>
+          <div className="perm4-panel__heading">
+            <div><h3>{inspected.displayName ?? 'Sem nome cadastrado'}</h3><p className="task-muted">{inspected.userIdentifier}</p></div>
+            <button type="button" className="perm4-panel__close" aria-label="Fechar painel" onClick={() => setInspectedSubject(null)}>×</button>
+          </div>
+          <dl className="perm4-panel__facts">
+            <div><dt>Perfil</dt><dd>{inspected.profileName}</dd></div>
+            <div><dt>Situação</dt><dd>{inspected.status === 'active' ? 'Ativo' : 'Inativo'}</dd></div>
+            <div><dt>Última alteração</dt><dd>{dateLabel(inspected.updatedAt)}</dd></div>
+          </dl>
+          {canManage && <div className="perm4-panel__actions">
+            <button type="button" className="permissions-secondary-button" onClick={() => { setLinkingMember(inspected); setCpf(''); }}>Vincular CPF</button>
+            <button type="button" className="permissions-secondary-button" onClick={() => void changeMemberStatus(inspected)}>{inspected.status === 'active' ? 'Suspender' : 'Ativar'}</button>
+          </div>}
+          <h3 className="perm4-panel__subtitle">Alterações desta pessoa</h3>
+          {inspectedAudit.length === 0
+            ? <p className="task-muted">Nenhuma alteração registrada.</p>
+            : <ul className="perm4-panel__audit">{inspectedAudit.map((entry, index) => <li key={`${entry.occurredAt}-${index}`}>
+                <strong>{entry.action.replaceAll('.', ' ')}</strong> <span className="task-muted">{dateLabel(entry.occurredAt)} · por {identifier(entry.actorSubject)}</span>
+              </li>)}</ul>}
+        </aside>}
+        </div>
       </section>
 
       <div className="permissions-security-note" role="note"><span className="permissions-lock" aria-hidden="true">▣</span><p><strong>Magistrada e chefia veem todos os graus de sigilo.</strong> Os demais precisam de inclusão individual nos graus 2–5; o administrador, só com inclusão temporária de suporte. Uma permissão de perfil nunca libera esse acesso.</p></div>

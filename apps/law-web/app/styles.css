@@ -327,3 +327,23 @@ a.app-navigation__link.is-active { color: #fff; background: var(--law-primary); 
 @media (max-width: 900px) { .perm4-grid { grid-template-columns: 1fr; } }
 .perm4-row-actions summary { list-style: none; }
 .perm4-row-actions summary::-webkit-details-marker { display: none; }
+
+/* Pessoas da unidade: painel lateral por pessoa (escolha de Jorge, 08/12). */
+.perm4-people { display: block; }
+.perm4-people.has-panel { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
+.perm4-person { display: inline-flex; align-items: center; gap: 10px; padding: 0; border: 0; background: none; color: #1E1A26; font: inherit; text-align: left; cursor: pointer; }
+.perm4-person:hover strong { text-decoration: underline; }
+.perm4-people tr.is-inspected td { background: #F6F5F1; }
+.perm4-panel { display: flex; flex-direction: column; gap: 14px; }
+.perm4-panel h3 { margin: 0; color: #1E1A26; font-size: 14px; }
+.perm4-panel p { margin: 4px 0 0; font-size: 12px; }
+.perm4-panel__heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.perm4-panel__close { border: 0; background: none; color: #6B6578; font-size: 18px; line-height: 1; cursor: pointer; }
+.perm4-panel__facts { display: grid; gap: 8px; margin: 0; }
+.perm4-panel__facts div { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; }
+.perm4-panel__facts dt { color: #6B6578; }
+.perm4-panel__facts dd { margin: 0; color: #1E1A26; font-weight: 600; }
+.perm4-panel__actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.perm4-panel__subtitle { padding-top: 10px; border-top: 1px solid #E6E3EA; }
+.perm4-panel__audit { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; font-size: 12px; }
+@media (max-width: 1100px) { .perm4-people.has-panel { grid-template-columns: 1fr; } }
