@@ -111,3 +111,37 @@ test('does not offer the lookup when no source is configured', async ({ page }) 
   await expect(block).toContainText('A consulta externa não está disponível');
   await expect(block.getByRole('button', { name: 'Consultar agora' })).toHaveCount(0);
 });
+
+test('suggests the link between a movement and a finished task, and confirms it', async ({ page }) => {
+  const entry = { date: '2026-12-03', at: '2026-12-03T14:20:00.000Z', code: 51, title: 'Conclusão sintética' };
+  const key = '51:2026-12-03T14:20:00.000Z';
+  const done = { id: 'done-1', title: 'Conclusão ao juiz', typeName: 'Conclusão', stage: 'Concluída', assigneeName: 'Servidora Sintética',
+    completedAt: '2026-12-03T14:05:00.000Z', dueAt: null };
+  const suggestion = { movementKey: key, code: 51, at: entry.at, task: done };
+  const calls = await mockApi(page, {
+    ...withConsultations({ available: true, consultations: [{ source: 'datajud', status: 'done', consultedAt: '2026-12-06T15:00:00.000Z',
+      news: false, notice: 'x', entries: [entry] }] }),
+    [`GET /processes/${cnj}/movement-links`]: { status: 200, body: { links: [], suggestions: [suggestion], candidates: [done] } },
+    [`POST /processes/${cnj}/movement-links`]: { status: 204 },
+  });
+  const block = await openTask(page);
+  const prompt = block.getByRole('group', { name: 'Sugestão de vínculo' });
+  await expect(prompt).toContainText('Conclusão ao juiz');
+  await expect(prompt).toContainText('Servidora Sintética');
+  await prompt.getByRole('button', { name: 'Vincular' }).click();
+  await expect.poll(() => calls.some((call) => call.key === `POST /processes/${cnj}/movement-links`)).toBe(true);
+});
+
+test('ignoring a suggestion only hides it on the screen', async ({ page }) => {
+  const entry = { date: '2026-12-03', at: '2026-12-03T14:20:00.000Z', code: 51, title: 'Conclusão sintética' };
+  const done = { id: 'done-1', title: 'Conclusão ao juiz', typeName: 'Conclusão', stage: 'Concluída', assigneeName: null, completedAt: '2026-12-03T14:05:00.000Z', dueAt: null };
+  const calls = await mockApi(page, {
+    ...withConsultations({ available: true, consultations: [{ source: 'datajud', status: 'done', consultedAt: '2026-12-06T15:00:00.000Z',
+      news: false, notice: 'x', entries: [entry] }] }),
+    [`GET /processes/${cnj}/movement-links`]: { status: 200, body: { links: [], suggestions: [{ movementKey: '51:2026-12-03T14:20:00.000Z', code: 51, at: entry.at, task: done }], candidates: [done] } },
+  });
+  const block = await openTask(page);
+  await block.getByRole('button', { name: 'Ignorar' }).click();
+  await expect(block.getByRole('group', { name: 'Sugestão de vínculo' })).toHaveCount(0);
+  expect(calls.filter((call) => call.key.startsWith('POST') && call.key.includes('movement-links'))).toHaveLength(0);
+});

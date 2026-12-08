@@ -1,5 +1,6 @@
 'use client';
 
+import { TypeMovements } from './type-movements';
 import Button from '@atlaskit/button/default/button';
 import { EmptyState, PageShell } from '@fokus/ui';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
@@ -174,6 +175,8 @@ function Sections({ space, configuration, canManage, onChanged }: {
           </form>
         ) : null}
       </section>
+
+      <TypeMovements base={base} canManage={canManage} />
 
       <section className="fs-card spaces-section" aria-labelledby="fields-heading">
         <h2 id="fields-heading">Campos personalizados</h2>

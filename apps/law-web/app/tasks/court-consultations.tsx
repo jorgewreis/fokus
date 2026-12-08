@@ -1,6 +1,6 @@
 'use client';
 
-import type { LawCourtConsultation, LawCourtConsultationList, LawCourtEntry } from '@fokus/contracts';
+import type { LawCourtConsultation, LawCourtConsultationList, LawCourtEntry, LawMovementLinks, LawMovementTaskRef } from '@fokus/contracts';
 import { useCallback, useEffect, useState } from 'react';
 import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
 import { ActionMenu } from './task-table';
@@ -12,6 +12,23 @@ const WATCH_LIMIT = 20;
 const SHOWN_ENTRIES = 5;
 const dayKey = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bahia', year: 'numeric', month: '2-digit', day: '2-digit' });
 const hour = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Bahia', hour: '2-digit', minute: '2-digit' });
+
+/** Same key the API builds: the DataJud gives no id of its own, so the code with its date and time stands for the movement. */
+const keyOf = (entry: LawCourtEntry): string | null => entry.code ? `${entry.code}:${entry.at ?? entry.date ?? ''}` : null;
+const when = (iso: string | null): string => iso ? `${dayKey.format(new Date(iso)).split('-').reverse().join('/')} ${hour.format(new Date(iso))}` : 'sem data';
+const NO_LINKS: LawMovementLinks = { links: [], suggestions: [], candidates: [] };
+
+function TaskFacts({ task }: { task: LawMovementTaskRef }) {
+  return (
+    <p className="consult__facts">
+      <span>Tipo: <b>{task.typeName}</b></span>
+      <span>Responsável: <b>{task.assigneeName ?? 'Sem responsável'}</b></span>
+      <span>Concluída em: <b>{when(task.completedAt)}</b></span>
+      <span>Prazo: <b>{task.dueAt ? when(task.dueAt).split(' ')[0] : 'Sem prazo'}</b></span>
+      <span>Etapa: <b>{task.stage}</b></span>
+    </p>
+  );
+}
 
 type Merged = LawCourtEntry & { source: LawCourtConsultation['source'] };
 
@@ -42,8 +59,39 @@ export function CourtConsultationsBlock({ cnj }: { cnj: string }) {
   const [message, setMessage] = useState<string | null>(null);
   const [watching, setWatching] = useState(0);
   const [allEntries, setAllEntries] = useState(false);
+  const [links, setLinks] = useState<LawMovementLinks>(NO_LINKS);
+  const [ignored, setIgnored] = useState<readonly string[]>([]);
+  const [picking, setPicking] = useState<string | null>(null);
+  const [otherTask, setOtherTask] = useState('');
   const [only, setOnly] = useState<'all' | LawCourtConsultation['source']>('all');
   const path = `/processes/${encodeURIComponent(cnj)}/consultations`;
+  const linksPath = `/processes/${encodeURIComponent(cnj)}/movement-links`;
+
+  const loadLinks = useCallback(async () => {
+    try { setLinks(await lawGet<LawMovementLinks>(linksPath)); } catch { /* sem vínculos a mostrar: a linha do tempo segue igual */ }
+  }, [linksPath]);
+  useEffect(() => {
+    let live = true;
+    lawGet<LawMovementLinks>(linksPath).then((next) => { if (live) setLinks(next); }, () => { /* sem vínculos a mostrar */ });
+    return () => { live = false; };
+  }, [linksPath]);
+
+  const bind = async (workItemId: string, movementKey: string) => {
+    setMessage(null);
+    try {
+      await lawSend('POST', linksPath, { workItemId, movementKey });
+      setPicking(null);
+      await loadLinks();
+    } catch (error) {
+      setMessage(error instanceof LawApiError && error.status === 409
+        ? 'Este movimento ou esta tarefa já está vinculado.' : 'Não foi possível vincular a tarefa.');
+      await loadLinks();
+    }
+  };
+  const unbind = async (workItemId: string) => {
+    setMessage(null);
+    try { await lawSend('DELETE', `${linksPath}/${encodeURIComponent(workItemId)}`); await loadLinks(); } catch { setMessage('Não foi possível desfazer o vínculo.'); }
+  };
 
   const load = useCallback(async () => {
     try {
@@ -145,6 +193,45 @@ export function CourtConsultationsBlock({ cnj }: { cnj: string }) {
                 <span className="consult__time">{entry.at ? hour.format(new Date(entry.at)) : '—'}</span>
                 <span className="consult__title">{entry.title}{entry.code ? <small>código {entry.code}</small> : null}</span>
                 <span className="panel-source-tag" title={`Origem: ${sourceNames[entry.source]}`}>{sourceNames[entry.source]}</span>
+                {entry.source === 'datajud' && (() => {
+                  const key = keyOf(entry);
+                  const linked = key ? links.links.find((item) => item.movementKey === key) : undefined;
+                  if (linked) {
+                    return (
+                      <div className="consult__linked">
+                        <span>Vinculado à tarefa <b>{linked.task.title}</b> · {linked.task.assigneeName ?? 'sem responsável'}</span>
+                        <ActionMenu label="Ações do vínculo">
+                          <li><button type="button" onClick={(event) => { event.currentTarget.closest('details')?.removeAttribute('open'); void unbind(linked.task.id); }}>Desfazer vínculo</button></li>
+                        </ActionMenu>
+                      </div>
+                    );
+                  }
+                  const suggestion = key && !ignored.includes(key) ? links.suggestions.find((item) => item.movementKey === key) : undefined;
+                  if (!suggestion || !key) return null;
+                  return (
+                    <div className="consult__suggest" role="group" aria-label="Sugestão de vínculo">
+                      <div className="consult__headline">
+                        <b>{suggestion.task.title}</b>
+                        <span className="consult__tag">Sugestão · mesmo tipo, mesmo dia</span>
+                      </div>
+                      <TaskFacts task={suggestion.task} />
+                      {picking === key && (
+                        <div className="consult__pick">
+                          <select aria-label="Escolher outra tarefa" value={otherTask} onChange={(event) => setOtherTask(event.target.value)}>
+                            <option value="">Escolha a tarefa…</option>
+                            {links.candidates.map((task) => <option key={task.id} value={task.id}>{task.title} · {task.typeName}</option>)}
+                          </select>
+                          <button type="button" disabled={!otherTask} onClick={() => void bind(otherTask, key)}>Confirmar</button>
+                        </div>
+                      )}
+                      <div className="consult__choices">
+                        <button type="button" className="consult__primary" onClick={() => void bind(suggestion.task.id, key)}>Vincular</button>
+                        <button type="button" onClick={() => { setPicking(picking === key ? null : key); setOtherTask(''); }}>Outra tarefa…</button>
+                        <button type="button" onClick={() => setIgnored((current) => [...current, key])}>Ignorar</button>
+                      </div>
+                    </div>
+                  );
+                })()}
               </li>
             ))}
           </ul>
