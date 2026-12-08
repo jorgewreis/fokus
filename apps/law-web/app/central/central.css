@@ -34,19 +34,60 @@
   border-radius: 6px; border: 1px solid var(--law-border); background: var(--law-surface);
 }
 .central-widget__handle {
-  padding: 8px 12px; border-bottom: 1px solid var(--law-border); cursor: grab; user-select: none;
+  padding: 14px 18px 0; cursor: grab; user-select: none;
 }
-.central-widget__handle h2 { margin: 0; font-size: 13px; font-weight: 600; }
-.central-widget__body { padding: 10px 12px; font-size: 13px; overflow: auto; flex: 1; display: grid; gap: 8px; align-content: start; }
+.central-widget__handle h2 { margin: 0; font-size: 15px; font-weight: 600; }
+.central-widget__body { padding: 12px 18px 16px; font-size: 13px; overflow: auto; flex: 1; display: grid; gap: 8px; align-content: start; }
 .central-note { margin: 0; color: var(--law-ink-soft); }
-.central-figure { margin: 0; }
 .central-link { color: inherit; text-decoration: underline; justify-self: start; }
 
-.central-counts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin: 0; }
-.central-count { border-radius: 6px; padding: 6px 8px; background: var(--law-canvas-deep); }
-.central-count dt { font-size: 11px; color: var(--law-ink-soft); }
-.central-count dd { margin: 0; font-size: 18px; font-weight: 600; }
+/* Indicator cards: small label, big number, and the 70-day cubes at the bottom right. */
+.central-widget--kpi .central-widget__handle h2 { font-size: 12px; font-weight: 400; color: var(--law-ink-soft); }
+.central-widget--kpi .central-widget__body { display: flex; align-items: flex-end; justify-content: space-between; padding: 0 16px 14px 18px; }
+.central-kpi { display: flex; align-items: flex-end; justify-content: space-between; width: 100%; }
+.central-kpi__value { margin: 0; font-size: 26px; font-weight: 600; line-height: 1; }
+.central-kpi__value--alert { color: #B0463A; }
+
+.central-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: #E4E6E2; }
+.central-dot--alert { background: #B0463A; }
+.central-dot--soon { background: #B7BE7E; }
+.central-pendencies { list-style: none; margin: 0; padding: 0; display: grid; }
+.central-pendencies li { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--law-border); }
+.central-pendencies li:last-child { border-bottom: 0; }
+.central-pendencies__text { flex: 1; min-width: 0; display: grid; }
+.central-pendencies__text strong { font-size: 12px; font-weight: 600; }
+.central-pendencies__text small { font-size: 11px; color: var(--law-ink-soft); }
+.central-open {
+  font-size: 11px; padding: 4px 9px; border: 1px solid var(--law-border); border-radius: 6px; color: inherit; text-decoration: none; white-space: nowrap;
+}
+
+.central-expedition { display: grid; gap: 6px; }
+.central-expedition__head { display: flex; justify-content: space-between; margin: 0; font-size: 12px; }
+.central-expedition__head span { color: var(--law-ink-soft); }
+.central-expedition__bar { display: block; height: 8px; border-radius: 4px; background: #EEF0EE; overflow: hidden; }
+.central-expedition__bar i { display: block; height: 100%; background: #2F7A55; }
+.central-expedition small { font-size: 11px; color: var(--law-ink-soft); }
 
 @media (prefers-reduced-motion: reduce) {
   .central-grid .react-grid-item { transition: none; }
 }
+
+.cube-matrix { display: flex; gap: 2px; }
+.cube-matrix__col { display: grid; grid-template-rows: repeat(7, 6px); gap: 2px; }
+.cube { display: block; width: 6px; height: 6px; border-radius: 1px; background: #EEF0EE; }
+.cube--zero { background: #EEF0EE; }
+.cube--gap { background: transparent; box-shadow: inset 0 0 0 1px #EEF0EE; }
+.cube--low { background: #C9E3D4; }
+.cube--mid { background: #7FB89A; }
+.cube--high { background: #2F7A55; }
+
+/* Deadline bars fill the card: the track grows with it, the labels stay under the bars. */
+.central-widget:has(.deadlines-chart) .central-widget__body { display: flex; flex-direction: column; }
+.deadlines-chart { margin: 0; flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.deadlines-chart__bars { display: flex; gap: 6px; list-style: none; margin: 0; padding: 0; flex: 1; min-height: 0; }
+.deadlines-chart__bars li { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.deadlines-chart__track { display: flex; align-items: flex-end; width: 100%; flex: 1; min-height: 24px; border-radius: 5px; background: #EEF0EE; overflow: hidden; }
+.deadlines-chart__fill { display: block; width: 100%; background: #2F7A55; border-radius: 5px; }
+.deadlines-chart__day { font-size: 11px; color: var(--law-ink-soft); white-space: nowrap; min-height: 14px; }
+.deadlines-chart__summary { margin: 8px 0 0; font-size: 11px; color: var(--law-ink-soft); }
+

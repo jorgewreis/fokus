@@ -7,9 +7,12 @@ import {
 
 /** Names of the widgets, shown in the Display menu and on each card. */
 export const CENTRAL_WIDGET_TITLES: Readonly<Record<LawCentralWidgetId, string>> = {
-  tasks: 'Tarefas',
-  signatures: 'Assinaturas pendentes',
-  notifications: 'Avisos',
+  mine: 'Minhas tarefas',
+  overdue: 'Vencidas',
+  dueToday: 'Vencem hoje',
+  pendingConfirmation: 'Aguardando confirmação',
+  deadlines: 'Prazos dos últimos 15 dias',
+  pendencies: 'Pendências',
   expeditions: 'Expedições',
 };
 

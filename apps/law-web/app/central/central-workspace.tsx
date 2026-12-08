@@ -7,7 +7,7 @@ import { ResponsiveGridLayout, useContainerWidth, type Layout, type LayoutItem }
 import 'react-grid-layout/css/styles.css';
 import { lawGet } from '../../lib/law-api';
 import { useLawSession } from '../session-context';
-import { ExpeditionsWidget, NotificationsWidget, SignaturesWidget, TasksWidget, WidgetCard } from './central-widgets';
+import { DeadlinesWidget, ExpeditionsWidget, KpiWidget, PendenciesWidget, TaskDataProvider, WidgetCard } from './central-widgets';
 import { DisplayMenu } from './display-menu';
 import { useCentralLayout } from './use-central-layout';
 import { applyGridItems, CENTRAL_ROW_HEIGHT, CENTRAL_NARROW_BREAKPOINT, gridItems, stackedItems } from './grid-layout';
@@ -77,16 +77,19 @@ function CentralBoard() {
         {problem && <p className="central-problem" role="alert">{problem}</p>}
         <DisplayMenu layout={layout} onChange={commit} />
       </div>
-      <Grid layout={layout} onCommit={commit} base={base} />
+      <TaskDataProvider base={base}><Grid layout={layout} onCommit={commit} base={base} /></TaskDataProvider>
     </>
   );
 }
 
 function WidgetBody({ id, base }: { id: string; base: string }) {
   switch (id) {
-    case 'tasks': return <WidgetCard id="tasks"><TasksWidget base={base} /></WidgetCard>;
-    case 'signatures': return <WidgetCard id="signatures"><SignaturesWidget base={base} /></WidgetCard>;
-    case 'notifications': return <WidgetCard id="notifications"><NotificationsWidget base={base} /></WidgetCard>;
+    case 'mine': return <WidgetCard id="mine"><KpiWidget kind="mine" /></WidgetCard>;
+    case 'overdue': return <WidgetCard id="overdue"><KpiWidget kind="overdue" /></WidgetCard>;
+    case 'dueToday': return <WidgetCard id="dueToday"><KpiWidget kind="dueToday" /></WidgetCard>;
+    case 'pendingConfirmation': return <WidgetCard id="pendingConfirmation"><KpiWidget kind="pendingConfirmation" /></WidgetCard>;
+    case 'deadlines': return <WidgetCard id="deadlines"><DeadlinesWidget base={base} /></WidgetCard>;
+    case 'pendencies': return <WidgetCard id="pendencies"><PendenciesWidget base={base} /></WidgetCard>;
     default: return <WidgetCard id="expeditions"><ExpeditionsWidget /></WidgetCard>;
   }
 }

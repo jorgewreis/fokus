@@ -17,7 +17,7 @@ export function msUntilBahiaTime(now: Date, hour: number, minute: number): numbe
   return next - now.getTime();
 }
 
-function bahiaDayBounds(now: Date): { day: string; start: Date; end: Date } {
+export function bahiaDayBounds(now: Date): { day: string; start: Date; end: Date } {
   const wall = new Date(now.getTime() - BAHIA_OFFSET_MS);
   const start = new Date(Date.UTC(wall.getUTCFullYear(), wall.getUTCMonth(), wall.getUTCDate()) + BAHIA_OFFSET_MS);
   return { day: bahiaDay(now), start, end: new Date(start.getTime() + DAY_MS) };
