@@ -6,6 +6,7 @@ import Button from '@atlaskit/button/default/button';
 import {
   EXPEDITION_PRIORITIES,
   LAW_TASK_LIST_DEFAULT_PAGE_SIZE,
+  type LawTaskCustomField,
   type LawTaskListGroup,
   type LawTaskListRow,
   type LawUnitMember,
@@ -36,7 +37,7 @@ import { useTaskList } from './use-task-list';
 
 type Catalog = {
   workflow: NewTaskCatalog['workflow'];
-  taskTypes: { id: string; code: string; name: string }[];
+  taskTypes: { id: string; code: string; name: string; customFields?: readonly LawTaskCustomField[] }[];
 };
 
 type Choices = { query: string; selection: RowSelectionState; groups: Record<string, boolean> };
@@ -404,7 +405,8 @@ function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps)
       )}
       {list && rows.length > 0 && view === 'board' && (
         <TaskBoard spaceId={spaceId} rows={rows} stages={stages} canMove={allowed('work.update')} refreshing={pending || refreshing}
-          onMoved={reload} onOpen={(task) => setOpened({ task })} />
+          onMoved={reload} onOpen={(task) => setOpened({ task })}
+          completionFields={(row) => (catalog?.taskTypes.find((type) => type.code === row.type.code)?.customFields ?? []).filter((field) => field.moment === 'complete')} />
       )}
       {list && rows.length > 0 && view === 'tasks' && (
         <fieldset className="tasks-lock" disabled={running} aria-busy={pending || refreshing}>

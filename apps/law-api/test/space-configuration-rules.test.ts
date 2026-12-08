@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  requireCode, requireFieldOptions, requireName, requireStageCategory, requireUniqueIds,
+  requireCode, requireFieldCondition, requireFieldMoment, requireFieldOptions, requireName, requireStageCategory, requireUniqueIds,
   SpaceConfigurationInvalidError,
 } from '../src/space-configuration-rules.js';
 
@@ -45,5 +45,20 @@ describe('item type identifiers', () => {
   it('removes duplicates and rejects empty identifiers', () => {
     expect(requireUniqueIds(['a', 'a', 'b'])).toEqual(['a', 'b']);
     expect(() => requireUniqueIds(['']) ).toThrow(SpaceConfigurationInvalidError);
+  });
+});
+
+describe('field moment and condition', () => {
+  it('defaults to creation and refuses unknown moments', () => {
+    expect(requireFieldMoment(undefined)).toBe('create');
+    expect(requireFieldMoment('complete')).toBe('complete');
+    expect(() => requireFieldMoment('later')).toThrow(SpaceConfigurationInvalidError);
+  });
+
+  it('accepts a well formed and/or condition and refuses a malformed one', () => {
+    expect(requireFieldCondition(undefined)).toBeNull();
+    const ok = { connector: 'or', items: [{ fieldId: 'a', test: 'equals', value: 'x' }] };
+    expect(requireFieldCondition(ok)).toEqual(ok);
+    expect(() => requireFieldCondition({ connector: 'nor', items: [] })).toThrow(SpaceConfigurationInvalidError);
   });
 });

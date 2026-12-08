@@ -8,13 +8,15 @@ import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
 import { useLawSession } from '../session-context';
 import { Count, percent, stagger } from '../analytics/charts';
 import { plural } from '../tasks/format';
+import type { LawFieldCondition } from '@fokus/contracts';
+import { ConditionEditor, describeCondition, FieldFormPreview } from './field-condition';
 
 type Stage = { id: string; code: string; name: string; category: string; position: number; terminal: boolean; itemCount: number };
 type Configuration = {
   version: number;
   workflows: Array<{ id: string; code: string; name: string; stages: Stage[]; transitions: unknown[] }>;
   itemTypes: Array<{ id: string; code: string; name: string; workflowId: string; requiresAssignee: boolean; requiresDueDate: boolean; status: string; itemCount: number }>;
-  customFields: Array<{ id: string; code: string; name: string; fieldType: string; isRequired: boolean; status: string; options: Array<{ code: string; label: string }>; itemTypeIds: string[] }>;
+  customFields: Array<{ id: string; code: string; name: string; fieldType: string; isRequired: boolean; moment: 'create' | 'complete'; visibleWhen: LawFieldCondition | null; status: string; options: Array<{ code: string; label: string }>; itemTypeIds: string[] }>;
   versions: Array<{ number: number; action: string; resourceType: string; resourceId: string; summary: Record<string, unknown>; actorSubject: string; createdAt: string }>;
 };
 type Space = { id: string; code: string; name: string };
@@ -181,6 +183,11 @@ function Sections({ space, configuration, canManage, onChanged }: {
   const [picked, setPicked] = useState<Selection | null>(null);
   const [adding, setAdding] = useState<Adding>(null);
   const [addOpen, setAddOpen] = useState(false);
+  const [draftName, setDraftName] = useState('');
+  const [draftMoment, setDraftMoment] = useState<'create' | 'complete'>('complete');
+  const [draftCondition, setDraftCondition] = useState<LawFieldCondition | null>(null);
+  const [draftType, setDraftType] = useState('text');
+  const [sample, setSample] = useState<Record<string, unknown>>({});
 
   async function run(action: () => Promise<unknown>): Promise<boolean> {
     setSaving(true);
@@ -264,7 +271,7 @@ function Sections({ space, configuration, canManage, onChanged }: {
     const applied = configuration.itemTypes.filter((type) => field.itemTypeIds.includes(type.id));
     kpis = [
       { title: 'Tipos atendidos', value: applied.length, unit: applied.length === 1 ? 'tipo' : 'tipos', hint: 'em que o campo aparece' },
-      { title: 'Preenchimento', value: field.isRequired ? 'Obrigatório' : 'Opcional', hint: 'ao criar o item' },
+      { title: 'Preenchimento', value: field.isRequired ? 'Obrigatório' : 'Opcional', hint: field.moment === 'complete' ? 'ao concluir a tarefa' : 'ao criar a tarefa' },
       { title: 'Tipo do campo', value: fieldTypeNames[field.fieldType] ?? field.fieldType, hint: field.options.length ? plural(field.options.length, 'opção', 'opções') : 'sem lista de opções' },
     ];
     detail = (
@@ -274,6 +281,8 @@ function Sections({ space, configuration, canManage, onChanged }: {
           {canManage ? <RowMenu label={`Ações do campo ${field.name}`} items={[{ label: 'Arquivar campo', danger: true, disabled,
             onSelect: () => { void run(() => lawSend('POST', `${base}/custom-fields/${encodeURIComponent(field.id)}/archive`)); } }]} /> : null}
         </header>
+        <div className="spaces-rule"><span>Pedido</span><span>{field.moment === 'complete' ? 'Ao concluir a tarefa' : 'Ao criar a tarefa'}</span></div>
+        <div className="spaces-rule"><span>Aparece quando</span><span>{field.visibleWhen ? describeCondition(field.visibleWhen, fields.map((item) => ({ ...item }))) : 'sempre'}</span></div>
         <div className="spaces-rule"><span>Opções</span><span>{field.options.map((option) => option.label).join(', ') || '—'}</span></div>
         <div className="spaces-rule"><span>Aplica-se a</span><span className="spaces-chips">{applied.map((type) => <i key={type.id}>{type.name}</i>)}{applied.length === 0 ? '—' : null}</span></div>
       </section>
@@ -317,27 +326,51 @@ function Sections({ space, configuration, canManage, onChanged }: {
     </section>
   ) : adding === 'field' ? (
     <section className="spaces-card" aria-label="Novo campo personalizado">
-      <header className="spaces-card__head"><div><h2>Novo campo personalizado</h2><p>Escolha o tipo do campo e onde ele se aplica</p></div></header>
-      <form className="spaces-form" onSubmit={(event) => submitForm(event, async (values) => {
-        const options = String(values.get('options') ?? '').split('\n').map((line) => line.trim()).filter(Boolean)
-          .map((line) => { const [code, ...label] = line.split(':'); return { code: code?.trim(), label: label.join(':').trim() }; });
-        const itemTypeIds = values.getAll('itemTypeIds').map(String);
-        if (await run(() => lawSend('POST', `${base}/custom-fields`, {
-          code: values.get('code'), name: values.get('name'), fieldType: values.get('fieldType'),
-          isRequired: values.get('isRequired') === 'on', options: options.length ? options : undefined, itemTypeIds,
-        }))) setAdding(null);
-      })}>
-        <label>Código<input name="code" required pattern="[a-z][a-z0-9_]{1,79}" /></label>
-        <label>Nome<input name="name" required maxLength={120} /></label>
-        <label>Tipo<select name="fieldType">{Object.entries(fieldTypeNames).map(([code, label]) => <option key={code} value={code}>{label}</option>)}</select></label>
-        <label>Opções (uma por linha, código:rótulo)<textarea name="options" rows={3} /></label>
-        <fieldset><legend className="spaces-muted">Aplica-se a</legend>
-          {types.map((type) => <label key={type.id}><span><input type="checkbox" name="itemTypeIds" value={type.id} /> {type.name}</span></label>)}
-        </fieldset>
-        <label><span><input type="checkbox" name="isRequired" /> Obrigatório</span></label>
-        <Button type="submit" appearance="primary" isDisabled={disabled}>Criar campo</Button>
-        <Button onClick={() => setAdding(null)}>Cancelar</Button>
-      </form>
+      <header className="spaces-card__head"><div><h2>Novo campo personalizado</h2><p>Escolha o tipo, o momento e a condição e/ou; a prévia mostra o formulário ao vivo</p></div></header>
+      <div className="spaces-builder">
+        <form className="spaces-form" onSubmit={(event) => submitForm(event, async (values) => {
+          const options = String(values.get('options') ?? '').split('\n').map((line) => line.trim()).filter(Boolean)
+            .map((line) => { const [code, ...label] = line.split(':'); return { code: code?.trim(), label: label.join(':').trim() }; });
+          const itemTypeIds = values.getAll('itemTypeIds').map(String);
+          if (await run(() => lawSend('POST', `${base}/custom-fields`, {
+            code: values.get('code'), name: values.get('name'), fieldType: values.get('fieldType'),
+            isRequired: values.get('isRequired') === 'on', options: options.length ? options : undefined, itemTypeIds,
+            moment: draftMoment, visibleWhen: draftCondition,
+          }))) { setAdding(null); setDraftCondition(null); setDraftName(''); setSample({}); }
+        })}>
+          <label>Código<input name="code" required pattern="[a-z][a-z0-9_]{1,79}" /></label>
+          <label>Nome<input name="name" required maxLength={120} value={draftName} onChange={(event) => setDraftName(event.target.value)} /></label>
+          <label>Tipo<select name="fieldType" value={draftType} onChange={(event) => setDraftType(event.target.value)}>{Object.entries(fieldTypeNames).map(([code, label]) => <option key={code} value={code}>{label}</option>)}</select></label>
+          <label>Quando pedir
+            <select name="moment" value={draftMoment} onChange={(event) => { setDraftMoment(event.target.value as 'create' | 'complete'); setDraftCondition(null); }}>
+              <option value="create">Ao criar a tarefa</option><option value="complete">Ao concluir a tarefa</option>
+            </select>
+          </label>
+          <label>Opções (uma por linha, código:rótulo)<textarea name="options" rows={3} /></label>
+          <fieldset><legend className="spaces-muted">Aplica-se a</legend>
+            {types.map((type) => <label key={type.id}><span><input type="checkbox" name="itemTypeIds" value={type.id} /> {type.name}</span></label>)}
+          </fieldset>
+          <label><span><input type="checkbox" name="isRequired" /> Obrigatório quando aparecer</span></label>
+          <fieldset className="spaces-condition"><legend className="spaces-muted">Pedir este campo quando</legend>
+            <ConditionEditor value={draftCondition} onChange={setDraftCondition} disabled={disabled}
+              fields={fields.filter((item) => (item.moment ?? 'create') === draftMoment || draftMoment === 'complete').map((item) => ({ ...item }))} />
+          </fieldset>
+          <Button type="submit" appearance="primary" isDisabled={disabled}>Criar campo</Button>
+          <Button onClick={() => { setAdding(null); setDraftCondition(null); setSample({}); }}>Cancelar</Button>
+        </form>
+        <aside className="spaces-preview" aria-label="Prévia do formulário">
+          <h3>{draftMoment === 'complete' ? 'Concluir tarefa' : 'Nova tarefa'}</h3>
+          <p className="spaces-muted">Preencha como o servidor preencheria para ver quais campos aparecem.</p>
+          <FieldFormPreview title={draftMoment === 'complete' ? 'Prévia de Concluir tarefa' : 'Prévia de Nova tarefa'}
+            fields={[
+              ...(draftMoment === 'complete' ? fields.filter((item) => (item.moment ?? 'create') === 'create').map((item) => ({ ...item, name: `${item.name} · da criação` })) : []),
+              ...fields.filter((item) => (item.moment ?? 'create') === draftMoment).map((item) => ({ ...item })),
+              { id: '__draft', name: draftName || 'Novo campo', fieldType: draftType, options: [] },
+            ]}
+            conditions={Object.fromEntries([...fields.map((item) => [item.id, item.visibleWhen] as const), ['__draft', draftCondition] as const])}
+            values={sample} onChange={(fieldId, value) => setSample((current) => ({ ...current, [fieldId]: value }))} />
+        </aside>
+      </div>
     </section>
   ) : null;
 

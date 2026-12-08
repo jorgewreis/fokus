@@ -56,3 +56,36 @@ test('keeps the cards in sight when the stage catalog cannot be read', async ({ 
   await expect(column(page, /^Aberta: 1 tarefa/).getByRole('button', { name: 'Preparar mandado', exact: true })).toBeVisible();
   await expect(column(page, /^Encerrada: 1 tarefa/).getByRole('button', { name: 'Certidão pronta', exact: true })).toBeVisible();
 });
+
+test('asks for the completion fields of the type, with an or-condition, before concluding by dragging', async ({ page }) => {
+  const task = row({ id: 'send', title: 'Enviar ofício', nextStages: [{ code: 'completed', name: 'Concluída' }] });
+  const calls = await mockApi(page, {
+    ...signedIn,
+    'GET /workspaces/space/tasks': { status: 200, body: { ...list, items: [task] } },
+    'GET /workspaces/space/task-catalog': { status: 200, body: {
+      workflow: { stages: [{ code: 'open', name: 'Aberta', terminal: false }, { code: 'completed', name: 'Concluída', terminal: true }] },
+      taskTypes: [{ id: 'type-task', code: 'task', name: 'Tarefa', customFields: [
+        { id: 'canal', code: 'canal', name: 'Canal do envio', fieldType: 'single_select', isRequired: true, moment: 'complete', visibleWhen: null,
+          options: [{ code: 'pje', label: 'PJe' }, { code: 'malote', label: 'Malote' }, { code: 'email', label: 'E-mail' }] },
+        { id: 'protocolo', code: 'protocolo', name: 'Nº do protocolo', fieldType: 'text', isRequired: true, moment: 'complete', options: [],
+          visibleWhen: { connector: 'or', items: [{ fieldId: 'canal', test: 'equals', value: 'malote' }, { fieldId: 'canal', test: 'equals', value: 'pje' }] } },
+      ] }],
+    } },
+    'PATCH /workspaces/space/work-items/send/stage': { status: 204 },
+  });
+  await openBoard(page);
+  await page.locator('.task-card', { hasText: 'Enviar ofício' }).dragTo(column(page, /^Concluída/));
+  const dialog = page.getByRole('dialog', { name: 'Concluir tarefa' });
+  await expect(dialog.getByLabel('Canal do envio')).toBeVisible();
+  await expect(dialog.getByLabel(/Nº do protocolo/)).toHaveCount(0);
+  await dialog.getByLabel('Canal do envio').selectOption('malote');
+  await expect(dialog.getByLabel(/Nº do protocolo/)).toBeVisible();
+  await dialog.getByRole('button', { name: 'Concluir tarefa' }).click();
+  await expect(dialog.getByText('Campo obrigatório.')).toBeVisible();
+  expect(calls.some((call) => call.key === 'PATCH /workspaces/space/work-items/send/stage')).toBe(false);
+  await dialog.getByLabel(/Nº do protocolo/).fill('0001');
+  await dialog.getByRole('button', { name: 'Concluir tarefa' }).click();
+  await expect.poll(() => calls.find((call) => call.key === 'PATCH /workspaces/space/work-items/send/stage')?.body).toEqual({
+    stage: 'completed', customFieldValues: [{ fieldId: 'canal', value: 'malote' }, { fieldId: 'protocolo', value: '0001' }],
+  });
+});

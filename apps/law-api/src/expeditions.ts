@@ -28,6 +28,8 @@ import {
   LAW_SIGNATURE_STAGE,
   lawSignatureChoiceSchema,
   type LawSignatureChoice,
+  type LawFieldCondition,
+  type LawFieldMoment,
 } from '@fokus/contracts';
 import type { LawSession } from '@fokus/auth';
 import { resolveRuleAssignee } from './allocation-rules.js';
@@ -515,26 +517,47 @@ export class ExpeditionService {
       assigneeSubject, dueAt: dueAt.toISOString() };
   }
 
-  /** Confere os valores de campos personalizados contra as definições ativas vinculadas ao tipo do item. */
+  /** Confere os valores de campos personalizados contra as definições ativas vinculadas ao tipo do item, no momento dado. */
   private async resolveCustomValues(connection: PoolConnection, session: LawSession, spaceId: string, itemTypeId: string,
-    provided: LawStandaloneTaskRegistration['customFieldValues']): Promise<ReturnType<typeof resolveCustomFieldValues>> {
+    provided: LawStandaloneTaskRegistration['customFieldValues'], moment: LawFieldMoment = 'create',
+    context: Readonly<Record<string, unknown>> = {}): Promise<ReturnType<typeof resolveCustomFieldValues>> {
     const [rows] = await connection.execute<Array<RowDataPacket & {
-      fieldId: string; fieldType: string; isRequired: number; definitionJson: string | { options?: Array<{ code: string }> } | null;
+      fieldId: string; fieldType: string; isRequired: number;
+      definitionJson: string | { options?: Array<{ code: string }>; moment?: LawFieldMoment; visibleWhen?: LawFieldCondition | null } | null;
     }>>(`SELECT d.field_id AS fieldId, d.field_type AS fieldType, d.is_required AS isRequired, d.definition_json AS definitionJson
       FROM law_custom_field_item_types AS l JOIN law_custom_field_definitions AS d ON d.organization_id = l.organization_id
         AND d.unit_id = l.unit_id AND d.space_id = l.space_id AND d.field_id = l.field_id
       WHERE l.organization_id = ? AND l.unit_id = ? AND l.space_id = ? AND l.item_type_id = ? AND d.status = 'active'`,
     [session.tenant.organizationId, session.tenant.unitId, spaceId, itemTypeId]);
     const definitions: CustomFieldDefinitionForType[] = rows.map((row) => {
-      const json = typeof row.definitionJson === 'string' ? JSON.parse(row.definitionJson) as { options?: Array<{ code: string }> }
+      const json = typeof row.definitionJson === 'string'
+        ? JSON.parse(row.definitionJson) as { options?: Array<{ code: string }>; moment?: LawFieldMoment; visibleWhen?: LawFieldCondition | null }
         : (row.definitionJson ?? {});
-      return { fieldId: row.fieldId, fieldType: row.fieldType, isRequired: Boolean(row.isRequired), options: json.options ?? [] };
+      return { fieldId: row.fieldId, fieldType: row.fieldType, isRequired: Boolean(row.isRequired), options: json.options ?? [],
+        moment: json.moment ?? 'create', visibleWhen: json.visibleWhen ?? null };
     });
     try {
-      return resolveCustomFieldValues(definitions, provided);
+      return resolveCustomFieldValues(definitions, provided, moment, context);
     } catch (error) {
       if (error instanceof CustomFieldValueError) throw new ExpeditionCustomFieldError();
       throw error;
+    }
+  }
+
+  /** Ao concluir, grava os campos pedidos na conclusão; os valores da criação entram como contexto das condições e/ou. */
+  private async saveCompletionValues(connection: PoolConnection, session: LawSession, spaceId: string, itemTypeId: string,
+    workItemId: string, provided: LawStandaloneTaskRegistration['customFieldValues']): Promise<void> {
+    const [stored] = await connection.execute<Array<RowDataPacket & { fieldId: string; value: unknown }>>(`SELECT field_id AS fieldId, value_json AS value
+      FROM law_work_item_custom_values WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND work_item_id = ?`,
+    [session.tenant.organizationId, session.tenant.unitId, spaceId, workItemId]);
+    const context = Object.fromEntries(stored.map((row) => [row.fieldId, row.value]));
+    const values = await this.resolveCustomValues(connection, session, spaceId, itemTypeId, provided, 'complete', context);
+    for (const value of values) {
+      await connection.execute(`INSERT INTO law_work_item_custom_values
+        (organization_id, unit_id, space_id, work_item_id, item_type_id, field_id, value_json) VALUES (?, ?, ?, ?, ?, ?, ?)
+        ON DUPLICATE KEY UPDATE value_json = VALUES(value_json)`, [
+        session.tenant.organizationId, session.tenant.unitId, spaceId, workItemId, itemTypeId, value.fieldId, JSON.stringify(value.value),
+      ]);
     }
   }
 
@@ -743,7 +766,8 @@ export class ExpeditionService {
 
   /** claimsAllowed follows the unit's assignment policy: when changes are frozen, executing assigns nobody. */
   async transitionTask(session: LawSession, role: LawRole, spaceId: string, workItemId: string, targetStageCode: string,
-    claimsAllowed = false, signature?: LawSignatureChoice): Promise<void> {
+    claimsAllowed = false, signature?: LawSignatureChoice,
+    customFieldValues?: LawStandaloneTaskRegistration['customFieldValues']): Promise<void> {
     if (signature && targetStageCode !== LAW_SIGNATURE_STAGE) throw new ExpeditionInvalidStateError();
     const connection = await this.pool.getConnection();
     try {
@@ -781,6 +805,8 @@ export class ExpeditionService {
       const leavingSignature = item.currentStage === LAW_SIGNATURE_STAGE;
       // Only the signer concludes a task that waits for a signature, from the list of their own.
       if (leavingSignature && target.category === 'completed') throw new SignatureRequiredError();
+      if (target.category === 'completed') await this.saveCompletionValues(connection, session, spaceId, item.itemTypeId, workItemId, customFieldValues);
+      else if (customFieldValues?.length) throw new ExpeditionCustomFieldError();
       if (targetStageCode === LAW_SIGNATURE_STAGE) {
         await requestSignature(connection, session, spaceId, workItemId, processes[0], signature);
       } else if (leavingSignature) {
@@ -1467,19 +1493,22 @@ export function registerExpeditionRoutes(app: FastifyInstance, pool: Pool): void
     if (!history) return reply.header('Cache-Control', 'no-store').code(404).send({ error: 'work_item_not_found' });
     return reply.header('Cache-Control', 'no-store').send(history);
   });
-  app.patch<{ Params: { spaceId: string; workItemId: string }; Body: { stage: string; signature?: LawSignatureChoice } }>('/workspaces/:spaceId/work-items/:workItemId/stage', {
+  app.patch<{ Params: { spaceId: string; workItemId: string }; Body: { stage: string; signature?: LawSignatureChoice; customFieldValues?: { fieldId: string; value: unknown }[] } }>('/workspaces/:spaceId/work-items/:workItemId/stage', {
     schema: { params: { type: 'object', additionalProperties: false, required: ['spaceId', 'workItemId'], properties: {
       spaceId: { type: 'string', minLength: 1, maxLength: 64 }, workItemId: { type: 'string', minLength: 1, maxLength: 64 },
     } }, body: { type: 'object', additionalProperties: false, required: ['stage'], properties: {
       stage: { type: 'string', minLength: 1, maxLength: 80 }, signature: lawSignatureChoiceSchema,
+      customFieldValues: { type: 'array', maxItems: 50, items: { type: 'object', additionalProperties: false, required: ['fieldId', 'value'],
+        properties: { fieldId: { type: 'string', minLength: 1, maxLength: 64 }, value: {} } } },
     } } },
   }, async (request, reply) => {
     const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
     const authorization = await app.authorizationService.resolve(session);
     if (!authorization || !hasLawPermission(authorization, 'work.update')) return reply.header('Cache-Control', 'no-store').code(403).send({ error: 'permission_denied' });
     try { await service.transitionTask(session, authorization.role, request.params.spaceId, request.params.workItemId, request.body.stage,
-      Boolean(authorization.policies.assignment_changes_enabled), request.body.signature); return reply.header('Cache-Control', 'no-store').code(204).send(); }
+      Boolean(authorization.policies.assignment_changes_enabled), request.body.signature, request.body.customFieldValues); return reply.header('Cache-Control', 'no-store').code(204).send(); }
     catch (error) {
+      if (error instanceof ExpeditionCustomFieldError) return reply.header('Cache-Control', 'no-store').code(422).send({ error: 'invalid_custom_field' });
       if (error instanceof ExpeditionItemNotFoundError) return reply.header('Cache-Control', 'no-store').code(404).send({ error: 'work_item_not_found' });
       if (error instanceof ExpeditionInvalidStateError) return reply.header('Cache-Control', 'no-store').code(409).send({ error: 'invalid_stage_transition' });
       const refusal = signatureRefusals.find(([type]) => error instanceof type);

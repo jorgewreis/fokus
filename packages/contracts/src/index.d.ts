@@ -172,8 +172,25 @@ export interface LawTaskCustomField {
   name: string;
   fieldType: LawWorkItemCustomFieldValue['fieldType'];
   isRequired: boolean;
+  /** Quando o campo é pedido; ao criar quando ausente. */
+  moment?: LawFieldMoment;
+  /** Condição e/ou para o campo se aplicar; sempre se aplica quando ausente ou nula. */
+  visibleWhen?: LawFieldCondition | null;
   options: readonly { code: string; label: string }[];
 }
+
+export type LawFieldMoment = 'create' | 'complete';
+export type LawFieldConditionLeaf =
+  | { fieldId: string; test: 'equals' | 'not_equals'; value: string | number | boolean }
+  | { fieldId: string; test: 'filled' | 'empty'; value?: undefined };
+export interface LawFieldConditionGroup { connector: 'and' | 'or'; items: readonly LawFieldCondition[] }
+export type LawFieldCondition = LawFieldConditionLeaf | LawFieldConditionGroup;
+export declare const LAW_FIELD_MOMENTS: readonly LawFieldMoment[];
+export declare const LAW_FIELD_CONDITION_MAX_DEPTH: number;
+export declare const LAW_FIELD_CONDITION_MAX_LEAVES: number;
+export declare function isFieldCondition(value: unknown): value is LawFieldCondition;
+export declare function evaluateFieldCondition(condition: LawFieldCondition | null | undefined, values: Readonly<Record<string, unknown>>): boolean;
+export declare function fieldConditionFieldIds(condition: LawFieldCondition | null | undefined): string[];
 
 export interface InitialTaskCatalogPreset {
   readonly version: 1;

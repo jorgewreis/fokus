@@ -1,4 +1,5 @@
 /** Regras puras da configuração de espaços (REI-516): nomes, códigos e campos personalizados. */
+import { LAW_FIELD_MOMENTS, isFieldCondition, type LawFieldCondition, type LawFieldMoment } from '@fokus/contracts';
 
 export const STAGE_CATEGORIES = ['open', 'active'] as const;
 export type ConfigurableStageCategory = (typeof STAGE_CATEGORIES)[number];
@@ -66,4 +67,18 @@ export function requireUniqueIds(ids: unknown): string[] {
     throw new SpaceConfigurationInvalidError('Item type identifiers are invalid.');
   }
   return [...new Set(ids as string[])];
+}
+
+/** Momento em que o campo é pedido: ao criar a tarefa (padrão) ou ao concluí-la. */
+export function requireFieldMoment(value: unknown): LawFieldMoment {
+  if (value === undefined || value === null) return 'create';
+  if (!(LAW_FIELD_MOMENTS as readonly unknown[]).includes(value)) throw new SpaceConfigurationInvalidError('Unknown field moment.');
+  return value as LawFieldMoment;
+}
+
+/** Condição e/ou opcional; a existência dos campos citados é conferida contra o espaço, na gravação. */
+export function requireFieldCondition(value: unknown): LawFieldCondition | null {
+  if (value === undefined || value === null) return null;
+  if (!isFieldCondition(value)) throw new SpaceConfigurationInvalidError('The field condition is malformed.');
+  return value;
 }
