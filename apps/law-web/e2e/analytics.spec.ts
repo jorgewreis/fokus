@@ -36,7 +36,7 @@ test('shows indicators, a breakdown that hides small groups and an equivalent ta
   const indicators = page.getByRole('region', { name: 'Indicadores' });
   await expect(indicators).toContainText('Totais ocultos');
   await expect(indicators.locator('dd')).toHaveCount(0);
-  await expect(page.getByRole('region', { name: 'Distribuição por etapa' })).toContainText('Menos de 3 tarefas (oculto)');
+  await expect(page.getByRole('region', { name: 'Tarefas por etapa' })).toContainText('Menos de 3 tarefas (oculto)');
   const table = page.getByRole('table');
   await expect(table.getByRole('row', { name: /^Aberta / })).toContainText('6');
   await expect(table.getByRole('row', { name: 'Total' })).toContainText('Oculto por tamanho de grupo');
@@ -48,7 +48,7 @@ test('hides a widget from the Display menu and saves the layout through the API'
   await page.goto('/analytics');
   await page.getByRole('button', { name: 'Exibir' }).click();
   await page.getByRole('checkbox', { name: 'Tabela' }).uncheck();
-  await expect(page.getByRole('region', { name: 'Tabela' })).toHaveCount(0);
+  await expect(page.getByRole('table').getByRole('columnheader', { name: 'Abertas' })).toHaveCount(0);
   await expect.poll(() => calls.some((call) => call.key === 'PUT /me/view-preferences/analytics'
     && (call.body as { widgets: { id: string; visible: boolean }[] }).widgets.find((w) => w.id === 'table')?.visible === false)).toBe(true);
 });
@@ -64,8 +64,7 @@ test('does not show old counts when a new query fails, and retries the same quer
   });
   await page.goto('/analytics');
   await expect(page.getByRole('region', { name: 'Indicadores' })).toBeVisible();
-  await page.getByRole('button', { name: 'Exibir' }).click();
-  await page.getByRole('radio', { name: 'Tipo de tarefa' }).check();
+  await page.getByRole('button', { name: 'Por tipo de tarefa' }).click();
   await expect(page.getByRole('heading', { name: 'Não foi possível atualizar esta consulta' })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Indicadores' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Tentar novamente' }).click();

@@ -22,16 +22,9 @@ const dimensionNames: Record<LawAnalyticsDimension, string> = {
 
 const widgetNames: Record<LawAnalyticsWidgetId, string> = {
   indicators: 'Indicadores',
-  breakdown: 'Distribuição',
+  breakdown: 'Barras',
   table: 'Tabela',
 };
-
-const indicatorNames: { key: keyof LawAnalyticsCounts; label: string }[] = [
-  { key: 'total', label: 'Tarefas' },
-  { key: 'open', label: 'Abertas' },
-  { key: 'overdue', label: 'Vencidas' },
-  { key: 'dueSoon', label: 'Vencem hoje ou em até 3 dias' },
-];
 
 type Filters = { createdFrom: string; createdTo: string };
 /** Resultado de uma leitura; `report` nulo indica falha. Vale apenas para a chave que o gerou. */
@@ -164,6 +157,16 @@ function Analytics() {
   return (
     <>
       <div className="analytics__toolbar">
+        <div role="group" aria-label="Agrupar por" className="analytics__tabs">
+          {(Object.keys(dimensionNames) as LawAnalyticsDimension[]).map((dimension) => (
+            <button type="button" key={dimension} aria-pressed={layout.dimension === dimension}
+              onClick={() => saveLayout({ ...layout, dimension })}>Por {dimensionNames[dimension].toLowerCase()}</button>
+          ))}
+        </div>
+        <div className="analytics__status">
+          {saveFailed && <span role="alert" className="analytics__note">Não foi possível salvar a exibição.</span>}
+          {report && <span className="analytics__stamp">Atualizado em {new Date(report.generatedAt).toLocaleString('pt-BR', { timeZone: 'America/Bahia' })}</span>}
+        </div>
         <div className="analytics__menu">
           <button type="button" className="fs-btn" aria-expanded={menuOpen} aria-controls="analytics-display"
             onClick={() => setMenuOpen((open) => !open)}>
@@ -171,16 +174,6 @@ function Analytics() {
           </button>
           {menuOpen && (
             <div id="analytics-display" className="analytics__panel fs-card">
-              <fieldset>
-                <legend>Agrupar por</legend>
-                {(Object.keys(dimensionNames) as LawAnalyticsDimension[]).map((dimension) => (
-                  <label key={dimension} className="analytics__option">
-                    <input type="radio" name="dimension" checked={layout.dimension === dimension}
-                      onChange={() => saveLayout({ ...layout, dimension })} />
-                    {dimensionNames[dimension]}
-                  </label>
-                ))}
-              </fieldset>
               <fieldset>
                 <legend>Widgets</legend>
                 {layout.widgets.map((widget, index) => (
@@ -211,10 +204,6 @@ function Analytics() {
             </div>
           )}
         </div>
-        <div className="analytics__status">
-          {saveFailed && <span role="alert" className="analytics__note">Não foi possível salvar a exibição.</span>}
-          {report && <span className="analytics__stamp">Atualizado em {new Date(report.generatedAt).toLocaleString('pt-BR', { timeZone: 'America/Bahia' })}</span>}
-        </div>
       </div>
 
       {failed ? (
@@ -226,102 +215,107 @@ function Analytics() {
       ) : !report ? <p role="status" className="route-state">Carregando indicadores…</p> : report.totals?.total === 0 ? (
         <EmptyState title="Nenhuma tarefa neste recorte">Ajuste o período ou as opções de exibição para ver outros dados.</EmptyState>
       ) : (
-        <div className="analytics__grid">
-          {visible.map((widget) => (
-            <section key={widget.id} className="analytics__card fs-card" aria-labelledby={`analytics-${widget.id}`}>
-              <h2 id={`analytics-${widget.id}`}>{widgetNames[widget.id]}{widget.id !== 'indicators' && report.dimension ? ` por ${dimensionNames[layout.dimension].toLowerCase()}` : ''}</h2>
-              {widget.id === 'indicators' && <Indicators counts={report.totals} />}
-              {widget.id === 'breakdown' && <Breakdown report={report} />}
-              {widget.id === 'table' && <DataTable report={report} />}
+        <div className="analytics__layout">
+          {(['breakdown', 'table'] as const).some((id) => visible.some((w) => w.id === id)) && (
+            <section className="analytics__card fs-card" aria-label={`Tarefas por ${dimensionNames[layout.dimension].toLowerCase()}`}>
+              <h2>Tarefas por {dimensionNames[layout.dimension].toLowerCase()}</h2>
+              <GroupTable report={report} bars={visible.some((w) => w.id === 'breakdown')} counts={visible.some((w) => w.id === 'table')} />
             </section>
-          ))}
+          )}
+          {visible.some((w) => w.id === 'indicators') && (
+            <section className="analytics__side" aria-label="Indicadores">
+              <Indicators counts={report.totals} dueSoonDays={report.dueSoonDays} />
+            </section>
+          )}
         </div>
       )}
     </>
   );
 }
 
-function Indicators({ counts }: { counts: LawAnalyticsCounts | null }) {
+function Indicators({ counts, dueSoonDays }: { counts: LawAnalyticsCounts | null; dueSoonDays: number }) {
   if (!counts) {
-    return <p className="analytics__note">Totais ocultos: há um grupo com poucas tarefas. Remova o agrupamento para ver os totais.</p>;
+    return <p className="analytics__note fs-card analytics__card">Totais ocultos: há um grupo com poucas tarefas. Remova o agrupamento para ver os totais.</p>;
   }
+  const share = counts.total > 0 ? Math.round((counts.overdue / counts.total) * 100) : 0;
+  const cards: { label: string; value: number; sub?: string; tone?: string }[] = [
+    { label: 'Tarefas', value: counts.total, sub: `${counts.open.toLocaleString('pt-BR')} abertas` },
+    { label: 'Vencidas', value: counts.overdue, sub: `${share}% das tarefas`, tone: 'red' },
+    { label: `Vencem hoje ou em até ${dueSoonDays} dias`, value: counts.dueSoon, tone: 'olive' },
+  ];
   return (
     <dl className="analytics__indicators">
-      {indicatorNames.map(({ key, label }) => (
-        <div key={key} className="analytics__indicator">
-          <dt>{label}</dt>
-          <dd>{counts[key].toLocaleString('pt-BR')}</dd>
+      {cards.map((card) => (
+        <div key={card.label} className="analytics__indicator fs-card">
+          <dt>{card.label}</dt>
+          <dd className={card.tone ? `analytics__indicator--${card.tone}` : undefined}>{card.value.toLocaleString('pt-BR')}</dd>
+          {card.sub && <small>{card.sub}</small>}
         </div>
       ))}
     </dl>
   );
 }
 
-function Breakdown({ report }: { report: LawAnalyticsReport }) {
-  const largest = Math.max(1, ...report.groups.map((g) => g.counts?.total ?? 0));
-  if (!report.dimension || report.groups.length === 0) return <p className="analytics__note">Sem grupos para exibir.</p>;
-  return (
-    <ul className="analytics__bars">
-      {report.groups.map((group) => (
-        <li key={group.key} className="analytics__bar-row">
-          <span className="analytics__bar-label">{group.label}</span>
-          {group.counts ? (
-            <>
-              <span className="analytics__bar-track" aria-hidden="true">
-                <span className="analytics__bar-fill" style={{ width: `${(group.counts.total / largest) * 100}%` }} />
-              </span>
-              <span className="analytics__bar-value">{group.counts.total.toLocaleString('pt-BR')}</span>
-            </>
-          ) : (
-            <span className="analytics__bar-value analytics__note">Menos de {report.minimumGroupSize} tarefas (oculto)</span>
-          )}
-        </li>
-      ))}
-    </ul>
-  );
-}
+const barColors = ['#3B1F5C', '#7A5BA6', '#9DA83F', '#B7BE7E', '#C9BEDB'];
 
-function DataTable({ report }: { report: LawAnalyticsReport }) {
+/** Uma tabela só: a barra mostra a proporção do grupo e as colunas trazem as contagens. */
+function GroupTable({ report, bars, counts }: { report: LawAnalyticsReport; bars: boolean; counts: boolean }) {
+  if (!report.dimension || report.groups.length === 0) return <p className="analytics__note">Sem grupos para exibir.</p>;
+  const largest = Math.max(1, ...report.groups.map((g) => g.counts?.total ?? 0));
+  const span = (bars ? 1 : 0) + 1 + (counts ? 3 : 0);
   return (
     <div className="analytics__table-wrap">
       <table className="analytics__table">
-        <caption>Tarefas por grupo; grupos com menos de {report.minimumGroupSize} tarefas têm contagens ocultas.</caption>
         <thead>
           <tr>
             <th scope="col">Grupo</th>
+            {bars && <th scope="col"><span className="analytics__sr">Proporção</span></th>}
             <th scope="col">Tarefas</th>
-            <th scope="col">Abertas</th>
-            <th scope="col">Vencidas</th>
-            <th scope="col">Vencem hoje ou em até {report.dueSoonDays} dias</th>
+            {counts && <><th scope="col">Abertas</th><th scope="col">Vencidas</th><th scope="col">Em {report.dueSoonDays} dias</th></>}
           </tr>
         </thead>
         <tbody>
-          {report.groups.map((group) => (
+          {report.groups.map((group, index) => (
             <tr key={group.key}>
               <th scope="row">{group.label}</th>
               {group.counts ? (
                 <>
+                  {bars && (
+                    <td className="analytics__bar-cell" aria-hidden="true">
+                      <span className="analytics__bar-track">
+                        <span className="analytics__bar-fill" style={{ width: `${(group.counts.total / largest) * 100}%`, background: barColors[index % barColors.length] }} />
+                      </span>
+                    </td>
+                  )}
                   <td>{group.counts.total}</td>
-                  <td>{group.counts.open}</td>
-                  <td>{group.counts.overdue}</td>
-                  <td>{group.counts.dueSoon}</td>
+                  {counts && (
+                    <>
+                      <td>{group.counts.open}</td>
+                      <td className="analytics__indicator--red">{group.counts.overdue}</td>
+                      <td className="analytics__indicator--olive">{group.counts.dueSoon}</td>
+                    </>
+                  )}
                 </>
-              ) : <td colSpan={4} className="analytics__note">Oculto por tamanho do grupo</td>}
+              ) : <td colSpan={span} className="analytics__note">Menos de {report.minimumGroupSize} tarefas (oculto)</td>}
             </tr>
           ))}
-          <tr className="analytics__total">
-            <th scope="row">Total</th>
-            {report.totals ? (
-              <>
-                <td>{report.totals.total}</td>
-                <td>{report.totals.open}</td>
-                <td>{report.totals.overdue}</td>
-                <td>{report.totals.dueSoon}</td>
-              </>
-            ) : <td colSpan={4} className="analytics__note">Oculto por tamanho de grupo</td>}
-          </tr>
+          {counts && (
+            <tr className="analytics__total">
+              <th scope="row">Total</th>
+              {report.totals ? (
+                <>
+                  {bars && <td />}
+                  <td>{report.totals.total}</td>
+                  <td>{report.totals.open}</td>
+                  <td>{report.totals.overdue}</td>
+                  <td>{report.totals.dueSoon}</td>
+                </>
+              ) : <td colSpan={span} className="analytics__note">Oculto por tamanho de grupo</td>}
+            </tr>
+          )}
         </tbody>
       </table>
+      <p className="analytics__note">Grupos com menos de {report.minimumGroupSize} tarefas têm contagens ocultas.</p>
     </div>
   );
 }
