@@ -836,6 +836,14 @@ export interface LawCentralHistoryDay {
   unit: { overdue: number; dueToday: number; pendingConfirmation: number } | null;
   person: { open: number; overdue: number; dueToday: number; pendingConfirmation: number } | null;
 }
+/** Prazos de um dia civil de Salvador: tarefas com prazo no dia e quantas seguem abertas. */
+export interface LawCentralDeadlineDay { day: string; due: number; open: number }
+export interface LawCentralDeadlines {
+  spaceId: string;
+  from: string;
+  to: string;
+  days: LawCentralDeadlineDay[];
+}
 export interface LawCentralHistory {
   spaceId: string;
   from: string;

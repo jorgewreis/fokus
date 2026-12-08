@@ -60,3 +60,12 @@
 .cube--low { background: #C9E3D4; }
 .cube--mid { background: #7FB89A; }
 .cube--high { background: #2F7A55; }
+
+.deadlines-chart { margin: 8px 0 0; }
+.deadlines-chart figcaption { font-size: 12px; font-weight: 600; margin-bottom: 6px; }
+.deadlines-chart__bars { display: flex; gap: 4px; list-style: none; margin: 0; padding: 0; }
+.deadlines-chart__bars li { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.deadlines-chart__track { display: flex; align-items: flex-end; width: 100%; height: 56px; border-radius: 4px; background: #EEF0EE; overflow: hidden; }
+.deadlines-chart__fill { display: block; width: 100%; background: #2F7A55; }
+.deadlines-chart__day { font-size: 10px; color: var(--law-ink-soft); white-space: nowrap; min-height: 12px; }
+.deadlines-chart__summary { margin: 6px 0 0; font-size: 11px; color: var(--law-ink-soft); }

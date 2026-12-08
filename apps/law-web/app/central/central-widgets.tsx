@@ -10,6 +10,8 @@ import { useTaskList } from '../tasks/use-task-list';
 import { CENTRAL_WIDGET_TITLES } from './grid-layout';
 import { CubeMatrix } from './cube-matrix';
 import { useCentralHistory } from './use-central-history';
+import { DeadlinesChart } from './deadlines-chart';
+import { useCentralDeadlines } from './use-central-deadlines';
 
 /** The card around every widget. Its header is the only drag handle, so the content keeps its own clicks and scrolling. */
 export function WidgetCard({ id, children }: { id: LawCentralWidgetId; children: ReactNode }) {
@@ -39,6 +41,7 @@ function Count({ label, value, matrix }: { label: string; value: number; matrix:
 export function TasksWidget({ base }: WidgetProps) {
   const { list, error } = useTaskList(`${base}/tasks?pageSize=1`);
   const history = useCentralHistory(base);
+  const deadlines = useCentralDeadlines(base);
   if (error === 'forbidden') return <p className="central-note">Sem permissão para consultar tarefas.</p>;
   if (error === 'failed' && !list) return <p className="central-note" role="alert">Não foi possível carregar as tarefas.</p>;
   if (!list) return <p className="central-note" role="status">Carregando…</p>;
@@ -53,6 +56,7 @@ export function TasksWidget({ base }: WidgetProps) {
         <Count label="Vencem hoje" value={counts.dueToday} matrix={<CubeMatrix label="Vencem hoje nos últimos 70 dias" values={series((day) => day.unit?.dueToday ?? null)} />} />
         <Count label="Aguardando confirmação" value={counts.pendingConfirmation} matrix={<CubeMatrix label="Aguardando confirmação nos últimos 70 dias" values={series((day) => day.unit?.pendingConfirmation ?? null)} />} />
       </dl>
+      {deadlines.days && <DeadlinesChart days={deadlines.days} />}
       <Link className="central-link" href="/tasks">Abrir Gestão de Expedições</Link>
     </>
   );

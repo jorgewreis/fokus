@@ -85,3 +85,49 @@ test('names the failure when the saved layout cannot be read', async ({ page }) 
 
   await expect(page.getByRole('alert').filter({ hasText: 'Não foi possível ler a disposição salva do painel.' })).toBeVisible();
 });
+
+const historyDays = Array.from({ length: 70 }, (_, index) => {
+  const date = new Date(Date.UTC(2026, 11, 8) - (69 - index) * 86_400_000).toISOString().slice(0, 10);
+  // Um dia sem gravação (lacuna) e o restante com valores que variam.
+  if (index === 10) return { day: date, unit: null, person: null };
+  return {
+    day: date,
+    unit: { overdue: index % 5, dueToday: index % 3, pendingConfirmation: index % 4 },
+    person: { open: index % 6, overdue: 0, dueToday: 0, pendingConfirmation: 0 },
+  };
+});
+
+const deadlineDays = Array.from({ length: 15 }, (_, index) => {
+  const date = new Date(Date.UTC(2026, 11, 8) - (14 - index) * 86_400_000).toISOString().slice(0, 10);
+  const due = [0, 1, 0, 0, 3, 0, 1, 0, 0, 1, 0, 0, 3, 0, 1][index];
+  return { day: date, due, open: due > 1 ? 1 : 0 };
+});
+
+test('draws the 70-day cubes and the 15-day deadline bars from the API', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await mockApi(page, {
+    ...withReplies(defaults),
+    'GET /workspaces/space/central/history': { status: 200, body: { spaceId: 'space', from: '', to: '', days: historyDays } },
+    'GET /workspaces/space/central/deadlines': { status: 200, body: { spaceId: 'space', from: '2026-11-24', to: '2026-12-08', days: deadlineDays } },
+  });
+  await page.goto('/central');
+
+  await expect(page.getByRole('img', { name: 'Vencidas nos últimos 70 dias' })).toBeVisible();
+  await expect(page.getByRole('img', { name: 'Minhas tarefas nos últimos 70 dias' }).locator('.cube')).toHaveCount(70);
+  await expect(page.getByText('Prazos dos últimos 15 dias')).toBeVisible();
+  await expect(page.getByText('24/11 a 08/12')).toBeVisible();
+  await page.screenshot({ path: '/tmp/claude-0/-home-user/da17e750-9b6f-5801-b4f1-269bf5dbd80c/scratchpad/central-ui.png', fullPage: true });
+});
+
+test('keeps today numbers when the history and deadlines cannot be read', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await mockApi(page, {
+    ...withReplies(defaults),
+    'GET /workspaces/space/central/history': { status: 500, body: {} },
+    'GET /workspaces/space/central/deadlines': { status: 500, body: {} },
+  });
+  await page.goto('/central');
+
+  await expect(page.getByText('Vencidas')).toBeVisible();
+  await expect(page.getByText('Prazos dos últimos 15 dias')).toHaveCount(0);
+});
