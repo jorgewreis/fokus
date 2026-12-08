@@ -66,7 +66,7 @@ test('does not show results from the previous query while new filters load', asy
   await page.getByRole('button', { name: 'Filtros', exact: true }).click();
   await page.getByRole('button', { name: 'Minhas' }).click();
   await expect(oldRow).toHaveCount(0);
-  await expect(page.getByRole('heading', { name: 'Carregando tarefas…' })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'Carregando tarefas…' })).toBeVisible();
   release();
   await expect(oldRow).toBeVisible();
 });
@@ -83,6 +83,6 @@ test('hides old results immediately while the typed search is debouncing', async
   await expect(oldRow).toBeVisible();
   await page.getByRole('searchbox').fill('intimação');
   await expect(oldRow).toHaveCount(0);
-  await expect(page.getByRole('heading', { name: 'Carregando tarefas…' })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'Carregando tarefas…' })).toBeVisible();
   release();
 });

@@ -64,18 +64,23 @@ test('tells apart an empty workspace and a search without matches', async ({ pag
     'GET /workspaces/space/tasks': (url) => ({ status: 200, body: url.searchParams.get('mine') ? { ...emptyList, visibleTotal: 3 } : emptyList }),
   });
   await page.goto('/tasks');
-  await expect(page.getByRole('heading', { name: 'Nenhuma tarefa', exact: true })).toBeVisible();
+  await expect(page.getByRole('status', { name: 'Nenhuma tarefa', exact: true })).toBeVisible();
 
   await page.getByRole('button', { name: 'Filtros', exact: true }).click();
   await page.getByRole('button', { name: 'Minhas' }).click();
-  await expect(page.getByRole('heading', { name: 'Nenhuma tarefa corresponde à busca' })).toBeVisible();
+  const noMatch = page.getByRole('status', { name: 'Nenhuma tarefa corresponde à busca' });
+  await expect(noMatch).toBeVisible();
+  await noMatch.getByRole('button', { name: 'Limpar filtros' }).click();
+  await expect(page.getByRole('status', { name: 'Nenhuma tarefa', exact: true })).toBeVisible();
 });
 
 test('shows no permission and a retry after a failure', async ({ page }) => {
   let status = 503;
   await mockApi(page, { ...signedIn, 'GET /workspaces/space/tasks': () => (status === 200 ? { status, body: list } : { status, body: { error: 'x' } }) });
   await page.goto('/tasks');
-  await expect(page.getByRole('heading', { name: 'Não foi possível carregar as tarefas' })).toBeVisible();
+  const failed = page.getByRole('alert').filter({ hasText: 'Não foi possível carregar as tarefas' });
+  await expect(failed).toBeVisible();
+  await expect(failed.getByRole('button', { name: 'Tentar novamente' })).toBeVisible();
 
   status = 200;
   await page.getByRole('button', { name: 'Tentar novamente' }).click();
@@ -83,7 +88,8 @@ test('shows no permission and a retry after a failure', async ({ page }) => {
 
   status = 403;
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
-  await expect(page.getByRole('heading', { name: 'Sem permissão para consultar tarefas' })).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: 'Sem permissão para consultar tarefas' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Tentar novamente' })).toHaveCount(0);
   await expect(titleCell(page, 'Certidão avulsa')).toBeHidden();
 });
 
