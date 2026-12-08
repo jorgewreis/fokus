@@ -284,7 +284,13 @@ function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps)
     return (
       <div className="tasks-panel">
         {views}
-        <NotificationList spaceId={spaceId} list={notifications.list} failed={notifications.failed} onChanged={notifications.reload} />
+        <NotificationList spaceId={spaceId} list={notifications.list} failed={notifications.failed} onChanged={notifications.reload}
+          onOpenTask={(notice) => {
+            // The task opens when it is on the page already; otherwise the list searches for its process.
+            const row = rows.find((item) => item.id === notice.workItemId);
+            setView('tasks');
+            if (row) setOpened({ task: row }); else { setSearch(notice.cnj); setPage(1); }
+          }} />
       </div>
     );
   }

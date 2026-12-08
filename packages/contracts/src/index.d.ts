@@ -778,6 +778,10 @@ export interface LawNotification {
   dueAt: string | null;
   daysUntilDue: number | null;
   read: boolean;
+  /** Instante em que este aviso apareceu pela primeira vez para o usuário (ISO 8601). */
+  firstSeenAt: string;
+  /** Nome da pessoa responsável pela tarefa, quando há e quando a lotação a nomeia. */
+  assigneeName: string | null;
 }
 export interface LawNotificationList { items: LawNotification[]; unread: number }
 export interface LawMessagePreview {
