@@ -347,3 +347,18 @@ a.app-navigation__link.is-active { color: #fff; background: var(--law-primary); 
 .perm4-panel__subtitle { padding-top: 10px; border-top: 1px solid #E6E3EA; }
 .perm4-panel__audit { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; font-size: 12px; }
 @media (max-width: 1100px) { .perm4-people.has-panel { grid-template-columns: 1fr; } }
+
+/* Avisos agrupados por tipo, lista compacta (visual d aprovado por Jorge, 08/12). */
+.notices__bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; }
+.notices__bar .tag { line-height: 16px; padding: 4px 8px; }
+.notices__group h3 { margin: 14px 0 4px; color: #3B1F5C; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+.notices .notice { display: flex; align-items: center; gap: 10px; padding: 7px 4px; border-bottom: 1px solid #EFEDF3; }
+.notices .notice:last-child { border-bottom: 0; }
+.notices .notice__text { flex: 1; }
+.notices .notice__dot { width: 8px; height: 8px; border-radius: 50%; background: #E6E3EA; flex: none; }
+.notices .notice__dot--overdue { background: #C0392B; }
+.notices .notice__dot--due_soon { background: #B7BE7E; }
+.notices .notice--read { opacity: .6; }
+.notices__count { display: inline-block; padding: 4px 8px; border-radius: 4px; background: #F1EEF6; color: #3B1F5C; font-size: 12px; font-weight: 600; line-height: 16px; }
+.notices .task-menu > summary { display: inline-flex; align-items: center; justify-content: center; min-width: 32px; height: 28px; padding: 0 8px; border: 1px solid #E6E3EA; border-radius: 6px; background: #fff; color: #1E1A26; cursor: pointer; list-style: none; }
+.notices .task-menu > summary::-webkit-details-marker { display: none; }

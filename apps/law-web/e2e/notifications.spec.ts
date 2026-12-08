@@ -16,6 +16,7 @@ test('counts what is unread and marks it as read', async ({ page }) => {
   await page.goto('/tasks');
   await page.getByRole('button', { name: 'Avisos (1)' }).click();
   await expect(page.getByText('Prazo vencido')).toBeVisible();
+  await page.getByRole('button', { name: 'Ações: Prazo vencido, Enviar intimação' }).click();
   await page.getByRole('button', { name: 'Marcar como lido: Prazo vencido, Enviar intimação' }).click();
   await expect(page.getByText('· lido')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Avisos', exact: true })).toBeVisible();
@@ -33,6 +34,7 @@ test('marks a long list as read in requests the API accepts', async ({ page }) =
   });
   await page.goto('/tasks');
   await page.getByRole('button', { name: 'Avisos (501)' }).click();
+  await page.getByRole('button', { name: 'Ações dos avisos' }).click();
   await page.getByRole('button', { name: 'Marcar todos como lidos' }).click();
   await expect(page.getByRole('button', { name: 'Avisos', exact: true })).toBeVisible();
   const sent = calls.filter((call) => call.key === 'POST /workspaces/space/notifications/read');
@@ -49,6 +51,7 @@ test('drops the notices once access to them is refused', async ({ page }) => {
   await page.goto('/tasks');
   await page.getByRole('button', { name: 'Avisos (1)' }).click();
   await expect(page.getByText('Enviar intimação')).toBeVisible();
+  await page.getByRole('button', { name: 'Ações dos avisos' }).click();
   await page.getByRole('button', { name: 'Marcar todos como lidos' }).click();
   await expect(page.getByText('Não foi possível carregar os avisos.')).toBeVisible();
   await expect(page.getByText('Enviar intimação')).toHaveCount(0);
