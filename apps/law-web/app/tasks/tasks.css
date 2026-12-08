@@ -193,3 +193,8 @@
 .tool-menu__panel label.tool-menu__field { display: grid; gap: 4px; padding: 6px 8px; font-size: 12px; color: var(--law-ink-soft); }
 .tool-menu__panel label.tool-menu__field select { height: 30px; font: inherit; font-size: 13px; color: var(--law-ink); }
 .tool-menu__panel > label:not(.tool-menu__field) { padding: 4px 8px; }
+.expedition-title { display: grid; gap: 2px; }
+.expedition-title b { font-weight: 600; }
+.expedition-progress { display: grid; gap: 4px; min-width: 120px; font-size: 12px; }
+.expedition-progress__bar { height: 6px; border-radius: 4px; background: #EEEBF3; overflow: hidden; }
+.expedition-progress__bar i { display: block; height: 100%; background: #B7BE7E; }

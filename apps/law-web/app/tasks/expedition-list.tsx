@@ -17,16 +17,19 @@ import { useCallback, useEffect, useState } from 'react';
 import { LawApiError, lawGet } from '../../lib/law-api';
 import { plural, priorityLabels, shortDay } from './format';
 import { ExpeditionPanel } from './item-panel';
+import { ActionMenu } from './task-table';
 import { ToolMenu } from './tool-menu';
 
 const features = tableFeatures({ columnVisibilityFeature });
 const helper = createColumnHelper<typeof features, LawExpeditionListRow>();
 
 const labels: Record<string, string> = {
-  cnj: 'Processo', title: 'Determinação', origin: 'Origem', priority: 'Prioridade', stage: 'Situação',
+  title: 'Expedição', origin: 'Origem', priority: 'Prioridade', stage: 'Situação',
   progress: 'Andamento', overdue: 'Atrasos', pending: 'Confirmações', due: 'Próximo prazo', created: 'Criada em', open: 'Ações',
 };
-const essential = ['cnj', 'title', 'open'];
+const essential = ['title', 'open'];
+// The columns that start hidden; the others start shown, as the approved layout.
+const startsHidden = ['origin', 'priority', 'pending', 'created'];
 
 type Visibility = Record<string, boolean>;
 const STORAGE = 'law.expedition-columns';
@@ -43,22 +46,27 @@ function readVisibility(): Visibility {
 
 const columnsFor = (onOpen: (row: LawExpeditionListRow) => void) => helper.columns([
   helper.display({
-    id: 'cnj',
+    id: 'title',
     cell: ({ row }) => (
-      <span className="task-cnj">
-        {row.original.cnj}
-        {row.original.confidentialityLevel > 0 && <ConfidentialityBadge level={row.original.confidentialityLevel} compact />}
+      <span className="expedition-title">
+        <b>{row.original.title}</b>
+        <span className="task-cnj">
+          {row.original.cnj}
+          {row.original.confidentialityLevel > 0 && <ConfidentialityBadge level={row.original.confidentialityLevel} compact />}
+        </span>
       </span>
     ),
   }),
-  helper.display({ id: 'title', cell: ({ row }) => row.original.title }),
   helper.display({ id: 'origin', cell: ({ row }) => <span className="task-muted">{row.original.origin}</span> }),
   helper.display({ id: 'priority', cell: ({ row }) => <span className="task-tag">{priorityLabels[row.original.priority]}</span> }),
   helper.display({ id: 'stage', cell: ({ row }) => <WorkStatusBadge name={row.original.stage.name} category={row.original.stage.category} /> }),
   helper.display({
     id: 'progress',
     cell: ({ row }) => (
-      <span className="task-muted">{row.original.completed} de {plural(row.original.tasks, 'tarefa', 'tarefas')} · {row.original.progress}%</span>
+      <span className="expedition-progress">
+        <span className="expedition-progress__bar" aria-hidden="true"><i style={{ width: `${row.original.progress}%` }} /></span>
+        <span className="task-muted">{row.original.completed} de {row.original.tasks} · {row.original.progress}%</span>
+      </span>
     ),
   }),
   helper.display({
@@ -78,8 +86,9 @@ const columnsFor = (onOpen: (row: LawExpeditionListRow) => void) => helper.colum
   helper.display({
     id: 'open',
     cell: ({ row }) => (
-      <button type="button" className="task-open" aria-label={`Dados da expedição ${row.original.title}`}
-        onClick={() => onOpen(row.original)}>Dados</button>
+      <ActionMenu label={`Ações de ${row.original.title}`}>
+        <li><button type="button" aria-label={`Dados da expedição ${row.original.title}`} onClick={() => onOpen(row.original)}>Abrir expedição</button></li>
+      </ActionMenu>
     ),
   }),
 ]);
@@ -139,6 +148,7 @@ export function ExpeditionList({ spaceId, stages, density, canChange, canCancel,
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [visibility, setVisibility] = useState<Visibility>(readVisibility);
+  const shown = (id: string) => visibility[id] ?? !startsHidden.includes(id);
   const [opened, setOpened] = useState('');
   const { list, error, pending, reload } = useExpeditions(`/workspaces/${encodeURIComponent(spaceId)}/expedition-list?${queryOf(filters, page)}`);
 
@@ -153,7 +163,7 @@ export function ExpeditionList({ spaceId, stages, density, canChange, canCancel,
 
   const change = (next: Partial<Filters>) => { setFilters((value) => ({ ...value, ...next })); setPage(1); };
   const toggle = (id: string) => {
-    const next = { ...visibility, [id]: visibility[id] === false };
+    const next = { ...visibility, [id]: !shown(id) };
     setVisibility(next);
     try { window.localStorage.setItem(STORAGE, JSON.stringify(next)); } catch { /* the choice just is not kept */ }
   };
@@ -163,7 +173,7 @@ export function ExpeditionList({ spaceId, stages, density, canChange, canCancel,
     columns: columnsFor((row) => setOpened(row.id)),
     data: list?.items ?? [],
     getRowId: (row) => row.id,
-    state: { columnVisibility: visibility },
+    state: { columnVisibility: Object.fromEntries(Object.keys(labels).map((id) => [id, shown(id)])) },
   });
   const chip = (text: string, pressed: boolean, next: Partial<Filters>, count?: number) => (
     <button type="button" className="task-chip" aria-pressed={pressed} onClick={() => change(next)}>
@@ -201,7 +211,7 @@ export function ExpeditionList({ spaceId, stages, density, canChange, canCancel,
           <hr className="tool-menu__sep" />
           <span className="tool-menu__label">Colunas</span>
           {Object.entries(labels).filter(([id]) => !essential.includes(id)).map(([id, label]) => (
-            <Checkbox key={id} label={label} isChecked={visibility[id] !== false} onChange={() => toggle(id)} />
+            <Checkbox key={id} label={label} isChecked={shown(id)} onChange={() => toggle(id)} />
           ))}
         </ToolMenu>
       </div>
