@@ -809,6 +809,24 @@ export interface LawCourtConsultation {
   notice: string;
 }
 export interface LawCourtConsultationList { available: boolean; consultations: LawCourtConsultation[] }
+export interface LawMovementTaskRef {
+  id: string;
+  title: string;
+  typeName: string;
+  stage: string;
+  assigneeName: string | null;
+  completedAt: string | null;
+  dueAt: string | null;
+}
+export interface LawMovementLink { movementKey: string; code: number; at: string | null; task: LawMovementTaskRef; linkedAt: string }
+export interface LawMovementSuggestion { movementKey: string; code: number; at: string | null; task: LawMovementTaskRef }
+export interface LawMovementLinks {
+  links: LawMovementLink[];
+  suggestions: LawMovementSuggestion[];
+  /** Tarefas concluídas do processo ainda sem vínculo, para o botão "Outra tarefa…". */
+  candidates: LawMovementTaskRef[];
+}
+export interface LawTypeMovements { typeId: string; typeName: string; movements: Array<{ code: number; name: string | null }> }
 export interface LawCancellation { reason?: string }
 export interface LawWorkTaskUpdate { title?: string; dueAt?: string }
 export interface LawExpeditionUpdate {

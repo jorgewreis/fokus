@@ -18,6 +18,7 @@ import { registerAllocationRoutes } from './allocation.js';
 import { registerSignatureRoutes } from './signatures.js';
 import { registerNotificationRoutes } from './notifications.js';
 import { registerMessageRoutes } from './messages.js';
+import { registerMovementLinkRoutes } from './movement-links.js';
 import { CourtConsultationService, registerCourtConsultationRoutes } from './court-consultations.js';
 import { courtSourcesFromEnv } from './court-sources.js';
 import { registerAuditTrailRoutes } from './audit-trail.js';
@@ -110,6 +111,7 @@ const tpuUrl = process.env.LAW_TPU_SYNC === 'off' ? null
 const cnjTables = new CnjTableService(database, tpuUrl);
 registerCnjTableRoutes(app, cnjTables);
 registerProcessPreviewRoute(app, courtService, cnjTables);
+registerMovementLinkRoutes(app, database, cnjTables);
 registerProcessRoutes(app, database, cpfIdentitySecret, { tables: cnjTables, court: courtService });
 if (tpuUrl) {
   const syncTables = () => { cnjTables.syncDue().catch((error) => app.log.error(error)); };

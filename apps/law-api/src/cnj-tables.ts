@@ -57,6 +57,18 @@ export class CnjTableService {
     return row ? { code: row.code, name: row.name, parentCode: row.parentCode, active: Boolean(row.active), version: row.version } : null;
   }
 
+  /** Busca por parte do nome ou pelo código, para quem escolhe códigos no cadastro. Só itens ativos. */
+  async search(kind: CnjTableKind, query: string, limit = 20): Promise<CnjTableItem[]> {
+    const text = query.trim();
+    if (!text) return [];
+    const like = `%${text.replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
+    const [rows] = await this.pool.execute<RowDataPacket[]>(
+      `SELECT code, name, parent_code AS parentCode, active, table_version AS version FROM law_cnj_table_items
+       WHERE kind = ? AND active = TRUE AND (name LIKE ? OR code = ?) ORDER BY name LIMIT ${Math.min(Math.max(limit, 1), 50)}`,
+      [kind, like, /^\d{1,10}$/.test(text) ? Number(text) : -1]);
+    return rows.map((row) => ({ code: row.code, name: row.name, parentCode: row.parentCode, active: Boolean(row.active), version: row.version }));
+  }
+
   private async lastSyncMs(kind: CnjTableKind): Promise<number | null> {
     const [rows] = await this.pool.execute<RowDataPacket[]>(
       'SELECT UNIX_TIMESTAMP(MAX(synced_at)) * 1000 AS at FROM law_cnj_table_items WHERE kind = ?', [kind]);
@@ -100,6 +112,22 @@ export class CnjTableService {
 }
 
 export function registerCnjTableRoutes(app: FastifyInstance, service: CnjTableService): void {
+  app.get<{ Params: { kind: CnjTableKind }; Querystring: { q: string } }>('/cnj-tables/:kind/search', {
+    schema: {
+      params: { type: 'object', additionalProperties: false, required: ['kind'], properties: { kind: { type: 'string', enum: ['class', 'subject', 'movement'] } } },
+      querystring: { type: 'object', additionalProperties: false, required: ['q'], properties: { q: { type: 'string', minLength: 1, maxLength: 80 } } },
+    },
+  }, async (request, reply) => {
+    const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
+    const authorization = await app.authorizationService.resolve(session);
+    reply.header('Cache-Control', 'no-store');
+    if (!authorization || !(hasLawPermission(authorization, 'work.catalog.manage') || hasLawPermission(authorization, 'process.create'))) {
+      return reply.code(403).send({ error: 'permission_denied' });
+    }
+    const items = await service.search(request.params.kind, request.query.q);
+    return { items: items.map((item) => ({ code: item.code, name: item.name })) };
+  });
+
   app.get<{ Params: { kind: CnjTableKind; code: string } }>('/cnj-tables/:kind/:code', {
     schema: { params: { type: 'object', additionalProperties: false, required: ['kind', 'code'], properties: {
       kind: { type: 'string', enum: ['class', 'subject', 'movement'] }, code: { type: 'string', pattern: '^\\d{1,10}$' } } } },
