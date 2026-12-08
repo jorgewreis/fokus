@@ -10,6 +10,7 @@ import { useLawSession } from '../session-context';
 import { CourtConsultationsBlock } from '../tasks/court-consultations';
 import { DefendantsBlock } from './defendants-block';
 import { LinkedTasksBlock } from './linked-tasks-block';
+import { ProcessesOverview } from './processes-overview';
 import { SituationBlock } from './situation-block';
 import { secrecyLabel, shortDate } from './labels';
 
@@ -26,7 +27,7 @@ export function ProcessesWorkspace() {
   const allowed = Boolean(authorization?.moduleEnabled && authorization.permissions.includes('process.read'));
   const canCreate = Boolean(authorization?.permissions.includes('process.create'));
   return (
-    <PageShell className="tasks">
+    <PageShell className="tasks processes">
       <header className="tasks-heading">
         <h1>Processos</h1>
         <p>Processos da unidade, com a consulta ao DataJud e ao DJEN em segundo plano.</p>
@@ -74,7 +75,9 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
   const show = (column: Column) => shown.includes(column);
 
   return (
-    <section className="tasks-panel" aria-label="Lista de processos">
+    <>
+    {view.status === 'ready' && view.items.length > 0 && !query.trim() && <ProcessesOverview items={view.items} />}
+    <section className="tasks-panel processes-panel" aria-label="Lista de processos">
       <div className="processes-toolbar">
         <input type="search" placeholder="Buscar por número CNJ" aria-label="Buscar por número CNJ" value={query}
           onChange={(event) => setQuery(event.target.value)} />
@@ -124,7 +127,7 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
                   {show('subjects') && <td>{item.subjects.length > 0 ? item.subjects.join(' · ') : '—'}</td>}
                   {show('situation') && <td>{item.situation
                     ? item.situation.text : '—'}</td>}
-                  {show('lastConsulted') && <td>{item.lastConsultedAt && item.lastConsultedSource
+                  {show('lastConsulted') && <td className="processes-date">{item.lastConsultedAt && item.lastConsultedSource
                     ? shortDate(item.lastConsultedAt) : '—'}</td>}
                   {show('secrecy') && <td><span className={`processes-tag${item.confidentialityLevel > 0 ? ' processes-tag--secret' : ''}`}>
                     {secrecyLabel(item.confidentialityLevel)}</span></td>}
@@ -152,5 +155,6 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
         </aside>
       )}
     </section>
+    </>
   );
 }

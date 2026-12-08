@@ -45,6 +45,21 @@ test('lists the processes with news, secrecy and the display menu', async ({ pag
   await shot(page, 'lista-display');
 });
 
+test('shows the overview with indicators, insight and charts, hidden while searching', async ({ page }) => {
+  await mockApi(page, { ...both, 'GET /processes': { status: 200, body: { processes: items } } });
+  await page.goto('/processes');
+  await expect(page.getByRole('heading', { name: 'Processos cadastrados' })).toBeVisible();
+  await expect(page.locator('.processes-kpi').filter({ hasText: 'Com novidade' })).toContainText('1');
+  await expect(page.locator('.processes-kpi').filter({ hasText: 'Sem situação' })).toContainText('1');
+  await expect(page.locator('.processes-kpi').filter({ hasText: 'Restritos' })).toContainText('1');
+  await expect(page.getByRole('status').filter({ hasText: 'movimentação nova' })).toContainText('1 processo tem movimentação nova');
+  await expect(page.getByRole('heading', { name: 'Situação dos processos' })).toBeVisible();
+  await expect(page.getByRole('img', { name: /Classe não informada 50%/ })).toBeVisible();
+  await shot(page, 'visao-geral');
+  await page.getByRole('searchbox', { name: 'Buscar por número CNJ' }).fill('0000002');
+  await expect(page.locator('.processes-overview')).toHaveCount(0);
+});
+
 test('searches by CNJ number on the server', async ({ page }) => {
   const calls = await mockApi(page, { ...both, 'GET /processes': { status: 200, body: { processes: items } } });
   await page.goto('/processes');
