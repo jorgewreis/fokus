@@ -5,7 +5,7 @@ const cnj = '0000001-59.2026.8.05.0001';
 const version = (number: number, tasks: { title: string; dueInDays: number }[]) =>
   ({ number, publishedAt: '2026-12-01T12:00:00.000Z', tasks: tasks.map((task, index) => ({ ...task, position: index + 1 })) });
 
-test('creates an expedition from an active template, adjusting days only for it', async ({ page }) => {
+test('creates an expedition from an active template after review, adjusting days only for it', async ({ page }) => {
   // The days count from the creation, so the clock is fixed at the moment the panel opens.
   await page.clock.setFixedTime(new Date('2026-12-10T15:00:00.000Z'));
   const calls = await mockApi(page, {
@@ -26,24 +26,72 @@ test('creates an expedition from an active template, adjusting days only for it'
   await page.getByRole('button', { name: 'Nova expedição' }).click();
   const panel = page.getByRole('dialog', { name: 'Nova expedição' });
   await expect(panel.getByLabel('Modelo').locator('option')).toHaveText(['Escolher modelo…', 'Modelo sintético']);
+  await expect(panel.getByText(/Origem do prazo: a contagem começa na criação desta expedição/)).toBeVisible();
+  await expect(panel.locator('input[type="date"]')).toHaveCount(0);
 
   await panel.getByLabel('Número do processo (CNJ)').fill(cnj);
   await panel.getByLabel('Origem').fill('Audiência sintética');
   await panel.getByLabel('Determinação').fill('Determinação sintética');
   await panel.getByLabel('Modelo').selectOption('template');
+  await expect(panel.getByText(/Versão vigente do modelo: 2/)).toBeVisible();
   const tasks = panel.getByRole('list', { name: 'Tarefas do modelo' }).getByRole('listitem');
   await expect(tasks).toHaveCount(2);
-  await expect(tasks.nth(0)).toContainText('Conclusão prevista: 12/12/2026');
+  await expect(tasks.nth(0)).toContainText('Conclusão prevista a partir da criação: 12/12/2026');
   await panel.getByLabel('Dias de Expedir').fill('30');
-  await expect(tasks.nth(1)).toContainText('Conclusão prevista: 09/01/2027');
+  await expect(tasks.nth(1)).toContainText('Conclusão prevista a partir da criação: 09/01/2027');
   await panel.getByLabel('Alocação de Expedir').selectOption('self_claim');
   await expect(panel.getByText('2 tarefas serão criadas.')).toBeVisible();
-  await panel.getByRole('button', { name: 'Criar expedição' }).click();
+  expect(calls.filter((call) => call.key === 'POST /workspaces/space/expeditions/from-template')).toHaveLength(0);
 
+  await panel.getByRole('button', { name: 'Revisar e criar' }).click();
+  await expect(panel.getByRole('heading', { name: 'Conferir expedição' })).toBeFocused();
+  await expect(panel).toContainText('Modelo sintético');
+  await expect(panel.locator('dt', { hasText: 'Versão do modelo' })).toBeVisible();
+  await expect(panel.locator('dt', { hasText: 'Versão do modelo' }).locator('xpath=following-sibling::dd[1]')).toHaveText('2');
+  await expect(panel).toContainText('Criação desta expedição');
+  await expect(panel.getByRole('list', { name: 'Prévia das tarefas' })).toContainText('Auto-alocação (quem executar)');
+  await expect(panel.getByRole('list', { name: 'Prévia das tarefas' })).toContainText('30 dias');
+  expect(calls.filter((call) => call.key === 'POST /workspaces/space/expeditions/from-template')).toHaveLength(0);
+
+  await panel.getByRole('button', { name: 'Confirmar criação' }).click();
   await expect(panel).toHaveCount(0);
   expect(calls.find((call) => call.key === 'POST /workspaces/space/expeditions/from-template')?.body).toEqual({
     processCnj: cnj, origin: 'Audiência sintética', priority: 'medium', determinationTitle: 'Determinação sintética',
     templateId: 'template', templateVersion: 2, dueInDays: [2, 30],
     assigneeSubjects: [null, null], allocationModes: ['rule', 'self_claim'],
   });
+});
+
+test('review allows editing without creating and keeps the template version read-only', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-10T15:00:00.000Z'));
+  const calls = await mockApi(page, {
+    ...signedIn,
+    'GET /auth/authorization': { status: 200, body: { ...authorization, permissions: ['work.read', 'work.create', 'process.read'] } },
+    [`GET /processes/${cnj}`]: { status: 200, body: { className: null, subjects: [], defendantName: 'Réu Sintético', legalPriorities: [] } },
+    'GET /workspaces/space/expedition-templates': { status: 200, body: [
+      { id: 'template', name: 'Modelo sintético', status: 'active', currentVersion: 3, versions: [
+        version(3, [{ title: 'Minutar', dueInDays: 2 }, { title: 'Expedir', dueInDays: 5 }]),
+      ] },
+    ] },
+    'POST /workspaces/space/expeditions/from-template': { status: 201, body: { id: 'expedition' } },
+  });
+  await page.goto('/tasks');
+  await page.getByRole('button', { name: 'Nova', exact: true }).click();
+  await page.getByRole('button', { name: 'Nova expedição' }).click();
+  const panel = page.getByRole('dialog', { name: 'Nova expedição' });
+  await panel.getByLabel('Número do processo (CNJ)').fill(cnj);
+  await panel.getByLabel('Origem').fill('Origem sintética');
+  await panel.getByLabel('Determinação').fill('Determinação sintética');
+  await panel.getByLabel('Modelo').selectOption('template');
+  await panel.getByRole('button', { name: 'Revisar e criar' }).click();
+  await expect(panel.getByRole('heading', { name: 'Conferir expedição' })).toBeFocused();
+  await expect(panel.locator('dt', { hasText: 'Versão do modelo' }).locator('xpath=following-sibling::dd[1]')).toHaveText('3');
+  await panel.getByRole('button', { name: 'Voltar e editar' }).click();
+  await expect(panel.getByLabel('Número do processo (CNJ)')).toBeFocused();
+  await expect(panel.getByLabel('Determinação')).toHaveValue('Determinação sintética');
+  await expect(panel.getByText(/Versão vigente do modelo: 3/)).toBeVisible();
+  expect(calls.filter((call) => call.key === 'POST /workspaces/space/expeditions/from-template')).toHaveLength(0);
+  await panel.getByRole('button', { name: 'Cancelar' }).click();
+  await expect(panel).toHaveCount(0);
+  expect(calls.filter((call) => call.key === 'POST /workspaces/space/expeditions/from-template')).toHaveLength(0);
 });

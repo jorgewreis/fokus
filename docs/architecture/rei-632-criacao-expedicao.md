@@ -1,0 +1,52 @@
+# REI-632 — Refinar criação de expedição a partir de modelo
+
+Evolução do painel de REI-553. Demonstração sintética; sem persistência real adicional nem emissão de documento judicial.
+
+## Referência visual aplicável
+
+Direção aprovada em 07/12/2026 (REI-623 / REI-622). Imagem de referência inspecionada:
+https://www.instagram.com/p/DgIVdmFBzmH/?hl=pt (perfil `ui.iliasmiah000`). Não há mock dedicado ao painel
+“Nova expedição”; a composição segue o painel lateral já adotado no workspace e o padrão de conferência
+de `NewTaskPanel`.
+
+### Critérios observáveis (desktop)
+
+| Aspecto | Critério |
+|---|---|
+| Composição | Painel lateral direito sobre a lista; um formulário, depois uma etapa de conferência no mesmo painel |
+| Proporções | Largura `min(460px, 100%)`, altura total; formulário em coluna única com gap ~10px e padding 18px |
+| Cores | Superfície branca (`--law-surface`), tipografia `#1e1a26` / `#6b6676`, borda `#e6e3ea` / `#c9ced6`, violeta moderado no primário `#3b1f5c` e fundo pálido `#efe9f6` |
+| Tipografia | Google Sans / Arial; título 16px/600; rótulos 12px; corpo 13px |
+| Espaçamento | Cantos 6px; campos altura 32px; ações alinhadas à direita com gap 8px |
+| Estados | Formulário editável → conferência somente leitura → envio; erros com `aria-invalid` e texto vermelho; botão primário desabilitado sem modelo |
+
+### Celular
+
+O painel ocupa a largura disponível (`100%`). Em ~360px a lista de definição da conferência (`dl`) cai para uma coluna, como em `new-task-panel.css`. Não há seletor de data. Ícones não são adicionados ao fluxo.
+
+### Limitações da inspeção
+
+A referência Instagram é desktop de produto clínico; não contracta o layout do painel Vara. A fidelidade aqui é à direção aprovada (base clara, violeta moderado, texto primeiro) e ao painel já presente no piloto, não à grade de três colunas da imagem.
+
+### Comparação renderizada (dados sintéticos)
+
+Evidências em `media/rei-632/` do store do projeto (desktop/mobile × formulário/conferência).
+
+| Critério | Desktop 1280 | Celular 375 |
+|---|---|---|
+| Superfície clara, borda discreta, raio 6px | Observado no painel e no bloco de conferência | Idem; painel em largura total |
+| Violeta só no primário | Botão “Confirmar criação” / “Revisar e criar” | Idem |
+| Origem do prazo e versão do modelo | Visíveis no formulário e na conferência | Visíveis; sem seletor de data |
+| Conferência antes do POST | Etapa “Conferir expedição” com prévia das tarefas | Mesma etapa; `dl` pode empilhar abaixo de ~360px |
+| Diferença vs referência Instagram | Sem grade de 3 colunas, sem cards densos de ranking | Não reproduz dock/sidebar da referência; usa o shell do piloto |
+
+## Comportamento
+
+1. Seleção de modelo ativo e prévia das etapas com dias e alocação.
+2. Exibição da versão vigente; o envio usa `templateVersion` sem alterar o modelo.
+3. Origem do prazo explícita: criação da expedição (05/12/2026), sem seletor fictício.
+4. Etapa “Conferir expedição” antes de `POST …/expeditions/from-template`.
+
+## Evidência automatizada
+
+`apps/law-web/e2e/new-expedition.spec.ts` — revisão antes do POST, versão do modelo, origem do prazo e ausência de `input[type=date]`.
