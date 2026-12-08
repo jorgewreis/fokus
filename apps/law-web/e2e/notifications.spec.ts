@@ -3,7 +3,7 @@ import { mockApi, signedIn } from './support';
 
 const notice = {
   key: 'overdue:late:2026-12-01', type: 'overdue', workItemId: 'late', title: 'Enviar intimação', cnj: '0000001-00.2026.8.05.0001',
-  confidentialityLevel: 1, dueAt: '2026-12-01T15:00:00.000Z', daysUntilDue: -3, read: false, firstSeenAt: '2026-12-08T12:12:00.000Z',
+  confidentialityLevel: 1, dueAt: '2026-12-01T15:00:00.000Z', daysUntilDue: -3, read: false, firstSeenAt: '2026-12-08T12:12:00.000Z', assigneeName: 'Chefia Sintética',
 };
 
 test('counts what is unread and marks it as read', async ({ page }) => {
@@ -16,7 +16,8 @@ test('counts what is unread and marks it as read', async ({ page }) => {
   await page.goto('/tasks');
   await page.getByRole('button', { name: 'Avisos (1)' }).click();
   await expect(page.getByRole('button', { name: 'Prazo vencido: Enviar intimação' })).toBeVisible();
-  await expect(page.getByRole('complementary', { name: 'Detalhe do aviso' })).toContainText('3 dias de atraso');
+  await expect(page.getByRole('complementary', { name: 'Detalhe do aviso' })).toContainText('3 dias de atraso')
+  await expect(page.getByRole('complementary', { name: 'Detalhe do aviso' })).toContainText('Chefia Sintética');
   await page.getByRole('button', { name: 'Marcar como lido' }).click();
   await expect(page.getByRole('button', { name: 'Não lidos · 0' })).toBeVisible();
   await page.getByRole('button', { name: 'Todos · 1' }).click();
@@ -110,6 +111,7 @@ test('groups the notices by day, shows the chosen one in the detail and filters 
   const detail = page.getByRole('complementary', { name: 'Detalhe do aviso' });
   await expect(detail.getByRole('heading', { name: 'Ofício para assinatura' })).toBeVisible();
   await expect(detail).toContainText('Sem prazo');
+  await expect(detail).toContainText('Responsável');
   await page.getByRole('button', { name: 'Exibir' }).click();
   await page.getByRole('button', { name: 'Tipo', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Prazos · 1' })).toBeVisible();

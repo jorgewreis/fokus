@@ -26,6 +26,8 @@ type TaskRow = RowDataPacket & {
 /** Subjects carry any Unicode text up to 255 characters, so the key takes a short ASCII digest of them. */
 const digest = (value: string): string => createHash('sha256').update(value).digest('hex').slice(0, 32);
 
+const personKey = (issuer: string | null, subject: string | null): string => `${issuer ?? ''}\u0000${subject ?? ''}`;
+
 /** The whole instant: any revised deadline makes the notice new, whatever the calendar. */
 const instant = (value: Date | null): string => value ? value.toISOString() : 'none';
 
@@ -79,11 +81,14 @@ export class NotificationService {
       ORDER BY wi.due_at IS NULL, wi.due_at, wi.work_item_id LIMIT 500`,
     [...scope, session.issuer, session.subject, canConfirm ? 1 : 0, ...visibility.values]);
 
-    const notices: Omit<LawNotification, 'read' | 'firstSeenAt'>[] = (await this.signatures.pending(session, role, spaceId)).map((item) => ({
+    const notices: Omit<LawNotification, 'read' | 'firstSeenAt' | 'assigneeName'>[] = (await this.signatures.pending(session, role, spaceId)).map((item) => ({
       key: `signature:${item.id}`, type: 'signature' as const, workItemId: item.workItemId, title: item.title, cnj: item.cnj,
       confidentialityLevel: item.confidentialityLevel, dueAt: item.dueAt,
       daysUntilDue: describeDue(item.dueAt ? new Date(item.dueAt) : null, false, now).daysUntilDue,
     }));
+    const names = await this.names(scope);
+    const signed = await this.assignees(scope, notices.map((notice) => notice.workItemId));
+    const nameOf = new Map<string, string | null>(notices.map((notice) => [notice.key, names.get(signed.get(notice.workItemId) ?? '') ?? null]));
     const shown: TaskRow[] = [];
     for (const row of rows) {
       const mine = row.assigneeIssuer === session.issuer && row.assigneeSubject === session.subject;
@@ -95,6 +100,7 @@ export class NotificationService {
           confidentialityLevel: row.confidentialityLevel as LawNotification['confidentialityLevel'],
           dueAt: row.dueAt?.toISOString() ?? null,
         });
+        nameOf.set(notice.key, names.get(personKey(row.assigneeIssuer, row.assigneeSubject)) ?? null);
       }
     }
     await recordConfidentialAccess(this.pool, session, shown, 'notification.list');
@@ -103,10 +109,34 @@ export class NotificationService {
     [...scope, session.subject, session.issuer]);
     const seen = new Set(reads.map((row) => row.key));
     const firstSeen = await this.firstSeen(scope, session, notices.map((notice) => notice.key), now);
-    const items = notices.map((notice) => ({ ...notice, read: seen.has(notice.key), firstSeenAt: (firstSeen.get(notice.key) ?? now).toISOString() }))
+    const items = notices.map((notice) => ({ ...notice, read: seen.has(notice.key), firstSeenAt: (firstSeen.get(notice.key) ?? now).toISOString(),
+      assigneeName: nameOf.get(notice.key) ?? null }))
       .sort((left, right) => Number(left.read) - Number(right.read)
         || LAW_NOTIFICATION_TYPES.indexOf(left.type) - LAW_NOTIFICATION_TYPES.indexOf(right.type));
     return { items, unread: items.filter((item) => !item.read).length };
+  }
+
+  /** Display names of the people of the unit, by issuer and subject. */
+  private async names(scope: readonly [string, string, string]): Promise<Map<string, string>> {
+    const [people] = await this.pool.execute<Array<RowDataPacket & { issuer: string; subject: string; name: string | null }>>(
+      `SELECT issuer, subject, display_name AS name FROM law_user_unit_assignments WHERE organization_id = ? AND unit_id = ?`,
+      [scope[0], scope[1]]);
+    return new Map(people.filter((person) => person.name).map((person) => [personKey(person.issuer, person.subject), person.name!]));
+  }
+
+  /** The person each task is assigned to, by task, for the notices that do not come with it. */
+  private async assignees(scope: readonly [string, string, string], ids: readonly string[]): Promise<Map<string, string>> {
+    const found = new Map<string, string>();
+    const unique = [...new Set(ids)];
+    for (let from = 0; from < unique.length; from += 500) {
+      const chunk = unique.slice(from, from + 500);
+      const [rows] = await this.pool.query<Array<RowDataPacket & { id: string; issuer: string | null; subject: string | null }>>(
+        `SELECT work_item_id AS id, assignee_issuer AS issuer, assignee_subject AS subject FROM law_work_items
+         WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND work_item_id IN (?) AND assignee_subject IS NOT NULL`,
+        [...scope, chunk]);
+      for (const row of rows) found.set(row.id, personKey(row.issuer, row.subject));
+    }
+    return found;
   }
 
   /** Remembers when each notice first appeared for this user, so the inbox can group them by day. */

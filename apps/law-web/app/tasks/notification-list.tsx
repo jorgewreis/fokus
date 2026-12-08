@@ -188,14 +188,17 @@ export function NotificationList({ spaceId, list, failed, onChanged, onOpenTask 
           <aside className="inbox__detail" aria-label="Detalhe do aviso">
             {selected ? (
               <>
-                <span className={`inbox__chip inbox__chip--${tone[selected.type]}`}>{titles[selected.type]}</span>
+                <div className="inbox__head">
+                  <span className={`inbox__chip inbox__chip--${tone[selected.type]}`}>{titles[selected.type]}</span>
+                  <time className="inbox__when" dateTime={selected.firstSeenAt}>{dayLabel(selected.firstSeenAt, now)}, {clock.format(new Date(selected.firstSeenAt))}</time>
+                </div>
                 <h2>{selected.title}</h2>
                 <p className="task-muted">{selected.cnj}</p>
                 <dl>
-                  <dt>Prazo</dt><dd>{selected.dueAt ? `${day.format(new Date(selected.dueAt))}${deadlineNote(selected)}` : 'Sem prazo'}</dd>
-                  <dt>Apareceu em</dt><dd>{day.format(new Date(selected.firstSeenAt))} às {clock.format(new Date(selected.firstSeenAt))}</dd>
-                  <dt>Situação</dt><dd>{selected.read ? 'Lido' : 'Não lido'}</dd>
-                  {selected.confidentialityLevel > 0 && <><dt>Sigilo</dt><dd><ConfidentialityBadge level={selected.confidentialityLevel} /></dd></>}
+                  <div><dt>Prazo</dt><dd>{selected.dueAt ? `${day.format(new Date(selected.dueAt))}${deadlineNote(selected)}` : 'Sem prazo'}</dd></div>
+                  <div><dt>Responsável</dt><dd>{selected.assigneeName ?? 'Sem responsável'}</dd></div>
+                  <div><dt>Situação</dt><dd>{selected.read ? 'Lido' : 'Não lido'}</dd></div>
+                  {selected.confidentialityLevel > 0 && <div><dt>Sigilo</dt><dd><ConfidentialityBadge level={selected.confidentialityLevel} /></dd></div>}
                 </dl>
                 <div className="inbox__actions">
                   {onOpenTask && <button type="button" className="inbox__primary" onClick={() => onOpenTask(selected)}>Abrir tarefa</button>}

@@ -394,9 +394,11 @@ a.app-navigation__link.is-active { color: #fff; background: var(--law-primary); 
 .inbox__chip { display: inline-block; padding: 2px 6px; border-radius: 4px; font-size: 11px; font-weight: 600; }
 .inbox__detail h2 { margin: 12px 0 4px; font-size: 17px; }
 .inbox__detail p { margin: 0; }
-.inbox__detail dl { display: grid; gap: 2px; margin: 8px 0 0; }
-.inbox__detail dt { margin-top: 12px; font-size: 12px; color: #6B6676; }
-.inbox__detail dd { margin: 0; }
+.inbox__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.inbox__when { font-size: 12px; color: #6B6676; }
+.inbox__detail dl { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 12px; margin: 20px 0 0; padding-top: 16px; border-top: 1px solid #EFEDF2; }
+.inbox__detail dt { font-size: 12px; color: #6B6676; }
+.inbox__detail dd { margin: 2px 0 0; }
 .inbox__actions { display: flex; gap: 8px; margin-top: 20px; flex-wrap: wrap; }
 .inbox__primary { padding: 7px 14px; border: 0; border-radius: 6px; background: #3B1F5C; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
 .inbox .tool-menu > button { height: 28px; font-size: 13px; }
