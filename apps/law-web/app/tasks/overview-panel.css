@@ -1,6 +1,10 @@
 /* Painel da Gestão de Expedições, no padrão aprovado para o Law (08/12/2026): cards brancos com borda 1px,
    raio 6px, números em Bebas Neue, animação de entrada e atualização, prefers-reduced-motion respeitado. */
 
+/* Com o painel, a moldura branca da lista sai: abas, painel e filtros ficam sobre o fundo da página. */
+.tasks-panel:has(> .ov-panel) { background: transparent; border-color: transparent; }
+.tasks-panel:has(> .ov-panel) > .tasks-views { padding-left: 0; padding-right: 0; }
+
 .ov-panel { display: grid; gap: 12px; margin: 12px 0; }
 
 .ov-card {
