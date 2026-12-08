@@ -95,16 +95,23 @@ export function SignatureList({ spaceId, items, failed, canSign, canConfigure, o
       {items && items.length > 0 && (
         <div className="signature-scroll">
           <table className="signature-table">
-            <thead><tr><th scope="col">Tarefa</th><th scope="col">Processo</th><th scope="col">Sistema</th>
-              <th scope="col">Pedido</th><th scope="col">Prazo</th><th scope="col"><span className="visually-hidden">Ação</span></th></tr></thead>
+            <thead><tr><th scope="col">Assinatura</th><th scope="col">Prazo</th><th scope="col">Situação</th>
+              <th scope="col"><span className="visually-hidden">Ação</span></th></tr></thead>
             <tbody>
               {items.map((item) => (
                 <tr key={item.id}>
-                  <th scope="row">{item.title}{item.expeditionTitle && <span className="task-muted"> · {item.expeditionTitle}</span>}</th>
-                  <td className="task-cnj">{item.cnj}{item.confidentialityLevel > 0 && <ConfidentialityBadge level={item.confidentialityLevel} compact />}</td>
-                  <td>{item.systemName}</td>
-                  <td>{day.format(new Date(item.requestedAt))}{item.requestedBy ? ` · ${item.requestedBy}` : ''}</td>
+                  <th scope="row">
+                    <span className="signature-item__title">{item.title}</span>
+                    {item.expeditionTitle && <span className="task-muted"> · {item.expeditionTitle}</span>}
+                    <span className="signature-item__meta task-cnj">
+                      {item.cnj}{item.confidentialityLevel > 0 && <ConfidentialityBadge level={item.confidentialityLevel} compact />}
+                    </span>
+                    <span className="signature-item__meta task-muted">
+                      {item.systemName} · pedido em {day.format(new Date(item.requestedAt))}{item.requestedBy ? ` por ${item.requestedBy}` : ''}
+                    </span>
+                  </th>
                   <td>{item.dueAt ? day.format(new Date(item.dueAt)) : 'Sem prazo'}</td>
+                  <td><span className="task-muted">Aguardando assinatura</span></td>
                   <td>
                     {canSign && (
                       <Button appearance="primary" isDisabled={Boolean(signing)} aria-label={`Dar baixa em ${item.title}`}

@@ -198,3 +198,5 @@
 .expedition-progress { display: grid; gap: 4px; min-width: 120px; font-size: 12px; }
 .expedition-progress__bar { height: 6px; border-radius: 4px; background: #EEEBF3; overflow: hidden; }
 .expedition-progress__bar i { display: block; height: 100%; background: #B7BE7E; }
+.signature-item__title { font-weight: 600; }
+.signature-item__meta { display: block; margin-top: 2px; font-size: 12px; }
