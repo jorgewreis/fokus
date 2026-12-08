@@ -407,6 +407,11 @@ a.app-navigation__link.is-active { color: #fff; background: var(--law-primary); 
 .consult__head { display: flex; align-items: center; gap: 8px; padding: 14px 16px 8px; }
 .consult__head h3 { flex: 1; margin: 0; font-size: 15px; font-weight: 600; }
 .consult__news { padding: 2px 6px; border-radius: 4px; background: #DDE2BC; color: #4F5520; font-size: 11px; font-weight: 600; }
+.consult__busy { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: #4F5520; }
+.consult__busy i { width: 8px; height: 8px; border-radius: 50%; background: #7A8430; animation: consult-pulse 1.2s ease-in-out infinite; }
+@keyframes consult-pulse { 0%, 100% { opacity: .25; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .consult__busy i { animation: none; } }
+.consult__button:disabled { opacity: .6; cursor: progress; }
 .consult__button { height: 28px; padding: 0 10px; border: 1px solid #E6E3EA; border-radius: 6px; background: #fff; color: #1E1A26; font: inherit; font-size: 13px; cursor: pointer; }
 .consult .task-menu > summary { display: inline-flex; align-items: center; justify-content: center; min-width: 32px; height: 28px; padding: 0 8px; border: 1px solid #E6E3EA; border-radius: 6px; background: #fff; color: #1E1A26; cursor: pointer; list-style: none; }
 .consult .task-menu > summary::-webkit-details-marker { display: none; }
