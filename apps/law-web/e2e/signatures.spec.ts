@@ -51,6 +51,7 @@ test('saves the default signer and system of the stage', async ({ page }) => {
 test('asks for a signature with the defaults already filled in', async ({ page }) => {
   const calls = await mockApi(page, { ...replies, 'PATCH /workspaces/space/work-items/draft/stage': { status: 204 } });
   await page.goto('/tasks');
+  await page.getByRole('button', { name: 'Ações de Minutar ofício' }).click();
   await page.getByRole('button', { name: 'Detalhes de Minutar ofício' }).click();
   const panel = page.getByRole('dialog');
   await panel.getByRole('button', { name: 'Pedir assinatura' }).click();

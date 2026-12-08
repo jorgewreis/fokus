@@ -17,8 +17,8 @@ const column = (page: Page, name: RegExp) => page.getByRole('region', { name });
 test('shows the tasks by stage with the same filters and asks for more of them', async ({ page }) => {
   const calls = await mockApi(page, replies);
   await openBoard(page);
-  await expect(column(page, /^Aberta: 1 tarefa/).getByRole('button', { name: 'Preparar mandado' })).toBeVisible();
-  await expect(column(page, /^Encerrada: 1 tarefa/).getByRole('button', { name: 'Certidão pronta' })).toBeVisible();
+  await expect(column(page, /^Aberta: 1 tarefa/).getByRole('button', { name: 'Preparar mandado', exact: true })).toBeVisible();
+  await expect(column(page, /^Encerrada: 1 tarefa/).getByRole('button', { name: 'Certidão pronta', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Minhas' }).click();
   await expect.poll(() => calls.some((call) => call.query.includes('mine=true') && call.query.includes('pageSize=100'))).toBe(true);
 });
@@ -45,13 +45,13 @@ test('moves a task by dragging and opens the same panel of the list', async ({ p
   await expect(page.getByText('“Preparar mandado” movida para Encerrada.')).toBeVisible();
   expect(calls.filter((call) => call.key === 'PATCH /workspaces/space/work-items/waiting/stage')).toHaveLength(1);
 
-  await page.getByRole('button', { name: 'Preparar mandado' }).click();
+  await page.getByRole('button', { name: 'Preparar mandado', exact: true }).click();
   await expect(page.getByRole('dialog').getByRole('heading', { name: 'Detalhes da tarefa' })).toBeVisible();
 });
 
 test('keeps the cards in sight when the stage catalog cannot be read', async ({ page }) => {
   await mockApi(page, { ...replies, 'GET /workspaces/space/task-catalog': { status: 503, body: { error: 'unavailable' } } });
   await openBoard(page);
-  await expect(column(page, /^Aberta: 1 tarefa/).getByRole('button', { name: 'Preparar mandado' })).toBeVisible();
-  await expect(column(page, /^Encerrada: 1 tarefa/).getByRole('button', { name: 'Certidão pronta' })).toBeVisible();
+  await expect(column(page, /^Aberta: 1 tarefa/).getByRole('button', { name: 'Preparar mandado', exact: true })).toBeVisible();
+  await expect(column(page, /^Encerrada: 1 tarefa/).getByRole('button', { name: 'Certidão pronta', exact: true })).toBeVisible();
 });

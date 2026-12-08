@@ -166,3 +166,13 @@
 .task-menu > ul button { width: 100%; padding: 6px 8px; border: 0; border-radius: 4px; background: transparent; color: var(--law-ink); font: inherit; font-size: 12.5px; text-align: left; cursor: pointer; }
 .task-menu > ul button:hover:not(:disabled), .task-menu > ul button:focus-visible { background: var(--task-soft); }
 .task-menu > ul button:disabled { color: var(--law-ink-soft); cursor: default; }
+
+/* Lista, opção 3 (REI-631): ícone de status na tarefa e um menu "⋯" por linha e por expedição. */
+.task-status { display: inline-block; width: 16px; margin-right: 6px; color: var(--task-accent); font-size: 12.5px; text-align: center; }
+.task-menu--row, .task-menu--group { display: inline-block; margin-left: 6px; vertical-align: middle; }
+.task-menu--row > ul, .task-menu--group > ul { right: auto; left: 0; }
+.task-table td .task-menu > ul { z-index: 6; }
+.task-table .task-menu { display: inline-block; margin-left: 6px; vertical-align: middle; }
+.task-table .task-menu > summary { display: inline; }
+.task-menu > ul li { list-style: none; }
+.task-menu > ul li::marker { content: ''; }

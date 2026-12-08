@@ -39,7 +39,7 @@ function Card({ row, canMove, busy, onMove, onOpen }: {
         <button type="button" className="task-card__title" onClick={onOpen}>{row.title}</button>
         {canMove && row.nextStages.length > 0 && (
           <details className="task-menu">
-            <summary aria-label={`Ações de ${row.title}`}>⋯</summary>
+            <summary role="button" aria-label={`Ações de ${row.title}`}>⋯</summary>
             <ul>
               <li><button type="button" onClick={onOpen}>Abrir tarefa</button></li>
               {row.nextStages.map((stage) => (

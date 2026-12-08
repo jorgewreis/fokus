@@ -29,6 +29,7 @@ test('shows the criteria behind the position of a task', async ({ page }) => {
   await mockApi(page, signedIn);
   await page.goto('/tasks');
 
+  await page.getByRole('button', { name: 'Ações de Enviar intimação' }).click();
   const why = page.getByRole('button', { name: 'Critérios da posição de Enviar intimação' });
   await expect(why).toHaveAttribute('aria-expanded', 'false');
   await why.focus();
