@@ -54,3 +54,17 @@ test('audits any of the workspaces of the unit', async ({ page }) => {
   await expect(page.getByRole('button', { name: /^Determinação auditada/ })).toHaveCount(0);
   expect(calls.some((call) => call.key === 'GET /workspaces/second/audit/records')).toBe(true);
 });
+
+test('summarises the records with indicators and an insight', async ({ page }) => {
+  await mockApi(page, {
+    ...signedIn,
+    'GET /auth/authorization': { status: 200, body: { ...authorization, permissions: ['work.read', 'audit.read'] } },
+    'GET /workspaces/space/audit/records': { status: 200, body: [record, { ...record, id: 'loose', kind: 'task', title: 'Avulsa', migratedTemplate: null }] },
+  });
+  await page.goto('/audit');
+  const summary = page.getByRole('region', { name: 'Resumo da auditoria' });
+  await expect(summary).toContainText('Registros2registros');
+  await expect(summary).toContainText('50% dos registros');
+  await expect(summary).toContainText('1 registro foi migrado');
+  await expect(page.getByRole('heading', { name: 'Registros', exact: true })).toBeVisible();
+});

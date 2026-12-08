@@ -13,6 +13,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { lawGet } from '../../lib/law-api';
 import { useLawSession } from '../session-context';
 import { personName, plural } from '../tasks/format';
+import { Count, percent, stagger } from '../analytics/charts';
 
 const modeNames: Record<LawAllocationTrailMode, string> = {
   manual: 'Atribuição manual',
@@ -29,7 +30,7 @@ export function AuditWorkspace() {
   const { authorization } = useLawSession();
   const allowed = Boolean(authorization?.moduleEnabled && authorization.permissions.includes('audit.read'));
   return (
-    <PageShell className="tasks">
+    <PageShell className="tasks audit">
       <header className="tasks-heading">
         <h1>Auditoria</h1>
         <p>Versão de origem das expedições e trilha de alocação das tarefas.</p>
@@ -104,9 +105,12 @@ function Audit() {
           maxLength={100} value={text} onChange={(event) => setText(event.target.value)} />
         <Button type="submit">Buscar</Button>
       </form>
+      {records?.value && records.value.length > 0 && <Summary records={records.value} searching={query !== ''} />}
       {!records ? <p className="audit-note" role="status">Carregando registros…</p> : records.value?.length === 0 ? (
         <EmptyState title="Nenhum registro"><p>Nenhuma expedição ou tarefa visível corresponde à busca.</p></EmptyState>
       ) : (
+        <section className="audit-list">
+        <header className="audit-list__head"><h2>Registros</h2><p>{plural(records.value?.length ?? 0, 'registro', 'registros')}{query ? ` para “${query}”` : ', do mais recente ao mais antigo'}</p></header>
         <ul className="audit-records" aria-label="Registros encontrados">
           {records.value?.map((record) => (
             <li key={record.id}>
@@ -117,11 +121,51 @@ function Audit() {
             </li>
           ))}
         </ul>
+        </section>
       )}
       {selected && !detail && <p className="audit-note" role="status">Carregando o registro…</p>}
       {detail?.failed && <p className="tasks-alert" role="alert">Não foi possível abrir o registro.</p>}
       {detail?.value && <Detail record={detail.value} />}
     </div>
+  );
+}
+
+function Summary({ records, searching }: { records: LawAuditRecord[]; searching: boolean }) {
+  const total = records.length;
+  const expeditions = records.filter((record) => record.kind === 'expedition').length;
+  const loose = total - expeditions;
+  const migrated = records.filter((record) => record.migratedTemplate).length;
+  const cards = [
+    { title: 'Registros', value: total, unit: total === 1 ? 'registro' : 'registros', hint: searching ? 'que correspondem à busca' : 'visíveis para o seu perfil' },
+    { title: 'Expedições', value: expeditions, unit: expeditions === 1 ? 'expedição' : 'expedições', hint: `${percent(expeditions, total)}% dos registros` },
+    { title: 'Tarefas avulsas', value: loose, unit: loose === 1 ? 'tarefa' : 'tarefas', hint: `${percent(loose, total)}% dos registros` },
+    { title: 'Modelos migrados', value: migrated, unit: migrated === 1 ? 'registro' : 'registros', hint: 'seguem hoje outra versão do modelo' },
+  ];
+  return (
+    <section className="audit-summary" aria-label="Resumo da auditoria">
+      <div className="audit-summary__kpis">
+        {cards.map((card, index) => (
+          <article key={card.title} className="audit-kpi" style={stagger(index)}>
+            <h2>{card.title}</h2>
+            <p className="audit-kpi__num"><Count value={card.value} /><span className="audit-kpi__unit">{card.unit}</span></p>
+            <p className="audit-kpi__hint">{card.hint}</p>
+          </article>
+        ))}
+      </div>
+      <div className="audit-summary__split" style={stagger(4)}>
+        <ul className="audit-legend" aria-label="Composição dos registros">
+          <li><i style={{ background: '#3B1F5C' }} />Expedições {expeditions}</li>
+          <li><i style={{ background: '#B7BE7E' }} />Tarefas avulsas {loose}</li>
+        </ul>
+        <div className="audit-meter" role="img" aria-label={`${percent(expeditions, total)}% expedições e ${percent(loose, total)}% tarefas avulsas`}>
+          <span style={{ width: `${percent(expeditions, total)}%`, background: '#3B1F5C' }} />
+          <span style={{ width: `${percent(loose, total)}%`, background: '#B7BE7E' }} />
+        </div>
+      </div>
+      <p className="analytics__insight" style={stagger(5)}>
+        {migrated > 0 ? `${plural(migrated, 'registro foi', 'registros foram')} migrado${migrated === 1 ? '' : 's'} para outra versão do modelo depois da criação. Abra o registro para ver a versão de origem.` : 'Nenhum registro foi migrado de modelo. A versão de origem de cada expedição permanece a original.'}
+      </p>
+    </section>
   );
 }
 
