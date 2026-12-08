@@ -55,11 +55,10 @@ test('edição de regra por pessoa exige nova seleção dentre candidatas', asyn
     'PUT /workspaces/space/allocation-rules/rule-1': { status: 200, body: rule },
   });
   await page.goto('/rules');
-  await page.getByRole('button', { name: /^Editar regra/ }).click();
   const form = page.getByRole('form', { name: 'Editar regra' });
   await expect(form.getByRole('combobox', { name: 'Pessoa', exact: true })).toHaveValue('');
   await expect(form.getByRole('combobox', { name: 'Pessoa', exact: true }).locator('option')).toHaveText(['Escolher…', 'Pessoa elegível']);
-  await form.getByRole('button', { name: 'Salvar alteração' }).click();
+  await expect(form.getByRole('button', { name: 'Salvar alteração' })).toBeDisabled();
   expect(calls.some((call) => call.key === 'PUT /workspaces/space/allocation-rules/rule-1')).toBe(false);
   await form.getByRole('combobox', { name: 'Pessoa', exact: true }).selectOption('eligible');
   await form.getByRole('button', { name: 'Salvar alteração' }).click();
