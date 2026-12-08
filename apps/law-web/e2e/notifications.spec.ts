@@ -3,7 +3,7 @@ import { mockApi, signedIn } from './support';
 
 const notice = {
   key: 'overdue:late:2026-12-01', type: 'overdue', workItemId: 'late', title: 'Enviar intimação', cnj: '0000001-00.2026.8.05.0001',
-  confidentialityLevel: 1, dueAt: '2026-12-01T15:00:00.000Z', daysUntilDue: -3, read: false,
+  confidentialityLevel: 1, dueAt: '2026-12-01T15:00:00.000Z', daysUntilDue: -3, read: false, firstSeenAt: '2026-12-08T12:12:00.000Z',
 };
 
 test('counts what is unread and marks it as read', async ({ page }) => {
@@ -15,9 +15,11 @@ test('counts what is unread and marks it as read', async ({ page }) => {
   });
   await page.goto('/tasks');
   await page.getByRole('button', { name: 'Avisos (1)' }).click();
-  await expect(page.getByText('Prazo vencido')).toBeVisible();
-  await page.getByRole('button', { name: 'Ações: Prazo vencido, Enviar intimação' }).click();
-  await page.getByRole('button', { name: 'Marcar como lido: Prazo vencido, Enviar intimação' }).click();
+  await expect(page.getByRole('button', { name: 'Prazo vencido: Enviar intimação' })).toBeVisible();
+  await expect(page.getByRole('complementary', { name: 'Detalhe do aviso' })).toContainText('3 dias de atraso');
+  await page.getByRole('button', { name: 'Marcar como lido' }).click();
+  await expect(page.getByRole('button', { name: 'Não lidos · 0' })).toBeVisible();
+  await page.getByRole('button', { name: 'Todos · 1' }).click();
   await expect(page.getByText('· lido')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Avisos', exact: true })).toBeVisible();
   expect(calls.find((call) => call.key === 'POST /workspaces/space/notifications/read'))
@@ -50,7 +52,7 @@ test('drops the notices once access to them is refused', async ({ page }) => {
   });
   await page.goto('/tasks');
   await page.getByRole('button', { name: 'Avisos (1)' }).click();
-  await expect(page.getByText('Enviar intimação')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Prazo vencido: Enviar intimação' })).toBeVisible();
   await page.getByRole('button', { name: 'Ações dos avisos' }).click();
   await page.getByRole('button', { name: 'Marcar todos como lidos' }).click();
   await expect(page.getByText('Não foi possível carregar os avisos.')).toBeVisible();
@@ -67,6 +69,8 @@ test('previews the external texts without any way to send them', async ({ page }
   });
   await page.goto('/tasks');
   await page.getByRole('button', { name: 'Avisos', exact: true }).click();
+  await page.getByRole('button', { name: 'Ações dos avisos' }).click();
+  await page.getByRole('button', { name: 'Prévia das mensagens externas' }).click();
   await page.getByRole('button', { name: 'Ver prévia' }).click();
   await expect(page.getByText('Réu: Pessoa Fictícia')).toBeVisible();
   await expect(page.getByRole('button', { name: /Enviar/ })).toHaveCount(0);
@@ -81,10 +85,37 @@ test('drops the preview once it is refused', async ({ page }) => {
   });
   await page.goto('/tasks');
   await page.getByRole('button', { name: 'Avisos', exact: true }).click();
+  await page.getByRole('button', { name: 'Ações dos avisos' }).click();
+  await page.getByRole('button', { name: 'Prévia das mensagens externas' }).click();
   await page.getByRole('button', { name: 'Ver prévia' }).click();
   await expect(page.getByText('Réu: Pessoa Fictícia')).toBeVisible();
   refused = true;
   await page.getByRole('button', { name: 'Ver prévia' }).click();
   await expect(page.getByText('Não foi possível montar a prévia.')).toBeVisible();
   await expect(page.getByText('Réu: Pessoa Fictícia')).toHaveCount(0);
+});
+
+test('groups the notices by day, shows the chosen one in the detail and filters by type', async ({ page }) => {
+  const today = new Date().toISOString();
+  const earlier = new Date(Date.now() - 3 * 86_400_000).toISOString();
+  const items = [
+    { ...notice, firstSeenAt: today },
+    { ...notice, key: 'signature:s1', type: 'signature', workItemId: 's1', title: 'Ofício para assinatura', dueAt: null, daysUntilDue: null, firstSeenAt: earlier },
+  ];
+  await mockApi(page, { ...signedIn, 'GET /workspaces/space/notifications': { status: 200, body: { items, unread: 2 } } });
+  await page.goto('/tasks');
+  await page.getByRole('button', { name: 'Avisos (2)' }).click();
+  await expect(page.getByRole('heading', { name: 'Hoje · 1' })).toBeVisible();
+  await page.getByRole('button', { name: 'Aguarda a sua assinatura: Ofício para assinatura' }).click();
+  const detail = page.getByRole('complementary', { name: 'Detalhe do aviso' });
+  await expect(detail.getByRole('heading', { name: 'Ofício para assinatura' })).toBeVisible();
+  await expect(detail).toContainText('Sem prazo');
+  await page.getByRole('button', { name: 'Exibir' }).click();
+  await page.getByRole('button', { name: 'Tipo', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Prazos · 1' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Assinaturas · 1' })).toBeVisible();
+  await page.getByRole('button', { name: 'Filtros' }).click();
+  await page.getByRole('group', { name: 'Filtros' }).getByRole('button', { name: 'Assinaturas' }).click();
+  await expect(page.getByRole('heading', { name: 'Assinaturas · 1' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Prazo vencido: Enviar intimação' })).toBeVisible();
 });

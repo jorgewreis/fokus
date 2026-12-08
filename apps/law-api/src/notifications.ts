@@ -79,7 +79,7 @@ export class NotificationService {
       ORDER BY wi.due_at IS NULL, wi.due_at, wi.work_item_id LIMIT 500`,
     [...scope, session.issuer, session.subject, canConfirm ? 1 : 0, ...visibility.values]);
 
-    const notices: Omit<LawNotification, 'read'>[] = (await this.signatures.pending(session, role, spaceId)).map((item) => ({
+    const notices: Omit<LawNotification, 'read' | 'firstSeenAt'>[] = (await this.signatures.pending(session, role, spaceId)).map((item) => ({
       key: `signature:${item.id}`, type: 'signature' as const, workItemId: item.workItemId, title: item.title, cnj: item.cnj,
       confidentialityLevel: item.confidentialityLevel, dueAt: item.dueAt,
       daysUntilDue: describeDue(item.dueAt ? new Date(item.dueAt) : null, false, now).daysUntilDue,
@@ -102,10 +102,25 @@ export class NotificationService {
       FROM law_notification_reads WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND subject = ? AND issuer = ?`,
     [...scope, session.subject, session.issuer]);
     const seen = new Set(reads.map((row) => row.key));
-    const items = notices.map((notice) => ({ ...notice, read: seen.has(notice.key) }))
+    const firstSeen = await this.firstSeen(scope, session, notices.map((notice) => notice.key), now);
+    const items = notices.map((notice) => ({ ...notice, read: seen.has(notice.key), firstSeenAt: (firstSeen.get(notice.key) ?? now).toISOString() }))
       .sort((left, right) => Number(left.read) - Number(right.read)
         || LAW_NOTIFICATION_TYPES.indexOf(left.type) - LAW_NOTIFICATION_TYPES.indexOf(right.type));
     return { items, unread: items.filter((item) => !item.read).length };
+  }
+
+  /** Remembers when each notice first appeared for this user, so the inbox can group them by day. */
+  private async firstSeen(scope: readonly [string, string, string], session: LawSession, keys: readonly string[],
+    now: Date): Promise<Map<string, Date>> {
+    for (let from = 0; from < keys.length; from += 500) {
+      const rows = keys.slice(from, from + 500).map((key) => [...scope, session.issuer, session.subject, key, now]);
+      await this.pool.query(`INSERT IGNORE INTO law_notification_first_seen
+        (organization_id, unit_id, space_id, issuer, subject, notification_key, first_seen_at) VALUES ?`, [rows]);
+    }
+    const [stored] = await this.pool.execute<Array<RowDataPacket & { key: string; at: Date }>>(`SELECT notification_key AS \`key\`, first_seen_at AS at
+      FROM law_notification_first_seen WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND subject = ? AND issuer = ?`,
+    [...scope, session.subject, session.issuer]);
+    return new Map(stored.map((row) => [row.key, row.at]));
   }
 
   /** Only notices the user has right now can be marked, so the table never takes arbitrary text. */

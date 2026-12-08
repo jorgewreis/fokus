@@ -1058,6 +1058,11 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     const mine = await notifications.list(server, 'server', spaceId, false);
     expect(mine.items.map((item) => item.type)).toContain('assignment');
     expect(mine.items.every((item) => !item.read)).toBe(true);
+    // The first appearance of a notice is kept, so a later reading does not move it.
+    expect(mine.items.every((item) => !Number.isNaN(Date.parse(item.firstSeenAt)))).toBe(true);
+    const again = await notifications.list(server, 'server', spaceId, false, new Date(Date.now() + 86_400_000));
+    expect(again.items.map((item) => [item.key, item.firstSeenAt]).sort())
+      .toEqual(mine.items.map((item) => [item.key, item.firstSeenAt]).sort());
     const messages = new MessagePreviewService(pool);
     const preview = await messages.preview(judge, 'judge', spaceId, false);
     expect(preview.sendingEnabled).toBe(false);
