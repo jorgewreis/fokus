@@ -151,3 +151,18 @@
 .compliance-status-not_complied, .compliance-status-returned { color: var(--task-overdue); }
 .compliance-form { display: grid; gap: 6px; margin-top: 8px; font-size: 12px; }
 .compliance-timeline { display: grid; gap: 6px; margin: 8px 0 0; padding-left: 18px; font-size: 12px; }
+
+/* Quadro, opção 3 (REI-631): cartão compacto, status por ícone e ações num menu por cartão. */
+.task-card { gap: 3px; padding: 7px 8px; font-size: 12.5px; }
+.task-card__head { display: flex; align-items: center; gap: 6px; width: 100%; min-width: 0; }
+.task-card__status { color: var(--task-accent); font-size: 13px; line-height: 1; }
+.task-card__head .task-card__title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; }
+.task-card__meta { font-size: 11.5px; }
+.task-menu { position: relative; }
+.task-menu > summary { list-style: none; cursor: pointer; padding: 0 6px; border-radius: 4px; color: var(--law-ink-soft); font-size: 14px; line-height: 20px; }
+.task-menu > summary::-webkit-details-marker { display: none; }
+.task-menu > summary:focus-visible { outline: 2px solid var(--task-accent); outline-offset: 1px; }
+.task-menu > ul { position: absolute; right: 0; z-index: 5; min-width: 180px; margin: 4px 0 0; padding: 4px; list-style: none; border: 1px solid var(--task-line); border-radius: 6px; background: var(--law-surface); box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12); }
+.task-menu > ul button { width: 100%; padding: 6px 8px; border: 0; border-radius: 4px; background: transparent; color: var(--law-ink); font: inherit; font-size: 12.5px; text-align: left; cursor: pointer; }
+.task-menu > ul button:hover:not(:disabled), .task-menu > ul button:focus-visible { background: var(--task-soft); }
+.task-menu > ul button:disabled { color: var(--law-ink-soft); cursor: default; }

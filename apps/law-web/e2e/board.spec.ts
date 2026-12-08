@@ -28,7 +28,8 @@ test('moves a task by keyboard and reports a move the server refuses', async ({ 
     ...replies, 'PATCH /workspaces/space/work-items/waiting/stage': { status: 409, body: { error: 'invalid_stage_transition' } },
   });
   await openBoard(page);
-  await page.getByLabel('Mover Preparar mandado para').selectOption('done');
+  await page.getByLabel('Ações de Preparar mandado').click();
+  await page.getByRole('button', { name: /^Mover para Encerrada$/ }).click();
   await expect(page.getByText('“Preparar mandado” não foi movida: a etapa não permite essa mudança.')).toBeVisible();
   expect(calls.find((call) => call.key === 'PATCH /workspaces/space/work-items/waiting/stage')?.body).toEqual({ stage: 'done' });
 });
