@@ -829,6 +829,19 @@ export interface LawAnalyticsLayout {
 export declare const LAW_ANALYTICS_DEFAULT_LAYOUT: LawAnalyticsLayout;
 export declare function isLawAnalyticsLayout(value: unknown): value is LawAnalyticsLayout;
 export declare const analyticsReportQuerySchema: Readonly<Record<string, unknown>>;
+
+/** Um dia do retrato da Central. Dias sem gravação (falha do job) vêm com `unit` e `person` nulos. */
+export interface LawCentralHistoryDay {
+  day: string;
+  unit: { overdue: number; dueToday: number; pendingConfirmation: number } | null;
+  person: { open: number; overdue: number; dueToday: number; pendingConfirmation: number } | null;
+}
+export interface LawCentralHistory {
+  spaceId: string;
+  from: string;
+  to: string;
+  days: LawCentralHistoryDay[];
+}
 export declare const analyticsLayoutSchema: Readonly<Record<string, unknown>>;
 export interface LawAnalyticsCounts { total: number; open: number; overdue: number; dueSoon: number }
 export interface LawAnalyticsGroup {
