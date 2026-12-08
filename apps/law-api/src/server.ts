@@ -22,6 +22,7 @@ import { CourtConsultationService, registerCourtConsultationRoutes } from './cou
 import { courtSourcesFromEnv } from './court-sources.js';
 import { registerAuditTrailRoutes } from './audit-trail.js';
 import { registerAnalyticsRoutes } from './analytics.js';
+import { CentralSnapshotService, msUntilBahiaTime } from './central-snapshots.js';
 import { registerAllocationRuleRoutes } from './allocation-rules.js';
 import { registerSpaceConfigurationRoutes } from './space-configuration.js';
 import { lawFastifyOptions, registerErrorBoundary } from './observability.js';
@@ -115,6 +116,16 @@ if (tpuUrl) {
 }
 registerAuditTrailRoutes(app, database);
 registerAnalyticsRoutes(app, database);
+// Retrato diário da Central: uma gravação por dia, às 00:05 de Salvador. Repetir no mesmo dia não duplica (ON DUPLICATE KEY).
+const centralSnapshots = new CentralSnapshotService(database);
+const scheduleCentralSnapshot = (): void => {
+  setTimeout(() => {
+    centralSnapshots.runDaily(new Date())
+      .catch((error) => app.log.error(error))
+      .finally(scheduleCentralSnapshot);
+  }, msUntilBahiaTime(new Date(), 0, 5));
+};
+scheduleCentralSnapshot();
 
 const unitProjectionSecret = process.env.LAW_UNIT_PROJECTION_SECRET;
 if (unitProjectionSecret) {
