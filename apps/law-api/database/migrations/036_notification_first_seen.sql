@@ -1,5 +1,5 @@
 -- Central de avisos: quando cada aviso apareceu pela primeira vez para o usuário. Os avisos continuam derivados do estado
--- do trabalho; só esta data e a leitura (020) são gravadas. Aditiva; reversível com DROP TABLE, que só apaga as datas.
+-- do trabalho, e só esta data e a leitura (020) são gravadas. Aditiva e reversível com DROP TABLE, que só apaga as datas.
 CREATE TABLE IF NOT EXISTS law_notification_first_seen (
   organization_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   unit_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
