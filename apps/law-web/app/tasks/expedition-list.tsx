@@ -17,6 +17,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { LawApiError, lawGet } from '../../lib/law-api';
 import { plural, priorityLabels, shortDay } from './format';
 import { ExpeditionPanel } from './item-panel';
+import { ToolMenu } from './tool-menu';
 
 const features = tableFeatures({ columnVisibilityFeature });
 const helper = createColumnHelper<typeof features, LawExpeditionListRow>();
@@ -137,7 +138,6 @@ export function ExpeditionList({ spaceId, stages, density, canChange, canCancel,
   const [filters, setFilters] = useState<Filters>(empty);
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
-  const [choosing, setChoosing] = useState(false);
   const [visibility, setVisibility] = useState<Visibility>(readVisibility);
   const [opened, setOpened] = useState('');
   const { list, error, pending, reload } = useExpeditions(`/workspaces/${encodeURIComponent(spaceId)}/expedition-list?${queryOf(filters, page)}`);
@@ -176,37 +176,34 @@ export function ExpeditionList({ spaceId, stages, density, canChange, canCancel,
       <div className="tasks-toolbar">
         <input type="search" aria-label="Buscar expedição por número CNJ ou determinação" placeholder="Buscar por CNJ ou determinação"
           maxLength={100} value={search} onChange={(event) => setSearch(event.target.value)} />
-        {chip('Com tarefas minhas', filters.mine, { mine: !filters.mine })}
-        {chip('Com atraso', filters.due === 'overdue', { due: filters.due === 'overdue' ? '' : 'overdue' }, list?.quickCounts.overdue)}
-        {chip('Vencendo hoje', filters.due === 'today', { due: filters.due === 'today' ? '' : 'today' }, list?.quickCounts.dueToday)}
-        {chip('Aguardando confirmação', filters.pending, { pending: !filters.pending }, list?.quickCounts.pendingConfirmation)}
-        <label>Prioridade
-          <select value={filters.priority} onChange={(event) => change({ priority: event.target.value })}>
-            <option value="">Todas</option>
-            {EXPEDITION_PRIORITIES.map((priority) => <option key={priority} value={priority}>{priorityLabels[priority]}</option>)}
-          </select>
-        </label>
-        <label>Ordenar por
-          <select value={filters.sort} onChange={(event) => change({ sort: event.target.value })}>
-            <option value="">O que pede atenção</option>
-            <option value="due">Prazo mais próximo</option>
-            <option value="created">Mais recentes</option>
-          </select>
-        </label>
-        <span className="tasks-toolbar__view">
-          <div className="task-columns">
-            <Button aria-expanded={choosing} onClick={() => setChoosing((value) => !value)}>Colunas</Button>
-            {choosing && (
-              <div className="task-columns__panel" role="group" aria-label="Colunas visíveis">
-                <ul>
-                  {Object.entries(labels).filter(([id]) => !essential.includes(id)).map(([id, label]) => (
-                    <li key={id}><Checkbox label={label} isChecked={visibility[id] !== false} onChange={() => toggle(id)} /></li>
-                  ))}
-                </ul>
-              </div>
-            )}
-          </div>
-        </span>
+        <ToolMenu label="Filtros">
+          <span className="tool-menu__label">Atalhos</span>
+          {chip('Com tarefas minhas', filters.mine, { mine: !filters.mine })}
+          {chip('Com atraso', filters.due === 'overdue', { due: filters.due === 'overdue' ? '' : 'overdue' }, list?.quickCounts.overdue)}
+          {chip('Vencendo hoje', filters.due === 'today', { due: filters.due === 'today' ? '' : 'today' }, list?.quickCounts.dueToday)}
+          {chip('Aguardando confirmação', filters.pending, { pending: !filters.pending }, list?.quickCounts.pendingConfirmation)}
+          <hr className="tool-menu__sep" />
+          <label className="tool-menu__field">Prioridade
+            <select value={filters.priority} onChange={(event) => change({ priority: event.target.value })}>
+              <option value="">Todas</option>
+              {EXPEDITION_PRIORITIES.map((priority) => <option key={priority} value={priority}>{priorityLabels[priority]}</option>)}
+            </select>
+          </label>
+        </ToolMenu>
+        <ToolMenu label="Display">
+          <label className="tool-menu__field">Ordenar por
+            <select value={filters.sort} onChange={(event) => change({ sort: event.target.value })}>
+              <option value="">O que pede atenção</option>
+              <option value="due">Prazo mais próximo</option>
+              <option value="created">Mais recentes</option>
+            </select>
+          </label>
+          <hr className="tool-menu__sep" />
+          <span className="tool-menu__label">Colunas</span>
+          {Object.entries(labels).filter(([id]) => !essential.includes(id)).map(([id, label]) => (
+            <Checkbox key={id} label={label} isChecked={visibility[id] !== false} onChange={() => toggle(id)} />
+          ))}
+        </ToolMenu>
       </div>
 
       {!pending && error && (

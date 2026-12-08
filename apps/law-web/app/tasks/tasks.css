@@ -190,3 +190,6 @@
 .tool-menu__panel > button[aria-pressed='true'] { background: var(--task-selected); font-weight: 600; }
 .tool-menu__label { padding: 4px 8px 2px; color: var(--task-muted, #6b7280); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
 .tool-menu__sep { margin: 4px 0; border: 0; border-top: 1px solid var(--task-line); }
+.tool-menu__panel label.tool-menu__field { display: grid; gap: 4px; padding: 6px 8px; font-size: 12px; color: var(--law-ink-soft); }
+.tool-menu__panel label.tool-menu__field select { height: 30px; font: inherit; font-size: 13px; color: var(--law-ink); }
+.tool-menu__panel > label:not(.tool-menu__field) { padding: 4px 8px; }
