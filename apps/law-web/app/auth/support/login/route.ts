@@ -5,6 +5,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 const ID = /^[A-Za-z0-9_.:-]{1,64}$/;
+const TICKET = /^[A-Za-z0-9_.:-]{3,40}$/;
 
 /**
  * ADR-0003: guarda a unidade e o motivo do suporte em cookies de curta duração e segue para o login do Cloud.
@@ -14,11 +15,12 @@ export async function POST(request: NextRequest) {
   const form = await request.formData();
   const organizationId = String(form.get('organizationId') ?? '').trim();
   const unitId = String(form.get('unitId') ?? '').trim();
+  const ticket = String(form.get('ticket') ?? '').trim();
   const reason = String(form.get('reason') ?? '').trim();
-  if (!ID.test(organizationId) || !ID.test(unitId) || reason.length < 10 || reason.length > 500) {
+  if (!ID.test(organizationId) || !ID.test(unitId) || !TICKET.test(ticket) || reason.length < 10 || reason.length > 500) {
     return NextResponse.json({ error: 'invalid_support_request' }, { status: 400 });
   }
   return startOidcLogin([
-    ['law_support_org', organizationId], ['law_support_unit', unitId], ['law_support_reason', encodeURIComponent(reason)],
+    ['law_support_org', organizationId], ['law_support_unit', unitId], ['law_support_ticket', ticket], ['law_support_reason', encodeURIComponent(reason)],
   ], 'POST');
 }

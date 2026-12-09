@@ -77,17 +77,19 @@ export async function GET(request: NextRequest) {
     // ADR-0003: com os cookies de suporte, a troca é a de sessão de suporte; o API só a aceita com o claim assinado.
     const supportOrg = request.cookies.get('law_support_org')?.value;
     const supportUnit = request.cookies.get('law_support_unit')?.value;
+    const supportTicket = request.cookies.get('law_support_ticket')?.value;
     const supportReasonRaw = request.cookies.get('law_support_reason')?.value;
-    const support = supportOrg && supportUnit && supportReasonRaw
-      ? { organizationId: supportOrg, unitId: supportUnit, reason: decodeURIComponent(supportReasonRaw) } : null;
+    const support = supportOrg && supportUnit && supportTicket && supportReasonRaw
+      ? { organizationId: supportOrg, unitId: supportUnit, ticket: supportTicket, reason: decodeURIComponent(supportReasonRaw) } : null;
     const exchange = await fetch(new URL(support ? '/auth/support-exchange' : '/auth/exchange', config.apiUrl), {
       method: 'POST', cache: 'no-store', redirect: 'error',
       headers: { 'content-type': 'application/json', accept: 'application/json' },
       body: JSON.stringify({ idToken: tokens.id_token, nonce, ...(support ?? {}) }),
     });
+    if (support && exchange.status === 429) return NextResponse.json({ error: 'support_ticket_limit_reached' }, { status: 429 });
     if (!exchange.ok || exchange.status !== 204) throw new Error();
     const response = continueTo(support ? new URL('/spaces', request.url) : postLoginUrl(request));
-    for (const name of ['law_support_org', 'law_support_unit', 'law_support_reason']) response.cookies.set(name, '', { path: '/auth/callback', maxAge: 0 });
+    for (const name of ['law_support_org', 'law_support_unit', 'law_support_ticket', 'law_support_reason']) response.cookies.set(name, '', { path: '/auth/callback', maxAge: 0 });
     const cookies = exchange.headers.getSetCookie();
     if (cookies.length !== 2) throw new Error();
     for (const cookie of cookies) response.headers.append('set-cookie', cookie);

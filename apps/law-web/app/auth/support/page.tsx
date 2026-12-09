@@ -16,13 +16,15 @@ export default function SupportEntryPage() {
           <h2 className="support-entry__step"><span className="support-entry__badge">1</span> Unidade e motivo</h2>
           <label>Organização<input name="organizationId" required maxLength={64} pattern="[A-Za-z0-9_.:\-]{1,64}" autoComplete="off" /></label>
           <label>Unidade<input name="unitId" required maxLength={64} pattern="[A-Za-z0-9_.:\-]{1,64}" autoComplete="off" /></label>
+          <label>Número do chamado<input name="ticket" required minLength={3} maxLength={40} pattern="[A-Za-z0-9_.:\-]{3,40}" autoComplete="off" /></label>
           <label>Motivo do acesso<textarea name="reason" required minLength={10} maxLength={500} rows={3} /></label>
         </section>
         <section className="fs-card support-entry__card">
           <h2 className="support-entry__step"><span className="support-entry__badge support-entry__badge--next">2</span> Entrar com o Fokus Cloud</h2>
           <p>Você confirma a identidade com senha e segundo fator no Cloud e volta aqui já em modo suporte.</p>
           <ul>
-            <li>30 minutos, sem renovação</li>
+            <li>30 minutos por acesso, sem renovação</li>
+            <li>Mais de um acesso por chamado, com limite</li>
             <li>Só esta unidade</li>
             <li>Consulta e tabela de transições</li>
             <li>Ações registradas com o motivo</li>

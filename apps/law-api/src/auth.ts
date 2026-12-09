@@ -35,6 +35,8 @@ export type AuthOptions = {
   tenantContextResolver: TenantContextResolver;
   /** Confirma que a unidade existe e está ativa antes de abrir uma sessão de suporte (ADR-0003). */
   supportUnitResolver?: (tenant: TenantContext) => Promise<boolean>;
+  /** Conta um acesso do chamado (ADR-0003). Falso quando o limite de acessos do chamado foi atingido. */
+  supportTicketGate?: (tenant: TenantContext, identity: { issuer: string; subject: string }, ticket: string) => Promise<boolean>;
   profileStore: LawProfileStore;
 };
 
@@ -98,7 +100,7 @@ export function createLawSessionAuthority({ store, csrfSecret, secureCookies, cp
 
   return {
     async issue(identity: VerifiedCloudIdentity, tenant: TenantContext, reply: FastifyReply, previousSessionId?: string,
-      support?: { reason: string }) {
+      support?: { reason: string; ticket: string }) {
       const now = Date.now();
       if (!isVerifiedCloudIdentity(identity, now)) {
         throw new Error('A identidade Cloud precisa estar verificada, ativa e com MFA concluído.');
@@ -116,7 +118,7 @@ export function createLawSessionAuthority({ store, csrfSecret, secureCookies, cp
         mfaVerifiedAt: identity.mfaVerifiedAt,
         mfaMethods: [...identity.mfaMethods],
         tenant: { organizationId: tenant.organizationId, unitId: tenant.unitId },
-        ...(support ? { support: { reason: support.reason, expiresAt: now + SUPPORT_SESSION_MS } } : {}),
+        ...(support ? { support: { reason: support.reason, ticket: support.ticket, expiresAt: now + SUPPORT_SESSION_MS } } : {}),
       };
 
       await store.put(sha256(sessionId), session);
@@ -239,23 +241,24 @@ export function registerLawAuthentication(app: FastifyInstance, options: AuthOpt
     }
   });
 
-  app.post<{ Body: { idToken: string; nonce: string; organizationId: string; unitId: string; reason: string } }>('/auth/support-exchange', {
+  app.post<{ Body: { idToken: string; nonce: string; organizationId: string; unitId: string; reason: string; ticket: string } }>('/auth/support-exchange', {
     config: { auth: 'public' },
     schema: {
       body: {
-        type: 'object', additionalProperties: false, required: ['idToken', 'nonce', 'organizationId', 'unitId', 'reason'],
+        type: 'object', additionalProperties: false, required: ['idToken', 'nonce', 'organizationId', 'unitId', 'reason', 'ticket'],
         properties: {
           idToken: { type: 'string', minLength: 1, maxLength: 16384 },
           nonce: { type: 'string', minLength: 16, maxLength: 256 },
           organizationId: { type: 'string', minLength: 1, maxLength: 64 },
           unitId: { type: 'string', minLength: 1, maxLength: 64 },
           reason: { type: 'string', minLength: 10, maxLength: 500 },
+          ticket: { type: 'string', pattern: '^[A-Za-z0-9_.:-]{3,40}$' },
         },
       },
     },
   }, async (request, reply) => {
     reply.header('Cache-Control', 'no-store');
-    if (!options.oidcVerifier || !options.supportUnitResolver) return reply.code(503).send({ error: 'identity_provider_unavailable' });
+    if (!options.oidcVerifier || !options.supportUnitResolver || !options.supportTicketGate) return reply.code(503).send({ error: 'identity_provider_unavailable' });
     let identity: Awaited<ReturnType<CloudOidcVerifier['verify']>>;
     try {
       identity = await options.oidcVerifier.verify(request.body.idToken, request.body.nonce);
@@ -272,7 +275,11 @@ export function registerLawAuthentication(app: FastifyInstance, options: AuthOpt
       if (!await options.store.consumeTokenId(sha256(identity.tokenId), identity.tokenExpiresAt)) {
         return reply.code(401).send({ error: 'invalid_identity_token' });
       }
-      await authority.issue(identity, tenant, reply, undefined, { reason });
+      // Cada nova sessão consome um acesso do chamado, e o chamado tem limite de acessos.
+      if (!await options.supportTicketGate(tenant, identity, request.body.ticket)) {
+        return reply.code(429).send({ error: 'support_ticket_limit_reached' });
+      }
+      await authority.issue(identity, tenant, reply, undefined, { reason, ticket: request.body.ticket });
       return reply.code(204).send();
     } catch (error) {
       request.log.error({ err: error }, 'Law support session store is unavailable');

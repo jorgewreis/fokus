@@ -1,5 +1,6 @@
 import type { RowDataPacket } from 'mysql2/promise';
 import { CnjTableService, registerCnjTableRoutes, registerProcessPreviewRoute } from './cnj-tables.js';
+import { createSupportTicketGate, supportAccessLimit } from './support-tickets.js';
 import Fastify from 'fastify';
 import cors from '@fastify/cors';
 import { randomBytes } from 'node:crypto';
@@ -88,6 +89,7 @@ registerLawAuthentication(app, {
       WHERE u.organization_id = ? AND u.unit_id = ? AND u.status = 'active' LIMIT 1`, [tenant.organizationId, tenant.unitId]);
     return rows.length > 0;
   },
+  supportTicketGate: createSupportTicketGate(database, supportAccessLimit(process.env.LAW_SUPPORT_MAX_ACCESSES)),
 });
 registerAuthorization(app, database, cpfIdentitySecret);
 registerPeopleRoutes(app, database);
