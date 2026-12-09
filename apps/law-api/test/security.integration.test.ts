@@ -983,11 +983,14 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     const escalation = new TaskEscalationService(pool);
     // Not yet due: nothing changes.
     await pool.execute('UPDATE law_work_items SET due_at = ? WHERE work_item_id = ?', [new Date('2026-12-25T12:00:00Z'), taskId]);
-    expect(await escalation.runDue(now)).toBe(0);
+    await escalation.runDue(now);
+    const [early] = await pool.execute<RowDataPacket[]>('SELECT priority FROM law_work_items WHERE work_item_id = ?', [taskId]);
+    expect(early[0]!.priority).toBe('low');
     // Eleven days late with five days per level: two levels, from low to high.
     await pool.execute('UPDATE law_work_items SET due_at = ? WHERE work_item_id = ?', [new Date('2026-12-09T12:00:00Z'), taskId]);
-    expect(await escalation.runDue(now)).toBe(1);
-    expect(await escalation.runDue(now)).toBe(0);
+    // Tasks of other tests may also be late, so only this task is checked; running twice must not raise it again.
+    await escalation.runDue(now);
+    await escalation.runDue(now);
     const [rows] = await pool.execute<RowDataPacket[]>('SELECT priority FROM law_work_items WHERE work_item_id = ?', [taskId]);
     expect(rows[0]!.priority).toBe('high');
     const [history] = await pool.execute<RowDataPacket[]>(`SELECT from_priority AS fromPriority, to_priority AS toPriority, overdue_days AS days
