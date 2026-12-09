@@ -97,3 +97,8 @@
 .task-models__edit summary { width: fit-content; color: #3B1F5C; font-size: 12px; cursor: pointer; }
 .task-models__edit[open] { display: grid; gap: 8px; }
 .task-models__head button, .task-models__buttons button[type='submit'] { background: #3B1F5C !important; color: #fff !important; }
+
+.templates-tabs { display: flex; gap: 4px; margin-bottom: 14px; border-bottom: 1px solid var(--task-line); }
+.templates-tabs [role='tab'] { padding: 8px 14px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--law-ink-soft); font-size: 13px; cursor: pointer; }
+.templates-tabs [role='tab'][aria-selected='true'] { border-bottom-color: #3B1F5C; color: var(--law-ink); font-weight: 600; }
+.templates-tabs [role='tab']:focus-visible { outline: 2px solid #3B1F5C; outline-offset: 2px; }

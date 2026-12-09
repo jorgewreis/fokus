@@ -47,8 +47,15 @@ async function load(): Promise<Data | null> {
 
 const templatesPath = (spaceId: string) => `/workspaces/${encodeURIComponent(spaceId)}/expedition-templates`;
 
+type Tab = 'tasks' | 'expeditions';
+const TABS: readonly { id: Tab; label: string }[] = [
+  { id: 'tasks', label: 'Modelos de tarefa' },
+  { id: 'expeditions', label: 'Modelos de expedição' },
+];
+
 export function TemplatesWorkspace() {
   const { authorization } = useLawSession();
+  const [tab, setTab] = useState<Tab>('tasks');
   const allowed = Boolean(authorization?.moduleEnabled && authorization.permissions.includes('work.catalog.manage'));
   return (
     <PageShell className="tasks templates">
@@ -56,10 +63,22 @@ export function TemplatesWorkspace() {
         <h1>Modelos de expedição</h1>
         <p>
           Cadastre primeiro os modelos de tarefa (pontuação, prazo, prioridade mínima e regras de alocação) e depois os modelos de expedição, que agrupam tarefas.
-          As versões publicadas são imutáveis: qualquer correção cria nova versão.
+          Cada aba mostra um cadastro. As versões publicadas são imutáveis: qualquer correção cria nova versão.
         </p>
       </header>
-      {allowed ? <Templates /> : (
+      {allowed ? (
+        <>
+          <div className="templates-tabs" role="tablist" aria-label="Cadastros de modelos">
+            {TABS.map((item) => (
+              <button key={item.id} type="button" role="tab" id={`templates-tab-${item.id}`} aria-selected={tab === item.id}
+                aria-controls="templates-tabpanel" onClick={() => setTab(item.id)}>{item.label}</button>
+            ))}
+          </div>
+          <div id="templates-tabpanel" role="tabpanel" aria-labelledby={`templates-tab-${tab}`}>
+            {tab === 'tasks' ? <TaskModelsPanel /> : <Templates />}
+          </div>
+        </>
+      ) : (
         <section className="route-state fs-card" role="status">
           <h2>Sem permissão para ver os modelos</h2>
           <p>Somente a chefia e o administrador criam e alteram modelos de expedição.</p>
@@ -141,7 +160,6 @@ function Templates() {
 
   return (
     <>
-    <TaskModelsPanel />
     <h2 className="templates-published-title">Modelos de expedição publicados</h2>
     <Summary templates={data.templates} />
     <div className="templates-layout">

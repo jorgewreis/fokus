@@ -35,6 +35,7 @@ test('publishes a new version as a draft and compares it with the previous one',
     [`POST /workspaces/space/expedition-templates/${templateId}/versions`]: { status: 200, body: template },
   });
   await page.goto('/templates');
+  await page.getByRole('tab', { name: 'Modelos de expedição' }).click();
   await expect(page.getByRole('link', { name: 'Modelos de expedição' })).toHaveAttribute('aria-current', 'page');
 
   await page.getByRole('button', { name: 'Nova versão', exact: true }).click();
@@ -61,6 +62,7 @@ test('archives a model only after an explicit confirmation', async ({ page }) =>
     [`DELETE /workspaces/space/expedition-templates/${templateId}`]: { status: 204 },
   });
   await page.goto('/templates');
+  await page.getByRole('tab', { name: 'Modelos de expedição' }).click();
 
   await page.getByLabel('Mais ações do modelo').click();
   await page.getByRole('button', { name: 'Arquivar', exact: true }).click();
@@ -74,6 +76,7 @@ test('archives a model only after an explicit confirmation', async ({ page }) =>
 test('summarises the templates with indicators and an insight', async ({ page }) => {
   await mockApi(page, lead);
   await page.goto('/templates');
+  await page.getByRole('tab', { name: 'Modelos de expedição' }).click();
   const summary = page.getByRole('region', { name: 'Resumo dos modelos' });
   await expect(summary).toContainText('Modelos ativos1modelo');
   await expect(summary).toContainText('Versões publicadas2versões');
