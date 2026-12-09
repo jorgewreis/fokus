@@ -104,7 +104,6 @@ export async function mockLogin(page: Page): Promise<void> {
 }
 
 /** Fills the document step of the new expedition panel and advances to the tasks step. */
-export async function completeDocumentStep(panel: import('@playwright/test').Locator, type = 'Ofício'): Promise<void> {
-  await panel.getByLabel('Tipo do documento').selectOption(type);
+export async function completeDocumentStep(panel: import('@playwright/test').Locator): Promise<void> {
   await panel.getByRole('button', { name: 'Avançar: diligências' }).click();
 }

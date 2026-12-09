@@ -525,7 +525,8 @@ export class ExpeditionService {
     });
     return this.create(session, role, spaceId, {
       processCnj: input.processCnj, origin: input.origin, priority: input.priority,
-      determinationTitle: input.determinationTitle, tasks,
+      // A determinação deixou de ser digitada: sem texto, o modelo de expedição dá o nome.
+      determinationTitle: input.determinationTitle ?? template.name, tasks,
     }, { templateId: template.id, version: version.number, tasks: planned }, input.document, modelTerms);
   }
 
@@ -1542,7 +1543,7 @@ export function registerExpeditionRoutes(app: FastifyInstance, pool: Pool): void
   });
   app.post<{ Params: { spaceId: string }; Body: LawExpeditionFromTemplate }>('/workspaces/:spaceId/expeditions/from-template', {
     schema: { params, body: { type: 'object', additionalProperties: false,
-      required: ['processCnj', 'origin', 'priority', 'determinationTitle', 'templateId'], properties: {
+      required: ['processCnj', 'origin', 'priority', 'templateId'], properties: {
         processCnj: { type: 'string', minLength: 20, maxLength: 25 }, origin: { type: 'string', minLength: 1, maxLength: 120 },
         priority: { type: 'string', enum: ['low', 'medium', 'high', 'urgent', 'critical'] },
         determinationTitle: { type: 'string', minLength: 1, maxLength: 500 }, templateId: { type: 'string', format: 'uuid' },

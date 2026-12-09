@@ -807,7 +807,8 @@ export interface LawExpeditionFromTemplate {
   processCnj: string;
   origin: string;
   priority: ExpeditionPriority;
-  determinationTitle: string;
+  /** Opcional: sem texto, a determinação leva o nome do modelo de expedição. */
+  determinationTitle?: string;
   templateId: string;
   /** The version shown to whoever creates; refused when a newer one was published meanwhile. */
   templateVersion?: number;

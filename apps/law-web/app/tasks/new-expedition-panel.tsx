@@ -26,7 +26,7 @@ import { confirmDiscardEdits, focusFirstInvalid, listedErrors } from './panel-fo
 import { ProcessBlock, useProcess } from './process-block';
 import { forecastLabel, parseDays } from './schedule';
 import { useNow } from './use-now';
-import { GlyphText, StreamIcon } from '../stream-icon';
+import { GlyphText } from '../stream-icon';
 
 /** Somente leitura: prazo, pontuação, prioridade mínima e regra vêm do modelo; a criação não altera nada disso. */
 type Line = { title: string; days: string; position: number; entry: 'always' | 'optional' | 'conditional'; question?: number;
@@ -40,30 +40,12 @@ const enters = (line: Line, included: readonly number[], answers: readonly (bool
   line.entry === 'always' || (line.entry === 'optional' && included.includes(line.position))
   || (line.entry === 'conditional' && evaluateTemplateConditions(conditionsOfLine(line), answers) === true);
 
-const DOCUMENT_TYPES = ['Mandado de citação', 'Mandado de intimação', 'Ofício', 'Alvará', 'Certidão'] as const;
-const SECTORS = ['Cartório', 'Gabinete', 'Secretaria'] as const;
-
 type Step = 'document' | 'tasks';
 
-/** dd/mm/aaaa to AAAA-MM-DD, or null when it is not a real calendar date. */
-function isoDate(text: string): string | null {
-  const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(text.trim());
-  if (!match) return null;
-  const iso = `${match[3]}-${match[2]}-${match[1]}`;
-  return new Date(`${iso}T00:00:00Z`).toISOString().slice(0, 10) === iso ? iso : null;
-}
-
 type Fields = {
-  docType: string;
-  docNumber: string;
-  recipient: string;
-  originSector: string;
-  fulfillmentSector: string;
-  sendDate: string;
   cnj: string;
   origin: string;
   priority: ExpeditionPriority;
-  determinationTitle: string;
   templateId: string;
   lines: Line[];
   /** Posições (de 1) das tarefas opcionais marcadas em Incluir. */
@@ -72,7 +54,7 @@ type Fields = {
   answers: (boolean | null)[];
 };
 
-type Errors = Partial<Record<'cnj' | 'docType' | 'sendDate' | 'origin' | 'determinationTitle' | 'templateId' | 'tasks' | 'form', string>>;
+type Errors = Partial<Record<'cnj' | 'origin' | 'templateId' | 'tasks' | 'form', string>>;
 
 const failures: Record<string, readonly [keyof Errors, string]> = {
   process_not_found: ['cnj', 'Não há processo cadastrado com este número, ou ele está fora do seu acesso.'],
@@ -101,11 +83,8 @@ const taskDays = (value: string): number | null => parseDays(value) || null;
 
 function validateDocumentStep(fields: Fields): Errors {
   const errors: Errors = {};
-  if (!fields.docType) errors.docType = 'Escolha o tipo do documento.';
-  if (fields.sendDate.trim() && !isoDate(fields.sendDate)) errors.sendDate = 'Use a data no formato dd/mm/aaaa.';
   if (!fields.cnj.trim()) errors.cnj = 'Informe o número do processo.';
   if (!fields.origin) errors.origin = 'Escolha a origem.';
-  if (!fields.determinationTitle) errors.determinationTitle = 'Escolha a determinação.';
   return errors;
 }
 
@@ -150,8 +129,7 @@ export function NewExpeditionPanel({ spaceId, canReadProcess, onCreated, onClose
   const [taskModels, setTaskModels] = useState<LawTaskModel[]>([]);
   const [loadFailed, setLoadFailed] = useState(false);
   const [fields, setFields] = useState<Fields>(() => ({
-    docType: '', docNumber: '', recipient: '', originSector: '', fulfillmentSector: '', sendDate: '',
-    cnj: '', origin: '', priority: 'medium', determinationTitle: '', templateId: '', lines: [], included: [], answers: [],
+    cnj: '', origin: '', priority: 'medium', templateId: '', lines: [], included: [], answers: [],
   }));
   const [errors, setErrors] = useState<Errors>({});
   const [dirty, setDirty] = useState(false);
@@ -246,17 +224,8 @@ export function NewExpeditionPanel({ spaceId, canReadProcess, onCreated, onClose
     if (Object.keys(found).length || !template) { setReviewing(false); focusErrors(); return; }
     const body: LawExpeditionFromTemplate = {
       processCnj: fields.cnj.trim(),
-      document: {
-        type: fields.docType,
-        ...(fields.docNumber.trim() ? { number: fields.docNumber.trim() } : {}),
-        ...(fields.recipient.trim() ? { recipient: fields.recipient.trim() } : {}),
-        ...(fields.originSector ? { originSector: fields.originSector } : {}),
-        ...(fields.fulfillmentSector ? { fulfillmentSector: fields.fulfillmentSector } : {}),
-        ...(isoDate(fields.sendDate) ? { plannedSendDate: isoDate(fields.sendDate)! } : {}),
-      },
       origin: fields.origin.trim(),
       priority: fields.priority,
-      determinationTitle: fields.determinationTitle.trim(),
       templateId: template.id,
       templateVersion: template.currentVersion,
       ...(fields.included.length ? { includedPositions: fields.included } : {}),
@@ -308,7 +277,7 @@ export function NewExpeditionPanel({ spaceId, canReadProcess, onCreated, onClose
 
         {!reviewing && (
           <ol className="expedition-steps" aria-label="Etapas da criação">
-            <li aria-current={step === 'document' ? 'step' : undefined} className={step === 'document' ? 'is-current' : undefined}><b>1</b> Documento</li>
+            <li aria-current={step === 'document' ? 'step' : undefined} className={step === 'document' ? 'is-current' : undefined}><b>1</b> Processo</li>
             <li aria-current={step === 'tasks' ? 'step' : undefined} className={step === 'tasks' ? 'is-current' : undefined}><b>2</b> Diligências</li>
           </ol>
         )}
@@ -330,55 +299,11 @@ export function NewExpeditionPanel({ spaceId, canReadProcess, onCreated, onClose
           </label>
           {message('origin')}
 
-          <label>Determinação
-            <select value={fields.determinationTitle} required {...described('determinationTitle')}
-              onChange={(event) => change({ determinationTitle: event.target.value })}>
-              <option value="">Escolher determinação…</option>
-              {options.determinations.map((determination) => <option key={determination} value={determination}>{determination}</option>)}
-            </select>
-          </label>
-          {message('determinationTitle')}
-
           <label>Prioridade da expedição
             <select value={fields.priority} onChange={(event) => change({ priority: event.target.value as ExpeditionPriority })}>
               {EXPEDITION_PRIORITIES.map((priority) => <option key={priority} value={priority}>{priorityLabels[priority]}</option>)}
             </select>
           </label>
-
-          <fieldset className="expedition-document">
-            <legend>Documento emitido</legend>
-            <label>Tipo do documento
-              <select value={fields.docType} required {...described('docType')} onChange={(event) => change({ docType: event.target.value })}>
-                <option value="">Escolher tipo…</option>
-                {DOCUMENT_TYPES.map((type) => <option key={type} value={type}>{type}</option>)}
-              </select>
-            </label>
-            <label>Número do documento
-              <input value={fields.docNumber} maxLength={60} autoComplete="off" placeholder="Opcional (ex.: 0042/2026)"
-                onChange={(event) => change({ docNumber: event.target.value })} />
-            </label>
-            <label>Destinatário
-              <input value={fields.recipient} maxLength={200} autoComplete="off" onChange={(event) => change({ recipient: event.target.value })} />
-            </label>
-            <label>Data de envio prevista
-              <input value={fields.sendDate} maxLength={10} inputMode="numeric" placeholder="dd/mm/aaaa" {...described('sendDate')}
-                onChange={(event) => change({ sendDate: event.target.value })} />
-            </label>
-            <label>Setor de origem
-              <select value={fields.originSector} onChange={(event) => change({ originSector: event.target.value })}>
-                <option value="">Não informado</option>
-                {SECTORS.map((sector) => <option key={sector} value={sector}>{sector}</option>)}
-              </select>
-            </label>
-            <label>Setor de cumprimento
-              <select value={fields.fulfillmentSector} onChange={(event) => change({ fulfillmentSector: event.target.value })}>
-                <option value="">Não informado</option>
-                {SECTORS.map((sector) => <option key={sector} value={sector}>{sector}</option>)}
-              </select>
-            </label>
-            {message('docType')}
-            {message('sendDate')}
-          </fieldset>
           </div>
 
           <div className="expedition-step" hidden={step !== 'tasks'}>
@@ -494,13 +419,8 @@ export function NewExpeditionPanel({ spaceId, canReadProcess, onCreated, onClose
             <h3 id="new-expedition-review-title" ref={reviewHeading} tabIndex={-1}>Conferir expedição</h3>
             <p>Confira o que será criado. A versão do modelo não muda com esta operação.</p>
             <dl>
-              <dt>Documento</dt><dd>{fields.docType}{fields.docNumber.trim() ? ` · ${fields.docNumber.trim()}` : ''}</dd>
-              {fields.recipient.trim() && <><dt>Destinatário</dt><dd>{fields.recipient.trim()}</dd></>}
-              <dt>Setores</dt><dd>{fields.originSector || 'Não informado'} <StreamIcon name="Keyboard-Arrow-Right--Streamline-Ultimate.png" /> {fields.fulfillmentSector || 'Não informado'}</dd>
-              {isoDate(fields.sendDate) && <><dt>Envio previsto</dt><dd>{fields.sendDate.trim()}</dd></>}
               <dt>Processo</dt><dd>{fields.cnj.trim()}</dd>
               <dt>Origem</dt><dd>{fields.origin.trim()}</dd>
-              <dt>Determinação</dt><dd>{fields.determinationTitle.trim()}</dd>
               <dt>Prioridade</dt><dd>{priorityLabels[fields.priority]}</dd>
               <dt>Modelo</dt><dd>{template.name}</dd>
               <dt>Versão do modelo</dt><dd>{template.currentVersion}</dd>
@@ -548,7 +468,7 @@ export function NewExpeditionPanel({ spaceId, canReadProcess, onCreated, onClose
             <Button type="submit" appearance="primary">Avançar: diligências</Button>
           ) : (
             <>
-              <Button onClick={() => setStep('document')}>Voltar ao documento</Button>
+              <Button onClick={() => setStep('document')}>Voltar ao processo</Button>
               <Button type="submit" appearance="primary" isDisabled={saving || !template}>Revisar e criar</Button>
             </>
           )}

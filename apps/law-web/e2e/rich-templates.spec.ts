@@ -26,7 +26,6 @@ test('shows composed stages when creating an expedition from the linked template
   const panel = page.getByRole('dialog', { name: 'Nova expedição' });
   await panel.getByLabel('Número do processo (CNJ)').fill(cnj);
   await panel.getByRole('combobox', { name: /^Origem/ }).selectOption('Audiência');
-  await panel.getByLabel('Determinação').selectOption('Expedir');
   await completeDocumentStep(panel);
   await panel.getByLabel('Modelo').selectOption('template');
   await expect(panel.getByRole('list', { name: 'Etapas de Minutar' })).toContainText('Redigir');
