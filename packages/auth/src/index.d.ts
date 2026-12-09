@@ -19,6 +19,8 @@ export interface VerifiedCloudIdentity {
 /** Sessão de suporte da plataforma: curta, presa a uma unidade, com motivo (ADR-0003). */
 export interface LawSupportContext {
   reason: string;
+  /** Número do chamado técnico a que o acesso pertence. */
+  ticket?: string;
   expiresAt: number;
 }
 

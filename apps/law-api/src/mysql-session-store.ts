@@ -4,7 +4,7 @@ import type { Pool, RowDataPacket } from 'mysql2/promise';
 type SupportRow = RowDataPacket & {
   issuer: string; subject: string; cpfHash: string; organizationId: string; unitId: string;
   issuedAt: number | string; authenticatedAt: number | string; mfaVerifiedAt: number | string;
-  mfaMethods: string | readonly string[]; reason: string; expiresAt: number | string;
+  mfaMethods: string | readonly string[]; reason: string; ticketId: string | null; expiresAt: number | string;
 };
 
 type SessionRow = RowDataPacket & {
@@ -76,7 +76,7 @@ export class MysqlLawSessionStore implements SessionStore {
     const [rows] = await this.pool.execute<SupportRow[]>(`
       SELECT s.issuer, s.subject, s.cpf_hash AS cpfHash, s.organization_id AS organizationId, s.unit_id AS unitId,
         s.issued_at_ms AS issuedAt, s.authenticated_at_ms AS authenticatedAt, s.mfa_verified_at_ms AS mfaVerifiedAt,
-        s.mfa_methods AS mfaMethods, s.reason, s.expires_at_ms AS expiresAt
+        s.mfa_methods AS mfaMethods, s.reason, s.ticket_id AS ticketId, s.expires_at_ms AS expiresAt
       FROM law_support_sessions AS s
       INNER JOIN law_organizations AS o ON o.organization_id = s.organization_id AND o.status = 'active'
       INNER JOIN law_units AS u ON u.organization_id = s.organization_id AND u.unit_id = s.unit_id AND u.status = 'active'
@@ -92,7 +92,7 @@ export class MysqlLawSessionStore implements SessionStore {
       issuer: row.issuer, subject: row.subject, cpfHash: row.cpfHash,
       tenant: { organizationId: row.organizationId, unitId: row.unitId },
       issuedAt: Number(row.issuedAt), authenticatedAt: Number(row.authenticatedAt), mfaVerifiedAt: Number(row.mfaVerifiedAt),
-      mfaMethods, support: { reason: row.reason, expiresAt: Number(row.expiresAt) },
+      mfaMethods, support: { reason: row.reason, ...(row.ticketId ? { ticket: row.ticketId } : {}), expiresAt: Number(row.expiresAt) },
     };
     return isLawSession(session) ? session : null;
   }
@@ -101,11 +101,11 @@ export class MysqlLawSessionStore implements SessionStore {
     if (session.support) {
       await this.pool.execute(`
         INSERT INTO law_support_sessions (session_hash, issuer, subject, cpf_hash, organization_id, unit_id, reason,
-          issued_at_ms, authenticated_at_ms, mfa_verified_at_ms, mfa_methods, expires_at_ms)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          issued_at_ms, authenticated_at_ms, mfa_verified_at_ms, mfa_methods, expires_at_ms, ticket_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `, [idHash, session.issuer, session.subject, session.cpfHash, session.tenant.organizationId, session.tenant.unitId,
         session.support.reason, session.issuedAt, session.authenticatedAt, session.mfaVerifiedAt,
-        JSON.stringify(session.mfaMethods), session.support.expiresAt]);
+        JSON.stringify(session.mfaMethods), session.support.expiresAt, session.support.ticket ?? null]);
       return;
     }
     await this.pool.execute(`

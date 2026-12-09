@@ -16,6 +16,8 @@ import {
 import { LawSessionContext, type LawSessionContextValue } from './session-context';
 
 const SIGNED_OUT_PATH = '/signed-out';
+// Entrada de suporte (ADR-0003): a página existe antes de haver sessão.
+const SUPPORT_PATH = '/auth/support';
 
 type NavigationItem = { href: string; label: string; permission?: string; group: 'Operação' | 'Configuração' };
 
@@ -254,6 +256,6 @@ function Frame({ pathname, unit, user, permissions = [], children }: FrameProps)
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   // The farewell page must not ask for a session, or it would send the user straight back to the login.
-  if (pathname === SIGNED_OUT_PATH) return <Frame pathname={pathname} unit={null}>{children}</Frame>;
+  if (pathname === SIGNED_OUT_PATH || pathname === SUPPORT_PATH) return <Frame pathname={pathname} unit={null}>{children}</Frame>;
   return <SessionShell pathname={pathname}>{children}</SessionShell>;
 }

@@ -374,7 +374,7 @@ export class SpaceConfigurationService {
         (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [randomUUID(), organizationId, unitId, session.issuer, session.subject, action, resourceType, change.resourceId,
-        JSON.stringify({ spaceId, version: next, ...change.summary, ...(session.support ? { supportSession: true, supportReason: session.support.reason } : {}) })]);
+        JSON.stringify({ spaceId, version: next, ...change.summary, ...(session.support ? { supportSession: true, supportReason: session.support.reason, ...(session.support.ticket ? { supportTicket: session.support.ticket } : {}) } : {}) })]);
       await connection.commit();
     } catch (error) {
       await connection.rollback();
