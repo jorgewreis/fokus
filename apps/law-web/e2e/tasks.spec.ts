@@ -212,6 +212,29 @@ test('applies the saved density and theme and lets the user switch them', async 
   await expect.poll(() => calls.filter((call) => call.key === 'PUT /me/view-preferences/tasks').at(-1)?.body).toMatchObject({ theme: 'light', density: 'comfortable' });
 });
 
+test('keeps the task list width locally without saving filters', async ({ page }) => {
+  const calls = await mockApi(page, signedIn);
+  await page.goto('/tasks');
+  await page.getByRole('button', { name: 'Display', exact: true }).click();
+  const width = page.getByRole('button', { name: 'Largura: padrão' });
+  await width.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.tasks-list-display--wide')).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  await page.getByRole('button', { name: 'Filtros', exact: true }).click();
+  await page.getByRole('button', { name: 'Minhas' }).click();
+  await expect.poll(() => calls.some((call) => call.key === 'GET /workspaces/space/tasks' && call.query.includes('mine=true'))).toBe(true);
+  const readsBeforeReload = calls.filter((call) => call.key === 'GET /workspaces/space/tasks').length;
+
+  await page.reload();
+  await expect(page.locator('.tasks-list-display--wide')).toBeVisible();
+  await expect.poll(() => calls.filter((call) => call.key === 'GET /workspaces/space/tasks').length).toBeGreaterThan(readsBeforeReload);
+  const afterReload = calls.filter((call) => call.key === 'GET /workspaces/space/tasks').slice(readsBeforeReload);
+  expect(afterReload.every((call) => !call.query.includes('mine=true'))).toBe(true);
+  expect(calls.some((call) => call.key === 'PUT /me/view-preferences/tasks' && JSON.stringify(call.body ?? {}).includes('width'))).toBe(false);
+});
+
 test('locks the selection and the query while a batch runs and until the rows are read again', async ({ page }) => {
   let release = () => {};
   let reads = 0;

@@ -1,5 +1,8 @@
 .tasks { --task-accent: var(--law-primary); --task-line: var(--law-border); --task-soft: var(--law-canvas-deep); --task-selected: var(--law-primary-pale); --task-changed: #fff7e0; --task-overdue: var(--law-red); --task-today: #8a5a00; --task-done: var(--law-accent-ink); }
 .page-shell__content.tasks { width: 100%; max-width: 1600px; font-family: var(--law-font-text); }
+/* Local width preference (REI-641): standard keeps the shell cap; wide uses the available panel. */
+.tasks-list-display--standard { width: 100%; max-width: 1600px; margin-inline: auto; }
+.tasks-list-display--wide { width: 100%; max-width: none; }
 .tasks-heading { display: flex; align-items: baseline; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
 .tasks-heading h1 { margin: 0; font-size: 17px; font-weight: 600; }
 .tasks-heading p { margin: 0; color: var(--law-ink-soft); font-size: 12px; }
@@ -25,13 +28,20 @@
 .task-columns__moves button:disabled { opacity: .4; cursor: default; }
 .task-table-scroll { overflow-x: auto; }
 .task-table-scroll:focus-visible { outline: 2px solid var(--task-accent); outline-offset: -2px; }
-.task-table { width: 100%; border-collapse: collapse; text-align: left; font-size: 13px; }
+.task-table { width: 100%; border-collapse: collapse; text-align: left; font-size: 13px; table-layout: auto; }
 .task-table th, .task-table td { padding: 0 8px; border-bottom: 1px solid var(--task-line); vertical-align: middle; }
 .task-table thead th { height: 32px; color: var(--law-ink-soft); font-size: 12px; font-weight: 500; white-space: nowrap; }
 .task-table tbody td { height: 36px; }
+.task-table--comfortable th, .task-table--comfortable td { padding: 0 12px; }
+.task-table--comfortable thead th { height: 36px; }
 .task-table--comfortable tbody td { height: 48px; }
 .task-col--select { width: 34px; }
-.task-col--title { min-width: 200px; }
+.task-col--cnj, .task-col--title { min-width: 200px; }
+.task-col--type, .task-col--stage, .task-col--due, .task-col--origin, .task-col--priority, .task-col--overdue, .task-col--pending, .task-col--created { min-width: 112px; }
+.task-col--assignee, .task-col--progress { min-width: 140px; }
+.task-col--open { width: 52px; }
+.tasks-list-display--wide .task-col--title { min-width: 280px; }
+.tasks-list-display--wide .task-col--assignee, .tasks-list-display--wide .task-col--progress { min-width: 180px; }
 .task-col--title, .task-col--assignee, .task-group__line { overflow-wrap: anywhere; }
 .task-table tr.is-selected td { background: var(--task-selected); }
 .task-table tr.is-changed td { background: var(--task-changed); }
