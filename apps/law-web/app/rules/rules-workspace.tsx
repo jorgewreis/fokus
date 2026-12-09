@@ -1,6 +1,7 @@
 'use client';
 
 import type { AssignmentCandidate } from '../tasks/assignment-candidate';
+import { FloatingMenu } from '../floating-menu';
 
 import Button from '@atlaskit/button/default/button';
 import type {
@@ -293,18 +294,11 @@ function RuleEditor({ row, data, base, saving, indicates, targetOf, counts, send
 const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase()).join('');
 
 function RuleMenu({ label, items }: { label: string; items: Array<{ label: string; onSelect: () => void; disabled?: boolean }> }) {
-  const [open, setOpen] = useState(false);
   return (
-    <div className="rules-menu" onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}
-      onKeyDown={(event) => { if (event.key === 'Escape') setOpen(false); }}>
-      <button type="button" className="rules-dots" aria-label={label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((value) => !value)}><StreamIcon name="Navigation-Menu-Horizontal--Streamline-Ultimate.png" /></button>
-      {open ? (
-        <div className="rules-menu__list" role="menu" aria-label={label}>
-          {items.map((item) => (
-            <button key={item.label} type="button" role="menuitem" disabled={item.disabled} onClick={() => { setOpen(false); item.onSelect(); }}>{item.label}</button>
-          ))}
-        </div>
-      ) : null}
-    </div>
+    <FloatingMenu label={label} triggerClassName="rules-dots" triggerContent={<StreamIcon name="Navigation-Menu-Horizontal--Streamline-Ultimate.png" />} menuClassName="rules-menu__list" menuWidth={200} panelLabel={label}>
+      {({ close }) => items.map((item) => (
+        <button key={item.label} type="button" role="menuitem" disabled={item.disabled} onClick={() => { close(); item.onSelect(); }}>{item.label}</button>
+      ))}
+    </FloatingMenu>
   );
 }

@@ -32,7 +32,7 @@ test('configures origin and determination options and uses them in expedition cr
   await expect(origins).toContainText('Mandado sintético');
 
   await page.getByLabel('Ações de Mandado sintético').click();
-  await origins.getByRole('listitem').filter({ hasText: 'Mandado sintético' }).getByRole('button', { name: 'Alterar' }).click();
+  await page.getByRole('dialog', { name: 'Ações de Mandado sintético' }).getByRole('button', { name: 'Alterar' }).click();
   await page.getByLabel('Novo texto de Mandado sintético').fill('Mandado da unidade');
   await page.getByRole('button', { name: 'Salvar' }).click();
   await expect(origins).toContainText('Mandado da unidade');
@@ -40,7 +40,7 @@ test('configures origin and determination options and uses them in expedition cr
 
   await page.getByRole('tab', { name: 'Determinações' }).click();
   await page.getByLabel('Ações de Arquivar').click();
-  await determinations.getByRole('listitem').filter({ hasText: 'Arquivar' }).getByRole('button', { name: 'Excluir' }).click();
+  await page.getByRole('dialog', { name: 'Ações de Arquivar' }).getByRole('button', { name: 'Excluir' }).click();
   await expect(determinations.getByText('Arquivar')).toHaveCount(0);
 
   await page.getByRole('navigation', { name: 'Navegação principal' }).getByRole('link', { name: 'Gestão de Expedições' }).click();
