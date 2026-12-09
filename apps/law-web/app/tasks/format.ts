@@ -73,8 +73,8 @@ export const plural = (count: number, one: string, many: string): string => `${c
 export function dueLabel(row: Pick<LawTaskListRow, 'dueStatus' | 'daysUntilDue'>): string {
   if (row.dueStatus === 'closed') return 'Encerrada';
   if (row.daysUntilDue === null) return 'Sem prazo';
-  if (row.dueStatus === 'overdue') return `▲ Vencida há ${plural(-row.daysUntilDue, 'dia', 'dias')}`;
-  if (row.dueStatus === 'today') return '● Vence hoje';
+  if (row.dueStatus === 'overdue') return `Vencida há ${plural(-row.daysUntilDue, 'dia', 'dias')}`;
+  if (row.dueStatus === 'today') return 'Vence hoje';
   return `em ${plural(row.daysUntilDue, 'dia', 'dias')}`;
 }
 

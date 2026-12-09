@@ -352,7 +352,7 @@ function TemplateDetail({ spaceId, template, onNewVersion, onChanged, onRemoved 
         <span className="templates-buttons">
           {active && <Button appearance="primary" onClick={onNewVersion} isDisabled={busy}>Nova versão</Button>}
           <details className="templates-more">
-            <summary aria-label="Mais ações do modelo"><StreamIcon name="Navigation-Menu-3--Streamline-Ultimate-Bold.png" /></summary>
+            <summary aria-label="Mais ações do modelo"><StreamIcon name="Navigation-Menu-Horizontal--Streamline-Ultimate.png" /></summary>
             <div className="templates-more__list">
               {active && <Button onClick={() => { setConfirm('archive'); setNotice(null); }} isDisabled={busy}>Arquivar</Button>}
               <Button appearance="danger" onClick={() => { setConfirm('delete'); setTypedName(''); setNotice(null); }} isDisabled={busy}>Excluir definitivamente</Button>

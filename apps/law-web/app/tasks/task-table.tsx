@@ -16,6 +16,7 @@ import { Fragment, useRef, useState } from 'react';
 import { deadlineKindFromExpedition, deadlineListHint } from './deadline-presentation-model';
 import { columnLabels, criterionLabel, dueLabel, groupKey, groupTitle, legalPriorityLabels, personName, plural } from './format';
 import { StreamIcon } from '../stream-icon';
+import { DueMark } from '../stream-icon';
 
 const features = tableFeatures({ columnOrderingFeature, columnVisibilityFeature, rowSelectionFeature });
 const helper = createColumnHelper<typeof features, LawTaskListRow>();
@@ -59,7 +60,7 @@ const columns = helper.columns([
         className={`task-due task-due--${row.original.dueStatus}`}
         title={deadlineListHint(deadlineKindFromExpedition(row.original.expeditionId), row.original)}
       >
-        {dueLabel(row.original)}
+        <DueMark dueStatus={row.original.dueStatus} priority={row.original.priority} />{dueLabel(row.original)}
       </span>
     ),
   }),
@@ -104,7 +105,7 @@ export function ActionMenu({ label, children }: { label: string; children: React
         setPlace({ top: rect.bottom + 4, left: Math.max(8, rect.right - 200) });
       }
     }}>
-      <summary role="button" aria-label={label}><StreamIcon name="Navigation-Menu-3--Streamline-Ultimate-Bold.png" /></summary>
+      <summary role="button" aria-label={label}><StreamIcon name="Navigation-Menu-Horizontal--Streamline-Ultimate.png" /></summary>
       <ul style={place ? { position: 'fixed', top: place.top, left: place.left, right: 'auto', zIndex: 20 } : undefined}>{children}</ul>
     </details>
   );

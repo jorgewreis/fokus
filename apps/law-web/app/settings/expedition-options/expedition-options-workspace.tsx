@@ -128,7 +128,7 @@ function OptionList({ kind, title, items }: OptionListProps) {
               <>
                 <span>{item}</span>
                 <details className="expedition-options__menu">
-                  <summary aria-label={`Ações de ${item}`}><StreamIcon name="Navigation-Menu-3--Streamline-Ultimate-Bold.png" /></summary>
+                  <summary aria-label={`Ações de ${item}`}><StreamIcon name="Navigation-Menu-Horizontal--Streamline-Ultimate.png" /></summary>
                   <div className="expedition-options__actions">
                     <Button onClick={() => beginEdit(item)}>Alterar</Button>
                     <Button appearance="subtle" onClick={() => remove(item)}>Excluir</Button>

@@ -104,13 +104,13 @@ test('shows essential columns with clear headers across synthetic states and kee
   await expect(overdue).toContainText('Em andamento');
   await expect(overdue).toContainText(longAssignee);
   await expect(overdue).toContainText('Aguardando confirmação');
-  await expect(overdue).toContainText('▲ Vencida há 3 dias');
+  await expect(overdue).toContainText('Vencida há 3 dias');
 
   const today = page.getByRole('row', { name: /Juntar comprovante sintético/ });
   await expect(today).toContainText('0000003-29.2026.8.05.0001');
   await expect(today).toContainText('Aguardando');
   await expect(today).toContainText('Servidora Sintética');
-  await expect(today).toContainText('● Vence hoje');
+  await expect(today).toContainText('Vence hoje');
 
   const closed = page.getByRole('row', { name: /Preparar mandado sintético/ });
   await expect(closed).toContainText('0000004-14.2026.8.05.0001');

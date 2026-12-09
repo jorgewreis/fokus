@@ -24,6 +24,7 @@ import {
   type BoardStage,
 } from './task-board-model';
 import { StreamIcon } from '../stream-icon';
+import { DueMark } from '../stream-icon';
 
 // Status is shown by an icon, so the card reads at a glance; the name stays in the accessible label.
 const statusIcon: Record<string, string> = { open: '○', doing: '◐', waiting: '◌', completed: '✔', done: '✔', closed: '✔' };
@@ -45,7 +46,7 @@ function Card({ row, canMove, busy, onMove, onOpen }: {
         <button type="button" className="task-card__title" onClick={onOpen}>{row.title}</button>
         {canMove && row.nextStages.length > 0 && (
           <details className="task-menu">
-            <summary role="button" aria-label={`Ações de ${row.title}`}><StreamIcon name="Navigation-Menu-3--Streamline-Ultimate-Bold.png" /></summary>
+            <summary role="button" aria-label={`Ações de ${row.title}`}><StreamIcon name="Navigation-Menu-Horizontal--Streamline-Ultimate.png" /></summary>
             <ul>
               <li><button type="button" onClick={onOpen}>Abrir tarefa</button></li>
               {row.nextStages.map((stage) => (
@@ -70,7 +71,7 @@ function Card({ row, canMove, busy, onMove, onOpen }: {
           className={`task-due task-due--${row.dueStatus}`}
           title={deadlineListHint(deadlineKindFromExpedition(row.expeditionId), row)}
         >
-          {dueLabel(row)}
+          <DueMark dueStatus={row.dueStatus} priority={row.priority} />{dueLabel(row)}
         </span>
       </span>
       {row.assignmentPending && <span className="task-pending">Aguardando confirmação</span>}

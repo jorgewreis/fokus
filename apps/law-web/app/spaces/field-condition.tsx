@@ -1,6 +1,7 @@
 'use client';
 
 import { evaluateFieldCondition, LAW_FIELD_CONDITION_MAX_DEPTH, type LawFieldCondition } from '@fokus/contracts';
+import { StreamIcon } from '../stream-icon';
 
 /** Campo como o construtor o vê: o que basta para citar numa condição e para compor a prévia. */
 export interface ConditionField {
@@ -127,7 +128,7 @@ export function ConditionEditor({ value, onChange, fields, disabled }: {
           )
         ) : null}
         <button type="button" className="cond-remove" aria-label="Remover condição" disabled={disabled}
-          onClick={() => edit(path, () => null)}>×</button>
+          onClick={() => edit(path, () => null)}><StreamIcon name="Remove-Square--Streamline-Ultimate.png" /></button>
       </span>
     );
   };

@@ -3,6 +3,7 @@
 import type { LawTypeMovements } from '@fokus/contracts';
 import { useCallback, useEffect, useState } from 'react';
 import { lawGet, lawSend } from '../../lib/law-api';
+import { StreamIcon } from '../stream-icon';
 
 type Found = { code: number; name: string };
 
@@ -62,7 +63,7 @@ export function TypeMovements({ base, canManage }: { base: string; canManage: bo
                     <li key={movement.code}>
                       <span>{movement.code} · {movement.name ?? 'fora da tabela'}</span>
                       {canManage ? <button type="button" aria-label={`Remover ${movement.code} de ${type.typeName}`}
-                        onClick={() => void save(type, type.movements.filter((item) => item.code !== movement.code).map((item) => item.code))}>×</button> : null}
+                        onClick={() => void save(type, type.movements.filter((item) => item.code !== movement.code).map((item) => item.code))}><StreamIcon name="Remove-Square--Streamline-Ultimate.png" /></button> : null}
                     </li>
                   ))}
                 </ul>

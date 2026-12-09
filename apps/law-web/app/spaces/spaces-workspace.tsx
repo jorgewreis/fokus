@@ -110,7 +110,7 @@ function RowMenu({ label, items }: { label: string; items: Array<{ label: string
   return (
     <div className="spaces-menu" onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}
       onKeyDown={(event) => { if (event.key === 'Escape') setOpen(false); }}>
-      <button type="button" className="spaces-dots" aria-label={label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((value) => !value)}><StreamIcon name="Navigation-Menu-3--Streamline-Ultimate-Bold.png" /></button>
+      <button type="button" className="spaces-dots" aria-label={label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((value) => !value)}><StreamIcon name="Navigation-Menu-Horizontal--Streamline-Ultimate.png" /></button>
       {open ? (
         <div className="spaces-menu__list" role="menu" aria-label={label}>
           {items.map((item) => (

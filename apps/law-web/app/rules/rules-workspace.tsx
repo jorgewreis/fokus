@@ -297,7 +297,7 @@ function RuleMenu({ label, items }: { label: string; items: Array<{ label: strin
   return (
     <div className="rules-menu" onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}
       onKeyDown={(event) => { if (event.key === 'Escape') setOpen(false); }}>
-      <button type="button" className="rules-dots" aria-label={label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((value) => !value)}><StreamIcon name="Navigation-Menu-3--Streamline-Ultimate-Bold.png" /></button>
+      <button type="button" className="rules-dots" aria-label={label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((value) => !value)}><StreamIcon name="Navigation-Menu-Horizontal--Streamline-Ultimate.png" /></button>
       {open ? (
         <div className="rules-menu__list" role="menu" aria-label={label}>
           {items.map((item) => (

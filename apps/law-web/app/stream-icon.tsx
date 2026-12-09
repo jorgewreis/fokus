@@ -11,10 +11,21 @@ export type StreamIconName =
   | 'Search-1--Streamline-Ultimate.png'
   | 'Information-Circle--Streamline-Ultimate.png'
   | 'Lock-1--Streamline-Ultimate.png'
-  | 'Navigation-Menu-3--Streamline-Ultimate-Bold.png'
+  | 'Navigation-Menu-Horizontal--Streamline-Ultimate.png'
   | 'Calendar-Skull--Streamline-Ultimate.png'
   | 'Calendar-Warning--Streamline-Ultimate.png'
-  | 'Calendar-Disable-1--Streamline-Ultimate.png';
+  | 'Calendar-Disable-1--Streamline-Ultimate.png'
+  | 'Remove-Square--Streamline-Ultimate.png'
+  | 'Navigation-Menu-Horizontal--Streamline-Ultimate.png';
+
+/** Ícone de prazo: vencida (X), vencida crítica (caveira) ou vence hoje (alerta). Vazio para os demais. */
+export function DueMark({ dueStatus, priority }: { dueStatus: string; priority?: string }) {
+  if (dueStatus === 'overdue') {
+    return <StreamIcon name={priority === 'critical' ? 'Calendar-Skull--Streamline-Ultimate.png' : 'Calendar-Disable-1--Streamline-Ultimate.png'} />;
+  }
+  if (dueStatus === 'today') return <StreamIcon name="Calendar-Warning--Streamline-Ultimate.png" />;
+  return null;
+}
 
 export function StreamIcon({ name, size = 14, rotate = 0, className }: { name: StreamIconName; size?: number; rotate?: number; className?: string }) {
   return (

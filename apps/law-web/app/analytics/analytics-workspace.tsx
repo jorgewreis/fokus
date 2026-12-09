@@ -278,7 +278,7 @@ function Analytics() {
                   <CardHead id={head} title={`Detalhe por ${dim}`} subtitle="Contagem e proporção no prazo por grupo">
                     <div className="analytics__menu">
                       <button type="button" className="analytics__more" aria-label="Mais opções da tabela" aria-expanded={tableMenu}
-                        onClick={() => setTableMenu((open) => !open)}><StreamIcon name="Navigation-Menu-3--Streamline-Ultimate-Bold.png" /></button>
+                        onClick={() => setTableMenu((open) => !open)}><StreamIcon name="Navigation-Menu-Horizontal--Streamline-Ultimate.png" /></button>
                       {tableMenu && (
                         <div className="analytics__popover fs-card">
                           <label className="analytics__option">
