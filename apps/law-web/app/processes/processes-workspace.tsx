@@ -1,7 +1,7 @@
 'use client';
 
 import Button from '@atlaskit/button/default/button';
-import type { LawProcessListItem } from '@fokus/contracts';
+import type { LawProcess, LawProcessListItem } from '@fokus/contracts';
 import { PageShell } from '@fokus/ui';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
@@ -13,6 +13,7 @@ import { CourtConsultationsBlock } from '../tasks/court-consultations';
 import { DefendantsBlock } from './defendants-block';
 import { InclusionsBlock } from './inclusions-block';
 import { LinkedTasksBlock } from './linked-tasks-block';
+import { MetadataBlock } from './metadata-block';
 import { ProcessesOverview } from './processes-overview';
 import { SituationBlock } from './situation-block';
 import { parseSecrecyLevel, secrecyLabel, shortDate } from './labels';
@@ -166,6 +167,22 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
             <Button appearance="subtle" aria-label="Fechar" onClick={() => setOpen(null)}>✕</Button>
           </header>
           {open.confidentialityLevel >= 2 && <p className="panel-note">Processo restrito: a consulta externa não é enviada.</p>}
+          <MetadataBlock
+            key={`m-${open.cnj}`}
+            item={open}
+            canCreate={canCreate}
+            onSaved={(process: LawProcess) => {
+              setOpen((current) => (current && current.cnj === process.cnj
+                ? {
+                  ...current,
+                  className: process.className,
+                  subjects: process.subjects,
+                  confidentialityLevel: process.confidentialityLevel,
+                }
+                : current));
+              setReloads((count) => count + 1);
+            }}
+          />
           <SituationBlock key={`s-${open.cnj}-${open.situation?.text ?? ''}`} item={open} canCreate={canCreate} onSaved={() => setReloads((count) => count + 1)} />
           {open.confidentialityLevel >= 2 && (
             <InclusionsBlock key={`i-${open.id}`} processId={open.id} canManage={canManageInclusions} />

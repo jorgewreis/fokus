@@ -4,6 +4,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import {
   isValidCnjNumber,
   isLawProcessRegistration,
+  isLawProcessUpdate,
   LAW_LEGAL_PRIORITY_CODES,
   lawProcessDefendantRegistrationSchema,
   lawProcessDefendantSchema,
@@ -11,6 +12,7 @@ import {
   LAW_PROCESS_UNIT_SITUATIONS,
   lawProcessSituationInputSchema,
   lawProcessRegistrationSchema,
+  lawProcessUpdateSchema,
   lawProcessSchema,
   type LawLegalPriorityCode,
   type LawProcess,
@@ -19,6 +21,7 @@ import {
   type LawProcessListItem,
   type LawProcessLegalPriority,
   type LawProcessRegistration,
+  type LawProcessUpdate,
 } from '@fokus/contracts';
 import { isValidCpf, type LawSession } from '@fokus/auth';
 import type { CnjTableService } from './cnj-tables.js';
@@ -74,7 +77,12 @@ async function readDetails(database: Pool | PoolConnection, session: LawSession,
   };
 }
 
-async function insertDetails(connection: PoolConnection, session: LawSession, processId: string, input: LawProcessRegistration): Promise<void> {
+async function insertDetails(
+  connection: PoolConnection,
+  session: LawSession,
+  processId: string,
+  input: { subjects?: readonly string[]; legalPriorities?: readonly LawLegalPriorityCode[] },
+): Promise<void> {
   const { organizationId, unitId } = session.tenant;
   for (const [index, subject] of (input.subjects ?? []).entries()) {
     await connection.execute(`
@@ -88,6 +96,32 @@ async function insertDetails(connection: PoolConnection, session: LawSession, pr
       VALUES (?, ?, ?, ?)
     `, [organizationId, unitId, processId, code]);
   }
+}
+
+async function replaceSubjects(
+  connection: PoolConnection,
+  session: LawSession,
+  processId: string,
+  subjects: readonly string[],
+): Promise<void> {
+  const { organizationId, unitId } = session.tenant;
+  await connection.execute(`
+    DELETE FROM law_process_subjects WHERE organization_id = ? AND unit_id = ? AND process_id = ?
+  `, [organizationId, unitId, processId]);
+  await insertDetails(connection, session, processId, { subjects });
+}
+
+async function replacePriorities(
+  connection: PoolConnection,
+  session: LawSession,
+  processId: string,
+  legalPriorities: readonly LawLegalPriorityCode[],
+): Promise<void> {
+  const { organizationId, unitId } = session.tenant;
+  await connection.execute(`
+    DELETE FROM law_process_legal_priorities WHERE organization_id = ? AND unit_id = ? AND process_id = ?
+  `, [organizationId, unitId, processId]);
+  await insertDetails(connection, session, processId, { legalPriorities });
 }
 
 function mapProcess(session: LawSession, row: ProcessRow, details: ProcessDetails): LawProcess {
@@ -223,6 +257,121 @@ export class ProcessService {
       VALUES (?, ?, ?, ?, ?, 'process.content.accessed', 'process', ?, JSON_OBJECT('source', 'process.lookup'))`,
     [randomUUID(), session.tenant.organizationId, session.tenant.unitId, session.issuer, session.subject, row.processId]);
     return mapProcess(session, row, await readDetails(this.pool, session, row.processId));
+  }
+
+  /** Corrige sigilo, classe, assuntos e prioridades após o cadastro. Reuso do POST continua sem sobrescrever. */
+  async update(session: LawSession, role: LawRole, value: string, input: LawProcessUpdate): Promise<LawProcess> {
+    if (!isLawProcessUpdate(input)) throw new TypeError('Process update is invalid.');
+    const cnjDigits = canonicalCnjDigits(value);
+    const connection = await this.pool.getConnection();
+    try {
+      await connection.beginTransaction();
+      const [rows] = await connection.execute<ProcessRow[]>(`
+        SELECT process_id AS processId, cnj_digits AS cnjDigits, defendant_name AS defendantName,
+          confidentiality_level AS confidentialityLevel, class_name AS className, created_at AS createdAt,
+          created_by_issuer AS createdByIssuer, created_by_subject AS createdBySubject,
+          EXISTS (SELECT 1 FROM law_process_inclusions i WHERE i.organization_id = law_processes.organization_id
+            AND i.unit_id = law_processes.unit_id AND i.process_id = law_processes.process_id
+            AND i.included_issuer = ? AND i.included_subject = ? AND i.revoked_at IS NULL
+            AND i.valid_from <= CURRENT_TIMESTAMP(3) AND (i.valid_until IS NULL OR i.valid_until > CURRENT_TIMESTAMP(3))) AS hasActiveInclusion
+        FROM law_processes
+        WHERE organization_id = ? AND unit_id = ? AND cnj_digits = ?
+        LIMIT 1
+        FOR UPDATE
+      `, [session.issuer, session.subject, session.tenant.organizationId, session.tenant.unitId, cnjDigits]);
+      const row = rows[0];
+      if (!row || !await canReadProcessInScope(connection, row, session, role)) throw new ProcessNotFoundError();
+
+      const previousLevel = Number(row.confidentialityLevel);
+      const nextLevel = input.confidentialityLevel ?? previousLevel;
+      const nextClass = input.className !== undefined ? input.className : row.className;
+      const changed: string[] = [];
+      if (input.confidentialityLevel !== undefined && input.confidentialityLevel !== previousLevel) {
+        changed.push('confidentialityLevel');
+      }
+      if (input.className !== undefined && input.className !== row.className) changed.push('className');
+      if (input.subjects !== undefined) changed.push('subjects');
+      if (input.legalPriorities !== undefined) changed.push('legalPriorities');
+      if (changed.length === 0) {
+        const details = await readDetails(connection, session, row.processId);
+        await connection.commit();
+        return mapProcess(session, row, details);
+      }
+
+      if (input.confidentialityLevel !== undefined || input.className !== undefined) {
+        await connection.execute(`
+          UPDATE law_processes SET confidentiality_level = ?, class_name = ?
+          WHERE organization_id = ? AND unit_id = ? AND process_id = ?
+        `, [nextLevel, nextClass, session.tenant.organizationId, session.tenant.unitId, row.processId]);
+        row.confidentialityLevel = nextLevel;
+        row.className = nextClass;
+      }
+      if (input.subjects !== undefined) await replaceSubjects(connection, session, row.processId, input.subjects);
+      if (input.legalPriorities !== undefined) {
+        await replacePriorities(connection, session, row.processId, input.legalPriorities);
+      }
+
+      if (nextLevel >= 2) {
+        const [activeInclusions] = await connection.execute<RowDataPacket[]>(`
+          SELECT 1 FROM law_process_inclusions
+          WHERE organization_id = ? AND unit_id = ? AND process_id = ? AND included_issuer = ? AND included_subject = ?
+            AND revoked_at IS NULL AND valid_from <= CURRENT_TIMESTAMP(3)
+            AND (valid_until IS NULL OR valid_until > CURRENT_TIMESTAMP(3))
+          LIMIT 1
+        `, [session.tenant.organizationId, session.tenant.unitId, row.processId, session.issuer, session.subject]);
+        if (activeInclusions.length === 0) {
+          const validUntil = role === 'administrator'
+            ? new Date(Date.now() + ADMINISTRATOR_CREATOR_INCLUSION_MS).toISOString()
+            : null;
+          await connection.execute(`INSERT INTO law_process_inclusions
+            (inclusion_id, organization_id, unit_id, process_id, included_issuer, included_subject,
+             granted_by_issuer, granted_by_subject, valid_until)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, [randomUUID(), session.tenant.organizationId, session.tenant.unitId,
+            row.processId, session.issuer, session.subject, session.issuer, session.subject, validUntil]);
+          row.hasActiveInclusion = 1;
+          const [inclusionAudit] = await connection.execute<ResultSetHeader>(`
+            INSERT INTO law_audit_events
+              (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
+            VALUES (?, ?, ?, ?, ?, 'process.inclusion.autogranted', 'process', ?, ?)
+          `, [randomUUID(), session.tenant.organizationId, session.tenant.unitId, session.issuer, session.subject,
+            row.processId, JSON.stringify({
+              includedIssuer: session.issuer, includedSubject: session.subject, reason: 'update',
+              validUntil,
+            })]);
+          if (inclusionAudit.affectedRows !== 1) throw new Error('Process inclusion audit event was not recorded.');
+        }
+      }
+
+      if (nextLevel !== previousLevel) {
+        await connection.execute(`
+          UPDATE law_work_items SET confidentiality_level = ?
+          WHERE organization_id = ? AND unit_id = ? AND process_id = ?
+        `, [nextLevel, session.tenant.organizationId, session.tenant.unitId, row.processId]);
+      }
+
+      const details = await readDetails(connection, session, row.processId);
+      const eventData: Record<string, unknown> = { changed };
+      if (changed.includes('confidentialityLevel')) {
+        eventData.previousConfidentialityLevel = previousLevel;
+        eventData.confidentialityLevel = nextLevel;
+      }
+      const [audit] = await connection.execute<ResultSetHeader>(`
+        INSERT INTO law_audit_events
+          (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
+        VALUES (?, ?, ?, ?, ?, ?, 'process', ?, ?)
+      `, [
+        randomUUID(), session.tenant.organizationId, session.tenant.unitId, session.issuer, session.subject,
+        'process.updated', row.processId, JSON.stringify(eventData),
+      ]);
+      if (audit.affectedRows !== 1) throw new Error('Process update audit event was not recorded.');
+      await connection.commit();
+      return mapProcess(session, row, details);
+    } catch (error) {
+      await connection.rollback();
+      throw error;
+    } finally {
+      connection.release();
+    }
   }
 }
 
@@ -452,6 +601,40 @@ export function registerProcessRoutes(app: FastifyInstance, pool: Pool, cpfSecre
     }
     const processesList = await lists.list(session, authorization.role, { query: request.query.q, limit: request.query.limit ?? 50 });
     return reply.header('Cache-Control', 'no-store').send({ processes: processesList });
+  });
+
+  app.patch<{ Params: { cnj: string }; Body: LawProcessUpdate }>('/processes/:cnj', {
+    schema: {
+      params: { type: 'object', additionalProperties: false, required: ['cnj'], properties: {
+        cnj: { type: 'string', minLength: 1, maxLength: 25 },
+      } },
+      body: lawProcessUpdateSchema,
+      response: { 200: lawProcessSchema },
+    },
+  }, async (request, reply) => {
+    const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
+    const authorization = await app.authorizationService.resolve(session);
+    reply.header('Cache-Control', 'no-store');
+    if (!authorization || !hasLawPermission(authorization, 'process.create')) {
+      return reply.code(403).send({ error: 'permission_denied' });
+    }
+    if (!isValidCnjNumber(request.params.cnj)) return reply.code(422).send({ error: 'invalid_cnj' });
+    if (!isLawProcessUpdate(request.body)) return reply.code(422).send({ error: 'invalid_process' });
+    try {
+      const { classCode, subjectCodes, ...base } = request.body;
+      const named = resolvers && (classCode != null || (subjectCodes?.length ?? 0) > 0)
+        ? await namesFromCodes(resolvers, request.params.cnj, classCode, subjectCodes) : {};
+      const cleared: LawProcessUpdate = {
+        ...(classCode === null ? { className: null } : {}),
+        ...(subjectCodes && subjectCodes.length === 0 ? { subjects: [] } : {}),
+      };
+      return await processes.update(session, authorization.role, request.params.cnj, { ...base, ...named, ...cleared });
+    } catch (error) {
+      if (error instanceof InvalidCnjError) return reply.code(422).send({ error: 'invalid_cnj' });
+      if (error instanceof ProcessNotFoundError) return reply.code(404).send({ error: 'process_not_found' });
+      if (error instanceof TypeError) return reply.code(422).send({ error: 'invalid_process' });
+      throw error;
+    }
   });
 
   app.put<{ Params: { cnj: string }; Body: { text: string } }>('/processes/:cnj/situation', {
