@@ -24,6 +24,12 @@ const integration = process.env.LAW_MYSQL_INTEGRATION === '1' ? describe : descr
 // Scenarios that build whole workspaces take longer than the default limit on a loaded machine.
 const SCENARIO_TIMEOUT_MS = 30_000;
 const issuer = 'https://cloud.synthetic.test';
+
+/** Mantém o perfil principal em law_user_unit_role_profiles, como a aplicação faz ao gravar a lotação. */
+async function mirrorProfile(pool: Pool, issuer: string, subject: string, organizationId: string, unitId: string, role: string): Promise<void> {
+  await pool.execute(`INSERT INTO law_user_unit_role_profiles (issuer, subject, organization_id, unit_id, profile_key, role_code)
+    VALUES (?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE role_code = VALUES(role_code)`, [issuer, subject, organizationId, unitId, role, role]);
+}
 const sessionFor = (subject: string, unitId = 'synthetic-unit'): LawSession => ({
   issuer,
   subject,
@@ -65,6 +71,7 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     await pool.execute(`INSERT INTO law_user_unit_roles (issuer, subject, organization_id, unit_id, role_code, status)
       VALUES (?, ?, ?, ?, 'administrator', 'active') ON DUPLICATE KEY UPDATE role_code = 'administrator', status = 'active'`,
     [issuer, admin.subject, admin.tenant.organizationId, admin.tenant.unitId]);
+    await mirrorProfile(pool, issuer, admin.subject, admin.tenant.organizationId, admin.tenant.unitId, 'administrator');
 
     let profileCode: string | undefined;
     try {
@@ -99,6 +106,9 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
       await pool.execute(`UPDATE law_user_unit_roles SET role_code = 'server', profile_code = NULL, status = 'active'
         WHERE issuer = ? AND subject = 'server-synthetic' AND organization_id = ? AND unit_id = ?`,
       [issuer, admin.tenant.organizationId, admin.tenant.unitId]);
+      await pool.execute(`DELETE FROM law_user_unit_role_profiles WHERE issuer = ? AND subject = 'server-synthetic' AND organization_id = ? AND unit_id = ?`,
+        [issuer, admin.tenant.organizationId, admin.tenant.unitId]);
+      await mirrorProfile(pool, issuer, 'server-synthetic', admin.tenant.organizationId, admin.tenant.unitId, 'server');
       if (profileCode) {
         await pool.execute(`DELETE FROM law_unit_role_profiles WHERE organization_id = ? AND unit_id = ? AND profile_code = ?`,
           [admin.tenant.organizationId, admin.tenant.unitId, profileCode]);
@@ -215,6 +225,7 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
       VALUES (?, 'other-server', ?, ?, 'active') ON DUPLICATE KEY UPDATE status = 'active'`, [issuer, server.tenant.organizationId, server.tenant.unitId]);
     await pool.execute(`INSERT INTO law_user_unit_roles (issuer, subject, organization_id, unit_id, role_code, status)
       VALUES (?, 'other-server', ?, ?, 'server', 'active') ON DUPLICATE KEY UPDATE role_code = 'server', status = 'active'`, [issuer, server.tenant.organizationId, server.tenant.unitId]);
+    await mirrorProfile(pool, issuer, 'other-server', server.tenant.organizationId, server.tenant.unitId, 'server');
     const lead = sessionFor('lead-synthetic');
     await authorization.grantProcessInclusion(lead, created.process.id, 'other-server', null);
     expect(await processes.findByCnj({ ...server, subject: 'other-server' }, 'server', cnj)).not.toBeNull();
@@ -461,6 +472,7 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
       VALUES (?, 'admin-synthetic', 'synthetic-org', 'synthetic-unit', 'active')`, [issuer]);
     await pool.execute(`INSERT INTO law_user_unit_roles (issuer, subject, organization_id, unit_id, role_code, status)
       VALUES (?, 'admin-synthetic', 'synthetic-org', 'synthetic-unit', 'administrator', 'active')`, [issuer]);
+    await mirrorProfile(pool, issuer, 'admin-synthetic', 'synthetic-org', 'synthetic-unit', 'administrator');
     const server = sessionFor('server-synthetic');
     const lead = sessionFor('lead-synthetic');
     const colleague = sessionFor('other-server');
@@ -726,6 +738,7 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
         VALUES (?, ?, 'synthetic-org', 'synthetic-unit', 'active')`, [issuer, subject]);
       await pool.execute(`INSERT INTO law_user_unit_roles (issuer, subject, organization_id, unit_id, role_code, status)
         VALUES (?, ?, 'synthetic-org', 'synthetic-unit', 'server', 'active')`, [issuer, subject]);
+      await mirrorProfile(pool, issuer, subject, 'synthetic-org', 'synthetic-unit', 'server');
     }
     const expeditions = new ExpeditionService(pool);
     await expeditions.initializeCatalog(lead, spaceId);
@@ -1015,6 +1028,7 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     const judgeStatus = (status: string) => pool.execute(`INSERT INTO law_user_unit_roles
       (issuer, subject, organization_id, unit_id, role_code, status) VALUES (?, ?, 'synthetic-org', 'synthetic-unit', 'judge', ?)
       ON DUPLICATE KEY UPDATE role_code = 'judge', status = VALUES(status)`, [issuer, judge.subject, status]);
+    await mirrorProfile(pool, issuer, judge.subject, 'synthetic-org', 'synthetic-unit', 'judge');
     await judgeStatus('suspended');
     const lead = sessionFor('lead-synthetic');
     const server = sessionFor('server-synthetic');
@@ -1067,8 +1081,12 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     await request(taskId, { systemName: 'Outro sistema sintético' });
     const [second] = await signatures.pending(judge, 'judge', spaceId);
     expect(second).toMatchObject({ systemName: 'Outro sistema sintético' });
-    const setRole = (role: string) => pool.execute(`UPDATE law_user_unit_roles SET role_code = ?
-      WHERE organization_id = 'synthetic-org' AND unit_id = 'synthetic-unit' AND subject = ?`, [role, judge.subject]);
+    const setRole = async (role: string) => {
+      await pool.execute(`UPDATE law_user_unit_roles SET role_code = ?
+        WHERE organization_id = 'synthetic-org' AND unit_id = 'synthetic-unit' AND subject = ?`, [role, judge.subject]);
+      await pool.execute(`DELETE FROM law_user_unit_role_profiles WHERE organization_id = 'synthetic-org' AND unit_id = 'synthetic-unit' AND subject = ?`, [judge.subject]);
+      await mirrorProfile(pool, issuer, judge.subject, 'synthetic-org', 'synthetic-unit', role);
+    };
     await setRole('lead');
     await expect(expeditions.completeSignature(judge, 'lead', spaceId, second!.id)).rejects.toBeInstanceOf(SignerNoLongerEligibleError);
     await setRole('judge');
