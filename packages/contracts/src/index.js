@@ -585,7 +585,7 @@ export const lawSignatureSettingsSchema = deepFreeze({
 
 /** A task is close to its deadline when it is due within this many calendar days. */
 export const LAW_NEAR_DUE_DAYS = 3;
-export const LAW_NOTIFICATION_TYPES = deepFreeze(['signature', 'overdue', 'due_soon', 'confirmation', 'assignment', 'priority_raised']);
+export const LAW_NOTIFICATION_TYPES = deepFreeze(['signature', 'overdue', 'due_soon', 'confirmation', 'assignment', 'priority_raised', 'stage_overdue']);
 
 export const lawNotificationReadSchema = deepFreeze({
   type: 'object', additionalProperties: false, required: ['keys'],

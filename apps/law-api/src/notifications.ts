@@ -21,6 +21,7 @@ export class NotificationWorkspaceNotFoundError extends Error {}
 type TaskRow = RowDataPacket & {
   id: string; processId: string; title: string; cnjDigits: string; confidentialityLevel: number; dueAt: Date | null;
   assigneeSubject: string | null; assigneeIssuer: string | null; pending: number; raisedTo: string | null;
+  stageOverdue: number; stageNotify: 'assignee' | 'lead' | 'both' | 'nobody' | null; stageKey: string | null;
 };
 
 /** Subjects carry any Unicode text up to 255 characters, so the key takes a short ASCII digest of them. */
@@ -37,6 +38,7 @@ const instant = (value: Date | null): string => value ? value.toISOString() : 'n
  */
 export function taskNotices(task: {
   id: string; dueAt: Date | null; mine: boolean; pending: boolean; assigneeSubject: string | null; raisedTo?: string | null;
+  stageOverdue?: boolean; stageNotify?: 'assignee' | 'lead' | 'both' | 'nobody' | null; stageKey?: string | null;
 }, canConfirm: boolean, now: Date): { key: string; type: LawNotificationType; daysUntilDue: number | null }[] {
   const { dueStatus, daysUntilDue } = describeDue(task.dueAt, false, now);
   const notices: { key: string; type: LawNotificationType; daysUntilDue: number | null }[] = [];
@@ -49,6 +51,12 @@ export function taskNotices(task: {
     if (task.raisedTo) add('priority_raised', task.raisedTo);
   }
   if (task.pending && canConfirm) add('confirmation', digest(task.assigneeSubject ?? ''));
+  // Etapa do modelo além do tempo máximo: avisa o alocado, a chefia ou ambos, conforme o modelo. O aviso é novo a cada etapa e entrada.
+  if (task.stageOverdue && task.stageKey) {
+    const toAssignee = task.mine && (task.stageNotify === 'assignee' || task.stageNotify === 'both');
+    const toLead = canConfirm && (task.stageNotify === 'lead' || task.stageNotify === 'both');
+    if (toAssignee || toLead) add('stage_overdue', task.stageKey);
+  }
   return notices;
 }
 
@@ -68,10 +76,14 @@ export class NotificationService {
     const [rows] = await this.pool.execute<TaskRow[]>(`SELECT wi.work_item_id AS id, p.process_id AS processId, wi.title, p.cnj_digits AS cnjDigits,
         p.confidentiality_level AS confidentialityLevel, wi.due_at AS dueAt, wi.assignee_subject AS assigneeSubject,
         wi.assignee_issuer AS assigneeIssuer, wi.assignment_pending AS pending,
-        IF(tr.escalated_levels > 0, wi.priority, NULL) AS raisedTo
+        IF(tr.escalated_levels > 0, wi.priority, NULL) AS raisedTo,
+        COALESCE(tr.stage_position IS NOT NULL AND DATE_ADD(tr.stage_entered_at, INTERVAL st.maximum_days DAY) < ?, FALSE) AS stageOverdue,
+        st.notify AS stageNotify, CONCAT(tr.stage_position, ':', UNIX_TIMESTAMP(tr.stage_entered_at)) AS stageKey
       FROM law_work_items AS wi
       LEFT JOIN law_task_model_tracking AS tr ON tr.organization_id = wi.organization_id AND tr.unit_id = wi.unit_id
         AND tr.space_id = wi.space_id AND tr.task_id = wi.work_item_id
+      LEFT JOIN law_task_model_stages AS st ON st.organization_id = tr.organization_id AND st.unit_id = tr.unit_id AND st.space_id = tr.space_id
+        AND st.model_id = tr.model_id AND st.version_number = tr.model_version_number AND st.position = tr.stage_position
       JOIN law_work_item_types AS t ON t.organization_id = wi.organization_id AND t.unit_id = wi.unit_id
         AND t.space_id = wi.space_id AND t.item_type_id = wi.item_type_id AND t.code NOT IN ('expedition', 'determination')
       JOIN law_workflow_states AS s ON s.organization_id = wi.organization_id AND s.unit_id = wi.unit_id
@@ -81,10 +93,11 @@ export class NotificationService {
       JOIN law_processes AS p ON p.organization_id = wi.organization_id AND p.unit_id = wi.unit_id
         AND p.process_id = COALESCE(parent.process_id, wi.process_id)
       WHERE wi.organization_id = ? AND wi.unit_id = ? AND wi.space_id = ?
-        AND ((wi.assignee_issuer = ? AND wi.assignee_subject = ?) OR (? = 1 AND wi.assignment_pending))
+        AND ((wi.assignee_issuer = ? AND wi.assignee_subject = ?) OR (? = 1 AND wi.assignment_pending)
+          OR (? = 1 AND tr.stage_position IS NOT NULL AND DATE_ADD(tr.stage_entered_at, INTERVAL st.maximum_days DAY) < ? AND st.notify IN ('lead', 'both')))
         AND ${visibility.sql}
       ORDER BY wi.due_at IS NULL, wi.due_at, wi.work_item_id LIMIT 500`,
-    [...scope, session.issuer, session.subject, canConfirm ? 1 : 0, ...visibility.values]);
+    [now, ...scope, session.issuer, session.subject, canConfirm ? 1 : 0, canConfirm ? 1 : 0, now, ...visibility.values]);
 
     const notices: Omit<LawNotification, 'read' | 'firstSeenAt' | 'assigneeName'>[] = (await this.signatures.pending(session, role, spaceId)).map((item) => ({
       key: `signature:${item.id}`, type: 'signature' as const, workItemId: item.workItemId, title: item.title, cnj: item.cnj,
@@ -97,7 +110,7 @@ export class NotificationService {
     const shown: TaskRow[] = [];
     for (const row of rows) {
       const mine = row.assigneeIssuer === session.issuer && row.assigneeSubject === session.subject;
-      const found = taskNotices({ ...row, mine, pending: Boolean(row.pending) }, canConfirm, now);
+      const found = taskNotices({ ...row, mine, pending: Boolean(row.pending), stageOverdue: Boolean(row.stageOverdue) }, canConfirm, now);
       if (found.length) shown.push(row);
       for (const notice of found) {
         notices.push({

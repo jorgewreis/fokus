@@ -17,6 +17,7 @@ import {
 import { ExpeditionAssigneeNotFoundError, ExpeditionInvalidStateError, ExpeditionItemNotFoundError, ExpeditionService, ExpeditionTemplateChangedError, ExpeditionTemplateInUseError, ExpeditionChangeNotAllowedError, ExpeditionClosedError, SignatureRequiredError, SignatureNotFoundError, SignatureClosedError } from '../src/expeditions.js';
 import { TaskModelService } from '../src/task-models.js';
 import { TaskEscalationService } from '../src/task-escalation.js';
+import { TaskStageBoundaryError, TaskStageNotAllowedError, TaskStageService } from '../src/task-stages.js';
 import { NotificationService } from '../src/notifications.js';
 import { MessagePreviewService } from '../src/messages.js';
 import { CourtConsultationRestrictedError, CourtConsultationService, CourtConsultationUnavailableError, CourtProcessNotFoundError, type CourtSource } from '../src/court-consultations.js';
@@ -998,6 +999,32 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     expect(history).toHaveLength(1);
     expect(history[0]).toMatchObject({ fromPriority: 'low', toPriority: 'high' });
     expect(Number(history[0]!.days)).toBe(11);
+  });
+
+  it('moves a task of a model through its stages one at a time and refuses the ends', async () => {
+    const spaceId = 'template-stages-synthetic';
+    await pool.execute(`INSERT INTO law_work_spaces (organization_id, unit_id, space_id, code, name, status)
+      VALUES (?, ?, ?, ?, ?, 'active')`, ['synthetic-org', 'synthetic-unit', spaceId, 'template-stages', 'Template Stages']);
+    const lead = sessionFor('lead-synthetic');
+    const expeditions = new ExpeditionService(pool);
+    await expeditions.initializeCatalog(lead, spaceId);
+    const processCnj = syntheticCnj('9800004');
+    await new ProcessService(pool).createOrReuse(lead, 'lead', { cnj: processCnj, defendantName: 'Réu sintético etapas', confidentialityLevel: 0 });
+    await new TaskModelService(pool).create(lead, spaceId, { name: 'Minutar etapas', points: 1, minimumPriority: 'low', maximumDays: 10,
+      rules: [{ criterion: 'user', assigneeSubject: 'server-synthetic' }],
+      stages: [{ name: 'Redigir', maximumDays: 3, notify: 'assignee' }, { name: 'Revisar', maximumDays: 2, notify: 'both' }] });
+    const template = await expeditions.createTemplate(lead, spaceId, { name: 'Modelo com etapas', tasks: [{ title: 'Minutar etapas', dueInDays: 5 }] });
+    const created = await expeditions.createFromTemplate(lead, 'lead', spaceId,
+      { processCnj, origin: 'Audiência', priority: 'low', determinationTitle: 'Determinação com etapas', templateId: template.id });
+    const taskId = created.tasks[0]!.id;
+    const stages = new TaskStageService(pool);
+    expect((await stages.get(lead, 'lead', spaceId, taskId)).current).toBe(1);
+    await expect(stages.move(lead, 'lead', spaceId, taskId, 'previous', true)).rejects.toBeInstanceOf(TaskStageBoundaryError);
+    await expect(stages.move(sessionFor('server-synthetic'), 'server', spaceId, taskId, 'next', false)).resolves.toMatchObject({ current: 2 });
+    await expect(stages.move(lead, 'lead', spaceId, taskId, 'next', true)).rejects.toBeInstanceOf(TaskStageBoundaryError);
+    await expect(stages.move(lead, 'lead', spaceId, taskId, 'previous', true)).resolves.toMatchObject({ current: 1, overdue: false });
+    // A person who is neither the assignee nor allowed to assign cannot move the stage.
+    await expect(stages.move(sessionFor('work-synthetic'), 'server', spaceId, taskId, 'next', false)).rejects.toBeInstanceOf(TaskStageNotAllowedError);
   });
 
   it('shows the source version and the allocation trail only for records the profile may see', async () => {

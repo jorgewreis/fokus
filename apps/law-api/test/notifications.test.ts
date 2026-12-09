@@ -27,6 +27,21 @@ describe('notices of a task', () => {
     expect(types(taskNotices({ ...task('2026-12-10T15:00:00.000Z'), raisedTo: null }, false, now))).toEqual(['assignment']);
   });
 
+  it('warns of a stage past its maximum time to whoever the model says, once per entry in the stage', () => {
+    const late = (stageNotify: 'assignee' | 'lead' | 'both' | 'nobody', mine: boolean, canConfirm: boolean, stageKey = '1:100') =>
+      types(taskNotices({ ...task('2026-12-20T15:00:00.000Z', { mine }), stageOverdue: true, stageNotify, stageKey }, canConfirm, now)).filter((type) => type === 'stage_overdue');
+    expect(late('assignee', true, false)).toEqual(['stage_overdue']);
+    expect(late('assignee', false, true)).toEqual([]);
+    expect(late('lead', false, true)).toEqual(['stage_overdue']);
+    expect(late('lead', true, false)).toEqual([]);
+    expect(late('both', true, true)).toEqual(['stage_overdue']);
+    expect(late('nobody', true, true)).toEqual([]);
+    const key = (stageKey: string) => taskNotices({ ...task('2026-12-20T15:00:00.000Z'), stageOverdue: true, stageNotify: 'assignee', stageKey }, false, now)
+      .find((notice) => notice.type === 'stage_overdue')!.key;
+    expect(key('1:100')).not.toBe(key('2:100'));
+    expect(key('1:100')).not.toBe(key('1:200'));
+  });
+
   it('becomes new again when the deadline changes', () => {
     const [first] = taskNotices(task('2026-12-05T15:00:00.000Z'), false, now);
     const [second] = taskNotices(task('2026-12-06T15:00:00.000Z'), false, now);

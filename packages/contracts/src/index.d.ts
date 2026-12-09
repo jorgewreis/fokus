@@ -862,7 +862,7 @@ export interface LawPendingSignature {
   dueAt: string | null;
 }
 export declare const LAW_NEAR_DUE_DAYS: 3;
-export type LawNotificationType = 'signature' | 'overdue' | 'due_soon' | 'confirmation' | 'assignment' | 'priority_raised';
+export type LawNotificationType = 'signature' | 'overdue' | 'due_soon' | 'confirmation' | 'assignment' | 'priority_raised' | 'stage_overdue';
 export declare const LAW_NOTIFICATION_TYPES: readonly LawNotificationType[];
 export declare const lawNotificationReadSchema: Readonly<Record<string, unknown>>;
 export interface LawNotification {
@@ -1030,3 +1030,12 @@ export declare const lawPersonSchema: {
 };
 export declare function isLawPersonRegistration(value: unknown): value is LawPersonRegistration;
 export declare function isLawPerson(value: unknown): value is LawPerson;
+
+/** Etapa atual de uma tarefa nascida de um modelo de tarefa, com o tempo máximo da etapa (REI-662). */
+export interface LawTaskModelStageState {
+  stages: readonly { position: number; name: string; maximumDays: number; notify: LawTaskModelStageNotify }[];
+  current: number;
+  enteredAt: string;
+  dueAt: string;
+  overdue: boolean;
+}

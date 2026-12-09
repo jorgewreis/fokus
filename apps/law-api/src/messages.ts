@@ -17,6 +17,7 @@ const headings: Record<LawNotificationType, string> = {
   confirmation: 'indicação aguardando confirmação',
   assignment: 'tarefa atribuída',
   priority_raised: 'prioridade elevada por atraso',
+  stage_overdue: 'etapa acima do tempo máximo',
 };
 
 const oneLine = (value: string): string => value.replace(/\s+/g, ' ').trim();
@@ -43,6 +44,7 @@ const summaryLines: ReadonlyArray<[LawNotificationType, string, string]> = [
   ['confirmation', 'indicação aguarda confirmação', 'indicações aguardam confirmação'],
   ['assignment', 'tarefa atribuída', 'tarefas atribuídas'],
   ['priority_raised', 'prioridade elevada por atraso', 'prioridades elevadas por atraso'],
+  ['stage_overdue', 'etapa acima do tempo máximo', 'etapas acima do tempo máximo'],
 ];
 
 /** The e-mail summary carries counts only. */
