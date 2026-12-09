@@ -9,7 +9,6 @@ import {
   type ExpeditionPriority,
   type LawExpedition,
   type LawExpeditionTaskAddition,
-  type LawAllocationCreationMode,
   type LawExpeditionUpdate,
   type LawStageHistoryEntry,
   type LawTaskListRow,
@@ -259,7 +258,7 @@ export type ExpeditionPanelProps = {
 function NewTaskOfExpedition({ path, adding, onAdded }: {
   path: string; adding: NonNullable<ExpeditionPanelProps['adding']>; onAdded: () => void;
 }) {
-  const empty = { title: '', days: '', allocation: { mode: 'rule', assignee: '' } as AllocationChoice };
+  const empty = { title: '', days: '', allocation: { mode: 'automatic', assignee: '', allowSelfClaimWhenAllocated: false } as AllocationChoice };
   const [fields, setFields] = useState(empty);
   const [problem, setProblem] = useState('');
   const [saving, setSaving] = useState(false);
@@ -270,12 +269,12 @@ function NewTaskOfExpedition({ path, adding, onAdded }: {
     const days = parseDays(fields.days);
     const { mode, assignee } = fields.allocation;
     if (!fields.title.trim() || days === null || (mode === 'manual' && !assignee)) {
-      setProblem('Informe o título, o prazo em dias corridos e a forma de alocação.');
+      setProblem('Informe o título, o prazo em dias corridos e, se for o caso, a pessoa da alocação manual.');
       return;
     }
     const body: LawExpeditionTaskAddition = {
       title: fields.title.trim(), dueInDays: days,
-      ...(mode === 'manual' ? { assigneeSubject: assignee } : { allocation: mode as LawAllocationCreationMode }),
+      ...(mode === 'manual' ? { assigneeSubject: assignee } : {}),
     };
     setSaving(true);
     setProblem('');

@@ -1,51 +1,82 @@
 'use client';
 
 import type { AssignmentCandidate } from './assignment-candidate';
-
-import type { LawAllocationCreationMode } from '@fokus/contracts';
+import {
+  type AllocationChoice,
+  allocationLabels,
+  allocationPayload,
+  allocationSummary,
+} from './allocation-choice';
 import { personName } from './format';
 
-export type AllocationChoice = { mode: LawAllocationCreationMode | 'manual'; assignee: string };
-
-export const allocationLabels: Record<AllocationChoice['mode'], string> = {
-  manual: 'Manual',
-  rule: 'Pela regra da tarefa',
-  lottery: 'Sorteio',
-  self_claim: 'Auto-alocação (quem executar)',
-};
+export type { AllocationChoice };
+export { allocationLabels, allocationPayload, allocationSummary };
 
 export type AllocationFieldsProps = {
   name: string;
   legend: string;
   value: AllocationChoice;
-  /** Null when the user cannot name the assignee: the manual option is not offered. */
+  /** Null when the user cannot name the assignee: directed manual allocation is not offered. */
   members: readonly AssignmentCandidate[] | null;
+  /** Mostra o ajuste de autoalocação do cadastro da tarefa. */
+  showSelfClaimPolicy?: boolean;
   error?: string;
   onChange: (value: AllocationChoice) => void;
 };
 
-export function AllocationFields({ name, legend, value, members, error, onChange }: AllocationFieldsProps) {
-  const modes = (Object.keys(allocationLabels) as AllocationChoice['mode'][]).filter((mode) => mode !== 'manual' || members);
+export function AllocationFields({ name, legend, value, members, showSelfClaimPolicy = false, error, onChange }: AllocationFieldsProps) {
   const errorId = `${name}-error`;
+  const directed = Boolean(members) && value.mode === 'manual';
   return (
     <fieldset className="panel-allocation" aria-describedby={error ? errorId : undefined}>
       <legend>{legend}</legend>
-      {modes.map((mode) => (
-        <label key={mode}>
-          <input type="radio" name={name} value={mode} checked={value.mode === mode} onChange={() => onChange({ mode, assignee: '' })} />
-          {allocationLabels[mode]}
+      <p className="panel-note">
+        O sistema verifica primeiro se a tarefa tem regra de alocação; se não tiver, sorteia pelos critérios já estabelecidos.
+        Se outro usuário executar a tarefa, ela é autoalocada para essa pessoa.
+      </p>
+      {members ? (
+        <label className="panel-allocation__check">
+          <input
+            type="checkbox"
+            checked={value.mode === 'manual'}
+            onChange={(event) => onChange({
+              ...value,
+              mode: event.target.checked ? 'manual' : 'automatic',
+              assignee: event.target.checked ? value.assignee : '',
+            })}
+          />
+          Direcionar manualmente (somente chefia ou administrador)
         </label>
-      ))}
-      {value.mode === 'manual' && members && (
+      ) : (
+        <p className="panel-note">A alocação manual direcionada fica restrita à chefia e ao administrador.</p>
+      )}
+      {directed && members && (
         <label>Pessoa responsável
-          <select value={value.assignee} aria-invalid={error ? true : undefined} aria-describedby={error ? errorId : undefined}
-            onChange={(event) => onChange({ mode: 'manual', assignee: event.target.value })}>
+          <select
+            value={value.assignee}
+            aria-label="Pessoa responsável"
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? errorId : undefined}
+            onChange={(event) => onChange({ ...value, mode: 'manual', assignee: event.target.value })}
+          >
             <option value="">Escolher…</option>
             {members.map((member) => <option key={member.subject} value={member.subject}>{personName(member)}</option>)}
           </select>
         </label>
       )}
-      {(value.mode === 'rule' || value.mode === 'lottery') && <p className="panel-note">A indicação aguarda a confirmação da chefia.</p>}
+      {showSelfClaimPolicy && (
+        <label className="panel-allocation__check">
+          <input
+            type="checkbox"
+            checked={value.allowSelfClaimWhenAllocated}
+            onChange={(event) => onChange({ ...value, allowSelfClaimWhenAllocated: event.target.checked })}
+          />
+          Permitir autoalocação se a tarefa já estiver alocada a outro usuário
+        </label>
+      )}
+      {!showSelfClaimPolicy && (
+        <p className="panel-note">A autoalocação ao executar permanece disponível quando a tarefa estiver sem responsável.</p>
+      )}
       {error && <span className="panel-error" id={errorId}>{error}</span>}
     </fieldset>
   );

@@ -94,11 +94,14 @@
 .panel-allocation { display: grid; gap: 6px; margin: 0; padding: 8px 10px; border: 1px solid var(--task-line); border-radius: 6px; }
 .panel-allocation > label { display: flex; align-items: center; gap: 8px; color: var(--law-ink); font-size: 13px; }
 .panel-allocation > label:has(select) { display: grid; gap: 4px; }
+.panel-allocation__check { display: flex; align-items: flex-start; gap: 8px; color: var(--law-ink); font-size: 13px; }
 .panel-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; padding-top: 6px; }
 
 .panel-tasks { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .panel-tasks li { display: grid; grid-template-columns: 90px 1fr; gap: 6px 10px; padding: 8px 10px; border: 1px solid var(--task-line); border-radius: 6px; }
-.panel-tasks li > strong, .panel-tasks li > span { grid-column: 1 / -1; }
+.panel-tasks li > strong, .panel-tasks li > span, .panel-tasks li > ol { grid-column: 1 / -1; }
+.panel-task-stages { display: grid; gap: 4px; margin: 0; padding-left: 18px; }
+.panel-task-stages li { display: grid; gap: 2px; padding: 0; border: 0; border-radius: 0; }
 .task-open { margin-left: 6px; padding: 0 6px; border: 1px solid var(--task-line); border-radius: 6px; color: var(--law-ink-soft); background: transparent; font-size: 11px; cursor: pointer; }
 .task-panel textarea { padding: 6px 8px; border: 1px solid #c9ced6; border-radius: 6px; color: var(--law-ink); background: var(--law-surface); font: inherit; font-size: 13px; resize: vertical; }
 .panel-history h3 { margin: 8px 0 6px; font-size: 13px; font-weight: 600; }

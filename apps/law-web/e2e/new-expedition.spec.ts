@@ -5,7 +5,10 @@ const cnj = '0000001-59.2026.8.05.0001';
 const version = (number: number, tasks: { title: string; dueInDays: number }[]) =>
   ({ number, publishedAt: '2026-12-01T12:00:00.000Z', tasks: tasks.map((task, index) => ({ ...task, position: index + 1 })) });
 
-test('creates an expedition from an active template, adjusting days only for it', async ({ page }) => {
+const origins = ['Escolher origem…', 'Despacho', 'Decisão', 'Audiência', 'Petição', 'Ofício', 'Interno da unidade'];
+const determinations = ['Escolher determinação…', 'Intimar', 'Citar', 'Juntar documento', 'Expedir', 'Cumprir', 'Arquivar'];
+
+test('creates an expedition from an active template after review, adjusting days only for it', async ({ page }) => {
   // The days count from the creation, so the clock is fixed at the moment the panel opens.
   await page.clock.setFixedTime(new Date('2026-12-10T15:00:00.000Z'));
   const calls = await mockApi(page, {
@@ -26,26 +29,101 @@ test('creates an expedition from an active template, adjusting days only for it'
   await page.getByRole('button', { name: 'Nova expedição' }).click();
   const panel = page.getByRole('dialog', { name: 'Nova expedição' });
   await expect(panel.getByLabel('Modelo').locator('option')).toHaveText(['Escolher modelo…', 'Modelo sintético']);
+  await expect(panel.getByLabel('Origem').locator('option')).toHaveText(origins);
+  await expect(panel.getByLabel('Determinação').locator('option')).toHaveText(determinations);
+  await expect(panel.getByText(/Origem do prazo: a contagem começa na criação desta expedição/)).toBeVisible();
+  await expect(panel.getByText(/Alocação automática: regra da tarefa/)).toBeVisible();
+  await expect(panel.locator('input[type="date"]')).toHaveCount(0);
+  await expect(panel.getByLabel(/Alocação de|Direcionar/)).toHaveCount(0);
 
   await panel.getByLabel('Número do processo (CNJ)').fill(cnj);
-  await panel.getByLabel('Origem').fill('Audiência');
-  await panel.getByLabel('Determinação').fill('Intimar');
+  await panel.getByLabel('Origem').selectOption('Audiência');
+  await panel.getByLabel('Determinação').selectOption('Expedir');
   await panel.getByLabel('Modelo').selectOption('template');
-  const tasks = panel.getByRole('list', { name: 'Tarefas do modelo' }).getByRole('listitem');
+  await expect(panel.getByText(/Versão vigente do modelo: 2/)).toBeVisible();
+  const tasks = panel.getByRole('list', { name: 'Tarefas do modelo' }).locator(':scope > li');
   await expect(tasks).toHaveCount(2);
-  await expect(tasks.nth(0)).toContainText('Conclusão prevista: 12/12/2026');
+  await expect(tasks.nth(0)).toContainText('Conclusão prevista a partir da criação: 12/12/2026');
+  await expect(panel.getByRole('list', { name: 'Etapas de Minutar' })).toContainText('Redigir');
   await panel.getByLabel('Dias de Expedir').fill('30');
-  await expect(tasks.nth(1)).toContainText('Conclusão prevista: 09/01/2027');
-  await panel.getByLabel('Alocação de Expedir').selectOption('self_claim');
+  await expect(tasks.nth(1)).toContainText('Conclusão prevista a partir da criação: 09/01/2027');
   await expect(panel.getByText('2 tarefas serão criadas.')).toBeVisible();
-  await panel.getByRole('button', { name: 'Criar expedição' }).click();
+  expect(calls.filter((call) => call.key === 'POST /workspaces/space/expeditions/from-template')).toHaveLength(0);
 
+  await panel.getByRole('button', { name: 'Revisar e criar' }).click();
+  await expect(panel.getByRole('heading', { name: 'Conferir expedição' })).toBeFocused();
+  await expect(panel).toContainText('Modelo sintético');
+  await expect(panel.locator('dt', { hasText: /^Origem$/ }).locator('xpath=following-sibling::dd[1]')).toHaveText('Audiência');
+  await expect(panel.locator('dt', { hasText: /^Determinação$/ }).locator('xpath=following-sibling::dd[1]')).toHaveText('Expedir');
+  await expect(panel.locator('dt', { hasText: /^Versão do modelo$/ }).locator('xpath=following-sibling::dd[1]')).toHaveText('2');
+  await expect(panel).toContainText('Criação desta expedição');
+  await expect(panel.getByRole('list', { name: 'Prévia das tarefas' })).toContainText('Automática (regra, senão sorteio)');
+  await expect(panel.getByRole('list', { name: 'Prévia das tarefas' })).toContainText('30 dias');
+  await expect(panel.getByRole('list', { name: 'Etapas de Expedir' })).toContainText('Registrar');
+  expect(calls.filter((call) => call.key === 'POST /workspaces/space/expeditions/from-template')).toHaveLength(0);
+
+  await panel.getByRole('button', { name: 'Confirmar criação' }).click();
   await expect(panel).toHaveCount(0);
   expect(calls.find((call) => call.key === 'POST /workspaces/space/expeditions/from-template')?.body).toEqual({
-    processCnj: cnj, origin: 'Audiência', priority: 'medium', determinationTitle: 'Intimar',
+    processCnj: cnj, origin: 'Audiência', priority: 'medium', determinationTitle: 'Expedir',
     templateId: 'template', templateVersion: 2, dueInDays: [2, 30],
-    assigneeSubjects: [null, null], allocationModes: ['rule', 'self_claim'],
+    assigneeSubjects: [null, null],
   });
+});
+
+test('review allows editing without creating and keeps the template version read-only', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-10T15:00:00.000Z'));
+  const calls = await mockApi(page, {
+    ...signedIn,
+    'GET /auth/authorization': { status: 200, body: { ...authorization, permissions: ['work.read', 'work.create', 'process.read'] } },
+    [`GET /processes/${cnj}`]: { status: 200, body: { className: null, subjects: [], defendantName: 'Réu Sintético', legalPriorities: [] } },
+    'GET /workspaces/space/expedition-templates': { status: 200, body: [
+      { id: 'template', name: 'Modelo sintético', status: 'active', currentVersion: 3, versions: [
+        version(3, [{ title: 'Minutar', dueInDays: 2 }, { title: 'Expedir', dueInDays: 5 }]),
+      ] },
+    ] },
+    'POST /workspaces/space/expeditions/from-template': { status: 201, body: { id: 'expedition' } },
+  });
+  await page.goto('/tasks');
+  await page.getByRole('button', { name: 'Nova', exact: true }).click();
+  await page.getByRole('button', { name: 'Nova expedição' }).click();
+  const panel = page.getByRole('dialog', { name: 'Nova expedição' });
+  await panel.getByLabel('Número do processo (CNJ)').fill(cnj);
+  await panel.getByLabel('Origem').selectOption('Despacho');
+  await panel.getByLabel('Determinação').selectOption('Intimar');
+  await panel.getByLabel('Modelo').selectOption('template');
+  await panel.getByRole('button', { name: 'Revisar e criar' }).click();
+  await expect(panel.getByRole('heading', { name: 'Conferir expedição' })).toBeFocused();
+  await expect(panel.locator('dt', { hasText: /^Versão do modelo$/ }).locator('xpath=following-sibling::dd[1]')).toHaveText('3');
+  await panel.getByRole('button', { name: 'Voltar e editar' }).click();
+  await expect(panel.getByLabel('Número do processo (CNJ)')).toBeFocused();
+  await expect(panel.getByLabel('Determinação')).toHaveValue('Intimar');
+  await expect(panel.getByText(/Versão vigente do modelo: 3/)).toBeVisible();
+  expect(calls.filter((call) => call.key === 'POST /workspaces/space/expeditions/from-template')).toHaveLength(0);
+  page.once('dialog', (dialog) => dialog.accept());
+  await panel.getByRole('button', { name: 'Cancelar' }).click();
+  await expect(panel).toHaveCount(0);
+  expect(calls.filter((call) => call.key === 'POST /workspaces/space/expeditions/from-template')).toHaveLength(0);
+});
+
+test('offers directed manual allocation only to who can assign', async ({ page }) => {
+  await mockApi(page, {
+    ...signedIn,
+    'GET /auth/authorization': { status: 200, body: { ...authorization, permissions: ['work.read', 'work.create', 'work.assign', 'process.read'] } },
+    [`GET /processes/${cnj}`]: { status: 200, body: { className: null, subjects: [], defendantName: 'Réu Sintético', legalPriorities: [] } },
+    'GET /workspaces/space/expedition-templates': { status: 200, body: [
+      { id: 'template', name: 'Modelo sintético', status: 'active', currentVersion: 1, versions: [
+        version(1, [{ title: 'Minutar', dueInDays: 2 }]),
+      ] },
+    ] },
+  });
+  await page.goto('/tasks');
+  await page.getByRole('button', { name: 'Nova', exact: true }).click();
+  await page.getByRole('button', { name: 'Nova expedição' }).click();
+  const panel = page.getByRole('dialog', { name: 'Nova expedição' });
+  await panel.getByLabel('Modelo').selectOption('template');
+  await expect(panel.getByLabel('Direcionar Minutar')).toBeVisible();
+  await expect(panel.getByLabel('Direcionar Minutar').locator('option')).toContainText(['Automática (regra, senão sorteio)', 'Servidora Sintética']);
 });
 
 test('shows an error summary, focuses the first invalid field, keeps values and guards unsaved edits', async ({ page }) => {
@@ -64,19 +142,19 @@ test('shows an error summary, focuses the first invalid field, keeps values and 
   await page.getByRole('button', { name: 'Nova expedição' }).click();
   const panel = page.getByRole('dialog', { name: 'Nova expedição' });
   await panel.getByLabel('Modelo').selectOption('template');
-  await panel.getByRole('button', { name: 'Criar expedição' }).click();
+  await panel.getByRole('button', { name: 'Revisar e criar' }).click();
 
   const alert = panel.getByRole('alert');
   await expect(alert).toContainText('Informe o número do processo.');
-  await expect(alert).toContainText('Informe a origem.');
-  await expect(alert).toContainText('Informe a determinação.');
+  await expect(alert).toContainText('Escolha a origem.');
+  await expect(alert).toContainText('Escolha a determinação.');
   await expect(panel.getByLabel('Número do processo (CNJ)')).toBeFocused();
 
   await panel.getByLabel('Número do processo (CNJ)').fill(cnj);
   await expect(panel.getByLabel('Origem')).toHaveAttribute('aria-invalid', 'true');
-  await expect(panel.locator('#new-expedition-origin-error')).toHaveText('Informe a origem.');
-  await panel.getByLabel('Origem').fill('Despacho');
-  await panel.getByLabel('Determinação').fill('Citar');
+  await expect(panel.locator('#new-expedition-origin-error')).toHaveText('Escolha a origem.');
+  await panel.getByLabel('Origem').selectOption('Despacho');
+  await panel.getByLabel('Determinação').selectOption('Citar');
   await expect(panel.getByLabel('Origem')).toHaveValue('Despacho');
   await expect(panel.getByLabel('Determinação')).toHaveValue('Citar');
 

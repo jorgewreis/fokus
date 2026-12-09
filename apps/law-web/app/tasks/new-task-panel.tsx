@@ -5,19 +5,23 @@ import type { AssignmentCandidate } from './assignment-candidate';
 import Button from '@atlaskit/button/default/button';
 import {
   LAW_SIGNATURE_STAGE,
-  type LawAllocationCreationMode,
   type LawStandaloneTaskRegistration,
   evaluateFieldCondition,
   type LawTaskCustomField,
 } from '@fokus/contracts';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { LawApiError, lawSend } from '../../lib/law-api';
-import { AllocationFields, allocationLabels, type AllocationChoice } from './allocation-fields';
-import { personName } from './format';
+import {
+  AllocationFields,
+  allocationPayload,
+  allocationSummary,
+  type AllocationChoice,
+} from './allocation-fields';
 import './new-task-panel.css';
 import { confirmDiscardEdits, focusFirstInvalid, listedErrors } from './panel-form';
 import { ProcessBlock, useProcess } from './process-block';
 import { forecastLabel, parseDays } from './schedule';
+import { rememberSelfClaimPolicy } from './self-claim-policy';
 import { parseTaskPoints, writeSyntheticTaskPoints } from './task-production-score';
 import { useNow } from './use-now';
 
@@ -60,7 +64,7 @@ const initialFields = (catalog: NewTaskCatalog): Fields => ({
   stage: catalog.workflow?.stages.find((stage) => !stage.terminal && stage.code !== LAW_SIGNATURE_STAGE)?.code ?? '',
   days: '',
   taskPoints: '1',
-  allocation: { mode: 'rule', assignee: '' },
+  allocation: { mode: 'automatic', assignee: '', allowSelfClaimWhenAllocated: false },
   customValues: {},
 });
 
@@ -98,7 +102,9 @@ function validate(fields: Fields, customFields: readonly LawTaskCustomField[]): 
   if (!fields.stage) errors.stage = 'Escolha a etapa inicial.';
   if (parseDays(fields.days) === null) errors.days = 'Informe os dias corridos: um número inteiro, zero ou maior.';
   if (parseTaskPoints(fields.taskPoints) === null) errors.taskPoints = 'Informe a pontuação da tarefa: inteiro de 1 a 5.';
-  if (fields.allocation.mode === 'manual' && !fields.allocation.assignee) errors.allocation = 'Escolha a pessoa responsável.';
+  if (fields.allocation.mode === 'manual' && !fields.allocation.assignee) {
+    errors.allocation = 'Escolha a pessoa responsável para a alocação manual.';
+  }
   for (const field of customFields) {
     const message = customError(field, fields.customValues[field.id]);
     if (message) errors[customKey(field)] = message;
@@ -193,7 +199,6 @@ export function NewTaskPanel({ spaceId, catalog, members, canReadProcess, onCrea
     setErrors(found);
     setCreated(null);
     if (Object.keys(found).length) { setReviewing(false); focusErrors(); return; }
-    const { mode, assignee } = fields.allocation;
     const customFieldValues = customFields.flatMap((field) => {
       const value = customPayload(field, fields.customValues[field.id]);
       return value === undefined ? [] : [{ fieldId: field.id, value }];
@@ -205,12 +210,16 @@ export function NewTaskPanel({ spaceId, catalog, members, canReadProcess, onCrea
       stage: fields.stage,
       dueInDays: parseDays(fields.days)!,
       ...(customFieldValues.length ? { customFieldValues } : {}),
-      ...(mode === 'manual' ? { assigneeSubject: assignee } : { allocation: mode as LawAllocationCreationMode }),
+      ...allocationPayload(fields.allocation),
     };
     const taskPoints = parseTaskPoints(fields.taskPoints)!;
     setSaving(true);
     try {
-      await lawSend('POST', `/workspaces/${encodeURIComponent(spaceId)}/standalone-tasks`, body);
+      const response = await lawSend('POST', `/workspaces/${encodeURIComponent(spaceId)}/standalone-tasks`, body);
+      const createdTask = await response.json().catch(() => null) as { id?: unknown } | null;
+      if (typeof createdTask?.id === 'string' && createdTask.id) {
+        rememberSelfClaimPolicy(createdTask.id, fields.allocation.allowSelfClaimWhenAllocated);
+      }
       // Pontuação ainda não segue para a API; fica só na ponte sintética da prévia.
       writeSyntheticTaskPoints(taskPoints);
       onCreated();
@@ -306,8 +315,9 @@ export function NewTaskPanel({ spaceId, catalog, members, canReadProcess, onCrea
         </p>
 
         <AllocationFields name="new-task-allocation" legend="Alocação" value={fields.allocation} members={members}
-          error={errors.allocation} onChange={(allocation) => change({ allocation })} />
+          showSelfClaimPolicy error={errors.allocation} onChange={(allocation) => change({ allocation })} />
 
+        {errors.form && <p className="panel-error">{errors.form}</p>}
         {created && <p className="panel-note" role="status">Tarefa “{created}” criada.</p>}
 
         </div>
@@ -322,7 +332,11 @@ export function NewTaskPanel({ spaceId, catalog, members, canReadProcess, onCrea
               <dt>Etapa inicial</dt><dd>{catalog.workflow?.stages.find((stage) => stage.code === fields.stage)?.name}</dd>
               <dt>Prazo gerencial</dt><dd>{fields.days.trim()} dias corridos · conclusão prevista {forecast}</dd>
               <dt>Pontuação da tarefa</dt><dd>{fields.taskPoints.trim()}</dd>
-              <dt>Alocação</dt><dd>{allocationLabels[fields.allocation.mode]}{fields.allocation.mode === 'manual' && members ? ` · ${personName(members.find((member) => member.subject === fields.allocation.assignee) ?? { displayName: null })}` : ''}</dd>
+              <dt>Alocação</dt><dd>{allocationSummary(fields.allocation, members)}</dd>
+              <dt>Autoalocação com responsável</dt>
+              <dd>{fields.allocation.allowSelfClaimWhenAllocated
+                ? 'Permitida mesmo se outro usuário já estiver alocado'
+                : 'Impedida enquanto outro usuário estiver alocado'}</dd>
               {customFields.map((field) => {
                 const raw = fields.customValues[field.id];
                 if (customPayload(field, raw) === undefined) return null;

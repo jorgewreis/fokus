@@ -8,7 +8,7 @@ const server = ['work.read', 'work.create', 'work.update', 'process.read', 'proc
 const lead = [...server, 'work.assign', 'work.confirm_assignment', 'work.catalog.manage', 'profiles.read', 'substitutes.manage', 'audit.read'];
 const judge = [...lead, 'process.inclusions.manage'];
 const administrator = [...lead, 'profiles.manage', 'unit.policies.manage'];
-const leadAreas = ['Central', 'Gestão de Expedições', 'Processos', 'Central analítica', 'Espaços e etapas', 'Modelos de expedição', 'Regras de alocação', 'Hierarquia de tipos', 'Pessoas e permissões', 'Auditoria'];
+const leadAreas = ['Central', 'Gestão de Expedições', 'Processos', 'Central analítica', 'Espaços e etapas', 'Modelos de expedição', 'Regras de alocação', 'Hierarquia de tipos', 'Origem e determinação', 'Pessoas e permissões', 'Auditoria'];
 
 const profiles = [
   { role: 'judge', permissions: judge, areas: leadAreas, manual: true },
@@ -35,7 +35,7 @@ for (const profile of profiles) {
     const panel = page.getByRole('dialog', { name: 'Nova tarefa avulsa' });
     await panel.getByLabel('Número do processo (CNJ)').fill(testProcess);
     await expect(panel.getByRole('region', { name: 'Dados do processo' })).toContainText('Réu Sintético');
-    await expect(panel.getByRole('radio', { name: 'Manual' })).toHaveCount(profile.manual ? 1 : 0);
+    await expect(panel.getByLabel('Direcionar manualmente (somente chefia ou administrador)')).toHaveCount(profile.manual ? 1 : 0);
 
     // Without the permission to assign, the unit members are not even requested.
     expect(calls.some((call) => call.key === 'GET /workspaces/space/members')).toBe(profile.manual);

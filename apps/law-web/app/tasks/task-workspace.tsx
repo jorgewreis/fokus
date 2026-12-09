@@ -134,7 +134,7 @@ type TaskListProps = {
 };
 
 function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps) {
-  const { authorization } = useLawSession();
+  const { session, authorization } = useLawSession();
   const base = `/workspaces/${encodeURIComponent(spaceId)}`;
   const { preferences, loaded, problem, update } = useTaskPreferences();
   const [filters, setFilters] = useState<TaskFilters>(emptyFilters);
@@ -452,6 +452,7 @@ function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps)
       {(running || (!pending && selected.length > 0)) && (canAssign || allowed('work.update')) && (
         <BulkBar
           spaceId={spaceId}
+          actorSubject={session.subject}
           rows={selected}
           members={canAssign ? manualCandidates : null}
           canAssign={canAssign}

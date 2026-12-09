@@ -7,6 +7,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
 import { useLawSession } from '../session-context';
 import { Count, stagger } from '../analytics/charts';
+import { RichCompositionPanel } from './rich-composition-panel';
 import {
   compareVersions, draftFromVersion, summarizeChanges, validateDraft, type DraftTask, type TaskChange,
 } from './template-versions';
@@ -53,7 +54,10 @@ export function TemplatesWorkspace() {
     <PageShell className="tasks templates">
       <header className="tasks-heading">
         <h1>Modelos de expedição</h1>
-        <p>Uma versão publicada não se edita: qualquer correção cria nova versão. Arquivar preserva o histórico.</p>
+        <p>
+          Monte tarefas com etapas e compose o modelo a partir delas (demonstração sintética).
+          As versões publicadas na API continuam imutáveis: qualquer correção cria nova versão.
+        </p>
       </header>
       {allowed ? <Templates /> : (
         <section className="route-state fs-card" role="status">
@@ -137,6 +141,8 @@ function Templates() {
 
   return (
     <>
+    <RichCompositionPanel />
+    <h2 className="templates-published-title">Modelos publicados</h2>
     <Summary templates={data.templates} />
     <div className="templates-layout">
       <nav className="templates-list" aria-label="Modelos cadastrados">
