@@ -1,6 +1,7 @@
 'use client';
 
 import type { LawAnalyticsCounts, LawAnalyticsReport, LawCentralHistoryDay } from '@fokus/contracts';
+import { FloatingTip, type TipRect } from './floating-tip';
 import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import './charts.css';
 
@@ -101,9 +102,14 @@ export function Ring({ value, large }: { value: number; large?: boolean }) {
   );
 }
 
+/** Mede a coluna (ou o elemento) que recebeu foco ou passagem, para o tooltip flutuar sobre ela. */
+function tipFor(key: string, element: HTMLElement) {
+  return { key, measure: () => element.getBoundingClientRect() as TipRect };
+}
+
 /** Colunas empilhadas por situação, com legenda, destaque do maior grupo e tooltip em foco ou passagem. */
 export function StackedColumns({ report, scope, count }: { report: LawAnalyticsReport; scope: Scope; count: (value: number) => ReactNode }) {
-  const [active, setActive] = useState<string | null>(null);
+  const [active, setActive] = useState<{ key: string; measure: () => TipRect | null } | null>(null);
   const rows = report.groups.map((group) => {
     const segments = group.counts ? segmentsOf(group.counts, report.dueSoonDays, scope) : null;
     return { group, segments, total: segments ? segments.reduce((sum, s) => sum + s.value, 0) : 0 };
@@ -123,8 +129,8 @@ export function StackedColumns({ report, scope, count }: { report: LawAnalyticsR
       <ul className="analytics__columns">
         {rows.map(({ group, segments, total }, index) => (
           <li key={group.key} style={stagger(index)} tabIndex={0}
-            onMouseEnter={() => setActive(group.key)} onMouseLeave={() => setActive((c) => (c === group.key ? null : c))}
-            onFocus={() => setActive(group.key)} onBlur={() => setActive((c) => (c === group.key ? null : c))}
+            onMouseEnter={(event) => setActive(tipFor(group.key, event.currentTarget))} onMouseLeave={() => setActive((c) => (c?.key === group.key ? null : c))}
+            onFocus={(event) => setActive(tipFor(group.key, event.currentTarget))} onBlur={() => setActive((c) => (c?.key === group.key ? null : c))}
             aria-label={segments ? `${group.label}: ${segments.map((s) => `${s.label} ${s.value}`).join(', ')}` : `${group.label}: oculto, menos de ${report.minimumGroupSize} tarefas`}>
             <span className={peak === rows[index] && total > 0 ? 'analytics__column-value analytics__column-value--peak' : 'analytics__column-value'}>
               {segments ? count(total) : '—'}
@@ -139,11 +145,11 @@ export function StackedColumns({ report, scope, count }: { report: LawAnalyticsR
               )}
             </span>
             <span className="analytics__column-label">{group.label}</span>
-            {segments && active === group.key && (
-              <span className="analytics__tooltip" role="tooltip">
+            {segments && active?.key === group.key && (
+              <FloatingTip measure={active.measure} width={190}>
                 <b>{group.label}</b>
                 {segments.map((s) => <span key={s.tone}><i style={{ background: toneColor[s.tone] }} />{s.label}<em>{fmt(s.value)}</em></span>)}
-              </span>
+              </FloatingTip>
             )}
             {!segments && <span className="analytics__sr">Menos de {report.minimumGroupSize} tarefas (oculto)</span>}
           </li>
@@ -216,6 +222,7 @@ const PAD = { left: 34, right: 10, top: 12, bottom: 26 };
 export function Trend({ days, range }: { days: LawCentralHistoryDay[]; range: 14 | 30 }) {
   const uid = useId();
   const [cursor, setCursor] = useState<number | null>(null);
+  const plotRef = useRef<HTMLDivElement>(null);
   const all: Point[] = days.map((d) => ({ day: d.day, value: d.unit ? d.unit.overdue : null }));
   const current = all.slice(-range);
   const previous = all.slice(-range * 2, -range);
@@ -279,7 +286,7 @@ export function Trend({ days, range }: { days: LawCentralHistoryDay[]; range: 14
         <li><i className="analytics__line-sample" style={{ background: '#3B1F5C' }} aria-hidden="true" />Vencidas</li>
         <li><i className="analytics__line-sample analytics__line-sample--dash" aria-hidden="true" />Período anterior</li>
       </ul>
-      <div className="analytics__plot">
+      <div className="analytics__plot" ref={plotRef}>
         <svg viewBox={`0 0 ${W} ${H}`} role="img" tabIndex={0} onPointerMove={move} onPointerLeave={() => setCursor(null)} onKeyDown={key} onBlur={() => setCursor(null)}
           aria-label={`Vencidas por dia nos últimos ${range} dias. Use as setas para ler cada dia.`}>
           <defs>
@@ -309,11 +316,18 @@ export function Trend({ days, range }: { days: LawCentralHistoryDay[]; range: 14
           )}
         </svg>
         {cursor !== null && (
-          <div className="analytics__tooltip analytics__tooltip--plot" role="tooltip" style={{ left: `${(x(shownIndex) / W) * 100}%` }}>
+          <FloatingTip width={190} measure={() => {
+            const svg = plotRef.current?.querySelector('svg');
+            if (!svg) return null;
+            const box = svg.getBoundingClientRect();
+            const px = box.left + (x(shownIndex) / W) * box.width;
+            const py = box.top + ((shown.value === null ? 0 : y(shown.value)) / H) * box.height;
+            return { top: py, bottom: py, left: px, right: px };
+          }}>
             <b>{dayLabel(shown.day)}</b>
             <span><i style={{ background: '#3B1F5C' }} />Vencidas<em>{shown.value === null ? '—' : fmt(shown.value)}</em></span>
             <span><i className="analytics__line-sample--dash-dot" />Período anterior<em>{shownPrev === null ? '—' : fmt(shownPrev)}</em></span>
-          </div>
+          </FloatingTip>
         )}
         <p className="analytics__sr" aria-live="polite">{cursor !== null ? `${dayLabel(shown.day)}: ${shown.value ?? 'sem registro'} vencidas` : ''}</p>
       </div>

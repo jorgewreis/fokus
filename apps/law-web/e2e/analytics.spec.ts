@@ -128,7 +128,7 @@ test('stacks each group by deadline status and shows a tooltip on focus', async 
   await expect(breakdown).toContainText('Vencidas');
   const column = breakdown.getByRole('listitem', { name: /^Aberta: Vencidas 4/ });
   await column.focus();
-  await expect(breakdown.getByRole('tooltip')).toContainText('No prazo');
+  await expect(page.getByRole('tooltip')).toContainText('No prazo');
   await breakdown.getByRole('button', { name: 'Abertas' }).click();
   await expect(breakdown).not.toContainText('Concluídas');
 });
@@ -140,7 +140,7 @@ test('draws the daily history with the previous period and reads a day by keyboa
   await expect(trend).toContainText('Período anterior');
   await trend.getByRole('img').focus();
   await page.keyboard.press('ArrowLeft');
-  await expect(trend.getByRole('tooltip')).toContainText('Vencidas');
+  await expect(page.getByRole('tooltip')).toContainText('Vencidas');
   await trend.getByRole('button', { name: '14 dias' }).click();
   await expect(trend).toContainText('últimos 14 dias');
   expect(calls.some((call) => call.key === 'GET /workspaces/space/central/history')).toBe(true);

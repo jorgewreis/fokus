@@ -171,7 +171,7 @@ test('stacks the deadline bars by status and reads a day on focus', async ({ pag
   const card = page.getByRole('article', { name: 'Prazos dos últimos 15 dias' });
   await expect(card).toContainText('Em aberto no prazo');
   await card.getByRole('listitem', { name: /^28\/11:/ }).focus();
-  await expect(card.getByRole('tooltip')).toContainText('Vencidas');
+  await expect(page.getByRole('tooltip')).toContainText('Vencidas');
   await card.getByRole('button', { name: 'Em aberto' }).click();
   await expect(card).not.toContainText('Concluídas');
 });

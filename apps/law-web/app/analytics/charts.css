@@ -128,3 +128,5 @@
 .analytics__tooltip { animation: law-tip-in 140ms ease-out both; }
 .analytics__columns li:hover, .analytics__columns li:focus-visible, .deadlines-chart__bars li:hover, .deadlines-chart__bars li:focus-visible { z-index: 6; }
 @media (prefers-reduced-motion: reduce) { .analytics__tooltip { animation: none; } }
+/* Tooltip levado para o body: flutua sobre o alvo sem entrar no fluxo do card. */
+.analytics__tooltip.analytics__tooltip--floating { position: fixed; z-index: 1000; bottom: auto; left: auto; top: auto; transform: none; min-width: 0; }
