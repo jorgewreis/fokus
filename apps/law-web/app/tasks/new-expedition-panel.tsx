@@ -337,55 +337,11 @@ export function NewExpeditionPanel({ spaceId, canReadProcess, onCreated, onClose
             </fieldset>
           )}
 
-          {fields.lines.length > 0 && (
-            <ul className="panel-task-list" aria-label="Tarefas do modelo">
-              {fields.lines.map((line, index) => {
-                const days = taskDays(line.days);
-                const forecast = days ? forecastLabel(now, line.days)?.slice(0, 5) : null;
-                const model = modelOf(taskModels, line.title);
-                const current = model?.versions.find((item) => item.number === model.currentVersion);
-                const stages = stagesOfModel(model);
-                const enter = enters(line, fields.included, fields.answers);
-                const answered = evaluateTemplateConditions(conditionsOfLine(line), fields.answers);
-                const allocation = `Alocação: ${allocationOfModel(model)}`;
-                return (
-                  <li key={index} className={enter ? undefined : 'is-excluded'}>
-                    <span className="panel-task-title">{line.title}</span>
-                    <span className="panel-task-meta">
-                      {line.entry === 'optional' && (
-                        <label>
-                          <input type="checkbox" aria-label={`Incluir ${line.title}`} checked={fields.included.includes(line.position)}
-                            onChange={(event) => change({ included: event.target.checked ? [...fields.included, line.position] : fields.included.filter((value) => value !== line.position) })} />
-                          Incluir
-                        </label>
-                      )}
-                      {line.entry === 'conditional' && (
-                        <span className={`panel-task-state ${answered === undefined ? 'is-waiting' : enter ? 'is-in' : 'is-out'}`}
-                          title={conditionsOfLine(line).map((condition, position) => `${position > 0 ? (condition.join === 'or' ? ' ou ' : ' e ') : 'Entra se '}${questions[condition.question - 1] ?? ''}: ${condition.answer === 'yes' ? 'sim' : 'não'}`).join('')}>
-                          {answered === undefined ? 'Aguarda resposta' : enter ? 'Entra' : 'Não entra'}
-                        </span>
-                      )}
-                      {current && <span>{plural(current.points, 'pt', 'pts')} · {priorityOfModel[current.minimumPriority]}</span>}
-                      <span role="img" aria-label={allocation} title={allocation}><StreamIcon name="Information-Circle--Streamline-Ultimate.png" /></span>
-                    </span>
-                    <span className="panel-task-due">{forecast ? `Conclusão prevista para ${forecast}` : 'Sem previsão'}</span>
-                    {stages.length > 0 && (
-                      <ol className="panel-task-stages" aria-label={`Etapas de ${line.title}`}>
-                        {stages.map((stage) => (
-                          <li key={stage.position}><span>{stage.position}. {stage.name}</span></li>
-                        ))}
-                      </ol>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          )}
           {message('tasks')}
 
           {errors.form && <p className="panel-error" role="alert">{errors.form}</p>}
           <p className="panel-note" role="status">
-            {fields.lines.length ? `${plural(activeLines.length, 'tarefa será criada', 'tarefas serão criadas')}.` : 'Escolha um modelo para ver as tarefas.'}
+            {fields.lines.length ? 'As tarefas que serão criadas aparecem na conferência, antes da criação.' : 'Escolha um modelo para continuar.'}
           </p>
           </div>
         </div>
@@ -403,16 +359,30 @@ export function NewExpeditionPanel({ spaceId, canReadProcess, onCreated, onClose
               <dt>Origem do prazo</dt>
               <dd>Data inicial da expedição conjunta (criação deste conjunto) · dias corridos a partir desse instante</dd>
             </dl>
-            <ol className="panel-tasks" aria-label="Prévia das tarefas">
-              {activeLines.map((line, index) => {
+            <ul className="panel-task-list" aria-label="Tarefas que serão criadas">
+              {fields.lines.filter((line) => line.entry === 'optional' || enters(line, fields.included, fields.answers)).map((line) => {
                 const days = taskDays(line.days);
-                const forecast = days ? forecastLabel(now, line.days) : null;
-                const stages = stagesOfModel(modelOf(taskModels, line.title));
+                const forecast = days ? forecastLabel(now, line.days)?.slice(0, 5) : null;
+                const model = modelOf(taskModels, line.title);
+                const current = model?.versions.find((item) => item.number === model.currentVersion);
+                const stages = stagesOfModel(model);
+                const enter = enters(line, fields.included, fields.answers);
+                const allocation = `Alocação: ${allocationOfModel(model)}`;
                 return (
-                  <li key={index}>
-                    <strong>{line.title}</strong>
-                    <span className="panel-note">{days} dias · alocação pela regra do modelo</span>
-                    <span className="panel-note">{forecast ? `Conclusão prevista a partir da criação: ${forecast}` : 'Sem previsão'}</span>
+                  <li key={line.position} className={enter ? undefined : 'is-excluded'}>
+                    <span className="panel-task-title">{line.title}</span>
+                    <span className="panel-task-meta">
+                      {line.entry === 'optional' && (
+                        <label>
+                          <input type="checkbox" aria-label={`Incluir ${line.title}`} checked={fields.included.includes(line.position)} disabled={saving}
+                            onChange={(event) => change({ included: event.target.checked ? [...fields.included, line.position] : fields.included.filter((value) => value !== line.position) })} />
+                          Incluir
+                        </label>
+                      )}
+                      {current && <span>{plural(current.points, 'pt', 'pts')} · {priorityOfModel[current.minimumPriority]}</span>}
+                      <span role="img" aria-label={allocation} title={allocation}><StreamIcon name="Information-Circle--Streamline-Ultimate.png" /></span>
+                    </span>
+                    <span className="panel-task-due">{forecast ? `Conclusão prevista para ${forecast}` : 'Sem previsão'}</span>
                     {stages.length > 0 && (
                       <ol className="panel-task-stages" aria-label={`Etapas de ${line.title}`}>
                         {stages.map((stage) => (
@@ -423,7 +393,7 @@ export function NewExpeditionPanel({ spaceId, canReadProcess, onCreated, onClose
                   </li>
                 );
               })}
-            </ol>
+            </ul>
             <p className="panel-note" role="status">
               {plural(activeLines.length, 'tarefa será criada', 'tarefas serão criadas')}. {DEADLINE_DISCLAIMER}
             </p>
