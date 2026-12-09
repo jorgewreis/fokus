@@ -147,7 +147,8 @@ class PlatformAuthController extends Controller
                 securityText: ' Não use nem encaminhe o código. Você pode ignorar este e-mail; nenhuma alteração será feita na sua conta.',
                 details: [['label' => 'PRODUTO', 'value' => 'Fokus Law · Fokus Cloud'], ['label' => 'O QUE REÚNE', 'value' => 'Processos, prazos e equipe']],
             ));
-        } catch (\Throwable) {
+        } catch (\Throwable $exception) {
+            report($exception);
             $request->session()->forget('platform_pending_admin_id');
             $audit->record($admin->id, 'backoffice.mfa_delivery_failed', 'platform_admin', $admin->id, request: $request, expiresInDays: 30);
 

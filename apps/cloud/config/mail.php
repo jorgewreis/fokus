@@ -1,5 +1,15 @@
 <?php
 
+use App\Support\MailSmtpSettings;
+
+$mailSmtp = MailSmtpSettings::resolve(
+    env('MAIL_SCHEME'),
+    env('MAIL_USERNAME'),
+    env('MAIL_PASSWORD'),
+    env('MAIL_FROM_ADDRESS'),
+    env('MAIL_FROM_NAME', env('APP_NAME', 'Fokus Cloud')),
+);
+
 return [
 
     /*
@@ -39,12 +49,13 @@ return [
 
         'smtp' => [
             'transport' => 'smtp',
-            'scheme' => env('MAIL_SCHEME'),
+            // Normalize panel literals like MAIL_SCHEME=null before Symfony sees them.
+            'scheme' => $mailSmtp['scheme'],
             'url' => env('MAIL_URL'),
             'host' => env('MAIL_HOST', '127.0.0.1'),
             'port' => env('MAIL_PORT', 2525),
-            'username' => env('MAIL_USERNAME'),
-            'password' => env('MAIL_PASSWORD'),
+            'username' => $mailSmtp['username'],
+            'password' => $mailSmtp['password'],
             'timeout' => null,
             'local_domain' => env('MAIL_EHLO_DOMAIN', parse_url((string) env('APP_URL', 'http://localhost'), PHP_URL_HOST)),
         ],
@@ -111,8 +122,8 @@ return [
     */
 
     'from' => [
-        'address' => env('MAIL_FROM_ADDRESS', 'suporte@fokuscloud.com.br'),
-        'name' => env('MAIL_FROM_NAME', env('APP_NAME', 'Fokus Cloud')),
+        'address' => $mailSmtp['from_address'],
+        'name' => $mailSmtp['from_name'],
     ],
 
 ];
