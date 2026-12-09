@@ -98,20 +98,6 @@ function NavigationLinks({ pathname, permissions, onNavigate }: { pathname: stri
   );
 }
 
-function NavigationDock({ pathname, permissions }: { pathname: string; permissions: readonly string[] }) {
-  const links = navigation.filter((item) => item.group === 'Operação' && (!item.permission || permissions.includes(item.permission)));
-  // Na Central, a barra flutuante de atalhos foi removida: a navegação lateral já cobre esses destinos.
-  if (!links.length || pathname === '/central') return null;
-  return (
-    <nav className="app-dock" aria-label="Atalhos de navegação">
-      {links.map((item) => {
-        const current = isCurrent(pathname, item.href);
-        return <Link key={item.href} href={item.href} aria-label={`Atalho: ${item.label}`} aria-current={current ? 'page' : undefined} className={current ? 'is-active' : undefined}>{item.label}</Link>;
-      })}
-    </nav>
-  );
-}
-
 function SessionNotice({ state, onRetry }: { state: Exclude<SessionState, { status: 'ready' }>; onRetry: () => void }) {
   if (state.status === 'loading') {
     return <div className="route-state fs-card" role="status"><span className="route-state__spinner" aria-hidden="true" /> Carregando sua sessão…</div>;
@@ -259,7 +245,6 @@ function Frame({ pathname, unit, user, permissions = [], children }: FrameProps)
           {children}
         </main>
       </div>
-      <NavigationDock pathname={pathname} permissions={permissions} />
       <dialog id="mobile-navigation" className="app-mobile-menu" ref={mobileMenu} onClose={() => setMenuOpen(false)} aria-labelledby="mobile-navigation-title">
         <div className="app-mobile-menu__heading"><strong id="mobile-navigation-title">Navegação</strong><button type="button" autoFocus onClick={() => mobileMenu.current?.close()}>Fechar</button></div>
         <nav aria-label="Navegação móvel"><NavigationLinks pathname={pathname} permissions={permissions} onNavigate={() => mobileMenu.current?.close()} /></nav>
