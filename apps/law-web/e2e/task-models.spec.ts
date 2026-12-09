@@ -51,3 +51,16 @@ test('blocks publishing a model with an invalid deadline', async ({ page }) => {
   await expect(form.getByRole('alert')).toContainText('prazo máximo');
   expect(calls.some((call) => call.key.startsWith('PUT'))).toBe(false);
 });
+
+test('shows one registry per tab and no demonstration composition', async ({ page }) => {
+  await mockApi(page, lead);
+  await page.goto('/templates');
+  await expect(page.getByRole('tab', { name: 'Modelos de tarefa' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('form', { name: 'Modelo Minutar o documento' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Modelos de expedição publicados' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Composição sintética' })).toHaveCount(0);
+
+  await page.getByRole('tab', { name: 'Modelos de expedição' }).click();
+  await expect(page.getByRole('heading', { name: 'Modelos de expedição publicados' })).toBeVisible();
+  await expect(page.getByRole('form', { name: 'Modelo Minutar o documento' })).toHaveCount(0);
+});
