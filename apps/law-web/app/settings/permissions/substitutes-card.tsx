@@ -65,6 +65,13 @@ export function SubstitutesCard({ members, authorization }: { members: LawUnitMe
   const nextEnd = active.map((item) => item.validUntil).filter((value): value is string => value !== null)
     .sort((a, b) => new Date(a).getTime() - new Date(b).getTime())[0];
 
+  useEffect(() => {
+    if (!creating) return undefined;
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') setCreating(false); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [creating]);
+
   if (!allowed) return null;
 
   function openDialog() {
@@ -154,7 +161,7 @@ export function SubstitutesCard({ members, authorization }: { members: LawUnitMe
           <div className="permissions-dialog-heading"><div><h2 id="new-sub-title">Nova substituição</h2><p>Uma substituição por chefia; uma nova troca a anterior.</p></div>
             <button type="button" aria-label="Fechar" onClick={() => setCreating(false)}><StreamIcon name="Remove-Square--Streamline-Ultimate.png" /></button></div>
           <form onSubmit={(event) => void submit(event)}>
-            <label className="permissions-field">Chefia<select required value={lead} onChange={(event) => setLead(event.target.value)}>
+            <label className="permissions-field">Chefia<select autoFocus required value={lead} onChange={(event) => setLead(event.target.value)}>
               {leads.map((member) => <option key={member.subject} value={member.subject}>{member.displayName ?? member.userIdentifier}</option>)}</select></label>
             <label className="permissions-field">Substituto<select required value={substitute} onChange={(event) => setSubstitute(event.target.value)}>
               <option value="">Escolha uma pessoa</option>
