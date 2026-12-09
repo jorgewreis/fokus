@@ -98,7 +98,7 @@ function mapProcess(session: LawSession, row: ProcessRow, details: ProcessDetail
     id: row.processId,
     cnj: formatCnjNumber(row.cnjDigits),
     defendantName: row.defendantName,
-    confidentialityLevel: row.confidentialityLevel as LawProcess['confidentialityLevel'],
+    confidentialityLevel: Number(row.confidentialityLevel) as LawProcess['confidentialityLevel'],
     className: row.className,
     subjects: details.subjects,
     legalPriorities: details.legalPriorities,
@@ -108,7 +108,9 @@ function mapProcess(session: LawSession, row: ProcessRow, details: ProcessDetail
 
 export class InvalidCnjError extends Error {}
 export class ProcessNotFoundError extends Error {}
-export class ConfidentialProcessCreationDeniedError extends Error {}
+
+/** Inclusão temporária do administrador que cadastra grau 2–5; a REI-533 exige prazo final. */
+const ADMINISTRATOR_CREATOR_INCLUSION_MS = 24 * 60 * 60 * 1000;
 
 export class ProcessService {
   constructor(private readonly pool: Pool) {}
@@ -118,7 +120,6 @@ export class ProcessService {
     if (!isLawProcessRegistration(input)) {
       throw new TypeError('Process registration is invalid.');
     }
-    if (input.confidentialityLevel >= 2 && role === 'administrator') throw new ConfidentialProcessCreationDeniedError();
 
     const connection = await this.pool.getConnection();
     try {
@@ -150,20 +151,30 @@ export class ProcessService {
       if (!row) throw new Error('Process insert did not return a tenant-scoped record.');
       const created = row.processId === processId;
       if (created && row.confidentialityLevel >= 2) {
+        // Administrador só vê grau 2–5 com inclusão com prazo; demais perfis ficam com inclusão aberta de criador.
+        const validUntil = role === 'administrator'
+          ? new Date(Date.now() + ADMINISTRATOR_CREATOR_INCLUSION_MS)
+          : null;
         await connection.execute(`INSERT INTO law_process_inclusions
-          (inclusion_id, organization_id, unit_id, process_id, included_issuer, included_subject, granted_by_issuer, granted_by_subject)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, [randomUUID(), session.tenant.organizationId, session.tenant.unitId,
-          row.processId, session.issuer, session.subject, session.issuer, session.subject]);
+          (inclusion_id, organization_id, unit_id, process_id, included_issuer, included_subject,
+           granted_by_issuer, granted_by_subject, valid_until)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, [randomUUID(), session.tenant.organizationId, session.tenant.unitId,
+          row.processId, session.issuer, session.subject, session.issuer, session.subject, validUntil]);
         row.hasActiveInclusion = 1;
         const [inclusionAudit] = await connection.execute<ResultSetHeader>(`
           INSERT INTO law_audit_events
             (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
           VALUES (?, ?, ?, ?, ?, 'process.inclusion.autogranted', 'process', ?, ?)
         `, [randomUUID(), session.tenant.organizationId, session.tenant.unitId, session.issuer, session.subject,
-          row.processId, JSON.stringify({ includedIssuer: session.issuer, includedSubject: session.subject, reason: 'creator' })]);
+          row.processId, JSON.stringify({
+            includedIssuer: session.issuer, includedSubject: session.subject, reason: 'creator',
+            validUntil: validUntil?.toISOString() ?? null,
+          })]);
         if (inclusionAudit.affectedRows !== 1) throw new Error('Process inclusion audit event was not recorded.');
       }
-      if (!await canReadProcessInScope(connection, row, session, role)) throw new ProcessNotFoundError();
+      // No cadastro novo, devolve o processo mesmo se o perfil não listar o grau depois (ex.: admin no grau 1).
+      // Na reutilização, esconde existência de processo fora do alcance do perfil.
+      if (!created && !await canReadProcessInScope(connection, row, session, role)) throw new ProcessNotFoundError();
       if (!created && row.confidentialityLevel >= 2) await connection.execute(`INSERT INTO law_audit_events
         (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
         VALUES (?, ?, ?, ?, ?, 'process.content.accessed', 'process', ?, JSON_OBJECT('source', 'process.registry_reuse'))`,
@@ -423,7 +434,6 @@ export function registerProcessRoutes(app: FastifyInstance, pool: Pool, cpfSecre
     } catch (error) {
       if (error instanceof InvalidCnjError) return reply.header('Cache-Control', 'no-store').code(422).send({ error: 'invalid_cnj' });
       if (error instanceof ProcessNotFoundError) return reply.header('Cache-Control', 'no-store').code(404).send({ error: 'process_not_found' });
-      if (error instanceof ConfidentialProcessCreationDeniedError) return reply.header('Cache-Control', 'no-store').code(403).send({ error: 'permission_denied' });
       if (error instanceof TypeError) return reply.header('Cache-Control', 'no-store').code(422).send({ error: 'invalid_process' });
       throw error;
     }

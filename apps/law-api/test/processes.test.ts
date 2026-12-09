@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Pool, PoolConnection, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
 import { isLawProcess, isLawProcessRegistration, isValidCnjNumber, LAW_LEGAL_PRIORITY_CODES } from '@fokus/contracts';
-import { ConfidentialProcessCreationDeniedError, formatCnjNumber, ProcessService } from '../src/processes.js';
+import { formatCnjNumber, ProcessService } from '../src/processes.js';
 import type { LawSession } from '@fokus/auth';
 
 const cnj = '0000832-36.1997.8.19.0001';
@@ -29,16 +29,22 @@ function createFakePool() {
   const priorities = new Map<string, string[]>();
   const weights = new Map<string, number>();
   const inclusions = new Set<string>();
+  const inclusionDeadlines = new Map<string, Date | null>();
   const audit: Array<{ action: string; resourceId: string; eventData: string }> = [];
 
   const execute = async (sql: string, values: readonly unknown[] = []) => {
     if (/^\s*SELECT 1 FROM law_process_inclusions/.test(sql)) {
-      const [organizationId, unitId, processId, issuer, subject] = values;
-      return [inclusions.has(`${organizationId}/${unitId}/${processId}/${issuer}/${subject}`) ? [{}] : [], []];
+      const [organizationId, unitId, processId, issuer, subject, role] = values;
+      const key = `${organizationId}/${unitId}/${processId}/${issuer}/${subject}`;
+      if (!inclusions.has(key)) return [[], []];
+      if (role === 'administrator' && inclusionDeadlines.get(key) == null) return [[], []];
+      return [[{}], []];
     }
     if (sql.includes('INSERT INTO law_process_inclusions')) {
-      const [, organizationId, unitId, processId, includedIssuer, includedSubject] = values;
-      inclusions.add(`${organizationId}/${unitId}/${processId}/${includedIssuer}/${includedSubject}`);
+      const [, organizationId, unitId, processId, includedIssuer, includedSubject, , , validUntil] = values;
+      const key = `${organizationId}/${unitId}/${processId}/${includedIssuer}/${includedSubject}`;
+      inclusions.add(key);
+      inclusionDeadlines.set(key, validUntil instanceof Date ? validUntil : validUntil == null ? null : new Date(String(validUntil)));
       return [{ affectedRows: 1 } as ResultSetHeader, []];
     }
     if (sql.includes('INSERT INTO law_processes')) {
@@ -113,12 +119,42 @@ describe('Law process registry', () => {
     expect(isLawProcessRegistration({ cnj, defendantName: 'Réu sintético', confidentialityLevel: 3, unitId: 'spoof' })).toBe(false);
   });
 
-  it('does not let administrators create and immediately view confidential processes', async () => {
+  it('persists non-public secrecy for administrator with a time-limited creator inclusion', async () => {
+    const { pool, audit } = createFakePool();
+    const processes = new ProcessService(pool);
+    const created = await processes.createOrReuse(sessionFor('unit-a', 'support'), 'administrator', {
+      cnj, defendantName: 'Réu sintético', confidentialityLevel: 3,
+    });
+    expect(created).toMatchObject({
+      reused: false,
+      process: { confidentialityLevel: 3, defendantName: 'Réu sintético' },
+    });
+    expect(await processes.findByCnj(sessionFor('unit-a', 'support'), 'administrator', cnj)).toEqual(created.process);
+    expect(audit.some((event) => event.action === 'process.inclusion.autogranted'
+      && event.eventData.includes('"validUntil"')
+      && !event.eventData.includes('"validUntil":null'))).toBe(true);
+  });
+
+  it.each([1, 2, 3, 4, 5] as const)('persists confidentiality level %s on create', async (level) => {
     const { pool } = createFakePool();
     const processes = new ProcessService(pool);
-    await expect(processes.createOrReuse(sessionFor('unit-a', 'support'), 'administrator', {
-      cnj, defendantName: 'Réu sintético', confidentialityLevel: 3,
-    })).rejects.toBeInstanceOf(ConfidentialProcessCreationDeniedError);
+    const created = await processes.createOrReuse(sessionFor('unit-a'), 'server', {
+      cnj, confidentialityLevel: level,
+    });
+    expect(created.reused).toBe(false);
+    expect(created.process.confidentialityLevel).toBe(level);
+    expect(await processes.findByCnj(sessionFor('unit-a'), 'server', cnj)).toMatchObject({ confidentialityLevel: level });
+  });
+
+  it('lets administrator register secrecy level 1 and keeps the value even without list visibility', async () => {
+    const { pool } = createFakePool();
+    const processes = new ProcessService(pool);
+    const created = await processes.createOrReuse(sessionFor('unit-a', 'support'), 'administrator', {
+      cnj, confidentialityLevel: 1,
+    });
+    expect(created.process.confidentialityLevel).toBe(1);
+    expect(await processes.findByCnj(sessionFor('unit-a', 'support'), 'administrator', cnj)).toBeNull();
+    expect(await processes.findByCnj(sessionFor('unit-a'), 'server', cnj)).toMatchObject({ confidentialityLevel: 1 });
   });
 
   it('creates once per unit, reuses the record without overwriting it, and keeps audit data minimal', async () => {
