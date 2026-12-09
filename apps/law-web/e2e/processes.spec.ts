@@ -2,19 +2,29 @@ import { expect, test } from '@playwright/test';
 import { authorization, list, mockApi, row, signedIn, type Replies } from './support';
 
 const cnj = '0000001-59.2026.8.05.0001';
+const cnj2 = '0000002-44.2026.8.05.0001';
 const items = [
   { id: 'p1', cnj, className: 'Ação penal sintética', confidentialityLevel: 0, lastConsultedAt: '2026-12-06T15:00:00.000Z',
     lastConsultedSource: 'datajud', hasNews: true,
     situation: { text: 'Concluso', movement: 'Conclusão sintética', date: '2026-12-02', origin: 'datajud' }, situationEditable: true, subjects: ['Roubo', 'Associação criminosa'], createdAt: '2026-12-01T12:00:00.000Z' },
-  { id: 'p2', cnj: '0000002-44.2026.8.05.0001', className: null, confidentialityLevel: 3, lastConsultedAt: null,
+  { id: 'p2', cnj: cnj2, className: null, confidentialityLevel: 3, lastConsultedAt: null,
     lastConsultedSource: null, hasNews: false,
     situation: null, situationEditable: true, subjects: [], createdAt: '2026-12-02T12:00:00.000Z' },
 ];
+const processDetail = (item: (typeof items)[number], priorities: Array<{ code: string; weight: number }> = []) => ({
+  organizationId: 'org', unitId: 'unit', id: item.id, cnj: item.cnj, defendantName: null,
+  confidentialityLevel: item.confidentialityLevel, className: item.className, subjects: item.subjects,
+  legalPriorities: priorities, createdAt: item.createdAt,
+});
 const withAccess = (permissions: string[]): Replies => ({
   ...signedIn,
   'GET /auth/authorization': { status: 200, body: { ...authorization, permissions: [...authorization.permissions, ...permissions] } },
 });
 const both = withAccess(['process.read', 'process.create']);
+const detailReads = {
+  [`GET /processes/${cnj}`]: { status: 200, body: processDetail(items[0]!) },
+  [`GET /processes/${cnj2}`]: { status: 200, body: processDetail(items[1]!) },
+};
 const capture = process.env.CAPTURE_DIR;
 const shot = async (page: import('@playwright/test').Page, name: string) => {
   if (capture) await page.screenshot({ path: `${capture}/${name}.png` });
@@ -89,6 +99,7 @@ test('without the read permission the list is not requested', async ({ page }) =
 test('opens the detail with consultations and defendants, and only adds a defendant with name and CPF', async ({ page }) => {
   const calls = await mockApi(page, {
     ...both,
+    ...detailReads,
     'GET /processes': { status: 200, body: { processes: items } },
     [`GET /processes/${cnj}/consultations`]: { status: 200, body: { available: true, consultations: [{
       source: 'datajud', status: 'done', consultedAt: '2026-12-06T15:00:00.000Z', news: true,
@@ -121,9 +132,9 @@ test('opens the detail with consultations and defendants, and only adds a defend
 });
 
 test('shows the latest DataJud movement as the situation and still lets the unit change it afterwards', async ({ page }) => {
-  const cnj2 = '0000002-44.2026.8.05.0001';
   const calls = await mockApi(page, {
     ...both,
+    ...detailReads,
     'GET /processes': { status: 200, body: { processes: items } },
     [`GET /processes/${cnj}/consultations`]: { status: 200, body: { available: true, consultations: [] } },
     [`GET /processes/${cnj}/defendants`]: { status: 200, body: { defendants: [] } },
@@ -271,7 +282,7 @@ test('without a DataJud answer the class and subjects are entered by CNJ table n
 });
 
 test('grants and revokes secrecy inclusions on restricted processes', async ({ page }) => {
-  const restricted = '0000002-44.2026.8.05.0001';
+  const restricted = cnj2;
   let inclusions: Array<{
     includedSubject: string; validFrom: string; validUntil: string | null; grantedBySubject: string; revokedAt: string | null;
   }> = [];
@@ -284,6 +295,7 @@ test('grants and revokes secrecy inclusions on restricted processes', async ({ p
   const manager = withAccess(['process.read', 'process.create', 'process.inclusions.manage']);
   const calls = await mockApi(page, {
     ...manager,
+    ...detailReads,
     'GET /processes': { status: 200, body: { processes: items } },
     'GET /authorization/members': () => ({ status: 200, body: members }),
     'GET /processes/p2/inclusions': () => ({ status: 200, body: inclusions }),
@@ -333,9 +345,10 @@ test('grants and revokes secrecy inclusions on restricted processes', async ({ p
 });
 
 test('without inclusions permission the secrecy block is not requested', async ({ page }) => {
-  const restricted = '0000002-44.2026.8.05.0001';
+  const restricted = cnj2;
   const calls = await mockApi(page, {
     ...both,
+    ...detailReads,
     'GET /processes': { status: 200, body: { processes: items } },
     [`GET /processes/${restricted}/consultations`]: { status: 200, body: { available: false, consultations: [] } },
     [`GET /processes/${restricted}/defendants`]: { status: 200, body: { defendants: [] } },
@@ -346,9 +359,67 @@ test('without inclusions permission the secrecy block is not requested', async (
   expect(calls.some((call) => call.key.includes('/inclusions'))).toBe(false);
 });
 
+test('corrects secrecy, class, subjects and legal priorities from the process detail', async ({ page }) => {
+  const updated = {
+    ...processDetail(items[0]!, [{ code: 'elderly', weight: 10 }]),
+    confidentialityLevel: 2,
+    className: 'Ação Penal',
+    subjects: ['Roubo'],
+  };
+  const calls = await mockApi(page, {
+    ...both,
+    ...detailReads,
+    'GET /processes': { status: 200, body: { processes: items } },
+    'GET /cnj-tables/class/283': { status: 200, body: { kind: 'class', code: 283, name: 'Ação Penal', active: true } },
+    'GET /cnj-tables/subject/3370': { status: 200, body: { kind: 'subject', code: 3370, name: 'Roubo', active: true } },
+    [`PATCH /processes/${cnj}`]: { status: 200, body: updated },
+    [`GET /processes/${cnj}/consultations`]: { status: 200, body: { available: true, consultations: [] } },
+    [`GET /processes/${cnj}/defendants`]: { status: 200, body: { defendants: [] } },
+  });
+  await page.goto('/processes');
+  await page.getByRole('button', { name: cnj }).click();
+  const form = page.getByRole('dialog', { name: 'Detalhe do processo' }).getByRole('form', { name: 'Corrigir cadastro do processo' });
+  await expect(form.getByLabel('Sigilo do processo')).toHaveValue('0');
+  await form.getByLabel('Sigilo do processo').selectOption('2');
+  await form.getByLabel('Idoso').check();
+  await form.getByLabel('Número da classe na tabela do CNJ').fill('283');
+  await form.getByRole('button', { name: 'Usar número' }).click();
+  await expect(form).toContainText('Ação Penal (283)');
+  await form.getByLabel('Número do assunto na tabela do CNJ').fill('3370');
+  await form.getByRole('button', { name: 'Adicionar assunto' }).click();
+  await expect(form).toContainText('Roubo (3370)');
+  await form.getByRole('button', { name: 'Salvar cadastro' }).click();
+  await expect.poll(() => calls.find((call) => call.key === `PATCH /processes/${cnj}`)?.body).toEqual({
+    confidentialityLevel: 2,
+    legalPriorities: ['elderly'],
+    classCode: 283,
+    subjectCodes: [3370],
+  });
+  await expect(page.getByRole('dialog', { name: 'Detalhe do processo' })).toContainText('Sigilo mínimo');
+  await expect(form.getByLabel('Sigilo do processo')).toHaveValue('2');
+});
+
+test('without create permission the cadastro form is not shown', async ({ page }) => {
+  const readOnly = withAccess(['process.read']);
+  const calls = await mockApi(page, {
+    ...readOnly,
+    ...detailReads,
+    'GET /processes': { status: 200, body: { processes: items } },
+    [`GET /processes/${cnj}/consultations`]: { status: 200, body: { available: true, consultations: [] } },
+    [`GET /processes/${cnj}/defendants`]: { status: 200, body: { defendants: [] } },
+  });
+  await page.goto('/processes');
+  await page.getByRole('button', { name: cnj }).click();
+  const detail = page.getByRole('dialog', { name: 'Detalhe do processo' });
+  await expect(detail.getByRole('region', { name: 'Cadastro' })).toBeVisible();
+  await expect(detail.getByRole('form', { name: 'Corrigir cadastro do processo' })).toHaveCount(0);
+  expect(calls.some((call) => call.key.startsWith('PATCH /processes/'))).toBe(false);
+});
+
 test('shows the tasks linked to the process in the detail, only those of its number', async ({ page }) => {
   await mockApi(page, {
     ...both,
+    ...detailReads,
     'GET /processes': { status: 200, body: { processes: items } },
     'GET /workspaces/space/tasks': { status: 200, body: { ...list, items: [
       row({ id: 't1', title: 'Preparar mandado', cnj, nextStages: [] }),
@@ -356,8 +427,8 @@ test('shows the tasks linked to the process in the detail, only those of its num
     ] } },
     [`GET /processes/${cnj}/consultations`]: { status: 200, body: { available: true, consultations: [] } },
     [`GET /processes/${cnj}/defendants`]: { status: 200, body: { defendants: [] } },
-    [`GET /processes/0000002-44.2026.8.05.0001/consultations`]: { status: 200, body: { available: true, consultations: [] } },
-    [`GET /processes/0000002-44.2026.8.05.0001/defendants`]: { status: 200, body: { defendants: [] } },
+    [`GET /processes/${cnj2}/consultations`]: { status: 200, body: { available: true, consultations: [] } },
+    [`GET /processes/${cnj2}/defendants`]: { status: 200, body: { defendants: [] } },
   });
   await page.goto('/processes');
   await page.getByRole('button', { name: cnj }).click();
@@ -366,7 +437,7 @@ test('shows the tasks linked to the process in the detail, only those of its num
   await expect(linked).not.toContainText('Outra tarefa do número parecido');
   await shot(page, 'detalhe-tarefas');
 
-  await page.getByRole('button', { name: '0000002-44.2026.8.05.0001' }).click();
+  await page.getByRole('button', { name: cnj2 }).click();
   await expect(page.getByRole('dialog', { name: 'Detalhe do processo' }).getByRole('region', { name: 'Tarefas vinculadas' }))
     .toContainText('Nenhuma tarefa vinculada a este processo.');
 });

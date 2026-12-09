@@ -112,6 +112,16 @@ export interface LawProcessRegistration {
   legalPriorities?: LawLegalPriorityCode[];
 }
 
+/** Correção pós-cadastro dos metadados permitidos (REI-665). Pelo menos um campo. */
+export interface LawProcessUpdate {
+  confidentialityLevel?: WorkItemConfidentialityLevel;
+  className?: string | null;
+  subjects?: string[];
+  classCode?: number | null;
+  subjectCodes?: number[];
+  legalPriorities?: LawLegalPriorityCode[];
+}
+
 /** Consulta prévia ao DataJud ao digitar o número: classe e assuntos com código, para preencher e bloquear o cadastro. */
 export interface LawProcessPreview {
   /** Falso quando não há fonte configurada ou o sigilo escolhido impede a consulta. */
@@ -406,6 +416,12 @@ export declare const lawProcessRegistrationSchema: {
   required: readonly ['cnj', 'confidentialityLevel'];
   properties: Record<string, unknown>;
 };
+export declare const lawProcessUpdateSchema: {
+  type: 'object';
+  additionalProperties: false;
+  minProperties: 1;
+  properties: Record<string, unknown>;
+};
 export declare const lawProcessSchema: {
   type: 'object';
   additionalProperties: false;
@@ -440,6 +456,7 @@ export declare const lawTaskCatalogSchema: {
 };
 export declare function isValidCnjNumber(value: unknown): value is string;
 export declare function isLawProcessRegistration(value: unknown): value is LawProcessRegistration;
+export declare function isLawProcessUpdate(value: unknown): value is LawProcessUpdate;
 export declare function isLawProcess(value: unknown): value is LawProcess;
 export declare const initialTaskCatalogPreset: InitialTaskCatalogPreset;
 

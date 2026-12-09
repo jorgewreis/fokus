@@ -148,6 +148,21 @@ export const lawProcessRegistrationSchema = {
   },
 };
 
+/** Correção pós-cadastro: só os campos permitidos; pelo menos um. Reuso do POST continua sem sobrescrever. */
+export const lawProcessUpdateSchema = {
+  type: 'object',
+  additionalProperties: false,
+  minProperties: 1,
+  properties: {
+    confidentialityLevel: lawProcessRegistrationSchema.properties.confidentialityLevel,
+    className: lawProcessRegistrationSchema.properties.className,
+    subjects: lawProcessRegistrationSchema.properties.subjects,
+    classCode: lawProcessRegistrationSchema.properties.classCode,
+    subjectCodes: lawProcessRegistrationSchema.properties.subjectCodes,
+    legalPriorities: lawProcessRegistrationSchema.properties.legalPriorities,
+  },
+};
+
 export const lawProcessSchema = {
   type: 'object',
   additionalProperties: false,
@@ -720,6 +735,26 @@ export function isLawProcessRegistration(value) {
     && (value.defendantName === undefined || value.defendantName === null || nonEmptyString(value.defendantName, 255))
     && Number.isInteger(value.confidentialityLevel)
     && LAW_PROCESS_CONFIDENTIALITY_LEVELS.includes(value.confidentialityLevel);
+}
+
+const processUpdateKeys = [
+  'confidentialityLevel', 'className', 'subjects', 'legalPriorities', 'classCode', 'subjectCodes',
+];
+
+export function isLawProcessUpdate(value) {
+  return isRecord(value)
+    && Object.keys(value).length >= 1
+    && Object.keys(value).every((key) => processUpdateKeys.includes(key))
+    && (value.classCode === undefined || value.classCode === null || Number.isSafeInteger(value.classCode) && value.classCode >= 0)
+    && (value.subjectCodes === undefined || Array.isArray(value.subjectCodes) && value.subjectCodes.length <= LAW_PROCESS_MAX_SUBJECTS
+      && new Set(value.subjectCodes).size === value.subjectCodes.length
+      && value.subjectCodes.every((code) => Number.isSafeInteger(code) && code >= 0))
+    && (value.className === undefined || value.className === null || nonEmptyString(value.className, 255))
+    && (value.subjects === undefined || isProcessSubjects(value.subjects))
+    && (value.legalPriorities === undefined || isLegalPriorityCodes(value.legalPriorities))
+    && (value.confidentialityLevel === undefined
+      || Number.isInteger(value.confidentialityLevel)
+        && LAW_PROCESS_CONFIDENTIALITY_LEVELS.includes(value.confidentialityLevel));
 }
 
 export function isLawProcess(value) {

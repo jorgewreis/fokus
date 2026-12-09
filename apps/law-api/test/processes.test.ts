@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { Pool, PoolConnection, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
-import { isLawProcess, isLawProcessRegistration, isValidCnjNumber, LAW_LEGAL_PRIORITY_CODES } from '@fokus/contracts';
-import { formatCnjNumber, ProcessService } from '../src/processes.js';
+import {
+  isLawProcess, isLawProcessRegistration, isLawProcessUpdate, isValidCnjNumber, LAW_LEGAL_PRIORITY_CODES,
+} from '@fokus/contracts';
+import { formatCnjNumber, ProcessNotFoundError, ProcessService } from '../src/processes.js';
 import type { LawSession } from '@fokus/auth';
 
 const cnj = '0000832-36.1997.8.19.0001';
@@ -57,6 +59,26 @@ function createFakePool() {
         className: className === null ? null : String(className),
         createdByIssuer: String(createdByIssuer), createdBySubject: String(createdBySubject),
       });
+      return [{ affectedRows: 1 } as ResultSetHeader, []];
+    }
+    if (sql.includes('UPDATE law_processes SET')) {
+      const [confidentialityLevel, className, organizationId, unitId, processId] = values;
+      const row = [...records.values()].find((item) => item.processId === String(processId)
+        && records.get(`${organizationId}/${unitId}/${item.cnjDigits}`) === item);
+      if (!row) return [{ affectedRows: 0 } as ResultSetHeader, []];
+      row.confidentialityLevel = Number(confidentialityLevel);
+      row.className = className === null ? null : String(className);
+      return [{ affectedRows: 1 } as ResultSetHeader, []];
+    }
+    if (sql.includes('UPDATE law_work_items SET confidentiality_level')) {
+      return [{ affectedRows: 1 } as ResultSetHeader, []];
+    }
+    if (sql.includes('DELETE FROM law_process_subjects')) {
+      subjects.delete(String(values[2]));
+      return [{ affectedRows: 1 } as ResultSetHeader, []];
+    }
+    if (sql.includes('DELETE FROM law_process_legal_priorities')) {
+      priorities.delete(String(values[2]));
       return [{ affectedRows: 1 } as ResultSetHeader, []];
     }
     if (sql.includes('INSERT INTO law_process_subjects')) {
@@ -249,5 +271,65 @@ describe('Law process registry', () => {
     expect(isLawProcessRegistration({ ...base, className: ' ' })).toBe(false);
     expect(isLawProcessRegistration({ ...base, subjects: [''] })).toBe(false);
     expect(isLawProcessRegistration({ ...base, subjects: ['A', 'A'] })).toBe(false);
+  });
+
+  it('validates partial process updates without requiring CNJ', () => {
+    expect(isLawProcessUpdate({ confidentialityLevel: 2 })).toBe(true);
+    expect(isLawProcessUpdate({ className: null, subjects: [], legalPriorities: ['elderly'] })).toBe(true);
+    expect(isLawProcessUpdate({})).toBe(false);
+    expect(isLawProcessUpdate({ cnj, confidentialityLevel: 0 })).toBe(false);
+    expect(isLawProcessUpdate({ legalPriorities: ['unknown'] })).toBe(false);
+  });
+
+  it('updates secrecy, class, subjects and priorities after registration without touching CNJ', async () => {
+    const { pool, audit, weights } = createFakePool();
+    weights.set('synthetic-org/unit-a/elderly', 10);
+    const processes = new ProcessService(pool);
+    await processes.createOrReuse(sessionFor('unit-a'), 'server', {
+      cnj, confidentialityLevel: 0, className: 'Classe inicial', subjects: ['Assunto A'], legalPriorities: [],
+    });
+    const updated = await processes.update(sessionFor('unit-a'), 'server', cnj, {
+      confidentialityLevel: 3,
+      className: 'Classe corrigida',
+      subjects: ['Assunto B'],
+      legalPriorities: ['elderly'],
+    });
+    expect(updated).toMatchObject({
+      cnj, confidentialityLevel: 3, className: 'Classe corrigida', subjects: ['Assunto B'],
+      legalPriorities: [{ code: 'elderly', weight: 10 }],
+    });
+    expect(await processes.findByCnj(sessionFor('unit-a'), 'server', cnj)).toEqual(updated);
+    const event = audit.find((entry) => entry.action === 'process.updated');
+    expect(event?.eventData).toContain('"previousConfidentialityLevel":0');
+    expect(event?.eventData).toContain('"confidentialityLevel":3');
+    expect(event?.eventData).not.toContain(cnj);
+    expect(audit.some((entry) => entry.action === 'process.inclusion.autogranted'
+      && entry.eventData.includes('"reason":"update"'))).toBe(true);
+  });
+
+  it('partial priority update leaves class and subjects intact', async () => {
+    const { pool } = createFakePool();
+    const processes = new ProcessService(pool);
+    await processes.createOrReuse(sessionFor('unit-a'), 'server', {
+      cnj, confidentialityLevel: 0, className: 'Classe', subjects: ['Assunto'], legalPriorities: [],
+    });
+    const updated = await processes.update(sessionFor('unit-a'), 'server', cnj, {
+      legalPriorities: ['detained_defendant'],
+    });
+    expect(updated).toMatchObject({
+      className: 'Classe', subjects: ['Assunto'],
+      legalPriorities: [{ code: 'detained_defendant', weight: 0 }],
+    });
+  });
+
+  it('hides updates of processes outside the role ACL', async () => {
+    const { pool } = createFakePool();
+    const processes = new ProcessService(pool);
+    await processes.createOrReuse(sessionFor('unit-a', 'synthetic-lead'), 'lead', {
+      cnj, confidentialityLevel: 1,
+    });
+    await expect(processes.update(sessionFor('unit-a', 'synthetic-admin'), 'administrator', cnj, {
+      confidentialityLevel: 0,
+    })).rejects.toBeInstanceOf(ProcessNotFoundError);
   });
 });
