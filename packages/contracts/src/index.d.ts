@@ -48,6 +48,27 @@ export interface LawExpedition {
   tasks: readonly { id: string; title: string; type: string; stage: string; assigneeSubject: string | null; dueAt: string }[];
 }
 
+export type LawTaskPriority = 'low' | 'medium' | 'high' | 'urgent' | 'critical';
+export interface LawTaskModelRuleConditions { actClasses?: readonly string[]; priorities?: readonly LawTaskPriority[]; maxOpenTasks?: number }
+export interface LawTaskModelRule {
+  criterion: 'user' | 'role' | 'least_loaded';
+  assigneeSubject?: string;
+  role?: 'lead' | 'server';
+  conditions?: LawTaskModelRuleConditions;
+}
+export interface LawTaskModelInput {
+  name: string; points: number; minimumPriority: LawTaskPriority; maximumDays: number;
+  overdueDaysPerLevel?: number; rules: readonly LawTaskModelRule[];
+}
+export interface LawTaskModelVersion {
+  number: number; publishedAt: string; points: number; minimumPriority: LawTaskPriority; maximumDays: number;
+  overdueDaysPerLevel: number; rules: readonly (LawTaskModelRule & { position: number })[];
+}
+export interface LawTaskModel {
+  id: string; name: string; status: 'active' | 'archived' | 'pending_review'; currentVersion: number;
+  versions: readonly LawTaskModelVersion[];
+}
+
 export interface LawExpeditionTemplateTaskInput { title: string; dueInDays: number }
 export interface LawExpeditionTemplateRegistration { name: string; tasks: readonly LawExpeditionTemplateTaskInput[] }
 export interface LawExpeditionTemplate {
