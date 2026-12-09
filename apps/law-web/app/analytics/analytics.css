@@ -1,7 +1,7 @@
 /* Tags e badges usam raio de 4 a 8 px; nunca 999 px. */
 .analytics__toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
 .analytics__menu { position: relative; }
-.analytics__panel { position: absolute; z-index: 10; top: calc(100% + 4px); left: 0; width: 300px; padding: 12px; display: grid; gap: 10px; border-radius: 6px; background: var(--law-surface); box-shadow: 0 8px 24px #09132326; }
+.analytics__panel { position: absolute; z-index: 10; top: calc(100% + 4px); left: 0; width: 300px; padding: 12px; display: grid; gap: 10px; border-radius: var(--law-radius-card); background: var(--law-surface); box-shadow: 0 8px 24px #09132326; }
 .analytics__panel fieldset { border: 1px solid var(--task-line); border-radius: 6px; padding: 8px; display: grid; gap: 6px; }
 .analytics__panel legend { font-size: 12px; color: var(--law-ink-soft); padding: 0 4px; }
 .analytics__option { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--law-ink); }
@@ -12,7 +12,7 @@
 .analytics__card { padding: 12px; min-width: 0; }
 .analytics__card h2 { font-size: 14px; margin: 0 0 8px; color: var(--law-ink); }
 .analytics__indicators { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0; }
-.analytics__indicator { border: 1px solid var(--task-line); border-radius: 6px; padding: 8px; }
+.analytics__indicator { border: 1px solid var(--task-line); border-radius: var(--law-radius-card); padding: 8px; }
 .analytics__indicator dt { font-size: 12px; color: var(--law-ink-soft); }
 .analytics__indicator dd { margin: 2px 0 0; font-size: 22px; font-weight: 600; color: var(--law-ink); }
 .analytics__bars { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
@@ -39,7 +39,7 @@
 .analytics__card--table { grid-column: span 5; }
 .analytics__card h2 { font-size: 17px; font-weight: 600; margin: 4px 0 14px; }
 .analytics__indicators { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 0; }
-.analytics__indicators .analytics__indicator { padding: 16px 18px; border: 1px solid var(--law-border); border-radius: 6px; background: var(--law-surface); }
+.analytics__indicators .analytics__indicator { padding: 16px 18px; border: 1px solid var(--law-border); border-radius: var(--law-radius-card); background: var(--law-surface); }
 .analytics__indicator dt { font-size: 12px; color: var(--law-ink-soft); }
 .analytics__indicator-row { display: flex; align-items: flex-end; justify-content: space-between; margin-top: 18px; }
 .analytics__indicator dd { margin: 0; font-size: 28px; font-weight: 600; line-height: 1; }
