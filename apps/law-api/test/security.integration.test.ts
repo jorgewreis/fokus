@@ -15,6 +15,7 @@ import {
   WorkSpaceNotFoundError,
 } from '../src/task-catalog.js';
 import { ExpeditionAssigneeNotFoundError, ExpeditionInvalidStateError, ExpeditionItemNotFoundError, ExpeditionService, ExpeditionTemplateChangedError, ExpeditionTemplateInUseError, ExpeditionChangeNotAllowedError, ExpeditionClosedError, SignatureRequiredError, SignatureNotFoundError, SignatureClosedError } from '../src/expeditions.js';
+import { TaskModelService } from '../src/task-models.js';
 import { NotificationService } from '../src/notifications.js';
 import { MessagePreviewService } from '../src/messages.js';
 import { CourtConsultationRestrictedError, CourtConsultationService, CourtConsultationUnavailableError, CourtProcessNotFoundError, type CourtSource } from '../src/court-consultations.js';
@@ -938,6 +939,28 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     const [snapshots] = await pool.execute<RowDataPacket[]>(`SELECT title, template_position AS position FROM law_expedition_task_snapshots
       WHERE expedition_id = ? ORDER BY template_position`, [without.id]);
     expect(snapshots.map((row) => [row.title, Number(row.position)])).toEqual([['Minutar', 1], ['Expedir', 4]]);
+  });
+
+  it('applies the minimum priority, the points and the allocation rule of the task model when the expedition is created', async () => {
+    const spaceId = 'template-model-terms-synthetic';
+    await pool.execute(`INSERT INTO law_work_spaces (organization_id, unit_id, space_id, code, name, status)
+      VALUES (?, ?, ?, ?, ?, 'active')`, ['synthetic-org', 'synthetic-unit', spaceId, 'template-terms', 'Template Terms']);
+    const lead = sessionFor('lead-synthetic');
+    const expeditions = new ExpeditionService(pool);
+    await expeditions.initializeCatalog(lead, spaceId);
+    const processCnj = syntheticCnj('9800002');
+    await new ProcessService(pool).createOrReuse(lead, 'lead', { cnj: processCnj, defendantName: 'Réu sintético piso', confidentialityLevel: 0 });
+    await new TaskModelService(pool).create(lead, spaceId, { name: 'Minutar piso', points: 3, minimumPriority: 'high', maximumDays: 10,
+      rules: [{ criterion: 'user', assigneeSubject: 'server-synthetic' }] });
+    const template = await expeditions.createTemplate(lead, spaceId, { name: 'Modelo com piso', tasks: [{ title: 'Minutar piso', dueInDays: 5 }] });
+    const created = await expeditions.createFromTemplate(lead, 'lead', spaceId,
+      { processCnj, origin: 'Audiência', priority: 'low', determinationTitle: 'Determinação com piso', templateId: template.id });
+    const [rows] = await pool.execute<RowDataPacket[]>(`SELECT wi.priority AS priority, wi.assignee_subject AS assignee, wi.assignment_origin AS origin,
+      pv.task_points AS points FROM law_work_items AS wi JOIN law_work_item_production_values AS pv ON pv.organization_id = wi.organization_id
+        AND pv.unit_id = wi.unit_id AND pv.space_id = wi.space_id AND pv.work_item_id = wi.work_item_id
+      WHERE wi.work_item_id = ?`, [created.tasks[0]!.id]);
+    expect(rows[0]).toMatchObject({ priority: 'high', assignee: 'server-synthetic', origin: 'rule' });
+    expect(Number(rows[0]!.points)).toBe(3);
   });
 
   it('shows the source version and the allocation trail only for records the profile may see', async () => {

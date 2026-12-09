@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { LawSession } from '@fokus/auth';
 import type { Pool, PoolConnection, RowDataPacket } from 'mysql2/promise';
-import { hasLawPermission } from './authorization.js';
+import { canReadProcessInScope, hasLawPermission, type LawRole, type ProcessAccess } from './authorization.js';
+import { openTaskDemand } from './allocation-rules.js';
 
 /**
  * Modelo de tarefa (REI-662). Pontuação, prioridade mínima, prazo máximo e regras de alocação pertencem ao modelo e
@@ -127,6 +128,46 @@ export function escalatedPriority(base: TaskPriority, overdueDays: number, daysP
   if (!Number.isFinite(overdueDays) || overdueDays <= 0) return base;
   const levels = Math.floor(overdueDays / daysPerLevel);
   return TASK_PRIORITIES[Math.min(TASK_PRIORITIES.length - 1, TASK_PRIORITIES.indexOf(base) + levels)]!;
+}
+
+/**
+ * Quem a regra do modelo indica: as regras são avaliadas em ordem e a primeira cuja condição servir define o único
+ * responsável. A classe do ato é comparada com a origem da expedição, sem diferenciar maiúsculas. Quem não é mais
+ * membro ativo, ou não pode ler o processo, nunca é indicado. Sem regra que sirva, devolve undefined.
+ */
+export async function resolveModelAssignee(connection: Pool | PoolConnection, session: LawSession, spaceId: string,
+  rules: readonly TaskModelRuleInput[], context: { priority: TaskPriority; actClass: string },
+  process: ProcessAccess & { processId: string }): Promise<string | undefined> {
+  const { organizationId, unitId } = session.tenant;
+  const demand = openTaskDemand(session);
+  const [members] = await connection.execute<Array<RowDataPacket & { subject: string; role: LawRole; openTasks: number }>>(
+    `SELECT r.subject AS subject, r.role_code AS role, COALESCE(demand.open_tasks, 0) AS openTasks FROM law_user_unit_roles AS r
+      JOIN law_user_unit_assignments AS a ON a.issuer = r.issuer AND a.subject = r.subject
+        AND a.organization_id = r.organization_id AND a.unit_id = r.unit_id AND a.status = 'active'
+      LEFT JOIN (${demand.sql}) AS demand ON demand.subject = r.subject
+      WHERE r.organization_id = ? AND r.unit_id = ? AND r.issuer = ? AND r.status = 'active'
+      ORDER BY COALESCE(demand.open_tasks, 0), r.subject`, [...demand.values, organizationId, unitId, session.issuer]);
+  const profiles = new Map<string, Set<string>>();
+  const [profileRows] = await connection.execute<Array<RowDataPacket & { subject: string; role: string }>>(
+    `SELECT subject, role_code AS role FROM law_user_unit_role_profiles WHERE organization_id = ? AND unit_id = ? AND issuer = ?`,
+    [organizationId, unitId, session.issuer]);
+  for (const row of profileRows) profiles.set(row.subject, (profiles.get(row.subject) ?? new Set()).add(row.role));
+  const actClass = context.actClass.trim().toLowerCase();
+  for (const rule of rules) {
+    const conditions = rule.conditions ?? {};
+    if (conditions.actClasses?.length && !conditions.actClasses.some((entry) => entry.trim().toLowerCase() === actClass)) continue;
+    if (conditions.priorities?.length && !conditions.priorities.includes(context.priority)) continue;
+    const candidates = members.filter((member) => {
+      if (rule.criterion === 'user') return member.subject === rule.assigneeSubject;
+      if (!rule.role) return true;
+      return profiles.get(member.subject)?.has(rule.role) ?? false;
+    });
+    for (const candidate of candidates) {
+      if (conditions.maxOpenTasks !== undefined && Number(candidate.openTasks) > conditions.maxOpenTasks) continue;
+      if (await canReadProcessInScope(connection, process, { ...session, subject: candidate.subject }, candidate.role)) return candidate.subject;
+    }
+  }
+  return undefined;
 }
 
 type ModelRow = RowDataPacket & { id: string; name: string; status: TaskModel['status']; currentVersion: number };
