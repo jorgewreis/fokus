@@ -248,6 +248,11 @@ function Frame({ pathname, unit, user, permissions = [], children }: FrameProps)
             <span className="environment-indicator" aria-hidden="true" />
             <span>Ambiente piloto<small>Instância isolada</small></span>
           </div>
+          <p className="app-sidebar__credits">
+            <a href="https://www.streamlinehq.com" target="_blank" rel="noopener noreferrer">Icons by Streamline</a>
+            {' · '}
+            <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>
+          </p>
         </aside>
         <main id="main-content" className="app-main" tabIndex={-1}>
           {children}
