@@ -201,7 +201,7 @@ export class TaskCatalogService {
       this.pool.execute<TransitionRow[]>(`
         SELECT tr.code, tr.from_state_id AS fromStageId, tr.to_state_id AS toStageId, tr.name
         FROM law_workflow_transitions AS tr
-        WHERE tr.organization_id = ? AND tr.unit_id = ? AND tr.space_id = ? AND tr.workflow_id = ?
+        WHERE tr.organization_id = ? AND tr.unit_id = ? AND tr.space_id = ? AND tr.workflow_id = ? AND tr.valid_to IS NULL
         ORDER BY tr.code
       `, [...scope]),
     ]);

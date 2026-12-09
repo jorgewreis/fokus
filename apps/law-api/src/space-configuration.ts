@@ -65,7 +65,7 @@ export class SpaceConfigurationService {
       FROM law_workflow_states AS s WHERE s.organization_id = ? AND s.unit_id = ? AND s.space_id = ? ORDER BY s.workflow_id, s.position`,
     [organizationId, unitId, spaceId]);
     const [transitions] = await this.pool.execute<TransitionRow[]>(`SELECT workflow_id AS workflowId, code, from_state_id AS fromStageId,
-      to_state_id AS toStageId, name FROM law_workflow_transitions WHERE organization_id = ? AND unit_id = ? AND space_id = ?`,
+      to_state_id AS toStageId, name FROM law_workflow_transitions WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND valid_to IS NULL`,
     [organizationId, unitId, spaceId]);
     const [types] = await this.pool.execute<TypeRow[]>(`SELECT t.item_type_id AS id, t.code, t.name, t.workflow_id AS workflowId,
       t.requires_assignee AS requiresAssignee, t.requires_due_date AS requiresDueDate, t.status,
@@ -324,11 +324,14 @@ export class SpaceConfigurationService {
         [organizationId, unitId, spaceId, workflowId]);
       const pairs = requireTransitionTable(transitions, stageRows.map((stage) => ({ id: stage.id, terminal: Boolean(stage.terminal) })));
       const codes = new Map(stageRows.map((stage) => [stage.id, stage.code]));
-      await connection.execute(`DELETE FROM law_workflow_transitions
-        WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND workflow_id = ?`,
-      [organizationId, unitId, spaceId, workflowId]);
+      // Nova versão: as linhas vigentes são encerradas (não apagadas) e a tabela nova vale daqui em diante.
+      const [clock] = await connection.execute<Array<RowDataPacket & { now: Date }>>('SELECT CURRENT_TIMESTAMP(3) AS now');
+      const now = clock[0]!.now;
+      await connection.execute(`UPDATE law_workflow_transitions SET valid_to = ?
+        WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND workflow_id = ? AND valid_to IS NULL`,
+      [now, organizationId, unitId, spaceId, workflowId]);
       for (const pair of pairs) {
-        await this.addTransition(connection, session, spaceId, workflowId, pair.fromStageId, pair.toStageId, codes.get(pair.toStageId) ?? 'stage');
+        await this.addTransition(connection, session, spaceId, workflowId, pair.fromStageId, pair.toStageId, codes.get(pair.toStageId) ?? 'stage', now);
       }
       change.resourceId = workflowId;
       change.summary = { workflowId, transitions: pairs.length };
@@ -336,12 +339,12 @@ export class SpaceConfigurationService {
   }
 
   private async addTransition(connection: Queryable, session: LawSession, spaceId: string, workflowId: string,
-    fromStageId: string, toStageId: string, toCode: string): Promise<void> {
+    fromStageId: string, toStageId: string, toCode: string, validFrom: Date | string = '1970-01-02 00:00:00.000'): Promise<void> {
     await connection.execute(`INSERT INTO law_workflow_transitions
-      (organization_id, unit_id, space_id, workflow_id, transition_id, from_state_id, to_state_id, code, name)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      (organization_id, unit_id, space_id, workflow_id, transition_id, from_state_id, to_state_id, code, name, valid_from, changed_by_subject)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [session.tenant.organizationId, session.tenant.unitId, spaceId, workflowId, randomUUID(), fromStageId, toStageId,
-      `to_${toCode}`.slice(0, 80), `Avançar para ${toCode}`.slice(0, 120)]);
+      `to_${toCode}`.slice(0, 80), `Avançar para ${toCode}`.slice(0, 120), validFrom, session.subject]);
   }
 
   /**
