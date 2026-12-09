@@ -26,7 +26,6 @@ import {
 import { confirmDiscardEdits, focusFirstInvalid, listedErrors } from './panel-form';
 import { ProcessBlock, useProcess } from './process-block';
 import { forecastLabel, parseDays } from './schedule';
-import { rememberSelfClaimPolicy } from './self-claim-policy';
 import { parseTaskPoints, writeSyntheticTaskPoints } from './task-production-score';
 import { useNow } from './use-now';
 
@@ -220,11 +219,7 @@ export function NewTaskPanel({ spaceId, catalog, members, canReadProcess, onCrea
     const taskPoints = parseTaskPoints(fields.taskPoints)!;
     setSaving(true);
     try {
-      const response = await lawSend('POST', `/workspaces/${encodeURIComponent(spaceId)}/standalone-tasks`, body);
-      const createdTask = await response.json().catch(() => null) as { id?: unknown } | null;
-      if (typeof createdTask?.id === 'string' && createdTask.id) {
-        rememberSelfClaimPolicy(createdTask.id, fields.allocation.allowSelfClaimWhenAllocated);
-      }
+      await lawSend('POST', `/workspaces/${encodeURIComponent(spaceId)}/standalone-tasks`, body);
       // Pontuação ainda não segue para a API; fica só na ponte sintética da prévia.
       writeSyntheticTaskPoints(taskPoints);
       onCreated();

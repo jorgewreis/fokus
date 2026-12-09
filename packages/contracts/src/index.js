@@ -109,6 +109,7 @@ export const lawStandaloneTaskRegistrationSchema = {
     title: { type: 'string', minLength: 1, maxLength: 500 },
     assigneeSubject: { type: 'string', minLength: 1, maxLength: 255 },
     allocation: { type: 'string', enum: ['rule', 'lottery', 'self_claim'] },
+    allowSelfClaimWhenAllocated: { type: 'boolean' },
     dueAt: { type: 'string', format: 'date-time' },
     dueInDays: { type: 'integer', minimum: 0, maximum: 3650 },
     stage: { type: 'string', minLength: 1, maxLength: 80 },

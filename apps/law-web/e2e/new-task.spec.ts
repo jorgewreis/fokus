@@ -58,6 +58,7 @@ test('shows the case data, forecasts the conclusion and creates another task of 
   await expect(panel.getByLabel('Título')).toHaveValue('');
   expect(calls.find((call) => call.key === 'POST /workspaces/space/standalone-tasks')?.body).toEqual({
     processCnj: cnj, title: 'Expedir ofício sintético', taskTypeId: 'type-task', stage: 'open', dueInDays: 10,
+    allowSelfClaimWhenAllocated: true,
   });
   await expect.poll(() => page.evaluate(() => sessionStorage.getItem('fokus.law.syntheticTaskPoints'))).toBe('2');
 
@@ -104,7 +105,7 @@ test('offers directed manual allocation to the lead and keeps the self-claim pol
   });
 });
 
-test('persists the self-claim flag and blocks Assumir when another user already holds the task', async ({ page }) => {
+test('persists the self-claim flag on the server and blocks Assumir unless the list allows reclaim (REI-671)', async ({ page }) => {
   const items = [...rows];
   let created = 0;
   const calls = await mockApi(page, {
@@ -116,10 +117,15 @@ test('persists the self-claim flag and blocks Assumir when another user already 
     'POST /workspaces/space/standalone-tasks': (_url, body) => {
       created += 1;
       const id = `created-${created}`;
-      const payload = body as { title: string; assigneeSubject?: string };
+      const payload = body as {
+        title: string;
+        assigneeSubject?: string;
+        allowSelfClaimWhenAllocated?: boolean;
+      };
       items.push(row({
         id,
         title: payload.title,
+        allowSelfClaimWhenAllocated: Boolean(payload.allowSelfClaimWhenAllocated),
         assignee: payload.assigneeSubject
           ? { subject: payload.assigneeSubject, displayName: 'Servidora Sintética' }
           : null,
@@ -145,6 +151,12 @@ test('persists the self-claim flag and blocks Assumir when another user already 
   await panel.getByRole('button', { name: 'Criar', exact: true }).click();
   await panel.getByRole('button', { name: 'Confirmar criação' }).click();
   await expect(panel).toHaveCount(0);
+  expect(calls.find((call) => call.key === 'POST /workspaces/space/standalone-tasks'
+    && (call.body as { title?: string }).title === 'Bloqueada para autoalocação')?.body)
+    .toEqual({
+      processCnj: cnj, title: 'Bloqueada para autoalocação', taskTypeId: 'type-task', stage: 'open', dueInDays: 3,
+      assigneeSubject: 'server-synthetic',
+    });
 
   await page.getByRole('checkbox', { name: 'Selecionar Bloqueada para autoalocação' }).check({ force: true });
   await expect(page.getByRole('button', { name: /^Assumir/ })).toHaveCount(0);
@@ -162,6 +174,12 @@ test('persists the self-claim flag and blocks Assumir when another user already 
   await panel.getByRole('button', { name: 'Criar', exact: true }).click();
   await panel.getByRole('button', { name: 'Confirmar criação' }).click();
   await expect(panel).toHaveCount(0);
+  expect(calls.find((call) => call.key === 'POST /workspaces/space/standalone-tasks'
+    && (call.body as { title?: string }).title === 'Permitida para autoalocação')?.body)
+    .toEqual({
+      processCnj: cnj, title: 'Permitida para autoalocação', taskTypeId: 'type-task', stage: 'open', dueInDays: 3,
+      assigneeSubject: 'server-synthetic', allowSelfClaimWhenAllocated: true,
+    });
 
   await page.getByRole('checkbox', { name: 'Selecionar Permitida para autoalocação' }).check({ force: true });
   await expect(page.getByRole('button', { name: 'Assumir (1)' })).toBeVisible();

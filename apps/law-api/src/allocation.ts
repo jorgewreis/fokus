@@ -28,6 +28,20 @@ export type LotteryCandidate = { subject: string; openTasks: number };
 type ScopedProcess = ProcessAccess & { processId: string };
 
 /**
+ * self_claim: vaga sempre; outro responsável só com allowSelfClaimWhenAllocated (REI-671);
+ * quem já é o responsável não assume de novo.
+ */
+export function canSelfClaimAllocated(
+  task: { assigneeSubject: string | null; allowSelfClaimWhenAllocated: boolean | number },
+  actorSubject: string,
+): boolean {
+  const assignee = task.assigneeSubject;
+  if (assignee === null) return true;
+  if (assignee === actorSubject) return false;
+  return Boolean(task.allowSelfClaimWhenAllocated);
+}
+
+/**
  * Draws among the candidates with the fewest open tasks. The same seed and candidates always give
  * the same winner, so an audit can repeat a draw from what was recorded.
  */
@@ -114,9 +128,10 @@ export class AllocationService {
     try {
       await connection.beginTransaction();
       const task = await this.lockTask(connection, session, authorization.role, spaceId, workItemId);
-      // Only a vacancy or an indication still waiting for the lead may be decided here; changing a
-      // settled assignee stays a manual assignment.
-      const open = mode === 'self_claim' ? task.assigneeSubject === null : task.assigneeSubject === null || Boolean(task.pending);
+      // Vacancy, pending indication (rule/lottery/open), or self_claim when the task allows reclaim (REI-671).
+      const open = mode === 'self_claim'
+        ? canSelfClaimAllocated(task, session.subject)
+        : task.assigneeSubject === null || Boolean(task.pending);
       if (!open) throw new AlreadyAllocatedError();
       let subject: string | null = null;
       let origin: LawAllocationOrigin | null = null;
@@ -151,7 +166,9 @@ export class AllocationService {
   private async lockTask(connection: PoolConnection, session: LawSession, role: LawRole, spaceId: string, workItemId: string) {
     const [rows] = await connection.execute<Array<RowDataPacket & ScopedProcess & {
       itemTypeId: string; assigneeSubject: string | null; pending: number; terminal: number;
+      allowSelfClaimWhenAllocated: number;
     }>>(`SELECT wi.item_type_id AS itemTypeId, wi.assignee_subject AS assigneeSubject, wi.assignment_pending AS pending,
+        wi.allow_self_claim_when_allocated AS allowSelfClaimWhenAllocated,
         s.is_terminal AS terminal, p.process_id AS processId, p.confidentiality_level AS confidentialityLevel,
         p.created_by_issuer AS createdByIssuer, p.created_by_subject AS createdBySubject
       FROM law_work_items AS wi
@@ -168,7 +185,13 @@ export class AllocationService {
     const task = rows[0];
     if (!task || !await canReadProcessInScope(connection, task, session, role)) throw new AllocationItemNotFoundError();
     if (task.terminal) throw new AlreadyAllocatedError();
-    return { itemTypeId: task.itemTypeId, assigneeSubject: task.assigneeSubject, pending: task.pending, process: task };
+    return {
+      itemTypeId: task.itemTypeId,
+      assigneeSubject: task.assigneeSubject,
+      pending: task.pending,
+      allowSelfClaimWhenAllocated: task.allowSelfClaimWhenAllocated,
+      process: task,
+    };
   }
 }
 

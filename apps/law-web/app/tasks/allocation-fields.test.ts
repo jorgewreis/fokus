@@ -11,12 +11,15 @@ const directed: AllocationChoice = {
 describe('allocationPayload', () => {
   it('omits mode so the API applies the task rule and then the lottery', () => {
     expect(allocationPayload(automatic)).toEqual({});
-    expect(allocationPayload({ ...automatic, allowSelfClaimWhenAllocated: true })).toEqual({});
+    expect(allocationPayload({ ...automatic, allowSelfClaimWhenAllocated: true }))
+      .toEqual({ allowSelfClaimWhenAllocated: true });
   });
 
-  it('sends only the directed assignee for chefia or administrator', () => {
-    expect(allocationPayload(directed)).toEqual({ assigneeSubject: 'server-synthetic' });
-    expect(allocationPayload({ ...directed, assignee: '' })).toEqual({});
+  it('sends the directed assignee and persists the self-claim policy when set (REI-671)', () => {
+    expect(allocationPayload(directed)).toEqual({
+      assigneeSubject: 'server-synthetic', allowSelfClaimWhenAllocated: true,
+    });
+    expect(allocationPayload({ ...directed, assignee: '', allowSelfClaimWhenAllocated: false })).toEqual({});
   });
 });
 

@@ -3,8 +3,9 @@
 import { useSyncExternalStore } from 'react';
 
 /**
- * Política sintética de autoalocação por tarefa (sessão do navegador).
- * Sem API de produção: o cadastro da tarefa grava o flag e o Assumir consulta.
+ * Helpers de autoalocação (REI-671).
+ * A política `allowSelfClaimWhenAllocated` é persistida no servidor e vem na lista de tarefas.
+ * O catálogo em memória abaixo permanece só para testes/legado e não é a fonte de verdade.
  */
 type Catalog = ReadonlyMap<string, boolean>;
 

@@ -490,13 +490,15 @@ export class ExpeditionService {
       const selfClaimOfInitialModel = mode === 'self_claim' && type.code === INITIAL_MODEL_TASK_CODE;
       if (type.requiresAssignee && !allocation.subject && !selfClaimOfInitialModel) throw new ExpeditionAssigneeRequiredError();
       const customValues = await this.resolveCustomValues(connection, session, spaceId, type.id, input.customFieldValues);
+      const allowSelfClaimWhenAllocated = Boolean(input.allowSelfClaimWhenAllocated);
       await connection.execute(`INSERT INTO law_work_items
         (organization_id, unit_id, space_id, work_item_id, item_type_id, workflow_id, state_id, title, process_id,
-         origin, priority, confidentiality_level, assignee_issuer, assignee_subject, assignment_origin, assignment_pending, due_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '', 'medium', ?, ?, ?, ?, ?, ?)`, [
+         origin, priority, confidentiality_level, assignee_issuer, assignee_subject, assignment_origin, assignment_pending,
+         allow_self_claim_when_allocated, due_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '', 'medium', ?, ?, ?, ?, ?, ?, ?)`, [
         session.tenant.organizationId, session.tenant.unitId, spaceId, id, type.id, type.workflowId, stage[0].id,
         input.title, process.processId, process.confidentialityLevel, allocation.subject && session.issuer, allocation.subject,
-        allocation.origin, awaitsConfirmation(allocation), dueAt,
+        allocation.origin, awaitsConfirmation(allocation), allowSelfClaimWhenAllocated, dueAt,
       ]);
       for (const value of customValues) {
         await connection.execute(`INSERT INTO law_work_item_custom_values
@@ -508,6 +510,7 @@ export class ExpeditionService {
         { processId: process.processId, expeditionId: null, dueAt: dueAt.toISOString(), initialStage, itemTypeCode: type.code,
           customFieldIds: customValues.map((value) => value.fieldId),
           ...(input.dueInDays === undefined ? {} : { dueInDays: input.dueInDays }),
+          allowSelfClaimWhenAllocated,
           assigneeSubject: allocation.subject, allocationOrigin: allocation.origin, ...(allocation.draw ? { draw: allocation.draw } : {}) });
       await connection.commit();
       assigneeSubject = allocation.subject;
