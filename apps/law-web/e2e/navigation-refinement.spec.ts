@@ -52,14 +52,8 @@ const dockReplies: Replies = {
   'PUT /me/view-preferences/analytics': { status: 204 },
 };
 
-const dockDestinations = [
-  { shortcut: 'Atalho: Central', heading: 'Central' },
-  { shortcut: 'Atalho: Gestão de Expedições', heading: 'Gestão de Expedições' },
-  { shortcut: 'Atalho: Processos', heading: 'Processos' },
-  { shortcut: 'Atalho: Central analítica', heading: 'Central analítica' },
-] as const;
 
-test('desktop navigation groups are keyboard operable and dock identifies the current route', async ({ page }) => {
+test('desktop navigation groups are keyboard operable and identify the current route', async ({ page }) => {
   await mockApi(page, signedIn);
   await page.goto('/tasks');
   await expect(page.getByRole('heading', { name: 'Gestão de Expedições' })).toBeVisible();
@@ -72,29 +66,15 @@ test('desktop navigation groups are keyboard operable and dock identifies the cu
   await page.keyboard.press('Enter');
   await expect(group).toHaveAttribute('open', '');
   await expect(nav.getByRole('link', { name: 'Gestão de Expedições' })).toHaveAttribute('aria-current', 'page');
-  await expect(page.getByRole('navigation', { name: 'Atalhos de navegação' }).getByRole('link', { name: 'Atalho: Gestão de Expedições' })).toHaveAttribute('aria-current', 'page');
 });
 
-test('dock demo destinations navigate, keep selection identifiable and stay clickable during liquid animation', async ({ page }) => {
+test('the bottom shortcut bar is absent on every screen', async ({ page }) => {
   await mockApi(page, dockReplies);
-  await page.goto('/tasks');
-  const dock = page.getByRole('navigation', { name: 'Atalhos de navegação' });
-  await expect(dock.getByRole('link')).toHaveCount(dockDestinations.length);
-
-  // A barra não aparece na própria Central, então o percurso de ida e volta passa pelos demais destinos.
-  for (const destination of dockDestinations.filter((item) => item.heading !== 'Central')) {
-    const link = dock.getByRole('link', { name: destination.shortcut, exact: true });
-    await link.click();
-    await expect(page.getByRole('heading', { name: destination.heading, exact: true })).toBeVisible();
-    await expect(link).toHaveAttribute('aria-current', 'page');
-    await expect(link).toHaveClass(/is-active/);
+  for (const path of ['/tasks', '/central']) {
+    await page.goto(path);
+    await expect(page.getByRole('navigation', { name: 'Navegação principal' })).toBeVisible();
+    await expect(page.getByRole('navigation', { name: 'Atalhos de navegação' })).toHaveCount(0);
   }
-
-  const active = dock.getByRole('link', { name: 'Atalho: Central analítica', exact: true });
-  expect(await active.evaluate((element) => getComputedStyle(element, '::before').animationName)).toBe('dock-liquid');
-  await dock.getByRole('link', { name: 'Atalho: Central', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Central', exact: true })).toBeVisible();
-  await expect(dock).toHaveCount(0);
 });
 
 test('mobile menu closes on Escape, returns focus and does not overflow the viewport', async ({ page }) => {
@@ -111,16 +91,6 @@ test('mobile menu closes on Escape, returns focus and does not overflow the view
   await expect(open).toBeFocused();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
 });
-
-test('dock selection honors reduced motion', async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  await mockApi(page, signedIn);
-  await page.goto('/tasks');
-  const active = page.getByRole('navigation', { name: 'Atalhos de navegação' }).getByRole('link', { name: 'Atalho: Gestão de Expedições' });
-  await expect(active).toHaveCSS('animation-name', 'none');
-  expect(await active.evaluate((element) => getComputedStyle(element, '::before').animationName)).toBe('none');
-});
-
 
 for (const theme of ['light', 'dark'] as const) {
   test(`group headings and indicators contrast on the ${theme} sidebar and mobile menu`, async ({ page }) => {
@@ -181,9 +151,6 @@ test('embedded mobile navigation remains vertical and clear of the host header',
   await page.goto('http://127.0.0.1:3400/__host-fixture');
   const pilot = page.frameLocator('iframe[title="Piloto sintético"]');
   await expect(pilot.getByRole('heading', { name: 'Gestão de Expedições' })).toBeVisible();
-  const dock = pilot.getByRole('navigation', { name: 'Atalhos de navegação' });
-  await expect(dock).toBeVisible();
-  expect(await dock.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   const open = pilot.getByRole('button', { name: 'Abrir menu de navegação' });
   const hostBar = await page.getByTestId('host-bar').boundingBox();
   const trigger = await open.boundingBox();
@@ -229,8 +196,6 @@ test('standalone mobile menu does not reserve the embedded header offset', async
   expect(box).not.toBeNull();
   expect(box!.y).toBeLessThan(64);
   await expect(dialog.locator('.app-navigation__list').first()).toHaveCSS('display', 'grid');
-  const dock = page.getByRole('navigation', { name: 'Atalhos de navegação' });
-  expect(await dock.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
 });
 
 
