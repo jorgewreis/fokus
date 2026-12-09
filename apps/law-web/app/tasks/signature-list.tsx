@@ -1,6 +1,6 @@
 'use client';
 
-import Button from '@atlaskit/button/default/button';
+import Button from '../action-button';
 import { ConfidentialityBadge, EmptyState } from '@fokus/ui';
 import { useMemo, useState } from 'react';
 import { LawApiError, lawSend } from '../../lib/law-api';

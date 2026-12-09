@@ -1,6 +1,6 @@
 'use client';
 
-import Button from '@atlaskit/button/default/button';
+import Button from '../action-button';
 import Checkbox from '@atlaskit/checkbox';
 import { LAW_TASK_LIST_ESSENTIAL_COLUMNS, type LawTaskListPreferences } from '@fokus/contracts';
 import { useEffect, useId, useRef, useState } from 'react';

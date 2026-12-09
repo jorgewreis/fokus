@@ -63,7 +63,7 @@ export function ConditionEditor({ value, onChange, fields, disabled }: {
 }) {
   if (fields.length === 0) return <p className="spaces-muted">Cadastre outro campo para poder condicionar este.</p>;
   if (!value) {
-    return <button type="button" className="spaces-add" disabled={disabled} onClick={() => onChange({ connector: 'and', items: [newLeaf(fields)] })}>+ Condição</button>;
+    return <button type="button" className="spaces-add" disabled={disabled} onClick={() => onChange({ connector: 'and', items: [newLeaf(fields)] })}><StreamIcon name="Add-Square--Streamline-Ultimate.png" /> Condição</button>;
   }
   // A raiz precisa ser um grupo para o editor oferecer o conector; uma condição solta vira um grupo "e" de um item.
   const root: Group = isGroup(value) ? value : { connector: 'and', items: [value] };
@@ -87,7 +87,7 @@ export function ConditionEditor({ value, onChange, fields, disabled }: {
           ))}
           <div className="cond-actions">
             <button type="button" disabled={disabled}
-              onClick={() => edit(path, (target) => isGroup(target) ? { ...target, items: [...target.items, newLeaf(fields)] } : target)}>+ Condição</button>
+              onClick={() => edit(path, (target) => isGroup(target) ? { ...target, items: [...target.items, newLeaf(fields)] } : target)}><StreamIcon name="Add-Square--Streamline-Ultimate.png" /> Condição</button>
             {depth < LAW_FIELD_CONDITION_MAX_DEPTH ? (
               <button type="button" disabled={disabled}
                 onClick={() => edit(path, (target) => isGroup(target)

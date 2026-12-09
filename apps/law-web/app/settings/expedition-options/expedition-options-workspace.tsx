@@ -1,6 +1,6 @@
 'use client';
 
-import Button from '@atlaskit/button/default/button';
+import Button from '../../action-button';
 import { PageShell } from '@fokus/ui';
 import { FloatingMenu } from '../../floating-menu';
 import { useEffect, useState, type FormEvent } from 'react';

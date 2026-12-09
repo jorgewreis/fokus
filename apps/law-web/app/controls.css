@@ -1,0 +1,21 @@
+/* Padrão de controles (Jorge, 09/12/2026): 36px de altura, raio 6px.
+   Vale só para o que tem classe explícita; nunca por seletor genérico de `button`. */
+:root { --law-control-h: 36px; --law-control-r: 6px; }
+
+/* Botão de ação com texto (componente ActionButton, ou classe em botão nativo). */
+.law-action, [data-testid='law-action'][data-testid='law-action'], .fs-btn {
+  box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  height: var(--law-control-h); min-height: var(--law-control-h); padding-block: 0; padding-inline: 12px;
+  border-radius: var(--law-control-r); font-size: 13px; line-height: 20px;
+}
+/* Ícone PNG em botão escuro fica claro. */
+:is(.spaces-add, .fs-btn-primary) .stream-icon { filter: brightness(0) invert(1); }
+.spaces-add { display: inline-flex; align-items: center; gap: 6px; }
+
+/* Campos de formulário e das barras de filtro. */
+:is(.tasks input[type='search'], .tasks input[type='date'], .tasks select, .task-panel input:not([type='radio']):not([type='checkbox']), .task-panel select,
+  .processes-toolbar input[type='search'], .processes-form input, .processes-form select,
+  .task-models input:not([type='checkbox']), .task-models select,
+  .expedition-options__add input, .expedition-options__edit input) {
+  box-sizing: border-box; height: var(--law-control-h); border-radius: var(--law-control-r);
+}

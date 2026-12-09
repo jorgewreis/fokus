@@ -2,7 +2,7 @@
 
 import type { AssignmentCandidate } from './assignment-candidate';
 
-import Button from '@atlaskit/button/default/button';
+import Button from '../action-button';
 import {
   LAW_SIGNATURE_STAGE,
   type LawStandaloneTaskRegistration,

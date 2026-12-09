@@ -1,6 +1,6 @@
 'use client';
 
-import Button from '@atlaskit/button/default/button';
+import Button from '../action-button';
 import type {
   LawAllocationTrailEntry,
   LawAllocationTrailMode,
