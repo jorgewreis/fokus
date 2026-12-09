@@ -68,10 +68,13 @@ prévia e na conferência, sem alterar o POST `from-template`.
 Sem select de modo manual/regra/sorteio. O sistema usa a regra da tarefa, se houver; senão sorteia.
 Quem executar pode autoalocar-se. Direcionamento manual só para chefia/administrador (`work.assign`).
 No cadastro da tarefa avulsa, um ajuste permite ou impede a autoalocação quando já há outro responsável.
+O flag fica na sessão (`self-claim-policy.ts`) e o Assumir consulta: se a tarefa já tem outro responsável e o flag
+impede, a autoalocação não ocorre.
 
 ## Evidência automatizada
 
 - `apps/law-web/e2e/new-expedition.spec.ts` — revisão antes do POST, versão, origem do prazo, etapas, alocação automática.
-- `apps/law-web/e2e/new-task.spec.ts` — política automática, toggle de autoalocação e manual só para quem atribui.
+- `apps/law-web/e2e/new-task.spec.ts` — política automática, toggle persistido, Assumir bloqueado/permitido e manual só para quem atribui.
+- `apps/law-web/app/tasks/self-claim-policy.test.ts` — regra maySelfClaim e catálogo de sessão.
 - `apps/law-web/e2e/expedition-options.spec.ts` — CRUD das listas de origem/determinação.
 - `apps/law-web/e2e/rich-templates.spec.ts` — tarefas com etapas e modelo composto.

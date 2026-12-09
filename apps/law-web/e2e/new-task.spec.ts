@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { authorization, mockApi, preferences, signedIn, type Replies } from './support';
+import { authorization, list, mockApi, preferences, row, rows, signedIn, type Replies } from './support';
 
 const cnj = '0000001-59.2026.8.05.0001';
 const withPermissions = (...extra: string[]): Replies => ({
@@ -91,6 +91,74 @@ test('offers directed manual allocation to the lead and keeps the self-claim pol
     processCnj: cnj, title: 'Ofício direcionado', taskTypeId: 'type-task', stage: 'open', dueInDays: 5,
     assigneeSubject: 'server-synthetic',
   });
+});
+
+test('persists the self-claim flag and blocks Assumir when another user already holds the task', async ({ page }) => {
+  const items = [...rows];
+  let created = 0;
+  const calls = await mockApi(page, {
+    ...withPermissions('work.assign'),
+    'GET /workspaces/space/tasks': () => ({
+      status: 200,
+      body: { ...list, items: [...items], total: items.length, visibleTotal: items.length },
+    }),
+    'POST /workspaces/space/standalone-tasks': (_url, body) => {
+      created += 1;
+      const id = `created-${created}`;
+      const payload = body as { title: string; assigneeSubject?: string };
+      items.push(row({
+        id,
+        title: payload.title,
+        assignee: payload.assigneeSubject
+          ? { subject: payload.assigneeSubject, displayName: 'Servidora Sintética' }
+          : null,
+      }));
+      return { status: 201, body: { id } };
+    },
+    'POST /workspaces/space/work-items/created-1/allocation': { status: 409, body: { error: 'already_allocated' } },
+    'POST /workspaces/space/work-items/created-2/allocation': {
+      status: 200,
+      body: { assigneeSubject: 'lead-synthetic', origin: 'self_claim', pending: false },
+    },
+  });
+
+  await page.goto('/tasks');
+  await page.getByRole('button', { name: 'Nova', exact: true }).click();
+  await page.getByRole('button', { name: 'Nova tarefa' }).click();
+  let panel = page.getByRole('dialog', { name: 'Nova tarefa avulsa' });
+  await panel.getByLabel('Número do processo (CNJ)').fill(cnj);
+  await panel.getByLabel('Título').fill('Bloqueada para autoalocação');
+  await panel.getByLabel('Prazo de cumprimento (dias corridos)').fill('3');
+  await panel.getByLabel('Direcionar manualmente (somente chefia ou administrador)').check();
+  await panel.getByLabel('Pessoa responsável').selectOption('server-synthetic');
+  await panel.getByRole('button', { name: 'Criar', exact: true }).click();
+  await panel.getByRole('button', { name: 'Confirmar criação' }).click();
+  await expect(panel).toHaveCount(0);
+
+  await page.getByRole('checkbox', { name: 'Selecionar Bloqueada para autoalocação' }).check({ force: true });
+  await expect(page.getByRole('button', { name: /^Assumir/ })).toHaveCount(0);
+  await page.getByRole('checkbox', { name: 'Selecionar Bloqueada para autoalocação' }).uncheck({ force: true });
+
+  await page.getByRole('button', { name: 'Nova', exact: true }).click();
+  await page.getByRole('button', { name: 'Nova tarefa' }).click();
+  panel = page.getByRole('dialog', { name: 'Nova tarefa avulsa' });
+  await panel.getByLabel('Número do processo (CNJ)').fill(cnj);
+  await panel.getByLabel('Título').fill('Permitida para autoalocação');
+  await panel.getByLabel('Prazo de cumprimento (dias corridos)').fill('3');
+  await panel.getByLabel('Direcionar manualmente (somente chefia ou administrador)').check();
+  await panel.getByLabel('Pessoa responsável').selectOption('server-synthetic');
+  await panel.getByLabel('Permitir autoalocação se a tarefa já estiver alocada a outro usuário').check();
+  await panel.getByRole('button', { name: 'Criar', exact: true }).click();
+  await panel.getByRole('button', { name: 'Confirmar criação' }).click();
+  await expect(panel).toHaveCount(0);
+
+  await page.getByRole('checkbox', { name: 'Selecionar Permitida para autoalocação' }).check({ force: true });
+  await expect(page.getByRole('button', { name: 'Assumir (1)' })).toBeVisible();
+  await page.getByRole('button', { name: 'Assumir (1)' }).click();
+  await expect(page.getByText('1 de 1 tarefa atualizada.')).toBeVisible();
+  expect(calls.find((call) => call.key === 'POST /workspaces/space/work-items/created-2/allocation')?.body)
+    .toEqual({ mode: 'self_claim' });
+  expect(calls.some((call) => call.key === 'POST /workspaces/space/work-items/created-1/allocation')).toBe(false);
 });
 
 test('moves the forecast when the day changes while the panel stays open', async ({ page }) => {

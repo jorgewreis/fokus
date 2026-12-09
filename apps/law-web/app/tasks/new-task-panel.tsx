@@ -20,6 +20,7 @@ import {
 import './new-task-panel.css';
 import { ProcessBlock, useProcess } from './process-block';
 import { forecastLabel, parseDays } from './schedule';
+import { rememberSelfClaimPolicy } from './self-claim-policy';
 import { useNow } from './use-now';
 
 export type NewTaskCatalog = {
@@ -195,7 +196,11 @@ export function NewTaskPanel({ spaceId, catalog, members, canReadProcess, onCrea
     };
     setSaving(true);
     try {
-      await lawSend('POST', `/workspaces/${encodeURIComponent(spaceId)}/standalone-tasks`, body);
+      const response = await lawSend('POST', `/workspaces/${encodeURIComponent(spaceId)}/standalone-tasks`, body);
+      const created = await response.json().catch(() => null) as { id?: unknown } | null;
+      if (typeof created?.id === 'string' && created.id) {
+        rememberSelfClaimPolicy(created.id, fields.allocation.allowSelfClaimWhenAllocated);
+      }
       onCreated();
       if (!another) { onClose(); return; }
       // The process stays, so a series of tasks of the same case is quick to register.

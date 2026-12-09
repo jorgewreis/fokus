@@ -8,6 +8,7 @@ import type { LawAllocationMode, LawTaskListRow } from '@fokus/contracts';
 import { useState } from 'react';
 import { LawApiError, lawSend } from '../../lib/law-api';
 import { personName, plural } from './format';
+import { maySelfClaim, useSelfClaimPolicies } from './self-claim-policy';
 import { signatureRefusals } from './signature-refusals';
 
 export type BulkReport = { done: number; total: number; failures: { id: string; title: string; reason: string }[] };
@@ -23,6 +24,7 @@ const failureReasons: Record<string, string> = {
   work_item_closed: 'tarefa encerrada',
   ...signatureRefusals,
   already_allocated: 'já tem responsável definido',
+  self_claim_blocked: 'autoalocação impedida enquanto outro usuário estiver alocado',
   no_allocation_candidate: 'não há quem possa ser indicado',
 };
 
@@ -42,6 +44,8 @@ async function applyEach(rows: readonly LawTaskListRow[], send: (row: LawTaskLis
 
 export type BulkBarProps = {
   spaceId: string;
+  /** Subject of the signed-in user, used to apply the synthetic self-claim policy. */
+  actorSubject: string;
   rows: readonly LawTaskListRow[];
   /** Null while candidates are unavailable or assignment is not allowed. */
   members: readonly AssignmentCandidate[] | null;
@@ -59,11 +63,12 @@ export type BulkBarProps = {
 };
 
 export function BulkBar({
-  spaceId, rows, members, canAssign, canMove, canConfirm, requiresConfirmation, running, refreshing, onRunningChange, onFinished, onClear,
+  spaceId, actorSubject, rows, members, canAssign, canMove, canConfirm, requiresConfirmation, running, refreshing, onRunningChange, onFinished, onClear,
 }: BulkBarProps) {
   const [assignee, setAssignee] = useState('');
   const [stage, setStage] = useState('');
   const [confirm, setConfirm] = useState(requiresConfirmation);
+  const policies = useSelfClaimPolicies();
   const busy = running || refreshing;
 
   const stages = [...new Map(rows.flatMap((row) => row.nextStages.map((next) => [next.code, next.name] as const)))];
@@ -89,10 +94,24 @@ export function BulkBar({
   });
 
   const undecided = rows.filter((row) => !row.assignee || row.assignmentPending);
-  const vacant = rows.filter((row) => !row.assignee);
+  const claimable = rows.filter((row) => maySelfClaim({
+    assigneeSubject: row.assignee?.subject,
+    actorSubject,
+    allowWhenAllocated: policies.get(row.id),
+  }));
   const allocate = (mode: LawAllocationMode) => run(async (row) => {
     if (mode === 'open' && !row.assignee) return 'já está sem responsável';
-    if (mode === 'self_claim' ? row.assignee : row.assignee && !row.assignmentPending) return failureReasons.already_allocated!;
+    if (mode === 'self_claim') {
+      if (!maySelfClaim({
+        assigneeSubject: row.assignee?.subject,
+        actorSubject,
+        allowWhenAllocated: policies.get(row.id),
+      })) {
+        return row.assignee ? failureReasons.self_claim_blocked! : failureReasons.already_allocated!;
+      }
+    } else if (row.assignee && !row.assignmentPending) {
+      return failureReasons.already_allocated!;
+    }
     await lawSend('POST', `/workspaces/${encodeURIComponent(spaceId)}/work-items/${encodeURIComponent(row.id)}/allocation`, { mode });
     return null;
   });
@@ -126,8 +145,8 @@ export function BulkBar({
           {awaiting.length > 0 && <Button onClick={() => allocate('open')} isDisabled={busy}>Deixar sem responsável ({awaiting.length})</Button>}
         </div>
       )}
-      {canMove && vacant.length > 0 && (
-        <Button onClick={() => allocate('self_claim')} isDisabled={busy}>Assumir ({vacant.length})</Button>
+      {canMove && claimable.length > 0 && (
+        <Button onClick={() => allocate('self_claim')} isDisabled={busy}>Assumir ({claimable.length})</Button>
       )}
       {canMove && (
         <div className="task-bulk__action">
