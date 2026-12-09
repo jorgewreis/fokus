@@ -788,10 +788,10 @@ export interface LawExpeditionFromTemplate {
   templateId: string;
   /** The version shown to whoever creates; refused when a newer one was published meanwhile. */
   templateVersion?: number;
-  /** One entry per template task, adjusting its days only for this expedition. */
+  /** Service only: the HTTP route refuses it, because days belong to the task model and are never adjusted at creation. */
   dueInDays?: readonly number[];
-  /** One entry per template task; null leaves the task to its allocation mode. */
-  assigneeSubjects: readonly (string | null)[];
+  /** Service only: the HTTP route refuses it; the responsible is chosen by the task model rules, and the lead swaps it later on the task. */
+  assigneeSubjects?: readonly (string | null)[];
   allocationModes?: readonly (LawAllocationCreationMode | null)[];
 }
 
