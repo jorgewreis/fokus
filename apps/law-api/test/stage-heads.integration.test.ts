@@ -115,6 +115,8 @@ integration('stage head writer in isolated MySQL', { timeout: 30_000 }, () => {
       VALUES (?, ?, ?, ?, 'active')`, [issuer, judge.subject, org, unit]);
     await pool.execute(`INSERT INTO law_user_unit_roles (issuer, subject, organization_id, unit_id, role_code, status)
       VALUES (?, ?, ?, ?, 'judge', 'active')`, [issuer, judge.subject, org, unit]);
+    await pool.execute(`INSERT INTO law_user_unit_role_profiles (issuer, subject, organization_id, unit_id, profile_key, role_code)
+      VALUES (?, ?, ?, ?, 'judge', 'judge')`, [issuer, judge.subject, org, unit]);
     const signatures = new SignatureService(pool);
     await signatures.saveSettings(session('lead-synthetic', unit), space, { signerSubject: judge.subject, systemName: 'Sistema sintético' });
     const taskId = sigTasks[unit]!;

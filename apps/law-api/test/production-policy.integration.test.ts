@@ -42,6 +42,8 @@ integration('production policy versions in isolated MySQL', { timeout: 30_000 },
         VALUES (?, ?, ?, ?, 'active')`, [issuer, leadSubject, organizationId, unit]);
       await pool.execute(`INSERT INTO law_user_unit_roles (issuer, subject, organization_id, unit_id, role_code, status)
         VALUES (?, ?, ?, ?, 'lead', 'active')`, [issuer, leadSubject, organizationId, unit]);
+      await pool.execute(`INSERT INTO law_user_unit_role_profiles (issuer, subject, organization_id, unit_id, profile_key, role_code)
+        VALUES (?, ?, ?, ?, 'lead', 'lead')`, [issuer, leadSubject, organizationId, unit]);
     }
   });
   afterAll(async () => { await pool?.end(); });
@@ -359,6 +361,8 @@ integration('production policy versions in isolated MySQL', { timeout: 30_000 },
     await pool.execute(`INSERT INTO law_module_entitlements (organization_id, module_code, status) VALUES (?, 'fokus_law', 'active')`, [otherOrg]);
     await pool.execute(`INSERT INTO law_user_unit_assignments (issuer, subject, organization_id, unit_id, status) VALUES (?, ?, ?, ?, 'active')`, [issuer, otherSubject, otherOrg, unitId]);
     await pool.execute(`INSERT INTO law_user_unit_roles (issuer, subject, organization_id, unit_id, role_code, status) VALUES (?, ?, ?, ?, 'lead', 'active')`, [issuer, otherSubject, otherOrg, unitId]);
+    await pool.execute(`INSERT INTO law_user_unit_role_profiles (issuer, subject, organization_id, unit_id, profile_key, role_code)
+      VALUES (?, ?, ?, ?, 'lead', 'lead')`, [issuer, otherSubject, otherOrg, unitId]);
     const otherSession: LawSession = { ...session(otherSubject), tenant: { organizationId: otherOrg, unitId } };
     let release!: () => void;
     let reached!: () => void;

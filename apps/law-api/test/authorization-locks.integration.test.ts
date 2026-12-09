@@ -36,6 +36,8 @@ integration('authorization writer serialization in disposable MySQL', { timeout:
         VALUES (?, ?, ?, ?, 'active')`, [issuer, subject, org, unit]);
       await pool.execute(`INSERT INTO law_user_unit_roles (issuer, subject, organization_id, unit_id, role_code, status)
         VALUES (?, ?, ?, ?, ?, 'active')`, [issuer, subject, org, unit, role]);
+      await pool.execute(`INSERT INTO law_user_unit_role_profiles (issuer, subject, organization_id, unit_id, profile_key, role_code)
+        VALUES (?, ?, ?, ?, ?, ?)`, [issuer, subject, org, unit, role, role]);
     }
   });
   afterAll(async () => { await pool?.end(); });
