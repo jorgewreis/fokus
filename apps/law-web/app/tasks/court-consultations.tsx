@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
 import { COURT_CONSULTATION_RESTRICTED_NOTE } from '../processes/labels';
 import { ActionMenu } from './task-table';
+import { TaskTitle } from './task-title';
 
 const sourceNames: Record<LawCourtConsultation['source'], string> = { datajud: 'DataJud', djen: 'DJEN' };
 const stamp = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Bahia' });
@@ -218,7 +219,7 @@ export function CourtConsultationsBlock({ cnj, confidentialityLevel }: { cnj: st
                   if (linked) {
                     return (
                       <div className="consult__linked">
-                        <span>Vinculado à tarefa <b>{linked.task.title}</b> · {linked.task.assigneeName ?? 'sem responsável'}</span>
+                        <span>Vinculado à tarefa <b><TaskTitle title={linked.task.title} /></b> · {linked.task.assigneeName ?? 'sem responsável'}</span>
                         <ActionMenu label="Ações do vínculo">
                           <li><button type="button" onClick={(event) => { event.currentTarget.closest('details')?.removeAttribute('open'); void unbind(linked.task.id); }}>Desfazer vínculo</button></li>
                         </ActionMenu>

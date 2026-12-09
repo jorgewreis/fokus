@@ -27,6 +27,7 @@ import {
 } from './task-board-model';
 import { StreamIcon } from '../stream-icon';
 import { DueMark, StatusIcon } from '../stream-icon';
+import { shortTaskTitle, TaskTitle } from './task-title';
 
 // Status is shown by an icon, so the card reads at a glance; the name stays in the accessible label.
 
@@ -44,9 +45,9 @@ function Card({ row, canMove, busy, onMove, onOpen }: {
     <li ref={element} className={`task-card${movable ? ' task-card--movable' : ''}`}>
       <div className="task-card__head">
         <span className="task-card__status" role="img" aria-label={`Etapa: ${row.stage.name}`}><StatusIcon category={row.stage.category} /></span>
-        <button type="button" className="task-card__title" onClick={onOpen}>{row.title}</button>
+        <button type="button" className="task-card__title" onClick={onOpen}><TaskTitle title={row.title} /></button>
         {canMove && row.nextStages.length > 0 && (
-          <ActionMenu label={`Ações de ${row.title}`}>
+          <ActionMenu label={`Ações de ${shortTaskTitle(row.title)}`}>
             <li><button type="button" onClick={onOpen}>Abrir tarefa</button></li>
             {row.nextStages.map((stage) => (
               <li key={stage.code}>
@@ -134,19 +135,19 @@ export function TaskBoard({ spaceId, rows, stages, canMove, refreshing, onMoved,
     }
     const required = code === 'completed' && !customFieldValues ? completionFields?.(row) ?? [] : [];
     if (required.length) { setCompletionProblem(null); setCompleting({ row, code, fields: required }); return; }
-    const retry: BoardMoveRetry = { taskId: row.id, title: row.title, stageCode: code, stageName: name };
+    const retry: BoardMoveRetry = { taskId: row.id, title: shortTaskTitle(row.title), stageCode: code, stageName: name };
     setMoving(true);
     setFeedback(null);
     try {
       await lawSend('PATCH', `/workspaces/${encodeURIComponent(spaceId)}/work-items/${encodeURIComponent(row.id)}/stage`,
         { stage: code, ...(customFieldValues ? { customFieldValues } : {}) });
-      setFeedback(boardMoveSucceeded(row.title, name));
+      setFeedback(boardMoveSucceeded(shortTaskTitle(row.title), name));
       setCompleting(null);
     } catch (error) {
       const reason = boardRefusalReason(error instanceof LawApiError ? error.code : undefined);
       if (customFieldValues) setCompletionProblem(error instanceof LawApiError && error.code === 'invalid_custom_field'
         ? 'Os campos informados foram recusados. Revise e tente de novo.' : `Não foi possível concluir: ${reason}.`);
-      else setFeedback(boardMoveRefused(row.title, reason, retry));
+      else setFeedback(boardMoveRefused(shortTaskTitle(row.title), reason, retry));
     } finally {
       setMoving(false);
       onMoved();
@@ -196,7 +197,7 @@ export function TaskBoard({ spaceId, rows, stages, canMove, refreshing, onMoved,
         ) : null}
       </div>
       {completing ? (
-        <CompletionDialog title={completing.row.title} fields={completing.fields} saving={moving} problem={completionProblem}
+        <CompletionDialog title={shortTaskTitle(completing.row.title)} fields={completing.fields} saving={moving} problem={completionProblem}
           onCancel={() => { setCompleting(null); setCompletionProblem(null); }}
           onSubmit={(values) => void move(completing.row, completing.code, values)} />
       ) : null}

@@ -5,6 +5,7 @@ import { ConfidentialityBadge, EmptyState } from '@fokus/ui';
 import { useMemo, useState } from 'react';
 import { LawApiError, lawSend } from '../../lib/law-api';
 import { SignatureFields, useSignatureDefaults } from './signature-fields';
+import { TaskTitle } from './task-title';
 import {
   SIGNATURE_DISCLAIMER,
   signatureStageModel,
@@ -136,7 +137,7 @@ export function SignatureList({ spaceId, items, failed, canSign, canConfigure, o
                 return (
                   <tr key={item.id} data-outcome={model.outcome}>
                     <th scope="row">
-                      <span className="signature-item__title">{item.title}</span>
+                      <span className="signature-item__title"><TaskTitle title={item.title} /></span>
                       {item.expeditionTitle && <span className="task-muted"> · {item.expeditionTitle}</span>}
                       <span className="signature-item__meta task-cnj">
                         {item.cnj}
