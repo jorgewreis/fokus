@@ -26,24 +26,14 @@ import { DEADLINE_ICON, type DeadlineState } from './deadline-state';
 
 const PAGE_SIZE = 100;
 const MAX_PAGES = 5;
-const NEAR_STORAGE = 'law.calendar-near-days';
 const LAYOUT_STORAGE = 'law.calendar-layout';
-const NEAR_CHOICES = [1, 2, 3, 5, 7, 15];
-const DEFAULT_NEAR = 3;
+/** Prazo próximo é fixo em 3 dias corridos (decisão do projeto); não há ajuste por usuário. */
+const NEAR_DAYS = 3;
 
 const weekdays = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 const monthName = new Intl.DateTimeFormat('pt-BR', { timeZone: 'UTC', month: 'long', year: 'numeric' });
 const longDay = new Intl.DateTimeFormat('pt-BR', { timeZone: 'UTC', day: 'numeric', month: 'long' });
 const utc = (day: string) => new Date(`${day}T00:00:00.000Z`);
-
-function readNear(): number {
-  try {
-    const stored = Number(window.localStorage.getItem(NEAR_STORAGE));
-    return NEAR_CHOICES.includes(stored) ? stored : DEFAULT_NEAR;
-  } catch {
-    return DEFAULT_NEAR;
-  }
-}
 
 function readLayout(): CalendarLayout {
   try {
@@ -88,7 +78,6 @@ export function TaskCalendar({ spaceId, filters, stamp, onOpen }: TaskCalendarPr
   const [mode, setMode] = useState<'month' | 'week'>('month');
   const [layout, setLayout] = useState<CalendarLayout>(readLayout);
   const [anchor, setAnchor] = useState(today);
-  const [near, setNear] = useState(readNear);
   const [read, setRead] = useState<Read | null>(null);
   const [selectedDay, setSelectedDay] = useState<string | null>(today);
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
@@ -129,10 +118,6 @@ export function TaskCalendar({ spaceId, filters, stamp, onOpen }: TaskCalendarPr
   const visibleFocus = days.includes(focusDay) ? focusDay : (visibleSelection.day ?? days[0] ?? today);
   const title = mode === 'month' ? monthName.format(utc(anchor)) : `${longDay.format(utc(days[0]!))} a ${longDay.format(utc(days[6]!))}`;
   const step = (direction: -1 | 1) => setAnchor(mode === 'month' ? addMonths(anchor, direction) : addDays(anchor, 7 * direction));
-  const choose = (value: number) => {
-    setNear(value);
-    try { window.localStorage.setItem(NEAR_STORAGE, String(value)); } catch { /* the choice just is not kept */ }
-  };
   const chooseLayout = (value: CalendarLayout) => {
     setLayout(value);
     try { window.localStorage.setItem(LAYOUT_STORAGE, value); } catch { /* the choice just is not kept */ }
@@ -186,10 +171,6 @@ export function TaskCalendar({ spaceId, filters, stamp, onOpen }: TaskCalendarPr
           ))}
           <hr className="tool-menu__sep" />
           <button type="button" data-close-menu onClick={() => { setAnchor(today); selectDay(today); }}>Ir para hoje</button>
-          <span className="tool-menu__label">Destacar próximas em</span>
-          {NEAR_CHOICES.map((value) => (
-            <button type="button" key={value} aria-pressed={near === value} data-close-menu onClick={() => choose(value)}>{plural(value, 'dia', 'dias')}</button>
-          ))}
         </ToolMenu>
       </div>
       <p className="task-calendar-note">{CALENDAR_NATURE} {CALENDAR_DISCLAIMER}</p>
@@ -254,7 +235,7 @@ export function TaskCalendar({ spaceId, filters, stamp, onOpen }: TaskCalendarPr
                         <span className="visually-hidden">{label.long}</span>
                       </button>
                       {rows.map((row) => {
-                        const marking = calendarMarking(row, near);
+                        const marking = calendarMarking(row, NEAR_DAYS);
                         const taskSelected = visibleSelection.taskId === row.id;
                         return (
                           <button
@@ -312,7 +293,7 @@ export function TaskCalendar({ spaceId, filters, stamp, onOpen }: TaskCalendarPr
                 ) : (
                   <ul className="task-calendar-list__tasks">
                     {section.rows.map((row) => {
-                      const marking = calendarMarking(row, near);
+                      const marking = calendarMarking(row, NEAR_DAYS);
                       const taskSelected = visibleSelection.taskId === row.id;
                       return (
                         <li key={row.id}>

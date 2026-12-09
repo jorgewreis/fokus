@@ -42,9 +42,9 @@ describe('recipient status derivation', () => {
 });
 
 describe('normalizeComplianceEvent', () => {
-  it('requires a reason for returns and for non-compliance', () => {
-    expect(() => normalizeComplianceEvent({ kind: 'return' }, now)).toThrow(TypeError);
-    expect(() => normalizeComplianceEvent({ kind: 'not_complied', observation: 'sem motivo' }, now)).toThrow(TypeError);
+  it('does not require a reason, even for returns and non-compliance', () => {
+    expect(normalizeComplianceEvent({ kind: 'return' }, now).reason).toBeNull();
+    expect(normalizeComplianceEvent({ kind: 'not_complied', observation: 'sem motivo' }, now).reason).toBeNull();
     expect(normalizeComplianceEvent({ kind: 'return', reason: 'endereço incompleto' }, now).reason).toBe('endereço incompleto');
   });
 
