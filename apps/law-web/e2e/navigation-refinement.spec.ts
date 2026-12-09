@@ -81,7 +81,8 @@ test('dock demo destinations navigate, keep selection identifiable and stay clic
   const dock = page.getByRole('navigation', { name: 'Atalhos de navegação' });
   await expect(dock.getByRole('link')).toHaveCount(dockDestinations.length);
 
-  for (const destination of dockDestinations) {
+  // A barra não aparece na própria Central, então o percurso de ida e volta passa pelos demais destinos.
+  for (const destination of dockDestinations.filter((item) => item.heading !== 'Central')) {
     const link = dock.getByRole('link', { name: destination.shortcut, exact: true });
     await link.click();
     await expect(page.getByRole('heading', { name: destination.heading, exact: true })).toBeVisible();
@@ -93,8 +94,7 @@ test('dock demo destinations navigate, keep selection identifiable and stay clic
   expect(await active.evaluate((element) => getComputedStyle(element, '::before').animationName)).toBe('dock-liquid');
   await dock.getByRole('link', { name: 'Atalho: Central', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Central', exact: true })).toBeVisible();
-  await expect(dock.getByRole('link', { name: 'Atalho: Central', exact: true })).toHaveAttribute('aria-current', 'page');
-  await expect(active).not.toHaveAttribute('aria-current', 'page');
+  await expect(dock).toHaveCount(0);
 });
 
 test('mobile menu closes on Escape, returns focus and does not overflow the viewport', async ({ page }) => {
