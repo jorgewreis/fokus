@@ -28,6 +28,7 @@ export type StreamIconName =
   | 'Alert-Circle--Streamline-Ultimate.png'
   | 'Single-Man-Actions-Warning--Streamline-Ultimate.png'
   | 'Single-Man-Actions-Time--Streamline-Ultimate.png'
+  | 'Single-Man-Actions-Information--Streamline-Ultimate.png'
   | 'Calendar-Clock--Streamline-Ultimate.png'
   | 'Calendar-Check-1--Streamline-Ultimate.png'
   | 'Calendar-Question--Streamline-Ultimate.png'
@@ -75,4 +76,18 @@ export function GlyphText({ text }: { text: string }) {
       })}
     </>
   );
+}
+
+const STATUS_ICON: Record<string, StreamIconName> = {
+  open: 'Single-Man-Actions-Information--Streamline-Ultimate.png',
+  doing: 'Single-Man-Actions-Edit-1--Streamline-Ultimate.png',
+  waiting: 'Single-Man-Actions-Time--Streamline-Ultimate.png',
+  completed: 'Single-Man-Actions-Check-1--Streamline-Ultimate.png',
+  done: 'Single-Man-Actions-Check-1--Streamline-Ultimate.png',
+  closed: 'Single-Man-Actions-Check-1--Streamline-Ultimate.png',
+};
+
+/** Ícone PNG da etapa da tarefa (aberta, em andamento, aguardando, concluída). */
+export function StatusIcon({ category }: { category: string }) {
+  return <StreamIcon name={STATUS_ICON[category] ?? STATUS_ICON.open} />;
 }

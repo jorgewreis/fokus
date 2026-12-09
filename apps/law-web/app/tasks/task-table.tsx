@@ -16,7 +16,7 @@ import { Fragment, useRef, useState } from 'react';
 import { deadlineKindFromExpedition, deadlineListHint } from './deadline-presentation-model';
 import { columnLabels, criterionLabel, dueLabel, groupKey, groupTitle, legalPriorityLabels, personName, plural } from './format';
 import { StreamIcon } from '../stream-icon';
-import { DueMark } from '../stream-icon';
+import { DueMark, StatusIcon } from '../stream-icon';
 
 const features = tableFeatures({ columnOrderingFeature, columnVisibilityFeature, rowSelectionFeature });
 const helper = createColumnHelper<typeof features, LawTaskListRow>();
@@ -86,7 +86,6 @@ function Ranking({ row }: { row: LawTaskListRow }) {
   );
 }
 
-const statusIcon: Record<string, string> = { open: '○', doing: '◐', waiting: '◌', completed: '✔', done: '✔', closed: '✔' };
 
 /** Closes the menu that holds the pressed item, so it does not stay open after the action. */
 function closeMenu(event: { currentTarget: HTMLElement }) {
@@ -201,7 +200,7 @@ export function TaskTable({ rows, groups, preferences, selection, onSelectionCha
                   <tr className={[row.getIsSelected() ? 'is-selected' : '', changed.has(row.id) ? 'is-changed' : ''].join(' ').trim() || undefined}>
                     {row.getVisibleCells().map((cell) => (
                       <td key={cell.id} className={`task-col task-col--${cell.column.id}`}>
-                        {cell.column.id === 'title' && <span className="task-status" aria-hidden="true" title={`Etapa: ${row.original.stage.name}`}>{statusIcon[row.original.stage.category] ?? '○'}</span>}
+                        {cell.column.id === 'title' && <span className="task-status" aria-hidden="true" title={`Etapa: ${row.original.stage.name}`}><StatusIcon category={row.original.stage.category} /></span>}
                         <table.FlexRender cell={cell} />
                         {cell.column.id === 'title' && changed.has(row.id) && <span className="task-changed">Alterada</span>}
                         {cell.column.id === 'title' && (
