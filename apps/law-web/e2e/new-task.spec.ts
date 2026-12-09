@@ -38,12 +38,15 @@ test('shows the case data, forecasts the conclusion and creates another task of 
   await expect(panel.locator('#new-task-days-error')).toHaveText('Informe os dias corridos: um número inteiro, zero ou maior.');
   await panel.getByLabel('Prazo de cumprimento (dias corridos)').fill('10');
   await expect(panel.getByText(/^Conclusão prevista: \d{2}\/\d{2}\/\d{4}$/)).toBeVisible();
+  await panel.getByLabel('Pontuação da tarefa').fill('2');
   await expect(panel.getByLabel('Etapa inicial').locator('option')).toHaveText(['Aberta']);
   await panel.getByRole('radio', { name: 'Sorteio' }).check();
   await panel.getByRole('button', { name: 'Criar e adicionar outra' }).click();
   await expect(panel.getByRole('heading', { name: 'Conferir tarefa' })).toBeFocused();
   await expect(panel).toContainText('Expedir ofício sintético');
   await expect(panel).toContainText('Sorteio');
+  await expect(panel.locator('.new-task-review')).toContainText('Pontuação da tarefa');
+  await expect(panel.locator('.new-task-review')).toContainText('2');
   expect(calls.filter((call) => call.key === 'POST /workspaces/space/standalone-tasks')).toHaveLength(0);
   await panel.getByRole('button', { name: 'Confirmar criação' }).click();
 
@@ -53,6 +56,7 @@ test('shows the case data, forecasts the conclusion and creates another task of 
   expect(calls.find((call) => call.key === 'POST /workspaces/space/standalone-tasks')?.body).toEqual({
     processCnj: cnj, title: 'Expedir ofício sintético', taskTypeId: 'type-task', stage: 'open', dueInDays: 10, allocation: 'lottery',
   });
+  await expect.poll(() => page.evaluate(() => sessionStorage.getItem('fokus.law.syntheticTaskPoints'))).toBe('2');
 
   page.once('dialog', (dialog) => dialog.accept());
   await panel.getByRole('button', { name: 'Cancelar' }).click();

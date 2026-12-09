@@ -18,6 +18,7 @@ import './new-task-panel.css';
 import { confirmDiscardEdits, focusFirstInvalid, listedErrors } from './panel-form';
 import { ProcessBlock, useProcess } from './process-block';
 import { forecastLabel, parseDays } from './schedule';
+import { parseTaskPoints, writeSyntheticTaskPoints } from './task-production-score';
 import { useNow } from './use-now';
 
 export type NewTaskCatalog = {
@@ -34,6 +35,8 @@ type Fields = {
   taskTypeId: string;
   stage: string;
   days: string;
+  /** Pontuação sintética da tarefa (1–5); não enviada à API nesta etapa. */
+  taskPoints: string;
   allocation: AllocationChoice;
   customValues: Record<string, CustomValue>;
 };
@@ -56,6 +59,7 @@ const initialFields = (catalog: NewTaskCatalog): Fields => ({
   taskTypeId: catalog.taskTypes[0]?.id ?? '',
   stage: catalog.workflow?.stages.find((stage) => !stage.terminal && stage.code !== LAW_SIGNATURE_STAGE)?.code ?? '',
   days: '',
+  taskPoints: '1',
   allocation: { mode: 'rule', assignee: '' },
   customValues: {},
 });
@@ -93,6 +97,7 @@ function validate(fields: Fields, customFields: readonly LawTaskCustomField[]): 
   if (!fields.taskTypeId) errors.taskTypeId = 'Escolha o tipo.';
   if (!fields.stage) errors.stage = 'Escolha a etapa inicial.';
   if (parseDays(fields.days) === null) errors.days = 'Informe os dias corridos: um número inteiro, zero ou maior.';
+  if (parseTaskPoints(fields.taskPoints) === null) errors.taskPoints = 'Informe a pontuação da tarefa: inteiro de 1 a 5.';
   if (fields.allocation.mode === 'manual' && !fields.allocation.assignee) errors.allocation = 'Escolha a pessoa responsável.';
   for (const field of customFields) {
     const message = customError(field, fields.customValues[field.id]);
@@ -202,9 +207,12 @@ export function NewTaskPanel({ spaceId, catalog, members, canReadProcess, onCrea
       ...(customFieldValues.length ? { customFieldValues } : {}),
       ...(mode === 'manual' ? { assigneeSubject: assignee } : { allocation: mode as LawAllocationCreationMode }),
     };
+    const taskPoints = parseTaskPoints(fields.taskPoints)!;
     setSaving(true);
     try {
       await lawSend('POST', `/workspaces/${encodeURIComponent(spaceId)}/standalone-tasks`, body);
+      // Pontuação ainda não segue para a API; fica só na ponte sintética da prévia.
+      writeSyntheticTaskPoints(taskPoints);
       onCreated();
       if (!another) { onClose(); return; }
       // The process stays, so a series of tasks of the same case is quick to register.
@@ -288,6 +296,15 @@ export function NewTaskPanel({ spaceId, catalog, members, canReadProcess, onCrea
         {message('days')}
         <p className="panel-note" role="status">{forecast ? `Conclusão prevista: ${forecast}` : 'A conclusão prevista aparece ao informar os dias.'}</p>
 
+        <label>Pontuação da tarefa
+          <input value={fields.taskPoints} inputMode="numeric" maxLength={1} required {...described('taskPoints')}
+            aria-describedby="new-task-taskPoints-help" onChange={(event) => change({ taskPoints: event.target.value })} />
+        </label>
+        {message('taskPoints')}
+        <p className="panel-note" id="new-task-taskPoints-help">
+          Valor inteiro de 1 a 5, usado na prévia de distribuição. Ainda não é enviado à API.
+        </p>
+
         <AllocationFields name="new-task-allocation" legend="Alocação" value={fields.allocation} members={members}
           error={errors.allocation} onChange={(allocation) => change({ allocation })} />
 
@@ -304,6 +321,7 @@ export function NewTaskPanel({ spaceId, catalog, members, canReadProcess, onCrea
               <dt>Tipo</dt><dd>{selectedType?.name}</dd>
               <dt>Etapa inicial</dt><dd>{catalog.workflow?.stages.find((stage) => stage.code === fields.stage)?.name}</dd>
               <dt>Prazo gerencial</dt><dd>{fields.days.trim()} dias corridos · conclusão prevista {forecast}</dd>
+              <dt>Pontuação da tarefa</dt><dd>{fields.taskPoints.trim()}</dd>
               <dt>Alocação</dt><dd>{allocationLabels[fields.allocation.mode]}{fields.allocation.mode === 'manual' && members ? ` · ${personName(members.find((member) => member.subject === fields.allocation.assignee) ?? { displayName: null })}` : ''}</dd>
               {customFields.map((field) => {
                 const raw = fields.customValues[field.id];
