@@ -1,0 +1,230 @@
+'use client';
+
+import Button from '@atlaskit/button/default/button';
+import type { LawTaskModel, LawUnitMember, LawWorkSpaceSummary } from '@fokus/contracts';
+import { useCallback, useEffect, useState } from 'react';
+import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
+import {
+  PRIORITIES, PRIORITY_NAMES, describeRule, draftFromVersion, emptyDraft, emptyRule, inputFromDraft, validateModelDraft,
+  type ModelDraft, type RuleDraft,
+} from './task-model-form';
+
+type Data = { space: LawWorkSpaceSummary; models: LawTaskModel[]; members: LawUnitMember[] };
+
+const statusNames: Record<LawTaskModel['status'], string> = { active: 'Ativo', archived: 'Arquivado', pending_review: 'Revisar migração' };
+const failures: Record<string, string> = {
+  permission_denied: 'Seu perfil não permite alterar modelos de tarefa.',
+  invalid_task_model: 'Há dados inválidos no modelo. Revise pontuação, prazo e regras.',
+  invalid_assignee: 'O servidor escolhido não pertence a esta unidade.',
+  task_model_name_taken: 'Já existe um modelo de tarefa com esse nome.',
+  task_model_not_found: 'O modelo não existe mais.',
+};
+const messageFor = (error: unknown): string =>
+  (error instanceof LawApiError ? failures[error.code] : undefined) ?? 'Não foi possível concluir. Tente novamente.';
+
+async function load(): Promise<Data | null> {
+  const space = (await lawGet<LawWorkSpaceSummary[]>('/workspaces'))[0];
+  if (!space) return null;
+  const base = `/workspaces/${encodeURIComponent(space.id)}`;
+  const [models, members] = await Promise.all([
+    lawGet<LawTaskModel[]>(`${base}/task-models`),
+    lawGet<LawUnitMember[]>(`${base}/members`),
+  ]);
+  return { space, models, members };
+}
+
+const currentOf = (model: LawTaskModel) => model.versions.find((version) => version.number === model.currentVersion);
+const dateLabel = (iso: string) => new Date(iso).toLocaleDateString('pt-BR', { timeZone: 'America/Bahia' });
+
+export function TaskModelsPanel() {
+  const [data, setData] = useState<Data | null | undefined>(undefined);
+  const [failed, setFailed] = useState(false);
+  const [revision, setRevision] = useState(0);
+  const [selectedId, setSelectedId] = useState<string | 'new' | null>(null);
+  const reload = useCallback(() => setRevision((value) => value + 1), []);
+
+  useEffect(() => {
+    let active = true;
+    load().then((result) => { if (active) { setData(result); setFailed(false); } }, () => { if (active) setFailed(true); });
+    return () => { active = false; };
+  }, [revision]);
+
+  if (failed) {
+    return (
+      <section className="task-models fs-card" role="alert">
+        <h2>Não foi possível carregar os modelos de tarefa</h2>
+        <Button onClick={reload}>Tentar novamente</Button>
+      </section>
+    );
+  }
+  if (data === undefined) return <section className="task-models" role="status"><h2>Carregando modelos de tarefa…</h2></section>;
+  if (data === null) return null;
+
+  const selected = selectedId === 'new' ? null : data.models.find((model) => model.id === selectedId) ?? data.models[0] ?? null;
+  const creating = selectedId === 'new' || (data.models.length === 0);
+
+  return (
+    <section className="task-models" aria-label="Modelos de tarefa">
+      <div className="task-models__head">
+        <div>
+          <h2>Modelos de tarefa</h2>
+          <p>Pontuação, prioridade mínima, prazo máximo e regras de alocação são definidos aqui, nunca na criação da expedição.</p>
+        </div>
+        <Button appearance="primary" onClick={() => setSelectedId('new')}>Novo modelo de tarefa</Button>
+      </div>
+      <div className="task-models__layout">
+        <nav className="task-models__list" aria-label="Modelos de tarefa cadastrados">
+          {data.models.length === 0 && <p className="templates-note">Nenhum modelo de tarefa cadastrado.</p>}
+          {data.models.map((model) => (
+            <button key={model.id} type="button" className="task-models__item" aria-current={!creating && selected?.id === model.id ? 'true' : undefined}
+              onClick={() => setSelectedId(model.id)}>
+              <strong>{model.name}</strong>
+              <span>{model.status === 'active' ? `Ativo · versão ${model.currentVersion}` : statusNames[model.status]}</span>
+            </button>
+          ))}
+        </nav>
+        <ModelForm key={creating ? 'new' : `${selected?.id}-${selected?.currentVersion}`} spaceId={data.space.id}
+          model={creating ? null : selected} members={data.members}
+          onSaved={(id) => { setSelectedId(id); reload(); }} onGone={() => { setSelectedId(null); reload(); }} />
+      </div>
+    </section>
+  );
+}
+
+function ModelForm({ spaceId, model, members, onSaved, onGone }: {
+  spaceId: string; model: LawTaskModel | null; members: LawUnitMember[]; onSaved: (id: string) => void; onGone: () => void;
+}) {
+  const version = model ? currentOf(model) : undefined;
+  const [draft, setDraft] = useState<ModelDraft>(() => (model && version ? draftFromVersion(model.name, version) : emptyDraft()));
+  const [problem, setProblem] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const memberName = (subject: string) => members.find((member) => member.subject === subject)?.displayName ?? subject;
+  const set = (patch: Partial<ModelDraft>) => setDraft((current) => ({ ...current, ...patch }));
+  const setRule = (index: number, patch: Partial<RuleDraft>) =>
+    set({ rules: draft.rules.map((rule, position) => (position === index ? { ...rule, ...patch } : rule)) });
+  const move = (index: number, delta: number) => {
+    const target = index + delta;
+    if (target < 0 || target >= draft.rules.length) return;
+    const rules = [...draft.rules];
+    [rules[index], rules[target]] = [rules[target], rules[index]];
+    set({ rules });
+  };
+  const base = `/workspaces/${encodeURIComponent(spaceId)}/task-models`;
+
+  const save = async () => {
+    const invalid = validateModelDraft(draft);
+    if (invalid) { setProblem(invalid); return; }
+    setSaving(true); setProblem(null);
+    try {
+      const response = model
+        ? await lawSend('PUT', `${base}/${encodeURIComponent(model.id)}`, inputFromDraft(draft))
+        : await lawSend('POST', base, inputFromDraft(draft));
+      const saved = await response.json() as LawTaskModel;
+      onSaved(saved.id);
+    } catch (error) { setProblem(messageFor(error)); } finally { setSaving(false); }
+  };
+  const archive = async () => {
+    if (!model) return;
+    setSaving(true); setProblem(null);
+    try { await lawSend('DELETE', `${base}/${encodeURIComponent(model.id)}`); onGone(); } catch (error) { setProblem(messageFor(error)); } finally { setSaving(false); }
+  };
+  const nextVersion = model ? model.currentVersion + 1 : 1;
+
+  return (
+    <form className="task-models__form fs-card" onSubmit={(event) => { event.preventDefault(); void save(); }} aria-label={model ? `Modelo ${model.name}` : 'Novo modelo de tarefa'}>
+      <div className="task-models__form-head">
+        <div>
+          <h3>{model ? model.name : 'Novo modelo de tarefa'}</h3>
+          <p>{model && version ? `Versão ${model.currentVersion} publicada em ${dateLabel(version.publishedAt)} · nova versão não altera tarefas abertas` : 'A primeira publicação cria a versão 1.'}</p>
+        </div>
+        {model && <span className="templates-status">{statusNames[model.status]}</span>}
+      </div>
+      <div className="task-models__grid">
+        <label>Nome do modelo<input value={draft.name} onChange={(event) => set({ name: event.target.value })} maxLength={120} /></label>
+        <label>Pontuação (1 a 5)
+          <select value={draft.points} onChange={(event) => set({ points: event.target.value })}>
+            {[1, 2, 3, 4, 5].map((value) => <option key={value} value={value}>{value}</option>)}
+          </select>
+        </label>
+        <label>Prioridade mínima
+          <select value={draft.minimumPriority} onChange={(event) => set({ minimumPriority: event.target.value as ModelDraft['minimumPriority'] })}>
+            {PRIORITIES.map((value) => <option key={value} value={value}>{PRIORITY_NAMES[value]}</option>)}
+          </select>
+        </label>
+        <label>Prazo máximo de execução
+          <span className="task-models__inline"><input inputMode="numeric" value={draft.maximumDays} onChange={(event) => set({ maximumDays: event.target.value })} /><em>dias corridos</em></span>
+        </label>
+      </div>
+      <p className="task-models__notice">
+        Tarefa vencida sobe 1 nível de prioridade a cada{' '}
+        <input className="task-models__step" aria-label="Dias vencidos por nível" inputMode="numeric" value={draft.overdueDaysPerLevel}
+          onChange={(event) => set({ overdueDaysPerLevel: event.target.value })} /> dias corridos, até Crítica, com aviso ao servidor alocado e registro no histórico.
+      </p>
+      <div>
+        <h4>Regras de alocação (a primeira que servir define o responsável)</h4>
+        <ol className="task-models__rules">
+          {draft.rules.map((rule, index) => {
+            const text = describeRule(rule, memberName);
+            return (
+              <li key={index} className="task-models__rule">
+                <span className="task-models__n">{index + 1}</span>
+                <div className="task-models__rule-body">
+                  <strong>{text.when}</strong><span>{text.who}</span>
+                  <details className="task-models__edit"><summary>Editar regra</summary>
+                  <div className="task-models__rule-fields">
+                    <label>Quem recebe
+                      <select value={rule.criterion} onChange={(event) => setRule(index, { criterion: event.target.value as RuleDraft['criterion'] })}>
+                        <option value="least_loaded">Menor carga aberta</option><option value="role">Papel</option><option value="user">Servidor específico</option>
+                      </select>
+                    </label>
+                    {rule.criterion === 'user' ? (
+                      <label>Servidor
+                        <select value={rule.assigneeSubject} onChange={(event) => setRule(index, { assigneeSubject: event.target.value })}>
+                          <option value="">Escolha</option>
+                          {members.map((member) => <option key={member.subject} value={member.subject}>{member.displayName ?? member.subject}</option>)}
+                        </select>
+                      </label>
+                    ) : (
+                      <label>Papel
+                        <select value={rule.role} onChange={(event) => setRule(index, { role: event.target.value as 'lead' | 'server' })}>
+                          <option value="server">Servidores</option><option value="lead">Chefia</option>
+                        </select>
+                      </label>
+                    )}
+                    <label>Classe do ato (vírgula)<input value={rule.actClasses} onChange={(event) => setRule(index, { actClasses: event.target.value })} placeholder="Todas" /></label>
+                    <label>Carga aberta até<input inputMode="numeric" value={rule.maxOpenTasks} onChange={(event) => setRule(index, { maxOpenTasks: event.target.value })} placeholder="Sem limite" /></label>
+                  </div>
+                  <div className="task-models__priorities" role="group" aria-label={`Prioridades da regra ${index + 1}`}>
+                    {PRIORITIES.map((priority) => (
+                      <label key={priority} className="task-models__check">
+                        <input type="checkbox" checked={rule.priorities.includes(priority)}
+                          onChange={(event) => setRule(index, { priorities: event.target.checked ? [...rule.priorities, priority] : rule.priorities.filter((entry) => entry !== priority) })} />
+                        {PRIORITY_NAMES[priority]}
+                      </label>
+                    ))}
+                  </div>
+                  </details>
+                </div>
+                <span className="task-models__rule-actions">
+                  <Button appearance="subtle" aria-label={`Subir regra ${index + 1}`} isDisabled={index === 0} onClick={() => move(index, -1)}>↑</Button>
+                  <Button appearance="subtle" aria-label={`Descer regra ${index + 1}`} isDisabled={index === draft.rules.length - 1} onClick={() => move(index, 1)}>↓</Button>
+                  <Button appearance="subtle" aria-label={`Remover regra ${index + 1}`} isDisabled={draft.rules.length === 1}
+                    onClick={() => set({ rules: draft.rules.filter((_, position) => position !== index) })}>✕</Button>
+                </span>
+              </li>
+            );
+          })}
+        </ol>
+        <Button onClick={() => set({ rules: [...draft.rules, emptyRule()] })}>Adicionar regra</Button>
+      </div>
+      {problem && <p className="route-state" role="alert">{problem}</p>}
+      <div className="task-models__footer">
+        <span>Alterações valem para tarefas criadas depois da publicação.</span>
+        <span className="task-models__buttons">
+          {model && <Button isDisabled={saving} onClick={() => void archive()}>Arquivar modelo</Button>}
+          <Button appearance="primary" type="submit" isDisabled={saving}>{`Publicar versão ${nextVersion}`}</Button>
+        </span>
+      </div>
+    </form>
+  );
+}

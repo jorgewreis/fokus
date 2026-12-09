@@ -6,6 +6,7 @@ const lead = {
   ...signedIn,
   'GET /auth/authorization': { status: 200, body: { ...authorization, permissions: [...authorization.permissions, 'work.catalog.manage', 'work.create', 'process.read'] } },
   [`GET /processes/${cnj}`]: { status: 200, body: { className: null, subjects: [], defendantName: 'Réu Sintético', legalPriorities: [] } },
+  'GET /workspaces/space/task-models': { status: 200, body: [] },
   'GET /workspaces/space/expedition-templates': { status: 200, body: [
     { id: 'template', name: 'Modelo sintético', status: 'active', currentVersion: 1, versions: [
       { number: 1, publishedAt: '2026-12-01T12:00:00.000Z', tasks: [

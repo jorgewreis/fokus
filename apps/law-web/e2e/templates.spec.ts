@@ -17,6 +17,7 @@ const lead: Replies = {
   ...signedIn,
   'GET /auth/authorization': { status: 200, body: { ...authorization, permissions: [...authorization.permissions, 'work.catalog.manage'] } },
   'GET /workspaces/space/expedition-templates': { status: 200, body: [template] },
+  'GET /workspaces/space/task-models': { status: 200, body: [] },
 };
 
 test('hides the expedition templates from profiles that do not manage the catalog', async ({ page }) => {
