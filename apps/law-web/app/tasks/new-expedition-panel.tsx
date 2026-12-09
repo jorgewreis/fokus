@@ -14,6 +14,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
 import { allocationLabels } from './allocation-fields';
 import { personName, plural, priorityLabels } from './format';
+import { confirmDiscardEdits, focusFirstInvalid, listedErrors } from './panel-form';
 import { ProcessBlock, useProcess } from './process-block';
 import { forecastLabel, parseDays } from './schedule';
 
@@ -78,8 +79,11 @@ export function NewExpeditionPanel({ spaceId, members, canReadProcess, onCreated
     cnj: '', origin: '', priority: 'medium', determinationTitle: '', templateId: '', lines: [],
   }));
   const [errors, setErrors] = useState<Errors>({});
+  const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
+  const errorSummary = useRef<HTMLDivElement>(null);
   const process = useProcess(fields.cnj, canReadProcess);
+  const summary = listedErrors(errors);
 
   useEffect(() => {
     const element = dialog.current;
@@ -97,19 +101,38 @@ export function NewExpeditionPanel({ spaceId, members, canReadProcess, onCreated
 
   const template = templates?.find((item) => item.id === fields.templateId);
 
+  function requestClose() {
+    if (saving) return;
+    if (!confirmDiscardEdits(dirty)) return;
+    onClose();
+  }
+
   function change(next: Partial<Fields>) {
+    setDirty(true);
     setFields((value) => ({ ...value, ...next }));
-    setErrors({});
+    setErrors((value) => {
+      const rest = { ...value };
+      for (const key of Object.keys(next)) {
+        if (key === 'lines') delete rest.tasks;
+        else delete rest[key as keyof Errors];
+      }
+      delete rest.form;
+      return rest;
+    });
   }
 
   const changeLine = (index: number, next: Partial<Line>) =>
     change({ lines: fields.lines.map((line, position) => (position === index ? { ...line, ...next } : line)) });
 
+  function focusErrors() {
+    focusFirstInvalid(dialog.current, errorSummary.current);
+  }
+
   async function submit(event: FormEvent) {
     event.preventDefault();
     const found = validate(fields);
     setErrors(found);
-    if (Object.keys(found).length || !template) return;
+    if (Object.keys(found).length || !template) { focusErrors(); return; }
     const body: LawExpeditionFromTemplate = {
       processCnj: fields.cnj.trim(),
       origin: fields.origin.trim(),
@@ -130,6 +153,7 @@ export function NewExpeditionPanel({ spaceId, members, canReadProcess, onCreated
       const [field, text] = (error instanceof LawApiError ? failures[error.code] : undefined)
         ?? ['form', 'Não foi possível criar a expedição. Tente novamente.'] as const;
       setErrors({ [field]: text });
+      focusErrors();
     } finally {
       setSaving(false);
     }
@@ -144,9 +168,15 @@ export function NewExpeditionPanel({ spaceId, members, canReadProcess, onCreated
 
   return (
     <dialog ref={dialog} className="task-panel" aria-labelledby="new-expedition-title" onClose={onClose}
-      onCancel={(event) => { if (saving) event.preventDefault(); }}>
+      onCancel={(event) => { if (saving || !confirmDiscardEdits(dirty)) event.preventDefault(); }}>
       <form onSubmit={submit} noValidate>
         <h2 id="new-expedition-title">Nova expedição</h2>
+        {summary.length > 0 && (
+          <div ref={errorSummary} className="panel-error-summary" role="alert" tabIndex={-1}>
+            <p className="panel-error">Revise os campos destacados antes de continuar.</p>
+            <ul>{summary.map((text) => <li key={text}>{text}</li>)}</ul>
+          </div>
+        )}
 
         <label>Número do processo (CNJ)
           <input value={fields.cnj} maxLength={25} autoComplete="off" required {...described('cnj')}
@@ -189,12 +219,13 @@ export function NewExpeditionPanel({ spaceId, members, canReadProcess, onCreated
           <ol className="panel-tasks" aria-label="Tarefas do modelo">
             {fields.lines.map((line, index) => {
               const forecast = taskDays(line.days) ? forecastLabel(new Date(), line.days) : null;
+              const daysInvalid = Boolean(errors.tasks) && taskDays(line.days) === null;
               return (
                 <li key={index}>
                   <strong>{line.title}</strong>
                   <label>Dias
                     <input value={line.days} inputMode="numeric" maxLength={4} aria-label={`Dias de ${line.title}`}
-                      aria-invalid={taskDays(line.days) === null} onChange={(event) => changeLine(index, { days: event.target.value })} />
+                      aria-invalid={daysInvalid || undefined} onChange={(event) => changeLine(index, { days: event.target.value })} />
                   </label>
                   <label>Alocação
                     <select value={line.allocation} aria-label={`Alocação de ${line.title}`} onChange={(event) => changeLine(index, { allocation: event.target.value })}>
@@ -214,13 +245,12 @@ export function NewExpeditionPanel({ spaceId, members, canReadProcess, onCreated
         )}
         {message('tasks')}
 
-        {errors.form && <p className="panel-error" role="alert">{errors.form}</p>}
         <p className="panel-note" role="status">
           {fields.lines.length ? `${plural(fields.lines.length, 'tarefa será criada', 'tarefas serão criadas')}.` : 'Escolha um modelo para ver as tarefas.'}
         </p>
 
         <div className="panel-actions">
-          <Button appearance="subtle" onClick={onClose} isDisabled={saving}>Cancelar</Button>
+          <Button appearance="subtle" onClick={requestClose} isDisabled={saving}>Cancelar</Button>
           <Button type="submit" appearance="primary" isDisabled={saving || !template}>Criar expedição</Button>
         </div>
       </form>

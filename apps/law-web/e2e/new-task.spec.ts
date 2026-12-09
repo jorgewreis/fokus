@@ -19,8 +19,11 @@ test('shows the case data, forecasts the conclusion and creates another task of 
   const panel = page.getByRole('dialog', { name: 'Nova tarefa avulsa' });
 
   await panel.getByRole('button', { name: 'Criar', exact: true }).click();
+  await expect(panel.getByRole('alert')).toContainText('Informe o número do processo.');
+  await expect(panel.getByRole('alert')).toContainText('Informe o título.');
+  await expect(panel.getByLabel('Número do processo (CNJ)')).toBeFocused();
   await expect(panel.getByLabel('Título')).toHaveAttribute('aria-invalid', 'true');
-  await expect(panel.getByText('Informe o título.')).toBeVisible();
+  await expect(panel.locator('#new-task-title-error')).toHaveText('Informe o título.');
 
   await panel.getByLabel('Número do processo (CNJ)').fill('0000001-00.2026.8.05.0001');
   await expect(panel.getByText('Número CNJ inválido: os dados do processo não são exibidos.')).toBeVisible();
@@ -32,7 +35,7 @@ test('shows the case data, forecasts the conclusion and creates another task of 
   await panel.getByLabel('Título').fill('Expedir ofício sintético');
   await panel.getByLabel('Prazo de cumprimento (dias corridos)').fill('-1');
   await panel.getByRole('button', { name: 'Criar', exact: true }).click();
-  await expect(panel.getByText('Informe os dias corridos: um número inteiro, zero ou maior.')).toBeVisible();
+  await expect(panel.locator('#new-task-days-error')).toHaveText('Informe os dias corridos: um número inteiro, zero ou maior.');
   await panel.getByLabel('Prazo de cumprimento (dias corridos)').fill('10');
   await expect(panel.getByText(/^Conclusão prevista: \d{2}\/\d{2}\/\d{4}$/)).toBeVisible();
   await expect(panel.getByLabel('Etapa inicial').locator('option')).toHaveText(['Aberta']);
@@ -51,6 +54,7 @@ test('shows the case data, forecasts the conclusion and creates another task of 
     processCnj: cnj, title: 'Expedir ofício sintético', taskTypeId: 'type-task', stage: 'open', dueInDays: 10, allocation: 'lottery',
   });
 
+  page.once('dialog', (dialog) => dialog.accept());
   await panel.getByRole('button', { name: 'Cancelar' }).click();
   await expect(panel).toHaveCount(0);
 });
@@ -96,9 +100,35 @@ test('review allows editing or cancelling without creating, and accepts zero day
   await expect(panel.getByLabel('Título')).toHaveValue('Conferir registro sintético');
   await expect(panel.getByLabel('Título')).toBeFocused();
   await panel.getByRole('button', { name: 'Criar', exact: true }).click();
+  page.once('dialog', (dialog) => dialog.accept());
   await panel.getByRole('button', { name: 'Cancelar' }).click();
   await expect(panel).toHaveCount(0);
   expect(calls.filter((call) => call.key === 'POST /workspaces/space/standalone-tasks')).toHaveLength(0);
+});
+
+test('keeps values while correcting, focuses the first invalid field and guards unsaved edits', async ({ page }) => {
+  await mockApi(page, withPermissions());
+  await page.goto('/tasks');
+  await page.getByRole('button', { name: 'Nova', exact: true }).click();
+  await page.getByRole('button', { name: 'Nova tarefa' }).click();
+  const panel = page.getByRole('dialog', { name: 'Nova tarefa avulsa' });
+
+  await panel.getByLabel('Número do processo (CNJ)').fill(cnj);
+  await panel.getByLabel('Título').fill('Registro sintético incompleto');
+  await panel.getByRole('button', { name: 'Criar', exact: true }).click();
+  await expect(panel.getByRole('alert')).toContainText('Informe os dias corridos: um número inteiro, zero ou maior.');
+  await expect(panel.getByLabel('Prazo de cumprimento (dias corridos)')).toBeFocused();
+  await expect(panel.getByLabel('Número do processo (CNJ)')).toHaveValue(cnj);
+  await expect(panel.getByLabel('Título')).toHaveValue('Registro sintético incompleto');
+
+  page.once('dialog', (dialog) => dialog.dismiss());
+  await panel.getByRole('button', { name: 'Cancelar' }).click();
+  await expect(panel).toBeVisible();
+  await expect(panel.getByLabel('Título')).toHaveValue('Registro sintético incompleto');
+
+  page.once('dialog', (dialog) => dialog.accept());
+  await panel.getByRole('button', { name: 'Cancelar' }).click();
+  await expect(panel).toHaveCount(0);
 });
 
 

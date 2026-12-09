@@ -15,6 +15,7 @@ import { LawApiError, lawSend } from '../../lib/law-api';
 import { AllocationFields, allocationLabels, type AllocationChoice } from './allocation-fields';
 import { personName } from './format';
 import './new-task-panel.css';
+import { confirmDiscardEdits, focusFirstInvalid, listedErrors } from './panel-form';
 import { ProcessBlock, useProcess } from './process-block';
 import { forecastLabel, parseDays } from './schedule';
 import { useNow } from './use-now';
@@ -114,13 +115,14 @@ export function NewTaskPanel({ spaceId, catalog, members, canReadProcess, onCrea
   const dialog = useRef<HTMLDialogElement>(null);
   const [fields, setFields] = useState<Fields>(() => initialFields(catalog));
   const [errors, setErrors] = useState<Errors>({});
+  const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [created, setCreated] = useState<string | null>(null);
   const [reviewing, setReviewing] = useState(false);
   const [createAnother, setCreateAnother] = useState(false);
   const reviewHeading = useRef<HTMLHeadingElement>(null);
   const titleInput = useRef<HTMLInputElement>(null);
-  const errorSummary = useRef<HTMLParagraphElement>(null);
+  const errorSummary = useRef<HTMLDivElement>(null);
   // The server counts the days from the submission, so an open panel must not keep yesterday as base.
   const now = useNow();
   const process = useProcess(fields.cnj, canReadProcess);
@@ -129,6 +131,7 @@ export function NewTaskPanel({ spaceId, catalog, members, canReadProcess, onCrea
   const creationFields = (selectedType?.customFields ?? []).filter((field) => (field.moment ?? 'create') === 'create');
   const answered = Object.fromEntries(creationFields.map((field) => [field.id, customPayload(field, fields.customValues[field.id])]));
   const customFields = creationFields.filter((field) => evaluateFieldCondition(field.visibleWhen, answered));
+  const summary = listedErrors(errors);
 
   useEffect(() => {
     const element = dialog.current;
@@ -140,10 +143,17 @@ export function NewTaskPanel({ spaceId, catalog, members, canReadProcess, onCrea
   }, [reviewing]);
 
   function focusErrors() {
-    window.requestAnimationFrame(() => errorSummary.current?.focus());
+    focusFirstInvalid(dialog.current, errorSummary.current);
+  }
+
+  function requestClose() {
+    if (saving) return;
+    if (!confirmDiscardEdits(dirty)) return;
+    onClose();
   }
 
   function change(next: Partial<Fields>) {
+    setDirty(true);
     setFields((value) => ({ ...value, ...next }));
     setErrors((value) => {
       const rest = { ...value };
@@ -154,6 +164,7 @@ export function NewTaskPanel({ spaceId, catalog, members, canReadProcess, onCrea
   }
 
   function changeCustom(field: LawTaskCustomField, raw: CustomValue) {
+    setDirty(true);
     setFields((value) => ({ ...value, customValues: { ...value.customValues, [field.id]: raw } }));
     setErrors((value) => {
       const rest = { ...value };
@@ -198,6 +209,7 @@ export function NewTaskPanel({ spaceId, catalog, members, canReadProcess, onCrea
       if (!another) { onClose(); return; }
       // The process stays, so a series of tasks of the same case is quick to register.
       setFields({ ...initialFields(catalog), cnj: fields.cnj, taskTypeId: fields.taskTypeId });
+      setDirty(Boolean(fields.cnj.trim()));
       setReviewing(false);
       setCreated(body.title);
     } catch (error) {
@@ -226,12 +238,15 @@ export function NewTaskPanel({ spaceId, catalog, members, canReadProcess, onCrea
 
   return (
     <dialog ref={dialog} className="task-panel" aria-labelledby="new-task-title" onClose={onClose}
-      onCancel={(event) => { if (saving) event.preventDefault(); }}>
+      onCancel={(event) => { if (saving || !confirmDiscardEdits(dirty)) event.preventDefault(); }}>
       <form onSubmit={submit} noValidate>
         <h2 id="new-task-title">Nova tarefa avulsa</h2>
         <p className="panel-note">Associe a tarefa a um processo e revise os dados antes de confirmar.</p>
-        {!reviewing && Object.keys(errors).length > 0 && (
-          <p ref={errorSummary} className="panel-error" role="alert" tabIndex={-1}>Revise os campos destacados antes de continuar.</p>
+        {!reviewing && summary.length > 0 && (
+          <div ref={errorSummary} className="panel-error-summary" role="alert" tabIndex={-1}>
+            <p className="panel-error">Revise os campos destacados antes de continuar.</p>
+            <ul>{summary.map((text) => <li key={text}>{text}</li>)}</ul>
+          </div>
         )}
         <div className="new-task-fields" hidden={reviewing}>
         <label>Número do processo (CNJ)
@@ -276,7 +291,6 @@ export function NewTaskPanel({ spaceId, catalog, members, canReadProcess, onCrea
         <AllocationFields name="new-task-allocation" legend="Alocação" value={fields.allocation} members={members}
           error={errors.allocation} onChange={(allocation) => change({ allocation })} />
 
-        {errors.form && <p className="panel-error">{errors.form}</p>}
         {created && <p className="panel-note" role="status">Tarefa “{created}” criada.</p>}
 
         </div>
@@ -304,7 +318,7 @@ export function NewTaskPanel({ spaceId, catalog, members, canReadProcess, onCrea
           </section>
         )}
         <div className="panel-actions">
-          <Button appearance="subtle" onClick={onClose} isDisabled={saving}>Cancelar</Button>
+          <Button appearance="subtle" onClick={requestClose} isDisabled={saving}>Cancelar</Button>
           {reviewing ? (
             <>
               <Button onClick={() => { setReviewing(false); window.requestAnimationFrame(() => titleInput.current?.focus()); }} isDisabled={saving}>Voltar e editar</Button>
