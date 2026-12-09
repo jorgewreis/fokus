@@ -27,7 +27,7 @@ import {
 import { confirmDiscardEdits, focusFirstInvalid, listedErrors } from './panel-form';
 import { ProcessBlock, useProcess } from './process-block';
 import { forecastLabel, parseDays } from './schedule';
-import { parseTaskPoints, writeSyntheticTaskPoints } from './task-production-score';
+import { parseTaskPoints } from './task-production-score';
 import { useNow } from './use-now';
 import { GlyphText, StreamIcon } from '../stream-icon';
 
@@ -238,8 +238,6 @@ export function NewTaskPanel({ spaceId, catalog, members, canReadProcess, onCrea
     setSaving(true);
     try {
       await lawSend('POST', `/workspaces/${encodeURIComponent(spaceId)}/standalone-tasks`, body);
-      // Ponte local só para a prévia sintética; a fonte de verdade é a API (REI-672).
-      writeSyntheticTaskPoints(taskPoints);
       onCreated();
       if (!another) { onClose(); return; }
       // The process stays, so a series of tasks of the same case is quick to register.
