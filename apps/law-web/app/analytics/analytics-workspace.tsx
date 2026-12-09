@@ -13,6 +13,7 @@ import { LAW_ANALYTICS_DEFAULT_LAYOUT } from '@fokus/contracts';
 import { EmptyState, PageShell } from '@fokus/ui';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { lawApiBaseUrl, lawGet, lawSend } from '../../lib/law-api';
+import { FloatingMenu } from '../floating-menu';
 import { useLawSession } from '../session-context';
 import { CardHead, Count, Donut, Pills, Ring, StackedColumns, Trend, percent, stagger, type Scope } from './charts';
 import { GlyphText, StreamIcon } from '../stream-icon';
@@ -76,7 +77,6 @@ function Analytics() {
   const [breakdownScope, setBreakdownScope] = useState<Scope>('all');
   const [shareScope, setShareScope] = useState<Scope>('open');
   const [onlyOverdue, setOnlyOverdue] = useState(false);
-  const [tableMenu, setTableMenu] = useState(false);
 
   // Carrega espaço e layout; "Tentar novamente" repete esta leitura pela troca de `attempt`.
   useEffect(() => {
@@ -277,17 +277,14 @@ function Analytics() {
                 {widget.id === 'table' && (
                   <CardHead id={head} title={`Detalhe por ${dim}`} subtitle="Contagem e proporção no prazo por grupo">
                     <div className="analytics__menu">
-                      <button type="button" className="analytics__more" aria-label="Mais opções da tabela" aria-expanded={tableMenu}
-                        onClick={() => setTableMenu((open) => !open)}><StreamIcon name="Navigation-Menu-Horizontal--Streamline-Ultimate.png" /></button>
-                      {tableMenu && (
-                        <div className="analytics__popover fs-card">
-                          <label className="analytics__option">
-                            <input type="checkbox" checked={onlyOverdue} onChange={() => setOnlyOverdue((v) => !v)} />
-                            Só grupos com vencidas
-                          </label>
-                          {exportHref && <a href={exportHref} download>Exportar CSV auditado</a>}
-                        </div>
-                      )}
+                      <FloatingMenu label="Mais opções da tabela" triggerClassName="analytics__more" triggerContent={<StreamIcon name="Navigation-Menu-Horizontal--Streamline-Ultimate.png" />}
+                        menuClassName="analytics__popover fs-card" menuRole="dialog" menuWidth={220}>
+                        <label className="analytics__option">
+                          <input type="checkbox" checked={onlyOverdue} onChange={() => setOnlyOverdue((v) => !v)} />
+                          Só grupos com vencidas
+                        </label>
+                        {exportHref && <a href={exportHref} download>Exportar CSV auditado</a>}
+                      </FloatingMenu>
                     </div>
                   </CardHead>
                 )}

@@ -1,7 +1,7 @@
 'use client';
 
 import Button from '@atlaskit/button/default/button';
-import type { LawExpeditionTemplate, LawWorkSpaceSummary } from '@fokus/contracts';
+import type { LawExpeditionTemplate, LawTaskModel, LawWorkSpaceSummary } from '@fokus/contracts';
 import { EmptyState, PageShell } from '@fokus/ui';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
@@ -211,6 +211,19 @@ function TemplateEditor({ spaceId, base, onCancel, onSaved }: {
   const [tasks, setTasks] = useState<DraftTask[]>(() => (current ? draftFromVersion(current.tasks) : [{ title: '', dueInDays: 7 }]));
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const [models, setModels] = useState<LawTaskModel[] | null>(null);
+  useEffect(() => {
+    let alive = true;
+    lawGet<LawTaskModel[]>(`/workspaces/${encodeURIComponent(spaceId)}/task-models`)
+      .then((list) => { if (alive) setModels(list.filter((model) => model.status === 'active')); })
+      .catch(() => { if (alive) setModels([]); });
+    return () => { alive = false; };
+  }, [spaceId]);
+  const daysOf = (model: LawTaskModel) => model.versions.find((version) => version.number === model.currentVersion)?.maximumDays ?? 7;
+  const choose = (index: number, title: string) => {
+    const model = models?.find((item) => item.name === title);
+    update(index, { title, dueInDays: model ? daysOf(model) : 7 });
+  };
   const nextVersion = base ? base.currentVersion + 1 : 1;
   const changes = current ? compareVersions(current.tasks, tasks) : null;
   const summary = changes ? summarizeChanges(changes) : null;
@@ -267,14 +280,13 @@ function TemplateEditor({ spaceId, base, onCancel, onSaved }: {
         {tasks.map((task, index) => (
           <li key={index} className="templates-task">
             <span className="templates-position" aria-hidden="true">{index + 1}</span>
-            <input className="templates-task__title" aria-label={`Título da tarefa ${index + 1}`} maxLength={500} value={task.title}
-              onChange={(event) => update(index, { title: event.target.value })} />
-            <label className="templates-task__due">
-              <span className="sr-only">Prazo em dias da tarefa {index + 1}</span>
-              <input type="number" min={1} max={3650} step={1} aria-label={`Prazo em dias da tarefa ${index + 1}`} value={task.dueInDays}
-                onChange={(event) => update(index, { dueInDays: Number(event.target.value) })} />
-              <span aria-hidden="true">dias</span>
-            </label>
+            <select className="templates-task__title" aria-label={`Tarefa ${index + 1}`} value={task.title} disabled={models === null}
+              onChange={(event) => choose(index, event.target.value)}>
+              <option value="">Escolha uma tarefa cadastrada</option>
+              {task.title && !models?.some((model) => model.name === task.title) && <option value={task.title}>{task.title} (fora do cadastro)</option>}
+              {models?.map((model) => <option key={model.id} value={model.name}>{model.name}</option>)}
+            </select>
+            <span className="templates-task__due" aria-label={`Prazo da tarefa ${index + 1}`}>{task.dueInDays} dias</span>
             <span className="templates-actions">
               <button type="button" className="task-chip" aria-label={`Subir tarefa ${index + 1}`} disabled={index === 0} onClick={() => move(index, -1)}><StreamIcon name="Reorder-Up--Streamline-Ultimate.png" /></button>
               <button type="button" className="task-chip" aria-label={`Descer tarefa ${index + 1}`} disabled={index === tasks.length - 1} onClick={() => move(index, 1)}><StreamIcon name="Reorder-Down--Streamline-Ultimate.png" /></button>
@@ -283,6 +295,10 @@ function TemplateEditor({ spaceId, base, onCancel, onSaved }: {
           </li>
         ))}
       </ol>
+      {models && models.length === 0 && (
+        <p className="templates-note">Nenhuma tarefa cadastrada. Cadastre as tarefas na aba Modelos de tarefa antes de montar o modelo de expedição.</p>
+      )}
+      <p className="templates-note">O prazo vem do modelo de tarefa e não é alterado aqui.</p>
       <Button appearance="subtle" onClick={() => setTasks((list) => [...list, { title: '', dueInDays: 7 }])} isDisabled={tasks.length >= 100}>
         Adicionar tarefa
       </Button>
