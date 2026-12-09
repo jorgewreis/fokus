@@ -102,6 +102,10 @@ export type AuthorizationSnapshot = {
   profileCode?: string;
   profileCodes?: readonly string[];
   profileName?: string;
+  /** Só presente para quem tem mais de um perfil na unidade: os perfis que a pessoa pode escolher para atuar. */
+  availableProfiles?: ReadonlyArray<{ profileCode: string; profileName: string | null; role: LawRole }>;
+  /** Perfil em uso quando a pessoa escolheu atuar com apenas um; nulo quando atua com todos (permissões em união). */
+  activeProfileCode?: string | null;
   moduleEnabled: boolean;
   permissions: readonly LawPermission[];
   policies: Readonly<Record<string, boolean>>;
@@ -282,6 +286,19 @@ export class AuthorizationService {
       return meta.status === 'active' && meta.baseRole === profile.role;
     });
     if (!usable.length) return null;
+    // Perfil em uso (REI-672): quem tem vários perfis pode atuar com apenas um; sem escolha valem todos, em união.
+    let selected = usable;
+    let activeProfileCode: string | null = null;
+    if (usable.length > 1) {
+      const [activeRows] = await database.execute<Array<RowDataPacket & { profileKey: string }>>(`
+        SELECT profile_key AS profileKey FROM law_user_active_profile
+        WHERE issuer = ? AND subject = ? AND organization_id = ? AND unit_id = ?`, [...scope]);
+      const chosen = usable.find((profile) => profile.profileCode === activeRows[0]?.profileKey);
+      if (chosen) {
+        selected = [chosen];
+        activeProfileCode = chosen.profileCode;
+      }
+    }
     const [[overrides], [roleOverrides], [policyRows], [substitutes]] = await Promise.all([
       database.execute<OverrideRow[]>(`SELECT permission_code AS permission, effect FROM law_user_permission_overrides
         WHERE issuer = ? AND subject = ? AND organization_id = ? AND unit_id = ?`, [...scope]),
@@ -303,7 +320,7 @@ export class AuthorizationService {
       ...Object.fromEntries(policyRows.map((row) => [row.policyCode, Boolean(row.enabled)])),
     };
     const snapshot = resolveLawAuthorization({
-      profiles: usable.map((profile) => ({
+      profiles: selected.map((profile) => ({
         profileCode: profile.profileCode,
         role: profile.role,
         roleOverrides: roleOverrides
@@ -318,7 +335,40 @@ export class AuthorizationService {
     return {
       ...snapshot,
       profileName: profileMeta.get(snapshot.profileCode ?? '')?.profileName ?? undefined,
+      ...(usable.length > 1 ? {
+        availableProfiles: usable.map((profile) => ({
+          profileCode: profile.profileCode, role: profile.role, profileName: profileMeta.get(profile.profileCode)?.profileName ?? null,
+        })),
+        activeProfileCode,
+      } : {}),
     };
+  }
+
+  /**
+   * Escolhe com qual perfil a própria pessoa atua (REI-672). `null` volta a atuar com todos os perfis. Só vale para os perfis
+   * que a pessoa já tem na unidade; a troca fica na auditoria e vale já na próxima requisição.
+   */
+  async setActiveProfile(session: LawSession, profileCode: string | null): Promise<AuthorizationSnapshot> {
+    if (session.support) throw new ActiveProfileUnavailableError();
+    const current = await this.resolve(session);
+    const available = current?.availableProfiles ?? [];
+    if (!current || (profileCode !== null && !available.some((profile) => profile.profileCode === profileCode))) {
+      throw new ActiveProfileUnavailableError();
+    }
+    const scope = [session.issuer, session.subject, session.tenant.organizationId, session.tenant.unitId] as const;
+    await this.withAudit(session, 'authorization.active_profile.changed', 'user_profile', session.subject,
+      { from: current.activeProfileCode ?? null, to: profileCode }, async (connection) => {
+        if (profileCode === null) {
+          await connection.execute(`DELETE FROM law_user_active_profile
+            WHERE issuer = ? AND subject = ? AND organization_id = ? AND unit_id = ?`, [...scope]);
+        } else {
+          await connection.execute(`INSERT INTO law_user_active_profile (issuer, subject, organization_id, unit_id, profile_key)
+            VALUES (?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE profile_key = VALUES(profile_key)`, [...scope, profileCode]);
+        }
+      });
+    const updated = await this.resolve(session);
+    if (!updated) throw new ActiveProfileUnavailableError();
+    return updated;
   }
 
   async listRoleProfiles(session: LawSession): Promise<LawRoleProfile[]> {
@@ -873,6 +923,7 @@ export class ProcessInclusionTargetNotFoundError extends Error {}
 export class InvalidRoleProfileError extends Error {}
 export class RoleProfileNotFoundError extends Error {}
 export class UnitMemberNotFoundError extends Error {}
+export class ActiveProfileUnavailableError extends Error {}
 export class LastAdministratorError extends Error {}
 export class InvalidMemberCpfError extends Error {}
 export class MemberCpfAlreadyLinkedError extends Error {}
@@ -890,6 +941,20 @@ export function registerAuthorization(app: FastifyInstance, pool: Pool, cpfIdent
     reply.header('Cache-Control', 'no-store');
     if (!snapshot) return reply.code(403).send({ error: 'profile_unavailable' });
     return snapshot;
+  });
+
+  app.put<{ Body: { profileCode: string | null } }>('/authorization/active-profile', {
+    schema: { body: { type: 'object', additionalProperties: false, required: ['profileCode'], properties: {
+      profileCode: { type: ['string', 'null'], minLength: 1, maxLength: 64 },
+    } } },
+  }, async (request, reply) => {
+    try {
+      reply.header('Cache-Control', 'no-store');
+      return await service.setActiveProfile((request as FastifyRequest & { lawSession: LawSession }).lawSession, request.body.profileCode);
+    } catch (error) {
+      if (error instanceof ActiveProfileUnavailableError) return reply.code(422).send({ error: 'profile_not_available' });
+      throw error;
+    }
   });
 
   app.get('/authorization/profiles', async (request, reply) => {

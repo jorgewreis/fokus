@@ -12,6 +12,10 @@ export type LawAuthorizationView = {
   role: 'administrator' | 'judge' | 'lead' | 'server';
   profileCode?: string;
   profileName?: string;
+  /** Só vem para quem tem mais de um perfil na unidade: os perfis entre os quais a pessoa escolhe com qual atuar. */
+  availableProfiles?: Array<{ profileCode: string; profileName: string | null; role: LawAuthorizationView['role'] }>;
+  /** Perfil escolhido para atuar; nulo quando a pessoa atua com todos (permissões em união). */
+  activeProfileCode?: string | null;
   moduleEnabled: boolean;
   permissions: string[];
   policies: Record<string, boolean>;

@@ -1,7 +1,7 @@
 import type { LawSession } from '@fokus/auth';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Pool, RowDataPacket } from 'mysql2/promise';
-import { AuthorizationDeniedError, AuthorizationService, WorkItemClosedError } from '../src/authorization.js';
+import { ActiveProfileUnavailableError, AuthorizationDeniedError, AuthorizationService, WorkItemClosedError } from '../src/authorization.js';
 import { createLawDatabase } from '../src/database.js';
 import { ProcessNotFoundError, ProcessService } from '../src/processes.js';
 import { MysqlLawProfileStore } from '../src/tenancy.js';
@@ -122,6 +122,39 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
         [issuer, admin.subject, admin.tenant.organizationId, admin.tenant.unitId]);
     }
     expect(await authorization.resolve(sessionFor('server-synthetic'))).toMatchObject({ role: 'server', profileCode: 'server' });
+  });
+
+  it('lets a person with several profiles act as only one of them, and audits the switch', async () => {
+    const session = sessionFor('server-synthetic');
+    await mirrorProfile(pool, issuer, 'server-synthetic', 'synthetic-org', 'synthetic-unit', 'lead');
+    try {
+      const all = (await authorization.resolve(session))!;
+      expect(all.availableProfiles?.map((profile) => profile.profileCode).sort()).toEqual(['lead', 'server']);
+      expect(all.activeProfileCode).toBeNull();
+      expect(all.roles).toEqual(expect.arrayContaining(['lead', 'server']));
+
+      const asServer = await authorization.setActiveProfile(session, 'server');
+      expect(asServer).toMatchObject({ activeProfileCode: 'server', role: 'server', profileCode: 'server', roles: ['server'] });
+      expect(asServer.permissions.length).toBeLessThan(all.permissions.length);
+      expect(asServer.availableProfiles).toHaveLength(2);
+
+      await expect(authorization.setActiveProfile(session, 'administrator')).rejects.toBeInstanceOf(ActiveProfileUnavailableError);
+      expect((await authorization.resolve(session))!.activeProfileCode).toBe('server');
+
+      const back = await authorization.setActiveProfile(session, null);
+      expect(back.activeProfileCode).toBeNull();
+      expect(back.permissions).toEqual(all.permissions);
+
+      const [events] = await pool.execute<Array<RowDataPacket & { data: unknown }>>(`SELECT event_data AS data FROM law_audit_events
+        WHERE organization_id = 'synthetic-org' AND unit_id = 'synthetic-unit' AND actor_subject = 'server-synthetic'
+          AND action_code = 'authorization.active_profile.changed' ORDER BY occurred_at DESC LIMIT 2`);
+      expect(events).toHaveLength(2);
+    } finally {
+      await pool.execute(`DELETE FROM law_user_active_profile WHERE issuer = ? AND subject = 'server-synthetic'`, [issuer]);
+      await pool.execute(`DELETE FROM law_user_unit_role_profiles WHERE issuer = ? AND subject = 'server-synthetic'
+        AND organization_id = 'synthetic-org' AND unit_id = 'synthetic-unit' AND profile_key = 'lead'`, [issuer]);
+    }
+    expect((await authorization.resolve(session))?.availableProfiles).toBeUndefined();
   });
 
   it('keeps the audit trail append-only and records what was there before', async () => {
