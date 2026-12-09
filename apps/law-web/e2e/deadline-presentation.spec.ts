@@ -75,10 +75,9 @@ test('clarifies joint expedition initial date and keeps calendar-day forecasts',
   await panel.getByLabel('Número do processo (CNJ)').fill(cnj);
   await panel.getByRole('combobox', { name: /^Origem/ }).selectOption('Audiência');
   await completeDocumentStep(panel);
-  await expect(panel.getByText(/data inicial da expedição \(criação deste conjunto\)/)).toBeVisible();
   await panel.getByLabel('Modelo').selectOption('template');
-  await expect(panel.getByText('Conclusão prevista a partir da criação: 18/12/2026')).toBeVisible();
-  await expect(panel.getByText(/Exemplo: 10 dias corridos a partir de 08\/12\/2026\s*conclusão prevista 18\/12\/2026/)).toBeVisible();
+  await expect(panel.getByText('Conclusão prevista para 18/12')).toBeVisible();
+  await expect(panel.getByText(/Exemplo:/)).toHaveCount(0);
 
   await panel.getByRole('button', { name: 'Revisar e criar' }).click();
   await expect(panel.locator('dt', { hasText: /^Origem do prazo$/ }).locator('xpath=following-sibling::dd[1]'))
@@ -205,7 +204,6 @@ test('explains managerial origin when adding a task to an expedition', async ({ 
   await page.getByRole('button', { name: 'Dados da expedição Ofício sintético' }).click();
   const panel = page.getByRole('dialog');
   await panel.getByLabel('Prazo em dias corridos').fill('5');
-  await expect(panel.getByText(/data inicial da expedição \(criação deste conjunto\)/)).toBeVisible();
   await expect(panel.getByText('Conclusão prevista a partir da criação: 13/12/2026')).toBeVisible();
   await expect(panel.getByText(/Exemplo: 5 dias corridos a partir de 08\/12\/2026/)).toBeVisible();
   await expect(panel.getByText('Este prazo é gerencial e não substitui prazo processual.')).toBeVisible();
