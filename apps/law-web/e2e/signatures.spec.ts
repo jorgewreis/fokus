@@ -6,16 +6,45 @@ const pending = {
   confidentialityLevel: 0, systemName: 'Sistema externo sintético', requestedBy: 'Servidora Sintética',
   requestedAt: '2026-12-02T12:00:00.000Z', dueAt: null,
 };
+const blocked = {
+  ...pending,
+  id: 'sig-blocked',
+  title: 'Mandado sintético',
+  isDesignatedSigner: false,
+};
+const registered = {
+  ...pending,
+  id: 'sig-done',
+  title: 'Ofício já baixado',
+  outcome: 'registered',
+  closedAt: '2026-12-03T18:00:00.000Z',
+  closedBy: 'Magistrada Sintética',
+};
 const settings = { signerSubject: 'judge-synthetic', systemName: 'Sistema externo sintético', signers: [{ subject: 'judge-synthetic', displayName: 'Magistrada Sintética' }] };
-const task = row({ id: 'draft', title: 'Minutar ofício', nextStages: [{ code: 'awaiting_signature', name: 'Aguardando assinatura' }] });
+const task = row({
+  id: 'draft',
+  title: 'Minutar ofício',
+  stage: { code: 'in_progress', name: 'Em andamento', category: 'active' },
+  nextStages: [{ code: 'awaiting_signature', name: 'Aguardando assinatura' }],
+});
+const waitingTask = row({
+  id: 'waiting',
+  title: 'Minutar ofício',
+  stage: { code: 'awaiting_signature', name: 'Aguardando assinatura', category: 'active' },
+  nextStages: [],
+  signatureSystemName: 'Sistema externo sintético',
+  signatureRequestedBy: 'Servidora Sintética',
+  signatureRequestedAt: '2026-12-02T12:00:00.000Z',
+});
 const replies = {
   ...signedIn,
   'GET /workspaces/space/tasks': { status: 200, body: { ...list, items: [task] } },
   'GET /workspaces/space/signature-settings': { status: 200, body: settings },
   'GET /workspaces/space/work-items/draft/stage-history': { status: 200, body: [] },
+  'GET /workspaces/space/work-items/waiting/stage-history': { status: 200, body: [] },
 };
 
-test('announces what waits for a signature and records it in one click', async ({ page }) => {
+test('announces waiting, records completion as registered and keeps synthetic history', async ({ page }) => {
   let signed = false;
   const calls = await mockApi(page, {
     ...replies,
@@ -24,11 +53,50 @@ test('announces what waits for a signature and records it in one click', async (
   });
   await page.goto('/tasks');
   await page.getByRole('button', { name: 'Assinaturas (1)' }).click();
-  await expect(page.getByRole('rowheader', { name: /Sistema externo sintético/ })).toBeVisible();
+  await expect(page.getByText('Aguardando', { exact: true })).toBeVisible();
+  await expect(page.getByText(/Próximo passo/)).toBeVisible();
+  await expect(page.getByText(/não assina nem envia/)).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Histórico sintético de Minutar ofício' })).toContainText('Pedido registrado');
+  await expect(page.getByText(/não assina, não envia e não armazena/)).toBeVisible();
   await page.getByRole('button', { name: 'Dar baixa em Minutar ofício' }).click();
   await expect(page.getByText('Baixa registrada em “Minutar ofício”.')).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Nenhuma assinatura pendente' })).toBeVisible();
+  await expect(page.getByText('Registrada', { exact: true })).toBeVisible();
+  await expect(page.getByText('Baixa já registrada', { exact: true })).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Histórico sintético de Minutar ofício' })).toContainText('Baixa registrada');
   expect(calls.find((call) => call.key.endsWith('/completion'))?.csrf).toBe('csrf-synthetic');
+});
+
+test('shows blocked status and next step when the profile cannot complete', async ({ page }) => {
+  await mockApi(page, {
+    ...replies,
+    'GET /auth/authorization': {
+      status: 200,
+      body: { ...authorization, permissions: authorization.permissions.filter((code) => code !== 'work.update') },
+    },
+    'GET /workspaces/space/signatures': { status: 200, body: [pending] },
+  });
+  await page.goto('/tasks');
+  await page.getByRole('button', { name: 'Assinaturas (1)' }).click();
+  await expect(page.getByText('Bloqueada', { exact: true })).toBeVisible();
+  await expect(page.getByText('Baixa bloqueada neste perfil')).toBeVisible();
+  await expect(page.getByText('Seu perfil simulado não tem permissão para registrar a baixa.', { exact: true })).toBeVisible();
+  await expect(page.getByText(/Peça a uma magistrada com permissão/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Dar baixa em Minutar ofício' })).toHaveCount(0);
+});
+
+test('keeps waiting, registered and blocked rows distinct with demo fields', async ({ page }) => {
+  await mockApi(page, {
+    ...replies,
+    'GET /workspaces/space/signatures': { status: 200, body: [pending, registered, blocked] },
+  });
+  await page.goto('/tasks');
+  await page.getByRole('button', { name: 'Assinaturas (3)' }).click();
+  await expect(page.locator('tr[data-outcome="waiting"]')).toContainText('Aguardando');
+  await expect(page.locator('tr[data-outcome="registered"]')).toContainText('Registrada');
+  await expect(page.locator('tr[data-outcome="blocked"]')).toContainText('Bloqueada');
+  await expect(page.getByRole('button', { name: 'Dar baixa em Minutar ofício' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Dar baixa em Ofício já baixado' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Dar baixa em Mandado sintético' })).toHaveCount(0);
 });
 
 test('saves the default signer and system of the stage', async ({ page }) => {
@@ -48,16 +116,36 @@ test('saves the default signer and system of the stage', async ({ page }) => {
     .toEqual({ signerSubject: 'judge-synthetic', systemName: 'Outro sistema' });
 });
 
-test('asks for a signature with the defaults already filled in', async ({ page }) => {
+test('asks for a signature with the defaults already filled in without implying a send', async ({ page }) => {
   const calls = await mockApi(page, { ...replies, 'PATCH /workspaces/space/work-items/draft/stage': { status: 204 } });
   await page.goto('/tasks');
   await page.getByRole('button', { name: 'Ações de Minutar ofício' }).click();
   await page.getByRole('button', { name: 'Detalhes de Minutar ofício' }).click();
   const panel = page.getByRole('dialog');
   await panel.getByRole('button', { name: 'Pedir assinatura' }).click();
+  await expect(panel.getByText(/não assina, não envia e não armazena/)).toBeVisible();
   await expect(panel.getByLabel('Quem assina')).toHaveValue('judge-synthetic');
-  await panel.getByRole('button', { name: 'Enviar para assinatura' }).click();
+  await expect(panel.getByRole('button', { name: 'Registrar pedido de assinatura' })).toBeVisible();
+  await expect(panel.getByRole('button', { name: 'Enviar para assinatura' })).toHaveCount(0);
+  await panel.getByRole('button', { name: 'Registrar pedido de assinatura' }).click();
   await expect(panel).toBeHidden();
   expect(calls.find((call) => call.key === 'PATCH /workspaces/space/work-items/draft/stage')?.body)
     .toEqual({ stage: 'awaiting_signature', signature: { signerSubject: 'judge-synthetic', systemName: 'Sistema externo sintético' } });
+});
+
+test('shows signature situation and next step in the task detail', async ({ page }) => {
+  await mockApi(page, {
+    ...replies,
+    'GET /workspaces/space/tasks': { status: 200, body: { ...list, items: [waitingTask] } },
+  });
+  await page.goto('/tasks');
+  await page.getByRole('button', { name: 'Ações de Minutar ofício' }).click();
+  await page.getByRole('button', { name: 'Detalhes de Minutar ofício' }).click();
+  const panel = page.getByRole('dialog');
+  const situation = panel.getByRole('region', { name: 'Situação da assinatura' })
+    .or(panel.locator('.signature-stage'));
+  await expect(panel.getByRole('heading', { name: 'Situação da assinatura' })).toBeVisible();
+  await expect(situation.getByText('Situação:')).toContainText('Aguardando');
+  await expect(situation.getByText(/Próximo passo/)).toBeVisible();
+  await expect(panel.getByRole('list', { name: 'Histórico sintético da assinatura' })).toContainText('Pedido registrado');
 });
