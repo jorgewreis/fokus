@@ -7,9 +7,8 @@ export type StreamIconName =
   | 'Keyboard-Arrow-Right--Streamline-Ultimate.png'
   | 'Single-Man-Actions-Check-1--Streamline-Ultimate.png'
   | 'Remove-Square-1--Streamline-Ultimate.png'
-  | 'Single-Neutral-Actions-Add--Streamline-Ultimate-Regular.png'
-  | 'Single-Man-Actions-Information--Streamline-Ultimate.png'
-  | 'Search-Bar--Streamline-Ultimate.png'
+  | 'Add-Square--Streamline-Ultimate.png'
+  | 'Seo-Search--Streamline-Ultimate.png'
   | 'Lock-1--Streamline-Ultimate.png';
 
 export function StreamIcon({ name, size = 14, rotate = 0, className }: { name: StreamIconName; size?: number; rotate?: number; className?: string }) {

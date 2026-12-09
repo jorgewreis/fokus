@@ -198,16 +198,16 @@ export function ProfilesPermissionsPrototype() {
   return (
     <PageShell className="permissions-page">
       <PageHeading title="Perfis e permissões" description="Acesso por unidade, com trilha de auditoria."
-        actions={canManage && <button className="permissions-primary-button" type="button" onClick={() => setCreating(true)}><StreamIcon name="Single-Neutral-Actions-Add--Streamline-Ultimate-Regular.png" /> <span>Novo perfil</span></button>} />
+        actions={canManage && <button className="permissions-primary-button" type="button" onClick={() => setCreating(true)}><StreamIcon name="Add-Square--Streamline-Ultimate.png" /> <span>Novo perfil</span></button>} />
 
       <p className="demo-banner permissions-demo-banner" role="note">
-        <StreamIcon name="Single-Man-Actions-Information--Streamline-Ultimate.png" /> Contas da unidade. Permissões, vínculos e suspensões são aplicados no servidor e registrados na auditoria.
+        ⓘ Contas da unidade. Permissões, vínculos e suspensões são aplicados no servidor e registrados na auditoria.
       </p>
 
       <section className="permissions-section" aria-labelledby="people-list-title">
         <div className="permissions-toolbar">
           <h2 id="people-list-title">Pessoas da unidade <span>{members.length}</span></h2>
-          <label className="permissions-search"><StreamIcon name="Search-Bar--Streamline-Ultimate.png" />
+          <label className="permissions-search"><StreamIcon name="Seo-Search--Streamline-Ultimate.png" />
             <input aria-label="Buscar pessoas" type="search" placeholder="Buscar pessoas" value={search} onChange={(event) => setSearch(event.target.value)} />
           </label>
         </div>

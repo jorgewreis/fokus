@@ -220,3 +220,5 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 /* Ícones Streamline (PNG em public/icons/streamline): cor herdada via máscara, tamanho na linha do texto. */
 .stream-icon { display: inline-block; width: 14px; height: 14px; vertical-align: -2px; filter: brightness(0) saturate(100%) opacity(0.72); }
 .mark-dot { display: inline-block; width: 6px; height: 6px; border-radius: 4px; background: currentColor; vertical-align: middle; }
+
+.confidentiality-lock__icon { width: 12px; height: 12px; filter: brightness(0) opacity(0.72); }
