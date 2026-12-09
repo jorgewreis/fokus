@@ -1,7 +1,12 @@
+import { Suspense } from 'react';
 import { ProcessesWorkspace } from './processes-workspace';
 import '../tasks/tasks.css';
 import './processes.css';
 
 export default function ProcessesPage() {
-  return <ProcessesWorkspace />;
+  return (
+    <Suspense fallback={null}>
+      <ProcessesWorkspace />
+    </Suspense>
+  );
 }
