@@ -30,3 +30,10 @@
 .app-main :is(table, .task-table) :is(button, select, input:not([type='checkbox']):not([type='radio'])) {
   height: var(--law-control-h-dense); min-height: var(--law-control-h-dense);
 }
+
+/* Barra superior e menu móvel seguem a mesma altura e raio. */
+:is(.app-topbar, .app-mobile-menu__heading) button {
+  box-sizing: border-box; height: var(--law-control-h); min-height: var(--law-control-h); border-radius: var(--law-control-r); padding-inline: 12px; font-size: 13px;
+}
+/* Abas sublinhadas: mesma altura dos controles; o raio fica zero porque o sublinhado define o formato. */
+.app-main [role='tab'] { box-sizing: border-box; height: var(--law-control-h); min-height: var(--law-control-h); padding-block: 0; }
