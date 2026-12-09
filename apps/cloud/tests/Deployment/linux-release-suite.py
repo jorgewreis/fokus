@@ -21,7 +21,6 @@ from linux_release_common import ROOT, REPORT, guard, environment, php, run, ada
 # The OIDC authorization pages' form-action policy test adds 1 test and 5 assertions.
 # The Cloud recovery of the second factor adds 6 tests and 26 assertions.
 # PVC-52 (admin MFA from-address + session domain cookie) adds 7 tests and 21 assertions.
-# PVC-52 (admin MFA from-address + session domain cookie) adds 7 tests and 21 assertions.
 # MFA SMTP panel null-token normalization (MailSmtpSettings) adds 5 tests and 20 assertions.
 EXPECTED_TESTS = 464
 MINIMUM_ASSERTIONS = 3679
