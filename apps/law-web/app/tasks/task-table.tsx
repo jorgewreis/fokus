@@ -14,6 +14,7 @@ import {
 import { ConfidentialityBadge, WorkStatusBadge } from '@fokus/ui';
 import { Fragment, useState } from 'react';
 import { columnLabels, criterionLabel, dueLabel, groupKey, groupTitle, legalPriorityLabels, personName, plural } from './format';
+import { StreamIcon } from '../stream-icon';
 
 const features = tableFeatures({ columnOrderingFeature, columnVisibilityFeature, rowSelectionFeature });
 const helper = createColumnHelper<typeof features, LawTaskListRow>();
@@ -136,7 +137,7 @@ export function TaskTable({ rows, groups, preferences, selection, onSelectionCha
                 <th colSpan={visible.length} scope="colgroup">
                   <div className="task-group__line">
                     <button type="button" aria-expanded={open} onClick={() => onToggle(group)}>
-                      <span aria-hidden="true">{open ? '▾' : '▸'}</span>
+                      <StreamIcon name="Arrow-Down-1--Streamline-Ultimate.png" rotate={open ? 0 : -90} />
                       {groupTitle(group)}
                     </button>
                     <span className="task-muted">{plural(group.total, 'tarefa', 'tarefas')}</span>

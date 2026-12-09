@@ -14,7 +14,7 @@ test('groups the tasks and opens only the groups that need attention', async ({ 
   await expect(group(page, /Expedição · Carta sintética/)).toHaveAttribute('aria-expanded', 'false');
   await expect(titleCell(page, 'Preparar mandado')).toBeHidden();
   await expect(page.getByRole('img', { name: 'Processo sigiloso, grau 1: Reservado' })).toBeVisible();
-  await expect(page.getByText('▲ Vencida há 3 dias')).toBeVisible();
+  await expect(page.getByText('Vencida há 3 dias')).toBeVisible();
   await expect(page.getByText('Idoso')).toBeVisible();
   await expect(page.getByText('Exibindo 3 de 3 tarefas · 25 por página')).toBeVisible();
 

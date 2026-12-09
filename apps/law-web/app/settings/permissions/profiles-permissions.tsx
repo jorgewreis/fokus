@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { PageHeading, PageShell } from '@fokus/ui';
+import { StreamIcon } from '../../stream-icon';
 import {
   lawGet,
   lawSend,
@@ -197,16 +198,16 @@ export function ProfilesPermissionsPrototype() {
   return (
     <PageShell className="permissions-page">
       <PageHeading title="Perfis e permissões" description="Acesso por unidade, com trilha de auditoria."
-        actions={canManage && <button className="permissions-primary-button" type="button" onClick={() => setCreating(true)}>＋ <span>Novo perfil</span></button>} />
+        actions={canManage && <button className="permissions-primary-button" type="button" onClick={() => setCreating(true)}><StreamIcon name="Single-Neutral-Actions-Add--Streamline-Ultimate-Regular.png" /> <span>Novo perfil</span></button>} />
 
       <p className="demo-banner permissions-demo-banner" role="note">
-        <span aria-hidden="true">ⓘ</span> Contas da unidade. Permissões, vínculos e suspensões são aplicados no servidor e registrados na auditoria.
+        <StreamIcon name="Single-Man-Actions-Information--Streamline-Ultimate.png" /> Contas da unidade. Permissões, vínculos e suspensões são aplicados no servidor e registrados na auditoria.
       </p>
 
       <section className="permissions-section" aria-labelledby="people-list-title">
         <div className="permissions-toolbar">
           <h2 id="people-list-title">Pessoas da unidade <span>{members.length}</span></h2>
-          <label className="permissions-search"><span aria-hidden="true">⌕</span>
+          <label className="permissions-search"><StreamIcon name="Search-Bar--Streamline-Ultimate.png" />
             <input aria-label="Buscar pessoas" type="search" placeholder="Buscar pessoas" value={search} onChange={(event) => setSearch(event.target.value)} />
           </label>
         </div>
@@ -262,7 +263,7 @@ export function ProfilesPermissionsPrototype() {
         {canManage && <div className="permissions-form-actions"><button type="button" className="permissions-primary-button" disabled={!isDirty || saving} onClick={() => void savePermissions()}>{saving ? 'Salvando…' : 'Salvar permissões'}</button></div>}
       </section>
 
-      <div className="permissions-security-note" role="note"><span className="permissions-lock" aria-hidden="true">▣</span><p><strong>Magistrada e chefia veem todos os graus de sigilo.</strong> Os demais precisam de inclusão individual nos graus 2–5; o administrador, só com inclusão temporária de suporte. Uma permissão de perfil nunca libera esse acesso.</p></div>
+      <div className="permissions-security-note" role="note"><span className="permissions-lock" aria-hidden="true"><StreamIcon name="Lock-1--Streamline-Ultimate.png" /></span><p><strong>Magistrada e chefia veem todos os graus de sigilo.</strong> Os demais precisam de inclusão individual nos graus 2–5; o administrador, só com inclusão temporária de suporte. Uma permissão de perfil nunca libera esse acesso.</p></div>
 
       <section className="permissions-section permissions-audit-section" aria-labelledby="permissions-audit-title">
         <div className="permissions-section-heading"><div><h2 id="permissions-audit-title">Últimas alterações</h2><p>Eventos reais da unidade, sem CPF ou credenciais.</p></div></div>
@@ -277,12 +278,12 @@ export function ProfilesPermissionsPrototype() {
         </table></div>
       </section>
 
-      {notice && <p className="permissions-live-notice" role="status">{notice}<button type="button" aria-label="Fechar aviso" onClick={() => setNotice('')}>×</button></p>}
+      {notice && <p className="permissions-live-notice" role="status">{notice}<button type="button" aria-label="Fechar aviso" onClick={() => setNotice('')}><StreamIcon name="Remove-Square-1--Streamline-Ultimate.png" /></button></p>}
 
       {creating && <div className="permissions-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setCreating(false); }}>
         <section className="permissions-dialog" role="dialog" aria-modal="true" aria-labelledby="add-profile-title">
           <div className="permissions-dialog-heading"><div><h2 id="add-profile-title">Criar perfil</h2><p>O novo perfil herda as permissões iniciais do perfil-base.</p></div>
-            <button type="button" aria-label="Fechar" onClick={() => setCreating(false)}>×</button></div>
+            <button type="button" aria-label="Fechar" onClick={() => setCreating(false)}><StreamIcon name="Remove-Square-1--Streamline-Ultimate.png" /></button></div>
           <form onSubmit={(event) => void createProfile(event)}>
             <label className="permissions-field">Nome do perfil<input autoFocus maxLength={80} required value={profileName} onChange={(event) => setProfileName(event.target.value)} /></label>
             <label className="permissions-field">Perfil-base<select value={baseRole} onChange={(event) => setBaseRole(event.target.value as LawAuthorizationView['role'])}>
@@ -297,7 +298,7 @@ export function ProfilesPermissionsPrototype() {
       {linkingMember && <div className="permissions-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setLinkingMember(null); }}>
         <section className="permissions-dialog" role="dialog" aria-modal="true" aria-labelledby="link-cpf-title">
           <div className="permissions-dialog-heading"><div><h2 id="link-cpf-title">Vincular CPF</h2><p>{linkingMember.displayName ?? 'Servidor'} · o CPF será usado como identificador desta pessoa.</p></div>
-            <button type="button" aria-label="Fechar" onClick={() => setLinkingMember(null)}>×</button></div>
+            <button type="button" aria-label="Fechar" onClick={() => setLinkingMember(null)}><StreamIcon name="Remove-Square-1--Streamline-Ultimate.png" /></button></div>
           <form onSubmit={(event) => void linkCpf(event)}>
             <label className="permissions-field">CPF<input autoFocus required inputMode="numeric" autoComplete="off" maxLength={14} placeholder="000.000.000-00" value={cpf} onChange={(event) => setCpf(event.target.value)} /></label>
             <p className="permissions-form-note">O sistema valida os dígitos, guarda somente um identificador criptográfico e registra a alteração na auditoria.</p>

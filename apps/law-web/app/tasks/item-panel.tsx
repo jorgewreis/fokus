@@ -23,6 +23,7 @@ import { forecastLabel, parseDays } from './schedule';
 import { SignatureFields, useSignatureDefaults } from './signature-fields';
 import { signatureRefusals } from './signature-refusals';
 import { useNow } from './use-now';
+import { StreamIcon } from '../stream-icon';
 
 const failures: Record<string, string> = {
   work_item_closed: 'O item já foi encerrado e não pode mais ser alterado.',
@@ -132,7 +133,7 @@ function History({ path, stages, members }: { path: string; stages: Stages; memb
         <ol>
           {entries.map((entry, index) => (
             <li key={`${entry.occurredAt}-${index}`}>
-              {stageName(entry.fromStage)} → {stageName(entry.toStage)}
+              {stageName(entry.fromStage)} <StreamIcon name="Keyboard-Arrow-Right--Streamline-Ultimate.png" /> {stageName(entry.toStage)}
               <span className="panel-note"> · {moment.format(new Date(entry.occurredAt))}{actor(entry.actorSubject)}</span>
               {entry.reason && <p className="panel-note">Justificativa: {entry.reason}</p>}
             </li>

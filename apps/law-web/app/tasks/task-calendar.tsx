@@ -2,7 +2,8 @@
 
 import Button from '@atlaskit/button/default/button';
 import type { LawTaskList, LawTaskListRow } from '@fokus/contracts';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { StreamIcon } from '../stream-icon';
 import { lawGet } from '../../lib/law-api';
 import { addDays, addMonths, calendarDays } from './calendar-days';
 import { plural } from './format';
@@ -44,11 +45,11 @@ async function readPeriod(path: string): Promise<{ rows: LawTaskListRow[]; total
   return { rows, total };
 }
 
-function marking(row: LawTaskListRow, near: number): { tone: string; mark: string; text: string } {
-  if (row.dueStatus === 'closed') return { tone: 'closed', mark: '✓', text: 'encerrada' };
-  if (row.dueStatus === 'overdue') return { tone: 'overdue', mark: '▲', text: 'vencida' };
-  if (row.daysUntilDue !== null && row.daysUntilDue <= near) return { tone: 'today', mark: '●', text: 'próxima do vencimento' };
-  return { tone: 'upcoming', mark: '', text: 'no prazo' };
+function marking(row: LawTaskListRow, near: number): { tone: string; mark: ReactNode; text: string } {
+  if (row.dueStatus === 'closed') return { tone: 'closed', mark: <StreamIcon name="Single-Man-Actions-Check-1--Streamline-Ultimate.png" />, text: 'encerrada' };
+  if (row.dueStatus === 'overdue') return { tone: 'overdue', mark: <StreamIcon name="Arrow-Down-1--Streamline-Ultimate.png" rotate={180} />, text: 'vencida' };
+  if (row.daysUntilDue !== null && row.daysUntilDue <= near) return { tone: 'today', mark: <span className="mark-dot" />, text: 'próxima do vencimento' };
+  return { tone: 'upcoming', mark: null, text: 'no prazo' };
 }
 
 export type TaskCalendarProps = {
