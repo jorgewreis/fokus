@@ -46,7 +46,32 @@ Evidências em `media/rei-632/` do store do projeto (desktop/mobile × formulár
 2. Exibição da versão vigente; o envio usa `templateVersion` sem alterar o modelo.
 3. Origem do prazo explícita: criação da expedição (05/12/2026), sem seletor fictício.
 4. Etapa “Conferir expedição” antes de `POST …/expeditions/from-template`.
+5. Origem e determinação são selects alimentados pelo catálogo sintético em
+   `/settings/expedition-options` (listas iniciais aprovadas em 08/12/2026):
+   - Origem: Despacho, Decisão, Audiência, Petição, Ofício, Interno da unidade.
+   - Determinação: Intimar, Citar, Juntar documento, Expedir, Cumprir, Arquivar.
+   Inclusão, alteração e exclusão ficam só na sessão do navegador; sem API real.
+
+## Composição sintética de modelos
+
+Em `/templates`, a seção “Composição sintética” permite:
+
+1. Criar tarefas completas com etapas (nome, ordem e o que a etapa faz).
+2. Montar modelos escolhendo e ordenando essas tarefas; a prévia mostra tarefas e etapas.
+
+O catálogo fica na sessão do navegador (`rich-template-catalog.ts`). Quando um modelo sintético
+está ligado a um template da API (`apiTemplateId`), o painel de nova expedição exibe as etapas na
+prévia e na conferência, sem alterar o POST `from-template`.
+
+## Alocação na criação
+
+Sem select de modo manual/regra/sorteio. O sistema usa a regra da tarefa, se houver; senão sorteia.
+Quem executar pode autoalocar-se. Direcionamento manual só para chefia/administrador (`work.assign`).
+No cadastro da tarefa avulsa, um ajuste permite ou impede a autoalocação quando já há outro responsável.
 
 ## Evidência automatizada
 
-`apps/law-web/e2e/new-expedition.spec.ts` — revisão antes do POST, versão do modelo, origem do prazo e ausência de `input[type=date]`.
+- `apps/law-web/e2e/new-expedition.spec.ts` — revisão antes do POST, versão, origem do prazo, etapas, alocação automática.
+- `apps/law-web/e2e/new-task.spec.ts` — política automática, toggle de autoalocação e manual só para quem atribui.
+- `apps/law-web/e2e/expedition-options.spec.ts` — CRUD das listas de origem/determinação.
+- `apps/law-web/e2e/rich-templates.spec.ts` — tarefas com etapas e modelo composto.

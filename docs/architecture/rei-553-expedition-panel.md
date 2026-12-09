@@ -15,4 +15,6 @@ Botão "Nova expedição" em `/tasks`, para quem tem `work.create`.
 
 `POST /workspaces/:spaceId/expeditions/from-template` ganha `templateVersion` e `dueInDays`.
 
-Origem, determinação e prioridade da expedição são pedidas porque o cadastro as exige.
+Origem e determinação são selects alimentados pelo catálogo sintético em
+`/settings/expedition-options` (listas iniciais aprovadas em 08/12/2026, editáveis na sessão);
+a prioridade da expedição também é pedida porque o cadastro as exige.

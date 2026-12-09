@@ -118,7 +118,7 @@ test('embedded mobile navigation remains vertical and clear of the host header',
   expect(barBox).not.toBeNull();
   expect(closeBox).not.toBeNull();
   expect(closeBox!.y).toBeGreaterThanOrEqual(barBox!.y + barBox!.height);
-  await expect(dialog.locator('.app-navigation__link')).toHaveCount(9);
+  await expect(dialog.locator('.app-navigation__link')).toHaveCount(10);
   for (const list of await dialog.locator('.app-navigation__list').all()) {
     await expect(list).toHaveCSS('display', 'grid');
     expect(await list.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);

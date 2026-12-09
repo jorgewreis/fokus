@@ -6,20 +6,26 @@ import Button from '@atlaskit/button/default/button';
 import {
   EXPEDITION_PRIORITIES,
   type ExpeditionPriority,
-  type LawAllocationCreationMode,
   type LawExpeditionFromTemplate,
   type LawExpeditionTemplate,
 } from '@fokus/contracts';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
+import {
+  findRichModelForApiTemplate,
+  tasksOfModel,
+  useRichTemplateCatalog,
+} from '../templates/rich-template-catalog';
 import { allocationLabels } from './allocation-fields';
+import { useExpeditionOptionCatalog } from './expedition-option-catalog';
 import { personName, plural, priorityLabels } from './format';
 import './new-task-panel.css';
 import { ProcessBlock, useProcess } from './process-block';
 import { forecastLabel, parseDays } from './schedule';
 import { useNow } from './use-now';
 
-type Line = { title: string; days: string; allocation: string };
+/** assignee vazio = automática (regra, senão sorteio); preenchido = manual da chefia/admin. */
+type Line = { title: string; days: string; assignee: string };
 
 type Fields = {
   cnj: string;
@@ -31,8 +37,6 @@ type Fields = {
 };
 
 type Errors = Partial<Record<'cnj' | 'origin' | 'determinationTitle' | 'templateId' | 'tasks' | 'form', string>>;
-
-const PERSON = 'person:';
 
 const failures: Record<string, readonly [keyof Errors, string]> = {
   process_not_found: ['cnj', 'Não há processo cadastrado com este número, ou ele está fora do seu acesso.'],
@@ -47,7 +51,7 @@ const currentTasks = (template: LawExpeditionTemplate | undefined) =>
   template?.versions.find((version) => version.number === template.currentVersion)?.tasks ?? [];
 
 const linesOf = (template: LawExpeditionTemplate | undefined): Line[] =>
-  currentTasks(template).map((task) => ({ title: task.title, days: String(task.dueInDays), allocation: 'rule' }));
+  currentTasks(template).map((task) => ({ title: task.title, days: String(task.dueInDays), assignee: '' }));
 
 /** A task of an expedition takes at least one day, as in the template. */
 const taskDays = (value: string): number | null => parseDays(value) || null;
@@ -55,20 +59,17 @@ const taskDays = (value: string): number | null => parseDays(value) || null;
 function validate(fields: Fields): Errors {
   const errors: Errors = {};
   if (!fields.cnj.trim()) errors.cnj = 'Informe o número do processo.';
-  if (!fields.origin.trim()) errors.origin = 'Informe a origem.';
-  if (!fields.determinationTitle.trim()) errors.determinationTitle = 'Informe a determinação.';
+  if (!fields.origin) errors.origin = 'Escolha a origem.';
+  if (!fields.determinationTitle) errors.determinationTitle = 'Escolha a determinação.';
   if (!fields.templateId) errors.templateId = 'Escolha o modelo.';
   if (fields.lines.some((line) => taskDays(line.days) === null)) errors.tasks = 'Os dias de cada tarefa são um número inteiro, um ou maior.';
   return errors;
 }
 
-function allocationSummary(line: Line, members: readonly AssignmentCandidate[] | null): string {
-  if (line.allocation.startsWith(PERSON)) {
-    const subject = line.allocation.slice(PERSON.length);
-    const member = members?.find((item) => item.subject === subject);
-    return `${allocationLabels.manual} · ${personName(member ?? { displayName: null })}`;
-  }
-  return allocationLabels[line.allocation as LawAllocationCreationMode] ?? line.allocation;
+function lineAllocationSummary(line: Line, members: readonly AssignmentCandidate[] | null): string {
+  if (!line.assignee) return allocationLabels.automatic;
+  const member = members?.find((item) => item.subject === line.assignee);
+  return `${allocationLabels.manual} · ${personName(member ?? { displayName: null })}`;
 }
 
 export type NewExpeditionPanelProps = {
@@ -97,6 +98,8 @@ export function NewExpeditionPanel({ spaceId, members, canReadProcess, onCreated
   // The server counts the days from the submission, so an open panel must not keep yesterday as base.
   const now = useNow();
   const process = useProcess(fields.cnj, canReadProcess);
+  const options = useExpeditionOptionCatalog();
+  const richCatalog = useRichTemplateCatalog();
 
   useEffect(() => {
     const element = dialog.current;
@@ -117,6 +120,8 @@ export function NewExpeditionPanel({ spaceId, members, canReadProcess, onCreated
   }, [reviewing]);
 
   const template = templates?.find((item) => item.id === fields.templateId);
+  const richModel = template ? findRichModelForApiTemplate(template.id) : undefined;
+  const richTasks = richModel ? tasksOfModel(richModel, richCatalog.tasks) : [];
 
   function focusErrors() {
     window.requestAnimationFrame(() => errorSummary.current?.focus());
@@ -149,8 +154,8 @@ export function NewExpeditionPanel({ spaceId, members, canReadProcess, onCreated
       templateId: template.id,
       templateVersion: template.currentVersion,
       dueInDays: fields.lines.map((line) => taskDays(line.days)!),
-      assigneeSubjects: fields.lines.map((line) => (line.allocation.startsWith(PERSON) ? line.allocation.slice(PERSON.length) : null)),
-      allocationModes: fields.lines.map((line) => (line.allocation.startsWith(PERSON) ? null : line.allocation as LawAllocationCreationMode)),
+      // Sem modo explícito: o servidor aplica a regra da tarefa; o fluxo operacional sorteia na falta dela.
+      assigneeSubjects: fields.lines.map((line) => line.assignee || null),
     };
     setSaving(true);
     try {
@@ -200,13 +205,19 @@ export function NewExpeditionPanel({ spaceId, members, canReadProcess, onCreated
           <ProcessBlock state={process} />
 
           <label>Origem
-            <input value={fields.origin} maxLength={120} required {...described('origin')} onChange={(event) => change({ origin: event.target.value })} />
+            <select value={fields.origin} required {...described('origin')} onChange={(event) => change({ origin: event.target.value })}>
+              <option value="">Escolher origem…</option>
+              {options.origins.map((origin) => <option key={origin} value={origin}>{origin}</option>)}
+            </select>
           </label>
           {message('origin')}
 
           <label>Determinação
-            <input value={fields.determinationTitle} maxLength={500} required {...described('determinationTitle')}
-              onChange={(event) => change({ determinationTitle: event.target.value })} />
+            <select value={fields.determinationTitle} required {...described('determinationTitle')}
+              onChange={(event) => change({ determinationTitle: event.target.value })}>
+              <option value="">Escolher determinação…</option>
+              {options.determinations.map((determination) => <option key={determination} value={determination}>{determination}</option>)}
+            </select>
           </label>
           {message('determinationTitle')}
 
@@ -235,11 +246,16 @@ export function NewExpeditionPanel({ spaceId, members, canReadProcess, onCreated
           <p className="panel-note" role="status">
             Origem do prazo: a contagem começa na criação desta expedição (decisão de 05/12/2026). Não há data inicial escolhida.
           </p>
+          <p className="panel-note" role="status">
+            Alocação automática: regra da tarefa, se houver; senão sorteio. Quem executar a tarefa pode autoalocar-se.
+            {members ? ' Chefia ou administrador pode direcionar manualmente abaixo.' : ' A alocação manual direcionada fica restrita à chefia e ao administrador.'}
+          </p>
 
           {fields.lines.length > 0 && (
             <ol className="panel-tasks" aria-label="Tarefas do modelo">
               {fields.lines.map((line, index) => {
                 const forecast = taskDays(line.days) ? forecastLabel(now, line.days) : null;
+                const richTask = richTasks.find((task) => task.title === line.title);
                 return (
                   <li key={index}>
                     <strong>{line.title}</strong>
@@ -247,17 +263,28 @@ export function NewExpeditionPanel({ spaceId, members, canReadProcess, onCreated
                       <input value={line.days} inputMode="numeric" maxLength={4} aria-label={`Dias de ${line.title}`}
                         aria-invalid={taskDays(line.days) === null} onChange={(event) => changeLine(index, { days: event.target.value })} />
                     </label>
-                    <label>Alocação
-                      <select value={line.allocation} aria-label={`Alocação de ${line.title}`} onChange={(event) => changeLine(index, { allocation: event.target.value })}>
-                        {(['rule', 'lottery', 'self_claim'] as const).map((mode) => <option key={mode} value={mode}>{allocationLabels[mode]}</option>)}
-                        {members && (
-                          <optgroup label={allocationLabels.manual}>
-                            {members.map((member) => <option key={member.subject} value={`${PERSON}${member.subject}`}>{personName(member)}</option>)}
-                          </optgroup>
-                        )}
-                      </select>
-                    </label>
+                    {members ? (
+                      <label>Direcionar manualmente
+                        <select value={line.assignee} aria-label={`Direcionar ${line.title}`}
+                          onChange={(event) => changeLine(index, { assignee: event.target.value })}>
+                          <option value="">Automática (regra, senão sorteio)</option>
+                          {members.map((member) => <option key={member.subject} value={member.subject}>{personName(member)}</option>)}
+                        </select>
+                      </label>
+                    ) : (
+                      <span className="panel-note">Alocação: {allocationLabels.automatic}</span>
+                    )}
                     <span className="panel-note">{forecast ? `Conclusão prevista a partir da criação: ${forecast}` : 'Sem previsão'}</span>
+                    {richTask && (
+                      <ol className="panel-task-stages" aria-label={`Etapas de ${line.title}`}>
+                        {richTask.stages.map((stage) => (
+                          <li key={stage.id}>
+                            <span>{stage.order}. {stage.name}</span>
+                            <span className="panel-note">{stage.does}</span>
+                          </li>
+                        ))}
+                      </ol>
+                    )}
                   </li>
                 );
               })}
@@ -289,11 +316,22 @@ export function NewExpeditionPanel({ spaceId, members, canReadProcess, onCreated
               {fields.lines.map((line, index) => {
                 const days = taskDays(line.days);
                 const forecast = days ? forecastLabel(now, line.days) : null;
+                const richTask = richTasks.find((task) => task.title === line.title);
                 return (
                   <li key={index}>
                     <strong>{line.title}</strong>
-                    <span className="panel-note">{days} dias · {allocationSummary(line, members)}</span>
+                    <span className="panel-note">{days} dias · {lineAllocationSummary(line, members)}</span>
                     <span className="panel-note">{forecast ? `Conclusão prevista a partir da criação: ${forecast}` : 'Sem previsão'}</span>
+                    {richTask && (
+                      <ol className="panel-task-stages" aria-label={`Etapas de ${line.title}`}>
+                        {richTask.stages.map((stage) => (
+                          <li key={stage.id}>
+                            <span>{stage.order}. {stage.name}</span>
+                            <span className="panel-note">{stage.does}</span>
+                          </li>
+                        ))}
+                      </ol>
+                    )}
                   </li>
                 );
               })}

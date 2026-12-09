@@ -89,10 +89,10 @@ test('adds a task to an expedition without leaving the list', async ({ page }) =
   await expect(panel.getByRole('alert')).toContainText('Informe o título');
   await panel.getByLabel('Título da nova tarefa').fill('Juntar comprovante');
   await panel.getByLabel('Prazo em dias corridos').fill('5');
-  await panel.getByLabel('Auto-alocação (quem executar)').check();
+  await expect(panel.getByText(/O sistema verifica primeiro se a tarefa tem regra de alocação/)).toBeVisible();
   await panel.getByRole('button', { name: 'Adicionar tarefa' }).click();
   await expect(panel.getByLabel('Título da nova tarefa')).toHaveValue('');
   expect(calls.find((call) => call.key === 'POST /workspaces/space/expeditions/exp-late/tasks')?.body)
-    .toEqual({ title: 'Juntar comprovante', dueInDays: 5, allocation: 'self_claim' });
+    .toEqual({ title: 'Juntar comprovante', dueInDays: 5 });
 });
 
