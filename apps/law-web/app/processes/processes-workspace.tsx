@@ -11,6 +11,7 @@ import { lawGet } from '../../lib/law-api';
 import { useLawSession } from '../session-context';
 import { CourtConsultationsBlock } from '../tasks/court-consultations';
 import { DefendantsBlock } from './defendants-block';
+import { InclusionsBlock } from './inclusions-block';
 import { LinkedTasksBlock } from './linked-tasks-block';
 import { ProcessesOverview } from './processes-overview';
 import { SituationBlock } from './situation-block';
@@ -56,6 +57,8 @@ function NewMark() {
 }
 
 function ProcessList({ canCreate }: { canCreate: boolean }) {
+  const { authorization } = useLawSession();
+  const canManageInclusions = Boolean(authorization?.permissions.includes('process.inclusions.manage'));
   const params = useSearchParams();
   const registeredCnj = params.get('cadastrado');
   const registeredLevel = parseSecrecyLevel(params.get('sigilo') ?? '');
@@ -164,6 +167,9 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
           </header>
           {open.confidentialityLevel >= 2 && <p className="panel-note">Processo restrito: a consulta externa não é enviada.</p>}
           <SituationBlock key={`s-${open.cnj}-${open.situation?.text ?? ''}`} item={open} canCreate={canCreate} onSaved={() => setReloads((count) => count + 1)} />
+          {open.confidentialityLevel >= 2 && (
+            <InclusionsBlock key={`i-${open.id}`} processId={open.id} canManage={canManageInclusions} />
+          )}
           <CourtConsultationsBlock key={open.cnj} cnj={open.cnj} />
           <LinkedTasksBlock key={`t-${open.cnj}`} cnj={open.cnj} />
           <DefendantsBlock key={`d-${open.cnj}`} cnj={open.cnj} canCreate={canCreate} />

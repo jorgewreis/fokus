@@ -270,6 +270,82 @@ test('without a DataJud answer the class and subjects are entered by CNJ table n
     .toEqual({ cnj, confidentialityLevel: 0, classCode: 283, subjectCodes: [3370] });
 });
 
+test('grants and revokes secrecy inclusions on restricted processes', async ({ page }) => {
+  const restricted = '0000002-44.2026.8.05.0001';
+  let inclusions: Array<{
+    includedSubject: string; validFrom: string; validUntil: string | null; grantedBySubject: string; revokedAt: string | null;
+  }> = [];
+  const members = [
+    { subject: 'server-synthetic', userIdentifier: 'server@example.com', cpfLinked: true, displayName: 'Servidora Sintética',
+      role: 'server', profileCode: 'server', profileName: 'Servidor', status: 'active', updatedAt: '2026-12-01T12:00:00.000Z' },
+    { subject: 'admin-synthetic', userIdentifier: 'admin@example.com', cpfLinked: true, displayName: 'Admin Sintético',
+      role: 'administrator', profileCode: 'administrator', profileName: 'Administrador', status: 'active', updatedAt: '2026-12-01T12:00:00.000Z' },
+  ];
+  const manager = withAccess(['process.read', 'process.create', 'process.inclusions.manage']);
+  const calls = await mockApi(page, {
+    ...manager,
+    'GET /processes': { status: 200, body: { processes: items } },
+    'GET /authorization/members': () => ({ status: 200, body: members }),
+    'GET /processes/p2/inclusions': () => ({ status: 200, body: inclusions }),
+    'POST /processes/p2/inclusions': (_url, body) => {
+      const input = body as { includedSubject: string; validUntil?: string | null };
+      inclusions = [{
+        includedSubject: input.includedSubject,
+        validFrom: '2026-12-09T12:00:00.000Z',
+        validUntil: input.validUntil ?? null,
+        grantedBySubject: 'lead-synthetic',
+        revokedAt: null,
+      }];
+      return { status: 204 };
+    },
+    'DELETE /processes/p2/inclusions/server-synthetic': () => {
+      inclusions = inclusions.map((item) => item.includedSubject === 'server-synthetic'
+        ? { ...item, revokedAt: '2026-12-09T13:00:00.000Z' } : item);
+      return { status: 204 };
+    },
+    [`GET /processes/${cnj}/consultations`]: { status: 200, body: { available: true, consultations: [] } },
+    [`GET /processes/${cnj}/defendants`]: { status: 200, body: { defendants: [] } },
+    [`GET /processes/${restricted}/consultations`]: { status: 200, body: { available: false, consultations: [] } },
+    [`GET /processes/${restricted}/defendants`]: { status: 200, body: { defendants: [] } },
+  });
+
+  await page.goto('/processes');
+  await page.getByRole('button', { name: cnj }).click();
+  await expect(page.getByRole('dialog', { name: 'Detalhe do processo' }).getByRole('region', { name: 'Inclusões de sigilo' })).toHaveCount(0);
+
+  await page.getByRole('button', { name: restricted }).click();
+  const detail = page.getByRole('dialog', { name: 'Detalhe do processo' });
+  const block = detail.getByRole('region', { name: 'Inclusões de sigilo' });
+  await expect(block).toContainText('Nenhuma inclusão vigente.');
+  await expect.poll(() => calls.some((call) => call.key === 'GET /processes/p2/inclusions')).toBe(true);
+
+  await block.getByLabel('Pessoa da unidade').selectOption('server-synthetic');
+  await block.getByRole('button', { name: 'Conceder inclusão' }).click();
+  await expect.poll(() => calls.find((call) => call.key === 'POST /processes/p2/inclusions')?.body)
+    .toEqual({ includedSubject: 'server-synthetic', validUntil: null });
+  await expect(block).toContainText('Servidora Sintética');
+  await expect(block).toContainText('sem prazo');
+
+  page.once('dialog', (dialog) => dialog.accept());
+  await block.getByRole('button', { name: 'Revogar' }).click();
+  await expect.poll(() => calls.some((call) => call.key === 'DELETE /processes/p2/inclusions/server-synthetic')).toBe(true);
+  await expect(block).toContainText('Nenhuma inclusão vigente.');
+});
+
+test('without inclusions permission the secrecy block is not requested', async ({ page }) => {
+  const restricted = '0000002-44.2026.8.05.0001';
+  const calls = await mockApi(page, {
+    ...both,
+    'GET /processes': { status: 200, body: { processes: items } },
+    [`GET /processes/${restricted}/consultations`]: { status: 200, body: { available: false, consultations: [] } },
+    [`GET /processes/${restricted}/defendants`]: { status: 200, body: { defendants: [] } },
+  });
+  await page.goto('/processes');
+  await page.getByRole('button', { name: restricted }).click();
+  await expect(page.getByRole('dialog', { name: 'Detalhe do processo' }).getByRole('region', { name: 'Inclusões de sigilo' })).toHaveCount(0);
+  expect(calls.some((call) => call.key.includes('/inclusions'))).toBe(false);
+});
+
 test('shows the tasks linked to the process in the detail, only those of its number', async ({ page }) => {
   await mockApi(page, {
     ...both,

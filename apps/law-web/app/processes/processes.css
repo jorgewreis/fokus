@@ -17,6 +17,9 @@
 .processes-detail ul.processes-defendants { display: grid; gap: 4px; margin: 0 0 12px; padding: 0; list-style: none; }
 .processes-detail ul.processes-defendants li { display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: 8px; font-size: 13px; }
 .processes-detail .processes-cpf { font-variant-numeric: tabular-nums; color: var(--law-ink-soft); }
+.processes-detail ul.processes-inclusions { display: grid; gap: 6px; margin: 0 0 12px; padding: 0; list-style: none; }
+.processes-detail ul.processes-inclusions li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; align-items: center; font-size: 13px; }
+.processes-detail .processes-inclusion-meta { color: var(--law-ink-soft); font-size: 12px; }
 .processes-form { display: grid; gap: 12px; max-width: 560px; padding: 16px; background: var(--law-surface); border: 1px solid var(--law-border); border-radius: 8px; }
 .processes-form label, .processes-form .processes-field { display: grid; gap: 4px; font-size: 14px; font-weight: 500; }
 .processes-form input, .processes-form select { height: 32px; padding: 0 12px; border: 1px solid var(--law-border); border-radius: 6px; background: var(--law-surface); color: var(--law-ink); font: inherit; font-weight: 400; }
