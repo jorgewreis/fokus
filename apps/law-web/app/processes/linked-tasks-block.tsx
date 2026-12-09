@@ -52,7 +52,11 @@ export function LinkedTasksBlock({ cnj }: { cnj: string }) {
           ))}
         </ul>
       )}
-      {view.status === 'ready' && view.rows.length > 0 && <p className="panel-note"><Link href="/tasks">Abrir em Tarefas</Link></p>}
+      {view.status === 'ready' && view.rows.length > 0 && (
+        <p className="panel-note">
+          <Link href={`/tasks?q=${encodeURIComponent(cnj)}`}>Abrir em Tarefas</Link>
+        </p>
+      )}
     </section>
   );
 }
