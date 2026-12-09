@@ -282,3 +282,15 @@
 .expedition-progress__bar i { display: block; height: 100%; background: #B7BE7E; }
 .signature-item__title { font-weight: 600; }
 .signature-item__meta { display: block; margin-top: 2px; font-size: 12px; }
+.signature-item__next, .signature-item__blocked { margin: 6px 0 0; font-size: 12px; font-weight: 400; color: var(--law-ink-soft); }
+.signature-item__history { margin: 6px 0 0; padding-left: 18px; font-size: 12px; font-weight: 400; color: var(--law-ink-soft); }
+.signature-outcome { font-weight: 600; }
+.signature-outcome.is-waiting { color: var(--task-accent, #5b3d8f); }
+.signature-outcome.is-registered { color: var(--task-done, #3d6b4f); }
+.signature-outcome.is-blocked { color: var(--task-overdue, #a33b2d); }
+.signature-stage { display: grid; gap: 6px; margin: 10px 0; padding: 10px; border: 1px solid var(--task-line); border-radius: 6px; font-size: 13px; }
+.signature-stage__title { margin: 0; font-size: 13px; }
+.signature-stage__status, .signature-stage__next, .signature-stage__blocked, .signature-stage__disclaimer { margin: 0; }
+.signature-stage__label { display: block; margin-bottom: 2px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--task-muted, #6b7280); }
+.signature-stage__history { margin: 0; padding-left: 18px; color: var(--law-ink-soft); font-size: 12px; }
+.signature-stage__when { font-variant-numeric: tabular-nums; }

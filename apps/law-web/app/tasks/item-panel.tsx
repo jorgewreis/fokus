@@ -34,6 +34,12 @@ import { ProcessBlock, useProcess } from './process-block';
 import { forecastLabel, parseDays } from './schedule';
 import { SignatureFields, useSignatureDefaults } from './signature-fields';
 import { signatureRefusals } from './signature-refusals';
+import { SignatureStagePanel } from './signature-stage-panel';
+import {
+  REQUEST_SIGNATURE_SUBMIT_LABEL,
+  SIGNATURE_DISCLAIMER,
+  signatureDetailModel,
+} from './signature-stage-model';
 import { StageProgress } from './stage-progress';
 import { stageProgressModel } from './stage-progress-model';
 import { useNow } from './use-now';
@@ -46,6 +52,16 @@ const failures: Record<string, string> = {
   invalid_stage_transition: 'O item não pode ser cancelado a partir da etapa atual.',
   invalid_assignee: 'Ninguém pôde ser indicado desta forma. Escolha outra forma de alocação.',
   expedition_catalog_unavailable: 'O catálogo de tarefas deste espaço não está disponível.',
+};
+
+/** Optional frontend-first fields for the signature stage demo (API omits them). */
+type SignatureDemoRow = LawTaskListRow & {
+  signatureSystemName?: string | null;
+  signatureRequestedBy?: string | null;
+  signatureRequestedAt?: string | null;
+  signatureClosedAt?: string | null;
+  signatureClosedBy?: string | null;
+  signatureIsDesignatedSigner?: boolean;
 };
 
 function failureMessage(error: unknown): string {
@@ -126,6 +142,7 @@ function SignatureRequest({ spaceBase, saving, onRequest }: {
   return (
     <fieldset className="panel-allocation">
       <legend>Assinatura</legend>
+      <p className="panel-note">{SIGNATURE_DISCLAIMER}</p>
       {!asked && <Button isDisabled={saving} onClick={() => setAsked(true)}>Pedir assinatura</Button>}
       {asked && !settings && <p className="panel-note" role="status">{failed ? 'Não foi possível carregar o padrão.' : 'Carregando padrão…'}</p>}
       {settings && (
@@ -134,7 +151,7 @@ function SignatureRequest({ spaceBase, saving, onRequest }: {
           <Button isDisabled={saving} onClick={() => onRequest({
             ...(value.signerSubject ? { signerSubject: value.signerSubject } : {}),
             ...(value.systemName.trim() ? { systemName: value.systemName.trim() } : {}),
-          })}>Enviar para assinatura</Button>
+          })}>{REQUEST_SIGNATURE_SUBMIT_LABEL}</Button>
         </>
       )}
     </fieldset>
@@ -180,6 +197,18 @@ export function TaskDetailPanel({ spaceId, task, stages, members, canChange, can
     dueStatus: opened.dueStatus,
     daysUntilDue: opened.daysUntilDue,
   });
+  const signatureDetail = signatureDetailModel({
+    stageCode: task.stage.code,
+    stageCategory: task.stage.category,
+    canComplete: canChange,
+    // Frontend-first: optional demo fields may arrive on the list row later.
+    systemName: (opened as SignatureDemoRow).signatureSystemName ?? null,
+    requestedBy: (opened as SignatureDemoRow).signatureRequestedBy ?? null,
+    requestedAt: (opened as SignatureDemoRow).signatureRequestedAt ?? opened.updatedAt,
+    closedAt: (opened as SignatureDemoRow).signatureClosedAt ?? null,
+    closedBy: (opened as SignatureDemoRow).signatureClosedBy ?? null,
+    isDesignatedSigner: (opened as SignatureDemoRow).signatureIsDesignatedSigner,
+  });
 
   return (
     <Panel title="Detalhes da tarefa" saving={saving} onClose={onClose} onSubmit={save}>
@@ -212,9 +241,7 @@ export function TaskDetailPanel({ spaceId, task, stages, members, canChange, can
         <Button appearance="subtle" onClick={onClose} isDisabled={saving}>Fechar</Button>
         {editable && <Button type="submit" appearance="primary" isDisabled={saving || !dirty || !title.trim()}>Salvar alterações</Button>}
       </div>
-      {task.stage.code === LAW_SIGNATURE_STAGE && (
-        <p className="panel-note" role="status">Aguardando assinatura. A baixa é dada por quem assina, na lista de assinaturas.</p>
-      )}
+      {signatureDetail && <SignatureStagePanel model={signatureDetail} />}
       {canRequestSignature && (
         <SignatureRequest spaceBase={`/workspaces/${encodeURIComponent(spaceId)}`} saving={saving}
           onRequest={(signature) => void apply(() => lawSend('PATCH', `/workspaces/${encodeURIComponent(spaceId)}/work-items/${encodeURIComponent(opened.id)}/stage`,
