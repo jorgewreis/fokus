@@ -24,6 +24,7 @@ function row(
     nextStages: [],
     assignee: null,
     assignmentPending: false,
+    allowSelfClaimWhenAllocated: false,
     dueAt: null,
     dueStatus: 'upcoming',
     daysUntilDue: 5,

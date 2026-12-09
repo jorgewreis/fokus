@@ -8,7 +8,7 @@ import type { LawAllocationMode, LawTaskListRow } from '@fokus/contracts';
 import { useState } from 'react';
 import { LawApiError, lawSend } from '../../lib/law-api';
 import { personName, plural } from './format';
-import { maySelfClaim, useSelfClaimPolicies } from './self-claim-policy';
+import { maySelfClaim } from './self-claim-policy';
 import { signatureRefusals } from './signature-refusals';
 
 export type BulkReport = { done: number; total: number; failures: { id: string; title: string; reason: string }[] };
@@ -44,7 +44,7 @@ async function applyEach(rows: readonly LawTaskListRow[], send: (row: LawTaskLis
 
 export type BulkBarProps = {
   spaceId: string;
-  /** Subject of the signed-in user, used to apply the synthetic self-claim policy. */
+  /** Subject of the signed-in user, used with the server-persisted self-claim policy (REI-671). */
   actorSubject: string;
   rows: readonly LawTaskListRow[];
   /** Null while candidates are unavailable or assignment is not allowed. */
@@ -68,7 +68,6 @@ export function BulkBar({
   const [assignee, setAssignee] = useState('');
   const [stage, setStage] = useState('');
   const [confirm, setConfirm] = useState(requiresConfirmation);
-  const policies = useSelfClaimPolicies();
   const busy = running || refreshing;
 
   const stages = [...new Map(rows.flatMap((row) => row.nextStages.map((next) => [next.code, next.name] as const)))];
@@ -94,10 +93,11 @@ export function BulkBar({
   });
 
   const undecided = rows.filter((row) => !row.assignee || row.assignmentPending);
+  // Política vem da lista (servidor); Assumir respeita allowSelfClaimWhenAllocated entre sessões (REI-671).
   const claimable = rows.filter((row) => maySelfClaim({
     assigneeSubject: row.assignee?.subject,
     actorSubject,
-    allowWhenAllocated: policies.get(row.id),
+    allowWhenAllocated: row.allowSelfClaimWhenAllocated,
   }));
   const allocate = (mode: LawAllocationMode) => run(async (row) => {
     if (mode === 'open' && !row.assignee) return 'já está sem responsável';
@@ -105,7 +105,7 @@ export function BulkBar({
       if (!maySelfClaim({
         assigneeSubject: row.assignee?.subject,
         actorSubject,
-        allowWhenAllocated: policies.get(row.id),
+        allowWhenAllocated: row.allowSelfClaimWhenAllocated,
       })) {
         return row.assignee ? failureReasons.self_claim_blocked! : failureReasons.already_allocated!;
       }

@@ -66,6 +66,11 @@ export interface LawStandaloneTaskRegistration {
   title: string;
   assigneeSubject?: string;
   allocation?: LawAllocationCreationMode;
+  /**
+   * Quando true, `self_claim` / Assumir pode trocar um responsável já atribuído (REI-671).
+   * Persistido no servidor; omitido ou false = só vaga.
+   */
+  allowSelfClaimWhenAllocated?: boolean;
   /** Exactly one of dueAt and dueInDays. Days are calendar days counted from the creation. */
   dueAt?: string;
   dueInDays?: number;
@@ -539,6 +544,8 @@ export interface LawTaskListRow {
   assignee: { subject: string; displayName: string | null } | null;
   /** Open task whose assignee was indicated by a rule and not yet confirmed. */
   assignmentPending: boolean;
+  /** Política persistida: Assumir pode reclamar tarefa já alocada a outro (REI-671). */
+  allowSelfClaimWhenAllocated: boolean;
   dueAt: string | null;
   dueStatus: LawTaskDueStatus;
   /** Calendar days in America/Bahia until the due date; negative when past. */

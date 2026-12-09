@@ -754,6 +754,20 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     await expect(allocations.allocate(lead, leadAccess, spaceId, claimed.id, 'self_claim')).rejects.toBeInstanceOf(AlreadyAllocatedError);
     await expect(allocations.allocate(lead, leadAccess, spaceId, claimed.id, 'lottery')).rejects.toBeInstanceOf(AlreadyAllocatedError);
 
+    // REI-671: self_claim pode reclamar responsável alheio só com a política persistida.
+    const reclaimable = await expeditions.createStandaloneTask(lead, 'lead', spaceId, {
+      processCnj: openCnj, title: 'Reclamável com política', dueAt: '2099-01-10T12:00:00.000Z',
+      assigneeSubject: 'server-synthetic', allowSelfClaimWhenAllocated: true,
+    });
+    expect(await allocations.allocate(lead, leadAccess, spaceId, reclaimable.id, 'self_claim'))
+      .toEqual({ assigneeSubject: 'lead-synthetic', origin: 'self_claim', pending: false });
+    expect(await stored(reclaimable.id)).toMatchObject({ subject: 'lead-synthetic', origin: 'self_claim', pending: 0 });
+    const [listed] = await pool.execute<RowDataPacket[]>(
+      `SELECT allow_self_claim_when_allocated AS flag FROM law_work_items WHERE work_item_id = ?`,
+      [reclaimable.id],
+    );
+    expect(Boolean(listed[0]!.flag)).toBe(true);
+
     const executed = await create('Para executar', openCnj, 'self_claim');
     await expeditions.transitionTask(server, 'server', spaceId, executed.id, 'in_progress', true);
     expect(await stored(executed.id)).toMatchObject({ subject: 'server-synthetic', origin: 'self_claim', pending: 0 });

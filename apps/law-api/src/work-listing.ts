@@ -84,6 +84,7 @@ type TaskRow = RowDataPacket & RankingColumns & {
   workflowId: string; stageId: string; stageCode: string; stageName: string; stageCategory: WorkflowStageCategory;
   assigneeSubject: string | null; assigneeName: string | null; dueAt: Date | null; priority: ExpeditionPriority;
   processId: string; confidentialityLevel: number; updatedAt: Date; spaceId: string; assignmentPending: number;
+  allowSelfClaimWhenAllocated: number;
   groupTotal: number | string; groupOverdue: number | string; groupDueToday: number | string;
 };
 type ExpeditionRow = RowDataPacket & {
@@ -204,6 +205,7 @@ export class WorkListingService {
         s.state_id AS stageId, s.code AS stageCode, s.name AS stageName, s.category AS stageCategory,
         wi.assignee_subject AS assigneeSubject, a.display_name AS assigneeName, wi.due_at AS dueAt,
         s.is_terminal = FALSE AND wi.assignment_pending AS assignmentPending,
+        wi.allow_self_claim_when_allocated AS allowSelfClaimWhenAllocated,
         COALESCE(parent.priority, wi.priority) AS priority, p.process_id AS processId,
         p.confidentiality_level AS confidentialityLevel, wi.updated_at AS updatedAt,
         wi.created_at AS createdAt, COALESCE(parent.created_at, wi.created_at) AS groupBase,
@@ -243,6 +245,7 @@ export class WorkListingService {
           stage: { code: row.stageCode, name: row.stageName, category: row.stageCategory },
           nextStages: transitions.get(`${row.workflowId}/${row.stageId}`) ?? [],
           assignmentPending: Boolean(row.assignmentPending),
+          allowSelfClaimWhenAllocated: Boolean(row.allowSelfClaimWhenAllocated),
           assignee: row.assigneeSubject ? { subject: row.assigneeSubject, displayName: row.assigneeName } : null,
           dueAt: row.dueAt ? row.dueAt.toISOString() : null,
           ...due,

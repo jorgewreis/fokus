@@ -26,6 +26,7 @@ function syntheticRow(
     nextStages: [{ code: 'doing', name: 'Em andamento' }],
     assignee: null,
     assignmentPending: false,
+    allowSelfClaimWhenAllocated: false,
     dueAt: null,
     dueStatus: 'upcoming',
     daysUntilDue: 4,

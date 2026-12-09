@@ -26,9 +26,14 @@ export function allocationSummary(choice: AllocationChoice, members: readonly As
   return allocationLabels.automatic;
 }
 
-/** Converte a escolha da UI no payload aceito pela API. */
-export function allocationPayload(choice: AllocationChoice): { assigneeSubject?: string; allocation?: LawAllocationCreationMode } {
-  if (choice.mode === 'manual' && choice.assignee) return { assigneeSubject: choice.assignee };
+/** Converte a escolha da UI no payload aceito pela API (inclui política REI-671). */
+export function allocationPayload(choice: AllocationChoice): {
+  assigneeSubject?: string;
+  allocation?: LawAllocationCreationMode;
+  allowSelfClaimWhenAllocated?: boolean;
+} {
+  const policy = choice.allowSelfClaimWhenAllocated ? { allowSelfClaimWhenAllocated: true as const } : {};
+  if (choice.mode === 'manual' && choice.assignee) return { assigneeSubject: choice.assignee, ...policy };
   // Sem modo explícito: a API aplica a regra da tarefa; se não houver, o fluxo operacional sorteia.
-  return {};
+  return { ...policy };
 }
