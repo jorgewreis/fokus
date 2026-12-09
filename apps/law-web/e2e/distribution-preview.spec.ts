@@ -32,6 +32,7 @@ test('distinguishes a suggestion from a confirmed allocation and allows cancelli
   await expect(outcome.getByRole('strong')).toHaveText('Confirmação simulada');
   await expect(page.getByRole('group', { name: 'Ações da sugestão' })).toHaveCount(0);
   await expect(outcome.getByRole('strong')).not.toContainText('Sugestão:');
+  await expect(outcome).toContainText('aprovação humana continua obrigatória');
 
   await page.getByRole('button', { name: 'Simular distribuição' }).click();
   await expect(outcome.getByRole('strong')).toContainText('Sugestão:');
@@ -40,26 +41,61 @@ test('distinguishes a suggestion from a confirmed allocation and allows cancelli
   await expect(page.getByRole('group', { name: 'Ações da sugestão' })).toHaveCount(0);
 });
 
-test('keeps conflict, empty and invalidation states of the synthetic preview', async ({ page }) => {
+test('explains conflict and empty selection with review alternatives and no silent assignment', async ({ page }) => {
   await mockApi(page, lead);
   await page.goto('/distribution-preview');
 
   await page.getByRole('button', { name: 'Simular distribuição' }).click();
   await page.getByRole('button', { name: 'Simular conflito' }).click();
-  await expect(page.locator('.distribution-preview__outcome strong')).toHaveText('A distribuição mudou');
+  const outcome = page.locator('.distribution-preview__outcome');
+  await expect(outcome.getByRole('strong')).toHaveText('Conflito de alocação simulado');
+  await expect(outcome).toHaveAttribute('data-kind', 'conflict');
+  await expect(outcome).toContainText('Motivo');
+  await expect(outcome).toContainText('sugestão antiga não pode ser confirmada');
+  await expect(outcome).toContainText('Revisão');
+  await expect(outcome).toContainText('aprovação humana continua obrigatória');
+  await expect(page.getByRole('group', { name: 'Ações da sugestão' })).toHaveCount(0);
+  await expect(page.getByRole('group', { name: 'Alternativas de revisão' })).toBeVisible();
 
   for (const name of [/Ana \(exemplo\)/, /Bruno \(exemplo\)/, /Carla \(exemplo\)/]) {
     await page.getByRole('checkbox', { name }).uncheck();
   }
   await page.getByRole('button', { name: 'Simular distribuição' }).click();
-  await expect(page.locator('.distribution-preview__outcome strong')).toHaveText('Nenhuma pessoa habilitada');
+  await expect(outcome.getByRole('strong')).toHaveText('Nenhuma pessoa selecionada');
+  await expect(outcome).toHaveAttribute('data-kind', 'empty');
+  await expect(outcome).toContainText('Marque participantes elegíveis');
+  await expect(page.getByRole('button', { name: 'Revisar habilitados' })).toBeVisible();
 
   await page.getByRole('checkbox', { name: /Bruno \(exemplo\)/ }).check();
   await page.getByRole('button', { name: 'Simular distribuição' }).click();
-  await expect(page.locator('.distribution-preview__outcome strong')).toContainText('Sugestão:');
+  await expect(outcome.getByRole('strong')).toContainText('Sugestão:');
   await page.getByLabel('Limite de pendências').fill('3');
-  await expect(page.locator('.distribution-preview__outcome strong')).toHaveText('Critérios alterados');
+  await expect(outcome.getByRole('strong')).toHaveText('Critérios alterados');
   await expect(page.getByRole('group', { name: 'Ações da sugestão' })).toHaveCount(0);
+});
+
+test('explains ineligibility without assigning when only blocked people are selected', async ({ page }) => {
+  await mockApi(page, lead);
+  await page.goto('/distribution-preview');
+
+  for (const name of [/Ana \(exemplo\)/, /Bruno \(exemplo\)/, /Carla \(exemplo\)/]) {
+    await page.getByRole('checkbox', { name }).uncheck();
+  }
+  await page.getByRole('checkbox', { name: /Gisele \(exemplo\)/ }).check();
+  await page.getByRole('checkbox', { name: /Heitor \(exemplo\)/ }).check();
+  await expect(page.getByText('Sem acesso ao processo neste exemplo.')).toBeVisible();
+  await expect(page.getByText('Não habilitado pela chefia para receber tarefas neste exemplo.')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Simular distribuição' }).click();
+  const outcome = page.locator('.distribution-preview__outcome');
+  await expect(outcome.getByRole('strong')).toHaveText('Nenhum responsável elegível');
+  await expect(outcome).toHaveAttribute('data-kind', 'unavailable');
+  await expect(outcome).toContainText('Gisele (exemplo)');
+  await expect(outcome).toContainText('Heitor (exemplo)');
+  await expect(outcome).toContainText('aprovação humana continua obrigatória');
+  await expect(page.getByRole('group', { name: 'Ações da sugestão' })).toHaveCount(0);
+  await expect(page.getByRole('group', { name: 'Alternativas de revisão' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Confirmar nesta prévia' })).toHaveCount(0);
 });
 
 test('uses the task score defined in synthetic creation inside the preview formula', async ({ page }) => {
