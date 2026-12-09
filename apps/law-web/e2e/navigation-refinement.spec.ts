@@ -143,7 +143,7 @@ for (const theme of ['light', 'dark'] as const) {
         if (!surface) throw new Error('Navigation background missing');
         const background = luminance(rgb(getComputedStyle(surface).backgroundColor));
         return headings.flatMap((heading) => {
-          const indicator = heading.querySelector('span');
+          const indicator = heading.querySelector('span, .chevron');
           if (!indicator) throw new Error('Group indicator missing');
           return [heading, indicator].map((element) => {
             const foreground = luminance(rgb(getComputedStyle(element).color));
