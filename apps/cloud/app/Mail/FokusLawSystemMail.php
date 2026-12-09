@@ -16,7 +16,7 @@ final class FokusLawSystemMail extends Mailable
     public ?string $formattedCode;
 
     /**
-     * @param array<int, array{label: string, value: string}> $details
+     * @param  array<int, array{label: string, value: string}>  $details
      */
     public function __construct(
         public string $subjectLine,
