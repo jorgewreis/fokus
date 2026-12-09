@@ -34,6 +34,7 @@ import {
 } from '@fokus/contracts';
 import type { LawSession } from '@fokus/auth';
 import { resolveRuleAssignee } from './allocation-rules.js';
+import { nextTaskCode, withTaskCode } from './task-code.js';
 import { TaskModelService, effectivePriority, resolveModelAssignee, type TaskModelRuleInput, type TaskPriority } from './task-models.js';
 import {
   CustomFieldValueError, INITIAL_MODEL_TASK_CODE, isTaskKindCode, resolveCustomFieldValues, type CustomFieldDefinitionForType,
@@ -299,6 +300,7 @@ export class ExpeditionService {
       const taskIds: string[] = [];
       for (const [index, task] of input.tasks.entries()) {
         const id = randomUUID(); taskIds.push(id);
+        const taskTitle = `${await nextTaskCode(connection, session.tenant.organizationId, session.tenant.unitId)} - ${task.title}`;
         // Allocated one at a time, so that a rule by role counts the tasks already created here.
         // A regra do modelo de tarefa vale quando ninguém foi nomeado e nenhum modo foi escolhido: a primeira que servir define o único responsável.
         const terms = modelTerms[index];
@@ -311,7 +313,7 @@ export class ExpeditionService {
           (organization_id, unit_id, space_id, work_item_id, item_type_id, workflow_id, state_id, parent_item_id, parent_item_type_id,
            hierarchy_rule_id, title, confidentiality_level, assignee_issuer, assignee_subject, assignment_origin, assignment_pending, due_at${terms ? ', priority' : ''})
           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?${terms ? ', ?' : ''})`, [
-          ...itemBase, id, taskType.id, taskType.workflowId, pending.id, expeditionId, expeditionType.id, taskRule, task.title,
+          ...itemBase, id, taskType.id, taskType.workflowId, pending.id, expeditionId, expeditionType.id, taskRule, taskTitle,
           process.confidentialityLevel, allocation.subject && session.issuer, allocation.subject, allocation.origin, awaitsConfirmation(allocation), new Date(task.dueAt),
           ...(terms ? [terms.priority] : []),
         ]);
@@ -596,14 +598,9 @@ export class ExpeditionService {
         else if (!await resolveRuleAssignee(connection, session, spaceId, type.id, process)) automatic = { allocation: 'lottery' };
       }
       const allocation = await this.allocate(connection, session, spaceId, type.id, process, { ...input, ...automatic, ...(fromModel ? { modelSubject: fromModel } : {}) });
-      // Código sequencial da unidade; com modelo, o nome da tarefa é "código - nome do modelo" e não é digitado.
-      let title = input.title ?? '';
-      if (terms) {
-        await connection.execute(`INSERT INTO law_task_code_counters (organization_id, unit_id, current_value) VALUES (?, ?, LAST_INSERT_ID(1))
-          ON DUPLICATE KEY UPDATE current_value = LAST_INSERT_ID(current_value + 1)`, [session.tenant.organizationId, session.tenant.unitId]);
-        const [counter] = await connection.query<Array<RowDataPacket & { code: string | number }>>('SELECT LAST_INSERT_ID() AS code');
-        title = `TAR${String(counter[0]!.code).padStart(6, '0')} - ${modelName}`;
-      }
+      // Toda tarefa leva o código da unidade no começo do nome (prefixo, data e hora, sequência); com modelo, o nome é o do modelo e não é digitado.
+      // Tarefa avulsa sem modelo (caminho só da API) mantém o nome digitado.
+      const title = terms ? `${await nextTaskCode(connection, session.tenant.organizationId, session.tenant.unitId)} - ${modelName}` : (input.title ?? '');
       // Tipo que exige responsável não aceita tarefa sem um: a regra e o sorteio precisam ter resolvido alguém. A autoatribuição
       // continua valendo para o tipo task do modelo inicial, que a usa desde a origem (REI-566).
       const selfClaimOfInitialModel = mode === 'self_claim' && type.code === INITIAL_MODEL_TASK_CODE;
@@ -784,8 +781,10 @@ export class ExpeditionService {
         }
         const dueAt = new Date(schedulingBase.getTime() + definition.dueInDays * 86_400_000);
         if (existing) {
+          const [current] = await connection.execute<Array<RowDataPacket & { title: string }>>(`SELECT title FROM law_work_items
+            WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND work_item_id = ? LIMIT 1`, [session.tenant.organizationId, session.tenant.unitId, spaceId, existing.id]);
           await connection.execute(`UPDATE law_work_items SET title = ?, due_at = ? WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND work_item_id = ?`,
-            [definition.title, dueAt, session.tenant.organizationId, session.tenant.unitId, spaceId, existing.id]);
+            [withTaskCode(current[0]?.title ?? '', definition.title), dueAt, session.tenant.organizationId, session.tenant.unitId, spaceId, existing.id]);
           await this.insertTaskSnapshot(connection, session, spaceId, expeditionId, existing.id, templateId, version.number,
             index + 1, definition.title, definition.dueInDays, dueAt);
         } else if ((definition.entry ?? 'always') !== 'always') {
@@ -819,7 +818,8 @@ export class ExpeditionService {
             SELECT ?, ?, ?, ?, ?, ?, ?, ?, parent.item_type_id, ?, ?, parent.process_id, parent.origin, parent.priority, parent.confidentiality_level,
               ?, ?, ?, ?, ? FROM law_work_items AS parent WHERE parent.organization_id = ? AND parent.unit_id = ? AND parent.space_id = ? AND parent.work_item_id = ?`,
           [session.tenant.organizationId, session.tenant.unitId, spaceId, taskId, type.id, type.workflowId, pendingId, expeditionId,
-            ruleId, definition.title, allocation.subject && session.issuer, allocation.subject, allocation.origin,
+            ruleId, `${await nextTaskCode(connection, session.tenant.organizationId, session.tenant.unitId)} - ${definition.title}`,
+            allocation.subject && session.issuer, allocation.subject, allocation.origin,
             awaitsConfirmation(allocation), dueAt, session.tenant.organizationId,
             session.tenant.unitId, spaceId, expeditionId]);
           await this.insertTaskSnapshot(connection, session, spaceId, expeditionId, taskId, templateId, version.number,
@@ -1229,7 +1229,8 @@ export class ExpeditionService {
         (organization_id, unit_id, space_id, work_item_id, item_type_id, workflow_id, state_id, parent_item_id, parent_item_type_id,
          hierarchy_rule_id, title, confidentiality_level, assignee_issuer, assignee_subject, assignment_origin, assignment_pending, due_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [
-        ...scope, id, type.typeId, type.workflowId, type.stateId, item.id, type.parentTypeId, type.ruleId, input.title,
+        ...scope, id, type.typeId, type.workflowId, type.stateId, item.id, type.parentTypeId, type.ruleId,
+        `${await nextTaskCode(connection, session.tenant.organizationId, session.tenant.unitId)} - ${input.title}`,
         process.confidentialityLevel, allocation.subject && session.issuer, allocation.subject, allocation.origin,
         awaitsConfirmation(allocation), dueAt,
       ]);
