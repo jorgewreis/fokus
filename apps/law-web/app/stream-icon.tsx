@@ -21,6 +21,8 @@ export type StreamIconName =
   | 'Pencil-1--Streamline-Ultimate.png'
   | 'Graph-Stats-Ascend--Streamline-Ultimate.png'
   | 'Graph-Stats-Descend--Streamline-Ultimate.png'
+  | 'Reorder-Up--Streamline-Ultimate.png'
+  | 'Reorder-Down--Streamline-Ultimate.png'
   | 'Single-Man-Actions-Warning--Streamline-Ultimate.png'
   | 'Single-Man-Actions-Time--Streamline-Ultimate.png'
   | 'Single-Man-Actions-Check-1--Streamline-Ultimate.png'

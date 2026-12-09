@@ -61,8 +61,8 @@ export function ColumnMenu({ columns, disabled, onChange }: { columns: Columns; 
                     onChange={() => onChange(columns.map((item) => item.id === column.id ? { ...item, visible: !item.visible } : item))}
                   />
                   <span className="task-columns__moves">
-                    <button type="button" aria-label={`Mover ${label} para antes`} disabled={index === 0} onClick={() => onChange(move(columns, column.id, -1))}><StreamIcon name="Arrow-Down-1--Streamline-Ultimate.png" rotate={180} /></button>
-                    <button type="button" aria-label={`Mover ${label} para depois`} disabled={index === movable.length - 1} onClick={() => onChange(move(columns, column.id, 1))}><StreamIcon name="Arrow-Down-1--Streamline-Ultimate.png" /></button>
+                    <button type="button" aria-label={`Mover ${label} para antes`} disabled={index === 0} onClick={() => onChange(move(columns, column.id, -1))}><StreamIcon name="Reorder-Up--Streamline-Ultimate.png" /></button>
+                    <button type="button" aria-label={`Mover ${label} para depois`} disabled={index === movable.length - 1} onClick={() => onChange(move(columns, column.id, 1))}><StreamIcon name="Reorder-Down--Streamline-Ultimate.png" /></button>
                   </span>
                 </li>
               );

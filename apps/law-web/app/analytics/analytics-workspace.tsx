@@ -217,9 +217,9 @@ function Analytics() {
                       {widgetNames[widget.id]}
                     </label>
                     <button type="button" aria-label={`Mover ${widgetNames[widget.id]} para cima`}
-                      disabled={index === 0} onClick={() => moveWidget(index, -1)}><StreamIcon name="Arrow-Down-1--Streamline-Ultimate.png" rotate={180} /></button>
+                      disabled={index === 0} onClick={() => moveWidget(index, -1)}><StreamIcon name="Reorder-Up--Streamline-Ultimate.png" /></button>
                     <button type="button" aria-label={`Mover ${widgetNames[widget.id]} para baixo`}
-                      disabled={index === layout.widgets.length - 1} onClick={() => moveWidget(index, 1)}><StreamIcon name="Arrow-Down-1--Streamline-Ultimate.png" /></button>
+                      disabled={index === layout.widgets.length - 1} onClick={() => moveWidget(index, 1)}><StreamIcon name="Reorder-Down--Streamline-Ultimate.png" /></button>
                   </div>
                 ))}
               </fieldset>

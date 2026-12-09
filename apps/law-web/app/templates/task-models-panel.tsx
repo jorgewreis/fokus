@@ -207,8 +207,8 @@ function ModelForm({ spaceId, model, members, onSaved, onGone }: {
                   </details>
                 </div>
                 <span className="task-models__rule-actions">
-                  <Button appearance="subtle" aria-label={`Subir regra ${index + 1}`} isDisabled={index === 0} onClick={() => move(index, -1)}><StreamIcon name="Arrow-Down-1--Streamline-Ultimate.png" rotate={180} /></Button>
-                  <Button appearance="subtle" aria-label={`Descer regra ${index + 1}`} isDisabled={index === draft.rules.length - 1} onClick={() => move(index, 1)}><StreamIcon name="Arrow-Down-1--Streamline-Ultimate.png" /></Button>
+                  <Button appearance="subtle" aria-label={`Subir regra ${index + 1}`} isDisabled={index === 0} onClick={() => move(index, -1)}><StreamIcon name="Reorder-Up--Streamline-Ultimate.png" /></Button>
+                  <Button appearance="subtle" aria-label={`Descer regra ${index + 1}`} isDisabled={index === draft.rules.length - 1} onClick={() => move(index, 1)}><StreamIcon name="Reorder-Down--Streamline-Ultimate.png" /></Button>
                   <Button appearance="subtle" aria-label={`Remover regra ${index + 1}`} isDisabled={draft.rules.length === 1}
                     onClick={() => set({ rules: draft.rules.filter((_, position) => position !== index) })}>✕</Button>
                 </span>
