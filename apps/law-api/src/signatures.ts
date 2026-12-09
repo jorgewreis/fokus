@@ -38,7 +38,7 @@ export async function assertStillSigner(connection: PoolConnection, session: Law
     JOIN law_user_unit_assignments AS a ON a.issuer = r.issuer AND a.subject = r.subject
       AND a.organization_id = r.organization_id AND a.unit_id = r.unit_id AND a.status = 'active'
     WHERE r.organization_id = ? AND r.unit_id = ? AND r.issuer = ? AND r.subject = ?
-      AND r.role_code = 'judge' AND r.status = 'active' LIMIT 1 FOR SHARE`,
+      AND r.status = 'active' AND EXISTS (SELECT 1 FROM law_user_unit_role_profiles AS p WHERE p.issuer = r.issuer AND p.subject = r.subject AND p.organization_id = r.organization_id AND p.unit_id = r.unit_id AND p.role_code = 'judge') LIMIT 1 FOR SHARE`,
   [session.tenant.organizationId, session.tenant.unitId, session.issuer, session.subject]);
   if (!rows.length) throw new SignerNoLongerEligibleError();
 }
@@ -49,7 +49,7 @@ async function signers(db: Querier, session: LawSession): Promise<SignerRow[]> {
     FROM law_user_unit_roles AS r
     JOIN law_user_unit_assignments AS a ON a.issuer = r.issuer AND a.subject = r.subject
       AND a.organization_id = r.organization_id AND a.unit_id = r.unit_id AND a.status = 'active'
-    WHERE r.organization_id = ? AND r.unit_id = ? AND r.issuer = ? AND r.role_code = 'judge' AND r.status = 'active'
+    WHERE r.organization_id = ? AND r.unit_id = ? AND r.issuer = ? AND r.status = 'active' AND EXISTS (SELECT 1 FROM law_user_unit_role_profiles AS p WHERE p.issuer = r.issuer AND p.subject = r.subject AND p.organization_id = r.organization_id AND p.unit_id = r.unit_id AND p.role_code = 'judge')
     ORDER BY a.display_name IS NULL, a.display_name, r.subject`,
   [session.tenant.organizationId, session.tenant.unitId, session.issuer]);
   return rows;

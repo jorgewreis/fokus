@@ -83,9 +83,22 @@ export function registerUnitProjectionRoutes(app: FastifyInstance, pool: Pool, o
       [parsed.issuer, parsed.subject, parsed.organizationId, parsed.unitId, parsed.roleCode ? 'active' : 'suspended']);
 
       if (parsed.roleCode) {
+        // Quando a origem troca o papel, o perfil antigo que ela havia projetado sai; perfis extras permanecem.
+        const [previous] = await connection.execute<RowDataPacket[]>(`SELECT role_code AS roleCode, profile_code AS profileCode
+          FROM law_user_unit_roles WHERE issuer = ? AND subject = ? AND organization_id = ? AND unit_id = ? FOR UPDATE`,
+        [parsed.issuer, parsed.subject, parsed.organizationId, parsed.unitId]);
+        if (previous[0] && previous[0].roleCode !== parsed.roleCode) {
+          await connection.execute(`DELETE FROM law_user_unit_role_profiles WHERE issuer = ? AND subject = ?
+            AND organization_id = ? AND unit_id = ? AND profile_key = ?`,
+          [parsed.issuer, parsed.subject, parsed.organizationId, parsed.unitId, previous[0].profileCode ?? previous[0].roleCode]);
+        }
         await connection.execute(`INSERT INTO law_user_unit_roles (issuer, subject, organization_id, unit_id, role_code, status)
           VALUES (?, ?, ?, ?, ?, 'active') ON DUPLICATE KEY UPDATE role_code = VALUES(role_code), status = 'active'`,
         [parsed.issuer, parsed.subject, parsed.organizationId, parsed.unitId, parsed.roleCode]);
+        // A projeção da origem define o perfil principal; perfis extras cadastrados na unidade são preservados.
+        await connection.execute(`INSERT INTO law_user_unit_role_profiles (issuer, subject, organization_id, unit_id, profile_key, role_code)
+          VALUES (?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE role_code = VALUES(role_code)`,
+        [parsed.issuer, parsed.subject, parsed.organizationId, parsed.unitId, parsed.roleCode, parsed.roleCode]);
       } else {
         await connection.execute(`UPDATE law_user_unit_roles SET status = 'suspended'
           WHERE issuer = ? AND subject = ? AND organization_id = ? AND unit_id = ?`,

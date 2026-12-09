@@ -29,6 +29,8 @@ export type LawUnitMember = {
   role: LawRole;
   profileCode: string;
   profileName: string;
+  /** Todos os perfis da pessoa na unidade; permissões são a união deles. */
+  profiles: Array<{ profileCode: string; profileName: string; role: LawRole }>;
   status: 'active' | 'suspended';
   updatedAt: string;
 };
@@ -93,8 +95,12 @@ export function processVisibilitySql(alias: string, session: LawSession, role: L
 }
 
 export type AuthorizationSnapshot = {
+  /** Papel de leitura: o de maior precedência entre os perfis. */
   role: LawRole;
+  /** Todos os papéis dos perfis da pessoa na unidade. */
+  roles: readonly LawRole[];
   profileCode?: string;
+  profileCodes?: readonly string[];
   profileName?: string;
   moduleEnabled: boolean;
   permissions: readonly LawPermission[];
@@ -106,19 +112,42 @@ export function hasLawPermission(snapshot: AuthorizationSnapshot, permission: La
   return snapshot.moduleEnabled && snapshot.permissions.includes(permission);
 }
 
-export function resolveLawAuthorization(input: {
-  role: LawRole | null;
-  entitlementActive: boolean;
+/** Precedência para o papel de leitura: quem lê toda a unidade vence, depois os demais. */
+export const ROLE_PRECEDENCE: readonly LawRole[] = ['judge', 'lead', 'server', 'administrator'];
+
+export function primaryRole(roles: readonly LawRole[]): LawRole {
+  return ROLE_PRECEDENCE.find((role) => roles.includes(role)) ?? roles[0]!;
+}
+
+export type ResolvedProfile = {
+  profileCode: string;
+  role: LawRole;
   roleOverrides?: readonly { permission: LawPermission; effect: 'grant' | 'deny' }[];
+};
+
+export function resolveLawAuthorization(input: {
+  profiles?: readonly ResolvedProfile[];
+  /** Forma de um único perfil, mantida para quem lê apenas um papel. */
+  role?: LawRole | null;
+  roleOverrides?: readonly { permission: LawPermission; effect: 'grant' | 'deny' }[];
+  entitlementActive: boolean;
   overrides: readonly { permission: LawPermission; effect: 'grant' | 'deny' }[];
   policies: Readonly<Record<string, boolean>>;
   substitute: boolean;
 }): AuthorizationSnapshot | null {
-  if (!input.role) return null;
-  const permissions = new Set<LawPermission>(rolePermissions[input.role]);
-  for (const override of input.roleOverrides ?? []) {
-    if (override.effect === 'grant') permissions.add(override.permission);
-    else permissions.delete(override.permission);
+  const profiles: readonly ResolvedProfile[] = input.profiles
+    ?? (input.role ? [{ profileCode: input.role, role: input.role, roleOverrides: input.roleOverrides }] : []);
+  if (!profiles.length) return null;
+  const roles = [...new Set(profiles.map((profile) => profile.role))];
+  // Permissões efetivas são a união dos perfis; cada perfil aplica os próprios ajustes antes da união.
+  const permissions = new Set<LawPermission>();
+  for (const profile of profiles) {
+    const own = new Set<LawPermission>(rolePermissions[profile.role]);
+    for (const override of profile.roleOverrides ?? []) {
+      if (override.effect === 'grant') own.add(override.permission);
+      else own.delete(override.permission);
+    }
+    for (const permission of own) permissions.add(permission);
   }
   for (const override of input.overrides) {
     if (override.effect === 'grant') permissions.add(override.permission);
@@ -129,14 +158,20 @@ export function resolveLawAuthorization(input: {
       if (!input.overrides.some((override) => override.permission === permission && override.effect === 'deny')) permissions.add(permission);
     }
   }
-  // High-impact capabilities stay bound to their intended profiles even when a
-  // unit administrator edits a profile or a per-user override exists.
-  if (!['judge', 'lead'].includes(input.role)) permissions.delete('process.inclusions.manage');
-  if (input.role !== 'administrator') permissions.delete('profiles.manage');
-  if (input.role !== 'administrator') permissions.delete('unit.policies.manage');
-  if (input.role === 'administrator') permissions.add('profiles.manage');
+  // Capacidades de alto impacto ficam presas aos perfis que as devem ter, mesmo com ajustes na união.
+  if (!roles.some((role) => ['judge', 'lead'].includes(role))) permissions.delete('process.inclusions.manage');
+  if (!roles.includes('administrator')) {
+    permissions.delete('profiles.manage');
+    permissions.delete('unit.policies.manage');
+  } else {
+    permissions.add('profiles.manage');
+  }
+  const role = primaryRole(roles);
   return {
-    role: input.role,
+    role,
+    roles,
+    profileCode: profiles.find((profile) => profile.role === role)?.profileCode ?? profiles[0]!.profileCode,
+    profileCodes: profiles.map((profile) => profile.profileCode),
     moduleEnabled: input.entitlementActive,
     permissions: [...permissions],
     policies: input.policies,
@@ -198,7 +233,8 @@ export class AuthorizationService {
     [session.tenant.organizationId, session.tenant.unitId]);
     if (!units.length) return null;
     return {
-      role: 'administrator', profileCode: 'platform_support', profileName: 'Suporte da plataforma',
+      role: 'administrator', roles: ['administrator'], profileCode: 'platform_support', profileCodes: ['platform_support'],
+      profileName: 'Suporte da plataforma',
       moduleEnabled: true, permissions: ['work.read', 'work.catalog.manage'], policies: {}, substitute: false,
     };
   }
@@ -221,16 +257,37 @@ export class AuthorizationService {
       WHERE r.issuer = ? AND r.subject = ? AND r.organization_id = ? AND r.unit_id = ? AND r.status = 'active'
       LIMIT 1
     `, [LAW_MODULE, ...scope]);
-    const role = roles[0];
-    if (!role || !LAW_ROLES.includes(role.role)) return null;
-    if (role.profileStatus === 'inactive' || (role.profileBaseRole && role.profileBaseRole !== role.role)) return null;
-
-    const profileCode = role.profileCode ?? role.role;
+    const membership = roles[0];
+    if (!membership || !LAW_ROLES.includes(membership.role)) return null;
+    const [profileRows] = await database.execute<Array<RowDataPacket & { profileKey: string; roleCode: LawRole }>>(`
+      SELECT profile_key AS profileKey, role_code AS roleCode FROM law_user_unit_role_profiles
+      WHERE issuer = ? AND subject = ? AND organization_id = ? AND unit_id = ?`, [...scope]);
+    // Linhas antigas sem perfis filhos valem pelo perfil principal da lotação.
+    const declared = profileRows.length
+      ? profileRows.map((row) => ({ profileCode: row.profileKey, role: row.roleCode }))
+      : [{ profileCode: membership.profileCode ?? membership.role, role: membership.role }];
+    const profileCodes = declared.map((profile) => profile.profileCode);
+    const profileMeta = new Map<string, { baseRole: LawRole | null; status: string | null; profileName: string | null }>();
+    if (profileCodes.length) {
+      const placeholders = profileCodes.map(() => '?').join(', ');
+      const [meta] = await database.execute<Array<RowDataPacket & { profileCode: string; baseRole: LawRole; status: string; displayName: string }>>(`
+        SELECT profile_code AS profileCode, base_role AS baseRole, status, display_name AS displayName FROM law_unit_role_profiles
+        WHERE organization_id = ? AND unit_id = ? AND profile_code IN (${placeholders})`,
+      [session.tenant.organizationId, session.tenant.unitId, ...profileCodes]);
+      for (const row of meta) profileMeta.set(row.profileCode, { baseRole: row.baseRole, status: row.status, profileName: row.displayName });
+    }
+    const usable = declared.filter((profile) => {
+      const meta = profileMeta.get(profile.profileCode);
+      if (!meta) return LAW_ROLES.includes(profile.profileCode as LawRole) && profile.profileCode === profile.role;
+      return meta.status === 'active' && meta.baseRole === profile.role;
+    });
+    if (!usable.length) return null;
     const [[overrides], [roleOverrides], [policyRows], [substitutes]] = await Promise.all([
       database.execute<OverrideRow[]>(`SELECT permission_code AS permission, effect FROM law_user_permission_overrides
         WHERE issuer = ? AND subject = ? AND organization_id = ? AND unit_id = ?`, [...scope]),
-      database.execute<RoleProfileOverrideRow[]>(`SELECT permission_code AS permission, effect FROM law_unit_role_profile_permission_overrides
-        WHERE organization_id = ? AND unit_id = ? AND profile_code = ?`, [session.tenant.organizationId, session.tenant.unitId, profileCode]),
+      database.execute<Array<RoleProfileOverrideRow & { profileCode: string }>>(`SELECT profile_code AS profileCode, permission_code AS permission, effect
+        FROM law_unit_role_profile_permission_overrides WHERE organization_id = ? AND unit_id = ?`,
+      [session.tenant.organizationId, session.tenant.unitId]),
       database.execute<PolicyRow[]>(`SELECT policy_code AS policyCode, enabled FROM law_unit_policies
         WHERE organization_id = ? AND unit_id = ?`, [session.tenant.organizationId, session.tenant.unitId]),
       database.execute<RowDataPacket[]>(`SELECT 1 FROM law_unit_substitutes WHERE organization_id = ? AND unit_id = ?
@@ -246,9 +303,13 @@ export class AuthorizationService {
       ...Object.fromEntries(policyRows.map((row) => [row.policyCode, Boolean(row.enabled)])),
     };
     const snapshot = resolveLawAuthorization({
-      role: role.role,
-      entitlementActive: Boolean(role.moduleEnabled),
-      roleOverrides: roleOverrides.filter((item) => LAW_PERMISSIONS.includes(item.permission)),
+      profiles: usable.map((profile) => ({
+        profileCode: profile.profileCode,
+        role: profile.role,
+        roleOverrides: roleOverrides
+          .filter((item) => item.profileCode === profile.profileCode && LAW_PERMISSIONS.includes(item.permission)),
+      })),
+      entitlementActive: Boolean(membership.moduleEnabled),
       overrides: validOverrides,
       policies,
       substitute: substitutes.length > 0,
@@ -256,8 +317,7 @@ export class AuthorizationService {
     if (!snapshot) return null;
     return {
       ...snapshot,
-      profileCode,
-      ...(role.profileName ? { profileName: role.profileName } : {}),
+      profileName: profileMeta.get(snapshot.profileCode ?? '')?.profileName ?? undefined,
     };
   }
 
@@ -286,8 +346,8 @@ export class AuthorizationService {
       const row = profilesByCode.get(profileCode);
       const baseRole = row?.baseRole ?? (LAW_ROLES.includes(profileCode as LawRole) ? profileCode as LawRole : 'server');
       const snapshot = resolveLawAuthorization({
-        role: baseRole, entitlementActive: true, roleOverrides: overridesByCode.get(profileCode) ?? [],
-        overrides: [], policies: {}, substitute: false,
+        profiles: [{ profileCode, role: baseRole, roleOverrides: overridesByCode.get(profileCode) ?? [] }],
+        entitlementActive: true, overrides: [], policies: {}, substitute: false,
       })!;
       return {
         profileCode,
@@ -316,8 +376,26 @@ export class AuthorizationService {
       WHERE a.organization_id = ? AND a.unit_id = ? AND a.status = 'active'
       ORDER BY a.display_name IS NULL, a.display_name, a.subject`,
     [session.tenant.organizationId, session.tenant.unitId]);
+    const [profileRows] = await this.pool.execute<Array<RowDataPacket & { subject: string; profileCode: string; role: LawRole; profileName: string | null }>>(`
+      SELECT p.subject, p.profile_key AS profileCode, p.role_code AS role, lp.display_name AS profileName
+      FROM law_user_unit_role_profiles AS p
+      JOIN law_user_unit_assignments AS a ON a.issuer = p.issuer AND a.subject = p.subject
+        AND a.organization_id = p.organization_id AND a.unit_id = p.unit_id AND a.status = 'active'
+      LEFT JOIN law_unit_role_profiles AS lp ON lp.organization_id = p.organization_id AND lp.unit_id = p.unit_id
+        AND lp.profile_code = p.profile_key
+      WHERE p.organization_id = ? AND p.unit_id = ?
+      ORDER BY p.subject, p.profile_key`, [session.tenant.organizationId, session.tenant.unitId]);
+    const profilesBySubject = new Map<string, Array<{ profileCode: string; profileName: string; role: LawRole }>>();
+    for (const row of profileRows) {
+      const list = profilesBySubject.get(row.subject) ?? [];
+      list.push({ profileCode: row.profileCode, role: row.role,
+        profileName: row.profileName ?? roleDisplayNames[row.role] });
+      profilesBySubject.set(row.subject, list);
+    }
     return rows.filter((row) => LAW_ROLES.includes(row.role)).map((row) => ({
       subject: row.subject,
+      profiles: profilesBySubject.get(row.subject) ?? [{ profileCode: row.profileCode ?? row.role, role: row.role,
+        profileName: row.profileName ?? roleDisplayNames[row.role] }],
       userIdentifier: row.cpfLastFour ? `CPF •••• ${row.cpfLastFour}` : 'CPF não vinculado',
       cpfLinked: row.cpfLastFour !== null && row.cpfLastFour !== '',
       displayName: row.displayName,
@@ -450,36 +528,62 @@ export class AuthorizationService {
       });
   }
 
+  /** Mantém o comportamento anterior: o perfil informado passa a ser o único da pessoa. */
   async assignMemberProfile(session: LawSession, subject: string, profileCode: string): Promise<void> {
+    await this.setMemberProfiles(session, subject, [profileCode]);
+  }
+
+  /** Substitui o conjunto de perfis da pessoa na unidade. Permissões efetivas são a união deles. */
+  async setMemberProfiles(session: LawSession, subject: string, profileCodes: readonly string[]): Promise<void> {
     await this.requireProfileManager(session);
-    const baseRole = LAW_ROLES.includes(profileCode as LawRole) ? profileCode as LawRole : null;
-    const change: Record<string, unknown> = { profileCode };
+    const codes = [...new Set(profileCodes)];
+    if (!codes.length || codes.length !== profileCodes.length || codes.length > 8) throw new InvalidRoleProfileError();
+    const change: Record<string, unknown> = { profileCodes: codes };
     await this.withAudit(session, 'authorization.member.profile.changed', 'law_user_unit_role', subject,
       change, async (connection) => {
         await this.requireProfileManagerLocked(session, connection);
-        const [profiles] = await connection.execute<Array<RowDataPacket & { baseRole: LawRole }>>(
-          `SELECT base_role AS baseRole FROM law_unit_role_profiles WHERE organization_id = ? AND unit_id = ?
-           AND profile_code = ? AND status = 'active' LIMIT 1 FOR UPDATE`, [session.tenant.organizationId, session.tenant.unitId, profileCode]);
-        const targetRole = profiles[0]?.baseRole ?? baseRole;
-        if (!targetRole) throw new RoleProfileNotFoundError();
-        const normalizedProfileCode = profileCode === targetRole ? null : profileCode;
-        change.baseRole = targetRole;
+        const resolved = new Map<string, LawRole>();
+        for (const profileCode of codes) {
+          const [profiles] = await connection.execute<Array<RowDataPacket & { baseRole: LawRole }>>(
+            `SELECT base_role AS baseRole FROM law_unit_role_profiles WHERE organization_id = ? AND unit_id = ?
+             AND profile_code = ? AND status = 'active' LIMIT 1 FOR UPDATE`, [session.tenant.organizationId, session.tenant.unitId, profileCode]);
+          const baseRole = profiles[0]?.baseRole ?? (LAW_ROLES.includes(profileCode as LawRole) ? profileCode as LawRole : null);
+          if (!baseRole) throw new RoleProfileNotFoundError();
+          resolved.set(profileCode, baseRole);
+        }
         const [members] = await connection.execute<Array<RowDataPacket & { roleCode: LawRole; status: string; profileCode: string | null }>>(
           `SELECT role_code AS roleCode, status, profile_code AS profileCode FROM law_user_unit_roles WHERE issuer = ? AND subject = ?
            AND organization_id = ? AND unit_id = ? LIMIT 1 FOR UPDATE`,
           [session.issuer, subject, session.tenant.organizationId, session.tenant.unitId]);
         if (!members.length) throw new UnitMemberNotFoundError();
-        if (members[0]!.status === 'active' && members[0]!.roleCode === 'administrator' && targetRole !== 'administrator') {
-          const [admins] = await connection.execute<RowDataPacket[]>(`SELECT subject FROM law_user_unit_roles
-            WHERE organization_id = ? AND unit_id = ? AND role_code = 'administrator' AND status = 'active'
-              AND subject <> ? LIMIT 1 FOR UPDATE`, [session.tenant.organizationId, session.tenant.unitId, subject]);
+        const [current] = await connection.execute<Array<RowDataPacket & { profileKey: string; roleCode: LawRole }>>(
+          `SELECT profile_key AS profileKey, role_code AS roleCode FROM law_user_unit_role_profiles
+           WHERE issuer = ? AND subject = ? AND organization_id = ? AND unit_id = ?`,
+          [session.issuer, subject, session.tenant.organizationId, session.tenant.unitId]);
+        const targetRoles = [...resolved.values()];
+        const currentlyAdmin = members[0]!.status === 'active' && current.some((row) => row.roleCode === 'administrator');
+        if (currentlyAdmin && !targetRoles.includes('administrator')) {
+          const [admins] = await connection.execute<RowDataPacket[]>(`SELECT r.subject FROM law_user_unit_roles AS r
+            WHERE r.organization_id = ? AND r.unit_id = ? AND r.status = 'active' AND r.subject <> ? AND EXISTS (
+              SELECT 1 FROM law_user_unit_role_profiles AS p WHERE p.issuer = r.issuer AND p.subject = r.subject
+                AND p.organization_id = r.organization_id AND p.unit_id = r.unit_id AND p.role_code = 'administrator')
+            LIMIT 1 FOR UPDATE`, [session.tenant.organizationId, session.tenant.unitId, subject]);
           if (!admins.length) throw new LastAdministratorError();
         }
-        change.previousBaseRole = members[0]!.roleCode;
-        change.previousProfileCode = members[0]!.profileCode ?? members[0]!.roleCode;
+        const principal = primaryRole(targetRoles);
+        const principalCode = [...resolved.entries()].find(([, role]) => role === principal)![0];
+        change.previousProfileCodes = current.map((row) => row.profileKey);
+        change.baseRole = principal;
+        await connection.execute(`DELETE FROM law_user_unit_role_profiles WHERE issuer = ? AND subject = ?
+          AND organization_id = ? AND unit_id = ?`, [session.issuer, subject, session.tenant.organizationId, session.tenant.unitId]);
+        for (const [profileCode, role] of resolved) {
+          await connection.execute(`INSERT INTO law_user_unit_role_profiles
+            (issuer, subject, organization_id, unit_id, profile_key, role_code) VALUES (?, ?, ?, ?, ?, ?)`,
+          [session.issuer, subject, session.tenant.organizationId, session.tenant.unitId, profileCode, role]);
+        }
         await connection.execute(`UPDATE law_user_unit_roles SET role_code = ?, profile_code = ?
-          WHERE issuer = ? AND subject = ? AND organization_id = ? AND unit_id = ?`, [targetRole, normalizedProfileCode,
-          session.issuer, subject, session.tenant.organizationId, session.tenant.unitId]);
+          WHERE issuer = ? AND subject = ? AND organization_id = ? AND unit_id = ?`, [principal,
+          principalCode === principal ? null : principalCode, session.issuer, subject, session.tenant.organizationId, session.tenant.unitId]);
       });
   }
 
@@ -489,15 +593,20 @@ export class AuthorizationService {
     await this.withAudit(session, status === 'active' ? 'authorization.member.activated' : 'authorization.member.suspended',
       'law_user_unit_role', subject, change, async (connection) => {
         await this.requireProfileManagerLocked(session, connection);
-        const [members] = await connection.execute<Array<RowDataPacket & { roleCode: LawRole; status: string }>>(
-          `SELECT role_code AS roleCode, status FROM law_user_unit_roles WHERE issuer = ? AND subject = ?
-           AND organization_id = ? AND unit_id = ? LIMIT 1 FOR UPDATE`,
+        const [members] = await connection.execute<Array<RowDataPacket & { roleCode: LawRole; status: string; isAdmin: number }>>(
+          `SELECT r.role_code AS roleCode, r.status, EXISTS (SELECT 1 FROM law_user_unit_role_profiles AS p
+            WHERE p.issuer = r.issuer AND p.subject = r.subject AND p.organization_id = r.organization_id
+              AND p.unit_id = r.unit_id AND p.role_code = 'administrator') AS isAdmin
+           FROM law_user_unit_roles AS r WHERE r.issuer = ? AND r.subject = ?
+           AND r.organization_id = ? AND r.unit_id = ? LIMIT 1 FOR UPDATE`,
           [session.issuer, subject, session.tenant.organizationId, session.tenant.unitId]);
         if (!members.length) throw new UnitMemberNotFoundError();
-        if (status === 'suspended' && members[0]!.roleCode === 'administrator' && members[0]!.status === 'active') {
-          const [admins] = await connection.execute<RowDataPacket[]>(`SELECT subject FROM law_user_unit_roles
-            WHERE organization_id = ? AND unit_id = ? AND role_code = 'administrator' AND status = 'active'
-              AND subject <> ? LIMIT 1 FOR UPDATE`, [session.tenant.organizationId, session.tenant.unitId, subject]);
+        if (status === 'suspended' && members[0]!.isAdmin && members[0]!.status === 'active') {
+          const [admins] = await connection.execute<RowDataPacket[]>(`SELECT r.subject FROM law_user_unit_roles AS r
+            WHERE r.organization_id = ? AND r.unit_id = ? AND r.status = 'active' AND r.subject <> ? AND EXISTS (
+              SELECT 1 FROM law_user_unit_role_profiles AS p WHERE p.issuer = r.issuer AND p.subject = r.subject
+                AND p.organization_id = r.organization_id AND p.unit_id = r.unit_id AND p.role_code = 'administrator')
+            LIMIT 1 FOR UPDATE`, [session.tenant.organizationId, session.tenant.unitId, subject]);
           if (!admins.length) throw new LastAdministratorError();
         }
         change.previousStatus = members[0]!.status;
@@ -525,7 +634,7 @@ export class AuthorizationService {
 
   private async requireProfileManager(session: LawSession, database: Pool | PoolConnection = this.pool): Promise<AuthorizationSnapshot> {
     const snapshot = await this.resolve(session, database);
-    if (!snapshot || snapshot.role !== 'administrator' || !hasLawPermission(snapshot, 'profiles.manage')) {
+    if (!snapshot || !snapshot.roles.includes('administrator') || !hasLawPermission(snapshot, 'profiles.manage')) {
       throw new AuthorizationDeniedError();
     }
     return snapshot;
@@ -572,7 +681,7 @@ export class AuthorizationService {
 
   async grantProcessInclusion(session: LawSession, processId: string, includedSubject: string, validUntil: string | null): Promise<void> {
     const snapshot = await this.resolve(session);
-    if (!snapshot || !hasLawPermission(snapshot, 'process.inclusions.manage') || !['judge', 'lead'].includes(snapshot.role)) {
+    if (!snapshot || !hasLawPermission(snapshot, 'process.inclusions.manage') || !snapshot.roles.some((role) => ['judge', 'lead'].includes(role))) {
       throw new AuthorizationDeniedError();
     }
     if (validUntil !== null && (!Number.isFinite(Date.parse(validUntil)) || Date.parse(validUntil) <= Date.now())) {
@@ -582,8 +691,8 @@ export class AuthorizationService {
       WHERE issuer = ? AND subject = ? AND organization_id = ? AND unit_id = ? AND status = 'active' LIMIT 1`,
     [session.issuer, includedSubject, session.tenant.organizationId, session.tenant.unitId]);
     if (targets.length !== 1) throw new InvalidAssignmentError();
-    const [administrators] = await this.pool.execute<RowDataPacket[]>(`SELECT 1 FROM law_user_unit_roles
-      WHERE issuer = ? AND subject = ? AND organization_id = ? AND unit_id = ? AND role_code = 'administrator' AND status = 'active' LIMIT 1`,
+    const [administrators] = await this.pool.execute<RowDataPacket[]>(`SELECT 1 FROM law_user_unit_roles AS r
+      WHERE r.issuer = ? AND r.subject = ? AND r.organization_id = ? AND r.unit_id = ? AND r.status = 'active' AND EXISTS (SELECT 1 FROM law_user_unit_role_profiles AS p WHERE p.issuer = r.issuer AND p.subject = r.subject AND p.organization_id = r.organization_id AND p.unit_id = r.unit_id AND p.role_code = 'administrator') LIMIT 1`,
     [session.issuer, includedSubject, session.tenant.organizationId, session.tenant.unitId]);
     if (administrators.length && !validUntil) throw new InvalidAssignmentError();
     const granted: Record<string, unknown> = { includedIssuer: session.issuer, includedSubject, validUntil };
@@ -621,7 +730,7 @@ export class AuthorizationService {
     includedSubject: string; validFrom: string; validUntil: string | null; grantedBySubject: string; revokedAt: string | null;
   }>> {
     const snapshot = await this.resolve(session);
-    if (!snapshot || !hasLawPermission(snapshot, 'process.inclusions.manage') || !['judge', 'lead'].includes(snapshot.role)) {
+    if (!snapshot || !hasLawPermission(snapshot, 'process.inclusions.manage') || !snapshot.roles.some((role) => ['judge', 'lead'].includes(role))) {
       throw new AuthorizationDeniedError();
     }
     const [processes] = await this.pool.execute<RowDataPacket[]>(`SELECT 1 FROM law_processes
@@ -639,7 +748,7 @@ export class AuthorizationService {
 
   async revokeProcessInclusion(session: LawSession, processId: string, includedSubject: string): Promise<void> {
     const snapshot = await this.resolve(session);
-    if (!snapshot || !hasLawPermission(snapshot, 'process.inclusions.manage') || !['judge', 'lead'].includes(snapshot.role)) {
+    if (!snapshot || !hasLawPermission(snapshot, 'process.inclusions.manage') || !snapshot.roles.some((role) => ['judge', 'lead'].includes(role))) {
       throw new AuthorizationDeniedError();
     }
     const revoked: Record<string, unknown> = { includedIssuer: session.issuer, includedSubject };
@@ -660,16 +769,21 @@ export class AuthorizationService {
   async assignSubstitute(session: LawSession, leadSubject: string, substituteSubject: string, validFrom: string, validUntil: string | null): Promise<void> {
     const snapshot = await this.resolve(session);
     if (!snapshot || !hasLawPermission(snapshot, 'substitutes.manage')) throw new AuthorizationDeniedError();
-    if (snapshot.role !== 'administrator' && leadSubject !== session.subject) throw new AuthorizationDeniedError();
+    if (!snapshot.roles.includes('administrator') && leadSubject !== session.subject) throw new AuthorizationDeniedError();
     if (!snapshot.policies.substitute_assignment_enabled) throw new UnitPolicyDeniedError();
     if (leadSubject === substituteSubject) throw new InvalidAssignmentError();
-    const [members] = await this.pool.execute<RowDataPacket[]>(`
-      SELECT subject, role_code FROM law_user_unit_roles
-      WHERE issuer = ? AND subject IN (?, ?) AND organization_id = ? AND unit_id = ? AND status = 'active'
+    const [members] = await this.pool.execute<Array<RowDataPacket & { subject: string; isLead: number; isServer: number }>>(`
+      SELECT r.subject,
+        EXISTS (SELECT 1 FROM law_user_unit_role_profiles AS p WHERE p.issuer = r.issuer AND p.subject = r.subject
+          AND p.organization_id = r.organization_id AND p.unit_id = r.unit_id AND p.role_code = 'lead') AS isLead,
+        EXISTS (SELECT 1 FROM law_user_unit_role_profiles AS p WHERE p.issuer = r.issuer AND p.subject = r.subject
+          AND p.organization_id = r.organization_id AND p.unit_id = r.unit_id AND p.role_code = 'server') AS isServer
+      FROM law_user_unit_roles AS r
+      WHERE r.issuer = ? AND r.subject IN (?, ?) AND r.organization_id = ? AND r.unit_id = ? AND r.status = 'active'
     `, [session.issuer, leadSubject, substituteSubject, session.tenant.organizationId, session.tenant.unitId]);
     const lead = members.find((member) => member.subject === leadSubject);
     const substitute = members.find((member) => member.subject === substituteSubject);
-    if (!lead || lead.role_code !== 'lead' || !substitute || substitute.role_code !== 'server') throw new InvalidAssignmentError();
+    if (!lead || !lead.isLead || !substitute || !substitute.isServer) throw new InvalidAssignmentError();
     const assigned: Record<string, unknown> = { substituteSubject, validFrom, validUntil };
     await this.withAudit(session, 'authorization.substitute.assigned', 'unit_substitute', leadSubject, assigned, async (connection) => {
       const [current] = await connection.execute<Array<RowDataPacket & {
@@ -860,6 +974,27 @@ export function registerAuthorization(app: FastifyInstance, pool: Pool, cpfIdent
       if (error instanceof AuthorizationDeniedError) return reply.code(403).send({ error: 'permission_denied' });
       if (error instanceof RoleProfileNotFoundError) return reply.code(404).send({ error: 'profile_not_found' });
       if (error instanceof InvalidRoleProfileError) return reply.code(422).send({ error: 'invalid_profile' });
+      throw error;
+    }
+  });
+
+  app.put<{ Params: { subject: string }; Body: { profileCodes: string[] } }>('/authorization/members/:subject/profiles', {
+    schema: { params: { type: 'object', additionalProperties: false, required: ['subject'], properties: {
+      subject: { type: 'string', minLength: 1, maxLength: 255 },
+    } }, body: { type: 'object', additionalProperties: false, required: ['profileCodes'], properties: {
+      profileCodes: { type: 'array', minItems: 1, maxItems: 8, uniqueItems: true,
+        items: { type: 'string', minLength: 1, maxLength: 64, pattern: '^[a-z0-9-]+$' } },
+    } } },
+  }, async (request, reply) => {
+    try {
+      await service.setMemberProfiles((request as FastifyRequest & { lawSession: LawSession }).lawSession,
+        request.params.subject, request.body.profileCodes);
+      return reply.header('Cache-Control', 'no-store').code(204).send();
+    } catch (error) {
+      if (error instanceof AuthorizationDeniedError) return reply.code(403).send({ error: 'permission_denied' });
+      if (error instanceof RoleProfileNotFoundError || error instanceof UnitMemberNotFoundError) return reply.code(404).send({ error: 'profile_or_member_not_found' });
+      if (error instanceof LastAdministratorError) return reply.code(409).send({ error: 'last_administrator' });
+      if (error instanceof InvalidRoleProfileError) return reply.code(422).send({ error: 'invalid_profiles' });
       throw error;
     }
   });
