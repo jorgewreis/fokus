@@ -1025,10 +1025,12 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     const judge = sessionFor('judge-synthetic');
     await pool.execute(`INSERT INTO law_user_unit_assignments (issuer, subject, organization_id, unit_id, status)
       VALUES (?, ?, 'synthetic-org', 'synthetic-unit', 'active') ON DUPLICATE KEY UPDATE status = 'active'`, [issuer, judge.subject]);
-    const judgeStatus = (status: string) => pool.execute(`INSERT INTO law_user_unit_roles
-      (issuer, subject, organization_id, unit_id, role_code, status) VALUES (?, ?, 'synthetic-org', 'synthetic-unit', 'judge', ?)
-      ON DUPLICATE KEY UPDATE role_code = 'judge', status = VALUES(status)`, [issuer, judge.subject, status]);
-    await mirrorProfile(pool, issuer, judge.subject, 'synthetic-org', 'synthetic-unit', 'judge');
+    const judgeStatus = async (status: string) => {
+      await pool.execute(`INSERT INTO law_user_unit_roles
+        (issuer, subject, organization_id, unit_id, role_code, status) VALUES (?, ?, 'synthetic-org', 'synthetic-unit', 'judge', ?)
+        ON DUPLICATE KEY UPDATE role_code = 'judge', status = VALUES(status)`, [issuer, judge.subject, status]);
+      await mirrorProfile(pool, issuer, judge.subject, 'synthetic-org', 'synthetic-unit', 'judge');
+    };
     await judgeStatus('suspended');
     const lead = sessionFor('lead-synthetic');
     const server = sessionFor('server-synthetic');
