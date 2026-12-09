@@ -58,6 +58,7 @@ const failures: Record<string, readonly [keyof Errors, string]> = {
   template_changed: ['templateId', 'O modelo ganhou uma nova versão. Feche o painel e abra novamente.'],
   invalid_expedition: ['form', 'A API recusou os dados informados. Revise os campos.'],
   permission_denied: ['form', 'Seu perfil não permite criar a expedição desta forma.'],
+  expedition_catalog_conflict: ['form', 'O catálogo de tipos e fluxos desta unidade está inconsistente e a criação foi recusada. Nada foi gravado; informe o suporte com o código ao final.'],
 };
 
 /** Diz a causa quando a API recusa por um motivo que a tela não conhece, em vez de só pedir que tente de novo. */
@@ -242,7 +243,10 @@ export function NewExpeditionPanel({ spaceId, canReadProcess, onCreated, onClose
       onCreated();
       onClose();
     } catch (error) {
-      const [field, text] = (error instanceof LawApiError ? failures[error.code] : undefined) ?? ['form', unexpectedFailure(error)] as const;
+      const known = error instanceof LawApiError ? failures[error.code] : undefined;
+      const [field, text] = known
+        ? [known[0], error instanceof LawApiError && error.detail ? `${known[1]} (${error.detail})` : known[1]] as const
+        : ['form', unexpectedFailure(error)] as const;
       setReviewing(false);
       setErrors({ [field]: text });
       focusErrors();

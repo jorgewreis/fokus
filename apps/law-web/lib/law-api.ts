@@ -63,7 +63,7 @@ export const roleNames: Record<LawAuthorizationView['role'], string> = {
 export const lawApiBaseUrl = process.env.NEXT_PUBLIC_LAW_API_BASE_URL ?? '';
 
 export class LawApiError extends Error {
-  constructor(readonly status: number, readonly code: string) {
+  constructor(readonly status: number, readonly code: string, readonly detail?: string) {
     super(`Law API respondeu ${status} (${code}).`);
     this.name = 'LawApiError';
   }
@@ -110,8 +110,8 @@ async function call(path: string, init: RequestInit): Promise<Response> {
     throw new LawApiError(0, 'api_unreachable');
   }
   if (response.ok) return response;
-  const body = await response.json().catch(() => null) as { error?: unknown } | null;
-  throw new LawApiError(response.status, typeof body?.error === 'string' ? body.error : 'request_failed');
+  const body = await response.json().catch(() => null) as { error?: unknown; reason?: unknown } | null;
+  throw new LawApiError(response.status, typeof body?.error === 'string' ? body.error : 'request_failed', typeof body?.reason === 'string' ? body.reason : undefined);
 }
 
 /** A 401 on any call means the session ended: go back to the login. */
