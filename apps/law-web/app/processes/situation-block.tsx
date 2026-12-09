@@ -12,7 +12,12 @@ import { plainDate, sourceNames } from './labels';
  */
 export function SituationBlock({ item, canCreate, onSaved }: { item: LawProcessListItem; canCreate: boolean; onSaved: () => void }) {
   const saved = item.situation?.origin === 'manual' ? item.situation.text : '';
-  const [text, setText] = useState(saved);
+  // DataJud já vem no enum da unidade (REI-668): pré-seleciona para adoção com um salvar.
+  const suggested = item.situation?.origin === 'datajud'
+    && (LAW_PROCESS_UNIT_SITUATIONS as readonly string[]).includes(item.situation.text)
+    ? item.situation.text
+    : '';
+  const [text, setText] = useState(saved || suggested);
   // Um valor gravado antes da lista fechada continua visível e pode ser trocado ou limpo.
   const legacy = saved !== '' && !(LAW_PROCESS_UNIT_SITUATIONS as readonly string[]).includes(saved) ? saved : null;
   const [error, setError] = useState<string | null>(null);
