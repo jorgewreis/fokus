@@ -20,9 +20,17 @@ describe('stages in the draft', () => {
   const stage = (name: string, maximumDays = '2') => ({ name, maximumDays, notify: 'both' as const });
   it('requires a name and a maximum time from 1 to 3650 days, with no repeated names', () => {
     expect(validateModelDraft({ ...valid(), stages: [stage(' ')] })).toMatch(/etapa 1/);
-    expect(validateModelDraft({ ...valid(), stages: [stage('Em minuta', '0')] })).toMatch(/tempo máximo/);
+    expect(validateModelDraft({ ...valid(), stages: [stage('Em minuta', '0')] })).toMatch(/prazo da etapa 1/);
+    expect(validateModelDraft({ ...valid(), stages: [stage('Em minuta', '')] })).toMatch(/prazo da etapa 1/);
+    expect(validateModelDraft({ ...valid(), stages: [stage('Em minuta', '91')] })).toMatch(/de 1 a 90 dias/);
     expect(validateModelDraft({ ...valid(), stages: [stage('Em minuta'), stage('em minuta')] })).toMatch(/duas etapas/);
     expect(validateModelDraft({ ...valid(), stages: [stage('Em minuta'), stage('Em revisão')] })).toBeNull();
+  });
+  it('requires the maximum execution time to cover the sum of the stage deadlines', () => {
+    expect(validateModelDraft({ ...valid(), maximumDays: '10', stages: [stage('Expedir', '8'), stage('Assinar', '2')] })).toBeNull();
+    expect(validateModelDraft({ ...valid(), maximumDays: '9', stages: [stage('Expedir', '8'), stage('Assinar', '2')] }))
+      .toMatch(/não pode ser menor que a soma dos prazos das etapas \(10 dias\)/);
+    expect(validateModelDraft({ ...valid(), maximumDays: '1', stages: [] })).toBeNull();
   });
   it('sends the stages in order', () => {
     expect(inputFromDraft({ ...valid(), stages: [stage('Em minuta', '3'), stage('Em revisão')] }).stages).toEqual([
