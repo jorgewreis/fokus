@@ -17,6 +17,13 @@ import {
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
 import { AllocationFields, type AllocationChoice } from './allocation-fields';
+import {
+  DEADLINE_DISCLAIMER,
+  deadlineCreationHint,
+  deadlineDetailModel,
+  deadlineExampleLine,
+  deadlineKindFromExpedition,
+} from './deadline-presentation-model';
 import { DetailHeader } from './detail-header';
 import { detailHeaderModel } from './detail-header-model';
 import { priorityLabels } from './format';
@@ -168,6 +175,11 @@ export function TaskDetailPanel({ spaceId, task, stages, members, canChange, can
   const canRequestSignature = editable && task.nextStages.some((stage) => stage.code === LAW_SIGNATURE_STAGE);
   const header = detailHeaderModel(opened, { editable, canRequestSignature });
   const progress = stageProgressModel(stages, task);
+  const deadline = deadlineDetailModel(deadlineKindFromExpedition(opened.expeditionId), {
+    dueAt: opened.dueAt,
+    dueStatus: opened.dueStatus,
+    daysUntilDue: opened.daysUntilDue,
+  });
 
   return (
     <Panel title="Detalhes da tarefa" saving={saving} onClose={onClose} onSubmit={save}>
@@ -184,9 +196,17 @@ export function TaskDetailPanel({ spaceId, task, stages, members, canChange, can
           onChange={(event) => setTitle(event.target.value)} />
       </label>
       {!title.trim() && <span className="panel-error">Informe o título.</span>}
-      <label>Prazo de cumprimento
-        <input type="date" value={day} disabled={!editable} onChange={(event) => setDay(event.target.value)} />
+      <label>{deadline.fieldLabel}
+        <input type="date" value={day} disabled={!editable} aria-describedby="task-deadline-help"
+          onChange={(event) => setDay(event.target.value)} />
       </label>
+      <div id="task-deadline-help" className="panel-deadline" role="status">
+        <p className="panel-note">{deadline.nature}</p>
+        <p className="panel-note">{deadline.origin}</p>
+        <p className="panel-note">{deadline.status}</p>
+        <p className="panel-note">{deadline.adjustmentNote}</p>
+        <p className="panel-note">{deadline.disclaimer}</p>
+      </div>
       {error && <p className="panel-error" role="alert">{error}</p>}
       <div className="panel-actions">
         <Button appearance="subtle" onClick={onClose} isDisabled={saving}>Fechar</Button>
@@ -239,16 +259,18 @@ function NewTaskOfExpedition({ path, adding, onAdded }: {
   const [saving, setSaving] = useState(false);
   const now = useNow();
   const forecast = forecastLabel(now, fields.days);
+  const days = parseDays(fields.days);
+  const example = days === null ? null : deadlineExampleLine(now, days);
 
   async function add() {
-    const days = parseDays(fields.days);
+    const parsedDays = parseDays(fields.days);
     const { mode, assignee } = fields.allocation;
-    if (!fields.title.trim() || days === null || (mode === 'manual' && !assignee)) {
+    if (!fields.title.trim() || parsedDays === null || (mode === 'manual' && !assignee)) {
       setProblem('Informe o título, o prazo em dias corridos e, se for o caso, a pessoa da alocação manual.');
       return;
     }
     const body: LawExpeditionTaskAddition = {
-      title: fields.title.trim(), dueInDays: days,
+      title: fields.title.trim(), dueInDays: parsedDays,
       ...(mode === 'manual' ? { assigneeSubject: assignee } : {}),
     };
     setSaving(true);
@@ -271,9 +293,15 @@ function NewTaskOfExpedition({ path, adding, onAdded }: {
         <input value={fields.title} maxLength={500} onChange={(event) => setFields({ ...fields, title: event.target.value })} />
       </label>
       <label>Prazo em dias corridos
-        <input value={fields.days} inputMode="numeric" maxLength={4} onChange={(event) => setFields({ ...fields, days: event.target.value })} />
+        <input value={fields.days} inputMode="numeric" maxLength={4} aria-describedby="added-task-deadline-help"
+          onChange={(event) => setFields({ ...fields, days: event.target.value })} />
       </label>
-      {forecast && <p className="panel-note" role="status">Conclusão prevista: {forecast}</p>}
+      <div id="added-task-deadline-help" className="panel-deadline" role="status">
+        <p className="panel-note">{deadlineCreationHint('expedition')}</p>
+        {forecast && <p className="panel-note">Conclusão prevista a partir da criação: {forecast}</p>}
+        {example && <p className="panel-note">{example}</p>}
+        <p className="panel-note">{DEADLINE_DISCLAIMER}</p>
+      </div>
       <AllocationFields name="added-task-allocation" legend="Alocação" value={fields.allocation} members={adding.members}
         onChange={(allocation) => setFields({ ...fields, allocation })} />
       {problem && <p className="panel-error" role="alert">{problem}</p>}

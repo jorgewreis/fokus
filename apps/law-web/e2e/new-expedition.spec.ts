@@ -31,7 +31,7 @@ test('creates an expedition from an active template after review, adjusting days
   await expect(panel.getByLabel('Modelo').locator('option')).toHaveText(['Escolher modelo…', 'Modelo sintético']);
   await expect(panel.getByLabel('Origem').locator('option')).toHaveText(origins);
   await expect(panel.getByLabel('Determinação').locator('option')).toHaveText(determinations);
-  await expect(panel.getByText(/Origem do prazo: a contagem começa na criação desta expedição/)).toBeVisible();
+  await expect(panel.getByText(/Prazo gerencial: dias corridos contados a partir da data inicial da expedição/)).toBeVisible();
   await expect(panel.getByText(/Alocação automática: regra da tarefa/)).toBeVisible();
   await expect(panel.locator('input[type="date"]')).toHaveCount(0);
   await expect(panel.getByLabel(/Alocação de|Direcionar/)).toHaveCount(0);
@@ -56,7 +56,7 @@ test('creates an expedition from an active template after review, adjusting days
   await expect(panel.locator('dt', { hasText: /^Origem$/ }).locator('xpath=following-sibling::dd[1]')).toHaveText('Audiência');
   await expect(panel.locator('dt', { hasText: /^Determinação$/ }).locator('xpath=following-sibling::dd[1]')).toHaveText('Expedir');
   await expect(panel.locator('dt', { hasText: /^Versão do modelo$/ }).locator('xpath=following-sibling::dd[1]')).toHaveText('2');
-  await expect(panel).toContainText('Criação desta expedição');
+  await expect(panel).toContainText('Data inicial da expedição conjunta');
   await expect(panel.getByRole('list', { name: 'Prévia das tarefas' })).toContainText('Automática (regra, senão sorteio)');
   await expect(panel.getByRole('list', { name: 'Prévia das tarefas' })).toContainText('30 dias');
   await expect(panel.getByRole('list', { name: 'Etapas de Expedir' })).toContainText('Registrar');

@@ -60,5 +60,5 @@ test('shows composed stages when creating an expedition from the linked template
   await panel.getByRole('button', { name: 'Revisar e criar' }).click();
   await expect(panel.getByRole('heading', { name: 'Conferir expedição' })).toBeFocused();
   await expect(panel.getByRole('list', { name: 'Etapas de Minutar' })).toContainText('Conferir');
-  await expect(panel).toContainText('Criação desta expedição');
+  await expect(panel).toContainText('Data inicial da expedição conjunta');
 });

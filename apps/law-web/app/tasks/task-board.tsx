@@ -5,6 +5,7 @@ import type { LawTaskCustomField, LawTaskListRow } from '@fokus/contracts';
 import { ConfidentialityBadge } from '@fokus/ui';
 import { useEffect, useRef, useState } from 'react';
 import { LawApiError, lawSend } from '../../lib/law-api';
+import { deadlineKindFromExpedition, deadlineListHint } from './deadline-presentation-model';
 import { dueLabel, personName, plural } from './format';
 import { signatureRefusals } from './signature-refusals';
 import { CompletionDialog } from './completion-dialog';
@@ -61,7 +62,13 @@ function Card({ row, canMove, busy, onMove, onOpen }: {
       </span>
       <span className="task-card__meta">
         <span className="task-muted">{row.assignee ? personName(row.assignee) : 'Sem responsável'}</span>
-        {' · '}<span className={`task-due task-due--${row.dueStatus}`}>{dueLabel(row)}</span>
+        {' · '}
+        <span
+          className={`task-due task-due--${row.dueStatus}`}
+          title={deadlineListHint(deadlineKindFromExpedition(row.expeditionId), row)}
+        >
+          {dueLabel(row)}
+        </span>
       </span>
       {row.assignmentPending && <span className="task-pending">Aguardando confirmação</span>}
     </li>

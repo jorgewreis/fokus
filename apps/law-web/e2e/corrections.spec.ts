@@ -27,7 +27,7 @@ test('edits only what changed in a task', async ({ page }) => {
   await page.getByRole('button', { name: 'Detalhes de Enviar intimação' }).click();
   const panel = page.getByRole('dialog');
   await expect(panel.getByRole('button', { name: 'Salvar alterações' })).toBeDisabled();
-  await panel.getByLabel('Prazo de cumprimento').fill('2026-12-20');
+  await panel.getByLabel('Prazo gerencial de cumprimento').fill('2026-12-20');
   await panel.getByRole('button', { name: 'Salvar alterações' }).click();
   await expect(panel).toBeHidden();
   expect(calls.find((call) => call.key === 'PATCH /workspaces/space/work-items/late'))

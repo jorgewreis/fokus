@@ -13,6 +13,7 @@ import {
 } from '@tanstack/react-table';
 import { ConfidentialityBadge, WorkStatusBadge } from '@fokus/ui';
 import { Fragment, useRef, useState } from 'react';
+import { deadlineKindFromExpedition, deadlineListHint } from './deadline-presentation-model';
 import { columnLabels, criterionLabel, dueLabel, groupKey, groupTitle, legalPriorityLabels, personName, plural } from './format';
 
 const features = tableFeatures({ columnOrderingFeature, columnVisibilityFeature, rowSelectionFeature });
@@ -52,7 +53,14 @@ const columns = helper.columns([
   }),
   helper.display({
     id: 'due',
-    cell: ({ row }) => <span className={`task-due task-due--${row.original.dueStatus}`}>{dueLabel(row.original)}</span>,
+    cell: ({ row }) => (
+      <span
+        className={`task-due task-due--${row.original.dueStatus}`}
+        title={deadlineListHint(deadlineKindFromExpedition(row.original.expeditionId), row.original)}
+      >
+        {dueLabel(row.original)}
+      </span>
+    ),
   }),
   helper.display({
     id: 'priorities',

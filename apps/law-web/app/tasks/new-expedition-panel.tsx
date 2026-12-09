@@ -17,6 +17,11 @@ import {
   useRichTemplateCatalog,
 } from '../templates/rich-template-catalog';
 import { allocationLabels } from './allocation-fields';
+import {
+  DEADLINE_DISCLAIMER,
+  deadlineCreationHint,
+  deadlineExampleLine,
+} from './deadline-presentation-model';
 import { useExpeditionOptionCatalog } from './expedition-option-catalog';
 import { personName, plural, priorityLabels } from './format';
 import './new-task-panel.css';
@@ -265,7 +270,7 @@ export function NewExpeditionPanel({ spaceId, members, canReadProcess, onCreated
           )}
 
           <p className="panel-note" role="status">
-            Origem do prazo: a contagem começa na criação desta expedição (decisão de 05/12/2026). Não há data inicial escolhida.
+            {deadlineCreationHint('expedition')}
           </p>
           <p className="panel-note" role="status">
             Alocação automática: regra da tarefa, se houver; senão sorteio. Quem executar a tarefa pode autoalocar-se.
@@ -275,7 +280,9 @@ export function NewExpeditionPanel({ spaceId, members, canReadProcess, onCreated
           {fields.lines.length > 0 && (
             <ol className="panel-tasks" aria-label="Tarefas do modelo">
               {fields.lines.map((line, index) => {
-                const forecast = taskDays(line.days) ? forecastLabel(now, line.days) : null;
+                const days = taskDays(line.days);
+                const forecast = days ? forecastLabel(now, line.days) : null;
+                const example = days === null ? null : deadlineExampleLine(now, days);
                 const richTask = richTasks.find((task) => task.title === line.title);
                 return (
                   <li key={index}>
@@ -296,6 +303,7 @@ export function NewExpeditionPanel({ spaceId, members, canReadProcess, onCreated
                       <span className="panel-note">Alocação: {allocationLabels.automatic}</span>
                     )}
                     <span className="panel-note">{forecast ? `Conclusão prevista a partir da criação: ${forecast}` : 'Sem previsão'}</span>
+                    {example && <span className="panel-note">{example}</span>}
                     {richTask && (
                       <ol className="panel-task-stages" aria-label={`Etapas de ${line.title}`}>
                         {richTask.stages.map((stage) => (
@@ -331,7 +339,7 @@ export function NewExpeditionPanel({ spaceId, members, canReadProcess, onCreated
               <dt>Modelo</dt><dd>{template.name}</dd>
               <dt>Versão do modelo</dt><dd>{template.currentVersion}</dd>
               <dt>Origem do prazo</dt>
-              <dd>Criação desta expedição · dias corridos a partir desse instante</dd>
+              <dd>Data inicial da expedição conjunta (criação deste conjunto) · dias corridos a partir desse instante</dd>
             </dl>
             <ol className="panel-tasks" aria-label="Prévia das tarefas">
               {fields.lines.map((line, index) => {
@@ -358,7 +366,7 @@ export function NewExpeditionPanel({ spaceId, members, canReadProcess, onCreated
               })}
             </ol>
             <p className="panel-note" role="status">
-              {plural(fields.lines.length, 'tarefa será criada', 'tarefas serão criadas')}. Este prazo é gerencial e não substitui prazo processual.
+              {plural(fields.lines.length, 'tarefa será criada', 'tarefas serão criadas')}. {DEADLINE_DISCLAIMER}
             </p>
           </section>
         )}

@@ -87,6 +87,8 @@
 .panel-error-summary { display: grid; gap: 4px; margin: 0; padding: 8px 10px; border: 1px solid color-mix(in srgb, var(--task-overdue) 45%, transparent); border-radius: 6px; background: color-mix(in srgb, var(--task-overdue) 10%, var(--law-surface)); }
 .panel-error-summary ul { margin: 0; padding-left: 18px; color: var(--task-overdue); font-size: 12px; }
 .panel-note { margin: 0; color: var(--law-ink-soft); font-size: 12px; }
+.panel-deadline { display: grid; gap: 4px; margin: 0; }
+.panel-deadline .panel-note { margin: 0; }
 .panel-detail-header { display: grid; gap: 4px; padding: 10px 12px; border: 1px solid var(--task-line); border-radius: 6px; background: var(--law-primary-pale); }
 .panel-detail-header__eyebrow { margin: 0; color: var(--law-ink-soft); font-size: 11px; letter-spacing: 0.02em; text-transform: uppercase; }
 .panel-detail-header__cnj { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0; color: var(--law-primary); font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.3; }
