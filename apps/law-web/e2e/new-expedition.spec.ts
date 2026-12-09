@@ -8,7 +8,7 @@ const version = (number: number, tasks: { title: string; dueInDays: number }[]) 
 const origins = ['Escolher origem…', 'Despacho', 'Decisão', 'Audiência', 'Petição', 'Ofício', 'Interno da unidade'];
 const determinations = ['Escolher determinação…', 'Intimar', 'Citar', 'Juntar documento', 'Expedir', 'Cumprir', 'Arquivar'];
 
-test('creates an expedition from an active template after review, adjusting days only for it', async ({ page }) => {
+test('creates an expedition from an active template after review, without adjusting anything the task model owns', async ({ page }) => {
   // The days count from the creation, so the clock is fixed at the moment the panel opens.
   await page.clock.setFixedTime(new Date('2026-12-10T15:00:00.000Z'));
   const calls = await mockApi(page, {
@@ -22,6 +22,10 @@ test('creates an expedition from an active template after review, adjusting days
       ] },
       { id: 'old', name: 'Modelo arquivado', status: 'archived', currentVersion: 1, versions: [version(1, [{ title: 'Nada', dueInDays: 1 }])] },
     ] },
+    'GET /workspaces/space/task-models': { status: 200, body: [{ id: 'm1', name: 'Minutar', status: 'active', currentVersion: 1, versions: [{
+      number: 1, publishedAt: '2026-12-01T12:00:00.000Z', points: 3, minimumPriority: 'medium', maximumDays: 10, overdueDaysPerLevel: 5,
+      rules: [{ position: 1, criterion: 'role', role: 'lead' }],
+    }] }] },
     'POST /workspaces/space/expeditions/from-template': { status: 201, body: { id: 'expedition' } },
   });
   await page.goto('/tasks');
@@ -47,16 +51,18 @@ test('creates an expedition from an active template after review, adjusting days
   await expect(panel.locator('#new-expedition-sendDate-error')).toHaveText('Use a data no formato dd/mm/aaaa.');
   await panel.getByLabel('Data de envio prevista').fill('10/12/2026');
   await panel.getByRole('button', { name: 'Avançar: diligências' }).click();
-  await expect(panel.getByText(/Prazo gerencial: dias corridos contados a partir da data inicial da expedição/)).toBeVisible();
-  await expect(panel.getByText(/Alocação automática: regra da tarefa/)).toBeVisible();
+  await expect(panel.getByText(/Prazo, pontuação, prioridade mínima e regra de alocação vêm do modelo de tarefa e não são alterados na criação/)).toBeVisible();
   await panel.getByLabel('Modelo').selectOption('template');
   await expect(panel.getByText(/Versão vigente do modelo: 2/)).toBeVisible();
-  const tasks = panel.getByRole('list', { name: 'Tarefas do modelo' }).locator(':scope > li');
+  const tasks = panel.getByRole('table', { name: 'Tarefas do modelo' }).locator('tbody tr');
   await expect(tasks).toHaveCount(2);
   await expect(tasks.nth(0)).toContainText('Conclusão prevista a partir da criação: 12/12/2026');
+  await expect(tasks.nth(0)).toContainText('3');
+  await expect(tasks.nth(0)).toContainText('Média');
+  await expect(tasks.nth(0)).toContainText('chefia');
   await expect(panel.getByRole('list', { name: 'Etapas de Minutar' })).toContainText('Redigir');
-  await panel.getByLabel('Dias de Expedir').fill('30');
-  await expect(tasks.nth(1)).toContainText('Conclusão prevista a partir da criação: 09/01/2027');
+  await expect(panel.getByLabel(/Dias de|Direcionar/)).toHaveCount(0);
+  await expect(tasks.nth(1)).toContainText('Conclusão prevista a partir da criação: 15/12/2026');
   await expect(panel.getByText('2 tarefas serão criadas.')).toBeVisible();
   expect(calls.filter((call) => call.key === 'POST /workspaces/space/expeditions/from-template')).toHaveLength(0);
 
@@ -67,8 +73,8 @@ test('creates an expedition from an active template after review, adjusting days
   await expect(panel.locator('dt', { hasText: /^Determinação$/ }).locator('xpath=following-sibling::dd[1]')).toHaveText('Expedir');
   await expect(panel.locator('dt', { hasText: /^Versão do modelo$/ }).locator('xpath=following-sibling::dd[1]')).toHaveText('2');
   await expect(panel).toContainText('Data inicial da expedição conjunta');
-  await expect(panel.getByRole('list', { name: 'Prévia das tarefas' })).toContainText('Automática (regra, senão sorteio)');
-  await expect(panel.getByRole('list', { name: 'Prévia das tarefas' })).toContainText('30 dias');
+  await expect(panel.getByRole('list', { name: 'Prévia das tarefas' })).toContainText('alocação pela regra do modelo');
+  await expect(panel.getByRole('list', { name: 'Prévia das tarefas' })).toContainText('5 dias');
   await expect(panel.getByRole('list', { name: 'Etapas de Expedir' })).toContainText('Registrar');
   expect(calls.filter((call) => call.key === 'POST /workspaces/space/expeditions/from-template')).toHaveLength(0);
 
@@ -80,8 +86,7 @@ test('creates an expedition from an active template after review, adjusting days
       type: 'Mandado de citação', number: '0042/2026', recipient: 'Réu Sintético',
       originSector: 'Gabinete', fulfillmentSector: 'Cartório', plannedSendDate: '2026-12-10',
     },
-    templateId: 'template', templateVersion: 2, dueInDays: [2, 30],
-    assigneeSubjects: [null, null],
+    templateId: 'template', templateVersion: 2,
   });
 });
 
@@ -121,7 +126,7 @@ test('review allows editing without creating and keeps the template version read
   expect(calls.filter((call) => call.key === 'POST /workspaces/space/expeditions/from-template')).toHaveLength(0);
 });
 
-test('offers directed manual allocation only to who can assign', async ({ page }) => {
+test('does not offer days or manual assignment at creation, even to who can assign', async ({ page }) => {
   await mockApi(page, {
     ...signedIn,
     'GET /auth/authorization': { status: 200, body: { ...authorization, permissions: ['work.read', 'work.create', 'work.assign', 'process.read'] } },
@@ -141,8 +146,8 @@ test('offers directed manual allocation only to who can assign', async ({ page }
   await panel.getByLabel('Determinação').selectOption('Citar');
   await completeDocumentStep(panel);
   await panel.getByLabel('Modelo').selectOption('template');
-  await expect(panel.getByLabel('Direcionar Minutar')).toBeVisible();
-  await expect(panel.getByLabel('Direcionar Minutar').locator('option')).toContainText(['Automática (regra, senão sorteio)', 'Servidora Sintética']);
+  await expect(panel.getByRole('table', { name: 'Tarefas do modelo' })).toContainText('Minutar');
+  await expect(panel.getByLabel(/Dias de|Direcionar/)).toHaveCount(0);
 });
 
 test('shows an error summary, focuses the first invalid field, keeps values and guards unsaved edits', async ({ page }) => {

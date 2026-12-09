@@ -16,3 +16,10 @@
 .expedition-document { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 4px 0 0; padding: 10px 12px 12px; border: 1px solid #DDE2BC; border-radius: 6px; background: #F1F4DC; }
 .expedition-document legend { padding: 0 6px; font: 400 20px 'Bebas Neue', sans-serif; letter-spacing: .04em; color: #3B1F5C; }
 .expedition-document .panel-error { grid-column: 1 / -1; }
+
+.panel-task-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.panel-task-table th, .panel-task-table td { padding: 8px 4px; border-top: 1px solid var(--task-line); text-align: left; vertical-align: top; }
+.panel-task-table thead th { border-top: 0; color: var(--law-ink-soft); font-weight: 600; }
+.panel-task-table tbody th { font-size: 13px; }
+.panel-task-table tbody th .panel-note { display: block; font-weight: 400; }
+.panel-task-table td:nth-child(2), .panel-task-table td:nth-child(3) { font-family: var(--law-font-mono); }

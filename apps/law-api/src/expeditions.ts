@@ -459,7 +459,7 @@ export class ExpeditionService {
     // The days count from the creation of the expedition, in calendar days.
     const created = new Date();
     const tasks = planned.map((task, index) => ({
-      title: task.title, assigneeSubject: input.assigneeSubjects[index] ?? undefined,
+      title: task.title, assigneeSubject: input.assigneeSubjects?.[index] ?? undefined,
       allocation: input.allocationModes?.[index] ?? undefined,
       dueAt: new Date(created.getTime() + task.dueInDays * DAY_MS).toISOString(),
     }));
@@ -1412,7 +1412,7 @@ export function registerExpeditionRoutes(app: FastifyInstance, pool: Pool): void
   });
   app.post<{ Params: { spaceId: string }; Body: LawExpeditionFromTemplate }>('/workspaces/:spaceId/expeditions/from-template', {
     schema: { params, body: { type: 'object', additionalProperties: false,
-      required: ['processCnj', 'origin', 'priority', 'determinationTitle', 'templateId', 'assigneeSubjects'], properties: {
+      required: ['processCnj', 'origin', 'priority', 'determinationTitle', 'templateId'], properties: {
         processCnj: { type: 'string', minLength: 20, maxLength: 25 }, origin: { type: 'string', minLength: 1, maxLength: 120 },
         priority: { type: 'string', enum: ['low', 'medium', 'high', 'urgent', 'critical'] },
         determinationTitle: { type: 'string', minLength: 1, maxLength: 500 }, templateId: { type: 'string', format: 'uuid' },
@@ -1422,16 +1422,14 @@ export function registerExpeditionRoutes(app: FastifyInstance, pool: Pool): void
           recipient: { type: 'string', minLength: 1, maxLength: 200 }, originSector: { type: 'string', minLength: 1, maxLength: 80 },
           fulfillmentSector: { type: 'string', minLength: 1, maxLength: 80 }, plannedSendDate: { type: 'string', minLength: 10, maxLength: 10 },
         } },
-        dueInDays: { type: 'array', minItems: 1, maxItems: 100, items: { type: 'integer', minimum: 1, maximum: 3650 } },
-        assigneeSubjects: { type: 'array', minItems: 1, maxItems: 100,
-          items: { type: ['string', 'null'], minLength: 1, maxLength: 255 } },
+        // Sem dueInDays nem assigneeSubjects: prazo, pontuação, prioridade mínima e regra pertencem ao modelo de tarefa.
         allocationModes: { type: 'array', minItems: 1, maxItems: 100,
           items: { type: ['string', 'null'], enum: ['rule', 'lottery', 'self_claim', null] } },
       } } },
   }, async (request, reply) => {
     const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
     const authorization = await app.authorizationService.resolve(session);
-    if (!authorization || !mayCreate(authorization, request.body.assigneeSubjects)) return reply.header('Cache-Control', 'no-store').code(403).send({ error: 'permission_denied' });
+    if (!authorization || !mayCreate(authorization, [])) return reply.header('Cache-Control', 'no-store').code(403).send({ error: 'permission_denied' });
     try {
       const result = await service.createFromTemplate(session, authorization.role, request.params.spaceId, request.body);
       return reply.header('Cache-Control', 'no-store').code(201).send(result);

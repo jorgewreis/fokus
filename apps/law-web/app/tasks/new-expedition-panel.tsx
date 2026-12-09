@@ -8,6 +8,7 @@ import {
   type ExpeditionPriority,
   type LawExpeditionFromTemplate,
   type LawExpeditionTemplate,
+  type LawTaskModel,
 } from '@fokus/contracts';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
@@ -16,22 +17,17 @@ import {
   tasksOfModel,
   useRichTemplateCatalog,
 } from '../templates/rich-template-catalog';
-import { allocationLabels } from './allocation-fields';
-import {
-  DEADLINE_DISCLAIMER,
-  deadlineCreationHint,
-  deadlineExampleLine,
-} from './deadline-presentation-model';
+import { DEADLINE_DISCLAIMER, deadlineCreationHint, deadlineExampleLine } from './deadline-presentation-model';
 import { useExpeditionOptionCatalog } from './expedition-option-catalog';
-import { personName, plural, priorityLabels } from './format';
+import { plural, priorityLabels } from './format';
 import './new-task-panel.css';
 import { confirmDiscardEdits, focusFirstInvalid, listedErrors } from './panel-form';
 import { ProcessBlock, useProcess } from './process-block';
 import { forecastLabel, parseDays } from './schedule';
 import { useNow } from './use-now';
 
-/** assignee vazio = automática (regra, senão sorteio); preenchido = manual da chefia/admin. */
-type Line = { title: string; days: string; assignee: string };
+/** Somente leitura: prazo, pontuação, prioridade mínima e regra vêm do modelo; a criação não altera nada disso. */
+type Line = { title: string; days: string };
 
 const DOCUMENT_TYPES = ['Mandado de citação', 'Mandado de intimação', 'Ofício', 'Alvará', 'Certidão'] as const;
 const SECTORS = ['Cartório', 'Gabinete', 'Secretaria'] as const;
@@ -76,7 +72,7 @@ const currentTasks = (template: LawExpeditionTemplate | undefined) =>
   template?.versions.find((version) => version.number === template.currentVersion)?.tasks ?? [];
 
 const linesOf = (template: LawExpeditionTemplate | undefined): Line[] =>
-  currentTasks(template).map((task) => ({ title: task.title, days: String(task.dueInDays), assignee: '' }));
+  currentTasks(template).map((task) => ({ title: task.title, days: String(task.dueInDays) }));
 
 /** A task of an expedition takes at least one day, as in the template. */
 const taskDays = (value: string): number | null => parseDays(value) || null;
@@ -94,14 +90,22 @@ function validateDocumentStep(fields: Fields): Errors {
 function validate(fields: Fields): Errors {
   const errors: Errors = validateDocumentStep(fields);
   if (!fields.templateId) errors.templateId = 'Escolha o modelo.';
-  if (fields.lines.some((line) => taskDays(line.days) === null)) errors.tasks = 'Os dias de cada tarefa são um número inteiro, um ou maior.';
   return errors;
 }
 
-function lineAllocationSummary(line: Line, members: readonly AssignmentCandidate[] | null): string {
-  if (!line.assignee) return allocationLabels.automatic;
-  const member = members?.find((item) => item.subject === line.assignee);
-  return `${allocationLabels.manual} · ${personName(member ?? { displayName: null })}`;
+const priorityOfModel: Record<string, string> = { low: 'Baixa', medium: 'Média', high: 'Alta', urgent: 'Urgente', critical: 'Crítica' };
+
+const modelOf = (models: readonly LawTaskModel[], title: string): LawTaskModel | undefined =>
+  models.find((model) => model.status === 'active' && model.name === title);
+
+/** Primeira regra do modelo em frase curta; sem modelo, vale a regra da tarefa e, na falta dela, o sorteio. */
+function allocationOfModel(model: LawTaskModel | undefined): string {
+  const version = model?.versions.find((item) => item.number === model.currentVersion);
+  const rule = version?.rules[0];
+  if (!rule) return 'Regra da tarefa, senão sorteio';
+  const who = rule.criterion === 'user' ? 'servidor definido'
+    : rule.criterion === 'role' ? (rule.role === 'lead' ? 'chefia' : 'servidores') : 'menor carga aberta';
+  return `${who}${version.rules.length > 1 ? ` (+${version.rules.length - 1} regra${version.rules.length > 2 ? 's' : ''})` : ''}`;
 }
 
 export type NewExpeditionPanelProps = {
@@ -113,13 +117,14 @@ export type NewExpeditionPanelProps = {
   onClose: () => void;
 };
 
-export function NewExpeditionPanel({ spaceId, members, canReadProcess, onCreated, onClose }: NewExpeditionPanelProps) {
+export function NewExpeditionPanel({ spaceId, canReadProcess, onCreated, onClose }: NewExpeditionPanelProps) {
   const base = `/workspaces/${encodeURIComponent(spaceId)}`;
   const dialog = useRef<HTMLDialogElement>(null);
   const reviewHeading = useRef<HTMLHeadingElement>(null);
   const cnjInput = useRef<HTMLInputElement>(null);
   const errorSummary = useRef<HTMLDivElement>(null);
   const [templates, setTemplates] = useState<LawExpeditionTemplate[] | null>(null);
+  const [taskModels, setTaskModels] = useState<LawTaskModel[]>([]);
   const [loadFailed, setLoadFailed] = useState(false);
   const [fields, setFields] = useState<Fields>(() => ({
     docType: '', docNumber: '', recipient: '', originSector: '', fulfillmentSector: '', sendDate: '',
@@ -148,6 +153,13 @@ export function NewExpeditionPanel({ spaceId, members, canReadProcess, onCreated
       (result) => { if (active) setTemplates(result.filter((template) => template.status === 'active')); },
       () => { if (active) setLoadFailed(true); },
     );
+    return () => { active = false; };
+  }, [base]);
+
+  useEffect(() => {
+    let active = true;
+    // Os dados do modelo de tarefa só ilustram a tela; se faltarem, a criação segue com o que o modelo de expedição define.
+    lawGet<LawTaskModel[]>(`${base}/task-models`).then((result) => { if (active) setTaskModels(result); }, () => undefined);
     return () => { active = false; };
   }, [base]);
 
@@ -182,9 +194,6 @@ export function NewExpeditionPanel({ spaceId, members, canReadProcess, onCreated
       return rest;
     });
   }
-
-  const changeLine = (index: number, next: Partial<Line>) =>
-    change({ lines: fields.lines.map((line, position) => (position === index ? { ...line, ...next } : line)) });
 
   function advance() {
     const found = validateDocumentStep(fields);
@@ -224,9 +233,7 @@ export function NewExpeditionPanel({ spaceId, members, canReadProcess, onCreated
       determinationTitle: fields.determinationTitle.trim(),
       templateId: template.id,
       templateVersion: template.currentVersion,
-      dueInDays: fields.lines.map((line) => taskDays(line.days)!),
-      // Sem modo explícito: o servidor aplica a regra da tarefa; o fluxo operacional sorteia na falta dela.
-      assigneeSubjects: fields.lines.map((line) => line.assignee || null),
+      // Prazo, pontuação e regra de alocação pertencem ao modelo; o servidor aplica a regra da tarefa e sorteia na falta dela.
     };
     setSaving(true);
     try {
@@ -368,51 +375,45 @@ export function NewExpeditionPanel({ spaceId, members, canReadProcess, onCreated
             {deadlineCreationHint('expedition')}
           </p>
           <p className="panel-note" role="status">
-            Alocação automática: regra da tarefa, se houver; senão sorteio. Quem executar a tarefa pode autoalocar-se.
-            {members ? ' Chefia ou administrador pode direcionar manualmente abaixo.' : ' A alocação manual direcionada fica restrita à chefia e ao administrador.'}
+            Prazo, pontuação, prioridade mínima e regra de alocação vêm do modelo de tarefa e não são alterados na criação.
+            Quem executar a tarefa pode autoalocar-se; a chefia troca o responsável depois, na própria tarefa.
           </p>
 
           {fields.lines.length > 0 && (
-            <ol className="panel-tasks" aria-label="Tarefas do modelo">
-              {fields.lines.map((line, index) => {
-                const days = taskDays(line.days);
-                const forecast = days ? forecastLabel(now, line.days) : null;
-                const example = days === null ? null : deadlineExampleLine(now, days);
-                const richTask = richTasks.find((task) => task.title === line.title);
-                return (
-                  <li key={index}>
-                    <strong>{line.title}</strong>
-                    <label>Dias
-                      <input value={line.days} inputMode="numeric" maxLength={4} aria-label={`Dias de ${line.title}`}
-                        aria-invalid={taskDays(line.days) === null} onChange={(event) => changeLine(index, { days: event.target.value })} />
-                    </label>
-                    {members ? (
-                      <label>Direcionar manualmente
-                        <select value={line.assignee} aria-label={`Direcionar ${line.title}`}
-                          onChange={(event) => changeLine(index, { assignee: event.target.value })}>
-                          <option value="">Automática (regra, senão sorteio)</option>
-                          {members.map((member) => <option key={member.subject} value={member.subject}>{personName(member)}</option>)}
-                        </select>
-                      </label>
-                    ) : (
-                      <span className="panel-note">Alocação: {allocationLabels.automatic}</span>
-                    )}
-                    <span className="panel-note">{forecast ? `Conclusão prevista a partir da criação: ${forecast}` : 'Sem previsão'}</span>
-                    {example && <span className="panel-note">{example}</span>}
-                    {richTask && (
-                      <ol className="panel-task-stages" aria-label={`Etapas de ${line.title}`}>
-                        {richTask.stages.map((stage) => (
-                          <li key={stage.id}>
-                            <span>{stage.order}. {stage.name}</span>
-                            <span className="panel-note">{stage.does}</span>
-                          </li>
-                        ))}
-                      </ol>
-                    )}
-                  </li>
-                );
-              })}
-            </ol>
+            <table className="panel-task-table" aria-label="Tarefas do modelo">
+              <thead>
+                <tr><th scope="col">Tarefa</th><th scope="col">Prazo</th><th scope="col">Pts</th><th scope="col">Mín.</th><th scope="col">Alocação</th></tr>
+              </thead>
+              <tbody>
+                {fields.lines.map((line, index) => {
+                  const days = taskDays(line.days);
+                  const forecast = days ? forecastLabel(now, line.days) : null;
+                  const model = modelOf(taskModels, line.title);
+                  const current = model?.versions.find((item) => item.number === model.currentVersion);
+                  const richTask = richTasks.find((task) => task.title === line.title);
+                  return (
+                    <tr key={index}>
+                      <th scope="row">
+                        {line.title}
+                        <span className="panel-note">{forecast ? `Conclusão prevista a partir da criação: ${forecast}` : 'Sem previsão'}</span>
+                        {days !== null && <span className="panel-note">{deadlineExampleLine(now, days)}</span>}
+                        {richTask && (
+                          <ol className="panel-task-stages" aria-label={`Etapas de ${line.title}`}>
+                            {richTask.stages.map((stage) => (
+                              <li key={stage.id}><span>{stage.order}. {stage.name}</span><span className="panel-note">{stage.does}</span></li>
+                            ))}
+                          </ol>
+                        )}
+                      </th>
+                      <td>{days} dias</td>
+                      <td>{current ? current.points : '—'}</td>
+                      <td>{current ? priorityOfModel[current.minimumPriority] : '—'}</td>
+                      <td>{allocationOfModel(model)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           )}
           {message('tasks')}
 
@@ -449,7 +450,7 @@ export function NewExpeditionPanel({ spaceId, members, canReadProcess, onCreated
                 return (
                   <li key={index}>
                     <strong>{line.title}</strong>
-                    <span className="panel-note">{days} dias · {lineAllocationSummary(line, members)}</span>
+                    <span className="panel-note">{days} dias · alocação pela regra do modelo</span>
                     <span className="panel-note">{forecast ? `Conclusão prevista a partir da criação: ${forecast}` : 'Sem previsão'}</span>
                     {richTask && (
                       <ol className="panel-task-stages" aria-label={`Etapas de ${line.title}`}>
