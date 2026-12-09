@@ -15,7 +15,7 @@ test('shows overdue, today and future text and keeps the list filters', async ({
 
   await expect(page.getByText(/Prazo gerencial em dias corridos/)).toBeVisible();
   await expect(page.getByText(/não substitui prazo processual/)).toBeVisible();
-  await expect(page.getByText(/▲ vencida · ● vence hoje · futuro · ✓ encerrada/)).toBeVisible();
+  await expect(page.getByLabel('Legenda de vencimentos')).toContainText('futuro ·');
 
   const month = page.getByRole('grid', { name: 'Prazos: dezembro de 2026' });
   await expect(month.getByRole('gridcell', { name: /quarta-feira, 2 de dezembro de 2026/ })).toBeVisible();
@@ -28,7 +28,7 @@ test('shows overdue, today and future text and keeps the list filters', async ({
   await page.getByRole('button', { name: 'Visualização' }).click();
   await page.getByRole('button', { name: '5 dias', exact: true }).click();
   await expect(month.getByRole('button', { name: /Juntar comprovante, futuro, prazo gerencial/ })).toBeVisible();
-  await expect(month.getByRole('button', { name: /Juntar comprovante, futuro/ })).toContainText('●');
+  await expect(month.getByRole('button', { name: /Juntar comprovante, futuro/ }).locator('img[src*="Calendar-Warning"]')).toHaveCount(1);
 
   const asked = (part: string) => expect.poll(() => calls.some((call) => call.query.includes(part))).toBe(true);
   await asked('dueFrom=2026-11-29&dueTo=2027-01-02');

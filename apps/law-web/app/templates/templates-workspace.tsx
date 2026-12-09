@@ -12,6 +12,7 @@ import { FloatingMenu } from '../floating-menu';
 import {
   compareVersions, draftFromVersion, summarizeChanges, validateDraft, type DraftTask, type TaskChange,
 } from './template-versions';
+import { StreamIcon } from '../stream-icon';
 
 type Data = { space: LawWorkSpaceSummary; templates: LawExpeditionTemplate[] };
 type Mode = { kind: 'view' } | { kind: 'create' } | { kind: 'version' };
@@ -288,8 +289,8 @@ function TemplateEditor({ spaceId, base, onCancel, onSaved }: {
             </select>
             <span className="templates-task__due" aria-label={`Prazo da tarefa ${index + 1}`}>{task.dueInDays} dias</span>
             <span className="templates-actions">
-              <button type="button" className="task-chip" aria-label={`Subir tarefa ${index + 1}`} disabled={index === 0} onClick={() => move(index, -1)}>↑</button>
-              <button type="button" className="task-chip" aria-label={`Descer tarefa ${index + 1}`} disabled={index === tasks.length - 1} onClick={() => move(index, 1)}>↓</button>
+              <button type="button" className="task-chip" aria-label={`Subir tarefa ${index + 1}`} disabled={index === 0} onClick={() => move(index, -1)}><StreamIcon name="Reorder-Up--Streamline-Ultimate.png" /></button>
+              <button type="button" className="task-chip" aria-label={`Descer tarefa ${index + 1}`} disabled={index === tasks.length - 1} onClick={() => move(index, 1)}><StreamIcon name="Reorder-Down--Streamline-Ultimate.png" /></button>
               <button type="button" className="task-chip" aria-label={`Remover tarefa ${index + 1}`} disabled={tasks.length === 1} onClick={() => remove(index)}>Remover</button>
             </span>
           </li>
@@ -367,7 +368,7 @@ function TemplateDetail({ spaceId, template, onNewVersion, onChanged, onRemoved 
         <span className="templates-meta">Versão atual: {template.currentVersion}</span>
         <span className="templates-buttons">
           {active && <Button appearance="primary" onClick={onNewVersion} isDisabled={busy}>Nova versão</Button>}
-          <FloatingMenu label="Mais ações do modelo" triggerClassName="templates-more" triggerContent="⋯" menuClassName="templates-more__list"
+          <FloatingMenu label="Mais ações do modelo" triggerClassName="templates-more" triggerContent={<StreamIcon name="Navigation-Menu-Horizontal--Streamline-Ultimate.png" />} menuClassName="templates-more__list"
             menuRole="dialog" menuWidth={200} panelLabel="Mais ações do modelo">
             {({ close }) => <>
               {active && <Button onClick={() => { close(); setConfirm('archive'); setNotice(null); }} isDisabled={busy}>Arquivar</Button>}

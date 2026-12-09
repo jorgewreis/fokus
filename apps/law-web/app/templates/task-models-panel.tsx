@@ -8,6 +8,7 @@ import {
   PRIORITIES, PRIORITY_NAMES, describeRule, draftFromVersion, emptyDraft, emptyRule, inputFromDraft, validateModelDraft,
   type ModelDraft, type RuleDraft,
 } from './task-model-form';
+import { StreamIcon } from '../stream-icon';
 
 type Data = { space: LawWorkSpaceSummary; models: LawTaskModel[]; members: LawUnitMember[] };
 
@@ -170,7 +171,7 @@ function ModelForm({ spaceId, model, members, onSaved, onGone }: {
                 <span className="task-models__n">{index + 1}</span>
                 <div className="task-models__rule-body">
                   <strong>{text.when}</strong><span>{text.who}</span>
-                  <details className="task-models__edit"><summary>Editar regra</summary>
+                  <details className="task-models__edit"><summary><StreamIcon name="Pencil-1--Streamline-Ultimate.png" /> Editar regra</summary>
                   <div className="task-models__rule-fields">
                     <label>Quem recebe
                       <select value={rule.criterion} onChange={(event) => setRule(index, { criterion: event.target.value as RuleDraft['criterion'] })}>
@@ -206,8 +207,8 @@ function ModelForm({ spaceId, model, members, onSaved, onGone }: {
                   </details>
                 </div>
                 <span className="task-models__rule-actions">
-                  <Button appearance="subtle" aria-label={`Subir regra ${index + 1}`} isDisabled={index === 0} onClick={() => move(index, -1)}>↑</Button>
-                  <Button appearance="subtle" aria-label={`Descer regra ${index + 1}`} isDisabled={index === draft.rules.length - 1} onClick={() => move(index, 1)}>↓</Button>
+                  <Button appearance="subtle" aria-label={`Subir regra ${index + 1}`} isDisabled={index === 0} onClick={() => move(index, -1)}><StreamIcon name="Reorder-Up--Streamline-Ultimate.png" /></Button>
+                  <Button appearance="subtle" aria-label={`Descer regra ${index + 1}`} isDisabled={index === draft.rules.length - 1} onClick={() => move(index, 1)}><StreamIcon name="Reorder-Down--Streamline-Ultimate.png" /></Button>
                   <Button appearance="subtle" aria-label={`Remover regra ${index + 1}`} isDisabled={draft.rules.length === 1}
                     onClick={() => set({ rules: draft.rules.filter((_, position) => position !== index) })}>✕</Button>
                 </span>

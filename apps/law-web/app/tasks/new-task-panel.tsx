@@ -28,6 +28,7 @@ import { ProcessBlock, useProcess } from './process-block';
 import { forecastLabel, parseDays } from './schedule';
 import { parseTaskPoints, writeSyntheticTaskPoints } from './task-production-score';
 import { useNow } from './use-now';
+import { GlyphText, StreamIcon } from '../stream-icon';
 
 export type NewTaskCatalog = {
   workflow: null | { stages: { code: string; name: string; terminal: boolean }[] };
@@ -316,7 +317,7 @@ export function NewTaskPanel({ spaceId, catalog, members, canReadProcess, onCrea
           <p className="panel-note">{deadlineCreationHint('standalone')}</p>
           <p className="panel-note">{forecast ? `Conclusão prevista: ${forecast}` : 'A conclusão prevista aparece ao informar os dias.'}</p>
           {parseDays(fields.days) !== null && (
-            <p className="panel-note">{deadlineExampleLine(now, parseDays(fields.days)!)}</p>
+            <p className="panel-note"><GlyphText text={deadlineExampleLine(now, parseDays(fields.days)!)} /></p>
           )}
         </div>
 
@@ -326,7 +327,7 @@ export function NewTaskPanel({ spaceId, catalog, members, canReadProcess, onCrea
         </label>
         {message('taskPoints')}
         <p className="panel-note" id="new-task-taskPoints-help">
-          Valor inteiro de 1 a 5, gravado no servidor. A distribuição ponderada operacional ainda não está ativa.
+          <StreamIcon name="Question-Circle--Streamline-Ultimate.png" /> Valor inteiro de 1 a 5, gravado no servidor. A distribuição ponderada operacional ainda não está ativa.
         </p>
 
         <AllocationFields name="new-task-allocation" legend="Alocação" value={fields.allocation} members={members}

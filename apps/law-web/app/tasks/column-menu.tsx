@@ -5,6 +5,7 @@ import Checkbox from '@atlaskit/checkbox';
 import { LAW_TASK_LIST_ESSENTIAL_COLUMNS, type LawTaskListPreferences } from '@fokus/contracts';
 import { useEffect, useId, useRef, useState } from 'react';
 import { columnLabels } from './format';
+import { StreamIcon } from '../stream-icon';
 
 type Columns = LawTaskListPreferences['columns'];
 
@@ -60,8 +61,8 @@ export function ColumnMenu({ columns, disabled, onChange }: { columns: Columns; 
                     onChange={() => onChange(columns.map((item) => item.id === column.id ? { ...item, visible: !item.visible } : item))}
                   />
                   <span className="task-columns__moves">
-                    <button type="button" aria-label={`Mover ${label} para antes`} disabled={index === 0} onClick={() => onChange(move(columns, column.id, -1))}>↑</button>
-                    <button type="button" aria-label={`Mover ${label} para depois`} disabled={index === movable.length - 1} onClick={() => onChange(move(columns, column.id, 1))}>↓</button>
+                    <button type="button" aria-label={`Mover ${label} para antes`} disabled={index === 0} onClick={() => onChange(move(columns, column.id, -1))}><StreamIcon name="Reorder-Up--Streamline-Ultimate.png" /></button>
+                    <button type="button" aria-label={`Mover ${label} para depois`} disabled={index === movable.length - 1} onClick={() => onChange(move(columns, column.id, 1))}><StreamIcon name="Reorder-Down--Streamline-Ultimate.png" /></button>
                   </span>
                 </li>
               );

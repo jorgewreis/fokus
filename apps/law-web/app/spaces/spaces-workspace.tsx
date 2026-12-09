@@ -11,6 +11,7 @@ import { Count, percent, stagger } from '../analytics/charts';
 import { plural } from '../tasks/format';
 import type { LawFieldCondition } from '@fokus/contracts';
 import { ConditionEditor, describeCondition, FieldFormPreview } from './field-condition';
+import { StreamIcon } from '../stream-icon';
 
 type Stage = { id: string; code: string; name: string; category: string; position: number; terminal: boolean; itemCount: number };
 type Configuration = {
@@ -107,7 +108,7 @@ const stageColors: Record<string, string> = { open: '#B7BE7E', active: '#7F8F2A'
 
 function RowMenu({ label, items }: { label: string; items: Array<{ label: string; onSelect: () => void; disabled?: boolean; danger?: boolean }> }) {
   return (
-    <FloatingMenu label={label} triggerClassName="spaces-dots" triggerContent="⋯" menuClassName="spaces-menu__list" menuWidth={220} panelLabel={label}>
+    <FloatingMenu label={label} triggerClassName="spaces-dots" triggerContent={<StreamIcon name="Navigation-Menu-Horizontal--Streamline-Ultimate.png" />} menuClassName="spaces-menu__list" menuWidth={220} panelLabel={label}>
       {({ close }) => items.map((item) => (
         <button key={item.label} type="button" role="menuitem" disabled={item.disabled} className={item.danger ? 'is-danger' : undefined}
           onClick={() => { close(); item.onSelect(); }}>{item.label}</button>
@@ -377,7 +378,7 @@ function Sections({ space, configuration, canManage, onChanged }: {
         {canManage ? (
           <div className="spaces-menu" onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setAddOpen(false); }}
             onKeyDown={(event) => { if (event.key === 'Escape') setAddOpen(false); }}>
-            <button type="button" className="spaces-add" aria-haspopup="menu" aria-expanded={addOpen} onClick={() => setAddOpen((value) => !value)}>+ Adicionar ▾</button>
+            <button type="button" className="spaces-add" aria-haspopup="menu" aria-expanded={addOpen} onClick={() => setAddOpen((value) => !value)}>+ Adicionar <StreamIcon name="Arrow-Down-1--Streamline-Ultimate.png" /></button>
             {addOpen ? (
               <div className="spaces-menu__list" role="menu" aria-label="Adicionar">
                 <button type="button" role="menuitem" onClick={() => open('stage')}>Nova etapa</button>
@@ -469,7 +470,7 @@ function TransitionFlow({ base, workflow, disabled, run }: {
                   disabled={disabled || finalStage}
                   aria-label={`${allowed(stage.id, next.id) ? 'Bloquear' : 'Permitir'} saída de ${stage.name} para ${next.name}`}
                   aria-pressed={allowed(stage.id, next.id)}
-                  onClick={() => toggle(stage.id, next.id)}>→</button>
+                  onClick={() => toggle(stage.id, next.id)}><StreamIcon name="Keyboard-Arrow-Right--Streamline-Ultimate.png" /></button>
               ) : null}
             </span>
           );

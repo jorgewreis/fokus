@@ -59,7 +59,7 @@ test('keeps a finished task read-only and shows its history', async ({ page }) =
   await expect(panel.getByRole('button', { name: 'Cancelar tarefa' })).toHaveCount(0);
   const history = panel.getByRole('region', { name: 'Histórico de alterações' });
   await expect(history.getByText('Justificativa: Cumprida em audiência')).toBeVisible();
-  await expect(history.getByText(/Aberta → Encerrada/)).toBeVisible();
+  await expect(history.getByText(/Aberta\s*Encerrada/)).toBeVisible();
   await expect(history.getByRole('status').first()).toContainText('Modelo “Ofício sintético”, versão 1');
 });
 

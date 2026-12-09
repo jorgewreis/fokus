@@ -53,10 +53,7 @@ export function ConfidentialityBadge({ level, compact }: { level: 0 | 1 | 2 | 3 
     const label = 'Processo sigiloso';
     return (
       <span className="confidentiality-lock" role="img" aria-label={label} title={label}>
-        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-          <rect x="5" y="11" width="14" height="10" rx="2" />
-          <path d="M8 11V7a4 4 0 0 1 8 0v4" />
-        </svg>
+        <img src="/icons/streamline/Lock-1--Streamline-Ultimate.png" width={12} height={12} alt="" aria-hidden="true" className="confidentiality-lock__icon" />
       </span>
     );
   }

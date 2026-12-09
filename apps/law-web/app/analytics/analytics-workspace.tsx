@@ -16,6 +16,7 @@ import { lawApiBaseUrl, lawGet, lawSend } from '../../lib/law-api';
 import { FloatingMenu } from '../floating-menu';
 import { useLawSession } from '../session-context';
 import { CardHead, Count, Donut, Pills, Ring, StackedColumns, Trend, percent, stagger, type Scope } from './charts';
+import { GlyphText, StreamIcon } from '../stream-icon';
 
 const dimensionNames: Record<LawAnalyticsDimension, string> = {
   stage: 'Etapa',
@@ -216,9 +217,9 @@ function Analytics() {
                       {widgetNames[widget.id]}
                     </label>
                     <button type="button" aria-label={`Mover ${widgetNames[widget.id]} para cima`}
-                      disabled={index === 0} onClick={() => moveWidget(index, -1)}>↑</button>
+                      disabled={index === 0} onClick={() => moveWidget(index, -1)}><StreamIcon name="Reorder-Up--Streamline-Ultimate.png" /></button>
                     <button type="button" aria-label={`Mover ${widgetNames[widget.id]} para baixo`}
-                      disabled={index === layout.widgets.length - 1} onClick={() => moveWidget(index, 1)}>↓</button>
+                      disabled={index === layout.widgets.length - 1} onClick={() => moveWidget(index, 1)}><StreamIcon name="Reorder-Down--Streamline-Ultimate.png" /></button>
                   </div>
                 ))}
               </fieldset>
@@ -276,7 +277,7 @@ function Analytics() {
                 {widget.id === 'table' && (
                   <CardHead id={head} title={`Detalhe por ${dim}`} subtitle="Contagem e proporção no prazo por grupo">
                     <div className="analytics__menu">
-                      <FloatingMenu label="Mais opções da tabela" triggerClassName="analytics__more" triggerContent="⋯"
+                      <FloatingMenu label="Mais opções da tabela" triggerClassName="analytics__more" triggerContent={<StreamIcon name="Navigation-Menu-Horizontal--Streamline-Ultimate.png" />}
                         menuClassName="analytics__popover fs-card" menuRole="dialog" menuWidth={220}>
                         <label className="analytics__option">
                           <input type="checkbox" checked={onlyOverdue} onChange={() => setOnlyOverdue((v) => !v)} />
@@ -365,7 +366,7 @@ function Indicators({ report, history }: { report: LawAnalyticsReport; history: 
       <dl className="analytics__indicators">
         {cards.map((card, index) => (
           <div key={card.label} className="analytics__indicator" style={stagger(index)} tabIndex={0}>
-            <dt>{card.label}{card.trend && <span className={week && week.delta > 0 ? 'analytics__chip analytics__chip--up' : 'analytics__chip analytics__chip--down'}>{card.trend}</span>}</dt>
+            <dt>{card.label}{card.trend && <span className={week && week.delta > 0 ? 'analytics__chip analytics__chip--up' : 'analytics__chip analytics__chip--down'}><GlyphText text={card.trend} /></span>}</dt>
             <div className="analytics__indicator-row">
               <dd className={card.alert && card.value > 0 ? 'analytics__indicator--red' : undefined}>
                 <Count value={card.value} /><small>{card.unit}</small>

@@ -12,6 +12,7 @@ import { DeadlinesChart } from './deadlines-chart';
 import { CENTRAL_WIDGET_SUBTITLES, CENTRAL_WIDGET_TITLES } from './grid-layout';
 import { CENTRAL_LIVE_EVERY_MS, useCentralDeadlines } from './use-central-deadlines';
 import { useCentralHistory, type CentralHistoryDay } from './use-central-history';
+import { StreamIcon } from '../stream-icon';
 
 type KpiId = 'mine' | 'overdue' | 'dueToday' | 'pendingConfirmation';
 const KPI_IDS: readonly LawCentralWidgetId[] = ['mine', 'overdue', 'dueToday', 'pendingConfirmation'];
@@ -87,7 +88,7 @@ export function KpiWidget({ kind }: { kind: KpiId }) {
         </p>
         <p className="central-kpi__ctx">
           {change !== null && change !== 0
-            ? <span className={`analytics__chip ${worse ? 'analytics__chip--up' : 'analytics__chip--down'}`}>{change > 0 ? '▲' : '▼'} {Math.abs(change)} em 7 dias</span>
+            ? <span className={`analytics__chip ${worse ? 'analytics__chip--up' : 'analytics__chip--down'}`}><StreamIcon name={change > 0 ? 'Graph-Stats-Ascend--Streamline-Ultimate.png' : 'Graph-Stats-Descend--Streamline-Ultimate.png'} /> {Math.abs(change)} em 7 dias</span>
             : <span>{change === 0 ? 'Sem variação em 7 dias' : context}</span>}
         </p>
       </div>

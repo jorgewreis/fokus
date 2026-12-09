@@ -22,6 +22,7 @@ import { LawApiError, lawGet, lawSend, roleNames } from '../../lib/law-api';
 import { useLawSession } from '../session-context';
 import { personName, plural } from '../tasks/format';
 import { Count, percent, stagger } from '../analytics/charts';
+import { StreamIcon } from '../stream-icon';
 
 type Data = { space: LawWorkSpaceSummary; list: LawAllocationRuleList; members: LawUnitMember[]; candidates: AssignmentCandidate[] };
 
@@ -294,7 +295,7 @@ const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2)
 
 function RuleMenu({ label, items }: { label: string; items: Array<{ label: string; onSelect: () => void; disabled?: boolean }> }) {
   return (
-    <FloatingMenu label={label} triggerClassName="rules-dots" triggerContent="⋯" menuClassName="rules-menu__list" menuWidth={200} panelLabel={label}>
+    <FloatingMenu label={label} triggerClassName="rules-dots" triggerContent={<StreamIcon name="Navigation-Menu-Horizontal--Streamline-Ultimate.png" />} menuClassName="rules-menu__list" menuWidth={200} panelLabel={label}>
       {({ close }) => items.map((item) => (
         <button key={item.label} type="button" role="menuitem" disabled={item.disabled} onClick={() => { close(); item.onSelect(); }}>{item.label}</button>
       ))}

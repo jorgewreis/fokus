@@ -64,7 +64,7 @@ test('toggles a creation rule of an item type and archives only what is unused',
 test('adds a stage from the Adicionar menu and stays read-only without the catalog permission', async ({ page }) => {
   const calls = await mockApi(page, { ...replies, 'POST /workspaces/space/workflows/wf/stages': { status: 201, body: {} } });
   await page.goto('/spaces');
-  await page.getByRole('button', { name: '+ Adicionar ▾' }).click();
+  await page.getByRole('button', { name: '+ Adicionar' }).click();
   await page.getByRole('menuitem', { name: 'Nova etapa' }).click();
   const form = page.getByRole('region', { name: 'Nova etapa' });
   await form.getByLabel('Código').fill('waiting');
@@ -78,14 +78,14 @@ test('is read-only for profiles without the catalog permission', async ({ page }
   await mockApi(page, { ...replies, 'GET /auth/authorization': { status: 200, body: authorization } });
   await page.goto('/spaces');
   await expect(page.getByText(/Somente leitura/)).toBeVisible();
-  await expect(page.getByRole('button', { name: '+ Adicionar ▾' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '+ Adicionar' })).toHaveCount(0);
   await expect(page.getByRole('textbox', { name: 'Novo nome de Aberta' })).toBeDisabled();
 });
 
 test('builds a completion field with an and/or condition and shows it live in the preview', async ({ page }) => {
   const calls = await mockApi(page, { ...replies, 'POST /workspaces/space/custom-fields': { status: 201, body: {} } });
   await page.goto('/spaces');
-  await page.getByRole('button', { name: '+ Adicionar ▾' }).click();
+  await page.getByRole('button', { name: '+ Adicionar' }).click();
   await page.getByRole('menuitem', { name: 'Novo campo personalizado' }).click();
   const form = page.getByRole('region', { name: 'Novo campo personalizado' });
   await form.getByLabel('Código', { exact: true }).fill('protocolo');

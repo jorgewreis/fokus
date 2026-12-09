@@ -14,6 +14,7 @@ import {
 } from '../../tasks/expedition-option-catalog';
 import '../../tasks/tasks.css';
 import './expedition-options.css';
+import { StreamIcon } from '../../stream-icon';
 
 const titles: Record<ExpeditionOptionKind, string> = {
   origin: 'Origem',
@@ -127,7 +128,7 @@ function OptionList({ kind, title, items }: OptionListProps) {
             ) : (
               <>
                 <span>{item}</span>
-                <FloatingMenu label={`Ações de ${item}`} triggerClassName="expedition-options__trigger" triggerContent="⋯"
+                <FloatingMenu label={`Ações de ${item}`} triggerClassName="expedition-options__trigger" triggerContent={<StreamIcon name="Navigation-Menu-Horizontal--Streamline-Ultimate.png" />}
                   menuClassName="expedition-options__menu-list" menuRole="dialog" menuWidth={180} panelLabel={`Ações de ${item}`}>
                   {({ close }) => <>
                     <Button onClick={() => { close(); beginEdit(item); }}>Alterar</Button>

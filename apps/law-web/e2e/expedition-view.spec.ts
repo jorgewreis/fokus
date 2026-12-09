@@ -28,7 +28,7 @@ test('switches to expeditions and shows delays and indications waiting', async (
   await page.getByRole('button', { name: 'Expedições', exact: true }).click();
 
   const table = page.getByRole('table', { name: 'Expedições' });
-  await expect(table.getByText('▲ 2 vencidas')).toBeVisible();
+  await expect(table.getByText('2 vencidas')).toBeVisible();
   await page.getByRole('button', { name: 'Display', exact: true }).click();
   await page.getByRole('group', { name: 'Display' }).getByText('Confirmações').click();
   await page.keyboard.press('Escape');

@@ -43,6 +43,7 @@ import {
 import { StageProgress } from './stage-progress';
 import { stageProgressModel } from './stage-progress-model';
 import { useNow } from './use-now';
+import { GlyphText, StreamIcon } from '../stream-icon';
 
 const failures: Record<string, string> = {
   work_item_closed: 'O item já foi encerrado e não pode mais ser alterado.',
@@ -123,7 +124,7 @@ function Cancellation({ label, warning, saving, onConfirm }: {
   return (
     <fieldset className="panel-allocation">
       <legend>{label}</legend>
-      <p className="panel-note">{warning}</p>
+      <p className="panel-note"><StreamIcon name="Alert-Circle--Streamline-Ultimate.png" /> {warning}</p>
       <label>Observação (opcional)
         <textarea value={reason} maxLength={500} rows={3}
           onChange={(event) => setReason(event.target.value)} />
@@ -326,7 +327,7 @@ function NewTaskOfExpedition({ path, adding, onAdded }: {
       <div id="added-task-deadline-help" className="panel-deadline" role="status">
         <p className="panel-note">{deadlineCreationHint('expedition')}</p>
         {forecast && <p className="panel-note">Conclusão prevista a partir da criação: {forecast}</p>}
-        {example && <p className="panel-note">{example}</p>}
+        {example && <p className="panel-note"><GlyphText text={example} /></p>}
         <p className="panel-note">{DEADLINE_DISCLAIMER}</p>
       </div>
       <AllocationFields name="added-task-allocation" legend="Alocação" value={fields.allocation} members={adding.members}
