@@ -16,6 +16,13 @@ import type { LawProfileStore, MysqlTenantScopedRepository, TenantContextResolve
 const SESSION_BYTES = 32;
 const SESSION_COOKIE_MAX_LENGTH = 64;
 const CSRF_HEADER = 'x-csrf-token';
+const SUPPORT_SESSION_MS = 30 * 60 * 1000;
+// ADR-0003: a sessão de suporte só alcança estas rotas, por lista e nunca por exclusão.
+export const SUPPORT_ROUTES: ReadonlySet<string> = new Set([
+  'GET /auth/session', 'GET /auth/csrf', 'POST /auth/logout',
+  'GET /workspaces', 'GET /workspaces/:spaceId/configuration',
+  'PUT /workspaces/:spaceId/workflows/:workflowId/transitions',
+]);
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 export type AuthOptions = {
@@ -26,6 +33,8 @@ export type AuthOptions = {
   cpfIdentitySecret: string;
   oidcVerifier?: CloudOidcVerifier;
   tenantContextResolver: TenantContextResolver;
+  /** Confirma que a unidade existe e está ativa antes de abrir uma sessão de suporte (ADR-0003). */
+  supportUnitResolver?: (tenant: TenantContext) => Promise<boolean>;
   profileStore: LawProfileStore;
 };
 
@@ -88,7 +97,8 @@ export function createLawSessionAuthority({ store, csrfSecret, secureCookies, cp
   const names = cookieNames(secureCookies);
 
   return {
-    async issue(identity: VerifiedCloudIdentity, tenant: TenantContext, reply: FastifyReply, previousSessionId?: string) {
+    async issue(identity: VerifiedCloudIdentity, tenant: TenantContext, reply: FastifyReply, previousSessionId?: string,
+      support?: { reason: string }) {
       const now = Date.now();
       if (!isVerifiedCloudIdentity(identity, now)) {
         throw new Error('A identidade Cloud precisa estar verificada, ativa e com MFA concluído.');
@@ -106,6 +116,7 @@ export function createLawSessionAuthority({ store, csrfSecret, secureCookies, cp
         mfaVerifiedAt: identity.mfaVerifiedAt,
         mfaMethods: [...identity.mfaMethods],
         tenant: { organizationId: tenant.organizationId, unitId: tenant.unitId },
+        ...(support ? { support: { reason: support.reason, expiresAt: now + SUPPORT_SESSION_MS } } : {}),
       };
 
       await store.put(sha256(sessionId), session);
@@ -122,7 +133,12 @@ export function createLawSessionAuthority({ store, csrfSecret, secureCookies, cp
         return null;
       }
       const session = await store.get(sha256(sessionId));
-      return isLawSession(session) ? session : null;
+      if (!isLawSession(session)) return null;
+      if (session.support && session.support.expiresAt <= Date.now()) {
+        await store.delete(sha256(sessionId));
+        return null;
+      }
+      return session;
     },
 
     async revoke(sessionId: string | undefined): Promise<void> {
@@ -223,6 +239,47 @@ export function registerLawAuthentication(app: FastifyInstance, options: AuthOpt
     }
   });
 
+  app.post<{ Body: { idToken: string; nonce: string; organizationId: string; unitId: string; reason: string } }>('/auth/support-exchange', {
+    config: { auth: 'public' },
+    schema: {
+      body: {
+        type: 'object', additionalProperties: false, required: ['idToken', 'nonce', 'organizationId', 'unitId', 'reason'],
+        properties: {
+          idToken: { type: 'string', minLength: 1, maxLength: 16384 },
+          nonce: { type: 'string', minLength: 16, maxLength: 256 },
+          organizationId: { type: 'string', minLength: 1, maxLength: 64 },
+          unitId: { type: 'string', minLength: 1, maxLength: 64 },
+          reason: { type: 'string', minLength: 10, maxLength: 500 },
+        },
+      },
+    },
+  }, async (request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    if (!options.oidcVerifier || !options.supportUnitResolver) return reply.code(503).send({ error: 'identity_provider_unavailable' });
+    let identity: Awaited<ReturnType<CloudOidcVerifier['verify']>>;
+    try {
+      identity = await options.oidcVerifier.verify(request.body.idToken, request.body.nonce);
+    } catch {
+      return reply.code(401).send({ error: 'invalid_identity_token' });
+    }
+    // Só o claim assinado do Cloud abre sessão de suporte: nunca um parâmetro do cliente.
+    if (identity.platformSupport !== true) return reply.code(403).send({ error: 'support_not_authorized' });
+    const reason = request.body.reason.trim();
+    if (reason.length < 10) return reply.code(422).send({ error: 'support_reason_required' });
+    try {
+      const tenant: TenantContext = { organizationId: request.body.organizationId, unitId: request.body.unitId };
+      if (!isTenantContext(tenant) || !await options.supportUnitResolver(tenant)) return reply.code(404).send({ error: 'unit_not_found' });
+      if (!await options.store.consumeTokenId(sha256(identity.tokenId), identity.tokenExpiresAt)) {
+        return reply.code(401).send({ error: 'invalid_identity_token' });
+      }
+      await authority.issue(identity, tenant, reply, undefined, { reason });
+      return reply.code(204).send();
+    } catch (error) {
+      request.log.error({ err: error }, 'Law support session store is unavailable');
+      return reply.code(503).send({ error: 'authentication_unavailable' });
+    }
+  });
+
   app.addHook('onRequest', async (request: FastifyRequest, reply: FastifyReply) => {
     if (request.method === 'OPTIONS') return;
 
@@ -237,6 +294,10 @@ export function registerLawAuthentication(app: FastifyInstance, options: AuthOpt
       return;
     }
     request.lawSession = session;
+    if (session.support && !SUPPORT_ROUTES.has(`${request.method} ${request.routeOptions.url}`)) {
+      reply.header('Cache-Control', 'no-store').code(403).send({ error: 'support_scope_exceeded' });
+      return;
+    }
 
     if (SAFE_METHODS.has(request.method)) return;
     const csrfCookie = cookies?.get(authority.cookieNames.csrf);
