@@ -209,8 +209,8 @@ export const lawProcessListSchema = {
   properties: { processes: { type: 'array', maxItems: 100, items: lawProcessListItemSchema } },
 };
 
-/** Situação manual da unidade, liberada só enquanto o DataJud não trouxe movimentação. Texto vazio limpa o campo. */
-/** Situações que a unidade pode registrar à mão, quando o DataJud ainda não trouxe movimentação (08/12/2026). */
+/** Situação manual da unidade. Texto vazio limpa o campo. Editável mesmo após consulta ao DataJud. */
+/** Situações que a unidade pode registrar à mão (08/12/2026; editável após DataJud em 09/12/2026). */
 export const LAW_PROCESS_UNIT_SITUATIONS = Object.freeze([
   'Em fase de Inquérito',
   'Em andamento',
