@@ -4,6 +4,8 @@ export type LawSessionView = {
   displayName: string | null;
   unitName: string | null;
   authenticatedAt: number;
+  /** Present only in a platform support session (ADR-0003). */
+  support?: { ticket: string; expiresAt: number };
 };
 
 export type LawAuthorizationView = {

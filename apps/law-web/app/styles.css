@@ -491,3 +491,5 @@ a.app-navigation__link.is-active { color: #fff; background: var(--law-primary); 
 .notices .notice__dot--due_soon { background: #D9A62E; }
 @media (max-width: 900px) { .inbox__kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (prefers-reduced-motion: reduce) { .inbox__kpi, .inbox__list, .inbox__detail, .inbox__meter span { animation: none; transition: none; } }
+
+.support-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 12px; padding: 10px 12px; border: 1px solid #EBD998; border-radius: 6px; background: #FBF0C4; color: #5C4300; font-size: 13px; }

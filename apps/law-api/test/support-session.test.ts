@@ -92,7 +92,7 @@ describe('Sessão de suporte da plataforma (ADR-0003)', () => {
 
   it('a lista de rotas de suporte é fixa e mínima', () => {
     assert.deepEqual([...SUPPORT_ROUTES].sort(), [
-      'GET /auth/csrf', 'GET /auth/session', 'GET /workspaces', 'GET /workspaces/:spaceId/configuration',
+      'GET /auth/authorization', 'GET /auth/csrf', 'GET /auth/session', 'GET /workspaces', 'GET /workspaces/:spaceId/configuration',
       'POST /auth/logout', 'PUT /workspaces/:spaceId/workflows/:workflowId/transitions',
     ]);
   });

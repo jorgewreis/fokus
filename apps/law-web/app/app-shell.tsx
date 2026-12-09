@@ -191,6 +191,15 @@ function SessionShell({ pathname, children }: { pathname: string; children: Reac
         </div>
       )}
     >
+      {ready?.session.support && (
+        <div className="support-banner" role="status">
+          <span>
+            <strong>Sessão de suporte da plataforma</strong>
+            {' '}· chamado {ready.session.support.ticket} · expira às {new Date(ready.session.support.expiresAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
+          </span>
+          <Button appearance="primary" onClick={logout} isDisabled={leaving}>Sair do suporte</Button>
+        </div>
+      )}
       {logoutFailed && <p className="shell-alert" role="alert">Não foi possível sair. Tente novamente.</p>}
       {state.status === 'ready'
         ? <LawSessionContext.Provider value={state.value}>{children}</LawSessionContext.Provider>
