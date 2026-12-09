@@ -1018,6 +1018,25 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     } finally { connection.release(); }
   });
 
+  it('recreates a missing piece of the initial catalog when an expedition is created from a template', async () => {
+    const spaceId = 'template-catalog-repair-synthetic';
+    await pool.execute(`INSERT INTO law_work_spaces (organization_id, unit_id, space_id, code, name, status)
+      VALUES (?, ?, ?, ?, ?, 'active')`, ['synthetic-org', 'synthetic-unit', spaceId, 'template-repair', 'Template Repair']);
+    const lead = sessionFor('lead-synthetic');
+    const expeditions = new ExpeditionService(pool);
+    await expeditions.initializeCatalog(lead, spaceId);
+    const processCnj = syntheticCnj('9800007');
+    await new ProcessService(pool).createOrReuse(lead, 'lead', { cnj: processCnj, defendantName: 'Réu sintético catálogo', confidentialityLevel: 0 });
+    const template = await expeditions.createTemplate(lead, spaceId, { name: 'Reparo', tasks: [{ title: 'Minutar', dueInDays: 3 }] });
+    // A regra expedição -> determinação some do catálogo.
+    await pool.execute(`DELETE hr FROM law_work_item_hierarchy_rules AS hr JOIN law_work_item_types AS child
+      ON child.organization_id = hr.organization_id AND child.unit_id = hr.unit_id AND child.space_id = hr.space_id
+      AND child.item_type_id = hr.child_item_type_id WHERE hr.space_id = ? AND child.code = 'determination'`, [spaceId]);
+    const created = await expeditions.createFromTemplate(lead, 'lead', spaceId,
+      { processCnj, origin: 'Audiência', priority: 'medium', templateId: template.id });
+    expect(created.tasks).toHaveLength(1);
+  });
+
   it('decides a conditional task by several yes or no conditions joined by "e" and "ou"', async () => {
     const spaceId = 'template-conditions-synthetic';
     await pool.execute(`INSERT INTO law_work_spaces (organization_id, unit_id, space_id, code, name, status)
