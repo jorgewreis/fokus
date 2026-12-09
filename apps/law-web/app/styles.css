@@ -34,7 +34,8 @@
 }
 
 /* Botões e caixas de seleção do Atlaskit leem estes tokens; o seletor mais específico vence o tema injetado em execução. */
-html:root[data-color-mode][data-theme][data-theme] {
+html:root[data-color-mode][data-theme][data-theme],
+html:root[data-fs-brand][data-fs-brand] {
   --ds-background-brand-bold: var(--law-primary);
   --ds-background-brand-bold-hovered: color-mix(in srgb, var(--law-primary) 88%, #fff);
   --ds-background-brand-bold-pressed: var(--law-primary-dark);

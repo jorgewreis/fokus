@@ -1,5 +1,6 @@
 'use client';
 
+import { tipProps } from '../hint-layer';
 import { draggable, dropTargetForElements, monitorForElements } from '@atlaskit/pragmatic-drag-and-drop/element/adapter';
 import Button from '../action-button';
 import { ActionMenu } from './task-table';
@@ -64,7 +65,7 @@ function Card({ row, canMove, busy, onMove, onOpen }: {
         {' · '}
         <span
           className={`task-due task-due--${row.dueStatus}`}
-          title={deadlineListHint(deadlineKindFromExpedition(row.expeditionId), row)}
+          {...tipProps(deadlineListHint(deadlineKindFromExpedition(row.expeditionId), row))}
         >
           <DueMark dueStatus={row.dueStatus} daysUntilDue={row.daysUntilDue} stageCategory={row.stage.category} />{dueLabel(row)}
         </span>
@@ -94,7 +95,7 @@ function Column({ stage, count, regionLabel, children }: {
       <h3>
         <span className="task-board__column-name">{stage.name}</span>
         {' '}
-        <span className="task-board__column-count" title={regionLabel}>{count}</span>
+        <span className="task-board__column-count" {...tipProps(regionLabel)}>{count}</span>
       </h3>
       <ul>{children}</ul>
     </section>

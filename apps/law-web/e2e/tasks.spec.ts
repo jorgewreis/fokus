@@ -15,7 +15,11 @@ test('groups the tasks and opens only the groups that need attention', async ({ 
   await expect(titleCell(page, 'Preparar mandado')).toBeHidden();
   const lock = page.getByRole('img', { name: 'Processo sigiloso', exact: true });
   await expect(lock).toBeVisible();
-  await expect(lock).toHaveAttribute('title', 'Processo sigiloso');
+  await expect(lock).toHaveAttribute('data-tip', 'Processo sigiloso');
+  await lock.hover();
+  await expect(page.getByRole('tooltip')).toHaveText('Processo sigiloso');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('tooltip')).toHaveCount(0);
   await expect(page.getByText('Vencida há 3 dias')).toBeVisible();
   await expect(page.getByText('Idoso')).toBeVisible();
   await expect(page.getByText('Exibindo 3 de 3 tarefas · 25 por página')).toBeVisible();

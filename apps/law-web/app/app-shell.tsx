@@ -1,6 +1,7 @@
 'use client';
 
 import { StreamIcon } from './stream-icon';
+import { HintLayer } from './hint-layer';
 import Button from './action-button';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -248,6 +249,7 @@ function Frame({ pathname, unit, user, permissions = [], children }: FrameProps)
         <main id="main-content" className="app-main" tabIndex={-1}>
           {children}
         </main>
+        <HintLayer />
       </div>
       <dialog id="mobile-navigation" className="app-mobile-menu" ref={mobileMenu} onClose={() => setMenuOpen(false)} aria-labelledby="mobile-navigation-title">
         <div className="app-mobile-menu__heading"><strong id="mobile-navigation-title">Navegação</strong><button type="button" autoFocus onClick={() => mobileMenu.current?.close()}>Fechar</button></div>

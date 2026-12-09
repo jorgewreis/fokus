@@ -1,5 +1,6 @@
 'use client';
 
+import { tipProps } from '../hint-layer';
 import type { LawProcessListItem } from '@fokus/contracts';
 import { useState } from 'react';
 import { Count, percent, stagger } from '../analytics/charts';
@@ -83,7 +84,7 @@ function SituationBars({ slices, total, index }: { slices: Slice[]; total: numbe
       <CardTitle id="processes-situation-title" title="Situação dos processos" subtitle="Quantidade por situação atual" />
       <ul className="processes-bars">
         {slices.map((slice) => (
-          <li key={slice.label} title={`${slice.label}: ${slice.value} (${percent(slice.value, total)}%)`}>
+          <li key={slice.label} {...tipProps(`${slice.label}: ${slice.value} (${percent(slice.value, total)}%)`)}>
             <span>{slice.label}</span>
             <span className="processes-bars__track"><i style={{ width: `${(slice.value / max) * 100}%`, background: slice.color }} /></span>
             <b>{slice.value}</b>

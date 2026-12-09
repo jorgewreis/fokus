@@ -1,5 +1,6 @@
 'use client';
 
+import { tipProps } from '../hint-layer';
 import Checkbox from '@atlaskit/checkbox';
 import type { LawTaskListGroup, LawTaskListPreferences, LawTaskListRow } from '@fokus/contracts';
 import {
@@ -59,7 +60,7 @@ const columns = helper.columns([
     cell: ({ row }) => (
       <span
         className={`task-due task-due--${row.original.dueStatus}`}
-        title={deadlineListHint(deadlineKindFromExpedition(row.original.expeditionId), row.original)}
+        {...tipProps(deadlineListHint(deadlineKindFromExpedition(row.original.expeditionId), row.original))}
       >
         <DueMark dueStatus={row.original.dueStatus} daysUntilDue={row.original.daysUntilDue} stageCategory={row.original.stage.category} />{dueLabel(row.original)}
       </span>
@@ -195,7 +196,7 @@ export function TaskTable({ rows, groups, preferences, selection, onSelectionCha
                   <tr className={[row.getIsSelected() ? 'is-selected' : '', changed.has(row.id) ? 'is-changed' : ''].join(' ').trim() || undefined}>
                     {row.getVisibleCells().map((cell) => (
                       <td key={cell.id} className={`task-col task-col--${cell.column.id}`}>
-                        {cell.column.id === 'title' && <span className="task-status" aria-hidden="true" title={`Etapa: ${row.original.stage.name}`}><StatusIcon category={row.original.stage.category} /></span>}
+                        {cell.column.id === 'title' && <span className="task-status" aria-hidden="true" {...tipProps(`Etapa: ${row.original.stage.name}`)}><StatusIcon category={row.original.stage.category} /></span>}
                         <table.FlexRender cell={cell} />
                         {cell.column.id === 'title' && changed.has(row.id) && <span className="task-changed">Alterada</span>}
                         {cell.column.id === 'title' && (

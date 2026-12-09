@@ -1,0 +1,85 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import './hint-layer.css';
+
+type Shown = { text: string; top: number; bottom: number; left: number; right: number };
+
+const WIDTH = 240;
+
+/**
+ * Dica de ferramenta única da aplicação, no lugar do `title` nativo do navegador.
+ * Qualquer elemento com `data-tip="texto"` mostra a dica ao passar o mouse ou receber foco; a dica fica num portal,
+ * acompanha o elemento ao rolar e fecha com Escape. O texto também vai em `aria-description` do elemento
+ * (use a propriedade `tip` de `tipProps`) para continuar disponível a leitores de tela.
+ */
+export function HintLayer() {
+  const [shown, setShown] = useState<Shown | null>(null);
+  const [place, setPlace] = useState<{ top: number; left: number } | null>(null);
+  const tip = useRef<HTMLDivElement>(null);
+  const target = useRef<Element | null>(null);
+
+  useEffect(() => {
+    const show = (element: Element | null) => {
+      if (!element) return;
+      const text = element.getAttribute('data-tip');
+      if (!text) return;
+      target.current = element;
+      const rect = element.getBoundingClientRect();
+      setPlace(null);
+      setShown({ text, top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right });
+    };
+    const hide = () => { target.current = null; setShown(null); setPlace(null); };
+    const over = (event: Event) => show((event.target as Element | null)?.closest?.('[data-tip]') ?? null);
+    const out = (event: Event) => {
+      const next = (event as MouseEvent).relatedTarget as Element | null;
+      if (next && target.current && target.current.contains(next)) return;
+      hide();
+    };
+    const key = (event: KeyboardEvent) => { if (event.key === 'Escape') hide(); };
+    const move = () => {
+      const element = target.current;
+      if (!element || !element.isConnected) return hide();
+      const rect = element.getBoundingClientRect();
+      setShown((current) => current && { ...current, top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right });
+      return undefined;
+    };
+    document.addEventListener('mouseover', over);
+    document.addEventListener('mouseout', out);
+    document.addEventListener('focusin', over);
+    document.addEventListener('focusout', hide);
+    document.addEventListener('keydown', key);
+    window.addEventListener('scroll', move, true);
+    window.addEventListener('resize', move);
+    return () => {
+      document.removeEventListener('mouseover', over);
+      document.removeEventListener('mouseout', out);
+      document.removeEventListener('focusin', over);
+      document.removeEventListener('focusout', hide);
+      document.removeEventListener('keydown', key);
+      window.removeEventListener('scroll', move, true);
+      window.removeEventListener('resize', move);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!shown || !tip.current) return;
+    const height = tip.current.getBoundingClientRect().height;
+    const centre = shown.left + (shown.right - shown.left) / 2;
+    const left = Math.max(8, Math.min(centre - WIDTH / 2, window.innerWidth - WIDTH - 8));
+    const above = shown.top - height - 8;
+    setPlace({ top: above >= 8 ? above : shown.bottom + 8, left });
+  }, [shown]);
+
+  if (!shown) return null;
+  return createPortal(
+    <div ref={tip} className="hint-tip" role="tooltip" style={{ top: place?.top ?? -9999, left: place?.left ?? -9999, width: WIDTH }}>{shown.text}</div>,
+    document.body,
+  );
+}
+
+/** Props de um elemento com dica: o texto aparece na dica e também como descrição acessível. */
+export function tipProps(text: string | undefined): { 'data-tip'?: string; 'aria-description'?: string } {
+  return text ? { 'data-tip': text, 'aria-description': text } : {};
+}

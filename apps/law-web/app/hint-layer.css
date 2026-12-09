@@ -1,0 +1,1 @@
+.hint-tip { position: fixed; z-index: 1100; box-sizing: border-box; padding: 6px 10px; border-radius: 6px; background: #1E1A26; color: #fff; font-size: 12px; line-height: 16px; box-shadow: 0 6px 18px rgb(30 26 38 / .28); pointer-events: none; white-space: normal; }
