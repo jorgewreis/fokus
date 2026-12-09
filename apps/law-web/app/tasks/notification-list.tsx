@@ -24,6 +24,7 @@ import {
   type InboxFeedback,
 } from './notification-inbox-model';
 import { GlyphText, StreamIcon, type StreamIconName } from '../stream-icon';
+import { DEADLINE_ICON, deadlineState } from './deadline-state';
 
 const day = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Bahia', dateStyle: 'short' });
 const dayKey = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bahia', year: 'numeric', month: '2-digit', day: '2-digit' });
@@ -37,7 +38,15 @@ function dayLabel(iso: string, now: Date): string {
   return day.format(new Date(iso));
 }
 
-const glyph: Record<LawNotificationType, string> = { signature: 'Single-Man-Actions-Edit-1--Streamline-Ultimate.png', overdue: 'Single-Man-Actions-Warning--Streamline-Ultimate.png', due_soon: 'Calendar-Clock--Streamline-Ultimate.png', confirmation: 'Single-Man-Actions-Check-1--Streamline-Ultimate.png', assignment: 'Keyboard-Arrow-Right--Streamline-Ultimate.png' };
+/** Ícone do aviso: prazos seguem o padrão calendário (próximo, vencido, vencido há mais de 3 dias). */
+function noticeIcon(item: LawNotification): StreamIconName {
+  if (item.type === 'overdue') {
+    return DEADLINE_ICON[deadlineState({ dueStatus: 'overdue', daysUntilDue: item.daysUntilDue })];
+  }
+  return glyph[item.type] as StreamIconName;
+}
+
+const glyph: Record<LawNotificationType, string> = { signature: 'Single-Man-Actions-Edit-1--Streamline-Ultimate.png', overdue: 'Single-Man-Actions-Warning--Streamline-Ultimate.png', due_soon: DEADLINE_ICON.near, confirmation: 'Single-Man-Actions-Check-1--Streamline-Ultimate.png', assignment: 'Keyboard-Arrow-Right--Streamline-Ultimate.png' };
 const tone: Record<LawNotificationType, string> = {
   signature: 'pu', overdue: 'red', due_soon: 'ol', confirmation: 'pu', assignment: 'pu',
 };
@@ -315,7 +324,7 @@ export function NotificationList({ spaceId, list, failed, onChanged, onOpenTask 
                           onFocus={() => setChosen(item.key)}
                           onClick={() => setChosen(item.key)}
                         >
-                          <span className={`inbox__icon inbox__icon--${tone[item.type]}`} aria-hidden="true"><StreamIcon name={glyph[item.type] as StreamIconName} /></span>
+                          <span className={`inbox__icon inbox__icon--${tone[item.type]}`} aria-hidden="true"><StreamIcon name={noticeIcon(item)} /></span>
                           <span className="inbox__text">
                             <b>{titles[item.type]} · {item.title}</b>
                             <small>{item.cnj}{due(item)} · {noticeReadLabel(item.read)}</small>

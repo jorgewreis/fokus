@@ -253,7 +253,7 @@
 .task-menu > ul button:disabled { color: var(--law-ink-soft); cursor: default; }
 
 /* Lista, opção 3 (REI-631): ícone de status na tarefa e um menu "⋯" por linha e por expedição. */
-.task-status { display: inline-block; width: 16px; margin-right: 6px; color: var(--task-accent); font-size: 12.5px; text-align: center; }
+.task-status { display: inline-flex; align-items: center; justify-content: center; width: 16px; margin-right: 6px; color: var(--task-accent); font-size: 12.5px; text-align: center; }
 .task-menu--row, .task-menu--group { display: inline-block; margin-left: 6px; vertical-align: middle; }
 .task-menu--row > ul, .task-menu--group > ul { right: auto; left: 0; }
 .task-table td .task-menu > ul { z-index: 6; }
@@ -294,3 +294,4 @@
 .signature-stage__label { display: block; margin-bottom: 2px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--task-muted, #6b7280); }
 .signature-stage__history { margin: 0; padding-left: 18px; color: var(--law-ink-soft); font-size: 12px; }
 .signature-stage__when { font-variant-numeric: tabular-nums; }
+.task-status .stream-icon { margin-inline-end: 0; }

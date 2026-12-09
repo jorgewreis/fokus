@@ -3,6 +3,7 @@
  * Decorativo por padrão: quem precisa de nome acessível deve usar o rótulo do próprio controle.
  */
 import { Fragment } from 'react';
+import { DEADLINE_ICON, deadlineState } from './tasks/deadline-state';
 
 export type StreamIconName =
   | 'Arrow-Down-1--Streamline-Ultimate.png'
@@ -27,18 +28,18 @@ export type StreamIconName =
   | 'Alert-Circle--Streamline-Ultimate.png'
   | 'Single-Man-Actions-Warning--Streamline-Ultimate.png'
   | 'Single-Man-Actions-Time--Streamline-Ultimate.png'
+  | 'Single-Man-Actions-Information--Streamline-Ultimate.png'
   | 'Calendar-Clock--Streamline-Ultimate.png'
+  | 'Calendar-Check-1--Streamline-Ultimate.png'
+  | 'Calendar-Question--Streamline-Ultimate.png'
+  | 'Calendar-Remove--Streamline-Ultimate.png'
   | 'Single-Man-Actions-Check-1--Streamline-Ultimate.png'
   | 'Remove-Square--Streamline-Ultimate.png'
   | 'Navigation-Menu-Horizontal--Streamline-Ultimate.png';
 
-/** Ícone de prazo: vencida (X), vencida crítica (caveira) ou vence hoje (alerta). Vazio para os demais. */
-export function DueMark({ dueStatus, priority }: { dueStatus: string; priority?: string }) {
-  if (dueStatus === 'overdue') {
-    return <StreamIcon name={priority === 'critical' ? 'Calendar-Skull--Streamline-Ultimate.png' : 'Calendar-Disable-1--Streamline-Ultimate.png'} />;
-  }
-  if (dueStatus === 'today') return <StreamIcon name="Calendar-Warning--Streamline-Ultimate.png" />;
-  return null;
+/** Ícone de prazo no padrão calendário: no prazo, próximo, vencido, vencido há mais de 3 dias ou concluído. */
+export function DueMark({ dueStatus, daysUntilDue, stageCategory, nearDays }: { dueStatus: string; daysUntilDue: number | null; stageCategory?: string; nearDays?: number }) {
+  return <StreamIcon name={DEADLINE_ICON[deadlineState({ dueStatus, daysUntilDue, stageCategory }, nearDays)]} />;
 }
 
 export function StreamIcon({ name, size = 14, rotate = 0, className }: { name: StreamIconName; size?: number; rotate?: number; className?: string }) {
@@ -75,4 +76,18 @@ export function GlyphText({ text }: { text: string }) {
       })}
     </>
   );
+}
+
+const STATUS_ICON: Record<string, StreamIconName> = {
+  open: 'Single-Man-Actions-Information--Streamline-Ultimate.png',
+  doing: 'Single-Man-Actions-Edit-1--Streamline-Ultimate.png',
+  waiting: 'Single-Man-Actions-Time--Streamline-Ultimate.png',
+  completed: 'Single-Man-Actions-Check-1--Streamline-Ultimate.png',
+  done: 'Single-Man-Actions-Check-1--Streamline-Ultimate.png',
+  closed: 'Single-Man-Actions-Check-1--Streamline-Ultimate.png',
+};
+
+/** Ícone PNG da etapa da tarefa (aberta, em andamento, aguardando, concluída). */
+export function StatusIcon({ category }: { category: string }) {
+  return <StreamIcon name={STATUS_ICON[category] ?? STATUS_ICON.open} />;
 }

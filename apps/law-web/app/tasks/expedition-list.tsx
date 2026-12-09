@@ -26,6 +26,7 @@ import {
 import { ActionMenu } from './task-table';
 import { ToolMenu } from './tool-menu';
 import { StreamIcon } from '../stream-icon';
+import { DEADLINE_ICON } from './deadline-state';
 
 const features = tableFeatures({ columnVisibilityFeature });
 const helper = createColumnHelper<typeof features, LawExpeditionListRow>();
@@ -76,7 +77,7 @@ const columnsFor = (onOpen: (row: LawExpeditionListRow) => void) => helper.colum
   helper.display({
     id: 'overdue',
     cell: ({ row }) => row.original.overdue > 0
-      ? <span className="task-due--overdue"><StreamIcon name="Arrow-Down-1--Streamline-Ultimate.png" rotate={180} /> {plural(row.original.overdue, 'vencida', 'vencidas')}</span>
+      ? <span className="task-due--overdue"><StreamIcon name={DEADLINE_ICON.overdue} /> {plural(row.original.overdue, 'vencida', 'vencidas')}</span>
       : <span className="task-muted">{row.original.dueToday > 0 ? `${row.original.dueToday} a vencer hoje` : 'nenhuma'}</span>,
   }),
   helper.display({
