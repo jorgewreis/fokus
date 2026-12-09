@@ -424,17 +424,29 @@ export function latestMovement(raw: unknown): MovementEntry | null {
   if (valid.length === 0) return null;
   return [...valid].sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''))[0] ?? null;
 }
-type DefendantRow = RowDataPacket & { defendantId: string; fullName: string; cpfLast4: string; createdAt: Date | string };
+type DefendantRow = RowDataPacket & {
+  defendantId: string; fullName: string; cpfLast4: string | null; alternativeId: string | null; createdAt: Date | string;
+};
 
 const isoDate = (value: Date | string): string => (value instanceof Date ? value : new Date(value)).toISOString();
 
 export class InvalidCpfError extends Error {}
+/** Sem CPF válido e sem identificação alternativa explícita (REI-666). */
+export class InvalidDefendantIdentityError extends Error {}
 export class DuplicateDefendantError extends Error {}
 
 /** HMAC do CPF do réu: domínio próprio, para não coincidir com o identificador de usuário. */
 export function defendantCpfHash(cpfDigits: string, secret: string): string {
   return createHmac('sha256', secret).update(`fokus-law:defendant-cpf:v1:${cpfDigits}`, 'utf8').digest('hex');
 }
+
+const mapDefendant = (row: DefendantRow): LawProcessDefendant => ({
+  id: row.defendantId,
+  fullName: row.fullName,
+  cpfLast4: row.cpfLast4,
+  alternativeId: row.alternativeId,
+  createdAt: isoDate(row.createdAt),
+});
 
 export class ProcessListService {
   constructor(private readonly pool: Pool) {}
@@ -501,37 +513,51 @@ export class DefendantService {
 
   async list(session: LawSession, processId: string): Promise<LawProcessDefendant[]> {
     const [rows] = await this.pool.execute<DefendantRow[]>(`
-      SELECT defendant_id AS defendantId, full_name AS fullName, cpf_last4 AS cpfLast4, created_at AS createdAt
+      SELECT defendant_id AS defendantId, full_name AS fullName, cpf_last4 AS cpfLast4,
+        alternative_id AS alternativeId, created_at AS createdAt
       FROM law_process_defendants WHERE organization_id = ? AND unit_id = ? AND process_id = ? ORDER BY created_at, defendant_id
     `, [session.tenant.organizationId, session.tenant.unitId, processId]);
-    return rows.map((row) => ({ id: row.defendantId, fullName: row.fullName, cpfLast4: row.cpfLast4, createdAt: isoDate(row.createdAt) }));
+    return rows.map(mapDefendant);
   }
 
-  /** Sem CPF válido o réu não é cadastrado. O CPF não é gravado: só o HMAC e os quatro últimos dígitos. */
+  /**
+   * Cadastro com CPF válido (HMAC + last4) ou, sem CPF, com identificação alternativa explícita (REI-666).
+   * O CPF nunca é gravado em claro.
+   */
   async add(session: LawSession, processId: string, input: LawProcessDefendantRegistration): Promise<LawProcessDefendant> {
-    const cpf = input.cpf.replace(/\D/g, '');
     const fullName = input.fullName.trim();
-    if (!fullName || !isValidCpf(cpf)) throw new InvalidCpfError();
+    const cpf = (input.cpf ?? '').replace(/\D/g, '');
+    const alternativeId = (input.alternativeId ?? '').trim();
+    if (!fullName) throw new InvalidDefendantIdentityError();
+    const withCpf = cpf.length > 0;
+    if (withCpf && !isValidCpf(cpf)) throw new InvalidCpfError();
+    if (!withCpf && !alternativeId) throw new InvalidDefendantIdentityError();
     const defendantId = randomUUID();
+    const cpfHmac = withCpf ? defendantCpfHash(cpf, this.cpfSecret) : null;
+    const cpfLast4 = withCpf ? cpf.slice(-4) : null;
+    const storedAlternative = withCpf ? null : alternativeId;
     try {
       await this.pool.execute(`
         INSERT INTO law_process_defendants (organization_id, unit_id, process_id, defendant_id, full_name, cpf_hmac, cpf_last4,
-          created_by_issuer, created_by_subject) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+          alternative_id, created_by_issuer, created_by_subject) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `, [session.tenant.organizationId, session.tenant.unitId, processId, defendantId, fullName,
-        defendantCpfHash(cpf, this.cpfSecret), cpf.slice(-4), session.issuer, session.subject]);
+        cpfHmac, cpfLast4, storedAlternative, session.issuer, session.subject]);
     } catch (error) {
       if ((error as { code?: string }).code === 'ER_DUP_ENTRY') throw new DuplicateDefendantError();
       throw error;
     }
     await this.pool.execute(`
       INSERT INTO law_audit_events (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
-      VALUES (?, ?, ?, ?, ?, 'process.defendant.added', 'process', ?, JSON_OBJECT('defendantId', ?))
-    `, [randomUUID(), session.tenant.organizationId, session.tenant.unitId, session.issuer, session.subject, processId, defendantId]);
+      VALUES (?, ?, ?, ?, ?, 'process.defendant.added', 'process', ?, JSON_OBJECT('defendantId', ?, 'hasCpf', ?))
+    `, [randomUUID(), session.tenant.organizationId, session.tenant.unitId, session.issuer, session.subject, processId, defendantId,
+      withCpf ? 1 : 0]);
     const [rows] = await this.pool.execute<DefendantRow[]>(`
-      SELECT defendant_id AS defendantId, full_name AS fullName, cpf_last4 AS cpfLast4, created_at AS createdAt
+      SELECT defendant_id AS defendantId, full_name AS fullName, cpf_last4 AS cpfLast4,
+        alternative_id AS alternativeId, created_at AS createdAt
       FROM law_process_defendants WHERE organization_id = ? AND unit_id = ? AND process_id = ? AND defendant_id = ?
     `, [session.tenant.organizationId, session.tenant.unitId, processId, defendantId]);
-    return { id: defendantId, fullName, cpfLast4: cpf.slice(-4), createdAt: rows[0] ? isoDate(rows[0].createdAt) : new Date().toISOString() };
+    if (rows[0]) return mapDefendant(rows[0]);
+    return { id: defendantId, fullName, cpfLast4, alternativeId: storedAlternative, createdAt: new Date().toISOString() };
   }
 }
 
@@ -710,6 +736,7 @@ export function registerProcessRoutes(app: FastifyInstance, pool: Pool, cpfSecre
       return reply.code(201).send(await defendants.add(session, process.id, request.body));
     } catch (error) {
       if (error instanceof InvalidCpfError) return reply.code(422).send({ error: 'invalid_cpf' });
+      if (error instanceof InvalidDefendantIdentityError) return reply.code(422).send({ error: 'invalid_defendant_identity' });
       if (error instanceof DuplicateDefendantError) return reply.code(409).send({ error: 'defendant_already_registered' });
       throw error;
     }

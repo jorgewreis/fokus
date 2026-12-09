@@ -23,8 +23,16 @@ export const COURT_CONSULTATION_RESTRICTED_NOTE =
   'Processo com sigilo grau 1 ou superior: a consulta ao DataJud e ao DJEN não é enviada.';
 
 /** Só os quatro últimos dígitos chegam do servidor; o restante aparece mascarado. */
-export const maskedCpf = (defendant: Pick<LawProcessDefendant, 'cpfLast4'>): string =>
-  `***.***.*${defendant.cpfLast4.slice(0, 2)}-${defendant.cpfLast4.slice(2)}`;
+export const maskedCpf = (defendant: Pick<LawProcessDefendant, 'cpfLast4'>): string => {
+  if (!defendant.cpfLast4) return 'Sem CPF';
+  return `***.***.*${defendant.cpfLast4.slice(0, 2)}-${defendant.cpfLast4.slice(2)}`;
+};
+
+/** Exibição do identificador do réu: CPF mascarado ou identificação alternativa (REI-666). */
+export const defendantIdentityLabel = (defendant: Pick<LawProcessDefendant, 'cpfLast4' | 'alternativeId'>): string => {
+  if (defendant.cpfLast4) return maskedCpf(defendant);
+  return `Sem CPF · ${defendant.alternativeId?.trim() || 'identificação provisória'}`;
+};
 
 export const formatCpfInput = (value: string): string => {
   const digits = value.replace(/\D/g, '').slice(0, 11);

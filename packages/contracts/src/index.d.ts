@@ -156,14 +156,19 @@ export interface LawProcessListItem {
 export interface LawProcessDefendant {
   id: string;
   fullName: string;
-  /** Últimos quatro dígitos do CPF; o CPF inteiro nunca é devolvido. */
-  cpfLast4: string;
+  /** Últimos quatro dígitos do CPF; null quando o réu foi cadastrado só com identificação alternativa. */
+  cpfLast4: string | null;
+  /** Identificação provisória explícita (REI-666); null quando há CPF. */
+  alternativeId: string | null;
   createdAt: string;
 }
 
 export interface LawProcessDefendantRegistration {
   fullName: string;
-  cpf: string;
+  /** CPF opcional: quando informado, deve ser válido. Sem CPF, envie `alternativeId`. */
+  cpf?: string;
+  /** Identificação alternativa obrigatória na ausência de CPF (RG, certidão, observação provisória). */
+  alternativeId?: string;
 }
 
 export interface LawTaskType {
