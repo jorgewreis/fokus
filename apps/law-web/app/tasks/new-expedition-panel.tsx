@@ -5,6 +5,7 @@ import type { AssignmentCandidate } from './assignment-candidate';
 import Button from '@atlaskit/button/default/button';
 import {
   EXPEDITION_PRIORITIES,
+  evaluateTemplateConditions,
   type ExpeditionPriority,
   type LawExpeditionFromTemplate,
   type LawExpeditionTemplate,
@@ -28,12 +29,16 @@ import { useNow } from './use-now';
 import { GlyphText, StreamIcon } from '../stream-icon';
 
 /** Somente leitura: prazo, pontuação, prioridade mínima e regra vêm do modelo; a criação não altera nada disso. */
-type Line = { title: string; days: string; position: number; entry: 'always' | 'optional' | 'conditional'; question?: number };
+type Line = { title: string; days: string; position: number; entry: 'always' | 'optional' | 'conditional'; question?: number;
+  conditions?: readonly { question: number; answer: 'yes' | 'no'; join?: 'and' | 'or' }[] };
+
+/** Condições da linha: as do modelo ou, nas versões antigas, a pergunta única com resposta sim. */
+const conditionsOfLine = (line: Line) => line.conditions ?? (line.question !== undefined ? [{ question: line.question, answer: 'yes' as const }] : []);
 
 /** Sempre entra; opcional entra se quem cria marcou; condicional entra se a resposta da pergunta foi sim. */
 const enters = (line: Line, included: readonly number[], answers: readonly (boolean | null)[]): boolean =>
   line.entry === 'always' || (line.entry === 'optional' && included.includes(line.position))
-  || (line.entry === 'conditional' && line.question !== undefined && answers[line.question - 1] === true);
+  || (line.entry === 'conditional' && evaluateTemplateConditions(conditionsOfLine(line), answers) === true);
 
 const DOCUMENT_TYPES = ['Mandado de citação', 'Mandado de intimação', 'Ofício', 'Alvará', 'Certidão'] as const;
 const SECTORS = ['Cartório', 'Gabinete', 'Secretaria'] as const;
@@ -85,6 +90,7 @@ const linesOf = (template: LawExpeditionTemplate | undefined): Line[] =>
   currentTasks(template).map((task) => ({
     title: task.title, days: String(task.dueInDays), position: task.position, entry: task.entry ?? 'always',
     ...(task.question !== undefined ? { question: task.question } : {}),
+    ...(task.conditions ? { conditions: task.conditions } : {}),
   }));
 
 const questionsOf = (template: LawExpeditionTemplate | undefined): readonly string[] =>
@@ -446,8 +452,8 @@ export function NewExpeditionPanel({ spaceId, canReadProcess, onCreated, onClose
                           </label>
                         )}
                         {line.entry === 'conditional' && (
-                          <span>{line.question !== undefined && fields.answers[line.question - 1] === null ? 'Aguarda resposta' : enter ? 'Entra' : 'Não entra'}
-                            <span className="panel-note">{questions[(line.question ?? 1) - 1]}</span></span>
+                          <span>{evaluateTemplateConditions(conditionsOfLine(line), fields.answers) === undefined ? 'Aguarda resposta' : enter ? 'Entra' : 'Não entra'}
+                            <span className="panel-note">{conditionsOfLine(line).map((condition, position) => `${position > 0 ? (condition.join === 'or' ? ' ou ' : ' e ') : ''}${questions[condition.question - 1] ?? ''} ${condition.answer === 'yes' ? 'sim' : 'não'}`).join('')}</span></span>
                         )}
                       </td>
                       <th scope="row">

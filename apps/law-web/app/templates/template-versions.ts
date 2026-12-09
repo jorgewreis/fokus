@@ -6,8 +6,10 @@ export const MAX_DUE_IN_DAYS = 3650;
 
 export type TaskEntry = 'always' | 'optional' | 'conditional';
 export const ENTRY_NAMES: Record<TaskEntry, string> = { always: 'Sempre', optional: 'Opcional (quem cria marca)', conditional: 'Condicional' };
-/** `question` é o índice (de 0) da pergunta do modelo de que a tarefa condicional depende. */
-export type DraftTask = { title: string; dueInDays: number; entry?: TaskEntry; question?: number };
+/** `question` é o índice (de 0) da pergunta do modelo; `join` liga a condição à anterior e falta na primeira. */
+export type DraftCondition = { question: number; answer: 'yes' | 'no'; join?: 'and' | 'or' };
+export const MAX_CONDITIONS = 6;
+export type DraftTask = { title: string; dueInDays: number; entry?: TaskEntry; conditions?: readonly DraftCondition[] };
 export const MAX_QUESTIONS = 20;
 export const MAX_QUESTION_TEXT = 200;
 
@@ -41,8 +43,14 @@ export function validateDraft(name: string, tasks: readonly DraftTask[], questio
     texts.add(text.toLowerCase());
   }
   for (const [index, task] of tasks.entries()) {
-    if (task.entry === 'conditional' && (task.question === undefined || task.question < 0 || task.question >= questions.length)) {
+    if (task.entry !== 'conditional') continue;
+    const conditions = task.conditions ?? [];
+    if (conditions.length < 1 || conditions.length > MAX_CONDITIONS
+      || conditions.some((condition) => condition.question < 0 || condition.question >= questions.length)) {
       return `Escolha a pergunta da tarefa condicional ${index + 1}.`;
+    }
+    if (conditions.some((condition, position) => position > 0 && condition.join !== 'and' && condition.join !== 'or')) {
+      return `Escolha "e" ou "ou" entre as condições da tarefa ${index + 1}.`;
     }
   }
   if (!tasks.some((task) => (task.entry ?? 'always') === 'always')) return 'Ao menos uma tarefa deve entrar sempre.';
@@ -50,12 +58,18 @@ export function validateDraft(name: string, tasks: readonly DraftTask[], questio
 }
 
 /** Cópia editável das tarefas de uma versão publicada; a versão original não é alterada. */
-export function draftFromVersion(tasks: readonly (DraftTask & { question?: number })[]): DraftTask[] {
-  // A API conta as perguntas a partir de 1; o rascunho, a partir de 0.
-  return tasks.map((task) => ({
-    title: task.title, dueInDays: task.dueInDays, entry: task.entry ?? 'always',
-    ...(task.entry === 'conditional' && task.question !== undefined ? { question: task.question - 1 } : {}),
-  }));
+export function draftFromVersion(tasks: readonly { title: string; dueInDays: number; entry?: TaskEntry; question?: number;
+  conditions?: readonly { question: number; answer: 'yes' | 'no'; join?: 'and' | 'or' }[] }[]): DraftTask[] {
+  // A API conta as perguntas a partir de 1; o rascunho, a partir de 0. Versões antigas têm só a pergunta única, com resposta sim.
+  return tasks.map((task) => {
+    const conditions = task.conditions ?? (task.question !== undefined ? [{ question: task.question, answer: 'yes' as const }] : []);
+    return {
+      title: task.title, dueInDays: task.dueInDays, entry: task.entry ?? 'always',
+      ...(task.entry === 'conditional' && conditions.length
+        ? { conditions: conditions.map((condition, index) => ({ question: condition.question - 1, answer: condition.answer, ...(index > 0 ? { join: condition.join ?? 'and' } : {}) })) }
+        : {}),
+    };
+  });
 }
 
 /** Corpo da API para as tarefas do rascunho. */
@@ -63,7 +77,9 @@ export function tasksPayload(tasks: readonly DraftTask[]) {
   return tasks.map((task) => ({
     title: task.title.trim(), dueInDays: task.dueInDays,
     ...(task.entry && task.entry !== 'always' ? { entry: task.entry } : {}),
-    ...(task.entry === 'conditional' && task.question !== undefined ? { question: task.question + 1 } : {}),
+    ...(task.entry === 'conditional' && task.conditions?.length
+      ? { conditions: task.conditions.map((condition, index) => ({ question: condition.question + 1, answer: condition.answer, ...(index > 0 ? { join: condition.join ?? 'and' } : {}) })) }
+      : {}),
   }));
 }
 

@@ -74,7 +74,18 @@ export interface LawTaskModel {
 
 export type LawExpeditionTaskEntry = 'always' | 'optional' | 'conditional';
 /** `entry` omitted means 'always'. `question` is the 1-based position of the yes/no question a conditional task depends on. */
-export interface LawExpeditionTemplateTaskInput { title: string; dueInDays: number; entry?: LawExpeditionTaskEntry; question?: number }
+export interface LawExpeditionCondition {
+  /** Posição, a partir de 1, da pergunta de sim ou não. */
+  question: number;
+  /** Resposta que satisfaz a condição. */
+  answer: 'yes' | 'no';
+  /** Como esta condição se liga à anterior; ausente na primeira. "e" é avaliado antes de "ou". */
+  join?: 'and' | 'or';
+}
+/** Entra (true), não entra (false) ou falta resposta para decidir (undefined). */
+export declare function evaluateTemplateConditions(conditions: readonly LawExpeditionCondition[], answers: readonly (boolean | null | undefined)[]): boolean | undefined;
+/** Uma tarefa condicional traz `conditions`; `question` (primeira pergunta, resposta sim) permanece por compatibilidade. */
+export interface LawExpeditionTemplateTaskInput { title: string; dueInDays: number; entry?: LawExpeditionTaskEntry; question?: number; conditions?: readonly LawExpeditionCondition[] }
 export interface LawExpeditionTemplateRegistration { name: string; tasks: readonly LawExpeditionTemplateTaskInput[]; questions?: readonly string[] }
 export interface LawExpeditionTemplate {
   id: string;
@@ -862,7 +873,7 @@ export interface LawPendingSignature {
   dueAt: string | null;
 }
 export declare const LAW_NEAR_DUE_DAYS: 3;
-export type LawNotificationType = 'signature' | 'overdue' | 'due_soon' | 'confirmation' | 'assignment' | 'priority_raised';
+export type LawNotificationType = 'signature' | 'overdue' | 'due_soon' | 'confirmation' | 'assignment' | 'priority_raised' | 'stage_overdue';
 export declare const LAW_NOTIFICATION_TYPES: readonly LawNotificationType[];
 export declare const lawNotificationReadSchema: Readonly<Record<string, unknown>>;
 export interface LawNotification {
@@ -1030,3 +1041,12 @@ export declare const lawPersonSchema: {
 };
 export declare function isLawPersonRegistration(value: unknown): value is LawPersonRegistration;
 export declare function isLawPerson(value: unknown): value is LawPerson;
+
+/** Etapa atual de uma tarefa nascida de um modelo de tarefa, com o tempo máximo da etapa (REI-662). */
+export interface LawTaskModelStageState {
+  stages: readonly { position: number; name: string; maximumDays: number; notify: LawTaskModelStageNotify }[];
+  current: number;
+  enteredAt: string;
+  dueAt: string;
+  overdue: boolean;
+}

@@ -100,12 +100,19 @@ test('marks a task as conditional on a template question and publishes it with t
   await editor.getByRole('button', { name: 'Adicionar pergunta' }).click();
   await editor.getByRole('textbox', { name: 'Pergunta 1' }).fill('O réu está preso?');
   await editor.getByRole('combobox', { name: 'Entrada da tarefa 2' }).selectOption('conditional');
-  await editor.getByRole('combobox', { name: 'Pergunta da tarefa 2' }).selectOption('0');
+  await editor.getByRole('combobox', { name: 'Pergunta da condição 1 da tarefa 2' }).selectOption('0');
   await editor.getByRole('combobox', { name: 'Entrada da tarefa 1' }).selectOption('always');
+  await editor.getByRole('button', { name: 'Adicionar pergunta' }).click();
+  await editor.getByRole('textbox', { name: 'Pergunta 2' }).fill('Há advogado constituído?');
+  await editor.getByRole('button', { name: 'Adicionar condição' }).click();
+  await editor.getByRole('combobox', { name: 'Ligação da condição 2 da tarefa 2' }).selectOption('or');
+  await editor.getByRole('combobox', { name: 'Resposta da condição 2 da tarefa 2' }).selectOption('no');
+  await editor.getByRole('combobox', { name: 'Pergunta da condição 2 da tarefa 2' }).selectOption('1');
   await editor.getByRole('button', { name: 'Publicar versão 3' }).click();
   await expect.poll(() => calls.find((call) => call.key.endsWith('/versions'))?.body).toEqual({
-    tasks: [{ title: 'Intimar', dueInDays: 7 }, { title: 'Publicar', dueInDays: 3, entry: 'conditional', question: 1 }],
-    questions: ['O réu está preso?'],
+    tasks: [{ title: 'Intimar', dueInDays: 7 }, { title: 'Publicar', dueInDays: 3, entry: 'conditional',
+      conditions: [{ question: 1, answer: 'yes' }, { question: 2, answer: 'no', join: 'or' }] }],
+    questions: ['O réu está preso?', 'Há advogado constituído?'],
   });
 });
 
@@ -118,7 +125,7 @@ test('refuses a conditional task whose question was removed', async ({ page }) =
   await editor.getByRole('button', { name: 'Adicionar pergunta' }).click();
   await editor.getByRole('textbox', { name: 'Pergunta 1' }).fill('O réu está preso?');
   await editor.getByRole('combobox', { name: 'Entrada da tarefa 2' }).selectOption('conditional');
-  await editor.getByRole('combobox', { name: 'Pergunta da tarefa 2' }).selectOption('0');
+  await editor.getByRole('combobox', { name: 'Pergunta da condição 1 da tarefa 2' }).selectOption('0');
   await editor.getByRole('button', { name: 'Remover pergunta 1' }).click();
   await editor.getByRole('button', { name: 'Publicar versão 3' }).click();
   await expect(editor.getByRole('alert')).toContainText('Escolha a pergunta da tarefa condicional 2');

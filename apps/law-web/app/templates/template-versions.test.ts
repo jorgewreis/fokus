@@ -53,7 +53,7 @@ describe('validateDraft', () => {
 describe('conditional tasks and questions', () => {
   const tasks = [
     { title: 'Minutar', dueInDays: 2 },
-    { title: 'Escolta', dueInDays: 3, entry: 'conditional' as const, question: 0 },
+    { title: 'Escolta', dueInDays: 3, entry: 'conditional' as const, conditions: [{ question: 0, answer: 'yes' as const }] },
     { title: 'Certidão', dueInDays: 2, entry: 'optional' as const },
   ];
   it('accepts a model with a question for the conditional task', () => {
@@ -67,11 +67,21 @@ describe('conditional tasks and questions', () => {
   });
   it('counts questions from 1 in the API and from 0 in the draft', () => {
     const draft = draftFromVersion([{ title: 'Escolta', dueInDays: 3, entry: 'conditional', question: 1 }]);
-    expect(draft[0]).toMatchObject({ entry: 'conditional', question: 0 });
+    expect(draft[0]).toMatchObject({ entry: 'conditional', conditions: [{ question: 0, answer: 'yes' }] });
     expect(tasksPayload(tasks)).toEqual([
       { title: 'Minutar', dueInDays: 2 },
-      { title: 'Escolta', dueInDays: 3, entry: 'conditional', question: 1 },
+      { title: 'Escolta', dueInDays: 3, entry: 'conditional', conditions: [{ question: 1, answer: 'yes' }] },
       { title: 'Certidão', dueInDays: 2, entry: 'optional' },
     ]);
+  });
+  it('keeps answers and the "e"/"ou" joins of several conditions, from 1 in the API and from 0 in the draft', () => {
+    const draft = draftFromVersion([{ title: 'Escolta', dueInDays: 3, entry: 'conditional', conditions: [
+      { question: 1, answer: 'yes' }, { question: 2, answer: 'no', join: 'and' }, { question: 3, answer: 'yes', join: 'or' }] }]);
+    expect(draft[0]!.conditions).toEqual([{ question: 0, answer: 'yes' }, { question: 1, answer: 'no', join: 'and' }, { question: 2, answer: 'yes', join: 'or' }]);
+    expect(tasksPayload(draft)[0]).toMatchObject({ conditions: [{ question: 1, answer: 'yes' }, { question: 2, answer: 'no', join: 'and' }, { question: 3, answer: 'yes', join: 'or' }] });
+    const questions = ['A?', 'B?', 'C?'];
+    expect(validateDraft('Modelo', [{ title: 'Minutar', dueInDays: 2 }, ...draft], questions)).toBeNull();
+    expect(validateDraft('Modelo', [{ title: 'Minutar', dueInDays: 2 }, { title: 'Escolta', dueInDays: 3, entry: 'conditional',
+      conditions: [{ question: 0, answer: 'yes' }, { question: 7, answer: 'no', join: 'and' }] }], questions)).toMatch(/tarefa condicional 2/);
   });
 });
