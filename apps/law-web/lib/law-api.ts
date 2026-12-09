@@ -34,6 +34,8 @@ export type LawUnitMemberView = {
   role: LawAuthorizationView['role'];
   profileCode: string;
   profileName: string;
+  /** Todos os perfis da pessoa na unidade; as permissões efetivas são a união deles. */
+  profiles: Array<{ profileCode: string; profileName: string; role: LawAuthorizationView['role'] }>;
   status: 'active' | 'suspended';
   updatedAt: string;
 };

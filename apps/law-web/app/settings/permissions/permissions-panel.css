@@ -117,3 +117,15 @@
     transition: none !important;
   }
 }
+
+/* Vários perfis por pessoa: etiquetas de perfil, menu de ações e editor de perfis. Raio de 6px, sem pílulas. */
+.perm-chips { white-space: normal; }
+.perm-chip { display: inline-block; margin: 2px 4px 2px 0; padding: 3px 8px; border-radius: 6px; font-size: 12px; }
+.perm-row-actions { position: relative; width: 48px; text-align: right; }
+.perm-menu-trigger { width: 32px; height: 32px; border: 1px solid transparent; border-radius: 6px; background: transparent; cursor: pointer; font-size: 16px; line-height: 1; }
+.perm-menu-trigger:hover, .perm-menu-trigger:focus-visible { border-color: var(--line, #d9d3e3); background: #fff; }
+.perm-menu { position: absolute; right: 0; top: 36px; z-index: 40; min-width: 168px; padding: 4px; border: 1px solid #d9d3e3; border-radius: 8px; background: #fff; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12); text-align: left; }
+.perm-menu button { display: block; width: 100%; padding: 8px 10px; border: 0; border-radius: 6px; background: transparent; text-align: left; cursor: pointer; font: inherit; }
+.perm-menu button:hover, .perm-menu button:focus-visible { background: #f3f0f8; }
+.perm-profile-options { display: grid; gap: 6px; margin: 12px 0; padding: 0; border: 0; }
+.perm-profile-option { display: flex; gap: 8px; align-items: center; padding: 6px 2px; }
