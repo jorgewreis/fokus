@@ -28,7 +28,12 @@ import { useNow } from './use-now';
 import { GlyphText, StreamIcon } from '../stream-icon';
 
 /** Somente leitura: prazo, pontuação, prioridade mínima e regra vêm do modelo; a criação não altera nada disso. */
-type Line = { title: string; days: string };
+type Line = { title: string; days: string; position: number; entry: 'always' | 'optional' | 'conditional'; question?: number };
+
+/** Sempre entra; opcional entra se quem cria marcou; condicional entra se a resposta da pergunta foi sim. */
+const enters = (line: Line, included: readonly number[], answers: readonly (boolean | null)[]): boolean =>
+  line.entry === 'always' || (line.entry === 'optional' && included.includes(line.position))
+  || (line.entry === 'conditional' && line.question !== undefined && answers[line.question - 1] === true);
 
 const DOCUMENT_TYPES = ['Mandado de citação', 'Mandado de intimação', 'Ofício', 'Alvará', 'Certidão'] as const;
 const SECTORS = ['Cartório', 'Gabinete', 'Secretaria'] as const;
@@ -56,6 +61,10 @@ type Fields = {
   determinationTitle: string;
   templateId: string;
   lines: Line[];
+  /** Posições (de 1) das tarefas opcionais marcadas em Incluir. */
+  included: number[];
+  /** Resposta a cada pergunta do modelo: null enquanto não respondida. */
+  answers: (boolean | null)[];
 };
 
 type Errors = Partial<Record<'cnj' | 'docType' | 'sendDate' | 'origin' | 'determinationTitle' | 'templateId' | 'tasks' | 'form', string>>;
@@ -73,7 +82,13 @@ const currentTasks = (template: LawExpeditionTemplate | undefined) =>
   template?.versions.find((version) => version.number === template.currentVersion)?.tasks ?? [];
 
 const linesOf = (template: LawExpeditionTemplate | undefined): Line[] =>
-  currentTasks(template).map((task) => ({ title: task.title, days: String(task.dueInDays) }));
+  currentTasks(template).map((task) => ({
+    title: task.title, days: String(task.dueInDays), position: task.position, entry: task.entry ?? 'always',
+    ...(task.question !== undefined ? { question: task.question } : {}),
+  }));
+
+const questionsOf = (template: LawExpeditionTemplate | undefined): readonly string[] =>
+  template?.versions.find((version) => version.number === template.currentVersion)?.questions ?? [];
 
 /** A task of an expedition takes at least one day, as in the template. */
 const taskDays = (value: string): number | null => parseDays(value) || null;
@@ -91,6 +106,7 @@ function validateDocumentStep(fields: Fields): Errors {
 function validate(fields: Fields): Errors {
   const errors: Errors = validateDocumentStep(fields);
   if (!fields.templateId) errors.templateId = 'Escolha o modelo.';
+  else if (fields.answers.some((answer) => answer === null)) errors.tasks = 'Responda às perguntas do modelo.';
   return errors;
 }
 
@@ -129,7 +145,7 @@ export function NewExpeditionPanel({ spaceId, canReadProcess, onCreated, onClose
   const [loadFailed, setLoadFailed] = useState(false);
   const [fields, setFields] = useState<Fields>(() => ({
     docType: '', docNumber: '', recipient: '', originSector: '', fulfillmentSector: '', sendDate: '',
-    cnj: '', origin: '', priority: 'medium', determinationTitle: '', templateId: '', lines: [],
+    cnj: '', origin: '', priority: 'medium', determinationTitle: '', templateId: '', lines: [], included: [], answers: [],
   }));
   const [errors, setErrors] = useState<Errors>({});
   const [dirty, setDirty] = useState(false);
@@ -169,6 +185,8 @@ export function NewExpeditionPanel({ spaceId, canReadProcess, onCreated, onClose
   }, [reviewing]);
 
   const template = templates?.find((item) => item.id === fields.templateId);
+  const questions = questionsOf(template);
+  const activeLines = fields.lines.filter((line) => enters(line, fields.included, fields.answers));
   const richModel = template ? findRichModelForApiTemplate(template.id) : undefined;
   const richTasks = richModel ? tasksOfModel(richModel, richCatalog.tasks) : [];
 
@@ -188,7 +206,7 @@ export function NewExpeditionPanel({ spaceId, canReadProcess, onCreated, onClose
     setErrors((value) => {
       const rest = { ...value };
       for (const key of Object.keys(next)) {
-        if (key === 'lines') delete rest.tasks;
+        if (key === 'lines' || key === 'answers') delete rest.tasks;
         else delete rest[key as keyof Errors];
       }
       delete rest.form;
@@ -234,6 +252,8 @@ export function NewExpeditionPanel({ spaceId, canReadProcess, onCreated, onClose
       determinationTitle: fields.determinationTitle.trim(),
       templateId: template.id,
       templateVersion: template.currentVersion,
+      ...(fields.included.length ? { includedPositions: fields.included } : {}),
+      ...(questions.length ? { answers: fields.answers.map((answer) => answer === true) } : {}),
       // Prazo, pontuação e regra de alocação pertencem ao modelo; o servidor aplica a regra da tarefa e sorteia na falta dela.
     };
     setSaving(true);
@@ -358,7 +378,10 @@ export function NewExpeditionPanel({ spaceId, canReadProcess, onCreated, onClose
 
           <label>Modelo
             <select data-after-review value={fields.templateId} required disabled={!templates} {...described('templateId')}
-              onChange={(event) => change({ templateId: event.target.value, lines: linesOf(templates?.find((item) => item.id === event.target.value)) })}>
+              onChange={(event) => {
+                const chosen = templates?.find((item) => item.id === event.target.value);
+                change({ templateId: event.target.value, lines: linesOf(chosen), included: [], answers: questionsOf(chosen).map(() => null) });
+              }}>
               <option value="">{templates ? 'Escolher modelo…' : 'Carregando modelos…'}</option>
               {templates?.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
             </select>
@@ -380,10 +403,28 @@ export function NewExpeditionPanel({ spaceId, canReadProcess, onCreated, onClose
             Quem executar a tarefa pode autoalocar-se; a chefia troca o responsável depois, na própria tarefa.
           </p>
 
+          {questions.length > 0 && (
+            <fieldset className="panel-questions">
+              <legend>Perguntas do modelo</legend>
+              {questions.map((text, index) => (
+                <div key={index} className="panel-question" role="radiogroup" aria-label={text}>
+                  <span>{text}</span>
+                  {([['Sim', true], ['Não', false]] as const).map(([label, value]) => (
+                    <label key={label}>
+                      <input type="radio" name={`new-expedition-question-${index}`} checked={fields.answers[index] === value}
+                        onChange={() => change({ answers: fields.answers.map((answer, position) => (position === index ? value : answer)) })} />
+                      {label}
+                    </label>
+                  ))}
+                </div>
+              ))}
+            </fieldset>
+          )}
+
           {fields.lines.length > 0 && (
             <table className="panel-task-table" aria-label="Tarefas do modelo">
               <thead>
-                <tr><th scope="col">Tarefa</th><th scope="col">Prazo</th><th scope="col">Pts</th><th scope="col">Mín.</th><th scope="col">Alocação</th></tr>
+                <tr><th scope="col">Incluir</th><th scope="col">Tarefa</th><th scope="col">Prazo</th><th scope="col">Pts</th><th scope="col">Mín.</th><th scope="col">Alocação</th></tr>
               </thead>
               <tbody>
                 {fields.lines.map((line, index) => {
@@ -392,8 +433,23 @@ export function NewExpeditionPanel({ spaceId, canReadProcess, onCreated, onClose
                   const model = modelOf(taskModels, line.title);
                   const current = model?.versions.find((item) => item.number === model.currentVersion);
                   const richTask = richTasks.find((task) => task.title === line.title);
+                  const enter = enters(line, fields.included, fields.answers);
                   return (
-                    <tr key={index}>
+                    <tr key={index} className={enter ? undefined : 'is-excluded'}>
+                      <td>
+                        {line.entry === 'always' && 'Sempre'}
+                        {line.entry === 'optional' && (
+                          <label>
+                            <input type="checkbox" aria-label={`Incluir ${line.title}`} checked={fields.included.includes(line.position)}
+                              onChange={(event) => change({ included: event.target.checked ? [...fields.included, line.position] : fields.included.filter((value) => value !== line.position) })} />
+                            Opcional
+                          </label>
+                        )}
+                        {line.entry === 'conditional' && (
+                          <span>{line.question !== undefined && fields.answers[line.question - 1] === null ? 'Aguarda resposta' : enter ? 'Entra' : 'Não entra'}
+                            <span className="panel-note">{questions[(line.question ?? 1) - 1]}</span></span>
+                        )}
+                      </td>
                       <th scope="row">
                         {line.title}
                         <span className="panel-note">{forecast ? `Conclusão prevista a partir da criação: ${forecast}` : 'Sem previsão'}</span>
@@ -420,7 +476,7 @@ export function NewExpeditionPanel({ spaceId, canReadProcess, onCreated, onClose
 
           {errors.form && <p className="panel-error" role="alert">{errors.form}</p>}
           <p className="panel-note" role="status">
-            {fields.lines.length ? `${plural(fields.lines.length, 'tarefa será criada', 'tarefas serão criadas')}.` : 'Escolha um modelo para ver as tarefas.'}
+            {fields.lines.length ? `${plural(activeLines.length, 'tarefa será criada', 'tarefas serão criadas')}.` : 'Escolha um modelo para ver as tarefas.'}
           </p>
           </div>
         </div>
@@ -444,7 +500,7 @@ export function NewExpeditionPanel({ spaceId, canReadProcess, onCreated, onClose
               <dd>Data inicial da expedição conjunta (criação deste conjunto) · dias corridos a partir desse instante</dd>
             </dl>
             <ol className="panel-tasks" aria-label="Prévia das tarefas">
-              {fields.lines.map((line, index) => {
+              {activeLines.map((line, index) => {
                 const days = taskDays(line.days);
                 const forecast = days ? forecastLabel(now, line.days) : null;
                 const richTask = richTasks.find((task) => task.title === line.title);
@@ -468,7 +524,7 @@ export function NewExpeditionPanel({ spaceId, canReadProcess, onCreated, onClose
               })}
             </ol>
             <p className="panel-note" role="status">
-              {plural(fields.lines.length, 'tarefa será criada', 'tarefas serão criadas')}. {DEADLINE_DISCLAIMER}
+              {plural(activeLines.length, 'tarefa será criada', 'tarefas serão criadas')}. {DEADLINE_DISCLAIMER}
             </p>
           </section>
         )}

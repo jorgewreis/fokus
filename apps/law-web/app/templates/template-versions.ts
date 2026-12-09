@@ -4,7 +4,12 @@ export const MAX_TEMPLATE_TASKS = 100;
 export const MAX_TASK_TITLE = 500;
 export const MAX_DUE_IN_DAYS = 3650;
 
-export type DraftTask = { title: string; dueInDays: number };
+export type TaskEntry = 'always' | 'optional' | 'conditional';
+export const ENTRY_NAMES: Record<TaskEntry, string> = { always: 'Sempre', optional: 'Opcional (quem cria marca)', conditional: 'Condicional' };
+/** `question` é o índice (de 0) da pergunta do modelo de que a tarefa condicional depende. */
+export type DraftTask = { title: string; dueInDays: number; entry?: TaskEntry; question?: number };
+export const MAX_QUESTIONS = 20;
+export const MAX_QUESTION_TEXT = 200;
 
 export type TaskChange =
   | { kind: 'added'; title: string; to: number }
@@ -13,7 +18,7 @@ export type TaskChange =
   | { kind: 'unchanged'; title: string; to: number };
 
 /** Mensagem do primeiro problema encontrado no rascunho, ou null quando ele pode ser publicado. */
-export function validateDraft(name: string, tasks: readonly DraftTask[]): string | null {
+export function validateDraft(name: string, tasks: readonly DraftTask[], questions: readonly string[] = []): string | null {
   const trimmedName = name.trim();
   if (!trimmedName) return 'Dê um nome ao modelo.';
   if (trimmedName.length > MAX_TEMPLATE_NAME) return `O nome pode ter até ${MAX_TEMPLATE_NAME} caracteres.`;
@@ -27,12 +32,39 @@ export function validateDraft(name: string, tasks: readonly DraftTask[]): string
       return `O prazo da tarefa ${index + 1} deve ser de 1 a ${MAX_DUE_IN_DAYS} dias.`;
     }
   }
+  const texts = new Set<string>();
+  for (const [index, question] of questions.entries()) {
+    const text = question.trim();
+    if (!text) return `Escreva a pergunta ${index + 1} ou remova-a.`;
+    if (text.length > MAX_QUESTION_TEXT) return `A pergunta ${index + 1} pode ter até ${MAX_QUESTION_TEXT} caracteres.`;
+    if (texts.has(text.toLowerCase())) return `Há duas perguntas iguais: "${text}".`;
+    texts.add(text.toLowerCase());
+  }
+  for (const [index, task] of tasks.entries()) {
+    if (task.entry === 'conditional' && (task.question === undefined || task.question < 0 || task.question >= questions.length)) {
+      return `Escolha a pergunta da tarefa condicional ${index + 1}.`;
+    }
+  }
+  if (!tasks.some((task) => (task.entry ?? 'always') === 'always')) return 'Ao menos uma tarefa deve entrar sempre.';
   return null;
 }
 
 /** Cópia editável das tarefas de uma versão publicada; a versão original não é alterada. */
-export function draftFromVersion(tasks: readonly DraftTask[]): DraftTask[] {
-  return tasks.map((task) => ({ title: task.title, dueInDays: task.dueInDays }));
+export function draftFromVersion(tasks: readonly (DraftTask & { question?: number })[]): DraftTask[] {
+  // A API conta as perguntas a partir de 1; o rascunho, a partir de 0.
+  return tasks.map((task) => ({
+    title: task.title, dueInDays: task.dueInDays, entry: task.entry ?? 'always',
+    ...(task.entry === 'conditional' && task.question !== undefined ? { question: task.question - 1 } : {}),
+  }));
+}
+
+/** Corpo da API para as tarefas do rascunho. */
+export function tasksPayload(tasks: readonly DraftTask[]) {
+  return tasks.map((task) => ({
+    title: task.title.trim(), dueInDays: task.dueInDays,
+    ...(task.entry && task.entry !== 'always' ? { entry: task.entry } : {}),
+    ...(task.entry === 'conditional' && task.question !== undefined ? { question: task.question + 1 } : {}),
+  }));
 }
 
 /**

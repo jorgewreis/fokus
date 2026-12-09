@@ -74,8 +74,11 @@ export const lawExpeditionTemplateRegistrationSchema = {
       type: 'object', additionalProperties: false, required: ['title', 'dueInDays'], properties: {
         title: { type: 'string', minLength: 1, maxLength: 500 },
         dueInDays: { type: 'integer', minimum: 1, maximum: 3650 },
+        entry: { type: 'string', enum: ['always', 'optional', 'conditional'] },
+        question: { type: 'integer', minimum: 1, maximum: 20 },
       },
     } },
+    questions: { type: 'array', maxItems: 20, items: { type: 'string', minLength: 1, maxLength: 200 } },
   },
 };
 

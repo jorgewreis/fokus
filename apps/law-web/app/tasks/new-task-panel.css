@@ -23,3 +23,10 @@
 .panel-task-table tbody th { font-size: 13px; }
 .panel-task-table tbody th .panel-note { display: block; font-weight: 400; }
 .panel-task-table td:nth-child(2), .panel-task-table td:nth-child(3) { font-family: var(--law-font-mono); }
+
+.panel-questions { display: grid; gap: 6px; margin: 0 0 8px; padding: 8px 10px; border: 1px solid var(--task-line); border-radius: 6px; }
+.panel-questions legend { padding: 0 4px; font-size: 12px; color: var(--law-ink-soft); }
+.panel-question { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; font-size: 13px; }
+.panel-question > span { flex: 1 1 220px; }
+.panel-question label { display: inline-flex; align-items: center; gap: 4px; }
+.panel-task-table tr.is-excluded th, .panel-task-table tr.is-excluded td:not(:first-child) { opacity: 0.55; }
