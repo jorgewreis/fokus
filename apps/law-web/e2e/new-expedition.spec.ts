@@ -44,18 +44,19 @@ test('creates an expedition from an active template after review, without adjust
   await panel.getByLabel('Número do processo (CNJ)').fill(cnj);
   await panel.getByRole('combobox', { name: /^Origem/ }).selectOption('Audiência');
   await panel.getByRole('button', { name: 'Avançar: diligências' }).click();
-  await expect(panel.getByText(/Prazo, pontuação, prioridade mínima e regra de alocação vêm do modelo de tarefa e não são alterados na criação/)).toBeVisible();
+  // Sem parágrafos explicativos: o prazo, a pontuação, a prioridade e a alocação do modelo aparecem na própria linha da tarefa.
+  await expect(panel.getByText(/vêm do modelo de tarefa e não são alterados/)).toHaveCount(0);
   await panel.getByLabel('Modelo').selectOption('template');
-  await expect(panel.getByText(/Versão vigente do modelo: 2/)).toBeVisible();
-  const tasks = panel.getByRole('table', { name: 'Tarefas do modelo' }).locator('tbody tr');
+  await expect(panel.getByRole('combobox', { name: /^Modelo/ })).toHaveAttribute('title', /Versão vigente do modelo: 2/);
+  const tasks = panel.getByRole('list', { name: 'Tarefas do modelo' }).locator(':scope > li');
   await expect(tasks).toHaveCount(2);
-  await expect(tasks.nth(0)).toContainText('Conclusão prevista a partir da criação: 12/12/2026');
+  await expect(tasks.nth(0)).toContainText('Conclusão prevista para 12/12');
   await expect(tasks.nth(0)).toContainText('3');
   await expect(tasks.nth(0)).toContainText('Média');
-  await expect(tasks.nth(0)).toContainText('chefia');
+  await expect(tasks.nth(0).getByRole('img', { name: /Alocação: .*chefia/ })).toBeVisible();
   await expect(panel.getByRole('list', { name: 'Etapas de Minutar' })).toContainText('Redigir');
   await expect(panel.getByLabel(/Dias de|Direcionar/)).toHaveCount(0);
-  await expect(tasks.nth(1)).toContainText('Conclusão prevista a partir da criação: 15/12/2026');
+  await expect(tasks.nth(1)).toContainText('Conclusão prevista para 15/12');
   await expect(panel.getByText('2 tarefas serão criadas.')).toBeVisible();
   expect(calls.filter((call) => call.key === 'POST /workspaces/space/expeditions/from-template')).toHaveLength(0);
 
@@ -104,7 +105,7 @@ test('review allows editing without creating and keeps the template version read
   await expect(panel.locator('dt', { hasText: /^Versão do modelo$/ }).locator('xpath=following-sibling::dd[1]')).toHaveText('3');
   await panel.getByRole('button', { name: 'Voltar e editar' }).click();
   await expect(panel.getByRole('combobox', { name: /^Modelo/ })).toBeFocused();
-  await expect(panel.getByText(/Versão vigente do modelo: 3/)).toBeVisible();
+  await expect(panel.getByRole('combobox', { name: /^Modelo/ })).toHaveAttribute('title', /Versão vigente do modelo: 3/);
   expect(calls.filter((call) => call.key === 'POST /workspaces/space/expeditions/from-template')).toHaveLength(0);
   page.once('dialog', (dialog) => dialog.accept());
   await panel.getByRole('button', { name: 'Cancelar' }).click();
@@ -131,7 +132,7 @@ test('does not offer days or manual assignment at creation, even to who can assi
   await panel.getByRole('combobox', { name: /^Origem/ }).selectOption('Despacho');
   await completeDocumentStep(panel);
   await panel.getByLabel('Modelo').selectOption('template');
-  await expect(panel.getByRole('table', { name: 'Tarefas do modelo' })).toContainText('Minutar');
+  await expect(panel.getByRole('list', { name: 'Tarefas do modelo' })).toContainText('Minutar');
   await expect(panel.getByLabel(/Dias de|Direcionar/)).toHaveCount(0);
 });
 
