@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\PlatformAdmin;
 use App\Models\User;
 use App\Services\PlatformAudit;
 use App\Support\BrazilianDocuments;
@@ -199,6 +200,10 @@ class OidcController extends Controller
             // It is not evidence that the civil identity was independently verified.
             'cpf' => BrazilianDocuments::digits((string) $user->cpf),
         ];
+        // ADR-0003: marca de suporte só para administrador da plataforma ativo, vinculado a esta conta, com permissão.
+        if ($this->hasLawSupportAuthority($user)) {
+            $claims['fokus_platform_support'] = true;
+        }
         $name = trim(mb_substr(trim((string) $user->name), 0, 160));
         if ($name !== '') {
             $claims['name'] = $name;
@@ -209,6 +214,16 @@ class OidcController extends Controller
 
         return response()->json(['access_token' => Str::random(64), 'token_type' => 'Bearer', 'expires_in' => 90,
             'id_token' => $unsigned.'.'.$this->base64url($signature)])->header('Cache-Control', 'no-store');
+    }
+
+    private function hasLawSupportAuthority(User $user): bool
+    {
+        if (! $user->platform_admin_id) {
+            return false;
+        }
+        $admin = PlatformAdmin::find($user->platform_admin_id);
+
+        return $admin !== null && $admin->isAvailableForLogin() && $admin->hasPermission('platform.law_support');
     }
 
     /** Retorna a URL de retorno registrada para o cliente, ou null se o cliente não for conhecido. */
