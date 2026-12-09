@@ -235,7 +235,7 @@ function Sections({ space, configuration, canManage, onChanged }: {
       { title: 'Posição no fluxo', value: stage.position, unit: `de ${workflow.stages.length}`, hint: workflow.name },
       { title: 'Categoria', value: categoryNames[stage.category] ?? stage.category, hint: stage.terminal ? 'etapa terminal' : 'não é etapa terminal' },
     ];
-    detail = <StageDetail key={stage.id} stage={stage} disabled={disabled}
+    detail = <StageDetail key={stage.id} stage={stage} total={workflow.stages.length} disabled={disabled}
       onRename={(name) => run(() => lawSend('PATCH', `${base}/stages/${encodeURIComponent(stage.id)}`, { name }))} />;
     distribution = <Distribution title="Itens por etapa" subtitle={`Distribuição em ${workflow.name}`}
       rows={workflow.stages.map((entry) => ({ label: entry.name, value: entry.itemCount, color: stageColors[entry.category] ?? '#B7BE7E', active: entry.id === stage.id }))} />;
@@ -437,18 +437,19 @@ function Sections({ space, configuration, canManage, onChanged }: {
   );
 }
 
-function StageDetail({ stage, disabled, onRename }: { stage: Stage; disabled: boolean; onRename: (name: string) => Promise<boolean> }) {
+function StageDetail({ stage, total, disabled, onRename }: { stage: Stage; total: number; disabled: boolean; onRename: (name: string) => Promise<boolean> }) {
   const [name, setName] = useState(stage.name);
   const save = (event?: FormEvent) => { event?.preventDefault(); if (name.trim() && name.trim() !== stage.name) void onRename(name.trim()); };
   return (
     <section className="spaces-card" style={stagger(2)} aria-label={`Etapa ${stage.name}`}>
-      <header className="spaces-card__head"><div><h2>{stage.name} <code>{stage.code}</code></h2><p>Dados da etapa selecionada</p></div></header>
+      <header className="spaces-card__head"><div><p className="spaces-kicker">Etapa selecionada</p><h2 className="spaces-stage-title">{stage.name}</h2></div></header>
       <form className="spaces-rule" onSubmit={save}>
         <span>Nome</span>
         <input className="spaces-inline" aria-label={`Novo nome de ${stage.name}`} value={name} maxLength={120} disabled={disabled}
           onChange={(event) => setName(event.target.value)} onBlur={() => save()} />
       </form>
       <div className="spaces-rule"><span>Código</span><code>{stage.code}</code></div>
+      <div className="spaces-rule"><span>Posição no fluxo</span><code>{stage.position} de {total}</code></div>
       <div className="spaces-rule"><span>Categoria</span><span className="spaces-badge">{categoryNames[stage.category] ?? stage.category}</span></div>
       <div className="spaces-rule"><span>Itens na etapa</span><code>{stage.itemCount}</code></div>
     </section>

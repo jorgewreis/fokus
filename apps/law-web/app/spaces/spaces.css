@@ -111,3 +111,6 @@
 .cond-leaf select { max-width: 150px; }
 .cond-leaf input { max-width: 120px; }
 .spaces-preview { position: sticky; top: 12px; }
+
+.spaces-kicker { margin: 0; font-size: 11px; color: var(--law-ink-soft); }
+.spaces-stage-title { margin: 2px 0 0 !important; font-family: var(--law-font-display); font-weight: 400 !important; font-size: 30px !important; line-height: 32px; color: var(--law-accent, #3b1f5c); letter-spacing: .02em; }
