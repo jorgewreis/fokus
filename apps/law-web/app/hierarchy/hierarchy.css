@@ -47,3 +47,16 @@
 .hierarchy-note { margin: 0; color: var(--law-ink-soft); font-size: 12px; }
 @media (max-width: 1000px) { .hierarchy-split, .hierarchy-kpis { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { .hierarchy-kpi, .hierarchy-card { animation: none; transition: none; } .hierarchy-range i, .hierarchy-link { transition: none; } }
+/* Mapa em linhas de 45px (proposta C aprovada pelo Jorge, REI-662): tipo pai, limite e tipo filho lado a lado */
+.hierarchy-map { gap: 0; }
+.hierarchy-map li { border-bottom: 1px solid #E6E3EA; }
+.hierarchy-map li:last-child { border-bottom: 0; }
+.hierarchy-link { display: grid; grid-template-columns: minmax(0, 1fr) 150px minmax(0, 1fr); align-items: center; height: 45px; padding: 0 8px; border: 0; border-radius: 0; }
+.hierarchy-link[aria-current='true'] { border: 0; outline: 2px solid #3B1F5C; outline-offset: -2px; border-radius: 4px; }
+.hierarchy-link .hierarchy-node { min-width: 0; padding: 0; border: 0; background: transparent; display: flex; align-items: baseline; gap: 8px; }
+.hierarchy-link .hierarchy-node i { font-size: 11px; }
+.hierarchy-link .hierarchy-arrow { min-width: 0; justify-items: center; }
+.hierarchy-link .hierarchy-arrow u { width: 40px; }
+.hierarchy-link .hierarchy-node:last-child { justify-content: flex-start; }
+.hierarchy-link .hierarchy-arrow { grid-auto-flow: column; align-items: center; gap: 8px; }
+.hierarchy-link .hierarchy-arrow u { display: none; }
