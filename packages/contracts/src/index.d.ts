@@ -862,7 +862,7 @@ export interface LawPendingSignature {
   dueAt: string | null;
 }
 export declare const LAW_NEAR_DUE_DAYS: 3;
-export type LawNotificationType = 'signature' | 'overdue' | 'due_soon' | 'confirmation' | 'assignment';
+export type LawNotificationType = 'signature' | 'overdue' | 'due_soon' | 'confirmation' | 'assignment' | 'priority_raised';
 export declare const LAW_NOTIFICATION_TYPES: readonly LawNotificationType[];
 export declare const lawNotificationReadSchema: Readonly<Record<string, unknown>>;
 export interface LawNotification {

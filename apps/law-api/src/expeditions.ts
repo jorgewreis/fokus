@@ -71,7 +71,8 @@ type ExpeditionItemRow = RowDataPacket & {
 };
 
 /** Dados que o modelo de tarefa impõe a cada tarefa da expedição: piso de prioridade, pontuação e regras de alocação. */
-type ModelTaskTerms = { priority: TaskPriority; points: number; rules: readonly TaskModelRuleInput[] };
+type ModelTaskTerms = { priority: TaskPriority; points: number; rules: readonly TaskModelRuleInput[];
+  modelId: string; version: number; daysPerLevel: number; hasStages: boolean };
 
 type Allocation = { subject: string | null; origin: LawAllocationOrigin | null; draw?: LawAllocationDraw };
 
@@ -311,6 +312,10 @@ export class ExpeditionService {
         if (terms) await connection.execute(`INSERT INTO law_work_item_production_values
           (organization_id, unit_id, space_id, work_item_id, task_points, complexity_level) VALUES (?, ?, ?, ?, ?, NULL)`,
         [...itemBase, id, terms.points]);
+        if (terms) await connection.execute(`INSERT INTO law_task_model_tracking
+          (organization_id, unit_id, space_id, task_id, model_id, model_version_number, base_priority, days_per_level, stage_position)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, [...itemBase, id, terms.modelId, terms.version, terms.priority, terms.daysPerLevel,
+          terms.hasStages ? 1 : null]);
         const sourceTask = source?.tasks[taskIds.length - 1];
         if (source && sourceTask) await connection.execute(`INSERT INTO law_expedition_task_snapshots
           (organization_id, unit_id, space_id, expedition_id, task_id, template_id, template_version_number,
@@ -499,7 +504,8 @@ export class ExpeditionService {
     const modelTerms = planned.map((task): ModelTaskTerms | undefined => {
       const model = models.find((candidate) => candidate.status === 'active' && candidate.name.trim().toLowerCase() === task.title.trim().toLowerCase());
       const current = model?.versions.find((candidate) => candidate.number === model.currentVersion);
-      return current ? { priority: effectivePriority(input.priority, current.minimumPriority), points: current.points, rules: current.rules } : undefined;
+      return model && current ? { priority: effectivePriority(input.priority, current.minimumPriority), points: current.points, rules: current.rules,
+        modelId: model.id, version: current.number, daysPerLevel: current.overdueDaysPerLevel, hasStages: current.stages.length > 0 } : undefined;
     });
     return this.create(session, role, spaceId, {
       processCnj: input.processCnj, origin: input.origin, priority: input.priority,

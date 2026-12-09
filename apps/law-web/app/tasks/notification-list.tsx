@@ -46,9 +46,9 @@ function noticeIcon(item: LawNotification): StreamIconName {
   return glyph[item.type] as StreamIconName;
 }
 
-const glyph: Record<LawNotificationType, string> = { signature: 'Single-Man-Actions-Edit-1--Streamline-Ultimate.png', overdue: 'Single-Man-Actions-Warning--Streamline-Ultimate.png', due_soon: DEADLINE_ICON.near, confirmation: 'Single-Man-Actions-Check-1--Streamline-Ultimate.png', assignment: 'Keyboard-Arrow-Right--Streamline-Ultimate.png' };
+const glyph: Record<LawNotificationType, string> = { signature: 'Single-Man-Actions-Edit-1--Streamline-Ultimate.png', overdue: 'Single-Man-Actions-Warning--Streamline-Ultimate.png', due_soon: DEADLINE_ICON.near, confirmation: 'Single-Man-Actions-Check-1--Streamline-Ultimate.png', assignment: 'Keyboard-Arrow-Right--Streamline-Ultimate.png', priority_raised: 'Single-Man-Actions-Warning--Streamline-Ultimate.png' };
 const tone: Record<LawNotificationType, string> = {
-  signature: 'pu', overdue: 'red', due_soon: 'ol', confirmation: 'pu', assignment: 'pu',
+  signature: 'pu', overdue: 'red', due_soon: 'ol', confirmation: 'pu', assignment: 'pu', priority_raised: 'red',
 };
 
 const titles: Record<LawNotificationType, string> = {
@@ -57,11 +57,12 @@ const titles: Record<LawNotificationType, string> = {
   due_soon: 'Prazo próximo',
   confirmation: 'Indicação aguarda confirmação',
   assignment: 'Tarefa atribuída a você',
+  priority_raised: 'Prioridade elevada por atraso',
 };
 
 /** Order of the groups on the screen, each with the types it holds. */
 const groupOf: [string, LawNotificationType[]][] = [
-  ['Prazos', ['overdue', 'due_soon']],
+  ['Prazos', ['overdue', 'due_soon', 'priority_raised']],
   ['Assinaturas', ['signature']],
   ['Atribuições', ['assignment', 'confirmation']],
 ];
