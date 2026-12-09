@@ -62,6 +62,7 @@ const scannable = {
       expeditionId: 'exp-scan',
       title: 'Ofício de escaneabilidade',
       createdAt: '2026-11-20T12:00:00.000Z',
+      origin: null,
       total: 3,
       overdue: 1,
       dueToday: 1,
