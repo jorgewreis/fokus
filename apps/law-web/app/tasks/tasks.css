@@ -201,7 +201,7 @@
 .task-calendar__day-btn:focus-visible { outline: 2px solid var(--task-accent); outline-offset: 2px; }
 .task-calendar__today-tag { padding: 0 4px; border: 1px solid var(--task-accent); border-radius: 4px; color: var(--task-accent); font-size: 10px; font-weight: 600; text-transform: lowercase; }
 .task-calendar__status { font-weight: 600; }
-.task-calendar__task { padding: 1px 4px; border: 1px solid var(--task-line); border-radius: 4px; background: var(--law-surface); font-size: 11px; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.task-calendar__task { padding: 8px; border: 1px solid var(--task-line); border-radius: 4px; background: var(--law-surface); font-size: 11px; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
 .task-calendar__task.is-selected, .task-calendar-list__day.is-selected { box-shadow: inset 0 0 0 1px var(--task-accent); background: var(--task-selected); }
 .task-calendar-list { display: grid; gap: 10px; margin: 0; padding: 0; }
 .task-calendar-list__day { padding: 8px; border: 1px solid var(--task-line); border-radius: 6px; background: var(--law-surface); }
