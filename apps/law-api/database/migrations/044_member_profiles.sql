@@ -1,5 +1,5 @@
 -- Vários perfis por pessoa na unidade (REI-672, decisão do Jorge em 09/12/2026).
--- A lotação continua com uma linha por pessoa e unidade em law_user_unit_roles; os perfis
+-- A lotação continua com uma linha por pessoa e unidade em law_user_unit_roles, e os perfis
 -- passam a ser linhas desta tabela filha. Permissões efetivas = união dos perfis.
 -- A linha de law_user_unit_roles guarda o perfil principal (o de maior precedência) para exibição.
 CREATE TABLE IF NOT EXISTS law_user_unit_role_profiles (
