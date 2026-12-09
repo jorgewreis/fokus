@@ -31,7 +31,7 @@
 
 .central-widget {
   height: 100%; display: flex; flex-direction: column; overflow: hidden; box-sizing: border-box;
-  border-radius: 6px; border: 1px solid var(--law-border); background: var(--law-surface);
+  border-radius: var(--law-radius-card); border: 1px solid var(--law-border); background: var(--law-surface);
 }
 .central-widget__handle {
   padding: 14px 18px 0; cursor: grab; user-select: none;
