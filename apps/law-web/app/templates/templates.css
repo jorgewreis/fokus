@@ -113,3 +113,4 @@
 .templates-questions h3 { margin: 0; font-size: 14px; }
 .templates-question { display: flex; align-items: center; gap: 8px; }
 .templates-question input { flex: 1 1 auto; min-width: 0; }
+.task-models__hint--over { color: #B0463A; font-weight: 600; }

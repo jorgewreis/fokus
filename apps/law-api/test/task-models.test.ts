@@ -33,6 +33,9 @@ describe('validateTaskModel', () => {
     ['negative open-task limit', { rules: [{ criterion: 'least_loaded', conditions: { maxOpenTasks: -1 } }] }],
     ['unknown priority in a condition', { rules: [{ criterion: 'least_loaded', conditions: { priorities: ['x' as never] } }] }],
     ['stage without a name', { stages: [{ name: '', maximumDays: 2, notify: 'lead' }] }],
+    ['stage above 90 days', { maximumDays: 365, stages: [{ name: 'Em minuta', maximumDays: 91, notify: 'lead' }] }],
+    ['stages summing more than the maximum execution time', { maximumDays: 9, stages: [
+      { name: 'Expedir', maximumDays: 8, notify: 'assignee' }, { name: 'Assinar', maximumDays: 2, notify: 'lead' }] }],
     ['stage with zero days', { stages: [{ name: 'Em minuta', maximumDays: 0, notify: 'lead' }] }],
     ['stage with unknown notify', { stages: [{ name: 'Em minuta', maximumDays: 2, notify: 'all' as never }] }],
     ['duplicated stage names', { stages: [{ name: 'Em minuta', maximumDays: 2, notify: 'lead' }, { name: 'em minuta', maximumDays: 1, notify: 'both' }] }],
@@ -46,6 +49,10 @@ describe('validateTaskModel', () => {
 describe('validateTaskModel stages', () => {
   it('accepts ordered stages with a maximum time and who is notified', () => {
     expect(() => validateTaskModel({ ...valid, stages: [
+      { name: 'Em minuta', maximumDays: 3, notify: 'assignee' }, { name: 'Em revisão', maximumDays: 2, notify: 'both' },
+    ] })).not.toThrow();
+    // O prazo máximo de execução (5 dias no modelo de teste) pode ser exatamente a soma das etapas.
+    expect(() => validateTaskModel({ ...valid, maximumDays: 5, stages: [
       { name: 'Em minuta', maximumDays: 3, notify: 'assignee' }, { name: 'Em revisão', maximumDays: 2, notify: 'both' },
     ] })).not.toThrow();
   });

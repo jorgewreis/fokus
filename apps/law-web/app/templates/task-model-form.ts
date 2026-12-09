@@ -40,6 +40,10 @@ export const draftFromVersion = (name: string, version: LawTaskModelVersion): Mo
   })),
 });
 
+/** Soma dos prazos das etapas; campo vazio ou inválido conta como zero. */
+export const stagesTotal = (stages: readonly StageDraft[]): number =>
+  stages.reduce((total, stage) => total + (Number.isInteger(Number(stage.maximumDays)) ? Number(stage.maximumDays) : 0), 0);
+
 export type DraftProblem = string | null;
 
 export function validateModelDraft(draft: ModelDraft): DraftProblem {
@@ -63,8 +67,10 @@ export function validateModelDraft(draft: ModelDraft): DraftProblem {
     if (names.has(name.toLowerCase())) return `Há duas etapas chamadas "${name}".`;
     names.add(name.toLowerCase());
     const stageDays = Number(stage.maximumDays);
-    if (!Number.isInteger(stageDays) || stageDays < 1 || stageDays > 3650) return `O tempo máximo da etapa ${index + 1} vai de 1 a 3650 dias.`;
+    if (stage.maximumDays.trim() === '' || !Number.isInteger(stageDays) || stageDays < 1 || stageDays > 90) return `Informe o prazo da etapa ${index + 1}, de 1 a 90 dias.`;
   }
+  const total = stagesTotal(draft.stages);
+  if (draft.stages.length > 0 && total > days) return `O prazo máximo de execução (${days} dias) não pode ser menor que a soma dos prazos das etapas (${total} dias).`;
   return null;
 }
 

@@ -63,6 +63,23 @@ test('edits the ordered stages and publishes them with the new version', async (
   });
 });
 
+test('requires each stage deadline and keeps the maximum time at or above their sum', async ({ page }) => {
+  const withStages = { ...model, versions: [{ ...model.versions[0], stages: [{ position: 1, name: 'Expedir', maximumDays: 8, notify: 'assignee' }] }] };
+  const calls = await mockApi(page, { ...lead, 'GET /workspaces/space/task-models': { status: 200, body: [withStages] } });
+  await page.goto('/templates');
+  const form = page.getByRole('form', { name: 'Modelo Minutar o documento' });
+  await expect(form.getByText('Soma dos prazos das etapas: 8 de 10 dias')).toBeVisible();
+  await form.getByRole('button', { name: 'Adicionar etapa' }).click();
+  await form.getByLabel('Nome da etapa 2').fill('Assinar');
+  await form.getByLabel('Tempo máximo da etapa 2').fill('');
+  await form.getByRole('button', { name: 'Publicar versão 4' }).click();
+  await expect(form.getByRole('alert')).toContainText('Informe o prazo da etapa 2, de 1 a 90 dias');
+  await form.getByLabel('Tempo máximo da etapa 2').fill('3');
+  await form.getByRole('button', { name: 'Publicar versão 4' }).click();
+  await expect(form.getByRole('alert')).toContainText('não pode ser menor que a soma dos prazos das etapas (11 dias)');
+  expect(calls.some((call) => call.key.startsWith('PUT '))).toBe(false);
+});
+
 test('blocks publishing a model with an invalid deadline', async ({ page }) => {
   const calls = await mockApi(page, lead);
   await page.goto('/templates');

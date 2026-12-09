@@ -91,10 +91,12 @@ export function validateTaskModel(input: TaskModelInput): void {
   if (stages.length > 20) bad('stages');
   for (const stage of stages) {
     if (!text(stage.name, 80)) bad('stage.name');
-    if (!Number.isInteger(stage.maximumDays) || stage.maximumDays < 1 || stage.maximumDays > 3650) bad('stage.maximumDays');
+    if (!Number.isInteger(stage.maximumDays) || stage.maximumDays < 1 || stage.maximumDays > 90) bad('stage.maximumDays');
     if (!STAGE_NOTIFY.includes(stage.notify)) bad('stage.notify');
   }
   if (new Set(stages.map((stage) => stage.name.toLowerCase())).size !== stages.length) bad('stage.name');
+  // O prazo máximo de execução da tarefa cobre o tempo de todas as etapas somadas.
+  if (stages.reduce((total, stage) => total + stage.maximumDays, 0) > input.maximumDays) bad('stages.total');
   for (const rule of input.rules) {
     if (rule.criterion === 'user') {
       if (!text(rule.assigneeSubject, 255) || rule.role !== undefined) bad('rule.user');
@@ -349,7 +351,7 @@ const ruleSchema = {
 const stageSchema = {
   type: 'object', additionalProperties: false, required: ['name', 'maximumDays', 'notify'], properties: {
     name: { type: 'string', minLength: 1, maxLength: 80 },
-    maximumDays: { type: 'integer', minimum: 1, maximum: 3650 },
+    maximumDays: { type: 'integer', minimum: 1, maximum: 90 },
     notify: { type: 'string', enum: [...STAGE_NOTIFY] },
   },
 } as const;

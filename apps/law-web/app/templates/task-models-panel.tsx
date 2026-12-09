@@ -5,7 +5,7 @@ import type { LawTaskModel, LawUnitMember, LawWorkSpaceSummary } from '@fokus/co
 import { useCallback, useEffect, useState } from 'react';
 import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
 import {
-  NOTIFY_NAMES, NOTIFY_OPTIONS, PRIORITIES, PRIORITY_NAMES, describeRule, emptyStage, draftFromVersion, emptyDraft, emptyRule, inputFromDraft, validateModelDraft,
+  NOTIFY_NAMES, NOTIFY_OPTIONS, stagesTotal, PRIORITIES, PRIORITY_NAMES, describeRule, emptyStage, draftFromVersion, emptyDraft, emptyRule, inputFromDraft, validateModelDraft,
   type ModelDraft, type RuleDraft, type StageDraft,
 } from './task-model-form';
 import { StreamIcon } from '../stream-icon';
@@ -141,7 +141,7 @@ function ModelForm({ spaceId, model, members, onSaved, onGone }: {
   const nextVersion = model ? model.currentVersion + 1 : 1;
 
   return (
-    <form className="task-models__form fs-card" onSubmit={(event) => { event.preventDefault(); void save(); }} aria-label={model ? `Modelo ${model.name}` : 'Novo modelo de tarefa'}>
+    <form className="task-models__form fs-card" noValidate onSubmit={(event) => { event.preventDefault(); void save(); }} aria-label={model ? `Modelo ${model.name}` : 'Novo modelo de tarefa'}>
       <div className="task-models__form-head">
         <div>
           <h3>{model ? model.name : 'Novo modelo de tarefa'}</h3>
@@ -236,7 +236,7 @@ function ModelForm({ spaceId, model, members, onSaved, onGone }: {
             <input aria-label={`Nome da etapa ${index + 1}`} maxLength={80} value={stage.name} placeholder="Nome da etapa"
               onChange={(event) => setStage(index, { name: event.target.value })} />
             <span className="task-models__inline">
-              <input aria-label={`Tempo máximo da etapa ${index + 1}`} inputMode="numeric" value={stage.maximumDays}
+              <input aria-label={`Tempo máximo da etapa ${index + 1}`} inputMode="numeric" required aria-required="true" min={1} max={90} value={stage.maximumDays}
                 onChange={(event) => setStage(index, { maximumDays: event.target.value })} /><em>dias</em>
             </span>
             <select aria-label={`Quem é avisado na etapa ${index + 1}`} value={stage.notify}
@@ -250,6 +250,11 @@ function ModelForm({ spaceId, model, members, onSaved, onGone }: {
             </span>
           </div>
         ))}
+        {draft.stages.length > 0 && (
+          <p className={`task-models__hint${stagesTotal(draft.stages) > Number(draft.maximumDays) ? ' task-models__hint--over' : ''}`} role="status">
+            Soma dos prazos das etapas: {stagesTotal(draft.stages)} de {Number(draft.maximumDays) || 0} dias do prazo máximo de execução. Cada etapa leva de 1 a 90 dias.
+          </p>
+        )}
         <div className="task-models__stage task-models__stage--final"><span className="task-models__n">{draft.stages.length + 1}</span><span>Concluída (fixa)</span></div>
         <div><Button isDisabled={draft.stages.length >= 20} onClick={() => set({ stages: [...draft.stages, emptyStage()] })}>Adicionar etapa</Button></div>
       </div>
