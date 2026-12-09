@@ -31,6 +31,12 @@ import { SignatureList } from './signature-list';
 import { TaskBoard } from './task-board';
 import { TaskCalendar } from './task-calendar';
 import { TaskTable } from './task-table';
+import {
+  readTaskDisplayPreferences,
+  writeTaskDisplayPreferences,
+  type ListWidth,
+  type TaskDisplayPreferences,
+} from './list-display-preferences';
 import { useTaskPreferences } from './use-preferences';
 import { useNotifications } from './use-notifications';
 import { useSignatures } from './use-signatures';
@@ -137,11 +143,17 @@ function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps)
   const { session, authorization } = useLawSession();
   const base = `/workspaces/${encodeURIComponent(spaceId)}`;
   const { preferences, loaded, problem, update } = useTaskPreferences();
+  const [localDisplay, setLocalDisplay] = useState<TaskDisplayPreferences>(() => readTaskDisplayPreferences());
   const [filters, setFilters] = useState<TaskFilters>(emptyFilters);
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [view, setView] = useState<'tasks' | 'board' | 'calendar' | 'expeditions' | 'signatures' | 'notices'>('tasks');
+  const setWidth = (width: ListWidth) => {
+    const next = { ...localDisplay, width };
+    setLocalDisplay(next);
+    writeTaskDisplayPreferences(next);
+  };
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [members, setMembers] = useState<LawUnitMember[] | null>(null);
   const [creationCandidates, setCreationCandidates] = useState<AssignmentCandidate[] | null>(null);
@@ -301,14 +313,14 @@ function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps)
     return (
       <div className="tasks-panel">
         {views}
-        <ExpeditionList spaceId={spaceId} stages={stages} density={preferences.density}
+        <ExpeditionList spaceId={spaceId} stages={stages}
           canChange={allowed('work.update')} canCancel={canAssign} adding={adding} />
       </div>
     );
   }
 
   return (
-    <div className="tasks-panel">
+    <div className={`tasks-panel tasks-list-display tasks-list-display--${localDisplay.width}`}>
       {views}
       {list && <ExpeditionsOverview groups={list.groups} total={list.total} />}
       <fieldset className="tasks-lock" disabled={running}>
@@ -331,8 +343,13 @@ function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps)
         </ToolMenu>
         <ToolMenu label="Display">
           <ColumnMenu columns={preferences.columns} disabled={!loaded} onChange={(columns) => update({ ...preferences, columns })} />
-          <button type="button" disabled={!loaded} onClick={() => update({ ...preferences, density: preferences.density === 'compact' ? 'comfortable' : 'compact' })}>
+          <button type="button" disabled={!loaded} aria-pressed={preferences.density === 'comfortable'}
+            onClick={() => update({ ...preferences, density: preferences.density === 'compact' ? 'comfortable' : 'compact' })}>
             Densidade: {preferences.density === 'compact' ? 'compacta' : 'confortável'}
+          </button>
+          <button type="button" aria-pressed={localDisplay.width === 'wide'}
+            onClick={() => setWidth(localDisplay.width === 'standard' ? 'wide' : 'standard')}>
+            Largura: {localDisplay.width === 'standard' ? 'padrão' : 'ampla'}
           </button>
           <button type="button" disabled={!loaded} onClick={() => update({ ...preferences, theme: preferences.theme === 'light' ? 'dark' : 'light' })}>
             Tema: {preferences.theme === 'light' ? 'claro' : 'escuro'}

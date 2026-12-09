@@ -57,6 +57,32 @@ test('keeps the chosen expedition columns', async ({ page }) => {
   await expect(page.getByRole('columnheader', { name: 'Atrasos' })).toHaveCount(0);
 });
 
+test('keeps expedition density and width in the browser and leaves task density alone', async ({ page }) => {
+  const calls = await mockApi(page, replies);
+  await openExpeditions(page);
+  const table = page.getByRole('table', { name: 'Expedições' });
+  await expect(table).toHaveClass(/task-table--compact/);
+
+  await page.getByRole('button', { name: 'Display', exact: true }).click();
+  const menu = page.getByRole('group', { name: 'Display' });
+  await menu.getByRole('button', { name: 'Densidade: compacta' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(table).toHaveClass(/task-table--comfortable/);
+  await menu.getByRole('button', { name: 'Largura: padrão' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.tasks-list-display--wide')).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  await page.reload();
+  await openExpeditions(page);
+  await expect(page.getByRole('table', { name: 'Expedições' })).toHaveClass(/task-table--comfortable/);
+  await expect(page.locator('.tasks-list-display--wide')).toBeVisible();
+  expect(calls.some((call) => call.key === 'PUT /me/view-preferences/tasks')).toBe(false);
+
+  await page.getByRole('button', { name: 'Tarefas', exact: true }).click();
+  await expect(page.getByRole('table', { name: 'Tarefas por expedição' })).toHaveClass(/task-table--compact/);
+});
+
 test('reads the tasks again when the user comes back from the expeditions', async ({ page }) => {
   const calls = await mockApi(page, replies);
   await page.goto('/tasks');
