@@ -40,7 +40,7 @@ test('shows source, date and news, and marks them as seen without touching the t
   await expect(block).toHaveClass(/panel-consultations--ok/);
 
   await block.getByRole('button', { name: 'Ações das consultas externas' }).click();
-  await block.getByRole('button', { name: 'Marcar como visto' }).click();
+  await page.getByRole('menu').getByRole('button', { name: 'Marcar como visto' }).click();
   await expect.poll(() => calls.some((call) => call.key === `POST ${consultationsPath}/seen`)).toBe(true);
   expect(calls.filter((call) => call.key.startsWith('PATCH') || call.key.startsWith('PUT'))).toHaveLength(0);
 });

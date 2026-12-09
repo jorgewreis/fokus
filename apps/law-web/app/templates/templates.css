@@ -35,7 +35,6 @@
 @media (max-width: 760px) { .templates-layout { grid-template-columns: 1fr; } }
 
 /* Painel: gradiente suave, cards translúcidos, indicadores e faixa de insight */
-.app-main:has(.templates) { background: radial-gradient(900px 520px at 4% 0%, rgb(183 190 126 / .34), transparent 62%), radial-gradient(900px 560px at 100% 0%, rgb(59 31 92 / .16), transparent 60%), linear-gradient(180deg, #efe9f7 0%, #f6f5f1 55%, #f0f2e2 100%); }
 .templates-summary { display: grid; gap: 10px; margin-bottom: 12px; }
 .templates-summary__kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
 .templates-kpi, .templates .templates-main { background: rgb(255 255 255 / .68); border: 1px solid rgb(255 255 255 / .9); border-radius: var(--law-radius-card); box-shadow: 0 1px 2px rgb(59 31 92 / .06), 0 10px 28px rgb(59 31 92 / .07); backdrop-filter: blur(14px) saturate(1.15); -webkit-backdrop-filter: blur(14px) saturate(1.15); transition: box-shadow 200ms, border-color 200ms; animation: analytics-rise 420ms cubic-bezier(.2, .7, .2, 1) calc(var(--i, 0) * 60ms) both; }

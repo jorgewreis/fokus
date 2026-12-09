@@ -13,11 +13,6 @@ import {
 } from '@fokus/contracts';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
-import {
-  findRichModelForApiTemplate,
-  tasksOfModel,
-  useRichTemplateCatalog,
-} from '../templates/rich-template-catalog';
 import { DEADLINE_DISCLAIMER } from './deadline-presentation-model';
 import { useExpeditionOptionCatalog } from './expedition-option-catalog';
 import { plural, priorityLabels } from './format';
@@ -97,6 +92,10 @@ function validate(fields: Fields): Errors {
 
 const priorityOfModel: Record<string, string> = { low: 'Baixa', medium: 'Média', high: 'Alta', urgent: 'Urgente', critical: 'Crítica' };
 
+/** Etapas do fluxo próprio da tarefa, na versão atual do modelo (vindas do cadastro, nunca de uma lista fixa). */
+const stagesOfModel = (model: LawTaskModel | undefined) =>
+  model?.versions.find((item) => item.number === model.currentVersion)?.stages ?? [];
+
 const modelOf = (models: readonly LawTaskModel[], title: string): LawTaskModel | undefined =>
   models.find((model) => model.status === 'active' && model.name === title);
 
@@ -141,7 +140,6 @@ export function NewExpeditionPanel({ spaceId, canReadProcess, onCreated, onClose
   const process = useProcess(fields.cnj, canReadProcess);
   const optionState = useExpeditionOptionCatalog(spaceId);
   const options = optionState.catalog;
-  const richCatalog = useRichTemplateCatalog();
   const summary = listedErrors(errors);
 
   useEffect(() => {
@@ -172,8 +170,6 @@ export function NewExpeditionPanel({ spaceId, canReadProcess, onCreated, onClose
   const template = templates?.find((item) => item.id === fields.templateId);
   const questions = questionsOf(template);
   const activeLines = fields.lines.filter((line) => enters(line, fields.included, fields.answers));
-  const richModel = template ? findRichModelForApiTemplate(template.id) : undefined;
-  const richTasks = richModel ? tasksOfModel(richModel, richCatalog.tasks) : [];
 
   function requestClose() {
     if (saving) return;
@@ -348,7 +344,7 @@ export function NewExpeditionPanel({ spaceId, canReadProcess, onCreated, onClose
                 const forecast = days ? forecastLabel(now, line.days)?.slice(0, 5) : null;
                 const model = modelOf(taskModels, line.title);
                 const current = model?.versions.find((item) => item.number === model.currentVersion);
-                const richTask = richTasks.find((task) => task.title === line.title);
+                const stages = stagesOfModel(model);
                 const enter = enters(line, fields.included, fields.answers);
                 const answered = evaluateTemplateConditions(conditionsOfLine(line), fields.answers);
                 const allocation = `Alocação: ${allocationOfModel(model)}`;
@@ -373,10 +369,10 @@ export function NewExpeditionPanel({ spaceId, canReadProcess, onCreated, onClose
                       <span role="img" aria-label={allocation} title={allocation}><StreamIcon name="Information-Circle--Streamline-Ultimate.png" /></span>
                     </span>
                     <span className="panel-task-due">{forecast ? `Conclusão prevista para ${forecast}` : 'Sem previsão'}</span>
-                    {richTask && (
+                    {stages.length > 0 && (
                       <ol className="panel-task-stages" aria-label={`Etapas de ${line.title}`}>
-                        {richTask.stages.map((stage) => (
-                          <li key={stage.id}><span>{stage.order}. {stage.name}</span><span className="panel-note">{stage.does}</span></li>
+                        {stages.map((stage) => (
+                          <li key={stage.position}><span>{stage.position}. {stage.name}</span></li>
                         ))}
                       </ol>
                     )}
@@ -411,19 +407,16 @@ export function NewExpeditionPanel({ spaceId, canReadProcess, onCreated, onClose
               {activeLines.map((line, index) => {
                 const days = taskDays(line.days);
                 const forecast = days ? forecastLabel(now, line.days) : null;
-                const richTask = richTasks.find((task) => task.title === line.title);
+                const stages = stagesOfModel(modelOf(taskModels, line.title));
                 return (
                   <li key={index}>
                     <strong>{line.title}</strong>
                     <span className="panel-note">{days} dias · alocação pela regra do modelo</span>
                     <span className="panel-note">{forecast ? `Conclusão prevista a partir da criação: ${forecast}` : 'Sem previsão'}</span>
-                    {richTask && (
+                    {stages.length > 0 && (
                       <ol className="panel-task-stages" aria-label={`Etapas de ${line.title}`}>
-                        {richTask.stages.map((stage) => (
-                          <li key={stage.id}>
-                            <span>{stage.order}. {stage.name}</span>
-                            <span className="panel-note">{stage.does}</span>
-                          </li>
+                        {stages.map((stage) => (
+                          <li key={stage.position}><span>{stage.position}. {stage.name}</span></li>
                         ))}
                       </ol>
                     )}

@@ -2,6 +2,7 @@
 
 import { draggable, dropTargetForElements, monitorForElements } from '@atlaskit/pragmatic-drag-and-drop/element/adapter';
 import Button from '../action-button';
+import { ActionMenu } from './task-table';
 import type { LawTaskCustomField, LawTaskListRow } from '@fokus/contracts';
 import { ConfidentialityBadge } from '@fokus/ui';
 import { useEffect, useRef, useState } from 'react';
@@ -44,19 +45,14 @@ function Card({ row, canMove, busy, onMove, onOpen }: {
         <span className="task-card__status" role="img" aria-label={`Etapa: ${row.stage.name}`}><StatusIcon category={row.stage.category} /></span>
         <button type="button" className="task-card__title" onClick={onOpen}>{row.title}</button>
         {canMove && row.nextStages.length > 0 && (
-          <details className="task-menu">
-            <summary role="button" aria-label={`Ações de ${row.title}`}><StreamIcon name="Navigation-Menu-Horizontal--Streamline-Ultimate.png" /></summary>
-            <ul>
-              <li><button type="button" onClick={onOpen}>Abrir tarefa</button></li>
-              {row.nextStages.map((stage) => (
-                <li key={stage.code}>
-                  <button type="button" disabled={busy} onClick={(event) => { (event.currentTarget.closest('details') as HTMLDetailsElement | null)?.removeAttribute('open'); onMove(stage.code); }}>
-                    Mover para {stage.name}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </details>
+          <ActionMenu label={`Ações de ${row.title}`}>
+            <li><button type="button" onClick={onOpen}>Abrir tarefa</button></li>
+            {row.nextStages.map((stage) => (
+              <li key={stage.code}>
+                <button type="button" disabled={busy} onClick={() => onMove(stage.code)}>Mover para {stage.name}</button>
+              </li>
+            ))}
+          </ActionMenu>
         )}
       </div>
       <span className="task-cnj">

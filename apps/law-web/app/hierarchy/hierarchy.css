@@ -1,5 +1,4 @@
 /* Hierarquia de tipos: indicadores, mapa de tipos com limites nas ligações e edição lateral */
-.app-main:has(.hierarchy) { background: radial-gradient(900px 520px at 4% 0%, rgb(183 190 126 / .34), transparent 62%), radial-gradient(900px 560px at 100% 0%, rgb(59 31 92 / .16), transparent 60%), linear-gradient(180deg, #efe9f7 0%, #f6f5f1 55%, #f0f2e2 100%); }
 .hierarchy-layout { display: grid; gap: 12px; }
 .hierarchy-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .hierarchy-split { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(280px, 1fr); gap: 12px; align-items: start; }

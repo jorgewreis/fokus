@@ -34,7 +34,6 @@
 .processes-form .processes-error { color: var(--law-red); font-size: 12px; font-weight: 400; }
 .processes-form .processes-help { margin: 0; color: var(--law-ink-soft); font-size: 12px; font-weight: 400; }
 .processes-form .processes-actions { display: flex; gap: 8px; }
-.processes-inline-form { display: grid; gap: 8px; }
 @media (max-width: 720px) { .processes-detail { top: 0; width: 100%; } }
 
 .processes-actions-group { display: flex; align-items: center; gap: 8px; }
@@ -79,7 +78,6 @@
 .processes-table tbody td { height: 45px; padding-top: 0; padding-bottom: 0; box-sizing: border-box; }
 
 /* Painel no estilo da Central: gradiente suave, indicadores, faixa de insight, gráficos e lista em card translúcido */
-.app-main:has(.processes) { background: radial-gradient(900px 520px at 4% 0%, rgb(183 190 126 / .34), transparent 62%), radial-gradient(900px 560px at 100% 0%, rgb(59 31 92 / .16), transparent 60%), linear-gradient(180deg, #efe9f7 0%, #f6f5f1 55%, #f0f2e2 100%); }
 .processes-overview { display: grid; gap: 12px; margin-bottom: 12px; }
 .processes-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
 .processes-charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }

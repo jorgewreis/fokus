@@ -86,8 +86,7 @@
 .deadlines-chart { margin: 0; flex: 1; display: flex; flex-direction: column; min-height: 0; }
 .deadlines-chart__bars { display: flex; gap: 6px; list-style: none; margin: 0; padding: 0; flex: 1; min-height: 0; }
 .deadlines-chart__bars li { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; }
-.deadlines-chart__track { display: flex; align-items: flex-end; width: 100%; flex: 1; min-height: 24px; border-radius: 5px; background: #EEF0EE; overflow: hidden; }
-.deadlines-chart__fill { display: block; width: 100%; background: #5F6D1A; border-radius: 5px; }
+.deadlines-chart__track { display: flex; align-items: flex-end; width: 100%; flex: 1; min-height: 24px; border-radius: 4px; background: #EEF0EE; overflow: hidden; }
 .deadlines-chart__day { font-size: 11px; color: var(--law-ink-soft); white-space: nowrap; min-height: 14px; }
 .deadlines-chart__summary { margin: 8px 0 0; font-size: 11px; color: var(--law-ink-soft); }
 
