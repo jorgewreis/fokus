@@ -19,6 +19,8 @@ export type StreamIconName =
   | 'Calendar-Disable-1--Streamline-Ultimate.png'
   | 'Single-Man-Actions-Edit-1--Streamline-Ultimate.png'
   | 'Pencil-1--Streamline-Ultimate.png'
+  | 'Graph-Stats-Ascend--Streamline-Ultimate.png'
+  | 'Graph-Stats-Descend--Streamline-Ultimate.png'
   | 'Single-Man-Actions-Warning--Streamline-Ultimate.png'
   | 'Single-Man-Actions-Time--Streamline-Ultimate.png'
   | 'Single-Man-Actions-Check-1--Streamline-Ultimate.png'
@@ -50,8 +52,8 @@ export function StreamIcon({ name, size = 14, rotate = 0, className }: { name: S
 
 const TEXT_GLYPHS: Record<string, { name: StreamIconName; rotate: number }> = {
   '→': { name: 'Keyboard-Arrow-Right--Streamline-Ultimate.png', rotate: 0 },
-  '▲': { name: 'Arrow-Down-1--Streamline-Ultimate.png', rotate: 180 },
-  '▼': { name: 'Arrow-Down-1--Streamline-Ultimate.png', rotate: 0 },
+  '▲': { name: 'Graph-Stats-Ascend--Streamline-Ultimate.png', rotate: 0 },
+  '▼': { name: 'Graph-Stats-Descend--Streamline-Ultimate.png', rotate: 0 },
   '↑': { name: 'Arrow-Down-1--Streamline-Ultimate.png', rotate: 180 },
   '↓': { name: 'Arrow-Down-1--Streamline-Ultimate.png', rotate: 0 },
 };
