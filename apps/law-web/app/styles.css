@@ -256,8 +256,8 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .app-navigation__groups { display: grid; gap: 15px; }
 .app-navigation__group summary { display: flex; align-items: center; justify-content: space-between; padding: 7px 12px; color: var(--law-nav-group-ink, var(--law-ink-soft)); cursor: pointer; font-size: 12px; font-weight: 700; list-style: none; }
 .app-navigation__group summary::-webkit-details-marker { display: none; }
-.app-navigation__group summary span { transition: transform .18s ease; }
-.app-navigation__group:not([open]) summary span { transform: rotate(-90deg); }
+.app-navigation__group summary .chevron { transition: transform .18s ease; }
+.app-navigation__group:not([open]) summary .chevron { transform: rotate(-90deg); }
 .app-navigation__list { gap: 2px; }
 a.app-navigation__link { min-height: 38px; color: var(--law-ink); font-size: 13px; }
 a.app-navigation__link:hover { background: var(--law-canvas-deep); }
@@ -302,7 +302,7 @@ a.app-navigation__link.is-active { color: #fff; background: var(--law-primary); 
   .app-dock a { min-height: 40px; padding: 0 12px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .app-dock a, .app-navigation__group summary span { transition: none; }
+  .app-dock a, .app-navigation__group summary .chevron { transition: none; }
   .app-dock a.is-active::before { animation: none; }
 }
 .panel-source-tag { flex: none; padding: 0 6px; border: 1px solid var(--law-border); border-radius: 4px; background: var(--law-surface, #fff); color: var(--law-ink); font-size: 11px; line-height: 16px; }
@@ -505,3 +505,8 @@ a.app-navigation__link.is-active { color: #fff; background: var(--law-primary); 
 [aria-label] > .stream-icon:only-child, .inbox__icon .stream-icon { margin-inline-end: 0; }
 .mark-dot { display: inline-block; width: 6px; height: 6px; border-radius: 4px; background: currentColor; vertical-align: middle; }
 .confidentiality-lock__icon { width: 12px; height: 12px; filter: brightness(0) opacity(0.72); }
+
+.stream-icon.chevron { width: 9px; height: 9px; filter: brightness(0) saturate(100%); margin-inline-end: 0; margin-inline-start: 10px; vertical-align: middle; }
+button[aria-label] > .stream-icon.chevron:only-child { margin-inline-start: 0; }
+.stream-icon[src*="/Arrow-Down-1"], .stream-icon[src*="/Keyboard-Arrow-Right"] { width: 9px; height: 9px; filter: brightness(0) saturate(100%); }
+.stream-icon[src*="/Arrow-Down-1"]:not(.chevron), .stream-icon[src*="/Keyboard-Arrow-Right"]:not(.chevron) { margin-inline-end: 10px; }
