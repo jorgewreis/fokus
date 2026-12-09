@@ -70,7 +70,6 @@ export function useExpeditionOptionCatalog(spaceId: string): ExpeditionOptionSta
   useEffect(() => {
     if (!spaceId) return;
     let active = true;
-    setStatus('loading');
     lawGet<ExpeditionOptionCatalog>(optionsPath(spaceId)).then(
       (result) => { if (active) { setCatalog(result); setStatus('ready'); } },
       () => { if (active) setStatus('failed'); },
