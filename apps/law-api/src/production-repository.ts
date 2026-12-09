@@ -204,8 +204,8 @@ export async function transitionTaskWithProduction(connection: PoolConnection, s
     if (ambiguous.length) throw new ProductionRepositoryError('Invalid or ambiguous production reversal');
   }
   const [items] = await connection.execute<Array<RowDataPacket & {
-    workflowId: string; stateId: string; category: string; typeCode: string;
-  }>>(`SELECT wi.workflow_id AS workflowId, wi.state_id AS stateId, state.category, type.code AS typeCode
+    workflowId: string; stateId: string; category: string; typeCode: string; createdAt: Date;
+  }>>(`SELECT wi.workflow_id AS workflowId, wi.state_id AS stateId, state.category, type.code AS typeCode, wi.created_at AS createdAt
     FROM law_work_items AS wi
     JOIN law_workflow_states AS state ON state.organization_id = wi.organization_id AND state.unit_id = wi.unit_id
       AND state.space_id = wi.space_id AND state.workflow_id = wi.workflow_id AND state.state_id = wi.state_id
@@ -220,7 +220,9 @@ export async function transitionTaskWithProduction(connection: PoolConnection, s
       ON route.organization_id = target.organization_id AND route.unit_id = target.unit_id AND route.space_id = target.space_id
       AND route.workflow_id = target.workflow_id AND route.to_state_id = target.state_id
     WHERE target.organization_id = ? AND target.unit_id = ? AND target.space_id = ? AND target.workflow_id = ?
-      AND target.state_id = ? AND route.from_state_id = ? LIMIT 1`, [...key, item.workflowId, toStateId, item.stateId]);
+      AND target.state_id = ? AND route.from_state_id = ?
+      AND route.valid_from <= ? AND (route.valid_to IS NULL OR route.valid_to > ?) LIMIT 1`,
+  [...key, item.workflowId, toStateId, item.stateId, item.createdAt, item.createdAt]);
   const target = targets[0];
   if (!target) throw new ProductionRepositoryError('Transition not permitted');
   const completing = target.category === 'completed' && item.category !== 'completed' && item.category !== 'cancelled';

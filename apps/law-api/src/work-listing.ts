@@ -84,9 +84,11 @@ type TaskRow = RowDataPacket & RankingColumns & {
   workflowId: string; stageId: string; stageCode: string; stageName: string; stageCategory: WorkflowStageCategory;
   assigneeSubject: string | null; assigneeName: string | null; dueAt: Date | null; priority: ExpeditionPriority;
   processId: string; confidentialityLevel: number; updatedAt: Date; spaceId: string; assignmentPending: number;
-  allowSelfClaimWhenAllocated: number;
+  allowSelfClaimWhenAllocated: number; createdAt: Date;
   groupTotal: number | string; groupOverdue: number | string; groupDueToday: number | string;
 };
+// Uma saída da tabela de transições e o intervalo em que vale (REI-662: tabela versionada).
+type TransitionVersion = { code: string; name: string; validFrom: Date; validTo: Date | null };
 type ExpeditionRow = RowDataPacket & {
   id: string; processId: string; cnjDigits: string; title: string | null; origin: string; priority: ExpeditionPriority;
   stageCode: string; stageName: string; stageCategory: WorkflowStageCategory; confidentialityLevel: number; createdAt: Date;
@@ -243,7 +245,9 @@ export class WorkListingService {
           title: row.title,
           type: { code: row.typeCode, name: row.typeName },
           stage: { code: row.stageCode, name: row.stageName, category: row.stageCategory },
-          nextStages: transitions.get(`${row.workflowId}/${row.stageId}`) ?? [],
+          nextStages: (transitions.get(`${row.workflowId}/${row.stageId}`) ?? [])
+            .filter((route) => route.validFrom <= row.createdAt && (!route.validTo || route.validTo > row.createdAt))
+            .map(({ code, name }) => ({ code, name })),
           assignmentPending: Boolean(row.assignmentPending),
           allowSelfClaimWhenAllocated: Boolean(row.allowSelfClaimWhenAllocated),
           assignee: row.assigneeSubject ? { subject: row.assigneeSubject, displayName: row.assigneeName } : null,
@@ -513,11 +517,12 @@ export class WorkListingService {
     return result;
   }
 
-  private async transitions(session: LawSession, spaceId: string, workflowIds: readonly string[]): Promise<Map<string, { code: string; name: string }[]>> {
-    const result = new Map<string, { code: string; name: string }[]>();
+  private async transitions(session: LawSession, spaceId: string, workflowIds: readonly string[]): Promise<Map<string, TransitionVersion[]>> {
+    const result = new Map<string, TransitionVersion[]>();
     if (!workflowIds.length) return result;
-    const [rows] = await this.pool.execute<Array<RowDataPacket & { workflowId: string; fromId: string; code: string; name: string }>>(`SELECT
-      tr.workflow_id AS workflowId, tr.from_state_id AS fromId, target.code, target.name
+    const [rows] = await this.pool.execute<Array<RowDataPacket & { workflowId: string; fromId: string; code: string; name: string; validFrom: Date; validTo: Date | null }>>(`SELECT
+      tr.workflow_id AS workflowId, tr.from_state_id AS fromId, target.code, target.name,
+      tr.valid_from AS validFrom, tr.valid_to AS validTo
       FROM law_workflow_transitions AS tr
       JOIN law_workflow_states AS target ON target.organization_id = tr.organization_id AND target.unit_id = tr.unit_id
         AND target.space_id = tr.space_id AND target.workflow_id = tr.workflow_id AND target.state_id = tr.to_state_id
@@ -529,7 +534,7 @@ export class WorkListingService {
       ORDER BY target.position`, [session.tenant.organizationId, session.tenant.unitId, spaceId, ...workflowIds]);
     for (const row of rows) {
       const key = `${row.workflowId}/${row.fromId}`;
-      result.set(key, [...(result.get(key) ?? []), { code: row.code, name: row.name }]);
+      result.set(key, [...(result.get(key) ?? []), { code: row.code, name: row.name, validFrom: row.validFrom, validTo: row.validTo }]);
     }
     return result;
   }

@@ -48,7 +48,7 @@ import {
 } from './signatures.js';
 
 type CorrectableRow = RowDataPacket & {
-  id: string; parentId: string | null; stateId: string; workflowId: string; stage: string; terminal: number; code: string;
+  id: string; parentId: string | null; stateId: string; workflowId: string; stage: string; terminal: number; code: string; createdAt: Date;
   title: string; dueAt: Date | null; origin: string; priority: NonNullable<LawExpeditionUpdate['priority']>; processId: string;
 };
 type WorkspaceRow = RowDataPacket & { status: 'active' | 'archived' };
@@ -60,7 +60,7 @@ type TypeRow = RowDataPacket & {
   id: string; code: string; name: string; workflowId: string; requiresAssignee: number; requiresDueDate: number;
   completionPolicy: 'manual' | 'all_children_of_type_terminal'; completionChildTypeId: string | null;
 };
-type StagedItemRow = RowDataPacket & { id: string; stateId: string; workflowId: string; stage: string; terminal: number };
+type StagedItemRow = RowDataPacket & { id: string; stateId: string; workflowId: string; stage: string; terminal: number; createdAt: Date };
 type StageRow = RowDataPacket & { id: string; code: string; name: string; terminal: number };
 type ExpeditionItemRow = RowDataPacket & {
   id: string; parentId: string | null; typeCode: string; typeName: string; title: string; stage: string;
@@ -144,7 +144,8 @@ export class ExpeditionService {
         const fromId = stageIds.get(transition.fromStageCode)!;
         const toId = stageIds.get(transition.toStageCode)!;
         const [existing] = await connection.execute<RowDataPacket[]>(`SELECT transition_id FROM law_workflow_transitions
-          WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND workflow_id = ? AND from_state_id = ? AND to_state_id = ? LIMIT 1`,
+          WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND workflow_id = ? AND from_state_id = ? AND to_state_id = ?
+          AND valid_to IS NULL LIMIT 1`,
         [...scope, workflowId, fromId, toId]);
         if (!existing.length) await connection.execute(`INSERT INTO law_workflow_transitions
           (organization_id, unit_id, space_id, workflow_id, transition_id, from_state_id, to_state_id, code, name)
@@ -788,9 +789,9 @@ export class ExpeditionService {
       await connection.beginTransaction();
       const [items] = await connection.execute<Array<RowDataPacket & {
         itemTypeId: string; workflowId: string; currentStageId: string; currentStage: string; parentId: string | null; code: string;
-        assigneeSubject: string | null;
+        assigneeSubject: string | null; createdAt: Date;
       }>>(`SELECT wi.item_type_id AS itemTypeId, wi.workflow_id AS workflowId, wi.state_id AS currentStageId,
-        s.code AS currentStage, wi.parent_item_id AS parentId, wi.assignee_subject AS assigneeSubject, t.code FROM law_work_items AS wi
+        s.code AS currentStage, wi.parent_item_id AS parentId, wi.assignee_subject AS assigneeSubject, wi.created_at AS createdAt, t.code FROM law_work_items AS wi
         JOIN law_work_item_types AS t ON t.organization_id = wi.organization_id AND t.unit_id = wi.unit_id AND t.space_id = wi.space_id AND t.item_type_id = wi.item_type_id
         JOIN law_workflow_states AS s ON s.organization_id = wi.organization_id AND s.unit_id = wi.unit_id AND s.space_id = wi.space_id AND s.workflow_id = wi.workflow_id AND s.state_id = wi.state_id
         WHERE wi.organization_id = ? AND wi.unit_id = ? AND wi.space_id = ? AND wi.work_item_id = ? LIMIT 1 FOR UPDATE`,
@@ -813,8 +814,9 @@ export class ExpeditionService {
       const target = targets[0];
       if (!target) throw new ExpeditionInvalidStateError();
       const [transitions] = await connection.execute<RowDataPacket[]>(`SELECT transition_id FROM law_workflow_transitions
-        WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND workflow_id = ? AND from_state_id = ? AND to_state_id = ? LIMIT 1`,
-      [session.tenant.organizationId, session.tenant.unitId, spaceId, item.workflowId, item.currentStageId, target.id]);
+        WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND workflow_id = ? AND from_state_id = ? AND to_state_id = ?
+          AND valid_from <= ? AND (valid_to IS NULL OR valid_to > ?) LIMIT 1`,
+      [session.tenant.organizationId, session.tenant.unitId, spaceId, item.workflowId, item.currentStageId, target.id, item.createdAt, item.createdAt]);
       if (!transitions.length) throw new ExpeditionInvalidStateError();
       const leavingSignature = item.currentStage === LAW_SIGNATURE_STAGE;
       // Only the signer concludes a task that waits for a signature, from the list of their own.
@@ -887,7 +889,7 @@ export class ExpeditionService {
     expeditionId: string, taskStageCode: string, reason: string | null = null): Promise<void> {
     const scope = [session.tenant.organizationId, session.tenant.unitId, spaceId] as const;
     const [roots] = await connection.execute<StagedItemRow[]>(`SELECT wi.work_item_id AS id, wi.state_id AS stateId,
-      wi.workflow_id AS workflowId, state.code AS stage, state.is_terminal AS terminal FROM law_work_items AS wi
+      wi.workflow_id AS workflowId, state.code AS stage, state.is_terminal AS terminal, wi.created_at AS createdAt FROM law_work_items AS wi
       JOIN law_work_item_types AS type ON type.organization_id = wi.organization_id AND type.unit_id = wi.unit_id
         AND type.space_id = wi.space_id AND type.item_type_id = wi.item_type_id AND type.code = 'expedition'
       JOIN law_workflow_states AS state ON state.organization_id = wi.organization_id AND state.unit_id = wi.unit_id
@@ -912,7 +914,7 @@ export class ExpeditionService {
       'work_item', expeditionId, { reason: next === 'completed' ? 'all_tasks_terminal' : 'task_started' });
 
     const [determinations] = await connection.execute<StagedItemRow[]>(`SELECT wi.work_item_id AS id, wi.state_id AS stateId,
-      wi.workflow_id AS workflowId, state.code AS stage, state.is_terminal AS terminal FROM law_work_items AS wi
+      wi.workflow_id AS workflowId, state.code AS stage, state.is_terminal AS terminal, wi.created_at AS createdAt FROM law_work_items AS wi
       JOIN law_work_item_types AS type ON type.organization_id = wi.organization_id AND type.unit_id = wi.unit_id
         AND type.space_id = wi.space_id AND type.item_type_id = wi.item_type_id AND type.code = 'determination'
       JOIN law_workflow_states AS state ON state.organization_id = wi.organization_id AND state.unit_id = wi.unit_id
@@ -1123,7 +1125,7 @@ export class ExpeditionService {
     try {
       await connection.beginTransaction();
       const [items] = await connection.execute<CorrectableRow[]>(`SELECT wi.work_item_id AS id, wi.parent_item_id AS parentId,
-        wi.state_id AS stateId, wi.workflow_id AS workflowId, state.code AS stage, state.is_terminal AS terminal, type.code,
+        wi.state_id AS stateId, wi.workflow_id AS workflowId, state.code AS stage, state.is_terminal AS terminal, type.code, wi.created_at AS createdAt,
         wi.title, wi.due_at AS dueAt, wi.origin, wi.priority, COALESCE(parent.process_id, wi.process_id) AS processId
         FROM law_work_items AS wi
         JOIN law_work_item_types AS type ON type.organization_id = wi.organization_id AND type.unit_id = wi.unit_id
@@ -1154,7 +1156,7 @@ export class ExpeditionService {
   private async openChildren(connection: PoolConnection, session: LawSession, spaceId: string,
     expeditionId: string): Promise<Array<StagedItemRow & { code: string }>> {
     const [children] = await connection.execute<Array<StagedItemRow & { code: string }>>(`SELECT wi.work_item_id AS id,
-      wi.state_id AS stateId, wi.workflow_id AS workflowId, state.code AS stage, state.is_terminal AS terminal, type.code
+      wi.state_id AS stateId, wi.workflow_id AS workflowId, state.code AS stage, state.is_terminal AS terminal, wi.created_at AS createdAt, type.code
       FROM law_work_items AS wi
       JOIN law_work_item_types AS type ON type.organization_id = wi.organization_id AND type.unit_id = wi.unit_id
         AND type.space_id = wi.space_id AND type.item_type_id = wi.item_type_id
@@ -1175,8 +1177,9 @@ export class ExpeditionService {
         ON route.organization_id = target.organization_id AND route.unit_id = target.unit_id AND route.space_id = target.space_id
           AND route.workflow_id = target.workflow_id AND route.to_state_id = target.state_id
       WHERE target.organization_id = ? AND target.unit_id = ? AND target.space_id = ? AND target.workflow_id = ?
-        AND target.code = ? AND route.from_state_id = ? LIMIT 1`,
-    [...scope, item.workflowId, targetStageCode, item.stateId]);
+        AND target.code = ? AND route.from_state_id = ?
+        AND route.valid_from <= ? AND (route.valid_to IS NULL OR route.valid_to > ?) LIMIT 1`,
+    [...scope, item.workflowId, targetStageCode, item.stateId, item.createdAt, item.createdAt]);
     const target = targets[0];
     if (!target) return false;
     if (item.stage === LAW_SIGNATURE_STAGE) await withdrawSignature(connection, session, spaceId, item.id);
