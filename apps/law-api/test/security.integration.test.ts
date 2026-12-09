@@ -976,6 +976,29 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     expect(snapshots.map((row) => [row.title, Number(row.position)])).toEqual([['Minutar', 1], ['Expedir', 4]]);
   });
 
+  it('sends a task of an expedition to the lottery when no allocation rule serves it', async () => {
+    const spaceId = 'template-no-rule-synthetic';
+    await pool.execute(`INSERT INTO law_work_spaces (organization_id, unit_id, space_id, code, name, status)
+      VALUES (?, ?, ?, ?, ?, 'active')`, ['synthetic-org', 'synthetic-unit', spaceId, 'template-no-rule', 'Template No Rule']);
+    const lead = sessionFor('lead-synthetic');
+    const expeditions = new ExpeditionService(pool);
+    await expeditions.initializeCatalog(lead, spaceId);
+    const processCnj = syntheticCnj('9800006');
+    await new ProcessService(pool).createOrReuse(lead, 'lead', { cnj: processCnj, defendantName: 'Réu sintético sem regra', confidentialityLevel: 0 });
+    // O modelo de tarefa tem uma regra que nunca serve (classe de ato diferente) e a outra tarefa não tem modelo.
+    await new TaskModelService(pool).create(lead, spaceId, { name: 'Com regra que não serve', points: 1, minimumPriority: 'low', maximumDays: 10,
+      rules: [{ criterion: 'role', role: 'lead', conditions: { actClasses: ['Outra classe'] } }] });
+    const template = await expeditions.createTemplate(lead, spaceId, { name: 'Sem regra', tasks: [
+      { title: 'Com regra que não serve', dueInDays: 3 }, { title: 'Sem modelo', dueInDays: 4 }] });
+    const created = await expeditions.createFromTemplate(lead, 'lead', spaceId,
+      { processCnj, origin: 'Audiência', priority: 'medium', templateId: template.id });
+    expect(created.tasks).toHaveLength(2);
+    const [rows] = await pool.execute<RowDataPacket[]>(`SELECT assignee_subject AS assignee, assignment_origin AS origin
+      FROM law_work_items WHERE parent_item_id = ? AND assignment_origin IS NOT NULL`, [created.id]);
+    expect(rows.map((row) => row.origin)).toEqual(['lottery', 'lottery']);
+    expect(rows.every((row) => typeof row.assignee === 'string' && row.assignee.length > 0)).toBe(true);
+  });
+
   it('decides a conditional task by several yes or no conditions joined by "e" and "ou"', async () => {
     const spaceId = 'template-conditions-synthetic';
     await pool.execute(`INSERT INTO law_work_spaces (organization_id, unit_id, space_id, code, name, status)

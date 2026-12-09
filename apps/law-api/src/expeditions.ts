@@ -227,7 +227,8 @@ export class ExpeditionService {
   }
 
   async create(session: LawSession, role: LawRole, spaceId: string, input: LawExpeditionRegistration,
-    source?: ExpeditionTemplateSource, document?: LawExpeditionDocument, modelTerms: readonly (ModelTaskTerms | undefined)[] = []): Promise<LawExpedition> {
+    source?: ExpeditionTemplateSource, document?: LawExpeditionDocument, modelTerms: readonly (ModelTaskTerms | undefined)[] = [],
+    lotteryFallback = false): Promise<LawExpedition> {
     if (document) validateDocument(document);
     if (!isValidCnjNumber(input.processCnj) || input.origin.trim() !== input.origin || !input.origin.trim()
       || input.origin.length > 120 || input.determinationTitle.trim() !== input.determinationTitle
@@ -304,7 +305,7 @@ export class ExpeditionService {
         const fromModel = terms?.rules.length && !task.assigneeSubject && !task.allocation
           ? await resolveModelAssignee(connection, session, spaceId, terms.rules, { priority: terms.priority, actClass: input.origin }, process)
           : undefined;
-        const allocation = await this.allocate(connection, session, spaceId, taskType.id, process, { ...task, ...(fromModel ? { modelSubject: fromModel } : {}) });
+        const allocation = await this.allocate(connection, session, spaceId, taskType.id, process, { ...task, lotteryFallback, ...(fromModel ? { modelSubject: fromModel } : {}) });
         allocations[index] = allocation;
         await connection.execute(`INSERT INTO law_work_items
           (organization_id, unit_id, space_id, work_item_id, item_type_id, workflow_id, state_id, parent_item_id, parent_item_type_id,
@@ -527,7 +528,7 @@ export class ExpeditionService {
       processCnj: input.processCnj, origin: input.origin, priority: input.priority,
       // A determinação deixou de ser digitada: sem texto, o modelo de expedição dá o nome.
       determinationTitle: input.determinationTitle ?? template.name, tasks,
-    }, { templateId: template.id, version: version.number, tasks: planned }, input.document, modelTerms);
+    }, { templateId: template.id, version: version.number, tasks: planned }, input.document, modelTerms, true);
   }
 
   async createStandaloneTask(session: LawSession, role: LawRole, spaceId: string, input: LawStandaloneTaskRegistration): Promise<{
@@ -1403,7 +1404,7 @@ export class ExpeditionService {
    * whoever executes it.
    */
   private async allocate(connection: PoolConnection, session: LawSession, spaceId: string, taskTypeId: string,
-    process: ProcessRow, request: { assigneeSubject?: string; modelSubject?: string; allocation?: LawAllocationCreationMode }): Promise<Allocation> {
+    process: ProcessRow, request: { assigneeSubject?: string; modelSubject?: string; allocation?: LawAllocationCreationMode; lotteryFallback?: boolean }): Promise<Allocation> {
     const { organizationId, unitId } = session.tenant;
     if (request.assigneeSubject && request.allocation) throw new TypeError('A named assignee takes no allocation mode.');
     const mode = request.allocation ?? 'rule';
@@ -1414,7 +1415,12 @@ export class ExpeditionService {
       return { subject: result.subject, origin: 'lottery', draw: result.draw };
     }
     const subject = request.assigneeSubject || request.modelSubject || await resolveRuleAssignee(connection, session, spaceId, taskTypeId, process);
-    if (!subject) throw new ExpeditionAssigneeNotFoundError();
+    if (!subject) {
+      // Sem regra que sirva (nem do modelo de tarefa nem da unidade), a tarefa vai para o sorteio por carga, como na tarefa avulsa.
+      const result = request.lotteryFallback ? await drawLottery(connection, session, process) : null;
+      if (!result) throw new ExpeditionAssigneeNotFoundError();
+      return { subject: result.subject, origin: 'lottery', draw: result.draw };
+    }
     const [members] = await connection.execute<RowDataPacket[]>(`SELECT a.subject FROM law_user_unit_assignments AS a
       JOIN law_user_unit_roles AS r ON r.issuer = a.issuer AND r.subject = a.subject
         AND r.organization_id = a.organization_id AND r.unit_id = a.unit_id AND r.status = 'active'

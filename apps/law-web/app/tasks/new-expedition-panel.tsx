@@ -53,12 +53,20 @@ type Errors = Partial<Record<'cnj' | 'origin' | 'templateId' | 'tasks' | 'form',
 
 const failures: Record<string, readonly [keyof Errors, string]> = {
   process_not_found: ['cnj', 'Não há processo cadastrado com este número, ou ele está fora do seu acesso.'],
-  invalid_assignee: ['tasks', 'Alguma tarefa não pôde ter responsável indicado. Revise a alocação das tarefas.'],
+  invalid_assignee: ['form', 'Nenhuma pessoa da unidade pôde receber uma das tarefas: não há regra de alocação que sirva nem servidor elegível para ler este processo. Revise as regras do modelo de tarefa ou a lotação da unidade.'],
   expedition_template_not_found: ['templateId', 'O modelo não está mais disponível.'],
   template_changed: ['templateId', 'O modelo ganhou uma nova versão. Feche o painel e abra novamente.'],
   invalid_expedition: ['form', 'A API recusou os dados informados. Revise os campos.'],
   permission_denied: ['form', 'Seu perfil não permite criar a expedição desta forma.'],
 };
+
+/** Diz a causa quando a API recusa por um motivo que a tela não conhece, em vez de só pedir que tente de novo. */
+function unexpectedFailure(error: unknown): string {
+  if (!(error instanceof LawApiError)) return 'Não foi possível criar a expedição por um erro inesperado nesta tela. Recarregue a página e tente de novo.';
+  if (error.code === 'api_unreachable' || error.status === 0) return 'Não foi possível criar a expedição: a API não respondeu. Verifique a conexão e tente de novo.';
+  if (error.status >= 500) return `Não foi possível criar a expedição: erro interno do servidor (${error.status}, ${error.code}). Nada foi gravado; informe o suporte com este código.`;
+  return `Não foi possível criar a expedição: a API recusou o pedido (${error.status}, ${error.code}).`;
+}
 
 const currentTasks = (template: LawExpeditionTemplate | undefined) =>
   template?.versions.find((version) => version.number === template.currentVersion)?.tasks ?? [];
@@ -234,8 +242,7 @@ export function NewExpeditionPanel({ spaceId, canReadProcess, onCreated, onClose
       onCreated();
       onClose();
     } catch (error) {
-      const [field, text] = (error instanceof LawApiError ? failures[error.code] : undefined)
-        ?? ['form', 'Não foi possível criar a expedição. Tente novamente.'] as const;
+      const [field, text] = (error instanceof LawApiError ? failures[error.code] : undefined) ?? ['form', unexpectedFailure(error)] as const;
       setReviewing(false);
       setErrors({ [field]: text });
       focusErrors();
