@@ -14,6 +14,10 @@
 .rules-nav button:focus-visible { outline: 2px solid #3B1F5C; outline-offset: 2px; }
 .rules-nav button[aria-current='true'] { background: #3B1F5C; color: #fff; }
 .rules-nav button[aria-current='true'] span { color: #d9cfe8; }
+.rules-indicators { display: grid; gap: 10px; }
+.rules-indicators > summary { cursor: pointer; width: max-content; padding: 4px 10px; border: 1px solid #d9d4e0; border-radius: 6px; background: #fff; font-size: 12px; font-weight: 600; color: var(--law-ink-soft); list-style: none; }
+.rules-indicators > summary::-webkit-details-marker { display: none; }
+.rules-indicators > summary:focus-visible { outline: 2px solid #3B1F5C; outline-offset: 2px; }
 .rules-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .rules-kpi { padding: 14px 16px; }
 .rules-kpi h2 { margin: 0; font-size: 13px; font-weight: 600; }

@@ -215,11 +215,14 @@ function RuleEditor({ row, data, base, saving, indicates, targetOf, counts, send
 
   return (
     <div className="rules-main">
-      <section className="rules-kpis" aria-label="Resumo das regras">
-        <article className="rules-kpi" style={stagger(0)}><h2>Regras ativas</h2><p className="rules-kpi__num"><Count value={counts.active} /><span className="rules-kpi__unit">de {counts.total}</span></p><p className="rules-kpi__hint">{percent(counts.active, counts.total)}% dos tipos de tarefa</p></article>
-        <article className="rules-kpi" style={stagger(1)}><h2>Situação desta regra</h2><p className="rules-kpi__num rules-kpi__num--text">{rule ? (rule.active ? 'Ativa' : 'Desativada') : 'Sem regra'}</p><p className="rules-kpi__hint">{rule ? `alterada em ${new Date(rule.updatedAt).toLocaleDateString('pt-BR', { timeZone: 'America/Bahia' })}` : 'a tarefa nasce sem indicação'}</p></article>
-        <article className="rules-kpi" style={stagger(2)}><h2>Indica</h2><p className="rules-kpi__num rules-kpi__num--text">{rule ? (rule.criterion === 'role' ? 'Função' : 'Pessoa') : '—'}</p><p className="rules-kpi__hint">{rule ? indicates(rule) : 'defina a regra abaixo'}</p></article>
-      </section>
+      <details className="rules-indicators" open style={stagger(0)}>
+        <summary>Indicadores</summary>
+        <section className="rules-kpis" aria-label="Resumo das regras">
+          <article className="rules-kpi" style={stagger(0)}><h2>Regras ativas</h2><p className="rules-kpi__num"><Count value={counts.active} /><span className="rules-kpi__unit">de {counts.total}</span></p><p className="rules-kpi__hint">{percent(counts.active, counts.total)}% dos tipos de tarefa</p></article>
+          <article className="rules-kpi" style={stagger(1)}><h2>Situação desta regra</h2><p className="rules-kpi__num rules-kpi__num--text">{rule ? (rule.active ? 'Ativa' : 'Desativada') : 'Sem regra'}</p><p className="rules-kpi__hint">{rule ? `alterada em ${new Date(rule.updatedAt).toLocaleDateString('pt-BR', { timeZone: 'America/Bahia' })}` : 'a tarefa nasce sem indicação'}</p></article>
+          <article className="rules-kpi" style={stagger(2)}><h2>Indica</h2><p className="rules-kpi__num rules-kpi__num--text">{rule ? (rule.criterion === 'role' ? 'Função' : 'Pessoa') : '—'}</p><p className="rules-kpi__hint">{rule ? indicates(rule) : 'defina a regra abaixo'}</p></article>
+        </section>
+      </details>
       <section className="rules-card" style={stagger(3)} aria-label={`Regra de ${row.name}`}>
         <header className="rules-card__head">
           <div><h2>Regra de “{row.name}”</h2><p>{rule ? `Atualizada em ${new Date(rule.updatedAt).toLocaleString('pt-BR', { timeZone: 'America/Bahia' })}` : 'Ainda não há regra para este tipo'}</p></div>
