@@ -80,7 +80,8 @@ class OidcController extends Controller
         if (! $user->oidc_totp_enabled_at) {
             $secret = $user->oidc_totp_secret ? Crypt::decryptString($user->oidc_totp_secret) : $this->base32(random_bytes(20));
             $user->forceFill(['oidc_totp_secret' => Crypt::encryptString($secret)])->save();
-            $uri = 'otpauth://totp/'.rawurlencode('Fokus Cloud:'.$user->email).'?'.http_build_query(['secret' => $secret, 'issuer' => 'Fokus Cloud', 'digits' => 6, 'period' => 30]);
+            $issuerLabel = parse_url($this->issuer(), PHP_URL_HOST) ?: 'fokuscloud.com.br';
+            $uri = 'otpauth://totp/'.rawurlencode($issuerLabel.':'.$user->email).'?'.http_build_query(['secret' => $secret, 'issuer' => $issuerLabel, 'digits' => 6, 'period' => 30]);
             $enrollment = '<h1>Ative a verificação em duas etapas</h1><p>Adicione esta chave ao seu aplicativo autenticador:</p><code>'.e($secret).'</code><p>URI otpauth: <code>'.e($uri).'</code></p>';
         } else {
             $enrollment = '<h1>Confirme sua identidade</h1><p>Digite novamente sua senha e o código do aplicativo autenticador.</p>';
