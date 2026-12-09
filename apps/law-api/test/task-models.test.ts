@@ -1,0 +1,62 @@
+import { describe, expect, it } from 'vitest';
+import {
+  effectivePriority, escalatedPriority, TaskModelInvalidError, validateTaskModel, type TaskModelInput,
+} from '../src/task-models.js';
+
+const valid: TaskModelInput = {
+  name: 'Expedir', points: 3, minimumPriority: 'high', maximumDays: 5,
+  rules: [
+    { criterion: 'role', role: 'server', conditions: { actClasses: ['Mandado de citação'] } },
+    { criterion: 'least_loaded', conditions: { priorities: ['urgent', 'critical'], maxOpenTasks: 8 } },
+  ],
+};
+
+describe('validateTaskModel', () => {
+  it('accepts a model with ordered allocation rules and conditions', () => {
+    expect(() => validateTaskModel(valid)).not.toThrow();
+  });
+
+  it.each<[string, Partial<TaskModelInput>]>([
+    ['empty name', { name: '' }],
+    ['padded name', { name: ' Expedir' }],
+    ['points below 1', { points: 0 }],
+    ['points above 5', { points: 6 }],
+    ['fractional points', { points: 2.5 }],
+    ['unknown priority', { minimumPriority: 'none' as never }],
+    ['zero days', { maximumDays: 0 }],
+    ['too many days', { maximumDays: 3651 }],
+    ['zero escalation days', { overdueDaysPerLevel: 0 }],
+    ['user rule without assignee', { rules: [{ criterion: 'user' }] }],
+    ['role rule with an assignee', { rules: [{ criterion: 'role', role: 'lead', assigneeSubject: 'x' }] }],
+    ['role rule without a role', { rules: [{ criterion: 'role' }] }],
+    ['unknown criterion', { rules: [{ criterion: 'random' as never }] }],
+    ['negative open-task limit', { rules: [{ criterion: 'least_loaded', conditions: { maxOpenTasks: -1 } }] }],
+    ['unknown priority in a condition', { rules: [{ criterion: 'least_loaded', conditions: { priorities: ['x' as never] } }] }],
+    ['too many rules', { rules: Array.from({ length: 21 }, () => ({ criterion: 'least_loaded' as const })) }],
+  ])('refuses %s', (_label, change) => {
+    expect(() => validateTaskModel({ ...valid, ...change })).toThrow(TaskModelInvalidError);
+  });
+});
+
+describe('effectivePriority', () => {
+  it('takes the higher of the expedition priority and the model floor', () => {
+    expect(effectivePriority('medium', 'high')).toBe('high');
+    expect(effectivePriority('urgent', 'high')).toBe('urgent');
+    expect(effectivePriority('low', 'low')).toBe('low');
+  });
+});
+
+describe('escalatedPriority', () => {
+  it('raises one level for every 5 overdue days, up to the maximum', () => {
+    expect(escalatedPriority('medium', 0, 5)).toBe('medium');
+    expect(escalatedPriority('medium', 4, 5)).toBe('medium');
+    expect(escalatedPriority('medium', 5, 5)).toBe('high');
+    expect(escalatedPriority('medium', 11, 5)).toBe('urgent');
+    expect(escalatedPriority('medium', 400, 5)).toBe('critical');
+  });
+
+  it('keeps the base when the task is not overdue', () => {
+    expect(escalatedPriority('high', -3, 5)).toBe('high');
+    expect(escalatedPriority('high', Number.NaN, 5)).toBe('high');
+  });
+});
