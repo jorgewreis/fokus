@@ -1,5 +1,6 @@
 'use client';
 
+import { StreamIcon } from './stream-icon';
 import Button from '@atlaskit/button/default/button';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -78,7 +79,7 @@ function NavigationLinks({ pathname, permissions, onNavigate }: { pathname: stri
         if (!entries.length) return null;
         return (
           <details className="app-navigation__group" key={group} open>
-            <summary>{group}<span aria-hidden="true">⌄</span></summary>
+            <summary>{group}<StreamIcon name="Arrow-Down-1--Streamline-Ultimate.png" size={10} className="chevron" /></summary>
             <ul className="app-navigation__list">
               {entries.map((item) => {
                 const current = isCurrent(pathname, item.href);

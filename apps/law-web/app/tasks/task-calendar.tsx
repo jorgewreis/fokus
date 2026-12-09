@@ -174,9 +174,9 @@ export function TaskCalendar({ spaceId, filters, stamp, onOpen }: TaskCalendarPr
   return (
     <div className="task-calendar-area">
       <div className="task-calendar-bar">
-        <button type="button" className="task-calendar-bar__step" aria-label="Anterior" onClick={() => step(-1)}>‹</button>
+        <button type="button" className="task-calendar-bar__step" aria-label="Anterior" onClick={() => step(-1)}><StreamIcon name="Keyboard-Arrow-Right--Streamline-Ultimate.png" rotate={180} className="chevron" /></button>
         <h3 aria-live="polite">{title}</h3>
-        <button type="button" className="task-calendar-bar__step" aria-label="Próximo" onClick={() => step(1)}>›</button>
+        <button type="button" className="task-calendar-bar__step" aria-label="Próximo" onClick={() => step(1)}><StreamIcon name="Keyboard-Arrow-Right--Streamline-Ultimate.png" className="chevron" /></button>
         <span className="task-calendar-bar__spacer" />
         <div className="task-calendar-bar__layouts" role="group" aria-label="Apresentação do calendário">
           <button type="button" aria-pressed={layout === 'grid'} onClick={() => chooseLayout('grid')}>Grade</button>
