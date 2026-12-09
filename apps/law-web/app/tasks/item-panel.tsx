@@ -41,6 +41,7 @@ import {
   signatureDetailModel,
 } from './signature-stage-model';
 import { StageProgress } from './stage-progress';
+import { ModelStagePanel } from './model-stage-panel';
 import { stageProgressModel } from './stage-progress-model';
 import { useNow } from './use-now';
 import { GlyphText, StreamIcon } from '../stream-icon';
@@ -118,19 +119,14 @@ function useChange(onChanged: () => void, onClose: () => void) {
 }
 
 function Cancellation({ label, warning, saving, onConfirm }: {
-  label: string; warning: string; saving: boolean; onConfirm: (reason: string) => void;
+  label: string; warning: string; saving: boolean; onConfirm: () => void;
 }) {
-  const [reason, setReason] = useState('');
+  // Nenhuma ação de status pede justificativa; a API continua aceitando o motivo, que segue vazio.
   return (
     <fieldset className="panel-allocation">
       <legend>{label}</legend>
       <p className="panel-note"><StreamIcon name="Alert-Circle--Streamline-Ultimate.png" /> {warning}</p>
-      <label>Observação (opcional)
-        <textarea value={reason} maxLength={500} rows={3}
-          onChange={(event) => setReason(event.target.value)} />
-      </label>
-      <Button appearance="danger" isDisabled={saving}
-        onClick={() => onConfirm(reason.trim())}>{label}</Button>
+      <Button appearance="danger" isDisabled={saving} onClick={() => onConfirm()}>{label}</Button>
     </fieldset>
   );
 }
@@ -218,6 +214,7 @@ export function TaskDetailPanel({ spaceId, task, stages, members, canChange, can
         processClass={process.status === 'found' ? process.process.className : null}
       />
       <StageProgress model={progress} />
+      <ModelStagePanel base={base} canChange={editable} />
       <ProcessBlock state={process} />
       {process.status === 'found' && <CourtConsultationsBlock cnj={opened.cnj} />}
       {closed && <p className="panel-note" role="status">Tarefa encerrada: os dados não podem mais ser alterados.</p>}
@@ -251,7 +248,7 @@ export function TaskDetailPanel({ spaceId, task, stages, members, canChange, can
       {editable && (
         <Cancellation label="Cancelar tarefa" saving={saving}
           warning="A tarefa é encerrada e continua no histórico. Não há como reabrir."
-          onConfirm={(reason) => void apply(() => lawSend('POST', `${base}/cancellation`, { reason }))} />
+          onConfirm={() => void apply(() => lawSend('POST', `${base}/cancellation`, { reason: '' }))} />
       )}
       <PanelHistory
         historyPath={`${base}/stage-history`}
@@ -422,7 +419,7 @@ export function ExpeditionPanel({ spaceId, expeditionId, stages, canChange, canC
       {editable && canCancel && (
         <Cancellation label="Cancelar expedição" saving={saving}
           warning="As tarefas ainda abertas são canceladas junto. As concluídas são preservadas. Não há como reabrir."
-          onConfirm={(reason) => void apply(() => lawSend('POST', `${root}/work-items/${encodeURIComponent(expeditionId)}/cancellation`, { reason }))} />
+          onConfirm={() => void apply(() => lawSend('POST', `${root}/work-items/${encodeURIComponent(expeditionId)}/cancellation`, { reason: '' }))} />
       )}
       <PanelHistory
         historyPath={`${root}/work-items/${encodeURIComponent(expeditionId)}/stage-history`}
