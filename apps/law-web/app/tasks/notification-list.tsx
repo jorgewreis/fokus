@@ -248,8 +248,8 @@ export function NotificationList({ spaceId, list, failed, onChanged, onOpenTask 
             onClick={(event) => { closeRowMenu(event); setShowPreview((value) => !value); }}>Prévia das mensagens externas</button></li>
         </ActionMenu>
       </div>
-      <p className="inbox__note panel-note">{NOTICE_NATURE} {NOTICE_DISCLAIMER}</p>
-      <p className="inbox__hint task-muted">Teclado na lista: <GlyphText text="↑ ↓" /> Home End para mover; R marca o aviso focado como lido.</p>
+      <p className="inbox__note panel-note"><StreamIcon name="Alert-Circle--Streamline-Ultimate.png" /> {NOTICE_NATURE} {NOTICE_DISCLAIMER}</p>
+      <p className="inbox__hint task-muted"><StreamIcon name="Question-Circle--Streamline-Ultimate.png" /> Teclado na lista: <GlyphText text="↑ ↓" /> Home End para mover; R marca o aviso focado como lido.</p>
       <div
         className="inbox__live"
         role={feedback?.tone === 'alert' ? 'alert' : 'status'}

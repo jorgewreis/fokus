@@ -23,6 +23,8 @@ export type StreamIconName =
   | 'Graph-Stats-Descend--Streamline-Ultimate.png'
   | 'Reorder-Up--Streamline-Ultimate.png'
   | 'Reorder-Down--Streamline-Ultimate.png'
+  | 'Question-Circle--Streamline-Ultimate.png'
+  | 'Alert-Circle--Streamline-Ultimate.png'
   | 'Single-Man-Actions-Warning--Streamline-Ultimate.png'
   | 'Single-Man-Actions-Time--Streamline-Ultimate.png'
   | 'Single-Man-Actions-Check-1--Streamline-Ultimate.png'

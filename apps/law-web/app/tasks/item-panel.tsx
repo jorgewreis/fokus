@@ -43,7 +43,7 @@ import {
 import { StageProgress } from './stage-progress';
 import { stageProgressModel } from './stage-progress-model';
 import { useNow } from './use-now';
-import { GlyphText } from '../stream-icon';
+import { GlyphText, StreamIcon } from '../stream-icon';
 
 const failures: Record<string, string> = {
   work_item_closed: 'O item já foi encerrado e não pode mais ser alterado.',
@@ -124,7 +124,7 @@ function Cancellation({ label, warning, saving, onConfirm }: {
   return (
     <fieldset className="panel-allocation">
       <legend>{label}</legend>
-      <p className="panel-note">{warning}</p>
+      <p className="panel-note"><StreamIcon name="Alert-Circle--Streamline-Ultimate.png" /> {warning}</p>
       <label>Observação (opcional)
         <textarea value={reason} maxLength={500} rows={3}
           onChange={(event) => setReason(event.target.value)} />

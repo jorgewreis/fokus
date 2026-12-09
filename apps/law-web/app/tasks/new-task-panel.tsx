@@ -28,7 +28,7 @@ import { ProcessBlock, useProcess } from './process-block';
 import { forecastLabel, parseDays } from './schedule';
 import { parseTaskPoints, writeSyntheticTaskPoints } from './task-production-score';
 import { useNow } from './use-now';
-import { GlyphText } from '../stream-icon';
+import { GlyphText, StreamIcon } from '../stream-icon';
 
 export type NewTaskCatalog = {
   workflow: null | { stages: { code: string; name: string; terminal: boolean }[] };
@@ -327,7 +327,7 @@ export function NewTaskPanel({ spaceId, catalog, members, canReadProcess, onCrea
         </label>
         {message('taskPoints')}
         <p className="panel-note" id="new-task-taskPoints-help">
-          Valor inteiro de 1 a 5, gravado no servidor. A distribuição ponderada operacional ainda não está ativa.
+          <StreamIcon name="Question-Circle--Streamline-Ultimate.png" /> Valor inteiro de 1 a 5, gravado no servidor. A distribuição ponderada operacional ainda não está ativa.
         </p>
 
         <AllocationFields name="new-task-allocation" legend="Alocação" value={fields.allocation} members={members}
