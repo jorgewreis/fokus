@@ -1,21 +1,27 @@
 import { expect, test } from '@playwright/test';
 import { mockApi, session, signedIn, type Replies } from './support';
 
+const adminAuth = {
+  role: 'administrator' as const, moduleEnabled: true, substitute: false,
+  permissions: ['profiles.read', 'profiles.manage'], policies: {},
+};
+
+const panelProfiles = [
+  { profileCode: 'administrator', displayName: 'Administrador', baseRole: 'administrator', custom: false,
+    permissions: ['work.read', 'profiles.read', 'profiles.manage'] },
+  { profileCode: 'server', displayName: 'Servidor', baseRole: 'server', custom: false,
+    permissions: ['work.read', 'work.create', 'process.read', 'process.create'] },
+];
+
 test('creates a unit profile and assigns it to a member through the API', async ({ page }) => {
-  const profiles = [
-    { profileCode: 'administrator', displayName: 'Administrador', baseRole: 'administrator', custom: false,
-      permissions: ['work.read', 'profiles.read', 'profiles.manage'] },
-    { profileCode: 'server', displayName: 'Servidor', baseRole: 'server', custom: false,
-      permissions: ['work.read', 'work.create', 'process.read', 'process.create'] },
-  ];
+  const profiles = structuredClone(panelProfiles);
   const members = [{ subject: 'server-synthetic', displayName: 'Servidora Sintética', role: 'server',
-    profileCode: 'server', profileName: 'Servidor', status: 'active', updatedAt: '2026-12-03T10:00:00.000Z' }];
+    userIdentifier: 'server-id', cpfLinked: true, profileCode: 'server', profileName: 'Servidor',
+    status: 'active', updatedAt: '2026-12-03T10:00:00.000Z' }];
   const replies: Replies = {
     ...signedIn,
     'GET /auth/session': { status: 200, body: { ...session, subject: 'admin-synthetic', displayName: 'Admin Sintético' } },
-    'GET /auth/authorization': { status: 200, body: {
-      role: 'administrator', moduleEnabled: true, substitute: false, permissions: ['profiles.read', 'profiles.manage'], policies: {},
-    } },
+    'GET /auth/authorization': { status: 200, body: adminAuth },
     'GET /authorization/profiles': () => ({ status: 200, body: profiles }),
     'GET /authorization/members': () => ({ status: 200, body: members }),
     'GET /authorization/audit': { status: 200, body: [] },
@@ -52,4 +58,46 @@ test('creates a unit profile and assigns it to a member through the API', async 
   expect(calls.find((call) => call.key === 'POST /authorization/profiles')?.csrf).toBe('csrf-synthetic');
   expect(calls.find((call) => call.key === 'PATCH /authorization/members/server-synthetic/profile')?.csrf)
     .toBe('csrf-synthetic');
+});
+
+test('summarises the unit with indicators, insight and charts from cpfLinked', async ({ page }) => {
+  const members = [
+    { subject: 'admin-synthetic', displayName: 'Admin Sintético', role: 'administrator',
+      userIdentifier: 'admin-id', cpfLinked: true, profileCode: 'administrator', profileName: 'Administrador',
+      status: 'active', updatedAt: '2026-12-08T12:00:00.000Z' },
+    { subject: 'server-synthetic', displayName: 'Servidora Sintética', role: 'server',
+      userIdentifier: 'server-id', cpfLinked: false, profileCode: 'server', profileName: 'Servidor',
+      status: 'active', updatedAt: '2026-12-08T11:00:00.000Z' },
+    { subject: 'server-suspended', displayName: 'Servidor Suspenso', role: 'server',
+      userIdentifier: 'suspended-id', cpfLinked: true, profileCode: 'server', profileName: 'Servidor',
+      status: 'suspended', updatedAt: '2026-12-07T10:00:00.000Z' },
+  ];
+  await mockApi(page, {
+    ...signedIn,
+    'GET /auth/session': { status: 200, body: { ...session, subject: 'admin-synthetic', displayName: 'Admin Sintético' } },
+    'GET /auth/authorization': { status: 200, body: adminAuth },
+    'GET /authorization/profiles': { status: 200, body: panelProfiles },
+    'GET /authorization/members': { status: 200, body: members },
+    'GET /authorization/audit': { status: 200, body: [] },
+  });
+  await page.goto('/settings/permissions');
+
+  const summary = page.getByRole('region', { name: 'Resumo da unidade' });
+  await expect(summary.getByText('Pessoas na unidade')).toBeVisible();
+  await expect(summary.locator('.perm-kpi').filter({ hasText: 'Pessoas na unidade' })).toContainText('3');
+  await expect(summary.locator('.perm-kpi').filter({ hasText: 'Perfis' })).toContainText('2');
+  await expect(summary.locator('.perm-kpi').filter({ hasText: 'Contas suspensas' })).toContainText('1');
+  await expect(summary.locator('.perm-kpi').filter({ hasText: 'Sem CPF vinculado' })).toContainText('1');
+
+  await expect(page.getByRole('note').filter({ hasText: 'Insight:' })).toContainText(
+    '1 de 3 contas estão suspensas e 1 pessoas ainda não têm CPF vinculado',
+  );
+
+  const charts = page.getByRole('region', { name: 'Indicadores da unidade' });
+  await expect(charts.getByRole('heading', { name: 'Pessoas por perfil' })).toBeVisible();
+  await expect(charts.getByRole('heading', { name: 'Situação das contas' })).toBeVisible();
+  await expect(charts.getByRole('img', { name: '67% das contas ativas' })).toBeVisible();
+  await expect(charts.getByText('Ativas')).toBeVisible();
+  await expect(charts.getByText('Suspensas')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Matriz de permissões' })).toBeVisible();
 });
