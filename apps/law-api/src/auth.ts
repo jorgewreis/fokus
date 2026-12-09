@@ -19,7 +19,7 @@ const CSRF_HEADER = 'x-csrf-token';
 const SUPPORT_SESSION_MS = 30 * 60 * 1000;
 // ADR-0003: a sessão de suporte só alcança estas rotas, por lista e nunca por exclusão.
 export const SUPPORT_ROUTES: ReadonlySet<string> = new Set([
-  'GET /auth/session', 'GET /auth/csrf', 'POST /auth/logout',
+  'GET /auth/session', 'GET /auth/authorization', 'GET /auth/csrf', 'POST /auth/logout',
   'GET /workspaces', 'GET /workspaces/:spaceId/configuration',
   'PUT /workspaces/:spaceId/workflows/:workflowId/transitions',
 ]);
@@ -325,6 +325,10 @@ export function registerLawAuthentication(app: FastifyInstance, options: AuthOpt
           type: 'object', additionalProperties: false,
           required: ['subject', 'userIdentifier', 'displayName', 'unitName', 'mfaMethods', 'authenticatedAt', 'tenant'],
           properties: {
+            support: {
+              type: 'object', additionalProperties: false, required: ['ticket', 'expiresAt'],
+              properties: { ticket: { type: 'string', maxLength: 40 }, expiresAt: { type: 'integer', minimum: 0 } },
+            },
             subject: { type: 'string', minLength: 1 },
             userIdentifier: { type: 'string', minLength: 1, maxLength: 32 },
             displayName: { anyOf: [{ type: 'string' }, { type: 'null' }] },
@@ -351,6 +355,8 @@ export function registerLawAuthentication(app: FastifyInstance, options: AuthOpt
       mfaMethods: request.lawSession!.mfaMethods,
       authenticatedAt: request.lawSession!.authenticatedAt,
       tenant: request.lawSession!.tenant,
+      // The shell shows it, so that nobody keeps a support session without noticing.
+      ...(request.lawSession!.support ? { support: { ticket: request.lawSession!.support.ticket, expiresAt: request.lawSession!.support.expiresAt } } : {}),
     };
   });
 
