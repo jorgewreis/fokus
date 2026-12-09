@@ -20,6 +20,9 @@ const withCreate: Replies = {
     body: { ...authorization, permissions: ['work.read', 'work.create', 'work.update', 'work.assign', 'process.read'] },
   },
   'GET /workspaces/space/task-catalog': { status: 200, body: catalog },
+  'GET /workspaces/space/task-models': { status: 200, body: [{ id: 'model-15', name: 'Certidão gerencial', status: 'active', currentVersion: 1, versions: [
+    { number: 1, publishedAt: '2026-12-01T12:00:00.000Z', points: 1, minimumPriority: 'low', maximumDays: 15, overdueDaysPerLevel: 5, rules: [], stages: [] },
+  ] }] },
   [`GET /processes/${cnj}`]: {
     status: 200,
     body: { className: null, subjects: [], defendantName: 'Réu Sintético', legalPriorities: [] },
@@ -34,17 +37,12 @@ test('clarifies standalone managerial deadline origin with a dated example', asy
   await page.getByRole('button', { name: 'Nova tarefa' }).click();
   const panel = page.getByRole('dialog', { name: 'Nova tarefa avulsa' });
 
-  await expect(panel.getByText(/Prazo gerencial: dias corridos contados a partir da criação desta tarefa/)).toBeVisible();
-  await panel.getByLabel('Prazo de cumprimento (dias corridos)').fill('15');
-  await expect(panel.getByText('Conclusão prevista: 23/12/2026')).toBeVisible();
-  await expect(panel.getByText(/Exemplo: 15 dias corridos a partir de 08\/12\/2026\s*conclusão prevista 23\/12\/2026/)).toBeVisible();
-
   await panel.getByLabel('Número do processo (CNJ)').fill(cnj);
-  await panel.getByLabel('Título').fill('Certidão gerencial sintética');
+  await panel.getByLabel('Modelo de tarefa').selectOption('model-15');
+  await expect(panel.getByText('Conclusão prevista para 23/12/2026', { exact: true })).toBeVisible();
   await panel.getByRole('button', { name: 'Criar', exact: true }).click();
   await expect(panel.getByRole('heading', { name: 'Conferir tarefa' })).toBeFocused();
-  await expect(panel.locator('dt', { hasText: /^Prazo gerencial$/ }).locator('xpath=following-sibling::dd[1]'))
-    .toContainText('15 dias corridos');
+  await expect(panel.locator('dt', { hasText: /^Conclusão prevista$/ }).locator('xpath=following-sibling::dd[1]')).toHaveText('23/12/2026');
   await expect(panel.locator('dt', { hasText: /^Origem do prazo$/ }).locator('xpath=following-sibling::dd[1]'))
     .toHaveText('Criação desta tarefa avulsa · dias corridos a partir desse instante');
   await expect(panel.getByText('Este prazo é gerencial e não substitui prazo processual.')).toBeVisible();

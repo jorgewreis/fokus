@@ -536,17 +536,19 @@ export class ExpeditionService {
     // O modelo de tarefa dá a pontuação, o piso de prioridade, a regra de alocação e o prazo máximo; quem cria não os ajusta.
     let terms: ModelTaskTerms | undefined;
     let maximumDays = 0;
+    let modelName = '';
     if (input.taskModelId) {
       const model = (await new TaskModelService(this.pool).list(session, spaceId)).find((candidate) => candidate.id === input.taskModelId && candidate.status === 'active');
       const current = model?.versions.find((candidate) => candidate.number === model.currentVersion);
       if (!model || !current) throw new TypeError('Unknown task model.');
       maximumDays = current.maximumDays;
+      modelName = model.name;
       terms = { priority: effectivePriority('medium', current.minimumPriority), points: current.points, rules: current.rules, modelId: model.id,
         version: current.number, daysPerLevel: current.overdueDaysPerLevel, hasStages: current.stages.length > 0 };
     }
     const dueAt = standaloneDueAt(terms && input.dueAt === undefined && input.dueInDays === undefined ? { ...input, dueInDays: maximumDays } : input);
     if (terms && dueAt && dueAt.getTime() > Date.now() + maximumDays * DAY_MS + 60_000) throw new TypeError('Due date beyond the model maximum.');
-    if (!isValidCnjNumber(input.processCnj) || input.title.trim() !== input.title || !dueAt) {
+    if (!isValidCnjNumber(input.processCnj) || (!terms && (!input.title || input.title.trim() !== input.title)) || !dueAt) {
       throw new TypeError('Invalid standalone task.');
     }
     const initialStage = input.stage ?? 'pending';
@@ -585,7 +587,21 @@ export class ExpeditionService {
       const fromModel = terms?.rules.length && !input.assigneeSubject && !input.allocation
         ? await resolveModelAssignee(connection, session, spaceId, terms.rules, { priority: terms.priority, actClass: '' }, process)
         : undefined;
-      const allocation = await this.allocate(connection, session, spaceId, type.id, process, { ...input, ...(fromModel ? { modelSubject: fromModel } : {}) });
+      // Alocação automática: regra do modelo; sem regra, a chefia cai na regra da unidade e depois no sorteio, e o servidor fica com a tarefa.
+      let automatic: { assigneeSubject?: string; allocation?: 'lottery' } = {};
+      if (terms && !input.assigneeSubject && !input.allocation && !fromModel) {
+        if (role === 'server') automatic = { assigneeSubject: session.subject };
+        else if (!await resolveRuleAssignee(connection, session, spaceId, type.id, process)) automatic = { allocation: 'lottery' };
+      }
+      const allocation = await this.allocate(connection, session, spaceId, type.id, process, { ...input, ...automatic, ...(fromModel ? { modelSubject: fromModel } : {}) });
+      // Código sequencial da unidade; com modelo, o nome da tarefa é "código - nome do modelo" e não é digitado.
+      let title = input.title ?? '';
+      if (terms) {
+        await connection.execute(`INSERT INTO law_task_code_counters (organization_id, unit_id, last_value) VALUES (?, ?, LAST_INSERT_ID(1))
+          ON DUPLICATE KEY UPDATE last_value = LAST_INSERT_ID(last_value + 1)`, [session.tenant.organizationId, session.tenant.unitId]);
+        const [counter] = await connection.query<Array<RowDataPacket & { code: string | number }>>('SELECT LAST_INSERT_ID() AS code');
+        title = `TAR${String(counter[0]!.code).padStart(6, '0')} - ${modelName}`;
+      }
       // Tipo que exige responsável não aceita tarefa sem um: a regra e o sorteio precisam ter resolvido alguém. A autoatribuição
       // continua valendo para o tipo task do modelo inicial, que a usa desde a origem (REI-566).
       const selfClaimOfInitialModel = mode === 'self_claim' && type.code === INITIAL_MODEL_TASK_CODE;
@@ -604,7 +620,7 @@ export class ExpeditionService {
          allow_self_claim_when_allocated, due_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?)`, [
         session.tenant.organizationId, session.tenant.unitId, spaceId, id, type.id, type.workflowId, stage[0].id,
-        input.title, process.processId, terms?.priority ?? 'medium', process.confidentialityLevel, allocation.subject && session.issuer, allocation.subject,
+        title, process.processId, terms?.priority ?? 'medium', process.confidentialityLevel, allocation.subject && session.issuer, allocation.subject,
         allocation.origin, awaitsConfirmation(allocation), allowSelfClaimWhenAllocated, dueAt,
       ]);
       if (terms) await connection.execute(`INSERT INTO law_task_model_tracking
@@ -629,7 +645,7 @@ export class ExpeditionService {
           allowSelfClaimWhenAllocated, taskPoints, ...(terms ? { taskModelId: terms.modelId, taskModelVersion: terms.version } : {}),
           assigneeSubject: allocation.subject, allocationOrigin: allocation.origin, ...(allocation.draw ? { draw: allocation.draw } : {}) });
       await connection.commit();
-      return { id, expeditionId: null, processId: process.processId, title: input.title, stage: initialStage,
+      return { id, expeditionId: null, processId: process.processId, title, stage: initialStage,
         assigneeSubject: allocation.subject, dueAt: dueAt.toISOString(), taskPoints };
     } catch (error) { await connection.rollback(); throw error; }
     finally { connection.release(); }

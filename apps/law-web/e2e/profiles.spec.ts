@@ -35,7 +35,6 @@ for (const profile of profiles) {
     const panel = page.getByRole('dialog', { name: 'Nova tarefa avulsa' });
     await panel.getByLabel('Número do processo (CNJ)').fill(testProcess);
     await expect(panel.getByRole('region', { name: 'Dados do processo' })).toContainText('Réu Sintético');
-    await expect(panel.getByLabel('Direcionar manualmente (somente chefia ou administrador)')).toHaveCount(profile.manual ? 1 : 0);
 
     // Without the permission to assign, the unit members are not even requested.
     expect(calls.some((call) => call.key === 'GET /workspaces/space/members')).toBe(profile.manual);

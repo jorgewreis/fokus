@@ -4,7 +4,6 @@ import type { AssignmentCandidate } from './assignment-candidate';
 
 import Button from '@atlaskit/button/default/button';
 import {
-  LAW_SIGNATURE_STAGE,
   type LawStandaloneTaskRegistration,
   type LawTaskModel,
   evaluateFieldCondition,
@@ -12,24 +11,12 @@ import {
 } from '@fokus/contracts';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
-import {
-  AllocationFields,
-  allocationPayload,
-  allocationSummary,
-  type AllocationChoice,
-} from './allocation-fields';
 import './new-task-panel.css';
-import {
-  DEADLINE_DISCLAIMER,
-  deadlineCreationHint,
-  deadlineExampleLine,
-} from './deadline-presentation-model';
+import { DEADLINE_DISCLAIMER } from './deadline-presentation-model';
 import { confirmDiscardEdits, focusFirstInvalid, listedErrors } from './panel-form';
 import { ProcessBlock, useProcess } from './process-block';
-import { forecastLabel, parseDays } from './schedule';
-import { parseTaskPoints } from './task-production-score';
+import { forecastLabel } from './schedule';
 import { useNow } from './use-now';
-import { GlyphText, StreamIcon } from '../stream-icon';
 
 export type NewTaskCatalog = {
   workflow: null | { stages: { code: string; name: string; terminal: boolean }[] };
@@ -41,15 +28,9 @@ export type CustomValue = string | string[] | undefined;
 
 type Fields = {
   cnj: string;
-  title: string;
   taskTypeId: string;
-  /** Modelo de tarefa escolhido; vazio = sem modelo. Com modelo, prazo e pontuação vêm dele. */
+  /** Modelo de tarefa escolhido. Nome, prazo, pontuação, prioridade e alocação vêm dele; o código do nome é gerado no servidor. */
   taskModelId: string;
-  stage: string;
-  days: string;
-  /** Pontuação sintética da tarefa (1–5); não enviada à API nesta etapa. */
-  taskPoints: string;
-  allocation: AllocationChoice;
   customValues: Record<string, CustomValue>;
 };
 
@@ -57,8 +38,8 @@ type Errors = Partial<Record<string, string>>;
 
 const failures: Record<string, readonly [string, string]> = {
   process_not_found: ['cnj', 'Não há processo cadastrado com este número, ou ele está fora do seu acesso.'],
-  invalid_assignee: ['allocation', 'Ninguém pôde ser indicado desta forma. Escolha outra forma de alocação.'],
-  assignee_required: ['allocation', 'Este tipo de tarefa exige um responsável. Escolha uma pessoa ou outra forma de alocação que indique alguém.'],
+  invalid_assignee: ['form', 'Ninguém pôde ser indicado desta forma. Escolha outra forma de alocação.'],
+  assignee_required: ['form', 'Este tipo de tarefa exige um responsável. Escolha uma pessoa ou outra forma de alocação que indique alguém.'],
   invalid_custom_field: ['form', 'Um dos campos personalizados foi recusado. Revise os valores informados.'],
   invalid_standalone_task: ['form', 'A API recusou os dados informados. Revise os campos.'],
   expedition_catalog_unavailable: ['form', 'O catálogo de tarefas deste espaço não está disponível.'],
@@ -67,13 +48,8 @@ const failures: Record<string, readonly [string, string]> = {
 
 const initialFields = (catalog: NewTaskCatalog): Fields => ({
   cnj: '',
-  title: '',
   taskTypeId: catalog.taskTypes[0]?.id ?? '',
   taskModelId: '',
-  stage: catalog.workflow?.stages.find((stage) => !stage.terminal && stage.code !== LAW_SIGNATURE_STAGE)?.code ?? '',
-  days: '',
-  taskPoints: '1',
-  allocation: { mode: 'automatic', assignee: '', allowSelfClaimWhenAllocated: false },
   customValues: {},
 });
 
@@ -106,14 +82,8 @@ export function customError(field: LawTaskCustomField, raw: CustomValue): string
 function validate(fields: Fields, customFields: readonly LawTaskCustomField[]): Errors {
   const errors: Errors = {};
   if (!fields.cnj.trim()) errors.cnj = 'Informe o número do processo.';
-  if (!fields.title.trim()) errors.title = 'Informe o título.';
+  if (!fields.taskModelId) errors.taskModelId = 'Escolha o modelo da tarefa.';
   if (!fields.taskTypeId) errors.taskTypeId = 'Escolha o tipo.';
-  if (!fields.stage) errors.stage = 'Escolha a etapa inicial.';
-  if (parseDays(fields.days) === null) errors.days = 'Informe os dias corridos: um número inteiro, zero ou maior.';
-  if (parseTaskPoints(fields.taskPoints) === null) errors.taskPoints = 'Informe a pontuação da tarefa: inteiro de 1 a 5.';
-  if (fields.allocation.mode === 'manual' && !fields.allocation.assignee) {
-    errors.allocation = 'Escolha a pessoa responsável para a alocação manual.';
-  }
   for (const field of customFields) {
     const message = customError(field, fields.customValues[field.id]);
     if (message) errors[customKey(field)] = message;
@@ -131,7 +101,7 @@ export type NewTaskPanelProps = {
   onClose: () => void;
 };
 
-export function NewTaskPanel({ spaceId, catalog, members, canReadProcess, onCreated, onClose }: NewTaskPanelProps) {
+export function NewTaskPanel({ spaceId, catalog, canReadProcess, onCreated, onClose }: NewTaskPanelProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [fields, setFields] = useState<Fields>(() => initialFields(catalog));
   const [taskModels, setTaskModels] = useState<LawTaskModel[]>([]);
@@ -143,7 +113,7 @@ export function NewTaskPanel({ spaceId, catalog, members, canReadProcess, onCrea
   const [reviewing, setReviewing] = useState(false);
   const [createAnother, setCreateAnother] = useState(false);
   const reviewHeading = useRef<HTMLHeadingElement>(null);
-  const titleInput = useRef<HTMLInputElement>(null);
+  const modelSelect = useRef<HTMLSelectElement>(null);
   const errorSummary = useRef<HTMLDivElement>(null);
   // The server counts the days from the submission, so an open panel must not keep yesterday as base.
   const now = useNow();
@@ -224,16 +194,12 @@ export function NewTaskPanel({ spaceId, catalog, members, canReadProcess, onCrea
       const value = customPayload(field, fields.customValues[field.id]);
       return value === undefined ? [] : [{ fieldId: field.id, value }];
     });
-    const taskPoints = parseTaskPoints(fields.taskPoints)!;
     const body: LawStandaloneTaskRegistration = {
       processCnj: fields.cnj.trim(),
-      title: fields.title.trim(),
       taskTypeId: fields.taskTypeId,
-      stage: fields.stage,
-      // Com modelo, o servidor aplica prazo máximo, pontuação, piso de prioridade e regra de alocação.
-      ...(selectedModel ? { taskModelId: selectedModel.id } : { dueInDays: parseDays(fields.days)!, taskPoints }),
+      // O servidor gera o nome (código sequencial e modelo), aplica prazo máximo, pontuação, piso de prioridade e alocação; a tarefa nasce pendente.
+      taskModelId: fields.taskModelId,
       ...(customFieldValues.length ? { customFieldValues } : {}),
-      ...allocationPayload(fields.allocation),
     };
     setSaving(true);
     try {
@@ -244,7 +210,7 @@ export function NewTaskPanel({ spaceId, catalog, members, canReadProcess, onCrea
       setFields({ ...initialFields(catalog), cnj: fields.cnj, taskTypeId: fields.taskTypeId });
       setDirty(Boolean(fields.cnj.trim()));
       setReviewing(false);
-      setCreated(body.title);
+      setCreated(selectedModel?.name ?? '');
     } catch (error) {
       const [field, message] = (error instanceof LawApiError ? failures[error.code] : undefined)
         ?? ['form', 'Não foi possível criar a tarefa. Tente novamente.'] as const;
@@ -267,7 +233,7 @@ export function NewTaskPanel({ spaceId, catalog, members, canReadProcess, onCrea
   const message = (key: string) => errors[key]
     ? <span className="panel-error" id={`new-task-${key.replace(':', '-')}-error`}>{errors[key]}</span>
     : null;
-  const forecast = forecastLabel(now, fields.days);
+  const forecast = selectedModelVersion ? forecastLabel(now, String(selectedModelVersion.maximumDays)) : null;
 
   return (
     <dialog ref={dialog} className="task-panel" aria-labelledby="new-task-title" onClose={onClose}
@@ -290,40 +256,17 @@ export function NewTaskPanel({ spaceId, catalog, members, canReadProcess, onCrea
         <ProcessBlock state={process} />
 
         <label>Modelo de tarefa
-          <select value={fields.taskModelId} aria-describedby="new-task-model-help" onChange={(event) => {
-            const model = taskModels.find((item) => item.id === event.target.value);
-            const version = model?.versions.find((item) => item.number === model.currentVersion);
-            const previous = selectedModel?.name;
-            change({
-              taskModelId: event.target.value,
-              ...(model && version ? {
-                days: String(version.maximumDays), taskPoints: String(version.points),
-                ...(!fields.title.trim() || fields.title === previous ? { title: model.name } : {}),
-              } : {}),
-            });
-          }}>
-            <option value="">Sem modelo</option>
+          <select ref={modelSelect} value={fields.taskModelId} required {...described('taskModelId')} onChange={(event) => change({ taskModelId: event.target.value })}>
+            <option value="">Escolha o modelo</option>
             {taskModels.map((model) => <option key={model.id} value={model.id}>{model.name}</option>)}
           </select>
         </label>
-        <p className="panel-note" id="new-task-model-help">
-          {modelsFailed ? 'Não foi possível carregar os modelos de tarefa.'
-            : selectedModelVersion ? `Prazo máximo, pontuação, prioridade mínima e regra de alocação vêm do modelo: ${selectedModelVersion.maximumDays} dias, ${selectedModelVersion.points} ponto(s).`
-              : 'Escolha um modelo cadastrado para herdar prazo, pontuação, prioridade e alocação.'}
-        </p>
+        {message('taskModelId')}
+        {modelsFailed && <p className="panel-error" role="alert">Não foi possível carregar os modelos de tarefa.</p>}
 
-        <label>Título
-          <input ref={titleInput} value={fields.title} maxLength={500} required {...described('title')} onChange={(event) => change({ title: event.target.value })} />
+        <label>Nome da tarefa
+          <input value={selectedModel ? `Código automático - ${selectedModel.name}` : ''} readOnly disabled placeholder="Gerado a partir do modelo" />
         </label>
-        {message('title')}
-
-        <label>Tipo
-          <select value={fields.taskTypeId} required {...described('taskTypeId')}
-            onChange={(event) => change({ taskTypeId: event.target.value, customValues: {} })}>
-            {catalog.taskTypes.map((type) => <option key={type.id} value={type.id}>{type.name}</option>)}
-          </select>
-        </label>
-        {message('taskTypeId')}
 
         {customFields.map((field) => (
           <CustomFieldInput key={field.id} field={field} value={fields.customValues[field.id]}
@@ -331,45 +274,9 @@ export function NewTaskPanel({ spaceId, catalog, members, canReadProcess, onCrea
             onChange={(raw) => changeCustom(field, raw)} />
         ))}
 
-        <label>Etapa inicial
-          <select value={fields.stage} required {...described('stage')} onChange={(event) => change({ stage: event.target.value })}>
-            {catalog.workflow?.stages.filter((stage) => !stage.terminal && stage.code !== LAW_SIGNATURE_STAGE).map((stage) => <option key={stage.code} value={stage.code}>{stage.name}</option>)}
-          </select>
-        </label>
-        {message('stage')}
-
-        <label>Prazo de cumprimento (dias corridos)
-          <input
-            value={fields.days}
-            inputMode="numeric"
-            maxLength={4}
-            required
-            readOnly={Boolean(selectedModel)}
-            aria-invalid={errors.days ? true : undefined}
-            aria-describedby={['new-task-deadline-help', errors.days ? 'new-task-days-error' : null].filter(Boolean).join(' ')}
-            onChange={(event) => change({ days: event.target.value })}
-          />
-        </label>
-        {message('days')}
-        <div id="new-task-deadline-help" className="panel-deadline" role="status">
-          <p className="panel-note">{deadlineCreationHint('standalone')}</p>
-          <p className="panel-note">{forecast ? `Conclusão prevista: ${forecast}` : 'A conclusão prevista aparece ao informar os dias.'}</p>
-          {parseDays(fields.days) !== null && (
-            <p className="panel-note"><GlyphText text={deadlineExampleLine(now, parseDays(fields.days)!)} /></p>
-          )}
-        </div>
-
-        <label>Pontuação da tarefa
-          <input value={fields.taskPoints} inputMode="numeric" maxLength={1} required readOnly={Boolean(selectedModel)} {...described('taskPoints')}
-            aria-describedby="new-task-taskPoints-help" onChange={(event) => change({ taskPoints: event.target.value })} />
-        </label>
-        {message('taskPoints')}
-        <p className="panel-note" id="new-task-taskPoints-help">
-          <StreamIcon name="Question-Circle--Streamline-Ultimate.png" /> Valor inteiro de 1 a 5, gravado no servidor. A distribuição ponderada operacional ainda não está ativa.
+        <p className="panel-note" id="new-task-deadline-help" role="status">
+          {forecast ? `Conclusão prevista para ${forecast}` : 'A conclusão prevista aparece ao escolher o modelo.'}
         </p>
-
-        <AllocationFields name="new-task-allocation" legend="Alocação" value={fields.allocation} members={members}
-          showSelfClaimPolicy error={errors.allocation} onChange={(allocation) => change({ allocation })} />
 
         {errors.form && <p className="panel-error">{errors.form}</p>}
         {created && <p className="panel-note" role="status">Tarefa “{created}” criada.</p>}
@@ -381,17 +288,9 @@ export function NewTaskPanel({ spaceId, catalog, members, canReadProcess, onCrea
             <p>Confira os dados antes de criar a tarefa.</p>
             <dl>
               <dt>Processo</dt><dd>{fields.cnj.trim()}</dd>
-              <dt>Título</dt><dd>{fields.title.trim()}</dd>
-              <dt>Tipo</dt><dd>{selectedType?.name}</dd>
-              <dt>Etapa inicial</dt><dd>{catalog.workflow?.stages.find((stage) => stage.code === fields.stage)?.name}</dd>
-              <dt>Prazo gerencial</dt><dd>{fields.days.trim()} dias corridos · conclusão prevista {forecast}</dd>
+              <dt>Nome da tarefa</dt><dd>Código automático - {selectedModel?.name}</dd>
+              <dt>Conclusão prevista</dt><dd>{forecast}</dd>
               <dt>Origem do prazo</dt><dd>Criação desta tarefa avulsa · dias corridos a partir desse instante</dd>
-              <dt>Pontuação da tarefa</dt><dd>{fields.taskPoints.trim()}</dd>
-              <dt>Alocação</dt><dd>{allocationSummary(fields.allocation, members)}</dd>
-              <dt>Autoalocação com responsável</dt>
-              <dd>{fields.allocation.allowSelfClaimWhenAllocated
-                ? 'Permitida mesmo se outro usuário já estiver alocado'
-                : 'Impedida enquanto outro usuário estiver alocado'}</dd>
               {customFields.map((field) => {
                 const raw = fields.customValues[field.id];
                 if (customPayload(field, raw) === undefined) return null;
@@ -408,7 +307,7 @@ export function NewTaskPanel({ spaceId, catalog, members, canReadProcess, onCrea
           <Button appearance="subtle" onClick={requestClose} isDisabled={saving}>Cancelar</Button>
           {reviewing ? (
             <>
-              <Button onClick={() => { setReviewing(false); window.requestAnimationFrame(() => titleInput.current?.focus()); }} isDisabled={saving}>Voltar e editar</Button>
+              <Button onClick={() => { setReviewing(false); window.requestAnimationFrame(() => modelSelect.current?.focus()); }} isDisabled={saving}>Voltar e editar</Button>
               <Button type="submit" appearance="primary" isDisabled={saving}>{saving ? 'Criando…' : 'Confirmar criação'}</Button>
             </>
           ) : (

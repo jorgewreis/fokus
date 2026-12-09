@@ -23,8 +23,7 @@ test('usa candidatos por finalidade e preserva membros nos filtros', async ({ pa
   await page.getByRole('button', { name: 'Nova', exact: true }).click();
   await page.getByRole('button', { name: 'Nova tarefa' }).click();
   const panel = page.getByRole('dialog', { name: 'Nova tarefa avulsa' });
-  await panel.getByLabel('Direcionar manualmente (somente chefia ou administrador)').check();
-  await expect(panel.getByLabel('Pessoa responsável').locator('option')).toHaveText(['Escolher…', 'Pessoa elegível']);
+  await expect(panel.getByRole('group', { name: 'Alocação' })).toHaveCount(0);
   await expect.poll(() => calls.filter((call) => call.key.endsWith('/assignment-candidates')).map((call) => call.query).sort()).toEqual(['?purpose=creation_rule', '?purpose=manual']);
 });
 

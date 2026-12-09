@@ -1021,6 +1021,26 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     expect(Number(rows[0]!.points)).toBe(3);
   });
 
+  it('names a standalone task with a sequential code and the model name, and keeps it with the server who registered it', async () => {
+    const spaceId = 'standalone-code-synthetic';
+    await pool.execute(`INSERT INTO law_work_spaces (organization_id, unit_id, space_id, code, name, status)
+      VALUES (?, ?, ?, ?, ?, 'active')`, ['synthetic-org', 'synthetic-unit', spaceId, 'standalone-code', 'Standalone Code']);
+    const lead = sessionFor('lead-synthetic');
+    const server = sessionFor('server-synthetic');
+    const expeditions = new ExpeditionService(pool);
+    await expeditions.initializeCatalog(lead, spaceId);
+    const processCnj = syntheticCnj('9800004');
+    await new ProcessService(pool).createOrReuse(lead, 'lead', { cnj: processCnj, defendantName: 'Réu sintético código', confidentialityLevel: 0 });
+    const model = await new TaskModelService(pool).create(lead, spaceId, { name: 'Enviar guia', points: 2, minimumPriority: 'low', maximumDays: 3, rules: [] });
+    const first = await expeditions.createStandaloneTask(server, 'server', spaceId, { processCnj, taskModelId: model.id });
+    const second = await expeditions.createStandaloneTask(server, 'server', spaceId, { processCnj, taskModelId: model.id, title: 'ignorado' });
+    expect(first.title).toMatch(/^TAR\d{6} - Enviar guia$/);
+    expect(second.title).toMatch(/^TAR\d{6} - Enviar guia$/);
+    expect(Number(second.title.slice(3, 9))).toBe(Number(first.title.slice(3, 9)) + 1);
+    expect(first.assigneeSubject).toBe('server-synthetic');
+    expect(first.taskPoints).toBe(2);
+  });
+
   it('raises the priority of an overdue task of a model one level per period and records it', async () => {
     const spaceId = 'template-escalation-synthetic';
     await pool.execute(`INSERT INTO law_work_spaces (organization_id, unit_id, space_id, code, name, status)
