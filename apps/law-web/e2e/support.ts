@@ -52,9 +52,9 @@ export const rows = [
 export const list = {
   items: rows,
   groups: [
-    { expeditionId: null, title: null, createdAt: null, total: 1, overdue: 0, dueToday: 0, progress: 0 },
-    { expeditionId: 'exp-late', title: 'Ofício sintético', createdAt: '2026-11-20T12:00:00.000Z', total: 1, overdue: 1, dueToday: 0, progress: 33 },
-    { expeditionId: 'exp-calm', title: 'Carta sintética', createdAt: '2026-11-18T12:00:00.000Z', total: 1, overdue: 0, dueToday: 0, progress: 75 },
+    { expeditionId: null, title: null, createdAt: null, origin: null, total: 1, overdue: 0, dueToday: 0, progress: 0 },
+    { expeditionId: 'exp-late', title: 'Ofício sintético', createdAt: '2026-11-20T12:00:00.000Z', origin: null, total: 1, overdue: 1, dueToday: 0, progress: 33 },
+    { expeditionId: 'exp-calm', title: 'Carta sintética', createdAt: '2026-11-18T12:00:00.000Z', origin: null, total: 1, overdue: 0, dueToday: 0, progress: 75 },
   ],
   total: 3, visibleTotal: 3, page: 1, pageSize: 25, quickCounts: { mine: 0, overdue: 1, dueToday: 0, pendingConfirmation: 1 },
 };
