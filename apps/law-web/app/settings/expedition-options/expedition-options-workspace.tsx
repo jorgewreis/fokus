@@ -2,6 +2,7 @@
 
 import Button from '@atlaskit/button/default/button';
 import { PageShell } from '@fokus/ui';
+import { FloatingMenu } from '../../floating-menu';
 import { useState, type FormEvent } from 'react';
 import { useLawSession } from '../../session-context';
 import {
@@ -126,13 +127,13 @@ function OptionList({ kind, title, items }: OptionListProps) {
             ) : (
               <>
                 <span>{item}</span>
-                <details className="expedition-options__menu">
-                  <summary aria-label={`Ações de ${item}`}>⋯</summary>
-                  <div className="expedition-options__actions">
-                    <Button onClick={() => beginEdit(item)}>Alterar</Button>
-                    <Button appearance="subtle" onClick={() => remove(item)}>Excluir</Button>
-                  </div>
-                </details>
+                <FloatingMenu label={`Ações de ${item}`} triggerClassName="expedition-options__trigger" triggerContent="⋯"
+                  menuClassName="expedition-options__menu-list" menuRole="dialog" menuWidth={180} panelLabel={`Ações de ${item}`}>
+                  {({ close }) => <>
+                    <Button onClick={() => { close(); beginEdit(item); }}>Alterar</Button>
+                    <Button appearance="subtle" onClick={() => { close(); remove(item); }}>Excluir</Button>
+                  </>}
+                </FloatingMenu>
               </>
             )}
           </li>

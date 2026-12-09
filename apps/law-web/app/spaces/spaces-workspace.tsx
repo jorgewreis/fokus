@@ -1,6 +1,7 @@
 'use client';
 
 import { TypeMovements } from './type-movements';
+import { FloatingMenu } from '../floating-menu';
 import Button from '@atlaskit/button/default/button';
 import { EmptyState, PageShell } from '@fokus/ui';
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
@@ -105,20 +106,13 @@ type Row = { label: string; value: number; color: string; active?: boolean };
 const stageColors: Record<string, string> = { open: '#B7BE7E', active: '#7F8F2A', completed: '#5F6D1A', cancelled: '#B0463A' };
 
 function RowMenu({ label, items }: { label: string; items: Array<{ label: string; onSelect: () => void; disabled?: boolean; danger?: boolean }> }) {
-  const [open, setOpen] = useState(false);
   return (
-    <div className="spaces-menu" onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}
-      onKeyDown={(event) => { if (event.key === 'Escape') setOpen(false); }}>
-      <button type="button" className="spaces-dots" aria-label={label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((value) => !value)}>⋯</button>
-      {open ? (
-        <div className="spaces-menu__list" role="menu" aria-label={label}>
-          {items.map((item) => (
-            <button key={item.label} type="button" role="menuitem" disabled={item.disabled} className={item.danger ? 'is-danger' : undefined}
-              onClick={() => { setOpen(false); item.onSelect(); }}>{item.label}</button>
-          ))}
-        </div>
-      ) : null}
-    </div>
+    <FloatingMenu label={label} triggerClassName="spaces-dots" triggerContent="⋯" menuClassName="spaces-menu__list" menuWidth={220} panelLabel={label}>
+      {({ close }) => items.map((item) => (
+        <button key={item.label} type="button" role="menuitem" disabled={item.disabled} className={item.danger ? 'is-danger' : undefined}
+          onClick={() => { close(); item.onSelect(); }}>{item.label}</button>
+      ))}
+    </FloatingMenu>
   );
 }
 

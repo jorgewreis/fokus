@@ -16,6 +16,8 @@ type FloatingMenuProps = {
   /** `menu` para listas de ações; `dialog` para painéis com campos. */
   menuRole?: 'menu' | 'dialog';
   menuWidth?: number;
+  /** Nome acessível do painel, quando ele é uma lista de ações. */
+  panelLabel?: string;
   /** Conteúdo do menu. Recebe `close` para fechar após uma ação. */
   children: ReactNode | ((api: { close: () => void }) => ReactNode);
 };
@@ -25,7 +27,7 @@ type FloatingMenuProps = {
  * com `position: fixed` sobre o botão, para não ser cortado por cards ou tabelas com overflow ou contain.
  * Fecha com Escape ou clique fora, e acompanha o botão ao rolar ou redimensionar; o foco volta ao botão no Escape.
  */
-export function FloatingMenu({ label, triggerClassName, triggerContent, menuClassName, menuRole = 'menu', menuWidth = 200, children }: FloatingMenuProps) {
+export function FloatingMenu({ label, triggerClassName, triggerContent, menuClassName, menuRole = 'menu', menuWidth = 200, panelLabel, children }: FloatingMenuProps) {
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const [anchor, setAnchor] = useState<Anchor | null>(null);
@@ -92,7 +94,7 @@ export function FloatingMenu({ label, triggerClassName, triggerContent, menuClas
         {triggerContent}
       </button>
       {open && typeof document !== 'undefined' && createPortal(
-        <div ref={panel} className={`${menuClassName} floating-menu`} role={menuRole}
+        <div ref={panel} className={`${menuClassName} floating-menu`} role={menuRole} aria-label={panelLabel}
           style={place ? { top: place.top, left: place.left, width: menuWidth } : { top: -9999, left: -9999, width: menuWidth }}>
           {content}
         </div>,
