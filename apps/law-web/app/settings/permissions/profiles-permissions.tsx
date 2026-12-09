@@ -458,7 +458,7 @@ export function ProfilesPermissionsPrototype() {
       </div>}
 
       {editingMember && <div className="permissions-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setEditingMember(null); }}>
-        <section className="permissions-dialog" role="dialog" aria-modal="true" aria-labelledby="edit-profile-title">
+        <section className="permissions-dialog perm-dialog" role="dialog" aria-modal="true" aria-labelledby="edit-profile-title">
           <div className="permissions-dialog-heading"><div><h2 id="edit-profile-title">Editar perfil</h2><p>{editingMember.displayName ?? 'Servidor'} · as permissões são a união dos perfis marcados.</p></div>
             <button type="button" aria-label="Fechar" onClick={() => setEditingMember(null)}><StreamIcon name="Remove-Square--Streamline-Ultimate.png" /></button></div>
           <fieldset className="perm-profile-options">
@@ -470,9 +470,9 @@ export function ProfilesPermissionsPrototype() {
               <span>{profile.displayName}</span>
             </label>)}
           </fieldset>
-          <div className="permissions-dialog-actions">
-            <button type="button" onClick={() => setEditingMember(null)}>Cancelar</button>
-            <button type="button" className="primary" disabled={editingCodes.length === 0}
+          <div className="perm-dialog-actions">
+            <button type="button" className="perm-secondary-button" onClick={() => setEditingMember(null)}>Cancelar</button>
+            <button type="button" className="perm-primary-button" disabled={editingCodes.length === 0}
               onClick={() => void saveMemberProfiles(editingMember, editingCodes)}>Salvar perfis</button>
           </div>
         </section>
