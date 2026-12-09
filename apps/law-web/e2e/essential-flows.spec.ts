@@ -50,7 +50,9 @@ async function demonstrateCreateAndDetail(page: Page) {
   await openDetail.evaluate((element: HTMLButtonElement) => element.click());
   const detail = page.getByRole('dialog', { name: 'Detalhes da tarefa' });
   await expect(detail).toBeVisible();
-  await expect(detail.getByText(/Processo 0000001-00\.2026\.8\.05\.0001/)).toBeVisible();
+  const context = detail.getByRole('region', { name: 'Contexto do processo' });
+  await expect(context).toContainText('0000001-00.2026.8.05.0001');
+  await expect(context).toContainText('Situação: Aberta');
   await page.keyboard.press('Escape');
   await expect(detail).toHaveCount(0);
 }
