@@ -10,7 +10,6 @@ import {
   type LawExpedition,
   type LawExpeditionTaskAddition,
   type LawExpeditionUpdate,
-  type LawStageHistoryEntry,
   type LawTaskListRow,
   type LawUnitMember,
   type LawWorkTaskUpdate,
@@ -20,9 +19,10 @@ import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
 import { AllocationFields, type AllocationChoice } from './allocation-fields';
 import { DetailHeader } from './detail-header';
 import { detailHeaderModel } from './detail-header-model';
-import { personName, priorityLabels } from './format';
+import { priorityLabels } from './format';
 import { CompliancePanel } from './compliance-section';
 import { CourtConsultationsBlock } from './court-consultations';
+import { PanelHistory } from './panel-history';
 import { ProcessBlock, useProcess } from './process-block';
 import { forecastLabel, parseDays } from './schedule';
 import { SignatureFields, useSignatureDefaults } from './signature-fields';
@@ -49,7 +49,6 @@ function failureMessage(error: unknown): string {
 
 const TIME_ZONE = 'America/Bahia';
 const dayInBahia = new Intl.DateTimeFormat('en-CA', { timeZone: TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' });
-const moment = new Intl.DateTimeFormat('pt-BR', { timeZone: TIME_ZONE, dateStyle: 'short', timeStyle: 'short' });
 
 type Stages = readonly { code: string; name: string }[];
 
@@ -109,44 +108,6 @@ function Cancellation({ label, warning, saving, onConfirm }: {
       <Button appearance="danger" isDisabled={saving}
         onClick={() => onConfirm(reason.trim())}>{label}</Button>
     </fieldset>
-  );
-}
-
-function History({ path, stages, members }: { path: string; stages: Stages; members: readonly LawUnitMember[] | null }) {
-  const [entries, setEntries] = useState<LawStageHistoryEntry[] | null>(null);
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    let active = true;
-    lawGet<LawStageHistoryEntry[]>(path).then(
-      (result) => { if (active) setEntries(result); },
-      () => { if (active) setFailed(true); },
-    );
-    return () => { active = false; };
-  }, [path]);
-
-  const stageName = (code: string) => stages.find((stage) => stage.code === code)?.name ?? code;
-  const actor = (subject: string) => {
-    const member = members?.find((item) => item.subject === subject);
-    return member ? ` · ${personName(member)}` : '';
-  };
-  return (
-    <section aria-label="Histórico de etapas" className="panel-history">
-      <h3>Histórico de etapas</h3>
-      {failed && <p className="panel-error" role="alert">Não foi possível carregar o histórico.</p>}
-      {!failed && !entries && <p className="panel-note" role="status">Carregando histórico…</p>}
-      {entries?.length === 0 && <p className="panel-note">Nenhuma mudança de etapa até agora.</p>}
-      {entries && entries.length > 0 && (
-        <ol>
-          {entries.map((entry, index) => (
-            <li key={`${entry.occurredAt}-${index}`}>
-              {stageName(entry.fromStage)} → {stageName(entry.toStage)}
-              <span className="panel-note"> · {moment.format(new Date(entry.occurredAt))}{actor(entry.actorSubject)}</span>
-              {entry.reason && <p className="panel-note">Justificativa: {entry.reason}</p>}
-            </li>
-          ))}
-        </ol>
-      )}
-    </section>
   );
 }
 
@@ -244,7 +205,14 @@ export function TaskDetailPanel({ spaceId, task, stages, members, canChange, can
           warning="A tarefa é encerrada e continua no histórico. Não há como reabrir."
           onConfirm={(reason) => void apply(() => lawSend('POST', `${base}/cancellation`, { reason }))} />
       )}
-      <History path={`${base}/stage-history`} stages={stages} members={members} />
+      <PanelHistory
+        historyPath={`${base}/stage-history`}
+        stages={stages}
+        members={members}
+        expeditionPath={opened.expeditionId
+          ? `/workspaces/${encodeURIComponent(spaceId)}/expeditions/${encodeURIComponent(opened.expeditionId)}`
+          : null}
+      />
     </Panel>
   );
 }
@@ -400,6 +368,12 @@ export function ExpeditionPanel({ spaceId, expeditionId, stages, canChange, canC
           warning="As tarefas ainda abertas são canceladas junto. As concluídas são preservadas. Não há como reabrir."
           onConfirm={(reason) => void apply(() => lawSend('POST', `${root}/work-items/${encodeURIComponent(expeditionId)}/cancellation`, { reason }))} />
       )}
+      <PanelHistory
+        historyPath={`${root}/work-items/${encodeURIComponent(expeditionId)}/stage-history`}
+        stages={stages}
+        members={adding?.members ?? null}
+        expeditionPath={path}
+      />
     </Panel>
   );
 }
