@@ -78,6 +78,8 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .app-navigation__link.is-active .app-navigation__mark { border-color: #b7cde1; color: var(--law-primary); }
 .app-sidebar__footer { display: flex; align-items: center; gap: 10px; margin-top: auto; padding: 14px 10px 4px; border-top: 1px solid var(--law-border); color: #35475a; font-size: 11px; font-weight: 650; }
 .app-sidebar__footer small { display: block; margin-top: 3px; color: var(--law-ink-soft); font-size: 10px; font-weight: 400; }
+.app-sidebar__credits { margin: 0; padding: 6px 10px 0; color: var(--law-ink-soft); font-size: 10px; line-height: 1.4; }
+.app-sidebar__credits a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 .environment-indicator { display: inline-block; flex: 0 0 8px; width: 8px; height: 8px; border-radius: 50%; background: #44a478; box-shadow: 0 0 0 3px #44a47822; }
 .app-main { width: 100%; min-width: 0; padding: 34px clamp(20px, 3.5vw, 52px) 64px; }
 .page-shell__content { width: min(100%, 1380px); margin: 0 auto; }
@@ -109,7 +111,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
   .unit-context strong { max-width: 42vw; }
   .app-frame { display: block; min-height: calc(100vh - 68px); }
   .app-sidebar { position: static; display: block; width: 100%; height: auto; padding: 8px 16px; border-right: 0; border-bottom: 1px solid var(--law-border); }
-  .app-navigation__caption, .app-sidebar__footer { display: none; }
+  .app-navigation__caption, .app-sidebar__footer, .app-sidebar__credits { display: none; }
   .app-navigation__list { display: flex; gap: 4px; overflow-x: auto; }
   .app-navigation__link { min-height: 38px; padding: 0 10px; white-space: nowrap; }
   .app-main { padding: 27px 20px 48px; }
