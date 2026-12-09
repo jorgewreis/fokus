@@ -92,7 +92,7 @@ test('mobile menu closes on Escape, returns focus and does not overflow the view
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
 });
 
-for (const theme of ['light', 'dark'] as const) {
+for (const theme of ['light'] as const) {
   test(`group headings and indicators contrast on the ${theme} sidebar and mobile menu`, async ({ page }) => {
     await mockApi(page, { ...signedIn, 'GET /me/view-preferences/tasks': { status: 200, body: { ...preferences, theme } } });
     await page.goto('/tasks');

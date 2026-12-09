@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { mockApi, mockLogin, session, signedIn, type Replies } from './support';
+import { mockApi, mockLogin, preferences, session, signedIn, type Replies } from './support';
 
 test('shows the unit, the user and the access of the real session', async ({ page }) => {
   await mockApi(page, signedIn);
@@ -74,4 +74,12 @@ test('offers a visible skip link and focusable navigation', async ({ page }) => 
   await expect(page.getByRole('link', { name: 'Pular para o conteúdo' })).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.locator('#main-content')).toBeFocused();
+});
+
+test('keeps the light theme even when the saved preference says dark, and offers no theme button', async ({ page }) => {
+  await mockApi(page, { ...signedIn, 'GET /me/view-preferences/tasks': { status: 200, body: { ...preferences, theme: 'dark' } } });
+  await page.goto('/tasks');
+  await expect(page.locator('html')).toHaveAttribute('data-law-theme', 'light');
+  await page.getByRole('button', { name: 'Display' }).click();
+  await expect(page.getByRole('button', { name: /^Tema/ })).toHaveCount(0);
 });

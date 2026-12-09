@@ -207,14 +207,12 @@ test('hides and reorders columns by keyboard, keeps the essential ones and saves
   await expect(menu).toBeFocused();
 });
 
-test('applies the saved density and theme and lets the user switch them', async ({ page }) => {
+test('applies the light theme over a saved dark one and lets the user switch the density', async ({ page }) => {
   const calls = await mockApi(page, { ...signedIn, 'GET /me/view-preferences/tasks': { status: 200, body: { ...preferences, theme: 'dark' } } });
   await page.goto('/tasks');
-  await expect(page.locator('html')).toHaveAttribute('data-law-theme', 'dark');
+  await expect(page.locator('html')).toHaveAttribute('data-law-theme', 'light');
 
   await page.getByRole('button', { name: 'Display', exact: true }).click();
-  await page.getByRole('button', { name: 'Tema: escuro' }).click();
-  await expect(page.locator('html')).toHaveAttribute('data-law-theme', 'light');
   await page.getByRole('button', { name: 'Densidade: compacta' }).click();
   await expect(page.getByRole('table')).toHaveClass(/task-table--comfortable/);
   await expect.poll(() => calls.filter((call) => call.key === 'PUT /me/view-preferences/tasks').at(-1)?.body).toMatchObject({ theme: 'light', density: 'comfortable' });

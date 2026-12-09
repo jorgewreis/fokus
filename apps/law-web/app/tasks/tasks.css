@@ -76,16 +76,6 @@
 .tasks .empty-state, .tasks .route-state { border: 0; box-shadow: none; }
 @media (max-width: 760px) { .task-bulk { position: static; } .task-bulk__note { margin-left: 0; } }
 
-:root[data-law-theme='dark'] { color-scheme: dark; --law-ink: #e6e9ef; --law-ink-soft: #a7b0be; --law-border: #2c3340; --law-canvas: #111418; --law-canvas-deep: #20262e; --law-surface: #181c22; --law-primary: #c4a8e8; --law-primary-dark: #e0d0f5; --law-primary-pale: #2b1d40; --law-accent-strong: #b7be7e; --law-accent-pale: #2c3018; --law-accent-ink: #d3d9a0; --law-red: #f0a2a6; }
-:root[data-law-theme='dark'] body { color: var(--law-ink); background: var(--law-canvas); }
-:root[data-law-theme='dark'] .app-sidebar { background: var(--law-surface); }
-:root[data-law-theme='dark'] .app-navigation__link { color: var(--law-ink); }
-:root[data-law-theme='dark'] .app-navigation__link:hover, :root[data-law-theme='dark'] .app-navigation__link.is-active { color: var(--law-ink); background: var(--law-primary-pale); }
-:root[data-law-theme='dark'] .app-sidebar__footer, :root[data-law-theme='dark'] .brand-lockup { color: var(--law-ink); }
-:root[data-law-theme='dark'] .brand-lockup__symbol { color: #111418; }
-:root[data-law-theme='dark'] .empty-state h2, :root[data-law-theme='dark'] .route-state h2 { color: var(--law-ink); }
-:root[data-law-theme='dark'] .tasks { --task-line: #2c3340; --task-soft: #20262e; --task-selected: #232c46; --task-changed: #3a3016; --task-overdue: #ff9b90; --task-today: #f2c464; --task-accent: #8e98ee; }
-:root[data-law-theme='dark'] .tasks input[type='search'], :root[data-law-theme='dark'] .tasks input[type='date'], :root[data-law-theme='dark'] .tasks select { border-color: #4a5361; }
 .task-panel { width: min(460px, 100%); max-width: 100%; height: 100%; max-height: 100%; margin: 0 0 0 auto; padding: 0; overflow-y: auto; border: 0; border-left: 1px solid var(--task-line); color: var(--law-ink); background: var(--law-surface); }
 .task-panel::backdrop { background: #09132359; }
 .task-panel form { display: grid; align-content: start; gap: 10px; padding: 18px; font-size: 13px; }
