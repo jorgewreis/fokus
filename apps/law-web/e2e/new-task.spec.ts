@@ -251,7 +251,7 @@ test('keeps values while correcting, focuses the first invalid field and guards 
   await expect(panel).toHaveCount(0);
 });
 
-for (const theme of ['light', 'dark'] as const) {
+for (const theme of ['light'] as const) {
   test(`review text is readable against its surface in ${theme} theme`, async ({ page }) => {
     await mockApi(page, {
       ...withPermissions(),

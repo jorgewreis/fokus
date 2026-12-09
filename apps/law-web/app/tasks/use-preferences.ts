@@ -29,12 +29,14 @@ export function useTaskPreferences() {
     return () => { active = false; };
   }, []);
 
+  // Só o tema claro é suportado (decisão de 09/12/2026): o valor salvo, mesmo "dark", é ignorado.
   useEffect(() => {
-    document.documentElement.dataset.lawTheme = preferences.theme;
-    void setGlobalTheme({ colorMode: preferences.theme });
-  }, [preferences.theme]);
+    document.documentElement.dataset.lawTheme = 'light';
+    void setGlobalTheme({ colorMode: 'light' });
+  }, []);
 
-  const update = useCallback((next: LawTaskListPreferences) => {
+  const update = useCallback((input: LawTaskListPreferences) => {
+    const next = { ...input, theme: 'light' as const };
     setPreferences(next);
     setProblem(null);
     // Saved one after the other, so an older choice never overwrites a newer one.

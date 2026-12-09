@@ -354,9 +354,6 @@ function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps)
             onClick={() => setWidth(localDisplay.width === 'standard' ? 'wide' : 'standard')}>
             Largura: {localDisplay.width === 'standard' ? 'padrão' : 'ampla'}
           </button>
-          <button type="button" disabled={!loaded} onClick={() => update({ ...preferences, theme: preferences.theme === 'light' ? 'dark' : 'light' })}>
-            Tema: {preferences.theme === 'light' ? 'claro' : 'escuro'}
-          </button>
         </ToolMenu>
         {allowed('work.create') && (
           <ToolMenu label="Nova">
