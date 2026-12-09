@@ -32,11 +32,13 @@ export function FloatingMenu({ label, triggerClassName, triggerContent, menuClas
   const panel = useRef<HTMLDivElement>(null);
   const [anchor, setAnchor] = useState<Anchor | null>(null);
   const [place, setPlace] = useState<Placement | null>(null);
+  const [host, setHost] = useState<Element | null>(null);
   const open = anchor !== null;
 
   const close = useCallback(() => {
     setAnchor(null);
     setPlace(null);
+    setHost(null);
   }, []);
 
   // Posiciona com a altura real do painel: abre para cima quando não cabe embaixo.
@@ -82,6 +84,7 @@ export function FloatingMenu({ label, triggerClassName, triggerContent, menuClas
     if (open) return close();
     const rect = trigger.current?.getBoundingClientRect();
     if (!rect) return undefined;
+    setHost(trigger.current?.closest('dialog') ?? document.body);
     setAnchor({ top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right });
     return undefined;
   }
@@ -93,12 +96,12 @@ export function FloatingMenu({ label, triggerClassName, triggerContent, menuClas
       <button ref={trigger} type="button" className={triggerClassName} aria-label={label} aria-haspopup={menuRole} aria-expanded={open} onClick={toggle}>
         {triggerContent}
       </button>
-      {open && typeof document !== 'undefined' && createPortal(
+      {open && host && createPortal(
         <div ref={panel} className={`${menuClassName} floating-menu`} role={menuRole} aria-label={panelLabel}
           style={place ? { top: place.top, left: place.left, width: menuWidth } : { top: -9999, left: -9999, width: menuWidth }}>
           {content}
         </div>,
-        trigger.current?.closest('dialog') ?? document.body,
+        host,
       )}
     </>
   );
