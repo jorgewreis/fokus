@@ -35,6 +35,7 @@ import { forecastLabel, parseDays } from './schedule';
 import { SignatureFields, useSignatureDefaults } from './signature-fields';
 import { signatureRefusals } from './signature-refusals';
 import { SignatureStagePanel } from './signature-stage-panel';
+import { shortTaskTitle } from './task-title';
 import {
   REQUEST_SIGNATURE_SUBMIT_LABEL,
   SIGNATURE_DISCLAIMER,
@@ -407,7 +408,7 @@ export function ExpeditionPanel({ spaceId, expeditionId, stages, canChange, canC
           <h3>Tarefas da expedição</h3>
           <ol>
             {expedition.tasks.map((item) => (
-              <li key={item.id}>{item.title}<span className="panel-note"> · {stages.find((stage) => stage.code === item.stage)?.name ?? item.stage}</span></li>
+              <li key={item.id}>{shortTaskTitle(item.title)}<span className="panel-note"> · {stages.find((stage) => stage.code === item.stage)?.name ?? item.stage}</span></li>
             ))}
           </ol>
         </section>

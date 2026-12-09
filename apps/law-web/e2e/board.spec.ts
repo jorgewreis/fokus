@@ -131,3 +131,13 @@ test('asks for the completion fields of the type, with an or-condition, before c
     stage: 'completed', customFieldValues: [{ fieldId: 'canal', value: 'malote' }, { fieldId: 'protocolo', value: '0001' }],
   });
 });
+
+test('shows only the letters and the last six digits of the task code, with the full code in the tooltip', async ({ page }) => {
+  const coded = row({ id: 'coded', title: 'TAR2612092105091234 - Enviar Guia para a VEP', nextStages: [] });
+  await mockApi(page, { ...signedIn, 'GET /workspaces/space/tasks': { status: 200, body: { ...list, items: [coded] } } });
+  await openBoard(page);
+  const card = page.getByRole('button', { name: 'TAR-091234 - Enviar Guia para a VEP', exact: true });
+  await expect(card).toBeVisible();
+  await expect(card.locator('[title="ID completo: TAR2612092105091234"]')).toHaveCount(1);
+  await expect(page.getByText('TAR2612092105091234')).toHaveCount(0);
+});

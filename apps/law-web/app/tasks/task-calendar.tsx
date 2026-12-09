@@ -24,6 +24,7 @@ import { ToolMenu } from './tool-menu';
 import { useNow } from './use-now';
 import { StreamIcon } from '../stream-icon';
 import { DEADLINE_ICON, type DeadlineState } from './deadline-state';
+import { TaskTitle } from './task-title';
 
 const PAGE_SIZE = 100;
 const MAX_PAGES = 5;
@@ -251,7 +252,7 @@ export function TaskCalendar({ spaceId, filters, stamp, onOpen }: TaskCalendarPr
                             {marking.mark && <span aria-hidden="true"><MarkIcon mark={marking.mark} /> </span>}
                             <span className="task-calendar__status" aria-hidden="true">{marking.text}</span>
                             {' '}
-                            {row.title}
+                            <TaskTitle title={row.title} />
                           </button>
                         );
                       })}
@@ -309,7 +310,7 @@ export function TaskCalendar({ spaceId, filters, stamp, onOpen }: TaskCalendarPr
                             {marking.mark && <span aria-hidden="true"><MarkIcon mark={marking.mark} /> </span>}
                             <span className="task-calendar__status" aria-hidden="true">{marking.text}</span>
                             {' '}
-                            {row.title}
+                            <TaskTitle title={row.title} />
                           </button>
                         </li>
                       );

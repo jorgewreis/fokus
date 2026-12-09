@@ -19,6 +19,7 @@ import { columnLabels, criterionLabel, dueLabel, groupKey, groupTitle, legalPrio
 import { FloatingMenu } from '../floating-menu';
 import { StreamIcon } from '../stream-icon';
 import { DueMark, StatusIcon } from '../stream-icon';
+import { shortTaskTitle, TaskTitle } from './task-title';
 
 const features = tableFeatures({ columnOrderingFeature, columnVisibilityFeature, rowSelectionFeature });
 const helper = createColumnHelper<typeof features, LawTaskListRow>();
@@ -30,7 +31,7 @@ const columns = helper.columns([
       <Checkbox
         isChecked={row.getIsSelected()}
         onChange={() => row.toggleSelected()}
-        label={<span className="visually-hidden">Selecionar {row.original.title}</span>}
+        label={<span className="visually-hidden">Selecionar {shortTaskTitle(row.original.title)}</span>}
       />
     ),
   }),
@@ -44,7 +45,7 @@ const columns = helper.columns([
     ),
   }),
   helper.display({ id: 'type', cell: ({ row }) => <span className="task-tag">{row.original.type.name}</span> }),
-  helper.display({ id: 'title', cell: ({ row }) => row.original.title }),
+  helper.display({ id: 'title', cell: ({ row }) => <TaskTitle title={row.original.title} /> }),
   helper.display({ id: 'stage', cell: ({ row }) => <WorkStatusBadge name={row.original.stage.name} category={row.original.stage.category} /> }),
   helper.display({
     id: 'assignee',
@@ -200,10 +201,10 @@ export function TaskTable({ rows, groups, preferences, selection, onSelectionCha
                         <table.FlexRender cell={cell} />
                         {cell.column.id === 'title' && changed.has(row.id) && <span className="task-changed">Alterada</span>}
                         {cell.column.id === 'title' && (
-                          <ActionMenu label={`Ações de ${row.original.title}`}>
+                          <ActionMenu label={`Ações de ${shortTaskTitle(row.original.title)}`}>
                             <ul>
-                              <li><button type="button" onClick={(event) => { closeMenu(event); onOpenTask(row.original); }}>Detalhes de {row.original.title}</button></li>
-                              <li><button type="button" aria-expanded={explained === row.id} aria-label={`Critérios da posição de ${row.original.title}`}
+                              <li><button type="button" onClick={(event) => { closeMenu(event); onOpenTask(row.original); }}>Detalhes de {shortTaskTitle(row.original.title)}</button></li>
+                              <li><button type="button" aria-expanded={explained === row.id} aria-label={`Critérios da posição de ${shortTaskTitle(row.original.title)}`}
                                 onClick={() => setExplained((current) => current === row.id ? '' : row.id)}>Critérios da posição</button></li>
                             </ul>
                           </ActionMenu>
