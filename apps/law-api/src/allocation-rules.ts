@@ -81,7 +81,7 @@ async function indicatedByRule(connection: Queryable, session: LawSession, space
     JOIN law_user_unit_assignments AS a ON a.issuer = r.issuer AND a.subject = r.subject
       AND a.organization_id = r.organization_id AND a.unit_id = r.unit_id AND a.status = 'active'
     LEFT JOIN (${demand.sql}) AS demand ON demand.subject = r.subject
-    WHERE r.organization_id = ? AND r.unit_id = ? AND r.issuer = ? AND r.role_code = ? AND r.status = 'active'
+    WHERE r.organization_id = ? AND r.unit_id = ? AND r.issuer = ? AND r.status = 'active' AND EXISTS (SELECT 1 FROM law_user_unit_role_profiles AS p WHERE p.issuer = r.issuer AND p.subject = r.subject AND p.organization_id = r.organization_id AND p.unit_id = r.unit_id AND p.role_code = ?)
     ORDER BY COALESCE(demand.open_tasks, 0), r.subject`,
   [...demand.values, organizationId, unitId, session.issuer, rule.role]);
   return candidates.map((candidate) => candidate.subject);

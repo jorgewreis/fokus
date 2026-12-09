@@ -28,7 +28,13 @@ INSERT IGNORE INTO law_module_entitlements (organization_id, module_code, status
 INSERT INTO law_user_unit_assignments (issuer, subject, organization_id, unit_id) VALUES ('$ISSUER', '$SUB', '$ORG', '$UNIT')
   ON DUPLICATE KEY UPDATE status = 'active';
 INSERT INTO law_user_unit_roles (issuer, subject, organization_id, unit_id, role_code) VALUES ('$ISSUER', '$SUB', '$ORG', '$UNIT', '$ROLE')
-  ON DUPLICATE KEY UPDATE role_code = VALUES(role_code), status = 'active';
+  ON DUPLICATE KEY UPDATE status = 'active';
+INSERT INTO law_user_unit_role_profiles (issuer, subject, organization_id, unit_id, profile_key, role_code) VALUES ('$ISSUER', '$SUB', '$ORG', '$UNIT', '$ROLE', '$ROLE')
+  ON DUPLICATE KEY UPDATE role_code = VALUES(role_code);
+UPDATE law_user_unit_roles r SET r.role_code = (SELECT p.role_code FROM law_user_unit_role_profiles p
+  WHERE p.issuer = r.issuer AND p.subject = r.subject AND p.organization_id = r.organization_id AND p.unit_id = r.unit_id
+  ORDER BY FIELD(p.role_code, 'judge', 'lead', 'server', 'administrator') LIMIT 1)
+  WHERE r.issuer = '$ISSUER' AND r.subject = '$SUB' AND r.organization_id = '$ORG' AND r.unit_id = '$UNIT';
 COMMIT;
 SQL
 unset P

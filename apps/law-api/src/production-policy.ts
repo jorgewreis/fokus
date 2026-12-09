@@ -73,34 +73,43 @@ export class ProductionPolicyService {
       const [units] = await connection.execute<RowDataPacket[]>(`SELECT 1 FROM law_units
         WHERE organization_id = ? AND unit_id = ? AND status = 'active' LIMIT 1 FOR UPDATE`, [organizationId, unitId]);
       if (units.length !== 1) throw new AuthorizationDeniedError();
-      const [members] = await connection.execute<Array<RowDataPacket & { role: LawRole; profileCode: string }>>(`SELECT r.role_code AS role,
-        COALESCE(r.profile_code, r.role_code) AS profileCode
+      const [members] = await connection.execute<Array<RowDataPacket & { role: LawRole; profileCode: string }>>(`SELECT p.role_code AS role,
+        p.profile_key AS profileCode
         FROM law_user_unit_assignments a JOIN law_user_unit_roles r ON r.issuer = a.issuer AND r.subject = a.subject
           AND r.organization_id = a.organization_id AND r.unit_id = a.unit_id
+        JOIN law_user_unit_role_profiles p ON p.issuer = r.issuer AND p.subject = r.subject
+          AND p.organization_id = r.organization_id AND p.unit_id = r.unit_id
         WHERE a.issuer = ? AND a.subject = ? AND a.organization_id = ? AND a.unit_id = ?
-          AND a.status = 'active' AND r.status = 'active' LIMIT 1 FOR UPDATE`, [issuer, subject, organizationId, unitId]);
-      const member = members[0];
-      if (!member || !['lead', 'administrator'].includes(member.role)) throw new AuthorizationDeniedError();
+          AND a.status = 'active' AND r.status = 'active' FOR UPDATE`, [issuer, subject, organizationId, unitId]);
+      if (!members.length || !members.some((member) => ['lead', 'administrator'].includes(member.role))) throw new AuthorizationDeniedError();
       // Lock and use the current values themselves: a repeatable-read snapshot taken before a
       // wait would otherwise be older than the row version that the lock eventually acquired.
       const [entitlements] = await connection.execute<Array<RowDataPacket & { active: number }>>(`SELECT
         (status = 'active' AND (valid_until IS NULL OR valid_until > CURRENT_TIMESTAMP(3))) AS active
         FROM law_module_entitlements FORCE INDEX (PRIMARY) WHERE organization_id = ? AND module_code = 'fokus_law' FOR UPDATE`, [organizationId]);
       if (entitlements.length !== 1 || !entitlements[0]!.active) throw new AuthorizationDeniedError();
-      const [profiles] = await connection.execute<Array<RowDataPacket & { baseRole: LawRole; status: string }>>(`SELECT
-        base_role AS baseRole, status FROM law_unit_role_profiles FORCE INDEX (PRIMARY)
-        WHERE organization_id = ? AND unit_id = ? AND profile_code = ? FOR UPDATE`, [organizationId, unitId, member.profileCode]);
-      const profile = profiles[0];
-      if (profile && (profile.status !== 'active' || profile.baseRole !== member.role)) throw new AuthorizationDeniedError();
       type Effect = RowDataPacket & { effect: 'grant' | 'deny' };
-      const [roleOverrides] = await connection.execute<Effect[]>(`SELECT effect FROM law_unit_role_profile_permission_overrides FORCE INDEX (PRIMARY)
-        WHERE organization_id = ? AND unit_id = ? AND profile_code = ? AND permission_code = 'work.catalog.manage' FOR UPDATE`,
-      [organizationId, unitId, member.profileCode]);
+      const profileCodes = members.map((member) => member.profileCode);
+      const [profiles] = await connection.execute<Array<RowDataPacket & { profileCode: string; baseRole: LawRole; status: string }>>(`SELECT
+        profile_code AS profileCode, base_role AS baseRole, status FROM law_unit_role_profiles FORCE INDEX (PRIMARY)
+        WHERE organization_id = ? AND unit_id = ? AND profile_code IN (${profileCodes.map(() => '?').join(', ')}) FOR UPDATE`,
+      [organizationId, unitId, ...profileCodes]);
+      const usable = members.filter((member) => {
+        const profile = profiles.find((row) => row.profileCode === member.profileCode);
+        return profile ? profile.status === 'active' && profile.baseRole === member.role : member.profileCode === member.role;
+      });
+      if (!usable.length) throw new AuthorizationDeniedError();
+      const [roleOverrides] = await connection.execute<Array<Effect & { profileCode: string }>>(`SELECT profile_code AS profileCode, effect FROM law_unit_role_profile_permission_overrides FORCE INDEX (PRIMARY)
+        WHERE organization_id = ? AND unit_id = ? AND profile_code IN (${profileCodes.map(() => '?').join(', ')}) AND permission_code = 'work.catalog.manage' FOR UPDATE`,
+      [organizationId, unitId, ...profileCodes]);
       const [userOverrides] = await connection.execute<Effect[]>(`SELECT effect FROM law_user_permission_overrides FORCE INDEX (PRIMARY)
         WHERE issuer = ? AND subject = ? AND organization_id = ? AND unit_id = ? AND permission_code = 'work.catalog.manage' FOR UPDATE`,
       [issuer, subject, organizationId, unitId]);
-      const snapshot = resolveLawAuthorization({ role: member.role, entitlementActive: true,
-        roleOverrides: roleOverrides.map(({ effect }) => ({ permission: 'work.catalog.manage', effect })),
+      const snapshot = resolveLawAuthorization({
+        profiles: usable.map((member) => ({ profileCode: member.profileCode, role: member.role,
+          roleOverrides: roleOverrides.filter((row) => row.profileCode === member.profileCode)
+            .map(({ effect }) => ({ permission: 'work.catalog.manage' as const, effect })) })),
+        entitlementActive: true,
         overrides: userOverrides.map(({ effect }) => ({ permission: 'work.catalog.manage', effect })), policies: {}, substitute: false });
       if (!snapshot || !hasLawPermission(snapshot, 'work.catalog.manage')) throw new AuthorizationDeniedError();
       const result = await operation(connection, scope);

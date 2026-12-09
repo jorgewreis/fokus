@@ -67,6 +67,9 @@ export function ProfilesPermissionsPrototype() {
   const [linkingMember, setLinkingMember] = useState<LawUnitMemberView | null>(null);
   const [inspectedSubject, setInspectedSubject] = useState<string | null>(null);
   const [cpf, setCpf] = useState('');
+  const [menuFor, setMenuFor] = useState<string | null>(null);
+  const [editingMember, setEditingMember] = useState<LawUnitMemberView | null>(null);
+  const [editingCodes, setEditingCodes] = useState<string[]>([]);
 
   const refresh = useCallback(async () => {
     const [currentAuthorization, nextProfiles, nextMembers, nextAudit] = await Promise.all([
@@ -172,13 +175,20 @@ export function ProfilesPermissionsPrototype() {
     }
   }
 
-  async function changeMemberProfile(member: LawUnitMemberView, nextProfileCode: string) {
+  function openProfileEditor(member: LawUnitMemberView) {
+    setMenuFor(null);
+    setEditingMember(member);
+    setEditingCodes((member.profiles ?? [{ profileCode: member.profileCode }]).map((profile) => profile.profileCode));
+  }
+
+  async function saveMemberProfiles(member: LawUnitMemberView, profileCodes: string[]) {
     try {
-      await lawSend('PATCH', `/authorization/members/${encodeURIComponent(member.subject)}/profile`, { profileCode: nextProfileCode });
+      await lawSend('PUT', `/authorization/members/${encodeURIComponent(member.subject)}/profiles`, { profileCodes });
+      setEditingMember(null);
       await refresh();
-      setNotice(`Perfil de ${member.displayName ?? identifier(member.subject)} atualizado e auditado.`);
+      setNotice(`Perfis de ${member.displayName ?? identifier(member.subject)} atualizados e auditados.`);
     } catch {
-      setNotice('Não foi possível alterar o perfil dessa conta.');
+      setNotice('Não foi possível alterar os perfis dessa conta. Mantenha ao menos um perfil.');
     }
   }
 
@@ -368,7 +378,7 @@ export function ProfilesPermissionsPrototype() {
             </label>
           </div>
           <div className="permissions-table-scroll"><table className="permissions-table">
-            <thead><tr><th scope="col">Pessoa</th><th scope="col">Identificador</th><th scope="col">Perfil</th><th scope="col">Situação</th><th scope="col">Última alteração</th></tr></thead>
+            <thead><tr><th scope="col">Pessoa</th><th scope="col">Identificador</th><th scope="col">Perfis</th><th scope="col">Situação</th><th scope="col">Última alteração</th>{canManage && <th scope="col"><span className="visually-hidden">Ações</span></th>}</tr></thead>
             <tbody>
               {visibleMembers.map((member) => <tr key={member.subject} className={member.subject === inspectedSubject ? 'is-inspected' : undefined}>
                 <td><button type="button" className="perm4-person" aria-pressed={member.subject === inspectedSubject}
@@ -376,14 +386,18 @@ export function ProfilesPermissionsPrototype() {
                   <span className="person-avatar" aria-hidden="true">{(member.displayName ?? '?').split(' ').slice(0, 2).map((part) => part[0]).join('')}</span><strong>{member.displayName ?? 'Sem nome cadastrado'}</strong>
                 </button></td>
                 <td className="muted-cell">{member.userIdentifier}</td>
-                <td>{canManage
-                  ? <select className="permissions-member-profile" aria-label={`Perfil de ${member.displayName ?? identifier(member.subject)}`}
-                    value={member.profileCode} onChange={(event) => void changeMemberProfile(member, event.target.value)}>
-                    {(profiles ?? []).map((profile) => <option key={profile.profileCode} value={profile.profileCode}>{profile.displayName}</option>)}
-                  </select>
-                  : <span className={`role-label role-label--${member.role}`}>{member.profileName}</span>}</td>
+                <td className="perm-chips">{(member.profiles ?? [{ profileCode: member.profileCode, profileName: member.profileName, role: member.role }])
+                  .map((profile) => <span key={profile.profileCode} className={`perm-chip role-label role-label--${profile.role}`}>{profile.profileName}</span>)}</td>
                 <td><span className={`status-label${member.status === 'suspended' ? ' is-inactive' : ''}`}><span aria-hidden="true" />{member.status === 'active' ? 'Ativo' : 'Inativo'}</span></td>
                 <td className="muted-cell">{dateLabel(member.updatedAt)}</td>
+                {canManage && <td className="perm-row-actions">
+                  <button type="button" className="perm-menu-trigger" aria-haspopup="menu" aria-expanded={menuFor === member.subject}
+                    aria-label={`Mais ações para ${member.displayName ?? identifier(member.subject)}`}
+                    onClick={() => setMenuFor(menuFor === member.subject ? null : member.subject)}>⋯</button>
+                  {menuFor === member.subject && <div className="perm-menu" role="menu">
+                    <button type="button" role="menuitem" onClick={() => openProfileEditor(member)}>Editar perfil</button>
+                  </div>}
+                </td>}
               </tr>)}
               {visibleMembers.length === 0 && <tr><td className="permissions-empty" colSpan={5}>Nenhuma pessoa corresponde a essa busca.</td></tr>}
             </tbody>
@@ -445,6 +459,26 @@ export function ProfilesPermissionsPrototype() {
         </section>
       </div>}
 
+      {editingMember && <div className="permissions-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setEditingMember(null); }}>
+        <section className="permissions-dialog" role="dialog" aria-modal="true" aria-labelledby="edit-profile-title">
+          <div className="permissions-dialog-heading"><div><h2 id="edit-profile-title">Editar perfil</h2><p>{editingMember.displayName ?? 'Servidor'} · as permissões são a união dos perfis marcados.</p></div>
+            <button type="button" aria-label="Fechar" onClick={() => setEditingMember(null)}>×</button></div>
+          <fieldset className="perm-profile-options">
+            <legend>Perfis</legend>
+            {(profiles ?? []).map((profile) => <label key={profile.profileCode} className="perm-profile-option">
+              <input type="checkbox" checked={editingCodes.includes(profile.profileCode)}
+                onChange={(event) => setEditingCodes((current) => event.target.checked
+                  ? [...current, profile.profileCode] : current.filter((code) => code !== profile.profileCode))} />
+              <span>{profile.displayName}</span>
+            </label>)}
+          </fieldset>
+          <div className="permissions-dialog-actions">
+            <button type="button" onClick={() => setEditingMember(null)}>Cancelar</button>
+            <button type="button" className="primary" disabled={editingCodes.length === 0}
+              onClick={() => void saveMemberProfiles(editingMember, editingCodes)}>Salvar perfis</button>
+          </div>
+        </section>
+      </div>}
       {linkingMember && <div className="permissions-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setLinkingMember(null); }}>
         <section className="permissions-dialog" role="dialog" aria-modal="true" aria-labelledby="link-cpf-title">
           <div className="permissions-dialog-heading"><div><h2 id="link-cpf-title">Vincular CPF</h2><p>{linkingMember.displayName ?? 'Servidor'} · o CPF será usado como identificador desta pessoa.</p></div>

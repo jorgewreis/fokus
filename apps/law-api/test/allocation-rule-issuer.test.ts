@@ -154,6 +154,8 @@ integration('allocation rule issuer in disposable MySQL', () => {
         VALUES (?, 'lead-synthetic', ?, ?, 'active')`, [issuerB, scope.organizationId, scope.unitId]);
       await connection.execute(`INSERT INTO law_user_unit_roles (issuer, subject, organization_id, unit_id, role_code, status)
         VALUES (?, 'lead-synthetic', ?, ?, 'lead', 'active')`, [issuerB, scope.organizationId, scope.unitId]);
+      await connection.execute(`INSERT INTO law_user_unit_role_profiles (issuer, subject, organization_id, unit_id, profile_key, role_code)
+        VALUES (?, 'lead-synthetic', ?, ?, 'lead', 'lead')`, [issuerB, scope.organizationId, scope.unitId]);
       await connection.execute(`UPDATE law_allocation_rules SET criterion = 'user', assignee_issuer = ?, assignee_subject = 'lead-synthetic', role_code = NULL
         WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND rule_id = ?`, [issuerB, scope.organizationId, scope.unitId, spaceId, rules[0]!.ruleId]);
       await expect(resolveRuleAssignee(connection, actor, spaceId, rules[0]!.typeId, publicProcess)).resolves.toBeUndefined();

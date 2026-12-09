@@ -17,7 +17,8 @@ test('creates a unit profile and assigns it to a member through the API', async 
   const profiles = structuredClone(panelProfiles);
   const members = [{ subject: 'server-synthetic', displayName: 'Servidora Sintética', role: 'server',
     userIdentifier: 'server-id', cpfLinked: true, profileCode: 'server', profileName: 'Servidor',
-    status: 'active', updatedAt: '2026-12-03T10:00:00.000Z' }];
+    status: 'active', updatedAt: '2026-12-03T10:00:00.000Z',
+    profiles: [{ profileCode: 'server', profileName: 'Servidor', role: 'server' }] }];
   const replies: Replies = {
     ...signedIn,
     'GET /auth/session': { status: 200, body: { ...session, subject: 'admin-synthetic', displayName: 'Admin Sintético' } },
@@ -31,10 +32,11 @@ test('creates a unit profile and assigns it to a member through the API', async 
         custom: true, permissions: input.permissions });
       return { status: 201, body: { profileCode: 'custom-assistente' } };
     },
-    'PATCH /authorization/members/server-synthetic/profile': (_url, body) => {
-      const input = body as { profileCode: string };
-      const profile = profiles.find((item) => item.profileCode === input.profileCode)!;
-      members[0] = { ...members[0]!, profileCode: input.profileCode, profileName: profile.displayName };
+    'PUT /authorization/members/server-synthetic/profiles': (_url, body) => {
+      const input = body as { profileCodes: string[] };
+      const names = input.profileCodes.map((code) => profiles.find((item) => item.profileCode === code)!.displayName);
+      members[0] = { ...members[0]!, profileCode: input.profileCodes[0]!, profileName: names.join(' + '),
+        profiles: input.profileCodes.map((code, index) => ({ profileCode: code, profileName: names[index]!, role: 'server' })) };
       return { status: 204 };
     },
   };
@@ -51,12 +53,16 @@ test('creates a unit profile and assigns it to a member through the API', async 
     displayName: 'Assistente de Vara', baseRole: 'server',
   });
 
-  await page.getByLabel('Perfil de Servidora Sintética').selectOption('custom-assistente');
-  await expect(page.getByText('Perfil de Servidora Sintética atualizado e auditado.')).toBeVisible();
-  expect(calls.find((call) => call.key === 'PATCH /authorization/members/server-synthetic/profile')?.body)
-    .toEqual({ profileCode: 'custom-assistente' });
+  await page.getByRole('button', { name: 'Mais ações para Servidora Sintética' }).click();
+  await page.getByRole('menuitem', { name: 'Editar perfil' }).click();
+  const editor = page.getByRole('dialog', { name: 'Editar perfil' });
+  await editor.getByLabel('Assistente de Vara').check();
+  await editor.getByRole('button', { name: 'Salvar perfis' }).click();
+  await expect(page.getByText('Perfis de Servidora Sintética atualizados e auditados.')).toBeVisible();
+  expect(calls.find((call) => call.key === 'PUT /authorization/members/server-synthetic/profiles')?.body)
+    .toEqual({ profileCodes: ['server', 'custom-assistente'] });
   expect(calls.find((call) => call.key === 'POST /authorization/profiles')?.csrf).toBe('csrf-synthetic');
-  expect(calls.find((call) => call.key === 'PATCH /authorization/members/server-synthetic/profile')?.csrf)
+  expect(calls.find((call) => call.key === 'PUT /authorization/members/server-synthetic/profiles')?.csrf)
     .toBe('csrf-synthetic');
 });
 

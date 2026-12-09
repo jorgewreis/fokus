@@ -71,6 +71,8 @@ if (mysql && (process.env.LAW_DATABASE_HOST !== '127.0.0.1' || process.env.LAW_D
         VALUES (?, ?, ?, ?, ?, ?)`, [memberIssuer, subject, org, unit, assignmentStatus, subject]);
       await connection.execute(`INSERT INTO law_user_unit_roles (issuer, subject, organization_id, unit_id, role_code, status)
         VALUES (?, ?, ?, ?, ?, ?)`, [memberIssuer, subject, org, unit, role, roleStatus]);
+      await connection.execute(`INSERT INTO law_user_unit_role_profiles (issuer, subject, organization_id, unit_id, profile_key, role_code)
+        VALUES (?, ?, ?, ?, ?, ?)`, [memberIssuer, subject, org, unit, role, role]);
     };
     try {
       await connection.beginTransaction();
