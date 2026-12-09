@@ -57,6 +57,8 @@ function NewMark() {
   );
 }
 
+type PanelPatch = Partial<Pick<LawProcessListItem, 'situation' | 'className' | 'subjects' | 'confidentialityLevel'>>;
+
 function ProcessList({ canCreate }: { canCreate: boolean }) {
   const { authorization } = useLawSession();
   const canManageInclusions = Boolean(authorization?.permissions.includes('process.inclusions.manage'));
@@ -71,7 +73,10 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
   const [reloads, setReloads] = useState(0);
   const [shown, setShown] = useState<Column[]>(allColumns);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [open, setOpen] = useState<LawProcessListItem | null>(null);
+  // Deep-link REI-673: URL `cnj` é a fonte; selectedCnj cobre o clique antes do router atualizar.
+  const [selectedCnj, setSelectedCnj] = useState<string | null>(() => deepCnj);
+  const [urlCnj, setUrlCnj] = useState(deepCnj);
+  const [panelPatch, setPanelPatch] = useState<PanelPatch | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -82,16 +87,26 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
     return () => { live = false; };
   }, [query, reloads]);
 
-  // Deep-link REI-673: `/processes?cnj=` abre o painel; se o CNJ não estiver na página atual, busca por ele.
-  useEffect(() => {
-    if (!deepCnj || view.status !== 'ready') return;
-    const found = view.items.find((item) => item.cnj === deepCnj);
-    if (found) {
-      setOpen((current) => (current?.id === found.id ? { ...found, ...pickOpenOverlay(current, found) } : found));
-      return;
-    }
-    if (query.trim() !== deepCnj) setQuery(deepCnj);
-  }, [deepCnj, view, query]);
+  if (deepCnj !== urlCnj) {
+    setUrlCnj(deepCnj);
+    setSelectedCnj(deepCnj);
+    setPanelPatch(null);
+  }
+
+  // Se o CNJ da URL/seleção não está na página atual, busca por ele (ajuste de estado no render).
+  if (
+    selectedCnj
+    && view.status === 'ready'
+    && !view.items.some((item) => item.cnj === selectedCnj)
+    && query.trim() !== selectedCnj
+  ) {
+    setQuery(selectedCnj);
+  }
+
+  const listedOpen = view.status === 'ready' && selectedCnj
+    ? view.items.find((item) => item.cnj === selectedCnj) ?? null
+    : null;
+  const open = listedOpen ? applyPanelPatch(listedOpen, panelPatch) : null;
 
   function writeCnjParam(cnj: string | null) {
     const next = new URLSearchParams(params.toString());
@@ -102,12 +117,14 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
   }
 
   function openProcess(item: LawProcessListItem) {
-    setOpen(item);
+    setSelectedCnj(item.cnj);
+    setPanelPatch(null);
     writeCnjParam(item.cnj);
   }
 
   function closeProcess() {
-    setOpen(null);
+    setSelectedCnj(null);
+    setPanelPatch(null);
     writeCnjParam(null);
   }
 
@@ -203,14 +220,13 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
             item={open}
             canCreate={canCreate}
             onSaved={(process: LawProcess) => {
-              setOpen((current) => (current && current.cnj === process.cnj
-                ? {
-                  ...current,
-                  className: process.className,
-                  subjects: process.subjects,
-                  confidentialityLevel: process.confidentialityLevel,
-                }
-                : current));
+              if (process.cnj !== selectedCnj) return;
+              setPanelPatch((current) => ({
+                ...current,
+                className: process.className,
+                subjects: process.subjects,
+                confidentialityLevel: process.confidentialityLevel,
+              }));
               setReloads((count) => count + 1);
             }}
           />
@@ -219,7 +235,7 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
             item={open}
             canCreate={canCreate}
             onSaved={(situation) => {
-              setOpen((current) => (current ? { ...current, situation } : current));
+              setPanelPatch((current) => ({ ...current, situation }));
               setReloads((count) => count + 1);
             }}
           />
@@ -237,12 +253,14 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
   );
 }
 
-/** Mantém overlay local (ex.: situação acabada de salvar) se a lista ainda não refletiu o PUT. */
-function pickOpenOverlay(current: LawProcessListItem, found: LawProcessListItem): Partial<LawProcessListItem> {
-  if (current.situation?.origin === 'manual'
-    && current.situation.text
-    && found.situation?.text !== current.situation.text) {
-    return { situation: current.situation };
-  }
-  return {};
+/** Overlay local no painel (situação/metadados) enquanto a lista ainda não refletiu o PUT. */
+function applyPanelPatch(item: LawProcessListItem, patch: PanelPatch | null): LawProcessListItem {
+  if (!patch) return item;
+  return {
+    ...item,
+    ...(patch.situation !== undefined ? { situation: patch.situation } : {}),
+    ...(patch.className !== undefined ? { className: patch.className } : {}),
+    ...(patch.subjects !== undefined ? { subjects: patch.subjects } : {}),
+    ...(patch.confidentialityLevel !== undefined ? { confidentialityLevel: patch.confidentialityLevel } : {}),
+  };
 }
