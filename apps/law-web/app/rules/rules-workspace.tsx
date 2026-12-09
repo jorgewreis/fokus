@@ -15,6 +15,7 @@ import type {
   LawWorkSpaceSummary,
 } from '@fokus/contracts';
 import { EmptyState, PageShell } from '@fokus/ui';
+import Link from 'next/link';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { LawApiError, lawGet, lawSend, roleNames } from '../../lib/law-api';
 import { useLawSession } from '../session-context';
@@ -56,7 +57,13 @@ export function RulesWorkspace() {
     <PageShell className="tasks rules">
       <header className="tasks-heading">
         <h1>Regras de alocação</h1>
-        <p>Indicam quem recebe uma tarefa criada sem responsável. A chefia confirma cada indicação.</p>
+        <p>
+          Indicam quem recebe uma tarefa criada sem responsável. A chefia confirma cada indicação.
+          {' '}
+          <Link href="/distribution-preview">Prévia da distribuição ponderada</Link>
+          {' '}
+          (dados fictícios).
+        </p>
       </header>
       {allowed ? <Rules /> : (
         <section className="route-state fs-card" role="status">

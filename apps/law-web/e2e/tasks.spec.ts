@@ -25,6 +25,27 @@ test('groups the tasks and opens only the groups that need attention', async ({ 
   await expect(titleCell(page, 'Preparar mandado')).toBeVisible();
 });
 
+test('summarises the expedition list with indicators, insight and charts', async ({ page }) => {
+  await mockApi(page, signedIn);
+  await page.goto('/tasks');
+
+  const summary = page.getByRole('region', { name: 'Resumo das expedições' });
+  await expect(summary.locator('.ov-kpi').filter({ hasText: 'Expedições' })).toContainText('2');
+  await expect(summary.locator('.ov-kpi').filter({ hasText: 'Expedições' })).toContainText('1 com tarefa vencida');
+  await expect(summary.locator('.ov-kpi').filter({ hasText: 'Tarefas na consulta' })).toContainText('3');
+  await expect(summary.locator('.ov-kpi').filter({ hasText: 'Vencidas' })).toContainText('1');
+  await expect(summary.locator('.ov-kpi').filter({ hasText: 'Vencendo hoje' })).toContainText('0');
+
+  await expect(summary.getByRole('note')).toContainText(
+    '1 de 2 expedições têm tarefa vencida. 1 tarefa está vencida e 0 vencem hoje.',
+  );
+  await expect(summary.getByRole('heading', { name: 'Andamento por expedição' })).toBeVisible();
+  await expect(summary.getByText('Ofício sintético')).toBeVisible();
+  await expect(summary.getByText('Carta sintética')).toBeVisible();
+  await expect(summary.getByRole('heading', { name: 'Situação dos prazos' })).toBeVisible();
+  await expect(summary.getByRole('img', { name: '33% das tarefas vencidas' })).toBeVisible();
+});
+
 test('shows the criteria behind the position of a task', async ({ page }) => {
   await mockApi(page, signedIn);
   await page.goto('/tasks');

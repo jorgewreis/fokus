@@ -28,8 +28,8 @@ test('creates an expedition from an active template, adjusting days only for it'
   await expect(panel.getByLabel('Modelo').locator('option')).toHaveText(['Escolher modelo…', 'Modelo sintético']);
 
   await panel.getByLabel('Número do processo (CNJ)').fill(cnj);
-  await panel.getByLabel('Origem').fill('Audiência sintética');
-  await panel.getByLabel('Determinação').fill('Determinação sintética');
+  await panel.getByLabel('Origem').fill('Audiência');
+  await panel.getByLabel('Determinação').fill('Intimar');
   await panel.getByLabel('Modelo').selectOption('template');
   const tasks = panel.getByRole('list', { name: 'Tarefas do modelo' }).getByRole('listitem');
   await expect(tasks).toHaveCount(2);
@@ -42,8 +42,49 @@ test('creates an expedition from an active template, adjusting days only for it'
 
   await expect(panel).toHaveCount(0);
   expect(calls.find((call) => call.key === 'POST /workspaces/space/expeditions/from-template')?.body).toEqual({
-    processCnj: cnj, origin: 'Audiência sintética', priority: 'medium', determinationTitle: 'Determinação sintética',
+    processCnj: cnj, origin: 'Audiência', priority: 'medium', determinationTitle: 'Intimar',
     templateId: 'template', templateVersion: 2, dueInDays: [2, 30],
     assigneeSubjects: [null, null], allocationModes: ['rule', 'self_claim'],
   });
+});
+
+test('shows an error summary, focuses the first invalid field, keeps values and guards unsaved edits', async ({ page }) => {
+  await mockApi(page, {
+    ...signedIn,
+    'GET /auth/authorization': { status: 200, body: { ...authorization, permissions: ['work.read', 'work.create', 'process.read'] } },
+    [`GET /processes/${cnj}`]: { status: 200, body: { className: null, subjects: [], defendantName: 'Réu Sintético', legalPriorities: [] } },
+    'GET /workspaces/space/expedition-templates': { status: 200, body: [
+      { id: 'template', name: 'Modelo sintético', status: 'active', currentVersion: 1, versions: [
+        version(1, [{ title: 'Minutar', dueInDays: 2 }]),
+      ] },
+    ] },
+  });
+  await page.goto('/tasks');
+  await page.getByRole('button', { name: 'Nova', exact: true }).click();
+  await page.getByRole('button', { name: 'Nova expedição' }).click();
+  const panel = page.getByRole('dialog', { name: 'Nova expedição' });
+  await panel.getByLabel('Modelo').selectOption('template');
+  await panel.getByRole('button', { name: 'Criar expedição' }).click();
+
+  const alert = panel.getByRole('alert');
+  await expect(alert).toContainText('Informe o número do processo.');
+  await expect(alert).toContainText('Informe a origem.');
+  await expect(alert).toContainText('Informe a determinação.');
+  await expect(panel.getByLabel('Número do processo (CNJ)')).toBeFocused();
+
+  await panel.getByLabel('Número do processo (CNJ)').fill(cnj);
+  await expect(panel.getByLabel('Origem')).toHaveAttribute('aria-invalid', 'true');
+  await expect(panel.locator('#new-expedition-origin-error')).toHaveText('Informe a origem.');
+  await panel.getByLabel('Origem').fill('Despacho');
+  await panel.getByLabel('Determinação').fill('Citar');
+  await expect(panel.getByLabel('Origem')).toHaveValue('Despacho');
+  await expect(panel.getByLabel('Determinação')).toHaveValue('Citar');
+
+  page.once('dialog', (dialog) => dialog.dismiss());
+  await panel.getByRole('button', { name: 'Cancelar' }).click();
+  await expect(panel).toBeVisible();
+
+  page.once('dialog', (dialog) => dialog.accept());
+  await panel.getByRole('button', { name: 'Cancelar' }).click();
+  await expect(panel).toHaveCount(0);
 });
