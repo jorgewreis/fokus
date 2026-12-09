@@ -22,7 +22,7 @@ import {
 import { ToolMenu } from './tool-menu';
 import { useNow } from './use-now';
 import { StreamIcon } from '../stream-icon';
-import { DEADLINE_ICON, DEADLINE_LABEL, DEADLINE_STATES, type DeadlineState } from './deadline-state';
+import { DEADLINE_ICON, type DeadlineState } from './deadline-state';
 
 const PAGE_SIZE = 100;
 const MAX_PAGES = 5;
@@ -193,14 +193,9 @@ export function TaskCalendar({ spaceId, filters, stamp, onOpen }: TaskCalendarPr
         </ToolMenu>
       </div>
       <p className="task-calendar-note">{CALENDAR_NATURE} {CALENDAR_DISCLAIMER}</p>
-      <p className="task-calendar-legend" aria-label="Legenda de vencimentos">
-        {DEADLINE_STATES.map((state, index) => (
-          <span key={state}>{index > 0 ? ' · ' : ''}<StreamIcon name={DEADLINE_ICON[state]} />{DEADLINE_LABEL[state]}</span>
-        ))}
-        {current && !current.failed && (
-          <span className="task-muted"> · {buckets.overdue} vencida(s), {buckets.today} hoje, {buckets.future} futuro(s)</span>
-        )}
-      </p>
+      {current && !current.failed && (
+        <p className="task-calendar-legend task-muted">{buckets.overdue} vencida(s), {buckets.today} hoje, {buckets.future} futuro(s)</p>
+      )}
       {!current && <p className="task-muted" role="status">Carregando o período…</p>}
       {current?.failed && <p className="panel-error" role="alert">Não foi possível carregar o período.</p>}
       {current && !current.failed && current.total > current.rows.length && (

@@ -15,7 +15,7 @@ test('shows overdue, today and future text and keeps the list filters', async ({
 
   await expect(page.getByText(/Prazo gerencial em dias corridos/)).toBeVisible();
   await expect(page.getByText(/não substitui prazo processual/)).toBeVisible();
-  await expect(page.getByLabel('Legenda de vencimentos')).toContainText('Vencido há mais de 3 dias');
+  await expect(page.getByText('Prazo próximo', { exact: true })).toHaveCount(0);
 
   const month = page.getByRole('grid', { name: 'Prazos: dezembro de 2026' });
   await expect(month.getByRole('gridcell', { name: /quarta-feira, 2 de dezembro de 2026/ })).toBeVisible();
