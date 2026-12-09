@@ -14,6 +14,7 @@ import {
   type LawAuthorizationView,
   type LawSessionView,
 } from '../lib/law-api';
+import { ProfileSwitcher, ProfileSwitchNotice, releaseActiveProfile } from './profile-switcher';
 import { LawSessionContext, type LawSessionContextValue } from './session-context';
 
 const SIGNED_OUT_PATH = '/signed-out';
@@ -152,6 +153,7 @@ function SessionShell({ pathname, children }: { pathname: string; children: Reac
     setLeaving(true);
     setLogoutFailed(false);
     try {
+      await releaseActiveProfile(state.status === 'ready' ? state.value.authorization : null);
       await lawSend('POST', '/auth/logout');
       // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- a full load discards the session data in memory
       window.location.assign(SIGNED_OUT_PATH);
@@ -173,12 +175,14 @@ function SessionShell({ pathname, children }: { pathname: string; children: Reac
       unit={ready ? ready.session.unitName ?? 'Unidade sem nome cadastrado' : null}
       user={ready && (
         <div className="app-topbar__user" role="group" aria-label="Sua sessão">
+          {(ready.authorization?.availableProfiles?.length ?? 0) > 1 && <ProfileSwitcher authorization={ready.authorization!} />}
           <span className="app-topbar__avatar" aria-hidden="true">{ready.session.displayName ? initials(ready.session.displayName) : '?'}</span>
           <span className="app-topbar__identity"><strong>{userName}</strong><small>{role} · {ready.session.userIdentifier}</small></span>
           <Button appearance="subtle" onClick={logout} isDisabled={leaving}>Sair</Button>
         </div>
       )}
     >
+      {ready?.authorization && (ready.authorization.availableProfiles?.length ?? 0) > 1 && <ProfileSwitchNotice />}
       {ready?.session.support && (
         <div className="support-banner" role="status">
           <span>
