@@ -39,6 +39,7 @@ import {
 import { claimOnExecution, drawLottery } from './allocation.js';
 import { canReadProcessInScope, hasLawPermission, processVisibilitySql, type AuthorizationSnapshot, type LawRole } from './authorization.js';
 import { isValidCnjNumber } from '@fokus/contracts';
+import { normalizeRegisteredTaskPoints } from './production-score.js';
 import {
   requestSignature, SignatureSignerMissingError, SignatureSystemMissingError, SignerNotFoundError, SignerWithoutAccessError,
   withdrawSignature,
@@ -444,7 +445,8 @@ export class ExpeditionService {
   }
 
   async createStandaloneTask(session: LawSession, role: LawRole, spaceId: string, input: LawStandaloneTaskRegistration): Promise<{
-    id: string; expeditionId: null; processId: string; title: string; stage: string; assigneeSubject: string | null; dueAt: string;
+    id: string; expeditionId: null; processId: string; title: string; stage: string; assigneeSubject: string | null;
+    dueAt: string; taskPoints: number;
   }> {
     const dueAt = standaloneDueAt(input);
     if (!isValidCnjNumber(input.processCnj) || input.title.trim() !== input.title || !dueAt) {
@@ -460,7 +462,6 @@ export class ExpeditionService {
     const process = processes[0];
     if (!process || !await canReadProcessInScope(this.pool, process, session, role)) throw new ExpeditionProcessNotFoundError();
     const id = randomUUID();
-    let assigneeSubject: string | null = null;
     const connection = await this.pool.getConnection();
     try {
       await connection.beginTransaction();
@@ -491,6 +492,12 @@ export class ExpeditionService {
       if (type.requiresAssignee && !allocation.subject && !selfClaimOfInitialModel) throw new ExpeditionAssigneeRequiredError();
       const customValues = await this.resolveCustomValues(connection, session, spaceId, type.id, input.customFieldValues);
       const allowSelfClaimWhenAllocated = Boolean(input.allowSelfClaimWhenAllocated);
+      let taskPoints: number;
+      try {
+        taskPoints = normalizeRegisteredTaskPoints(input.taskPoints);
+      } catch {
+        throw new TypeError('Invalid taskPoints');
+      }
       await connection.execute(`INSERT INTO law_work_items
         (organization_id, unit_id, space_id, work_item_id, item_type_id, workflow_id, state_id, title, process_id,
          origin, priority, confidentiality_level, assignee_issuer, assignee_subject, assignment_origin, assignment_pending,
@@ -499,6 +506,11 @@ export class ExpeditionService {
         session.tenant.organizationId, session.tenant.unitId, spaceId, id, type.id, type.workflowId, stage[0].id,
         input.title, process.processId, process.confidentialityLevel, allocation.subject && session.issuer, allocation.subject,
         allocation.origin, awaitsConfirmation(allocation), allowSelfClaimWhenAllocated, dueAt,
+      ]);
+      await connection.execute(`INSERT INTO law_work_item_production_values
+        (organization_id, unit_id, space_id, work_item_id, task_points, complexity_level)
+        VALUES (?, ?, ?, ?, ?, NULL)`, [
+        session.tenant.organizationId, session.tenant.unitId, spaceId, id, taskPoints,
       ]);
       for (const value of customValues) {
         await connection.execute(`INSERT INTO law_work_item_custom_values
@@ -510,14 +522,13 @@ export class ExpeditionService {
         { processId: process.processId, expeditionId: null, dueAt: dueAt.toISOString(), initialStage, itemTypeCode: type.code,
           customFieldIds: customValues.map((value) => value.fieldId),
           ...(input.dueInDays === undefined ? {} : { dueInDays: input.dueInDays }),
-          allowSelfClaimWhenAllocated,
+          allowSelfClaimWhenAllocated, taskPoints,
           assigneeSubject: allocation.subject, allocationOrigin: allocation.origin, ...(allocation.draw ? { draw: allocation.draw } : {}) });
       await connection.commit();
-      assigneeSubject = allocation.subject;
+      return { id, expeditionId: null, processId: process.processId, title: input.title, stage: initialStage,
+        assigneeSubject: allocation.subject, dueAt: dueAt.toISOString(), taskPoints };
     } catch (error) { await connection.rollback(); throw error; }
     finally { connection.release(); }
-    return { id, expeditionId: null, processId: process.processId, title: input.title, stage: initialStage,
-      assigneeSubject, dueAt: dueAt.toISOString() };
   }
 
   /** Confere os valores de campos personalizados contra as definições ativas vinculadas ao tipo do item, no momento dado. */

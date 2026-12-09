@@ -14,7 +14,8 @@ export type ProductionAllocationCandidate = Readonly<{
 
 /**
  * Selects only a subject; no audit trail or random draw explanation is generated here.
- * This pure selection helper is not yet connected to the allocation service or authorization.
+ * REI-672: pontuação da tarefa já persiste na API; este seletor e a distribuição operacional
+ * por produção ainda não estão ligados às rotas (política inativa — ver rollout).
  */
 export function selectByProduction(
   eligibleCandidates: readonly ProductionAllocationCandidate[],

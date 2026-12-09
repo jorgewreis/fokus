@@ -51,7 +51,7 @@ export function DistributionPreviewWorkspace() {
     <PageShell className="tasks distribution-preview">
       <header className="tasks-heading">
         <h1>Distribuição de tarefas</h1>
-        <p>Prévia sintética da proposta e da confirmação da chefia, com dados fictícios.</p>
+        <p>Protótipo ilustrativo — o modo ponderado operacional está indisponível.</p>
       </header>
       {allowed ? <DistributionPreview /> : (
         <section className="route-state fs-card" role="status">
@@ -128,10 +128,12 @@ function DistributionPreview() {
 
   return (
     <div className="distribution-preview__layout">
-      <p className="distribution-preview__notice" role="note">
-        <strong>Prévia de funcionamento.</strong> Valores, pessoas e resultados são fictícios.
-        Alterações nesta tela não são salvas nem distribuem tarefas. Expedições são controle gerencial,
-        sem emissão ou armazenamento de documento judicial.
+      <p className="distribution-preview__notice" role="status">
+        <strong>Modo ponderado operacional indisponível (REI-672).</strong>
+        {' '}Esta tela é só protótipo: pessoas e métricas são fictícias e não usam membros reais nem a
+        política de produção da unidade. Nada é salvo e nenhuma tarefa é atribuída. A pontuação da
+        tarefa já persiste no cadastro via API; a distribuição ponderada ligada a essa política fica
+        para ativação posterior (ver documentação de rollout).
       </p>
 
       <div className="distribution-preview__grid">

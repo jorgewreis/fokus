@@ -32,6 +32,13 @@ function nonempty(value: string, name: string): string {
   return value;
 }
 
+/** Pontuação própria 1–5 no cadastro; omitida/null = 1 (REI-672). */
+export function normalizeRegisteredTaskPoints(value: number | null | undefined): number {
+  if (value === null || value === undefined) return 1;
+  if (!Number.isSafeInteger(value) || value < 1 || value > 5) throw new RangeError('Invalid taskPoints');
+  return value;
+}
+
 /** Builds an isolated score snapshot. It does not persist, authorize, notify, or allocate work. */
 export function snapshotProductionScore(input: ProductionScoreInput): ProductionScoreSnapshot | null {
   if (input.completion !== 'human' && input.completion !== 'automatic') throw new RangeError('Invalid completion');
@@ -40,8 +47,7 @@ export function snapshotProductionScore(input: ProductionScoreInput): Production
     throw new RangeError('Human completion requires an identified person');
   }
   const completedBy = nonempty(input.completedBy, 'completedBy');
-  const taskPoints = input.taskPoints === null ? 1 : input.taskPoints;
-  if (!Number.isSafeInteger(taskPoints) || taskPoints < 1 || taskPoints > 5) throw new RangeError('Invalid taskPoints');
+  const taskPoints = normalizeRegisteredTaskPoints(input.taskPoints === null ? undefined : input.taskPoints);
   natural(input.taskPriorityWeightTenths, 'taskPriorityWeightTenths');
   natural(input.processPriorityCount, 'processPriorityCount');
   if (!input.complexityWeightsTenths || typeof input.complexityWeightsTenths !== 'object'
