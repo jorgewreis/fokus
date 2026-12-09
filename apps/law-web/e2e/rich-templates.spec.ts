@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { authorization, mockApi, signedIn } from './support';
+import { authorization, completeDocumentStep, mockApi, signedIn } from './support';
 
 const cnj = '0000001-59.2026.8.05.0001';
 const lead = {
@@ -52,8 +52,9 @@ test('shows composed stages when creating an expedition from the linked template
   await page.getByRole('button', { name: 'Nova expedição' }).click();
   const panel = page.getByRole('dialog', { name: 'Nova expedição' });
   await panel.getByLabel('Número do processo (CNJ)').fill(cnj);
-  await panel.getByLabel('Origem').selectOption('Audiência');
+  await panel.getByRole('combobox', { name: /^Origem/ }).selectOption('Audiência');
   await panel.getByLabel('Determinação').selectOption('Expedir');
+  await completeDocumentStep(panel);
   await panel.getByLabel('Modelo').selectOption('template');
   await expect(panel.getByRole('list', { name: 'Etapas de Minutar' })).toContainText('Redigir');
   await expect(panel.getByRole('list', { name: 'Etapas de Expedir' })).toContainText('Enviar');

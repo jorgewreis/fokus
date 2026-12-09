@@ -47,9 +47,9 @@ test('configures origin and determination options and uses them in expedition cr
   await page.getByRole('button', { name: 'Nova', exact: true }).click();
   await page.getByRole('button', { name: 'Nova expedição' }).click();
   const panel = page.getByRole('dialog', { name: 'Nova expedição' });
-  await expect(panel.getByLabel('Origem').locator('option', { hasText: 'Mandado da unidade' })).toHaveCount(1);
+  await expect(panel.getByRole('combobox', { name: /^Origem/ }).locator('option', { hasText: 'Mandado da unidade' })).toHaveCount(1);
   await expect(panel.getByLabel('Determinação').locator('option', { hasText: 'Arquivar' })).toHaveCount(0);
-  await panel.getByLabel('Origem').selectOption('Mandado da unidade');
+  await panel.getByRole('combobox', { name: /^Origem/ }).selectOption('Mandado da unidade');
   await panel.getByLabel('Determinação').selectOption('Expedir');
 });
 
