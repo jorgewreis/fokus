@@ -101,7 +101,8 @@ export interface LawExpeditionTemplate {
 }
 export interface LawStandaloneTaskRegistration {
   processCnj: string;
-  title: string;
+  /** Obrigatório sem taskModelId. Com modelo, o servidor gera "TAR000123 - nome do modelo" e ignora este campo. */
+  title?: string;
   assigneeSubject?: string;
   allocation?: LawAllocationCreationMode;
   /**
@@ -806,7 +807,8 @@ export interface LawExpeditionFromTemplate {
   processCnj: string;
   origin: string;
   priority: ExpeditionPriority;
-  determinationTitle: string;
+  /** Opcional: sem texto, a determinação leva o nome do modelo de expedição. */
+  determinationTitle?: string;
   templateId: string;
   /** The version shown to whoever creates; refused when a newer one was published meanwhile. */
   templateVersion?: number;

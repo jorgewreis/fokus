@@ -70,9 +70,8 @@ test('configures origin and determination options and uses them in expedition cr
   await page.getByRole('button', { name: 'Nova expedição' }).click();
   const panel = page.getByRole('dialog', { name: 'Nova expedição' });
   await expect(panel.getByRole('combobox', { name: /^Origem/ }).locator('option', { hasText: 'Portaria da unidade' })).toHaveCount(1);
-  await expect(panel.getByLabel('Determinação').locator('option', { hasText: 'Arquivar' })).toHaveCount(0);
+  await expect(panel.getByLabel('Determinação')).toHaveCount(0);
   await panel.getByRole('combobox', { name: /^Origem/ }).selectOption('Portaria da unidade');
-  await panel.getByLabel('Determinação').selectOption('Expedir');
 });
 
 test('hides the settings area without catalog permission', async ({ page }) => {
