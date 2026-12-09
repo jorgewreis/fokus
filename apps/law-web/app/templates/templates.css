@@ -72,3 +72,8 @@
 .templates-composition__model-card { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--task-line); border-radius: 6px; background: var(--task-soft); }
 .templates-composition__task-tree { display: grid; gap: 8px; margin: 0; padding-left: 18px; }
 .templates-composition__task-tree ol { margin: 4px 0 0; padding-left: 18px; }
+
+.templates-more { position: relative; }
+.templates-more summary { list-style: none; width: 32px; height: 32px; display: inline-grid; place-items: center; border: 1px solid var(--task-line); border-radius: 6px; cursor: pointer; }
+.templates-more summary::-webkit-details-marker { display: none; }
+.templates-more__list { position: absolute; right: 0; top: 38px; z-index: 2; display: grid; gap: 6px; min-width: 200px; padding: 6px; border: 1px solid var(--task-line); border-radius: 6px; background: var(--law-surface); box-shadow: 0 4px 12px rgba(30,26,38,.08); }
