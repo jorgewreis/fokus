@@ -7,6 +7,13 @@ return [
         'redirect_uri' => env('FOKUS_OIDC_REDIRECT_URI'),
         'private_key_path' => env('FOKUS_OIDC_PRIVATE_KEY_PATH'),
         'key_id' => env('FOKUS_OIDC_KEY_ID', 'fokus-cloud-2026-01'),
+        // Clientes adicionais, em JSON {"client_id": "https://url-de-retorno"}. Usado por sites
+        // que entram pelo mesmo emissor, como o legado da Vara em DEV (REI-560). Vazio por padrão.
+        'extra_clients' => (static function (): array {
+            $json = json_decode((string) env('FOKUS_OIDC_EXTRA_CLIENTS', '{}'), true);
+
+            return is_array($json) ? array_filter($json, static fn ($uri, $id) => is_string($id) && is_string($uri) && $uri !== '', ARRAY_FILTER_USE_BOTH) : [];
+        })(),
     ],
 
     /*
@@ -77,4 +84,9 @@ return [
         ],
     ],
 
+    'law_api' => [
+        'url' => env('LAW_API_URL'),
+        'issuer' => env('LAW_OIDC_ISSUER'),
+        'projection_secret' => env('LAW_UNIT_PROJECTION_SECRET'),
+    ],
 ];

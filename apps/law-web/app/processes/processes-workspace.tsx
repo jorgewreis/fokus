@@ -1,0 +1,268 @@
+'use client';
+
+import Button from '@atlaskit/button/default/button';
+import type { LawProcess, LawProcessListItem } from '@fokus/contracts';
+import { PageShell } from '@fokus/ui';
+import Link from 'next/link';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { lawGet } from '../../lib/law-api';
+import { useLawSession } from '../session-context';
+import { CourtConsultationsBlock } from '../tasks/court-consultations';
+import { DefendantsBlock } from './defendants-block';
+import { InclusionsBlock } from './inclusions-block';
+import { LegalPrioritiesBlock } from './legal-priorities-block';
+import { LinkedTasksBlock } from './linked-tasks-block';
+import { MetadataBlock } from './metadata-block';
+import { ProcessesOverview } from './processes-overview';
+import { SituationBlock } from './situation-block';
+import { COURT_CONSULTATION_RESTRICTED_NOTE, parseSecrecyLevel, secrecyLabel, shortDate } from './labels';
+
+type Column = 'subjects' | 'situation' | 'lastConsulted' | 'secrecy';
+const columnNames: Record<Column, string> = {
+  subjects: 'Assuntos', situation: 'Situação', lastConsulted: 'Última consulta', secrecy: 'Sigilo',
+};
+const allColumns = Object.keys(columnNames) as Column[];
+
+type View = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; items: LawProcessListItem[] };
+
+export function ProcessesWorkspace() {
+  const { authorization } = useLawSession();
+  const allowed = Boolean(authorization?.moduleEnabled && authorization.permissions.includes('process.read'));
+  const canCreate = Boolean(authorization?.permissions.includes('process.create'));
+  return (
+    <PageShell className="tasks processes">
+      <header className="tasks-heading">
+        <h1>Processos</h1>
+        <p>Processos da unidade, com a consulta ao DataJud e ao DJEN em segundo plano.</p>
+      </header>
+      {allowed ? <ProcessList canCreate={canCreate} /> : (
+        <section className="route-state fs-card" role="status">
+          <h2>Sem permissão para ver os processos</h2>
+          <p>Seu perfil não permite ler processos. Fale com a chefia.</p>
+        </section>
+      )}
+    </PageShell>
+  );
+}
+
+/** Selo "new" ao lado do número: há novidade nas consultas externas ainda não vista. */
+function NewMark() {
+  return (
+    <svg className="processes-new" role="img" aria-label="Novidade" width="28" height="16" viewBox="0 0 28 16">
+      <title>Novidade nas consultas externas</title>
+      <rect x="0.5" y="0.5" width="27" height="15" rx="4" fill="#e7ebc9" stroke="#b7be7e" />
+      <text x="14" y="11.5" textAnchor="middle" fontSize="9" fontWeight="700" fontFamily="inherit" fill="#4f5a1c">NEW</text>
+    </svg>
+  );
+}
+
+type PanelPatch = Partial<Pick<LawProcessListItem, 'situation' | 'className' | 'subjects' | 'confidentialityLevel'>>;
+
+function ProcessList({ canCreate }: { canCreate: boolean }) {
+  const { authorization } = useLawSession();
+  const canManageInclusions = Boolean(authorization?.permissions.includes('process.inclusions.manage'));
+  const params = useSearchParams();
+  const router = useRouter();
+  const registeredCnj = params.get('cadastrado');
+  const deepCnj = params.get('cnj')?.trim() || null;
+  const registeredLevel = parseSecrecyLevel(params.get('sigilo') ?? '');
+  const registeredOk = Boolean(registeredCnj) && registeredLevel !== null;
+  const [query, setQuery] = useState(() => deepCnj ?? '');
+  const [view, setView] = useState<View>({ status: 'loading' });
+  const [reloads, setReloads] = useState(0);
+  const [shown, setShown] = useState<Column[]>(allColumns);
+  const [menuOpen, setMenuOpen] = useState(false);
+  // Deep-link REI-673: URL `cnj` é a fonte; selectedCnj cobre o clique antes do router atualizar.
+  const [selectedCnj, setSelectedCnj] = useState<string | null>(() => deepCnj);
+  const [urlCnj, setUrlCnj] = useState(deepCnj);
+  const [panelPatch, setPanelPatch] = useState<PanelPatch | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    const search = query.trim() ? `?q=${encodeURIComponent(query.trim())}` : '';
+    lawGet<{ processes: LawProcessListItem[] }>(`/processes${search}`)
+      .then((result) => { if (live) setView({ status: 'ready', items: result.processes }); })
+      .catch(() => { if (live) setView({ status: 'failed' }); });
+    return () => { live = false; };
+  }, [query, reloads]);
+
+  if (deepCnj !== urlCnj) {
+    setUrlCnj(deepCnj);
+    setSelectedCnj(deepCnj);
+    setPanelPatch(null);
+  }
+
+  // Se o CNJ da URL/seleção não está na página atual, busca por ele (ajuste de estado no render).
+  if (
+    selectedCnj
+    && view.status === 'ready'
+    && !view.items.some((item) => item.cnj === selectedCnj)
+    && query.trim() !== selectedCnj
+  ) {
+    setQuery(selectedCnj);
+  }
+
+  const listedOpen = view.status === 'ready' && selectedCnj
+    ? view.items.find((item) => item.cnj === selectedCnj) ?? null
+    : null;
+  const open = listedOpen ? applyPanelPatch(listedOpen, panelPatch) : null;
+
+  function writeCnjParam(cnj: string | null) {
+    const next = new URLSearchParams(params.toString());
+    if (cnj) next.set('cnj', cnj);
+    else next.delete('cnj');
+    const qs = next.toString();
+    router.replace(qs ? `/processes?${qs}` : '/processes', { scroll: false });
+  }
+
+  function openProcess(item: LawProcessListItem) {
+    setSelectedCnj(item.cnj);
+    setPanelPatch(null);
+    writeCnjParam(item.cnj);
+  }
+
+  function closeProcess() {
+    setSelectedCnj(null);
+    setPanelPatch(null);
+    writeCnjParam(null);
+  }
+
+  const toggle = (column: Column) => setShown((current) =>
+    current.includes(column) ? current.filter((item) => item !== column) : allColumns.filter((item) => item === column || current.includes(item)));
+  const show = (column: Column) => shown.includes(column);
+  const listed = view.status === 'ready' && registeredCnj
+    ? view.items.some((item) => item.cnj === registeredCnj)
+    : false;
+
+  return (
+    <>
+    {registeredOk && (
+      <p className="processes-help" role="status" style={{ margin: '0 0 12px', padding: '10px 14px', background: 'var(--law-surface)', border: '1px solid var(--law-border)', borderRadius: 8 }}>
+        Processo {registeredCnj} cadastrado com sigilo {registeredLevel} · {secrecyLabel(registeredLevel)}
+        {!listed && view.status === 'ready' ? '. Ele pode não aparecer nesta lista se o seu perfil não lê esse grau de sigilo.' : '.'}
+      </p>
+    )}
+    {view.status === 'ready' && view.items.length > 0 && !query.trim() && <ProcessesOverview items={view.items} />}
+    <section className="tasks-panel processes-panel" aria-label="Lista de processos">
+      <div className="processes-toolbar">
+        <input type="search" placeholder="Buscar por número CNJ" aria-label="Buscar por número CNJ" value={query}
+          onChange={(event) => setQuery(event.target.value)} />
+        <div className="processes-actions-group">
+        <div className="processes-display">
+          <Button onClick={() => setMenuOpen((current) => !current)} aria-expanded={menuOpen}>Display</Button>
+          {menuOpen && (
+            <div className="processes-menu" role="group" aria-label="Colunas exibidas">
+              {allColumns.map((column) => (
+                <label key={column}><input type="checkbox" checked={show(column)} onChange={() => toggle(column)} /> {columnNames[column]}</label>
+              ))}
+            </div>
+          )}
+        </div>
+        {canCreate && <Link href="/processes/new" className="fs-btn fs-btn-primary">Cadastrar processo</Link>}
+        </div>
+      </div>
+      {view.status === 'loading' && <p className="panel-note" role="status" style={{ padding: 16 }}>Carregando os processos…</p>}
+      {view.status === 'failed' && (
+        <div className="route-state" role="alert" style={{ padding: 16 }}>
+          <h2>Não foi possível carregar os processos</h2>
+          <p>Tente de novo em instantes. Se persistir, avise a chefia.</p>
+          <Button onClick={() => { setView({ status: 'loading' }); setReloads((current) => current + 1); }}>Tentar de novo</Button>
+        </div>
+      )}
+      {view.status === 'ready' && view.items.length === 0 && (
+        <div className="route-state" style={{ padding: 16 }}>
+          <h2>{query.trim() ? 'Nenhum processo encontrado' : 'Nenhum processo cadastrado'}</h2>
+          <p>Cadastre um processo pelo número CNJ. A consulta ao DataJud e ao DJEN roda em segundo plano depois de salvar.</p>
+        </div>
+      )}
+      {view.status === 'ready' && view.items.length > 0 && (
+        <div className="task-table-scroll">
+          <table className="task-table processes-table">
+            <thead><tr>
+              <th>Número CNJ</th>
+              {show('subjects') && <th>Assuntos</th>}
+              {show('situation') && <th>Situação</th>}
+              {show('lastConsulted') && <th>Última consulta</th>}
+              {show('secrecy') && <th>Sigilo</th>}
+            </tr></thead>
+            <tbody>
+              {view.items.map((item) => (
+                <tr key={item.id} className={open?.id === item.id ? 'is-open' : undefined}>
+                  <td><span className="processes-number"><button type="button" className="processes-row" onClick={() => openProcess(item)}>{item.cnj}</button>{item.hasNews && <NewMark />}</span>
+                    <span className={item.className ? 'processes-class' : 'processes-class processes-class--empty'}>{item.className ?? 'Classe não informada'}</span></td>
+                  {show('subjects') && <td>{item.subjects.length > 0 ? item.subjects.join(' · ') : '—'}</td>}
+                  {show('situation') && <td>{item.situation
+                    ? item.situation.text : '—'}</td>}
+                  {show('lastConsulted') && <td className="processes-date">{item.lastConsultedAt && item.lastConsultedSource
+                    ? shortDate(item.lastConsultedAt) : '—'}</td>}
+                  {show('secrecy') && <td><span className={`processes-tag${item.confidentialityLevel > 0 ? ' processes-tag--secret' : ''}`}>
+                    {secrecyLabel(item.confidentialityLevel)}</span></td>}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {open && typeof document !== 'undefined' && createPortal(
+        <aside className="processes-detail" role="dialog" aria-label="Detalhe do processo">
+          <header>
+            <div>
+              <p className="panel-note">Processo</p>
+              <h2>{open.cnj}</h2>
+              <p className="panel-note">{open.className ?? 'Classe não informada'} · {secrecyLabel(open.confidentialityLevel)}</p>
+            </div>
+            <Button appearance="subtle" aria-label="Fechar" onClick={closeProcess}>✕</Button>
+          </header>
+          {open.confidentialityLevel >= 1 && <p className="panel-note" role="status">{COURT_CONSULTATION_RESTRICTED_NOTE}</p>}
+          <MetadataBlock
+            key={`m-${open.cnj}`}
+            item={open}
+            canCreate={canCreate}
+            onSaved={(process: LawProcess) => {
+              if (process.cnj !== selectedCnj) return;
+              setPanelPatch((current) => ({
+                ...current,
+                className: process.className,
+                subjects: process.subjects,
+                confidentialityLevel: process.confidentialityLevel,
+              }));
+              setReloads((count) => count + 1);
+            }}
+          />
+          <SituationBlock
+            key={`s-${open.cnj}-${open.situation?.origin ?? 'none'}-${open.situation?.text ?? ''}`}
+            item={open}
+            canCreate={canCreate}
+            onSaved={(situation) => {
+              setPanelPatch((current) => ({ ...current, situation }));
+              setReloads((count) => count + 1);
+            }}
+          />
+          <LegalPrioritiesBlock key={`p-${open.cnj}`} cnj={open.cnj} />
+          {open.confidentialityLevel >= 2 && (
+            <InclusionsBlock key={`i-${open.id}`} processId={open.id} canManage={canManageInclusions} />
+          )}
+          <CourtConsultationsBlock key={open.cnj} cnj={open.cnj} confidentialityLevel={open.confidentialityLevel} />
+          <LinkedTasksBlock key={`t-${open.cnj}`} cnj={open.cnj} />
+          <DefendantsBlock key={`d-${open.cnj}`} cnj={open.cnj} canCreate={canCreate} />
+        </aside>,
+        document.body,
+      )}
+    </section>
+    </>
+  );
+}
+
+/** Overlay local no painel (situação/metadados) enquanto a lista ainda não refletiu o PUT. */
+function applyPanelPatch(item: LawProcessListItem, patch: PanelPatch | null): LawProcessListItem {
+  if (!patch) return item;
+  return {
+    ...item,
+    ...(patch.situation !== undefined ? { situation: patch.situation } : {}),
+    ...(patch.className !== undefined ? { className: patch.className } : {}),
+    ...(patch.subjects !== undefined ? { subjects: patch.subjects } : {}),
+    ...(patch.confidentialityLevel !== undefined ? { confidentialityLevel: patch.confidentialityLevel } : {}),
+  };
+}

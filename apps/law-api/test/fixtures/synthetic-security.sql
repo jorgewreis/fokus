@@ -17,6 +17,12 @@ INSERT INTO law_user_unit_roles (issuer, subject, organization_id, unit_id, role
   ('https://cloud.synthetic.test', 'lead-synthetic', 'synthetic-org', 'other-unit', 'lead', 'active'),
   ('https://cloud.synthetic.test', 'server-synthetic', 'synthetic-org', 'other-unit', 'server', 'active');
 
+INSERT INTO law_user_unit_role_profiles (issuer, subject, organization_id, unit_id, profile_key, role_code) VALUES
+  ('https://cloud.synthetic.test', 'lead-synthetic', 'synthetic-org', 'synthetic-unit', 'lead', 'lead'),
+  ('https://cloud.synthetic.test', 'server-synthetic', 'synthetic-org', 'synthetic-unit', 'server', 'server'),
+  ('https://cloud.synthetic.test', 'lead-synthetic', 'synthetic-org', 'other-unit', 'lead', 'lead'),
+  ('https://cloud.synthetic.test', 'server-synthetic', 'synthetic-org', 'other-unit', 'server', 'server');
+
 INSERT INTO law_module_entitlements (organization_id, module_code, status)
 VALUES ('synthetic-org', 'fokus_law', 'active');
 

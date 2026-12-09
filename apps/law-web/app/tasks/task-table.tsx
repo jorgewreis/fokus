@@ -12,7 +12,8 @@ import {
   type RowSelectionState,
 } from '@tanstack/react-table';
 import { ConfidentialityBadge, WorkStatusBadge } from '@fokus/ui';
-import { Fragment, useState } from 'react';
+import { Fragment, useRef, useState } from 'react';
+import { deadlineKindFromExpedition, deadlineListHint } from './deadline-presentation-model';
 import { columnLabels, criterionLabel, dueLabel, groupKey, groupTitle, legalPriorityLabels, personName, plural } from './format';
 import { StreamIcon } from '../stream-icon';
 
@@ -53,7 +54,14 @@ const columns = helper.columns([
   }),
   helper.display({
     id: 'due',
-    cell: ({ row }) => <span className={`task-due task-due--${row.original.dueStatus}`}>{dueLabel(row.original)}</span>,
+    cell: ({ row }) => (
+      <span
+        className={`task-due task-due--${row.original.dueStatus}`}
+        title={deadlineListHint(deadlineKindFromExpedition(row.original.expeditionId), row.original)}
+      >
+        {dueLabel(row.original)}
+      </span>
+    ),
   }),
   helper.display({
     id: 'priorities',
@@ -74,6 +82,31 @@ function Ranking({ row }: { row: LawTaskListRow }) {
         : <p>{row.dueStatus === 'closed' ? 'Tarefas encerradas não pontuam.' : 'Nenhum critério somou pontos.'}</p>}
       <p className="task-muted">As expedições seguem a maior pontuação entre suas tarefas. Em caso de empate, a criada primeiro vem antes.</p>
     </>
+  );
+}
+
+const statusIcon: Record<string, string> = { open: '○', doing: '◐', waiting: '◌', completed: '✔', done: '✔', closed: '✔' };
+
+/** Closes the menu that holds the pressed item, so it does not stay open after the action. */
+function closeMenu(event: { currentTarget: HTMLElement }) {
+  (event.currentTarget.closest('details') as HTMLDetailsElement | null)?.removeAttribute('open');
+}
+
+/** A "⋯" menu whose list is placed with fixed positioning, so the table's scroll area does not clip it. */
+export function ActionMenu({ label, children }: { label: string; children: React.ReactNode }) {
+  const element = useRef<HTMLDetailsElement>(null);
+  const [place, setPlace] = useState<{ top: number; left: number } | null>(null);
+  return (
+    <details ref={element} className="task-menu" onToggle={() => {
+      const summary = element.current?.querySelector('summary');
+      if (element.current?.open && summary) {
+        const rect = summary.getBoundingClientRect();
+        setPlace({ top: rect.bottom + 4, left: Math.max(8, rect.right - 200) });
+      }
+    }}>
+      <summary role="button" aria-label={label}><StreamIcon name="Navigation-Menu-3--Streamline-Ultimate-Bold.png" /></summary>
+      <ul style={place ? { position: 'fixed', top: place.top, left: place.left, right: 'auto', zIndex: 20 } : undefined}>{children}</ul>
+    </details>
   );
 }
 
@@ -111,7 +144,7 @@ export function TaskTable({ rows, groups, preferences, selection, onSelectionCha
   const allSelected = table.getIsAllRowsSelected();
 
   return (
-    <div className="task-table-scroll">
+    <div className="task-table-scroll" role="region" aria-label="Lista de tarefas por expedição; role horizontalmente para ver as colunas" tabIndex={0}>
       <table className={`task-table task-table--${preferences.density}`} aria-label="Tarefas por expedição">
         <thead>
           <tr>
@@ -140,6 +173,7 @@ export function TaskTable({ rows, groups, preferences, selection, onSelectionCha
                       <StreamIcon name="Arrow-Down-1--Streamline-Ultimate.png" rotate={open ? 0 : -90} />
                       {groupTitle(group)}
                     </button>
+                    {group.origin && <span className="task-muted">Origem: {group.origin}</span>}
                     <span className="task-muted">{plural(group.total, 'tarefa', 'tarefas')}</span>
                     {group.overdue > 0 && <span className="task-due--overdue">{plural(group.overdue, 'vencida', 'vencidas')}</span>}
                     {group.dueToday > 0 && <span className="task-due--today">{group.dueToday} a vencer</span>}
@@ -151,8 +185,12 @@ export function TaskTable({ rows, groups, preferences, selection, onSelectionCha
                       </span>
                     )}
                     {group.expeditionId && onOpenExpedition && (
-                      <button type="button" className="task-open" aria-label={`Dados da expedição ${group.title ?? 'sem título'}`}
-                        onClick={() => onOpenExpedition(group.expeditionId!)}>Dados</button>
+                      <ActionMenu label={`Ações da expedição ${group.title ?? 'sem título'}`}>
+                        <ul>
+                          <li><button type="button" aria-label={`Dados da expedição ${group.title ?? 'sem título'}`}
+                            onClick={(event) => { closeMenu(event); onOpenExpedition(group.expeditionId!); }}>Dados da expedição</button></li>
+                        </ul>
+                      </ActionMenu>
                     )}
                   </div>
                 </th>
@@ -162,16 +200,17 @@ export function TaskTable({ rows, groups, preferences, selection, onSelectionCha
                   <tr className={[row.getIsSelected() ? 'is-selected' : '', changed.has(row.id) ? 'is-changed' : ''].join(' ').trim() || undefined}>
                     {row.getVisibleCells().map((cell) => (
                       <td key={cell.id} className={`task-col task-col--${cell.column.id}`}>
+                        {cell.column.id === 'title' && <span className="task-status" aria-hidden="true" title={`Etapa: ${row.original.stage.name}`}>{statusIcon[row.original.stage.category] ?? '○'}</span>}
                         <table.FlexRender cell={cell} />
                         {cell.column.id === 'title' && changed.has(row.id) && <span className="task-changed">Alterada</span>}
                         {cell.column.id === 'title' && (
-                          <button type="button" className="task-why" aria-expanded={explained === row.id}
-                            aria-label={`Critérios da posição de ${row.original.title}`} title="Critérios da posição"
-                            onClick={() => setExplained((current) => current === row.id ? '' : row.id)}>?</button>
-                        )}
-                        {cell.column.id === 'title' && (
-                          <button type="button" className="task-open" aria-label={`Detalhes de ${row.original.title}`}
-                            onClick={() => onOpenTask(row.original)}>Detalhes</button>
+                          <ActionMenu label={`Ações de ${row.original.title}`}>
+                            <ul>
+                              <li><button type="button" onClick={(event) => { closeMenu(event); onOpenTask(row.original); }}>Detalhes de {row.original.title}</button></li>
+                              <li><button type="button" aria-expanded={explained === row.id} aria-label={`Critérios da posição de ${row.original.title}`}
+                                onClick={() => setExplained((current) => current === row.id ? '' : row.id)}>Critérios da posição</button></li>
+                            </ul>
+                          </ActionMenu>
                         )}
                       </td>
                     ))}

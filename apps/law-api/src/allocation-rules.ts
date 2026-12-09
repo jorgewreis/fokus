@@ -43,7 +43,7 @@ export function openTaskDemand(session: LawSession): { sql: string; values: stri
   return {
     sql: `SELECT wi.assignee_subject AS subject, COUNT(*) AS open_tasks FROM law_work_items AS wi
       JOIN law_work_item_types AS t ON t.organization_id = wi.organization_id AND t.unit_id = wi.unit_id
-        AND t.space_id = wi.space_id AND t.item_type_id = wi.item_type_id AND t.code = 'task'
+        AND t.space_id = wi.space_id AND t.item_type_id = wi.item_type_id AND t.code NOT IN ('expedition', 'determination')
       JOIN law_workflow_states AS s ON s.organization_id = wi.organization_id AND s.unit_id = wi.unit_id
         AND s.space_id = wi.space_id AND s.workflow_id = wi.workflow_id AND s.state_id = wi.state_id AND s.is_terminal = FALSE
       WHERE wi.organization_id = ? AND wi.unit_id = ? AND wi.assignee_issuer = ?
@@ -61,8 +61,8 @@ async function indicatedByRule(connection: Queryable, session: LawSession, space
   taskTypeId: string): Promise<string[]> {
   const { organizationId, unitId } = session.tenant;
   const [rules] = await connection.execute<Array<RowDataPacket & {
-    criterion: 'user' | 'role'; subject: string | null; role: LawAllocationRoleCode | null; active: number;
-  }>>(`SELECT criterion, assignee_subject AS subject, role_code AS role, active FROM law_allocation_rules
+    criterion: 'user' | 'role'; issuer: string | null; subject: string | null; role: LawAllocationRoleCode | null; active: number;
+  }>>(`SELECT criterion, assignee_issuer AS issuer, assignee_subject AS subject, role_code AS role, active FROM law_allocation_rules
     WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND item_type_id = ? ORDER BY active DESC LIMIT 1`,
   [organizationId, unitId, spaceId, taskTypeId]);
   const rule = rules[0];
@@ -73,7 +73,7 @@ async function indicatedByRule(connection: Queryable, session: LawSession, space
     return types[0]?.subject ? [types[0].subject] : [];
   }
   if (!rule.active) return [];
-  if (rule.criterion === 'user') return rule.subject ? [rule.subject] : [];
+  if (rule.criterion === 'user') return rule.issuer === session.issuer && rule.subject ? [rule.subject] : [];
   // Several people may hold the role: the one with fewest open tasks, then by identifier.
   const demand = openTaskDemand(session);
   const [candidates] = await connection.execute<Array<RowDataPacket & { subject: string }>>(`SELECT r.subject
@@ -81,7 +81,7 @@ async function indicatedByRule(connection: Queryable, session: LawSession, space
     JOIN law_user_unit_assignments AS a ON a.issuer = r.issuer AND a.subject = r.subject
       AND a.organization_id = r.organization_id AND a.unit_id = r.unit_id AND a.status = 'active'
     LEFT JOIN (${demand.sql}) AS demand ON demand.subject = r.subject
-    WHERE r.organization_id = ? AND r.unit_id = ? AND r.issuer = ? AND r.role_code = ? AND r.status = 'active'
+    WHERE r.organization_id = ? AND r.unit_id = ? AND r.issuer = ? AND r.status = 'active' AND EXISTS (SELECT 1 FROM law_user_unit_role_profiles AS p WHERE p.issuer = r.issuer AND p.subject = r.subject AND p.organization_id = r.organization_id AND p.unit_id = r.unit_id AND p.role_code = ?)
     ORDER BY COALESCE(demand.open_tasks, 0), r.subject`,
   [...demand.values, organizationId, unitId, session.issuer, rule.role]);
   return candidates.map((candidate) => candidate.subject);
@@ -116,7 +116,7 @@ export class AllocationRuleService {
     await this.requireWorkspace(this.pool, session, spaceId);
     const { organizationId, unitId } = session.tenant;
     const [types] = await this.pool.execute<Array<RowDataPacket & { id: string; name: string }>>(`SELECT item_type_id AS id, name
-      FROM law_work_item_types WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND code = 'task' AND status = 'active'
+      FROM law_work_item_types WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND code NOT IN ('expedition', 'determination') AND status = 'active'
       ORDER BY name`, [organizationId, unitId, spaceId]);
     const rules = await this.select(this.pool, session, spaceId);
     return { taskTypes: types.map(({ id, name }) => ({ id, name })), rules };
@@ -135,7 +135,8 @@ export class AllocationRuleService {
 
   async update(session: LawSession, spaceId: string, ruleId: string, input: LawAllocationRuleInput): Promise<LawAllocationRule> {
     return this.change(session, spaceId, ruleId, 'updated', async (connection) => {
-      await this.lock(connection, session, spaceId, ruleId);
+      const current = await this.lock(connection, session, spaceId, ruleId);
+      if (current.criterion === 'user' && current.issuer !== session.issuer) throw new InvalidAllocationRuleError();
       const target = await this.validate(connection, session, spaceId, input);
       await connection.execute(`UPDATE law_allocation_rules SET item_type_id = ?, criterion = ?,
         assignee_issuer = ?, assignee_subject = ?, role_code = ?
@@ -210,7 +211,7 @@ export class AllocationRuleService {
     input: LawAllocationRuleInput): Promise<[string | null, string | null, string | null]> {
     const { organizationId, unitId } = session.tenant;
     const [types] = await connection.execute<RowDataPacket[]>(`SELECT item_type_id FROM law_work_item_types
-      WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND item_type_id = ? AND code = 'task' AND status = 'active' LIMIT 1`,
+      WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND item_type_id = ? AND code NOT IN ('expedition', 'determination') AND status = 'active' LIMIT 1`,
     [organizationId, unitId, spaceId, input.taskTypeId]);
     if (!types.length) throw new InvalidAllocationRuleError();
     if (input.criterion === 'role') {
@@ -227,11 +228,12 @@ export class AllocationRuleService {
     return [session.issuer, input.assigneeSubject, null];
   }
 
-  private async lock(connection: PoolConnection, session: LawSession, spaceId: string, ruleId: string): Promise<void> {
-    const [rows] = await connection.execute<RowDataPacket[]>(`SELECT rule_id FROM law_allocation_rules
+  private async lock(connection: PoolConnection, session: LawSession, spaceId: string, ruleId: string): Promise<{ criterion: 'user' | 'role'; issuer: string | null }> {
+    const [rows] = await connection.execute<Array<RowDataPacket & { criterion: 'user' | 'role'; issuer: string | null }>>(`SELECT criterion, assignee_issuer AS issuer FROM law_allocation_rules
       WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND rule_id = ? FOR UPDATE`,
     [session.tenant.organizationId, session.tenant.unitId, spaceId, ruleId]);
     if (!rows.length) throw new AllocationRuleNotFoundError();
+    return rows[0]!;
   }
 
   private async select(connection: Queryable, session: LawSession, spaceId: string, ruleId?: string): Promise<LawAllocationRule[]> {

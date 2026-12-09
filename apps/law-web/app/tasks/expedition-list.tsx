@@ -1,5 +1,7 @@
 'use client';
 
+import type { AssignmentCandidate } from './assignment-candidate';
+
 import Button from '@atlaskit/button/default/button';
 import Checkbox from '@atlaskit/checkbox';
 import {
@@ -7,8 +9,6 @@ import {
   LAW_TASK_LIST_DEFAULT_PAGE_SIZE,
   type LawExpeditionList,
   type LawExpeditionListRow,
-  type LawTaskListPreferences,
-  type LawUnitMember,
 } from '@fokus/contracts';
 import { columnVisibilityFeature, createColumnHelper, tableFeatures, useTable } from '@tanstack/react-table';
 import { ConfidentialityBadge, EmptyState, WorkStatusBadge } from '@fokus/ui';
@@ -16,48 +16,61 @@ import { useCallback, useEffect, useState } from 'react';
 import { LawApiError, lawGet } from '../../lib/law-api';
 import { plural, priorityLabels, shortDay } from './format';
 import { ExpeditionPanel } from './item-panel';
+import {
+  readExpeditionDisplayPreferences,
+  writeExpeditionDisplayPreferences,
+  type ExpeditionDisplayPreferences,
+  type ListDensity,
+  type ListWidth,
+} from './list-display-preferences';
+import { ActionMenu } from './task-table';
+import { ToolMenu } from './tool-menu';
 import { StreamIcon } from '../stream-icon';
 
 const features = tableFeatures({ columnVisibilityFeature });
 const helper = createColumnHelper<typeof features, LawExpeditionListRow>();
 
 const labels: Record<string, string> = {
-  cnj: 'Processo', title: 'Determinação', origin: 'Origem', priority: 'Prioridade', stage: 'Situação',
+  title: 'Expedição', origin: 'Origem', priority: 'Prioridade', stage: 'Situação',
   progress: 'Andamento', overdue: 'Atrasos', pending: 'Confirmações', due: 'Próximo prazo', created: 'Criada em', open: 'Ações',
 };
-const essential = ['cnj', 'title', 'open'];
+const essential = ['title', 'open'];
+const columnIds = Object.keys(labels);
+// The columns that start hidden; the others start shown, as the approved layout.
+const startsHidden = ['origin', 'priority', 'pending', 'created'];
 
-type Visibility = Record<string, boolean>;
-const STORAGE = 'law.expedition-columns';
-
-function readVisibility(): Visibility {
-  try {
-    const stored: unknown = JSON.parse(window.localStorage.getItem(STORAGE) ?? '{}');
-    if (!stored || typeof stored !== 'object') return {};
-    return Object.fromEntries(Object.entries(stored).filter(([id, value]) => id in labels && !essential.includes(id) && typeof value === 'boolean'));
-  } catch {
-    return {};
-  }
+function loadDisplay(): ExpeditionDisplayPreferences {
+  const stored = readExpeditionDisplayPreferences(columnIds.filter((id) => !essential.includes(id)));
+  return {
+    ...stored,
+    // Essential columns are never stored as hidden overrides.
+    columns: Object.fromEntries(Object.entries(stored.columns).filter(([id]) => !essential.includes(id))),
+  };
 }
 
 const columnsFor = (onOpen: (row: LawExpeditionListRow) => void) => helper.columns([
   helper.display({
-    id: 'cnj',
+    id: 'title',
     cell: ({ row }) => (
-      <span className="task-cnj">
-        {row.original.cnj}
-        {row.original.confidentialityLevel > 0 && <ConfidentialityBadge level={row.original.confidentialityLevel} compact />}
+      <span className="expedition-title">
+        <b>{row.original.title}</b>
+        <span className="task-cnj">
+          {row.original.cnj}
+          {row.original.confidentialityLevel > 0 && <ConfidentialityBadge level={row.original.confidentialityLevel} compact />}
+        </span>
       </span>
     ),
   }),
-  helper.display({ id: 'title', cell: ({ row }) => row.original.title }),
   helper.display({ id: 'origin', cell: ({ row }) => <span className="task-muted">{row.original.origin}</span> }),
   helper.display({ id: 'priority', cell: ({ row }) => <span className="task-tag">{priorityLabels[row.original.priority]}</span> }),
   helper.display({ id: 'stage', cell: ({ row }) => <WorkStatusBadge name={row.original.stage.name} category={row.original.stage.category} /> }),
   helper.display({
     id: 'progress',
     cell: ({ row }) => (
-      <span className="task-muted">{row.original.completed} de {plural(row.original.tasks, 'tarefa', 'tarefas')} · {row.original.progress}%</span>
+      <span className="expedition-progress">
+        <span className="expedition-progress__bar" aria-hidden="true"><i style={{ width: `${row.original.progress}%` }} /></span>
+        <span className="task-muted">{row.original.completed} de {row.original.tasks} · {row.original.progress}%</span>
+      </span>
     ),
   }),
   helper.display({
@@ -77,8 +90,9 @@ const columnsFor = (onOpen: (row: LawExpeditionListRow) => void) => helper.colum
   helper.display({
     id: 'open',
     cell: ({ row }) => (
-      <button type="button" className="task-open" aria-label={`Dados da expedição ${row.original.title}`}
-        onClick={() => onOpen(row.original)}>Dados</button>
+      <ActionMenu label={`Ações de ${row.original.title}`}>
+        <li><button type="button" aria-label={`Dados da expedição ${row.original.title}`} onClick={() => onOpen(row.original)}>Abrir expedição</button></li>
+      </ActionMenu>
     ),
   }),
 ]);
@@ -127,18 +141,17 @@ function useExpeditions(path: string) {
 export type ExpeditionListProps = {
   spaceId: string;
   stages: readonly { code: string; name: string }[];
-  density: LawTaskListPreferences['density'];
   canChange: boolean;
   canCancel: boolean;
-  adding?: { members: readonly LawUnitMember[] | null };
+  adding?: { members: readonly AssignmentCandidate[] | null };
 };
 
-export function ExpeditionList({ spaceId, stages, density, canChange, canCancel, adding }: ExpeditionListProps) {
+export function ExpeditionList({ spaceId, stages, canChange, canCancel, adding }: ExpeditionListProps) {
   const [filters, setFilters] = useState<Filters>(empty);
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
-  const [choosing, setChoosing] = useState(false);
-  const [visibility, setVisibility] = useState<Visibility>(readVisibility);
+  const [display, setDisplay] = useState<ExpeditionDisplayPreferences>(() => loadDisplay());
+  const shown = (id: string) => display.columns[id] ?? !startsHidden.includes(id);
   const [opened, setOpened] = useState('');
   const { list, error, pending, reload } = useExpeditions(`/workspaces/${encodeURIComponent(spaceId)}/expedition-list?${queryOf(filters, page)}`);
 
@@ -152,18 +165,22 @@ export function ExpeditionList({ spaceId, stages, density, canChange, canCancel,
   if (list && !pending && list.items.length === 0 && page > lastPage) setPage(lastPage);
 
   const change = (next: Partial<Filters>) => { setFilters((value) => ({ ...value, ...next })); setPage(1); };
-  const toggle = (id: string) => {
-    const next = { ...visibility, [id]: visibility[id] === false };
-    setVisibility(next);
-    try { window.localStorage.setItem(STORAGE, JSON.stringify(next)); } catch { /* the choice just is not kept */ }
+  const saveDisplay = (next: ExpeditionDisplayPreferences) => {
+    setDisplay(next);
+    writeExpeditionDisplayPreferences(next);
   };
+  const toggle = (id: string) => {
+    saveDisplay({ ...display, columns: { ...display.columns, [id]: !shown(id) } });
+  };
+  const setDensity = (density: ListDensity) => saveDisplay({ ...display, density });
+  const setWidth = (width: ListWidth) => saveDisplay({ ...display, width });
 
   const table = useTable({
     features,
     columns: columnsFor((row) => setOpened(row.id)),
     data: list?.items ?? [],
     getRowId: (row) => row.id,
-    state: { columnVisibility: visibility },
+    state: { columnVisibility: Object.fromEntries(columnIds.map((id) => [id, shown(id)])) },
   });
   const chip = (text: string, pressed: boolean, next: Partial<Filters>, count?: number) => (
     <button type="button" className="task-chip" aria-pressed={pressed} onClick={() => change(next)}>
@@ -172,41 +189,47 @@ export function ExpeditionList({ spaceId, stages, density, canChange, canCancel,
   );
 
   return (
-    <>
+    <div className={`tasks-list-display tasks-list-display--${display.width}`}>
       <div className="tasks-toolbar">
         <input type="search" aria-label="Buscar expedição por número CNJ ou determinação" placeholder="Buscar por CNJ ou determinação"
           maxLength={100} value={search} onChange={(event) => setSearch(event.target.value)} />
-        {chip('Com tarefas minhas', filters.mine, { mine: !filters.mine })}
-        {chip('Com atraso', filters.due === 'overdue', { due: filters.due === 'overdue' ? '' : 'overdue' }, list?.quickCounts.overdue)}
-        {chip('Vencendo hoje', filters.due === 'today', { due: filters.due === 'today' ? '' : 'today' }, list?.quickCounts.dueToday)}
-        {chip('Aguardando confirmação', filters.pending, { pending: !filters.pending }, list?.quickCounts.pendingConfirmation)}
-        <label>Prioridade
-          <select value={filters.priority} onChange={(event) => change({ priority: event.target.value })}>
-            <option value="">Todas</option>
-            {EXPEDITION_PRIORITIES.map((priority) => <option key={priority} value={priority}>{priorityLabels[priority]}</option>)}
-          </select>
-        </label>
-        <label>Ordenar por
-          <select value={filters.sort} onChange={(event) => change({ sort: event.target.value })}>
-            <option value="">O que pede atenção</option>
-            <option value="due">Prazo mais próximo</option>
-            <option value="created">Mais recentes</option>
-          </select>
-        </label>
-        <span className="tasks-toolbar__view">
-          <div className="task-columns">
-            <Button aria-expanded={choosing} onClick={() => setChoosing((value) => !value)}>Colunas</Button>
-            {choosing && (
-              <div className="task-columns__panel" role="group" aria-label="Colunas visíveis">
-                <ul>
-                  {Object.entries(labels).filter(([id]) => !essential.includes(id)).map(([id, label]) => (
-                    <li key={id}><Checkbox label={label} isChecked={visibility[id] !== false} onChange={() => toggle(id)} /></li>
-                  ))}
-                </ul>
-              </div>
-            )}
-          </div>
-        </span>
+        <ToolMenu label="Filtros">
+          <span className="tool-menu__label">Atalhos</span>
+          {chip('Com tarefas minhas', filters.mine, { mine: !filters.mine })}
+          {chip('Com atraso', filters.due === 'overdue', { due: filters.due === 'overdue' ? '' : 'overdue' }, list?.quickCounts.overdue)}
+          {chip('Vencendo hoje', filters.due === 'today', { due: filters.due === 'today' ? '' : 'today' }, list?.quickCounts.dueToday)}
+          {chip('Aguardando confirmação', filters.pending, { pending: !filters.pending }, list?.quickCounts.pendingConfirmation)}
+          <hr className="tool-menu__sep" />
+          <label className="tool-menu__field">Prioridade
+            <select value={filters.priority} onChange={(event) => change({ priority: event.target.value })}>
+              <option value="">Todas</option>
+              {EXPEDITION_PRIORITIES.map((priority) => <option key={priority} value={priority}>{priorityLabels[priority]}</option>)}
+            </select>
+          </label>
+        </ToolMenu>
+        <ToolMenu label="Display">
+          <label className="tool-menu__field">Ordenar por
+            <select value={filters.sort} onChange={(event) => change({ sort: event.target.value })}>
+              <option value="">O que pede atenção</option>
+              <option value="due">Prazo mais próximo</option>
+              <option value="created">Mais recentes</option>
+            </select>
+          </label>
+          <hr className="tool-menu__sep" />
+          <button type="button" aria-pressed={display.density === 'comfortable'}
+            onClick={() => setDensity(display.density === 'compact' ? 'comfortable' : 'compact')}>
+            Densidade: {display.density === 'compact' ? 'compacta' : 'confortável'}
+          </button>
+          <button type="button" aria-pressed={display.width === 'wide'}
+            onClick={() => setWidth(display.width === 'standard' ? 'wide' : 'standard')}>
+            Largura: {display.width === 'standard' ? 'padrão' : 'ampla'}
+          </button>
+          <hr className="tool-menu__sep" />
+          <span className="tool-menu__label">Colunas</span>
+          {Object.entries(labels).filter(([id]) => !essential.includes(id)).map(([id, label]) => (
+            <Checkbox key={id} label={label} isChecked={shown(id)} onChange={() => toggle(id)} />
+          ))}
+        </ToolMenu>
       </div>
 
       {!pending && error && (
@@ -223,14 +246,18 @@ export function ExpeditionList({ spaceId, stages, density, canChange, canCancel,
         </EmptyState>
       )}
       {list && list.items.length > 0 && (
-        <div className="task-table-scroll" aria-busy={pending}>
-          <table className={`task-table task-table--${density}`} aria-label="Expedições">
+        <div className="task-table-scroll" role="region" aria-label="Lista de expedições; role horizontalmente para ver as colunas" tabIndex={0} aria-busy={pending}>
+          <table className={`task-table task-table--${display.density}`} aria-label="Expedições">
             <thead>
-              <tr>{table.getVisibleLeafColumns().map((column) => <th key={column.id} scope="col">{labels[column.id]}</th>)}</tr>
+              <tr>{table.getVisibleLeafColumns().map((column) => (
+                <th key={column.id} scope="col" className={`task-col task-col--${column.id}`}>{labels[column.id]}</th>
+              ))}</tr>
             </thead>
             <tbody>
               {table.getRowModel().rows.map((row) => (
-                <tr key={row.id}>{row.getVisibleCells().map((cell) => <td key={cell.id}><table.FlexRender cell={cell} /></td>)}</tr>
+                <tr key={row.id}>{row.getVisibleCells().map((cell) => (
+                  <td key={cell.id} className={`task-col task-col--${cell.column.id}`}><table.FlexRender cell={cell} /></td>
+                ))}</tr>
               ))}
             </tbody>
           </table>
@@ -250,6 +277,6 @@ export function ExpeditionList({ spaceId, stages, density, canChange, canCancel,
         <ExpeditionPanel spaceId={spaceId} expeditionId={opened} stages={stages} canChange={canChange} canCancel={canCancel} adding={adding}
           onChanged={reload} onClose={() => setOpened('')} />
       )}
-    </>
+    </div>
   );
 }

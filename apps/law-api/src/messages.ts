@@ -1,13 +1,14 @@
-import { randomUUID } from 'node:crypto';
-import type { Pool, RowDataPacket } from 'mysql2/promise';
-import type { FastifyInstance, FastifyRequest } from 'fastify';
+import { createHash, randomUUID } from 'node:crypto';
+import type { Pool, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { LawMessagePreview, LawNotification, LawNotificationType } from '@fokus/contracts';
 import type { LawSession } from '@fokus/auth';
 import { hasLawPermission, type LawRole } from './authorization.js';
 import { NotificationService, NotificationWorkspaceNotFoundError } from './notifications.js';
 import { SignatureService } from './signatures.js';
+import { ChannelError, readMessagingConfig, type ChannelAdapter, type MessageChannel, type MessagingConfig } from './channels.js';
 
-// REI-539: only the texts. There is no provider, contact or sending path here.
+// REI-539: textos, planejamento e envio. Sem canal configurado (padrão) nada sai do sistema.
 
 const headings: Record<LawNotificationType, string> = {
   signature: 'aguardando assinatura',
@@ -23,12 +24,12 @@ const oneLine = (value: string): string => value.replace(/\s+/g, ' ').trim();
  * The messenger text, complete for every process, secret ones included (product decision). It may only
  * be built for someone who currently reads the item.
  */
-export function composeMessage(notice: Pick<LawNotification, 'type' | 'title' | 'cnj'>, defendantName: string,
+export function composeMessage(notice: Pick<LawNotification, 'type' | 'title' | 'cnj'>, defendantName: string | null,
   systemName: string | null): string {
   return [
     `Fokus Law · ${headings[notice.type]}`,
     `Processo: ${notice.cnj}`,
-    `Réu: ${oneLine(defendantName)}`,
+    `Réu: ${oneLine(defendantName ?? 'Não informado')}`,
     `${notice.type === 'signature' ? 'Documento pendente' : 'Pendência'}: ${oneLine(notice.title)}`,
     `Sistema: ${oneLine(systemName ?? 'Fokus Law')}`,
   ].join('\n');
@@ -56,7 +57,7 @@ export class MessagePreviewService {
   private readonly notifications: NotificationService;
   private readonly signatures: SignatureService;
 
-  constructor(private readonly pool: Pool) {
+  constructor(private readonly pool: Pool, private readonly sendingEnabled = false) {
     this.notifications = new NotificationService(pool);
     this.signatures = new SignatureService(pool);
   }
@@ -66,12 +67,12 @@ export class MessagePreviewService {
     // The notices already carry only what the user reads now.
     const unread = (await this.notifications.list(session, role, spaceId, canConfirm)).items.filter((item) => !item.read);
     const email = composeEmailSummary(unread);
-    if (!unread.length) return { sendingEnabled: false, email, messages: [] };
+    if (!unread.length) return { sendingEnabled: this.sendingEnabled, email, messages: [] };
     const systems = new Map((await this.signatures.pending(session, role, spaceId))
       .map((item) => [`signature:${item.id}`, item.systemName]));
     const items = [...new Set(unread.map((item) => item.workItemId))];
     const [rows] = await this.pool.execute<Array<RowDataPacket & {
-      workItemId: string; processId: string; defendantName: string; confidentialityLevel: number;
+      workItemId: string; processId: string; defendantName: string | null; confidentialityLevel: number;
     }>>(`SELECT wi.work_item_id AS workItemId, p.process_id AS processId, p.defendant_name AS defendantName,
         p.confidentiality_level AS confidentialityLevel
       FROM law_work_items AS wi
@@ -91,7 +92,7 @@ export class MessagePreviewService {
       [randomUUID(), session.tenant.organizationId, session.tenant.unitId, session.issuer, session.subject, processId]);
     }
     return {
-      sendingEnabled: false,
+      sendingEnabled: this.sendingEnabled,
       email,
       messages: unread.flatMap((item) => {
         const process = processes.get(item.workItemId);
@@ -101,21 +102,139 @@ export class MessagePreviewService {
   }
 }
 
-export function registerMessageRoutes(app: FastifyInstance, pool: Pool, service = new MessagePreviewService(pool)): void {
-  app.get<{ Params: { spaceId: string } }>('/workspaces/:spaceId/notifications/message-preview', {
-    schema: { params: { type: 'object', additionalProperties: false, required: ['spaceId'],
-      properties: { spaceId: { type: 'string', minLength: 1, maxLength: 64 } } } },
-  }, async (request, reply) => {
+
+/** Planned sends for one channel: one e-mail summary per distinct content, one messenger text per unread notice. */
+export type PlannedMessage = { channel: MessageChannel; key: string; subject?: string; text: string };
+
+export function planMessages(channels: readonly MessageChannel[], preview: Pick<LawMessagePreview, 'email' | 'messages'>,
+  day: string): PlannedMessage[] {
+  return channels.flatMap((channel): PlannedMessage[] => {
+    if (channel !== 'email') return preview.messages.map((message) => ({ channel, key: message.key, text: message.text }));
+    if (!preview.email) return [];
+    const digest = createHash('sha256').update(preview.email.body).digest('hex').slice(0, 16);
+    return [{ channel, key: `summary:${day}:${digest}`, subject: preview.email.subject, text: preview.email.body }];
+  });
+}
+
+export const MAX_DELIVERY_ATTEMPTS = 5;
+
+export type DispatchSummary = { sent: number; simulated: number; failed: number; skipped: number };
+export type DispatchInput = {
+  session: LawSession; role: LawRole; spaceId: string; canConfirm: boolean;
+  adapters: Partial<Record<MessageChannel, ChannelAdapter>>; now?: Date;
+};
+
+type Scope = { organizationId: string; unitId: string; spaceId: string; issuer: string; subject: string };
+
+/** A claim not finished within this lease is reclaimed; the provider may then receive the message twice, which is preferred to losing it. */
+export const CLAIM_LEASE_MINUTES = 10;
+
+const isDuplicate = (error: unknown): boolean =>
+  typeof error === 'object' && error !== null && 'code' in error && error.code === 'ER_DUP_ENTRY';
+
+/** Claims a delivery: a new row, a failed one still under the attempt limit, or a claim whose lease has expired. */
+async function claimDelivery(pool: Pool, scope: Scope, channel: MessageChannel, key: string): Promise<string | null> {
+  const where = 'organization_id = ? AND unit_id = ? AND space_id = ? AND issuer = ? AND subject = ? AND channel = ? AND notification_key = ?';
+  const args = [scope.organizationId, scope.unitId, scope.spaceId, scope.issuer, scope.subject, channel, key];
+  const deliveryId = randomUUID();
+  try {
+    await pool.execute(`INSERT INTO law_message_deliveries
+      (delivery_id, organization_id, unit_id, space_id, issuer, subject, channel, notification_key, status, claimed_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'queued', CURRENT_TIMESTAMP(3))`, [deliveryId, ...args]);
+    return deliveryId;
+  } catch (error) {
+    if (!isDuplicate(error)) throw error;
+  }
+  const [claimed] = await pool.execute<ResultSetHeader>(`UPDATE law_message_deliveries
+    SET status = 'queued', attempts = attempts + 1, claimed_at = CURRENT_TIMESTAMP(3), failure_code = NULL
+    WHERE ${where} AND attempts < ? AND (
+      (status = 'failed')
+      OR (status = 'queued' AND claimed_at < CURRENT_TIMESTAMP(3) - INTERVAL ${CLAIM_LEASE_MINUTES} MINUTE))`,
+  [...args, MAX_DELIVERY_ATTEMPTS]);
+  if (claimed.affectedRows !== 1) return null;
+  const [rows] = await pool.execute<RowDataPacket[]>(`SELECT delivery_id AS deliveryId FROM law_message_deliveries WHERE ${where}`, args);
+  return rows[0]?.deliveryId ?? null;
+}
+
+async function recordDelivery(pool: Pool, scope: Scope, deliveryId: string, status: 'sent' | 'simulated' | 'failed',
+  providerMessageId: string | null, failureCode: string | null): Promise<void> {
+  await pool.execute(`UPDATE law_message_deliveries
+    SET status = ?, provider_message_id = ?, failure_code = ?, finished_at = CURRENT_TIMESTAMP(3)
+    WHERE delivery_id = ?`, [status, providerMessageId, failureCode, deliveryId]);
+  await pool.execute(`INSERT INTO law_audit_events
+    (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
+    VALUES (?, ?, ?, ?, ?, 'message.sent', 'message_delivery', ?, ?)`,
+  [randomUUID(), scope.organizationId, scope.unitId, scope.issuer, scope.subject, deliveryId,
+    JSON.stringify({ status, failureCode })]);
+}
+
+/**
+ * Sends the user's own unread notices to the verified contacts they enabled. Only the people who read the item
+ * receive it, and each notice goes once per channel: the delivery table holds the key, never the text.
+ */
+export async function dispatchForUser(pool: Pool, input: DispatchInput): Promise<DispatchSummary> {
+  const summary: DispatchSummary = { sent: 0, simulated: 0, failed: 0, skipped: 0 };
+  const channels = (Object.keys(input.adapters) as MessageChannel[]);
+  if (!channels.length) return summary;
+  const { session } = input;
+  const scope: Scope = { organizationId: session.tenant.organizationId, unitId: session.tenant.unitId,
+    issuer: session.issuer, subject: session.subject, spaceId: input.spaceId };
+  const preview = await new MessagePreviewService(pool, true).preview(session, input.role, input.spaceId, input.canConfirm);
+  const day = (input.now ?? new Date()).toISOString().slice(0, 10);
+  const [contacts] = await pool.execute<RowDataPacket[]>(`SELECT channel, address FROM law_message_contacts
+    WHERE organization_id = ? AND unit_id = ? AND issuer = ? AND subject = ?
+      AND enabled = TRUE AND verified_at IS NOT NULL AND channel IN (${channels.map(() => '?').join(', ')})`,
+  [scope.organizationId, scope.unitId, scope.issuer, scope.subject, ...channels]);
+  for (const contact of contacts as Array<RowDataPacket & { channel: MessageChannel; address: string }>) {
+    const adapter = input.adapters[contact.channel];
+    if (!adapter) continue;
+    for (const planned of planMessages([contact.channel], preview, day)) {
+      // Simulated runs write nothing to the queue, so a later live run still delivers the same notice.
+      if (adapter.simulated) { summary.simulated += 1; continue; }
+      const deliveryId = await claimDelivery(pool, scope, contact.channel, planned.key);
+      if (!deliveryId) { summary.skipped += 1; continue; }
+      let providerMessageId: string | null;
+      try {
+        providerMessageId = (await adapter.send({ to: contact.address, subject: planned.subject, text: planned.text })).providerMessageId;
+      } catch (error) {
+        // Only a failed send is recorded as failed. A failure to record a successful send leaves the claim to expire.
+        const code = error instanceof ChannelError ? error.code : 'unexpected';
+        await recordDelivery(pool, scope, deliveryId, 'failed', null, code);
+        summary.failed += 1;
+        continue;
+      }
+      await recordDelivery(pool, scope, deliveryId, 'sent', providerMessageId, null);
+      summary.sent += 1;
+    }
+  }
+  return summary;
+}
+
+export function registerMessageRoutes(app: FastifyInstance, pool: Pool, messaging: MessagingConfig = readMessagingConfig(process.env)): void {
+  const sendingEnabled = Object.keys(messaging.adapters).length > 0;
+  const service = new MessagePreviewService(pool, sendingEnabled);
+  const guard = async (request: FastifyRequest, reply: FastifyReply, action: (session: LawSession, role: LawRole, canConfirm: boolean) => Promise<unknown>) => {
     reply.header('Cache-Control', 'no-store');
     const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
     const authorization = await app.authorizationService.resolve(session);
     if (!authorization || !hasLawPermission(authorization, 'work.read')) return reply.code(403).send({ error: 'permission_denied' });
     try {
-      return await service.preview(session, authorization.role, request.params.spaceId,
-        hasLawPermission(authorization, 'work.confirm_assignment'));
+      return await action(session, authorization.role, hasLawPermission(authorization, 'work.confirm_assignment'));
     } catch (error) {
       if (error instanceof NotificationWorkspaceNotFoundError) return reply.code(404).send({ error: 'workspace_not_found' });
       throw error;
     }
-  });
+  };
+  const params = { type: 'object', additionalProperties: false, required: ['spaceId'],
+    properties: { spaceId: { type: 'string', minLength: 1, maxLength: 64 } } } as const;
+  app.get<{ Params: { spaceId: string } }>('/workspaces/:spaceId/notifications/message-preview', { schema: { params } },
+    (request, reply) => guard(request, reply, (session, role, canConfirm) =>
+      service.preview(session, role, request.params.spaceId, canConfirm)));
+  app.post<{ Params: { spaceId: string } }>('/workspaces/:spaceId/notifications/dispatch', { schema: { params } },
+    (request, reply) => {
+      if (!sendingEnabled) return reply.code(409).send({ error: 'messaging_disabled', reason: messaging.blockedReason });
+      return guard(request, reply, (session, role, canConfirm) => dispatchForUser(pool, {
+        session, role, spaceId: request.params.spaceId, canConfirm, adapters: messaging.adapters,
+      }));
+    });
 }

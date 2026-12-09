@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { Pool, PoolConnection, RowDataPacket } from 'mysql2/promise';
+import type { Pool, PoolConnection, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import {
   expeditionWorkspacePreset,
@@ -11,6 +11,7 @@ import {
   type LawAllocationCreationMode,
   type LawAllocationOrigin,
   type LawExpedition,
+  type LawExpeditionDocument,
   type LawExpeditionFromTemplate,
   type LawExpeditionRegistration,
   type LawExpeditionTemplate,
@@ -28,12 +29,18 @@ import {
   LAW_SIGNATURE_STAGE,
   lawSignatureChoiceSchema,
   type LawSignatureChoice,
+  type LawFieldCondition,
+  type LawFieldMoment,
 } from '@fokus/contracts';
 import type { LawSession } from '@fokus/auth';
 import { resolveRuleAssignee } from './allocation-rules.js';
+import {
+  CustomFieldValueError, INITIAL_MODEL_TASK_CODE, isTaskKindCode, resolveCustomFieldValues, type CustomFieldDefinitionForType,
+} from './work-item-kinds.js';
 import { claimOnExecution, drawLottery } from './allocation.js';
 import { canReadProcessInScope, hasLawPermission, processVisibilitySql, type AuthorizationSnapshot, type LawRole } from './authorization.js';
 import { isValidCnjNumber } from '@fokus/contracts';
+import { normalizeRegisteredTaskPoints } from './production-score.js';
 import {
   requestSignature, SignatureSignerMissingError, SignatureSystemMissingError, SignerNotFoundError, SignerWithoutAccessError,
   withdrawSignature,
@@ -42,7 +49,7 @@ import {
 } from './signatures.js';
 
 type CorrectableRow = RowDataPacket & {
-  id: string; parentId: string | null; stateId: string; workflowId: string; stage: string; terminal: number; code: 'task' | 'expedition';
+  id: string; parentId: string | null; stateId: string; workflowId: string; stage: string; terminal: number; code: string; createdAt: Date;
   title: string; dueAt: Date | null; origin: string; priority: NonNullable<LawExpeditionUpdate['priority']>; processId: string;
 };
 type WorkspaceRow = RowDataPacket & { status: 'active' | 'archived' };
@@ -54,7 +61,7 @@ type TypeRow = RowDataPacket & {
   id: string; code: string; name: string; workflowId: string; requiresAssignee: number; requiresDueDate: number;
   completionPolicy: 'manual' | 'all_children_of_type_terminal'; completionChildTypeId: string | null;
 };
-type StagedItemRow = RowDataPacket & { id: string; stateId: string; workflowId: string; stage: string; terminal: number };
+type StagedItemRow = RowDataPacket & { id: string; stateId: string; workflowId: string; stage: string; terminal: number; createdAt: Date };
 type StageRow = RowDataPacket & { id: string; code: string; name: string; terminal: number };
 type ExpeditionItemRow = RowDataPacket & {
   id: string; parentId: string | null; typeCode: string; typeName: string; title: string; stage: string;
@@ -75,8 +82,11 @@ function standaloneDueAt(input: LawStandaloneTaskRegistration): Date | null {
   return Number.isNaN(dueAt.getTime()) ? null : dueAt;
 }
 
+
 export class ExpeditionWorkspaceNotFoundError extends Error {}
 export class ExpeditionCatalogConflictError extends Error {}
+export class ExpeditionAssigneeRequiredError extends TypeError {}
+export class ExpeditionCustomFieldError extends TypeError {}
 export class ExpeditionProcessNotFoundError extends Error {}
 export class ExpeditionAssigneeNotFoundError extends Error {}
 export class ExpeditionInvalidStateError extends Error {}
@@ -94,6 +104,22 @@ export class SignatureClosedError extends Error {}
 
 type TemplateTask = { title: string; dueInDays: number };
 type ExpeditionTemplateSource = { templateId: string; version: number; tasks: readonly TemplateTask[] };
+
+const DOCUMENT_TEXT_LIMITS = { type: 80, number: 60, recipient: 200, originSector: 80, fulfillmentSector: 80 } as const;
+
+/** Rejects blank or padded text and impossible dates before anything is written. */
+export function validateDocument(document: LawExpeditionDocument): void {
+  for (const [key, limit] of Object.entries(DOCUMENT_TEXT_LIMITS)) {
+    const value = (document as unknown as Record<string, string | undefined>)[key];
+    if (value === undefined) continue;
+    if (value.trim() !== value || !value || value.length > limit) throw new TypeError('Invalid expedition document.');
+  }
+  if (!document.type) throw new TypeError('Invalid expedition document.');
+  const date = document.plannedSendDate;
+  if (date !== undefined && (!/^\d{4}-\d{2}-\d{2}$/.test(date) || new Date(`${date}T00:00:00Z`).toISOString().slice(0, 10) !== date)) {
+    throw new TypeError('Invalid expedition document date.');
+  }
+}
 
 const asIso = (value: Date | string): string => value instanceof Date ? value.toISOString() : new Date(value).toISOString();
 
@@ -135,7 +161,8 @@ export class ExpeditionService {
         const fromId = stageIds.get(transition.fromStageCode)!;
         const toId = stageIds.get(transition.toStageCode)!;
         const [existing] = await connection.execute<RowDataPacket[]>(`SELECT transition_id FROM law_workflow_transitions
-          WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND workflow_id = ? AND from_state_id = ? AND to_state_id = ? LIMIT 1`,
+          WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND workflow_id = ? AND from_state_id = ? AND to_state_id = ?
+          AND valid_to IS NULL LIMIT 1`,
         [...scope, workflowId, fromId, toId]);
         if (!existing.length) await connection.execute(`INSERT INTO law_workflow_transitions
           (organization_id, unit_id, space_id, workflow_id, transition_id, from_state_id, to_state_id, code, name)
@@ -190,7 +217,8 @@ export class ExpeditionService {
   }
 
   async create(session: LawSession, role: LawRole, spaceId: string, input: LawExpeditionRegistration,
-    source?: ExpeditionTemplateSource): Promise<LawExpedition> {
+    source?: ExpeditionTemplateSource, document?: LawExpeditionDocument): Promise<LawExpedition> {
+    if (document) validateDocument(document);
     if (!isValidCnjNumber(input.processCnj) || input.origin.trim() !== input.origin || !input.origin.trim()
       || input.origin.length > 120 || input.determinationTitle.trim() !== input.determinationTitle
       || input.tasks.some((task) => task.title.trim() !== task.title || task.title.length > 500
@@ -277,7 +305,13 @@ export class ExpeditionService {
           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [...itemBase, expeditionId, id, source.templateId,
           source.version, taskIds.length, task.title, sourceTask.dueInDays, new Date(task.dueAt)]);
       }
+      if (document) await connection.execute(`INSERT INTO law_expedition_documents
+        (organization_id, unit_id, space_id, expedition_id, document_type, document_number, recipient, origin_sector,
+         fulfillment_sector, planned_send_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [...itemBase, expeditionId,
+        document.type, document.number ?? null, document.recipient ?? null, document.originSector ?? null,
+        document.fulfillmentSector ?? null, document.plannedSendDate ?? null]);
       await this.audit(connection, session, 'work.expedition.created', 'work_item', expeditionId, {
+        ...(document ? { documentType: document.type } : {}),
         processId: process.processId, origin: input.origin, priority: input.priority, determinationId, taskIds,
         allocations: allocations.map((allocation, index) => ({ taskId: taskIds[index], assigneeSubject: allocation.subject,
           origin: allocation.origin, ...(allocation.draw ? { draw: allocation.draw } : {}) })),
@@ -412,7 +446,6 @@ export class ExpeditionService {
   }
 
   async createFromTemplate(session: LawSession, role: LawRole, spaceId: string, input: LawExpeditionFromTemplate): Promise<LawExpedition> {
-    if (!Number.isFinite(Date.parse(input.startAt))) throw new TypeError('Invalid expedition start date.');
     const template = await this.getTemplate(session, spaceId, input.templateId);
     if (!template || template.status !== 'active') throw new ExpeditionTemplateNotFoundError();
     const version = template.versions.find((item) => item.number === template.currentVersion);
@@ -423,20 +456,22 @@ export class ExpeditionService {
     if (input.dueInDays?.some((days) => !Number.isInteger(days) || days < 1 || days > 3650)) throw new TypeError('Invalid adjusted days.');
     // The adjusted days belong to this expedition; the template version keeps its own.
     const planned = version.tasks.map((task, index) => ({ ...task, dueInDays: input.dueInDays?.[index] ?? task.dueInDays }));
-    const start = new Date(input.startAt);
+    // The days count from the creation of the expedition, in calendar days.
+    const created = new Date();
     const tasks = planned.map((task, index) => ({
-      title: task.title, assigneeSubject: input.assigneeSubjects[index] ?? undefined,
+      title: task.title, assigneeSubject: input.assigneeSubjects?.[index] ?? undefined,
       allocation: input.allocationModes?.[index] ?? undefined,
-      dueAt: new Date(start.getTime() + task.dueInDays * 86_400_000).toISOString(),
+      dueAt: new Date(created.getTime() + task.dueInDays * DAY_MS).toISOString(),
     }));
     return this.create(session, role, spaceId, {
       processCnj: input.processCnj, origin: input.origin, priority: input.priority,
       determinationTitle: input.determinationTitle, tasks,
-    }, { templateId: template.id, version: version.number, tasks: planned });
+    }, { templateId: template.id, version: version.number, tasks: planned }, input.document);
   }
 
   async createStandaloneTask(session: LawSession, role: LawRole, spaceId: string, input: LawStandaloneTaskRegistration): Promise<{
-    id: string; expeditionId: null; processId: string; title: string; stage: string; assigneeSubject: string | null; dueAt: string;
+    id: string; expeditionId: null; processId: string; title: string; stage: string; assigneeSubject: string | null;
+    dueAt: string; taskPoints: number;
   }> {
     const dueAt = standaloneDueAt(input);
     if (!isValidCnjNumber(input.processCnj) || input.title.trim() !== input.title || !dueAt) {
@@ -452,43 +487,117 @@ export class ExpeditionService {
     const process = processes[0];
     if (!process || !await canReadProcessInScope(this.pool, process, session, role)) throw new ExpeditionProcessNotFoundError();
     const id = randomUUID();
-    let assigneeSubject: string | null = null;
     const connection = await this.pool.getConnection();
     try {
       await connection.beginTransaction();
       await this.requireActiveSpace(connection, session, spaceId);
+      // Tarefa pode ser de qualquer tipo ativo que não seja expedição ou determinação (REI-566). Sem tipo escolhido, vale o tipo task.
       const [types] = await connection.execute<TypeRow[]>(`SELECT item_type_id AS id, code, name, workflow_id AS workflowId,
         requires_assignee AS requiresAssignee, requires_due_date AS requiresDueDate, completion_policy AS completionPolicy,
         completion_child_type_id AS completionChildTypeId FROM law_work_item_types
-        WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND code = 'task' AND status = 'active' LIMIT 1`,
+        WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND status = 'active' AND code NOT IN ('expedition', 'determination')`,
       [session.tenant.organizationId, session.tenant.unitId, spaceId]);
-      const type = types[0];
-      if (!type) throw new ExpeditionCatalogConflictError();
-      if (input.taskTypeId && input.taskTypeId !== type.id) throw new TypeError('Unknown task type.');
+      const type = input.taskTypeId
+        ? types.find((candidate) => candidate.id === input.taskTypeId)
+        : types.find((candidate) => candidate.code === 'task');
+      if (!type) {
+        if (input.taskTypeId) throw new TypeError('Unknown task type.');
+        throw new ExpeditionCatalogConflictError();
+      }
       const [stage] = await connection.execute<Array<RowDataPacket & { id: string; code: string }>>(`SELECT state_id AS id, code
         FROM law_workflow_states WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND workflow_id = ? AND code = ?
           AND is_terminal = FALSE LIMIT 1`,
       [session.tenant.organizationId, session.tenant.unitId, spaceId, type.workflowId, initialStage]);
       if (!stage[0]) throw new TypeError('Unknown initial stage.');
+      const mode = input.allocation ?? 'rule';
       const allocation = await this.allocate(connection, session, spaceId, type.id, process, input);
+      // Tipo que exige responsável não aceita tarefa sem um: a regra e o sorteio precisam ter resolvido alguém. A autoatribuição
+      // continua valendo para o tipo task do modelo inicial, que a usa desde a origem (REI-566).
+      const selfClaimOfInitialModel = mode === 'self_claim' && type.code === INITIAL_MODEL_TASK_CODE;
+      if (type.requiresAssignee && !allocation.subject && !selfClaimOfInitialModel) throw new ExpeditionAssigneeRequiredError();
+      const customValues = await this.resolveCustomValues(connection, session, spaceId, type.id, input.customFieldValues);
+      const allowSelfClaimWhenAllocated = Boolean(input.allowSelfClaimWhenAllocated);
+      let taskPoints: number;
+      try {
+        taskPoints = normalizeRegisteredTaskPoints(input.taskPoints);
+      } catch {
+        throw new TypeError('Invalid taskPoints');
+      }
       await connection.execute(`INSERT INTO law_work_items
         (organization_id, unit_id, space_id, work_item_id, item_type_id, workflow_id, state_id, title, process_id,
-         origin, priority, confidentiality_level, assignee_issuer, assignee_subject, assignment_origin, assignment_pending, due_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '', 'medium', ?, ?, ?, ?, ?, ?)`, [
+         origin, priority, confidentiality_level, assignee_issuer, assignee_subject, assignment_origin, assignment_pending,
+         allow_self_claim_when_allocated, due_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '', 'medium', ?, ?, ?, ?, ?, ?, ?)`, [
         session.tenant.organizationId, session.tenant.unitId, spaceId, id, type.id, type.workflowId, stage[0].id,
         input.title, process.processId, process.confidentialityLevel, allocation.subject && session.issuer, allocation.subject,
-        allocation.origin, awaitsConfirmation(allocation), dueAt,
+        allocation.origin, awaitsConfirmation(allocation), allowSelfClaimWhenAllocated, dueAt,
       ]);
+      await connection.execute(`INSERT INTO law_work_item_production_values
+        (organization_id, unit_id, space_id, work_item_id, task_points, complexity_level)
+        VALUES (?, ?, ?, ?, ?, NULL)`, [
+        session.tenant.organizationId, session.tenant.unitId, spaceId, id, taskPoints,
+      ]);
+      for (const value of customValues) {
+        await connection.execute(`INSERT INTO law_work_item_custom_values
+          (organization_id, unit_id, space_id, work_item_id, item_type_id, field_id, value_json) VALUES (?, ?, ?, ?, ?, ?, ?)`, [
+          session.tenant.organizationId, session.tenant.unitId, spaceId, id, type.id, value.fieldId, JSON.stringify(value.value),
+        ]);
+      }
       await this.audit(connection, session, 'work.task.created_standalone', 'work_item', id,
-        { processId: process.processId, expeditionId: null, dueAt: dueAt.toISOString(), initialStage,
+        { processId: process.processId, expeditionId: null, dueAt: dueAt.toISOString(), initialStage, itemTypeCode: type.code,
+          customFieldIds: customValues.map((value) => value.fieldId),
           ...(input.dueInDays === undefined ? {} : { dueInDays: input.dueInDays }),
+          allowSelfClaimWhenAllocated, taskPoints,
           assigneeSubject: allocation.subject, allocationOrigin: allocation.origin, ...(allocation.draw ? { draw: allocation.draw } : {}) });
       await connection.commit();
-      assigneeSubject = allocation.subject;
+      return { id, expeditionId: null, processId: process.processId, title: input.title, stage: initialStage,
+        assigneeSubject: allocation.subject, dueAt: dueAt.toISOString(), taskPoints };
     } catch (error) { await connection.rollback(); throw error; }
     finally { connection.release(); }
-    return { id, expeditionId: null, processId: process.processId, title: input.title, stage: initialStage,
-      assigneeSubject, dueAt: dueAt.toISOString() };
+  }
+
+  /** Confere os valores de campos personalizados contra as definições ativas vinculadas ao tipo do item, no momento dado. */
+  private async resolveCustomValues(connection: PoolConnection, session: LawSession, spaceId: string, itemTypeId: string,
+    provided: LawStandaloneTaskRegistration['customFieldValues'], moment: LawFieldMoment = 'create',
+    context: Readonly<Record<string, unknown>> = {}): Promise<ReturnType<typeof resolveCustomFieldValues>> {
+    const [rows] = await connection.execute<Array<RowDataPacket & {
+      fieldId: string; fieldType: string; isRequired: number;
+      definitionJson: string | { options?: Array<{ code: string }>; moment?: LawFieldMoment; visibleWhen?: LawFieldCondition | null } | null;
+    }>>(`SELECT d.field_id AS fieldId, d.field_type AS fieldType, d.is_required AS isRequired, d.definition_json AS definitionJson
+      FROM law_custom_field_item_types AS l JOIN law_custom_field_definitions AS d ON d.organization_id = l.organization_id
+        AND d.unit_id = l.unit_id AND d.space_id = l.space_id AND d.field_id = l.field_id
+      WHERE l.organization_id = ? AND l.unit_id = ? AND l.space_id = ? AND l.item_type_id = ? AND d.status = 'active'`,
+    [session.tenant.organizationId, session.tenant.unitId, spaceId, itemTypeId]);
+    const definitions: CustomFieldDefinitionForType[] = rows.map((row) => {
+      const json = typeof row.definitionJson === 'string'
+        ? JSON.parse(row.definitionJson) as { options?: Array<{ code: string }>; moment?: LawFieldMoment; visibleWhen?: LawFieldCondition | null }
+        : (row.definitionJson ?? {});
+      return { fieldId: row.fieldId, fieldType: row.fieldType, isRequired: Boolean(row.isRequired), options: json.options ?? [],
+        moment: json.moment ?? 'create', visibleWhen: json.visibleWhen ?? null };
+    });
+    try {
+      return resolveCustomFieldValues(definitions, provided, moment, context);
+    } catch (error) {
+      if (error instanceof CustomFieldValueError) throw new ExpeditionCustomFieldError();
+      throw error;
+    }
+  }
+
+  /** Ao concluir, grava os campos pedidos na conclusão; os valores da criação entram como contexto das condições e/ou. */
+  private async saveCompletionValues(connection: PoolConnection, session: LawSession, spaceId: string, itemTypeId: string,
+    workItemId: string, provided: LawStandaloneTaskRegistration['customFieldValues']): Promise<void> {
+    const [stored] = await connection.execute<Array<RowDataPacket & { fieldId: string; value: unknown }>>(`SELECT field_id AS fieldId, value_json AS value
+      FROM law_work_item_custom_values WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND work_item_id = ?`,
+    [session.tenant.organizationId, session.tenant.unitId, spaceId, workItemId]);
+    const context = Object.fromEntries(stored.map((row) => [row.fieldId, row.value]));
+    const values = await this.resolveCustomValues(connection, session, spaceId, itemTypeId, provided, 'complete', context);
+    for (const value of values) {
+      await connection.execute(`INSERT INTO law_work_item_custom_values
+        (organization_id, unit_id, space_id, work_item_id, item_type_id, field_id, value_json) VALUES (?, ?, ?, ?, ?, ?, ?)
+        ON DUPLICATE KEY UPDATE value_json = VALUES(value_json)`, [
+        session.tenant.organizationId, session.tenant.unitId, spaceId, workItemId, itemTypeId, value.fieldId, JSON.stringify(value.value),
+      ]);
+    }
   }
 
   async migrateExpedition(session: LawSession, role: LawRole, spaceId: string, expeditionId: string, templateId: string): Promise<void> {
@@ -536,7 +645,7 @@ export class ExpeditionService {
         JOIN law_work_item_types AS t ON t.organization_id = wi.organization_id AND t.unit_id = wi.unit_id AND t.space_id = wi.space_id AND t.item_type_id = wi.item_type_id
         JOIN law_workflow_states AS s ON s.organization_id = wi.organization_id AND s.unit_id = wi.unit_id AND s.space_id = wi.space_id
           AND s.workflow_id = wi.workflow_id AND s.state_id = wi.state_id
-        WHERE wi.organization_id = ? AND wi.unit_id = ? AND wi.space_id = ? AND wi.parent_item_id = ? AND t.code = 'task'
+        WHERE wi.organization_id = ? AND wi.unit_id = ? AND wi.space_id = ? AND wi.parent_item_id = ? AND t.code NOT IN ('expedition', 'determination')
         ORDER BY wi.created_at, wi.work_item_id FOR UPDATE`,
       [session.tenant.organizationId, session.tenant.unitId, spaceId, expeditionId]);
       // In an expedition that came from a template, only the tasks the template created answer for its
@@ -687,7 +796,7 @@ export class ExpeditionService {
       stage: root.stage, confidentialityLevel: root.confidentialityLevel as LawExpedition['confidentialityLevel'],
       createdAt: asIso(root.createdAt),
       determination: { id: determination.id, title: determination.title, stage: determination.stage },
-      tasks: rows.filter((row) => row.typeCode === 'task').map((row) => ({
+      tasks: rows.filter((row) => isTaskKindCode(row.typeCode)).map((row) => ({
         id: row.id, title: row.title, type: row.typeName, stage: row.stage, assigneeSubject: row.assigneeSubject,
         dueAt: asIso(row.dueAt!),
       })),
@@ -696,22 +805,23 @@ export class ExpeditionService {
 
   /** claimsAllowed follows the unit's assignment policy: when changes are frozen, executing assigns nobody. */
   async transitionTask(session: LawSession, role: LawRole, spaceId: string, workItemId: string, targetStageCode: string,
-    claimsAllowed = false, signature?: LawSignatureChoice): Promise<void> {
+    claimsAllowed = false, signature?: LawSignatureChoice,
+    customFieldValues?: LawStandaloneTaskRegistration['customFieldValues']): Promise<void> {
     if (signature && targetStageCode !== LAW_SIGNATURE_STAGE) throw new ExpeditionInvalidStateError();
     const connection = await this.pool.getConnection();
     try {
       await connection.beginTransaction();
       const [items] = await connection.execute<Array<RowDataPacket & {
         itemTypeId: string; workflowId: string; currentStageId: string; currentStage: string; parentId: string | null; code: string;
-        assigneeSubject: string | null;
+        assigneeSubject: string | null; createdAt: Date;
       }>>(`SELECT wi.item_type_id AS itemTypeId, wi.workflow_id AS workflowId, wi.state_id AS currentStageId,
-        s.code AS currentStage, wi.parent_item_id AS parentId, wi.assignee_subject AS assigneeSubject, t.code FROM law_work_items AS wi
+        s.code AS currentStage, wi.parent_item_id AS parentId, wi.assignee_subject AS assigneeSubject, wi.created_at AS createdAt, t.code FROM law_work_items AS wi
         JOIN law_work_item_types AS t ON t.organization_id = wi.organization_id AND t.unit_id = wi.unit_id AND t.space_id = wi.space_id AND t.item_type_id = wi.item_type_id
         JOIN law_workflow_states AS s ON s.organization_id = wi.organization_id AND s.unit_id = wi.unit_id AND s.space_id = wi.space_id AND s.workflow_id = wi.workflow_id AND s.state_id = wi.state_id
         WHERE wi.organization_id = ? AND wi.unit_id = ? AND wi.space_id = ? AND wi.work_item_id = ? LIMIT 1 FOR UPDATE`,
       [session.tenant.organizationId, session.tenant.unitId, spaceId, workItemId]);
       const item = items[0];
-      if (!item || item.code !== 'task') throw new ExpeditionItemNotFoundError();
+      if (!item || !isTaskKindCode(item.code)) throw new ExpeditionItemNotFoundError();
       const [processes] = await connection.execute<ProcessRow[]>(`SELECT p.process_id AS processId, p.cnj_digits AS cnjDigits,
         p.confidentiality_level AS confidentialityLevel, p.created_by_issuer AS createdByIssuer, p.created_by_subject AS createdBySubject
         FROM law_work_items AS wi
@@ -728,12 +838,15 @@ export class ExpeditionService {
       const target = targets[0];
       if (!target) throw new ExpeditionInvalidStateError();
       const [transitions] = await connection.execute<RowDataPacket[]>(`SELECT transition_id FROM law_workflow_transitions
-        WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND workflow_id = ? AND from_state_id = ? AND to_state_id = ? LIMIT 1`,
-      [session.tenant.organizationId, session.tenant.unitId, spaceId, item.workflowId, item.currentStageId, target.id]);
+        WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND workflow_id = ? AND from_state_id = ? AND to_state_id = ?
+          AND valid_from <= ? AND (valid_to IS NULL OR valid_to > ?) LIMIT 1`,
+      [session.tenant.organizationId, session.tenant.unitId, spaceId, item.workflowId, item.currentStageId, target.id, item.createdAt, item.createdAt]);
       if (!transitions.length) throw new ExpeditionInvalidStateError();
       const leavingSignature = item.currentStage === LAW_SIGNATURE_STAGE;
       // Only the signer concludes a task that waits for a signature, from the list of their own.
       if (leavingSignature && target.category === 'completed') throw new SignatureRequiredError();
+      if (target.category === 'completed') await this.saveCompletionValues(connection, session, spaceId, item.itemTypeId, workItemId, customFieldValues);
+      else if (customFieldValues?.length) throw new ExpeditionCustomFieldError();
       if (targetStageCode === LAW_SIGNATURE_STAGE) {
         await requestSignature(connection, session, spaceId, workItemId, processes[0], signature);
       } else if (leavingSignature) {
@@ -770,7 +883,7 @@ export class ExpeditionService {
     [session.tenant.organizationId, session.tenant.unitId, spaceId, workItemId]);
     const item = items[0];
     const processId = item?.parentProcessId ?? item?.processId;
-    if (!item || item.code !== 'task' || !processId) return null;
+    if (!item || !isTaskKindCode(item.code) || !processId) return null;
     const [processes] = await this.pool.execute<ProcessRow[]>(`SELECT process_id AS processId, cnj_digits AS cnjDigits,
       confidentiality_level AS confidentialityLevel, created_by_issuer AS createdByIssuer, created_by_subject AS createdBySubject
       FROM law_processes WHERE organization_id = ? AND unit_id = ? AND process_id = ? LIMIT 1`,
@@ -800,7 +913,7 @@ export class ExpeditionService {
     expeditionId: string, taskStageCode: string, reason: string | null = null): Promise<void> {
     const scope = [session.tenant.organizationId, session.tenant.unitId, spaceId] as const;
     const [roots] = await connection.execute<StagedItemRow[]>(`SELECT wi.work_item_id AS id, wi.state_id AS stateId,
-      wi.workflow_id AS workflowId, state.code AS stage, state.is_terminal AS terminal FROM law_work_items AS wi
+      wi.workflow_id AS workflowId, state.code AS stage, state.is_terminal AS terminal, wi.created_at AS createdAt FROM law_work_items AS wi
       JOIN law_work_item_types AS type ON type.organization_id = wi.organization_id AND type.unit_id = wi.unit_id
         AND type.space_id = wi.space_id AND type.item_type_id = wi.item_type_id AND type.code = 'expedition'
       JOIN law_workflow_states AS state ON state.organization_id = wi.organization_id AND state.unit_id = wi.unit_id
@@ -815,7 +928,7 @@ export class ExpeditionService {
       JOIN law_workflow_states AS state ON state.organization_id = child.organization_id AND state.unit_id = child.unit_id
         AND state.space_id = child.space_id AND state.workflow_id = child.workflow_id AND state.state_id = child.state_id
       WHERE child.organization_id = ? AND child.unit_id = ? AND child.space_id = ? AND child.parent_item_id = ?
-        AND type.code = 'task' AND state.is_terminal = FALSE`, [...scope, expeditionId]);
+        AND type.code NOT IN ('expedition', 'determination') AND state.is_terminal = FALSE`, [...scope, expeditionId]);
     let next: 'in_progress' | 'completed';
     if (Number(remaining[0]?.count) === 0) next = 'completed';
     else if (root.stage === 'pending' && ['in_progress', LAW_SIGNATURE_STAGE, 'completed'].includes(taskStageCode)) next = 'in_progress';
@@ -825,7 +938,7 @@ export class ExpeditionService {
       'work_item', expeditionId, { reason: next === 'completed' ? 'all_tasks_terminal' : 'task_started' });
 
     const [determinations] = await connection.execute<StagedItemRow[]>(`SELECT wi.work_item_id AS id, wi.state_id AS stateId,
-      wi.workflow_id AS workflowId, state.code AS stage, state.is_terminal AS terminal FROM law_work_items AS wi
+      wi.workflow_id AS workflowId, state.code AS stage, state.is_terminal AS terminal, wi.created_at AS createdAt FROM law_work_items AS wi
       JOIN law_work_item_types AS type ON type.organization_id = wi.organization_id AND type.unit_id = wi.unit_id
         AND type.space_id = wi.space_id AND type.item_type_id = wi.item_type_id AND type.code = 'determination'
       JOIN law_workflow_states AS state ON state.organization_id = wi.organization_id AND state.unit_id = wi.unit_id
@@ -876,7 +989,7 @@ export class ExpeditionService {
     const text = reason?.trim() || null;
     if (text && text.length > 500) throw new TypeError('A cancellation reason is too long.');
     await this.correcting(session, role, spaceId, workItemId, async (connection, item) => {
-      if (item.code === 'task') {
+      if (isTaskKindCode(item.code)) {
         if (!await this.moveItem(connection, session, spaceId, item, 'cancelled', text)) throw new ExpeditionInvalidStateError();
         await this.audit(connection, session, 'work.task.cancelled', 'work_item', item.id, { fromStage: item.stage, reason: text });
         if (item.parentId) await this.propagateToExpedition(connection, session, spaceId, item.parentId, 'cancelled', text);
@@ -886,7 +999,7 @@ export class ExpeditionService {
       const children = await this.openChildren(connection, session, spaceId, item.id);
       for (const child of children) {
         if (!await this.moveItem(connection, session, spaceId, child, 'cancelled', text)) throw new ExpeditionInvalidStateError();
-        await this.audit(connection, session, `work.${child.code}.cancelled`, 'work_item', child.id,
+        await this.audit(connection, session, `work.${isTaskKindCode(child.code) ? 'task' : child.code}.cancelled`, 'work_item', child.id,
           { fromStage: child.stage, expeditionId: item.id, reason: text });
       }
       if (!await this.moveItem(connection, session, spaceId, item, 'cancelled', text)) throw new ExpeditionInvalidStateError();
@@ -909,7 +1022,7 @@ export class ExpeditionService {
         if (!await this.moveItem(connection, session, spaceId, child, 'cancelled', 'Encerrada pela conclusão da expedição')) {
           throw new ExpeditionInvalidStateError();
         }
-        await this.audit(connection, session, `work.${child.code}.cancelled`, 'work_item', child.id,
+        await this.audit(connection, session, `work.${isTaskKindCode(child.code) ? 'task' : child.code}.cancelled`, 'work_item', child.id,
           { fromStage: child.stage, expeditionId: item.id, reason: 'expedition_concluded' });
       }
       if (!await this.moveItem(connection, session, spaceId, item, 'completed', null)) throw new ExpeditionInvalidStateError();
@@ -925,7 +1038,7 @@ export class ExpeditionService {
     const dueAt = input.dueAt === undefined ? undefined : new Date(input.dueAt);
     if ((dueAt && Number.isNaN(dueAt.getTime())) || (input.title === undefined && !dueAt)) throw new TypeError('Invalid task change.');
     await this.correcting(session, role, spaceId, workItemId, async (connection, item) => {
-      if (item.code !== 'task') throw new ExpeditionItemNotFoundError();
+      if (!isTaskKindCode(item.code)) throw new ExpeditionItemNotFoundError();
       const changes: Record<string, { from: string | null; to: string }> = {};
       if (input.title !== undefined && input.title !== item.title) changes.title = { from: item.title, to: input.title };
       if (dueAt && dueAt.getTime() !== item.dueAt?.getTime()) changes.dueAt = { from: item.dueAt?.toISOString() ?? null, to: dueAt.toISOString() };
@@ -1004,7 +1117,7 @@ export class ExpeditionService {
           AND rule.space_id = root.space_id AND rule.parent_item_type_id = root.item_type_id
         JOIN law_work_item_types AS child ON child.organization_id = rule.organization_id AND child.unit_id = rule.unit_id
           AND child.space_id = rule.space_id AND child.item_type_id = rule.child_item_type_id
-          AND child.code = 'task' AND child.status = 'active'
+          AND child.code NOT IN ('expedition', 'determination') AND child.status = 'active'
         JOIN law_workflow_states AS state ON state.organization_id = child.organization_id AND state.unit_id = child.unit_id
           AND state.space_id = child.space_id AND state.workflow_id = child.workflow_id AND state.code = 'pending'
         WHERE root.organization_id = ? AND root.unit_id = ? AND root.space_id = ? AND root.work_item_id = ? LIMIT 1`,
@@ -1036,11 +1149,11 @@ export class ExpeditionService {
     try {
       await connection.beginTransaction();
       const [items] = await connection.execute<CorrectableRow[]>(`SELECT wi.work_item_id AS id, wi.parent_item_id AS parentId,
-        wi.state_id AS stateId, wi.workflow_id AS workflowId, state.code AS stage, state.is_terminal AS terminal, type.code,
+        wi.state_id AS stateId, wi.workflow_id AS workflowId, state.code AS stage, state.is_terminal AS terminal, type.code, wi.created_at AS createdAt,
         wi.title, wi.due_at AS dueAt, wi.origin, wi.priority, COALESCE(parent.process_id, wi.process_id) AS processId
         FROM law_work_items AS wi
         JOIN law_work_item_types AS type ON type.organization_id = wi.organization_id AND type.unit_id = wi.unit_id
-          AND type.space_id = wi.space_id AND type.item_type_id = wi.item_type_id AND type.code IN ('task', 'expedition')
+          AND type.space_id = wi.space_id AND type.item_type_id = wi.item_type_id AND type.code NOT IN ('determination')
         JOIN law_workflow_states AS state ON state.organization_id = wi.organization_id AND state.unit_id = wi.unit_id
           AND state.space_id = wi.space_id AND state.workflow_id = wi.workflow_id AND state.state_id = wi.state_id
         LEFT JOIN law_work_items AS parent ON parent.organization_id = wi.organization_id AND parent.unit_id = wi.unit_id
@@ -1067,7 +1180,7 @@ export class ExpeditionService {
   private async openChildren(connection: PoolConnection, session: LawSession, spaceId: string,
     expeditionId: string): Promise<Array<StagedItemRow & { code: string }>> {
     const [children] = await connection.execute<Array<StagedItemRow & { code: string }>>(`SELECT wi.work_item_id AS id,
-      wi.state_id AS stateId, wi.workflow_id AS workflowId, state.code AS stage, state.is_terminal AS terminal, type.code
+      wi.state_id AS stateId, wi.workflow_id AS workflowId, state.code AS stage, state.is_terminal AS terminal, wi.created_at AS createdAt, type.code
       FROM law_work_items AS wi
       JOIN law_work_item_types AS type ON type.organization_id = wi.organization_id AND type.unit_id = wi.unit_id
         AND type.space_id = wi.space_id AND type.item_type_id = wi.item_type_id
@@ -1088,8 +1201,9 @@ export class ExpeditionService {
         ON route.organization_id = target.organization_id AND route.unit_id = target.unit_id AND route.space_id = target.space_id
           AND route.workflow_id = target.workflow_id AND route.to_state_id = target.state_id
       WHERE target.organization_id = ? AND target.unit_id = ? AND target.space_id = ? AND target.workflow_id = ?
-        AND target.code = ? AND route.from_state_id = ? LIMIT 1`,
-    [...scope, item.workflowId, targetStageCode, item.stateId]);
+        AND target.code = ? AND route.from_state_id = ?
+        AND route.valid_from <= ? AND (route.valid_to IS NULL OR route.valid_to > ?) LIMIT 1`,
+    [...scope, item.workflowId, targetStageCode, item.stateId, item.createdAt, item.createdAt]);
     const target = targets[0];
     if (!target) return false;
     if (item.stage === LAW_SIGNATURE_STAGE) await withdrawSignature(connection, session, spaceId, item.id);
@@ -1101,10 +1215,20 @@ export class ExpeditionService {
 
   private async recordStage(connection: PoolConnection, session: LawSession, spaceId: string, workItemId: string,
     workflowId: string, fromStateId: string, toStateId: string, reason: string | null = null): Promise<void> {
+    const eventId = randomUUID();
+    const scope = [session.tenant.organizationId, session.tenant.unitId, spaceId] as const;
     await connection.execute(`INSERT INTO law_work_item_stage_history
       (organization_id, unit_id, space_id, event_id, work_item_id, workflow_id, from_state_id, to_state_id, reason, actor_issuer, actor_subject)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [session.tenant.organizationId, session.tenant.unitId, spaceId,
-      randomUUID(), workItemId, workflowId, fromStateId, toStateId, reason, session.issuer, session.subject]);
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [...scope,
+      eventId, workItemId, workflowId, fromStateId, toStateId, reason, session.issuer, session.subject]);
+    // The caller holds the item lock and owns the transaction. Derive both head keys from the
+    // just-inserted history row, so the pointer cannot name a different item or tenant.
+    const [head] = await connection.execute<ResultSetHeader>(`INSERT INTO law_work_item_stage_heads
+      (organization_id, unit_id, space_id, work_item_id, event_id)
+      SELECT organization_id, unit_id, space_id, work_item_id, event_id FROM law_work_item_stage_history
+      WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND work_item_id = ? AND event_id = ?
+      ON DUPLICATE KEY UPDATE event_id = VALUES(event_id)`, [...scope, workItemId, eventId]);
+    if (head.affectedRows < 1) throw new Error('Stage head was not recorded.');
   }
 
   private async audit(connection: PoolConnection, session: LawSession, action: string, resourceType: string, resourceId: string, eventData: Record<string, unknown>): Promise<void> {
@@ -1288,21 +1412,24 @@ export function registerExpeditionRoutes(app: FastifyInstance, pool: Pool): void
   });
   app.post<{ Params: { spaceId: string }; Body: LawExpeditionFromTemplate }>('/workspaces/:spaceId/expeditions/from-template', {
     schema: { params, body: { type: 'object', additionalProperties: false,
-      required: ['processCnj', 'origin', 'priority', 'determinationTitle', 'templateId', 'startAt', 'assigneeSubjects'], properties: {
+      required: ['processCnj', 'origin', 'priority', 'determinationTitle', 'templateId'], properties: {
         processCnj: { type: 'string', minLength: 20, maxLength: 25 }, origin: { type: 'string', minLength: 1, maxLength: 120 },
         priority: { type: 'string', enum: ['low', 'medium', 'high', 'urgent', 'critical'] },
         determinationTitle: { type: 'string', minLength: 1, maxLength: 500 }, templateId: { type: 'string', format: 'uuid' },
-        startAt: { type: 'string', format: 'date-time' }, templateVersion: { type: 'integer', minimum: 1 },
-        dueInDays: { type: 'array', minItems: 1, maxItems: 100, items: { type: 'integer', minimum: 1, maximum: 3650 } },
-        assigneeSubjects: { type: 'array', minItems: 1, maxItems: 100,
-          items: { type: ['string', 'null'], minLength: 1, maxLength: 255 } },
+        templateVersion: { type: 'integer', minimum: 1 },
+        document: { type: 'object', additionalProperties: false, required: ['type'], properties: {
+          type: { type: 'string', minLength: 1, maxLength: 80 }, number: { type: 'string', minLength: 1, maxLength: 60 },
+          recipient: { type: 'string', minLength: 1, maxLength: 200 }, originSector: { type: 'string', minLength: 1, maxLength: 80 },
+          fulfillmentSector: { type: 'string', minLength: 1, maxLength: 80 }, plannedSendDate: { type: 'string', minLength: 10, maxLength: 10 },
+        } },
+        // Sem dueInDays nem assigneeSubjects: prazo, pontuação, prioridade mínima e regra pertencem ao modelo de tarefa.
         allocationModes: { type: 'array', minItems: 1, maxItems: 100,
           items: { type: ['string', 'null'], enum: ['rule', 'lottery', 'self_claim', null] } },
       } } },
   }, async (request, reply) => {
     const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
     const authorization = await app.authorizationService.resolve(session);
-    if (!authorization || !mayCreate(authorization, request.body.assigneeSubjects)) return reply.header('Cache-Control', 'no-store').code(403).send({ error: 'permission_denied' });
+    if (!authorization || !mayCreate(authorization, [])) return reply.header('Cache-Control', 'no-store').code(403).send({ error: 'permission_denied' });
     try {
       const result = await service.createFromTemplate(session, authorization.role, request.params.spaceId, request.body);
       return reply.header('Cache-Control', 'no-store').code(201).send(result);
@@ -1329,6 +1456,8 @@ export function registerExpeditionRoutes(app: FastifyInstance, pool: Pool): void
       if (error instanceof ExpeditionRuleLimitError) return reply.header('Cache-Control', 'no-store').code(409).send({ error: 'hierarchy_rule_limit' });
       if (error instanceof ExpeditionProcessNotFoundError) return reply.header('Cache-Control', 'no-store').code(404).send({ error: 'process_not_found' });
       if (error instanceof ExpeditionAssigneeNotFoundError) return reply.header('Cache-Control', 'no-store').code(422).send({ error: 'invalid_assignee' });
+      if (error instanceof ExpeditionAssigneeRequiredError) return reply.header('Cache-Control', 'no-store').code(422).send({ error: 'assignee_required' });
+      if (error instanceof ExpeditionCustomFieldError) return reply.header('Cache-Control', 'no-store').code(422).send({ error: 'invalid_custom_field' });
       if (error instanceof TypeError) return reply.header('Cache-Control', 'no-store').code(422).send({ error: 'invalid_standalone_task' });
       throw error;
     }
@@ -1408,19 +1537,22 @@ export function registerExpeditionRoutes(app: FastifyInstance, pool: Pool): void
     if (!history) return reply.header('Cache-Control', 'no-store').code(404).send({ error: 'work_item_not_found' });
     return reply.header('Cache-Control', 'no-store').send(history);
   });
-  app.patch<{ Params: { spaceId: string; workItemId: string }; Body: { stage: string; signature?: LawSignatureChoice } }>('/workspaces/:spaceId/work-items/:workItemId/stage', {
+  app.patch<{ Params: { spaceId: string; workItemId: string }; Body: { stage: string; signature?: LawSignatureChoice; customFieldValues?: { fieldId: string; value: unknown }[] } }>('/workspaces/:spaceId/work-items/:workItemId/stage', {
     schema: { params: { type: 'object', additionalProperties: false, required: ['spaceId', 'workItemId'], properties: {
       spaceId: { type: 'string', minLength: 1, maxLength: 64 }, workItemId: { type: 'string', minLength: 1, maxLength: 64 },
     } }, body: { type: 'object', additionalProperties: false, required: ['stage'], properties: {
       stage: { type: 'string', minLength: 1, maxLength: 80 }, signature: lawSignatureChoiceSchema,
+      customFieldValues: { type: 'array', maxItems: 50, items: { type: 'object', additionalProperties: false, required: ['fieldId', 'value'],
+        properties: { fieldId: { type: 'string', minLength: 1, maxLength: 64 }, value: {} } } },
     } } },
   }, async (request, reply) => {
     const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
     const authorization = await app.authorizationService.resolve(session);
     if (!authorization || !hasLawPermission(authorization, 'work.update')) return reply.header('Cache-Control', 'no-store').code(403).send({ error: 'permission_denied' });
     try { await service.transitionTask(session, authorization.role, request.params.spaceId, request.params.workItemId, request.body.stage,
-      Boolean(authorization.policies.assignment_changes_enabled), request.body.signature); return reply.header('Cache-Control', 'no-store').code(204).send(); }
+      Boolean(authorization.policies.assignment_changes_enabled), request.body.signature, request.body.customFieldValues); return reply.header('Cache-Control', 'no-store').code(204).send(); }
     catch (error) {
+      if (error instanceof ExpeditionCustomFieldError) return reply.header('Cache-Control', 'no-store').code(422).send({ error: 'invalid_custom_field' });
       if (error instanceof ExpeditionItemNotFoundError) return reply.header('Cache-Control', 'no-store').code(404).send({ error: 'work_item_not_found' });
       if (error instanceof ExpeditionInvalidStateError) return reply.header('Cache-Control', 'no-store').code(409).send({ error: 'invalid_stage_transition' });
       const refusal = signatureRefusals.find(([type]) => error instanceof type);

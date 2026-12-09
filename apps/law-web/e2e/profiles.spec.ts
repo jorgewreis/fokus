@@ -8,13 +8,13 @@ const server = ['work.read', 'work.create', 'work.update', 'process.read', 'proc
 const lead = [...server, 'work.assign', 'work.confirm_assignment', 'work.catalog.manage', 'profiles.read', 'substitutes.manage', 'audit.read'];
 const judge = [...lead, 'process.inclusions.manage'];
 const administrator = [...lead, 'profiles.manage', 'unit.policies.manage'];
-const leadAreas = ['Gestão de Expedições', 'Regras de alocação', 'Pessoas e permissões', 'Auditoria'];
+const leadAreas = ['Central', 'Gestão de Expedições', 'Processos', 'Central analítica', 'Espaços e etapas', 'Modelos de expedição', 'Regras de alocação', 'Hierarquia de tipos', 'Origem e determinação', 'Pessoas e permissões', 'Auditoria'];
 
 const profiles = [
   { role: 'judge', permissions: judge, areas: leadAreas, manual: true },
   { role: 'administrator', permissions: administrator, areas: leadAreas, manual: true },
   { role: 'lead', permissions: lead, areas: leadAreas, manual: true },
-  { role: 'server', permissions: server, areas: ['Gestão de Expedições', 'Pessoas e permissões'], manual: false },
+  { role: 'server', permissions: server, areas: ['Central', 'Gestão de Expedições', 'Processos', 'Central analítica', 'Pessoas e permissões'], manual: false },
 ] as const;
 
 const signedInAs = (role: string, permissions: readonly string[], moduleEnabled = true): Replies => ({
@@ -30,11 +30,12 @@ for (const profile of profiles) {
     const navigation = page.getByRole('navigation', { name: 'Navegação principal' });
     await expect(navigation.getByRole('link')).toHaveText(profile.areas.map((area) => new RegExp(`${area}$`)));
 
+    await page.getByRole('button', { name: 'Nova', exact: true }).click();
     await page.getByRole('button', { name: 'Nova tarefa' }).click();
     const panel = page.getByRole('dialog', { name: 'Nova tarefa avulsa' });
     await panel.getByLabel('Número do processo (CNJ)').fill(testProcess);
     await expect(panel.getByRole('region', { name: 'Dados do processo' })).toContainText('Réu Sintético');
-    await expect(panel.getByRole('radio', { name: 'Manual' })).toHaveCount(profile.manual ? 1 : 0);
+    await expect(panel.getByLabel('Direcionar manualmente (somente chefia ou administrador)')).toHaveCount(profile.manual ? 1 : 0);
 
     // Without the permission to assign, the unit members are not even requested.
     expect(calls.some((call) => call.key === 'GET /workspaces/space/members')).toBe(profile.manual);
@@ -47,6 +48,6 @@ test('keeps the module out of the menu of who has no access to it', async ({ pag
   await page.goto('/tasks');
 
   await expect(page.getByRole('heading', { name: 'Sem permissão para consultar tarefas' })).toBeVisible();
-  await expect(page.getByRole('navigation', { name: 'Navegação principal' }).getByRole('link', { name: /Gestão de Expedições|Regras|Auditoria/ })).toHaveCount(0);
+  await expect(page.getByRole('navigation', { name: 'Navegação principal' }).getByRole('link', { name: /Central|Gestão de Expedições|Regras|Auditoria/ })).toHaveCount(0);
   expect(calls.some((call) => call.key.startsWith('GET /workspaces'))).toBe(false);
 });

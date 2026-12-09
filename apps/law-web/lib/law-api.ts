@@ -4,6 +4,8 @@ export type LawSessionView = {
   displayName: string | null;
   unitName: string | null;
   authenticatedAt: number;
+  /** Present only in a platform support session (ADR-0003). */
+  support?: { ticket: string; expiresAt: number };
 };
 
 export type LawAuthorizationView = {
@@ -27,10 +29,13 @@ export type LawRoleProfileView = {
 export type LawUnitMemberView = {
   subject: string;
   userIdentifier: string;
+  cpfLinked: boolean;
   displayName: string | null;
   role: LawAuthorizationView['role'];
   profileCode: string;
   profileName: string;
+  /** Todos os perfis da pessoa na unidade; as permissões efetivas são a união deles. */
+  profiles: Array<{ profileCode: string; profileName: string; role: LawAuthorizationView['role'] }>;
   status: 'active' | 'suspended';
   updatedAt: string;
 };

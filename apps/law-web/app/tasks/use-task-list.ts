@@ -63,5 +63,6 @@ export function useTaskList(path: string) {
 
   const pending = state.path !== path;
   // `pending`: the rows shown belong to another query. `refreshing`: same query, newer data on the way.
-  return { list: state.list, error: state.error, changed: state.changed, pending, refreshing: !pending && state.version !== version, reload };
+  // Never present rows from an earlier query as results of the current filters.
+  return { list: pending ? null : state.list, error: pending ? null : state.error, changed: state.changed, pending, refreshing: !pending && state.version !== version, reload };
 }

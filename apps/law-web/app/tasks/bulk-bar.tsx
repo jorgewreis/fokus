@@ -1,11 +1,14 @@
 'use client';
 
+import type { AssignmentCandidate } from './assignment-candidate';
+
 import Button from '@atlaskit/button/default/button';
 import Checkbox from '@atlaskit/checkbox';
-import type { LawAllocationMode, LawTaskListRow, LawUnitMember } from '@fokus/contracts';
+import type { LawAllocationMode, LawTaskListRow } from '@fokus/contracts';
 import { useState } from 'react';
 import { LawApiError, lawSend } from '../../lib/law-api';
 import { personName, plural } from './format';
+import { maySelfClaim } from './self-claim-policy';
 import { signatureRefusals } from './signature-refusals';
 
 export type BulkReport = { done: number; total: number; failures: { id: string; title: string; reason: string }[] };
@@ -21,6 +24,7 @@ const failureReasons: Record<string, string> = {
   work_item_closed: 'tarefa encerrada',
   ...signatureRefusals,
   already_allocated: 'já tem responsável definido',
+  self_claim_blocked: 'autoalocação impedida enquanto outro usuário estiver alocado',
   no_allocation_candidate: 'não há quem possa ser indicado',
 };
 
@@ -40,9 +44,12 @@ async function applyEach(rows: readonly LawTaskListRow[], send: (row: LawTaskLis
 
 export type BulkBarProps = {
   spaceId: string;
+  /** Subject of the signed-in user, used with the server-persisted self-claim policy (REI-671). */
+  actorSubject: string;
   rows: readonly LawTaskListRow[];
-  /** Null when the user cannot assign. */
-  members: readonly LawUnitMember[] | null;
+  /** Null while candidates are unavailable or assignment is not allowed. */
+  members: readonly AssignmentCandidate[] | null;
+  canAssign: boolean;
   canMove: boolean;
   canConfirm: boolean;
   requiresConfirmation: boolean;
@@ -56,7 +63,7 @@ export type BulkBarProps = {
 };
 
 export function BulkBar({
-  spaceId, rows, members, canMove, canConfirm, requiresConfirmation, running, refreshing, onRunningChange, onFinished, onClear,
+  spaceId, actorSubject, rows, members, canAssign, canMove, canConfirm, requiresConfirmation, running, refreshing, onRunningChange, onFinished, onClear,
 }: BulkBarProps) {
   const [assignee, setAssignee] = useState('');
   const [stage, setStage] = useState('');
@@ -86,10 +93,25 @@ export function BulkBar({
   });
 
   const undecided = rows.filter((row) => !row.assignee || row.assignmentPending);
-  const vacant = rows.filter((row) => !row.assignee);
+  // Política vem da lista (servidor); Assumir respeita allowSelfClaimWhenAllocated entre sessões (REI-671).
+  const claimable = rows.filter((row) => maySelfClaim({
+    assigneeSubject: row.assignee?.subject,
+    actorSubject,
+    allowWhenAllocated: row.allowSelfClaimWhenAllocated,
+  }));
   const allocate = (mode: LawAllocationMode) => run(async (row) => {
     if (mode === 'open' && !row.assignee) return 'já está sem responsável';
-    if (mode === 'self_claim' ? row.assignee : row.assignee && !row.assignmentPending) return failureReasons.already_allocated!;
+    if (mode === 'self_claim') {
+      if (!maySelfClaim({
+        assigneeSubject: row.assignee?.subject,
+        actorSubject,
+        allowWhenAllocated: row.allowSelfClaimWhenAllocated,
+      })) {
+        return row.assignee ? failureReasons.self_claim_blocked! : failureReasons.already_allocated!;
+      }
+    } else if (row.assignee && !row.assignmentPending) {
+      return failureReasons.already_allocated!;
+    }
     await lawSend('POST', `/workspaces/${encodeURIComponent(spaceId)}/work-items/${encodeURIComponent(row.id)}/allocation`, { mode });
     return null;
   });
@@ -110,21 +132,21 @@ export function BulkBar({
             {members.map((member) => <option key={member.subject} value={member.subject}>{personName(member)}</option>)}
           </select>
           {canConfirm && <Checkbox label="Confirmar atribuição" isChecked={confirm} onChange={() => setConfirm((value) => !value)} isDisabled={busy} />}
-          <Button onClick={assign} isDisabled={busy || !assignee}>Atribuir responsável</Button>
+          <Button onClick={assign} isDisabled={busy || !assignee || !members.some((member) => member.subject === assignee)}>Atribuir responsável</Button>
         </div>
       )}
-      {members && canConfirm && awaiting.length > 0 && (
+      {canAssign && canConfirm && awaiting.length > 0 && (
         <Button onClick={confirmPending} isDisabled={busy}>Confirmar indicação ({awaiting.length})</Button>
       )}
-      {members && undecided.length > 0 && (
+      {canAssign && undecided.length > 0 && (
         <div className="task-bulk__action">
           <Button onClick={() => allocate('lottery')} isDisabled={busy}>Sortear ({undecided.length})</Button>
           <Button onClick={() => allocate('rule')} isDisabled={busy}>Indicar pela regra ({undecided.length})</Button>
           {awaiting.length > 0 && <Button onClick={() => allocate('open')} isDisabled={busy}>Deixar sem responsável ({awaiting.length})</Button>}
         </div>
       )}
-      {canMove && vacant.length > 0 && (
-        <Button onClick={() => allocate('self_claim')} isDisabled={busy}>Assumir ({vacant.length})</Button>
+      {canMove && claimable.length > 0 && (
+        <Button onClick={() => allocate('self_claim')} isDisabled={busy}>Assumir ({claimable.length})</Button>
       )}
       {canMove && (
         <div className="task-bulk__action">

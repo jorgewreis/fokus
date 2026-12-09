@@ -1,5 +1,7 @@
 'use client';
 
+import type { AssignmentCandidate } from './assignment-candidate';
+
 import Button from '@atlaskit/button/default/button';
 import {
   EXPEDITION_PRIORITIES,
@@ -7,9 +9,7 @@ import {
   type ExpeditionPriority,
   type LawExpedition,
   type LawExpeditionTaskAddition,
-  type LawAllocationCreationMode,
   type LawExpeditionUpdate,
-  type LawStageHistoryEntry,
   type LawTaskListRow,
   type LawUnitMember,
   type LawWorkTaskUpdate,
@@ -17,13 +17,32 @@ import {
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
 import { AllocationFields, type AllocationChoice } from './allocation-fields';
-import { personName, priorityLabels } from './format';
+import {
+  DEADLINE_DISCLAIMER,
+  deadlineCreationHint,
+  deadlineDetailModel,
+  deadlineExampleLine,
+  deadlineKindFromExpedition,
+} from './deadline-presentation-model';
+import { DetailHeader } from './detail-header';
+import { detailHeaderModel } from './detail-header-model';
+import { priorityLabels } from './format';
+import { CompliancePanel } from './compliance-section';
+import { CourtConsultationsBlock } from './court-consultations';
+import { PanelHistory } from './panel-history';
 import { ProcessBlock, useProcess } from './process-block';
 import { forecastLabel, parseDays } from './schedule';
 import { SignatureFields, useSignatureDefaults } from './signature-fields';
 import { signatureRefusals } from './signature-refusals';
+import { SignatureStagePanel } from './signature-stage-panel';
+import {
+  REQUEST_SIGNATURE_SUBMIT_LABEL,
+  SIGNATURE_DISCLAIMER,
+  signatureDetailModel,
+} from './signature-stage-model';
+import { StageProgress } from './stage-progress';
+import { stageProgressModel } from './stage-progress-model';
 import { useNow } from './use-now';
-import { StreamIcon } from '../stream-icon';
 
 const failures: Record<string, string> = {
   work_item_closed: 'O item já foi encerrado e não pode mais ser alterado.',
@@ -35,6 +54,16 @@ const failures: Record<string, string> = {
   expedition_catalog_unavailable: 'O catálogo de tarefas deste espaço não está disponível.',
 };
 
+/** Optional frontend-first fields for the signature stage demo (API omits them). */
+type SignatureDemoRow = LawTaskListRow & {
+  signatureSystemName?: string | null;
+  signatureRequestedBy?: string | null;
+  signatureRequestedAt?: string | null;
+  signatureClosedAt?: string | null;
+  signatureClosedBy?: string | null;
+  signatureIsDesignatedSigner?: boolean;
+};
+
 function failureMessage(error: unknown): string {
   const code = error instanceof LawApiError ? error.code : '';
   const refusal = signatureRefusals[code];
@@ -43,7 +72,6 @@ function failureMessage(error: unknown): string {
 
 const TIME_ZONE = 'America/Bahia';
 const dayInBahia = new Intl.DateTimeFormat('en-CA', { timeZone: TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' });
-const moment = new Intl.DateTimeFormat('pt-BR', { timeZone: TIME_ZONE, dateStyle: 'short', timeStyle: 'short' });
 
 type Stages = readonly { code: string; name: string }[];
 
@@ -106,44 +134,6 @@ function Cancellation({ label, warning, saving, onConfirm }: {
   );
 }
 
-function History({ path, stages, members }: { path: string; stages: Stages; members: readonly LawUnitMember[] | null }) {
-  const [entries, setEntries] = useState<LawStageHistoryEntry[] | null>(null);
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    let active = true;
-    lawGet<LawStageHistoryEntry[]>(path).then(
-      (result) => { if (active) setEntries(result); },
-      () => { if (active) setFailed(true); },
-    );
-    return () => { active = false; };
-  }, [path]);
-
-  const stageName = (code: string) => stages.find((stage) => stage.code === code)?.name ?? code;
-  const actor = (subject: string) => {
-    const member = members?.find((item) => item.subject === subject);
-    return member ? ` · ${personName(member)}` : '';
-  };
-  return (
-    <section aria-label="Histórico de etapas" className="panel-history">
-      <h3>Histórico de etapas</h3>
-      {failed && <p className="panel-error" role="alert">Não foi possível carregar o histórico.</p>}
-      {!failed && !entries && <p className="panel-note" role="status">Carregando histórico…</p>}
-      {entries?.length === 0 && <p className="panel-note">Nenhuma mudança de etapa até agora.</p>}
-      {entries && entries.length > 0 && (
-        <ol>
-          {entries.map((entry, index) => (
-            <li key={`${entry.occurredAt}-${index}`}>
-              {stageName(entry.fromStage)} <StreamIcon name="Keyboard-Arrow-Right--Streamline-Ultimate.png" /> {stageName(entry.toStage)}
-              <span className="panel-note"> · {moment.format(new Date(entry.occurredAt))}{actor(entry.actorSubject)}</span>
-              {entry.reason && <p className="panel-note">Justificativa: {entry.reason}</p>}
-            </li>
-          ))}
-        </ol>
-      )}
-    </section>
-  );
-}
-
 function SignatureRequest({ spaceBase, saving, onRequest }: {
   spaceBase: string; saving: boolean; onRequest: (signature: { signerSubject?: string; systemName?: string }) => void;
 }) {
@@ -152,6 +142,7 @@ function SignatureRequest({ spaceBase, saving, onRequest }: {
   return (
     <fieldset className="panel-allocation">
       <legend>Assinatura</legend>
+      <p className="panel-note">{SIGNATURE_DISCLAIMER}</p>
       {!asked && <Button isDisabled={saving} onClick={() => setAsked(true)}>Pedir assinatura</Button>}
       {asked && !settings && <p className="panel-note" role="status">{failed ? 'Não foi possível carregar o padrão.' : 'Carregando padrão…'}</p>}
       {settings && (
@@ -160,7 +151,7 @@ function SignatureRequest({ spaceBase, saving, onRequest }: {
           <Button isDisabled={saving} onClick={() => onRequest({
             ...(value.signerSubject ? { signerSubject: value.signerSubject } : {}),
             ...(value.systemName.trim() ? { systemName: value.systemName.trim() } : {}),
-          })}>Enviar para assinatura</Button>
+          })}>{REQUEST_SIGNATURE_SUBMIT_LABEL}</Button>
         </>
       )}
     </fieldset>
@@ -198,33 +189,60 @@ export function TaskDetailPanel({ spaceId, task, stages, members, canChange, can
   };
   const dirty = Object.keys(changes).length > 0;
   const save = () => { if (editable && dirty && title.trim()) void apply(() => lawSend('PATCH', base, changes)); };
+  const canRequestSignature = editable && task.nextStages.some((stage) => stage.code === LAW_SIGNATURE_STAGE);
+  const header = detailHeaderModel(opened, { editable, canRequestSignature });
+  const progress = stageProgressModel(stages, task);
+  const deadline = deadlineDetailModel(deadlineKindFromExpedition(opened.expeditionId), {
+    dueAt: opened.dueAt,
+    dueStatus: opened.dueStatus,
+    daysUntilDue: opened.daysUntilDue,
+  });
+  const signatureDetail = signatureDetailModel({
+    stageCode: task.stage.code,
+    stageCategory: task.stage.category,
+    canComplete: canChange,
+    // Frontend-first: optional demo fields may arrive on the list row later.
+    systemName: (opened as SignatureDemoRow).signatureSystemName ?? null,
+    requestedBy: (opened as SignatureDemoRow).signatureRequestedBy ?? null,
+    requestedAt: (opened as SignatureDemoRow).signatureRequestedAt ?? opened.updatedAt,
+    closedAt: (opened as SignatureDemoRow).signatureClosedAt ?? null,
+    closedBy: (opened as SignatureDemoRow).signatureClosedBy ?? null,
+    isDesignatedSigner: (opened as SignatureDemoRow).signatureIsDesignatedSigner,
+  });
 
   return (
     <Panel title="Detalhes da tarefa" saving={saving} onClose={onClose} onSubmit={save}>
-      <p className="panel-note">Processo {opened.cnj} · {task.stage.name}</p>
-      <p className="panel-note">
-        {task.type.name} · {task.assignee ? personName(task.assignee) : 'Sem responsável'}
-        {task.assignmentPending ? ' (aguardando confirmação)' : ''} · Prioridade {priorityLabels[task.priority].toLowerCase()}
-      </p>
+      <DetailHeader
+        model={header}
+        processClass={process.status === 'found' ? process.process.className : null}
+      />
+      <StageProgress model={progress} />
       <ProcessBlock state={process} />
+      {process.status === 'found' && <CourtConsultationsBlock cnj={opened.cnj} />}
       {closed && <p className="panel-note" role="status">Tarefa encerrada: os dados não podem mais ser alterados.</p>}
       <label>Título
         <input value={title} maxLength={500} disabled={!editable} aria-invalid={!title.trim() || undefined}
           onChange={(event) => setTitle(event.target.value)} />
       </label>
       {!title.trim() && <span className="panel-error">Informe o título.</span>}
-      <label>Prazo de cumprimento
-        <input type="date" value={day} disabled={!editable} onChange={(event) => setDay(event.target.value)} />
+      <label>{deadline.fieldLabel}
+        <input type="date" value={day} disabled={!editable} aria-describedby="task-deadline-help"
+          onChange={(event) => setDay(event.target.value)} />
       </label>
+      <div id="task-deadline-help" className="panel-deadline" role="status">
+        <p className="panel-note">{deadline.nature}</p>
+        <p className="panel-note">{deadline.origin}</p>
+        <p className="panel-note">{deadline.status}</p>
+        <p className="panel-note">{deadline.adjustmentNote}</p>
+        <p className="panel-note">{deadline.disclaimer}</p>
+      </div>
       {error && <p className="panel-error" role="alert">{error}</p>}
       <div className="panel-actions">
         <Button appearance="subtle" onClick={onClose} isDisabled={saving}>Fechar</Button>
         {editable && <Button type="submit" appearance="primary" isDisabled={saving || !dirty || !title.trim()}>Salvar alterações</Button>}
       </div>
-      {task.stage.code === LAW_SIGNATURE_STAGE && (
-        <p className="panel-note" role="status">Aguardando assinatura. A baixa é dada por quem assina, na lista de assinaturas.</p>
-      )}
-      {editable && task.nextStages.some((stage) => stage.code === LAW_SIGNATURE_STAGE) && (
+      {signatureDetail && <SignatureStagePanel model={signatureDetail} />}
+      {canRequestSignature && (
         <SignatureRequest spaceBase={`/workspaces/${encodeURIComponent(spaceId)}`} saving={saving}
           onRequest={(signature) => void apply(() => lawSend('PATCH', `/workspaces/${encodeURIComponent(spaceId)}/work-items/${encodeURIComponent(opened.id)}/stage`,
             { stage: LAW_SIGNATURE_STAGE, signature }))} />
@@ -234,7 +252,14 @@ export function TaskDetailPanel({ spaceId, task, stages, members, canChange, can
           warning="A tarefa é encerrada e continua no histórico. Não há como reabrir."
           onConfirm={(reason) => void apply(() => lawSend('POST', `${base}/cancellation`, { reason }))} />
       )}
-      <History path={`${base}/stage-history`} stages={stages} members={members} />
+      <PanelHistory
+        historyPath={`${base}/stage-history`}
+        stages={stages}
+        members={members}
+        expeditionPath={opened.expeditionId
+          ? `/workspaces/${encodeURIComponent(spaceId)}/expeditions/${encodeURIComponent(opened.expeditionId)}`
+          : null}
+      />
     </Panel>
   );
 }
@@ -247,7 +272,7 @@ export type ExpeditionPanelProps = {
   /** Cancelling a whole expedition also needs the permission to assign. */
   canCancel: boolean;
   /** Absent when the user cannot create tasks; `members` is null when they cannot name the assignee. */
-  adding?: { members: readonly LawUnitMember[] | null };
+  adding?: { members: readonly AssignmentCandidate[] | null };
   onChanged: () => void;
   onClose: () => void;
 };
@@ -255,23 +280,25 @@ export type ExpeditionPanelProps = {
 function NewTaskOfExpedition({ path, adding, onAdded }: {
   path: string; adding: NonNullable<ExpeditionPanelProps['adding']>; onAdded: () => void;
 }) {
-  const empty = { title: '', days: '', allocation: { mode: 'rule', assignee: '' } as AllocationChoice };
+  const empty = { title: '', days: '', allocation: { mode: 'automatic', assignee: '', allowSelfClaimWhenAllocated: false } as AllocationChoice };
   const [fields, setFields] = useState(empty);
   const [problem, setProblem] = useState('');
   const [saving, setSaving] = useState(false);
   const now = useNow();
   const forecast = forecastLabel(now, fields.days);
+  const days = parseDays(fields.days);
+  const example = days === null ? null : deadlineExampleLine(now, days);
 
   async function add() {
-    const days = parseDays(fields.days);
+    const parsedDays = parseDays(fields.days);
     const { mode, assignee } = fields.allocation;
-    if (!fields.title.trim() || days === null || (mode === 'manual' && !assignee)) {
-      setProblem('Informe o título, o prazo em dias corridos e a forma de alocação.');
+    if (!fields.title.trim() || parsedDays === null || (mode === 'manual' && !assignee)) {
+      setProblem('Informe o título, o prazo em dias corridos e, se for o caso, a pessoa da alocação manual.');
       return;
     }
     const body: LawExpeditionTaskAddition = {
-      title: fields.title.trim(), dueInDays: days,
-      ...(mode === 'manual' ? { assigneeSubject: assignee } : { allocation: mode as LawAllocationCreationMode }),
+      title: fields.title.trim(), dueInDays: parsedDays,
+      ...(mode === 'manual' ? { assigneeSubject: assignee } : {}),
     };
     setSaving(true);
     setProblem('');
@@ -293,9 +320,15 @@ function NewTaskOfExpedition({ path, adding, onAdded }: {
         <input value={fields.title} maxLength={500} onChange={(event) => setFields({ ...fields, title: event.target.value })} />
       </label>
       <label>Prazo em dias corridos
-        <input value={fields.days} inputMode="numeric" maxLength={4} onChange={(event) => setFields({ ...fields, days: event.target.value })} />
+        <input value={fields.days} inputMode="numeric" maxLength={4} aria-describedby="added-task-deadline-help"
+          onChange={(event) => setFields({ ...fields, days: event.target.value })} />
       </label>
-      {forecast && <p className="panel-note" role="status">Conclusão prevista: {forecast}</p>}
+      <div id="added-task-deadline-help" className="panel-deadline" role="status">
+        <p className="panel-note">{deadlineCreationHint('expedition')}</p>
+        {forecast && <p className="panel-note">Conclusão prevista a partir da criação: {forecast}</p>}
+        {example && <p className="panel-note">{example}</p>}
+        <p className="panel-note">{DEADLINE_DISCLAIMER}</p>
+      </div>
       <AllocationFields name="added-task-allocation" legend="Alocação" value={fields.allocation} members={adding.members}
         onChange={(allocation) => setFields({ ...fields, allocation })} />
       {problem && <p className="panel-error" role="alert">{problem}</p>}
@@ -381,6 +414,7 @@ export function ExpeditionPanel({ spaceId, expeditionId, stages, canChange, canC
           </ol>
         </section>
       )}
+      {expedition && <CompliancePanel path={path} canChange={canChange && !closed} />}
       {expedition && !closed && adding && (
         <NewTaskOfExpedition path={path} adding={adding} onAdded={() => { setVersion((current) => current + 1); onChanged(); }} />
       )}
@@ -389,6 +423,12 @@ export function ExpeditionPanel({ spaceId, expeditionId, stages, canChange, canC
           warning="As tarefas ainda abertas são canceladas junto. As concluídas são preservadas. Não há como reabrir."
           onConfirm={(reason) => void apply(() => lawSend('POST', `${root}/work-items/${encodeURIComponent(expeditionId)}/cancellation`, { reason }))} />
       )}
+      <PanelHistory
+        historyPath={`${root}/work-items/${encodeURIComponent(expeditionId)}/stage-history`}
+        stages={stages}
+        members={adding?.members ?? null}
+        expeditionPath={path}
+      />
     </Panel>
   );
 }

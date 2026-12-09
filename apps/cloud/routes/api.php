@@ -197,6 +197,7 @@ Route::middleware('auth')->group(function () {
     Route::middleware(EnsureCompanyContext::class)->prefix('portal')->group(function () {
         Route::get('/users', [CompanyUserController::class, 'index']);
         Route::post('/users', [CompanyUserController::class, 'store']);
+        Route::post('/users/batch', [CompanyUserController::class, 'storeBatch']);
         Route::patch('/users/{membership}', [CompanyUserController::class, 'update']);
         Route::post('/users/{membership}/restore', [CompanyUserController::class, 'restore']);
         Route::put('/users/{membership}/law-access', [CompanyUserController::class, 'updateLawAccess']);

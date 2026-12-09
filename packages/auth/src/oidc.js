@@ -168,6 +168,8 @@ export function createCloudOidcVerifier({ issuer, audience, fetcher = fetch, all
         authenticatedAt: Math.min(payload.auth_time * 1000, now()),
         mfaVerifiedAt: Math.min(payload.auth_time * 1000, now()),
         mfaMethods,
+        // ADR-0003: marca emitida pelo Cloud só para administrador da plataforma vinculado, ativo e com permissão.
+        ...(payload.fokus_platform_support === true ? { platformSupport: true } : {}),
         tokenId: payload.jti,
         tokenExpiresAt: payload.exp * 1000,
       };

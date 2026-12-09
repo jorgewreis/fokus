@@ -15,7 +15,14 @@ export class CourtConsultationRestrictedError extends Error {}
 export interface CourtSource {
   readonly code: LawCourtSourceCode;
   consult(cnjDigits: string, signal: AbortSignal): Promise<readonly LawCourtEntry[]>;
+  /** Classe e assuntos com código, quando a fonte os informa. Null quando a fonte não achou o processo. */
+  describe?(cnjDigits: string, signal: AbortSignal): Promise<CourtDescription | null>;
 }
+
+export type CourtDescription = {
+  class: { code: number; name: string | null } | null;
+  subjects: Array<{ code: number; name: string | null }>;
+};
 
 export type CourtOptions = { timeoutMs: number; maxAttempts: number; retryBaseMs: number; staleClaimMs: number };
 const defaults: CourtOptions = { timeoutMs: 15_000, maxAttempts: 5, retryBaseMs: 60_000, staleClaimMs: 10 * 60_000 };
@@ -32,6 +39,11 @@ export const courtNotice = (status: LawCourtConsultation['status'], consulted: b
 const fingerprint = (entries: readonly LawCourtEntry[]): string => createHash('sha256')
   .update(JSON.stringify(entries.map((entry) => [entry.date, entry.title]).sort())).digest('hex');
 
+/** Primeira resposta com registros, ou mudança em relação à anterior, marca novidade (REI-621). */
+export function consultationHasNews(previousHash: string | null, nextHash: string, entryCount: number): boolean {
+  return entryCount > 0 && (previousHash === null || previousHash !== nextHash);
+}
+
 type Claimed = RowDataPacket & {
   organizationId: string; unitId: string; processId: string; source: LawCourtSourceCode; attempts: number; cnjDigits: string;
   resultHash: string | null; confidentialityLevel: number;
@@ -46,6 +58,22 @@ export class CourtConsultationService {
     this.processes = new ProcessService(pool);
     this.options = { ...defaults, ...options };
   }
+
+  /** Consulta prévia (sem processo cadastrado): primeira fonte que sabe descrever e responde. Falha vira "não achou". */
+  async describe(cnjDigits: string): Promise<CourtDescription | null> {
+    for (const source of this.sources) {
+      if (!source.describe) continue;
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), this.options.timeoutMs);
+      try {
+        const found = await source.describe(cnjDigits, controller.signal);
+        if (found) return found;
+      } catch { /* sem resposta não é inexistência: o cadastro segue manual */ } finally { clearTimeout(timer); }
+    }
+    return null;
+  }
+
+  get canDescribe(): boolean { return this.sources.some((source) => source.describe); }
 
   private async readable(session: LawSession, role: LawRole, cnj: string) {
     const process = await this.processes.findByCnj(session, role, cnj);
@@ -145,7 +173,7 @@ export class CourtConsultationService {
         new Promise<never>((_, reject) => signal.addEventListener('abort', () => reject(new Error('timeout')), { once: true })),
       ])).slice(0, MAX_ENTRIES);
       const hash = fingerprint(entries);
-      const news = row.resultHash !== null && row.resultHash !== hash && entries.length > 0;
+      const news = consultationHasNews(row.resultHash, hash, entries.length);
       await this.pool.execute(`UPDATE law_court_consultations SET status = 'done', claim_token = NULL, attempts = 0,
         consulted_at = ?, result_entries = ?, result_hash = ?, has_news = has_news OR ? ${where}`,
       [clock(), JSON.stringify(entries), hash, news ? 1 : 0, ...key]);

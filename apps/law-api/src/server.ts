@@ -1,3 +1,6 @@
+import type { RowDataPacket } from 'mysql2/promise';
+import { CnjTableService, registerCnjTableRoutes, registerProcessPreviewRoute } from './cnj-tables.js';
+import { createSupportTicketGate, supportAccessLimit } from './support-tickets.js';
 import Fastify from 'fastify';
 import cors from '@fastify/cors';
 import { randomBytes } from 'node:crypto';
@@ -6,23 +9,36 @@ import { createCloudOidcVerifier } from '@fokus/auth/oidc';
 import { registerLawAuthentication } from './auth.js';
 import { registerAuthorization } from './authorization.js';
 import { registerProcessRoutes } from './processes.js';
+import { registerPeopleRoutes } from './people.js';
 import { registerTaskCatalogRoutes } from './task-catalog.js';
 import { registerExpeditionRoutes } from './expeditions.js';
+import { registerComplianceRoutes } from './compliance.js';
 import { registerHierarchyRuleRoutes } from './hierarchy-rules.js';
+import { registerTaskModelRoutes } from './task-models.js';
 import { registerWorkListingRoutes } from './work-listing.js';
 import { registerOrderingRoutes } from './ordering.js';
 import { registerAllocationRoutes } from './allocation.js';
 import { registerSignatureRoutes } from './signatures.js';
 import { registerNotificationRoutes } from './notifications.js';
 import { registerMessageRoutes } from './messages.js';
-import { registerCourtConsultationRoutes } from './court-consultations.js';
+import { registerMovementLinkRoutes } from './movement-links.js';
+import { CourtConsultationService, registerCourtConsultationRoutes } from './court-consultations.js';
+import { courtSourcesFromEnv } from './court-sources.js';
 import { registerAuditTrailRoutes } from './audit-trail.js';
+import { registerAnalyticsRoutes } from './analytics.js';
+import { CentralSnapshotService, msUntilBahiaTime } from './central-snapshots.js';
+import { registerCentralHistoryRoutes } from './central-history.js';
+import { registerCentralDeadlinesRoutes } from './central-deadlines.js';
 import { registerAllocationRuleRoutes } from './allocation-rules.js';
+import { registerSpaceConfigurationRoutes } from './space-configuration.js';
+import { lawFastifyOptions, registerErrorBoundary } from './observability.js';
 import { createLawDatabase, readLawDatabaseConfig } from './database.js';
+import { registerUnitProjectionRoutes } from './unit-projection.js';
 import { MysqlLawSessionStore } from './mysql-session-store.js';
 import { createMysqlTenantScopedRepository, MysqlLawProfileStore, MysqlTenantContextResolver } from './tenancy.js';
 
-const app = Fastify({ logger: true });
+const app = Fastify(lawFastifyOptions(true));
+registerErrorBoundary(app);
 const nodeEnv = process.env.NODE_ENV ?? 'development';
 const corsOrigin = process.env.CORS_ORIGIN;
 
@@ -68,22 +84,72 @@ registerLawAuthentication(app, {
   allowedOrigin: corsOrigin || null,
   secureCookies: nodeEnv === 'production',
   oidcVerifier,
+  supportUnitResolver: async (tenant) => {
+    const [rows] = await database.execute<RowDataPacket[]>(`SELECT 1 FROM law_units AS u
+      JOIN law_organizations AS o ON o.organization_id = u.organization_id AND o.status = 'active'
+      WHERE u.organization_id = ? AND u.unit_id = ? AND u.status = 'active' LIMIT 1`, [tenant.organizationId, tenant.unitId]);
+    return rows.length > 0;
+  },
+  supportTicketGate: createSupportTicketGate(database, supportAccessLimit(process.env.LAW_SUPPORT_MAX_ACCESSES)),
 });
 registerAuthorization(app, database, cpfIdentitySecret);
-registerProcessRoutes(app, database);
+registerPeopleRoutes(app, database);
 registerTaskCatalogRoutes(app, database);
 registerExpeditionRoutes(app, database);
+registerComplianceRoutes(app, database);
 registerHierarchyRuleRoutes(app, database);
+registerTaskModelRoutes(app, database);
 registerWorkListingRoutes(app, database);
 registerOrderingRoutes(app, database);
 registerAllocationRuleRoutes(app, database);
+registerSpaceConfigurationRoutes(app, database);
 registerAllocationRoutes(app, database);
 registerSignatureRoutes(app, database);
 registerNotificationRoutes(app, database);
 registerMessageRoutes(app, database);
-// No external source is registered yet, so consultations are reported as unavailable and no worker runs.
-registerCourtConsultationRoutes(app, database);
+// Sources exist only when configured in the environment; without them consultations answer as unavailable.
+const courtService = new CourtConsultationService(database, courtSourcesFromEnv());
+registerCourtConsultationRoutes(app, database, courtService);
+const courtIntervalMs = Number(process.env.LAW_COURT_WORKER_INTERVAL_MS ?? 0);
+if (Number.isInteger(courtIntervalMs) && courtIntervalMs >= 1000) {
+  const tick = () => { courtService.runDue().catch((error) => app.log.error(error)); };
+  setInterval(tick, courtIntervalMs);
+}
+// Tabelas unificadas de classes e assuntos do CNJ: cópia local, carregada na primeira vez e renovada quando antiga.
+// Em produção (que inclui o DEV) vale o endereço público da TPU, salvo LAW_TPU_SYNC=off. Fora dela, só se LAW_TPU_URL estiver definido.
+const tpuUrl = process.env.LAW_TPU_SYNC === 'off' ? null
+  : process.env.LAW_TPU_URL ?? (process.env.NODE_ENV === 'production' ? 'https://gateway.cloud.pje.jus.br/tpu/api/v1/publico/download' : null);
+const cnjTables = new CnjTableService(database, tpuUrl);
+registerCnjTableRoutes(app, cnjTables);
+registerProcessPreviewRoute(app, courtService, cnjTables);
+registerMovementLinkRoutes(app, database, cnjTables);
+registerProcessRoutes(app, database, cpfIdentitySecret, { tables: cnjTables, court: courtService });
+if (tpuUrl) {
+  const syncTables = () => { cnjTables.syncDue().catch((error) => app.log.error(error)); };
+  setTimeout(syncTables, 5000);
+  setInterval(syncTables, Number(process.env.LAW_TPU_SYNC_INTERVAL_MS ?? 6 * 60 * 60 * 1000));
+}
 registerAuditTrailRoutes(app, database);
+registerAnalyticsRoutes(app, database);
+// Retrato diário da Central: uma gravação por dia, às 00:05 de Salvador. Repetir no mesmo dia não duplica (ON DUPLICATE KEY).
+const centralSnapshots = new CentralSnapshotService(database);
+const scheduleCentralSnapshot = (): void => {
+  setTimeout(() => {
+    centralSnapshots.runDaily(new Date())
+      .catch((error) => app.log.error(error))
+      .finally(scheduleCentralSnapshot);
+  }, msUntilBahiaTime(new Date(), 0, 5));
+};
+scheduleCentralSnapshot();
+registerCentralHistoryRoutes(app, database);
+registerCentralDeadlinesRoutes(app, database);
+
+const unitProjectionSecret = process.env.LAW_UNIT_PROJECTION_SECRET;
+if (unitProjectionSecret) {
+  if (Buffer.byteLength(unitProjectionSecret) < 32) throw new Error('LAW_UNIT_PROJECTION_SECRET deve conter ao menos 32 bytes.');
+  if (!oidcIssuer) throw new Error('CLOUD_OIDC_ISSUER é obrigatório para a projeção de lotação.');
+  registerUnitProjectionRoutes(app, database, { secret: unitProjectionSecret, issuer: oidcIssuer });
+}
 
 app.get('/health', {
   config: { auth: 'public' },

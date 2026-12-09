@@ -24,6 +24,12 @@ const integration = process.env.LAW_MYSQL_INTEGRATION === '1' ? describe : descr
 // Scenarios that build whole workspaces take longer than the default limit on a loaded machine.
 const SCENARIO_TIMEOUT_MS = 30_000;
 const issuer = 'https://cloud.synthetic.test';
+
+/** Mantém o perfil principal em law_user_unit_role_profiles, como a aplicação faz ao gravar a lotação. */
+async function mirrorProfile(pool: Pool, issuer: string, subject: string, organizationId: string, unitId: string, role: string): Promise<void> {
+  await pool.execute(`INSERT INTO law_user_unit_role_profiles (issuer, subject, organization_id, unit_id, profile_key, role_code)
+    VALUES (?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE role_code = VALUES(role_code)`, [issuer, subject, organizationId, unitId, role, role]);
+}
 const sessionFor = (subject: string, unitId = 'synthetic-unit'): LawSession => ({
   issuer,
   subject,
@@ -65,6 +71,7 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     await pool.execute(`INSERT INTO law_user_unit_roles (issuer, subject, organization_id, unit_id, role_code, status)
       VALUES (?, ?, ?, ?, 'administrator', 'active') ON DUPLICATE KEY UPDATE role_code = 'administrator', status = 'active'`,
     [issuer, admin.subject, admin.tenant.organizationId, admin.tenant.unitId]);
+    await mirrorProfile(pool, issuer, admin.subject, admin.tenant.organizationId, admin.tenant.unitId, 'administrator');
 
     let profileCode: string | undefined;
     try {
@@ -99,6 +106,9 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
       await pool.execute(`UPDATE law_user_unit_roles SET role_code = 'server', profile_code = NULL, status = 'active'
         WHERE issuer = ? AND subject = 'server-synthetic' AND organization_id = ? AND unit_id = ?`,
       [issuer, admin.tenant.organizationId, admin.tenant.unitId]);
+      await pool.execute(`DELETE FROM law_user_unit_role_profiles WHERE issuer = ? AND subject = 'server-synthetic' AND organization_id = ? AND unit_id = ?`,
+        [issuer, admin.tenant.organizationId, admin.tenant.unitId]);
+      await mirrorProfile(pool, issuer, 'server-synthetic', admin.tenant.organizationId, admin.tenant.unitId, 'server');
       if (profileCode) {
         await pool.execute(`DELETE FROM law_unit_role_profiles WHERE organization_id = ? AND unit_id = ? AND profile_code = ?`,
           [admin.tenant.organizationId, admin.tenant.unitId, profileCode]);
@@ -215,6 +225,7 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
       VALUES (?, 'other-server', ?, ?, 'active') ON DUPLICATE KEY UPDATE status = 'active'`, [issuer, server.tenant.organizationId, server.tenant.unitId]);
     await pool.execute(`INSERT INTO law_user_unit_roles (issuer, subject, organization_id, unit_id, role_code, status)
       VALUES (?, 'other-server', ?, ?, 'server', 'active') ON DUPLICATE KEY UPDATE role_code = 'server', status = 'active'`, [issuer, server.tenant.organizationId, server.tenant.unitId]);
+    await mirrorProfile(pool, issuer, 'other-server', server.tenant.organizationId, server.tenant.unitId, 'server');
     const lead = sessionFor('lead-synthetic');
     await authorization.grantProcessInclusion(lead, created.process.id, 'other-server', null);
     expect(await processes.findByCnj({ ...server, subject: 'other-server' }, 'server', cnj)).not.toBeNull();
@@ -352,9 +363,11 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     const expedition = await service.createFromTemplate(server, 'server', spaceId, {
       processCnj: '0000832-36.1997.8.19.0001', origin: 'Audiência', priority: 'medium',
       determinationTitle: 'Cumprir determinação', templateId: templateV1.id,
-      startAt: '2027-01-01T12:00:00.000Z', assigneeSubjects: ['server-synthetic', 'server-synthetic'],
+      assigneeSubjects: ['server-synthetic', 'server-synthetic'],
     });
-    expect(expedition.tasks[0]?.dueAt).toBe('2027-01-04T12:00:00.000Z');
+    // The days count from the creation: three calendar days after the instant of the call.
+    const createdMs = Date.now();
+    expect(Math.abs(Date.parse(expedition.tasks[0]!.dueAt) - (createdMs + 3 * 86_400_000))).toBeLessThan(60_000);
     const [root] = await pool.execute<Array<RowDataPacket & { source_template_id: string; source_template_version: number }>>(`SELECT
       source_template_id, source_template_version FROM law_work_items WHERE organization_id = ? AND unit_id = ? AND work_item_id = ?`,
     ['synthetic-org', 'synthetic-unit', expedition.id]);
@@ -459,6 +472,7 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
       VALUES (?, 'admin-synthetic', 'synthetic-org', 'synthetic-unit', 'active')`, [issuer]);
     await pool.execute(`INSERT INTO law_user_unit_roles (issuer, subject, organization_id, unit_id, role_code, status)
       VALUES (?, 'admin-synthetic', 'synthetic-org', 'synthetic-unit', 'administrator', 'active')`, [issuer]);
+    await mirrorProfile(pool, issuer, 'admin-synthetic', 'synthetic-org', 'synthetic-unit', 'administrator');
     const server = sessionFor('server-synthetic');
     const lead = sessionFor('lead-synthetic');
     const colleague = sessionFor('other-server');
@@ -724,6 +738,7 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
         VALUES (?, ?, 'synthetic-org', 'synthetic-unit', 'active')`, [issuer, subject]);
       await pool.execute(`INSERT INTO law_user_unit_roles (issuer, subject, organization_id, unit_id, role_code, status)
         VALUES (?, ?, 'synthetic-org', 'synthetic-unit', 'server', 'active')`, [issuer, subject]);
+      await mirrorProfile(pool, issuer, subject, 'synthetic-org', 'synthetic-unit', 'server');
     }
     const expeditions = new ExpeditionService(pool);
     await expeditions.initializeCatalog(lead, spaceId);
@@ -751,6 +766,36 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
       .toEqual({ assigneeSubject: 'server-synthetic', origin: 'self_claim', pending: false });
     await expect(allocations.allocate(lead, leadAccess, spaceId, claimed.id, 'self_claim')).rejects.toBeInstanceOf(AlreadyAllocatedError);
     await expect(allocations.allocate(lead, leadAccess, spaceId, claimed.id, 'lottery')).rejects.toBeInstanceOf(AlreadyAllocatedError);
+
+    // REI-671: self_claim pode reclamar responsável alheio só com a política persistida.
+    const reclaimable = await expeditions.createStandaloneTask(lead, 'lead', spaceId, {
+      processCnj: openCnj, title: 'Reclamável com política', dueAt: '2099-01-10T12:00:00.000Z',
+      assigneeSubject: 'server-synthetic', allowSelfClaimWhenAllocated: true,
+    });
+    expect(await allocations.allocate(lead, leadAccess, spaceId, reclaimable.id, 'self_claim'))
+      .toEqual({ assigneeSubject: 'lead-synthetic', origin: 'self_claim', pending: false });
+    expect(await stored(reclaimable.id)).toMatchObject({ subject: 'lead-synthetic', origin: 'self_claim', pending: 0 });
+    const [listed] = await pool.execute<RowDataPacket[]>(
+      `SELECT allow_self_claim_when_allocated AS flag FROM law_work_items WHERE work_item_id = ?`,
+      [reclaimable.id],
+    );
+    expect(Boolean(listed[0]!.flag)).toBe(true);
+
+    // REI-672: pontuação da tarefa persiste em law_work_item_production_values.
+    const scored = await expeditions.createStandaloneTask(lead, 'lead', spaceId, {
+      processCnj: openCnj, title: 'Com pontuação', dueAt: '2099-01-10T12:00:00.000Z',
+      allocation: 'self_claim', taskPoints: 4,
+    });
+    expect(scored.taskPoints).toBe(4);
+    const [points] = await pool.execute<RowDataPacket[]>(
+      `SELECT task_points AS taskPoints FROM law_work_item_production_values WHERE work_item_id = ?`,
+      [scored.id],
+    );
+    expect(Number(points[0]!.taskPoints)).toBe(4);
+    const defaulted = await expeditions.createStandaloneTask(lead, 'lead', spaceId, {
+      processCnj: openCnj, title: 'Pontuação padrão', dueAt: '2099-01-10T12:00:00.000Z', allocation: 'self_claim',
+    });
+    expect(defaulted.taskPoints).toBe(1);
 
     const executed = await create('Para executar', openCnj, 'self_claim');
     await expeditions.transitionTask(server, 'server', spaceId, executed.id, 'in_progress', true);
@@ -846,14 +891,16 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     const template = await expeditions.createTemplate(lead, spaceId, { name: 'Modelo ajustável', tasks: [{ title: 'Minutar', dueInDays: 2 }] });
     const input = {
       processCnj, origin: 'Audiência', priority: 'medium' as const, determinationTitle: 'Determinação ajustada',
-      templateId: template.id, startAt: '2099-01-01T15:00:00.000Z', assigneeSubjects: [null], allocationModes: ['self_claim' as const],
+      templateId: template.id, assigneeSubjects: [null], allocationModes: ['self_claim' as const],
     };
 
     await expect(expeditions.createFromTemplate(lead, 'lead', spaceId, { ...input, templateVersion: 2 }))
       .rejects.toBeInstanceOf(ExpeditionTemplateChangedError);
     await expect(expeditions.createFromTemplate(lead, 'lead', spaceId, { ...input, dueInDays: [0] })).rejects.toBeInstanceOf(TypeError);
     const created = await expeditions.createFromTemplate(lead, 'lead', spaceId, { ...input, templateVersion: 1, dueInDays: [30] });
-    expect(created.tasks[0]).toMatchObject({ dueAt: '2099-01-31T15:00:00.000Z', assigneeSubject: null });
+    expect(created.tasks[0]).toMatchObject({ assigneeSubject: null });
+    // Thirty calendar days from the creation of the expedition, not from a typed date.
+    expect(Math.abs(Date.parse(created.tasks[0]!.dueAt) - (Date.now() + 30 * 86_400_000))).toBeLessThan(60_000);
     const [snapshots] = await pool.execute<RowDataPacket[]>(`SELECT due_in_days AS days, template_version_number AS version
       FROM law_expedition_task_snapshots WHERE expedition_id = ?`, [created.id]);
     expect(snapshots[0]).toMatchObject({ days: 30, version: 1 });
@@ -876,7 +923,7 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     const template = await expeditions.createTemplate(lead, spaceId, { name: 'Modelo auditado', tasks: [{ title: 'Minutar auditada', dueInDays: 4 }] });
     const created = await expeditions.createFromTemplate(lead, 'lead', spaceId, {
       processCnj: openCnj, origin: 'Audiência', priority: 'medium', determinationTitle: 'Determinação auditada',
-      templateId: template.id, startAt: '2099-01-01T15:00:00.000Z', assigneeSubjects: [null], allocationModes: ['self_claim'],
+      templateId: template.id, assigneeSubjects: [null], allocationModes: ['self_claim'],
     });
     const taskId = created.tasks[0]!.id;
     await expeditions.transitionTask(server, 'server', spaceId, taskId, 'in_progress', true);
@@ -949,7 +996,7 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     const template = await expeditions.createTemplate(lead, spaceId, { name: 'Modelo com inclusão', tasks: [{ title: 'Do modelo', dueInDays: 3 }] });
     const modelled = await expeditions.createFromTemplate(lead, 'lead', spaceId, {
       processCnj, origin: 'Audiência', priority: 'medium', determinationTitle: 'Expedição de modelo',
-      templateId: template.id, startAt: '2099-01-01T12:00:00.000Z', assigneeSubjects: [null], allocationModes: ['self_claim'],
+      templateId: template.id, assigneeSubjects: [null], allocationModes: ['self_claim'],
     });
     await expeditions.addTask(lead, 'lead', spaceId, modelled.id, { title: 'Feita à mão', dueInDays: 2, allocation: 'self_claim' });
     await expeditions.publishTemplateVersion(lead, spaceId, template.id, [{ title: 'Do modelo revista', dueInDays: 3 }, { title: 'Nova do modelo', dueInDays: 6 }]);
@@ -978,9 +1025,12 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     const judge = sessionFor('judge-synthetic');
     await pool.execute(`INSERT INTO law_user_unit_assignments (issuer, subject, organization_id, unit_id, status)
       VALUES (?, ?, 'synthetic-org', 'synthetic-unit', 'active') ON DUPLICATE KEY UPDATE status = 'active'`, [issuer, judge.subject]);
-    const judgeStatus = (status: string) => pool.execute(`INSERT INTO law_user_unit_roles
-      (issuer, subject, organization_id, unit_id, role_code, status) VALUES (?, ?, 'synthetic-org', 'synthetic-unit', 'judge', ?)
-      ON DUPLICATE KEY UPDATE role_code = 'judge', status = VALUES(status)`, [issuer, judge.subject, status]);
+    const judgeStatus = async (status: string) => {
+      await pool.execute(`INSERT INTO law_user_unit_roles
+        (issuer, subject, organization_id, unit_id, role_code, status) VALUES (?, ?, 'synthetic-org', 'synthetic-unit', 'judge', ?)
+        ON DUPLICATE KEY UPDATE role_code = 'judge', status = VALUES(status)`, [issuer, judge.subject, status]);
+      await mirrorProfile(pool, issuer, judge.subject, 'synthetic-org', 'synthetic-unit', 'judge');
+    };
     await judgeStatus('suspended');
     const lead = sessionFor('lead-synthetic');
     const server = sessionFor('server-synthetic');
@@ -1033,8 +1083,12 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     await request(taskId, { systemName: 'Outro sistema sintético' });
     const [second] = await signatures.pending(judge, 'judge', spaceId);
     expect(second).toMatchObject({ systemName: 'Outro sistema sintético' });
-    const setRole = (role: string) => pool.execute(`UPDATE law_user_unit_roles SET role_code = ?
-      WHERE organization_id = 'synthetic-org' AND unit_id = 'synthetic-unit' AND subject = ?`, [role, judge.subject]);
+    const setRole = async (role: string) => {
+      await pool.execute(`UPDATE law_user_unit_roles SET role_code = ?
+        WHERE organization_id = 'synthetic-org' AND unit_id = 'synthetic-unit' AND subject = ?`, [role, judge.subject]);
+      await pool.execute(`DELETE FROM law_user_unit_role_profiles WHERE organization_id = 'synthetic-org' AND unit_id = 'synthetic-unit' AND subject = ?`, [judge.subject]);
+      await mirrorProfile(pool, issuer, judge.subject, 'synthetic-org', 'synthetic-unit', role);
+    };
     await setRole('lead');
     await expect(expeditions.completeSignature(judge, 'lead', spaceId, second!.id)).rejects.toBeInstanceOf(SignerNoLongerEligibleError);
     await setRole('judge');
@@ -1054,6 +1108,11 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     const mine = await notifications.list(server, 'server', spaceId, false);
     expect(mine.items.map((item) => item.type)).toContain('assignment');
     expect(mine.items.every((item) => !item.read)).toBe(true);
+    // The first appearance of a notice is kept, so a later reading does not move it.
+    expect(mine.items.every((item) => !Number.isNaN(Date.parse(item.firstSeenAt)))).toBe(true);
+    const again = await notifications.list(server, 'server', spaceId, false, new Date(Date.now() + 86_400_000));
+    expect(again.items.map((item) => [item.key, item.firstSeenAt]).sort())
+      .toEqual(mine.items.map((item) => [item.key, item.firstSeenAt]).sort());
     const messages = new MessagePreviewService(pool);
     const preview = await messages.preview(judge, 'judge', spaceId, false);
     expect(preview.sendingEnabled).toBe(false);
@@ -1135,6 +1194,42 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     for (const seconds of [120, 130, 150]) await service.runDue(10, at(seconds));
     expect((await service.list(lead, 'lead', cnj)).consultations[0])
       .toMatchObject({ status: 'failed', news: false, entries: [{ title: 'Movimentação sintética' }] });
+    expect(await snapshot()).toEqual(before);
+  });
+
+  it('completes the DataJud worker cycle with source, date, first-result news and no task mutation (REI-621)', async () => {
+    const lead = sessionFor('lead-synthetic');
+    const processes = new ProcessService(pool);
+    const cnj = syntheticCnj('9820010');
+    const { process: registered } = await processes.createOrReuse(lead, 'lead', {
+      cnj, defendantName: 'Réu sintético do ciclo DataJud', confidentialityLevel: 0,
+    });
+    const entries = [{ date: '2024-05-10', title: 'Distribuição sintética' }, { date: '2024-06-01', title: 'Conclusão sintética' }];
+    const source: CourtSource = { code: 'datajud', consult: async () => entries };
+    const service = new CourtConsultationService(pool, [source], { timeoutMs: 200, maxAttempts: 2, retryBaseMs: 500 });
+    const snapshot = async () => (await pool.execute<RowDataPacket[]>(`SELECT
+      (SELECT COUNT(*) FROM law_work_items WHERE process_id = ?) AS linkedTasks,
+      (SELECT COUNT(*) FROM law_work_items) AS totalTasks,
+      (SELECT defendant_name FROM law_processes WHERE process_id = ?) AS defendant,
+      (SELECT confidentiality_level FROM law_processes WHERE process_id = ?) AS secrecy`,
+    [registered.id, registered.id, registered.id]))[0][0];
+    const before = await snapshot();
+
+    await service.request(lead, 'lead', cnj);
+    expect((await service.list(lead, 'lead', cnj))).toMatchObject({
+      available: true,
+      consultations: [{ source: 'datajud', status: 'pending', consultedAt: null, news: false, entries: [] }],
+    });
+    expect(await service.runDue(1, new Date())).toBe(1);
+    const listed = await service.list(lead, 'lead', cnj);
+    expect(listed.consultations[0]).toMatchObject({
+      source: 'datajud', status: 'done', news: true, entries,
+    });
+    expect(listed.consultations[0]!.consultedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+    expect(listed.consultations[0]!.notice).toContain('data indicada');
+    const [[row]] = await pool.execute<RowDataPacket[]>(`SELECT has_news AS news FROM law_court_consultations WHERE process_id = ?`,
+      [registered.id]);
+    expect(Number(row!.news)).toBe(1);
     expect(await snapshot()).toEqual(before);
   });
 

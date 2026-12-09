@@ -3,7 +3,7 @@
 import Button from '@atlaskit/button/default/button';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   clearLoginRedirectMark,
   LawApiError,
@@ -16,12 +16,23 @@ import {
 import { LawSessionContext, type LawSessionContextValue } from './session-context';
 
 const SIGNED_OUT_PATH = '/signed-out';
+// Entrada de suporte (ADR-0003): a página existe antes de haver sessão.
+const SUPPORT_PATH = '/auth/support';
 
-const navigation: readonly { href: string; label: string; mark: string; permission?: string }[] = [
-  { href: '/tasks', label: 'Gestão de Expedições', mark: 'G', permission: 'work.read' },
-  { href: '/rules', label: 'Regras de alocação', mark: 'R', permission: 'work.catalog.manage' },
-  { href: '/settings/permissions', label: 'Pessoas e permissões', mark: 'P' },
-  { href: '/audit', label: 'Auditoria', mark: 'A', permission: 'audit.read' },
+type NavigationItem = { href: string; label: string; permission?: string; group: 'Operação' | 'Configuração' };
+
+const navigation: readonly NavigationItem[] = [
+  { group: 'Operação', href: '/central', label: 'Central', permission: 'work.read' },
+  { group: 'Operação', href: '/tasks', label: 'Gestão de Expedições', permission: 'work.read' },
+  { group: 'Operação', href: '/processes', label: 'Processos', permission: 'process.read' },
+  { group: 'Operação', href: '/analytics', label: 'Central analítica', permission: 'work.read' },
+  { group: 'Configuração', href: '/spaces', label: 'Espaços e etapas', permission: 'work.catalog.manage' },
+  { group: 'Configuração', href: '/templates', label: 'Modelos de expedição', permission: 'work.catalog.manage' },
+  { group: 'Configuração', href: '/rules', label: 'Regras de alocação', permission: 'work.catalog.manage' },
+  { group: 'Configuração', href: '/hierarchy', label: 'Hierarquia de tipos', permission: 'work.catalog.manage' },
+  { group: 'Configuração', href: '/settings/expedition-options', label: 'Origem e determinação', permission: 'work.catalog.manage' },
+  { group: 'Configuração', href: '/settings/permissions', label: 'Pessoas e permissões' },
+  { group: 'Configuração', href: '/audit', label: 'Auditoria', permission: 'audit.read' },
 ];
 
 type SessionState =
@@ -54,21 +65,49 @@ function initials(name: string): string {
     .toUpperCase();
 }
 
-function NavigationLinks({ pathname, permissions }: { pathname: string; permissions: readonly string[] }) {
+function isCurrent(pathname: string, href: string): boolean {
+  return pathname === href || pathname.startsWith(`${href}/`);
+}
+
+function NavigationLinks({ pathname, permissions, onNavigate }: { pathname: string; permissions: readonly string[]; onNavigate?: () => void }) {
+  const allowed = navigation.filter((item) => !item.permission || permissions.includes(item.permission));
   return (
-    <ul className="app-navigation__list">
-      {navigation.filter((item) => !item.permission || permissions.includes(item.permission)).map((item) => {
-        const current = pathname === item.href || pathname.startsWith(`${item.href}/`);
+    <div className="app-navigation__groups">
+      {(['Operação', 'Configuração'] as const).map((group) => {
+        const entries = allowed.filter((item) => item.group === group);
+        if (!entries.length) return null;
         return (
-          <li key={item.href}>
-            <Link className={`app-navigation__link${current ? ' is-active' : ''}`} href={item.href} aria-current={current ? 'page' : undefined}>
-              <span className="app-navigation__mark" aria-hidden="true">{item.mark}</span>
-              {item.label}
-            </Link>
-          </li>
+          <details className="app-navigation__group" key={group} open>
+            <summary>{group}<span aria-hidden="true">⌄</span></summary>
+            <ul className="app-navigation__list">
+              {entries.map((item) => {
+                const current = isCurrent(pathname, item.href);
+                return (
+                  <li key={item.href}>
+                    <Link className={`app-navigation__link${current ? ' is-active' : ''}`} href={item.href} aria-current={current ? 'page' : undefined} onClick={onNavigate}>
+                      {item.label}
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          </details>
         );
       })}
-    </ul>
+    </div>
+  );
+}
+
+function NavigationDock({ pathname, permissions }: { pathname: string; permissions: readonly string[] }) {
+  const links = navigation.filter((item) => item.group === 'Operação' && (!item.permission || permissions.includes(item.permission)));
+  if (!links.length) return null;
+  return (
+    <nav className="app-dock" aria-label="Atalhos de navegação">
+      {links.map((item) => {
+        const current = isCurrent(pathname, item.href);
+        return <Link key={item.href} href={item.href} aria-label={`Atalho: ${item.label}`} aria-current={current ? 'page' : undefined} className={current ? 'is-active' : undefined}>{item.label}</Link>;
+      })}
+    </nav>
   );
 }
 
@@ -152,6 +191,15 @@ function SessionShell({ pathname, children }: { pathname: string; children: Reac
         </div>
       )}
     >
+      {ready?.session.support && (
+        <div className="support-banner" role="status">
+          <span>
+            <strong>Sessão de suporte da plataforma</strong>
+            {' '}· chamado {ready.session.support.ticket} · expira às {new Date(ready.session.support.expiresAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
+          </span>
+          <Button appearance="primary" onClick={logout} isDisabled={leaving}>Sair do suporte</Button>
+        </div>
+      )}
       {logoutFailed && <p className="shell-alert" role="alert">Não foi possível sair. Tente novamente.</p>}
       {state.status === 'ready'
         ? <LawSessionContext.Provider value={state.value}>{children}</LawSessionContext.Provider>
@@ -164,10 +212,22 @@ type FrameProps = { pathname: string; unit: string | null; user?: ReactNode; per
 
 function Frame({ pathname, unit, user, permissions = [], children }: FrameProps) {
   const whiteSurface = pathname.startsWith('/settings/permissions');
+  const mobileMenu = useRef<HTMLDialogElement>(null);
+  const shell = useRef<HTMLDivElement>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  useEffect(() => {
+    // Referrer is used only to adjust layout, never to grant access. When a host suppresses
+    // referrer, reserve room conservatively; other identifiable iframe hosts are unaffected.
+    let origin = '';
+    try { origin = new URL(document.referrer).origin; } catch { /* no referrer */ }
+    const legacyHost = window.self !== window.top && (!origin || origin === 'https://dev.ios1vcrime.com.br');
+    if (shell.current) shell.current.dataset.legacyHost = String(legacyHost);
+  }, []);
   return (
-    <div className={`law-app-shell${whiteSurface ? ' law-app-shell--white' : ''}`}>
+    <div ref={shell} className={`law-app-shell${whiteSurface ? ' law-app-shell--white' : ''}`}>
       <a className="skip-link" href="#main-content">Pular para o conteúdo</a>
       <header className="app-topbar">
+        <button type="button" className="app-menu-button" aria-label="Abrir menu de navegação" aria-haspopup="dialog" aria-controls="mobile-navigation" aria-expanded={menuOpen} onClick={() => { if (!mobileMenu.current) return; mobileMenu.current.dataset.embedded = shell.current?.dataset.legacyHost ?? 'false'; mobileMenu.current.showModal(); setMenuOpen(true); }}>Menu</button>
         <Link className="brand-lockup" href="/" aria-label="Fokus Law, início">
           <span className="brand-lockup__symbol" aria-hidden="true">F</span>
           <span><strong>fokus</strong><small>LAW</small></span>
@@ -193,6 +253,11 @@ function Frame({ pathname, unit, user, permissions = [], children }: FrameProps)
           {children}
         </main>
       </div>
+      <NavigationDock pathname={pathname} permissions={permissions} />
+      <dialog id="mobile-navigation" className="app-mobile-menu" ref={mobileMenu} onClose={() => setMenuOpen(false)} aria-labelledby="mobile-navigation-title">
+        <div className="app-mobile-menu__heading"><strong id="mobile-navigation-title">Navegação</strong><button type="button" autoFocus onClick={() => mobileMenu.current?.close()}>Fechar</button></div>
+        <nav aria-label="Navegação móvel"><NavigationLinks pathname={pathname} permissions={permissions} onNavigate={() => mobileMenu.current?.close()} /></nav>
+      </dialog>
     </div>
   );
 }
@@ -200,6 +265,6 @@ function Frame({ pathname, unit, user, permissions = [], children }: FrameProps)
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   // The farewell page must not ask for a session, or it would send the user straight back to the login.
-  if (pathname === SIGNED_OUT_PATH) return <Frame pathname={pathname} unit={null}>{children}</Frame>;
+  if (pathname === SIGNED_OUT_PATH || pathname === SUPPORT_PATH) return <Frame pathname={pathname} unit={null}>{children}</Frame>;
   return <SessionShell pathname={pathname}>{children}</SessionShell>;
 }

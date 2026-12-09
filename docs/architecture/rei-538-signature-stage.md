@@ -1,8 +1,22 @@
-# REI-538: assinatura como etapa
+# REI-538 / REI-647: assinatura como etapa
 
 `awaiting_signature` ("Aguardando assinatura") é uma etapa do fluxo, entre "Em andamento" e
 "Concluída". A migração 019 a inclui nos espaços já provisionados. O Fokus Law guarda apenas quem
 assina e em qual sistema: nenhuma rota ou tabela recebe documento.
+
+## Situação da pendência (REI-647)
+
+No piloto `law-web`, a UI diferencia três situações legíveis (sem depender só de cor):
+
+| Situação | Quando |
+|---|---|
+| **Aguardando** | Pendência aberta e o perfil simulado pode registrar a baixa |
+| **Registrada** | Baixa concluída (estado local após `POST …/completion`, ou campo demo `outcome`/`closedAt`) |
+| **Bloqueada** | Sem `work.update`, ou `isDesignatedSigner: false` no payload demo |
+
+Cada linha e o detalhe da tarefa mostram **próximo passo** e **histórico sintético** (pedido e,
+quando houver, baixa). O copy deixa explícito que o Fokus **não assina, não envia e não armazena**
+a peça: o pedido usa “Registrar pedido de assinatura”, não “Enviar”.
 
 ## Rotas
 

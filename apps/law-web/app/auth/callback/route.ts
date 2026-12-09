@@ -6,11 +6,17 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 /**
+ * Behind the reverse proxy request.url carries the internal origin (https://localhost:3400), so the
+ * public origin is taken from the registered callback address, which is where the browser arrived.
+ */
+const publicOrigin = (redirectUri: string): string => new URL(redirectUri).origin;
+
+/**
  * Where the browser goes after a successful login. LAW_WEB_POST_LOGIN_URL lets an installation
  * embedded in another site (the Vara shell) send the user back to the page that frames the
  * module; it must be an absolute https URL. Otherwise the module's own home page is used.
  */
-function postLoginUrl(request: NextRequest): URL {
+function postLoginUrl(publicOrigin: string): URL {
   const configured = process.env.LAW_WEB_POST_LOGIN_URL?.trim();
   if (configured) {
     try {
@@ -20,7 +26,7 @@ function postLoginUrl(request: NextRequest): URL {
       // Falls back to the module's home page below.
     }
   }
-  return new URL('/', request.url);
+  return new URL('/', publicOrigin);
 }
 
 /**
@@ -74,13 +80,22 @@ export async function GET(request: NextRequest) {
       audience: config.clientId,
       allowLoopbackHttp: process.env.NODE_ENV !== 'production',
     }).verify(tokens.id_token, nonce);
-    const exchange = await fetch(new URL('/auth/exchange', config.apiUrl), {
+    // ADR-0003: com os cookies de suporte, a troca é a de sessão de suporte; o API só a aceita com o claim assinado.
+    const supportOrg = request.cookies.get('law_support_org')?.value;
+    const supportUnit = request.cookies.get('law_support_unit')?.value;
+    const supportTicket = request.cookies.get('law_support_ticket')?.value;
+    const supportReasonRaw = request.cookies.get('law_support_reason')?.value;
+    const support = supportOrg && supportUnit && supportTicket && supportReasonRaw
+      ? { organizationId: supportOrg, unitId: supportUnit, ticket: supportTicket, reason: decodeURIComponent(supportReasonRaw) } : null;
+    const exchange = await fetch(new URL(support ? '/auth/support-exchange' : '/auth/exchange', config.apiUrl), {
       method: 'POST', cache: 'no-store', redirect: 'error',
       headers: { 'content-type': 'application/json', accept: 'application/json' },
-      body: JSON.stringify({ idToken: tokens.id_token, nonce }),
+      body: JSON.stringify({ idToken: tokens.id_token, nonce, ...(support ?? {}) }),
     });
+    if (support && exchange.status === 429) return NextResponse.json({ error: 'support_ticket_limit_reached' }, { status: 429 });
     if (!exchange.ok || exchange.status !== 204) throw new Error();
-    const response = continueTo(postLoginUrl(request));
+    const response = continueTo(support ? new URL('/spaces', publicOrigin(config.redirectUri)) : postLoginUrl(publicOrigin(config.redirectUri)));
+    for (const name of ['law_support_org', 'law_support_unit', 'law_support_ticket', 'law_support_reason']) response.cookies.set(name, '', { path: '/auth/callback', maxAge: 0 });
     const cookies = exchange.headers.getSetCookie();
     if (cookies.length !== 2) throw new Error();
     for (const cookie of cookies) response.headers.append('set-cookie', cookie);

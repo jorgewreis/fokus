@@ -1,0 +1,142 @@
+import { randomUUID } from 'node:crypto';
+import nodemailer from 'nodemailer';
+
+// REI-539. Adaptadores de envio. Nenhum adaptador grava texto em disco; o conteúdo segue só para o provedor.
+
+export const MESSAGE_CHANNELS = ['email', 'telegram', 'whatsapp'] as const;
+export type MessageChannel = typeof MESSAGE_CHANNELS[number];
+
+export type OutgoingMessage = { to: string; subject?: string; text: string };
+export type SendResult = { providerMessageId: string | null };
+
+export interface ChannelAdapter {
+  readonly channel: MessageChannel;
+  /** True when nothing leaves the system: the delivery is recorded as simulated. */
+  readonly simulated: boolean;
+  send(message: OutgoingMessage): Promise<SendResult>;
+}
+
+/** Failure without the provider's body or the credentials: only a short, stable code leaves the adapter. */
+export class ChannelError extends Error {
+  constructor(readonly channel: MessageChannel, readonly code: string) {
+    super(`channel_${channel}_${code}`);
+  }
+}
+
+type Fetch = (url: string, init: { method: string; headers: Record<string, string>; body: string }) =>
+  Promise<{ ok: boolean; status: number; json(): Promise<unknown> }>;
+
+const TELEGRAM_API = 'https://api.telegram.org';
+const WHATSAPP_API = 'https://graph.facebook.com/v21.0';
+
+export function createSimulatedAdapter(channel: MessageChannel): ChannelAdapter {
+  return { channel, simulated: true, async send() { return { providerMessageId: `simulated:${randomUUID()}` }; } };
+}
+
+/** `to` is the chat id the person registered; the bot token is in the URL path and never in an error. */
+export function createTelegramAdapter(botToken: string, fetchImpl: Fetch = fetch as unknown as Fetch): ChannelAdapter {
+  return {
+    channel: 'telegram',
+    simulated: false,
+    async send({ to, text }) {
+      const response = await fetchImpl(`${TELEGRAM_API}/bot${botToken}/sendMessage`, {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ chat_id: to, text, disable_web_page_preview: true }),
+      });
+      if (!response.ok) throw new ChannelError('telegram', `http_${response.status}`);
+      const body = await response.json() as { ok?: boolean; result?: { message_id?: number } };
+      if (!body.ok) throw new ChannelError('telegram', 'rejected');
+      return { providerMessageId: body.result?.message_id === undefined ? null : String(body.result.message_id) };
+    },
+  };
+}
+
+/**
+ * WhatsApp Cloud API. Mensagens iniciadas pelo sistema, fora da janela de conversa de 24 horas, exigem modelo
+ * aprovado pela Meta: quando `templateName` é informado, o texto vai como único parâmetro desse modelo.
+ */
+export function createWhatsAppAdapter(options: { phoneNumberId: string; accessToken: string; templateName?: string },
+  fetchImpl: Fetch = fetch as unknown as Fetch): ChannelAdapter {
+  return {
+    channel: 'whatsapp',
+    simulated: false,
+    async send({ to, text }) {
+      const message = options.templateName
+        ? { type: 'template', template: { name: options.templateName, language: { code: 'pt_BR' },
+          components: [{ type: 'body', parameters: [{ type: 'text', text: text.replace(/\s*\n\s*/g, ' · ') }] }] } }
+        : { type: 'text', text: { body: text, preview_url: false } };
+      const response = await fetchImpl(`${WHATSAPP_API}/${options.phoneNumberId}/messages`, {
+        method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${options.accessToken}` },
+        body: JSON.stringify({ messaging_product: 'whatsapp', to, ...message }),
+      });
+      if (!response.ok) throw new ChannelError('whatsapp', `http_${response.status}`);
+      const body = await response.json() as { messages?: { id?: string }[] };
+      return { providerMessageId: body.messages?.[0]?.id ?? null };
+    },
+  };
+}
+
+/** E-mail depends on a transport (SMTP or API) that is still to be chosen: the caller supplies it. */
+export function createEmailAdapter(transport: (message: { to: string; subject: string; text: string }) =>
+  Promise<{ messageId?: string | null }>): ChannelAdapter {
+  return {
+    channel: 'email',
+    simulated: false,
+    async send({ to, subject, text }) {
+      try {
+        const result = await transport({ to, subject: subject ?? 'Fokus Law', text });
+        return { providerMessageId: result.messageId ?? null };
+      } catch {
+        throw new ChannelError('email', 'transport');
+      }
+    },
+  };
+}
+
+/** SMTP: servidor, porta, usuário e remetente vêm do ambiente; a senha só do ambiente, nunca do repositório. */
+export function createSmtpTransport(options: { host: string; port: number; user?: string; password?: string }) {
+  const transport = nodemailer.createTransport({
+    host: options.host, port: options.port, secure: options.port === 465,
+    auth: options.user ? { user: options.user, pass: options.password ?? '' } : undefined,
+  });
+  return async (message: { to: string; subject: string; text: string; from: string; replyTo?: string }) => {
+    const info = await transport.sendMail(message);
+    return { messageId: info.messageId ?? null };
+  };
+}
+
+export type MessagingMode = 'off' | 'simulated' | 'live';
+export type MessagingConfig = { mode: MessagingMode; adapters: Partial<Record<MessageChannel, ChannelAdapter>>; blockedReason: string | null };
+
+/**
+ * Off by default. `simulated` records everything without network access, so tests can run with test destinations.
+ * `live` needs the court's confirmation that its authorization covers messenger transmission (REI-539).
+ */
+export function readMessagingConfig(env: NodeJS.ProcessEnv, fetchImpl?: Fetch): MessagingConfig {
+  const mode = (env.LAW_MESSAGING_MODE ?? 'off') as MessagingMode;
+  if (mode === 'off') return { mode, adapters: {}, blockedReason: null };
+  if (mode === 'simulated') {
+    return { mode, blockedReason: null, adapters: Object.fromEntries(MESSAGE_CHANNELS.map((channel) =>
+      [channel, createSimulatedAdapter(channel)])) };
+  }
+  if (mode !== 'live') return { mode: 'off', adapters: {}, blockedReason: 'unknown_mode' };
+  if (env.LAW_MESSAGING_COURT_AUTHORIZATION !== 'confirmed') {
+    return { mode: 'off', adapters: {}, blockedReason: 'court_authorization_unconfirmed' };
+  }
+  const adapters: Partial<Record<MessageChannel, ChannelAdapter>> = {};
+  if (env.SMTP_HOST && env.SMTP_FROM) {
+    const send = createSmtpTransport({ host: env.SMTP_HOST, port: Number(env.SMTP_PORT ?? 465),
+      user: env.SMTP_USER, password: env.SMTP_PASSWORD });
+    const from = env.SMTP_FROM;
+    const replyTo = env.SMTP_REPLY_TO || undefined;
+    adapters.email = createEmailAdapter((message) => send({ ...message, from, replyTo }));
+  }
+  if (env.TELEGRAM_BOT_TOKEN) adapters.telegram = createTelegramAdapter(env.TELEGRAM_BOT_TOKEN, fetchImpl);
+  if (env.WHATSAPP_PHONE_NUMBER_ID && env.WHATSAPP_ACCESS_TOKEN) {
+    adapters.whatsapp = createWhatsAppAdapter({
+      phoneNumberId: env.WHATSAPP_PHONE_NUMBER_ID, accessToken: env.WHATSAPP_ACCESS_TOKEN,
+      templateName: env.WHATSAPP_TEMPLATE_NAME || undefined,
+    }, fetchImpl);
+  }
+  return { mode, adapters, blockedReason: null };
+}

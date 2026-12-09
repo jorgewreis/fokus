@@ -1,11 +1,15 @@
 'use client';
 
 import Button from '@atlaskit/button/default/button';
-import type { LawPendingSignature } from '@fokus/contracts';
 import { ConfidentialityBadge, EmptyState } from '@fokus/ui';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { LawApiError, lawSend } from '../../lib/law-api';
 import { SignatureFields, useSignatureDefaults } from './signature-fields';
+import {
+  SIGNATURE_DISCLAIMER,
+  signatureStageModel,
+  type SignatureListSource,
+} from './signature-stage-model';
 
 const TIME_ZONE = 'America/Bahia';
 const day = new Intl.DateTimeFormat('pt-BR', { timeZone: TIME_ZONE, dateStyle: 'short' });
@@ -55,7 +59,7 @@ function Settings({ base }: { base: string }) {
 
 export type SignatureListProps = {
   spaceId: string;
-  items: readonly LawPendingSignature[] | null;
+  items: readonly SignatureListSource[] | null;
   failed: boolean;
   canSign: boolean;
   canConfigure: boolean;
@@ -68,13 +72,32 @@ export function SignatureList({ spaceId, items, failed, canSign, canConfigure, o
   const base = `/workspaces/${encodeURIComponent(spaceId)}`;
   const [signing, setSigning] = useState('');
   const [message, setMessage] = useState('');
+  const [registered, setRegistered] = useState<SignatureListSource[]>([]);
+  const permissions = useMemo(() => ({ canComplete: canSign }), [canSign]);
 
-  async function sign(item: LawPendingSignature) {
+  const source = useMemo(() => {
+    if (!items) return null;
+    const stillOpen = new Set(items.map((item) => item.id));
+    const closed = registered.filter((item) => !stillOpen.has(item.id));
+    return [...items, ...closed];
+  }, [items, registered]);
+
+  async function sign(item: SignatureListSource) {
     setSigning(item.id);
     setMessage('');
     try {
       await lawSend('POST', `${base}/signatures/${encodeURIComponent(item.id)}/completion`);
-      setMessage(`Baixa registrada em “${item.title}”.`);
+      const closedAt = new Date().toISOString();
+      setRegistered((current) => [
+        ...current.filter((entry) => entry.id !== item.id),
+        {
+          ...item,
+          outcome: 'registered',
+          closedAt,
+          closedBy: 'Você (baixa sintética)',
+        },
+      ]);
+      setMessage(`Baixa registrada em “${item.title}”. A peça permanece só no sistema de origem.`);
     } catch (error) {
       setMessage(`“${item.title}” não recebeu baixa: ${reason(error)}.`);
     } finally {
@@ -85,34 +108,88 @@ export function SignatureList({ spaceId, items, failed, canSign, canConfigure, o
 
   return (
     <section className="signature-area" aria-label="Minhas assinaturas pendentes">
-      <p className="task-muted">O documento fica no sistema de origem: o Fokus Law não o recebe nem armazena. Dê baixa depois de assinar lá.</p>
+      <p className="task-muted">{SIGNATURE_DISCLAIMER} Dê baixa depois de assinar no sistema de origem.</p>
       <p role="status">{message}</p>
       {failed && (
         <div role="alert"><p>Não foi possível carregar as assinaturas.</p><Button onClick={onRetry}>Tentar novamente</Button></div>
       )}
-      {!failed && !items && <p role="status">Carregando assinaturas…</p>}
-      {items?.length === 0 && <EmptyState title="Nenhuma assinatura pendente"><p>Nada aguarda a sua assinatura neste espaço.</p></EmptyState>}
-      {items && items.length > 0 && (
+      {!failed && !source && <p role="status">Carregando assinaturas…</p>}
+      {source?.length === 0 && (
+        <EmptyState title="Nenhuma assinatura pendente">
+          <p>Nada aguarda a sua assinatura neste espaço.</p>
+        </EmptyState>
+      )}
+      {source && source.length > 0 && (
         <div className="signature-scroll">
           <table className="signature-table">
-            <thead><tr><th scope="col">Tarefa</th><th scope="col">Processo</th><th scope="col">Sistema</th>
-              <th scope="col">Pedido</th><th scope="col">Prazo</th><th scope="col"><span className="visually-hidden">Ação</span></th></tr></thead>
+            <thead>
+              <tr>
+                <th scope="col">Assinatura</th>
+                <th scope="col">Prazo</th>
+                <th scope="col">Situação</th>
+                <th scope="col"><span className="visually-hidden">Ação</span></th>
+              </tr>
+            </thead>
             <tbody>
-              {items.map((item) => (
-                <tr key={item.id}>
-                  <th scope="row">{item.title}{item.expeditionTitle && <span className="task-muted"> · {item.expeditionTitle}</span>}</th>
-                  <td className="task-cnj">{item.cnj}{item.confidentialityLevel > 0 && <ConfidentialityBadge level={item.confidentialityLevel} compact />}</td>
-                  <td>{item.systemName}</td>
-                  <td>{day.format(new Date(item.requestedAt))}{item.requestedBy ? ` · ${item.requestedBy}` : ''}</td>
-                  <td>{item.dueAt ? day.format(new Date(item.dueAt)) : 'Sem prazo'}</td>
-                  <td>
-                    {canSign && (
-                      <Button appearance="primary" isDisabled={Boolean(signing)} aria-label={`Dar baixa em ${item.title}`}
-                        onClick={() => void sign(item)}>Dar baixa</Button>
-                    )}
-                  </td>
-                </tr>
-              ))}
+              {source.map((item) => {
+                const model = signatureStageModel(item, permissions);
+                return (
+                  <tr key={item.id} data-outcome={model.outcome}>
+                    <th scope="row">
+                      <span className="signature-item__title">{item.title}</span>
+                      {item.expeditionTitle && <span className="task-muted"> · {item.expeditionTitle}</span>}
+                      <span className="signature-item__meta task-cnj">
+                        {item.cnj}
+                        {item.confidentialityLevel > 0 && <ConfidentialityBadge level={item.confidentialityLevel} compact />}
+                      </span>
+                      <span className="signature-item__meta task-muted">
+                        {item.systemName} · pedido em {day.format(new Date(item.requestedAt))}
+                        {item.requestedBy ? ` por ${item.requestedBy}` : ''}
+                      </span>
+                      <p className="signature-item__next" role="status">
+                        <span className="signature-stage__label">Próximo passo</span>
+                        {model.nextStep}
+                      </p>
+                      {model.blockReason && (
+                        <p className="signature-item__blocked" role="status">{model.blockReason}</p>
+                      )}
+                      <ol className="signature-item__history" aria-label={`Histórico sintético de ${item.title}`}>
+                        {model.history.map((event) => (
+                          <li key={event.key}>
+                            <span className="signature-stage__when">{event.atLabel}</span>
+                            {' · '}
+                            {event.label}
+                          </li>
+                        ))}
+                      </ol>
+                    </th>
+                    <td>{item.dueAt ? day.format(new Date(item.dueAt)) : 'Sem prazo'}</td>
+                    <td>
+                      <span className={`signature-outcome is-${model.outcome}`} aria-label={model.accessibleStatus}>
+                        {model.statusLabel}
+                      </span>
+                    </td>
+                    <td>
+                      {model.canRegisterCompletion && (
+                        <Button
+                          appearance="primary"
+                          isDisabled={Boolean(signing)}
+                          aria-label={`Dar baixa em ${item.title}`}
+                          onClick={() => void sign(item)}
+                        >
+                          Dar baixa
+                        </Button>
+                      )}
+                      {model.outcome === 'blocked' && (
+                        <span className="task-muted">Baixa bloqueada neste perfil</span>
+                      )}
+                      {model.outcome === 'registered' && (
+                        <span className="task-muted">Baixa já registrada</span>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

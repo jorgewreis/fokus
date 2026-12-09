@@ -1,9 +1,12 @@
 'use client';
 
+import type { AssignmentCandidate } from './assignment-candidate';
+
 import Button from '@atlaskit/button/default/button';
 import {
   EXPEDITION_PRIORITIES,
   LAW_TASK_LIST_DEFAULT_PAGE_SIZE,
+  type LawTaskCustomField,
   type LawTaskListGroup,
   type LawTaskListRow,
   type LawUnitMember,
@@ -11,21 +14,30 @@ import {
 } from '@fokus/contracts';
 import { EmptyState, PageShell } from '@fokus/ui';
 import type { RowSelectionState } from '@tanstack/react-table';
+import { useSearchParams } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
 import { lawGet } from '../../lib/law-api';
 import { useLawSession } from '../session-context';
 import { BulkBar, type BulkReport } from './bulk-bar';
 import { ColumnMenu } from './column-menu';
+import { ToolMenu } from './tool-menu';
 import { ExpeditionList } from './expedition-list';
 import { ExpeditionPanel, TaskDetailPanel } from './item-panel';
 import { NewExpeditionPanel } from './new-expedition-panel';
 import { NewTaskPanel, type NewTaskCatalog } from './new-task-panel';
 import { NotificationList } from './notification-list';
+import { ExpeditionsOverview } from './overview-panel';
 import { emptyFilters, groupKey, hasFilters, personName, plural, priorityLabels, taskQuery, type TaskFilters } from './format';
 import { SignatureList } from './signature-list';
 import { TaskBoard } from './task-board';
 import { TaskCalendar } from './task-calendar';
 import { TaskTable } from './task-table';
+import {
+  readTaskDisplayPreferences,
+  writeTaskDisplayPreferences,
+  type ListWidth,
+  type TaskDisplayPreferences,
+} from './list-display-preferences';
 import { useTaskPreferences } from './use-preferences';
 import { useNotifications } from './use-notifications';
 import { useSignatures } from './use-signatures';
@@ -33,7 +45,7 @@ import { useTaskList } from './use-task-list';
 
 type Catalog = {
   workflow: NewTaskCatalog['workflow'];
-  taskTypes: { id: string; code: string; name: string }[];
+  taskTypes: { id: string; code: string; name: string; customFields?: readonly LawTaskCustomField[] }[];
 };
 
 type Choices = { query: string; selection: RowSelectionState; groups: Record<string, boolean> };
@@ -70,6 +82,22 @@ export function TaskWorkspace() {
   );
 }
 
+/** Seletor de espaço de trabalho, usado quando a unidade tem mais de um espaço ativo (REI-541). */
+export function WorkspaceSelect({ spaces, value, disabled, onChange }: {
+  spaces: readonly LawWorkSpaceSummary[];
+  value: string;
+  disabled?: boolean;
+  onChange: (spaceId: string) => void;
+}) {
+  return (
+    <label className="tasks-space">Espaço de trabalho
+      <select value={value} disabled={disabled} onChange={(event) => onChange(event.target.value)}>
+        {spaces.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+      </select>
+    </label>
+  );
+}
+
 function Workspaces({ allowed }: { allowed: Allowed }) {
   const [spaces, setSpaces] = useState<LawWorkSpaceSummary[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -98,13 +126,7 @@ function Workspaces({ allowed }: { allowed: Allowed }) {
   if (!space) return <EmptyState title="Nenhum espaço de trabalho ativo"><p>A unidade ainda não tem um espaço de Gestão de Expedições ativo.</p></EmptyState>;
   return (
     <>
-      {spaces.length > 1 && (
-        <label className="tasks-space">Espaço de trabalho
-          <select value={space.id} disabled={running} onChange={(event) => setChosen(event.target.value)}>
-            {spaces.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-          </select>
-        </label>
-      )}
+      {spaces.length > 1 && <WorkspaceSelect spaces={spaces} value={space.id} disabled={running} onChange={setChosen} />}
       <TaskList key={space.id} spaceId={space.id} allowed={allowed} running={running} onRunningChange={setRunning} />
     </>
   );
@@ -119,22 +141,39 @@ type TaskListProps = {
 };
 
 function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps) {
-  const { authorization } = useLawSession();
+  const { session, authorization } = useLawSession();
   const base = `/workspaces/${encodeURIComponent(spaceId)}`;
   const { preferences, loaded, problem, update } = useTaskPreferences();
-  const [filters, setFilters] = useState<TaskFilters>(emptyFilters);
-  const [search, setSearch] = useState('');
+  const [localDisplay, setLocalDisplay] = useState<TaskDisplayPreferences>(() => readTaskDisplayPreferences());
+  // Deep-link REI-673: `/tasks?q=CNJ` abre a lista já filtrada pelo processo.
+  const initialQ = useSearchParams().get('q')?.trim() ?? '';
+  const [filters, setFilters] = useState<TaskFilters>(() => ({ ...emptyFilters, q: initialQ }));
+  const [search, setSearch] = useState(initialQ);
   const [page, setPage] = useState(1);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [view, setView] = useState<'tasks' | 'board' | 'calendar' | 'expeditions' | 'signatures' | 'notices'>('tasks');
+  const setWidth = (width: ListWidth) => {
+    const next = { ...localDisplay, width };
+    setLocalDisplay(next);
+    writeTaskDisplayPreferences(next);
+  };
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [members, setMembers] = useState<LawUnitMember[] | null>(null);
+  const [creationCandidates, setCreationCandidates] = useState<AssignmentCandidate[] | null>(null);
+  const [manualCandidates, setManualCandidates] = useState<AssignmentCandidate[] | null>(null);
+  const [candidateFailures, setCandidateFailures] = useState<string[]>([]);
+  const [candidateVersion, setCandidateVersion] = useState(0);
   const [report, setReport] = useState<BulkReport | null>(null);
   const [creating, setCreating] = useState<'task' | 'expedition' | null>(null);
   const [opened, setOpened] = useState<{ task: LawTaskListRow } | { expeditionId: string } | null>(null);
   // The board needs more of the work at once than a page of the list.
   const query = taskQuery(filters, page, view === 'board' ? BOARD_PAGE_SIZE : LAW_TASK_LIST_DEFAULT_PAGE_SIZE);
-  const { list, error, changed, pending, refreshing, reload } = useTaskList(`${base}/tasks?${query}`);
+  const { list: loadedList, error: loadError, changed, pending: requestPending, refreshing, reload } = useTaskList(`${base}/tasks?${query}`);
+  // A typed search is already a new intent even before its debounced request starts.
+  const searchPending = search !== filters.q;
+  const list = searchPending ? null : loadedList;
+  const error = searchPending ? null : loadError;
+  const pending = requestPending || searchPending;
   const signatures = useSignatures(base, list);
   const waiting = signatures.items?.length ?? 0;
   const notifications = useNotifications(base, list);
@@ -145,6 +184,7 @@ function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps)
   const choices = stored.query === query ? stored : noChoices(query);
   if (stored !== choices) setStored(choices);
   const canAssign = allowed('work.assign');
+  const canCreate = allowed('work.create');
 
   useEffect(() => {
     if (running || search === filters.q) return;
@@ -162,6 +202,24 @@ function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps)
     if (canAssign) lawGet<LawUnitMember[]>(`${base}/members`).then((result) => { if (active) setMembers(result); }, () => {});
     return () => { active = false; };
   }, [base, canAssign]);
+
+  useEffect(() => {
+    let active = true;
+    setCreationCandidates(null);
+    setManualCandidates(null);
+    setCandidateFailures([]);
+    const read = (purpose: 'manual' | 'creation_rule') => {
+      lawGet<AssignmentCandidate[]>(`${base}/assignment-candidates?purpose=${purpose}`).then(
+        (result) => { if (active) (purpose === 'manual' ? setManualCandidates : setCreationCandidates)(result); },
+        () => { if (active) setCandidateFailures((current) => [...current, purpose]); },
+      );
+    };
+    if (canAssign) {
+      read('manual');
+      if (canCreate) read('creation_rule');
+    }
+    return () => { active = false; };
+  }, [base, canAssign, canCreate, candidateVersion]);
 
   const lastPage = list ? Math.max(1, Math.ceil(list.total / list.pageSize)) : 1;
   // A page emptied by changes made elsewhere falls back to the last page that has rows.
@@ -181,9 +239,22 @@ function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps)
   const rows = list?.items ?? [];
   const stages = catalog?.workflow?.stages ?? [];
   // Who can assign waits for the list of people, so the manual choice is not missing by accident.
-  const adding = allowed('work.create') && (!canAssign || members) ? { members: canAssign ? members : null } : undefined;
+  const adding = canCreate && (!canAssign || creationCandidates) ? { members: canAssign ? creationCandidates : null } : undefined;
   const selected = rows.filter((row) => choices.selection[row.id]);
-  const filtering = hasFilters(filters);
+  const filtering = hasFilters(filters) || search.trim() !== '';
+  const activeFilters = [
+    search.trim() && `Busca: ${search.trim()}`,
+    filters.mine && 'Minhas tarefas',
+    filters.pending && 'Aguardando confirmação',
+    filters.due === 'overdue' && 'Vencidas',
+    filters.due === 'today' && 'Vencendo hoje',
+    filters.dueFrom && `Prazo a partir de: ${filters.dueFrom.split('-').reverse().join('/')}`,
+    filters.dueTo && `Prazo até: ${filters.dueTo.split('-').reverse().join('/')}`,
+    filters.type && `Tipo: ${catalog?.taskTypes.find((type) => type.code === filters.type)?.name ?? filters.type}`,
+    filters.stage && `Etapa: ${stages.find((stage) => stage.code === filters.stage)?.name ?? filters.stage}`,
+    filters.assignee && `Responsável: ${members?.find((member) => member.subject === filters.assignee)?.displayName ?? 'Selecionado'}`,
+    filters.priority && `Prioridade: ${priorityLabels[filters.priority]}`,
+  ].filter(Boolean);
   const isOpen = (group: LawTaskListGroup) => choices.groups[groupKey(group.expeditionId)]
     ?? (filtering || !group.expeditionId || group.overdue > 0);
   const select = (label: string, key: 'type' | 'stage' | 'assignee' | 'priority', options: readonly (readonly [string, string])[]) => (
@@ -230,7 +301,13 @@ function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps)
     return (
       <div className="tasks-panel">
         {views}
-        <NotificationList spaceId={spaceId} list={notifications.list} failed={notifications.failed} onChanged={notifications.reload} />
+        <NotificationList spaceId={spaceId} list={notifications.list} failed={notifications.failed} onChanged={notifications.reload}
+          onOpenTask={(notice) => {
+            // The task opens when it is on the page already; otherwise the list searches for its process.
+            const row = rows.find((item) => item.id === notice.workItemId);
+            setView('tasks');
+            if (row) setOpened({ task: row }); else { setSearch(notice.cnj); setPage(1); }
+          }} />
       </div>
     );
   }
@@ -239,51 +316,73 @@ function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps)
     return (
       <div className="tasks-panel">
         {views}
-        <ExpeditionList spaceId={spaceId} stages={stages} density={preferences.density}
+        <ExpeditionList spaceId={spaceId} stages={stages}
           canChange={allowed('work.update')} canCancel={canAssign} adding={adding} />
       </div>
     );
   }
 
   return (
-    <div className="tasks-panel">
+    <div className={`tasks-panel tasks-list-display tasks-list-display--${localDisplay.width}`}>
       {views}
+      {list && <ExpeditionsOverview groups={list.groups} total={list.total} />}
       <fieldset className="tasks-lock" disabled={running}>
       <div className="tasks-toolbar">
         <input type="search" aria-label="Buscar por número CNJ, título ou responsável" placeholder="Buscar por CNJ, título ou responsável"
           maxLength={100} value={search} onChange={(event) => setSearch(event.target.value)} />
-        <button type="button" className="task-chip" aria-pressed={filters.mine} onClick={() => change({ mine: !filters.mine })}>Minhas</button>
-        <button type="button" className="task-chip" aria-pressed={filters.due === 'overdue'} onClick={() => change({ due: filters.due === 'overdue' ? '' : 'overdue' })}>
-          Vencidas {list && <b className="task-due--overdue">{list.quickCounts.overdue}</b>}
-        </button>
-        <button type="button" className="task-chip" aria-pressed={filters.due === 'today'} onClick={() => change({ due: filters.due === 'today' ? '' : 'today' })}>Vencendo hoje</button>
-        <button type="button" className="task-chip" aria-pressed={filters.pending} onClick={() => change({ pending: !filters.pending })}>
-          Aguardando confirmação {list && <b>{list.quickCounts.pendingConfirmation}</b>}
-        </button>
-        <button type="button" className="task-chip" aria-expanded={filtersOpen} aria-controls="task-filters" onClick={() => setFiltersOpen((value) => !value)}>Filtros</button>
-        {filtering && <Button appearance="subtle" onClick={clearFilters}>Limpar filtros</Button>}
-        {allowed('work.create') && (
-          <>
-            <Button appearance="primary" isDisabled={!catalog?.workflow || (canAssign && !members)} onClick={() => setCreating('task')}>Nova tarefa</Button>
-            <Button isDisabled={canAssign && !members} onClick={() => setCreating('expedition')}>Nova expedição</Button>
-          </>
-        )}
-        <span className="tasks-toolbar__view">
+        <ToolMenu label="Filtros">
+          <span className="tool-menu__label">Atalhos</span>
+          <button type="button" aria-pressed={filters.mine} onClick={() => change({ mine: !filters.mine })}>Minhas</button>
+          <button type="button" aria-pressed={filters.due === 'overdue'} onClick={() => change({ due: filters.due === 'overdue' ? '' : 'overdue' })}>
+            Vencidas {list && <b className="task-due--overdue">{list.quickCounts.overdue}</b>}
+          </button>
+          <button type="button" aria-pressed={filters.due === 'today'} onClick={() => change({ due: filters.due === 'today' ? '' : 'today' })}>Vencendo hoje</button>
+          <button type="button" aria-pressed={filters.pending} onClick={() => change({ pending: !filters.pending })}>
+            Aguardando confirmação {list && <b>{list.quickCounts.pendingConfirmation}</b>}
+          </button>
+          <hr className="tool-menu__sep" />
+          <button type="button" aria-expanded={filtersOpen} aria-controls="task-filters" onClick={() => setFiltersOpen((value) => !value)}>Mais filtros</button>
+          {filtering && <button type="button" onClick={clearFilters}>Limpar filtros</button>}
+        </ToolMenu>
+        <ToolMenu label="Display">
           <ColumnMenu columns={preferences.columns} disabled={!loaded} onChange={(columns) => update({ ...preferences, columns })} />
-          <Button isDisabled={!loaded} onClick={() => update({ ...preferences, density: preferences.density === 'compact' ? 'comfortable' : 'compact' })}>
+          <button type="button" disabled={!loaded} aria-pressed={preferences.density === 'comfortable'}
+            onClick={() => update({ ...preferences, density: preferences.density === 'compact' ? 'comfortable' : 'compact' })}>
             Densidade: {preferences.density === 'compact' ? 'compacta' : 'confortável'}
-          </Button>
-          <Button isDisabled={!loaded} onClick={() => update({ ...preferences, theme: preferences.theme === 'light' ? 'dark' : 'light' })}>
+          </button>
+          <button type="button" aria-pressed={localDisplay.width === 'wide'}
+            onClick={() => setWidth(localDisplay.width === 'standard' ? 'wide' : 'standard')}>
+            Largura: {localDisplay.width === 'standard' ? 'padrão' : 'ampla'}
+          </button>
+          <button type="button" disabled={!loaded} onClick={() => update({ ...preferences, theme: preferences.theme === 'light' ? 'dark' : 'light' })}>
             Tema: {preferences.theme === 'light' ? 'claro' : 'escuro'}
-          </Button>
-        </span>
+          </button>
+        </ToolMenu>
+        {allowed('work.create') && (
+          <ToolMenu label="Nova">
+            <button type="button" data-close-menu disabled={!catalog?.workflow || (canAssign && !creationCandidates)} onClick={() => setCreating('task')}>Nova tarefa</button>
+            <button type="button" data-close-menu disabled={canAssign && !creationCandidates} onClick={() => setCreating('expedition')}>Nova expedição</button>
+          </ToolMenu>
+        )}
       </div>
+
+      {candidateFailures.length > 0 && (
+        <p className="tasks-alert" role="alert">Não foi possível carregar as pessoas disponíveis para atribuição.{' '}
+          <button type="button" onClick={() => setCandidateVersion((value) => value + 1)}>Tentar novamente</button>
+        </p>
+      )}
 
       <div id="task-filters" className="tasks-filters" hidden={!filtersOpen}>
         {select('Tipo', 'type', (catalog?.taskTypes ?? []).map((type) => [type.code, type.name] as const))}
         {select('Etapa', 'stage', (catalog?.workflow?.stages ?? []).map((stage) => [stage.code, stage.name] as const))}
         {members && select('Responsável', 'assignee', members.map((member) => [member.subject, personName(member)] as const))}
         {select('Prioridade', 'priority', EXPEDITION_PRIORITIES.map((priority) => [priority, priorityLabels[priority]] as const))}
+        <label>Prazo a partir de
+          <input type="date" value={filters.dueFrom} max={filters.dueTo || undefined} onChange={(event) => change({ dueFrom: event.target.value })} />
+        </label>
+        <label>Prazo até
+          <input type="date" value={filters.dueTo} min={filters.dueFrom || undefined} onChange={(event) => change({ dueTo: event.target.value })} />
+        </label>
         <label>Ordenar por
           <select value={filters.sort} onChange={(event) => change({ sort: event.target.value as TaskFilters['sort'] })}>
             <option value="">Pontuação da unidade</option>
@@ -291,6 +390,12 @@ function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps)
           </select>
         </label>
       </div>
+
+      {activeFilters.length > 0 && (
+        <div className="tasks-active-filters" role="status" aria-label="Filtros ativos">
+          <strong>Filtros ativos:</strong> {activeFilters.join(' · ')}
+        </div>
+      )}
 
       {problem && <p className="tasks-alert" role="alert">{problem}</p>}
       {report && (
@@ -315,12 +420,15 @@ function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps)
           <p>Altere a busca ou os filtros para ver outras tarefas.</p>
         </EmptyState>
       )}
-      {view === 'calendar' && list && (
-        <TaskCalendar spaceId={spaceId} filters={query} stamp={list} onOpen={(task) => setOpened({ task })} />
+      {view === 'calendar' && (list || pending) && error !== 'forbidden' && (
+        <div hidden={pending}>
+          <TaskCalendar spaceId={spaceId} filters={query} stamp={list} onOpen={(task) => setOpened({ task })} />
+        </div>
       )}
       {list && rows.length > 0 && view === 'board' && (
         <TaskBoard spaceId={spaceId} rows={rows} stages={stages} canMove={allowed('work.update')} refreshing={pending || refreshing}
-          onMoved={reload} onOpen={(task) => setOpened({ task })} />
+          onMoved={reload} onOpen={(task) => setOpened({ task })}
+          completionFields={(row) => (catalog?.taskTypes.find((type) => type.code === row.type.code)?.customFields ?? []).filter((field) => field.moment === 'complete')} />
       )}
       {list && rows.length > 0 && view === 'tasks' && (
         <fieldset className="tasks-lock" disabled={running} aria-busy={pending || refreshing}>
@@ -343,11 +451,11 @@ function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps)
       </fieldset>
 
       {creating === 'task' && catalog && (
-        <NewTaskPanel spaceId={spaceId} catalog={catalog} members={canAssign ? members : null} canReadProcess={allowed('process.read')}
+        <NewTaskPanel spaceId={spaceId} catalog={catalog} members={canAssign ? creationCandidates : null} canReadProcess={allowed('process.read')}
           onCreated={reload} onClose={() => setCreating(null)} />
       )}
       {creating === 'expedition' && (
-        <NewExpeditionPanel spaceId={spaceId} members={canAssign ? members : null} canReadProcess={allowed('process.read')}
+        <NewExpeditionPanel spaceId={spaceId} members={canAssign ? creationCandidates : null} canReadProcess={allowed('process.read')}
           onCreated={reload} onClose={() => setCreating(null)} />
       )}
 
@@ -364,8 +472,10 @@ function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps)
       {(running || (!pending && selected.length > 0)) && (canAssign || allowed('work.update')) && (
         <BulkBar
           spaceId={spaceId}
+          actorSubject={session.subject}
           rows={selected}
-          members={canAssign ? members : null}
+          members={canAssign ? manualCandidates : null}
+          canAssign={canAssign}
           canMove={allowed('work.update')}
           canConfirm={allowed('work.confirm_assignment')}
           requiresConfirmation={Boolean(authorization?.policies.assignments_require_confirmation)}

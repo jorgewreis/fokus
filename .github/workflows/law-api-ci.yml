@@ -12,6 +12,7 @@ on:
       - 'package-lock.json'
       - 'eslint.config.mjs'
       - 'scripts/ci/check-tracked-secrets.mjs'
+      - 'scripts/ci/workspace-graph.test.mjs'
       - 'scripts/test/run-law-api-mysql-integration.sh'
       - 'infra/law/test/**'
       - '.github/workflows/law-api-ci.yml'
@@ -26,6 +27,7 @@ on:
       - 'package-lock.json'
       - 'eslint.config.mjs'
       - 'scripts/ci/check-tracked-secrets.mjs'
+      - 'scripts/ci/workspace-graph.test.mjs'
       - 'scripts/test/run-law-api-mysql-integration.sh'
       - 'infra/law/test/**'
       - '.github/workflows/law-api-ci.yml'
@@ -50,6 +52,7 @@ jobs:
       - run: npm ci
       - run: npm run lint:law-api
       - run: npm run typecheck:law-api
+      - run: npm run test:workspace
       - run: npm run test:law-api
       - run: npm run test:law-api:integration
       - run: npm run build:law-api

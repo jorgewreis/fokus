@@ -8,10 +8,10 @@
 
 Dias úteis, feriados e suspensão estão fora do escopo.
 
-## Premissas adotadas, sujeitas a confirmação
+## Decisões registradas
 
-A issue deixou dois pontos abertos:
-
-- **Marco inicial**: o envio do cadastro, ou a data de início informada ao usar um modelo.
-- **Prazo próximo**: enquanto não há antecedência definida, a tela destaca apenas o que vence hoje.
-  A pontuação da REI-550 tem a própria janela, configurável pela unidade.
+- **Marco inicial**: o prazo conta da criação da expedição (ou da tarefa avulsa). A data de início deixou
+  de ser informada ao usar um modelo; cada tarefa recebe `criação + dias`, com o instante do servidor.
+  O ajuste posterior das datas de uma expedição continua a partir do mesmo marco registrado no instantâneo.
+- **Prazo próximo**: vence em até 3 dias corridos fixos (`LAW_NEAR_DUE_DAYS`), aplicado às listagens,
+  às notificações e à pontuação da REI-550. A antecedência não é configurável pela tela.

@@ -20,5 +20,10 @@ export function useNotifications(base: string, stamp: unknown) {
     );
     return () => { active = false; };
   }, [base, stamp, attempt]);
+  // Tempo real: a cada 30 s os avisos são lidos de novo, sem apagar o que já está na tela.
+  useEffect(() => {
+    const timer = setInterval(() => { if (document.visibilityState === 'visible') setAttempt((current) => current + 1); }, 30_000);
+    return () => clearInterval(timer);
+  }, []);
   return { ...state, reload: () => setAttempt((current) => current + 1) };
 }

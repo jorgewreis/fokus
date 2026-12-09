@@ -1,0 +1,42 @@
+/* Tipografia do Fokus Law, aprovada em 08/12/2026: Bebas Neue (títulos de página e números grandes), Google Sans (texto), JetBrains Mono (números de tamanho normal). */
+:root {
+  --law-font-display: "Bebas Neue", "Google Sans", Arial, sans-serif;
+  --law-font-text: "Google Sans", Arial, sans-serif;
+  --law-font-mono: "JetBrains Mono", ui-monospace, monospace;
+
+  --law-text-title: #3b1f5c;
+  --law-text-main: #1e1a26;
+  --law-text-support: #6b6676;
+  --law-text-error: #b0463a;
+  --law-text-warning: #7f5a00;
+  --law-text-success: #5f6d1a;
+  --law-text-link: #3b1f5c;
+
+  --law-alert-error-bg: #f7e3e0;
+  --law-alert-error-ink: #8e2f25;
+  --law-alert-error-border: #ebc4bf;
+  --law-alert-warning-bg: #fbf0c4;
+  --law-alert-warning-ink: #5c4300;
+  --law-alert-warning-border: #ebd998;
+  --law-alert-success-bg: #f1f4dc;
+  --law-alert-success-ink: #4f5a14;
+  --law-alert-success-border: #dde2bc;
+  --law-alert-info-bg: #ece6f3;
+  --law-alert-info-ink: #3b1f5c;
+  --law-alert-info-border: #d9cfe8;
+
+  --law-fs-number-xl: 40px;
+  --law-fs-page-title: 36px;
+  --law-fs-card-title: 18px;
+  --law-fs-section: 15px;
+  --law-fs-body: 14px;
+  --law-fs-small: 13px;
+  --law-fs-label: 12px;
+  --law-fs-tag: 11px;
+  font-family: var(--law-font-text);
+}
+body { font-family: var(--law-font-text); }
+.law-num-xl { font-family: var(--law-font-display); font-size: var(--law-fs-number-xl); line-height: 40px; font-weight: 400; letter-spacing: .02em; }
+.law-page-title { font-family: var(--law-font-display); font-size: var(--law-fs-page-title); line-height: 40px; font-weight: 400; letter-spacing: .02em; color: var(--law-text-title); }
+.law-mono { font-family: var(--law-font-mono); font-size: var(--law-fs-small); line-height: 20px; font-variant-numeric: tabular-nums; }
+button, input, select, textarea { font-family: inherit; }

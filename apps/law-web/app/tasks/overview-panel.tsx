@@ -1,0 +1,101 @@
+'use client';
+
+import type { LawTaskListGroup } from '@fokus/contracts';
+import { Count, percent, stagger } from '../analytics/charts';
+import './overview-panel.css';
+
+type Props = { groups: readonly LawTaskListGroup[]; total: number };
+
+const situationColors = { overdue: '#B0463A', soon: '#D9A62E', ok: '#5F6D1A' };
+
+/** Painel da Gestão de Expedições: indicadores, insight e gráficos calculados das expedições da consulta. */
+export function ExpeditionsOverview({ groups, total }: Props) {
+  const expeditions = groups.filter((group) => group.expeditionId !== null);
+  const overdue = groups.reduce((sum, group) => sum + group.overdue, 0);
+  const dueToday = groups.reduce((sum, group) => sum + group.dueToday, 0);
+  const onTrack = Math.max(0, total - overdue - dueToday);
+  const lateExpeditions = expeditions.filter((group) => group.overdue > 0).length;
+  const overduePct = percent(overdue, total);
+
+  return (
+    <section className="ov-panel" aria-label="Resumo das expedições">
+      <div className="ov-kpis">
+        <article className="ov-card ov-kpi" style={stagger(0)}>
+          <span>Expedições</span>
+          <strong><Count value={expeditions.length} /></strong>
+          <small>{lateExpeditions} com tarefa vencida</small>
+        </article>
+        <article className="ov-card ov-kpi" style={stagger(1)}>
+          <span>Tarefas na consulta</span>
+          <strong><Count value={total} /></strong>
+          <small>avulsas e de expedição</small>
+        </article>
+        <article className="ov-card ov-kpi ov-kpi--danger" style={stagger(2)}>
+          <span>Vencidas</span>
+          <strong><Count value={overdue} /></strong>
+          <small>{overduePct}% das tarefas</small>
+        </article>
+        <article className="ov-card ov-kpi ov-kpi--soon" style={stagger(3)}>
+          <span>Vencendo hoje</span>
+          <strong><Count value={dueToday} /></strong>
+          <small>prazo termina hoje</small>
+        </article>
+      </div>
+
+      <p className="ov-insight" role="note" style={stagger(4)}>
+        <strong>Insight:</strong> {lateExpeditions} de {expeditions.length} expedições têm tarefa vencida. {overdue} {overdue === 1 ? 'tarefa está vencida' : 'tarefas estão vencidas'} e {dueToday} {dueToday === 1 ? 'vence' : 'vencem'} hoje.
+      </p>
+
+      <div className="ov-charts">
+        <article className="ov-card" style={stagger(5)} aria-labelledby="ov-progress-title">
+          <header className="ov-card__head"><div><h2 id="ov-progress-title">Andamento por expedição</h2><p>Tarefas concluídas em cada expedição</p></div></header>
+          {expeditions.length === 0
+            ? <p className="ov-empty">Nenhuma expedição nesta consulta.</p>
+            : <ul className="ov-bars">
+                {expeditions.map((group) => (
+                  <li key={group.expeditionId} title={`${group.title ?? 'Expedição'}: ${group.progress}% concluído`}>
+                    <span className="ov-bars__label">{group.title ?? 'Expedição sem título'}</span>
+                    <span className="ov-bars__track" aria-hidden="true">
+                      <span className={`ov-bars__fill${group.overdue > 0 ? ' is-late' : ''}`} style={{ width: `${Math.min(100, group.progress)}%` }} />
+                    </span>
+                    <b>{group.progress}%</b>
+                  </li>
+                ))}
+              </ul>}
+        </article>
+
+        <article className="ov-card" style={stagger(6)} aria-labelledby="ov-situation-title">
+          <header className="ov-card__head"><div><h2 id="ov-situation-title">Situação dos prazos</h2><p>Sobre {total} tarefas desta consulta</p></div></header>
+          <div className="ov-donut">
+            <svg viewBox="0 0 42 42" width="132" height="132" role="img" aria-label={`${overduePct}% das tarefas vencidas`}>
+              <circle cx="21" cy="21" r="15.9155" pathLength="100" className="ov-donut__track" />
+              {(() => {
+                const parts = [
+                  { color: situationColors.overdue, value: percent(overdue, total) },
+                  { color: situationColors.soon, value: percent(dueToday, total) },
+                  { color: situationColors.ok, value: Math.max(0, 100 - percent(overdue, total) - percent(dueToday, total)) },
+                ];
+                let offset = 0;
+                return parts.filter((part) => part.value > 0).map((part) => {
+                  const node = (
+                    <circle key={part.color} cx="21" cy="21" r="15.9155" pathLength="100" fill="none" stroke={part.color}
+                      strokeWidth="4" strokeDasharray={`${part.value} ${100 - part.value}`} strokeDashoffset={-offset}
+                      transform="rotate(-90 21 21)" className="ov-donut__segment" />
+                  );
+                  offset += part.value;
+                  return node;
+                });
+              })()}
+            </svg>
+            <strong className="ov-donut__value" aria-hidden="true">{overduePct}%</strong>
+            <ul className="ov-legend">
+              <li><i style={{ background: situationColors.overdue }} aria-hidden="true" />Vencidas<b>{overdue}</b></li>
+              <li><i style={{ background: situationColors.soon }} aria-hidden="true" />Vencem hoje<b>{dueToday}</b></li>
+              <li><i style={{ background: situationColors.ok }} aria-hidden="true" />No prazo<b>{onTrack}</b></li>
+            </ul>
+          </div>
+        </article>
+      </div>
+    </section>
+  );
+}

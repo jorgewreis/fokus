@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\PlatformAdmin;
 use App\Models\User;
 use App\Services\PlatformAudit;
 use App\Support\BrazilianDocuments;
@@ -63,8 +64,8 @@ class OidcController extends Controller
         if ($hasAuthorizationParameters) {
             $request->session()->forget(['oidc_authorization_request', 'oidc_mfa_method', 'oidc_authenticated_at', 'oidc_recovery_codes_display']);
         }
-        abort_unless($data['client_id'] === config('services.fokus_oidc.client_id')
-            && hash_equals((string) config('services.fokus_oidc.redirect_uri'), $data['redirect_uri']), 400);
+        $registeredRedirect = $this->registeredRedirectUri($data['client_id']);
+        abort_unless($registeredRedirect !== null && hash_equals($registeredRedirect, $data['redirect_uri']), 400);
         $redirect = parse_url($data['redirect_uri']);
         $loopback = in_array($redirect['host'] ?? '', ['127.0.0.1', 'localhost', '::1'], true);
         abort_unless(($redirect['scheme'] ?? '') === 'https' || ($loopback && ($redirect['scheme'] ?? '') === 'http'), 400);
@@ -172,7 +173,7 @@ class OidcController extends Controller
             'code' => ['required', 'string', 'max:128'], 'client_id' => ['required', 'string'],
             'redirect_uri' => ['required', 'url'], 'code_verifier' => ['required', 'regex:/^[A-Za-z0-9._~-]{43,128}$/'],
         ]);
-        abort_unless($input['client_id'] === config('services.fokus_oidc.client_id'), 400);
+        abort_unless($this->registeredRedirectUri($input['client_id']) !== null, 400);
         $token = DB::transaction(function () use ($input) {
             $row = DB::table('oidc_authorization_codes')->where('code_hash', hash('sha256', $input['code']))->lockForUpdate()->first();
             if (! $row || $row->consumed_at || now()->greaterThan($row->expires_at)
@@ -199,6 +200,10 @@ class OidcController extends Controller
             // It is not evidence that the civil identity was independently verified.
             'cpf' => BrazilianDocuments::digits((string) $user->cpf),
         ];
+        // ADR-0003: marca de suporte só para administrador da plataforma ativo, vinculado a esta conta, com permissão.
+        if ($this->hasLawSupportAuthority($user)) {
+            $claims['fokus_platform_support'] = true;
+        }
         $name = trim(mb_substr(trim((string) $user->name), 0, 160));
         if ($name !== '') {
             $claims['name'] = $name;
@@ -209,6 +214,31 @@ class OidcController extends Controller
 
         return response()->json(['access_token' => Str::random(64), 'token_type' => 'Bearer', 'expires_in' => 90,
             'id_token' => $unsigned.'.'.$this->base64url($signature)])->header('Cache-Control', 'no-store');
+    }
+
+    private function hasLawSupportAuthority(User $user): bool
+    {
+        if (! $user->platform_admin_id) {
+            return false;
+        }
+        $admin = PlatformAdmin::find($user->platform_admin_id);
+
+        return $admin !== null && $admin->isAvailableForLogin() && $admin->hasPermission('platform.law_support');
+    }
+
+    /** Retorna a URL de retorno registrada para o cliente, ou null se o cliente não for conhecido. */
+    private function registeredRedirectUri(string $clientId): ?string
+    {
+        if ($clientId === config('services.fokus_oidc.client_id')) {
+            $uri = (string) config('services.fokus_oidc.redirect_uri');
+
+            return $uri !== '' ? $uri : null;
+        }
+
+        $extra = config('services.fokus_oidc.extra_clients', []);
+        $uri = is_array($extra) ? ($extra[$clientId] ?? null) : null;
+
+        return is_string($uri) && $uri !== '' ? $uri : null;
     }
 
     private function issueCode(array $data, User $user): Response

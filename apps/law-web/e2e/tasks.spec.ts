@@ -13,8 +13,10 @@ test('groups the tasks and opens only the groups that need attention', async ({ 
   await expect(group(page, /Ofício sintético · criada em 20\/11\/2026/)).toHaveAttribute('aria-expanded', 'true');
   await expect(group(page, /Expedição · Carta sintética/)).toHaveAttribute('aria-expanded', 'false');
   await expect(titleCell(page, 'Preparar mandado')).toBeHidden();
-  await expect(page.getByRole('img', { name: 'Processo sigiloso, grau 1: Reservado' })).toBeVisible();
-  await expect(page.getByText('Vencida há 3 dias')).toBeVisible();
+  const lock = page.getByRole('img', { name: 'Processo sigiloso', exact: true });
+  await expect(lock).toBeVisible();
+  await expect(lock).toHaveAttribute('title', 'Processo sigiloso');
+  await expect(page.getByText('▲ Vencida há 3 dias')).toBeVisible();
   await expect(page.getByText('Idoso')).toBeVisible();
   await expect(page.getByText('Exibindo 3 de 3 tarefas · 25 por página')).toBeVisible();
 
@@ -23,10 +25,32 @@ test('groups the tasks and opens only the groups that need attention', async ({ 
   await expect(titleCell(page, 'Preparar mandado')).toBeVisible();
 });
 
+test('summarises the expedition list with indicators, insight and charts', async ({ page }) => {
+  await mockApi(page, signedIn);
+  await page.goto('/tasks');
+
+  const summary = page.getByRole('region', { name: 'Resumo das expedições' });
+  await expect(summary.locator('.ov-kpi').filter({ hasText: 'Expedições' })).toContainText('2');
+  await expect(summary.locator('.ov-kpi').filter({ hasText: 'Expedições' })).toContainText('1 com tarefa vencida');
+  await expect(summary.locator('.ov-kpi').filter({ hasText: 'Tarefas na consulta' })).toContainText('3');
+  await expect(summary.locator('.ov-kpi').filter({ hasText: 'Vencidas' })).toContainText('1');
+  await expect(summary.locator('.ov-kpi').filter({ hasText: 'Vencendo hoje' })).toContainText('0');
+
+  await expect(summary.getByRole('note')).toContainText(
+    '1 de 2 expedições têm tarefa vencida. 1 tarefa está vencida e 0 vencem hoje.',
+  );
+  await expect(summary.getByRole('heading', { name: 'Andamento por expedição' })).toBeVisible();
+  await expect(summary.getByText('Ofício sintético')).toBeVisible();
+  await expect(summary.getByText('Carta sintética')).toBeVisible();
+  await expect(summary.getByRole('heading', { name: 'Situação dos prazos' })).toBeVisible();
+  await expect(summary.getByRole('img', { name: '33% das tarefas vencidas' })).toBeVisible();
+});
+
 test('shows the criteria behind the position of a task', async ({ page }) => {
   await mockApi(page, signedIn);
   await page.goto('/tasks');
 
+  await page.getByRole('button', { name: 'Ações de Enviar intimação' }).click();
   const why = page.getByRole('button', { name: 'Critérios da posição de Enviar intimação' });
   await expect(why).toHaveAttribute('aria-expanded', 'false');
   await why.focus();
@@ -43,15 +67,24 @@ test('sends search, shortcuts and filters to the server', async ({ page }) => {
   await page.goto('/tasks');
   const asked = (part: string) => expect.poll(() => calls.some((call) => call.key === 'GET /workspaces/space/tasks' && call.query.includes(part))).toBe(true);
 
+  await page.getByRole('button', { name: 'Filtros', exact: true }).click();
   await page.getByRole('button', { name: /Vencidas 1/ }).click();
   await asked('due=overdue');
   await page.getByRole('button', { name: 'Minhas' }).click();
   await asked('mine=true');
   await page.getByRole('searchbox').fill('intimação');
   await asked('q=intima');
-  await page.getByRole('button', { name: 'Filtros', exact: true }).click();
+  await page.getByRole('button', { name: 'Mais filtros', exact: true }).click();
   await page.getByLabel('Prioridade').selectOption('high');
   await asked('priority=high');
+});
+
+test('applies the process filter from ?q= on first load', async ({ page }) => {
+  const cnj = '0000001-59.2026.8.05.0001';
+  const calls = await mockApi(page, signedIn);
+  await page.goto(`/tasks?q=${encodeURIComponent(cnj)}`);
+  await expect(page.getByRole('searchbox', { name: 'Buscar por número CNJ, título ou responsável' })).toHaveValue(cnj);
+  await expect.poll(() => calls.some((call) => call.key === 'GET /workspaces/space/tasks' && call.query.includes(`q=${encodeURIComponent(cnj)}`))).toBe(true);
 });
 
 test('tells apart an empty workspace and a search without matches', async ({ page }) => {
@@ -60,17 +93,23 @@ test('tells apart an empty workspace and a search without matches', async ({ pag
     'GET /workspaces/space/tasks': (url) => ({ status: 200, body: url.searchParams.get('mine') ? { ...emptyList, visibleTotal: 3 } : emptyList }),
   });
   await page.goto('/tasks');
-  await expect(page.getByRole('heading', { name: 'Nenhuma tarefa', exact: true })).toBeVisible();
+  await expect(page.getByRole('status', { name: 'Nenhuma tarefa', exact: true })).toBeVisible();
 
+  await page.getByRole('button', { name: 'Filtros', exact: true }).click();
   await page.getByRole('button', { name: 'Minhas' }).click();
-  await expect(page.getByRole('heading', { name: 'Nenhuma tarefa corresponde à busca' })).toBeVisible();
+  const noMatch = page.getByRole('status', { name: 'Nenhuma tarefa corresponde à busca' });
+  await expect(noMatch).toBeVisible();
+  await noMatch.getByRole('button', { name: 'Limpar filtros' }).click();
+  await expect(page.getByRole('status', { name: 'Nenhuma tarefa', exact: true })).toBeVisible();
 });
 
 test('shows no permission and a retry after a failure', async ({ page }) => {
   let status = 503;
   await mockApi(page, { ...signedIn, 'GET /workspaces/space/tasks': () => (status === 200 ? { status, body: list } : { status, body: { error: 'x' } }) });
   await page.goto('/tasks');
-  await expect(page.getByRole('heading', { name: 'Não foi possível carregar as tarefas' })).toBeVisible();
+  const failed = page.getByRole('alert').filter({ hasText: 'Não foi possível carregar as tarefas' });
+  await expect(failed).toBeVisible();
+  await expect(failed.getByRole('button', { name: 'Tentar novamente' })).toBeVisible();
 
   status = 200;
   await page.getByRole('button', { name: 'Tentar novamente' }).click();
@@ -78,7 +117,8 @@ test('shows no permission and a retry after a failure', async ({ page }) => {
 
   status = 403;
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
-  await expect(page.getByRole('heading', { name: 'Sem permissão para consultar tarefas' })).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: 'Sem permissão para consultar tarefas' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Tentar novamente' })).toHaveCount(0);
   await expect(titleCell(page, 'Certidão avulsa')).toBeHidden();
 });
 
@@ -147,6 +187,7 @@ test('hides and reorders columns by keyboard, keeps the essential ones and saves
   const headers = () => page.getByRole('table').locator('thead th').allInnerTexts();
   const saved = () => calls.filter((call) => call.key === 'PUT /me/view-preferences/tasks').at(-1)?.body as typeof preferences | undefined;
 
+  await page.getByRole('button', { name: 'Display', exact: true }).click();
   const menu = page.getByRole('button', { name: 'Colunas' });
   await expect(menu).toBeEnabled();
   await menu.focus();
@@ -171,11 +212,35 @@ test('applies the saved density and theme and lets the user switch them', async 
   await page.goto('/tasks');
   await expect(page.locator('html')).toHaveAttribute('data-law-theme', 'dark');
 
+  await page.getByRole('button', { name: 'Display', exact: true }).click();
   await page.getByRole('button', { name: 'Tema: escuro' }).click();
   await expect(page.locator('html')).toHaveAttribute('data-law-theme', 'light');
   await page.getByRole('button', { name: 'Densidade: compacta' }).click();
   await expect(page.getByRole('table')).toHaveClass(/task-table--comfortable/);
   await expect.poll(() => calls.filter((call) => call.key === 'PUT /me/view-preferences/tasks').at(-1)?.body).toMatchObject({ theme: 'light', density: 'comfortable' });
+});
+
+test('keeps the task list width locally without saving filters', async ({ page }) => {
+  const calls = await mockApi(page, signedIn);
+  await page.goto('/tasks');
+  await page.getByRole('button', { name: 'Display', exact: true }).click();
+  const width = page.getByRole('button', { name: 'Largura: padrão' });
+  await width.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.tasks-list-display--wide')).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  await page.getByRole('button', { name: 'Filtros', exact: true }).click();
+  await page.getByRole('button', { name: 'Minhas' }).click();
+  await expect.poll(() => calls.some((call) => call.key === 'GET /workspaces/space/tasks' && call.query.includes('mine=true'))).toBe(true);
+  const readsBeforeReload = calls.filter((call) => call.key === 'GET /workspaces/space/tasks').length;
+
+  await page.reload();
+  await expect(page.locator('.tasks-list-display--wide')).toBeVisible();
+  await expect.poll(() => calls.filter((call) => call.key === 'GET /workspaces/space/tasks').length).toBeGreaterThan(readsBeforeReload);
+  const afterReload = calls.filter((call) => call.key === 'GET /workspaces/space/tasks').slice(readsBeforeReload);
+  expect(afterReload.every((call) => !call.query.includes('mine=true'))).toBe(true);
+  expect(calls.some((call) => call.key === 'PUT /me/view-preferences/tasks' && JSON.stringify(call.body ?? {}).includes('width'))).toBe(false);
 });
 
 test('locks the selection and the query while a batch runs and until the rows are read again', async ({ page }) => {
@@ -218,6 +283,7 @@ test('does not bring a selection back when the user returns to a previous query'
   await checkbox.check({ force: true });
   await expect(page.getByRole('region', { name: 'Ações em lote' })).toBeVisible();
 
+  await page.getByRole('button', { name: 'Filtros', exact: true }).click();
   await mine.click();
   await expect(mine).toHaveAttribute('aria-pressed', 'true');
   await expect(checkbox).not.toBeChecked();
@@ -233,6 +299,7 @@ test('shows the indications waiting for confirmation and confirms them keeping t
   await page.goto('/tasks');
   await expect(page.getByRole('row', { name: /Enviar intimação/ })).toContainText('Aguardando confirmação');
   const chip = page.getByRole('button', { name: /^Aguardando confirmação/ });
+  await page.getByRole('button', { name: 'Filtros', exact: true }).click();
   await expect(chip).toContainText('1');
 
   await page.getByRole('checkbox', { name: 'Selecionar Enviar intimação' }).check({ force: true });
@@ -240,6 +307,7 @@ test('shows the indications waiting for confirmation and confirms them keeping t
   await expect(page.getByText('1 de 1 tarefa atualizada.')).toBeVisible();
   expect(calls.find((call) => call.key === 'PATCH /work-items/late/assignment')?.body).toEqual({ assigneeSubject: 'server-synthetic', confirm: true });
 
+  await page.getByRole('button', { name: 'Filtros', exact: true }).click();
   await chip.click();
   await expect.poll(() => calls.some((call) => call.query.includes('pending=true'))).toBe(true);
 });

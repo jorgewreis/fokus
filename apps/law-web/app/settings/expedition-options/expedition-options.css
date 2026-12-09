@@ -1,0 +1,20 @@
+.expedition-options { display: grid; gap: 12px; }
+.expedition-options__tabs { display: flex; gap: 4px; }
+.expedition-options__tabs button { height: 32px; padding: 0 12px; border: 1px solid var(--task-line); border-radius: 6px; background: var(--law-surface); font: inherit; font-size: 13px; cursor: pointer; }
+.expedition-options__tabs button[aria-selected='true'] { border: 2px solid var(--law-accent, #3b1f5c); font-weight: 600; }
+.expedition-options__menu { position: relative; }
+.expedition-options__menu summary { list-style: none; width: 28px; height: 28px; display: inline-grid; place-items: center; border: 1px solid var(--task-line); border-radius: 6px; cursor: pointer; }
+.expedition-options__menu summary::-webkit-details-marker { display: none; }
+.expedition-options__menu .expedition-options__actions { position: absolute; right: 0; top: 34px; z-index: 2; padding: 6px; border: 1px solid var(--task-line); border-radius: 6px; background: var(--law-surface); box-shadow: 0 4px 12px rgba(30,26,38,.08); }
+.expedition-options__panel { display: grid; gap: 12px; align-content: start; padding: 16px; border: 1px solid var(--task-line); border-radius: 6px; background: var(--law-surface); }
+.expedition-options__panel h2 { margin: 0; font-size: 15px; font-weight: 600; }
+.expedition-options__list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.expedition-options__list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border: 1px solid var(--task-line); border-radius: 6px; }
+.expedition-options__actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.expedition-options__add, .expedition-options__edit { display: grid; gap: 8px; width: 100%; }
+.expedition-options__add label, .expedition-options__edit label { display: grid; gap: 4px; color: var(--law-ink-soft); font-size: 12px; }
+.expedition-options__add input, .expedition-options__edit input { height: 32px; padding: 0 8px; border: 1px solid #c9ced6; border-radius: 6px; color: var(--law-ink); background: var(--law-surface); font-size: 13px; }
+@media (max-width: 640px) {
+  .expedition-options__list li { align-items: stretch; }
+  .expedition-options__actions { width: 100%; }
+}

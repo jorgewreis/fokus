@@ -33,7 +33,8 @@ export function row(overrides: RowOverrides) {
   return {
     expeditionId: null, cnj: '0000001-00.2026.8.05.0001', type: { code: 'task', name: 'Tarefa' },
     stage: { code: 'open', name: 'Aberta', category: 'open' }, nextStages: [{ code: 'doing', name: 'Em andamento' }],
-    assignee: null, assignmentPending: false, dueAt: null, dueStatus: 'upcoming', daysUntilDue: null, priority: 'medium', legalPriorities: [],
+    assignee: null, assignmentPending: false, allowSelfClaimWhenAllocated: false,
+    dueAt: null, dueStatus: 'upcoming', daysUntilDue: null, priority: 'medium', legalPriorities: [],
     confidentialityLevel: 0, updatedAt: '2026-12-01T12:00:00.000Z', ranking: { score: 0, criteria: [] }, ...overrides,
   };
 }
@@ -52,9 +53,9 @@ export const rows = [
 export const list = {
   items: rows,
   groups: [
-    { expeditionId: null, title: null, createdAt: null, total: 1, overdue: 0, dueToday: 0, progress: 0 },
-    { expeditionId: 'exp-late', title: 'Ofício sintético', createdAt: '2026-11-20T12:00:00.000Z', total: 1, overdue: 1, dueToday: 0, progress: 33 },
-    { expeditionId: 'exp-calm', title: 'Carta sintética', createdAt: '2026-11-18T12:00:00.000Z', total: 1, overdue: 0, dueToday: 0, progress: 75 },
+    { expeditionId: null, title: null, createdAt: null, origin: null, total: 1, overdue: 0, dueToday: 0, progress: 0 },
+    { expeditionId: 'exp-late', title: 'Ofício sintético', createdAt: '2026-11-20T12:00:00.000Z', origin: null, total: 1, overdue: 1, dueToday: 0, progress: 33 },
+    { expeditionId: 'exp-calm', title: 'Carta sintética', createdAt: '2026-11-18T12:00:00.000Z', origin: null, total: 1, overdue: 0, dueToday: 0, progress: 75 },
   ],
   total: 3, visibleTotal: 3, page: 1, pageSize: 25, quickCounts: { mine: 0, overdue: 1, dueToday: 0, pendingConfirmation: 1 },
 };
@@ -69,6 +70,7 @@ export const signedIn: Replies = {
   'GET /workspaces': { status: 200, body: [{ id: 'space', code: 'gestao-expedicoes', name: 'Gestão de Expedições' }] },
   'GET /workspaces/space/tasks': { status: 200, body: list },
   'GET /workspaces/space/members': { status: 200, body: [{ subject: 'server-synthetic', displayName: 'Servidora Sintética', role: 'server' }] },
+  'GET /workspaces/space/assignment-candidates': { status: 200, body: [{ subject: 'server-synthetic', displayName: 'Servidora Sintética', role: 'server' }] },
   'GET /workspaces/space/signatures': { status: 200, body: [] },
   'GET /workspaces/space/notifications': { status: 200, body: { items: [], unread: 0 } },
   'GET /workspaces/space/task-catalog': { status: 200, body: { workflow: { stages: [{ code: 'open', name: 'Aberta', terminal: false }, { code: 'done', name: 'Encerrada', terminal: true }] }, taskTypes: [{ id: 'type-task', code: 'task', name: 'Tarefa' }] } },
@@ -94,4 +96,10 @@ export async function mockApi(page: Page, replies: Replies): Promise<Call[]> {
 
 export async function mockLogin(page: Page): Promise<void> {
   await page.route('**/auth/login', (route) => route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: '<h1>Login sintético</h1>' }));
+}
+
+/** Fills the document step of the new expedition panel and advances to the tasks step. */
+export async function completeDocumentStep(panel: import('@playwright/test').Locator, type = 'Ofício'): Promise<void> {
+  await panel.getByLabel('Tipo do documento').selectOption(type);
+  await panel.getByRole('button', { name: 'Avançar: diligências' }).click();
 }

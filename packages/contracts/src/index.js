@@ -109,10 +109,16 @@ export const lawStandaloneTaskRegistrationSchema = {
     title: { type: 'string', minLength: 1, maxLength: 500 },
     assigneeSubject: { type: 'string', minLength: 1, maxLength: 255 },
     allocation: { type: 'string', enum: ['rule', 'lottery', 'self_claim'] },
+    allowSelfClaimWhenAllocated: { type: 'boolean' },
+    taskPoints: { type: 'integer', minimum: 1, maximum: 5 },
     dueAt: { type: 'string', format: 'date-time' },
     dueInDays: { type: 'integer', minimum: 0, maximum: 3650 },
     stage: { type: 'string', minLength: 1, maxLength: 80 },
     taskTypeId: { type: 'string', minLength: 1, maxLength: 64 },
+    customFieldValues: { type: 'array', maxItems: 50, items: {
+      type: 'object', additionalProperties: false, required: ['fieldId', 'value'],
+      properties: { fieldId: { type: 'string', minLength: 1, maxLength: 64 }, value: {} },
+    } },
   },
 };
 
@@ -121,20 +127,41 @@ const canonicalCnjPattern = '^\\d{7}-\\d{2}\\.\\d{4}\\.\\d\\.\\d{2}\\.\\d{4}$';
 export const lawProcessRegistrationSchema = {
   type: 'object',
   additionalProperties: false,
-  required: ['cnj', 'defendantName', 'confidentialityLevel'],
+  required: ['cnj', 'confidentialityLevel'],
   properties: {
     cnj: { type: 'string', minLength: 20, maxLength: 25, pattern: cnjInputPattern },
-    defendantName: { type: 'string', minLength: 1, maxLength: 255 },
+    defendantName: { type: ['string', 'null'], minLength: 1, maxLength: 255 },
     confidentialityLevel: { type: 'integer', enum: LAW_PROCESS_CONFIDENTIALITY_LEVELS },
     className: { type: ['string', 'null'], minLength: 1, maxLength: 255 },
     subjects: {
       type: 'array', maxItems: LAW_PROCESS_MAX_SUBJECTS, uniqueItems: true,
       items: { type: 'string', minLength: 1, maxLength: 255 },
     },
+    // Classe e assuntos pelo número da tabela unificada do CNJ: o servidor resolve o nome, o texto nunca é digitado.
+    classCode: { type: ['integer', 'null'], minimum: 0, maximum: 4294967295 },
+    subjectCodes: {
+      type: 'array', maxItems: LAW_PROCESS_MAX_SUBJECTS, uniqueItems: true,
+      items: { type: 'integer', minimum: 0, maximum: 4294967295 },
+    },
     legalPriorities: {
       type: 'array', maxItems: LAW_LEGAL_PRIORITY_CODES.length, uniqueItems: true,
       items: { type: 'string', enum: LAW_LEGAL_PRIORITY_CODES },
     },
+  },
+};
+
+/** Correção pós-cadastro: só os campos permitidos; pelo menos um. Reuso do POST continua sem sobrescrever. */
+export const lawProcessUpdateSchema = {
+  type: 'object',
+  additionalProperties: false,
+  minProperties: 1,
+  properties: {
+    confidentialityLevel: lawProcessRegistrationSchema.properties.confidentialityLevel,
+    className: lawProcessRegistrationSchema.properties.className,
+    subjects: lawProcessRegistrationSchema.properties.subjects,
+    classCode: lawProcessRegistrationSchema.properties.classCode,
+    subjectCodes: lawProcessRegistrationSchema.properties.subjectCodes,
+    legalPriorities: lawProcessRegistrationSchema.properties.legalPriorities,
   },
 };
 
@@ -148,7 +175,7 @@ export const lawProcessSchema = {
     unitId: { type: 'string', minLength: 1, maxLength: 64 },
     id: { type: 'string', minLength: 1, maxLength: 64 },
     cnj: { type: 'string', pattern: canonicalCnjPattern },
-    defendantName: { type: 'string', minLength: 1, maxLength: 255 },
+    defendantName: { type: ['string', 'null'], minLength: 1, maxLength: 255 },
     confidentialityLevel: { type: 'integer', enum: LAW_PROCESS_CONFIDENTIALITY_LEVELS },
     className: { type: ['string', 'null'], minLength: 1, maxLength: 255 },
     subjects: { type: 'array', maxItems: LAW_PROCESS_MAX_SUBJECTS, items: { type: 'string', minLength: 1, maxLength: 255 } },
@@ -166,12 +193,109 @@ export const lawProcessSchema = {
   },
 };
 
+
+/** Linha da lista de processos: só o que a tabela mostra; sem réus, assuntos nem prioridades. */
+export const lawProcessListItemSchema = {
+  type: 'object', additionalProperties: false,
+  required: ['id', 'cnj', 'className', 'confidentialityLevel', 'lastConsultedAt', 'lastConsultedSource', 'hasNews', 'situation', 'situationEditable', 'subjects', 'createdAt'],
+  properties: {
+    id: { type: 'string', minLength: 1, maxLength: 64 },
+    cnj: { type: 'string', pattern: canonicalCnjPattern },
+    situation: { anyOf: [{ type: 'null' }, {
+      type: 'object', additionalProperties: false, required: ['text', 'movement', 'date', 'origin'],
+      properties: {
+        text: { type: 'string', minLength: 1, maxLength: 255 },
+        movement: { type: ['string', 'null'], minLength: 1, maxLength: 255 },
+        date: { type: ['string', 'null'], pattern: '^\\d{4}-\\d{2}-\\d{2}$' },
+        origin: { type: 'string', enum: ['datajud', 'manual'] },
+      },
+    }] },
+    situationEditable: { type: 'boolean' },
+    subjects: { type: 'array', maxItems: 50, items: { type: 'string', minLength: 1, maxLength: 255 } },
+    className: { type: ['string', 'null'], minLength: 1, maxLength: 255 },
+    confidentialityLevel: { type: 'integer', enum: LAW_PROCESS_CONFIDENTIALITY_LEVELS },
+    lastConsultedAt: { type: ['string', 'null'], format: 'date-time' },
+    lastConsultedSource: { type: ['string', 'null'], enum: ['datajud', 'djen', null] },
+    hasNews: { type: 'boolean' },
+    createdAt: { type: 'string', format: 'date-time' },
+  },
+};
+
+export const lawProcessListSchema = {
+  type: 'object', additionalProperties: false, required: ['processes'],
+  properties: { processes: { type: 'array', maxItems: 100, items: lawProcessListItemSchema } },
+};
+
+/**
+ * Situações da unidade (cadastro manual e rótulos derivados do DataJud — REI-668).
+ * Texto vazio limpa o campo. Editável mesmo após consulta ao DataJud.
+ * `situationLabel()` na API devolve só valores desta lista.
+ */
+export const LAW_PROCESS_UNIT_SITUATIONS = Object.freeze([
+  'Em fase de Inquérito',
+  'Em andamento',
+  'Suspenso',
+  'Em Grau de Recurso',
+  'Arquivado Provisoriamente',
+  'Arquivado Definitivamente',
+]);
+
+export const lawProcessSituationInputSchema = {
+  type: 'object', additionalProperties: false, required: ['text'],
+  properties: { text: { type: 'string', maxLength: 120 } },
+};
+
+/**
+ * Réu de um processo (REI-666). Com CPF: só os quatro últimos dígitos.
+ * Sem CPF: `alternativeId` traz a identificação provisória explícita.
+ */
+export const lawProcessDefendantSchema = {
+  type: 'object', additionalProperties: false,
+  required: ['id', 'fullName', 'cpfLast4', 'alternativeId', 'createdAt'],
+  properties: {
+    id: { type: 'string', minLength: 1, maxLength: 64 },
+    fullName: { type: 'string', minLength: 1, maxLength: 255 },
+    cpfLast4: { anyOf: [{ type: 'string', pattern: '^\\d{4}$' }, { type: 'null' }] },
+    alternativeId: { anyOf: [{ type: 'string', minLength: 1, maxLength: 120 }, { type: 'null' }] },
+    createdAt: { type: 'string', format: 'date-time' },
+  },
+};
+
+/** Cadastro: nome + CPF válido, ou nome + identificação alternativa quando não há CPF. */
+export const lawProcessDefendantRegistrationSchema = {
+  type: 'object', additionalProperties: false, required: ['fullName'],
+  properties: {
+    fullName: { type: 'string', minLength: 1, maxLength: 255 },
+    cpf: { type: 'string', maxLength: 14 },
+    alternativeId: { type: 'string', maxLength: 120 },
+  },
+};
+
+/** Campo personalizado ativo vinculado a um tipo de tarefa, como o cadastro de itens o usa (REI-566). */
+export const lawTaskCustomFieldSchema = {
+  type: 'object', additionalProperties: false, required: ['id', 'code', 'name', 'fieldType', 'isRequired', 'options'],
+  properties: {
+    id: { type: 'string', minLength: 1, maxLength: 64 },
+    code: { type: 'string', minLength: 1, maxLength: 80 },
+    name: { type: 'string', minLength: 1, maxLength: 120 },
+    fieldType: { type: 'string', enum: WORK_ITEM_FIELD_TYPES },
+    isRequired: { type: 'boolean' },
+    moment: { type: 'string', enum: ['create', 'complete'] },
+    visibleWhen: { type: ['object', 'null'], additionalProperties: true },
+    options: { type: 'array', items: {
+      type: 'object', additionalProperties: false, required: ['code', 'label'],
+      properties: { code: { type: 'string', minLength: 1, maxLength: 80 }, label: { type: 'string', minLength: 1, maxLength: 80 } },
+    } },
+  },
+};
+
 export const lawTaskTypeSchema = {
   type: 'object',
   additionalProperties: false,
   required: ['organizationId', 'unitId', 'spaceId', 'id', 'code', 'name', 'workflowId', 'defaultAssignmentMode',
     'defaultAssigneeSubject'],
   properties: {
+    customFields: { type: 'array', items: lawTaskCustomFieldSchema },
     organizationId: { type: 'string', minLength: 1, maxLength: 64 },
     unitId: { type: 'string', minLength: 1, maxLength: 64 },
     spaceId: { type: 'string', minLength: 1, maxLength: 64 },
@@ -350,7 +474,7 @@ export const isLawWorkItem = (value) => {
 };
 
 export const isLawTaskWorkItem = (value) => isLawWorkItem(value)
-  && value.typeCode === 'task' && value.assignee !== null && value.dueAt !== null;
+  && !['expedition', 'determination'].includes(value.typeCode) && value.assignee !== null && value.dueAt !== null;
 
 export const isWorkItemCustomFieldValue = (value) => {
   if (!isRecord(value) || !nonEmptyString(value.fieldId, 64)
@@ -374,6 +498,58 @@ export const isWorkItemCustomFieldValue = (value) => {
       return false;
   }
 };
+
+/** Momentos em que um campo personalizado é pedido: ao criar a tarefa ou ao concluí-la. */
+export const LAW_FIELD_MOMENTS = Object.freeze(['create', 'complete']);
+const FIELD_CONDITION_TESTS = ['equals', 'not_equals', 'filled', 'empty'];
+export const LAW_FIELD_CONDITION_MAX_DEPTH = 3;
+export const LAW_FIELD_CONDITION_MAX_LEAVES = 12;
+
+const conditionLeaves = (node, depth) => {
+  if (!isRecord(node) || depth > LAW_FIELD_CONDITION_MAX_DEPTH) return -1;
+  if (node.connector !== undefined) {
+    if (Object.keys(node).some((key) => !['connector', 'items'].includes(key))) return -1;
+    if (!['and', 'or'].includes(node.connector) || !Array.isArray(node.items) || node.items.length < 1) return -1;
+    let total = 0;
+    for (const item of node.items) {
+      const count = conditionLeaves(item, depth + 1);
+      if (count < 0) return -1;
+      total += count;
+    }
+    return total;
+  }
+  if (Object.keys(node).some((key) => !['fieldId', 'test', 'value'].includes(key))) return -1;
+  if (!nonEmptyString(node.fieldId, 64) || !FIELD_CONDITION_TESTS.includes(node.test)) return -1;
+  const needsValue = node.test === 'equals' || node.test === 'not_equals';
+  if (needsValue ? !['string', 'number', 'boolean'].includes(typeof node.value) : node.value !== undefined) return -1;
+  return 1;
+};
+
+/** Árvore de condições com conectores e/ou: no máximo 3 níveis e 12 condições, para ficar legível como frase. */
+export const isFieldCondition = (value) => {
+  const leaves = conditionLeaves(value, 1);
+  return leaves >= 1 && leaves <= LAW_FIELD_CONDITION_MAX_LEAVES;
+};
+
+const isFilled = (value) => !(value === undefined || value === null || value === '' || (Array.isArray(value) && value.length === 0));
+
+/** Avalia a condição contra os valores já informados (campo → valor). Sem condição, o campo sempre se aplica. */
+export const evaluateFieldCondition = (condition, values) => {
+  if (!condition) return true;
+  if (condition.connector !== undefined) {
+    const results = condition.items.map((item) => evaluateFieldCondition(item, values));
+    return condition.connector === 'and' ? results.every(Boolean) : results.some(Boolean);
+  }
+  const current = values[condition.fieldId];
+  if (condition.test === 'filled') return isFilled(current);
+  if (condition.test === 'empty') return !isFilled(current);
+  const matches = Array.isArray(current) ? current.includes(condition.value) : current === condition.value;
+  return condition.test === 'equals' ? matches : !matches;
+};
+
+/** Campos citados pela condição, para recusar referência a campo inexistente e ciclos. */
+export const fieldConditionFieldIds = (condition) => condition
+  ? (condition.connector !== undefined ? condition.items.flatMap(fieldConditionFieldIds) : [condition.fieldId]) : [];
 
 export const lawExpeditionTaskAdditionSchema = deepFreeze({
   type: 'object', additionalProperties: false, required: ['title', 'dueInDays'],
@@ -557,16 +733,40 @@ const isProcessLegalPriority = (value) => isRecord(value)
 export function isLawProcessRegistration(value) {
   return isRecord(value)
     && Object.keys(value).every((key) => [
-      'cnj', 'defendantName', 'confidentialityLevel', 'className', 'subjects', 'legalPriorities',
+      'cnj', 'defendantName', 'confidentialityLevel', 'className', 'subjects', 'legalPriorities', 'classCode', 'subjectCodes',
     ].includes(key))
+    && (value.classCode === undefined || value.classCode === null || Number.isSafeInteger(value.classCode) && value.classCode >= 0)
+    && (value.subjectCodes === undefined || Array.isArray(value.subjectCodes) && value.subjectCodes.length <= LAW_PROCESS_MAX_SUBJECTS
+      && new Set(value.subjectCodes).size === value.subjectCodes.length
+      && value.subjectCodes.every((code) => Number.isSafeInteger(code) && code >= 0))
     && (value.className === undefined || value.className === null || nonEmptyString(value.className, 255))
     && (value.subjects === undefined || isProcessSubjects(value.subjects))
     && (value.legalPriorities === undefined || isLegalPriorityCodes(value.legalPriorities))
-    && ['cnj', 'defendantName', 'confidentialityLevel'].every((key) => key in value)
+    && ['cnj', 'confidentialityLevel'].every((key) => key in value)
     && isValidCnjNumber(value.cnj)
-    && nonEmptyString(value.defendantName, 255)
+    && (value.defendantName === undefined || value.defendantName === null || nonEmptyString(value.defendantName, 255))
     && Number.isInteger(value.confidentialityLevel)
     && LAW_PROCESS_CONFIDENTIALITY_LEVELS.includes(value.confidentialityLevel);
+}
+
+const processUpdateKeys = [
+  'confidentialityLevel', 'className', 'subjects', 'legalPriorities', 'classCode', 'subjectCodes',
+];
+
+export function isLawProcessUpdate(value) {
+  return isRecord(value)
+    && Object.keys(value).length >= 1
+    && Object.keys(value).every((key) => processUpdateKeys.includes(key))
+    && (value.classCode === undefined || value.classCode === null || Number.isSafeInteger(value.classCode) && value.classCode >= 0)
+    && (value.subjectCodes === undefined || Array.isArray(value.subjectCodes) && value.subjectCodes.length <= LAW_PROCESS_MAX_SUBJECTS
+      && new Set(value.subjectCodes).size === value.subjectCodes.length
+      && value.subjectCodes.every((code) => Number.isSafeInteger(code) && code >= 0))
+    && (value.className === undefined || value.className === null || nonEmptyString(value.className, 255))
+    && (value.subjects === undefined || isProcessSubjects(value.subjects))
+    && (value.legalPriorities === undefined || isLegalPriorityCodes(value.legalPriorities))
+    && (value.confidentialityLevel === undefined
+      || Number.isInteger(value.confidentialityLevel)
+        && LAW_PROCESS_CONFIDENTIALITY_LEVELS.includes(value.confidentialityLevel));
 }
 
 export function isLawProcess(value) {
@@ -584,7 +784,7 @@ export function isLawProcess(value) {
     && typeof value.cnj === 'string'
     && /^\d{7}-\d{2}\.\d{4}\.\d\.\d{2}\.\d{4}$/.test(value.cnj)
     && isValidCnjNumber(value.cnj)
-    && nonEmptyString(value.defendantName, 255)
+    && (value.defendantName === null || nonEmptyString(value.defendantName, 255))
     && LAW_PROCESS_CONFIDENTIALITY_LEVELS.includes(value.confidentialityLevel)
     && isDateTime(value.createdAt);
 }
@@ -660,6 +860,68 @@ export function isLawTaskListPreferences(value) {
   return ids.size === LAW_TASK_LIST_COLUMNS.length;
 }
 
+/** Widgets of the central page. Their order here is the order of the Display menu. */
+export const LAW_CENTRAL_WIDGET_IDS = ['mine', 'overdue', 'dueToday', 'pendingConfirmation', 'deadlines', 'pendencies', 'expeditions'];
+export const LAW_CENTRAL_COLUMNS = 12;
+export const LAW_CENTRAL_LAYOUT_VERSION = 2;
+
+// Disposição padrão da tela v9: faixa de quatro indicadores, gráfico de prazos à esquerda, pendências e expedições à direita.
+const CENTRAL_DEFAULT_PLACEMENT = {
+  mine: { x: 0, y: 0, w: 3, h: 2 },
+  overdue: { x: 3, y: 0, w: 3, h: 2 },
+  dueToday: { x: 6, y: 0, w: 3, h: 2 },
+  pendingConfirmation: { x: 9, y: 0, w: 3, h: 2 },
+  deadlines: { x: 0, y: 2, w: 8, h: 6 },
+  pendencies: { x: 8, y: 2, w: 4, h: 4 },
+  expeditions: { x: 8, y: 6, w: 4, h: 2 },
+};
+
+const centralPlacementSchema = {
+  type: 'object', additionalProperties: false, required: ['id', 'visible', 'x', 'y', 'w', 'h'],
+  properties: {
+    id: { type: 'string', enum: LAW_CENTRAL_WIDGET_IDS },
+    visible: { type: 'boolean' },
+    x: { type: 'integer', minimum: 0, maximum: LAW_CENTRAL_COLUMNS - 2 },
+    y: { type: 'integer', minimum: 0, maximum: 10000 },
+    w: { type: 'integer', minimum: 2, maximum: LAW_CENTRAL_COLUMNS },
+    h: { type: 'integer', minimum: 2, maximum: 40 },
+  },
+};
+
+export const lawCentralLayoutSchema = {
+  type: 'object', additionalProperties: false, required: ['version', 'widgets'],
+  properties: {
+    version: { type: 'integer', enum: [LAW_CENTRAL_LAYOUT_VERSION] },
+    widgets: {
+      type: 'array', minItems: LAW_CENTRAL_WIDGET_IDS.length, maxItems: LAW_CENTRAL_WIDGET_IDS.length,
+      items: centralPlacementSchema,
+    },
+  },
+};
+
+export const defaultLawCentralLayout = () => ({
+  version: LAW_CENTRAL_LAYOUT_VERSION,
+  widgets: LAW_CENTRAL_WIDGET_IDS.map((id) => ({ id, visible: true, ...CENTRAL_DEFAULT_PLACEMENT[id] })),
+});
+
+/** Every widget exactly once, each inside the grid, and at least one widget visible. */
+export function isLawCentralLayout(value) {
+  if (!value || typeof value !== 'object' || value.version !== LAW_CENTRAL_LAYOUT_VERSION) return false;
+  if (!Array.isArray(value.widgets) || value.widgets.length !== LAW_CENTRAL_WIDGET_IDS.length) return false;
+  const ids = new Set();
+  let anyVisible = false;
+  for (const widget of value.widgets) {
+    if (!widget || typeof widget !== 'object' || !LAW_CENTRAL_WIDGET_IDS.includes(widget.id) || typeof widget.visible !== 'boolean') return false;
+    const { x, y, w, h } = widget;
+    if (![x, y, w, h].every(Number.isInteger)) return false;
+    if (x < 0 || x > LAW_CENTRAL_COLUMNS - 2 || y < 0 || y > 10000) return false;
+    if (w < 2 || w > LAW_CENTRAL_COLUMNS || x + w > LAW_CENTRAL_COLUMNS || h < 2 || h > 40) return false;
+    ids.add(widget.id);
+    anyVisible ||= widget.visible;
+  }
+  return ids.size === LAW_CENTRAL_WIDGET_IDS.length && anyVisible;
+}
+
 export const LAW_ORDERING_WEIGHT_MAX = 10000;
 
 const weightSchema = { type: 'integer', minimum: 0, maximum: LAW_ORDERING_WEIGHT_MAX };
@@ -705,3 +967,121 @@ export const lawAllocationRequestSchema = {
   type: 'object', additionalProperties: false, required: ['mode'],
   properties: { mode: { type: 'string', enum: ['rule', 'lottery', 'self_claim', 'open'] } },
 };
+
+// Central analítica: consultas agregadas por unidade. Nenhuma dimensão identifica pessoa.
+export const LAW_ANALYTICS_DIMENSIONS = ['stage', 'taskType', 'dueWindow'];
+export const LAW_ANALYTICS_WIDGETS = ['indicators', 'breakdown', 'share', 'trend', 'table'];
+export const LAW_ANALYTICS_DEFAULT_LAYOUT = {
+  dimension: 'stage',
+  widgets: [
+    { id: 'indicators', visible: true },
+    { id: 'breakdown', visible: true },
+    { id: 'share', visible: true },
+    { id: 'trend', visible: true },
+    { id: 'table', visible: true },
+  ],
+};
+
+export function isLawAnalyticsLayout(value) {
+  if (!value || typeof value !== 'object' || !LAW_ANALYTICS_DIMENSIONS.includes(value.dimension)) return false;
+  if (!Array.isArray(value.widgets) || value.widgets.length !== LAW_ANALYTICS_WIDGETS.length) return false;
+  const ids = new Set();
+  for (const widget of value.widgets) {
+    if (!widget || !LAW_ANALYTICS_WIDGETS.includes(widget.id) || typeof widget.visible !== 'boolean') return false;
+    ids.add(widget.id);
+  }
+  return ids.size === LAW_ANALYTICS_WIDGETS.length;
+}
+
+const analyticsDate = { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$', maxLength: 10 };
+export const analyticsReportQuerySchema = {
+  type: 'object', additionalProperties: false,
+  properties: {
+    dimension: { type: 'string', enum: LAW_ANALYTICS_DIMENSIONS },
+    createdFrom: analyticsDate,
+    createdTo: analyticsDate,
+  },
+};
+export const analyticsLayoutSchema = {
+  type: 'object', additionalProperties: false, required: ['dimension', 'widgets'],
+  properties: {
+    dimension: { type: 'string', enum: LAW_ANALYTICS_DIMENSIONS },
+    widgets: {
+      type: 'array', maxItems: LAW_ANALYTICS_WIDGETS.length,
+      items: {
+        type: 'object', additionalProperties: false, required: ['id', 'visible'],
+        properties: { id: { type: 'string', enum: LAW_ANALYTICS_WIDGETS }, visible: { type: 'boolean' } },
+      },
+    },
+  },
+};
+
+/** Operações gerenciais de cumprimento de uma expedição (REI-520); não representam documento processual. */
+export const LAW_COMPLIANCE_EVENT_KINDS = Object.freeze(['attempt', 'return', 'partial', 'complied', 'not_complied']);
+export const LAW_RECIPIENT_STATUSES = Object.freeze(['pending', 'attempted', 'returned', 'partial', 'complied', 'not_complied']);
+export const LAW_COMPLIANCE_CLOSURE = 'closure';
+
+export const lawExpeditionRecipientRegistrationSchema = {
+  type: 'object', additionalProperties: false, required: ['name'],
+  properties: { name: { type: 'string', minLength: 1, maxLength: 200 } },
+};
+
+export const lawComplianceEventSchema = {
+  type: 'object', additionalProperties: false, required: ['kind'],
+  properties: {
+    kind: { type: 'string', enum: [...LAW_COMPLIANCE_EVENT_KINDS] },
+    reason: { type: 'string', minLength: 1, maxLength: 500 },
+    observation: { type: 'string', minLength: 1, maxLength: 2000 },
+    occurredAt: { type: 'string', format: 'date-time' },
+  },
+};
+
+export const lawComplianceClosureSchema = {
+  type: 'object', additionalProperties: false,
+  properties: { observation: { type: 'string', minLength: 1, maxLength: 2000 } },
+};
+
+/** Tipos de pessoa do cadastro (REI-512). O cadastro não guarda CPF: a deduplicação segue pendente. */
+export const LAW_PERSON_KINDS = Object.freeze(['defendant', 'witness', 'victim', 'lawyer', 'other']);
+
+export const lawPersonRegistrationSchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['fullName', 'kind'],
+  properties: {
+    fullName: { type: 'string', minLength: 1, maxLength: 255 },
+    kind: { type: 'string', enum: LAW_PERSON_KINDS },
+  },
+};
+
+export const lawPersonSchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['organizationId', 'unitId', 'id', 'fullName', 'kind', 'createdAt', 'updatedAt'],
+  properties: {
+    organizationId: { type: 'string', minLength: 1, maxLength: 64 },
+    unitId: { type: 'string', minLength: 1, maxLength: 64 },
+    id: { type: 'string', minLength: 1, maxLength: 64 },
+    fullName: { type: 'string', minLength: 1, maxLength: 255 },
+    kind: { type: 'string', enum: LAW_PERSON_KINDS },
+    createdAt: { type: 'string', format: 'date-time' },
+    updatedAt: { type: 'string', format: 'date-time' },
+  },
+};
+
+export function isLawPersonRegistration(value) {
+  return isRecord(value)
+    && Object.keys(value).every((key) => ['fullName', 'kind'].includes(key))
+    && nonEmptyString(value.fullName, 255)
+    && LAW_PERSON_KINDS.includes(value.kind);
+}
+
+export function isLawPerson(value) {
+  return isRecord(value)
+    && Object.keys(value).every((key) => lawPersonSchema.required.includes(key))
+    && ['organizationId', 'unitId', 'id'].every((key) => nonEmptyString(value[key], 64))
+    && nonEmptyString(value.fullName, 255)
+    && LAW_PERSON_KINDS.includes(value.kind)
+    && isDateTime(value.createdAt)
+    && isDateTime(value.updatedAt);
+}

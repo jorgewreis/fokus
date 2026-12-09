@@ -1,4 +1,4 @@
-# REI-527: central de avisos
+# REI-527 / REI-645: central de avisos
 
 Os avisos são calculados a partir do estado atual do trabalho, com o filtro de sigilo no servidor:
 assinaturas pendentes de quem assina, prazo vencido e prazo próximo das próprias tarefas, indicação
@@ -18,3 +18,13 @@ A chave leva o que torna o aviso novo outra vez: prazo alterado ou outra pessoa 
 - A lista considera até 500 tarefas por espaço.
 
 Envio externo fica na REI-539. Nada aqui envia intimação ou documento.
+
+## UI do piloto (law-web, REI-645)
+
+A aba Avisos destaca estados **não lido**, **lido** e **vazio**, com disclaimer de que o aviso é
+controle gerencial e **não representa ciência formal**. Marcar como lido só atualiza a leitura do
+usuário; não emite nem armazena documento judicial.
+
+Navegação por teclado na lista: setas, Home e End movem o foco; `R` marca o aviso focado como lido.
+O feedback de sucesso ou falha vai para uma região ao vivo. Cenários de teste usam apenas dados
+sintéticos.

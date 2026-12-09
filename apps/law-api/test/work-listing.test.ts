@@ -1,7 +1,14 @@
 import Fastify, { type FastifyInstance } from 'fastify';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Pool } from 'mysql2/promise';
-import { defaultLawTaskListPreferences, isLawTaskListPreferences, type LawTaskListQuery } from '@fokus/contracts';
+import {
+  defaultLawCentralLayout,
+  defaultLawTaskListPreferences,
+  isLawCentralLayout,
+  isLawTaskListPreferences,
+  type LawCentralLayout,
+  type LawTaskListQuery,
+} from '@fokus/contracts';
 import type { LawSession } from '@fokus/auth';
 import type { AuthorizationService, AuthorizationSnapshot } from '../src/authorization.js';
 import { describeDue, localDayBounds, progressOf, registerWorkListingRoutes, WorkListingService, namedDayBounds } from '../src/work-listing.js';
@@ -43,6 +50,26 @@ describe('task list preferences', () => {
     expect(isLawTaskListPreferences(hide('cnj'))).toBe(false);
     expect(isLawTaskListPreferences({ ...base, columns: base.columns.map(() => base.columns[0]) })).toBe(false);
     expect(isLawTaskListPreferences({ ...base, theme: 'sepia' })).toBe(false);
+  });
+});
+
+describe('central layout', () => {
+  it('starts with every widget visible and accepts placements inside the grid', () => {
+    const base = defaultLawCentralLayout();
+    expect(isLawCentralLayout(base)).toBe(true);
+    const hidden = { ...base, widgets: base.widgets.map((widget, index) => (index === 0 ? { ...widget, visible: false } : widget)) };
+    expect(isLawCentralLayout(hidden)).toBe(true);
+  });
+
+  it('refuses duplicated, missing, out-of-grid or fully hidden widgets', () => {
+    const base = defaultLawCentralLayout();
+    const [first, second, ...rest] = base.widgets;
+    expect(isLawCentralLayout({ ...base, widgets: [first, first, ...rest] })).toBe(false);
+    expect(isLawCentralLayout({ ...base, widgets: [first, second] })).toBe(false);
+    expect(isLawCentralLayout({ ...base, widgets: [{ ...first, x: 11, w: 3 }, second, ...rest] })).toBe(false);
+    expect(isLawCentralLayout({ ...base, widgets: [{ ...first, w: 1 }, second, ...rest] })).toBe(false);
+    expect(isLawCentralLayout({ ...base, widgets: base.widgets.map((widget) => ({ ...widget, visible: false })) })).toBe(false);
+    expect(isLawCentralLayout({ ...base, version: 1 })).toBe(false);
   });
 });
 
@@ -94,6 +121,45 @@ describe('task listing routes', () => {
     await app.close();
     await build(['work.read']);
     expect((await app.inject('/workspaces/space/members')).statusCode).toBe(403);
+  });
+});
+
+describe('central layout routes', () => {
+  let app: FastifyInstance;
+  afterEach(async () => app.close());
+
+  async function build() {
+    const saved: LawCentralLayout[] = [];
+    app = Fastify();
+    app.decorateRequest('lawSession', null);
+    app.addHook('onRequest', async (request) => { request.lawSession = session; });
+    app.decorate('authorizationService', {
+      resolve: async () => ({ role: 'server', moduleEnabled: true, permissions: ['work.read'], policies: {}, substitute: false }),
+    } as unknown as AuthorizationService);
+    const service = new WorkListingService({} as Pool);
+    service.readCentralLayout = async () => defaultLawCentralLayout();
+    service.saveCentralLayout = async (_session, layout) => { saved.push(layout); };
+    registerWorkListingRoutes(app, {} as Pool, service);
+    await app.ready();
+    return saved;
+  }
+
+  it('returns the stored or default layout and saves a valid one', async () => {
+    const saved = await build();
+    const read = await app.inject('/me/view-preferences/central');
+    expect(read.statusCode).toBe(200);
+    expect(read.json()).toEqual(defaultLawCentralLayout());
+    const layout = defaultLawCentralLayout();
+    expect((await app.inject({ method: 'PUT', url: '/me/view-preferences/central', payload: layout })).statusCode).toBe(204);
+    expect(saved).toEqual([layout]);
+  });
+
+  it('rejects a layout the schema does not accept, without saving it', async () => {
+    const saved = await build();
+    const layout = defaultLawCentralLayout();
+    const response = await app.inject({ method: 'PUT', url: '/me/view-preferences/central', payload: { ...layout, widgets: [{ ...layout.widgets[0], id: 'unknown' }] } });
+    expect(response.statusCode).toBe(400);
+    expect(saved).toEqual([]);
   });
 });
 

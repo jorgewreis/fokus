@@ -11,7 +11,8 @@ testes Playwright.
 - Grupos com tarefa vencida e o de avulsas começam abertos. Com busca ou filtro, todos abrem.
 - Seleção e grupos abertos valem para uma consulta; mudar filtro ou página recomeça.
 - Seleção, CNJ e título não podem ser ocultados. A coluna de seleção fica sempre em primeiro.
-  Ordem, visibilidade, densidade e tema são salvos por usuário na unidade.
+  Ordem, visibilidade, densidade e tema são salvos por usuário na unidade. A largura da lista
+  (padrão ou ampla) fica só no navegador e não acompanha filtros.
 - Em lote há "Atribuir responsável" (`work.assign`) e "Mover de etapa" (`work.update`), com uma
   chamada por tarefa para manter a auditoria. As que falham continuam selecionadas e aparecem
   no relatório com o motivo. Enquanto um lote roda, seleção, filtros e paginação ficam

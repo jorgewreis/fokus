@@ -15,5 +15,8 @@ A listagem de tarefas ganhou `sort=due` (grupos e tarefas pelo prazo aberto mais
 
 ## Premissa
 
-A escolha de colunas da visão por expedições fica no navegador (`localStorage`). As preferências
-salvas no servidor continuam sendo as da visão por tarefas.
+A escolha de colunas, densidade e largura da visão por expedições fica no navegador
+(`localStorage`, chave `law.expedition-display`; a chave antiga `law.expedition-columns` ainda
+é lida na migração). Filtros da listagem não são persistidos. As preferências salvas no
+servidor continuam sendo as da visão por tarefas (colunas, densidade e tema); a largura da
+visão por tarefas também é local (`law.task-display`).

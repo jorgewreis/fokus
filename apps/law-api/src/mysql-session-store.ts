@@ -1,6 +1,12 @@
 import { isLawSession, type LawSession, type SessionStore } from '@fokus/auth';
 import type { Pool, RowDataPacket } from 'mysql2/promise';
 
+type SupportRow = RowDataPacket & {
+  issuer: string; subject: string; cpfHash: string; organizationId: string; unitId: string;
+  issuedAt: number | string; authenticatedAt: number | string; mfaVerifiedAt: number | string;
+  mfaMethods: string | readonly string[]; reason: string; ticketId: string | null; expiresAt: number | string;
+};
+
 type SessionRow = RowDataPacket & {
   issuer: string;
   subject: string;
@@ -42,7 +48,7 @@ export class MysqlLawSessionStore implements SessionStore {
       LIMIT 1
     `, [idHash]);
     const row = rows[0];
-    if (!row) return null;
+    if (!row) return this.getSupport(idHash);
 
     let mfaMethods: unknown = row.mfaMethods;
     if (typeof mfaMethods === 'string') {
@@ -65,7 +71,43 @@ export class MysqlLawSessionStore implements SessionStore {
     return isLawSession(session) ? session : null;
   }
 
+  /** Sessão de suporte (ADR-0003): vale só até expirar e só para unidade e organização ativas. */
+  private async getSupport(idHash: string): Promise<LawSession | null> {
+    const [rows] = await this.pool.execute<SupportRow[]>(`
+      SELECT s.issuer, s.subject, s.cpf_hash AS cpfHash, s.organization_id AS organizationId, s.unit_id AS unitId,
+        s.issued_at_ms AS issuedAt, s.authenticated_at_ms AS authenticatedAt, s.mfa_verified_at_ms AS mfaVerifiedAt,
+        s.mfa_methods AS mfaMethods, s.reason, s.ticket_id AS ticketId, s.expires_at_ms AS expiresAt
+      FROM law_support_sessions AS s
+      INNER JOIN law_organizations AS o ON o.organization_id = s.organization_id AND o.status = 'active'
+      INNER JOIN law_units AS u ON u.organization_id = s.organization_id AND u.unit_id = s.unit_id AND u.status = 'active'
+      WHERE s.session_hash = ? AND s.expires_at_ms > ? LIMIT 1
+    `, [idHash, Date.now()]);
+    const row = rows[0];
+    if (!row) return null;
+    let mfaMethods: unknown = row.mfaMethods;
+    if (typeof mfaMethods === 'string') {
+      try { mfaMethods = JSON.parse(mfaMethods); } catch { return null; }
+    }
+    const session: unknown = {
+      issuer: row.issuer, subject: row.subject, cpfHash: row.cpfHash,
+      tenant: { organizationId: row.organizationId, unitId: row.unitId },
+      issuedAt: Number(row.issuedAt), authenticatedAt: Number(row.authenticatedAt), mfaVerifiedAt: Number(row.mfaVerifiedAt),
+      mfaMethods, support: { reason: row.reason, ...(row.ticketId ? { ticket: row.ticketId } : {}), expiresAt: Number(row.expiresAt) },
+    };
+    return isLawSession(session) ? session : null;
+  }
+
   async put(idHash: string, session: LawSession): Promise<void> {
+    if (session.support) {
+      await this.pool.execute(`
+        INSERT INTO law_support_sessions (session_hash, issuer, subject, cpf_hash, organization_id, unit_id, reason,
+          issued_at_ms, authenticated_at_ms, mfa_verified_at_ms, mfa_methods, expires_at_ms, ticket_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `, [idHash, session.issuer, session.subject, session.cpfHash, session.tenant.organizationId, session.tenant.unitId,
+        session.support.reason, session.issuedAt, session.authenticatedAt, session.mfaVerifiedAt,
+        JSON.stringify(session.mfaMethods), session.support.expiresAt, session.support.ticket ?? null]);
+      return;
+    }
     await this.pool.execute(`
       INSERT INTO law_sessions (
         session_hash, issuer, subject, cpf_hash, organization_id, unit_id, issued_at_ms,
@@ -93,10 +135,12 @@ export class MysqlLawSessionStore implements SessionStore {
 
   async delete(idHash: string): Promise<void> {
     await this.pool.execute('DELETE FROM law_sessions WHERE session_hash = ?', [idHash]);
+    await this.pool.execute('DELETE FROM law_support_sessions WHERE session_hash = ?', [idHash]);
   }
 
   async deleteSubject(issuer: string, subject: string): Promise<void> {
     await this.pool.execute('DELETE FROM law_sessions WHERE issuer = ? AND subject = ?', [issuer, subject]);
+    await this.pool.execute('DELETE FROM law_support_sessions WHERE issuer = ? AND subject = ?', [issuer, subject]);
   }
 
   async consumeTokenId(idHash: string, expiresAt: number): Promise<boolean> {

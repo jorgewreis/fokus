@@ -5,6 +5,9 @@ import {
   isLawTaskListPreferences,
   lawExpeditionListQuerySchema,
   LAW_TASK_LIST_DEFAULT_PAGE_SIZE,
+  defaultLawCentralLayout,
+  isLawCentralLayout,
+  lawCentralLayoutSchema,
   lawTaskListPreferencesSchema,
   lawTaskListQuerySchema,
   type ExpeditionPriority,
@@ -13,6 +16,7 @@ import {
   type LawLegalPriorityCode,
   type LawTaskDueStatus,
   type LawTaskList,
+  type LawCentralLayout,
   type LawTaskListPreferences,
   type LawTaskListQuery,
   type LawUnitMember,
@@ -24,11 +28,15 @@ import type { LawSession } from '@fokus/auth';
 import { recordConfidentialAccess } from './access-audit.js';
 import { hasLawPermission, processVisibilitySql, type LawPermission, type LawRole } from './authorization.js';
 import { explainRanking, OrderingWeightsService, orderingSql, type RankingColumns } from './ordering.js';
+import { openTaskDemand } from './allocation-rules.js';
 import { formatCnjNumber } from './processes.js';
 
 const TIME_ZONE = 'America/Bahia';
 const DAY_MS = 24 * 60 * 60 * 1000;
 const TASK_VIEW = 'tasks';
+const CENTRAL_VIEW = 'central';
+type AssignmentCandidatePurpose = 'manual' | 'creation_rule';
+export type AssignmentCandidate = { subject: string; displayName: string | null; role: LawRole; openTasks: number };
 
 export class ListingWorkspaceNotFoundError extends Error {}
 export class InvalidViewPreferencesError extends Error {}
@@ -76,8 +84,11 @@ type TaskRow = RowDataPacket & RankingColumns & {
   workflowId: string; stageId: string; stageCode: string; stageName: string; stageCategory: WorkflowStageCategory;
   assigneeSubject: string | null; assigneeName: string | null; dueAt: Date | null; priority: ExpeditionPriority;
   processId: string; confidentialityLevel: number; updatedAt: Date; spaceId: string; assignmentPending: number;
+  allowSelfClaimWhenAllocated: number; createdAt: Date;
   groupTotal: number | string; groupOverdue: number | string; groupDueToday: number | string;
 };
+// Uma saída da tabela de transições e o intervalo em que vale (REI-662: tabela versionada).
+type TransitionVersion = { code: string; name: string; validFrom: Date; validTo: Date | null };
 type ExpeditionRow = RowDataPacket & {
   id: string; processId: string; cnjDigits: string; title: string | null; origin: string; priority: ExpeditionPriority;
   stageCode: string; stageName: string; stageCategory: WorkflowStageCategory; confidentialityLevel: number; createdAt: Date;
@@ -90,7 +101,7 @@ const expeditionOrder = {
   created: 'createdAt DESC, id',
 } as const;
 type GroupRow = RowDataPacket & {
-  expeditionId: string | null; title: string | null; createdAt: Date | null;
+  expeditionId: string | null; title: string | null; createdAt: Date | null; origin: string | null;
   completed: number | string; countable: number | string;
 };
 type CountRow = RowDataPacket & {
@@ -123,6 +134,34 @@ export class WorkListingService {
       ORDER BY a.display_name IS NULL, a.display_name, a.subject`,
     [session.tenant.organizationId, session.tenant.unitId]);
     return rows.map(({ subject, displayName, role }) => ({ subject, displayName, role }));
+  }
+
+  /** Advisory selector data only; writes must independently authorize and revalidate the chosen person. */
+  async listAssignmentCandidates(session: LawSession, spaceId: string, purpose: AssignmentCandidatePurpose): Promise<AssignmentCandidate[]> {
+    if (purpose !== 'manual' && purpose !== 'creation_rule') throw new TypeError('Invalid assignment candidate purpose.');
+    await this.requireWorkspace(session, spaceId);
+    const demand = openTaskDemand(session);
+    const [rows] = await this.pool.execute<Array<RowDataPacket & Omit<AssignmentCandidate, 'openTasks'> & { issuer: string; openTasks: number | string }>>(`SELECT a.subject, a.issuer,
+      a.display_name AS displayName, r.role_code AS role, COALESCE(demand.open_tasks, 0) AS openTasks
+      FROM law_user_unit_assignments AS a
+      JOIN law_user_unit_roles AS r ON r.issuer = a.issuer AND r.subject = a.subject
+        AND r.organization_id = a.organization_id AND r.unit_id = a.unit_id AND r.status = 'active'
+      LEFT JOIN (${demand.sql}) AS demand ON demand.subject = a.subject
+      WHERE a.organization_id = ? AND a.unit_id = ? AND a.status = 'active'
+        AND (? = 'manual' OR a.issuer = ?)
+        AND NOT EXISTS (
+          SELECT 1 FROM law_user_unit_roles AS other_role
+          JOIN law_user_unit_assignments AS other_assignment ON other_assignment.issuer = other_role.issuer AND other_assignment.subject = other_role.subject
+            AND other_assignment.organization_id = other_role.organization_id AND other_assignment.unit_id = other_role.unit_id
+          WHERE other_role.organization_id = a.organization_id AND other_role.unit_id = a.unit_id AND other_role.subject = a.subject
+            AND other_role.issuer <> a.issuer AND other_role.status = 'active' AND (? = 'manual' OR other_assignment.status = 'active')
+        )
+      ORDER BY a.display_name IS NULL, a.display_name, a.subject`,
+    [...demand.values, session.tenant.organizationId, session.tenant.unitId, purpose, session.issuer, purpose]);
+    // Open tasks are counted for the issuer of the session only; a person from another issuer shows none.
+    return rows.map(({ subject, issuer, displayName, role, openTasks }) => ({
+      subject, displayName, role, openTasks: issuer === session.issuer ? Number(openTasks) : 0,
+    }));
   }
 
   /**
@@ -168,6 +207,7 @@ export class WorkListingService {
         s.state_id AS stageId, s.code AS stageCode, s.name AS stageName, s.category AS stageCategory,
         wi.assignee_subject AS assigneeSubject, a.display_name AS assigneeName, wi.due_at AS dueAt,
         s.is_terminal = FALSE AND wi.assignment_pending AS assignmentPending,
+        wi.allow_self_claim_when_allocated AS allowSelfClaimWhenAllocated,
         COALESCE(parent.priority, wi.priority) AS priority, p.process_id AS processId,
         p.confidentiality_level AS confidentialityLevel, wi.updated_at AS updatedAt,
         wi.created_at AS createdAt, COALESCE(parent.created_at, wi.created_at) AS groupBase,
@@ -205,8 +245,11 @@ export class WorkListingService {
           title: row.title,
           type: { code: row.typeCode, name: row.typeName },
           stage: { code: row.stageCode, name: row.stageName, category: row.stageCategory },
-          nextStages: transitions.get(`${row.workflowId}/${row.stageId}`) ?? [],
+          nextStages: (transitions.get(`${row.workflowId}/${row.stageId}`) ?? [])
+            .filter((route) => route.validFrom <= row.createdAt && (!route.validTo || route.validTo > row.createdAt))
+            .map(({ code, name }) => ({ code, name })),
           assignmentPending: Boolean(row.assignmentPending),
+          allowSelfClaimWhenAllocated: Boolean(row.allowSelfClaimWhenAllocated),
           assignee: row.assigneeSubject ? { subject: row.assigneeSubject, displayName: row.assigneeName } : null,
           dueAt: row.dueAt ? row.dueAt.toISOString() : null,
           ...due,
@@ -223,6 +266,7 @@ export class WorkListingService {
           expeditionId,
           title: summary?.title ?? null,
           createdAt: summary?.createdAt ? summary.createdAt.toISOString() : null,
+          origin: summary?.origin || null,
           total: Number(row.groupTotal),
           overdue: Number(row.groupOverdue ?? 0),
           dueToday: Number(row.groupDueToday ?? 0),
@@ -283,7 +327,7 @@ export class WorkListingService {
           MIN(IF(cs.is_terminal, NULL, c.due_at)) AS nextDueAt
         FROM law_work_items AS c
         JOIN law_work_item_types AS ct ON ct.organization_id = c.organization_id AND ct.unit_id = c.unit_id
-          AND ct.space_id = c.space_id AND ct.item_type_id = c.item_type_id AND ct.code = 'task'
+          AND ct.space_id = c.space_id AND ct.item_type_id = c.item_type_id AND ct.code NOT IN ('expedition', 'determination')
         JOIN law_workflow_states AS cs ON cs.organization_id = c.organization_id AND cs.unit_id = c.unit_id
           AND cs.space_id = c.space_id AND cs.workflow_id = c.workflow_id AND cs.state_id = c.state_id
         WHERE c.organization_id = ? AND c.unit_id = ? AND c.space_id = ? AND c.parent_item_id IS NOT NULL
@@ -351,21 +395,40 @@ export class WorkListingService {
   }
 
   async readPreferences(session: LawSession): Promise<LawTaskListPreferences> {
-    const [rows] = await this.pool.execute<Array<RowDataPacket & { preferences: unknown }>>(`SELECT preferences
-      FROM law_user_view_preferences
-      WHERE issuer = ? AND subject = ? AND organization_id = ? AND unit_id = ? AND view_code = ?`,
-    [session.issuer, session.subject, session.tenant.organizationId, session.tenant.unitId, TASK_VIEW]);
-    const stored = typeof rows[0]?.preferences === 'string' ? JSON.parse(rows[0].preferences) : rows[0]?.preferences;
+    const stored = await this.readStored(session, TASK_VIEW);
     // A stored shape that no longer matches the available columns falls back to the defaults.
     return isLawTaskListPreferences(stored) ? stored : defaultLawTaskListPreferences();
   }
 
   async savePreferences(session: LawSession, preferences: LawTaskListPreferences): Promise<void> {
     if (!isLawTaskListPreferences(preferences)) throw new InvalidViewPreferencesError();
+    await this.writeStored(session, TASK_VIEW, preferences);
+  }
+
+  /** Widgets, positions and visibility of the central page. Only the layout is stored; access is checked by the route. */
+  async readCentralLayout(session: LawSession): Promise<LawCentralLayout> {
+    const stored = await this.readStored(session, CENTRAL_VIEW);
+    return isLawCentralLayout(stored) ? stored : defaultLawCentralLayout();
+  }
+
+  async saveCentralLayout(session: LawSession, layout: LawCentralLayout): Promise<void> {
+    if (!isLawCentralLayout(layout)) throw new InvalidViewPreferencesError();
+    await this.writeStored(session, CENTRAL_VIEW, layout);
+  }
+
+  private async readStored(session: LawSession, view: string): Promise<unknown> {
+    const [rows] = await this.pool.execute<Array<RowDataPacket & { preferences: unknown }>>(`SELECT preferences
+      FROM law_user_view_preferences
+      WHERE issuer = ? AND subject = ? AND organization_id = ? AND unit_id = ? AND view_code = ?`,
+    [session.issuer, session.subject, session.tenant.organizationId, session.tenant.unitId, view]);
+    return typeof rows[0]?.preferences === 'string' ? JSON.parse(rows[0].preferences) : rows[0]?.preferences;
+  }
+
+  private async writeStored(session: LawSession, view: string, value: unknown): Promise<void> {
     await this.pool.execute(`INSERT INTO law_user_view_preferences
       (issuer, subject, organization_id, unit_id, view_code, preferences) VALUES (?, ?, ?, ?, ?, ?)
       ON DUPLICATE KEY UPDATE preferences = VALUES(preferences)`,
-    [session.issuer, session.subject, session.tenant.organizationId, session.tenant.unitId, TASK_VIEW, JSON.stringify(preferences)]);
+    [session.issuer, session.subject, session.tenant.organizationId, session.tenant.unitId, view, JSON.stringify(value)]);
   }
 
   private async requireWorkspace(session: LawSession, spaceId: string): Promise<void> {
@@ -390,7 +453,7 @@ export class WorkListingService {
           AND p.process_id = COALESCE(parent.process_id, wi.process_id)
         LEFT JOIN law_user_unit_assignments AS a ON a.issuer = wi.assignee_issuer AND a.subject = wi.assignee_subject
           AND a.organization_id = wi.organization_id AND a.unit_id = wi.unit_id`,
-      where: `wi.organization_id = ? AND wi.unit_id = ? AND wi.space_id = ? AND t.code = 'task' AND ${visibility.sql}`,
+      where: `wi.organization_id = ? AND wi.unit_id = ? AND wi.space_id = ? AND t.code NOT IN ('expedition', 'determination') AND ${visibility.sql}`,
       values: [session.tenant.organizationId, session.tenant.unitId, spaceId, ...visibility.values],
     };
   }
@@ -435,6 +498,7 @@ export class WorkListingService {
           WHERE d.organization_id = parent.organization_id AND d.unit_id = parent.unit_id
             AND d.space_id = parent.space_id AND d.parent_item_id = parent.work_item_id LIMIT 1)) AS title,
         MAX(parent.created_at) AS createdAt,
+        MAX(parent.origin) AS origin,
         SUM(s.category = 'completed') AS completed,
         SUM(s.category <> 'cancelled') AS countable
       ${visible.from} WHERE ${visible.where} AND (${scopes.join(' OR ')})
@@ -453,11 +517,12 @@ export class WorkListingService {
     return result;
   }
 
-  private async transitions(session: LawSession, spaceId: string, workflowIds: readonly string[]): Promise<Map<string, { code: string; name: string }[]>> {
-    const result = new Map<string, { code: string; name: string }[]>();
+  private async transitions(session: LawSession, spaceId: string, workflowIds: readonly string[]): Promise<Map<string, TransitionVersion[]>> {
+    const result = new Map<string, TransitionVersion[]>();
     if (!workflowIds.length) return result;
-    const [rows] = await this.pool.execute<Array<RowDataPacket & { workflowId: string; fromId: string; code: string; name: string }>>(`SELECT
-      tr.workflow_id AS workflowId, tr.from_state_id AS fromId, target.code, target.name
+    const [rows] = await this.pool.execute<Array<RowDataPacket & { workflowId: string; fromId: string; code: string; name: string; validFrom: Date; validTo: Date | null }>>(`SELECT
+      tr.workflow_id AS workflowId, tr.from_state_id AS fromId, target.code, target.name,
+      tr.valid_from AS validFrom, tr.valid_to AS validTo
       FROM law_workflow_transitions AS tr
       JOIN law_workflow_states AS target ON target.organization_id = tr.organization_id AND target.unit_id = tr.unit_id
         AND target.space_id = tr.space_id AND target.workflow_id = tr.workflow_id AND target.state_id = tr.to_state_id
@@ -469,7 +534,7 @@ export class WorkListingService {
       ORDER BY target.position`, [session.tenant.organizationId, session.tenant.unitId, spaceId, ...workflowIds]);
     for (const row of rows) {
       const key = `${row.workflowId}/${row.fromId}`;
-      result.set(key, [...(result.get(key) ?? []), { code: row.code, name: row.name }]);
+      result.set(key, [...(result.get(key) ?? []), { code: row.code, name: row.name, validFrom: row.validFrom, validTo: row.validTo }]);
     }
     return result;
   }
@@ -528,6 +593,17 @@ export function registerWorkListingRoutes(app: FastifyInstance, pool: Pool, serv
     catch (error) { return notFound(error, reply); }
   });
 
+  app.get<{ Params: { spaceId: string }; Querystring: { purpose: AssignmentCandidatePurpose } }>(
+    '/workspaces/:spaceId/assignment-candidates', {
+      schema: { params: spaceParams, querystring: { type: 'object', additionalProperties: false, required: ['purpose'],
+        properties: { purpose: { type: 'string', enum: ['manual', 'creation_rule'] } } } },
+    }, async (request, reply) => {
+      const access = await authorize(request, reply, 'work.assign');
+      if (!access) return reply;
+      try { return reply.send(await service.listAssignmentCandidates(access.session, request.params.spaceId, request.query.purpose)); }
+      catch (error) { return notFound(error, reply); }
+    });
+
   app.get('/me/view-preferences/tasks', async (request, reply) => {
     const access = await authorize(request, reply, 'work.read');
     if (!access) return reply;
@@ -541,6 +617,25 @@ export function registerWorkListingRoutes(app: FastifyInstance, pool: Pool, serv
     if (!access) return reply;
     try {
       await service.savePreferences(access.session, request.body);
+      return reply.code(204).send();
+    } catch (error) {
+      if (error instanceof InvalidViewPreferencesError) return reply.code(422).send({ error: 'invalid_view_preferences' });
+      throw error;
+    }
+  });
+  app.get('/me/view-preferences/central', async (request, reply) => {
+    const access = await authorize(request, reply, 'work.read');
+    if (!access) return reply;
+    return reply.send(await service.readCentralLayout(access.session));
+  });
+
+  app.put<{ Body: LawCentralLayout }>('/me/view-preferences/central', {
+    schema: { body: lawCentralLayoutSchema },
+  }, async (request, reply) => {
+    const access = await authorize(request, reply, 'work.read');
+    if (!access) return reply;
+    try {
+      await service.saveCentralLayout(access.session, request.body);
       return reply.code(204).send();
     } catch (error) {
       if (error instanceof InvalidViewPreferencesError) return reply.code(422).send({ error: 'invalid_view_preferences' });

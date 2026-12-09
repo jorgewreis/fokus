@@ -1,0 +1,66 @@
+import { expect, test } from '@playwright/test';
+import { authorization, mockApi, signedIn } from './support';
+
+const model = {
+  id: 'model-1', name: 'Minutar o documento', status: 'active', currentVersion: 3,
+  versions: [{
+    number: 3, publishedAt: '2026-12-01T12:00:00.000Z', points: 3, minimumPriority: 'medium', maximumDays: 10, overdueDaysPerLevel: 5,
+    rules: [{ position: 1, criterion: 'role', role: 'lead', conditions: { actClasses: ['Citação'], priorities: ['high'] } }],
+  }],
+};
+const lead = {
+  ...signedIn,
+  'GET /auth/authorization': { status: 200, body: { ...authorization, permissions: [...authorization.permissions, 'work.catalog.manage'] } },
+  'GET /workspaces/space/expedition-templates': { status: 200, body: [] },
+  'GET /workspaces/space/task-models': { status: 200, body: [model] },
+};
+
+test('shows the task model with points, minimum priority, maximum deadline and ordered rules', async ({ page }) => {
+  await mockApi(page, lead);
+  await page.goto('/templates');
+  const form = page.getByRole('form', { name: 'Modelo Minutar o documento' });
+  await expect(form.getByLabel('Pontuação (1 a 5)')).toHaveValue('3');
+  await expect(form.getByLabel('Prioridade mínima')).toHaveValue('medium');
+  await expect(form.getByLabel('Prazo máximo de execução')).toHaveValue('10');
+  await expect(form.getByLabel('Dias vencidos por nível')).toHaveValue('5');
+  await expect(form).toContainText('Classe do ato: Citação');
+});
+
+test('publishes a new version with the edited points and a second rule', async ({ page }) => {
+  const calls = await mockApi(page, {
+    ...lead,
+    'PUT /workspaces/space/task-models/model-1': { status: 200, body: { ...model, currentVersion: 4 } },
+  });
+  await page.goto('/templates');
+  const form = page.getByRole('form', { name: 'Modelo Minutar o documento' });
+  await form.getByLabel('Pontuação (1 a 5)').selectOption('4');
+  await form.getByRole('button', { name: 'Adicionar regra' }).click();
+  await form.getByRole('button', { name: 'Publicar versão 4' }).click();
+  await expect.poll(() => calls.find((call) => call.key === 'PUT /workspaces/space/task-models/model-1')?.body).toMatchObject({
+    points: 4, minimumPriority: 'medium', maximumDays: 10, overdueDaysPerLevel: 5,
+    rules: [{ criterion: 'role', role: 'lead' }, { criterion: 'least_loaded', role: 'server' }],
+  });
+});
+
+test('blocks publishing a model with an invalid deadline', async ({ page }) => {
+  const calls = await mockApi(page, lead);
+  await page.goto('/templates');
+  const form = page.getByRole('form', { name: 'Modelo Minutar o documento' });
+  await form.getByLabel('Prazo máximo de execução').fill('0');
+  await form.getByRole('button', { name: 'Publicar versão 4' }).click();
+  await expect(form.getByRole('alert')).toContainText('prazo máximo');
+  expect(calls.some((call) => call.key.startsWith('PUT'))).toBe(false);
+});
+
+test('shows one registry per tab and no demonstration composition', async ({ page }) => {
+  await mockApi(page, lead);
+  await page.goto('/templates');
+  await expect(page.getByRole('tab', { name: 'Modelos de tarefa' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('form', { name: 'Modelo Minutar o documento' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Modelos de expedição publicados' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Composição sintética' })).toHaveCount(0);
+
+  await page.getByRole('tab', { name: 'Modelos de expedição' }).click();
+  await expect(page.getByRole('heading', { name: 'Modelos de expedição publicados' })).toBeVisible();
+  await expect(page.getByRole('form', { name: 'Modelo Minutar o documento' })).toHaveCount(0);
+});

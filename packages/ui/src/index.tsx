@@ -28,8 +28,9 @@ export function PageHeading({ eyebrow, title, description, actions }: {
 }
 
 export function EmptyState({ title, children, action }: { title: string; children: ReactNode; action?: ReactNode }) {
+  // role=status announces the empty/no-results copy the same way loading notices do.
   return (
-    <section className="empty-state fs-card" aria-label={title}>
+    <section className="empty-state fs-card" role="status" aria-label={title}>
       <div className="empty-state__icon" aria-hidden="true">○</div>
       <h2>{title}</h2>
       <div className="empty-state__description">{children}</div>
@@ -49,7 +50,7 @@ const confidentialityNames = ['Público', 'Reservado', 'Restrito', 'Sigiloso', '
 /** `compact` shows only the padlock, named for screen readers and on hover. */
 export function ConfidentialityBadge({ level, compact }: { level: 0 | 1 | 2 | 3 | 4 | 5; compact?: boolean }) {
   if (compact) {
-    const label = `Processo sigiloso, grau ${level}: ${confidentialityNames[level]}`;
+    const label = 'Processo sigiloso';
     return (
       <span className="confidentiality-lock" role="img" aria-label={label} title={label}>
         <img src="/icons/streamline/Lock-1--Streamline-Ultimate.png" width={12} height={12} alt="" aria-hidden="true" className="confidentiality-lock__icon" />

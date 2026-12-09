@@ -107,6 +107,12 @@ ENV
 
   echo "6/7 Migrações e cache de configuração"
   artisan "migrate --force"
+  # O shell do Fokus Law serve cópias dos assets com o SHA-256 no nome; sem esta geração, o DEV serve a versão antiga.
+  if command -v node >/dev/null 2>&1; then
+    as_site "cd '$APP' && node tools/generate-fokus-law-assets.mjs"
+  else
+    echo "Aviso: Node.js não encontrado; os assets do shell do Fokus Law não foram regenerados."
+  fi
   artisan "config:cache -q"
 
   echo "7/7 Raiz pública do site aponta para o Cloud"
@@ -166,9 +172,42 @@ modulo() {
   echo "Backups: $LAW_SHARED/*.bak-$stamp"
 }
 
+projecao() { # segredo da projeção de lotação entre o Cloud e o law-api (REI-567); nenhum valor é exibido
+  set_kv() {
+    local f="$1" k="$2" v="$3"
+    if grep -q "^$k=" "$f"; then sed -i "s|^$k=.*|$k=$v|" "$f"; else printf '%s=%s\n' "$k" "$v" >> "$f"; fi
+  }
+  local stamp secret; stamp="$(date +%Y%m%d%H%M%S)"
+  secret="$(grep -m1 '^LAW_UNIT_PROJECTION_SECRET=' "$LAW_SHARED/api.env" | cut -d= -f2- || true)"
+  [ -n "$secret" ] || secret="$(openssl rand -hex 32)"
+  cp -p "$LAW_SHARED/api.env" "$LAW_SHARED/api.env.bak-$stamp"
+  cp -p "$APP/.env" "$APP/.env.bak-$stamp"
+  set_kv "$LAW_SHARED/api.env" LAW_UNIT_PROJECTION_SECRET "$secret"
+  # O .env do Cloud pertence à conta do site, por isso a alteração roda com ela.
+  # Os valores passam por variáveis de ambiente, nunca pela linha de comando (visível no ps).
+  P_SECRET="$secret" P_ISSUER="$ISSUER" P_APP="$APP" \
+    su "$SITE_USER" -s /bin/bash -c "$(declare -f set_kv); set_kv \"\$P_APP/.env\" LAW_UNIT_PROJECTION_SECRET \"\$P_SECRET\"; set_kv \"\$P_APP/.env\" LAW_API_URL http://127.0.0.1:3401; set_kv \"\$P_APP/.env\" LAW_OIDC_ISSUER \"\$P_ISSUER\""
+  unset secret
+  as_site "cd '$APP' && php artisan config:cache >/dev/null"
+  su - law-fokus -s /bin/bash -c 'cd ~ && pm2 reload fokus-law-api --update-env >/dev/null && pm2 save >/dev/null && pm2 list'
+  echo "Projeção configurada. Backups: $LAW_SHARED/api.env.bak-$stamp e $APP/.env.bak-$stamp"
+}
+
+vincular() { # vincula o setor da Vara, ainda sem chave do Law, à unidade 1vcrime-ilheus da organização tjba
+  local dbpw unit_id
+  dbpw="$(grep -m1 '^DB_PASSWORD=' "$APP/.env" | cut -d= -f2-)"
+  unit_id="$(MYSQL_PWD="$dbpw" mysql -h127.0.0.1 -u"$DB_USER" "$DB_NAME" -N -e "SELECT id FROM law_units WHERE name LIKE '%Vara%' AND law_unit_id IS NULL LIMIT 1")"
+  unset dbpw
+  if [ -z "$unit_id" ]; then echo "Nenhum setor 'Vara' sem vínculo encontrado." >&2; exit 1; fi
+  echo "Setor encontrado: $unit_id"
+  artisan "fokus:law-units:link '$unit_id' tjba 1vcrime-ilheus"
+}
+
 case "$MODE" in
   instalar) instalar ;;
   conta) conta ;;
   modulo) modulo ;;
-  *) echo "Uso: bash install-cloud-dev.sh [instalar|conta|modulo]" >&2; exit 1 ;;
+  projecao) projecao ;;
+  vincular) vincular ;;
+  *) echo "Uso: bash install-cloud-dev.sh [instalar|conta|modulo|projecao|vincular]" >&2; exit 1 ;;
 esac
