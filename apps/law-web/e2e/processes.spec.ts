@@ -5,7 +5,7 @@ const cnj = '0000001-59.2026.8.05.0001';
 const items = [
   { id: 'p1', cnj, className: 'Ação penal sintética', confidentialityLevel: 0, lastConsultedAt: '2026-12-06T15:00:00.000Z',
     lastConsultedSource: 'datajud', hasNews: true,
-    situation: { text: 'Concluso', movement: 'Conclusão sintética', date: '2026-12-02', origin: 'datajud' }, situationEditable: false, subjects: ['Roubo', 'Associação criminosa'], createdAt: '2026-12-01T12:00:00.000Z' },
+    situation: { text: 'Concluso', movement: 'Conclusão sintética', date: '2026-12-02', origin: 'datajud' }, situationEditable: true, subjects: ['Roubo', 'Associação criminosa'], createdAt: '2026-12-01T12:00:00.000Z' },
   { id: 'p2', cnj: '0000002-44.2026.8.05.0001', className: null, confidentialityLevel: 3, lastConsultedAt: null,
     lastConsultedSource: null, hasNews: false,
     situation: null, situationEditable: true, subjects: [], createdAt: '2026-12-02T12:00:00.000Z' },
@@ -120,7 +120,7 @@ test('opens the detail with consultations and defendants, and only adds a defend
     .toEqual({ fullName: 'Réu Sintético Dois', cpf: '529.982.247-25' });
 });
 
-test('shows the latest DataJud movement as the situation and lets the unit register it only without movement', async ({ page }) => {
+test('shows the latest DataJud movement as the situation and still lets the unit change it afterwards', async ({ page }) => {
   const cnj2 = '0000002-44.2026.8.05.0001';
   const calls = await mockApi(page, {
     ...both,
@@ -129,6 +129,7 @@ test('shows the latest DataJud movement as the situation and lets the unit regis
     [`GET /processes/${cnj}/defendants`]: { status: 200, body: { defendants: [] } },
     [`GET /processes/${cnj2}/consultations`]: { status: 200, body: { available: true, consultations: [] } },
     [`GET /processes/${cnj2}/defendants`]: { status: 200, body: { defendants: [] } },
+    [`PUT /processes/${cnj}/situation`]: { status: 204 },
     [`PUT /processes/${cnj2}/situation`]: { status: 204 },
   });
   await page.goto('/processes');
@@ -141,7 +142,10 @@ test('shows the latest DataJud movement as the situation and lets the unit regis
   await page.getByRole('button', { name: cnj }).click();
   const detail = page.getByRole('dialog', { name: 'Detalhe do processo' });
   await expect(detail.getByRole('region', { name: 'Situação' })).toContainText('Concluso · 02/12/2026 · Conclusão sintética');
-  await expect(detail.getByLabel('Situação da unidade')).toHaveCount(0);
+  await expect(detail.getByLabel('Situação da unidade')).toBeVisible();
+  await detail.getByLabel('Situação da unidade').selectOption('Em andamento');
+  await detail.getByRole('button', { name: 'Salvar situação' }).click();
+  await expect.poll(() => calls.find((call) => call.key === `PUT /processes/${cnj}/situation`)?.body).toEqual({ text: 'Em andamento' });
 
   await page.getByRole('button', { name: cnj2 }).click();
   await detail.getByLabel('Situação da unidade').selectOption('Em andamento');

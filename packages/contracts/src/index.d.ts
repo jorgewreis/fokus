@@ -130,9 +130,9 @@ export interface LawProcessListItem {
   lastConsultedAt: string | null;
   lastConsultedSource: 'datajud' | 'djen' | null;
   hasNews: boolean;
-  /** Estado do processo (Concluso, Em andamento...) derivado do último andamento do DataJud, ou, na ausência dele, a situação cadastrada pela unidade. */
+  /** Estado do processo: situação cadastrada pela unidade, ou, na ausência dela, o derivado do último andamento do DataJud. */
   situation: { text: string; movement: string | null; date: string | null; origin: 'datajud' | 'manual' } | null;
-  /** Verdadeiro enquanto não há movimentação do DataJud: só então a unidade pode cadastrar a situação. */
+  /** Sempre verdadeiro: a unidade pode cadastrar e alterar a situação mesmo após consulta ao DataJud. */
   situationEditable: boolean;
   subjects: string[];
   createdAt: string;

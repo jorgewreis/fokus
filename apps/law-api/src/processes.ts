@@ -304,12 +304,15 @@ export class ProcessListService {
     `, [session.tenant.organizationId, session.tenant.unitId, ...visibility.values, ...(digits ? [`${digits}%`] : [])]);
     return rows.map((row) => {
       const movement = latestMovement(row.datajudEntries);
-      const situation: LawProcessListItem['situation'] = movement
-        ? { text: situationLabel(movement.title), movement: movement.title.slice(0, 255), date: movement.date && /^\d{4}-\d{2}-\d{2}/.test(movement.date) ? movement.date.slice(0, 10) : null, origin: 'datajud' }
-        : row.manualSituation ? { text: row.manualSituation, movement: null, date: null, origin: 'manual' } : null;
+      // Situação da unidade tem prioridade; sem ela, usa o último andamento do DataJud.
+      const situation: LawProcessListItem['situation'] = row.manualSituation
+        ? { text: row.manualSituation, movement: null, date: null, origin: 'manual' }
+        : movement
+          ? { text: situationLabel(movement.title), movement: movement.title.slice(0, 255), date: movement.date && /^\d{4}-\d{2}-\d{2}/.test(movement.date) ? movement.date.slice(0, 10) : null, origin: 'datajud' }
+          : null;
       return {
       situation,
-      situationEditable: movement === null,
+      situationEditable: true,
       subjects: parseSubjects(row.subjectNames),
       id: row.processId,
       cnj: formatCnjNumber(row.cnjDigits),
@@ -323,13 +326,8 @@ export class ProcessListService {
     });
   }
 
-  /** Cadastro manual da situação, só enquanto o DataJud não trouxe movimentação. Texto vazio limpa. */
-  async setManualSituation(session: LawSession, processId: string, text: string): Promise<'ok' | 'has_movement' | 'not_found'> {
-    const [existing] = await this.pool.execute<RowDataPacket[]>(`
-      SELECT c.result_entries AS entries FROM law_court_consultations c
-      WHERE c.organization_id = ? AND c.unit_id = ? AND c.process_id = ? AND c.source = 'datajud' AND c.status = 'done'
-    `, [session.tenant.organizationId, session.tenant.unitId, processId]);
-    if (latestMovement(existing[0]?.entries)) return 'has_movement';
+  /** Cadastro manual da situação da unidade. Texto vazio limpa. Permanece editável mesmo após consulta ao DataJud. */
+  async setManualSituation(session: LawSession, processId: string, text: string): Promise<'ok' | 'not_found'> {
     const [result] = await this.pool.execute<ResultSetHeader>(`
       UPDATE law_processes SET manual_situation = ? WHERE organization_id = ? AND unit_id = ? AND process_id = ?
     `, [text.trim() || null, session.tenant.organizationId, session.tenant.unitId, processId]);
@@ -474,7 +472,6 @@ export function registerProcessRoutes(app: FastifyInstance, pool: Pool, cpfSecre
     const process = await processes.findByCnj(session, authorization.role, request.params.cnj);
     if (!process) return reply.code(404).send({ error: 'process_not_found' });
     const outcome = await lists.setManualSituation(session, process.id, text);
-    if (outcome === 'has_movement') return reply.code(409).send({ error: 'situation_from_datajud' });
     if (outcome === 'not_found') return reply.code(404).send({ error: 'process_not_found' });
     return reply.code(204).send();
   });

@@ -3,12 +3,12 @@
 import Button from '@atlaskit/button/default/button';
 import { LAW_PROCESS_UNIT_SITUATIONS, type LawProcessListItem } from '@fokus/contracts';
 import { useState, type FormEvent } from 'react';
-import { LawApiError, lawSend } from '../../lib/law-api';
+import { lawSend } from '../../lib/law-api';
 import { plainDate, sourceNames } from './labels';
 
 /**
- * Situação do processo: o último andamento do DataJud, com a origem em tag. Só na ausência de movimentação
- * a unidade pode cadastrar a situação à mão.
+ * Situação do processo: a unidade pode cadastrar e alterar à mão a qualquer momento.
+ * Sem situação da unidade, o último andamento do DataJud aparece como referência.
  */
 export function SituationBlock({ item, canCreate, onSaved }: { item: LawProcessListItem; canCreate: boolean; onSaved: () => void }) {
   const saved = item.situation?.origin === 'manual' ? item.situation.text : '';
@@ -22,9 +22,8 @@ export function SituationBlock({ item, canCreate, onSaved }: { item: LawProcessL
     try {
       await lawSend('PUT', `/processes/${encodeURIComponent(item.cnj)}/situation`, { text: text.trim() });
       onSaved();
-    } catch (failure) {
-      setError(failure instanceof LawApiError && failure.status === 409
-        ? 'O DataJud já trouxe movimentação: a situação vem dele.' : 'Não foi possível salvar a situação.');
+    } catch {
+      setError('Não foi possível salvar a situação.');
     }
   };
   return (
@@ -36,8 +35,8 @@ export function SituationBlock({ item, canCreate, onSaved }: { item: LawProcessL
           <span className="panel-source-tag">{sourceNames.datajud}</span></p>
       )}
       {item.situation?.origin === 'manual' && !canCreate && <p>{item.situation.text} <span className="panel-source-tag">Unidade</span></p>}
-      {!item.situation && !(item.situationEditable && canCreate) && <p className="panel-note">Sem movimentação no DataJud até agora.</p>}
-      {item.situationEditable && canCreate && (
+      {!item.situation && !canCreate && <p className="panel-note">Sem movimentação no DataJud até agora.</p>}
+      {canCreate && (
         <form className="processes-form" onSubmit={(event) => void submit(event)} aria-label="Cadastro da situação" style={{ border: 0, padding: 0 }}>
           <label>Situação da unidade
             <select value={text} onChange={(event) => setText(event.target.value)}>
@@ -46,7 +45,7 @@ export function SituationBlock({ item, canCreate, onSaved }: { item: LawProcessL
               {LAW_PROCESS_UNIT_SITUATIONS.map((option) => <option key={option} value={option}>{option}</option>)}
             </select>
           </label>
-          <p className="panel-note">Sem movimentação no DataJud, a unidade registra a situação. Quando houver andamento, ele passa a valer.</p>
+          <p className="panel-note">A unidade define a situação do processo. O andamento do DataJud continua disponível nas consultas externas.</p>
           {error && <p className="panel-note" role="alert">{error}</p>}
           <Button appearance="default" type="submit">Salvar situação</Button>
         </form>

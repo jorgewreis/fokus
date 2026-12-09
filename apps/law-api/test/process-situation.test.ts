@@ -29,26 +29,53 @@ describe('situação do processo (REI-658)', () => {
     expect(situationLabel('Juntada de petição')).toBe('Em andamento');
   });
 
-  it('recusa a situação manual quando o DataJud já trouxe movimentação', async () => {
-    let updated = false;
-    const pool = { execute: async (sql: string) => {
-      if (sql.includes('UPDATE')) { updated = true; return [{ affectedRows: 1 } as ResultSetHeader, []]; }
-      return [[{ entries: [{ date: '2026-12-02', title: 'Conclusão sintética' }] }], []];
+  it('grava a situação manual mesmo quando o DataJud já trouxe movimentação', async () => {
+    const written: unknown[][] = [];
+    const pool = { execute: async (_sql: string, values: unknown[]) => {
+      written.push(values);
+      return [{ affectedRows: 1 } as ResultSetHeader, []];
     } } as unknown as Pool;
-    expect(await new ProcessListService(pool).setManualSituation(session, 'p1', 'Em instrução')).toBe('has_movement');
-    expect(updated).toBe(false);
+    expect(await new ProcessListService(pool).setManualSituation(session, 'p1', 'Em andamento')).toBe('ok');
+    expect(written[0]).toEqual(['Em andamento', 'synthetic-org', 'synthetic-unit', 'p1']);
   });
 
-  it('grava a situação manual na ausência de movimentação e limpa com texto vazio', async () => {
+  it('grava a situação manual e limpa com texto vazio', async () => {
     const written: unknown[][] = [];
-    const pool = { execute: async (sql: string, values: unknown[]) => {
-      if (sql.includes('UPDATE')) { written.push(values); return [{ affectedRows: 1 } as ResultSetHeader, []]; }
-      return [[], []];
+    const pool = { execute: async (_sql: string, values: unknown[]) => {
+      written.push(values);
+      return [{ affectedRows: 1 } as ResultSetHeader, []];
     } } as unknown as Pool;
     const service = new ProcessListService(pool);
     expect(await service.setManualSituation(session, 'p1', '  Em instrução  ')).toBe('ok');
     expect(await service.setManualSituation(session, 'p1', '  ')).toBe('ok');
     expect(written[0]![0]).toBe('Em instrução');
     expect(written[1]![0]).toBeNull();
+  });
+
+  it('na lista, a situação da unidade prevalece sobre o andamento do DataJud e permanece editável', async () => {
+    const rows = [
+      {
+        processId: 'p1', cnjDigits: '00000015920268050001', className: 'Ação Penal', confidentialityLevel: 0,
+        createdAt: '2026-12-01T12:00:00.000Z', manualSituation: 'Em andamento',
+        subjectNames: null, datajudEntries: [{ date: '2026-12-02', title: 'Conclusão sintética' }],
+        lastConsultedAt: '2026-12-06T15:00:00.000Z', lastConsultedSource: 'datajud', hasNews: 0,
+      },
+      {
+        processId: 'p2', cnjDigits: '00000024420268050001', className: null, confidentialityLevel: 0,
+        createdAt: '2026-12-02T12:00:00.000Z', manualSituation: null,
+        subjectNames: null, datajudEntries: [{ date: '2026-12-02', title: 'Conclusão sintética' }],
+        lastConsultedAt: null, lastConsultedSource: null, hasNews: 0,
+      },
+    ];
+    const pool = { execute: async () => [rows, []] } as unknown as Pool;
+    const [withManual, fromDatajud] = await new ProcessListService(pool).list(session, 'administrator', { limit: 50 });
+    expect(withManual).toMatchObject({
+      situation: { text: 'Em andamento', origin: 'manual' },
+      situationEditable: true,
+    });
+    expect(fromDatajud).toMatchObject({
+      situation: { text: 'Concluso', movement: 'Conclusão sintética', origin: 'datajud' },
+      situationEditable: true,
+    });
   });
 });
