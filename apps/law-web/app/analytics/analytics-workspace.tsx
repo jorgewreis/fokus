@@ -15,7 +15,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { lawApiBaseUrl, lawGet, lawSend } from '../../lib/law-api';
 import { useLawSession } from '../session-context';
 import { CardHead, Count, Donut, Pills, Ring, StackedColumns, Trend, percent, stagger, type Scope } from './charts';
-import { StreamIcon } from '../stream-icon';
+import { GlyphText, StreamIcon } from '../stream-icon';
 
 const dimensionNames: Record<LawAnalyticsDimension, string> = {
   stage: 'Etapa',
@@ -369,7 +369,7 @@ function Indicators({ report, history }: { report: LawAnalyticsReport; history: 
       <dl className="analytics__indicators">
         {cards.map((card, index) => (
           <div key={card.label} className="analytics__indicator" style={stagger(index)} tabIndex={0}>
-            <dt>{card.label}{card.trend && <span className={week && week.delta > 0 ? 'analytics__chip analytics__chip--up' : 'analytics__chip analytics__chip--down'}>{card.trend}</span>}</dt>
+            <dt>{card.label}{card.trend && <span className={week && week.delta > 0 ? 'analytics__chip analytics__chip--up' : 'analytics__chip analytics__chip--down'}><GlyphText text={card.trend} /></span>}</dt>
             <div className="analytics__indicator-row">
               <dd className={card.alert && card.value > 0 ? 'analytics__indicator--red' : undefined}>
                 <Count value={card.value} /><small>{card.unit}</small>

@@ -25,6 +25,7 @@ import { confirmDiscardEdits, focusFirstInvalid, listedErrors } from './panel-fo
 import { ProcessBlock, useProcess } from './process-block';
 import { forecastLabel, parseDays } from './schedule';
 import { useNow } from './use-now';
+import { GlyphText, StreamIcon } from '../stream-icon';
 
 /** Somente leitura: prazo, pontuação, prioridade mínima e regra vêm do modelo; a criação não altera nada disso. */
 type Line = { title: string; days: string };
@@ -396,7 +397,7 @@ export function NewExpeditionPanel({ spaceId, canReadProcess, onCreated, onClose
                       <th scope="row">
                         {line.title}
                         <span className="panel-note">{forecast ? `Conclusão prevista a partir da criação: ${forecast}` : 'Sem previsão'}</span>
-                        {days !== null && <span className="panel-note">{deadlineExampleLine(now, days)}</span>}
+                        {days !== null && <span className="panel-note"><GlyphText text={deadlineExampleLine(now, days)} /></span>}
                         {richTask && (
                           <ol className="panel-task-stages" aria-label={`Etapas de ${line.title}`}>
                             {richTask.stages.map((stage) => (
@@ -431,7 +432,7 @@ export function NewExpeditionPanel({ spaceId, canReadProcess, onCreated, onClose
             <dl>
               <dt>Documento</dt><dd>{fields.docType}{fields.docNumber.trim() ? ` · ${fields.docNumber.trim()}` : ''}</dd>
               {fields.recipient.trim() && <><dt>Destinatário</dt><dd>{fields.recipient.trim()}</dd></>}
-              <dt>Setores</dt><dd>{fields.originSector || 'Não informado'} → {fields.fulfillmentSector || 'Não informado'}</dd>
+              <dt>Setores</dt><dd>{fields.originSector || 'Não informado'} <StreamIcon name="Keyboard-Arrow-Right--Streamline-Ultimate.png" /> {fields.fulfillmentSector || 'Não informado'}</dd>
               {isoDate(fields.sendDate) && <><dt>Envio previsto</dt><dd>{fields.sendDate.trim()}</dd></>}
               <dt>Processo</dt><dd>{fields.cnj.trim()}</dd>
               <dt>Origem</dt><dd>{fields.origin.trim()}</dd>

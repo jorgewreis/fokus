@@ -23,7 +23,7 @@ import {
   noticeRowLabel,
   type InboxFeedback,
 } from './notification-inbox-model';
-import { StreamIcon, type StreamIconName } from '../stream-icon';
+import { GlyphText, StreamIcon, type StreamIconName } from '../stream-icon';
 
 const day = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Bahia', dateStyle: 'short' });
 const dayKey = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bahia', year: 'numeric', month: '2-digit', day: '2-digit' });
@@ -249,7 +249,7 @@ export function NotificationList({ spaceId, list, failed, onChanged, onOpenTask 
         </ActionMenu>
       </div>
       <p className="inbox__note panel-note">{NOTICE_NATURE} {NOTICE_DISCLAIMER}</p>
-      <p className="inbox__hint task-muted">Teclado na lista: ↑ ↓ Home End para mover; R marca o aviso focado como lido.</p>
+      <p className="inbox__hint task-muted">Teclado na lista: <GlyphText text="↑ ↓" /> Home End para mover; R marca o aviso focado como lido.</p>
       <div
         className="inbox__live"
         role={feedback?.tone === 'alert' ? 'alert' : 'status'}

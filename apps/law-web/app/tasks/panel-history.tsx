@@ -9,6 +9,7 @@ import {
   type PanelHistoryStage,
   type PanelModelOriginSource,
 } from './panel-history-model';
+import { GlyphText } from '../stream-icon';
 
 export type { PanelHistoryModel, PanelHistoryEvent } from './panel-history-model';
 export { panelHistoryModel } from './panel-history-model';
@@ -118,7 +119,7 @@ export function PanelHistory({ historyPath, stages, members, expeditionPath = nu
         <ol className="panel-change-history__list" aria-label="Eventos de alteração">
           {model.events.map((event) => (
             <li key={event.key} className="panel-change-history__event">
-              <span className="panel-change-history__change">{event.change}</span>
+              <span className="panel-change-history__change"><GlyphText text={event.change} /></span>
               <span className="panel-change-history__meta">
                 <span className="panel-change-history__date">{event.occurredAtLabel}</span>
                 <span className="panel-change-history__actor">{event.responsible}</span>

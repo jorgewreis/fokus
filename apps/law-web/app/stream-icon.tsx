@@ -2,6 +2,8 @@
  * Ícone do conjunto Streamline Ultimate (PNG, traço regular), servido de public/icons/streamline.
  * Decorativo por padrão: quem precisa de nome acessível deve usar o rótulo do próprio controle.
  */
+import { Fragment } from 'react';
+
 export type StreamIconName =
   | 'Arrow-Down-1--Streamline-Ultimate.png'
   | 'Keyboard-Arrow-Right--Streamline-Ultimate.png'
@@ -42,5 +44,27 @@ export function StreamIcon({ name, size = 14, rotate = 0, className }: { name: S
       aria-hidden="true"
       style={rotate ? { transform: `rotate(${rotate}deg)` } : undefined}
     />
+  );
+}
+
+const TEXT_GLYPHS: Record<string, { name: StreamIconName; rotate: number }> = {
+  '→': { name: 'Keyboard-Arrow-Right--Streamline-Ultimate.png', rotate: 0 },
+  '▲': { name: 'Arrow-Down-1--Streamline-Ultimate.png', rotate: 180 },
+  '▼': { name: 'Arrow-Down-1--Streamline-Ultimate.png', rotate: 0 },
+  '↑': { name: 'Arrow-Down-1--Streamline-Ultimate.png', rotate: 180 },
+  '↓': { name: 'Arrow-Down-1--Streamline-Ultimate.png', rotate: 0 },
+};
+
+/** Texto com setas e triângulos: cada símbolo vira o PNG correspondente, o resto segue como texto. */
+export function GlyphText({ text }: { text: string }) {
+  return (
+    <>
+      {text.split(/(→|▲|▼|↑|↓)/).map((part, index) => {
+        const glyph = TEXT_GLYPHS[part];
+        return glyph
+          ? <StreamIcon key={index} name={glyph.name} rotate={glyph.rotate} />
+          : <Fragment key={index}>{part}</Fragment>;
+      })}
+    </>
   );
 }
