@@ -18,6 +18,7 @@ test('distinguishes a suggestion from a confirmed allocation and allows cancelli
   await page.goto('/distribution-preview');
 
   await expect(page.getByRole('heading', { name: 'Distribuição de tarefas' })).toBeVisible();
+  await expect(page.getByText(/Modo ponderado operacional indisponível/i)).toBeVisible();
   await expect(page.getByText(/Esta tarefa: 3,78 pontos/)).toBeVisible();
   await page.getByLabel('Pontuação da tarefa').fill('5');
   await expect(page.getByText(/Esta tarefa: 4,11 pontos/)).toBeVisible();
@@ -128,9 +129,11 @@ test('uses the task score defined in synthetic creation inside the preview formu
   await panel.getByLabel('Pontuação da tarefa').fill('4');
   await panel.getByRole('button', { name: 'Criar', exact: true }).click();
   await panel.getByRole('button', { name: 'Confirmar criação' }).click();
-  await expect.poll(() => page.evaluate(() => sessionStorage.getItem('fokus.law.syntheticTaskPoints'))).toBe('4');
+  await expect.poll(() =>
+    page.evaluate(() => sessionStorage.getItem('fokus.law.syntheticTaskPoints'))).toBe('4');
 
   await page.goto('/distribution-preview');
+  await expect(page.getByText(/Modo ponderado operacional indisponível/i)).toBeVisible();
   await expect(page.getByLabel('Pontuação da tarefa')).toHaveValue('4');
   await expect(page.getByText(/Esta tarefa: 4,0 pontos/)).toBeVisible();
 });

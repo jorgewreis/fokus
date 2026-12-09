@@ -60,9 +60,9 @@ export function RulesWorkspace() {
         <p>
           Indicam quem recebe uma tarefa criada sem responsável. A chefia confirma cada indicação.
           {' '}
-          <Link href="/distribution-preview">Prévia da distribuição ponderada</Link>
+          <Link href="/distribution-preview">Protótipo da distribuição ponderada</Link>
           {' '}
-          (dados fictícios).
+          (modo operacional indisponível; dados fictícios).
         </p>
       </header>
       {allowed ? <Rules /> : (

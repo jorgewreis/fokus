@@ -71,6 +71,11 @@ export interface LawStandaloneTaskRegistration {
    * Persistido no servidor; omitido ou false = só vaga.
    */
   allowSelfClaimWhenAllocated?: boolean;
+  /**
+   * Pontuação própria da tarefa (1–5) para produção ponderada (REI-672).
+   * Persistida em `law_work_item_production_values`; omitida = 1.
+   */
+  taskPoints?: number;
   /** Exactly one of dueAt and dueInDays. Days are calendar days counted from the creation. */
   dueAt?: string;
   dueInDays?: number;

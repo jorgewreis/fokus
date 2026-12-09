@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { reviseProductionComplexity, reviseProductionTaskPoints, snapshotProductionScore, type ProductionScoreInput } from '../src/production-score.js';
+import {
+  normalizeRegisteredTaskPoints,
+  reviseProductionComplexity,
+  reviseProductionTaskPoints,
+  snapshotProductionScore,
+  type ProductionScoreInput,
+} from '../src/production-score.js';
 
 function input(overrides: Partial<ProductionScoreInput> = {}): ProductionScoreInput {
   return {
@@ -8,6 +14,18 @@ function input(overrides: Partial<ProductionScoreInput> = {}): ProductionScoreIn
     taskPriorityWeightTenths: 6, processPriorityCount: 2, ...overrides,
   };
 }
+
+describe('normalizeRegisteredTaskPoints (REI-672)', () => {
+  it('defaults omitted or null to 1 and accepts 1–5', () => {
+    expect(normalizeRegisteredTaskPoints(undefined)).toBe(1);
+    expect(normalizeRegisteredTaskPoints(null)).toBe(1);
+    expect(normalizeRegisteredTaskPoints(3)).toBe(3);
+  });
+
+  it.each([0, 6, 1.5, NaN])('rejects %s', (value) => {
+    expect(() => normalizeRegisteredTaskPoints(value)).toThrow(RangeError);
+  });
+});
 
 describe('production score snapshots', () => {
   it('adds task points, configured complexity and priority, and one point per process priority exactly in tenths', () => {

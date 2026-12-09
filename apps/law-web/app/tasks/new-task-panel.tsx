@@ -207,20 +207,21 @@ export function NewTaskPanel({ spaceId, catalog, members, canReadProcess, onCrea
       const value = customPayload(field, fields.customValues[field.id]);
       return value === undefined ? [] : [{ fieldId: field.id, value }];
     });
+    const taskPoints = parseTaskPoints(fields.taskPoints)!;
     const body: LawStandaloneTaskRegistration = {
       processCnj: fields.cnj.trim(),
       title: fields.title.trim(),
       taskTypeId: fields.taskTypeId,
       stage: fields.stage,
       dueInDays: parseDays(fields.days)!,
+      taskPoints,
       ...(customFieldValues.length ? { customFieldValues } : {}),
       ...allocationPayload(fields.allocation),
     };
-    const taskPoints = parseTaskPoints(fields.taskPoints)!;
     setSaving(true);
     try {
       await lawSend('POST', `/workspaces/${encodeURIComponent(spaceId)}/standalone-tasks`, body);
-      // Pontuação ainda não segue para a API; fica só na ponte sintética da prévia.
+      // Ponte local só para a prévia sintética; a fonte de verdade é a API (REI-672).
       writeSyntheticTaskPoints(taskPoints);
       onCreated();
       if (!another) { onClose(); return; }
@@ -325,7 +326,7 @@ export function NewTaskPanel({ spaceId, catalog, members, canReadProcess, onCrea
         </label>
         {message('taskPoints')}
         <p className="panel-note" id="new-task-taskPoints-help">
-          Valor inteiro de 1 a 5, usado na prévia de distribuição. Ainda não é enviado à API.
+          Valor inteiro de 1 a 5, gravado no servidor. A distribuição ponderada operacional ainda não está ativa.
         </p>
 
         <AllocationFields name="new-task-allocation" legend="Alocação" value={fields.allocation} members={members}

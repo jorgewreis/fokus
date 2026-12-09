@@ -768,6 +768,22 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     );
     expect(Boolean(listed[0]!.flag)).toBe(true);
 
+    // REI-672: pontuação da tarefa persiste em law_work_item_production_values.
+    const scored = await expeditions.createStandaloneTask(lead, 'lead', spaceId, {
+      processCnj: openCnj, title: 'Com pontuação', dueAt: '2099-01-10T12:00:00.000Z',
+      allocation: 'self_claim', taskPoints: 4,
+    });
+    expect(scored.taskPoints).toBe(4);
+    const [points] = await pool.execute<RowDataPacket[]>(
+      `SELECT task_points AS taskPoints FROM law_work_item_production_values WHERE work_item_id = ?`,
+      [scored.id],
+    );
+    expect(Number(points[0]!.taskPoints)).toBe(4);
+    const defaulted = await expeditions.createStandaloneTask(lead, 'lead', spaceId, {
+      processCnj: openCnj, title: 'Pontuação padrão', dueAt: '2099-01-10T12:00:00.000Z', allocation: 'self_claim',
+    });
+    expect(defaulted.taskPoints).toBe(1);
+
     const executed = await create('Para executar', openCnj, 'self_claim');
     await expeditions.transitionTask(server, 'server', spaceId, executed.id, 'in_progress', true);
     expect(await stored(executed.id)).toMatchObject({ subject: 'server-synthetic', origin: 'self_claim', pending: 0 });

@@ -58,7 +58,7 @@ test('shows the case data, forecasts the conclusion and creates another task of 
   await expect(panel.getByLabel('Título')).toHaveValue('');
   expect(calls.find((call) => call.key === 'POST /workspaces/space/standalone-tasks')?.body).toEqual({
     processCnj: cnj, title: 'Expedir ofício sintético', taskTypeId: 'type-task', stage: 'open', dueInDays: 10,
-    allowSelfClaimWhenAllocated: true,
+    taskPoints: 2, allowSelfClaimWhenAllocated: true,
   });
   await expect.poll(() => page.evaluate(() => sessionStorage.getItem('fokus.law.syntheticTaskPoints'))).toBe('2');
 
@@ -101,7 +101,7 @@ test('offers directed manual allocation to the lead and keeps the self-claim pol
   await expect(panel).toHaveCount(0);
   expect(calls.find((call) => call.key === 'POST /workspaces/space/standalone-tasks')?.body).toEqual({
     processCnj: cnj, title: 'Ofício direcionado', taskTypeId: 'type-task', stage: 'open', dueInDays: 5,
-    assigneeSubject: 'server-synthetic',
+    taskPoints: 3, assigneeSubject: 'server-synthetic',
   });
 });
 
@@ -155,7 +155,7 @@ test('persists the self-claim flag on the server and blocks Assumir unless the l
     && (call.body as { title?: string }).title === 'Bloqueada para autoalocação')?.body)
     .toEqual({
       processCnj: cnj, title: 'Bloqueada para autoalocação', taskTypeId: 'type-task', stage: 'open', dueInDays: 3,
-      assigneeSubject: 'server-synthetic',
+      taskPoints: 1, assigneeSubject: 'server-synthetic',
     });
 
   await page.getByRole('checkbox', { name: 'Selecionar Bloqueada para autoalocação' }).check({ force: true });
@@ -178,7 +178,7 @@ test('persists the self-claim flag on the server and blocks Assumir unless the l
     && (call.body as { title?: string }).title === 'Permitida para autoalocação')?.body)
     .toEqual({
       processCnj: cnj, title: 'Permitida para autoalocação', taskTypeId: 'type-task', stage: 'open', dueInDays: 3,
-      assigneeSubject: 'server-synthetic', allowSelfClaimWhenAllocated: true,
+      taskPoints: 1, assigneeSubject: 'server-synthetic', allowSelfClaimWhenAllocated: true,
     });
 
   await page.getByRole('checkbox', { name: 'Selecionar Permitida para autoalocação' }).check({ force: true });

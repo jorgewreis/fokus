@@ -9,3 +9,15 @@ Antes de ativar a regra, implementar e validar autorização e sigilo em todos o
 Leitores antigos não reconhecem reversões na tabela nova. Drenar escritores e leitores antigos antes da ativação e verificar que todos os caminhos de etapa mantêm a cabeça na mesma transação. Preparar e testar procedimento de retorno que entenda as reversões novas; não retornar a uma versão que as ignore. Manter a política inativa até que esses requisitos e os controles de implantação tenham sido verificados.
 
 A produção será contada a partir da implantação da regra, com a data inicial informada na interface; não atribuir pontuações estimadas a tarefas anteriores. Esta página registra pré-condições, não aprovação de produção nem autorização para ativar a funcionalidade.
+
+## Estado REI-672 (parcial)
+
+| Fase | Conteúdo | Estado |
+| --- | --- | --- |
+| 0 | UI deixa explícito que o modo ponderado operacional está indisponível; `/distribution-preview` permanece protótipo com amostra fictícia | Feito |
+| 1 | Persistência de `taskPoints` (1–5) em `law_work_item_production_values` no cadastro avulso (`POST …/standalone-tasks`) | Feito |
+| 2 | Prévia com membros reais + política ativa + `selectByProduction` (sem write de assignee) | Pendente — exige política ativável e agregações |
+| 3 | Modo de alocação operacional por produção nas rotas + auditoria | Pendente — bloqueado pelas pré-condições acima |
+| 4 | Ligar `transitionTaskWithProduction` ao fluxo real de etapas; activate policy; sem backfill | Pendente |
+
+Não ativar `law_production_policy_activation` nem apresentar a prévia como membros da unidade até as fases 2–4 e os controles deste documento.

@@ -7,6 +7,7 @@ export const MAX_WEIGHT_TENTHS = 10;
 export const MAX_TASK_POINTS = 5;
 export const PROCESS_PRIORITY_TENTHS = 10;
 
+/** Só para a prévia sintética local; a pontuação real persiste na API (REI-672). */
 const STORAGE_KEY = 'fokus.law.syntheticTaskPoints';
 
 /** pp = 10 × prioridades processuais do processo desta tarefa. */
