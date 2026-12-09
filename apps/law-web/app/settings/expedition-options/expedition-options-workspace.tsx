@@ -40,10 +40,20 @@ export function ExpeditionOptionsWorkspace() {
 
 function OptionsBoard() {
   const catalog = useExpeditionOptionCatalog();
+  const [tab, setTab] = useState<ExpeditionOptionKind>('origin');
   return (
-    <div className="expedition-options__grid">
-      <OptionList kind="origin" title={titles.origin} items={catalog.origins} />
-      <OptionList kind="determination" title={titles.determination} items={catalog.determinations} />
+    <div className="expedition-options">
+      <div className="expedition-options__tabs" role="tablist" aria-label="Tipo de opção">
+        <button type="button" role="tab" id="tab-origin" aria-selected={tab === 'origin'} aria-controls="panel-origin"
+          onClick={() => setTab('origin')}>Atos de origem</button>
+        <button type="button" role="tab" id="tab-determination" aria-selected={tab === 'determination'} aria-controls="panel-determination"
+          onClick={() => setTab('determination')}>Determinações</button>
+      </div>
+      <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
+        {tab === 'origin'
+          ? <OptionList kind="origin" title={titles.origin} items={catalog.origins} />
+          : <OptionList kind="determination" title={titles.determination} items={catalog.determinations} />}
+      </div>
     </div>
   );
 }
@@ -97,8 +107,7 @@ function OptionList({ kind, title, items }: OptionListProps) {
   }
 
   return (
-    <section className="expedition-options__panel" aria-label={title} aria-labelledby={`expedition-options-${kind}-title`}>
-      <h2 id={`expedition-options-${kind}-title`}>{title}</h2>
+    <section className="expedition-options__panel" aria-label={title}>
       <ol className="expedition-options__list" aria-label={`Opções de ${title.toLowerCase()}`}>
         {items.map((item) => (
           <li key={item}>
@@ -117,10 +126,13 @@ function OptionList({ kind, title, items }: OptionListProps) {
             ) : (
               <>
                 <span>{item}</span>
-                <div className="expedition-options__actions">
-                  <Button onClick={() => beginEdit(item)}>Alterar</Button>
-                  <Button appearance="subtle" onClick={() => remove(item)}>Excluir</Button>
-                </div>
+                <details className="expedition-options__menu">
+                  <summary aria-label={`Ações de ${item}`}>⋯</summary>
+                  <div className="expedition-options__actions">
+                    <Button onClick={() => beginEdit(item)}>Alterar</Button>
+                    <Button appearance="subtle" onClick={() => remove(item)}>Excluir</Button>
+                  </div>
+                </details>
               </>
             )}
           </li>

@@ -21,20 +21,25 @@ test('configures origin and determination options and uses them in expedition cr
   for (const label of ['Despacho', 'Decisão', 'Audiência', 'Petição', 'Ofício', 'Interno da unidade']) {
     await expect(origins).toContainText(label);
   }
+  await page.getByRole('tab', { name: 'Determinações' }).click();
   for (const label of ['Intimar', 'Citar', 'Juntar documento', 'Expedir', 'Cumprir', 'Arquivar']) {
     await expect(determinations).toContainText(label);
   }
+  await page.getByRole('tab', { name: 'Atos de origem' }).click();
 
   await page.getByLabel('Nova origem').fill('Mandado sintético');
   await page.getByRole('region', { name: 'Origem' }).getByRole('button', { name: 'Incluir' }).click();
   await expect(origins).toContainText('Mandado sintético');
 
+  await page.getByLabel('Ações de Mandado sintético').click();
   await origins.getByRole('listitem').filter({ hasText: 'Mandado sintético' }).getByRole('button', { name: 'Alterar' }).click();
   await page.getByLabel('Novo texto de Mandado sintético').fill('Mandado da unidade');
   await page.getByRole('button', { name: 'Salvar' }).click();
   await expect(origins).toContainText('Mandado da unidade');
   await expect(origins.getByText('Mandado sintético')).toHaveCount(0);
 
+  await page.getByRole('tab', { name: 'Determinações' }).click();
+  await page.getByLabel('Ações de Arquivar').click();
   await determinations.getByRole('listitem').filter({ hasText: 'Arquivar' }).getByRole('button', { name: 'Excluir' }).click();
   await expect(determinations.getByText('Arquivar')).toHaveCount(0);
 
