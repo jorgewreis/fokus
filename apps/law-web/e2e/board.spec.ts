@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { list, mockApi, row, signedIn } from './support';
+import { authorization, list, mockApi, row, signedIn } from './support';
 
 const waiting = row({ id: 'waiting', title: 'Preparar mandado', nextStages: [{ code: 'done', name: 'Encerrada' }] });
 const finished = row({ id: 'finished', title: 'Certidão pronta', dueStatus: 'closed', stage: { code: 'done', name: 'Encerrada', category: 'completed' }, nextStages: [] });
@@ -19,20 +19,34 @@ test('shows the tasks by stage with the same filters and asks for more of them',
   await openBoard(page);
   await expect(column(page, /^Aberta: 1 tarefa/).getByRole('button', { name: 'Preparar mandado', exact: true })).toBeVisible();
   await expect(column(page, /^Encerrada: 1 tarefa/).getByRole('button', { name: 'Certidão pronta', exact: true })).toBeVisible();
+  await expect(column(page, /^Aberta: 1 tarefa/).locator('.task-board__column-count')).toHaveText('1');
+  await expect(column(page, /^Encerrada: 1 tarefa/).locator('.task-board__column-count')).toHaveText('1');
   await page.getByRole('button', { name: 'Filtros', exact: true }).click();
   await page.getByRole('button', { name: 'Minhas' }).click();
   await expect.poll(() => calls.some((call) => call.query.includes('mine=true') && call.query.includes('pageSize=100'))).toBe(true);
 });
 
-test('moves a task by keyboard and reports a move the server refuses', async ({ page }) => {
+test('moves a task by keyboard, announces the transition and recovers a refused move', async ({ page }) => {
+  let refuse = true;
   const calls = await mockApi(page, {
-    ...replies, 'PATCH /workspaces/space/work-items/waiting/stage': { status: 409, body: { error: 'invalid_stage_transition' } },
+    ...replies,
+    'PATCH /workspaces/space/work-items/waiting/stage': () => (
+      refuse
+        ? { status: 409, body: { error: 'invalid_stage_transition' } }
+        : { status: 204 }
+    ),
   });
   await openBoard(page);
   await page.getByLabel('Ações de Preparar mandado').click();
   await page.getByRole('button', { name: /^Mover para Encerrada$/ }).click();
-  await expect(page.getByText('“Preparar mandado” não foi movida: a etapa não permite essa mudança.')).toBeVisible();
+  const alert = page.getByRole('alert');
+  await expect(alert.getByText('“Preparar mandado” não foi movida: a etapa não permite essa mudança.')).toBeVisible();
   expect(calls.find((call) => call.key === 'PATCH /workspaces/space/work-items/waiting/stage')?.body).toEqual({ stage: 'done' });
+
+  refuse = false;
+  await alert.getByRole('button', { name: 'Tentar novamente' }).click();
+  await expect(page.getByRole('status').getByText('“Preparar mandado” movida para Encerrada.')).toBeVisible();
+  expect(calls.filter((call) => call.key === 'PATCH /workspaces/space/work-items/waiting/stage')).toHaveLength(2);
 });
 
 test('moves a task by dragging and opens the same panel of the list', async ({ page }) => {
@@ -43,11 +57,39 @@ test('moves a task by dragging and opens the same panel of the list', async ({ p
   });
   await openBoard(page);
   await page.locator('.task-card', { hasText: 'Preparar mandado' }).dragTo(column(page, /^Encerrada/));
-  await expect(page.getByText('“Preparar mandado” movida para Encerrada.')).toBeVisible();
+  await expect(page.getByRole('status').getByText('“Preparar mandado” movida para Encerrada.')).toBeVisible();
   expect(calls.filter((call) => call.key === 'PATCH /workspaces/space/work-items/waiting/stage')).toHaveLength(1);
 
   await page.getByRole('button', { name: 'Preparar mandado', exact: true }).click();
   await expect(page.getByRole('dialog').getByRole('heading', { name: 'Detalhes da tarefa' })).toBeVisible();
+});
+
+test('represents missing move permission without offering drag or keyboard moves', async ({ page }) => {
+  await mockApi(page, {
+    ...replies,
+    'GET /auth/authorization': {
+      status: 200,
+      body: { ...authorization, permissions: ['work.read'] },
+    },
+  });
+  await openBoard(page);
+  await expect(page.getByRole('status').getByText(/apresentação sintética/)).toBeVisible();
+  await expect(page.getByLabel('Ações de Preparar mandado')).toHaveCount(0);
+  await expect(page.locator('.task-card--movable')).toHaveCount(0);
+});
+
+test('announces a recoverable permission_denied from the server', async ({ page }) => {
+  const calls = await mockApi(page, {
+    ...replies,
+    'PATCH /workspaces/space/work-items/waiting/stage': { status: 403, body: { error: 'permission_denied' } },
+  });
+  await openBoard(page);
+  await page.getByLabel('Ações de Preparar mandado').click();
+  await page.getByRole('button', { name: /^Mover para Encerrada$/ }).click();
+  const alert = page.getByRole('alert');
+  await expect(alert.getByText('“Preparar mandado” não foi movida: seu perfil não permite essa mudança.')).toBeVisible();
+  await expect(alert.getByRole('button', { name: 'Tentar novamente' })).toBeVisible();
+  expect(calls.find((call) => call.key === 'PATCH /workspaces/space/work-items/waiting/stage')?.body).toEqual({ stage: 'done' });
 });
 
 test('keeps the cards in sight when the stage catalog cannot be read', async ({ page }) => {
