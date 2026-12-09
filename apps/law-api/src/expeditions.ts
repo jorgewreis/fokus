@@ -89,7 +89,10 @@ function standaloneDueAt(input: LawStandaloneTaskRegistration): Date | null {
 
 
 export class ExpeditionWorkspaceNotFoundError extends Error {}
-export class ExpeditionCatalogConflictError extends Error {}
+export class ExpeditionCatalogConflictError extends Error {
+  /** `repairable`: falta peça do catálogo inicial que initializeCatalog recria; fluxo divergente não se conserta sozinho. */
+  constructor(readonly reason = 'unspecified', readonly repairable = false) { super(reason); }
+}
 export class ExpeditionAssigneeRequiredError extends TypeError {}
 export class ExpeditionCustomFieldError extends TypeError {}
 export class ExpeditionProcessNotFoundError extends Error {}
@@ -229,6 +232,19 @@ export class ExpeditionService {
   async create(session: LawSession, role: LawRole, spaceId: string, input: LawExpeditionRegistration,
     source?: ExpeditionTemplateSource, document?: LawExpeditionDocument, modelTerms: readonly (ModelTaskTerms | undefined)[] = [],
     lotteryFallback = false): Promise<LawExpedition> {
+    try {
+      return await this.createOnce(session, role, spaceId, input, source, document, modelTerms, lotteryFallback);
+    } catch (error) {
+      // Tipo, estado ou regra do catálogo inicial que sumiu da unidade é recriado (a operação é idempotente) e a criação tenta de novo uma vez.
+      if (!(error instanceof ExpeditionCatalogConflictError) || !error.repairable) throw error;
+      await this.initializeCatalog(session, spaceId);
+      return await this.createOnce(session, role, spaceId, input, source, document, modelTerms, lotteryFallback);
+    }
+  }
+
+  private async createOnce(session: LawSession, role: LawRole, spaceId: string, input: LawExpeditionRegistration,
+    source?: ExpeditionTemplateSource, document?: LawExpeditionDocument, modelTerms: readonly (ModelTaskTerms | undefined)[] = [],
+    lotteryFallback = false): Promise<LawExpedition> {
     if (document) validateDocument(document);
     if (!isValidCnjNumber(input.processCnj) || input.origin.trim() !== input.origin || !input.origin.trim()
       || input.origin.length > 120 || input.determinationTitle.trim() !== input.determinationTitle
@@ -256,13 +272,17 @@ export class ExpeditionService {
         WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND status = 'active' AND code IN ('expedition', 'determination', 'task')`, [...scope]);
       const typesByCode = new Map(types.map((type) => [type.code, type]));
       const expeditionType = typesByCode.get('expedition'); const determinationType = typesByCode.get('determination'); const taskType = typesByCode.get('task');
-      if (!expeditionType || !determinationType || !taskType || types.some((type) => type.workflowId !== expeditionType.workflowId)) throw new ExpeditionCatalogConflictError();
+      if (!expeditionType || !determinationType || !taskType) {
+        const missing = ['expedition', 'determination', 'task'].filter((code) => !typesByCode.has(code)).join(',');
+        throw new ExpeditionCatalogConflictError(`item_types_missing:${missing}`, true);
+      }
+      if (types.some((type) => type.workflowId !== expeditionType.workflowId)) throw new ExpeditionCatalogConflictError('item_types_workflow_divergent');
       const [stages] = await connection.execute<StageRow[]>(`SELECT state_id AS id, code, name, is_terminal AS terminal
         FROM law_workflow_states WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND workflow_id = ?`,
       [...scope, expeditionType.workflowId]);
       const stageByCode = new Map(stages.map((stage) => [stage.code, stage]));
       const pending = stageByCode.get('pending');
-      if (!pending) throw new ExpeditionCatalogConflictError();
+      if (!pending) throw new ExpeditionCatalogConflictError('pending_state_missing', true);
       const [rules] = await connection.execute<Array<RowDataPacket & { id: string; parentTypeId: string; childTypeId: string;
         minChildren: number; maxChildren: number | null }>>(`SELECT hierarchy_rule_id AS id,
         parent_item_type_id AS parentTypeId, child_item_type_id AS childTypeId, min_children AS minChildren,
@@ -270,7 +290,9 @@ export class ExpeditionService {
         WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND parent_item_type_id = ?`, [...scope, expeditionType.id]);
       const ruleFor = (childTypeId: string) => rules.find((rule) => rule.childTypeId === childTypeId)?.id;
       const determinationRule = ruleFor(determinationType.id); const taskRule = ruleFor(taskType.id);
-      if (!determinationRule || !taskRule) throw new ExpeditionCatalogConflictError();
+      if (!determinationRule || !taskRule) {
+        throw new ExpeditionCatalogConflictError(`hierarchy_rule_missing:${[determinationRule ? '' : 'determination', taskRule ? '' : 'task'].filter(Boolean).join(',')}`, true);
+      }
       // A quantidade de tarefas da expedição nova tem de respeitar os limites editáveis da regra (REI-541).
       const taskLimits = rules.find((rule) => rule.id === taskRule);
       if (taskLimits && (input.tasks.length < Number(taskLimits.minChildren)
@@ -1577,6 +1599,7 @@ export function registerExpeditionRoutes(app: FastifyInstance, pool: Pool): void
       if (error instanceof ExpeditionTemplateNotFoundError) return reply.header('Cache-Control', 'no-store').code(404).send({ error: 'expedition_template_not_found' });
       if (error instanceof ExpeditionProcessNotFoundError) return reply.header('Cache-Control', 'no-store').code(404).send({ error: 'process_not_found' });
       if (error instanceof ExpeditionAssigneeNotFoundError) return reply.header('Cache-Control', 'no-store').code(422).send({ error: 'invalid_assignee' });
+      if (error instanceof ExpeditionCatalogConflictError) return reply.header('Cache-Control', 'no-store').code(409).send({ error: 'expedition_catalog_conflict', reason: error.reason });
       if (error instanceof ExpeditionRuleLimitError) return reply.header('Cache-Control', 'no-store').code(409).send({ error: 'hierarchy_rule_limit' });
       if (error instanceof TypeError) return reply.header('Cache-Control', 'no-store').code(422).send({ error: 'invalid_expedition' });
       throw error;
