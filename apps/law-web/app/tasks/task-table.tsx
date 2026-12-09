@@ -15,6 +15,7 @@ import { ConfidentialityBadge, WorkStatusBadge } from '@fokus/ui';
 import { Fragment, useRef, useState } from 'react';
 import { deadlineKindFromExpedition, deadlineListHint } from './deadline-presentation-model';
 import { columnLabels, criterionLabel, dueLabel, groupKey, groupTitle, legalPriorityLabels, personName, plural } from './format';
+import { FloatingMenu } from '../floating-menu';
 import { StreamIcon } from '../stream-icon';
 import { DueMark, StatusIcon } from '../stream-icon';
 
@@ -87,26 +88,20 @@ function Ranking({ row }: { row: LawTaskListRow }) {
 }
 
 
-/** Closes the menu that holds the pressed item, so it does not stay open after the action. */
-function closeMenu(event: { currentTarget: HTMLElement }) {
-  (event.currentTarget.closest('details') as HTMLDetailsElement | null)?.removeAttribute('open');
+/** Kept for callers that closed the old <details> menu; the floating menu now closes itself on any action. */
+function closeMenu(_event: { currentTarget: HTMLElement }) {
+  // no-op: ActionMenu closes when a button inside its list is pressed.
 }
 
-/** A "⋯" menu whose list is placed with fixed positioning, so the table's scroll area does not clip it. */
+/** A "⋯" menu rendered in a portal, so scroll areas and cards never clip it; closes on Escape, outside click and after an action. */
 export function ActionMenu({ label, children }: { label: string; children: React.ReactNode }) {
-  const element = useRef<HTMLDetailsElement>(null);
-  const [place, setPlace] = useState<{ top: number; left: number } | null>(null);
   return (
-    <details ref={element} className="task-menu" onToggle={() => {
-      const summary = element.current?.querySelector('summary');
-      if (element.current?.open && summary) {
-        const rect = summary.getBoundingClientRect();
-        setPlace({ top: rect.bottom + 4, left: Math.max(8, rect.right - 200) });
-      }
-    }}>
-      <summary role="button" aria-label={label}><StreamIcon name="Navigation-Menu-Horizontal--Streamline-Ultimate.png" /></summary>
-      <ul style={place ? { position: 'fixed', top: place.top, left: place.left, right: 'auto', zIndex: 20 } : undefined}>{children}</ul>
-    </details>
+    <FloatingMenu label={label} triggerClassName="task-menu-trigger" triggerContent={<StreamIcon name="Navigation-Menu-Horizontal--Streamline-Ultimate.png" />}
+      menuClassName="task-menu-panel" menuWidth={200}>
+      {({ close }) => (
+        <ul onClick={(event) => { if ((event.target as HTMLElement).closest('button')) close(); }}>{children}</ul>
+      )}
+    </FloatingMenu>
   );
 }
 

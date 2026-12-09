@@ -23,7 +23,7 @@ type FloatingMenuProps = {
 };
 
 /**
- * Menu flutuante para botões "⋯" e similares. O painel é levado para o fim do body e posicionado
+ * Menu flutuante para botões "⋯" e similares. O painel é levado para o fim do body (ou do <dialog> modal que contém o botão, que ficaria por cima dele) e posicionado
  * com `position: fixed` sobre o botão, para não ser cortado por cards ou tabelas com overflow ou contain.
  * Fecha com Escape ou clique fora, e acompanha o botão ao rolar ou redimensionar; o foco volta ao botão no Escape.
  */
@@ -98,7 +98,7 @@ export function FloatingMenu({ label, triggerClassName, triggerContent, menuClas
           style={place ? { top: place.top, left: place.left, width: menuWidth } : { top: -9999, left: -9999, width: menuWidth }}>
           {content}
         </div>,
-        document.body,
+        trigger.current?.closest('dialog') ?? document.body,
       )}
     </>
   );
