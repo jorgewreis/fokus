@@ -26,8 +26,10 @@ function createFakePool() {
     confidentialityLevel: number;
     createdAt: Date;
     className: string | null;
+    classCode: number | null;
   }>();
   const subjects = new Map<string, string[]>();
+  const subjectCodes = new Map<string, Array<number | null>>();
   const priorities = new Map<string, string[]>();
   const weights = new Map<string, number>();
   const inclusions = new Set<string>();
@@ -50,24 +52,25 @@ function createFakePool() {
       return [{ affectedRows: 1 } as ResultSetHeader, []];
     }
     if (sql.includes('INSERT INTO law_processes')) {
-      const [organizationId, unitId, processId, cnjDigits, defendantName, confidentialityLevel, className, createdByIssuer, createdBySubject] = values;
+      const [organizationId, unitId, processId, cnjDigits, defendantName, confidentialityLevel, className, classCode, createdByIssuer, createdBySubject] = values;
       const key = `${organizationId}/${unitId}/${cnjDigits}`;
       if (records.has(key)) return [{ affectedRows: 0 } as ResultSetHeader, []];
       records.set(key, {
         processId: String(processId), cnjDigits: String(cnjDigits), defendantName: String(defendantName),
         confidentialityLevel: Number(confidentialityLevel), createdAt: new Date('2026-12-03T12:00:00.000Z'),
-        className: className === null ? null : String(className),
+        className: className === null ? null : String(className), classCode: classCode === null ? null : Number(classCode),
         createdByIssuer: String(createdByIssuer), createdBySubject: String(createdBySubject),
       });
       return [{ affectedRows: 1 } as ResultSetHeader, []];
     }
     if (sql.includes('UPDATE law_processes SET')) {
-      const [confidentialityLevel, className, organizationId, unitId, processId] = values;
+      const [confidentialityLevel, className, classCode, organizationId, unitId, processId] = values;
       const row = [...records.values()].find((item) => item.processId === String(processId)
         && records.get(`${organizationId}/${unitId}/${item.cnjDigits}`) === item);
       if (!row) return [{ affectedRows: 0 } as ResultSetHeader, []];
       row.confidentialityLevel = Number(confidentialityLevel);
       row.className = className === null ? null : String(className);
+      row.classCode = classCode === null ? null : Number(classCode);
       return [{ affectedRows: 1 } as ResultSetHeader, []];
     }
     if (sql.includes('UPDATE law_work_items SET confidentiality_level')) {
@@ -75,6 +78,7 @@ function createFakePool() {
     }
     if (sql.includes('DELETE FROM law_process_subjects')) {
       subjects.delete(String(values[2]));
+      subjectCodes.delete(String(values[2]));
       return [{ affectedRows: 1 } as ResultSetHeader, []];
     }
     if (sql.includes('DELETE FROM law_process_legal_priorities')) {
@@ -82,7 +86,8 @@ function createFakePool() {
       return [{ affectedRows: 1 } as ResultSetHeader, []];
     }
     if (sql.includes('INSERT INTO law_process_subjects')) {
-      const [, , processId, , name] = values;
+      const [, , processId, , name, code] = values;
+      subjectCodes.set(String(processId), [...(subjectCodes.get(String(processId)) ?? []), code === null ? null : Number(code)]);
       subjects.set(String(processId), [...(subjects.get(String(processId)) ?? []), String(name)]);
       return [{ affectedRows: 1 } as ResultSetHeader, []];
     }
@@ -92,7 +97,7 @@ function createFakePool() {
       return [{ affectedRows: 1 } as ResultSetHeader, []];
     }
     if (sql.includes('FROM law_process_subjects')) {
-      return [(subjects.get(String(values[2])) ?? []).map((subjectName) => ({ subjectName })), []];
+      return [(subjects.get(String(values[2])) ?? []).map((subjectName, index) => ({ subjectName, subjectCode: subjectCodes.get(String(values[2]))?.[index] ?? null })), []];
     }
     if (sql.includes('FROM law_process_legal_priorities')) {
       const [organizationId, unitId, processId] = values;
@@ -305,6 +310,20 @@ describe('Law process registry', () => {
     expect(event?.eventData).not.toContain(cnj);
     expect(audit.some((entry) => entry.action === 'process.inclusion.autogranted'
       && entry.eventData.includes('"reason":"update"'))).toBe(true);
+  });
+
+  it('guarda os códigos CNJ ao lado dos nomes e apaga o código quando o nome é digitado (REI-667)', async () => {
+    const { pool } = createFakePool();
+    const processes = new ProcessService(pool);
+    const created = await processes.createOrReuse(sessionFor('unit-a'), 'server', {
+      cnj, confidentialityLevel: 0, className: 'Ação Penal', classCode: 283, subjects: ['Roubo', 'Furto'], subjectCodes: [3370, 3438],
+    });
+    expect(created.process).toMatchObject({ classCode: 283, subjectCodes: [3370, 3438] });
+    const typed = await processes.update(sessionFor('unit-a'), 'server', cnj, { className: 'Outra classe', subjects: ['Assunto livre'] });
+    expect(typed).toMatchObject({ className: 'Outra classe', classCode: null, subjects: ['Assunto livre'], subjectCodes: [null] });
+    const coded = await processes.update(sessionFor('unit-a'), 'server', cnj, { className: 'Ação Penal', classCode: 283 });
+    expect(coded.classCode).toBe(283);
+    expect((await processes.update(sessionFor('unit-a'), 'server', cnj, { confidentialityLevel: 1 })).classCode).toBe(283);
   });
 
   it('partial priority update leaves class and subjects intact', async () => {

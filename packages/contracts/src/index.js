@@ -202,12 +202,14 @@ export const lawProcessSchema = {
   type: 'object',
   additionalProperties: false,
   required: ['organizationId', 'unitId', 'id', 'cnj', 'defendantName', 'confidentialityLevel', 'className', 'subjects',
-    'legalPriorities', 'createdAt'],
+    'classCode', 'subjectCodes', 'legalPriorities', 'createdAt'],
   properties: {
     organizationId: { type: 'string', minLength: 1, maxLength: 64 },
     unitId: { type: 'string', minLength: 1, maxLength: 64 },
     id: { type: 'string', minLength: 1, maxLength: 64 },
     cnj: { type: 'string', pattern: canonicalCnjPattern },
+    classCode: { type: ['integer', 'null'], minimum: 0, maximum: 4294967295 },
+    subjectCodes: { type: 'array', maxItems: LAW_PROCESS_MAX_SUBJECTS, items: { type: ['integer', 'null'], minimum: 0, maximum: 4294967295 } },
     defendantName: { type: ['string', 'null'], minLength: 1, maxLength: 255 },
     confidentialityLevel: { type: 'integer', enum: LAW_PROCESS_CONFIDENTIALITY_LEVELS },
     className: { type: ['string', 'null'], minLength: 1, maxLength: 255 },
@@ -806,8 +808,11 @@ export function isLawProcess(value) {
   return isRecord(value)
     && Object.keys(value).every((key) => [
       'organizationId', 'unitId', 'id', 'cnj', 'defendantName', 'confidentialityLevel', 'className', 'subjects',
-      'legalPriorities', 'createdAt',
+      'classCode', 'subjectCodes', 'legalPriorities', 'createdAt',
     ].includes(key))
+    && (value.classCode === null || Number.isSafeInteger(value.classCode) && value.classCode >= 0)
+    && Array.isArray(value.subjectCodes) && value.subjectCodes.length === value.subjects.length
+    && value.subjectCodes.every((code) => code === null || Number.isSafeInteger(code) && code >= 0)
     && (value.className === null || nonEmptyString(value.className, 255))
     && isProcessSubjects(value.subjects)
     && Array.isArray(value.legalPriorities)
