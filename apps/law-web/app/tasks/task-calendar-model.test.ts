@@ -12,22 +12,22 @@ import {
 describe('calendarMarking', () => {
   it('distinguishes overdue, today and future textually', () => {
     expect(calendarMarking({ dueStatus: 'overdue', daysUntilDue: -2 }, 3)).toEqual({
-      tone: 'overdue', mark: '▲', text: 'vencida', near: false,
+      tone: 'overdue', mark: 'overdue', text: 'vencida', near: false,
     });
     expect(calendarMarking({ dueStatus: 'today', daysUntilDue: 0 }, 3)).toEqual({
-      tone: 'today', mark: '●', text: 'vence hoje', near: false,
+      tone: 'today', mark: 'today', text: 'vence hoje', near: false,
     });
     expect(calendarMarking({ dueStatus: 'upcoming', daysUntilDue: 0 }, 3)).toEqual({
-      tone: 'today', mark: '●', text: 'vence hoje', near: false,
+      tone: 'today', mark: 'today', text: 'vence hoje', near: false,
     });
     expect(calendarMarking({ dueStatus: 'upcoming', daysUntilDue: 2 }, 3)).toEqual({
-      tone: 'upcoming', mark: '●', text: 'futuro', near: true,
+      tone: 'upcoming', mark: 'today', text: 'futuro', near: true,
     });
     expect(calendarMarking({ dueStatus: 'upcoming', daysUntilDue: 10 }, 3)).toEqual({
       tone: 'upcoming', mark: '', text: 'futuro', near: false,
     });
     expect(calendarMarking({ dueStatus: 'closed', daysUntilDue: null }, 3)).toEqual({
-      tone: 'closed', mark: '✓', text: 'encerrada', near: false,
+      tone: 'closed', mark: 'closed', text: 'encerrada', near: false,
     });
   });
 });

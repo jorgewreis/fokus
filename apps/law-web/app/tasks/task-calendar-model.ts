@@ -45,7 +45,7 @@ const utc = (day: string) => new Date(`${day}T00:00:00.000Z`);
 
 export const CALENDAR_NATURE = DEADLINE_NATURE;
 export const CALENDAR_DISCLAIMER = DEADLINE_DISCLAIMER;
-export const CALENDAR_LEGEND = '▲ vencida · ● vence hoje · futuro · ✓ encerrada';
+export const CALENDAR_LEGEND = 'vencida · vence hoje · futuro · encerrada';
 
 /** Textual bucket for a due status: overdue, today, future, or closed. */
 export function calendarMarking(
@@ -53,16 +53,16 @@ export function calendarMarking(
   nearDays: number,
 ): CalendarMarking {
   if (row.dueStatus === 'closed') {
-    return { tone: 'closed', mark: '✓', text: 'encerrada', near: false };
+    return { tone: 'closed', mark: 'closed', text: 'encerrada', near: false };
   }
   if (row.dueStatus === 'overdue') {
-    return { tone: 'overdue', mark: '▲', text: 'vencida', near: false };
+    return { tone: 'overdue', mark: 'overdue', text: 'vencida', near: false };
   }
   if (row.dueStatus === 'today' || row.daysUntilDue === 0) {
-    return { tone: 'today', mark: '●', text: 'vence hoje', near: false };
+    return { tone: 'today', mark: 'today', text: 'vence hoje', near: false };
   }
   const near = row.daysUntilDue !== null && row.daysUntilDue <= nearDays;
-  return { tone: 'upcoming', mark: near ? '●' : '', text: 'futuro', near };
+  return { tone: 'upcoming', mark: near ? 'today' : '', text: 'futuro', near };
 }
 
 /** Readable day label with weekday and year for assistive tech and the list. */
