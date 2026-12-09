@@ -1,6 +1,13 @@
 <?php
 
-use Illuminate\Support\Str;
+use App\Support\SessionCookieSettings;
+
+$sessionCookie = SessionCookieSettings::resolve(
+    env('APP_ENV'),
+    env('SESSION_DOMAIN'),
+    env('SESSION_COOKIE'),
+    env('APP_NAME', 'laravel'),
+);
 
 return [
 
@@ -127,9 +134,7 @@ return [
     |
     */
 
-    'cookie' => env('APP_ENV') === 'production'
-        ? '__Host-fokuscloud-session'
-        : env('SESSION_COOKIE', Str::slug((string) env('APP_NAME', 'laravel')).'-session'),
+    'cookie' => $sessionCookie['cookie'],
 
     /*
     |--------------------------------------------------------------------------
@@ -149,13 +154,13 @@ return [
     | Session Cookie Domain
     |--------------------------------------------------------------------------
     |
-    | This value determines the domain and subdomains the session cookie is
-    | available to. By default, the cookie will be available to the root
-    | domain without subdomains. Typically, this shouldn't be changed.
+    | Parent domain (example: .fokuscloud.com.br) shares MFA/session state
+    | across apex, www and Cloud subdomains. Production ignores Domain when
+    | SESSION_DOMAIN is empty and keeps the host-only __Host- cookie.
     |
     */
 
-    'domain' => env('APP_ENV') === 'production' ? null : env('SESSION_DOMAIN'),
+    'domain' => $sessionCookie['domain'],
 
     /*
     |--------------------------------------------------------------------------
