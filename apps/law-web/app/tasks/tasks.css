@@ -308,3 +308,8 @@
 .model-stages__list .is-current .model-stages__dot { border-color: #3B1F5C; background: #3B1F5C; }
 .model-stages__list .is-done .model-stages__dot { border-color: #5F6D1A; background: #5F6D1A; }
 .model-stages__actions { display: flex; gap: 6px; }
+
+/* Ícones de prazo do calendário: 20px, centralizados na vertical com o texto. */
+.task-calendar__task .stream-icon,
+.task-calendar-list__tasks .stream-icon { width: 20px; height: 20px; vertical-align: middle; }
+.task-calendar__task > span[aria-hidden='true']:first-child { display: inline-flex; align-items: center; vertical-align: middle; }
