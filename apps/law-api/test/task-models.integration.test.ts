@@ -44,10 +44,15 @@ integration('task models in isolated MySQL', { timeout: 30_000 }, () => {
 
     const next = await models.publishVersion(session, space, created.id, {
       name: 'Expedir', points: 4, minimumPriority: 'urgent', maximumDays: 3, overdueDaysPerLevel: 3, rules: [],
+      stages: [{ name: 'Em minuta', maximumDays: 2, notify: 'assignee' }, { name: 'Em revisão', maximumDays: 1, notify: 'both' }],
     });
     expect(next.currentVersion).toBe(2);
     expect(next.versions.map((version) => [version.number, version.points, version.rules.length])).toEqual([[1, 3, 2], [2, 4, 0]]);
     expect(next.versions[1]).toMatchObject({ minimumPriority: 'urgent', maximumDays: 3, overdueDaysPerLevel: 3 });
+    expect(next.versions[0]?.stages).toEqual([]);
+    expect(next.versions[1]?.stages).toEqual([
+      { position: 1, name: 'Em minuta', maximumDays: 2, notify: 'assignee' }, { position: 2, name: 'Em revisão', maximumDays: 1, notify: 'both' },
+    ]);
   });
 
   it('refuses a repeated name only through the migration title key', async () => {

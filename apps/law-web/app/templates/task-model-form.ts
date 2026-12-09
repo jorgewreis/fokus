@@ -1,4 +1,4 @@
-import type { LawTaskModelInput, LawTaskModelRule, LawTaskModelVersion, LawTaskPriority } from '@fokus/contracts';
+import type { LawTaskModelInput, LawTaskModelStageNotify, LawTaskModelRule, LawTaskModelVersion, LawTaskPriority } from '@fokus/contracts';
 
 export const PRIORITY_NAMES: Record<LawTaskPriority, string> = {
   low: 'Baixa', medium: 'Média', high: 'Alta', urgent: 'Urgente', critical: 'Crítica',
@@ -14,16 +14,25 @@ export interface RuleDraft {
   priorities: LawTaskPriority[];
   maxOpenTasks: string;
 }
+/** Etapa em edição. Concluída e Cancelada são fixas e não aparecem aqui. */
+export interface StageDraft { name: string; maximumDays: string; notify: LawTaskModelStageNotify }
 export interface ModelDraft {
   name: string; points: string; minimumPriority: LawTaskPriority; maximumDays: string; overdueDaysPerLevel: string; rules: RuleDraft[];
+  stages: StageDraft[];
 }
+export const NOTIFY_NAMES: Record<LawTaskModelStageNotify, string> = {
+  assignee: 'Responsável', lead: 'Chefia', both: 'Chefia e responsável', nobody: 'Ninguém',
+};
+export const NOTIFY_OPTIONS = Object.keys(NOTIFY_NAMES) as LawTaskModelStageNotify[];
+export const emptyStage = (): StageDraft => ({ name: '', maximumDays: '2', notify: 'assignee' });
 
 export const emptyRule = (): RuleDraft => ({ criterion: 'least_loaded', assigneeSubject: '', role: 'server', actClasses: '', priorities: [], maxOpenTasks: '' });
-export const emptyDraft = (): ModelDraft => ({ name: '', points: '1', minimumPriority: 'low', maximumDays: '10', overdueDaysPerLevel: '5', rules: [emptyRule()] });
+export const emptyDraft = (): ModelDraft => ({ name: '', points: '1', minimumPriority: 'low', maximumDays: '10', overdueDaysPerLevel: '5', rules: [emptyRule()], stages: [] });
 
 export const draftFromVersion = (name: string, version: LawTaskModelVersion): ModelDraft => ({
   name, points: String(version.points), minimumPriority: version.minimumPriority, maximumDays: String(version.maximumDays),
   overdueDaysPerLevel: String(version.overdueDaysPerLevel),
+  stages: (version.stages ?? []).map((stage) => ({ name: stage.name, maximumDays: String(stage.maximumDays), notify: stage.notify })),
   rules: version.rules.map((rule) => ({
     criterion: rule.criterion, assigneeSubject: rule.assigneeSubject ?? '', role: rule.role ?? 'server',
     actClasses: (rule.conditions?.actClasses ?? []).join(', '), priorities: [...(rule.conditions?.priorities ?? [])],
@@ -46,6 +55,16 @@ export function validateModelDraft(draft: ModelDraft): DraftProblem {
     if (rule.criterion === 'user' && !rule.assigneeSubject) return `Escolha o servidor da regra ${index + 1}.`;
     if (rule.maxOpenTasks !== '' && (!Number.isInteger(Number(rule.maxOpenTasks)) || Number(rule.maxOpenTasks) < 0)) return `A carga aberta da regra ${index + 1} deve ser um número inteiro.`;
   }
+  const names = new Set<string>();
+  for (const [index, stage] of draft.stages.entries()) {
+    const name = stage.name.trim();
+    if (!name) return `Dê um nome à etapa ${index + 1}.`;
+    if (name.length > 80) return `O nome da etapa ${index + 1} pode ter até 80 caracteres.`;
+    if (names.has(name.toLowerCase())) return `Há duas etapas chamadas "${name}".`;
+    names.add(name.toLowerCase());
+    const stageDays = Number(stage.maximumDays);
+    if (!Number.isInteger(stageDays) || stageDays < 1 || stageDays > 3650) return `O tempo máximo da etapa ${index + 1} vai de 1 a 3650 dias.`;
+  }
   return null;
 }
 
@@ -53,6 +72,7 @@ export function inputFromDraft(draft: ModelDraft): LawTaskModelInput {
   return {
     name: draft.name.trim(), points: Number(draft.points), minimumPriority: draft.minimumPriority,
     maximumDays: Number(draft.maximumDays), overdueDaysPerLevel: Number(draft.overdueDaysPerLevel),
+    stages: draft.stages.map((stage) => ({ name: stage.name.trim(), maximumDays: Number(stage.maximumDays), notify: stage.notify })),
     rules: draft.rules.map((rule) => {
       const actClasses = rule.actClasses.split(',').map((entry) => entry.trim()).filter(Boolean);
       const conditions = {

@@ -27,6 +27,16 @@ export interface TaskModelRuleInput {
   conditions?: TaskModelRuleConditions;
 }
 
+export type TaskModelStageNotify = 'assignee' | 'lead' | 'both' | 'nobody';
+export const STAGE_NOTIFY: readonly TaskModelStageNotify[] = ['assignee', 'lead', 'both', 'nobody'];
+
+/** Etapa do fluxo do modelo. Concluída (final) e Cancelada (sempre disponível) não entram na lista. */
+export interface TaskModelStageInput {
+  name: string;
+  maximumDays: number;
+  notify: TaskModelStageNotify;
+}
+
 export interface TaskModelInput {
   name: string;
   points: number;
@@ -36,6 +46,8 @@ export interface TaskModelInput {
   overdueDaysPerLevel?: number;
   /** Avaliadas em ordem: a primeira cuja condição servir define o único responsável. */
   rules: readonly TaskModelRuleInput[];
+  /** Ordenadas: a tarefa nasce na primeira. Vazia mantém o fluxo padrão. */
+  stages?: readonly TaskModelStageInput[];
 }
 
 export interface TaskModelVersion {
@@ -46,6 +58,7 @@ export interface TaskModelVersion {
   maximumDays: number;
   overdueDaysPerLevel: number;
   rules: readonly (TaskModelRuleInput & { position: number })[];
+  stages: readonly (TaskModelStageInput & { position: number })[];
 }
 
 export interface TaskModel {
@@ -74,6 +87,14 @@ export function validateTaskModel(input: TaskModelInput): void {
   const escalation = input.overdueDaysPerLevel ?? 5;
   if (!Number.isInteger(escalation) || escalation < 1 || escalation > 90) bad('overdueDaysPerLevel');
   if (input.rules.length > 20) bad('rules');
+  const stages = input.stages ?? [];
+  if (stages.length > 20) bad('stages');
+  for (const stage of stages) {
+    if (!text(stage.name, 80)) bad('stage.name');
+    if (!Number.isInteger(stage.maximumDays) || stage.maximumDays < 1 || stage.maximumDays > 3650) bad('stage.maximumDays');
+    if (!STAGE_NOTIFY.includes(stage.notify)) bad('stage.notify');
+  }
+  if (new Set(stages.map((stage) => stage.name.toLowerCase())).size !== stages.length) bad('stage.name');
   for (const rule of input.rules) {
     if (rule.criterion === 'user') {
       if (!text(rule.assigneeSubject, 255) || rule.role !== undefined) bad('rule.user');
@@ -116,6 +137,8 @@ type RuleRow = RowDataPacket & {
   assigneeSubject: string | null; role: 'lead' | 'server' | null; conditions: TaskModelRuleConditions | string;
 };
 
+type StageRow = RowDataPacket & { modelId: string; version: number; position: number; name: string; maximumDays: number; notify: TaskModelStageNotify };
+
 const iso = (value: Date | string): string => value instanceof Date ? value.toISOString() : new Date(value).toISOString();
 
 export class TaskModelService {
@@ -131,12 +154,18 @@ export class TaskModelService {
     const [rules] = await this.pool.execute<RuleRow[]>(`SELECT model_id AS modelId, version_number AS version, position, criterion,
       assignee_subject AS assigneeSubject, role_code AS role, conditions_json AS conditions
       FROM law_task_model_allocation_rules WHERE organization_id = ? AND unit_id = ? AND space_id = ? ORDER BY model_id, version_number, position`, scope);
+    const [stages] = await this.pool.execute<StageRow[]>(`SELECT model_id AS modelId, version_number AS version, position, name,
+      maximum_days AS maximumDays, notify FROM law_task_model_stages
+      WHERE organization_id = ? AND unit_id = ? AND space_id = ? ORDER BY model_id, version_number, position`, scope);
     return models.map((model) => ({
       id: model.id, name: model.name, status: model.status, currentVersion: Number(model.currentVersion),
       versions: versions.filter((version) => version.modelId === model.id).map((version) => ({
         number: Number(version.number), publishedAt: iso(version.publishedAt), points: Number(version.points),
         minimumPriority: version.minimumPriority, maximumDays: Number(version.maximumDays),
         overdueDaysPerLevel: Number(version.overdueDaysPerLevel),
+        stages: stages.filter((stage) => stage.modelId === model.id && Number(stage.version) === Number(version.number)).map((stage) => ({
+          position: Number(stage.position), name: stage.name, maximumDays: Number(stage.maximumDays), notify: stage.notify,
+        })),
         rules: rules.filter((rule) => rule.modelId === model.id && Number(rule.version) === Number(version.number)).map((rule) => ({
           position: Number(rule.position), criterion: rule.criterion,
           ...(rule.assigneeSubject ? { assigneeSubject: rule.assigneeSubject } : {}),
@@ -275,6 +304,11 @@ export class TaskModelService {
         rule.criterion === 'user' ? session.issuer : null, rule.criterion === 'user' ? rule.assigneeSubject ?? null : null,
         rule.role ?? null, JSON.stringify(rule.conditions ?? {})]);
     }
+    for (const [index, stage] of (input.stages ?? []).entries()) {
+      await connection.execute(`INSERT INTO law_task_model_stages
+        (organization_id, unit_id, space_id, model_id, version_number, position, name, maximum_days, notify)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, [...scope, index + 1, stage.name, stage.maximumDays, stage.notify]);
+    }
   }
 
   private async audit(connection: PoolConnection, session: LawSession, action: string, resourceId: string, eventData: Record<string, unknown>): Promise<void> {
@@ -312,6 +346,13 @@ const ruleSchema = {
     } },
   },
 } as const;
+const stageSchema = {
+  type: 'object', additionalProperties: false, required: ['name', 'maximumDays', 'notify'], properties: {
+    name: { type: 'string', minLength: 1, maxLength: 80 },
+    maximumDays: { type: 'integer', minimum: 1, maximum: 3650 },
+    notify: { type: 'string', enum: [...STAGE_NOTIFY] },
+  },
+} as const;
 const bodySchema = {
   type: 'object', additionalProperties: false, required: ['name', 'points', 'minimumPriority', 'maximumDays', 'rules'], properties: {
     name: { type: 'string', minLength: 1, maxLength: 160 },
@@ -320,6 +361,7 @@ const bodySchema = {
     maximumDays: { type: 'integer', minimum: 1, maximum: 3650 },
     overdueDaysPerLevel: { type: 'integer', minimum: 1, maximum: 90 },
     rules: { type: 'array', maxItems: 20, items: ruleSchema },
+    stages: { type: 'array', maxItems: 20, items: stageSchema },
   },
 } as const;
 

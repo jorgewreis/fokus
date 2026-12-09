@@ -5,8 +5,8 @@ import type { LawTaskModel, LawUnitMember, LawWorkSpaceSummary } from '@fokus/co
 import { useCallback, useEffect, useState } from 'react';
 import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
 import {
-  PRIORITIES, PRIORITY_NAMES, describeRule, draftFromVersion, emptyDraft, emptyRule, inputFromDraft, validateModelDraft,
-  type ModelDraft, type RuleDraft,
+  NOTIFY_NAMES, NOTIFY_OPTIONS, PRIORITIES, PRIORITY_NAMES, describeRule, emptyStage, draftFromVersion, emptyDraft, emptyRule, inputFromDraft, validateModelDraft,
+  type ModelDraft, type RuleDraft, type StageDraft,
 } from './task-model-form';
 import { StreamIcon } from '../stream-icon';
 
@@ -109,6 +109,15 @@ function ModelForm({ spaceId, model, members, onSaved, onGone }: {
     const rules = [...draft.rules];
     [rules[index], rules[target]] = [rules[target], rules[index]];
     set({ rules });
+  };
+  const setStage = (index: number, patch: Partial<StageDraft>) =>
+    set({ stages: draft.stages.map((stage, position) => (position === index ? { ...stage, ...patch } : stage)) });
+  const moveStage = (index: number, delta: number) => {
+    const target = index + delta;
+    if (target < 0 || target >= draft.stages.length) return;
+    const stages = [...draft.stages];
+    [stages[index], stages[target]] = [stages[target], stages[index]];
+    set({ stages });
   };
   const base = `/workspaces/${encodeURIComponent(spaceId)}/task-models`;
 
@@ -217,6 +226,32 @@ function ModelForm({ spaceId, model, members, onSaved, onGone }: {
           })}
         </ol>
         <Button onClick={() => set({ rules: [...draft.rules, emptyRule()] })}>Adicionar regra</Button>
+      </div>
+      <div className="task-models__stages">
+        <h4>Etapas da tarefa (fluxo próprio do modelo)</h4>
+        <p className="task-models__hint">A tarefa nasce na primeira etapa, avança para a próxima ou volta à anterior. Concluída é sempre a última; Cancelada fica sempre disponível.</p>
+        {draft.stages.map((stage, index) => (
+          <div key={index} className="task-models__stage">
+            <span className="task-models__n">{index + 1}</span>
+            <input aria-label={`Nome da etapa ${index + 1}`} maxLength={80} value={stage.name} placeholder="Nome da etapa"
+              onChange={(event) => setStage(index, { name: event.target.value })} />
+            <span className="task-models__inline">
+              <input aria-label={`Tempo máximo da etapa ${index + 1}`} inputMode="numeric" value={stage.maximumDays}
+                onChange={(event) => setStage(index, { maximumDays: event.target.value })} /><em>dias</em>
+            </span>
+            <select aria-label={`Quem é avisado na etapa ${index + 1}`} value={stage.notify}
+              onChange={(event) => setStage(index, { notify: event.target.value as StageDraft['notify'] })}>
+              {NOTIFY_OPTIONS.map((option) => <option key={option} value={option}>{NOTIFY_NAMES[option]}</option>)}
+            </select>
+            <span className="task-models__rule-actions">
+              <Button appearance="subtle" aria-label={`Subir etapa ${index + 1}`} isDisabled={index === 0} onClick={() => moveStage(index, -1)}>↑</Button>
+              <Button appearance="subtle" aria-label={`Descer etapa ${index + 1}`} isDisabled={index === draft.stages.length - 1} onClick={() => moveStage(index, 1)}>↓</Button>
+              <Button appearance="subtle" aria-label={`Remover etapa ${index + 1}`} onClick={() => set({ stages: draft.stages.filter((_, position) => position !== index) })}>✕</Button>
+            </span>
+          </div>
+        ))}
+        <div className="task-models__stage task-models__stage--final"><span className="task-models__n">{draft.stages.length + 1}</span><span>Concluída (fixa)</span></div>
+        <div><Button isDisabled={draft.stages.length >= 20} onClick={() => set({ stages: [...draft.stages, emptyStage()] })}>Adicionar etapa</Button></div>
       </div>
       {problem && <p className="route-state" role="alert">{problem}</p>}
       <div className="task-models__footer">
