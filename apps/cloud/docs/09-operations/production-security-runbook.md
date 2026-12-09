@@ -66,8 +66,6 @@ O workflow `production-backup.yml` executa diariamente às 03:17 UTC e sob deman
 
 Para uma restauração operacional, baixar um artefato de execução bem-sucedida, verificar `sha256sum --check manifest.sha256` e decifrá-lo com a senha do cofre em um host isolado. Depois, importar o dump em um banco vazio, extrair `storage-app.tar.gz`, seguir as verificações acima e medir o tempo completo. Nunca apontar esse procedimento ao banco de produção sem um plano de recuperação aprovado. O exercício automático prova que o backup recém-gerado é legível; o exercício trimestral com um artefato retido prova também a retenção e a recuperação operacional.
 
-O workflow `production-security-inspect.yml` lê a configuração efetiva e os recursos disponíveis sem exibir valores de segredos.
-
 ## Headers e roteamento
 
 O arquivo `deploy/cloudpanel-legacy-redirects.conf` contém as regras NGINX do vhost HTTPS para headers de arquivos estáticos e passagem das rotas `/backoffice/` ao Laravel. Após aplicar a configuração ativa, executar `nginx -t`, recarregar NGINX e verificar GET anônimo em `/backoffice/` (redirecionamento) e `/api/backoffice/auth/me` (401). Conferir HSTS, CSP, `nosniff`, anti-frame e referrer em página, API, erro, redirecionamento e arquivo estático. O middleware Laravel cobre respostas geradas pela aplicação.

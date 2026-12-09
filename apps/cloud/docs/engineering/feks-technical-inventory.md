@@ -192,7 +192,6 @@ exigem evidências próprias, conforme o [runbook](https://github.com/jorgewreis
 | [styles-showcase-qa](https://github.com/jorgewreis/fokus-cloud/blob/53afd105641bae66375ccb24ba1bd2e092cefec1/.github/workflows/styles-showcase-qa.yml) | PR com filtros | QA visual, sem deploy; docs FEKS não casam com os filtros |
 | [law-schema-preflight](https://github.com/jorgewreis/fokus-cloud/blob/53afd105641bae66375ccb24ba1bd2e092cefec1/.github/workflows/law-schema-preflight.yml) | PR com filtros, ou manual | Teste MySQL isolado; docs FEKS não casam com os filtros |
 | [production-backup](https://github.com/jorgewreis/fokus-cloud/blob/53afd105641bae66375ccb24ba1bd2e092cefec1/.github/workflows/production-backup.yml) | Agenda 03:17 UTC ou manual | Backup cifrado e restore isolado; não acionado por PR |
-| [production-security-inspect](https://github.com/jorgewreis/fokus-cloud/blob/53afd105641bae66375ccb24ba1bd2e092cefec1/.github/workflows/production-security-inspect.yml) / [datajud-diagnostics](https://github.com/jorgewreis/fokus-cloud/blob/53afd105641bae66375ccb24ba1bd2e092cefec1/.github/workflows/datajud-diagnostics.yml) | Manual | Acesso à produção; não executados nesta etapa |
 
 Deploy existente usa SSH/rsync, Composer no servidor, migrations, scheduler, PHP-FPM e
 purge Cloudflare opcional. Nenhuma dessas ações integra o escopo FEKS.
