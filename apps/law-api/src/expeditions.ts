@@ -34,6 +34,7 @@ import {
 } from '@fokus/contracts';
 import type { LawSession } from '@fokus/auth';
 import { resolveRuleAssignee } from './allocation-rules.js';
+import { TaskModelService, effectivePriority, resolveModelAssignee, type TaskModelRuleInput, type TaskPriority } from './task-models.js';
 import {
   CustomFieldValueError, INITIAL_MODEL_TASK_CODE, isTaskKindCode, resolveCustomFieldValues, type CustomFieldDefinitionForType,
 } from './work-item-kinds.js';
@@ -68,6 +69,9 @@ type ExpeditionItemRow = RowDataPacket & {
   assigneeSubject: string | null; dueAt: Date | string | null; processId: string | null; origin: string;
   priority: ExpeditionPriority; confidentialityLevel: number; createdAt: Date | string;
 };
+
+/** Dados que o modelo de tarefa impõe a cada tarefa da expedição: piso de prioridade, pontuação e regras de alocação. */
+type ModelTaskTerms = { priority: TaskPriority; points: number; rules: readonly TaskModelRuleInput[] };
 
 type Allocation = { subject: string | null; origin: LawAllocationOrigin | null; draw?: LawAllocationDraw };
 
@@ -217,7 +221,7 @@ export class ExpeditionService {
   }
 
   async create(session: LawSession, role: LawRole, spaceId: string, input: LawExpeditionRegistration,
-    source?: ExpeditionTemplateSource, document?: LawExpeditionDocument): Promise<LawExpedition> {
+    source?: ExpeditionTemplateSource, document?: LawExpeditionDocument, modelTerms: readonly (ModelTaskTerms | undefined)[] = []): Promise<LawExpedition> {
     if (document) validateDocument(document);
     if (!isValidCnjNumber(input.processCnj) || input.origin.trim() !== input.origin || !input.origin.trim()
       || input.origin.length > 120 || input.determinationTitle.trim() !== input.determinationTitle
@@ -289,15 +293,24 @@ export class ExpeditionService {
       for (const [index, task] of input.tasks.entries()) {
         const id = randomUUID(); taskIds.push(id);
         // Allocated one at a time, so that a rule by role counts the tasks already created here.
-        const allocation = await this.allocate(connection, session, spaceId, taskType.id, process, task);
+        // A regra do modelo de tarefa vale quando ninguém foi nomeado e nenhum modo foi escolhido: a primeira que servir define o único responsável.
+        const terms = modelTerms[index];
+        const fromModel = terms?.rules.length && !task.assigneeSubject && !task.allocation
+          ? await resolveModelAssignee(connection, session, spaceId, terms.rules, { priority: terms.priority, actClass: input.origin }, process)
+          : undefined;
+        const allocation = await this.allocate(connection, session, spaceId, taskType.id, process, { ...task, ...(fromModel ? { modelSubject: fromModel } : {}) });
         allocations[index] = allocation;
         await connection.execute(`INSERT INTO law_work_items
           (organization_id, unit_id, space_id, work_item_id, item_type_id, workflow_id, state_id, parent_item_id, parent_item_type_id,
-           hierarchy_rule_id, title, confidentiality_level, assignee_issuer, assignee_subject, assignment_origin, assignment_pending, due_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [
+           hierarchy_rule_id, title, confidentiality_level, assignee_issuer, assignee_subject, assignment_origin, assignment_pending, due_at${terms ? ', priority' : ''})
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?${terms ? ', ?' : ''})`, [
           ...itemBase, id, taskType.id, taskType.workflowId, pending.id, expeditionId, expeditionType.id, taskRule, task.title,
           process.confidentialityLevel, allocation.subject && session.issuer, allocation.subject, allocation.origin, awaitsConfirmation(allocation), new Date(task.dueAt),
+          ...(terms ? [terms.priority] : []),
         ]);
+        if (terms) await connection.execute(`INSERT INTO law_work_item_production_values
+          (organization_id, unit_id, space_id, work_item_id, task_points, complexity_level) VALUES (?, ?, ?, ?, ?, NULL)`,
+        [...itemBase, id, terms.points]);
         const sourceTask = source?.tasks[taskIds.length - 1];
         if (source && sourceTask) await connection.execute(`INSERT INTO law_expedition_task_snapshots
           (organization_id, unit_id, space_id, expedition_id, task_id, template_id, template_version_number,
@@ -316,6 +329,8 @@ export class ExpeditionService {
         allocations: allocations.map((allocation, index) => ({ taskId: taskIds[index], assigneeSubject: allocation.subject,
           origin: allocation.origin, ...(allocation.draw ? { draw: allocation.draw } : {}) })),
         ...(source ? { templateId: source.templateId, templateVersion: source.version } : {}),
+        ...(modelTerms.some(Boolean) ? { taskModelTerms: taskIds.map((taskId, index) => modelTerms[index]
+          ? { taskId, priority: modelTerms[index]!.priority, points: modelTerms[index]!.points } : { taskId }) } : {}),
       });
       await connection.commit();
     } catch (error) {
@@ -479,10 +494,17 @@ export class ExpeditionService {
       allocation: input.allocationModes?.[task.index] ?? undefined,
       dueAt: new Date(created.getTime() + task.dueInDays * DAY_MS).toISOString(),
     }));
+    // Cada tarefa leva do modelo de tarefa de mesmo nome o piso de prioridade, a pontuação e as regras de alocação.
+    const models = await new TaskModelService(this.pool).list(session, spaceId);
+    const modelTerms = planned.map((task): ModelTaskTerms | undefined => {
+      const model = models.find((candidate) => candidate.status === 'active' && candidate.name.trim().toLowerCase() === task.title.trim().toLowerCase());
+      const current = model?.versions.find((candidate) => candidate.number === model.currentVersion);
+      return current ? { priority: effectivePriority(input.priority, current.minimumPriority), points: current.points, rules: current.rules } : undefined;
+    });
     return this.create(session, role, spaceId, {
       processCnj: input.processCnj, origin: input.origin, priority: input.priority,
       determinationTitle: input.determinationTitle, tasks,
-    }, { templateId: template.id, version: version.number, tasks: planned }, input.document);
+    }, { templateId: template.id, version: version.number, tasks: planned }, input.document, modelTerms);
   }
 
   async createStandaloneTask(session: LawSession, role: LawRole, spaceId: string, input: LawStandaloneTaskRegistration): Promise<{
@@ -1307,7 +1329,7 @@ export class ExpeditionService {
    * whoever executes it.
    */
   private async allocate(connection: PoolConnection, session: LawSession, spaceId: string, taskTypeId: string,
-    process: ProcessRow, request: { assigneeSubject?: string; allocation?: LawAllocationCreationMode }): Promise<Allocation> {
+    process: ProcessRow, request: { assigneeSubject?: string; modelSubject?: string; allocation?: LawAllocationCreationMode }): Promise<Allocation> {
     const { organizationId, unitId } = session.tenant;
     if (request.assigneeSubject && request.allocation) throw new TypeError('A named assignee takes no allocation mode.');
     const mode = request.allocation ?? 'rule';
@@ -1317,7 +1339,7 @@ export class ExpeditionService {
       if (!result) throw new ExpeditionAssigneeNotFoundError();
       return { subject: result.subject, origin: 'lottery', draw: result.draw };
     }
-    const subject = request.assigneeSubject || await resolveRuleAssignee(connection, session, spaceId, taskTypeId, process);
+    const subject = request.assigneeSubject || request.modelSubject || await resolveRuleAssignee(connection, session, spaceId, taskTypeId, process);
     if (!subject) throw new ExpeditionAssigneeNotFoundError();
     const [members] = await connection.execute<RowDataPacket[]>(`SELECT a.subject FROM law_user_unit_assignments AS a
       JOIN law_user_unit_roles AS r ON r.issuer = a.issuer AND r.subject = a.subject
