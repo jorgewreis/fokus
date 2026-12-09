@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { Legend, stagger, toneColor, type Tone } from '../analytics/charts';
+import { FloatingTip, type TipRect } from '../analytics/floating-tip';
 import type { CentralDeadlineDay } from './use-central-deadlines';
 
 function label(day: string): string {
@@ -21,13 +22,17 @@ function partsOf(entry: CentralDeadlineDay, today: string, scope: 'all' | 'open'
   return parts;
 }
 
+function tipFor(key: string, element: HTMLElement) {
+  return { key, measure: () => element.getBoundingClientRect() as TipRect };
+}
+
 /**
  * Barras empilhadas dos prazos dos últimos dias: cada coluna é um dia, e a altura acompanha quantas tarefas
  * tinham prazo nele, em relação ao dia mais cheio. "Vencidas" são as abertas com prazo antes de hoje;
  * "concluídas" são as que já saíram do fluxo. Passar ou focar uma coluna mostra o detalhe do dia.
  */
 export function DeadlinesChart({ days, scope }: { days: CentralDeadlineDay[]; scope: 'all' | 'open' }) {
-  const [active, setActive] = useState<string | null>(null);
+  const [active, setActive] = useState<{ key: string; measure: () => TipRect | null } | null>(null);
   if (!days.length) return null;
   const today = days[days.length - 1].day;
   const rows = days.map((entry) => {
@@ -47,8 +52,8 @@ export function DeadlinesChart({ days, scope }: { days: CentralDeadlineDay[]; sc
       <ol className="deadlines-chart__bars">
         {rows.map(({ entry, parts, total }, index) => (
           <li key={entry.day} style={stagger(index)} tabIndex={0}
-            onMouseEnter={() => setActive(entry.day)} onMouseLeave={() => setActive((current) => (current === entry.day ? null : current))}
-            onFocus={() => setActive(entry.day)} onBlur={() => setActive((current) => (current === entry.day ? null : current))}
+            onMouseEnter={(event) => setActive(tipFor(entry.day, event.currentTarget))} onMouseLeave={() => setActive((current) => (current?.key === entry.day ? null : current))}
+            onFocus={(event) => setActive(tipFor(entry.day, event.currentTarget))} onBlur={() => setActive((current) => (current?.key === entry.day ? null : current))}
             aria-label={`${label(entry.day)}: ${entry.due} ${entry.due === 1 ? 'tarefa' : 'tarefas'}, ${entry.open} em aberto`}>
             <span className={peak === rows[index] && total > 0 ? 'deadlines-chart__value deadlines-chart__value--peak' : 'deadlines-chart__value'}>{total > 0 ? total : ''}</span>
             <span className="deadlines-chart__track">
@@ -59,11 +64,11 @@ export function DeadlinesChart({ days, scope }: { days: CentralDeadlineDay[]; sc
               </span>
             </span>
             <span className="deadlines-chart__day">{index % 2 === 0 ? label(entry.day) : ''}</span>
-            {active === entry.day && (
-              <span className="analytics__tooltip" role="tooltip">
+            {active?.key === entry.day && (
+              <FloatingTip measure={active.measure} width={190}>
                 <b>{label(entry.day)}</b>
                 {parts.map((part) => <span key={part.tone}><i style={{ background: toneColor[part.tone] }} />{part.label}<em>{part.value}</em></span>)}
-              </span>
+              </FloatingTip>
             )}
           </li>
         ))}
