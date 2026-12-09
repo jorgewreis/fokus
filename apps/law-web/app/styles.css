@@ -376,7 +376,16 @@ a.app-navigation__link.is-active { color: #fff; background: var(--law-primary); 
 .inbox__row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 16px; border: 0; border-bottom: 1px solid #EFEDF2; background: transparent; font: inherit; text-align: left; color: inherit; cursor: pointer; }
 .inbox__row:hover { background: #FAF9F7; }
 .inbox__row.is-selected { background: #F3EFF8; box-shadow: inset 3px 0 0 #3B1F5C; }
-.inbox__row.is-read { opacity: .6; }
+.inbox__row.is-read { opacity: .72; }
+.inbox__row.is-unread { font-weight: 500; }
+.inbox__note { margin: 0 0 6px; max-width: 72ch; }
+.inbox__hint { margin: 0 0 10px; font-size: 12px; }
+.inbox__live { min-height: 1.25em; margin: 0 0 10px; }
+.inbox__live p { margin: 0; }
+.inbox__state { flex: none; padding: 2px 6px; border-radius: 4px; font-size: 11px; font-weight: 600; }
+.inbox__state--unread { background: #ECE6F3; color: #3B1F5C; }
+.inbox__state--read { background: #EFEDF2; color: #6B6676; }
+.inbox__detail-note { margin: 16px 0 0; padding-top: 12px; border-top: 1px solid #EFEDF2; }
 .inbox__icon { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 6px; flex: none; font-size: 13px; font-weight: 700; }
 .inbox__icon--red, .inbox__chip--red { background: #F6E4E1; color: #B0463A; }
 .inbox__icon--ol, .inbox__chip--ol { background: #EEF0DA; color: #6C7330; }

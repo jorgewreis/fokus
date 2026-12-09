@@ -3,11 +3,26 @@
 import Button from '@atlaskit/button/default/button';
 import type { LawMessagePreview, LawNotification, LawNotificationList, LawNotificationType } from '@fokus/contracts';
 import { ConfidentialityBadge, EmptyState } from '@fokus/ui';
-import { useState, type MouseEvent } from 'react';
+import { useId, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { ToolMenu } from './tool-menu';
 import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
 import { ActionMenu } from './task-table';
 import { Count, percent, stagger } from '../analytics/charts';
+import {
+  NOTICE_DISCLAIMER,
+  NOTICE_NATURE,
+  inboxEmptyCopy,
+  inboxViewState,
+  isInboxFocusKey,
+  isMarkReadKey,
+  loadFailure,
+  markReadFailure,
+  markReadSuccess,
+  moveInboxFocus,
+  noticeReadLabel,
+  noticeRowLabel,
+  type InboxFeedback,
+} from './notification-inbox-model';
 
 const day = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Bahia', dateStyle: 'short' });
 const dayKey = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bahia', year: 'numeric', month: '2-digit', day: '2-digit' });
@@ -93,7 +108,7 @@ function Summary({ all, unread }: { all: LawNotification[]; unread: LawNotificat
     { label: 'Atribuições', value: counts[2].value, unit: 'avisos', context: 'tarefas atribuídas ou a confirmar' },
   ];
   const text = unread.length === 0
-    ? 'Nada pedindo a sua atenção agora.'
+    ? 'Nada pedindo a sua atenção agora. Marcar como lido não registra ciência formal.'
     : `${unread.length} ${unread.length === 1 ? 'aviso não lido' : 'avisos não lidos'}${overdue > 0 ? `, ${overdue} de prazo vencido` : ''}. O mais antigo chegou ${dayLabel(oldest.firstSeenAt, new Date()).toLowerCase()}.`;
   return (
     <div className="inbox__summary">
@@ -136,24 +151,35 @@ export type NotificationListProps = {
 /** The inbox of notices inside the system. Nothing here sends anything outside it. */
 export function NotificationList({ spaceId, list, failed, onChanged, onOpenTask }: NotificationListProps) {
   const [saving, setSaving] = useState(false);
-  const [problem, setProblem] = useState('');
+  const [feedback, setFeedback] = useState<InboxFeedback | null>(null);
   const [tab, setTab] = useState<'unread' | 'all'>('unread');
   const [by, setBy] = useState<'day' | 'type'>('day');
   const [hidden, setHidden] = useState<readonly string[]>([]);
   const [chosen, setChosen] = useState('');
   const [showPreview, setShowPreview] = useState(false);
+  const listId = useId();
+  const rowRefs = useRef(new Map<string, HTMLButtonElement>());
   const all = list?.items ?? [];
   const unread = all.filter((item) => !item.read);
+  const view = inboxViewState(list, failed);
+  const emptyAll = inboxEmptyCopy('all');
+  const emptyUnread = inboxEmptyCopy('unread');
+  const emptyFiltered = inboxEmptyCopy('filtered');
 
   async function mark(keys: string[]) {
+    if (keys.length === 0) {
+      setFeedback(markReadSuccess(0));
+      return;
+    }
     setSaving(true);
-    setProblem('');
+    setFeedback(null);
     try {
       for (let from = 0; from < keys.length; from += readBatch) {
         await lawSend('POST', `/workspaces/${encodeURIComponent(spaceId)}/notifications/read`, { keys: keys.slice(from, from + readBatch) });
       }
+      setFeedback(markReadSuccess(keys.length));
     } catch {
-      setProblem('Não foi possível marcar como lido. Tente novamente.');
+      setFeedback(markReadFailure());
     } finally {
       setSaving(false);
       onChanged();
@@ -164,6 +190,7 @@ export function NotificationList({ spaceId, list, failed, onChanged, onOpenTask 
   const visible = (tab === 'unread' ? unread : all).filter((item) => !hidden.includes(kindOf(item)))
     .sort((left, right) => right.firstSeenAt.localeCompare(left.firstSeenAt));
   const selected = visible.find((item) => item.key === chosen) ?? visible[0];
+  const selectedIndex = selected ? visible.findIndex((item) => item.key === selected.key) : -1;
   const now = new Date();
   const sections: { heading: string; items: LawNotification[] }[] = [];
   for (const item of visible) {
@@ -172,6 +199,26 @@ export function NotificationList({ spaceId, list, failed, onChanged, onOpenTask 
     if (section) section.items.push(item); else sections.push({ heading, items: [item] });
   }
   if (by === 'type') sections.sort((a, b) => groupOf.findIndex(([name]) => name === a.heading) - groupOf.findIndex(([name]) => name === b.heading));
+
+  function onListKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    if (visible.length === 0 || selectedIndex < 0) return;
+    if (isInboxFocusKey(event.key)) {
+      const next = moveInboxFocus(visible.length, selectedIndex, event.key);
+      if (next === null) return;
+      event.preventDefault();
+      const key = visible[next]!.key;
+      setChosen(key);
+      queueMicrotask(() => rowRefs.current.get(key)?.focus({ preventScroll: true }));
+      return;
+    }
+    if (isMarkReadKey(event.key) && selected && !selected.read && !saving) {
+      event.preventDefault();
+      void mark([selected.key]);
+    }
+  }
+
+  const showUnreadEmpty = view === 'ready' && tab === 'unread' && unread.length === 0 && hidden.length === 0;
+  const showFilteredEmpty = view === 'ready' && all.length > 0 && visible.length === 0 && !showUnreadEmpty;
 
   return (
     <section className="notices inbox" aria-label="Avisos">
@@ -200,39 +247,86 @@ export function NotificationList({ spaceId, list, failed, onChanged, onOpenTask 
             onClick={(event) => { closeRowMenu(event); setShowPreview((value) => !value); }}>Prévia das mensagens externas</button></li>
         </ActionMenu>
       </div>
-      {failed && <div role="alert"><p>Não foi possível carregar os avisos.</p><Button onClick={onChanged}>Tentar novamente</Button></div>}
-      {!failed && !list && <p role="status">Carregando avisos…</p>}
-      {problem && <p role="alert">{problem}</p>}
-      {list?.items.length === 0 && <EmptyState title="Nenhum aviso"><p>Não há atribuições, prazos ou assinaturas pedindo a sua atenção.</p></EmptyState>}
-      {list && all.length > 0 && <Summary all={all} unread={unread} />}
-      {list && all.length > 0 && (
+      <p className="inbox__note panel-note">{NOTICE_NATURE} {NOTICE_DISCLAIMER}</p>
+      <p className="inbox__hint task-muted">Teclado na lista: ↑ ↓ Home End para mover; R marca o aviso focado como lido.</p>
+      <div
+        className="inbox__live"
+        role={feedback?.tone === 'alert' ? 'alert' : 'status'}
+        aria-live={feedback?.tone === 'alert' ? 'assertive' : 'polite'}
+      >
+        {feedback ? <p className={feedback.tone === 'alert' ? 'panel-error' : 'task-muted'}>{feedback.message}</p> : null}
+      </div>
+      {failed && (
+        <div role="alert">
+          <p>{loadFailure().message}</p>
+          <Button onClick={onChanged}>Tentar novamente</Button>
+        </div>
+      )}
+      {view === 'loading' && <p role="status">Carregando avisos…</p>}
+      {view === 'empty' && (
+        <EmptyState title={emptyAll.title}><p>{emptyAll.body}</p></EmptyState>
+      )}
+      {view === 'ready' && <Summary all={all} unread={unread} />}
+      {showUnreadEmpty && (
+        <EmptyState title={emptyUnread.title}><p>{emptyUnread.body}</p></EmptyState>
+      )}
+      {view === 'ready' && all.length > 0 && !showUnreadEmpty && (
         <div className="inbox__body">
-          <div className="inbox__list">
+          <div
+            className="inbox__list"
+            id={listId}
+            role="listbox"
+            aria-label="Caixa de entrada"
+            aria-activedescendant={selected ? `${listId}-${selected.key}` : undefined}
+            tabIndex={-1}
+            onKeyDown={onListKeyDown}
+          >
             <header className="inbox__listhead">
               <h2>Caixa de entrada</h2>
               <p className="analytics__sub">{visible.length} de {all.length} {all.length === 1 ? 'aviso' : 'avisos'}, agrupados por {by === 'day' ? 'dia' : 'tipo'}</p>
             </header>
-            {visible.length === 0 && <p className="task-muted inbox__none">Nenhum aviso {tab === 'unread' ? 'não lido' : ''} com estes filtros.</p>}
+            {showFilteredEmpty && (
+              <div className="inbox__none">
+                <p className="task-muted" role="status"><strong>{emptyFiltered.title}.</strong> {emptyFiltered.body}</p>
+              </div>
+            )}
             {sections.map((section) => (
               <div key={section.heading}>
                 <h3 className="inbox__day">{section.heading} · {section.items.length}</h3>
                 <ul className="inbox__rows">
-                  {section.items.map((item) => (
-                    <li key={item.key}>
-                      <button type="button" className={['inbox__row', item.read ? 'is-read' : '', item.key === selected?.key ? 'is-selected' : ''].join(' ').trim()}
-                        aria-current={item.key === selected?.key} aria-label={`${titles[item.type]}: ${item.title}`}
-                        onClick={() => setChosen(item.key)}>
-                        <span className={`inbox__icon inbox__icon--${tone[item.type]}`} aria-hidden="true">{glyph[item.type]}</span>
-                        <span className="inbox__text">
-                          <b>{titles[item.type]} · {item.title}</b>
-                          <small>{item.cnj}{due(item)}{item.read ? ' · lido' : ''}</small>
-                        </span>
-                        <span className="inbox__tag">{kindOf(item)}</span>
-                        <time className="inbox__time" dateTime={item.firstSeenAt}>{clock.format(new Date(item.firstSeenAt))}</time>
-                        <span className={item.read ? 'inbox__dot inbox__dot--read' : 'inbox__dot'} aria-hidden="true" />
-                      </button>
-                    </li>
-                  ))}
+                  {section.items.map((item) => {
+                    const active = item.key === selected?.key;
+                    return (
+                      <li key={item.key} role="presentation">
+                        <button
+                          type="button"
+                          id={`${listId}-${item.key}`}
+                          role="option"
+                          aria-selected={active}
+                          tabIndex={active ? 0 : -1}
+                          className={['inbox__row', item.read ? 'is-read' : 'is-unread', active ? 'is-selected' : ''].join(' ').trim()}
+                          aria-label={noticeRowLabel(titles[item.type], item.title, item.read)}
+                          data-read={item.read ? 'true' : 'false'}
+                          ref={(node) => {
+                            if (node) rowRefs.current.set(item.key, node);
+                            else rowRefs.current.delete(item.key);
+                          }}
+                          onFocus={() => setChosen(item.key)}
+                          onClick={() => setChosen(item.key)}
+                        >
+                          <span className={`inbox__icon inbox__icon--${tone[item.type]}`} aria-hidden="true">{glyph[item.type]}</span>
+                          <span className="inbox__text">
+                            <b>{titles[item.type]} · {item.title}</b>
+                            <small>{item.cnj}{due(item)} · {noticeReadLabel(item.read)}</small>
+                          </span>
+                          <span className={`inbox__state inbox__state--${item.read ? 'read' : 'unread'}`}>{noticeReadLabel(item.read)}</span>
+                          <span className="inbox__tag">{kindOf(item)}</span>
+                          <time className="inbox__time" dateTime={item.firstSeenAt}>{clock.format(new Date(item.firstSeenAt))}</time>
+                          <span className={item.read ? 'inbox__dot inbox__dot--read' : 'inbox__dot'} aria-hidden="true" />
+                        </button>
+                      </li>
+                    );
+                  })}
                 </ul>
               </div>
             ))}
@@ -250,9 +344,17 @@ export function NotificationList({ spaceId, list, failed, onChanged, onOpenTask 
                 <dl>
                   <div><dt>Prazo</dt><dd>{selected.dueAt ? `${day.format(new Date(selected.dueAt))}${deadlineNote(selected)}` : 'Sem prazo'}</dd></div>
                   <div><dt>Responsável</dt><dd>{selected.assigneeName ?? 'Sem responsável'}</dd></div>
-                  <div><dt>Situação</dt><dd>{selected.read ? 'Lido' : 'Não lido'}</dd></div>
+                  <div>
+                    <dt>Situação</dt>
+                    <dd>
+                      <span className={`inbox__state inbox__state--${selected.read ? 'read' : 'unread'}`}>
+                        {noticeReadLabel(selected.read)}
+                      </span>
+                    </dd>
+                  </div>
                   {selected.confidentialityLevel > 0 && <div><dt>Sigilo</dt><dd><ConfidentialityBadge level={selected.confidentialityLevel} /></dd></div>}
                 </dl>
+                <p className="panel-note inbox__detail-note">{NOTICE_DISCLAIMER}</p>
                 <div className="inbox__actions">
                   {onOpenTask && <button type="button" className="inbox__primary" onClick={() => onOpenTask(selected)}>Abrir tarefa</button>}
                   {!selected.read && (
