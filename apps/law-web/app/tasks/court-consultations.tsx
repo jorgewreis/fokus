@@ -104,7 +104,12 @@ export function CourtConsultationsBlock({ cnj }: { cnj: string }) {
   useEffect(() => {
     let live = true;
     lawGet<LawCourtConsultationList>(path)
-      .then((list) => { if (live) setView({ status: 'ready', list }); })
+      .then((list) => {
+        if (!live) return;
+        setView({ status: 'ready', list });
+        // Consulta já pedida (por outra aba ou pelo cadastro) segue pendente: acompanhar até o resultado aparecer.
+        if (list.consultations.some((item) => item.status === 'pending' || item.status === 'running')) setWatching((count) => count || 1);
+      })
       .catch(() => { if (live) setView({ status: 'failed' }); });
     return () => { live = false; };
   }, [path]);
