@@ -55,10 +55,8 @@
 
 .templates-published-title { margin: 18px 0 8px; font-size: 15px; font-weight: 600; }
 
-.templates-more { position: relative; }
-.templates-more summary { list-style: none; width: 32px; height: 32px; display: inline-grid; place-items: center; border: 1px solid var(--task-line); border-radius: 6px; cursor: pointer; }
-.templates-more summary::-webkit-details-marker { display: none; }
-.templates-more__list { position: absolute; right: 0; top: 38px; z-index: 2; display: grid; gap: 6px; min-width: 200px; padding: 6px; border: 1px solid var(--task-line); border-radius: 6px; background: var(--law-surface); box-shadow: 0 4px 12px rgba(30,26,38,.08); }
+.templates-more { width: 32px; height: 32px; display: inline-grid; place-items: center; border: 1px solid var(--task-line); border-radius: 6px; background: transparent; cursor: pointer; font: inherit; }
+.templates-more__list { display: grid; gap: 6px; min-width: 200px; padding: 6px; border: 1px solid var(--task-line); border-radius: 6px; background: var(--law-surface); box-shadow: 0 4px 12px rgba(30,26,38,.08); }
 
 /* Modelos de tarefa (REI-662): proposta A, lista à esquerda e painel único de cadastro */
 .task-models { display: grid; gap: 12px; margin-bottom: 18px; }

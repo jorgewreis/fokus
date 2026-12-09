@@ -8,6 +8,7 @@ import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
 import { useLawSession } from '../session-context';
 import { Count, stagger } from '../analytics/charts';
 import { TaskModelsPanel } from './task-models-panel';
+import { FloatingMenu } from '../floating-menu';
 import {
   compareVersions, draftFromVersion, summarizeChanges, validateDraft, type DraftTask, type TaskChange,
 } from './template-versions';
@@ -366,13 +367,13 @@ function TemplateDetail({ spaceId, template, onNewVersion, onChanged, onRemoved 
         <span className="templates-meta">Versão atual: {template.currentVersion}</span>
         <span className="templates-buttons">
           {active && <Button appearance="primary" onClick={onNewVersion} isDisabled={busy}>Nova versão</Button>}
-          <details className="templates-more">
-            <summary aria-label="Mais ações do modelo">⋯</summary>
-            <div className="templates-more__list">
-              {active && <Button onClick={() => { setConfirm('archive'); setNotice(null); }} isDisabled={busy}>Arquivar</Button>}
-              <Button appearance="danger" onClick={() => { setConfirm('delete'); setTypedName(''); setNotice(null); }} isDisabled={busy}>Excluir definitivamente</Button>
-            </div>
-          </details>
+          <FloatingMenu label="Mais ações do modelo" triggerClassName="templates-more" triggerContent="⋯" menuClassName="templates-more__list"
+            menuRole="dialog" menuWidth={200} panelLabel="Mais ações do modelo">
+            {({ close }) => <>
+              {active && <Button onClick={() => { close(); setConfirm('archive'); setNotice(null); }} isDisabled={busy}>Arquivar</Button>}
+              <Button appearance="danger" onClick={() => { close(); setConfirm('delete'); setTypedName(''); setNotice(null); }} isDisabled={busy}>Excluir definitivamente</Button>
+            </>}
+          </FloatingMenu>
         </span>
       </header>
 
