@@ -48,6 +48,7 @@ function source(
     group: {
       title: expeditionId ? `Expedição grau ${level}` : null,
       createdAt: expeditionId ? '2026-11-20T12:00:00.000Z' : null,
+      origin: null,
       progress: level * 10,
     },
     row: row(`task-${level}-${processId}`, level, expeditionId, extras),

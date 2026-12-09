@@ -29,7 +29,7 @@ export type PresentationSourceItem = {
   processId: string;
   confidentialityLevel: WorkItemConfidentialityLevel;
   /** Metadados do grupo de expedição preservados na projeção. */
-  group: Pick<LawTaskListGroup, 'title' | 'createdAt' | 'progress'>;
+  group: Pick<LawTaskListGroup, 'title' | 'createdAt' | 'origin' | 'progress'>;
   row: LawTaskListRow;
 };
 
@@ -68,6 +68,7 @@ function groupsOf(visible: readonly PresentationSourceItem[]): LawTaskListGroup[
     expeditionId: string | null;
     title: string | null;
     createdAt: string | null;
+    origin: string | null;
     progress: number;
     items: LawTaskListRow[];
   }>();
@@ -80,6 +81,7 @@ function groupsOf(visible: readonly PresentationSourceItem[]): LawTaskListGroup[
         expeditionId: item.row.expeditionId,
         title: item.group.title,
         createdAt: item.group.createdAt,
+        origin: item.group.origin,
         progress: item.group.progress,
         items: [],
       };
@@ -95,6 +97,7 @@ function groupsOf(visible: readonly PresentationSourceItem[]): LawTaskListGroup[
       expeditionId: bucket.expeditionId,
       title: bucket.title,
       createdAt: bucket.createdAt,
+      origin: bucket.origin,
       total: bucket.items.length,
       overdue: bucket.items.filter((row) => row.dueStatus === 'overdue').length,
       dueToday: bucket.items.filter((row) => row.dueStatus === 'today').length,
