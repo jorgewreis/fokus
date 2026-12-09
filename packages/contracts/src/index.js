@@ -243,22 +243,29 @@ export const lawProcessSituationInputSchema = {
   properties: { text: { type: 'string', maxLength: 120 } },
 };
 
-/** Réu de um processo. O CPF nunca é devolvido inteiro: só os quatro últimos dígitos. */
+/**
+ * Réu de um processo (REI-666). Com CPF: só os quatro últimos dígitos.
+ * Sem CPF: `alternativeId` traz a identificação provisória explícita.
+ */
 export const lawProcessDefendantSchema = {
-  type: 'object', additionalProperties: false, required: ['id', 'fullName', 'cpfLast4', 'createdAt'],
+  type: 'object', additionalProperties: false,
+  required: ['id', 'fullName', 'cpfLast4', 'alternativeId', 'createdAt'],
   properties: {
     id: { type: 'string', minLength: 1, maxLength: 64 },
     fullName: { type: 'string', minLength: 1, maxLength: 255 },
-    cpfLast4: { type: 'string', pattern: '^\\d{4}$' },
+    cpfLast4: { anyOf: [{ type: 'string', pattern: '^\\d{4}$' }, { type: 'null' }] },
+    alternativeId: { anyOf: [{ type: 'string', minLength: 1, maxLength: 120 }, { type: 'null' }] },
     createdAt: { type: 'string', format: 'date-time' },
   },
 };
 
+/** Cadastro: nome + CPF válido, ou nome + identificação alternativa quando não há CPF. */
 export const lawProcessDefendantRegistrationSchema = {
-  type: 'object', additionalProperties: false, required: ['fullName', 'cpf'],
+  type: 'object', additionalProperties: false, required: ['fullName'],
   properties: {
     fullName: { type: 'string', minLength: 1, maxLength: 255 },
-    cpf: { type: 'string', minLength: 11, maxLength: 14 },
+    cpf: { type: 'string', maxLength: 14 },
+    alternativeId: { type: 'string', maxLength: 120 },
   },
 };
 

@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { COURT_CONSULTATION_RESTRICTED_NOTE, parseSecrecyLevel, secrecyLabel } from './labels';
+import {
+  COURT_CONSULTATION_RESTRICTED_NOTE,
+  defendantIdentityLabel,
+  maskedCpf,
+  parseSecrecyLevel,
+  secrecyLabel,
+} from './labels';
 
 describe('process secrecy labels', () => {
   it('parses only explicit grades 0–5', () => {
@@ -21,5 +27,15 @@ describe('process secrecy labels', () => {
     expect(COURT_CONSULTATION_RESTRICTED_NOTE).toMatch(/grau 1 ou superior/i);
     expect(COURT_CONSULTATION_RESTRICTED_NOTE).toMatch(/DataJud/);
     expect(COURT_CONSULTATION_RESTRICTED_NOTE).toMatch(/DJEN/);
+  });
+});
+
+describe('identificação do réu (REI-666)', () => {
+  it('mascara CPF quando há últimos dígitos e mostra alternativa sem CPF', () => {
+    expect(maskedCpf({ cpfLast4: '4725' })).toBe('***.***.*47-25');
+    expect(maskedCpf({ cpfLast4: null })).toBe('Sem CPF');
+    expect(defendantIdentityLabel({ cpfLast4: '4725', alternativeId: null })).toBe('***.***.*47-25');
+    expect(defendantIdentityLabel({ cpfLast4: null, alternativeId: 'RG 12.345.678-9' }))
+      .toBe('Sem CPF · RG 12.345.678-9');
   });
 });

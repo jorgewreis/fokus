@@ -96,7 +96,7 @@ test('without the read permission the list is not requested', async ({ page }) =
   expect(calls.filter((call) => call.key === 'GET /processes')).toHaveLength(0);
 });
 
-test('opens the detail with consultations and defendants, and only adds a defendant with name and CPF', async ({ page }) => {
+test('opens the detail with consultations and defendants, and adds a defendant with name and CPF', async ({ page }) => {
   const calls = await mockApi(page, {
     ...both,
     ...detailReads,
@@ -106,9 +106,11 @@ test('opens the detail with consultations and defendants, and only adds a defend
       entries: [{ date: '2026-12-02', title: 'Conclusão sintética' }], notice: 'Resultado da fonte na data indicada.',
     }] } },
     [`GET /processes/${cnj}/defendants`]: { status: 200, body: { defendants: [
-      { id: 'd1', fullName: 'Réu Sintético Um', cpfLast4: '4725', createdAt: '2026-12-03T12:00:00.000Z' },
+      { id: 'd1', fullName: 'Réu Sintético Um', cpfLast4: '4725', alternativeId: null, createdAt: '2026-12-03T12:00:00.000Z' },
     ] } },
-    [`POST /processes/${cnj}/defendants`]: { status: 201, body: { id: 'd2', fullName: 'Réu Sintético Dois', cpfLast4: '0001', createdAt: '2026-12-07T12:00:00.000Z' } },
+    [`POST /processes/${cnj}/defendants`]: { status: 201, body: {
+      id: 'd2', fullName: 'Réu Sintético Dois', cpfLast4: '0001', alternativeId: null, createdAt: '2026-12-07T12:00:00.000Z',
+    } },
   });
   await page.goto('/processes');
   await expect(page.getByRole('img', { name: 'Novidade' })).toBeVisible();
@@ -125,7 +127,7 @@ test('opens the detail with consultations and defendants, and only adds a defend
   const add = detail.getByRole('button', { name: 'Adicionar réu' });
   await detail.getByLabel('Nome do réu').fill('Réu Sintético Dois');
   await expect(add).toBeDisabled();
-  await expect(detail.getByText('Sem o CPF não é possível cadastrar o réu.')).toBeVisible();
+  await expect(detail.getByText('Informe o CPF ou marque “Sem CPF” para usar identificação alternativa.')).toBeVisible();
   await shot(page, 'detalhe-reu-sem-cpf');
   await detail.getByLabel('CPF').fill('52998224725');
   await expect(detail.getByLabel('CPF')).toHaveValue('529.982.247-25');
@@ -133,6 +135,35 @@ test('opens the detail with consultations and defendants, and only adds a defend
   await add.click();
   await expect.poll(() => calls.find((call) => call.key === `POST /processes/${cnj}/defendants`)?.body)
     .toEqual({ fullName: 'Réu Sintético Dois', cpf: '529.982.247-25' });
+});
+
+test('adds a defendant without CPF using alternative identification (REI-666)', async ({ page }) => {
+  const calls = await mockApi(page, {
+    ...both,
+    ...detailReads,
+    'GET /processes': { status: 200, body: { processes: items } },
+    [`GET /processes/${cnj}/consultations`]: { status: 200, body: { available: true, consultations: [] } },
+    [`GET /processes/${cnj}/defendants`]: { status: 200, body: { defendants: [] } },
+    [`POST /processes/${cnj}/defendants`]: { status: 201, body: {
+      id: 'd3', fullName: 'Réu Sem Documento', cpfLast4: null, alternativeId: 'RG 12.345.678-9',
+      createdAt: '2026-12-09T12:00:00.000Z',
+    } },
+  });
+  await page.goto('/processes');
+  await page.getByRole('button', { name: cnj }).click();
+  const detail = page.getByRole('dialog', { name: 'Detalhe do processo' });
+  const reus = detail.getByRole('region', { name: 'Réus' });
+  const add = reus.getByRole('button', { name: 'Adicionar réu' });
+  await reus.getByLabel('Nome do réu').fill('Réu Sem Documento');
+  await expect(add).toBeDisabled();
+  await reus.getByLabel('Sem CPF — usar identificação alternativa').check();
+  await expect(reus.getByLabel('CPF')).toHaveCount(0);
+  await expect(reus.getByText('Sem CPF, a identificação alternativa é obrigatória.')).toBeVisible();
+  await reus.getByLabel('Identificação alternativa').fill('RG 12.345.678-9');
+  await expect(add).toBeEnabled();
+  await add.click();
+  await expect.poll(() => calls.find((call) => call.key === `POST /processes/${cnj}/defendants`)?.body)
+    .toEqual({ fullName: 'Réu Sem Documento', alternativeId: 'RG 12.345.678-9' });
 });
 
 test('shows the latest DataJud movement as the situation and still lets the unit change it afterwards', async ({ page }) => {
