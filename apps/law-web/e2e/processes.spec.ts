@@ -6,7 +6,7 @@ const cnj2 = '0000002-44.2026.8.05.0001';
 const items = [
   { id: 'p1', cnj, className: 'Ação penal sintética', confidentialityLevel: 0, lastConsultedAt: '2026-12-06T15:00:00.000Z',
     lastConsultedSource: 'datajud', hasNews: true,
-    situation: { text: 'Concluso', movement: 'Conclusão sintética', date: '2026-12-02', origin: 'datajud' }, situationEditable: true, subjects: ['Roubo', 'Associação criminosa'], createdAt: '2026-12-01T12:00:00.000Z' },
+    situation: { text: 'Em andamento', movement: 'Conclusão sintética', date: '2026-12-02', origin: 'datajud' }, situationEditable: true, subjects: ['Roubo', 'Associação criminosa'], createdAt: '2026-12-01T12:00:00.000Z' },
   { id: 'p2', cnj: cnj2, className: null, confidentialityLevel: 3, lastConsultedAt: null,
     lastConsultedSource: null, hasNews: false,
     situation: null, situationEditable: true, subjects: [], createdAt: '2026-12-02T12:00:00.000Z' },
@@ -149,16 +149,17 @@ test('shows the latest DataJud movement as the situation and still lets the unit
   });
   await page.goto('/processes');
   const rows = page.locator('tbody tr');
-  await expect(rows.nth(0)).toContainText('Concluso');
+  await expect(rows.nth(0)).toContainText('Em andamento');
   await expect(rows.nth(0)).not.toContainText('02/12/2026');
   await expect(rows.nth(0)).not.toContainText('Conclusão sintética');
   await expect(rows.nth(0).locator('.panel-source-tag')).toHaveCount(0);
 
   await page.getByRole('button', { name: cnj }).click();
   const detail = page.getByRole('dialog', { name: 'Detalhe do processo' });
-  await expect(detail.getByRole('region', { name: 'Situação' })).toContainText('Concluso · 02/12/2026 · Conclusão sintética');
+  await expect(detail.getByRole('region', { name: 'Situação' })).toContainText('Em andamento · 02/12/2026 · Conclusão sintética');
   await expect(detail.getByLabel('Situação da unidade')).toBeVisible();
-  await detail.getByLabel('Situação da unidade').selectOption('Em andamento');
+  // Vocabulário alinhado (REI-668): a sugestão do DataJud já está no enum e pode ser adotada.
+  await expect(detail.getByLabel('Situação da unidade')).toHaveValue('Em andamento');
   await detail.getByRole('button', { name: 'Salvar situação' }).click();
   await expect.poll(() => calls.find((call) => call.key === `PUT /processes/${cnj}/situation`)?.body).toEqual({ text: 'Em andamento' });
 

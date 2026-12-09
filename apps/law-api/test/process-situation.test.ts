@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Pool, ResultSetHeader } from 'mysql2/promise';
+import { LAW_PROCESS_UNIT_SITUATIONS } from '@fokus/contracts';
 import type { LawSession } from '@fokus/auth';
-import { latestMovement, ProcessListService, situationLabel } from '../src/processes.js';
+import { isUnitSituation, latestMovement, ProcessListService, situationLabel } from '../src/processes.js';
 
 const session = {
   issuer: 'https://cloud.synthetic.test', subject: 'synthetic-server', cpfHash: 'a'.repeat(64),
@@ -19,14 +20,30 @@ describe('situação do processo (REI-658)', () => {
     expect(latestMovement('não é json')).toBeNull();
   });
 
-  it('deriva o estado do nome do último andamento', () => {
-    expect(situationLabel('Conclusão')).toBe('Concluso');
-    expect(situationLabel('Conclusos os autos para despacho')).toBe('Concluso');
-    expect(situationLabel('Remetidos os autos para o Tribunal')).toBe('Em grau de recurso');
-    expect(situationLabel('Recebido o recurso de apelação')).toBe('Em grau de recurso');
-    expect(situationLabel('Arquivamento definitivo')).toBe('Arquivado');
+  it('deriva o estado do DataJud no vocabulário do enum da unidade (REI-668)', () => {
+    expect(situationLabel('Conclusão')).toBe('Em andamento');
+    expect(situationLabel('Conclusos os autos para despacho')).toBe('Em andamento');
+    expect(situationLabel('Remetidos os autos para o Tribunal')).toBe('Em Grau de Recurso');
+    expect(situationLabel('Recebido o recurso de apelação')).toBe('Em Grau de Recurso');
+    expect(situationLabel('Arquivamento definitivo')).toBe('Arquivado Definitivamente');
+    expect(situationLabel('Arquivamento provisório')).toBe('Arquivado Provisoriamente');
+    expect(situationLabel('Baixa definitiva')).toBe('Arquivado Definitivamente');
     expect(situationLabel('Suspensão ou Sobrestamento')).toBe('Suspenso');
+    expect(situationLabel('Autos do inquérito policial')).toBe('Em fase de Inquérito');
     expect(situationLabel('Juntada de petição')).toBe('Em andamento');
+    for (const label of [
+      'Conclusão', 'Remetidos os autos', 'Arquivamento definitivo', 'Arquivamento provisório',
+      'Suspensão', 'Inquérito', 'Juntada',
+    ]) {
+      expect(LAW_PROCESS_UNIT_SITUATIONS).toContain(situationLabel(label));
+      expect(isUnitSituation(situationLabel(label))).toBe(true);
+    }
+    // Rótulos antigos do DataJud não passam no PUT .../situation.
+    expect(isUnitSituation('Concluso')).toBe(false);
+    expect(isUnitSituation('Arquivado')).toBe(false);
+    expect(isUnitSituation('Em grau de recurso')).toBe(false);
+    expect(isUnitSituation('Em Grau de Recurso')).toBe(true);
+    expect(isUnitSituation('Arquivado Definitivamente')).toBe(true);
   });
 
   it('grava a situação manual mesmo quando o DataJud já trouxe movimentação', async () => {
@@ -74,7 +91,7 @@ describe('situação do processo (REI-658)', () => {
       situationEditable: true,
     });
     expect(fromDatajud).toMatchObject({
-      situation: { text: 'Concluso', movement: 'Conclusão sintética', origin: 'datajud' },
+      situation: { text: 'Em andamento', movement: 'Conclusão sintética', origin: 'datajud' },
       situationEditable: true,
     });
   });

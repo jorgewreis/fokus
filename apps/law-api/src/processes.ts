@@ -390,14 +390,26 @@ function parseSubjects(raw: unknown): string[] {
 
 const plain = (value: string): string => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
-/** Estado do processo a partir do nome do último andamento. Sem pista clara, "Em andamento". */
-export function situationLabel(title: string): string {
+type UnitSituation = (typeof LAW_PROCESS_UNIT_SITUATIONS)[number];
+
+/**
+ * Situação derivada do DataJud no vocabulário da unidade (REI-668).
+ * Sem pista clara, ou andamento ativo (ex.: conclusão), "Em andamento".
+ * O enum não tem "Concluso": conclusão ao juízo permanece em andamento.
+ */
+export function situationLabel(title: string): UnitSituation {
   const text = plain(title);
-  if (/arquiv|baixa/.test(text)) return 'Arquivado';
-  if (/recurso|apelac|embargos|agravo|remessa|remetid/.test(text)) return 'Em grau de recurso';
+  if (/arquiv.*provis|provisori.*arquiv/.test(text)) return 'Arquivado Provisoriamente';
+  if (/arquiv|baixa/.test(text)) return 'Arquivado Definitivamente';
+  if (/recurso|apelac|embargos|agravo|remessa|remetid/.test(text)) return 'Em Grau de Recurso';
   if (/suspen|sobrest/.test(text)) return 'Suspenso';
-  if (/conclus/.test(text)) return 'Concluso';
+  if (/inquerit/.test(text)) return 'Em fase de Inquérito';
   return 'Em andamento';
+}
+
+/** Confirma que o rótulo derivado cabe no enum aceito pelo PUT .../situation. */
+export function isUnitSituation(value: string): value is UnitSituation {
+  return (LAW_PROCESS_UNIT_SITUATIONS as readonly string[]).includes(value);
 }
 
 type MovementEntry = { date: string | null; title: string };
