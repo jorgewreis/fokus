@@ -747,7 +747,19 @@ export interface LawAllocationResult {
 }
 export declare const lawAllocationRequestSchema: Readonly<Record<string, unknown>>;
 
+/** Documento que a expedição representa; os setores são texto até existir o cadastro de setores. */
+export interface LawExpeditionDocument {
+  type: string;
+  number?: string;
+  recipient?: string;
+  originSector?: string;
+  fulfillmentSector?: string;
+  /** Data civil AAAA-MM-DD. */
+  plannedSendDate?: string;
+}
+
 export interface LawExpeditionFromTemplate {
+  document?: LawExpeditionDocument;
   processCnj: string;
   origin: string;
   priority: ExpeditionPriority;

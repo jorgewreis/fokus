@@ -33,7 +33,26 @@ import { useNow } from './use-now';
 /** assignee vazio = automática (regra, senão sorteio); preenchido = manual da chefia/admin. */
 type Line = { title: string; days: string; assignee: string };
 
+const DOCUMENT_TYPES = ['Mandado de citação', 'Mandado de intimação', 'Ofício', 'Alvará', 'Certidão'] as const;
+const SECTORS = ['Cartório', 'Gabinete', 'Secretaria'] as const;
+
+type Step = 'document' | 'tasks';
+
+/** dd/mm/aaaa to AAAA-MM-DD, or null when it is not a real calendar date. */
+function isoDate(text: string): string | null {
+  const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(text.trim());
+  if (!match) return null;
+  const iso = `${match[3]}-${match[2]}-${match[1]}`;
+  return new Date(`${iso}T00:00:00Z`).toISOString().slice(0, 10) === iso ? iso : null;
+}
+
 type Fields = {
+  docType: string;
+  docNumber: string;
+  recipient: string;
+  originSector: string;
+  fulfillmentSector: string;
+  sendDate: string;
   cnj: string;
   origin: string;
   priority: ExpeditionPriority;
@@ -42,7 +61,7 @@ type Fields = {
   lines: Line[];
 };
 
-type Errors = Partial<Record<'cnj' | 'origin' | 'determinationTitle' | 'templateId' | 'tasks' | 'form', string>>;
+type Errors = Partial<Record<'cnj' | 'docType' | 'sendDate' | 'origin' | 'determinationTitle' | 'templateId' | 'tasks' | 'form', string>>;
 
 const failures: Record<string, readonly [keyof Errors, string]> = {
   process_not_found: ['cnj', 'Não há processo cadastrado com este número, ou ele está fora do seu acesso.'],
@@ -62,11 +81,18 @@ const linesOf = (template: LawExpeditionTemplate | undefined): Line[] =>
 /** A task of an expedition takes at least one day, as in the template. */
 const taskDays = (value: string): number | null => parseDays(value) || null;
 
-function validate(fields: Fields): Errors {
+function validateDocumentStep(fields: Fields): Errors {
   const errors: Errors = {};
+  if (!fields.docType) errors.docType = 'Escolha o tipo do documento.';
+  if (fields.sendDate.trim() && !isoDate(fields.sendDate)) errors.sendDate = 'Use a data no formato dd/mm/aaaa.';
   if (!fields.cnj.trim()) errors.cnj = 'Informe o número do processo.';
   if (!fields.origin) errors.origin = 'Escolha a origem.';
   if (!fields.determinationTitle) errors.determinationTitle = 'Escolha a determinação.';
+  return errors;
+}
+
+function validate(fields: Fields): Errors {
+  const errors: Errors = validateDocumentStep(fields);
   if (!fields.templateId) errors.templateId = 'Escolha o modelo.';
   if (fields.lines.some((line) => taskDays(line.days) === null)) errors.tasks = 'Os dias de cada tarefa são um número inteiro, um ou maior.';
   return errors;
@@ -96,12 +122,14 @@ export function NewExpeditionPanel({ spaceId, members, canReadProcess, onCreated
   const [templates, setTemplates] = useState<LawExpeditionTemplate[] | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [fields, setFields] = useState<Fields>(() => ({
+    docType: '', docNumber: '', recipient: '', originSector: '', fulfillmentSector: '', sendDate: '',
     cnj: '', origin: '', priority: 'medium', determinationTitle: '', templateId: '', lines: [],
   }));
   const [errors, setErrors] = useState<Errors>({});
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [reviewing, setReviewing] = useState(false);
+  const [step, setStep] = useState<Step>('document');
   // The server counts the days from the submission, so an open panel must not keep yesterday as base.
   const now = useNow();
   const process = useProcess(fields.cnj, canReadProcess);
@@ -158,10 +186,22 @@ export function NewExpeditionPanel({ spaceId, members, canReadProcess, onCreated
   const changeLine = (index: number, next: Partial<Line>) =>
     change({ lines: fields.lines.map((line, position) => (position === index ? { ...line, ...next } : line)) });
 
+  function advance() {
+    const found = validateDocumentStep(fields);
+    setErrors(found);
+    if (Object.keys(found).length) { focusErrors(); return; }
+    setStep('tasks');
+  }
+
   function beginReview() {
     const found = validate(fields);
     setErrors(found);
-    if (Object.keys(found).length || !template) { focusErrors(); return; }
+    if (Object.keys(found).length || !template) {
+      // An error of the first step takes the person back to it; the summary then points at the field.
+      if (Object.keys(validateDocumentStep(fields)).length) setStep('document');
+      focusErrors();
+      return;
+    }
     setReviewing(true);
   }
 
@@ -171,6 +211,14 @@ export function NewExpeditionPanel({ spaceId, members, canReadProcess, onCreated
     if (Object.keys(found).length || !template) { setReviewing(false); focusErrors(); return; }
     const body: LawExpeditionFromTemplate = {
       processCnj: fields.cnj.trim(),
+      document: {
+        type: fields.docType,
+        ...(fields.docNumber.trim() ? { number: fields.docNumber.trim() } : {}),
+        ...(fields.recipient.trim() ? { recipient: fields.recipient.trim() } : {}),
+        ...(fields.originSector ? { originSector: fields.originSector } : {}),
+        ...(fields.fulfillmentSector ? { fulfillmentSector: fields.fulfillmentSector } : {}),
+        ...(isoDate(fields.sendDate) ? { plannedSendDate: isoDate(fields.sendDate)! } : {}),
+      },
       origin: fields.origin.trim(),
       priority: fields.priority,
       determinationTitle: fields.determinationTitle.trim(),
@@ -199,6 +247,7 @@ export function NewExpeditionPanel({ spaceId, members, canReadProcess, onCreated
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (reviewing) void create();
+    else if (step === 'document') advance();
     else beginReview();
   };
 
@@ -222,7 +271,15 @@ export function NewExpeditionPanel({ spaceId, members, canReadProcess, onCreated
           </div>
         )}
 
+        {!reviewing && (
+          <ol className="expedition-steps" aria-label="Etapas da criação">
+            <li aria-current={step === 'document' ? 'step' : undefined} className={step === 'document' ? 'is-current' : undefined}><b>1</b> Documento</li>
+            <li aria-current={step === 'tasks' ? 'step' : undefined} className={step === 'tasks' ? 'is-current' : undefined}><b>2</b> Diligências</li>
+          </ol>
+        )}
+
         <div className="new-task-fields" hidden={reviewing}>
+          <div className="expedition-step" hidden={step !== 'document'}>
           <label>Número do processo (CNJ)
             <input ref={cnjInput} value={fields.cnj} maxLength={25} autoComplete="off" required {...described('cnj')}
               onChange={(event) => change({ cnj: event.target.value })} />
@@ -253,8 +310,46 @@ export function NewExpeditionPanel({ spaceId, members, canReadProcess, onCreated
             </select>
           </label>
 
+          <fieldset className="expedition-document">
+            <legend>Documento emitido</legend>
+            <label>Tipo do documento
+              <select value={fields.docType} required {...described('docType')} onChange={(event) => change({ docType: event.target.value })}>
+                <option value="">Escolher tipo…</option>
+                {DOCUMENT_TYPES.map((type) => <option key={type} value={type}>{type}</option>)}
+              </select>
+            </label>
+            <label>Número do documento
+              <input value={fields.docNumber} maxLength={60} autoComplete="off" placeholder="Opcional (ex.: 0042/2026)"
+                onChange={(event) => change({ docNumber: event.target.value })} />
+            </label>
+            <label>Destinatário
+              <input value={fields.recipient} maxLength={200} autoComplete="off" onChange={(event) => change({ recipient: event.target.value })} />
+            </label>
+            <label>Data de envio prevista
+              <input value={fields.sendDate} maxLength={10} inputMode="numeric" placeholder="dd/mm/aaaa" {...described('sendDate')}
+                onChange={(event) => change({ sendDate: event.target.value })} />
+            </label>
+            <label>Setor de origem
+              <select value={fields.originSector} onChange={(event) => change({ originSector: event.target.value })}>
+                <option value="">Não informado</option>
+                {SECTORS.map((sector) => <option key={sector} value={sector}>{sector}</option>)}
+              </select>
+            </label>
+            <label>Setor de cumprimento
+              <select value={fields.fulfillmentSector} onChange={(event) => change({ fulfillmentSector: event.target.value })}>
+                <option value="">Não informado</option>
+                {SECTORS.map((sector) => <option key={sector} value={sector}>{sector}</option>)}
+              </select>
+            </label>
+            {message('docType')}
+            {message('sendDate')}
+          </fieldset>
+          </div>
+
+          <div className="expedition-step" hidden={step !== 'tasks'}>
+
           <label>Modelo
-            <select value={fields.templateId} required disabled={!templates} {...described('templateId')}
+            <select data-after-review value={fields.templateId} required disabled={!templates} {...described('templateId')}
               onChange={(event) => change({ templateId: event.target.value, lines: linesOf(templates?.find((item) => item.id === event.target.value)) })}>
               <option value="">{templates ? 'Escolher modelo…' : 'Carregando modelos…'}</option>
               {templates?.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
@@ -325,6 +420,7 @@ export function NewExpeditionPanel({ spaceId, members, canReadProcess, onCreated
           <p className="panel-note" role="status">
             {fields.lines.length ? `${plural(fields.lines.length, 'tarefa será criada', 'tarefas serão criadas')}.` : 'Escolha um modelo para ver as tarefas.'}
           </p>
+          </div>
         </div>
 
         {reviewing && template && (
@@ -332,6 +428,10 @@ export function NewExpeditionPanel({ spaceId, members, canReadProcess, onCreated
             <h3 id="new-expedition-review-title" ref={reviewHeading} tabIndex={-1}>Conferir expedição</h3>
             <p>Confira o que será criado. A versão do modelo não muda com esta operação.</p>
             <dl>
+              <dt>Documento</dt><dd>{fields.docType}{fields.docNumber.trim() ? ` · ${fields.docNumber.trim()}` : ''}</dd>
+              {fields.recipient.trim() && <><dt>Destinatário</dt><dd>{fields.recipient.trim()}</dd></>}
+              <dt>Setores</dt><dd>{fields.originSector || 'Não informado'} → {fields.fulfillmentSector || 'Não informado'}</dd>
+              {isoDate(fields.sendDate) && <><dt>Envio previsto</dt><dd>{fields.sendDate.trim()}</dd></>}
               <dt>Processo</dt><dd>{fields.cnj.trim()}</dd>
               <dt>Origem</dt><dd>{fields.origin.trim()}</dd>
               <dt>Determinação</dt><dd>{fields.determinationTitle.trim()}</dd>
@@ -375,11 +475,16 @@ export function NewExpeditionPanel({ spaceId, members, canReadProcess, onCreated
           <Button appearance="subtle" onClick={requestClose} isDisabled={saving}>Cancelar</Button>
           {reviewing ? (
             <>
-              <Button onClick={() => { setReviewing(false); window.requestAnimationFrame(() => cnjInput.current?.focus()); }} isDisabled={saving}>Voltar e editar</Button>
+              <Button onClick={() => { setReviewing(false); window.requestAnimationFrame(() => (step === 'document' ? cnjInput.current : dialog.current?.querySelector<HTMLElement>('select[data-after-review]'))?.focus()); }} isDisabled={saving}>Voltar e editar</Button>
               <Button type="submit" appearance="primary" isDisabled={saving}>{saving ? 'Criando…' : 'Confirmar criação'}</Button>
             </>
+          ) : step === 'document' ? (
+            <Button type="submit" appearance="primary">Avançar: diligências</Button>
           ) : (
-            <Button type="submit" appearance="primary" isDisabled={saving || !template}>Revisar e criar</Button>
+            <>
+              <Button onClick={() => setStep('document')}>Voltar ao documento</Button>
+              <Button type="submit" appearance="primary" isDisabled={saving || !template}>Revisar e criar</Button>
+            </>
           )}
         </div>
       </form>

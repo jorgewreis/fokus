@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { authorization, mockApi, signedIn } from './support';
+import { authorization, completeDocumentStep, mockApi, signedIn } from './support';
 
 const cnj = '0000001-59.2026.8.05.0001';
 const version = (number: number, tasks: { title: string; dueInDays: number }[]) =>
@@ -29,16 +29,26 @@ test('creates an expedition from an active template after review, adjusting days
   await page.getByRole('button', { name: 'Nova expedição' }).click();
   const panel = page.getByRole('dialog', { name: 'Nova expedição' });
   await expect(panel.getByLabel('Modelo').locator('option')).toHaveText(['Escolher modelo…', 'Modelo sintético']);
-  await expect(panel.getByLabel('Origem').locator('option')).toHaveText(origins);
+  await expect(panel.getByRole('combobox', { name: /^Origem/ }).locator('option')).toHaveText(origins);
   await expect(panel.getByLabel('Determinação').locator('option')).toHaveText(determinations);
-  await expect(panel.getByText(/Prazo gerencial: dias corridos contados a partir da data inicial da expedição/)).toBeVisible();
-  await expect(panel.getByText(/Alocação automática: regra da tarefa/)).toBeVisible();
   await expect(panel.locator('input[type="date"]')).toHaveCount(0);
   await expect(panel.getByLabel(/Alocação de|Direcionar/)).toHaveCount(0);
 
   await panel.getByLabel('Número do processo (CNJ)').fill(cnj);
-  await panel.getByLabel('Origem').selectOption('Audiência');
+  await panel.getByRole('combobox', { name: /^Origem/ }).selectOption('Audiência');
   await panel.getByLabel('Determinação').selectOption('Expedir');
+  await panel.getByLabel('Número do documento').fill('0042/2026');
+  await panel.getByLabel('Destinatário').fill('Réu Sintético');
+  await panel.getByLabel('Setor de origem').selectOption('Gabinete');
+  await panel.getByLabel('Setor de cumprimento').selectOption('Cartório');
+  await panel.getByLabel('Data de envio prevista').fill('31/02/2026');
+  await panel.getByLabel('Tipo do documento').selectOption('Mandado de citação');
+  await panel.getByRole('button', { name: 'Avançar: diligências' }).click();
+  await expect(panel.locator('#new-expedition-sendDate-error')).toHaveText('Use a data no formato dd/mm/aaaa.');
+  await panel.getByLabel('Data de envio prevista').fill('10/12/2026');
+  await panel.getByRole('button', { name: 'Avançar: diligências' }).click();
+  await expect(panel.getByText(/Prazo gerencial: dias corridos contados a partir da data inicial da expedição/)).toBeVisible();
+  await expect(panel.getByText(/Alocação automática: regra da tarefa/)).toBeVisible();
   await panel.getByLabel('Modelo').selectOption('template');
   await expect(panel.getByText(/Versão vigente do modelo: 2/)).toBeVisible();
   const tasks = panel.getByRole('list', { name: 'Tarefas do modelo' }).locator(':scope > li');
@@ -66,6 +76,10 @@ test('creates an expedition from an active template after review, adjusting days
   await expect(panel).toHaveCount(0);
   expect(calls.find((call) => call.key === 'POST /workspaces/space/expeditions/from-template')?.body).toEqual({
     processCnj: cnj, origin: 'Audiência', priority: 'medium', determinationTitle: 'Expedir',
+    document: {
+      type: 'Mandado de citação', number: '0042/2026', recipient: 'Réu Sintético',
+      originSector: 'Gabinete', fulfillmentSector: 'Cartório', plannedSendDate: '2026-12-10',
+    },
     templateId: 'template', templateVersion: 2, dueInDays: [2, 30],
     assigneeSubjects: [null, null],
   });
@@ -89,14 +103,15 @@ test('review allows editing without creating and keeps the template version read
   await page.getByRole('button', { name: 'Nova expedição' }).click();
   const panel = page.getByRole('dialog', { name: 'Nova expedição' });
   await panel.getByLabel('Número do processo (CNJ)').fill(cnj);
-  await panel.getByLabel('Origem').selectOption('Despacho');
+  await panel.getByRole('combobox', { name: /^Origem/ }).selectOption('Despacho');
   await panel.getByLabel('Determinação').selectOption('Intimar');
+  await completeDocumentStep(panel);
   await panel.getByLabel('Modelo').selectOption('template');
   await panel.getByRole('button', { name: 'Revisar e criar' }).click();
   await expect(panel.getByRole('heading', { name: 'Conferir expedição' })).toBeFocused();
   await expect(panel.locator('dt', { hasText: /^Versão do modelo$/ }).locator('xpath=following-sibling::dd[1]')).toHaveText('3');
   await panel.getByRole('button', { name: 'Voltar e editar' }).click();
-  await expect(panel.getByLabel('Número do processo (CNJ)')).toBeFocused();
+  await expect(panel.getByRole('combobox', { name: /^Modelo/ })).toBeFocused();
   await expect(panel.getByLabel('Determinação')).toHaveValue('Intimar');
   await expect(panel.getByText(/Versão vigente do modelo: 3/)).toBeVisible();
   expect(calls.filter((call) => call.key === 'POST /workspaces/space/expeditions/from-template')).toHaveLength(0);
@@ -121,6 +136,10 @@ test('offers directed manual allocation only to who can assign', async ({ page }
   await page.getByRole('button', { name: 'Nova', exact: true }).click();
   await page.getByRole('button', { name: 'Nova expedição' }).click();
   const panel = page.getByRole('dialog', { name: 'Nova expedição' });
+  await panel.getByLabel('Número do processo (CNJ)').fill(cnj);
+  await panel.getByRole('combobox', { name: /^Origem/ }).selectOption('Despacho');
+  await panel.getByLabel('Determinação').selectOption('Citar');
+  await completeDocumentStep(panel);
   await panel.getByLabel('Modelo').selectOption('template');
   await expect(panel.getByLabel('Direcionar Minutar')).toBeVisible();
   await expect(panel.getByLabel('Direcionar Minutar').locator('option')).toContainText(['Automática (regra, senão sorteio)', 'Servidora Sintética']);
@@ -141,21 +160,21 @@ test('shows an error summary, focuses the first invalid field, keeps values and 
   await page.getByRole('button', { name: 'Nova', exact: true }).click();
   await page.getByRole('button', { name: 'Nova expedição' }).click();
   const panel = page.getByRole('dialog', { name: 'Nova expedição' });
-  await panel.getByLabel('Modelo').selectOption('template');
-  await panel.getByRole('button', { name: 'Revisar e criar' }).click();
+  await panel.getByRole('button', { name: 'Avançar: diligências' }).click();
 
   const alert = panel.getByRole('alert');
   await expect(alert).toContainText('Informe o número do processo.');
   await expect(alert).toContainText('Escolha a origem.');
   await expect(alert).toContainText('Escolha a determinação.');
+  await expect(alert).toContainText('Escolha o tipo do documento.');
   await expect(panel.getByLabel('Número do processo (CNJ)')).toBeFocused();
 
   await panel.getByLabel('Número do processo (CNJ)').fill(cnj);
-  await expect(panel.getByLabel('Origem')).toHaveAttribute('aria-invalid', 'true');
+  await expect(panel.getByRole('combobox', { name: /^Origem/ })).toHaveAttribute('aria-invalid', 'true');
   await expect(panel.locator('#new-expedition-origin-error')).toHaveText('Escolha a origem.');
-  await panel.getByLabel('Origem').selectOption('Despacho');
+  await panel.getByRole('combobox', { name: /^Origem/ }).selectOption('Despacho');
   await panel.getByLabel('Determinação').selectOption('Citar');
-  await expect(panel.getByLabel('Origem')).toHaveValue('Despacho');
+  await expect(panel.getByRole('combobox', { name: /^Origem/ })).toHaveValue('Despacho');
   await expect(panel.getByLabel('Determinação')).toHaveValue('Citar');
 
   page.once('dialog', (dialog) => dialog.dismiss());

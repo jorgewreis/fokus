@@ -11,6 +11,7 @@ import {
   type LawAllocationCreationMode,
   type LawAllocationOrigin,
   type LawExpedition,
+  type LawExpeditionDocument,
   type LawExpeditionFromTemplate,
   type LawExpeditionRegistration,
   type LawExpeditionTemplate,
@@ -103,6 +104,22 @@ export class SignatureClosedError extends Error {}
 
 type TemplateTask = { title: string; dueInDays: number };
 type ExpeditionTemplateSource = { templateId: string; version: number; tasks: readonly TemplateTask[] };
+
+const DOCUMENT_TEXT_LIMITS = { type: 80, number: 60, recipient: 200, originSector: 80, fulfillmentSector: 80 } as const;
+
+/** Rejects blank or padded text and impossible dates before anything is written. */
+export function validateDocument(document: LawExpeditionDocument): void {
+  for (const [key, limit] of Object.entries(DOCUMENT_TEXT_LIMITS)) {
+    const value = (document as unknown as Record<string, string | undefined>)[key];
+    if (value === undefined) continue;
+    if (value.trim() !== value || !value || value.length > limit) throw new TypeError('Invalid expedition document.');
+  }
+  if (!document.type) throw new TypeError('Invalid expedition document.');
+  const date = document.plannedSendDate;
+  if (date !== undefined && (!/^\d{4}-\d{2}-\d{2}$/.test(date) || new Date(`${date}T00:00:00Z`).toISOString().slice(0, 10) !== date)) {
+    throw new TypeError('Invalid expedition document date.');
+  }
+}
 
 const asIso = (value: Date | string): string => value instanceof Date ? value.toISOString() : new Date(value).toISOString();
 
@@ -200,7 +217,8 @@ export class ExpeditionService {
   }
 
   async create(session: LawSession, role: LawRole, spaceId: string, input: LawExpeditionRegistration,
-    source?: ExpeditionTemplateSource): Promise<LawExpedition> {
+    source?: ExpeditionTemplateSource, document?: LawExpeditionDocument): Promise<LawExpedition> {
+    if (document) validateDocument(document);
     if (!isValidCnjNumber(input.processCnj) || input.origin.trim() !== input.origin || !input.origin.trim()
       || input.origin.length > 120 || input.determinationTitle.trim() !== input.determinationTitle
       || input.tasks.some((task) => task.title.trim() !== task.title || task.title.length > 500
@@ -287,7 +305,13 @@ export class ExpeditionService {
           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [...itemBase, expeditionId, id, source.templateId,
           source.version, taskIds.length, task.title, sourceTask.dueInDays, new Date(task.dueAt)]);
       }
+      if (document) await connection.execute(`INSERT INTO law_expedition_documents
+        (organization_id, unit_id, space_id, expedition_id, document_type, document_number, recipient, origin_sector,
+         fulfillment_sector, planned_send_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [...itemBase, expeditionId,
+        document.type, document.number ?? null, document.recipient ?? null, document.originSector ?? null,
+        document.fulfillmentSector ?? null, document.plannedSendDate ?? null]);
       await this.audit(connection, session, 'work.expedition.created', 'work_item', expeditionId, {
+        ...(document ? { documentType: document.type } : {}),
         processId: process.processId, origin: input.origin, priority: input.priority, determinationId, taskIds,
         allocations: allocations.map((allocation, index) => ({ taskId: taskIds[index], assigneeSubject: allocation.subject,
           origin: allocation.origin, ...(allocation.draw ? { draw: allocation.draw } : {}) })),
@@ -442,7 +466,7 @@ export class ExpeditionService {
     return this.create(session, role, spaceId, {
       processCnj: input.processCnj, origin: input.origin, priority: input.priority,
       determinationTitle: input.determinationTitle, tasks,
-    }, { templateId: template.id, version: version.number, tasks: planned });
+    }, { templateId: template.id, version: version.number, tasks: planned }, input.document);
   }
 
   async createStandaloneTask(session: LawSession, role: LawRole, spaceId: string, input: LawStandaloneTaskRegistration): Promise<{
@@ -1393,6 +1417,11 @@ export function registerExpeditionRoutes(app: FastifyInstance, pool: Pool): void
         priority: { type: 'string', enum: ['low', 'medium', 'high', 'urgent', 'critical'] },
         determinationTitle: { type: 'string', minLength: 1, maxLength: 500 }, templateId: { type: 'string', format: 'uuid' },
         templateVersion: { type: 'integer', minimum: 1 },
+        document: { type: 'object', additionalProperties: false, required: ['type'], properties: {
+          type: { type: 'string', minLength: 1, maxLength: 80 }, number: { type: 'string', minLength: 1, maxLength: 60 },
+          recipient: { type: 'string', minLength: 1, maxLength: 200 }, originSector: { type: 'string', minLength: 1, maxLength: 80 },
+          fulfillmentSector: { type: 'string', minLength: 1, maxLength: 80 }, plannedSendDate: { type: 'string', minLength: 10, maxLength: 10 },
+        } },
         dueInDays: { type: 'array', minItems: 1, maxItems: 100, items: { type: 'integer', minimum: 1, maximum: 3650 } },
         assigneeSubjects: { type: 'array', minItems: 1, maxItems: 100,
           items: { type: ['string', 'null'], minLength: 1, maxLength: 255 } },

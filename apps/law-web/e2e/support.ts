@@ -97,3 +97,9 @@ export async function mockApi(page: Page, replies: Replies): Promise<Call[]> {
 export async function mockLogin(page: Page): Promise<void> {
   await page.route('**/auth/login', (route) => route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: '<h1>Login sintético</h1>' }));
 }
+
+/** Fills the document step of the new expedition panel and advances to the tasks step. */
+export async function completeDocumentStep(panel: import('@playwright/test').Locator, type = 'Ofício'): Promise<void> {
+  await panel.getByLabel('Tipo do documento').selectOption(type);
+  await panel.getByRole('button', { name: 'Avançar: diligências' }).click();
+}

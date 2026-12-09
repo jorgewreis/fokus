@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { authorization, list, mockApi, row, signedIn, type Replies } from './support';
+import { authorization, completeDocumentStep, list, mockApi, row, signedIn, type Replies } from './support';
 
 const cnj = '0000001-59.2026.8.05.0001';
 
@@ -73,11 +73,12 @@ test('clarifies joint expedition initial date and keeps calendar-day forecasts',
   await page.getByRole('button', { name: 'Nova expedição' }).click();
   const panel = page.getByRole('dialog', { name: 'Nova expedição' });
 
-  await expect(panel.getByText(/data inicial da expedição \(criação deste conjunto\)/)).toBeVisible();
   await expect(panel.locator('input[type="date"]')).toHaveCount(0);
   await panel.getByLabel('Número do processo (CNJ)').fill(cnj);
-  await panel.getByLabel('Origem').selectOption('Audiência');
+  await panel.getByRole('combobox', { name: /^Origem/ }).selectOption('Audiência');
   await panel.getByLabel('Determinação').selectOption('Expedir');
+  await completeDocumentStep(panel);
+  await expect(panel.getByText(/data inicial da expedição \(criação deste conjunto\)/)).toBeVisible();
   await panel.getByLabel('Modelo').selectOption('template');
   await expect(panel.getByText('Conclusão prevista a partir da criação: 18/12/2026')).toBeVisible();
   await expect(panel.getByText(/Exemplo: 10 dias corridos a partir de 08\/12\/2026 → conclusão prevista 18\/12\/2026/)).toBeVisible();
