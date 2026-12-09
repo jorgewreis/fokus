@@ -61,6 +61,7 @@ test('archives a model only after an explicit confirmation', async ({ page }) =>
   });
   await page.goto('/templates');
 
+  await page.getByLabel('Mais ações do modelo').click();
   await page.getByRole('button', { name: 'Arquivar', exact: true }).click();
   await expect(page.getByRole('region', { name: 'Confirmar arquivamento' })).toBeVisible();
   expect(calls.some((call) => call.key.startsWith('DELETE'))).toBe(false);

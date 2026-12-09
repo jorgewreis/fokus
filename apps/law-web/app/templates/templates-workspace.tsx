@@ -332,8 +332,13 @@ function TemplateDetail({ spaceId, template, onNewVersion, onChanged, onRemoved 
         <span className="templates-meta">Versão atual: {template.currentVersion}</span>
         <span className="templates-buttons">
           {active && <Button appearance="primary" onClick={onNewVersion} isDisabled={busy}>Nova versão</Button>}
-          {active && <Button onClick={() => { setConfirm('archive'); setNotice(null); }} isDisabled={busy}>Arquivar</Button>}
-          <Button appearance="danger" onClick={() => { setConfirm('delete'); setTypedName(''); setNotice(null); }} isDisabled={busy}>Excluir definitivamente</Button>
+          <details className="templates-more">
+            <summary aria-label="Mais ações do modelo">⋯</summary>
+            <div className="templates-more__list">
+              {active && <Button onClick={() => { setConfirm('archive'); setNotice(null); }} isDisabled={busy}>Arquivar</Button>}
+              <Button appearance="danger" onClick={() => { setConfirm('delete'); setTypedName(''); setNotice(null); }} isDisabled={busy}>Excluir definitivamente</Button>
+            </div>
+          </details>
         </span>
       </header>
 
