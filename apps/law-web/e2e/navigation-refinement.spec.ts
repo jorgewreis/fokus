@@ -1,5 +1,63 @@
 import { expect, test } from '@playwright/test';
-import { authorization, mockApi, preferences, signedIn } from './support';
+import { authorization, mockApi, preferences, signedIn, type Replies } from './support';
+
+const dockReplies: Replies = {
+  ...signedIn,
+  'GET /auth/authorization': {
+    status: 200,
+    body: { ...authorization, permissions: [...authorization.permissions, 'process.read'] },
+  },
+  'GET /me/view-preferences/central': {
+    status: 200,
+    body: {
+      version: 2,
+      widgets: [
+        { id: 'mine', visible: true, x: 0, y: 0, w: 3, h: 2 },
+        { id: 'overdue', visible: true, x: 3, y: 0, w: 3, h: 2 },
+        { id: 'dueToday', visible: true, x: 6, y: 0, w: 3, h: 2 },
+        { id: 'pendingConfirmation', visible: true, x: 9, y: 0, w: 3, h: 2 },
+        { id: 'deadlines', visible: true, x: 0, y: 2, w: 8, h: 6 },
+        { id: 'pendencies', visible: true, x: 8, y: 2, w: 4, h: 4 },
+        { id: 'expeditions', visible: true, x: 8, y: 6, w: 4, h: 2 },
+      ],
+    },
+  },
+  'PUT /me/view-preferences/central': { status: 204 },
+  'GET /processes': { status: 200, body: { processes: [] } },
+  'GET /workspaces/space/analytics/report': {
+    status: 200,
+    body: {
+      dimension: 'stage',
+      period: { createdFrom: null, createdTo: null },
+      generatedAt: '2026-12-08T12:00:00.000Z',
+      dueSoonDays: 3,
+      minimumGroupSize: 3,
+      totals: null,
+      groups: [],
+    },
+  },
+  'GET /me/view-preferences/analytics': {
+    status: 200,
+    body: {
+      dimension: 'stage',
+      widgets: [
+        { id: 'indicators', visible: true },
+        { id: 'breakdown', visible: true },
+        { id: 'share', visible: true },
+        { id: 'trend', visible: true },
+        { id: 'table', visible: true },
+      ],
+    },
+  },
+  'PUT /me/view-preferences/analytics': { status: 204 },
+};
+
+const dockDestinations = [
+  { shortcut: 'Atalho: Central', heading: 'Central' },
+  { shortcut: 'Atalho: Gestão de Expedições', heading: 'Gestão de Expedições' },
+  { shortcut: 'Atalho: Processos', heading: 'Processos' },
+  { shortcut: 'Atalho: Central analítica', heading: 'Central analítica' },
+] as const;
 
 test('desktop navigation groups are keyboard operable and dock identifies the current route', async ({ page }) => {
   await mockApi(page, signedIn);
@@ -15,6 +73,28 @@ test('desktop navigation groups are keyboard operable and dock identifies the cu
   await expect(group).toHaveAttribute('open', '');
   await expect(nav.getByRole('link', { name: 'Gestão de Expedições' })).toHaveAttribute('aria-current', 'page');
   await expect(page.getByRole('navigation', { name: 'Atalhos de navegação' }).getByRole('link', { name: 'Atalho: Gestão de Expedições' })).toHaveAttribute('aria-current', 'page');
+});
+
+test('dock demo destinations navigate, keep selection identifiable and stay clickable during liquid animation', async ({ page }) => {
+  await mockApi(page, dockReplies);
+  await page.goto('/tasks');
+  const dock = page.getByRole('navigation', { name: 'Atalhos de navegação' });
+  await expect(dock.getByRole('link')).toHaveCount(dockDestinations.length);
+
+  for (const destination of dockDestinations) {
+    const link = dock.getByRole('link', { name: destination.shortcut, exact: true });
+    await link.click();
+    await expect(page.getByRole('heading', { name: destination.heading, exact: true })).toBeVisible();
+    await expect(link).toHaveAttribute('aria-current', 'page');
+    await expect(link).toHaveClass(/is-active/);
+  }
+
+  const active = dock.getByRole('link', { name: 'Atalho: Central analítica', exact: true });
+  expect(await active.evaluate((element) => getComputedStyle(element, '::before').animationName)).toBe('dock-liquid');
+  await dock.getByRole('link', { name: 'Atalho: Central', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Central', exact: true })).toBeVisible();
+  await expect(dock.getByRole('link', { name: 'Atalho: Central', exact: true })).toHaveAttribute('aria-current', 'page');
+  await expect(active).not.toHaveAttribute('aria-current', 'page');
 });
 
 test('mobile menu closes on Escape, returns focus and does not overflow the viewport', async ({ page }) => {

@@ -100,6 +100,7 @@ test('review allows editing without creating and keeps the template version read
   await expect(panel.getByLabel('Determinação')).toHaveValue('Intimar');
   await expect(panel.getByText(/Versão vigente do modelo: 3/)).toBeVisible();
   expect(calls.filter((call) => call.key === 'POST /workspaces/space/expeditions/from-template')).toHaveLength(0);
+  page.once('dialog', (dialog) => dialog.accept());
   await panel.getByRole('button', { name: 'Cancelar' }).click();
   await expect(panel).toHaveCount(0);
   expect(calls.filter((call) => call.key === 'POST /workspaces/space/expeditions/from-template')).toHaveLength(0);
@@ -123,4 +124,45 @@ test('offers directed manual allocation only to who can assign', async ({ page }
   await panel.getByLabel('Modelo').selectOption('template');
   await expect(panel.getByLabel('Direcionar Minutar')).toBeVisible();
   await expect(panel.getByLabel('Direcionar Minutar').locator('option')).toContainText(['Automática (regra, senão sorteio)', 'Servidora Sintética']);
+});
+
+test('shows an error summary, focuses the first invalid field, keeps values and guards unsaved edits', async ({ page }) => {
+  await mockApi(page, {
+    ...signedIn,
+    'GET /auth/authorization': { status: 200, body: { ...authorization, permissions: ['work.read', 'work.create', 'process.read'] } },
+    [`GET /processes/${cnj}`]: { status: 200, body: { className: null, subjects: [], defendantName: 'Réu Sintético', legalPriorities: [] } },
+    'GET /workspaces/space/expedition-templates': { status: 200, body: [
+      { id: 'template', name: 'Modelo sintético', status: 'active', currentVersion: 1, versions: [
+        version(1, [{ title: 'Minutar', dueInDays: 2 }]),
+      ] },
+    ] },
+  });
+  await page.goto('/tasks');
+  await page.getByRole('button', { name: 'Nova', exact: true }).click();
+  await page.getByRole('button', { name: 'Nova expedição' }).click();
+  const panel = page.getByRole('dialog', { name: 'Nova expedição' });
+  await panel.getByLabel('Modelo').selectOption('template');
+  await panel.getByRole('button', { name: 'Revisar e criar' }).click();
+
+  const alert = panel.getByRole('alert');
+  await expect(alert).toContainText('Informe o número do processo.');
+  await expect(alert).toContainText('Escolha a origem.');
+  await expect(alert).toContainText('Escolha a determinação.');
+  await expect(panel.getByLabel('Número do processo (CNJ)')).toBeFocused();
+
+  await panel.getByLabel('Número do processo (CNJ)').fill(cnj);
+  await expect(panel.getByLabel('Origem')).toHaveAttribute('aria-invalid', 'true');
+  await expect(panel.locator('#new-expedition-origin-error')).toHaveText('Escolha a origem.');
+  await panel.getByLabel('Origem').selectOption('Despacho');
+  await panel.getByLabel('Determinação').selectOption('Citar');
+  await expect(panel.getByLabel('Origem')).toHaveValue('Despacho');
+  await expect(panel.getByLabel('Determinação')).toHaveValue('Citar');
+
+  page.once('dialog', (dialog) => dialog.dismiss());
+  await panel.getByRole('button', { name: 'Cancelar' }).click();
+  await expect(panel).toBeVisible();
+
+  page.once('dialog', (dialog) => dialog.accept());
+  await panel.getByRole('button', { name: 'Cancelar' }).click();
+  await expect(panel).toHaveCount(0);
 });

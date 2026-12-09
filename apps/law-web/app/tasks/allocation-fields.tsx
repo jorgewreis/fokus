@@ -55,6 +55,8 @@ export function AllocationFields({ name, legend, value, members, showSelfClaimPo
           <select
             value={value.assignee}
             aria-label="Pessoa responsável"
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? errorId : undefined}
             onChange={(event) => onChange({ ...value, mode: 'manual', assignee: event.target.value })}
           >
             <option value="">Escolher…</option>

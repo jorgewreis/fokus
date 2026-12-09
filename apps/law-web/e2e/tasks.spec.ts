@@ -25,6 +25,27 @@ test('groups the tasks and opens only the groups that need attention', async ({ 
   await expect(titleCell(page, 'Preparar mandado')).toBeVisible();
 });
 
+test('summarises the expedition list with indicators, insight and charts', async ({ page }) => {
+  await mockApi(page, signedIn);
+  await page.goto('/tasks');
+
+  const summary = page.getByRole('region', { name: 'Resumo das expedições' });
+  await expect(summary.locator('.ov-kpi').filter({ hasText: 'Expedições' })).toContainText('2');
+  await expect(summary.locator('.ov-kpi').filter({ hasText: 'Expedições' })).toContainText('1 com tarefa vencida');
+  await expect(summary.locator('.ov-kpi').filter({ hasText: 'Tarefas na consulta' })).toContainText('3');
+  await expect(summary.locator('.ov-kpi').filter({ hasText: 'Vencidas' })).toContainText('1');
+  await expect(summary.locator('.ov-kpi').filter({ hasText: 'Vencendo hoje' })).toContainText('0');
+
+  await expect(summary.getByRole('note')).toContainText(
+    '1 de 2 expedições têm tarefa vencida. 1 tarefa está vencida e 0 vencem hoje.',
+  );
+  await expect(summary.getByRole('heading', { name: 'Andamento por expedição' })).toBeVisible();
+  await expect(summary.getByText('Ofício sintético')).toBeVisible();
+  await expect(summary.getByText('Carta sintética')).toBeVisible();
+  await expect(summary.getByRole('heading', { name: 'Situação dos prazos' })).toBeVisible();
+  await expect(summary.getByRole('img', { name: '33% das tarefas vencidas' })).toBeVisible();
+});
+
 test('shows the criteria behind the position of a task', async ({ page }) => {
   await mockApi(page, signedIn);
   await page.goto('/tasks');
@@ -64,18 +85,23 @@ test('tells apart an empty workspace and a search without matches', async ({ pag
     'GET /workspaces/space/tasks': (url) => ({ status: 200, body: url.searchParams.get('mine') ? { ...emptyList, visibleTotal: 3 } : emptyList }),
   });
   await page.goto('/tasks');
-  await expect(page.getByRole('heading', { name: 'Nenhuma tarefa', exact: true })).toBeVisible();
+  await expect(page.getByRole('status', { name: 'Nenhuma tarefa', exact: true })).toBeVisible();
 
   await page.getByRole('button', { name: 'Filtros', exact: true }).click();
   await page.getByRole('button', { name: 'Minhas' }).click();
-  await expect(page.getByRole('heading', { name: 'Nenhuma tarefa corresponde à busca' })).toBeVisible();
+  const noMatch = page.getByRole('status', { name: 'Nenhuma tarefa corresponde à busca' });
+  await expect(noMatch).toBeVisible();
+  await noMatch.getByRole('button', { name: 'Limpar filtros' }).click();
+  await expect(page.getByRole('status', { name: 'Nenhuma tarefa', exact: true })).toBeVisible();
 });
 
 test('shows no permission and a retry after a failure', async ({ page }) => {
   let status = 503;
   await mockApi(page, { ...signedIn, 'GET /workspaces/space/tasks': () => (status === 200 ? { status, body: list } : { status, body: { error: 'x' } }) });
   await page.goto('/tasks');
-  await expect(page.getByRole('heading', { name: 'Não foi possível carregar as tarefas' })).toBeVisible();
+  const failed = page.getByRole('alert').filter({ hasText: 'Não foi possível carregar as tarefas' });
+  await expect(failed).toBeVisible();
+  await expect(failed.getByRole('button', { name: 'Tentar novamente' })).toBeVisible();
 
   status = 200;
   await page.getByRole('button', { name: 'Tentar novamente' }).click();
@@ -83,7 +109,8 @@ test('shows no permission and a retry after a failure', async ({ page }) => {
 
   status = 403;
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
-  await expect(page.getByRole('heading', { name: 'Sem permissão para consultar tarefas' })).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: 'Sem permissão para consultar tarefas' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Tentar novamente' })).toHaveCount(0);
   await expect(titleCell(page, 'Certidão avulsa')).toBeHidden();
 });
 

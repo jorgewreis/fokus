@@ -18,9 +18,11 @@ import {
   type AllocationChoice,
 } from './allocation-fields';
 import './new-task-panel.css';
+import { confirmDiscardEdits, focusFirstInvalid, listedErrors } from './panel-form';
 import { ProcessBlock, useProcess } from './process-block';
 import { forecastLabel, parseDays } from './schedule';
 import { rememberSelfClaimPolicy } from './self-claim-policy';
+import { parseTaskPoints, writeSyntheticTaskPoints } from './task-production-score';
 import { useNow } from './use-now';
 
 export type NewTaskCatalog = {
@@ -37,6 +39,8 @@ type Fields = {
   taskTypeId: string;
   stage: string;
   days: string;
+  /** Pontuação sintética da tarefa (1–5); não enviada à API nesta etapa. */
+  taskPoints: string;
   allocation: AllocationChoice;
   customValues: Record<string, CustomValue>;
 };
@@ -59,6 +63,7 @@ const initialFields = (catalog: NewTaskCatalog): Fields => ({
   taskTypeId: catalog.taskTypes[0]?.id ?? '',
   stage: catalog.workflow?.stages.find((stage) => !stage.terminal && stage.code !== LAW_SIGNATURE_STAGE)?.code ?? '',
   days: '',
+  taskPoints: '1',
   allocation: { mode: 'automatic', assignee: '', allowSelfClaimWhenAllocated: false },
   customValues: {},
 });
@@ -96,7 +101,10 @@ function validate(fields: Fields, customFields: readonly LawTaskCustomField[]): 
   if (!fields.taskTypeId) errors.taskTypeId = 'Escolha o tipo.';
   if (!fields.stage) errors.stage = 'Escolha a etapa inicial.';
   if (parseDays(fields.days) === null) errors.days = 'Informe os dias corridos: um número inteiro, zero ou maior.';
-  if (fields.allocation.mode === 'manual' && !fields.allocation.assignee) errors.allocation = 'Escolha a pessoa responsável para a alocação manual.';
+  if (parseTaskPoints(fields.taskPoints) === null) errors.taskPoints = 'Informe a pontuação da tarefa: inteiro de 1 a 5.';
+  if (fields.allocation.mode === 'manual' && !fields.allocation.assignee) {
+    errors.allocation = 'Escolha a pessoa responsável para a alocação manual.';
+  }
   for (const field of customFields) {
     const message = customError(field, fields.customValues[field.id]);
     if (message) errors[customKey(field)] = message;
@@ -118,13 +126,14 @@ export function NewTaskPanel({ spaceId, catalog, members, canReadProcess, onCrea
   const dialog = useRef<HTMLDialogElement>(null);
   const [fields, setFields] = useState<Fields>(() => initialFields(catalog));
   const [errors, setErrors] = useState<Errors>({});
+  const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [created, setCreated] = useState<string | null>(null);
   const [reviewing, setReviewing] = useState(false);
   const [createAnother, setCreateAnother] = useState(false);
   const reviewHeading = useRef<HTMLHeadingElement>(null);
   const titleInput = useRef<HTMLInputElement>(null);
-  const errorSummary = useRef<HTMLParagraphElement>(null);
+  const errorSummary = useRef<HTMLDivElement>(null);
   // The server counts the days from the submission, so an open panel must not keep yesterday as base.
   const now = useNow();
   const process = useProcess(fields.cnj, canReadProcess);
@@ -133,6 +142,7 @@ export function NewTaskPanel({ spaceId, catalog, members, canReadProcess, onCrea
   const creationFields = (selectedType?.customFields ?? []).filter((field) => (field.moment ?? 'create') === 'create');
   const answered = Object.fromEntries(creationFields.map((field) => [field.id, customPayload(field, fields.customValues[field.id])]));
   const customFields = creationFields.filter((field) => evaluateFieldCondition(field.visibleWhen, answered));
+  const summary = listedErrors(errors);
 
   useEffect(() => {
     const element = dialog.current;
@@ -144,10 +154,17 @@ export function NewTaskPanel({ spaceId, catalog, members, canReadProcess, onCrea
   }, [reviewing]);
 
   function focusErrors() {
-    window.requestAnimationFrame(() => errorSummary.current?.focus());
+    focusFirstInvalid(dialog.current, errorSummary.current);
+  }
+
+  function requestClose() {
+    if (saving) return;
+    if (!confirmDiscardEdits(dirty)) return;
+    onClose();
   }
 
   function change(next: Partial<Fields>) {
+    setDirty(true);
     setFields((value) => ({ ...value, ...next }));
     setErrors((value) => {
       const rest = { ...value };
@@ -158,6 +175,7 @@ export function NewTaskPanel({ spaceId, catalog, members, canReadProcess, onCrea
   }
 
   function changeCustom(field: LawTaskCustomField, raw: CustomValue) {
+    setDirty(true);
     setFields((value) => ({ ...value, customValues: { ...value.customValues, [field.id]: raw } }));
     setErrors((value) => {
       const rest = { ...value };
@@ -194,17 +212,21 @@ export function NewTaskPanel({ spaceId, catalog, members, canReadProcess, onCrea
       ...(customFieldValues.length ? { customFieldValues } : {}),
       ...allocationPayload(fields.allocation),
     };
+    const taskPoints = parseTaskPoints(fields.taskPoints)!;
     setSaving(true);
     try {
       const response = await lawSend('POST', `/workspaces/${encodeURIComponent(spaceId)}/standalone-tasks`, body);
-      const created = await response.json().catch(() => null) as { id?: unknown } | null;
-      if (typeof created?.id === 'string' && created.id) {
-        rememberSelfClaimPolicy(created.id, fields.allocation.allowSelfClaimWhenAllocated);
+      const createdTask = await response.json().catch(() => null) as { id?: unknown } | null;
+      if (typeof createdTask?.id === 'string' && createdTask.id) {
+        rememberSelfClaimPolicy(createdTask.id, fields.allocation.allowSelfClaimWhenAllocated);
       }
+      // Pontuação ainda não segue para a API; fica só na ponte sintética da prévia.
+      writeSyntheticTaskPoints(taskPoints);
       onCreated();
       if (!another) { onClose(); return; }
       // The process stays, so a series of tasks of the same case is quick to register.
       setFields({ ...initialFields(catalog), cnj: fields.cnj, taskTypeId: fields.taskTypeId });
+      setDirty(Boolean(fields.cnj.trim()));
       setReviewing(false);
       setCreated(body.title);
     } catch (error) {
@@ -233,12 +255,15 @@ export function NewTaskPanel({ spaceId, catalog, members, canReadProcess, onCrea
 
   return (
     <dialog ref={dialog} className="task-panel" aria-labelledby="new-task-title" onClose={onClose}
-      onCancel={(event) => { if (saving) event.preventDefault(); }}>
+      onCancel={(event) => { if (saving || !confirmDiscardEdits(dirty)) event.preventDefault(); }}>
       <form onSubmit={submit} noValidate>
         <h2 id="new-task-title">Nova tarefa avulsa</h2>
         <p className="panel-note">Associe a tarefa a um processo e revise os dados antes de confirmar.</p>
-        {!reviewing && Object.keys(errors).length > 0 && (
-          <p ref={errorSummary} className="panel-error" role="alert" tabIndex={-1}>Revise os campos destacados antes de continuar.</p>
+        {!reviewing && summary.length > 0 && (
+          <div ref={errorSummary} className="panel-error-summary" role="alert" tabIndex={-1}>
+            <p className="panel-error">Revise os campos destacados antes de continuar.</p>
+            <ul>{summary.map((text) => <li key={text}>{text}</li>)}</ul>
+          </div>
         )}
         <div className="new-task-fields" hidden={reviewing}>
         <label>Número do processo (CNJ)
@@ -280,6 +305,15 @@ export function NewTaskPanel({ spaceId, catalog, members, canReadProcess, onCrea
         {message('days')}
         <p className="panel-note" role="status">{forecast ? `Conclusão prevista: ${forecast}` : 'A conclusão prevista aparece ao informar os dias.'}</p>
 
+        <label>Pontuação da tarefa
+          <input value={fields.taskPoints} inputMode="numeric" maxLength={1} required {...described('taskPoints')}
+            aria-describedby="new-task-taskPoints-help" onChange={(event) => change({ taskPoints: event.target.value })} />
+        </label>
+        {message('taskPoints')}
+        <p className="panel-note" id="new-task-taskPoints-help">
+          Valor inteiro de 1 a 5, usado na prévia de distribuição. Ainda não é enviado à API.
+        </p>
+
         <AllocationFields name="new-task-allocation" legend="Alocação" value={fields.allocation} members={members}
           showSelfClaimPolicy error={errors.allocation} onChange={(allocation) => change({ allocation })} />
 
@@ -297,6 +331,7 @@ export function NewTaskPanel({ spaceId, catalog, members, canReadProcess, onCrea
               <dt>Tipo</dt><dd>{selectedType?.name}</dd>
               <dt>Etapa inicial</dt><dd>{catalog.workflow?.stages.find((stage) => stage.code === fields.stage)?.name}</dd>
               <dt>Prazo gerencial</dt><dd>{fields.days.trim()} dias corridos · conclusão prevista {forecast}</dd>
+              <dt>Pontuação da tarefa</dt><dd>{fields.taskPoints.trim()}</dd>
               <dt>Alocação</dt><dd>{allocationSummary(fields.allocation, members)}</dd>
               <dt>Autoalocação com responsável</dt>
               <dd>{fields.allocation.allowSelfClaimWhenAllocated
@@ -315,7 +350,7 @@ export function NewTaskPanel({ spaceId, catalog, members, canReadProcess, onCrea
           </section>
         )}
         <div className="panel-actions">
-          <Button appearance="subtle" onClick={onClose} isDisabled={saving}>Cancelar</Button>
+          <Button appearance="subtle" onClick={requestClose} isDisabled={saving}>Cancelar</Button>
           {reviewing ? (
             <>
               <Button onClick={() => { setReviewing(false); window.requestAnimationFrame(() => titleInput.current?.focus()); }} isDisabled={saving}>Voltar e editar</Button>

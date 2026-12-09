@@ -20,6 +20,7 @@ import { allocationLabels } from './allocation-fields';
 import { useExpeditionOptionCatalog } from './expedition-option-catalog';
 import { personName, plural, priorityLabels } from './format';
 import './new-task-panel.css';
+import { confirmDiscardEdits, focusFirstInvalid, listedErrors } from './panel-form';
 import { ProcessBlock, useProcess } from './process-block';
 import { forecastLabel, parseDays } from './schedule';
 import { useNow } from './use-now';
@@ -86,13 +87,14 @@ export function NewExpeditionPanel({ spaceId, members, canReadProcess, onCreated
   const dialog = useRef<HTMLDialogElement>(null);
   const reviewHeading = useRef<HTMLHeadingElement>(null);
   const cnjInput = useRef<HTMLInputElement>(null);
-  const errorSummary = useRef<HTMLParagraphElement>(null);
+  const errorSummary = useRef<HTMLDivElement>(null);
   const [templates, setTemplates] = useState<LawExpeditionTemplate[] | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [fields, setFields] = useState<Fields>(() => ({
     cnj: '', origin: '', priority: 'medium', determinationTitle: '', templateId: '', lines: [],
   }));
   const [errors, setErrors] = useState<Errors>({});
+  const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [reviewing, setReviewing] = useState(false);
   // The server counts the days from the submission, so an open panel must not keep yesterday as base.
@@ -100,6 +102,7 @@ export function NewExpeditionPanel({ spaceId, members, canReadProcess, onCreated
   const process = useProcess(fields.cnj, canReadProcess);
   const options = useExpeditionOptionCatalog();
   const richCatalog = useRichTemplateCatalog();
+  const summary = listedErrors(errors);
 
   useEffect(() => {
     const element = dialog.current;
@@ -123,13 +126,28 @@ export function NewExpeditionPanel({ spaceId, members, canReadProcess, onCreated
   const richModel = template ? findRichModelForApiTemplate(template.id) : undefined;
   const richTasks = richModel ? tasksOfModel(richModel, richCatalog.tasks) : [];
 
+  function requestClose() {
+    if (saving) return;
+    if (!confirmDiscardEdits(dirty)) return;
+    onClose();
+  }
+
   function focusErrors() {
-    window.requestAnimationFrame(() => errorSummary.current?.focus());
+    focusFirstInvalid(dialog.current, errorSummary.current);
   }
 
   function change(next: Partial<Fields>) {
+    setDirty(true);
     setFields((value) => ({ ...value, ...next }));
-    setErrors({});
+    setErrors((value) => {
+      const rest = { ...value };
+      for (const key of Object.keys(next)) {
+        if (key === 'lines') delete rest.tasks;
+        else delete rest[key as keyof Errors];
+      }
+      delete rest.form;
+      return rest;
+    });
   }
 
   const changeLine = (index: number, next: Partial<Line>) =>
@@ -188,12 +206,15 @@ export function NewExpeditionPanel({ spaceId, members, canReadProcess, onCreated
 
   return (
     <dialog ref={dialog} className="task-panel" aria-labelledby="new-expedition-title" onClose={onClose}
-      onCancel={(event) => { if (saving) event.preventDefault(); }}>
+      onCancel={(event) => { if (saving || !confirmDiscardEdits(dirty)) event.preventDefault(); }}>
       <form onSubmit={submit} noValidate>
         <h2 id="new-expedition-title">Nova expedição</h2>
         <p className="panel-note">Escolha o modelo, ajuste as etapas e revise o que será criado antes de confirmar. A versão do modelo não é alterada.</p>
-        {!reviewing && Object.keys(errors).length > 0 && (
-          <p ref={errorSummary} className="panel-error" role="alert" tabIndex={-1}>Revise os campos destacados antes de continuar.</p>
+        {!reviewing && summary.length > 0 && (
+          <div ref={errorSummary} className="panel-error-summary" role="alert" tabIndex={-1}>
+            <p className="panel-error">Revise os campos destacados antes de continuar.</p>
+            <ul>{summary.map((text) => <li key={text}>{text}</li>)}</ul>
+          </div>
         )}
 
         <div className="new-task-fields" hidden={reviewing}>
@@ -343,7 +364,7 @@ export function NewExpeditionPanel({ spaceId, members, canReadProcess, onCreated
         )}
 
         <div className="panel-actions">
-          <Button appearance="subtle" onClick={onClose} isDisabled={saving}>Cancelar</Button>
+          <Button appearance="subtle" onClick={requestClose} isDisabled={saving}>Cancelar</Button>
           {reviewing ? (
             <>
               <Button onClick={() => { setReviewing(false); window.requestAnimationFrame(() => cnjInput.current?.focus()); }} isDisabled={saving}>Voltar e editar</Button>
