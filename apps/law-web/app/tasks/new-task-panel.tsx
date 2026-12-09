@@ -18,6 +18,11 @@ import {
   type AllocationChoice,
 } from './allocation-fields';
 import './new-task-panel.css';
+import {
+  DEADLINE_DISCLAIMER,
+  deadlineCreationHint,
+  deadlineExampleLine,
+} from './deadline-presentation-model';
 import { confirmDiscardEdits, focusFirstInvalid, listedErrors } from './panel-form';
 import { ProcessBlock, useProcess } from './process-block';
 import { forecastLabel, parseDays } from './schedule';
@@ -300,10 +305,24 @@ export function NewTaskPanel({ spaceId, catalog, members, canReadProcess, onCrea
         {message('stage')}
 
         <label>Prazo de cumprimento (dias corridos)
-          <input value={fields.days} inputMode="numeric" maxLength={4} required {...described('days')} onChange={(event) => change({ days: event.target.value })} />
+          <input
+            value={fields.days}
+            inputMode="numeric"
+            maxLength={4}
+            required
+            aria-invalid={errors.days ? true : undefined}
+            aria-describedby={['new-task-deadline-help', errors.days ? 'new-task-days-error' : null].filter(Boolean).join(' ')}
+            onChange={(event) => change({ days: event.target.value })}
+          />
         </label>
         {message('days')}
-        <p className="panel-note" role="status">{forecast ? `Conclusão prevista: ${forecast}` : 'A conclusão prevista aparece ao informar os dias.'}</p>
+        <div id="new-task-deadline-help" className="panel-deadline" role="status">
+          <p className="panel-note">{deadlineCreationHint('standalone')}</p>
+          <p className="panel-note">{forecast ? `Conclusão prevista: ${forecast}` : 'A conclusão prevista aparece ao informar os dias.'}</p>
+          {parseDays(fields.days) !== null && (
+            <p className="panel-note">{deadlineExampleLine(now, parseDays(fields.days)!)}</p>
+          )}
+        </div>
 
         <label>Pontuação da tarefa
           <input value={fields.taskPoints} inputMode="numeric" maxLength={1} required {...described('taskPoints')}
@@ -331,6 +350,7 @@ export function NewTaskPanel({ spaceId, catalog, members, canReadProcess, onCrea
               <dt>Tipo</dt><dd>{selectedType?.name}</dd>
               <dt>Etapa inicial</dt><dd>{catalog.workflow?.stages.find((stage) => stage.code === fields.stage)?.name}</dd>
               <dt>Prazo gerencial</dt><dd>{fields.days.trim()} dias corridos · conclusão prevista {forecast}</dd>
+              <dt>Origem do prazo</dt><dd>Criação desta tarefa avulsa · dias corridos a partir desse instante</dd>
               <dt>Pontuação da tarefa</dt><dd>{fields.taskPoints.trim()}</dd>
               <dt>Alocação</dt><dd>{allocationSummary(fields.allocation, members)}</dd>
               <dt>Autoalocação com responsável</dt>
@@ -346,7 +366,7 @@ export function NewTaskPanel({ spaceId, catalog, members, canReadProcess, onCrea
                 return <div className="new-task-review-field" key={field.id}><dt>{field.name}</dt><dd>{display}</dd></div>;
               })}
             </dl>
-            <p className="panel-note">Este prazo é gerencial e não substitui prazo processual.</p>
+            <p className="panel-note">{DEADLINE_DISCLAIMER}</p>
           </section>
         )}
         <div className="panel-actions">
