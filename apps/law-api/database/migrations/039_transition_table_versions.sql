@@ -1,5 +1,5 @@
 -- REI-662. Versionamento da tabela de transições: cada linha vale de valid_from até valid_to
--- (NULL = vigente). Um item usa a versão vigente no instante em que foi criado; assim, uma
+-- (NULL = vigente). Um item usa a versão vigente no instante em que foi criado. Assim, uma
 -- alteração da chefia vale só para itens novos e os em andamento seguem a tabela antiga.
 -- Linhas existentes valem desde sempre (valid_from = 1970), logo todos os itens atuais as seguem.
 ALTER TABLE law_workflow_transitions
