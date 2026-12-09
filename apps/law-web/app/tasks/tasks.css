@@ -295,3 +295,16 @@
 .signature-stage__history { margin: 0; padding-left: 18px; color: var(--law-ink-soft); font-size: 12px; }
 .signature-stage__when { font-variant-numeric: tabular-nums; }
 .task-status .stream-icon { margin-inline-end: 0; }
+
+/* Etapas do modelo de tarefa na tela da tarefa (REI-662). */
+.model-stages { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid var(--task-line); border-radius: 6px; background: var(--law-surface); }
+.model-stages h3 { margin: 0; font-size: 14px; font-weight: 600; }
+.model-stages__head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.model-stages__head .panel-note { margin: 2px 0 0; }
+.model-stages__late { flex: none; padding: 2px 8px; border-radius: 4px; background: #F6DAD5; color: #7A2A20; font-size: 12px; }
+.model-stages__list { list-style: none; margin: 0; padding: 0; }
+.model-stages__list li { display: grid; grid-template-columns: 22px 1fr auto; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--task-line); font-size: 13px; }
+.model-stages__dot { width: 18px; height: 18px; box-sizing: border-box; border-radius: 4px; border: 2px solid var(--task-line); background: var(--law-surface); }
+.model-stages__list .is-current .model-stages__dot { border-color: #3B1F5C; background: #3B1F5C; }
+.model-stages__list .is-done .model-stages__dot { border-color: #5F6D1A; background: #5F6D1A; }
+.model-stages__actions { display: flex; gap: 6px; }
