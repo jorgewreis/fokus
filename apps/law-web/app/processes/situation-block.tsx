@@ -6,11 +6,18 @@ import { useState, type FormEvent } from 'react';
 import { lawSend } from '../../lib/law-api';
 import { plainDate, sourceNames } from './labels';
 
+type ManualSituation = NonNullable<LawProcessListItem['situation']>;
+
 /**
  * Situação do processo: a unidade pode cadastrar e alterar à mão a qualquer momento.
  * Sem situação da unidade, o último andamento do DataJud aparece como referência.
  */
-export function SituationBlock({ item, canCreate, onSaved }: { item: LawProcessListItem; canCreate: boolean; onSaved: () => void }) {
+export function SituationBlock({ item, canCreate, onSaved }: {
+  item: LawProcessListItem;
+  canCreate: boolean;
+  /** Atualiza o painel aberto com a situação salva (REI-673). */
+  onSaved: (situation: ManualSituation | null) => void;
+}) {
   const saved = item.situation?.origin === 'manual' ? item.situation.text : '';
   // DataJud já vem no enum da unidade (REI-668): pré-seleciona para adoção com um salvar.
   const suggested = item.situation?.origin === 'datajud'
@@ -25,8 +32,11 @@ export function SituationBlock({ item, canCreate, onSaved }: { item: LawProcessL
     event.preventDefault();
     setError(null);
     try {
-      await lawSend('PUT', `/processes/${encodeURIComponent(item.cnj)}/situation`, { text: text.trim() });
-      onSaved();
+      const next = text.trim();
+      await lawSend('PUT', `/processes/${encodeURIComponent(item.cnj)}/situation`, { text: next });
+      onSaved(next
+        ? { text: next, movement: null, date: null, origin: 'manual' }
+        : null);
     } catch {
       setError('Não foi possível salvar a situação.');
     }

@@ -14,6 +14,7 @@ import {
 } from '@fokus/contracts';
 import { EmptyState, PageShell } from '@fokus/ui';
 import type { RowSelectionState } from '@tanstack/react-table';
+import { useSearchParams } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
 import { lawGet } from '../../lib/law-api';
 import { useLawSession } from '../session-context';
@@ -144,8 +145,10 @@ function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps)
   const base = `/workspaces/${encodeURIComponent(spaceId)}`;
   const { preferences, loaded, problem, update } = useTaskPreferences();
   const [localDisplay, setLocalDisplay] = useState<TaskDisplayPreferences>(() => readTaskDisplayPreferences());
-  const [filters, setFilters] = useState<TaskFilters>(emptyFilters);
-  const [search, setSearch] = useState('');
+  // Deep-link REI-673: `/tasks?q=CNJ` abre a lista já filtrada pelo processo.
+  const initialQ = useSearchParams().get('q')?.trim() ?? '';
+  const [filters, setFilters] = useState<TaskFilters>(() => ({ ...emptyFilters, q: initialQ }));
+  const [search, setSearch] = useState(initialQ);
   const [page, setPage] = useState(1);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [view, setView] = useState<'tasks' | 'board' | 'calendar' | 'expeditions' | 'signatures' | 'notices'>('tasks');

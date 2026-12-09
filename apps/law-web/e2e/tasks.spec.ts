@@ -79,6 +79,14 @@ test('sends search, shortcuts and filters to the server', async ({ page }) => {
   await asked('priority=high');
 });
 
+test('applies the process filter from ?q= on first load', async ({ page }) => {
+  const cnj = '0000001-59.2026.8.05.0001';
+  const calls = await mockApi(page, signedIn);
+  await page.goto(`/tasks?q=${encodeURIComponent(cnj)}`);
+  await expect(page.getByRole('searchbox', { name: 'Buscar por número CNJ, título ou responsável' })).toHaveValue(cnj);
+  await expect.poll(() => calls.some((call) => call.key === 'GET /workspaces/space/tasks' && call.query.includes(`q=${encodeURIComponent(cnj)}`))).toBe(true);
+});
+
 test('tells apart an empty workspace and a search without matches', async ({ page }) => {
   await mockApi(page, {
     ...signedIn,
