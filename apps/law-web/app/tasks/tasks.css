@@ -84,6 +84,8 @@
 .task-panel input:not([type='radio']), .task-panel select { height: 32px; padding: 0 8px; border: 1px solid #c9ced6; border-radius: 6px; color: var(--law-ink); background: var(--law-surface); font-size: 13px; }
 .task-panel [aria-invalid='true'] { border-color: var(--task-overdue) !important; }
 .panel-error { margin: 0; color: var(--task-overdue); font-size: 12px; }
+.panel-error-summary { display: grid; gap: 4px; margin: 0; padding: 8px 10px; border: 1px solid color-mix(in srgb, var(--task-overdue) 45%, transparent); border-radius: 6px; background: color-mix(in srgb, var(--task-overdue) 10%, var(--law-surface)); }
+.panel-error-summary ul { margin: 0; padding-left: 18px; color: var(--task-overdue); font-size: 12px; }
 .panel-note { margin: 0; color: var(--law-ink-soft); font-size: 12px; }
 .panel-process { padding: 8px 10px; border: 1px solid var(--task-line); border-radius: 6px; background: var(--task-soft); }
 .panel-process dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 0; font-size: 12px; }
