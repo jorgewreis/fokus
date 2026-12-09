@@ -83,6 +83,7 @@ export function DefendantsBlock({ cnj, canCreate }: { cnj: string; canCreate: bo
             <input
               type="checkbox"
               checked={withoutCpf}
+              aria-label="Documento provisório"
               onChange={(event) => {
                 setWithoutCpf(event.target.checked);
                 setError(null);
@@ -90,29 +91,41 @@ export function DefendantsBlock({ cnj, canCreate }: { cnj: string; canCreate: bo
                 else setAlternativeId('');
               }}
             />
-            Sem CPF — usar identificação alternativa
+            Documento provisório
           </label>
           {!withoutCpf && (
-            <label>CPF<input type="text" inputMode="numeric" placeholder="000.000.000-00" value={cpf}
-              aria-invalid={error !== null} onChange={(event) => setCpf(formatCpfInput(event.target.value))} /></label>
+            <label htmlFor="defendant-cpf-input">CPF
+              <input
+                id="defendant-cpf-input"
+                type="text"
+                inputMode="numeric"
+                placeholder="000.000.000-00"
+                value={cpf}
+                aria-label="CPF"
+                aria-invalid={error !== null}
+                onChange={(event) => setCpf(formatCpfInput(event.target.value))}
+              />
+            </label>
           )}
           {withoutCpf && (
-            <label>Identificação alternativa
+            <label htmlFor="defendant-alternative-id">Identificação alternativa
               <input
+                id="defendant-alternative-id"
                 type="text"
                 maxLength={120}
                 placeholder="RG, certidão, observação provisória…"
                 value={alternativeId}
+                aria-label="Identificação alternativa"
                 aria-invalid={error !== null}
                 onChange={(event) => setAlternativeId(event.target.value)}
               />
             </label>
           )}
           {!withoutCpf && !cpf && fullName.trim() && (
-            <span className="processes-error">Informe o CPF ou marque “Sem CPF” para usar identificação alternativa.</span>
+            <span className="processes-error">Informe o CPF ou marque “Documento provisório”.</span>
           )}
           {withoutCpf && !alternativeId.trim() && fullName.trim() && (
-            <span className="processes-error">Sem CPF, a identificação alternativa é obrigatória.</span>
+            <span className="processes-error">Com documento provisório, a identificação alternativa é obrigatória.</span>
           )}
           {error && <span className="processes-error" role="alert">{error}</span>}
           <div className="processes-actions"><button type="submit" className="fs-btn fs-btn-primary" disabled={!ready}>Adicionar réu</button></div>

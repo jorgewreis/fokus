@@ -127,10 +127,12 @@ test('opens the detail with consultations and defendants, and adds a defendant w
   const add = detail.getByRole('button', { name: 'Adicionar réu' });
   await detail.getByLabel('Nome do réu').fill('Réu Sintético Dois');
   await expect(add).toBeDisabled();
-  await expect(detail.getByText('Informe o CPF ou marque “Sem CPF” para usar identificação alternativa.')).toBeVisible();
+  await expect(detail.getByText('Informe o CPF ou marque “Documento provisório”.')).toBeVisible();
   await shot(page, 'detalhe-reu-sem-cpf');
-  await detail.getByLabel('CPF').fill('52998224725');
-  await expect(detail.getByLabel('CPF')).toHaveValue('529.982.247-25');
+  const cpfField = detail.getByRole('textbox', { name: 'CPF' });
+  await expect(cpfField).toHaveCount(1);
+  await cpfField.fill('52998224725');
+  await expect(cpfField).toHaveValue('529.982.247-25');
   await expect(add).toBeEnabled();
   await add.click();
   await expect.poll(() => calls.find((call) => call.key === `POST /processes/${cnj}/defendants`)?.body)
@@ -156,10 +158,11 @@ test('adds a defendant without CPF using alternative identification (REI-666)', 
   const add = reus.getByRole('button', { name: 'Adicionar réu' });
   await reus.getByLabel('Nome do réu').fill('Réu Sem Documento');
   await expect(add).toBeDisabled();
-  await reus.getByLabel('Sem CPF — usar identificação alternativa').check();
-  await expect(reus.getByLabel('CPF')).toHaveCount(0);
-  await expect(reus.getByText('Sem CPF, a identificação alternativa é obrigatória.')).toBeVisible();
-  await reus.getByLabel('Identificação alternativa').fill('RG 12.345.678-9');
+  await expect(reus.getByRole('textbox', { name: 'CPF' })).toHaveCount(1);
+  await reus.getByRole('checkbox', { name: 'Documento provisório' }).check();
+  await expect(reus.getByRole('textbox', { name: 'CPF' })).toHaveCount(0);
+  await expect(reus.getByText('Com documento provisório, a identificação alternativa é obrigatória.')).toBeVisible();
+  await reus.getByRole('textbox', { name: 'Identificação alternativa' }).fill('RG 12.345.678-9');
   await expect(add).toBeEnabled();
   await add.click();
   await expect.poll(() => calls.find((call) => call.key === `POST /processes/${cnj}/defendants`)?.body)
