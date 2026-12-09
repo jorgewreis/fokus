@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { courtSourcesFromEnv, datajudSource, djenSource, type CourtFetch } from '../src/court-sources.js';
+import { DJEN_MAX_PAGES, courtSourcesFromEnv, datajudSource, djenSource, type CourtFetch } from '../src/court-sources.js';
 
 const cnj = '05001234520238050001';
 const signal = new AbortController().signal;
@@ -66,6 +66,27 @@ describe('DJEN (dados sintéticos)', () => {
     ] });
     const entries = await djenSource({ endpoint: 'https://djen.test/api/v1/comunicacao', fetch }).consult(cnj, signal);
     expect(entries).toEqual([{ date: '2026-12-02', title: 'Edital (TJBA)' }]);
+  });
+
+  it('percorre as páginas até esgotar o total anunciado', async () => {
+    const pages: string[] = [];
+    const full = (n: number) => Array.from({ length: n }, () => ({ datadisponibilizacao: '2026-12-01', tipoComunicacao: 'Intimação', siglaTribunal: 'TJBA' }));
+    const fetch: CourtFetch = async (url) => {
+      const page = new URL(url).searchParams.get('pagina') ?? '1';
+      pages.push(page);
+      return json({ count: 230, items: full(page === '3' ? 30 : 100) });
+    };
+    const entries = await djenSource({ endpoint: 'https://djen.test/api/v1/comunicacao', fetch }).consult(cnj, signal);
+    expect(pages).toEqual(['1', '2', '3']);
+    expect(entries).toHaveLength(230);
+  });
+
+  it('para no limite de páginas mesmo que o total anunciado seja maior', async () => {
+    let calls = 0;
+    const fetch: CourtFetch = async () => { calls += 1; return json({ count: 99999, items: Array.from({ length: 100 }, () => ({})) }); };
+    const entries = await djenSource({ endpoint: 'https://djen.test', fetch }).consult(cnj, signal);
+    expect(calls).toBe(DJEN_MAX_PAGES);
+    expect(entries).toHaveLength(DJEN_MAX_PAGES * 100);
   });
 
   it('trata limite de uso (429) como falha com nova tentativa', async () => {
