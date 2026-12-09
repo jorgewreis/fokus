@@ -14,7 +14,7 @@ import { ConditionEditor, describeCondition, FieldFormPreview } from './field-co
 type Stage = { id: string; code: string; name: string; category: string; position: number; terminal: boolean; itemCount: number };
 type Configuration = {
   version: number;
-  workflows: Array<{ id: string; code: string; name: string; stages: Stage[]; transitions: unknown[] }>;
+  workflows: Array<{ id: string; code: string; name: string; stages: Stage[]; transitions: Array<{ code: string; fromStageId: string; toStageId: string; name: string }> }>;
   itemTypes: Array<{ id: string; code: string; name: string; workflowId: string; requiresAssignee: boolean; requiresDueDate: boolean; status: string; itemCount: number }>;
   customFields: Array<{ id: string; code: string; name: string; fieldType: string; isRequired: boolean; moment: 'create' | 'complete'; visibleWhen: LawFieldCondition | null; status: string; options: Array<{ code: string; label: string }>; itemTypeIds: string[] }>;
   versions: Array<{ number: number; action: string; resourceType: string; resourceId: string; summary: Record<string, unknown>; actorSubject: string; createdAt: string }>;
@@ -429,11 +429,60 @@ function Sections({ space, configuration, canManage, onChanged }: {
           {form}
           <section className="spaces-summary" aria-label="Resumo da seleção"><Kpis cards={kpis} /></section>
           <div className="spaces-pair">{detail}<Timeline versions={configuration.versions} /></div>
+          {configuration.workflows.map((workflow) => (
+            <TransitionFlow key={workflow.id} base={base} workflow={workflow} disabled={disabled} run={run} />
+          ))}
           {distribution}
           {typeEntry ? <TypeMovements base={base} canManage={canManage} /> : null}
         </div>
       </div>
     </div>
+  );
+}
+
+/**
+ * Saídas permitidas entre etapas consecutivas (REI-662, pergunta 9). Cada seta liga ou desliga uma
+ * saída; a tabela completa é enviada ao servidor, que recusa a combinação se alguma etapa ficar sem caminho.
+ */
+function TransitionFlow({ base, workflow, disabled, run }: {
+  base: string; workflow: Configuration['workflows'][number]; disabled: boolean; run: (action: () => Promise<unknown>) => Promise<boolean>;
+}) {
+  const sequence = [...workflow.stages].sort((left, right) => left.position - right.position);
+  const allowed = (from: string, to: string) => workflow.transitions.some((item) => item.fromStageId === from && item.toStageId === to);
+
+  function toggle(from: string, to: string) {
+    const current = workflow.transitions.map((item) => ({ fromStageId: item.fromStageId, toStageId: item.toStageId }));
+    const next = allowed(from, to)
+      ? current.filter((item) => !(item.fromStageId === from && item.toStageId === to))
+      : [...current, { fromStageId: from, toStageId: to }];
+    void run(() => lawSend('PUT', `${base}/workflows/${encodeURIComponent(workflow.id)}/transitions`, { transitions: next }));
+  }
+
+  return (
+    <section className="spaces-card tr-flow" aria-label={`Transições entre etapas: ${workflow.name}`}>
+      <header className="spaces-card__head">
+        <div><h2>Transições entre etapas</h2><p>Fluxo de {workflow.name}, com as saídas permitidas. Cumprida não tem saída.</p></div>
+      </header>
+      <div className="tr-flow__track">
+        {sequence.map((stage, index) => {
+          const next = sequence[index + 1];
+          const finalStage = stage.terminal;
+          return (
+            <span key={stage.id} className="tr-flow__step">
+              <span className={`tr-flow__node${finalStage ? ' is-final' : ''}`}><b>{stage.name}</b></span>
+              {next ? (
+                <button type="button" className={`tr-flow__arrow${allowed(stage.id, next.id) ? ' is-on' : ''}`}
+                  disabled={disabled || finalStage}
+                  aria-label={`${allowed(stage.id, next.id) ? 'Bloquear' : 'Permitir'} saída de ${stage.name} para ${next.name}`}
+                  aria-pressed={allowed(stage.id, next.id)}
+                  onClick={() => toggle(stage.id, next.id)}>→</button>
+              ) : null}
+            </span>
+          );
+        })}
+      </div>
+      <p className="spaces-muted tr-flow__note">Saídas fora do fluxo ficam bloqueadas. Para liberar ou bloquear uma saída, clique na seta entre duas etapas.</p>
+    </section>
   );
 }
 

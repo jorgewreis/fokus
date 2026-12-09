@@ -114,3 +114,15 @@
 
 .spaces-kicker { margin: 0; font-size: 11px; color: var(--law-ink-soft); }
 .spaces-stage-title { margin: 2px 0 0 !important; font-family: var(--law-font-display); font-weight: 400 !important; font-size: 30px !important; line-height: 32px; color: var(--law-accent, #3b1f5c); letter-spacing: .02em; }
+
+/* Transições entre etapas (proposta C aprovada pelo Jorge, REI-662) */
+.tr-flow__track { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 16px 0 8px; }
+.tr-flow__step { display: inline-flex; align-items: center; gap: 10px; }
+.tr-flow__node { padding: 10px 14px; border: 1px solid #d9d4e0; border-radius: 6px; background: #fff; }
+.tr-flow__node b { font-size: 14px; font-weight: 600; }
+.tr-flow__node.is-final { background: #F6F2FA; border-color: #3B1F5C; }
+.tr-flow__arrow { width: 36px; height: 36px; border: 1px solid #d9d4e0; border-radius: 6px; background: #fff; color: #c7c2d0; font: inherit; font-size: 18px; cursor: pointer; }
+.tr-flow__arrow.is-on { border-color: #dde2bc; background: #f1f4dc; color: #5F6D1A; font-weight: 700; }
+.tr-flow__arrow:focus-visible { outline: 2px solid #3B1F5C; outline-offset: 2px; }
+.tr-flow__arrow:disabled { cursor: default; opacity: .6; }
+.tr-flow__note { margin: 4px 0 0; }
