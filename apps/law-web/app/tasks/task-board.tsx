@@ -24,10 +24,9 @@ import {
   type BoardStage,
 } from './task-board-model';
 import { StreamIcon } from '../stream-icon';
-import { DueMark } from '../stream-icon';
+import { DueMark, StatusIcon } from '../stream-icon';
 
 // Status is shown by an icon, so the card reads at a glance; the name stays in the accessible label.
-const statusIcon: Record<string, string> = { open: '○', doing: '◐', waiting: '◌', completed: '✔', done: '✔', closed: '✔' };
 
 function Card({ row, canMove, busy, onMove, onOpen }: {
   row: LawTaskListRow; canMove: boolean; busy: boolean; onMove: (stage: string) => void; onOpen: () => void;
@@ -42,7 +41,7 @@ function Card({ row, canMove, busy, onMove, onOpen }: {
   return (
     <li ref={element} className={`task-card${movable ? ' task-card--movable' : ''}`}>
       <div className="task-card__head">
-        <span className="task-card__status" role="img" aria-label={`Etapa: ${row.stage.name}`}>{statusIcon[row.stage.category] ?? '○'}</span>
+        <span className="task-card__status" role="img" aria-label={`Etapa: ${row.stage.name}`}><StatusIcon category={row.stage.category} /></span>
         <button type="button" className="task-card__title" onClick={onOpen}>{row.title}</button>
         {canMove && row.nextStages.length > 0 && (
           <details className="task-menu">
@@ -71,7 +70,7 @@ function Card({ row, canMove, busy, onMove, onOpen }: {
           className={`task-due task-due--${row.dueStatus}`}
           title={deadlineListHint(deadlineKindFromExpedition(row.expeditionId), row)}
         >
-          <DueMark dueStatus={row.dueStatus} priority={row.priority} />{dueLabel(row)}
+          <DueMark dueStatus={row.dueStatus} daysUntilDue={row.daysUntilDue} stageCategory={row.stage.category} />{dueLabel(row)}
         </span>
       </span>
       {row.assignmentPending && <span className="task-pending">Aguardando confirmação</span>}

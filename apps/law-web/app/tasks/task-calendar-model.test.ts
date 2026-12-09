@@ -24,8 +24,11 @@ describe('calendarMarking', () => {
       tone: 'upcoming', mark: 'near', text: 'futuro', near: true,
     });
     expect(calendarMarking({ dueStatus: 'upcoming', daysUntilDue: 10 }, 3)).toEqual({
-      tone: 'upcoming', mark: '', text: 'futuro', near: false,
+      tone: 'upcoming', mark: 'ok', text: 'futuro', near: false,
     });
+    expect(calendarMarking({ dueStatus: 'overdue', daysUntilDue: -3 }, 3).mark).toBe('overdue');
+    expect(calendarMarking({ dueStatus: 'overdue', daysUntilDue: -4 }, 3).mark).toBe('severe');
+    expect(calendarMarking({ dueStatus: 'closed', daysUntilDue: null, stage: { category: 'cancelled' } }, 3).mark).toBe('cancelled');
     expect(calendarMarking({ dueStatus: 'closed', daysUntilDue: null }, 3)).toEqual({
       tone: 'closed', mark: 'closed', text: 'encerrada', near: false,
     });

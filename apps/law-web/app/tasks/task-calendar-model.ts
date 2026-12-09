@@ -1,6 +1,7 @@
 import type { LawTaskListRow } from '@fokus/contracts';
 import { DEADLINE_DISCLAIMER, DEADLINE_NATURE } from './deadline-presentation-model';
 import { plural } from './format';
+import { DEADLINE_LABEL, DEADLINE_STATES, deadlineState, type DeadlineState } from './deadline-state';
 
 export type CalendarLayout = 'grid' | 'list';
 export type CalendarMode = 'month' | 'week';
@@ -8,8 +9,8 @@ export type CalendarMode = 'month' | 'week';
 export type CalendarMarking = {
   /** CSS tone reused by `.task-due--*`. */
   tone: 'overdue' | 'today' | 'upcoming' | 'closed';
-  /** Icon key: overdue, critical, near, closed; empty for plain future. */
-  mark: string;
+  /** Estado visual do prazo (ícone de calendário). */
+  mark: DeadlineState;
   /** Visible and spoken status: vencida / vence hoje / futuro / encerrada. */
   text: string;
   /** Future item inside the local "próximo" window. */
@@ -45,24 +46,25 @@ const utc = (day: string) => new Date(`${day}T00:00:00.000Z`);
 
 export const CALENDAR_NATURE = DEADLINE_NATURE;
 export const CALENDAR_DISCLAIMER = DEADLINE_DISCLAIMER;
-export const CALENDAR_LEGEND = 'vencida · vencida crítica · vence hoje · futuro · encerrada';
+export const CALENDAR_LEGEND = DEADLINE_STATES.map((state) => DEADLINE_LABEL[state]).join(' · ');
 
 /** Textual bucket for a due status: overdue, today, future, or closed. */
 export function calendarMarking(
-  row: Pick<LawTaskListRow, 'dueStatus' | 'daysUntilDue'> & { priority?: LawTaskListRow['priority'] },
+  row: Pick<LawTaskListRow, 'dueStatus' | 'daysUntilDue'> & { stage?: { category: string } },
   nearDays: number,
 ): CalendarMarking {
+  const mark = deadlineState({ dueStatus: row.dueStatus, daysUntilDue: row.daysUntilDue, stageCategory: row.stage?.category }, nearDays);
   if (row.dueStatus === 'closed') {
-    return { tone: 'closed', mark: 'closed', text: 'encerrada', near: false };
+    return { tone: 'closed', mark, text: 'encerrada', near: false };
   }
   if (row.dueStatus === 'overdue') {
-    return { tone: 'overdue', mark: row.priority === 'critical' ? 'critical' : 'overdue', text: 'vencida', near: false };
+    return { tone: 'overdue', mark, text: 'vencida', near: false };
   }
   if (row.dueStatus === 'today' || row.daysUntilDue === 0) {
-    return { tone: 'today', mark: 'near', text: 'vence hoje', near: false };
+    return { tone: 'today', mark, text: 'vence hoje', near: false };
   }
   const near = row.daysUntilDue !== null && row.daysUntilDue <= nearDays;
-  return { tone: 'upcoming', mark: near ? 'near' : '', text: 'futuro', near };
+  return { tone: 'upcoming', mark, text: 'futuro', near };
 }
 
 /** Readable day label with weekday and year for assistive tech and the list. */
