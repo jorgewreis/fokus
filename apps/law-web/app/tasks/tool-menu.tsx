@@ -36,7 +36,7 @@ export function ToolMenu({ label, disabled, children }: { label: string; disable
       if (target.closest('[data-close-menu]')) setOpen(false);
     }}>
       <button type="button" aria-expanded={open} aria-controls={panelId} disabled={disabled} onClick={() => setOpen((value) => !value)}>
-        {label} <StreamIcon name="Arrow-Down-1--Streamline-Ultimate.png" size={10} className="chevron" />
+        {label} <StreamIcon name="Arrow-Down-1--Streamline-Ultimate.png" size={12} className="chevron" />
       </button>
       {open && <div id={panelId} className="tool-menu__panel" role="group" aria-label={label}>{children}</div>}
     </div>
