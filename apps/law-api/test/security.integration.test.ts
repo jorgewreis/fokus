@@ -1147,6 +1147,42 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     expect(await snapshot()).toEqual(before);
   });
 
+  it('completes the DataJud worker cycle with source, date, first-result news and no task mutation (REI-621)', async () => {
+    const lead = sessionFor('lead-synthetic');
+    const processes = new ProcessService(pool);
+    const cnj = syntheticCnj('9820010');
+    const { process: registered } = await processes.createOrReuse(lead, 'lead', {
+      cnj, defendantName: 'Réu sintético do ciclo DataJud', confidentialityLevel: 0,
+    });
+    const entries = [{ date: '2024-05-10', title: 'Distribuição sintética' }, { date: '2024-06-01', title: 'Conclusão sintética' }];
+    const source: CourtSource = { code: 'datajud', consult: async () => entries };
+    const service = new CourtConsultationService(pool, [source], { timeoutMs: 200, maxAttempts: 2, retryBaseMs: 500 });
+    const snapshot = async () => (await pool.execute<RowDataPacket[]>(`SELECT
+      (SELECT COUNT(*) FROM law_work_items WHERE process_id = ?) AS linkedTasks,
+      (SELECT COUNT(*) FROM law_work_items) AS totalTasks,
+      (SELECT defendant_name FROM law_processes WHERE process_id = ?) AS defendant,
+      (SELECT confidentiality_level FROM law_processes WHERE process_id = ?) AS secrecy`,
+    [registered.id, registered.id, registered.id]))[0][0];
+    const before = await snapshot();
+
+    await service.request(lead, 'lead', cnj);
+    expect((await service.list(lead, 'lead', cnj))).toMatchObject({
+      available: true,
+      consultations: [{ source: 'datajud', status: 'pending', consultedAt: null, news: false, entries: [] }],
+    });
+    expect(await service.runDue(1, new Date())).toBe(1);
+    const listed = await service.list(lead, 'lead', cnj);
+    expect(listed.consultations[0]).toMatchObject({
+      source: 'datajud', status: 'done', news: true, entries,
+    });
+    expect(listed.consultations[0]!.consultedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+    expect(listed.consultations[0]!.notice).toContain('data indicada');
+    const [[row]] = await pool.execute<RowDataPacket[]>(`SELECT has_news AS news FROM law_court_consultations WHERE process_id = ?`,
+      [registered.id]);
+    expect(Number(row!.news)).toBe(1);
+    expect(await snapshot()).toEqual(before);
+  });
+
   it('keeps task list preferences per user and unit', async () => {
     const listing = new WorkListingService(pool);
     const server = sessionFor('server-synthetic');
