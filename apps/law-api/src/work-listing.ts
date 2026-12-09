@@ -98,7 +98,7 @@ const expeditionOrder = {
   created: 'createdAt DESC, id',
 } as const;
 type GroupRow = RowDataPacket & {
-  expeditionId: string | null; title: string | null; createdAt: Date | null;
+  expeditionId: string | null; title: string | null; createdAt: Date | null; origin: string | null;
   completed: number | string; countable: number | string;
 };
 type CountRow = RowDataPacket & {
@@ -259,6 +259,7 @@ export class WorkListingService {
           expeditionId,
           title: summary?.title ?? null,
           createdAt: summary?.createdAt ? summary.createdAt.toISOString() : null,
+          origin: summary?.origin || null,
           total: Number(row.groupTotal),
           overdue: Number(row.groupOverdue ?? 0),
           dueToday: Number(row.groupDueToday ?? 0),
@@ -490,6 +491,7 @@ export class WorkListingService {
           WHERE d.organization_id = parent.organization_id AND d.unit_id = parent.unit_id
             AND d.space_id = parent.space_id AND d.parent_item_id = parent.work_item_id LIMIT 1)) AS title,
         MAX(parent.created_at) AS createdAt,
+        MAX(parent.origin) AS origin,
         SUM(s.category = 'completed') AS completed,
         SUM(s.category <> 'cancelled') AS countable
       ${visible.from} WHERE ${visible.where} AND (${scopes.join(' OR ')})

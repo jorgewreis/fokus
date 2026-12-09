@@ -42,22 +42,22 @@ function syntheticRow(
 const catalog: PresentationSourceItem[] = [
   {
     processId: 'proc-0', confidentialityLevel: 0,
-    group: { title: null, createdAt: null, progress: 0 },
+    group: { title: null, createdAt: null, origin: null, progress: 0 },
     row: syntheticRow('pub', 0, null),
   },
   {
     processId: 'proc-1', confidentialityLevel: 1,
-    group: { title: 'Segredo de justiça sintético', createdAt: '2026-11-18T12:00:00.000Z', progress: 20 },
+    group: { title: 'Segredo de justiça sintético', createdAt: '2026-11-18T12:00:00.000Z', origin: null, progress: 20 },
     row: syntheticRow('sj', 1, 'exp-1'),
   },
   {
     processId: 'proc-2', confidentialityLevel: 2,
-    group: { title: 'Restrito mínimo sintético', createdAt: '2026-11-19T12:00:00.000Z', progress: 10 },
+    group: { title: 'Restrito mínimo sintético', createdAt: '2026-11-19T12:00:00.000Z', origin: null, progress: 10 },
     row: syntheticRow('min', 2, 'exp-2'),
   },
   {
     processId: 'proc-3', confidentialityLevel: 3,
-    group: { title: 'Restrito médio sintético', createdAt: '2026-11-20T12:00:00.000Z', progress: 40 },
+    group: { title: 'Restrito médio sintético', createdAt: '2026-11-20T12:00:00.000Z', origin: null, progress: 40 },
     row: syntheticRow('med', 3, 'exp-3', {
       dueStatus: 'overdue', daysUntilDue: -2, assignmentPending: true,
       assignee: { subject: 'server-synthetic', displayName: 'Servidora Sintética' },
@@ -65,12 +65,12 @@ const catalog: PresentationSourceItem[] = [
   },
   {
     processId: 'proc-4', confidentialityLevel: 4,
-    group: { title: 'Restrito intenso sintético', createdAt: '2026-11-21T12:00:00.000Z', progress: 55 },
+    group: { title: 'Restrito intenso sintético', createdAt: '2026-11-21T12:00:00.000Z', origin: null, progress: 55 },
     row: syntheticRow('int', 4, 'exp-4'),
   },
   {
     processId: 'proc-5', confidentialityLevel: 5,
-    group: { title: 'Restrito absoluto sintético', createdAt: '2026-11-22T12:00:00.000Z', progress: 70 },
+    group: { title: 'Restrito absoluto sintético', createdAt: '2026-11-22T12:00:00.000Z', origin: null, progress: 70 },
     row: syntheticRow('abs', 5, 'exp-5'),
   },
 ];

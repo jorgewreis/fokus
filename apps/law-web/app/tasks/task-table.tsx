@@ -172,6 +172,7 @@ export function TaskTable({ rows, groups, preferences, selection, onSelectionCha
                       <span aria-hidden="true">{open ? '▾' : '▸'}</span>
                       {groupTitle(group)}
                     </button>
+                    {group.origin && <span className="task-muted">Origem: {group.origin}</span>}
                     <span className="task-muted">{plural(group.total, 'tarefa', 'tarefas')}</span>
                     {group.overdue > 0 && <span className="task-due--overdue">{plural(group.overdue, 'vencida', 'vencidas')}</span>}
                     {group.dueToday > 0 && <span className="task-due--today">{group.dueToday} a vencer</span>}

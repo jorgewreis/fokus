@@ -57,11 +57,12 @@ const scannable = {
     }),
   ],
   groups: [
-    { expeditionId: null, title: null, createdAt: null, total: 1, overdue: 0, dueToday: 0, progress: 0 },
+    { expeditionId: null, title: null, createdAt: null, origin: null, total: 1, overdue: 0, dueToday: 0, progress: 0 },
     {
       expeditionId: 'exp-scan',
       title: 'Ofício de escaneabilidade',
       createdAt: '2026-11-20T12:00:00.000Z',
+      origin: null,
       total: 3,
       overdue: 1,
       dueToday: 1,

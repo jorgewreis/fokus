@@ -15,7 +15,7 @@ const matched = row({
 const matchedList = {
   ...emptyList,
   items: [matched],
-  groups: [{ expeditionId: null, title: null, createdAt: null, total: 1, overdue: 0, dueToday: 0, progress: 0 }],
+  groups: [{ expeditionId: null, title: null, createdAt: null, origin: null, total: 1, overdue: 0, dueToday: 0, progress: 0 }],
   total: 1,
   visibleTotal: 1,
 };

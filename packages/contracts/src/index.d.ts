@@ -575,6 +575,8 @@ export interface LawTaskListGroup {
   expeditionId: string | null;
   title: string | null;
   createdAt: string | null;
+  /** Ato de origem informado no cadastro da expedição (texto livre, até 120 caracteres). */
+  origin: string | null;
   /** Tasks of the group that match the current filters and are visible to the user. */
   total: number;
   overdue: number;
