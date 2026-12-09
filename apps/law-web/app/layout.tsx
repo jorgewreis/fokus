@@ -11,6 +11,7 @@ import '@fontsource/jetbrains-mono/latin-400.css';
 import '@fontsource/jetbrains-mono/latin-600.css';
 import './styles.css';
 import './typography.css';
+import './controls.css';
 
 export const metadata: Metadata = {
   title: 'Fokus Law | Vara',
