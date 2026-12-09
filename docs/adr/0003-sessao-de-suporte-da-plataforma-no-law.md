@@ -1,0 +1,35 @@
+# ADR-0003: Sessão de suporte do administrador da plataforma no Fokus Law
+
+- Status: Proposto (aguarda aprovação do Jorge; nenhum código de segurança antes disso)
+- Responsável pela decisão: Jorge, desenvolvedor
+- Data: 2026-12-09
+- Escopo: acesso do administrador da plataforma Fokus Cloud a qualquer unidade do Fokus Law, para suporte
+- Origem: REI-662, alinhamento 3 da pergunta 10 (o administrador da plataforma pode alterar a tabela de transições em qualquer unidade, como suporte)
+
+## Contexto
+
+O administrador da plataforma do Cloud é uma conta separada (`platform_admins`), sem CPF, sem MFA OIDC e sem ligação com os usuários (`users`) que fazem login no Law. A sessão do Law (`law_sessions`) depende de atribuição, vínculo de identidade por CPF e perfil ativos na unidade, com chaves estrangeiras para essas tabelas. Um administrador sem vínculo com a unidade não consegue sessão hoje.
+
+## Decisões já tomadas pelo Jorge (09/12/2026)
+
+1. O acesso vem de um claim emitido pelo Cloud, vinculado a uma conta OIDC com MFA (um único emissor de identidade).
+2. A sessão de suporte é curta e a unidade é escolhida ao entrar.
+
+## Proposta
+
+1. **Cloud.** Ligar cada administrador da plataforma a uma conta OIDC (`users`) com MFA, por vínculo explícito e auditado, e emitir o claim `fokus_platform_support` somente quando o administrador estiver ativo, sem bloqueio e com a permissão de suporte do papel.
+2. **Pacote de identidade.** `@fokus/auth` passa a ler o claim e a expô-lo na identidade verificada, sem mudar a exigência de `acr` e MFA.
+3. **Law, nova sessão.** Tabela própria `law_support_sessions` (sem as chaves estrangeiras de atribuição), com unidade escolhida, validade de 30 minutos sem renovação e vínculo ao jti do token. O Law escolhe o tipo de sessão pelo claim e nunca por parâmetro do cliente.
+4. **Autorização.** A sessão de suporte recebe um conjunto fixo e mínimo de permissões (inicialmente `work.read` e `work.catalog.manage` na unidade escolhida), sem acesso a dados de processo sigilosos, e é rejeitada em rotas fora dessa lista.
+5. **Auditoria.** Toda ação grava autor, unidade, tipo de sessão `support` e motivo informado ao entrar. A alteração da tabela de transições já grava o autor.
+6. **Tela.** Escolha de unidade e motivo no login de suporte, com aviso visível de modo suporte e contagem regressiva.
+
+## Riscos e controles
+
+- Sessão roubada: validade curta, uma unidade, sem renovação e revogação pelo Cloud.
+- Escalada de privilégio: conjunto fixo de permissões e rejeição por lista, não por exclusão.
+- Rastreabilidade: motivo obrigatório e auditoria com o autor em cada ação.
+
+## Fora de escopo
+
+Impersonação de usuário da unidade e acesso a dados sigilosos de processos.
