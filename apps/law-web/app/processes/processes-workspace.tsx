@@ -1,5 +1,6 @@
 'use client';
 
+import { StreamIcon } from '../stream-icon';
 import Button from '../action-button';
 import type { LawProcess, LawProcessListItem } from '@fokus/contracts';
 import { PageShell } from '@fokus/ui';
@@ -213,7 +214,7 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
               <h2>{open.cnj}</h2>
               <p className="panel-note">{open.className ?? 'Classe não informada'} · {secrecyLabel(open.confidentialityLevel)}</p>
             </div>
-            <Button appearance="subtle" aria-label="Fechar" onClick={closeProcess}>✕</Button>
+            <Button appearance="subtle" aria-label="Fechar" onClick={closeProcess}><StreamIcon name="Remove-Square-1--Streamline-Ultimate.png" /></Button>
           </header>
           {open.confidentialityLevel >= 1 && <p className="panel-note" role="status">{COURT_CONSULTATION_RESTRICTED_NOTE}</p>}
           <MetadataBlock

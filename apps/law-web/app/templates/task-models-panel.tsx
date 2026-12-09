@@ -219,7 +219,7 @@ function ModelForm({ spaceId, model, members, onSaved, onGone }: {
                   <Button appearance="subtle" aria-label={`Subir regra ${index + 1}`} isDisabled={index === 0} onClick={() => move(index, -1)}><StreamIcon name="Reorder-Up--Streamline-Ultimate.png" /></Button>
                   <Button appearance="subtle" aria-label={`Descer regra ${index + 1}`} isDisabled={index === draft.rules.length - 1} onClick={() => move(index, 1)}><StreamIcon name="Reorder-Down--Streamline-Ultimate.png" /></Button>
                   <Button appearance="subtle" aria-label={`Remover regra ${index + 1}`} isDisabled={draft.rules.length === 1}
-                    onClick={() => set({ rules: draft.rules.filter((_, position) => position !== index) })}>✕</Button>
+                    onClick={() => set({ rules: draft.rules.filter((_, position) => position !== index) })}><StreamIcon name="Remove-Square-1--Streamline-Ultimate.png" /></Button>
                 </span>
               </li>
             );
@@ -244,9 +244,9 @@ function ModelForm({ spaceId, model, members, onSaved, onGone }: {
               {NOTIFY_OPTIONS.map((option) => <option key={option} value={option}>{NOTIFY_NAMES[option]}</option>)}
             </select>
             <span className="task-models__rule-actions">
-              <Button appearance="subtle" aria-label={`Subir etapa ${index + 1}`} isDisabled={index === 0} onClick={() => moveStage(index, -1)}>↑</Button>
-              <Button appearance="subtle" aria-label={`Descer etapa ${index + 1}`} isDisabled={index === draft.stages.length - 1} onClick={() => moveStage(index, 1)}>↓</Button>
-              <Button appearance="subtle" aria-label={`Remover etapa ${index + 1}`} onClick={() => set({ stages: draft.stages.filter((_, position) => position !== index) })}>✕</Button>
+              <Button appearance="subtle" aria-label={`Subir etapa ${index + 1}`} isDisabled={index === 0} onClick={() => moveStage(index, -1)}><StreamIcon name="Reorder-Up--Streamline-Ultimate.png" /></Button>
+              <Button appearance="subtle" aria-label={`Descer etapa ${index + 1}`} isDisabled={index === draft.stages.length - 1} onClick={() => moveStage(index, 1)}><StreamIcon name="Reorder-Down--Streamline-Ultimate.png" /></Button>
+              <Button appearance="subtle" aria-label={`Remover etapa ${index + 1}`} onClick={() => set({ stages: draft.stages.filter((_, position) => position !== index) })}><StreamIcon name="Remove-Square-1--Streamline-Ultimate.png" /></Button>
             </span>
           </div>
         ))}

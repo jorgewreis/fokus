@@ -192,7 +192,7 @@ export function CentralInsight() {
   if (change !== null && change !== 0) parts.push(`As vencidas ${change > 0 ? 'subiram' : 'caíram'} ${Math.abs(change)} em 7 dias.`);
   return (
     <p className="analytics__insight" role="note">
-      <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M8 1.5l1.6 4.4 4.4 1.6-4.4 1.6L8 13.5 6.4 9.1 2 7.5l4.4-1.6z" fill="currentColor" /></svg>
+      <StreamIcon name="Information-Circle--Streamline-Ultimate.png" size={16} />
       {parts.join(' ')}
     </p>
   );

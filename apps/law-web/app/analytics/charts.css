@@ -44,7 +44,7 @@
 .analytics__chip--up { background: var(--law-alert-error-bg); color: var(--law-alert-error-ink); }
 .analytics__chip--down { background: var(--law-alert-success-bg); color: var(--law-alert-success-ink); }
 .analytics__insight { display: flex; align-items: flex-start; gap: 8px; margin: 12px 0 0; padding: 10px 14px; border: 1px solid rgb(255 255 255 / .9); border-radius: 6px; background: rgb(241 244 220 / .8); color: var(--law-alert-success-ink); font-size: 13px; line-height: 20px; font-weight: 500; backdrop-filter: blur(10px); animation: analytics-rise 420ms cubic-bezier(.2, .7, .2, 1) 320ms both; }
-.analytics__insight svg { flex: none; margin-top: 2px; color: #5F6D1A; }
+.analytics__insight .stream-icon { flex: none; margin-top: 2px; }
 
 /* Legenda, colunas empilhadas e tooltip. */
 .analytics__legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0 0 12px; padding: 0; list-style: none; font-size: 12px; line-height: 16px; color: var(--law-text-support); }
