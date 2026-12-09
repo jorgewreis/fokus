@@ -37,14 +37,19 @@
 .distribution-preview__card h2 { margin: 0 0 4px; font-size: 16px; font-weight: 600; }
 .distribution-preview__card > p { margin: 0 0 12px; font-size: 13px; color: var(--law-ink-soft); }
 
+.distribution-preview__controls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 12px;
+}
 .distribution-preview__field {
   display: grid;
   gap: 6px;
-  max-width: 180px;
   font-weight: 600;
   font-size: 14px;
 }
-.distribution-preview__field input {
+.distribution-preview__field input,
+.distribution-preview__field select {
   width: 100%;
   padding: 8px 10px;
   border: 1px solid #bfc1ca;
@@ -53,7 +58,8 @@
   font: inherit;
   color: inherit;
 }
-.distribution-preview__field input:focus-visible {
+.distribution-preview__field input:focus-visible,
+.distribution-preview__field select:focus-visible {
   outline: 2px solid #3B1F5C;
   outline-offset: 2px;
 }

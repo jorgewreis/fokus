@@ -5,6 +5,14 @@ import { PageShell } from '@fokus/ui';
 import { useMemo, useState } from 'react';
 import { useLawSession } from '../session-context';
 import {
+  WEIGHT_TENTHS,
+  parseTaskPoints,
+  productionScore,
+  readPreviewTaskPoints,
+  weightLabel,
+  type WeightTenths,
+} from '../tasks/task-production-score';
+import {
   SAMPLE_PEOPLE,
   cancelledOutcome,
   confirmedOutcome,
@@ -45,6 +53,10 @@ export function DistributionPreviewWorkspace() {
 
 function DistributionPreview() {
   const [limit, setLimit] = useState('8');
+  const [complexity, setComplexity] = useState<WeightTenths>(6);
+  const [taskPriority, setTaskPriority] = useState<WeightTenths>(6);
+  const [processPriorities, setProcessPriorities] = useState('2');
+  const [taskPoints, setTaskPoints] = useState(() => String(readPreviewTaskPoints()));
   const [enabled, setEnabled] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(SAMPLE_PEOPLE.map((person) => [person.id, person.enabledByDefault])));
   const [outcome, setOutcome] = useState<PreviewOutcome>(idleOutcome);
@@ -54,6 +66,12 @@ function DistributionPreview() {
     () => SAMPLE_PEOPLE.filter((person) => enabled[person.id]),
     [enabled],
   );
+
+  const processCount = /^\d+$/.test(processPriorities.trim()) ? Number(processPriorities.trim()) : NaN;
+  const points = parseTaskPoints(taskPoints);
+  const taskScore = points !== null && Number.isInteger(processCount) && processCount >= 0
+    ? productionScore(complexity, taskPriority, processCount, points)
+    : null;
 
   function invalidateSuggestion() {
     if (!actionsOpen) return;
@@ -67,7 +85,16 @@ function DistributionPreview() {
   }
 
   function runSimulation() {
-    const next = simulateSuggestion(selected, Number(limit));
+    if (taskScore === null || points === null) {
+      setActionsOpen(false);
+      setOutcome({
+        kind: 'invalid_limit',
+        title: 'Informe a pontuação da tarefa',
+        message: 'Use a pontuação definida na criação (inteiro de 1 a 5) e um número de prioridades processuais válido.',
+      });
+      return;
+    }
+    const next = simulateSuggestion(selected, Number(limit), taskScore);
     setOutcome(next);
     setActionsOpen(next.kind === 'suggestion');
   }
@@ -89,24 +116,92 @@ function DistributionPreview() {
           <section className="distribution-preview__card" aria-labelledby="distribution-parameters">
             <h2 id="distribution-parameters">Critérios de distribuição</h2>
             <p>As configurações abaixo são apenas exemplos para esta prévia.</p>
-            <label className="distribution-preview__field">
-              Limite de pendências
-              <input
-                type="number"
-                min={1}
-                max={50}
-                value={limit}
-                aria-describedby="distribution-limit-help"
-                onChange={(event) => {
-                  setLimit(event.target.value);
-                  invalidateSuggestion();
-                }}
-              />
-            </label>
+            <div className="distribution-preview__controls">
+              <label className="distribution-preview__field">
+                Limite de pendências
+                <input
+                  type="number"
+                  min={1}
+                  max={50}
+                  value={limit}
+                  aria-describedby="distribution-limit-help"
+                  onChange={(event) => {
+                    setLimit(event.target.value);
+                    invalidateSuggestion();
+                  }}
+                />
+              </label>
+              <label className="distribution-preview__field">
+                Complexidade (ct)
+                <select
+                  value={complexity}
+                  aria-label="Complexidade da tarefa"
+                  onChange={(event) => {
+                    setComplexity(Number(event.target.value) as WeightTenths);
+                    invalidateSuggestion();
+                  }}
+                >
+                  {WEIGHT_TENTHS.map((value) => (
+                    <option key={value} value={value}>{weightLabel(value)}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="distribution-preview__field">
+                Prioridade da tarefa (pt)
+                <select
+                  value={taskPriority}
+                  aria-label="Prioridade da tarefa"
+                  onChange={(event) => {
+                    setTaskPriority(Number(event.target.value) as WeightTenths);
+                    invalidateSuggestion();
+                  }}
+                >
+                  {WEIGHT_TENTHS.map((value) => (
+                    <option key={value} value={value}>{weightLabel(value)}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="distribution-preview__field">
+                Prioridades processuais (pp)
+                <input
+                  type="number"
+                  min={0}
+                  max={20}
+                  value={processPriorities}
+                  aria-label="Quantidade de prioridades processuais"
+                  onChange={(event) => {
+                    setProcessPriorities(event.target.value);
+                    invalidateSuggestion();
+                  }}
+                />
+              </label>
+              <label className="distribution-preview__field">
+                Pontuação da tarefa (p)
+                <input
+                  type="number"
+                  min={1}
+                  max={5}
+                  value={taskPoints}
+                  aria-describedby="distribution-points-help"
+                  aria-label="Pontuação da tarefa"
+                  onChange={(event) => {
+                    setTaskPoints(event.target.value);
+                    invalidateSuggestion();
+                  }}
+                />
+              </label>
+            </div>
             <p className="distribution-preview__help" id="distribution-limit-help">Entre 1 e 50 pendências neste exemplo.</p>
+            <p className="distribution-preview__help" id="distribution-points-help">
+              p é o número informado na criação da tarefa (1 a 5). A prévia lê o último valor sintético
+              gravado na criação, quando houver.
+            </p>
             <p className="distribution-preview__help">
-              Cada tarefa concluída contribui para a produção ponderada do mês. A amostra abaixo usa totais
-              fictícios já somados; a parcela própria da tarefa na produção ainda não tem valor definitivo nesta prévia.
+              Soma = (ct + pt + pp + p) / 10, com ct e pt na escala existente em décimos
+              (0,2 a 1,0), pp = 10 × prioridades processuais e p = pontuação informada.
+              {taskScore === null
+                ? ' Informe valores válidos para ver a pontuação desta tarefa.'
+                : ` Esta tarefa: ${taskScore.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} pontos.`}
             </p>
           </section>
 
@@ -161,7 +256,7 @@ function DistributionPreview() {
             </li>
             <li>
               <strong>Comparar produção</strong>
-              <span>Priorizar a menor produção ponderada do mês.</span>
+              <span>Priorizar a menor produção ponderada do mês, com cada tarefa somando (ct + pt + pp + p) / 10.</span>
             </li>
             <li>
               <strong>Desempatar</strong>

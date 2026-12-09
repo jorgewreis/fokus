@@ -60,13 +60,13 @@ export const invalidatedOutcome = (): PreviewOutcome => ({
 });
 
 /**
- * Seleciona sugestão com a mesma ordem da prévia: menor produção, menos pendências,
- * maior intervalo desde o último sorteio; empate integral sorteia.
- * Não recalcula pontuação de tarefa — usa os totais de amostra.
+ * Seleciona sugestão: menor produção, menos pendências, maior intervalo desde o último sorteio;
+ * empate integral sorteia. `taskScore` é a soma da tarefa de exemplo pela fórmula definida.
  */
 export function simulateSuggestion(
   selected: readonly PreviewPerson[],
   limit: number,
+  taskScore: number,
   chooseIndex: (upperBound: number) => number = (upper) => Math.floor(Math.random() * upper),
 ): PreviewOutcome {
   if (!Number.isInteger(limit) || limit < 1 || limit > 50) {
@@ -82,10 +82,11 @@ export function simulateSuggestion(
   const tied = ranked.filter((person) => person.score === first.score && person.pending === first.pending && person.days === first.days);
   const index = tied.length === 1 ? 0 : chooseIndex(tied.length);
   const winner = tied[index] ?? first;
+  const taskLabel = taskScore.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   return {
     kind: 'suggestion',
     name: winner.name,
     title: `Sugestão: ${winner.name}`,
-    message: `${below.length ? 'Amostra abaixo do limite.' : 'Todas as pessoas selecionadas estão no limite ou acima.'} Produção: ${winner.score} pontos; pendências: ${winner.pending}.`,
+    message: `${below.length ? 'Amostra abaixo do limite.' : 'Todas as pessoas selecionadas estão no limite ou acima.'} Produção: ${winner.score} pontos; pendências: ${winner.pending}. Tarefa de exemplo: ${taskLabel} pontos pela fórmula (ct + pt + pp + p) / 10.`,
   };
 }

@@ -18,10 +18,14 @@ test('distinguishes a suggestion from a confirmed allocation and allows cancelli
   await page.goto('/distribution-preview');
 
   await expect(page.getByRole('heading', { name: 'Distribuição de tarefas' })).toBeVisible();
+  await expect(page.getByText(/Esta tarefa: 3,4 pontos/)).toBeVisible();
+  await page.getByLabel('Pontuação da tarefa').fill('5');
+  await expect(page.getByText(/Esta tarefa: 3,7 pontos/)).toBeVisible();
   await page.getByRole('button', { name: 'Simular distribuição' }).click();
 
   const outcome = page.locator('.distribution-preview__outcome');
   await expect(outcome.getByRole('strong')).toContainText('Sugestão:');
+  await expect(outcome).toContainText('3,7 pontos pela fórmula (ct + pt + pp + p) / 10');
   await expect(page.getByRole('group', { name: 'Ações da sugestão' })).toBeVisible();
 
   await page.getByRole('button', { name: 'Confirmar nesta prévia' }).click();
@@ -56,4 +60,41 @@ test('keeps conflict, empty and invalidation states of the synthetic preview', a
   await page.getByLabel('Limite de pendências').fill('3');
   await expect(page.locator('.distribution-preview__outcome strong')).toHaveText('Critérios alterados');
   await expect(page.getByRole('group', { name: 'Ações da sugestão' })).toHaveCount(0);
+});
+
+test('uses the task score defined in synthetic creation inside the preview formula', async ({ page }) => {
+  await mockApi(page, {
+    ...lead,
+    'GET /auth/authorization': {
+      status: 200,
+      body: {
+        ...authorization,
+        role: 'lead',
+        permissions: [...authorization.permissions, 'work.catalog.manage', 'work.create', 'process.read'],
+      },
+    },
+    'GET /processes/0000001-59.2026.8.05.0001': {
+      status: 200,
+      body: {
+        className: 'Ação sintética', subjects: ['Assunto sintético'], defendantName: 'Réu Sintético',
+        legalPriorities: [{ code: 'elderly', weight: 0 }],
+      },
+    },
+    'POST /workspaces/space/standalone-tasks': { status: 201, body: { id: 'new' } },
+  });
+  await page.goto('/tasks');
+  await page.getByRole('button', { name: 'Nova', exact: true }).click();
+  await page.getByRole('button', { name: 'Nova tarefa' }).click();
+  const panel = page.getByRole('dialog', { name: 'Nova tarefa avulsa' });
+  await panel.getByLabel('Número do processo (CNJ)').fill('0000001-59.2026.8.05.0001');
+  await panel.getByLabel('Título').fill('Tarefa com pontuação sintética');
+  await panel.getByLabel('Prazo de cumprimento (dias corridos)').fill('3');
+  await panel.getByLabel('Pontuação da tarefa').fill('4');
+  await panel.getByRole('button', { name: 'Criar', exact: true }).click();
+  await panel.getByRole('button', { name: 'Confirmar criação' }).click();
+  await expect.poll(() => page.evaluate(() => sessionStorage.getItem('fokus.law.syntheticTaskPoints'))).toBe('4');
+
+  await page.goto('/distribution-preview');
+  await expect(page.getByLabel('Pontuação da tarefa')).toHaveValue('4');
+  await expect(page.getByText(/Esta tarefa: 3,6 pontos/)).toBeVisible();
 });

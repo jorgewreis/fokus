@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { productionScore } from '../tasks/task-production-score';
 import {
   SAMPLE_PEOPLE,
   cancelledOutcome,
@@ -8,28 +9,30 @@ import {
 
 describe('simulateSuggestion', () => {
   const enabled = SAMPLE_PEOPLE.filter((person) => person.enabledByDefault);
+  const taskScore = productionScore(6, 6, 2, 2);
 
   it('suggests Bruno when Ana, Bruno and Carla start enabled', () => {
-    const outcome = simulateSuggestion(enabled, 8, () => 0);
+    const outcome = simulateSuggestion(enabled, 8, taskScore, () => 0);
     expect(outcome).toMatchObject({
       kind: 'suggestion',
       name: 'Bruno (exemplo)',
       title: 'Sugestão: Bruno (exemplo)',
     });
+    expect(outcome.message).toContain('3,4 pontos pela fórmula (ct + pt + pp + p) / 10');
   });
 
   it('reports empty when nobody is selected', () => {
-    expect(simulateSuggestion([], 8)).toMatchObject({ kind: 'empty', title: 'Nenhuma pessoa habilitada' });
+    expect(simulateSuggestion([], 8, taskScore)).toMatchObject({ kind: 'empty', title: 'Nenhuma pessoa habilitada' });
   });
 
   it('rejects an invalid pending limit', () => {
-    expect(simulateSuggestion(enabled, 0)).toMatchObject({ kind: 'invalid_limit' });
-    expect(simulateSuggestion(enabled, 51)).toMatchObject({ kind: 'invalid_limit' });
+    expect(simulateSuggestion(enabled, 0, taskScore)).toMatchObject({ kind: 'invalid_limit' });
+    expect(simulateSuggestion(enabled, 51, taskScore)).toMatchObject({ kind: 'invalid_limit' });
   });
 
   it('breaks a full tie with the injected draw', () => {
     const tied = SAMPLE_PEOPLE.filter((person) => person.id === 'daniela' || person.id === 'elisa');
-    expect(simulateSuggestion(tied, 8, () => 1)).toMatchObject({
+    expect(simulateSuggestion(tied, 8, taskScore, () => 1)).toMatchObject({
       kind: 'suggestion',
       name: 'Elisa (exemplo)',
     });
@@ -38,7 +41,12 @@ describe('simulateSuggestion', () => {
 
 describe('confirmation and cancellation outcomes', () => {
   it('distinguishes confirmed allocation from a suggestion label', () => {
-    const suggestion = simulateSuggestion(SAMPLE_PEOPLE.filter((person) => person.enabledByDefault), 8, () => 0);
+    const suggestion = simulateSuggestion(
+      SAMPLE_PEOPLE.filter((person) => person.enabledByDefault),
+      8,
+      productionScore(6, 6, 2, 2),
+      () => 0,
+    );
     const confirmed = confirmedOutcome();
     expect(suggestion.kind).toBe('suggestion');
     expect(suggestion.title.startsWith('Sugestão:')).toBe(true);
