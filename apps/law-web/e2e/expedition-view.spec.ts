@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { mockApi, signedIn } from './support';
 
 const expedition = {
@@ -6,12 +6,21 @@ const expedition = {
   stage: { code: 'open', name: 'Aberta', category: 'open' }, tasks: 3, completed: 1, overdue: 2, dueToday: 0, pendingConfirmation: 1,
   progress: 33, nextDueAt: '2026-11-30T15:00:00.000Z', createdAt: '2026-11-20T12:00:00.000Z', confidentialityLevel: 0,
 };
+const expeditionList = {
+  items: [expedition], total: 1, visibleTotal: 1, page: 1, pageSize: 25, quickCounts: { mine: 0, overdue: 1, dueToday: 0, pendingConfirmation: 1 },
+};
+const emptyExpeditions = {
+  items: [], total: 0, visibleTotal: 0, page: 1, pageSize: 25, quickCounts: { mine: 0, overdue: 0, dueToday: 0, pendingConfirmation: 0 },
+};
 const replies = {
   ...signedIn,
-  'GET /workspaces/space/expedition-list': { status: 200, body: {
-    items: [expedition], total: 1, visibleTotal: 1, page: 1, pageSize: 25, quickCounts: { mine: 0, overdue: 1, dueToday: 0, pendingConfirmation: 1 },
-  } },
+  'GET /workspaces/space/expedition-list': { status: 200, body: expeditionList },
 };
+
+async function openExpeditions(page: Page) {
+  await page.goto('/tasks');
+  await page.getByRole('button', { name: 'Expedições', exact: true }).click();
+}
 
 test('switches to expeditions and shows delays and indications waiting', async ({ page }) => {
   const calls = await mockApi(page, replies);
@@ -58,5 +67,55 @@ test('reads the tasks again when the user comes back from the expeditions', asyn
   const before = reads();
   await page.getByRole('button', { name: 'Tarefas', exact: true }).click();
   await expect.poll(reads).toBeGreaterThan(before);
+});
+
+test('tells apart an empty expedition list and a search without matches', async ({ page }) => {
+  await mockApi(page, {
+    ...signedIn,
+    'GET /workspaces/space/expedition-list': (url) => ({
+      status: 200,
+      body: url.searchParams.get('mine') ? { ...emptyExpeditions, visibleTotal: 3 } : emptyExpeditions,
+    }),
+  });
+  await openExpeditions(page);
+  await expect(page.getByRole('status', { name: 'Nenhuma expedição', exact: true })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Filtros', exact: true }).click();
+  await page.getByRole('button', { name: 'Com tarefas minhas' }).click();
+  const noMatch = page.getByRole('status', { name: 'Nenhuma expedição corresponde à busca' });
+  await expect(noMatch).toBeVisible();
+  await noMatch.getByRole('button', { name: 'Limpar filtros' }).click();
+  await expect(page.getByRole('status', { name: 'Nenhuma expedição', exact: true })).toBeVisible();
+});
+
+test('shows expedition loading and a retry after a failure', async ({ page }) => {
+  let status: number | 'loading' = 'loading';
+  let release = () => {};
+  const hold = new Promise<void>((resolve) => { release = resolve; });
+  await mockApi(page, {
+    ...signedIn,
+    'GET /workspaces/space/expedition-list': () => {
+      if (status === 'loading') return { status: 503, body: { error: 'x' }, hold };
+      if (status === 200) return { status: 200, body: expeditionList };
+      return { status, body: { error: 'x' } };
+    },
+  });
+  await openExpeditions(page);
+  await expect(page.getByRole('status').filter({ hasText: 'Carregando expedições…' })).toBeVisible();
+  status = 503;
+  release();
+  const failed = page.getByRole('alert').filter({ hasText: 'Não foi possível carregar as expedições' });
+  await expect(failed).toBeVisible();
+  await expect(failed.getByRole('button', { name: 'Tentar novamente' })).toBeVisible();
+
+  status = 200;
+  await page.getByRole('button', { name: 'Tentar novamente' }).click();
+  await expect(page.getByRole('table', { name: 'Expedições' })).toBeVisible();
+
+  status = 403;
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect(page.getByRole('alert').filter({ hasText: 'Sem permissão para consultar expedições' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Tentar novamente' })).toHaveCount(0);
+  await expect(page.getByRole('table', { name: 'Expedições' })).toHaveCount(0);
 });
 

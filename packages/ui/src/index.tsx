@@ -28,8 +28,9 @@ export function PageHeading({ eyebrow, title, description, actions }: {
 }
 
 export function EmptyState({ title, children, action }: { title: string; children: ReactNode; action?: ReactNode }) {
+  // role=status announces the empty/no-results copy the same way loading notices do.
   return (
-    <section className="empty-state fs-card" aria-label={title}>
+    <section className="empty-state fs-card" role="status" aria-label={title}>
       <div className="empty-state__icon" aria-hidden="true">○</div>
       <h2>{title}</h2>
       <div className="empty-state__description">{children}</div>
