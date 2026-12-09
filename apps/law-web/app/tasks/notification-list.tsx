@@ -23,6 +23,7 @@ import {
   noticeRowLabel,
   type InboxFeedback,
 } from './notification-inbox-model';
+import { StreamIcon, type StreamIconName } from '../stream-icon';
 
 const day = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Bahia', dateStyle: 'short' });
 const dayKey = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bahia', year: 'numeric', month: '2-digit', day: '2-digit' });
@@ -36,7 +37,7 @@ function dayLabel(iso: string, now: Date): string {
   return day.format(new Date(iso));
 }
 
-const glyph: Record<LawNotificationType, string> = { signature: '✎', overdue: '!', due_soon: '◷', confirmation: '?', assignment: '→' };
+const glyph: Record<LawNotificationType, string> = { signature: 'Single-Man-Actions-Edit-1--Streamline-Ultimate.png', overdue: 'Single-Man-Actions-Warning--Streamline-Ultimate.png', due_soon: 'Single-Man-Actions-Time--Streamline-Ultimate.png', confirmation: 'Single-Man-Actions-Check-1--Streamline-Ultimate.png', assignment: 'Keyboard-Arrow-Right--Streamline-Ultimate.png' };
 const tone: Record<LawNotificationType, string> = {
   signature: 'pu', overdue: 'red', due_soon: 'ol', confirmation: 'pu', assignment: 'pu',
 };
@@ -314,7 +315,7 @@ export function NotificationList({ spaceId, list, failed, onChanged, onOpenTask 
                           onFocus={() => setChosen(item.key)}
                           onClick={() => setChosen(item.key)}
                         >
-                          <span className={`inbox__icon inbox__icon--${tone[item.type]}`} aria-hidden="true">{glyph[item.type]}</span>
+                          <span className={`inbox__icon inbox__icon--${tone[item.type]}`} aria-hidden="true"><StreamIcon name={glyph[item.type] as StreamIconName} /></span>
                           <span className="inbox__text">
                             <b>{titles[item.type]} · {item.title}</b>
                             <small>{item.cnj}{due(item)} · {noticeReadLabel(item.read)}</small>

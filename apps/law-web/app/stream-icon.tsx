@@ -15,6 +15,10 @@ export type StreamIconName =
   | 'Calendar-Skull--Streamline-Ultimate.png'
   | 'Calendar-Warning--Streamline-Ultimate.png'
   | 'Calendar-Disable-1--Streamline-Ultimate.png'
+  | 'Single-Man-Actions-Edit-1--Streamline-Ultimate.png'
+  | 'Single-Man-Actions-Warning--Streamline-Ultimate.png'
+  | 'Single-Man-Actions-Time--Streamline-Ultimate.png'
+  | 'Single-Man-Actions-Check-1--Streamline-Ultimate.png'
   | 'Remove-Square--Streamline-Ultimate.png'
   | 'Navigation-Menu-Horizontal--Streamline-Ultimate.png';
 
