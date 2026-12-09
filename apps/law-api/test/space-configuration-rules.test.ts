@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  requireCode, requireFieldCondition, requireFieldMoment, requireFieldOptions, requireName, requireStageCategory, requireUniqueIds,
+  requireCode, requireFieldCondition, requireFieldMoment, requireFieldOptions, requireName, requireStageCategory, requireTransitionTable, requireUniqueIds,
   SpaceConfigurationInvalidError,
 } from '../src/space-configuration-rules.js';
 
@@ -60,5 +60,29 @@ describe('field moment and condition', () => {
     const ok = { connector: 'or', items: [{ fieldId: 'a', test: 'equals', value: 'x' }] };
     expect(requireFieldCondition(ok)).toEqual(ok);
     expect(() => requireFieldCondition({ connector: 'nor', items: [] })).toThrow(SpaceConfigurationInvalidError);
+  });
+});
+
+describe('transition table', () => {
+  const stages = [
+    { id: 'open', terminal: false },
+    { id: 'doing', terminal: false },
+    { id: 'done', terminal: true },
+  ];
+  const pair = (fromStageId: string, toStageId: string) => ({ fromStageId, toStageId });
+
+  it('accepts a table where every open stage has an exit and terminals have none', () => {
+    expect(requireTransitionTable([pair('open', 'doing'), pair('doing', 'done')], stages)).toHaveLength(2);
+  });
+
+  it('rejects exits from terminal stages, self loops, duplicates and foreign stages', () => {
+    expect(() => requireTransitionTable([pair('open', 'doing'), pair('doing', 'done'), pair('done', 'open')], stages)).toThrow(SpaceConfigurationInvalidError);
+    expect(() => requireTransitionTable([pair('open', 'open'), pair('open', 'doing'), pair('doing', 'done')], stages)).toThrow(SpaceConfigurationInvalidError);
+    expect(() => requireTransitionTable([pair('open', 'doing'), pair('open', 'doing'), pair('doing', 'done')], stages)).toThrow(SpaceConfigurationInvalidError);
+    expect(() => requireTransitionTable([pair('open', 'other'), pair('doing', 'done')], stages)).toThrow(SpaceConfigurationInvalidError);
+  });
+
+  it('requires every open stage to keep a way forward', () => {
+    expect(() => requireTransitionTable([pair('open', 'doing')], stages)).toThrow(SpaceConfigurationInvalidError);
   });
 });

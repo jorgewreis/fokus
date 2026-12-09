@@ -5,7 +5,7 @@ import type { LawSession } from '@fokus/auth';
 import { fieldConditionFieldIds, type LawFieldCondition, type LawFieldMoment } from '@fokus/contracts';
 import { hasLawPermission } from './authorization.js';
 import {
-  requireCode, requireFieldCondition, requireFieldMoment, requireFieldOptions, requireFieldType, requireName, requireStageCategory, requireUniqueIds,
+  requireCode, requireFieldCondition, requireFieldMoment, requireFieldOptions, requireFieldType, requireName, requireStageCategory, requireTransitionTable, requireUniqueIds,
   SpaceConfigurationInvalidError, type ConfigurableFieldType, type ConfigurableStageCategory, type FieldOptionInput,
 } from './space-configuration-rules.js';
 
@@ -306,6 +306,35 @@ export class SpaceConfigurationService {
     });
   }
 
+  /**
+   * Substitui a tabela de transições de um fluxo (REI-662, pergunta 9): a chefia define quais saídas
+   * cada etapa permite, e o sistema bloqueia as demais. A alteração vale para itens criados depois;
+   * os itens em andamento seguem a tabela anterior, porque registram o fluxo de origem.
+   */
+  async replaceTransitions(session: LawSession, spaceId: string, workflowId: string, transitions: unknown): Promise<void> {
+    await this.change(session, spaceId, 'work.configuration.transitions_replaced', 'work_workflow', async (connection, change) => {
+      const { organizationId, unitId } = session.tenant;
+      const [workflow] = await connection.execute<RowDataPacket[]>(`SELECT workflow_id FROM law_workflows
+        WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND workflow_id = ? AND status = 'active' LIMIT 1 FOR UPDATE`,
+      [organizationId, unitId, spaceId, workflowId]);
+      if (!workflow[0]) throw new SpaceConfigurationNotFoundError();
+      const [stageRows] = await connection.execute<Array<RowDataPacket & { id: string; code: string; terminal: number }>>(
+        `SELECT state_id AS id, code, is_terminal AS terminal FROM law_workflow_states
+         WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND workflow_id = ?`,
+        [organizationId, unitId, spaceId, workflowId]);
+      const pairs = requireTransitionTable(transitions, stageRows.map((stage) => ({ id: stage.id, terminal: Boolean(stage.terminal) })));
+      const codes = new Map(stageRows.map((stage) => [stage.id, stage.code]));
+      await connection.execute(`DELETE FROM law_workflow_transitions
+        WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND workflow_id = ?`,
+      [organizationId, unitId, spaceId, workflowId]);
+      for (const pair of pairs) {
+        await this.addTransition(connection, session, spaceId, workflowId, pair.fromStageId, pair.toStageId, codes.get(pair.toStageId) ?? 'stage');
+      }
+      change.resourceId = workflowId;
+      change.summary = { workflowId, transitions: pairs.length };
+    });
+  }
+
   private async addTransition(connection: Queryable, session: LawSession, spaceId: string, workflowId: string,
     fromStageId: string, toStageId: string, toCode: string): Promise<void> {
     await connection.execute(`INSERT INTO law_workflow_transitions
@@ -387,7 +416,7 @@ export function registerSpaceConfigurationRoutes(app: FastifyInstance, pool: Poo
     }
   });
 
-  const write = (path: string, method: 'post' | 'patch', params: string[], run: (session: LawSession, request: FastifyRequest) => Promise<void>, status: number) => {
+  const write = (path: string, method: 'post' | 'patch' | 'put', params: string[], run: (session: LawSession, request: FastifyRequest) => Promise<void>, status: number) => {
     const handler = async (request: FastifyRequest, reply: FastifyReply) => {
       reply.header('Cache-Control', 'no-store');
       const session = await guard(request, 'work.catalog.manage');
@@ -400,12 +429,16 @@ export function registerSpaceConfigurationRoutes(app: FastifyInstance, pool: Poo
       }
     };
     if (method === 'post') app.post(path, { schema: { params: idParams(params) } }, handler as never);
+    else if (method === 'put') app.put(path, { schema: { params: idParams(params) } }, handler as never);
     else app.patch(path, { schema: { params: idParams(params) } }, handler as never);
   };
 
   const params = (request: FastifyRequest) => request.params as Record<string, string>;
   const body = (request: FastifyRequest) => (request.body ?? {}) as Record<string, unknown>;
 
+  write('/workspaces/:spaceId/workflows/:workflowId/transitions', 'put', ['spaceId', 'workflowId'], async (session, request) => {
+    await service.replaceTransitions(session, params(request).spaceId, params(request).workflowId, body(request).transitions);
+  }, 204);
   write('/workspaces/:spaceId/workflows/:workflowId/stages', 'post', ['spaceId', 'workflowId'], async (session, request) => {
     await service.addStage(session, params(request).spaceId, params(request).workflowId, body(request) as never);
   }, 201);
