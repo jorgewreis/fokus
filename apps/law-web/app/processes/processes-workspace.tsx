@@ -12,6 +12,7 @@ import { useLawSession } from '../session-context';
 import { CourtConsultationsBlock } from '../tasks/court-consultations';
 import { DefendantsBlock } from './defendants-block';
 import { InclusionsBlock } from './inclusions-block';
+import { LegalPrioritiesBlock } from './legal-priorities-block';
 import { LinkedTasksBlock } from './linked-tasks-block';
 import { MetadataBlock } from './metadata-block';
 import { ProcessesOverview } from './processes-overview';
@@ -239,6 +240,7 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
               setReloads((count) => count + 1);
             }}
           />
+          <LegalPrioritiesBlock key={`p-${open.cnj}`} cnj={open.cnj} />
           {open.confidentialityLevel >= 2 && (
             <InclusionsBlock key={`i-${open.id}`} processId={open.id} canManage={canManageInclusions} />
           )}

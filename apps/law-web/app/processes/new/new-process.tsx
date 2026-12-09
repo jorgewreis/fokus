@@ -1,13 +1,14 @@
 'use client';
 
 import Button from '@atlaskit/button/default/button';
-import { isValidCnjNumber, type LawProcess, type LawProcessPreview } from '@fokus/contracts';
+import { isValidCnjNumber, type LawLegalPriorityCode, type LawProcess, type LawProcessPreview } from '@fokus/contracts';
 import { PageShell } from '@fokus/ui';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, type FormEvent } from 'react';
 import { LawApiError, lawGet, lawSend } from '../../../lib/law-api';
 import { useLawSession } from '../../session-context';
+import { LAW_LEGAL_PRIORITY_CODES, legalPriorityLabels, toggleLegalPriority } from '../legal-priorities';
 import { COURT_CONSULTATION_RESTRICTED_NOTE, parseSecrecyLevel, secrecyLabel, secrecyLevels } from '../labels';
 
 const failures: Record<string, string> = {
@@ -59,6 +60,7 @@ function Form() {
   const [manualSubjects, setManualSubjects] = useState<Named[]>([]);
   const [classInput, setClassInput] = useState('');
   const [subjectInput, setSubjectInput] = useState('');
+  const [priorities, setPriorities] = useState<LawLegalPriorityCode[]>([]);
   const typed = cnj.trim();
   const valid = isValidCnjNumber(typed);
   const complete = typed.replace(/\D/g, '').length >= 20;
@@ -110,6 +112,7 @@ function Form() {
       const codes = {
         ...(classValue ? { classCode: classValue.code } : {}),
         ...(subjectValues.length > 0 ? { subjectCodes: subjectValues.map((item) => item.code) } : {}),
+        ...(priorities.length > 0 ? { legalPriorities: priorities } : {}),
       };
       const response = await lawSend('POST', '/processes', { cnj: typed, confidentialityLevel: level, ...codes });
       const body = await response.json() as CreatedBody;
@@ -196,6 +199,24 @@ function Form() {
           </span>
         )}
       </div>
+      <fieldset className="processes-field processes-priorities">
+        <legend>Prioridades legais</legend>
+        <p className="processes-help">Marque as que se aplicam ao processo. Elas entram na ordenação da fila.</p>
+        <ul className="processes-priority-list">
+          {LAW_LEGAL_PRIORITY_CODES.map((code) => (
+            <li key={code}>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={priorities.includes(code)}
+                  onChange={(event) => setPriorities((current) => toggleLegalPriority(current, code, event.target.checked))}
+                />
+                {legalPriorityLabels[code]}
+              </label>
+            </li>
+          ))}
+        </ul>
+      </fieldset>
       {error && <span className="processes-error" role="alert">{error}</span>}
       <div className="processes-actions">
         <button type="submit" className="fs-btn fs-btn-primary" disabled={!valid || saving}>Salvar</button>
