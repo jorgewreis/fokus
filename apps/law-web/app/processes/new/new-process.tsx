@@ -1,14 +1,14 @@
 'use client';
 
 import Button from '@atlaskit/button/default/button';
-import { isValidCnjNumber, type LawProcessPreview } from '@fokus/contracts';
+import { isValidCnjNumber, type LawProcess, type LawProcessPreview } from '@fokus/contracts';
 import { PageShell } from '@fokus/ui';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, type FormEvent } from 'react';
 import { LawApiError, lawGet, lawSend } from '../../../lib/law-api';
 import { useLawSession } from '../../session-context';
-import { secrecyLevels } from '../labels';
+import { parseSecrecyLevel, secrecyLabel, secrecyLevels } from '../labels';
 
 const failures: Record<string, string> = {
   invalid_cnj: 'Número CNJ inválido: o dígito verificador não confere.',
@@ -37,6 +37,7 @@ export function NewProcess() {
 type Answer = { key: string; data: LawProcessPreview | null };
 type Preview = { status: 'idle' | 'loading' | 'failed' } | { status: 'ready'; data: LawProcessPreview };
 type Named = { code: number; name: string | null };
+type CreatedBody = { process: Pick<LawProcess, 'cnj' | 'confidentialityLevel'>; reused: boolean };
 
 /** Nome de um número da tabela do CNJ, sempre mostrado como texto. Sem a tabela carregada o nome fica indisponível. */
 async function resolveCode(kind: 'class' | 'subject', code: number): Promise<Named> {
@@ -62,18 +63,21 @@ function Form() {
   const valid = isValidCnjNumber(typed);
   const complete = typed.replace(/\D/g, '').length >= 20;
   const restricted = level >= 2;
+  // Prévia DataJud: graus 0–1. Disparo pós-cadastro: só grau 0 (a API recusa 1–5 com 409).
+  const allowsPreview = level < 2;
+  const allowsConsultationRequest = level === 0;
 
   // Assim que o número é válido, a consulta ao DataJud preenche classe e assuntos. Processo restrito não é enviado à fonte.
   const key = `${typed}|${level}`;
   useEffect(() => {
-    if (!valid || restricted) return;
+    if (!valid || !allowsPreview) return;
     let live = true;
     lawGet<LawProcessPreview>(`/processes/preview?cnj=${encodeURIComponent(typed)}&confidentialityLevel=${level}`)
       .then((data) => { if (live) setAnswer({ key, data }); })
       .catch(() => { if (live) setAnswer({ key, data: null }); });
     return () => { live = false; };
-  }, [typed, valid, restricted, level, key]);
-  const preview: Preview = !valid || restricted ? { status: 'idle' }
+  }, [typed, valid, allowsPreview, level, key]);
+  const preview: Preview = !valid || !allowsPreview ? { status: 'idle' }
     : answer?.key !== key ? { status: 'loading' }
       : answer.data ? { status: 'ready', data: answer.data } : { status: 'failed' };
 
@@ -106,10 +110,25 @@ function Form() {
         ...(classValue ? { classCode: classValue.code } : {}),
         ...(subjectValues.length > 0 ? { subjectCodes: subjectValues.map((item) => item.code) } : {}),
       };
-      await lawSend('POST', '/processes', { cnj: typed, confidentialityLevel: level, ...codes });
-      // A consulta externa começa logo após o cadastro; se não estiver disponível, o processo continua cadastrado.
-      await lawSend('POST', `/processes/${encodeURIComponent(typed)}/consultations`).catch(() => undefined);
-      router.push('/processes');
+      const response = await lawSend('POST', '/processes', { cnj: typed, confidentialityLevel: level, ...codes });
+      const body = await response.json() as CreatedBody;
+      const savedLevel = Number(body.process?.confidentialityLevel);
+      // Reuso não altera o sigilo já gravado: avisar em vez de fingir que o grau escolhido foi aplicado.
+      if (body.reused && savedLevel !== level) {
+        setError(`Este número já está cadastrado com sigilo ${savedLevel} · ${secrecyLabel(savedLevel)}. O grau escolhido não altera o cadastro existente.`);
+        setSaving(false);
+        return;
+      }
+      if (!Number.isInteger(savedLevel) || savedLevel < 0 || savedLevel > 5) {
+        setError('Não foi possível confirmar o grau de sigilo gravado.');
+        setSaving(false);
+        return;
+      }
+      // Só o grau público pode ir às fontes externas; graus 1–5 a API recusa com 409.
+      if (allowsConsultationRequest) {
+        await lawSend('POST', `/processes/${encodeURIComponent(typed)}/consultations`).catch(() => undefined);
+      }
+      router.push(`/processes?cadastrado=${encodeURIComponent(body.process.cnj)}&sigilo=${savedLevel}`);
     } catch (failure) {
       setError(failure instanceof LawApiError ? failures[failure.code] ?? 'Não foi possível salvar o processo.' : 'Não foi possível salvar o processo.');
       setSaving(false);
@@ -124,13 +143,22 @@ function Form() {
       </label>
       {complete && !valid && <span className="processes-error" role="alert">{failures.invalid_cnj}</span>}
       <label>Sigilo
-        <select value={level} onChange={(event) => setLevel(Number(event.target.value))}>
-          {secrecyLevels.map((option) => <option key={option.level} value={option.level}>{option.level} · {option.label}</option>)}
+        <select
+          aria-label="Sigilo"
+          value={String(level)}
+          onChange={(event) => {
+            const next = parseSecrecyLevel(event.target.value);
+            if (next !== null) setLevel(next);
+          }}
+        >
+          {secrecyLevels.map((option) => (
+            <option key={option.level} value={String(option.level)}>{option.level} · {option.label}</option>
+          ))}
         </select>
       </label>
       {preview.status === 'loading' && <span className="processes-help" role="status">Consultando o DataJud…</span>}
       {restricted && valid && <span className="processes-help">Processo restrito: o número não é enviado à consulta externa. Informe classe e assuntos pelo número da tabela do CNJ.</span>}
-      {valid && !restricted && (preview.status === 'failed' || (preview.status === 'ready' && !preview.data.found)) && (
+      {valid && allowsPreview && (preview.status === 'failed' || (preview.status === 'ready' && !preview.data.found)) && (
         <span className="processes-help">O DataJud não respondeu para este número agora. Isso não significa que o processo não exista. Informe classe e assuntos pelo número da tabela do CNJ.</span>
       )}
       <div className="processes-field">Classe

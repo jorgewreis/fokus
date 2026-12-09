@@ -44,7 +44,7 @@ function createFakePool() {
       const [, organizationId, unitId, processId, includedIssuer, includedSubject, , , validUntil] = values;
       const key = `${organizationId}/${unitId}/${processId}/${includedIssuer}/${includedSubject}`;
       inclusions.add(key);
-      inclusionDeadlines.set(key, validUntil instanceof Date ? validUntil : validUntil == null ? null : new Date(String(validUntil)));
+      inclusionDeadlines.set(key, validUntil == null || validUntil === '' ? null : new Date(String(validUntil)));
       return [{ affectedRows: 1 } as ResultSetHeader, []];
     }
     if (sql.includes('INSERT INTO law_processes')) {

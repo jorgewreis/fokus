@@ -153,7 +153,7 @@ export class ProcessService {
       if (created && row.confidentialityLevel >= 2) {
         // Administrador só vê grau 2–5 com inclusão com prazo; demais perfis ficam com inclusão aberta de criador.
         const validUntil = role === 'administrator'
-          ? new Date(Date.now() + ADMINISTRATOR_CREATOR_INCLUSION_MS)
+          ? new Date(Date.now() + ADMINISTRATOR_CREATOR_INCLUSION_MS).toISOString()
           : null;
         await connection.execute(`INSERT INTO law_process_inclusions
           (inclusion_id, organization_id, unit_id, process_id, included_issuer, included_subject,
@@ -168,7 +168,7 @@ export class ProcessService {
         `, [randomUUID(), session.tenant.organizationId, session.tenant.unitId, session.issuer, session.subject,
           row.processId, JSON.stringify({
             includedIssuer: session.issuer, includedSubject: session.subject, reason: 'creator',
-            validUntil: validUntil?.toISOString() ?? null,
+            validUntil,
           })]);
         if (inclusionAudit.affectedRows !== 1) throw new Error('Process inclusion audit event was not recorded.');
       }
@@ -314,7 +314,7 @@ export class ProcessListService {
       id: row.processId,
       cnj: formatCnjNumber(row.cnjDigits),
       className: row.className,
-      confidentialityLevel: row.confidentialityLevel as LawProcessListItem['confidentialityLevel'],
+      confidentialityLevel: Number(row.confidentialityLevel) as LawProcessListItem['confidentialityLevel'],
       lastConsultedAt: row.lastConsultedAt ? isoDate(row.lastConsultedAt) : null,
       lastConsultedSource: row.lastConsultedSource,
       hasNews: Boolean(row.hasNews),

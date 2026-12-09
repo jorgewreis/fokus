@@ -4,6 +4,7 @@ import Button from '@atlaskit/button/default/button';
 import type { LawProcessListItem } from '@fokus/contracts';
 import { PageShell } from '@fokus/ui';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { lawGet } from '../../lib/law-api';
@@ -13,7 +14,7 @@ import { DefendantsBlock } from './defendants-block';
 import { LinkedTasksBlock } from './linked-tasks-block';
 import { ProcessesOverview } from './processes-overview';
 import { SituationBlock } from './situation-block';
-import { secrecyLabel, shortDate } from './labels';
+import { parseSecrecyLevel, secrecyLabel, shortDate } from './labels';
 
 type Column = 'subjects' | 'situation' | 'lastConsulted' | 'secrecy';
 const columnNames: Record<Column, string> = {
@@ -55,6 +56,10 @@ function NewMark() {
 }
 
 function ProcessList({ canCreate }: { canCreate: boolean }) {
+  const params = useSearchParams();
+  const registeredCnj = params.get('cadastrado');
+  const registeredLevel = parseSecrecyLevel(params.get('sigilo') ?? '');
+  const registeredOk = Boolean(registeredCnj) && registeredLevel !== null;
   const [query, setQuery] = useState('');
   const [view, setView] = useState<View>({ status: 'loading' });
   const [reloads, setReloads] = useState(0);
@@ -74,9 +79,18 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
   const toggle = (column: Column) => setShown((current) =>
     current.includes(column) ? current.filter((item) => item !== column) : allColumns.filter((item) => item === column || current.includes(item)));
   const show = (column: Column) => shown.includes(column);
+  const listed = view.status === 'ready' && registeredCnj
+    ? view.items.some((item) => item.cnj === registeredCnj)
+    : false;
 
   return (
     <>
+    {registeredOk && (
+      <p className="processes-help" role="status" style={{ margin: '0 0 12px', padding: '10px 14px', background: 'var(--law-surface)', border: '1px solid var(--law-border)', borderRadius: 8 }}>
+        Processo {registeredCnj} cadastrado com sigilo {registeredLevel} · {secrecyLabel(registeredLevel)}
+        {!listed && view.status === 'ready' ? '. Ele pode não aparecer nesta lista se o seu perfil não lê esse grau de sigilo.' : '.'}
+      </p>
+    )}
     {view.status === 'ready' && view.items.length > 0 && !query.trim() && <ProcessesOverview items={view.items} />}
     <section className="tasks-panel processes-panel" aria-label="Lista de processos">
       <div className="processes-toolbar">

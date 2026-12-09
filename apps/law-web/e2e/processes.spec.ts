@@ -153,7 +153,7 @@ test('registers a process by CNJ number and secrecy level, then starts the backg
   const calls = await mockApi(page, {
     ...both,
     'GET /processes': { status: 200, body: { processes: [] } },
-    'POST /processes': { status: 201, body: { process: {}, reused: false } },
+    'POST /processes': { status: 201, body: { process: { cnj, confidentialityLevel: 2 }, reused: false } },
     [`POST /processes/${cnj}/consultations`]: { status: 202 },
   });
   await page.goto('/processes/new');
@@ -166,12 +166,48 @@ test('registers a process by CNJ number and secrecy level, then starts the backg
 
   await page.getByLabel('Número CNJ').fill(cnj);
   await page.getByLabel('Sigilo').selectOption('2');
+  await expect(page.getByLabel('Sigilo')).toHaveValue('2');
   await expect(save).toBeEnabled();
   await save.click();
   await expect.poll(() => calls.find((call) => call.key === 'POST /processes')?.body)
     .toEqual({ cnj, confidentialityLevel: 2 });
-  await expect.poll(() => calls.some((call) => call.key === `POST /processes/${cnj}/consultations`)).toBe(true);
-  await expect(page).toHaveURL(/\/processes$/);
+  // Grau > 0 não dispara consulta externa (a API recusa com 409).
+  expect(calls.some((call) => call.key === `POST /processes/${cnj}/consultations`)).toBe(false);
+  await expect(page).toHaveURL(new RegExp(`/processes\\?cadastrado=${cnj.replaceAll('.', '\\.')}&sigilo=2`));
+  await expect(page.getByRole('status')).toContainText('cadastrado com sigilo 2');
+});
+
+test('persists secrecy level 1 without calling external consultation', async ({ page }) => {
+  const calls = await mockApi(page, {
+    ...both,
+    'GET /processes': { status: 200, body: { processes: [] } },
+    'POST /processes': { status: 201, body: { process: { cnj, confidentialityLevel: 1 }, reused: false } },
+  });
+  await page.goto('/processes/new');
+  await page.getByLabel('Número CNJ').fill(cnj);
+  await page.getByLabel('Sigilo').selectOption('1');
+  await expect(page.getByLabel('Sigilo')).toHaveValue('1');
+  await page.getByRole('button', { name: 'Salvar' }).click();
+  await expect.poll(() => calls.find((call) => call.key === 'POST /processes')?.body)
+    .toEqual({ cnj, confidentialityLevel: 1 });
+  expect(calls.some((call) => call.key.startsWith('POST /processes/') && call.key.endsWith('/consultations'))).toBe(false);
+  await expect(page).toHaveURL(/sigilo=1/);
+  await expect(page.getByRole('status')).toContainText('Segredo de justiça');
+});
+
+test('warns when reuse would keep a different secrecy level', async ({ page }) => {
+  const calls = await mockApi(page, {
+    ...both,
+    'POST /processes': { status: 200, body: { process: { cnj, confidentialityLevel: 0 }, reused: true } },
+  });
+  await page.goto('/processes/new');
+  await page.getByLabel('Número CNJ').fill(cnj);
+  await page.getByLabel('Sigilo').selectOption('3');
+  await page.getByRole('button', { name: 'Salvar' }).click();
+  await expect.poll(() => calls.find((call) => call.key === 'POST /processes')?.body)
+    .toEqual({ cnj, confidentialityLevel: 3 });
+  await expect(page.getByRole('alert').filter({ hasText: 'já está cadastrado com sigilo 0' })).toBeVisible();
+  await expect(page).toHaveURL(/\/processes\/new/);
 });
 
 test('classe and assuntos are never inputs on the registration form', async ({ page }) => {
@@ -187,7 +223,7 @@ test('fills class and subjects from the DataJud lookup as locked text and sends 
     'GET /processes': { status: 200, body: { processes: [] } },
     'GET /processes/preview': { status: 200, body: {
       available: true, found: true, class: { code: 283, name: 'Ação Penal' }, subjects: [{ code: 3370, name: 'Roubo' }, { code: 3438, name: 'Associação criminosa' }] } },
-    'POST /processes': { status: 201, body: { process: {}, reused: false } },
+    'POST /processes': { status: 201, body: { process: { cnj, confidentialityLevel: 0 }, reused: false } },
     [`POST /processes/${cnj}/consultations`]: { status: 202 },
   });
   await page.goto('/processes/new');
@@ -201,6 +237,7 @@ test('fills class and subjects from the DataJud lookup as locked text and sends 
   await page.getByRole('button', { name: 'Salvar' }).click();
   await expect.poll(() => calls.find((call) => call.key === 'POST /processes')?.body)
     .toEqual({ cnj, confidentialityLevel: 0, classCode: 283, subjectCodes: [3370, 3438] });
+  await expect.poll(() => calls.some((call) => call.key === `POST /processes/${cnj}/consultations`)).toBe(true);
 });
 
 test('without a DataJud answer the class and subjects are entered by CNJ table number and shown as text', async ({ page }) => {
@@ -210,7 +247,7 @@ test('without a DataJud answer the class and subjects are entered by CNJ table n
     'GET /processes/preview': { status: 200, body: { available: true, found: false, class: null, subjects: [] } },
     'GET /cnj-tables/class/283': { status: 200, body: { kind: 'class', code: 283, name: 'Ação Penal', active: true } },
     'GET /cnj-tables/subject/3370': { status: 200, body: { kind: 'subject', code: 3370, name: 'Roubo', active: true } },
-    'POST /processes': { status: 201, body: { process: {}, reused: false } },
+    'POST /processes': { status: 201, body: { process: { cnj, confidentialityLevel: 0 }, reused: false } },
     [`POST /processes/${cnj}/consultations`]: { status: 202 },
   });
   await page.goto('/processes/new');
