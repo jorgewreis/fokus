@@ -43,7 +43,7 @@ test('creates a unit profile and assigns it to a member through the API', async 
   const calls = await mockApi(page, replies);
   await page.goto('/settings/permissions');
 
-  await expect(page.getByRole('heading', { name: 'Perfis e permissões' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Pessoas e permissões' })).toBeVisible();
   await page.getByRole('button', { name: 'Novo perfil' }).click();
   await page.getByRole('textbox', { name: 'Nome do perfil' }).fill('Assistente de Vara');
   await page.getByLabel('Perfil-base').selectOption('server');

@@ -84,7 +84,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .app-main { width: 100%; min-width: 0; padding: 34px clamp(20px, 3.5vw, 52px) 64px; }
 .page-shell__content { width: min(100%, 1380px); margin: 0 auto; }
 .page-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; margin-bottom: 24px; }
-.page-heading h1 { margin: 7px 0 5px; color: #172635; font-size: clamp(27px, 3vw, 36px); font-weight: 650; letter-spacing: -.045em; line-height: 1.15; }
+.page-heading h1 { margin: 7px 0 5px; }
 .page-heading__description { margin: 0; color: var(--law-ink-soft); font-size: 13px; line-height: 1.6; }
 .page-heading__actions { display: flex; flex-shrink: 0; gap: 10px; }
 .panel, .empty-state, .route-state { background: var(--law-surface); border: 1px solid var(--law-border); border-radius: 9px; box-shadow: 0 2px 8px #21344707; }
@@ -151,7 +151,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .law-app-shell--white .app-sidebar { border-right-color: #e5e7eb; }
 .permissions-page { width: min(100%, 1440px); }
 .permissions-page .page-heading { align-items: center; margin-bottom: 20px; }
-.permissions-page .page-heading h1 { margin: 0; color: #111827; font-size: 29px; letter-spacing: -.04em; }
+.permissions-page .page-heading h1 { margin: 0; }
 .permissions-page .page-heading__description { margin-top: 6px; color: #667085; font-size: 13px; }
 .permissions-demo-banner { margin-bottom: 18px; border-color: #e4e7ec; color: #475467; background: #f9fafb; }
 .permissions-primary-button, .permissions-secondary-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 38px; padding: 0 14px; border: 1px solid #202939; border-radius: 6px; color: #fff; background: #202939; font-size: 12px; font-weight: 650; cursor: pointer; }

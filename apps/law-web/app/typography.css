@@ -40,3 +40,22 @@ body { font-family: var(--law-font-text); }
 .law-page-title { font-family: var(--law-font-display); font-size: var(--law-fs-page-title); line-height: 40px; font-weight: 400; letter-spacing: .02em; color: var(--law-text-title); }
 .law-mono { font-family: var(--law-font-mono); font-size: var(--law-fs-small); line-height: 20px; font-variant-numeric: tabular-nums; }
 button, input, select, textarea { font-family: inherit; }
+
+/* Texto do Atlaskit na mesma família do sistema (sem "Atlassian Sans"). */
+html:root[data-fs-brand][data-fs-brand] {
+  --ds-font-family-body: var(--law-font-text);
+  --ds-font-body: normal 400 14px/20px var(--law-font-text);
+  --ds-font-body-small: normal 400 12px/16px var(--law-font-text);
+  --ds-font-body-large: normal 400 16px/24px var(--law-font-text);
+  --ds-font-heading-small: normal 600 14px/20px var(--law-font-text);
+}
+
+/* Título de página sempre em Bebas Neue (regra de 08/12/2026). */
+.app-main h1 {
+  font-family: var(--law-font-display);
+  font-size: var(--law-fs-page-title);
+  line-height: 40px;
+  font-weight: 400;
+  letter-spacing: .02em;
+  color: var(--law-text-title);
+}
