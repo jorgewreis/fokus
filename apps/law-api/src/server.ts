@@ -1,3 +1,4 @@
+import type { RowDataPacket } from 'mysql2/promise';
 import { CnjTableService, registerCnjTableRoutes, registerProcessPreviewRoute } from './cnj-tables.js';
 import Fastify from 'fastify';
 import cors from '@fastify/cors';
@@ -81,6 +82,12 @@ registerLawAuthentication(app, {
   allowedOrigin: corsOrigin || null,
   secureCookies: nodeEnv === 'production',
   oidcVerifier,
+  supportUnitResolver: async (tenant) => {
+    const [rows] = await database.execute<RowDataPacket[]>(`SELECT 1 FROM law_units AS u
+      JOIN law_organizations AS o ON o.organization_id = u.organization_id AND o.status = 'active'
+      WHERE u.organization_id = ? AND u.unit_id = ? AND u.status = 'active' LIMIT 1`, [tenant.organizationId, tenant.unitId]);
+    return rows.length > 0;
+  },
 });
 registerAuthorization(app, database, cpfIdentitySecret);
 registerPeopleRoutes(app, database);

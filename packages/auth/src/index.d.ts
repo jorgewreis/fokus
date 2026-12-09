@@ -12,6 +12,14 @@ export interface VerifiedCloudIdentity {
   authenticatedAt: number;
   mfaVerifiedAt: number;
   mfaMethods: readonly MfaMethod[];
+  /** Claim de suporte da plataforma (ADR-0003); só autoriza a sessão de suporte, nunca um perfil de unidade. */
+  platformSupport?: true;
+}
+
+/** Sessão de suporte da plataforma: curta, presa a uma unidade, com motivo (ADR-0003). */
+export interface LawSupportContext {
+  reason: string;
+  expiresAt: number;
 }
 
 /** Server-selected organizational context bound to a Law session. */
@@ -31,6 +39,8 @@ export interface LawSession {
   mfaVerifiedAt: number;
   mfaMethods: readonly MfaMethod[];
   tenant: TenantContext;
+  /** Presente só em sessão de suporte da plataforma. */
+  support?: LawSupportContext;
 }
 
 export interface SessionStore {

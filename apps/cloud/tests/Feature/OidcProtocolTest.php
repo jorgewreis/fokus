@@ -141,6 +141,53 @@ class OidcProtocolTest extends TestCase
         $this->postJson('/api/oauth/token', $payload)->assertBadRequest();
     }
 
+    public function test_support_claim_is_issued_only_to_a_linked_active_admin_with_the_law_support_permission(): void
+    {
+        $roleId = 'PRL'.str_repeat('S', 27);
+        $permissionId = DB::table('platform_permissions')->where('code', 'platform.law_support')->value('id');
+        DB::table('platform_roles')->insert(['id' => $roleId, 'code' => 'suporte_law_teste', 'name' => 'Suporte', 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('platform_role_permissions')->insert(['platform_role_id' => $roleId, 'platform_permission_id' => $permissionId]);
+        $adminId = 'PAD'.str_repeat('S', 27);
+        DB::table('platform_admins')->insert([
+            'id' => $adminId, 'name' => 'Suporte', 'email' => 'suporte@example.test', 'password' => Hash::make('synthetic-password'),
+            'status' => 'ativo', 'platform_role_id' => $roleId, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $userId = 'USR'.str_repeat('S', 27);
+        DB::table('users')->insert([
+            'id' => $userId, 'name' => 'Synthetic Support', 'cpf' => '52998224725', 'email' => 'support@example.test',
+            'password' => Hash::make('synthetic-password'), 'status' => 'ativa', 'email_verified_at' => now(),
+            'oidc_totp_secret' => encrypt('JBSWY3DPEHPK3PXP'), 'oidc_totp_enabled_at' => now(),
+            'platform_admin_id' => $adminId, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        $this->assertTrue($this->tokenClaimsFor($userId, 'a')['fokus_platform_support'] ?? false);
+
+        DB::table('platform_admins')->where('id', $adminId)->update(['manual_blocked_at' => now()]);
+        $this->assertArrayNotHasKey('fokus_platform_support', $this->tokenClaimsFor($userId, 'b'));
+
+        DB::table('platform_admins')->where('id', $adminId)->update(['manual_blocked_at' => null]);
+        DB::table('platform_role_permissions')->where('platform_role_id', $roleId)->delete();
+        $this->assertArrayNotHasKey('fokus_platform_support', $this->tokenClaimsFor($userId, 'c'));
+    }
+
+    /** @return array<string, mixed> */
+    private function tokenClaimsFor(string $userId, string $seed): array
+    {
+        $code = str_repeat($seed, 43);
+        $verifier = str_repeat('v', 43);
+        $challenge = rtrim(strtr(base64_encode(hash('sha256', $verifier, true)), '+/', '-_'), '=');
+        DB::table('oidc_authorization_codes')->insert([
+            'code_hash' => hash('sha256', $code), 'user_id' => $userId, 'client_id' => 'fokus-law-web',
+            'redirect_uri' => 'https://law.example.test/auth/callback', 'nonce' => str_repeat('n', 32),
+            'code_challenge' => $challenge, 'mfa_method' => 'totp', 'authenticated_at' => now(),
+            'expires_at' => now()->addMinute(), 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $response = $this->postJson('/api/oauth/token', ['grant_type' => 'authorization_code', 'code' => $code, 'client_id' => 'fokus-law-web',
+            'redirect_uri' => 'https://law.example.test/auth/callback', 'code_verifier' => $verifier])->assertOk();
+
+        return json_decode(base64_decode(strtr(explode('.', $response->json('id_token'))[1], '-_', '+/')), true);
+    }
+
     public function test_initial_totp_activation_is_audited_without_recording_secrets_or_codes(): void
     {
         $userId = 'USR'.str_repeat('B', 27);

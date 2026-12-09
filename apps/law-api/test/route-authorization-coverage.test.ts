@@ -16,6 +16,7 @@ const guardPattern = /\b(authorize|handle|guard|run|correct|write)\(|authorizati
 // Rotas que não exigem permissão de módulo: autenticação, sessão, saúde e projeção interna por segredo.
 const intentionallyUnguarded = new Set([
   'POST /auth/exchange',
+  'POST /auth/support-exchange',
   'GET /auth/session',
   'GET /auth/csrf',
   'POST /auth/logout',

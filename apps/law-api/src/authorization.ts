@@ -187,8 +187,25 @@ export class AuthorizationService {
     }
   }
 
+  /**
+   * ADR-0003: a sessão de suporte recebe um conjunto fixo e mínimo de permissões na unidade escolhida.
+   * Nunca herda papel nem permissão de unidade, e deixa de valer se a unidade ou a organização forem desativadas.
+   */
+  private async resolveSupport(session: LawSession, database: Pool | PoolConnection): Promise<AuthorizationSnapshot | null> {
+    const [units] = await database.execute<RowDataPacket[]>(`SELECT 1 FROM law_units AS u
+      JOIN law_organizations AS o ON o.organization_id = u.organization_id AND o.status = 'active'
+      WHERE u.organization_id = ? AND u.unit_id = ? AND u.status = 'active' LIMIT 1`,
+    [session.tenant.organizationId, session.tenant.unitId]);
+    if (!units.length) return null;
+    return {
+      role: 'administrator', profileCode: 'platform_support', profileName: 'Suporte da plataforma',
+      moduleEnabled: true, permissions: ['work.read', 'work.catalog.manage'], policies: {}, substitute: false,
+    };
+  }
+
   /** An explicit connection keeps reads in the caller's transaction; writers must share its locks. */
   async resolve(session: LawSession, database: Pool | PoolConnection = this.pool): Promise<AuthorizationSnapshot | null> {
+    if (session.support) return this.resolveSupport(session, database);
     const scope = [session.issuer, session.subject, session.tenant.organizationId, session.tenant.unitId] as const;
     const [roles] = await database.execute<AuthorizationRow[]>(`
       SELECT r.role_code AS role, COALESCE(r.profile_code, r.role_code) AS profileCode,
