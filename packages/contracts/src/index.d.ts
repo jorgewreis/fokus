@@ -74,7 +74,18 @@ export interface LawTaskModel {
 
 export type LawExpeditionTaskEntry = 'always' | 'optional' | 'conditional';
 /** `entry` omitted means 'always'. `question` is the 1-based position of the yes/no question a conditional task depends on. */
-export interface LawExpeditionTemplateTaskInput { title: string; dueInDays: number; entry?: LawExpeditionTaskEntry; question?: number }
+export interface LawExpeditionCondition {
+  /** Posição, a partir de 1, da pergunta de sim ou não. */
+  question: number;
+  /** Resposta que satisfaz a condição. */
+  answer: 'yes' | 'no';
+  /** Como esta condição se liga à anterior; ausente na primeira. "e" é avaliado antes de "ou". */
+  join?: 'and' | 'or';
+}
+/** Entra (true), não entra (false) ou falta resposta para decidir (undefined). */
+export declare function evaluateTemplateConditions(conditions: readonly LawExpeditionCondition[], answers: readonly (boolean | null | undefined)[]): boolean | undefined;
+/** Uma tarefa condicional traz `conditions`; `question` (primeira pergunta, resposta sim) permanece por compatibilidade. */
+export interface LawExpeditionTemplateTaskInput { title: string; dueInDays: number; entry?: LawExpeditionTaskEntry; question?: number; conditions?: readonly LawExpeditionCondition[] }
 export interface LawExpeditionTemplateRegistration { name: string; tasks: readonly LawExpeditionTemplateTaskInput[]; questions?: readonly string[] }
 export interface LawExpeditionTemplate {
   id: string;

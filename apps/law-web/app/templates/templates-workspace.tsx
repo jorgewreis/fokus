@@ -10,7 +10,7 @@ import { Count, stagger } from '../analytics/charts';
 import { TaskModelsPanel } from './task-models-panel';
 import { FloatingMenu } from '../floating-menu';
 import {
-  ENTRY_NAMES, MAX_QUESTIONS, compareVersions, draftFromVersion, summarizeChanges, tasksPayload, validateDraft, type DraftTask, type TaskChange, type TaskEntry,
+  ENTRY_NAMES, MAX_CONDITIONS, MAX_QUESTIONS, compareVersions, draftFromVersion, summarizeChanges, tasksPayload, validateDraft, type DraftCondition, type DraftTask, type TaskChange, type TaskEntry,
 } from './template-versions';
 import { StreamIcon } from '../stream-icon';
 
@@ -246,10 +246,39 @@ function TemplateEditor({ spaceId, base, onCancel, onSaved }: {
     setQuestions((list) => list.filter((_, position) => position !== index));
     // Tarefas que dependiam da pergunta removida voltam a pedir uma pergunta; as seguintes recuam um lugar.
     setTasks((list) => list.map((task) => {
-      if (task.entry !== 'conditional' || task.question === undefined) return task;
-      if (task.question === index) { const { question: _removed, ...rest } = task; return rest; }
-      return task.question > index ? { ...task, question: task.question - 1 } : task;
+      if (task.entry !== 'conditional' || !task.conditions) return task;
+      // Some a condição que usava a pergunta removida (a seguinte passa a ser a primeira, sem ligação) e as demais recuam um lugar.
+      const kept = task.conditions.filter((condition) => condition.question !== index)
+        .map((condition) => ({ ...condition, question: condition.question > index ? condition.question - 1 : condition.question }))
+        .map((condition, position) => position === 0 ? { question: condition.question, answer: condition.answer } : condition);
+      return { ...task, conditions: kept.length ? kept : undefined };
     }));
+  };
+
+  const setCondition = (taskIndex: number, position: number, change: Partial<DraftCondition>) => update(taskIndex, {
+    conditions: (tasks[taskIndex]?.conditions ?? []).map((condition, at) => at === position ? { ...condition, ...change } : condition),
+  });
+  const addCondition = (taskIndex: number) => update(taskIndex, {
+    conditions: [...(tasks[taskIndex]?.conditions ?? []), { question: 0, answer: 'yes', join: 'and' }],
+  });
+  const removeCondition = (taskIndex: number, position: number) => update(taskIndex, {
+    conditions: (tasks[taskIndex]?.conditions ?? []).filter((_, at) => at !== position).map((condition, at) => at === 0 ? { question: condition.question, answer: condition.answer } : condition),
+  });
+  const renderCondition = (task: DraftTask, taskIndex: number, position: number) => {
+    const condition = task.conditions?.[position];
+    return (
+      <>
+        <select aria-label={`Resposta da condição ${position + 1} da tarefa ${taskIndex + 1}`} value={condition?.answer ?? 'yes'}
+          onChange={(event) => setCondition(taskIndex, position, { answer: event.target.value as 'yes' | 'no' })}>
+          <option value="yes">sim</option><option value="no">não</option>
+        </select>
+        <span>para</span>
+        <select aria-label={`Pergunta da condição ${position + 1} da tarefa ${taskIndex + 1}`} value={condition?.question ?? ''}
+          onChange={(event) => setCondition(taskIndex, position, { question: Number(event.target.value) })}>
+          {questions.map((text, at) => <option key={at} value={at}>{text.trim() || `Pergunta ${at + 1}`}</option>)}
+        </select>
+      </>
+    );
   };
 
   async function save(event: FormEvent) {
@@ -308,21 +337,34 @@ function TemplateEditor({ spaceId, base, onCancel, onSaved }: {
               <select aria-label={`Entrada da tarefa ${index + 1}`} value={task.entry ?? 'always'}
                 onChange={(event) => {
                   const entry = event.target.value as TaskEntry;
-                  update(index, entry === 'conditional' ? { entry, question: questions.length ? 0 : undefined } : { entry, question: undefined });
+                  update(index, entry === 'conditional' ? { entry, conditions: questions.length ? [{ question: 0, answer: 'yes' }] : undefined } : { entry, conditions: undefined });
                 }}>
                 {(Object.keys(ENTRY_NAMES) as TaskEntry[]).map((entry) => <option key={entry} value={entry}>{ENTRY_NAMES[entry]}</option>)}
               </select>
               {task.entry === 'conditional' && (
                 <>
-                  <span>se a resposta for sim para</span>
-                  <select aria-label={`Pergunta da tarefa ${index + 1}`} value={task.question ?? ''}
-                    onChange={(event) => update(index, { question: event.target.value === '' ? undefined : Number(event.target.value) })}>
-                    <option value="">Escolha a pergunta</option>
-                    {questions.map((text, position) => <option key={position} value={position}>{text.trim() || `Pergunta ${position + 1}`}</option>)}
-                  </select>
+                  <span>se a resposta for</span>
+                  {renderCondition(task, index, 0)}
                 </>
               )}
             </div>
+            {task.entry === 'conditional' && (task.conditions ?? []).slice(1).map((condition, offset) => (
+              <div key={offset + 1} className="templates-task__entry templates-task__condition">
+                <select aria-label={`Ligação da condição ${offset + 2} da tarefa ${index + 1}`} value={condition.join ?? 'and'}
+                  onChange={(event) => setCondition(index, offset + 1, { join: event.target.value as 'and' | 'or' })}>
+                  <option value="and">e</option><option value="or">ou</option>
+                </select>
+                <span>a resposta for</span>
+                {renderCondition(task, index, offset + 1)}
+                <button type="button" className="task-chip" aria-label={`Remover condição ${offset + 2} da tarefa ${index + 1}`}
+                  onClick={() => removeCondition(index, offset + 1)}>Remover</button>
+              </div>
+            ))}
+            {task.entry === 'conditional' && questions.length > 0 && (task.conditions?.length ?? 0) < MAX_CONDITIONS && (
+              <div className="templates-task__entry">
+                <button type="button" className="task-chip" onClick={() => addCondition(index)}>Adicionar condição</button>
+              </div>
+            )}
           </li>
         ))}
       </ol>

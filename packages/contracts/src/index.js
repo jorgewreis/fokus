@@ -65,6 +65,28 @@ export const lawExpeditionSchema = {
   },
 };
 
+/**
+ * Resultado das condições de uma tarefa condicional dadas as respostas (true = sim, false = não, ausente = sem resposta).
+ * "e" é avaliado antes de "ou". Devolve true (entra), false (não entra) ou undefined (falta resposta para decidir).
+ */
+export function evaluateTemplateConditions(conditions, answers) {
+  const groups = [[]];
+  conditions.forEach((condition, index) => {
+    if (index > 0 && condition.join === 'or') groups.push([]);
+    groups[groups.length - 1].push(condition);
+  });
+  const results = groups.map((group) => {
+    const values = group.map((condition) => {
+      const answer = answers[condition.question - 1];
+      return answer === undefined || answer === null ? undefined : answer === (condition.answer === 'yes');
+    });
+    if (values.includes(false)) return false;
+    return values.includes(undefined) ? undefined : true;
+  });
+  if (results.includes(true)) return true;
+  return results.includes(undefined) ? undefined : false;
+}
+
 export const lawExpeditionTemplateRegistrationSchema = {
   type: 'object', additionalProperties: false,
   required: ['name', 'tasks'],
@@ -76,6 +98,13 @@ export const lawExpeditionTemplateRegistrationSchema = {
         dueInDays: { type: 'integer', minimum: 1, maximum: 3650 },
         entry: { type: 'string', enum: ['always', 'optional', 'conditional'] },
         question: { type: 'integer', minimum: 1, maximum: 20 },
+        conditions: { type: 'array', minItems: 1, maxItems: 6, items: {
+          type: 'object', additionalProperties: false, required: ['question', 'answer'], properties: {
+            question: { type: 'integer', minimum: 1, maximum: 20 },
+            answer: { type: 'string', enum: ['yes', 'no'] },
+            join: { type: 'string', enum: ['and', 'or'] },
+          },
+        } },
       },
     } },
     questions: { type: 'array', maxItems: 20, items: { type: 'string', minLength: 1, maxLength: 200 } },

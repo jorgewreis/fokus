@@ -943,6 +943,29 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     expect(snapshots.map((row) => [row.title, Number(row.position)])).toEqual([['Minutar', 1], ['Expedir', 4]]);
   });
 
+  it('decides a conditional task by several yes or no conditions joined by "e" and "ou"', async () => {
+    const spaceId = 'template-conditions-synthetic';
+    await pool.execute(`INSERT INTO law_work_spaces (organization_id, unit_id, space_id, code, name, status)
+      VALUES (?, ?, ?, ?, ?, 'active')`, ['synthetic-org', 'synthetic-unit', spaceId, 'template-conds', 'Template Conditions']);
+    const lead = sessionFor('lead-synthetic');
+    const expeditions = new ExpeditionService(pool);
+    await expeditions.initializeCatalog(lead, spaceId);
+    const processCnj = syntheticCnj('9800005');
+    await new ProcessService(pool).createOrReuse(lead, 'lead', { cnj: processCnj, defendantName: 'Réu sintético condições', confidentialityLevel: 0 });
+    await expect(expeditions.createTemplate(lead, spaceId, { name: 'Ligação inválida', questions: ['A?', 'B?'], tasks: [{ title: 'Minutar', dueInDays: 2 },
+      { title: 'Escolta', dueInDays: 3, entry: 'conditional', conditions: [{ question: 1, answer: 'yes' }, { question: 2, answer: 'no' }] }] })).rejects.toBeInstanceOf(TypeError);
+    const template = await expeditions.createTemplate(lead, spaceId, { name: 'Condições múltiplas', questions: ['O réu está preso?', 'Há advogado constituído?'], tasks: [
+      { title: 'Minutar', dueInDays: 2 },
+      { title: 'Escolta', dueInDays: 3, entry: 'conditional', conditions: [{ question: 1, answer: 'yes' }, { question: 2, answer: 'no', join: 'and' }] }] });
+    expect(template.versions[0]!.tasks[1]!.conditions).toEqual([{ question: 1, answer: 'yes' }, { question: 2, answer: 'no', join: 'and' }]);
+    const input = { processCnj, origin: 'Audiência', priority: 'medium' as const, determinationTitle: 'Determinação com condições', templateId: template.id,
+      allocationModes: ['self_claim' as const, 'self_claim' as const] };
+    const blocked = await expeditions.createFromTemplate(lead, 'lead', spaceId, { ...input, answers: [true, true] });
+    expect(blocked.tasks.map((task) => task.title)).toEqual(['Minutar']);
+    const entered = await expeditions.createFromTemplate(lead, 'lead', spaceId, { ...input, determinationTitle: 'Determinação que entra', answers: [true, false] });
+    expect(entered.tasks.map((task) => task.title).sort()).toEqual(['Escolta', 'Minutar']);
+  });
+
   it('applies the minimum priority, the points and the allocation rule of the task model when the expedition is created', async () => {
     const spaceId = 'template-model-terms-synthetic';
     await pool.execute(`INSERT INTO law_work_spaces (organization_id, unit_id, space_id, code, name, status)

@@ -191,6 +191,36 @@ test('shows an error summary, focuses the first invalid field, keeps values and 
   await expect(panel).toHaveCount(0);
 });
 
+test('decides a conditional task by several yes or no conditions joined by "e"', async ({ page }) => {
+  const version = {
+    number: 1, publishedAt: '2026-12-01T12:00:00.000Z', questions: ['O réu está preso?', 'Há advogado constituído?'], tasks: [
+      { position: 1, title: 'Minutar', dueInDays: 2, entry: 'always' },
+      { position: 2, title: 'Requisitar escolta', dueInDays: 3, entry: 'conditional', question: 1,
+        conditions: [{ question: 1, answer: 'yes' }, { question: 2, answer: 'no', join: 'and' }] },
+    ],
+  };
+  await mockApi(page, {
+    ...signedIn,
+    'GET /auth/authorization': { status: 200, body: { ...authorization, permissions: ['work.read', 'work.create', 'process.read'] } },
+    [`GET /processes/${cnj}`]: { status: 200, body: { className: null, subjects: [], defendantName: 'Réu Sintético', legalPriorities: [] } },
+    'GET /workspaces/space/expedition-templates': { status: 200, body: [{ id: 'template', name: 'Modelo sintético', status: 'active', currentVersion: 1, versions: [version] }] },
+  });
+  await page.goto('/tasks');
+  await page.getByRole('button', { name: 'Nova', exact: true }).click();
+  await page.getByRole('button', { name: 'Nova expedição' }).click();
+  const panel = page.getByRole('dialog', { name: 'Nova expedição' });
+  await panel.getByLabel('Número do processo (CNJ)').fill(cnj);
+  await panel.getByRole('combobox', { name: /^Origem/ }).selectOption('Despacho');
+  await panel.getByLabel('Determinação').selectOption('Citar');
+  await completeDocumentStep(panel);
+  await panel.getByLabel('Modelo').selectOption('template');
+  await panel.getByRole('radiogroup', { name: 'O réu está preso?' }).getByLabel('Sim').check();
+  await panel.getByRole('radiogroup', { name: 'Há advogado constituído?' }).getByLabel('Sim').check();
+  await expect(panel.getByText('1 tarefa será criada.')).toBeVisible();
+  await panel.getByRole('radiogroup', { name: 'Há advogado constituído?' }).getByLabel('Não').check();
+  await expect(panel.getByText('2 tarefas serão criadas.')).toBeVisible();
+});
+
 test('asks the template questions and includes optional and conditional tasks only as chosen', async ({ page }) => {
   const conditional = {
     number: 1, publishedAt: '2026-12-01T12:00:00.000Z', questions: ['O réu está preso?'], tasks: [

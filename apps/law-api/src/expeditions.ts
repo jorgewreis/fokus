@@ -40,7 +40,7 @@ import {
 } from './work-item-kinds.js';
 import { claimOnExecution, drawLottery } from './allocation.js';
 import { canReadProcessInScope, hasLawPermission, processVisibilitySql, type AuthorizationSnapshot, type LawRole } from './authorization.js';
-import { isValidCnjNumber } from '@fokus/contracts';
+import { evaluateTemplateConditions, isValidCnjNumber, type LawExpeditionCondition } from '@fokus/contracts';
 import { normalizeRegisteredTaskPoints } from './production-score.js';
 import {
   requestSignature, SignatureSignerMissingError, SignatureSystemMissingError, SignerNotFoundError, SignerWithoutAccessError,
@@ -107,7 +107,12 @@ export class SignatureRequiredError extends Error {}
 export class SignatureNotFoundError extends Error {}
 export class SignatureClosedError extends Error {}
 
-type TemplateTask = { title: string; dueInDays: number; entry?: 'always' | 'optional' | 'conditional'; question?: number; position?: number };
+type TemplateTask = { title: string; dueInDays: number; entry?: 'always' | 'optional' | 'conditional'; question?: number; position?: number;
+  conditions?: readonly LawExpeditionCondition[] };
+
+/** Condições de uma tarefa condicional: as informadas ou, nas versões antigas, a pergunta única com resposta sim. */
+const conditionsOf = (task: TemplateTask): readonly LawExpeditionCondition[] =>
+  task.conditions ?? (task.question !== undefined ? [{ question: task.question, answer: 'yes' as const }] : []);
 type ExpeditionTemplateSource = { templateId: string; version: number; tasks: readonly TemplateTask[] };
 
 const DOCUMENT_TEXT_LIMITS = { type: 80, number: 60, recipient: 200, originSector: 80, fulfillmentSector: 80 } as const;
@@ -424,10 +429,19 @@ export class ExpeditionService {
       const [questions] = await this.pool.execute<Array<RowDataPacket & { text: string }>>(`SELECT question_text AS text
         FROM law_expedition_template_version_questions WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND template_id = ?
           AND version_number = ? ORDER BY position`, [session.tenant.organizationId, session.tenant.unitId, spaceId, templateId, version.number]);
-      resultVersions.push({ number: Number(version.number), publishedAt: asIso(version.publishedAt), tasks: tasks.map((task) => ({
-        position: Number(task.position), title: task.title, dueInDays: Number(task.dueInDays), entry: task.entry,
-        ...(task.question !== null ? { question: Number(task.question) } : {}),
-      })), questions: questions.map((question) => question.text) });
+      const [conditionRows] = await this.pool.execute<Array<RowDataPacket & { task: number; question: number; answer: 'yes' | 'no'; join: 'and' | 'or' | null }>>(
+        `SELECT task_position AS task, question_position AS question, expected_answer AS answer, join_with AS \`join\`
+         FROM law_expedition_template_task_conditions WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND template_id = ?
+           AND version_number = ? ORDER BY task_position, position`, [session.tenant.organizationId, session.tenant.unitId, spaceId, templateId, version.number]);
+      resultVersions.push({ number: Number(version.number), publishedAt: asIso(version.publishedAt), tasks: tasks.map((task) => {
+        const own = conditionRows.filter((row) => Number(row.task) === Number(task.position));
+        // Versões publicadas antes das condições múltiplas têm só a pergunta única, que vale com resposta sim.
+        const conditions: LawExpeditionCondition[] = own.length
+          ? own.map((row, index) => ({ question: Number(row.question), answer: row.answer, ...(index > 0 && row.join ? { join: row.join } : {}) }))
+          : task.entry === 'conditional' && task.question !== null ? [{ question: Number(task.question), answer: 'yes' }] : [];
+        return { position: Number(task.position), title: task.title, dueInDays: Number(task.dueInDays), entry: task.entry,
+          ...(task.question !== null ? { question: Number(task.question) } : {}), ...(conditions.length ? { conditions } : {}) };
+      }), questions: questions.map((question) => question.text) });
     }
     return { id: row.id, name: row.name, status: row.status, currentVersion: Number(row.currentVersion), versions: resultVersions };
   }
@@ -458,6 +472,8 @@ export class ExpeditionService {
       } else {
         await this.audit(connection, session, 'work.expedition_template.deleted', 'expedition_template', templateId, { permanent: true });
         await connection.execute(`DELETE FROM law_expedition_template_version_questions WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND template_id = ?`,
+          [session.tenant.organizationId, session.tenant.unitId, spaceId, templateId]);
+        await connection.execute(`DELETE FROM law_expedition_template_task_conditions WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND template_id = ?`,
           [session.tenant.organizationId, session.tenant.unitId, spaceId, templateId]);
         await connection.execute(`DELETE FROM law_expedition_template_version_tasks WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND template_id = ?`,
           [session.tenant.organizationId, session.tenant.unitId, spaceId, templateId]);
@@ -491,7 +507,7 @@ export class ExpeditionService {
     // The adjusted days belong to this expedition; the template version keeps its own.
     const planned = version.tasks.map((task, index) => ({ ...task, dueInDays: input.dueInDays?.[index] ?? task.dueInDays, index }))
       .filter((task) => (task.entry ?? 'always') === 'always' || (task.entry === 'optional' && included.has(task.position))
-        || (task.entry === 'conditional' && task.question !== undefined && input.answers?.[task.question - 1] === true));
+        || (task.entry === 'conditional' && evaluateTemplateConditions(conditionsOf(task), input.answers ?? []) === true));
     // The days count from the creation of the expedition, in calendar days.
     const created = new Date();
     const tasks = planned.map((task) => ({
@@ -1296,8 +1312,16 @@ export class ExpeditionService {
     for (const task of input.tasks) {
       const entry = task.entry ?? 'always';
       if (entry === 'conditional') {
-        if (!Number.isInteger(task.question) || (task.question as number) < 1 || (task.question as number) > questions.length) throw new TypeError('A conditional task needs one of the template questions.');
-      } else if (task.question !== undefined) throw new TypeError('Only a conditional task depends on a question.');
+        const conditions = conditionsOf(task);
+        if (conditions.length < 1 || conditions.length > 6) throw new TypeError('A conditional task needs from one to six conditions.');
+        conditions.forEach((condition, index) => {
+          if (!Number.isInteger(condition.question) || condition.question < 1 || condition.question > questions.length
+            || (condition.answer !== 'yes' && condition.answer !== 'no')
+            || (index === 0 ? condition.join !== undefined : condition.join !== 'and' && condition.join !== 'or')) {
+            throw new TypeError('A conditional task needs valid conditions on the template questions.');
+          }
+        });
+      } else if (task.question !== undefined || task.conditions !== undefined) throw new TypeError('Only a conditional task depends on a question.');
     }
     if (!input.tasks.some((task) => (task.entry ?? 'always') === 'always')) throw new TypeError('A template needs at least one task that always enters.');
   }
@@ -1320,7 +1344,15 @@ export class ExpeditionService {
         (organization_id, unit_id, space_id, template_id, version_number, position, title, due_in_days, entry_mode, question_position)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [session.tenant.organizationId, session.tenant.unitId, spaceId,
         templateId, version, index + 1, task.title, task.dueInDays, task.entry ?? 'always',
-        (task.entry ?? 'always') === 'conditional' ? task.question ?? null : null]);
+        (task.entry ?? 'always') === 'conditional' ? conditionsOf(task)[0]?.question ?? null : null]);
+      if ((task.entry ?? 'always') === 'conditional') {
+        for (const [position, condition] of conditionsOf(task).entries()) {
+          await connection.execute(`INSERT INTO law_expedition_template_task_conditions
+            (organization_id, unit_id, space_id, template_id, version_number, task_position, position, question_position, expected_answer, join_with)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [session.tenant.organizationId, session.tenant.unitId, spaceId, templateId, version,
+            index + 1, position + 1, condition.question, condition.answer, position === 0 ? null : condition.join ?? 'and']);
+        }
+      }
     }
     for (const [index, text] of questions.entries()) {
       await connection.execute(`INSERT INTO law_expedition_template_version_questions
