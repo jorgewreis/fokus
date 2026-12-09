@@ -78,13 +78,20 @@ describe('nomes a partir dos números da tabela do CNJ (REI-658)', () => {
     const names = await namesFromCodes(
       { tables: tables({ 'class:283': 'Ação Penal' }), court: court({ class: null, subjects: [{ code: 3370, name: 'Roubo' }] }) },
       '0000001-59.2026.8.05.0001', 283, [3370, 9999]);
-    expect(names).toEqual({ className: 'Ação Penal', subjects: ['Roubo', 'Código 9999'] });
+    expect(names).toEqual({ className: 'Ação Penal', classCode: 283, subjects: ['Roubo', 'Código 9999'], subjectCodes: [3370, 9999] });
+  });
+
+  it('mantém nome e código alinhados quando dois códigos têm o mesmo nome', async () => {
+    const names = await namesFromCodes(
+      { tables: tables({ 'subject:1': 'Roubo', 'subject:2': 'Roubo', 'subject:3': 'Furto' }), court: court(null) },
+      '0000001-59.2026.8.05.0001', undefined, [1, 2, 3]);
+    expect(names).toEqual({ subjects: ['Roubo', 'Furto'], subjectCodes: [1, 3] });
   });
 
   it('não inventa nome quando a fonte descreve outro código', async () => {
     const names = await namesFromCodes(
       { tables: tables({}), court: court({ class: { code: 1, name: 'Outra' }, subjects: [] }) }, '0000001-59.2026.8.05.0001', 283, undefined);
-    expect(names).toEqual({ className: 'Código 283' });
+    expect(names).toEqual({ className: 'Código 283', classCode: 283 });
   });
 
   it('não devolve nada quando nada foi informado', async () => {

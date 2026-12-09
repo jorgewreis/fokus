@@ -34,6 +34,7 @@ type ProcessRow = RowDataPacket & {
   defendantName: string | null;
   confidentialityLevel: number;
   className: string | null;
+  classCode: number | null;
   createdAt: Date | string;
   createdByIssuer: string;
   createdBySubject: string;
@@ -50,14 +51,14 @@ export function formatCnjNumber(digits: string): string {
   return `${digits.slice(0, 7)}-${digits.slice(7, 9)}.${digits.slice(9, 13)}.${digits.slice(13, 14)}.${digits.slice(14, 16)}.${digits.slice(16, 20)}`;
 }
 
-type ProcessDetails = { subjects: string[]; legalPriorities: LawProcessLegalPriority[] };
-type SubjectRow = RowDataPacket & { subjectName: string };
+type ProcessDetails = { subjects: string[]; subjectCodes: Array<number | null>; legalPriorities: LawProcessLegalPriority[] };
+type SubjectRow = RowDataPacket & { subjectName: string; subjectCode: number | null };
 type PriorityRow = RowDataPacket & { code: LawLegalPriorityCode; weight: number };
 
 async function readDetails(database: Pool | PoolConnection, session: LawSession, processId: string): Promise<ProcessDetails> {
   const scope = [session.tenant.organizationId, session.tenant.unitId, processId];
   const [subjects] = await database.execute<SubjectRow[]>(`
-    SELECT subject_name AS subjectName
+    SELECT subject_name AS subjectName, subject_code AS subjectCode
     FROM law_process_subjects
     WHERE organization_id = ? AND unit_id = ? AND process_id = ?
     ORDER BY position
@@ -71,6 +72,7 @@ async function readDetails(database: Pool | PoolConnection, session: LawSession,
   `, scope);
   return {
     subjects: subjects.map((row) => row.subjectName),
+    subjectCodes: subjects.map((row) => row.subjectCode === null ? null : Number(row.subjectCode)),
     legalPriorities: LAW_LEGAL_PRIORITY_CODES.flatMap((code) => priorities
       .filter((row) => row.code === code)
       .map((row) => ({ code, weight: Number(row.weight) }))),
@@ -81,14 +83,14 @@ async function insertDetails(
   connection: PoolConnection,
   session: LawSession,
   processId: string,
-  input: { subjects?: readonly string[]; legalPriorities?: readonly LawLegalPriorityCode[] },
+  input: { subjects?: readonly string[]; subjectCodes?: readonly number[]; legalPriorities?: readonly LawLegalPriorityCode[] },
 ): Promise<void> {
   const { organizationId, unitId } = session.tenant;
   for (const [index, subject] of (input.subjects ?? []).entries()) {
     await connection.execute(`
-      INSERT INTO law_process_subjects (organization_id, unit_id, process_id, position, subject_name)
-      VALUES (?, ?, ?, ?, ?)
-    `, [organizationId, unitId, processId, index + 1, subject]);
+      INSERT INTO law_process_subjects (organization_id, unit_id, process_id, position, subject_name, subject_code)
+      VALUES (?, ?, ?, ?, ?, ?)
+    `, [organizationId, unitId, processId, index + 1, subject, input.subjectCodes?.[index] ?? null]);
   }
   for (const code of input.legalPriorities ?? []) {
     await connection.execute(`
@@ -103,12 +105,13 @@ async function replaceSubjects(
   session: LawSession,
   processId: string,
   subjects: readonly string[],
+  subjectCodes?: readonly number[],
 ): Promise<void> {
   const { organizationId, unitId } = session.tenant;
   await connection.execute(`
     DELETE FROM law_process_subjects WHERE organization_id = ? AND unit_id = ? AND process_id = ?
   `, [organizationId, unitId, processId]);
-  await insertDetails(connection, session, processId, { subjects });
+  await insertDetails(connection, session, processId, { subjects, subjectCodes });
 }
 
 async function replacePriorities(
@@ -135,6 +138,8 @@ function mapProcess(session: LawSession, row: ProcessRow, details: ProcessDetail
     confidentialityLevel: Number(row.confidentialityLevel) as LawProcess['confidentialityLevel'],
     className: row.className,
     subjects: details.subjects,
+    classCode: row.classCode === null || row.classCode === undefined ? null : Number(row.classCode),
+    subjectCodes: details.subjectCodes,
     legalPriorities: details.legalPriorities,
     createdAt,
   };
@@ -161,17 +166,17 @@ export class ProcessService {
       const processId = randomUUID();
       await connection.execute(`
         INSERT INTO law_processes
-          (organization_id, unit_id, process_id, cnj_digits, defendant_name, confidentiality_level, class_name,
+          (organization_id, unit_id, process_id, cnj_digits, defendant_name, confidentiality_level, class_name, class_code,
            created_by_issuer, created_by_subject)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON DUPLICATE KEY UPDATE process_id = law_processes.process_id
       `, [
         session.tenant.organizationId, session.tenant.unitId, processId, cnjDigits, input.defendantName ?? null,
-        input.confidentialityLevel, input.className ?? null, session.issuer, session.subject,
+        input.confidentialityLevel, input.className ?? null, input.classCode ?? null, session.issuer, session.subject,
       ]);
       const [rows] = await connection.execute<ProcessRow[]>(`
         SELECT process_id AS processId, cnj_digits AS cnjDigits, defendant_name AS defendantName,
-          confidentiality_level AS confidentialityLevel, class_name AS className, created_at AS createdAt,
+          confidentiality_level AS confidentialityLevel, class_name AS className, class_code AS classCode, created_at AS createdAt,
           created_by_issuer AS createdByIssuer, created_by_subject AS createdBySubject,
           EXISTS (SELECT 1 FROM law_process_inclusions i WHERE i.organization_id = law_processes.organization_id
             AND i.unit_id = law_processes.unit_id AND i.process_id = law_processes.process_id
@@ -240,7 +245,7 @@ export class ProcessService {
     const cnjDigits = canonicalCnjDigits(value);
     const [rows] = await this.pool.execute<ProcessRow[]>(`
       SELECT process_id AS processId, cnj_digits AS cnjDigits, defendant_name AS defendantName,
-        confidentiality_level AS confidentialityLevel, class_name AS className, created_at AS createdAt,
+        confidentiality_level AS confidentialityLevel, class_name AS className, class_code AS classCode, created_at AS createdAt,
         created_by_issuer AS createdByIssuer, created_by_subject AS createdBySubject,
         EXISTS (SELECT 1 FROM law_process_inclusions i WHERE i.organization_id = law_processes.organization_id
           AND i.unit_id = law_processes.unit_id AND i.process_id = law_processes.process_id
@@ -268,7 +273,7 @@ export class ProcessService {
       await connection.beginTransaction();
       const [rows] = await connection.execute<ProcessRow[]>(`
         SELECT process_id AS processId, cnj_digits AS cnjDigits, defendant_name AS defendantName,
-          confidentiality_level AS confidentialityLevel, class_name AS className, created_at AS createdAt,
+          confidentiality_level AS confidentialityLevel, class_name AS className, class_code AS classCode, created_at AS createdAt,
           created_by_issuer AS createdByIssuer, created_by_subject AS createdBySubject,
           EXISTS (SELECT 1 FROM law_process_inclusions i WHERE i.organization_id = law_processes.organization_id
             AND i.unit_id = law_processes.unit_id AND i.process_id = law_processes.process_id
@@ -285,11 +290,15 @@ export class ProcessService {
       const previousLevel = Number(row.confidentialityLevel);
       const nextLevel = input.confidentialityLevel ?? previousLevel;
       const nextClass = input.className !== undefined ? input.className : row.className;
+      // Nome digitado sem código apaga o código antigo, para que nome e código nunca divirjam.
+      const currentClassCode = row.classCode === null || row.classCode === undefined ? null : Number(row.classCode);
+      const nextClassCode = input.classCode !== undefined ? input.classCode
+        : input.className !== undefined && input.className !== row.className ? null : currentClassCode;
       const changed: string[] = [];
       if (input.confidentialityLevel !== undefined && input.confidentialityLevel !== previousLevel) {
         changed.push('confidentialityLevel');
       }
-      if (input.className !== undefined && input.className !== row.className) changed.push('className');
+      if (input.className !== undefined && input.className !== row.className || nextClassCode !== currentClassCode) changed.push('className');
       if (input.subjects !== undefined) changed.push('subjects');
       if (input.legalPriorities !== undefined) changed.push('legalPriorities');
       if (changed.length === 0) {
@@ -298,15 +307,16 @@ export class ProcessService {
         return mapProcess(session, row, details);
       }
 
-      if (input.confidentialityLevel !== undefined || input.className !== undefined) {
+      if (input.confidentialityLevel !== undefined || input.className !== undefined || nextClassCode !== currentClassCode) {
         await connection.execute(`
-          UPDATE law_processes SET confidentiality_level = ?, class_name = ?
+          UPDATE law_processes SET confidentiality_level = ?, class_name = ?, class_code = ?
           WHERE organization_id = ? AND unit_id = ? AND process_id = ?
-        `, [nextLevel, nextClass, session.tenant.organizationId, session.tenant.unitId, row.processId]);
+        `, [nextLevel, nextClass, nextClassCode, session.tenant.organizationId, session.tenant.unitId, row.processId]);
         row.confidentialityLevel = nextLevel;
         row.className = nextClass;
+        row.classCode = nextClassCode;
       }
-      if (input.subjects !== undefined) await replaceSubjects(connection, session, row.processId, input.subjects);
+      if (input.subjects !== undefined) await replaceSubjects(connection, session, row.processId, input.subjects, input.subjectCodes);
       if (input.legalPriorities !== undefined) {
         await replacePriorities(connection, session, row.processId, input.legalPriorities);
       }
@@ -565,8 +575,8 @@ type CodeResolvers = { tables: Pick<CnjTableService, 'resolve'>; court: Pick<Cou
 
 /** Nomes de classe e assuntos a partir dos números da tabela do CNJ: cópia local, depois a fonte externa, e por fim "Código N". */
 export async function namesFromCodes(resolvers: CodeResolvers, cnj: string, classCode: number | null | undefined,
-  subjectCodes: readonly number[] | undefined): Promise<{ className?: string; subjects?: string[] }> {
-  const result: { className?: string; subjects?: string[] } = {};
+  subjectCodes: readonly number[] | undefined): Promise<{ className?: string; classCode?: number; subjects?: string[]; subjectCodes?: number[] }> {
+  const result: { className?: string; classCode?: number; subjects?: string[]; subjectCodes?: number[] } = {};
   let described: Awaited<ReturnType<CodeResolvers['court']['describe']>> | undefined;
   const nameOf = async (kind: 'class' | 'subject', code: number): Promise<string> => {
     const local = await resolvers.tables.resolve(kind, code);
@@ -575,8 +585,17 @@ export async function namesFromCodes(resolvers: CodeResolvers, cnj: string, clas
     const remote = kind === 'class' ? described?.class : described?.subjects.find((item) => item.code === code);
     return remote && remote.code === code && remote.name ? remote.name : `Código ${code}`;
   };
-  if (classCode !== undefined && classCode !== null) result.className = await nameOf('class', classCode);
-  if (subjectCodes && subjectCodes.length > 0) result.subjects = [...new Set(await Promise.all(subjectCodes.map((code) => nameOf('subject', code))))];
+  if (classCode !== undefined && classCode !== null) {
+    result.className = await nameOf('class', classCode);
+    result.classCode = classCode;
+  }
+  if (subjectCodes && subjectCodes.length > 0) {
+    const names = await Promise.all(subjectCodes.map((code) => nameOf('subject', code)));
+    // Assuntos com o mesmo nome valem uma vez só; o código guardado é o do primeiro.
+    const keep = names.map((name, index) => names.indexOf(name) === index);
+    result.subjects = names.filter((_, index) => keep[index]);
+    result.subjectCodes = subjectCodes.filter((_, index) => keep[index]);
+  }
   return result;
 }
 

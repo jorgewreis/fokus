@@ -149,6 +149,10 @@ export interface LawProcess {
   confidentialityLevel: WorkItemConfidentialityLevel;
   className: string | null;
   subjects: string[];
+  /** Código CNJ da classe; nulo quando o nome foi digitado ou o cadastro é anterior à REI-667. */
+  classCode: number | null;
+  /** Códigos CNJ dos assuntos, na mesma ordem de `subjects`; nulo para assunto sem código. */
+  subjectCodes: Array<number | null>;
   legalPriorities: LawProcessLegalPriority[];
   createdAt: string;
 }

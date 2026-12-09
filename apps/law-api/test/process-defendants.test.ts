@@ -94,7 +94,7 @@ describe('réus do processo (REI-658 / REI-666)', () => {
     expect(isLawProcessRegistration({ cnj: '0000832-36.1997.8.19.0001', defendantName: null, confidentialityLevel: 0 })).toBe(true);
     expect(isLawProcess({
       organizationId: 'o', unitId: 'u', id: 'p', cnj: '0000832-36.1997.8.19.0001', defendantName: null, confidentialityLevel: 0,
-      className: null, subjects: [], legalPriorities: [], createdAt: '2026-12-07T12:00:00.000Z',
+      className: null, subjects: [], classCode: null, subjectCodes: [], legalPriorities: [], createdAt: '2026-12-07T12:00:00.000Z',
     })).toBe(true);
   });
 });
