@@ -923,7 +923,10 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
       { title: 'Certidão', dueInDays: 2, entry: 'optional' }, { title: 'Expedir', dueInDays: 5 }] });
     expect(template.versions[0]!.questions).toEqual(['O réu está preso?']);
     expect(template.versions[0]!.tasks.map((task) => [task.entry, task.question ?? null])).toEqual([['always', null], ['conditional', 1], ['optional', null], ['always', null]]);
-    const input = { processCnj, origin: 'Audiência', priority: 'medium' as const, determinationTitle: 'Determinação condicional', templateId: template.id };
+    const input = {
+      processCnj, origin: 'Audiência', priority: 'medium' as const, determinationTitle: 'Determinação condicional', templateId: template.id,
+      allocationModes: ['self_claim' as const, 'self_claim' as const, 'self_claim' as const, 'self_claim' as const],
+    };
 
     await expect(expeditions.createFromTemplate(lead, 'lead', spaceId, input)).rejects.toBeInstanceOf(TypeError);
     await expect(expeditions.createFromTemplate(lead, 'lead', spaceId, { ...input, answers: [false], includedPositions: [1] })).rejects.toBeInstanceOf(TypeError);
