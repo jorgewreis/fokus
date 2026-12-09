@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\DB;
 class LinkPlatformAdminToUser extends Command
 {
     protected $signature = 'fokus:link-platform-admin {admin_email : E-mail do administrador da plataforma} {user_email : E-mail da conta OIDC} {--unlink : Remove o vínculo}';
+
     protected $description = 'Vincula (ou desvincula) um administrador da plataforma a uma conta OIDC para a sessão de suporte do Fokus Law.';
 
     public function handle(PlatformAudit $audit): int
