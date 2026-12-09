@@ -20,7 +20,7 @@ export class NotificationWorkspaceNotFoundError extends Error {}
 
 type TaskRow = RowDataPacket & {
   id: string; processId: string; title: string; cnjDigits: string; confidentialityLevel: number; dueAt: Date | null;
-  assigneeSubject: string | null; assigneeIssuer: string | null; pending: number;
+  assigneeSubject: string | null; assigneeIssuer: string | null; pending: number; raisedTo: string | null;
 };
 
 /** Subjects carry any Unicode text up to 255 characters, so the key takes a short ASCII digest of them. */
@@ -36,7 +36,7 @@ const instant = (value: Date | null): string => value ? value.toISOString() : 'n
  * deadline or another person indicated.
  */
 export function taskNotices(task: {
-  id: string; dueAt: Date | null; mine: boolean; pending: boolean; assigneeSubject: string | null;
+  id: string; dueAt: Date | null; mine: boolean; pending: boolean; assigneeSubject: string | null; raisedTo?: string | null;
 }, canConfirm: boolean, now: Date): { key: string; type: LawNotificationType; daysUntilDue: number | null }[] {
   const { dueStatus, daysUntilDue } = describeDue(task.dueAt, false, now);
   const notices: { key: string; type: LawNotificationType; daysUntilDue: number | null }[] = [];
@@ -45,6 +45,8 @@ export function taskNotices(task: {
     if (dueStatus === 'overdue') add('overdue', instant(task.dueAt));
     else if (daysUntilDue !== null && daysUntilDue <= LAW_NEAR_DUE_DAYS) add('due_soon', instant(task.dueAt));
     if (!task.pending) add('assignment', 'mine');
+    // O sistema subiu a prioridade por atraso: o aviso é novo a cada nível.
+    if (task.raisedTo) add('priority_raised', task.raisedTo);
   }
   if (task.pending && canConfirm) add('confirmation', digest(task.assigneeSubject ?? ''));
   return notices;
@@ -65,8 +67,11 @@ export class NotificationService {
     const visibility = processVisibilitySql('p', session, role);
     const [rows] = await this.pool.execute<TaskRow[]>(`SELECT wi.work_item_id AS id, p.process_id AS processId, wi.title, p.cnj_digits AS cnjDigits,
         p.confidentiality_level AS confidentialityLevel, wi.due_at AS dueAt, wi.assignee_subject AS assigneeSubject,
-        wi.assignee_issuer AS assigneeIssuer, wi.assignment_pending AS pending
+        wi.assignee_issuer AS assigneeIssuer, wi.assignment_pending AS pending,
+        IF(tr.escalated_levels > 0, wi.priority, NULL) AS raisedTo
       FROM law_work_items AS wi
+      LEFT JOIN law_task_model_tracking AS tr ON tr.organization_id = wi.organization_id AND tr.unit_id = wi.unit_id
+        AND tr.space_id = wi.space_id AND tr.task_id = wi.work_item_id
       JOIN law_work_item_types AS t ON t.organization_id = wi.organization_id AND t.unit_id = wi.unit_id
         AND t.space_id = wi.space_id AND t.item_type_id = wi.item_type_id AND t.code NOT IN ('expedition', 'determination')
       JOIN law_workflow_states AS s ON s.organization_id = wi.organization_id AND s.unit_id = wi.unit_id

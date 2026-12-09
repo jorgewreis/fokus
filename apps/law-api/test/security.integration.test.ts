@@ -16,6 +16,7 @@ import {
 } from '../src/task-catalog.js';
 import { ExpeditionAssigneeNotFoundError, ExpeditionInvalidStateError, ExpeditionItemNotFoundError, ExpeditionService, ExpeditionTemplateChangedError, ExpeditionTemplateInUseError, ExpeditionChangeNotAllowedError, ExpeditionClosedError, SignatureRequiredError, SignatureNotFoundError, SignatureClosedError } from '../src/expeditions.js';
 import { TaskModelService } from '../src/task-models.js';
+import { TaskEscalationService } from '../src/task-escalation.js';
 import { NotificationService } from '../src/notifications.js';
 import { MessagePreviewService } from '../src/messages.js';
 import { CourtConsultationRestrictedError, CourtConsultationService, CourtConsultationUnavailableError, CourtProcessNotFoundError, type CourtSource } from '../src/court-consultations.js';
@@ -961,6 +962,39 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
       WHERE wi.work_item_id = ?`, [created.tasks[0]!.id]);
     expect(rows[0]).toMatchObject({ priority: 'high', assignee: 'server-synthetic', origin: 'rule' });
     expect(Number(rows[0]!.points)).toBe(3);
+  });
+
+  it('raises the priority of an overdue task of a model one level per period and records it', async () => {
+    const spaceId = 'template-escalation-synthetic';
+    await pool.execute(`INSERT INTO law_work_spaces (organization_id, unit_id, space_id, code, name, status)
+      VALUES (?, ?, ?, ?, ?, 'active')`, ['synthetic-org', 'synthetic-unit', spaceId, 'template-escal', 'Template Escalation']);
+    const lead = sessionFor('lead-synthetic');
+    const expeditions = new ExpeditionService(pool);
+    await expeditions.initializeCatalog(lead, spaceId);
+    const processCnj = syntheticCnj('9800003');
+    await new ProcessService(pool).createOrReuse(lead, 'lead', { cnj: processCnj, defendantName: 'Réu sintético atraso', confidentialityLevel: 0 });
+    await new TaskModelService(pool).create(lead, spaceId, { name: 'Minutar atraso', points: 1, minimumPriority: 'low', maximumDays: 10,
+      overdueDaysPerLevel: 5, rules: [{ criterion: 'user', assigneeSubject: 'server-synthetic' }] });
+    const template = await expeditions.createTemplate(lead, spaceId, { name: 'Modelo com atraso', tasks: [{ title: 'Minutar atraso', dueInDays: 5 }] });
+    const created = await expeditions.createFromTemplate(lead, 'lead', spaceId,
+      { processCnj, origin: 'Audiência', priority: 'low', determinationTitle: 'Determinação com atraso', templateId: template.id });
+    const taskId = created.tasks[0]!.id;
+    const now = new Date('2026-12-20T12:00:00Z');
+    const escalation = new TaskEscalationService(pool);
+    // Not yet due: nothing changes.
+    await pool.execute('UPDATE law_work_items SET due_at = ? WHERE work_item_id = ?', [new Date('2026-12-25T12:00:00Z'), taskId]);
+    expect(await escalation.runDue(now)).toBe(0);
+    // Eleven days late with five days per level: two levels, from low to high.
+    await pool.execute('UPDATE law_work_items SET due_at = ? WHERE work_item_id = ?', [new Date('2026-12-09T12:00:00Z'), taskId]);
+    expect(await escalation.runDue(now)).toBe(1);
+    expect(await escalation.runDue(now)).toBe(0);
+    const [rows] = await pool.execute<RowDataPacket[]>('SELECT priority FROM law_work_items WHERE work_item_id = ?', [taskId]);
+    expect(rows[0]!.priority).toBe('high');
+    const [history] = await pool.execute<RowDataPacket[]>(`SELECT from_priority AS fromPriority, to_priority AS toPriority, overdue_days AS days
+      FROM law_task_priority_history WHERE task_id = ?`, [taskId]);
+    expect(history).toHaveLength(1);
+    expect(history[0]).toMatchObject({ fromPriority: 'low', toPriority: 'high' });
+    expect(Number(history[0]!.days)).toBe(11);
   });
 
   it('shows the source version and the allocation trail only for records the profile may see', async () => {

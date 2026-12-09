@@ -20,6 +20,13 @@ describe('notices of a task', () => {
     expect(taskNotices(indicated, false, now)).toEqual([]);
   });
 
+  it('tells the assignee, once per level, that the priority was raised for being late', () => {
+    const raised = (priority: string) => taskNotices({ ...task('2026-12-10T15:00:00.000Z'), raisedTo: priority }, false, now);
+    expect(types(raised('high'))).toEqual(['assignment', 'priority_raised']);
+    expect(raised('high')[1]!.key).not.toBe(raised('urgent')[1]!.key);
+    expect(types(taskNotices({ ...task('2026-12-10T15:00:00.000Z'), raisedTo: null }, false, now))).toEqual(['assignment']);
+  });
+
   it('becomes new again when the deadline changes', () => {
     const [first] = taskNotices(task('2026-12-05T15:00:00.000Z'), false, now);
     const [second] = taskNotices(task('2026-12-06T15:00:00.000Z'), false, now);

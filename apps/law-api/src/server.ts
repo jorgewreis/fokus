@@ -27,6 +27,7 @@ import { courtSourcesFromEnv } from './court-sources.js';
 import { registerAuditTrailRoutes } from './audit-trail.js';
 import { registerAnalyticsRoutes } from './analytics.js';
 import { CentralSnapshotService, msUntilBahiaTime } from './central-snapshots.js';
+import { TaskEscalationService } from './task-escalation.js';
 import { registerCentralHistoryRoutes } from './central-history.js';
 import { registerCentralDeadlinesRoutes } from './central-deadlines.js';
 import { registerAllocationRuleRoutes } from './allocation-rules.js';
@@ -141,6 +142,14 @@ const scheduleCentralSnapshot = (): void => {
   }, msUntilBahiaTime(new Date(), 0, 5));
 };
 scheduleCentralSnapshot();
+// Subida de prioridade por atraso das tarefas de modelo: ao subir o servidor e depois todo dia às 00:10 de Salvador.
+const taskEscalation = new TaskEscalationService(database);
+const runEscalation = (): void => { taskEscalation.runDue().catch((error) => app.log.error(error)); };
+const scheduleEscalation = (): void => {
+  setTimeout(() => { runEscalation(); scheduleEscalation(); }, msUntilBahiaTime(new Date(), 0, 10));
+};
+setTimeout(runEscalation, 20_000);
+scheduleEscalation();
 registerCentralHistoryRoutes(app, database);
 registerCentralDeadlinesRoutes(app, database);
 
