@@ -240,7 +240,7 @@ export function ProfilesPermissionsPrototype() {
   }
 
   if (failed) {
-    return <PageShell className="permissions-page perm-page"><PageHeading title="Perfis e permissões" description="Acesso por unidade, com trilha de auditoria." />
+    return <PageShell className="permissions-page perm-page"><PageHeading title="Pessoas e permissões" description="Acesso por unidade, com trilha de auditoria." />
       <p className="permissions-live-notice" role="alert">Não foi possível carregar os perfis desta unidade. Confira sua permissão de acesso e tente novamente.</p>
       <button className="permissions-secondary-button" type="button" onClick={() => { setFailed(false); void refresh().catch(() => setFailed(true)); }}>Tentar novamente</button>
     </PageShell>;
@@ -248,7 +248,7 @@ export function ProfilesPermissionsPrototype() {
 
   return (
     <PageShell className="permissions-page perm-page">
-      <PageHeading title="Perfis e permissões" description="Acesso por unidade, com trilha de auditoria."
+      <PageHeading title="Pessoas e permissões" description="Acesso por unidade, com trilha de auditoria."
         actions={canManage && <button className="permissions-primary-button" type="button" onClick={() => setCreating(true)}><StreamIcon name="Add-Square--Streamline-Ultimate.png" /> <span>Novo perfil</span></button>} />
 
       <section className="perm-kpis" aria-label="Resumo da unidade">
