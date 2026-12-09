@@ -60,7 +60,7 @@ const columns = helper.columns([
         className={`task-due task-due--${row.original.dueStatus}`}
         title={deadlineListHint(deadlineKindFromExpedition(row.original.expeditionId), row.original)}
       >
-        <DueMark dueStatus={row.original.dueStatus} priority={row.original.priority} />{dueLabel(row.original)}
+        <DueMark dueStatus={row.original.dueStatus} daysUntilDue={row.original.daysUntilDue} stageCategory={row.original.stage.category} />{dueLabel(row.original)}
       </span>
     ),
   }),

@@ -71,7 +71,7 @@ function Card({ row, canMove, busy, onMove, onOpen }: {
           className={`task-due task-due--${row.dueStatus}`}
           title={deadlineListHint(deadlineKindFromExpedition(row.expeditionId), row)}
         >
-          <DueMark dueStatus={row.dueStatus} priority={row.priority} />{dueLabel(row)}
+          <DueMark dueStatus={row.dueStatus} daysUntilDue={row.daysUntilDue} stageCategory={row.stage.category} />{dueLabel(row)}
         </span>
       </span>
       {row.assignmentPending && <span className="task-pending">Aguardando confirmação</span>}
