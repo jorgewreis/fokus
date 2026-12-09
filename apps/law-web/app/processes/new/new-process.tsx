@@ -8,7 +8,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useState, type FormEvent } from 'react';
 import { LawApiError, lawGet, lawSend } from '../../../lib/law-api';
 import { useLawSession } from '../../session-context';
-import { parseSecrecyLevel, secrecyLabel, secrecyLevels } from '../labels';
+import { COURT_CONSULTATION_RESTRICTED_NOTE, parseSecrecyLevel, secrecyLabel, secrecyLevels } from '../labels';
 
 const failures: Record<string, string> = {
   invalid_cnj: 'Número CNJ inválido: o dígito verificador não confere.',
@@ -22,7 +22,7 @@ export function NewProcess() {
     <PageShell className="tasks">
       <header className="tasks-heading">
         <h1>Cadastrar processo</h1>
-        <p>Informe o número CNJ. Depois de salvar, o sistema consulta o DataJud e o DJEN em segundo plano. Os réus são adicionados depois, no detalhe do processo.</p>
+        <p>Informe o número CNJ. Em processos públicos (grau 0), o sistema consulta o DataJud e o DJEN em segundo plano depois de salvar. Os réus são adicionados depois, no detalhe do processo.</p>
       </header>
       {allowed ? <Form /> : (
         <section className="route-state fs-card" role="status">
@@ -62,10 +62,11 @@ function Form() {
   const typed = cnj.trim();
   const valid = isValidCnjNumber(typed);
   const complete = typed.replace(/\D/g, '').length >= 20;
-  const restricted = level >= 2;
-  // Prévia DataJud: graus 0–1. Disparo pós-cadastro: só grau 0 (a API recusa 1–5 com 409).
+  const blocksPreview = level >= 2;
+  // Prévia DataJud: graus 0–1. Disparo pós-cadastro: só grau 0 (API: 409 court_consultation_restricted).
   const allowsPreview = level < 2;
   const allowsConsultationRequest = level === 0;
+  const blocksConsultation = level >= 1;
 
   // Assim que o número é válido, a consulta ao DataJud preenche classe e assuntos. Processo restrito não é enviado à fonte.
   const key = `${typed}|${level}`;
@@ -157,7 +158,10 @@ function Form() {
         </select>
       </label>
       {preview.status === 'loading' && <span className="processes-help" role="status">Consultando o DataJud…</span>}
-      {restricted && valid && <span className="processes-help">Processo restrito: o número não é enviado à consulta externa. Informe classe e assuntos pelo número da tabela do CNJ.</span>}
+      {blocksConsultation && valid && <span className="processes-help" role="status">{COURT_CONSULTATION_RESTRICTED_NOTE}</span>}
+      {blocksPreview && valid && (
+        <span className="processes-help">A prévia do DataJud também não é pedida neste grau. Informe classe e assuntos pelo número da tabela do CNJ.</span>
+      )}
       {valid && allowsPreview && (preview.status === 'failed' || (preview.status === 'ready' && !preview.data.found)) && (
         <span className="processes-help">O DataJud não respondeu para este número agora. Isso não significa que o processo não exista. Informe classe e assuntos pelo número da tabela do CNJ.</span>
       )}

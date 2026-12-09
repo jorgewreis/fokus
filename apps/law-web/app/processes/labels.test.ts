@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseSecrecyLevel, secrecyLabel } from './labels';
+import { COURT_CONSULTATION_RESTRICTED_NOTE, parseSecrecyLevel, secrecyLabel } from './labels';
 
 describe('process secrecy labels', () => {
   it('parses only explicit grades 0–5', () => {
@@ -15,5 +15,11 @@ describe('process secrecy labels', () => {
     expect(secrecyLabel(0)).toBe('Público');
     expect(secrecyLabel(1)).toBe('Segredo de justiça');
     expect(secrecyLabel(Number('2'))).toBe('Sigilo mínimo');
+  });
+
+  it('explains the DataJud/DJEN restriction for grade ≥ 1 (REI-669)', () => {
+    expect(COURT_CONSULTATION_RESTRICTED_NOTE).toMatch(/grau 1 ou superior/i);
+    expect(COURT_CONSULTATION_RESTRICTED_NOTE).toMatch(/DataJud/);
+    expect(COURT_CONSULTATION_RESTRICTED_NOTE).toMatch(/DJEN/);
   });
 });

@@ -15,6 +15,13 @@ export const secrecyLabel = (level: number): string => secrecyLevels[Number(leve
 /** Só 0–5. Evita Number("") === 0, que forçaria Público se o select viesse vazio. */
 export const parseSecrecyLevel = (raw: string): number | null => (/^[0-5]$/.test(raw) ? Number(raw) : null);
 
+/**
+ * Aviso alinhado a `409 court_consultation_restricted` (API: sigilo > 0).
+ * Grau 1 (segredo de justiça) também não consulta DataJud/DJEN — REI-669.
+ */
+export const COURT_CONSULTATION_RESTRICTED_NOTE =
+  'Processo com sigilo grau 1 ou superior: a consulta ao DataJud e ao DJEN não é enviada.';
+
 /** Só os quatro últimos dígitos chegam do servidor; o restante aparece mascarado. */
 export const maskedCpf = (defendant: Pick<LawProcessDefendant, 'cpfLast4'>): string =>
   `***.***.*${defendant.cpfLast4.slice(0, 2)}-${defendant.cpfLast4.slice(2)}`;

@@ -3,6 +3,7 @@
 import type { LawCourtConsultation, LawCourtConsultationList, LawCourtEntry, LawMovementLinks, LawMovementTaskRef } from '@fokus/contracts';
 import { useCallback, useEffect, useState } from 'react';
 import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
+import { COURT_CONSULTATION_RESTRICTED_NOTE } from '../processes/labels';
 import { ActionMenu } from './task-table';
 
 const sourceNames: Record<LawCourtConsultation['source'], string> = { datajud: 'DataJud', djen: 'DJEN' };
@@ -54,7 +55,7 @@ type View = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; li
  * What the external bases returned for the case, with source and date. The lookup runs in the background:
  * this block only asks for it and shows the answer. It never edits the case or its tasks.
  */
-export function CourtConsultationsBlock({ cnj }: { cnj: string }) {
+export function CourtConsultationsBlock({ cnj, confidentialityLevel }: { cnj: string; confidentialityLevel?: number }) {
   const [view, setView] = useState<View>({ status: 'loading' });
   const [message, setMessage] = useState<string | null>(null);
   const [watching, setWatching] = useState(0);
@@ -129,9 +130,13 @@ export function CourtConsultationsBlock({ cnj }: { cnj: string }) {
       if (suffix === '') setWatching(1);
       await load();
     } catch (error) {
-      setMessage(error instanceof LawApiError && error.status === 409
-        ? 'A consulta externa não está disponível para este processo.'
-        : 'Não foi possível concluir a ação.');
+      if (error instanceof LawApiError && error.status === 409) {
+        setMessage(error.code === 'court_consultation_restricted'
+          ? COURT_CONSULTATION_RESTRICTED_NOTE
+          : 'A consulta externa não está disponível para este processo.');
+      } else {
+        setMessage('Não foi possível concluir a ação.');
+      }
     }
   };
 
@@ -172,7 +177,13 @@ export function CourtConsultationsBlock({ cnj }: { cnj: string }) {
           </ActionMenu>
         )}
       </div>
-      {!list.available && <p className="panel-note consult__pad">A consulta externa não está disponível neste ambiente ou para este processo.</p>}
+      {!list.available && (
+        <p className="panel-note consult__pad" role="status">
+          {confidentialityLevel !== undefined && confidentialityLevel >= 1
+            ? COURT_CONSULTATION_RESTRICTED_NOTE
+            : 'A consulta externa não está disponível neste ambiente ou para este processo.'}
+        </p>
+      )}
       {list.consultations.length === 0 && list.available && (
         <p className="panel-note consult__pad">Nenhuma consulta feita ainda. A ausência de consulta não indica que não haja movimentações ou publicações.</p>
       )}

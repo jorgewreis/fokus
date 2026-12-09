@@ -24,4 +24,5 @@ página é lida). Checklist operacional do ciclo no DEV: `rei-621-datajud-worker
 ## Premissa, sujeita a confirmação
 
 Processo com grau de sigilo maior que 0 não é enviado a base externa
-(`409 court_consultation_restricted`).
+(`409 court_consultation_restricted`). A UI explica o mesmo critério no
+cadastro e no detalhe a partir do grau 1 / segredo de justiça (REI-669).

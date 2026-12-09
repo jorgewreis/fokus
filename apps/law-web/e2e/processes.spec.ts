@@ -186,11 +186,12 @@ test('registers a process by CNJ number and secrecy level, then starts the backg
   await page.getByLabel('Número CNJ').fill(cnj);
   await page.getByLabel('Sigilo').selectOption('2');
   await expect(page.getByLabel('Sigilo')).toHaveValue('2');
+  await expect(page.getByRole('status')).toContainText('sigilo grau 1 ou superior');
   await expect(save).toBeEnabled();
   await save.click();
   await expect.poll(() => calls.find((call) => call.key === 'POST /processes')?.body)
     .toEqual({ cnj, confidentialityLevel: 2 });
-  // Grau > 0 não dispara consulta externa (a API recusa com 409).
+  // Grau > 0 não dispara consulta externa (a API recusa com 409 court_consultation_restricted).
   expect(calls.some((call) => call.key === `POST /processes/${cnj}/consultations`)).toBe(false);
   await expect(page).toHaveURL(new RegExp(`/processes\\?cadastrado=${cnj.replaceAll('.', '\\.')}&sigilo=2`));
   await expect(page.getByRole('status')).toContainText('cadastrado com sigilo 2');
@@ -206,12 +207,41 @@ test('persists secrecy level 1 without calling external consultation', async ({ 
   await page.getByLabel('Número CNJ').fill(cnj);
   await page.getByLabel('Sigilo').selectOption('1');
   await expect(page.getByLabel('Sigilo')).toHaveValue('1');
+  // REI-669: grau 1 (segredo de justiça) explica que DataJud/DJEN não são consultados após salvar.
+  await expect(page.getByRole('status')).toContainText('sigilo grau 1 ou superior');
+  await expect(page.getByRole('status')).toContainText('DataJud');
+  await expect(page.getByRole('status')).toContainText('DJEN');
   await page.getByRole('button', { name: 'Salvar' }).click();
   await expect.poll(() => calls.find((call) => call.key === 'POST /processes')?.body)
     .toEqual({ cnj, confidentialityLevel: 1 });
   expect(calls.some((call) => call.key.startsWith('POST /processes/') && call.key.endsWith('/consultations'))).toBe(false);
   await expect(page).toHaveURL(/sigilo=1/);
   await expect(page.getByRole('status')).toContainText('Segredo de justiça');
+});
+
+test('explains DataJud/DJEN restriction for secrecy grade 1 in the process detail (REI-669)', async ({ page }) => {
+  const secret = '0000003-28.2026.8.05.0001';
+  const grade1 = {
+    id: 'p3', cnj: secret, className: null, confidentialityLevel: 1, lastConsultedAt: null,
+    lastConsultedSource: null, hasNews: false, situation: null, situationEditable: true, subjects: [],
+    createdAt: '2026-12-03T12:00:00.000Z',
+  };
+  await mockApi(page, {
+    ...both,
+    'GET /processes': { status: 200, body: { processes: [grade1] } },
+    [`GET /processes/${secret}`]: { status: 200, body: processDetail(grade1) },
+    [`GET /processes/${secret}/consultations`]: { status: 200, body: { available: false, consultations: [] } },
+    [`GET /processes/${secret}/defendants`]: { status: 200, body: { defendants: [] } },
+  });
+  await page.goto('/processes');
+  await page.getByRole('button', { name: secret }).click();
+  const detail = page.getByRole('dialog', { name: 'Detalhe do processo' });
+  await expect(detail).toContainText('sigilo grau 1 ou superior');
+  const consultations = detail.getByRole('region', { name: 'Consultas externas' });
+  await expect(consultations).toContainText('DataJud');
+  await expect(consultations).toContainText('DJEN');
+  await expect(consultations.getByRole('button', { name: 'Consultar agora' })).toHaveCount(0);
+  await expect(detail.getByRole('region', { name: 'Inclusões de sigilo' })).toHaveCount(0);
 });
 
 test('warns when reuse would keep a different secrecy level', async ({ page }) => {

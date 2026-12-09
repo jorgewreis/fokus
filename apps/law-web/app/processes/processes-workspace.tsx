@@ -16,7 +16,7 @@ import { LinkedTasksBlock } from './linked-tasks-block';
 import { MetadataBlock } from './metadata-block';
 import { ProcessesOverview } from './processes-overview';
 import { SituationBlock } from './situation-block';
-import { parseSecrecyLevel, secrecyLabel, shortDate } from './labels';
+import { COURT_CONSULTATION_RESTRICTED_NOTE, parseSecrecyLevel, secrecyLabel, shortDate } from './labels';
 
 type Column = 'subjects' | 'situation' | 'lastConsulted' | 'secrecy';
 const columnNames: Record<Column, string> = {
@@ -166,7 +166,7 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
             </div>
             <Button appearance="subtle" aria-label="Fechar" onClick={() => setOpen(null)}>✕</Button>
           </header>
-          {open.confidentialityLevel >= 2 && <p className="panel-note">Processo restrito: a consulta externa não é enviada.</p>}
+          {open.confidentialityLevel >= 1 && <p className="panel-note" role="status">{COURT_CONSULTATION_RESTRICTED_NOTE}</p>}
           <MetadataBlock
             key={`m-${open.cnj}`}
             item={open}
@@ -187,7 +187,7 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
           {open.confidentialityLevel >= 2 && (
             <InclusionsBlock key={`i-${open.id}`} processId={open.id} canManage={canManageInclusions} />
           )}
-          <CourtConsultationsBlock key={open.cnj} cnj={open.cnj} />
+          <CourtConsultationsBlock key={open.cnj} cnj={open.cnj} confidentialityLevel={open.confidentialityLevel} />
           <LinkedTasksBlock key={`t-${open.cnj}`} cnj={open.cnj} />
           <DefendantsBlock key={`d-${open.cnj}`} cnj={open.cnj} canCreate={canCreate} />
         </aside>,
