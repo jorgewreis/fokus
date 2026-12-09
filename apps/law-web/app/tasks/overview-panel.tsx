@@ -1,5 +1,6 @@
 'use client';
 
+import { tipProps } from '../hint-layer';
 import type { LawTaskListGroup } from '@fokus/contracts';
 import { Count, percent, stagger } from '../analytics/charts';
 import './overview-panel.css';
@@ -53,7 +54,7 @@ export function ExpeditionsOverview({ groups, total }: Props) {
             ? <p className="ov-empty">Nenhuma expedição nesta consulta.</p>
             : <ul className="ov-bars">
                 {expeditions.map((group) => (
-                  <li key={group.expeditionId} title={`${group.title ?? 'Expedição'}: ${group.progress}% concluído`}>
+                  <li key={group.expeditionId} {...tipProps(`${group.title ?? 'Expedição'}: ${group.progress}% concluído`)}>
                     <span className="ov-bars__label">{group.title ?? 'Expedição sem título'}</span>
                     <span className="ov-bars__track" aria-hidden="true">
                       <span className={`ov-bars__fill${group.overdue > 0 ? ' is-late' : ''}`} style={{ width: `${Math.min(100, group.progress)}%` }} />

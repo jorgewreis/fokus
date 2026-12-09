@@ -1,5 +1,6 @@
 'use client';
 
+import { tipProps } from '../../hint-layer';
 import { Fragment, useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { PageHeading, PageShell } from '@fokus/ui';
 import { FloatingMenu } from '../../floating-menu';
@@ -285,7 +286,7 @@ export function ProfilesPermissionsPrototype() {
           </header>
           <ul className="perm-bars">
             {profileBars.map((bar, index) => (
-              <li key={bar.profile.profileCode} title={`${bar.profile.displayName}: ${bar.count}`}>
+              <li key={bar.profile.profileCode} {...tipProps(`${bar.profile.displayName}: ${bar.count}`)}>
                 <span className="perm-bars__label">{bar.profile.displayName}</span>
                 <span className="perm-bars__track" aria-hidden="true">
                   <span className="perm-bars__fill" style={{ width: `${(bar.count / largestProfile) * 100}%`, background: profileShades[index % profileShades.length] }} />
@@ -351,7 +352,7 @@ export function ProfilesPermissionsPrototype() {
                           <td key={profile.profileCode}>
                             <button type="button" className={`perm-dot${on ? ' is-on' : ''}`} aria-pressed={on} disabled={locked}
                               aria-label={`${permission.label} para ${profile.displayName}`}
-                              title={locked ? 'Permissão restrita pelo perfil-base' : undefined}
+                              {...tipProps(locked ? 'Permissão restrita pelo perfil-base' : undefined)}
                               onClick={() => togglePermission(profile, permission.id)} />
                           </td>
                         );

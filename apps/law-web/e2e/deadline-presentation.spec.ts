@@ -151,13 +151,13 @@ test('shows managerial explanation with dates or sem prazo in the task detail', 
   await page.goto('/tasks');
 
   const overdueCell = page.getByRole('row', { name: /Enviar intimação/ }).locator('.task-due');
-  await expect(overdueCell).toHaveAttribute('title', /origem: data inicial da expedição/);
-  await expect(overdueCell).toHaveAttribute('title', /data-limite: 20\/11\/2026/);
+  await expect(overdueCell).toHaveAttribute('data-tip', /origem: data inicial da expedição/);
+  await expect(overdueCell).toHaveAttribute('data-tip', /data-limite: 20\/11\/2026/);
 
   const vacantCell = page.getByRole('row', { name: /Certidão avulsa/ }).locator('.task-due');
   await expect(vacantCell).toHaveText('Sem prazo');
-  await expect(vacantCell).toHaveAttribute('title', /situação: sem prazo/);
-  await expect(vacantCell).toHaveAttribute('title', /origem: criação da tarefa/);
+  await expect(vacantCell).toHaveAttribute('data-tip', /situação: sem prazo/);
+  await expect(vacantCell).toHaveAttribute('data-tip', /origem: criação da tarefa/);
 
   await page.getByRole('button', { name: 'Ações de Enviar intimação' }).click();
   await page.getByRole('button', { name: 'Detalhes de Enviar intimação' }).click();

@@ -1,5 +1,6 @@
 'use client';
 
+import { tipProps } from '../hint-layer';
 import Button from '../action-button';
 import type { LawMessagePreview, LawNotification, LawNotificationList, LawNotificationType } from '@fokus/contracts';
 import { ConfidentialityBadge, EmptyState } from '@fokus/ui';
@@ -139,7 +140,7 @@ function Summary({ all, unread }: { all: LawNotification[]; unread: LawNotificat
         </ul>
         <span className="inbox__meter" role="img" aria-label={counts.map((entry) => `${entry.heading} ${percent(entry.value, unread.length)}%`).join(', ')}>
           {counts.filter((entry) => entry.value > 0).map((entry) => (
-            <span key={entry.heading} title={`${entry.heading}: ${entry.value}`} style={{ flexGrow: entry.value, background: meterTone[entry.heading] }} />
+            <span key={entry.heading} {...tipProps(`${entry.heading}: ${entry.value}`)} style={{ flexGrow: entry.value, background: meterTone[entry.heading] }} />
           ))}
         </span>
       </div>

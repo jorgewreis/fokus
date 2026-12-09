@@ -1,5 +1,6 @@
 'use client';
 
+import { tipProps } from '../hint-layer';
 import type { LawCourtConsultation, LawCourtConsultationList, LawCourtEntry, LawMovementLinks, LawMovementTaskRef } from '@fokus/contracts';
 import { useCallback, useEffect, useState } from 'react';
 import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
@@ -210,7 +211,7 @@ export function CourtConsultationsBlock({ cnj, confidentialityLevel }: { cnj: st
               <li key={index}>
                 <span className="consult__time">{entry.at ? hour.format(new Date(entry.at)) : '—'}</span>
                 <span className="consult__title">{entry.title}{entry.code ? <small>código {entry.code}</small> : null}</span>
-                <span className="panel-source-tag" title={`Origem: ${sourceNames[entry.source]}`}>{sourceNames[entry.source]}</span>
+                <span className="panel-source-tag" {...tipProps(`Origem: ${sourceNames[entry.source]}`)}>{sourceNames[entry.source]}</span>
                 {entry.source === 'datajud' && (() => {
                   const key = keyOf(entry);
                   const linked = key ? links.links.find((item) => item.movementKey === key) : undefined;

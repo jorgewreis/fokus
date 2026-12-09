@@ -1,5 +1,6 @@
 'use client';
 
+import { tipProps } from '../hint-layer';
 import type { LawTaskList, LawTaskListRow } from '@fokus/contracts';
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { lawGet } from '../../lib/law-api';
@@ -244,7 +245,7 @@ export function TaskCalendar({ spaceId, filters, stamp, onOpen }: TaskCalendarPr
                             className={`task-calendar__task task-due--${marking.tone}${taskSelected ? ' is-selected' : ''}`}
                             aria-label={calendarTaskLabel(row.title, marking, label.long)}
                             aria-current={taskSelected ? 'true' : undefined}
-                            title={`${row.cnj} · ${row.title} · ${marking.text}`}
+                            {...tipProps(`${row.cnj} · ${row.title} · ${marking.text}`)}
                             onClick={() => openTask(day, row)}
                           >
                             {marking.mark && <span aria-hidden="true"><MarkIcon mark={marking.mark} /> </span>}
@@ -302,7 +303,7 @@ export function TaskCalendar({ spaceId, filters, stamp, onOpen }: TaskCalendarPr
                             className={`task-calendar__task task-due--${marking.tone}${taskSelected ? ' is-selected' : ''}`}
                             aria-label={calendarTaskLabel(row.title, marking, section.label.long)}
                             aria-current={taskSelected ? 'true' : undefined}
-                            title={`${row.cnj} · ${row.title} · ${marking.text}`}
+                            {...tipProps(`${row.cnj} · ${row.title} · ${marking.text}`)}
                             onClick={() => openTask(section.day, row)}
                           >
                             {marking.mark && <span aria-hidden="true"><MarkIcon mark={marking.mark} /> </span>}

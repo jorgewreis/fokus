@@ -1,5 +1,6 @@
 'use client';
 
+import { tipProps } from '../hint-layer';
 import type { LawAnalyticsCounts, LawAnalyticsReport, LawCentralHistoryDay } from '@fokus/contracts';
 import { FloatingTip, type TipRect } from './floating-tip';
 import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
@@ -135,7 +136,7 @@ export function StackedColumns({ report, scope, count }: { report: LawAnalyticsR
             <span className={peak === rows[index] && total > 0 ? 'analytics__column-value analytics__column-value--peak' : 'analytics__column-value'}>
               {segments ? count(total) : '—'}
             </span>
-            <span className="analytics__column-track" title={segments ? undefined : `Menos de ${report.minimumGroupSize} tarefas (oculto)`}>
+            <span className="analytics__column-track" {...tipProps(segments ? undefined : `Menos de ${report.minimumGroupSize} tarefas (oculto)`)}>
               {segments && (
                 <span className="analytics__stack" style={{ height: `${Math.max(4, (total / largest) * 100)}%` }}>
                   {segments.filter((s) => s.value > 0).map((s) => (
