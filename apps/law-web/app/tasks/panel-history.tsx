@@ -18,6 +18,16 @@ type ExpeditionWithOrigin = LawExpedition & {
   modelOrigin?: PanelModelOriginSource;
 };
 
+type HistoryLoad =
+  | { path: string; entries: LawStageHistoryEntry[] }
+  | { path: string; failed: true; failureCode: string | null };
+
+type OriginLoad = {
+  path: string;
+  modelOrigin: PanelModelOriginSource;
+  denied: boolean;
+};
+
 export type PanelHistoryProps = {
   historyPath: string;
   stages: readonly PanelHistoryStage[];
@@ -27,64 +37,58 @@ export type PanelHistoryProps = {
 };
 
 export function PanelHistory({ historyPath, stages, members, expeditionPath = null }: PanelHistoryProps) {
-  const [entries, setEntries] = useState<LawStageHistoryEntry[] | null>(null);
-  const [failed, setFailed] = useState(false);
-  const [failureCode, setFailureCode] = useState<string | null>(null);
-  const [modelOrigin, setModelOrigin] = useState<PanelModelOriginSource>(undefined);
-  const [originLoading, setOriginLoading] = useState(Boolean(expeditionPath));
-  const [originDenied, setOriginDenied] = useState(false);
+  const [history, setHistory] = useState<HistoryLoad | null>(null);
+  const [origin, setOrigin] = useState<OriginLoad | null>(null);
 
   useEffect(() => {
     let active = true;
-    setEntries(null);
-    setFailed(false);
-    setFailureCode(null);
     lawGet<LawStageHistoryEntry[]>(historyPath).then(
-      (result) => { if (active) setEntries(result); },
+      (result) => { if (active) setHistory({ path: historyPath, entries: result }); },
       (error) => {
         if (!active) return;
-        setFailed(true);
-        setFailureCode(error instanceof LawApiError ? error.code : null);
+        setHistory({
+          path: historyPath,
+          failed: true,
+          failureCode: error instanceof LawApiError ? error.code : null,
+        });
       },
     );
     return () => { active = false; };
   }, [historyPath]);
 
   useEffect(() => {
+    if (!expeditionPath) return;
     let active = true;
-    if (!expeditionPath) {
-      setModelOrigin(undefined);
-      setOriginLoading(false);
-      setOriginDenied(false);
-      return;
-    }
-    setOriginLoading(true);
-    setOriginDenied(false);
-    setModelOrigin(undefined);
     lawGet<ExpeditionWithOrigin>(expeditionPath).then(
       (result) => {
         if (!active) return;
         // Real API payloads omit modelOrigin; the E2E demo may inject it.
-        setModelOrigin(Object.prototype.hasOwnProperty.call(result, 'modelOrigin')
-          ? result.modelOrigin ?? null
-          : undefined);
-        setOriginLoading(false);
+        setOrigin({
+          path: expeditionPath,
+          modelOrigin: Object.prototype.hasOwnProperty.call(result, 'modelOrigin')
+            ? result.modelOrigin ?? null
+            : undefined,
+          denied: false,
+        });
       },
       (error) => {
         if (!active) return;
-        setOriginLoading(false);
         // Keep stage events visible; only hide origin details outside the simulated scope.
-        if (error instanceof LawApiError
-          && (error.code === 'expedition_not_found' || error.code === 'permission_denied' || error.code === 'work_item_not_found')) {
-          setOriginDenied(true);
-          setModelOrigin(undefined);
-          return;
-        }
-        setModelOrigin(undefined);
+        const denied = error instanceof LawApiError
+          && (error.code === 'expedition_not_found' || error.code === 'permission_denied' || error.code === 'work_item_not_found');
+        setOrigin({ path: expeditionPath, modelOrigin: undefined, denied });
       },
     );
     return () => { active = false; };
   }, [expeditionPath]);
+
+  const historyForPath = history?.path === historyPath ? history : null;
+  const failed = Boolean(historyForPath && 'failed' in historyForPath);
+  const entries = historyForPath && !('failed' in historyForPath) ? historyForPath.entries : null;
+  const failureCode = historyForPath && 'failed' in historyForPath ? historyForPath.failureCode : null;
+
+  const originForPath = expeditionPath && origin?.path === expeditionPath ? origin : null;
+  const originLoading = Boolean(expeditionPath) && !originForPath;
 
   const model = panelHistoryModel({
     entries,
@@ -93,9 +97,9 @@ export function PanelHistory({ historyPath, stages, members, expeditionPath = nu
     stages,
     members,
     hasExpedition: Boolean(expeditionPath),
-    modelOrigin,
+    modelOrigin: originForPath?.modelOrigin,
     originLoading,
-    originDenied,
+    originDenied: originForPath?.denied,
   });
 
   return (
