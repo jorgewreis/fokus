@@ -128,4 +128,18 @@
 .perm-menu button { display: block; width: 100%; padding: 8px 10px; border: 0; border-radius: 6px; background: transparent; text-align: left; cursor: pointer; font: inherit; }
 .perm-menu button:hover, .perm-menu button:focus-visible { background: #f3f0f8; }
 .perm-profile-options { display: grid; gap: 6px; margin: 12px 0; padding: 0; border: 0; }
-.perm-profile-option { display: flex; gap: 8px; align-items: center; padding: 6px 2px; }
+.perm-profile-option { display: flex; gap: 10px; align-items: center; min-height: 32px; padding: 4px 4px; border-radius: 4px; color: #1E1A26; font-size: 13px; cursor: pointer; }
+.perm-profile-option:hover { background: #f3f0f8; }
+.perm-profile-options legend { padding: 0; margin-bottom: 4px; color: #6B6575; font-size: 12px; }
+.perm-profile-option input[type='checkbox'] { appearance: none; -webkit-appearance: none; flex: 0 0 auto; display: inline-grid; place-content: center; width: 16px; height: 16px; margin: 0; border: 1.5px solid #8C8497; border-radius: 4px; background: #fff; cursor: pointer; }
+.perm-profile-option input[type='checkbox']:checked { border-color: #3B1F5C; background: #3B1F5C; }
+.perm-profile-option input[type='checkbox']:checked::after { content: ''; width: 8px; height: 4px; margin-top: -2px; border-left: 2px solid #fff; border-bottom: 2px solid #fff; transform: rotate(-45deg); }
+.perm-profile-option input[type='checkbox']:focus-visible { outline: 2px solid #3B1F5C; outline-offset: 2px; }
+.perm-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; padding-top: 16px; border-top: 1px solid #ECE8F2; }
+.perm-dialog-actions button { min-height: 36px; padding: 0 16px; border: 1px solid #d9d3e3; border-radius: 4px; background: #fff; color: #3B1F5C; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.perm-dialog-actions button:hover:not(:disabled) { background: #f3f0f8; }
+.perm-dialog-actions .perm-primary-button { border-color: #3B1F5C; background: #3B1F5C; color: #fff; }
+.perm-dialog-actions .perm-primary-button:hover:not(:disabled) { background: #4a2a70; }
+.perm-dialog-actions button:disabled { opacity: .5; cursor: not-allowed; }
+.perm-dialog-actions button:focus-visible { outline: 2px solid #3B1F5C; outline-offset: 2px; }
+.perm-dialog { border-radius: 6px; font-family: inherit; }
