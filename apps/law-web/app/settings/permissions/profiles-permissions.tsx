@@ -2,6 +2,7 @@
 
 import { Fragment, useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { PageHeading, PageShell } from '@fokus/ui';
+import { FloatingMenu } from '../../floating-menu';
 import { Count, percent, stagger } from '../../analytics/charts';
 import {
   lawGet,
@@ -67,7 +68,6 @@ export function ProfilesPermissionsPrototype() {
   const [linkingMember, setLinkingMember] = useState<LawUnitMemberView | null>(null);
   const [inspectedSubject, setInspectedSubject] = useState<string | null>(null);
   const [cpf, setCpf] = useState('');
-  const [menuFor, setMenuFor] = useState<string | null>(null);
   const [editingMember, setEditingMember] = useState<LawUnitMemberView | null>(null);
   const [editingCodes, setEditingCodes] = useState<string[]>([]);
 
@@ -176,7 +176,6 @@ export function ProfilesPermissionsPrototype() {
   }
 
   function openProfileEditor(member: LawUnitMemberView) {
-    setMenuFor(null);
     setEditingMember(member);
     setEditingCodes((member.profiles ?? [{ profileCode: member.profileCode }]).map((profile) => profile.profileCode));
   }
@@ -391,12 +390,10 @@ export function ProfilesPermissionsPrototype() {
                 <td><span className={`status-label${member.status === 'suspended' ? ' is-inactive' : ''}`}><span aria-hidden="true" />{member.status === 'active' ? 'Ativo' : 'Inativo'}</span></td>
                 <td className="muted-cell">{dateLabel(member.updatedAt)}</td>
                 {canManage && <td className="perm-row-actions">
-                  <button type="button" className="perm-menu-trigger" aria-haspopup="menu" aria-expanded={menuFor === member.subject}
-                    aria-label={`Mais ações para ${member.displayName ?? identifier(member.subject)}`}
-                    onClick={() => setMenuFor(menuFor === member.subject ? null : member.subject)}>⋯</button>
-                  {menuFor === member.subject && <div className="perm-menu" role="menu">
-                    <button type="button" role="menuitem" onClick={() => openProfileEditor(member)}>Editar perfil</button>
-                  </div>}
+                  <FloatingMenu label={`Mais ações para ${member.displayName ?? identifier(member.subject)}`} triggerClassName="perm-menu-trigger"
+                    triggerContent="⋯" menuClassName="perm-menu" menuWidth={168}>
+                    {({ close }) => <button type="button" role="menuitem" onClick={() => { close(); openProfileEditor(member); }}>Editar perfil</button>}
+                  </FloatingMenu>
                 </td>}
               </tr>)}
               {visibleMembers.length === 0 && <tr><td className="permissions-empty" colSpan={5}>Nenhuma pessoa corresponde a essa busca.</td></tr>}

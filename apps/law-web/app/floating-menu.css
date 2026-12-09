@@ -1,0 +1,2 @@
+/* Painel de menu flutuante: fica sobre a página, fora do fluxo e de qualquer overflow. */
+.floating-menu { position: fixed; z-index: 1000; box-sizing: border-box; }
