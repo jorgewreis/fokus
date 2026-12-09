@@ -18,6 +18,8 @@ import {
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
 import { AllocationFields, type AllocationChoice } from './allocation-fields';
+import { DetailHeader } from './detail-header';
+import { detailHeaderModel } from './detail-header-model';
 import { personName, priorityLabels } from './format';
 import { CompliancePanel } from './compliance-section';
 import { CourtConsultationsBlock } from './court-consultations';
@@ -200,14 +202,15 @@ export function TaskDetailPanel({ spaceId, task, stages, members, canChange, can
   };
   const dirty = Object.keys(changes).length > 0;
   const save = () => { if (editable && dirty && title.trim()) void apply(() => lawSend('PATCH', base, changes)); };
+  const canRequestSignature = editable && task.nextStages.some((stage) => stage.code === LAW_SIGNATURE_STAGE);
+  const header = detailHeaderModel(opened, { editable, canRequestSignature });
 
   return (
     <Panel title="Detalhes da tarefa" saving={saving} onClose={onClose} onSubmit={save}>
-      <p className="panel-note">Processo {opened.cnj} · {task.stage.name}</p>
-      <p className="panel-note">
-        {task.type.name} · {task.assignee ? personName(task.assignee) : 'Sem responsável'}
-        {task.assignmentPending ? ' (aguardando confirmação)' : ''} · Prioridade {priorityLabels[task.priority].toLowerCase()}
-      </p>
+      <DetailHeader
+        model={header}
+        processClass={process.status === 'found' ? process.process.className : null}
+      />
       <ProcessBlock state={process} />
       {process.status === 'found' && <CourtConsultationsBlock cnj={opened.cnj} />}
       {closed && <p className="panel-note" role="status">Tarefa encerrada: os dados não podem mais ser alterados.</p>}
@@ -227,7 +230,7 @@ export function TaskDetailPanel({ spaceId, task, stages, members, canChange, can
       {task.stage.code === LAW_SIGNATURE_STAGE && (
         <p className="panel-note" role="status">Aguardando assinatura. A baixa é dada por quem assina, na lista de assinaturas.</p>
       )}
-      {editable && task.nextStages.some((stage) => stage.code === LAW_SIGNATURE_STAGE) && (
+      {canRequestSignature && (
         <SignatureRequest spaceBase={`/workspaces/${encodeURIComponent(spaceId)}`} saving={saving}
           onRequest={(signature) => void apply(() => lawSend('PATCH', `/workspaces/${encodeURIComponent(spaceId)}/work-items/${encodeURIComponent(opened.id)}/stage`,
             { stage: LAW_SIGNATURE_STAGE, signature }))} />
