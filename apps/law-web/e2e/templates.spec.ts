@@ -13,11 +13,15 @@ const template = {
     ] },
   ],
 };
+const ouvirModel = {
+  id: 'model-ouvir', name: 'Ouvir partes', status: 'active' as const, currentVersion: 1,
+  versions: [{ number: 1, publishedAt: '2026-12-03T12:00:00.000Z', points: 2, minimumPriority: 'low', maximumDays: 4, overdueDaysPerLevel: 5, rules: [] }],
+};
 const lead: Replies = {
   ...signedIn,
   'GET /auth/authorization': { status: 200, body: { ...authorization, permissions: [...authorization.permissions, 'work.catalog.manage'] } },
   'GET /workspaces/space/expedition-templates': { status: 200, body: [template] },
-  'GET /workspaces/space/task-models': { status: 200, body: [] },
+  'GET /workspaces/space/task-models': { status: 200, body: [ouvirModel] },
 };
 
 test('hides the expedition templates from profiles that do not manage the catalog', async ({ page }) => {
@@ -42,8 +46,8 @@ test('publishes a new version as a draft and compares it with the previous one',
   const editor = page.getByRole('form', { name: 'Nova versão de Expedição padrão' });
   await editor.getByRole('button', { name: 'Remover tarefa 2' }).click();
   await editor.getByRole('button', { name: 'Adicionar tarefa' }).click();
-  await editor.getByRole('textbox', { name: 'Título da tarefa 2' }).fill('Ouvir partes');
-  await editor.getByRole('spinbutton', { name: 'Prazo em dias da tarefa 2' }).fill('4');
+  await editor.getByRole('combobox', { name: 'Tarefa 2' }).selectOption('Ouvir partes');
+  await expect(editor.getByLabel('Prazo da tarefa 2')).toHaveText('4 dias');
   await expect(editor.getByText('Incluída: Ouvir partes, em 4 dias')).toBeVisible();
   await editor.getByRole('button', { name: 'Publicar versão 3' }).click();
 
