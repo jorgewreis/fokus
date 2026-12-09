@@ -598,8 +598,8 @@ export class ExpeditionService {
       // Código sequencial da unidade; com modelo, o nome da tarefa é "código - nome do modelo" e não é digitado.
       let title = input.title ?? '';
       if (terms) {
-        await connection.execute(`INSERT INTO law_task_code_counters (organization_id, unit_id, last_value) VALUES (?, ?, LAST_INSERT_ID(1))
-          ON DUPLICATE KEY UPDATE last_value = LAST_INSERT_ID(last_value + 1)`, [session.tenant.organizationId, session.tenant.unitId]);
+        await connection.execute(`INSERT INTO law_task_code_counters (organization_id, unit_id, current_value) VALUES (?, ?, LAST_INSERT_ID(1))
+          ON DUPLICATE KEY UPDATE current_value = LAST_INSERT_ID(current_value + 1)`, [session.tenant.organizationId, session.tenant.unitId]);
         const [counter] = await connection.query<Array<RowDataPacket & { code: string | number }>>('SELECT LAST_INSERT_ID() AS code');
         title = `TAR${String(counter[0]!.code).padStart(6, '0')} - ${modelName}`;
       }
