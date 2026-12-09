@@ -27,6 +27,8 @@ import { ProcessBlock, useProcess } from './process-block';
 import { forecastLabel, parseDays } from './schedule';
 import { SignatureFields, useSignatureDefaults } from './signature-fields';
 import { signatureRefusals } from './signature-refusals';
+import { StageProgress } from './stage-progress';
+import { stageProgressModel } from './stage-progress-model';
 import { useNow } from './use-now';
 
 const failures: Record<string, string> = {
@@ -204,6 +206,7 @@ export function TaskDetailPanel({ spaceId, task, stages, members, canChange, can
   const save = () => { if (editable && dirty && title.trim()) void apply(() => lawSend('PATCH', base, changes)); };
   const canRequestSignature = editable && task.nextStages.some((stage) => stage.code === LAW_SIGNATURE_STAGE);
   const header = detailHeaderModel(opened, { editable, canRequestSignature });
+  const progress = stageProgressModel(stages, task);
 
   return (
     <Panel title="Detalhes da tarefa" saving={saving} onClose={onClose} onSubmit={save}>
@@ -211,6 +214,7 @@ export function TaskDetailPanel({ spaceId, task, stages, members, canChange, can
         model={header}
         processClass={process.status === 'found' ? process.process.className : null}
       />
+      <StageProgress model={progress} />
       <ProcessBlock state={process} />
       {process.status === 'found' && <CourtConsultationsBlock cnj={opened.cnj} />}
       {closed && <p className="panel-note" role="status">Tarefa encerrada: os dados não podem mais ser alterados.</p>}
