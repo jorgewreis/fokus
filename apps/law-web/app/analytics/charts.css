@@ -6,7 +6,7 @@
 @media (prefers-reduced-motion: reduce) { .analytics__count--flash { animation: none; } }
 /* Painel no estilo da referência: fundo em gradiente suave, cards translúcidos, raio 6px, uma matiz com tons de apoio. */
 .analytics { position: relative; }
-.app-main:has(.analytics), .app-main:has(.central) { background: radial-gradient(900px 520px at 4% 0%, rgb(183 190 126 / .34), transparent 62%), radial-gradient(900px 560px at 100% 0%, rgb(59 31 92 / .16), transparent 60%), radial-gradient(800px 480px at 55% 100%, rgb(183 190 126 / .28), transparent 60%), linear-gradient(180deg, #efe9f7 0%, #f6f5f1 55%, #f0f2e2 100%); }
+.app-main:has(.analytics), .app-main:has(.central) { background: var(--law-page-bg-rich); }
 .analytics .analytics__card { background: rgb(255 255 255 / .68); border: 1px solid rgb(255 255 255 / .9); border-radius: var(--law-radius-card); box-shadow: 0 1px 2px rgb(59 31 92 / .06), 0 10px 28px rgb(59 31 92 / .07); backdrop-filter: blur(14px) saturate(1.15); -webkit-backdrop-filter: blur(14px) saturate(1.15); }
 .analytics .analytics__card--indicators { background: transparent; border: 0; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
 .analytics .analytics__indicators .analytics__indicator { background: rgb(255 255 255 / .68); border: 1px solid rgb(255 255 255 / .9); box-shadow: 0 1px 2px rgb(59 31 92 / .06), 0 10px 28px rgb(59 31 92 / .07); backdrop-filter: blur(14px) saturate(1.15); -webkit-backdrop-filter: blur(14px) saturate(1.15); }
@@ -57,7 +57,7 @@
 .analytics__columns li { position: relative; }
 .analytics__column-track { background: rgb(59 31 92 / .06); }
 .analytics__stack { display: flex; flex-direction: column-reverse; width: 100%; gap: 2px; transform-origin: bottom; animation: analytics-grow 600ms cubic-bezier(.2, .7, .2, 1) both; animation-delay: calc(var(--i, 0) * 70ms + 120ms); transition: height 400ms ease; }
-.analytics__seg { display: block; min-height: 3px; border-radius: 3px; transition: flex-grow 400ms ease; }
+.analytics__seg { display: block; min-height: 3px; border-radius: 4px; transition: flex-grow 400ms ease; }
 .analytics__column-value--peak { padding: 0 6px; border-radius: 4px; background: var(--law-text-main); color: #fff; }
 .analytics__tooltip { position: absolute; z-index: 5; bottom: calc(100% - 4px); left: 50%; transform: translateX(-50%); min-width: 150px; padding: 8px 10px; display: grid; gap: 4px; border-radius: 6px; background: #fff; box-shadow: 0 8px 24px rgb(59 31 92 / .22); font-size: 12px; line-height: 16px; color: var(--law-text-main); pointer-events: none; animation: analytics-rise 140ms ease-out both; }
 .analytics__tooltip b { font-weight: 600; }

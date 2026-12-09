@@ -13,9 +13,6 @@
 .expedition-steps b { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 4px; background: #e6e8ec; color: var(--law-ink-soft); font-weight: 600; }
 .expedition-steps .is-current { color: #3B1F5C; font-weight: 600; }
 .expedition-steps .is-current b { background: #3B1F5C; color: #fff; }
-.expedition-document { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 4px 0 0; padding: 10px 12px 12px; border: 1px solid #DDE2BC; border-radius: 6px; background: #F1F4DC; }
-.expedition-document legend { padding: 0 6px; font: 400 20px 'Bebas Neue', sans-serif; letter-spacing: .04em; color: #3B1F5C; }
-.expedition-document .panel-error { grid-column: 1 / -1; }
 
 .panel-task-table { width: 100%; border-collapse: collapse; font-size: 12px; }
 .panel-task-table th, .panel-task-table td { padding: 8px 4px; border-top: 1px solid var(--task-line); text-align: left; vertical-align: top; }
