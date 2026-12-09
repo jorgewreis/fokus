@@ -183,16 +183,34 @@
 .task-calendar-bar__step { width: 32px; height: 32px; border: 1px solid #c9ced6; border-radius: 6px; background: var(--law-surface); color: var(--law-ink); font: inherit; font-size: 16px; line-height: 1; cursor: pointer; }
 .task-calendar-bar__step:hover, .task-calendar-bar__step:focus-visible { background: var(--task-soft); }
 .task-calendar-bar__spacer { flex: 1; }
+.task-calendar-bar__layouts { display: inline-flex; gap: 4px; }
+.task-calendar-bar__layouts button { height: 28px; padding: 0 9px; border: 1px solid var(--task-line); border-radius: 4px; color: var(--law-ink); background: var(--law-surface); font: inherit; font-size: 12px; cursor: pointer; }
+.task-calendar-bar__layouts button[aria-pressed='true'] { border-color: var(--task-accent); box-shadow: inset 0 0 0 1px var(--task-accent); }
 .task-calendar-bar .tool-menu > button { border-color: #3B1F5C; background: #3B1F5C; color: #fff; font-weight: 600; }
+.task-calendar-note, .task-calendar-legend { margin: 0 0 8px; color: var(--law-ink-soft); font-size: 12px; }
 .task-calendar-scroll { overflow-x: auto; }
-.task-calendar { display: grid; grid-template-columns: repeat(7, minmax(90px, 1fr)); margin: 0; padding: 0; border-top: 1px solid var(--task-line); border-left: 1px solid var(--task-line); list-style: none; }
-.task-calendar li { border-right: 1px solid var(--task-line); border-bottom: 1px solid var(--task-line); }
-.task-calendar__weekday { padding: 4px; color: var(--law-ink-soft); background: var(--task-soft); font-size: 12px; }
-.task-calendar__day { display: flex; flex-direction: column; gap: 3px; min-height: 84px; padding: 4px; }
+.task-calendar { display: grid; grid-template-columns: repeat(7, minmax(110px, 1fr)); margin: 0; padding: 0; border-top: 1px solid var(--task-line); border-left: 1px solid var(--task-line); }
+.task-calendar__weekdays, .task-calendar__week { display: contents; }
+.task-calendar__weekday { padding: 4px; border-right: 1px solid var(--task-line); border-bottom: 1px solid var(--task-line); color: var(--law-ink-soft); background: var(--task-soft); font-size: 12px; }
+.task-calendar__day { display: flex; flex-direction: column; gap: 3px; min-height: 84px; padding: 4px; border-right: 1px solid var(--task-line); border-bottom: 1px solid var(--task-line); }
 .task-calendar--week .task-calendar__day { min-height: 220px; }
 .task-calendar__day.is-today { box-shadow: inset 0 0 0 2px var(--task-accent); }
 .task-calendar__day.is-outside { background: var(--task-soft); }
+.task-calendar__day.is-selected { background: var(--task-selected); }
+.task-calendar__day-btn { display: inline-flex; align-items: center; gap: 6px; width: fit-content; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
+.task-calendar__day-btn:focus-visible { outline: 2px solid var(--task-accent); outline-offset: 2px; }
+.task-calendar__today-tag { padding: 0 4px; border: 1px solid var(--task-accent); border-radius: 4px; color: var(--task-accent); font-size: 10px; font-weight: 600; text-transform: lowercase; }
+.task-calendar__status { font-weight: 600; }
 .task-calendar__task { padding: 1px 4px; border: 1px solid var(--task-line); border-radius: 4px; background: var(--law-surface); font-size: 11px; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.task-calendar__task.is-selected, .task-calendar-list__day.is-selected { box-shadow: inset 0 0 0 1px var(--task-accent); background: var(--task-selected); }
+.task-calendar-list { display: grid; gap: 10px; margin: 0; padding: 0; }
+.task-calendar-list__day { padding: 8px; border: 1px solid var(--task-line); border-radius: 6px; background: var(--law-surface); }
+.task-calendar-list__day.is-today { box-shadow: inset 0 0 0 2px var(--task-accent); }
+.task-calendar-list__head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.task-calendar-list__day-btn { display: inline-flex; align-items: center; gap: 8px; padding: 0; border: 0; background: transparent; color: var(--law-ink); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+.task-calendar-list__day-btn:focus-visible { outline: 2px solid var(--task-accent); outline-offset: 2px; }
+.task-calendar-list__tasks { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.task-calendar-list__tasks .task-calendar__task { width: 100%; }
 .signature-area { padding: 8px 12px; font-size: 13px; }
 .signature-area > p { margin: 0 0 8px; }
 .signature-scroll { overflow-x: auto; }
