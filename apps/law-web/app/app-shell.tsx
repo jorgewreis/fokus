@@ -100,7 +100,8 @@ function NavigationLinks({ pathname, permissions, onNavigate }: { pathname: stri
 
 function NavigationDock({ pathname, permissions }: { pathname: string; permissions: readonly string[] }) {
   const links = navigation.filter((item) => item.group === 'Operação' && (!item.permission || permissions.includes(item.permission)));
-  if (!links.length) return null;
+  // Na Central, a barra flutuante de atalhos foi removida: a navegação lateral já cobre esses destinos.
+  if (!links.length || pathname === '/central') return null;
   return (
     <nav className="app-dock" aria-label="Atalhos de navegação">
       {links.map((item) => {

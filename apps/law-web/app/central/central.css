@@ -116,6 +116,9 @@
 .central-kpi__value small { font-family: var(--law-font-text); font-size: 13px; line-height: 20px; font-weight: 500; letter-spacing: 0; color: var(--law-text-support); }
 .central-kpi__value--alert { color: var(--law-text-error); }
 .central-kpi__ctx { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: 0; font-size: 12px; line-height: 16px; color: var(--law-text-support); }
+/* Nos indicadores do topo, a variação aparece sem fundo colorido e com mais espaço entre o ícone e o texto. */
+.central-kpi .analytics__chip { display: inline-flex; align-items: center; gap: 8px; background: transparent; }
+.central-kpi .analytics__chip .stream-icon { margin-inline-end: 0; }
 
 .central .analytics__insight { margin: 0 0 12px; }
 
