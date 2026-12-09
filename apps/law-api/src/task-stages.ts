@@ -101,14 +101,14 @@ const params = {
 
 export function registerTaskStageRoutes(app: FastifyInstance, pool: Pool): void {
   const service = new TaskStageService(pool);
-  const resolve = async (request: FastifyRequest, permission: 'work.read' | 'work.update') => {
+  const authorize = async (request: FastifyRequest, permission: 'work.read' | 'work.update') => {
     const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
     const authorization = await app.authorizationService.resolve(session);
     return { session, authorization, allowed: Boolean(authorization && hasLawPermission(authorization, permission)) };
   };
   app.get<{ Params: { spaceId: string; workItemId: string } }>('/workspaces/:spaceId/work-items/:workItemId/model-stage', { schema: { params } }, async (request, reply) => {
     reply.header('Cache-Control', 'no-store');
-    const { session, authorization, allowed } = await resolve(request, 'work.read');
+    const { session, authorization, allowed } = await authorize(request, 'work.read');
     if (!allowed || !authorization) return reply.code(403).send({ error: 'permission_denied' });
     try { return await service.get(session, authorization.role, request.params.spaceId, request.params.workItemId); }
     catch (error) { if (error instanceof TaskStageNotFoundError) return reply.code(404).send({ error: 'model_stage_not_found' }); throw error; }
@@ -117,7 +117,7 @@ export function registerTaskStageRoutes(app: FastifyInstance, pool: Pool): void 
     schema: { params, body: { type: 'object', additionalProperties: false, required: ['direction'], properties: { direction: { type: 'string', enum: ['next', 'previous'] } } } },
   }, async (request, reply) => {
     reply.header('Cache-Control', 'no-store');
-    const { session, authorization, allowed } = await resolve(request, 'work.update');
+    const { session, authorization, allowed } = await authorize(request, 'work.update');
     if (!allowed || !authorization) return reply.code(403).send({ error: 'permission_denied' });
     try {
       return await service.move(session, authorization.role, request.params.spaceId, request.params.workItemId, request.body.direction,
