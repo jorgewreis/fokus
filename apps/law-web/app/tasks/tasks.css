@@ -233,24 +233,21 @@
 .task-card__status { color: var(--task-accent); font-size: 13px; line-height: 1; }
 .task-card__head .task-card__title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; }
 .task-card__meta { font-size: 11.5px; }
-.task-menu { position: relative; }
-.task-menu > summary { list-style: none; cursor: pointer; padding: 0 6px; border-radius: 4px; color: var(--law-ink-soft); font-size: 14px; line-height: 20px; }
-.task-menu > summary::-webkit-details-marker { display: none; }
-.task-menu > summary:focus-visible { outline: 2px solid var(--task-accent); outline-offset: 1px; }
-.task-menu > ul { position: absolute; right: 0; z-index: 5; min-width: 180px; margin: 4px 0 0; padding: 4px; list-style: none; border: 1px solid var(--task-line); border-radius: 6px; background: var(--law-surface); box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12); }
-.task-menu > ul button { width: 100%; padding: 6px 8px; border: 0; border-radius: 4px; background: transparent; color: var(--law-ink); font: inherit; font-size: 12.5px; text-align: left; cursor: pointer; }
-.task-menu > ul button:hover:not(:disabled), .task-menu > ul button:focus-visible { background: var(--task-soft); }
-.task-menu > ul button:disabled { color: var(--law-ink-soft); cursor: default; }
+.task-menu-trigger { display: inline-flex; align-items: center; justify-content: center; min-width: 28px; height: 28px; padding: 0 6px; border: 0; border-radius: 6px; background: transparent; color: var(--law-ink-soft); cursor: pointer; vertical-align: middle; }
+.task-menu-trigger:hover, .task-menu-trigger[aria-expanded='true'] { background: rgb(59 31 92 / .08); }
+.task-menu-trigger:focus-visible { outline: 2px solid var(--task-accent); outline-offset: 1px; }
+.task-menu-panel { padding: 4px; border: 1px solid var(--task-line); border-radius: 6px; background: var(--law-surface); box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12); }
+.task-menu-panel ul { margin: 0; padding: 0; list-style: none; }
+.task-menu-panel li { list-style: none; }
+.task-menu-panel li::marker { content: ''; }
+.task-menu-panel button { width: 100%; padding: 6px 8px; border: 0; border-radius: 4px; background: transparent; color: var(--law-ink); font: inherit; font-size: 12.5px; text-align: left; cursor: pointer; }
+.task-menu-panel button:hover:not(:disabled), .task-menu-panel button:focus-visible { background: var(--task-soft); }
+.task-menu-panel button:disabled { color: var(--law-ink-soft); cursor: default; }
 
 /* Lista, opção 3 (REI-631): ícone de status na tarefa e um menu "⋯" por linha e por expedição. */
 .task-status { display: inline-flex; align-items: center; justify-content: center; width: 16px; margin-right: 6px; color: var(--task-accent); font-size: 12.5px; text-align: center; }
-.task-menu--row, .task-menu--group { display: inline-block; margin-left: 6px; vertical-align: middle; }
-.task-menu--row > ul, .task-menu--group > ul { right: auto; left: 0; }
-.task-table td .task-menu > ul { z-index: 6; }
-.task-table .task-menu { display: inline-block; margin-left: 6px; vertical-align: middle; }
-.task-table .task-menu > summary { display: inline; }
-.task-menu > ul li { list-style: none; }
-.task-menu > ul li::marker { content: ''; }
+.task-table .task-menu-trigger { margin-left: 6px; }
+
 
 /* Barra da lista, opção 2 (REI-631): busca, menus Filtros, Display e Nova. */
 .tool-menu { position: relative; display: inline-block; }

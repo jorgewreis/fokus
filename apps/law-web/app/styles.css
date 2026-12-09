@@ -348,8 +348,7 @@ a.app-navigation__link.is-active { color: #fff; background: var(--law-primary); 
 .notices .notice__dot--due_soon { background: #B7BE7E; }
 .notices .notice--read { opacity: .6; }
 .notices__count { display: inline-block; padding: 4px 8px; border-radius: 4px; background: #F1EEF6; color: #3B1F5C; font-size: 12px; font-weight: 600; line-height: 16px; }
-.notices .task-menu > summary { display: inline-flex; align-items: center; justify-content: center; min-width: 32px; height: 28px; padding: 0 8px; border: 1px solid #E6E3EA; border-radius: 6px; background: #fff; color: #1E1A26; cursor: pointer; list-style: none; }
-.notices .task-menu > summary::-webkit-details-marker { display: none; }
+.notices .task-menu-trigger { display: inline-flex; align-items: center; justify-content: center; min-width: 32px; height: 28px; padding: 0 8px; border: 1px solid #E6E3EA; border-radius: 6px; background: #fff; color: #1E1A26; cursor: pointer; list-style: none; }
 
 /* Caixa de entrada de avisos: lista agrupada à esquerda, detalhe do aviso selecionado à direita. */
 .inbox__bar { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
@@ -412,8 +411,7 @@ a.app-navigation__link.is-active { color: #fff; background: var(--law-primary); 
 @media (prefers-reduced-motion: reduce) { .consult__busy i { animation: none; } }
 .consult__button:disabled { opacity: .6; cursor: progress; }
 .consult__button { height: 28px; padding: 0 10px; border: 1px solid #E6E3EA; border-radius: 6px; background: #fff; color: #1E1A26; font: inherit; font-size: 13px; cursor: pointer; }
-.consult .task-menu > summary { display: inline-flex; align-items: center; justify-content: center; min-width: 32px; height: 28px; padding: 0 8px; border: 1px solid #E6E3EA; border-radius: 6px; background: #fff; color: #1E1A26; cursor: pointer; list-style: none; }
-.consult .task-menu > summary::-webkit-details-marker { display: none; }
+.consult .task-menu-trigger { display: inline-flex; align-items: center; justify-content: center; min-width: 32px; height: 28px; padding: 0 8px; border: 1px solid #E6E3EA; border-radius: 6px; background: #fff; color: #1E1A26; cursor: pointer; list-style: none; }
 .consult__pad { margin: 0; padding: 0 16px 10px; }
 .consult .panel-stamp { color: #6B6676; font-size: 12px; }
 .consult__filter { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 16px 10px; }

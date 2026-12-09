@@ -55,10 +55,13 @@ test('shows the criteria behind the position of a task', async ({ page }) => {
   await expect(why).toHaveAttribute('aria-expanded', 'false');
   await why.focus();
   await page.keyboard.press('Enter');
+  // O menu fecha depois da ação; os critérios ficam na linha.
+  await expect(why).toBeHidden();
   await expect(page.getByText('1380 pontos na ordenação')).toBeVisible();
   await expect(page.getByText('Prazo vencido há 3 dias: 1030')).toBeVisible();
   await expect(page.getByText('Prioridades legais (soma 600, limitada ao teto 350): 350')).toBeVisible();
-  await page.keyboard.press('Enter');
+  await page.getByRole('button', { name: 'Ações de Enviar intimação' }).click();
+  await page.getByRole('button', { name: 'Critérios da posição de Enviar intimação' }).click();
   await expect(page.getByText('1380 pontos na ordenação')).toBeHidden();
 });
 
