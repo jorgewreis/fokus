@@ -24,6 +24,7 @@ test('creates an expedition from an active template after review, without adjust
     'GET /workspaces/space/task-models': { status: 200, body: [{ id: 'm1', name: 'Minutar', status: 'active', currentVersion: 1, versions: [{
       number: 1, publishedAt: '2026-12-01T12:00:00.000Z', points: 3, minimumPriority: 'medium', maximumDays: 10, overdueDaysPerLevel: 5,
       rules: [{ position: 1, criterion: 'role', role: 'lead' }],
+      stages: [{ position: 1, name: 'Redigir', maximumDays: 2, notify: 'nobody' }],
     }] }] },
     'POST /workspaces/space/expeditions/from-template': { status: 201, body: { id: 'expedition' } },
   });
@@ -66,7 +67,7 @@ test('creates an expedition from an active template after review, without adjust
   await expect(panel).toContainText('Data inicial da expedição conjunta');
   await expect(panel.getByRole('list', { name: 'Prévia das tarefas' })).toContainText('alocação pela regra do modelo');
   await expect(panel.getByRole('list', { name: 'Prévia das tarefas' })).toContainText('5 dias');
-  await expect(panel.getByRole('list', { name: 'Etapas de Expedir' })).toContainText('Registrar');
+  await expect(panel.getByRole('list', { name: 'Etapas de Minutar' })).toContainText('Redigir');
   expect(calls.filter((call) => call.key === 'POST /workspaces/space/expeditions/from-template')).toHaveLength(0);
 
   await panel.getByRole('button', { name: 'Confirmar criação' }).click();

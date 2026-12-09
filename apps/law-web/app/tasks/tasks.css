@@ -73,7 +73,7 @@
 .tasks-alert, .tasks-report { margin: 10px 12px; padding: 10px 12px; border: 1px solid var(--task-line); border-radius: 6px; font-size: 13px; }
 .tasks-alert { color: var(--task-overdue); }
 .tasks-report p { margin: 0 0 4px; }
-.tasks .empty-state, .tasks .route-state { border: 0; box-shadow: none; }
+.tasks .route-state { border: 0; box-shadow: none; }
 @media (max-width: 760px) { .task-bulk { position: static; } .task-bulk__note { margin-left: 0; } }
 
 .task-panel { width: min(460px, 100%); max-width: 100%; height: 100%; max-height: 100%; margin: 0 0 0 auto; padding: 0; overflow-y: auto; border: 0; border-left: 1px solid var(--task-line); color: var(--law-ink); background: var(--law-surface); }
@@ -211,7 +211,6 @@
 .signature-settings__fields { display: grid; gap: 8px; justify-items: start; max-width: 420px; margin-top: 8px; }
 .signature-settings__fields label { display: grid; gap: 4px; width: 100%; }
 .signature-settings__fields input, .signature-settings__fields select { padding: 6px 8px; border: 1px solid var(--task-line); border-radius: 6px; color: var(--law-ink); background: var(--law-surface); font: inherit; }
-.notice-list { display: grid; gap: 6px; margin: 8px 0 0; padding: 0; list-style: none; }
 .notice { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; padding: 8px 10px; border: 1px solid var(--task-line); border-radius: 6px; }
 .notice--read { opacity: .7; }
 .message-preview { margin-top: 16px; }

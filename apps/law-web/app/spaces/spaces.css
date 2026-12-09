@@ -10,7 +10,6 @@
 .spaces-muted { color: var(--law-ink-soft); font-size: 12px; }
 
 /* Painel: navegação lateral, detalhe, linha do tempo, gradiente suave e cards translúcidos */
-.app-main:has(.spaces) { background: radial-gradient(900px 520px at 4% 0%, rgb(183 190 126 / .34), transparent 62%), radial-gradient(900px 560px at 100% 0%, rgb(59 31 92 / .16), transparent 60%), linear-gradient(180deg, #efe9f7 0%, #f6f5f1 55%, #f0f2e2 100%); }
 .spaces-layout { display: grid; gap: 10px; }
 .spaces-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .spaces-toolbar p { margin: 0; }

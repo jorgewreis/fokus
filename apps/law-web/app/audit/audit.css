@@ -11,7 +11,6 @@
 .audit-draw { display: block; color: var(--law-ink-soft); font-size: 12px; overflow-wrap: anywhere; }
 
 /* Painel: gradiente suave, cards translúcidos, indicadores e faixa de insight */
-.app-main:has(.audit) { background: radial-gradient(900px 520px at 4% 0%, rgb(183 190 126 / .34), transparent 62%), radial-gradient(900px 560px at 100% 0%, rgb(59 31 92 / .16), transparent 60%), linear-gradient(180deg, #efe9f7 0%, #f6f5f1 55%, #f0f2e2 100%); }
 .audit .tasks-panel { background: transparent; border: 0; box-shadow: none; }
 .audit-summary { display: grid; gap: 10px; margin-bottom: 12px; }
 .audit-summary__kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }

@@ -26,9 +26,10 @@ test('shows overdue, today and future text and keeps the list filters', async ({
   await expect(month.getByRole('button', { name: /Oficiar a polícia, vence hoje/ })).toContainText('vence hoje');
 
   await page.getByRole('button', { name: 'Visualização' }).click();
-  await page.getByRole('button', { name: '5 dias', exact: true }).click();
-  await expect(month.getByRole('button', { name: /Juntar comprovante, futuro, prazo gerencial/ })).toBeVisible();
-  await expect(month.getByRole('button', { name: /Juntar comprovante, futuro/ }).locator('img[src*="Calendar-Warning"]')).toHaveCount(1);
+  // Prazo próximo é fixo em 3 dias corridos: o menu não oferece mais ajuste por usuário.
+  await expect(page.getByRole('button', { name: '5 dias', exact: true })).toHaveCount(0);
+  await expect(page.getByText('Destacar próximas em')).toHaveCount(0);
+  await page.keyboard.press('Escape');
 
   const asked = (part: string) => expect.poll(() => calls.some((call) => call.query.includes(part))).toBe(true);
   await asked('dueFrom=2026-11-29&dueTo=2027-01-02');

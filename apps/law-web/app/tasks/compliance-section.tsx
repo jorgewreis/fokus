@@ -23,7 +23,6 @@ const kindLabels: Record<EventKind | 'closure', string> = {
   not_complied: 'Não cumprimento', closure: 'Encerramento do cumprimento',
 };
 const kinds: readonly EventKind[] = ['attempt', 'partial', 'complied', 'return', 'not_complied'];
-const reasonRequired = (kind: EventKind) => kind === 'return' || kind === 'not_complied';
 
 const failures: Record<string, string> = {
   recipients_pending: 'Para encerrar, todos os destinatários precisam estar cumpridos ou não cumpridos.',
@@ -77,7 +76,6 @@ export function CompliancePanel({ path, canChange }: { path: string; canChange: 
   }
 
   const name = newRecipient.trim();
-  const needsReason = reasonRequired(kind);
   const open = Boolean(data) && !data?.closed && canChange;
   const ready = data?.recipients.length ? data.recipients.every((item) => item.status === 'complied' || item.status === 'not_complied') : false;
 
@@ -124,13 +122,13 @@ export function CompliancePanel({ path, canChange }: { path: string; canChange: 
                   {kinds.map((item) => <option key={item} value={item}>{kindLabels[item]}</option>)}
                 </select>
               </label>
-              <label>{needsReason ? 'Motivo (obrigatório)' : 'Motivo'}
+              <label>Motivo (opcional)
                 <input value={reason} maxLength={500} onChange={(event) => setReason(event.target.value)} />
               </label>
               <label>Observações
                 <input value={observation} maxLength={2000} onChange={(event) => setObservation(event.target.value)} />
               </label>
-              <Button type="button" isDisabled={saving || !recipientId || (needsReason && !reason.trim())} onClick={() => void run(
+              <Button type="button" isDisabled={saving || !recipientId} onClick={() => void run(
                 () => lawSend('POST', `${path}/compliance/recipients/${encodeURIComponent(recipientId)}/events`, {
                   kind, ...(reason.trim() ? { reason: reason.trim() } : {}), ...(observation.trim() ? { observation: observation.trim() } : {}),
                 }).then((response) => { if (!response.ok) throw new LawApiError(response.status, 'request_failed'); }),

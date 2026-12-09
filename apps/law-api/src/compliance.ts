@@ -35,7 +35,6 @@ const STATUS_BY_KIND: Record<LawComplianceEventKind, LawRecipientStatus> = {
 const FINAL_STATUSES: ReadonlySet<LawRecipientStatus> = new Set(['complied', 'not_complied']);
 /** Tolerância para relógios levemente dessincronizados entre o navegador e o servidor. */
 const FUTURE_TOLERANCE_MS = 60_000;
-const REASON_REQUIRED: ReadonlySet<LawComplianceEventKind> = new Set(['return', 'not_complied']);
 
 /** O status de um destinatário é o da sua última movimentação, na ordem cronológica do histórico. */
 export function deriveRecipientStatus(kinds: readonly LawComplianceEventKind[]): LawRecipientStatus {
@@ -60,7 +59,6 @@ export function normalizeComplianceEvent(input: LawComplianceEventInput, now: Da
   if (!LAW_COMPLIANCE_EVENT_KINDS.includes(input.kind)) throw new TypeError('Invalid compliance event.');
   const reason = plainText(input.reason, 500);
   const observation = plainText(input.observation, 2000);
-  if (REASON_REQUIRED.has(input.kind) && reason === null) throw new TypeError('Reason required.');
   const occurredAt = input.occurredAt === undefined ? now : new Date(input.occurredAt);
   if (Number.isNaN(occurredAt.getTime()) || occurredAt.getTime() > now.getTime() + FUTURE_TOLERANCE_MS) {
     throw new TypeError('Invalid compliance date.');
