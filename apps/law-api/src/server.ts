@@ -31,7 +31,6 @@ import { CentralSnapshotService, msUntilBahiaTime } from './central-snapshots.js
 import { TaskEscalationService } from './task-escalation.js';
 import { registerCentralHistoryRoutes } from './central-history.js';
 import { registerCentralDeadlinesRoutes } from './central-deadlines.js';
-import { registerAllocationRuleRoutes } from './allocation-rules.js';
 import { registerSpaceConfigurationRoutes } from './space-configuration.js';
 import { lawFastifyOptions, registerErrorBoundary } from './observability.js';
 import { createLawDatabase, readLawDatabaseConfig } from './database.js';
@@ -104,7 +103,6 @@ registerTaskModelRoutes(app, database);
 registerTaskStageRoutes(app, database);
 registerWorkListingRoutes(app, database);
 registerOrderingRoutes(app, database);
-registerAllocationRuleRoutes(app, database);
 registerSpaceConfigurationRoutes(app, database);
 registerAllocationRoutes(app, database);
 registerSignatureRoutes(app, database);

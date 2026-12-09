@@ -30,7 +30,6 @@ const navigation: readonly NavigationItem[] = [
   { group: 'Operação', href: '/analytics', label: 'Central analítica', permission: 'work.read' },
   { group: 'Configuração', href: '/spaces', label: 'Espaços e etapas', permission: 'work.catalog.manage' },
   { group: 'Configuração', href: '/templates', label: 'Modelos de expedição', permission: 'work.catalog.manage' },
-  { group: 'Configuração', href: '/rules', label: 'Regras de alocação', permission: 'work.catalog.manage' },
   { group: 'Configuração', href: '/hierarchy', label: 'Hierarquia de tipos', permission: 'work.catalog.manage' },
   { group: 'Configuração', href: '/settings/expedition-options', label: 'Origem e determinação', permission: 'work.catalog.manage' },
   { group: 'Configuração', href: '/settings/permissions', label: 'Pessoas e permissões' },

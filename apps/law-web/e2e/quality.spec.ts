@@ -6,7 +6,6 @@ const everything = [...authorization.permissions, 'work.create', 'process.read',
 const replies: Replies = {
   ...signedIn,
   'GET /auth/authorization': { status: 200, body: { ...authorization, role: 'administrator', permissions: everything } },
-  'GET /workspaces/space/allocation-rules': { status: 200, body: { taskTypes: [{ id: 'type-task', name: 'Tarefa' }], rules: [] } },
   'GET /workspaces/space/audit/records': { status: 200, body: [] },
   'GET /authorization/profiles': { status: 200, body: [{ profileCode: 'server', displayName: 'Servidor', baseRole: 'server', custom: false, permissions: ['work.read'] }] },
   'GET /authorization/members': { status: 200, body: [{ subject: 'server-synthetic', displayName: 'Servidora Sintética', role: 'server', profileCode: 'server', profileName: 'Servidor', status: 'active', updatedAt: '2026-12-01T12:00:00.000Z' }] },
@@ -15,7 +14,6 @@ const replies: Replies = {
 
 const screens = [
   { path: '/tasks', ready: (page: Page) => page.getByRole('button', { name: 'Ações de Certidão avulsa' }) },
-  { path: '/rules', ready: (page: Page) => page.getByRole('form', { name: 'Nova regra' }) },
   { path: '/settings/permissions', ready: (page: Page) => page.getByRole('button', { name: 'Novo perfil' }) },
   { path: '/audit', ready: (page: Page) => page.getByRole('searchbox') },
 ];
