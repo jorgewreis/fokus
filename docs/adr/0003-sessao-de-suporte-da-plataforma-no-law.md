@@ -1,6 +1,6 @@
 # ADR-0003: Sessão de suporte do administrador da plataforma no Fokus Law
 
-- Status: Proposto (aguarda aprovação do Jorge; nenhum código de segurança antes disso)
+- Status: Aceito (aprovado pelo Jorge em 2026-12-09)
 - Responsável pela decisão: Jorge, desenvolvedor
 - Data: 2026-12-09
 - Escopo: acesso do administrador da plataforma Fokus Cloud a qualquer unidade do Fokus Law, para suporte
