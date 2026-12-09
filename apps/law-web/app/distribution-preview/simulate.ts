@@ -82,11 +82,11 @@ export function simulateSuggestion(
   const tied = ranked.filter((person) => person.score === first.score && person.pending === first.pending && person.days === first.days);
   const index = tied.length === 1 ? 0 : chooseIndex(tied.length);
   const winner = tied[index] ?? first;
-  const taskLabel = taskScore.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  const taskLabel = taskScore.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 2 });
   return {
     kind: 'suggestion',
     name: winner.name,
     title: `Sugestão: ${winner.name}`,
-    message: `${below.length ? 'Amostra abaixo do limite.' : 'Todas as pessoas selecionadas estão no limite ou acima.'} Produção: ${winner.score} pontos; pendências: ${winner.pending}. Tarefa de exemplo: ${taskLabel} pontos pela fórmula (ct + pt + pp + p) / 10.`,
+    message: `${below.length ? 'Amostra abaixo do limite.' : 'Todas as pessoas selecionadas estão no limite ou acima.'} Produção: ${winner.score} pontos; pendências: ${winner.pending}. Tarefa de exemplo: ${taskLabel} pontos pela fórmula (ct + pt + pp + p) / (total possível / 5).`,
   };
 }

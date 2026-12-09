@@ -6,8 +6,11 @@ import { useMemo, useState } from 'react';
 import { useLawSession } from '../session-context';
 import {
   WEIGHT_TENTHS,
+  formatProductionScore,
   parseTaskPoints,
   productionScore,
+  productionScoreDenominator,
+  productionScorePossible,
   readPreviewTaskPoints,
   weightLabel,
   type WeightTenths,
@@ -197,11 +200,12 @@ function DistributionPreview() {
               gravado na criação, quando houver.
             </p>
             <p className="distribution-preview__help">
-              Soma = (ct + pt + pp + p) / 10, com ct e pt na escala existente em décimos
-              (0,2 a 1,0), pp = 10 × prioridades processuais e p = pontuação informada.
-              {taskScore === null
+              Soma = (ct + pt + pp + p) / (total possível / 5), com ct e pt na escala existente em décimos
+              (0,2 a 1,0), pp = 10 × prioridades processuais e p = pontuação informada. O total possível
+              usa o máximo de ct, pt e p mais o pp deste processo, para o teto da tarefa ser 5.
+              {taskScore === null || points === null || !Number.isInteger(processCount) || processCount < 0
                 ? ' Informe valores válidos para ver a pontuação desta tarefa.'
-                : ` Esta tarefa: ${taskScore.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} pontos.`}
+                : ` Total possível ${productionScorePossible(processCount)}; denominador ${formatProductionScore(productionScoreDenominator(processCount))}. Esta tarefa: ${formatProductionScore(taskScore)} pontos.`}
             </p>
           </section>
 
@@ -256,7 +260,7 @@ function DistributionPreview() {
             </li>
             <li>
               <strong>Comparar produção</strong>
-              <span>Priorizar a menor produção ponderada do mês, com cada tarefa somando (ct + pt + pp + p) / 10.</span>
+              <span>Priorizar a menor produção ponderada do mês, com cada tarefa somando (ct + pt + pp + p) / (total possível / 5), teto 5.</span>
             </li>
             <li>
               <strong>Desempatar</strong>

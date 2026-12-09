@@ -3,10 +3,32 @@ export const WEIGHT_TENTHS = [2, 4, 6, 8, 10] as const;
 
 export type WeightTenths = (typeof WEIGHT_TENTHS)[number];
 
+export const MAX_WEIGHT_TENTHS = 10;
+export const MAX_TASK_POINTS = 5;
+export const PROCESS_PRIORITY_TENTHS = 10;
+
 const STORAGE_KEY = 'fokus.law.syntheticTaskPoints';
 
+/** pp = 10 × prioridades processuais do processo desta tarefa. */
+export function processPriorityTenths(processPriorityCount: number): number {
+  return processPriorityCount * PROCESS_PRIORITY_TENTHS;
+}
+
 /**
- * Soma = (ct + pt + pp + p) / 10
+ * Total possível dos termos ct + pt + pp + p para esta tarefa.
+ * ct/pt no máximo da escala existente; pp fixo pelo processo; p no máximo 5.
+ */
+export function productionScorePossible(processPriorityCount: number): number {
+  return MAX_WEIGHT_TENTHS + MAX_WEIGHT_TENTHS + processPriorityTenths(processPriorityCount) + MAX_TASK_POINTS;
+}
+
+/** Denominador = total possível / 5, para o resultado máximo da tarefa ser 5. */
+export function productionScoreDenominator(processPriorityCount: number): number {
+  return productionScorePossible(processPriorityCount) / 5;
+}
+
+/**
+ * Soma = (ct + pt + pp + p) / (total possível / 5)
  * ct e pt: décimos da escala já usada; pp: 10 por prioridade processual; p: número informado na criação.
  */
 export function productionScore(
@@ -15,8 +37,13 @@ export function productionScore(
   processPriorityCount: number,
   taskPoints: number,
 ): number {
-  const pp = processPriorityCount * 10;
-  return (complexityTenths + taskPriorityTenths + pp + taskPoints) / 10;
+  const pp = processPriorityTenths(processPriorityCount);
+  const numerator = complexityTenths + taskPriorityTenths + pp + taskPoints;
+  return numerator / productionScoreDenominator(processPriorityCount);
+}
+
+export function formatProductionScore(value: number): string {
+  return value.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 2 });
 }
 
 export function parseTaskPoints(raw: string): number | null {

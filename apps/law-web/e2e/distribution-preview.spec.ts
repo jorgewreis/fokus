@@ -18,14 +18,14 @@ test('distinguishes a suggestion from a confirmed allocation and allows cancelli
   await page.goto('/distribution-preview');
 
   await expect(page.getByRole('heading', { name: 'Distribuição de tarefas' })).toBeVisible();
-  await expect(page.getByText(/Esta tarefa: 3,4 pontos/)).toBeVisible();
+  await expect(page.getByText(/Esta tarefa: 3,78 pontos/)).toBeVisible();
   await page.getByLabel('Pontuação da tarefa').fill('5');
-  await expect(page.getByText(/Esta tarefa: 3,7 pontos/)).toBeVisible();
+  await expect(page.getByText(/Esta tarefa: 4,11 pontos/)).toBeVisible();
   await page.getByRole('button', { name: 'Simular distribuição' }).click();
 
   const outcome = page.locator('.distribution-preview__outcome');
   await expect(outcome.getByRole('strong')).toContainText('Sugestão:');
-  await expect(outcome).toContainText('3,7 pontos pela fórmula (ct + pt + pp + p) / 10');
+  await expect(outcome).toContainText('4,11 pontos pela fórmula (ct + pt + pp + p) / (total possível / 5)');
   await expect(page.getByRole('group', { name: 'Ações da sugestão' })).toBeVisible();
 
   await page.getByRole('button', { name: 'Confirmar nesta prévia' }).click();
@@ -96,5 +96,5 @@ test('uses the task score defined in synthetic creation inside the preview formu
 
   await page.goto('/distribution-preview');
   await expect(page.getByLabel('Pontuação da tarefa')).toHaveValue('4');
-  await expect(page.getByText(/Esta tarefa: 3,6 pontos/)).toBeVisible();
+  await expect(page.getByText(/Esta tarefa: 4,0 pontos/)).toBeVisible();
 });

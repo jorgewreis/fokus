@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { productionScore } from '../tasks/task-production-score';
+import { formatProductionScore, productionScore } from '../tasks/task-production-score';
 import {
   SAMPLE_PEOPLE,
   cancelledOutcome,
@@ -18,7 +18,7 @@ describe('simulateSuggestion', () => {
       name: 'Bruno (exemplo)',
       title: 'Sugestão: Bruno (exemplo)',
     });
-    expect(outcome.message).toContain('3,4 pontos pela fórmula (ct + pt + pp + p) / 10');
+    expect(outcome.message).toContain(`${formatProductionScore(taskScore)} pontos pela fórmula (ct + pt + pp + p) / (total possível / 5)`);
   });
 
   it('reports empty when nobody is selected', () => {
