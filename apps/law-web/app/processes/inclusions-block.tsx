@@ -43,10 +43,7 @@ export function InclusionsBlock({ processId, canManage }: { processId: string; c
   }, [path]);
 
   useEffect(() => {
-    if (!canManage) {
-      setView({ status: 'ready', inclusions: [], members: [] });
-      return;
-    }
+    if (!canManage) return;
     let live = true;
     Promise.all([
       lawGet<ProcessInclusion[]>(path),
