@@ -2,7 +2,7 @@
 
 import Button from '@atlaskit/button/default/button';
 import { PageShell } from '@fokus/ui';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useLawSession } from '../session-context';
 import {
   WEIGHT_TENTHS,
@@ -31,6 +31,15 @@ function daysLabel(days: number): string {
   return Number.isFinite(days) ? `Último sorteio: há ${days} dias` : 'Não recebeu por sorteio desde a implantação';
 }
 
+function eligibilityLabel(person: PreviewPerson): string {
+  if (person.eligible) return 'Elegível neste exemplo';
+  return person.ineligibilityReason ?? 'Inelegível neste exemplo';
+}
+
+function needsReviewActions(outcome: PreviewOutcome): boolean {
+  return outcome.kind === 'empty' || outcome.kind === 'unavailable' || outcome.kind === 'conflict';
+}
+
 export function DistributionPreviewWorkspace() {
   const { authorization } = useLawSession();
   const allowed = Boolean(authorization?.moduleEnabled && (
@@ -55,6 +64,7 @@ export function DistributionPreviewWorkspace() {
 }
 
 function DistributionPreview() {
+  const peopleHeadingRef = useRef<HTMLHeadingElement>(null);
   const [limit, setLimit] = useState('8');
   const [complexity, setComplexity] = useState<WeightTenths>(6);
   const [taskPriority, setTaskPriority] = useState<WeightTenths>(6);
@@ -94,6 +104,10 @@ function DistributionPreview() {
         kind: 'invalid_limit',
         title: 'Informe a pontuação da tarefa',
         message: 'Use a pontuação definida na criação (inteiro de 1 a 5) e um número de prioridades processuais válido.',
+        tone: 'blocked',
+        reason: 'Sem pontuação válida a prévia não propõe responsável.',
+        reviewAlternative: 'Informe a pontuação da tarefa e as prioridades processuais, depois simule novamente.',
+        noAssignment: 'Nenhuma tarefa foi atribuída. A aprovação humana continua obrigatória nesta prévia.',
       });
       return;
     }
@@ -107,11 +121,17 @@ function DistributionPreview() {
     setActionsOpen(false);
   }
 
+  function focusPeople() {
+    peopleHeadingRef.current?.focus();
+    peopleHeadingRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
+
   return (
     <div className="distribution-preview__layout">
       <p className="distribution-preview__notice" role="note">
         <strong>Prévia de funcionamento.</strong> Valores, pessoas e resultados são fictícios.
-        Alterações nesta tela não são salvas nem distribuem tarefas.
+        Alterações nesta tela não são salvas nem distribuem tarefas. Expedições são controle gerencial,
+        sem emissão ou armazenamento de documento judicial.
       </p>
 
       <div className="distribution-preview__grid">
@@ -210,11 +230,14 @@ function DistributionPreview() {
           </section>
 
           <section className="distribution-preview__card" aria-labelledby="distribution-people">
-            <h2 id="distribution-people">Pessoas habilitadas</h2>
-            <p>Exemplo de participantes. A elegibilidade real será verificada pelo servidor.</p>
+            <h2 id="distribution-people" ref={peopleHeadingRef} tabIndex={-1}>Pessoas habilitadas</h2>
+            <p>
+              Exemplo de participantes. Elegíveis neste exemplo: ativas na unidade, habilitadas pela chefia
+              e com acesso ao processo. A elegibilidade real será verificada pelo servidor.
+            </p>
             <ul className="distribution-preview__people">
               {SAMPLE_PEOPLE.map((person) => (
-                <li key={person.id}>
+                <li key={person.id} className={person.eligible ? undefined : 'is-ineligible'}>
                   <label>
                     <input
                       type="checkbox"
@@ -224,6 +247,9 @@ function DistributionPreview() {
                     <span>
                       <strong>{person.name}</strong>
                       <small>Produção: {person.score} pontos · {person.pending} pendências</small>
+                      <small className={person.eligible ? 'distribution-preview__eligible' : 'distribution-preview__blocked'}>
+                        {eligibilityLabel(person)}
+                      </small>
                     </span>
                   </label>
                   <span className="distribution-preview__meta">{daysLabel(person.days)}</span>
@@ -236,15 +262,41 @@ function DistributionPreview() {
             <h2 id="distribution-simulation">Prévia da distribuição</h2>
             <p>Altere os participantes ou o limite para observar os critérios com esta amostra.</p>
             <Button appearance="primary" onClick={runSimulation}>Simular distribuição</Button>
-            <div className="distribution-preview__outcome" aria-live="polite" aria-atomic="true">
+            <div
+              className={`distribution-preview__outcome is-${outcome.tone}`}
+              aria-live="polite"
+              aria-atomic="true"
+              data-kind={outcome.kind}
+            >
               <strong>{outcome.title}</strong>
               <p>{outcome.message}</p>
+              {outcome.reason ? (
+                <p className="distribution-preview__reason">
+                  <span className="distribution-preview__label">Motivo</span>
+                  {outcome.reason}
+                </p>
+              ) : null}
+              {outcome.reviewAlternative ? (
+                <p className="distribution-preview__review">
+                  <span className="distribution-preview__label">Revisão</span>
+                  {outcome.reviewAlternative}
+                </p>
+              ) : null}
+              {outcome.noAssignment ? (
+                <p className="distribution-preview__guard">{outcome.noAssignment}</p>
+              ) : null}
             </div>
             {actionsOpen ? (
               <div className="distribution-preview__actions" role="group" aria-label="Ações da sugestão">
                 <Button appearance="primary" onClick={() => finish(confirmedOutcome())}>Confirmar nesta prévia</Button>
                 <Button onClick={() => finish(cancelledOutcome())}>Cancelar prévia</Button>
                 <Button onClick={() => finish(conflictOutcome())}>Simular conflito</Button>
+              </div>
+            ) : null}
+            {needsReviewActions(outcome) ? (
+              <div className="distribution-preview__actions" role="group" aria-label="Alternativas de revisão">
+                <Button appearance="primary" onClick={runSimulation}>Simular novamente</Button>
+                <Button onClick={focusPeople}>Revisar habilitados</Button>
               </div>
             ) : null}
           </section>
@@ -255,6 +307,10 @@ function DistributionPreview() {
           <p className="distribution-preview__help">Ordem dos critérios aprovados</p>
           <ol className="distribution-preview__steps">
             <li>
+              <strong>Verificar elegibilidade</strong>
+              <span>Só entram pessoas ativas, habilitadas pela chefia e com acesso ao processo. Sem elegíveis, a prévia explica o motivo e não atribui.</span>
+            </li>
+            <li>
               <strong>Verificar pendências</strong>
               <span>Considerar habilitados abaixo do limite; se todos estiverem no limite ou acima, considerar todos.</span>
             </li>
@@ -263,8 +319,8 @@ function DistributionPreview() {
               <span>Priorizar a menor produção ponderada do mês, com cada tarefa somando (ct + pt + pp + p) / (total possível / 5), teto 5.</span>
             </li>
             <li>
-              <strong>Desempatar</strong>
-              <span>Menos pendências; depois, maior intervalo desde o último recebimento por sorteio. Quem não recebeu por sorteio desde a implantação tem prioridade nesse critério. Se persistir, sorteio.</span>
+              <strong>Desempatar e confirmar</strong>
+              <span>Menos pendências; depois, maior intervalo desde o último recebimento por sorteio. A sugestão só vira atribuição após confirmação humana; conflito ou indisponibilidade nunca atribuem em silêncio.</span>
             </li>
           </ol>
         </aside>
