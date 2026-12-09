@@ -28,7 +28,36 @@ export type CourtOptions = { timeoutMs: number; maxAttempts: number; retryBaseMs
 const defaults: CourtOptions = { timeoutMs: 15_000, maxAttempts: 5, retryBaseMs: 60_000, staleClaimMs: 10 * 60_000 };
 const MAX_ENTRIES = 200;
 
-export const courtNotice = (status: LawCourtConsultation['status'], consulted: boolean, empty: boolean): string => {
+export type CourtFailureReason = NonNullable<LawCourtConsultation['failure']>['reason'];
+
+/** Classifies why a source did not answer, from the error the source or the timer raised. Never claims the process is missing. */
+export function classifyCourtFailure(error: unknown): CourtFailureReason {
+  const message = error instanceof Error ? error.message : '';
+  if (message === 'timeout') return 'timeout';
+  if (/answered 429\b/.test(message)) return 'rate_limited';
+  if (/answered [45]\d\d\b/.test(message)) return 'upstream_error';
+  if (/sem (hits|items)/.test(message) || error instanceof SyntaxError) return 'invalid_response';
+  return 'network';
+}
+
+const failureText: Record<CourtFailureReason, string> = {
+  rate_limited: 'A fonte limitou o uso (HTTP 429).',
+  timeout: 'A fonte demorou demais para responder.',
+  upstream_error: 'A fonte está indisponível no momento.',
+  invalid_response: 'A fonte respondeu em formato inesperado.',
+  network: 'Não foi possível alcançar a fonte.',
+};
+const hourBahia = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Bahia', hour: '2-digit', minute: '2-digit' });
+
+export const courtNotice = (status: LawCourtConsultation['status'], consulted: boolean, empty: boolean,
+  failure: LawCourtConsultation['failure'] = null): string => {
+  if (failure && status !== 'done') {
+    const retry = status === 'failed' || !failure.nextAttemptAt
+      ? 'As tentativas automáticas se esgotaram; peça uma nova consulta.'
+      : `Nova tentativa automática às ${hourBahia.format(new Date(failure.nextAttemptAt))}.`;
+    return `${failureText[failure.reason]} ${retry} Falha da fonte não significa que o processo não exista.`
+      + (consulted ? ' Os dados exibidos são da última consulta que funcionou.' : '');
+  }
   if (status === 'failed') return 'A consulta não respondeu. Os dados exibidos podem estar incompletos ou desatualizados.';
   if (!consulted) return 'Consulta aguardando resposta.';
   return empty
@@ -85,16 +114,21 @@ export class CourtConsultationService {
     const process = await this.readable(session, role, cnj);
     const [rows] = await this.pool.execute<Array<RowDataPacket & {
       source: LawCourtSourceCode; status: LawCourtConsultation['status']; consultedAt: Date | null; news: number;
-      entries: LawCourtEntry[] | null;
-    }>>(`SELECT source, status, consulted_at AS consultedAt, has_news AS news, result_entries AS entries
+      entries: LawCourtEntry[] | null; lastError: CourtFailureReason | null; nextAttemptAt: Date | null;
+    }>>(`SELECT source, status, consulted_at AS consultedAt, has_news AS news, result_entries AS entries,
+        last_error AS lastError, next_attempt_at AS nextAttemptAt
       FROM law_court_consultations WHERE organization_id = ? AND unit_id = ? AND process_id = ? ORDER BY source`,
     [session.tenant.organizationId, session.tenant.unitId, process.id]);
     return {
       available: this.sources.length > 0 && process.confidentialityLevel === 0,
-      consultations: rows.map((row) => ({
-        source: row.source, status: row.status, consultedAt: row.consultedAt?.toISOString() ?? null, news: Boolean(row.news),
-        entries: row.entries ?? [], notice: courtNotice(row.status, Boolean(row.consultedAt), !row.entries?.length),
-      })),
+      consultations: rows.map((row) => {
+        const failure = row.lastError && row.status !== 'done'
+          ? { reason: row.lastError, nextAttemptAt: row.status === 'failed' ? null : row.nextAttemptAt?.toISOString() ?? null } : null;
+        return {
+          source: row.source, status: row.status, consultedAt: row.consultedAt?.toISOString() ?? null, news: Boolean(row.news),
+          entries: row.entries ?? [], failure, notice: courtNotice(row.status, Boolean(row.consultedAt), !row.entries?.length, failure),
+        };
+      }),
     };
   }
 
@@ -175,14 +209,15 @@ export class CourtConsultationService {
       const hash = fingerprint(entries);
       const news = consultationHasNews(row.resultHash, hash, entries.length);
       await this.pool.execute(`UPDATE law_court_consultations SET status = 'done', claim_token = NULL, attempts = 0,
-        consulted_at = ?, result_entries = ?, result_hash = ?, has_news = has_news OR ? ${where}`,
+        consulted_at = ?, result_entries = ?, result_hash = ?, has_news = has_news OR ?, last_error = NULL ${where}`,
       [clock(), JSON.stringify(entries), hash, news ? 1 : 0, ...key]);
-    } catch {
-      // The earlier result stays: a failure says nothing about the process.
+    } catch (error) {
+      // The earlier result stays: a failure says nothing about the process. Only its cause is recorded.
       const attempts = row.attempts + 1;
       const next = new Date(clock().getTime() + this.options.retryBaseMs * 2 ** (attempts - 1));
       await this.pool.execute(`UPDATE law_court_consultations SET status = ?, claim_token = NULL, attempts = ?,
-        next_attempt_at = ? ${where}`, [attempts >= this.options.maxAttempts ? 'failed' : 'pending', attempts, next, ...key]);
+        next_attempt_at = ?, last_error = ? ${where}`,
+      [attempts >= this.options.maxAttempts ? 'failed' : 'pending', attempts, next, classifyCourtFailure(error), ...key]);
     }
   }
 }
