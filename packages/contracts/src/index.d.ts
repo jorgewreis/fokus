@@ -72,8 +72,10 @@ export interface LawTaskModel {
   versions: readonly LawTaskModelVersion[];
 }
 
-export interface LawExpeditionTemplateTaskInput { title: string; dueInDays: number }
-export interface LawExpeditionTemplateRegistration { name: string; tasks: readonly LawExpeditionTemplateTaskInput[] }
+export type LawExpeditionTaskEntry = 'always' | 'optional' | 'conditional';
+/** `entry` omitted means 'always'. `question` is the 1-based position of the yes/no question a conditional task depends on. */
+export interface LawExpeditionTemplateTaskInput { title: string; dueInDays: number; entry?: LawExpeditionTaskEntry; question?: number }
+export interface LawExpeditionTemplateRegistration { name: string; tasks: readonly LawExpeditionTemplateTaskInput[]; questions?: readonly string[] }
 export interface LawExpeditionTemplate {
   id: string;
   name: string;
@@ -83,6 +85,7 @@ export interface LawExpeditionTemplate {
     number: number;
     publishedAt: string;
     tasks: readonly (LawExpeditionTemplateTaskInput & { position: number })[];
+    questions?: readonly string[];
   }[];
 }
 export interface LawStandaloneTaskRegistration {
@@ -791,6 +794,10 @@ export interface LawExpeditionFromTemplate {
   templateId: string;
   /** The version shown to whoever creates; refused when a newer one was published meanwhile. */
   templateVersion?: number;
+  /** Positions (1-based, in the template) of the optional tasks the creator chose to include. */
+  includedPositions?: readonly number[];
+  /** Answers to the template questions, in order: true includes the conditional tasks that depend on the question. */
+  answers?: readonly boolean[];
   /** Service only: the HTTP route refuses it, because days belong to the task model and are never adjusted at creation. */
   dueInDays?: readonly number[];
   /** Service only: the HTTP route refuses it; the responsible is chosen by the task model rules, and the lead swaps it later on the task. */

@@ -10,7 +10,7 @@ import { Count, stagger } from '../analytics/charts';
 import { TaskModelsPanel } from './task-models-panel';
 import { FloatingMenu } from '../floating-menu';
 import {
-  compareVersions, draftFromVersion, summarizeChanges, validateDraft, type DraftTask, type TaskChange,
+  ENTRY_NAMES, MAX_QUESTIONS, compareVersions, draftFromVersion, summarizeChanges, tasksPayload, validateDraft, type DraftTask, type TaskChange, type TaskEntry,
 } from './template-versions';
 import { StreamIcon } from '../stream-icon';
 
@@ -210,6 +210,7 @@ function TemplateEditor({ spaceId, base, onCancel, onSaved }: {
   const current = base?.versions.find((version) => version.number === base.currentVersion);
   const [name, setName] = useState(base?.name ?? '');
   const [tasks, setTasks] = useState<DraftTask[]>(() => (current ? draftFromVersion(current.tasks) : [{ title: '', dueInDays: 7 }]));
+  const [questions, setQuestions] = useState<string[]>(() => [...(current?.questions ?? [])]);
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [models, setModels] = useState<LawTaskModel[] | null>(null);
@@ -241,12 +242,21 @@ function TemplateEditor({ spaceId, base, onCancel, onSaved }: {
     });
   };
   const remove = (index: number) => setTasks((list) => list.filter((_, position) => position !== index));
+  const removeQuestion = (index: number) => {
+    setQuestions((list) => list.filter((_, position) => position !== index));
+    // Tarefas que dependiam da pergunta removida voltam a pedir uma pergunta; as seguintes recuam um lugar.
+    setTasks((list) => list.map((task) => {
+      if (task.entry !== 'conditional' || task.question === undefined) return task;
+      if (task.question === index) { const { question: _removed, ...rest } = task; return rest; }
+      return task.question > index ? { ...task, question: task.question - 1 } : task;
+    }));
+  };
 
   async function save(event: FormEvent) {
     event.preventDefault();
-    const invalid = validateDraft(base ? base.name : name, tasks);
+    const invalid = validateDraft(base ? base.name : name, tasks, questions);
     if (invalid) { setProblem(invalid); return; }
-    const payload = { tasks: tasks.map((task) => ({ title: task.title.trim(), dueInDays: task.dueInDays })) };
+    const payload = { tasks: tasksPayload(tasks), ...(questions.length ? { questions: questions.map((text) => text.trim()) } : {}) };
     setSaving(true);
     setProblem(null);
     try {
@@ -293,9 +303,42 @@ function TemplateEditor({ spaceId, base, onCancel, onSaved }: {
               <button type="button" className="task-chip" aria-label={`Descer tarefa ${index + 1}`} disabled={index === tasks.length - 1} onClick={() => move(index, 1)}><StreamIcon name="Reorder-Down--Streamline-Ultimate.png" /></button>
               <button type="button" className="task-chip" aria-label={`Remover tarefa ${index + 1}`} disabled={tasks.length === 1} onClick={() => remove(index)}>Remover</button>
             </span>
+            <div className="templates-task__entry">
+              <span>Entra:</span>
+              <select aria-label={`Entrada da tarefa ${index + 1}`} value={task.entry ?? 'always'}
+                onChange={(event) => {
+                  const entry = event.target.value as TaskEntry;
+                  update(index, entry === 'conditional' ? { entry, question: questions.length ? 0 : undefined } : { entry, question: undefined });
+                }}>
+                {(Object.keys(ENTRY_NAMES) as TaskEntry[]).map((entry) => <option key={entry} value={entry}>{ENTRY_NAMES[entry]}</option>)}
+              </select>
+              {task.entry === 'conditional' && (
+                <>
+                  <span>se a resposta for sim para</span>
+                  <select aria-label={`Pergunta da tarefa ${index + 1}`} value={task.question ?? ''}
+                    onChange={(event) => update(index, { question: event.target.value === '' ? undefined : Number(event.target.value) })}>
+                    <option value="">Escolha a pergunta</option>
+                    {questions.map((text, position) => <option key={position} value={position}>{text.trim() || `Pergunta ${position + 1}`}</option>)}
+                  </select>
+                </>
+              )}
+            </div>
           </li>
         ))}
       </ol>
+      <section className="templates-questions" aria-label="Perguntas do modelo">
+        <h3>Perguntas do modelo</h3>
+        <p className="templates-note">Quem cria a expedição responde sim ou não; as tarefas condicionais só entram se a resposta for sim.</p>
+        {questions.map((text, index) => (
+          <div key={index} className="templates-question">
+            <span className="templates-position" aria-hidden="true">{index + 1}</span>
+            <input aria-label={`Pergunta ${index + 1}`} maxLength={200} value={text}
+              onChange={(event) => setQuestions((list) => list.map((item, position) => (position === index ? event.target.value : item)))} />
+            <button type="button" className="task-chip" aria-label={`Remover pergunta ${index + 1}`} onClick={() => removeQuestion(index)}>Remover</button>
+          </div>
+        ))}
+        <Button appearance="subtle" onClick={() => setQuestions((list) => [...list, ''])} isDisabled={questions.length >= MAX_QUESTIONS}>Adicionar pergunta</Button>
+      </section>
       {models && models.length === 0 && (
         <p className="templates-note">Nenhuma tarefa cadastrada. Cadastre as tarefas na aba Modelos de tarefa antes de montar o modelo de expedição.</p>
       )}

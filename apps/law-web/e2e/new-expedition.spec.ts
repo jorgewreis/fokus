@@ -190,3 +190,43 @@ test('shows an error summary, focuses the first invalid field, keeps values and 
   await panel.getByRole('button', { name: 'Cancelar' }).click();
   await expect(panel).toHaveCount(0);
 });
+
+test('asks the template questions and includes optional and conditional tasks only as chosen', async ({ page }) => {
+  const conditional = {
+    number: 1, publishedAt: '2026-12-01T12:00:00.000Z', questions: ['O réu está preso?'], tasks: [
+      { position: 1, title: 'Minutar', dueInDays: 2, entry: 'always' }, { position: 2, title: 'Requisitar escolta', dueInDays: 3, entry: 'conditional', question: 1 },
+      { position: 3, title: 'Juntar certidão', dueInDays: 2, entry: 'optional' },
+    ],
+  };
+  const calls = await mockApi(page, {
+    ...signedIn,
+    'GET /auth/authorization': { status: 200, body: { ...authorization, permissions: ['work.read', 'work.create', 'process.read'] } },
+    [`GET /processes/${cnj}`]: { status: 200, body: { className: null, subjects: [], defendantName: 'Réu Sintético', legalPriorities: [] } },
+    'GET /workspaces/space/expedition-templates': { status: 200, body: [{ id: 'template', name: 'Modelo sintético', status: 'active', currentVersion: 1, versions: [conditional] }] },
+    'POST /workspaces/space/expeditions/from-template': { status: 201, body: { id: 'expedition' } },
+  });
+  await page.goto('/tasks');
+  await page.getByRole('button', { name: 'Nova', exact: true }).click();
+  await page.getByRole('button', { name: 'Nova expedição' }).click();
+  const panel = page.getByRole('dialog', { name: 'Nova expedição' });
+  await panel.getByLabel('Número do processo (CNJ)').fill(cnj);
+  await panel.getByRole('combobox', { name: /^Origem/ }).selectOption('Despacho');
+  await panel.getByLabel('Determinação').selectOption('Citar');
+  await completeDocumentStep(panel);
+  await panel.getByLabel('Modelo').selectOption('template');
+
+  await expect(panel.getByText('1 tarefa será criada.')).toBeVisible();
+  await panel.getByRole('button', { name: 'Revisar e criar' }).click();
+  await expect(panel).toContainText('Responda às perguntas do modelo.');
+
+  await panel.getByRole('radiogroup', { name: 'O réu está preso?' }).getByLabel('Sim').check();
+  await panel.getByRole('checkbox', { name: 'Incluir Juntar certidão' }).check();
+  await expect(panel.getByText('3 tarefas serão criadas.')).toBeVisible();
+  await panel.getByRole('button', { name: 'Revisar e criar' }).click();
+  await expect(panel.getByRole('list', { name: 'Prévia das tarefas' })).toContainText('Requisitar escolta');
+  await panel.getByRole('button', { name: 'Confirmar criação' }).click();
+  await expect(panel).toHaveCount(0);
+  expect(calls.find((call) => call.key === 'POST /workspaces/space/expeditions/from-template')?.body).toMatchObject({
+    templateId: 'template', includedPositions: [3], answers: [true],
+  });
+});

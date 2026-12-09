@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compareVersions, summarizeChanges, validateDraft } from './template-versions';
+import { compareVersions, draftFromVersion, summarizeChanges, tasksPayload, validateDraft } from './template-versions';
 
 describe('compareVersions', () => {
   it('reports added, removed and changed deadlines against the previous version', () => {
@@ -47,5 +47,31 @@ describe('validateDraft', () => {
     expect(validateDraft('Modelo', [{ title: 'A', dueInDays: 0 }])).toMatch(/1 a 3650/);
     expect(validateDraft('Modelo', [{ title: 'A', dueInDays: 3651 }])).toMatch(/1 a 3650/);
     expect(validateDraft('Modelo', [{ title: 'A', dueInDays: 2.5 }])).toMatch(/1 a 3650/);
+  });
+});
+
+describe('conditional tasks and questions', () => {
+  const tasks = [
+    { title: 'Minutar', dueInDays: 2 },
+    { title: 'Escolta', dueInDays: 3, entry: 'conditional' as const, question: 0 },
+    { title: 'Certidão', dueInDays: 2, entry: 'optional' as const },
+  ];
+  it('accepts a model with a question for the conditional task', () => {
+    expect(validateDraft('Modelo', tasks, ['O réu está preso?'])).toBeNull();
+  });
+  it('refuses a conditional task without a question, blank or repeated questions, and a model with no task that always enters', () => {
+    expect(validateDraft('Modelo', tasks, [])).toMatch(/tarefa condicional 2/);
+    expect(validateDraft('Modelo', tasks, [' '])).toMatch(/pergunta 1/);
+    expect(validateDraft('Modelo', tasks, ['Preso?', 'preso?'])).toMatch(/duas perguntas/);
+    expect(validateDraft('Modelo', [{ title: 'Certidão', dueInDays: 2, entry: 'optional' }], [])).toMatch(/entrar sempre/);
+  });
+  it('counts questions from 1 in the API and from 0 in the draft', () => {
+    const draft = draftFromVersion([{ title: 'Escolta', dueInDays: 3, entry: 'conditional', question: 1 }]);
+    expect(draft[0]).toMatchObject({ entry: 'conditional', question: 0 });
+    expect(tasksPayload(tasks)).toEqual([
+      { title: 'Minutar', dueInDays: 2 },
+      { title: 'Escolta', dueInDays: 3, entry: 'conditional', question: 1 },
+      { title: 'Certidão', dueInDays: 2, entry: 'optional' },
+    ]);
   });
 });

@@ -107,3 +107,9 @@
 .task-models__stage { display: grid; grid-template-columns: 24px minmax(0, 1fr) 120px 190px auto; gap: 10px; align-items: center; padding: 8px 10px; border: 1px solid var(--task-line); border-radius: 6px; background: #fff; }
 .task-models__stage--final { grid-template-columns: 24px minmax(0, 1fr); background: #F6F4F9; color: var(--law-ink-soft); font-size: 13px; }
 .task-models__stage--final .task-models__n { background: #8A82A0; }
+
+.templates-task__entry { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 0 6px 28px; font-size: 12px; color: var(--law-ink-soft); }
+.templates-questions { display: grid; gap: 6px; border-top: 1px solid var(--task-line); padding-top: 12px; }
+.templates-questions h3 { margin: 0; font-size: 14px; }
+.templates-question { display: flex; align-items: center; gap: 8px; }
+.templates-question input { flex: 1 1 auto; min-width: 0; }

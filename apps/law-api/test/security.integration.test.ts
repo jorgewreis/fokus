@@ -907,6 +907,36 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     expect((await expeditions.getTemplate(lead, spaceId, template.id))!.versions[0]!.tasks[0]!.dueInDays).toBe(2);
   });
 
+  it('creates only the tasks that always enter, the optional ones the creator chose and the conditional ones answered yes', async () => {
+    const spaceId = 'template-conditional-synthetic';
+    await pool.execute(`INSERT INTO law_work_spaces (organization_id, unit_id, space_id, code, name, status)
+      VALUES (?, ?, ?, ?, ?, 'active')`, ['synthetic-org', 'synthetic-unit', spaceId, 'template-cond', 'Template Conditional']);
+    const lead = sessionFor('lead-synthetic');
+    const expeditions = new ExpeditionService(pool);
+    await expeditions.initializeCatalog(lead, spaceId);
+    const processCnj = syntheticCnj('9800001');
+    await new ProcessService(pool).createOrReuse(lead, 'lead', { cnj: processCnj, defendantName: 'Réu sintético condicional', confidentialityLevel: 0 });
+    await expect(expeditions.createTemplate(lead, spaceId, { name: 'Sem pergunta', tasks: [
+      { title: 'Minutar', dueInDays: 2 }, { title: 'Escolta', dueInDays: 3, entry: 'conditional', question: 1 }] })).rejects.toBeInstanceOf(TypeError);
+    const template = await expeditions.createTemplate(lead, spaceId, { name: 'Modelo condicional', questions: ['O réu está preso?'], tasks: [
+      { title: 'Minutar', dueInDays: 2 }, { title: 'Escolta', dueInDays: 3, entry: 'conditional', question: 1 },
+      { title: 'Certidão', dueInDays: 2, entry: 'optional' }, { title: 'Expedir', dueInDays: 5 }] });
+    expect(template.versions[0]!.questions).toEqual(['O réu está preso?']);
+    expect(template.versions[0]!.tasks.map((task) => [task.entry, task.question ?? null])).toEqual([['always', null], ['conditional', 1], ['optional', null], ['always', null]]);
+    const input = { processCnj, origin: 'Audiência', priority: 'medium' as const, determinationTitle: 'Determinação condicional', templateId: template.id };
+
+    await expect(expeditions.createFromTemplate(lead, 'lead', spaceId, input)).rejects.toBeInstanceOf(TypeError);
+    await expect(expeditions.createFromTemplate(lead, 'lead', spaceId, { ...input, answers: [false], includedPositions: [1] })).rejects.toBeInstanceOf(TypeError);
+    const without = await expeditions.createFromTemplate(lead, 'lead', spaceId, { ...input, answers: [false] });
+    expect(without.tasks.map((task) => task.title).sort()).toEqual(['Expedir', 'Minutar']);
+    const full = await expeditions.createFromTemplate(lead, 'lead', spaceId, { ...input, determinationTitle: 'Determinação completa', answers: [true], includedPositions: [3] });
+    expect(full.tasks.map((task) => task.title).sort()).toEqual(['Certidão', 'Escolta', 'Expedir', 'Minutar']);
+    // The snapshot keeps the position in the template, so a migration still finds the task.
+    const [snapshots] = await pool.execute<RowDataPacket[]>(`SELECT title, template_position AS position FROM law_expedition_task_snapshots
+      WHERE expedition_id = ? ORDER BY template_position`, [without.id]);
+    expect(snapshots.map((row) => [row.title, Number(row.position)])).toEqual([['Minutar', 1], ['Expedir', 4]]);
+  });
+
   it('shows the source version and the allocation trail only for records the profile may see', async () => {
     const spaceId = 'audit-trail-synthetic';
     await pool.execute(`INSERT INTO law_work_spaces (organization_id, unit_id, space_id, code, name, status)

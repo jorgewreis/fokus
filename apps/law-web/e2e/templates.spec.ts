@@ -46,7 +46,7 @@ test('publishes a new version as a draft and compares it with the previous one',
   const editor = page.getByRole('form', { name: 'Nova versão de Expedição padrão' });
   await editor.getByRole('button', { name: 'Remover tarefa 2' }).click();
   await editor.getByRole('button', { name: 'Adicionar tarefa' }).click();
-  await editor.getByRole('combobox', { name: 'Tarefa 2' }).selectOption('Ouvir partes');
+  await editor.getByRole('combobox', { name: 'Tarefa 2', exact: true }).selectOption('Ouvir partes');
   await expect(editor.getByLabel('Prazo da tarefa 2')).toHaveText('4 dias');
   await expect(editor.getByText('Incluída: Ouvir partes, em 4 dias')).toBeVisible();
   await editor.getByRole('button', { name: 'Publicar versão 3' }).click();
@@ -86,4 +86,41 @@ test('summarises the templates with indicators and an insight', async ({ page })
   await expect(summary).toContainText('Versões publicadas2versões');
   await expect(summary).toContainText('Prazo médio5dias');
   await expect(summary).toContainText('O modelo “Expedição padrão” é o mais extenso, com 2 tarefas na versão 2');
+});
+
+test('marks a task as conditional on a template question and publishes it with the version', async ({ page }) => {
+  const calls = await mockApi(page, {
+    ...lead,
+    [`POST /workspaces/space/expedition-templates/${templateId}/versions`]: { status: 200, body: template },
+  });
+  await page.goto('/templates');
+  await page.getByRole('tab', { name: 'Modelos de expedição' }).click();
+  await page.getByRole('button', { name: 'Nova versão', exact: true }).click();
+  const editor = page.getByRole('form', { name: 'Nova versão de Expedição padrão' });
+  await editor.getByRole('button', { name: 'Adicionar pergunta' }).click();
+  await editor.getByRole('textbox', { name: 'Pergunta 1' }).fill('O réu está preso?');
+  await editor.getByRole('combobox', { name: 'Entrada da tarefa 2' }).selectOption('conditional');
+  await editor.getByRole('combobox', { name: 'Pergunta da tarefa 2' }).selectOption('0');
+  await editor.getByRole('combobox', { name: 'Entrada da tarefa 1' }).selectOption('always');
+  await editor.getByRole('button', { name: 'Publicar versão 3' }).click();
+  await expect.poll(() => calls.find((call) => call.key.endsWith('/versions'))?.body).toEqual({
+    tasks: [{ title: 'Intimar', dueInDays: 7 }, { title: 'Publicar', dueInDays: 3, entry: 'conditional', question: 1 }],
+    questions: ['O réu está preso?'],
+  });
+});
+
+test('refuses a conditional task whose question was removed', async ({ page }) => {
+  const calls = await mockApi(page, lead);
+  await page.goto('/templates');
+  await page.getByRole('tab', { name: 'Modelos de expedição' }).click();
+  await page.getByRole('button', { name: 'Nova versão', exact: true }).click();
+  const editor = page.getByRole('form', { name: 'Nova versão de Expedição padrão' });
+  await editor.getByRole('button', { name: 'Adicionar pergunta' }).click();
+  await editor.getByRole('textbox', { name: 'Pergunta 1' }).fill('O réu está preso?');
+  await editor.getByRole('combobox', { name: 'Entrada da tarefa 2' }).selectOption('conditional');
+  await editor.getByRole('combobox', { name: 'Pergunta da tarefa 2' }).selectOption('0');
+  await editor.getByRole('button', { name: 'Remover pergunta 1' }).click();
+  await editor.getByRole('button', { name: 'Publicar versão 3' }).click();
+  await expect(editor.getByRole('alert')).toContainText('Escolha a pergunta da tarefa condicional 2');
+  expect(calls.some((call) => call.key.endsWith('/versions'))).toBe(false);
 });
