@@ -38,7 +38,8 @@ export function AllocationFields({ name, legend, value, members, error, onChange
       ))}
       {value.mode === 'manual' && members && (
         <label>Pessoa responsável
-          <select value={value.assignee} onChange={(event) => onChange({ mode: 'manual', assignee: event.target.value })}>
+          <select value={value.assignee} aria-invalid={error ? true : undefined} aria-describedby={error ? errorId : undefined}
+            onChange={(event) => onChange({ mode: 'manual', assignee: event.target.value })}>
             <option value="">Escolher…</option>
             {members.map((member) => <option key={member.subject} value={member.subject}>{personName(member)}</option>)}
           </select>
