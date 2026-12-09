@@ -16,6 +16,21 @@ describe('validateModelDraft', () => {
   });
 });
 
+describe('stages in the draft', () => {
+  const stage = (name: string, maximumDays = '2') => ({ name, maximumDays, notify: 'both' as const });
+  it('requires a name and a maximum time from 1 to 3650 days, with no repeated names', () => {
+    expect(validateModelDraft({ ...valid(), stages: [stage(' ')] })).toMatch(/etapa 1/);
+    expect(validateModelDraft({ ...valid(), stages: [stage('Em minuta', '0')] })).toMatch(/tempo máximo/);
+    expect(validateModelDraft({ ...valid(), stages: [stage('Em minuta'), stage('em minuta')] })).toMatch(/duas etapas/);
+    expect(validateModelDraft({ ...valid(), stages: [stage('Em minuta'), stage('Em revisão')] })).toBeNull();
+  });
+  it('sends the stages in order', () => {
+    expect(inputFromDraft({ ...valid(), stages: [stage('Em minuta', '3'), stage('Em revisão')] }).stages).toEqual([
+      { name: 'Em minuta', maximumDays: 3, notify: 'both' }, { name: 'Em revisão', maximumDays: 2, notify: 'both' },
+    ]);
+  });
+});
+
 describe('inputFromDraft', () => {
   it('turns the draft into the API body, keeping the rule order and only filled conditions', () => {
     const draft = {
@@ -26,7 +41,7 @@ describe('inputFromDraft', () => {
       ],
     };
     expect(inputFromDraft(draft)).toEqual({
-      name: 'Minutar o documento', points: 3, minimumPriority: 'medium', maximumDays: 10, overdueDaysPerLevel: 5,
+      name: 'Minutar o documento', points: 3, minimumPriority: 'medium', maximumDays: 10, overdueDaysPerLevel: 5, stages: [],
       rules: [
         { criterion: 'role', role: 'lead', conditions: { actClasses: ['Citação', 'Intimação'], priorities: ['high'] } },
         { criterion: 'user', assigneeSubject: 'server-synthetic', conditions: { maxOpenTasks: 10 } },

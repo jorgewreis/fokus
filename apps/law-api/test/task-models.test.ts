@@ -32,9 +32,22 @@ describe('validateTaskModel', () => {
     ['unknown criterion', { rules: [{ criterion: 'random' as never }] }],
     ['negative open-task limit', { rules: [{ criterion: 'least_loaded', conditions: { maxOpenTasks: -1 } }] }],
     ['unknown priority in a condition', { rules: [{ criterion: 'least_loaded', conditions: { priorities: ['x' as never] } }] }],
+    ['stage without a name', { stages: [{ name: '', maximumDays: 2, notify: 'lead' }] }],
+    ['stage with zero days', { stages: [{ name: 'Em minuta', maximumDays: 0, notify: 'lead' }] }],
+    ['stage with unknown notify', { stages: [{ name: 'Em minuta', maximumDays: 2, notify: 'all' as never }] }],
+    ['duplicated stage names', { stages: [{ name: 'Em minuta', maximumDays: 2, notify: 'lead' }, { name: 'em minuta', maximumDays: 1, notify: 'both' }] }],
+    ['too many stages', { stages: Array.from({ length: 21 }, (_, i) => ({ name: `Etapa ${i}`, maximumDays: 1, notify: 'nobody' as const })) }],
     ['too many rules', { rules: Array.from({ length: 21 }, () => ({ criterion: 'least_loaded' as const })) }],
   ])('refuses %s', (_label, change) => {
     expect(() => validateTaskModel({ ...valid, ...change })).toThrow(TaskModelInvalidError);
+  });
+});
+
+describe('validateTaskModel stages', () => {
+  it('accepts ordered stages with a maximum time and who is notified', () => {
+    expect(() => validateTaskModel({ ...valid, stages: [
+      { name: 'Em minuta', maximumDays: 3, notify: 'assignee' }, { name: 'Em revisão', maximumDays: 2, notify: 'both' },
+    ] })).not.toThrow();
   });
 });
 

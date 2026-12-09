@@ -58,11 +58,14 @@ export interface LawTaskModelRule {
 }
 export interface LawTaskModelInput {
   name: string; points: number; minimumPriority: LawTaskPriority; maximumDays: number;
-  overdueDaysPerLevel?: number; rules: readonly LawTaskModelRule[];
+  overdueDaysPerLevel?: number; rules: readonly LawTaskModelRule[]; stages?: readonly LawTaskModelStage[];
 }
+export type LawTaskModelStageNotify = 'assignee' | 'lead' | 'both' | 'nobody';
+export interface LawTaskModelStage { name: string; maximumDays: number; notify: LawTaskModelStageNotify }
 export interface LawTaskModelVersion {
   number: number; publishedAt: string; points: number; minimumPriority: LawTaskPriority; maximumDays: number;
   overdueDaysPerLevel: number; rules: readonly (LawTaskModelRule & { position: number })[];
+  stages: readonly (LawTaskModelStage & { position: number })[];
 }
 export interface LawTaskModel {
   id: string; name: string; status: 'active' | 'archived' | 'pending_review'; currentVersion: number;

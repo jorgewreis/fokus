@@ -42,6 +42,27 @@ test('publishes a new version with the edited points and a second rule', async (
   });
 });
 
+test('edits the ordered stages and publishes them with the new version', async ({ page }) => {
+  const withStages = { ...model, versions: [{ ...model.versions[0], stages: [{ position: 1, name: 'Em minuta', maximumDays: 3, notify: 'assignee' }] }] };
+  const calls = await mockApi(page, {
+    ...lead,
+    'GET /workspaces/space/task-models': { status: 200, body: [withStages] },
+    'PUT /workspaces/space/task-models/model-1': { status: 200, body: { ...withStages, currentVersion: 4 } },
+  });
+  await page.goto('/templates');
+  const form = page.getByRole('form', { name: 'Modelo Minutar o documento' });
+  await expect(form.getByLabel('Nome da etapa 1')).toHaveValue('Em minuta');
+  await expect(form.getByText('Concluída (fixa)')).toBeVisible();
+  await form.getByRole('button', { name: 'Adicionar etapa' }).click();
+  await form.getByLabel('Nome da etapa 2').fill('Em revisão');
+  await form.getByLabel('Tempo máximo da etapa 2').fill('2');
+  await form.getByLabel('Quem é avisado na etapa 2').selectOption('both');
+  await form.getByRole('button', { name: 'Publicar versão 4' }).click();
+  await expect.poll(() => calls.find((call) => call.key === 'PUT /workspaces/space/task-models/model-1')?.body).toMatchObject({
+    stages: [{ name: 'Em minuta', maximumDays: 3, notify: 'assignee' }, { name: 'Em revisão', maximumDays: 2, notify: 'both' }],
+  });
+});
+
 test('blocks publishing a model with an invalid deadline', async ({ page }) => {
   const calls = await mockApi(page, lead);
   await page.goto('/templates');
