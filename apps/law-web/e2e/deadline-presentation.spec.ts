@@ -76,10 +76,10 @@ test('clarifies joint expedition initial date and keeps calendar-day forecasts',
   await panel.getByRole('combobox', { name: /^Origem/ }).selectOption('Audiência');
   await completeDocumentStep(panel);
   await panel.getByLabel('Modelo').selectOption('template');
-  await expect(panel.getByText('Conclusão prevista para 18/12')).toBeVisible();
   await expect(panel.getByText(/Exemplo:/)).toHaveCount(0);
 
   await panel.getByRole('button', { name: 'Revisar e criar' }).click();
+  await expect(panel.getByText('Conclusão prevista para 18/12')).toBeVisible();
   await expect(panel.locator('dt', { hasText: /^Origem do prazo$/ }).locator('xpath=following-sibling::dd[1]'))
     .toContainText('Data inicial da expedição conjunta');
   await expect(panel.getByText('Este prazo é gerencial e não substitui prazo processual.')).toBeVisible();

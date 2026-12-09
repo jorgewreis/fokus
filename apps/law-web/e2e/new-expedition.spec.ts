@@ -48,16 +48,9 @@ test('creates an expedition from an active template after review, without adjust
   await expect(panel.getByText(/vêm do modelo de tarefa e não são alterados/)).toHaveCount(0);
   await panel.getByLabel('Modelo').selectOption('template');
   await expect(panel.getByRole('combobox', { name: /^Modelo/ })).toHaveAttribute('title', /Versão vigente do modelo: 2/);
-  const tasks = panel.getByRole('list', { name: 'Tarefas do modelo' }).locator(':scope > li');
-  await expect(tasks).toHaveCount(2);
-  await expect(tasks.nth(0)).toContainText('Conclusão prevista para 12/12');
-  await expect(tasks.nth(0)).toContainText('3');
-  await expect(tasks.nth(0)).toContainText('Média');
-  await expect(tasks.nth(0).getByRole('img', { name: /Alocação: .*chefia/ })).toBeVisible();
-  await expect(panel.getByRole('list', { name: 'Etapas de Minutar' })).toContainText('Redigir');
+  // A etapa Diligências só pede o modelo e as perguntas: as tarefas aparecem na conferência.
+  await expect(panel.getByRole('list', { name: 'Tarefas do modelo' })).toHaveCount(0);
   await expect(panel.getByLabel(/Dias de|Direcionar/)).toHaveCount(0);
-  await expect(tasks.nth(1)).toContainText('Conclusão prevista para 15/12');
-  await expect(panel.getByText('2 tarefas serão criadas.')).toBeVisible();
   expect(calls.filter((call) => call.key === 'POST /workspaces/space/expeditions/from-template')).toHaveLength(0);
 
   await panel.getByRole('button', { name: 'Revisar e criar' }).click();
@@ -66,9 +59,15 @@ test('creates an expedition from an active template after review, without adjust
   await expect(panel.locator('dt', { hasText: /^Origem$/ }).locator('xpath=following-sibling::dd[1]')).toHaveText('Audiência');
   await expect(panel.locator('dt', { hasText: /^Versão do modelo$/ }).locator('xpath=following-sibling::dd[1]')).toHaveText('2');
   await expect(panel).toContainText('Data inicial da expedição conjunta');
-  await expect(panel.getByRole('list', { name: 'Prévia das tarefas' })).toContainText('alocação pela regra do modelo');
-  await expect(panel.getByRole('list', { name: 'Prévia das tarefas' })).toContainText('5 dias');
+  const tasks = panel.getByRole('list', { name: 'Tarefas que serão criadas' }).locator(':scope > li');
+  await expect(tasks).toHaveCount(2);
+  await expect(tasks.nth(0)).toContainText('Conclusão prevista para 12/12');
+  await expect(tasks.nth(0)).toContainText('3');
+  await expect(tasks.nth(0)).toContainText('Média');
+  await expect(tasks.nth(0).getByRole('img', { name: /Alocação: .*chefia/ })).toBeVisible();
   await expect(panel.getByRole('list', { name: 'Etapas de Minutar' })).toContainText('Redigir');
+  await expect(tasks.nth(1)).toContainText('Conclusão prevista para 15/12');
+  await expect(panel.getByText('2 tarefas serão criadas.')).toBeVisible();
   expect(calls.filter((call) => call.key === 'POST /workspaces/space/expeditions/from-template')).toHaveLength(0);
 
   await panel.getByRole('button', { name: 'Confirmar criação' }).click();
@@ -132,7 +131,7 @@ test('does not offer days or manual assignment at creation, even to who can assi
   await panel.getByRole('combobox', { name: /^Origem/ }).selectOption('Despacho');
   await completeDocumentStep(panel);
   await panel.getByLabel('Modelo').selectOption('template');
-  await expect(panel.getByRole('list', { name: 'Tarefas do modelo' })).toContainText('Minutar');
+  await expect(panel.getByRole('list', { name: 'Tarefas do modelo' })).toHaveCount(0);
   await expect(panel.getByLabel(/Dias de|Direcionar/)).toHaveCount(0);
 });
 
@@ -197,8 +196,11 @@ test('decides a conditional task by several yes or no conditions joined by "e"',
   await panel.getByLabel('Modelo').selectOption('template');
   await panel.getByRole('radiogroup', { name: 'O réu está preso?' }).getByLabel('Sim').check();
   await panel.getByRole('radiogroup', { name: 'Há advogado constituído?' }).getByLabel('Sim').check();
+  await panel.getByRole('button', { name: 'Revisar e criar' }).click();
   await expect(panel.getByText('1 tarefa será criada.')).toBeVisible();
+  await panel.getByRole('button', { name: 'Voltar e editar' }).click();
   await panel.getByRole('radiogroup', { name: 'Há advogado constituído?' }).getByLabel('Não').check();
+  await panel.getByRole('button', { name: 'Revisar e criar' }).click();
   await expect(panel.getByText('2 tarefas serão criadas.')).toBeVisible();
 });
 
@@ -225,15 +227,16 @@ test('asks the template questions and includes optional and conditional tasks on
   await completeDocumentStep(panel);
   await panel.getByLabel('Modelo').selectOption('template');
 
-  await expect(panel.getByText('1 tarefa será criada.')).toBeVisible();
   await panel.getByRole('button', { name: 'Revisar e criar' }).click();
   await expect(panel).toContainText('Responda às perguntas do modelo.');
 
   await panel.getByRole('radiogroup', { name: 'O réu está preso?' }).getByLabel('Sim').check();
+  await panel.getByRole('button', { name: 'Revisar e criar' }).click();
+  // Na conferência a opcional aparece desmarcada e pode ser incluída antes de criar.
+  await expect(panel.getByText('2 tarefas serão criadas.')).toBeVisible();
   await panel.getByRole('checkbox', { name: 'Incluir Juntar certidão' }).check();
   await expect(panel.getByText('3 tarefas serão criadas.')).toBeVisible();
-  await panel.getByRole('button', { name: 'Revisar e criar' }).click();
-  await expect(panel.getByRole('list', { name: 'Prévia das tarefas' })).toContainText('Requisitar escolta');
+  await expect(panel.getByRole('list', { name: 'Tarefas que serão criadas' })).toContainText('Requisitar escolta');
   await panel.getByRole('button', { name: 'Confirmar criação' }).click();
   await expect(panel).toHaveCount(0);
   expect(calls.find((call) => call.key === 'POST /workspaces/space/expeditions/from-template')?.body).toMatchObject({
