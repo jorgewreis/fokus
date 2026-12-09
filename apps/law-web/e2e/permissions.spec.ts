@@ -48,7 +48,7 @@ test('creates a unit profile and assigns it to a member through the API', async 
   await page.getByRole('textbox', { name: 'Nome do perfil' }).fill('Assistente de Vara');
   await page.getByLabel('Perfil-base').selectOption('server');
   await page.getByRole('button', { name: 'Criar perfil' }).click();
-  await expect(page.getByRole('tab', { name: 'Assistente de Vara' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('button', { name: 'Assistente de Vara', pressed: true, exact: true })).toBeVisible();
   expect(calls.find((call) => call.key === 'POST /authorization/profiles')?.body).toMatchObject({
     displayName: 'Assistente de Vara', baseRole: 'server',
   });

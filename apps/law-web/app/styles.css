@@ -72,7 +72,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .app-topbar__avatar { display: grid; width: 36px; height: 36px; place-items: center; border-radius: 50%; color: var(--law-primary-dark); background: var(--law-primary-pale); font-size: 12px; font-weight: 700; }
 .app-frame { display: grid; grid-template-columns: 238px minmax(0, 1fr); min-height: calc(100vh - 76px); }
 .app-sidebar { position: sticky; top: 76px; display: flex; height: calc(100vh - 76px); flex-direction: column; padding: 26px 16px 18px; background: #fbfcfd; border-right: 1px solid var(--law-border); }
-.app-navigation__caption { margin: 0 0 12px 12px; color: #778493; font-size: 9px; font-weight: 750; letter-spacing: .14em; }
+.app-navigation__caption { margin: 0 0 12px 12px; color: #5E6B7A; font-size: 9px; font-weight: 750; letter-spacing: .14em; }
 .app-navigation__list { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
 .app-navigation__link { display: flex; align-items: center; gap: 12px; min-height: 42px; padding: 0 12px; border-radius: 6px; color: #3d4e60; font-size: 13px; font-weight: 600; text-decoration: none; }
 .app-navigation__link:hover { background: #eef2f6; }

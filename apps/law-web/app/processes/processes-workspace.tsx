@@ -207,7 +207,8 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
         </div>
       )}
       {open && typeof document !== 'undefined' && createPortal(
-        <aside className="processes-detail" role="dialog" aria-label="Detalhe do processo">
+        <aside key={open.cnj} className="processes-detail" role="dialog" aria-label="Detalhe do processo" tabIndex={-1} autoFocus
+          onKeyDown={(event) => { if (event.key === 'Escape') closeProcess(); }}>
           <header>
             <div>
               <p className="panel-note">Processo</p>
