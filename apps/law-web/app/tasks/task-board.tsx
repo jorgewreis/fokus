@@ -1,7 +1,7 @@
 'use client';
 
 import { draggable, dropTargetForElements, monitorForElements } from '@atlaskit/pragmatic-drag-and-drop/element/adapter';
-import Button from '@atlaskit/button/default/button';
+import Button from '../action-button';
 import type { LawTaskCustomField, LawTaskListRow } from '@fokus/contracts';
 import { ConfidentialityBadge } from '@fokus/ui';
 import { useEffect, useRef, useState } from 'react';

@@ -1,7 +1,7 @@
 'use client';
 
 import { StreamIcon } from './stream-icon';
-import Button from '@atlaskit/button/default/button';
+import Button from './action-button';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';

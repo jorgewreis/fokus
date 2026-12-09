@@ -2,7 +2,7 @@
 
 import { TypeMovements } from './type-movements';
 import { FloatingMenu } from '../floating-menu';
-import Button from '@atlaskit/button/default/button';
+import Button from '../action-button';
 import { EmptyState, PageShell } from '@fokus/ui';
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
@@ -378,7 +378,7 @@ function Sections({ space, configuration, canManage, onChanged }: {
         {canManage ? (
           <div className="spaces-menu" onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setAddOpen(false); }}
             onKeyDown={(event) => { if (event.key === 'Escape') setAddOpen(false); }}>
-            <button type="button" className="spaces-add" aria-haspopup="menu" aria-expanded={addOpen} onClick={() => setAddOpen((value) => !value)}>+ Adicionar <StreamIcon name="Arrow-Down-1--Streamline-Ultimate.png" /></button>
+            <button type="button" className="spaces-add" aria-haspopup="menu" aria-expanded={addOpen} onClick={() => setAddOpen((value) => !value)}><StreamIcon name="Add-Square--Streamline-Ultimate.png" /> Adicionar <StreamIcon name="Arrow-Down-1--Streamline-Ultimate.png" /></button>
             {addOpen ? (
               <div className="spaces-menu__list" role="menu" aria-label="Adicionar">
                 <button type="button" role="menuitem" onClick={() => open('stage')}>Nova etapa</button>

@@ -2,7 +2,7 @@
 
 import type { AssignmentCandidate } from './assignment-candidate';
 
-import Button from '@atlaskit/button/default/button';
+import Button from '../action-button';
 import Checkbox from '@atlaskit/checkbox';
 import type { LawAllocationMode, LawTaskListRow } from '@fokus/contracts';
 import { useState } from 'react';

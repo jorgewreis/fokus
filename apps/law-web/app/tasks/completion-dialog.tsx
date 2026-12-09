@@ -1,6 +1,6 @@
 'use client';
 
-import Button from '@atlaskit/button/default/button';
+import Button from '../action-button';
 import { evaluateFieldCondition, type LawTaskCustomField } from '@fokus/contracts';
 import { useEffect, useRef, useState } from 'react';
 import { customError, CustomFieldInput, customKey, customPayload, type CustomValue } from './new-task-panel';

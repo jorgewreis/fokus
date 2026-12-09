@@ -1,6 +1,6 @@
 'use client';
 
-import Button from '@atlaskit/button/default/button';
+import Button from '../action-button';
 import type { LawTaskModel, LawUnitMember, LawWorkSpaceSummary } from '@fokus/contracts';
 import { useCallback, useEffect, useState } from 'react';
 import { LawApiError, lawGet, lawSend } from '../../lib/law-api';

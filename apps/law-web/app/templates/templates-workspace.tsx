@@ -1,6 +1,6 @@
 'use client';
 
-import Button from '@atlaskit/button/default/button';
+import Button from '../action-button';
 import type { LawExpeditionTemplate, LawTaskModel, LawWorkSpaceSummary } from '@fokus/contracts';
 import { EmptyState, PageShell } from '@fokus/ui';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
