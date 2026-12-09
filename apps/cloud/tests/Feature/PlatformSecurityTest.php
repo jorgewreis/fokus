@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Mail\FokusLawSystemMail;
 use App\Models\PlatformAdmin;
 use App\Models\PlatformRole;
 use App\Models\User;
@@ -57,6 +58,47 @@ class PlatformSecurityTest extends TestCase
         $this->postJson('/api/backoffice/auth/login', ['email' => $admin->email, 'password' => 'SenhaInterna!2026'])->assertOk()->assertJsonPath('mfa_required', true);
         $this->assertGuest('platform');
         $this->assertDatabaseHas('platform_login_challenges', ['platform_admin_id' => $admin->id]);
+    }
+
+    public function test_platform_mfa_email_uses_the_configured_fokuscloud_support_sender(): void
+    {
+        config()->set('mail.from.address', 'suporte@fokuscloud.com.br');
+        config()->set('mail.from.name', 'Fokus Cloud');
+        $admin = $this->admin();
+
+        $this->postJson('/api/backoffice/auth/login', ['email' => $admin->email, 'password' => 'SenhaInterna!2026'])
+            ->assertOk()
+            ->assertJsonPath('mfa_required', true);
+
+        Mail::assertSent(FokusLawSystemMail::class, function (FokusLawSystemMail $mail) use ($admin) {
+            $envelope = $mail->envelope();
+
+            return $mail->hasTo($admin->email)
+                && $envelope->from?->address === 'suporte@fokuscloud.com.br'
+                && $envelope->from?->name === 'Fokus Cloud'
+                && str_contains($envelope->subject, 'código de acesso interno');
+        });
+    }
+
+    public function test_platform_device_cookie_follows_the_session_parent_domain(): void
+    {
+        config()->set('session.domain', '.fokuscloud.com.br');
+        config()->set('session.path', '/');
+        config()->set('session.secure', true);
+        config()->set('session.same_site', 'lax');
+        $admin = $this->admin();
+
+        $response = $this->postJson('/api/backoffice/auth/login', ['email' => $admin->email, 'password' => 'SenhaInterna!2026'])
+            ->assertOk()
+            ->assertJsonPath('mfa_required', true);
+
+        $deviceCookie = $response->getCookie('platform_device_id');
+        $this->assertNotNull($deviceCookie);
+        $this->assertSame('.fokuscloud.com.br', $deviceCookie->getDomain());
+        $this->assertSame('/', $deviceCookie->getPath());
+        $this->assertTrue($deviceCookie->isHttpOnly());
+        $this->assertTrue($deviceCookie->isSecure());
+        $this->assertSame('lax', strtolower((string) $deviceCookie->getSameSite()));
     }
 
     public function test_valid_mfa_authenticates_the_platform_guard_and_consumes_the_challenge(): void

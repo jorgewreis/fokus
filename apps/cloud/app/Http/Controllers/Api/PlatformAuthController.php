@@ -158,7 +158,17 @@ class PlatformAuthController extends Controller
         $audit->record($admin->id, 'backoffice.mfa_requested', 'platform_admin', $admin->id, request: $request, expiresInDays: 30);
         $response = response()->json(['mfa_required' => true, 'message' => 'Enviamos um código de acesso ao seu e-mail.']);
         if (! $request->cookie('platform_device_id')) {
-            $response->withCookie(cookie('platform_device_id', Str::random(64), 60 * 24 * 365, '/', null, $request->isSecure(), true, false, 'Lax'));
+            $response->withCookie(cookie(
+                'platform_device_id',
+                Str::random(64),
+                60 * 24 * 365,
+                config('session.path', '/'),
+                config('session.domain'),
+                $request->isSecure() || (bool) config('session.secure'),
+                true,
+                false,
+                config('session.same_site', 'lax'),
+            ));
         }
 
         return $response;
