@@ -161,7 +161,8 @@ export function NewExpeditionPanel({ spaceId, canReadProcess, onCreated, onClose
   // The server counts the days from the submission, so an open panel must not keep yesterday as base.
   const now = useNow();
   const process = useProcess(fields.cnj, canReadProcess);
-  const options = useExpeditionOptionCatalog();
+  const optionState = useExpeditionOptionCatalog(spaceId);
+  const options = optionState.catalog;
   const richCatalog = useRichTemplateCatalog();
   const summary = listedErrors(errors);
 
@@ -394,6 +395,7 @@ export function NewExpeditionPanel({ spaceId, canReadProcess, onCreated, onClose
           </label>
           {message('templateId')}
           {loadFailed && <p className="panel-error" role="alert">Não foi possível carregar os modelos.</p>}
+          {optionState.status === 'failed' && <p className="panel-error" role="alert">Não foi possível carregar as opções de origem e determinação.</p>}
           {templates?.length === 0 && <p className="panel-note">Não há modelos ativos neste espaço.</p>}
           {template && (
             <p className="panel-note" role="status">

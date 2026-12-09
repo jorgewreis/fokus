@@ -121,6 +121,11 @@ export interface LawStandaloneTaskRegistration {
   stage?: string;
   /** Any active type that is not an expedition or determination; the task type when absent. */
   taskTypeId?: string;
+  /**
+   * Modelo de tarefa ativo. O servidor aplica dele a pontuação, o piso de prioridade, a regra de alocação e o prazo máximo
+   * (usado quando dueAt e dueInDays faltam); com modelo, taskPoints é ignorado.
+   */
+  taskModelId?: string;
   /** Values of the custom fields linked to the chosen type. Required fields must be present. */
   customFieldValues?: { fieldId: string; value: unknown }[];
 }

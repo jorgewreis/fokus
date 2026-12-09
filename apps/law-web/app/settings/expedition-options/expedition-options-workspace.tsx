@@ -3,14 +3,19 @@
 import Button from '@atlaskit/button/default/button';
 import { PageShell } from '@fokus/ui';
 import { FloatingMenu } from '../../floating-menu';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
+import type { LawWorkSpaceSummary } from '@fokus/contracts';
+import { lawGet } from '../../../lib/law-api';
 import { useLawSession } from '../../session-context';
 import {
-  addExpeditionOption,
-  removeExpeditionOption,
-  renameExpeditionOption,
+  saveExpeditionOptions,
   useExpeditionOptionCatalog,
+  withAddedOption,
+  withoutOption,
+  withRenamedOption,
   type ExpeditionOptionKind,
+  type ExpeditionOptionState,
+  type OptionListResult,
 } from '../../tasks/expedition-option-catalog';
 import '../../tasks/tasks.css';
 import './expedition-options.css';
@@ -28,7 +33,7 @@ export function ExpeditionOptionsWorkspace() {
     <PageShell className="tasks expedition-options">
       <header className="tasks-heading">
         <h1>Origem e determinação</h1>
-        <p>Opções usadas no cadastro de expedição. Demonstração sintética: as alterações ficam só nesta sessão do navegador.</p>
+        <p>Opções usadas no cadastro de expedição. As alterações ficam salvas na unidade e valem para todos que criam expedições.</p>
       </header>
       {allowed ? <OptionsBoard /> : (
         <section className="route-state fs-card" role="status">
@@ -41,8 +46,23 @@ export function ExpeditionOptionsWorkspace() {
 }
 
 function OptionsBoard() {
-  const catalog = useExpeditionOptionCatalog();
+  const [spaceId, setSpaceId] = useState('');
+  const [spaceFailed, setSpaceFailed] = useState(false);
+  useEffect(() => {
+    let active = true;
+    lawGet<LawWorkSpaceSummary[]>('/workspaces').then(
+      (spaces) => { if (active) { if (spaces[0]) setSpaceId(spaces[0].id); else setSpaceFailed(true); } },
+      () => { if (active) setSpaceFailed(true); },
+    );
+    return () => { active = false; };
+  }, []);
+  const state = useExpeditionOptionCatalog(spaceId);
   const [tab, setTab] = useState<ExpeditionOptionKind>('origin');
+  const catalog = state.catalog;
+  if (spaceFailed || state.status === 'failed') {
+    return <p className="panel-error" role="alert">Não foi possível carregar as opções de origem e determinação.</p>;
+  }
+  if (!spaceId || state.status === 'loading') return <p className="panel-note" role="status">Carregando as opções…</p>;
   return (
     <div className="expedition-options">
       <div className="expedition-options__tabs" role="tablist" aria-label="Tipo de opção">
@@ -53,8 +73,8 @@ function OptionsBoard() {
       </div>
       <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
         {tab === 'origin'
-          ? <OptionList kind="origin" title={titles.origin} items={catalog.origins} />
-          : <OptionList kind="determination" title={titles.determination} items={catalog.determinations} />}
+          ? <OptionList kind="origin" title={titles.origin} items={catalog.origins} spaceId={spaceId} state={state} />
+          : <OptionList kind="determination" title={titles.determination} items={catalog.determinations} spaceId={spaceId} state={state} />}
       </div>
     </div>
   );
@@ -64,22 +84,37 @@ type OptionListProps = {
   kind: ExpeditionOptionKind;
   title: string;
   items: readonly string[];
+  spaceId: string;
+  state: ExpeditionOptionState;
 };
 
-function OptionList({ kind, title, items }: OptionListProps) {
+function OptionList({ kind, title, items, spaceId, state }: OptionListProps) {
   const [draft, setDraft] = useState('');
   const [editing, setEditing] = useState<string | null>(null);
   const [editValue, setEditValue] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
 
-  function add(event: FormEvent) {
+  /** Grava a lista nova no servidor; só mostra o resultado depois da resposta. */
+  async function persist(result: OptionListResult, done: string): Promise<boolean> {
+    if (!result.ok) { setError(result.error); setNotice(null); return false; }
+    setSaving(true);
+    try {
+      state.replace(await saveExpeditionOptions(spaceId, kind, result.list));
+      setError(null);
+      setNotice(done);
+      return true;
+    } catch {
+      setError('Não foi possível salvar. Tente novamente.');
+      setNotice(null);
+      return false;
+    } finally { setSaving(false); }
+  }
+
+  async function add(event: FormEvent) {
     event.preventDefault();
-    const result = addExpeditionOption(kind, draft);
-    if (!result.ok) { setError(result.error); setNotice(null); return; }
-    setDraft('');
-    setError(null);
-    setNotice(`${title} incluída.`);
+    if (await persist(withAddedOption(items, draft), `${title} incluída.`)) setDraft('');
   }
 
   function beginEdit(value: string) {
@@ -89,23 +124,14 @@ function OptionList({ kind, title, items }: OptionListProps) {
     setNotice(null);
   }
 
-  function saveEdit(event: FormEvent) {
+  async function saveEdit(event: FormEvent) {
     event.preventDefault();
     if (!editing) return;
-    const result = renameExpeditionOption(kind, editing, editValue);
-    if (!result.ok) { setError(result.error); setNotice(null); return; }
-    setEditing(null);
-    setEditValue('');
-    setError(null);
-    setNotice(`${title} alterada.`);
+    if (await persist(withRenamedOption(items, editing, editValue), `${title} alterada.`)) { setEditing(null); setEditValue(''); }
   }
 
-  function remove(value: string) {
-    const result = removeExpeditionOption(kind, value);
-    if (!result.ok) { setError(result.error); setNotice(null); return; }
-    if (editing === value) { setEditing(null); setEditValue(''); }
-    setError(null);
-    setNotice(`${title} excluída.`);
+  async function remove(value: string) {
+    if (await persist(withoutOption(items, value), `${title} excluída.`) && editing === value) { setEditing(null); setEditValue(''); }
   }
 
   return (
@@ -121,7 +147,7 @@ function OptionList({ kind, title, items }: OptionListProps) {
                     onChange={(event) => setEditValue(event.target.value)} />
                 </label>
                 <div className="expedition-options__actions">
-                  <Button type="submit" appearance="primary">Salvar</Button>
+                  <Button type="submit" appearance="primary" isDisabled={saving}>Salvar</Button>
                   <Button appearance="subtle" onClick={() => { setEditing(null); setEditValue(''); }}>Cancelar</Button>
                 </div>
               </form>
@@ -146,7 +172,7 @@ function OptionList({ kind, title, items }: OptionListProps) {
           <input value={draft} maxLength={120} aria-label={`Nova ${title.toLowerCase()}`}
             onChange={(event) => setDraft(event.target.value)} />
         </label>
-        <Button type="submit" appearance="primary">Incluir</Button>
+        <Button type="submit" appearance="primary" isDisabled={saving}>Incluir</Button>
       </form>
       {error && <p className="panel-error" role="alert">{error}</p>}
       {notice && <p className="panel-note" role="status">{notice}</p>}

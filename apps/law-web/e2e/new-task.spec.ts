@@ -293,3 +293,26 @@ for (const theme of ['light', 'dark'] as const) {
     }
   });
 }
+
+test('loads the registered task models from the server and sends only the model terms', async ({ page }) => {
+  const model = { id: 'model-1', name: 'Certificar trânsito em julgado', status: 'active', currentVersion: 1, versions: [
+    { number: 1, publishedAt: '2026-12-01T12:00:00.000Z', points: 3, minimumPriority: 'high', maximumDays: 7, overdueDaysPerLevel: 5, rules: [], stages: [] },
+  ] };
+  const calls = await mockApi(page, { ...withPermissions(), 'GET /workspaces/space/task-models': { status: 200, body: [model, { ...model, id: 'old', name: 'Modelo arquivado', status: 'archived' }] } });
+  await page.goto('/tasks');
+  await page.getByRole('button', { name: 'Nova', exact: true }).click();
+  await page.getByRole('button', { name: 'Nova tarefa' }).click();
+  const panel = page.getByRole('dialog', { name: 'Nova tarefa avulsa' });
+  await expect(panel.getByLabel('Modelo de tarefa').locator('option')).toHaveText(['Sem modelo', 'Certificar trânsito em julgado']);
+  await panel.getByLabel('Modelo de tarefa').selectOption('model-1');
+  await expect(panel.getByLabel('Título')).toHaveValue('Certificar trânsito em julgado');
+  await expect(panel.getByLabel('Prazo de cumprimento (dias corridos)')).toHaveValue('7');
+  await expect(panel.getByLabel('Prazo de cumprimento (dias corridos)')).toHaveJSProperty('readOnly', true);
+  await expect(panel.getByLabel('Pontuação da tarefa')).toHaveValue('3');
+  await panel.getByLabel('Número do processo (CNJ)').fill(cnj);
+  await panel.getByRole('button', { name: 'Criar', exact: true }).click();
+  await panel.getByRole('button', { name: 'Confirmar criação' }).click();
+  await expect.poll(() => calls.find((call) => call.key === 'POST /workspaces/space/standalone-tasks')?.body).toEqual({
+    processCnj: cnj, title: 'Certificar trânsito em julgado', taskTypeId: 'type-task', stage: 'open', taskModelId: 'model-1',
+  });
+});
