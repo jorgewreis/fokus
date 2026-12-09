@@ -111,9 +111,13 @@ test('opens the detail with consultations and defendants, and only adds a defend
     [`POST /processes/${cnj}/defendants`]: { status: 201, body: { id: 'd2', fullName: 'Réu Sintético Dois', cpfLast4: '0001', createdAt: '2026-12-07T12:00:00.000Z' } },
   });
   await page.goto('/processes');
+  await expect(page.getByRole('img', { name: 'Novidade' })).toBeVisible();
   await page.getByRole('button', { name: cnj }).click();
   const detail = page.getByRole('dialog', { name: 'Detalhe do processo' });
-  await expect(detail.getByRole('region', { name: 'Consultas externas' })).toContainText('DataJud');
+  const consultations = detail.getByRole('region', { name: 'Consultas externas' });
+  await expect(consultations).toContainText('DataJud');
+  await expect(consultations.getByText('Novidade')).toBeVisible();
+  await expect(consultations).toContainText(/Consultado em/);
   await expect(detail.getByRole('region', { name: 'Réus' })).toContainText('***.***.*47-25');
   await expect(detail.getByRole('region', { name: 'Réus' })).toContainText('Réu Sintético Um');
   await shot(page, 'detalhe');

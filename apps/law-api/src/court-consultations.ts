@@ -39,6 +39,11 @@ export const courtNotice = (status: LawCourtConsultation['status'], consulted: b
 const fingerprint = (entries: readonly LawCourtEntry[]): string => createHash('sha256')
   .update(JSON.stringify(entries.map((entry) => [entry.date, entry.title]).sort())).digest('hex');
 
+/** Primeira resposta com registros, ou mudança em relação à anterior, marca novidade (REI-621). */
+export function consultationHasNews(previousHash: string | null, nextHash: string, entryCount: number): boolean {
+  return entryCount > 0 && (previousHash === null || previousHash !== nextHash);
+}
+
 type Claimed = RowDataPacket & {
   organizationId: string; unitId: string; processId: string; source: LawCourtSourceCode; attempts: number; cnjDigits: string;
   resultHash: string | null; confidentialityLevel: number;
@@ -168,7 +173,7 @@ export class CourtConsultationService {
         new Promise<never>((_, reject) => signal.addEventListener('abort', () => reject(new Error('timeout')), { once: true })),
       ])).slice(0, MAX_ENTRIES);
       const hash = fingerprint(entries);
-      const news = row.resultHash !== null && row.resultHash !== hash && entries.length > 0;
+      const news = consultationHasNews(row.resultHash, hash, entries.length);
       await this.pool.execute(`UPDATE law_court_consultations SET status = 'done', claim_token = NULL, attempts = 0,
         consulted_at = ?, result_entries = ?, result_hash = ?, has_news = has_news OR ? ${where}`,
       [clock(), JSON.stringify(entries), hash, news ? 1 : 0, ...key]);

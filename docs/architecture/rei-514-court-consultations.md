@@ -14,7 +14,12 @@ Resultado vazio ou falha nunca é apresentado como inexistência de movimentaç�
 
 Resposta malformada ou status de erro é tratada como falha e vai para nova tentativa; nunca é gravada como resultado vazio.
 
-Ainda faltam: a verificação dos formatos reais das respostas com a credencial autorizada, os limites de uso de cada base, a paginação do DJEN (só a primeira página é lida) e o agendamento do `runDue`, que roda quando `LAW_COURT_WORKER_INTERVAL_MS` estiver definido (mínimo 1000 ms). A tela depende da aprovação do protótipo (REI-540).
+O agendamento do `runDue` está ligado em `server.ts` quando
+`LAW_COURT_WORKER_INTERVAL_MS` é um inteiro ≥ 1000. A primeira resposta com
+registros marca novidade (REI-621); mudança posterior de conteúdo também.
+Ainda faltam: a verificação dos formatos reais das respostas com a credencial
+autorizada, os limites de uso de cada base e a paginação do DJEN (só a primeira
+página é lida). Checklist operacional do ciclo no DEV: `rei-621-datajud-worker-dev.md`.
 
 ## Premissa, sujeita a confirmação
 
