@@ -1,122 +1,81 @@
 'use client';
 
-import { useSyncExternalStore } from 'react';
-
-/** Listas iniciais do cadastro sintético, na ordem aprovada. */
-export const DEFAULT_EXPEDITION_ORIGINS = [
-  'Despacho',
-  'Decisão',
-  'Audiência',
-  'Petição',
-  'Ofício',
-  'Interno da unidade',
-] as const;
-
-export const DEFAULT_EXPEDITION_DETERMINATIONS = [
-  'Intimar',
-  'Citar',
-  'Juntar documento',
-  'Expedir',
-  'Cumprir',
-  'Arquivar',
-] as const;
+import { useCallback, useEffect, useState } from 'react';
+import { lawGet, lawSend } from '../../lib/law-api';
 
 export type ExpeditionOptionKind = 'origin' | 'determination';
 
-type Catalog = {
+export type ExpeditionOptionCatalog = {
   origins: string[];
   determinations: string[];
 };
 
-const empty: Catalog = {
-  origins: [...DEFAULT_EXPEDITION_ORIGINS],
-  determinations: [...DEFAULT_EXPEDITION_DETERMINATIONS],
-};
+export type OptionListResult = { ok: true; list: string[] } | { ok: false; error: string };
 
-let catalog: Catalog = {
-  origins: [...DEFAULT_EXPEDITION_ORIGINS],
-  determinations: [...DEFAULT_EXPEDITION_DETERMINATIONS],
-};
-
-const listeners = new Set<() => void>();
-
-function emit() {
-  for (const listener of listeners) listener();
-}
-
-function listOf(kind: ExpeditionOptionKind): string[] {
-  return kind === 'origin' ? catalog.origins : catalog.determinations;
-}
-
-function replace(kind: ExpeditionOptionKind, next: string[]) {
-  catalog = kind === 'origin'
-    ? { origins: next, determinations: catalog.determinations }
-    : { origins: catalog.origins, determinations: next };
-  emit();
-}
-
-/** Snapshot estável até a próxima alteração (obrigatório para useSyncExternalStore). */
-export function getExpeditionOptionCatalog(): Catalog {
-  return catalog;
-}
-
-export function subscribeExpeditionOptionCatalog(listener: () => void): () => void {
-  listeners.add(listener);
-  return () => { listeners.delete(listener); };
-}
-
-/** Só para testes: restaura as listas iniciais. */
-export function resetExpeditionOptionCatalog(): void {
-  catalog = {
-    origins: [...DEFAULT_EXPEDITION_ORIGINS],
-    determinations: [...DEFAULT_EXPEDITION_DETERMINATIONS],
-  };
-  emit();
-}
+const same = (a: string, b: string) => a.toLocaleLowerCase('pt-BR') === b.toLocaleLowerCase('pt-BR');
 
 function normalize(value: string): string {
   return value.trim().replace(/\s+/g, ' ');
 }
 
-export type CatalogChangeResult = { ok: true } | { ok: false; error: string };
-
-export function addExpeditionOption(kind: ExpeditionOptionKind, value: string): CatalogChangeResult {
+function checkLabel(value: string): { label: string } | { error: string } {
   const label = normalize(value);
-  if (!label) return { ok: false, error: 'Informe o texto da opção.' };
-  if (label.length > 120) return { ok: false, error: 'A opção deve ter no máximo 120 caracteres.' };
-  const list = listOf(kind);
-  if (list.some((item) => item.toLocaleLowerCase('pt-BR') === label.toLocaleLowerCase('pt-BR'))) {
-    return { ok: false, error: 'Essa opção já existe.' };
-  }
-  replace(kind, [...list, label]);
-  return { ok: true };
+  if (!label) return { error: 'Informe o texto da opção.' };
+  if (label.length > 120) return { error: 'A opção deve ter no máximo 120 caracteres.' };
+  return { label };
 }
 
-export function renameExpeditionOption(kind: ExpeditionOptionKind, from: string, value: string): CatalogChangeResult {
-  const label = normalize(value);
-  if (!label) return { ok: false, error: 'Informe o texto da opção.' };
-  if (label.length > 120) return { ok: false, error: 'A opção deve ter no máximo 120 caracteres.' };
-  const list = listOf(kind);
+/** As três operações devolvem a lista nova; quem grava no servidor é a tela. */
+export function withAddedOption(list: readonly string[], value: string): OptionListResult {
+  const checked = checkLabel(value);
+  if ('error' in checked) return { ok: false, error: checked.error };
+  if (list.some((item) => same(item, checked.label))) return { ok: false, error: 'Essa opção já existe.' };
+  return { ok: true, list: [...list, checked.label] };
+}
+
+export function withRenamedOption(list: readonly string[], from: string, value: string): OptionListResult {
+  const checked = checkLabel(value);
+  if ('error' in checked) return { ok: false, error: checked.error };
   const index = list.indexOf(from);
   if (index < 0) return { ok: false, error: 'A opção não existe mais.' };
-  if (list.some((item, position) => position !== index && item.toLocaleLowerCase('pt-BR') === label.toLocaleLowerCase('pt-BR'))) {
-    return { ok: false, error: 'Essa opção já existe.' };
-  }
+  if (list.some((item, position) => position !== index && same(item, checked.label))) return { ok: false, error: 'Essa opção já existe.' };
   const next = [...list];
-  next[index] = label;
-  replace(kind, next);
-  return { ok: true };
+  next[index] = checked.label;
+  return { ok: true, list: next };
 }
 
-export function removeExpeditionOption(kind: ExpeditionOptionKind, value: string): CatalogChangeResult {
-  const list = listOf(kind);
+export function withoutOption(list: readonly string[], value: string): OptionListResult {
   if (!list.includes(value)) return { ok: false, error: 'A opção não existe mais.' };
   if (list.length <= 1) return { ok: false, error: 'Mantenha ao menos uma opção na lista.' };
-  replace(kind, list.filter((item) => item !== value));
-  return { ok: true };
+  return { ok: true, list: list.filter((item) => item !== value) };
 }
 
-/** Lê as listas sintéticas atuais e reage a alterações na mesma sessão do navegador. */
-export function useExpeditionOptionCatalog(): Catalog {
-  return useSyncExternalStore(subscribeExpeditionOptionCatalog, getExpeditionOptionCatalog, () => empty);
+const optionsPath = (spaceId: string) => `/workspaces/${encodeURIComponent(spaceId)}/expedition-options`;
+
+export async function saveExpeditionOptions(spaceId: string, kind: ExpeditionOptionKind, options: readonly string[]): Promise<ExpeditionOptionCatalog> {
+  const response = await lawSend('PUT', `${optionsPath(spaceId)}/${kind}`, { options });
+  return await response.json() as ExpeditionOptionCatalog;
+}
+
+export type ExpeditionOptionState = {
+  catalog: ExpeditionOptionCatalog;
+  status: 'loading' | 'ready' | 'failed';
+  replace: (next: ExpeditionOptionCatalog) => void;
+};
+
+/** Lê origem e determinação do banco da unidade; sem resposta, as listas ficam vazias e a falha aparece na tela. */
+export function useExpeditionOptionCatalog(spaceId: string): ExpeditionOptionState {
+  const [catalog, setCatalog] = useState<ExpeditionOptionCatalog>({ origins: [], determinations: [] });
+  const [status, setStatus] = useState<ExpeditionOptionState['status']>('loading');
+  useEffect(() => {
+    if (!spaceId) return;
+    let active = true;
+    lawGet<ExpeditionOptionCatalog>(optionsPath(spaceId)).then(
+      (result) => { if (active) { setCatalog(result); setStatus('ready'); } },
+      () => { if (active) setStatus('failed'); },
+    );
+    return () => { active = false; };
+  }, [spaceId]);
+  const replace = useCallback((next: ExpeditionOptionCatalog) => setCatalog(next), []);
+  return { catalog, status, replace };
 }

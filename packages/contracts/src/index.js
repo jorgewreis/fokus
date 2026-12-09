@@ -147,6 +147,7 @@ export const lawStandaloneTaskRegistrationSchema = {
     dueInDays: { type: 'integer', minimum: 0, maximum: 3650 },
     stage: { type: 'string', minLength: 1, maxLength: 80 },
     taskTypeId: { type: 'string', minLength: 1, maxLength: 64 },
+    taskModelId: { type: 'string', minLength: 1, maxLength: 64 },
     customFieldValues: { type: 'array', maxItems: 50, items: {
       type: 'object', additionalProperties: false, required: ['fieldId', 'value'],
       properties: { fieldId: { type: 'string', minLength: 1, maxLength: 64 }, value: {} },

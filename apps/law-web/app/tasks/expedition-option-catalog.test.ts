@@ -1,40 +1,19 @@
-import { afterEach, describe, expect, it } from 'vitest';
-import {
-  addExpeditionOption,
-  getExpeditionOptionCatalog,
-  removeExpeditionOption,
-  renameExpeditionOption,
-  resetExpeditionOptionCatalog,
-} from './expedition-option-catalog';
+import { describe, expect, it } from 'vitest';
+import { withAddedOption, withoutOption, withRenamedOption } from './expedition-option-catalog';
 
-afterEach(() => {
-  resetExpeditionOptionCatalog();
-});
-
-describe('expedition option catalog', () => {
-  it('starts with the approved origin and determination lists', () => {
-    expect(getExpeditionOptionCatalog()).toEqual({
-      origins: ['Despacho', 'Decisão', 'Audiência', 'Petição', 'Ofício', 'Interno da unidade'],
-      determinations: ['Intimar', 'Citar', 'Juntar documento', 'Expedir', 'Cumprir', 'Arquivar'],
-    });
-  });
-
-  it('adds, renames and removes options without inventing an API', () => {
-    expect(addExpeditionOption('origin', '  Mandado  ')).toEqual({ ok: true });
-    expect(getExpeditionOptionCatalog().origins.at(-1)).toBe('Mandado');
-    expect(renameExpeditionOption('origin', 'Mandado', 'Mandado judicial')).toEqual({ ok: true });
-    expect(getExpeditionOptionCatalog().origins).toContain('Mandado judicial');
-    expect(removeExpeditionOption('origin', 'Mandado judicial')).toEqual({ ok: true });
-    expect(getExpeditionOptionCatalog().origins).not.toContain('Mandado judicial');
+describe('expedition option lists', () => {
+  it('adds, renames and removes options returning the new list', () => {
+    const added = withAddedOption(['Despacho', 'Decisão'], '  Portaria  ');
+    expect(added).toEqual({ ok: true, list: ['Despacho', 'Decisão', 'Portaria'] });
+    const renamed = withRenamedOption(['Despacho', 'Portaria'], 'Portaria', 'Portaria da unidade');
+    expect(renamed).toEqual({ ok: true, list: ['Despacho', 'Portaria da unidade'] });
+    expect(withoutOption(['Despacho', 'Portaria da unidade'], 'Portaria da unidade')).toEqual({ ok: true, list: ['Despacho'] });
   });
 
   it('rejects duplicates, empty labels and removing the last option', () => {
-    expect(addExpeditionOption('determination', 'Intimar')).toEqual({ ok: false, error: 'Essa opção já existe.' });
-    expect(addExpeditionOption('determination', '   ')).toEqual({ ok: false, error: 'Informe o texto da opção.' });
-    for (const item of [...getExpeditionOptionCatalog().determinations].slice(1)) {
-      expect(removeExpeditionOption('determination', item).ok).toBe(true);
-    }
-    expect(removeExpeditionOption('determination', getExpeditionOptionCatalog().determinations[0]!))
-      .toEqual({ ok: false, error: 'Mantenha ao menos uma opção na lista.' });
+    expect(withAddedOption(['Intimar'], 'intimar')).toEqual({ ok: false, error: 'Essa opção já existe.' });
+    expect(withAddedOption(['Intimar'], '   ')).toEqual({ ok: false, error: 'Informe o texto da opção.' });
+    expect(withoutOption(['Intimar'], 'Intimar')).toEqual({ ok: false, error: 'Mantenha ao menos uma opção na lista.' });
+    expect(withRenamedOption(['A', 'B'], 'A', 'b')).toEqual({ ok: false, error: 'Essa opção já existe.' });
   });
 });

@@ -6,11 +6,12 @@ import Button from '@atlaskit/button/default/button';
 import {
   LAW_SIGNATURE_STAGE,
   type LawStandaloneTaskRegistration,
+  type LawTaskModel,
   evaluateFieldCondition,
   type LawTaskCustomField,
 } from '@fokus/contracts';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { LawApiError, lawSend } from '../../lib/law-api';
+import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
 import {
   AllocationFields,
   allocationPayload,
@@ -42,6 +43,8 @@ type Fields = {
   cnj: string;
   title: string;
   taskTypeId: string;
+  /** Modelo de tarefa escolhido; vazio = sem modelo. Com modelo, prazo e pontuação vêm dele. */
+  taskModelId: string;
   stage: string;
   days: string;
   /** Pontuação sintética da tarefa (1–5); não enviada à API nesta etapa. */
@@ -66,6 +69,7 @@ const initialFields = (catalog: NewTaskCatalog): Fields => ({
   cnj: '',
   title: '',
   taskTypeId: catalog.taskTypes[0]?.id ?? '',
+  taskModelId: '',
   stage: catalog.workflow?.stages.find((stage) => !stage.terminal && stage.code !== LAW_SIGNATURE_STAGE)?.code ?? '',
   days: '',
   taskPoints: '1',
@@ -130,6 +134,8 @@ export type NewTaskPanelProps = {
 export function NewTaskPanel({ spaceId, catalog, members, canReadProcess, onCreated, onClose }: NewTaskPanelProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [fields, setFields] = useState<Fields>(() => initialFields(catalog));
+  const [taskModels, setTaskModels] = useState<LawTaskModel[]>([]);
+  const [modelsFailed, setModelsFailed] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -142,6 +148,16 @@ export function NewTaskPanel({ spaceId, catalog, members, canReadProcess, onCrea
   // The server counts the days from the submission, so an open panel must not keep yesterday as base.
   const now = useNow();
   const process = useProcess(fields.cnj, canReadProcess);
+  useEffect(() => {
+    let active = true;
+    lawGet<LawTaskModel[]>(`/workspaces/${encodeURIComponent(spaceId)}/task-models`).then(
+      (result) => { if (active) setTaskModels(result.filter((model) => model.status === 'active')); },
+      () => { if (active) setModelsFailed(true); },
+    );
+    return () => { active = false; };
+  }, [spaceId]);
+  const selectedModel = taskModels.find((model) => model.id === fields.taskModelId);
+  const selectedModelVersion = selectedModel?.versions.find((version) => version.number === selectedModel.currentVersion);
   const selectedType = catalog.taskTypes.find((type) => type.id === fields.taskTypeId);
   // Só os campos pedidos na criação, e só os que a condição e/ou deixa aparecer diante do que já foi preenchido.
   const creationFields = (selectedType?.customFields ?? []).filter((field) => (field.moment ?? 'create') === 'create');
@@ -214,8 +230,8 @@ export function NewTaskPanel({ spaceId, catalog, members, canReadProcess, onCrea
       title: fields.title.trim(),
       taskTypeId: fields.taskTypeId,
       stage: fields.stage,
-      dueInDays: parseDays(fields.days)!,
-      taskPoints,
+      // Com modelo, o servidor aplica prazo máximo, pontuação, piso de prioridade e regra de alocação.
+      ...(selectedModel ? { taskModelId: selectedModel.id } : { dueInDays: parseDays(fields.days)!, taskPoints }),
       ...(customFieldValues.length ? { customFieldValues } : {}),
       ...allocationPayload(fields.allocation),
     };
@@ -275,6 +291,29 @@ export function NewTaskPanel({ spaceId, catalog, members, canReadProcess, onCrea
         {message('cnj')}
         <ProcessBlock state={process} />
 
+        <label>Modelo de tarefa
+          <select value={fields.taskModelId} aria-describedby="new-task-model-help" onChange={(event) => {
+            const model = taskModels.find((item) => item.id === event.target.value);
+            const version = model?.versions.find((item) => item.number === model.currentVersion);
+            const previous = selectedModel?.name;
+            change({
+              taskModelId: event.target.value,
+              ...(model && version ? {
+                days: String(version.maximumDays), taskPoints: String(version.points),
+                ...(!fields.title.trim() || fields.title === previous ? { title: model.name } : {}),
+              } : {}),
+            });
+          }}>
+            <option value="">Sem modelo</option>
+            {taskModels.map((model) => <option key={model.id} value={model.id}>{model.name}</option>)}
+          </select>
+        </label>
+        <p className="panel-note" id="new-task-model-help">
+          {modelsFailed ? 'Não foi possível carregar os modelos de tarefa.'
+            : selectedModelVersion ? `Prazo máximo, pontuação, prioridade mínima e regra de alocação vêm do modelo: ${selectedModelVersion.maximumDays} dias, ${selectedModelVersion.points} ponto(s).`
+              : 'Escolha um modelo cadastrado para herdar prazo, pontuação, prioridade e alocação.'}
+        </p>
+
         <label>Título
           <input ref={titleInput} value={fields.title} maxLength={500} required {...described('title')} onChange={(event) => change({ title: event.target.value })} />
         </label>
@@ -307,6 +346,7 @@ export function NewTaskPanel({ spaceId, catalog, members, canReadProcess, onCrea
             inputMode="numeric"
             maxLength={4}
             required
+            readOnly={Boolean(selectedModel)}
             aria-invalid={errors.days ? true : undefined}
             aria-describedby={['new-task-deadline-help', errors.days ? 'new-task-days-error' : null].filter(Boolean).join(' ')}
             onChange={(event) => change({ days: event.target.value })}
@@ -322,7 +362,7 @@ export function NewTaskPanel({ spaceId, catalog, members, canReadProcess, onCrea
         </div>
 
         <label>Pontuação da tarefa
-          <input value={fields.taskPoints} inputMode="numeric" maxLength={1} required {...described('taskPoints')}
+          <input value={fields.taskPoints} inputMode="numeric" maxLength={1} required readOnly={Boolean(selectedModel)} {...described('taskPoints')}
             aria-describedby="new-task-taskPoints-help" onChange={(event) => change({ taskPoints: event.target.value })} />
         </label>
         {message('taskPoints')}
