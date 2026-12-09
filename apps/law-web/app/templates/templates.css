@@ -54,24 +54,6 @@
 @media (prefers-reduced-motion: reduce) { .templates-kpi, .templates .templates-main { animation: none; transition: none; } }
 
 .templates-published-title { margin: 18px 0 8px; font-size: 15px; font-weight: 600; }
-.templates-composition { display: grid; gap: 14px; margin-bottom: 18px; padding: 16px; border: 1px solid var(--task-line); border-radius: 8px; background: var(--law-surface); }
-.templates-composition__intro h2, .templates-composition__preview h3, .templates-composition__panel h3, .templates-composition__model-card h4 { margin: 0 0 6px; }
-.templates-composition__intro p { margin: 0; color: var(--law-ink-soft); font-size: 12px; }
-.templates-composition__grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
-.templates-composition__panel { display: grid; gap: 10px; align-content: start; }
-.templates-composition__list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.templates-composition__list > li { display: grid; gap: 6px; padding: 8px 10px; border: 1px solid var(--task-line); border-radius: 6px; }
-.templates-composition__list ol { display: grid; gap: 4px; margin: 0; padding-left: 18px; }
-.templates-composition__row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.templates-composition__form { display: grid; gap: 8px; }
-.templates-composition__form label, .templates-composition__stage label { display: grid; gap: 4px; color: var(--law-ink-soft); font-size: 12px; }
-.templates-composition__form input { height: 32px; padding: 0 8px; border: 1px solid #c9ced6; border-radius: 6px; color: var(--law-ink); background: var(--law-surface); font-size: 13px; }
-.templates-composition__stage { display: grid; gap: 6px; padding: 8px; border: 1px dashed var(--task-line); border-radius: 6px; }
-.templates-composition__check { display: flex; align-items: center; gap: 8px; color: var(--law-ink); font-size: 13px; }
-.templates-composition__preview { display: grid; gap: 10px; }
-.templates-composition__model-card { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--task-line); border-radius: 6px; background: var(--task-soft); }
-.templates-composition__task-tree { display: grid; gap: 8px; margin: 0; padding-left: 18px; }
-.templates-composition__task-tree ol { margin: 4px 0 0; padding-left: 18px; }
 
 .templates-more { position: relative; }
 .templates-more summary { list-style: none; width: 32px; height: 32px; display: inline-grid; place-items: center; border: 1px solid var(--task-line); border-radius: 6px; cursor: pointer; }

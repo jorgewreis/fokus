@@ -7,7 +7,6 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
 import { useLawSession } from '../session-context';
 import { Count, stagger } from '../analytics/charts';
-import { RichCompositionPanel } from './rich-composition-panel';
 import { TaskModelsPanel } from './task-models-panel';
 import {
   compareVersions, draftFromVersion, summarizeChanges, validateDraft, type DraftTask, type TaskChange,
@@ -56,8 +55,8 @@ export function TemplatesWorkspace() {
       <header className="tasks-heading">
         <h1>Modelos de expedição</h1>
         <p>
-          Monte tarefas com etapas e compose o modelo a partir delas (demonstração sintética).
-          As versões publicadas na API continuam imutáveis: qualquer correção cria nova versão.
+          Cadastre primeiro os modelos de tarefa (pontuação, prazo, prioridade mínima e regras de alocação) e depois os modelos de expedição, que agrupam tarefas.
+          As versões publicadas são imutáveis: qualquer correção cria nova versão.
         </p>
       </header>
       {allowed ? <Templates /> : (
@@ -143,8 +142,7 @@ function Templates() {
   return (
     <>
     <TaskModelsPanel />
-    <RichCompositionPanel />
-    <h2 className="templates-published-title">Modelos publicados</h2>
+    <h2 className="templates-published-title">Modelos de expedição publicados</h2>
     <Summary templates={data.templates} />
     <div className="templates-layout">
       <nav className="templates-list" aria-label="Modelos cadastrados">
