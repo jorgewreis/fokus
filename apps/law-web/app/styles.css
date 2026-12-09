@@ -506,6 +506,6 @@ a.app-navigation__link.is-active { color: #fff; background: var(--law-primary); 
 .mark-dot { display: inline-block; width: 6px; height: 6px; border-radius: 4px; background: currentColor; vertical-align: middle; }
 .confidentiality-lock__icon { width: 12px; height: 12px; filter: brightness(0) opacity(0.72); }
 
-.stream-icon.chevron { width: 12px; height: 12px; filter: brightness(0) saturate(100%); margin-inline-end: 0; margin-inline-start: 4px; vertical-align: middle; }
+.stream-icon.chevron { width: 9px; height: 9px; filter: brightness(0) saturate(100%); margin-inline-end: 0; margin-inline-start: 4px; vertical-align: middle; }
 button > .stream-icon.chevron:only-child { margin-inline-start: 0; }
-.stream-icon[src*="/Arrow-Down-1"], .stream-icon[src*="/Keyboard-Arrow-Right"] { width: 12px; height: 12px; filter: brightness(0) saturate(100%); }
+.stream-icon[src*="/Arrow-Down-1"], .stream-icon[src*="/Keyboard-Arrow-Right"] { width: 9px; height: 9px; filter: brightness(0) saturate(100%); }
