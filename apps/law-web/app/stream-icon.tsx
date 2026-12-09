@@ -11,7 +11,10 @@ export type StreamIconName =
   | 'Search-1--Streamline-Ultimate.png'
   | 'Information-Circle--Streamline-Ultimate.png'
   | 'Lock-1--Streamline-Ultimate.png'
-  | 'Navigation-Menu-3--Streamline-Ultimate-Bold.png';
+  | 'Navigation-Menu-3--Streamline-Ultimate-Bold.png'
+  | 'Calendar-Skull--Streamline-Ultimate.png'
+  | 'Calendar-Warning--Streamline-Ultimate.png'
+  | 'Calendar-Disable-1--Streamline-Ultimate.png';
 
 export function StreamIcon({ name, size = 14, rotate = 0, className }: { name: StreamIconName; size?: number; rotate?: number; className?: string }) {
   return (

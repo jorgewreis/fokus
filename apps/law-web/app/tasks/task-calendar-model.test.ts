@@ -15,13 +15,13 @@ describe('calendarMarking', () => {
       tone: 'overdue', mark: 'overdue', text: 'vencida', near: false,
     });
     expect(calendarMarking({ dueStatus: 'today', daysUntilDue: 0 }, 3)).toEqual({
-      tone: 'today', mark: 'today', text: 'vence hoje', near: false,
+      tone: 'today', mark: 'near', text: 'vence hoje', near: false,
     });
     expect(calendarMarking({ dueStatus: 'upcoming', daysUntilDue: 0 }, 3)).toEqual({
-      tone: 'today', mark: 'today', text: 'vence hoje', near: false,
+      tone: 'today', mark: 'near', text: 'vence hoje', near: false,
     });
     expect(calendarMarking({ dueStatus: 'upcoming', daysUntilDue: 2 }, 3)).toEqual({
-      tone: 'upcoming', mark: 'today', text: 'futuro', near: true,
+      tone: 'upcoming', mark: 'near', text: 'futuro', near: true,
     });
     expect(calendarMarking({ dueStatus: 'upcoming', daysUntilDue: 10 }, 3)).toEqual({
       tone: 'upcoming', mark: '', text: 'futuro', near: false,

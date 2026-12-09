@@ -80,9 +80,10 @@ export type TaskCalendarProps = {
 
 /** The tasks of the list by due date, in calendar days, with a list alternative. */
 function MarkIcon({ mark }: { mark: string }) {
-  if (mark === 'overdue') return <StreamIcon name="Arrow-Down-1--Streamline-Ultimate.png" rotate={180} />;
+  if (mark === 'overdue') return <StreamIcon name="Calendar-Disable-1--Streamline-Ultimate.png" />;
+  if (mark === 'critical') return <StreamIcon name="Calendar-Skull--Streamline-Ultimate.png" />;
   if (mark === 'closed') return <StreamIcon name="Single-Man-Actions-Check-1--Streamline-Ultimate.png" />;
-  return <span className="mark-dot" />;
+  return <StreamIcon name="Calendar-Warning--Streamline-Ultimate.png" />;
 }
 
 export function TaskCalendar({ spaceId, filters, stamp, onOpen }: TaskCalendarProps) {
@@ -195,7 +196,7 @@ export function TaskCalendar({ spaceId, filters, stamp, onOpen }: TaskCalendarPr
         </ToolMenu>
       </div>
       <p className="task-calendar-note">{CALENDAR_NATURE} {CALENDAR_DISCLAIMER}</p>
-      <p className="task-calendar-legend" aria-label="Legenda de vencimentos"><StreamIcon name="Arrow-Down-1--Streamline-Ultimate.png" rotate={180} /> vencida · <span className="mark-dot" /> vence hoje · futuro · <StreamIcon name="Single-Man-Actions-Check-1--Streamline-Ultimate.png" /> encerrada
+      <p className="task-calendar-legend" aria-label="Legenda de vencimentos"><StreamIcon name="Calendar-Disable-1--Streamline-Ultimate.png" /> vencida · <StreamIcon name="Calendar-Skull--Streamline-Ultimate.png" /> crítica · <StreamIcon name="Calendar-Warning--Streamline-Ultimate.png" /> vence hoje · futuro · <StreamIcon name="Single-Man-Actions-Check-1--Streamline-Ultimate.png" /> encerrada
         {current && !current.failed && (
           <span className="task-muted"> · {buckets.overdue} vencida(s), {buckets.today} hoje, {buckets.future} futuro(s)</span>
         )}
