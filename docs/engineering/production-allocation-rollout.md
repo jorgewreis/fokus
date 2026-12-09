@@ -14,7 +14,7 @@ A produção será contada a partir da implantação da regra, com a data inicia
 
 | Fase | Conteúdo | Estado |
 | --- | --- | --- |
-| 0 | UI deixa explícito que o modo ponderado operacional está indisponível; `/distribution-preview` permanece protótipo com amostra fictícia | Feito |
+| 0 | UI deixa explícito que o modo ponderado operacional está indisponível; a tela de protótipo `/distribution-preview` foi removida (09/12/2026) | Feito |
 | 1 | Persistência de `taskPoints` (1–5) em `law_work_item_production_values` no cadastro avulso (`POST …/standalone-tasks`) | Feito |
 | 2 | Prévia com membros reais + política ativa + `selectByProduction` (sem write de assignee) | Pendente — exige política ativável e agregações |
 | 3 | Modo de alocação operacional por produção nas rotas + auditoria | Pendente — bloqueado pelas pré-condições acima |

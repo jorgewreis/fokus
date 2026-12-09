@@ -60,7 +60,6 @@ test('shows the case data, forecasts the conclusion and creates another task of 
     processCnj: cnj, title: 'Expedir ofício sintético', taskTypeId: 'type-task', stage: 'open', dueInDays: 10,
     taskPoints: 2, allowSelfClaimWhenAllocated: true,
   });
-  await expect.poll(() => page.evaluate(() => sessionStorage.getItem('fokus.law.syntheticTaskPoints'))).toBe('2');
 
   page.once('dialog', (dialog) => dialog.accept());
   await panel.getByRole('button', { name: 'Cancelar' }).click();
