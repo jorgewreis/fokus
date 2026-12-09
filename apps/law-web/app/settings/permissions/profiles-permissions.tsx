@@ -396,7 +396,7 @@ export function ProfilesPermissionsPrototype() {
                     aria-label={`Mais ações para ${member.displayName ?? identifier(member.subject)}`}
                     onClick={() => setMenuFor(menuFor === member.subject ? null : member.subject)}><StreamIcon name="Navigation-Menu-Horizontal--Streamline-Ultimate.png" /></button>
                   {menuFor === member.subject && <div className="perm-menu" role="menu">
-                    <button type="button" role="menuitem" onClick={() => openProfileEditor(member)}>Editar perfil</button>
+                    <button type="button" role="menuitem" onClick={() => openProfileEditor(member)}><StreamIcon name="Pencil-1--Streamline-Ultimate.png" /> Editar perfil</button>
                   </div>}
                 </td>}
               </tr>)}

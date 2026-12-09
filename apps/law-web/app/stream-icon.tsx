@@ -18,6 +18,7 @@ export type StreamIconName =
   | 'Calendar-Warning--Streamline-Ultimate.png'
   | 'Calendar-Disable-1--Streamline-Ultimate.png'
   | 'Single-Man-Actions-Edit-1--Streamline-Ultimate.png'
+  | 'Pencil-1--Streamline-Ultimate.png'
   | 'Single-Man-Actions-Warning--Streamline-Ultimate.png'
   | 'Single-Man-Actions-Time--Streamline-Ultimate.png'
   | 'Single-Man-Actions-Check-1--Streamline-Ultimate.png'

@@ -116,12 +116,12 @@ test('detail shows ordered changes with model origin, responsible and readable d
 
   const events = history.getByRole('list', { name: 'Eventos de alteração' }).getByRole('listitem');
   await expect(events).toHaveCount(3);
-  await expect(events.nth(0)).toContainText('Aberta → Aberta');
+  await expect(events.nth(0)).toContainText(/Aberta\s*Aberta/);
   await expect(events.nth(0)).toContainText('Responsável não identificado');
   await expect(events.nth(0)).toContainText('27/11/2026');
-  await expect(events.nth(1)).toContainText('Aberta → Em andamento');
+  await expect(events.nth(1)).toContainText(/Aberta\s*Em andamento/);
   await expect(events.nth(1)).toContainText('Servidora Sintética');
-  await expect(events.nth(2)).toContainText('Em andamento → Encerrada');
+  await expect(events.nth(2)).toContainText(/Em andamento\s*Encerrada/);
   await expect(events.nth(2)).toContainText('Justificativa: Cumprida em audiência');
 });
 

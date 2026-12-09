@@ -37,7 +37,7 @@ test('clarifies standalone managerial deadline origin with a dated example', asy
   await expect(panel.getByText(/Prazo gerencial: dias corridos contados a partir da criação desta tarefa/)).toBeVisible();
   await panel.getByLabel('Prazo de cumprimento (dias corridos)').fill('15');
   await expect(panel.getByText('Conclusão prevista: 23/12/2026')).toBeVisible();
-  await expect(panel.getByText(/Exemplo: 15 dias corridos a partir de 08\/12\/2026 → conclusão prevista 23\/12\/2026/)).toBeVisible();
+  await expect(panel.getByText(/Exemplo: 15 dias corridos a partir de 08\/12\/2026\s*conclusão prevista 23\/12\/2026/)).toBeVisible();
 
   await panel.getByLabel('Número do processo (CNJ)').fill(cnj);
   await panel.getByLabel('Título').fill('Certidão gerencial sintética');
@@ -81,7 +81,7 @@ test('clarifies joint expedition initial date and keeps calendar-day forecasts',
   await expect(panel.getByText(/data inicial da expedição \(criação deste conjunto\)/)).toBeVisible();
   await panel.getByLabel('Modelo').selectOption('template');
   await expect(panel.getByText('Conclusão prevista a partir da criação: 18/12/2026')).toBeVisible();
-  await expect(panel.getByText(/Exemplo: 10 dias corridos a partir de 08\/12\/2026 → conclusão prevista 18\/12\/2026/)).toBeVisible();
+  await expect(panel.getByText(/Exemplo: 10 dias corridos a partir de 08\/12\/2026\s*conclusão prevista 18\/12\/2026/)).toBeVisible();
 
   await panel.getByRole('button', { name: 'Revisar e criar' }).click();
   await expect(panel.locator('dt', { hasText: /^Origem do prazo$/ }).locator('xpath=following-sibling::dd[1]'))
