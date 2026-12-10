@@ -1178,7 +1178,7 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     await expect(stages.move(sessionFor('work-synthetic'), 'server', spaceId, taskId, { direction: 'next' }, false)).rejects.toBeInstanceOf(TaskStageNotAllowedError);
   });
 
-  it('follows the flow of the model: skips a stage, refuses a destination it does not list and keeps nature and proof', async () => {
+  it('follows the flow of the model: skips a stage, refuses a destination it does not list and keeps nature', async () => {
     const spaceId = 'template-flow-synthetic';
     await pool.execute(`INSERT INTO law_work_spaces (organization_id, unit_id, space_id, code, name, status)
       VALUES (?, ?, ?, ?, ?, 'active')`, ['synthetic-org', 'synthetic-unit', spaceId, 'template-flow', 'Template Flow']);
@@ -1192,10 +1192,10 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
       stages: [
         { name: 'Redigir', maximumDays: 2, notify: 'assignee', transitions: [3] },
         { name: 'Revisar', maximumDays: 2, notify: 'both' },
-        { name: 'Assinar', maximumDays: 2, notify: 'lead', nature: 'signature', requiresProof: true, transitions: [1, 0] },
+        { name: 'Assinar', maximumDays: 2, notify: 'lead', nature: 'signature', transitions: [1, 0] },
       ] });
-    expect(model.versions[0]!.stages.map((stage) => [stage.nature, stage.requiresProof, stage.transitions])).toEqual([
-      ['common', false, [3]], ['common', false, [1, 3]], ['signature', true, [0, 1]]]);
+    expect(model.versions[0]!.stages.map((stage) => [stage.nature, stage.transitions])).toEqual([
+      ['common', [3]], ['common', [1, 3]], ['signature', [0, 1]]]);
     const template = await expeditions.createTemplate(lead, spaceId, { name: 'Modelo com fluxo', tasks: [{ title: 'Minutar fluxo', dueInDays: 5 }] });
     const created = await expeditions.createFromTemplate(lead, 'lead', spaceId,
       { processCnj, origin: 'Audiência', priority: 'low', determinationTitle: 'Determinação com fluxo', templateId: template.id });

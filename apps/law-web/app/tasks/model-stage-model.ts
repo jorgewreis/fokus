@@ -8,7 +8,6 @@ export type ModelStageRow = {
   detail: string;
   notice: string;
   nature: LawTaskModelStageState['stages'][number]['nature'];
-  requiresProof: boolean;
 };
 
 const NOTICE: Record<LawTaskModelStageState['stages'][number]['notify'], string> = {
@@ -21,12 +20,12 @@ const DAY_MS = 86_400_000;
 
 export function modelStageRows(state: LawTaskModelStageState, now: Date): ModelStageRow[] {
   return state.stages.map((stage): ModelStageRow => {
-    if (stage.position < state.current) return { position: stage.position, name: stage.name, status: 'done', detail: `${days(stage.maximumDays)} · concluída`, notice: NOTICE[stage.notify], nature: stage.nature, requiresProof: stage.requiresProof };
-    if (stage.position > state.current) return { position: stage.position, name: stage.name, status: 'next', detail: days(stage.maximumDays), notice: NOTICE[stage.notify], nature: stage.nature, requiresProof: stage.requiresProof };
+    if (stage.position < state.current) return { position: stage.position, name: stage.name, status: 'done', detail: `${days(stage.maximumDays)} · concluída`, notice: NOTICE[stage.notify], nature: stage.nature };
+    if (stage.position > state.current) return { position: stage.position, name: stage.name, status: 'next', detail: days(stage.maximumDays), notice: NOTICE[stage.notify], nature: stage.nature };
     const due = new Date(state.dueAt);
     const verb = due.getTime() < now.getTime() ? 'venceu' : 'vence';
     return { position: stage.position, name: stage.name, status: 'current',
-      detail: `${days(stage.maximumDays)} · entrou em ${day.format(new Date(state.enteredAt))} · ${verb} em ${day.format(due)}`, notice: NOTICE[stage.notify], nature: stage.nature, requiresProof: stage.requiresProof };
+      detail: `${days(stage.maximumDays)} · entrou em ${day.format(new Date(state.enteredAt))} · ${verb} em ${day.format(due)}`, notice: NOTICE[stage.notify], nature: stage.nature };
   });
 }
 
@@ -65,4 +64,3 @@ export const canGoBack = (state: LawTaskModelStageState): boolean => previousSta
 export const canGoForward = (state: LawTaskModelStageState): boolean => nextStage(state) !== null;
 
 export const NATURE_LABEL = { common: '', signature: 'Assinatura', dispatch: 'Envio' } as const;
-export const PROOF_LABEL = { common: '', signature: 'exige anexo assinado', dispatch: 'exige comprovante de envio' } as const;

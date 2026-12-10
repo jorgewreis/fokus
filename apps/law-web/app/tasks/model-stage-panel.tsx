@@ -4,7 +4,7 @@ import Button from '../action-button';
 import type { LawTaskModelStageState } from '@fokus/contracts';
 import { useEffect, useState } from 'react';
 import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
-import { canGoBack, canGoForward, modelStageDelay, modelStageRows, NATURE_LABEL, otherStages, PROOF_LABEL } from './model-stage-model';
+import { canGoBack, canGoForward, modelStageDelay, modelStageRows, NATURE_LABEL, otherStages } from './model-stage-model';
 
 /**
  * Etapas do modelo de tarefa em andamento: linha do tempo com o tempo máximo de cada etapa e a ação na linha atual.
@@ -50,7 +50,7 @@ export function ModelStagePanel({ base, canChange }: { base: string; canChange: 
           <li key={row.position} className={`is-${row.status}`} aria-current={row.status === 'current' ? 'step' : undefined}>
             <span className="model-stages__dot" aria-hidden="true" />
             <span><b>{row.name}</b> <span className="panel-note">· {row.detail}</span>
-              {row.nature !== 'common' && <span className="panel-note"> · {NATURE_LABEL[row.nature]}{row.requiresProof ? `, ${PROOF_LABEL[row.nature]}` : ''}</span>}</span>
+              {row.nature !== 'common' && <span className="panel-note"> · {NATURE_LABEL[row.nature]}</span>}</span>
             {row.status === 'current' && canChange ? (
               <span className="model-stages__actions">
                 {canGoForward(state) && <Button appearance="primary" isDisabled={busy} onClick={() => void move({ direction: 'next' })}>Avançar</Button>}

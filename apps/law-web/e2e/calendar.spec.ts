@@ -4,7 +4,7 @@ import { list, mockApi, row, signedIn } from './support';
 const items = [
   row({ id: 'late', title: 'Enviar intimação', dueAt: '2026-12-02T15:00:00.000Z', dueStatus: 'overdue', daysUntilDue: -2 }),
   row({ id: 'today', title: 'Oficiar a polícia', dueAt: '2026-12-04T15:00:00.000Z', dueStatus: 'today', daysUntilDue: 0 }),
-  row({ id: 'soon', title: 'Juntar comprovante', dueAt: '2026-12-09T15:00:00.000Z', dueStatus: 'upcoming', daysUntilDue: 5 }),
+  row({ id: 'soon', title: 'Certificar prazo', dueAt: '2026-12-09T15:00:00.000Z', dueStatus: 'upcoming', daysUntilDue: 5 }),
 ];
 
 test('shows overdue, today and future text and keeps the list filters', async ({ page }) => {
@@ -21,8 +21,8 @@ test('shows overdue, today and future text and keeps the list filters', async ({
   await expect(month.getByRole('gridcell', { name: /quarta-feira, 2 de dezembro de 2026/ })).toBeVisible();
   await expect(month.getByRole('button', { name: /Enviar intimação, vencida, prazo gerencial/ })).toBeVisible();
   await expect(month.getByRole('button', { name: /Oficiar a polícia, vence hoje, prazo gerencial/ })).toBeVisible();
-  await expect(month.getByRole('button', { name: /Juntar comprovante, futuro, prazo gerencial/ })).toBeVisible();
-  await expect(month.getByRole('button', { name: /Juntar comprovante, futuro/ })).toContainText('futuro');
+  await expect(month.getByRole('button', { name: /Certificar prazo, futuro, prazo gerencial/ })).toBeVisible();
+  await expect(month.getByRole('button', { name: /Certificar prazo, futuro/ })).toContainText('futuro');
   await expect(month.getByRole('button', { name: /Oficiar a polícia, vence hoje/ })).toContainText('vence hoje');
 
   await page.getByRole('button', { name: 'Visualização' }).click();

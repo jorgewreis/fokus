@@ -13,7 +13,7 @@ export class TaskStageBoundaryError extends Error {}
 const DAY_MS = 86_400_000;
 
 export interface TaskStageView {
-  stages: readonly { position: number; name: string; maximumDays: number; notify: TaskModelStageNotify; nature: StageNature; requiresProof: boolean; transitions: readonly number[] }[];
+  stages: readonly { position: number; name: string; maximumDays: number; notify: TaskModelStageNotify; nature: StageNature; transitions: readonly number[] }[];
   current: number;
   enteredAt: string;
   dueAt: string;
@@ -55,13 +55,13 @@ export class TaskStageService {
 
   private async view(session: LawSession, spaceId: string, row: Row): Promise<TaskStageView> {
     const [stages] = await this.pool.execute<Array<RowDataPacket & { position: number; name: string; maximumDays: number; notify: TaskModelStageNotify;
-      nature: StageNature; requiresProof: number; transitions: number[] | string | null }>>(
-      `SELECT position, name, maximum_days AS maximumDays, notify, nature, requires_proof AS requiresProof, transitions FROM law_task_model_stages
+      nature: StageNature; transitions: number[] | string | null }>>(
+      `SELECT position, name, maximum_days AS maximumDays, notify, nature, transitions FROM law_task_model_stages
        WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND model_id = ? AND version_number = ? ORDER BY position`,
       [session.tenant.organizationId, session.tenant.unitId, spaceId, row.modelId, row.version]);
     const list = stages.map((stage) => ({
       position: Number(stage.position), name: stage.name, maximumDays: Number(stage.maximumDays), notify: stage.notify,
-      nature: stage.nature, requiresProof: Boolean(stage.requiresProof),
+      nature: stage.nature,
       transitions: effectiveTransitions(Number(stage.position), stages.length,
         stage.transitions === null ? null : (typeof stage.transitions === 'string' ? JSON.parse(stage.transitions) as number[] : stage.transitions)),
     }));

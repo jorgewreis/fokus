@@ -117,7 +117,7 @@ test('draws the 70-day cubes and the 15-day deadline bars from the API', async (
     'GET /workspaces/space/central/deadlines': { status: 200, body: { spaceId: 'space', from: '2026-11-24', to: '2026-12-08', days: deadlineDays } },
     'GET /workspaces/space/notifications': { status: 200, body: { unread: 2, items: [
       { key: 'a', type: 'overdue', workItemId: 'w1', title: 'Enviar intimação', cnj: '', confidentialityLevel: 0, dueAt: '2026-12-01T15:00:00Z', daysUntilDue: -7, read: false },
-      { key: 'b', type: 'due_soon', workItemId: 'w2', title: 'Juntar comprovante', cnj: '', confidentialityLevel: 0, dueAt: '2026-12-10T15:00:00Z', daysUntilDue: 2, read: false },
+      { key: 'b', type: 'due_soon', workItemId: 'w2', title: 'Certificar prazo', cnj: '', confidentialityLevel: 0, dueAt: '2026-12-10T15:00:00Z', daysUntilDue: 2, read: false },
     ] } },
   });
   await page.goto('/central');

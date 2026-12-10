@@ -63,10 +63,10 @@ test('edits the ordered stages and publishes them with the new version', async (
   });
 });
 
-test('configures nature, proof and destinations of a state', async ({ page }) => {
+test('configures nature and destinations of a state', async ({ page }) => {
   const withStages = { ...model, versions: [{ ...model.versions[0], stages: [
-    { position: 1, name: 'Em minuta', maximumDays: 3, notify: 'assignee', nature: 'common', requiresProof: false, transitions: [2] },
-    { position: 2, name: 'Aguardando assinatura', maximumDays: 2, notify: 'lead', nature: 'common', requiresProof: false, transitions: [1, 0] },
+    { position: 1, name: 'Em minuta', maximumDays: 3, notify: 'assignee', nature: 'common', transitions: [2] },
+    { position: 2, name: 'Aguardando assinatura', maximumDays: 2, notify: 'lead', nature: 'common', transitions: [1, 0] },
   ] }] };
   const calls = await mockApi(page, {
     ...lead,
@@ -77,16 +77,15 @@ test('configures nature, proof and destinations of a state', async ({ page }) =>
   const form = page.getByRole('form', { name: 'Modelo Minutar o documento' });
   await expect(form.getByLabel('Caminho do fluxo')).toContainText('Em minuta');
   await form.getByLabel('Natureza do estado 2').selectOption('signature');
-  await form.getByLabel('exige anexo assinado').check();
   await form.getByRole('button', { name: 'Adicionar estado' }).click();
   await form.getByLabel('Nome do estado 3').fill('Aguardando envio');
   await form.getByLabel('Natureza do estado 3').selectOption('dispatch');
   await form.getByRole('button', { name: 'Publicar versão 4' }).click();
   await expect.poll(() => calls.find((call) => call.key === 'PUT /workspaces/space/task-models/model-1')?.body).toMatchObject({
     stages: [
-      { name: 'Em minuta', nature: 'common', requiresProof: false },
-      { name: 'Aguardando assinatura', nature: 'signature', requiresProof: true },
-      { name: 'Aguardando envio', nature: 'dispatch', requiresProof: false },
+      { name: 'Em minuta', nature: 'common' },
+      { name: 'Aguardando assinatura', nature: 'signature' },
+      { name: 'Aguardando envio', nature: 'dispatch' },
     ],
   });
 });

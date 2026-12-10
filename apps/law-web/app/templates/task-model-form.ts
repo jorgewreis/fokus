@@ -18,14 +18,13 @@ export interface RuleDraft {
 export interface StageDraft {
   /** Identifica a etapa nos destinos, para que subir, descer ou remover não bagunce o fluxo. */
   key: string; name: string; maximumDays: string; notify: LawTaskModelStageNotify;
-  nature: LawTaskModelStageNature; requiresProof: boolean;
+  nature: LawTaskModelStageNature;
   /** Chaves das etapas de destino; 'done' é Concluída. Nulo mantém o fluxo linear (volta uma, avança uma). */
   to: string[] | null;
 }
 export const DONE_KEY = 'done';
 export const NATURE_NAMES: Record<LawTaskModelStageNature, string> = { common: 'Comum', signature: 'Assinatura', dispatch: 'Envio' };
 export const NATURE_OPTIONS = Object.keys(NATURE_NAMES) as LawTaskModelStageNature[];
-export const PROOF_NAMES: Record<LawTaskModelStageNature, string> = { common: '', signature: 'exige anexo assinado', dispatch: 'exige comprovante de envio' };
 export interface ModelDraft {
   name: string; points: string; minimumPriority: LawTaskPriority; maximumDays: string; overdueDaysPerLevel: string; rules: RuleDraft[];
   stages: StageDraft[];
@@ -36,7 +35,7 @@ export const NOTIFY_NAMES: Record<LawTaskModelStageNotify, string> = {
 export const NOTIFY_OPTIONS = Object.keys(NOTIFY_NAMES) as LawTaskModelStageNotify[];
 let stageCounter = 0;
 export const newStageKey = (): string => `stage-${++stageCounter}`;
-export const emptyStage = (): StageDraft => ({ key: newStageKey(), name: '', maximumDays: '2', notify: 'assignee', nature: 'common', requiresProof: false, to: null });
+export const emptyStage = (): StageDraft => ({ key: newStageKey(), name: '', maximumDays: '2', notify: 'assignee', nature: 'common', to: null });
 
 /** Destinos da etapa: os escolhidos ou, sem escolha, voltar uma etapa e avançar uma (a última avança para Concluída). */
 export function stageTargets(stages: readonly StageDraft[], index: number): string[] {
@@ -61,9 +60,7 @@ export function removeStage(stages: readonly StageDraft[], index: number): Stage
   return stages.filter((_, position) => position !== index).map((stage) => (stage.to ? { ...stage, to: stage.to.filter((entry) => entry !== key) } : stage));
 }
 
-/** Natureza comum não exige comprovante; trocar a natureza desliga a exigência quando deixa de valer. */
-export const withNature = (stage: StageDraft, nature: LawTaskModelStageNature): StageDraft =>
-  ({ ...stage, nature, requiresProof: nature === 'common' ? false : stage.requiresProof });
+export const withNature = (stage: StageDraft, nature: LawTaskModelStageNature): StageDraft => ({ ...stage, nature });
 
 export const emptyRule = (): RuleDraft => ({ criterion: 'least_loaded', assigneeSubject: '', role: 'server', actClasses: '', priorities: [], maxOpenTasks: '' });
 export const emptyDraft = (): ModelDraft => ({ name: '', points: '1', minimumPriority: 'low', maximumDays: '10', overdueDaysPerLevel: '5', rules: [emptyRule()], stages: [] });
@@ -72,7 +69,7 @@ export const emptyDraft = (): ModelDraft => ({ name: '', points: '1', minimumPri
 export function draftStages(stored: LawTaskModelVersion['stages']): StageDraft[] {
   const drafts: StageDraft[] = stored.map((stage) => ({
     key: newStageKey(), name: stage.name, maximumDays: String(stage.maximumDays), notify: stage.notify,
-    nature: stage.nature ?? 'common', requiresProof: Boolean(stage.requiresProof), to: null,
+    nature: stage.nature ?? 'common', to: null,
   }));
   return drafts.map((draft, index) => {
     const transitions = stored[index].transitions;
@@ -135,7 +132,7 @@ export function inputFromDraft(draft: ModelDraft): LawTaskModelInput {
     maximumDays: Number(draft.maximumDays), overdueDaysPerLevel: Number(draft.overdueDaysPerLevel),
     stages: draft.stages.map((stage) => ({
       name: stage.name.trim(), maximumDays: Number(stage.maximumDays), notify: stage.notify,
-      nature: stage.nature, requiresProof: stage.nature !== 'common' && stage.requiresProof,
+      nature: stage.nature,
       ...(stage.to ? { transitions: stage.to.map((key) => (key === DONE_KEY ? 0 : draft.stages.findIndex((other) => other.key === key) + 1)) } : {}),
     })),
     rules: draft.rules.map((rule) => {

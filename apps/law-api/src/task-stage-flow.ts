@@ -9,7 +9,6 @@ export const DONE_POSITION = 0;
 
 export interface StageFlowInput {
   nature?: StageNature;
-  requiresProof?: boolean;
   /** Posições de destino a partir de 1; 0 é Concluída. Ausente mantém o fluxo linear. */
   transitions?: readonly number[];
 }
@@ -28,8 +27,6 @@ export function stageFlowProblem(stages: readonly StageFlowInput[]): string | nu
   for (const [index, stage] of stages.entries()) {
     const position = index + 1;
     if (stage.nature !== undefined && !STAGE_NATURES.includes(stage.nature)) return 'stage.nature';
-    if (stage.requiresProof !== undefined && typeof stage.requiresProof !== 'boolean') return 'stage.requiresProof';
-    if (stage.requiresProof && (stage.nature ?? 'common') === 'common') return 'stage.requiresProof';
     if (stage.transitions === undefined) continue;
     const seen = new Set<number>();
     for (const target of stage.transitions) {

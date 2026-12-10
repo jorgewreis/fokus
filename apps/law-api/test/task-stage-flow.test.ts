@@ -26,12 +26,11 @@ describe('directionTarget', () => {
 });
 
 describe('stageFlowProblem', () => {
-  const base = [{ nature: 'common' as const }, { nature: 'signature' as const, requiresProof: true }, { nature: 'dispatch' as const }];
+  const base = [{ nature: 'common' as const }, { nature: 'signature' as const }, { nature: 'dispatch' as const }];
   it('accepts a coherent flow', () => {
     expect(stageFlowProblem([{ transitions: [2] }, { ...base[1], transitions: [3, 1] }, { ...base[2], transitions: [0] }])).toBeNull();
   });
   it.each<[string, Parameters<typeof stageFlowProblem>[0]]>([
-    ['proof on a common stage', [{ nature: 'common', requiresProof: true }]],
     ['unknown nature', [{ nature: 'x' as never }]],
     ['transition to itself', [{ transitions: [1] }, {}]],
     ['transition beyond the last stage', [{ transitions: [5] }, {}]],
@@ -48,7 +47,7 @@ describe('validateTaskModel with a flow', () => {
     name: 'Minutar', points: 2, minimumPriority: 'low', maximumDays: 10, rules: [],
     stages: [
       { name: 'Em minuta', maximumDays: 3, notify: 'assignee', transitions: [2] },
-      { name: 'Aguardando assinatura', maximumDays: 2, notify: 'lead', nature: 'signature', requiresProof: true, transitions: [3, 1] },
+      { name: 'Aguardando assinatura', maximumDays: 2, notify: 'lead', nature: 'signature', transitions: [3, 1] },
       { name: 'Aguardando envio', maximumDays: 2, notify: 'assignee', nature: 'dispatch', transitions: [0] },
     ],
   };
