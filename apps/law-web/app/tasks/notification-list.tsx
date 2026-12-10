@@ -105,16 +105,24 @@ function MessagePreview({ spaceId }: { spaceId: string }) {
   const [problem, setProblem] = useState('');
   const [open, setOpen] = useState<LawMessageChannelCode | null>('email');
 
-  async function read() {
-    setProblem('');
+  async function fetchPreview() {
+    const path = `/workspaces/${encodeURIComponent(spaceId)}/notifications/message-preview`;
     try {
-      setPreview(await lawGet<LawMessagePreview>(`/workspaces/${encodeURIComponent(spaceId)}/notifications/message-preview`));
+      return { preview: await lawGet<LawMessagePreview>(path), problem: '' };
     } catch (error) {
-      if (error instanceof LawApiError && error.status === 403) setPreview(null);
-      setProblem('Não foi possível montar a prévia.');
+      return { preview: error instanceof LawApiError && error.status === 403 ? null : undefined, problem: 'Não foi possível montar a prévia.' };
     }
   }
-  useEffect(() => { void read(); }, [spaceId]); // eslint-disable-line react-hooks/exhaustive-deps
+  function apply(result: { preview: LawMessagePreview | null | undefined; problem: string }) {
+    if (result.preview !== undefined) setPreview(result.preview);
+    setProblem(result.problem);
+  }
+  async function read() { apply(await fetchPreview()); }
+  useEffect(() => {
+    let live = true;
+    void fetchPreview().then((result) => { if (live) apply(result); });
+    return () => { live = false; };
+  }, [spaceId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const channels = preview?.channels ?? channelOrder.map((channel) => ({ channel, state: 'not_configured' as const, recipient: null, lastFailure: null }));
   const ordered = channelOrder.map((code) => channels.find((item) => item.channel === code)).filter((item): item is LawMessageChannelState => Boolean(item));
