@@ -35,8 +35,9 @@ async function api(page, route, method='GET', body) {
 }
 async function login(page, user) {
   await page.goto(base+'/portal/fokus-law',{waitUntil:'domcontentloaded'});
-  const result = await api(page,'/auth/law-login','POST',{email:user.email,password:user.password||fixture.password,company_id:fixture.company,profile:user.profile||'admin'});
-  assert(result.status===200,'Real law-login should return 200, got '+result.status);
+  const result = await api(page,'/auth/login','POST',{document:user.cpf,password:user.password||fixture.password});
+  assert(result.status===200,'Real unified login should return 200, got '+result.status);
+  assert(result.data.active_company_id===fixture.company,'Unified login selects the only synthetic company');
   await page.goto(base+'/portal/fokus-law',{waitUntil:'domcontentloaded'});
   const context=await api(page,'/law/shell-context');
   assert(context.status===200,'Authenticated shell context HTTP200');

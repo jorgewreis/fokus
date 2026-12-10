@@ -247,8 +247,9 @@ class SubscriptionAdminTest extends TestCase
         $catalogPlan = app(CatalogManager::class)->managementPlans()->firstWhere('id', $plan->id);
         $this->assertSame(2, $catalogPlan['subscription_count']);
         $this->assertSame(1, $catalogPlan['active_subscription_count']);
-        $this->postJson('/api/auth/law-context', ['email' => User::find($fixture['user_id'])->email])
-            ->assertOk()->assertJsonPath('systems.0.value', $fixture['company_id']);
+        config(['services.fokus_oidc.redirect_uri' => 'https://law.example.test/auth/callback']);
+        $this->postJson('/api/auth/login', ['document' => User::find($fixture['user_id'])->cpf, 'password' => 'SenhaCliente!2026'])
+            ->assertOk()->assertJsonPath('active_company_id', $fixture['company_id'])->assertJsonPath('systems.0.code', 'law');
         $this->assertDatabaseHas('voucher_redemptions', ['subscription_id' => $subscriptionId]);
         $this->assertDatabaseHas('platform_audit_events', ['action' => 'backoffice.subscription_free_voucher_activated', 'entity_id' => $subscriptionId]);
         Http::assertSent(fn ($request) => $request->method() === 'PUT' && $request->url() === 'https://api.mercadopago.com/preapproval/pre-assisted' && $request['status'] === 'cancelled');

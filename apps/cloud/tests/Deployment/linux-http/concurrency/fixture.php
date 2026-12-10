@@ -15,6 +15,23 @@ set_exception_handler(function (Throwable $e): void {
     fwrite(STDERR, get_class($e).': '.$e->getMessage().PHP_EOL);
     exit(1);
 });
+// CPF sintético com dígitos verificadores válidos: o login único só aceita CPF ou CNPJ válidos (REI-165).
+function synthetic_cpf(): string
+{
+    do {
+        $base = '000'.str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+    } while (count(array_unique(str_split($base))) === 1);
+    foreach ([10, 11] as $weight) {
+        $sum = 0;
+        foreach (str_split($base) as $index => $digit) {
+            $sum += (int) $digit * ($weight - $index);
+        }
+        $rest = ($sum * 10) % 11;
+        $base .= (string) ($rest === 10 ? 0 : $rest);
+    }
+
+    return $base;
+}
 if (config('database.default') !== 'mysql' || config('database.connections.mysql.host') !== '127.0.0.1' || config('database.connections.mysql.database') !== 'fokus_synthetic') {
     throw new RuntimeException('Not synthetic MySQL');
 }
@@ -51,7 +68,7 @@ $f = DB::transaction(function () {
     $tag = strtolower(substr($uid, -12));
     $email = 'synthetic-'.$tag.'@example.test';
     $password = 'SyntheticOnly!2026';
-    $cpf = '000'.str_pad((string) random_int(0, 99999999), 8, '0', STR_PAD_LEFT);
+    $cpf = synthetic_cpf();
     $audit = ['created_by' => $uid, 'updated_by' => $uid, 'created_at' => $stamp, 'updated_at' => $stamp];
     DB::table('users')->insert(['id' => $uid, 'name' => 'Synthetic HTTP administrator', 'cpf' => $cpf, 'email' => $email, 'password' => password_hash($password, PASSWORD_BCRYPT, ['cost' => 4]), 'status' => 'ativa', 'email_verified_at' => $stamp, 'created_at' => $stamp, 'updated_at' => $stamp]);
     DB::table('companies')->insert(['id' => $cid, 'document_type' => 'cpf', 'document_number' => $cpf, 'legal_name' => 'Synthetic HTTP QA '.$tag, 'display_name' => 'Synthetic HTTP QA '.$tag, 'status' => 'ativa', 'version' => 1] + $audit);
@@ -89,11 +106,11 @@ $f = DB::transaction(function () {
     $other = ID::make('USR');
     $om = ID::make('MEM');
     $oe = 'restricted-'.$tag.'@example.test';
-    DB::table('users')->insert(['id' => $other, 'name' => 'Synthetic no-grant administrator', 'cpf' => '000'.str_pad((string) random_int(0, 99999999), 8, '0', STR_PAD_LEFT), 'email' => $oe, 'password' => password_hash($password, PASSWORD_BCRYPT, ['cost' => 4]), 'status' => 'ativa', 'email_verified_at' => $stamp, 'created_at' => $stamp, 'updated_at' => $stamp]);
+    DB::table('users')->insert(['id' => $other, 'name' => 'Synthetic no-grant administrator', 'cpf' => $otherCpf = synthetic_cpf(), 'email' => $oe, 'password' => password_hash($password, PASSWORD_BCRYPT, ['cost' => 4]), 'status' => 'ativa', 'email_verified_at' => $stamp, 'created_at' => $stamp, 'updated_at' => $stamp]);
     DB::table('company_memberships')->insert(['id' => $om, 'company_id' => $cid, 'user_id' => $other, 'role_id' => DB::table('roles')->where('code', 'admin')->value('id'), 'status' => 'ativo', 'version' => 1] + $audit);
     DB::table('law_user_active_units')->insert(['user_id' => $other, 'company_id' => $cid, 'law_unit_id' => $unit, 'created_at' => $stamp, 'updated_at' => $stamp]);
 
-    return ['user' => $uid, 'company' => $cid, 'membership' => $mid, 'unit' => $unit, 'subscription' => $sid, 'email' => $email, 'password' => $password, 'cases' => $cases, 'publications' => $publications, 'restricted_user' => ['id' => $other, 'email' => $oe, 'password' => $password, 'profile' => 'admin'], 'restricted_email' => $oe, 'profile' => 'admin', 'portfolio_numbers' => ['80106693520268050103']];
+    return ['user' => $uid, 'company' => $cid, 'membership' => $mid, 'unit' => $unit, 'subscription' => $sid, 'email' => $email, 'cpf' => $cpf, 'password' => $password, 'cases' => $cases, 'publications' => $publications, 'restricted_user' => ['id' => $other, 'email' => $oe, 'cpf' => $otherCpf, 'password' => $password, 'profile' => 'admin'], 'restricted_email' => $oe, 'profile' => 'admin', 'portfolio_numbers' => ['80106693520268050103']];
 });
 file_put_contents($dir.'/fixture.json', json_encode($f, JSON_PRETTY_PRINT));
 echo "Synthetic HTTP fixture committed; credentials retained locally only\n";

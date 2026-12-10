@@ -27,9 +27,9 @@ class Client:
   return {'status':response.status,'body':body,'start':start,'end':time.time()}
  def login(self,f):
   self.token=self.request('GET','/api/csrf-token')['body']['token']
-  denied=self.request('POST','/api/auth/law-login',{'email':f['email'],'password':f['password'],'company_id':f['company'],'profile':'admin'},{'X-CSRF-TOKEN':''})
+  denied=self.request('POST','/api/auth/login',{'document':f['cpf'],'password':f['password']},{'X-CSRF-TOKEN':''})
   assert denied['status']==419,denied
-  result=self.request('POST','/api/auth/law-login',{'email':f['email'],'password':f['password'],'company_id':f['company'],'profile':'admin'})
+  result=self.request('POST','/api/auth/login',{'document':f['cpf'],'password':f['password']})
   assert result['status']==200,result
   self.token=self.request('GET','/api/csrf-token')['body']['token']
 def main():

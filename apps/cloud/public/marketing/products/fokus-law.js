@@ -1,190 +1,22 @@
 (() => {
-  const form = document.querySelector('[data-law-login-form]');
-
   const showToast = (message) => window.FokusToast?.show(message, 'danger');
 
-  if (form) {
-    const email = form.elements.email;
-    const system = form.elements.system;
-    const systemLabel = form.querySelector('#law-system-label');
-    const instructions = form.closest('.law-login-card').querySelector('#law-login-instructions');
-    const profile = form.elements.profile;
-    const password = form.elements.password;
-    const submit = form.querySelector('button[type="submit"]');
-    const status = form.querySelector('[data-law-login-status]');
-    const accessChoice = form.querySelector('[data-law-access-choice]');
-    const accessType = form.querySelector('#law-access-type');
-    const accessStatus = form.querySelector('[data-law-access-status]');
-    const subscriptionLogin = form.querySelector('[data-law-subscription-login]');
-    const profileField = profile.closest('div');
-    const hero = form.closest('.law-hero');
-    let lookupTimer;
-    let systems = [];
-    submit.textContent = 'Entrar';
-
-    const reset = (message = 'Informe seu e-mail para consultar os acessos.') => {
-      systems = [];
-      systemLabel.textContent = 'Empresa vinculada';
-      instructions.textContent = 'Informe seu e-mail para localizar a empresa vinculada, o sistema e o perfil disponíveis.';
-      system.disabled = true;
-      system.innerHTML = '<option value="">Aguardando identificação</option>';
-      profile.disabled = true;
-      profileField.hidden = true;
-      profile.innerHTML = '<option value="">Selecione o sistema primeiro</option>';
-      password.disabled = true;
-      password.value = '';
-      submit.disabled = true;
-      status.textContent = message;
-    };
-
-    const renderProfiles = () => {
-      const selected = systems.find((item) => item.value === system.value);
-      const isPerson = selected?.document_type === 'cpf';
-      systemLabel.textContent = isPerson ? 'Pessoa vinculada' : 'Empresa vinculada';
-      instructions.textContent = isPerson
-        ? 'Informe seu e-mail para localizar a pessoa vinculada, o sistema e o perfil disponíveis.'
-        : 'Informe seu e-mail para localizar a empresa vinculada, o sistema e o perfil disponíveis.';
-      const availableProfiles = selected?.profiles || [];
-      profile.innerHTML = '<option value="">Escolha seu perfil</option>' + availableProfiles.map((item) => `<option value="${item.value}">${item.label}</option>`).join('');
-      profileField.hidden = availableProfiles.length < 2;
-      profile.disabled = availableProfiles.length < 2;
-      password.disabled = availableProfiles.length === 0;
-      password.value = '';
-      submit.disabled = availableProfiles.length === 0;
-      if (availableProfiles.length === 1) {
-        profile.value = availableProfiles[0].value;
-        status.textContent = 'Informe sua senha.';
-      } else {
-        status.textContent = availableProfiles.length ? 'Selecione um perfil.' : 'Nenhum perfil disponível.';
-      }
-    };
-
-    const renderSystems = (payload) => {
-      const items = payload.systems || [];
-      systems = items;
-      if (!systems.length) {
-        const message = 'Nenhuma assinatura ativa encontrada.';
-        reset(message);
-        showToast(message);
-        return;
-      }
-      system.innerHTML = systems.map((item) => `<option value="${item.value}">${item.label}</option>`).join('');
-      system.disabled = systems.length === 0;
-      if (systems.length) {
-        system.value = systems[0].value;
-        renderProfiles();
-      }
-    };
-
-    reset();
-
-    email.addEventListener('input', () => {
-      clearTimeout(lookupTimer);
-      support.hidden = true;
-      hero?.classList.remove('law-support-mode');
-      accessChoice.hidden = true;
-      accessType.value = '';
-      accessStatus.textContent = '';
-      subscriptionLogin.hidden = false;
-      reset('E-mail inválido.');
-      const value = email.value.trim();
-      if (!value) return;
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) return;
-      status.textContent = 'Consultando vínculos…';
-      lookupTimer = setTimeout(async () => {
-        if (!supportAdminReady) {
-          status.textContent = 'Verificando permissões de suporte…';
-          await supportAdminCheck;
-        }
-        if (email.value.trim().toLowerCase() !== value.toLowerCase()) return;
-        if (supportAdmin && value.toLowerCase() === supportAdmin.email.toLowerCase()) {
-          accessChoice.hidden = false;
-          subscriptionLogin.hidden = true;
-          accessStatus.textContent = 'Selecione o tipo de acesso.';
-          return;
-        }
-        lookupSubscriptionContext(value);
-      }, 420);
-    });
-
-    const lookupSubscriptionContext = (value) => window.FokusApi.request('/auth/law-context', { method: 'POST', body: { email: value } })
-      .then((payload) => {
-        if (email.value.trim().toLowerCase() === value.toLowerCase()) renderSystems(payload);
-      })
-      .catch((error) => {
-        if (email.value.trim().toLowerCase() !== value.toLowerCase()) return;
-        const message = error.status === 404 ? 'E-mail não localizado.' : 'Falha ao consultar vínculos. Tente novamente.';
-        reset(message);
-        showToast(message);
-      });
-
-    accessType.addEventListener('change', () => {
-      const value = email.value.trim();
-      support.hidden = true;
-      hero?.classList.remove('law-support-mode');
-      if (accessType.value === 'subscription') {
-        subscriptionLogin.hidden = false;
-        accessStatus.textContent = '';
-        reset('Consultando assinaturas…');
-        lookupSubscriptionContext(value).then(() => {
-          if (accessType.value === 'subscription') accessStatus.textContent = '';
-        });
-      } else if (accessType.value === 'support') {
-        subscriptionLogin.hidden = true;
-        support.hidden = false;
-        hero?.classList.add('law-support-mode');
-        support.querySelector('[data-support-email]').textContent = `${supportAdmin.name} — ${supportAdmin.email}`;
-        supportStatus.textContent = 'Carregando assinaturas…';
-        accessStatus.textContent = 'Acesso de suporte. Sessões registradas em auditoria.';
-        loadSupportSubscriptions();
-      } else {
-        subscriptionLogin.hidden = true;
-        accessStatus.textContent = 'Selecione o tipo de acesso.';
-      }
-    });
-
-    system.addEventListener('change', renderProfiles);
-    profile.addEventListener('change', () => {
-      password.disabled = !profile.value;
-      submit.disabled = !profile.value;
-      status.textContent = profile.value ? 'Informe sua senha.' : 'Selecione um perfil.';
-      if (!profile.value) password.value = '';
-    });
-    form.addEventListener('submit', async (event) => {
-      event.preventDefault();
-      if (!form.reportValidity()) return;
-      submit.disabled = true;
-      status.textContent = 'Validando credenciais…';
-      try {
-        const result = await window.FokusApi.request('/auth/law-login', {
-          method: 'POST',
-          body: {
-            email: email.value.trim(),
-            password: password.value,
-            company_id: system.value,
-            profile: profile.value,
-          },
-        });
-        location.assign(result.redirect_to || '/portal/fokus-law');
-      } catch (error) {
-        status.textContent = 'Falha na autenticação.';
-        showToast(status.textContent);
-        submit.disabled = false;
-      }
-    });
-
+  // O login de clientes acontece no acesso único (/entrar), por CPF ou CNPJ e senha. Esta página não consulta
+  // e-mail, empresa nem perfil antes da autenticação. Só o superadministrador já autenticado no Backoffice
+  // vê a opção de acesso de suporte.
+  const loginActions = document.querySelector('[data-law-login-actions]');
+  if (loginActions && window.FokusApi) {
     const support = document.createElement('section');
     support.hidden = true;
     support.className = 'law-support-access';
     support.setAttribute('aria-labelledby', 'law-support-title');
     support.innerHTML = '<h2 id="law-support-title">Acesso de suporte</h2><p data-support-email></p><p>Escolha uma assinatura e um usuário real da empresa. O acesso será registrado em auditoria.</p><label for="law-support-subscription">Assinatura</label><select class="fs-form-select" data-fs="select" id="law-support-subscription" required></select><label for="law-support-user">Usuário e perfil</label><select class="fs-form-select" data-fs="select" id="law-support-user" required></select><label for="law-support-reason">Motivo do acesso</label><textarea class="fs-form-control" id="law-support-reason" minlength="10" maxlength="1000" required></textarea><button class="fs-btn fs-btn-primary law-submit" type="button" id="law-support-start">Acessar em modo de suporte</button><p role="status" aria-live="polite" id="law-support-status"></p>';
-    form.after(support);
+    loginActions.after(support);
+    const hero = loginActions.closest('.law-hero');
     const subscriptionSelect = support.querySelector('#law-support-subscription');
     const userSelect = support.querySelector('#law-support-user');
     const supportStatus = support.querySelector('#law-support-status');
     let supportSubscriptions = [];
-    let supportAdmin = null;
-    let supportAdminReady = false;
     let supportSubscriptionsLoaded = false;
     let supportSubscriptionsLoading = false;
     const loadSupportSubscriptions = async () => {
@@ -228,9 +60,25 @@
         showToast(supportStatus.textContent);
       }
     });
-    const supportAdminCheck = window.FokusApi.request('/backoffice/auth/me').then(({ admin }) => {
-      if (admin?.role === 'superadministrador' && admin?.email) supportAdmin = admin;
-    }).catch(() => {}).finally(() => { supportAdminReady = true; });
+    window.FokusApi.request('/backoffice/auth/me').then(({ admin }) => {
+      if (admin?.role !== 'superadministrador' || !admin?.email) return;
+      const toggle = document.createElement('button');
+      toggle.type = 'button';
+      toggle.className = 'fs-btn law-support-toggle';
+      toggle.textContent = 'Acesso de suporte';
+      toggle.setAttribute('aria-expanded', 'false');
+      loginActions.append(toggle);
+      toggle.addEventListener('click', () => {
+        const opening = support.hidden;
+        support.hidden = !opening;
+        toggle.setAttribute('aria-expanded', String(opening));
+        hero?.classList.toggle('law-support-mode', opening);
+        if (!opening) return;
+        support.querySelector('[data-support-email]').textContent = `${admin.name} — ${admin.email}`;
+        supportStatus.textContent = 'Carregando assinaturas…';
+        loadSupportSubscriptions();
+      });
+    }).catch(() => {});
   }
 
   const interestForm = document.querySelector('[data-law-interest-form]');
