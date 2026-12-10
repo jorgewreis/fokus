@@ -15,6 +15,11 @@
     document.documentElement.classList.remove('entrada--abertura');
   };
   if (document.documentElement.classList.contains('entrada--abertura')) setTimeout(endOpening, 3300);
+  // Nome grande do sistema na foto: aparece depois que o cartão entra e some ao clicar em Entrar ou na alternância.
+  let nameTimer = null;
+  const hideName = () => { clearTimeout(nameTimer); document.documentElement.classList.remove('nome-visivel'); };
+  const showName = (delay) => { clearTimeout(nameTimer); nameTimer = setTimeout(() => document.documentElement.classList.add('nome-visivel'), delay); };
+  showName(document.documentElement.classList.contains('entrada--abertura') ? 2900 : 200);
   // O card entra pela direita ao abrir a página e sai pelo mesmo lado ao clicar em Entrar.
   // Se o acesso falhar, ele volta com a mensagem de erro.
   const slide = (state) => new Promise((resolve) => {
@@ -46,6 +51,8 @@
   const choose = (code) => {
     if (code === chosenSystem()) return;
     const before = card?.getBoundingClientRect();
+    hideName();
+    showName(reducedMotion.matches ? 0 : 1000);
     endOpening();
     card?.classList.add('is-trocando');
     root.classList.toggle('sistema-lead', code === 'lead');
@@ -139,6 +146,7 @@
     submit.disabled = true;
     message.dataset.state = '';
     message.textContent = 'Entrando…';
+    hideName();
     const leaving = slide('out');
     try {
       const result = await FokusApi.request('/auth/login', { method: 'POST', body: { cpf, password: form.password.value } });
@@ -156,6 +164,7 @@
       message.textContent = error.message || 'Não foi possível entrar.';
       submit.disabled = false;
       await slide('in');
+      showName(200);
     }
   });
 })();
