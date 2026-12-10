@@ -10,6 +10,7 @@ import {
   lawProcessDefendantRegistrationSchema,
   lawProcessDefendantSchema,
   lawProcessListSchema,
+  lawProcessSummarySchema,
   LAW_PROCESS_UNIT_SITUATIONS,
   lawProcessSituationInputSchema,
   lawProcessRegistrationSchema,
@@ -20,6 +21,8 @@ import {
   type LawProcessDefendant,
   type LawProcessDefendantRegistration,
   type LawProcessListItem,
+  type LawProcessSummary,
+  type LawProcessSummaryCount,
   type LawProcessLegalPriority,
   type LawProcessRegistration,
   type LawProcessUpdate,
@@ -435,6 +438,60 @@ export function latestMovement(raw: unknown): MovementEntry | null {
   if (valid.length === 0) return null;
   return [...valid].sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''))[0] ?? null;
 }
+/** Linha mínima do painel: o que basta para contar, sem os dados de cada processo. */
+export type SummaryRow = {
+  className: string | null;
+  confidentialityLevel: number | string;
+  createdAt: Date | string;
+  manualSituation: string | null;
+  datajudEntries: unknown;
+  hasNews: number | boolean;
+};
+
+const RECENT_DAYS = 30;
+const SUMMARY_TOP = 50;
+
+function ranked(counts: Map<string | null, number>): LawProcessSummaryCount[] {
+  return [...counts]
+    .map(([label, value]) => ({ label, value }))
+    // Em empate, o rótulo nulo ("sem situação", "classe não informada") vai depois dos nomeados.
+    .sort((a, b) => b.value - a.value || Number(a.label === null) - Number(b.label === null) || (a.label ?? '').localeCompare(b.label ?? '', 'pt-BR'))
+    .slice(0, SUMMARY_TOP);
+}
+
+/**
+ * Painel de Gestão de Processos (REI-700). A situação segue a mesma regra da lista:
+ * a cadastrada pela unidade e, sem ela, a derivada do último andamento do DataJud.
+ */
+export function summarizeProcesses(rows: readonly SummaryRow[], now: Date): LawProcessSummary {
+  const situations = new Map<string | null, number>();
+  const classes = new Map<string | null, number>();
+  let withNews = 0;
+  let restricted = 0;
+  let recent = 0;
+  const recentSince = now.getTime() - RECENT_DAYS * 24 * 60 * 60 * 1000;
+  for (const row of rows) {
+    const movement = row.manualSituation ? null : latestMovement(row.datajudEntries);
+    const situation = row.manualSituation ?? (movement ? situationLabel(movement.title) : null);
+    situations.set(situation, (situations.get(situation) ?? 0) + 1);
+    const className = row.className?.trim() || null;
+    classes.set(className, (classes.get(className) ?? 0) + 1);
+    if (Boolean(Number(row.hasNews))) withNews += 1;
+    if (Number(row.confidentialityLevel) >= 2) restricted += 1;
+    if (new Date(row.createdAt).getTime() >= recentSince) recent += 1;
+  }
+  return {
+    total: rows.length,
+    withNews,
+    noSituation: situations.get(null) ?? 0,
+    restricted,
+    recent,
+    situations: ranked(situations),
+    classes: ranked(classes),
+    generatedAt: now.toISOString(),
+  };
+}
+
 type DefendantRow = RowDataPacket & {
   defendantId: string; fullName: string; cpfLast4: string | null; alternativeId: string | null; createdAt: Date | string;
 };
@@ -461,6 +518,23 @@ const mapDefendant = (row: DefendantRow): LawProcessDefendant => ({
 
 export class ProcessListService {
   constructor(private readonly pool: Pool) {}
+
+  /** Contagens de todos os processos que o perfil pode ver, sem o limite da lista (REI-700). */
+  async summary(session: LawSession, role: LawRole, now = new Date()): Promise<LawProcessSummary> {
+    const visibility = processVisibilitySql('p', session, role);
+    const [rows] = await this.pool.execute<Array<RowDataPacket & SummaryRow>>(`
+      SELECT p.class_name AS className, p.confidentiality_level AS confidentialityLevel, p.created_at AS createdAt,
+        p.manual_situation AS manualSituation,
+        CASE WHEN p.manual_situation IS NULL THEN (SELECT c.result_entries FROM law_court_consultations c
+          WHERE c.organization_id = p.organization_id AND c.unit_id = p.unit_id AND c.process_id = p.process_id
+          AND c.source = 'datajud' AND c.status = 'done') END AS datajudEntries,
+        EXISTS (SELECT 1 FROM law_court_consultations c WHERE c.organization_id = p.organization_id
+          AND c.unit_id = p.unit_id AND c.process_id = p.process_id AND c.has_news = TRUE) AS hasNews
+      FROM law_processes p
+      WHERE p.organization_id = ? AND p.unit_id = ? AND ${visibility.sql}
+    `, [session.tenant.organizationId, session.tenant.unitId, ...visibility.values]);
+    return summarizeProcesses(rows, now);
+  }
 
   async list(session: LawSession, role: LawRole, options: { query?: string; limit: number; sector?: string }): Promise<LawProcessListItem[]> {
     const moves = new SectorMoveService(this.pool);
@@ -671,6 +745,17 @@ export function registerProcessRoutes(app: FastifyInstance, pool: Pool, cpfSecre
     }
     const processesList = await lists.list(session, authorization.role, { query: request.query.q, limit: request.query.limit ?? 50, sector: request.query.sector });
     return reply.header('Cache-Control', 'no-store').send({ processes: processesList });
+  });
+
+  app.get('/processes/summary', {
+    schema: { response: { 200: lawProcessSummarySchema, 403: { type: 'object', additionalProperties: false, required: ['error'], properties: { error: { type: 'string' } } } } },
+  }, async (request, reply) => {
+    const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
+    const authorization = await app.authorizationService.resolve(session);
+    if (!authorization || !hasLawPermission(authorization, 'process.read')) {
+      return reply.header('Cache-Control', 'no-store').code(403).send({ error: 'permission_denied' });
+    }
+    return reply.header('Cache-Control', 'no-store').send(await lists.summary(session, authorization.role));
   });
 
   app.patch<{ Params: { cnj: string }; Body: LawProcessUpdate }>('/processes/:cnj', {
