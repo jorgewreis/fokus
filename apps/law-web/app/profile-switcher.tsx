@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { lawSend, roleNames, type LawAuthorizationView } from '../lib/law-api';
 import './profile-switcher.css';
 
@@ -38,35 +38,54 @@ export function activeProfileLabel(authorization: LawAuthorizationView): string 
   return active ? labelOf(profiles.find((profile) => profile.profileCode === active) ?? profiles[0]!) : ALL_PROFILES;
 }
 
+/** Tempo da saída do seletor (opacidade e desfoque), em milissegundos. */
+const LEAVE_MS = 160;
+
 /**
- * Identidade no topo (avatar, nome e perfil em uso). Para quem tem mais de um perfil, ela é um botão que abre um modal
- * pequeno com os perfis para escolher (pedido do Jorge, 10/12/2026). Quem tem um só perfil vê a identidade sem ação.
+ * Identidade no topo (avatar, nome e perfil em uso). Para quem tem mais de um perfil, ela abre logo abaixo do nome
+ * uma lista compacta, como um select, que aparece e some com opacidade e desfoque (pedido do Jorge, 10/12/2026).
+ * Quem tem um só perfil vê a identidade sem ação.
  */
 export function ProfileSwitcher({ authorization, children }: { authorization: LawAuthorizationView; children: ReactNode }) {
   const profiles = authorization.availableProfiles ?? [];
   const active = authorization.activeProfileCode ?? null;
-  const dialog = useRef<HTMLDialogElement>(null);
-  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLSpanElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const [phase, setPhase] = useState<'closed' | 'open' | 'leaving'>('closed');
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const [remember, setRemember] = useState(remembers);
+  const open = phase === 'open';
+
+  const close = useCallback((focusTrigger = false) => {
+    if (busy) return;
+    setFailed(false);
+    const reduced = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    setPhase(reduced ? 'closed' : 'leaving');
+    if (focusTrigger) trigger.current?.focus();
+  }, [busy]);
+
   useEffect(() => {
-    const element = dialog.current;
-    if (open && element && !element.open) element.showModal();
-  }, [open]);
+    if (phase !== 'leaving') return undefined;
+    const timer = window.setTimeout(() => setPhase('closed'), LEAVE_MS);
+    return () => window.clearTimeout(timer);
+  }, [phase]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const outside = (event: PointerEvent) => { if (!root.current?.contains(event.target as Node)) close(); };
+    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') { event.preventDefault(); close(true); } };
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('keydown', escape);
+    return () => { document.removeEventListener('pointerdown', outside); document.removeEventListener('keydown', escape); };
+  }, [open, close]);
+
   if (profiles.length < 2) return <>{children}</>;
   const activeLabel = activeProfileLabel(authorization);
 
-  function close() {
-    if (busy) return;
-    dialog.current?.close();
-    setOpen(false);
-    setFailed(false);
-  }
-
   async function choose(profileCode: string | null, label: string) {
     if (busy) return;
-    if (profileCode === active) { close(); return; }
+    if (profileCode === active) { close(true); return; }
     setBusy(true);
     setFailed(false);
     try {
@@ -82,23 +101,21 @@ export function ProfileSwitcher({ authorization, children }: { authorization: La
     try { window.localStorage.setItem(REMEMBER_KEY, next ? '1' : '0'); } catch { /* a preferência vale só nesta página */ }
   }
 
-  const options: Array<{ code: string | null; label: string; hint: string }> = [
-    { code: null, label: ALL_PROFILES, hint: 'Soma das permissões de cada perfil' },
-    ...profiles.map((profile) => ({ code: profile.profileCode, label: labelOf(profile), hint: 'Só o que este perfil pode' })),
+  const options: Array<{ code: string | null; label: string }> = [
+    { code: null, label: ALL_PROFILES },
+    ...profiles.map((profile) => ({ code: profile.profileCode, label: labelOf(profile) })),
   ];
 
   return (
-    <>
-      <button type="button" className="profile-switcher__identity" aria-haspopup="dialog" aria-expanded={open}
-        aria-label={`Perfil em uso: ${activeLabel}. Trocar de perfil`} onClick={() => setOpen(true)}>
+    <span ref={root} className="profile-switcher">
+      <button ref={trigger} type="button" className="profile-switcher__identity" aria-haspopup="true" aria-expanded={open}
+        aria-controls="profile-switcher-menu" aria-label={`Perfil em uso: ${activeLabel}. Trocar de perfil`}
+        onClick={() => (open ? close() : setPhase('open'))}>
         {children}
         <span className="profile-switcher__chevron" aria-hidden="true" />
       </button>
-      {open && (
-        <dialog ref={dialog} className="profile-switcher__dialog" aria-labelledby="profile-switcher-title"
-          onCancel={(event) => { event.preventDefault(); close(); }}
-          onClick={(event) => { if (event.target === event.currentTarget) close(); }}>
-          <h2 id="profile-switcher-title" className="profile-switcher__heading">Atuando como</h2>
+      {phase !== 'closed' && (
+        <div id="profile-switcher-menu" className={`profile-switcher__menu${phase === 'leaving' ? ' is-leaving' : ''}`}>
           <div role="radiogroup" aria-label="Perfil em uso" className="profile-switcher__options">
             {options.map((option) => {
               const checked = option.code === active;
@@ -108,27 +125,23 @@ export function ProfileSwitcher({ authorization, children }: { authorization: La
                   type="button"
                   role="radio"
                   aria-checked={checked}
-                  disabled={busy}
+                  disabled={busy || phase === 'leaving'}
                   className={`profile-switcher__option${checked ? ' is-active' : ''}`}
                   onClick={() => void choose(option.code, option.label)}
                 >
-                  <span className="profile-switcher__radio" aria-hidden="true" />
-                  <span><strong>{option.label}</strong><small>{option.hint}</small></span>
+                  {option.label}
                 </button>
               );
             })}
           </div>
           <label className="profile-switcher__remember">
             <input type="checkbox" checked={remember} onChange={(event) => changeRemember(event.target.checked)} />
-            Lembrar minha escolha no próximo acesso
+            Lembrar no próximo acesso
           </label>
-          {failed && <p className="profile-switcher__error" role="alert">Não foi possível trocar de perfil. Tente novamente.</p>}
-          <div className="profile-switcher__actions">
-            <button type="button" className="profile-switcher__close" disabled={busy} onClick={close}>Fechar</button>
-          </div>
-        </dialog>
+          {failed && <p className="profile-switcher__error" role="alert">Não foi possível trocar. Tente de novo.</p>}
+        </div>
       )}
-    </>
+    </span>
   );
 }
 

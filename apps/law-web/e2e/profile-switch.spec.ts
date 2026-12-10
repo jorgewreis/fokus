@@ -30,10 +30,13 @@ test('switches between the person\'s profiles and shows a notice that goes away 
   const calls = await mockProfiles(page);
   await page.goto('/tasks');
   await page.getByRole('button', { name: /Perfil em uso: Todos os perfis/ }).click();
-  const dialog = page.getByRole('dialog', { name: 'Atuando como' });
-  await expect(dialog).toBeVisible();
+  await expect(page.getByRole('radiogroup', { name: 'Perfil em uso' })).toBeVisible();
   await expect(page.getByRole('radio', { name: /^Todos os perfis/ })).toHaveAttribute('aria-checked', 'true');
-  if (process.env.CAPTURE_DIR) await page.screenshot({ path: `${process.env.CAPTURE_DIR}/perfil-modal.png` });
+  if (process.env.CAPTURE_DIR) {
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: `${process.env.CAPTURE_DIR}/perfil-select.png`, clip: { x: 760, y: 0, width: 520, height: 220 } });
+    await page.screenshot({ path: `${process.env.CAPTURE_DIR}/perfil-select-tela.png` });
+  }
   await page.getByRole('radio', { name: /^Servidor/ }).click();
 
   const notice = page.getByRole('status').filter({ hasText: 'Atuando como Servidor.' });
@@ -62,20 +65,27 @@ test('releases the chosen profile on sign out unless the person asked to be reme
   await page.getByRole('radio', { name: /^Servidor/ }).click();
   await expect(page.getByRole('button', { name: /Perfil em uso: Servidor/ })).toBeVisible();
   await page.getByRole('button', { name: /Perfil em uso: Servidor/ }).click();
-  await page.getByLabel('Lembrar minha escolha no próximo acesso').uncheck();
+  await page.getByLabel('Lembrar no próximo acesso').uncheck();
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Sair', exact: true }).click();
   await expect.poll(() => calls.filter((call) => call.key === 'PUT /authorization/active-profile').map((call) => call.body))
     .toEqual([{ profileCode: 'server' }, { profileCode: null }]);
 });
 
-test('closes the profile dialog with the close button without switching', async ({ page }) => {
+test('closes the profile list on Escape or a click outside, without switching', async ({ page }) => {
   const calls = await mockProfiles(page);
   await page.goto('/tasks');
-  await page.getByRole('button', { name: /Perfil em uso: Todos os perfis/ }).click();
-  const dialog = page.getByRole('dialog', { name: 'Atuando como' });
-  await dialog.getByRole('button', { name: 'Fechar' }).click();
-  await expect(dialog).toBeHidden();
+  const trigger = page.getByRole('button', { name: /Perfil em uso: Todos os perfis/ });
+  const list = page.getByRole('radiogroup', { name: 'Perfil em uso' });
+  await trigger.click();
+  await expect(list).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(list).toBeHidden();
+  await expect(trigger).toBeFocused();
+  await trigger.click();
+  await expect(list).toBeVisible();
+  await page.getByRole('heading', { name: 'Gestão de Expedições' }).click();
+  await expect(list).toBeHidden();
   expect(calls.filter((call) => call.key === 'PUT /authorization/active-profile')).toEqual([]);
 });
 
