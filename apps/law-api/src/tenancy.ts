@@ -3,8 +3,13 @@ import type { Pool, RowDataPacket } from 'mysql2/promise';
 import type { ExecuteValues } from 'mysql2';
 import { createCpfIdentityHash, isLawSession, type LawSession, type TenantContext } from '@fokus/auth';
 
+/** Unidade ativa a que a identidade está lotada, com os nomes para a tela de escolha. */
+export type LawUnitOption = TenantContext & { unitName: string; organizationName: string; roleCode: string };
+
 export interface TenantContextResolver {
   resolve(issuer: string, subject: string, cpf: string): Promise<TenantContext | null>;
+  /** Todas as unidades ativas da identidade; com mais de uma, a pessoa escolhe depois do login. */
+  listUnits?(issuer: string, subject: string, cpf: string): Promise<LawUnitOption[]>;
 }
 
 export class TenantContextUnavailableError extends Error {
@@ -18,6 +23,9 @@ type TenantAssignmentRow = RowDataPacket & {
   organizationId: string;
   unitId: string;
   cpfHash: string | null;
+  unitName: string;
+  organizationName: string;
+  roleCode: string;
 };
 
 /** Resolves unit scope from server-managed assignments; the signed CPF claim only binds identity. */
@@ -25,9 +33,17 @@ export class MysqlTenantContextResolver implements TenantContextResolver {
   constructor(private readonly pool: Pool, private readonly cpfIdentitySecret: string) {}
 
   async resolve(issuer: string, subject: string, cpf: string): Promise<TenantContext | null> {
+    // Sem escolha explícita, só há contexto quando a identidade tem exatamente uma unidade ativa.
+    const units = await this.listUnits(issuer, subject, cpf);
+    if (units.length !== 1) return null;
+    return { organizationId: units[0]!.organizationId, unitId: units[0]!.unitId };
+  }
+
+  async listUnits(issuer: string, subject: string, cpf: string): Promise<LawUnitOption[]> {
     const cpfHash = createCpfIdentityHash(cpf, this.cpfIdentitySecret);
     const [rows] = await this.pool.execute<TenantAssignmentRow[]>(`
-      SELECT a.organization_id AS organizationId, a.unit_id AS unitId, i.cpf_hash AS cpfHash
+      SELECT a.organization_id AS organizationId, a.unit_id AS unitId, i.cpf_hash AS cpfHash,
+        u.display_name AS unitName, o.display_name AS organizationName, r.role_code AS roleCode
       FROM law_user_unit_assignments AS a
       INNER JOIN law_user_unit_roles AS r
         ON r.issuer = a.issuer AND r.subject = a.subject
@@ -38,17 +54,19 @@ export class MysqlTenantContextResolver implements TenantContextResolver {
       INNER JOIN law_units AS u
         ON u.organization_id = a.organization_id AND u.unit_id = a.unit_id AND u.status = 'active'
       WHERE a.issuer = ? AND a.subject = ? AND a.status = 'active'
-      ORDER BY a.organization_id, a.unit_id
-      LIMIT 2
+      ORDER BY o.display_name, u.display_name, a.organization_id, a.unit_id
+      LIMIT 50
     `, [issuer, subject]);
 
-    // Until an explicit unit switcher is implemented, reject identities with no
-    // assignment or more than one active unit instead of choosing implicitly.
-    if (rows.length !== 1) return null;
-    const row = rows[0]!;
-    if (row.cpfHash !== null && row.cpfHash !== cpfHash) return null;
-    if (row.cpfHash === null && !await this.linkPreauthorizedAccount(issuer, subject, row, cpfHash, cpf.slice(-4))) return null;
-    return { organizationId: row.organizationId, unitId: row.unitId };
+    if (!rows.length) return [];
+    const first = rows[0]!;
+    // O vínculo do CPF é da identidade, não da unidade: confere uma vez para todas as lotações.
+    if (first.cpfHash !== null && first.cpfHash !== cpfHash) return [];
+    if (first.cpfHash === null && !await this.linkPreauthorizedAccount(issuer, subject, first, cpfHash, cpf.slice(-4))) return [];
+    return rows.map((row) => ({
+      organizationId: row.organizationId, unitId: row.unitId,
+      unitName: row.unitName, organizationName: row.organizationName, roleCode: row.roleCode,
+    }));
   }
 
   private async linkPreauthorizedAccount(issuer: string, subject: string, tenant: TenantContext,

@@ -54,7 +54,7 @@ describe('Law tenant-scoped repository', () => {
     assert.match(queries[0]!, /a\.issuer = \? AND a\.subject = \? AND a\.status = 'active'/);
     assert.match(queries[0]!, /o\.status = 'active'/);
     assert.match(queries[0]!, /u\.status = 'active'/);
-    assert.match(queries[0]!, /LIMIT 2/);
+    assert.match(queries[0]!, /LIMIT 50/);
   });
 
   it('requires both organization and unit in each read predicate', async () => {

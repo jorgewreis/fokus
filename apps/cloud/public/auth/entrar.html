@@ -10,16 +10,16 @@
     <link rel="stylesheet" href="/marketing/products/fokus-law.css?v=20261013-law-horizontal-overflow-v1" />
     <link rel="stylesheet" href="/auth/checkout.css?v=20261014-shared-register-consent-links-v2" />
     <link rel="stylesheet" href="/auth/recuperar-senha.css?v=20261014-shared-auth-card-v1" />
-    <link rel="stylesheet" href="/auth/entrar.css?v=20261210-login-vidro-roxo-v2" />
+    <link rel="stylesheet" href="/auth/entrar.css?v=20261210-escolha-sistema-v1" />
   </head>
   <body class="shared-register-page law-checkout-page law-recovery-page law-login-page">
     <main class="checkout-wrap">
       <section class="auth-card law-login-card law-checkout-card law-recovery-card law-login-glass" aria-labelledby="login-title">
         <a class="law-checkout-brand law-login-brand" href="/"><span class="law-login-logo" aria-hidden="true">F</span>FOKUS CLOUD</a>
         <div class="card-heading law-login-heading">
-          <p class="section-kicker">ACESSO À CONTA</p>
+          <p class="section-kicker" id="login-kicker">ACESSO À CONTA</p>
           <h1 class="fs-card-title" id="login-title">ENTRE PARA CONTINUAR.</h1>
-          <p class="card-description">Use o CPF e a senha da sua conta. Em seguida, o Fokus Cloud pede o código do seu aplicativo autenticador.</p>
+          <p class="card-description" id="login-description">Use o CPF e a senha da sua conta. Em seguida, o Fokus Cloud pede o código do seu aplicativo autenticador.</p>
         </div>
         <form id="login-form" class="law-recovery-form">
           <label class="form-field" for="login-cpf">
@@ -32,6 +32,7 @@
           </label>
           <button class="fs-btn fs-btn-primary law-submit" type="submit">Entrar <img class="law-login-arrow" src="/assets/icons/Keyboard-Arrow-Right--Streamline-Ultimate.png" alt="" aria-hidden="true" width="18" height="18" /></button>
         </form>
+        <div id="system-choice" class="law-system-choice" role="group" aria-label="Sistemas disponíveis" hidden></div>
         <p id="message" class="form-message law-recovery-message" role="status" aria-live="polite"></p>
         <div class="law-login-foot">
           <a class="law-recovery-back" href="/auth/recuperar-senha.html">Esqueci minha senha</a>
@@ -41,6 +42,6 @@
     </main>
     <script src="/assets/js/api-client.js"></script>
     <script src="/assets/js/brazilian-documents.js?v=20260930-document-validation-v1"></script>
-    <script src="/auth/entrar.js?v=20261210-login-vidro-roxo-v1"></script>
+    <script src="/auth/entrar.js?v=20261210-escolha-sistema-v1"></script>
   </body>
 </html>
