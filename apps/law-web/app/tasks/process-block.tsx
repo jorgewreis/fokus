@@ -37,7 +37,7 @@ export function useProcess(value: string, allowed: boolean): ProcessState {
 const messages = {
   invalid: 'Número CNJ inválido: os dados do processo não são exibidos.',
   loading: 'Consultando o processo…',
-  missing: 'Não há processo cadastrado com este número, ou ele está fora do seu acesso.',
+  missing: 'Processo não encontrado. Se ele ainda não existe, será cadastrado automaticamente só com o número ao salvar.',
   failed: 'Não foi possível consultar os dados do processo.',
 } as const;
 
