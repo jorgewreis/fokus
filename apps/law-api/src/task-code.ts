@@ -38,3 +38,9 @@ export function withTaskCode(currentTitle: string, nextName: string): string {
   const code = TASK_CODE_PATTERN.exec(currentTitle)?.[0];
   return code ? `${code} - ${nextName}` : nextName;
 }
+
+/** A tela mostra TAR- e os 6 últimos dígitos; o título guarda o código inteiro. Devolve o padrão LIKE que acha a tarefa por essa forma curta. */
+export function shortTaskCodePattern(search: string): string | null {
+  const match = /^TAR-?(\d{1,16})$/i.exec(search.trim());
+  return match ? `%${match[1]} - %` : null;
+}
