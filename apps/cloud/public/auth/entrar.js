@@ -8,7 +8,12 @@
   // se a classe ficasse, a troca Law/Lead reiniciaria o fundo a partir do centro e ele daria um pulo de
   // dezenas de pixels. Ao fim da abertura (ou na primeira troca) a classe sai e vale o estado estático,
   // idêntico ao último quadro da abertura.
-  const endOpening = () => document.documentElement.classList.remove('entrada--abertura');
+  // O cartão congela no último quadro (is-trocando = animation:none) antes de a classe sair; sem isso, no Lead o
+  // nome da animação de entrada mudaria e o cartão já visível reapareceria.
+  const endOpening = () => {
+    card?.classList.add('is-trocando');
+    document.documentElement.classList.remove('entrada--abertura');
+  };
   if (document.documentElement.classList.contains('entrada--abertura')) setTimeout(endOpening, 3300);
   // O card entra pela direita ao abrir a página e sai pelo mesmo lado ao clicar em Entrar.
   // Se o acesso falhar, ele volta com a mensagem de erro.
