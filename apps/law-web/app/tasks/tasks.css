@@ -213,9 +213,26 @@
 .signature-settings__fields input, .signature-settings__fields select { padding: 6px 8px; border: 1px solid var(--task-line); border-radius: 6px; color: var(--law-ink); background: var(--law-surface); font: inherit; }
 .notice { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; padding: 8px 10px; border: 1px solid var(--task-line); border-radius: 6px; }
 .notice--read { opacity: .7; }
-.message-preview { margin-top: 16px; }
-.message-preview h2 { margin: 0 0 4px; font-size: 14px; }
-.message-preview pre { max-width: 480px; margin: 8px 0 0; padding: 8px 10px; border: 1px solid var(--task-line); border-radius: 6px; white-space: pre-wrap; font: inherit; }
+.message-preview { margin-top: 16px; padding: 16px; border: 1px solid var(--task-line); border-radius: 12px; background: #fff; animation: mp-in .35s ease both; }
+.message-preview__head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.message-preview h2 { margin: 0 0 2px; font-size: 16px; }
+.message-preview__table { width: 100%; margin-top: 12px; border-collapse: collapse; font-size: 13px; }
+.message-preview__table th { padding: 6px 8px; text-align: left; font-size: 12px; font-weight: 600; color: #5E6B7A; }
+.message-preview__table td { padding: 5px 8px; border-top: 1px solid var(--task-line); vertical-align: top; min-height: 28px; }
+.message-preview__table td[colspan] { padding: 0 8px 10px; border-top: 0; }
+.message-preview pre { margin: 6px 0 0; padding: 10px 12px; border: 0; border-radius: 6px; background: #f3f0f6; white-space: pre-wrap; font: inherit; font-size: 13px; }
+.message-preview__tag { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.message-preview__tag--ok { color: #2f5d1a; background: #e9f0d9; }
+.message-preview__tag--err { color: #8f2f25; background: #f8e3df; }
+.message-preview__tag--info { color: #3B1F5C; background: #ece5f4; }
+.message-preview__tag--muted { color: #5E6B7A; background: #efedf1; }
+.message-preview__toggle { text-align: right; white-space: nowrap; }
+.message-preview__link { padding: 0; border: 0; background: none; font: inherit; font-size: 12px; font-weight: 600; color: #3B1F5C; cursor: pointer; }
+.message-preview__link:focus-visible { outline: 2px solid #3B1F5C; outline-offset: 2px; }
+.message-preview__insight { margin: 12px 0 0; padding: 10px 12px; border-radius: 6px; background: #f3f4e6; font-size: 13px; }
+@keyframes mp-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .message-preview { animation: none; } }
+@media (max-width: 720px) { .message-preview__table thead { display: none; } .message-preview__table tr { display: block; padding: 6px 0; } .message-preview__table td { display: block; border: 0; padding: 2px 0; } .message-preview__toggle { text-align: left; } }
 
 /* REI-520: cumprimento da expedição. Etiquetas com raio de 4px, sem pílulas. */
 .compliance-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; font-size: 12px; }

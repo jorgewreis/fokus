@@ -903,7 +903,18 @@ export interface LawNotification {
   assigneeName: string | null;
 }
 export interface LawNotificationList { items: LawNotification[]; unread: number }
+export type LawMessageChannelCode = 'email' | 'telegram' | 'whatsapp';
+export interface LawMessageChannelState {
+  channel: LawMessageChannelCode;
+  /** not_configured: serviço do canal desligado; no_contact/unverified/disabled: falta cadastro; failed: última tentativa falhou. */
+  state: 'not_configured' | 'no_contact' | 'unverified' | 'disabled' | 'ready' | 'failed';
+  /** Endereço do próprio usuário, mascarado. */
+  recipient: string | null;
+  lastFailure: string | null;
+}
 export interface LawMessagePreview {
+  /** Estado de cada canal para quem consulta; ausente em respostas antigas. */
+  channels?: LawMessageChannelState[];
   /** Always false while no messenger or e-mail provider is configured. */
   sendingEnabled: boolean;
   email: { subject: string; body: string } | null;
