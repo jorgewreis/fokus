@@ -791,63 +791,39 @@ test('Novo usuário permite convidar usuário externo vinculado a empresa Fokus 
     await expect(page.locator('#backoffice-toast-container .fs-toast-body')).toContainText('Convite enviado ao usuário externo.');
 });
 
-test('consulta de e-mail no acesso Fokus Law localiza sistema e solicita senha', async ({ page }) => {
+test('acesso Fokus Law leva ao login único sem consultar e-mail antes da senha', async ({ page }) => {
     await page.route('**/api/backoffice/auth/me', (route) => route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ message: 'Acesso interno não autenticado.' }) }));
+    const preLoginRequests = [];
+    page.on('request', (request) => {
+        if (/\/api\/auth\/(law|lead)-(context|login)/.test(request.url())) preLoginRequests.push(request.url());
+    });
     await page.goto('/marketing/products/fokus-law.html');
-    await page.locator('#law-email').fill('pessoa@example.test');
-    await expect(page.locator('#law-system')).toBeEnabled();
-    await expect(page.locator('#law-system option')).toHaveText('Empresa de Demonstração — Fokus Law · Advocacia');
-    await expect(page.locator('[data-law-login-status]')).toHaveText('Informe sua senha.');
-    await expect(page.locator('[data-law-login-status]')).not.toContainText('Pessoa Teste');
-    await expect(page.locator('#law-password')).toBeEnabled();
-    await expect(page.locator('#law-system-label')).toHaveText('Empresa vinculada');
-});
-
-test('acessos identificam vínculos de pessoa física com o rótulo do produto', async ({ page }) => {
-    await page.route('**/api/auth/law-context', (route) => route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({ user: { name: 'Pessoa Teste' }, systems: [{ value: 'CMP_PF', label: 'Pessoa Teste — Fokus Law · Advocacia', document_type: 'cpf', profiles: [{ value: 'admin', label: 'Administrador' }] }] }),
-    }));
-    await page.goto('/marketing/products/fokus-law.html');
-    await page.locator('#law-email').fill('pessoa@example.test');
-    await expect(page.locator('#law-system-label')).toHaveText('Pessoa vinculada');
-    await expect(page.locator('#law-login-instructions')).toContainText('pessoa vinculada');
+    const entrar = page.locator('[data-law-login-actions]').getByRole('link', { name: 'Entrar no Fokus Law' });
+    await expect(entrar).toBeVisible();
+    await expect(entrar).toHaveAttribute('href', '/entrar');
+    await expect(page.locator('[data-law-login-actions] .law-password-recovery')).toHaveAttribute('href', '/recuperar-senha?produto=fokus-law');
+    await expect(page.locator('#law-email')).toHaveCount(0);
+    await expect(page.locator('[data-law-login-form]')).toHaveCount(0);
+    await expect(page.locator('.law-support-toggle')).toHaveCount(0);
+    await expect(page.locator('[aria-labelledby="law-support-title"]')).toBeHidden();
+    expect(preLoginRequests).toEqual([]);
 
     await page.goto('/marketing/products/fokus-lead.html');
     await expect(page.locator('[data-lead-login-form]')).toHaveCount(0);
     await expect(page.locator('#lead-login-title')).toHaveCount(0);
     await expect(page.locator('.lead-development-badge')).toHaveText('Em desenvolvimento');
     await expect(page.getByRole('link', { name: 'Registrar interesse' }).first()).toBeVisible();
+    expect(preLoginRequests).toEqual([]);
 });
 
-test('consulta de e-mail mostra usuário existente sem assinatura ativa', async ({ page }) => {
-    await page.route('**/api/backoffice/auth/me', (route) => route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ message: 'Acesso interno não autenticado.' }) }));
-    await page.route('**/api/auth/law-context', (route) => route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-            user: { name: 'Pessoa Teste', email: 'pessoa@example.test' },
-            systems: [],
-            message: 'Não existe nenhuma assinatura ativa do Fokus Law vinculada a este usuário.',
-        }),
-    }));
+test('Fokus Law usa o mesmo toast do Backoffice para erro no acesso de suporte', async ({ page }) => {
+    await page.route('**/api/backoffice/auth/me', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ admin: { role: 'superadministrador', name: 'Superadmin Teste', email: 'superadmin@example.test' } }) }));
+    await page.route('**/api/backoffice/support/law-context', (route) => route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ message: 'Erro interno.' }) }));
     await page.goto('/marketing/products/fokus-law.html');
-    await page.locator('#law-email').fill('pessoa@example.test');
-    await expect(page.locator('[data-law-login-status]')).toHaveText('Nenhuma assinatura ativa encontrada.');
-    await expect(page.locator('[data-law-login-status]')).not.toContainText('Pessoa Teste');
-    await expect(page.locator('#law-system')).toBeDisabled();
-    await expect(page.locator('#law-password')).toBeDisabled();
-});
-
-test('Fokus Law usa o mesmo toast do Backoffice para erro de consulta', async ({ page }) => {
-    await page.route('**/api/auth/law-context', (route) => route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ message: 'Usuário não encontrado.' }) }));
-    await page.goto('/marketing/products/fokus-law.html');
-    await page.locator('#law-email').fill('ausente@example.test');
+    await page.getByRole('button', { name: 'Acesso de suporte', exact: true }).click();
     await expect(page.locator('#backoffice-toast-container .fs-backoffice-toast')).toBeVisible();
     await expect(page.locator('#backoffice-toast-container .fs-toast-title')).toHaveText('Erro');
-    await expect(page.locator('#backoffice-toast-container .fs-toast-body')).toHaveText('E-mail não localizado.');
-    await expect(page.locator('#backoffice-toast-container .fs-backoffice-toast')).toHaveScreenshot('fokus-law-login-error-toast.png', { animations: 'disabled', maxDiffPixelRatio: 0.02 });
+    await expect(page.locator('#backoffice-toast-container .fs-toast-body')).toHaveText('Falha ao carregar assinaturas.');
     const lawToastStyles = await page.locator('#backoffice-toast-container .fs-backoffice-toast').evaluate((toast) => {
         const read = (element) => {
             const style = getComputedStyle(element);
@@ -866,7 +842,7 @@ test('Fokus Law usa o mesmo toast do Backoffice para erro de consulta', async ({
 
     await page.goto('/backoffice/assinaturas');
     await expect(page.locator('#page-content')).toHaveAttribute('data-backoffice-page', 'subscriptions');
-    await page.evaluate(() => window.FokusToast.show('Usuário não encontrado.', 'danger'));
+    await page.evaluate(() => window.FokusToast.show('Falha ao carregar assinaturas.', 'danger'));
     await expect(page.locator('#backoffice-toast-container .fs-backoffice-toast')).toBeVisible();
     const backofficeToastStyles = await page.locator('#backoffice-toast-container .fs-backoffice-toast').evaluate((toast) => {
         const read = (element) => {
@@ -895,14 +871,13 @@ test('Superadministrador MFA pode iniciar acesso de suporte a perfil real', asyn
     });
     await page.route('**/api/backoffice/support/access', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ redirect_to: '/portal' }) }));
     await page.goto('/marketing/products/fokus-law.html');
-    await expect(page.locator('[data-law-login-form]')).toBeVisible();
-    await expect(page.locator('[aria-labelledby="law-support-title"]')).toBeHidden();
-    await page.locator('#law-email').fill('superadmin@example.test');
-    await expect(page.getByRole('button', { name: 'Tipo de acesso', exact: true })).toBeVisible();
+    const toggle = page.getByRole('button', { name: 'Acesso de suporte', exact: true });
+    await expect(toggle).toBeVisible();
     await expect(page.locator('[aria-labelledby="law-support-title"]')).toBeHidden();
     expect(supportContextRequested).toBe(false);
-    await selectFokusOption(page, 'Tipo de acesso', 'Acesso de suporte');
+    await toggle.click();
     await expect(page.locator('[aria-labelledby="law-support-title"]')).toBeVisible();
+    await expect(page.locator('[data-support-email]')).toHaveText('Superadmin Teste — superadmin@example.test');
     expect(supportContextRequested).toBe(true);
     await selectFokusOption(page, 'Assinatura', 'Empresa Teste — Essencial (Suspensa)');
     await selectFokusOption(page, 'Usuário e perfil', 'Administrador — Pessoa Teste (pessoa@example.test)');
@@ -911,15 +886,11 @@ test('Superadministrador MFA pode iniciar acesso de suporte a perfil real', asyn
     await expect(page).toHaveURL(/\/portal$/);
 });
 
-test('Superadministrador pode escolher entrar pela própria assinatura Fokus Law', async ({ page }) => {
+test('Superadministrador também entra pela própria assinatura Fokus Law no login único', async ({ page }) => {
     await page.route('**/api/backoffice/auth/me', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ admin: { role: 'superadministrador', name: 'Superadmin Teste', email: 'superadmin@example.test' } }) }));
-    await page.route('**/api/auth/law-context', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ user: { name: 'Superadmin Teste' }, systems: [{ value: 'CMP_SUPERADMIN', label: 'Empresa do Superadmin — Fokus Law · Advocacia', profiles: [{ value: 'admin', label: 'Administrador' }] }] }) }));
     await page.goto('/marketing/products/fokus-law.html');
-    await page.locator('#law-email').fill('superadmin@example.test');
-    await expect(page.getByRole('button', { name: 'Tipo de acesso', exact: true })).toBeVisible();
-    await selectFokusOption(page, 'Tipo de acesso', 'Assinatura do Fokus Law');
-    await expect(page.locator('#law-system')).toHaveValue('CMP_SUPERADMIN');
-    await expect(page.locator('#law-password')).toBeEnabled();
+    await expect(page.getByRole('button', { name: 'Acesso de suporte', exact: true })).toBeVisible();
+    await expect(page.locator('[data-law-login-actions]').getByRole('link', { name: 'Entrar no Fokus Law' })).toHaveAttribute('href', '/entrar');
     await expect(page.locator('[aria-labelledby="law-support-title"]')).toBeHidden();
 });
 

@@ -11,7 +11,7 @@ const result={status:'failed',assertions:0,publication_authorized:false};try{
  const page=await context.newPage();await page.goto(origin+'/portal/fokus-law',{waitUntil:'domcontentloaded'});
  const data=await page.evaluate(async f=>{
   const token=(await (await fetch('/api/csrf-token')).json()).token;
-  const login=await fetch('/api/auth/law-login',{method:'POST',headers:{Accept:'application/json','Content-Type':'application/json','X-CSRF-TOKEN':token},body:JSON.stringify({email:f.email,password:f.password,company_id:f.company,profile:'admin'})});
+  const login=await fetch('/api/auth/login',{method:'POST',headers:{Accept:'application/json','Content-Type':'application/json','X-CSRF-TOKEN':token},body:JSON.stringify({document:f.cpf,password:f.password})});
   const shell=await fetch('/api/law/shell-context',{headers:{Accept:'application/json'}});
   const tasks=await fetch('/api/law/tasks',{headers:{Accept:'application/json'}});
   return {login:login.status,shell:shell.status,context:await shell.json(),tasks:tasks.status};

@@ -5,6 +5,8 @@ namespace Tests\Feature;
 use App\Models\User;
 use App\Services\PrefixedUlid;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Hashing\HashManager;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
@@ -109,77 +111,92 @@ class AuthenticationAndIsolationTest extends TestCase
             ->assertJsonPath('oidc_pending', false)->assertJsonStructure(['systems']);
     }
 
-    public function test_law_context_returns_company_and_profile_for_user_email(): void
+    public function test_login_lists_fokus_law_only_after_the_password_and_keeps_the_public_name(): void
     {
+        config(['services.fokus_oidc.redirect_uri' => 'https://law.example.test/auth/callback']);
         $this->postJson('/api/auth/register-company', $this->registration())->assertCreated();
         $user = User::where('email', 'admin@example.test')->firstOrFail();
         $companyId = DB::table('companies')->value('id');
         DB::table('users')->where('id', $user->id)->update(['status' => 'ativa', 'email_verified_at' => now()]);
         DB::table('companies')->where('id', $companyId)->update(['status' => 'ativa']);
-        $product = DB::table('products')->where('code', 'law')->firstOrFail();
-        $module = DB::table('modules as module')->join('module_segments as segment', 'segment.module_id', '=', 'module.id')->where('module.product_id', $product->id)->where('segment.segment_code', 'advocacia')->firstOrFail(['module.*']);
-        $subscriptionId = PrefixedUlid::make('ASS');
-        DB::table('subscriptions')->insert([
-            'id' => $subscriptionId, 'company_id' => $companyId, 'product_id' => $product->id, 'status' => 'ativa',
-            'open_company_product' => $companyId.'-'.$product->id, 'version' => 1, 'billing_cycle' => 'monthly',
-            'current_period_starts_at' => now(), 'current_period_ends_at' => now()->addMonth(), 'provider_subscription_id' => 'context-test',
-            'created_by' => $user->id, 'updated_by' => $user->id, 'created_at' => now(), 'updated_at' => now(),
-        ]);
-        DB::table('subscription_items')->insert([
-            'id' => PrefixedUlid::make('ITM'), 'company_id' => $companyId, 'subscription_id' => $subscriptionId, 'module_id' => $module->id,
-            'name_snapshot' => $module->name, 'quantity' => 1, 'unit_price_snapshot' => $module->monthly_price,
-            'conditions_snapshot' => json_encode(['segment_code' => 'advocacia']), 'version' => 1,
-            'created_by' => $user->id, 'updated_by' => $user->id, 'created_at' => now(), 'updated_at' => now(),
-        ]);
+        $subscriptionId = $this->lawSubscription($user, $companyId);
 
-        $this->postJson('/api/auth/law-context', ['email' => 'ADMIN@EXAMPLE.TEST'])
+        $this->postJson('/api/auth/login', ['document' => '111.444.777-35', 'password' => 'SenhaErrada!2026'])
+            ->assertStatus(422)->assertExactJson(['message' => 'CPF/CNPJ ou senha inválidos.']);
+        $this->postJson('/api/auth/login', ['document' => '111.444.777-35', 'password' => 'SenhaSegura!2026'])
             ->assertOk()
-            ->assertJsonPath('user.name', 'Administrador Teste')
-            ->assertJsonPath('systems.0.label', 'Empresa Teste Ltda — Fokus Law · Advocacia')
-            ->assertJsonPath('systems.0.document_type', 'cnpj')
-            ->assertJsonPath('systems.0.profiles.0.value', 'admin');
+            ->assertJsonPath('active_company_id', $companyId)
+            ->assertJsonPath('systems', [['code' => 'law', 'name' => 'Fokus Law', 'url' => 'https://law.example.test/auth/login']]);
         DB::table('subscriptions')->where('id', $subscriptionId)->update(['public_name' => 'Empresa Alpha']);
         $this->actingAs($user)->getJson('/api/auth/me')->assertOk()->assertJsonPath('companies.0.name', 'Empresa Alpha')->assertJsonPath('companies.0.legal_name', 'Empresa Teste Ltda');
-        DB::table('companies')->where('id', $companyId)->update(['document_type' => 'cpf', 'document_number' => '11144477735']);
-        $this->postJson('/api/auth/law-context', ['email' => 'ADMIN@EXAMPLE.TEST'])->assertOk()->assertJsonPath('systems.0.label', 'Empresa Alpha — Fokus Law · Advocacia')->assertJsonPath('systems.0.document_type', 'cpf');
-        DB::table('users')->where('id', $user->id)->update(['email_verified_at' => null]);
-        $this->postJson('/api/auth/law-context', ['email' => 'admin@example.test'])->assertOk()->assertJsonPath('user.name', 'Administrador Teste');
     }
 
-    public function test_law_context_rejects_unknown_email(): void
-    {
-        $this->postJson('/api/auth/law-context', ['email' => 'nao-existe@example.test'])
-            ->assertNotFound()
-            ->assertJsonPath('message', 'Usuário não encontrado.');
-    }
-
-    public function test_lead_context_returns_only_active_lead_company_and_profile_data(): void
+    public function test_pre_login_lookup_and_legacy_email_login_routes_no_longer_exist(): void
     {
         $this->postJson('/api/auth/register-company', $this->registration())->assertCreated();
-        $user = User::where('email', 'admin@example.test')->firstOrFail();
-        $companyId = DB::table('companies')->value('id');
-        DB::table('users')->where('id', $user->id)->update(['status' => 'ativa', 'email_verified_at' => now()]);
-        DB::table('companies')->where('id', $companyId)->update(['status' => 'ativa']);
-        $product = DB::table('products')->where('code', 'lead')->firstOrFail();
-        DB::table('subscriptions')->insert([
-            'id' => PrefixedUlid::make('ASS'), 'company_id' => $companyId, 'product_id' => $product->id, 'status' => 'ativa',
-            'open_company_product' => $companyId.'-'.$product->id, 'version' => 1, 'billing_cycle' => 'monthly',
-            'current_period_starts_at' => now(), 'current_period_ends_at' => now()->addMonth(), 'provider_subscription_id' => 'lead-context-test',
-            'created_by' => $user->id, 'updated_by' => $user->id, 'created_at' => now(), 'updated_at' => now(),
-        ]);
+        // O cadastro já autentica quem cadastrou; as tentativas abaixo partem de visitante.
+        Auth::guard('web')->logout();
+        DB::table('users')->update(['status' => 'ativa', 'email_verified_at' => now()]);
+        DB::table('companies')->update(['status' => 'ativa']);
+        $missing = $this->postJson('/api/auth/rota-inexistente', ['email' => 'admin@example.test']);
+        $missing->assertNotFound();
 
-        $this->postJson('/api/auth/lead-context', ['email' => 'ADMIN@EXAMPLE.TEST'])
-            ->assertOk()
-            ->assertJsonPath('user.name', 'Administrador Teste')
-            ->assertJsonPath('systems.0.document_type', 'cnpj')
-            ->assertJsonPath('systems.0.profiles.0.value', 'admin');
-
-        DB::table('companies')->where('id', $companyId)->update(['document_type' => 'cpf', 'document_number' => '11144477735']);
-        $this->postJson('/api/auth/lead-context', ['email' => 'ADMIN@EXAMPLE.TEST'])
-            ->assertOk()->assertJsonPath('systems.0.document_type', 'cpf');
+        foreach (['law-context', 'lead-context', 'law-login', 'lead-login'] as $route) {
+            foreach (['admin@example.test', 'nao-existe@example.test'] as $email) {
+                $response = $this->postJson('/api/auth/'.$route, ['email' => $email, 'password' => 'SenhaSegura!2026', 'company_id' => 'EMP', 'profile' => 'admin']);
+                $response->assertNotFound()->assertDontSee('Administrador Teste')->assertDontSee('admin@example.test')->assertDontSee('Empresa Teste');
+                // Mesmo texto de qualquer rota desconhecida, mudando apenas o caminho citado.
+                $this->assertSame(str_replace('rota-inexistente', $route, $missing->json('message')), $response->json('message'), $route);
+            }
+        }
+        $this->assertGuest();
     }
 
-    public function test_lead_login_requires_a_lead_subscription_and_opens_the_protected_workspace(): void
+    public function test_login_failure_is_identical_and_always_checks_a_password(): void
+    {
+        $this->postJson('/api/auth/register-company', $this->registration())->assertCreated();
+        // O cadastro já autentica quem cadastrou; as tentativas abaixo partem de visitante.
+        Auth::guard('web')->logout();
+        $user = User::where('cpf', '11144477735')->firstOrFail();
+        $user->forceFill(['status' => 'ativa', 'email_verified_at' => now()])->save();
+        DB::table('companies')->update(['status' => 'ativa']);
+        $expected = ['message' => 'CPF/CNPJ ou senha inválidos.'];
+        $attempts = [
+            'CPF sem conta' => [['document' => '529.982.247-25', 'password' => 'SenhaSegura!2026'], null],
+            'CNPJ sem empresa' => [['document' => '98.765.432/0001-98', 'password' => 'SenhaSegura!2026'], null],
+            'senha errada' => [['document' => '111.444.777-35', 'password' => 'SenhaErrada!2026'], null],
+            'conta desativada' => [['document' => '111.444.777-35', 'password' => 'SenhaSegura!2026'], ['status' => 'desativada']],
+            'conta bloqueada' => [['document' => '111.444.777-35', 'password' => 'SenhaSegura!2026'], ['status' => 'bloqueada', 'locked_until' => now()->addMinutes(30)]],
+        ];
+
+        // Gerenciador de hash real que apenas conta as conferências de senha.
+        $hasher = new class($this->app) extends HashManager
+        {
+            public int $checks = 0;
+
+            public function check($value, $hashedValue, array $options = []): bool
+            {
+                $this->checks++;
+
+                return parent::check($value, $hashedValue, $options);
+            }
+        };
+        Hash::swap($hasher);
+
+        foreach ($attempts as $case => [$payload, $state]) {
+            $user->forceFill(['status' => 'ativa', 'locked_until' => null, 'failed_login_attempts' => 0, 'login_attempt_window_started_at' => null])->save();
+            if ($state) {
+                $user->forceFill($state)->save();
+            }
+            $hasher->checks = 0;
+
+            $this->postJson('/api/auth/login', $payload)->assertStatus(422)->assertExactJson($expected);
+            $this->assertSame(1, $hasher->checks, "O login deve conferir uma senha mesmo no caso: {$case}.");
+        }
+        $this->assertGuest();
+    }
+
+    public function test_login_lists_fokus_lead_for_an_active_lead_subscription_and_opens_the_workspace(): void
     {
         $this->postJson('/api/auth/register-company', $this->registration())->assertCreated();
         $user = User::where('email', 'admin@example.test')->firstOrFail();
@@ -194,9 +211,8 @@ class AuthenticationAndIsolationTest extends TestCase
             'created_by' => $user->id, 'updated_by' => $user->id, 'created_at' => now(), 'updated_at' => now(),
         ]);
 
-        $this->postJson('/api/auth/lead-login', [
-            'email' => $user->email, 'password' => 'SenhaSegura!2026', 'company_id' => $companyId, 'profile' => 'admin',
-        ])->assertOk()->assertJsonPath('redirect_to', '/portal/fokus-lead');
+        $this->postJson('/api/auth/login', ['document' => '111.444.777-35', 'password' => 'SenhaSegura!2026'])
+            ->assertOk()->assertJsonPath('systems', [['code' => 'lead', 'name' => 'Fokus Lead', 'url' => '/portal/fokus-lead']]);
 
         $this->get('/portal/fokus-lead')->assertOk()->assertViewIs('portal.fokus-lead')->assertSee('Bem-vindo ao Fokus Lead')->assertSee('data-initial-page="dashboard"', false);
     }
@@ -206,37 +222,32 @@ class AuthenticationAndIsolationTest extends TestCase
         $this->get('/portal/fokus-lead')->assertRedirect('/?acesso=cliente');
     }
 
-    public function test_law_context_reports_missing_subscription_for_an_existing_user(): void
+    public function test_login_lists_no_system_without_a_usable_subscription(): void
     {
+        config(['services.fokus_oidc.redirect_uri' => 'https://law.example.test/auth/callback']);
         $this->postJson('/api/auth/register-company', $this->registration())->assertCreated();
         $user = User::where('email', 'admin@example.test')->firstOrFail();
         $companyId = DB::table('companies')->value('id');
         DB::table('users')->where('id', $user->id)->update(['status' => 'ativa']);
         DB::table('companies')->where('id', $companyId)->update(['status' => 'ativa']);
 
-        $this->postJson('/api/auth/law-context', ['email' => 'ADMIN@example.test'])
-            ->assertOk()
-            ->assertJsonPath('user.name', 'Administrador Teste')
-            ->assertJsonPath('user.email', 'admin@example.test')
-            ->assertJsonCount(0, 'systems')
-            ->assertJsonPath('message', 'Não existe nenhuma assinatura ativa do Fokus Law vinculada a este usuário.');
+        $this->postJson('/api/auth/login', ['document' => '111.444.777-35', 'password' => 'SenhaSegura!2026'])
+            ->assertOk()->assertJsonCount(0, 'systems');
     }
 
-    public function test_law_context_accepts_fokus_law_product_code(): void
+    public function test_login_accepts_the_fokus_law_product_code(): void
     {
+        config(['services.fokus_oidc.redirect_uri' => 'https://law.example.test/auth/callback']);
         $this->postJson('/api/auth/register-company', $this->registration())->assertCreated();
         $user = User::where('email', 'admin@example.test')->firstOrFail();
         $companyId = DB::table('companies')->value('id');
         DB::table('users')->where('id', $user->id)->update(['status' => 'ativa', 'email_verified_at' => now()]);
         DB::table('companies')->where('id', $companyId)->update(['status' => 'ativa']);
-        $product = DB::table('products')->where('code', 'law')->firstOrFail();
-        DB::table('products')->where('id', $product->id)->update(['code' => 'fokus-law']);
-        $module = DB::table('modules as module')->join('module_segments as segment', 'segment.module_id', '=', 'module.id')->where('module.product_id', $product->id)->where('segment.segment_code', 'advocacia')->firstOrFail(['module.*']);
-        $subscriptionId = PrefixedUlid::make('ASS');
-        DB::table('subscriptions')->insert(['id' => $subscriptionId, 'company_id' => $companyId, 'product_id' => $product->id, 'status' => 'ativa', 'open_company_product' => $companyId.'-'.$product->id, 'version' => 1, 'billing_cycle' => 'monthly', 'current_period_starts_at' => now(), 'current_period_ends_at' => now()->addMonth(), 'created_by' => $user->id, 'updated_by' => $user->id, 'created_at' => now(), 'updated_at' => now()]);
-        DB::table('subscription_items')->insert(['id' => PrefixedUlid::make('ITM'), 'company_id' => $companyId, 'subscription_id' => $subscriptionId, 'module_id' => $module->id, 'name_snapshot' => $module->name, 'quantity' => 1, 'unit_price_snapshot' => $module->monthly_price, 'conditions_snapshot' => json_encode(['segment_code' => 'advocacia']), 'version' => 1, 'created_by' => $user->id, 'updated_by' => $user->id, 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('products')->where('code', 'law')->update(['code' => 'fokus-law']);
+        $this->lawSubscription($user, $companyId);
 
-        $this->postJson('/api/auth/law-context', ['email' => $user->email])->assertOk()->assertJsonPath('systems.0.value', $companyId);
+        $this->postJson('/api/auth/login', ['document' => '111.444.777-35', 'password' => 'SenhaSegura!2026'])
+            ->assertOk()->assertJsonPath('systems.0.code', 'law')->assertJsonPath('active_company_id', $companyId);
     }
 
     public function test_user_cannot_select_another_company_without_membership(): void
@@ -248,6 +259,27 @@ class AuthenticationAndIsolationTest extends TestCase
         $companyId = PrefixedUlid::make('EMP');
         DB::table('companies')->insert(['id' => $companyId, 'document_type' => 'cnpj', 'document_number' => '11222333000181', 'legal_name' => 'Outra Empresa', 'status' => 'ativa', 'version' => 1, 'created_at' => now(), 'updated_at' => now()]);
         $this->actingAs($user)->postJson('/api/auth/select-company', ['company_id' => $companyId])->assertForbidden();
+    }
+
+    private function lawSubscription(User $user, string $companyId): string
+    {
+        $product = DB::table('products')->whereIn('code', ['law', 'fokus-law'])->firstOrFail();
+        $module = DB::table('modules as module')->join('module_segments as segment', 'segment.module_id', '=', 'module.id')->where('module.product_id', $product->id)->where('segment.segment_code', 'advocacia')->firstOrFail(['module.*']);
+        $subscriptionId = PrefixedUlid::make('ASS');
+        DB::table('subscriptions')->insert([
+            'id' => $subscriptionId, 'company_id' => $companyId, 'product_id' => $product->id, 'status' => 'ativa',
+            'open_company_product' => $companyId.'-'.$product->id, 'version' => 1, 'billing_cycle' => 'monthly',
+            'current_period_starts_at' => now(), 'current_period_ends_at' => now()->addMonth(), 'provider_subscription_id' => 'login-systems-test',
+            'created_by' => $user->id, 'updated_by' => $user->id, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        DB::table('subscription_items')->insert([
+            'id' => PrefixedUlid::make('ITM'), 'company_id' => $companyId, 'subscription_id' => $subscriptionId, 'module_id' => $module->id,
+            'name_snapshot' => $module->name, 'quantity' => 1, 'unit_price_snapshot' => $module->monthly_price,
+            'conditions_snapshot' => json_encode(['segment_code' => 'advocacia']), 'version' => 1,
+            'created_by' => $user->id, 'updated_by' => $user->id, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        return $subscriptionId;
     }
 
     private function registration(array $overrides = []): array

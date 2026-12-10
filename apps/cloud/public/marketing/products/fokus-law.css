@@ -201,3 +201,4 @@
 .law-section-light .law-cta-button{display:inline-flex;margin-top:1.5rem}
 .law-hero-single{grid-template-columns:minmax(0,820px)}
 .law-custom-note{max-width:46rem}
+.law-login-actions{display:grid;gap:.35rem;justify-items:start}.law-login-actions .law-submit{text-decoration:none}.law-login-card .law-support-toggle{justify-self:start;--fs-btn-color:var(--law-plum);--fs-btn-bg:transparent;--fs-btn-border-color:rgba(43,23,61,.35);--fs-btn-hover-bg:rgba(255,255,255,.5);border-radius:0;font:600 .8rem var(--law-body);margin-top:.5rem}.law-login-actions+.law-support-access{margin-top:1rem}

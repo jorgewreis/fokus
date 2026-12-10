@@ -26,119 +26,7 @@ use Illuminate\Validation\ValidationException;
 
 class AuthController extends Controller
 {
-    public function lawContext(Request $request)
-    {
-        $email = Str::lower(trim((string) $request->validate([
-            'email' => ['required', 'email:rfc', 'max:255'],
-        ])['email']));
-
-        $user = User::whereRaw('LOWER(email) = ?', [$email])->first();
-        abort_unless($user, 404, 'Usuário não encontrado.');
-        $userPayload = ['name' => $user->name, 'email' => $user->email];
-
-        if ($user->status !== 'ativa') {
-            return response()->json(['user' => $userPayload, 'systems' => [], 'message' => 'A conta deste usuário não está ativa.']);
-        }
-
-        $hasActiveCompany = DB::table('company_memberships as membership')
-            ->join('companies as company', 'company.id', '=', 'membership.company_id')
-            ->where('membership.user_id', $user->id)->where('membership.status', 'ativo')
-            ->whereNull('membership.deleted_at')->where('company.status', 'ativa')->whereNull('company.deleted_at')
-            ->exists();
-
-        if (! $hasActiveCompany) {
-            return response()->json(['user' => $userPayload, 'systems' => [], 'message' => 'Este usuário não possui vínculo ativo com uma empresa.']);
-        }
-
-        $lawSystems = DB::table('company_memberships as membership')
-            ->join('companies as company', 'company.id', '=', 'membership.company_id')
-            ->join('roles as role', 'role.id', '=', 'membership.role_id')
-            ->join('subscriptions as subscription', 'subscription.company_id', '=', 'company.id')
-            ->join('products as product', 'product.id', '=', 'subscription.product_id')
-            ->leftJoin('subscription_items as item', fn ($join) => $join->on('item.subscription_id', '=', 'subscription.id')->whereNull('item.deleted_at'))
-            ->leftJoin('modules as module', 'module.id', '=', 'item.module_id')
-            ->leftJoin('module_segments as module_segment', 'module_segment.module_id', '=', 'module.id')
-            ->where('membership.user_id', $user->id)
-            ->where('membership.status', 'ativo')
-            ->whereNull('membership.deleted_at')
-            ->where('company.status', 'ativa')
-            ->whereNull('company.deleted_at')
-            ->where(fn ($query) => SubscriptionAccess::usable($query))
-            ->whereIn('product.code', ['law', 'fokus-law'])
-            ->select('company.id as company_id', 'company.legal_name as company_name', 'company.document_type', 'subscription.public_name as subscription_public_name', 'product.name as product_name', 'role.code as profile_code', 'role.name as profile_name', 'module_segment.segment_code')
-            ->orderBy('company.legal_name')
-            ->get();
-
-        if ($lawSystems->isEmpty()) {
-            return response()->json(['user' => $userPayload, 'systems' => [], 'message' => 'Não existe nenhuma assinatura ativa do Fokus Law vinculada a este usuário.']);
-        }
-
-        $systems = $lawSystems->groupBy('company_id')->map(function ($rows): array {
-            $segment = $rows->pluck('segment_code')->filter()->first() ?: 'juridico';
-            $segmentLabel = match ($segment) {
-                'advocacia' => 'Advocacia',
-                'setor_publico' => 'Setor Público',
-                default => 'Jurídico',
-            };
-
-            return [
-                'value' => (string) $rows->first()->company_id,
-                'label' => (($rows->first()->subscription_public_name ?: $rows->first()->company_name).' — '.$rows->first()->product_name.' · '.$segmentLabel),
-                'document_type' => (string) $rows->first()->document_type,
-                'profiles' => $rows->map(fn (object $row): array => [
-                    'value' => (string) $row->profile_code,
-                    'label' => (string) $row->profile_name,
-                ])->unique('value')->values()->all(),
-            ];
-        })->values()->all();
-
-        return response()->json(['user' => $userPayload, 'systems' => $systems]);
-    }
-
-    public function leadContext(Request $request)
-    {
-        $email = Str::lower(trim((string) $request->validate([
-            'email' => ['required', 'email:rfc', 'max:255'],
-        ])['email']));
-
-        $user = User::whereRaw('LOWER(email) = ?', [$email])->first();
-        abort_unless($user, 404, 'Usuário não encontrado.');
-        $userPayload = ['name' => $user->name, 'email' => $user->email];
-
-        if ($user->status !== 'ativa') {
-            return response()->json(['user' => $userPayload, 'systems' => [], 'message' => 'A conta deste usuário não está ativa.']);
-        }
-
-        $systems = DB::table('company_memberships as membership')
-            ->join('companies as company', 'company.id', '=', 'membership.company_id')
-            ->join('roles as role', 'role.id', '=', 'membership.role_id')
-            ->join('subscriptions as subscription', 'subscription.company_id', '=', 'company.id')
-            ->join('products as product', 'product.id', '=', 'subscription.product_id')
-            ->where('membership.user_id', $user->id)
-            ->where('membership.status', 'ativo')->whereNull('membership.deleted_at')
-            ->where('company.status', 'ativa')->whereNull('company.deleted_at')
-            ->where(fn ($query) => SubscriptionAccess::usable($query))
-            ->whereIn('product.code', ['lead', 'fokus-lead'])
-            ->select('company.id as company_id', 'company.legal_name as company_name', 'company.document_type', 'subscription.public_name as subscription_public_name', 'product.name as product_name', 'role.code as profile_code', 'role.name as profile_name')
-            ->orderBy('company.legal_name')
-            ->get()
-            ->groupBy('company_id')
-            ->map(fn ($rows): array => [
-                'value' => (string) $rows->first()->company_id,
-                'label' => (($rows->first()->subscription_public_name ?: $rows->first()->company_name).' — '.$rows->first()->product_name),
-                'document_type' => (string) $rows->first()->document_type,
-                'profiles' => $rows->map(fn (object $row): array => [
-                    'value' => (string) $row->profile_code,
-                    'label' => (string) $row->profile_name,
-                ])->unique('value')->values()->all(),
-            ])->values()->all();
-
-        if (! $systems) {
-            return response()->json(['user' => $userPayload, 'systems' => [], 'message' => 'Não existe nenhuma assinatura ativa do Fokus Lead vinculada a este usuário.']);
-        }
-
-        return response()->json(['user' => $userPayload, 'systems' => $systems]);
-    }
+    private static ?string $dummyPasswordHash = null;
 
     public function registerCompany(Request $request, PasswordSecurity $passwordSecurity)
     {
@@ -255,7 +143,10 @@ class AuthController extends Controller
             throw ValidationException::withMessages(['document' => 'Informe um CPF ou CNPJ válido.']);
         }
 
-        if (! $user || $user->status === 'desativada' || ($user->locked_until && $user->locked_until->isFuture()) || ! Hash::check($data['password'], $user->password)) {
+        // A senha é sempre conferida, contra um hash fictício quando não há conta (ou senha), para que o
+        // tempo de resposta não revele se o CPF/CNPJ existe, está bloqueado ou desativado.
+        $passwordMatches = Hash::check($data['password'], $user?->password ?: $this->dummyPasswordHash());
+        if (! $user || $user->status === 'desativada' || ($user->locked_until && $user->locked_until->isFuture()) || ! $passwordMatches) {
             if ($user) {
                 $this->recordFailedLogin($user);
             }
@@ -284,6 +175,14 @@ class AuthController extends Controller
             'user' => $this->userPayload($user), 'companies' => $companies, 'active_company_id' => $companyId,
             'oidc_pending' => $oidcPending, 'systems' => $this->systemsFor($user),
         ]);
+    }
+
+    /**
+     * Hash de uma senha aleatória, com o custo configurado, usado só para igualar o tempo do login sem conta.
+     */
+    private function dummyPasswordHash(): string
+    {
+        return self::$dummyPasswordHash ??= Hash::make(Str::random(40));
     }
 
     /**
@@ -316,122 +215,6 @@ class AuthController extends Controller
         }
 
         return $systems;
-    }
-
-    public function lawLogin(Request $request)
-    {
-        $data = $request->validate([
-            'email' => ['required', 'email:rfc', 'max:255'],
-            'password' => ['required', 'string'],
-            'company_id' => ['required', 'string', 'max:40'],
-            'profile' => ['required', 'string', 'max:80'],
-        ]);
-
-        $user = User::whereRaw('LOWER(email) = ?', [Str::lower(trim($data['email']))])->first();
-        if (! $user || $user->status !== 'ativa' || ($user->locked_until && $user->locked_until->isFuture()) || ! Hash::check($data['password'], $user->password)) {
-            if ($user) {
-                $this->recordFailedLogin($user);
-            }
-            $this->recordAccessEvent($user, $data['company_id'], 'customer.login_failed', 'failed');
-
-            return response()->json(['message' => 'E-mail ou senha inválidos.'], 422);
-        }
-
-        $membership = DB::table('company_memberships as membership')
-            ->join('companies as company', 'company.id', '=', 'membership.company_id')
-            ->join('roles as role', 'role.id', '=', 'membership.role_id')
-            ->where('membership.company_id', $data['company_id'])
-            ->where('membership.user_id', $user->id)
-            ->where('membership.status', 'ativo')
-            ->whereNull('membership.deleted_at')
-            ->where('company.status', 'ativa')
-            ->whereNull('company.deleted_at')
-            ->where('role.code', $data['profile'])
-            ->exists();
-        $hasLawSubscription = DB::table('subscriptions as subscription')
-            ->join('products as product', 'product.id', '=', 'subscription.product_id')
-            ->where('subscription.company_id', $data['company_id'])
-            ->where(fn ($query) => SubscriptionAccess::usable($query))
-            ->whereIn('product.code', ['law', 'fokus-law'])
-            ->exists();
-
-        if (! $membership || ! $hasLawSubscription) {
-            return response()->json(['message' => 'A empresa, o perfil ou a assinatura selecionados não estão disponíveis para esta conta.'], 403);
-        }
-
-        $user->forceFill([
-            'failed_login_attempts' => 0,
-            'login_attempt_window_started_at' => null,
-            'locked_until' => null,
-        ])->save();
-        $this->authenticateIntoSession($request, $user, $data['company_id']);
-
-        $redirectTo = $user->email_verified_at
-            ? '/portal/fokus-law'
-            : '/verificar-email?return_to='.rawurlencode('/portal/fokus-law');
-
-        return response()->json([
-            'user' => $this->userPayload($user),
-            'active_company_id' => $data['company_id'],
-            'redirect_to' => $redirectTo,
-        ]);
-    }
-
-    public function leadLogin(Request $request)
-    {
-        $data = $request->validate([
-            'email' => ['required', 'email:rfc', 'max:255'],
-            'password' => ['required', 'string'],
-            'company_id' => ['required', 'string', 'max:40'],
-            'profile' => ['required', 'string', 'max:80'],
-        ]);
-
-        $user = User::whereRaw('LOWER(email) = ?', [Str::lower(trim($data['email']))])->first();
-        if (! $user || $user->status !== 'ativa' || ($user->locked_until && $user->locked_until->isFuture()) || ! Hash::check($data['password'], $user->password)) {
-            if ($user) {
-                $this->recordFailedLogin($user);
-            }
-            $this->recordAccessEvent($user, $data['company_id'], 'customer.login_failed', 'failed');
-
-            return response()->json(['message' => 'E-mail ou senha inválidos.'], 422);
-        }
-
-        $membership = DB::table('company_memberships as membership')
-            ->join('companies as company', 'company.id', '=', 'membership.company_id')
-            ->join('roles as role', 'role.id', '=', 'membership.role_id')
-            ->where('membership.company_id', $data['company_id'])
-            ->where('membership.user_id', $user->id)
-            ->where('membership.status', 'ativo')->whereNull('membership.deleted_at')
-            ->where('company.status', 'ativa')->whereNull('company.deleted_at')
-            ->where('role.code', $data['profile'])
-            ->exists();
-        $hasLeadSubscription = DB::table('subscriptions as subscription')
-            ->join('products as product', 'product.id', '=', 'subscription.product_id')
-            ->where('subscription.company_id', $data['company_id'])
-            ->where(fn ($query) => SubscriptionAccess::usable($query))
-            ->whereIn('product.code', ['lead', 'fokus-lead'])
-            ->exists();
-
-        if (! $membership || ! $hasLeadSubscription) {
-            return response()->json(['message' => 'O vínculo ou a assinatura do Fokus Lead selecionados não estão disponíveis para esta conta.'], 403);
-        }
-
-        $user->forceFill([
-            'failed_login_attempts' => 0,
-            'login_attempt_window_started_at' => null,
-            'locked_until' => null,
-        ])->save();
-        $this->authenticateIntoSession($request, $user, $data['company_id']);
-
-        $redirectTo = $user->email_verified_at
-            ? '/portal/fokus-lead'
-            : '/verificar-email?return_to='.rawurlencode('/portal/fokus-lead');
-
-        return response()->json([
-            'user' => $this->userPayload($user),
-            'active_company_id' => $data['company_id'],
-            'redirect_to' => $redirectTo,
-        ]);
     }
 
     public function logout(Request $request, SupportSessionSecurity $supportSecurity)
