@@ -14,6 +14,8 @@ export interface VerifiedCloudIdentity {
   mfaMethods: readonly MfaMethod[];
   /** Claim de suporte da plataforma (ADR-0003); só autoriza a sessão de suporte, nunca um perfil de unidade. */
   platformSupport?: true;
+  /** Unidade do Law escolhida no Fokus Cloud (claim fokus_law_unit); o Law a confere com as lotações ativas. */
+  selectedUnit?: TenantContext;
 }
 
 /** Sessão de suporte da plataforma: curta, presa a uma unidade, com motivo (ADR-0003). */

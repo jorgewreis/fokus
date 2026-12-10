@@ -275,6 +275,10 @@ class AuthController extends Controller
         // Login aberto por um sistema (OIDC) segue para o autenticador; aberto direto no /entrar, a pessoa escolhe o sistema.
         $oidcPending = $request->hasSession() && is_array($request->session()->get('oidc_authorization_request'));
         $this->authenticateIntoSession($request, $user, $companyId);
+        // A etapa do autenticador logo em seguida não pede a senha outra vez (OidcController::PASSWORD_REUSE_SECONDS).
+        // O estado de segundo fator de outra conta não sobrevive à troca de conta na mesma sessão.
+        $request->session()->forget(['oidc_unit_choice', 'oidc_unit_selected', 'oidc_mfa_method', 'oidc_authenticated_at', 'oidc_recovery_codes_display']);
+        $request->session()->put('cloud_password_verified_at', now()->timestamp);
 
         return response()->json([
             'user' => $this->userPayload($user), 'companies' => $companies, 'active_company_id' => $companyId,

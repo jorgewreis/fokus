@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\PlatformAdmin;
 use App\Models\User;
+use App\Services\LawUnitProjection;
 use App\Services\PlatformAudit;
 use App\Support\BrazilianDocuments;
 use Illuminate\Http\Request;
@@ -16,6 +17,20 @@ use Symfony\Component\HttpFoundation\Response;
 
 class OidcController extends Controller
 {
+    /** A senha digitada no /entrar vale para a etapa do autenticador por este tempo, em segundos. */
+    private const PASSWORD_REUSE_SECONDS = 600;
+
+    /**
+     * Prazo para escolher a unidade depois do autenticador, em segundos. O Law recusa id_token com auth_time
+     * mais de 60 s antes do iat; passado o prazo, o autenticador é pedido de novo e a escolha feita é mantida.
+     */
+    private const UNIT_CHOICE_SECONDS = 45;
+
+    /** Última unidade escolhida neste dispositivo; só marca a opção, nunca pula a escolha. */
+    private const UNIT_COOKIE = 'fokus_law_unit';
+
+    private const ROLE_LABELS = ['unit_admin' => 'Administrador', 'chief_clerk' => 'Chefia', 'operator' => 'Servidor'];
+
     private function issuer(): string
     {
         return rtrim((string) config('services.fokus_oidc.issuer'), '/');
@@ -86,22 +101,29 @@ class OidcController extends Controller
 
             return $this->verificationPage(
                 'Ative a verificação em duas etapas',
-                'Cadastre o Fokus Cloud no seu aplicativo autenticador e confirme com a senha e o código gerado.',
+                'Cadastre o Fokus Cloud no seu aplicativo autenticador e confirme com o código gerado.',
                 '<div class="law-totp" data-totp-secret="'.e($secret).'" data-totp-uri="'.e($uri).'"><p class="law-totp-fallback">Chave: <code>'.e($secret).'</code></p></div>',
+                ! $this->passwordRecentlyVerified($request),
             );
         }
 
-        return $this->verificationPage('Confirme sua identidade', 'Digite novamente sua senha e o código do aplicativo autenticador.');
+        return $this->passwordRecentlyVerified($request)
+            ? $this->verificationPage('Confirme sua identidade', 'Digite o código do aplicativo autenticador.', '', false)
+            : $this->verificationPage('Confirme sua identidade', 'Digite sua senha e o código do aplicativo autenticador.');
     }
 
     public function verifyTotp(Request $request): Response
     {
-        $data = $request->validate(['code' => ['required', 'string', 'min:6', 'max:64'], 'password' => ['required', 'string']]);
+        $data = $request->validate(['code' => ['required', 'string', 'min:6', 'max:64'], 'password' => ['nullable', 'string']]);
         $user = Auth::guard('web')->user();
         abort_unless($user && $user->status === 'ativa' && $user->email_verified_at, 401);
         $auth = $request->session()->get('oidc_authorization_request');
         abort_unless(is_array($auth), 400);
-        abort_unless(Hash::check($data['password'], $user->password), 422, 'Credenciais inválidas.');
+        // A senha acabou de ser conferida no /entrar; só é pedida de novo quando esse login ficou para trás.
+        if (! $this->passwordRecentlyVerified($request)) {
+            abort_unless(Hash::check((string) ($data['password'] ?? ''), $user->password), 422, 'Credenciais inválidas.');
+            $request->session()->put('cloud_password_verified_at', now()->timestamp);
+        }
         $secret = Crypt::decryptString((string) $user->oidc_totp_secret);
         $wasEnabled = (bool) $user->oidc_totp_enabled_at;
         $counter = preg_match('/^[0-9]{6}$/', $data['code']) ? $this->validTotpCounter($secret, $data['code']) : null;
@@ -152,7 +174,7 @@ class OidcController extends Controller
         }
         $request->session()->put('oidc_mfa_method', $method);
 
-        return $this->issueCode($auth, $user);
+        return $this->finishAuthorization($request, $auth, $user);
     }
 
     public function continueAfterRecoveryCodes(Request $request): Response
@@ -163,10 +185,149 @@ class OidcController extends Controller
         if (now()->timestamp - (int) $request->session()->get('oidc_authenticated_at', 0) > 45) {
             $request->session()->put('oidc_authorization_request', $auth);
 
-            return $this->verificationPage('Confirme sua identidade novamente', 'Como demorou para guardar os códigos, confirme a senha e o código do autenticador para continuar.');
+            return $this->verificationPage('Confirme sua identidade novamente', 'Como demorou para guardar os códigos, confirme o código do autenticador para continuar.',
+                '', ! $this->passwordRecentlyVerified($request));
         }
 
-        return $this->issueCode($auth, Auth::guard('web')->user());
+        return $this->finishAuthorization($request, $auth, Auth::guard('web')->user());
+    }
+
+    /** Recebe a unidade escolhida, confere de novo as lotações da conta e emite o código com ela. */
+    public function chooseUnit(Request $request): Response
+    {
+        $pending = $request->session()->pull('oidc_unit_choice');
+        abort_unless(is_array($pending) && is_array($pending['auth'] ?? null), 400);
+        $user = Auth::guard('web')->user();
+        abort_unless($user && $user->status === 'ativa' && $user->email_verified_at, 401);
+        // A escolha pertence a quem passou pelo autenticador; outra conta na mesma sessão recomeça a verificação.
+        abort_unless(hash_equals((string) ($pending['user_id'] ?? ''), (string) $user->id), 401);
+        $units = $this->lawUnitsFor($user);
+        $unit = collect($units)->firstWhere('key', (string) $request->input('unit'));
+        if (now()->timestamp - (int) ($pending['at'] ?? 0) > self::UNIT_CHOICE_SECONDS) {
+            $request->session()->put('oidc_authorization_request', $pending['auth']);
+            if ($unit) {
+                $request->session()->put('oidc_unit_selected', ['user_id' => (string) $user->id, 'key' => $unit['key']]);
+            }
+
+            return redirect('/oauth/authorize');
+        }
+        if (! $unit) {
+            $request->session()->put('oidc_unit_choice', $pending);
+
+            return $this->unitChoicePage($request, $units, 'Escolha uma das unidades da lista.')->setStatusCode(422);
+        }
+
+        return $this->issueCode($pending['auth'], $user, $unit)
+            ->withCookie(cookie(self::UNIT_COOKIE, $unit['key'], 60 * 24 * 365, '/oauth', null, $request->isSecure(), true, false, 'lax'));
+    }
+
+    private function passwordRecentlyVerified(Request $request): bool
+    {
+        $verifiedAt = (int) $request->session()->get('cloud_password_verified_at', 0);
+
+        return $verifiedAt > 0 && now()->timestamp - $verifiedAt <= self::PASSWORD_REUSE_SECONDS;
+    }
+
+    /**
+     * Depois do autenticador: o Fokus Law recebe a unidade escolhida aqui, onde as lotações são cadastradas.
+     * Com uma só unidade (ou nenhuma, que o Law recusa com a própria mensagem), segue direto.
+     */
+    private function finishAuthorization(Request $request, array $auth, User $user): Response
+    {
+        if (($auth['client_id'] ?? null) !== config('services.fokus_oidc.client_id')) {
+            return $this->issueCode($auth, $user);
+        }
+        $units = $this->lawUnitsFor($user);
+        if (count($units) <= 1) {
+            return $this->issueCode($auth, $user, $units[0] ?? null);
+        }
+        // Escolha feita antes de o autenticador ser pedido de novo por demora: vale se ainda estiver na lista.
+        $selected = $request->session()->pull('oidc_unit_selected');
+        $remembered = is_array($selected) && ($selected['user_id'] ?? null) === (string) $user->id
+            ? collect($units)->firstWhere('key', (string) ($selected['key'] ?? '')) : null;
+        if ($remembered) {
+            return $this->issueCode($auth, $user, $remembered);
+        }
+        $request->session()->put('oidc_unit_choice', ['auth' => $auth, 'user_id' => (string) $user->id, 'at' => now()->timestamp]);
+
+        return $this->unitChoicePage($request, $units);
+    }
+
+    /**
+     * Lotações ativas da conta em setores ligados ao Law, com perfil que dá acesso ao Law.
+     *
+     * @return list<array{key: string, organization_id: string, unit_id: string, unit_name: string, company_name: string, role: string}>
+     */
+    private function lawUnitsFor(User $user): array
+    {
+        $rows = DB::table('law_unit_memberships as lum')
+            ->join('law_units as unit', function ($join): void {
+                $join->on('unit.id', '=', 'lum.law_unit_id')->on('unit.company_id', '=', 'lum.company_id');
+            })
+            ->join('law_access_roles as role', 'role.id', '=', 'lum.law_access_role_id')
+            ->join('company_memberships as membership', 'membership.id', '=', 'lum.company_membership_id')
+            ->join('companies as company', 'company.id', '=', 'lum.company_id')
+            ->where('membership.user_id', $user->id)->where('membership.status', 'ativo')->whereNull('membership.deleted_at')
+            ->where('lum.status', 'ativo')->whereNull('lum.deleted_at')
+            ->where('unit.status', 'ativo')->whereNotNull('unit.law_organization_id')->whereNotNull('unit.law_unit_id')
+            ->where('company.status', 'ativa')->whereNull('company.deleted_at')
+            ->whereIn('role.code', array_keys(LawUnitProjection::ROLE_MAP))
+            ->orderBy('company.legal_name')->orderBy('unit.name')->limit(50)
+            ->get(['unit.law_organization_id', 'unit.law_unit_id', 'unit.name as unit_name', 'company.legal_name as company_name', 'role.code as role_code']);
+
+        $units = [];
+        foreach ($rows as $row) {
+            $key = $row->law_organization_id.'|'.$row->law_unit_id;
+            $units[$key] ??= [
+                'key' => $key, 'organization_id' => (string) $row->law_organization_id, 'unit_id' => (string) $row->law_unit_id,
+                'unit_name' => (string) $row->unit_name, 'company_name' => (string) $row->company_name,
+                'role' => self::ROLE_LABELS[$row->role_code] ?? 'Servidor',
+            ];
+        }
+
+        return array_values($units);
+    }
+
+    /** @param  list<array{key: string, unit_name: string, company_name: string, role: string}>  $units */
+    private function unitChoicePage(Request $request, array $units, ?string $error = null): Response
+    {
+        $last = (string) $request->cookie(self::UNIT_COOKIE, '');
+        $keys = array_column($units, 'key');
+        $selected = in_array($last, $keys, true) ? $last : $keys[0];
+        $groups = [];
+        foreach ($units as $unit) {
+            $groups[$unit['company_name']][] = $unit;
+        }
+        $list = '';
+        foreach ($groups as $company => $items) {
+            $list .= '<p class="law-unit-group">'.e($company).'</p>';
+            foreach ($items as $unit) {
+                $list .= '<label class="law-unit-option"><input type="radio" name="unit" value="'.e($unit['key']).'"'.($unit['key'] === $selected ? ' checked' : '').'>'
+                    .'<span class="law-unit-avatar" aria-hidden="true">'.e($this->unitInitials($unit['unit_name'])).'</span>'
+                    .'<span class="law-unit-text"><span class="law-unit-name">'.e($unit['unit_name']).'</span><span class="law-unit-role">'.e($unit['role']).'</span></span>'
+                    .($unit['key'] === $last ? '<span class="law-unit-last">Último acesso</span>' : '').'</label>';
+            }
+        }
+        $body = '<form method="post" action="/oauth/authorize/unit" class="law-recovery-form law-unit-form" data-login-leave>'
+            .'<input type="hidden" name="_token" value="'.e(csrf_token()).'">'
+            .'<fieldset class="law-unit-list"><legend class="law-visually-hidden">Unidades</legend>'.$list.'</fieldset>'
+            .($error ? '<p class="form-message law-recovery-message" data-state="error" role="alert">'.e($error).'</p>' : '')
+            .'<button class="fs-btn fs-btn-primary law-submit" type="submit">Continuar '.$this->arrowIcon().'</button></form>'
+            .'<div class="law-login-foot"><span class="law-login-security">Sua última escolha fica marcada neste dispositivo.</span></div>';
+
+        return $this->authCardPage('Escolha a unidade | Fokus Cloud', 'Acesso confirmado', 'Onde você quer entrar?',
+            'Mostramos apenas as unidades do Fokus Law a que sua conta está vinculada.', $body);
+    }
+
+    private function unitInitials(string $name): string
+    {
+        if (preg_match('/^\s*(\d+\s*[ªº]?)/u', $name, $match)) {
+            return preg_replace('/\s+/u', '', $match[1]);
+        }
+        $words = array_filter(preg_split('/\s+/u', $name) ?: [], fn ($word) => mb_strlen($word) > 2);
+        $initials = implode('', array_map(fn ($word) => mb_strtoupper(mb_substr($word, 0, 1)), array_slice(array_values($words), 0, 2)));
+
+        return $initials !== '' ? $initials : mb_strtoupper(mb_substr($name, 0, 2));
     }
 
     public function token(Request $request): Response
@@ -207,6 +368,9 @@ class OidcController extends Controller
         if ($this->hasLawSupportAuthority($user)) {
             $claims['fokus_platform_support'] = true;
         }
+        if ($token->law_organization_id && $token->law_unit_id) {
+            $claims['fokus_law_unit'] = ['organization_id' => $token->law_organization_id, 'unit_id' => $token->law_unit_id];
+        }
         $name = trim(mb_substr(trim((string) $user->name), 0, 160));
         if ($name !== '') {
             $claims['name'] = $name;
@@ -244,13 +408,15 @@ class OidcController extends Controller
         return is_string($uri) && $uri !== '' ? $uri : null;
     }
 
-    private function issueCode(array $data, User $user): Response
+    /** @param  array{organization_id: string, unit_id: string}|null  $unit */
+    private function issueCode(array $data, User $user, ?array $unit = null): Response
     {
         $code = $this->base64url(random_bytes(32));
         DB::table('oidc_authorization_codes')->insert([
             'code_hash' => hash('sha256', $code), 'user_id' => $user->id, 'client_id' => $data['client_id'],
             'redirect_uri' => $data['redirect_uri'], 'nonce' => $data['nonce'], 'code_challenge' => $data['code_challenge'],
             'mfa_method' => session('oidc_mfa_method', 'totp'),
+            'law_organization_id' => $unit['organization_id'] ?? null, 'law_unit_id' => $unit['unit_id'] ?? null,
             'authenticated_at' => now()->setTimestamp((int) session('oidc_authenticated_at', now()->timestamp)),
             'expires_at' => now()->addMinute(), 'created_at' => now(), 'updated_at' => now(),
         ]);
@@ -271,12 +437,12 @@ class OidcController extends Controller
         return response($html)->header('Cache-Control', 'no-store, private')->header('Referrer-Policy', 'no-referrer')->header('X-Frame-Options', 'DENY');
     }
 
-    private function verificationPage(string $title, string $description, string $before = ''): Response
+    private function verificationPage(string $title, string $description, string $before = '', bool $askPassword = true): Response
     {
         $form = $before.'<form method="post" action="/oauth/authorize/verify" class="law-recovery-form" data-login-leave>'
             .'<input type="hidden" name="_token" value="'.e(csrf_token()).'">'
-            .'<label class="form-field" for="totp-password"><span class="fs-form-label">Senha</span>'
-            .'<input class="fs-form-control" id="totp-password" name="password" type="password" autocomplete="current-password" required></label>'
+            .($askPassword ? '<label class="form-field" for="totp-password"><span class="fs-form-label">Senha</span>'
+            .'<input class="fs-form-control" id="totp-password" name="password" type="password" autocomplete="current-password" required></label>' : '')
             .'<label class="form-field" for="totp-code"><span class="fs-form-label">Código do autenticador ou de recuperação</span>'
             .'<input class="fs-form-control law-totp-code" id="totp-code" name="code" autocomplete="one-time-code" inputmode="text" maxlength="64" placeholder="000000" required></label>'
             .'<button class="fs-btn fs-btn-primary law-submit" type="submit">Confirmar e continuar '.$this->arrowIcon().'</button></form>'
@@ -306,7 +472,7 @@ class OidcController extends Controller
             .'<link rel="stylesheet" href="/marketing/products/fokus-law.css?v=20261013-law-horizontal-overflow-v1">'
             .'<link rel="stylesheet" href="/auth/checkout.css?v=20261014-shared-register-consent-links-v2">'
             .'<link rel="stylesheet" href="/auth/recuperar-senha.css?v=20261014-shared-auth-card-v1">'
-            .'<link rel="stylesheet" href="/auth/entrar.css?v=20261210-login-vidro-roxo-v2"></head>'
+            .'<link rel="stylesheet" href="/auth/entrar.css?v=20261210-escolha-unidade-v1"></head>'
             .'<body class="shared-register-page law-checkout-page law-recovery-page law-login-page"><main class="checkout-wrap">'
             .'<section class="auth-card law-login-card law-checkout-card law-recovery-card law-login-glass" aria-labelledby="auth-step-title">'
             .'<a class="law-checkout-brand law-login-brand" href="/"><span class="law-login-logo" aria-hidden="true">F</span>FOKUS CLOUD</a>'

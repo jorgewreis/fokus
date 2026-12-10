@@ -1,5 +1,5 @@
 import { createPublicKey, verify as verifySignature } from 'node:crypto';
-import { isVerifiedCloudIdentity } from './index.js';
+import { isTenantContext, isVerifiedCloudIdentity } from './index.js';
 
 const MAX_METADATA_BYTES = 32 * 1024;
 const CLOCK_SKEW_SECONDS = 60;
@@ -79,6 +79,14 @@ function displayNameFromClaims(payload) {
   return name && [...name].length <= 160 ? name : undefined;
 }
 
+/** Unidade do Law escolhida no Fokus Cloud. Só seleciona entre as lotações ativas; nunca concede acesso por si. */
+function selectedUnitFromClaims(payload) {
+  const claim = payload.fokus_law_unit;
+  if (!claim || typeof claim !== 'object') return undefined;
+  const unit = { organizationId: claim.organization_id, unitId: claim.unit_id };
+  return isTenantContext(unit) ? unit : undefined;
+}
+
 export function createCloudOidcVerifier({ issuer, audience, fetcher = fetch, allowLoopbackHttp = false, now = () => Date.now() }) {
   if (typeof issuer !== 'string' || typeof audience !== 'string' || !audience) {
     throw new Error('OIDC issuer and audience are required.');
@@ -156,6 +164,7 @@ export function createCloudOidcVerifier({ issuer, audience, fetcher = fetch, all
       const mfaMethods = mfaMethodsFromClaims(payload);
       if (mfaMethods.length !== 1) throw new Error('oidc_mfa_required');
       const displayName = displayNameFromClaims(payload);
+      const selectedUnit = selectedUnitFromClaims(payload);
       const identity = {
         issuer,
         subject: payload.sub,
@@ -170,6 +179,7 @@ export function createCloudOidcVerifier({ issuer, audience, fetcher = fetch, all
         mfaMethods,
         // ADR-0003: marca emitida pelo Cloud só para administrador da plataforma vinculado, ativo e com permissão.
         ...(payload.fokus_platform_support === true ? { platformSupport: true } : {}),
+        ...(selectedUnit ? { selectedUnit } : {}),
         tokenId: payload.jti,
         tokenExpiresAt: payload.exp * 1000,
       };
