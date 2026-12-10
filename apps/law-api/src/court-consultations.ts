@@ -6,6 +6,7 @@ import { isValidCnjNumber, type LawCourtConsultation, type LawCourtConsultationL
 import type { LawSession } from '@fokus/auth';
 import { hasLawPermission, type LawRole } from './authorization.js';
 import { ProcessService } from './processes.js';
+import { SectorMoveService } from './sector-moves.js';
 
 export class CourtProcessNotFoundError extends Error {}
 export class CourtConsultationUnavailableError extends Error {}
@@ -73,9 +74,16 @@ export function consultationHasNews(previousHash: string | null, nextHash: strin
   return entryCount > 0 && (previousHash === null || previousHash !== nextHash);
 }
 
+function previousEntryKeys(raw: unknown): string[] {
+  let value: unknown = raw;
+  if (typeof raw === 'string') { try { value = JSON.parse(raw); } catch { return []; } }
+  return Array.isArray(value) ? value.filter((entry): entry is { date: string; title: string } => Boolean(entry) && typeof entry.title === 'string')
+    .map((entry) => `${entry.date}|${entry.title}`) : [];
+}
+
 type Claimed = RowDataPacket & {
   organizationId: string; unitId: string; processId: string; source: LawCourtSourceCode; attempts: number; cnjDigits: string;
-  resultHash: string | null; confidentialityLevel: number;
+  resultHash: string | null; confidentialityLevel: number; resultEntries: unknown;
 };
 
 export class CourtConsultationService {
@@ -180,7 +188,7 @@ export class CourtConsultationService {
         ORDER BY next_attempt_at LIMIT 1`, [token, claimedAt, ...codes, now, stale]);
       if (!(claim as { affectedRows: number }).affectedRows) break;
       const [rows] = await this.pool.execute<Claimed[]>(`SELECT c.organization_id AS organizationId, c.unit_id AS unitId,
-          c.process_id AS processId, c.source, c.attempts, c.result_hash AS resultHash, p.cnj_digits AS cnjDigits,
+          c.process_id AS processId, c.source, c.attempts, c.result_hash AS resultHash, c.result_entries AS resultEntries, p.cnj_digits AS cnjDigits,
           p.confidentiality_level AS confidentialityLevel
         FROM law_court_consultations AS c JOIN law_processes AS p ON p.organization_id = c.organization_id
           AND p.unit_id = c.unit_id AND p.process_id = c.process_id
@@ -211,6 +219,12 @@ export class CourtConsultationService {
       await this.pool.execute(`UPDATE law_court_consultations SET status = 'done', claim_token = NULL, attempts = 0,
         consulted_at = ?, result_entries = ?, result_hash = ?, has_news = has_news OR ?, last_error = NULL ${where}`,
       [clock(), JSON.stringify(entries), hash, news ? 1 : 0, ...key]);
+      // Andamentos novos do DataJud que citam um ato (Despacho, Sentença...) levam o processo ao Cartório. A primeira consulta é só linha de base.
+      if (row.source === 'datajud' && row.resultHash !== null) {
+        const before = new Set(previousEntryKeys(row.resultEntries));
+        const fresh = entries.filter((entry) => !before.has(`${entry.date}|${entry.title}`)).map((entry) => entry.title);
+        await new SectorMoveService(this.pool).applyActs({ organizationId: row.organizationId, unitId: row.unitId }, row.processId, fresh, 'datajud').catch(() => false);
+      }
     } catch (error) {
       // The earlier result stays: a failure says nothing about the process. Only its cause is recorded.
       const attempts = row.attempts + 1;

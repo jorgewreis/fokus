@@ -612,3 +612,32 @@ test('keeps the open panel situation after saving while the list reloads', async
   await expect(detail).toBeVisible();
   await expect(page).toHaveURL(new RegExp(`cnj=${encodeURIComponent(cnj2).replaceAll('.', '\\.')}`));
 });
+
+test('shows the sector of each process, filters by sector and moves it from the row menu', async ({ page }) => {
+  const sector = (id: string, name: string, origin: 'manual' | 'datajud' | null, act: string | null) => ({ id, name, since: origin ? new Date(Date.now() - 3 * 86_400_000).toISOString() : null, origin, act });
+  const withSectors = [
+    { ...items[0]!, sector: sector('s-gab', 'Gabinete', 'manual', null) },
+    { ...items[1]!, sector: sector('s-car', 'Cartório', 'datajud', 'Sentença') },
+  ];
+  let moved: unknown = null;
+  await mockApi(page, {
+    ...both,
+    'GET /processes': { status: 200, body: { processes: withSectors } },
+    'GET /process-sectors': { status: 200, body: { sectors: [{ id: 's-gab', name: 'Gabinete' }, { id: 's-car', name: 'Cartório' }] } },
+  });
+  await page.route('**/processes/*/sector', async (route) => { moved = route.request().postDataJSON(); await route.fulfill({ status: 200, contentType: 'application/json', body: '{}' }); });
+  await page.goto('/processes');
+  const table = page.getByRole('table');
+  await expect(table.getByRole('columnheader', { name: 'Setor' })).toBeVisible();
+  await expect(table.getByRole('row').nth(1)).toContainText('Gabinete');
+  await expect(table.getByRole('row').nth(1)).toContainText('há 3 dias · movido manualmente');
+  await expect(table.getByRole('row').nth(2)).toContainText('Sentença · DataJud');
+  const chips = page.getByRole('group', { name: 'Filtrar por setor' });
+  await expect(chips.getByRole('button', { name: 'Todos 2' })).toBeVisible();
+  await chips.getByRole('button', { name: 'Cartório 1' }).click();
+  await expect(table.getByRole('row')).toHaveCount(2);
+  await chips.getByRole('button', { name: 'Todos 2' }).click();
+  await table.getByRole('button', { name: `Ações do processo ${cnj}` }).click();
+  await page.getByRole('button', { name: 'Mover para o Cartório' }).click();
+  await expect.poll(() => moved).toEqual({ sectorId: 's-car' });
+});

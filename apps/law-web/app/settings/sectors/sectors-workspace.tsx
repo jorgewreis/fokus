@@ -31,7 +31,7 @@ export function SectorsWorkspace() {
         <h1>Setores</h1>
         <p>Cada setor tem responsável, suplente e fila. Todo cartório começa com Cartório e Gabinete. Um setor nunca é excluído: é arquivado.</p>
       </header>
-      {allowed ? <SectorsBoard /> : (
+      {allowed ? <><SectorsBoard /><MoveActs /></> : (
         <section className="route-state fs-card" role="status">
           <h2>Sem permissão para configurar os setores</h2>
           <p>Somente a chefia e o administrador cadastram setores.</p>
@@ -219,5 +219,44 @@ function SectorEditor({ spaceId, sector, members, onSaved, onArchived }: {
         </div>
       )}
     </form>
+  );
+}
+
+/** Atos que movem o processo do Gabinete para o Cartório (REI-683). Valem para modelos e para nova consulta ao DataJud. */
+function MoveActs() {
+  const [acts, setActs] = useState<Array<{ act: string; enabled: boolean }> | null>(null);
+  const [draft, setDraft] = useState('');
+  const [message, setMessage] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    lawGet<{ acts: Array<{ act: string; enabled: boolean }> }>('/sector-move-acts').then((result) => { if (live) setActs(result.acts); }, () => { if (live) setMessage('Não foi possível carregar os atos.'); });
+    return () => { live = false; };
+  }, []);
+  async function save(next: Array<{ act: string; enabled: boolean }>) {
+    setMessage(null);
+    try {
+      await lawSend('PUT', '/sector-move-acts', { acts: next });
+      setActs(next);
+    } catch { setMessage('Não foi possível salvar. Confira se o ato já não está na lista.'); }
+  }
+  if (!acts) return message ? <p className="panel-error" role="alert">{message}</p> : null;
+  return (
+    <section className="tasks-panel sectors-acts" aria-label="Atos que movem o processo">
+      <h2>Atos que movem o processo para o Cartório</h2>
+      <p className="panel-note">Quando um modelo ou uma nova consulta ao DataJud traz um destes atos, o processo vai do Gabinete para o Cartório. O caminho inverso é sempre manual.</p>
+      <ul className="sectors-acts-list">
+        {acts.map((item) => (
+          <li key={item.act}>
+            <label><input type="checkbox" checked={item.enabled} onChange={() => void save(acts.map((entry) => entry.act === item.act ? { ...entry, enabled: !entry.enabled } : entry))} /> {item.act}</label>
+            {acts.length > 1 && <Button onClick={() => void save(acts.filter((entry) => entry.act !== item.act))} aria-label={`Retirar ${item.act}`}>Retirar</Button>}
+          </li>
+        ))}
+      </ul>
+      <form onSubmit={(event: FormEvent) => { event.preventDefault(); const name = draft.trim(); if (name) { void save([...acts, { act: name, enabled: true }]); setDraft(''); } }}>
+        <input value={draft} maxLength={80} placeholder="Outro ato, como Decisão" aria-label="Novo ato" onChange={(event) => setDraft(event.target.value)} />
+        <Button type="submit">Adicionar ato</Button>
+      </form>
+      {message && <p className="panel-error" role="alert">{message}</p>}
+    </section>
   );
 }

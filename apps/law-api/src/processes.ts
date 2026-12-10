@@ -1,6 +1,7 @@
 import { createHmac, randomUUID } from 'node:crypto';
 import type { Pool, PoolConnection, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
+import { SectorMoveService, registerSectorMoveRoutes } from './sector-moves.js';
 import {
   isValidCnjNumber,
   isLawProcessRegistration,
@@ -461,7 +462,15 @@ const mapDefendant = (row: DefendantRow): LawProcessDefendant => ({
 export class ProcessListService {
   constructor(private readonly pool: Pool) {}
 
-  async list(session: LawSession, role: LawRole, options: { query?: string; limit: number }): Promise<LawProcessListItem[]> {
+  async list(session: LawSession, role: LawRole, options: { query?: string; limit: number; sector?: string }): Promise<LawProcessListItem[]> {
+    const moves = new SectorMoveService(this.pool);
+    const resolved = await moves.resolve(session.tenant);
+    // Quem nunca foi movido está no Cartório: o filtro por Cartório inclui os processos sem registro.
+    const bySector = options.sector && resolved
+      ? options.sector === resolved.cartorio.id
+        ? { sql: ' AND (NOT EXISTS (SELECT 1 FROM law_process_sectors ps WHERE ps.organization_id = p.organization_id AND ps.unit_id = p.unit_id AND ps.process_id = p.process_id) OR EXISTS (SELECT 1 FROM law_process_sectors ps WHERE ps.organization_id = p.organization_id AND ps.unit_id = p.unit_id AND ps.process_id = p.process_id AND ps.sector_id = ?))', values: [options.sector] }
+        : { sql: ' AND EXISTS (SELECT 1 FROM law_process_sectors ps WHERE ps.organization_id = p.organization_id AND ps.unit_id = p.unit_id AND ps.process_id = p.process_id AND ps.sector_id = ?)', values: [options.sector] }
+      : { sql: '', values: [] as string[] };
     const visibility = processVisibilitySql('p', session, role);
     const digits = (options.query ?? '').replace(/\D/g, '');
     const search = digits.length > 0 ? ' AND p.cnj_digits LIKE ?' : '';
@@ -481,10 +490,11 @@ export class ProcessListService {
         EXISTS (SELECT 1 FROM law_court_consultations c WHERE c.organization_id = p.organization_id
           AND c.unit_id = p.unit_id AND c.process_id = p.process_id AND c.has_news = TRUE) AS hasNews
       FROM law_processes p
-      WHERE p.organization_id = ? AND p.unit_id = ? AND ${visibility.sql}${search}
+      WHERE p.organization_id = ? AND p.unit_id = ? AND ${visibility.sql}${search}${bySector.sql}
       ORDER BY p.created_at DESC, p.process_id
       LIMIT ${Math.trunc(options.limit)}
-    `, [session.tenant.organizationId, session.tenant.unitId, ...visibility.values, ...(digits ? [`${digits}%`] : [])]);
+    `, [session.tenant.organizationId, session.tenant.unitId, ...visibility.values, ...(digits ? [`${digits}%`] : []), ...bySector.values]);
+    const sectors = await moves.currentFor(session.tenant, rows.map((row) => row.processId));
     return rows.map((row) => {
       const movement = latestMovement(row.datajudEntries);
       // Situação da unidade tem prioridade; sem ela, usa o último andamento do DataJud.
@@ -496,6 +506,7 @@ export class ProcessListService {
       return {
       situation,
       situationEditable: true,
+      sector: sectors.get(row.processId) ?? null,
       subjects: parseSubjects(row.subjectNames),
       id: row.processId,
       cnj: formatCnjNumber(row.cnjDigits),
@@ -643,10 +654,12 @@ export function registerProcessRoutes(app: FastifyInstance, pool: Pool, cpfSecre
     }
   });
 
-  app.get<{ Querystring: { q?: string; limit?: number } }>('/processes', {
+  registerSectorMoveRoutes(app, pool, (session, role, cnj) => processes.findByCnj(session, role, cnj), isValidCnjNumber);
+
+  app.get<{ Querystring: { q?: string; limit?: number; sector?: string } }>('/processes', {
     schema: {
       querystring: { type: 'object', additionalProperties: false, properties: {
-        q: { type: 'string', maxLength: 30 }, limit: { type: 'integer', minimum: 1, maximum: 100, default: 50 },
+        q: { type: 'string', maxLength: 30 }, sector: { type: 'string', maxLength: 64 }, limit: { type: 'integer', minimum: 1, maximum: 100, default: 50 },
       } },
       response: { 200: lawProcessListSchema },
     },
@@ -656,7 +669,7 @@ export function registerProcessRoutes(app: FastifyInstance, pool: Pool, cpfSecre
     if (!authorization || !hasLawPermission(authorization, 'process.read')) {
       return reply.header('Cache-Control', 'no-store').code(403).send({ error: 'permission_denied' });
     }
-    const processesList = await lists.list(session, authorization.role, { query: request.query.q, limit: request.query.limit ?? 50 });
+    const processesList = await lists.list(session, authorization.role, { query: request.query.q, limit: request.query.limit ?? 50, sector: request.query.sector });
     return reply.header('Cache-Control', 'no-store').send({ processes: processesList });
   });
 
