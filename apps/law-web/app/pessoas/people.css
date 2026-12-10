@@ -1,16 +1,31 @@
-/* Gestão de Pessoas (REI-701): lista de contatos e partes, cadastro e painel. */
-.people-charts { grid-template-columns: minmax(0, 1fr); }
-.people-charts .processes-bars a { color: inherit; text-decoration: none; }
-.people-charts .processes-bars a:hover, .people-charts .processes-bars a:focus-visible { color: var(--law-primary); text-decoration: underline; }
+/* Gestão de Pessoas (REI-701): lista de contatos e partes, ficha da pessoa e painel. */
 .people-saved { margin: 0 0 12px; padding: 10px 14px; border: 1px solid var(--law-border); border-radius: 8px; background: var(--law-surface); font-size: 13px; }
+.people-toolbar__search { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .people-table .people-name { font-weight: 500; color: var(--law-ink); }
-.people-table .people-actions { width: 1%; text-align: right; white-space: nowrap; }
-.people-kind { display: inline-flex; align-items: center; min-height: 22px; padding: 0 8px; border-radius: 4px; font-size: 12px; font-weight: 500; background: var(--law-canvas-deep); color: var(--law-ink); }
-.people-kind--defendant { background: #E4DCEF; color: #3B1F5C; }
-.people-kind--victim { background: #F6E1DE; color: #8A3329; }
-.people-kind--witness { background: #ECE6F3; color: #553A78; }
-.people-kind--lawyer { background: #F1F4DC; color: #4F5A14; }
 .people-limit { padding: 10px 16px; }
-.people-dialog .people-kinds { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0; padding: 0; border: 0; }
-.people-dialog .people-kinds legend { margin-bottom: 4px; padding: 0; color: var(--law-ink-soft); font-size: 12px; }
-.people-dialog label.people-kinds__option { display: inline-flex; align-items: center; gap: 6px; color: var(--law-ink); font-size: 13px; }
+
+.task-panel.people-dialog { width: min(600px, 100%); }
+.people-dialog__state { display: grid; gap: 10px; padding: 18px; }
+.people-dialog__state h2 { margin: 0; font-size: 16px; font-weight: 600; }
+.people-form { display: grid; gap: 14px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.people-form__section { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid var(--task-line, var(--law-border)); }
+.people-form__section h3 { margin: 0; color: var(--law-ink); font-size: 13px; font-weight: 600; }
+.people-form__row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.people-form__row--document { grid-template-columns: 120px minmax(0, 1fr) 140px; }
+.people-form__row--street { grid-template-columns: minmax(0, 1fr) 100px; }
+.people-form__row--city { grid-template-columns: minmax(0, 1fr) 80px 120px; }
+.people-form__item { position: relative; display: grid; gap: 6px; padding: 10px; border: 1px solid var(--task-line, var(--law-border)); border-radius: 8px; background: var(--law-canvas, var(--law-surface)); }
+.people-form__item .people-form__remove { justify-self: end; }
+.people-form__add, .people-form__remove { all: unset; cursor: pointer; justify-self: start; color: var(--law-primary); font-size: 12px; font-weight: 500; }
+.people-form__remove { color: var(--law-ink-soft); }
+.people-form__add:hover, .people-form__remove:hover { text-decoration: underline; }
+.people-form__add:focus-visible, .people-form__remove:focus-visible { outline: 2px solid var(--law-primary); outline-offset: 2px; }
+.people-form:disabled input, .people-form:disabled select { background: var(--law-canvas-deep); color: var(--law-ink); opacity: 1; }
+@media (max-width: 620px) {
+  .people-form__row, .people-form__row--document, .people-form__row--street, .people-form__row--city { grid-template-columns: minmax(0, 1fr); }
+}
+.people-form label { min-width: 0; }
+.people-form input, .people-form select { box-sizing: border-box; width: 100%; min-width: 0; }
+.people-table button.processes-row { all: unset; cursor: pointer; font-weight: 500; color: var(--law-ink); }
+.people-table button.processes-row:hover { color: var(--law-primary); text-decoration: underline; }
+.people-table button.processes-row:focus-visible { outline: 2px solid var(--law-primary); outline-offset: 2px; }

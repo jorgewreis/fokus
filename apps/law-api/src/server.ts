@@ -96,7 +96,7 @@ registerLawAuthentication(app, {
   supportTicketGate: createSupportTicketGate(database, supportAccessLimit(process.env.LAW_SUPPORT_MAX_ACCESSES)),
 });
 registerAuthorization(app, database, cpfIdentitySecret);
-registerPeopleRoutes(app, database);
+registerPeopleRoutes(app, database, cpfIdentitySecret);
 registerTaskCatalogRoutes(app, database);
 registerExpeditionRoutes(app, database);
 registerComplianceRoutes(app, database);

@@ -1,8 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { LawSession } from '@fokus/auth';
-import { isLawPerson, isLawPersonRegistration, LAW_PERSON_KINDS } from '@fokus/contracts';
-import { likeContains, PeopleService, PersonNotFoundError, summarizePeople } from '../src/people.js';
+import { isLawBirthDate, isLawPerson, isLawPersonRegistration, isLawPersonUpdate } from '@fokus/contracts';
+import {
+  likeContains, PeopleService, PersonCpfTakenError, PersonDocumentProtector, PersonNotFoundError, summarizePeople,
+} from '../src/people.js';
 import { hasLawPermission, resolveLawAuthorization } from '../src/authorization.js';
+
+const SECRET = 'synthetic-person-secret-with-at-least-32-bytes';
+const CPF = '52998224725';
+const OTHER_CPF = '11144477735';
 
 const sessionFor = (unitId: string, subject = 'synthetic-judge', organizationId = 'synthetic-org'): LawSession => ({
   issuer: 'https://cloud.synthetic.test',
@@ -15,76 +21,79 @@ const sessionFor = (unitId: string, subject = 'synthetic-judge', organizationId 
   tenant: { organizationId, unitId },
 });
 
-type Record_ = {
-  organizationId: string;
-  unitId: string;
-  personId: string;
-  fullName: string;
-  personKind: string;
-  createdAt: Date;
-  updatedAt: Date;
-};
+type Row = Record<string, unknown>;
 
-/** Pool falso que entende apenas as consultas do cadastro de pessoas e da auditoria. */
+/**
+ * Pool falso que entende as consultas do cadastro de pessoas: guarda as linhas por tabela, com as colunas do INSERT,
+ * e devolve os SELECT com os apelidos (AS) pedidos. A unicidade do HMAC do CPF imita a chave única do MySQL.
+ */
 function createFakePool() {
-  const people = new Map<string, Record_>();
-  const audit: Array<{ action: string; resourceType: string; resourceId: string; organizationId: string; unitId: string; data: string }> = [];
+  const tables = new Map<string, Row[]>();
+  const rowsOf = (table: string) => tables.get(table) ?? tables.set(table, []).get(table)!;
+  const audit: Array<{ action: string; resourceId: string; data: string }> = [];
+  const sql: string[] = [];
   let counter = 0;
   const clock = () => new Date(Date.UTC(2026, 11, 7, 12, 0, counter++));
+  const samePerson = (row: Row, [organizationId, unitId, personId]: unknown[]) =>
+    row.organization_id === organizationId && row.unit_id === unitId && (personId === undefined || row.person_id === personId);
+  const project = (statement: string, row: Row): Row => {
+    const list = statement.slice(statement.indexOf('SELECT') + 6, statement.indexOf('FROM')).split(',').map((part) => part.trim());
+    return Object.fromEntries(list.map((part) => {
+      const [column, alias] = part.split(/\s+AS\s+/i).map((item) => item.trim());
+      return [alias ?? column, row[column!]];
+    }));
+  };
 
-  const run = async (sql: string, values: readonly unknown[] = []) => {
-    if (/^\s*INSERT INTO law_people/.test(sql)) {
-      const [organizationId, unitId, personId, fullName, personKind] = values as string[];
-      people.set(`${organizationId}/${unitId}/${personId}`, {
-        organizationId, unitId, personId, fullName, personKind, createdAt: clock(), updatedAt: clock(),
-      });
+  const run = async (statement: string, values: readonly unknown[] = []) => {
+    sql.push(statement);
+    const insert = /INSERT INTO (\w+)\s*\(([^)]+)\)/.exec(statement);
+    if (insert && insert[1] === 'law_audit_events') {
+      audit.push({ action: values[5] as string, resourceId: values[6] as string, data: values[7] as string });
       return [{ affectedRows: 1 }, []];
     }
-    if (/^\s*UPDATE law_people/.test(sql)) {
-      const [fullName, personKind, organizationId, unitId, personId] = values as string[];
-      const key = `${organizationId}/${unitId}/${personId}`;
-      const row = people.get(key);
-      if (!row) return [{ affectedRows: 0 }, []];
-      people.set(key, { ...row, fullName, personKind, updatedAt: clock() });
-      return [{ affectedRows: 1 }, []];
-    }
-    if (/^\s*INSERT INTO law_audit_events/.test(sql)) {
-      const [, organizationId, unitId, , , action, resourceId] = values as string[];
-      const resourceType = 'person';
-      audit.push({ action, resourceType, resourceId, organizationId, unitId, data: values[7] as string });
-      return [{ affectedRows: 1 }, []];
-    }
-    if (/GROUP BY person_kind/.test(sql)) {
-      const [since, organizationId, unitId] = values as [Date, string, string];
-      const groups = new Map<string, { personKind: string; total: number; recent: string }>();
-      for (const row of people.values()) {
-        if (row.organizationId !== organizationId || row.unitId !== unitId) continue;
-        const group = groups.get(row.personKind) ?? { personKind: row.personKind, total: 0, recent: '0' };
-        group.total += 1;
-        if (row.createdAt >= since) group.recent = String(Number(group.recent) + 1);
-        groups.set(row.personKind, group);
+    if (insert) {
+      const columns = insert[2]!.split(',').map((column) => column.trim());
+      const row: Row = Object.fromEntries(columns.map((column, index) => [column, values[index]]));
+      if (insert[1] === 'law_people') Object.assign(row, { created_at: clock(), updated_at: clock() });
+      if (row.cpf_hmac && rowsOf(insert[1]!).some((other) => other.cpf_hmac === row.cpf_hmac
+        && other.organization_id === row.organization_id && other.unit_id === row.unit_id)) {
+        throw Object.assign(new Error('Duplicate entry'), { code: 'ER_DUP_ENTRY' });
       }
-      return [[...groups.values()], []];
+      rowsOf(insert[1]!).push(row);
+      return [{ affectedRows: 1 }, []];
     }
-    if (/FROM law_people/.test(sql)) {
-      const [organizationId, unitId, ...rest] = values as string[];
-      const kind = /person_kind = \?/.test(sql) ? rest.shift() : undefined;
-      const like = /LIKE \?/.test(sql) ? rest.shift() : undefined;
-      const personId = /person_id = \?/.test(sql) ? rest.shift() : undefined;
-      const needle = like?.slice(1, -1).replace(/\\([\\%_])/g, '$1').toLowerCase();
-      const rows = [...people.values()]
-        .filter((row) => row.organizationId === organizationId && row.unitId === unitId)
-        .filter((row) => personId === undefined || row.personId === personId)
-        .filter((row) => kind === undefined || row.personKind === kind)
-        .filter((row) => needle === undefined || row.fullName.toLowerCase().includes(needle))
-        .sort((a, b) => a.fullName.localeCompare(b.fullName) || a.personId.localeCompare(b.personId))
-        .map((row) => ({
-          personId: row.personId, fullName: row.fullName, personKind: row.personKind,
-          createdAt: row.createdAt, updatedAt: row.updatedAt,
-        }));
-      return [rows, []];
+    const remove = /DELETE FROM (\w+)/.exec(statement);
+    if (remove) {
+      tables.set(remove[1]!, rowsOf(remove[1]!).filter((row) => !samePerson(row, values as unknown[])));
+      return [{ affectedRows: 1 }, []];
     }
-    throw new Error(`Unexpected SQL in people fake: ${sql}`);
+    if (/UPDATE law_people/.test(statement)) {
+      const [fullName, birthDate, birthplace, ...key] = values;
+      const row = rowsOf('law_people').find((candidate) => samePerson(candidate, key));
+      if (row) Object.assign(row, { full_name: fullName, birth_date: birthDate, birthplace, updated_at: clock() });
+      return [{ affectedRows: row ? 1 : 0 }, []];
+    }
+    if (/COUNT\(\*\) AS total/.test(statement)) {
+      const [since, organizationId, unitId] = values as [Date, string, string];
+      const rows = rowsOf('law_people').filter((row) => samePerson(row, [organizationId, unitId]));
+      // Como o MySQL: COUNT vem como número; SUM, como texto (DECIMAL) ou NULL sem linhas.
+      return [[{ total: rows.length, recent: rows.length ? String(rows.filter((row) => (row.created_at as Date) >= since).length) : null }], []];
+    }
+    const select = /FROM (\w+)/.exec(statement);
+    if (select) {
+      const [organizationId, unitId, third] = values as string[];
+      let rows = rowsOf(select[1]!).filter((row) => samePerson(row, [organizationId, unitId]));
+      if (/person_id = \?/.test(statement)) rows = rows.filter((row) => row.person_id === third);
+      if (/LIKE \?/.test(statement)) {
+        const needle = third!.slice(1, -1).replace(/\\([\\%_])/g, '$1').toLowerCase();
+        rows = rows.filter((row) => String(row.full_name).toLowerCase().includes(needle));
+      }
+      rows = /ORDER BY position/.test(statement)
+        ? [...rows].sort((a, b) => Number(a.position) - Number(b.position))
+        : [...rows].sort((a, b) => String(a.full_name).localeCompare(String(b.full_name)));
+      return [rows.map((row) => project(statement, { ...row, birth_date: row.birth_date ?? null, birthplace: row.birthplace ?? null })), []];
+    }
+    throw new Error(`Unexpected SQL in people fake: ${statement}`);
   };
 
   const connection = {
@@ -94,131 +103,204 @@ function createFakePool() {
     rollback: async () => undefined,
     release: () => undefined,
   };
-  const pool = {
-    execute: run,
-    getConnection: async () => connection,
-  };
-  return { pool: pool as never, people, audit };
+  return { pool: { execute: run, getConnection: async () => connection } as never, tables, audit, sql };
 }
 
+const full = {
+  fullName: 'Pessoa Sintética',
+  birthDate: '1990-05-17',
+  birthplace: 'Salvador/BA',
+  documents: [{ type: 'cpf' as const, number: CPF }, { type: 'rg' as const, number: '1234567', issuer: 'SSP/BA' }],
+  addresses: [{ street: 'Rua Sintética', number: '10', complement: null, district: 'Centro', city: 'Ilhéus', state: 'BA', postalCode: '45650000' }],
+  phones: [{ number: '73999990000', label: 'Celular' }],
+  emails: [{ address: 'pessoa@exemplo.test' }],
+};
+
 describe('contrato do cadastro de pessoas', () => {
-  it('aceita tipos conhecidos e recusa campos extras, CPF e tipos desconhecidos', () => {
-    expect(LAW_PERSON_KINDS).toEqual(['defendant', 'witness', 'victim', 'lawyer', 'other']);
-    expect(isLawPersonRegistration({ fullName: 'Pessoa Sintética', kind: 'witness' })).toBe(true);
-    expect(isLawPersonRegistration({ fullName: 'Pessoa Sintética', kind: 'juror' })).toBe(false);
-    expect(isLawPersonRegistration({ fullName: '', kind: 'witness' })).toBe(false);
-    expect(isLawPersonRegistration({ fullName: 'Pessoa Sintética', kind: 'witness', cpf: '00000000000' })).toBe(false);
+  it('aceita os dados da pessoa e recusa tipo, campos extras e formatos inválidos (REI-701)', () => {
+    expect(isLawPersonRegistration({ fullName: 'Pessoa Sintética' })).toBe(true);
+    expect(isLawPersonRegistration(full)).toBe(true);
+    expect(isLawPersonRegistration({ fullName: 'Pessoa Sintética', kind: 'witness' })).toBe(false);
+    expect(isLawPersonRegistration({ fullName: '' })).toBe(false);
+    expect(isLawPersonRegistration({ ...full, documents: [{ type: 'cpf', number: '529.982.247-25' }] })).toBe(false);
+    expect(isLawPersonRegistration({ ...full, addresses: [{ ...full.addresses[0], state: 'XX' }] })).toBe(false);
+    expect(isLawPersonRegistration({ ...full, addresses: [{ ...full.addresses[0], postalCode: '45650-000' }] })).toBe(false);
+    expect(isLawPersonRegistration({ ...full, phones: [{ number: '(73) 99999-0000' }] })).toBe(false);
+    expect(isLawPersonRegistration({ ...full, emails: [{ address: 'sem-arroba' }] })).toBe(false);
+    expect(isLawPersonRegistration({ ...full, emails: Array.from({ length: 11 }, () => ({ address: 'a@b.co' })) })).toBe(false);
+    expect(isLawPersonUpdate({})).toBe(false);
+    expect(isLawPersonUpdate({ phones: [] })).toBe(true);
   });
 
-  it('valida o formato do registro devolvido pela API', () => {
+  it('aceita data de nascimento real, não futura', () => {
+    expect(isLawBirthDate('1990-02-28', '2026-12-10')).toBe(true);
+    expect(isLawBirthDate('1990-02-30', '2026-12-10')).toBe(false);
+    expect(isLawBirthDate('2027-01-01', '2026-12-10')).toBe(false);
+    expect(isLawBirthDate('1899-12-31', '2026-12-10')).toBe(false);
+  });
+
+  it('valida o registro da lista devolvido pela API', () => {
     const person = {
-      organizationId: 'synthetic-org', unitId: 'synthetic-unit', id: 'p1', fullName: 'Pessoa Sintética',
-      kind: 'lawyer', createdAt: '2026-12-07T12:00:00.000Z', updatedAt: '2026-12-07T12:00:00.000Z',
+      organizationId: 'synthetic-org', unitId: 'synthetic-unit', id: 'p1', fullName: 'Pessoa Sintética', birthDate: null, birthplace: null,
+      createdAt: '2026-12-07T12:00:00.000Z', updatedAt: '2026-12-07T12:00:00.000Z',
     };
     expect(isLawPerson(person)).toBe(true);
-    expect(isLawPerson({ ...person, kind: 'juror' })).toBe(false);
-    expect(isLawPerson({ ...person, cpf: '00000000000' })).toBe(false);
+    expect(isLawPerson({ ...person, kind: 'lawyer' })).toBe(false);
+    expect(isLawPerson({ ...person, documents: [] })).toBe(false);
+  });
+});
+
+describe('PersonDocumentProtector', () => {
+  it('cifra cada número com sal próprio, devolve o original e gera HMAC estável para o CPF', () => {
+    const protector = new PersonDocumentProtector(SECRET);
+    const first = protector.seal(CPF);
+    const second = protector.seal(CPF);
+    expect(first.equals(second)).toBe(false);
+    expect(first.toString('utf8')).not.toContain(CPF);
+    expect(protector.open(first)).toBe(CPF);
+    expect(protector.cpfHmac(CPF)).toBe(protector.cpfHmac(CPF));
+    expect(protector.cpfHmac(CPF)).not.toContain(CPF);
+  });
+
+  it('recusa número adulterado ou cifrado com outra chave e segredo curto', () => {
+    const protector = new PersonDocumentProtector(SECRET);
+    const sealed = protector.seal(CPF);
+    const tampered = Buffer.from(sealed);
+    tampered[tampered.length - 1] ^= 1;
+    expect(() => protector.open(tampered)).toThrow();
+    expect(() => new PersonDocumentProtector(`${SECRET}-outra`).open(sealed)).toThrow();
+    expect(() => new PersonDocumentProtector('curto')).toThrow();
   });
 });
 
 describe('PeopleService', () => {
-  it('cria pessoa com auditoria e devolve o registro completo', async () => {
-    const { pool, audit } = createFakePool();
-    const service = new PeopleService(pool);
-    const person = await service.create(sessionFor('unit-a'), { fullName: 'Testemunha Sintética', kind: 'witness' });
+  it('cadastra a pessoa completa, com documentos cifrados no banco e auditoria sem dados pessoais', async () => {
+    const { pool, audit, tables } = createFakePool();
+    const service = new PeopleService(pool, SECRET);
+    const person = await service.create(sessionFor('unit-a'), full);
 
-    expect(isLawPerson(person)).toBe(true);
-    expect(person).toMatchObject({ organizationId: 'synthetic-org', unitId: 'unit-a', fullName: 'Testemunha Sintética', kind: 'witness' });
+    expect(person).toMatchObject({ unitId: 'unit-a', ...full, documents: [{ type: 'cpf', number: CPF, issuer: null }, full.documents[1]] });
+    expect(tables.get('law_people')![0]).not.toHaveProperty('person_kind');
+    const stored = tables.get('law_person_documents')!;
+    expect(stored.map((row) => Buffer.isBuffer(row.number_ciphertext))).toEqual([true, true]);
+    expect(JSON.stringify(stored)).not.toContain(CPF);
+    expect(stored[0]!.cpf_hmac).toMatch(/^[0-9a-f]{64}$/);
+    expect(stored[1]!.cpf_hmac).toBeNull();
     expect(audit.map((event) => event.action)).toEqual(['person.created']);
-    expect(audit[0].resourceId).toBe(person.id);
+    expect(JSON.parse(audit[0]!.data)).toEqual({ fields: ['addresses', 'birthDate', 'birthplace', 'documents', 'emails', 'fullName', 'phones'] });
+    expect(audit[0]!.data).not.toContain('Sintética');
+    expect(await service.detail(sessionFor('unit-a'), person.id)).toEqual(person);
   });
 
-  it('lista apenas pessoas da própria unidade, em ordem alfabética', async () => {
+  it('cadastra só com o nome', async () => {
     const { pool } = createFakePool();
-    const service = new PeopleService(pool);
-    await service.create(sessionFor('unit-a'), { fullName: 'Zeca Sintético', kind: 'defendant' });
-    await service.create(sessionFor('unit-a'), { fullName: 'Ana Sintética', kind: 'victim' });
-    await service.create(sessionFor('unit-b'), { fullName: 'Outra Unidade', kind: 'other' });
+    const service = new PeopleService(pool, SECRET);
+    const person = await service.create(sessionFor('unit-a'), { fullName: 'Pessoa Sintética' });
+    expect(person).toMatchObject({ birthDate: null, birthplace: null, documents: [], addresses: [], phones: [], emails: [] });
+  });
+
+  it('recusa CPF inválido, dois CPFs na mesma pessoa e CPF de outra pessoa da unidade', async () => {
+    const { pool } = createFakePool();
+    const service = new PeopleService(pool, SECRET);
+    const session = sessionFor('unit-a');
+    await expect(service.create(session, { fullName: 'X', documents: [{ type: 'cpf', number: '52998224724' }] })).rejects.toBeInstanceOf(TypeError);
+    await expect(service.create(session, { fullName: 'X', documents: [{ type: 'cpf', number: CPF }, { type: 'cpf', number: OTHER_CPF }] }))
+      .rejects.toBeInstanceOf(TypeError);
+    await service.create(session, { fullName: 'Primeira', documents: [{ type: 'cpf', number: CPF }] });
+    await expect(service.create(session, { fullName: 'Segunda', documents: [{ type: 'cpf', number: CPF }] })).rejects.toBeInstanceOf(PersonCpfTakenError);
+    // Em outra unidade, o mesmo CPF é outra pessoa.
+    await expect(service.create(sessionFor('unit-b'), { fullName: 'Outra unidade', documents: [{ type: 'cpf', number: CPF }] })).resolves.toBeTruthy();
+  });
+
+  it('lista apenas pessoas da própria unidade, em ordem alfabética, sem documentos nem contatos', async () => {
+    const { pool } = createFakePool();
+    const service = new PeopleService(pool, SECRET);
+    await service.create(sessionFor('unit-a'), { ...full, fullName: 'Zeca Sintético' });
+    await service.create(sessionFor('unit-a'), { fullName: 'Ana Sintética' });
+    await service.create(sessionFor('unit-b'), { fullName: 'Outra Unidade' });
 
     const listed = await service.list(sessionFor('unit-a'));
     expect(listed.map((person) => person.fullName)).toEqual(['Ana Sintética', 'Zeca Sintético']);
-    expect(listed.every((person) => person.unitId === 'unit-a')).toBe(true);
+    expect(listed.every(isLawPerson)).toBe(true);
+    expect(listed[1]).toMatchObject({ birthDate: '1990-05-17', birthplace: 'Salvador/BA' });
     expect(await service.list(sessionFor('unit-c'))).toEqual([]);
   });
 
-  it('filtra a lista por parte do nome e por tipo, tratando % e _ como texto', async () => {
+  it('busca por parte do nome, tratando % e _ como texto', async () => {
     const { pool } = createFakePool();
-    const service = new PeopleService(pool);
+    const service = new PeopleService(pool, SECRET);
     const session = sessionFor('unit-a');
-    await service.create(session, { fullName: 'Ana Sintética', kind: 'victim' });
-    await service.create(session, { fullName: 'Mariana Sintética', kind: 'witness' });
-    await service.create(session, { fullName: 'Zeca 100% Sintético', kind: 'defendant' });
+    await service.create(session, { fullName: 'Ana Sintética' });
+    await service.create(session, { fullName: 'Mariana Sintética' });
+    await service.create(session, { fullName: 'Zeca 100% Sintético' });
 
     expect((await service.list(session, { query: 'ana' })).map((person) => person.fullName)).toEqual(['Ana Sintética', 'Mariana Sintética']);
-    expect((await service.list(session, { query: 'ana', kind: 'witness' })).map((person) => person.fullName)).toEqual(['Mariana Sintética']);
     expect((await service.list(session, { query: '   ' })).length).toBe(3);
     expect((await service.list(session, { query: '100%' })).map((person) => person.fullName)).toEqual(['Zeca 100% Sintético']);
     expect(likeContains('50%_a\\b')).toBe('%50\\%\\_a\\\\b%');
   });
 
-  it('resume o cadastro da unidade por tipo, com as pessoas cadastradas nos últimos 30 dias', async () => {
+  it('resume o cadastro da unidade, com as pessoas cadastradas nos últimos 30 dias', async () => {
     const { pool } = createFakePool();
-    const service = new PeopleService(pool);
+    const service = new PeopleService(pool, SECRET);
     const session = sessionFor('unit-a');
-    await service.create(session, { fullName: 'Ana Sintética', kind: 'victim' });
-    await service.create(session, { fullName: 'Bia Sintética', kind: 'victim' });
-    await service.create(session, { fullName: 'Caio Sintético', kind: 'lawyer' });
-    await service.create(sessionFor('unit-b'), { fullName: 'Outra Unidade', kind: 'other' });
+    await service.create(session, { fullName: 'Ana Sintética' });
+    await service.create(session, { fullName: 'Bia Sintética' });
+    await service.create(sessionFor('unit-b'), { fullName: 'Outra Unidade' });
 
     const now = new Date(Date.UTC(2026, 11, 10, 12, 0, 0));
-    expect(await service.summary(session, now)).toEqual({
-      total: 3, recent: 3,
-      byKind: { defendant: 0, witness: 0, victim: 2, lawyer: 1, other: 0 },
-      generatedAt: now.toISOString(),
-    });
-    const later = new Date(Date.UTC(2027, 1, 10, 12, 0, 0));
-    expect((await service.summary(session, later)).recent).toBe(0);
+    expect(await service.summary(session, now)).toEqual({ total: 2, recent: 2, generatedAt: now.toISOString() });
+    expect((await service.summary(session, new Date(Date.UTC(2027, 1, 10)))).recent).toBe(0);
+    expect(await service.summary(sessionFor('unit-c'), now)).toEqual({ total: 0, recent: 0, generatedAt: now.toISOString() });
   });
 
-  it('soma contagens vindas do banco como texto e ignora tipos desconhecidos', () => {
+  it('lê contagens do banco como texto ou nulas', () => {
     const now = new Date(Date.UTC(2026, 11, 10));
-    expect(summarizePeople([
-      { personKind: 'defendant', total: '4', recent: '1' },
-      { personKind: 'juror' as never, total: 9, recent: 9 },
-      { personKind: 'other', total: 2, recent: null },
-    ], now)).toEqual({ total: 6, recent: 1, byKind: { defendant: 4, witness: 0, victim: 0, lawyer: 0, other: 2 }, generatedAt: now.toISOString() });
+    expect(summarizePeople({ total: '4', recent: '1' }, now)).toEqual({ total: 4, recent: 1, generatedAt: now.toISOString() });
+    expect(summarizePeople({ total: 0, recent: null }, now)).toEqual({ total: 0, recent: 0, generatedAt: now.toISOString() });
+    expect(summarizePeople(undefined, now)).toEqual({ total: 0, recent: 0, generatedAt: now.toISOString() });
   });
 
-  it('não lista nem altera pessoas de outra organização', async () => {
+  it('não lê nem altera pessoas de outra organização', async () => {
     const { pool } = createFakePool();
-    const service = new PeopleService(pool);
-    const person = await service.create(sessionFor('unit-a'), { fullName: 'Pessoa Sintética', kind: 'other' });
+    const service = new PeopleService(pool, SECRET);
+    const person = await service.create(sessionFor('unit-a'), { fullName: 'Pessoa Sintética' });
+    const outsider = sessionFor('unit-a', 'synthetic-judge', 'other-org');
 
-    expect(await service.list(sessionFor('unit-a', 'synthetic-judge', 'other-org'))).toEqual([]);
-    await expect(service.update(sessionFor('unit-a', 'synthetic-judge', 'other-org'), person.id, { kind: 'lawyer' }))
-      .rejects.toBeInstanceOf(PersonNotFoundError);
+    expect(await service.list(outsider)).toEqual([]);
+    await expect(service.detail(outsider, person.id)).rejects.toBeInstanceOf(PersonNotFoundError);
+    await expect(service.update(outsider, person.id, { fullName: 'Outro nome' })).rejects.toBeInstanceOf(PersonNotFoundError);
   });
 
-  it('atualiza somente os campos informados e registra auditoria com os campos alterados', async () => {
+  it('edita só os campos enviados, regrava a lista enviada e preserva as demais', async () => {
     const { pool, audit } = createFakePool();
-    const service = new PeopleService(pool);
+    const service = new PeopleService(pool, SECRET);
     const session = sessionFor('unit-a');
-    const person = await service.create(session, { fullName: 'Pessoa Sintética', kind: 'other' });
+    const person = await service.create(session, full);
 
-    const updated = await service.update(session, person.id, { kind: 'lawyer' });
-    expect(updated).toMatchObject({ fullName: 'Pessoa Sintética', kind: 'lawyer', id: person.id });
-    expect(audit.at(-1)).toMatchObject({ action: 'person.updated', resourceId: person.id });
-    expect(JSON.parse(audit.at(-1)!.data)).toEqual({ changed: ['kind'], kind: 'lawyer' });
+    const updated = await service.update(session, person.id, { birthplace: null, phones: [{ number: '7132221111', label: null }] });
+    expect(updated).toMatchObject({ fullName: full.fullName, birthDate: '1990-05-17', birthplace: null, phones: [{ number: '7132221111', label: null }] });
+    expect(updated.documents.map((document) => document.number)).toEqual([CPF, '1234567']);
+    expect(updated.emails).toEqual(full.emails);
+    expect(JSON.parse(audit.at(-1)!.data)).toEqual({ changed: ['birthplace', 'phones'] });
+
+    // Regravar o próprio CPF não conflita com ele mesmo.
+    const same = await service.update(session, person.id, { documents: [{ type: 'cpf', number: CPF }] });
+    expect(same.documents).toEqual([{ type: 'cpf', number: CPF, issuer: null }]);
   });
 
-  it('recusa atualização de pessoa inexistente, vazia ou com dado inválido', async () => {
+  it('recusa edição de pessoa inexistente, vazia, com tipo ou com dado inválido', async () => {
     const { pool } = createFakePool();
-    const service = new PeopleService(pool);
+    const service = new PeopleService(pool, SECRET);
     const session = sessionFor('unit-a');
+    const person = await service.create(session, { fullName: 'Pessoa Sintética' });
 
-    await expect(service.update(session, 'inexistente', { kind: 'lawyer' })).rejects.toBeInstanceOf(PersonNotFoundError);
-    await expect(service.update(session, 'inexistente', {})).rejects.toBeInstanceOf(TypeError);
-    await expect(service.create(session, { fullName: 'x', kind: 'juror' } as never)).rejects.toBeInstanceOf(TypeError);
+    await expect(service.update(session, 'inexistente', { fullName: 'Outro nome' })).rejects.toBeInstanceOf(PersonNotFoundError);
+    await expect(service.update(session, person.id, {})).rejects.toBeInstanceOf(TypeError);
+    await expect(service.update(session, person.id, { kind: 'lawyer' } as never)).rejects.toBeInstanceOf(TypeError);
+    await expect(service.update(session, person.id, { fullName: '' })).rejects.toBeInstanceOf(TypeError);
+    await expect(service.update(session, person.id, { birthDate: '2999-01-01' })).rejects.toBeInstanceOf(TypeError);
+    await expect(service.create(session, { fullName: 'x', kind: 'witness' } as never)).rejects.toBeInstanceOf(TypeError);
   });
 });
 
