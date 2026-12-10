@@ -94,7 +94,7 @@ export async function GET(request: NextRequest) {
     });
     if (support && exchange.status === 429) return NextResponse.json({ error: 'support_ticket_limit_reached' }, { status: 429 });
     if (!exchange.ok || exchange.status !== 204) throw new Error();
-    const response = continueTo(support ? new URL('/spaces', publicOrigin(config.redirectUri)) : postLoginUrl(publicOrigin(config.redirectUri)));
+    const response = continueTo(support ? new URL('/expedicoes/configuracao/espacos', publicOrigin(config.redirectUri)) : postLoginUrl(publicOrigin(config.redirectUri)));
     for (const name of ['law_support_org', 'law_support_unit', 'law_support_ticket', 'law_support_reason']) response.cookies.set(name, '', { path: '/auth/callback', maxAge: 0 });
     const cookies = exchange.headers.getSetCookie();
     if (cookies.length !== 2) throw new Error();

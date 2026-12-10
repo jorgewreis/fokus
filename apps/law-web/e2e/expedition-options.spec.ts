@@ -54,7 +54,7 @@ test('configures origin options and uses them in expedition creation', async ({ 
   expect(stored.origins).toContain('Portaria da unidade');
   expect(stored.origins).not.toContain('Ofício');
 
-  await page.getByRole('navigation', { name: 'Navegação principal' }).getByRole('link', { name: 'Gestão de Expedições' }).click();
+  await page.getByRole('navigation', { name: 'Navegação principal' }).getByRole('link', { name: 'Tarefas e expedições' }).click();
   await page.getByRole('button', { name: 'Nova', exact: true }).click();
   await page.getByRole('button', { name: 'Nova expedição' }).click();
   const panel = page.getByRole('dialog', { name: 'Nova expedição' });

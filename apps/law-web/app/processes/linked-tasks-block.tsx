@@ -54,7 +54,7 @@ export function LinkedTasksBlock({ cnj }: { cnj: string }) {
       )}
       {view.status === 'ready' && view.rows.length > 0 && (
         <p className="panel-note">
-          <Link href={`/tasks?q=${encodeURIComponent(cnj)}`}>Abrir em Tarefas</Link>
+          <Link href={`/expedicoes/tarefas?q=${encodeURIComponent(cnj)}`}>Abrir em Tarefas</Link>
         </p>
       )}
     </section>

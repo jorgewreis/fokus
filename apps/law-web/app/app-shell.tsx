@@ -1,6 +1,5 @@
 'use client';
 
-import { StreamIcon } from './stream-icon';
 import { HintLayer } from './hint-layer';
 import Button from './action-button';
 import Link from 'next/link';
@@ -17,26 +16,11 @@ import {
 } from '../lib/law-api';
 import { ProfileSwitcher, ProfileSwitchNotice, releaseActiveProfile } from './profile-switcher';
 import { LawSessionContext, type LawSessionContextValue } from './session-context';
+import { isCurrentLink, moduleForPath, moduleHome, visibleModules, type LawModule, type ModuleLink } from './modules';
 
 const SIGNED_OUT_PATH = '/signed-out';
 // Entrada de suporte (ADR-0003): a página existe antes de haver sessão.
 const SUPPORT_PATH = '/auth/support';
-
-type NavigationItem = { href: string; label: string; permission?: string; group: 'Operação' | 'Configuração' };
-
-const navigation: readonly NavigationItem[] = [
-  { group: 'Operação', href: '/central', label: 'Central', permission: 'work.read' },
-  { group: 'Operação', href: '/tasks', label: 'Gestão de Expedições', permission: 'work.read' },
-  { group: 'Operação', href: '/processes', label: 'Processos', permission: 'process.read' },
-  { group: 'Operação', href: '/analytics', label: 'Central analítica', permission: 'work.read' },
-  { group: 'Configuração', href: '/spaces', label: 'Espaços e etapas', permission: 'work.catalog.manage' },
-  { group: 'Configuração', href: '/templates', label: 'Modelos de expedição', permission: 'work.catalog.manage' },
-  { group: 'Configuração', href: '/hierarchy', label: 'Hierarquia de tipos', permission: 'work.catalog.manage' },
-  { group: 'Configuração', href: '/settings/expedition-options', label: 'Origem', permission: 'work.catalog.manage' },
-  { group: 'Configuração', href: '/settings/sectors', label: 'Setores', permission: 'work.catalog.manage' },
-  { group: 'Configuração', href: '/settings/permissions', label: 'Pessoas e permissões' },
-  { group: 'Configuração', href: '/audit', label: 'Auditoria', permission: 'audit.read' },
-];
 
 type SessionState =
   | { status: 'loading' }
@@ -68,35 +52,82 @@ function initials(name: string): string {
     .toUpperCase();
 }
 
-function isCurrent(pathname: string, href: string): boolean {
-  return pathname === href || pathname.startsWith(`${href}/`);
-}
-
-function NavigationLinks({ pathname, permissions, onNavigate }: { pathname: string; permissions: readonly string[]; onNavigate?: () => void }) {
-  const allowed = navigation.filter((item) => !item.permission || permissions.includes(item.permission));
+function ModuleLinks({ links, pathname, onNavigate }: { links: readonly ModuleLink[]; pathname: string; onNavigate?: () => void }) {
   return (
-    <div className="app-navigation__groups">
-      {(['Operação', 'Configuração'] as const).map((group) => {
-        const entries = allowed.filter((item) => item.group === group);
-        if (!entries.length) return null;
+    <ul className="module-panel__list">
+      {links.map((link) => {
+        const current = isCurrentLink(pathname, link);
         return (
-          <details className="app-navigation__group" key={group} open>
-            <summary>{group}<StreamIcon name="Arrow-Down-1--Streamline-Ultimate.png" size={12} className="chevron" /></summary>
-            <ul className="app-navigation__list">
-              {entries.map((item) => {
-                const current = isCurrent(pathname, item.href);
-                return (
-                  <li key={item.href}>
-                    <Link className={`app-navigation__link${current ? ' is-active' : ''}`} href={item.href} aria-current={current ? 'page' : undefined} onClick={onNavigate}>
-                      {item.label}
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
-          </details>
+          <li key={link.href}>
+            <Link className={`module-panel__link${current ? ' is-active' : ''}`} href={link.href} aria-current={current ? 'page' : undefined} onClick={onNavigate}>
+              {link.label}
+            </Link>
+          </li>
         );
       })}
+    </ul>
+  );
+}
+
+/** Painel do módulo: título, itens de operação, separador, configuração e a ação principal. */
+function ModulePanel({ module, pathname, onNavigate }: { module: LawModule; pathname: string; onNavigate?: () => void }) {
+  // O nome do módulo é rótulo da navegação, não título da página: fica fora da hierarquia de títulos.
+  return (
+    <div className="module-panel__body">
+      <p className="module-panel__title">{module.name}</p>
+      {module.items.length > 0 && <ModuleLinks links={module.items} pathname={pathname} onNavigate={onNavigate} />}
+      {module.settings.length > 0 && (
+        <>
+          <p className="module-panel__caption">Configuração</p>
+          <ModuleLinks links={module.settings} pathname={pathname} onNavigate={onNavigate} />
+        </>
+      )}
+      {module.action && <Link className="module-panel__action" href={module.action.href} onClick={onNavigate}>+ {module.action.label}</Link>}
+    </div>
+  );
+}
+
+/** Trilho de módulos (círculos) e painel do módulo atual, no visual C1 "roxo Law". */
+function ModuleNavigation({ pathname, permissions }: { pathname: string; permissions: readonly string[] }) {
+  const modules = visibleModules(permissions);
+  const routeModule = moduleForPath(pathname);
+  const active = modules.find((module) => module.id === routeModule) ?? modules.find((module) => !module.footer) ?? modules[0];
+  const circle = (module: LawModule) => {
+    const current = module.id === active?.id;
+    return (
+      <li key={module.id}>
+        <Link className={`module-rail__module${current ? ' is-active' : ''}`} href={moduleHome(module)} style={{ background: module.color }}
+          aria-label={module.name} aria-current={current && routeModule === module.id ? 'true' : undefined} title={module.name}>
+          <span aria-hidden="true">{module.mark}</span>
+        </Link>
+      </li>
+    );
+  };
+  return (
+    <>
+      <nav className="module-rail" aria-label="Módulos">
+        <Link className="module-rail__brand" href="/" aria-label="Fokus Law, início"><span aria-hidden="true">F</span></Link>
+        <ul className="module-rail__list">{modules.filter((module) => !module.footer).map(circle)}</ul>
+        <ul className="module-rail__list module-rail__list--footer">{modules.filter((module) => module.footer).map(circle)}</ul>
+      </nav>
+      {active && (
+        <nav className="module-panel" aria-label="Navegação principal">
+          <ModulePanel module={active} pathname={pathname} />
+        </nav>
+      )}
+    </>
+  );
+}
+
+/** Navegação móvel: todos os módulos em sequência, cada um com o seu painel. */
+function MobileNavigation({ pathname, permissions, onNavigate }: { pathname: string; permissions: readonly string[]; onNavigate: () => void }) {
+  return (
+    <div className="module-mobile">
+      {visibleModules(permissions).map((module) => (
+        <section key={module.id} className="module-mobile__section">
+          <ModulePanel module={module} pathname={pathname} onNavigate={onNavigate} />
+        </section>
+      ))}
     </div>
   );
 }
@@ -204,7 +235,7 @@ function SessionShell({ pathname, children }: { pathname: string; children: Reac
 type FrameProps = { pathname: string; unit: string | null; user?: ReactNode; permissions?: readonly string[]; children: ReactNode };
 
 function Frame({ pathname, unit, user, permissions = [], children }: FrameProps) {
-  const whiteSurface = pathname.startsWith('/settings/permissions');
+  const whiteSurface = pathname.startsWith('/sistema/usuarios');
   const mobileMenu = useRef<HTMLDialogElement>(null);
   const shell = useRef<HTMLDivElement>(null);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -219,42 +250,43 @@ function Frame({ pathname, unit, user, permissions = [], children }: FrameProps)
   return (
     <div ref={shell} className={`law-app-shell${whiteSurface ? ' law-app-shell--white' : ''}`}>
       <a className="skip-link" href="#main-content">Pular para o conteúdo</a>
-      <header className="app-topbar">
-        <button type="button" className="app-menu-button" aria-label="Abrir menu de navegação" aria-haspopup="dialog" aria-controls="mobile-navigation" aria-expanded={menuOpen} onClick={() => { if (!mobileMenu.current) return; mobileMenu.current.dataset.embedded = shell.current?.dataset.legacyHost ?? 'false'; mobileMenu.current.showModal(); setMenuOpen(true); }}>Menu</button>
-        <Link className="brand-lockup" href="/" aria-label="Fokus Law, início">
-          <span className="brand-lockup__symbol" aria-hidden="true">F</span>
-          <span><strong>fokus</strong><small>LAW</small></span>
-        </Link>
-        {unit && (
-          <div className="unit-context" role="group" aria-label="Contexto da unidade">
-            <span className="unit-context__label">UNIDADE ATIVA</span>
-            <strong>{unit}</strong>
-          </div>
-        )}
-        {user}
-      </header>
       <div className="app-frame">
         <aside className="app-sidebar" aria-label="Área de navegação">
-          <p className="app-navigation__caption">ESPAÇO DE TRABALHO</p>
-          <nav aria-label="Navegação principal"><NavigationLinks pathname={pathname} permissions={permissions} /></nav>
-          <div className="app-sidebar__footer">
-            <span className="environment-indicator" aria-hidden="true" />
-            <span>Ambiente piloto<small>Instância isolada</small></span>
-          </div>
-          <p className="app-sidebar__credits">
-            <a href="https://www.streamlinehq.com" target="_blank" rel="noopener noreferrer">Icons by Streamline</a>
-            {' · '}
-            <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>
-          </p>
+          <ModuleNavigation pathname={pathname} permissions={permissions} />
         </aside>
-        <main id="main-content" className="app-main" tabIndex={-1}>
-          {children}
-        </main>
+        <div className="app-column">
+          <header className="app-topbar">
+            <button type="button" className="app-menu-button" aria-label="Abrir menu de navegação" aria-haspopup="dialog" aria-controls="mobile-navigation" aria-expanded={menuOpen} onClick={() => { if (!mobileMenu.current) return; mobileMenu.current.dataset.embedded = shell.current?.dataset.legacyHost ?? 'false'; mobileMenu.current.showModal(); setMenuOpen(true); }}>Menu</button>
+            <Link className="brand-lockup" href="/" aria-label="Fokus Law, início">
+              <span className="brand-lockup__symbol" aria-hidden="true">F</span>
+              <span><strong>fokus</strong><small>LAW</small></span>
+            </Link>
+            {unit && (
+              <div className="unit-context" role="group" aria-label="Contexto da unidade">
+                <span className="unit-context__label">UNIDADE ATIVA</span>
+                <strong>{unit}</strong>
+              </div>
+            )}
+            {user}
+          </header>
+          <main id="main-content" className="app-main" tabIndex={-1}>
+            {children}
+          </main>
+          <footer className="app-footer">
+            <span className="environment-indicator" aria-hidden="true" />
+            <span>Ambiente piloto · Instância isolada</span>
+            <span className="app-footer__credits">
+              <a href="https://www.streamlinehq.com" target="_blank" rel="noopener noreferrer">Icons by Streamline</a>
+              {' · '}
+              <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>
+            </span>
+          </footer>
+        </div>
         <HintLayer />
       </div>
       <dialog id="mobile-navigation" className="app-mobile-menu" ref={mobileMenu} onClose={() => setMenuOpen(false)} aria-labelledby="mobile-navigation-title">
         <div className="app-mobile-menu__heading"><strong id="mobile-navigation-title">Navegação</strong><button type="button" autoFocus onClick={() => mobileMenu.current?.close()}>Fechar</button></div>
-        <nav aria-label="Navegação móvel"><NavigationLinks pathname={pathname} permissions={permissions} onNavigate={() => mobileMenu.current?.close()} /></nav>
+        <nav aria-label="Navegação móvel"><MobileNavigation pathname={pathname} permissions={permissions} onNavigate={() => mobileMenu.current?.close()} /></nav>
       </dialog>
     </div>
   );

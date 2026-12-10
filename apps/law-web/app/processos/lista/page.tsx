@@ -1,7 +1,7 @@
 import { Suspense } from 'react';
-import { ProcessesWorkspace } from './processes-workspace';
-import '../tasks/tasks.css';
-import './processes.css';
+import { ProcessesWorkspace } from '../../processes/processes-workspace';
+import '../../tasks/tasks.css';
+import '../../processes/processes.css';
 
 export default function ProcessesPage() {
   return (

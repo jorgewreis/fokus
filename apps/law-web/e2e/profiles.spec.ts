@@ -8,13 +8,15 @@ const server = ['work.read', 'work.create', 'work.update', 'process.read', 'proc
 const lead = [...server, 'work.assign', 'work.confirm_assignment', 'work.catalog.manage', 'profiles.read', 'substitutes.manage', 'audit.read'];
 const judge = [...lead, 'process.inclusions.manage'];
 const administrator = [...lead, 'profiles.manage', 'unit.policies.manage'];
-const leadAreas = ['Central', 'Gestão de Expedições', 'Processos', 'Central analítica', 'Espaços e etapas', 'Modelos de expedição', 'Hierarquia de tipos', 'Origem', 'Setores', 'Pessoas e permissões', 'Auditoria'];
+// REI-699: the rail lists the modules; the panel lists the pages of the current module.
+const leadModules = ['Gestão de Expedições', 'Gestão de Processos', 'Gestão do Sistema'];
+const leadAreas = ['Painel', 'Tarefas e expedições', 'Quadro', 'Calendário', 'Relatórios', 'Modelos', 'Espaços e etapas', 'Hierarquia de tipos', 'Origem', '+ Nova expedição'];
 
 const profiles = [
-  { role: 'judge', permissions: judge, areas: leadAreas, manual: true },
-  { role: 'administrator', permissions: administrator, areas: leadAreas, manual: true },
-  { role: 'lead', permissions: lead, areas: leadAreas, manual: true },
-  { role: 'server', permissions: server, areas: ['Central', 'Gestão de Expedições', 'Processos', 'Central analítica', 'Pessoas e permissões'], manual: false },
+  { role: 'judge', permissions: judge, modules: leadModules, areas: leadAreas, manual: true },
+  { role: 'administrator', permissions: administrator, modules: leadModules, areas: leadAreas, manual: true },
+  { role: 'lead', permissions: lead, modules: leadModules, areas: leadAreas, manual: true },
+  { role: 'server', permissions: server, modules: leadModules, areas: ['Painel', 'Tarefas e expedições', 'Quadro', 'Calendário', 'Relatórios', '+ Nova expedição'], manual: false },
 ] as const;
 
 const signedInAs = (role: string, permissions: readonly string[], moduleEnabled = true): Replies => ({
@@ -27,8 +29,11 @@ for (const profile of profiles) {
   test(`offers the ${profile.role} profile only its areas and actions`, async ({ page }) => {
     const calls = await mockApi(page, signedInAs(profile.role, profile.permissions));
     await page.goto('/tasks');
+    const rail = page.getByRole('navigation', { name: 'Módulos' }).getByRole('link', { name: /^Gestão/ });
+    await expect(rail).toHaveCount(profile.modules.length);
+    for (const [index, name] of profile.modules.entries()) await expect(rail.nth(index)).toHaveAccessibleName(name);
     const navigation = page.getByRole('navigation', { name: 'Navegação principal' });
-    await expect(navigation.getByRole('link')).toHaveText(profile.areas.map((area) => new RegExp(`${area}$`)));
+    await expect(navigation.getByRole('link')).toHaveText([...profile.areas]);
 
     await page.getByRole('button', { name: 'Nova', exact: true }).click();
     await page.getByRole('button', { name: 'Nova tarefa' }).click();

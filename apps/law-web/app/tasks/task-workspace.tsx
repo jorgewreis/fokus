@@ -104,6 +104,9 @@ function Workspaces({ allowed }: { allowed: Allowed }) {
   const [attempt, setAttempt] = useState(0);
   const [chosen, setChosen] = useState('');
   const [running, setRunning] = useState(false);
+  // Um clique em Quadro, Calendário ou Nova expedição no menu lateral reabre a lista na visão pedida.
+  const entryParams = useSearchParams();
+  const listEntry = `${entryParams.get('visao') ?? ''}|${entryParams.get('nova') ?? ''}`;
 
   useEffect(() => {
     let active = true;
@@ -127,7 +130,7 @@ function Workspaces({ allowed }: { allowed: Allowed }) {
   return (
     <>
       {spaces.length > 1 && <WorkspaceSelect spaces={spaces} value={space.id} disabled={running} onChange={setChosen} />}
-      <TaskList key={space.id} spaceId={space.id} allowed={allowed} running={running} onRunningChange={setRunning} />
+      <TaskList key={`${space.id}:${listEntry}`} spaceId={space.id} allowed={allowed} running={running} onRunningChange={setRunning} />
     </>
   );
 }
@@ -140,18 +143,27 @@ type TaskListProps = {
   onRunningChange: (running: boolean) => void;
 };
 
+/** Visão inicial pedida pela URL (itens Quadro e Calendário do menu lateral). */
+function viewFromParam(value: string | null): 'tasks' | 'board' | 'calendar' {
+  return value === 'quadro' ? 'board' : value === 'calendario' ? 'calendar' : 'tasks';
+}
+
 function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps) {
   const { session, authorization } = useLawSession();
   const base = `/workspaces/${encodeURIComponent(spaceId)}`;
   const { preferences, loaded, problem, update } = useTaskPreferences();
   const [localDisplay, setLocalDisplay] = useState<TaskDisplayPreferences>(() => readTaskDisplayPreferences());
-  // Deep-link REI-673: `/tasks?q=CNJ` abre a lista já filtrada pelo processo.
-  const initialQ = useSearchParams().get('q')?.trim() ?? '';
+  // Deep-link REI-673: `?q=CNJ` abre a lista já filtrada pelo processo.
+  // REI-699: `?visao=quadro|calendario` abre a visão pedida no menu lateral; `?nova=expedicao` abre o cadastro.
+  const params = useSearchParams();
+  const initialQ = params.get('q')?.trim() ?? '';
+  const wantsNewExpedition = params.get('nova') === 'expedicao';
+  const [newHandled, setNewHandled] = useState(false);
   const [filters, setFilters] = useState<TaskFilters>(() => ({ ...emptyFilters, q: initialQ }));
   const [search, setSearch] = useState(initialQ);
   const [page, setPage] = useState(1);
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [view, setView] = useState<'tasks' | 'board' | 'calendar' | 'expeditions' | 'signatures' | 'notices'>('tasks');
+  const [view, setView] = useState<'tasks' | 'board' | 'calendar' | 'expeditions' | 'signatures' | 'notices'>(() => viewFromParam(params.get('visao')));
   const setWidth = (width: ListWidth) => {
     const next = { ...localDisplay, width };
     setLocalDisplay(next);
@@ -184,6 +196,11 @@ function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps)
   const choices = stored.query === query ? stored : noChoices(query);
   if (stored !== choices) setStored(choices);
   const canAssign = allowed('work.assign');
+  useEffect(() => {
+    if (!wantsNewExpedition || newHandled || !allowed('work.create') || (canAssign && !creationCandidates)) return;
+    setNewHandled(true);
+    setCreating('expedition');
+  }, [wantsNewExpedition, newHandled, allowed, canAssign, creationCandidates]);
   const canCreate = allowed('work.create');
 
   useEffect(() => {

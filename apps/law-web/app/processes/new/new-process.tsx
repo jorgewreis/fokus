@@ -132,7 +132,7 @@ function Form() {
       if (allowsConsultationRequest) {
         await lawSend('POST', `/processes/${encodeURIComponent(typed)}/consultations`).catch(() => undefined);
       }
-      router.push(`/processes?cadastrado=${encodeURIComponent(body.process.cnj)}&sigilo=${savedLevel}`);
+      router.push(`/processos/lista?cadastrado=${encodeURIComponent(body.process.cnj)}&sigilo=${savedLevel}`);
     } catch (failure) {
       setError(failure instanceof LawApiError ? failures[failure.code] ?? 'Não foi possível salvar o processo.' : 'Não foi possível salvar o processo.');
       setSaving(false);
@@ -220,7 +220,7 @@ function Form() {
       {error && <span className="processes-error" role="alert">{error}</span>}
       <div className="processes-actions">
         <button type="submit" className="fs-btn fs-btn-primary" disabled={!valid || saving}>Salvar</button>
-        <Link href="/processes" className="fs-btn">Cancelar</Link>
+        <Link href="/processos/lista" className="fs-btn">Cancelar</Link>
       </div>
     </form>
   );

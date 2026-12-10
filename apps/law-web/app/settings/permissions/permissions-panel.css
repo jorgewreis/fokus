@@ -143,7 +143,7 @@
 .perm-dialog-actions button:disabled { opacity: .5; cursor: not-allowed; }
 .perm-dialog-actions button:focus-visible { outline: 2px solid #3B1F5C; outline-offset: 2px; }
 .perm-dialog { border-radius: 6px; font-family: inherit; }
-.app-main:has(.permissions-page) { background: radial-gradient(900px 520px at 4% 0%, rgb(183 190 126 / .34), transparent 62%), radial-gradient(900px 560px at 100% 0%, rgb(59 31 92 / .16), transparent 60%), linear-gradient(180deg, #efe9f7 0%, #f6f5f1 55%, #f0f2e2 100%); }
+.law-app-shell:has(.permissions-page) { background: radial-gradient(900px 520px at 4% 0%, rgb(183 190 126 / .34), transparent 62%), radial-gradient(900px 560px at 100% 0%, rgb(59 31 92 / .16), transparent 60%), linear-gradient(180deg, #efe9f7 0%, #f6f5f1 55%, #f0f2e2 100%); }
 
 /* Substituições de chefia em linha do tempo (REI-674, proposta C). */
 .perm-subs { margin-bottom: 16px; }

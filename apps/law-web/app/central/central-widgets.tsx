@@ -139,7 +139,7 @@ export function PendenciesWidget({ base }: WidgetProps) {
           <li key={item.key}>
             <span className={`central-dot ${dot}`} aria-hidden="true" />
             <span className="central-pendencies__text"><strong>{item.title}</strong><small>{meta}</small></span>
-            <Link className="central-open" href="/tasks">Abrir</Link>
+            <Link className="central-open" href="/expedicoes/tarefas">Abrir</Link>
           </li>
         );
       })}
@@ -149,7 +149,7 @@ export function PendenciesWidget({ base }: WidgetProps) {
           <strong>{waiting ? `${waiting} ${waiting === 1 ? 'assinatura pendente' : 'assinaturas pendentes'}` : 'Sem assinaturas pendentes'}</strong>
           <small>Assinaturas</small>
         </span>
-        {waiting > 0 && <Link className="central-open" href="/tasks">Abrir</Link>}
+        {waiting > 0 && <Link className="central-open" href="/expedicoes/tarefas">Abrir</Link>}
       </li>
     </ul>
   );
@@ -162,7 +162,7 @@ export function ExpeditionsWidget() {
   if (error === 'failed' && !list) return <p className="central-note" role="alert">Não foi possível carregar as expedições.</p>;
   if (!list) return <p className="central-note" role="status">Carregando…</p>;
   const group = list.groups.find((item) => item.expeditionId !== null);
-  if (!group) return <><p className="central-note">Nenhuma expedição em andamento.</p><Link className="central-link" href="/tasks">Abrir expedições</Link></>;
+  if (!group) return <><p className="central-note">Nenhuma expedição em andamento.</p><Link className="central-link" href="/expedicoes/tarefas">Abrir expedições</Link></>;
   return (
     <div className="central-expedition">
       <Ring value={group.progress} large />

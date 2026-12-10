@@ -6,7 +6,7 @@
 @media (prefers-reduced-motion: reduce) { .analytics__count--flash { animation: none; } }
 /* Painel no estilo da referência: fundo em gradiente suave, cards translúcidos, raio 6px, uma matiz com tons de apoio. */
 .analytics { position: relative; }
-.app-main:has(.analytics), .app-main:has(.central) { background: var(--law-page-bg-rich); }
+.law-app-shell:has(.analytics), .law-app-shell:has(.central) { background: var(--law-page-bg-rich); background-attachment: fixed; }
 .analytics .analytics__card { background: rgb(255 255 255 / .68); border: 1px solid rgb(255 255 255 / .9); border-radius: var(--law-radius-card); box-shadow: 0 1px 2px rgb(59 31 92 / .06), 0 10px 28px rgb(59 31 92 / .07); backdrop-filter: blur(14px) saturate(1.15); -webkit-backdrop-filter: blur(14px) saturate(1.15); }
 .analytics .analytics__card--indicators { background: transparent; border: 0; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
 .analytics .analytics__indicators .analytics__indicator { background: rgb(255 255 255 / .68); border: 1px solid rgb(255 255 255 / .9); box-shadow: 0 1px 2px rgb(59 31 92 / .06), 0 10px 28px rgb(59 31 92 / .07); backdrop-filter: blur(14px) saturate(1.15); -webkit-backdrop-filter: blur(14px) saturate(1.15); }

@@ -233,7 +233,7 @@ test('registers a process by CNJ number and secrecy level, then starts the backg
     .toEqual({ cnj, confidentialityLevel: 2 });
   // Grau > 0 não dispara consulta externa (a API recusa com 409 court_consultation_restricted).
   expect(calls.some((call) => call.key === `POST /processes/${cnj}/consultations`)).toBe(false);
-  await expect(page).toHaveURL(new RegExp(`/processes\\?cadastrado=${cnj.replaceAll('.', '\\.')}&sigilo=2`));
+  await expect(page).toHaveURL(new RegExp(`/processos/lista\\?cadastrado=${cnj.replaceAll('.', '\\.')}&sigilo=2`));
   await expect(page.getByRole('status')).toContainText('cadastrado com sigilo 2');
 });
 
@@ -330,7 +330,7 @@ test('warns when reuse would keep a different secrecy level', async ({ page }) =
   await expect.poll(() => calls.find((call) => call.key === 'POST /processes')?.body)
     .toEqual({ cnj, confidentialityLevel: 3 });
   await expect(page.getByRole('alert').filter({ hasText: 'já está cadastrado com sigilo 0' })).toBeVisible();
-  await expect(page).toHaveURL(/\/processes\/new/);
+  await expect(page).toHaveURL(/\/processos\/novo/);
 });
 
 test('classe and assuntos are never inputs on the registration form', async ({ page }) => {
@@ -543,7 +543,7 @@ test('shows the tasks linked to the process in the detail, only those of its num
   const linked = page.getByRole('dialog', { name: 'Detalhe do processo' }).getByRole('region', { name: 'Tarefas vinculadas' });
   await expect(linked).toContainText('Preparar mandado');
   await expect(linked).not.toContainText('Outra tarefa do número parecido');
-  await expect(linked.getByRole('link', { name: 'Abrir em Tarefas' })).toHaveAttribute('href', `/tasks?q=${encodeURIComponent(cnj)}`);
+  await expect(linked.getByRole('link', { name: 'Abrir em Tarefas' })).toHaveAttribute('href', `/expedicoes/tarefas?q=${encodeURIComponent(cnj)}`);
   await shot(page, 'detalhe-tarefas');
 
   await page.getByRole('button', { name: cnj2 }).click();
@@ -573,7 +573,7 @@ test('opens the process detail from ?cnj= and keeps the URL in sync', async ({ p
 
   await detail.getByRole('button', { name: 'Fechar' }).click();
   await expect(detail).toHaveCount(0);
-  await expect(page).toHaveURL(/\/processes\/?$/);
+  await expect(page).toHaveURL(/\/processos\/lista\/?$/);
 });
 
 test('keeps the open panel situation after saving while the list reloads', async ({ page }) => {
