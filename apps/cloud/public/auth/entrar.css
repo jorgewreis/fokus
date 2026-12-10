@@ -193,7 +193,7 @@ html:has(.law-login-page){background:#1b1028}
  */
 @property --login-olive{syntax:'<color>';inherits:true;initial-value:#b7be7e}
 @property --login-olive-soft{syntax:'<color>';inherits:true;initial-value:#e7ebc9}
-@property --login-botao{syntax:'<color>';inherits:true;initial-value:#8d9a4a}
+@property --login-botao{syntax:'<color>';inherits:true;initial-value:#8b9926}
 @property --login-botao-texto{syntax:'<color>';inherits:true;initial-value:#fff}
 @property --login-plum{syntax:'<color>';inherits:true;initial-value:#2b1544}
 @property --vidro-a{syntax:'<color>';inherits:true;initial-value:rgba(59,31,92,.55)}
@@ -207,13 +207,13 @@ html:has(.law-login-page){background:#1b1028}
 }
 .law-login-page .auth-card.law-login-glass{
   --vidro-a:rgba(59,31,92,.55);--vidro-b:rgba(43,21,68,.48);
-  --login-botao:#8d9a4a;--login-botao-texto:#fff;
+  --login-botao:#8b9926;--login-botao-texto:#fff;
   transition:--login-botao 1s ease,--login-botao-texto 1s ease,--login-olive 1s ease,--login-olive-soft 1s ease,--login-plum 1s ease,--vidro-a 1s ease,--vidro-b 1s ease
 }
 .sistema-lead .law-login-page{--veu-forte:rgba(7,27,45,.82);--veu-medio:rgba(16,42,67,.42);--veu-leve:rgba(16,42,67,.18)}
 .sistema-lead .law-login-page .auth-card.law-login-glass{
   --login-olive:#e9a27f;--login-olive-soft:#f5efe7;--login-plum:#071b2d;
-  --login-botao:#c96f4a;--login-botao-texto:#fff;
+  --login-botao:#db5d29;--login-botao-texto:#fff;
   --vidro-a:rgba(47,99,140,.5);--vidro-b:rgba(16,42,67,.5)
 }
 html.sistema-lead:has(.law-login-page){background:#071b2d}
