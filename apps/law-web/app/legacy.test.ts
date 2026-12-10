@@ -8,6 +8,7 @@ describe('telas do site antigo da Vara', () => {
     const keys = legacyPages.map((page) => page.key);
     expect(new Set(keys).size).toBe(keys.length);
     expect(keys).not.toContain('fokusexpedicoes');
+    expect(keys).not.toContain('dashboard');
     expect(keys.every((key) => /^[a-z0-9]+$/.test(key))).toBe(true);
   });
 

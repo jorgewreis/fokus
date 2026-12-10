@@ -10,9 +10,8 @@ test.describe('telas do site antigo no círculo Antigo', () => {
     await page.route(`${SITE}/**`, (route) => route.fulfill({ contentType: 'text/html', body: '<p>Tela do site</p>' }));
     await page.goto('/expedicoes');
     await page.getByRole('link', { name: 'Antigo', exact: true }).click();
-    await expect(page).toHaveURL(/\/legado\/dashboard$/);
     const panel = page.getByRole('navigation', { name: 'Navegação principal' });
-    for (const section of ['Início', 'Cartório', 'Gabinete', 'Sala de Audiências', 'Estudantes', 'Consultas', 'Ferramentas', 'Admin']) {
+    for (const section of ['Cartório', 'Gabinete', 'Sala de Audiências', 'Estudantes', 'Consultas', 'Ferramentas', 'Admin']) {
       await expect(panel.getByText(section, { exact: true })).toBeVisible();
     }
     await panel.getByRole('link', { name: 'Cartas Expedidas' }).click();

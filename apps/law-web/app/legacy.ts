@@ -16,9 +16,8 @@ export type LegacyPage = {
   group: string;
 };
 
-/** Mesma ordem e mesmos nomes do menu do site (home.php), sem o item do próprio Fokus. */
+/** Mesma ordem e mesmos nomes do menu do site (home.php), sem o Dashboard antigo (o painel de cada módulo o substitui, decisão do Jorge de 10/12/2026) e sem o item do próprio Fokus. */
 export const legacyPages: readonly LegacyPage[] = [
-  { key: 'dashboard', label: 'Dashboard', group: 'Início' },
   { key: 'cartasexpedidas', label: 'Cartas Expedidas', group: 'Cartório' },
   { key: 'cartasrecebidas', label: 'Cartas Recebidas', group: 'Cartório' },
   { key: 'editais', label: 'Editais', group: 'Cartório' },
