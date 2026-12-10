@@ -21,6 +21,8 @@
 .profile-notice button { margin-left: auto; padding: 0; border: 0; color: var(--law-primary); background: transparent; cursor: pointer; font: inherit; font-weight: 700; }
 .profile-notice button:hover:not(:disabled) { text-decoration: underline; }
 .profile-notice button:focus-visible { outline: 2px solid var(--law-primary); outline-offset: 2px; }
+/* Em telas estreitas o nome some e sobra só o avatar, no canto direito: a lista se alinha à direita para caber na tela. */
+@media (max-width: 540px) { .profile-switcher__menu { left: auto; right: 0; max-width: calc(100vw - 16px); } }
 @keyframes profile-switcher-enter { from { opacity: 0; filter: blur(6px); transform: translateY(-4px); } to { opacity: 1; filter: blur(0); transform: none; } }
 @keyframes profile-switcher-leave { from { opacity: 1; filter: blur(0); transform: none; } to { opacity: 0; filter: blur(6px); transform: translateY(-4px); } }
 @keyframes profile-switcher-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }

@@ -89,6 +89,17 @@ test('closes the profile list on Escape or a click outside, without switching', 
   expect(calls.filter((call) => call.key === 'PUT /authorization/active-profile')).toEqual([]);
 });
 
+test('keeps the profile list inside a narrow screen', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 760 });
+  await mockProfiles(page);
+  await page.goto('/tasks');
+  await page.getByRole('button', { name: /Perfil em uso: Todos os perfis/ }).click();
+  const box = await page.locator('#profile-switcher-menu').boundingBox();
+  expect(box).not.toBeNull();
+  expect(box!.x).toBeGreaterThanOrEqual(0);
+  expect(box!.x + box!.width).toBeLessThanOrEqual(390);
+});
+
 test('a person with a single profile has no switcher', async ({ page }) => {
   await mockApi(page, signedIn);
   await page.goto('/tasks');
