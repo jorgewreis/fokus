@@ -95,6 +95,8 @@ type ExpeditionRow = RowDataPacket & {
   stageCode: string; stageName: string; stageCategory: WorkflowStageCategory; confidentialityLevel: number; createdAt: Date;
   tasks: number | string; completed: number | string; overdue: number | string; dueToday: number | string;
   pendingConfirmation: number | string; nextDueAt: Date | null;
+  documentType: string | null; documentNumber: string | null; recipient: string | null;
+  fulfillmentSector: string | null; plannedSendDate: string | null;
 };
 const expeditionOrder = {
   attention: 'overdue DESC, pendingConfirmation DESC, nextDueAt IS NULL, nextDueAt, createdAt, id',
@@ -308,13 +310,17 @@ export class WorkListingService {
         COALESCE(counts.tasks, 0) AS tasks, COALESCE(counts.completed, 0) AS completed,
         COALESCE(counts.overdue, 0) AS overdue, COALESCE(counts.dueToday, 0) AS dueToday,
         COALESCE(counts.pendingConfirmation, 0) AS pendingConfirmation, COALESCE(counts.mine, 0) AS mine,
-        counts.nextDueAt
+        counts.nextDueAt, doc.document_type AS documentType, doc.document_number AS documentNumber,
+        doc.recipient AS recipient, doc.fulfillment_sector AS fulfillmentSector,
+        DATE_FORMAT(doc.planned_send_date, '%Y-%m-%d') AS plannedSendDate
       FROM law_work_items AS wi
       JOIN law_work_item_types AS t ON t.organization_id = wi.organization_id AND t.unit_id = wi.unit_id
         AND t.space_id = wi.space_id AND t.item_type_id = wi.item_type_id AND t.code = 'expedition'
       JOIN law_workflow_states AS s ON s.organization_id = wi.organization_id AND s.unit_id = wi.unit_id
         AND s.space_id = wi.space_id AND s.workflow_id = wi.workflow_id AND s.state_id = wi.state_id
       JOIN law_processes AS p ON p.organization_id = wi.organization_id AND p.unit_id = wi.unit_id AND p.process_id = wi.process_id
+      LEFT JOIN law_expedition_documents AS doc ON doc.organization_id = wi.organization_id AND doc.unit_id = wi.unit_id
+        AND doc.space_id = wi.space_id AND doc.expedition_id = wi.work_item_id
       LEFT JOIN (SELECT c.parent_item_id AS expeditionId,
           SUM(cs.category <> 'cancelled') AS tasks, SUM(cs.category = 'completed') AS completed,
           SUM(cs.is_terminal = FALSE AND c.due_at < ?) AS overdue,
@@ -340,8 +346,9 @@ export class WorkListingService {
       const digits = /^[\d.\-\s]+$/.test(search) ? search.replace(/\D/g, '') : '';
       const code = shortTaskCodePattern(search);
       if (code) add('(title LIKE ? OR title LIKE ?)', likePattern(search), code);
-      else if (digits) add('(title LIKE ? OR cnjDigits LIKE ?)', likePattern(search), `%${digits}%`);
-      else add('title LIKE ?', likePattern(search));
+      else if (digits) add('(title LIKE ? OR cnjDigits LIKE ? OR documentNumber LIKE ?)', likePattern(search), `%${digits}%`, likePattern(search));
+      else add('(title LIKE ? OR documentNumber LIKE ? OR recipient LIKE ? OR documentType LIKE ?)',
+        likePattern(search), likePattern(search), likePattern(search), likePattern(search));
     }
     if (query.mine) add('mine > 0');
     if (query.due === 'overdue') add('overdue > 0');
@@ -379,6 +386,10 @@ export class WorkListingService {
         nextDueAt: row.nextDueAt ? new Date(row.nextDueAt).toISOString() : null,
         createdAt: row.createdAt.toISOString(),
         confidentialityLevel: row.confidentialityLevel as WorkItemConfidentialityLevel,
+        document: row.documentType ? {
+          type: row.documentType, number: row.documentNumber, recipient: row.recipient,
+          fulfillmentSector: row.fulfillmentSector, plannedSendDate: row.plannedSendDate,
+        } : null,
       })),
       total: Number(filtered[0]?.total ?? 0),
       visibleTotal: Number(counts[0]?.total ?? 0),

@@ -316,3 +316,9 @@
 .task-calendar__task .stream-icon,
 .task-calendar-list__tasks .stream-icon { width: 20px; height: 20px; vertical-align: middle; }
 .task-calendar__task > span[aria-hidden='true']:first-child { display: inline-flex; align-items: center; vertical-align: middle; }
+
+.expedition-document { display: inline-flex; gap: 4px; align-items: baseline; font-size: 12px; white-space: nowrap; }
+.expedition-recipient { display: grid; gap: 2px; font-size: 12px; }
+.expedition-document-data { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 0; font-size: 13px; }
+.expedition-document-data dt { color: var(--fokus-text-muted, #5b5666); }
+.expedition-document-data dd { margin: 0; }

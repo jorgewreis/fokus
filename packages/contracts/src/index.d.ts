@@ -45,6 +45,7 @@ export interface LawExpedition {
   confidentialityLevel: WorkItemConfidentialityLevel;
   createdAt: string;
   determination: { id: string; title: string; stage: string };
+  document: LawExpeditionDocumentView | null;
   tasks: readonly { id: string; title: string; type: string; stage: string; assigneeSubject: string | null; dueAt: string }[];
 }
 
@@ -569,6 +570,13 @@ export interface LawExpeditionListQuery {
   pageSize?: number;
 }
 
+/** Documento emitido pela expedição (REI-680). */
+export interface LawExpeditionDocumentView {
+  type: string; number: string | null; recipient: string | null; fulfillmentSector: string | null;
+  /** Data prevista de envio, AAAA-MM-DD. */
+  plannedSendDate: string | null;
+}
+
 export interface LawExpeditionListRow {
   id: string;
   cnj: string;
@@ -588,6 +596,7 @@ export interface LawExpeditionListRow {
   nextDueAt: string | null;
   createdAt: string;
   confidentialityLevel: WorkItemConfidentialityLevel;
+  document: LawExpeditionDocumentView | null;
 }
 
 export interface LawExpeditionList {
