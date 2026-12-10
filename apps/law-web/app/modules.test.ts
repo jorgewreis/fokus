@@ -6,7 +6,7 @@ const link = (label: string) => expedicoes.items.find((item) => item.label === l
 
 describe('menu lateral por módulo', () => {
   it('names the four sections as the approved plan does', () => {
-    expect(lawModules.map((module) => module.name)).toEqual(['Gestão de Expedições', 'Gestão de Processos', 'Gestão de Pessoas', 'Gestão do Sistema']);
+    expect(lawModules.filter((module) => !module.legacyOnly).map((module) => module.name)).toEqual(['Gestão de Expedições', 'Gestão de Processos', 'Gestão de Pessoas', 'Gestão do Sistema']);
   });
 
   it('shows only the modules and items the profile may open', () => {
@@ -45,6 +45,32 @@ describe('menu lateral por módulo', () => {
     expect(landingPath(['work.read', 'process.read'])).toBe('/expedicoes');
     expect(landingPath(['process.read'])).toBe('/processos');
     expect(landingPath(['person.read'])).toBe('/pessoas');
+    expect(landingPath([])).toBe('/expedicoes');
+  });
+
+  it('hides Antigo unless the old site is configured', () => {
+    expect(visibleModules(['work.read']).map((module) => module.id)).not.toContain('antigo');
+  });
+
+  it('groups every old page under Antigo, in the order of the old menu', () => {
+    const antigo = visibleModules(['work.read'], { enabled: true }).find((module) => module.id === 'antigo')!;
+    expect([...new Set(antigo.items.map((item) => item.group))]).toEqual(['Cartório', 'Gabinete', 'Sala de Audiências', 'Estudantes', 'Consultas', 'Ferramentas', 'Admin']);
+    expect(antigo.items[0]).toEqual({ href: '/legado/cartasexpedidas', label: 'Cartas Expedidas', group: 'Cartório' });
+    expect(antigo.footer).toBeUndefined();
+  });
+
+  it('shows only the old pages the site allows when it sends the list', () => {
+    const antigo = visibleModules(['work.read'], { enabled: true, allowedKeys: new Set(['salapauta']) }).find((module) => module.id === 'antigo');
+    expect(antigo?.items.map((item) => item.label)).toEqual(['Pauta de Audiências']);
+    expect(visibleModules(['work.read'], { enabled: true, allowedKeys: new Set() }).map((module) => module.id)).not.toContain('antigo');
+  });
+
+  it('offers nothing, not even Antigo, to a profile without permissions', () => {
+    expect(visibleModules([], { enabled: true }).map((module) => module.id)).not.toContain('antigo');
+  });
+
+  it('lights Antigo on an old page and never lands there', () => {
+    expect(moduleForPath('/legado/guias')).toBe('antigo');
     expect(landingPath([])).toBe('/expedicoes');
   });
 });

@@ -16,7 +16,11 @@ import {
 } from '../lib/law-api';
 import { activeProfileLabel, ProfileSwitcher, ProfileSwitchNotice, releaseActiveProfile } from './profile-switcher';
 import { LawSessionContext, type LawSessionContextValue } from './session-context';
-import { isCurrentLink, moduleForPath, moduleHome, visibleModules, type LawModule, type ModuleLink } from './modules';
+import { isCurrentLink, moduleForPath, moduleHome, visibleModules, type LawModule, type LegacyOptions, type ModuleLink } from './modules';
+import { legacyOrigin } from './legacy';
+import { LegacyToastBridge } from './legado/legacy-toast-bridge';
+
+const LEGACY: LegacyOptions = { enabled: legacyOrigin !== null };
 
 const SIGNED_OUT_PATH = '/signed-out';
 // Entrada de suporte (ADR-0003): a página existe antes de haver sessão.
@@ -69,13 +73,29 @@ function ModuleLinks({ links, pathname, onNavigate }: { links: readonly ModuleLi
   );
 }
 
+/** Agrupa as telas do site antigo pelas seções do menu de lá, na ordem em que aparecem. */
+function groupLinks(links: readonly ModuleLink[]): [string, ModuleLink[]][] {
+  const groups = new Map<string, ModuleLink[]>();
+  for (const link of links) {
+    const key = link.group ?? '';
+    groups.set(key, [...(groups.get(key) ?? []), link]);
+  }
+  return [...groups];
+}
+
 /** Painel do módulo: título, itens de operação, separador, configuração e a ação principal. */
 function ModulePanel({ module, pathname, onNavigate }: { module: LawModule; pathname: string; onNavigate?: () => void }) {
   // O nome do módulo é rótulo da navegação, não título da página: fica fora da hierarquia de títulos.
   return (
     <div className="module-panel__body">
       <p className="module-panel__title">{module.name}</p>
-      {module.items.length > 0 && <ModuleLinks links={module.items} pathname={pathname} onNavigate={onNavigate} />}
+      {module.items.length > 0 && !module.legacyOnly && <ModuleLinks links={module.items} pathname={pathname} onNavigate={onNavigate} />}
+      {module.legacyOnly && groupLinks(module.items).map(([group, links], index) => (
+        <div key={group} className="module-panel__group">
+          <p className={`module-panel__caption${index === 0 ? ' module-panel__caption--first' : ''}`}>{group}</p>
+          <ModuleLinks links={links} pathname={pathname} onNavigate={onNavigate} />
+        </div>
+      ))}
       {module.settings.length > 0 && (
         <>
           <p className="module-panel__caption">Configuração</p>
@@ -89,7 +109,7 @@ function ModulePanel({ module, pathname, onNavigate }: { module: LawModule; path
 
 /** Trilho de módulos (círculos) e painel do módulo atual, no visual C1 "roxo Law". */
 function ModuleNavigation({ pathname, permissions }: { pathname: string; permissions: readonly string[] }) {
-  const modules = visibleModules(permissions);
+  const modules = visibleModules(permissions, LEGACY);
   const routeModule = moduleForPath(pathname);
   const active = modules.find((module) => module.id === routeModule) ?? modules.find((module) => !module.footer) ?? modules[0];
   const circle = (module: LawModule) => {
@@ -106,7 +126,7 @@ function ModuleNavigation({ pathname, permissions }: { pathname: string; permiss
   return (
     <>
       <nav className="module-rail" aria-label="Módulos">
-        <Link className="module-rail__brand" href="/" aria-label="Fokus Law, início"><span aria-hidden="true">F</span></Link>
+        <Link className="module-rail__brand" href="/" aria-label="Fokus Law, início"><img src="/fokus-cloud-logo.png" alt="" width={38} height={38} /></Link>
         <ul className="module-rail__list">{modules.filter((module) => !module.footer).map(circle)}</ul>
         <ul className="module-rail__list module-rail__list--footer">{modules.filter((module) => module.footer).map(circle)}</ul>
       </nav>
@@ -123,7 +143,7 @@ function ModuleNavigation({ pathname, permissions }: { pathname: string; permiss
 function MobileNavigation({ pathname, permissions, onNavigate }: { pathname: string; permissions: readonly string[]; onNavigate: () => void }) {
   return (
     <div className="module-mobile">
-      {visibleModules(permissions).map((module) => (
+      {visibleModules(permissions, LEGACY).map((module) => (
         <section key={module.id} className="module-mobile__section">
           <ModulePanel module={module} pathname={pathname} onNavigate={onNavigate} />
         </section>
@@ -210,16 +230,10 @@ function SessionShell({ pathname, children }: { pathname: string; children: Reac
       unit={ready ? ready.session.unitName ?? 'Unidade sem nome cadastrado' : null}
       user={ready && (
         <div className="app-topbar__user" role="group" aria-label="Sua sessão">
-          {(() => {
-            const identity = (
-              <>
-                <span className="app-topbar__avatar" aria-hidden="true">{ready.session.displayName ? initials(ready.session.displayName) : '?'}</span>
-                <span className="app-topbar__identity"><strong>{userName}</strong><small>{identifier ? `${role} · ${identifier}` : role}</small></span>
-              </>
-            );
-            return manyProfiles ? <ProfileSwitcher authorization={ready.authorization!}>{identity}</ProfileSwitcher> : identity;
-          })()}
-          <Button appearance="subtle" onClick={logout} isDisabled={leaving}>Sair</Button>
+          <ProfileSwitcher authorization={ready.authorization} onLogout={logout} leaving={leaving}>
+            <span className="app-topbar__avatar" aria-hidden="true">{ready.session.displayName ? initials(ready.session.displayName) : '?'}</span>
+            <span className="app-topbar__identity"><strong>{userName}</strong><small>{identifier ? `${role} · ${identifier}` : role}</small></span>
+          </ProfileSwitcher>
         </div>
       )}
     >
@@ -292,6 +306,7 @@ function Frame({ pathname, unit, user, permissions = [], children }: FrameProps)
           </footer>
         </div>
         <HintLayer />
+        <LegacyToastBridge />
       </div>
       <dialog id="mobile-navigation" className="app-mobile-menu" ref={mobileMenu} onClose={() => setMenuOpen(false)} aria-labelledby="mobile-navigation-title">
         <div className="app-mobile-menu__heading"><strong id="mobile-navigation-title">Navegação</strong><button type="button" autoFocus onClick={() => mobileMenu.current?.close()}>Fechar</button></div>

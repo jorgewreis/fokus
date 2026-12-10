@@ -54,6 +54,7 @@ jobs:
         env:
           # O E2E intercepta este endereço com respostas sintéticas; ele é fixado no build.
           NEXT_PUBLIC_LAW_API_BASE_URL: http://127.0.0.1:3401
+          NEXT_PUBLIC_LAW_LEGACY_SITE_ORIGIN: http://127.0.0.1:3499
           # Somente para exercitar iframe do shell DEV no E2E; o padrão seguro da aplicação permanece.
           # O artefato CI usa API sintética e é somente para testes; não promover nem usar em deploy.
           LAW_WEB_FRAME_ANCESTORS: https://dev.ios1vcrime.com.br
