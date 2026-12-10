@@ -10,9 +10,26 @@
     <link rel="stylesheet" href="/marketing/products/fokus-law.css?v=20261013-law-horizontal-overflow-v1" />
     <link rel="stylesheet" href="/auth/checkout.css?v=20261014-shared-register-consent-links-v2" />
     <link rel="stylesheet" href="/auth/recuperar-senha.css?v=20261014-shared-auth-card-v1" />
-    <link rel="stylesheet" href="/auth/entrar.css?v=20261210-escolha-unidade-v1" />
+    <link rel="stylesheet" href="/auth/entrar.css?v=20261210-abertura-praca-v1" />
+    <script>
+      // Abertura animada uma vez por sessão, nunca com movimento reduzido nem quando o acesso vem de outro site
+      // (quem chega pelo botão de um sistema já viu a abertura lá).
+      (function () {
+        try {
+          var reduzido = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+          var deFora = document.referrer && new URL(document.referrer).origin !== window.location.origin;
+          if (reduzido || deFora || window.sessionStorage.getItem('entradaAbertura') === '1') return;
+          window.sessionStorage.setItem('entradaAbertura', '1');
+          document.documentElement.classList.add('entrada--abertura');
+        } catch (e) { /* sem sessionStorage: abre direto no estado final */ }
+      })();
+    </script>
   </head>
   <body class="shared-register-page law-checkout-page law-recovery-page law-login-page">
+    <div class="law-login-abertura" aria-hidden="true">
+      <p class="law-login-abertura-nome">Fokus Cloud</p>
+      <p class="law-login-abertura-lema">Sistemas de Gestão Corporativa</p>
+    </div>
     <main class="checkout-wrap">
       <section class="auth-card law-login-card law-checkout-card law-recovery-card law-login-glass" aria-labelledby="login-title">
         <a class="law-checkout-brand law-login-brand" href="/"><span class="law-login-logo" aria-hidden="true">F</span>FOKUS CLOUD</a>

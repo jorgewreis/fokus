@@ -472,7 +472,7 @@ class OidcController extends Controller
             .'<link rel="stylesheet" href="/marketing/products/fokus-law.css?v=20261013-law-horizontal-overflow-v1">'
             .'<link rel="stylesheet" href="/auth/checkout.css?v=20261014-shared-register-consent-links-v2">'
             .'<link rel="stylesheet" href="/auth/recuperar-senha.css?v=20261014-shared-auth-card-v1">'
-            .'<link rel="stylesheet" href="/auth/entrar.css?v=20261210-escolha-unidade-v1"></head>'
+            .'<link rel="stylesheet" href="/auth/entrar.css?v=20261210-abertura-praca-v1"></head>'
             .'<body class="shared-register-page law-checkout-page law-recovery-page law-login-page"><main class="checkout-wrap">'
             .'<section class="auth-card law-login-card law-checkout-card law-recovery-card law-login-glass" aria-labelledby="auth-step-title">'
             .'<a class="law-checkout-brand law-login-brand" href="/"><span class="law-login-logo" aria-hidden="true">F</span>FOKUS CLOUD</a>'
