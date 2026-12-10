@@ -136,15 +136,17 @@ email() { # liga o SMTP real (Hostinger) no .env do Cloud DEV; a senha é lida s
   cp -p "$env_file" "$env_file.bak-$stamp"
   # O .env pertence à conta do site; os valores passam por variáveis de ambiente (nunca pelo ps).
   M_USER="$user" M_PW="$pw" M_ENV="$env_file" su "$SITE_USER" -s /bin/bash -c 'umask 077
-    set_kv() { awk -v k="$2" -v v="$3" "BEGIN{FS=OFS=\"=\"} \$1==k{print k\"=\"v; f=1; next} {print} END{if(!f) print k\"=\"v}" "$1" > "$1.tmp" && mv "$1.tmp" "$1"; }
+    q="$(printf "\047")"   # aspas simples: o dotenv trata o conteúdo entre elas como literal
+    # Chave e valor lidos de ENVIRON no awk: -v interpretaria barras invertidas (\n viraria quebra de linha).
+    set_kv() { SK="$2" SV="$3" awk "BEGIN{FS=OFS=\"=\"} \$1==ENVIRON[\"SK\"]{print ENVIRON[\"SK\"] \"=\" ENVIRON[\"SV\"]; f=1; next} {print} END{if(!f) print ENVIRON[\"SK\"] \"=\" ENVIRON[\"SV\"]}" "$1" > "$1.tmp" && mv "$1.tmp" "$1"; }
     set_kv "$M_ENV" MAIL_MAILER smtp
     set_kv "$M_ENV" MAIL_HOST smtp.hostinger.com
     set_kv "$M_ENV" MAIL_PORT 465
     set_kv "$M_ENV" MAIL_SCHEME smtps
     set_kv "$M_ENV" MAIL_USERNAME "$M_USER"
     set_kv "$M_ENV" MAIL_FROM_ADDRESS "$M_USER"
-    set_kv "$M_ENV" MAIL_FROM_NAME "\"Fokus Cloud DEV\""
-    set_kv "$M_ENV" MAIL_PASSWORD "\x27$M_PW\x27"
+    set_kv "$M_ENV" MAIL_FROM_NAME "${q}Fokus Cloud DEV${q}"
+    set_kv "$M_ENV" MAIL_PASSWORD "${q}${M_PW}${q}"
     chmod 600 "$M_ENV"'
   unset pw
   artisan "config:cache -q"

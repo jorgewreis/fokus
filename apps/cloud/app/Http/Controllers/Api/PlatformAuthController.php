@@ -138,7 +138,10 @@ class PlatformAuthController extends Controller
     {
         $enrolling = ! $admin->totp_enabled_at;
         if (! $admin->totp_secret) {
-            $admin->forceFill(['totp_secret' => Crypt::encryptString(Totp::generateSecret())])->save();
+            // Atualização condicional: logins simultâneos não sobrescrevem a chave já entregue a outro.
+            DB::table('platform_admins')->where('id', $admin->id)->whereNull('totp_secret')
+                ->update(['totp_secret' => Crypt::encryptString(Totp::generateSecret()), 'updated_at' => now()]);
+            $admin->refresh();
         }
         $request->session()->put('platform_pending_admin_id', $admin->id);
         $request->session()->forget('platform_mfa_attempts');
