@@ -12,8 +12,7 @@
     <link rel="stylesheet" href="/auth/recuperar-senha.css?v=20261014-shared-auth-card-v1" />
     <link rel="stylesheet" href="/auth/entrar.css?v=20261210-nome-v2" />
     <script>
-      // Abertura animada uma vez por sessão, nunca com movimento reduzido nem quando o acesso vem de outro site
-      // (quem chega pelo botão de um sistema já viu a abertura lá).
+      // Abertura animada em toda entrada na tela (pedido de 10/12/2026), exceto com movimento reduzido.
       (function () {
         try {
           var pedido = new URLSearchParams(window.location.search).get('sistema');
@@ -21,11 +20,9 @@
           var ultimo = (document.cookie.match(/(?:^|;\s*)fokus_sistema=(law|lead)(?:;|$)/) || [])[1] || null;
           if ((pedido || ultimo) === 'lead') document.documentElement.classList.add('sistema-lead');
           var reduzido = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-          var deFora = document.referrer && new URL(document.referrer).origin !== window.location.origin;
-          if (reduzido || deFora || window.sessionStorage.getItem('entradaAbertura') === '1') return;
-          window.sessionStorage.setItem('entradaAbertura', '1');
+          if (reduzido) return;
           document.documentElement.classList.add('entrada--abertura');
-        } catch (e) { /* sem sessionStorage: abre direto no estado final */ }
+        } catch (e) { /* sem armazenamento: abre direto no estado final */ }
       })();
     </script>
   </head>
