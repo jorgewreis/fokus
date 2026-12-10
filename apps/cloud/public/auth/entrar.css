@@ -1,0 +1,52 @@
+/* Tela de login no padrão C1 "roxo Law": card de vidro escuro com destaques oliva. */
+.law-login-page .checkout-wrap{justify-items:end;padding-inline:clamp(1rem,8vw,7.5rem)}
+.law-login-page .auth-card.law-login-glass{
+  --login-plum:#2b1544;--login-plum-2:#3b1f5c;--login-olive:#b7be7e;--login-olive-soft:#e7ebc9;
+  width:min(100%,430px);padding:2.25rem;border-radius:28px;color:#fff;
+  background:linear-gradient(160deg,rgba(59,31,92,.55),rgba(43,21,68,.48));border:1px solid rgba(255,255,255,.18);
+  box-shadow:0 30px 80px rgba(10,4,20,.5);
+  -webkit-backdrop-filter:blur(14px) saturate(140%);backdrop-filter:blur(14px) saturate(140%);
+  animation:law-login-enter .7s cubic-bezier(.16,1,.3,1) both
+}
+/* O card nasce fora da tela, à direita, e sai pelo mesmo lado ao concluir o acesso. */
+.law-login-page{overflow-x:hidden}
+.law-login-page .auth-card.law-login-glass.is-leaving{animation:law-login-leave .45s cubic-bezier(.7,0,.84,0) both}
+.law-login-page .auth-card.law-login-glass.is-returning{animation:law-login-enter .6s cubic-bezier(.16,1,.3,1) both}
+@keyframes law-login-enter{from{transform:translateX(calc(100% + 8vw + 2rem));opacity:.4}to{transform:none;opacity:1}}
+@keyframes law-login-leave{from{transform:none;opacity:1}to{transform:translateX(calc(100% + 8vw + 2rem));opacity:.4}}
+@media(prefers-reduced-motion:reduce){.law-login-page .auth-card.law-login-glass,.law-login-page .auth-card.law-login-glass.is-leaving,.law-login-page .auth-card.law-login-glass.is-returning{animation:none}}
+.law-login-glass .law-login-brand{display:flex;align-items:center;gap:.35rem;margin-bottom:1.9rem;color:#fff}
+.law-login-glass .law-login-logo{margin-right:.4rem;display:grid;place-items:center;width:42px;height:42px;border-radius:50%;border:1px solid rgba(255,255,255,.35);font-weight:800;letter-spacing:0}
+.law-login-glass .law-checkout-brand span{color:var(--login-olive)}
+.law-login-glass .law-checkout-brand .law-login-logo{color:#fff}
+.law-login-glass.law-checkout-card .section-kicker{color:var(--login-olive)}
+.law-login-glass.law-checkout-card .fs-card-title{color:#fff}
+.law-login-glass.law-checkout-card .card-description{color:rgba(255,255,255,.68);font-size:.88rem}
+.law-login-glass.law-checkout-card .form-field{color:rgba(255,255,255,.8);font-weight:600}
+.law-login-glass.law-checkout-card .form-field .fs-form-label{color:inherit}
+.law-login-glass.law-checkout-card .form-field input.fs-form-control{
+  min-height:2.9rem;padding:.7rem 1rem;border-radius:14px;color:#fff;
+  background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.16);box-shadow:none;
+  transition:border-color .15s,box-shadow .15s
+}
+.law-login-glass.law-checkout-card .form-field input.fs-form-control::placeholder{color:rgba(255,255,255,.4)}
+.law-login-glass.law-checkout-card .form-field input.fs-form-control:focus{outline:none;border-color:var(--login-olive);box-shadow:0 0 0 4px rgba(183,190,126,.18)}
+.law-login-glass.law-checkout-card .form-field input.fs-form-control[aria-invalid="true"]{border-color:#f0a3a3;box-shadow:0 0 0 4px rgba(240,163,163,.16)}
+.law-login-glass #login-form .law-submit{
+  justify-self:stretch;width:100%;min-height:3rem;margin-top:.4rem;border:0;border-radius:999px;
+  display:flex;align-items:center;justify-content:center;gap:.6rem;text-align:center;
+  background:var(--login-olive);color:var(--login-plum);font-weight:700
+}
+.law-login-glass #login-form .law-submit:hover{background:#c5cb92}
+.law-login-glass #login-form .law-submit:focus-visible{outline:2px solid var(--login-olive-soft);outline-offset:3px}
+.law-login-glass .law-recovery-message{color:rgba(255,255,255,.75)}
+.law-login-glass .law-recovery-message[data-state="error"]{color:#f5b3b3}
+.law-login-glass .law-recovery-message[data-state="success"]{color:var(--login-olive-soft)}
+.law-login-glass .law-login-foot{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.6rem;padding-top:1.1rem;border-top:1px solid rgba(255,255,255,.1)}
+.law-login-glass .law-recovery-back{margin:0;color:var(--login-olive-soft)!important;text-decoration:none}
+.law-login-glass .law-recovery-back:hover,.law-login-glass .law-recovery-back:focus-visible{color:#fff!important;text-decoration:underline}
+.law-login-glass .law-login-security{color:rgba(255,255,255,.5);font-size:.76rem}
+@media(max-width:620px){
+  .law-login-page .checkout-wrap{justify-items:center;padding:1rem}
+  .law-login-page .auth-card.law-login-glass{padding:1.5rem;border-radius:22px}
+}
