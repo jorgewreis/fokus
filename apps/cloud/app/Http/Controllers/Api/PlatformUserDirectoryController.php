@@ -9,7 +9,10 @@ use App\Services\PlatformAudit;
 use App\Services\PlatformLawSupportLink;
 use App\Services\PrefixedUlid;
 use App\Support\BrazilianDocuments;
+use App\Mail\FokusLawSystemMail;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -244,6 +247,11 @@ class PlatformUserDirectoryController extends Controller
             'email' => $record->email,
             'type' => 'empresa',
             'status' => $record->status,
+            'mfa' => [
+                'enabled' => $record->oidc_totp_enabled_at !== null,
+                'enabled_at' => $record->oidc_totp_enabled_at ? Carbon::parse((string) $record->oidc_totp_enabled_at, 'UTC')->toIso8601String() : null,
+                'pending_recovery' => DB::table('oidc_mfa_recovery_requests')->where('user_id', $record->id)->where('status', 'pending')->where('deadline_at', '>', now())->exists(),
+            ],
             'memberships' => $membershipRows->map(function (object $membership) use ($subscriptions): array {
                 $plans = ($subscriptions->get($membership->company_id) ?? collect())->map(function (object $subscription): array {
                     $snapshot = json_decode((string) $subscription->commercial_snapshot, true) ?: [];
@@ -271,5 +279,68 @@ class PlatformUserDirectoryController extends Controller
         $audit->record($admin->id, 'backoffice.user_detail_viewed', 'user', $record->id, metadata: ['account_type' => $type, 'company_ids' => $companyIds], request: $request);
 
         return response()->json($result);
+    }
+
+    /**
+     * Redefinição direta do segundo fator (TOTP) de uma conta de cliente, por administrador da plataforma.
+     * Revoga o fator, os códigos de recuperação, as autorizações OIDC pendentes e as sessões ativas, cancela
+     * pedidos de recuperação em aberto e avisa o titular por e-mail. O usuário cadastra novo fator no próximo acesso.
+     */
+    public function resetMfa(Request $request, string $id, PlatformAudit $audit)
+    {
+        $data = $request->validate([
+            'reason' => ['nullable', 'string', 'max:1000'],
+        ]);
+        $admin = $request->user();
+        $reason = trim((string) ($data['reason'] ?? '')) ?: 'Redefinição solicitada pelo administrador da plataforma.';
+        // Número de chamado gerado pelo servidor para rastrear a redefinição na auditoria.
+        $ticket = 'RMF-'.now('America/Bahia')->format('Ymd').'-'.strtoupper(Str::random(5));
+
+        $target = DB::transaction(function () use ($id): ?object {
+            $user = DB::table('users')->where('id', $id)->lockForUpdate()->first();
+            if (! $user) {
+                return null;
+            }
+            DB::table('users')->where('id', $id)->update([
+                'oidc_totp_secret' => null,
+                'oidc_totp_enabled_at' => null,
+                'oidc_totp_last_counter' => null,
+                'updated_at' => now(),
+            ]);
+            DB::table('oidc_recovery_codes')->where('user_id', $id)->whereNull('used_at')->update(['used_at' => now(), 'updated_at' => now()]);
+            DB::table('oidc_authorization_codes')->where('user_id', $id)->whereNull('consumed_at')->update(['consumed_at' => now(), 'updated_at' => now()]);
+            DB::table('oidc_mfa_recovery_requests')->where('user_id', $id)->where('status', 'pending')->update(['status' => 'cancelled', 'updated_at' => now()]);
+            DB::table('sessions')->where('user_id', $id)->delete();
+
+            return $user;
+        });
+        abort_unless($target, 404, 'Usuário não encontrado.');
+
+        $audit->record(
+            $admin->id,
+            'backoffice.user_mfa_reset',
+            'user',
+            $target->id,
+            reason: $reason,
+            ticket: $ticket,
+            metadata: ['factor' => 'totp', 'had_factor' => $target->oidc_totp_enabled_at !== null, 'sessions_revoked' => true],
+            request: $request,
+        );
+
+        try {
+            Mail::to($target->email)->send(new FokusLawSystemMail(
+                subjectLine: 'Fokus Cloud: segundo fator redefinido',
+                title: 'Segundo fator redefinido',
+                intro: 'O suporte Fokus Cloud redefiniu o segundo fator de autenticação da sua conta. Você será convidado a cadastrar um novo aplicativo autenticador no próximo acesso, e as sessões abertas foram encerradas.',
+                preheader: 'O segundo fator da sua conta foi redefinido pelo suporte.',
+                securityTitle: 'Não reconhece este pedido?',
+                securityText: ' Fale com o suporte Fokus Cloud imediatamente e altere sua senha.',
+                details: [['label' => 'PRODUTO', 'value' => 'Fokus Law · Fokus Cloud'], ['label' => 'SOLICITAÇÃO', 'value' => 'Redefinição do segundo fator'], ['label' => 'CHAMADO', 'value' => $ticket]],
+            ));
+        } catch (\Throwable $exception) {
+            report($exception);
+        }
+
+        return response()->json(['message' => 'Segundo fator redefinido. O usuário cadastrará um novo no próximo acesso.', 'ticket' => $ticket]);
     }
 }

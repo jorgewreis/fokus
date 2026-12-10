@@ -284,6 +284,7 @@ Route::middleware(EnsurePlatformAdmin::class)->prefix('backoffice')->group(funct
     Route::get('/directory/users', [PlatformUserDirectoryController::class, 'index'])->middleware(EnsurePlatformPermission::class.':platform.users.view');
     Route::get('/directory/companies', [PlatformUserDirectoryController::class, 'companiesForCreation'])->middleware(EnsurePlatformPermission::class.':platform.security.manage');
     Route::post('/directory/users', [PlatformUserDirectoryController::class, 'createExternal'])->middleware(EnsurePlatformPermission::class.':platform.security.manage');
+    Route::post('/directory/users/empresa/{id}/reset-mfa', [PlatformUserDirectoryController::class, 'resetMfa'])->middleware([EnsurePlatformPermission::class.':platform.security.manage', 'throttle:10,1']);
     Route::get('/directory/users/{type}/{id}', [PlatformUserDirectoryController::class, 'show'])->middleware(EnsurePlatformPermission::class.':platform.users.view');
     Route::get('/directory/platform-admins/{id}/law-support/candidates', [PlatformUserDirectoryController::class, 'supportCandidates'])->middleware(EnsurePlatformPermission::class.':platform.security.manage');
     Route::put('/directory/platform-admins/{id}/law-support', [PlatformUserDirectoryController::class, 'linkSupportAccount'])->middleware(EnsurePlatformPermission::class.':platform.security.manage');

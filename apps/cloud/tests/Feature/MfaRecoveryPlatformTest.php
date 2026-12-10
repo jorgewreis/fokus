@@ -80,4 +80,41 @@ class MfaRecoveryPlatformTest extends TestCase
         $this->assertNull($requester->oidc_totp_secret);
         $this->assertDatabaseHas('platform_audit_events', ['action' => 'customer.mfa_recovery_approved', 'platform_admin_id' => $admin->id]);
     }
+    public function test_platform_admin_resets_totp_directly_and_revokes_sessions(): void
+    {
+        [$requester, $requestId] = $this->requesterWithPendingRecovery();
+        $admin = $this->platformAdmin();
+        DB::table('oidc_recovery_codes')->insert(['user_id' => $requester->id, 'code_hash' => str_repeat('a', 64), 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('sessions')->insert(['id' => Str::random(40), 'user_id' => $requester->id, 'payload' => '', 'last_activity' => time()]);
+
+        $this->actingAs($admin, 'platform')
+            ->postJson("/api/backoffice/directory/users/empresa/{$requester->id}/reset-mfa", ['reason' => 'Aparelho perdido'])
+            ->assertOk()
+            ->assertJsonPath('ticket', fn (string $ticket) => preg_match('/^RMF-\d{8}-[A-Z0-9]{5}$/', $ticket) === 1);
+
+        $requester->refresh();
+        $this->assertNull($requester->oidc_totp_secret);
+        $this->assertNull($requester->oidc_totp_enabled_at);
+        $this->assertSame(0, DB::table('sessions')->where('user_id', $requester->id)->count());
+        $this->assertSame(0, DB::table('oidc_recovery_codes')->where('user_id', $requester->id)->whereNull('used_at')->count());
+        $this->assertDatabaseHas('oidc_mfa_recovery_requests', ['id' => $requestId, 'status' => 'cancelled']);
+        $this->assertDatabaseHas('platform_audit_events', ['action' => 'backoffice.user_mfa_reset', 'platform_admin_id' => $admin->id, 'entity_id' => $requester->id]);
+        $this->assertNotNull(DB::table('platform_audit_events')->where('action', 'backoffice.user_mfa_reset')->value('support_ticket'));
+    }
+
+    public function test_reset_totp_requires_permission_and_existing_user(): void
+    {
+        [$requester] = $this->requesterWithPendingRecovery();
+        $admin = $this->platformAdmin();
+
+        $this->actingAs($admin, 'platform')
+            ->postJson('/api/backoffice/directory/users/empresa/usr_inexistente/reset-mfa', ['reason' => 'Aparelho perdido'])
+            ->assertNotFound();
+
+        $limited = $this->platformAdmin();
+        $limited->forceFill(['platform_role_id' => PlatformRole::where('code', '!=', 'superadministrador')->value('id')])->save();
+        $this->actingAs($limited->fresh(), 'platform')
+            ->postJson("/api/backoffice/directory/users/empresa/{$requester->id}/reset-mfa", ['reason' => 'Aparelho perdido'])
+            ->assertForbidden();
+    }
 }
