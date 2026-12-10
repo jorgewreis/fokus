@@ -126,7 +126,7 @@ function ModuleNavigation({ pathname, permissions }: { pathname: string; permiss
   return (
     <>
       <nav className="module-rail" aria-label="Módulos">
-        <Link className="module-rail__brand" href="/" aria-label="Fokus Law, início"><span aria-hidden="true">F</span></Link>
+        <Link className="module-rail__brand" href="/" aria-label="Fokus Law, início"><img src="/fokus-cloud-logo.png" alt="" width={38} height={38} /></Link>
         <ul className="module-rail__list">{modules.filter((module) => !module.footer).map(circle)}</ul>
         <ul className="module-rail__list module-rail__list--footer">{modules.filter((module) => module.footer).map(circle)}</ul>
       </nav>
@@ -230,16 +230,10 @@ function SessionShell({ pathname, children }: { pathname: string; children: Reac
       unit={ready ? ready.session.unitName ?? 'Unidade sem nome cadastrado' : null}
       user={ready && (
         <div className="app-topbar__user" role="group" aria-label="Sua sessão">
-          {(() => {
-            const identity = (
-              <>
-                <span className="app-topbar__avatar" aria-hidden="true">{ready.session.displayName ? initials(ready.session.displayName) : '?'}</span>
-                <span className="app-topbar__identity"><strong>{userName}</strong><small>{identifier ? `${role} · ${identifier}` : role}</small></span>
-              </>
-            );
-            return manyProfiles ? <ProfileSwitcher authorization={ready.authorization!}>{identity}</ProfileSwitcher> : identity;
-          })()}
-          <Button appearance="subtle" onClick={logout} isDisabled={leaving}>Sair</Button>
+          <ProfileSwitcher authorization={ready.authorization} onLogout={logout} leaving={leaving}>
+            <span className="app-topbar__avatar" aria-hidden="true">{ready.session.displayName ? initials(ready.session.displayName) : '?'}</span>
+            <span className="app-topbar__identity"><strong>{userName}</strong><small>{identifier ? `${role} · ${identifier}` : role}</small></span>
+          </ProfileSwitcher>
         </div>
       )}
     >

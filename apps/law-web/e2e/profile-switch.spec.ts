@@ -66,7 +66,6 @@ test('releases the chosen profile on sign out unless the person asked to be reme
   await expect(page.getByRole('button', { name: /Perfil em uso: Servidor/ })).toBeVisible();
   await page.getByRole('button', { name: /Perfil em uso: Servidor/ }).click();
   await page.getByLabel('Lembrar no próximo acesso').uncheck();
-  await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Sair', exact: true }).click();
   await expect.poll(() => calls.filter((call) => call.key === 'PUT /authorization/active-profile').map((call) => call.body))
     .toEqual([{ profileCode: 'server' }, { profileCode: null }]);

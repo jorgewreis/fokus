@@ -42,13 +42,14 @@ export function activeProfileLabel(authorization: LawAuthorizationView): string 
 const LEAVE_MS = 160;
 
 /**
- * Identidade no topo (avatar, nome e perfil em uso). Para quem tem mais de um perfil, ela abre logo abaixo do nome
- * uma lista compacta, como um select, que aparece e some com opacidade e desfoque (pedido do Jorge, 10/12/2026).
- * Quem tem um só perfil vê a identidade sem ação.
+ * Identidade no topo (avatar, nome e perfil em uso) como mini menu: abre logo abaixo do nome uma lista compacta,
+ * que aparece e some com opacidade e desfoque (pedido do Jorge, 10/12/2026). Quem tem mais de um perfil troca
+ * de perfil nela; o "Sair" fica no fim, para todos.
  */
-export function ProfileSwitcher({ authorization, children }: { authorization: LawAuthorizationView; children: ReactNode }) {
-  const profiles = authorization.availableProfiles ?? [];
-  const active = authorization.activeProfileCode ?? null;
+export function ProfileSwitcher({ authorization, children, onLogout, leaving = false }: { authorization: LawAuthorizationView | null; children: ReactNode; onLogout: () => void; leaving?: boolean }) {
+  const profiles = authorization?.availableProfiles ?? [];
+  const many = profiles.length > 1;
+  const active = authorization?.activeProfileCode ?? null;
   const root = useRef<HTMLSpanElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const [phase, setPhase] = useState<'closed' | 'open' | 'leaving'>('closed');
@@ -80,8 +81,7 @@ export function ProfileSwitcher({ authorization, children }: { authorization: La
     return () => { document.removeEventListener('pointerdown', outside); document.removeEventListener('keydown', escape); };
   }, [open, close]);
 
-  if (profiles.length < 2) return <>{children}</>;
-  const activeLabel = activeProfileLabel(authorization);
+  const activeLabel = authorization && many ? activeProfileLabel(authorization) : null;
 
   async function choose(profileCode: string | null, label: string) {
     if (busy) return;
@@ -109,14 +109,14 @@ export function ProfileSwitcher({ authorization, children }: { authorization: La
   return (
     <span ref={root} className="profile-switcher">
       <button ref={trigger} type="button" className="profile-switcher__identity" aria-haspopup="true" aria-expanded={open}
-        aria-controls="profile-switcher-menu" aria-label={`Perfil em uso: ${activeLabel}. Trocar de perfil`}
+        aria-controls="profile-switcher-menu" aria-label={activeLabel ? `Perfil em uso: ${activeLabel}. Trocar de perfil ou sair` : 'Menu da sua conta'}
         onClick={() => (open ? close() : setPhase('open'))}>
         {children}
         <span className="profile-switcher__chevron" aria-hidden="true" />
       </button>
       {phase !== 'closed' && (
         <div id="profile-switcher-menu" className={`profile-switcher__menu${phase === 'leaving' ? ' is-leaving' : ''}`}>
-          <div role="radiogroup" aria-label="Perfil em uso" className="profile-switcher__options">
+          {many && <div role="radiogroup" aria-label="Perfil em uso" className="profile-switcher__options">
             {options.map((option) => {
               const checked = option.code === active;
               return (
@@ -133,11 +133,14 @@ export function ProfileSwitcher({ authorization, children }: { authorization: La
                 </button>
               );
             })}
-          </div>
-          <label className="profile-switcher__remember">
-            <input type="checkbox" checked={remember} onChange={(event) => changeRemember(event.target.checked)} />
-            Lembrar no próximo acesso
-          </label>
+          </div>}
+          {many && (
+            <label className="profile-switcher__remember">
+              <input type="checkbox" checked={remember} onChange={(event) => changeRemember(event.target.checked)} />
+              Lembrar no próximo acesso
+            </label>
+          )}
+          <button type="button" className="profile-switcher__logout" disabled={leaving || busy || phase === 'leaving'} onClick={onLogout}>Sair</button>
           {failed && <p className="profile-switcher__error" role="alert">Não foi possível trocar. Tente de novo.</p>}
         </div>
       )}

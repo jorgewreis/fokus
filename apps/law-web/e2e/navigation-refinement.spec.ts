@@ -59,7 +59,7 @@ test('the module rail opens each module panel by keyboard and marks the current 
   await expect(page).toHaveURL(/\/expedicoes\/tarefas$/);
   await expect(page.getByRole('heading', { name: 'Gestão de Expedições' })).toBeVisible();
   const rail = page.getByRole('navigation', { name: 'Módulos' });
-  await expect(rail.getByRole('link')).toHaveText(['F', 'E', 'P', 'A', 'S']);
+  await expect(rail.getByRole('link')).toHaveText(['', 'E', 'P', 'A', 'S']);
   const nav = page.getByRole('navigation', { name: 'Navegação principal' });
   await expect(nav).toContainText('Gestão de Expedições');
   await expect(nav.getByRole('link', { name: 'Tarefas e expedições' })).toHaveAttribute('aria-current', 'page');

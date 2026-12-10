@@ -49,6 +49,7 @@ test('stops redirecting when the session is refused right after a login', async 
 test('signs out with the CSRF token and does not start a new login', async ({ page }) => {
   const calls = await mockApi(page, signedIn);
   await page.goto('/');
+  await page.getByRole('button', { name: 'Menu da sua conta' }).click();
   await page.getByRole('button', { name: 'Sair' }).click();
 
   await expect(page).toHaveURL(/\/signed-out$/);
