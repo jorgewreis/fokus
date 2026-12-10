@@ -63,7 +63,7 @@ test('asks only for the process and the model, shows the forecast and creates an
   await expect(panel.getByLabel('Modelo de tarefa')).toHaveValue('');
   // O servidor gera o nome e aplica prazo, pontuação, prioridade e alocação; a tarefa nasce pendente.
   expect(calls.find((call) => call.key === 'POST /workspaces/space/standalone-tasks')?.body).toEqual({
-    processCnj: cnj, taskTypeId: 'type-task', taskModelId: 'model-1',
+    processCnj: cnj, taskModelId: 'model-1',
   });
 });
 

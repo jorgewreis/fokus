@@ -20,7 +20,7 @@ import { useNow } from './use-now';
 
 export type NewTaskCatalog = {
   workflow: null | { stages: { code: string; name: string; terminal: boolean }[] };
-  taskTypes: { id: string; name: string; customFields?: readonly LawTaskCustomField[] }[];
+  taskTypes: { id: string; code?: string; name: string; customFields?: readonly LawTaskCustomField[] }[];
 };
 
 /** Valor digitado de um campo personalizado: texto, lista de opções ou 'sim'/'nao' para campos de sim ou não. */
@@ -28,7 +28,6 @@ export type CustomValue = string | string[] | undefined;
 
 type Fields = {
   cnj: string;
-  taskTypeId: string;
   /** Modelo de tarefa escolhido. Nome, prazo, pontuação, prioridade e alocação vêm dele; o código do nome é gerado no servidor. */
   taskModelId: string;
   customValues: Record<string, CustomValue>;
@@ -48,7 +47,6 @@ const failures: Record<string, readonly [string, string]> = {
 
 const initialFields = (catalog: NewTaskCatalog): Fields => ({
   cnj: '',
-  taskTypeId: catalog.taskTypes[0]?.id ?? '',
   taskModelId: '',
   customValues: {},
 });
@@ -83,7 +81,6 @@ function validate(fields: Fields, customFields: readonly LawTaskCustomField[]): 
   const errors: Errors = {};
   if (!fields.cnj.trim()) errors.cnj = 'Informe o número do processo.';
   if (!fields.taskModelId) errors.taskModelId = 'Escolha o modelo da tarefa.';
-  if (!fields.taskTypeId) errors.taskTypeId = 'Escolha o tipo.';
   for (const field of customFields) {
     const message = customError(field, fields.customValues[field.id]);
     if (message) errors[customKey(field)] = message;
@@ -128,7 +125,8 @@ export function NewTaskPanel({ spaceId, catalog, canReadProcess, onCreated, onCl
   }, [spaceId]);
   const selectedModel = taskModels.find((model) => model.id === fields.taskModelId);
   const selectedModelVersion = selectedModel?.versions.find((version) => version.number === selectedModel.currentVersion);
-  const selectedType = catalog.taskTypes.find((type) => type.id === fields.taskTypeId);
+  // O tipo de item não é escolhido: a tarefa de modelo nasce no tipo padrão "task" (o modelo de tarefa não depende de tipo de item).
+  const selectedType = catalog.taskTypes.find((type) => type.code === 'task');
   // Só os campos pedidos na criação, e só os que a condição e/ou deixa aparecer diante do que já foi preenchido.
   const creationFields = (selectedType?.customFields ?? []).filter((field) => (field.moment ?? 'create') === 'create');
   const answered = Object.fromEntries(creationFields.map((field) => [field.id, customPayload(field, fields.customValues[field.id])]));
@@ -196,7 +194,6 @@ export function NewTaskPanel({ spaceId, catalog, canReadProcess, onCreated, onCl
     });
     const body: LawStandaloneTaskRegistration = {
       processCnj: fields.cnj.trim(),
-      taskTypeId: fields.taskTypeId,
       // O servidor gera o nome (código sequencial e modelo), aplica prazo máximo, pontuação, piso de prioridade e alocação; a tarefa nasce pendente.
       taskModelId: fields.taskModelId,
       ...(customFieldValues.length ? { customFieldValues } : {}),
@@ -207,7 +204,7 @@ export function NewTaskPanel({ spaceId, catalog, canReadProcess, onCreated, onCl
       onCreated();
       if (!another) { onClose(); return; }
       // The process stays, so a series of tasks of the same case is quick to register.
-      setFields({ ...initialFields(catalog), cnj: fields.cnj, taskTypeId: fields.taskTypeId });
+      setFields({ ...initialFields(catalog), cnj: fields.cnj });
       setDirty(Boolean(fields.cnj.trim()));
       setReviewing(false);
       setCreated(selectedModel?.name ?? '');
