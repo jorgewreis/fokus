@@ -83,6 +83,7 @@ class OidcController extends Controller
             $user->forceFill(['oidc_totp_secret' => Crypt::encryptString($secret)])->save();
             $issuerLabel = parse_url($this->issuer(), PHP_URL_HOST) ?: 'fokuscloud.com.br';
             $uri = 'otpauth://totp/'.rawurlencode($issuerLabel.':'.$user->email).'?'.http_build_query(['secret' => $secret, 'issuer' => $issuerLabel, 'digits' => 6, 'period' => 30]);
+
             return $this->verificationPage(
                 'Ative a verificação em duas etapas',
                 'Cadastre o Fokus Cloud no seu aplicativo autenticador e confirme com a senha e o código gerado.',
