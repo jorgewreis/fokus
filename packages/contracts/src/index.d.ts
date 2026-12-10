@@ -1124,6 +1124,15 @@ export declare const lawPersonSchema: {
   required: readonly ['organizationId', 'unitId', 'id', 'fullName', 'kind', 'createdAt', 'updatedAt'];
   properties: Record<string, unknown>;
 };
+/** Painel de Gestão de Pessoas (REI-701): contagens de todo o cadastro da unidade, calculadas no servidor. */
+export interface LawPeopleSummary {
+  total: number;
+  /** Cadastradas nos últimos 30 dias. */
+  recent: number;
+  byKind: Record<LawPersonKind, number>;
+  generatedAt: string;
+}
+export declare const lawPeopleSummarySchema: Record<string, unknown>;
 export declare function isLawPersonRegistration(value: unknown): value is LawPersonRegistration;
 export declare function isLawPerson(value: unknown): value is LawPerson;
 

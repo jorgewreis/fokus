@@ -81,8 +81,10 @@ export const lawModules: readonly LawModule[] = [
     base: '/pessoas',
     items: [
       { href: '/pessoas', label: 'Painel', permission: 'person.read', exact: true },
+      { href: '/pessoas/lista', label: 'Contatos e partes', permission: 'person.read' },
     ],
     settings: [],
+    action: { href: '/pessoas/lista?nova=pessoa', label: 'Nova pessoa', permission: 'person.manage' },
   },
   {
     id: 'sistema',

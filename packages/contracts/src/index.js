@@ -1130,6 +1130,21 @@ export const lawPersonSchema = {
   },
 };
 
+/** Painel de Gestão de Pessoas (REI-701): contagens de todo o cadastro da unidade, calculadas no servidor. */
+export const lawPeopleSummarySchema = {
+  type: 'object', additionalProperties: false,
+  required: ['total', 'recent', 'byKind', 'generatedAt'],
+  properties: {
+    total: { type: 'integer', minimum: 0 },
+    recent: { type: 'integer', minimum: 0 },
+    byKind: {
+      type: 'object', additionalProperties: false, required: LAW_PERSON_KINDS,
+      properties: Object.fromEntries(LAW_PERSON_KINDS.map((kind) => [kind, { type: 'integer', minimum: 0 }])),
+    },
+    generatedAt: { type: 'string', format: 'date-time' },
+  },
+};
+
 export function isLawPersonRegistration(value) {
   return isRecord(value)
     && Object.keys(value).every((key) => ['fullName', 'kind'].includes(key))

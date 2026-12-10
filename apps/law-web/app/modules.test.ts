@@ -33,6 +33,14 @@ describe('menu lateral por módulo', () => {
     expect(isCurrentLink('/expedicoes/relatorios', link('Relatórios'))).toBe(true);
   });
 
+  it('shows Contatos e partes to readers and Nova pessoa only to who manages the registry (REI-701)', () => {
+    const reader = visibleModules(['person.read']).find((module) => module.id === 'pessoas');
+    expect(reader?.items.map((item) => item.label)).toEqual(['Painel', 'Contatos e partes']);
+    expect(reader?.action).toBeUndefined();
+    const manager = visibleModules(['person.read', 'person.manage']).find((module) => module.id === 'pessoas');
+    expect(manager?.action?.href).toBe('/pessoas/lista?nova=pessoa');
+  });
+
   it('opens the panel of the first business module the profile may use', () => {
     expect(landingPath(['work.read', 'process.read'])).toBe('/expedicoes');
     expect(landingPath(['process.read'])).toBe('/processos');
