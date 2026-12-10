@@ -3,18 +3,18 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use App\Mail\FokusLawSystemMail;
 use App\Models\PlatformAdmin;
 use App\Services\PlatformAudit;
 use App\Services\PlatformSecurity;
 use App\Services\PlatformSessionAuthority;
 use App\Services\PrefixedUlid;
 use App\Services\SupportSessionSecurity;
+use App\Support\Totp;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 
 class PlatformAuthController extends Controller
@@ -47,37 +47,42 @@ class PlatformAuthController extends Controller
         return $this->issueMfa($request, $admin, $audit);
     }
 
-    public function resendMfa(Request $request, PlatformAudit $audit)
-    {
-        $adminId = $request->session()->get('platform_pending_admin_id');
-        abort_unless($adminId, 401, 'Inicie o acesso interno novamente.');
-        $challenge = DB::table('platform_login_challenges')->where('platform_admin_id', $adminId)->whereNull('used_at')->latest('created_at')->first();
-        abort_if(! $challenge || now()->lt($challenge->resend_available_at), 429, 'Aguarde um minuto para solicitar outro código.');
-
-        return $this->issueMfa($request, PlatformAdmin::findOrFail($adminId), $audit);
-    }
-
     public function verifyMfa(Request $request, PlatformAudit $audit, PlatformSessionAuthority $authority)
     {
         $data = $request->validate(['code' => ['required', 'digits:6']]);
         $adminId = $request->session()->get('platform_pending_admin_id');
         abort_unless($adminId, 401, 'Inicie o acesso interno novamente.');
-        $challenge = DB::table('platform_login_challenges')->where('platform_admin_id', $adminId)->whereNull('used_at')->where('expires_at', '>', now())->latest('created_at')->first();
-        if (! $challenge || ! $this->matchesMfaCode($challenge->code_hash, $data['code'])) {
-            if ($challenge) {
-                $attempts = $challenge->attempt_count + 1;
-                DB::table('platform_login_challenges')->where('id', $challenge->id)->update(['attempt_count' => $attempts, 'used_at' => $attempts >= 5 ? now() : null, 'updated_at' => now()]);
+        $admin = PlatformAdmin::find($adminId);
+        abort_unless($admin && $admin->totp_secret && $admin->isAvailableForLogin(), 401, 'Inicie o acesso interno novamente.');
+
+        $counter = Totp::validCounter(Crypt::decryptString($admin->totp_secret), $data['code']);
+        if ($counter !== null) {
+            $updated = DB::table('platform_admins')->where('id', $admin->id)
+                ->where(fn ($query) => $query->whereNull('totp_last_counter')->orWhere('totp_last_counter', '<', $counter))
+                ->update(['totp_enabled_at' => $admin->totp_enabled_at ?: now(), 'totp_last_counter' => $counter, 'updated_at' => now()]);
+            if ($updated !== 1) {
+                $counter = null; // código já usado nesta janela
+            }
+        }
+        if ($counter === null) {
+            $attempts = (int) $request->session()->get('platform_mfa_attempts', 0) + 1;
+            if ($attempts >= 5) {
+                $request->session()->forget(['platform_pending_admin_id', 'platform_mfa_attempts']);
+            } else {
+                $request->session()->put('platform_mfa_attempts', $attempts);
             }
             $audit->record($adminId, 'backoffice.mfa_failed', 'platform_admin', $adminId, request: $request, expiresInDays: 30);
 
             return response()->json(['message' => 'Código inválido ou expirado.'], 422);
         }
 
-        DB::table('platform_login_challenges')->where('id', $challenge->id)->update(['used_at' => now(), 'updated_at' => now()]);
-        $admin = PlatformAdmin::findOrFail($adminId);
+        if (! $admin->totp_enabled_at) {
+            $audit->record($admin->id, 'backoffice.mfa_enrolled', 'platform_admin', $admin->id, request: $request, expiresInDays: 30);
+        }
+        $admin->refresh();
         abort_unless($admin->isAvailableForLogin(), 401, 'Acesso interno indisponível.');
         Auth::guard('platform')->login($admin);
-        $request->session()->forget('platform_pending_admin_id');
+        $request->session()->forget(['platform_pending_admin_id', 'platform_mfa_attempts']);
         $request->session()->regenerate();
         $authority->activate($request, $admin, Auth::guard('web')->user());
         $admin->forceFill(['last_login_at' => now()])->save();
@@ -132,32 +137,22 @@ class PlatformAuthController extends Controller
 
     private function issueMfa(Request $request, PlatformAdmin $admin, PlatformAudit $audit)
     {
-        $code = (string) random_int(100000, 999999);
-        DB::table('platform_login_challenges')->where('platform_admin_id', $admin->id)->whereNull('used_at')->update(['used_at' => now(), 'updated_at' => now()]);
-        try {
-            Mail::to($admin->email)->send(new FokusLawSystemMail(
-                subjectLine: 'Fokus Cloud: código de acesso interno',
-                title: 'Vamos confirmar seu acesso',
-                intro: 'Este e-mail contém o código solicitado para validar uma tentativa de entrada no Backoffice Fokus Cloud. Digite-o na tela de acesso que você acabou de abrir.',
-                preheader: 'Use o código de verificação para confirmar seu acesso.',
-                code: $code,
-                codeLabel: 'SEU CÓDIGO DE VERIFICAÇÃO',
-                expiry: '10 minutos',
-                securityTitle: 'Não reconhece esta tentativa?',
-                securityText: ' Não use nem encaminhe o código. Você pode ignorar este e-mail; nenhuma alteração será feita na sua conta.',
-                details: [['label' => 'PRODUTO', 'value' => 'Fokus Law · Fokus Cloud'], ['label' => 'O QUE REÚNE', 'value' => 'Processos, prazos e equipe']],
-            ));
-        } catch (\Throwable $exception) {
-            report($exception);
-            $request->session()->forget('platform_pending_admin_id');
-            $audit->record($admin->id, 'backoffice.mfa_delivery_failed', 'platform_admin', $admin->id, request: $request, expiresInDays: 30);
-
-            return response()->json(['message' => 'Não foi possível enviar o código de acesso. Tente novamente em alguns minutos.'], 503);
+        $enrolling = ! $admin->totp_enabled_at;
+        if (! $admin->totp_secret) {
+            $admin->forceFill(['totp_secret' => Crypt::encryptString(Totp::generateSecret())])->save();
         }
-        DB::table('platform_login_challenges')->insert(['id' => PrefixedUlid::make('MFA'), 'platform_admin_id' => $admin->id, 'code_hash' => Hash::make($code), 'attempt_count' => 0, 'expires_at' => now()->addMinutes(10), 'resend_available_at' => now()->addMinute(), 'created_at' => now(), 'updated_at' => now()]);
         $request->session()->put('platform_pending_admin_id', $admin->id);
+        $request->session()->forget('platform_mfa_attempts');
         $audit->record($admin->id, 'backoffice.mfa_requested', 'platform_admin', $admin->id, request: $request, expiresInDays: 30);
-        $response = response()->json(['mfa_required' => true, 'message' => 'Enviamos um código de acesso ao seu e-mail.']);
+        $payload = ['mfa_required' => true, 'mfa_method' => $enrolling ? 'enroll' : 'totp', 'message' => $enrolling
+            ? 'Primeiro acesso: cadastre a chave abaixo no aplicativo autenticador e digite o código de 6 dígitos.'
+            : 'Digite o código de 6 dígitos do aplicativo autenticador.'];
+        if ($enrolling) {
+            $secret = Crypt::decryptString($admin->totp_secret);
+            $payload['secret'] = $secret;
+            $payload['otpauth_uri'] = Totp::uri('Fokus Cloud', $admin->email, $secret);
+        }
+        $response = response()->json($payload);
         if (! $request->cookie('platform_device_id')) {
             $response->withCookie(cookie(
                 'platform_device_id',
@@ -178,16 +173,6 @@ class PlatformAuthController extends Controller
     private function denied()
     {
         return response()->json(['message' => 'Credenciais internas inválidas.'], 422);
-    }
-
-    private function matchesMfaCode(string $storedHash, string $code): bool
-    {
-        // Existing challenges retain compatibility only until their 10-minute expiry.
-        if (strlen($storedHash) === 64 && ctype_xdigit($storedHash)) {
-            return hash_equals($storedHash, hash('sha256', $code));
-        }
-
-        return Hash::check($code, $storedHash);
     }
 
     private function adminPayload(PlatformAdmin $admin): array

@@ -176,8 +176,13 @@
           </form>
           <form data-backoffice-mfa hidden aria-hidden="true">
             <div class="card-heading">
-              <p class="section-kicker">Código enviado</p>
-              <p class="card-description">Informe o código de seis dígitos enviado ao seu e-mail para concluir o acesso.</p>
+              <p class="section-kicker">Verificação em duas etapas</p>
+              <p class="card-description" data-backoffice-mfa-help>Digite o código de seis dígitos do aplicativo autenticador.</p>
+            </div>
+            <div data-backoffice-enroll hidden>
+              <p class="card-description">Primeiro acesso: cadastre esta chave no aplicativo autenticador.</p>
+              <code data-backoffice-secret></code>
+              <p><a data-backoffice-uri href="#">Abrir no aplicativo autenticador</a></p>
             </div>
             <label class="form-field"><span class="fs-form-label">Código</span><input class="fs-form-control field-size-sm" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required></label>
             <div class="login-actions"><button class="fs-btn fs-btn-danger" type="submit">Validar acesso</button></div>
@@ -222,6 +227,8 @@
       mfa.setAttribute("aria-hidden", "true");
       login.reset();
       mfa.reset();
+      mfa.querySelector("[data-backoffice-enroll]").hidden = true;
+      mfa.querySelector("[data-backoffice-secret]").textContent = "";
       showMessage("");
     };
 
@@ -253,7 +260,13 @@
       event.preventDefault();
       try {
         const response = await request("/backoffice/auth/login", Object.fromEntries(new FormData(login)));
-        if (!response.mfa_required) throw new Error("Não foi possível iniciar a verificação por código.");
+        if (!response.mfa_required) throw new Error("Não foi possível iniciar a verificação em duas etapas.");
+        const enroll = mfa.querySelector("[data-backoffice-enroll]");
+        enroll.hidden = response.mfa_method !== "enroll";
+        if (response.mfa_method === "enroll") {
+          enroll.querySelector("[data-backoffice-secret]").textContent = response.secret;
+          enroll.querySelector("[data-backoffice-uri]").href = response.otpauth_uri;
+        }
         login.hidden = true;
         mfa.hidden = false;
         mfa.setAttribute("aria-hidden", "false");

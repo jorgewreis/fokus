@@ -40,12 +40,12 @@ class BackofficeSecurityTest extends TestCase
             ->assertOk();
     }
 
-    public function test_backoffice_login_requires_email_mfa_after_password(): void
+    public function test_backoffice_login_requires_totp_after_password(): void
     {
         $admin = $this->admin();
         $this->postJson('/api/backoffice/auth/login', ['email' => $admin->email, 'password' => 'SenhaInterna!2026'])
-            ->assertOk()->assertJsonPath('mfa_required', true);
-        $this->assertDatabaseHas('platform_login_challenges', ['platform_admin_id' => $admin->id]);
+            ->assertOk()->assertJsonPath('mfa_required', true)->assertJsonPath('mfa_method', 'enroll');
+        Mail::assertNothingSent();
     }
 
     public function test_backoffice_access_uses_the_home_platform_card(): void
