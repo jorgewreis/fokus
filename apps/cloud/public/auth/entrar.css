@@ -37,6 +37,7 @@
   display:flex;align-items:center;justify-content:center;gap:.6rem;text-align:center;
   background:var(--login-olive);color:var(--login-plum);font-weight:700
 }
+.law-login-glass .law-login-arrow{width:18px;height:18px;opacity:.85}
 .law-login-glass #login-form .law-submit:hover{background:#c5cb92}
 .law-login-glass #login-form .law-submit:focus-visible{outline:2px solid var(--login-olive-soft);outline-offset:3px}
 .law-login-glass .law-recovery-message{color:rgba(255,255,255,.75)}
