@@ -106,12 +106,13 @@ export class NotificationService {
       confidentialityLevel: item.confidentialityLevel, dueAt: item.dueAt,
       daysUntilDue: describeDue(item.dueAt ? new Date(item.dueAt) : null, false, now).daysUntilDue,
     }));
-    // Setor ativo sem responsável nem suplente: avisa a chefia no mesmo dia, enquanto durar (REI-684). O aviso some quando alguém é indicado.
+    // Setor ativo sem responsável nem suplente: avisa a chefia no mesmo dia, enquanto durar (REI-684). O aviso some quando alguém é indicado, e a chave
+    // carrega quem consta no setor: uma nova lacuna (a pessoa indicada saiu) é um aviso novo, não o antigo já lido.
     if (canConfirm) {
       const moves = new SectorMoveService(this.pool);
       for (const sector of (await new SectorService(this.pool).list(session, spaceId)).filter((item) => item.status === 'active' && item.health === 'no_responsible')) {
         notices.push({
-          key: `sector_unattended:${sector.id}`, type: 'sector_unattended', workItemId: sector.id, title: sector.name, cnj: '',
+          key: `sector_unattended:${sector.id}:${digest(`${sector.responsible?.subject ?? ''}|${sector.deputy?.subject ?? ''}`)}`, type: 'sector_unattended', workItemId: sector.id, title: sector.name, cnj: '',
           confidentialityLevel: 0, dueAt: null, daysUntilDue: null,
           sector: { id: sector.id, name: sector.name, headTitle: sector.headTitle, processCount: await moves.countIn(session.tenant, sector.id) },
         });

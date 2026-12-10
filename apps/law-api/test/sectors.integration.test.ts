@@ -106,6 +106,14 @@ integration('sectors in isolated MySQL', { timeout: 30_000 }, () => {
     await sectors.update(lead, fresh, seeded.find((sector) => sector.name === 'Gabinete')!.id, { name: 'Gabinete', headTitle: 'Magistrado',
       responsibleSubject: 'lead-synthetic', deputySubject: null, queue: [] });
     expect((await unattended(true)).map((item) => item.title)).toEqual(['Cartório']);
+    // A pessoa indicada deixa de constar: a nova lacuna é um aviso novo, mesmo que o anterior tenha sido lido.
+    const first = (await unattended(true))[0]!;
+    await notices.markRead(lead, 'lead', fresh, true, [first.key]);
+    await pool.execute(`UPDATE law_user_unit_assignments SET status = 'suspended' WHERE organization_id = ? AND unit_id = ? AND subject = ?`, ['synthetic-org', 'synthetic-unit', 'lead-synthetic']);
+    const again = (await unattended(true)).filter((item) => item.title === 'Gabinete');
+    await pool.execute(`UPDATE law_user_unit_assignments SET status = 'active' WHERE organization_id = ? AND unit_id = ? AND subject = ?`, ['synthetic-org', 'synthetic-unit', 'lead-synthetic']);
+    expect(again).toHaveLength(1);
+    expect(again[0]!.read).toBe(false);
     await sectors.archive(lead, fresh, seeded.find((sector) => sector.name === 'Cartório')!.id);
     expect(await unattended(true)).toHaveLength(0);
   });
