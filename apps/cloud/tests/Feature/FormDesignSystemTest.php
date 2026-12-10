@@ -59,7 +59,7 @@ class FormDesignSystemTest extends TestCase
         $this->assertStringContainsString('BackofficeRouter.create', $panel);
         $this->assertStringContainsString('data-sidebar-item="companies"', $panel);
         $this->assertStringContainsString('data-platform-access-card', $home);
-        $this->assertStringContainsString('platform-access.js?v=20261210-platform-access2', $home);
+        $this->assertStringContainsString('platform-access.js?v=20261210-mfa-self-reset', $home);
         $this->assertStringContainsString('platform-totp-enroll.js?v=20261210-totp-enroll1', $home);
         $this->assertStringContainsString('libs/qrcode-generator.js', $home);
         $this->assertStringContainsString('data-platform-access-enroll', $home);
