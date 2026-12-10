@@ -75,8 +75,7 @@ function Board({ canManage }: { canManage: boolean }) {
         </p>
       </div>
       <p className="module-dashboard__note">
-        Atualizado às {new Date(summary.generatedAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}.{' '}
-        <Link href="/pessoas/lista">Abrir a lista de contatos e partes</Link>
+        Atualizado às {new Date(summary.generatedAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}.
       </p>
     </>
   );

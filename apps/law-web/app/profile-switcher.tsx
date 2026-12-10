@@ -1,7 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { FloatingMenu } from './floating-menu';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { lawSend, roleNames, type LawAuthorizationView } from '../lib/law-api';
 import './profile-switcher.css';
 
@@ -32,16 +31,40 @@ export async function releaseActiveProfile(authorization: LawAuthorizationView |
   await lawSend('PUT', '/authorization/active-profile', { profileCode: null }).catch(() => undefined);
 }
 
-export function ProfileSwitcher({ authorization }: { authorization: LawAuthorizationView }) {
+/** Nome do perfil em uso, ou "Todos os perfis" quando nenhum foi escolhido. */
+export function activeProfileLabel(authorization: LawAuthorizationView): string {
   const profiles = authorization.availableProfiles ?? [];
   const active = authorization.activeProfileCode ?? null;
+  return active ? labelOf(profiles.find((profile) => profile.profileCode === active) ?? profiles[0]!) : ALL_PROFILES;
+}
+
+/**
+ * Identidade no topo (avatar, nome e perfil em uso). Para quem tem mais de um perfil, ela é um botão que abre um modal
+ * pequeno com os perfis para escolher (pedido do Jorge, 10/12/2026). Quem tem um só perfil vê a identidade sem ação.
+ */
+export function ProfileSwitcher({ authorization, children }: { authorization: LawAuthorizationView; children: ReactNode }) {
+  const profiles = authorization.availableProfiles ?? [];
+  const active = authorization.activeProfileCode ?? null;
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const [remember, setRemember] = useState(remembers);
-  if (profiles.length < 2) return null;
-  const activeLabel = active ? labelOf(profiles.find((profile) => profile.profileCode === active) ?? profiles[0]!) : ALL_PROFILES;
+  useEffect(() => {
+    const element = dialog.current;
+    if (open && element && !element.open) element.showModal();
+  }, [open]);
+  if (profiles.length < 2) return <>{children}</>;
+  const activeLabel = activeProfileLabel(authorization);
 
-  async function choose(profileCode: string | null, label: string, close: () => void) {
+  function close() {
+    if (busy) return;
+    dialog.current?.close();
+    setOpen(false);
+    setFailed(false);
+  }
+
+  async function choose(profileCode: string | null, label: string) {
     if (busy) return;
     if (profileCode === active) { close(); return; }
     setBusy(true);
@@ -65,18 +88,17 @@ export function ProfileSwitcher({ authorization }: { authorization: LawAuthoriza
   ];
 
   return (
-    <FloatingMenu
-      label={`Perfil em uso: ${activeLabel}. Trocar de perfil`}
-      triggerClassName="profile-switcher__trigger"
-      triggerContent={<><span className="profile-switcher__prefix">Atuando como:</span> <strong>{activeLabel}</strong><span className="profile-switcher__chevron" aria-hidden="true" /></>}
-      menuClassName="profile-switcher__menu"
-      menuRole="dialog"
-      menuWidth={340}
-      panelLabel="Atuando como"
-    >
-      {({ close }) => (
-        <>
-          <p className="profile-switcher__heading">Atuando como</p>
+    <>
+      <button type="button" className="profile-switcher__identity" aria-haspopup="dialog" aria-expanded={open}
+        aria-label={`Perfil em uso: ${activeLabel}. Trocar de perfil`} onClick={() => setOpen(true)}>
+        {children}
+        <span className="profile-switcher__chevron" aria-hidden="true" />
+      </button>
+      {open && (
+        <dialog ref={dialog} className="profile-switcher__dialog" aria-labelledby="profile-switcher-title"
+          onCancel={(event) => { event.preventDefault(); close(); }}
+          onClick={(event) => { if (event.target === event.currentTarget) close(); }}>
+          <h2 id="profile-switcher-title" className="profile-switcher__heading">Atuando como</h2>
           <div role="radiogroup" aria-label="Perfil em uso" className="profile-switcher__options">
             {options.map((option) => {
               const checked = option.code === active;
@@ -88,7 +110,7 @@ export function ProfileSwitcher({ authorization }: { authorization: LawAuthoriza
                   aria-checked={checked}
                   disabled={busy}
                   className={`profile-switcher__option${checked ? ' is-active' : ''}`}
-                  onClick={() => void choose(option.code, option.label, close)}
+                  onClick={() => void choose(option.code, option.label)}
                 >
                   <span className="profile-switcher__radio" aria-hidden="true" />
                   <span><strong>{option.label}</strong><small>{option.hint}</small></span>
@@ -101,9 +123,12 @@ export function ProfileSwitcher({ authorization }: { authorization: LawAuthoriza
             Lembrar minha escolha no próximo acesso
           </label>
           {failed && <p className="profile-switcher__error" role="alert">Não foi possível trocar de perfil. Tente novamente.</p>}
-        </>
+          <div className="profile-switcher__actions">
+            <button type="button" className="profile-switcher__close" disabled={busy} onClick={close}>Fechar</button>
+          </div>
+        </dialog>
       )}
-    </FloatingMenu>
+    </>
   );
 }
 

@@ -14,7 +14,7 @@ import {
   type LawAuthorizationView,
   type LawSessionView,
 } from '../lib/law-api';
-import { ProfileSwitcher, ProfileSwitchNotice, releaseActiveProfile } from './profile-switcher';
+import { activeProfileLabel, ProfileSwitcher, ProfileSwitchNotice, releaseActiveProfile } from './profile-switcher';
 import { LawSessionContext, type LawSessionContextValue } from './session-context';
 import { isCurrentLink, moduleForPath, moduleHome, visibleModules, type LawModule, type ModuleLink } from './modules';
 
@@ -198,7 +198,10 @@ function SessionShell({ pathname, children }: { pathname: string; children: Reac
 
   const ready = state.status === 'ready' ? state.value : null;
   const userName = ready?.session.displayName ?? 'Sem nome cadastrado';
-  const role = ready?.authorization ? roleNames[ready.authorization.role] : 'Sem perfil na unidade';
+  const manyProfiles = (ready?.authorization?.availableProfiles?.length ?? 0) > 1;
+  const role = !ready?.authorization ? 'Sem perfil na unidade'
+    : manyProfiles ? activeProfileLabel(ready.authorization) : roleNames[ready.authorization.role];
+  const identifier = ready?.session.userIdentifier;
 
   return (
     <Frame
@@ -207,14 +210,20 @@ function SessionShell({ pathname, children }: { pathname: string; children: Reac
       unit={ready ? ready.session.unitName ?? 'Unidade sem nome cadastrado' : null}
       user={ready && (
         <div className="app-topbar__user" role="group" aria-label="Sua sessão">
-          {(ready.authorization?.availableProfiles?.length ?? 0) > 1 && <ProfileSwitcher authorization={ready.authorization!} />}
-          <span className="app-topbar__avatar" aria-hidden="true">{ready.session.displayName ? initials(ready.session.displayName) : '?'}</span>
-          <span className="app-topbar__identity"><strong>{userName}</strong><small>{role} · {ready.session.userIdentifier}</small></span>
+          {(() => {
+            const identity = (
+              <>
+                <span className="app-topbar__avatar" aria-hidden="true">{ready.session.displayName ? initials(ready.session.displayName) : '?'}</span>
+                <span className="app-topbar__identity"><strong>{userName}</strong><small>{identifier ? `${role} · ${identifier}` : role}</small></span>
+              </>
+            );
+            return manyProfiles ? <ProfileSwitcher authorization={ready.authorization!}>{identity}</ProfileSwitcher> : identity;
+          })()}
           <Button appearance="subtle" onClick={logout} isDisabled={leaving}>Sair</Button>
         </div>
       )}
     >
-      {ready?.authorization && (ready.authorization.availableProfiles?.length ?? 0) > 1 && <ProfileSwitchNotice />}
+      {manyProfiles && <ProfileSwitchNotice />}
       {ready?.session.support && (
         <div className="support-banner" role="status">
           <span>

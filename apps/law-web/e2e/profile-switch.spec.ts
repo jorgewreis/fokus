@@ -30,7 +30,10 @@ test('switches between the person\'s profiles and shows a notice that goes away 
   const calls = await mockProfiles(page);
   await page.goto('/tasks');
   await page.getByRole('button', { name: /Perfil em uso: Todos os perfis/ }).click();
+  const dialog = page.getByRole('dialog', { name: 'Atuando como' });
+  await expect(dialog).toBeVisible();
   await expect(page.getByRole('radio', { name: /^Todos os perfis/ })).toHaveAttribute('aria-checked', 'true');
+  if (process.env.CAPTURE_DIR) await page.screenshot({ path: `${process.env.CAPTURE_DIR}/perfil-modal.png` });
   await page.getByRole('radio', { name: /^Servidor/ }).click();
 
   const notice = page.getByRole('status').filter({ hasText: 'Atuando como Servidor.' });
@@ -64,6 +67,16 @@ test('releases the chosen profile on sign out unless the person asked to be reme
   await page.getByRole('button', { name: 'Sair', exact: true }).click();
   await expect.poll(() => calls.filter((call) => call.key === 'PUT /authorization/active-profile').map((call) => call.body))
     .toEqual([{ profileCode: 'server' }, { profileCode: null }]);
+});
+
+test('closes the profile dialog with the close button without switching', async ({ page }) => {
+  const calls = await mockProfiles(page);
+  await page.goto('/tasks');
+  await page.getByRole('button', { name: /Perfil em uso: Todos os perfis/ }).click();
+  const dialog = page.getByRole('dialog', { name: 'Atuando como' });
+  await dialog.getByRole('button', { name: 'Fechar' }).click();
+  await expect(dialog).toBeHidden();
+  expect(calls.filter((call) => call.key === 'PUT /authorization/active-profile')).toEqual([]);
 });
 
 test('a person with a single profile has no switcher', async ({ page }) => {
