@@ -381,7 +381,7 @@ export function ExpeditionPanel({ spaceId, expeditionId, stages, canChange, canC
         <>
           <p className="panel-note">{stages.find((stage) => stage.code === expedition.stage)?.name ?? expedition.stage}</p>
           {closed && <p className="panel-note" role="status">Expedição encerrada: os dados não podem mais ser alterados.</p>}
-          <label>Determinação
+          <label>Título da expedição
             <input value={fields.determinationTitle} maxLength={500} disabled={!editable}
               onChange={(event) => setFields({ ...fields, determinationTitle: event.target.value })} />
           </label>
@@ -395,7 +395,7 @@ export function ExpeditionPanel({ spaceId, expeditionId, stages, canChange, canC
               {EXPEDITION_PRIORITIES.map((priority) => <option key={priority} value={priority}>{priorityLabels[priority]}</option>)}
             </select>
           </label>
-          {!complete && <span className="panel-error">A determinação e a origem são obrigatórias.</span>}
+          {!complete && <span className="panel-error">O título e a origem são obrigatórios.</span>}
         </>
       )}
       {error && <p className="panel-error" role="alert">{error}</p>}

@@ -270,11 +270,11 @@ export class ExpeditionService {
       const [types] = await connection.execute<TypeRow[]>(`SELECT item_type_id AS id, code, name, workflow_id AS workflowId,
         requires_assignee AS requiresAssignee, requires_due_date AS requiresDueDate, completion_policy AS completionPolicy,
         completion_child_type_id AS completionChildTypeId FROM law_work_item_types
-        WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND status = 'active' AND code IN ('expedition', 'determination', 'task')`, [...scope]);
+        WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND status = 'active' AND code IN ('expedition', 'task')`, [...scope]);
       const typesByCode = new Map(types.map((type) => [type.code, type]));
-      const expeditionType = typesByCode.get('expedition'); const determinationType = typesByCode.get('determination'); const taskType = typesByCode.get('task');
-      if (!expeditionType || !determinationType || !taskType) {
-        const missing = ['expedition', 'determination', 'task'].filter((code) => !typesByCode.has(code)).join(',');
+      const expeditionType = typesByCode.get('expedition'); const taskType = typesByCode.get('task');
+      if (!expeditionType || !taskType) {
+        const missing = ['expedition', 'task'].filter((code) => !typesByCode.has(code)).join(',');
         throw new ExpeditionCatalogConflictError(`item_types_missing:${missing}`, true);
       }
       if (types.some((type) => type.workflowId !== expeditionType.workflowId)) throw new ExpeditionCatalogConflictError('item_types_workflow_divergent');
@@ -290,10 +290,8 @@ export class ExpeditionService {
         max_children AS maxChildren FROM law_work_item_hierarchy_rules
         WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND parent_item_type_id = ?`, [...scope, expeditionType.id]);
       const ruleFor = (childTypeId: string) => rules.find((rule) => rule.childTypeId === childTypeId)?.id;
-      const determinationRule = ruleFor(determinationType.id); const taskRule = ruleFor(taskType.id);
-      if (!determinationRule || !taskRule) {
-        throw new ExpeditionCatalogConflictError(`hierarchy_rule_missing:${[determinationRule ? '' : 'determination', taskRule ? '' : 'task'].filter(Boolean).join(',')}`, true);
-      }
+      const taskRule = ruleFor(taskType.id);
+      if (!taskRule) throw new ExpeditionCatalogConflictError('hierarchy_rule_missing:task', true);
       // A quantidade de tarefas da expedição nova tem de respeitar os limites editáveis da regra (REI-541).
       const taskLimits = rules.find((rule) => rule.id === taskRule);
       if (taskLimits && (input.tasks.length < Number(taskLimits.minChildren)
@@ -303,7 +301,6 @@ export class ExpeditionService {
 
       const allocations: Allocation[] = [];
 
-      const determinationId = randomUUID();
       const itemBase = [session.tenant.organizationId, session.tenant.unitId, spaceId] as const;
       await connection.execute(`INSERT INTO law_work_items
         (organization_id, unit_id, space_id, work_item_id, item_type_id, workflow_id, state_id, title, process_id,
@@ -311,13 +308,6 @@ export class ExpeditionService {
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [
         ...itemBase, expeditionId, expeditionType.id, expeditionType.workflowId, pending.id, input.determinationTitle,
         process.processId, source?.templateId ?? null, source?.version ?? null, input.origin, input.priority, process.confidentialityLevel,
-      ]);
-      await connection.execute(`INSERT INTO law_work_items
-        (organization_id, unit_id, space_id, work_item_id, item_type_id, workflow_id, state_id, parent_item_id, parent_item_type_id,
-         hierarchy_rule_id, title, confidentiality_level)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [
-        ...itemBase, determinationId, determinationType.id, determinationType.workflowId, pending.id,
-        expeditionId, expeditionType.id, determinationRule, input.determinationTitle, process.confidentialityLevel,
       ]);
       const taskIds: string[] = [];
       for (const [index, task] of input.tasks.entries()) {
@@ -360,7 +350,7 @@ export class ExpeditionService {
         document.fulfillmentSector ?? null, document.plannedSendDate ?? null]);
       await this.audit(connection, session, 'work.expedition.created', 'work_item', expeditionId, {
         ...(document ? { documentType: document.type } : {}),
-        processId: process.processId, origin: input.origin, priority: input.priority, determinationId, taskIds,
+        processId: process.processId, origin: input.origin, priority: input.priority, taskIds,
         allocations: allocations.map((allocation, index) => ({ taskId: taskIds[index], assigneeSubject: allocation.subject,
           origin: allocation.origin, ...(allocation.draw ? { draw: allocation.draw } : {}) })),
         ...(source ? { templateId: source.templateId, templateVersion: source.version } : {}),
@@ -902,12 +892,11 @@ export class ExpeditionService {
         AND s.space_id = wi.space_id AND s.workflow_id = wi.workflow_id AND s.state_id = wi.state_id
       WHERE root.organization_id = ? AND root.unit_id = ? AND root.space_id = ? AND root.work_item_id = ?
         AND ${visibility.sql}
-      ORDER BY CASE wt.code WHEN 'expedition' THEN 0 WHEN 'determination' THEN 1 ELSE 2 END, wi.created_at, wi.work_item_id`,
+      ORDER BY CASE wt.code WHEN 'expedition' THEN 0 ELSE 2 END, wi.created_at, wi.work_item_id`,
     [session.tenant.organizationId, session.tenant.unitId, spaceId, expeditionId, ...visibility.values]);
     if (!rows.length) return null;
     const root = rows.find((row) => row.typeCode === 'expedition');
-    const determination = rows.find((row) => row.typeCode === 'determination');
-    if (!root || !determination || !root.processId) return null;
+    if (!root || !root.processId) return null;
     if (root.processConfidentialityLevel >= 2) await this.pool.execute(`INSERT INTO law_audit_events
       (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
       VALUES (?, ?, ?, ?, ?, 'process.content.accessed', 'process', ?, JSON_OBJECT('source', 'expedition.read'))`,
@@ -916,7 +905,8 @@ export class ExpeditionService {
       id: root.id, spaceId, processId: root.processId, origin: root.origin, priority: root.priority,
       stage: root.stage, confidentialityLevel: root.confidentialityLevel as LawExpedition['confidentialityLevel'],
       createdAt: asIso(root.createdAt),
-      determination: { id: determination.id, title: determination.title, stage: determination.stage },
+      // Sem o nível de determinação, o título e a etapa são os da própria expedição. O campo continua na resposta por compatibilidade.
+      determination: { id: root.id, title: root.title, stage: root.stage },
       tasks: rows.filter((row) => isTaskKindCode(row.typeCode)).map((row) => ({
         id: row.id, title: row.title, type: row.typeName, stage: row.stage, assigneeSubject: row.assigneeSubject,
         dueAt: asIso(row.dueAt!),
@@ -1057,20 +1047,6 @@ export class ExpeditionService {
     if (!await this.moveItem(connection, session, spaceId, root, next, reason)) return;
     await this.audit(connection, session, next === 'completed' ? 'work.expedition.completed' : 'work.expedition.started',
       'work_item', expeditionId, { reason: next === 'completed' ? 'all_tasks_terminal' : 'task_started' });
-
-    const [determinations] = await connection.execute<StagedItemRow[]>(`SELECT wi.work_item_id AS id, wi.state_id AS stateId,
-      wi.workflow_id AS workflowId, state.code AS stage, state.is_terminal AS terminal, wi.created_at AS createdAt FROM law_work_items AS wi
-      JOIN law_work_item_types AS type ON type.organization_id = wi.organization_id AND type.unit_id = wi.unit_id
-        AND type.space_id = wi.space_id AND type.item_type_id = wi.item_type_id AND type.code = 'determination'
-      JOIN law_workflow_states AS state ON state.organization_id = wi.organization_id AND state.unit_id = wi.unit_id
-        AND state.space_id = wi.space_id AND state.workflow_id = wi.workflow_id AND state.state_id = wi.state_id
-      WHERE wi.organization_id = ? AND wi.unit_id = ? AND wi.space_id = ? AND wi.parent_item_id = ? FOR UPDATE`,
-    [...scope, expeditionId]);
-    for (const determination of determinations) {
-      if (determination.stage === next || !await this.moveItem(connection, session, spaceId, determination, next, reason)) continue;
-      await this.audit(connection, session, 'work.determination.stage_changed', 'work_item', determination.id,
-        { fromStage: determination.stage, toStage: next, reason: 'follows_expedition' });
-    }
   }
 
   /** The signer's single click: records the signature made elsewhere and concludes the task. */
@@ -1192,12 +1168,6 @@ export class ExpeditionService {
       await connection.execute(`UPDATE law_work_items SET title = ?, origin = ?, priority = ?
         WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND work_item_id = ?`,
       [next.determinationTitle, next.origin, next.priority, ...scope, item.id]);
-      for (const child of await this.openChildren(connection, session, spaceId, item.id)) {
-        if (child.code !== 'determination') continue;
-        await connection.execute(`UPDATE law_work_items SET title = ?
-          WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND work_item_id = ?`,
-        [next.determinationTitle, ...scope, child.id]);
-      }
       await this.audit(connection, session, 'work.expedition.updated', 'work_item', item.id, { changes });
     });
   }

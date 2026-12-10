@@ -4,15 +4,14 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { LawSession } from '@fokus/auth';
 import { hasLawPermission } from './authorization.js';
 
-export type ExpeditionOptionKind = 'origin' | 'determination';
-export interface ExpeditionOptions { origins: string[]; determinations: string[] }
+export type ExpeditionOptionKind = 'origin';
+export interface ExpeditionOptions { origins: string[] }
 
 export class ExpeditionOptionsInvalidError extends Error {}
 export class ExpeditionOptionsSpaceNotFoundError extends Error {}
 
 /** Listas iniciais do espaço, na ordem aprovada. Gravadas na primeira leitura de um espaço que ainda não tem lista. */
 export const DEFAULT_ORIGINS = ['Despacho', 'Decisão', 'Audiência', 'Petição', 'Ofício', 'Interno da unidade'] as const;
-export const DEFAULT_DETERMINATIONS = ['Intimar', 'Citar', 'Juntar documento', 'Expedir', 'Cumprir', 'Arquivar'] as const;
 
 const MAX_OPTIONS = 100;
 const MAX_LABEL = 120;
@@ -39,7 +38,7 @@ export class ExpeditionOptionService {
   async list(session: LawSession, spaceId: string): Promise<ExpeditionOptions> {
     await this.requireSpace(session, spaceId);
     const scope = [session.tenant.organizationId, session.tenant.unitId, spaceId];
-    for (const [kind, defaults] of [['origin', DEFAULT_ORIGINS], ['determination', DEFAULT_DETERMINATIONS]] as const) {
+    for (const [kind, defaults] of [['origin', DEFAULT_ORIGINS]] as const) {
       const [existing] = await this.pool.execute<RowDataPacket[]>(`SELECT 1 FROM law_expedition_options
         WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND kind = ? LIMIT 1`, [...scope, kind]);
       if (existing.length) continue;
@@ -50,11 +49,8 @@ export class ExpeditionOptionService {
       }
     }
     const [rows] = await this.pool.execute<Array<RowDataPacket & { kind: ExpeditionOptionKind; label: string }>>(`SELECT kind, label
-      FROM law_expedition_options WHERE organization_id = ? AND unit_id = ? AND space_id = ? ORDER BY kind, position`, scope);
-    return {
-      origins: rows.filter((row) => row.kind === 'origin').map((row) => row.label),
-      determinations: rows.filter((row) => row.kind === 'determination').map((row) => row.label),
-    };
+      FROM law_expedition_options WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND kind = 'origin' ORDER BY position`, scope);
+    return { origins: rows.map((row) => row.label) };
   }
 
   /** Troca a lista inteira, na ordem dada: incluir, alterar e excluir chegam como a nova lista. */
@@ -107,7 +103,7 @@ export function registerExpeditionOptionRoutes(app: FastifyInstance, pool: Pool)
   app.put<{ Params: { spaceId: string; kind: ExpeditionOptionKind }; Body: { options: string[] } }>('/workspaces/:spaceId/expedition-options/:kind', {
     schema: {
       params: { type: 'object', additionalProperties: false, required: ['spaceId', 'kind'], properties: {
-        spaceId: { type: 'string', minLength: 1, maxLength: 64 }, kind: { type: 'string', enum: ['origin', 'determination'] } } },
+        spaceId: { type: 'string', minLength: 1, maxLength: 64 }, kind: { type: 'string', enum: ['origin'] } } },
       body: { type: 'object', additionalProperties: false, required: ['options'], properties: {
         options: { type: 'array', minItems: 1, maxItems: 100, items: { type: 'string', minLength: 1, maxLength: 120 } } } },
     },

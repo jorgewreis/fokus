@@ -192,7 +192,7 @@ export function ExpeditionList({ spaceId, stages, canChange, canCancel, adding }
   return (
     <div className={`tasks-list-display tasks-list-display--${display.width}`}>
       <div className="tasks-toolbar">
-        <input type="search" aria-label="Buscar expedição por número CNJ ou determinação" placeholder="Buscar por CNJ ou determinação"
+        <input type="search" aria-label="Buscar expedição por número CNJ ou título" placeholder="Buscar por CNJ ou título"
           maxLength={100} value={search} onChange={(event) => setSearch(event.target.value)} />
         <ToolMenu label="Filtros">
           <span className="tool-menu__label">Atalhos</span>
