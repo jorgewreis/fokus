@@ -196,8 +196,8 @@ html:has(.law-login-page){background:#1b1028}
 @property --login-botao{syntax:'<color>';inherits:true;initial-value:#8b9926}
 @property --login-botao-texto{syntax:'<color>';inherits:true;initial-value:#fff}
 @property --login-plum{syntax:'<color>';inherits:true;initial-value:#2b1544}
-@property --vidro-a{syntax:'<color>';inherits:true;initial-value:rgba(59,31,92,.55)}
-@property --vidro-b{syntax:'<color>';inherits:true;initial-value:rgba(43,21,68,.48)}
+@property --vidro-a{syntax:'<color>';inherits:true;initial-value:rgb(43 21 68 / .2)}
+@property --vidro-b{syntax:'<color>';inherits:true;initial-value:rgb(43 21 68 / .2)}
 @property --veu-forte{syntax:'<color>';inherits:true;initial-value:rgba(27,12,46,.82)}
 @property --veu-medio{syntax:'<color>';inherits:true;initial-value:rgba(43,21,68,.42)}
 @property --veu-leve{syntax:'<color>';inherits:true;initial-value:rgba(43,21,68,.18)}
@@ -206,7 +206,7 @@ html:has(.law-login-page){background:#1b1028}
   transition:background-position 1.2s cubic-bezier(.65,0,.25,1),--veu-forte 1.2s ease,--veu-medio 1.2s ease,--veu-leve 1.2s ease
 }
 .law-login-page .auth-card.law-login-glass{
-  --vidro-a:rgba(59,31,92,.55);--vidro-b:rgba(43,21,68,.48);
+  --vidro-a:rgb(43 21 68 / .2);--vidro-b:rgb(43 21 68 / .2);
   --login-botao:#8b9926;--login-botao-texto:#fff;
   transition:--login-botao 1s ease,--login-botao-texto 1s ease,--login-olive 1s ease,--login-olive-soft 1s ease,--login-plum 1s ease,--vidro-a 1s ease,--vidro-b 1s ease
 }
@@ -214,7 +214,7 @@ html:has(.law-login-page){background:#1b1028}
 .sistema-lead .law-login-page .auth-card.law-login-glass{
   --login-olive:#e9a27f;--login-olive-soft:#f5efe7;--login-plum:#071b2d;
   --login-botao:#db5d29;--login-botao-texto:#fff;
-  --vidro-a:rgba(47,99,140,.5);--vidro-b:rgba(16,42,67,.5)
+  --vidro-a:rgb(16 42 67 / .2);--vidro-b:rgb(16 42 67 / .2)
 }
 html.sistema-lead:has(.law-login-page){background:#071b2d}
 @media(prefers-reduced-motion:reduce){.law-login-page,.shared-register-page.law-checkout-page.law-login-page,.law-login-page .auth-card.law-login-glass{transition:none}}
