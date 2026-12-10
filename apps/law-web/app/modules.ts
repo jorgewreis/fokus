@@ -7,7 +7,9 @@
  * com a separação das chaves (REI-703).
  */
 
-export type ModuleId = 'expedicoes' | 'processos' | 'pessoas' | 'sistema';
+import { legacyHref, legacyKeyForPath, legacyPages } from './legacy';
+
+export type ModuleId = 'expedicoes' | 'processos' | 'pessoas' | 'sistema' | 'antigo';
 
 export type ModuleLink = {
   href: string;
@@ -17,6 +19,8 @@ export type ModuleLink = {
   matches?: readonly string[];
   /** Só destaca o item no endereço exato, para que um item irmão com prefixo comum não o acenda. */
   exact?: boolean;
+  /** Seção do menu antigo, para agrupar as telas do site da Vara. */
+  group?: string;
 };
 
 export type LawModule = {
@@ -34,6 +38,8 @@ export type LawModule = {
   action?: ModuleLink;
   /** Fica no pé do trilho, separado dos módulos de negócio. */
   footer?: boolean;
+  /** Só existe para abrigar as telas do site antigo; some quando elas não estão ligadas. */
+  legacyOnly?: boolean;
 };
 
 export const lawModules: readonly LawModule[] = [
@@ -99,7 +105,35 @@ export const lawModules: readonly LawModule[] = [
     ],
     settings: [],
   },
+  {
+    // Telas do site antigo da Vara, agrupadas pelas seções do menu de lá (Etapa 1 da migração).
+    id: 'antigo',
+    name: 'Antigo',
+    mark: 'A',
+    color: '#cfc6dd',
+    base: '/legado',
+    legacyOnly: true,
+    items: [],
+    settings: [],
+  },
 ];
+
+export type LegacyOptions = {
+  /** A origem do site antigo está configurada nesta instalação. */
+  enabled: boolean;
+  /** Chaves que o usuário pode abrir no site; sem a lista, todas aparecem e o site confere na abertura. */
+  allowedKeys?: ReadonlySet<string> | null;
+};
+
+const NO_LEGACY: LegacyOptions = { enabled: false };
+
+function legacyLinks(options: LegacyOptions, permissions: readonly string[]): ModuleLink[] {
+  // Sem perfil ou sem módulo ligado na unidade (permissões vazias), o Fokus não oferece nada, nem o site antigo.
+  if (!options.enabled || permissions.length === 0) return [];
+  return legacyPages
+    .filter((page) => !options.allowedKeys || options.allowedKeys.has(page.key))
+    .map((page) => ({ href: legacyHref(page.key), label: page.label, group: page.group }));
+}
 
 function pathOf(href: string): string {
   return href.split('?')[0] ?? href;
@@ -110,11 +144,11 @@ export function canSee(link: ModuleLink, permissions: readonly string[]): boolea
 }
 
 /** Os módulos que o perfil pode abrir, cada um só com os itens que lhe são permitidos. */
-export function visibleModules(permissions: readonly string[]): LawModule[] {
+export function visibleModules(permissions: readonly string[], legacy: LegacyOptions = NO_LEGACY): LawModule[] {
   return lawModules
     .map((module) => ({
       ...module,
-      items: module.items.filter((item) => canSee(item, permissions)),
+      items: module.legacyOnly ? legacyLinks(legacy, permissions) : module.items.filter((item) => canSee(item, permissions)),
       settings: module.settings.filter((item) => canSee(item, permissions)),
       action: module.action && canSee(module.action, permissions) ? module.action : undefined,
     }))
@@ -128,6 +162,7 @@ export function moduleHome(module: LawModule): string {
 
 /** O módulo a que a rota pertence, para destacar o círculo e abrir o painel certo. */
 export function moduleForPath(pathname: string): ModuleId | null {
+  if (legacyKeyForPath(pathname)) return 'antigo';
   const found = lawModules.find((module) => pathname === module.base || pathname.startsWith(`${module.base}/`));
   return found?.id ?? null;
 }
@@ -149,6 +184,6 @@ export function isCurrentLink(pathname: string, link: ModuleLink): boolean {
  * painel de Expedições, que explica a falta de perfil ou de permissão.
  */
 export function landingPath(permissions: readonly string[]): string {
-  const first = visibleModules(permissions).find((module) => !module.footer);
+  const first = visibleModules(permissions).find((module) => !module.footer && !module.legacyOnly);
   return first ? moduleHome(first) : '/expedicoes';
 }

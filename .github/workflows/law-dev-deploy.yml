@@ -49,6 +49,8 @@ jobs:
         env:
           NEXT_PUBLIC_LAW_API_BASE_URL: /api
           LAW_WEB_FRAME_ANCESTORS: ${{ vars.LAW_DEV_FRAME_ANCESTORS }}
+          # Site antigo da Vara: as telas PHP abrem no círculo "Antigo" (Etapa 1 da migração).
+          NEXT_PUBLIC_LAW_LEGACY_SITE_ORIGIN: ${{ vars.LAW_DEV_LEGACY_SITE_ORIGIN || 'https://dev.ios1vcrime.com.br' }}
         run: |
           set -euo pipefail
           test -n "$LAW_WEB_FRAME_ANCESTORS"
