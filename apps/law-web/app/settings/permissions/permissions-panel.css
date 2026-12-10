@@ -144,3 +144,26 @@
 .perm-dialog-actions button:focus-visible { outline: 2px solid #3B1F5C; outline-offset: 2px; }
 .perm-dialog { border-radius: 6px; font-family: inherit; }
 .app-main:has(.permissions-page) { background: radial-gradient(900px 520px at 4% 0%, rgb(183 190 126 / .34), transparent 62%), radial-gradient(900px 560px at 100% 0%, rgb(59 31 92 / .16), transparent 60%), linear-gradient(180deg, #efe9f7 0%, #f6f5f1 55%, #f0f2e2 100%); }
+
+/* Substituições de chefia em linha do tempo (REI-674, proposta C). */
+.perm-subs { margin-bottom: 16px; }
+.perm-subs__scale { display: grid; grid-template-columns: 230px 1fr 40px; gap: 12px; color: #6B6575; font-size: 12px; }
+.perm-subs__ticks { display: flex; justify-content: space-between; }
+.perm-subs__list { list-style: none; margin: 4px 0 0; padding: 0; }
+.perm-subs__row { display: grid; grid-template-columns: 230px 1fr 40px; gap: 12px; align-items: center; padding: 8px 0; border-top: 1px solid #EEEAF3; }
+.perm-subs__who { display: flex; flex-direction: column; min-width: 0; }
+.perm-subs__who span { font-size: 12px; }
+.perm-subs__track { position: relative; height: 22px; background: #F3F0F6; border-radius: 4px; }
+.perm-subs__bar { position: absolute; top: 0; bottom: 0; border-radius: 4px; transform-origin: left center; animation: perm-subs-grow 480ms ease-out both; animation-delay: calc(var(--i, 0) * 60ms); }
+.perm-subs__bar--active { background: #5F6D1A; }
+.perm-subs__bar--scheduled { background: #9B84B5; }
+.perm-subs__bar--ended, .perm-subs__bar--revoked { background: #C5B8D6; }
+.perm-subs__empty { margin: 12px 0; }
+.perm-subs__insight { margin: 12px 0 0; }
+@keyframes perm-subs-grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@media (prefers-reduced-motion: reduce) { .perm-subs__bar { animation: none; } }
+@media (max-width: 720px) {
+  .perm-subs__scale { display: none; }
+  .perm-subs__row { grid-template-columns: 1fr 40px; }
+  .perm-subs__track { grid-column: 1 / -1; grid-row: 2; }
+}

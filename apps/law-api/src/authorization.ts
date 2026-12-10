@@ -21,6 +21,17 @@ export type LawRoleProfile = {
   custom: boolean;
   permissions: readonly LawPermission[];
 };
+/** Substituição de chefia (REI-674). `state` é derivado das datas e do status gravado, nunca digitado. */
+export type LawUnitSubstitute = {
+  leadSubject: string;
+  leadName: string | null;
+  substituteSubject: string;
+  substituteName: string | null;
+  validFrom: string;
+  validUntil: string | null;
+  state: 'scheduled' | 'active' | 'ended' | 'revoked';
+};
+
 export type LawUnitMember = {
   subject: string;
   userIdentifier: string;
@@ -194,6 +205,8 @@ type ProcessInclusionRow = RowDataPacket & {
   includedSubject: string; validFrom: Date | string; validUntil: Date | string | null;
   grantedBySubject: string; revokedAt: Date | string | null;
 };
+
+export class SubstituteNotFoundError extends Error {}
 
 export class AuthorizationService {
   constructor(private readonly pool: Pool, private readonly cpfIdentitySecret: string) {}
@@ -854,6 +867,56 @@ export class AuthorizationService {
     });
   }
 
+  /** Chefia vê só a própria substituição; o administrador da unidade vê todas. */
+  async listSubstitutes(session: LawSession): Promise<LawUnitSubstitute[]> {
+    const snapshot = await this.resolve(session);
+    if (!snapshot || !hasLawPermission(snapshot, 'substitutes.manage')) throw new AuthorizationDeniedError();
+    const sees = snapshot.roles.includes('administrator') ? null : session.subject;
+    const [rows] = await this.pool.execute<Array<RowDataPacket & {
+      leadSubject: string; leadName: string | null; substituteSubject: string; substituteName: string | null;
+      validFrom: Date | string; validUntil: Date | string | null; status: 'active' | 'revoked'; now: Date | string;
+    }>>(`SELECT s.lead_subject AS leadSubject, la.display_name AS leadName,
+        s.substitute_subject AS substituteSubject, sa.display_name AS substituteName,
+        s.valid_from AS validFrom, s.valid_until AS validUntil, s.status, CURRENT_TIMESTAMP(3) AS now
+      FROM law_unit_substitutes AS s
+      LEFT JOIN law_user_unit_assignments AS la ON la.issuer = s.lead_issuer AND la.subject = s.lead_subject
+        AND la.organization_id = s.organization_id AND la.unit_id = s.unit_id
+      LEFT JOIN law_user_unit_assignments AS sa ON sa.issuer = s.substitute_issuer AND sa.subject = s.substitute_subject
+        AND sa.organization_id = s.organization_id AND sa.unit_id = s.unit_id
+      WHERE s.organization_id = ? AND s.unit_id = ? AND s.lead_issuer = ? AND (? IS NULL OR s.lead_subject = ?)
+      ORDER BY s.valid_from DESC, s.lead_subject`,
+    [session.tenant.organizationId, session.tenant.unitId, session.issuer, sees, sees]);
+    return rows.map((row) => {
+      const from = new Date(row.validFrom).getTime();
+      const until = row.validUntil === null ? null : new Date(row.validUntil).getTime();
+      const now = new Date(row.now).getTime();
+      const state = row.status === 'revoked' ? 'revoked' : from > now ? 'scheduled' : until !== null && until <= now ? 'ended' : 'active';
+      return {
+        leadSubject: row.leadSubject, leadName: row.leadName, substituteSubject: row.substituteSubject, substituteName: row.substituteName,
+        validFrom: new Date(row.validFrom).toISOString(), validUntil: until === null ? null : new Date(until).toISOString(), state,
+      };
+    });
+  }
+
+  /** Encerra antes do prazo: a linha fica como revogada e o histórico permanece na auditoria. */
+  async endSubstitute(session: LawSession, leadSubject: string): Promise<void> {
+    const snapshot = await this.resolve(session);
+    if (!snapshot || !hasLawPermission(snapshot, 'substitutes.manage')) throw new AuthorizationDeniedError();
+    if (!snapshot.roles.includes('administrator') && leadSubject !== session.subject) throw new AuthorizationDeniedError();
+    const ended: Record<string, unknown> = {};
+    await this.withAudit(session, 'authorization.substitute.revoked', 'unit_substitute', leadSubject, ended, async (connection) => {
+      const [current] = await connection.execute<Array<RowDataPacket & { substituteSubject: string }>>(
+        `SELECT substitute_subject AS substituteSubject FROM law_unit_substitutes
+        WHERE organization_id = ? AND unit_id = ? AND lead_issuer = ? AND lead_subject = ? AND status = 'active' FOR UPDATE`,
+        [session.tenant.organizationId, session.tenant.unitId, session.issuer, leadSubject]);
+      if (!current[0]) throw new SubstituteNotFoundError();
+      ended.substituteSubject = current[0].substituteSubject;
+      await connection.execute(`UPDATE law_unit_substitutes SET status = 'revoked'
+        WHERE organization_id = ? AND unit_id = ? AND lead_issuer = ? AND lead_subject = ?`,
+      [session.tenant.organizationId, session.tenant.unitId, session.issuer, leadSubject]);
+    });
+  }
+
   async changeWorkAssignment(session: LawSession, workItemId: string, assigneeSubject: string, confirm: boolean): Promise<void> {
     const snapshot = await this.resolve(session);
     if (!snapshot || !hasLawPermission(snapshot, 'work.assign')) throw new AuthorizationDeniedError();
@@ -1173,6 +1236,32 @@ export function registerAuthorization(app: FastifyInstance, pool: Pool, cpfIdent
       if (error instanceof AuthorizationDeniedError) return reply.code(403).send({ error: 'permission_denied' });
       if (error instanceof UnitPolicyDeniedError) return reply.code(403).send({ error: 'unit_policy_denied' });
       if (error instanceof InvalidAssignmentError) return reply.code(422).send({ error: 'invalid_substitute' });
+      throw error;
+    }
+  });
+
+  app.get('/authorization/substitutes', async (request, reply) => {
+    try {
+      reply.header('Cache-Control', 'no-store');
+      return await service.listSubstitutes((request as FastifyRequest & { lawSession: LawSession }).lawSession);
+    } catch (error) {
+      if (error instanceof AuthorizationDeniedError) return reply.code(403).send({ error: 'permission_denied' });
+      throw error;
+    }
+  });
+
+  app.delete<{ Params: { leadSubject: string } }>('/authorization/substitutes/:leadSubject', {
+    schema: { params: { type: 'object', additionalProperties: false, required: ['leadSubject'], properties: {
+      leadSubject: { type: 'string', minLength: 1, maxLength: 255 },
+    } } },
+  }, async (request, reply) => {
+    const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
+    try {
+      await service.endSubstitute(session, request.params.leadSubject);
+      return reply.code(204).send();
+    } catch (error) {
+      if (error instanceof AuthorizationDeniedError) return reply.code(403).send({ error: 'permission_denied' });
+      if (error instanceof SubstituteNotFoundError) return reply.code(404).send({ error: 'substitute_not_found' });
       throw error;
     }
   });

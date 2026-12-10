@@ -113,4 +113,45 @@ describe('Law role authorization', () => {
       .rejects.toBeInstanceOf(AuthorizationDeniedError);
     expect(calls.some((sql) => sql.includes('INSERT INTO law_process_inclusions'))).toBe(false);
   });
+
+  describe('substituições de chefia (REI-674)', () => {
+    const sessionOf = (subject: string) => ({
+      issuer: 'https://cloud.example', subject, tenant: { organizationId: 'org-1', unitId: 'unit-1' },
+    } as Parameters<AuthorizationService['listSubstitutes']>[0]);
+    const poolFor = (role: string, substituteRows: unknown[] = []) => {
+      const calls: Array<{ sql: string; values: unknown[] }> = [];
+      const pool = {
+        async execute(sql: string, values: unknown[] = []) {
+          calls.push({ sql, values });
+          if (sql.includes('SELECT r.role_code')) return [[{ role, moduleEnabled: 1 }], []];
+          if (sql.includes('FROM law_unit_substitutes AS s')) return [substituteRows, []];
+          return [[], []];
+        },
+      } as unknown as Pool;
+      return { pool, calls };
+    };
+
+    it('nega a listagem a quem não tem a permissão de substituições', async () => {
+      const { pool } = poolFor('server');
+      const service = new AuthorizationService(pool, 'test-secret-that-is-at-least-thirty-two-bytes');
+      await expect(service.listSubstitutes(sessionOf('server-1'))).rejects.toBeInstanceOf(AuthorizationDeniedError);
+      await expect(service.endSubstitute(sessionOf('server-1'), 'lead-1')).rejects.toBeInstanceOf(AuthorizationDeniedError);
+    });
+
+    it('deriva o estado pelas datas e pelo status gravado', async () => {
+      const now = '2026-12-10T12:00:00.000Z';
+      const base = { leadSubject: 'lead-1', leadName: 'Chefia', substituteSubject: 's-1', substituteName: 'Servidora', now };
+      const { pool, calls } = poolFor('lead', [
+        { ...base, validFrom: '2026-12-01T00:00:00.000Z', validUntil: null, status: 'active' },
+        { ...base, validFrom: '2026-12-20T00:00:00.000Z', validUntil: '2026-12-30T00:00:00.000Z', status: 'active' },
+        { ...base, validFrom: '2026-11-01T00:00:00.000Z', validUntil: '2026-11-10T00:00:00.000Z', status: 'active' },
+        { ...base, validFrom: '2026-12-01T00:00:00.000Z', validUntil: null, status: 'revoked' },
+      ]);
+      const service = new AuthorizationService(pool, 'test-secret-that-is-at-least-thirty-two-bytes');
+      const items = await service.listSubstitutes(sessionOf('lead-1'));
+      expect(items.map((item) => item.state)).toEqual(['active', 'scheduled', 'ended', 'revoked']);
+      // chefia que não é administradora vê só a própria linha
+      expect(calls.find((call) => call.sql.includes('FROM law_unit_substitutes AS s'))?.values.slice(-2)).toEqual(['lead-1', 'lead-1']);
+    });
+  });
 });

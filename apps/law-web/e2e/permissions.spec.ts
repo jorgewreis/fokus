@@ -107,3 +107,44 @@ test('summarises the unit with indicators, insight and charts from cpfLinked', a
   await expect(charts.getByText('Suspensas')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Matriz de permissões' })).toBeVisible();
 });
+
+test('lists chief substitutions on a timeline, registers one and ends another (REI-674)', async ({ page }) => {
+  const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString();
+  const substitutes = [
+    { leadSubject: 'lead-synthetic', leadName: 'Chefia Sintética', substituteSubject: 'server-synthetic', substituteName: 'Servidora Sintética',
+      validFrom: day(-2), validUntil: day(10), state: 'active' },
+  ];
+  const member = (subject: string, name: string, role: 'lead' | 'server') => ({ subject, displayName: name, role,
+    userIdentifier: subject, cpfLinked: true, profileCode: role, profileName: role, status: 'active', updatedAt: '2026-12-03T10:00:00.000Z',
+    profiles: [{ profileCode: role, profileName: role, role }] });
+  const replies: Replies = {
+    ...signedIn,
+    'GET /auth/session': { status: 200, body: { ...session, subject: 'admin-synthetic' } },
+    'GET /auth/authorization': { status: 200, body: { ...adminAuth, permissions: [...adminAuth.permissions, 'substitutes.manage'] } },
+    'GET /authorization/profiles': { status: 200, body: panelProfiles },
+    'GET /authorization/members': { status: 200, body: [member('lead-synthetic', 'Chefia Sintética', 'lead'), member('server-synthetic', 'Servidora Sintética', 'server')] },
+    'GET /authorization/audit': { status: 200, body: [] },
+    'GET /authorization/substitutes': () => ({ status: 200, body: substitutes }),
+    'POST /authorization/substitutes': () => ({ status: 204 }),
+    'DELETE /authorization/substitutes/lead-synthetic': () => { substitutes.length = 0; return { status: 204 }; },
+  };
+  const calls = await mockApi(page, replies);
+  await page.goto('/settings/permissions');
+
+  const card = page.getByRole('region', { name: 'Substituições de chefia' });
+  await expect(card.getByText('Servidora Sintética')).toBeVisible();
+  await expect(card.getByRole('img', { name: /Em vigor/ })).toBeVisible();
+
+  await card.getByRole('button', { name: 'Nova substituição' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Nova substituição' });
+  await dialog.getByLabel('Substituto').selectOption('server-synthetic');
+  await dialog.getByRole('button', { name: 'Registrar substituição' }).click();
+  await expect(page.getByText('Substituição registrada e auditada.')).toBeVisible();
+  expect(calls.find((call) => call.key === 'POST /authorization/substitutes')?.body)
+    .toMatchObject({ leadSubject: 'lead-synthetic', substituteSubject: 'server-synthetic', validUntil: null });
+
+  await card.getByRole('button', { name: /Mais ações da substituição de Chefia Sintética/ }).click();
+  await page.getByRole('menuitem', { name: 'Encerrar substituição' }).click();
+  await expect(page.getByText('Substituição encerrada e auditada.')).toBeVisible();
+  await expect(card.getByText('Nenhuma substituição neste período.')).toBeVisible();
+});

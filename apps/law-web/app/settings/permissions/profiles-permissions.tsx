@@ -16,6 +16,7 @@ import {
 } from '../../../lib/law-api';
 import './permissions-panel.css';
 import { StreamIcon } from '../../stream-icon';
+import { SubstitutesCard } from './substitutes-card';
 
 const permissionGroups = [
   { title: 'Expedições, processos e tarefas', items: [
@@ -67,6 +68,7 @@ export function ProfilesPermissionsPrototype() {
   const [failed, setFailed] = useState(false);
   const [saving, setSaving] = useState(false);
   const [canManage, setCanManage] = useState(false);
+  const [authorization, setAuthorization] = useState<LawAuthorizationView | null>(null);
   const [linkingMember, setLinkingMember] = useState<LawUnitMemberView | null>(null);
   const [inspectedSubject, setInspectedSubject] = useState<string | null>(null);
   const [cpf, setCpf] = useState('');
@@ -80,6 +82,7 @@ export function ProfilesPermissionsPrototype() {
       lawGet<LawUnitMemberView[]>('/authorization/members'),
       lawGet<LawProfileAuditView[]>('/authorization/audit'),
     ]);
+    setAuthorization(currentAuthorization);
     setCanManage(currentAuthorization.role === 'administrator' && currentAuthorization.permissions.includes('profiles.manage'));
     setProfiles(nextProfiles);
     setMembers(nextMembers);
@@ -369,6 +372,8 @@ export function ProfilesPermissionsPrototype() {
           <button type="button" className="permissions-primary-button" disabled={!isDirty || saving} onClick={() => void savePermissions()}>{saving ? 'Salvando…' : 'Salvar permissões'}</button>
         </div>}
       </section>
+
+      {authorization && <SubstitutesCard members={members} authorization={authorization} />}
 
       <section className="perm-people-grid" aria-labelledby="people-list-title">
         <div className="perm-card">

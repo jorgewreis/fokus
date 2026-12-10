@@ -137,3 +137,14 @@ export async function lawSend(method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', path:
     body: body === undefined ? undefined : JSON.stringify(body),
   });
 }
+
+/** Substituição de chefia (REI-674); `state` vem do servidor, derivado das datas e do status gravado. */
+export type LawSubstituteView = {
+  leadSubject: string;
+  leadName: string | null;
+  substituteSubject: string;
+  substituteName: string | null;
+  validFrom: string;
+  validUntil: string | null;
+  state: 'scheduled' | 'active' | 'ended' | 'revoked';
+};
