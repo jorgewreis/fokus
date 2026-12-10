@@ -366,7 +366,8 @@ export async function mount(root, context = {}) {
         // A janela de confirmação abre sobre a tabela, com a gaveta já fechada.
         window.setTimeout(() => { if (active && !context.signal?.aborted) openActionDialog("reset-mfa", target.id, "Redefinir segundo fator?", `${target.name} · ${target.email}`); }, 250);
     });
-    document.addEventListener("click", (event) => { if (!event.target.closest("#user-drawer-menu")) closeMenu(); });
+    const closeMenuOnOutsideClick = (event) => { if (!event.target.closest("#user-drawer-menu")) closeMenu(); };
+    document.addEventListener("click", closeMenuOnOutsideClick);
     $("#user-drawer-menu").addEventListener("keydown", (event) => { if (event.key === "Escape" && !$("#user-drawer-menu-list").hidden) { event.stopPropagation(); closeMenu(); $("#user-drawer-menu-trigger").focus(); } });
     $("#user-drawer-close").addEventListener("click", () => { ++detailVersion; drawerController.close(); });
     $("#user-form-cancel").addEventListener("click", () => { ++detailVersion; drawerController.close(); });
@@ -388,7 +389,7 @@ export async function mount(root, context = {}) {
     document.addEventListener("keydown", invalidateOnEscape);
     if (mutationState) syncMutation();
     load();
-    const dispose = () => { if (!active) return; mutationListeners.delete(syncMutation); trigger?.removeEventListener("fs:hide", invalidateDetail); document.removeEventListener("keydown", invalidateOnEscape); active = false; ++listVersion; ++detailVersion; drawerController.dispose(); modal?.dispose?.(); window.disposeBackofficeRecordsPage?.(root); };
+    const dispose = () => { if (!active) return; mutationListeners.delete(syncMutation); trigger?.removeEventListener("fs:hide", invalidateDetail); document.removeEventListener("keydown", invalidateOnEscape); document.removeEventListener("click", closeMenuOnOutsideClick); active = false; ++listVersion; ++detailVersion; drawerController.dispose(); modal?.dispose?.(); window.disposeBackofficeRecordsPage?.(root); };
     context.signal?.addEventListener("abort", dispose, { once: true });
     return dispose;
 }
