@@ -30,6 +30,7 @@ import { hasLawPermission, processVisibilitySql, type LawPermission, type LawRol
 import { explainRanking, OrderingWeightsService, orderingSql, type RankingColumns } from './ordering.js';
 import { openTaskDemand } from './allocation-rules.js';
 import { formatCnjNumber } from './processes.js';
+import { shortTaskCodePattern } from './task-code.js';
 
 const TIME_ZONE = 'America/Bahia';
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -337,7 +338,9 @@ export class WorkListingService {
     const search = query.q?.trim();
     if (search) {
       const digits = /^[\d.\-\s]+$/.test(search) ? search.replace(/\D/g, '') : '';
-      if (digits) add('(title LIKE ? OR cnjDigits LIKE ?)', likePattern(search), `%${digits}%`);
+      const code = shortTaskCodePattern(search);
+      if (code) add('(title LIKE ? OR title LIKE ?)', likePattern(search), code);
+      else if (digits) add('(title LIKE ? OR cnjDigits LIKE ?)', likePattern(search), `%${digits}%`);
       else add('title LIKE ?', likePattern(search));
     }
     if (query.mine) add('mine > 0');
@@ -462,7 +465,9 @@ export class WorkListingService {
     if (search) {
       const pattern = likePattern(search);
       const digits = /^[\d.\-\s]+$/.test(search) ? search.replace(/\D/g, '') : '';
-      if (digits) add('(wi.title LIKE ? OR a.display_name LIKE ? OR p.cnj_digits LIKE ?)', pattern, pattern, `%${digits}%`);
+      const code = shortTaskCodePattern(search);
+      if (code) add('(wi.title LIKE ? OR a.display_name LIKE ? OR wi.title LIKE ?)', pattern, pattern, code);
+      else if (digits) add('(wi.title LIKE ? OR a.display_name LIKE ? OR p.cnj_digits LIKE ?)', pattern, pattern, `%${digits}%`);
       else add('(wi.title LIKE ? OR a.display_name LIKE ?)', pattern, pattern);
     }
     if (query.mine) add('wi.assignee_issuer = ? AND wi.assignee_subject = ?', session.issuer, session.subject);

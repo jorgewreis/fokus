@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bahiaStamp, TASK_CODE_PATTERN, withTaskCode } from '../src/task-code.js';
+import { bahiaStamp, shortTaskCodePattern, TASK_CODE_PATTERN, withTaskCode } from '../src/task-code.js';
 
 describe('task code', () => {
   it('writes the date and time of Bahia with a two-digit year', () => {
@@ -11,5 +11,13 @@ describe('task code', () => {
     expect(withTaskCode('TAR2612092105091234 - Antigo', 'Novo')).toBe('TAR2612092105091234 - Novo');
     expect(withTaskCode('Sem código', 'Novo')).toBe('Novo');
     expect(TASK_CODE_PATTERN.test('TAR2612092105091234 - Novo')).toBe(true);
+  });
+
+  it('finds a task by the short form shown on screen', () => {
+    expect(shortTaskCodePattern('TAR-091234')).toBe('%091234 - %');
+    expect(shortTaskCodePattern('tar091234')).toBe('%091234 - %');
+    expect(shortTaskCodePattern('TAR2612092105091234')).toBe('%2612092105091234 - %');
+    expect(shortTaskCodePattern('Intimar')).toBeNull();
+    expect(shortTaskCodePattern('TAR-')).toBeNull();
   });
 });
