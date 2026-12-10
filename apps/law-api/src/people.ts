@@ -1,47 +1,102 @@
-import { randomUUID } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes, randomUUID } from 'node:crypto';
 import type { Pool, PoolConnection, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import {
-  isLawPerson,
   isLawPersonRegistration,
-  LAW_PERSON_KINDS,
+  isLawPersonUpdate,
   lawPeopleSummarySchema,
+  lawPersonDetailSchema,
   lawPersonRegistrationSchema,
   lawPersonSchema,
   type LawPeopleSummary,
   type LawPerson,
-  type LawPersonKind,
+  type LawPersonAddress,
+  type LawPersonDetail,
+  type LawPersonDocument,
+  type LawPersonDocumentType,
+  type LawPersonEmail,
+  type LawPersonPhone,
   type LawPersonRegistration,
+  type LawPersonUpdate,
 } from '@fokus/contracts';
-import type { LawSession } from '@fokus/auth';
+import { isValidCpf, type LawSession } from '@fokus/auth';
 import { hasLawPermission, type LawRole } from './authorization.js';
 
 type PersonRow = RowDataPacket & {
   personId: string;
   fullName: string;
-  personKind: LawPersonKind;
+  birthDate: Date | string | null;
+  birthplace: string | null;
   createdAt: Date | string;
   updatedAt: Date | string;
 };
+type DocumentRow = RowDataPacket & { documentType: LawPersonDocumentType; numberCiphertext: Buffer; issuer: string | null };
+type AddressRow = RowDataPacket & {
+  street: string; streetNumber: string | null; complement: string | null; district: string | null;
+  city: string; state: string; postalCode: string | null;
+};
+type PhoneRow = RowDataPacket & { phoneNumber: string; label: string | null };
+type EmailRow = RowDataPacket & { email: string };
+type SummaryRow = RowDataPacket & { total: number | string; recent: number | string | null };
 
 export const LAW_PEOPLE_LIST_LIMIT = 200;
+const RECENT_DAYS = 30;
 
 export class PersonNotFoundError extends Error {}
+/** O CPF informado já pertence a outra pessoa da unidade. */
+export class PersonCpfTakenError extends Error {}
 
-/** Filtros da lista (REI-701): busca por parte do nome e tipo. */
-export type PeopleListFilter = { query?: string; kind?: LawPersonKind };
-
-type SummaryRow = RowDataPacket & { personKind: LawPersonKind; total: number | string; recent: number | string | null };
-
-const RECENT_DAYS = 30;
+/** Filtro da lista (REI-701): busca por parte do nome. */
+export type PeopleListFilter = { query?: string };
 
 /** Escapa os curingas do LIKE para que `%` e `_` digitados sejam procurados como texto. */
 export function likeContains(text: string): string {
   return `%${text.replace(/[\\%_]/g, (match) => `\\${match}`)}%`;
 }
 
+/**
+ * Proteção dos números de documento (REI-701). O número fica cifrado com AES-256-GCM; a chave é derivada do segredo
+ * de identidade da API, com um contexto próprio, para não reaproveitar a chave de outro uso. O CPF também gera um HMAC,
+ * que deixa o banco recusar a mesma pessoa duas vezes na unidade sem guardar o número em claro.
+ */
+export class PersonDocumentProtector {
+  private readonly key: Buffer;
+
+  constructor(private readonly secret: string) {
+    if (Buffer.byteLength(secret) < 32) throw new Error('Person document secret must have at least 32 bytes.');
+    this.key = Buffer.from(hkdfSync('sha256', secret, 'fokus-law', 'fokus-law:person-documents:v1', 32));
+  }
+
+  seal(number: string): Buffer {
+    const iv = randomBytes(12);
+    const cipher = createCipheriv('aes-256-gcm', this.key, iv);
+    const body = Buffer.concat([cipher.update(number, 'utf8'), cipher.final()]);
+    return Buffer.concat([iv, cipher.getAuthTag(), body]);
+  }
+
+  open(sealed: Buffer): string {
+    const decipher = createDecipheriv('aes-256-gcm', this.key, sealed.subarray(0, 12));
+    decipher.setAuthTag(sealed.subarray(12, 28));
+    return Buffer.concat([decipher.update(sealed.subarray(28)), decipher.final()]).toString('utf8');
+  }
+
+  cpfHmac(cpf: string): string {
+    return createHmac('sha256', this.secret).update(`fokus-law:person-cpf:v1:${cpf}`, 'utf8').digest('hex');
+  }
+}
+
 function toIso(value: Date | string): string {
   return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
+}
+
+/** DATE do MySQL chega como Date à meia-noite UTC (o pool usa timezone 'Z') ou como texto; devolve AAAA-MM-DD. */
+function toCalendarDate(value: Date | string | null): string | null {
+  if (value === null) return null;
+  if (value instanceof Date) {
+    const pad = (part: number) => String(part).padStart(2, '0');
+    return `${value.getUTCFullYear()}-${pad(value.getUTCMonth() + 1)}-${pad(value.getUTCDate())}`;
+  }
+  return value.slice(0, 10);
 }
 
 function mapPerson(session: LawSession, row: PersonRow): LawPerson {
@@ -50,29 +105,41 @@ function mapPerson(session: LawSession, row: PersonRow): LawPerson {
     unitId: session.tenant.unitId,
     id: row.personId,
     fullName: row.fullName,
-    kind: row.personKind,
+    birthDate: toCalendarDate(row.birthDate),
+    birthplace: row.birthplace,
     createdAt: toIso(row.createdAt),
     updatedAt: toIso(row.updatedAt),
   };
 }
 
+/** Regras que o contrato não alcança: dígitos verificadores do CPF e no máximo um CPF por pessoa. */
+function documentsValid(documents: readonly LawPersonDocument[] | undefined): boolean {
+  if (!documents) return true;
+  const cpfs = documents.filter((document) => document.type === 'cpf');
+  return cpfs.length <= 1 && cpfs.every((document) => isValidCpf(document.number));
+}
+
 const selectPerson = `
-  SELECT person_id AS personId, full_name AS fullName, person_kind AS personKind,
+  SELECT person_id AS personId, full_name AS fullName, birth_date AS birthDate, birthplace,
     created_at AS createdAt, updated_at AS updatedAt
   FROM law_people
 `;
+const byPerson = 'WHERE organization_id = ? AND unit_id = ? AND person_id = ?';
 
-/** Cadastro de pessoas da unidade. Nunca cruza organização ou unidade e não guarda CPF (REI-512). */
+/**
+ * Cadastro de pessoas da unidade (REI-512, REI-701). Nunca cruza organização ou unidade. O papel da pessoa
+ * (réu, vítima…) não é gravado aqui: fica no vínculo com cada processo; `person_kind` é legado e não é mais lido.
+ */
 export class PeopleService {
-  constructor(private readonly pool: Pool) {}
+  private readonly protector: PersonDocumentProtector;
+
+  constructor(private readonly pool: Pool, secret: string) {
+    this.protector = new PersonDocumentProtector(secret);
+  }
 
   async list(session: LawSession, filter: PeopleListFilter = {}): Promise<LawPerson[]> {
     const conditions = ['organization_id = ?', 'unit_id = ?'];
     const values: string[] = [session.tenant.organizationId, session.tenant.unitId];
-    if (filter.kind) {
-      conditions.push('person_kind = ?');
-      values.push(filter.kind);
-    }
     const query = filter.query?.trim();
     if (query) {
       conditions.push('full_name LIKE ?');
@@ -90,73 +157,132 @@ export class PeopleService {
   async summary(session: LawSession, now: Date = new Date()): Promise<LawPeopleSummary> {
     const since = new Date(now.getTime() - RECENT_DAYS * 24 * 60 * 60 * 1000);
     const [rows] = await this.pool.execute<SummaryRow[]>(`
-      SELECT person_kind AS personKind, COUNT(*) AS total, SUM(created_at >= ?) AS recent
+      SELECT COUNT(*) AS total, SUM(created_at >= ?) AS recent
       FROM law_people
       WHERE organization_id = ? AND unit_id = ?
-      GROUP BY person_kind
     `, [since, session.tenant.organizationId, session.tenant.unitId]);
-    return summarizePeople(rows, now);
+    return summarizePeople(rows[0], now);
   }
 
-  async create(session: LawSession, input: LawPersonRegistration): Promise<LawPerson> {
-    if (!isLawPersonRegistration(input)) throw new TypeError('Person registration is invalid.');
+  async detail(session: LawSession, personId: string): Promise<LawPersonDetail> {
+    return this.readDetail(this.pool, session, personId);
+  }
+
+  async create(session: LawSession, input: LawPersonRegistration): Promise<LawPersonDetail> {
+    if (!isLawPersonRegistration(input) || !documentsValid(input.documents)) throw new TypeError('Person registration is invalid.');
     return this.withAudit(session, 'person.created', async (connection, personId) => {
       await connection.execute(`
         INSERT INTO law_people
-          (organization_id, unit_id, person_id, full_name, person_kind, created_by_issuer, created_by_subject)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
-      `, [session.tenant.organizationId, session.tenant.unitId, personId, input.fullName, input.kind,
-        session.issuer, session.subject]);
-      return this.readOne(connection, session, personId);
-    }, (person) => ({ kind: person.kind }));
+          (organization_id, unit_id, person_id, full_name, birth_date, birthplace, created_by_issuer, created_by_subject)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      `, [session.tenant.organizationId, session.tenant.unitId, personId, input.fullName, input.birthDate ?? null,
+        input.birthplace ?? null, session.issuer, session.subject]);
+      await this.writeLists(connection, session, personId, input);
+      return this.readDetail(connection, session, personId);
+    }, () => ({ fields: Object.keys(input).sort() }));
   }
 
-  async update(session: LawSession, personId: string, input: Partial<LawPersonRegistration>): Promise<LawPerson> {
-    if (Object.keys(input).length === 0) throw new TypeError('Person update is empty.');
-    if (input.fullName !== undefined && !isLawPersonRegistration({ fullName: input.fullName, kind: input.kind ?? 'other' })) {
-      throw new TypeError('Person update is invalid.');
-    }
-    if (input.kind !== undefined && !LAW_PERSON_KINDS.includes(input.kind)) throw new TypeError('Person update is invalid.');
+  /** Edição parcial: cada campo enviado substitui o anterior; uma lista enviada é regravada por inteiro. */
+  async update(session: LawSession, personId: string, input: LawPersonUpdate): Promise<LawPersonDetail> {
+    if (!isLawPersonUpdate(input) || !documentsValid(input.documents)) throw new TypeError('Person update is invalid.');
     return this.withAudit(session, 'person.updated', async (connection) => {
-      const [existing] = await connection.execute<PersonRow[]>(`${selectPerson}
-        WHERE organization_id = ? AND unit_id = ? AND person_id = ? FOR UPDATE
-      `, [session.tenant.organizationId, session.tenant.unitId, personId]);
-      if (!existing[0]) throw new PersonNotFoundError();
-      await connection.execute(`
-        UPDATE law_people SET full_name = ?, person_kind = ?
-        WHERE organization_id = ? AND unit_id = ? AND person_id = ?
-      `, [input.fullName ?? existing[0].fullName, input.kind ?? existing[0].personKind,
-        session.tenant.organizationId, session.tenant.unitId, personId]);
-      return this.readOne(connection, session, personId);
-    }, (person) => ({ changed: Object.keys(input).sort(), kind: person.kind }), personId);
+      const [existing] = await connection.execute<PersonRow[]>(`${selectPerson} ${byPerson} FOR UPDATE`,
+        [session.tenant.organizationId, session.tenant.unitId, personId]);
+      const current = existing[0];
+      if (!current) throw new PersonNotFoundError();
+      await connection.execute(`UPDATE law_people SET full_name = ?, birth_date = ?, birthplace = ? ${byPerson}`, [
+        input.fullName ?? current.fullName,
+        input.birthDate === undefined ? toCalendarDate(current.birthDate) : input.birthDate,
+        input.birthplace === undefined ? current.birthplace : input.birthplace,
+        session.tenant.organizationId, session.tenant.unitId, personId,
+      ]);
+      await this.writeLists(connection, session, personId, input);
+      return this.readDetail(connection, session, personId);
+    }, () => ({ changed: Object.keys(input).sort() }), personId);
   }
 
-  private async readOne(connection: Pool | PoolConnection, session: LawSession, personId: string): Promise<LawPerson> {
-    const [rows] = await connection.execute<PersonRow[]>(`${selectPerson}
-      WHERE organization_id = ? AND unit_id = ? AND person_id = ?
-    `, [session.tenant.organizationId, session.tenant.unitId, personId]);
-    if (!rows[0]) throw new Error('Person record was not found after write.');
-    return mapPerson(session, rows[0]);
+  private async writeLists(connection: PoolConnection, session: LawSession, personId: string, input: LawPersonUpdate): Promise<void> {
+    const key = [session.tenant.organizationId, session.tenant.unitId, personId];
+    const replace = async (table: string, columns: string[], rows: Array<Array<string | number | Buffer | null>>) => {
+      await connection.execute(`DELETE FROM ${table} ${byPerson}`, key);
+      for (const [position, row] of rows.entries()) {
+        await connection.execute(
+          `INSERT INTO ${table} (organization_id, unit_id, person_id, position, ${columns.join(', ')})
+           VALUES (?, ?, ?, ?, ${columns.map(() => '?').join(', ')})`,
+          [...key, position, ...row],
+        );
+      }
+    };
+    if (input.documents) {
+      try {
+        await replace('law_person_documents', ['document_type', 'number_ciphertext', 'issuer', 'cpf_hmac'],
+          input.documents.map((document) => [document.type, this.protector.seal(document.number), document.issuer ?? null,
+            document.type === 'cpf' ? this.protector.cpfHmac(document.number) : null]));
+      } catch (error) {
+        if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'ER_DUP_ENTRY') throw new PersonCpfTakenError();
+        throw error;
+      }
+    }
+    if (input.addresses) {
+      await replace('law_person_addresses', ['street', 'street_number', 'complement', 'district', 'city', 'state', 'postal_code'],
+        input.addresses.map((address) => [address.street, address.number ?? null, address.complement ?? null,
+          address.district ?? null, address.city, address.state, address.postalCode ?? null]));
+    }
+    if (input.phones) {
+      await replace('law_person_phones', ['phone_number', 'label'], input.phones.map((phone) => [phone.number, phone.label ?? null]));
+    }
+    if (input.emails) {
+      await replace('law_person_emails', ['email'], input.emails.map((email) => [email.address]));
+    }
+  }
+
+  private async readDetail(connection: Pool | PoolConnection, session: LawSession, personId: string): Promise<LawPersonDetail> {
+    const key = [session.tenant.organizationId, session.tenant.unitId, personId];
+    const [people] = await connection.execute<PersonRow[]>(`${selectPerson} ${byPerson}`, key);
+    if (!people[0]) throw new PersonNotFoundError();
+    const [documents] = await connection.execute<DocumentRow[]>(`
+      SELECT document_type AS documentType, number_ciphertext AS numberCiphertext, issuer
+      FROM law_person_documents ${byPerson} ORDER BY position`, key);
+    const [addresses] = await connection.execute<AddressRow[]>(`
+      SELECT street, street_number AS streetNumber, complement, district, city, state, postal_code AS postalCode
+      FROM law_person_addresses ${byPerson} ORDER BY position`, key);
+    const [phones] = await connection.execute<PhoneRow[]>(`
+      SELECT phone_number AS phoneNumber, label FROM law_person_phones ${byPerson} ORDER BY position`, key);
+    const [emails] = await connection.execute<EmailRow[]>(`
+      SELECT email FROM law_person_emails ${byPerson} ORDER BY position`, key);
+    return {
+      ...mapPerson(session, people[0]),
+      documents: documents.map((row): LawPersonDocument => ({
+        type: row.documentType, number: this.protector.open(Buffer.from(row.numberCiphertext)), issuer: row.issuer,
+      })),
+      addresses: addresses.map((row): LawPersonAddress => ({
+        street: row.street, number: row.streetNumber, complement: row.complement, district: row.district,
+        city: row.city, state: row.state, postalCode: row.postalCode,
+      })),
+      phones: phones.map((row): LawPersonPhone => ({ number: row.phoneNumber, label: row.label })),
+      emails: emails.map((row): LawPersonEmail => ({ address: row.email })),
+    };
   }
 
   private async withAudit(
     session: LawSession,
     actionCode: 'person.created' | 'person.updated',
-    operation: (connection: PoolConnection, personId: string) => Promise<LawPerson>,
-    eventData: (person: LawPerson) => Record<string, unknown>,
+    operation: (connection: PoolConnection, personId: string) => Promise<LawPersonDetail>,
+    eventData: () => Record<string, unknown>,
     existingPersonId?: string,
-  ): Promise<LawPerson> {
+  ): Promise<LawPersonDetail> {
     const personId = existingPersonId ?? randomUUID();
     const connection = await this.pool.getConnection();
     try {
       await connection.beginTransaction();
       const person = await operation(connection, personId);
+      // A auditoria registra quais campos mudaram, nunca os dados pessoais.
       const [audit] = await connection.execute<ResultSetHeader>(`
         INSERT INTO law_audit_events
           (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
         VALUES (?, ?, ?, ?, ?, ?, 'person', ?, ?)
       `, [randomUUID(), session.tenant.organizationId, session.tenant.unitId, session.issuer, session.subject,
-        actionCode, personId, JSON.stringify(eventData(person))]);
+        actionCode, personId, JSON.stringify(eventData())]);
       if (audit.affectedRows !== 1) throw new Error('Person audit event was not recorded.');
       await connection.commit();
       return person;
@@ -169,18 +295,9 @@ export class PeopleService {
   }
 }
 
-export function summarizePeople(rows: ReadonlyArray<{ personKind: LawPersonKind; total: number | string; recent: number | string | null }>, now: Date): LawPeopleSummary {
-  const byKind = Object.fromEntries(LAW_PERSON_KINDS.map((kind) => [kind, 0])) as Record<LawPersonKind, number>;
-  let total = 0;
-  let recent = 0;
-  for (const row of rows) {
-    if (!LAW_PERSON_KINDS.includes(row.personKind)) continue;
-    const count = Number(row.total);
-    byKind[row.personKind] += count;
-    total += count;
-    recent += Number(row.recent ?? 0);
-  }
-  return { total, recent, byKind, generatedAt: now.toISOString() };
+/** O banco devolve COUNT e SUM como número ou texto (DECIMAL), e SUM sem linhas como NULL. */
+export function summarizePeople(row: { total: number | string; recent: number | string | null } | undefined, now: Date): LawPeopleSummary {
+  return { total: Number(row?.total ?? 0), recent: Number(row?.recent ?? 0), generatedAt: now.toISOString() };
 }
 
 const errorResponse = {
@@ -192,8 +309,10 @@ const personIdParams = {
   properties: { id: { type: 'string', minLength: 1, maxLength: 36 } },
 } as const;
 
-export function registerPeopleRoutes(app: FastifyInstance, pool: Pool): void {
-  const people = new PeopleService(pool);
+const personResponse = { type: 'object', additionalProperties: false, required: ['person'], properties: { person: lawPersonDetailSchema } } as const;
+
+export function registerPeopleRoutes(app: FastifyInstance, pool: Pool, secret: string): void {
+  const people = new PeopleService(pool, secret);
 
   const authorize = async (request: FastifyRequest, permission: 'person.read' | 'person.manage') => {
     const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
@@ -201,6 +320,13 @@ export function registerPeopleRoutes(app: FastifyInstance, pool: Pool): void {
     const role: LawRole | null = authorization?.role ?? null;
     const allowed = Boolean(authorization && hasLawPermission(authorization, permission));
     return { session, allowed, role };
+  };
+
+  const fail = (error: unknown) => {
+    if (error instanceof PersonNotFoundError) return { status: 404, error: 'person_not_found' };
+    if (error instanceof PersonCpfTakenError) return { status: 409, error: 'person_cpf_taken' };
+    if (error instanceof TypeError) return { status: 422, error: 'invalid_person' };
+    return null;
   };
 
   app.get('/people/summary', {
@@ -214,14 +340,11 @@ export function registerPeopleRoutes(app: FastifyInstance, pool: Pool): void {
     return people.summary(session);
   });
 
-  app.get<{ Querystring: { q?: string; kind?: LawPersonKind } }>('/people', {
+  app.get<{ Querystring: { q?: string } }>('/people', {
     schema: {
       querystring: {
         type: 'object', additionalProperties: false,
-        properties: {
-          q: { type: 'string', maxLength: 255 },
-          kind: { type: 'string', enum: LAW_PERSON_KINDS },
-        },
+        properties: { q: { type: 'string', maxLength: 255 } },
       },
       response: {
         200: { type: 'object', additionalProperties: false, required: ['people'], properties: {
@@ -234,55 +357,54 @@ export function registerPeopleRoutes(app: FastifyInstance, pool: Pool): void {
     const { session, allowed } = await authorize(request, 'person.read');
     if (!allowed) return reply.header('Cache-Control', 'no-store').code(403).send({ error: 'permission_denied' });
     reply.header('Cache-Control', 'no-store');
-    return { people: await people.list(session, { query: request.query.q, kind: request.query.kind }) };
+    return { people: await people.list(session, { query: request.query.q }) };
+  });
+
+  app.get<{ Params: { id: string } }>('/people/:id', {
+    schema: { params: personIdParams, response: { 200: personResponse, 403: errorResponse, 404: errorResponse } },
+  }, async (request, reply) => {
+    const { session, allowed } = await authorize(request, 'person.read');
+    if (!allowed) return reply.header('Cache-Control', 'no-store').code(403).send({ error: 'permission_denied' });
+    try {
+      return reply.header('Cache-Control', 'no-store').code(200).send({ person: await people.detail(session, request.params.id) });
+    } catch (error) {
+      const failure = fail(error);
+      if (failure) return reply.header('Cache-Control', 'no-store').code(failure.status).send({ error: failure.error });
+      throw error;
+    }
   });
 
   app.post<{ Body: LawPersonRegistration }>('/people', {
     schema: {
       body: lawPersonRegistrationSchema,
-      response: {
-        201: { type: 'object', additionalProperties: false, required: ['person'], properties: { person: lawPersonSchema } },
-        403: errorResponse,
-        422: errorResponse,
-      },
-    },
-  }, async (request, reply) => {
-    const { session, allowed } = await authorize(request, 'person.manage');
-    if (!allowed) return reply.header('Cache-Control', 'no-store').code(403).send({ error: 'permission_denied' });
-    if (!isLawPersonRegistration(request.body)) {
-      return reply.header('Cache-Control', 'no-store').code(422).send({ error: 'invalid_person' });
-    }
-    const person = await people.create(session, request.body);
-    return reply.header('Cache-Control', 'no-store').code(201).send({ person });
-  });
-
-  app.patch<{ Params: { id: string }; Body: Partial<LawPersonRegistration> }>('/people/:id', {
-    schema: {
-      params: personIdParams,
-      body: {
-        type: 'object', additionalProperties: false, minProperties: 1,
-        properties: {
-          fullName: lawPersonRegistrationSchema.properties.fullName,
-          kind: lawPersonRegistrationSchema.properties.kind,
-        },
-      },
-      response: {
-        200: { type: 'object', additionalProperties: false, required: ['person'], properties: { person: lawPersonSchema } },
-        403: errorResponse,
-        404: errorResponse,
-        422: errorResponse,
-      },
+      response: { 201: personResponse, 403: errorResponse, 409: errorResponse, 422: errorResponse },
     },
   }, async (request, reply) => {
     const { session, allowed } = await authorize(request, 'person.manage');
     if (!allowed) return reply.header('Cache-Control', 'no-store').code(403).send({ error: 'permission_denied' });
     try {
-      const person = await people.update(session, request.params.id, request.body);
-      if (!isLawPerson(person)) throw new Error('Person response is invalid.');
-      return reply.header('Cache-Control', 'no-store').code(200).send({ person });
+      return reply.header('Cache-Control', 'no-store').code(201).send({ person: await people.create(session, request.body) });
     } catch (error) {
-      if (error instanceof PersonNotFoundError) return reply.header('Cache-Control', 'no-store').code(404).send({ error: 'person_not_found' });
-      if (error instanceof TypeError) return reply.header('Cache-Control', 'no-store').code(422).send({ error: 'invalid_person' });
+      const failure = fail(error);
+      if (failure) return reply.header('Cache-Control', 'no-store').code(failure.status).send({ error: failure.error });
+      throw error;
+    }
+  });
+
+  app.patch<{ Params: { id: string }; Body: LawPersonUpdate }>('/people/:id', {
+    schema: {
+      params: personIdParams,
+      body: { ...lawPersonRegistrationSchema, required: [], minProperties: 1 },
+      response: { 200: personResponse, 403: errorResponse, 404: errorResponse, 409: errorResponse, 422: errorResponse },
+    },
+  }, async (request, reply) => {
+    const { session, allowed } = await authorize(request, 'person.manage');
+    if (!allowed) return reply.header('Cache-Control', 'no-store').code(403).send({ error: 'permission_denied' });
+    try {
+      return reply.header('Cache-Control', 'no-store').code(200).send({ person: await people.update(session, request.params.id, request.body) });
+    } catch (error) {
+      const failure = fail(error);
+      if (failure) return reply.header('Cache-Control', 'no-store').code(failure.status).send({ error: failure.error });
       throw error;
     }
   });

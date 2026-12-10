@@ -1102,62 +1102,182 @@ export const lawComplianceClosureSchema = {
   properties: { observation: { type: 'string', minLength: 1, maxLength: 2000 } },
 };
 
-/** Tipos de pessoa do cadastro (REI-512). O cadastro não guarda CPF: a deduplicação segue pendente. */
-export const LAW_PERSON_KINDS = Object.freeze(['defendant', 'witness', 'victim', 'lawyer', 'other']);
+/**
+ * Cadastro de pessoas (REI-512, REI-701): dados da própria pessoa. O papel (réu, vítima, testemunha, advogado…) não é da
+ * pessoa: fica no vínculo com cada processo, porque a mesma pessoa pode ter papéis diferentes em cada um.
+ */
+export const LAW_PERSON_DOCUMENT_TYPES = Object.freeze(['cpf', 'rg', 'cnh', 'passport', 'oab', 'other']);
+export const LAW_BRAZIL_STATES = Object.freeze(['AC', 'AL', 'AM', 'AP', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MG', 'MS', 'MT', 'PA',
+  'PB', 'PE', 'PI', 'PR', 'RJ', 'RN', 'RO', 'RR', 'RS', 'SC', 'SE', 'SP', 'TO']);
+/** Quantos documentos, endereços, telefones e e-mails cada pessoa pode ter. */
+export const LAW_PERSON_LIST_MAX = 10;
 
-export const lawPersonRegistrationSchema = {
-  type: 'object',
-  additionalProperties: false,
-  required: ['fullName', 'kind'],
+const optionalText = (maxLength) => ({ anyOf: [{ type: 'string', minLength: 1, maxLength }, { type: 'null' }] });
+
+export const lawPersonDocumentSchema = {
+  type: 'object', additionalProperties: false, required: ['type', 'number'],
   properties: {
-    fullName: { type: 'string', minLength: 1, maxLength: 255 },
-    kind: { type: 'string', enum: LAW_PERSON_KINDS },
+    type: { type: 'string', enum: LAW_PERSON_DOCUMENT_TYPES },
+    number: { type: 'string', minLength: 1, maxLength: 40 },
+    issuer: optionalText(60),
   },
 };
 
+export const lawPersonAddressSchema = {
+  type: 'object', additionalProperties: false, required: ['street', 'city', 'state'],
+  properties: {
+    street: { type: 'string', minLength: 1, maxLength: 200 },
+    number: optionalText(20),
+    complement: optionalText(120),
+    district: optionalText(120),
+    city: { type: 'string', minLength: 1, maxLength: 120 },
+    state: { type: 'string', enum: LAW_BRAZIL_STATES },
+    postalCode: { anyOf: [{ type: 'string', pattern: '^[0-9]{8}$' }, { type: 'null' }] },
+  },
+};
+
+export const lawPersonPhoneSchema = {
+  type: 'object', additionalProperties: false, required: ['number'],
+  properties: {
+    number: { type: 'string', pattern: '^\\+?[0-9]{8,15}$' },
+    label: optionalText(40),
+  },
+};
+
+export const lawPersonEmailSchema = {
+  type: 'object', additionalProperties: false, required: ['address'],
+  properties: { address: { type: 'string', minLength: 3, maxLength: 254 } },
+};
+
+const personDataProperties = {
+  fullName: { type: 'string', minLength: 1, maxLength: 255 },
+  birthDate: { anyOf: [{ type: 'string', format: 'date' }, { type: 'null' }] },
+  birthplace: optionalText(120),
+};
+const personListProperties = {
+  documents: { type: 'array', maxItems: LAW_PERSON_LIST_MAX, items: lawPersonDocumentSchema },
+  addresses: { type: 'array', maxItems: LAW_PERSON_LIST_MAX, items: lawPersonAddressSchema },
+  phones: { type: 'array', maxItems: LAW_PERSON_LIST_MAX, items: lawPersonPhoneSchema },
+  emails: { type: 'array', maxItems: LAW_PERSON_LIST_MAX, items: lawPersonEmailSchema },
+};
+
+/** Cadastro e edição. Na edição, cada campo enviado substitui o anterior; listas são substituídas por inteiro. */
+export const lawPersonRegistrationSchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['fullName'],
+  properties: { ...personDataProperties, ...personListProperties },
+};
+
+const personRecordProperties = {
+  organizationId: { type: 'string', minLength: 1, maxLength: 64 },
+  unitId: { type: 'string', minLength: 1, maxLength: 64 },
+  id: { type: 'string', minLength: 1, maxLength: 64 },
+  ...personDataProperties,
+  createdAt: { type: 'string', format: 'date-time' },
+  updatedAt: { type: 'string', format: 'date-time' },
+};
+
+/** Linha da lista: sem documentos nem contatos. */
 export const lawPersonSchema = {
   type: 'object',
   additionalProperties: false,
-  required: ['organizationId', 'unitId', 'id', 'fullName', 'kind', 'createdAt', 'updatedAt'],
-  properties: {
-    organizationId: { type: 'string', minLength: 1, maxLength: 64 },
-    unitId: { type: 'string', minLength: 1, maxLength: 64 },
-    id: { type: 'string', minLength: 1, maxLength: 64 },
-    fullName: { type: 'string', minLength: 1, maxLength: 255 },
-    kind: { type: 'string', enum: LAW_PERSON_KINDS },
-    createdAt: { type: 'string', format: 'date-time' },
-    updatedAt: { type: 'string', format: 'date-time' },
-  },
+  required: ['organizationId', 'unitId', 'id', 'fullName', 'birthDate', 'birthplace', 'createdAt', 'updatedAt'],
+  properties: personRecordProperties,
+};
+
+/** Cadastro completo de uma pessoa. */
+export const lawPersonDetailSchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: [...lawPersonSchema.required, 'documents', 'addresses', 'phones', 'emails'],
+  properties: { ...personRecordProperties, ...personListProperties },
 };
 
 /** Painel de Gestão de Pessoas (REI-701): contagens de todo o cadastro da unidade, calculadas no servidor. */
 export const lawPeopleSummarySchema = {
   type: 'object', additionalProperties: false,
-  required: ['total', 'recent', 'byKind', 'generatedAt'],
+  required: ['total', 'recent', 'generatedAt'],
   properties: {
     total: { type: 'integer', minimum: 0 },
     recent: { type: 'integer', minimum: 0 },
-    byKind: {
-      type: 'object', additionalProperties: false, required: LAW_PERSON_KINDS,
-      properties: Object.fromEntries(LAW_PERSON_KINDS.map((kind) => [kind, { type: 'integer', minimum: 0 }])),
-    },
     generatedAt: { type: 'string', format: 'date-time' },
   },
 };
 
+const optionalString = (value, maxLength) => value === undefined || value === null || nonEmptyString(value, maxLength);
+const listOf = (value, check) => value === undefined
+  || (Array.isArray(value) && value.length <= LAW_PERSON_LIST_MAX && value.every(check));
+const onlyKeys = (value, keys) => Object.keys(value).every((key) => keys.includes(key));
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export function isLawPersonDocument(value) {
+  return isRecord(value) && onlyKeys(value, ['type', 'number', 'issuer'])
+    && LAW_PERSON_DOCUMENT_TYPES.includes(value.type)
+    && nonEmptyString(value.number, 40)
+    && (value.type !== 'cpf' || /^[0-9]{11}$/.test(value.number))
+    && optionalString(value.issuer, 60);
+}
+
+export function isLawPersonAddress(value) {
+  return isRecord(value) && onlyKeys(value, ['street', 'number', 'complement', 'district', 'city', 'state', 'postalCode'])
+    && nonEmptyString(value.street, 200)
+    && optionalString(value.number, 20)
+    && optionalString(value.complement, 120)
+    && optionalString(value.district, 120)
+    && nonEmptyString(value.city, 120)
+    && LAW_BRAZIL_STATES.includes(value.state)
+    && (value.postalCode === undefined || value.postalCode === null || (typeof value.postalCode === 'string' && /^[0-9]{8}$/.test(value.postalCode)));
+}
+
+export function isLawPersonPhone(value) {
+  return isRecord(value) && onlyKeys(value, ['number', 'label'])
+    && typeof value.number === 'string' && /^\+?[0-9]{8,15}$/.test(value.number)
+    && optionalString(value.label, 40);
+}
+
+export function isLawPersonEmail(value) {
+  return isRecord(value) && onlyKeys(value, ['address'])
+    && typeof value.address === 'string' && value.address.length <= 254 && EMAIL.test(value.address);
+}
+
+/** Data de nascimento válida e não futura (comparada ao dia de hoje em UTC). */
+export function isLawBirthDate(value, today = new Date().toISOString().slice(0, 10)) {
+  return isCalendarDate(value) && value >= '1900-01-01' && value <= today;
+}
+
+function personDataValid(value) {
+  return (value.birthDate === undefined || value.birthDate === null || isLawBirthDate(value.birthDate))
+    && optionalString(value.birthplace, 120)
+    && listOf(value.documents, isLawPersonDocument)
+    && listOf(value.addresses, isLawPersonAddress)
+    && listOf(value.phones, isLawPersonPhone)
+    && listOf(value.emails, isLawPersonEmail);
+}
+
 export function isLawPersonRegistration(value) {
   return isRecord(value)
-    && Object.keys(value).every((key) => ['fullName', 'kind'].includes(key))
+    && onlyKeys(value, Object.keys(lawPersonRegistrationSchema.properties))
     && nonEmptyString(value.fullName, 255)
-    && LAW_PERSON_KINDS.includes(value.kind);
+    && personDataValid(value);
+}
+
+/** Edição parcial: ao menos um campo; nome, se vier, não pode ser vazio. */
+export function isLawPersonUpdate(value) {
+  return isRecord(value)
+    && Object.keys(value).length > 0
+    && onlyKeys(value, Object.keys(lawPersonRegistrationSchema.properties))
+    && (value.fullName === undefined || nonEmptyString(value.fullName, 255))
+    && personDataValid(value);
 }
 
 export function isLawPerson(value) {
   return isRecord(value)
-    && Object.keys(value).every((key) => lawPersonSchema.required.includes(key))
+    && onlyKeys(value, lawPersonSchema.required)
     && ['organizationId', 'unitId', 'id'].every((key) => nonEmptyString(value[key], 64))
     && nonEmptyString(value.fullName, 255)
-    && LAW_PERSON_KINDS.includes(value.kind)
+    && (value.birthDate === null || isCalendarDate(value.birthDate))
+    && (value.birthplace === null || nonEmptyString(value.birthplace, 120))
     && isDateTime(value.createdAt)
     && isDateTime(value.updatedAt);
 }

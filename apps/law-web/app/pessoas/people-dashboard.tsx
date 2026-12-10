@@ -1,14 +1,12 @@
 'use client';
 
-import { LAW_PERSON_KINDS, type LawPeopleSummary } from '@fokus/contracts';
+import type { LawPeopleSummary } from '@fokus/contracts';
 import { EmptyState, PageShell } from '@fokus/ui';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { lawGet } from '../../lib/law-api';
-import { Count, percent, stagger } from '../analytics/charts';
-import { tipProps } from '../hint-layer';
+import { Count, stagger } from '../analytics/charts';
 import { useLawSession } from '../session-context';
-import { personKindColor, personKindPlural } from './kinds';
 
 type View = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; summary: LawPeopleSummary };
 
@@ -50,20 +48,15 @@ function Board({ canManage }: { canManage: boolean }) {
   if (summary.total === 0) {
     return (
       <EmptyState title="Nenhuma pessoa cadastrada">
-        <p>Réus, vítimas, testemunhas e advogados cadastrados na unidade aparecem aqui.</p>
+        <p>As pessoas cadastradas na unidade aparecem aqui. Depois, cada uma pode ser vinculada aos processos com o seu papel.</p>
         {canManage && <Link href="/pessoas/lista?nova=pessoa" className="fs-btn fs-btn-primary">Cadastrar pessoa</Link>}
       </EmptyState>
     );
   }
   const cards = [
-    { title: 'Pessoas cadastradas', value: summary.total, unit: summary.recent > 0 ? `+${summary.recent} no mês` : 'na unidade' },
-    { title: personKindPlural.defendant, value: summary.byKind.defendant, unit: 'no cadastro' },
-    { title: personKindPlural.victim, value: summary.byKind.victim, unit: 'no cadastro' },
+    { title: 'Pessoas cadastradas', value: summary.total, unit: 'na unidade' },
+    { title: 'Novas no mês', value: summary.recent, unit: 'últimos 30 dias' },
   ];
-  const slices = [...LAW_PERSON_KINDS]
-    .map((kind) => ({ kind, label: personKindPlural[kind], value: summary.byKind[kind] }))
-    .sort((a, b) => b.value - a.value);
-  const max = Math.max(1, ...slices.map((slice) => slice.value));
   return (
     <>
       <div className="processes-overview">
@@ -75,20 +68,9 @@ function Board({ canManage }: { canManage: boolean }) {
             </article>
           ))}
         </div>
-        <div className="processes-charts people-charts">
-          <section className="processes-card" style={stagger(3)} aria-labelledby="people-kind-title">
-            <header className="processes-card__head"><div><h2 id="people-kind-title">Pessoas por tipo</h2><p>Sobre as {summary.total.toLocaleString('pt-BR')} pessoas do cadastro</p></div></header>
-            <ul className="processes-bars">
-              {slices.map((slice) => (
-                <li key={slice.kind} {...tipProps(`${slice.label}: ${slice.value} (${percent(slice.value, summary.total)}%)`)}>
-                  <span><Link href={`/pessoas/lista?tipo=${slice.kind}`}>{slice.label}</Link></span>
-                  <span className="processes-bars__track"><i style={{ width: `${(slice.value / max) * 100}%`, background: personKindColor[slice.kind] }} /></span>
-                  <b>{slice.value}</b>
-                </li>
-              ))}
-            </ul>
-          </section>
-        </div>
+        <p className="analytics__insight processes-insight" role="status">
+          O papel de cada pessoa (réu, vítima, testemunha, advogado) é definido no vínculo com o processo, que chega na próxima etapa.
+        </p>
       </div>
       <p className="module-dashboard__note">
         Atualizado às {new Date(summary.generatedAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}.{' '}

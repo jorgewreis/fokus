@@ -1097,43 +1097,100 @@ export declare const lawExpeditionRecipientRegistrationSchema: Readonly<Record<s
 export declare const lawComplianceEventSchema: Readonly<Record<string, unknown>>;
 export declare const lawComplianceClosureSchema: Readonly<Record<string, unknown>>;
 
-export type LawPersonKind = 'defendant' | 'witness' | 'victim' | 'lawyer' | 'other';
-export declare const LAW_PERSON_KINDS: readonly LawPersonKind[];
+/**
+ * Cadastro de pessoas (REI-512, REI-701): dados da própria pessoa. O papel (réu, vítima, testemunha, advogado…) não é da
+ * pessoa: fica no vínculo com cada processo, porque a mesma pessoa pode ter papéis diferentes em cada um.
+ */
+export type LawPersonDocumentType = 'cpf' | 'rg' | 'cnh' | 'passport' | 'oab' | 'other';
+export declare const LAW_PERSON_DOCUMENT_TYPES: readonly LawPersonDocumentType[];
+export declare const LAW_BRAZIL_STATES: readonly string[];
+export declare const LAW_PERSON_LIST_MAX: number;
+export interface LawPersonDocument {
+  type: LawPersonDocumentType;
+  /** CPF só com os 11 dígitos. */
+  number: string;
+  /** Órgão emissor e UF, por exemplo "SSP/BA". */
+  issuer?: string | null;
+}
+export interface LawPersonAddress {
+  street: string;
+  number?: string | null;
+  complement?: string | null;
+  district?: string | null;
+  city: string;
+  /** UF. */
+  state: string;
+  /** CEP só com os 8 dígitos. */
+  postalCode?: string | null;
+}
+export interface LawPersonPhone {
+  /** Só dígitos, com DDD; "+" opcional para número estrangeiro. */
+  number: string;
+  label?: string | null;
+}
+export interface LawPersonEmail {
+  address: string;
+}
 export interface LawPerson {
   organizationId: string;
   unitId: string;
   id: string;
   fullName: string;
-  kind: LawPersonKind;
+  /** AAAA-MM-DD. */
+  birthDate: string | null;
+  /** Naturalidade, por exemplo "Salvador/BA". */
+  birthplace: string | null;
   createdAt: string;
   updatedAt: string;
 }
+export interface LawPersonDetail extends LawPerson {
+  documents: LawPersonDocument[];
+  addresses: LawPersonAddress[];
+  phones: LawPersonPhone[];
+  emails: LawPersonEmail[];
+}
 export interface LawPersonRegistration {
   fullName: string;
-  kind: LawPersonKind;
+  birthDate?: string | null;
+  birthplace?: string | null;
+  documents?: LawPersonDocument[];
+  addresses?: LawPersonAddress[];
+  phones?: LawPersonPhone[];
+  emails?: LawPersonEmail[];
 }
+export type LawPersonUpdate = Partial<LawPersonRegistration>;
+export declare const lawPersonDocumentSchema: Record<string, unknown>;
+export declare const lawPersonAddressSchema: Record<string, unknown>;
+export declare const lawPersonPhoneSchema: Record<string, unknown>;
+export declare const lawPersonEmailSchema: Record<string, unknown>;
 export declare const lawPersonRegistrationSchema: {
   type: 'object';
   additionalProperties: false;
-  required: readonly ['fullName', 'kind'];
-  properties: Record<string, unknown>;
+  required: readonly ['fullName'];
+  properties: Record<string, Record<string, unknown>>;
 };
 export declare const lawPersonSchema: {
   type: 'object';
   additionalProperties: false;
-  required: readonly ['organizationId', 'unitId', 'id', 'fullName', 'kind', 'createdAt', 'updatedAt'];
+  required: readonly string[];
   properties: Record<string, unknown>;
 };
+export declare const lawPersonDetailSchema: Record<string, unknown>;
 /** Painel de Gestão de Pessoas (REI-701): contagens de todo o cadastro da unidade, calculadas no servidor. */
 export interface LawPeopleSummary {
   total: number;
   /** Cadastradas nos últimos 30 dias. */
   recent: number;
-  byKind: Record<LawPersonKind, number>;
   generatedAt: string;
 }
 export declare const lawPeopleSummarySchema: Record<string, unknown>;
+export declare function isLawPersonDocument(value: unknown): value is LawPersonDocument;
+export declare function isLawPersonAddress(value: unknown): value is LawPersonAddress;
+export declare function isLawPersonPhone(value: unknown): value is LawPersonPhone;
+export declare function isLawPersonEmail(value: unknown): value is LawPersonEmail;
+export declare function isLawBirthDate(value: unknown, today?: string): value is string;
 export declare function isLawPersonRegistration(value: unknown): value is LawPersonRegistration;
+export declare function isLawPersonUpdate(value: unknown): value is LawPersonUpdate;
 export declare function isLawPerson(value: unknown): value is LawPerson;
 
 /** Etapa atual de uma tarefa nascida de um modelo de tarefa, com o tempo máximo da etapa (REI-662). */

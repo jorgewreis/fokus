@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createLawDatabase } from '../src/database.js';
 import { ExpeditionService } from '../src/expeditions.js';
 import { NotificationService } from '../src/notifications.js';
-import { PeopleService } from '../src/people.js';
+import { PeopleService, PersonCpfTakenError } from '../src/people.js';
 import { ProcessService } from '../src/processes.js';
 import { SectorInUseError, SectorInvalidError, SectorNameTakenError, SectorNotFoundError, SectorPersonNotFoundError, SectorService } from '../src/sectors.js';
 
@@ -65,23 +65,35 @@ integration('sectors in isolated MySQL', { timeout: 30_000 }, () => {
     expect(audit[0].map((row) => row.action_code)).toEqual(['work.sector.updated', 'work.sector.updated']);
   });
 
-  it('searches people by part of the name and kind, and summarizes the whole registry (REI-701)', async () => {
-    const people = new PeopleService(pool);
+  it('registers the full person, keeps documents sealed, refuses a repeated CPF and summarizes the registry (REI-701)', async () => {
+    const people = new PeopleService(pool, 'synthetic-person-secret-with-at-least-32-bytes');
     const before = await people.summary(lead);
-    await people.create(lead, { fullName: 'Pessoa Rei701 Ana', kind: 'victim' });
-    await people.create(lead, { fullName: 'Pessoa Rei701 Bruno', kind: 'witness' });
-    await people.create(lead, { fullName: 'Pessoa Rei701 100% Caio', kind: 'witness' });
+    const ana = await people.create(lead, {
+      fullName: 'Pessoa Rei701 Ana', birthDate: '1990-05-17', birthplace: 'Salvador/BA',
+      documents: [{ type: 'cpf', number: '52998224725' }, { type: 'rg', number: '1234567', issuer: 'SSP/BA' }],
+      addresses: [{ street: 'Rua Sintética', number: '10', city: 'Ilhéus', state: 'BA', postalCode: '45650000' }],
+      phones: [{ number: '73999990000', label: 'Celular' }], emails: [{ address: 'ana@exemplo.test' }],
+    });
+    expect(ana).toMatchObject({ birthDate: '1990-05-17', birthplace: 'Salvador/BA', phones: [{ number: '73999990000', label: 'Celular' }] });
+    expect(ana.documents.map((document) => document.number)).toEqual(['52998224725', '1234567']);
+    const [stored] = await pool.execute<RowDataPacket[]>(
+      `SELECT number_ciphertext AS sealed, cpf_hmac AS hmac FROM law_person_documents WHERE person_id = ? ORDER BY position`, [ana.id]);
+    expect(Buffer.from(stored[0]!.sealed as Buffer).toString('latin1')).not.toContain('52998224725');
+    expect(stored[1]!.hmac).toBeNull();
+    const [kinds] = await pool.execute<RowDataPacket[]>(`SELECT person_kind AS kind FROM law_people WHERE person_id = ?`, [ana.id]);
+    expect(kinds[0]!.kind).toBeNull();
+
+    await expect(people.create(lead, { fullName: 'Pessoa Rei701 Repetida', documents: [{ type: 'cpf', number: '52998224725' }] }))
+      .rejects.toBeInstanceOf(PersonCpfTakenError);
+    expect((await people.update(lead, ana.id, { documents: [{ type: 'cpf', number: '52998224725' }] })).documents).toHaveLength(1);
+    await people.create(lead, { fullName: 'Pessoa Rei701 Bruno' });
+    await people.create(lead, { fullName: 'Pessoa Rei701 100% Caio' });
     expect((await people.list(lead, { query: 'rei701' })).map((person) => person.fullName))
       .toEqual(['Pessoa Rei701 100% Caio', 'Pessoa Rei701 Ana', 'Pessoa Rei701 Bruno']);
-    expect((await people.list(lead, { query: 'Rei701', kind: 'witness' })).map((person) => person.fullName))
-      .toEqual(['Pessoa Rei701 100% Caio', 'Pessoa Rei701 Bruno']);
-    expect((await people.list(lead, { query: 'Rei701 100%' })).map((person) => person.fullName)).toEqual(['Pessoa Rei701 100% Caio']);
     expect(await people.list(lead, { query: 'Rei701_' })).toEqual([]);
     const after = await people.summary(lead);
     expect(after.total - before.total).toBe(3);
     expect(after.recent - before.recent).toBe(3);
-    expect(after.byKind.witness - before.byKind.witness).toBe(2);
-    expect(after.byKind.victim - before.byKind.victim).toBe(1);
   });
 
   it('refuses invalid people, repeated names and the same person twice', async () => {
