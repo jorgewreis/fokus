@@ -20,7 +20,7 @@ describe('validateModelDraft', () => {
 
 describe('stages in the draft', () => {
   let seq = 0;
-  const stage = (name: string, maximumDays = '2'): StageDraft => ({ key: `k${++seq}`, name, maximumDays, notify: 'both' as const, nature: 'common', requiresProof: false, to: null });
+  const stage = (name: string, maximumDays = '2'): StageDraft => ({ key: `k${++seq}`, name, maximumDays, notify: 'both' as const, nature: 'common', to: null });
   it('requires a name and a maximum time from 1 to 3650 days, with no repeated names', () => {
     expect(validateModelDraft({ ...valid(), stages: [stage(' ')] })).toMatch(/etapa 1/);
     expect(validateModelDraft({ ...valid(), stages: [stage('Em minuta', '0')] })).toMatch(/prazo da etapa 1/);
@@ -37,8 +37,8 @@ describe('stages in the draft', () => {
   });
   it('sends the stages in order', () => {
     expect(inputFromDraft({ ...valid(), stages: [stage('Em minuta', '3'), stage('Em revisão')] }).stages).toEqual([
-      { name: 'Em minuta', maximumDays: 3, notify: 'both', nature: 'common', requiresProof: false },
-      { name: 'Em revisão', maximumDays: 2, notify: 'both', nature: 'common', requiresProof: false },
+      { name: 'Em minuta', maximumDays: 3, notify: 'both', nature: 'common' },
+      { name: 'Em revisão', maximumDays: 2, notify: 'both', nature: 'common' },
     ]);
   });
 });
@@ -70,7 +70,7 @@ describe('describeRule', () => {
 });
 
 describe('flow of the stages', () => {
-  const stage = (key: string, name: string): StageDraft => ({ key, name, maximumDays: '2', notify: 'assignee', nature: 'common', requiresProof: false, to: null });
+  const stage = (key: string, name: string): StageDraft => ({ key, name, maximumDays: '2', notify: 'assignee', nature: 'common', to: null });
   const list = () => [stage('a', 'Em minuta'), stage('b', 'Em revisão'), stage('c', 'Aguardando assinatura')];
   it('defaults to going back one stage and forward one, the last forward to Concluída', () => {
     expect(stageTargets(list(), 0)).toEqual(['b']);
@@ -92,20 +92,15 @@ describe('flow of the stages', () => {
     expect(stages.map((entry) => entry.key)).toEqual(['a', 'c']);
     expect(stages[1].to).toEqual(['done', 'a']);
   });
-  it('turns proof off when the nature goes back to common', () => {
-    const signed = { ...withNature(stage('x', 'Assinar'), 'signature'), requiresProof: true };
-    expect(withNature(signed, 'common').requiresProof).toBe(false);
-    expect(inputFromDraft({ ...valid(), stages: [signed] }).stages?.[0]).toMatchObject({ nature: 'signature', requiresProof: true });
-  });
   it('reads stored transitions back, keeping the linear flow as null', () => {
     const drafts = draftStages([
-      { position: 1, name: 'A', maximumDays: 1, notify: 'assignee', nature: 'common', requiresProof: false, transitions: [2] },
-      { position: 2, name: 'B', maximumDays: 1, notify: 'assignee', nature: 'signature', requiresProof: true, transitions: [1, 0] },
+      { position: 1, name: 'A', maximumDays: 1, notify: 'assignee', nature: 'common', transitions: [2] },
+      { position: 2, name: 'B', maximumDays: 1, notify: 'assignee', nature: 'signature', transitions: [1, 0] },
     ]);
     expect(drafts.map((entry) => entry.to)).toEqual([null, null]);
     const custom = draftStages([
-      { position: 1, name: 'A', maximumDays: 1, notify: 'assignee', nature: 'common', requiresProof: false, transitions: [0, 2] },
-      { position: 2, name: 'B', maximumDays: 1, notify: 'assignee', nature: 'common', requiresProof: false, transitions: [1] },
+      { position: 1, name: 'A', maximumDays: 1, notify: 'assignee', nature: 'common', transitions: [0, 2] },
+      { position: 2, name: 'B', maximumDays: 1, notify: 'assignee', nature: 'common', transitions: [1] },
     ]);
     expect(custom[0].to).toEqual(['done', custom[1].key]);
   });

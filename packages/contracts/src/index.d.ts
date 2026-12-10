@@ -72,12 +72,12 @@ export type LawTaskModelStageNature = 'common' | 'signature' | 'dispatch';
 /** `transitions` are 1-based target positions; 0 is Concluída. Omitted keeps the linear flow. */
 export interface LawTaskModelStage {
   name: string; maximumDays: number; notify: LawTaskModelStageNotify;
-  nature?: LawTaskModelStageNature; requiresProof?: boolean; transitions?: readonly number[];
+  nature?: LawTaskModelStageNature; transitions?: readonly number[];
 }
 export interface LawTaskModelVersion {
   number: number; publishedAt: string; points: number; minimumPriority: LawTaskPriority; maximumDays: number;
   overdueDaysPerLevel: number; rules: readonly (LawTaskModelRule & { position: number })[];
-  stages: readonly (LawTaskModelStage & { position: number; nature: LawTaskModelStageNature; requiresProof: boolean; transitions: readonly number[] })[];
+  stages: readonly (LawTaskModelStage & { position: number; nature: LawTaskModelStageNature; transitions: readonly number[] })[];
 }
 export interface LawTaskModel {
   id: string; name: string; status: 'active' | 'archived' | 'pending_review'; currentVersion: number;
@@ -1104,7 +1104,7 @@ export declare function isLawPerson(value: unknown): value is LawPerson;
 
 /** Etapa atual de uma tarefa nascida de um modelo de tarefa, com o tempo máximo da etapa (REI-662). */
 export interface LawTaskModelStageState {
-  stages: readonly { position: number; name: string; maximumDays: number; notify: LawTaskModelStageNotify; nature: LawTaskModelStageNature; requiresProof: boolean; transitions: readonly number[] }[];
+  stages: readonly { position: number; name: string; maximumDays: number; notify: LawTaskModelStageNotify; nature: LawTaskModelStageNature; transitions: readonly number[] }[];
   current: number;
   enteredAt: string;
   dueAt: string;

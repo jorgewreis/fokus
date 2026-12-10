@@ -5,7 +5,7 @@ import type { LawTaskModel, LawUnitMember, LawWorkSpaceSummary } from '@fokus/co
 import { useCallback, useEffect, useState } from 'react';
 import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
 import {
-  DONE_KEY, NATURE_NAMES, NATURE_OPTIONS, NOTIFY_NAMES, NOTIFY_OPTIONS, PROOF_NAMES, removeStage, stageTargets, stagesTotal, toggleStageTarget, withNature, PRIORITIES, PRIORITY_NAMES, describeRule, emptyStage, draftFromVersion, emptyDraft, emptyRule, inputFromDraft, validateModelDraft,
+  DONE_KEY, NATURE_NAMES, NATURE_OPTIONS, NOTIFY_NAMES, NOTIFY_OPTIONS, removeStage, stageTargets, stagesTotal, toggleStageTarget, withNature, PRIORITIES, PRIORITY_NAMES, describeRule, emptyStage, draftFromVersion, emptyDraft, emptyRule, inputFromDraft, validateModelDraft,
   type ModelDraft, type RuleDraft, type StageDraft,
 } from './task-model-form';
 import { StreamIcon } from '../stream-icon';
@@ -273,12 +273,6 @@ function ModelForm({ spaceId, model, members, onSaved, onGone }: {
                     </label>
                   ))}
                 </fieldset>
-                {stage.nature !== 'common' && (
-                  <label className="task-models__proof">
-                    <input type="checkbox" checked={stage.requiresProof} onChange={(event) => setStage(index, { requiresProof: event.target.checked })} />
-                    {PROOF_NAMES[stage.nature]}
-                  </label>
-                )}
               </div>
             </div>
           );

@@ -4,9 +4,9 @@ import { canGoBack, canGoForward, modelStageDelay, modelStageRows } from './mode
 
 const state = (current: number, overrides: Partial<LawTaskModelStageState> = {}): LawTaskModelStageState => ({
   stages: [
-    { position: 1, name: 'Redigir', maximumDays: 3, notify: 'assignee', nature: 'common', requiresProof: false, transitions: [2] },
-    { position: 2, name: 'Revisar', maximumDays: 2, notify: 'both', nature: 'common', requiresProof: false, transitions: [1, 3] },
-    { position: 3, name: 'Assinar', maximumDays: 1, notify: 'lead', nature: 'signature', requiresProof: true, transitions: [0, 2] },
+    { position: 1, name: 'Redigir', maximumDays: 3, notify: 'assignee', nature: 'common', transitions: [2] },
+    { position: 2, name: 'Revisar', maximumDays: 2, notify: 'both', nature: 'common', transitions: [1, 3] },
+    { position: 3, name: 'Assinar', maximumDays: 1, notify: 'lead', nature: 'signature', transitions: [0, 2] },
   ],
   current, enteredAt: '2026-12-07T15:00:00.000Z', dueAt: '2026-12-09T15:00:00.000Z', overdue: false, ...overrides,
 });

@@ -131,8 +131,7 @@
 .task-models__targets legend { float: left; padding: 0 6px 0 0; }
 .task-models__targets label { display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px; border: 1px solid var(--task-line); border-radius: 4px; background: #fff; }
 .task-models__targets label.is-on { border-color: #3B1F5C; background: #EFEAF5; color: #3B1F5C; }
-.task-models__targets input, .task-models__proof input { width: auto; height: auto; }
-.task-models__proof { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; }
+.task-models__targets input { width: auto; height: auto; }
 .task-models__path { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 0; padding: 6px 8px; font-size: 12px; background: #FAF9FC; border: 1px solid var(--task-line); border-radius: 6px; }
 .task-models__node { padding: 2px 8px; border: 1px solid #D6D0E0; border-radius: 4px; background: #fff; }
 .task-models__node--signature { background: #FBF0C4; border-color: #EBD998; }
@@ -140,6 +139,5 @@
 .task-models__node--final { background: #F1F4DC; border-color: #DDE2BC; }
 .task-models__stage .task-models__inline { gap: 4px; }
 .task-models__stage .task-models__inline input { width: 40px; }
-.task-models__stage-sub .task-models__proof { display: inline-flex; flex-direction: row; align-items: center; gap: 6px; margin-left: auto; white-space: nowrap; }
 .task-models__stage-sub .task-models__targets label { display: inline-flex; flex-direction: row; white-space: nowrap; }
-.task-models__targets input, .task-models__proof input, .task-models__stages input[type="checkbox"] { accent-color: #3B1F5C; }
+.task-models__targets input, .task-models__stages input[type="checkbox"] { accent-color: #3B1F5C; }

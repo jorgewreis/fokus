@@ -34,7 +34,7 @@ const scannable = {
     }),
     row({
       id: 'today',
-      title: 'Juntar comprovante sintético',
+      title: 'Certificar prazo sintético',
       expeditionId: 'exp-scan',
       cnj: '0000003-29.2026.8.05.0001',
       type: { code: 'task', name: 'Tarefa' },
@@ -106,7 +106,7 @@ test('shows essential columns with clear headers across synthetic states and kee
   await expect(overdue).toContainText('Aguardando confirmação');
   await expect(overdue).toContainText('Vencida há 3 dias');
 
-  const today = page.getByRole('row', { name: /Juntar comprovante sintético/ });
+  const today = page.getByRole('row', { name: /Certificar prazo sintético/ });
   await expect(today).toContainText('0000003-29.2026.8.05.0001');
   await expect(today).toContainText('Aguardando');
   await expect(today).toContainText('Servidora Sintética');
