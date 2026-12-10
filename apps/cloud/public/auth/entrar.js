@@ -4,6 +4,22 @@
   const message = document.querySelector('#message');
   const card = document.querySelector('.law-login-glass');
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  // A abertura dura cerca de 3 s. Os keyframes dela usam fill-mode "both" e seguram o fundo em "left center";
+  // se a classe ficasse, a troca Law/Lead reiniciaria o fundo a partir do centro e ele daria um pulo de
+  // dezenas de pixels. Ao fim da abertura (ou na primeira troca) a classe sai e vale o estado estático,
+  // idêntico ao último quadro da abertura.
+  // O cartão congela no último quadro (is-trocando = animation:none) antes de a classe sair; sem isso, no Lead o
+  // nome da animação de entrada mudaria e o cartão já visível reapareceria.
+  const endOpening = () => {
+    card?.classList.add('is-trocando');
+    document.documentElement.classList.remove('entrada--abertura');
+  };
+  if (document.documentElement.classList.contains('entrada--abertura')) setTimeout(endOpening, 3300);
+  // Nome grande do sistema na foto: aparece depois que o cartão entra e some ao clicar em Entrar ou na alternância.
+  let nameTimer = null;
+  const hideName = () => { clearTimeout(nameTimer); document.documentElement.classList.remove('nome-visivel'); };
+  const showName = (delay) => { clearTimeout(nameTimer); nameTimer = setTimeout(() => document.documentElement.classList.add('nome-visivel'), delay); };
+  showName(document.documentElement.classList.contains('entrada--abertura') ? 2900 : 200);
   // O card entra pela direita ao abrir a página e sai pelo mesmo lado ao clicar em Entrar.
   // Se o acesso falhar, ele volta com a mensagem de erro.
   const slide = (state) => new Promise((resolve) => {
@@ -35,6 +51,9 @@
   const choose = (code) => {
     if (code === chosenSystem()) return;
     const before = card?.getBoundingClientRect();
+    hideName();
+    showName(reducedMotion.matches ? 0 : 1000);
+    endOpening();
     card?.classList.add('is-trocando');
     root.classList.toggle('sistema-lead', code === 'lead');
     paintSwitches();
@@ -127,6 +146,7 @@
     submit.disabled = true;
     message.dataset.state = '';
     message.textContent = 'Entrando…';
+    hideName();
     const leaving = slide('out');
     try {
       const result = await FokusApi.request('/auth/login', { method: 'POST', body: { cpf, password: form.password.value } });
@@ -144,6 +164,7 @@
       message.textContent = error.message || 'Não foi possível entrar.';
       submit.disabled = false;
       await slide('in');
+      showName(200);
     }
   });
 })();

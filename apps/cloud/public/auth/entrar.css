@@ -36,9 +36,9 @@ html:has(.law-login-page){background:#1b1028}
 .law-login-glass :is(#login-form,[data-login-leave]) .law-submit{
   justify-self:stretch;width:100%;min-height:3rem;margin-top:.4rem;border:0;border-radius:999px;
   display:flex;align-items:center;justify-content:center;gap:.6rem;text-align:center;
-  background:var(--login-olive);color:var(--login-plum);font-weight:700
+  background:var(--login-botao);color:var(--login-botao-texto);font-weight:700
 }
-.law-login-glass :is(#login-form,[data-login-leave]) .law-submit:hover{background:color-mix(in srgb,var(--login-olive) 85%,#fff)}
+.law-login-glass :is(#login-form,[data-login-leave]) .law-submit:hover{background:color-mix(in srgb,var(--login-botao) 85%,#fff)}
 .law-login-glass :is(#login-form,[data-login-leave]) .law-submit:focus-visible{outline:2px solid var(--login-olive-soft);outline-offset:3px}
 .law-login-glass .law-recovery-message{color:rgba(255,255,255,.75)}
 .law-login-glass .law-recovery-message[data-state="error"]{color:#f5b3b3}
@@ -193,6 +193,8 @@ html:has(.law-login-page){background:#1b1028}
  */
 @property --login-olive{syntax:'<color>';inherits:true;initial-value:#b7be7e}
 @property --login-olive-soft{syntax:'<color>';inherits:true;initial-value:#e7ebc9}
+@property --login-botao{syntax:'<color>';inherits:true;initial-value:#8d9a4a}
+@property --login-botao-texto{syntax:'<color>';inherits:true;initial-value:#fff}
 @property --login-plum{syntax:'<color>';inherits:true;initial-value:#2b1544}
 @property --vidro-a{syntax:'<color>';inherits:true;initial-value:rgba(59,31,92,.55)}
 @property --vidro-b{syntax:'<color>';inherits:true;initial-value:rgba(43,21,68,.48)}
@@ -205,12 +207,31 @@ html:has(.law-login-page){background:#1b1028}
 }
 .law-login-page .auth-card.law-login-glass{
   --vidro-a:rgba(59,31,92,.55);--vidro-b:rgba(43,21,68,.48);
-  transition:--login-olive 1s ease,--login-olive-soft 1s ease,--login-plum 1s ease,--vidro-a 1s ease,--vidro-b 1s ease
+  --login-botao:#8d9a4a;--login-botao-texto:#fff;
+  transition:--login-botao 1s ease,--login-botao-texto 1s ease,--login-olive 1s ease,--login-olive-soft 1s ease,--login-plum 1s ease,--vidro-a 1s ease,--vidro-b 1s ease
 }
 .sistema-lead .law-login-page{--veu-forte:rgba(7,27,45,.82);--veu-medio:rgba(16,42,67,.42);--veu-leve:rgba(16,42,67,.18)}
 .sistema-lead .law-login-page .auth-card.law-login-glass{
   --login-olive:#e9a27f;--login-olive-soft:#f5efe7;--login-plum:#071b2d;
+  --login-botao:#c96f4a;--login-botao-texto:#fff;
   --vidro-a:rgba(47,99,140,.5);--vidro-b:rgba(16,42,67,.5)
 }
 html.sistema-lead:has(.law-login-page){background:#071b2d}
 @media(prefers-reduced-motion:reduce){.law-login-page,.shared-register-page.law-checkout-page.law-login-page,.law-login-page .auth-card.law-login-glass{transition:none}}
+
+/* Nome do sistema em letras grandes no lado da foto que fica livre (pedido de 10/12/2026). Aparece depois que o
+   cartão entra e some ao clicar em Entrar ou na alternância. A caixa do texto é compensada pelo recuo lateral
+   da primeira e da última letra (e pelo espaçamento após a última), para a borda visível alinhar com o subtítulo. */
+.law-login-nome{position:fixed;top:50%;z-index:0;pointer-events:none;white-space:nowrap;transform:translateY(-50%);
+  text-shadow:0 6px 36px rgba(10,4,20,.6);opacity:0;filter:blur(8px);transition:opacity .6s ease,filter .6s ease}
+.law-login-nome--law{left:4vw}
+.law-login-nome--lead{right:4vw;text-align:right}
+.law-login-nome b{display:block;font:400 clamp(80px,10.5vw,190px)/.9 "Bebas Neue",sans-serif;letter-spacing:.05em;color:rgba(255,255,255,.58)}
+.law-login-nome span{display:block;margin-top:.9rem;font:600 clamp(12px,1.15vw,17px)/1 "Google Sans","Inter",sans-serif;letter-spacing:.32em;text-transform:uppercase}
+.law-login-nome--law b{margin-left:-.04em}
+.law-login-nome--law span{color:rgba(231,235,201,.96)}
+.law-login-nome--lead b{margin-right:-.08em}
+.law-login-nome--lead span{margin-right:-.32em;color:rgba(245,239,231,.96)}
+html.nome-visivel:not(.sistema-lead) .law-login-nome--law,html.nome-visivel.sistema-lead .law-login-nome--lead{opacity:1;filter:none}
+@media(max-width:1000px){.law-login-nome{display:none}}
+@media(prefers-reduced-motion:reduce){.law-login-nome{transition:none;filter:none}}
