@@ -1,47 +1,10 @@
 import { createCloudOidcVerifier } from '@fokus/auth/oidc';
 import { NextRequest, NextResponse } from 'next/server';
+import { UNIT_PREFERENCE_COOKIE, continueTo, postLoginUrl, publicOrigin, readUnitPreference, unitChoicePage, type UnitChoice } from '../session-handoff';
 
 export const runtime = 'nodejs';
 // Lê a configuração do OIDC a cada pedido, nunca de um resultado gerado no build.
 export const dynamic = 'force-dynamic';
-
-/**
- * Behind the reverse proxy request.url carries the internal origin (https://localhost:3400), so the
- * public origin is taken from the registered callback address, which is where the browser arrived.
- */
-const publicOrigin = (redirectUri: string): string => new URL(redirectUri).origin;
-
-/**
- * Where the browser goes after a successful login. LAW_WEB_POST_LOGIN_URL lets an installation
- * embedded in another site (the Vara shell) send the user back to the page that frames the
- * module; it must be an absolute https URL. Otherwise the module's own home page is used.
- */
-function postLoginUrl(publicOrigin: string): URL {
-  const configured = process.env.LAW_WEB_POST_LOGIN_URL?.trim();
-  if (configured) {
-    try {
-      const url = new URL(configured);
-      if (url.protocol === 'https:') return url;
-    } catch {
-      // Falls back to the module's home page below.
-    }
-  }
-  return new URL('/', publicOrigin);
-}
-
-/**
- * Leaves the callback with a page instead of an HTTP redirect. The callback is reached from the
- * Cloud's verification form, and browsers apply that form's form-action CSP to every redirect
- * in the chain, which would block the hop back to the Vara shell on another origin.
- */
-function continueTo(target: URL): NextResponse {
-  const href = target.href.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
-  const html = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=${href}"><title>Entrando…</title></head><body><p>Entrando… <a href="${href}">Continuar</a></p></body></html>`;
-  return new NextResponse(html, {
-    status: 200,
-    headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' },
-  });
-}
 
 export async function GET(request: NextRequest) {
   const config = {
@@ -87,12 +50,19 @@ export async function GET(request: NextRequest) {
     const supportReasonRaw = request.cookies.get('law_support_reason')?.value;
     const support = supportOrg && supportUnit && supportTicket && supportReasonRaw
       ? { organizationId: supportOrg, unitId: supportUnit, ticket: supportTicket, reason: decodeURIComponent(supportReasonRaw) } : null;
+    const preferredUnit = support ? null : readUnitPreference(request.cookies.get(UNIT_PREFERENCE_COOKIE)?.value);
     const exchange = await fetch(new URL(support ? '/auth/support-exchange' : '/auth/exchange', config.apiUrl), {
       method: 'POST', cache: 'no-store', redirect: 'error',
       headers: { 'content-type': 'application/json', accept: 'application/json' },
-      body: JSON.stringify({ idToken: tokens.id_token, nonce, ...(support ?? {}) }),
+      body: JSON.stringify({ idToken: tokens.id_token, nonce, ...(support ?? {}), ...(preferredUnit ? { preferredUnit } : {}) }),
     });
     if (support && exchange.status === 429) return NextResponse.json({ error: 'support_ticket_limit_reached' }, { status: 429 });
+    // Mais de uma unidade ativa: a pessoa escolhe agora, depois do autenticador.
+    if (!support && exchange.status === 409) {
+      const choice = await exchange.json() as { error?: string; selectionToken?: string; units?: UnitChoice[] };
+      if (choice.error !== 'unit_selection_required' || !choice.selectionToken || !choice.units?.length) throw new Error();
+      return unitChoicePage({ issuer: config.issuer, selectionToken: choice.selectionToken, units: choice.units, preferred: preferredUnit });
+    }
     if (!exchange.ok || exchange.status !== 204) throw new Error();
     const response = continueTo(support ? new URL('/expedicoes/configuracao/espacos', publicOrigin(config.redirectUri)) : postLoginUrl(publicOrigin(config.redirectUri)));
     for (const name of ['law_support_org', 'law_support_unit', 'law_support_ticket', 'law_support_reason']) response.cookies.set(name, '', { path: '/auth/callback', maxAge: 0 });

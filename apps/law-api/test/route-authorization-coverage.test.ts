@@ -17,6 +17,7 @@ const guardPattern = /\b(authorize|handle|guard|run|correct|write)\(|authorizati
 const intentionallyUnguarded = new Set([
   'POST /auth/exchange',
   'POST /auth/support-exchange',
+  'POST /auth/select-unit',
   'GET /auth/session',
   'GET /auth/csrf',
   'POST /auth/logout',
