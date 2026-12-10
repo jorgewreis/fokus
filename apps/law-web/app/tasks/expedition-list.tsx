@@ -32,7 +32,7 @@ const features = tableFeatures({ columnVisibilityFeature });
 const helper = createColumnHelper<typeof features, LawExpeditionListRow>();
 
 const labels: Record<string, string> = {
-  title: 'Expedição', origin: 'Origem', priority: 'Prioridade', stage: 'Situação',
+  title: 'Expedição', document: 'Documento', recipient: 'Destinatário', origin: 'Origem', priority: 'Prioridade', stage: 'Situação',
   progress: 'Andamento', overdue: 'Atrasos', pending: 'Confirmações', due: 'Próximo prazo', created: 'Criada em', open: 'Ações',
 };
 const essential = ['title', 'open'];
@@ -61,6 +61,23 @@ const columnsFor = (onOpen: (row: LawExpeditionListRow) => void) => helper.colum
         </span>
       </span>
     ),
+  }),
+  helper.display({
+    id: 'document',
+    cell: ({ row }) => row.original.document
+      ? <span className="expedition-document"><span className="task-tag">{row.original.document.type}</span>{row.original.document.number && <b> {row.original.document.number}</b>}</span>
+      : <span className="task-muted">—</span>,
+  }),
+  helper.display({
+    id: 'recipient',
+    cell: ({ row }) => row.original.document?.recipient
+      ? (
+        <span className="expedition-recipient">
+          {row.original.document.recipient}
+          {row.original.document.fulfillmentSector && <span className="task-muted"> Cumpre: {row.original.document.fulfillmentSector}</span>}
+        </span>
+      )
+      : <span className="task-muted">—</span>,
   }),
   helper.display({ id: 'origin', cell: ({ row }) => <span className="task-muted">{row.original.origin}</span> }),
   helper.display({ id: 'priority', cell: ({ row }) => <span className="task-tag">{priorityLabels[row.original.priority]}</span> }),

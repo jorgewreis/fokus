@@ -542,7 +542,7 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
         { title: 'Aberta vencida', assigneeSubject: 'server-synthetic', dueAt: past },
         { title: 'Aberta futura 100%', assigneeSubject: 'lead-synthetic', dueAt: future },
       ],
-    });
+    }, undefined, { type: 'Intimação', number: '118/2026', recipient: 'Testemunha Sintética', fulfillmentSector: 'Cartório', plannedSendDate: '2026-12-12' });
     await expeditions.create(server, 'server', spaceId, {
       processCnj: secretCnj, origin: 'Audiência', priority: 'low', determinationTitle: 'Determinação sigilosa',
       tasks: [{ title: 'Sigilosa vencida', assigneeSubject: 'server-synthetic', dueAt: past }],
@@ -587,6 +587,13 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
       id: open.id, cnj: openCnj, origin: 'Audiência', priority: 'high', tasks: 2, completed: 0, overdue: 1, progress: 0, nextDueAt: past,
     });
     expect(await listing.listExpeditions(colleague, 'server', spaceId, { q: 'sigilosa' })).toMatchObject({ total: 0, items: [] });
+    // REI-680: o documento emitido aparece na lista e no detalhe, e a busca o encontra.
+    const documentRow = { type: 'Intimação', number: '118/2026', recipient: 'Testemunha Sintética', fulfillmentSector: 'Cartório', plannedSendDate: '2026-12-12' };
+    expect(expeditionsForServer.items.find((item) => item.id === open.id)?.document).toEqual(documentRow);
+    expect(expeditionsForServer.items.filter((item) => item.id !== open.id).every((item) => item.document === null)).toBe(true);
+    expect(await expeditions.get(server, 'server', spaceId, open.id)).toMatchObject({ document: documentRow });
+    expect(await listing.listExpeditions(server, 'server', spaceId, { q: 'Testemunha' })).toMatchObject({ total: 1 });
+    expect(await listing.listExpeditions(server, 'server', spaceId, { q: '118/2026' })).toMatchObject({ total: 1 });
     expect(await listing.listExpeditions(server, 'server', spaceId, { due: 'overdue', priority: 'low', sort: 'created' }))
       .toMatchObject({ total: 1, items: [{ title: 'Determinação sigilosa' }] });
     expect((await listing.listTasks(colleague, 'server', spaceId, { dueFrom: '2020-01-10', dueTo: '2020-01-10' })).items.map((item) => bare(item.title)))

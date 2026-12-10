@@ -381,6 +381,17 @@ export function ExpeditionPanel({ spaceId, expeditionId, stages, canChange, canC
         <>
           <p className="panel-note">{stages.find((stage) => stage.code === expedition.stage)?.name ?? expedition.stage}</p>
           {closed && <p className="panel-note" role="status">Expedição encerrada: os dados não podem mais ser alterados.</p>}
+          {expedition.document && (
+            <section aria-label="Documento emitido" className="panel-history">
+              <h3>Documento</h3>
+              <dl className="expedition-document-data">
+                <dt>Tipo</dt><dd>{expedition.document.type}{expedition.document.number ? ` ${expedition.document.number}` : ''}</dd>
+                {expedition.document.recipient && <><dt>Destinatário</dt><dd>{expedition.document.recipient}</dd></>}
+                {expedition.document.fulfillmentSector && <><dt>Setor de cumprimento</dt><dd>{expedition.document.fulfillmentSector}</dd></>}
+                {expedition.document.plannedSendDate && <><dt>Envio previsto</dt><dd>{expedition.document.plannedSendDate.split('-').reverse().join('/')}</dd></>}
+              </dl>
+            </section>
+          )}
           <label>Título da expedição
             <input value={fields.determinationTitle} maxLength={500} disabled={!editable}
               onChange={(event) => setFields({ ...fields, determinationTitle: event.target.value })} />

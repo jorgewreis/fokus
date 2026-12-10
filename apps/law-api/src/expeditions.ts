@@ -945,12 +945,20 @@ export class ExpeditionService {
       (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
       VALUES (?, ?, ?, ?, ?, 'process.content.accessed', 'process', ?, JSON_OBJECT('source', 'expedition.read'))`,
     [randomUUID(), session.tenant.organizationId, session.tenant.unitId, session.issuer, session.subject, root.processId]);
+    const [documents] = await this.pool.execute<Array<RowDataPacket & { type: string; number: string | null; recipient: string | null;
+      fulfillmentSector: string | null; plannedSendDate: string | null }>>(`SELECT document_type AS type, document_number AS number,
+      recipient, fulfillment_sector AS fulfillmentSector, DATE_FORMAT(planned_send_date, '%Y-%m-%d') AS plannedSendDate
+      FROM law_expedition_documents WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND expedition_id = ? LIMIT 1`,
+    [session.tenant.organizationId, session.tenant.unitId, spaceId, expeditionId]);
+    const doc = documents[0];
     return {
       id: root.id, spaceId, processId: root.processId, origin: root.origin, priority: root.priority,
       stage: root.stage, confidentialityLevel: root.confidentialityLevel as LawExpedition['confidentialityLevel'],
       createdAt: asIso(root.createdAt),
       // Sem o nível de determinação, o título e a etapa são os da própria expedição. O campo continua na resposta por compatibilidade.
       determination: { id: root.id, title: root.title, stage: root.stage },
+      document: doc ? { type: doc.type, number: doc.number, recipient: doc.recipient,
+        fulfillmentSector: doc.fulfillmentSector, plannedSendDate: doc.plannedSendDate } : null,
       tasks: rows.filter((row) => isTaskKindCode(row.typeCode)).map((row) => ({
         id: row.id, title: row.title, type: row.typeName, stage: row.stage, assigneeSubject: row.assigneeSubject,
         dueAt: asIso(row.dueAt!),
