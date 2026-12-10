@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createLawDatabase } from '../src/database.js';
 import { ExpeditionService } from '../src/expeditions.js';
 import { NotificationService } from '../src/notifications.js';
+import { PeopleService } from '../src/people.js';
 import { ProcessService } from '../src/processes.js';
 import { SectorInUseError, SectorInvalidError, SectorNameTakenError, SectorNotFoundError, SectorPersonNotFoundError, SectorService } from '../src/sectors.js';
 
@@ -62,6 +63,25 @@ integration('sectors in isolated MySQL', { timeout: 30_000 }, () => {
     expect(changed.queue.map((member) => member.subject)).toEqual(['lead-synthetic']);
     const audit = await pool.execute<RowDataPacket[]>(`SELECT action_code FROM law_audit_events WHERE resource_type = 'sector' AND resource_id = ? ORDER BY occurred_at, action_code`, [complete.id]);
     expect(audit[0].map((row) => row.action_code)).toEqual(['work.sector.updated', 'work.sector.updated']);
+  });
+
+  it('searches people by part of the name and kind, and summarizes the whole registry (REI-701)', async () => {
+    const people = new PeopleService(pool);
+    const before = await people.summary(lead);
+    await people.create(lead, { fullName: 'Pessoa Rei701 Ana', kind: 'victim' });
+    await people.create(lead, { fullName: 'Pessoa Rei701 Bruno', kind: 'witness' });
+    await people.create(lead, { fullName: 'Pessoa Rei701 100% Caio', kind: 'witness' });
+    expect((await people.list(lead, { query: 'rei701' })).map((person) => person.fullName))
+      .toEqual(['Pessoa Rei701 100% Caio', 'Pessoa Rei701 Ana', 'Pessoa Rei701 Bruno']);
+    expect((await people.list(lead, { query: 'Rei701', kind: 'witness' })).map((person) => person.fullName))
+      .toEqual(['Pessoa Rei701 100% Caio', 'Pessoa Rei701 Bruno']);
+    expect((await people.list(lead, { query: 'Rei701 100%' })).map((person) => person.fullName)).toEqual(['Pessoa Rei701 100% Caio']);
+    expect(await people.list(lead, { query: 'Rei701_' })).toEqual([]);
+    const after = await people.summary(lead);
+    expect(after.total - before.total).toBe(3);
+    expect(after.recent - before.recent).toBe(3);
+    expect(after.byKind.witness - before.byKind.witness).toBe(2);
+    expect(after.byKind.victim - before.byKind.victim).toBe(1);
   });
 
   it('refuses invalid people, repeated names and the same person twice', async () => {

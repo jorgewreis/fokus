@@ -5,8 +5,10 @@ import {
   isLawPerson,
   isLawPersonRegistration,
   LAW_PERSON_KINDS,
+  lawPeopleSummarySchema,
   lawPersonRegistrationSchema,
   lawPersonSchema,
+  type LawPeopleSummary,
   type LawPerson,
   type LawPersonKind,
   type LawPersonRegistration,
@@ -25,6 +27,18 @@ type PersonRow = RowDataPacket & {
 export const LAW_PEOPLE_LIST_LIMIT = 200;
 
 export class PersonNotFoundError extends Error {}
+
+/** Filtros da lista (REI-701): busca por parte do nome e tipo. */
+export type PeopleListFilter = { query?: string; kind?: LawPersonKind };
+
+type SummaryRow = RowDataPacket & { personKind: LawPersonKind; total: number | string; recent: number | string | null };
+
+const RECENT_DAYS = 30;
+
+/** Escapa os curingas do LIKE para que `%` e `_` digitados sejam procurados como texto. */
+export function likeContains(text: string): string {
+  return `%${text.replace(/[\\%_]/g, (match) => `\\${match}`)}%`;
+}
 
 function toIso(value: Date | string): string {
   return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
@@ -52,13 +66,36 @@ const selectPerson = `
 export class PeopleService {
   constructor(private readonly pool: Pool) {}
 
-  async list(session: LawSession): Promise<LawPerson[]> {
+  async list(session: LawSession, filter: PeopleListFilter = {}): Promise<LawPerson[]> {
+    const conditions = ['organization_id = ?', 'unit_id = ?'];
+    const values: string[] = [session.tenant.organizationId, session.tenant.unitId];
+    if (filter.kind) {
+      conditions.push('person_kind = ?');
+      values.push(filter.kind);
+    }
+    const query = filter.query?.trim();
+    if (query) {
+      conditions.push('full_name LIKE ?');
+      values.push(likeContains(query));
+    }
     const [rows] = await this.pool.execute<PersonRow[]>(`${selectPerson}
-      WHERE organization_id = ? AND unit_id = ?
+      WHERE ${conditions.join(' AND ')}
       ORDER BY full_name, person_id
       LIMIT ${LAW_PEOPLE_LIST_LIMIT}
-    `, [session.tenant.organizationId, session.tenant.unitId]);
+    `, values);
     return rows.map((row) => mapPerson(session, row));
+  }
+
+  /** Contagens do painel sobre todo o cadastro da unidade, sem o limite da lista (REI-701). */
+  async summary(session: LawSession, now: Date = new Date()): Promise<LawPeopleSummary> {
+    const since = new Date(now.getTime() - RECENT_DAYS * 24 * 60 * 60 * 1000);
+    const [rows] = await this.pool.execute<SummaryRow[]>(`
+      SELECT person_kind AS personKind, COUNT(*) AS total, SUM(created_at >= ?) AS recent
+      FROM law_people
+      WHERE organization_id = ? AND unit_id = ?
+      GROUP BY person_kind
+    `, [since, session.tenant.organizationId, session.tenant.unitId]);
+    return summarizePeople(rows, now);
   }
 
   async create(session: LawSession, input: LawPersonRegistration): Promise<LawPerson> {
@@ -132,6 +169,20 @@ export class PeopleService {
   }
 }
 
+export function summarizePeople(rows: ReadonlyArray<{ personKind: LawPersonKind; total: number | string; recent: number | string | null }>, now: Date): LawPeopleSummary {
+  const byKind = Object.fromEntries(LAW_PERSON_KINDS.map((kind) => [kind, 0])) as Record<LawPersonKind, number>;
+  let total = 0;
+  let recent = 0;
+  for (const row of rows) {
+    if (!LAW_PERSON_KINDS.includes(row.personKind)) continue;
+    const count = Number(row.total);
+    byKind[row.personKind] += count;
+    total += count;
+    recent += Number(row.recent ?? 0);
+  }
+  return { total, recent, byKind, generatedAt: now.toISOString() };
+}
+
 const errorResponse = {
   type: 'object', additionalProperties: false, required: ['error'], properties: { error: { type: 'string' } },
 } as const;
@@ -152,8 +203,26 @@ export function registerPeopleRoutes(app: FastifyInstance, pool: Pool): void {
     return { session, allowed, role };
   };
 
-  app.get('/people', {
+  app.get('/people/summary', {
     schema: {
+      response: { 200: lawPeopleSummarySchema, 403: errorResponse },
+    },
+  }, async (request, reply) => {
+    const { session, allowed } = await authorize(request, 'person.read');
+    if (!allowed) return reply.header('Cache-Control', 'no-store').code(403).send({ error: 'permission_denied' });
+    reply.header('Cache-Control', 'no-store');
+    return people.summary(session);
+  });
+
+  app.get<{ Querystring: { q?: string; kind?: LawPersonKind } }>('/people', {
+    schema: {
+      querystring: {
+        type: 'object', additionalProperties: false,
+        properties: {
+          q: { type: 'string', maxLength: 255 },
+          kind: { type: 'string', enum: LAW_PERSON_KINDS },
+        },
+      },
       response: {
         200: { type: 'object', additionalProperties: false, required: ['people'], properties: {
           people: { type: 'array', maxItems: LAW_PEOPLE_LIST_LIMIT, items: lawPersonSchema },
@@ -165,7 +234,7 @@ export function registerPeopleRoutes(app: FastifyInstance, pool: Pool): void {
     const { session, allowed } = await authorize(request, 'person.read');
     if (!allowed) return reply.header('Cache-Control', 'no-store').code(403).send({ error: 'permission_denied' });
     reply.header('Cache-Control', 'no-store');
-    return { people: await people.list(session) };
+    return { people: await people.list(session, { query: request.query.q, kind: request.query.kind }) };
   });
 
   app.post<{ Body: LawPersonRegistration }>('/people', {

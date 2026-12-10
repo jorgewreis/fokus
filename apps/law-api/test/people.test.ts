@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { LawSession } from '@fokus/auth';
 import { isLawPerson, isLawPersonRegistration, LAW_PERSON_KINDS } from '@fokus/contracts';
-import { PeopleService, PersonNotFoundError } from '../src/people.js';
+import { likeContains, PeopleService, PersonNotFoundError, summarizePeople } from '../src/people.js';
 import { hasLawPermission, resolveLawAuthorization } from '../src/authorization.js';
 
 const sessionFor = (unitId: string, subject = 'synthetic-judge', organizationId = 'synthetic-org'): LawSession => ({
@@ -54,11 +54,29 @@ function createFakePool() {
       audit.push({ action, resourceType, resourceId, organizationId, unitId, data: values[7] as string });
       return [{ affectedRows: 1 }, []];
     }
+    if (/GROUP BY person_kind/.test(sql)) {
+      const [since, organizationId, unitId] = values as [Date, string, string];
+      const groups = new Map<string, { personKind: string; total: number; recent: string }>();
+      for (const row of people.values()) {
+        if (row.organizationId !== organizationId || row.unitId !== unitId) continue;
+        const group = groups.get(row.personKind) ?? { personKind: row.personKind, total: 0, recent: '0' };
+        group.total += 1;
+        if (row.createdAt >= since) group.recent = String(Number(group.recent) + 1);
+        groups.set(row.personKind, group);
+      }
+      return [[...groups.values()], []];
+    }
     if (/FROM law_people/.test(sql)) {
-      const [organizationId, unitId, personId] = values as string[];
+      const [organizationId, unitId, ...rest] = values as string[];
+      const kind = /person_kind = \?/.test(sql) ? rest.shift() : undefined;
+      const like = /LIKE \?/.test(sql) ? rest.shift() : undefined;
+      const personId = /person_id = \?/.test(sql) ? rest.shift() : undefined;
+      const needle = like?.slice(1, -1).replace(/\\([\\%_])/g, '$1').toLowerCase();
       const rows = [...people.values()]
         .filter((row) => row.organizationId === organizationId && row.unitId === unitId)
         .filter((row) => personId === undefined || row.personId === personId)
+        .filter((row) => kind === undefined || row.personKind === kind)
+        .filter((row) => needle === undefined || row.fullName.toLowerCase().includes(needle))
         .sort((a, b) => a.fullName.localeCompare(b.fullName) || a.personId.localeCompare(b.personId))
         .map((row) => ({
           personId: row.personId, fullName: row.fullName, personKind: row.personKind,
@@ -126,6 +144,49 @@ describe('PeopleService', () => {
     expect(listed.map((person) => person.fullName)).toEqual(['Ana Sintética', 'Zeca Sintético']);
     expect(listed.every((person) => person.unitId === 'unit-a')).toBe(true);
     expect(await service.list(sessionFor('unit-c'))).toEqual([]);
+  });
+
+  it('filtra a lista por parte do nome e por tipo, tratando % e _ como texto', async () => {
+    const { pool } = createFakePool();
+    const service = new PeopleService(pool);
+    const session = sessionFor('unit-a');
+    await service.create(session, { fullName: 'Ana Sintética', kind: 'victim' });
+    await service.create(session, { fullName: 'Mariana Sintética', kind: 'witness' });
+    await service.create(session, { fullName: 'Zeca 100% Sintético', kind: 'defendant' });
+
+    expect((await service.list(session, { query: 'ana' })).map((person) => person.fullName)).toEqual(['Ana Sintética', 'Mariana Sintética']);
+    expect((await service.list(session, { query: 'ana', kind: 'witness' })).map((person) => person.fullName)).toEqual(['Mariana Sintética']);
+    expect((await service.list(session, { query: '   ' })).length).toBe(3);
+    expect((await service.list(session, { query: '100%' })).map((person) => person.fullName)).toEqual(['Zeca 100% Sintético']);
+    expect(likeContains('50%_a\\b')).toBe('%50\\%\\_a\\\\b%');
+  });
+
+  it('resume o cadastro da unidade por tipo, com as pessoas cadastradas nos últimos 30 dias', async () => {
+    const { pool } = createFakePool();
+    const service = new PeopleService(pool);
+    const session = sessionFor('unit-a');
+    await service.create(session, { fullName: 'Ana Sintética', kind: 'victim' });
+    await service.create(session, { fullName: 'Bia Sintética', kind: 'victim' });
+    await service.create(session, { fullName: 'Caio Sintético', kind: 'lawyer' });
+    await service.create(sessionFor('unit-b'), { fullName: 'Outra Unidade', kind: 'other' });
+
+    const now = new Date(Date.UTC(2026, 11, 10, 12, 0, 0));
+    expect(await service.summary(session, now)).toEqual({
+      total: 3, recent: 3,
+      byKind: { defendant: 0, witness: 0, victim: 2, lawyer: 1, other: 0 },
+      generatedAt: now.toISOString(),
+    });
+    const later = new Date(Date.UTC(2027, 1, 10, 12, 0, 0));
+    expect((await service.summary(session, later)).recent).toBe(0);
+  });
+
+  it('soma contagens vindas do banco como texto e ignora tipos desconhecidos', () => {
+    const now = new Date(Date.UTC(2026, 11, 10));
+    expect(summarizePeople([
+      { personKind: 'defendant', total: '4', recent: '1' },
+      { personKind: 'juror' as never, total: 9, recent: 9 },
+      { personKind: 'other', total: 2, recent: null },
+    ], now)).toEqual({ total: 6, recent: 1, byKind: { defendant: 4, witness: 0, victim: 0, lawyer: 0, other: 2 }, generatedAt: now.toISOString() });
   });
 
   it('não lista nem altera pessoas de outra organização', async () => {
