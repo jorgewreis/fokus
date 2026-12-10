@@ -1,12 +1,12 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { Pool, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import type { LawMessagePreview, LawNotification, LawNotificationType } from '@fokus/contracts';
+import type { LawMessageChannelState, LawMessagePreview, LawNotification, LawNotificationType } from '@fokus/contracts';
 import type { LawSession } from '@fokus/auth';
 import { hasLawPermission, type LawRole } from './authorization.js';
 import { NotificationService, NotificationWorkspaceNotFoundError } from './notifications.js';
 import { SignatureService } from './signatures.js';
-import { ChannelError, readMessagingConfig, type ChannelAdapter, type MessageChannel, type MessagingConfig } from './channels.js';
+import { ChannelError, MESSAGE_CHANNELS, readMessagingConfig, type ChannelAdapter, type MessageChannel, type MessagingConfig } from './channels.js';
 
 // REI-539: textos, planejamento e envio. Sem canal configurado (padrão) nada sai do sistema.
 
@@ -214,6 +214,47 @@ export async function dispatchForUser(pool: Pool, input: DispatchInput): Promise
   return summary;
 }
 
+/** Mascara o endereço para a tela: o suficiente para reconhecer, nunca o endereço inteiro. */
+export function maskAddress(address: string): string {
+  const at = address.indexOf('@');
+  if (at > 0) return `${address.slice(0, 1)}***${address.slice(at)}`;
+  return address.length <= 4 ? '***' : `***${address.slice(-4)}`;
+}
+
+type ContactRow = { channel: MessageChannel; address: string; enabled: number | boolean; verified: number | boolean };
+
+/**
+ * Estado de cada canal para o usuário: serviço não configurado, sem contato, contato não verificado ou
+ * desligado, pronto, e a última falha de envio registrada. Nada aqui envia mensagem.
+ */
+export function describeChannels(adapters: Partial<Record<MessageChannel, ChannelAdapter>>, contacts: readonly ContactRow[],
+  failures: Partial<Record<MessageChannel, string>>): LawMessageChannelState[] {
+  return MESSAGE_CHANNELS.map((channel) => {
+    const contact = contacts.find((row) => row.channel === channel);
+    const recipient = contact ? maskAddress(contact.address) : null;
+    const lastFailure = failures[channel] ?? null;
+    let state: LawMessageChannelState['state'];
+    if (!adapters[channel]) state = 'not_configured';
+    else if (!contact) state = 'no_contact';
+    else if (!contact.verified) state = 'unverified';
+    else if (!contact.enabled) state = 'disabled';
+    else state = lastFailure ? 'failed' : 'ready';
+    return { channel, state, recipient, lastFailure };
+  });
+}
+
+async function channelStates(pool: Pool, session: LawSession, adapters: Partial<Record<MessageChannel, ChannelAdapter>>): Promise<LawMessageChannelState[]> {
+  const tenant = [session.tenant.organizationId, session.tenant.unitId, session.issuer, session.subject];
+  const [contacts] = await pool.execute<RowDataPacket[]>(`SELECT channel, address, enabled, verified_at IS NOT NULL AS verified
+    FROM law_message_contacts WHERE organization_id = ? AND unit_id = ? AND issuer = ? AND subject = ?`, tenant);
+  const [failed] = await pool.execute<RowDataPacket[]>(`SELECT channel, failure_code AS code FROM law_message_deliveries
+    WHERE organization_id = ? AND unit_id = ? AND issuer = ? AND subject = ? AND status = 'failed' AND failure_code IS NOT NULL
+    ORDER BY finished_at DESC`, tenant);
+  const failures: Partial<Record<MessageChannel, string>> = {};
+  for (const row of failed as Array<RowDataPacket & { channel: MessageChannel; code: string }>) failures[row.channel] ??= row.code;
+  return describeChannels(adapters, contacts as unknown as ContactRow[], failures);
+}
+
 export function registerMessageRoutes(app: FastifyInstance, pool: Pool, messaging: MessagingConfig = readMessagingConfig(process.env)): void {
   const sendingEnabled = Object.keys(messaging.adapters).length > 0;
   const service = new MessagePreviewService(pool, sendingEnabled);
@@ -232,8 +273,10 @@ export function registerMessageRoutes(app: FastifyInstance, pool: Pool, messagin
   const params = { type: 'object', additionalProperties: false, required: ['spaceId'],
     properties: { spaceId: { type: 'string', minLength: 1, maxLength: 64 } } } as const;
   app.get<{ Params: { spaceId: string } }>('/workspaces/:spaceId/notifications/message-preview', { schema: { params } },
-    (request, reply) => guard(request, reply, (session, role, canConfirm) =>
-      service.preview(session, role, request.params.spaceId, canConfirm)));
+    (request, reply) => guard(request, reply, async (session, role, canConfirm) => ({
+      ...await service.preview(session, role, request.params.spaceId, canConfirm),
+      channels: await channelStates(pool, session, messaging.adapters),
+    })));
   app.post<{ Params: { spaceId: string } }>('/workspaces/:spaceId/notifications/dispatch', { schema: { params } },
     (request, reply) => {
       if (!sendingEnabled) return reply.code(409).send({ error: 'messaging_disabled', reason: messaging.blockedReason });

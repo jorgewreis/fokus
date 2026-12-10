@@ -76,15 +76,23 @@ test('previews the external texts without any way to send them', async ({ page }
     'GET /workspaces/space/notifications/message-preview': { status: 200, body: {
       sendingEnabled: false, email: { subject: 'Fokus Law · resumo do dia', body: '1 tarefa vencida' },
       messages: [{ key: notice.key, text: 'Fokus Law · tarefa vencida\nRéu: Pessoa Fictícia' }],
+      channels: [
+        { channel: 'email', state: 'failed', recipient: 'p***@exemplo.invalid', lastFailure: 'http_401' },
+        { channel: 'whatsapp', state: 'no_contact', recipient: null, lastFailure: null },
+        { channel: 'telegram', state: 'not_configured', recipient: null, lastFailure: null },
+      ],
     } },
   });
   await page.goto('/tasks');
   await page.getByRole('button', { name: 'Avisos', exact: true }).click();
   await page.getByRole('button', { name: 'Ações dos avisos' }).click();
   await page.getByRole('button', { name: 'Prévia das mensagens externas' }).click();
-  await page.getByRole('button', { name: 'Ver prévia' }).click();
+  await page.getByRole('button', { name: 'Ver texto de WhatsApp' }).click();
   await expect(page.getByText('Réu: Pessoa Fictícia')).toBeVisible();
-  await expect(page.getByRole('button', { name: /Enviar/ })).toHaveCount(0);
+  await expect(page.getByRole('cell', { name: 'Falha' })).toBeVisible();
+  await expect(page.getByText('Você ainda não cadastrou um contato neste canal')).toBeVisible();
+  await expect(page.getByText('O provedor recusou as credenciais do canal.')).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Enviar/ })).toHaveCount(0);
 });
 
 test('drops the preview once it is refused', async ({ page }) => {
@@ -98,10 +106,10 @@ test('drops the preview once it is refused', async ({ page }) => {
   await page.getByRole('button', { name: 'Avisos', exact: true }).click();
   await page.getByRole('button', { name: 'Ações dos avisos' }).click();
   await page.getByRole('button', { name: 'Prévia das mensagens externas' }).click();
-  await page.getByRole('button', { name: 'Ver prévia' }).click();
+  await page.getByRole('button', { name: 'Ver texto de WhatsApp' }).click();
   await expect(page.getByText('Réu: Pessoa Fictícia')).toBeVisible();
   refused = true;
-  await page.getByRole('button', { name: 'Ver prévia' }).click();
+  await page.getByRole('button', { name: 'Atualizar prévia' }).click();
   await expect(page.getByText('Não foi possível montar a prévia.')).toBeVisible();
   await expect(page.getByText('Réu: Pessoa Fictícia')).toHaveCount(0);
 });

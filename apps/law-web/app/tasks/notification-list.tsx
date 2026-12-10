@@ -2,9 +2,9 @@
 
 import { tipProps } from '../hint-layer';
 import Button from '../action-button';
-import type { LawMessagePreview, LawNotification, LawNotificationList, LawNotificationType } from '@fokus/contracts';
+import type { LawMessageChannelCode, LawMessageChannelState, LawMessagePreview, LawNotification, LawNotificationList, LawNotificationType } from '@fokus/contracts';
 import { ConfidentialityBadge, EmptyState } from '@fokus/ui';
-import { useId, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
+import { Fragment, useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { ToolMenu } from './tool-menu';
 import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
 import { ActionMenu } from './task-table';
@@ -79,9 +79,31 @@ const readBatch = 500;
 
 const due = (item: LawNotification) => item.dueAt ? ` · prazo ${day.format(new Date(item.dueAt))}` : '';
 
+const channelNames: Record<LawMessageChannelCode, string> = { email: 'E-mail', whatsapp: 'WhatsApp', telegram: 'Telegram' };
+const channelOrder: LawMessageChannelCode[] = ['email', 'whatsapp', 'telegram'];
+const stateCopy: Record<LawMessageChannelState['state'], { label: string; tone: string; reason: string | null }> = {
+  ready: { label: 'Pronto', tone: 'ok', reason: 'Texto e destinatário prontos. Nada é enviado nesta tela.' },
+  failed: { label: 'Falha', tone: 'err', reason: null },
+  not_configured: { label: 'Não configurado', tone: 'muted', reason: 'O serviço do canal não está ligado neste ambiente. Nada é enviado.' },
+  no_contact: { label: 'Sem destinatário', tone: 'muted', reason: 'Você ainda não cadastrou um contato neste canal; o aviso fica só na caixa de entrada.' },
+  unverified: { label: 'Não verificado', tone: 'info', reason: 'O contato ainda não foi verificado; nada sai antes disso.' },
+  disabled: { label: 'Desligado', tone: 'muted', reason: 'Você desligou este canal.' },
+};
+const failureCopy: Record<string, string> = {
+  rejected: 'O provedor recusou a mensagem.', transport: 'Não foi possível falar com o servidor de e-mail.', unexpected: 'Falha inesperada no envio.',
+};
+/** http_401 e semelhantes: o código do provedor vira uma frase. */
+function failureText(code: string | null): string {
+  if (code && failureCopy[code]) return failureCopy[code]!;
+  const http = /^http_(\d{3})$/.exec(code ?? '');
+  if (http) return http[1] === '401' || http[1] === '403' ? 'O provedor recusou as credenciais do canal.' : `O provedor respondeu com erro ${http[1]}.`;
+  return 'A última tentativa de envio falhou.';
+}
+
 function MessagePreview({ spaceId }: { spaceId: string }) {
   const [preview, setPreview] = useState<LawMessagePreview | null>(null);
   const [problem, setProblem] = useState('');
+  const [open, setOpen] = useState<LawMessageChannelCode | null>('email');
 
   async function read() {
     setProblem('');
@@ -92,16 +114,63 @@ function MessagePreview({ spaceId }: { spaceId: string }) {
       setProblem('Não foi possível montar a prévia.');
     }
   }
+  useEffect(() => { void read(); }, [spaceId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const channels = preview?.channels ?? channelOrder.map((channel) => ({ channel, state: 'not_configured' as const, recipient: null, lastFailure: null }));
+  const ordered = channelOrder.map((code) => channels.find((item) => item.channel === code)).filter((item): item is LawMessageChannelState => Boolean(item));
+  const textOf = (code: LawMessageChannelCode): string | null => {
+    if (!preview) return null;
+    if (code === 'email') return preview.email ? `Assunto: ${preview.email.subject}\n\n${preview.email.body}` : null;
+    return preview.messages.length ? preview.messages.map((message) => message.text).join('\n\n') : null;
+  };
+  const ready = ordered.filter((item) => item.state === 'ready').length;
 
   return (
     <section aria-label="Prévia das mensagens externas" className="message-preview">
-      <h2>Mensagens externas</h2>
-      <p className="task-muted">Nada é enviado: ainda não há e-mail, WhatsApp ou Telegram configurado. A prévia mostra o texto dos avisos não lidos.</p>
-      <Button onClick={() => void read()}>Ver prévia</Button>
+      <header className="message-preview__head">
+        <div>
+          <h2>Mensagens externas</h2>
+          <p className="task-muted">Estado de cada canal para você. Esta tela só mostra a prévia: nada é enviado.</p>
+        </div>
+        <Button onClick={() => void read()}>Atualizar prévia</Button>
+      </header>
       {problem && <p role="alert">{problem}</p>}
-      {preview && !preview.email && <p role="status">Não há aviso não lido para resumir.</p>}
-      {preview?.email && <pre>{`Assunto: ${preview.email.subject}\n\n${preview.email.body}`}</pre>}
-      {preview?.messages.map((message) => <pre key={message.key}>{message.text}</pre>)}
+      {preview && (
+        <>
+          <table className="message-preview__table">
+            <thead><tr><th>Canal</th><th>Destinatário</th><th>Entrega</th><th>Motivo</th><th><span className="visually-hidden">Texto</span></th></tr></thead>
+            <tbody>
+              {ordered.map((item) => {
+                const copy = stateCopy[item.state];
+                const reason = item.state === 'failed' ? failureText(item.lastFailure) : copy.reason;
+                const text = textOf(item.channel);
+                const expanded = open === item.channel;
+                return (
+                  <Fragment key={item.channel}>
+                    <tr>
+                      <td><strong>{channelNames[item.channel]}</strong></td>
+                      <td>{item.recipient ?? <span className="task-muted">—</span>}</td>
+                      <td><span className={`message-preview__tag message-preview__tag--${copy.tone}`}>{copy.label}</span></td>
+                      <td className="task-muted">{reason}</td>
+                      <td className="message-preview__toggle">
+                        <button type="button" aria-expanded={expanded} aria-controls={`mp-${item.channel}`} className="message-preview__link"
+                          onClick={() => setOpen(expanded ? null : item.channel)}>{expanded ? 'Ocultar texto' : 'Ver texto'}<span className="visually-hidden"> de {channelNames[item.channel]}</span></button>
+                      </td>
+                    </tr>
+                    {expanded && (
+                      <tr><td colSpan={5} id={`mp-${item.channel}`}>
+                        {text ? <pre>{text}</pre> : <p role="status" className="task-muted">Não há aviso não lido para resumir.</p>}
+                      </td></tr>
+                    )}
+                  </Fragment>
+                );
+              })}
+            </tbody>
+          </table>
+          <p className="message-preview__insight">{ready === 0 ? 'Nenhum canal está pronto: o serviço ou o seu contato ainda não foram configurados.'
+            : `${ready} de ${ordered.length} canais têm texto e destinatário prontos.`}</p>
+        </>
+      )}
     </section>
   );
 }

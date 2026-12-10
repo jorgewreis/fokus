@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { composeEmailSummary, composeMessage, planMessages } from '../src/messages.js';
+import { composeEmailSummary, composeMessage, describeChannels, maskAddress, planMessages } from '../src/messages.js';
 
 describe('external message texts', () => {
   it('names process, defendant, pending document and system', () => {
@@ -36,5 +36,22 @@ describe('planned deliveries', () => {
 
   it('plans nothing without unread notices', () => {
     expect(planMessages(['email', 'whatsapp'], { email: null, messages: [] }, '2026-12-06')).toEqual([]);
+  });
+});
+
+describe('channel states', () => {
+  const adapter = (channel: 'email' | 'telegram' | 'whatsapp') => ({ channel, simulated: false, async send() { return { providerMessageId: null }; } });
+  it('masks the address', () => {
+    expect(maskAddress('pessoa@exemplo.invalid')).toBe('p***@exemplo.invalid');
+    expect(maskAddress('+5573900000000')).toBe('***0000');
+  });
+  it('tells which channels are off, lack a contact, are ready or failed', () => {
+    const states = describeChannels({ email: adapter('email'), telegram: adapter('telegram') }, [
+      { channel: 'email', address: 'pessoa@exemplo.invalid', enabled: 1, verified: 1 },
+      { channel: 'telegram', address: '@pessoa', enabled: 1, verified: 0 },
+    ], { email: 'provider_error' });
+    expect(states.map((state) => [state.channel, state.state])).toEqual([['email', 'failed'], ['telegram', 'unverified'], ['whatsapp', 'not_configured']]);
+    expect(states[0]).toMatchObject({ recipient: 'p***@exemplo.invalid', lastFailure: 'provider_error' });
+    expect(describeChannels({ email: adapter('email') }, [], {})[0]).toMatchObject({ state: 'no_contact', recipient: null });
   });
 });
