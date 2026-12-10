@@ -18,8 +18,7 @@
     mfa.hidden = true;
     login.reset();
     mfa.reset();
-    mfa.querySelector("[data-platform-access-enroll]").hidden = true;
-    mfa.querySelector("[data-platform-access-secret]").textContent = "";
+    window.FokusTotpEnroll?.clear(mfa.querySelector("[data-platform-access-enroll]"));
     showMessage("");
   };
 
@@ -54,10 +53,10 @@
       login.hidden = true;
       mfa.hidden = false;
       const enroll = mfa.querySelector("[data-platform-access-enroll]");
-      enroll.hidden = result.mfa_method !== "enroll";
       if (result.mfa_method === "enroll") {
-        enroll.querySelector("[data-platform-access-secret]").textContent = result.secret;
-        enroll.querySelector("[data-platform-access-uri]").href = result.otpauth_uri;
+        window.FokusTotpEnroll.mount(enroll, { secret: result.secret, uri: result.otpauth_uri });
+      } else {
+        window.FokusTotpEnroll.clear(enroll);
       }
       showMessage(result.message || "Digite o código de 6 dígitos do aplicativo autenticador.");
       mfa.querySelector("input").focus();
