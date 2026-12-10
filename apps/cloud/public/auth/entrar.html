@@ -10,14 +10,15 @@
     <link rel="stylesheet" href="/marketing/products/fokus-law.css?v=20261013-law-horizontal-overflow-v1" />
     <link rel="stylesheet" href="/auth/checkout.css?v=20261014-shared-register-consent-links-v2" />
     <link rel="stylesheet" href="/auth/recuperar-senha.css?v=20261014-shared-auth-card-v1" />
-    <link rel="stylesheet" href="/auth/entrar.css?v=20261210-abertura-praca-v1" />
+    <link rel="stylesheet" href="/auth/entrar.css?v=20261210-lead-azul-v2" />
     <script>
       // Abertura animada uma vez por sessão, nunca com movimento reduzido nem quando o acesso vem de outro site
       // (quem chega pelo botão de um sistema já viu a abertura lá).
       (function () {
         try {
           var pedido = new URLSearchParams(window.location.search).get('sistema');
-          var ultimo = null; try { ultimo = window.localStorage.getItem('fokus_last_system'); } catch (e2) { /* sem armazenamento */ }
+          // O lado da página vem do cookie do último sistema em que a pessoa entrou; ?sistema= prevalece.
+          var ultimo = (document.cookie.match(/(?:^|;\s*)fokus_sistema=(law|lead)(?:;|$)/) || [])[1] || null;
           if ((pedido || ultimo) === 'lead') document.documentElement.classList.add('sistema-lead');
           var reduzido = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
           var deFora = document.referrer && new URL(document.referrer).origin !== window.location.origin;
@@ -53,7 +54,7 @@
             <span class="fs-form-label">Senha</span>
             <input class="fs-form-control field-size-md" id="login-password" name="password" type="password" autocomplete="current-password" aria-describedby="message" required />
           </label>
-          <button class="fs-btn fs-btn-primary law-submit" type="submit">Entrar <img class="law-login-arrow" src="/assets/icons/Keyboard-Arrow-Right--Streamline-Ultimate.png" alt="" aria-hidden="true" width="18" height="18" /></button>
+          <button class="fs-btn fs-btn-primary law-submit" type="submit">Entrar</button>
         </form>
         <div id="system-choice" class="law-system-choice" role="group" aria-label="Sistemas disponíveis" hidden></div>
         <p id="message" class="form-message law-recovery-message" role="status" aria-live="polite"></p>
@@ -65,6 +66,6 @@
     </main>
     <script src="/assets/js/api-client.js"></script>
     <script src="/assets/js/brazilian-documents.js?v=20260930-document-validation-v1"></script>
-    <script src="/auth/entrar.js?v=20261210-alternancia-sistema-v1"></script>
+    <script src="/auth/entrar.js?v=20261210-cookie-sistema-v1"></script>
   </body>
 </html>

@@ -29,6 +29,8 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
         $middleware->redirectGuestsTo(fn (Request $request) => $request->is('api/*') ? null : '/?acesso=cliente');
         $middleware->alias(['law.permission' => EnsureLawPermission::class]);
+        // Lado da tela de entrada (law ou lead): lido pelo script do /entrar, por isso fica sem cifra.
+        $middleware->encryptCookies(except: ['fokus_sistema']);
         // The API shares Laravel's encrypted, HttpOnly session cookie. Webhooks
         // are authenticated by their provider signature, not by a browser CSRF token.
         $middleware->validateCsrfTokens(except: ['api/webhooks/mercado-pago', 'api/integrations/usage', 'api/oauth/token']);

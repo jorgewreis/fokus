@@ -29,6 +29,13 @@ class OidcController extends Controller
     /** Última unidade escolhida neste dispositivo; só marca a opção, nunca pula a escolha. */
     private const UNIT_COOKIE = 'fokus_law_unit';
 
+    /**
+     * Sistema em que a pessoa entrou por último (law ou lead). Define para que lado o cartão e a foto
+     * vão ao abrir o /entrar. Não é segredo nem credencial: o script da página lê o valor, por isso o
+     * cookie não é HttpOnly nem cifrado (ver bootstrap/app.php).
+     */
+    public const SYSTEM_COOKIE = 'fokus_sistema';
+
     private const ROLE_LABELS = ['unit_admin' => 'Administrador', 'chief_clerk' => 'Chefia', 'operator' => 'Servidor'];
 
     private function issuer(): string
@@ -312,7 +319,7 @@ class OidcController extends Controller
             .'<input type="hidden" name="_token" value="'.e(csrf_token()).'">'
             .'<fieldset class="law-unit-list"><legend class="law-visually-hidden">Unidades</legend>'.$list.'</fieldset>'
             .($error ? '<p class="form-message law-recovery-message" data-state="error" role="alert">'.e($error).'</p>' : '')
-            .'<button class="fs-btn fs-btn-primary law-submit" type="submit">Continuar '.$this->arrowIcon().'</button></form>'
+            .'<button class="fs-btn fs-btn-primary law-submit" type="submit">Continuar</button></form>'
             .'<div class="law-login-foot"><span class="law-login-security">Sua última escolha fica marcada neste dispositivo.</span></div>';
 
         return $this->authCardPage('Escolha a unidade | Fokus Cloud', 'Acesso confirmado', 'Onde você quer entrar?',
@@ -421,7 +428,13 @@ class OidcController extends Controller
             'expires_at' => now()->addMinute(), 'created_at' => now(), 'updated_at' => now(),
         ]);
 
-        return redirect()->away($data['redirect_uri'].'?'.http_build_query(['code' => $code, 'state' => $data['state']]));
+        $response = redirect()->away($data['redirect_uri'].'?'.http_build_query(['code' => $code, 'state' => $data['state']]));
+        // O cliente OIDC principal é o Fokus Law: entrar por ele faz o /entrar abrir no lado do Law da próxima vez.
+        if ($data['client_id'] === config('services.fokus_oidc.client_id')) {
+            $response->withCookie(cookie(self::SYSTEM_COOKIE, 'law', 60 * 24 * 365, '/', null, request()->isSecure(), false, false, 'lax'));
+        }
+
+        return $response;
     }
 
     private function privateKey()
@@ -445,7 +458,7 @@ class OidcController extends Controller
             .'<input class="fs-form-control" id="totp-password" name="password" type="password" autocomplete="current-password" required></label>' : '')
             .'<label class="form-field" for="totp-code"><span class="fs-form-label">Código do autenticador ou de recuperação</span>'
             .'<input class="fs-form-control law-totp-code" id="totp-code" name="code" autocomplete="one-time-code" inputmode="text" maxlength="64" placeholder="000000" required></label>'
-            .'<button class="fs-btn fs-btn-primary law-submit" type="submit">Confirmar e continuar '.$this->arrowIcon().'</button></form>'
+            .'<button class="fs-btn fs-btn-primary law-submit" type="submit">Confirmar e continuar</button></form>'
             .'<div class="law-login-foot"><span class="law-login-security">Perdeu o celular? Use um código de recuperação.</span></div>';
 
         return $this->authCardPage('Verificação | Fokus Cloud', 'Verificação em duas etapas', $title, $description, $form);
@@ -457,7 +470,7 @@ class OidcController extends Controller
         $body = '<ol class="law-recovery-codes">'.$list.'</ol>'
             .'<form method="post" action="/oauth/authorize/continue" class="law-recovery-form" data-login-leave>'
             .'<input type="hidden" name="_token" value="'.e(csrf_token()).'">'
-            .'<button class="fs-btn fs-btn-primary law-submit" type="submit">Guardei os códigos e continuar '.$this->arrowIcon().'</button></form>';
+            .'<button class="fs-btn fs-btn-primary law-submit" type="submit">Guardei os códigos e continuar</button></form>';
 
         return $this->authCardPage('Códigos de recuperação | Fokus Cloud', 'Verificação em duas etapas', 'Guarde seus códigos de recuperação',
             'Cada código pode ser usado uma vez, se você perder acesso ao aplicativo autenticador. Esta tela aparece somente agora.', $body);
@@ -472,7 +485,7 @@ class OidcController extends Controller
             .'<link rel="stylesheet" href="/marketing/products/fokus-law.css?v=20261013-law-horizontal-overflow-v1">'
             .'<link rel="stylesheet" href="/auth/checkout.css?v=20261014-shared-register-consent-links-v2">'
             .'<link rel="stylesheet" href="/auth/recuperar-senha.css?v=20261014-shared-auth-card-v1">'
-            .'<link rel="stylesheet" href="/auth/entrar.css?v=20261210-abertura-praca-v1"></head>'
+            .'<link rel="stylesheet" href="/auth/entrar.css?v=20261210-lead-azul-v2"></head>'
             .'<body class="shared-register-page law-checkout-page law-recovery-page law-login-page"><main class="checkout-wrap">'
             .'<section class="auth-card law-login-card law-checkout-card law-recovery-card law-login-glass" aria-labelledby="auth-step-title">'
             .'<a class="law-checkout-brand law-login-brand" href="/"><span class="law-login-logo" aria-hidden="true">F</span>FOKUS CLOUD</a>'
@@ -482,11 +495,6 @@ class OidcController extends Controller
             .'<script src="/assets/js/libs/qrcode-generator.js"></script>'
             .'<script src="/assets/js/platform-totp-enroll.js?v=20261210-totp-enroll1"></script>'
             .'<script src="/auth/verificacao.js?v=20261210-login-vidro-roxo-v1"></script></body></html>');
-    }
-
-    private function arrowIcon(): string
-    {
-        return '<img class="law-login-arrow" src="/assets/icons/Keyboard-Arrow-Right--Streamline-Ultimate.png" alt="" aria-hidden="true" width="18" height="18">';
     }
 
     private function keyId(): string
