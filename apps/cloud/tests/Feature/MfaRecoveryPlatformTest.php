@@ -80,6 +80,7 @@ class MfaRecoveryPlatformTest extends TestCase
         $this->assertNull($requester->oidc_totp_secret);
         $this->assertDatabaseHas('platform_audit_events', ['action' => 'customer.mfa_recovery_approved', 'platform_admin_id' => $admin->id]);
     }
+
     public function test_platform_admin_resets_totp_directly_and_revokes_sessions(): void
     {
         [$requester, $requestId] = $this->requesterWithPendingRecovery();
