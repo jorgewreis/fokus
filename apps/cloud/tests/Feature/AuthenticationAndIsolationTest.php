@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Services\PrefixedUlid;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Hashing\HashManager;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
@@ -133,6 +134,8 @@ class AuthenticationAndIsolationTest extends TestCase
     public function test_pre_login_lookup_and_legacy_email_login_routes_no_longer_exist(): void
     {
         $this->postJson('/api/auth/register-company', $this->registration())->assertCreated();
+        // O cadastro já autentica quem cadastrou; as tentativas abaixo partem de visitante.
+        Auth::guard('web')->logout();
         DB::table('users')->update(['status' => 'ativa', 'email_verified_at' => now()]);
         DB::table('companies')->update(['status' => 'ativa']);
         $missing = $this->postJson('/api/auth/rota-inexistente', ['email' => 'admin@example.test']);
@@ -152,6 +155,8 @@ class AuthenticationAndIsolationTest extends TestCase
     public function test_login_failure_is_identical_and_always_checks_a_password(): void
     {
         $this->postJson('/api/auth/register-company', $this->registration())->assertCreated();
+        // O cadastro já autentica quem cadastrou; as tentativas abaixo partem de visitante.
+        Auth::guard('web')->logout();
         $user = User::where('cpf', '11144477735')->firstOrFail();
         $user->forceFill(['status' => 'ativa', 'email_verified_at' => now()])->save();
         DB::table('companies')->update(['status' => 'ativa']);
