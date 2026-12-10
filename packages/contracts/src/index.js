@@ -983,6 +983,67 @@ export function isLawCentralLayout(value) {
   return ids.size === LAW_CENTRAL_WIDGET_IDS.length && anyVisible;
 }
 
+// Painel geral (página inicial): cartões dos painéis de cada módulo, escolhidos e dispostos por cada usuário.
+// Só a disposição é guardada: cada cartão pede os seus próprios dados à API, então ela nunca concede acesso.
+export const LAW_HOME_CARD_IDS = [
+  'exp.mine', 'exp.overdue', 'exp.dueToday', 'exp.pendingConfirmation', 'exp.deadlines', 'exp.pendencies', 'exp.expeditions',
+  'proc.total', 'proc.withNews', 'proc.noSituation', 'proc.restricted', 'proc.situations',
+  'pes.total', 'pes.natural', 'pes.legal', 'pes.recent',
+];
+export const LAW_HOME_LAYOUT_VERSION = 1;
+
+const HOME_DEFAULT_PLACEMENT = {
+  'exp.mine': { x: 0, y: 0, w: 3, h: 2 },
+  'exp.overdue': { x: 3, y: 0, w: 3, h: 2 },
+  'exp.dueToday': { x: 6, y: 0, w: 3, h: 2 },
+  'exp.pendingConfirmation': { x: 9, y: 0, w: 3, h: 2 },
+  'exp.deadlines': { x: 0, y: 2, w: 8, h: 6 },
+  'exp.pendencies': { x: 8, y: 2, w: 4, h: 4 },
+  'proc.total': { x: 0, y: 8, w: 4, h: 2 },
+  'proc.withNews': { x: 4, y: 8, w: 4, h: 2 },
+  'pes.total': { x: 8, y: 8, w: 4, h: 2 },
+};
+
+const homePlacementSchema = {
+  type: 'object', additionalProperties: false, required: ['id', 'x', 'y', 'w', 'h'],
+  properties: {
+    id: { type: 'string', enum: LAW_HOME_CARD_IDS },
+    x: { type: 'integer', minimum: 0, maximum: LAW_CENTRAL_COLUMNS - 2 },
+    y: { type: 'integer', minimum: 0, maximum: 10000 },
+    w: { type: 'integer', minimum: 2, maximum: LAW_CENTRAL_COLUMNS },
+    h: { type: 'integer', minimum: 2, maximum: 40 },
+  },
+};
+
+export const lawHomeLayoutSchema = {
+  type: 'object', additionalProperties: false, required: ['version', 'cards'],
+  properties: {
+    version: { type: 'integer', enum: [LAW_HOME_LAYOUT_VERSION] },
+    cards: { type: 'array', maxItems: LAW_HOME_CARD_IDS.length, items: homePlacementSchema },
+  },
+};
+
+export const defaultLawHomeLayout = () => ({
+  version: LAW_HOME_LAYOUT_VERSION,
+  cards: Object.entries(HOME_DEFAULT_PLACEMENT).map(([id, place]) => ({ id, ...place })),
+});
+
+/** Cada cartão no máximo uma vez, todos dentro da grade. A lista pode ficar vazia: o usuário adiciona de novo. */
+export function isLawHomeLayout(value) {
+  if (!value || typeof value !== 'object' || value.version !== LAW_HOME_LAYOUT_VERSION) return false;
+  if (!Array.isArray(value.cards) || value.cards.length > LAW_HOME_CARD_IDS.length) return false;
+  const ids = new Set();
+  for (const card of value.cards) {
+    if (!card || typeof card !== 'object' || !LAW_HOME_CARD_IDS.includes(card.id) || ids.has(card.id)) return false;
+    const { x, y, w, h } = card;
+    if (![x, y, w, h].every(Number.isInteger)) return false;
+    if (x < 0 || x > LAW_CENTRAL_COLUMNS - 2 || y < 0 || y > 10000) return false;
+    if (w < 2 || w > LAW_CENTRAL_COLUMNS || x + w > LAW_CENTRAL_COLUMNS || h < 2 || h > 40) return false;
+    ids.add(card.id);
+  }
+  return true;
+}
+
 export const LAW_ORDERING_WEIGHT_MAX = 10000;
 
 const weightSchema = { type: 'integer', minimum: 0, maximum: LAW_ORDERING_WEIGHT_MAX };

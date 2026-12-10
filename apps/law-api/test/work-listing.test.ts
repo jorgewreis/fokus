@@ -3,8 +3,11 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { Pool } from 'mysql2/promise';
 import {
   defaultLawCentralLayout,
+  defaultLawHomeLayout,
+  type LawHomeLayout,
   defaultLawTaskListPreferences,
   isLawCentralLayout,
+  isLawHomeLayout,
   isLawTaskListPreferences,
   type LawCentralLayout,
   type LawTaskListQuery,
@@ -159,6 +162,51 @@ describe('central layout routes', () => {
     const layout = defaultLawCentralLayout();
     const response = await app.inject({ method: 'PUT', url: '/me/view-preferences/central', payload: { ...layout, widgets: [{ ...layout.widgets[0], id: 'unknown' }] } });
     expect(response.statusCode).toBe(400);
+    expect(saved).toEqual([]);
+  });
+});
+
+describe('home layout preferences', () => {
+  let app: ReturnType<typeof Fastify>;
+  afterEach(async () => { await app.close(); });
+
+  async function build(permissions: string[]) {
+    const saved: LawHomeLayout[] = [];
+    app = Fastify();
+    app.decorateRequest('lawSession', null);
+    app.addHook('onRequest', async (request) => { request.lawSession = session; });
+    app.decorate('authorizationService', {
+      resolve: async () => ({ role: 'server', moduleEnabled: true, permissions, policies: {}, substitute: false }),
+    } as unknown as AuthorizationService);
+    const service = new WorkListingService({} as Pool);
+    service.readHomeLayout = async () => defaultLawHomeLayout();
+    service.saveHomeLayout = async (_session, layout) => { saved.push(layout); };
+    registerWorkListingRoutes(app, {} as Pool, service);
+    await app.ready();
+    return saved;
+  }
+
+  it('is open to any reader of a module and saves a valid layout, even an empty one', async () => {
+    const saved = await build(['person.read']);
+    expect((await app.inject('/me/view-preferences/home')).json()).toEqual(defaultLawHomeLayout());
+    expect((await app.inject({ method: 'PUT', url: '/me/view-preferences/home', payload: { version: 1, cards: [] } })).statusCode).toBe(204);
+    expect(saved).toEqual([{ version: 1, cards: [] }]);
+  });
+
+  it('refuses a profile that reads nothing', async () => {
+    const saved = await build(['audit.read']);
+    expect((await app.inject('/me/view-preferences/home')).statusCode).toBe(403);
+    expect(saved).toEqual([]);
+  });
+
+  it('rejects a repeated or unknown card, or one outside the grid, without saving', async () => {
+    const saved = await build(['work.read']);
+    const card = defaultLawHomeLayout().cards[0]!;
+    expect(isLawHomeLayout({ version: 1, cards: [card, { ...card, x: 6 }] })).toBe(false);
+    for (const cards of [[{ ...card, id: 'unknown' }], [{ ...card, x: 11 }]]) {
+      const response = await app.inject({ method: 'PUT', url: '/me/view-preferences/home', payload: { version: 1, cards } });
+      expect(response.statusCode).toBe(400);
+    }
     expect(saved).toEqual([]);
   });
 });

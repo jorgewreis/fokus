@@ -780,6 +780,32 @@ export declare const lawCentralLayoutSchema: Record<string, unknown>;
 export declare function defaultLawCentralLayout(): LawCentralLayout;
 export declare function isLawCentralLayout(value: unknown): value is LawCentralLayout;
 
+export type LawHomeCardId =
+  | 'exp.mine' | 'exp.overdue' | 'exp.dueToday' | 'exp.pendingConfirmation' | 'exp.deadlines' | 'exp.pendencies' | 'exp.expeditions'
+  | 'proc.total' | 'proc.withNews' | 'proc.noSituation' | 'proc.restricted' | 'proc.situations'
+  | 'pes.total' | 'pes.natural' | 'pes.legal' | 'pes.recent';
+
+export interface LawHomePlacement {
+  id: LawHomeCardId;
+  /** Grid units, as in the central page. */
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** Painel geral: os cartões que o usuário escolheu e onde ficam. Ausente da lista = removido. */
+export interface LawHomeLayout {
+  version: 1;
+  cards: readonly LawHomePlacement[];
+}
+
+export declare const LAW_HOME_CARD_IDS: readonly LawHomeCardId[];
+export declare const LAW_HOME_LAYOUT_VERSION: 1;
+export declare const lawHomeLayoutSchema: Record<string, unknown>;
+export declare function defaultLawHomeLayout(): LawHomeLayout;
+export declare function isLawHomeLayout(value: unknown): value is LawHomeLayout;
+
 export declare const LAW_ORDERING_WEIGHT_MAX: number;
 export declare const lawTaskOrderingWeightsSchema: Record<string, unknown>;
 export declare function defaultLawTaskOrderingWeights(): LawTaskOrderingWeights;

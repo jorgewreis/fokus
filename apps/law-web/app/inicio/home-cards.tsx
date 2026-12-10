@@ -1,0 +1,109 @@
+'use client';
+
+import type { LawHomeCardId, LawPeopleSummary, LawProcessSummary } from '@fokus/contracts';
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { lawGet } from '../../lib/law-api';
+import { Count } from '../analytics/charts';
+import { DeadlinesWidget, ExpeditionsWidget, KpiWidget, PendenciesWidget } from '../central/central-widgets';
+import { HOME_CARDS } from './home-catalog';
+
+type Load<T> = { status: 'idle' } | { status: 'loading' } | { status: 'failed' } | { status: 'ready'; value: T };
+type Summaries = { processes: Load<LawProcessSummary>; people: Load<LawPeopleSummary> };
+const SummaryContext = createContext<Summaries>({ processes: { status: 'idle' }, people: { status: 'idle' } });
+
+function useSummary<T>(path: string, wanted: boolean): Load<T> {
+  const [state, setState] = useState<Load<T>>({ status: 'idle' });
+  useEffect(() => {
+    if (!wanted) return;
+    let live = true;
+    lawGet<T>(path).then(
+      (value) => { if (live) setState({ status: 'ready', value }); },
+      () => { if (live) setState({ status: 'failed' }); },
+    );
+    return () => { live = false; };
+  }, [path, wanted]);
+  // Pedido ainda não respondido (ou cartão recém-adicionado): aparece como carregando.
+  return wanted && state.status === 'idle' ? { status: 'loading' } : state;
+}
+
+/** Lê os resumos de Processos e de Pessoas só se algum cartão deles estiver no painel (o servidor aplica as permissões). */
+export function SummaryProvider({ processes, people, children }: { processes: boolean; people: boolean; children: ReactNode }) {
+  const processSummary = useSummary<LawProcessSummary>('/processes/summary', processes);
+  const peopleSummary = useSummary<LawPeopleSummary>('/people/summary', people);
+  return <SummaryContext.Provider value={{ processes: processSummary, people: peopleSummary }}>{children}</SummaryContext.Provider>;
+}
+
+function Kpi({ load, value, unit, context, alert }: { load: Load<unknown>; value: number | null; unit: string; context: string; alert?: boolean }) {
+  if (load.status === 'failed') return <p className="central-note" role="alert">Não foi possível carregar.</p>;
+  if (value === null) return <p className="central-note" role="status">Carregando…</p>;
+  return (
+    <div className="central-kpi">
+      <div className="central-kpi__main">
+        <p className={`central-kpi__value${alert && value > 0 ? ' central-kpi__value--alert' : ''}`}><Count value={value} /><small>{unit}</small></p>
+        <p className="central-kpi__ctx"><span>{context}</span></p>
+      </div>
+    </div>
+  );
+}
+
+function SituationList({ summary }: { summary: LawProcessSummary }) {
+  const top = summary.situations.slice(0, 5);
+  if (top.length === 0) return <p className="central-note">Nenhum processo com situação.</p>;
+  const max = Math.max(...top.map((item) => item.value));
+  return (
+    <ul className="home-bars">
+      {top.map((item) => (
+        <li key={item.label ?? 'sem'}>
+          <span>{item.label ?? 'Sem situação'}</span>
+          <span className="home-bars__track"><span style={{ width: `${Math.max(4, Math.round((item.value / max) * 100))}%` }} /></span>
+          <strong>{item.value}</strong>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** O conteúdo de um cartão. Os de Expedições leem do mesmo provedor da Central, por isso exigem `base`. */
+export function CardBody({ id, base, baseNote }: { id: LawHomeCardId; base: string | null; baseNote: string }) {
+  const { processes, people } = useContext(SummaryContext);
+  const proc = processes.status === 'ready' ? processes.value : null;
+  const pes = people.status === 'ready' ? people.value : null;
+  // Os cartões de Expedições leem do provedor da Central, que só existe com um espaço de trabalho.
+  if (id.startsWith('exp.') && !base) return <p className="central-note" role="status">{baseNote}</p>;
+  switch (id) {
+    case 'exp.mine': return <KpiWidget kind="mine" />;
+    case 'exp.overdue': return <KpiWidget kind="overdue" />;
+    case 'exp.dueToday': return <KpiWidget kind="dueToday" />;
+    case 'exp.pendingConfirmation': return <KpiWidget kind="pendingConfirmation" />;
+    case 'exp.deadlines': return <DeadlinesWidget base={base!} />;
+    case 'exp.pendencies': return <PendenciesWidget base={base!} />;
+    case 'exp.expeditions': return <ExpeditionsWidget />;
+    case 'proc.total': return <Kpi load={processes} value={proc?.total ?? null} unit={proc && proc.recent > 0 ? `+${proc.recent} no mês` : 'na unidade'} context="Cadastrados na unidade" />;
+    case 'proc.withNews': return <Kpi load={processes} value={proc?.withNews ?? null} unit="não vistos" context="Com movimentação nova" alert />;
+    case 'proc.noSituation': return <Kpi load={processes} value={proc?.noSituation ?? null} unit="a consultar" context="Sem situação nem andamento" />;
+    case 'proc.restricted': return <Kpi load={processes} value={proc?.restricted ?? null} unit="sem consulta externa" context="Sigilo 2 ou mais" />;
+    case 'proc.situations': return proc ? <SituationList summary={proc} /> : <p className="central-note" role={processes.status === 'failed' ? 'alert' : 'status'}>{processes.status === 'failed' ? 'Não foi possível carregar.' : 'Carregando…'}</p>;
+    case 'pes.total': return <Kpi load={people} value={pes?.total ?? null} unit="na unidade" context="Contatos e partes" />;
+    case 'pes.natural': return <Kpi load={people} value={pes?.natural ?? null} unit="contatos e partes" context="Físicas cadastradas" />;
+    case 'pes.legal': return <Kpi load={people} value={pes?.legal ?? null} unit="empresas e órgãos" context="Jurídicas cadastradas" />;
+    case 'pes.recent': return <Kpi load={people} value={pes?.recent ?? null} unit="últimos 30 dias" context="Cadastradas nos últimos 30 dias" />;
+  }
+}
+
+/** A moldura de todo cartão: o cabeçalho é a alça de arrastar e leva a etiqueta do módulo e o botão de remover. */
+export function HomeCard({ id, base, baseNote, onRemove }: { id: LawHomeCardId; base: string | null; baseNote: string; onRemove: (id: LawHomeCardId) => void }) {
+  const info = HOME_CARDS[id];
+  return (
+    <article className={`central-widget home-card${info.kpi ? ' central-widget--kpi' : ''}`} aria-labelledby={`home-${id}`}>
+      <header className="central-widget__handle home-card__handle">
+        <div className="home-card__head">
+          <span className="home-card__tag" data-module={info.module}>{info.module}</span>
+          <button type="button" className="home-card__remove" aria-label={`Remover o cartão ${info.title}`} onClick={() => onRemove(id)}>×</button>
+        </div>
+        <h2 id={`home-${id}`}>{info.title}</h2>
+        <p className="central-widget__sub">{info.sub}</p>
+      </header>
+      <div className="central-widget__body"><CardBody id={id} base={base} baseNote={baseNote} /></div>
+    </article>
+  );
+}

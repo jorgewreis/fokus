@@ -9,12 +9,14 @@
 
 import { legacyHref, legacyKeyForPath, legacyPages } from './legacy';
 
-export type ModuleId = 'expedicoes' | 'processos' | 'pessoas' | 'sistema' | 'antigo';
+export type ModuleId = 'inicio' | 'expedicoes' | 'processos' | 'pessoas' | 'sistema' | 'antigo';
 
 export type ModuleLink = {
   href: string;
   label: string;
   permission?: string;
+  /** Aparece se o perfil tiver qualquer uma destas permissões (o Painel geral resume vários módulos). */
+  anyPermission?: readonly string[];
   /** Rotas que também marcam o item como atual (além do próprio href e das suas subpáginas). */
   matches?: readonly string[];
   /** Só destaca o item no endereço exato, para que um item irmão com prefixo comum não o acenda. */
@@ -43,6 +45,16 @@ export type LawModule = {
 };
 
 export const lawModules: readonly LawModule[] = [
+  {
+    // Painel geral: a página inicial, com o resumo dos módulos (cartões que cada usuário organiza).
+    id: 'inicio',
+    name: 'Início',
+    mark: '⌂',
+    color: '#b7be7e',
+    base: '/',
+    items: [{ href: '/', label: 'Painel geral', anyPermission: ['work.read', 'process.read', 'person.read'], exact: true }],
+    settings: [],
+  },
   {
     id: 'expedicoes',
     name: 'Gestão de Expedições',
@@ -140,6 +152,7 @@ function pathOf(href: string): string {
 }
 
 export function canSee(link: ModuleLink, permissions: readonly string[]): boolean {
+  if (link.anyPermission) return link.anyPermission.some((permission) => permissions.includes(permission));
   return !link.permission || permissions.includes(link.permission);
 }
 
@@ -184,6 +197,6 @@ export function isCurrentLink(pathname: string, link: ModuleLink): boolean {
  * painel de Expedições, que explica a falta de perfil ou de permissão.
  */
 export function landingPath(permissions: readonly string[]): string {
-  const first = visibleModules(permissions).find((module) => !module.footer && !module.legacyOnly);
+  const first = visibleModules(permissions).find((module) => !module.footer && !module.legacyOnly && module.id !== 'inicio');
   return first ? moduleHome(first) : '/expedicoes';
 }

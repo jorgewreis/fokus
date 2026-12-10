@@ -1,18 +1,25 @@
 import { expect, test } from '@playwright/test';
 import { mockApi, mockLogin, preferences, session, signedIn, type Replies } from './support';
 
+/** O Painel geral lê a própria disposição; sem ela o painel mostraria o aviso de falha. */
+const withHome = (replies: Replies): Replies => ({
+  ...replies,
+  'GET /me/view-preferences/home': { status: 200, body: { version: 1, cards: [] } },
+  'PUT /me/view-preferences/home': { status: 204 },
+});
+
 test('shows the unit, the user and the access of the real session', async ({ page }) => {
-  await mockApi(page, signedIn);
+  await mockApi(page, withHome(signedIn));
   await page.goto('/');
 
   await expect(page).toHaveTitle('Fokus Law | Vara');
-  // REI-699: a raiz abre o painel do primeiro módulo disponível.
-  await expect(page).toHaveURL(/\/expedicoes$/);
-  await expect(page.getByRole('heading', { name: 'Central' })).toBeVisible();
+  // A raiz é o Painel geral, com os cartões que a pessoa escolheu.
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole('heading', { name: 'Painel geral', level: 1 })).toBeVisible();
   await expect(page.getByRole('group', { name: 'Contexto da unidade' })).toContainText('Unidade Sintética');
   await expect(page.getByRole('group', { name: 'Sua sessão' })).toContainText('Chefia Sintética');
   await expect(page.getByRole('navigation', { name: 'Módulos' }).getByRole('link', { name: 'Gestão do Sistema' })).toBeVisible();
-  await expect(page.getByRole('navigation', { name: 'Navegação principal' }).getByRole('link')).toHaveText(['Painel', 'Tarefas e expedições', 'Quadro', 'Calendário', 'Relatórios']);
+  await expect(page.getByRole('navigation', { name: 'Navegação principal' }).getByRole('link')).toHaveText(['Painel geral']);
 });
 
 test('names a user the Cloud has not named yet and explains a missing profile', async ({ page }) => {
@@ -58,20 +65,20 @@ test('signs out with the CSRF token and does not start a new login', async ({ pa
 });
 
 test('offers a retry when the service fails', async ({ page }) => {
-  const replies: Replies = { ...signedIn, 'GET /auth/session': { status: 503, body: { error: 'authentication_unavailable' } } };
+  const replies: Replies = { ...withHome(signedIn), 'GET /auth/session': { status: 503, body: { error: 'authentication_unavailable' } } };
   await mockApi(page, replies);
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Não foi possível carregar sua sessão' })).toBeVisible();
 
   replies['GET /auth/session'] = signedIn['GET /auth/session']!;
   await page.getByRole('button', { name: 'Tentar novamente' }).click();
-  await expect(page.getByRole('heading', { name: 'Central' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Painel geral', level: 1 })).toBeVisible();
 });
 
 test('offers a visible skip link and focusable navigation', async ({ page }) => {
-  await mockApi(page, signedIn);
+  await mockApi(page, withHome(signedIn));
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Central' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Painel geral', level: 1 })).toBeVisible();
   await page.keyboard.press('Tab');
   await expect(page.getByRole('link', { name: 'Pular para o conteúdo' })).toBeFocused();
   await page.keyboard.press('Enter');
