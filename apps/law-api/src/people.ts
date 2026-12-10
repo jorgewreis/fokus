@@ -2,19 +2,24 @@ import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes, ra
 import type { Pool, PoolConnection, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import {
+  LAW_PERSON_NATURES,
+  isLawPersonDataOfNature,
   isLawPersonRegistration,
   isLawPersonUpdate,
   lawPeopleSummarySchema,
   lawPersonDetailSchema,
   lawPersonRegistrationSchema,
   lawPersonSchema,
+  lawPersonUpdateSchema,
   type LawPeopleSummary,
   type LawPerson,
   type LawPersonAddress,
   type LawPersonDetail,
   type LawPersonDocument,
   type LawPersonDocumentType,
+  type LawPersonCompanyLink,
   type LawPersonEmail,
+  type LawPersonNature,
   type LawPersonPhone,
   type LawPersonRegistration,
   type LawPersonUpdate,
@@ -24,7 +29,9 @@ import { hasLawPermission, type LawRole } from './authorization.js';
 
 type PersonRow = RowDataPacket & {
   personId: string;
+  nature: LawPersonNature;
   fullName: string;
+  tradeName: string | null;
   birthDate: Date | string | null;
   birthplace: string | null;
   createdAt: Date | string;
@@ -37,17 +44,38 @@ type AddressRow = RowDataPacket & {
 };
 type PhoneRow = RowDataPacket & { phoneNumber: string; label: string | null };
 type EmailRow = RowDataPacket & { email: string };
-type SummaryRow = RowDataPacket & { total: number | string; recent: number | string | null };
+type CompanyRow = RowDataPacket & { companyId: string; companyName: string; role: string | null };
+type MemberRow = RowDataPacket & { personId: string; fullName: string; role: string | null };
+type NatureRow = RowDataPacket & { personId: string; nature: LawPersonNature };
+type SummaryCounts = {
+  total: number | string; naturalPeople: number | string | null; legalPeople: number | string | null;
+  recent: number | string | null;
+};
+type SummaryRow = RowDataPacket & SummaryCounts;
 
 export const LAW_PEOPLE_LIST_LIMIT = 200;
 const RECENT_DAYS = 30;
 
 export class PersonNotFoundError extends Error {}
-/** O CPF informado já pertence a outra pessoa da unidade. */
-export class PersonCpfTakenError extends Error {}
+/** O CPF ou CNPJ informado já pertence a outra pessoa da unidade. */
+export class PersonTaxIdTakenError extends Error {}
+/** Um vínculo aponta para quem não é pessoa jurídica da unidade. */
+export class PersonCompanyInvalidError extends Error {}
 
-/** Filtro da lista (REI-701): busca por parte do nome. */
-export type PeopleListFilter = { query?: string };
+/** Filtro da lista (REI-701): busca por parte do nome (ou do nome fantasia) e, se pedido, pela natureza. */
+export type PeopleListFilter = { query?: string; nature?: LawPersonNature };
+
+/** Dígitos verificadores do CNPJ numérico (14 dígitos). */
+export function isValidCnpj(value: string): boolean {
+  if (!/^[0-9]{14}$/.test(value) || /^(\d)\1{13}$/.test(value)) return false;
+  const digit = (length: number) => {
+    const weights = length === 12 ? [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2] : [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
+    const sum = weights.reduce((total, weight, index) => total + weight * Number(value[index]), 0);
+    const rest = sum % 11;
+    return rest < 2 ? 0 : 11 - rest;
+  };
+  return digit(12) === Number(value[12]) && digit(13) === Number(value[13]);
+}
 
 /** Escapa os curingas do LIKE para que `%` e `_` digitados sejam procurados como texto. */
 export function likeContains(text: string): string {
@@ -80,8 +108,9 @@ export class PersonDocumentProtector {
     return Buffer.concat([decipher.update(sealed.subarray(28)), decipher.final()]).toString('utf8');
   }
 
-  cpfHmac(cpf: string): string {
-    return createHmac('sha256', this.secret).update(`fokus-law:person-cpf:v1:${cpf}`, 'utf8').digest('hex');
+  /** HMAC do CPF ou do CNPJ; o prefixo separa os dois tipos. */
+  taxIdHmac(type: 'cpf' | 'cnpj', number: string): string {
+    return createHmac('sha256', this.secret).update(`fokus-law:person-${type}:v1:${number}`, 'utf8').digest('hex');
   }
 }
 
@@ -104,7 +133,9 @@ function mapPerson(session: LawSession, row: PersonRow): LawPerson {
     organizationId: session.tenant.organizationId,
     unitId: session.tenant.unitId,
     id: row.personId,
+    nature: row.nature,
     fullName: row.fullName,
+    tradeName: row.tradeName,
     birthDate: toCalendarDate(row.birthDate),
     birthplace: row.birthplace,
     createdAt: toIso(row.createdAt),
@@ -112,23 +143,32 @@ function mapPerson(session: LawSession, row: PersonRow): LawPerson {
   };
 }
 
-/** Regras que o contrato não alcança: dígitos verificadores do CPF e no máximo um CPF por pessoa. */
+/** Regras que o contrato não alcança: dígitos verificadores e no máximo um CPF e um CNPJ por pessoa. */
 function documentsValid(documents: readonly LawPersonDocument[] | undefined): boolean {
   if (!documents) return true;
   const cpfs = documents.filter((document) => document.type === 'cpf');
-  return cpfs.length <= 1 && cpfs.every((document) => isValidCpf(document.number));
+  const cnpjs = documents.filter((document) => document.type === 'cnpj');
+  return cpfs.length <= 1 && cpfs.every((document) => isValidCpf(document.number))
+    && cnpjs.length <= 1 && cnpjs.every((document) => isValidCnpj(document.number));
+}
+
+/** Um vínculo por pessoa jurídica. */
+function companiesUnique(companies: readonly LawPersonCompanyLink[] | undefined): boolean {
+  return !companies || new Set(companies.map((company) => company.companyId)).size === companies.length;
 }
 
 const selectPerson = `
-  SELECT person_id AS personId, full_name AS fullName, birth_date AS birthDate, birthplace,
+  SELECT person_id AS personId, person_nature AS nature, full_name AS fullName, trade_name AS tradeName,
+    birth_date AS birthDate, birthplace,
     created_at AS createdAt, updated_at AS updatedAt
   FROM law_people
 `;
 const byPerson = 'WHERE organization_id = ? AND unit_id = ? AND person_id = ?';
 
 /**
- * Cadastro de pessoas da unidade (REI-512, REI-701). Nunca cruza organização ou unidade. O papel da pessoa
- * (réu, vítima…) não é gravado aqui: fica no vínculo com cada processo; `person_kind` é legado e não é mais lido.
+ * Cadastro de pessoas físicas e jurídicas da unidade (REI-512, REI-701). Nunca cruza organização ou unidade. O papel
+ * da pessoa (réu, vítima…) não é gravado aqui: fica no vínculo com cada processo; `person_kind` é legado e não é mais
+ * lido. Uma pessoa física pode ser vinculada a pessoas jurídicas, com a função de cada vínculo.
  */
 export class PeopleService {
   private readonly protector: PersonDocumentProtector;
@@ -142,8 +182,12 @@ export class PeopleService {
     const values: string[] = [session.tenant.organizationId, session.tenant.unitId];
     const query = filter.query?.trim();
     if (query) {
-      conditions.push('full_name LIKE ?');
-      values.push(likeContains(query));
+      conditions.push('(full_name LIKE ? OR trade_name LIKE ?)');
+      values.push(likeContains(query), likeContains(query));
+    }
+    if (filter.nature) {
+      conditions.push('person_nature = ?');
+      values.push(filter.nature);
     }
     const [rows] = await this.pool.execute<PersonRow[]>(`${selectPerson}
       WHERE ${conditions.join(' AND ')}
@@ -157,7 +201,9 @@ export class PeopleService {
   async summary(session: LawSession, now: Date = new Date()): Promise<LawPeopleSummary> {
     const since = new Date(now.getTime() - RECENT_DAYS * 24 * 60 * 60 * 1000);
     const [rows] = await this.pool.execute<SummaryRow[]>(`
-      SELECT COUNT(*) AS total, SUM(created_at >= ?) AS recent
+      SELECT COUNT(*) AS total, SUM(person_nature = 'natural') AS naturalPeople,
+        SUM(person_nature = 'legal') AS legalPeople,
+        SUM(created_at >= ?) AS recent
       FROM law_people
       WHERE organization_id = ? AND unit_id = ?
     `, [since, session.tenant.organizationId, session.tenant.unitId]);
@@ -169,14 +215,17 @@ export class PeopleService {
   }
 
   async create(session: LawSession, input: LawPersonRegistration): Promise<LawPersonDetail> {
-    if (!isLawPersonRegistration(input) || !documentsValid(input.documents)) throw new TypeError('Person registration is invalid.');
+    if (!isLawPersonRegistration(input) || !documentsValid(input.documents) || !companiesUnique(input.companies)) {
+      throw new TypeError('Person registration is invalid.');
+    }
     return this.withAudit(session, 'person.created', async (connection, personId) => {
       await connection.execute(`
         INSERT INTO law_people
-          (organization_id, unit_id, person_id, full_name, birth_date, birthplace, created_by_issuer, created_by_subject)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-      `, [session.tenant.organizationId, session.tenant.unitId, personId, input.fullName, input.birthDate ?? null,
-        input.birthplace ?? null, session.issuer, session.subject]);
+          (organization_id, unit_id, person_id, person_nature, full_name, trade_name, birth_date, birthplace,
+           created_by_issuer, created_by_subject)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `, [session.tenant.organizationId, session.tenant.unitId, personId, input.nature ?? 'natural', input.fullName,
+        input.tradeName ?? null, input.birthDate ?? null, input.birthplace ?? null, session.issuer, session.subject]);
       await this.writeLists(connection, session, personId, input);
       return this.readDetail(connection, session, personId);
     }, () => ({ fields: Object.keys(input).sort() }));
@@ -184,14 +233,18 @@ export class PeopleService {
 
   /** Edição parcial: cada campo enviado substitui o anterior; uma lista enviada é regravada por inteiro. */
   async update(session: LawSession, personId: string, input: LawPersonUpdate): Promise<LawPersonDetail> {
-    if (!isLawPersonUpdate(input) || !documentsValid(input.documents)) throw new TypeError('Person update is invalid.');
+    if (!isLawPersonUpdate(input) || !documentsValid(input.documents) || !companiesUnique(input.companies)) {
+      throw new TypeError('Person update is invalid.');
+    }
     return this.withAudit(session, 'person.updated', async (connection) => {
       const [existing] = await connection.execute<PersonRow[]>(`${selectPerson} ${byPerson} FOR UPDATE`,
         [session.tenant.organizationId, session.tenant.unitId, personId]);
       const current = existing[0];
       if (!current) throw new PersonNotFoundError();
-      await connection.execute(`UPDATE law_people SET full_name = ?, birth_date = ?, birthplace = ? ${byPerson}`, [
+      if (!isLawPersonDataOfNature(input, current.nature)) throw new TypeError('Person update does not fit its nature.');
+      await connection.execute(`UPDATE law_people SET full_name = ?, trade_name = ?, birth_date = ?, birthplace = ? ${byPerson}`, [
         input.fullName ?? current.fullName,
+        input.tradeName === undefined ? current.tradeName : input.tradeName,
         input.birthDate === undefined ? toCalendarDate(current.birthDate) : input.birthDate,
         input.birthplace === undefined ? current.birthplace : input.birthplace,
         session.tenant.organizationId, session.tenant.unitId, personId,
@@ -215,11 +268,11 @@ export class PeopleService {
     };
     if (input.documents) {
       try {
-        await replace('law_person_documents', ['document_type', 'number_ciphertext', 'issuer', 'cpf_hmac'],
+        await replace('law_person_documents', ['document_type', 'number_ciphertext', 'issuer', 'tax_id_hmac'],
           input.documents.map((document) => [document.type, this.protector.seal(document.number), document.issuer ?? null,
-            document.type === 'cpf' ? this.protector.cpfHmac(document.number) : null]));
+            document.type === 'cpf' || document.type === 'cnpj' ? this.protector.taxIdHmac(document.type, document.number) : null]));
       } catch (error) {
-        if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'ER_DUP_ENTRY') throw new PersonCpfTakenError();
+        if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'ER_DUP_ENTRY') throw new PersonTaxIdTakenError();
         throw error;
       }
     }
@@ -234,6 +287,26 @@ export class PeopleService {
     if (input.emails) {
       await replace('law_person_emails', ['email'], input.emails.map((email) => [email.address]));
     }
+    if (input.companies) {
+      await this.assertCompanies(connection, session, personId, input.companies);
+      await replace('law_person_affiliations', ['company_id', 'role'],
+        input.companies.map((company) => [company.companyId, company.role ?? null]));
+    }
+  }
+
+  /** Cada vínculo deve apontar para uma pessoa jurídica da mesma unidade, diferente da própria pessoa. */
+  private async assertCompanies(connection: PoolConnection, session: LawSession, personId: string,
+    companies: readonly LawPersonCompanyLink[]): Promise<void> {
+    if (companies.length === 0) return;
+    const ids = companies.map((company) => company.companyId);
+    if (ids.includes(personId)) throw new PersonCompanyInvalidError();
+    const [rows] = await connection.execute<NatureRow[]>(`
+      SELECT person_id AS personId, person_nature AS nature FROM law_people
+      WHERE organization_id = ? AND unit_id = ? AND person_id IN (${ids.map(() => '?').join(', ')})
+      FOR SHARE
+    `, [session.tenant.organizationId, session.tenant.unitId, ...ids]);
+    const legal = new Set(rows.filter((row) => row.nature === 'legal').map((row) => row.personId));
+    if (!ids.every((id) => legal.has(id))) throw new PersonCompanyInvalidError();
   }
 
   private async readDetail(connection: Pool | PoolConnection, session: LawSession, personId: string): Promise<LawPersonDetail> {
@@ -250,6 +323,16 @@ export class PeopleService {
       SELECT phone_number AS phoneNumber, label FROM law_person_phones ${byPerson} ORDER BY position`, key);
     const [emails] = await connection.execute<EmailRow[]>(`
       SELECT email FROM law_person_emails ${byPerson} ORDER BY position`, key);
+    const [companies] = await connection.execute<CompanyRow[]>(`
+      SELECT a.company_id AS companyId, c.full_name AS companyName, a.role
+      FROM law_person_affiliations a
+      JOIN law_people c ON c.organization_id = a.organization_id AND c.unit_id = a.unit_id AND c.person_id = a.company_id
+      WHERE a.organization_id = ? AND a.unit_id = ? AND a.person_id = ? ORDER BY a.position`, key);
+    const [members] = await connection.execute<MemberRow[]>(`
+      SELECT a.person_id AS personId, p.full_name AS fullName, a.role
+      FROM law_person_affiliations a
+      JOIN law_people p ON p.organization_id = a.organization_id AND p.unit_id = a.unit_id AND p.person_id = a.person_id
+      WHERE a.organization_id = ? AND a.unit_id = ? AND a.company_id = ? ORDER BY p.full_name, a.person_id`, key);
     return {
       ...mapPerson(session, people[0]),
       documents: documents.map((row): LawPersonDocument => ({
@@ -261,6 +344,8 @@ export class PeopleService {
       })),
       phones: phones.map((row): LawPersonPhone => ({ number: row.phoneNumber, label: row.label })),
       emails: emails.map((row): LawPersonEmail => ({ address: row.email })),
+      companies: companies.map((row) => ({ companyId: row.companyId, companyName: row.companyName, role: row.role })),
+      members: members.map((row) => ({ personId: row.personId, fullName: row.fullName, role: row.role })),
     };
   }
 
@@ -296,8 +381,14 @@ export class PeopleService {
 }
 
 /** O banco devolve COUNT e SUM como número ou texto (DECIMAL), e SUM sem linhas como NULL. */
-export function summarizePeople(row: { total: number | string; recent: number | string | null } | undefined, now: Date): LawPeopleSummary {
-  return { total: Number(row?.total ?? 0), recent: Number(row?.recent ?? 0), generatedAt: now.toISOString() };
+export function summarizePeople(row: SummaryCounts | undefined, now: Date): LawPeopleSummary {
+  return {
+    total: Number(row?.total ?? 0),
+    natural: Number(row?.naturalPeople ?? 0),
+    legal: Number(row?.legalPeople ?? 0),
+    recent: Number(row?.recent ?? 0),
+    generatedAt: now.toISOString(),
+  };
 }
 
 const errorResponse = {
@@ -324,7 +415,8 @@ export function registerPeopleRoutes(app: FastifyInstance, pool: Pool, secret: s
 
   const fail = (error: unknown) => {
     if (error instanceof PersonNotFoundError) return { status: 404, error: 'person_not_found' };
-    if (error instanceof PersonCpfTakenError) return { status: 409, error: 'person_cpf_taken' };
+    if (error instanceof PersonTaxIdTakenError) return { status: 409, error: 'person_tax_id_taken' };
+    if (error instanceof PersonCompanyInvalidError) return { status: 422, error: 'invalid_company' };
     if (error instanceof TypeError) return { status: 422, error: 'invalid_person' };
     return null;
   };
@@ -340,11 +432,11 @@ export function registerPeopleRoutes(app: FastifyInstance, pool: Pool, secret: s
     return people.summary(session);
   });
 
-  app.get<{ Querystring: { q?: string } }>('/people', {
+  app.get<{ Querystring: { q?: string; nature?: LawPersonNature } }>('/people', {
     schema: {
       querystring: {
         type: 'object', additionalProperties: false,
-        properties: { q: { type: 'string', maxLength: 255 } },
+        properties: { q: { type: 'string', maxLength: 255 }, nature: { type: 'string', enum: LAW_PERSON_NATURES } },
       },
       response: {
         200: { type: 'object', additionalProperties: false, required: ['people'], properties: {
@@ -357,7 +449,7 @@ export function registerPeopleRoutes(app: FastifyInstance, pool: Pool, secret: s
     const { session, allowed } = await authorize(request, 'person.read');
     if (!allowed) return reply.header('Cache-Control', 'no-store').code(403).send({ error: 'permission_denied' });
     reply.header('Cache-Control', 'no-store');
-    return { people: await people.list(session, { query: request.query.q }) };
+    return { people: await people.list(session, { query: request.query.q, nature: request.query.nature }) };
   });
 
   app.get<{ Params: { id: string } }>('/people/:id', {
@@ -394,7 +486,7 @@ export function registerPeopleRoutes(app: FastifyInstance, pool: Pool, secret: s
   app.patch<{ Params: { id: string }; Body: LawPersonUpdate }>('/people/:id', {
     schema: {
       params: personIdParams,
-      body: { ...lawPersonRegistrationSchema, required: [], minProperties: 1 },
+      body: lawPersonUpdateSchema,
       response: { 200: personResponse, 403: errorResponse, 404: errorResponse, 409: errorResponse, 422: errorResponse },
     },
   }, async (request, reply) => {

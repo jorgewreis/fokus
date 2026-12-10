@@ -1106,7 +1106,13 @@ export const lawComplianceClosureSchema = {
  * Cadastro de pessoas (REI-512, REI-701): dados da própria pessoa. O papel (réu, vítima, testemunha, advogado…) não é da
  * pessoa: fica no vínculo com cada processo, porque a mesma pessoa pode ter papéis diferentes em cada um.
  */
-export const LAW_PERSON_DOCUMENT_TYPES = Object.freeze(['cpf', 'rg', 'cnh', 'passport', 'oab', 'other']);
+export const LAW_PERSON_NATURES = Object.freeze(['natural', 'legal']);
+export const LAW_PERSON_DOCUMENT_TYPES = Object.freeze(['cpf', 'cnpj', 'rg', 'cnh', 'passport', 'oab', 'other']);
+/** Documentos aceitos por natureza: a pessoa jurídica tem CNPJ e outros registros; a física, os demais. */
+export const LAW_PERSON_DOCUMENT_TYPES_BY_NATURE = Object.freeze({
+  natural: Object.freeze(['cpf', 'rg', 'cnh', 'passport', 'oab', 'other']),
+  legal: Object.freeze(['cnpj', 'other']),
+});
 export const LAW_BRAZIL_STATES = Object.freeze(['AC', 'AL', 'AM', 'AP', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MG', 'MS', 'MT', 'PA',
   'PB', 'PE', 'PI', 'PR', 'RJ', 'RN', 'RO', 'RR', 'RS', 'SC', 'SE', 'SP', 'TO']);
 /** Quantos documentos, endereços, telefones e e-mails cada pessoa pode ter. */
@@ -1149,8 +1155,18 @@ export const lawPersonEmailSchema = {
   properties: { address: { type: 'string', minLength: 3, maxLength: 254 } },
 };
 
+/** Vínculo de uma pessoa física com uma pessoa jurídica; a função (sócio, representante…) é do vínculo. */
+export const lawPersonCompanyLinkSchema = {
+  type: 'object', additionalProperties: false, required: ['companyId'],
+  properties: {
+    companyId: { type: 'string', minLength: 1, maxLength: 64 },
+    role: optionalText(80),
+  },
+};
+
 const personDataProperties = {
   fullName: { type: 'string', minLength: 1, maxLength: 255 },
+  tradeName: optionalText(255),
   birthDate: { anyOf: [{ type: 'string', format: 'date' }, { type: 'null' }] },
   birthplace: optionalText(120),
 };
@@ -1159,13 +1175,26 @@ const personListProperties = {
   addresses: { type: 'array', maxItems: LAW_PERSON_LIST_MAX, items: lawPersonAddressSchema },
   phones: { type: 'array', maxItems: LAW_PERSON_LIST_MAX, items: lawPersonPhoneSchema },
   emails: { type: 'array', maxItems: LAW_PERSON_LIST_MAX, items: lawPersonEmailSchema },
+  companies: { type: 'array', maxItems: LAW_PERSON_LIST_MAX, items: lawPersonCompanyLinkSchema },
 };
 
-/** Cadastro e edição. Na edição, cada campo enviado substitui o anterior; listas são substituídas por inteiro. */
+/**
+ * Cadastro e edição. A natureza (física ou jurídica) é escolhida no cadastro e não muda na edição; sem ela, a pessoa é
+ * física. Na jurídica, fullName é a razão social. Na edição, cada campo enviado substitui o anterior; listas são
+ * substituídas por inteiro.
+ */
 export const lawPersonRegistrationSchema = {
   type: 'object',
   additionalProperties: false,
   required: ['fullName'],
+  properties: { nature: { type: 'string', enum: LAW_PERSON_NATURES }, ...personDataProperties, ...personListProperties },
+};
+
+/** Edição: os mesmos campos, menos a natureza. */
+export const lawPersonUpdateSchema = {
+  type: 'object',
+  additionalProperties: false,
+  minProperties: 1,
   properties: { ...personDataProperties, ...personListProperties },
 };
 
@@ -1173,6 +1202,7 @@ const personRecordProperties = {
   organizationId: { type: 'string', minLength: 1, maxLength: 64 },
   unitId: { type: 'string', minLength: 1, maxLength: 64 },
   id: { type: 'string', minLength: 1, maxLength: 64 },
+  nature: { type: 'string', enum: LAW_PERSON_NATURES },
   ...personDataProperties,
   createdAt: { type: 'string', format: 'date-time' },
   updatedAt: { type: 'string', format: 'date-time' },
@@ -1182,24 +1212,42 @@ const personRecordProperties = {
 export const lawPersonSchema = {
   type: 'object',
   additionalProperties: false,
-  required: ['organizationId', 'unitId', 'id', 'fullName', 'birthDate', 'birthplace', 'createdAt', 'updatedAt'],
+  required: ['organizationId', 'unitId', 'id', 'nature', 'fullName', 'tradeName', 'birthDate', 'birthplace', 'createdAt', 'updatedAt'],
   properties: personRecordProperties,
 };
 
-/** Cadastro completo de uma pessoa. */
+const linkedName = { type: 'string', minLength: 1, maxLength: 255 };
+
+/**
+ * Cadastro completo de uma pessoa. `companies` traz as jurídicas a que uma pessoa física está vinculada; `members`, as
+ * físicas vinculadas a uma pessoa jurídica (só leitura: o vínculo se edita na pessoa física).
+ */
 export const lawPersonDetailSchema = {
   type: 'object',
   additionalProperties: false,
-  required: [...lawPersonSchema.required, 'documents', 'addresses', 'phones', 'emails'],
-  properties: { ...personRecordProperties, ...personListProperties },
+  required: [...lawPersonSchema.required, 'documents', 'addresses', 'phones', 'emails', 'companies', 'members'],
+  properties: {
+    ...personRecordProperties,
+    ...personListProperties,
+    companies: { type: 'array', items: {
+      type: 'object', additionalProperties: false, required: ['companyId', 'companyName', 'role'],
+      properties: { companyId: { type: 'string', minLength: 1, maxLength: 64 }, companyName: linkedName, role: optionalText(80) },
+    } },
+    members: { type: 'array', items: {
+      type: 'object', additionalProperties: false, required: ['personId', 'fullName', 'role'],
+      properties: { personId: { type: 'string', minLength: 1, maxLength: 64 }, fullName: linkedName, role: optionalText(80) },
+    } },
+  },
 };
 
 /** Painel de Gestão de Pessoas (REI-701): contagens de todo o cadastro da unidade, calculadas no servidor. */
 export const lawPeopleSummarySchema = {
   type: 'object', additionalProperties: false,
-  required: ['total', 'recent', 'generatedAt'],
+  required: ['total', 'natural', 'legal', 'recent', 'generatedAt'],
   properties: {
     total: { type: 'integer', minimum: 0 },
+    natural: { type: 'integer', minimum: 0 },
+    legal: { type: 'integer', minimum: 0 },
     recent: { type: 'integer', minimum: 0 },
     generatedAt: { type: 'string', format: 'date-time' },
   },
@@ -1216,6 +1264,7 @@ export function isLawPersonDocument(value) {
     && LAW_PERSON_DOCUMENT_TYPES.includes(value.type)
     && nonEmptyString(value.number, 40)
     && (value.type !== 'cpf' || /^[0-9]{11}$/.test(value.number))
+    && (value.type !== 'cnpj' || /^[0-9]{14}$/.test(value.number))
     && optionalString(value.issuer, 60);
 }
 
@@ -1241,32 +1290,57 @@ export function isLawPersonEmail(value) {
     && typeof value.address === 'string' && value.address.length <= 254 && EMAIL.test(value.address);
 }
 
+export function isLawPersonCompanyLink(value) {
+  return isRecord(value) && onlyKeys(value, ['companyId', 'role'])
+    && nonEmptyString(value.companyId, 64)
+    && optionalString(value.role, 80);
+}
+
 /** Data de nascimento válida e não futura (comparada ao dia de hoje em UTC). */
 export function isLawBirthDate(value, today = new Date().toISOString().slice(0, 10)) {
   return isCalendarDate(value) && value >= '1900-01-01' && value <= today;
 }
 
+const absent = (value) => value === undefined || value === null;
+const emptyList = (value) => value === undefined || (Array.isArray(value) && value.length === 0);
+
 function personDataValid(value) {
-  return (value.birthDate === undefined || value.birthDate === null || isLawBirthDate(value.birthDate))
+  return (absent(value.birthDate) || isLawBirthDate(value.birthDate))
+    && optionalString(value.tradeName, 255)
     && optionalString(value.birthplace, 120)
     && listOf(value.documents, isLawPersonDocument)
     && listOf(value.addresses, isLawPersonAddress)
     && listOf(value.phones, isLawPersonPhone)
-    && listOf(value.emails, isLawPersonEmail);
+    && listOf(value.emails, isLawPersonEmail)
+    && listOf(value.companies, isLawPersonCompanyLink);
+}
+
+/**
+ * Campos que dependem da natureza: a jurídica não tem naturalidade nem vínculos com outras jurídicas; a física não tem
+ * nome fantasia; cada uma só aceita os seus documentos.
+ */
+export function isLawPersonDataOfNature(value, nature) {
+  if (!LAW_PERSON_NATURES.includes(nature)) return false;
+  const documentsOk = value.documents === undefined
+    || value.documents.every((document) => LAW_PERSON_DOCUMENT_TYPES_BY_NATURE[nature].includes(document.type));
+  return documentsOk && (nature === 'legal'
+    ? absent(value.birthplace) && emptyList(value.companies)
+    : absent(value.tradeName));
 }
 
 export function isLawPersonRegistration(value) {
   return isRecord(value)
     && onlyKeys(value, Object.keys(lawPersonRegistrationSchema.properties))
     && nonEmptyString(value.fullName, 255)
-    && personDataValid(value);
+    && personDataValid(value)
+    && isLawPersonDataOfNature(value, value.nature ?? 'natural');
 }
 
-/** Edição parcial: ao menos um campo; nome, se vier, não pode ser vazio. */
+/** Edição parcial: ao menos um campo; nome, se vier, não pode ser vazio. A natureza é conferida pela API. */
 export function isLawPersonUpdate(value) {
   return isRecord(value)
     && Object.keys(value).length > 0
-    && onlyKeys(value, Object.keys(lawPersonRegistrationSchema.properties))
+    && onlyKeys(value, Object.keys(lawPersonUpdateSchema.properties))
     && (value.fullName === undefined || nonEmptyString(value.fullName, 255))
     && personDataValid(value);
 }
@@ -1275,7 +1349,9 @@ export function isLawPerson(value) {
   return isRecord(value)
     && onlyKeys(value, lawPersonSchema.required)
     && ['organizationId', 'unitId', 'id'].every((key) => nonEmptyString(value[key], 64))
+    && LAW_PERSON_NATURES.includes(value.nature)
     && nonEmptyString(value.fullName, 255)
+    && (value.tradeName === null || nonEmptyString(value.tradeName, 255))
     && (value.birthDate === null || isCalendarDate(value.birthDate))
     && (value.birthplace === null || nonEmptyString(value.birthplace, 120))
     && isDateTime(value.createdAt)

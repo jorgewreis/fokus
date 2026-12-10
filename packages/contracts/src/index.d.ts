@@ -1101,13 +1101,16 @@ export declare const lawComplianceClosureSchema: Readonly<Record<string, unknown
  * Cadastro de pessoas (REI-512, REI-701): dados da própria pessoa. O papel (réu, vítima, testemunha, advogado…) não é da
  * pessoa: fica no vínculo com cada processo, porque a mesma pessoa pode ter papéis diferentes em cada um.
  */
-export type LawPersonDocumentType = 'cpf' | 'rg' | 'cnh' | 'passport' | 'oab' | 'other';
+export type LawPersonNature = 'natural' | 'legal';
+export declare const LAW_PERSON_NATURES: readonly LawPersonNature[];
+export type LawPersonDocumentType = 'cpf' | 'cnpj' | 'rg' | 'cnh' | 'passport' | 'oab' | 'other';
 export declare const LAW_PERSON_DOCUMENT_TYPES: readonly LawPersonDocumentType[];
+export declare const LAW_PERSON_DOCUMENT_TYPES_BY_NATURE: Readonly<Record<LawPersonNature, readonly LawPersonDocumentType[]>>;
 export declare const LAW_BRAZIL_STATES: readonly string[];
 export declare const LAW_PERSON_LIST_MAX: number;
 export interface LawPersonDocument {
   type: LawPersonDocumentType;
-  /** CPF só com os 11 dígitos. */
+  /** CPF só com os 11 dígitos; CNPJ só com os 14. */
   number: string;
   /** Órgão emissor e UF, por exemplo "SSP/BA". */
   issuer?: string | null;
@@ -1131,14 +1134,24 @@ export interface LawPersonPhone {
 export interface LawPersonEmail {
   address: string;
 }
+/** Vínculo de uma pessoa física com uma pessoa jurídica, como enviado no cadastro. */
+export interface LawPersonCompanyLink {
+  companyId: string;
+  /** Função no vínculo: sócio, representante legal, empregado… */
+  role?: string | null;
+}
 export interface LawPerson {
   organizationId: string;
   unitId: string;
   id: string;
+  nature: LawPersonNature;
+  /** Nome completo; na pessoa jurídica, a razão social. */
   fullName: string;
-  /** AAAA-MM-DD. */
+  /** Nome fantasia, só da pessoa jurídica. */
+  tradeName: string | null;
+  /** AAAA-MM-DD: nascimento, ou constituição na pessoa jurídica. */
   birthDate: string | null;
-  /** Naturalidade, por exemplo "Salvador/BA". */
+  /** Naturalidade, por exemplo "Salvador/BA"; só da pessoa física. */
   birthplace: string | null;
   createdAt: string;
   updatedAt: string;
@@ -1148,17 +1161,25 @@ export interface LawPersonDetail extends LawPerson {
   addresses: LawPersonAddress[];
   phones: LawPersonPhone[];
   emails: LawPersonEmail[];
+  /** Pessoas jurídicas a que esta pessoa física está vinculada. */
+  companies: { companyId: string; companyName: string; role: string | null }[];
+  /** Pessoas físicas vinculadas a esta pessoa jurídica. */
+  members: { personId: string; fullName: string; role: string | null }[];
 }
 export interface LawPersonRegistration {
+  /** Sem natureza, a pessoa é física. */
+  nature?: LawPersonNature;
   fullName: string;
+  tradeName?: string | null;
   birthDate?: string | null;
   birthplace?: string | null;
   documents?: LawPersonDocument[];
   addresses?: LawPersonAddress[];
   phones?: LawPersonPhone[];
   emails?: LawPersonEmail[];
+  companies?: LawPersonCompanyLink[];
 }
-export type LawPersonUpdate = Partial<LawPersonRegistration>;
+export type LawPersonUpdate = Partial<Omit<LawPersonRegistration, 'nature'>>;
 export declare const lawPersonDocumentSchema: Record<string, unknown>;
 export declare const lawPersonAddressSchema: Record<string, unknown>;
 export declare const lawPersonPhoneSchema: Record<string, unknown>;
@@ -1175,10 +1196,14 @@ export declare const lawPersonSchema: {
   required: readonly string[];
   properties: Record<string, unknown>;
 };
+export declare const lawPersonCompanyLinkSchema: Record<string, unknown>;
+export declare const lawPersonUpdateSchema: Record<string, unknown>;
 export declare const lawPersonDetailSchema: Record<string, unknown>;
 /** Painel de Gestão de Pessoas (REI-701): contagens de todo o cadastro da unidade, calculadas no servidor. */
 export interface LawPeopleSummary {
   total: number;
+  natural: number;
+  legal: number;
   /** Cadastradas nos últimos 30 dias. */
   recent: number;
   generatedAt: string;
@@ -1188,6 +1213,8 @@ export declare function isLawPersonDocument(value: unknown): value is LawPersonD
 export declare function isLawPersonAddress(value: unknown): value is LawPersonAddress;
 export declare function isLawPersonPhone(value: unknown): value is LawPersonPhone;
 export declare function isLawPersonEmail(value: unknown): value is LawPersonEmail;
+export declare function isLawPersonCompanyLink(value: unknown): value is LawPersonCompanyLink;
+export declare function isLawPersonDataOfNature(value: LawPersonUpdate, nature: LawPersonNature): boolean;
 export declare function isLawBirthDate(value: unknown, today?: string): value is string;
 export declare function isLawPersonRegistration(value: unknown): value is LawPersonRegistration;
 export declare function isLawPersonUpdate(value: unknown): value is LawPersonUpdate;

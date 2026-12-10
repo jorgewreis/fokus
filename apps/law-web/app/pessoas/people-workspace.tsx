@@ -1,6 +1,6 @@
 'use client';
 
-import type { LawPeopleSummary, LawPerson, LawPersonDetail } from '@fokus/contracts';
+import type { LawPeopleSummary, LawPerson, LawPersonDetail, LawPersonNature } from '@fokus/contracts';
 import { PageShell } from '@fokus/ui';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -9,6 +9,7 @@ import Button from '../action-button';
 import { shortDate } from '../processes/labels';
 import { useLawSession } from '../session-context';
 import { PersonDialog, type PersonDialogTarget } from './person-dialog';
+import { natureText } from './person-form-model';
 import { ageOn, calendarDate } from './person-format';
 
 /** Mesmo teto da API (LAW_PEOPLE_LIST_LIMIT): acima dele, a lista pede uma busca mais precisa. */
@@ -16,7 +17,7 @@ const LIST_LIMIT = 200;
 
 type View = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; people: LawPerson[] };
 
-/** Contatos e partes (REI-701): lista do cadastro de pessoas da unidade, com busca, ficha e cadastro. */
+/** Contatos e partes (REI-701): pessoas físicas e jurídicas da unidade, com busca, filtro por natureza, ficha e cadastro. */
 export function PeopleWorkspace() {
   const { authorization } = useLawSession();
   const allowed = Boolean(authorization?.moduleEnabled && authorization.permissions.includes('person.read'));
@@ -25,7 +26,7 @@ export function PeopleWorkspace() {
     <PageShell className="tasks processes people">
       <header className="tasks-heading">
         <h1>Contatos e partes</h1>
-        <p>Pessoas cadastradas na unidade. O papel de cada uma (réu, vítima, testemunha…) é definido no vínculo com o processo.</p>
+        <p>Pessoas físicas e jurídicas cadastradas na unidade. O papel de cada uma (réu, vítima, testemunha…) é definido no vínculo com o processo.</p>
       </header>
       {allowed ? <People canManage={canManage} /> : (
         <section className="route-state fs-card" role="status">
@@ -42,6 +43,7 @@ function People({ canManage }: { canManage: boolean }) {
   const pathname = usePathname();
   const params = useSearchParams();
   const [query, setQuery] = useState('');
+  const [nature, setNature] = useState<LawPersonNature | ''>('');
   const [view, setView] = useState<View>({ status: 'loading' });
   const [summary, setSummary] = useState<LawPeopleSummary | null>(null);
   const [reloads, setReloads] = useState(0);
@@ -54,7 +56,10 @@ function People({ canManage }: { canManage: boolean }) {
 
   useEffect(() => {
     let live = true;
-    const suffix = query.trim() ? `?${new URLSearchParams({ q: query.trim() }).toString()}` : '';
+    const search = new URLSearchParams();
+    if (query.trim()) search.set('q', query.trim());
+    if (nature) search.set('nature', nature);
+    const suffix = search.size ? `?${search.toString()}` : '';
     // A busca roda no servidor, sobre todo o cadastro, e espera a digitação parar.
     const timer = window.setTimeout(() => {
       lawGet<{ people: LawPerson[] }>(`/people${suffix}`)
@@ -62,7 +67,7 @@ function People({ canManage }: { canManage: boolean }) {
         .catch(() => { if (live) setView({ status: 'failed' }); });
     }, query ? 250 : 0);
     return () => { live = false; window.clearTimeout(timer); };
-  }, [query, reloads]);
+  }, [query, nature, reloads]);
 
   useEffect(() => {
     let live = true;
@@ -78,13 +83,13 @@ function People({ canManage }: { canManage: boolean }) {
   }
 
   function done(person: LawPersonDetail, created: boolean) {
-    setSaved(`${person.fullName} ${created ? 'cadastrada' : 'atualizada'}.`);
+    setSaved(`${person.fullName}: ${created ? 'cadastro feito' : 'cadastro atualizado'}.`);
     close();
     setReloads((current) => current + 1);
   }
 
   const today = new Date().toISOString().slice(0, 10);
-  const filtering = Boolean(query.trim());
+  const filtering = Boolean(query.trim() || nature);
   return (
     <>
       {saved && <p className="people-saved" role="status">{saved}</p>}
@@ -93,6 +98,11 @@ function People({ canManage }: { canManage: boolean }) {
           <div className="people-toolbar__search">
             <input type="search" placeholder="Buscar por nome" aria-label="Buscar por nome" value={query}
               onChange={(event) => setQuery(event.target.value)} />
+            <select aria-label="Natureza" value={nature} onChange={(event) => setNature(event.target.value as LawPersonNature | '')}>
+              <option value="">Físicas e jurídicas</option>
+              <option value="natural">Pessoas físicas</option>
+              <option value="legal">Pessoas jurídicas</option>
+            </select>
             {summary && <span className="panel-note">{summary.total.toLocaleString('pt-BR')} {summary.total === 1 ? 'pessoa' : 'pessoas'} na unidade</span>}
           </div>
           {canManage && (
@@ -113,7 +123,7 @@ function People({ canManage }: { canManage: boolean }) {
           <div className="route-state" style={{ padding: 16 }}>
             <h2>{filtering ? 'Nenhuma pessoa encontrada' : 'Nenhuma pessoa cadastrada'}</h2>
             <p>{filtering
-              ? 'Confira a grafia do nome.'
+              ? 'Confira a grafia do nome ou mude o filtro de natureza.'
               : 'Cadastre as pessoas com documentos, endereços e contatos para vinculá-las depois aos processos.'}</p>
           </div>
         )}
@@ -122,7 +132,8 @@ function People({ canManage }: { canManage: boolean }) {
             <table className="task-table people-table">
               <thead><tr>
                 <th>Nome</th>
-                <th>Nascimento</th>
+                <th>Natureza</th>
+                <th>Nascimento ou constituição</th>
                 <th>Naturalidade</th>
                 <th>Cadastro</th>
                 <th>Última alteração</th>
@@ -132,8 +143,12 @@ function People({ canManage }: { canManage: boolean }) {
                   <tr key={person.id}>
                     <td className="people-name">
                       <button type="button" className="processes-row" onClick={() => setTarget({ mode: 'open', personId: person.id })}>{person.fullName}</button>
+                      {person.tradeName && <span className="people-trade-name">{person.tradeName}</span>}
                     </td>
-                    <td className="processes-date">{person.birthDate ? `${calendarDate(person.birthDate)} · ${ageOn(person.birthDate, today)} anos` : '—'}</td>
+                    <td>{natureText[person.nature].label}</td>
+                    <td className="processes-date">{!person.birthDate ? '—' : person.nature === 'legal'
+                      ? calendarDate(person.birthDate)
+                      : `${calendarDate(person.birthDate)} · ${ageOn(person.birthDate, today)} anos`}</td>
                     <td>{person.birthplace ?? '—'}</td>
                     <td className="processes-date">{shortDate(person.createdAt)}</td>
                     <td className="processes-date">{person.updatedAt === person.createdAt ? '—' : shortDate(person.updatedAt)}</td>

@@ -19,7 +19,7 @@ export function PeopleDashboard() {
     <PageShell className="tasks processes people">
       <header className="tasks-heading">
         <h1>Gestão de Pessoas · Painel</h1>
-        <p>Contatos e partes processuais cadastrados na unidade.</p>
+        <p>Contatos e partes processuais, pessoas físicas e jurídicas, cadastrados na unidade.</p>
       </header>
       {allowed ? <Board canManage={canManage} /> : (
         <section className="route-state fs-card" role="status">
@@ -55,6 +55,8 @@ function Board({ canManage }: { canManage: boolean }) {
   }
   const cards = [
     { title: 'Pessoas cadastradas', value: summary.total, unit: 'na unidade' },
+    { title: 'Pessoas físicas', value: summary.natural, unit: 'contatos e partes' },
+    { title: 'Pessoas jurídicas', value: summary.legal, unit: 'empresas e órgãos' },
     { title: 'Novas no mês', value: summary.recent, unit: 'últimos 30 dias' },
   ];
   return (
