@@ -494,3 +494,4 @@ a.app-navigation__link.is-active { color: #fff; background: var(--law-primary); 
 button[aria-label] > .stream-icon.chevron:only-child { margin-inline-start: 0; }
 .stream-icon[src*="/Arrow-Down-1"], .stream-icon[src*="/Keyboard-Arrow-Right"] { width: 9px; height: 9px; filter: brightness(0) saturate(100%); }
 .stream-icon[src*="/Arrow-Down-1"]:not(.chevron), .stream-icon[src*="/Keyboard-Arrow-Right"]:not(.chevron) { margin-inline-end: 10px; }
+a.inbox__primary { display: inline-flex; align-items: center; color: #fff; text-decoration: none; }

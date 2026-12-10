@@ -211,3 +211,20 @@ test('shows the empty inbox without suggesting formal ciência', async ({ page }
   await expect(inbox).toContainText(/não representam ciência formal/);
   await expect(inbox.locator('.inbox__note')).toContainText(/não representa ciência formal/);
 });
+
+test('shows the sector nobody serves and points to the Setores page (REI-684)', async ({ page }) => {
+  const sectorNotice = {
+    key: 'sector_unattended:s-gab', type: 'sector_unattended', workItemId: 's-gab', title: 'Gabinete', cnj: '', confidentialityLevel: 0, dueAt: null,
+    daysUntilDue: null, read: false, firstSeenAt: '2026-12-10T11:00:00.000Z', assigneeName: null,
+    sector: { id: 's-gab', name: 'Gabinete', headTitle: 'Magistrado', processCount: 2 },
+  };
+  await mockApi(page, { ...signedIn, 'GET /workspaces/space/notifications': { status: 200, body: { items: [sectorNotice], unread: 1 } } });
+  await page.goto('/tasks');
+  await page.getByRole('button', { name: 'Avisos (1)' }).click();
+  await expect(page.getByRole('option', { name: /Setor sem responsável: Gabinete, não lido/ })).toBeVisible();
+  const detail = page.getByRole('complementary', { name: 'Detalhe do aviso' });
+  await expect(detail).toContainText('Chefe: Magistrado');
+  await expect(detail).toContainText('Processos no setor');
+  await expect(detail).toContainText('Chefia, no mesmo dia');
+  await expect(detail.getByRole('link', { name: 'Definir responsável em Setores' })).toHaveAttribute('href', '/settings/sectors');
+});
