@@ -441,7 +441,7 @@ a.app-navigation__link.is-active { color: #fff; background: var(--law-primary); 
 
 /* Avisos no estilo do painel: resumo com números, divisão por tipo, faixa de insight, gradiente e cards translúcidos. */
 .app-main:has(.inbox) { background: var(--law-page-bg-rich); }
-/* Gestão de Expedições, Origem e determinação e Novo processo usam a raiz .tasks: mesmo fundo das demais telas, só no tema claro. */
+/* Gestão de Expedições, Origem e Novo processo usam a raiz .tasks: mesmo fundo das demais telas, só no tema claro. */
 .inbox__summary { display: grid; gap: 12px; margin-bottom: 14px; }
 .inbox__kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 0; }
 .inbox__kpi, .inbox__split { background: rgb(255 255 255 / .68); border: 1px solid rgb(255 255 255 / .9); border-radius: var(--law-radius-card); box-shadow: 0 1px 2px rgb(59 31 92 / .06), 0 10px 28px rgb(59 31 92 / .07); backdrop-filter: blur(14px) saturate(1.15); -webkit-backdrop-filter: blur(14px) saturate(1.15); }
