@@ -77,4 +77,12 @@ integration('process sector moves in isolated MySQL', { timeout: 30_000 }, () =>
     expect((await lists.list(lead, 'lead', { limit: 100, sector: ids.gabinete })).map((item) => item.id)).toContain(processId);
     expect((await lists.list(lead, 'lead', { limit: 100, sector: ids.cartorio })).map((item) => item.id)).not.toContain(processId);
   });
+
+  it('runs the process summary query on MySQL and counts the same processes as the list (REI-700)', async () => {
+    const lists = new ProcessListService(pool);
+    const all = await lists.list(lead, 'lead', { limit: 100 });
+    const summary = await lists.summary(lead, 'lead');
+    expect(summary.total).toBe(all.length);
+    expect(summary.situations.reduce((sum, item) => sum + item.value, 0)).toBe(summary.total);
+  });
 });

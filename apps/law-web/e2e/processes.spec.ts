@@ -55,9 +55,16 @@ test('lists the processes with news, secrecy and the display menu', async ({ pag
   await shot(page, 'lista-display');
 });
 
-test('shows the overview with indicators, insight and charts, hidden while searching', async ({ page }) => {
-  await mockApi(page, { ...both, 'GET /processes': { status: 200, body: { processes: items } } });
-  await page.goto('/processes');
+const summary = {
+  total: 2, withNews: 1, noSituation: 1, restricted: 1, recent: 2,
+  situations: [{ label: 'Em andamento', value: 1 }, { label: null, value: 1 }],
+  classes: [{ label: 'Ação penal sintética', value: 1 }, { label: null, value: 1 }],
+  generatedAt: '2026-12-10T12:00:00.000Z',
+};
+
+test('shows the panel with indicators, insight and charts from the server summary (REI-700)', async ({ page }) => {
+  const calls = await mockApi(page, { ...both, 'GET /processes/summary': { status: 200, body: summary } });
+  await page.goto('/processos');
   await expect(page.getByRole('heading', { name: 'Processos cadastrados' })).toBeVisible();
   await expect(page.locator('.processes-kpi').filter({ hasText: 'Com novidade' })).toContainText('1');
   await expect(page.locator('.processes-kpi').filter({ hasText: 'Sem situação' })).toContainText('1');
@@ -65,8 +72,26 @@ test('shows the overview with indicators, insight and charts, hidden while searc
   await expect(page.getByRole('status').filter({ hasText: 'movimentação nova' })).toContainText('1 processo tem movimentação nova');
   await expect(page.getByRole('heading', { name: 'Situação dos processos' })).toBeVisible();
   await expect(page.getByRole('img', { name: /Classe não informada 50%/ })).toBeVisible();
+  // The panel no longer reads the limited list to count.
+  expect(calls.some((call) => call.key === 'GET /processes')).toBe(false);
   await shot(page, 'visao-geral');
-  await page.getByRole('searchbox', { name: 'Buscar por número CNJ' }).fill('0000002');
+});
+
+test('counts beyond the list limit and folds the remaining classes into Outras', async ({ page }) => {
+  await mockApi(page, { ...both, 'GET /processes/summary': { status: 200, body: {
+    ...summary, total: 640, withNews: 0, noSituation: 0, restricted: 0,
+    situations: [{ label: 'Em andamento', value: 640 }],
+    classes: [{ label: 'Ação penal', value: 320 }, { label: 'Inquérito policial', value: 160 }, { label: 'Execução penal', value: 96 }, { label: 'Medida protetiva', value: 64 }],
+  } } });
+  await page.goto('/processos');
+  await expect(page.locator('.processes-kpi').filter({ hasText: 'Processos cadastrados' })).toContainText('640');
+  await expect(page.getByRole('img', { name: /Outras 10%/ })).toBeVisible();
+});
+
+test('keeps the process list free of the panel', async ({ page }) => {
+  await mockApi(page, { ...both, 'GET /processes': { status: 200, body: { processes: items } } });
+  await page.goto('/processos/lista');
+  await expect(page.getByRole('table').getByRole('button', { name: cnj })).toBeVisible();
   await expect(page.locator('.processes-overview')).toHaveCount(0);
 });
 

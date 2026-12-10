@@ -220,6 +220,30 @@ export interface LawProcessListItem {
   createdAt: string;
 }
 
+/** Uma contagem do painel; `label` nulo é "sem situação" ou "classe não informada". */
+export interface LawProcessSummaryCount {
+  label: string | null;
+  value: number;
+}
+
+/** Painel de Gestão de Processos (REI-700): contagens de todos os processos visíveis ao perfil, calculadas no servidor. */
+export interface LawProcessSummary {
+  total: number;
+  /** Com novidade não vista nas consultas externas. */
+  withNews: number;
+  /** Sem situação da unidade nem andamento do DataJud. */
+  noSituation: number;
+  /** Sigilo 2 ou mais: não recebem consulta externa. */
+  restricted: number;
+  /** Cadastrados nos últimos 30 dias. */
+  recent: number;
+  /** Todas as situações, da maior para a menor. */
+  situations: LawProcessSummaryCount[];
+  /** As classes mais frequentes (até 50), da maior para a menor. */
+  classes: LawProcessSummaryCount[];
+  generatedAt: string;
+}
+
 export interface LawProcessSectorMove {
   id: string;
   fromSector: string | null;
@@ -520,6 +544,7 @@ export declare const lawProcessSchema: {
 };
 export declare const lawProcessListItemSchema: Record<string, unknown>;
 export declare const lawProcessListSchema: Record<string, unknown>;
+export declare const lawProcessSummarySchema: Record<string, unknown>;
 export declare const LAW_PROCESS_UNIT_SITUATIONS: readonly string[];
 export declare const lawProcessSituationInputSchema: Record<string, unknown>;
 export declare const lawProcessDefendantSchema: Record<string, unknown>;

@@ -1,7 +1,7 @@
 'use client';
 
 import { tipProps } from '../hint-layer';
-import type { LawProcessListItem } from '@fokus/contracts';
+import type { LawProcessSummary, LawProcessSummaryCount } from '@fokus/contracts';
 import { useState } from 'react';
 import { Count, percent, stagger } from '../analytics/charts';
 import { plural } from '../tasks/format';
@@ -10,33 +10,26 @@ const NO_SITUATION = 'Sem situação';
 const NO_CLASS = 'Classe não informada';
 const SITUATION_SHADES = ['#3B1F5C', '#6B4A91', '#9C84BA', '#C7B9D9'];
 const CLASS_COLORS = ['#B0463A', '#D9A62E', '#5F6D1A', '#B7BE7E'];
-const DAY = 24 * 60 * 60 * 1000;
 
 type Slice = { label: string; value: number; color: string };
 
-/** Agrupa por rótulo, ordena do maior para o menor e junta o que passa de `top` em "Outras". */
-function tally(labels: string[], top: number): { label: string; value: number }[] {
-  const counts = new Map<string, number>();
-  for (const label of labels) counts.set(label, (counts.get(label) ?? 0) + 1);
-  const ordered = [...counts].map(([label, value]) => ({ label, value })).sort((a, b) => b.value - a.value || a.label.localeCompare(b.label, 'pt-BR'));
-  if (ordered.length <= top) return ordered;
-  const rest = ordered.slice(top).reduce((sum, item) => sum + item.value, 0);
-  return [...ordered.slice(0, top), { label: 'Outras', value: rest }];
+/** Mantém as `top` maiores contagens do servidor e junta o restante do total em "Outras". */
+function topWithRest(counts: readonly LawProcessSummaryCount[], total: number, top: number, empty: string): { label: string; value: number }[] {
+  const shown = counts.slice(0, top).map((count) => ({ label: count.label ?? empty, value: count.value }));
+  const rest = total - shown.reduce((sum, item) => sum + item.value, 0);
+  return rest > 0 ? [...shown, { label: 'Outras', value: rest }] : shown;
 }
 
-export function overviewOf(items: LawProcessListItem[], now = Date.now()) {
-  const withNews = items.filter((item) => item.hasNews).length;
-  const noSituation = items.filter((item) => !item.situation).length;
-  const restricted = items.filter((item) => item.confidentialityLevel >= 2).length;
-  const recent = items.filter((item) => now - new Date(item.createdAt).getTime() <= 30 * DAY).length;
-  const situations = tally(items.map((item) => item.situation?.text ?? NO_SITUATION), 5).map((slice, index): Slice => ({
+/** Fatias e indicadores do painel a partir do resumo calculado no servidor (REI-700). */
+export function overviewOf(summary: LawProcessSummary) {
+  const situations = topWithRest(summary.situations, summary.total, 5, NO_SITUATION).map((slice, index): Slice => ({
     ...slice, color: slice.label === NO_SITUATION ? '#B7BE7E' : slice.label === 'Outras' ? '#E6E3EA' : SITUATION_SHADES[Math.min(index, SITUATION_SHADES.length - 1)]!,
   }));
-  const classes = tally(items.map((item) => item.className ?? NO_CLASS), 3).map((slice, index): Slice => ({ ...slice, color: CLASS_COLORS[index] ?? '#B7BE7E' }));
-  return { total: items.length, withNews, noSituation, restricted, recent, situations, classes };
+  const classes = topWithRest(summary.classes, summary.total, 3, NO_CLASS).map((slice, index): Slice => ({ ...slice, color: CLASS_COLORS[index] ?? '#B7BE7E' }));
+  return { total: summary.total, withNews: summary.withNews, noSituation: summary.noSituation, restricted: summary.restricted, recent: summary.recent, situations, classes };
 }
 
-/** Frase de leitura calculada da lista: o que merece atenção primeiro. */
+/** Frase de leitura calculada do resumo: o que merece atenção primeiro. */
 export function insightOf(overview: ReturnType<typeof overviewOf>): string {
   const parts: string[] = [];
   if (overview.withNews > 0) parts.push(`${plural(overview.withNews, 'processo tem', 'processos têm')} movimentação nova desde a última visita`);
@@ -46,8 +39,8 @@ export function insightOf(overview: ReturnType<typeof overviewOf>): string {
   return `${parts.join('; ')}. Comece pelos que têm novidade.`;
 }
 
-export function ProcessesOverview({ items }: { items: LawProcessListItem[] }) {
-  const overview = overviewOf(items);
+export function ProcessesOverview({ summary }: { summary: LawProcessSummary }) {
+  const overview = overviewOf(summary);
   const kpis = [
     { title: 'Processos cadastrados', value: overview.total, unit: overview.recent > 0 ? `+${overview.recent} no mês` : 'na unidade' },
     { title: 'Com novidade', value: overview.withNews, unit: 'não vistos', alert: overview.withNews > 0 },

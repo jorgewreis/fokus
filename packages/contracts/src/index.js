@@ -271,6 +271,27 @@ export const lawProcessListSchema = {
   properties: { processes: { type: 'array', maxItems: 100, items: lawProcessListItemSchema } },
 };
 
+const lawProcessSummaryCountSchema = {
+  type: 'object', additionalProperties: false, required: ['label', 'value'],
+  properties: { label: { type: ['string', 'null'], maxLength: 255 }, value: { type: 'integer', minimum: 0 } },
+};
+
+/** Painel de Gestão de Processos (REI-700): contagens de todos os processos visíveis, calculadas no servidor. */
+export const lawProcessSummarySchema = {
+  type: 'object', additionalProperties: false,
+  required: ['total', 'withNews', 'noSituation', 'restricted', 'recent', 'situations', 'classes', 'generatedAt'],
+  properties: {
+    total: { type: 'integer', minimum: 0 },
+    withNews: { type: 'integer', minimum: 0 },
+    noSituation: { type: 'integer', minimum: 0 },
+    restricted: { type: 'integer', minimum: 0 },
+    recent: { type: 'integer', minimum: 0 },
+    situations: { type: 'array', maxItems: 50, items: lawProcessSummaryCountSchema },
+    classes: { type: 'array', maxItems: 50, items: lawProcessSummaryCountSchema },
+    generatedAt: { type: 'string', format: 'date-time' },
+  },
+};
+
 /**
  * Situações da unidade (cadastro manual e rótulos derivados do DataJud — REI-668).
  * Texto vazio limpa o campo. Editável mesmo após consulta ao DataJud.

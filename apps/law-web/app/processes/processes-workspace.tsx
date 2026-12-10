@@ -17,7 +17,6 @@ import { InclusionsBlock } from './inclusions-block';
 import { LegalPrioritiesBlock } from './legal-priorities-block';
 import { LinkedTasksBlock } from './linked-tasks-block';
 import { MetadataBlock } from './metadata-block';
-import { ProcessesOverview } from './processes-overview';
 import { SituationBlock } from './situation-block';
 import { COURT_CONSULTATION_RESTRICTED_NOTE, parseSecrecyLevel, secrecyLabel, shortDate } from './labels';
 
@@ -171,7 +170,6 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
         {!listed && view.status === 'ready' ? '. Ele pode não aparecer nesta lista se o seu perfil não lê esse grau de sigilo.' : '.'}
       </p>
     )}
-    {view.status === 'ready' && view.items.length > 0 && !query.trim() && <ProcessesOverview items={view.items} />}
     <section className="tasks-panel processes-panel" aria-label="Lista de processos">
       <div className="processes-toolbar">
         <input type="search" placeholder="Buscar por número CNJ" aria-label="Buscar por número CNJ" value={query}
