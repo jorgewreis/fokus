@@ -112,3 +112,78 @@ html:has(.law-login-page){background:#1b1028}
 .law-login-glass .law-invite-summary{margin:0 0 1rem;padding:.8rem 1rem;border-radius:16px;background:rgba(183,190,126,.12);border:1px solid rgba(183,190,126,.35);color:#fff;font-size:.86rem}
 .law-login-glass .law-invite-summary[hidden]{display:none}
 .law-login-glass .law-invite-summary ul{margin:.4rem 0 0;padding-left:1.1rem;color:rgba(255,255,255,.75)}
+/*
+ * Fundo e abertura das telas de acesso (10/12/2026): foto da praça enquadrada no lado esquerdo (fórum),
+ * véu roxo e a metade sob o cartão embaçada. A tela é neutra: nada de unidade nem de sistema aparece antes
+ * da escolha. A abertura (marca ao centro, foto deslizando, cartão entrando) só roda em /entrar, quando o
+ * <html> recebe .entrada--abertura; sem ela, a tela já abre no estado final.
+ */
+.shared-register-page.law-checkout-page.law-login-page{
+  background:url('/assets/images/entrada-praca-forum.webp') left center/cover no-repeat fixed,#2b1544;
+  transition:background-position 1.2s cubic-bezier(.65,0,.25,1)
+}
+.law-login-page .checkout-wrap{position:relative;z-index:1}
+/* Véu e faixa embaçada são faixas de 200vw: no Law aparece a metade direita (cartão à direita), no Lead a esquerda. */
+.law-login-page::after{
+  content:"";position:fixed;top:0;bottom:0;left:0;width:200vw;z-index:0;pointer-events:none;
+  background:linear-gradient(90deg,rgba(27,12,46,.82),rgba(43,21,68,.42) 25%,rgba(43,21,68,.18) 50%,rgba(43,21,68,.42) 75%,rgba(27,12,46,.82));
+  transform:translateX(-100vw);transition:transform 1.2s cubic-bezier(.65,0,.25,1)
+}
+.law-login-page::before{
+  content:"";position:fixed;inset:0;z-index:0;pointer-events:none;
+  -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
+  -webkit-mask-image:linear-gradient(90deg,#000 16%,transparent 29%,transparent 71%,#000 84%);mask-image:linear-gradient(90deg,#000 16%,transparent 29%,transparent 71%,#000 84%);
+  -webkit-mask-size:200% 100%;mask-size:200% 100%;-webkit-mask-position:100% 0;mask-position:100% 0;
+  transition:-webkit-mask-position 1.2s cubic-bezier(.65,0,.25,1),mask-position 1.2s cubic-bezier(.65,0,.25,1)
+}
+.law-login-abertura{position:fixed;inset:0;z-index:5;display:none;place-items:center;align-content:center;gap:.9rem;pointer-events:none;text-align:center;color:#fff;background:radial-gradient(ellipse 38% 34% at 50% 50%,rgba(27,12,46,.62),transparent 72%)}
+.law-login-abertura p{margin:0}
+.law-login-abertura-nome{font:400 64px/1 "Bebas Neue",sans-serif;letter-spacing:.22em;text-indent:.22em;text-shadow:0 6px 30px rgba(10,4,20,.55)}
+.law-login-abertura-lema{color:#e7ebc9;font-size:12px;font-weight:600;letter-spacing:.3em;text-indent:.3em;text-transform:uppercase}
+.entrada--abertura .law-login-abertura{display:grid;animation:law-abertura-marca 2.3s ease both}
+.entrada--abertura .shared-register-page.law-checkout-page.law-login-page{animation:law-abertura-fundo 1.5s cubic-bezier(.65,0,.25,1) 1.5s both}
+.entrada--abertura .law-login-page::before{animation:law-abertura-surge .9s ease 2s both}
+.entrada--abertura .law-login-page .auth-card.law-login-glass:not(.is-leaving):not(.is-returning){animation:law-login-enter .7s cubic-bezier(.16,1,.3,1) 2.2s both}
+@keyframes law-abertura-marca{0%{opacity:0;filter:blur(14px);transform:scale(.96)}35%,68%{opacity:1;filter:blur(0);transform:none}100%{opacity:0;filter:blur(12px);transform:scale(1.04)}}
+@keyframes law-abertura-fundo{from{background-position:center center,0 0}to{background-position:left center,0 0}}
+@keyframes law-abertura-surge{from{opacity:0}to{opacity:1}}
+@media(max-width:620px){
+  .shared-register-page.law-checkout-page.law-login-page{background-position:22% center,0 0;background-attachment:scroll,scroll}
+  .law-login-page::before{-webkit-mask-image:linear-gradient(180deg,transparent 30%,#000 55%);mask-image:linear-gradient(180deg,transparent 30%,#000 55%);-webkit-mask-size:auto;mask-size:auto;-webkit-mask-position:0 0;mask-position:0 0}
+  .law-login-abertura-nome{font-size:44px}
+  @keyframes law-abertura-fundo{from{background-position:center center,0 0}to{background-position:22% center,0 0}}
+}
+@media(prefers-reduced-motion:reduce){.entrada--abertura .law-login-abertura{display:none}.entrada--abertura .law-login-page,.entrada--abertura .law-login-page::before{animation:none}}
+/* Sem o círculo com a letra: a marca é só o nome (pedido de 10/12/2026). */
+.law-login-glass .law-login-logo{display:none}
+/* Alternância Fokus Law / Fokus Lead (10/12/2026): Law à esquerda e Lead à direita no topo do cartão, o que
+   não está ativo com opacidade .6. No Lead a foto mostra o lado direito e o cartão passa para a esquerda. */
+.law-login-glass .law-login-sistemas{display:flex;justify-content:space-between;align-items:center;margin-bottom:1.9rem}
+.law-login-glass .law-login-sistemas button{all:unset;cursor:pointer;color:#fff;font-size:.8rem;font-weight:700;letter-spacing:.14em;text-transform:uppercase;opacity:.6;transition:opacity .2s}
+.law-login-glass .law-login-sistemas button[aria-checked="true"]{opacity:1}
+.law-login-glass .law-login-sistemas button:hover{opacity:.9}
+.law-login-glass .law-login-sistemas button:focus-visible{outline:2px solid var(--login-olive-soft);outline-offset:4px;border-radius:4px}
+.sistema-lead .shared-register-page.law-checkout-page.law-login-page{background-position:right center,0 0}
+.sistema-lead .law-login-page::after{transform:none}
+.sistema-lead .law-login-page::before{-webkit-mask-position:0 0;mask-position:0 0}
+.sistema-lead .law-login-page .checkout-wrap{justify-items:start}
+.sistema-lead .law-login-page .auth-card.law-login-glass.law-login-card{justify-self:start}
+.sistema-lead .law-login-page .auth-card.law-login-glass{animation-name:law-login-enter-esq}
+.sistema-lead .law-login-page .auth-card.law-login-glass.is-leaving{animation-name:law-login-leave-esq}
+.sistema-lead .law-login-page .auth-card.law-login-glass.is-returning{animation-name:law-login-enter-esq}
+.entrada--abertura.sistema-lead .shared-register-page.law-checkout-page.law-login-page{animation-name:law-abertura-fundo-lead}
+.entrada--abertura .law-login-page::after{animation:law-abertura-surge 1.5s ease 1.5s both}
+@keyframes law-login-enter-esq{from{transform:translateX(calc(-100% - 8vw - 2rem));opacity:.4}to{transform:none;opacity:1}}
+@keyframes law-login-leave-esq{from{transform:none;opacity:1}to{transform:translateX(calc(-100% - 8vw - 2rem));opacity:.4}}
+@keyframes law-abertura-fundo-lead{from{background-position:center center,0 0}to{background-position:right center,0 0}}
+@media(max-width:620px){
+  .sistema-lead .shared-register-page.law-checkout-page.law-login-page{background-position:78% center,0 0}
+  .law-login-page::after,.sistema-lead .law-login-page::after{width:100vw;transform:none;background:linear-gradient(180deg,rgba(43,21,68,.25),rgba(27,12,46,.7))}
+  .sistema-lead .law-login-page::before{-webkit-mask-position:0 0;mask-position:0 0}
+  .sistema-lead .law-login-page .checkout-wrap{justify-items:center}
+  .sistema-lead .law-login-page .auth-card.law-login-glass.law-login-card{justify-self:center}
+  @keyframes law-abertura-fundo-lead{from{background-position:center center,0 0}to{background-position:78% center,0 0}}
+}
+@media(prefers-reduced-motion:reduce){.law-login-page,.law-login-page::before,.law-login-page::after{transition:none}.entrada--abertura .law-login-page::after{animation:none}}
+/* Na troca de sistema o cartão só desliza (Web Animations em entrar.js), sem repetir a entrada. */
+.law-login-page .auth-card.law-login-glass.is-trocando:not(.is-leaving):not(.is-returning){animation:none}

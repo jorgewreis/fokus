@@ -17,6 +17,35 @@
     card.classList.add(state === 'out' ? 'is-leaving' : 'is-returning');
   });
   const LAST_SYSTEM_KEY = 'fokus_last_system';
+  // Alternância Fokus Law / Fokus Lead no topo do cartão (10/12/2026). O Law usa o lado esquerdo da foto
+  // com o cartão à direita; o Lead usa o lado direito da foto com o cartão à esquerda. A escolha vale
+  // para depois do login: se a conta tiver o sistema escolhido, vai direto para ele.
+  const root = document.documentElement;
+  const switches = [...document.querySelectorAll('.law-login-sistemas [data-sistema]')];
+  const chosenSystem = () => (root.classList.contains('sistema-lead') ? 'lead' : 'law');
+  const paintSwitches = () => switches.forEach((b) => b.setAttribute('aria-checked', String(b.dataset.sistema === chosenSystem())));
+  const choose = (code) => {
+    if (code === chosenSystem()) return;
+    const before = card?.getBoundingClientRect();
+    card?.classList.add('is-trocando');
+    root.classList.toggle('sistema-lead', code === 'lead');
+    paintSwitches();
+    try { localStorage.setItem(LAST_SYSTEM_KEY, code); } catch { /* armazenamento indisponível */ }
+    if (!card || !before || reducedMotion.matches) return;
+    // O cartão desliza da posição antiga até a nova, junto com o fundo.
+    const after = card.getBoundingClientRect();
+    card.animate([{ transform: `translateX(${before.left - after.left}px)` }, { transform: 'none' }],
+      { duration: 900, easing: 'cubic-bezier(.65,0,.25,1)' });
+  };
+  switches.forEach((b) => b.addEventListener('click', () => choose(b.dataset.sistema)));
+  switches.forEach((b) => b.addEventListener('keydown', (e) => {
+    if (!['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
+    e.preventDefault();
+    const next = b.dataset.sistema === 'law' ? 'lead' : 'law';
+    choose(next);
+    switches.find((x) => x.dataset.sistema === next)?.focus();
+  }));
+  paintSwitches();
   const choice = document.querySelector('#system-choice');
   const lastSystem = () => { try { return localStorage.getItem(LAST_SYSTEM_KEY); } catch { return null; } };
   const goTo = (system) => {
@@ -34,6 +63,8 @@
       : 'Sua conta ainda não tem acesso a nenhum sistema. Fale com o responsável pela sua unidade.';
     form.hidden = true;
     message.textContent = '';
+    const chosen = systems.find((system) => system.code === chosenSystem());
+    if (chosen) { slide('out').then(() => goTo(chosen)); return; }
     const last = lastSystem();
     const ordered = [...systems].sort((a, b) => (b.code === last) - (a.code === last));
     choice.replaceChildren(...ordered.map((system) => {
