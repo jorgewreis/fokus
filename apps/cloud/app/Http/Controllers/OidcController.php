@@ -29,6 +29,13 @@ class OidcController extends Controller
     /** Última unidade escolhida neste dispositivo; só marca a opção, nunca pula a escolha. */
     private const UNIT_COOKIE = 'fokus_law_unit';
 
+    /**
+     * Sistema em que a pessoa entrou por último (law ou lead). Define para que lado o cartão e a foto
+     * vão ao abrir o /entrar. Não é segredo nem credencial: o script da página lê o valor, por isso o
+     * cookie não é HttpOnly nem cifrado (ver bootstrap/app.php).
+     */
+    public const SYSTEM_COOKIE = 'fokus_sistema';
+
     private const ROLE_LABELS = ['unit_admin' => 'Administrador', 'chief_clerk' => 'Chefia', 'operator' => 'Servidor'];
 
     private function issuer(): string
@@ -421,7 +428,13 @@ class OidcController extends Controller
             'expires_at' => now()->addMinute(), 'created_at' => now(), 'updated_at' => now(),
         ]);
 
-        return redirect()->away($data['redirect_uri'].'?'.http_build_query(['code' => $code, 'state' => $data['state']]));
+        $response = redirect()->away($data['redirect_uri'].'?'.http_build_query(['code' => $code, 'state' => $data['state']]));
+        // O cliente OIDC principal é o Fokus Law: entrar por ele faz o /entrar abrir no lado do Law da próxima vez.
+        if ($data['client_id'] === config('services.fokus_oidc.client_id')) {
+            $response->withCookie(cookie(self::SYSTEM_COOKIE, 'law', 60 * 24 * 365, '/', null, request()->isSecure(), false, false, 'lax'));
+        }
+
+        return $response;
     }
 
     private function privateKey()

@@ -16,7 +16,15 @@
     void card.offsetWidth;
     card.classList.add(state === 'out' ? 'is-leaving' : 'is-returning');
   });
-  const LAST_SYSTEM_KEY = 'fokus_last_system';
+  // Cookie com o sistema em que a pessoa entrou por último (law ou lead). É gravado só quando o login
+  // termina num sistema (aqui ou pelo OIDC do Law), nunca por um clique na alternância, e define o lado
+  // em que a página abre na próxima visita.
+  const SYSTEM_COOKIE = 'fokus_sistema';
+  const readSystemCookie = () => (document.cookie.match(/(?:^|;\s*)fokus_sistema=(law|lead)(?:;|$)/) || [])[1] || null;
+  const saveSystemCookie = (code) => {
+    if (code !== 'law' && code !== 'lead') return;
+    document.cookie = `${SYSTEM_COOKIE}=${code}; Path=/; Max-Age=31536000; SameSite=Lax${location.protocol === 'https:' ? '; Secure' : ''}`;
+  };
   // Alternância Fokus Law / Fokus Lead no topo do cartão (10/12/2026). O Law usa o lado esquerdo da foto
   // com o cartão à direita; o Lead usa o lado direito da foto com o cartão à esquerda. A escolha vale
   // para depois do login: se a conta tiver o sistema escolhido, vai direto para ele.
@@ -30,7 +38,6 @@
     card?.classList.add('is-trocando');
     root.classList.toggle('sistema-lead', code === 'lead');
     paintSwitches();
-    try { localStorage.setItem(LAST_SYSTEM_KEY, code); } catch { /* armazenamento indisponível */ }
     if (!card || !before || reducedMotion.matches) return;
     // O cartão desliza da posição antiga até a nova, junto com o fundo.
     const after = card.getBoundingClientRect();
@@ -47,9 +54,9 @@
   }));
   paintSwitches();
   const choice = document.querySelector('#system-choice');
-  const lastSystem = () => { try { return localStorage.getItem(LAST_SYSTEM_KEY); } catch { return null; } };
+  const lastSystem = readSystemCookie;
   const goTo = (system) => {
-    try { localStorage.setItem(LAST_SYSTEM_KEY, system.code); } catch { /* armazenamento indisponível */ }
+    saveSystemCookie(system.code);
     location.assign(system.url);
   };
   const hints = { law: 'Varas, processos, pessoas e expedições', lead: 'Relacionamento e oportunidades' };
