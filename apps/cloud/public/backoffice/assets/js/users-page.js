@@ -189,13 +189,16 @@ export async function mount(root, context = {}) {
             }
             host.innerHTML = `${alert}${card("Suporte ao Fokus Law", body)}`;
         };
+        let searchVersion = 0;
         const loadCandidates = async (term = "") => {
+            const version = ++searchVersion;
             try {
                 const response = await api.request(`${base}/candidates?${new URLSearchParams({ q: term })}`, { signal: context.signal });
+                if (version !== searchVersion) return;
                 candidates = response.data || [];
                 if (!candidates.some((user) => user.id === chosen)) chosen = "";
             } catch (error) {
-                if (error?.name === "AbortError") return;
+                if (error?.name === "AbortError" || version !== searchVersion) return;
                 candidates = []; chosen = ""; feedback = `!${error.message || "Não foi possível buscar as contas."}`;
             }
             const keep = host.querySelector("#support-search")?.value ?? term;
