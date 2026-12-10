@@ -79,3 +79,18 @@ html:has(.law-login-page){background:#1b1028}
 .law-login-glass .law-recovery-codes li{padding:.55rem .75rem;border-radius:12px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14)}
 .law-login-glass .law-recovery-codes code{color:#fff;font-size:.82rem;letter-spacing:.06em}
 @media(max-width:620px){.law-login-glass .totp-panel{grid-template-columns:1fr;justify-items:center;text-align:center}}
+/* Escolha do sistema após o login direto (sem autorização OIDC pendente). */
+.law-login-glass .law-system-choice{display:grid;gap:.6rem;margin-top:.4rem}
+.law-login-glass .law-system-choice[hidden]{display:none}
+.law-login-glass #system-choice .law-system-option{
+  display:flex;align-items:center;gap:.85rem;width:100%;max-width:none;margin:0;font:inherit;min-height:0;box-shadow:none;padding:.85rem 1rem;border-radius:16px;text-align:left;text-decoration:none;
+  color:#fff;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);transition:border-color .15s,background .15s
+}
+.law-login-glass #system-choice .law-system-option:hover{background:rgba(183,190,126,.12);border-color:rgba(183,190,126,.55)}
+.law-login-glass .law-system-option:focus-visible{outline:2px solid var(--login-olive-soft);outline-offset:3px}
+.law-login-glass .law-system-badge{display:grid;place-items:center;flex:none;width:38px;height:38px;border-radius:50%;font-weight:800;color:#2b1544;background:var(--login-olive)}
+.law-login-glass .law-system-text{display:grid;gap:.1rem;flex:1;min-width:0}
+.law-login-glass .law-system-name{font-weight:700}
+.law-login-glass .law-system-hint{font-size:.78rem;color:rgba(255,255,255,.6)}
+.law-login-glass .law-system-last{justify-self:start;margin-top:.15rem;padding:.08rem .5rem;border-radius:999px;font-size:.68rem;font-weight:700;color:#2b1544;background:var(--login-olive-soft)}
+.law-login-glass .law-system-option img{flex:none;filter:invert(1);opacity:.8}

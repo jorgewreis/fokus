@@ -5,10 +5,10 @@ namespace Tests\Feature;
 use App\Models\User;
 use App\Services\PrefixedUlid;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
-use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class AuthenticationAndIsolationTest extends TestCase
@@ -105,7 +105,8 @@ class AuthenticationAndIsolationTest extends TestCase
         $this->postJson('/api/auth/login', [
             'document' => '11.222.333/0001-81',
             'password' => 'SenhaSegura!2026',
-        ])->assertOk()->assertJsonPath('user.id', $user->id)->assertJsonPath('active_company_id', DB::table('companies')->value('id'));
+        ])->assertOk()->assertJsonPath('user.id', $user->id)->assertJsonPath('active_company_id', DB::table('companies')->value('id'))
+            ->assertJsonPath('oidc_pending', false)->assertJsonStructure(['systems']);
     }
 
     public function test_law_context_returns_company_and_profile_for_user_email(): void

@@ -16,6 +16,62 @@
     void card.offsetWidth;
     card.classList.add(state === 'out' ? 'is-leaving' : 'is-returning');
   });
+  const LAST_SYSTEM_KEY = 'fokus_last_system';
+  const choice = document.querySelector('#system-choice');
+  const lastSystem = () => { try { return localStorage.getItem(LAST_SYSTEM_KEY); } catch { return null; } };
+  const goTo = (system) => {
+    try { localStorage.setItem(LAST_SYSTEM_KEY, system.code); } catch { /* armazenamento indisponível */ }
+    location.assign(system.url);
+  };
+  const hints = { law: 'Varas, processos, pessoas e expedições', lead: 'Relacionamento e oportunidades' };
+  // Sem autorização OIDC pendente, a pessoa escolhe o sistema entre os vínculos ativos da conta.
+  // A unidade é escolhida depois, dentro do sistema, que conhece os vínculos de cada unidade.
+  const showSystems = (systems) => {
+    document.querySelector('#login-kicker').textContent = 'ACESSO CONFIRMADO';
+    document.querySelector('#login-title').textContent = 'ESCOLHA O SISTEMA.';
+    document.querySelector('#login-description').textContent = systems.length
+      ? 'Sua conta tem acesso aos sistemas abaixo. O segundo fator e a unidade são pedidos em seguida.'
+      : 'Sua conta ainda não tem acesso a nenhum sistema. Fale com o responsável pela sua unidade.';
+    form.hidden = true;
+    message.textContent = '';
+    const last = lastSystem();
+    const ordered = [...systems].sort((a, b) => (b.code === last) - (a.code === last));
+    choice.replaceChildren(...ordered.map((system) => {
+      const option = document.createElement('button');
+      option.type = 'button';
+      option.className = 'law-system-option';
+      const badge = document.createElement('span');
+      badge.className = 'law-system-badge';
+      badge.setAttribute('aria-hidden', 'true');
+      badge.textContent = { law: 'LW', lead: 'LD' }[system.code] || system.name.slice(0, 1).toUpperCase();
+      const text = document.createElement('span');
+      text.className = 'law-system-text';
+      const name = document.createElement('span');
+      name.className = 'law-system-name';
+      name.textContent = system.name;
+      text.append(name);
+      if (hints[system.code]) {
+        const hint = document.createElement('span');
+        hint.className = 'law-system-hint';
+        hint.textContent = hints[system.code];
+        text.append(hint);
+      }
+      if (system.code === last) {
+        const tag = document.createElement('span');
+        tag.className = 'law-system-last';
+        tag.textContent = 'Último acesso';
+        text.append(tag);
+      }
+      const arrow = document.createElement('img');
+      arrow.src = '/assets/icons/Keyboard-Arrow-Right--Streamline-Ultimate.png';
+      arrow.alt = ''; arrow.width = 18; arrow.height = 18;
+      arrow.setAttribute('aria-hidden', 'true');
+      option.append(badge, text, arrow);
+      option.addEventListener('click', async () => { await slide('out'); goTo(system); });
+      return option;
+    }));
+    choice.hidden = false;
+  };
   window.FokusDocuments.bind(cpfInput, 'cpf');
   cpfInput.addEventListener('input', () => { cpfInput.removeAttribute('aria-invalid'); message.textContent = ''; });
 
@@ -39,7 +95,11 @@
       await leaving;
       if (!result.user.email_verified) return location.assign('/verificar-email');
       // A autorização OIDC pendente fica na sessão; o Cloud a retoma e pede o segundo fator.
-      location.assign('/oauth/authorize');
+      if (result.oidc_pending) return location.assign('/oauth/authorize');
+      const systems = Array.isArray(result.systems) ? result.systems : [];
+      if (systems.length === 1) return goTo(systems[0]);
+      showSystems(systems);
+      await slide('in');
     } catch (error) {
       await leaving;
       message.dataset.state = 'error';

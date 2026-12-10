@@ -272,9 +272,46 @@ class AuthController extends Controller
         ])->save();
         $companies = $this->companiesFor($user);
         $companyId ??= count($companies) === 1 ? $companies[0]->id : null;
+        // Login aberto por um sistema (OIDC) segue para o autenticador; aberto direto no /entrar, a pessoa escolhe o sistema.
+        $oidcPending = $request->hasSession() && is_array($request->session()->get('oidc_authorization_request'));
         $this->authenticateIntoSession($request, $user, $companyId);
 
-        return response()->json(['user' => $this->userPayload($user), 'companies' => $companies, 'active_company_id' => $companyId]);
+        return response()->json([
+            'user' => $this->userPayload($user), 'companies' => $companies, 'active_company_id' => $companyId,
+            'oidc_pending' => $oidcPending, 'systems' => $this->systemsFor($user),
+        ]);
+    }
+
+    /**
+     * Sistemas a que a pessoa tem acesso por vínculo ativo com empresa de assinatura utilizável.
+     * Só nomes e endereços de entrada: unidades e perfis são escolhidos dentro de cada sistema.
+     *
+     * @return list<array{code: string, name: string, url: string}>
+     */
+    private function systemsFor(User $user): array
+    {
+        $codes = DB::table('company_memberships as membership')
+            ->join('companies as company', 'company.id', '=', 'membership.company_id')
+            ->join('subscriptions as subscription', 'subscription.company_id', '=', 'company.id')
+            ->join('products as product', 'product.id', '=', 'subscription.product_id')
+            ->where('membership.user_id', $user->id)->where('membership.status', 'ativo')->whereNull('membership.deleted_at')
+            ->where('company.status', 'ativa')->whereNull('company.deleted_at')
+            ->where(fn ($query) => SubscriptionAccess::usable($query))
+            ->whereIn('product.code', ['law', 'fokus-law', 'lead', 'fokus-lead'])
+            ->distinct()->pluck('product.code')->all();
+
+        $systems = [];
+        $lawCallback = (string) config('services.fokus_oidc.redirect_uri');
+        $lawOrigin = $lawCallback !== '' ? parse_url($lawCallback, PHP_URL_SCHEME).'://'.parse_url($lawCallback, PHP_URL_HOST)
+            .(parse_url($lawCallback, PHP_URL_PORT) ? ':'.parse_url($lawCallback, PHP_URL_PORT) : '') : null;
+        if ($lawOrigin && array_intersect($codes, ['law', 'fokus-law'])) {
+            $systems[] = ['code' => 'law', 'name' => 'Fokus Law', 'url' => $lawOrigin.'/auth/login'];
+        }
+        if (array_intersect($codes, ['lead', 'fokus-lead'])) {
+            $systems[] = ['code' => 'lead', 'name' => 'Fokus Lead', 'url' => '/portal/fokus-lead'];
+        }
+
+        return $systems;
     }
 
     public function lawLogin(Request $request)
