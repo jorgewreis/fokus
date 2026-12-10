@@ -724,6 +724,10 @@
 .platform-access-description { margin: 0 0 24px; color: #67655f; font-size: 12px; line-height: 1.6; }
 .platform-access-card form { display: grid; gap: 8px; }
 .platform-access-card form[hidden] { display: none; }
+.platform-access-card .platform-access-link { justify-self: start; min-height: 0; padding: 0; border: 0; background: none; color: #242723; font: 500 13px "Google Sans", sans-serif; letter-spacing: 0; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.platform-access-card .platform-access-link[hidden] { display: none; }
+.platform-access-card .platform-access-link:disabled, .platform-access-card .platform-access-link:hover { background: none !important; color: #242723 !important; }
+.platform-access-card .platform-access-link:disabled { opacity: .5; cursor: default; }
 .platform-access-card label { color: #4f524e; font-size: 10px; font-weight: 700; letter-spacing: .08em; }
 .platform-access-card input { width: 100%; min-height: 44px; padding: 10px 11px; border: 1px solid rgb(36 39 35 / 22%); border-radius: 0; background: rgb(255 255 255 / 72%); color: #242723; font: 13px "Google Sans", sans-serif; }
 .platform-access-card input::placeholder { color: #8b8982; }

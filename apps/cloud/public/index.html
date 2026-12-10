@@ -35,7 +35,7 @@
         <!-- -- -- STYLE-MODULES -->
         <link
             rel="stylesheet"
-            href="assets/css/modules/showcase/showcase.css?v=20261210-showcase-totp2"
+            href="assets/css/modules/showcase/showcase.css?v=20261210-mfa-self-reset"
         />
         <link rel="stylesheet" href="/assets/css/modules/showcase/law-offer.css?v=20260929-law-offer-v1" />
         <link rel="stylesheet" href="/marketing/motion.css?v=20261125-motion-v1" />
@@ -136,6 +136,7 @@
                         <label for="platform-access-code">Código do aplicativo autenticador</label>
                         <input id="platform-access-code" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required />
                         <button type="submit">Validar acesso</button>
+                        <button class="platform-access-link" type="button" data-platform-access-lost hidden>Perdi meu autenticador</button>
                     </form>
                     <p class="platform-access-message" data-platform-access-message role="status" aria-live="polite"></p>
                 </aside>
@@ -224,7 +225,7 @@
         <script src="/assets/js/law-public-summary.js?v=20261123-marketing-copy-v1" defer></script>
         <script src="assets/js/libs/qrcode-generator.js?v=1.4.4"></script>
         <script src="assets/js/platform-totp-enroll.js?v=20261210-totp-enroll1"></script>
-        <script src="assets/js/platform-access.js?v=20261210-platform-access2"></script>
+        <script src="assets/js/platform-access.js?v=20261210-mfa-self-reset"></script>
         <script src="/marketing/motion.js?v=20261125-motion-v1" defer></script>
     </body>
 </html>
