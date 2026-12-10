@@ -132,7 +132,7 @@ if ($mode === 'verify-up') {
     if (getenv('UPGRADE_INJECT_ASSERTION_FAILURE') === '1') {
         throw new RuntimeException('controlled fixture failure');
     }
-    check(DB::table('migrations')->count() === $f['migration_count'] + 9, 'exactly nine candidate migrations applied');
+    check(DB::table('migrations')->count() === $f['migration_count'] + 11, 'exactly eleven candidate migrations applied');
     foreach (['2026_11_06_000200_separate_law_case_confidentiality', '2026_11_06_140000_create_law_case_publication_reviews',
         '2026_11_06_160000_create_law_contact_import_batches_table', '2026_11_06_170000_create_law_tasks',
         '2026_11_07_000100_repair_payments_provider_checkout_url', '2026_11_14_000001_create_company_idempotency_requests',

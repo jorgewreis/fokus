@@ -219,11 +219,13 @@ if ($mode === 'fresh-noop') {
         '2026_11_14_000002_create_platform_session_authorities',
         '2026_11_14_000100_create_interest_product_index',
         '2026_11_15_120000_create_law_beta_applications_table',
+        '2026_12_03_000001_add_customer_totp_and_oidc_codes',
+        '2026_12_05_000001_create_oidc_mfa_recovery_requests',
     ];
     $expectedLedgerNames = array_merge(array_column($oldLedger, 'migration'), $expectedNewMigrations);
     sort($expectedLedgerNames, SORT_STRING);
     $actualLedgerNames = DB::table('migrations')->orderBy('migration')->pluck('migration')->all();
-    originRequire(count($oldLedger) === 79 && count($expectedLedgerNames) === 88 && $actualLedgerNames === $expectedLedgerNames, 'exact 79 original plus nine named candidate migrations');
+    originRequire(count($oldLedger) === 79 && count($expectedLedgerNames) === 90 && $actualLedgerNames === $expectedLedgerNames, 'exact 79 original plus eleven named candidate migrations');
     $snapshot = ['metadata' => originMetadata(), 'ledger' => DB::table('migrations')->orderBy('id')->get()->toJson(), 'payments' => DB::table('payments')->orderBy('id')->get()->toJson(), 'changes' => DB::table('subscription_changes')->orderBy('id')->get()->toJson()];
     if ($mode === 'verify-up') {
         $save('origin-upgraded', $snapshot);
