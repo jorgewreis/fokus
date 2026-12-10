@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createLawDatabase } from '../src/database.js';
 import { ExpeditionService } from '../src/expeditions.js';
 import { NotificationService } from '../src/notifications.js';
-import { PeopleService, PersonCpfTakenError } from '../src/people.js';
+import { PeopleService, PersonCompanyInvalidError, PersonTaxIdTakenError } from '../src/people.js';
 import { ProcessService } from '../src/processes.js';
 import { SectorInUseError, SectorInvalidError, SectorNameTakenError, SectorNotFoundError, SectorPersonNotFoundError, SectorService } from '../src/sectors.js';
 
@@ -77,23 +77,37 @@ integration('sectors in isolated MySQL', { timeout: 30_000 }, () => {
     expect(ana).toMatchObject({ birthDate: '1990-05-17', birthplace: 'Salvador/BA', phones: [{ number: '73999990000', label: 'Celular' }] });
     expect(ana.documents.map((document) => document.number)).toEqual(['52998224725', '1234567']);
     const [stored] = await pool.execute<RowDataPacket[]>(
-      `SELECT number_ciphertext AS sealed, cpf_hmac AS hmac FROM law_person_documents WHERE person_id = ? ORDER BY position`, [ana.id]);
+      `SELECT number_ciphertext AS sealed, tax_id_hmac AS hmac FROM law_person_documents WHERE person_id = ? ORDER BY position`, [ana.id]);
     expect(Buffer.from(stored[0]!.sealed as Buffer).toString('latin1')).not.toContain('52998224725');
     expect(stored[1]!.hmac).toBeNull();
     const [kinds] = await pool.execute<RowDataPacket[]>(`SELECT person_kind AS kind FROM law_people WHERE person_id = ?`, [ana.id]);
     expect(kinds[0]!.kind).toBeNull();
 
     await expect(people.create(lead, { fullName: 'Pessoa Rei701 Repetida', documents: [{ type: 'cpf', number: '52998224725' }] }))
-      .rejects.toBeInstanceOf(PersonCpfTakenError);
+      .rejects.toBeInstanceOf(PersonTaxIdTakenError);
     expect((await people.update(lead, ana.id, { documents: [{ type: 'cpf', number: '52998224725' }] })).documents).toHaveLength(1);
     await people.create(lead, { fullName: 'Pessoa Rei701 Bruno' });
     await people.create(lead, { fullName: 'Pessoa Rei701 100% Caio' });
     expect((await people.list(lead, { query: 'rei701' })).map((person) => person.fullName))
       .toEqual(['Pessoa Rei701 100% Caio', 'Pessoa Rei701 Ana', 'Pessoa Rei701 Bruno']);
     expect(await people.list(lead, { query: 'Rei701_' })).toEqual([]);
+    const company = await people.create(lead, {
+      nature: 'legal', fullName: 'Empresa Rei701 Ltda', tradeName: 'Rei701', birthDate: '2001-03-01',
+      documents: [{ type: 'cnpj', number: '11222333000181' }],
+    });
+    await expect(people.create(lead, { nature: 'legal', fullName: 'Empresa Rei701 Repetida', documents: [{ type: 'cnpj', number: '11222333000181' }] }))
+      .rejects.toBeInstanceOf(PersonTaxIdTakenError);
+    const linked = await people.update(lead, ana.id, { companies: [{ companyId: company.id, role: 'Sócia' }] });
+    expect(Date.parse(linked.updatedAt)).toBeGreaterThan(Date.parse(ana.updatedAt));
+    expect(linked.companies).toEqual([{ companyId: company.id, companyName: 'Empresa Rei701 Ltda', role: 'Sócia' }]);
+    expect((await people.detail(lead, company.id)).members).toEqual([{ personId: ana.id, fullName: 'Pessoa Rei701 Ana', role: 'Sócia' }]);
+    await expect(people.update(lead, ana.id, { companies: [{ companyId: ana.id }] })).rejects.toBeInstanceOf(PersonCompanyInvalidError);
+    expect((await people.list(lead, { query: 'rei701', nature: 'legal' })).map((person) => person.fullName)).toEqual(['Empresa Rei701 Ltda']);
     const after = await people.summary(lead);
-    expect(after.total - before.total).toBe(3);
-    expect(after.recent - before.recent).toBe(3);
+    expect(after.total - before.total).toBe(4);
+    expect(after.natural - before.natural).toBe(3);
+    expect(after.legal - before.legal).toBe(1);
+    expect(after.recent - before.recent).toBe(4);
   });
 
   it('refuses invalid people, repeated names and the same person twice', async () => {

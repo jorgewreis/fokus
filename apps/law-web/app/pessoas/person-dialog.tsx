@@ -2,20 +2,26 @@
 
 import {
   LAW_BRAZIL_STATES,
-  LAW_PERSON_DOCUMENT_TYPES,
+  LAW_PERSON_DOCUMENT_TYPES_BY_NATURE,
   LAW_PERSON_LIST_MAX,
+  LAW_PERSON_NATURES,
+  type LawPerson,
   type LawPersonDetail,
   type LawPersonDocumentType,
 } from '@fokus/contracts';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
 import Button from '../action-button';
-import { documentLabels, formatCpf, formatPhone, formatPostalCode } from './person-format';
-import { draftOf, emptyAddress, emptyDocument, emptyEmail, emptyPhone, toRegistration, type Draft } from './person-form-model';
+import { documentLabels, formatDocumentNumber, formatPhone, formatPostalCode } from './person-format';
+import {
+  draftOf, emptyAddress, emptyCompany, emptyDocument, emptyEmail, emptyPhone, natureText, toRegistration, withNature,
+  type Draft, type DraftList,
+} from './person-form-model';
 
 const failures: Record<string, string> = {
   invalid_person: 'Confira os dados informados.',
-  person_cpf_taken: 'Este CPF já pertence a outra pessoa cadastrada na unidade. Busque por ela na lista.',
+  invalid_company: 'Uma das pessoas jurídicas escolhidas não está mais no cadastro da unidade. Atualize a ficha.',
+  person_tax_id_taken: 'Este CPF ou CNPJ já pertence a outra pessoa cadastrada na unidade. Busque por ela na lista.',
   person_not_found: 'Esta pessoa não está mais no cadastro da unidade. Atualize a lista.',
   permission_denied: 'Seu perfil não permite alterar o cadastro de pessoas.',
 };
@@ -23,8 +29,10 @@ const failures: Record<string, string> = {
 export type PersonDialogTarget = { mode: 'create' } | { mode: 'open'; personId: string };
 
 /**
- * Ficha da pessoa (REI-701): dados pessoais, documentos, endereços, telefones e e-mails. Quem só lê vê a ficha sem
- * edição. O papel da pessoa (réu, vítima…) não fica aqui: é definido no vínculo com cada processo.
+ * Ficha da pessoa física ou jurídica (REI-701): dados, documentos, endereços, telefones, e-mails e, na física, os
+ * vínculos com pessoas jurídicas. Quem só lê vê a ficha sem edição. O papel da pessoa (réu, vítima…) não fica aqui: é
+ * definido no vínculo com cada processo. Enquanto salva, a ficha não fecha (nem pelo Esc), para que a resposta não
+ * caia numa ficha aberta depois.
  */
 export function PersonDialog({ target, canManage, onCancel, onSaved }: {
   target: PersonDialogTarget;
@@ -33,6 +41,7 @@ export function PersonDialog({ target, canManage, onCancel, onSaved }: {
   onSaved: (person: LawPersonDetail, created: boolean) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const busy = useRef(false);
   const [loaded, setLoaded] = useState<{ status: 'loading' } | { status: 'failed' } | { status: 'ready'; person: LawPersonDetail | null }>(
     target.mode === 'create' ? { status: 'ready', person: null } : { status: 'loading' },
   );
@@ -48,7 +57,7 @@ export function PersonDialog({ target, canManage, onCancel, onSaved }: {
 
   const title = target.mode === 'create' ? 'Cadastrar pessoa' : canManage ? 'Editar pessoa' : 'Ficha da pessoa';
   return (
-    <dialog ref={dialog} className="task-panel people-dialog" aria-label={title} onCancel={(event) => { event.preventDefault(); onCancel(); }}>
+    <dialog ref={dialog} className="task-panel people-dialog" aria-label={title} onCancel={(event) => { event.preventDefault(); if (!busy.current) onCancel(); }}>
       {loaded.status === 'loading' && <div className="people-dialog__state"><h2>{title}</h2><p className="panel-note" role="status">Carregando a ficha…</p></div>}
       {loaded.status === 'failed' && (
         <div className="people-dialog__state">
@@ -58,50 +67,60 @@ export function PersonDialog({ target, canManage, onCancel, onSaved }: {
         </div>
       )}
       {loaded.status === 'ready' && (
-        <PersonForm title={title} person={loaded.person} editable={canManage} onCancel={onCancel} onSaved={onSaved} />
+        <PersonForm title={title} person={loaded.person} editable={canManage} onCancel={onCancel} onSaved={onSaved}
+          onBusy={(value) => { busy.current = value; }} />
       )}
     </dialog>
   );
 }
 
-function PersonForm({ title, person, editable, onCancel, onSaved }: {
+function PersonForm({ title, person, editable, onCancel, onSaved, onBusy }: {
   title: string;
   person: LawPersonDetail | null;
   editable: boolean;
   onCancel: () => void;
   onSaved: (person: LawPersonDetail, created: boolean) => void;
+  onBusy: (busy: boolean) => void;
 }) {
   const [draft, setDraft] = useState<Draft>(() => draftOf(person));
   const [tried, setTried] = useState(false);
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const today = new Date().toISOString().slice(0, 10);
-  const { body, problems } = toRegistration(draft, today);
+  const { body, problems } = toRegistration(draft, today, !person);
   const shown = tried ? problems : {};
+  const legal = draft.nature === 'legal';
+  const text = natureText[draft.nature];
+  const [companyQuery, setCompanyQuery] = useState('');
+  const companies = useCompanies(editable && !legal, companyQuery, person);
+  const companyOptions = companyChoices(companies, draft.companies.map((company) => company.companyId));
 
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft((current) => ({ ...current, [key]: value }));
-  const setRow = <K extends 'documents' | 'addresses' | 'phones' | 'emails'>(key: K, index: number, patch: Partial<Draft[K][number]>) =>
+  const setRow = <K extends DraftList>(key: K, index: number, patch: Partial<Draft[K][number]>) =>
     setDraft((current) => ({ ...current, [key]: current[key].map((row, at) => (at === index ? { ...row, ...patch } : row)) }));
-  const addRow = <K extends 'documents' | 'addresses' | 'phones' | 'emails'>(key: K, row: Draft[K][number]) =>
+  const addRow = <K extends DraftList>(key: K, row: Draft[K][number]) =>
     setDraft((current) => ({ ...current, [key]: [...current[key], row] }));
-  const removeRow = (key: 'documents' | 'addresses' | 'phones' | 'emails', index: number) =>
+  const removeRow = (key: DraftList, index: number) =>
     setDraft((current) => ({ ...current, [key]: current[key].filter((_, at) => at !== index) }));
+  const busy = (value: boolean) => { setSaving(value); onBusy(value); };
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (!editable) return;
+    if (!editable || saving) return;
     setTried(true);
     if (Object.keys(problems).length > 0) return;
-    setSaving(true);
+    busy(true);
     setProblem(null);
     try {
       const response = person
         ? await lawSend('PATCH', `/people/${encodeURIComponent(person.id)}`, body)
         : await lawSend('POST', '/people', body);
-      onSaved(((await response.json()) as { person: LawPersonDetail }).person, !person);
+      const saved = ((await response.json()) as { person: LawPersonDetail }).person;
+      onBusy(false);
+      onSaved(saved, !person);
     } catch (failure) {
       setProblem(failure instanceof LawApiError ? failures[failure.code] ?? 'Não foi possível salvar. Tente de novo.' : 'Não foi possível salvar. Tente de novo.');
-      setSaving(false);
+      busy(false);
     }
   }
 
@@ -113,40 +132,61 @@ function PersonForm({ title, person, editable, onCancel, onSaved }: {
       <h2>{title}</h2>
       <p className="panel-note">Dados da própria pessoa. O papel em cada processo (réu, vítima, testemunha…) é definido no vínculo com o processo.</p>
       <fieldset className="people-form" disabled={!editable || saving}>
-        <Section title="Dados pessoais">
-          <label>Nome completo
+        {person ? (
+          <p className="people-form__nature">{text.label}</p>
+        ) : (
+          <div className="people-form__natures" role="radiogroup" aria-label="Natureza">
+            {LAW_PERSON_NATURES.map((nature) => (
+              <label key={nature} className="people-form__nature-option">
+                <input type="radio" name="person-nature" value={nature} checked={draft.nature === nature}
+                  onChange={() => setDraft((current) => withNature(current, nature))} />
+                {natureText[nature].label}
+              </label>
+            ))}
+          </div>
+        )}
+        <Section title={text.section}>
+          <label>{text.name}
             <input type="text" value={draft.fullName} maxLength={255} autoFocus={editable} {...invalid('fullName')}
               onChange={(event) => set('fullName', event.target.value)} />
           </label>
           {error('fullName')}
           <div className="people-form__row">
-            <label>Data de nascimento
+            {legal && (
+              <label>Nome fantasia
+                <input type="text" value={draft.tradeName} maxLength={255} onChange={(event) => set('tradeName', event.target.value)} />
+              </label>
+            )}
+            <label>{text.date}
               <input type="date" value={draft.birthDate} max={today} {...invalid('birthDate')} onChange={(event) => set('birthDate', event.target.value)} />
             </label>
-            <label>Naturalidade
-              <input type="text" value={draft.birthplace} maxLength={120} placeholder="Cidade/UF" onChange={(event) => set('birthplace', event.target.value)} />
-            </label>
+            {!legal && (
+              <label>Naturalidade
+                <input type="text" value={draft.birthplace} maxLength={120} placeholder="Cidade/UF" onChange={(event) => set('birthplace', event.target.value)} />
+              </label>
+            )}
           </div>
           {error('birthDate')}
         </Section>
 
         <Section title="Documentos" empty="Nenhum documento informado." count={draft.documents.length}
-          add={editable && draft.documents.length < LAW_PERSON_LIST_MAX ? () => addRow('documents', emptyDocument()) : undefined} addLabel="Adicionar documento">
+          add={editable && draft.documents.length < LAW_PERSON_LIST_MAX ? () => addRow('documents', emptyDocument(draft.nature)) : undefined} addLabel="Adicionar documento">
           {draft.documents.map((document, index) => (
             <div key={index} className="people-form__item" role="group" aria-label={`Documento ${index + 1}`}>
               <div className="people-form__row people-form__row--document">
                 <label>Tipo
                   <select value={document.type} onChange={(event) => {
                     const type = event.target.value as LawPersonDocumentType;
-                    setRow('documents', index, { type, number: type === 'cpf' ? formatCpf(document.number) : document.number });
+                    setRow('documents', index, { type, number: formatDocumentNumber(type, document.number) });
                   }}>
-                    {LAW_PERSON_DOCUMENT_TYPES.map((type) => <option key={type} value={type}>{documentLabels[type]}</option>)}
+                    {LAW_PERSON_DOCUMENT_TYPES_BY_NATURE[draft.nature].map((type) => <option key={type} value={type}>{documentLabels[type]}</option>)}
                   </select>
                 </label>
                 <label>Número
-                  <input type="text" value={document.number} maxLength={40} inputMode={document.type === 'cpf' ? 'numeric' : undefined}
-                    placeholder={document.type === 'cpf' ? '000.000.000-00' : undefined} {...invalid(`documents.${index}`)}
-                    onChange={(event) => setRow('documents', index, { number: document.type === 'cpf' ? formatCpf(event.target.value) : event.target.value })} />
+                  <input type="text" value={document.number} maxLength={40}
+                    inputMode={document.type === 'cpf' || document.type === 'cnpj' ? 'numeric' : undefined}
+                    placeholder={placeholders[document.type]} {...invalid(`documents.${index}`)}
+                    onChange={(event) => setRow('documents', index, { number: formatDocumentNumber(document.type, event.target.value) })} />
                 </label>
                 <label>Órgão emissor
                   <input type="text" value={document.issuer} maxLength={60} placeholder="SSP/BA" onChange={(event) => setRow('documents', index, { issuer: event.target.value })} />
@@ -214,6 +254,60 @@ function PersonForm({ title, person, editable, onCancel, onSaved }: {
             </div>
           ))}
         </Section>
+
+        {!legal && (
+          <Section title="Pessoas jurídicas vinculadas" empty="Nenhuma pessoa jurídica vinculada." count={draft.companies.length}
+            add={editable && draft.companies.length < LAW_PERSON_LIST_MAX && (companyOptions.length > 0 || companyQuery) ? () => addRow('companies', emptyCompany()) : undefined}
+            addLabel="Vincular pessoa jurídica">
+            {editable && (companies.list.length > 0 || companyQuery) && (
+              <label>Buscar pessoa jurídica
+                <input type="search" value={companyQuery} maxLength={255} placeholder="Razão social ou nome fantasia"
+                  onChange={(event) => setCompanyQuery(event.target.value)} />
+              </label>
+            )}
+            {editable && companies.status === 'failed' && <p className="panel-error">Não foi possível carregar as pessoas jurídicas da unidade.</p>}
+            {editable && companies.status === 'ready' && companies.list.length === 0 && (
+              <p className="panel-note">{companyQuery.trim()
+                ? 'Nenhuma pessoa jurídica encontrada com essa busca.'
+                : 'Cadastre primeiro a pessoa jurídica para vinculá-la aqui.'}</p>
+            )}
+            {editable && companies.list.length >= COMPANY_LIMIT && (
+              <p className="panel-note">Mostrando as primeiras {COMPANY_LIMIT} pessoas jurídicas. Busque pelo nome para encontrar as demais.</p>
+            )}
+            {draft.companies.map((company, index) => (
+              <div key={index} className="people-form__item" role="group" aria-label={`Vínculo ${index + 1}`}>
+                <div className="people-form__row">
+                  <label>Pessoa jurídica
+                    <select value={company.companyId} {...invalid(`companies.${index}`)}
+                      onChange={(event) => setRow('companies', index, { companyId: event.target.value })}>
+                      <option value="">Escolha…</option>
+                      {companyOptions.map((option) => <option key={option.id} value={option.id}>{option.name}</option>)}
+                    </select>
+                  </label>
+                  <label>Função
+                    <input type="text" value={company.role} maxLength={80} placeholder="Sócio, representante legal, empregado…"
+                      onChange={(event) => setRow('companies', index, { role: event.target.value })} />
+                  </label>
+                </div>
+                {error(`companies.${index}`)}
+                {editable && <RemoveButton label={`Remover vínculo ${index + 1}`} onClick={() => removeRow('companies', index)} />}
+              </div>
+            ))}
+          </Section>
+        )}
+
+        {legal && person && (
+          <Section title="Pessoas físicas vinculadas" empty="Nenhuma pessoa física vinculada." count={person.members.length}>
+            {person.members.length > 0 && (
+              <ul className="people-form__members">
+                {person.members.map((member) => (
+                  <li key={member.personId}>{member.fullName}{member.role ? <span> · {member.role}</span> : null}</li>
+                ))}
+              </ul>
+            )}
+            <p className="panel-note">O vínculo é feito na ficha da pessoa física.</p>
+          </Section>
+        )}
       </fieldset>
       {tried && Object.keys(problems).length > 0 && <p className="panel-error" role="alert">Corrija os campos destacados antes de salvar.</p>}
       {problem && <p className="panel-error" role="alert">{problem}</p>}
@@ -223,6 +317,50 @@ function PersonForm({ title, person, editable, onCancel, onSaved }: {
       </div>
     </form>
   );
+}
+
+const placeholders: Partial<Record<LawPersonDocumentType, string>> = { cpf: '000.000.000-00', cnpj: '00.000.000/0000-00' };
+
+/** Mesmo teto da lista da API (LAW_PEOPLE_LIST_LIMIT): acima dele, o vínculo pede uma busca. */
+const COMPANY_LIMIT = 200;
+const companyName = (company: LawPerson) => (company.tradeName ? `${company.fullName} (${company.tradeName})` : company.fullName);
+
+type Companies = { status: 'idle' | 'loading' | 'ready' | 'failed'; list: LawPerson[]; names: ReadonlyMap<string, string> };
+
+/**
+ * Pessoas jurídicas da unidade para o vínculo, buscadas no servidor pela razão social ou pelo nome fantasia. Os nomes
+ * já vistos (e os das jurídicas já vinculadas) ficam guardados, para que a escolha feita continue legível depois de
+ * uma nova busca.
+ */
+function useCompanies(enabled: boolean, query: string, person: LawPersonDetail | null): Companies {
+  const [state, setState] = useState<{ status: Companies['status']; list: LawPerson[] }>({ status: 'idle', list: [] });
+  const [names, setNames] = useState<ReadonlyMap<string, string>>(
+    () => new Map((person?.companies ?? []).map((company) => [company.companyId, company.companyName])),
+  );
+  useEffect(() => {
+    if (!enabled) return;
+    let live = true;
+    const search = new URLSearchParams({ nature: 'legal' });
+    if (query.trim()) search.set('q', query.trim());
+    const timer = window.setTimeout(() => {
+      lawGet<{ people: LawPerson[] }>(`/people?${search.toString()}`)
+        .then((result) => {
+          if (!live) return;
+          setState({ status: 'ready', list: result.people });
+          setNames((current) => new Map([...current, ...result.people.map((company) => [company.id, companyName(company)] as const)]));
+        })
+        .catch(() => { if (live) setState({ status: 'failed', list: [] }); });
+    }, query ? 250 : 0);
+    return () => { live = false; window.clearTimeout(timer); };
+  }, [enabled, query]);
+  return { ...state, names };
+}
+
+/** Opções do vínculo: o resultado da busca e as jurídicas já escolhidas no rascunho, mesmo fora do resultado. */
+function companyChoices(companies: Companies, selected: readonly string[]): Array<{ id: string; name: string }> {
+  const options = new Map(companies.list.map((company) => [company.id, companyName(company)]));
+  for (const id of selected) if (id && !options.has(id)) options.set(id, companies.names.get(id) ?? id);
+  return [...options].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
 }
 
 function Section({ title, children, empty, count, add, addLabel }: {

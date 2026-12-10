@@ -2,23 +2,33 @@ import { expect, test } from '@playwright/test';
 import { authorization, mockApi, signedIn, type Replies } from './support';
 
 const CPF = '52998224725';
+const CNPJ = '11222333000181';
 const person = (id: string, fullName: string, extra: Record<string, unknown> = {}) => ({
-  organizationId: 'org', unitId: 'unit', id, fullName, birthDate: null, birthplace: null,
+  organizationId: 'org', unitId: 'unit', id, nature: 'natural', fullName, tradeName: null, birthDate: null, birthplace: null,
   createdAt: '2026-12-01T12:00:00.000Z', updatedAt: '2026-12-01T12:00:00.000Z', ...extra,
 });
 const people = [
   person('p1', 'Ana Sintética', { birthDate: '1990-05-17', birthplace: 'Salvador/BA' }),
   person('p2', 'Bruno Sintético', { updatedAt: '2026-12-08T12:00:00.000Z' }),
   person('p3', 'Carla Sintética', { birthplace: 'Ilhéus/BA' }),
+  person('c1', 'Empresa Sintética Ltda', { nature: 'legal', tradeName: 'Sintética Comércio', birthDate: '2001-03-01' }),
 ];
+const companies = [people[3]];
 const anaDetail = {
   ...people[0],
   documents: [{ type: 'cpf', number: CPF, issuer: null }, { type: 'rg', number: '1234567', issuer: 'SSP/BA' }],
   addresses: [{ street: 'Rua Sintética', number: '10', complement: null, district: 'Centro', city: 'Ilhéus', state: 'BA', postalCode: '45650000' }],
   phones: [{ number: '73999990000', label: 'Celular' }],
   emails: [{ address: 'ana@exemplo.test' }],
+  companies: [{ companyId: 'c1', companyName: 'Empresa Sintética Ltda', role: 'Sócia' }],
+  members: [],
 };
-const summary = { total: 3, recent: 2, generatedAt: '2026-12-10T12:00:00.000Z' };
+const companyDetail = {
+  ...people[3],
+  documents: [{ type: 'cnpj', number: CNPJ, issuer: null }], addresses: [], phones: [], emails: [], companies: [],
+  members: [{ personId: 'p1', fullName: 'Ana Sintética', role: 'Sócia' }],
+};
+const summary = { total: 4, natural: 3, legal: 1, recent: 2, generatedAt: '2026-12-10T12:00:00.000Z' };
 const withAccess = (permissions: string[]): Replies => ({
   ...signedIn,
   'GET /auth/authorization': { status: 200, body: { ...authorization, permissions: [...authorization.permissions, ...permissions] } },
@@ -26,9 +36,14 @@ const withAccess = (permissions: string[]): Replies => ({
 const reader = withAccess(['person.read']);
 const manager = withAccess(['person.read', 'person.manage']);
 const reads: Replies = {
-  'GET /people': { status: 200, body: { people } },
+  'GET /people': (url) => {
+    if (url.searchParams.get('nature') !== 'legal') return { status: 200, body: { people } };
+    const query = (url.searchParams.get('q') ?? '').toLowerCase();
+    return { status: 200, body: { people: companies.filter((company) => company.fullName.toLowerCase().includes(query)) } };
+  },
   'GET /people/summary': { status: 200, body: summary },
   'GET /people/p1': { status: 200, body: { person: anaDetail } },
+  'GET /people/c1': { status: 200, body: { person: companyDetail } },
 };
 const capture = process.env.CAPTURE_DIR;
 const shot = async (page: import('@playwright/test').Page, name: string) => {
@@ -36,9 +51,11 @@ const shot = async (page: import('@playwright/test').Page, name: string) => {
 };
 
 test('shows the panel from the server summary, without person kinds (REI-701)', async ({ page }) => {
-  const calls = await mockApi(page, { ...manager, 'GET /people/summary': { status: 200, body: { ...summary, total: 640, recent: 12 } } });
+  const calls = await mockApi(page, { ...manager, 'GET /people/summary': { status: 200, body: { ...summary, total: 640, natural: 610, legal: 30, recent: 12 } } });
   await page.goto('/pessoas');
   await expect(page.locator('.processes-kpi').filter({ hasText: 'Pessoas cadastradas' })).toContainText('640');
+  await expect(page.locator('.processes-kpi').filter({ hasText: 'Pessoas físicas' })).toContainText('610');
+  await expect(page.locator('.processes-kpi').filter({ hasText: 'Pessoas jurídicas' })).toContainText('30');
   await expect(page.locator('.processes-kpi').filter({ hasText: 'Novas no mês' })).toContainText('12');
   await expect(page.getByRole('status').filter({ hasText: 'vínculo com o processo' })).toBeVisible();
   await expect(page.getByText('Réus', { exact: true })).toHaveCount(0);
@@ -54,14 +71,22 @@ test('lists the people, searches by name on the server and opens a read-only rec
   await expect(table).toContainText('17/05/1990');
   await expect(table).toContainText('Salvador/BA');
   await expect(table).toContainText('08/12/2026');
+  await expect(table.getByRole('row').filter({ hasText: 'Empresa Sintética Ltda' })).toContainText('Pessoa jurídica');
+  await expect(table.getByRole('row').filter({ hasText: 'Empresa Sintética Ltda' })).toContainText('Sintética Comércio');
+  await expect(table.getByRole('row').filter({ hasText: 'Empresa Sintética Ltda' })).not.toContainText('anos');
   await expect(table.getByRole('columnheader', { name: 'Tipo' })).toHaveCount(0);
-  await expect(page.getByText('3 pessoas na unidade')).toBeVisible();
+  await expect(page.getByText('4 pessoas na unidade')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Cadastrar pessoa' })).toHaveCount(0);
   await expect(page.getByRole('navigation', { name: 'Navegação principal' }).getByRole('link', { name: 'Contatos e partes' })).toHaveAttribute('aria-current', 'page');
   await shot(page, 'pessoas-lista');
 
   await page.getByLabel('Buscar por nome').fill('ana');
   await expect.poll(() => calls.some((call) => call.key === 'GET /people' && call.query === '?q=ana')).toBe(true);
+  await page.getByLabel('Natureza').selectOption('legal');
+  await expect.poll(() => calls.some((call) => call.key === 'GET /people' && call.query === '?q=ana&nature=legal')).toBe(true);
+  await page.getByLabel('Buscar por nome').fill('');
+  await expect(table.getByRole('button', { name: 'Ana Sintética' })).toHaveCount(0);
+  await page.getByLabel('Natureza').selectOption('');
 
   await table.getByRole('button', { name: 'Ana Sintética' }).click();
   const record = page.getByRole('dialog', { name: 'Ficha da pessoa' });
@@ -70,9 +95,23 @@ test('lists the people, searches by name on the server and opens a read-only rec
   await expect(record.getByRole('group', { name: 'Documento 1' }).getByLabel('Número')).toHaveValue('529.982.247-25');
   await expect(record.getByRole('group', { name: 'Endereço 1' }).getByLabel('CEP')).toHaveValue('45650-000');
   await expect(record.getByRole('group', { name: 'Telefone 1' }).getByLabel('Telefone', { exact: true })).toHaveValue('(73) 99999-0000');
-  await expect(record.getByRole('button', { name: /Salvar|Adicionar|Remover/ })).toHaveCount(0);
+  await expect(record.getByRole('group', { name: 'Vínculo 1' }).getByLabel('Pessoa jurídica')).toHaveValue('c1');
+  await expect(record.getByRole('group', { name: 'Vínculo 1' }).getByLabel('Função')).toHaveValue('Sócia');
+  await expect(record.getByRole('button', { name: /Salvar|Adicionar|Remover|Vincular/ })).toHaveCount(0);
   await record.getByRole('button', { name: 'Fechar' }).click();
   await expect(record).toHaveCount(0);
+
+  await table.getByRole('button', { name: 'Empresa Sintética Ltda' }).click();
+  const company = page.getByRole('dialog', { name: 'Ficha da pessoa' });
+  await expect(company.getByText('Pessoa jurídica', { exact: true })).toBeVisible();
+  await expect(company.getByLabel('Razão social')).toHaveValue('Empresa Sintética Ltda');
+  await expect(company.getByLabel('Nome fantasia')).toHaveValue('Sintética Comércio');
+  await expect(company.getByLabel('Data de constituição')).toHaveValue('2001-03-01');
+  await expect(company.getByLabel('Naturalidade')).toHaveCount(0);
+  await expect(company.getByRole('group', { name: 'Documento 1' }).getByLabel('Número')).toHaveValue('11.222.333/0001-81');
+  await expect(company.getByRole('region', { name: 'Pessoas físicas vinculadas' })).toContainText('Ana Sintética · Sócia');
+  await shot(page, 'pessoas-juridica-ficha');
+  await company.getByRole('button', { name: 'Fechar' }).click();
 });
 
 test('registers a full person from the menu action, sending clean values', async ({ page }) => {
@@ -85,6 +124,7 @@ test('registers a full person from the menu action, sending clean values', async
   const dialog = page.getByRole('dialog', { name: 'Cadastrar pessoa' });
   await expect(dialog).toBeVisible();
   await expect(dialog.getByLabel('Tipo')).toHaveCount(0);
+  await expect(dialog.getByRole('radio', { name: 'Pessoa física' })).toBeChecked();
 
   await dialog.getByRole('button', { name: 'Cadastrar' }).click();
   await expect(dialog).toContainText('Informe o nome completo.');
@@ -104,6 +144,14 @@ test('registers a full person from the menu action, sending clean values', async
   await address.getByLabel('CEP').fill('45600000');
   await dialog.getByRole('button', { name: '+ Adicionar e-mail' }).click();
   await dialog.getByRole('group', { name: 'E-mail 1' }).getByLabel('E-mail', { exact: true }).fill('davi@exemplo.test');
+  await dialog.getByRole('button', { name: '+ Vincular pessoa jurídica' }).click();
+  const link = dialog.getByRole('group', { name: 'Vínculo 1' });
+  await link.getByLabel('Pessoa jurídica').selectOption({ label: 'Empresa Sintética Ltda (Sintética Comércio)' });
+  // A busca vai ao servidor, e a escolha feita continua na lista mesmo fora do novo resultado.
+  await dialog.getByLabel('Buscar pessoa jurídica').fill('outra');
+  await expect.poll(() => calls.some((call) => call.key === 'GET /people' && call.query === '?nature=legal&q=outra')).toBe(true);
+  await expect(link.getByLabel('Pessoa jurídica')).toHaveValue('c1');
+  await link.getByLabel('Função').fill('Representante legal');
 
   await dialog.getByRole('button', { name: 'Cadastrar' }).click();
   await expect(document).toContainText('CPF inválido');
@@ -117,10 +165,11 @@ test('registers a full person from the menu action, sending clean values', async
 
   await dialog.getByRole('button', { name: 'Cadastrar' }).click();
   await expect(dialog).toHaveCount(0);
-  await expect(page.getByRole('status').filter({ hasText: 'cadastrada' })).toContainText('Davi Sintético cadastrada.');
+  await expect(page.getByRole('status').filter({ hasText: 'cadastro feito' })).toContainText('Davi Sintético: cadastro feito.');
   const created = calls.find((call) => call.key === 'POST /people');
   expect(created?.body).toEqual({
-    fullName: 'Davi Sintético', birthDate: '1985-03-02', birthplace: 'Itabuna/BA',
+    nature: 'natural', fullName: 'Davi Sintético', birthDate: '1985-03-02', birthplace: 'Itabuna/BA',
+    companies: [{ companyId: 'c1', role: 'Representante legal' }],
     documents: [{ type: 'cpf', number: CPF, issuer: null }],
     addresses: [{ street: 'Avenida Sintética', number: null, complement: null, district: null, city: 'Itabuna', state: 'BA', postalCode: '45600000' }],
     phones: [{ number: '73988887777', label: null }],
@@ -130,25 +179,78 @@ test('registers a full person from the menu action, sending clean values', async
   await expect(page).toHaveURL(/\/pessoas\/lista$/);
 });
 
+test('registers a legal person with CNPJ and trade name', async ({ page }) => {
+  const calls = await mockApi(page, {
+    ...manager, ...reads,
+    'POST /people': (_url, body) => ({ status: 201, body: { person: { ...companyDetail, id: 'c2', members: [], ...(body as object) } } }),
+  });
+  await page.goto('/pessoas/lista');
+  await page.getByRole('button', { name: 'Cadastrar pessoa' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Cadastrar pessoa' });
+  await dialog.getByLabel('Naturalidade').fill('Salvador/BA');
+  await dialog.getByRole('radio', { name: 'Pessoa jurídica' }).check();
+  await expect(dialog.getByLabel('Naturalidade')).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: '+ Vincular pessoa jurídica' })).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Cadastrar' }).click();
+  await expect(dialog).toContainText('Informe a razão social.');
+  await dialog.getByLabel('Razão social').fill('Comércio Sintético S.A.');
+  await dialog.getByLabel('Nome fantasia').fill('Loja Sintética');
+  await dialog.getByLabel('Data de constituição').fill('2010-07-15');
+  await dialog.getByRole('button', { name: '+ Adicionar documento' }).click();
+  const document = dialog.getByRole('group', { name: 'Documento 1' });
+  await expect(document.getByLabel('Tipo')).toHaveValue('cnpj');
+  await expect(document.getByLabel('Tipo').locator('option')).toHaveText(['CNPJ', 'Outro']);
+  await document.getByLabel('Número').fill('11222333000182');
+  await dialog.getByRole('button', { name: 'Cadastrar' }).click();
+  await expect(document).toContainText('CNPJ inválido');
+  await document.getByLabel('Número').fill(CNPJ);
+  await expect(document.getByLabel('Número')).toHaveValue('11.222.333/0001-81');
+  await dialog.evaluate((element) => { element.scrollTop = 0; });
+  await shot(page, 'pessoas-juridica-cadastro');
+  await dialog.getByRole('button', { name: 'Cadastrar' }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(calls.find((call) => call.key === 'POST /people')?.body).toEqual({
+    nature: 'legal', fullName: 'Comércio Sintético S.A.', tradeName: 'Loja Sintética', birthDate: '2010-07-15',
+    documents: [{ type: 'cnpj', number: CNPJ, issuer: null }], addresses: [], phones: [], emails: [],
+  });
+});
+
 test('edits a person and explains a CPF that belongs to someone else', async ({ page }) => {
-  const calls = await mockApi(page, { ...manager, ...reads, 'PATCH /people/p1': { status: 409, body: { error: 'person_cpf_taken' } } });
+  const calls = await mockApi(page, { ...manager, ...reads, 'PATCH /people/p1': { status: 409, body: { error: 'person_tax_id_taken' } } });
   await page.goto('/pessoas/lista');
   await page.getByRole('table').getByRole('button', { name: 'Ana Sintética' }).click();
   const dialog = page.getByRole('dialog', { name: 'Editar pessoa' });
   await expect(dialog.getByLabel('Nome completo')).toHaveValue('Ana Sintética');
   await dialog.getByRole('button', { name: 'Remover telefone 1' }).click();
   await dialog.getByRole('button', { name: 'Salvar alterações' }).click();
-  await expect(dialog.getByRole('alert')).toHaveText('Este CPF já pertence a outra pessoa cadastrada na unidade. Busque por ela na lista.');
-  const sent = calls.find((call) => call.key === 'PATCH /people/p1')?.body as { phones: unknown[]; documents: unknown[] };
+  await expect(dialog.getByRole('alert')).toHaveText('Este CPF ou CNPJ já pertence a outra pessoa cadastrada na unidade. Busque por ela na lista.');
+  const sent = calls.find((call) => call.key === 'PATCH /people/p1')?.body as Record<string, unknown>;
+  expect(sent).not.toHaveProperty('nature');
+  expect(sent.companies).toEqual([{ companyId: 'c1', role: 'Sócia' }]);
   expect(sent.phones).toEqual([]);
   expect(sent.documents).toEqual([{ type: 'cpf', number: CPF, issuer: null }, { type: 'rg', number: '1234567', issuer: 'SSP/BA' }]);
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
 });
 
+test('keeps the record open while it is saving, even with Escape', async ({ page }) => {
+  let release: () => void = () => undefined;
+  const hold = new Promise<void>((resolve) => { release = resolve; });
+  await mockApi(page, { ...manager, ...reads, 'PATCH /people/p1': { status: 200, body: { person: anaDetail }, hold } });
+  await page.goto('/pessoas/lista');
+  await page.getByRole('table').getByRole('button', { name: 'Ana Sintética' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Editar pessoa' });
+  await dialog.getByRole('button', { name: 'Salvar alterações' }).click();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeVisible();
+  release();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole('status').filter({ hasText: 'cadastro atualizado' })).toBeVisible();
+});
+
 test('shows the empty, not found, error and no-permission states', async ({ page }) => {
   await mockApi(page, { ...manager, 'GET /people': { status: 200, body: { people: [] } },
-    'GET /people/summary': { status: 200, body: { ...summary, total: 0, recent: 0 } } });
+    'GET /people/summary': { status: 200, body: { ...summary, total: 0, natural: 0, legal: 0, recent: 0 } } });
   await page.goto('/pessoas');
   await expect(page.getByRole('heading', { name: 'Nenhuma pessoa cadastrada' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Cadastrar pessoa' })).toHaveAttribute('href', '/pessoas/lista?nova=pessoa');
