@@ -60,7 +60,15 @@
                 <h2 class="fs-offcanvas-title" id="user-drawer-title">Detalhes do usuário</h2>
                 <p class="fs-u-m-0 fs-u-fs-sm fs-u-color-secondary" id="user-drawer-description">Consulte os dados da conta.</p>
             </div>
+            <div class="backoffice-drawer-actions">
+                <div class="backoffice-drawer-menu" id="user-drawer-menu" hidden>
+                    <button class="fs-btn fs-btn-outline-primary backoffice-drawer-menu-trigger" id="user-drawer-menu-trigger" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="user-drawer-menu-list" aria-label="Mais ações" title="Mais ações"><img src="/backoffice/assets/icons/Single-Man-Actions-Setting--Streamline-Ultimate.png" alt="" width="22" height="22"></button>
+                    <div class="backoffice-drawer-menu-list" id="user-drawer-menu-list" role="menu" hidden>
+                        <button type="button" role="menuitem" id="user-reset-mfa-item"><img src="/backoffice/assets/icons/Single-Man-Actions-Refresh--Streamline-Ultimate.png" alt="" width="20" height="20">Redefinir segundo fator</button>
+                    </div>
+                </div>
             <button class="fs-btn-close" id="user-drawer-close" type="button" data-fs-dismiss="offcanvas" aria-label="Fechar painel"></button>
+            </div>
         </div>
         <form id="user-form" class="fs-offcanvas-body fs-form" hidden novalidate>
             <section class="fs-card fs-card-panel" aria-labelledby="user-form-data-title">
@@ -92,7 +100,8 @@
         <div class="fs-modal-dialog"><div class="fs-modal-content">
             <div class="fs-modal-header"><div><span class="fs-u-fs-xs fs-u-color-secondary">SEGURANÇA</span><h2 class="fs-modal-title" id="user-action-title">Confirmar ação</h2><p id="user-action-description">Informe o motivo para registrar esta ação.</p></div><button class="fs-btn-close" type="button" data-fs-dismiss="modal" aria-label="Fechar"></button></div>
             <form class="fs-form fs-modal-body fs-u-d-flex fs-u-flex-column fs-u-gap-3" id="user-action-form">
-                <label class="fs-form-label" for="user-action-reason"><span>Motivo obrigatório</span><textarea class="fs-form-control" id="user-action-reason" name="reason" rows="3" maxlength="1000" required></textarea></label>
+                <ul class="fs-u-fs-sm fs-u-m-0" id="user-action-effects" hidden></ul>
+                <label class="fs-form-label" for="user-action-reason"><span id="user-action-reason-label">Motivo obrigatório</span><textarea class="fs-form-control" id="user-action-reason" name="reason" rows="3" maxlength="1000" required></textarea></label>
                 <div class="fs-modal-footer"><button class="fs-btn fs-btn-outline-primary" type="button" data-fs-dismiss="modal">Cancelar</button><button class="fs-btn fs-btn-primary" id="user-action-submit" type="submit">Confirmar</button></div>
             </form>
         </div></div>

@@ -120,7 +120,7 @@ export async function mount(root, context = {}) {
         }
     };
     const resetForm = () => {
-        form.reset(); form.hidden = false; $("#user-view-panel").hidden = true;
+        form.reset(); form.hidden = false; $("#user-view-panel").hidden = true; $("#user-drawer-menu").hidden = true;
         $("#user-account-type-field").hidden = false; $("#user-account-type").value = "plataforma"; setAccountType("plataforma");
         $("#user-email").readOnly = false; $("#user-email-change-help").hidden = true;
         $("#user-form-submit").hidden = false; $("#user-form-cancel").textContent = "Cancelar";
@@ -148,7 +148,11 @@ export async function mount(root, context = {}) {
         drawerController.setState({ mode: "view", record });
         $("#user-drawer-kicker").textContent = "CONSULTA"; $("#user-drawer-title").textContent = record.name || "Detalhes do usuário";
         $("#user-drawer-description").textContent = labels[record.type] || "Dados da conta";
-        let content = card("Dados da conta", `<dl class="fs-u-d-grid fs-u-gap-3">${field("Nome", record.name)}${field("E-mail", record.email)}${field("Tipo", labels[record.type] || record.type)}${field("Status", labels[record.status] || record.status)}${record.type === "plataforma" ? field("Perfil interno", labels[record.role] || record.role) : ""}${record.last_login_at ? field("Último acesso", new Date(record.last_login_at).toLocaleString("pt-BR")) : ""}${record.pending_email ? field("E-mail aguardando confirmação", record.pending_email) : ""}${record.cpf ? field("CPF", window.FokusDocuments?.formatCpf(record.cpf) || record.cpf) : ""}</dl>`);
+        let content = card("Dados da conta", `<dl class="fs-u-d-grid fs-u-gap-3">${field("Nome", record.name)}${field("E-mail", record.email)}${field("Tipo", labels[record.type] || record.type)}${field("Status", labels[record.status] || record.status)}${record.type === "plataforma" ? field("Perfil interno", labels[record.role] || record.role) : ""}${record.last_login_at ? field("Último acesso", new Date(record.last_login_at).toLocaleString("pt-BR")) : ""}${record.pending_email ? field("E-mail aguardando confirmação", record.pending_email) : ""}${record.type === "empresa" && record.mfa ? field("Segundo fator", record.mfa.enabled ? `Ativo desde ${new Date(record.mfa.enabled_at).toLocaleDateString("pt-BR")}${record.mfa.pending_recovery ? " · recuperação pendente" : ""}` : "Não cadastrado") : ""}${record.cpf ? field("CPF", window.FokusDocuments?.formatCpf(record.cpf) || record.cpf) : ""}</dl>`);
+        const menu = $("#user-drawer-menu"), menuList = $("#user-drawer-menu-list"), menuItem = $("#user-reset-mfa-item");
+        menuList.hidden = true; $("#user-drawer-menu-trigger").setAttribute("aria-expanded", "false");
+        menu.hidden = !(record.type === "empresa" && canManage);
+        menuItem.disabled = !record.mfa?.enabled; menuItem.title = record.mfa?.enabled ? "" : "Este usuário não tem segundo fator cadastrado.";
         if (record.type === "empresa") {
             const memberships = record.memberships || [];
             content += memberships.length ? memberships.map((membership) => {
@@ -247,11 +251,35 @@ export async function mount(root, context = {}) {
         }
     };
     const actionLabels = { block: ["Bloquear conta", "A conta perderá acesso ao Backoffice."], unblock: ["Desbloquear conta", "A conta poderá voltar a acessar o Backoffice."], deactivate: ["Desativar conta", "A conta interna será desativada."] };
+    const mfaEffects = ["O aplicativo autenticador e os códigos de recuperação atuais deixam de valer.", "As sessões abertas do usuário no Cloud são encerradas.", "No próximo acesso ele cadastra um novo fator e recebe um e-mail de aviso.", "O número do chamado é gerado automaticamente e fica na auditoria."];
+    const openActionDialog = (action, id, title, description) => {
+        pendingAction = { action, id };
+        const mfa = action === "reset-mfa";
+        $("#user-action-title").textContent = title; $("#user-action-description").textContent = description; $("#user-action-reason").value = "";
+        $("#user-action-reason").required = !mfa; $("#user-action-reason-label").textContent = mfa ? "Motivo (opcional)" : "Motivo obrigatório";
+        const effects = $("#user-action-effects"); effects.hidden = !mfa; effects.innerHTML = mfa ? mfaEffects.map((item) => `<li>${esc(item)}</li>`).join("") : "";
+        $("#user-action-submit").textContent = mfa ? "Redefinir segundo fator" : "Confirmar";
+        modal?.show?.(); $("#user-action-reason").focus();
+    };
     const submitAction = async (event) => {
         event.preventDefault();
         if (mutationState || !pendingAction || !$("#user-action-form").reportValidity()) return;
         const { action, id } = pendingAction;
         const reason = $("#user-action-reason").value.trim();
+        if (action === "reset-mfa") {
+            mutationState = "pending"; notifyMutation();
+            try {
+                const result = await api.request(`/backoffice/directory/users/empresa/${encodeURIComponent(id)}/reset-mfa`, { method: "POST", body: { reason } });
+                if (!active || context.signal?.aborted) { mutationState = "uncertain"; return; }
+                modal?.hide?.(); pendingAction = null;
+                mutationState = null;
+                showMessage(`${result.message || "Segundo fator redefinido."} Chamado ${result.ticket || ""}.`.trim(), "success");
+            } catch (error) {
+                if (!error.status || error.status === 408 || error.status >= 500) mutationState = "uncertain";
+                else { mutationState = null; if (active && !context.signal?.aborted) showMessage(error.message || "Não foi possível redefinir o segundo fator."); }
+            } finally { notifyMutation(); }
+            return;
+        }
         mutationState = "pending";
         notifyMutation();
         try {
@@ -329,6 +357,18 @@ export async function mount(root, context = {}) {
     $("#users-filter-form").addEventListener("submit", (event) => { event.preventDefault(); state.query = $("#users-query").value.trim(); state.page = 1; load(); });
     $("#user-invite").addEventListener("click", () => { ++detailVersion; openForm("invite"); });
     $("#user-invite").disabled = !canManage || Boolean(mutationState);
+    const closeMenu = () => { $("#user-drawer-menu-list").hidden = true; $("#user-drawer-menu-trigger").setAttribute("aria-expanded", "false"); };
+    $("#user-drawer-menu-trigger").addEventListener("click", () => { const list = $("#user-drawer-menu-list"); list.hidden = !list.hidden; $("#user-drawer-menu-trigger").setAttribute("aria-expanded", String(!list.hidden)); });
+    $("#user-reset-mfa-item").addEventListener("click", () => {
+        if (mutationState || !selected || selected.type !== "empresa" || !selected.mfa?.enabled) return;
+        const target = selected;
+        closeMenu(); ++detailVersion; drawerController.close();
+        // A janela de confirmação abre sobre a tabela, com a gaveta já fechada.
+        window.setTimeout(() => { if (active && !context.signal?.aborted) openActionDialog("reset-mfa", target.id, "Redefinir segundo fator?", `${target.name} · ${target.email}`); }, 250);
+    });
+    const closeMenuOnOutsideClick = (event) => { if (!event.target.closest("#user-drawer-menu")) closeMenu(); };
+    document.addEventListener("click", closeMenuOnOutsideClick);
+    $("#user-drawer-menu").addEventListener("keydown", (event) => { if (event.key === "Escape" && !$("#user-drawer-menu-list").hidden) { event.stopPropagation(); closeMenu(); $("#user-drawer-menu-trigger").focus(); } });
     $("#user-drawer-close").addEventListener("click", () => { ++detailVersion; drawerController.close(); });
     $("#user-form-cancel").addEventListener("click", () => { ++detailVersion; drawerController.close(); });
     form.addEventListener("submit", submitForm);
@@ -340,8 +380,7 @@ export async function mount(root, context = {}) {
         if (userAction === "details" || userAction === "edit") { await openUser(userId, button.closest("tr").dataset.accountType, userAction === "edit" ? "edit" : "view"); return; }
         if (!actionLabels[userAction]) return;
         ++detailVersion;
-        pendingAction = { action: userAction, id: userId };
-        $("#user-action-title").textContent = actionLabels[userAction][0]; $("#user-action-description").textContent = actionLabels[userAction][1]; $("#user-action-reason").value = ""; modal?.show?.(); $("#user-action-reason").focus();
+        openActionDialog(userAction, userId, actionLabels[userAction][0], actionLabels[userAction][1]);
     });
     $("#user-action-form").addEventListener("submit", submitAction);
     const invalidateDetail = () => { ++detailVersion; };
@@ -350,7 +389,7 @@ export async function mount(root, context = {}) {
     document.addEventListener("keydown", invalidateOnEscape);
     if (mutationState) syncMutation();
     load();
-    const dispose = () => { if (!active) return; mutationListeners.delete(syncMutation); trigger?.removeEventListener("fs:hide", invalidateDetail); document.removeEventListener("keydown", invalidateOnEscape); active = false; ++listVersion; ++detailVersion; drawerController.dispose(); modal?.dispose?.(); window.disposeBackofficeRecordsPage?.(root); };
+    const dispose = () => { if (!active) return; mutationListeners.delete(syncMutation); trigger?.removeEventListener("fs:hide", invalidateDetail); document.removeEventListener("keydown", invalidateOnEscape); document.removeEventListener("click", closeMenuOnOutsideClick); active = false; ++listVersion; ++detailVersion; drawerController.dispose(); modal?.dispose?.(); window.disposeBackofficeRecordsPage?.(root); };
     context.signal?.addEventListener("abort", dispose, { once: true });
     return dispose;
 }
