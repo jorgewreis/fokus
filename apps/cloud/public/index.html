@@ -35,7 +35,7 @@
         <!-- -- -- STYLE-MODULES -->
         <link
             rel="stylesheet"
-            href="assets/css/modules/showcase/showcase.css?v=20261125-showcase-ink-v1"
+            href="assets/css/modules/showcase/showcase.css?v=20261210-showcase-totp1"
         />
         <link rel="stylesheet" href="/assets/css/modules/showcase/law-offer.css?v=20260929-law-offer-v1" />
         <link rel="stylesheet" href="/marketing/motion.css?v=20261125-motion-v1" />
@@ -132,11 +132,7 @@
                         <button type="submit">Continuar</button>
                     </form>
                     <form data-platform-access-mfa hidden>
-                        <div data-platform-access-enroll hidden>
-                            <p>Cadastre esta chave no aplicativo autenticador (Google Authenticator, Authy, 1Password etc.):</p>
-                            <code data-platform-access-secret></code>
-                            <p><a data-platform-access-uri href="#">Abrir no aplicativo autenticador</a></p>
-                        </div>
+                        <div class="totp-enroll" data-platform-access-enroll hidden></div>
                         <label for="platform-access-code">Código do aplicativo autenticador</label>
                         <input id="platform-access-code" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required />
                         <button type="submit">Validar acesso</button>
@@ -226,7 +222,9 @@
         </footer>
         <script src="assets/js/api-client.js?v=20260910-performance"></script>
         <script src="/assets/js/law-public-summary.js?v=20261123-marketing-copy-v1" defer></script>
-        <script src="assets/js/platform-access.js?v=20260914-platform-access1"></script>
+        <script src="assets/js/libs/qrcode-generator.js?v=1.4.4"></script>
+        <script src="assets/js/platform-totp-enroll.js?v=20261210-totp-enroll1"></script>
+        <script src="assets/js/platform-access.js?v=20261210-platform-access2"></script>
         <script src="/marketing/motion.js?v=20261125-motion-v1" defer></script>
     </body>
 </html>

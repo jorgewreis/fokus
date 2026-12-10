@@ -730,6 +730,24 @@
 .platform-access-card input:focus { border-color: #8b6a3d; outline: 2px solid rgb(139 106 61 / 25%); outline-offset: 2px; }
 .platform-access-card form button { display: flex; align-items: center; justify-content: space-between; margin-top: 12px; padding: 13px 14px; border: 0; background: #242723; color: #f6f1e8; font: 700 11px "Google Sans", sans-serif; letter-spacing: .08em; text-align: left; cursor: pointer; }
 .platform-access-card form button:hover, .platform-access-card form button:focus-visible { background: #8b6a3d; color: #fff; }
+.totp-enroll { display: grid; gap: 10px; margin-bottom: 14px; }
+.totp-enroll[hidden], .totp-panel[hidden] { display: none; }
+.totp-step { display: flex; gap: 10px; align-items: center; color: #4f524e; font-size: 11px; font-weight: 700; letter-spacing: .08em; }
+.totp-step b { display: inline-grid; place-items: center; width: 20px; height: 20px; background: #8b6a3d; color: #fff; font-size: 10px; }
+.totp-tabs { display: flex; border: 1px solid rgb(36 39 35 / 22%); }
+.platform-access-card .totp-tabs button { display: block; flex: 1 1 0 !important; width: auto !important; inline-size: auto !important; margin: 0; padding: 9px; background: transparent; color: #4f524e; font-size: 10px; letter-spacing: .1em; text-align: center; }
+.platform-access-card .totp-tabs button[aria-selected="true"] { background: #242723; color: #f6f1e8; }
+.platform-access-card .totp-tabs button:not([aria-selected="true"]):hover { background: rgb(36 39 35 / 8%); color: #242723; }
+.totp-panel { display: grid; gap: 10px; }
+.totp-qr { width: 176px; height: 176px; margin: 0 auto; padding: 10px; border: 1px solid rgb(36 39 35 / 22%); background: #fff; }
+.totp-qr svg { display: block; width: 100%; height: 100%; }
+.totp-hint { margin: 0; color: #67655f; font-size: 11px; line-height: 1.5; text-align: center; }
+.totp-link { color: #8b6a3d; font-weight: 700; letter-spacing: .04em; text-decoration: underline; }
+.totp-key { display: flex; align-items: stretch; border: 1px solid rgb(36 39 35 / 22%); background: rgb(255 255 255 / 72%); }
+.totp-key code { flex: 1; padding: 10px 11px; color: #242723; font: 600 12.5px / 1.5 ui-monospace, Menlo, Consolas, monospace; letter-spacing: .06em; word-break: break-all; }
+.platform-access-card .totp-key button { justify-content: center; gap: 6px; min-width: 96px; min-height: 44px; margin: 0; padding: 0 14px; font-size: 10px; align-self: stretch !important; width: auto !important; inline-size: auto !important; }
+.platform-access-card .totp-key button.is-copied { background: #4f6b3f; }
+.totp-live { min-height: 14px; color: #67655f; font-size: 11px; }
 .platform-access-message { min-height: 18px; margin: 14px 0 0; color: #67655f; font-size: 11px; line-height: 1.45; }
 .platform-access-message.is-error { color: #a84b42; }
 .immersive-products { position: absolute; right: 25px; bottom: 190px; z-index: 2; display: flex; align-items: center; gap: 24px; color: #f6f1e8; }

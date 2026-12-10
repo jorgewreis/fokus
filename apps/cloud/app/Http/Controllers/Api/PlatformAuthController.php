@@ -152,7 +152,7 @@ class PlatformAuthController extends Controller
         $request->session()->forget('platform_mfa_attempts');
         $audit->record($admin->id, 'backoffice.mfa_requested', 'platform_admin', $admin->id, request: $request, expiresInDays: 30);
         $payload = ['mfa_required' => true, 'mfa_method' => $enrolling ? 'enroll' : 'totp', 'message' => $enrolling
-            ? 'Primeiro acesso: cadastre a chave abaixo no aplicativo autenticador e digite o código de 6 dígitos.'
+            ? 'Primeiro acesso: cadastre o autenticador acima e digite o código de 6 dígitos.'
             : 'Digite o código de 6 dígitos do aplicativo autenticador.'];
         if ($enrolling) {
             $secret = Crypt::decryptString($admin->totp_secret);
