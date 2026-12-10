@@ -925,6 +925,8 @@ export interface LawCourtConsultation {
   consultedAt: string | null;
   news: boolean;
   entries: LawCourtEntry[];
+  /** Causa da última falha da fonte, quando a consulta não respondeu; nulo se a última tentativa deu certo. */
+  failure: { reason: 'rate_limited' | 'timeout' | 'upstream_error' | 'invalid_response' | 'network'; nextAttemptAt: string | null } | null;
   notice: string;
 }
 export interface LawCourtConsultationList { available: boolean; consultations: LawCourtConsultation[] }
