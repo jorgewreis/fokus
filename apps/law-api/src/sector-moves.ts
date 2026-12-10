@@ -115,6 +115,21 @@ export class SectorMoveService {
     return result;
   }
 
+  /** Quantos processos estão no setor; quem nunca foi movido conta no Cartório. */
+  async countIn(scope: UnitScope, sectorId: string): Promise<number> {
+    const [own] = await this.pool.execute<Array<RowDataPacket & { total: number | string }>>(`SELECT COUNT(*) AS total FROM law_process_sectors
+      WHERE organization_id = ? AND unit_id = ? AND sector_id = ?`, [scope.organizationId, scope.unitId, sectorId]);
+    let total = Number(own[0]?.total ?? 0);
+    const resolved = await this.resolve(scope);
+    if (resolved?.cartorio.id === sectorId) {
+      const [free] = await this.pool.execute<Array<RowDataPacket & { total: number | string }>>(`SELECT COUNT(*) AS total FROM law_processes AS p
+        WHERE p.organization_id = ? AND p.unit_id = ? AND NOT EXISTS (SELECT 1 FROM law_process_sectors AS ps WHERE ps.organization_id = p.organization_id
+          AND ps.unit_id = p.unit_id AND ps.process_id = p.process_id)`, [scope.organizationId, scope.unitId]);
+      total += Number(free[0]?.total ?? 0);
+    }
+    return total;
+  }
+
   async history(scope: UnitScope, processId: string): Promise<LawProcessSectorMove[]> {
     const [rows] = await this.pool.execute<Array<RowDataPacket & { id: string; fromName: string | null; toName: string; origin: SectorMoveOrigin; act: string | null; by: string | null; at: Date }>>(`SELECT m.event_id AS id,
       f.name AS fromName, t.name AS toName, m.origin, m.act, a.display_name AS \`by\`, m.moved_at AS at FROM law_process_sector_moves AS m

@@ -918,7 +918,7 @@ export interface LawPendingSignature {
   dueAt: string | null;
 }
 export declare const LAW_NEAR_DUE_DAYS: 3;
-export type LawNotificationType = 'signature' | 'overdue' | 'due_soon' | 'confirmation' | 'assignment' | 'priority_raised' | 'stage_overdue';
+export type LawNotificationType = 'signature' | 'overdue' | 'due_soon' | 'confirmation' | 'assignment' | 'priority_raised' | 'stage_overdue' | 'sector_unattended';
 export declare const LAW_NOTIFICATION_TYPES: readonly LawNotificationType[];
 export declare const lawNotificationReadSchema: Readonly<Record<string, unknown>>;
 export interface LawNotification {
@@ -935,6 +935,8 @@ export interface LawNotification {
   firstSeenAt: string;
   /** Nome da pessoa responsável pela tarefa, quando há e quando a lotação a nomeia. */
   assigneeName: string | null;
+  /** Só em sector_unattended (REI-684): o setor sem responsável nem suplente. title traz o nome do setor e cnj vem vazio. */
+  sector?: { id: string; name: string; headTitle: string | null; processCount: number };
 }
 export interface LawNotificationList { items: LawNotification[]; unread: number }
 export type LawMessageChannelCode = 'email' | 'telegram' | 'whatsapp';

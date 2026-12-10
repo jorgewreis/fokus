@@ -18,6 +18,7 @@ const headings: Record<LawNotificationType, string> = {
   assignment: 'tarefa atribuída',
   priority_raised: 'prioridade elevada por atraso',
   stage_overdue: 'etapa acima do tempo máximo',
+  sector_unattended: 'setor sem responsável',
 };
 
 const oneLine = (value: string): string => value.replace(/\s+/g, ' ').trim();
@@ -45,6 +46,7 @@ const summaryLines: ReadonlyArray<[LawNotificationType, string, string]> = [
   ['assignment', 'tarefa atribuída', 'tarefas atribuídas'],
   ['priority_raised', 'prioridade elevada por atraso', 'prioridades elevadas por atraso'],
   ['stage_overdue', 'etapa acima do tempo máximo', 'etapas acima do tempo máximo'],
+  ['sector_unattended', 'setor sem responsável', 'setores sem responsável'],
 ];
 
 /** The e-mail summary carries counts only. */
@@ -69,7 +71,7 @@ export class MessagePreviewService {
   /** What would be said to this user about their own unread notices. */
   async preview(session: LawSession, role: LawRole, spaceId: string, canConfirm: boolean): Promise<LawMessagePreview> {
     // The notices already carry only what the user reads now.
-    const unread = (await this.notifications.list(session, role, spaceId, canConfirm)).items.filter((item) => !item.read);
+    const unread = (await this.notifications.list(session, role, spaceId, canConfirm)).items.filter((item) => !item.read && item.type !== 'sector_unattended');
     const email = composeEmailSummary(unread);
     if (!unread.length) return { sendingEnabled: this.sendingEnabled, email, messages: [] };
     const systems = new Map((await this.signatures.pending(session, role, spaceId))

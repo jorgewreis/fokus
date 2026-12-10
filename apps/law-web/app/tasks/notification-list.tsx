@@ -4,6 +4,7 @@ import { tipProps } from '../hint-layer';
 import Button from '../action-button';
 import type { LawMessageChannelCode, LawMessageChannelState, LawMessagePreview, LawNotification, LawNotificationList, LawNotificationType } from '@fokus/contracts';
 import { ConfidentialityBadge, EmptyState } from '@fokus/ui';
+import Link from 'next/link';
 import { Fragment, useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { ToolMenu } from './tool-menu';
 import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
@@ -47,9 +48,9 @@ function noticeIcon(item: LawNotification): StreamIconName {
   return glyph[item.type] as StreamIconName;
 }
 
-const glyph: Record<LawNotificationType, string> = { signature: 'Single-Man-Actions-Edit-1--Streamline-Ultimate.png', overdue: 'Single-Man-Actions-Warning--Streamline-Ultimate.png', due_soon: DEADLINE_ICON.near, confirmation: 'Single-Man-Actions-Check-1--Streamline-Ultimate.png', assignment: 'Keyboard-Arrow-Right--Streamline-Ultimate.png', priority_raised: 'Single-Man-Actions-Warning--Streamline-Ultimate.png', stage_overdue: 'Single-Man-Actions-Warning--Streamline-Ultimate.png' };
+const glyph: Record<LawNotificationType, string> = { signature: 'Single-Man-Actions-Edit-1--Streamline-Ultimate.png', overdue: 'Single-Man-Actions-Warning--Streamline-Ultimate.png', due_soon: DEADLINE_ICON.near, confirmation: 'Single-Man-Actions-Check-1--Streamline-Ultimate.png', assignment: 'Keyboard-Arrow-Right--Streamline-Ultimate.png', priority_raised: 'Single-Man-Actions-Warning--Streamline-Ultimate.png', stage_overdue: 'Single-Man-Actions-Warning--Streamline-Ultimate.png', sector_unattended: 'Single-Man-Actions-Warning--Streamline-Ultimate.png' };
 const tone: Record<LawNotificationType, string> = {
-  signature: 'pu', overdue: 'red', due_soon: 'ol', confirmation: 'pu', assignment: 'pu', priority_raised: 'red', stage_overdue: 'red',
+  signature: 'pu', overdue: 'red', due_soon: 'ol', confirmation: 'pu', assignment: 'pu', priority_raised: 'red', stage_overdue: 'red', sector_unattended: 'red',
 };
 
 const titles: Record<LawNotificationType, string> = {
@@ -60,6 +61,7 @@ const titles: Record<LawNotificationType, string> = {
   assignment: 'Tarefa atribuída a você',
   priority_raised: 'Prioridade elevada por atraso',
   stage_overdue: 'Etapa acima do tempo máximo',
+  sector_unattended: 'Setor sem responsável',
 };
 
 /** Order of the groups on the screen, each with the types it holds. */
@@ -67,6 +69,7 @@ const groupOf: [string, LawNotificationType[]][] = [
   ['Prazos', ['overdue', 'due_soon', 'priority_raised', 'stage_overdue']],
   ['Assinaturas', ['signature']],
   ['Atribuições', ['assignment', 'confirmation']],
+  ['Setores', ['sector_unattended']],
 ];
 
 /** Closes the row menu once one of its actions is chosen. */
@@ -183,7 +186,7 @@ function MessagePreview({ spaceId }: { spaceId: string }) {
   );
 }
 
-const meterTone: Record<string, string> = { Prazos: '#B0463A', Assinaturas: '#3B1F5C', Atribuições: '#5F6D1A' };
+const meterTone: Record<string, string> = { Prazos: '#B0463A', Assinaturas: '#3B1F5C', Atribuições: '#5F6D1A', Setores: '#8A2C22' };
 
 /** Resumo dos não lidos: quatro números com unidade e contexto, a divisão por tipo e uma frase calculada. */
 function Summary({ all, unread }: { all: LawNotification[]; unread: LawNotification[] }) {
@@ -407,7 +410,7 @@ export function NotificationList({ spaceId, list, failed, onChanged, onOpenTask 
                           <span className={`inbox__icon inbox__icon--${tone[item.type]}`} aria-hidden="true"><StreamIcon name={noticeIcon(item)} /></span>
                           <span className="inbox__text">
                             <b>{titles[item.type]} · {item.title}</b>
-                            <small>{item.cnj}{due(item)} · {noticeReadLabel(item.read)}</small>
+                            <small>{item.sector ? 'Sem responsável nem suplente · avisado à chefia' : `${item.cnj}${due(item)}`} · {noticeReadLabel(item.read)}</small>
                           </span>
                           <span className={`inbox__state inbox__state--${item.read ? 'read' : 'unread'}`}>{noticeReadLabel(item.read)}</span>
                           <span className="inbox__tag">{kindOf(item)}</span>
@@ -430,6 +433,22 @@ export function NotificationList({ spaceId, list, failed, onChanged, onOpenTask 
                   <time className="inbox__when" dateTime={selected.firstSeenAt}>{dayLabel(selected.firstSeenAt, now)}, {clock.format(new Date(selected.firstSeenAt))}</time>
                 </div>
                 <h2>{selected.title}</h2>
+                {selected.sector ? (
+                  <>
+                    <p className="task-muted">{selected.sector.headTitle ? `Chefe: ${selected.sector.headTitle} · ` : ''}sem responsável ativo nem suplente</p>
+                    <dl>
+                      <div><dt>Desde</dt><dd>{dayLabel(selected.firstSeenAt, now)}, {clock.format(new Date(selected.firstSeenAt))}</dd></div>
+                      <div><dt>Processos no setor</dt><dd>{selected.sector.processCount}</dd></div>
+                      <div><dt>Avisado</dt><dd>Chefia, no mesmo dia</dd></div>
+                      <div><dt>Situação</dt><dd><span className={`inbox__state inbox__state--${selected.read ? 'read' : 'unread'}`}>{noticeReadLabel(selected.read)}</span></dd></div>
+                    </dl>
+                    <div className="inbox__actions">
+                      <Link className="inbox__primary" href="/settings/sectors">Definir responsável em Setores</Link>
+                      {!selected.read && <Button isDisabled={saving} onClick={() => void mark([selected.key])}>Marcar como lido</Button>}
+                    </div>
+                  </>
+                ) : (
+                <>
                 <p className="task-muted">{selected.cnj}</p>
                 <dl>
                   <div><dt>Prazo</dt><dd>{selected.dueAt ? `${day.format(new Date(selected.dueAt))}${deadlineNote(selected)}` : 'Sem prazo'}</dd></div>
@@ -451,6 +470,8 @@ export function NotificationList({ spaceId, list, failed, onChanged, onOpenTask 
                     <Button isDisabled={saving} onClick={() => void mark([selected.key])}>Marcar como lido</Button>
                   )}
                 </div>
+                </>
+                )}
               </>
             ) : <p className="task-muted">Selecione um aviso para ver o detalhe.</p>}
           </aside>

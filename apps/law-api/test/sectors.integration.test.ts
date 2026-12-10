@@ -3,6 +3,7 @@ import type { Pool, RowDataPacket } from 'mysql2/promise';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createLawDatabase } from '../src/database.js';
 import { ExpeditionService } from '../src/expeditions.js';
+import { NotificationService } from '../src/notifications.js';
 import { ProcessService } from '../src/processes.js';
 import { SectorInUseError, SectorInvalidError, SectorNameTakenError, SectorNotFoundError, SectorPersonNotFoundError, SectorService } from '../src/sectors.js';
 
@@ -91,5 +92,29 @@ integration('sectors in isolated MySQL', { timeout: 30_000 }, () => {
     await expect(sectors.archive(lead, space, used.id)).rejects.toBeInstanceOf(SectorNotFoundError);
     const [rows] = await pool.execute<RowDataPacket[]>(`SELECT COUNT(*) AS total FROM law_sectors WHERE sector_id = ?`, [used.id]);
     expect(Number(rows[0]!.total)).toBe(1);
+  });
+
+  it('tells the chief, the same day, about an active sector nobody serves (REI-684)', async () => {
+    const fresh = 'sectors-notice-synthetic';
+    await pool.execute(`INSERT INTO law_work_spaces (organization_id, unit_id, space_id, code, name, status)
+      VALUES (?, ?, ?, 'sector-notice', 'Notice', 'active')`, ['synthetic-org', 'synthetic-unit', fresh]);
+    const notices = new NotificationService(pool);
+    const seeded = await sectors.list(lead, fresh);
+    const unattended = async (canConfirm: boolean) => (await notices.list(lead, 'lead', fresh, canConfirm)).items.filter((item) => item.type === 'sector_unattended');
+    expect((await unattended(true)).map((item) => [item.title, item.sector?.headTitle]).sort()).toEqual([['Cartório', 'Diretor de Secretaria'], ['Gabinete', 'Magistrado']]);
+    expect(await unattended(false)).toHaveLength(0);
+    await sectors.update(lead, fresh, seeded.find((sector) => sector.name === 'Gabinete')!.id, { name: 'Gabinete', headTitle: 'Magistrado',
+      responsibleSubject: 'lead-synthetic', deputySubject: null, queue: [] });
+    expect((await unattended(true)).map((item) => item.title)).toEqual(['Cartório']);
+    // A pessoa indicada deixa de constar: a nova lacuna é um aviso novo, mesmo que o anterior tenha sido lido.
+    const first = (await unattended(true))[0]!;
+    await notices.markRead(lead, 'lead', fresh, true, [first.key]);
+    await pool.execute(`UPDATE law_user_unit_assignments SET status = 'suspended' WHERE organization_id = ? AND unit_id = ? AND subject = ?`, ['synthetic-org', 'synthetic-unit', 'lead-synthetic']);
+    const again = (await unattended(true)).filter((item) => item.title === 'Gabinete');
+    await pool.execute(`UPDATE law_user_unit_assignments SET status = 'active' WHERE organization_id = ? AND unit_id = ? AND subject = ?`, ['synthetic-org', 'synthetic-unit', 'lead-synthetic']);
+    expect(again).toHaveLength(1);
+    expect(again[0]!.read).toBe(false);
+    await sectors.archive(lead, fresh, seeded.find((sector) => sector.name === 'Cartório')!.id);
+    expect(await unattended(true)).toHaveLength(0);
   });
 });
