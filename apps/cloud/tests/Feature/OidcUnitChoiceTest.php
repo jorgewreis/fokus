@@ -119,6 +119,25 @@ class OidcUnitChoiceTest extends TestCase
         $this->post('/oauth/authorize/unit', ['unit' => 'tjba|vara-2'])->assertStatus(400);
     }
 
+    public function test_unit_choice_is_bound_to_the_verified_account_and_slow_choices_verify_again(): void
+    {
+        $this->lawUnit('1ª Vara Criminal', 'vara-1', 'operator');
+        $this->lawUnit('2ª Vara Criminal', 'vara-2', 'chief_clerk');
+        $other = User::create([
+            'id' => PrefixedUlid::make('USR'), 'name' => 'Outra Pessoa', 'cpf' => '11144477735', 'email' => 'outra@example.test',
+            'password' => Hash::make('SenhaSegura!2026'), 'status' => 'ativa', 'email_verified_at' => now(),
+        ]);
+        $session = ['oidc_unit_choice' => ['auth' => $this->authorizationRequest(), 'user_id' => $this->user->id, 'at' => now()->timestamp]];
+        $this->actingAs($other)->withSession($session)->post('/oauth/authorize/unit', ['unit' => 'tjba|vara-2'])->assertStatus(401);
+
+        $session['oidc_unit_choice']['at'] = now()->subSeconds(46)->timestamp;
+        $this->actingAs($this->user)->withSession($session + ['cloud_password_verified_at' => now()->timestamp])
+            ->post('/oauth/authorize/unit', ['unit' => 'tjba|vara-2'])->assertRedirect('/oauth/authorize');
+        $again = $this->post('/oauth/authorize/verify', ['code' => $this->totp(0)]);
+        $claims = $this->claimsFromRedirect($again->headers->get('Location'));
+        $this->assertSame(['organization_id' => 'tjba', 'unit_id' => 'vara-2'], $claims['fokus_law_unit']);
+    }
+
     private function lawUnit(string $name, ?string $lawUnitId, string $role): void
     {
         $unitId = PrefixedUlid::make('LUN');

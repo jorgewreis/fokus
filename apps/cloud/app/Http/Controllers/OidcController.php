@@ -20,8 +20,11 @@ class OidcController extends Controller
     /** A senha digitada no /entrar vale para a etapa do autenticador por este tempo, em segundos. */
     private const PASSWORD_REUSE_SECONDS = 600;
 
-    /** Prazo para escolher a unidade depois do autenticador, em segundos. */
-    private const UNIT_CHOICE_SECONDS = 600;
+    /**
+     * Prazo para escolher a unidade depois do autenticador, em segundos. O Law recusa id_token com auth_time
+     * mais de 60 s antes do iat; passado o prazo, o autenticador é pedido de novo e a escolha feita é mantida.
+     */
+    private const UNIT_CHOICE_SECONDS = 45;
 
     /** Última unidade escolhida neste dispositivo; só marca a opção, nunca pula a escolha. */
     private const UNIT_COOKIE = 'fokus_law_unit';
@@ -196,13 +199,18 @@ class OidcController extends Controller
         abort_unless(is_array($pending) && is_array($pending['auth'] ?? null), 400);
         $user = Auth::guard('web')->user();
         abort_unless($user && $user->status === 'ativa' && $user->email_verified_at, 401);
+        // A escolha pertence a quem passou pelo autenticador; outra conta na mesma sessão recomeça a verificação.
+        abort_unless(hash_equals((string) ($pending['user_id'] ?? ''), (string) $user->id), 401);
+        $units = $this->lawUnitsFor($user);
+        $unit = collect($units)->firstWhere('key', (string) $request->input('unit'));
         if (now()->timestamp - (int) ($pending['at'] ?? 0) > self::UNIT_CHOICE_SECONDS) {
             $request->session()->put('oidc_authorization_request', $pending['auth']);
+            if ($unit) {
+                $request->session()->put('oidc_unit_selected', ['user_id' => (string) $user->id, 'key' => $unit['key']]);
+            }
 
             return redirect('/oauth/authorize');
         }
-        $units = $this->lawUnitsFor($user);
-        $unit = collect($units)->firstWhere('key', (string) $request->input('unit'));
         if (! $unit) {
             $request->session()->put('oidc_unit_choice', $pending);
 
@@ -233,7 +241,14 @@ class OidcController extends Controller
         if (count($units) <= 1) {
             return $this->issueCode($auth, $user, $units[0] ?? null);
         }
-        $request->session()->put('oidc_unit_choice', ['auth' => $auth, 'at' => now()->timestamp]);
+        // Escolha feita antes de o autenticador ser pedido de novo por demora: vale se ainda estiver na lista.
+        $selected = $request->session()->pull('oidc_unit_selected');
+        $remembered = is_array($selected) && ($selected['user_id'] ?? null) === (string) $user->id
+            ? collect($units)->firstWhere('key', (string) ($selected['key'] ?? '')) : null;
+        if ($remembered) {
+            return $this->issueCode($auth, $user, $remembered);
+        }
+        $request->session()->put('oidc_unit_choice', ['auth' => $auth, 'user_id' => (string) $user->id, 'at' => now()->timestamp]);
 
         return $this->unitChoicePage($request, $units);
     }
