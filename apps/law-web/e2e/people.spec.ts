@@ -36,7 +36,11 @@ const withAccess = (permissions: string[]): Replies => ({
 const reader = withAccess(['person.read']);
 const manager = withAccess(['person.read', 'person.manage']);
 const reads: Replies = {
-  'GET /people': (url) => ({ status: 200, body: { people: url.searchParams.get('nature') === 'legal' ? companies : people } }),
+  'GET /people': (url) => {
+    if (url.searchParams.get('nature') !== 'legal') return { status: 200, body: { people } };
+    const query = (url.searchParams.get('q') ?? '').toLowerCase();
+    return { status: 200, body: { people: companies.filter((company) => company.fullName.toLowerCase().includes(query)) } };
+  },
   'GET /people/summary': { status: 200, body: summary },
   'GET /people/p1': { status: 200, body: { person: anaDetail } },
   'GET /people/c1': { status: 200, body: { person: companyDetail } },
@@ -143,6 +147,10 @@ test('registers a full person from the menu action, sending clean values', async
   await dialog.getByRole('button', { name: '+ Vincular pessoa jurídica' }).click();
   const link = dialog.getByRole('group', { name: 'Vínculo 1' });
   await link.getByLabel('Pessoa jurídica').selectOption({ label: 'Empresa Sintética Ltda (Sintética Comércio)' });
+  // A busca vai ao servidor, e a escolha feita continua na lista mesmo fora do novo resultado.
+  await dialog.getByLabel('Buscar pessoa jurídica').fill('outra');
+  await expect.poll(() => calls.some((call) => call.key === 'GET /people' && call.query === '?nature=legal&q=outra')).toBe(true);
+  await expect(link.getByLabel('Pessoa jurídica')).toHaveValue('c1');
   await link.getByLabel('Função').fill('Representante legal');
 
   await dialog.getByRole('button', { name: 'Cadastrar' }).click();

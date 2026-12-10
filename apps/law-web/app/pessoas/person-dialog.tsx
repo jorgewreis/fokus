@@ -91,8 +91,9 @@ function PersonForm({ title, person, editable, onCancel, onSaved, onBusy }: {
   const shown = tried ? problems : {};
   const legal = draft.nature === 'legal';
   const text = natureText[draft.nature];
-  const companies = useCompanies(editable && !legal);
-  const companyOptions = mergeCompanies(companies.list, person);
+  const [companyQuery, setCompanyQuery] = useState('');
+  const companies = useCompanies(editable && !legal, companyQuery, person);
+  const companyOptions = companyChoices(companies, draft.companies.map((company) => company.companyId));
 
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft((current) => ({ ...current, [key]: value }));
   const setRow = <K extends DraftList>(key: K, index: number, patch: Partial<Draft[K][number]>) =>
@@ -256,11 +257,22 @@ function PersonForm({ title, person, editable, onCancel, onSaved, onBusy }: {
 
         {!legal && (
           <Section title="Pessoas jurídicas vinculadas" empty="Nenhuma pessoa jurídica vinculada." count={draft.companies.length}
-            add={editable && draft.companies.length < LAW_PERSON_LIST_MAX && companyOptions.length > 0 ? () => addRow('companies', emptyCompany()) : undefined}
+            add={editable && draft.companies.length < LAW_PERSON_LIST_MAX && (companyOptions.length > 0 || companyQuery) ? () => addRow('companies', emptyCompany()) : undefined}
             addLabel="Vincular pessoa jurídica">
+            {editable && (companies.list.length > 0 || companyQuery) && (
+              <label>Buscar pessoa jurídica
+                <input type="search" value={companyQuery} maxLength={255} placeholder="Razão social ou nome fantasia"
+                  onChange={(event) => setCompanyQuery(event.target.value)} />
+              </label>
+            )}
             {editable && companies.status === 'failed' && <p className="panel-error">Não foi possível carregar as pessoas jurídicas da unidade.</p>}
-            {editable && companies.status === 'ready' && companyOptions.length === 0 && (
-              <p className="panel-note">Cadastre primeiro a pessoa jurídica para vinculá-la aqui.</p>
+            {editable && companies.status === 'ready' && companies.list.length === 0 && (
+              <p className="panel-note">{companyQuery.trim()
+                ? 'Nenhuma pessoa jurídica encontrada com essa busca.'
+                : 'Cadastre primeiro a pessoa jurídica para vinculá-la aqui.'}</p>
+            )}
+            {editable && companies.list.length >= COMPANY_LIMIT && (
+              <p className="panel-note">Mostrando as primeiras {COMPANY_LIMIT} pessoas jurídicas. Busque pelo nome para encontrar as demais.</p>
             )}
             {draft.companies.map((company, index) => (
               <div key={index} className="people-form__item" role="group" aria-label={`Vínculo ${index + 1}`}>
@@ -309,24 +321,45 @@ function PersonForm({ title, person, editable, onCancel, onSaved, onBusy }: {
 
 const placeholders: Partial<Record<LawPersonDocumentType, string>> = { cpf: '000.000.000-00', cnpj: '00.000.000/0000-00' };
 
-/** Pessoas jurídicas da unidade, para escolher no vínculo. */
-function useCompanies(enabled: boolean) {
-  const [state, setState] = useState<{ status: 'idle' | 'loading' | 'failed' } | { status: 'ready'; list: LawPerson[] }>({ status: 'idle' });
+/** Mesmo teto da lista da API (LAW_PEOPLE_LIST_LIMIT): acima dele, o vínculo pede uma busca. */
+const COMPANY_LIMIT = 200;
+const companyName = (company: LawPerson) => (company.tradeName ? `${company.fullName} (${company.tradeName})` : company.fullName);
+
+type Companies = { status: 'idle' | 'loading' | 'ready' | 'failed'; list: LawPerson[]; names: ReadonlyMap<string, string> };
+
+/**
+ * Pessoas jurídicas da unidade para o vínculo, buscadas no servidor pela razão social ou pelo nome fantasia. Os nomes
+ * já vistos (e os das jurídicas já vinculadas) ficam guardados, para que a escolha feita continue legível depois de
+ * uma nova busca.
+ */
+function useCompanies(enabled: boolean, query: string, person: LawPersonDetail | null): Companies {
+  const [state, setState] = useState<{ status: Companies['status']; list: LawPerson[] }>({ status: 'idle', list: [] });
+  const [names, setNames] = useState<ReadonlyMap<string, string>>(
+    () => new Map((person?.companies ?? []).map((company) => [company.companyId, company.companyName])),
+  );
   useEffect(() => {
     if (!enabled) return;
     let live = true;
-    lawGet<{ people: LawPerson[] }>('/people?nature=legal')
-      .then((result) => { if (live) setState({ status: 'ready', list: result.people }); })
-      .catch(() => { if (live) setState({ status: 'failed' }); });
-    return () => { live = false; };
-  }, [enabled]);
-  return { status: state.status, list: state.status === 'ready' ? state.list : [] };
+    const search = new URLSearchParams({ nature: 'legal' });
+    if (query.trim()) search.set('q', query.trim());
+    const timer = window.setTimeout(() => {
+      lawGet<{ people: LawPerson[] }>(`/people?${search.toString()}`)
+        .then((result) => {
+          if (!live) return;
+          setState({ status: 'ready', list: result.people });
+          setNames((current) => new Map([...current, ...result.people.map((company) => [company.id, companyName(company)] as const)]));
+        })
+        .catch(() => { if (live) setState({ status: 'failed', list: [] }); });
+    }, query ? 250 : 0);
+    return () => { live = false; window.clearTimeout(timer); };
+  }, [enabled, query]);
+  return { ...state, names };
 }
 
-/** Opções do vínculo: as jurídicas da unidade e as já vinculadas (que podem estar além do limite da lista). */
-function mergeCompanies(list: readonly LawPerson[], person: LawPersonDetail | null): Array<{ id: string; name: string }> {
-  const options = new Map(list.map((company) => [company.id, company.tradeName ? `${company.fullName} (${company.tradeName})` : company.fullName]));
-  for (const company of person?.companies ?? []) if (!options.has(company.companyId)) options.set(company.companyId, company.companyName);
+/** Opções do vínculo: o resultado da busca e as jurídicas já escolhidas no rascunho, mesmo fora do resultado. */
+function companyChoices(companies: Companies, selected: readonly string[]): Array<{ id: string; name: string }> {
+  const options = new Map(companies.list.map((company) => [company.id, companyName(company)]));
+  for (const id of selected) if (id && !options.has(id)) options.set(id, companies.names.get(id) ?? id);
   return [...options].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
 }
 
