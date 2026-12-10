@@ -231,7 +231,10 @@ export class PeopleService {
     }, () => ({ fields: Object.keys(input).sort() }));
   }
 
-  /** Edição parcial: cada campo enviado substitui o anterior; uma lista enviada é regravada por inteiro. */
+  /**
+   * Edição parcial: cada campo enviado substitui o anterior; uma lista enviada é regravada por inteiro. A data de
+   * alteração é gravada sempre, porque o ON UPDATE do MySQL não avança quando só as listas mudam.
+   */
   async update(session: LawSession, personId: string, input: LawPersonUpdate): Promise<LawPersonDetail> {
     if (!isLawPersonUpdate(input) || !documentsValid(input.documents) || !companiesUnique(input.companies)) {
       throw new TypeError('Person update is invalid.');
@@ -242,7 +245,8 @@ export class PeopleService {
       const current = existing[0];
       if (!current) throw new PersonNotFoundError();
       if (!isLawPersonDataOfNature(input, current.nature)) throw new TypeError('Person update does not fit its nature.');
-      await connection.execute(`UPDATE law_people SET full_name = ?, trade_name = ?, birth_date = ?, birthplace = ? ${byPerson}`, [
+      await connection.execute(`UPDATE law_people
+        SET full_name = ?, trade_name = ?, birth_date = ?, birthplace = ?, updated_at = CURRENT_TIMESTAMP(3) ${byPerson}`, [
         input.fullName ?? current.fullName,
         input.tradeName === undefined ? current.tradeName : input.tradeName,
         input.birthDate === undefined ? toCalendarDate(current.birthDate) : input.birthDate,

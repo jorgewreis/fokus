@@ -24,6 +24,8 @@ describe('formatos do cadastro de pessoas (REI-701)', () => {
   it('formata telefone, CEP e datas sem fuso', () => {
     expect(formatPhone('73999990000')).toBe('(73) 99999-0000');
     expect(formatPhone('7132221111')).toBe('(71) 3222-1111');
+    expect(formatPhone('5573999990000')).toBe('5573999990000');
+    expect(phoneDigits(formatPhone('5573999990000'))).toBe('5573999990000');
     expect(phoneDigits('(73) 99999-0000')).toBe('73999990000');
     expect(phoneDigits('+351 912 345 678')).toBe('+351912345678');
     expect(formatPostalCode('45650000')).toBe('45650-000');

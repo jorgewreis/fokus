@@ -98,6 +98,7 @@ integration('sectors in isolated MySQL', { timeout: 30_000 }, () => {
     await expect(people.create(lead, { nature: 'legal', fullName: 'Empresa Rei701 Repetida', documents: [{ type: 'cnpj', number: '11222333000181' }] }))
       .rejects.toBeInstanceOf(PersonTaxIdTakenError);
     const linked = await people.update(lead, ana.id, { companies: [{ companyId: company.id, role: 'Sócia' }] });
+    expect(Date.parse(linked.updatedAt)).toBeGreaterThan(Date.parse(ana.updatedAt));
     expect(linked.companies).toEqual([{ companyId: company.id, companyName: 'Empresa Rei701 Ltda', role: 'Sócia' }]);
     expect((await people.detail(lead, company.id)).members).toEqual([{ personId: ana.id, fullName: 'Pessoa Rei701 Ana', role: 'Sócia' }]);
     await expect(people.update(lead, ana.id, { companies: [{ companyId: ana.id }] })).rejects.toBeInstanceOf(PersonCompanyInvalidError);

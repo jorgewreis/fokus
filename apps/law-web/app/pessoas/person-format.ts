@@ -68,8 +68,9 @@ export function formatPostalCode(value: string): string {
 /** (73) 99999-0000 para celular, (73) 3222-1111 para fixo; número estrangeiro (com +) fica como digitado. */
 export function formatPhone(value: string): string {
   if (value.trim().startsWith('+')) return value;
-  const digits = digitsOf(value).slice(0, 11);
-  if (digits.length <= 2) return digits;
+  const digits = digitsOf(value);
+  // Acima de 11 dígitos (DDI sem "+"), o número fica só com os dígitos, sem cortar nenhum.
+  if (digits.length <= 2 || digits.length > 11) return digits;
   const area = `(${digits.slice(0, 2)}) `;
   const rest = digits.slice(2);
   if (rest.length <= 4) return `${area}${rest}`;
