@@ -4,7 +4,7 @@ import Button from '../action-button';
 import type { LawTaskModelStageState } from '@fokus/contracts';
 import { useEffect, useState } from 'react';
 import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
-import { canGoBack, canGoForward, modelStageDelay, modelStageRows } from './model-stage-model';
+import { canGoBack, canGoForward, modelStageDelay, modelStageRows, NATURE_LABEL, otherStages, PROOF_LABEL } from './model-stage-model';
 
 /**
  * Etapas do modelo de tarefa em andamento: linha do tempo com o tempo máximo de cada etapa e a ação na linha atual.
@@ -22,10 +22,10 @@ export function ModelStagePanel({ base, canChange }: { base: string; canChange: 
   }, [path]);
   if (!state) return null;
 
-  async function move(direction: 'next' | 'previous') {
+  async function move(step: { direction: 'next' | 'previous' } | { toPosition: number }) {
     setBusy(true); setError('');
     try {
-      const response = await lawSend('POST', path, { direction });
+      const response = await lawSend('POST', path, step);
       setState(await response.json() as LawTaskModelStageState);
     } catch (failure) {
       setError(failure instanceof LawApiError && failure.code === 'permission_denied'
@@ -49,11 +49,13 @@ export function ModelStagePanel({ base, canChange }: { base: string; canChange: 
         {rows.map((row) => (
           <li key={row.position} className={`is-${row.status}`} aria-current={row.status === 'current' ? 'step' : undefined}>
             <span className="model-stages__dot" aria-hidden="true" />
-            <span><b>{row.name}</b> <span className="panel-note">· {row.detail}</span></span>
+            <span><b>{row.name}</b> <span className="panel-note">· {row.detail}</span>
+              {row.nature !== 'common' && <span className="panel-note"> · {NATURE_LABEL[row.nature]}{row.requiresProof ? `, ${PROOF_LABEL[row.nature]}` : ''}</span>}</span>
             {row.status === 'current' && canChange ? (
               <span className="model-stages__actions">
-                {canGoForward(state) && <Button appearance="primary" isDisabled={busy} onClick={() => void move('next')}>Avançar</Button>}
-                {canGoBack(state) && <Button isDisabled={busy} onClick={() => void move('previous')}>Voltar</Button>}
+                {canGoForward(state) && <Button appearance="primary" isDisabled={busy} onClick={() => void move({ direction: 'next' })}>Avançar</Button>}
+                {canGoBack(state) && <Button isDisabled={busy} onClick={() => void move({ direction: 'previous' })}>Voltar</Button>}
+                {otherStages(state).map((target) => <Button key={target.position} isDisabled={busy} onClick={() => void move({ toPosition: target.position })}>Ir para {target.name}</Button>)}
               </span>
             ) : <span className="panel-note">{row.notice}</span>}
           </li>

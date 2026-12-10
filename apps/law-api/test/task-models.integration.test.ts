@@ -51,7 +51,8 @@ integration('task models in isolated MySQL', { timeout: 30_000 }, () => {
     expect(next.versions[1]).toMatchObject({ minimumPriority: 'urgent', maximumDays: 3, overdueDaysPerLevel: 3 });
     expect(next.versions[0]?.stages).toEqual([]);
     expect(next.versions[1]?.stages).toEqual([
-      { position: 1, name: 'Em minuta', maximumDays: 2, notify: 'assignee' }, { position: 2, name: 'Em revisão', maximumDays: 1, notify: 'both' },
+      { position: 1, name: 'Em minuta', maximumDays: 2, notify: 'assignee', nature: 'common', requiresProof: false, transitions: [2] },
+      { position: 2, name: 'Em revisão', maximumDays: 1, notify: 'both', nature: 'common', requiresProof: false, transitions: [0, 1] },
     ]);
   });
 

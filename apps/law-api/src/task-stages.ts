@@ -4,6 +4,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { LawSession } from '@fokus/auth';
 import { canReadProcessInScope, hasLawPermission, type LawRole } from './authorization.js';
 import type { TaskModelStageNotify } from './task-models.js';
+import { directionTarget, effectiveTransitions, type StageNature } from './task-stage-flow.js';
 
 export class TaskStageNotFoundError extends Error {}
 export class TaskStageNotAllowedError extends Error {}
@@ -12,7 +13,7 @@ export class TaskStageBoundaryError extends Error {}
 const DAY_MS = 86_400_000;
 
 export interface TaskStageView {
-  stages: readonly { position: number; name: string; maximumDays: number; notify: TaskModelStageNotify }[];
+  stages: readonly { position: number; name: string; maximumDays: number; notify: TaskModelStageNotify; nature: StageNature; requiresProof: boolean; transitions: readonly number[] }[];
   current: number;
   enteredAt: string;
   dueAt: string;
@@ -53,11 +54,17 @@ export class TaskStageService {
   }
 
   private async view(session: LawSession, spaceId: string, row: Row): Promise<TaskStageView> {
-    const [stages] = await this.pool.execute<Array<RowDataPacket & { position: number; name: string; maximumDays: number; notify: TaskModelStageNotify }>>(
-      `SELECT position, name, maximum_days AS maximumDays, notify FROM law_task_model_stages
+    const [stages] = await this.pool.execute<Array<RowDataPacket & { position: number; name: string; maximumDays: number; notify: TaskModelStageNotify;
+      nature: StageNature; requiresProof: number; transitions: number[] | string | null }>>(
+      `SELECT position, name, maximum_days AS maximumDays, notify, nature, requires_proof AS requiresProof, transitions FROM law_task_model_stages
        WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND model_id = ? AND version_number = ? ORDER BY position`,
       [session.tenant.organizationId, session.tenant.unitId, spaceId, row.modelId, row.version]);
-    const list = stages.map((stage) => ({ position: Number(stage.position), name: stage.name, maximumDays: Number(stage.maximumDays), notify: stage.notify }));
+    const list = stages.map((stage) => ({
+      position: Number(stage.position), name: stage.name, maximumDays: Number(stage.maximumDays), notify: stage.notify,
+      nature: stage.nature, requiresProof: Boolean(stage.requiresProof),
+      transitions: effectiveTransitions(Number(stage.position), stages.length,
+        stage.transitions === null ? null : (typeof stage.transitions === 'string' ? JSON.parse(stage.transitions) as number[] : stage.transitions)),
+    }));
     const current = list.find((stage) => stage.position === Number(row.position));
     if (!current) throw new TaskStageNotFoundError();
     const dueAt = new Date(row.enteredAt.getTime() + current.maximumDays * DAY_MS);
@@ -70,13 +77,14 @@ export class TaskStageService {
   }
 
   /** Avança ou volta uma etapa. Só o alocado ou quem pode alocar muda a etapa, e só de tarefa aberta. */
-  async move(session: LawSession, role: LawRole, spaceId: string, taskId: string, direction: 'next' | 'previous',
+  async move(session: LawSession, role: LawRole, spaceId: string, taskId: string, step: { direction: 'next' | 'previous' } | { toPosition: number },
     mayAssign: boolean): Promise<TaskStageView> {
     const row = await this.load(session, role, spaceId, taskId);
     if (!row.open || !(mayAssign || row.assigneeSubject === session.subject)) throw new TaskStageNotAllowedError();
     const before = await this.view(session, spaceId, row);
-    const target = before.current + (direction === 'next' ? 1 : -1);
-    if (!before.stages.some((stage) => stage.position === target)) throw new TaskStageBoundaryError();
+    const allowed = before.stages.find((stage) => stage.position === before.current)?.transitions ?? [];
+    const target = 'toPosition' in step ? step.toPosition : directionTarget(before.current, allowed, step.direction);
+    if (target === null || target < 1 || !allowed.includes(target) || !before.stages.some((stage) => stage.position === target)) throw new TaskStageBoundaryError();
     const connection = await this.pool.getConnection();
     try {
       await connection.beginTransaction();
@@ -113,14 +121,16 @@ export function registerTaskStageRoutes(app: FastifyInstance, pool: Pool): void 
     try { return await service.get(session, authorization.role, request.params.spaceId, request.params.workItemId); }
     catch (error) { if (error instanceof TaskStageNotFoundError) return reply.code(404).send({ error: 'model_stage_not_found' }); throw error; }
   });
-  app.post<{ Params: { spaceId: string; workItemId: string }; Body: { direction: 'next' | 'previous' } }>('/workspaces/:spaceId/work-items/:workItemId/model-stage', {
-    schema: { params, body: { type: 'object', additionalProperties: false, required: ['direction'], properties: { direction: { type: 'string', enum: ['next', 'previous'] } } } },
+  app.post<{ Params: { spaceId: string; workItemId: string }; Body: { direction?: 'next' | 'previous'; toPosition?: number } }>('/workspaces/:spaceId/work-items/:workItemId/model-stage', {
+    schema: { params, body: { type: 'object', additionalProperties: false, minProperties: 1, maxProperties: 1, properties: {
+      direction: { type: 'string', enum: ['next', 'previous'] }, toPosition: { type: 'integer', minimum: 1, maximum: 20 } } } },
   }, async (request, reply) => {
     reply.header('Cache-Control', 'no-store');
     const { session, authorization, allowed } = await authorize(request, 'work.update');
     if (!allowed || !authorization) return reply.code(403).send({ error: 'permission_denied' });
     try {
-      return await service.move(session, authorization.role, request.params.spaceId, request.params.workItemId, request.body.direction,
+      return await service.move(session, authorization.role, request.params.spaceId, request.params.workItemId,
+        request.body.toPosition !== undefined ? { toPosition: request.body.toPosition } : { direction: request.body.direction ?? 'next' },
         hasLawPermission(authorization, 'work.assign'));
     } catch (error) {
       if (error instanceof TaskStageNotFoundError) return reply.code(404).send({ error: 'model_stage_not_found' });
