@@ -56,8 +56,7 @@ function Board({ canCreate }: { canCreate: boolean }) {
     <>
       <ProcessesOverview summary={view.summary} />
       <p className="module-dashboard__note">
-        Atualizado às {new Date(view.summary.generatedAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}.{' '}
-        <Link href="/processos/lista">Abrir a lista de processos</Link>
+        Atualizado às {new Date(view.summary.generatedAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}.
       </p>
     </>
   );
