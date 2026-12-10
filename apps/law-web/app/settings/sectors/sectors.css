@@ -30,3 +30,9 @@
 .sectors-tag--mut { background: #eee; color: #555; }
 .sectors-note { margin: 0; color: var(--law-ink-soft); font-size: 12px; }
 @media (max-width: 800px) { .sectors-layout { grid-template-columns: 1fr; } .sectors-fields { grid-template-columns: 1fr; } }
+
+.sectors-acts { margin-top: 16px; padding: 16px; display: grid; gap: 8px; }
+.sectors-acts h2 { margin: 0; font-size: 15px; }
+.sectors-acts-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.sectors-acts-list li { display: flex; justify-content: space-between; align-items: center; padding: 4px 0; border-bottom: 1px solid var(--law-border); }
+.sectors-acts form { display: flex; gap: 8px; }

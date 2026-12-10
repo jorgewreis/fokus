@@ -8,7 +8,8 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { lawGet } from '../../lib/law-api';
+import { lawGet, lawSend } from '../../lib/law-api';
+import { ActionMenu } from '../tasks/task-table';
 import { useLawSession } from '../session-context';
 import { CourtConsultationsBlock } from '../tasks/court-consultations';
 import { DefendantsBlock } from './defendants-block';
@@ -20,11 +21,19 @@ import { ProcessesOverview } from './processes-overview';
 import { SituationBlock } from './situation-block';
 import { COURT_CONSULTATION_RESTRICTED_NOTE, parseSecrecyLevel, secrecyLabel, shortDate } from './labels';
 
-type Column = 'subjects' | 'situation' | 'lastConsulted' | 'secrecy';
+type Column = 'sector' | 'subjects' | 'situation' | 'lastConsulted' | 'secrecy';
 const columnNames: Record<Column, string> = {
-  subjects: 'Assuntos', situation: 'Situação', lastConsulted: 'Última consulta', secrecy: 'Sigilo',
+  sector: 'Setor', subjects: 'Assuntos', situation: 'Situação', lastConsulted: 'Última consulta', secrecy: 'Sigilo',
 };
 const allColumns = Object.keys(columnNames) as Column[];
+
+const originLabel = { manual: 'movido manualmente', model: 'modelo', datajud: 'DataJud' } as const;
+const SECTOR_CLASS = (name: string) => (name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase() === 'gabinete' ? 'processes-sector--gabinete' : 'processes-sector--cartorio');
+
+function daysAgo(iso: string): string {
+  const days = Math.floor((Date.now() - Date.parse(iso)) / 86_400_000);
+  return days <= 0 ? 'hoje' : days === 1 ? 'há 1 dia' : `há ${days} dias`;
+}
 
 type View = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; items: LawProcessListItem[] };
 
@@ -75,6 +84,9 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
   const [reloads, setReloads] = useState(0);
   const [shown, setShown] = useState<Column[]>(allColumns);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [sectorFilter, setSectorFilter] = useState<string | null>(null);
+  const [targets, setTargets] = useState<Array<{ id: string; name: string }>>([]);
+  const [moveFailed, setMoveFailed] = useState(false);
   // Deep-link REI-673: URL `cnj` é a fonte; selectedCnj cobre o clique antes do router atualizar.
   const [selectedCnj, setSelectedCnj] = useState<string | null>(() => deepCnj);
   const [urlCnj, setUrlCnj] = useState(deepCnj);
@@ -88,6 +100,20 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
       .catch(() => { if (live) setView({ status: 'failed' }); });
     return () => { live = false; };
   }, [query, reloads]);
+
+  useEffect(() => {
+    let live = true;
+    lawGet<{ sectors: Array<{ id: string; name: string }> }>('/process-sectors').then((result) => { if (live) setTargets(result.sectors); }).catch(() => undefined);
+    return () => { live = false; };
+  }, []);
+
+  async function moveTo(item: LawProcessListItem, sectorId: string) {
+    setMoveFailed(false);
+    try {
+      await lawSend('POST', `/processes/${encodeURIComponent(item.cnj)}/sector`, { sectorId });
+      setReloads((current) => current + 1);
+    } catch { setMoveFailed(true); }
+  }
 
   if (deepCnj !== urlCnj) {
     setUrlCnj(deepCnj);
@@ -178,21 +204,39 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
           <p>Cadastre um processo pelo número CNJ. A consulta ao DataJud e ao DJEN roda em segundo plano depois de salvar.</p>
         </div>
       )}
+      {view.status === 'ready' && view.items.length > 0 && show('sector') && targets.length > 0 && (
+        <div className="processes-chips" role="group" aria-label="Filtrar por setor">
+          <button type="button" className="task-chip" aria-pressed={sectorFilter === null} onClick={() => setSectorFilter(null)}>Todos {view.items.length}</button>
+          {targets.map((target) => (
+            <button key={target.id} type="button" className="task-chip" aria-pressed={sectorFilter === target.id} onClick={() => setSectorFilter(target.id)}>
+              {target.name} {view.items.filter((item) => item.sector?.id === target.id).length}
+            </button>
+          ))}
+          {moveFailed && <span className="processes-help" role="alert">Não foi possível mover o processo.</span>}
+        </div>
+      )}
       {view.status === 'ready' && view.items.length > 0 && (
         <div className="task-table-scroll">
           <table className="task-table processes-table">
             <thead><tr>
               <th>Número CNJ</th>
+              {show('sector') && <th>Setor</th>}
               {show('subjects') && <th>Assuntos</th>}
               {show('situation') && <th>Situação</th>}
               {show('lastConsulted') && <th>Última consulta</th>}
               {show('secrecy') && <th>Sigilo</th>}
+              {canCreate && targets.length > 0 && <th aria-label="Ações" />}
             </tr></thead>
             <tbody>
-              {view.items.map((item) => (
+              {view.items.filter((item) => !sectorFilter || item.sector?.id === sectorFilter).map((item) => (
                 <tr key={item.id} className={open?.id === item.id ? 'is-open' : undefined}>
                   <td><span className="processes-number"><button type="button" className="processes-row" onClick={() => openProcess(item)}>{item.cnj}</button>{item.hasNews && <NewMark />}</span>
                     <span className={item.className ? 'processes-class' : 'processes-class processes-class--empty'}>{item.className ?? 'Classe não informada'}</span></td>
+                  {show('sector') && <td>{item.sector ? (
+                    <span className="processes-sector"><span className={`processes-tag ${SECTOR_CLASS(item.sector.name)}`}>{item.sector.name}</span>
+                      <span className="processes-sector-note">{item.sector.since && item.sector.origin
+                        ? `${daysAgo(item.sector.since)} · ${item.sector.act ? `${item.sector.act} · ` : ''}${originLabel[item.sector.origin]}` : 'Setor padrão'}</span></span>
+                  ) : '—'}</td>}
                   {show('subjects') && <td>{item.subjects.length > 0 ? item.subjects.join(' · ') : '—'}</td>}
                   {show('situation') && <td>{item.situation
                     ? item.situation.text : '—'}</td>}
@@ -200,6 +244,14 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
                     ? shortDate(item.lastConsultedAt) : '—'}</td>}
                   {show('secrecy') && <td><span className={`processes-tag${item.confidentialityLevel > 0 ? ' processes-tag--secret' : ''}`}>
                     {secrecyLabel(item.confidentialityLevel)}</span></td>}
+                  {canCreate && targets.length > 0 && (() => {
+                    const other = targets.find((target) => target.id !== item.sector?.id);
+                    return <td>{other && (
+                      <ActionMenu label={`Ações do processo ${item.cnj}`}>
+                        <li><button type="button" onClick={() => void moveTo(item, other.id)}>Mover para o {other.name}</button></li>
+                      </ActionMenu>
+                    )}</td>;
+                  })()}
                 </tr>
               ))}
             </tbody>

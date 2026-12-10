@@ -246,6 +246,16 @@ export const lawProcessListItemSchema = {
       },
     }] },
     situationEditable: { type: 'boolean' },
+    sector: { anyOf: [{ type: 'null' }, {
+      type: 'object', additionalProperties: false, required: ['id', 'name', 'since', 'origin', 'act'],
+      properties: {
+        id: { type: 'string', minLength: 1, maxLength: 64 },
+        name: { type: 'string', minLength: 1, maxLength: 80 },
+        since: { type: ['string', 'null'], format: 'date-time' },
+        origin: { type: ['string', 'null'], enum: ['manual', 'model', 'datajud', null] },
+        act: { type: ['string', 'null'], maxLength: 255 },
+      },
+    }] },
     subjects: { type: 'array', maxItems: 50, items: { type: 'string', minLength: 1, maxLength: 255 } },
     className: { type: ['string', 'null'], minLength: 1, maxLength: 255 },
     confidentialityLevel: { type: 'integer', enum: LAW_PROCESS_CONFIDENTIALITY_LEVELS },

@@ -84,7 +84,7 @@ describe('situação do processo (REI-658)', () => {
         lastConsultedAt: null, lastConsultedSource: null, hasNews: 0,
       },
     ];
-    const pool = { execute: async () => [rows, []] } as unknown as Pool;
+    const pool = { execute: async (sql: string) => [/law_sectors/.test(sql) ? [] : rows, []] } as unknown as Pool;
     const [withManual, fromDatajud] = await new ProcessListService(pool).list(session, 'administrator', { limit: 50 });
     expect(withManual).toMatchObject({
       situation: { text: 'Em andamento', origin: 'manual' },

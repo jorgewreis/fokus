@@ -214,9 +214,23 @@ export interface LawProcessListItem {
   situation: { text: string; movement: string | null; date: string | null; origin: 'datajud' | 'manual' } | null;
   /** Sempre verdadeiro: a unidade pode cadastrar e alterar a situação mesmo após consulta ao DataJud. */
   situationEditable: boolean;
+  /** Setor em que o processo está agora (REI-683). Sem movimentação registrada, o processo está no Cartório (since e origin nulos). */
+  sector?: { id: string; name: string; since: string | null; origin: 'manual' | 'model' | 'datajud' | null; act: string | null } | null;
   subjects: string[];
   createdAt: string;
 }
+
+export interface LawProcessSectorMove {
+  id: string;
+  fromSector: string | null;
+  toSector: string;
+  origin: 'manual' | 'model' | 'datajud';
+  act: string | null;
+  movedBy: string | null;
+  movedAt: string;
+}
+
+export interface LawSectorMoveAct { act: string; enabled: boolean }
 
 export interface LawProcessDefendant {
   id: string;

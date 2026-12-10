@@ -117,3 +117,9 @@
 @keyframes processes-grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 @media (max-width: 1000px) { .processes-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .processes-charts { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { .processes-kpi, .processes-card, .processes-panel, .processes-bars__track i, .processes-donut__arc { animation: none; transition: none; } }
+
+.processes-chips { display: flex; align-items: center; gap: 6px; padding: 0 16px 10px; flex-wrap: wrap; }
+.processes-sector { display: grid; gap: 2px; justify-items: start; }
+.processes-sector-note { color: var(--law-muted); font-size: 12px; }
+.processes-tag.processes-sector--gabinete { background: #E4DCEF; color: #3B1F5C; }
+.processes-tag.processes-sector--cartorio { background: #F1F4DC; color: #4F5A14; }

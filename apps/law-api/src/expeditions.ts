@@ -41,6 +41,7 @@ import {
 } from './work-item-kinds.js';
 import { claimOnExecution, drawLottery } from './allocation.js';
 import { formatCnjNumber } from './processes.js';
+import { SectorMoveService } from './sector-moves.js';
 import { canReadProcessInScope, hasLawPermission, processVisibilitySql, type AuthorizationSnapshot, type LawRole } from './authorization.js';
 import { evaluateTemplateConditions, isValidCnjNumber, type LawExpeditionCondition } from '@fokus/contracts';
 import { normalizeRegisteredTaskPoints } from './production-score.js';
@@ -369,6 +370,10 @@ export class ExpeditionService {
       await connection.rollback();
       throw error;
     } finally { connection.release(); }
+    // Expedição nascida de modelo (de expedição ou de tarefa) cujo ato é Despacho, Sentença... leva o processo do Gabinete ao Cartório (REI-683).
+    if (source || modelTerms.some(Boolean)) {
+      await new SectorMoveService(this.pool).applyActs(session.tenant, process.processId, [input.determinationTitle, input.origin], 'model').catch(() => false);
+    }
     const created = await this.get(session, role, spaceId, expeditionId);
     if (!created) throw new Error('Created expedition could not be read back.');
     return created;
