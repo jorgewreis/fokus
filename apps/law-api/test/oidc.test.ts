@@ -51,6 +51,15 @@ describe('Fokus Cloud OIDC token verifier', () => {
     }
   });
 
+  it('exposes the Law unit chosen in Fokus Cloud and ignores a malformed one', async () => {
+    const chosen = await createVerifier().verify(signedIdToken({ fokus_law_unit: { organization_id: 'org-a', unit_id: 'unit-b' } }), nonce);
+    assert.deepEqual(chosen.selectedUnit, { organizationId: 'org-a', unitId: 'unit-b' });
+    for (const claim of [undefined, 'org-a|unit-b', { organization_id: 'org-a' }, { organization_id: ' org-a', unit_id: 'unit-b' }]) {
+      const identity = await createVerifier().verify(signedIdToken({ fokus_law_unit: claim }), nonce);
+      assert.equal(identity.selectedUnit, undefined);
+    }
+  });
+
   it('rejects an ID token without verified MFA evidence', async () => {
     await assert.rejects(createVerifier().verify(signedIdToken({ acr: 'urn:fokus:loa:1' }), nonce), /oidc_mfa_required/);
   });

@@ -94,3 +94,21 @@ html:has(.law-login-page){background:#1b1028}
 .law-login-glass .law-system-hint{font-size:.78rem;color:rgba(255,255,255,.6)}
 .law-login-glass .law-system-last{justify-self:start;margin-top:.15rem;padding:.08rem .5rem;border-radius:999px;font-size:.68rem;font-weight:700;color:#2b1544;background:var(--login-olive-soft)}
 .law-login-glass .law-system-option img{flex:none;filter:invert(1);opacity:.8}
+/* Escolha da unidade do Law depois do autenticador (OidcController::unitChoicePage). */
+.law-login-glass .law-unit-list{border:0;margin:0 0 1rem;padding:0;min-width:0}
+.law-login-glass .law-visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.law-login-glass .law-unit-group{margin:1rem 0 .5rem;color:rgba(255,255,255,.5);font-size:.68rem;font-weight:700;letter-spacing:.14em;text-transform:uppercase}
+.law-login-glass .law-unit-option{position:relative;display:flex;align-items:center;gap:.85rem;padding:.75rem .9rem;margin-bottom:.5rem;border-radius:16px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);cursor:pointer;color:#fff}
+.law-login-glass .law-unit-option input{position:absolute;opacity:0;pointer-events:none}
+.law-login-glass .law-unit-option:has(input:checked){border-color:var(--login-olive);background:rgba(183,190,126,.14)}
+.law-login-glass .law-unit-option:has(input:focus-visible){outline:2px solid var(--login-olive-soft);outline-offset:2px}
+.law-login-glass .law-unit-avatar{display:grid;place-items:center;flex:none;width:38px;height:38px;border-radius:50%;color:#2b1544;font-weight:800;font-size:.85rem;background:var(--login-olive)}
+.law-login-glass .law-unit-option:nth-of-type(even) .law-unit-avatar{background:var(--login-olive-soft)}
+.law-login-glass .law-unit-text{display:grid;gap:.1rem;min-width:0}
+.law-login-glass .law-unit-name{font-weight:700;font-size:.9rem}
+.law-login-glass .law-unit-role{color:rgba(255,255,255,.6);font-size:.76rem}
+.law-login-glass .law-unit-last{margin-left:auto;white-space:nowrap;border-radius:999px;padding:.2rem .6rem;background:var(--login-olive);color:#2b1544;font-size:.68rem;font-weight:700}
+/* Resumo do convite na tela de definir senha. */
+.law-login-glass .law-invite-summary{margin:0 0 1rem;padding:.8rem 1rem;border-radius:16px;background:rgba(183,190,126,.12);border:1px solid rgba(183,190,126,.35);color:#fff;font-size:.86rem}
+.law-login-glass .law-invite-summary[hidden]{display:none}
+.law-login-glass .law-invite-summary ul{margin:.4rem 0 0;padding-left:1.1rem;color:rgba(255,255,255,.75)}

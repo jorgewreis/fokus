@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import {
   isLawSession,
@@ -11,14 +11,12 @@ import {
   type VerifiedCloudIdentity,
 } from '@fokus/auth';
 import type { CloudOidcVerifier } from '@fokus/auth/oidc';
-import type { LawProfileStore, LawUnitOption, MysqlTenantScopedRepository, TenantContextResolver } from './tenancy.js';
+import type { LawProfileStore, MysqlTenantScopedRepository, TenantContextResolver } from './tenancy.js';
 
 const SESSION_BYTES = 32;
 const SESSION_COOKIE_MAX_LENGTH = 64;
 const CSRF_HEADER = 'x-csrf-token';
 const SUPPORT_SESSION_MS = 30 * 60 * 1000;
-/** Prazo para escolher a unidade depois do login, quando a identidade tem mais de uma. */
-const UNIT_SELECTION_MS = 10 * 60 * 1000;
 // ADR-0003: a sessão de suporte só alcança estas rotas, por lista e nunca por exclusão.
 export const SUPPORT_ROUTES: ReadonlySet<string> = new Set([
   'GET /auth/session', 'GET /auth/authorization', 'GET /auth/csrf', 'POST /auth/logout',
@@ -58,46 +56,6 @@ const encode = (value: Buffer): string => value.toString('base64url');
 const sha256 = (value: string): string => createHash('sha256').update(value).digest('hex');
 const csrfFor = (sessionId: string, secret: string): string =>
   encode(createHmac('sha256', secret).update(`law-csrf:v1:${sessionId}`).digest());
-
-type UnitSelectionTicket = {
-  identity: VerifiedCloudIdentity;
-  units: Array<[string, string]>;
-  expiresAt: number;
-  ticketId: string;
-};
-
-/**
- * Bilhete da escolha de unidade: cifrado e autenticado (AES-256-GCM) para que o navegador o guarde
- * sem ler a identidade (há CPF nela) nem alterá-la. Vale uma vez e por pouco tempo.
- */
-const selectionKey = (secret: string): Buffer => createHash('sha256').update(`law-unit-selection:v1:${secret}`).digest();
-function sealUnitSelection(ticket: UnitSelectionTicket, secret: string): string {
-  const iv = randomBytes(12);
-  const cipher = createCipheriv('aes-256-gcm', selectionKey(secret), iv);
-  const body = Buffer.concat([cipher.update(JSON.stringify(ticket), 'utf8'), cipher.final()]);
-  return encode(Buffer.concat([iv, cipher.getAuthTag(), body]));
-}
-function openUnitSelection(token: string, secret: string): UnitSelectionTicket | null {
-  try {
-    const raw = Buffer.from(token, 'base64url');
-    if (raw.length < 29) return null;
-    const decipher = createDecipheriv('aes-256-gcm', selectionKey(secret), raw.subarray(0, 12));
-    decipher.setAuthTag(raw.subarray(12, 28));
-    const ticket = JSON.parse(Buffer.concat([decipher.update(raw.subarray(28)), decipher.final()]).toString('utf8')) as UnitSelectionTicket;
-    if (typeof ticket?.expiresAt !== 'number' || typeof ticket.ticketId !== 'string' || !Array.isArray(ticket.units)) return null;
-    return ticket;
-  } catch {
-    return null;
-  }
-}
-const unitView = (unit: LawUnitOption) => ({
-  organizationId: unit.organizationId, unitId: unit.unitId,
-  unitName: unit.unitName, organizationName: unit.organizationName, roleCode: unit.roleCode,
-});
-const unitProperties = {
-  organizationId: { type: 'string', minLength: 1, maxLength: 64 },
-  unitId: { type: 'string', minLength: 1, maxLength: 64 },
-} as const;
 
 const equal = (left: string, right: string): boolean => {
   const a = Buffer.from(left);
@@ -247,7 +205,7 @@ export function registerLawAuthentication(app: FastifyInstance, options: AuthOpt
   app.decorateRequest('lawSession', null);
   app.decorate('lawSessionAuthority', authority);
 
-  app.post<{ Body: { idToken: string; nonce: string; preferredUnit?: TenantContext } }>('/auth/exchange', {
+  app.post<{ Body: { idToken: string; nonce: string } }>('/auth/exchange', {
     config: { auth: 'public' },
     schema: {
       body: {
@@ -255,8 +213,6 @@ export function registerLawAuthentication(app: FastifyInstance, options: AuthOpt
         properties: {
           idToken: { type: 'string', minLength: 1, maxLength: 16384 },
           nonce: { type: 'string', minLength: 16, maxLength: 256 },
-          // Unidade lembrada neste dispositivo; só vale se ainda estiver entre as lotações ativas.
-          preferredUnit: { type: 'object', additionalProperties: false, required: ['organizationId', 'unitId'], properties: unitProperties },
         },
       },
     },
@@ -272,25 +228,16 @@ export function registerLawAuthentication(app: FastifyInstance, options: AuthOpt
       const resolver = options.tenantContextResolver;
       let tenant: TenantContext | null;
       if (resolver.listUnits) {
+        // A unidade é escolhida no Fokus Cloud, que é a fonte das lotações, e chega assinada no token.
+        // O Law só a aceita se ela também estiver entre as lotações ativas projetadas para esta identidade.
         const units = await resolver.listUnits(identity.issuer, identity.subject, identity.cpf);
-        const preferred = request.body.preferredUnit;
-        const remembered = preferred
-          ? units.find((unit) => unit.organizationId === preferred.organizationId && unit.unitId === preferred.unitId) : undefined;
-        if (units.length > 1 && !remembered) {
-          if (!await options.store.consumeTokenId(sha256(identity.tokenId), identity.tokenExpiresAt)) {
-            return reply.header('Cache-Control', 'no-store').code(401).send({ error: 'invalid_identity_token' });
-          }
-          const verified: VerifiedCloudIdentity = { ...identity };
-          delete (verified as Partial<typeof identity>).tokenId;
-          delete (verified as Partial<typeof identity>).tokenExpiresAt;
-          const selectionToken = sealUnitSelection({
-            identity: verified, units: units.map((unit) => [unit.organizationId, unit.unitId]),
-            expiresAt: Date.now() + UNIT_SELECTION_MS, ticketId: encode(randomBytes(24)),
-          }, options.csrfSecret);
-          return reply.header('Cache-Control', 'no-store').code(409)
-            .send({ error: 'unit_selection_required', selectionToken, units: units.map(unitView) });
+        const chosen = identity.selectedUnit;
+        const match = chosen ? units.find((unit) => unit.organizationId === chosen.organizationId && unit.unitId === chosen.unitId) : undefined;
+        if (!chosen && units.length > 1) {
+          return reply.header('Cache-Control', 'no-store').code(403).send({ error: 'unit_selection_required' });
         }
-        tenant = remembered ?? units[0] ?? null;
+        const found = chosen ? match : units[0];
+        tenant = found ? { organizationId: found.organizationId, unitId: found.unitId } : null;
       } else {
         tenant = await resolver.resolve(identity.issuer, identity.subject, identity.cpf);
       }
@@ -298,51 +245,13 @@ export function registerLawAuthentication(app: FastifyInstance, options: AuthOpt
       if (!await options.store.consumeTokenId(sha256(identity.tokenId), identity.tokenExpiresAt)) {
         return reply.header('Cache-Control', 'no-store').code(401).send({ error: 'invalid_identity_token' });
       }
-      const scope = { organizationId: tenant.organizationId, unitId: tenant.unitId };
       if (identity.displayName) {
-        await options.profileStore.saveDisplayName(identity.issuer, identity.subject, scope, identity.displayName);
+        await options.profileStore.saveDisplayName(identity.issuer, identity.subject, tenant, identity.displayName);
       }
-      await authority.issue(identity, scope, reply);
-      return reply.code(204).send();
-    } catch (error) {
-      request.log.error({ err: error }, 'Law identity context or session store is unavailable');
-      return reply.header('Cache-Control', 'no-store').code(503).send({ error: 'authentication_unavailable' });
-    }
-  });
-
-  app.post<{ Body: { selectionToken: string; organizationId: string; unitId: string } }>('/auth/select-unit', {
-    config: { auth: 'public' },
-    schema: {
-      body: {
-        type: 'object', additionalProperties: false, required: ['selectionToken', 'organizationId', 'unitId'],
-        properties: { selectionToken: { type: 'string', minLength: 32, maxLength: 16384 }, ...unitProperties },
-      },
-    },
-  }, async (request, reply) => {
-    const ticket = openUnitSelection(request.body.selectionToken, options.csrfSecret);
-    const { organizationId, unitId } = request.body;
-    if (!ticket || ticket.expiresAt <= Date.now() || !isVerifiedCloudIdentity(ticket.identity, Date.now())) {
-      return reply.header('Cache-Control', 'no-store').code(401).send({ error: 'unit_selection_expired' });
-    }
-    if (!ticket.units.some(([org, unit]) => org === organizationId && unit === unitId)) {
-      return reply.header('Cache-Control', 'no-store').code(403).send({ error: 'unit_context_unavailable' });
-    }
-    try {
-      const { identity } = ticket;
-      // A lotação é conferida de novo: pode ter sido suspensa enquanto a pessoa escolhia.
-      const current = await options.tenantContextResolver.listUnits?.(identity.issuer, identity.subject, identity.cpf) ?? [];
-      if (!current.some((unit) => unit.organizationId === organizationId && unit.unitId === unitId)) {
-        return reply.header('Cache-Control', 'no-store').code(403).send({ error: 'unit_context_unavailable' });
-      }
-      if (!await options.store.consumeTokenId(sha256(`unit-selection:${ticket.ticketId}`), ticket.expiresAt)) {
-        return reply.header('Cache-Control', 'no-store').code(401).send({ error: 'unit_selection_expired' });
-      }
-      const tenant = { organizationId, unitId };
-      if (identity.displayName) await options.profileStore.saveDisplayName(identity.issuer, identity.subject, tenant, identity.displayName);
       await authority.issue(identity, tenant, reply);
       return reply.code(204).send();
     } catch (error) {
-      request.log.error({ err: error }, 'Law unit selection could not open a session');
+      request.log.error({ err: error }, 'Law identity context or session store is unavailable');
       return reply.header('Cache-Control', 'no-store').code(503).send({ error: 'authentication_unavailable' });
     }
   });

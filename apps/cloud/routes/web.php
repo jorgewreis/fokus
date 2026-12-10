@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Route;
 Route::get('/.well-known/openid-configuration', [OidcController::class, 'metadata']);
 Route::get('/oauth/authorize', [OidcController::class, 'authorize'])->middleware('throttle:10,1,customer-oidc-authorize');
 Route::post('/oauth/authorize/verify', [OidcController::class, 'verifyTotp'])->middleware(['auth', 'throttle:5,1,customer-oidc-mfa']);
+Route::post('/oauth/authorize/unit', [OidcController::class, 'chooseUnit'])->middleware(['auth', 'throttle:10,1,customer-oidc-unit']);
 Route::post('/oauth/authorize/continue', [OidcController::class, 'continueAfterRecoveryCodes'])->middleware('auth');
 Route::post('/conta/mfa/recuperacao', [MfaRecoveryController::class, 'request'])->middleware(['auth', 'throttle:3,60']);
 Route::post('/portal/mfa-recuperacao/{recovery}/aprovar', [MfaRecoveryController::class, 'approve'])->middleware(['auth', 'throttle:20,1']);

@@ -10,42 +10,36 @@
     <link rel="stylesheet" href="/marketing/products/fokus-law.css?v=20261013-law-horizontal-overflow-v1" />
     <link rel="stylesheet" href="/auth/checkout.css?v=20261014-shared-register-consent-links-v2" />
     <link rel="stylesheet" href="/auth/recuperar-senha.css?v=20261014-shared-auth-card-v1" />
+    <link rel="stylesheet" href="/auth/entrar.css?v=20261210-escolha-unidade-v1" />
   </head>
-  <body class="shared-register-page law-checkout-page law-recovery-page">
-    <a class="law-recovery-skip" href="#reset-title">Pular para recuperação de senha</a>
+  <body class="shared-register-page law-checkout-page law-recovery-page law-login-page">
     <main class="checkout-wrap">
-      <section class="auth-card law-login-card law-checkout-card law-recovery-card" aria-labelledby="reset-title">
-        <a class="law-checkout-brand" data-recovery-brand href="/produtos/fokus-law">FOKUS CLOUD <span>LAW</span></a>
+      <section class="auth-card law-login-card law-checkout-card law-recovery-card law-login-glass" aria-labelledby="reset-title">
+        <a class="law-checkout-brand law-login-brand" href="/"><span class="law-login-logo" aria-hidden="true">F</span>FOKUS CLOUD</a>
         <div class="card-heading law-login-heading">
           <p class="section-kicker">SEGURANÇA DA CONTA</p>
           <h1 class="fs-card-title" id="reset-title">RECUPERE SEU ACESSO.</h1>
           <p class="card-description">Informe o CPF cadastrado. Se a conta estiver elegível, enviaremos as instruções ao e-mail confirmado.</p>
         </div>
-        <form id="reset-form" class="law-recovery-form">
+        <form id="reset-form" class="law-recovery-form" data-login-leave>
           <label class="form-field" for="reset-cpf">
             <span class="fs-form-label">CPF</span>
             <input class="fs-form-control field-size-md" id="reset-cpf" name="cpf" inputmode="numeric" maxlength="14" autocomplete="username" placeholder="000.000.000-00" aria-describedby="message" required />
           </label>
-          <button class="fs-btn fs-btn-primary law-submit" type="submit">Enviar instruções</button>
+          <button class="fs-btn fs-btn-primary law-submit" type="submit">Enviar instruções <img class="law-login-arrow" src="/assets/icons/Keyboard-Arrow-Right--Streamline-Ultimate.png" alt="" aria-hidden="true" width="18" height="18" /></button>
         </form>
         <p id="message" class="form-message law-recovery-message" role="status" aria-live="polite"></p>
-        <a class="law-recovery-back" data-recovery-back href="/produtos/fokus-law">Voltar ao Fokus Law</a>
+        <div class="law-login-foot">
+          <a class="law-recovery-back" href="/entrar">Voltar ao login</a>
+          <span class="law-login-security">O link vale por pouco tempo.</span>
+        </div>
       </section>
     </main>
     <script src="/assets/js/api-client.js"></script>
     <script src="/assets/js/brazilian-documents.js?v=20260930-document-validation-v1"></script>
     <script>
-      const recoveryProduct = new URLSearchParams(location.search).get('produto') === 'fokus-lead' ? 'fokus-lead' : 'fokus-law';
-      const recoveryProductName = recoveryProduct === 'fokus-lead' ? 'Fokus Lead' : 'Fokus Law';
-      const recoveryProductShortName = recoveryProduct === 'fokus-lead' ? 'LEAD' : 'LAW';
-      document.title = `Recuperar senha | ${recoveryProductName}`;
-      document.querySelector('[data-recovery-brand]').href = `/produtos/${recoveryProduct}`;
-      document.querySelector('[data-recovery-brand]').lastChild.textContent = ` ${recoveryProductShortName}`;
-      document.querySelector('[data-recovery-back]').href = `/produtos/${recoveryProduct}`;
-      document.querySelector('[data-recovery-back]').textContent = `Voltar ao ${recoveryProductName}`;
-
       const cpfInput = document.querySelector('#reset-cpf');
-      const cpfMask = window.FokusDocuments.bind(cpfInput, 'cpf');
+      window.FokusDocuments.bind(cpfInput, 'cpf');
       cpfInput.addEventListener('input', () => { cpfInput.removeAttribute('aria-invalid'); document.querySelector('#message').textContent = ''; });
       document.querySelector('#reset-form').onsubmit = async (event) => {
         event.preventDefault();
@@ -54,7 +48,6 @@
         const message = document.querySelector('#message');
         const cpf = window.FokusDocuments.normalize(cpfInput.value, 'cpf');
         if (!window.FokusDocuments.cpf(cpf)) {
-          submit.disabled = false;
           message.dataset.state = 'error';
           message.textContent = 'Informe um CPF válido, com os dígitos verificadores corretos.';
           cpfInput.setAttribute('aria-invalid', 'true');
