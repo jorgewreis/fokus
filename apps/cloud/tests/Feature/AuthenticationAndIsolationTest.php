@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\User;
 use App\Services\PrefixedUlid;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Hashing\HashManager;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
@@ -141,7 +142,8 @@ class AuthenticationAndIsolationTest extends TestCase
             foreach (['admin@example.test', 'nao-existe@example.test'] as $email) {
                 $response = $this->postJson('/api/auth/'.$route, ['email' => $email, 'password' => 'SenhaSegura!2026', 'company_id' => 'EMP', 'profile' => 'admin']);
                 $response->assertNotFound()->assertDontSee('Administrador Teste')->assertDontSee('admin@example.test')->assertDontSee('Empresa Teste');
-                $this->assertSame($missing->json('message'), $response->json('message'), $route);
+                // Mesmo texto de qualquer rota desconhecida, mudando apenas o caminho citado.
+                $this->assertSame(str_replace('rota-inexistente', $route, $missing->json('message')), $response->json('message'), $route);
             }
         }
         $this->assertGuest();
@@ -162,22 +164,29 @@ class AuthenticationAndIsolationTest extends TestCase
             'conta bloqueada' => [['document' => '111.444.777-35', 'password' => 'SenhaSegura!2026'], ['status' => 'bloqueada', 'locked_until' => now()->addMinutes(30)]],
         ];
 
-        $checks = 0;
-        Hash::partialMock()->shouldReceive('check')->andReturnUsing(function (...$arguments) use (&$checks) {
-            $checks++;
+        // Gerenciador de hash real que apenas conta as conferências de senha.
+        $hasher = new class($this->app) extends HashManager
+        {
+            public int $checks = 0;
 
-            return app('hash')->driver()->check(...$arguments);
-        });
+            public function check($value, $hashedValue, array $options = []): bool
+            {
+                $this->checks++;
+
+                return parent::check($value, $hashedValue, $options);
+            }
+        };
+        Hash::swap($hasher);
 
         foreach ($attempts as $case => [$payload, $state]) {
             $user->forceFill(['status' => 'ativa', 'locked_until' => null, 'failed_login_attempts' => 0, 'login_attempt_window_started_at' => null])->save();
             if ($state) {
                 $user->forceFill($state)->save();
             }
-            $checks = 0;
+            $hasher->checks = 0;
 
             $this->postJson('/api/auth/login', $payload)->assertStatus(422)->assertExactJson($expected);
-            $this->assertSame(1, $checks, "O login deve conferir uma senha mesmo no caso: {$case}.");
+            $this->assertSame(1, $hasher->checks, "O login deve conferir uma senha mesmo no caso: {$case}.");
         }
         $this->assertGuest();
     }
