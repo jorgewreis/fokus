@@ -1,4 +1,4 @@
-import type { LawTaskModelInput, LawTaskModelStageNotify, LawTaskModelRule, LawTaskModelVersion, LawTaskPriority } from '@fokus/contracts';
+import type { LawTaskModelInput, LawTaskModelStageNature, LawTaskModelStageNotify, LawTaskModelRule, LawTaskModelVersion, LawTaskPriority } from '@fokus/contracts';
 
 export const PRIORITY_NAMES: Record<LawTaskPriority, string> = {
   low: 'Baixa', medium: 'Média', high: 'Alta', urgent: 'Urgente', critical: 'Crítica',
@@ -15,7 +15,17 @@ export interface RuleDraft {
   maxOpenTasks: string;
 }
 /** Etapa em edição. Concluída e Cancelada são fixas e não aparecem aqui. */
-export interface StageDraft { name: string; maximumDays: string; notify: LawTaskModelStageNotify }
+export interface StageDraft {
+  /** Identifica a etapa nos destinos, para que subir, descer ou remover não bagunce o fluxo. */
+  key: string; name: string; maximumDays: string; notify: LawTaskModelStageNotify;
+  nature: LawTaskModelStageNature; requiresProof: boolean;
+  /** Chaves das etapas de destino; 'done' é Concluída. Nulo mantém o fluxo linear (volta uma, avança uma). */
+  to: string[] | null;
+}
+export const DONE_KEY = 'done';
+export const NATURE_NAMES: Record<LawTaskModelStageNature, string> = { common: 'Comum', signature: 'Assinatura', dispatch: 'Envio' };
+export const NATURE_OPTIONS = Object.keys(NATURE_NAMES) as LawTaskModelStageNature[];
+export const PROOF_NAMES: Record<LawTaskModelStageNature, string> = { common: '', signature: 'exige anexo assinado', dispatch: 'exige comprovante de envio' };
 export interface ModelDraft {
   name: string; points: string; minimumPriority: LawTaskPriority; maximumDays: string; overdueDaysPerLevel: string; rules: RuleDraft[];
   stages: StageDraft[];
@@ -24,15 +34,59 @@ export const NOTIFY_NAMES: Record<LawTaskModelStageNotify, string> = {
   assignee: 'Responsável', lead: 'Chefia', both: 'Chefia e responsável', nobody: 'Ninguém',
 };
 export const NOTIFY_OPTIONS = Object.keys(NOTIFY_NAMES) as LawTaskModelStageNotify[];
-export const emptyStage = (): StageDraft => ({ name: '', maximumDays: '2', notify: 'assignee' });
+let stageCounter = 0;
+export const newStageKey = (): string => `stage-${++stageCounter}`;
+export const emptyStage = (): StageDraft => ({ key: newStageKey(), name: '', maximumDays: '2', notify: 'assignee', nature: 'common', requiresProof: false, to: null });
+
+/** Destinos da etapa: os escolhidos ou, sem escolha, voltar uma etapa e avançar uma (a última avança para Concluída). */
+export function stageTargets(stages: readonly StageDraft[], index: number): string[] {
+  const stage = stages[index];
+  if (stage?.to) return stage.to;
+  const targets: string[] = [];
+  if (index > 0) targets.push(stages[index - 1].key);
+  targets.push(index < stages.length - 1 ? stages[index + 1].key : DONE_KEY);
+  return targets;
+}
+
+/** Liga ou desliga um destino da etapa e passa o fluxo da etapa a explícito. */
+export function toggleStageTarget(stages: readonly StageDraft[], index: number, key: string): StageDraft[] {
+  const current = stageTargets(stages, index);
+  const to = current.includes(key) ? current.filter((entry) => entry !== key) : [...current, key];
+  return stages.map((stage, position) => (position === index ? { ...stage, to } : stage));
+}
+
+/** Remove a etapa e os destinos que apontavam para ela. */
+export function removeStage(stages: readonly StageDraft[], index: number): StageDraft[] {
+  const key = stages[index]?.key;
+  return stages.filter((_, position) => position !== index).map((stage) => (stage.to ? { ...stage, to: stage.to.filter((entry) => entry !== key) } : stage));
+}
+
+/** Natureza comum não exige comprovante; trocar a natureza desliga a exigência quando deixa de valer. */
+export const withNature = (stage: StageDraft, nature: LawTaskModelStageNature): StageDraft =>
+  ({ ...stage, nature, requiresProof: nature === 'common' ? false : stage.requiresProof });
 
 export const emptyRule = (): RuleDraft => ({ criterion: 'least_loaded', assigneeSubject: '', role: 'server', actClasses: '', priorities: [], maxOpenTasks: '' });
 export const emptyDraft = (): ModelDraft => ({ name: '', points: '1', minimumPriority: 'low', maximumDays: '10', overdueDaysPerLevel: '5', rules: [emptyRule()], stages: [] });
 
+/** Etapas gravadas para o rascunho. Destinos iguais ao fluxo linear voltam a ser nulos. */
+export function draftStages(stored: LawTaskModelVersion['stages']): StageDraft[] {
+  const drafts: StageDraft[] = stored.map((stage) => ({
+    key: newStageKey(), name: stage.name, maximumDays: String(stage.maximumDays), notify: stage.notify,
+    nature: stage.nature ?? 'common', requiresProof: Boolean(stage.requiresProof), to: null,
+  }));
+  return drafts.map((draft, index) => {
+    const transitions = stored[index].transitions;
+    if (!transitions) return draft;
+    const to = transitions.map((position) => (position === 0 ? DONE_KEY : drafts[position - 1]?.key)).filter((key): key is string => Boolean(key));
+    const linear = stageTargets(drafts, index);
+    return to.length === linear.length && to.every((key) => linear.includes(key)) ? draft : { ...draft, to };
+  });
+}
+
 export const draftFromVersion = (name: string, version: LawTaskModelVersion): ModelDraft => ({
   name, points: String(version.points), minimumPriority: version.minimumPriority, maximumDays: String(version.maximumDays),
   overdueDaysPerLevel: String(version.overdueDaysPerLevel),
-  stages: (version.stages ?? []).map((stage) => ({ name: stage.name, maximumDays: String(stage.maximumDays), notify: stage.notify })),
+  stages: draftStages(version.stages ?? []),
   rules: version.rules.map((rule) => ({
     criterion: rule.criterion, assigneeSubject: rule.assigneeSubject ?? '', role: rule.role ?? 'server',
     actClasses: (rule.conditions?.actClasses ?? []).join(', '), priorities: [...(rule.conditions?.priorities ?? [])],
@@ -68,6 +122,7 @@ export function validateModelDraft(draft: ModelDraft): DraftProblem {
     names.add(name.toLowerCase());
     const stageDays = Number(stage.maximumDays);
     if (stage.maximumDays.trim() === '' || !Number.isInteger(stageDays) || stageDays < 1 || stageDays > 90) return `Informe o prazo da etapa ${index + 1}, de 1 a 90 dias.`;
+    if (stage.to && stage.to.length === 0) return `Escolha ao menos uma etapa de destino para a etapa ${index + 1}.`;
   }
   const total = stagesTotal(draft.stages);
   if (draft.stages.length > 0 && total > days) return `O prazo máximo de execução (${days} dias) não pode ser menor que a soma dos prazos das etapas (${total} dias).`;
@@ -78,7 +133,11 @@ export function inputFromDraft(draft: ModelDraft): LawTaskModelInput {
   return {
     name: draft.name.trim(), points: Number(draft.points), minimumPriority: draft.minimumPriority,
     maximumDays: Number(draft.maximumDays), overdueDaysPerLevel: Number(draft.overdueDaysPerLevel),
-    stages: draft.stages.map((stage) => ({ name: stage.name.trim(), maximumDays: Number(stage.maximumDays), notify: stage.notify })),
+    stages: draft.stages.map((stage) => ({
+      name: stage.name.trim(), maximumDays: Number(stage.maximumDays), notify: stage.notify,
+      nature: stage.nature, requiresProof: stage.nature !== 'common' && stage.requiresProof,
+      ...(stage.to ? { transitions: stage.to.map((key) => (key === DONE_KEY ? 0 : draft.stages.findIndex((other) => other.key === key) + 1)) } : {}),
+    })),
     rules: draft.rules.map((rule) => {
       const actClasses = rule.actClasses.split(',').map((entry) => entry.trim()).filter(Boolean);
       const conditions = {

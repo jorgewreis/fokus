@@ -1156,12 +1156,43 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     const taskId = created.tasks[0]!.id;
     const stages = new TaskStageService(pool);
     expect((await stages.get(lead, 'lead', spaceId, taskId)).current).toBe(1);
-    await expect(stages.move(lead, 'lead', spaceId, taskId, 'previous', true)).rejects.toBeInstanceOf(TaskStageBoundaryError);
-    await expect(stages.move(sessionFor('server-synthetic'), 'server', spaceId, taskId, 'next', false)).resolves.toMatchObject({ current: 2 });
-    await expect(stages.move(lead, 'lead', spaceId, taskId, 'next', true)).rejects.toBeInstanceOf(TaskStageBoundaryError);
-    await expect(stages.move(lead, 'lead', spaceId, taskId, 'previous', true)).resolves.toMatchObject({ current: 1, overdue: false });
+    await expect(stages.move(lead, 'lead', spaceId, taskId, { direction: 'previous' }, true)).rejects.toBeInstanceOf(TaskStageBoundaryError);
+    await expect(stages.move(sessionFor('server-synthetic'), 'server', spaceId, taskId, { direction: 'next' }, false)).resolves.toMatchObject({ current: 2 });
+    await expect(stages.move(lead, 'lead', spaceId, taskId, { direction: 'next' }, true)).rejects.toBeInstanceOf(TaskStageBoundaryError);
+    await expect(stages.move(lead, 'lead', spaceId, taskId, { direction: 'previous' }, true)).resolves.toMatchObject({ current: 1, overdue: false });
     // A person who is neither the assignee nor allowed to assign cannot move the stage.
-    await expect(stages.move(sessionFor('work-synthetic'), 'server', spaceId, taskId, 'next', false)).rejects.toBeInstanceOf(TaskStageNotAllowedError);
+    await expect(stages.move(sessionFor('work-synthetic'), 'server', spaceId, taskId, { direction: 'next' }, false)).rejects.toBeInstanceOf(TaskStageNotAllowedError);
+  });
+
+  it('follows the flow of the model: skips a stage, refuses a destination it does not list and keeps nature and proof', async () => {
+    const spaceId = 'template-flow-synthetic';
+    await pool.execute(`INSERT INTO law_work_spaces (organization_id, unit_id, space_id, code, name, status)
+      VALUES (?, ?, ?, ?, ?, 'active')`, ['synthetic-org', 'synthetic-unit', spaceId, 'template-flow', 'Template Flow']);
+    const lead = sessionFor('lead-synthetic');
+    const expeditions = new ExpeditionService(pool);
+    await expeditions.initializeCatalog(lead, spaceId);
+    const processCnj = syntheticCnj('9800005');
+    await new ProcessService(pool).createOrReuse(lead, 'lead', { cnj: processCnj, defendantName: 'Réu sintético fluxo', confidentialityLevel: 0 });
+    const model = await new TaskModelService(pool).create(lead, spaceId, { name: 'Minutar fluxo', points: 1, minimumPriority: 'low', maximumDays: 10,
+      rules: [{ criterion: 'user', assigneeSubject: 'server-synthetic' }],
+      stages: [
+        { name: 'Redigir', maximumDays: 2, notify: 'assignee', transitions: [3] },
+        { name: 'Revisar', maximumDays: 2, notify: 'both' },
+        { name: 'Assinar', maximumDays: 2, notify: 'lead', nature: 'signature', requiresProof: true, transitions: [1, 0] },
+      ] });
+    expect(model.versions[0]!.stages.map((stage) => [stage.nature, stage.requiresProof, stage.transitions])).toEqual([
+      ['common', false, [3]], ['common', false, [1, 3]], ['signature', true, [0, 1]]]);
+    const template = await expeditions.createTemplate(lead, spaceId, { name: 'Modelo com fluxo', tasks: [{ title: 'Minutar fluxo', dueInDays: 5 }] });
+    const created = await expeditions.createFromTemplate(lead, 'lead', spaceId,
+      { processCnj, origin: 'Audiência', priority: 'low', determinationTitle: 'Determinação com fluxo', templateId: template.id });
+    const taskId = created.tasks[0]!.id;
+    const stages = new TaskStageService(pool);
+    const view = await stages.get(lead, 'lead', spaceId, taskId);
+    expect(view.stages.map((stage) => stage.nature)).toEqual(['common', 'common', 'signature']);
+    await expect(stages.move(lead, 'lead', spaceId, taskId, { toPosition: 2 }, true)).rejects.toBeInstanceOf(TaskStageBoundaryError);
+    await expect(stages.move(lead, 'lead', spaceId, taskId, { direction: 'next' }, true)).resolves.toMatchObject({ current: 3 });
+    await expect(stages.move(lead, 'lead', spaceId, taskId, { direction: 'next' }, true)).rejects.toBeInstanceOf(TaskStageBoundaryError);
+    await expect(stages.move(lead, 'lead', spaceId, taskId, { toPosition: 1 }, true)).resolves.toMatchObject({ current: 1 });
   });
 
   it('shows the source version and the allocation trail only for records the profile may see', async () => {

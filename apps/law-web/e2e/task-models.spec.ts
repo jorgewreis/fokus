@@ -51,15 +51,43 @@ test('edits the ordered stages and publishes them with the new version', async (
   });
   await page.goto('/templates');
   const form = page.getByRole('form', { name: 'Modelo Minutar o documento' });
-  await expect(form.getByLabel('Nome da etapa 1')).toHaveValue('Em minuta');
-  await expect(form.getByText('Concluída (fixa)')).toBeVisible();
-  await form.getByRole('button', { name: 'Adicionar etapa' }).click();
-  await form.getByLabel('Nome da etapa 2').fill('Em revisão');
-  await form.getByLabel('Tempo máximo da etapa 2').fill('2');
-  await form.getByLabel('Quem é avisado na etapa 2').selectOption('both');
+  await expect(form.getByLabel('Nome do estado 1')).toHaveValue('Em minuta');
+  await expect(form.getByText('Concluída (final, fixa)', { exact: false })).toBeVisible();
+  await form.getByRole('button', { name: 'Adicionar estado' }).click();
+  await form.getByLabel('Nome do estado 2').fill('Em revisão');
+  await form.getByLabel('Tempo máximo do estado 2').fill('2');
+  await form.getByLabel('Quem é avisado no estado 2').selectOption('both');
   await form.getByRole('button', { name: 'Publicar versão 4' }).click();
   await expect.poll(() => calls.find((call) => call.key === 'PUT /workspaces/space/task-models/model-1')?.body).toMatchObject({
     stages: [{ name: 'Em minuta', maximumDays: 3, notify: 'assignee' }, { name: 'Em revisão', maximumDays: 2, notify: 'both' }],
+  });
+});
+
+test('configures nature, proof and destinations of a state', async ({ page }) => {
+  const withStages = { ...model, versions: [{ ...model.versions[0], stages: [
+    { position: 1, name: 'Em minuta', maximumDays: 3, notify: 'assignee', nature: 'common', requiresProof: false, transitions: [2] },
+    { position: 2, name: 'Aguardando assinatura', maximumDays: 2, notify: 'lead', nature: 'common', requiresProof: false, transitions: [1, 0] },
+  ] }] };
+  const calls = await mockApi(page, {
+    ...lead,
+    'GET /workspaces/space/task-models': { status: 200, body: [withStages] },
+    'PUT /workspaces/space/task-models/model-1': { status: 200, body: { ...withStages, currentVersion: 4 } },
+  });
+  await page.goto('/templates');
+  const form = page.getByRole('form', { name: 'Modelo Minutar o documento' });
+  await expect(form.getByLabel('Caminho do fluxo')).toContainText('Em minuta');
+  await form.getByLabel('Natureza do estado 2').selectOption('signature');
+  await form.getByLabel('exige anexo assinado').check();
+  await form.getByRole('button', { name: 'Adicionar estado' }).click();
+  await form.getByLabel('Nome do estado 3').fill('Aguardando envio');
+  await form.getByLabel('Natureza do estado 3').selectOption('dispatch');
+  await form.getByRole('button', { name: 'Publicar versão 4' }).click();
+  await expect.poll(() => calls.find((call) => call.key === 'PUT /workspaces/space/task-models/model-1')?.body).toMatchObject({
+    stages: [
+      { name: 'Em minuta', nature: 'common', requiresProof: false },
+      { name: 'Aguardando assinatura', nature: 'signature', requiresProof: true },
+      { name: 'Aguardando envio', nature: 'dispatch', requiresProof: false },
+    ],
   });
 });
 
@@ -68,13 +96,13 @@ test('requires each stage deadline and keeps the maximum time at or above their 
   const calls = await mockApi(page, { ...lead, 'GET /workspaces/space/task-models': { status: 200, body: [withStages] } });
   await page.goto('/templates');
   const form = page.getByRole('form', { name: 'Modelo Minutar o documento' });
-  await expect(form.getByText('Soma dos prazos das etapas: 8 de 10 dias')).toBeVisible();
-  await form.getByRole('button', { name: 'Adicionar etapa' }).click();
-  await form.getByLabel('Nome da etapa 2').fill('Assinar');
-  await form.getByLabel('Tempo máximo da etapa 2').fill('');
+  await expect(form.getByText('Soma dos tempos dos estados: 8 de 10 dias')).toBeVisible();
+  await form.getByRole('button', { name: 'Adicionar estado' }).click();
+  await form.getByLabel('Nome do estado 2').fill('Assinar');
+  await form.getByLabel('Tempo máximo do estado 2').fill('');
   await form.getByRole('button', { name: 'Publicar versão 4' }).click();
   await expect(form.getByRole('alert')).toContainText('Informe o prazo da etapa 2, de 1 a 90 dias');
-  await form.getByLabel('Tempo máximo da etapa 2').fill('3');
+  await form.getByLabel('Tempo máximo do estado 2').fill('3');
   await form.getByRole('button', { name: 'Publicar versão 4' }).click();
   await expect(form.getByRole('alert')).toContainText('não pode ser menor que a soma dos prazos das etapas (11 dias)');
   expect(calls.some((call) => call.key.startsWith('PUT '))).toBe(false);

@@ -5,7 +5,7 @@ import type { LawTaskModel, LawUnitMember, LawWorkSpaceSummary } from '@fokus/co
 import { useCallback, useEffect, useState } from 'react';
 import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
 import {
-  NOTIFY_NAMES, NOTIFY_OPTIONS, stagesTotal, PRIORITIES, PRIORITY_NAMES, describeRule, emptyStage, draftFromVersion, emptyDraft, emptyRule, inputFromDraft, validateModelDraft,
+  DONE_KEY, NATURE_NAMES, NATURE_OPTIONS, NOTIFY_NAMES, NOTIFY_OPTIONS, PROOF_NAMES, removeStage, stageTargets, stagesTotal, toggleStageTarget, withNature, PRIORITIES, PRIORITY_NAMES, describeRule, emptyStage, draftFromVersion, emptyDraft, emptyRule, inputFromDraft, validateModelDraft,
   type ModelDraft, type RuleDraft, type StageDraft,
 } from './task-model-form';
 import { StreamIcon } from '../stream-icon';
@@ -228,35 +228,68 @@ function ModelForm({ spaceId, model, members, onSaved, onGone }: {
         <Button onClick={() => set({ rules: [...draft.rules, emptyRule()] })}>Adicionar regra</Button>
       </div>
       <div className="task-models__stages">
-        <h4>Etapas da tarefa (fluxo próprio do modelo)</h4>
-        <p className="task-models__hint">A tarefa nasce na primeira etapa, avança para a próxima ou volta à anterior. Concluída é sempre a última; Cancelada fica sempre disponível.</p>
-        {draft.stages.map((stage, index) => (
-          <div key={index} className="task-models__stage">
-            <span className="task-models__n">{index + 1}</span>
-            <input aria-label={`Nome da etapa ${index + 1}`} maxLength={80} value={stage.name} placeholder="Nome da etapa"
-              onChange={(event) => setStage(index, { name: event.target.value })} />
-            <span className="task-models__inline">
-              <input aria-label={`Tempo máximo da etapa ${index + 1}`} inputMode="numeric" required aria-required="true" min={1} max={90} value={stage.maximumDays}
-                onChange={(event) => setStage(index, { maximumDays: event.target.value })} /><em>dias</em>
-            </span>
-            <select aria-label={`Quem é avisado na etapa ${index + 1}`} value={stage.notify}
-              onChange={(event) => setStage(index, { notify: event.target.value as StageDraft['notify'] })}>
-              {NOTIFY_OPTIONS.map((option) => <option key={option} value={option}>{NOTIFY_NAMES[option]}</option>)}
-            </select>
-            <span className="task-models__rule-actions">
-              <Button appearance="subtle" aria-label={`Subir etapa ${index + 1}`} isDisabled={index === 0} onClick={() => moveStage(index, -1)}><StreamIcon name="Reorder-Up--Streamline-Ultimate.png" /></Button>
-              <Button appearance="subtle" aria-label={`Descer etapa ${index + 1}`} isDisabled={index === draft.stages.length - 1} onClick={() => moveStage(index, 1)}><StreamIcon name="Reorder-Down--Streamline-Ultimate.png" /></Button>
-              <Button appearance="subtle" aria-label={`Remover etapa ${index + 1}`} onClick={() => set({ stages: draft.stages.filter((_, position) => position !== index) })}><StreamIcon name="Remove-Square-1--Streamline-Ultimate.png" /></Button>
-            </span>
-          </div>
-        ))}
+        <h4>Fluxo da tarefa (próprio deste modelo)</h4>
+        <p className="task-models__hint">Cada modelo define os seus estados. A natureza diz o que o estado exige: assinatura, envio ou nada de especial. Concluída é sempre o último estado; Cancelada fica sempre disponível.</p>
         {draft.stages.length > 0 && (
-          <p className={`task-models__hint${stagesTotal(draft.stages) > Number(draft.maximumDays) ? ' task-models__hint--over' : ''}`} role="status">
-            Soma dos prazos das etapas: {stagesTotal(draft.stages)} de {Number(draft.maximumDays) || 0} dias do prazo máximo de execução. Cada etapa leva de 1 a 90 dias.
+          <p className="task-models__path" aria-label="Caminho do fluxo">
+            <b>Caminho:</b>
+            {draft.stages.map((stage, index) => (
+              <span key={stage.key}><span className={`task-models__node task-models__node--${stage.nature}`}>{stage.name || `Estado ${index + 1}`}</span>{' → '}</span>
+            ))}
+            <span className="task-models__node task-models__node--final">Concluída</span>
           </p>
         )}
-        <div className="task-models__stage task-models__stage--final"><span className="task-models__n">{draft.stages.length + 1}</span><span>Concluída (fixa)</span></div>
-        <div><Button isDisabled={draft.stages.length >= 20} onClick={() => set({ stages: [...draft.stages, emptyStage()] })}>Adicionar etapa</Button></div>
+        {draft.stages.map((stage, index) => {
+          const targets = stageTargets(draft.stages, index);
+          const options = [...draft.stages.filter((_, position) => position !== index).map((other) => ({ key: other.key, name: other.name || 'Sem nome' })), { key: DONE_KEY, name: 'Concluída' }];
+          return (
+            <div key={stage.key} className="task-models__stage">
+              <span className="task-models__n">{index + 1}</span>
+              <input aria-label={`Nome do estado ${index + 1}`} maxLength={80} value={stage.name} placeholder="Nome do estado"
+                onChange={(event) => setStage(index, { name: event.target.value })} />
+              <select aria-label={`Natureza do estado ${index + 1}`} value={stage.nature} onChange={(event) => setStage(index, withNature(stage, event.target.value as StageDraft['nature']))}>
+                {NATURE_OPTIONS.map((option) => <option key={option} value={option}>{NATURE_NAMES[option]}</option>)}
+              </select>
+              <span className="task-models__inline">
+                <input aria-label={`Tempo máximo do estado ${index + 1}`} inputMode="numeric" required aria-required="true" min={1} max={90} value={stage.maximumDays}
+                  onChange={(event) => setStage(index, { maximumDays: event.target.value })} /><em>d</em>
+              </span>
+              <select aria-label={`Quem é avisado no estado ${index + 1}`} value={stage.notify}
+                onChange={(event) => setStage(index, { notify: event.target.value as StageDraft['notify'] })}>
+                {NOTIFY_OPTIONS.map((option) => <option key={option} value={option}>{NOTIFY_NAMES[option]}</option>)}
+              </select>
+              <span className="task-models__rule-actions">
+                <Button appearance="subtle" aria-label={`Subir estado ${index + 1}`} isDisabled={index === 0} onClick={() => moveStage(index, -1)}><StreamIcon name="Reorder-Up--Streamline-Ultimate.png" /></Button>
+                <Button appearance="subtle" aria-label={`Descer estado ${index + 1}`} isDisabled={index === draft.stages.length - 1} onClick={() => moveStage(index, 1)}><StreamIcon name="Reorder-Down--Streamline-Ultimate.png" /></Button>
+                <Button appearance="subtle" aria-label={`Remover estado ${index + 1}`} onClick={() => set({ stages: removeStage(draft.stages, index) })}><StreamIcon name="Remove-Square-1--Streamline-Ultimate.png" /></Button>
+              </span>
+              <div className="task-models__stage-sub">
+                <fieldset className="task-models__targets">
+                  <legend>Segue para:</legend>
+                  {options.map((option) => (
+                    <label key={option.key} className={targets.includes(option.key) ? 'is-on' : ''}>
+                      <input type="checkbox" checked={targets.includes(option.key)} onChange={() => set({ stages: toggleStageTarget(draft.stages, index, option.key) })} />
+                      {option.name}
+                    </label>
+                  ))}
+                </fieldset>
+                {stage.nature !== 'common' && (
+                  <label className="task-models__proof">
+                    <input type="checkbox" checked={stage.requiresProof} onChange={(event) => setStage(index, { requiresProof: event.target.checked })} />
+                    {PROOF_NAMES[stage.nature]}
+                  </label>
+                )}
+              </div>
+            </div>
+          );
+        })}
+        {draft.stages.length > 0 && (
+          <p className={`task-models__hint${stagesTotal(draft.stages) > Number(draft.maximumDays) ? ' task-models__hint--over' : ''}`} role="status">
+            Soma dos tempos dos estados: {stagesTotal(draft.stages)} de {Number(draft.maximumDays) || 0} dias do prazo máximo de execução. Cada estado leva de 1 a 90 dias.
+          </p>
+        )}
+        <div className="task-models__stage task-models__stage--final"><span className="task-models__n">{draft.stages.length + 1}</span><span>Concluída (final, fixa) · Cancelada sempre disponível</span></div>
+        <div><Button isDisabled={draft.stages.length >= 20} onClick={() => set({ stages: [...draft.stages, emptyStage()] })}>Adicionar estado</Button></div>
       </div>
       {problem && <p className="route-state" role="alert">{problem}</p>}
       <div className="task-models__footer">
