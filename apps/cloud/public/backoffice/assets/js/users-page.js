@@ -193,9 +193,10 @@ export async function mount(root, context = {}) {
             try {
                 const response = await api.request(`${base}/candidates?${new URLSearchParams({ q: term })}`, { signal: context.signal });
                 candidates = response.data || [];
+                if (!candidates.some((user) => user.id === chosen)) chosen = "";
             } catch (error) {
                 if (error?.name === "AbortError") return;
-                candidates = []; feedback = `!${error.message || "Não foi possível buscar as contas."}`;
+                candidates = []; chosen = ""; feedback = `!${error.message || "Não foi possível buscar as contas."}`;
             }
             const keep = host.querySelector("#support-search")?.value ?? term;
             render();
@@ -219,7 +220,7 @@ export async function mount(root, context = {}) {
             if (!target || busy) return;
             if (target.hasAttribute("data-support-start")) { picking = true; feedback = ""; chosen = ""; render(); loadCandidates(); }
             else if (target.hasAttribute("data-support-cancel")) { picking = false; confirmingUnlink = false; chosen = ""; feedback = ""; render(); }
-            else if (target.hasAttribute("data-support-confirm") && chosen) call("PUT", { user_id: chosen });
+            else if (target.hasAttribute("data-support-confirm") && chosen && candidates.some((user) => user.id === chosen)) call("PUT", { user_id: chosen });
             else if (target.hasAttribute("data-support-unlink")) { if (!confirmingUnlink) { confirmingUnlink = true; render(); } else call("DELETE"); }
         });
         host.addEventListener("change", (event) => { if (event.target.name === "support-account") { chosen = event.target.value; host.querySelector("[data-support-confirm]").disabled = false; } });
