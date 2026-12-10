@@ -12,6 +12,7 @@ const stateLabels: Record<LawSubstituteView['state'], string> = {
   active: 'Em vigor', scheduled: 'Agendada', ended: 'Encerrada', revoked: 'Encerrada antes do prazo',
 };
 
+const rolesOf = (member: LawUnitMemberView) => (member.profiles ?? [{ role: member.role }]).map((profile) => profile.role);
 const day = (value: string | number) => new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short' }).format(new Date(value));
 const shortDay = (value: number) => new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit' }).format(new Date(value));
 const localInput = (date: Date) => new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
@@ -54,9 +55,9 @@ export function SubstitutesCard({ members, authorization }: { members: LawUnitMe
   }, [allowed, refresh, creating]);
 
   const leads = useMemo(() => members.filter((member) => member.status === 'active'
-    && member.profiles.some((profile) => profile.role === 'lead') && (isAdministrator || member.subject === self)), [members, isAdministrator, self]);
+    && rolesOf(member).includes('lead') && (isAdministrator || member.subject === self)), [members, isAdministrator, self]);
   const servers = useMemo(() => members.filter((member) => member.status === 'active'
-    && member.profiles.some((profile) => profile.role === 'server') && member.subject !== lead), [members, lead]);
+    && rolesOf(member).includes('server') && member.subject !== lead), [members, lead]);
 
   const windowEnd = windowStart + WINDOW_DAYS * DAY;
   const visible = (items ?? []).filter((item) => new Date(item.validFrom).getTime() < windowEnd
