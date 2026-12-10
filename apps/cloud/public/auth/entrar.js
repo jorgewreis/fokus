@@ -4,6 +4,12 @@
   const message = document.querySelector('#message');
   const card = document.querySelector('.law-login-glass');
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  // A abertura dura cerca de 3 s. Os keyframes dela usam fill-mode "both" e seguram o fundo em "left center";
+  // se a classe ficasse, a troca Law/Lead reiniciaria o fundo a partir do centro e ele daria um pulo de
+  // dezenas de pixels. Ao fim da abertura (ou na primeira troca) a classe sai e vale o estado estático,
+  // idêntico ao último quadro da abertura.
+  const endOpening = () => document.documentElement.classList.remove('entrada--abertura');
+  if (document.documentElement.classList.contains('entrada--abertura')) setTimeout(endOpening, 3300);
   // O card entra pela direita ao abrir a página e sai pelo mesmo lado ao clicar em Entrar.
   // Se o acesso falhar, ele volta com a mensagem de erro.
   const slide = (state) => new Promise((resolve) => {
@@ -35,6 +41,7 @@
   const choose = (code) => {
     if (code === chosenSystem()) return;
     const before = card?.getBoundingClientRect();
+    endOpening();
     card?.classList.add('is-trocando');
     root.classList.toggle('sistema-lead', code === 'lead');
     paintSwitches();
