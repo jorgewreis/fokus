@@ -40,6 +40,7 @@ import {
   CustomFieldValueError, INITIAL_MODEL_TASK_CODE, isTaskKindCode, resolveCustomFieldValues, type CustomFieldDefinitionForType,
 } from './work-item-kinds.js';
 import { claimOnExecution, drawLottery } from './allocation.js';
+import { formatCnjNumber } from './processes.js';
 import { canReadProcessInScope, hasLawPermission, processVisibilitySql, type AuthorizationSnapshot, type LawRole } from './authorization.js';
 import { evaluateTemplateConditions, isValidCnjNumber, type LawExpeditionCondition } from '@fokus/contracts';
 import { normalizeRegisteredTaskPoints } from './production-score.js';
@@ -88,6 +89,12 @@ function standaloneDueAt(input: LawStandaloneTaskRegistration): Date | null {
   return Number.isNaN(dueAt.getTime()) ? null : dueAt;
 }
 
+
+/** Expedição aberta em versão anterior do modelo, com as tarefas que tem hoje. */
+export interface LawOpenTemplateExpedition {
+  id: string; processCnj: string; version: number;
+  tasks: readonly { position: number; title: string; dueInDays: number; done: boolean }[];
+}
 
 export class ExpeditionWorkspaceNotFoundError extends Error {}
 export class ExpeditionCatalogConflictError extends Error {
@@ -857,6 +864,43 @@ export class ExpeditionService {
     finally { connection.release(); }
   }
 
+  /** Expedições abertas que ainda usam uma versão anterior do modelo, com as tarefas que cada uma tem hoje (REI-677). */
+  async openExpeditionsOnOlderVersion(session: LawSession, role: LawRole, spaceId: string, templateId: string): Promise<LawOpenTemplateExpedition[] | null> {
+    const template = await this.getTemplate(session, spaceId, templateId);
+    if (!template) return null;
+    const visibility = processVisibilitySql('p', session, role);
+    const [roots] = await this.pool.execute<Array<RowDataPacket & { id: string; cnjDigits: string; version: number }>>(`SELECT root.work_item_id AS id,
+      p.cnj_digits AS cnjDigits, root.source_template_version AS version FROM law_work_items AS root
+      JOIN law_processes AS p ON p.organization_id = root.organization_id AND p.unit_id = root.unit_id AND p.process_id = root.process_id
+      JOIN law_work_item_types AS t ON t.organization_id = root.organization_id AND t.unit_id = root.unit_id
+        AND t.space_id = root.space_id AND t.item_type_id = root.item_type_id AND t.code = 'expedition'
+      JOIN law_workflow_states AS s ON s.organization_id = root.organization_id AND s.unit_id = root.unit_id AND s.space_id = root.space_id
+        AND s.workflow_id = root.workflow_id AND s.state_id = root.state_id AND s.is_terminal = FALSE
+      WHERE root.organization_id = ? AND root.unit_id = ? AND root.space_id = ? AND root.source_template_id = ?
+        AND root.source_template_version < ? AND ${visibility.sql}
+      ORDER BY root.created_at, root.work_item_id`,
+    [session.tenant.organizationId, session.tenant.unitId, spaceId, templateId, template.currentVersion, ...visibility.values]);
+    const result: LawOpenTemplateExpedition[] = [];
+    for (const root of roots) {
+      const [tasks] = await this.pool.execute<Array<RowDataPacket & { position: number; title: string; dueInDays: number; done: number }>>(`SELECT
+        snap.template_position AS position, snap.title AS title, snap.due_in_days AS dueInDays, s.is_terminal AS done
+        FROM law_expedition_task_snapshots AS snap
+        JOIN law_work_items AS wi ON wi.organization_id = snap.organization_id AND wi.unit_id = snap.unit_id AND wi.space_id = snap.space_id
+          AND wi.work_item_id = snap.task_id
+        JOIN law_workflow_states AS s ON s.organization_id = wi.organization_id AND s.unit_id = wi.unit_id AND s.space_id = wi.space_id
+          AND s.workflow_id = wi.workflow_id AND s.state_id = wi.state_id
+        WHERE snap.organization_id = ? AND snap.unit_id = ? AND snap.space_id = ? AND snap.expedition_id = ?
+          AND snap.template_version_number = (SELECT MAX(latest.template_version_number) FROM law_expedition_task_snapshots AS latest
+            WHERE latest.organization_id = snap.organization_id AND latest.unit_id = snap.unit_id AND latest.space_id = snap.space_id
+              AND latest.task_id = snap.task_id)
+        ORDER BY snap.template_position`,
+      [session.tenant.organizationId, session.tenant.unitId, spaceId, root.id]);
+      result.push({ id: root.id, processCnj: formatCnjNumber(root.cnjDigits), version: Number(root.version),
+        tasks: tasks.map((task) => ({ position: Number(task.position), title: task.title, dueInDays: Number(task.dueInDays), done: Boolean(task.done) })) });
+    }
+    return result;
+  }
+
   async list(session: LawSession, role: LawRole, spaceId: string): Promise<LawExpedition[]> {
     const visibility = processVisibilitySql('p', session, role);
     const [roots] = await this.pool.execute<Array<RowDataPacket & { id: string }>>(`SELECT root.work_item_id AS id
@@ -1489,6 +1533,18 @@ export function registerExpeditionRoutes(app: FastifyInstance, pool: Pool): void
     const authorization = await app.authorizationService.resolve(session);
     if (!authorization || !hasLawPermission(authorization, 'work.read')) return reply.header('Cache-Control', 'no-store').code(403).send({ error: 'permission_denied' });
     const result = await service.getTemplate(session, request.params.spaceId, request.params.templateId);
+    if (!result) return reply.header('Cache-Control', 'no-store').code(404).send({ error: 'expedition_template_not_found' });
+    return reply.header('Cache-Control', 'no-store').send(result);
+  });
+  app.get<{ Params: { spaceId: string; templateId: string } }>('/workspaces/:spaceId/expedition-templates/:templateId/open-expeditions', { schema: { params: {
+    type: 'object', additionalProperties: false, required: ['spaceId', 'templateId'], properties: {
+      spaceId: { type: 'string', minLength: 1, maxLength: 64 }, templateId: { type: 'string', format: 'uuid' },
+    },
+  } } }, async (request, reply) => {
+    const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
+    const authorization = await app.authorizationService.resolve(session);
+    if (!authorization || !hasLawPermission(authorization, 'work.catalog.manage')) return reply.header('Cache-Control', 'no-store').code(403).send({ error: 'permission_denied' });
+    const result = await service.openExpeditionsOnOlderVersion(session, authorization.role, request.params.spaceId, request.params.templateId);
     if (!result) return reply.header('Cache-Control', 'no-store').code(404).send({ error: 'expedition_template_not_found' });
     return reply.header('Cache-Control', 'no-store').send(result);
   });

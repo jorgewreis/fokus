@@ -1,7 +1,7 @@
 'use client';
 
 import Button from '../action-button';
-import type { LawExpeditionTemplate, LawTaskModel, LawWorkSpaceSummary } from '@fokus/contracts';
+import type { LawExpeditionTemplate, LawOpenTemplateExpedition, LawTaskModel, LawWorkSpaceSummary } from '@fokus/contracts';
 import { EmptyState, PageShell } from '@fokus/ui';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
@@ -13,6 +13,7 @@ import {
   ENTRY_NAMES, MAX_CONDITIONS, MAX_QUESTIONS, compareVersions, draftFromVersion, summarizeChanges, tasksPayload, validateDraft, type DraftCondition, type DraftTask, type TaskChange, type TaskEntry,
 } from './template-versions';
 import { StreamIcon } from '../stream-icon';
+import { describeMigration, migrationChangesAnything, previewMigration } from './migration-preview';
 
 type Data = { space: LawWorkSpaceSummary; templates: LawExpeditionTemplate[] };
 type Mode = { kind: 'view' } | { kind: 'create' } | { kind: 'version' };
@@ -26,6 +27,11 @@ const failureMessages: Record<string, string> = {
   invalid_expedition_template: 'Há dados inválidos no modelo. Revise nomes, títulos e prazos.',
   workspace_not_found: 'O espaço de Gestão de Expedições não está ativo.',
   template_archived_in_use: 'O modelo já foi usado em expedições, então foi arquivado em vez de excluído.',
+  work_item_closed: 'A expedição já foi encerrada e não aceita migração.',
+  work_item_not_found: 'A expedição não existe mais ou o seu perfil não a enxerga.',
+  expedition_catalog_unavailable: 'O catálogo de tarefas do espaço está incompleto. Reabra a configuração do espaço e tente de novo.',
+  hierarchy_rule_limit: 'A migração passaria do limite de tarefas permitido pela hierarquia.',
+  invalid_assignee: 'Nenhuma regra de alocação resolveu um responsável para a tarefa nova.',
 };
 
 const messageFor = (error: unknown): string =>
@@ -536,6 +542,93 @@ function TemplateDetail({ spaceId, template, onNewVersion, onChanged, onRemoved 
             ? <p className="templates-note">Nenhuma diferença de tarefas ou prazos entre as versões.</p>
             : <ul className="templates-differences">{differences.map((line) => <li key={line}>{line}</li>)}</ul>}
       </section>
+
+      {active && template.currentVersion > 1 && <OpenExpeditions spaceId={spaceId} template={template} />}
     </article>
+  );
+}
+
+/** Expedições abertas em versão anterior: a chefia revisa o efeito e confirma a migração, uma expedição por vez (REI-677). */
+function OpenExpeditions({ spaceId, template }: { spaceId: string; template: LawExpeditionTemplate }) {
+  const [items, setItems] = useState<LawOpenTemplateExpedition[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [reviewing, setReviewing] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [reload, setReload] = useState(0);
+  const path = `${templatesPath(spaceId)}/${encodeURIComponent(template.id)}`;
+  const current = template.versions.find((version) => version.number === template.currentVersion);
+
+  useEffect(() => {
+    let active = true;
+    lawGet<LawOpenTemplateExpedition[]>(`${path}/open-expeditions`).then(
+      (result) => { if (active) { setItems(result); setFailed(false); } },
+      () => { if (active) setFailed(true); },
+    );
+    return () => { active = false; };
+  }, [path, reload, template.currentVersion]);
+
+  async function migrate(item: LawOpenTemplateExpedition) {
+    setBusy(true);
+    setProblem(null);
+    setNotice(null);
+    try {
+      await lawSend('POST', `/workspaces/${encodeURIComponent(spaceId)}/expeditions/${encodeURIComponent(item.id)}/migrate-template`, { templateId: template.id });
+      setReviewing(null);
+      setNotice(`A expedição do processo ${item.processCnj} passou para a versão ${template.currentVersion}. A migração ficou registrada na auditoria.`);
+      setReload((value) => value + 1);
+    } catch (error) {
+      setProblem(messageFor(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (failed) return <p className="tasks-alert" role="alert">Não foi possível carregar as expedições abertas deste modelo.</p>;
+  if (!items) return null;
+  const selected = items.find((item) => item.id === reviewing) ?? null;
+  const changes = selected && current ? previewMigration(selected, current.tasks) : [];
+  return (
+    <section className="templates-open" aria-label="Expedições abertas em versão anterior">
+      <h3>Expedições abertas em versão anterior</h3>
+      <p className="templates-note">Nada muda sozinho: a chefia migra expedição por expedição. Tarefas concluídas e a produção registrada nunca mudam.</p>
+      {notice && <p className="templates-notice" role="status">{notice}</p>}
+      {problem && <p className="tasks-alert" role="alert">{problem}</p>}
+      {items.length === 0
+        ? <p className="templates-note">Nenhuma expedição aberta usa uma versão anterior deste modelo.</p>
+        : (
+          <table className="task-table task-table--comfortable" aria-label="Expedições abertas em versão anterior">
+            <thead><tr><th scope="col">Processo</th><th scope="col">Em uso</th><th scope="col">Andamento</th><th scope="col"><span className="sr-only">Ação</span></th></tr></thead>
+            <tbody>
+              {items.map((item) => (
+                <tr key={item.id}>
+                  <td className="templates-open__cnj">{item.processCnj}</td>
+                  <td><span className="templates-open__tag">Versão {item.version}</span></td>
+                  <td>{item.tasks.filter((task) => task.done).length} de {item.tasks.length} tarefas concluídas</td>
+                  <td><Button onClick={() => { setReviewing(item.id); setProblem(null); setNotice(null); }} isDisabled={busy}>Revisar e migrar</Button></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      {selected && (
+        <section className="templates-open__review" aria-label={`Revisar migração de ${selected.processCnj}`}>
+          <p><strong className="templates-open__cnj">{selected.processCnj}</strong> · versão {selected.version} para a versão {template.currentVersion}</p>
+          <ul className="templates-open__changes">
+            {changes.map((change) => {
+              const line = describeMigration(change);
+              return <li key={`${change.kind}-${change.position}`} className={`templates-open__change templates-open__change--${change.kind}`}>
+                <span className="templates-open__label">{line.label}</span><span>{line.text}</span></li>;
+            })}
+          </ul>
+          {!migrationChangesAnything(changes) && <p className="templates-note">Esta expedição já está como a versão atual: a migração só atualiza a versão registrada.</p>}
+          <div className="templates-buttons">
+            <Button appearance="subtle" onClick={() => setReviewing(null)} isDisabled={busy}>Cancelar</Button>
+            <Button appearance="primary" onClick={() => void migrate(selected)} isDisabled={busy}>Migrar para a versão {template.currentVersion}</Button>
+          </div>
+        </section>
+      )}
+    </section>
   );
 }

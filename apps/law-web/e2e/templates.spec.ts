@@ -22,6 +22,7 @@ const lead: Replies = {
   'GET /auth/authorization': { status: 200, body: { ...authorization, permissions: [...authorization.permissions, 'work.catalog.manage'] } },
   'GET /workspaces/space/expedition-templates': { status: 200, body: [template] },
   'GET /workspaces/space/task-models': { status: 200, body: [ouvirModel] },
+  [`GET /workspaces/space/expedition-templates/${templateId}/open-expeditions`]: { status: 200, body: [] },
 };
 
 test('hides the expedition templates from profiles that do not manage the catalog', async ({ page }) => {
@@ -130,4 +131,29 @@ test('refuses a conditional task whose question was removed', async ({ page }) =
   await editor.getByRole('button', { name: 'Publicar versão 3' }).click();
   await expect(editor.getByRole('alert')).toContainText('Escolha a pergunta da tarefa condicional 2');
   expect(calls.some((call) => call.key.endsWith('/versions'))).toBe(false);
+});
+
+test('reviews and migrates an open expedition that still uses an older version', async ({ page }) => {
+  let open = [{ id: 'exp-1', processCnj: '0000832-36.1997.8.19.0001', version: 1, tasks: [
+    { position: 1, title: 'Intimar', dueInDays: 5, done: true }, { position: 2, title: 'Certificar', dueInDays: 2, done: false },
+  ] }];
+  const calls = await mockApi(page, {
+    ...lead,
+    [`GET /workspaces/space/expedition-templates/${templateId}/open-expeditions`]: () => ({ status: 200, body: open }),
+    'POST /workspaces/space/expeditions/exp-1/migrate-template': () => { open = []; return { status: 204 }; },
+  });
+  await page.goto('/templates');
+  await page.getByRole('tab', { name: 'Modelos de expedição' }).click();
+  const section = page.getByRole('region', { name: 'Expedições abertas em versão anterior' });
+  await expect(section.getByText('0000832-36.1997.8.19.0001').first()).toBeVisible();
+  await expect(section.getByText('1 de 2 tarefas concluídas')).toBeVisible();
+  await section.getByRole('button', { name: 'Revisar e migrar' }).click();
+  const review = page.getByRole('region', { name: /Revisar migração de 0000832/ });
+  await expect(review.getByText('Preservada')).toBeVisible();
+  await expect(review.getByText('Intimar (concluída): mantém 5 dias e a produção registrada')).toBeVisible();
+  await expect(review.getByText('Certificar passa a Publicar, com prazo de 3 dias')).toBeVisible();
+  await review.getByRole('button', { name: 'Migrar para a versão 2' }).click();
+  await expect(section.getByRole('status')).toContainText('passou para a versão 2');
+  await expect(section.getByText('Nenhuma expedição aberta usa uma versão anterior deste modelo.')).toBeVisible();
+  expect(calls.some((call) => call.key === 'POST /workspaces/space/expeditions/exp-1/migrate-template')).toBe(true);
 });
