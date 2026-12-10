@@ -15,11 +15,11 @@ class PlatformAdmin extends Authenticatable
 
     protected $fillable = ['id', 'name', 'email', 'password', 'status', 'platform_role_id', 'email_verified_at', 'last_login_at', 'failed_login_count', 'failed_login_window_started_at', 'locked_until', 'manual_blocked_at', 'manual_blocked_by', 'blocked_reason', 'deactivated_at'];
 
-    protected $hidden = ['password', 'remember_token'];
+    protected $hidden = ['password', 'remember_token', 'totp_secret'];
 
     protected function casts(): array
     {
-        return ['password' => 'hashed', 'email_verified_at' => 'datetime', 'last_login_at' => 'datetime', 'failed_login_window_started_at' => 'datetime', 'locked_until' => 'datetime', 'manual_blocked_at' => 'datetime', 'deactivated_at' => 'datetime'];
+        return ['password' => 'hashed', 'email_verified_at' => 'datetime', 'last_login_at' => 'datetime', 'failed_login_window_started_at' => 'datetime', 'locked_until' => 'datetime', 'manual_blocked_at' => 'datetime', 'deactivated_at' => 'datetime', 'totp_enabled_at' => 'datetime'];
     }
 
     public function role()

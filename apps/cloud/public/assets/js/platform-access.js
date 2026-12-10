@@ -18,6 +18,8 @@
     mfa.hidden = true;
     login.reset();
     mfa.reset();
+    mfa.querySelector("[data-platform-access-enroll]").hidden = true;
+    mfa.querySelector("[data-platform-access-secret]").textContent = "";
     showMessage("");
   };
 
@@ -48,10 +50,16 @@
         method: "POST",
         body: Object.fromEntries(new FormData(login)),
       });
-      if (!result?.mfa_required) throw new Error("Não foi possível iniciar a verificação por código.");
+      if (!result?.mfa_required) throw new Error("Não foi possível iniciar a verificação em duas etapas.");
       login.hidden = true;
       mfa.hidden = false;
-      showMessage(result.message || "Informe o código enviado ao seu e-mail.");
+      const enroll = mfa.querySelector("[data-platform-access-enroll]");
+      enroll.hidden = result.mfa_method !== "enroll";
+      if (result.mfa_method === "enroll") {
+        enroll.querySelector("[data-platform-access-secret]").textContent = result.secret;
+        enroll.querySelector("[data-platform-access-uri]").href = result.otpauth_uri;
+      }
+      showMessage(result.message || "Digite o código de 6 dígitos do aplicativo autenticador.");
       mfa.querySelector("input").focus();
     } catch (error) {
       showMessage(error.message || "Não foi possível iniciar o acesso.", true);

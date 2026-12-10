@@ -3,8 +3,10 @@
 # login do módulo Fokus no DEV da Vara (REI-559/560). Rodar como root no VPS:
 #   bash install-cloud-dev.sh            instala ou atualiza o Cloud (código da branch develop)
 #   bash install-cloud-dev.sh conta      cria ou atualiza a sua conta de teste no Cloud
+#   bash install-cloud-dev.sh email      liga o envio real de e-mail (SMTP da Hostinger) no Cloud DEV
 #   bash install-cloud-dev.sh modulo     aponta o módulo (law.ios1vcrime.com.br) para este Cloud
-# Fica de fora, de propósito: Lead (PostgreSQL), filas, agendador, e-mail real e pagamentos.
+# Fica de fora, de propósito: Lead (PostgreSQL), filas, agendador e pagamentos.
+# E-mail: o .env nasce com MAIL_MAILER=log (nada sai); o subcomando 'email' liga o SMTP real e é idempotente.
 # Nenhum segredo é exibido; o .env e a chave do OIDC ficam com modo 600 na conta do site.
 set -euo pipefail
 MODE="${1:-instalar}"
@@ -124,6 +126,34 @@ ENV
   echo "Pronto. Falta, no CloudPanel: tirar a senha HTTP do site e liberar /.well-known/openid-configuration."
 }
 
+email() { # liga o SMTP real (Hostinger) no .env do Cloud DEV; a senha é lida sem eco e nunca aparece na linha de comando
+  local env_file="$APP/.env" stamp; stamp="$(date +%Y%m%d%H%M%S)"
+  [ -f "$env_file" ] || { echo "ERRO: $env_file não existe; rode 'instalar' antes." >&2; exit 1; }
+  local user="${MAIL_USER:-suporte@fokuscloud.com.br}" pw
+  read -rsp "Senha da caixa $user (a mesma do hPanel): " pw; echo
+  [ -n "$pw" ] || { echo "ERRO: senha vazia." >&2; exit 1; }
+  case "$pw" in *\'*) echo "ERRO: a senha não pode conter aspas simples (')." >&2; exit 1 ;; esac
+  cp -p "$env_file" "$env_file.bak-$stamp"
+  # O .env pertence à conta do site; os valores passam por variáveis de ambiente (nunca pelo ps).
+  M_USER="$user" M_PW="$pw" M_ENV="$env_file" su "$SITE_USER" -s /bin/bash -c 'umask 077
+    q="$(printf "\047")"   # aspas simples: o dotenv trata o conteúdo entre elas como literal
+    # Chave e valor lidos de ENVIRON no awk: -v interpretaria barras invertidas (\n viraria quebra de linha).
+    set_kv() { SK="$2" SV="$3" awk "BEGIN{FS=OFS=\"=\"} \$1==ENVIRON[\"SK\"]{print ENVIRON[\"SK\"] \"=\" ENVIRON[\"SV\"]; f=1; next} {print} END{if(!f) print ENVIRON[\"SK\"] \"=\" ENVIRON[\"SV\"]}" "$1" > "$1.tmp" && mv "$1.tmp" "$1"; }
+    set_kv "$M_ENV" MAIL_MAILER smtp
+    set_kv "$M_ENV" MAIL_HOST smtp.hostinger.com
+    set_kv "$M_ENV" MAIL_PORT 465
+    set_kv "$M_ENV" MAIL_SCHEME smtps
+    set_kv "$M_ENV" MAIL_USERNAME "$M_USER"
+    set_kv "$M_ENV" MAIL_FROM_ADDRESS "$M_USER"
+    set_kv "$M_ENV" MAIL_FROM_NAME "${q}Fokus Cloud DEV${q}"
+    set_kv "$M_ENV" MAIL_PASSWORD "${q}${M_PW}${q}"
+    chmod 600 "$M_ENV"'
+  unset pw
+  artisan "config:cache -q"
+  echo "SMTP ligado. Backup do .env: $env_file.bak-$stamp"
+  echo "Teste: no site, peça o código de acesso; o e-mail deve chegar em segundos."
+}
+
 conta() {
   read -rp "Seu nome completo: " NOME
   read -rp "Seu e-mail: " EMAIL
@@ -206,8 +236,9 @@ vincular() { # vincula o setor da Vara, ainda sem chave do Law, à unidade 1vcri
 case "$MODE" in
   instalar) instalar ;;
   conta) conta ;;
+  email) email ;;
   modulo) modulo ;;
   projecao) projecao ;;
   vincular) vincular ;;
-  *) echo "Uso: bash install-cloud-dev.sh [instalar|conta|modulo|projecao|vincular]" >&2; exit 1 ;;
+  *) echo "Uso: bash install-cloud-dev.sh [instalar|conta|email|modulo|projecao|vincular]" >&2; exit 1 ;;
 esac

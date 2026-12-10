@@ -2,13 +2,14 @@
 
 namespace Tests\Feature;
 
-use App\Mail\FokusLawSystemMail;
 use App\Models\PlatformAdmin;
 use App\Models\PlatformRole;
 use App\Models\User;
 use App\Services\PlatformAudit;
 use App\Services\PrefixedUlid;
+use App\Support\Totp;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
@@ -55,29 +56,8 @@ class PlatformSecurityTest extends TestCase
     public function test_platform_login_requires_mfa_before_the_final_session(): void
     {
         $admin = $this->admin();
-        $this->postJson('/api/backoffice/auth/login', ['email' => $admin->email, 'password' => 'SenhaInterna!2026'])->assertOk()->assertJsonPath('mfa_required', true);
+        $this->postJson('/api/backoffice/auth/login', ['email' => $admin->email, 'password' => 'SenhaInterna!2026'])->assertOk()->assertJsonPath('mfa_required', true)->assertJsonPath('mfa_method', 'enroll');
         $this->assertGuest('platform');
-        $this->assertDatabaseHas('platform_login_challenges', ['platform_admin_id' => $admin->id]);
-    }
-
-    public function test_platform_mfa_email_uses_the_configured_fokuscloud_support_sender(): void
-    {
-        config()->set('mail.from.address', 'suporte@fokuscloud.com.br');
-        config()->set('mail.from.name', 'Fokus Cloud');
-        $admin = $this->admin();
-
-        $this->postJson('/api/backoffice/auth/login', ['email' => $admin->email, 'password' => 'SenhaInterna!2026'])
-            ->assertOk()
-            ->assertJsonPath('mfa_required', true);
-
-        Mail::assertSent(FokusLawSystemMail::class, function (FokusLawSystemMail $mail) use ($admin) {
-            $envelope = $mail->envelope();
-
-            return $mail->hasTo($admin->email)
-                && $envelope->from?->address === 'suporte@fokuscloud.com.br'
-                && $envelope->from?->name === 'Fokus Cloud'
-                && str_contains($envelope->subject, 'código de acesso interno');
-        });
     }
 
     public function test_platform_device_cookie_follows_the_session_parent_domain(): void
@@ -101,16 +81,32 @@ class PlatformSecurityTest extends TestCase
         $this->assertSame('lax', strtolower((string) $deviceCookie->getSameSite()));
     }
 
-    public function test_valid_mfa_authenticates_the_platform_guard_and_consumes_the_challenge(): void
+    public function test_first_login_returns_the_totp_enrollment_key_and_later_logins_do_not(): void
     {
         $admin = $this->admin();
-        $challengeId = $this->challenge($admin, '123456');
-        $this->withSession(['platform_pending_admin_id' => $admin->id])->postJson('/api/backoffice/auth/verify-mfa', ['code' => '123456'])->assertOk()->assertJsonPath('admin.id', $admin->id);
-        $this->assertAuthenticatedAs($admin, 'platform');
-        $this->assertDatabaseMissing('platform_login_challenges', ['id' => $challengeId, 'used_at' => null]);
+        $first = $this->postJson('/api/backoffice/auth/login', ['email' => $admin->email, 'password' => 'SenhaInterna!2026'])->assertOk();
+        $first->assertJsonPath('mfa_method', 'enroll')->assertJsonStructure(['secret', 'otpauth_uri']);
+        $this->assertStringStartsWith('otpauth://totp/', $first->json('otpauth_uri'));
+        Mail::assertNothingSent();
+
+        $secret = $this->enroll($admin);
+        $this->flushSession();
+        $again = $this->postJson('/api/backoffice/auth/login', ['email' => $admin->email, 'password' => 'SenhaInterna!2026'])->assertOk();
+        $again->assertJsonPath('mfa_method', 'totp')->assertJsonMissingPath('secret');
+        $this->assertNotSame('', $secret);
     }
 
-    public function test_valid_mfa_binds_the_authenticated_web_principal_to_the_session_authority(): void
+    public function test_valid_totp_authenticates_the_platform_guard_and_marks_enrollment(): void
+    {
+        $admin = $this->admin();
+        $secret = $this->secretFor($admin);
+        $this->withSession(['platform_pending_admin_id' => $admin->id, 'platform_pending_until' => now()->addMinutes(10)->timestamp])->postJson('/api/backoffice/auth/verify-mfa', ['code' => Totp::codeAt($secret)])->assertOk()->assertJsonPath('admin.id', $admin->id);
+        $this->assertAuthenticatedAs($admin, 'platform');
+        $this->assertNotNull($admin->fresh()->totp_enabled_at);
+        $this->assertDatabaseHas('platform_audit_events', ['action' => 'backoffice.mfa_enrolled', 'platform_admin_id' => $admin->id]);
+    }
+
+    public function test_valid_totp_binds_the_authenticated_web_principal_to_the_session_authority(): void
     {
         config()->set('platform_session_authority.enabled', true);
         config()->set('session.driver', 'database');
@@ -118,6 +114,7 @@ class PlatformSecurityTest extends TestCase
         config()->set('session.table', 'sessions');
         config()->set('session.lifetime', 120);
         $admin = $this->admin();
+        $secret = $this->secretFor($admin);
         $webUser = User::create([
             'id' => PrefixedUlid::make('USR'),
             'name' => 'Pessoa Web',
@@ -127,16 +124,14 @@ class PlatformSecurityTest extends TestCase
             'status' => 'ativa',
             'email_verified_at' => now(),
         ]);
-        $challengeId = $this->challenge($admin, '123456');
 
         $this->actingAs($webUser, 'web')
-            ->withSession(['platform_pending_admin_id' => $admin->id])
-            ->postJson('/api/backoffice/auth/verify-mfa', ['code' => '123456'])
+            ->withSession(['platform_pending_admin_id' => $admin->id, 'platform_pending_until' => now()->addMinutes(10)->timestamp])
+            ->postJson('/api/backoffice/auth/verify-mfa', ['code' => Totp::codeAt($secret)])
             ->assertOk()
             ->assertJsonPath('admin.id', $admin->id);
 
         $this->assertAuthenticatedAs($admin, 'platform');
-        $this->assertDatabaseMissing('platform_login_challenges', ['id' => $challengeId, 'used_at' => null]);
         $this->assertSame(1, DB::table('platform_session_authorities')->where('platform_admin_id', $admin->id)->count());
         $this->assertDatabaseHas('platform_session_authorities', [
             'platform_admin_id' => $admin->id,
@@ -146,47 +141,51 @@ class PlatformSecurityTest extends TestCase
         ]);
     }
 
-    public function test_invalid_mfa_increments_the_attempt_counter(): void
+    public function test_invalid_totp_is_refused(): void
     {
         $admin = $this->admin();
-        $challengeId = $this->challenge($admin, '123456');
-        $this->withSession(['platform_pending_admin_id' => $admin->id])->postJson('/api/backoffice/auth/verify-mfa', ['code' => '654321'])->assertUnprocessable();
-        $this->assertDatabaseHas('platform_login_challenges', ['id' => $challengeId, 'attempt_count' => 1]);
+        $secret = $this->secretFor($admin);
+        $wrong = Totp::codeAt($secret) === '000000' ? '111111' : '000000';
+        $this->withSession(['platform_pending_admin_id' => $admin->id, 'platform_pending_until' => now()->addMinutes(10)->timestamp])->postJson('/api/backoffice/auth/verify-mfa', ['code' => $wrong])->assertUnprocessable();
+        $this->assertGuest('platform');
+        $this->assertDatabaseHas('platform_audit_events', ['action' => 'backoffice.mfa_failed', 'platform_admin_id' => $admin->id]);
     }
 
-    public function test_expired_mfa_is_refused(): void
+    public function test_a_totp_code_cannot_be_reused(): void
     {
         $admin = $this->admin();
-        $this->challenge($admin, '123456', now()->subSecond());
-        $this->withSession(['platform_pending_admin_id' => $admin->id])->postJson('/api/backoffice/auth/verify-mfa', ['code' => '123456'])->assertUnprocessable();
+        $code = Totp::codeAt($this->secretFor($admin));
+        $this->withSession(['platform_pending_admin_id' => $admin->id, 'platform_pending_until' => now()->addMinutes(10)->timestamp])->postJson('/api/backoffice/auth/verify-mfa', ['code' => $code])->assertOk();
+        $this->postJson('/api/backoffice/auth/logout')->assertNoContent();
+        $this->withSession(['platform_pending_admin_id' => $admin->id, 'platform_pending_until' => now()->addMinutes(10)->timestamp])->postJson('/api/backoffice/auth/verify-mfa', ['code' => $code])->assertUnprocessable();
         $this->assertGuest('platform');
     }
 
-    public function test_fifth_invalid_mfa_attempt_invalidates_the_challenge(): void
+    public function test_fifth_invalid_totp_attempt_discards_the_pending_login(): void
     {
         $admin = $this->admin();
-        $challengeId = $this->challenge($admin, '123456');
-        for ($attempt = 0; $attempt < 5; $attempt++) {
-            $this->withSession(['platform_pending_admin_id' => $admin->id])->postJson('/api/backoffice/auth/verify-mfa', ['code' => '654321'])->assertUnprocessable();
-        }
-        $this->assertDatabaseHas('platform_login_challenges', ['id' => $challengeId, 'attempt_count' => 5]);
-        $this->assertNotNull(DB::table('platform_login_challenges')->where('id', $challengeId)->value('used_at'));
+        $secret = $this->secretFor($admin);
+        $wrong = Totp::codeAt($secret) === '000000' ? '111111' : '000000';
+        $this->withSession(['platform_pending_admin_id' => $admin->id, 'platform_pending_until' => now()->addMinutes(10)->timestamp, 'platform_mfa_attempts' => 4])
+            ->postJson('/api/backoffice/auth/verify-mfa', ['code' => $wrong])
+            ->assertUnprocessable()
+            ->assertSessionMissing('platform_pending_admin_id');
     }
 
-    public function test_mfa_resend_before_one_minute_is_rate_limited(): void
+    public function test_expired_pending_password_step_is_refused_even_with_a_valid_code(): void
     {
         $admin = $this->admin();
-        $this->challenge($admin, '123456', now()->addMinutes(10), now()->addSeconds(59));
-        $this->withSession(['platform_pending_admin_id' => $admin->id])->postJson('/api/backoffice/auth/resend-mfa')->assertStatus(429);
+        $secret = $this->secretFor($admin);
+        $this->withSession(['platform_pending_admin_id' => $admin->id, 'platform_pending_until' => now()->subSecond()->timestamp])
+            ->postJson('/api/backoffice/auth/verify-mfa', ['code' => Totp::codeAt($secret)])
+            ->assertUnauthorized()
+            ->assertSessionMissing('platform_pending_admin_id');
+        $this->assertGuest('platform');
     }
 
-    public function test_mfa_resend_invalidates_the_previous_code_after_one_minute(): void
+    public function test_the_email_code_endpoint_no_longer_exists(): void
     {
-        $admin = $this->admin();
-        $challengeId = $this->challenge($admin, '123456', now()->addMinutes(10), now()->subSecond());
-        $this->withSession(['platform_pending_admin_id' => $admin->id])->postJson('/api/backoffice/auth/resend-mfa')->assertOk()->assertJsonPath('mfa_required', true);
-        $this->assertNotNull(DB::table('platform_login_challenges')->where('id', $challengeId)->value('used_at'));
-        $this->assertSame(2, DB::table('platform_login_challenges')->where('platform_admin_id', $admin->id)->count());
+        $this->postJson('/api/backoffice/auth/resend-mfa')->assertStatus(404);
     }
 
     public function test_three_password_failures_temporarily_lock_an_internal_account(): void
@@ -495,11 +494,20 @@ class PlatformSecurityTest extends TestCase
         return PlatformAdmin::create(['id' => PrefixedUlid::make('PAD'), 'name' => 'Equipe Fokus', 'email' => $role === 'superadministrador' ? 'super'.PlatformAdmin::count().'@example.test' : 'comercial'.PlatformAdmin::count().'@example.test', 'password' => Hash::make('SenhaInterna!2026'), 'status' => 'ativo', 'platform_role_id' => PlatformRole::where('code', $role)->value('id'), 'email_verified_at' => now()]);
     }
 
-    private function challenge(PlatformAdmin $admin, string $code, $expiresAt = null, $resendAvailableAt = null): string
+    /** Gera o segredo TOTP do administrador como o primeiro login faria. */
+    private function secretFor(PlatformAdmin $admin): string
     {
-        $id = PrefixedUlid::make('MFA');
-        DB::table('platform_login_challenges')->insert(['id' => $id, 'platform_admin_id' => $admin->id, 'code_hash' => Hash::make($code), 'attempt_count' => 0, 'expires_at' => $expiresAt ?: now()->addMinutes(10), 'resend_available_at' => $resendAvailableAt ?: now()->addMinute(), 'created_at' => now(), 'updated_at' => now()]);
+        $secret = Totp::generateSecret();
+        $admin->forceFill(['totp_secret' => Crypt::encryptString($secret)])->save();
 
-        return $id;
+        return $secret;
+    }
+
+    private function enroll(PlatformAdmin $admin): string
+    {
+        $secret = $this->secretFor($admin);
+        $admin->forceFill(['totp_enabled_at' => now()])->save();
+
+        return $secret;
     }
 }
