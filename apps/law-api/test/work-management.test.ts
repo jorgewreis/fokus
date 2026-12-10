@@ -104,12 +104,8 @@ describe('work management schema and contracts', () => {
   it('describes the first expedition workspace without provisioning tenant data', () => {
     const expedition = expeditionWorkspacePreset.itemTypes.find((type) => type.code === 'expedition')!;
     const task = expeditionWorkspacePreset.itemTypes.find((type) => type.code === 'task')!;
-    const determination = expeditionWorkspacePreset.itemTypes.find((type) => type.code === 'determination')!;
+    assert.equal(expeditionWorkspacePreset.itemTypes.some((type) => type.code === 'determination'), false);
     assert.deepEqual(expeditionWorkspacePreset.hierarchy, [
-      {
-        parentTypeCode: 'expedition', childTypeCode: 'determination', relationshipCode: 'contains_determination',
-        minChildren: 1, maxChildren: 1,
-      },
       {
         parentTypeCode: 'expedition', childTypeCode: 'task', relationshipCode: 'contains_task',
         minChildren: 1, maxChildren: null,
@@ -120,7 +116,6 @@ describe('work management schema and contracts', () => {
     assert.equal(task.requiresAssignee, true);
     assert.equal(task.requiresDueDate, true);
     assert.equal(task.defaultAssignmentMode, 'rule');
-    assert.equal(determination.completionPolicy, 'manual');
     assert.ok(expeditionWorkspacePreset.workflow.stages.some((stage) => stage.terminal));
     assert.deepEqual(expeditionWorkspacePreset.workflow.stages.map((stage) => stage.code), [
       'pending', 'in_progress', 'awaiting_signature', 'completed', 'cancelled',

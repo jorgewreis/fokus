@@ -3,11 +3,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { lawGet, lawSend } from '../../lib/law-api';
 
-export type ExpeditionOptionKind = 'origin' | 'determination';
+export type ExpeditionOptionKind = 'origin';
 
 export type ExpeditionOptionCatalog = {
   origins: string[];
-  determinations: string[];
 };
 
 export type OptionListResult = { ok: true; list: string[] } | { ok: false; error: string };
@@ -63,9 +62,9 @@ export type ExpeditionOptionState = {
   replace: (next: ExpeditionOptionCatalog) => void;
 };
 
-/** Lê origem e determinação do banco da unidade; sem resposta, as listas ficam vazias e a falha aparece na tela. */
+/** Lê a origem do banco da unidade; sem resposta, as listas ficam vazias e a falha aparece na tela. */
 export function useExpeditionOptionCatalog(spaceId: string): ExpeditionOptionState {
-  const [catalog, setCatalog] = useState<ExpeditionOptionCatalog>({ origins: [], determinations: [] });
+  const [catalog, setCatalog] = useState<ExpeditionOptionCatalog>({ origins: [] });
   const [status, setStatus] = useState<ExpeditionOptionState['status']>('loading');
   useEffect(() => {
     if (!spaceId) return;

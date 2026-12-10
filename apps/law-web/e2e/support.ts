@@ -77,7 +77,6 @@ export const signedIn: Replies = {
   'GET /workspaces/space/task-models': { status: 200, body: [] },
   'GET /workspaces/space/expedition-options': { status: 200, body: {
     origins: ['Despacho', 'Decisão', 'Audiência', 'Petição', 'Ofício', 'Interno da unidade'],
-    determinations: ['Intimar', 'Citar', 'Juntar documento', 'Expedir', 'Cumprir', 'Arquivar'],
   } },
   'GET /me/view-preferences/tasks': { status: 200, body: preferences },
   'PUT /me/view-preferences/tasks': { status: 204 },

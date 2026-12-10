@@ -301,11 +301,7 @@ export class WorkListingService {
     const scope = [session.tenant.organizationId, session.tenant.unitId, spaceId];
     const visibility = processVisibilitySql('p', session, role);
     const base = `(SELECT wi.work_item_id AS id, p.process_id AS processId, p.cnj_digits AS cnjDigits,
-        (SELECT d.title FROM law_work_items AS d
-          JOIN law_work_item_types AS dt ON dt.organization_id = d.organization_id AND dt.unit_id = d.unit_id
-            AND dt.space_id = d.space_id AND dt.item_type_id = d.item_type_id AND dt.code = 'determination'
-          WHERE d.organization_id = wi.organization_id AND d.unit_id = wi.unit_id
-            AND d.space_id = wi.space_id AND d.parent_item_id = wi.work_item_id LIMIT 1) AS title,
+        wi.title AS title,
         wi.origin, wi.priority, s.code AS stageCode, s.name AS stageName, s.category AS stageCategory,
         p.confidentiality_level AS confidentialityLevel, wi.created_at AS createdAt,
         COALESCE(counts.tasks, 0) AS tasks, COALESCE(counts.completed, 0) AS completed,
@@ -492,11 +488,7 @@ export class WorkListingService {
     ];
     const visible = this.visibleTasks(session, role, spaceId);
     const [summaries] = await this.pool.execute<GroupRow[]>(`SELECT parent.work_item_id AS expeditionId,
-        MAX((SELECT d.title FROM law_work_items AS d
-          JOIN law_work_item_types AS dt ON dt.organization_id = d.organization_id AND dt.unit_id = d.unit_id
-            AND dt.space_id = d.space_id AND dt.item_type_id = d.item_type_id AND dt.code = 'determination'
-          WHERE d.organization_id = parent.organization_id AND d.unit_id = parent.unit_id
-            AND d.space_id = parent.space_id AND d.parent_item_id = parent.work_item_id LIMIT 1)) AS title,
+        MAX(parent.title) AS title,
         MAX(parent.created_at) AS createdAt,
         MAX(parent.origin) AS origin,
         SUM(s.category = 'completed') AS completed,

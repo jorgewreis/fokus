@@ -477,7 +477,7 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
       WHERE organization_id = ? AND unit_id = ? AND process_id = ?`, ['synthetic-org', 'synthetic-unit', task.processId]);
   });
 
-  it('propagates task progress to the expedition and its determination with history', async () => {
+  it('propagates task progress to the expedition with history', async () => {
     const spaceId = 'expedition-propagation-synthetic';
     await pool.execute(`INSERT INTO law_work_spaces (organization_id, unit_id, space_id, code, name, status)
       VALUES (?, ?, ?, ?, ?, 'active')`, ['synthetic-org', 'synthetic-unit', spaceId, 'expedition-propagation', 'Expedition Propagation']);
@@ -502,7 +502,7 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     const [history] = await pool.execute<Array<RowDataPacket & { work_item_id: string; count: number }>>(`SELECT work_item_id, COUNT(*) AS count
       FROM law_work_item_stage_history WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND work_item_id IN (?, ?)
       GROUP BY work_item_id`, ['synthetic-org', 'synthetic-unit', spaceId, expedition.id, expedition.determination.id]);
-    expect(history.map((row) => Number(row.count))).toEqual([2, 2]);
+    expect(history.map((row) => Number(row.count))).toEqual([2]);
   });
 
   it('lists tasks without leaking hidden ones into rows, search, totals, counters, progress or pages', async () => {

@@ -23,7 +23,6 @@ import { StreamIcon } from '../../stream-icon';
 
 const titles: Record<ExpeditionOptionKind, string> = {
   origin: 'Origem',
-  determination: 'Determinação',
 };
 
 export function ExpeditionOptionsWorkspace() {
@@ -32,13 +31,13 @@ export function ExpeditionOptionsWorkspace() {
   return (
     <PageShell className="tasks expedition-options">
       <header className="tasks-heading">
-        <h1>Origem e determinação</h1>
-        <p>Opções usadas no cadastro de expedição. As alterações ficam salvas na unidade e valem para todos que criam expedições.</p>
+        <h1>Origem</h1>
+        <p>Atos de origem usados no cadastro de expedição. As alterações ficam salvas na unidade e valem para todos que criam expedições.</p>
       </header>
       {allowed ? <OptionsBoard /> : (
         <section className="route-state fs-card" role="status">
           <h2>Sem permissão para configurar as opções</h2>
-          <p>Somente a chefia e o administrador incluem, alteram ou excluem origem e determinação.</p>
+          <p>Somente a chefia e o administrador incluem, alteram ou excluem os atos de origem.</p>
         </section>
       )}
     </PageShell>
@@ -57,25 +56,14 @@ function OptionsBoard() {
     return () => { active = false; };
   }, []);
   const state = useExpeditionOptionCatalog(spaceId);
-  const [tab, setTab] = useState<ExpeditionOptionKind>('origin');
   const catalog = state.catalog;
   if (spaceFailed || state.status === 'failed') {
-    return <p className="panel-error" role="alert">Não foi possível carregar as opções de origem e determinação.</p>;
+    return <p className="panel-error" role="alert">Não foi possível carregar as opções de origem.</p>;
   }
   if (!spaceId || state.status === 'loading') return <p className="panel-note" role="status">Carregando as opções…</p>;
   return (
     <div className="expedition-options">
-      <div className="expedition-options__tabs" role="tablist" aria-label="Tipo de opção">
-        <button type="button" role="tab" id="tab-origin" aria-selected={tab === 'origin'} aria-controls="panel-origin"
-          onClick={() => setTab('origin')}>Atos de origem</button>
-        <button type="button" role="tab" id="tab-determination" aria-selected={tab === 'determination'} aria-controls="panel-determination"
-          onClick={() => setTab('determination')}>Determinações</button>
-      </div>
-      <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
-        {tab === 'origin'
-          ? <OptionList kind="origin" title={titles.origin} items={catalog.origins} spaceId={spaceId} state={state} />
-          : <OptionList kind="determination" title={titles.determination} items={catalog.determinations} spaceId={spaceId} state={state} />}
-      </div>
+      <OptionList kind="origin" title={titles.origin} items={catalog.origins} spaceId={spaceId} state={state} />
     </div>
   );
 }

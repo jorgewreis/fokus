@@ -28,7 +28,7 @@ const fieldTypeNames: Record<string, string> = {
   single_select: 'Escolha única', multi_select: 'Escolha múltipla',
 };
 /** Tipos do modelo inicial: exigidos pela criação de expedições e tarefas, não podem ser arquivados. */
-const presetTypeCodes = ['task', 'expedition', 'determination'];
+const presetTypeCodes = ['task', 'expedition'];
 const categoryNames: Record<string, string> = { open: 'Aberta', active: 'Em andamento', completed: 'Concluída', cancelled: 'Cancelada' };
 
 const failureMessages: Record<string, string> = {

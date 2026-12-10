@@ -677,20 +677,12 @@ export const expeditionWorkspacePreset = deepFreeze({
       requiresAssignee: true, requiresDueDate: true, defaultAssignmentMode: 'rule', completionPolicy: 'manual',
     },
     {
-      code: 'determination', name: 'Determinação', workflowCode: 'ciclo-operacional',
-      requiresAssignee: false, requiresDueDate: false, defaultAssignmentMode: 'manual', completionPolicy: 'manual',
-    },
-    {
       code: 'expedition', name: 'Expedição', workflowCode: 'ciclo-operacional',
       requiresAssignee: false, requiresDueDate: false, defaultAssignmentMode: 'manual',
       completionPolicy: 'all_children_of_type_terminal', completionChildTypeCode: 'task',
     },
   ],
   hierarchy: [
-    {
-      parentTypeCode: 'expedition', childTypeCode: 'determination', relationshipCode: 'contains_determination',
-      minChildren: 1, maxChildren: 1,
-    },
     {
       parentTypeCode: 'expedition', childTypeCode: 'task', relationshipCode: 'contains_task',
       minChildren: 1, maxChildren: null,
