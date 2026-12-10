@@ -421,7 +421,14 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
       { number: 1, tasks: [{ title: 'Preparar intimação', dueInDays: 3 }, { title: 'Aguardar devolução' }] },
       { number: 2, tasks: [{ title: 'Preparar intimação revisada' }, { title: 'Confirmar recebimento' }] },
     ] });
+    const pending = await service.openExpeditionsOnOlderVersion(server, 'server', spaceId, templateV1.id);
+    expect(pending).toEqual([{ id: expedition.id, processCnj: '0000832-36.1997.8.19.0001', version: 1, tasks: [
+      { position: 1, title: 'Preparar intimação', dueInDays: 3, done: true },
+      { position: 2, title: 'Aguardar devolução', dueInDays: 4, done: false },
+    ] }]);
     await service.migrateExpedition(server, 'server', spaceId, expedition.id, templateV1.id);
+    expect(await service.openExpeditionsOnOlderVersion(server, 'server', spaceId, templateV1.id)).toEqual([]);
+    expect(await service.openExpeditionsOnOlderVersion(server, 'server', spaceId, '00000000-0000-4000-8000-000000000000')).toBeNull();
     const afterMigration = await service.get(server, 'server', spaceId, expedition.id);
     expect(afterMigration?.tasks).toHaveLength(2);
     expect(afterMigration?.tasks[0]?.stage).toBe('completed');

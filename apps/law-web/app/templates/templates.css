@@ -31,6 +31,18 @@
 .templates-confirm--danger { border-color: var(--task-overdue); }
 .templates-version-list { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
 .templates-versions table { margin-top: 8px; }
+.templates-open { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--task-line); }
+.templates-open h3 { margin: 0 0 4px; }
+.templates-open__cnj { font-family: var(--font-mono, 'JetBrains Mono', monospace); font-size: 13px; }
+.templates-open__tag { padding: 1px 6px; border-radius: 4px; background: #FBF0C4; color: #5C4300; font-size: 12px; }
+.templates-open__review { display: grid; gap: 8px; margin-top: 12px; padding: 12px 16px; border: 1px solid var(--task-line); border-radius: var(--law-radius-card); background: #fff; font-size: 13px; }
+.templates-open__review p { margin: 0; }
+.templates-open__changes { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
+.templates-open__change { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 8px; align-items: center; min-height: 32px; border-bottom: 1px solid var(--task-line); }
+.templates-open__label { font-weight: 600; }
+.templates-open__change--preserved .templates-open__label { color: #4F5A14; }
+.templates-open__change--updated .templates-open__label { color: #5C4300; }
+.templates-open__change--added .templates-open__label { color: #3B1F5C; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 @media (max-width: 760px) { .templates-layout { grid-template-columns: 1fr; } }
 

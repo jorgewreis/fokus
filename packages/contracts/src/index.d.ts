@@ -48,6 +48,12 @@ export interface LawExpedition {
   tasks: readonly { id: string; title: string; type: string; stage: string; assigneeSubject: string | null; dueAt: string }[];
 }
 
+/** Expedição aberta em versão anterior do modelo, com as tarefas que tem hoje (REI-677). */
+export interface LawOpenTemplateExpedition {
+  id: string; processCnj: string; version: number;
+  tasks: readonly { position: number; title: string; dueInDays: number; done: boolean }[];
+}
+
 export type LawTaskPriority = 'low' | 'medium' | 'high' | 'urgent' | 'critical';
 export interface LawTaskModelRuleConditions { actClasses?: readonly string[]; priorities?: readonly LawTaskPriority[]; maxOpenTasks?: number }
 export interface LawTaskModelRule {
