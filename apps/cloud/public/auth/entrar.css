@@ -233,5 +233,5 @@ html.sistema-lead:has(.law-login-page){background:#071b2d}
 .law-login-nome--lead b{margin-right:-.08em}
 .law-login-nome--lead span{margin-right:-.32em;color:rgba(245,239,231,.96)}
 html.nome-visivel:not(.sistema-lead) .law-login-nome--law,html.nome-visivel.sistema-lead .law-login-nome--lead{opacity:1;filter:none}
-@media(max-width:620px){.law-login-nome{display:none}}
+@media(max-width:1000px){.law-login-nome{display:none}}
 @media(prefers-reduced-motion:reduce){.law-login-nome{transition:none;filter:none}}
