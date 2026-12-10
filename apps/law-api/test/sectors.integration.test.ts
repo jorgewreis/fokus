@@ -1,0 +1,95 @@
+import type { LawSession } from '@fokus/auth';
+import type { Pool, RowDataPacket } from 'mysql2/promise';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createLawDatabase } from '../src/database.js';
+import { ExpeditionService } from '../src/expeditions.js';
+import { ProcessService } from '../src/processes.js';
+import { SectorInUseError, SectorInvalidError, SectorNameTakenError, SectorNotFoundError, SectorPersonNotFoundError, SectorService } from '../src/sectors.js';
+
+const enabled = process.env.LAW_MYSQL_INTEGRATION === '1';
+if (enabled && (process.env.LAW_DATABASE_HOST !== '127.0.0.1'
+  || process.env.LAW_DATABASE_NAME !== 'fokus_law_test' || process.env.LAW_DATABASE_USER !== 'fokus_law_test'
+  || !process.env.LAW_TEST_RUN_ID?.startsWith('rei517-'))) {
+  throw new Error('Sector integration requires the isolated official MySQL runner.');
+}
+const integration = enabled ? describe : describe.skip;
+const space = 'sectors-synthetic';
+const sessionFor = (subject: string): LawSession => ({
+  issuer: 'https://cloud.synthetic.test', subject, cpfHash: 'a'.repeat(64), issuedAt: Date.now(), authenticatedAt: Date.now(), mfaVerifiedAt: Date.now(),
+  mfaMethods: ['totp'], tenant: { organizationId: 'synthetic-org', unitId: 'synthetic-unit' },
+});
+
+integration('sectors in isolated MySQL', { timeout: 30_000 }, () => {
+  let pool: Pool;
+  let sectors: SectorService;
+  const lead = sessionFor('lead-synthetic');
+  beforeAll(async () => {
+    pool = createLawDatabase({ host: process.env.LAW_DATABASE_HOST!, port: Number(process.env.LAW_DATABASE_PORT),
+      database: process.env.LAW_DATABASE_NAME!, user: process.env.LAW_DATABASE_USER!, password: process.env.LAW_DATABASE_PASSWORD! });
+    sectors = new SectorService(pool);
+    await pool.execute(`INSERT INTO law_work_spaces (organization_id, unit_id, space_id, code, name, status)
+      VALUES (?, ?, ?, 'sectors', 'Sectors', 'active')`, ['synthetic-org', 'synthetic-unit', space]);
+  }, 60_000);
+  afterAll(async () => pool?.end());
+
+  it('starts every space with Cartório and Gabinete, once', async () => {
+    const fresh = 'sectors-defaults-synthetic';
+    await pool.execute(`INSERT INTO law_work_spaces (organization_id, unit_id, space_id, code, name, status)
+      VALUES (?, ?, ?, 'sector-defaults', 'Defaults', 'active')`, ['synthetic-org', 'synthetic-unit', fresh]);
+    const first = await sectors.list(lead, fresh);
+    expect(first.map((sector) => [sector.name, sector.headTitle])).toEqual([['Cartório', 'Diretor de Secretaria'], ['Gabinete', 'Magistrado']]);
+    expect(first.every((sector) => sector.health === 'no_responsible')).toBe(true);
+    await sectors.archive(lead, fresh, first[1]!.id);
+    expect((await sectors.list(lead, fresh)).map((sector) => [sector.name, sector.status])).toEqual([['Cartório', 'active'], ['Gabinete', 'archived']]);
+  });
+
+  it('keeps responsible, deputy and the ordered queue, and flags a sector nobody serves', async () => {
+    const seeded = await sectors.list(lead, space);
+    expect(seeded.map((sector) => sector.name)).toEqual(['Cartório', 'Gabinete']);
+    const complete = await sectors.update(lead, space, seeded[0]!.id, { name: 'Cartório', headTitle: 'Diretor de Secretaria', responsibleSubject: 'lead-synthetic', deputySubject: 'server-synthetic',
+      queue: ['server-synthetic', 'lead-synthetic'] });
+    expect(complete).toMatchObject({ name: 'Cartório', status: 'active', health: 'complete', inUse: 0 });
+    expect(complete.queue.map((member) => member.subject)).toEqual(['server-synthetic', 'lead-synthetic']);
+
+    const alone = await sectors.update(lead, space, seeded[1]!.id, { name: 'Gabinete', headTitle: 'Magistrado', responsibleSubject: 'lead-synthetic', deputySubject: null, queue: [] });
+    expect(alone.health).toBe('no_deputy');
+    const empty = await sectors.create(lead, space, { name: 'Secretaria', headTitle: null, responsibleSubject: null, deputySubject: null, queue: [] });
+    expect(empty.health).toBe('no_responsible');
+
+    const changed = await sectors.update(lead, space, complete.id, { name: 'Cartório', headTitle: 'Diretor de Secretaria', responsibleSubject: 'lead-synthetic', deputySubject: 'server-synthetic',
+      queue: ['lead-synthetic'] });
+    expect(changed.queue.map((member) => member.subject)).toEqual(['lead-synthetic']);
+    const audit = await pool.execute<RowDataPacket[]>(`SELECT action_code FROM law_audit_events WHERE resource_type = 'sector' AND resource_id = ? ORDER BY occurred_at, action_code`, [complete.id]);
+    expect(audit[0].map((row) => row.action_code)).toEqual(['work.sector.updated', 'work.sector.updated']);
+  });
+
+  it('refuses invalid people, repeated names and the same person twice', async () => {
+    await expect(sectors.create(lead, space, { name: 'Outro', headTitle: null, responsibleSubject: 'ninguém', deputySubject: null, queue: [] })).rejects.toBeInstanceOf(SectorPersonNotFoundError);
+    await expect(sectors.create(lead, space, { name: 'Cartório', headTitle: 'Diretor de Secretaria', responsibleSubject: null, deputySubject: null, queue: [] })).rejects.toBeInstanceOf(SectorNameTakenError);
+    await expect(sectors.create(lead, space, { name: 'Dupla', headTitle: null, responsibleSubject: 'lead-synthetic', deputySubject: 'lead-synthetic', queue: [] })).rejects.toBeInstanceOf(SectorInvalidError);
+  });
+
+  it('never deletes: archives, and a sector used by an expedition keeps its name', async () => {
+    const processes = new ProcessService(pool);
+    const expeditions = new ExpeditionService(pool);
+    await expeditions.initializeCatalog(lead, space);
+    const sequence = '9000777';
+    const cnj = `${sequence}-${String(98n - (BigInt(`${sequence}2026805000100`) % 97n)).padStart(2, '0')}.2026.8.05.0001`;
+    await processes.createOrReuse(lead, 'lead', { cnj, defendantName: 'Réu sintético de setores', confidentialityLevel: 0, legalPriorities: [] });
+    await expeditions.create(lead, 'lead', space, {
+      processCnj: cnj, origin: 'Audiência', priority: 'medium', determinationTitle: 'Intimação',
+      tasks: [{ title: 'Intimar', assigneeSubject: 'server-synthetic', dueAt: '2099-01-10T12:00:00.000Z' }],
+    }, undefined, { type: 'Intimação', fulfillmentSector: 'Secretaria', originSector: 'Cartório' });
+    const list = await sectors.list(lead, space);
+    const used = list.find((sector) => sector.name === 'Secretaria')!;
+    expect(used.inUse).toBe(1);
+    await expect(sectors.update(lead, space, used.id, { name: 'Secretaria Geral', headTitle: null, responsibleSubject: null, deputySubject: null, queue: [] }))
+      .rejects.toBeInstanceOf(SectorInUseError);
+
+    await sectors.archive(lead, space, used.id);
+    expect((await sectors.list(lead, space)).find((sector) => sector.id === used.id)?.status).toBe('archived');
+    await expect(sectors.archive(lead, space, used.id)).rejects.toBeInstanceOf(SectorNotFoundError);
+    const [rows] = await pool.execute<RowDataPacket[]>(`SELECT COUNT(*) AS total FROM law_sectors WHERE sector_id = ?`, [used.id]);
+    expect(Number(rows[0]!.total)).toBe(1);
+  });
+});
