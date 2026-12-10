@@ -10,11 +10,12 @@
     <link rel="stylesheet" href="/marketing/products/fokus-law.css?v=20261013-law-horizontal-overflow-v1" />
     <link rel="stylesheet" href="/auth/checkout.css?v=20261014-shared-register-consent-links-v2" />
     <link rel="stylesheet" href="/auth/recuperar-senha.css?v=20261014-shared-auth-card-v1" />
+    <link rel="stylesheet" href="/auth/entrar.css?v=20261210-login-vidro-roxo-v2" />
   </head>
-  <body class="shared-register-page law-checkout-page law-recovery-page">
+  <body class="shared-register-page law-checkout-page law-recovery-page law-login-page">
     <main class="checkout-wrap">
-      <section class="auth-card law-login-card law-checkout-card law-recovery-card" aria-labelledby="login-title">
-        <a class="law-checkout-brand" href="/">FOKUS CLOUD <span>LAW</span></a>
+      <section class="auth-card law-login-card law-checkout-card law-recovery-card law-login-glass" aria-labelledby="login-title">
+        <a class="law-checkout-brand law-login-brand" href="/"><span class="law-login-logo" aria-hidden="true">F</span>FOKUS CLOUD</a>
         <div class="card-heading law-login-heading">
           <p class="section-kicker">ACESSO À CONTA</p>
           <h1 class="fs-card-title" id="login-title">ENTRE PARA CONTINUAR.</h1>
@@ -29,14 +30,17 @@
             <span class="fs-form-label">Senha</span>
             <input class="fs-form-control field-size-md" id="login-password" name="password" type="password" autocomplete="current-password" aria-describedby="message" required />
           </label>
-          <button class="fs-btn fs-btn-primary law-submit" type="submit">Entrar</button>
+          <button class="fs-btn fs-btn-primary law-submit" type="submit">Entrar <img class="law-login-arrow" src="/assets/icons/Keyboard-Arrow-Right--Streamline-Ultimate.png" alt="" aria-hidden="true" width="18" height="18" /></button>
         </form>
         <p id="message" class="form-message law-recovery-message" role="status" aria-live="polite"></p>
-        <a class="law-recovery-back" href="/auth/recuperar-senha.html">Esqueci minha senha</a>
+        <div class="law-login-foot">
+          <a class="law-recovery-back" href="/auth/recuperar-senha.html">Esqueci minha senha</a>
+          <span class="law-login-security">Verificação em duas etapas</span>
+        </div>
       </section>
     </main>
     <script src="/assets/js/api-client.js"></script>
     <script src="/assets/js/brazilian-documents.js?v=20260930-document-validation-v1"></script>
-    <script src="/auth/entrar.js?v=20261205-oidc-login-v1"></script>
+    <script src="/auth/entrar.js?v=20261210-login-vidro-roxo-v1"></script>
   </body>
 </html>

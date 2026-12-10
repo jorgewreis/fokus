@@ -83,12 +83,15 @@ class OidcController extends Controller
             $user->forceFill(['oidc_totp_secret' => Crypt::encryptString($secret)])->save();
             $issuerLabel = parse_url($this->issuer(), PHP_URL_HOST) ?: 'fokuscloud.com.br';
             $uri = 'otpauth://totp/'.rawurlencode($issuerLabel.':'.$user->email).'?'.http_build_query(['secret' => $secret, 'issuer' => $issuerLabel, 'digits' => 6, 'period' => 30]);
-            $enrollment = '<h1>Ative a verificação em duas etapas</h1><p>Adicione esta chave ao seu aplicativo autenticador:</p><code>'.e($secret).'</code><p>URI otpauth: <code>'.e($uri).'</code></p>';
-        } else {
-            $enrollment = '<h1>Confirme sua identidade</h1><p>Digite novamente sua senha e o código do aplicativo autenticador.</p>';
+
+            return $this->verificationPage(
+                'Ative a verificação em duas etapas',
+                'Cadastre o Fokus Cloud no seu aplicativo autenticador e confirme com a senha e o código gerado.',
+                '<div class="law-totp" data-totp-secret="'.e($secret).'" data-totp-uri="'.e($uri).'"><p class="law-totp-fallback">Chave: <code>'.e($secret).'</code></p></div>',
+            );
         }
 
-        return $this->verificationPage($enrollment);
+        return $this->verificationPage('Confirme sua identidade', 'Digite novamente sua senha e o código do aplicativo autenticador.');
     }
 
     public function verifyTotp(Request $request): Response
@@ -160,7 +163,7 @@ class OidcController extends Controller
         if (now()->timestamp - (int) $request->session()->get('oidc_authenticated_at', 0) > 45) {
             $request->session()->put('oidc_authorization_request', $auth);
 
-            return $this->verificationPage('<h1>Confirme sua identidade novamente</h1><p>Como demorou para guardar os códigos, confirme senha e MFA para continuar.</p>');
+            return $this->verificationPage('Confirme sua identidade novamente', 'Como demorou para guardar os códigos, confirme a senha e o código do autenticador para continuar.');
         }
 
         return $this->issueCode($auth, Auth::guard('web')->user());
@@ -268,16 +271,56 @@ class OidcController extends Controller
         return response($html)->header('Cache-Control', 'no-store, private')->header('Referrer-Policy', 'no-referrer')->header('X-Frame-Options', 'DENY');
     }
 
-    private function verificationPage(string $intro): Response
+    private function verificationPage(string $title, string $description, string $before = ''): Response
     {
-        return $this->privateHtml('<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Verificação Fokus Cloud</title>'.$intro.'<form method="post" action="/oauth/authorize/verify"><input type="hidden" name="_token" value="'.e(csrf_token()).'"><label>Senha <input name="password" type="password" autocomplete="current-password" required></label><label>Código autenticador ou de recuperação <input name="code" autocomplete="one-time-code" required></label><button>Confirmar e continuar</button></form></html>');
+        $form = $before.'<form method="post" action="/oauth/authorize/verify" class="law-recovery-form" data-login-leave>'
+            .'<input type="hidden" name="_token" value="'.e(csrf_token()).'">'
+            .'<label class="form-field" for="totp-password"><span class="fs-form-label">Senha</span>'
+            .'<input class="fs-form-control" id="totp-password" name="password" type="password" autocomplete="current-password" required></label>'
+            .'<label class="form-field" for="totp-code"><span class="fs-form-label">Código do autenticador ou de recuperação</span>'
+            .'<input class="fs-form-control law-totp-code" id="totp-code" name="code" autocomplete="one-time-code" inputmode="text" maxlength="64" placeholder="000000" required></label>'
+            .'<button class="fs-btn fs-btn-primary law-submit" type="submit">Confirmar e continuar '.$this->arrowIcon().'</button></form>'
+            .'<div class="law-login-foot"><span class="law-login-security">Perdeu o celular? Use um código de recuperação.</span></div>';
+
+        return $this->authCardPage('Verificação | Fokus Cloud', 'Verificação em duas etapas', $title, $description, $form);
     }
 
     private function recoveryCodesPage(array $codes): Response
     {
         $list = implode('', array_map(fn ($code) => '<li><code>'.e($code).'</code></li>', $codes));
+        $body = '<ol class="law-recovery-codes">'.$list.'</ol>'
+            .'<form method="post" action="/oauth/authorize/continue" class="law-recovery-form" data-login-leave>'
+            .'<input type="hidden" name="_token" value="'.e(csrf_token()).'">'
+            .'<button class="fs-btn fs-btn-primary law-submit" type="submit">Guardei os códigos e continuar '.$this->arrowIcon().'</button></form>';
 
-        return $this->privateHtml('<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Códigos de recuperação</title><h1>Guarde seus códigos de recuperação</h1><p>Cada código pode ser usado uma vez. Esta tela aparece somente agora.</p><ol>'.$list.'</ol><form method="post" action="/oauth/authorize/continue"><input type="hidden" name="_token" value="'.e(csrf_token()).'"><button>Guardei os códigos e continuar</button></form></html>');
+        return $this->authCardPage('Códigos de recuperação | Fokus Cloud', 'Verificação em duas etapas', 'Guarde seus códigos de recuperação',
+            'Cada código pode ser usado uma vez, se você perder acesso ao aplicativo autenticador. Esta tela aparece somente agora.', $body);
+    }
+
+    /** Mesmo card de vidro da tela /entrar (auth/entrar.css), para as etapas do autenticador. */
+    private function authCardPage(string $documentTitle, string $kicker, string $title, string $description, string $body): Response
+    {
+        return $this->privateHtml('<!doctype html><html lang="pt-BR"><head><meta name="robots" content="noindex, nofollow"><meta charset="utf-8">'
+            .'<meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#1b1028"><title>'.e($documentTitle).'</title>'
+            .'<link rel="stylesheet" href="/assets/css/shared/fokus.css?v=20261123-fokus-styles-3-0-0">'
+            .'<link rel="stylesheet" href="/marketing/products/fokus-law.css?v=20261013-law-horizontal-overflow-v1">'
+            .'<link rel="stylesheet" href="/auth/checkout.css?v=20261014-shared-register-consent-links-v2">'
+            .'<link rel="stylesheet" href="/auth/recuperar-senha.css?v=20261014-shared-auth-card-v1">'
+            .'<link rel="stylesheet" href="/auth/entrar.css?v=20261210-login-vidro-roxo-v2"></head>'
+            .'<body class="shared-register-page law-checkout-page law-recovery-page law-login-page"><main class="checkout-wrap">'
+            .'<section class="auth-card law-login-card law-checkout-card law-recovery-card law-login-glass" aria-labelledby="auth-step-title">'
+            .'<a class="law-checkout-brand law-login-brand" href="/"><span class="law-login-logo" aria-hidden="true">F</span>FOKUS CLOUD</a>'
+            .'<div class="card-heading law-login-heading"><p class="section-kicker">'.e($kicker).'</p>'
+            .'<h1 class="fs-card-title" id="auth-step-title">'.e($title).'</h1><p class="card-description">'.e($description).'</p></div>'
+            .$body.'</section></main>'
+            .'<script src="/assets/js/libs/qrcode-generator.js"></script>'
+            .'<script src="/assets/js/platform-totp-enroll.js?v=20261210-totp-enroll1"></script>'
+            .'<script src="/auth/verificacao.js?v=20261210-login-vidro-roxo-v1"></script></body></html>');
+    }
+
+    private function arrowIcon(): string
+    {
+        return '<img class="law-login-arrow" src="/assets/icons/Keyboard-Arrow-Right--Streamline-Ultimate.png" alt="" aria-hidden="true" width="18" height="18">';
     }
 
     private function keyId(): string

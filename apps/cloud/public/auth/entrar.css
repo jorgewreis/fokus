@@ -1,0 +1,81 @@
+/* Tela de login no padrão C1 "roxo Law": card de vidro escuro com destaques oliva. */
+html:has(.law-login-page){background:#1b1028}
+.law-login-page .checkout-wrap{justify-items:end;padding-inline:clamp(1rem,8vw,7.5rem)}
+.law-login-page .auth-card.law-login-glass{
+  --login-plum:#2b1544;--login-plum-2:#3b1f5c;--login-olive:#b7be7e;--login-olive-soft:#e7ebc9;
+  width:min(100%,430px);padding:2.25rem;border-radius:28px;color:#fff;
+  background:linear-gradient(160deg,rgba(59,31,92,.55),rgba(43,21,68,.48));border:1px solid rgba(255,255,255,.18);
+  box-shadow:0 30px 80px rgba(10,4,20,.5);
+  -webkit-backdrop-filter:blur(14px) saturate(140%);backdrop-filter:blur(14px) saturate(140%);
+  animation:law-login-enter .7s cubic-bezier(.16,1,.3,1) both
+}
+/* O card nasce fora da tela, à direita, e sai pelo mesmo lado ao concluir o acesso. */
+.law-login-page{overflow-x:hidden}
+.law-login-page .auth-card.law-login-glass.is-leaving{animation:law-login-leave .45s cubic-bezier(.7,0,.84,0) both}
+.law-login-page .auth-card.law-login-glass.is-returning{animation:law-login-enter .6s cubic-bezier(.16,1,.3,1) both}
+@keyframes law-login-enter{from{transform:translateX(calc(100% + 8vw + 2rem));opacity:.4}to{transform:none;opacity:1}}
+@keyframes law-login-leave{from{transform:none;opacity:1}to{transform:translateX(calc(100% + 8vw + 2rem));opacity:.4}}
+@media(prefers-reduced-motion:reduce){.law-login-page .auth-card.law-login-glass,.law-login-page .auth-card.law-login-glass.is-leaving,.law-login-page .auth-card.law-login-glass.is-returning{animation:none}}
+.law-login-glass .law-login-brand{display:flex;align-items:center;gap:.35rem;margin-bottom:1.9rem;color:#fff}
+.law-login-glass .law-login-logo{margin-right:.4rem;display:grid;place-items:center;width:42px;height:42px;border-radius:50%;border:1px solid rgba(255,255,255,.35);font-weight:800;letter-spacing:0}
+.law-login-glass .law-checkout-brand span{color:var(--login-olive)}
+.law-login-glass .law-checkout-brand .law-login-logo{color:#fff}
+.law-login-glass.law-checkout-card .section-kicker{color:var(--login-olive)}
+.law-login-glass.law-checkout-card .fs-card-title{color:#fff}
+.law-login-glass.law-checkout-card .card-description{color:rgba(255,255,255,.68);font-size:.88rem}
+.law-login-glass.law-checkout-card .form-field{color:rgba(255,255,255,.8);font-weight:600}
+.law-login-glass.law-checkout-card .form-field .fs-form-label{color:inherit}
+.law-login-glass.law-checkout-card .form-field input.fs-form-control{
+  min-height:2.9rem;padding:.7rem 1rem;border-radius:14px;color:#fff;
+  background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.16);box-shadow:none;
+  transition:border-color .15s,box-shadow .15s
+}
+.law-login-glass.law-checkout-card .form-field input.fs-form-control::placeholder{color:rgba(255,255,255,.4)}
+.law-login-glass.law-checkout-card .form-field input.fs-form-control:focus{outline:none;border-color:var(--login-olive);box-shadow:0 0 0 4px rgba(183,190,126,.18)}
+.law-login-glass.law-checkout-card .form-field input.fs-form-control[aria-invalid="true"]{border-color:#f0a3a3;box-shadow:0 0 0 4px rgba(240,163,163,.16)}
+.law-login-glass :is(#login-form,[data-login-leave]) .law-submit{
+  justify-self:stretch;width:100%;min-height:3rem;margin-top:.4rem;border:0;border-radius:999px;
+  display:flex;align-items:center;justify-content:center;gap:.6rem;text-align:center;
+  background:var(--login-olive);color:var(--login-plum);font-weight:700
+}
+.law-login-glass .law-login-arrow{width:18px;height:18px;opacity:.85}
+.law-login-glass :is(#login-form,[data-login-leave]) .law-submit:hover{background:#c5cb92}
+.law-login-glass :is(#login-form,[data-login-leave]) .law-submit:focus-visible{outline:2px solid var(--login-olive-soft);outline-offset:3px}
+.law-login-glass .law-recovery-message{color:rgba(255,255,255,.75)}
+.law-login-glass .law-recovery-message[data-state="error"]{color:#f5b3b3}
+.law-login-glass .law-recovery-message[data-state="success"]{color:var(--login-olive-soft)}
+.law-login-glass .law-login-foot{margin-top:1rem;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.6rem;padding-top:1.1rem;border-top:1px solid rgba(255,255,255,.1)}
+.law-login-glass .law-recovery-back{margin:0;color:var(--login-olive-soft)!important;text-decoration:none}
+.law-login-glass .law-recovery-back:hover,.law-login-glass .law-recovery-back:focus-visible{color:#fff!important;text-decoration:underline}
+.law-login-glass .law-login-security{color:rgba(255,255,255,.5);font-size:.76rem}
+@media(max-width:620px){
+  .law-login-page .checkout-wrap{justify-items:center;padding:1rem}
+  .law-login-page .auth-card.law-login-glass{padding:1.5rem;border-radius:22px}
+}
+/* Etapas do autenticador: cadastro com QR code, confirmação e códigos de recuperação. */
+.law-login-glass .law-totp{display:grid;gap:.75rem;margin:0 0 1.1rem}
+.law-login-glass .totp-step{display:flex;align-items:center;gap:.6rem;color:rgba(255,255,255,.85);font-size:.72rem;font-weight:700;letter-spacing:.12em}
+.law-login-glass .totp-step b{display:grid;place-items:center;width:1.5rem;height:1.5rem;border-radius:50%;background:var(--login-olive);color:var(--login-plum);font-size:.75rem;letter-spacing:0}
+.law-login-glass .totp-tabs{display:grid;grid-template-columns:1fr 1fr;padding:4px;border-radius:999px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14)}
+.law-login-glass .totp-tabs button{all:unset;cursor:pointer;text-align:center;padding:.5rem;border-radius:999px;color:rgba(255,255,255,.7);font-size:.7rem;font-weight:700;letter-spacing:.12em}
+.law-login-glass .totp-tabs button[aria-selected="true"]{background:rgba(183,190,126,.22);color:var(--login-olive-soft)}
+.law-login-glass .totp-tabs button:focus-visible{outline:2px solid var(--login-olive);outline-offset:2px}
+.law-login-glass .totp-panel{display:grid;grid-template-columns:auto 1fr;gap:1rem;align-items:center}
+.law-login-glass .totp-panel[hidden]{display:none}
+.law-login-glass #totp-panel-key{grid-template-columns:1fr}
+.law-login-glass .totp-qr{width:132px;height:132px;padding:10px;border-radius:16px;background:#f6f4f9;box-shadow:0 0 0 4px rgba(183,190,126,.25)}
+.law-login-glass .totp-qr svg{display:block;width:100%;height:100%}
+.law-login-glass .totp-qr svg path{fill:var(--login-plum)}
+.law-login-glass .totp-hint{margin:0;color:rgba(255,255,255,.68);font-size:.8rem;line-height:1.5}
+.law-login-glass .totp-link{color:var(--login-olive-soft);font-weight:700}
+.law-login-glass .totp-key{display:flex;align-items:center;justify-content:space-between;gap:.6rem;padding:.6rem .6rem .6rem 1rem;border-radius:14px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.16)}
+.law-login-glass .totp-key code{color:#fff;font-size:.92rem;letter-spacing:.08em;word-break:break-all}
+.law-login-glass .totp-copy{all:unset;cursor:pointer;padding:.45rem .8rem;border-radius:999px;background:var(--login-olive);color:var(--login-plum);font-size:.68rem;font-weight:800;letter-spacing:.1em}
+.law-login-glass .totp-copy.is-copied{background:var(--login-olive-soft)}
+.law-login-glass .totp-live{color:var(--login-olive-soft);font-size:.76rem}
+.law-login-glass .law-totp-fallback{margin:0;color:rgba(255,255,255,.75);font-size:.85rem}
+.law-login-glass .law-totp-code{letter-spacing:.3em;font-size:1.05rem!important}
+.law-login-glass .law-recovery-codes{display:grid;grid-template-columns:1fr 1fr;gap:.5rem;margin:0 0 1.2rem;padding:0;list-style:none;counter-reset:code}
+.law-login-glass .law-recovery-codes li{padding:.55rem .75rem;border-radius:12px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14)}
+.law-login-glass .law-recovery-codes code{color:#fff;font-size:.82rem;letter-spacing:.06em}
+@media(max-width:620px){.law-login-glass .totp-panel{grid-template-columns:1fr;justify-items:center;text-align:center}}
