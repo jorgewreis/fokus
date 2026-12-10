@@ -285,6 +285,9 @@ Route::middleware(EnsurePlatformAdmin::class)->prefix('backoffice')->group(funct
     Route::get('/directory/companies', [PlatformUserDirectoryController::class, 'companiesForCreation'])->middleware(EnsurePlatformPermission::class.':platform.security.manage');
     Route::post('/directory/users', [PlatformUserDirectoryController::class, 'createExternal'])->middleware(EnsurePlatformPermission::class.':platform.security.manage');
     Route::get('/directory/users/{type}/{id}', [PlatformUserDirectoryController::class, 'show'])->middleware(EnsurePlatformPermission::class.':platform.users.view');
+    Route::get('/directory/platform-admins/{id}/law-support/candidates', [PlatformUserDirectoryController::class, 'supportCandidates'])->middleware(EnsurePlatformPermission::class.':platform.security.manage');
+    Route::put('/directory/platform-admins/{id}/law-support', [PlatformUserDirectoryController::class, 'linkSupportAccount'])->middleware(EnsurePlatformPermission::class.':platform.security.manage');
+    Route::delete('/directory/platform-admins/{id}/law-support', [PlatformUserDirectoryController::class, 'unlinkSupportAccount'])->middleware(EnsurePlatformPermission::class.':platform.security.manage');
     Route::patch('/admins/{admin}/role', [PlatformAdminController::class, 'updateRole'])->middleware(EnsurePlatformPermission::class.':platform.security.manage');
     Route::patch('/admins/{admin}/profile', [PlatformAdminController::class, 'updateProfile'])->middleware(EnsurePlatformPermission::class.':platform.security.manage');
     Route::post('/admins/{admin}/block', [PlatformAdminController::class, 'block'])->middleware(EnsurePlatformPermission::class.':platform.security.manage');
