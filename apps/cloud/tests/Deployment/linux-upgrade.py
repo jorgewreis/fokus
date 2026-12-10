@@ -1,4 +1,4 @@
-"""Exercise origin-shaped history, nine migrations, forward-only recovery and synthetic restore."""
+"""Exercise origin-shaped history, eleven migrations, forward-only recovery and synthetic restore."""
 import argparse
 import hashlib
 import importlib.util
@@ -34,12 +34,14 @@ EXPECTED_NEW_MIGRATIONS = [
     '2026_11_14_000002_create_platform_session_authorities.php',
     '2026_11_14_000100_create_interest_product_index.php',
     '2026_11_15_120000_create_law_beta_applications_table.php',
+    '2026_12_03_000001_add_customer_totp_and_oidc_codes.php',
+    '2026_12_05_000001_create_oidc_mfa_recovery_requests.php',
 ]
 
 
 def require_new_migrations(names):
     if names != EXPECTED_NEW_MIGRATIONS:
-        raise RuntimeError('Expected exactly nine named candidate migrations including the Law Beta, authority and idempotency migrations')
+        raise RuntimeError('Expected exactly eleven named candidate migrations including the Law Beta, authority and idempotency migrations')
 
 
 def require_origin_shape(result):
