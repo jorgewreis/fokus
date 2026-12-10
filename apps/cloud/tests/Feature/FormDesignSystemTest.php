@@ -73,7 +73,7 @@ class FormDesignSystemTest extends TestCase
             $this->assertMatchesRegularExpression(
                 sprintf('/href="%s\?v=20\d{6}-[a-z0-9-]+"/', preg_quote($stylesheet, '/')),
                 $activate,
-                $stylesheet . ' must have a versioned cache-buster'
+                $stylesheet.' must have a versioned cache-buster'
             );
         }
 
