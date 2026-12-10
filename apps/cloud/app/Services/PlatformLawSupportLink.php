@@ -8,9 +8,7 @@ use Illuminate\Support\Facades\DB;
 /** ADR-0003: vínculo entre o administrador da plataforma e a conta OIDC com segundo fator usada no suporte ao Fokus Law. */
 class PlatformLawSupportLink
 {
-    public function __construct(private readonly PlatformAudit $audit)
-    {
-    }
+    public function __construct(private readonly PlatformAudit $audit) {}
 
     /** Conta vinculada ao administrador, ou null. */
     public function linkedAccount(string $adminId): ?object

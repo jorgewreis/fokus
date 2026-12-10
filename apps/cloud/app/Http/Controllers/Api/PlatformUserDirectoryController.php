@@ -217,6 +217,7 @@ class PlatformUserDirectoryController extends Controller
                 'account' => $linked ? ['name' => $linked->name, 'email' => $linked->email, 'totp_enabled_at' => $linked->oidc_totp_enabled_at] : null,
             ];
             $audit->record($admin->id, 'backoffice.user_detail_viewed', 'platform_admin', $record->id, metadata: ['account_type' => $type], request: $request);
+
             return response()->json($result);
         }
 
@@ -246,6 +247,7 @@ class PlatformUserDirectoryController extends Controller
             'memberships' => $membershipRows->map(function (object $membership) use ($subscriptions): array {
                 $plans = ($subscriptions->get($membership->company_id) ?? collect())->map(function (object $subscription): array {
                     $snapshot = json_decode((string) $subscription->commercial_snapshot, true) ?: [];
+
                     return [
                         'product_name' => $subscription->product_name,
                         'plan_name' => $snapshot['plan_name'] ?? 'Plano não identificado',
@@ -253,6 +255,7 @@ class PlatformUserDirectoryController extends Controller
                         'billing_cycle' => $subscription->billing_cycle,
                     ];
                 })->values()->all();
+
                 return [
                     'company_id' => $membership->company_id,
                     'company_name' => $membership->company_name,
@@ -266,6 +269,7 @@ class PlatformUserDirectoryController extends Controller
             $result['cpf'] = $record->cpf;
         }
         $audit->record($admin->id, 'backoffice.user_detail_viewed', 'user', $record->id, metadata: ['account_type' => $type, 'company_ids' => $companyIds], request: $request);
+
         return response()->json($result);
     }
 }
