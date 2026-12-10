@@ -6,6 +6,7 @@
   const login = card.querySelector("[data-platform-access-login]");
   const mfa = card.querySelector("[data-platform-access-mfa]");
   const message = card.querySelector("[data-platform-access-message]");
+  const lost = card.querySelector("[data-platform-access-lost]");
   const closeButton = card.querySelector("[data-platform-access-close]");
 
   const showMessage = (text, error = false) => {
@@ -16,6 +17,8 @@
   const reset = () => {
     login.hidden = false;
     mfa.hidden = true;
+    lost.hidden = true;
+    lost.disabled = false;
     login.reset();
     mfa.reset();
     window.FokusTotpEnroll?.clear(mfa.querySelector("[data-platform-access-enroll]"));
@@ -58,10 +61,23 @@
       } else {
         window.FokusTotpEnroll.clear(enroll);
       }
+      lost.hidden = result.mfa_method !== "totp";
       showMessage(result.message || "Digite o código de 6 dígitos do aplicativo autenticador.");
       mfa.querySelector("input").focus();
     } catch (error) {
       showMessage(error.message || "Não foi possível iniciar o acesso.", true);
+    }
+  });
+
+  lost.addEventListener("click", async () => {
+    lost.disabled = true;
+    showMessage("Enviando o link...");
+    try {
+      const result = await FokusApi.request("/backoffice/auth/mfa-reset/request", { method: "POST" });
+      showMessage(`${result.message} Ao abri-lo, o autenticador atual deixa de valer e você cadastra um novo no próximo acesso.`);
+    } catch (error) {
+      showMessage(error.message || "Não foi possível enviar o link.", true);
+      lost.disabled = false;
     }
   });
 

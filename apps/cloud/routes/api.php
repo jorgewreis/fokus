@@ -72,6 +72,8 @@ Route::post('/law/beta-applications', [LawBetaApplicationController::class, 'sto
 Route::prefix('backoffice/auth')->group(function () {
     Route::post('/login', [PlatformAuthController::class, 'login'])->middleware('throttle:5,1,platform-login');
     Route::post('/verify-mfa', [PlatformAuthController::class, 'verifyMfa'])->middleware('throttle:5,1,platform-mfa');
+    Route::post('/mfa-reset/request', [PlatformAuthController::class, 'requestMfaReset'])->middleware('throttle:3,10,platform-mfa-reset-request');
+    Route::post('/mfa-reset/confirm', [PlatformAuthController::class, 'confirmMfaReset'])->middleware('throttle:5,1,platform-mfa-reset-confirm');
     Route::post('/activate-invitation', [PlatformAuthController::class, 'activateInvitation'])->middleware('throttle:5,1,platform-invitation');
     Route::post('/confirm-email-change', [PlatformAdminController::class, 'confirmEmailChange'])->middleware('throttle:5,1,platform-email-change');
 });

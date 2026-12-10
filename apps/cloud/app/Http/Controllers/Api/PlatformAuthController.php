@@ -3,10 +3,12 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Mail\FokusLawSystemMail;
 use App\Models\PlatformAdmin;
 use App\Services\PlatformAudit;
 use App\Services\PlatformSecurity;
 use App\Services\PlatformSessionAuthority;
+use App\Services\PrefixedUlid;
 use App\Services\SupportSessionSecurity;
 use App\Support\Totp;
 use Illuminate\Http\Request;
@@ -14,6 +16,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 
 class PlatformAuthController extends Controller
@@ -93,6 +96,102 @@ class PlatformAuthController extends Controller
         $audit->record($admin->id, 'backoffice.login_succeeded', 'platform_admin', $admin->id, request: $request, expiresInDays: 30);
 
         return response()->json(['admin' => $this->adminPayload($admin)]);
+    }
+
+    /**
+     * Pedido de redefinição do autenticador pelo próprio administrador. Exige a etapa
+     * da senha já validada nesta sessão e envia um link de uso único ao e-mail da conta.
+     */
+    public function requestMfaReset(Request $request, PlatformAudit $audit)
+    {
+        $adminId = $request->session()->get('platform_pending_admin_id');
+        $pendingUntil = (int) $request->session()->get('platform_pending_until', 0);
+        abort_unless($adminId && $pendingUntil >= now()->timestamp, 401, 'Inicie o acesso interno novamente.');
+        $admin = PlatformAdmin::find($adminId);
+        abort_unless($admin && $admin->totp_enabled_at && $admin->isAvailableForLogin(), 401, 'Inicie o acesso interno novamente.');
+
+        $token = Str::random(64);
+        DB::transaction(function () use ($admin, $token, $request, $audit): void {
+            DB::table('platform_mfa_reset_tokens')->where('platform_admin_id', $admin->id)->whereNull('used_at')->update(['used_at' => now(), 'updated_at' => now()]);
+            DB::table('platform_mfa_reset_tokens')->insert([
+                'id' => PrefixedUlid::make('PMR'),
+                'platform_admin_id' => $admin->id,
+                'token_hash' => hash('sha256', $token),
+                'expires_at' => now()->addMinutes(30),
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+            $audit->record($admin->id, 'backoffice.mfa_reset_requested', 'platform_admin', $admin->id, request: $request, expiresInDays: 30);
+        });
+
+        try {
+            Mail::to($admin->email)->send(new FokusLawSystemMail(
+                subjectLine: 'Fokus Cloud: redefinição do autenticador',
+                title: 'Redefinir o autenticador',
+                intro: 'Foi pedido, com a sua senha, para redefinir o aplicativo autenticador da sua conta interna. Ao abrir o link e confirmar, o autenticador atual deixa de valer, as sessões abertas são encerradas e você cadastra um novo no próximo acesso.',
+                preheader: 'Link de uso único, válido por 30 minutos.',
+                actionLabel: 'Redefinir meu autenticador',
+                actionUrl: rtrim((string) config('app.url'), '/').'/backoffice/redefinir-autenticador?token='.urlencode($token),
+                actionExpiryLabel: 'O link vale por 30 minutos e só pode ser usado uma vez.',
+                securityTitle: 'Não pediu isto?',
+                securityText: ' Ignore esta mensagem e troque sua senha. Sem abrir o link, nada muda.',
+            ));
+        } catch (\Throwable $exception) {
+            report($exception);
+        }
+
+        return response()->json(['message' => 'Enviamos um link para '.preg_replace('/^(.).*(@.+)$/', '$1***$2', $admin->email).'. Ele vale por 30 minutos e só pode ser usado uma vez.']);
+    }
+
+    public function confirmMfaReset(Request $request, PlatformAudit $audit, PlatformSecurity $security)
+    {
+        $data = $request->validate(['token' => ['required', 'string', 'size:64']]);
+        $ticket = 'RMF-'.now('America/Bahia')->format('Ymd').'-'.strtoupper(Str::random(5));
+
+        $admin = DB::transaction(function () use ($data, $ticket, $request, $audit, $security) {
+            $row = DB::table('platform_mfa_reset_tokens')
+                ->where('token_hash', hash('sha256', $data['token']))
+                ->whereNull('used_at')
+                ->where('expires_at', '>', now())
+                ->lockForUpdate()
+                ->first();
+            abort_unless($row, 422, 'Link inválido ou expirado. Peça um novo na tela de acesso.');
+
+            $admin = PlatformAdmin::lockForUpdate()->find($row->platform_admin_id);
+            abort_unless($admin && $admin->isAvailableForLogin(), 422, 'Link inválido ou expirado. Peça um novo na tela de acesso.');
+
+            DB::table('platform_mfa_reset_tokens')->where('platform_admin_id', $admin->id)->whereNull('used_at')->update(['used_at' => now(), 'updated_at' => now()]);
+            DB::table('platform_admins')->where('id', $admin->id)->update(['totp_secret' => null, 'totp_enabled_at' => null, 'totp_last_counter' => null, 'updated_at' => now()]);
+            $security->revokeSessions($admin->id);
+            $audit->record(
+                $admin->id,
+                'backoffice.mfa_self_reset',
+                'platform_admin',
+                $admin->id,
+                reason: 'Redefinição do autenticador pelo próprio administrador, por link enviado ao e-mail da conta.',
+                ticket: $ticket,
+                metadata: ['factor' => 'totp', 'sessions_revoked' => true],
+                request: $request,
+            );
+
+            return $admin;
+        });
+
+        try {
+            Mail::to($admin->email)->send(new FokusLawSystemMail(
+                subjectLine: 'Fokus Cloud: autenticador redefinido',
+                title: 'Autenticador redefinido',
+                intro: 'O aplicativo autenticador da sua conta interna foi redefinido e as sessões abertas foram encerradas. Você cadastrará um novo autenticador no próximo acesso.',
+                preheader: 'O autenticador da sua conta interna foi redefinido.',
+                securityTitle: 'Não reconhece este pedido?',
+                securityText: ' Troque sua senha e avise outro superadministrador imediatamente.',
+                details: [['label' => 'SOLICITAÇÃO', 'value' => 'Redefinição do autenticador'], ['label' => 'CHAMADO', 'value' => $ticket]],
+            ));
+        } catch (\Throwable $exception) {
+            report($exception);
+        }
+
+        return response()->json(['message' => 'Autenticador redefinido. Entre com e-mail e senha para cadastrar um novo.', 'ticket' => $ticket]);
     }
 
     public function activateInvitation(Request $request, PlatformAudit $audit)

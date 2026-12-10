@@ -489,6 +489,87 @@ class PlatformSecurityTest extends TestCase
         $this->assertSame(now()->addDays(180)->format('Y-m-d'), substr($event->expires_at, 0, 10));
     }
 
+    public function test_mfa_reset_request_needs_the_password_step_and_an_enrolled_factor(): void
+    {
+        Mail::fake();
+        $admin = $this->admin();
+        $this->enroll($admin);
+
+        $this->postJson('/api/backoffice/auth/mfa-reset/request')->assertUnauthorized();
+        $this->withSession(['platform_pending_admin_id' => $admin->id, 'platform_pending_until' => now()->subMinute()->timestamp])
+            ->postJson('/api/backoffice/auth/mfa-reset/request')->assertUnauthorized();
+        $this->assertDatabaseCount('platform_mfa_reset_tokens', 0);
+        Mail::assertNothingSent();
+    }
+
+    public function test_mfa_reset_request_emails_a_single_active_thirty_minute_link(): void
+    {
+        Mail::fake();
+        $admin = $this->admin();
+        $this->enroll($admin);
+        $session = ['platform_pending_admin_id' => $admin->id, 'platform_pending_until' => now()->addMinutes(10)->timestamp];
+
+        $this->withSession($session)->postJson('/api/backoffice/auth/mfa-reset/request')->assertOk()->assertJsonPath('message', fn ($m) => str_contains($m, '30 minutos') && ! str_contains($m, $admin->email));
+        $this->withSession($session)->postJson('/api/backoffice/auth/mfa-reset/request')->assertOk();
+
+        $this->assertSame(1, DB::table('platform_mfa_reset_tokens')->where('platform_admin_id', $admin->id)->whereNull('used_at')->count());
+        $this->assertSame(2, DB::table('platform_mfa_reset_tokens')->count());
+        $this->assertDatabaseHas('platform_audit_events', ['action' => 'backoffice.mfa_reset_requested', 'platform_admin_id' => $admin->id]);
+        Mail::assertSentCount(2);
+    }
+
+    public function test_mfa_reset_link_clears_the_factor_ends_sessions_audits_and_is_single_use(): void
+    {
+        Mail::fake();
+        $admin = $this->admin();
+        $this->enroll($admin);
+        $token = str_repeat('a', 64);
+        DB::table('platform_mfa_reset_tokens')->insert(['id' => PrefixedUlid::make('PMR'), 'platform_admin_id' => $admin->id, 'token_hash' => hash('sha256', $token), 'expires_at' => now()->addMinutes(20), 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('sessions')->insert(['id' => 'sessao-do-admin', 'user_id' => $admin->id, 'ip_address' => '127.0.0.1', 'user_agent' => 'teste', 'payload' => '', 'last_activity' => now()->timestamp]);
+
+        $response = $this->postJson('/api/backoffice/auth/mfa-reset/confirm', ['token' => $token])->assertOk();
+        $this->assertMatchesRegularExpression('/^RMF-\d{8}-[A-Z0-9]{5}$/', $response->json('ticket'));
+
+        $fresh = $admin->fresh();
+        $this->assertNull($fresh->totp_secret);
+        $this->assertNull($fresh->totp_enabled_at);
+        $this->assertNull($fresh->totp_last_counter);
+        $this->assertDatabaseMissing('sessions', ['id' => 'sessao-do-admin']);
+        $this->assertDatabaseHas('platform_audit_events', ['action' => 'backoffice.mfa_self_reset', 'platform_admin_id' => $admin->id, 'support_ticket' => $response->json('ticket')]);
+        Mail::assertSentCount(1);
+
+        $this->postJson('/api/backoffice/auth/mfa-reset/confirm', ['token' => $token])->assertUnprocessable();
+
+        $login = $this->postJson('/api/backoffice/auth/login', ['email' => $admin->email, 'password' => 'SenhaInterna!2026']);
+        $login->assertOk()->assertJsonPath('mfa_method', 'enroll')->assertJsonStructure(['secret', 'otpauth_uri']);
+    }
+
+    public function test_mfa_reset_link_is_refused_when_expired_unknown_or_malformed(): void
+    {
+        $admin = $this->admin();
+        $secret = $this->enroll($admin);
+        $token = str_repeat('b', 64);
+        DB::table('platform_mfa_reset_tokens')->insert(['id' => PrefixedUlid::make('PMR'), 'platform_admin_id' => $admin->id, 'token_hash' => hash('sha256', $token), 'expires_at' => now()->subSecond(), 'created_at' => now(), 'updated_at' => now()]);
+
+        $this->postJson('/api/backoffice/auth/mfa-reset/confirm', ['token' => $token])->assertUnprocessable();
+        $this->postJson('/api/backoffice/auth/mfa-reset/confirm', ['token' => str_repeat('c', 64)])->assertUnprocessable();
+        $this->postJson('/api/backoffice/auth/mfa-reset/confirm', ['token' => 'curto'])->assertUnprocessable();
+        $this->assertNotNull($admin->fresh()->totp_enabled_at);
+        $this->assertSame($secret, Crypt::decryptString($admin->fresh()->totp_secret));
+    }
+
+    public function test_mfa_reset_link_is_refused_for_a_blocked_account(): void
+    {
+        $admin = $this->admin();
+        $this->enroll($admin);
+        $token = str_repeat('d', 64);
+        DB::table('platform_mfa_reset_tokens')->insert(['id' => PrefixedUlid::make('PMR'), 'platform_admin_id' => $admin->id, 'token_hash' => hash('sha256', $token), 'expires_at' => now()->addMinutes(20), 'created_at' => now(), 'updated_at' => now()]);
+        $admin->forceFill(['manual_blocked_at' => now()])->save();
+
+        $this->postJson('/api/backoffice/auth/mfa-reset/confirm', ['token' => $token])->assertUnprocessable();
+        $this->assertNotNull($admin->fresh()->totp_enabled_at);
+    }
+
     private function admin(string $role = 'superadministrador'): PlatformAdmin
     {
         return PlatformAdmin::create(['id' => PrefixedUlid::make('PAD'), 'name' => 'Equipe Fokus', 'email' => $role === 'superadministrador' ? 'super'.PlatformAdmin::count().'@example.test' : 'comercial'.PlatformAdmin::count().'@example.test', 'password' => Hash::make('SenhaInterna!2026'), 'status' => 'ativo', 'platform_role_id' => PlatformRole::where('code', $role)->value('id'), 'email_verified_at' => now()]);

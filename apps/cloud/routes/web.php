@@ -187,6 +187,7 @@ Route::get('/portal/usuarios', fn () => $serveFokusLawShell('users'));
 Route::get('/portal/assinaturas', fn () => redirect('/portal/fokus-law/assinatura', 301));
 Route::get('/portal/transferir-administracao', fn () => $serveFokusLawShell('transfer', false, true));
 Route::get('/backoffice/ativar', fn () => response()->file(public_path('backoffice/ativar.html')));
+Route::get('/backoffice/redefinir-autenticador', fn () => response()->file(public_path('backoffice/redefinir-autenticador.html')));
 Route::get('/backoffice/confirmar-email', fn () => response()->file(public_path('backoffice/confirmar-email.html')));
 $serveBackofficeShell = function () {
     $admin = Auth::guard('platform')->user();
