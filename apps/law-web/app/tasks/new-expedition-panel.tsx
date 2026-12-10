@@ -52,7 +52,7 @@ type Fields = {
 type Errors = Partial<Record<'cnj' | 'origin' | 'templateId' | 'tasks' | 'form', string>>;
 
 const failures: Record<string, readonly [keyof Errors, string]> = {
-  process_not_found: ['cnj', 'Não há processo cadastrado com este número, ou ele está fora do seu acesso.'],
+  process_not_found: ['cnj', 'Este processo já existe, mas está fora do seu acesso.'],
   invalid_assignee: ['form', 'Nenhuma pessoa da unidade pôde receber uma das tarefas: não há regra de alocação que sirva nem servidor elegível para ler este processo. Revise as regras do modelo de tarefa ou a lotação da unidade.'],
   expedition_template_not_found: ['templateId', 'O modelo não está mais disponível.'],
   template_changed: ['templateId', 'O modelo ganhou uma nova versão. Feche o painel e abra novamente.'],

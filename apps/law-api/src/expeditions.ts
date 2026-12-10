@@ -40,7 +40,7 @@ import {
   CustomFieldValueError, INITIAL_MODEL_TASK_CODE, isTaskKindCode, resolveCustomFieldValues, type CustomFieldDefinitionForType,
 } from './work-item-kinds.js';
 import { claimOnExecution, drawLottery } from './allocation.js';
-import { formatCnjNumber } from './processes.js';
+import { formatCnjNumber, ProcessService } from './processes.js';
 import { SectorMoveService } from './sector-moves.js';
 import { canReadProcessInScope, hasLawPermission, processVisibilitySql, type AuthorizationSnapshot, type LawRole } from './authorization.js';
 import { evaluateTemplateConditions, isValidCnjNumber, type LawExpeditionCondition } from '@fokus/contracts';
@@ -251,6 +251,21 @@ export class ExpeditionService {
     }
   }
 
+  /**
+   * Processo ainda não cadastrado é cadastrado na hora, só com o número, em sigilo 0 (REI-685). Um processo que já existe mas está
+   * fora do acesso de quem cria continua recusado pela verificação de leitura que vem em seguida.
+   */
+  private async findOrRegisterProcess(session: LawSession, role: LawRole, cnj: string): Promise<ProcessRow | undefined> {
+    const find = async () => (await this.pool.execute<ProcessRow[]>(`SELECT process_id AS processId, cnj_digits AS cnjDigits,
+      confidentiality_level AS confidentialityLevel, created_by_issuer AS createdByIssuer, created_by_subject AS createdBySubject
+      FROM law_processes WHERE organization_id = ? AND unit_id = ? AND cnj_digits = ? LIMIT 1`,
+    [session.tenant.organizationId, session.tenant.unitId, cnj.replace(/\D/g, '')]))[0][0];
+    const found = await find();
+    if (found) return found;
+    await new ProcessService(this.pool).createOrReuse(session, role, { cnj, confidentialityLevel: 0, legalPriorities: [] });
+    return find();
+  }
+
   private async createOnce(session: LawSession, role: LawRole, spaceId: string, input: LawExpeditionRegistration,
     source?: ExpeditionTemplateSource, document?: LawExpeditionDocument, modelTerms: readonly (ModelTaskTerms | undefined)[] = [],
     lotteryFallback = false): Promise<LawExpedition> {
@@ -259,12 +274,7 @@ export class ExpeditionService {
       || input.origin.length > 120 || input.determinationTitle.trim() !== input.determinationTitle
       || input.tasks.some((task) => task.title.trim() !== task.title || task.title.length > 500
         || !Number.isFinite(Date.parse(task.dueAt)))) throw new TypeError('Invalid expedition registration.');
-    const digits = input.processCnj.replace(/\D/g, '');
-    const [processRows] = await this.pool.execute<ProcessRow[]>(`SELECT process_id AS processId, cnj_digits AS cnjDigits,
-      confidentiality_level AS confidentialityLevel, created_by_issuer AS createdByIssuer, created_by_subject AS createdBySubject
-      FROM law_processes WHERE organization_id = ? AND unit_id = ? AND cnj_digits = ? LIMIT 1`,
-    [session.tenant.organizationId, session.tenant.unitId, digits]);
-    const process = processRows[0];
+    const process = await this.findOrRegisterProcess(session, role, input.processCnj);
     if (!process || !await canReadProcessInScope(this.pool, process, session, role)) throw new ExpeditionProcessNotFoundError();
 
     const expeditionId = randomUUID();
@@ -582,11 +592,7 @@ export class ExpeditionService {
     const initialStage = input.stage ?? 'pending';
     // Waiting for a signature is reached by asking for it, so that the request exists.
     if (initialStage === LAW_SIGNATURE_STAGE) throw new TypeError('Unknown initial stage.');
-    const [processes] = await this.pool.execute<ProcessRow[]>(`SELECT process_id AS processId, cnj_digits AS cnjDigits,
-      confidentiality_level AS confidentialityLevel, created_by_issuer AS createdByIssuer, created_by_subject AS createdBySubject
-      FROM law_processes WHERE organization_id = ? AND unit_id = ? AND cnj_digits = ? LIMIT 1`,
-    [session.tenant.organizationId, session.tenant.unitId, input.processCnj.replace(/\D/g, '')]);
-    const process = processes[0];
+    const process = await this.findOrRegisterProcess(session, role, input.processCnj);
     if (!process || !await canReadProcessInScope(this.pool, process, session, role)) throw new ExpeditionProcessNotFoundError();
     const id = randomUUID();
     const connection = await this.pool.getConnection();

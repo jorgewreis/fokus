@@ -36,7 +36,7 @@ type Fields = {
 type Errors = Partial<Record<string, string>>;
 
 const failures: Record<string, readonly [string, string]> = {
-  process_not_found: ['cnj', 'Não há processo cadastrado com este número, ou ele está fora do seu acesso.'],
+  process_not_found: ['cnj', 'Este processo já existe, mas está fora do seu acesso.'],
   invalid_assignee: ['form', 'Ninguém pôde ser indicado desta forma. Escolha outra forma de alocação.'],
   assignee_required: ['form', 'Este tipo de tarefa exige um responsável. Escolha uma pessoa ou outra forma de alocação que indique alguém.'],
   invalid_custom_field: ['form', 'Um dos campos personalizados foi recusado. Revise os valores informados.'],
