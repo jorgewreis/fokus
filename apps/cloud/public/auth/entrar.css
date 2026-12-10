@@ -4,7 +4,7 @@ html:has(.law-login-page){background:#1b1028}
 .law-login-page .auth-card.law-login-glass{
   --login-plum:#2b1544;--login-plum-2:#3b1f5c;--login-olive:#b7be7e;--login-olive-soft:#e7ebc9;
   width:min(100%,430px);padding:2.25rem;border-radius:28px;color:#fff;
-  background:linear-gradient(160deg,rgba(59,31,92,.55),rgba(43,21,68,.48));border:1px solid rgba(255,255,255,.18);
+  background:linear-gradient(160deg,var(--vidro-a),var(--vidro-b));border:1px solid rgba(255,255,255,.18);
   box-shadow:0 30px 80px rgba(10,4,20,.5);
   -webkit-backdrop-filter:blur(14px) saturate(140%);backdrop-filter:blur(14px) saturate(140%);
   animation:law-login-enter .7s cubic-bezier(.16,1,.3,1) both
@@ -39,7 +39,7 @@ html:has(.law-login-page){background:#1b1028}
   background:var(--login-olive);color:var(--login-plum);font-weight:700
 }
 .law-login-glass .law-login-arrow{width:18px;height:18px;opacity:.85}
-.law-login-glass :is(#login-form,[data-login-leave]) .law-submit:hover{background:#c5cb92}
+.law-login-glass :is(#login-form,[data-login-leave]) .law-submit:hover{background:color-mix(in srgb,var(--login-olive) 85%,#fff)}
 .law-login-glass :is(#login-form,[data-login-leave]) .law-submit:focus-visible{outline:2px solid var(--login-olive-soft);outline-offset:3px}
 .law-login-glass .law-recovery-message{color:rgba(255,255,255,.75)}
 .law-login-glass .law-recovery-message[data-state="error"]{color:#f5b3b3}
@@ -120,13 +120,13 @@ html:has(.law-login-page){background:#1b1028}
  */
 .shared-register-page.law-checkout-page.law-login-page{
   background:url('/assets/images/entrada-praca-forum.webp') left center/cover no-repeat fixed,#2b1544;
-  transition:background-position 1.2s cubic-bezier(.65,0,.25,1)
+  transition:background-position 1.2s cubic-bezier(.65,0,.25,1),--veu-forte 1.2s ease,--veu-medio 1.2s ease,--veu-leve 1.2s ease
 }
 .law-login-page .checkout-wrap{position:relative;z-index:1}
 /* Véu e faixa embaçada são faixas de 200vw: no Law aparece a metade direita (cartão à direita), no Lead a esquerda. */
 .law-login-page::after{
   content:"";position:fixed;top:0;bottom:0;left:0;width:200vw;z-index:0;pointer-events:none;
-  background:linear-gradient(90deg,rgba(27,12,46,.82),rgba(43,21,68,.42) 25%,rgba(43,21,68,.18) 50%,rgba(43,21,68,.42) 75%,rgba(27,12,46,.82));
+  background:linear-gradient(90deg,var(--veu-forte),var(--veu-medio) 25%,var(--veu-leve) 50%,var(--veu-medio) 75%,var(--veu-forte));
   transform:translateX(-100vw);transition:transform 1.2s cubic-bezier(.65,0,.25,1)
 }
 .law-login-page::before{
@@ -178,7 +178,7 @@ html:has(.law-login-page){background:#1b1028}
 @keyframes law-abertura-fundo-lead{from{background-position:center center,0 0}to{background-position:right center,0 0}}
 @media(max-width:620px){
   .sistema-lead .shared-register-page.law-checkout-page.law-login-page{background-position:78% center,0 0}
-  .law-login-page::after,.sistema-lead .law-login-page::after{width:100vw;transform:none;background:linear-gradient(180deg,rgba(43,21,68,.25),rgba(27,12,46,.7))}
+  .law-login-page::after,.sistema-lead .law-login-page::after{width:100vw;transform:none;background:linear-gradient(180deg,var(--veu-medio),var(--veu-forte))}
   .sistema-lead .law-login-page::before{-webkit-mask-position:0 0;mask-position:0 0}
   .sistema-lead .law-login-page .checkout-wrap{justify-items:center}
   .sistema-lead .law-login-page .auth-card.law-login-glass.law-login-card{justify-self:center}
@@ -187,3 +187,31 @@ html:has(.law-login-page){background:#1b1028}
 @media(prefers-reduced-motion:reduce){.law-login-page,.law-login-page::before,.law-login-page::after{transition:none}.entrada--abertura .law-login-page::after{animation:none}}
 /* Na troca de sistema o cartão só desliza (Web Animations em entrar.js), sem repetir a entrada. */
 .law-login-page .auth-card.law-login-glass.is-trocando:not(.is-leaving):not(.is-returning){animation:none}
+/*
+ * Paleta por sistema (10/12/2026): o Law usa roxo com oliva; o Lead usa a paleta azul do Fokus Lead
+ * (marketing/products/fokus-lead-tokens.css: navy #102a43, #071b2d, azul #2f638c, terracota clara #e9a27f,
+ * creme #f5efe7). As cores são propriedades registradas, então o véu, o vidro e os destaques mudam com transição.
+ */
+@property --login-olive{syntax:'<color>';inherits:true;initial-value:#b7be7e}
+@property --login-olive-soft{syntax:'<color>';inherits:true;initial-value:#e7ebc9}
+@property --login-plum{syntax:'<color>';inherits:true;initial-value:#2b1544}
+@property --vidro-a{syntax:'<color>';inherits:true;initial-value:rgba(59,31,92,.55)}
+@property --vidro-b{syntax:'<color>';inherits:true;initial-value:rgba(43,21,68,.48)}
+@property --veu-forte{syntax:'<color>';inherits:true;initial-value:rgba(27,12,46,.82)}
+@property --veu-medio{syntax:'<color>';inherits:true;initial-value:rgba(43,21,68,.42)}
+@property --veu-leve{syntax:'<color>';inherits:true;initial-value:rgba(43,21,68,.18)}
+.law-login-page{
+  --veu-forte:rgba(27,12,46,.82);--veu-medio:rgba(43,21,68,.42);--veu-leve:rgba(43,21,68,.18);
+  transition:background-position 1.2s cubic-bezier(.65,0,.25,1),--veu-forte 1.2s ease,--veu-medio 1.2s ease,--veu-leve 1.2s ease
+}
+.law-login-page .auth-card.law-login-glass{
+  --vidro-a:rgba(59,31,92,.55);--vidro-b:rgba(43,21,68,.48);
+  transition:--login-olive 1s ease,--login-olive-soft 1s ease,--login-plum 1s ease,--vidro-a 1s ease,--vidro-b 1s ease
+}
+.sistema-lead .law-login-page{--veu-forte:rgba(7,27,45,.82);--veu-medio:rgba(16,42,67,.42);--veu-leve:rgba(16,42,67,.18)}
+.sistema-lead .law-login-page .auth-card.law-login-glass{
+  --login-olive:#e9a27f;--login-olive-soft:#f5efe7;--login-plum:#071b2d;
+  --vidro-a:rgba(47,99,140,.5);--vidro-b:rgba(16,42,67,.5)
+}
+html.sistema-lead:has(.law-login-page){background:#071b2d}
+@media(prefers-reduced-motion:reduce){.law-login-page,.shared-register-page.law-checkout-page.law-login-page,.law-login-page .auth-card.law-login-glass{transition:none}}
