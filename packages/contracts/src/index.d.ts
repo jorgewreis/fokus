@@ -1094,3 +1094,15 @@ export interface LawTaskModelStageState {
   dueAt: string;
   overdue: boolean;
 }
+
+/** Setor da vara (REI-681): responsável, suplente e fila. */
+export type LawSectorHealth = 'complete' | 'no_deputy' | 'no_responsible';
+export interface LawSectorPerson { subject: string; displayName: string | null; active: boolean }
+export interface LawSector {
+  id: string; name: string; headTitle: string | null; status: 'active' | 'archived';
+  responsible: LawSectorPerson | null; deputy: LawSectorPerson | null; queue: readonly LawSectorPerson[];
+  /** Expedições que citam o setor como origem ou cumprimento. */
+  inUse: number;
+  health: LawSectorHealth;
+}
+export interface LawSectorInput { name: string; headTitle: string | null; responsibleSubject: string | null; deputySubject: string | null; queue: readonly string[] }
