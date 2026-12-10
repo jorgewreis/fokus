@@ -157,8 +157,78 @@ export async function mount(root, context = {}) {
                 return card(membership.company_name, `<dl class="fs-u-d-grid fs-u-gap-3">${field("Papel", membership.role)}${field("Status do vínculo", labels[membership.status] || membership.status)}</dl>${planHtml}`);
             }).join("") : card("Vínculos atuais", "Este usuário não possui vínculos atuais com empresas.");
         }
+        if (record.type === "plataforma" && record.law_support && canManage) content += `<div data-law-support></div>`;
         $("#user-view-panel").innerHTML = content;
+        const supportHost = $("#user-view-panel").querySelector("[data-law-support]");
+        if (supportHost) mountLawSupport(supportHost, record);
         drawerController.show();
+    };
+    // ADR-0003: conta OIDC com segundo fator que o administrador usa para abrir sessões de suporte no Fokus Law.
+    const mountLawSupport = (host, record) => {
+        const base = `/backoffice/directory/platform-admins/${encodeURIComponent(record.id)}/law-support`;
+        let support = record.law_support;
+        let picking = false, confirmingUnlink = false, candidates = [], chosen = "", busy = false, feedback = "", searchTimer = 0;
+        const date = (value) => value ? new Date(value).toLocaleDateString("pt-BR") : "-";
+        const row = (label, value) => `<div class="fs-u-d-flex fs-u-justify-content-between fs-u-gap-3"><dt class="fs-u-fs-sm fs-u-color-secondary">${esc(label)}</dt><dd class="fs-u-m-0">${value}</dd></div>`;
+        const badge = (tone, text) => `<span class="fs-badge fs-badge-soft-${tone}">${esc(text)}</span>`;
+        const render = () => {
+            const alert = feedback ? `<div class="fs-alert fs-u-mb-3" role="status" data-tone="${feedback.startsWith("!") ? "danger" : "success"}">${esc(feedback.replace(/^!/, ""))}</div>` : "";
+            let body;
+            if (support.linked) {
+                body = `<dl class="fs-u-d-grid fs-u-gap-2">${row("Situação", badge("success", "Vinculada"))}${row("Conta de acesso", `<strong>${esc(support.account?.email)}</strong>`)}${row("Segundo fator", badge("success", `Ativo desde ${date(support.account?.totp_enabled_at)}`))}</dl>
+                    <div class="fs-u-d-flex fs-u-gap-2 fs-u-mt-3"><button class="fs-btn fs-btn-outline-primary" type="button" data-support-unlink ${busy ? "disabled" : ""}>${confirmingUnlink ? "Confirmar desvínculo" : "Desvincular"}</button>${confirmingUnlink ? '<button class="fs-btn fs-btn-outline-primary" type="button" data-support-cancel>Cancelar</button>' : ""}</div>`;
+            } else if (!picking) {
+                body = `<dl class="fs-u-d-grid fs-u-gap-2">${row("Situação", badge("secondary", "Sem conta vinculada"))}</dl>
+                    <p class="fs-u-fs-sm fs-u-color-secondary">Sem vínculo, esta pessoa não consegue abrir sessão de suporte nas unidades do Law. A conta precisa ter e-mail verificado e segundo fator ativo.</p>
+                    <button class="fs-btn fs-btn-primary" type="button" data-support-start>Vincular conta de acesso</button>`;
+            } else {
+                body = `<label class="fs-form-label" for="support-search"><span>Buscar conta por nome ou e-mail</span><input class="fs-form-control" id="support-search" type="search" autocomplete="off" maxlength="120"></label>
+                    <div class="fs-u-d-flex fs-u-flex-column fs-u-gap-2 fs-u-mt-3" role="radiogroup" aria-label="Contas elegíveis">${candidates.length ? candidates.map((user) => `<label class="fs-u-d-flex fs-u-justify-content-between fs-u-gap-3"><span><input type="radio" name="support-account" value="${esc(user.id)}" ${chosen === user.id ? "checked" : ""}> <strong>${esc(user.name)}</strong><br><small class="fs-u-color-secondary">${esc(user.email)} · segundo fator ativo</small></span>${badge("success", "Elegível")}</label>`).join("") : '<p class="fs-u-fs-sm fs-u-color-secondary">Nenhuma conta elegível encontrada.</p>'}</div>
+                    <div class="fs-u-d-flex fs-u-gap-2 fs-u-mt-3"><button class="fs-btn fs-btn-primary" type="button" data-support-confirm ${chosen && !busy ? "" : "disabled"}>Vincular</button><button class="fs-btn fs-btn-outline-primary" type="button" data-support-cancel>Cancelar</button></div>
+                    <p class="fs-u-fs-sm fs-u-color-secondary fs-u-mt-3">Só aparecem contas ativas, com e-mail verificado e sem vínculo. O vínculo é registrado na auditoria.</p>`;
+            }
+            host.innerHTML = `${alert}${card("Suporte ao Fokus Law", body)}`;
+        };
+        const loadCandidates = async (term = "") => {
+            try {
+                const response = await api.request(`${base}/candidates?${new URLSearchParams({ q: term })}`, { signal: context.signal });
+                candidates = response.data || [];
+            } catch (error) {
+                if (error?.name === "AbortError") return;
+                candidates = []; feedback = `!${error.message || "Não foi possível buscar as contas."}`;
+            }
+            const keep = host.querySelector("#support-search")?.value ?? term;
+            render();
+            const search = host.querySelector("#support-search");
+            if (search) { search.value = keep; search.focus(); search.setSelectionRange(keep.length, keep.length); }
+        };
+        const call = async (method, body) => {
+            busy = true; render();
+            try {
+                const response = await api.request(base, { method, body });
+                feedback = response.message || "";
+                const fresh = await api.request(`/backoffice/directory/users/plataforma/${encodeURIComponent(record.id)}`, { signal: context.signal });
+                support = fresh.law_support; picking = false; confirmingUnlink = false; chosen = "";
+            } catch (error) {
+                feedback = `!${error.message || "Não foi possível concluir a ação."}`;
+            }
+            busy = false; render();
+        };
+        host.addEventListener("click", (event) => {
+            const target = event.target.closest("button");
+            if (!target || busy) return;
+            if (target.hasAttribute("data-support-start")) { picking = true; feedback = ""; chosen = ""; render(); loadCandidates(); }
+            else if (target.hasAttribute("data-support-cancel")) { picking = false; confirmingUnlink = false; chosen = ""; feedback = ""; render(); }
+            else if (target.hasAttribute("data-support-confirm") && chosen) call("PUT", { user_id: chosen });
+            else if (target.hasAttribute("data-support-unlink")) { if (!confirmingUnlink) { confirmingUnlink = true; render(); } else call("DELETE"); }
+        });
+        host.addEventListener("change", (event) => { if (event.target.name === "support-account") { chosen = event.target.value; host.querySelector("[data-support-confirm]").disabled = false; } });
+        host.addEventListener("input", (event) => {
+            if (event.target.id !== "support-search") return;
+            window.clearTimeout(searchTimer);
+            searchTimer = window.setTimeout(() => loadCandidates(event.target.value.trim()), 250);
+        });
+        render();
     };
     const openUser = async (id, type, mode) => {
         if (!active || context.signal?.aborted) return;

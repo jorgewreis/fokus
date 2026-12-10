@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\PlatformAdmin;
 use App\Models\User;
 use App\Services\PlatformAudit;
+use App\Services\PlatformLawSupportLink;
 use App\Services\PrefixedUlid;
 use App\Support\BrazilianDocuments;
 use Illuminate\Http\Request;
@@ -163,7 +164,34 @@ class PlatformUserDirectoryController extends Controller
         ]);
     }
 
-    public function show(Request $request, string $type, string $id, PlatformAudit $audit)
+    public function supportCandidates(Request $request, string $id, PlatformLawSupportLink $support)
+    {
+        abort_unless(PlatformAdmin::whereKey($id)->exists(), 404, 'Conta interna não encontrada.');
+        $data = $request->validate(['q' => ['nullable', 'string', 'max:120']]);
+
+        return response()->json(['data' => $support->candidates((string) ($data['q'] ?? ''))]);
+    }
+
+    public function linkSupportAccount(Request $request, string $id, PlatformLawSupportLink $support)
+    {
+        abort_unless(PlatformAdmin::whereKey($id)->exists(), 404, 'Conta interna não encontrada.');
+        $data = $request->validate(['user_id' => ['required', 'string', 'max:40']]);
+        $problem = $support->link($id, $data['user_id'], $request->user()->id, $request);
+        abort_if($problem !== null, 422, $problem ?? '');
+
+        return response()->json(['message' => 'Conta de acesso vinculada.']);
+    }
+
+    public function unlinkSupportAccount(Request $request, string $id, PlatformLawSupportLink $support)
+    {
+        abort_unless(PlatformAdmin::whereKey($id)->exists(), 404, 'Conta interna não encontrada.');
+        $problem = $support->unlink($id, $request->user()->id, $request);
+        abort_if($problem !== null, 422, $problem ?? '');
+
+        return response()->json(['message' => 'Vínculo removido.']);
+    }
+
+    public function show(Request $request, string $type, string $id, PlatformAudit $audit, PlatformLawSupportLink $support)
     {
         abort_unless(in_array($type, ['plataforma', 'empresa'], true), 404);
         $admin = $request->user();
@@ -182,6 +210,11 @@ class PlatformUserDirectoryController extends Controller
                 'status' => $status,
                 'last_login_at' => $record->last_login_at?->toIso8601String(),
                 'pending_email' => DB::table('platform_admin_email_changes')->where('platform_admin_id', $record->id)->whereNull('used_at')->whereNull('superseded_at')->where('expires_at', '>', now())->latest('created_at')->value('new_email'),
+            ];
+            $linked = $support->linkedAccount($record->id);
+            $result['law_support'] = [
+                'linked' => $linked !== null,
+                'account' => $linked ? ['name' => $linked->name, 'email' => $linked->email, 'totp_enabled_at' => $linked->oidc_totp_enabled_at] : null,
             ];
             $audit->record($admin->id, 'backoffice.user_detail_viewed', 'platform_admin', $record->id, metadata: ['account_type' => $type], request: $request);
             return response()->json($result);
