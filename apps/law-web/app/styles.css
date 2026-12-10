@@ -266,8 +266,11 @@ a.app-navigation__link.is-active { color: #fff; background: var(--law-primary); 
 /* Barras fixas do host legado: desktop 16px + 64px; móvel 8px + 56px. No desktop o cabeçalho do Law some dentro do iframe (08/12/2026, confirmado por Jorge); no móvel ele permanece, pois contém o botão de menu. */
 .law-app-shell[data-legacy-host='true'] { padding-top: 80px; }
 .law-app-shell[data-legacy-host='true'] .app-sidebar { top: 80px; height: calc(100vh - 80px); }
+/* No desktop dentro do iframe a barra some, mas o cartão da sessão (nome, perfil, troca de perfil e Sair) fica flutuando no canto da área de conteúdo (escolha do Jorge, 09/12/2026). */
 @media (min-width: 768px) {
-  .law-app-shell[data-legacy-host='true'] .app-topbar { display: none; }
+  .law-app-shell[data-legacy-host='true'] .app-topbar { position: static; min-height: 0; padding: 0; border: 0; background: none; }
+  .law-app-shell[data-legacy-host='true'] .app-topbar > :not(.app-topbar__user) { display: none; }
+  .law-app-shell[data-legacy-host='true'] .app-topbar__user { position: fixed; z-index: 30; top: 96px; right: 24px; margin: 0; padding: 6px 10px 6px 8px; border: 1px solid var(--law-border); border-radius: 12px; background: var(--law-surface); box-shadow: 0 6px 24px #1d163d22; }
 }
 @media (max-width: 767px) {
   .law-app-shell[data-legacy-host='true'] { padding-top: 64px; }

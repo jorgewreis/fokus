@@ -242,6 +242,10 @@ for (const { width, top, height } of [{ width: 767, top: 8, height: 56 }, { widt
       await expect(pilot.getByRole('heading', { name: 'Gestão de Expedições' })).toBeVisible();
     } else {
       await expect(pilot.locator('.app-topbar')).toBeHidden();
+      const session = pilot.getByRole('group', { name: 'Sua sessão' });
+      await expect(session).toBeVisible();
+      const sessionBox = await session.boundingBox();
+      expect(sessionBox!.y).toBeGreaterThanOrEqual(bar!.y + bar!.height);
       await expect(pilot.getByRole('heading', { name: 'Gestão de Expedições' })).toBeVisible();
       const sidebar = await pilot.locator('.app-sidebar').boundingBox();
       expect(sidebar!.y).toBeGreaterThanOrEqual(bar!.y + bar!.height);
