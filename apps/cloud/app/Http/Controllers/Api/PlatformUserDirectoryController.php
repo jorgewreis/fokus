@@ -296,7 +296,7 @@ class PlatformUserDirectoryController extends Controller
         // Número de chamado gerado pelo servidor para rastrear a redefinição na auditoria.
         $ticket = 'RMF-'.now('America/Bahia')->format('Ymd').'-'.strtoupper(Str::random(5));
 
-        $target = DB::transaction(function () use ($id): ?object {
+        $target = DB::transaction(function () use ($id, $audit, $admin, $reason, $ticket, $request): ?object {
             $user = DB::table('users')->where('id', $id)->lockForUpdate()->first();
             if (! $user) {
                 return null;
@@ -312,20 +312,21 @@ class PlatformUserDirectoryController extends Controller
             DB::table('oidc_mfa_recovery_requests')->where('user_id', $id)->where('status', 'pending')->update(['status' => 'cancelled', 'updated_at' => now()]);
             DB::table('sessions')->where('user_id', $id)->delete();
 
+            // A auditoria faz parte da transação: sem registro, a redefinição não é aplicada.
+            $audit->record(
+                $admin->id,
+                'backoffice.user_mfa_reset',
+                'user',
+                $user->id,
+                reason: $reason,
+                ticket: $ticket,
+                metadata: ['factor' => 'totp', 'had_factor' => $user->oidc_totp_enabled_at !== null, 'sessions_revoked' => true],
+                request: $request,
+            );
+
             return $user;
         });
         abort_unless($target, 404, 'Usuário não encontrado.');
-
-        $audit->record(
-            $admin->id,
-            'backoffice.user_mfa_reset',
-            'user',
-            $target->id,
-            reason: $reason,
-            ticket: $ticket,
-            metadata: ['factor' => 'totp', 'had_factor' => $target->oidc_totp_enabled_at !== null, 'sessions_revoked' => true],
-            request: $request,
-        );
 
         try {
             Mail::to($target->email)->send(new FokusLawSystemMail(
