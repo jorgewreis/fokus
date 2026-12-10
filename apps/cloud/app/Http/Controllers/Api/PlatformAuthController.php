@@ -50,7 +50,12 @@ class PlatformAuthController extends Controller
     {
         $data = $request->validate(['code' => ['required', 'digits:6']]);
         $adminId = $request->session()->get('platform_pending_admin_id');
-        abort_unless($adminId, 401, 'Inicie o acesso interno novamente.');
+        $pendingUntil = (int) $request->session()->get('platform_pending_until', 0);
+        if (! $adminId || $pendingUntil < now()->timestamp) {
+            // A etapa da senha vale 10 minutos, como o desafio por e-mail valia antes.
+            $request->session()->forget(['platform_pending_admin_id', 'platform_pending_until', 'platform_mfa_attempts']);
+            abort(401, 'Inicie o acesso interno novamente.');
+        }
         $admin = PlatformAdmin::find($adminId);
         abort_unless($admin && $admin->totp_secret && $admin->isAvailableForLogin(), 401, 'Inicie o acesso interno novamente.');
 
@@ -66,7 +71,7 @@ class PlatformAuthController extends Controller
         if ($counter === null) {
             $attempts = (int) $request->session()->get('platform_mfa_attempts', 0) + 1;
             if ($attempts >= 5) {
-                $request->session()->forget(['platform_pending_admin_id', 'platform_mfa_attempts']);
+                $request->session()->forget(['platform_pending_admin_id', 'platform_pending_until', 'platform_mfa_attempts']);
             } else {
                 $request->session()->put('platform_mfa_attempts', $attempts);
             }
@@ -81,7 +86,7 @@ class PlatformAuthController extends Controller
         $admin->refresh();
         abort_unless($admin->isAvailableForLogin(), 401, 'Acesso interno indisponível.');
         Auth::guard('platform')->login($admin);
-        $request->session()->forget(['platform_pending_admin_id', 'platform_mfa_attempts']);
+        $request->session()->forget(['platform_pending_admin_id', 'platform_pending_until', 'platform_mfa_attempts']);
         $request->session()->regenerate();
         $authority->activate($request, $admin, Auth::guard('web')->user());
         $admin->forceFill(['last_login_at' => now()])->save();
@@ -143,7 +148,7 @@ class PlatformAuthController extends Controller
                 ->update(['totp_secret' => Crypt::encryptString(Totp::generateSecret()), 'updated_at' => now()]);
             $admin->refresh();
         }
-        $request->session()->put('platform_pending_admin_id', $admin->id);
+        $request->session()->put(['platform_pending_admin_id' => $admin->id, 'platform_pending_until' => now()->addMinutes(10)->timestamp]);
         $request->session()->forget('platform_mfa_attempts');
         $audit->record($admin->id, 'backoffice.mfa_requested', 'platform_admin', $admin->id, request: $request, expiresInDays: 30);
         $payload = ['mfa_required' => true, 'mfa_method' => $enrolling ? 'enroll' : 'totp', 'message' => $enrolling

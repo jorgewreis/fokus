@@ -100,7 +100,7 @@ class PlatformSecurityTest extends TestCase
     {
         $admin = $this->admin();
         $secret = $this->secretFor($admin);
-        $this->withSession(['platform_pending_admin_id' => $admin->id])->postJson('/api/backoffice/auth/verify-mfa', ['code' => Totp::codeAt($secret)])->assertOk()->assertJsonPath('admin.id', $admin->id);
+        $this->withSession(['platform_pending_admin_id' => $admin->id, 'platform_pending_until' => now()->addMinutes(10)->timestamp])->postJson('/api/backoffice/auth/verify-mfa', ['code' => Totp::codeAt($secret)])->assertOk()->assertJsonPath('admin.id', $admin->id);
         $this->assertAuthenticatedAs($admin, 'platform');
         $this->assertNotNull($admin->fresh()->totp_enabled_at);
         $this->assertDatabaseHas('platform_audit_events', ['action' => 'backoffice.mfa_enrolled', 'platform_admin_id' => $admin->id]);
@@ -126,7 +126,7 @@ class PlatformSecurityTest extends TestCase
         ]);
 
         $this->actingAs($webUser, 'web')
-            ->withSession(['platform_pending_admin_id' => $admin->id])
+            ->withSession(['platform_pending_admin_id' => $admin->id, 'platform_pending_until' => now()->addMinutes(10)->timestamp])
             ->postJson('/api/backoffice/auth/verify-mfa', ['code' => Totp::codeAt($secret)])
             ->assertOk()
             ->assertJsonPath('admin.id', $admin->id);
@@ -146,7 +146,7 @@ class PlatformSecurityTest extends TestCase
         $admin = $this->admin();
         $secret = $this->secretFor($admin);
         $wrong = Totp::codeAt($secret) === '000000' ? '111111' : '000000';
-        $this->withSession(['platform_pending_admin_id' => $admin->id])->postJson('/api/backoffice/auth/verify-mfa', ['code' => $wrong])->assertUnprocessable();
+        $this->withSession(['platform_pending_admin_id' => $admin->id, 'platform_pending_until' => now()->addMinutes(10)->timestamp])->postJson('/api/backoffice/auth/verify-mfa', ['code' => $wrong])->assertUnprocessable();
         $this->assertGuest('platform');
         $this->assertDatabaseHas('platform_audit_events', ['action' => 'backoffice.mfa_failed', 'platform_admin_id' => $admin->id]);
     }
@@ -155,9 +155,9 @@ class PlatformSecurityTest extends TestCase
     {
         $admin = $this->admin();
         $code = Totp::codeAt($this->secretFor($admin));
-        $this->withSession(['platform_pending_admin_id' => $admin->id])->postJson('/api/backoffice/auth/verify-mfa', ['code' => $code])->assertOk();
+        $this->withSession(['platform_pending_admin_id' => $admin->id, 'platform_pending_until' => now()->addMinutes(10)->timestamp])->postJson('/api/backoffice/auth/verify-mfa', ['code' => $code])->assertOk();
         $this->postJson('/api/backoffice/auth/logout')->assertNoContent();
-        $this->withSession(['platform_pending_admin_id' => $admin->id])->postJson('/api/backoffice/auth/verify-mfa', ['code' => $code])->assertUnprocessable();
+        $this->withSession(['platform_pending_admin_id' => $admin->id, 'platform_pending_until' => now()->addMinutes(10)->timestamp])->postJson('/api/backoffice/auth/verify-mfa', ['code' => $code])->assertUnprocessable();
         $this->assertGuest('platform');
     }
 
@@ -166,10 +166,21 @@ class PlatformSecurityTest extends TestCase
         $admin = $this->admin();
         $secret = $this->secretFor($admin);
         $wrong = Totp::codeAt($secret) === '000000' ? '111111' : '000000';
-        $this->withSession(['platform_pending_admin_id' => $admin->id, 'platform_mfa_attempts' => 4])
+        $this->withSession(['platform_pending_admin_id' => $admin->id, 'platform_pending_until' => now()->addMinutes(10)->timestamp, 'platform_mfa_attempts' => 4])
             ->postJson('/api/backoffice/auth/verify-mfa', ['code' => $wrong])
             ->assertUnprocessable()
             ->assertSessionMissing('platform_pending_admin_id');
+    }
+
+    public function test_expired_pending_password_step_is_refused_even_with_a_valid_code(): void
+    {
+        $admin = $this->admin();
+        $secret = $this->secretFor($admin);
+        $this->withSession(['platform_pending_admin_id' => $admin->id, 'platform_pending_until' => now()->subSecond()->timestamp])
+            ->postJson('/api/backoffice/auth/verify-mfa', ['code' => Totp::codeAt($secret)])
+            ->assertUnauthorized()
+            ->assertSessionMissing('platform_pending_admin_id');
+        $this->assertGuest('platform');
     }
 
     public function test_the_email_code_endpoint_no_longer_exists(): void
