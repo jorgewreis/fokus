@@ -21,13 +21,31 @@ const frameHeaders = frameAncestors.length > 0
       { key: 'X-Frame-Options', value: 'DENY' },
     ];
 
+const legacyRoutes: ReadonlyArray<readonly [string, string]> = [
+  ['/central', '/expedicoes'],
+  ['/tasks', '/expedicoes/tarefas'],
+  ['/analytics', '/expedicoes/relatorios'],
+  ['/spaces', '/expedicoes/configuracao/espacos'],
+  ['/templates', '/expedicoes/configuracao/modelos'],
+  ['/hierarchy', '/expedicoes/configuracao/hierarquia'],
+  ['/settings/expedition-options', '/expedicoes/configuracao/origem'],
+  ['/processes', '/processos/lista'],
+  ['/processes/new', '/processos/novo'],
+  ['/settings/sectors', '/processos/configuracao/setores'],
+  ['/settings/permissions', '/sistema/usuarios'],
+  ['/audit', '/sistema/auditoria'],
+];
+
 const nextConfig: NextConfig = {
   transpilePackages: ['@fokus/ui'],
   // Build autocontido para publicar só o artefato no servidor, sem npm install lá.
   output: process.env.LAW_WEB_STANDALONE === 'true' ? 'standalone' : undefined,
   outputFileTracingRoot: fileURLToPath(new URL('../..', import.meta.url)),
+  // REI-699: as rotas passam a seguir os módulos (Expedições, Processos, Pessoas, Sistema).
+  // As antigas redirecionam de forma permanente para manter favoritos e o iframe do site da Vara.
+  // A raiz `/` é resolvida em app/page.tsx, pelo primeiro módulo que o perfil pode abrir.
   async redirects() {
-    return [{ source: '/', destination: '/tasks', permanent: false }];
+    return legacyRoutes.map(([source, destination]) => ({ source, destination, permanent: true }));
   },
   async headers() {
     return [{

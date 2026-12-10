@@ -141,7 +141,7 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
     if (cnj) next.set('cnj', cnj);
     else next.delete('cnj');
     const qs = next.toString();
-    router.replace(qs ? `/processes?${qs}` : '/processes', { scroll: false });
+    router.replace(qs ? `/processos/lista?${qs}` : '/processos/lista', { scroll: false });
   }
 
   function openProcess(item: LawProcessListItem) {
@@ -187,7 +187,7 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
             </div>
           )}
         </div>
-        {canCreate && <Link href="/processes/new" className="fs-btn fs-btn-primary">Cadastrar processo</Link>}
+        {canCreate && <Link href="/processos/novo" className="fs-btn fs-btn-primary">Cadastrar processo</Link>}
         </div>
       </div>
       {view.status === 'loading' && <p className="panel-note" role="status" style={{ padding: 16 }}>Carregando os processos…</p>}

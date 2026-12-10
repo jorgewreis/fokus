@@ -53,19 +53,33 @@ const dockReplies: Replies = {
 };
 
 
-test('desktop navigation groups are keyboard operable and identify the current route', async ({ page }) => {
-  await mockApi(page, signedIn);
+test('the module rail opens each module panel by keyboard and marks the current page', async ({ page }) => {
+  await mockApi(page, dockReplies);
   await page.goto('/tasks');
+  await expect(page).toHaveURL(/\/expedicoes\/tarefas$/);
   await expect(page.getByRole('heading', { name: 'Gestão de Expedições' })).toBeVisible();
+  const rail = page.getByRole('navigation', { name: 'Módulos' });
+  await expect(rail.getByRole('link')).toHaveText(['F', 'E', 'P', 'S']);
   const nav = page.getByRole('navigation', { name: 'Navegação principal' });
-  const group = nav.locator('details').filter({ has: page.locator('summary', { hasText: 'Operação' }) });
-  const summary = group.locator('summary');
-  await summary.focus();
+  await expect(nav).toContainText('Gestão de Expedições');
+  await expect(nav.getByRole('link', { name: 'Tarefas e expedições' })).toHaveAttribute('aria-current', 'page');
+  await expect(nav.getByRole('link', { name: 'Painel' })).not.toHaveAttribute('aria-current', 'page');
+
+  await rail.getByRole('link', { name: 'Gestão de Processos' }).focus();
   await page.keyboard.press('Enter');
-  await expect(group).not.toHaveAttribute('open', '');
-  await page.keyboard.press('Enter');
-  await expect(group).toHaveAttribute('open', '');
-  await expect(nav.getByRole('link', { name: 'Gestão de Expedições' })).toHaveAttribute('aria-current', 'page');
+  await expect(page).toHaveURL(/\/processos$/);
+  await expect(nav).toContainText('Gestão de Processos');
+  await expect(nav.getByRole('link', { name: 'Painel' })).toHaveAttribute('aria-current', 'page');
+  await expect(rail.getByRole('link', { name: 'Gestão de Processos' })).toHaveAttribute('aria-current', 'true');
+});
+
+test('old addresses move permanently to the module routes and keep the query', async ({ page }) => {
+  await mockApi(page, dockReplies);
+  for (const [from, to] of [['/central', '/expedicoes'], ['/analytics', '/expedicoes/relatorios'], ['/processes?cnj=1', '/processos/lista?cnj=1'], ['/settings/permissions', '/sistema/usuarios'], ['/audit', '/sistema/auditoria']] as const) {
+    const response = await page.request.get(from, { maxRedirects: 0 });
+    expect(response.status()).toBe(308);
+    expect(response.headers().location).toBe(to);
+  }
 });
 
 test('the bottom shortcut bar is absent on every screen', async ({ page }) => {
@@ -93,45 +107,38 @@ test('mobile menu closes on Escape, returns focus and does not overflow the view
 });
 
 for (const theme of ['light'] as const) {
-  test(`group headings and indicators contrast on the ${theme} sidebar and mobile menu`, async ({ page }) => {
+  test(`module rail and menu text contrast on the ${theme} theme`, async ({ page }) => {
     await mockApi(page, { ...signedIn, 'GET /me/view-preferences/tasks': { status: 200, body: { ...preferences, theme } } });
     await page.goto('/tasks');
     await expect(page.locator('html')).toHaveAttribute('data-law-theme', theme);
 
-    async function contrast(selector: string, surface: string): Promise<number[]> {
-      return page.locator(selector).evaluateAll((headings, backgroundSelector) => {
-        const rgb = (value: string) => {
-          const parts = value.match(/[\d.]+/g)?.map(Number) ?? [];
-          if (parts.length < 3 || (parts.length > 3 && parts[3] !== 1)) throw new Error(`Expected opaque RGB color: ${value}`);
-          return parts.slice(0, 3);
-        };
-        const luminance = (color: number[]) => color.map((value) => {
-          const channel = value / 255;
-          return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
-        }).reduce((sum, channel, index) => sum + channel * [0.2126, 0.7152, 0.0722][index]!, 0);
-        const surface = document.querySelector(backgroundSelector);
-        if (!surface) throw new Error('Navigation background missing');
-        const background = luminance(rgb(getComputedStyle(surface).backgroundColor));
-        return headings.flatMap((heading) => {
-          const indicator = heading.querySelector('span, .chevron');
-          if (!indicator) throw new Error('Group indicator missing');
-          return [heading, indicator].map((element) => {
-            const foreground = luminance(rgb(getComputedStyle(element).color));
-            return (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05);
-          });
-        });
-      }, surface);
+    function ratio(foreground: string, background: string): number {
+      const rgb = (value: string) => {
+        const parts = value.match(/[\d.]+/g)?.map(Number) ?? [];
+        if (parts.length < 3 || (parts.length > 3 && parts[3] !== 1)) throw new Error(`Expected opaque RGB color: ${value}`);
+        return parts.slice(0, 3);
+      };
+      const luminance = (color: number[]) => color.map((value) => {
+        const channel = value / 255;
+        return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+      }).reduce((sum, channel, index) => sum + channel * [0.2126, 0.7152, 0.0722][index]!, 0);
+      const [a, b] = [luminance(rgb(foreground)), luminance(rgb(background))];
+      return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
     }
 
-    const sidebar = await contrast('.app-sidebar .app-navigation__group summary', '.app-sidebar');
-    expect(sidebar).toHaveLength(4);
-    sidebar.forEach((ratio) => expect(ratio).toBeGreaterThanOrEqual(4.5));
+    // The module circles keep their dark letter readable on each module color.
+    const circles = await page.locator('.module-rail__module').evaluateAll((links) => links.map((link) => [getComputedStyle(link).color, getComputedStyle(link).backgroundColor]));
+    expect(circles.length).toBeGreaterThanOrEqual(2);
+    circles.forEach(([fg, bg]) => expect(ratio(fg!, bg!)).toBeGreaterThanOrEqual(4.5));
 
     await page.setViewportSize({ width: 375, height: 800 });
     await page.getByRole('button', { name: 'Abrir menu de navegação' }).click();
-    const mobile = await contrast('.app-mobile-menu .app-navigation__group summary', '.app-mobile-menu');
-    expect(mobile).toHaveLength(4);
-    mobile.forEach((ratio) => expect(ratio).toBeGreaterThanOrEqual(4.5));
+    const mobile = await page.locator('.module-mobile__section').evaluateAll((sections) => sections.flatMap((section) => {
+      const background = getComputedStyle(section).backgroundColor;
+      return [...section.querySelectorAll('.module-panel__link, .module-panel__caption, .module-panel__title')].map((item) => [getComputedStyle(item).color, background]);
+    }));
+    expect(mobile.length).toBeGreaterThan(4);
+    mobile.forEach(([fg, bg]) => expect(ratio(fg!, bg!)).toBeGreaterThanOrEqual(4.5));
   });
 }
 
@@ -165,8 +172,8 @@ test('embedded mobile navigation remains vertical and clear of the host header',
   expect(barBox).not.toBeNull();
   expect(closeBox).not.toBeNull();
   expect(closeBox!.y).toBeGreaterThanOrEqual(barBox!.y + barBox!.height);
-  await expect(dialog.locator('.app-navigation__link')).toHaveCount(10);
-  for (const list of await dialog.locator('.app-navigation__list').all()) {
+  await expect(dialog.locator('.module-panel__link')).toHaveCount(12);
+  for (const list of await dialog.locator('.module-panel__list').all()) {
     await expect(list).toHaveCSS('display', 'grid');
     expect(await list.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
     const links = list.locator('a');
@@ -195,7 +202,7 @@ test('standalone mobile menu does not reserve the embedded header offset', async
   const box = await dialog.boundingBox();
   expect(box).not.toBeNull();
   expect(box!.y).toBeLessThan(64);
-  await expect(dialog.locator('.app-navigation__list').first()).toHaveCSS('display', 'grid');
+  await expect(dialog.locator('.module-panel__list').first()).toHaveCSS('display', 'grid');
 });
 
 
@@ -239,7 +246,7 @@ for (const { width, top, height } of [{ width: 767, top: 8, height: 56 }, { widt
       const brandBox = await brand.boundingBox();
       expect(brandBox!.y).toBeGreaterThanOrEqual(bar!.y + bar!.height);
       await brand.click();
-      await expect(pilot.getByRole('heading', { name: 'Gestão de Expedições' })).toBeVisible();
+      await expect(pilot.getByRole('heading', { name: 'Central' })).toBeVisible();
     } else {
       await expect(pilot.locator('.app-topbar')).toBeHidden();
       const session = pilot.getByRole('group', { name: 'Sua sessão' });
@@ -254,6 +261,6 @@ for (const { width, top, height } of [{ width: 767, top: 8, height: 56 }, { widt
     await page.goto('/tasks');
     await expect(page.locator('.law-app-shell')).toHaveAttribute('data-legacy-host', 'false');
     const standaloneBar = await page.locator('.app-topbar').boundingBox();
-    expect(standaloneBar!.y).toBe(0);
+    expect(standaloneBar!.y).toBeLessThan(16);
   });
 }

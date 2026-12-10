@@ -6,12 +6,13 @@ test('shows the unit, the user and the access of the real session', async ({ pag
   await page.goto('/');
 
   await expect(page).toHaveTitle('Fokus Law | Vara');
-  await expect(page.getByRole('heading', { name: 'Gestão de Expedições' })).toBeVisible();
+  // REI-699: a raiz abre o painel do primeiro módulo disponível.
+  await expect(page).toHaveURL(/\/expedicoes$/);
+  await expect(page.getByRole('heading', { name: 'Central' })).toBeVisible();
   await expect(page.getByRole('group', { name: 'Contexto da unidade' })).toContainText('Unidade Sintética');
   await expect(page.getByRole('group', { name: 'Sua sessão' })).toContainText('Chefia Sintética');
-  await expect(page).toHaveURL(/\/tasks$/);
-  await expect(page.getByRole('link', { name: 'Pessoas e permissões' })).toBeVisible();
-  await expect(page.getByRole('navigation', { name: 'Navegação principal' }).getByRole('link')).toHaveCount(4);
+  await expect(page.getByRole('navigation', { name: 'Módulos' }).getByRole('link', { name: 'Gestão do Sistema' })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Navegação principal' }).getByRole('link')).toHaveText(['Painel', 'Tarefas e expedições', 'Quadro', 'Calendário', 'Relatórios']);
 });
 
 test('names a user the Cloud has not named yet and explains a missing profile', async ({ page }) => {
@@ -42,7 +43,7 @@ test('stops redirecting when the session is refused right after a login', async 
   await page.goto('/');
 
   await expect(page.getByRole('heading', { name: 'Entre para continuar' })).toBeVisible();
-  await expect(page).toHaveURL(/3400\/tasks$/);
+  await expect(page).toHaveURL(/3400\/$/);
 });
 
 test('signs out with the CSRF token and does not start a new login', async ({ page }) => {
@@ -63,13 +64,13 @@ test('offers a retry when the service fails', async ({ page }) => {
 
   replies['GET /auth/session'] = signedIn['GET /auth/session']!;
   await page.getByRole('button', { name: 'Tentar novamente' }).click();
-  await expect(page.getByRole('heading', { name: 'Gestão de Expedições' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Central' })).toBeVisible();
 });
 
 test('offers a visible skip link and focusable navigation', async ({ page }) => {
   await mockApi(page, signedIn);
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Gestão de Expedições' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Central' })).toBeVisible();
   await page.keyboard.press('Tab');
   await expect(page.getByRole('link', { name: 'Pular para o conteúdo' })).toBeFocused();
   await page.keyboard.press('Enter');

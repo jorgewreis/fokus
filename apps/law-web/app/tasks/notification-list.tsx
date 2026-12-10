@@ -443,7 +443,7 @@ export function NotificationList({ spaceId, list, failed, onChanged, onOpenTask 
                       <div><dt>Situação</dt><dd><span className={`inbox__state inbox__state--${selected.read ? 'read' : 'unread'}`}>{noticeReadLabel(selected.read)}</span></dd></div>
                     </dl>
                     <div className="inbox__actions">
-                      <Link className="inbox__primary" href="/settings/sectors">Definir responsável em Setores</Link>
+                      <Link className="inbox__primary" href="/processos/configuracao/setores">Definir responsável em Setores</Link>
                       {!selected.read && <Button isDisabled={saving} onClick={() => void mark([selected.key])}>Marcar como lido</Button>}
                     </div>
                   </>

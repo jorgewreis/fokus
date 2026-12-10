@@ -41,7 +41,7 @@ test('publishes a new version as a draft and compares it with the previous one',
   });
   await page.goto('/templates');
   await page.getByRole('tab', { name: 'Modelos de expedição' }).click();
-  await expect(page.getByRole('link', { name: 'Modelos de expedição' })).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('navigation', { name: 'Navegação principal' }).getByRole('link', { name: 'Modelos', exact: true })).toHaveAttribute('aria-current', 'page');
 
   await page.getByRole('button', { name: 'Nova versão', exact: true }).click();
   const editor = page.getByRole('form', { name: 'Nova versão de Expedição padrão' });
