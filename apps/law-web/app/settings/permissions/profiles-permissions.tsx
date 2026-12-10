@@ -330,8 +330,8 @@ export function ProfilesPermissionsPrototype() {
                 <th scope="col"><span className="visually-hidden">Permissão</span></th>
                 {(profiles ?? []).map((profile) => (
                   <th scope="col" key={profile.profileCode}>
-                    <button type="button" role="tab" id={`tab-${profile.profileCode}`} className={`perm-matrix__profile${profile.profileCode === activeProfileCode ? ' is-active' : ''}`}
-                      aria-selected={profile.profileCode === activeProfileCode} onClick={() => setActiveProfileCode(profile.profileCode)}>
+                    <button type="button" id={`tab-${profile.profileCode}`} className={`perm-matrix__profile${profile.profileCode === activeProfileCode ? ' is-active' : ''}`}
+                      aria-pressed={profile.profileCode === activeProfileCode} onClick={() => setActiveProfileCode(profile.profileCode)}>
                       {profile.displayName}{isDirtyProfile(profile) && <i className="perm-matrix__pending" role="img" aria-label="alterações não salvas" />}
                     </button>
                   </th>

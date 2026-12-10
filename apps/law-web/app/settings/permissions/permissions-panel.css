@@ -79,7 +79,7 @@
 .perm-dot.is-on { background: #3B1F5C; border-color: #3B1F5C; }
 .perm-dot:hover:not(:disabled) { transform: scale(1.15); }
 .perm-dot:disabled { opacity: 0.35; cursor: not-allowed; }
-.perm-dot:focus-visible, .perm-matrix__profile:focus-visible { outline: 2px solid #B7BE7E; outline-offset: 2px; }
+.perm-dot:focus-visible, .perm-matrix__profile:focus-visible { outline: 2px solid #3B1F5C; outline-offset: 2px; }
 
 /* Pessoas e painel */
 .perm-people-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin-bottom: 12px; }
