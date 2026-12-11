@@ -1,6 +1,6 @@
 import { defaultLawHomeLayout, isLawHomeLayout } from '@fokus/contracts';
 import { describe, expect, it } from 'vitest';
-import { addCard, applyGridItems, availableToAdd, removeCard, shownCards } from './home-layout';
+import { addCard, applyGridItems, availableToAdd, removeCard, renameCard, shownCards } from './home-layout';
 
 describe('disposição do Painel geral', () => {
   it('só mostra os cartões dos módulos que o perfil lê', () => {
@@ -35,5 +35,14 @@ describe('disposição do Painel geral', () => {
     expect(next.cards.find((card) => card.id === 'pes.total')).toMatchObject({ x: 0, y: 0, w: 6, h: 3 });
     expect(next.cards.find((card) => card.id === 'exp.mine')).toEqual(layout.cards.find((card) => card.id === 'exp.mine'));
     expect(isLawHomeLayout(next)).toBe(true);
+  });
+
+  it('renomeia um cartão e volta ao título do catálogo quando o campo fica vazio ou igual', () => {
+    const named = renameCard(defaultLawHomeLayout(), 'exp.overdue', '  Atrasadas da seção  ');
+    expect(named.cards.find((card) => card.id === 'exp.overdue')?.title).toBe('Atrasadas da seção');
+    expect(isLawHomeLayout(named)).toBe(true);
+    expect(renameCard(named, 'exp.overdue', '').cards.find((card) => card.id === 'exp.overdue')).not.toHaveProperty('title');
+    expect(renameCard(named, 'exp.overdue', 'Vencidas').cards.find((card) => card.id === 'exp.overdue')).not.toHaveProperty('title');
+    expect(renameCard(defaultLawHomeLayout(), 'exp.mine', 'x'.repeat(100)).cards.find((card) => card.id === 'exp.mine')?.title).toHaveLength(60);
   });
 });

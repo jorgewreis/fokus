@@ -3,9 +3,13 @@
 .home-card__tag { font-size: 11px; line-height: 16px; letter-spacing: .06em; text-transform: uppercase; padding: 0 8px; border-radius: 999px; background: #efe9f7; color: #4b3568; }
 .home-card__tag[data-module='Expedições'] { background: #eef0d8; color: #4c5513; }
 .home-card__tag[data-module='Pessoas'] { background: #f6e4da; color: #7a3f22; }
-.home-card__remove { font: inherit; font-size: 18px; line-height: 1; width: 24px; height: 24px; border: 0; border-radius: 6px; background: transparent; color: var(--law-text-support); cursor: pointer; opacity: 0; transition: opacity 120ms ease, background 120ms ease; }
-.home-card:hover .home-card__remove, .home-card:focus-within .home-card__remove, .home-card__remove:focus-visible { opacity: 1; }
-.home-card__remove:hover { background: #efe9f7; color: var(--law-text-main); }
+.home-card__tools { display: inline-flex; align-items: center; gap: 2px; }
+.home-card__btn { font: inherit; font-size: 16px; line-height: 1; min-width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--law-text-support); cursor: pointer; opacity: 0; transition: opacity 120ms ease, background 120ms ease; }
+.home-card__btn.is-on { opacity: 1; background: #eef0d8; }
+.home-card:hover .home-card__btn, .home-card:focus-within .home-card__btn, .home-card__btn:focus-visible { opacity: 1; }
+.home-card__btn:hover { background: #efe9f7; color: var(--law-text-main); }
+.home-card__lock { font-size: 13px; line-height: 24px; }
+.home-card__rename { font: inherit; font-size: var(--law-fs-section); font-weight: 600; width: 100%; box-sizing: border-box; padding: 0 4px; margin: 0 -4px; border: 1px solid var(--law-border); border-radius: 6px; background: #fff; color: var(--law-text-main); }
 .home-add { min-width: 280px; max-height: 70vh; overflow: auto; }
 .home-add__group { gap: 2px; }
 .home-add__module { margin: 4px 4px 2px; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--law-text-support); }

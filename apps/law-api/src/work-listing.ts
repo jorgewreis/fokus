@@ -11,6 +11,11 @@ import {
   defaultLawHomeLayout,
   isLawHomeLayout,
   lawHomeLayoutSchema,
+  lawHomeUnitDefaultSchema,
+  isLawHomeUnitDefault,
+  type LawHomeCardId,
+  type LawHomeSettings,
+  type LawHomeUnitDefault,
   lawTaskListPreferencesSchema,
   lawTaskListQuerySchema,
   type ExpeditionPriority,
@@ -46,6 +51,8 @@ export type AssignmentCandidate = { subject: string; displayName: string | null;
 
 export class ListingWorkspaceNotFoundError extends Error {}
 export class InvalidViewPreferencesError extends Error {}
+/** O usuário tentou tirar do Painel geral um cartão que a chefia travou. */
+export class LockedCardRemovedError extends Error {}
 
 const wallClock = new Intl.DateTimeFormat('en-US', {
   timeZone: TIME_ZONE, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit',
@@ -116,6 +123,20 @@ type CountRow = RowDataPacket & {
   total: number | string; mine: number | string; overdue: number | string; dueToday: number | string;
   pendingConfirmation: number | string;
 };
+
+/** Devolve ao fim da disposição os cartões travados que ela não tem mais, na posição que o padrão da unidade lhes dá. */
+export function withLockedCards(layout: LawHomeLayout, unitDefault: LawHomeUnitDefault | null): LawHomeLayout {
+  const missing = (unitDefault?.locked ?? []).filter((id: LawHomeCardId) => !layout.cards.some((card) => card.id === id));
+  if (missing.length === 0) return layout;
+  let bottom = layout.cards.reduce((max, card) => Math.max(max, card.y + card.h), 0);
+  const restored = missing.map((id: LawHomeCardId) => {
+    const place = unitDefault!.cards.find((card) => card.id === id)!;
+    const card = { ...place, x: 0, y: bottom };
+    bottom += place.h;
+    return card;
+  });
+  return { ...layout, cards: [...layout.cards, ...restored] };
+}
 
 export class WorkListingService {
   constructor(
@@ -431,15 +452,50 @@ export class WorkListingService {
     await this.writeStored(session, CENTRAL_VIEW, layout);
   }
 
-  /** Cartões do Painel geral e as suas posições. Só a disposição é guardada: cada cartão consulta os próprios dados, com as permissões do usuário. */
+  /**
+   * Cartões do Painel geral e as suas posições: a disposição do usuário; sem ela, o padrão da unidade; sem ele, o do sistema.
+   * Os cartões que a chefia travou voltam sempre. Só a disposição é guardada: cada cartão consulta os próprios dados, com as permissões do usuário.
+   */
   async readHomeLayout(session: LawSession): Promise<LawHomeLayout> {
     const stored = await this.readStored(session, HOME_VIEW);
-    return isLawHomeLayout(stored) ? stored : defaultLawHomeLayout();
+    const unitDefault = await this.readUnitDefault(session);
+    const base = isLawHomeLayout(stored) ? stored : unitDefault ? { version: 1 as const, cards: unitDefault.cards } : defaultLawHomeLayout();
+    return withLockedCards(base, unitDefault);
   }
 
   async saveHomeLayout(session: LawSession, layout: LawHomeLayout): Promise<void> {
     if (!isLawHomeLayout(layout)) throw new InvalidViewPreferencesError();
+    const locked = (await this.readUnitDefault(session))?.locked ?? [];
+    const kept = new Set(layout.cards.map((card) => card.id));
+    if (locked.some((id) => !kept.has(id))) throw new LockedCardRemovedError();
     await this.writeStored(session, HOME_VIEW, layout);
+  }
+
+  async readHomeSettings(session: LawSession, canManage: boolean): Promise<LawHomeSettings> {
+    return { locked: (await this.readUnitDefault(session))?.locked ?? [], canManage };
+  }
+
+  async readUnitDefault(session: LawSession): Promise<LawHomeUnitDefault | null> {
+    const [rows] = await this.pool.execute<Array<RowDataPacket & { layout: unknown; locked_cards: unknown }>>(`SELECT layout, locked_cards
+      FROM law_home_unit_defaults WHERE organization_id = ? AND unit_id = ?`, [session.tenant.organizationId, session.tenant.unitId]);
+    const row = rows[0];
+    if (!row) return null;
+    const parse = (value: unknown) => (typeof value === 'string' ? JSON.parse(value) : value);
+    const layout = parse(row.layout) as { cards?: unknown };
+    const found = { version: 1, cards: layout?.cards, locked: parse(row.locked_cards) };
+    return isLawHomeUnitDefault(found) ? found : null;
+  }
+
+  async saveUnitDefault(session: LawSession, value: LawHomeUnitDefault): Promise<void> {
+    if (!isLawHomeUnitDefault(value)) throw new InvalidViewPreferencesError();
+    await this.pool.execute(`INSERT INTO law_home_unit_defaults (organization_id, unit_id, layout, locked_cards, updated_by)
+      VALUES (?, ?, ?, ?, ?)
+      ON DUPLICATE KEY UPDATE layout = VALUES(layout), locked_cards = VALUES(locked_cards), updated_by = VALUES(updated_by)`,
+    [session.tenant.organizationId, session.tenant.unitId, JSON.stringify({ version: 1, cards: value.cards }), JSON.stringify(value.locked), session.subject]);
+  }
+
+  async clearUnitDefault(session: LawSession): Promise<void> {
+    await this.pool.execute('DELETE FROM law_home_unit_defaults WHERE organization_id = ? AND unit_id = ?', [session.tenant.organizationId, session.tenant.unitId]);
   }
 
   private async readStored(session: LawSession, view: string): Promise<unknown> {
@@ -668,8 +724,9 @@ export function registerWorkListingRoutes(app: FastifyInstance, pool: Pool, serv
   });
 
   // O Painel geral reúne cartões de vários módulos; basta uma permissão de leitura de qualquer um deles para abri-lo.
+  const HOME_READ: LawPermission[] = ['work.read', 'process.read', 'person.read'];
   app.get('/me/view-preferences/home', async (request, reply) => {
-    const access = await authorize(request, reply, 'work.read', 'process.read', 'person.read');
+    const access = await authorize(request, reply, ...HOME_READ);
     if (!access) return reply;
     return reply.send(await service.readHomeLayout(access.session));
   });
@@ -677,14 +734,44 @@ export function registerWorkListingRoutes(app: FastifyInstance, pool: Pool, serv
   app.put<{ Body: LawHomeLayout }>('/me/view-preferences/home', {
     schema: { body: lawHomeLayoutSchema },
   }, async (request, reply) => {
-    const access = await authorize(request, reply, 'work.read', 'process.read', 'person.read');
+    const access = await authorize(request, reply, ...HOME_READ);
     if (!access) return reply;
     try {
       await service.saveHomeLayout(access.session, request.body);
       return reply.code(204).send();
     } catch (error) {
+      if (error instanceof LockedCardRemovedError) return reply.code(422).send({ error: 'locked_card_removed' });
       if (error instanceof InvalidViewPreferencesError) return reply.code(422).send({ error: 'invalid_view_preferences' });
       throw error;
     }
+  });
+
+  // Cartões travados e se quem pergunta pode gerir o padrão da unidade (a mesma permissão do catálogo de expedições).
+  app.get('/home/settings', async (request, reply) => {
+    const access = await authorize(request, reply, ...HOME_READ);
+    if (!access) return reply;
+    const authorization = await app.authorizationService.resolve(access.session);
+    return reply.send(await service.readHomeSettings(access.session, Boolean(authorization && hasLawPermission(authorization, 'work.catalog.manage'))));
+  });
+
+  app.put<{ Body: LawHomeUnitDefault }>('/home/unit-default', {
+    schema: { body: lawHomeUnitDefaultSchema },
+  }, async (request, reply) => {
+    const access = await authorize(request, reply, 'work.catalog.manage');
+    if (!access) return reply;
+    try {
+      await service.saveUnitDefault(access.session, request.body);
+      return reply.code(204).send();
+    } catch (error) {
+      if (error instanceof InvalidViewPreferencesError) return reply.code(422).send({ error: 'invalid_view_preferences' });
+      throw error;
+    }
+  });
+
+  app.delete('/home/unit-default', async (request, reply) => {
+    const access = await authorize(request, reply, 'work.catalog.manage');
+    if (!access) return reply;
+    await service.clearUnitDefault(access.session);
+    return reply.code(204).send();
   });
 }
