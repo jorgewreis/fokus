@@ -1,6 +1,6 @@
 'use client';
 
-import type { LawPeopleSummary } from '@fokus/contracts';
+import { LAW_PROCESS_PERSON_ROLES, LAW_PROCESS_PERSON_ROLE_LABELS, type LawPeopleSummary } from '@fokus/contracts';
 import { EmptyState, PageShell } from '@fokus/ui';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
@@ -47,9 +47,9 @@ function Board({ canManage }: { canManage: boolean }) {
   const { summary } = view;
   if (summary.total === 0) {
     return (
-      <EmptyState title="Nenhuma pessoa cadastrada">
+      <EmptyState title="Nenhuma pessoa cadastrada"
+        action={canManage ? <Link href="/pessoas/lista?nova=pessoa" className="fs-btn fs-btn-primary">Cadastrar pessoa</Link> : undefined}>
         <p>As pessoas cadastradas na unidade aparecem aqui. Depois, cada uma pode ser vinculada aos processos com o seu papel.</p>
-        {canManage && <Link href="/pessoas/lista?nova=pessoa" className="fs-btn fs-btn-primary">Cadastrar pessoa</Link>}
       </EmptyState>
     );
   }
@@ -70,9 +70,17 @@ function Board({ canManage }: { canManage: boolean }) {
             </article>
           ))}
         </div>
-        <p className="analytics__insight processes-insight" role="status">
-          O papel de cada pessoa (réu, vítima, testemunha, advogado) é definido no vínculo com o processo, que chega na próxima etapa.
-        </p>
+        {summary.byRole && (
+          <section aria-label="Pessoas por papel nos processos">
+            <h2>Pessoas por papel nos processos</h2>
+            <p className="panel-note">O papel de cada pessoa é definido no vínculo com o processo. Cada pessoa tem um só papel por processo.</p>
+            <ul className="people-roles">
+              {LAW_PROCESS_PERSON_ROLES.map((role) => (
+                <li key={role}><span>{LAW_PROCESS_PERSON_ROLE_LABELS[role]}</span><strong>{summary.byRole?.[role] ?? 0}</strong></li>
+              ))}
+            </ul>
+          </section>
+        )}
       </div>
       <p className="module-dashboard__note">
         Atualizado às {new Date(summary.generatedAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}.

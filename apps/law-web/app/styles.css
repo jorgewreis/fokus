@@ -80,6 +80,17 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .page-heading h1 { margin: 7px 0 5px; }
 .page-heading__description { margin: 0; color: var(--law-ink-soft); font-size: 13px; line-height: 1.6; }
 .page-heading__actions { display: flex; flex-shrink: 0; gap: 10px; }
+/* Cabeçalho de página padrão: título e descrição empilhados (mesma aparência do PageHeading). */
+.tasks-heading { display: grid; gap: 6px; margin: 0 0 22px; }
+.tasks-heading h1 { margin: 0; }
+.tasks-heading p { margin: 0; color: var(--law-ink-soft); font-size: 13px; line-height: 1.6; }
+/* Estado vazio (EmptyState de @fokus/ui, sobre as classes fs-empty-state do Fokus Styles). */
+.fs-empty-state.fs-card { gap: 4px; padding: 44px 24px; border-radius: var(--law-radius-card); }
+.fs-empty-state .fs-empty-state-title { color: var(--law-ink); font-size: 18px; font-weight: 600; }
+.fs-empty-state .fs-empty-state-text { max-width: 480px; margin: 4px 0 18px; color: var(--law-ink-soft); font-size: 13px; line-height: 1.6; }
+.fs-empty-state .fs-empty-state-text p { margin: 0 0 14px; }
+.fs-empty-state .fs-empty-state-text p:last-child { margin-bottom: 0; }
+.fs-empty-state .fs-empty-state-icon { width: 48px; height: 48px; margin-bottom: 12px; font-size: 20px; }
 .panel, .route-state { background: var(--law-surface); border: 1px solid var(--law-border); border-radius: var(--law-radius-card); box-shadow: 0 2px 8px #21344707; }
 .panel { min-width: 0; padding: 21px; }
 .route-state { display: grid; justify-items: start; gap: 10px; max-width: 480px; margin: 8vh auto; padding: 26px; color: var(--law-ink-soft); font-size: 12px; }
@@ -128,10 +139,6 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .permissions-page .page-heading h1 { margin: 0; }
 .permissions-page .page-heading__description { margin-top: 6px; color: #667085; font-size: 13px; }
 .permissions-demo-banner { margin-bottom: 18px; border-color: #e4e7ec; color: #475467; background: #f9fafb; }
-.permissions-primary-button, .permissions-secondary-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 38px; padding: 0 14px; border: 1px solid #202939; border-radius: 6px; color: #fff; background: #202939; font-size: 12px; font-weight: 650; cursor: pointer; }
-.permissions-primary-button:hover { background: #344054; }
-.permissions-secondary-button { border-color: #d0d5dd; color: #344054; background: #fff; }
-.permissions-secondary-button:hover { background: #f9fafb; }
 .permissions-section { margin-bottom: 19px; padding: 18px 20px 10px; border: 1px solid #e4e7ec; border-radius: var(--law-radius-card); background: #fff; }
 .permissions-toolbar, .permissions-section-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .permissions-toolbar { margin-bottom: 13px; }
@@ -180,10 +187,6 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .permission-row__copy strong { font-size: 11px; font-weight: 500; }
 .permission-row__copy small { color: #667085; font-size: 9px; line-height: 1.4; }
 .permission-row.is-locked { color: #98a2b3; cursor: not-allowed; }
-.permissions-security-note { display: flex; align-items: center; gap: 11px; margin: 0 0 19px; padding: 12px 14px; border: 1px solid #e4e7ec; border-radius: 6px; color: #475467; background: #fcfcfd; }
-.permissions-lock { flex: 0 0 auto; color: #475467; font-size: 17px; }
-.permissions-security-note p { margin: 0; font-size: 11px; line-height: 1.55; }
-.permissions-security-note strong { color: #344054; font-weight: 650; }
 .permissions-audit-table td { padding-top: 9px; padding-bottom: 9px; }
 .permissions-audit-table td strong { color: #344054; font-size: 10px; font-weight: 600; }
 .permissions-link-button { border: 0; color: #475467; background: transparent; font-size: 10px; font-weight: 600; cursor: pointer; }
@@ -214,7 +217,6 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
   .permissions-search { width: 100%; }
   .permissions-table { min-width: 760px; }
   .permissions-audit-table { min-width: 620px; }
-  .permissions-security-note { align-items: flex-start; }
 }
 
 .panel-consultations h3 { margin: 0 0 4px; font-size: 13px; font-weight: 600; }
@@ -253,8 +255,6 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .panel-link { border: 0; background: none; padding: 0; color: var(--law-primary); font-size: 12px; cursor: pointer; text-decoration: underline; }
 
 /* Perfis e permissões, direção 4: duas colunas, perfis à esquerda e matriz à direita. */
-.permissions-page .permissions-primary-button, .permissions-page .permissions-primary-button:hover { border-color: #3B1F5C; background: #3B1F5C; }
-.permissions-page .permissions-primary-button:hover { background: #4C2A70; }
 .perm4-grid { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 16px; align-items: start; margin-bottom: 22px; }
 .perm4-card { padding: 16px; border: 1px solid #E6E3EA; border-radius: var(--law-radius-card); background: #fff; }
 .perm4-card h2 { margin: 0 0 12px; color: #1E1A26; font-size: 14px; letter-spacing: -.01em; }

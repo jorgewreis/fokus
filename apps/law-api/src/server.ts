@@ -8,6 +8,7 @@ import { healthResponseSchema } from '@fokus/contracts';
 import { createCloudOidcVerifier } from '@fokus/auth/oidc';
 import { registerLawAuthentication } from './auth.js';
 import { registerAuthorization } from './authorization.js';
+import { ModuleAccessService, registerModuleGate } from './module-access.js';
 import { registerProcessRoutes } from './processes.js';
 import { registerPeopleRoutes } from './people.js';
 import { registerTaskCatalogRoutes } from './task-catalog.js';
@@ -39,6 +40,7 @@ import { registerSpaceConfigurationRoutes } from './space-configuration.js';
 import { lawFastifyOptions, registerErrorBoundary } from './observability.js';
 import { createLawDatabase, readLawDatabaseConfig } from './database.js';
 import { registerUnitProjectionRoutes } from './unit-projection.js';
+import { parseCloudServiceConfig, registerUnitInvitationRoutes, UnitInvitationService } from './unit-invitations.js';
 import { registerUnitAuditRoutes } from './unit-audit.js';
 import { registerUnitPolicyRoutes } from './unit-policies.js';
 import { registerUnitSummaryIngestRoute, registerUnitSummaryRoutes } from './unit-summary.js';
@@ -101,6 +103,7 @@ registerLawAuthentication(app, {
   supportTicketGate: createSupportTicketGate(database, supportAccessLimit(process.env.LAW_SUPPORT_MAX_ACCESSES)),
 });
 registerAuthorization(app, database, cpfIdentitySecret);
+registerModuleGate(app, new ModuleAccessService(database));
 registerPeopleRoutes(app, database, cpfIdentitySecret);
 registerTaskCatalogRoutes(app, database);
 registerExpeditionRoutes(app, database);
@@ -181,6 +184,10 @@ if (unitProjectionSecret) {
 // Endereço do portal do Fokus Cloud, por ambiente, para o botão "Gerenciar no portal" (REI-719).
 registerUnitSummaryRoutes(app, database, process.env.LAW_CLOUD_PORTAL_URL?.replace(/\/+$/, '') || null);
 registerUnitPolicyRoutes(app, database);
+// Convite e cadastro de pessoas pelo Law (REI-727): chama o Cloud por credencial de serviço. Sem LAW_SERVICE_SECRET e
+// LAW_CLOUD_SERVICE_URL o recurso fica indisponível (503) e a interface esconde os botões.
+registerUnitInvitationRoutes(app, new UnitInvitationService(database, (session) => app.authorizationService.resolve(session),
+  parseCloudServiceConfig(process.env, nodeEnv !== 'production')));
 registerUnitAuditRoutes(app, database);
 
 app.get('/health', {

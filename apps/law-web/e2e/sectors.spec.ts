@@ -11,10 +11,11 @@ const members = [
   { subject: 'ana', displayName: 'Ana Sintética', role: 'lead' },
   { subject: 'bruno', displayName: 'Bruno Sintético', role: 'server' },
   { subject: 'carla', displayName: 'Carla Sintética', role: 'server' },
+  { subject: 'dora', displayName: 'Dora Sintética', role: 'server' },
 ];
 const manager = {
   ...signedIn,
-  'GET /auth/authorization': { status: 200, body: { ...authorization, permissions: [...authorization.permissions, 'work.catalog.manage'] } },
+  'GET /auth/authorization': { status: 200, body: { ...authorization, permissions: [...authorization.permissions, 'process.catalog.manage'] } },
   'GET /workspaces/space/sectors': { status: 200, body: sectors },
   'GET /workspaces/space/members': { status: 200, body: members },
   'PUT /workspaces/space/sectors/s-gabinete': { status: 200, body: { ...sectors[1], responsible: person('ana', 'Ana Sintética') } },
@@ -67,6 +68,45 @@ test('keeps the queue order and refuses the same person as responsible and deput
 
 test('shows no permission without the catalog permission', async ({ page }) => {
   await mockApi(page, signedIn);
+  await page.goto('/settings/sectors');
+  await expect(page.getByText('Sem permissão para configurar os setores')).toBeVisible();
+});
+
+test('offers a servidor already in another sector only as blocked, but not the lead (REI-702)', async ({ page }) => {
+  const calls = await mockApi(page, {
+    ...manager,
+    'GET /workspaces/space/sectors': { status: 200, body: [
+      sectors[0],
+      { ...sectors[1], responsible: person('dora', 'Dora Sintética'), health: 'no_deputy' },
+    ] },
+    'PUT /workspaces/space/sectors/s-cartorio': { status: 409, body: { error: 'person_in_another_sector', reason: 'Gabinete' } },
+  });
+  await page.goto('/settings/sectors');
+  const editor = page.getByRole('form', { name: 'Setor Cartório' });
+  // Dora já atua no Gabinete e é servidora: aparece, mas travada. Ana é chefia e segue livre.
+  await expect(editor.getByLabel('Suplente').getByRole('option', { name: 'Dora Sintética · já atua em Gabinete' })).toBeDisabled();
+  await expect(editor.getByLabel('Suplente').getByRole('option', { name: 'Ana Sintética' })).toBeEnabled();
+  await expect(editor.getByLabel('Pessoa a incluir na fila').getByRole('option', { name: 'Carla Sintética' })).toBeEnabled();
+  // A API também recusa, e a tela diz em qual setor a pessoa já atua.
+  await editor.getByRole('button', { name: 'Salvar' }).click();
+  await expect(editor.getByRole('alert')).toContainText('já atua em Gabinete');
+  expect(calls.some((call) => call.key === 'PUT /workspaces/space/sectors/s-cartorio')).toBe(true);
+});
+
+test('warns about an old sector link that breaks the one-sector rule (REI-702)', async ({ page }) => {
+  await mockApi(page, {
+    ...manager,
+    'GET /workspaces/space/sectors': { status: 200, body: [
+      { ...sectors[0], queue: [person('ana', 'Ana Sintética'), { ...person('bruno', 'Bruno Sintético'), alsoIn: ['Gabinete'] }] },
+      sectors[1],
+    ] },
+  });
+  await page.goto('/settings/sectors');
+  await expect(page.getByRole('form', { name: 'Setor Cartório' })).toContainText('Bruno Sintético também atua em Gabinete');
+});
+
+test('shows no permission with only the expedition catalog permission (REI-702)', async ({ page }) => {
+  await mockApi(page, { ...signedIn, 'GET /auth/authorization': { status: 200, body: { ...authorization, permissions: [...authorization.permissions, 'work.catalog.manage'] } } });
   await page.goto('/settings/sectors');
   await expect(page.getByText('Sem permissão para configurar os setores')).toBeVisible();
 });

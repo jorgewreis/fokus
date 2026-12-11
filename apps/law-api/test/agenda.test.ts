@@ -1,10 +1,10 @@
 import Fastify, { type FastifyInstance } from 'fastify';
 import type { LawSession } from '@fokus/auth';
 import type { Pool } from 'mysql2/promise';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, afterAll, describe, expect, it, vi } from 'vitest';
 import type { AuthorizationService, AuthorizationSnapshot } from '../src/authorization.js';
 import {
-  AbsenceProtector, AgendaInvalidError, UnitCalendar, addDays, isCalendarDate, registerAgendaRoutes, spanInDays, validateAbsence, validateEvent,
+  AbsenceProtector, AgendaInvalidError, UnitCalendar, addDays, isCalendarDate, registerAgendaRoutes, spanInDays, todayInUnit, validateAbsence, validateEvent,
 } from '../src/agenda.js';
 
 const secret = 'synthetic-secret-with-more-than-32-bytes!!';
@@ -12,6 +12,10 @@ const session: LawSession = {
   issuer: 'https://cloud.synthetic.test', subject: 'synthetic-lead', cpfHash: 'a'.repeat(64), issuedAt: Date.now(), authenticatedAt: Date.now(),
   mfaVerifiedAt: Date.now(), mfaMethods: ['totp'], tenant: { organizationId: 'synthetic-org', unitId: 'synthetic-unit' },
 };
+
+// Só o relógio é simulado: "hoje" é 07/12/2026 (America/Bahia) em todos os testes deste arquivo.
+beforeAll(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-12-07T15:00:00Z')); });
+afterAll(() => { vi.useRealTimers(); });
 
 describe('datas da agenda', () => {
   it('aceita só datas de calendário reais', () => {
@@ -40,6 +44,32 @@ describe('validação de eventos e afastamentos', () => {
     expect(() => validateAbsence({ ...absence, note: 'a'.repeat(501) })).toThrow(AgendaInvalidError);
     expect(() => validateAbsence({ ...absence, endsOn: '2026-12-09' })).toThrow(AgendaInvalidError);
     expect(() => validateAbsence({ ...absence, kind: 'sabbatical' as never })).toThrow(AgendaInvalidError);
+  });
+});
+
+describe('data retroativa', () => {
+  const event = { kind: 'municipal_holiday' as const, startsOn: '2026-12-08', endsOn: '2026-12-08', description: 'Dia da Padroeira', coverage: 'full' as const };
+  const absence = { kind: 'vacation' as const, startsOn: '2026-12-10', endsOn: '2026-12-20', reason: null, note: null };
+  it('usa o dia de Salvador, não o de Greenwich', () => {
+    expect(todayInUnit(new Date('2026-12-08T02:30:00Z'))).toBe('2026-12-07');
+    expect(todayInUnit(new Date('2026-12-08T03:00:00Z'))).toBe('2026-12-08');
+  });
+  it('aceita hoje e datas futuras e recusa início ou fim anterior a hoje', () => {
+    expect(() => validateEvent({ ...event, startsOn: '2026-12-07', endsOn: '2026-12-07' })).not.toThrow();
+    expect(() => validateEvent({ ...event, startsOn: '2026-12-06', endsOn: '2026-12-08' })).toThrow(expect.objectContaining({ message: 'retroactive' }));
+    expect(() => validateEvent({ ...event, startsOn: '2026-12-01', endsOn: '2026-12-02' })).toThrow(AgendaInvalidError);
+    expect(() => validateAbsence({ ...absence, startsOn: '2026-12-06', endsOn: '2026-12-20' })).toThrow(expect.objectContaining({ message: 'retroactive' }));
+  });
+  it('na edição, o período gravado pode ficar; alterar o início para o passado não', () => {
+    const stored = { startsOn: '2026-12-01', endsOn: '2026-12-20' };
+    expect(() => validateAbsence({ ...absence, ...stored }, { previous: stored })).not.toThrow();
+    expect(() => validateAbsence({ ...absence, startsOn: '2026-12-01', endsOn: '2026-12-09' }, { previous: stored })).not.toThrow();
+    expect(() => validateAbsence({ ...absence, startsOn: '2026-12-02', endsOn: '2026-12-20' }, { previous: stored })).toThrow(AgendaInvalidError);
+    expect(() => validateAbsence({ ...absence, startsOn: '2026-12-01', endsOn: '2026-12-05' }, { previous: stored })).toThrow(AgendaInvalidError);
+    expect(() => validateEvent({ ...event, startsOn: '2026-12-01', endsOn: '2026-12-02' }, { previous: { startsOn: '2026-12-01', endsOn: '2026-12-02' } })).not.toThrow();
+  });
+  it('a carga de feriados nacionais pode gravar datas passadas', () => {
+    expect(() => validateEvent({ ...event, kind: 'national_holiday', startsOn: '2026-04-21', endsOn: '2026-04-21' }, { allowPast: true })).not.toThrow();
   });
 });
 
@@ -91,12 +121,32 @@ function fakePool() {
   const absences: Array<Record<string, unknown>> = [];
   const events: Array<Record<string, unknown>> = [];
   const audits: Array<{ action: string; data: Record<string, unknown> }> = [];
-  const members = new Set(['maria', 'jose']);
+  const members = new Set(['maria', 'jose', 'ana', 'bia']);
+  const requests: Array<Record<string, unknown>> = [];
   const execute = async (sql: string, params: unknown[] = []) => {
     if (sql.includes('INSERT INTO law_staff_absences')) {
       const [, , id, , subject, startsOn, endsOn, kind, reasonSealed, noteSealed] = params;
       absences.push({ id, subject, displayName: subject === 'maria' ? 'Maria' : 'José', startsOn, endsOn, kind, reasonSealed, noteSealed });
       return [{ affectedRows: 1 }, []];
+    }
+    if (sql.includes('INSERT INTO law_staff_absence_requests')) {
+      const [, , id, , subject, startsOn, endsOn, kind, reasonSealed, noteSealed] = params;
+      requests.push({ id, subject, displayName: subject, startsOn, endsOn, kind, reasonSealed, noteSealed, status: 'pending', absenceId: null, createdAt: new Date('2026-12-11T12:00:00Z') });
+      return [{ affectedRows: 1 }, []];
+    }
+    if (sql.includes('UPDATE law_staff_absence_requests')) {
+      const target = requests.find((row) => row.id === params[params.length - 1])!;
+      target.status = sql.includes("status = 'cancelled'") ? 'cancelled' : params[0];
+      if (!sql.includes("status = 'cancelled'")) target.absenceId = params[1];
+      return [{ affectedRows: 1 }, []];
+    }
+    if (sql.includes('FROM law_staff_absence_requests AS r')) {
+      if (sql.includes('r.request_id = ?')) {
+        const own = sql.includes('r.subject = ?');
+        return [requests.filter((row) => row.id === params[2] && (!own || row.subject === params[4])), []];
+      }
+      if (sql.includes("r.status = 'pending'")) return [requests.filter((row) => row.status === 'pending'), []];
+      return [requests.filter((row) => row.subject === params[3]), []];
     }
     if (sql.includes('INSERT INTO law_unit_calendar_events')) {
       const [, , id, kind, startsOn, endsOn, description, coverage] = params;
@@ -122,17 +172,17 @@ function fakePool() {
     execute,
     getConnection: async () => ({ execute, beginTransaction: async () => undefined, commit: async () => undefined, rollback: async () => undefined, release: () => undefined }),
   } as unknown as Pool;
-  return { pool, absences, events, audits };
+  return { pool, absences, events, audits, requests };
 }
 
 describe('rotas da agenda', () => {
   let app: FastifyInstance;
   afterEach(async () => app.close());
 
-  async function build(permissions: AuthorizationSnapshot['permissions'], moduleEnabled = true, db = fakePool()) {
+  async function build(permissions: AuthorizationSnapshot['permissions'], moduleEnabled = true, db = fakePool(), subject = session.subject) {
     app = Fastify();
     app.decorateRequest('lawSession', null);
-    app.addHook('onRequest', async (request) => { request.lawSession = session; });
+    app.addHook('onRequest', async (request) => { request.lawSession = { ...session, subject }; });
     app.decorate('authorizationService', {
       resolve: async () => ({ role: 'server', moduleEnabled, permissions, policies: {}, substitute: false }),
     } as unknown as AuthorizationService);
@@ -189,6 +239,19 @@ describe('rotas da agenda', () => {
     expect((await app.inject({ method: 'GET', url: `/agenda/events${range}` })).statusCode).toBe(403);
   });
 
+  it('recusa evento e afastamento retroativos com o motivo, e libera só a carga de feriados', async () => {
+    await build(['agenda.manage', 'absences.manage']);
+    const past = { kind: 'national_holiday', startsOn: '2026-04-21', endsOn: '2026-04-21', description: 'Tiradentes', coverage: 'full' };
+    const refused = await app.inject({ method: 'POST', url: '/agenda/events', payload: past });
+    expect(refused.statusCode).toBe(422);
+    expect(refused.json()).toEqual({ error: 'invalid_agenda', reason: 'retroactive' });
+    expect((await app.inject({ method: 'POST', url: '/agenda/events?holidayLoad=true', payload: past })).statusCode).toBe(201);
+    expect((await app.inject({ method: 'POST', url: '/agenda/events?holidayLoad=true', payload: { ...past, kind: 'municipal_holiday' } })).statusCode).toBe(422);
+    expect((await app.inject({ method: 'POST', url: '/agenda/events?holidayLoad=true', payload: { ...past, kind: 'recess' } })).statusCode).toBe(201);
+    expect((await app.inject({ method: 'POST', url: '/agenda/absences', payload: { ...absence, startsOn: '2026-12-01' } })).statusCode).toBe(422);
+    expect((await app.inject({ method: 'POST', url: '/agenda/absence-requests', payload: { kind: 'travel', startsOn: '2026-12-01', endsOn: '2026-12-09', reason: null, note: null } })).statusCode).toBe(422);
+  });
+
   it('gerencia eventos, audita e usa os eventos no cálculo de dias úteis', async () => {
     const db = await build(['agenda.manage']);
     const created = await app.inject({ method: 'POST', url: '/agenda/events',
@@ -237,5 +300,61 @@ describe('rotas da agenda', () => {
     expect((await app.inject({ method: 'GET', url: '/agenda/events?from=2026-02-30&to=2026-03-01' })).statusCode).toBe(422);
     expect((await app.inject({ method: 'GET', url: '/agenda/events?from=2020-01-01&to=2026-12-31' })).statusCode).toBe(422);
     expect((await app.inject({ method: 'GET', url: '/agenda/events?from=abc&to=2026-12-31' })).statusCode).toBe(400);
+  });
+
+  it('quem só consulta pede o próprio afastamento sem que ele entre na agenda (solicitação)', async () => {
+    const db = await build(['work.read'], true, fakePool(), 'ana');
+    const asked = await app.inject({ method: 'POST', url: '/agenda/absence-requests', payload: { kind: 'medical_leave', startsOn: '2026-12-14', endsOn: '2026-12-18', reason: 'Cirurgia', note: null } });
+    expect(asked.statusCode).toBe(201);
+    expect(asked.json()).toMatchObject({ subject: 'ana', status: 'pending', kind: 'medical_leave', reason: 'Cirurgia', absenceId: null });
+    expect((db.requests[0]!.reasonSealed as Buffer).toString('utf8')).not.toContain('Cirurgia');
+    expect(db.absences).toEqual([]);
+    expect(db.audits.map((audit) => audit.action)).toEqual(['agenda.absence.requested']);
+    expect(JSON.stringify(db.audits)).not.toMatch(/Cirurgia|medical_leave/);
+    // Quem pediu lê o próprio pedido; o pedido de outra pessoa não aparece.
+    const mine = await app.inject({ method: 'GET', url: '/agenda/absence-requests' });
+    expect(mine.json()).toMatchObject([{ subject: 'ana', status: 'pending', reason: 'Cirurgia' }]);
+    await app.close();
+    await build(['work.read'], true, db, 'bia');
+    expect((await app.inject({ method: 'GET', url: '/agenda/absence-requests' })).json()).toEqual([]);
+  });
+
+  it('só a chefia decide: aprovar cria o afastamento em nome de quem pediu; recusar não cria', async () => {
+    const db = await build(['work.read'], true, fakePool(), 'ana');
+    const first = (await app.inject({ method: 'POST', url: '/agenda/absence-requests', payload: { kind: 'vacation', startsOn: '2026-12-21', endsOn: '2026-12-23', reason: null, note: null } })).json() as { id: string };
+    const second = (await app.inject({ method: 'POST', url: '/agenda/absence-requests', payload: { kind: 'training', startsOn: '2026-12-28', endsOn: '2026-12-29', reason: null, note: null } })).json() as { id: string };
+    expect((await app.inject({ method: 'POST', url: `/agenda/absence-requests/${first.id}/approve` })).statusCode).toBe(403);
+    await app.close();
+
+    await build(['absences.manage'], true, db);
+    expect((await app.inject({ method: 'GET', url: '/agenda/absence-requests' })).json()).toHaveLength(2);
+    const approved = await app.inject({ method: 'POST', url: `/agenda/absence-requests/${first.id}/approve` });
+    expect(approved.statusCode).toBe(200);
+    expect(approved.json()).toMatchObject({ request: { status: 'approved' }, absence: { subject: 'ana', startsOn: '2026-12-21', endsOn: '2026-12-23', kind: 'vacation' } });
+    expect(db.absences).toHaveLength(1);
+    expect(db.absences[0]!.subject).toBe('ana');
+    const rejected = await app.inject({ method: 'POST', url: `/agenda/absence-requests/${second.id}/reject` });
+    expect(rejected.json()).toMatchObject({ request: { status: 'rejected' }, absence: null });
+    expect(db.absences).toHaveLength(1);
+    // Um pedido já decidido não se decide de novo.
+    expect((await app.inject({ method: 'POST', url: `/agenda/absence-requests/${first.id}/reject` })).statusCode).toBe(409);
+    expect(db.audits.map((audit) => audit.action)).toEqual(['agenda.absence.requested', 'agenda.absence.requested', 'agenda.absence.created', 'agenda.absence.request_approved', 'agenda.absence.request_rejected']);
+  });
+
+  it('quem pediu pode desistir; outra pessoa não; módulo desabilitado e período inválido são recusados', async () => {
+    const db = await build(['work.read'], true, fakePool(), 'ana');
+    const asked = (await app.inject({ method: 'POST', url: '/agenda/absence-requests', payload: { kind: 'travel', startsOn: '2026-12-14', endsOn: '2026-12-15', reason: null, note: null } })).json() as { id: string };
+    expect((await app.inject({ method: 'POST', url: '/agenda/absence-requests', payload: { kind: 'travel', startsOn: '2026-12-15', endsOn: '2026-12-14', reason: null, note: null } })).statusCode).toBe(422);
+    await app.close();
+    await build(['work.read'], true, db, 'bia');
+    expect((await app.inject({ method: 'DELETE', url: `/agenda/absence-requests/${asked.id}` })).statusCode).toBe(404);
+    await app.close();
+    await build(['work.read'], true, db, 'ana');
+    expect((await app.inject({ method: 'DELETE', url: `/agenda/absence-requests/${asked.id}` })).statusCode).toBe(204);
+    expect(db.requests[0]!.status).toBe('cancelled');
+    expect((await app.inject({ method: 'DELETE', url: `/agenda/absence-requests/${asked.id}` })).statusCode).toBe(409);
+    await app.close();
+    await build(['work.read'], false, db, 'ana');
+    expect((await app.inject({ method: 'POST', url: '/agenda/absence-requests', payload: { kind: 'travel', startsOn: '2026-12-14', endsOn: '2026-12-15', reason: null, note: null } })).statusCode).toBe(403);
   });
 });

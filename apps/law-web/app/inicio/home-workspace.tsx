@@ -14,6 +14,7 @@ import { landingPath } from '../modules';
 import { useLawSession } from '../session-context';
 import { HOME_CARDS, HOME_MODULE_ORDER } from './home-catalog';
 import { HomeCard, SummaryProvider } from './home-cards';
+import { useModuleLocks } from '../app-shell';
 import { addCard, applyGridItems, availableToAdd, gridItems, HOME_ROW_HEIGHT, removeCard, renameCard, resetLayout, setCardFilter, shownCards, stackedItems } from './home-layout';
 import { useHomeLayout } from './use-home-layout';
 import './home.css';
@@ -27,6 +28,11 @@ export function HomeWorkspace() {
   const { session, authorization } = useLawSession();
   const router = useRouter();
   const permissions = useMemo(() => (authorization?.moduleEnabled ? authorization.permissions : []), [authorization]);
+  // Cartões de módulo fora do plano não aparecem nem no catálogo: a API recusa as consultas desse módulo (REI-703).
+  const locks = useModuleLocks(Boolean(authorization?.moduleEnabled));
+  const lockKey = [...locks.keys()].sort().join(',');
+  const cardPermissions = useMemo(() => permissions.filter((permission) => !(
+    (permission === 'work.read' && lockKey.includes('expedicoes')) || (permission === 'process.read' && lockKey.includes('processos')) || (permission === 'person.read' && lockKey.includes('pessoas')))), [permissions, lockKey]);
   const readsAnything = ['work.read', 'process.read', 'person.read', 'profiles.read', 'audit.read'].some((permission) => permissions.includes(permission));
   // Sem leitura em nenhum módulo não há o que resumir: a raiz volta ao comportamento anterior, que explica a falta de perfil.
   useEffect(() => { if (!readsAnything) router.replace(landingPath(permissions)); }, [readsAnything, router, permissions]);
@@ -39,7 +45,7 @@ export function HomeWorkspace() {
           <p>{session.unitName ?? 'Unidade sem nome cadastrado'}</p>
         </div>
       </header>
-      <Board permissions={permissions} />
+      <Board permissions={cardPermissions} />
     </PageShell>
   );
 }

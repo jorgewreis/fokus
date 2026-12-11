@@ -21,6 +21,8 @@ describe('Law role authorization', () => {
     expect(hasLawPermission(server, 'work.read')).toBe(true);
     expect(hasLawPermission(server, 'process.create')).toBe(true);
     expect(hasLawPermission(server, 'work.catalog.manage')).toBe(false);
+    expect(hasLawPermission(lead, 'process.catalog.manage')).toBe(true);
+    expect(hasLawPermission(server, 'process.catalog.manage')).toBe(false);
     expect(hasLawPermission(server, 'work.assign')).toBe(false);
     expect(hasLawPermission(judge, 'process.inclusions.manage')).toBe(true);
     expect(hasLawPermission(administrator, 'process.inclusions.manage')).toBe(false);

@@ -92,7 +92,7 @@ function UnitChanges() {
     return (
       <section className="route-state fs-card" role="alert">
         <h2>Não foi possível carregar a auditoria</h2>
-        <button className="permissions-secondary-button" type="button" onClick={() => { setFailed(false); void load().catch(() => setFailed(true)); }}>Tentar novamente</button>
+        <button className="fs-btn" type="button" onClick={() => { setFailed(false); void load().catch(() => setFailed(true)); }}>Tentar novamente</button>
       </section>
     );
   }
@@ -121,8 +121,8 @@ function UnitChanges() {
           </select>
         </label>
         <div className="au-actions">
-          <button type="button" className="perm-secondary-button" onClick={() => { setOpen(null); setFilters(empty); }}>Limpar filtros</button>
-          <button type="button" className="perm-primary-button" disabled={exporting || !data?.events.length} onClick={() => void exportCsv()}>Exportar CSV</button>
+          <button type="button" className="fs-btn" onClick={() => { setOpen(null); setFilters(empty); }}>Limpar filtros</button>
+          <button type="button" className="fs-btn fs-btn-primary" disabled={exporting || !data?.events.length} onClick={() => void exportCsv()}>Exportar CSV</button>
         </div>
       </form>
       {!data ? <p className="audit-note" role="status">Carregando registros…</p> : data.events.length === 0 ? (

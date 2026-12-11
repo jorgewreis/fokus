@@ -86,10 +86,10 @@ export const lawModules: readonly LawModule[] = [
     base: '/processos',
     items: [
       { href: '/processos', label: 'Painel', permission: 'process.read', exact: true },
-      { href: '/processos/lista', label: 'Processos', permission: 'process.read' },
+      { href: '/processos/acervo', label: 'Acervo', permission: 'process.read' },
     ],
     settings: [
-      { href: '/processos/configuracao/setores', label: 'Setores', permission: 'work.catalog.manage' },
+      { href: '/processos/configuracao/setores', label: 'Setores', permission: 'process.catalog.manage' },
     ],
     action: { href: '/processos/novo', label: 'Novo processo', permission: 'process.create' },
   },
@@ -199,6 +199,10 @@ export function lockedModules(availability: PlanAvailability): ReadonlyMap<Modul
     locked.set(id, plans.length > 0
       ? `Este módulo não faz parte do plano ${availability.planName ?? 'da unidade'}. Está disponível no plano ${joinPlans(plans)} ou por contratação pelo painel administrativo.`
       : `Este módulo não faz parte do plano ${availability.planName ?? 'da unidade'}. Está disponível em outros planos ou por contratação pelo painel administrativo.`);
+  }
+  // Expedições depende de Processos (REI-703): sem Processos no plano, Expedições também fica fechado.
+  if (locked.has('processos') && planCodes.expedicoes && !locked.has('expedicoes')) {
+    locked.set('expedicoes', 'Expedições depende do módulo Processos, que não está ativo na assinatura da unidade. Regularize pelo painel administrativo.');
   }
   return locked;
 }

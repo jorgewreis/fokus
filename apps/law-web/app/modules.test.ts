@@ -73,7 +73,7 @@ describe('menu lateral por módulo', () => {
 
   it('groups every old page under Antigo, in the order of the old menu', () => {
     const antigo = visibleModules(['work.read'], { enabled: true }).find((module) => module.id === 'antigo')!;
-    expect([...new Set(antigo.items.map((item) => item.group))]).toEqual(['Cartório', 'Gabinete', 'Sala de Audiências', 'Estudantes', 'Consultas', 'Ferramentas', 'Admin']);
+    expect([...new Set(antigo.items.map((item) => item.group))]).toEqual(['Cartório', 'Gabinete', 'Sala de Audiências', 'Estudantes']);
     expect(antigo.items[0]).toEqual({ href: '/legado/cartasexpedidas', label: 'Cartas Expedidas', group: 'Cartório' });
     expect(antigo.footer).toBeUndefined();
   });
@@ -110,6 +110,11 @@ describe('menu por plano da unidade (REI-726)', () => {
     const locks = lockedModules(plan([{ code: 'processos', status: 'suspended' }, { code: 'contatos', status: 'expired' }, { code: 'expedicoes', status: 'active' }]));
     expect(locks.get('processos')).toContain('suspenso');
     expect(locks.get('pessoas')).toContain('vencido');
+  });
+  it('locks Expedições too when Processos is out of the plan, because it depends on Processos (REI-703)', () => {
+    const locks = lockedModules(plan([{ code: 'contatos', status: 'active' }, { code: 'expedicoes', status: 'active' }]));
+    expect([...locks.keys()].sort()).toEqual(['expedicoes', 'processos']);
+    expect(locks.get('expedicoes')).toContain('depende do módulo Processos');
   });
   it('locks nothing without data from the Cloud or with the subscription out of its normal state', () => {
     expect(lockedModules(null).size).toBe(0);

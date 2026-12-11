@@ -12,7 +12,7 @@ export const LAW_PERMISSIONS = [
   'work.read', 'work.create', 'work.update', 'work.assign', 'work.confirm_assignment',
   'work.catalog.manage', 'process.read', 'process.create', 'person.read', 'person.manage',
   'profiles.read', 'profiles.manage', 'unit.policies.manage', 'substitutes.manage', 'process.inclusions.manage', 'audit.read',
-  'agenda.manage', 'absences.manage', 'subscription.read',
+  'agenda.manage', 'absences.manage', 'subscription.read', 'members.invite', 'process.catalog.manage',
 ] as const;
 export type LawPermission = typeof LAW_PERMISSIONS[number];
 export const LAW_MODULE = 'fokus_law';
@@ -52,10 +52,10 @@ const rolePermissions: Record<LawRole, readonly LawPermission[]> = {
   administrator: LAW_PERMISSIONS.filter((permission) => permission !== 'process.inclusions.manage' && permission !== 'absences.manage'),
   judge: ['work.read', 'work.create', 'work.update', 'work.assign', 'work.confirm_assignment', 'work.catalog.manage',
     'process.read', 'process.create', 'person.read', 'person.manage', 'process.inclusions.manage', 'profiles.read', 'substitutes.manage', 'audit.read',
-    'agenda.manage', 'absences.manage'],
+    'agenda.manage', 'absences.manage', 'process.catalog.manage'],
   lead: ['work.read', 'work.create', 'work.update', 'work.assign', 'work.confirm_assignment', 'work.catalog.manage',
     'process.read', 'process.create', 'person.read', 'person.manage', 'process.inclusions.manage', 'profiles.read', 'substitutes.manage', 'audit.read',
-    'agenda.manage', 'absences.manage'],
+    'agenda.manage', 'absences.manage', 'members.invite', 'process.catalog.manage'],
   server: ['work.read', 'work.create', 'work.update', 'process.read', 'process.create', 'person.read', 'person.manage'],
 };
 const roleDisplayNames: Record<LawRole, string> = {
@@ -183,6 +183,8 @@ export function resolveLawAuthorization(input: {
     // O motivo de um afastamento é dado sensível: só a magistrada e a chefia o gerenciam (REI-715).
     permissions.delete('absences.manage');
   }
+  // Convidar e cadastrar pessoas (REI-727) é da chefia e do administrador; o magistrado e o servidor não herdam.
+  if (!roles.some((role) => ['administrator', 'lead'].includes(role))) permissions.delete('members.invite');
   if (!roles.includes('administrator')) {
     permissions.delete('profiles.manage');
     permissions.delete('unit.policies.manage');
@@ -262,7 +264,7 @@ export class AuthorizationService {
     return {
       role: 'administrator', roles: ['administrator'], profileCode: 'platform_support', profileCodes: ['platform_support'],
       profileName: 'Suporte da plataforma',
-      moduleEnabled: true, permissions: ['work.read', 'work.catalog.manage'], policies: {}, substitute: false,
+      moduleEnabled: true, permissions: ['work.read', 'work.catalog.manage', 'process.catalog.manage'], policies: {}, substitute: false,
     };
   }
 
@@ -756,6 +758,7 @@ export class AuthorizationService {
     const values = new Set(permissions);
     if (values.size !== permissions.length) return false;
     if (!['judge', 'lead'].includes(baseRole) && (values.has('process.inclusions.manage') || values.has('absences.manage'))) return false;
+    if (!['administrator', 'lead'].includes(baseRole) && values.has('members.invite')) return false;
     if (baseRole !== 'administrator' && (values.has('profiles.manage') || values.has('unit.policies.manage') || values.has('subscription.read'))) return false;
     if (baseRole === 'administrator' && !values.has('profiles.manage')) return false;
     return true;

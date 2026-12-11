@@ -8,7 +8,7 @@ Existem quatro papéis de sistema: Administrador, Magistrada, Chefia e Servidor.
 
 ## Permissões por ação
 
-O catálogo tem 18 permissões: leitura, criação, alteração, atribuição e confirmação de atribuição de trabalho; gestão do catálogo de trabalho; leitura e criação de processo; leitura e gestão de pessoa; leitura e gestão de perfis; gestão das políticas da unidade; gestão de substituições de chefia; gestão das inclusões em processo sigiloso; leitura da auditoria; gestão de feriados e dias sem expediente da Agenda; gestão de afastamentos de servidores (REI-715).
+O catálogo tem 20 permissões (a contagem anterior não incluía `subscription.read`, REI-721): leitura, criação, alteração, atribuição e confirmação de atribuição de trabalho; gestão do catálogo de trabalho; leitura e criação de processo; leitura e gestão de pessoa; leitura e gestão de perfis; gestão das políticas da unidade; gestão de substituições de chefia; gestão das inclusões em processo sigiloso; leitura da auditoria; gestão de feriados e dias sem expediente da Agenda; gestão de afastamentos de servidores (REI-715); convidar e cadastrar pessoas, `members.invite` (REI-727).
 
 | Permissão | Administrador | Magistrada | Chefia | Servidor |
 |---|---|---|---|---|
@@ -20,6 +20,7 @@ O catálogo tem 18 permissões: leitura, criação, alteração, atribuição e 
 | profiles.read | sim | sim | sim | não |
 | profiles.manage, unit.policies.manage | sim | não | não | não |
 | substitutes.manage | sim | sim | sim | não |
+| members.invite (convidar e cadastrar pessoas) | sim | não | sim | não |
 | process.inclusions.manage | não | sim | sim | não |
 | audit.read | sim | sim | sim | não |
 | agenda.manage | sim | sim | sim | não |

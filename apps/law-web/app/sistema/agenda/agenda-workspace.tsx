@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { PageHeading, PageShell } from '@fokus/ui';
-import { lawGet, lawSend, type LawAuthorizationView, type LawUnitMemberView } from '../../../lib/law-api';
+import { LawApiError, lawGet, lawSend, type LawAuthorizationView, type LawUnitMemberView } from '../../../lib/law-api';
 import { nationalHolidays, type Coverage, type EventKind } from './holidays';
 import '../../settings/permissions/permissions-panel.css';
 import './agenda.css';
@@ -28,10 +28,29 @@ const daysIn = (year: number, month: number) => new Date(Date.UTC(year, month + 
 const weekdayOf = (iso: string) => new Date(`${iso}T00:00:00Z`).getUTCDay();
 const dayLabel = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 const periodLabel = (from: string, to: string) => (from === to ? dayLabel(from) : `${dayLabel(from)} a ${dayLabel(to)}`);
-const today = () => { const now = new Date(); return toIso(now.getFullYear(), now.getMonth(), now.getDate()); };
+/** Hoje no fuso da unidade (America/Bahia), igual ao que o servidor usa para recusar data retroativa. */
+const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bahia', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+function saveFailure(failure: unknown): string {
+  return failure instanceof LawApiError && failure.detail === 'retroactive' ? retroactiveMessage : 'Não foi possível salvar. Confira os dados e tente novamente.';
+}
+const latest = (left: string, right: string) => (left > right ? left : right);
+const retroactiveMessage = 'Não é possível cadastrar data anterior a hoje. Escolha hoje ou uma data futura.';
+/** Menor início aceito: hoje; ao editar, o início já gravado pode ser mantido mesmo que tenha passado. */
+const minStart = (kept?: string) => (kept && kept < today() ? kept : today());
+/** Menor fim aceito: hoje; ao editar, o fim já gravado pode ser mantido mesmo que o registro já tenha terminado. */
+const minEnd = (startsOn: string, kept?: string) => latest(startsOn, kept && kept < today() ? kept : today());
 const covers = (item: { startsOn: string; endsOn: string }, iso: string) => item.startsOn <= iso && iso <= item.endsOn;
 
+type RequestStatus = 'pending' | 'approved' | 'rejected' | 'cancelled';
+/** Pedido do próprio afastamento. A chefia vê os pedidos em aberto de todos; os demais, só os seus. */
+type AbsenceRequest = {
+  id: string; subject: string; displayName: string | null; startsOn: string; endsOn: string; kind: AbsenceKind; reason: string | null; note: string | null;
+  status: RequestStatus; absenceId: string | null; createdAt: string;
+};
+const requestStatusLabels: Record<RequestStatus, string> = { pending: 'Aguardando a chefia', approved: 'Aprovado', rejected: 'Recusado', cancelled: 'Cancelado' };
+
 type Panel =
+  | { type: 'request' }
   | { type: 'event'; event: CalendarEvent | null }
   | { type: 'absence'; absence: Absence | null }
   | { type: 'holidays' }
@@ -53,6 +72,7 @@ export function AgendaWorkspace() {
   const [absences, setAbsences] = useState<Absence[]>([]);
   const [absentToday, setAbsentToday] = useState<Absence[]>([]);
   const [members, setMembers] = useState<LawUnitMemberView[]>([]);
+  const [requests, setRequests] = useState<AbsenceRequest[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [failed, setFailed] = useState(false);
   const [panel, setPanel] = useState<Panel | null>(null);
@@ -76,6 +96,8 @@ export function AgendaWorkspace() {
     setEvents(nextEvents);
     setAbsences(nextAbsences);
     setAbsentToday(nowAbsent);
+    // Os pedidos são um complemento: se falharem, a agenda continua inteira.
+    setRequests(await lawGet<AbsenceRequest[]>('/agenda/absence-requests').catch(() => []));
     setFailed(false);
     setLoaded(true);
   }, [first, last]);
@@ -114,8 +136,8 @@ export function AgendaWorkspace() {
       setPanel(null);
       await load();
       setNotice(success);
-    } catch {
-      setNotice('Não foi possível salvar. Confira os dados e tente novamente.');
+    } catch (failure) {
+      setNotice(saveFailure(failure));
     } finally { setSaving(false); }
   }
 
@@ -128,8 +150,22 @@ export function AgendaWorkspace() {
       await load();
       setNotice(existing ? 'Afastamento atualizado e auditado.' : 'Afastamento registrado e auditado.');
       setPanel({ type: 'follow-up', absenceId: saved.id });
+    } catch (failure) {
+      setNotice(saveFailure(failure));
+    } finally { setSaving(false); }
+  }
+
+  async function answerRequest(item: AbsenceRequest, decision: 'approve' | 'reject') {
+    setSaving(true);
+    try {
+      const response = await lawSend('POST', `/agenda/absence-requests/${item.id}/${decision}`);
+      const result = await response.json() as { absence: { id: string } | null };
+      await load();
+      const name = item.displayName ?? item.subject;
+      setNotice(decision === 'approve' ? `Afastamento de ${name} aprovado e registrado na agenda.` : `Pedido de ${name} recusado.`);
+      if (result.absence) setPanel({ type: 'follow-up', absenceId: result.absence.id });
     } catch {
-      setNotice('Não foi possível salvar. Confira os dados e tente novamente.');
+      setNotice('Não foi possível responder ao pedido. Atualize a página e tente novamente.');
     } finally { setSaving(false); }
   }
 
@@ -138,7 +174,7 @@ export function AgendaWorkspace() {
   if (failed) {
     return <PageShell className="permissions-page perm-page">{heading}
       <p className="permissions-live-notice" role="alert">Não foi possível carregar a agenda desta unidade. Confira sua conexão e tente novamente.</p>
-      <button className="permissions-secondary-button" type="button" onClick={() => { setFailed(false); void load().catch(() => setFailed(true)); }}>Tentar novamente</button>
+      <button className="fs-btn" type="button" onClick={() => { setFailed(false); void load().catch(() => setFailed(true)); }}>Tentar novamente</button>
     </PageShell>;
   }
 
@@ -154,10 +190,38 @@ export function AgendaWorkspace() {
       {heading}
 
       <div className="ag-actions" role="group" aria-label="Ações da agenda">
-        {canManageEvents && <button type="button" className="perm-primary-button" onClick={() => setPanel({ type: 'event', event: null })}>Novo evento</button>}
-        {canManageAbsences && <button type="button" className="perm-primary-button" onClick={() => setPanel({ type: 'absence', absence: null })}>Novo afastamento</button>}
-        {canManageEvents && <button type="button" className="perm-secondary-button" onClick={() => setPanel({ type: 'holidays' })}>Carregar feriados nacionais</button>}
+        {loaded && !canManageAbsences && <button type="button" className="fs-btn fs-btn-primary" onClick={() => setPanel({ type: 'request' })}>Solicitar afastamento</button>}
+        {canManageEvents && <button type="button" className="fs-btn fs-btn-primary" onClick={() => setPanel({ type: 'event', event: null })}>Novo evento</button>}
+        {canManageAbsences && <button type="button" className="fs-btn fs-btn-primary" onClick={() => setPanel({ type: 'absence', absence: null })}>Novo afastamento</button>}
+        {canManageEvents && <button type="button" className="fs-btn" onClick={() => setPanel({ type: 'holidays' })}>Carregar feriados nacionais</button>}
       </div>
+
+      {requests.length > 0 && (
+        <section className="perm-card ag-card" aria-labelledby="ag-requests-title">
+          <h2 id="ag-requests-title" className="ag-plain-title">{canManageAbsences ? 'Pedidos de afastamento' : 'Meus pedidos de afastamento'}</h2>
+          <p className="ag-sub">{canManageAbsences ? 'Aprovar registra o afastamento na agenda, em nome de quem pediu.' : 'A chefia responde aos pedidos. Nada entra na agenda antes disso.'}</p>
+          <ul className="ag-requests">
+            {requests.map((item) => <li key={item.id}>
+              <div>
+                <strong>{canManageAbsences ? item.displayName ?? item.subject : absenceKindLabels[item.kind]}</strong>
+                <span>{periodLabel(item.startsOn, item.endsOn)}{canManageAbsences ? ` · ${absenceKindLabels[item.kind]}` : ''}</span>
+                {canManageAbsences && item.reason && <small>Motivo: {item.reason}</small>}
+              </div>
+              {canManageAbsences ? (
+                <div className="ag-request-actions">
+                  <button type="button" className="fs-btn" disabled={saving} aria-label={`Recusar o pedido de ${item.displayName ?? item.subject}`} onClick={() => void answerRequest(item, 'reject')}>Recusar</button>
+                  <button type="button" className="fs-btn fs-btn-primary" disabled={saving} aria-label={`Aprovar o pedido de ${item.displayName ?? item.subject}`} onClick={() => void answerRequest(item, 'approve')}>Aprovar</button>
+                </div>
+              ) : (
+                <div className="ag-request-actions">
+                  <span className={`ag-status ag-status--${item.status}`}>{requestStatusLabels[item.status]}</span>
+                  {item.status === 'pending' && <button type="button" className="fs-btn" disabled={saving} aria-label="Cancelar o pedido" onClick={() => void send(() => lawSend('DELETE', `/agenda/absence-requests/${item.id}`), 'Pedido cancelado.')}>Cancelar pedido</button>}
+                </div>
+              )}
+            </li>)}
+          </ul>
+        </section>
+      )}
 
       <section className="ag-today" aria-label="Afastados hoje">
         <strong>Afastados hoje</strong>
@@ -172,7 +236,7 @@ export function AgendaWorkspace() {
             <button type="button" aria-label="Mês anterior" onClick={() => move(-1)}>‹</button>
             <h2 id="ag-title" aria-live="polite">{monthTitle}</h2>
             <button type="button" aria-label="Próximo mês" onClick={() => move(1)}>›</button>
-            <button type="button" className="perm-secondary-button" onClick={() => { setYear(Number(start.slice(0, 4))); setMonth(Number(start.slice(5, 7)) - 1); }}>Hoje</button>
+            <button type="button" className="fs-btn" onClick={() => { setYear(Number(start.slice(0, 4))); setMonth(Number(start.slice(5, 7)) - 1); }}>Hoje</button>
           </div>
           <div className="ag-filters">
             <label>Tipo
@@ -259,17 +323,19 @@ export function AgendaWorkspace() {
 
       {notice && <p className="permissions-live-notice" role="status">{notice}<button type="button" aria-label="Fechar aviso" onClick={() => setNotice('')}>×</button></p>}
 
+      {panel?.type === 'request' && <RequestPanel saving={saving} defaultDate={latest(first, today())} onClose={() => setPanel(null)}
+        onSave={(input) => void send(() => lawSend('POST', '/agenda/absence-requests', input), 'Pedido enviado à chefia. Você acompanha a resposta nesta tela.')} />}
       {panel?.type === 'event' && <EventPanel key={panel.event?.id ?? 'new'} event={panel.event} canManage={canManageEvents} saving={saving} onClose={() => setPanel(null)}
         onSave={(input) => void send(() => panel.event ? lawSend('PUT', `/agenda/events/${panel.event.id}`, input) : lawSend('POST', '/agenda/events', input),
           panel.event ? 'Evento atualizado e auditado.' : 'Evento criado e auditado.')}
         onDelete={panel.event ? () => void send(() => lawSend('DELETE', `/agenda/events/${panel.event!.id}`), 'Evento excluído e auditado.') : undefined} />}
       {panel?.type === 'absence' && <AbsencePanel key={panel.absence?.id ?? 'new'} absence={panel.absence} canManage={canManageAbsences} members={members} saving={saving}
-        defaultDate={first} onClose={() => setPanel(null)}
+        defaultDate={latest(first, today())} onClose={() => setPanel(null)}
         onSave={(input) => void saveAbsence(input, panel.absence)}
         onDelete={panel.absence ? () => void send(() => lawSend('DELETE', `/agenda/absences/${panel.absence!.id}`), 'Afastamento excluído e auditado.') : undefined} />}
       {panel?.type === 'follow-up' && <FollowUpPanel absenceId={panel.absenceId} onClose={() => setPanel(null)} />}
       {panel?.type === 'holidays' && <HolidaysPanel year={year} existing={events} saving={saving} onClose={() => setPanel(null)}
-        onSave={(items) => void send(async () => { for (const item of items) await lawSend('POST', '/agenda/events', item); },
+        onSave={(items) => void send(async () => { for (const item of items) await lawSend('POST', '/agenda/events?holidayLoad=true', item); },
           `${items.length} ${items.length === 1 ? 'feriado salvo' : 'feriados salvos'} e auditados.`)} />}
     </PageShell>
   );
@@ -333,12 +399,12 @@ function FollowUpPanel({ absenceId, onClose }: { absenceId: string; onClose: () 
                 {data.candidates.map((item) => <option key={item.subject} value={item.subject}>{item.displayName ?? item.subject}</option>)}
               </select></label>
             {data.candidates.length === 0 && <p>Nenhum servidor está livre durante todo o período.</p>}
-            <button type="button" className="permissions-primary-button" disabled={busy || !candidate} onClick={() => void indicate()}>{busy ? 'Indicando…' : 'Indicar substituto'}</button>
+            <button type="button" className="fs-btn fs-btn-primary" disabled={busy || !candidate} onClick={() => void indicate()}>{busy ? 'Indicando…' : 'Indicar substituto'}</button>
           </div>
           : <p>Quem se afasta é de chefia. A indicação do substituto é feita pela própria chefia ou pelo administrador, em Usuários.</p>)}
       {message && <p role="status">{message}</p>}
     </div>}
-    <div className="permissions-form-actions"><button type="button" className="permissions-primary-button" onClick={onClose}>Concluir</button></div>
+    <div className="permissions-form-actions"><button type="button" className="fs-btn fs-btn-primary" onClick={onClose}>Concluir</button></div>
   </Drawer>;
 }
 
@@ -382,8 +448,8 @@ function EventPanel({ event, canManage, saving, onClose, onSave, onDelete }: {
       <label className="permissions-field">Descrição
         <input required maxLength={160} value={description} onChange={(changed) => setDescription(changed.target.value)} placeholder="Ex.: Dois de Julho" /></label>
       <div className="ag-dates">
-        <label className="permissions-field">Início<input type="date" required value={startsOn} onChange={(changed) => setStartsOn(changed.target.value)} /></label>
-        <label className="permissions-field">Fim<input type="date" value={endsOn} min={startsOn} onChange={(changed) => setEndsOn(changed.target.value)} /></label>
+        <label className="permissions-field">Início<input type="date" required value={startsOn} min={minStart(event?.startsOn)} onChange={(changed) => setStartsOn(changed.target.value)} /></label>
+        <label className="permissions-field">Fim<input type="date" value={endsOn} min={minEnd(startsOn, event?.endsOn)} onChange={(changed) => setEndsOn(changed.target.value)} /></label>
       </div>
       <label className="permissions-field">Abrangência
         <select value={coverage} onChange={(changed) => setCoverage(changed.target.value as Coverage)}>
@@ -391,9 +457,9 @@ function EventPanel({ event, canManage, saving, onClose, onSave, onDelete }: {
           <option value="half">Meio expediente (continua dia útil)</option>
         </select></label>
       <div className="permissions-form-actions">
-        {onDelete && <button type="button" className="permissions-secondary-button ag-danger" disabled={saving} onClick={onDelete}>Excluir</button>}
-        <button type="button" className="permissions-secondary-button" onClick={onClose}>Cancelar</button>
-        <button type="submit" className="permissions-primary-button" disabled={saving}>{saving ? 'Salvando…' : 'Salvar evento'}</button>
+        {onDelete && <button type="button" className="fs-btn ag-danger" disabled={saving} onClick={onDelete}>Excluir</button>}
+        <button type="button" className="fs-btn" onClick={onClose}>Cancelar</button>
+        <button type="submit" className="fs-btn fs-btn-primary" disabled={saving}>{saving ? 'Salvando…' : 'Salvar evento'}</button>
       </div>
     </form>
   </Drawer>;
@@ -436,17 +502,53 @@ function AbsencePanel({ absence, canManage, members, saving, defaultDate, onClos
           {(Object.keys(absenceKindLabels) as AbsenceKind[]).map((value) => <option key={value} value={value}>{absenceKindLabels[value]}</option>)}
         </select></label>
       <div className="ag-dates">
-        <label className="permissions-field">Início<input type="date" required value={startsOn} onChange={(changed) => setStartsOn(changed.target.value)} /></label>
-        <label className="permissions-field">Fim<input type="date" required value={endsOn} min={startsOn} onChange={(changed) => setEndsOn(changed.target.value)} /></label>
+        <label className="permissions-field">Início<input type="date" required value={startsOn} min={minStart(absence?.startsOn)} onChange={(changed) => setStartsOn(changed.target.value)} /></label>
+        <label className="permissions-field">Fim<input type="date" required value={endsOn} min={minEnd(startsOn, absence?.endsOn)} onChange={(changed) => setEndsOn(changed.target.value)} /></label>
       </div>
       <label className="permissions-field">Motivo (visível só à chefia)
         <input maxLength={200} value={reason} onChange={(changed) => setReason(changed.target.value)} /></label>
       <label className="permissions-field">Observação (visível só à chefia)
         <textarea maxLength={500} rows={3} value={note} onChange={(changed) => setNote(changed.target.value)} /></label>
       <div className="permissions-form-actions">
-        {onDelete && <button type="button" className="permissions-secondary-button ag-danger" disabled={saving} onClick={onDelete}>Excluir</button>}
-        <button type="button" className="permissions-secondary-button" onClick={onClose}>Cancelar</button>
-        <button type="submit" className="permissions-primary-button" disabled={saving || (!absence && !subject)}>{saving ? 'Salvando…' : 'Salvar afastamento'}</button>
+        {onDelete && <button type="button" className="fs-btn ag-danger" disabled={saving} onClick={onDelete}>Excluir</button>}
+        <button type="button" className="fs-btn" onClick={onClose}>Cancelar</button>
+        <button type="submit" className="fs-btn fs-btn-primary" disabled={saving || (!absence && !subject)}>{saving ? 'Salvando…' : 'Salvar afastamento'}</button>
+      </div>
+    </form>
+  </Drawer>;
+}
+
+/** Quem não gerencia afastamentos pede o próprio: tipo, período e, se quiser, motivo e observação, que só a chefia lê. */
+function RequestPanel({ saving, defaultDate, onClose, onSave }: {
+  saving: boolean; defaultDate: string; onClose: () => void;
+  onSave: (input: { kind: AbsenceKind; startsOn: string; endsOn: string; reason: string | null; note: string | null }) => void;
+}) {
+  const [kind, setKind] = useState<AbsenceKind>('vacation');
+  const [startsOn, setStartsOn] = useState(defaultDate);
+  const [endsOn, setEndsOn] = useState('');
+  const [reason, setReason] = useState('');
+  const [note, setNote] = useState('');
+  function submit(submitEvent: FormEvent<HTMLFormElement>) {
+    submitEvent.preventDefault();
+    onSave({ kind, startsOn, endsOn: endsOn || startsOn, reason: reason.trim() || null, note: note.trim() || null });
+  }
+  return <Drawer title="Solicitar afastamento" subtitle="O pedido vai para a chefia. Só depois de aprovado o afastamento aparece na agenda." onClose={onClose}>
+    <form onSubmit={submit} className="ag-form">
+      <label className="permissions-field">Tipo
+        <select value={kind} onChange={(changed) => setKind(changed.target.value as AbsenceKind)}>
+          {(Object.keys(absenceKindLabels) as AbsenceKind[]).map((value) => <option key={value} value={value}>{absenceKindLabels[value]}</option>)}
+        </select></label>
+      <div className="ag-dates">
+        <label className="permissions-field">Início<input type="date" required value={startsOn} min={minStart()} onChange={(changed) => setStartsOn(changed.target.value)} /></label>
+        <label className="permissions-field">Fim<input type="date" required value={endsOn} min={latest(startsOn, today())} onChange={(changed) => setEndsOn(changed.target.value)} /></label>
+      </div>
+      <label className="permissions-field">Motivo (visível só à chefia)
+        <input maxLength={200} value={reason} onChange={(changed) => setReason(changed.target.value)} /></label>
+      <label className="permissions-field">Observação (visível só à chefia)
+        <textarea maxLength={500} rows={3} value={note} onChange={(changed) => setNote(changed.target.value)} /></label>
+      <div className="permissions-form-actions">
+        <button type="button" className="fs-btn" onClick={onClose}>Cancelar</button>
+        <button type="submit" className="fs-btn fs-btn-primary" disabled={saving || !startsOn}>{saving ? 'Enviando…' : 'Enviar pedido'}</button>
       </div>
     </form>
   </Drawer>;
@@ -485,8 +587,8 @@ function HolidaysPanel({ year, existing, saving, onClose, onSave }: {
       </li>)}
     </ul>
     <div className="permissions-form-actions">
-      <button type="button" className="permissions-secondary-button" onClick={onClose}>Cancelar</button>
-      <button type="button" className="permissions-primary-button" disabled={saving || chosen.length === 0}
+      <button type="button" className="fs-btn" onClick={onClose}>Cancelar</button>
+      <button type="button" className="fs-btn fs-btn-primary" disabled={saving || chosen.length === 0}
         onClick={() => onSave(chosen.map(({ startsOn, endsOn, kind, description, coverage }) => ({ startsOn, endsOn, kind, description, coverage })))}>
         {saving ? 'Salvando…' : `Salvar ${chosen.length} ${chosen.length === 1 ? 'feriado' : 'feriados'}`}</button>
     </div>

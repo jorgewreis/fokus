@@ -20,11 +20,32 @@ const failures: Record<string, string> = {
   sector_not_found: 'O setor não existe mais. Atualize a página.',
   permission_denied: 'Somente a chefia e o administrador alteram setores.',
 };
-const failureMessage = (error: unknown): string => (error instanceof LawApiError ? failures[error.code] : undefined) ?? 'Não foi possível salvar. Tente novamente.';
+const failureMessage = (error: unknown): string => {
+  if (error instanceof LawApiError && error.code === 'person_in_another_sector') {
+    return `Essa pessoa já atua em ${error.detail ?? 'outro setor'}. Cada servidor atua em um só setor, exceto a chefia e o magistrado.`;
+  }
+  return (error instanceof LawApiError ? failures[error.code] : undefined) ?? 'Não foi possível salvar. Tente novamente.';
+};
+
+/** Chefia e magistrado respondem por mais de um setor: só os demais ficam travados em um. */
+const answersForSeveral = (member: LawUnitMember): boolean => ['judge', 'lead'].includes(member.role);
+
+/** Setor ativo, diferente do aberto, onde cada servidor já está. */
+function placedElsewhere(sectors: readonly LawSector[], members: readonly LawUnitMember[], currentId: string | null): Map<string, string> {
+  const exempt = new Set(members.filter(answersForSeveral).map((member) => member.subject));
+  const placed = new Map<string, string>();
+  for (const sector of sectors) {
+    if (sector.status !== 'active' || sector.id === currentId) continue;
+    for (const entry of [sector.responsible, sector.deputy, ...sector.queue]) {
+      if (entry && !exempt.has(entry.subject) && !placed.has(entry.subject)) placed.set(entry.subject, sector.name);
+    }
+  }
+  return placed;
+}
 
 export function SectorsWorkspace() {
   const { authorization } = useLawSession();
-  const allowed = Boolean(authorization?.moduleEnabled && authorization.permissions.includes('work.catalog.manage'));
+  const allowed = Boolean(authorization?.moduleEnabled && authorization.permissions.includes('process.catalog.manage'));
   return (
     <PageShell className="tasks sectors">
       <header className="tasks-heading">
@@ -109,14 +130,15 @@ function SectorsBoard() {
           </ul>
         </nav>
         <SectorEditor key={creating ? 'new' : current?.id ?? 'none'} spaceId={spaceId} sector={creating ? null : current} members={members}
+          elsewhere={placedElsewhere(sectors, members, creating ? null : current?.id ?? null)}
           onSaved={(id) => { setSelected(id); reload(); }} onArchived={() => { setSelected(''); reload(); }} />
       </div>
     </>
   );
 }
 
-function SectorEditor({ spaceId, sector, members, onSaved, onArchived }: {
-  spaceId: string; sector: LawSector | null; members: readonly LawUnitMember[]; onSaved: (id: string) => void; onArchived: () => void;
+function SectorEditor({ spaceId, sector, members, elsewhere, onSaved, onArchived }: {
+  spaceId: string; sector: LawSector | null; members: readonly LawUnitMember[]; elsewhere: ReadonlyMap<string, string>; onSaved: (id: string) => void; onArchived: () => void;
 }) {
   const [draft, setDraft] = useState<Draft>(sector ? draftOf(sector) : blank);
   const [saving, setSaving] = useState(false);
@@ -150,6 +172,11 @@ function SectorEditor({ spaceId, sector, members, onSaved, onArchived }: {
     return { ...state, queue: next };
   });
   const available = members.filter((member) => !draft.queue.includes(member.subject));
+  // Quem já atua em outro setor não é oferecido de novo, a menos que já esteja neste: a regra vale na API também.
+  const optionLabel = (member: LawUnitMember) => `${member.displayName ?? member.subject}${elsewhere.has(member.subject) ? ` · já atua em ${elsewhere.get(member.subject)}` : ''}`;
+  const blocked = (member: LawUnitMember, chosen?: string) => elsewhere.has(member.subject) && member.subject !== chosen;
+  const conflicts = sector ? [...new Map([sector.responsible, sector.deputy, ...sector.queue]
+    .flatMap((entry) => (entry?.alsoIn?.length ? [[entry.subject, entry] as const] : []))).values()] : [];
 
   return (
     <form className="sectors-main fs-card" onSubmit={save} aria-label={sector ? `Setor ${sector.name}` : 'Novo setor'}>
@@ -168,16 +195,21 @@ function SectorEditor({ spaceId, sector, members, onSaved, onArchived }: {
         <label>{draft.headTitle.trim() ? `Chefe do setor (${draft.headTitle.trim()})` : 'Responsável'}
           <select value={draft.responsible} disabled={archived} onChange={(event) => setDraft({ ...draft, responsible: event.target.value })}>
             <option value="">Sem responsável</option>
-            {members.map((member) => <option key={member.subject} value={member.subject}>{member.displayName ?? member.subject}</option>)}
+            {members.map((member) => <option key={member.subject} value={member.subject} disabled={blocked(member, draft.responsible)}>{optionLabel(member)}</option>)}
           </select>
         </label>
         <label>Suplente
           <select value={draft.deputy} disabled={archived} onChange={(event) => setDraft({ ...draft, deputy: event.target.value })}>
             <option value="">Sem suplente</option>
-            {members.map((member) => <option key={member.subject} value={member.subject}>{member.displayName ?? member.subject}</option>)}
+            {members.map((member) => <option key={member.subject} value={member.subject} disabled={blocked(member, draft.deputy)}>{optionLabel(member)}</option>)}
           </select>
         </label>
       </div>
+      {conflicts.map((entry) => (
+        <p key={entry.subject} className="panel-error" role="status">
+          {entry.displayName ?? entry.subject} também atua em {entry.alsoIn?.join(', ')}. Cada servidor atua em um só setor: retire a pessoa de um deles.
+        </p>
+      ))}
       {body.responsibleSubject && body.responsibleSubject === body.deputySubject && <span className="panel-error">Responsável e suplente devem ser pessoas diferentes.</span>}
       <section aria-label="Fila do setor">
         <h3>Fila do setor</h3>
@@ -204,7 +236,7 @@ function SectorEditor({ spaceId, sector, members, onSaved, onArchived }: {
           <div className="sectors-add">
             <select value={pick} aria-label="Pessoa a incluir na fila" onChange={(event) => setPick(event.target.value)}>
               <option value="">Escolha uma pessoa</option>
-              {available.map((member) => <option key={member.subject} value={member.subject}>{member.displayName ?? member.subject}</option>)}
+              {available.map((member) => <option key={member.subject} value={member.subject} disabled={blocked(member)}>{optionLabel(member)}</option>)}
             </select>
             <Button isDisabled={!pick} onClick={() => { setDraft({ ...draft, queue: [...draft.queue, pick] }); setPick(''); }}>Incluir na fila</Button>
           </div>

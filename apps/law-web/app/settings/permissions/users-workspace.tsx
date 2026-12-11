@@ -1,10 +1,13 @@
 'use client';
 
-import { useMemo, useState, type FormEvent } from 'react';
+import Link from 'next/link';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { PageHeading, PageShell } from '@fokus/ui';
 import { FloatingMenu } from '../../floating-menu';
 import { Count, percent, stagger } from '../../analytics/charts';
-import { lawSend, type LawUnitMemberView } from '../../../lib/law-api';
+import { lawGet, lawSend, type LawInvitationList, type LawUnitMemberView } from '../../../lib/law-api';
+import { invitationStateLabel, roleLabel } from '../../sistema/usuarios/invitation-view';
+import '../../sistema/usuarios/pessoa-form.css';
 import './permissions-panel.css';
 import { StreamIcon } from '../../stream-icon';
 import { SubstitutesCard } from './substitutes-card';
@@ -28,6 +31,17 @@ export function UsersWorkspace() {
   const [editingCodes, setEditingCodes] = useState<string[]>([]);
   const { authorization, profiles, members, audit, failed, setFailed, canManage, refresh, retry } =
     useUnitAccess(Boolean(linkingMember || editingMember || saving));
+
+  // Convidar e cadastrar (REI-727): só chefia e administrador; sem a ligação com o Cloud os botões ficam ocultos.
+  const canInvite = Boolean(authorization?.permissions.includes('members.invite'));
+  const [invitations, setInvitations] = useState<LawInvitationList | null>(null);
+  useEffect(() => {
+    if (!canInvite) return;
+    let active = true;
+    void lawGet<LawInvitationList>('/authorization/invitations').then((list) => { if (active) setInvitations(list); }).catch(() => undefined);
+    return () => { active = false; };
+  }, [canInvite, members]);
+  const inviteEnabled = canInvite && invitations?.available === true;
 
   const normalizedSearch = search.trim().toLocaleLowerCase('pt-BR');
   const visibleMembers = useMemo(() => members.filter((member) => !normalizedSearch
@@ -82,12 +96,16 @@ export function UsersWorkspace() {
     finally { setSaving(false); }
   }
 
-  const heading = <PageHeading title="Usuários" description="Quem acessa a unidade, com perfis, situação da conta e substituições." />;
+  const heading = <PageHeading title="Usuários" description="Quem acessa a unidade, com perfis, situação da conta e substituições."
+    actions={inviteEnabled ? <div className="pf-header-actions">
+      <Link className="fs-btn" href="/sistema/usuarios/convidar">Convidar pessoa</Link>
+      <Link className="fs-btn fs-btn-primary" href="/sistema/usuarios/cadastrar">Cadastrar pessoa</Link>
+    </div> : undefined} />;
 
   if (failed) {
     return <PageShell className="permissions-page perm-page">{heading}
       <p className="permissions-live-notice" role="alert">Não foi possível carregar os usuários desta unidade. Confira sua permissão de acesso e tente novamente.</p>
-      <button className="permissions-secondary-button" type="button" onClick={retry}>Tentar novamente</button>
+      <button className="fs-btn" type="button" onClick={retry}>Tentar novamente</button>
     </PageShell>;
   }
 
@@ -167,8 +185,8 @@ export function UsersWorkspace() {
             <div><dt>Última alteração</dt><dd>{dateLabel(inspected.updatedAt)}</dd></div>
           </dl>
           {canManage && <div className="perm4-panel__actions">
-            <button type="button" className="permissions-secondary-button" onClick={() => { setLinkingMember(inspected); setCpf(''); }}>Vincular CPF</button>
-            <button type="button" className="permissions-secondary-button" onClick={() => void changeMemberStatus(inspected)}>{inspected.status === 'active' ? 'Suspender' : 'Ativar'}</button>
+            <button type="button" className="fs-btn" onClick={() => { setLinkingMember(inspected); setCpf(''); }}>Vincular CPF</button>
+            <button type="button" className="fs-btn" onClick={() => void changeMemberStatus(inspected)}>{inspected.status === 'active' ? 'Suspender' : 'Ativar'}</button>
           </div>}
           <h3 className="perm4-panel__subtitle">Alterações desta pessoa</h3>
           {inspectedAudit.length === 0
@@ -178,6 +196,21 @@ export function UsersWorkspace() {
               </li>)}</ul>}
         </aside>}
       </section>
+
+      {invitations && invitations.items.length > 0 && <section className="perm-card pf-pending" aria-labelledby="pending-invites-title">
+        <div className="permissions-toolbar"><h2 id="pending-invites-title">Convites pendentes <span>{invitations.items.length}</span></h2></div>
+        <div className="permissions-table-scroll"><table className="permissions-table">
+          <thead><tr><th scope="col">Pessoa</th><th scope="col">E-mail</th><th scope="col">Perfil</th><th scope="col">Enviado</th><th scope="col">Situação</th></tr></thead>
+          <tbody>{invitations.items.map((invitation) => <tr key={invitation.invitationId}>
+            <td><strong>{invitation.displayName ?? 'Conta existente no Fokus Cloud'}</strong></td>
+            <td className="muted-cell">{invitation.emailMasked}</td>
+            <td><span className={`perm-chip role-label role-label--${invitation.roleCode}`}>{roleLabel(invitation.roleCode)}</span></td>
+            <td className="muted-cell">{dateLabel(invitation.createdAt)} · por {members.find((member) => member.subject === invitation.invitedBySubject)?.displayName ?? identifier(invitation.invitedBySubject)}</td>
+            <td><span className={`status-label${invitation.state === 'expired' ? ' is-inactive' : ''}`}><span aria-hidden="true" />{invitationStateLabel(invitation.state)}</span></td>
+          </tr>)}</tbody>
+        </table></div>
+        <p className="permissions-form-note">A pessoa só ganha acesso depois de aceitar pelo e-mail. Convite vencido: envie outro pelo botão Convidar ou Cadastrar.</p>
+      </section>}
 
       <section className="perm-charts perm-charts--single" aria-label="Indicadores da unidade">
         <article className="perm-card" style={stagger(5)} aria-labelledby="perm-situation-chart-title">
@@ -203,7 +236,6 @@ export function UsersWorkspace() {
 
       {authorization && <SubstitutesCard members={members} authorization={authorization} />}
 
-      <div className="permissions-security-note" role="note"><span className="permissions-lock" aria-hidden="true"><StreamIcon name="Lock-1--Streamline-Ultimate.png" /></span><p><strong>Magistrada e chefia veem todos os graus de sigilo.</strong> Os demais precisam de inclusão individual nos graus 2–5; o administrador, só com inclusão temporária de suporte. Uma permissão de perfil nunca libera esse acesso.</p></div>
 
       {notice && <p className="permissions-live-notice" role="status">{notice}<button type="button" aria-label="Fechar aviso" onClick={() => setNotice('')}><StreamIcon name="Remove-Square--Streamline-Ultimate.png" /></button></p>}
 
@@ -221,8 +253,8 @@ export function UsersWorkspace() {
             </label>)}
           </fieldset>
           <div className="perm-dialog-actions">
-            <button type="button" className="perm-secondary-button" onClick={() => setEditingMember(null)}>Cancelar</button>
-            <button type="button" className="perm-primary-button" disabled={editingCodes.length === 0}
+            <button type="button" className="fs-btn" onClick={() => setEditingMember(null)}>Cancelar</button>
+            <button type="button" className="fs-btn fs-btn-primary" disabled={editingCodes.length === 0}
               onClick={() => void saveMemberProfiles(editingMember, editingCodes)}>Salvar perfis</button>
           </div>
         </section>
@@ -234,7 +266,7 @@ export function UsersWorkspace() {
           <form onSubmit={(event) => void linkCpf(event)}>
             <label className="permissions-field">CPF<input autoFocus required inputMode="numeric" autoComplete="off" maxLength={14} placeholder="000.000.000-00" value={cpf} onChange={(event) => setCpf(event.target.value)} /></label>
             <p className="permissions-form-note">O sistema valida os dígitos, guarda somente um identificador criptográfico e registra a alteração na auditoria.</p>
-            <div className="permissions-form-actions"><button type="button" className="permissions-secondary-button" onClick={() => setLinkingMember(null)}>Cancelar</button><button type="submit" className="permissions-primary-button" disabled={saving}>{saving ? 'Vinculando…' : 'Vincular CPF'}</button></div>
+            <div className="permissions-form-actions"><button type="button" className="fs-btn" onClick={() => setLinkingMember(null)}>Cancelar</button><button type="submit" className="fs-btn fs-btn-primary" disabled={saving}>{saving ? 'Vinculando…' : 'Vincular CPF'}</button></div>
           </form>
         </section>
       </div>}

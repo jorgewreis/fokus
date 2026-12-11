@@ -90,8 +90,8 @@ test('counts beyond the list limit and folds the remaining classes into Outras',
 
 test('keeps the process list free of the panel', async ({ page }) => {
   await mockApi(page, { ...both, 'GET /processes': { status: 200, body: { processes: items } } });
-  await page.goto('/processos/lista');
-  await expect(page.getByRole('table').getByRole('button', { name: cnj })).toBeVisible();
+  await page.goto('/processos/acervo');
+  await expect(page.getByRole('table').getByRole('button', { name: cnj, exact: true })).toBeVisible();
   await expect(page.locator('.processes-overview')).toHaveCount(0);
 });
 
@@ -121,10 +121,14 @@ test('without the read permission the list is not requested', async ({ page }) =
   expect(calls.filter((call) => call.key === 'GET /processes')).toHaveLength(0);
 });
 
-test('opens the detail with consultations and defendants, and adds a defendant with name and CPF', async ({ page }) => {
+const personRow = { organizationId: 'o', unitId: 'u', id: 'pe1', nature: 'natural', fullName: 'Vítima Sintética', tradeName: null, birthDate: null, birthplace: null,
+  createdAt: '2026-12-01T12:00:00.000Z', updatedAt: '2026-12-01T12:00:00.000Z' };
+
+test('opens the detail with consultations and the people of the process, and links a person with a role (REI-707)', async ({ page }) => {
   const calls = await mockApi(page, {
     ...both,
     ...detailReads,
+    'GET /auth/authorization': { status: 200, body: { ...authorization, permissions: [...authorization.permissions, 'process.read', 'process.create', 'person.read', 'person.manage'] } },
     'GET /processes': { status: 200, body: { processes: items } },
     [`GET /processes/${cnj}`]: { status: 200, body: {
       id: 'p1', cnj, className: 'Ação penal sintética', subjects: ['Roubo'], defendantName: null,
@@ -134,11 +138,14 @@ test('opens the detail with consultations and defendants, and adds a defendant w
       source: 'datajud', status: 'done', consultedAt: '2026-12-06T15:00:00.000Z', news: true,
       entries: [{ date: '2026-12-02', title: 'Conclusão sintética' }], notice: 'Resultado da fonte na data indicada.',
     }] } },
-    [`GET /processes/${cnj}/defendants`]: { status: 200, body: { defendants: [
-      { id: 'd1', fullName: 'Réu Sintético Um', cpfLast4: '4725', alternativeId: null, createdAt: '2026-12-03T12:00:00.000Z' },
-    ] } },
-    [`POST /processes/${cnj}/defendants`]: { status: 201, body: {
-      id: 'd2', fullName: 'Réu Sintético Dois', cpfLast4: '0001', alternativeId: null, createdAt: '2026-12-07T12:00:00.000Z',
+    [`GET /processes/${cnj}/people`]: { status: 200, body: {
+      people: [{ personId: 'pe0', fullName: 'Testemunha Sintética', nature: 'natural', role: 'defense_witness', hasTaxId: true, provisionalId: null, createdAt: '2026-12-03T12:00:00.000Z' }],
+      formerDefendants: [{ id: 'd1', fullName: 'Réu Sintético Um', cpfLast4: '4725', alternativeId: null, createdAt: '2026-12-03T12:00:00.000Z' }],
+      defendantsEnabled: true,
+    } },
+    'GET /people': { status: 200, body: { people: [personRow] } },
+    [`POST /processes/${cnj}/people`]: { status: 201, body: {
+      personId: 'pe1', fullName: 'Vítima Sintética', nature: 'natural', role: 'victim', hasTaxId: true, provisionalId: null, createdAt: '2026-12-07T12:00:00.000Z',
     } },
   });
   await page.goto('/processes');
@@ -150,53 +157,50 @@ test('opens the detail with consultations and defendants, and adds a defendant w
   await expect(consultations).toContainText('DataJud');
   await expect(consultations.getByText('Novidade')).toBeVisible();
   await expect(consultations).toContainText(/Consultado em/);
-  await expect(detail.getByRole('region', { name: 'Réus' })).toContainText('***.***.*47-25');
-  await expect(detail.getByRole('region', { name: 'Réus' })).toContainText('Réu Sintético Um');
+  const people = detail.getByRole('region', { name: 'Pessoas do processo' });
+  await expect(people).toContainText('Testemunha da defesa');
+  await expect(people).toContainText('Testemunha Sintética');
+  await expect(people.getByText('Réus do cadastro anterior')).toBeVisible();
+  await expect(people).toContainText('***.***.*47-25');
   await shot(page, 'detalhe');
 
-  const add = detail.getByRole('button', { name: 'Adicionar réu' });
-  await detail.getByLabel('Nome do réu').fill('Réu Sintético Dois');
-  await expect(add).toBeDisabled();
-  await expect(detail.getByText('Informe o CPF ou marque “Documento provisório”.')).toBeVisible();
-  await shot(page, 'detalhe-reu-sem-cpf');
-  const cpfField = detail.getByRole('textbox', { name: 'CPF' });
-  await expect(cpfField).toHaveCount(1);
-  await cpfField.fill('52998224725');
-  await expect(cpfField).toHaveValue('529.982.247-25');
-  await expect(add).toBeEnabled();
-  await add.click();
-  await expect.poll(() => calls.find((call) => call.key === `POST /processes/${cnj}/defendants`)?.body)
-    .toEqual({ fullName: 'Réu Sintético Dois', cpf: '529.982.247-25' });
+  const link = people.getByRole('button', { name: 'Vincular pessoa' });
+  await expect(link).toBeDisabled();
+  await people.getByLabel('Buscar pessoa no cadastro').fill('Vítima');
+  await people.getByRole('combobox', { name: /^Pessoa/ }).selectOption('pe1');
+  await people.getByLabel('Papel no processo').selectOption('victim');
+  await expect(link).toBeEnabled();
+  await link.click();
+  await expect.poll(() => calls.find((call) => call.key === `POST /processes/${cnj}/people`)?.body)
+    .toEqual({ personId: 'pe1', role: 'victim', provisionalId: null });
 });
 
-test('adds a defendant without CPF using alternative identification (REI-666)', async ({ page }) => {
+test('links a person without CPF using the provisional identification and hides the Réu role without the add-on (REI-666, REI-704)', async ({ page }) => {
   const calls = await mockApi(page, {
     ...both,
     ...detailReads,
+    'GET /auth/authorization': { status: 200, body: { ...authorization, permissions: [...authorization.permissions, 'process.read', 'process.create', 'person.read'] } },
     'GET /processes': { status: 200, body: { processes: items } },
     [`GET /processes/${cnj}/consultations`]: { status: 200, body: { available: true, consultations: [] } },
-    [`GET /processes/${cnj}/defendants`]: { status: 200, body: { defendants: [] } },
-    [`POST /processes/${cnj}/defendants`]: { status: 201, body: {
-      id: 'd3', fullName: 'Réu Sem Documento', cpfLast4: null, alternativeId: 'RG 12.345.678-9',
-      createdAt: '2026-12-09T12:00:00.000Z',
+    [`GET /processes/${cnj}/people`]: { status: 200, body: { people: [], formerDefendants: [], defendantsEnabled: false } },
+    'GET /people': { status: 200, body: { people: [personRow] } },
+    [`POST /processes/${cnj}/people`]: { status: 201, body: {
+      personId: 'pe1', fullName: 'Vítima Sintética', nature: 'natural', role: 'prosecutor', hasTaxId: false, provisionalId: 'RG 12.345.678-9', createdAt: '2026-12-09T12:00:00.000Z',
     } },
   });
   await page.goto('/processes');
   await page.getByRole('button', { name: cnj }).click();
-  const detail = page.getByRole('dialog', { name: 'Detalhe do processo' });
-  const reus = detail.getByRole('region', { name: 'Réus' });
-  const add = reus.getByRole('button', { name: 'Adicionar réu' });
-  await reus.getByLabel('Nome do réu').fill('Réu Sem Documento');
-  await expect(add).toBeDisabled();
-  await expect(reus.getByRole('textbox', { name: 'CPF' })).toHaveCount(1);
-  await reus.getByRole('checkbox', { name: 'Documento provisório' }).check();
-  await expect(reus.getByRole('textbox', { name: 'CPF' })).toHaveCount(0);
-  await expect(reus.getByText('Com documento provisório, a identificação alternativa é obrigatória.')).toBeVisible();
-  await reus.getByRole('textbox', { name: 'Identificação alternativa' }).fill('RG 12.345.678-9');
-  await expect(add).toBeEnabled();
-  await add.click();
-  await expect.poll(() => calls.find((call) => call.key === `POST /processes/${cnj}/defendants`)?.body)
-    .toEqual({ fullName: 'Réu Sem Documento', alternativeId: 'RG 12.345.678-9' });
+  const people = page.getByRole('dialog', { name: 'Detalhe do processo' }).getByRole('region', { name: 'Pessoas do processo' });
+  await expect(people.getByLabel('Papel no processo').getByRole('option', { name: 'Réu' })).toHaveCount(0);
+  await people.getByLabel('Buscar pessoa no cadastro').fill('Vítima');
+  await people.getByRole('combobox', { name: /^Pessoa/ }).selectOption('pe1');
+  await people.getByLabel('Papel no processo').selectOption('prosecutor');
+  await people.getByRole('checkbox', { name: 'Documento provisório' }).check();
+  await expect(people.getByRole('button', { name: 'Vincular pessoa' })).toBeDisabled();
+  await people.getByRole('textbox', { name: 'Identificação provisória' }).fill('RG 12.345.678-9');
+  await people.getByRole('button', { name: 'Vincular pessoa' }).click();
+  await expect.poll(() => calls.find((call) => call.key === `POST /processes/${cnj}/people`)?.body)
+    .toEqual({ personId: 'pe1', role: 'prosecutor', provisionalId: 'RG 12.345.678-9' });
 });
 
 test('shows the latest DataJud movement as the situation and still lets the unit change it afterwards', async ({ page }) => {
@@ -258,7 +262,7 @@ test('registers a process by CNJ number and secrecy level, then starts the backg
     .toEqual({ cnj, confidentialityLevel: 2 });
   // Grau > 0 não dispara consulta externa (a API recusa com 409 court_consultation_restricted).
   expect(calls.some((call) => call.key === `POST /processes/${cnj}/consultations`)).toBe(false);
-  await expect(page).toHaveURL(new RegExp(`/processos/lista\\?cadastrado=${cnj.replaceAll('.', '\\.')}&sigilo=2`));
+  await expect(page).toHaveURL(new RegExp(`/processos/acervo\\?cadastrado=${cnj.replaceAll('.', '\\.')}&sigilo=2`));
   await expect(page.getByRole('status')).toContainText('cadastrado com sigilo 2');
 });
 
@@ -598,7 +602,7 @@ test('opens the process detail from ?cnj= and keeps the URL in sync', async ({ p
 
   await detail.getByRole('button', { name: 'Fechar' }).click();
   await expect(detail).toHaveCount(0);
-  await expect(page).toHaveURL(/\/processos\/lista\/?$/);
+  await expect(page).toHaveURL(/\/processos\/acervo\/?$/);
 });
 
 test('keeps the open panel situation after saving while the list reloads', async ({ page }) => {
@@ -657,12 +661,55 @@ test('shows the sector of each process, filters by sector and moves it from the 
   await expect(table.getByRole('row').nth(1)).toContainText('Gabinete');
   await expect(table.getByRole('row').nth(1)).toContainText('há 3 dias · movido manualmente');
   await expect(table.getByRole('row').nth(2)).toContainText('Sentença · DataJud');
-  const chips = page.getByRole('group', { name: 'Filtrar por setor' });
-  await expect(chips.getByRole('button', { name: 'Todos 2' })).toBeVisible();
-  await chips.getByRole('button', { name: 'Cartório 1' }).click();
-  await expect(table.getByRole('row')).toHaveCount(2);
-  await chips.getByRole('button', { name: 'Todos 2' }).click();
+  await page.getByRole('combobox', { name: 'Filtrar por setor' }).selectOption('s-car');
+  await expect(page).toHaveURL(/setor=s-car/);
+  await page.getByRole('button', { name: 'Limpar filtros' }).click();
+  await expect(page).not.toHaveURL(/setor=/);
   await table.getByRole('button', { name: `Ações do processo ${cnj}` }).click();
   await page.getByRole('button', { name: 'Mover para o Cartório' }).click();
   await expect.poll(() => moved).toEqual({ sectorId: 's-car' });
+});
+
+test('filters the Acervo by class, sector and priority on the server and clears them (REI-736)', async ({ page }) => {
+  const calls = await mockApi(page, {
+    ...both,
+    'GET /processes': { status: 200, body: { processes: items } },
+    'GET /processes/summary': { status: 200, body: summary },
+    'GET /process-sectors': { status: 200, body: { sectors: [{ id: 's-gab', name: 'Gabinete' }, { id: 's-car', name: 'Cartório' }] } },
+  });
+  await page.goto('/processos/acervo');
+  await expect(page.getByRole('table').getByRole('button', { name: cnj, exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Limpar filtros' })).toHaveCount(0);
+  await page.getByRole('combobox', { name: 'Filtrar por classe' }).selectOption('Ação penal sintética');
+  await expect(page).toHaveURL(/classe=/);
+  await page.getByRole('combobox', { name: 'Filtrar por prioridade' }).selectOption('detained_defendant');
+  await expect.poll(() => calls.some((call) => call.key === 'GET /processes' && call.query.includes('class=') && call.query.includes('priority=detained_defendant'))).toBe(true);
+  await expect(page).toHaveURL(/classe=.*prioridade=detained_defendant/);
+  await page.getByRole('button', { name: 'Limpar filtros' }).click();
+  await expect(page).toHaveURL(/\/processos\/acervo\/?$/);
+  await expect(page.getByRole('combobox', { name: 'Filtrar por classe' })).toHaveValue('');
+});
+
+test('opens the full process page from the side panel and from its own address (REI-736)', async ({ page }) => {
+  await mockApi(page, {
+    ...both, ...detailReads,
+    'GET /processes': { status: 200, body: { processes: items } },
+    [`GET /processes/${cnj}/consultations`]: { status: 200, body: { available: true, consultations: [] } },
+    [`GET /processes/${cnj}/movement-links`]: { status: 200, body: { links: [], suggestions: [], candidates: [] } },
+  });
+  await page.goto('/processos/acervo');
+  await page.getByRole('button', { name: cnj }).click();
+  const panel = page.getByRole('dialog', { name: 'Detalhe do processo' });
+  await panel.getByRole('link', { name: 'Abrir página' }).click();
+  await expect(page).toHaveURL(new RegExp(`/processos/acervo/${cnj.replaceAll('.', '\\.')}$`));
+  await expect(page.getByRole('heading', { name: `Processo ${cnj}` })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Voltar ao Acervo' })).toBeVisible();
+  await page.goto(`/processos/acervo/${cnj}`);
+  await expect(page.getByRole('heading', { name: `Processo ${cnj}` })).toBeVisible();
+});
+
+test('says so when the process page opens a number that is not in the Acervo (REI-736)', async ({ page }) => {
+  await mockApi(page, { ...both, 'GET /processes': { status: 200, body: { processes: [] } } });
+  await page.goto(`/processos/acervo/${cnj}`);
+  await expect(page.getByRole('heading', { name: 'Processo não encontrado' })).toBeVisible();
 });

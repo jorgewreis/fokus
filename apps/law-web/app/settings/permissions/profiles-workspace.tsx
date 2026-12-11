@@ -19,6 +19,7 @@ const permissionGroups = [
     { id: 'work.catalog.manage', label: 'Gerenciar tipos e fluxos' },
     { id: 'process.read', label: 'Consultar processos' },
     { id: 'process.create', label: 'Criar processos' },
+    { id: 'process.catalog.manage', label: 'Gerenciar setores dos processos' },
   ] },
   { title: 'Acesso e governança', items: [
     { id: 'process.inclusions.manage', label: 'Conceder acesso a itens sigilosos' },
@@ -26,6 +27,7 @@ const permissionGroups = [
     { id: 'profiles.manage', label: 'Gerenciar perfis e permissões' },
     { id: 'unit.policies.manage', label: 'Gerenciar políticas da unidade' },
     { id: 'subscription.read', label: 'Consultar a assinatura da unidade' },
+    { id: 'members.invite', label: 'Convidar e cadastrar pessoas' },
     { id: 'substitutes.manage', label: 'Gerenciar substituições' },
     { id: 'audit.read', label: 'Consultar a auditoria' },
   ] },
@@ -39,6 +41,7 @@ const sortedKey = (list: string[]) => [...new Set(list)].sort().join('|');
 
 function permissionLocked(profile: LawRoleProfileView, permission: string): boolean {
   if (['process.inclusions.manage', 'absences.manage'].includes(permission) && !['judge', 'lead'].includes(profile.baseRole)) return true;
+  if (permission === 'members.invite' && !['administrator', 'lead'].includes(profile.baseRole)) return true;
   if (['profiles.manage', 'unit.policies.manage', 'subscription.read'].includes(permission) && profile.baseRole !== 'administrator') return true;
   if (permission === 'profiles.manage' && profile.baseRole === 'administrator') return true;
   return false;
@@ -142,12 +145,12 @@ export function ProfilesWorkspace() {
   }
 
   const heading = <PageHeading title="Perfis" description="O que cada perfil pode fazer na unidade, com trilha de auditoria."
-    actions={canManage && <button className="permissions-primary-button" type="button" onClick={() => setCreating(true)}><StreamIcon name="Add-Square--Streamline-Ultimate.png" /> <span>Novo perfil</span></button>} />;
+    actions={canManage && <button className="fs-btn fs-btn-primary" type="button" onClick={() => setCreating(true)}><StreamIcon name="Add-Square--Streamline-Ultimate.png" /> <span>Novo perfil</span></button>} />;
 
   if (failed) {
     return <PageShell className="permissions-page perm-page">{heading}
       <p className="permissions-live-notice" role="alert">Não foi possível carregar os perfis desta unidade. Confira sua permissão de acesso e tente novamente.</p>
-      <button className="permissions-secondary-button" type="button" onClick={retry}>Tentar novamente</button>
+      <button className="fs-btn" type="button" onClick={retry}>Tentar novamente</button>
     </PageShell>;
   }
 
@@ -245,7 +248,7 @@ export function ProfilesWorkspace() {
         </div>
         {canManage && <div className="perm-card__footer">
           <p className="task-muted">Permissões de {activeProfile?.displayName ?? 'nenhum perfil'} são salvas uma de cada vez.</p>
-          <button type="button" className="permissions-primary-button" disabled={!isDirty || saving} onClick={() => void savePermissions()}>{saving ? 'Salvando…' : 'Salvar permissões'}</button>
+          <button type="button" className="fs-btn fs-btn-primary" disabled={!isDirty || saving} onClick={() => void savePermissions()}>{saving ? 'Salvando…' : 'Salvar permissões'}</button>
         </div>}
       </section>
 
@@ -274,7 +277,7 @@ export function ProfilesWorkspace() {
               {(['judge', 'lead', 'server', 'administrator'] as const).map((role) => <option key={role} value={role}>{roleNames[role]}</option>)}
             </select></label>
             <p className="permissions-form-note">O perfil-base continua controlando as regras de sigilo. Alterações ficam na trilha da unidade.</p>
-            <div className="permissions-form-actions"><button type="button" className="permissions-secondary-button" onClick={() => setCreating(false)}>Cancelar</button><button type="submit" className="permissions-primary-button" disabled={saving}>{saving ? 'Criando…' : 'Criar perfil'}</button></div>
+            <div className="permissions-form-actions"><button type="button" className="fs-btn" onClick={() => setCreating(false)}>Cancelar</button><button type="submit" className="fs-btn fs-btn-primary" disabled={saving}>{saving ? 'Criando…' : 'Criar perfil'}</button></div>
           </form>
         </section>
       </div>}

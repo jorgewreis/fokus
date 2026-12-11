@@ -39,7 +39,26 @@ export type StaffAbsence = {
 };
 export type AbsenceInput = { kind: AbsenceKind; startsOn: string; endsOn: string; reason: string | null; note: string | null };
 
+/** Pedido do próprio afastamento (a chefia aprova ou recusa). Quem pede vê o que escreveu; a chefia, tudo. */
+export const REQUEST_STATUSES = ['pending', 'approved', 'rejected', 'cancelled'] as const;
+export type AbsenceRequestStatus = typeof REQUEST_STATUSES[number];
+export type AbsenceRequest = {
+  id: string;
+  subject: string;
+  displayName: string | null;
+  startsOn: string;
+  endsOn: string;
+  kind: AbsenceKind;
+  reason: string | null;
+  note: string | null;
+  status: AbsenceRequestStatus;
+  absenceId: string | null;
+  createdAt: string;
+};
+export type AbsenceRequestInput = AbsenceInput;
+
 export class AgendaInvalidError extends Error {}
+export class AgendaConflictError extends Error {}
 export class AgendaNotFoundError extends Error {}
 export class AgendaPersonNotFoundError extends Error {}
 
@@ -71,19 +90,42 @@ function requireRange(from: string, to: string): void {
   if (!isCalendarDate(from) || !isCalendarDate(to) || to < from || spanInDays(from, to) > MAX_RANGE_DAYS) throw new AgendaInvalidError('range');
 }
 
-export function validateEvent(input: CalendarEventInput): CalendarEventInput {
+/** Hoje no fuso da unidade (America/Bahia), em AAAA-MM-DD. */
+export function todayInUnit(now: Date = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bahia', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+}
+
+/**
+ * Cadastro novo não aceita data retroativa. Na edição, o período que já estava gravado pode ficar como está
+ * (descrição ou tipo mudam sem tocar nas datas); alterado, o início não pode ser anterior a hoje. Um afastamento em
+ * andamento (início passado, fim de hoje em diante) continua editável, sobretudo para encurtar ou prorrogar o fim.
+ */
+export type PeriodGuard = { today?: string; previous?: { startsOn: string; endsOn: string }; allowPast?: boolean };
+
+function requireNotRetroactive(input: { startsOn: string; endsOn: string }, guard: PeriodGuard): void {
+  if (guard.allowPast) return;
+  const { previous } = guard;
+  if (previous && previous.startsOn === input.startsOn && previous.endsOn === input.endsOn) return;
+  const today = guard.today ?? todayInUnit();
+  const startKept = previous?.startsOn === input.startsOn;
+  if ((!startKept && input.startsOn < today) || input.endsOn < today) throw new AgendaInvalidError('retroactive');
+}
+
+export function validateEvent(input: CalendarEventInput, guard: PeriodGuard = {}): CalendarEventInput {
   if (!EVENT_KINDS.includes(input.kind) || !EVENT_COVERAGES.includes(input.coverage)) throw new AgendaInvalidError('kind');
   if (!isCalendarDate(input.startsOn) || !isCalendarDate(input.endsOn) || input.endsOn < input.startsOn) throw new AgendaInvalidError('period');
   if (spanInDays(input.startsOn, input.endsOn) > 366) throw new AgendaInvalidError('period');
+  requireNotRetroactive(input, guard);
   const description = typeof input.description === 'string' ? input.description.trim() : '';
   if (description.length < 1 || description.length > 160) throw new AgendaInvalidError('description');
   return { ...input, description };
 }
 
-export function validateAbsence(input: AbsenceInput): AbsenceInput {
+export function validateAbsence(input: AbsenceInput, guard: PeriodGuard = {}): AbsenceInput {
   if (!ABSENCE_KINDS.includes(input.kind)) throw new AgendaInvalidError('kind');
   if (!isCalendarDate(input.startsOn) || !isCalendarDate(input.endsOn) || input.endsOn < input.startsOn) throw new AgendaInvalidError('period');
   if (spanInDays(input.startsOn, input.endsOn) > 731) throw new AgendaInvalidError('period');
+  requireNotRetroactive(input, guard);
   const clean = (value: string | null, limit: number): string | null => {
     if (value === null) return null;
     if (typeof value !== 'string') throw new AgendaInvalidError('text');
@@ -195,8 +237,9 @@ export class AgendaService {
     return rows.map(toEvent);
   }
 
-  async createEvent(session: LawSession, input: CalendarEventInput): Promise<CalendarEvent> {
-    const event = validateEvent(input);
+  /** `holidayLoad`: a carga de feriados nacionais do ano traz datas que já passaram; só ela pode gravar feriado, ponto facultativo ou recesso retroativo. */
+  async createEvent(session: LawSession, input: CalendarEventInput, holidayLoad = false): Promise<CalendarEvent> {
+    const event = validateEvent(input, { allowPast: holidayLoad && (input.kind === 'national_holiday' || input.kind === 'optional_point' || input.kind === 'recess') });
     const id = randomUUID();
     await this.inTransaction(async (connection) => {
       await connection.execute(`INSERT INTO law_unit_calendar_events
@@ -209,11 +252,12 @@ export class AgendaService {
   }
 
   async updateEvent(session: LawSession, id: string, input: CalendarEventInput): Promise<CalendarEvent> {
-    const event = validateEvent(input);
+    let event!: CalendarEventInput;
     await this.inTransaction(async (connection) => {
       const [current] = await connection.execute<EventRow[]>(`SELECT ${eventColumns} FROM law_unit_calendar_events
         WHERE organization_id = ? AND unit_id = ? AND event_id = ? FOR UPDATE`, [session.tenant.organizationId, session.tenant.unitId, id]);
       if (!current[0]) throw new AgendaNotFoundError();
+      event = validateEvent(input, { previous: { startsOn: current[0].startsOn, endsOn: current[0].endsOn } });
       await connection.execute(`UPDATE law_unit_calendar_events SET kind = ?, starts_on = ?, ends_on = ?, description = ?, coverage = ?
         WHERE organization_id = ? AND unit_id = ? AND event_id = ?`,
       [event.kind, event.startsOn, event.endsOn, event.description, event.coverage, session.tenant.organizationId, session.tenant.unitId, id]);
@@ -250,26 +294,101 @@ export class AgendaService {
     const id = randomUUID();
     await this.inTransaction(async (connection) => {
       await this.requireMember(connection, session, subject);
-      const scope = this.scope(session, id);
-      await connection.execute(`INSERT INTO law_staff_absences
-        (organization_id, unit_id, absence_id, subject_issuer, subject, starts_on, ends_on, kind, reason_sealed, note_sealed, created_by)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [session.tenant.organizationId, session.tenant.unitId, id, session.issuer, subject, absence.startsOn, absence.endsOn, absence.kind,
-        absence.reason === null ? null : this.protector.seal(absence.reason, scope),
-        absence.note === null ? null : this.protector.seal(absence.note, scope), session.subject]);
-      // A auditoria guarda quem se afasta e o período; o tipo, o motivo e a observação ficam só na agenda.
-      await this.audit(connection, session, 'agenda.absence.created', 'staff_absence', id, { subject, startsOn: absence.startsOn, endsOn: absence.endsOn });
+      await this.insertAbsence(connection, session, id, subject, absence);
     });
     return this.get(session, id);
   }
 
-  async updateAbsence(session: LawSession, id: string, input: AbsenceInput): Promise<StaffAbsence> {
+  private async insertAbsence(connection: PoolConnection, session: LawSession, id: string, subject: string, absence: AbsenceInput): Promise<void> {
+    const scope = this.scope(session, id);
+    await connection.execute(`INSERT INTO law_staff_absences
+      (organization_id, unit_id, absence_id, subject_issuer, subject, starts_on, ends_on, kind, reason_sealed, note_sealed, created_by)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [session.tenant.organizationId, session.tenant.unitId, id, session.issuer, subject, absence.startsOn, absence.endsOn, absence.kind,
+      absence.reason === null ? null : this.protector.seal(absence.reason, scope),
+      absence.note === null ? null : this.protector.seal(absence.note, scope), session.subject]);
+    // A auditoria guarda quem se afasta e o período; o tipo, o motivo e a observação ficam só na agenda.
+    await this.audit(connection, session, 'agenda.absence.created', 'staff_absence', id, { subject, startsOn: absence.startsOn, endsOn: absence.endsOn });
+  }
+
+  /** Qualquer pessoa da unidade pede o próprio afastamento; nada entra na agenda até a chefia aprovar. */
+  async requestAbsence(session: LawSession, input: AbsenceRequestInput): Promise<AbsenceRequest> {
     const absence = validateAbsence(input);
+    const id = randomUUID();
+    await this.inTransaction(async (connection) => {
+      await this.requireMember(connection, session, session.subject);
+      const scope = this.requestScope(session, id);
+      await connection.execute(`INSERT INTO law_staff_absence_requests
+        (organization_id, unit_id, request_id, subject_issuer, subject, starts_on, ends_on, kind, reason_sealed, note_sealed)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [session.tenant.organizationId, session.tenant.unitId, id, session.issuer, session.subject, absence.startsOn, absence.endsOn, absence.kind,
+        absence.reason === null ? null : this.protector.seal(absence.reason, scope),
+        absence.note === null ? null : this.protector.seal(absence.note, scope)]);
+      await this.audit(connection, session, 'agenda.absence.requested', 'staff_absence', id,
+        { subject: session.subject, startsOn: absence.startsOn, endsOn: absence.endsOn });
+    });
+    return this.getRequest(session, id);
+  }
+
+  /** A chefia lê os pedidos em aberto; os demais só os próprios, de qualquer situação. */
+  async listAbsenceRequests(session: LawSession, asManager: boolean): Promise<AbsenceRequest[]> {
+    const [rows] = asManager
+      ? await this.pool.execute<RequestRow[]>(`${requestSelect} AND r.status = 'pending' ORDER BY r.starts_on, r.request_id`,
+        [session.tenant.organizationId, session.tenant.unitId])
+      : await this.pool.execute<RequestRow[]>(`${requestSelect} AND r.subject_issuer = ? AND r.subject = ? ORDER BY r.created_at DESC, r.request_id LIMIT 20`,
+        [session.tenant.organizationId, session.tenant.unitId, session.issuer, session.subject]);
+    return rows.map((row) => this.toRequest(session, row));
+  }
+
+  /** Aprovar cria o afastamento na agenda; recusar só encerra o pedido. A decisão e o pedido ficam na mesma transação. */
+  async decideAbsenceRequest(session: LawSession, id: string, decision: 'approve' | 'reject'): Promise<{ request: AbsenceRequest; absence: StaffAbsence | null }> {
+    let absenceId: string | null = null;
+    await this.inTransaction(async (connection) => {
+      const [rows] = await connection.execute<RequestRow[]>(`${requestSelect} AND r.request_id = ? FOR UPDATE`,
+        [session.tenant.organizationId, session.tenant.unitId, id]);
+      const current = rows[0];
+      if (!current) throw new AgendaNotFoundError();
+      if (current.status !== 'pending') throw new AgendaConflictError();
+      const request = this.toRequest(session, current);
+      if (decision === 'approve') {
+        await this.requireMember(connection, session, request.subject);
+        absenceId = randomUUID();
+        // O afastamento nasce em nome de quem pediu, com o mesmo tipo, período, motivo e observação.
+        await this.insertAbsence(connection, session, absenceId, request.subject,
+          { kind: request.kind, startsOn: request.startsOn, endsOn: request.endsOn, reason: request.reason, note: request.note });
+      }
+      await connection.execute(`UPDATE law_staff_absence_requests SET status = ?, absence_id = ?, decided_by = ?, decided_at = CURRENT_TIMESTAMP(3)
+        WHERE organization_id = ? AND unit_id = ? AND request_id = ?`,
+      [decision === 'approve' ? 'approved' : 'rejected', absenceId, session.subject, session.tenant.organizationId, session.tenant.unitId, id]);
+      await this.audit(connection, session, decision === 'approve' ? 'agenda.absence.request_approved' : 'agenda.absence.request_rejected',
+        'staff_absence', id, { subject: request.subject, startsOn: request.startsOn, endsOn: request.endsOn });
+    });
+    return { request: await this.getRequest(session, id), absence: absenceId ? await this.get(session, absenceId) : null };
+  }
+
+  /** Quem pediu pode desistir enquanto o pedido estiver em aberto. */
+  async cancelAbsenceRequest(session: LawSession, id: string): Promise<void> {
+    await this.inTransaction(async (connection) => {
+      const [rows] = await connection.execute<RequestRow[]>(`${requestSelect} AND r.request_id = ? AND r.subject_issuer = ? AND r.subject = ? FOR UPDATE`,
+        [session.tenant.organizationId, session.tenant.unitId, id, session.issuer, session.subject]);
+      const current = rows[0];
+      if (!current) throw new AgendaNotFoundError();
+      if (current.status !== 'pending') throw new AgendaConflictError();
+      await connection.execute(`UPDATE law_staff_absence_requests SET status = 'cancelled', decided_by = ?, decided_at = CURRENT_TIMESTAMP(3)
+        WHERE organization_id = ? AND unit_id = ? AND request_id = ?`, [session.subject, session.tenant.organizationId, session.tenant.unitId, id]);
+      await this.audit(connection, session, 'agenda.absence.request_cancelled', 'staff_absence', id,
+        { subject: current.subject, startsOn: current.startsOn, endsOn: current.endsOn });
+    });
+  }
+
+  async updateAbsence(session: LawSession, id: string, input: AbsenceInput): Promise<StaffAbsence> {
+    let absence!: AbsenceInput;
     await this.inTransaction(async (connection) => {
       const [current] = await connection.execute<RowDataPacket[]>(`SELECT subject, DATE_FORMAT(starts_on, '%Y-%m-%d') AS startsOn,
         DATE_FORMAT(ends_on, '%Y-%m-%d') AS endsOn FROM law_staff_absences WHERE organization_id = ? AND unit_id = ? AND absence_id = ? FOR UPDATE`,
       [session.tenant.organizationId, session.tenant.unitId, id]);
       if (!current[0]) throw new AgendaNotFoundError();
+      absence = validateAbsence(input, { previous: { startsOn: current[0].startsOn, endsOn: current[0].endsOn } });
       const scope = this.scope(session, id);
       await connection.execute(`UPDATE law_staff_absences SET starts_on = ?, ends_on = ?, kind = ?, reason_sealed = ?, note_sealed = ?
         WHERE organization_id = ? AND unit_id = ? AND absence_id = ?`,
@@ -365,6 +484,26 @@ export class AgendaService {
     };
   }
 
+  private async getRequest(session: LawSession, id: string): Promise<AbsenceRequest> {
+    const [rows] = await this.pool.execute<RequestRow[]>(`${requestSelect} AND r.request_id = ?`, [session.tenant.organizationId, session.tenant.unitId, id]);
+    if (!rows[0]) throw new AgendaNotFoundError();
+    return this.toRequest(session, rows[0]);
+  }
+
+  private requestScope(session: LawSession, requestId: string): string {
+    return `${session.tenant.organizationId}/${session.tenant.unitId}/request/${requestId}`;
+  }
+
+  private toRequest(session: LawSession, row: RequestRow): AbsenceRequest {
+    const scope = this.requestScope(session, row.id);
+    return {
+      id: row.id, subject: row.subject, displayName: row.displayName, startsOn: row.startsOn, endsOn: row.endsOn, kind: row.kind,
+      reason: row.reasonSealed ? this.protector.open(row.reasonSealed, scope) : null,
+      note: row.noteSealed ? this.protector.open(row.noteSealed, scope) : null,
+      status: row.status, absenceId: row.absenceId, createdAt: new Date(row.createdAt).toISOString(),
+    };
+  }
+
   private scope(session: LawSession, absenceId: string): string {
     return `${session.tenant.organizationId}/${session.tenant.unitId}/${absenceId}`;
   }
@@ -410,6 +549,17 @@ export class AgendaService {
   }
 }
 
+type RequestRow = RowDataPacket & {
+  id: string; subject: string; displayName: string | null; startsOn: string; endsOn: string; kind: AbsenceKind;
+  reasonSealed: Buffer | null; noteSealed: Buffer | null; status: AbsenceRequestStatus; absenceId: string | null; createdAt: Date | string;
+};
+const requestSelect = `SELECT r.request_id AS id, r.subject, n.display_name AS displayName, DATE_FORMAT(r.starts_on, '%Y-%m-%d') AS startsOn,
+    DATE_FORMAT(r.ends_on, '%Y-%m-%d') AS endsOn, r.kind, r.reason_sealed AS reasonSealed, r.note_sealed AS noteSealed, r.status,
+    r.absence_id AS absenceId, r.created_at AS createdAt
+  FROM law_staff_absence_requests AS r
+  LEFT JOIN law_user_unit_assignments AS n ON n.issuer = r.subject_issuer AND n.subject = r.subject
+    AND n.organization_id = r.organization_id AND n.unit_id = r.unit_id
+  WHERE r.organization_id = ? AND r.unit_id = ?`;
 const absenceSelect = `SELECT a.absence_id AS id, a.subject, n.display_name AS displayName, DATE_FORMAT(a.starts_on, '%Y-%m-%d') AS startsOn,
     DATE_FORMAT(a.ends_on, '%Y-%m-%d') AS endsOn, a.kind, a.reason_sealed AS reasonSealed, a.note_sealed AS noteSealed
   FROM law_staff_absences AS a
@@ -459,8 +609,9 @@ export function registerAgendaRoutes(app: FastifyInstance, pool: Pool, secret: s
     return permission === 'read' || hasLawPermission(authorization, permission);
   };
   const failure = (error: unknown, reply: { code(status: number): { send(body: unknown): unknown } }) => {
-    if (error instanceof AgendaInvalidError) return reply.code(422).send({ error: 'invalid_agenda' });
+    if (error instanceof AgendaInvalidError) return reply.code(422).send({ error: 'invalid_agenda', reason: error.message || undefined });
     if (error instanceof AgendaNotFoundError) return reply.code(404).send({ error: 'agenda_not_found' });
+    if (error instanceof AgendaConflictError) return reply.code(409).send({ error: 'agenda_conflict' });
     if (error instanceof AgendaPersonNotFoundError) return reply.code(422).send({ error: 'invalid_person' });
     throw error;
   };
@@ -470,10 +621,12 @@ export function registerAgendaRoutes(app: FastifyInstance, pool: Pool, secret: s
     if (!await authorize(request, 'read')) return reply.code(403).send({ error: 'permission_denied' });
     try { return await service.listEvents(session(request), request.query.from, request.query.to); } catch (error) { return failure(error, reply); }
   });
-  app.post<{ Body: CalendarEventInput }>('/agenda/events', { schema: { body: eventBody } }, async (request, reply) => {
+  app.post<{ Body: CalendarEventInput; Querystring: { holidayLoad?: boolean } }>('/agenda/events', {
+    schema: { body: eventBody, querystring: { type: 'object', additionalProperties: false, properties: { holidayLoad: { type: 'boolean' } } } },
+  }, async (request, reply) => {
     reply.header('Cache-Control', 'no-store');
     if (!await authorize(request, 'agenda.manage')) return reply.code(403).send({ error: 'permission_denied' });
-    try { return reply.code(201).send(await service.createEvent(session(request), request.body)); } catch (error) { return failure(error, reply); }
+    try { return reply.code(201).send(await service.createEvent(session(request), request.body, request.query.holidayLoad === true)); } catch (error) { return failure(error, reply); }
   });
   app.put<{ Params: { id: string }; Body: CalendarEventInput }>('/agenda/events/:id', { schema: { params: idParams, body: eventBody } }, async (request, reply) => {
     reply.header('Cache-Control', 'no-store');
@@ -514,6 +667,31 @@ export function registerAgendaRoutes(app: FastifyInstance, pool: Pool, secret: s
     reply.header('Cache-Control', 'no-store');
     if (!await authorize(request, 'absences.manage')) return reply.code(403).send({ error: 'permission_denied' });
     try { await service.deleteAbsence(session(request), request.params.id); return reply.code(204).send(); } catch (error) { return failure(error, reply); }
+  });
+
+  // Pedido do próprio afastamento: qualquer pessoa da unidade pede; só a chefia (absences.manage) decide.
+  app.post<{ Body: AbsenceInput }>('/agenda/absence-requests', { schema: { body: absenceUpdateBody } }, async (request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    if (!await authorize(request, 'read')) return reply.code(403).send({ error: 'permission_denied' });
+    try { return reply.code(201).send(await service.requestAbsence(session(request), request.body)); } catch (error) { return failure(error, reply); }
+  });
+  app.get('/agenda/absence-requests', async (request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    const authorization = await resolve(request);
+    if (!authorization?.moduleEnabled) return reply.code(403).send({ error: 'permission_denied' });
+    try { return await service.listAbsenceRequests(session(request), hasLawPermission(authorization, 'absences.manage')); } catch (error) { return failure(error, reply); }
+  });
+  for (const decision of ['approve', 'reject'] as const) {
+    app.post<{ Params: { id: string } }>(`/agenda/absence-requests/:id/${decision}`, { schema: { params: idParams } }, async (request, reply) => {
+      reply.header('Cache-Control', 'no-store');
+      if (!await authorize(request, 'absences.manage')) return reply.code(403).send({ error: 'permission_denied' });
+      try { return await service.decideAbsenceRequest(session(request), request.params.id, decision); } catch (error) { return failure(error, reply); }
+    });
+  }
+  app.delete<{ Params: { id: string } }>('/agenda/absence-requests/:id', { schema: { params: idParams } }, async (request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    if (!await authorize(request, 'read')) return reply.code(403).send({ error: 'permission_denied' });
+    try { await service.cancelAbsenceRequest(session(request), request.params.id); return reply.code(204).send(); } catch (error) { return failure(error, reply); }
   });
 
   // Consultas para prazos e distribuição: quantos dias úteis há entre duas datas, qual é o próximo dia útil e quem está afastado.

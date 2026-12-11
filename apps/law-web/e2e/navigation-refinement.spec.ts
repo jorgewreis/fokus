@@ -75,7 +75,7 @@ test('the module rail opens each module panel by keyboard and marks the current 
 
 test('old addresses move permanently to the module routes and keep the query', async ({ page }) => {
   await mockApi(page, dockReplies);
-  for (const [from, to] of [['/central', '/expedicoes'], ['/analytics', '/expedicoes/relatorios'], ['/processes?cnj=1', '/processos/lista?cnj=1'], ['/settings/permissions', '/sistema/usuarios'], ['/audit', '/sistema/auditoria']] as const) {
+  for (const [from, to] of [['/central', '/expedicoes'], ['/analytics', '/expedicoes/relatorios'], ['/processes?cnj=1', '/processos/acervo?cnj=1'], ['/processos/lista?cnj=1', '/processos/acervo?cnj=1'], ['/settings/permissions', '/sistema/usuarios'], ['/audit', '/sistema/auditoria']] as const) {
     const response = await page.request.get(from, { maxRedirects: 0 });
     expect(response.status()).toBe(308);
     expect(response.headers().location).toBe(to);
@@ -154,7 +154,7 @@ test('embedded mobile navigation remains vertical and clear of the host header',
   await page.setViewportSize({ width: 390, height: 844 });
   await mockApi(page, {
     ...signedIn,
-    'GET /auth/authorization': { status: 200, body: { ...authorization, permissions: [...authorization.permissions, 'work.catalog.manage', 'audit.read'] } },
+    'GET /auth/authorization': { status: 200, body: { ...authorization, permissions: [...authorization.permissions, 'work.catalog.manage', 'process.catalog.manage', 'audit.read'] } },
   });
   await page.route('http://127.0.0.1:3400/__host-fixture', (route) => route.fulfill({
     status: 200, contentType: 'text/html; charset=utf-8', body: `<!doctype html><html lang="pt-BR"><body style="margin:0">
@@ -180,7 +180,7 @@ test('embedded mobile navigation remains vertical and clear of the host header',
   expect(closeBox).not.toBeNull();
   expect(closeBox!.y).toBeGreaterThanOrEqual(barBox!.y + barBox!.height);
   // 36: sem profiles.read nem audit.read, Gestão do Sistema mostra só Agenda e Unidade (REI-716, REI-720).
-  await expect(dialog.locator('.module-panel__link')).toHaveCount(36);
+  await expect(dialog.locator('.module-panel__link')).toHaveCount(29);
   for (const list of await dialog.locator('.module-panel__list').all()) {
     await expect(list).toHaveCSS('display', 'grid');
     expect(await list.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);

@@ -42,6 +42,13 @@ export function describeAudit(action: string, resourceId: string, data: Record<s
   switch (action) {
     case 'authorization.unit.projected':
       return { topic: 'access', text: `${who} entrou na unidade com o perfil ${profileName(data.role)}, pelo aceite do convite no portal.`, changes: [] };
+    case 'authorization.member.invited':
+      return { topic: 'access', text: `${who} convidou ${data.emailMasked ?? 'uma pessoa'} para a unidade com o perfil ${profileName(data.role)}.`, changes: [] };
+    case 'authorization.member.registered':
+      return { topic: 'access', text: `${who} cadastrou ${data.emailMasked ?? 'uma pessoa'} na unidade com o perfil ${profileName(data.role)}.`, changes: [] };
+    case 'authorization.member.invite.failed':
+    case 'authorization.member.register.failed':
+      return { topic: 'access', text: `${who} tentou ${action.endsWith('invite.failed') ? 'convidar' : 'cadastrar'} ${data.emailMasked ?? 'uma pessoa'}, mas o pedido não foi concluído.`, changes: [] };
     case 'authorization.member.identity.linked':
       return { topic: 'access', text: `${who} vinculou o CPF de ${target}.`, changes: [] };
     case 'authorization.member.profile.changed': {
@@ -78,6 +85,14 @@ export function describeAudit(action: string, resourceId: string, data: Record<s
     }
     case 'agenda.absence.created':
       return { topic: 'absences', text: `${who} registrou o afastamento de ${target} em ${period(data.startsOn, data.endsOn)}.`, changes: [] };
+    case 'agenda.absence.requested':
+      return { topic: 'absences', text: `${who} pediu afastamento em ${period(data.startsOn, data.endsOn)}.`, changes: [] };
+    case 'agenda.absence.request_approved':
+      return { topic: 'absences', text: `${who} aprovou o pedido de afastamento de ${target} em ${period(data.startsOn, data.endsOn)}.`, changes: [] };
+    case 'agenda.absence.request_rejected':
+      return { topic: 'absences', text: `${who} recusou o pedido de afastamento de ${target} em ${period(data.startsOn, data.endsOn)}.`, changes: [] };
+    case 'agenda.absence.request_cancelled':
+      return { topic: 'absences', text: `${who} desistiu do pedido de afastamento em ${period(data.startsOn, data.endsOn)}.`, changes: [] };
     case 'agenda.absence.deleted':
       return { topic: 'absences', text: `${who} excluiu o afastamento de ${target} em ${period(data.startsOn, data.endsOn)}.`, changes: [] };
     case 'agenda.absence.updated': {

@@ -1,0 +1,35 @@
+// Validação do formulário /entrar no navegador: CPF com dígitos verificadores e senha com 7 caracteres ou mais.
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const assert = require('node:assert/strict');
+
+const load = (file, context) => vm.runInContext(fs.readFileSync(path.join(__dirname, '../../public', file), 'utf8'), context);
+const window = {};
+const context = vm.createContext({ window, globalThis: window, console });
+load('assets/js/brazilian-documents.js', context);
+load('auth/login-validation.js', context);
+const { FokusDocuments: documents, FokusLoginValidation: validation } = window;
+
+assert.equal(validation.cpfMessage(documents, '529.982.247-25'), '');
+assert.equal(validation.cpfMessage(documents, '52998224725'), '');
+for (const bad of ['', '529.982.247-26', '111.111.111-11', '529.982.247-2', '000.000.000-00', 'abc']) {
+  assert.equal(validation.cpfMessage(documents, bad), validation.CPF_MESSAGE, `CPF recusado: "${bad}"`);
+}
+assert.equal(validation.passwordMessage('1234567'), '');
+assert.equal(validation.passwordMessage('a'.repeat(40)), '');
+for (const bad of ['', '123456', '      ', null, undefined]) {
+  assert.equal(validation.passwordMessage(bad), validation.PASSWORD_MESSAGE, `senha recusada: ${JSON.stringify(bad)}`);
+}
+// As mensagens falam só do formato digitado: nada sobre a conta existir.
+assert.doesNotMatch(`${validation.CPF_MESSAGE} ${validation.PASSWORD_MESSAGE}`, /cadastrad|existe|encontrad|conta/i);
+
+// A página liga os dois campos às mensagens e o script só deixa o envio seguir com os dois válidos.
+const html = fs.readFileSync(path.join(__dirname, '../../public/auth/entrar.html'), 'utf8');
+assert.match(html, /id="login-cpf-error"/);
+assert.match(html, /id="login-password-error"/);
+assert.match(html, /minlength="7"/);
+assert.ok(html.indexOf('login-validation.js') < html.indexOf('entrar.js'), 'a validação carrega antes do entrar.js');
+const entrar = fs.readFileSync(path.join(__dirname, '../../public/auth/entrar.js'), 'utf8');
+assert.match(entrar, /if \(!cpfOk \|\| !passwordOk\) \{[\s\S]*?return;/);
+console.log('login-validation: ok');
