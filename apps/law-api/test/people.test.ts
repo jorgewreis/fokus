@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { LawSession } from '@fokus/auth';
 import { isLawBirthDate, isLawPerson, isLawPersonRegistration, isLawPersonUpdate } from '@fokus/contracts';
 import {
-  isValidCnpj, likeContains, PeopleService, PersonCompanyInvalidError, PersonDocumentProtector, PersonNotFoundError,
-  PersonTaxIdTakenError, summarizePeople,
+  isValidCnpj, likeContains, PeopleService, PersonCompanyInvalidError, PersonDocumentProtector, PersonHasLinksError,
+  PersonNameDuplicateError, PersonNotFoundError, PersonTaxIdTakenError, summarizePeople,
 } from '../src/people.js';
 import { hasLawPermission, resolveLawAuthorization } from '../src/authorization.js';
 
@@ -106,6 +106,12 @@ function createFakePool() {
       const [organizationId, unitId, ...ids] = values as string[];
       return [rowsOf('law_people').filter((row) => samePerson(row, [organizationId, unitId]) && ids.includes(row.person_id as string))
         .map((row) => ({ personId: row.person_id, nature: row.person_nature })), []];
+    }
+    if (/full_name = \? AND person_id <> \?/.test(statement)) {
+      const [organizationId, unitId, nature, name, except] = values as string[];
+      return [rowsOf('law_people').filter((row) => samePerson(row, [organizationId, unitId]) && row.person_nature === nature
+        && String(row.full_name).toLowerCase() === String(name).toLowerCase() && row.person_id !== except)
+        .map((row) => ({ personId: row.person_id, fullName: row.full_name })), []];
     }
     const select = /FROM (\w+)/.exec(statement);
     if (select) {
@@ -429,7 +435,7 @@ describe('pessoas jurídicas e vínculos', () => {
     const natural = await service.create(session, { fullName: 'Bia Sintética' });
     const elsewhere = await service.create(sessionFor('unit-b'), { nature: 'legal', fullName: 'Empresa de outra unidade' });
     for (const companyId of [natural.id, 'inexistente', elsewhere.id]) {
-      await expect(service.create(session, { fullName: 'Ana', companies: [{ companyId }] })).rejects.toBeInstanceOf(PersonCompanyInvalidError);
+      await expect(service.create(session, { fullName: 'Ana', confirmDuplicateName: true, companies: [{ companyId }] })).rejects.toBeInstanceOf(PersonCompanyInvalidError);
     }
     await expect(service.update(session, natural.id, { companies: [{ companyId: natural.id }] })).rejects.toBeInstanceOf(PersonCompanyInvalidError);
     await expect(service.create(session, { fullName: 'Ana', companies: [{ companyId: company.id }, { companyId: company.id }] }))
@@ -459,5 +465,88 @@ describe('permissões do cadastro de pessoas', () => {
     expect(resolve(null)).toBeNull();
     const disabled = resolve('judge', false);
     expect(disabled && hasLawPermission(disabled, 'person.read')).toBe(false);
+  });
+});
+
+describe('regras do cadastro (REI-705)', () => {
+  it('recusa nome repetido sem confirmação e registra a confirmação na auditoria', async () => {
+    const { pool, audit } = createFakePool();
+    const service = new PeopleService(pool, SECRET);
+    const session = sessionFor('unit-a');
+    const first = await service.create(session, { fullName: 'Maria da Silva' });
+    await expect(service.create(session, { fullName: 'maria da silva' })).rejects.toBeInstanceOf(PersonNameDuplicateError);
+    const error = await service.create(session, { fullName: 'Maria da Silva' }).catch((reason: unknown) => reason);
+    expect((error as PersonNameDuplicateError).matches).toEqual([{ id: first.id, fullName: 'Maria da Silva' }]);
+    // Outra unidade e outra natureza não contam como repetição.
+    await expect(service.create(sessionFor('unit-b'), { fullName: 'Maria da Silva' })).resolves.toBeDefined();
+    await expect(service.create(session, { nature: 'legal', fullName: 'Maria da Silva' })).resolves.toBeDefined();
+    const confirmed = await service.create(session, { fullName: 'Maria da Silva', confirmDuplicateName: true });
+    expect(confirmed.id).not.toBe(first.id);
+    const last = audit.at(-1)!;
+    expect(JSON.parse(last.data)).toEqual({ fields: ['fullName'], duplicateNameConfirmed: true });
+  });
+
+  it('confere o nome repetido também ao trocar o nome, sem se comparar consigo mesma', async () => {
+    const { pool } = createFakePool();
+    const service = new PeopleService(pool, SECRET);
+    const session = sessionFor('unit-a');
+    const ana = await service.create(session, { fullName: 'Ana Souza' });
+    const bia = await service.create(session, { fullName: 'Bia Souza' });
+    await expect(service.update(session, bia.id, { fullName: 'Ana Souza' })).rejects.toBeInstanceOf(PersonNameDuplicateError);
+    await expect(service.update(session, bia.id, { fullName: 'Ana Souza', confirmDuplicateName: true })).resolves.toMatchObject({ fullName: 'Ana Souza' });
+    await expect(service.update(session, ana.id, { birthplace: 'Ilhéus/BA' })).resolves.toMatchObject({ birthplace: 'Ilhéus/BA' });
+  });
+
+  it('valida DDD, categoria, telefone principal e canais WhatsApp no contrato', () => {
+    const base = { fullName: 'Pessoa' };
+    expect(isLawPersonRegistration({ ...base, phones: [{ number: '73999990000', category: 'mobile', primary: true }] })).toBe(true);
+    expect(isLawPersonRegistration({ ...base, phones: [{ number: '7333330000', category: 'landline' }] })).toBe(true);
+    expect(isLawPersonRegistration({ ...base, phones: [{ number: '+351912345678' }] })).toBe(true);
+    // DDD inexistente, categoria que não combina com o número e dois principais.
+    expect(isLawPersonRegistration({ ...base, phones: [{ number: '10999990000' }] })).toBe(false);
+    expect(isLawPersonRegistration({ ...base, phones: [{ number: '73999990000', category: 'landline' }] })).toBe(false);
+    expect(isLawPersonRegistration({ ...base, phones: [{ number: '73999990000', primary: true }, { number: '7333330000', primary: true }] })).toBe(false);
+    // WhatsApp só em celular (ou estrangeiro), com no máximo um principal.
+    expect(isLawPersonRegistration({ ...base, whatsapps: [{ number: '73999990000', primary: true }] })).toBe(true);
+    expect(isLawPersonRegistration({ ...base, whatsapps: [{ number: '7333330000' }] })).toBe(false);
+    expect(isLawPersonRegistration({ ...base, whatsapps: [{ number: '73999990000', primary: true }, { number: '73988880000', primary: true }] })).toBe(false);
+  });
+
+  it('grava categoria e principal dos telefones e os canais WhatsApp', async () => {
+    const { pool } = createFakePool();
+    const service = new PeopleService(pool, SECRET);
+    const session = sessionFor('unit-a');
+    const person = await service.create(session, { fullName: 'Pessoa com contatos',
+      phones: [{ number: '7333330000' }, { number: '73999990000' }], whatsapps: [{ number: '73999990000' }] });
+    expect(person.phones).toMatchObject([{ number: '7333330000', category: 'landline', primary: true },
+      { number: '73999990000', category: 'mobile', primary: false }]);
+    expect(person.whatsapps).toMatchObject([{ number: '73999990000', primary: true }]);
+  });
+});
+
+describe('exclusão de pessoa (REI-746)', () => {
+  it('exclui a pessoa sem vínculo, audita só o id e some da lista', async () => {
+    const { pool, audit, tables } = createFakePool();
+    const service = new PeopleService(pool, SECRET);
+    const session = sessionFor('unit-a');
+    const person = await service.create(session, { fullName: 'Quem será excluída', phones: [{ number: '73999990000' }] });
+    const before = audit.length;
+    await service.remove(session, person.id);
+    await expect(service.detail(session, person.id)).rejects.toBeInstanceOf(PersonNotFoundError);
+    expect(audit.length).toBe(before + 1);
+    expect(audit.at(-1)!.resourceId).toBe(person.id);
+    expect(audit.at(-1)!.data).not.toContain('Quem será');
+    expect(tables.get('law_people')).toHaveLength(0);
+  });
+
+  it('recusa a pessoa com vínculo em processo e a de outra unidade', async () => {
+    const { pool, tables } = createFakePool();
+    const service = new PeopleService(pool, SECRET);
+    const session = sessionFor('unit-a');
+    const person = await service.create(session, { fullName: 'Réu vinculado' });
+    tables.set('law_process_people', [{ organization_id: 'synthetic-org', unit_id: 'unit-a', person_id: person.id }]);
+    await expect(service.remove(session, person.id)).rejects.toBeInstanceOf(PersonHasLinksError);
+    await expect(service.remove(sessionFor('unit-b'), person.id)).rejects.toBeInstanceOf(PersonNotFoundError);
+    await expect(service.detail(session, person.id)).resolves.toMatchObject({ fullName: 'Réu vinculado' });
   });
 });

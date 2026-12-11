@@ -22,11 +22,11 @@ test('fades the module that is outside the plan, explains it on hover and on foc
   await mockApi(page, replies(availability));
   await page.goto('/expedicoes');
 
-  const locked = page.getByRole('button', { name: 'Gestão de Pessoas, indisponível no plano da unidade' });
+  const locked = page.getByRole('button', { name: 'Gestão de Contatos, indisponível no plano da unidade' });
   await expect(locked).toHaveAttribute('aria-disabled', 'true');
   await expect(locked).toHaveAttribute('aria-description', /Está disponível no plano Cartório Criminal ou Cartório Cível ou por contratação pelo painel administrativo\./);
   await expect(page.getByRole('link', { name: 'Gestão de Processos' })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Gestão de Pessoas' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Gestão de Contatos' })).toHaveCount(0);
 
   await locked.hover();
   await expect(page.getByRole('tooltip')).toContainText('não faz parte do plano Gestão de Expedientes');
@@ -42,6 +42,6 @@ test('keeps every module open without data from the Cloud', async ({ page }) => 
   await mockApi(page, replies(null));
   await page.goto('/expedicoes');
 
-  await expect(page.getByRole('link', { name: 'Gestão de Pessoas' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Gestão de Contatos' })).toBeVisible();
   await expect(page.getByRole('button', { name: /indisponível no plano/ })).toHaveCount(0);
 });

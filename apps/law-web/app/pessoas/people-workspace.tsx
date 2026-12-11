@@ -17,18 +17,20 @@ const LIST_LIMIT = 200;
 
 type View = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; people: LawPerson[] };
 
-/** Contatos e partes (REI-701): pessoas físicas e jurídicas da unidade, com busca, filtro por natureza, ficha e cadastro. */
+/** Contatos (REI-701): pessoas físicas e jurídicas da unidade, com busca, filtro por natureza, ficha e cadastro. */
 export function PeopleWorkspace() {
   const { authorization } = useLawSession();
   const allowed = Boolean(authorization?.moduleEnabled && authorization.permissions.includes('person.read'));
   const canManage = Boolean(allowed && authorization?.permissions.includes('person.manage'));
+  // Exclusão: chefia e magistrada (REI-746); a API confere o papel de novo.
+  const canDelete = Boolean(canManage && (authorization?.role === 'judge' || authorization?.role === 'lead'));
   return (
     <PageShell className="tasks processes people">
       <header className="tasks-heading">
-        <h1>Contatos e partes</h1>
+        <h1>Contatos</h1>
         <p>Pessoas físicas e jurídicas cadastradas na unidade. O papel de cada uma (réu, vítima, testemunha…) é definido no vínculo com o processo.</p>
       </header>
-      {allowed ? <People canManage={canManage} /> : (
+      {allowed ? <People canManage={canManage} canDelete={canDelete} /> : (
         <section className="route-state fs-card" role="status">
           <h2>Sem permissão para ver as pessoas</h2>
           <p>Seu perfil não permite consultar o cadastro de pessoas. Fale com a chefia.</p>
@@ -38,7 +40,7 @@ export function PeopleWorkspace() {
   );
 }
 
-function People({ canManage }: { canManage: boolean }) {
+function People({ canManage, canDelete }: { canManage: boolean; canDelete: boolean }) {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -84,6 +86,12 @@ function People({ canManage }: { canManage: boolean }) {
 
   function done(person: LawPersonDetail, created: boolean) {
     setSaved(`${person.fullName}: ${created ? 'cadastro feito' : 'cadastro atualizado'}.`);
+    close();
+    setReloads((current) => current + 1);
+  }
+
+  function deleted(person: LawPersonDetail) {
+    setSaved(`${person.fullName}: pessoa excluída.`);
     close();
     setReloads((current) => current + 1);
   }
@@ -163,7 +171,7 @@ function People({ canManage }: { canManage: boolean }) {
         )}
       </section>
       {shown && (
-        <PersonDialog key={shown.mode === 'open' ? shown.personId : 'new'} target={shown} canManage={canManage} onCancel={close} onSaved={done} />
+        <PersonDialog key={shown.mode === 'open' ? shown.personId : 'new'} target={shown} canManage={canManage} canDelete={canDelete} onCancel={close} onSaved={done} onDeleted={deleted} />
       )}
     </>
   );

@@ -7,6 +7,8 @@ import {
   isLawPersonDataOfNature,
   isLawPersonRegistration,
   isLawPersonUpdate,
+  lawPhoneCategoryOf,
+  lawPersonProcessesSchema,
   lawPeopleSummarySchema,
   lawPersonDetailSchema,
   lawPersonRegistrationSchema,
@@ -22,12 +24,17 @@ import {
   type LawPersonEmail,
   type LawPersonNature,
   type LawPersonPhone,
+  type LawPersonProcesses,
+  type LawPersonWhatsapp,
+  type LawPhoneCategory,
   type LawPersonRegistration,
   type LawPersonUpdate,
+  type LawProcessPersonRole,
 } from '@fokus/contracts';
 import { isValidCpf, type LawSession } from '@fokus/auth';
-import { hasLawPermission, type LawRole } from './authorization.js';
+import { hasLawPermission, processVisibilitySql, type LawRole } from './authorization.js';
 import { ProcessPeopleService } from './process-people.js';
+import { formatCnjNumber } from './processes.js';
 
 type PersonRow = RowDataPacket & {
   personId: string;
@@ -44,7 +51,12 @@ type AddressRow = RowDataPacket & {
   street: string; streetNumber: string | null; complement: string | null; district: string | null;
   city: string; state: string; postalCode: string | null;
 };
-type PhoneRow = RowDataPacket & { phoneNumber: string; label: string | null };
+type PhoneRow = RowDataPacket & { phoneNumber: string; label: string | null; category: LawPhoneCategory | null; isPrimary: number | boolean };
+type WhatsappRow = RowDataPacket & { phoneNumber: string; label: string | null; isPrimary: number | boolean };
+type LinkedProcessRow = RowDataPacket & {
+  cnjDigits: string; role: LawProcessPersonRole; className: string | null; confidentialityLevel: number; linkedAt: Date | string; readable: number | boolean;
+};
+type DuplicateRow = RowDataPacket & { personId: string; fullName: string };
 type EmailRow = RowDataPacket & { email: string };
 type CompanyRow = RowDataPacket & { companyId: string; companyName: string; role: string | null };
 type MemberRow = RowDataPacket & { personId: string; fullName: string; role: string | null };
@@ -63,6 +75,12 @@ export class PersonNotFoundError extends Error {}
 export class PersonTaxIdTakenError extends Error {}
 /** Um vínculo aponta para quem não é pessoa jurídica da unidade. */
 export class PersonCompanyInvalidError extends Error {}
+/** Já existe pessoa de mesmo nome na unidade e o cadastro não foi confirmado (REI-705, regra 5.1 do PRD). */
+export class PersonNameDuplicateError extends Error {
+  constructor(readonly matches: ReadonlyArray<{ id: string; fullName: string }>) { super('A person with the same name exists.'); }
+}
+/** A pessoa tem vínculo com processo e não pode ser excluída (REI-746). */
+export class PersonHasLinksError extends Error {}
 
 /** Filtro da lista (REI-701): busca por parte do nome (ou do nome fantasia) e, se pedido, pela natureza. */
 export type PeopleListFilter = { query?: string; nature?: LawPersonNature };
@@ -222,7 +240,9 @@ export class PeopleService {
     if (!isLawPersonRegistration(input) || !documentsValid(input.documents) || !companiesUnique(input.companies)) {
       throw new TypeError('Person registration is invalid.');
     }
+    let duplicateConfirmed = false;
     return this.withAudit(session, 'person.created', async (connection, personId) => {
+      duplicateConfirmed = await this.checkDuplicateName(connection, session, input.fullName, input.nature ?? 'natural', undefined, input.confirmDuplicateName);
       await connection.execute(`
         INSERT INTO law_people
           (organization_id, unit_id, person_id, person_nature, full_name, trade_name, birth_date, birthplace,
@@ -232,7 +252,7 @@ export class PeopleService {
         input.tradeName ?? null, input.birthDate ?? null, input.birthplace ?? null, session.issuer, session.subject]);
       await this.writeLists(connection, session, personId, input);
       return this.readDetail(connection, session, personId);
-    }, () => ({ fields: Object.keys(input).sort() }));
+    }, () => ({ fields: Object.keys(input).filter((key) => key !== 'confirmDuplicateName').sort(), ...(duplicateConfirmed ? { duplicateNameConfirmed: true } : {}) }));
   }
 
   /**
@@ -243,12 +263,16 @@ export class PeopleService {
     if (!isLawPersonUpdate(input) || !documentsValid(input.documents) || !companiesUnique(input.companies)) {
       throw new TypeError('Person update is invalid.');
     }
+    let duplicateConfirmed = false;
     return this.withAudit(session, 'person.updated', async (connection) => {
       const [existing] = await connection.execute<PersonRow[]>(`${selectPerson} ${byPerson} FOR UPDATE`,
         [session.tenant.organizationId, session.tenant.unitId, personId]);
       const current = existing[0];
       if (!current) throw new PersonNotFoundError();
       if (!isLawPersonDataOfNature(input, current.nature)) throw new TypeError('Person update does not fit its nature.');
+      if (input.fullName !== undefined && input.fullName !== current.fullName) {
+        duplicateConfirmed = await this.checkDuplicateName(connection, session, input.fullName, current.nature, personId, input.confirmDuplicateName);
+      }
       await connection.execute(`UPDATE law_people
         SET full_name = ?, trade_name = ?, birth_date = ?, birthplace = ?, updated_at = CURRENT_TIMESTAMP(3) ${byPerson}`, [
         input.fullName ?? current.fullName,
@@ -259,7 +283,85 @@ export class PeopleService {
       ]);
       await this.writeLists(connection, session, personId, input);
       return this.readDetail(connection, session, personId);
-    }, () => ({ changed: Object.keys(input).sort() }), personId);
+    }, () => ({ changed: Object.keys(input).filter((key) => key !== 'confirmDuplicateName').sort(), ...(duplicateConfirmed ? { duplicateNameConfirmed: true } : {}) }), personId);
+  }
+
+  /**
+   * Aviso de nome repetido (REI-705): outra pessoa da mesma natureza com o mesmo nome (a collation do banco ignora acento e
+   * caixa). Sem confirmação, o cadastro é recusado com as homônimas; com confirmação, segue e a auditoria registra. Não há
+   * unificação automática (decisão de 07/12). Devolve se a confirmação foi usada.
+   */
+  private async checkDuplicateName(connection: PoolConnection, session: LawSession, fullName: string, nature: LawPersonNature,
+    exceptPersonId: string | undefined, confirmed: boolean | undefined): Promise<boolean> {
+    const [rows] = await connection.execute<DuplicateRow[]>(`
+      SELECT person_id AS personId, full_name AS fullName FROM law_people
+      WHERE organization_id = ? AND unit_id = ? AND person_nature = ? AND full_name = ? AND person_id <> ?
+      ORDER BY person_id LIMIT 5`,
+    [session.tenant.organizationId, session.tenant.unitId, nature, fullName.trim(), exceptPersonId ?? '']);
+    if (rows.length === 0) return false;
+    if (!confirmed) throw new PersonNameDuplicateError(rows.map((row) => ({ id: row.personId, fullName: row.fullName })));
+    return true;
+  }
+
+  /**
+   * Exclusão (REI-746, decisão de 11/12): só de pessoa sem vínculo com processo, por chefia e magistrada (a rota confere o
+   * papel). A chave RESTRICT do banco é a última barreira. Os dados da lista saem em cascata; a auditoria guarda só o id.
+   */
+  async remove(session: LawSession, personId: string): Promise<void> {
+    const connection = await this.pool.getConnection();
+    try {
+      await connection.beginTransaction();
+      const key = [session.tenant.organizationId, session.tenant.unitId, personId];
+      const [existing] = await connection.execute<PersonRow[]>(`${selectPerson} ${byPerson} FOR UPDATE`, key);
+      if (!existing[0]) throw new PersonNotFoundError();
+      const [links] = await connection.execute<RowDataPacket[]>(
+        'SELECT 1 FROM law_process_people WHERE organization_id = ? AND unit_id = ? AND person_id = ? LIMIT 1', key);
+      if (links.length > 0) throw new PersonHasLinksError();
+      try {
+        await connection.execute(`DELETE FROM law_people ${byPerson}`, key);
+      } catch (error) {
+        if ((error as { code?: string }).code === 'ER_ROW_IS_REFERENCED_2') throw new PersonHasLinksError();
+        throw error;
+      }
+      await connection.execute(`
+        INSERT INTO law_audit_events
+          (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
+        VALUES (?, ?, ?, ?, ?, ?, 'person', ?, ?)
+      `, [randomUUID(), session.tenant.organizationId, session.tenant.unitId, session.issuer, session.subject, 'person.deleted', personId,
+        JSON.stringify({ nature: existing[0].nature })]);
+      await connection.commit();
+    } catch (error) {
+      await connection.rollback();
+      throw error;
+    } finally {
+      connection.release();
+    }
+  }
+
+  /**
+   * Processos em que a pessoa atua, com o papel em cada um (REI-742). O sigilo é aplicado no banco com a mesma regra da
+   * lista de processos; os que o perfil não lê entram só na contagem, sem número nem classe.
+   */
+  async processesOf(session: LawSession, role: LawRole, personId: string): Promise<LawPersonProcesses> {
+    const key = [session.tenant.organizationId, session.tenant.unitId, personId];
+    const [people] = await this.pool.execute<PersonRow[]>(`${selectPerson} ${byPerson}`, key);
+    if (!people[0]) throw new PersonNotFoundError();
+    const visibility = processVisibilitySql('p', session, role);
+    const [rows] = await this.pool.execute<LinkedProcessRow[]>(`
+      SELECT p.cnj_digits AS cnjDigits, l.role_code AS role, p.class_name AS className,
+        p.confidentiality_level AS confidentialityLevel, l.created_at AS linkedAt, ${visibility.sql} AS readable
+      FROM law_process_people l
+      JOIN law_processes p ON p.organization_id = l.organization_id AND p.unit_id = l.unit_id AND p.process_id = l.process_id
+      WHERE l.organization_id = ? AND l.unit_id = ? AND l.person_id = ?
+      ORDER BY l.created_at DESC, p.cnj_digits`, [...visibility.values, ...key]);
+    const readable = rows.filter((row) => Boolean(row.readable));
+    return {
+      processes: readable.map((row) => ({
+        cnj: formatCnjNumber(row.cnjDigits), role: row.role, className: row.className,
+        confidentialityLevel: Number(row.confidentialityLevel), linkedAt: toIso(row.linkedAt),
+      })),
+      hiddenCount: rows.length - readable.length,
+    };
   }
 
   private async writeLists(connection: PoolConnection, session: LawSession, personId: string, input: LawPersonUpdate): Promise<void> {
@@ -290,7 +392,15 @@ export class PeopleService {
           address.district ?? null, address.city, address.state, address.postalCode ?? null]));
     }
     if (input.phones) {
-      await replace('law_person_phones', ['phone_number', 'label'], input.phones.map((phone) => [phone.number, phone.label ?? null]));
+      // Sem principal marcado, o primeiro telefone é o principal; a categoria, se omitida, sai do número brasileiro.
+      const primary = input.phones.some((phone) => phone.primary) ? input.phones.findIndex((phone) => phone.primary) : 0;
+      await replace('law_person_phones', ['phone_number', 'label', 'category', 'is_primary'], input.phones.map((phone, index) =>
+        [phone.number, phone.label ?? null, phone.category ?? lawPhoneCategoryOf(phone.number), index === primary ? 1 : 0]));
+    }
+    if (input.whatsapps) {
+      const primary = input.whatsapps.some((channel) => channel.primary) ? input.whatsapps.findIndex((channel) => channel.primary) : 0;
+      await replace('law_person_whatsapps', ['phone_number', 'label', 'is_primary'], input.whatsapps.map((channel, index) =>
+        [channel.number, channel.label ?? null, index === primary ? 1 : 0]));
     }
     if (input.emails) {
       await replace('law_person_emails', ['email'], input.emails.map((email) => [email.address]));
@@ -328,7 +438,9 @@ export class PeopleService {
       SELECT street, street_number AS streetNumber, complement, district, city, state, postal_code AS postalCode
       FROM law_person_addresses ${byPerson} ORDER BY position`, key);
     const [phones] = await connection.execute<PhoneRow[]>(`
-      SELECT phone_number AS phoneNumber, label FROM law_person_phones ${byPerson} ORDER BY position`, key);
+      SELECT phone_number AS phoneNumber, label, category, is_primary AS isPrimary FROM law_person_phones ${byPerson} ORDER BY position`, key);
+    const [whatsapps] = await connection.execute<WhatsappRow[]>(`
+      SELECT phone_number AS phoneNumber, label, is_primary AS isPrimary FROM law_person_whatsapps ${byPerson} ORDER BY position`, key);
     const [emails] = await connection.execute<EmailRow[]>(`
       SELECT email FROM law_person_emails ${byPerson} ORDER BY position`, key);
     const [companies] = await connection.execute<CompanyRow[]>(`
@@ -350,7 +462,10 @@ export class PeopleService {
         street: row.street, number: row.streetNumber, complement: row.complement, district: row.district,
         city: row.city, state: row.state, postalCode: row.postalCode,
       })),
-      phones: phones.map((row): LawPersonPhone => ({ number: row.phoneNumber, label: row.label })),
+      phones: phones.map((row): LawPersonPhone => ({
+        number: row.phoneNumber, label: row.label, category: row.category, primary: Boolean(row.isPrimary),
+      })),
+      whatsapps: whatsapps.map((row): LawPersonWhatsapp => ({ number: row.phoneNumber, label: row.label, primary: Boolean(row.isPrimary) })),
       emails: emails.map((row): LawPersonEmail => ({ address: row.email })),
       companies: companies.map((row) => ({ companyId: row.companyId, companyName: row.companyName, role: row.role })),
       members: members.map((row) => ({ personId: row.personId, fullName: row.fullName, role: row.role })),
@@ -408,6 +523,14 @@ const personIdParams = {
   properties: { id: { type: 'string', minLength: 1, maxLength: 36 } },
 } as const;
 
+const duplicateNameResponse = {
+  type: 'object', additionalProperties: false, required: ['error'], properties: {
+    error: { type: 'string' },
+    matches: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['id', 'fullName'],
+      properties: { id: { type: 'string' }, fullName: { type: 'string' } } } },
+  },
+} as const;
+
 const personResponse = { type: 'object', additionalProperties: false, required: ['person'], properties: { person: lawPersonDetailSchema } } as const;
 
 export function registerPeopleRoutes(app: FastifyInstance, pool: Pool, secret: string): void {
@@ -421,9 +544,11 @@ export function registerPeopleRoutes(app: FastifyInstance, pool: Pool, secret: s
     return { session, allowed, role };
   };
 
-  const fail = (error: unknown) => {
+  const fail = (error: unknown): { status: number; error: string; matches?: ReadonlyArray<{ id: string; fullName: string }> } | null => {
     if (error instanceof PersonNotFoundError) return { status: 404, error: 'person_not_found' };
     if (error instanceof PersonTaxIdTakenError) return { status: 409, error: 'person_tax_id_taken' };
+    if (error instanceof PersonHasLinksError) return { status: 409, error: 'person_has_links' };
+    if (error instanceof PersonNameDuplicateError) return { status: 409, error: 'person_name_duplicate', matches: error.matches };
     if (error instanceof PersonCompanyInvalidError) return { status: 422, error: 'invalid_company' };
     if (error instanceof TypeError) return { status: 422, error: 'invalid_person' };
     return null;
@@ -470,7 +595,7 @@ export function registerPeopleRoutes(app: FastifyInstance, pool: Pool, secret: s
       return reply.header('Cache-Control', 'no-store').code(200).send({ person: await people.detail(session, request.params.id) });
     } catch (error) {
       const failure = fail(error);
-      if (failure) return reply.header('Cache-Control', 'no-store').code(failure.status).send({ error: failure.error });
+      if (failure) return reply.header('Cache-Control', 'no-store').code(failure.status).send(failure.matches ? { error: failure.error, matches: failure.matches } : { error: failure.error });
       throw error;
     }
   });
@@ -478,7 +603,7 @@ export function registerPeopleRoutes(app: FastifyInstance, pool: Pool, secret: s
   app.post<{ Body: LawPersonRegistration }>('/people', {
     schema: {
       body: lawPersonRegistrationSchema,
-      response: { 201: personResponse, 403: errorResponse, 409: errorResponse, 422: errorResponse },
+      response: { 201: personResponse, 403: errorResponse, 409: duplicateNameResponse, 422: errorResponse },
     },
   }, async (request, reply) => {
     const { session, allowed } = await authorize(request, 'person.manage');
@@ -487,7 +612,7 @@ export function registerPeopleRoutes(app: FastifyInstance, pool: Pool, secret: s
       return reply.header('Cache-Control', 'no-store').code(201).send({ person: await people.create(session, request.body) });
     } catch (error) {
       const failure = fail(error);
-      if (failure) return reply.header('Cache-Control', 'no-store').code(failure.status).send({ error: failure.error });
+      if (failure) return reply.header('Cache-Control', 'no-store').code(failure.status).send(failure.matches ? { error: failure.error, matches: failure.matches } : { error: failure.error });
       throw error;
     }
   });
@@ -496,13 +621,42 @@ export function registerPeopleRoutes(app: FastifyInstance, pool: Pool, secret: s
     schema: {
       params: personIdParams,
       body: lawPersonUpdateSchema,
-      response: { 200: personResponse, 403: errorResponse, 404: errorResponse, 409: errorResponse, 422: errorResponse },
+      response: { 200: personResponse, 403: errorResponse, 404: errorResponse, 409: duplicateNameResponse, 422: errorResponse },
     },
   }, async (request, reply) => {
     const { session, allowed } = await authorize(request, 'person.manage');
     if (!allowed) return reply.header('Cache-Control', 'no-store').code(403).send({ error: 'permission_denied' });
     try {
       return reply.header('Cache-Control', 'no-store').code(200).send({ person: await people.update(session, request.params.id, request.body) });
+    } catch (error) {
+      const failure = fail(error);
+      if (failure) return reply.header('Cache-Control', 'no-store').code(failure.status).send(failure.matches ? { error: failure.error, matches: failure.matches } : { error: failure.error });
+      throw error;
+    }
+  });
+  app.get<{ Params: { id: string } }>('/people/:id/processes', {
+    schema: { params: personIdParams, response: { 200: lawPersonProcessesSchema, 403: errorResponse, 404: errorResponse } },
+  }, async (request, reply) => {
+    const { session, allowed, role } = await authorize(request, 'person.read');
+    if (!allowed || !role) return reply.header('Cache-Control', 'no-store').code(403).send({ error: 'permission_denied' });
+    try {
+      return reply.header('Cache-Control', 'no-store').code(200).send(await people.processesOf(session, role, request.params.id));
+    } catch (error) {
+      const failure = fail(error);
+      if (failure) return reply.header('Cache-Control', 'no-store').code(failure.status).send({ error: failure.error });
+      throw error;
+    }
+  });
+
+  // Exclusão (REI-746): chefia e magistrada, e só de pessoa sem vínculo com processo.
+  app.delete<{ Params: { id: string } }>('/people/:id', {
+    schema: { params: personIdParams, response: { 403: errorResponse, 404: errorResponse, 409: errorResponse } },
+  }, async (request, reply) => {
+    const { session, allowed, role } = await authorize(request, 'person.manage');
+    if (!allowed || (role !== 'judge' && role !== 'lead')) return reply.header('Cache-Control', 'no-store').code(403).send({ error: 'permission_denied' });
+    try {
+      await people.remove(session, request.params.id);
+      return reply.header('Cache-Control', 'no-store').code(204).send();
     } catch (error) {
       const failure = fail(error);
       if (failure) return reply.header('Cache-Control', 'no-store').code(failure.status).send({ error: failure.error });

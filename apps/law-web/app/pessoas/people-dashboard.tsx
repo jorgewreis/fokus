@@ -10,7 +10,7 @@ import { useLawSession } from '../session-context';
 
 type View = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; summary: LawPeopleSummary };
 
-/** Painel de Gestão de Pessoas (REI-699, REI-701): contatos e partes processuais cadastrados na unidade. */
+/** Painel de Gestão de Contatos (REI-699, REI-701): contatos e partes processuais cadastrados na unidade. */
 export function PeopleDashboard() {
   const { authorization } = useLawSession();
   const allowed = Boolean(authorization?.moduleEnabled && authorization.permissions.includes('person.read'));
@@ -18,8 +18,8 @@ export function PeopleDashboard() {
   return (
     <PageShell className="tasks processes people">
       <header className="tasks-heading">
-        <h1>Gestão de Pessoas · Painel</h1>
-        <p>Contatos e partes processuais, pessoas físicas e jurídicas, cadastrados na unidade.</p>
+        <h1>Gestão de Contatos · Painel</h1>
+        <p>Contatos processuais, pessoas físicas e jurídicas, cadastrados na unidade.</p>
       </header>
       {allowed ? <Board canManage={canManage} /> : (
         <section className="route-state fs-card" role="status">

@@ -1217,11 +1217,38 @@ export interface LawPersonAddress {
   /** CEP só com os 8 dígitos. */
   postalCode?: string | null;
 }
+export type LawPhoneCategory = 'mobile' | 'landline';
+export declare const LAW_PHONE_CATEGORIES: readonly LawPhoneCategory[];
+export declare const LAW_BRAZIL_DDD: readonly string[];
+/** Categoria do número brasileiro (celular ou fixo); nula se o DDD ou o tamanho não servem, ou se é estrangeiro. */
+export declare function lawPhoneCategoryOf(number: string): LawPhoneCategory | null;
 export interface LawPersonPhone {
   /** Só dígitos, com DDD; "+" opcional para número estrangeiro. */
   number: string;
   label?: string | null;
+  /** Celular ou fixo; deve combinar com o número brasileiro. Na leitura, sempre vem preenchida para número brasileiro. */
+  category?: LawPhoneCategory | null;
+  /** Telefone principal; no máximo um por pessoa. */
+  primary?: boolean;
 }
+/** Canal WhatsApp: só registra o número, sem envio de mensagens. */
+export interface LawPersonWhatsapp {
+  number: string;
+  label?: string | null;
+  primary?: boolean;
+}
+export interface LawPersonProcess {
+  cnj: string;
+  role: LawProcessPersonRole;
+  className: string | null;
+  confidentialityLevel: number;
+  linkedAt: string;
+}
+export interface LawPersonProcesses { processes: LawPersonProcess[]; hiddenCount: number }
+export declare const lawPersonProcessSchema: Record<string, unknown>;
+export declare const lawPersonProcessesSchema: Record<string, unknown>;
+export declare const lawPersonWhatsappSchema: Record<string, unknown>;
+export declare function isLawPersonWhatsapp(value: unknown): value is LawPersonWhatsapp;
 export interface LawPersonEmail {
   address: string;
 }
@@ -1251,6 +1278,7 @@ export interface LawPersonDetail extends LawPerson {
   documents: LawPersonDocument[];
   addresses: LawPersonAddress[];
   phones: LawPersonPhone[];
+  whatsapps: LawPersonWhatsapp[];
   emails: LawPersonEmail[];
   /** Pessoas jurídicas a que esta pessoa física está vinculada. */
   companies: { companyId: string; companyName: string; role: string | null }[];
@@ -1267,8 +1295,11 @@ export interface LawPersonRegistration {
   documents?: LawPersonDocument[];
   addresses?: LawPersonAddress[];
   phones?: LawPersonPhone[];
+  whatsapps?: LawPersonWhatsapp[];
   emails?: LawPersonEmail[];
   companies?: LawPersonCompanyLink[];
+  /** Confirma o cadastro mesmo havendo pessoa de mesmo nome na unidade; fica na auditoria, não no cadastro. */
+  confirmDuplicateName?: boolean;
 }
 export type LawPersonUpdate = Partial<Omit<LawPersonRegistration, 'nature'>>;
 export declare const lawPersonDocumentSchema: Record<string, unknown>;

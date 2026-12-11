@@ -18,14 +18,15 @@ const anaDetail = {
   ...people[0],
   documents: [{ type: 'cpf', number: CPF, issuer: null }, { type: 'rg', number: '1234567', issuer: 'SSP/BA' }],
   addresses: [{ street: 'Rua Sintética', number: '10', complement: null, district: 'Centro', city: 'Ilhéus', state: 'BA', postalCode: '45650000' }],
-  phones: [{ number: '73999990000', label: 'Celular' }],
+  phones: [{ number: '73999990000', label: 'Celular', category: 'mobile', primary: true }],
+  whatsapps: [{ number: '73999990000', label: null, primary: true }],
   emails: [{ address: 'ana@exemplo.test' }],
   companies: [{ companyId: 'c1', companyName: 'Empresa Sintética Ltda', role: 'Sócia' }],
   members: [],
 };
 const companyDetail = {
   ...people[3],
-  documents: [{ type: 'cnpj', number: CNPJ, issuer: null }], addresses: [], phones: [], emails: [], companies: [],
+  documents: [{ type: 'cnpj', number: CNPJ, issuer: null }], addresses: [], phones: [], whatsapps: [], emails: [], companies: [],
   members: [{ personId: 'p1', fullName: 'Ana Sintética', role: 'Sócia' }],
 };
 const summary = { total: 4, natural: 3, legal: 1, recent: 2, generatedAt: '2026-12-10T12:00:00.000Z' };
@@ -44,6 +45,9 @@ const reads: Replies = {
   'GET /people/summary': { status: 200, body: summary },
   'GET /people/p1': { status: 200, body: { person: anaDetail } },
   'GET /people/c1': { status: 200, body: { person: companyDetail } },
+  'GET /people/p1/processes': { status: 200, body: { processes: [
+    { cnj: '9000705-52.2026.8.05.0001', role: 'victim', className: 'Ação Penal', confidentialityLevel: 0, linkedAt: '2026-12-05T12:00:00.000Z' }], hiddenCount: 2 } },
+  'GET /people/c1/processes': { status: 200, body: { processes: [], hiddenCount: 0 } },
 };
 const capture = process.env.CAPTURE_DIR;
 const shot = async (page: import('@playwright/test').Page, name: string) => {
@@ -80,7 +84,7 @@ test('lists the people, searches by name on the server and opens a read-only rec
   await expect(table.getByRole('columnheader', { name: 'Tipo' })).toHaveCount(0);
   await expect(page.getByText('4 pessoas na unidade')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Cadastrar pessoa' })).toHaveCount(0);
-  await expect(page.getByRole('navigation', { name: 'Navegação principal' }).getByRole('link', { name: 'Contatos e partes' })).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('navigation', { name: 'Navegação principal' }).getByRole('link', { name: 'Contatos' })).toHaveAttribute('aria-current', 'page');
   await shot(page, 'pessoas-lista');
 
   await page.getByLabel('Buscar por nome').fill('ana');
@@ -175,7 +179,8 @@ test('registers a full person from the menu action, sending clean values', async
     companies: [{ companyId: 'c1', role: 'Representante legal' }],
     documents: [{ type: 'cpf', number: CPF, issuer: null }],
     addresses: [{ street: 'Avenida Sintética', number: null, complement: null, district: null, city: 'Itabuna', state: 'BA', postalCode: '45600000' }],
-    phones: [{ number: '73988887777', label: null }],
+    phones: [{ number: '73988887777', label: null, category: 'mobile', primary: true }],
+    whatsapps: [],
     emails: [{ address: 'davi@exemplo.test' }],
   });
   expect(created?.csrf).toBe('csrf-synthetic');
@@ -214,7 +219,7 @@ test('registers a legal person with CNPJ and trade name', async ({ page }) => {
   await expect(dialog).toHaveCount(0);
   expect(calls.find((call) => call.key === 'POST /people')?.body).toEqual({
     nature: 'legal', fullName: 'Comércio Sintético S.A.', tradeName: 'Loja Sintética', birthDate: '2010-07-15',
-    documents: [{ type: 'cnpj', number: CNPJ, issuer: null }], addresses: [], phones: [], emails: [],
+    documents: [{ type: 'cnpj', number: CNPJ, issuer: null }], addresses: [], phones: [], whatsapps: [], emails: [],
   });
 });
 
@@ -234,6 +239,96 @@ test('edits a person and explains a CPF that belongs to someone else', async ({ 
   expect(sent.documents).toEqual([{ type: 'cpf', number: CPF, issuer: null }, { type: 'rg', number: '1234567', issuer: 'SSP/BA' }]);
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
+});
+
+test('shows the processes of the person, with the secret ones only counted (REI-742)', async ({ page }) => {
+  await mockApi(page, { ...reader, ...reads });
+  await page.goto('/pessoas/lista');
+  await page.getByRole('table').getByRole('button', { name: 'Ana Sintética' }).click();
+  const record = page.getByRole('dialog', { name: 'Ficha da pessoa' });
+  const processes = record.getByRole('region', { name: 'Processos em que atua' });
+  await expect(processes).toContainText('9000705-52.2026.8.05.0001');
+  await expect(processes).toContainText('Vítima');
+  await expect(processes).toContainText('Ação Penal');
+  await expect(processes).toContainText('2 processos com sigilo que seu perfil não pode ver');
+  await expect(record.getByRole('button', { name: 'Excluir pessoa' })).toHaveCount(0);
+});
+
+test('warns about a repeated name and registers only after the confirmation (REI-705)', async ({ page }) => {
+  let attempts = 0;
+  const calls = await mockApi(page, { ...manager, ...reads,
+    'POST /people': (_url, body) => {
+      attempts += 1;
+      return (body as { confirmDuplicateName?: boolean }).confirmDuplicateName
+        ? { status: 201, body: { person: { ...person('p5', 'Ana Sintética'), ...(body as object) } } }
+        : { status: 409, body: { error: 'person_name_duplicate', matches: [{ id: 'p1', fullName: 'Ana Sintética' }] } };
+    } });
+  await page.goto('/pessoas/lista');
+  await page.getByRole('button', { name: 'Cadastrar pessoa' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Cadastrar pessoa' });
+  await dialog.getByLabel('Nome completo').fill('Ana Sintética');
+  await dialog.getByRole('button', { name: 'Cadastrar', exact: true }).click();
+  await expect(dialog.getByRole('alert')).toContainText('Já existe uma pessoa cadastrada com este nome');
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: 'Cadastrar mesmo assim' }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(attempts).toBe(2);
+  expect(calls.filter((call) => call.key === 'POST /people').map((call) => (call.body as { confirmDuplicateName?: boolean }).confirmDuplicateName)).toEqual([undefined, true]);
+});
+
+test('rejects invalid DDD and mismatched phone category before sending (REI-705)', async ({ page }) => {
+  const calls = await mockApi(page, { ...manager, ...reads });
+  await page.goto('/pessoas/lista');
+  await page.getByRole('button', { name: 'Cadastrar pessoa' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Cadastrar pessoa' });
+  await dialog.getByLabel('Nome completo').fill('Eva Sintética');
+  await dialog.getByRole('button', { name: '+ Adicionar telefone' }).click();
+  const phone = dialog.getByRole('group', { name: 'Telefone 1' });
+  await phone.getByLabel('Telefone', { exact: true }).fill('10999990000');
+  await dialog.getByRole('button', { name: 'Cadastrar', exact: true }).click();
+  await expect(phone).toContainText('DDD ou número inválido');
+  await phone.getByLabel('Telefone', { exact: true }).fill('7333330000');
+  await expect(phone.getByLabel('Categoria')).toHaveValue('landline');
+  await phone.getByLabel('Categoria').selectOption('mobile');
+  await dialog.getByRole('button', { name: 'Cadastrar', exact: true }).click();
+  await expect(phone).toContainText('telefone fixo');
+  await dialog.getByRole('button', { name: '+ Adicionar canal WhatsApp' }).click();
+  await dialog.getByRole('group', { name: 'Canal WhatsApp 1' }).getByLabel('Número do WhatsApp').fill('7333330000');
+  await dialog.getByRole('button', { name: 'Cadastrar', exact: true }).click();
+  await expect(dialog.getByRole('group', { name: 'Canal WhatsApp 1' })).toContainText('celular');
+  expect(calls.some((call) => call.key === 'POST /people')).toBe(false);
+});
+
+test('deletes a person with no process link, with confirmation, only for chefia and magistrada (REI-746)', async ({ page }) => {
+  const free = { ...people[2], documents: [], addresses: [], phones: [], whatsapps: [], emails: [], companies: [], members: [] };
+  const calls = await mockApi(page, { ...manager, ...reads,
+    'GET /people/p3': { status: 200, body: { person: free } },
+    'GET /people/p3/processes': { status: 200, body: { processes: [], hiddenCount: 0 } },
+    'DELETE /people/p3': { status: 204 } });
+  await page.goto('/pessoas/lista');
+  await page.getByRole('table').getByRole('button', { name: 'Carla Sintética' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Editar pessoa' });
+  await dialog.getByRole('button', { name: 'Excluir pessoa' }).click();
+  await expect(dialog.getByRole('alert')).toContainText('não poderá ser recuperado');
+  await dialog.getByRole('button', { name: 'Confirmar exclusão' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole('status').filter({ hasText: 'pessoa excluída' })).toContainText('Carla Sintética: pessoa excluída.');
+  expect(calls.some((call) => call.key === 'DELETE /people/p3')).toBe(true);
+});
+
+test('hides the delete button from a servidor and from a person that acts in processes (REI-746)', async ({ page }) => {
+  const free = { ...people[2], documents: [], addresses: [], phones: [], whatsapps: [], emails: [], companies: [], members: [] };
+  await mockApi(page, {
+    ...manager, ...reads,
+    'GET /auth/authorization': { status: 200, body: { ...authorization, role: 'server', permissions: [...authorization.permissions, 'person.read', 'person.manage'] } },
+    'GET /people/p3': { status: 200, body: { person: free } },
+    'GET /people/p3/processes': { status: 200, body: { processes: [], hiddenCount: 0 } },
+  });
+  await page.goto('/pessoas/lista');
+  await page.getByRole('table').getByRole('button', { name: 'Carla Sintética' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Editar pessoa' });
+  await expect(dialog.getByRole('region', { name: 'Processos em que atua' })).toContainText('não está vinculada a nenhum processo');
+  await expect(dialog.getByRole('button', { name: 'Excluir pessoa' })).toHaveCount(0);
 });
 
 test('keeps the record open while it is saving, even with Escape', async ({ page }) => {

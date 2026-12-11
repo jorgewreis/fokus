@@ -5,16 +5,19 @@ import {
   LAW_PERSON_DOCUMENT_TYPES_BY_NATURE,
   LAW_PERSON_LIST_MAX,
   LAW_PERSON_NATURES,
+  LAW_PROCESS_PERSON_ROLE_LABELS,
   type LawPerson,
   type LawPersonDetail,
   type LawPersonDocumentType,
+  type LawPersonProcesses,
 } from '@fokus/contracts';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
 import Button from '../action-button';
 import { documentLabels, formatDocumentNumber, formatPhone, formatPostalCode } from './person-format';
 import {
-  draftOf, emptyAddress, emptyCompany, emptyDocument, emptyEmail, emptyPhone, natureText, toRegistration, withNature,
+  categoryOfNumber, draftOf, emptyAddress, emptyCompany, emptyDocument, emptyEmail, emptyPhone, emptyWhatsapp, ensurePrimary, natureText,
+  toRegistration, withNature, withPrimary,
   type Draft, type DraftList,
 } from './person-form-model';
 
@@ -23,6 +26,7 @@ const failures: Record<string, string> = {
   invalid_company: 'Uma das pessoas jurídicas escolhidas não está mais no cadastro da unidade. Atualize a ficha.',
   person_tax_id_taken: 'Este CPF ou CNPJ já pertence a outra pessoa cadastrada na unidade. Busque por ela na lista.',
   person_not_found: 'Esta pessoa não está mais no cadastro da unidade. Atualize a lista.',
+  person_has_links: 'Esta pessoa atua em processos e não pode ser excluída. Remova os vínculos nos processos primeiro.',
   permission_denied: 'Seu perfil não permite alterar o cadastro de pessoas.',
 };
 
@@ -34,11 +38,14 @@ export type PersonDialogTarget = { mode: 'create' } | { mode: 'open'; personId: 
  * definido no vínculo com cada processo. Enquanto salva, a ficha não fecha (nem pelo Esc), para que a resposta não
  * caia numa ficha aberta depois.
  */
-export function PersonDialog({ target, canManage, onCancel, onSaved }: {
+export function PersonDialog({ target, canManage, canDelete = false, onCancel, onSaved, onDeleted }: {
   target: PersonDialogTarget;
   canManage: boolean;
+  /** Chefia e magistrada excluem pessoa sem vínculo com processo (REI-746). */
+  canDelete?: boolean;
   onCancel: () => void;
   onSaved: (person: LawPersonDetail, created: boolean) => void;
+  onDeleted?: (person: LawPersonDetail) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const busy = useRef(false);
@@ -67,25 +74,31 @@ export function PersonDialog({ target, canManage, onCancel, onSaved }: {
         </div>
       )}
       {loaded.status === 'ready' && (
-        <PersonForm title={title} person={loaded.person} editable={canManage} onCancel={onCancel} onSaved={onSaved}
+        <PersonForm title={title} person={loaded.person} editable={canManage} canDelete={canDelete} onCancel={onCancel} onSaved={onSaved} onDeleted={onDeleted}
           onBusy={(value) => { busy.current = value; }} />
       )}
     </dialog>
   );
 }
 
-function PersonForm({ title, person, editable, onCancel, onSaved, onBusy }: {
+function PersonForm({ title, person, editable, canDelete, onCancel, onSaved, onDeleted, onBusy }: {
   title: string;
   person: LawPersonDetail | null;
   editable: boolean;
+  canDelete: boolean;
   onCancel: () => void;
   onSaved: (person: LawPersonDetail, created: boolean) => void;
+  onDeleted?: (person: LawPersonDetail) => void;
   onBusy: (busy: boolean) => void;
 }) {
   const [draft, setDraft] = useState<Draft>(() => draftOf(person));
   const [tried, setTried] = useState(false);
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  // Pessoas de mesmo nome apontadas pela API; o cadastro só segue com a confirmação (REI-705).
+  const [homonyms, setHomonyms] = useState<ReadonlyArray<{ id: string; fullName: string }> | null>(null);
+  const processes = usePersonProcesses(person?.id ?? null);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
   const today = new Date().toISOString().slice(0, 10);
   const { body, problems } = toRegistration(draft, today, !person);
   const shown = tried ? problems : {};
@@ -104,22 +117,40 @@ function PersonForm({ title, person, editable, onCancel, onSaved, onBusy }: {
     setDraft((current) => ({ ...current, [key]: current[key].filter((_, at) => at !== index) }));
   const busy = (value: boolean) => { setSaving(value); onBusy(value); };
 
-  async function submit(event: FormEvent) {
-    event.preventDefault();
+  async function submit(event: FormEvent | null, confirmDuplicateName = false) {
+    event?.preventDefault();
     if (!editable || saving) return;
     setTried(true);
     if (Object.keys(problems).length > 0) return;
     busy(true);
     setProblem(null);
+    setHomonyms(null);
+    const payload = confirmDuplicateName ? { ...body, confirmDuplicateName: true } : body;
     try {
       const response = person
-        ? await lawSend('PATCH', `/people/${encodeURIComponent(person.id)}`, body)
-        : await lawSend('POST', '/people', body);
+        ? await lawSend('PATCH', `/people/${encodeURIComponent(person.id)}`, payload)
+        : await lawSend('POST', '/people', payload);
       const saved = ((await response.json()) as { person: LawPersonDetail }).person;
       onBusy(false);
       onSaved(saved, !person);
     } catch (failure) {
-      setProblem(failure instanceof LawApiError ? failures[failure.code] ?? 'Não foi possível salvar. Tente de novo.' : 'Não foi possível salvar. Tente de novo.');
+      if (failure instanceof LawApiError && failure.code === 'person_name_duplicate') setHomonyms(failure.matches ?? []);
+      else setProblem(failure instanceof LawApiError ? failures[failure.code] ?? 'Não foi possível salvar. Tente de novo.' : 'Não foi possível salvar. Tente de novo.');
+      busy(false);
+    }
+  }
+
+  async function remove() {
+    if (!person || saving) return;
+    busy(true);
+    setProblem(null);
+    try {
+      await lawSend('DELETE', `/people/${encodeURIComponent(person.id)}`);
+      onBusy(false);
+      onDeleted?.(person);
+    } catch (failure) {
+      setProblem(failure instanceof LawApiError ? failures[failure.code] ?? 'Não foi possível excluir. Tente de novo.' : 'Não foi possível excluir. Tente de novo.');
+      setConfirmingDelete(false);
       busy(false);
     }
   }
@@ -228,19 +259,57 @@ function PersonForm({ title, person, editable, onCancel, onSaved, onBusy }: {
         </Section>
 
         <Section title="Telefones" empty="Nenhum telefone informado." count={draft.phones.length}
-          add={editable && draft.phones.length < LAW_PERSON_LIST_MAX ? () => addRow('phones', emptyPhone()) : undefined} addLabel="Adicionar telefone">
+          add={editable && draft.phones.length < LAW_PERSON_LIST_MAX ? () => addRow('phones', emptyPhone(draft.phones.length === 0)) : undefined} addLabel="Adicionar telefone">
           {draft.phones.map((phone, index) => (
             <div key={index} className="people-form__item" role="group" aria-label={`Telefone ${index + 1}`}>
               <div className="people-form__row">
                 <label>Telefone<input type="tel" value={phone.number} placeholder="(73) 99999-0000" {...invalid(`phones.${index}`)}
-                  onChange={(event) => setRow('phones', index, { number: formatPhone(event.target.value) })} /></label>
-                <label>Descrição<input type="text" value={phone.label} maxLength={40} placeholder="Celular, WhatsApp, recado…"
+                  onChange={(event) => {
+                    const number = formatPhone(event.target.value);
+                    // A categoria acompanha o número brasileiro enquanto ele é digitado.
+                    setRow('phones', index, { number, category: categoryOfNumber(phoneDigitsOf(number)) || phone.category });
+                  }} /></label>
+                <label>Categoria
+                  <select value={phone.category} onChange={(event) => setRow('phones', index, { category: event.target.value as typeof phone.category })}>
+                    <option value="">Escolha…</option>
+                    <option value="mobile">Celular</option>
+                    <option value="landline">Fixo</option>
+                  </select>
+                </label>
+                <label>Descrição<input type="text" value={phone.label} maxLength={40} placeholder="Recado, trabalho…"
                   onChange={(event) => setRow('phones', index, { label: event.target.value })} /></label>
               </div>
+              <label className="people-form__nature-option">
+                <input type="radio" name="phone-primary" checked={phone.primary}
+                  onChange={() => set('phones', withPrimary(draft.phones, index))} />
+                Telefone principal
+              </label>
               {error(`phones.${index}`)}
-              {editable && <RemoveButton label={`Remover telefone ${index + 1}`} onClick={() => removeRow('phones', index)} />}
+              {editable && <RemoveButton label={`Remover telefone ${index + 1}`} onClick={() => setDraft((current) => ({ ...current, phones: ensurePrimary(current.phones.filter((_, at) => at !== index)) }))} />}
             </div>
           ))}
+        </Section>
+
+        <Section title="Canais WhatsApp" empty="Nenhum canal WhatsApp informado." count={draft.whatsapps.length}
+          add={editable && draft.whatsapps.length < LAW_PERSON_LIST_MAX ? () => addRow('whatsapps', emptyWhatsapp(draft.whatsapps.length === 0)) : undefined} addLabel="Adicionar canal WhatsApp">
+          {draft.whatsapps.map((channel, index) => (
+            <div key={index} className="people-form__item" role="group" aria-label={`Canal WhatsApp ${index + 1}`}>
+              <div className="people-form__row">
+                <label>Número do WhatsApp<input type="tel" value={channel.number} placeholder="(73) 99999-0000" {...invalid(`whatsapps.${index}`)}
+                  onChange={(event) => setRow('whatsapps', index, { number: formatPhone(event.target.value) })} /></label>
+                <label>Descrição<input type="text" value={channel.label} maxLength={40} placeholder="Pessoal, trabalho…"
+                  onChange={(event) => setRow('whatsapps', index, { label: event.target.value })} /></label>
+              </div>
+              <label className="people-form__nature-option">
+                <input type="radio" name="whatsapp-primary" checked={channel.primary}
+                  onChange={() => set('whatsapps', withPrimary(draft.whatsapps, index))} />
+                Canal principal
+              </label>
+              {error(`whatsapps.${index}`)}
+              {editable && <RemoveButton label={`Remover canal WhatsApp ${index + 1}`} onClick={() => setDraft((current) => ({ ...current, whatsapps: ensurePrimary(current.whatsapps.filter((_, at) => at !== index)) }))} />}
+            </div>
+          ))}
+          {draft.whatsapps.length > 0 && <p className="panel-note">O cadastro só guarda o número. O sistema não envia mensagens por WhatsApp.</p>}
         </Section>
 
         <Section title="E-mails" empty="Nenhum e-mail informado." count={draft.emails.length}
@@ -309,14 +378,86 @@ function PersonForm({ title, person, editable, onCancel, onSaved, onBusy }: {
           </Section>
         )}
       </fieldset>
+      {person && (
+        <section className="people-form__section" aria-label="Processos em que atua">
+          <h3>Processos em que atua</h3>
+          {processes.status === 'loading' && <p className="panel-note" role="status">Carregando os processos…</p>}
+          {processes.status === 'failed' && <p className="panel-error" role="alert">Não foi possível carregar os processos desta pessoa.</p>}
+          {processes.status === 'ready' && processes.data.processes.length === 0 && processes.data.hiddenCount === 0 && (
+            <p className="panel-note">Esta pessoa não está vinculada a nenhum processo.</p>
+          )}
+          {processes.status === 'ready' && processes.data.processes.length > 0 && (
+            <table className="task-table people-table">
+              <thead><tr><th>Processo</th><th>Papel</th><th>Classe</th></tr></thead>
+              <tbody>
+                {processes.data.processes.map((process) => (
+                  <tr key={`${process.cnj}-${process.role}`}>
+                    <td className="processes-date">{process.cnj}</td>
+                    <td>{LAW_PROCESS_PERSON_ROLE_LABELS[process.role]}</td>
+                    <td>{process.className ?? '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+          {processes.status === 'ready' && processes.data.hiddenCount > 0 && (
+            <p className="panel-note">
+              Atua também em {processes.data.hiddenCount} {processes.data.hiddenCount === 1 ? 'processo' : 'processos'} com sigilo que seu perfil não pode ver.
+            </p>
+          )}
+        </section>
+      )}
+      {homonyms && (
+        <div className="panel-error" role="alert">
+          <p>Já existe {homonyms.length === 1 ? 'uma pessoa cadastrada' : 'mais de uma pessoa cadastrada'} com este nome na unidade. Confira antes de cadastrar de novo para não duplicar o cadastro.</p>
+          <div className="panel-actions">
+            <Button appearance="subtle" onClick={() => setHomonyms(null)} isDisabled={saving}>Voltar e conferir</Button>
+            <Button appearance="primary" onClick={() => void submit(null, true)} isDisabled={saving}>{person ? 'Salvar mesmo assim' : 'Cadastrar mesmo assim'}</Button>
+          </div>
+        </div>
+      )}
       {tried && Object.keys(problems).length > 0 && <p className="panel-error" role="alert">Corrija os campos destacados antes de salvar.</p>}
       {problem && <p className="panel-error" role="alert">{problem}</p>}
       <div className="panel-actions">
         <Button appearance="subtle" onClick={onCancel} isDisabled={saving}>{editable ? 'Cancelar' : 'Fechar'}</Button>
         {editable && <Button type="submit" appearance="primary" isDisabled={saving}>{person ? 'Salvar alterações' : 'Cadastrar'}</Button>}
       </div>
+      {person && canDelete && processes.status === 'ready' && processes.data.processes.length === 0 && processes.data.hiddenCount === 0 && (
+        <div className="people-form__section">
+          {confirmingDelete ? (
+            <>
+              <p className="panel-error" role="alert">Excluir {person.fullName}? O cadastro, com documentos e contatos, será apagado e não poderá ser recuperado.</p>
+              <div className="panel-actions">
+                <Button appearance="subtle" onClick={() => setConfirmingDelete(false)} isDisabled={saving}>Manter a pessoa</Button>
+                <Button appearance="primary" onClick={() => void remove()} isDisabled={saving}>Confirmar exclusão</Button>
+              </div>
+            </>
+          ) : (
+            <Button appearance="subtle" onClick={() => setConfirmingDelete(true)} isDisabled={saving}>Excluir pessoa</Button>
+          )}
+        </div>
+      )}
     </form>
   );
+}
+
+/** Só os dígitos de um telefone formatado, mantendo o "+" do número estrangeiro. */
+const phoneDigitsOf = (value: string) => `${value.trim().startsWith('+') ? '+' : ''}${value.replace(/\D/g, '')}`;
+
+type ProcessesView = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; data: LawPersonProcesses };
+
+/** Processos em que a pessoa atua (REI-742); o sigilo já vem aplicado pela API. */
+function usePersonProcesses(personId: string | null): ProcessesView {
+  const [view, setView] = useState<ProcessesView>({ status: 'loading' });
+  useEffect(() => {
+    if (!personId) return;
+    let live = true;
+    lawGet<LawPersonProcesses>(`/people/${encodeURIComponent(personId)}/processes`)
+      .then((data) => { if (live) setView({ status: 'ready', data }); })
+      .catch(() => { if (live) setView({ status: 'failed' }); });
+    return () => { live = false; };
+  }, [personId]);
+  return view;
 }
 
 const placeholders: Partial<Record<LawPersonDocumentType, string>> = { cpf: '000.000.000-00', cnpj: '00.000.000/0000-00' };

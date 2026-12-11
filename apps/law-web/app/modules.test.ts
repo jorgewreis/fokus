@@ -6,7 +6,7 @@ const link = (label: string) => expedicoes.items.find((item) => item.label === l
 
 describe('menu lateral por módulo', () => {
   it('names the four sections as the approved plan does, after the Início', () => {
-    expect(lawModules.filter((module) => !module.legacyOnly && module.id !== 'inicio').map((module) => module.name)).toEqual(['Gestão de Expedições', 'Gestão de Processos', 'Gestão de Pessoas', 'Gestão do Sistema']);
+    expect(lawModules.filter((module) => !module.legacyOnly && module.id !== 'inicio').map((module) => module.name)).toEqual(['Gestão de Expedições', 'Gestão de Processos', 'Gestão de Contatos', 'Gestão do Sistema']);
   });
 
   it('shows only the modules and items the profile may open', () => {
@@ -52,9 +52,9 @@ describe('menu lateral por módulo', () => {
     expect(isCurrentLink('/expedicoes/relatorios', link('Relatórios'))).toBe(true);
   });
 
-  it('shows Contatos e partes to readers and Nova pessoa only to who manages the registry (REI-701)', () => {
+  it('shows Contatos to readers and Nova pessoa only to who manages the registry (REI-701)', () => {
     const reader = visibleModules(['person.read']).find((module) => module.id === 'pessoas');
-    expect(reader?.items.map((item) => item.label)).toEqual(['Painel', 'Contatos e partes']);
+    expect(reader?.items.map((item) => item.label)).toEqual(['Painel', 'Contatos']);
     expect(reader?.action).toBeUndefined();
     const manager = visibleModules(['person.read', 'person.manage']).find((module) => module.id === 'pessoas');
     expect(manager?.action?.href).toBe('/pessoas/lista?nova=pessoa');

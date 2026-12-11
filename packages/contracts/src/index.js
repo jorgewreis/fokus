@@ -1330,11 +1330,37 @@ export const lawPersonAddressSchema = {
   },
 };
 
+/** Códigos DDD em uso no Brasil (REI-705). */
+export const LAW_BRAZIL_DDD = ['11','12','13','14','15','16','17','18','19','21','22','24','27','28','31','32','33','34','35','37','38',
+  '41','42','43','44','45','46','47','48','49','51','53','54','55','61','62','63','64','65','66','67','68','69','71','73','74','75','77','79',
+  '81','82','83','84','85','86','87','88','89','91','92','93','94','95','96','97','98','99'];
+export const LAW_PHONE_CATEGORIES = ['mobile', 'landline'];
+
+/** Número brasileiro (sem "+"): DDD válido e 9 dígitos de celular (começa em 9) ou 8 de fixo (começa em 2 a 5). */
+export function lawPhoneCategoryOf(number) {
+  if (typeof number !== 'string' || number.startsWith('+') || !LAW_BRAZIL_DDD.includes(number.slice(0, 2))) return null;
+  if (number.length === 11 && number[2] === '9') return 'mobile';
+  if (number.length === 10 && /[2-5]/.test(number[2])) return 'landline';
+  return null;
+}
+
 export const lawPersonPhoneSchema = {
   type: 'object', additionalProperties: false, required: ['number'],
   properties: {
     number: { type: 'string', pattern: '^\\+?[0-9]{8,15}$' },
     label: optionalText(40),
+    category: { anyOf: [{ type: 'string', enum: LAW_PHONE_CATEGORIES }, { type: 'null' }] },
+    primary: { type: 'boolean' },
+  },
+};
+
+/** Canal WhatsApp do cadastro (REI-705): só registra o número; não habilita envio de mensagens. */
+export const lawPersonWhatsappSchema = {
+  type: 'object', additionalProperties: false, required: ['number'],
+  properties: {
+    number: { type: 'string', pattern: '^\\+?[0-9]{8,15}$' },
+    label: optionalText(40),
+    primary: { type: 'boolean' },
   },
 };
 
@@ -1362,6 +1388,7 @@ const personListProperties = {
   documents: { type: 'array', maxItems: LAW_PERSON_LIST_MAX, items: lawPersonDocumentSchema },
   addresses: { type: 'array', maxItems: LAW_PERSON_LIST_MAX, items: lawPersonAddressSchema },
   phones: { type: 'array', maxItems: LAW_PERSON_LIST_MAX, items: lawPersonPhoneSchema },
+  whatsapps: { type: 'array', maxItems: LAW_PERSON_LIST_MAX, items: lawPersonWhatsappSchema },
   emails: { type: 'array', maxItems: LAW_PERSON_LIST_MAX, items: lawPersonEmailSchema },
   companies: { type: 'array', maxItems: LAW_PERSON_LIST_MAX, items: lawPersonCompanyLinkSchema },
 };
@@ -1375,7 +1402,8 @@ export const lawPersonRegistrationSchema = {
   type: 'object',
   additionalProperties: false,
   required: ['fullName'],
-  properties: { nature: { type: 'string', enum: LAW_PERSON_NATURES }, ...personDataProperties, ...personListProperties },
+  properties: { nature: { type: 'string', enum: LAW_PERSON_NATURES }, ...personDataProperties, ...personListProperties,
+    confirmDuplicateName: { type: 'boolean' } },
 };
 
 /** Edição: os mesmos campos, menos a natureza. */
@@ -1383,7 +1411,7 @@ export const lawPersonUpdateSchema = {
   type: 'object',
   additionalProperties: false,
   minProperties: 1,
-  properties: { ...personDataProperties, ...personListProperties },
+  properties: { ...personDataProperties, ...personListProperties, confirmDuplicateName: { type: 'boolean' } },
 };
 
 const personRecordProperties = {
@@ -1413,7 +1441,7 @@ const linkedName = { type: 'string', minLength: 1, maxLength: 255 };
 export const lawPersonDetailSchema = {
   type: 'object',
   additionalProperties: false,
-  required: [...lawPersonSchema.required, 'documents', 'addresses', 'phones', 'emails', 'companies', 'members'],
+  required: [...lawPersonSchema.required, 'documents', 'addresses', 'phones', 'whatsapps', 'emails', 'companies', 'members'],
   properties: {
     ...personRecordProperties,
     ...personListProperties,
@@ -1425,6 +1453,26 @@ export const lawPersonDetailSchema = {
       type: 'object', additionalProperties: false, required: ['personId', 'fullName', 'role'],
       properties: { personId: { type: 'string', minLength: 1, maxLength: 64 }, fullName: linkedName, role: optionalText(80) },
     } },
+  },
+};
+
+/** Processo em que a pessoa atua, com o papel nele (REI-742). Só traz processos que o perfil pode ler. */
+export const lawPersonProcessSchema = {
+  type: 'object', additionalProperties: false, required: ['cnj', 'role', 'className', 'confidentialityLevel', 'linkedAt'],
+  properties: {
+    cnj: { type: 'string', minLength: 1, maxLength: 25 },
+    role: { type: 'string', enum: LAW_PROCESS_PERSON_ROLES },
+    className: optionalText(255),
+    confidentialityLevel: { type: 'integer', minimum: 0, maximum: 5 },
+    linkedAt: { type: 'string', format: 'date-time' },
+  },
+};
+export const lawPersonProcessesSchema = {
+  type: 'object', additionalProperties: false, required: ['processes', 'hiddenCount'],
+  properties: {
+    processes: { type: 'array', items: lawPersonProcessSchema },
+    /** Vínculos em processos que o perfil não pode ler; só o total, sem identificar. */
+    hiddenCount: { type: 'integer', minimum: 0 },
   },
 };
 
@@ -1489,10 +1537,29 @@ export function isLawPersonAddress(value) {
     && (value.postalCode === undefined || value.postalCode === null || (typeof value.postalCode === 'string' && /^[0-9]{8}$/.test(value.postalCode)));
 }
 
+const PHONE_NUMBER = /^\+?[0-9]{8,15}$/;
+
 export function isLawPersonPhone(value) {
-  return isRecord(value) && onlyKeys(value, ['number', 'label'])
-    && typeof value.number === 'string' && /^\+?[0-9]{8,15}$/.test(value.number)
-    && optionalString(value.label, 40);
+  if (!(isRecord(value) && onlyKeys(value, ['number', 'label', 'category', 'primary'])
+    && typeof value.number === 'string' && PHONE_NUMBER.test(value.number)
+    && optionalString(value.label, 40)
+    && (absent(value.category) || LAW_PHONE_CATEGORIES.includes(value.category))
+    && (value.primary === undefined || typeof value.primary === 'boolean'))) return false;
+  // Número brasileiro: DDD válido e categoria coerente com o número.
+  if (!value.number.startsWith('+')) {
+    const category = lawPhoneCategoryOf(value.number);
+    if (category === null) return false;
+    if (!absent(value.category) && value.category !== category) return false;
+  }
+  return true;
+}
+
+export function isLawPersonWhatsapp(value) {
+  return isRecord(value) && onlyKeys(value, ['number', 'label', 'primary'])
+    && typeof value.number === 'string' && PHONE_NUMBER.test(value.number)
+    && (value.number.startsWith('+') || lawPhoneCategoryOf(value.number) === 'mobile')
+    && optionalString(value.label, 40)
+    && (value.primary === undefined || typeof value.primary === 'boolean');
 }
 
 export function isLawPersonEmail(value) {
@@ -1514,6 +1581,15 @@ export function isLawBirthDate(value, today = new Date().toISOString().slice(0, 
 const absent = (value) => value === undefined || value === null;
 const emptyList = (value) => value === undefined || (Array.isArray(value) && value.length === 0);
 
+/** Com telefones, exatamente um é o principal; se nenhum for marcado, o primeiro vale como principal. */
+function phonesPrimaryValid(phones) {
+  return !Array.isArray(phones) || phones.filter((phone) => phone.primary === true).length <= 1;
+}
+
+function whatsappsPrimaryValid(channels) {
+  return !Array.isArray(channels) || channels.filter((channel) => channel.primary === true).length <= 1;
+}
+
 function personDataValid(value) {
   return (absent(value.birthDate) || isLawBirthDate(value.birthDate))
     && optionalString(value.tradeName, 255)
@@ -1521,6 +1597,10 @@ function personDataValid(value) {
     && listOf(value.documents, isLawPersonDocument)
     && listOf(value.addresses, isLawPersonAddress)
     && listOf(value.phones, isLawPersonPhone)
+    && phonesPrimaryValid(value.phones)
+    && listOf(value.whatsapps, isLawPersonWhatsapp)
+    && whatsappsPrimaryValid(value.whatsapps)
+    && (value.confirmDuplicateName === undefined || typeof value.confirmDuplicateName === 'boolean')
     && listOf(value.emails, isLawPersonEmail)
     && listOf(value.companies, isLawPersonCompanyLink);
 }

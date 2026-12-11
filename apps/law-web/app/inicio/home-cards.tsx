@@ -173,7 +173,7 @@ export function CardBody({ id, base, baseNote, filter }: { id: LawHomeCardId; ba
     case 'proc.noSituation': return <Kpi load={processes} value={proc?.noSituation ?? null} unit="a consultar" context="Sem situação nem andamento" />;
     case 'proc.restricted': return <Kpi load={processes} value={proc?.restricted ?? null} unit="sem consulta externa" context="Sigilo 2 ou mais" />;
     case 'proc.situations': return proc ? <SituationList summary={proc} /> : <p className="central-note" role={processes.status === 'failed' ? 'alert' : 'status'}>{processes.status === 'failed' ? 'Não foi possível carregar.' : 'Carregando…'}</p>;
-    case 'pes.total': return <Kpi load={people} value={pes?.total ?? null} unit="na unidade" context="Contatos e partes" />;
+    case 'pes.total': return <Kpi load={people} value={pes?.total ?? null} unit="na unidade" context="Contatos" />;
     case 'pes.natural': return <Kpi load={people} value={pes?.natural ?? null} unit="contatos e partes" context="Físicas cadastradas" />;
     case 'pes.legal': return <Kpi load={people} value={pes?.legal ?? null} unit="empresas e órgãos" context="Jurídicas cadastradas" />;
     case 'pes.recent': return <Kpi load={people} value={pes?.recent ?? null} unit="últimos 30 dias" context="Cadastradas nos últimos 30 dias" />;
