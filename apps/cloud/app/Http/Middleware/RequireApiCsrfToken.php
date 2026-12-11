@@ -18,6 +18,7 @@ class RequireApiCsrfToken
     private const EXEMPT_PATHS = [
         'api/webhooks/mercado-pago',
         'api/integrations/usage',
+        'api/internal/law/people/*',
     ];
 
     public function handle(Request $request, Closure $next): Response

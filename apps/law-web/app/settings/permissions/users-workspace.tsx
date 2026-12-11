@@ -1,10 +1,13 @@
 'use client';
 
-import { useMemo, useState, type FormEvent } from 'react';
+import Link from 'next/link';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { PageHeading, PageShell } from '@fokus/ui';
 import { FloatingMenu } from '../../floating-menu';
 import { Count, percent, stagger } from '../../analytics/charts';
-import { lawSend, type LawUnitMemberView } from '../../../lib/law-api';
+import { lawGet, lawSend, type LawInvitationList, type LawUnitMemberView } from '../../../lib/law-api';
+import { invitationStateLabel, roleLabel } from '../../sistema/usuarios/invitation-view';
+import '../../sistema/usuarios/pessoa-form.css';
 import './permissions-panel.css';
 import { StreamIcon } from '../../stream-icon';
 import { SubstitutesCard } from './substitutes-card';
@@ -28,6 +31,17 @@ export function UsersWorkspace() {
   const [editingCodes, setEditingCodes] = useState<string[]>([]);
   const { authorization, profiles, members, audit, failed, setFailed, canManage, refresh, retry } =
     useUnitAccess(Boolean(linkingMember || editingMember || saving));
+
+  // Convidar e cadastrar (REI-727): só chefia e administrador; sem a ligação com o Cloud os botões ficam ocultos.
+  const canInvite = Boolean(authorization?.permissions.includes('members.invite'));
+  const [invitations, setInvitations] = useState<LawInvitationList | null>(null);
+  useEffect(() => {
+    if (!canInvite) return;
+    let active = true;
+    void lawGet<LawInvitationList>('/authorization/invitations').then((list) => { if (active) setInvitations(list); }).catch(() => undefined);
+    return () => { active = false; };
+  }, [canInvite, members]);
+  const inviteEnabled = canInvite && invitations?.available === true;
 
   const normalizedSearch = search.trim().toLocaleLowerCase('pt-BR');
   const visibleMembers = useMemo(() => members.filter((member) => !normalizedSearch
@@ -82,7 +96,11 @@ export function UsersWorkspace() {
     finally { setSaving(false); }
   }
 
-  const heading = <PageHeading title="Usuários" description="Quem acessa a unidade, com perfis, situação da conta e substituições." />;
+  const heading = <PageHeading title="Usuários" description="Quem acessa a unidade, com perfis, situação da conta e substituições."
+    actions={inviteEnabled ? <div className="pf-header-actions">
+      <Link className="permissions-secondary-button pf-link" href="/sistema/usuarios/convidar">Convidar pessoa</Link>
+      <Link className="permissions-primary-button pf-link" href="/sistema/usuarios/cadastrar">Cadastrar pessoa</Link>
+    </div> : undefined} />;
 
   if (failed) {
     return <PageShell className="permissions-page perm-page">{heading}
@@ -178,6 +196,21 @@ export function UsersWorkspace() {
               </li>)}</ul>}
         </aside>}
       </section>
+
+      {invitations && invitations.items.length > 0 && <section className="perm-card pf-pending" aria-labelledby="pending-invites-title">
+        <div className="permissions-toolbar"><h2 id="pending-invites-title">Convites pendentes <span>{invitations.items.length}</span></h2></div>
+        <div className="permissions-table-scroll"><table className="permissions-table">
+          <thead><tr><th scope="col">Pessoa</th><th scope="col">E-mail</th><th scope="col">Perfil</th><th scope="col">Enviado</th><th scope="col">Situação</th></tr></thead>
+          <tbody>{invitations.items.map((invitation) => <tr key={invitation.invitationId}>
+            <td><strong>{invitation.displayName ?? 'Conta existente no Fokus Cloud'}</strong></td>
+            <td className="muted-cell">{invitation.emailMasked}</td>
+            <td><span className={`perm-chip role-label role-label--${invitation.roleCode}`}>{roleLabel(invitation.roleCode)}</span></td>
+            <td className="muted-cell">{dateLabel(invitation.createdAt)} · por {members.find((member) => member.subject === invitation.invitedBySubject)?.displayName ?? identifier(invitation.invitedBySubject)}</td>
+            <td><span className={`status-label${invitation.state === 'expired' ? ' is-inactive' : ''}`}><span aria-hidden="true" />{invitationStateLabel(invitation.state)}</span></td>
+          </tr>)}</tbody>
+        </table></div>
+        <p className="permissions-form-note">A pessoa só ganha acesso depois de aceitar pelo e-mail. Convite vencido: envie outro pelo botão Convidar ou Cadastrar.</p>
+      </section>}
 
       <section className="perm-charts perm-charts--single" aria-label="Indicadores da unidade">
         <article className="perm-card" style={stagger(5)} aria-labelledby="perm-situation-chart-title">

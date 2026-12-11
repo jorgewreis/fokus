@@ -223,6 +223,26 @@ projecao() { # segredo da projeção de lotação entre o Cloud e o law-api (REI
   echo "Projeção configurada. Backups: $LAW_SHARED/api.env.bak-$stamp e $APP/.env.bak-$stamp"
 }
 
+servico() { # segredo de serviço do Law para convidar e cadastrar pessoas no Cloud (REI-728); nenhum valor é exibido
+  set_kv() {
+    local f="$1" k="$2" v="$3"
+    if grep -q "^$k=" "$f"; then sed -i "s|^$k=.*|$k=$v|" "$f"; else printf '%s=%s\n' "$k" "$v" >> "$f"; fi
+  }
+  local stamp secret; stamp="$(date +%Y%m%d%H%M%S)"
+  secret="$(grep -m1 '^LAW_SERVICE_SECRET=' "$LAW_SHARED/api.env" | cut -d= -f2- || true)"
+  [ -n "$secret" ] || secret="$(openssl rand -hex 32)"
+  cp -p "$LAW_SHARED/api.env" "$LAW_SHARED/api.env.bak-$stamp"
+  cp -p "$APP/.env" "$APP/.env.bak-$stamp"
+  set_kv "$LAW_SHARED/api.env" LAW_SERVICE_SECRET "$secret"
+  set_kv "$LAW_SHARED/api.env" LAW_CLOUD_SERVICE_URL "$ISSUER"
+  P_SECRET="$secret" P_APP="$APP" \
+    su "$SITE_USER" -s /bin/bash -c "$(declare -f set_kv); set_kv \"\$P_APP/.env\" LAW_SERVICE_SECRET \"\$P_SECRET\""
+  unset secret
+  as_site "cd '$APP' && php artisan config:cache >/dev/null"
+  su - law-fokus -s /bin/bash -c 'cd ~ && pm2 reload fokus-law-api --update-env >/dev/null && pm2 save >/dev/null && pm2 list'
+  echo "Segredo de serviço configurado. Backups: $LAW_SHARED/api.env.bak-$stamp e $APP/.env.bak-$stamp"
+}
+
 vincular() { # vincula o setor da Vara, ainda sem chave do Law, à unidade 1vcrime-ilheus da organização tjba
   local dbpw unit_id
   dbpw="$(grep -m1 '^DB_PASSWORD=' "$APP/.env" | cut -d= -f2-)"
@@ -239,6 +259,7 @@ case "$MODE" in
   email) email ;;
   modulo) modulo ;;
   projecao) projecao ;;
+  servico) servico ;;
   vincular) vincular ;;
-  *) echo "Uso: bash install-cloud-dev.sh [instalar|conta|email|modulo|projecao|vincular]" >&2; exit 1 ;;
+  *) echo "Uso: bash install-cloud-dev.sh [instalar|conta|email|modulo|projecao|servico|vincular]" >&2; exit 1 ;;
 esac

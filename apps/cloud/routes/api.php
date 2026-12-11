@@ -12,6 +12,7 @@ use App\Http\Controllers\Api\LawCompanyProfileController;
 use App\Http\Controllers\Api\LawContactController;
 use App\Http\Controllers\Api\LawHearingController;
 use App\Http\Controllers\Api\LawNotificationController;
+use App\Http\Controllers\Api\LawServicePeopleController;
 use App\Http\Controllers\Api\LawShellController;
 use App\Http\Controllers\Api\LawSubscriptionController;
 use App\Http\Controllers\Api\LawTaskController;
@@ -38,6 +39,7 @@ use App\Http\Middleware\LawCaseTransaction;
 use App\Http\Middleware\RejectCompanyIdempotencyEndpoints;
 use App\Http\Middleware\RejectUnimplementedCompanyIdempotency;
 use App\Http\Middleware\RequireApiCsrfToken;
+use App\Http\Middleware\VerifyLawServiceSignature;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/oauth/jwks.json', [OidcController::class, 'jwks'])->middleware('throttle:60,1,oidc-jwks');
@@ -45,6 +47,15 @@ Route::post('/oauth/token', [OidcController::class, 'token'])
     // Server-side token exchange uses PKCE and a single-use code; browser APIs keep CSRF.
     ->withoutMiddleware(RequireApiCsrfToken::class)
     ->middleware('throttle:10,1,oidc-token');
+
+// Chamadas de serviço do law-api (REI-728): sem sessão nem CSRF, autenticadas só pela assinatura HMAC.
+Route::prefix('internal/law/people')
+    ->withoutMiddleware(RequireApiCsrfToken::class)
+    ->middleware([VerifyLawServiceSignature::class, 'throttle:30,1,law-service-people'])
+    ->group(function () {
+        Route::post('/registrations', [LawServicePeopleController::class, 'register']);
+        Route::post('/invitations', [LawServicePeopleController::class, 'invite']);
+    });
 
 Route::post('/auth/register-company', [AuthController::class, 'registerCompany'])->middleware('throttle:5,10,customer-registration');
 Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:5,1,customer-login');

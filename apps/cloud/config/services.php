@@ -88,5 +88,8 @@ return [
         'url' => env('LAW_API_URL'),
         'issuer' => env('LAW_OIDC_ISSUER'),
         'projection_secret' => env('LAW_UNIT_PROJECTION_SECRET'),
+        // Segredo de serviço do Law para convidar e cadastrar pessoas (REI-728). Distinto do segredo
+        // de projeção: cada direção e cada capacidade tem a própria credencial.
+        'service_secret' => env('LAW_SERVICE_SECRET'),
     ],
 ];

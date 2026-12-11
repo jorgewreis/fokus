@@ -1,0 +1,18 @@
+/* Convidar e cadastrar pessoas (REI-727). Reaproveita os cartões e campos do painel de Sistema. */
+.pf-card { display: grid; gap: 14px; max-width: 560px; }
+.pf-card h2 { margin: 0; color: #1E1A26; font-size: 15px; letter-spacing: -0.01em; }
+.pf-card p { margin: 0; color: #3A3544; font-size: 13px; line-height: 1.5; }
+.pf-card .permissions-field select { width: 100%; min-height: 38px; padding: 8px 10px; border: 1px solid #d0d5dd; border-radius: 4px; color: #344054; background: #fff; font-size: 12px; }
+.pf-card .permissions-field input[aria-invalid='true'] { border-color: #B0463A; }
+.pf-error { color: #B0463A; font-size: 12px; font-weight: 500; }
+.pf-hint { color: #6B6575; font-size: 12px; font-weight: 400; }
+.pf-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 9px; padding-top: 4px; }
+.pf-link, .page-heading__actions .pf-link { text-decoration: none; }
+.permissions-page a.permissions-primary-button.pf-link { color: #fff; }
+.permissions-page a.permissions-secondary-button.pf-link { color: #3B1F5C; background: #fff; border-color: #d9d3e3; }
+.pf-done { max-width: 620px; }
+.pf-header-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.pf-pending { margin-bottom: 12px; }
+@media (max-width: 720px) { .pf-actions > * { flex: 1 1 100%; } }
+.pf-alert { margin: 0; padding: 10px 14px; border: 1px solid #E5C9C5; border-radius: 6px; background: #FBF1F0; color: #7A1F1F; font-size: 13px; line-height: 1.5; max-width: 560px; }
+.pf-alert[role='status'] { border-color: #DCD6E6; background: #F6F3FA; color: #3B1F5C; }
