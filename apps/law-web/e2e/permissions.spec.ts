@@ -41,9 +41,9 @@ test('creates a unit profile and assigns it to a member through the API', async 
     },
   };
   const calls = await mockApi(page, replies);
-  await page.goto('/settings/permissions');
+  await page.goto('/sistema/perfis');
 
-  await expect(page.getByRole('heading', { name: 'Pessoas e permissões' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Perfis', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Novo perfil' }).click();
   await page.getByRole('textbox', { name: 'Nome do perfil' }).fill('Assistente de Vara');
   await page.getByLabel('Perfil-base').selectOption('server');
@@ -53,6 +53,8 @@ test('creates a unit profile and assigns it to a member through the API', async 
     displayName: 'Assistente de Vara', baseRole: 'server',
   });
 
+  await page.goto('/sistema/usuarios');
+  await expect(page.getByRole('heading', { name: 'Usuários', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Mais ações para Servidora Sintética' }).click();
   await page.getByRole('menuitem', { name: 'Editar perfil' }).click();
   const editor = page.getByRole('dialog', { name: 'Editar perfil' });
@@ -86,12 +88,11 @@ test('summarises the unit with indicators, insight and charts from cpfLinked', a
     'GET /authorization/members': { status: 200, body: members },
     'GET /authorization/audit': { status: 200, body: [] },
   });
-  await page.goto('/settings/permissions');
+  await page.goto('/sistema/usuarios');
 
   const summary = page.getByRole('region', { name: 'Resumo da unidade' });
-  await expect(summary.getByText('Pessoas na unidade')).toBeVisible();
   await expect(summary.locator('.perm-kpi').filter({ hasText: 'Pessoas na unidade' })).toContainText('3');
-  await expect(summary.locator('.perm-kpi').filter({ hasText: 'Perfis' })).toContainText('2');
+  await expect(summary.locator('.perm-kpi').filter({ hasText: 'Contas ativas' })).toContainText('2');
   await expect(summary.locator('.perm-kpi').filter({ hasText: 'Contas suspensas' })).toContainText('1');
   await expect(summary.locator('.perm-kpi').filter({ hasText: 'Sem CPF vinculado' })).toContainText('1');
 
@@ -100,12 +101,21 @@ test('summarises the unit with indicators, insight and charts from cpfLinked', a
   );
 
   const charts = page.getByRole('region', { name: 'Indicadores da unidade' });
-  await expect(charts.getByRole('heading', { name: 'Pessoas por perfil' })).toBeVisible();
   await expect(charts.getByRole('heading', { name: 'Situação das contas' })).toBeVisible();
   await expect(charts.getByRole('img', { name: '67% das contas ativas' })).toBeVisible();
   await expect(charts.getByText('Ativas')).toBeVisible();
   await expect(charts.getByText('Suspensas')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Matriz de permissões' })).toHaveCount(0);
+
+  await page.goto('/sistema/perfis');
+  const profileSummary = page.getByRole('region', { name: 'Resumo dos perfis' });
+  await expect(profileSummary.locator('.perm-kpi').first()).toContainText('2');
+  await expect(profileSummary.locator('.perm-kpi').filter({ hasText: 'Perfis sem pessoas' })).toContainText('0');
+  const profileCharts = page.getByRole('region', { name: 'Indicadores dos perfis' });
+  await expect(profileCharts.getByRole('heading', { name: 'Pessoas por perfil' })).toBeVisible();
+  await expect(profileCharts.getByRole('listitem').filter({ hasText: 'Servidor' })).toContainText('2');
   await expect(page.getByRole('heading', { name: 'Matriz de permissões' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Pessoas da unidade' })).toHaveCount(0);
 });
 
 test('lists chief substitutions on a timeline, registers one and ends another (REI-674)', async ({ page }) => {
@@ -129,7 +139,7 @@ test('lists chief substitutions on a timeline, registers one and ends another (R
     'DELETE /authorization/substitutes/lead-synthetic': () => { substitutes.length = 0; return { status: 204 }; },
   };
   const calls = await mockApi(page, replies);
-  await page.goto('/settings/permissions');
+  await page.goto('/sistema/usuarios');
 
   const card = page.getByRole('region', { name: 'Substituições de chefia' });
   await expect(card.getByText('Servidora Sintética')).toBeVisible();

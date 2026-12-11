@@ -19,7 +19,8 @@ test('shows the unit, the user and the access of the real session', async ({ pag
   await expect(page.getByRole('heading', { name: 'Painel geral', level: 1 })).toBeVisible();
   await expect(page.getByRole('group', { name: 'Contexto da unidade' })).toContainText('Unidade Sintética');
   await expect(page.getByRole('group', { name: 'Sua sessão' })).toContainText('Chefia Sintética');
-  await expect(page.getByRole('navigation', { name: 'Módulos' }).getByRole('link', { name: 'Gestão do Sistema' })).toBeVisible();
+  // Sem profiles.read nem audit.read, Gestão do Sistema não aparece no trilho (REI-712).
+  await expect(page.getByRole('navigation', { name: 'Módulos' }).getByRole('link', { name: 'Gestão do Sistema' })).toHaveCount(0);
   await expect(page.getByRole('navigation', { name: 'Navegação principal' }).getByRole('link')).toHaveText(['Painel geral']);
 });
 

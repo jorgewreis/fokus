@@ -258,7 +258,7 @@ function SessionShell({ pathname, children }: { pathname: string; children: Reac
 type FrameProps = { pathname: string; unit: string | null; user?: ReactNode; permissions?: readonly string[]; children: ReactNode };
 
 function Frame({ pathname, unit, user, permissions = [], children }: FrameProps) {
-  const whiteSurface = pathname.startsWith('/sistema/usuarios');
+  const whiteSurface = pathname.startsWith('/sistema/usuarios') || pathname.startsWith('/sistema/perfis');
   const mobileMenu = useRef<HTMLDialogElement>(null);
   const shell = useRef<HTMLDivElement>(null);
   const [menuOpen, setMenuOpen] = useState(false);

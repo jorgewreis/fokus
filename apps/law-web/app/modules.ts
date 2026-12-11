@@ -1,5 +1,5 @@
 /**
- * Menu lateral por módulo (REI-699). Cada módulo assinável do Fokus Law tem uma seção própria,
+ * Menu lateral por módulo (REI-699; Gestão do Sistema em REI-712). Cada módulo assinável do Fokus Law tem uma seção própria,
  * com a sua página inicial (Painel) e as páginas de operação e de configuração. Gestão do Sistema
  * reúne o núcleo (usuários, permissões e auditoria) e fica no pé do trilho.
  *
@@ -112,7 +112,10 @@ export const lawModules: readonly LawModule[] = [
     base: '/sistema',
     footer: true,
     items: [
-      { href: '/sistema/usuarios', label: 'Usuários e permissões' },
+      // Sem Painel (decisão do Jorge, 11/12/2026): o módulo abre em Usuários. Agenda, Unidade e
+      // Assinatura entram aqui, nesta ordem, à medida que forem entregues (REI-711).
+      { href: '/sistema/usuarios', label: 'Usuários', permission: 'profiles.read' },
+      { href: '/sistema/perfis', label: 'Perfis', permission: 'profiles.read' },
       { href: '/sistema/auditoria', label: 'Auditoria', permission: 'audit.read' },
     ],
     settings: [],

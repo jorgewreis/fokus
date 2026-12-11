@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isCurrentLink, landingPath, lawModules, moduleForPath, visibleModules } from './modules';
+import { isCurrentLink, landingPath, lawModules, moduleForPath, moduleHome, visibleModules } from './modules';
 
 const expedicoes = lawModules.find((module) => module.id === 'expedicoes')!;
 const link = (label: string) => expedicoes.items.find((item) => item.label === label)!;
@@ -11,10 +11,18 @@ describe('menu lateral por módulo', () => {
 
   it('shows only the modules and items the profile may open', () => {
     const modules = visibleModules(['work.read', 'process.read']);
-    expect(modules.map((module) => module.id)).toEqual(['inicio', 'expedicoes', 'processos', 'sistema']);
+    expect(modules.map((module) => module.id)).toEqual(['inicio', 'expedicoes', 'processos']);
     expect(modules[1]!.settings).toEqual([]);
     expect(modules[1]!.action).toBeUndefined();
-    expect(modules[3]!.items.map((item) => item.label)).toEqual(['Usuários e permissões']);
+  });
+
+  it('opens Gestão do Sistema on Usuários, without a Painel, and only to who may read it (REI-712)', () => {
+    const sistema = (permissions: string[]) => visibleModules(permissions).find((module) => module.id === 'sistema');
+    expect(sistema(['profiles.read', 'audit.read'])?.items.map((item) => item.label)).toEqual(['Usuários', 'Perfis', 'Auditoria']);
+    expect(moduleHome(sistema(['profiles.read', 'audit.read'])!)).toBe('/sistema/usuarios');
+    expect(sistema(['audit.read'])?.items.map((item) => item.label)).toEqual(['Auditoria']);
+    expect(moduleHome(sistema(['audit.read'])!)).toBe('/sistema/auditoria');
+    expect(sistema(['work.read'])).toBeUndefined();
   });
 
   it('finds the module of a route', () => {
