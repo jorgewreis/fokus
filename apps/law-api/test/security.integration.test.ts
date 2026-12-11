@@ -407,7 +407,12 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     });
     // The days count from the creation: three calendar days after the instant of the call.
     const createdMs = Date.now();
-    expect(Math.abs(Date.parse(expedition.tasks[0]!.dueAt) - (createdMs + 3 * 86_400_000))).toBeLessThan(60_000);
+    // Se o vencimento cair em fim de semana, passa para a segunda-feira (REI-717): de zero a dois dias inteiros depois.
+    const drift = Date.parse(expedition.tasks[0]!.dueAt) - (createdMs + 3 * 86_400_000);
+    const shiftedDays = Math.round(drift / 86_400_000);
+    expect(shiftedDays).toBeGreaterThanOrEqual(0);
+    expect(shiftedDays).toBeLessThanOrEqual(2);
+    expect(Math.abs(drift - shiftedDays * 86_400_000)).toBeLessThan(60_000);
     const [root] = await pool.execute<Array<RowDataPacket & { source_template_id: string; source_template_version: number }>>(`SELECT
       source_template_id, source_template_version FROM law_work_items WHERE organization_id = ? AND unit_id = ? AND work_item_id = ?`,
     ['synthetic-org', 'synthetic-unit', expedition.id]);
@@ -925,7 +930,11 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     const before = Date.now();
     const created = await create({ dueInDays: 10, stage: 'in_progress' });
     expect(created.stage).toBe('in_progress');
-    const elapsed = Date.parse(created.dueAt) - before - 10 * 86_400_000;
+    const drift = Date.parse(created.dueAt) - before - 10 * 86_400_000;
+    const shiftedDays = Math.round(drift / 86_400_000);
+    expect(shiftedDays).toBeGreaterThanOrEqual(0);
+    expect(shiftedDays).toBeLessThanOrEqual(2);
+    const elapsed = drift - shiftedDays * 86_400_000;
     expect(elapsed).toBeGreaterThanOrEqual(0);
     expect(elapsed).toBeLessThan(60_000);
     await expect(create({})).rejects.toBeInstanceOf(TypeError);

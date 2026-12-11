@@ -1,3 +1,4 @@
+import { adjustToBusinessDay, loadCalendarFor } from './unit-calendar.js';
 import { randomUUID } from 'node:crypto';
 import type { Pool, RowDataPacket } from 'mysql2/promise';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
@@ -67,7 +68,9 @@ export class TaskStageService {
     }));
     const current = list.find((stage) => stage.position === Number(row.position));
     if (!current) throw new TaskStageNotFoundError();
-    const dueAt = new Date(row.enteredAt.getTime() + current.maximumDays * DAY_MS);
+    const calendar = await loadCalendarFor(this.pool, { organizationId: session.tenant.organizationId, unitId: session.tenant.unitId },
+      [new Date(row.enteredAt.getTime() + current.maximumDays * DAY_MS)]);
+    const dueAt = adjustToBusinessDay(calendar, new Date(row.enteredAt.getTime() + current.maximumDays * DAY_MS));
     return { stages: list, current: current.position, enteredAt: row.enteredAt.toISOString(), dueAt: dueAt.toISOString(),
       overdue: Boolean(row.open) && dueAt.getTime() < Date.now() };
   }

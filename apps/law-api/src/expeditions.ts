@@ -1,3 +1,4 @@
+import { adjustToBusinessDay, loadCalendarFor } from './unit-calendar.js';
 import { randomUUID } from 'node:crypto';
 import type { Pool, PoolConnection, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
@@ -266,6 +267,12 @@ export class ExpeditionService {
     return find();
   }
 
+  /** Vencimento no próximo dia útil da unidade (REI-717): prazo em dias corridos que cai em dia sem expediente passa para o seguinte. */
+  private async businessDue(db: Pick<Pool, 'execute'> | Pick<PoolConnection, 'execute'>, session: LawSession, dueAt: Date): Promise<Date> {
+    const calendar = await loadCalendarFor(db, { organizationId: session.tenant.organizationId, unitId: session.tenant.unitId }, [dueAt]);
+    return adjustToBusinessDay(calendar, dueAt);
+  }
+
   private async createOnce(session: LawSession, role: LawRole, spaceId: string, input: LawExpeditionRegistration,
     source?: ExpeditionTemplateSource, document?: LawExpeditionDocument, modelTerms: readonly (ModelTaskTerms | undefined)[] = [],
     lotteryFallback = false): Promise<LawExpedition> {
@@ -278,6 +285,7 @@ export class ExpeditionService {
     if (!process || !await canReadProcessInScope(this.pool, process, session, role)) throw new ExpeditionProcessNotFoundError();
 
     const expeditionId = randomUUID();
+    const taskDues = await Promise.all(input.tasks.map((task) => this.businessDue(this.pool, session, new Date(task.dueAt))));
     const connection = await this.pool.getConnection();
     try {
       await connection.beginTransaction();
@@ -344,7 +352,7 @@ export class ExpeditionService {
            hierarchy_rule_id, title, confidentiality_level, assignee_issuer, assignee_subject, assignment_origin, assignment_pending, due_at${terms ? ', priority' : ''})
           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?${terms ? ', ?' : ''})`, [
           ...itemBase, id, taskType.id, taskType.workflowId, pending.id, expeditionId, expeditionType.id, taskRule, taskTitle,
-          process.confidentialityLevel, allocation.subject && session.issuer, allocation.subject, allocation.origin, awaitsConfirmation(allocation), new Date(task.dueAt),
+          process.confidentialityLevel, allocation.subject && session.issuer, allocation.subject, allocation.origin, awaitsConfirmation(allocation), taskDues[index]!,
           ...(terms ? [terms.priority] : []),
         ]);
         if (terms) await connection.execute(`INSERT INTO law_work_item_production_values
@@ -359,7 +367,7 @@ export class ExpeditionService {
           (organization_id, unit_id, space_id, expedition_id, task_id, template_id, template_version_number,
            template_position, title, due_in_days, due_at)
           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [...itemBase, expeditionId, id, source.templateId,
-          source.version, sourceTask.position ?? taskIds.length, task.title, sourceTask.dueInDays, new Date(task.dueAt)]);
+          source.version, sourceTask.position ?? taskIds.length, task.title, sourceTask.dueInDays, taskDues[index]!]);
       }
       if (document) await connection.execute(`INSERT INTO law_expedition_documents
         (organization_id, unit_id, space_id, expedition_id, document_type, document_number, recipient, origin_sector,
@@ -584,11 +592,13 @@ export class ExpeditionService {
       terms = { priority: effectivePriority('medium', current.minimumPriority), points: current.points, rules: current.rules, modelId: model.id,
         version: current.number, daysPerLevel: current.overdueDaysPerLevel, hasStages: current.stages.length > 0 };
     }
-    const dueAt = standaloneDueAt(terms && input.dueAt === undefined && input.dueInDays === undefined ? { ...input, dueInDays: maximumDays } : input);
-    if (terms && dueAt && dueAt.getTime() > Date.now() + maximumDays * DAY_MS + 60_000) throw new TypeError('Due date beyond the model maximum.');
-    if (!isValidCnjNumber(input.processCnj) || (!terms && (!input.title || input.title.trim() !== input.title)) || !dueAt) {
+    const requestedDue = standaloneDueAt(terms && input.dueAt === undefined && input.dueInDays === undefined ? { ...input, dueInDays: maximumDays } : input);
+    if (terms && requestedDue && requestedDue.getTime() > Date.now() + maximumDays * DAY_MS + 60_000) throw new TypeError('Due date beyond the model maximum.');
+    if (!isValidCnjNumber(input.processCnj) || (!terms && (!input.title || input.title.trim() !== input.title)) || !requestedDue) {
       throw new TypeError('Invalid standalone task.');
     }
+    // O limite do modelo vale para o prazo pedido; o dia sem expediente só empurra o vencimento para o dia útil seguinte.
+    const dueAt = await this.businessDue(this.pool, session, requestedDue);
     const initialStage = input.stage ?? 'pending';
     // Waiting for a signature is reached by asking for it, so that the request exists.
     if (initialStage === LAW_SIGNATURE_STAGE) throw new TypeError('Unknown initial stage.');
@@ -795,6 +805,9 @@ export class ExpeditionService {
       const schedulingBase = anchor[0]
         ? new Date(new Date(anchor[0].dueAt).getTime() - Number(anchor[0].dueInDays) * 86_400_000)
         : new Date(root.createdAt);
+      const migrationCalendar = await loadCalendarFor(connection, { organizationId: session.tenant.organizationId, unitId: session.tenant.unitId },
+        version.tasks.map((definition) => new Date(schedulingBase.getTime() + definition.dueInDays * 86_400_000)));
+      const businessDay = (due: Date): Date => adjustToBusinessDay(migrationCalendar, due);
       for (let index = 0; index < version.tasks.length; index++) {
         const definition = version.tasks[index]!;
         const existing = positions.get(index + 1);
@@ -806,10 +819,10 @@ export class ExpeditionService {
           const preserved = oldSnapshot[0];
           await this.insertTaskSnapshot(connection, session, spaceId, expeditionId, existing.id, templateId, version.number,
             index + 1, preserved?.title ?? definition.title, preserved?.dueInDays ?? definition.dueInDays,
-            new Date(preserved?.dueAt ?? new Date(schedulingBase.getTime() + definition.dueInDays * 86_400_000)));
+            new Date(preserved?.dueAt ?? businessDay(new Date(schedulingBase.getTime() + definition.dueInDays * 86_400_000))));
           continue;
         }
-        const dueAt = new Date(schedulingBase.getTime() + definition.dueInDays * 86_400_000);
+        const dueAt = businessDay(new Date(schedulingBase.getTime() + definition.dueInDays * 86_400_000));
         if (existing) {
           const [current] = await connection.execute<Array<RowDataPacket & { title: string }>>(`SELECT title FROM law_work_items
             WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND work_item_id = ? LIMIT 1`, [session.tenant.organizationId, session.tenant.unitId, spaceId, existing.id]);
@@ -1195,8 +1208,9 @@ export class ExpeditionService {
     if (input.title !== undefined && (!input.title.trim() || input.title.trim() !== input.title || input.title.length > 500)) {
       throw new TypeError('Invalid task title.');
     }
-    const dueAt = input.dueAt === undefined ? undefined : new Date(input.dueAt);
-    if ((dueAt && Number.isNaN(dueAt.getTime())) || (input.title === undefined && !dueAt)) throw new TypeError('Invalid task change.');
+    const requestedDue = input.dueAt === undefined ? undefined : new Date(input.dueAt);
+    if ((requestedDue && Number.isNaN(requestedDue.getTime())) || (input.title === undefined && !requestedDue)) throw new TypeError('Invalid task change.');
+    const dueAt = requestedDue && await this.businessDue(this.pool, session, requestedDue);
     await this.correcting(session, role, spaceId, workItemId, async (connection, item) => {
       if (!isTaskKindCode(item.code)) throw new ExpeditionItemNotFoundError();
       const changes: Record<string, { from: string | null; to: string }> = {};
@@ -1258,7 +1272,7 @@ export class ExpeditionService {
       throw new TypeError('Invalid task.');
     }
     const id = randomUUID();
-    const dueAt = new Date(Date.now() + input.dueInDays * DAY_MS);
+    const dueAt = await this.businessDue(this.pool, session, new Date(Date.now() + input.dueInDays * DAY_MS));
     await this.correcting(session, role, spaceId, expeditionId, async (connection, item, process) => {
       if (item.code !== 'expedition') throw new ExpeditionItemNotFoundError();
       const scope = [session.tenant.organizationId, session.tenant.unitId, spaceId] as const;

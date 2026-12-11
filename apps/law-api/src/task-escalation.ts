@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import type { Pool, RowDataPacket } from 'mysql2/promise';
+import type { UnitCalendar } from './agenda.js';
+import { loadCalendarFor, overdueBusinessDays } from './unit-calendar.js';
 import { TASK_PRIORITIES, escalatedPriority, type TaskPriority } from './task-models.js';
-
-const DAY_MS = 86_400_000;
 
 type DueRow = RowDataPacket & {
   organizationId: string; unitId: string; spaceId: string; taskId: string; current: TaskPriority; base: TaskPriority;
@@ -29,8 +29,15 @@ export class TaskEscalationService {
         AND s.workflow_id = wi.workflow_id AND s.state_id = wi.state_id AND s.is_terminal = FALSE
       WHERE wi.due_at IS NOT NULL AND wi.due_at < ?`, [now]);
     let raised = 0;
+    // Dias vencidos contam só os úteis da unidade (REI-717): fim de semana, feriado e recesso não aceleram a subida.
+    const calendars = new Map<string, UnitCalendar>();
     for (const row of rows) {
-      const overdueDays = Math.floor((now.getTime() - row.dueAt.getTime()) / DAY_MS);
+      const key = `${row.organizationId}/${row.unitId}`;
+      if (!calendars.has(key)) {
+        const unitDues = rows.filter((other) => other.organizationId === row.organizationId && other.unitId === row.unitId).map((other) => new Date(other.dueAt));
+        calendars.set(key, await loadCalendarFor(this.pool, row, unitDues, now));
+      }
+      const overdueDays = overdueBusinessDays(calendars.get(key)!, new Date(row.dueAt), now);
       const target = escalatedPriority(row.base, overdueDays, Number(row.daysPerLevel));
       const levels = TASK_PRIORITIES.indexOf(target) - TASK_PRIORITIES.indexOf(row.base);
       if (TASK_PRIORITIES.indexOf(target) <= TASK_PRIORITIES.indexOf(row.current)) continue;
