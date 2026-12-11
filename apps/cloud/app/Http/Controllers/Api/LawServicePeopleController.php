@@ -98,8 +98,12 @@ class LawServicePeopleController extends Controller
     /** @param array{membership_id: ?string, existing: bool} $result */
     private function respond(array $result): JsonResponse
     {
+        // O id da conta (subject) deixa o Law reconhecer o aceite: quando a lotação chega pela projeção, o convite deixa de ser pendente.
+        $subject = DB::table('company_memberships')->where('id', $result['membership_id'])->value('user_id');
+
         return response()->json([
-            'membership_id' => $result['membership_id'], 'existing_account' => $result['existing'], 'expires_in_hours' => 24,
+            'membership_id' => $result['membership_id'], 'subject' => (string) $subject,
+            'existing_account' => $result['existing'], 'expires_in_hours' => 24,
         ], 201);
     }
 }

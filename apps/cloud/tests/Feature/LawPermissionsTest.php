@@ -368,7 +368,8 @@ class LawPermissionsTest extends TestCase
         $this->configureLawService();
         $response = $this->signedLawServicePost('/api/internal/law/people/registrations', $this->registrationPayload($this->admin->id));
 
-        $response->assertCreated()->assertJsonPath('existing_account', false)->assertJsonPath('expires_in_hours', 24);
+        $response->assertCreated()->assertJsonPath('existing_account', false)->assertJsonPath('expires_in_hours', 24)
+            ->assertJsonPath('subject', User::where('email', 'nova@example.test')->value('id'));
         $this->assertDatabaseHas('users', ['email' => 'nova@example.test', 'status' => 'pendente']);
         $this->assertDatabaseHas('law_unit_memberships', [
             'law_unit_id' => $this->unitId, 'law_access_role_id' => $this->roles['operator'], 'status' => 'pendente',
