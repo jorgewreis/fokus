@@ -10,12 +10,16 @@ const replies: Replies = {
   'GET /authorization/profiles': { status: 200, body: [{ profileCode: 'server', displayName: 'Servidor', baseRole: 'server', custom: false, permissions: ['work.read'] }] },
   'GET /authorization/members': { status: 200, body: [{ subject: 'server-synthetic', displayName: 'Servidora Sintética', role: 'server', profileCode: 'server', profileName: 'Servidor', status: 'active', updatedAt: '2026-12-01T12:00:00.000Z' }] },
   'GET /authorization/audit': { status: 200, body: [] },
+  'GET /agenda/events': { status: 200, body: [] },
+  'GET /agenda/absences': { status: 200, body: [] },
+  'GET /agenda/absent': { status: 200, body: [] },
 };
 
 const screens = [
   { path: '/tasks', ready: (page: Page) => page.getByRole('button', { name: 'Ações de Certidão avulsa' }) },
   { path: '/sistema/usuarios', ready: (page: Page) => page.getByRole('searchbox', { name: 'Buscar pessoas' }) },
   { path: '/sistema/perfis', ready: (page: Page) => page.getByRole('button', { name: 'Novo perfil' }) },
+  { path: '/sistema/agenda', ready: (page: Page) => page.getByRole('grid', { name: /Calendário de/ }) },
   { path: '/audit', ready: (page: Page) => page.getByRole('searchbox') },
 ];
 

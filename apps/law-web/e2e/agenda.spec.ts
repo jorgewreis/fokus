@@ -1,0 +1,127 @@
+import { expect, test } from '@playwright/test';
+import { mockApi, signedIn, type Replies } from './support';
+
+// REI-716: Agenda da unidade. A data do navegador fica fixa para o mês exibido não depender do dia da execução.
+const reader = { role: 'server' as const, moduleEnabled: true, substitute: false, permissions: ['work.read'], policies: {} };
+const manager = { role: 'lead' as const, moduleEnabled: true, substitute: false, permissions: ['work.read', 'profiles.read', 'agenda.manage', 'absences.manage'], policies: {} };
+
+const holiday = { id: 'e1', kind: 'municipal_holiday', startsOn: '2026-12-08', endsOn: '2026-12-08', description: 'Feriado sintético', coverage: 'full' };
+const anonymous = { id: 'a1', subject: 'maria', displayName: 'Maria Sintética', startsOn: '2026-12-10', endsOn: '2026-12-14' };
+const detailed = { ...anonymous, kind: 'medical_leave', reason: 'Motivo sintético', note: null };
+
+function replies(authorization: object, items: { events?: object[]; absences?: object[] } = {}): Replies {
+  const events = [...(items.events ?? [])];
+  return {
+    ...signedIn,
+    'GET /auth/authorization': { status: 200, body: authorization },
+    'GET /agenda/events': () => ({ status: 200, body: events }),
+    'GET /agenda/absences': { status: 200, body: items.absences ?? [] },
+    'GET /agenda/absent': { status: 200, body: (items.absences ?? []).filter((item) => (item as { startsOn: string }).startsOn <= '2026-12-11') },
+    'GET /authorization/members': { status: 200, body: [{ subject: 'maria', displayName: 'Maria Sintética', userIdentifier: 'maria', status: 'active', role: 'server', profileCode: 'server', profileName: 'Servidor', cpfLinked: true, updatedAt: '2026-12-01T00:00:00.000Z', profiles: [] }] },
+    'POST /agenda/events': (_url, body) => { events.push({ id: `e${events.length + 1}`, ...(body as object) }); return { status: 201, body: {} }; },
+  };
+}
+
+test.beforeEach(async ({ page }) => { await page.clock.setFixedTime(new Date('2026-12-11T12:00:00-03:00')); });
+
+test('lets a reader consult the month without the type or the reason of an absence', async ({ page }) => {
+  const calls = await mockApi(page, replies(reader, { events: [holiday], absences: [anonymous] }));
+  await page.goto('/sistema/agenda');
+
+  await expect(page.getByRole('heading', { name: 'Agenda', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'dezembro de 2026' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Afastados hoje' })).toContainText('Maria Sintética');
+  await expect(page.getByRole('button', { name: 'Feriado sintético' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Escala de afastamentos' })).toBeVisible();
+  for (const name of ['Novo evento', 'Novo afastamento', 'Carregar feriados nacionais']) await expect(page.getByRole('button', { name })).toHaveCount(0);
+
+  await page.getByRole('gridcell', { name: '10/12/2026' }).getByRole('button', { name: 'Maria Sintética' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Maria Sintética' });
+  await expect(dialog).toContainText('10/12/2026 a 14/12/2026');
+  await expect(dialog).not.toContainText(/Licença|Motivo|Observação/);
+  expect(calls.filter((call) => !call.key.startsWith('GET '))).toEqual([]);
+});
+
+test('marks the days without office hours and moves between months and views', async ({ page }) => {
+  await mockApi(page, replies(reader, { events: [holiday] }));
+  await page.goto('/sistema/agenda');
+
+  await expect(page.getByRole('gridcell', { name: '08/12/2026' })).toHaveClass(/is-closed/);
+  await expect(page.getByRole('gridcell', { name: '12/12/2026' })).toHaveClass(/is-closed/);
+  await expect(page.getByRole('gridcell', { name: '11/12/2026' })).toHaveClass(/is-today/);
+  await expect(page.getByRole('gridcell', { name: '09/12/2026' })).not.toHaveClass(/is-closed/);
+
+  await page.getByRole('button', { name: 'Lista' }).click();
+  await expect(page.getByRole('row', { name: /08\/12\/2026.*Feriado sintético.*Feriado municipal/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Próximo mês' }).click();
+  await expect(page.getByRole('heading', { name: 'janeiro de 2027' })).toBeVisible();
+});
+
+test('shows the empty and the failure states', async ({ page }) => {
+  await mockApi(page, replies(reader));
+  await page.goto('/sistema/agenda');
+  await expect(page.getByRole('region', { name: 'Afastados hoje' })).toContainText('Ninguém afastado hoje');
+  await page.getByRole('button', { name: 'Lista' }).click();
+  await expect(page.getByText('Nada na agenda neste mês.')).toBeVisible();
+
+  const failing = await page.context().newPage();
+  await mockApi(failing, { ...replies(reader), 'GET /agenda/events': { status: 500, body: { error: 'boom' } } });
+  await failing.goto('/sistema/agenda');
+  await expect(failing.getByRole('alert').filter({ hasText: 'agenda' })).toContainText('Não foi possível carregar a agenda');
+  await expect(failing.getByRole('button', { name: 'Tentar novamente' })).toBeVisible();
+});
+
+test('lets the lead register an event and an absence with its reason', async ({ page }) => {
+  const sent: Array<{ key: string; body: unknown }> = [];
+  const base = replies(manager, { absences: [detailed] });
+  const calls = await mockApi(page, {
+    ...base,
+    'POST /agenda/absences': (_url, body) => { sent.push({ key: 'POST /agenda/absences', body }); return { status: 201, body: {} }; },
+  });
+  await page.goto('/sistema/agenda');
+
+  await page.getByRole('button', { name: 'Novo evento' }).click();
+  const eventDialog = page.getByRole('dialog', { name: 'Novo evento' });
+  await eventDialog.getByLabel('Tipo').selectOption('state_holiday');
+  await eventDialog.getByLabel('Descrição').fill('Dois de Julho');
+  await eventDialog.getByLabel('Início').fill('2026-12-21');
+  await eventDialog.getByRole('button', { name: 'Salvar evento' }).click();
+  await expect(page.getByRole('status')).toContainText('Evento criado e auditado');
+  await expect(page.getByRole('button', { name: 'Dois de Julho' })).toBeVisible();
+  expect(calls.find((call) => call.key === 'POST /agenda/events')?.body)
+    .toEqual({ kind: 'state_holiday', startsOn: '2026-12-21', endsOn: '2026-12-21', description: 'Dois de Julho', coverage: 'full' });
+  expect(calls.find((call) => call.key === 'POST /agenda/events')?.csrf).toBeTruthy();
+
+  await page.getByRole('button', { name: 'Novo afastamento' }).click();
+  const absenceDialog = page.getByRole('dialog', { name: 'Novo afastamento' });
+  await absenceDialog.getByLabel('Pessoa').selectOption('maria');
+  await absenceDialog.getByLabel('Tipo').selectOption('vacation');
+  await absenceDialog.getByLabel('Início').fill('2026-12-22');
+  await absenceDialog.getByLabel('Fim').fill('2026-12-30');
+  await absenceDialog.getByLabel(/Motivo/).fill('Férias regulamentares');
+  await absenceDialog.getByRole('button', { name: 'Salvar afastamento' }).click();
+  await expect(page.getByRole('status')).toContainText('Afastamento registrado e auditado');
+  expect(sent[0]?.body).toEqual({ subject: 'maria', kind: 'vacation', startsOn: '2026-12-22', endsOn: '2026-12-30', reason: 'Férias regulamentares', note: null });
+
+  await page.getByRole('gridcell', { name: '10/12/2026' }).getByRole('button', { name: 'Maria Sintética' }).click();
+  await expect(page.getByRole('dialog', { name: 'Editar afastamento' }).getByLabel(/Motivo/)).toHaveValue('Motivo sintético');
+});
+
+test('loads the national holidays of the year for review, with the recess unchecked', async ({ page }) => {
+  const calls = await mockApi(page, replies(manager, { events: [{ ...holiday, startsOn: '2026-12-25', endsOn: '2026-12-25', description: 'Natal' }] }));
+  await page.goto('/sistema/agenda');
+
+  await page.getByRole('button', { name: 'Carregar feriados nacionais' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Carregar feriados nacionais' });
+  await expect(dialog.getByRole('checkbox', { name: /Natal/ })).toBeDisabled();
+  await expect(dialog.getByRole('checkbox', { name: /Natal/ })).not.toBeChecked();
+  await expect(dialog.getByRole('checkbox', { name: /Sexta-feira Santa.*03\/04\/2026/ })).toBeChecked();
+  await expect(dialog.getByRole('checkbox', { name: /Recesso forense/ })).not.toBeChecked();
+  await dialog.getByRole('checkbox', { name: /Tiradentes/ }).uncheck();
+  await dialog.getByRole('button', { name: /^Salvar \d+ feriados$/ }).click();
+  await expect(page.getByRole('status')).toContainText('feriados salvos e auditados');
+  const posts = calls.filter((call) => call.key === 'POST /agenda/events');
+  expect(posts).toHaveLength(12);
+  expect(posts.map((call) => (call.body as { description: string }).description)).not.toContain('Tiradentes');
+  expect(posts.map((call) => (call.body as { description: string }).description)).not.toContain('Recesso forense');
+});

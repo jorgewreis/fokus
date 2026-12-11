@@ -1,0 +1,412 @@
+'use client';
+
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { PageHeading, PageShell } from '@fokus/ui';
+import { lawGet, lawSend, type LawAuthorizationView, type LawUnitMemberView } from '../../../lib/law-api';
+import { nationalHolidays, type Coverage, type EventKind } from './holidays';
+import '../../settings/permissions/permissions-panel.css';
+import './agenda.css';
+
+type CalendarEvent = { id: string; kind: EventKind; startsOn: string; endsOn: string; description: string; coverage: Coverage };
+type AbsenceKind = 'vacation' | 'medical_leave' | 'license' | 'training' | 'travel' | 'other';
+/** Quem só consulta recebe pessoa e período; tipo, motivo e observação existem só para quem gerencia afastamentos. */
+type Absence = { id: string; subject: string; displayName: string | null; startsOn: string; endsOn: string; kind?: AbsenceKind; reason?: string | null; note?: string | null };
+
+const eventKindLabels: Record<EventKind, string> = {
+  national_holiday: 'Feriado nacional', state_holiday: 'Feriado estadual', municipal_holiday: 'Feriado municipal',
+  optional_point: 'Ponto facultativo', recess: 'Recesso', no_office_day: 'Dia sem expediente',
+};
+const absenceKindLabels: Record<AbsenceKind, string> = {
+  vacation: 'Férias', medical_leave: 'Licença médica', license: 'Licença', training: 'Capacitação', travel: 'Viagem a serviço', other: 'Outro',
+};
+const monthNames = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+const weekdays = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+
+const pad = (value: number) => String(value).padStart(2, '0');
+const toIso = (year: number, month: number, day: number) => `${year}-${pad(month + 1)}-${pad(day)}`;
+const daysIn = (year: number, month: number) => new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+const weekdayOf = (iso: string) => new Date(`${iso}T00:00:00Z`).getUTCDay();
+const dayLabel = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
+const periodLabel = (from: string, to: string) => (from === to ? dayLabel(from) : `${dayLabel(from)} a ${dayLabel(to)}`);
+const today = () => { const now = new Date(); return toIso(now.getFullYear(), now.getMonth(), now.getDate()); };
+const covers = (item: { startsOn: string; endsOn: string }, iso: string) => item.startsOn <= iso && iso <= item.endsOn;
+
+type Panel =
+  | { type: 'event'; event: CalendarEvent | null }
+  | { type: 'absence'; absence: Absence | null }
+  | { type: 'holidays' };
+
+/**
+ * Agenda (REI-716): feriados, dias sem expediente e afastamentos da unidade. Todos consultam; a chefia edita.
+ * Sem a permissão de gerenciar afastamentos a tela não recebe nem mostra o tipo e o motivo.
+ */
+export function AgendaWorkspace() {
+  const start = today();
+  const [year, setYear] = useState(Number(start.slice(0, 4)));
+  const [month, setMonth] = useState(Number(start.slice(5, 7)) - 1);
+  const [view, setView] = useState<'month' | 'list'>('month');
+  const [kindFilter, setKindFilter] = useState('all');
+  const [personFilter, setPersonFilter] = useState('all');
+  const [authorization, setAuthorization] = useState<LawAuthorizationView | null>(null);
+  const [events, setEvents] = useState<CalendarEvent[]>([]);
+  const [absences, setAbsences] = useState<Absence[]>([]);
+  const [absentToday, setAbsentToday] = useState<Absence[]>([]);
+  const [members, setMembers] = useState<LawUnitMemberView[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [panel, setPanel] = useState<Panel | null>(null);
+  const [notice, setNotice] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  const canManageEvents = Boolean(authorization?.permissions.includes('agenda.manage'));
+  const canManageAbsences = Boolean(authorization?.permissions.includes('absences.manage'));
+
+  const first = toIso(year, month, 1);
+  const last = toIso(year, month, daysIn(year, month));
+
+  const load = useCallback(async () => {
+    const [currentAuthorization, nextEvents, nextAbsences, nowAbsent] = await Promise.all([
+      lawGet<LawAuthorizationView>('/auth/authorization'),
+      lawGet<CalendarEvent[]>(`/agenda/events?from=${first}&to=${last}`),
+      lawGet<Absence[]>(`/agenda/absences?from=${first}&to=${last}`),
+      lawGet<Absence[]>(`/agenda/absent?date=${today()}`),
+    ]);
+    setAuthorization(currentAuthorization);
+    setEvents(nextEvents);
+    setAbsences(nextAbsences);
+    setAbsentToday(nowAbsent);
+    setFailed(false);
+    setLoaded(true);
+  }, [first, last]);
+
+  useEffect(() => {
+    let active = true;
+    void Promise.resolve().then(load).catch(() => { if (active) setFailed(true); });
+    return () => { active = false; };
+  }, [load]);
+
+  // A lista de pessoas só serve ao formulário de afastamento, que é de quem gerencia afastamentos.
+  useEffect(() => {
+    if (!canManageAbsences) return;
+    let active = true;
+    void lawGet<LawUnitMemberView[]>('/authorization/members').then((list) => { if (active) setMembers(list.filter((member) => member.status === 'active')); })
+      .catch(() => { if (active) setMembers([]); });
+    return () => { active = false; };
+  }, [canManageAbsences]);
+
+  function move(delta: number) {
+    const next = new Date(Date.UTC(year, month + delta, 1));
+    setYear(next.getUTCFullYear());
+    setMonth(next.getUTCMonth());
+  }
+
+  const visibleEvents = useMemo(() => events.filter((event) => kindFilter === 'all' || kindFilter === event.kind), [events, kindFilter]);
+  const visibleAbsences = useMemo(() => (kindFilter === 'all' || kindFilter === 'absences' ? absences : [])
+    .filter((absence) => personFilter === 'all' || absence.subject === personFilter), [absences, kindFilter, personFilter]);
+  const people = useMemo(() => [...new Map(absences.map((absence) => [absence.subject, absence.displayName ?? absence.subject])).entries()]
+    .sort((left, right) => left[1].localeCompare(right[1], 'pt-BR')), [absences]);
+
+  async function send(action: () => Promise<unknown>, success: string) {
+    setSaving(true);
+    try {
+      await action();
+      setPanel(null);
+      await load();
+      setNotice(success);
+    } catch {
+      setNotice('Não foi possível salvar. Confira os dados e tente novamente.');
+    } finally { setSaving(false); }
+  }
+
+  const heading = <PageHeading title="Agenda" description="Feriados, dias sem expediente e afastamentos da unidade. Prazos e distribuição leem daqui." />;
+
+  if (failed) {
+    return <PageShell className="permissions-page perm-page">{heading}
+      <p className="permissions-live-notice" role="alert">Não foi possível carregar a agenda desta unidade. Confira sua conexão e tente novamente.</p>
+      <button className="permissions-secondary-button" type="button" onClick={() => { setFailed(false); void load().catch(() => setFailed(true)); }}>Tentar novamente</button>
+    </PageShell>;
+  }
+
+  const monthTitle = `${monthNames[month]} de ${year}`;
+  const cells: Array<string | null> = [
+    ...Array.from({ length: weekdayOf(first) }, () => null),
+    ...Array.from({ length: daysIn(year, month) }, (_, index) => toIso(year, month, index + 1)),
+  ];
+  while (cells.length % 7 !== 0) cells.push(null);
+
+  return (
+    <PageShell className="permissions-page perm-page ag-page">
+      {heading}
+
+      <div className="ag-actions" role="group" aria-label="Ações da agenda">
+        {canManageEvents && <button type="button" className="perm-primary-button" onClick={() => setPanel({ type: 'event', event: null })}>Novo evento</button>}
+        {canManageAbsences && <button type="button" className="perm-primary-button" onClick={() => setPanel({ type: 'absence', absence: null })}>Novo afastamento</button>}
+        {canManageEvents && <button type="button" className="perm-secondary-button" onClick={() => setPanel({ type: 'holidays' })}>Carregar feriados nacionais</button>}
+      </div>
+
+      <section className="ag-today" aria-label="Afastados hoje">
+        <strong>Afastados hoje</strong>
+        {!loaded ? <span>Carregando…</span>
+          : absentToday.length === 0 ? <span>Ninguém afastado hoje.</span>
+            : <span>{absentToday.map((absence) => absence.displayName ?? absence.subject).join(', ')}</span>}
+      </section>
+
+      <section className="perm-card ag-card" aria-labelledby="ag-title">
+        <div className="ag-toolbar">
+          <div className="ag-month">
+            <button type="button" aria-label="Mês anterior" onClick={() => move(-1)}>‹</button>
+            <h2 id="ag-title" aria-live="polite">{monthTitle}</h2>
+            <button type="button" aria-label="Próximo mês" onClick={() => move(1)}>›</button>
+            <button type="button" className="perm-secondary-button" onClick={() => { setYear(Number(start.slice(0, 4))); setMonth(Number(start.slice(5, 7)) - 1); }}>Hoje</button>
+          </div>
+          <div className="ag-filters">
+            <label>Tipo
+              <select value={kindFilter} onChange={(event) => setKindFilter(event.target.value)}>
+                <option value="all">Todos</option>
+                {(Object.keys(eventKindLabels) as EventKind[]).map((kind) => <option key={kind} value={kind}>{eventKindLabels[kind]}</option>)}
+                <option value="absences">Afastamentos</option>
+              </select>
+            </label>
+            <label>Pessoa
+              <select value={personFilter} onChange={(event) => setPersonFilter(event.target.value)}>
+                <option value="all">Todas</option>
+                {people.map(([subject, name]) => <option key={subject} value={subject}>{name}</option>)}
+              </select>
+            </label>
+            <div className="ag-views" role="group" aria-label="Visão">
+              <button type="button" aria-pressed={view === 'month'} onClick={() => setView('month')}>Mês</button>
+              <button type="button" aria-pressed={view === 'list'} onClick={() => setView('list')}>Lista</button>
+            </div>
+          </div>
+        </div>
+
+        {!loaded ? <p className="ag-empty" role="status">Carregando a agenda…</p>
+          : view === 'month' ? (
+            <div className="ag-grid" role="grid" aria-label={`Calendário de ${monthTitle}`}>
+              {weekdays.map((name) => <div key={name} role="columnheader" className="ag-weekday">{name}</div>)}
+              {cells.map((iso, index) => {
+                if (!iso) return <div key={`blank-${index}`} role="gridcell" className="ag-cell ag-cell--blank" />;
+                const dayEvents = visibleEvents.filter((event) => covers(event, iso));
+                const dayAbsences = visibleAbsences.filter((absence) => covers(absence, iso));
+                const closed = [0, 6].includes(weekdayOf(iso)) || events.some((event) => event.coverage === 'full' && covers(event, iso));
+                return <div key={iso} role="gridcell" aria-label={dayLabel(iso)} className={`ag-cell${closed ? ' is-closed' : ''}${iso === start ? ' is-today' : ''}`}>
+                  <span className="ag-day">{Number(iso.slice(8, 10))}</span>
+                  {dayEvents.map((event) => <button key={event.id} type="button" className={`ag-chip ag-chip--${event.kind}`}
+                    onClick={() => setPanel({ type: 'event', event })}>{event.description}{event.coverage === 'half' ? ' (meio expediente)' : ''}</button>)}
+                  {dayAbsences.slice(0, 2).map((absence) => <button key={absence.id} type="button" className="ag-chip ag-chip--absence"
+                    onClick={() => setPanel({ type: 'absence', absence })}>{absence.displayName ?? absence.subject}</button>)}
+                  {dayAbsences.length > 2 && <span className="ag-more">+{dayAbsences.length - 2} afastados</span>}
+                </div>;
+              })}
+            </div>
+          ) : (
+            <div className="permissions-table-scroll">
+              {visibleEvents.length + visibleAbsences.length === 0 ? <p className="ag-empty">Nada na agenda neste mês.</p> : (
+                <table className="permissions-table">
+                  <thead><tr><th scope="col">Período</th><th scope="col">O quê</th><th scope="col">Tipo</th></tr></thead>
+                  <tbody>
+                    {[...visibleEvents.map((event) => ({ key: `e-${event.id}`, from: event.startsOn, to: event.endsOn,
+                      label: event.description + (event.coverage === 'half' ? ' (meio expediente)' : ''), type: eventKindLabels[event.kind], open: () => setPanel({ type: 'event', event }) })),
+                    ...visibleAbsences.map((absence) => ({ key: `a-${absence.id}`, from: absence.startsOn, to: absence.endsOn,
+                      label: absence.displayName ?? absence.subject, type: absence.kind ? absenceKindLabels[absence.kind] : 'Afastamento', open: () => setPanel({ type: 'absence', absence }) }))]
+                      .sort((left, right) => left.from.localeCompare(right.from) || left.label.localeCompare(right.label, 'pt-BR'))
+                      .map((row) => <tr key={row.key}>
+                        <td>{periodLabel(row.from, row.to)}</td>
+                        <td><button type="button" className="ag-link" onClick={row.open}>{row.label}</button></td>
+                        <td>{row.type}</td>
+                      </tr>)}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          )}
+      </section>
+
+      {loaded && visibleAbsences.length > 0 && (
+        <section className="perm-card ag-card" aria-labelledby="ag-scale-title">
+          <h2 id="ag-scale-title">Escala de afastamentos</h2>
+          <p className="ag-sub">Quem está fora em {monthTitle}.</p>
+          <div className="ag-scale" style={{ ['--days' as string]: daysIn(year, month) }}>
+            {[...new Map(visibleAbsences.map((absence) => [absence.subject, absence.displayName ?? absence.subject])).entries()].map(([subject, name]) => <div key={subject} className="ag-scale-row">
+              <span className="ag-scale-name">{name}</span>
+              <div className="ag-scale-track">
+                {visibleAbsences.filter((absence) => absence.subject === subject).map((absence) => {
+                  const from = Math.max(1, absence.startsOn < first ? 1 : Number(absence.startsOn.slice(8, 10)));
+                  const to = absence.endsOn > last ? daysIn(year, month) : Number(absence.endsOn.slice(8, 10));
+                  return <button key={absence.id} type="button" className="ag-scale-bar" style={{ gridColumn: `${from} / ${to + 1}` }}
+                    aria-label={`${name}: ${periodLabel(absence.startsOn, absence.endsOn)}`} onClick={() => setPanel({ type: 'absence', absence })} />;
+                })}
+              </div>
+            </div>)}
+          </div>
+        </section>
+      )}
+
+      {notice && <p className="permissions-live-notice" role="status">{notice}<button type="button" aria-label="Fechar aviso" onClick={() => setNotice('')}>×</button></p>}
+
+      {panel?.type === 'event' && <EventPanel key={panel.event?.id ?? 'new'} event={panel.event} canManage={canManageEvents} saving={saving} onClose={() => setPanel(null)}
+        onSave={(input) => void send(() => panel.event ? lawSend('PUT', `/agenda/events/${panel.event.id}`, input) : lawSend('POST', '/agenda/events', input),
+          panel.event ? 'Evento atualizado e auditado.' : 'Evento criado e auditado.')}
+        onDelete={panel.event ? () => void send(() => lawSend('DELETE', `/agenda/events/${panel.event!.id}`), 'Evento excluído e auditado.') : undefined} />}
+      {panel?.type === 'absence' && <AbsencePanel key={panel.absence?.id ?? 'new'} absence={panel.absence} canManage={canManageAbsences} members={members} saving={saving}
+        defaultDate={first} onClose={() => setPanel(null)}
+        onSave={(input) => void send(() => panel.absence ? lawSend('PUT', `/agenda/absences/${panel.absence.id}`, { ...input, subject: undefined })
+          : lawSend('POST', '/agenda/absences', input), panel.absence ? 'Afastamento atualizado e auditado.' : 'Afastamento registrado e auditado.')}
+        onDelete={panel.absence ? () => void send(() => lawSend('DELETE', `/agenda/absences/${panel.absence!.id}`), 'Afastamento excluído e auditado.') : undefined} />}
+      {panel?.type === 'holidays' && <HolidaysPanel year={year} existing={events} saving={saving} onClose={() => setPanel(null)}
+        onSave={(items) => void send(async () => { for (const item of items) await lawSend('POST', '/agenda/events', item); },
+          `${items.length} ${items.length === 1 ? 'feriado salvo' : 'feriados salvos'} e auditados.`)} />}
+    </PageShell>
+  );
+}
+
+function Drawer({ title, subtitle, onClose, children }: { title: string; subtitle?: string; onClose: () => void; children: React.ReactNode }) {
+  return <div className="permissions-modal-backdrop ag-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+    <section className="permissions-dialog ag-drawer" role="dialog" aria-modal="true" aria-label={title}>
+      <div className="permissions-dialog-heading"><div><h2>{title}</h2>{subtitle && <p>{subtitle}</p>}</div>
+        <button type="button" aria-label="Fechar" onClick={onClose}>×</button></div>
+      {children}
+    </section>
+  </div>;
+}
+
+function EventPanel({ event, canManage, saving, onClose, onSave, onDelete }: {
+  event: CalendarEvent | null; canManage: boolean; saving: boolean; onClose: () => void;
+  onSave: (input: Omit<CalendarEvent, 'id'>) => void; onDelete?: () => void;
+}) {
+  const [kind, setKind] = useState<EventKind>(event?.kind ?? 'municipal_holiday');
+  const [startsOn, setStartsOn] = useState(event?.startsOn ?? '');
+  const [endsOn, setEndsOn] = useState(event?.endsOn ?? '');
+  const [description, setDescription] = useState(event?.description ?? '');
+  const [coverage, setCoverage] = useState<Coverage>(event?.coverage ?? 'full');
+
+  if (!canManage && event) {
+    return <Drawer title={event.description} subtitle={eventKindLabels[event.kind]} onClose={onClose}>
+      <p>{periodLabel(event.startsOn, event.endsOn)} · {event.coverage === 'half' ? 'meio expediente' : 'sem expediente'}</p>
+    </Drawer>;
+  }
+
+  function submit(submitEvent: FormEvent<HTMLFormElement>) {
+    submitEvent.preventDefault();
+    onSave({ kind, startsOn, endsOn: endsOn || startsOn, description: description.trim(), coverage });
+  }
+
+  return <Drawer title={event ? 'Editar evento' : 'Novo evento'} subtitle="Feriado, ponto facultativo, recesso ou dia sem expediente." onClose={onClose}>
+    <form onSubmit={submit} className="ag-form">
+      <label className="permissions-field">Tipo
+        <select value={kind} onChange={(changed) => setKind(changed.target.value as EventKind)}>
+          {(Object.keys(eventKindLabels) as EventKind[]).map((value) => <option key={value} value={value}>{eventKindLabels[value]}</option>)}
+        </select></label>
+      <label className="permissions-field">Descrição
+        <input required maxLength={160} value={description} onChange={(changed) => setDescription(changed.target.value)} placeholder="Ex.: Dois de Julho" /></label>
+      <div className="ag-dates">
+        <label className="permissions-field">Início<input type="date" required value={startsOn} onChange={(changed) => setStartsOn(changed.target.value)} /></label>
+        <label className="permissions-field">Fim<input type="date" value={endsOn} min={startsOn} onChange={(changed) => setEndsOn(changed.target.value)} /></label>
+      </div>
+      <label className="permissions-field">Abrangência
+        <select value={coverage} onChange={(changed) => setCoverage(changed.target.value as Coverage)}>
+          <option value="full">Expediente integral (sem expediente)</option>
+          <option value="half">Meio expediente (continua dia útil)</option>
+        </select></label>
+      <div className="permissions-form-actions">
+        {onDelete && <button type="button" className="permissions-secondary-button ag-danger" disabled={saving} onClick={onDelete}>Excluir</button>}
+        <button type="button" className="permissions-secondary-button" onClick={onClose}>Cancelar</button>
+        <button type="submit" className="permissions-primary-button" disabled={saving}>{saving ? 'Salvando…' : 'Salvar evento'}</button>
+      </div>
+    </form>
+  </Drawer>;
+}
+
+function AbsencePanel({ absence, canManage, members, saving, defaultDate, onClose, onSave, onDelete }: {
+  absence: Absence | null; canManage: boolean; members: LawUnitMemberView[]; saving: boolean; defaultDate: string; onClose: () => void;
+  onSave: (input: { subject: string; kind: AbsenceKind; startsOn: string; endsOn: string; reason: string | null; note: string | null }) => void; onDelete?: () => void;
+}) {
+  const [subject, setSubject] = useState(absence?.subject ?? '');
+  const [kind, setKind] = useState<AbsenceKind>(absence?.kind ?? 'vacation');
+  const [startsOn, setStartsOn] = useState(absence?.startsOn ?? defaultDate);
+  const [endsOn, setEndsOn] = useState(absence?.endsOn ?? '');
+  const [reason, setReason] = useState(absence?.reason ?? '');
+  const [note, setNote] = useState(absence?.note ?? '');
+
+  // Sem a permissão, só pessoa e período: o tipo e o motivo nem chegam ao navegador.
+  if (!canManage && absence) {
+    return <Drawer title={absence.displayName ?? absence.subject} subtitle="Afastado no período" onClose={onClose}>
+      <p>{periodLabel(absence.startsOn, absence.endsOn)}</p>
+    </Drawer>;
+  }
+
+  function submit(submitEvent: FormEvent<HTMLFormElement>) {
+    submitEvent.preventDefault();
+    onSave({ subject, kind, startsOn, endsOn: endsOn || startsOn, reason: reason.trim() || null, note: note.trim() || null });
+  }
+
+  return <Drawer title={absence ? 'Editar afastamento' : 'Novo afastamento'} subtitle="O tipo, o motivo e a observação só aparecem para quem gerencia afastamentos." onClose={onClose}>
+    <form onSubmit={submit} className="ag-form">
+      {absence ? <p><strong>{absence.displayName ?? absence.subject}</strong></p> : (
+        <label className="permissions-field">Pessoa
+          <select required value={subject} onChange={(changed) => setSubject(changed.target.value)}>
+            <option value="">Escolha uma pessoa</option>
+            {members.map((member) => <option key={member.subject} value={member.subject}>{member.displayName ?? member.userIdentifier}</option>)}
+          </select></label>
+      )}
+      <label className="permissions-field">Tipo
+        <select value={kind} onChange={(changed) => setKind(changed.target.value as AbsenceKind)}>
+          {(Object.keys(absenceKindLabels) as AbsenceKind[]).map((value) => <option key={value} value={value}>{absenceKindLabels[value]}</option>)}
+        </select></label>
+      <div className="ag-dates">
+        <label className="permissions-field">Início<input type="date" required value={startsOn} onChange={(changed) => setStartsOn(changed.target.value)} /></label>
+        <label className="permissions-field">Fim<input type="date" required value={endsOn} min={startsOn} onChange={(changed) => setEndsOn(changed.target.value)} /></label>
+      </div>
+      <label className="permissions-field">Motivo (visível só à chefia)
+        <input maxLength={200} value={reason} onChange={(changed) => setReason(changed.target.value)} /></label>
+      <label className="permissions-field">Observação (visível só à chefia)
+        <textarea maxLength={500} rows={3} value={note} onChange={(changed) => setNote(changed.target.value)} /></label>
+      <div className="permissions-form-actions">
+        {onDelete && <button type="button" className="permissions-secondary-button ag-danger" disabled={saving} onClick={onDelete}>Excluir</button>}
+        <button type="button" className="permissions-secondary-button" onClick={onClose}>Cancelar</button>
+        <button type="submit" className="permissions-primary-button" disabled={saving || (!absence && !subject)}>{saving ? 'Salvando…' : 'Salvar afastamento'}</button>
+      </div>
+    </form>
+  </Drawer>;
+}
+
+function HolidaysPanel({ year, existing, saving, onClose, onSave }: {
+  year: number; existing: CalendarEvent[]; saving: boolean; onClose: () => void; onSave: (items: Array<Omit<CalendarEvent, 'id'>>) => void;
+}) {
+  const [targetYear, setTargetYear] = useState(year);
+  const suggestions = useMemo(() => nationalHolidays(targetYear), [targetYear]);
+  const taken = (item: { startsOn: string; description: string }) => existing.some((event) => event.startsOn === item.startsOn && event.description === item.description);
+  const [unchecked, setUnchecked] = useState<Set<string>>(new Set());
+  const key = (item: { startsOn: string; description: string }) => `${item.startsOn}|${item.description}`;
+  const isOn = (item: { startsOn: string; description: string; optional?: boolean }) => !taken(item) && (item.optional ? unchecked.has(`on:${key(item)}`) : !unchecked.has(key(item)));
+  const chosen = suggestions.filter(isOn);
+
+  function toggle(item: { startsOn: string; description: string; optional?: boolean }) {
+    setUnchecked((current) => {
+      const next = new Set(current);
+      const flag = item.optional ? `on:${key(item)}` : key(item);
+      if (next.has(flag)) next.delete(flag); else next.add(flag);
+      return next;
+    });
+  }
+
+  return <Drawer title="Carregar feriados nacionais" subtitle="Revise a lista antes de salvar. Estaduais da Bahia e municipais de Ilhéus se cadastram à mão." onClose={onClose}>
+    <label className="permissions-field">Ano
+      <input type="number" min={2000} max={2100} value={targetYear} onChange={(changed) => { setTargetYear(Number(changed.target.value) || year); setUnchecked(new Set()); }} /></label>
+    <ul className="ag-suggestions">
+      {suggestions.map((item) => <li key={key(item)}>
+        <label>
+          <input type="checkbox" checked={isOn(item)} disabled={taken(item)} onChange={() => toggle(item)} />
+          <span><strong>{item.description}</strong> · {periodLabel(item.startsOn, item.endsOn)}
+            <small>{eventKindLabels[item.kind]}{item.coverage === 'half' ? ' · meio expediente' : ''}{taken(item) ? ' · já cadastrado' : ''}{item.optional ? ' · confira o regimento do tribunal' : ''}</small></span>
+        </label>
+      </li>)}
+    </ul>
+    <div className="permissions-form-actions">
+      <button type="button" className="permissions-secondary-button" onClick={onClose}>Cancelar</button>
+      <button type="button" className="permissions-primary-button" disabled={saving || chosen.length === 0}
+        onClick={() => onSave(chosen.map(({ startsOn, endsOn, kind, description, coverage }) => ({ startsOn, endsOn, kind, description, coverage })))}>
+        {saving ? 'Salvando…' : `Salvar ${chosen.length} ${chosen.length === 1 ? 'feriado' : 'feriados'}`}</button>
+    </div>
+  </Drawer>;
+}

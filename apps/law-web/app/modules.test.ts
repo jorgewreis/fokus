@@ -11,18 +11,20 @@ describe('menu lateral por módulo', () => {
 
   it('shows only the modules and items the profile may open', () => {
     const modules = visibleModules(['work.read', 'process.read']);
-    expect(modules.map((module) => module.id)).toEqual(['inicio', 'expedicoes', 'processos']);
+    expect(modules.map((module) => module.id)).toEqual(['inicio', 'expedicoes', 'processos', 'sistema']);
     expect(modules[1]!.settings).toEqual([]);
     expect(modules[1]!.action).toBeUndefined();
   });
 
-  it('opens Gestão do Sistema on Usuários, without a Painel, and only to who may read it (REI-712)', () => {
+  it('opens Gestão do Sistema on Usuários, without a Painel, with Agenda for any reader (REI-712, REI-716)', () => {
     const sistema = (permissions: string[]) => visibleModules(permissions).find((module) => module.id === 'sistema');
-    expect(sistema(['profiles.read', 'audit.read'])?.items.map((item) => item.label)).toEqual(['Usuários', 'Perfis', 'Auditoria']);
+    expect(sistema(['profiles.read', 'audit.read'])?.items.map((item) => item.label)).toEqual(['Usuários', 'Perfis', 'Agenda', 'Auditoria']);
     expect(moduleHome(sistema(['profiles.read', 'audit.read'])!)).toBe('/sistema/usuarios');
-    expect(sistema(['audit.read'])?.items.map((item) => item.label)).toEqual(['Auditoria']);
-    expect(moduleHome(sistema(['audit.read'])!)).toBe('/sistema/auditoria');
-    expect(sistema(['work.read'])).toBeUndefined();
+    expect(sistema(['audit.read'])?.items.map((item) => item.label)).toEqual(['Agenda', 'Auditoria']);
+    expect(moduleHome(sistema(['audit.read'])!)).toBe('/sistema/agenda');
+    expect(sistema(['work.read'])?.items.map((item) => item.label)).toEqual(['Agenda']);
+    expect(moduleHome(sistema(['work.read'])!)).toBe('/sistema/agenda');
+    expect(sistema(['unit.policies.manage'])).toBeUndefined();
   });
 
   it('finds the module of a route', () => {

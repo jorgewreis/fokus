@@ -1,0 +1,64 @@
+/* Agenda da unidade (REI-716). Reaproveita os cartões e botões do painel de Sistema; só o calendário é novo. */
+.ag-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.ag-today {
+  display: flex; flex-wrap: wrap; gap: 6px 12px; margin: 0 0 12px; padding: 10px 14px; border-radius: 6px; border: 1px solid #DCD6E6;
+  background: linear-gradient(90deg, #ECE7F3 0%, #F1F3E6 100%); color: #3B1F5C; font-size: 13px;
+}
+.ag-card { margin-bottom: 12px; }
+.ag-card h2 { margin: 0; color: #1E1A26; font-size: 15px; letter-spacing: -0.01em; text-transform: capitalize; }
+.ag-sub { margin: 2px 0 12px; color: #6B6575; font-size: 12px; }
+.ag-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.ag-month, .ag-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ag-month button:not(.perm-secondary-button) {
+  width: 32px; height: 32px; border: 1px solid #DCD6E6; border-radius: 6px; background: #fff; color: #3B1F5C; font-size: 18px; cursor: pointer;
+}
+.ag-filters label { display: flex; align-items: center; gap: 6px; color: #6B6575; font-size: 12px; }
+.ag-filters select { min-height: 32px; border: 1px solid #DCD6E6; border-radius: 6px; background: #fff; color: #1E1A26; font: inherit; padding: 0 8px; }
+.ag-views { display: inline-flex; border: 1px solid #DCD6E6; border-radius: 6px; overflow: hidden; }
+.ag-views button { min-height: 32px; padding: 0 12px; border: 0; background: #fff; color: #3B1F5C; font: inherit; cursor: pointer; }
+.ag-views button[aria-pressed='true'] { background: #3B1F5C; color: #fff; }
+
+.ag-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.ag-weekday { padding: 4px; color: #6B6575; font-size: 11px; text-align: center; text-transform: uppercase; letter-spacing: 0.04em; }
+.ag-cell {
+  display: flex; flex-direction: column; gap: 2px; min-height: 92px; padding: 4px; border: 1px solid #E6E3EA; border-radius: 6px; background: #fff; min-width: 0;
+}
+.ag-cell--blank { border-color: transparent; background: transparent; }
+.ag-cell.is-closed { background: #F4F2F7; }
+.ag-cell.is-today { border-color: #3B1F5C; box-shadow: inset 0 0 0 1px #3B1F5C; }
+.ag-day { color: #3B1F5C; font-size: 12px; font-weight: 600; }
+.ag-chip {
+  display: block; width: 100%; padding: 2px 5px; border: 0; border-radius: 4px; background: #ECE7F3; color: #3B1F5C; font: inherit; font-size: 11px;
+  text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer;
+}
+.ag-chip--national_holiday, .ag-chip--state_holiday, .ag-chip--municipal_holiday { background: #3B1F5C; color: #fff; }
+.ag-chip--optional_point, .ag-chip--no_office_day { background: #C5B8D6; color: #2A1642; }
+.ag-chip--recess { background: #6B4A8A; color: #fff; }
+.ag-chip--absence { background: #E3E7C9; color: #444C12; }
+.ag-more { color: #6B6575; font-size: 11px; }
+.ag-empty { margin: 16px 0; color: #6B6575; font-size: 13px; }
+.ag-link { border: 0; background: none; padding: 0; color: #3B1F5C; font: inherit; text-decoration: underline; cursor: pointer; }
+
+.ag-scale { display: grid; gap: 6px; }
+.ag-scale-row { display: grid; grid-template-columns: 160px minmax(0, 1fr); align-items: center; gap: 8px; }
+.ag-scale-name { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ag-scale-track {
+  display: grid; grid-template-columns: repeat(var(--days), minmax(0, 1fr)); height: 14px; border-radius: 4px; background: #F1EEF5;
+}
+.ag-scale-bar { grid-row: 1; border: 0; border-radius: 4px; background: #5F6D1A; cursor: pointer; }
+
+.ag-backdrop { justify-content: flex-end; }
+.ag-drawer { width: min(440px, 100%); max-height: 100vh; height: 100%; margin: 0; border-radius: 0; overflow-y: auto; }
+.ag-form { display: grid; gap: 12px; }
+.ag-dates { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ag-form select, .ag-form textarea, .ag-drawer select { width: 100%; font: inherit; border: 1px solid #DCD6E6; border-radius: 6px; padding: 6px 8px; background: #fff; }
+.ag-danger { color: #B0463A; margin-right: auto; }
+.ag-suggestions { list-style: none; margin: 12px 0; padding: 0; display: grid; gap: 6px; }
+.ag-suggestions label { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; }
+.ag-suggestions small { display: block; color: #6B6575; }
+
+@media (max-width: 720px) {
+  .ag-cell { min-height: 64px; }
+  .ag-chip { font-size: 10px; }
+  .ag-scale-row { grid-template-columns: 96px minmax(0, 1fr); }
+}
