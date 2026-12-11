@@ -36,7 +36,7 @@
 .processes-form .processes-actions { display: flex; gap: 8px; }
 @media (max-width: 720px) { .processes-detail { top: 0; width: 100%; } }
 
-.processes-actions-group { display: flex; align-items: center; gap: 8px; }
+.processes-actions-group { display: flex; align-items: center; gap: 8px; margin-left: auto; }
 
 /* Botões da barra com a mesma altura (32 px) e card das consultas compacto no detalhe. */
 .processes-actions-group > * { box-sizing: border-box; height: 32px; min-height: 32px; }
@@ -123,3 +123,9 @@
 .processes-sector-note { color: var(--law-muted); font-size: 12px; }
 .processes-tag.processes-sector--gabinete { background: #E4DCEF; color: #3B1F5C; }
 .processes-tag.processes-sector--cartorio { background: #F1F4DC; color: #4F5A14; }
+
+/* Filtros do Acervo e página própria do processo (REI-736). */
+.processes-filters { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.processes-filters select { height: 32px; padding: 0 10px; border: 1px solid var(--law-border); border-radius: 6px; background: var(--law-surface); color: var(--law-ink); max-width: 220px; }
+.processes-page { display: grid; gap: 16px; padding: 16px; }
+.processes-detail header .fs-btn { margin-left: auto; margin-right: 8px; }

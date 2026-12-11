@@ -91,7 +91,7 @@ test('counts beyond the list limit and folds the remaining classes into Outras',
 test('keeps the process list free of the panel', async ({ page }) => {
   await mockApi(page, { ...both, 'GET /processes': { status: 200, body: { processes: items } } });
   await page.goto('/processos/acervo');
-  await expect(page.getByRole('table').getByRole('button', { name: cnj })).toBeVisible();
+  await expect(page.getByRole('table').getByRole('button', { name: cnj, exact: true })).toBeVisible();
   await expect(page.locator('.processes-overview')).toHaveCount(0);
 });
 
@@ -657,12 +657,55 @@ test('shows the sector of each process, filters by sector and moves it from the 
   await expect(table.getByRole('row').nth(1)).toContainText('Gabinete');
   await expect(table.getByRole('row').nth(1)).toContainText('há 3 dias · movido manualmente');
   await expect(table.getByRole('row').nth(2)).toContainText('Sentença · DataJud');
-  const chips = page.getByRole('group', { name: 'Filtrar por setor' });
-  await expect(chips.getByRole('button', { name: 'Todos 2' })).toBeVisible();
-  await chips.getByRole('button', { name: 'Cartório 1' }).click();
-  await expect(table.getByRole('row')).toHaveCount(2);
-  await chips.getByRole('button', { name: 'Todos 2' }).click();
+  await page.getByRole('combobox', { name: 'Filtrar por setor' }).selectOption('s-car');
+  await expect(page).toHaveURL(/setor=s-car/);
+  await page.getByRole('button', { name: 'Limpar filtros' }).click();
+  await expect(page).not.toHaveURL(/setor=/);
   await table.getByRole('button', { name: `Ações do processo ${cnj}` }).click();
   await page.getByRole('button', { name: 'Mover para o Cartório' }).click();
   await expect.poll(() => moved).toEqual({ sectorId: 's-car' });
+});
+
+test('filters the Acervo by class, sector and priority on the server and clears them (REI-736)', async ({ page }) => {
+  const calls = await mockApi(page, {
+    ...both,
+    'GET /processes': { status: 200, body: { processes: items } },
+    'GET /processes/summary': { status: 200, body: summary },
+    'GET /process-sectors': { status: 200, body: { sectors: [{ id: 's-gab', name: 'Gabinete' }, { id: 's-car', name: 'Cartório' }] } },
+  });
+  await page.goto('/processos/acervo');
+  await expect(page.getByRole('table').getByRole('button', { name: cnj, exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Limpar filtros' })).toHaveCount(0);
+  await page.getByRole('combobox', { name: 'Filtrar por classe' }).selectOption('Ação penal sintética');
+  await expect(page).toHaveURL(/classe=/);
+  await page.getByRole('combobox', { name: 'Filtrar por prioridade' }).selectOption('detained_defendant');
+  await expect.poll(() => calls.some((call) => call.key === 'GET /processes' && call.query.includes('class=') && call.query.includes('priority=detained_defendant'))).toBe(true);
+  await expect(page).toHaveURL(/classe=.*prioridade=detained_defendant/);
+  await page.getByRole('button', { name: 'Limpar filtros' }).click();
+  await expect(page).toHaveURL(/\/processos\/acervo\/?$/);
+  await expect(page.getByRole('combobox', { name: 'Filtrar por classe' })).toHaveValue('');
+});
+
+test('opens the full process page from the side panel and from its own address (REI-736)', async ({ page }) => {
+  await mockApi(page, {
+    ...both, ...detailReads,
+    'GET /processes': { status: 200, body: { processes: items } },
+    [`GET /processes/${cnj}/consultations`]: { status: 200, body: { available: true, consultations: [] } },
+    [`GET /processes/${cnj}/movement-links`]: { status: 200, body: { links: [], suggestions: [], candidates: [] } },
+  });
+  await page.goto('/processos/acervo');
+  await page.getByRole('button', { name: cnj }).click();
+  const panel = page.getByRole('dialog', { name: 'Detalhe do processo' });
+  await panel.getByRole('link', { name: 'Abrir página' }).click();
+  await expect(page).toHaveURL(new RegExp(`/processos/acervo/${cnj.replaceAll('.', '\\.')}$`));
+  await expect(page.getByRole('heading', { name: `Processo ${cnj}` })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Voltar ao Acervo' })).toBeVisible();
+  await page.goto(`/processos/acervo/${cnj}`);
+  await expect(page.getByRole('heading', { name: `Processo ${cnj}` })).toBeVisible();
+});
+
+test('says so when the process page opens a number that is not in the Acervo (REI-736)', async ({ page }) => {
+  await mockApi(page, { ...both, 'GET /processes': { status: 200, body: { processes: [] } } });
+  await page.goto(`/processos/acervo/${cnj}`);
+  await expect(page.getByRole('heading', { name: 'Processo não encontrado' })).toBeVisible();
 });
