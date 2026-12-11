@@ -1,6 +1,6 @@
 import { defaultLawHomeLayout, isLawHomeLayout } from '@fokus/contracts';
 import { describe, expect, it } from 'vitest';
-import { addCard, applyGridItems, availableToAdd, removeCard, renameCard, shownCards } from './home-layout';
+import { addCard, applyGridItems, availableToAdd, filterQuery, isFilterable, removeCard, renameCard, setCardFilter, shownCards } from './home-layout';
 
 describe('disposição do Painel geral', () => {
   it('só mostra os cartões dos módulos que o perfil lê', () => {
@@ -44,5 +44,22 @@ describe('disposição do Painel geral', () => {
     expect(renameCard(named, 'exp.overdue', '').cards.find((card) => card.id === 'exp.overdue')).not.toHaveProperty('title');
     expect(renameCard(named, 'exp.overdue', 'Vencidas').cards.find((card) => card.id === 'exp.overdue')).not.toHaveProperty('title');
     expect(renameCard(defaultLawHomeLayout(), 'exp.mine', 'x'.repeat(100)).cards.find((card) => card.id === 'exp.mine')?.title).toHaveLength(60);
+  });
+
+  it('guarda o filtro só nos cartões de número de Expedições e o remove quando fica vazio', () => {
+    const filtered = setCardFilter(defaultLawHomeLayout(), 'exp.overdue', { type: 'ofício', priority: 'high', stage: '' });
+    expect(filtered.cards.find((card) => card.id === 'exp.overdue')?.filter).toEqual({ type: 'ofício', priority: 'high' });
+    expect(isLawHomeLayout(filtered)).toBe(true);
+    expect(setCardFilter(filtered, 'exp.overdue', { type: undefined, priority: undefined }).cards.find((card) => card.id === 'exp.overdue')).not.toHaveProperty('filter');
+    expect(setCardFilter(filtered, 'exp.overdue', null).cards.find((card) => card.id === 'exp.overdue')).not.toHaveProperty('filter');
+    expect(isFilterable('exp.deadlines')).toBe(false);
+    expect(setCardFilter(defaultLawHomeLayout(), 'proc.total', { type: 'x' })).toEqual(defaultLawHomeLayout());
+  });
+
+  it('monta a consulta do número filtrado a partir do critério do cartão e do filtro', () => {
+    expect(filterQuery('exp.mine', { priority: 'urgent' })).toBe('mine=true&open=true&priority=urgent&pageSize=1');
+    expect(filterQuery('exp.overdue', { type: 'ofício', stage: 'analise' })).toBe('due=overdue&type=of%C3%ADcio&stage=analise&pageSize=1');
+    expect(filterQuery('exp.dueToday', { type: 'a' })).toContain('due=today');
+    expect(filterQuery('exp.pendingConfirmation', { type: 'a' })).toContain('pending=true');
   });
 });

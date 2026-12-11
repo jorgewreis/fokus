@@ -558,6 +558,7 @@ export class WorkListingService {
     if (query.due === 'today') add('s.is_terminal = FALSE AND wi.due_at >= ? AND wi.due_at < ?', day.start, day.end);
     if (query.dueFrom) add('wi.due_at >= ?', namedDayBounds(query.dueFrom).start);
     if (query.dueTo) add('wi.due_at < ?', namedDayBounds(query.dueTo).end);
+    if (query.open) add('s.is_terminal = FALSE');
     if (query.pending) add('s.is_terminal = FALSE AND wi.assignment_pending = TRUE');
     if (query.type) add('t.code = ?', query.type);
     if (query.stage) add('s.code = ?', query.stage);

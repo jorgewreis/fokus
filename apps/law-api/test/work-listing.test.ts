@@ -211,6 +211,24 @@ describe('home layout preferences', () => {
     }
     expect(saved).toEqual([]);
   });
+
+  it('saves a filter only on the number cards of Expedições, with at least one valid criterion', async () => {
+    const saved = await build(['work.read']);
+    const overdue = { id: 'exp.overdue', x: 0, y: 0, w: 3, h: 2 };
+    const filtered = (filter: unknown, id = 'exp.overdue') => ({ version: 1, cards: [{ ...overdue, id, filter }] });
+    expect(isLawHomeLayout(filtered({ type: 'ciencia', priority: 'high', stage: 'aberta' }))).toBe(true);
+    for (const invalid of [{}, { priority: 'huge' }, { type: '' }, { stage: 'x'.repeat(81) }, 'high', null]) {
+      expect(isLawHomeLayout(filtered(invalid))).toBe(false);
+      expect((await app.inject({ method: 'PUT', url: '/me/view-preferences/home', payload: filtered(invalid) })).statusCode).toBe(400);
+    }
+    // O servidor descarta critérios desconhecidos antes de validar, então a validação do contrato os recusa por conta própria.
+    expect(isLawHomeLayout(filtered({ assignee: 'someone' }))).toBe(false);
+    // Cartões de outros módulos e listas de Expedições não têm número a filtrar.
+    expect(isLawHomeLayout(filtered({ type: 'ciencia' }, 'proc.total'))).toBe(false);
+    expect(isLawHomeLayout(filtered({ type: 'ciencia' }, 'exp.deadlines'))).toBe(false);
+    expect((await app.inject({ method: 'PUT', url: '/me/view-preferences/home', payload: filtered({ priority: 'urgent' }) })).statusCode).toBe(204);
+    expect(saved.at(-1)?.cards[0]).toMatchObject({ id: 'exp.overdue', filter: { priority: 'urgent' } });
+  });
 });
 
 describe('home unit default and locked cards', () => {
