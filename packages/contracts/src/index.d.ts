@@ -166,6 +166,8 @@ export interface LawProcess {
   /** Códigos CNJ dos assuntos, na mesma ordem de `subjects`; nulo para assunto sem código. */
   subjectCodes: Array<number | null>;
   legalPriorities: LawProcessLegalPriority[];
+  /** Prioridades impostas pelo cadastro (vítima menor de 18 anos): aparecem marcadas e não podem ser removidas. */
+  lockedLegalPriorities?: LawLegalPriorityCode[];
   createdAt: string;
 }
 

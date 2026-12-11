@@ -2,9 +2,9 @@ import type { LawSession } from '@fokus/auth';
 import type { Pool, RowDataPacket } from 'mysql2/promise';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createLawDatabase } from '../src/database.js';
-import { PeopleService, PersonHasLinksError, PersonNameDuplicateError, PersonNotFoundError } from '../src/people.js';
-import { ProcessPeopleService } from '../src/process-people.js';
-import { ProcessService } from '../src/processes.js';
+import { PeopleService, PersonDefendantUnderageError, PersonHasLinksError, PersonNameDuplicateError, PersonNotFoundError } from '../src/people.js';
+import { ProcessDefendantAgeUnknownError, ProcessDefendantUnderageError, ProcessPeopleService } from '../src/process-people.js';
+import { ProcessPriorityLockedError, ProcessService } from '../src/processes.js';
 
 const enabled = process.env.LAW_MYSQL_INTEGRATION === '1';
 if (enabled && (process.env.LAW_DATABASE_HOST !== '127.0.0.1'
@@ -79,5 +79,48 @@ integration('people rules in isolated MySQL (REI-705, REI-742, REI-746)', { time
     const [audit] = await pool.execute<RowDataPacket[]>(`SELECT COUNT(*) AS total FROM law_audit_events
       WHERE resource_type = 'person' AND resource_id = ? AND action_code = 'person.deleted'`, [person.id]);
     expect(Number(audit[0]!.total)).toBe(1);
+  });
+  it('refuses to delete a company that still has members, so their affiliations are not erased by the cascade', async () => {
+    const company = await people.create(lead, { nature: 'legal', fullName: 'Empresa Sintética 746' });
+    const member = await people.create(lead, { fullName: 'Sócio Sintético 746', companies: [{ companyId: company.id, role: 'Sócio' }] });
+    await expect(people.remove(lead, company.id)).rejects.toBeInstanceOf(PersonHasLinksError);
+    expect((await people.detail(lead, member.id)).companies).toHaveLength(1);
+    await people.update(lead, member.id, { companies: [] });
+    await people.remove(lead, company.id);
+    await expect(people.detail(lead, company.id)).rejects.toBeInstanceOf(PersonNotFoundError);
+  });
+  it('only an adult natural person can be a defendant, and a minor victim locks the child and adolescent priority', async () => {
+    const processes = new ProcessService(pool);
+    const links = new ProcessPeopleService(pool);
+    const year = new Date().getFullYear();
+    const adult = await people.create(lead, { fullName: 'Adulto Sintético 18', birthDate: `${year - 30}-01-01`, documents: [{ type: 'cpf', number: '16899535009' }] });
+    const minor = await people.create(lead, { fullName: 'Menor Sintético 17', birthDate: `${year - 10}-01-01`, documents: [{ type: 'cpf', number: '11144477735' }] });
+    const unknown = await people.create(lead, { fullName: 'Sem Data Sintético', documents: [{ type: 'cpf', number: '39053344705' }] });
+    const company = await people.create(lead, { nature: 'legal', fullName: 'Empresa Nova Sintética', birthDate: `${year - 1}-01-01`, documents: [{ type: 'cnpj', number: '11222333000181' }] });
+    const first = await processes.createOrReuse(lead, 'lead', { cnj: cnjOf('9000707'), defendantName: 'Réu 707', confidentialityLevel: 0, legalPriorities: [] });
+    const second = await processes.createOrReuse(lead, 'lead', { cnj: cnjOf('9000708'), defendantName: 'Réu 708', confidentialityLevel: 0, legalPriorities: [] });
+
+    await expect(links.link(lead, first.process.id, { personId: minor.id, role: 'defendant' })).rejects.toBeInstanceOf(ProcessDefendantUnderageError);
+    await expect(links.link(lead, first.process.id, { personId: unknown.id, role: 'defendant' })).rejects.toBeInstanceOf(ProcessDefendantAgeUnknownError);
+    await links.link(lead, first.process.id, { personId: adult.id, role: 'defendant' });
+    // A idade só vale para pessoa física: uma empresa de menos de 18 anos pode ser ré e não trava a prioridade como vítima.
+    await links.link(lead, first.process.id, { personId: company.id, role: 'defendant' });
+    await links.link(lead, second.process.id, { personId: company.id, role: 'victim' });
+    expect((await processes.findByCnj(lead, 'lead', second.process.cnj))!.lockedLegalPriorities ?? []).toEqual([]);
+
+    // Vítima menor de 18 anos: a prioridade é marcada com o vínculo e não sai pela correção do processo.
+    await links.link(lead, first.process.id, { personId: minor.id, role: 'victim' });
+    const marked = (await processes.findByCnj(lead, 'lead', first.process.cnj))!;
+    expect(marked.legalPriorities.map((priority) => priority.code)).toEqual(['child_or_adolescent']);
+    expect(marked.lockedLegalPriorities).toEqual(['child_or_adolescent']);
+    await expect(processes.update(lead, 'lead', first.process.cnj, { legalPriorities: [] })).rejects.toBeInstanceOf(ProcessPriorityLockedError);
+    await processes.update(lead, 'lead', first.process.cnj, { legalPriorities: ['child_or_adolescent', 'elderly'] });
+    // Dar a um réu já vinculado uma data de nascimento de menor é recusado.
+    await expect(people.update(lead, adult.id, { birthDate: `${year - 5}-01-01` })).rejects.toBeInstanceOf(PersonDefendantUnderageError);
+    // Quando a vítima passa a constar como menor depois, o outro processo dela também ganha a prioridade.
+    await links.link(lead, second.process.id, { personId: unknown.id, role: 'victim' });
+    expect((await processes.findByCnj(lead, 'lead', second.process.cnj))!.legalPriorities).toEqual([]);
+    await people.update(lead, unknown.id, { birthDate: `${year - 12}-01-01` });
+    expect((await processes.findByCnj(lead, 'lead', second.process.cnj))!.lockedLegalPriorities).toEqual(['child_or_adolescent']);
   });
 });

@@ -26,7 +26,8 @@ const failures: Record<string, string> = {
   invalid_company: 'Uma das pessoas jurídicas escolhidas não está mais no cadastro da unidade. Atualize a ficha.',
   person_tax_id_taken: 'Este CPF ou CNPJ já pertence a outra pessoa cadastrada na unidade. Busque por ela na lista.',
   person_not_found: 'Esta pessoa não está mais no cadastro da unidade. Atualize a lista.',
-  person_has_links: 'Esta pessoa atua em processos e não pode ser excluída. Remova os vínculos nos processos primeiro.',
+  defendant_underage: 'Esta pessoa está vinculada como ré em um processo e não pode constar como menor de 18 anos.',
+  person_has_links: 'Esta pessoa tem vínculos (processos ou sócios) e não pode ser excluída. Remova os vínculos primeiro.',
   permission_denied: 'Seu perfil não permite alterar o cadastro de pessoas.',
 };
 
@@ -383,7 +384,7 @@ function PersonForm({ title, person, editable, canDelete, onCancel, onSaved, onD
           <h3>Processos em que atua</h3>
           {processes.status === 'loading' && <p className="panel-note" role="status">Carregando os processos…</p>}
           {processes.status === 'failed' && <p className="panel-error" role="alert">Não foi possível carregar os processos desta pessoa.</p>}
-          {processes.status === 'ready' && processes.data.processes.length === 0 && processes.data.hiddenCount === 0 && (
+          {processes.status === 'ready' && processes.data.processes.length === 0 && processes.data.hiddenCount === 0 && person.members.length === 0 && (
             <p className="panel-note">Esta pessoa não está vinculada a nenhum processo.</p>
           )}
           {processes.status === 'ready' && processes.data.processes.length > 0 && (

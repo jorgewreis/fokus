@@ -346,6 +346,51 @@ test('keeps the record open while it is saving, even with Escape', async ({ page
   await expect(page.getByRole('status').filter({ hasText: 'cadastro atualizado' })).toBeVisible();
 });
 
+test('hides the Contatos links and the new-person action from a profile without person permissions (REI-747)', async ({ page }) => {
+  await mockApi(page, signedIn);
+  await page.goto('/pessoas/lista');
+  const menu = page.getByRole('navigation', { name: 'Navegação principal' });
+  await expect(menu.getByRole('link', { name: 'Nova pessoa' })).toHaveCount(0);
+  await expect(menu.getByRole('link', { name: 'Contatos', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Cadastrar pessoa' })).toHaveCount(0);
+});
+
+test('a reader sees the list and the record but no register, edit or delete action (REI-747)', async ({ page }) => {
+  await mockApi(page, { ...reader, ...reads });
+  await page.goto('/pessoas/lista');
+  const menu = page.getByRole('navigation', { name: 'Navegação principal' });
+  await expect(menu.getByRole('link', { name: 'Contatos', exact: true })).toBeVisible();
+  await expect(menu.getByRole('link', { name: 'Nova pessoa' })).toHaveCount(0);
+  await page.getByRole('table').getByRole('button', { name: 'Ana Sintética' }).click();
+  const record = page.getByRole('dialog', { name: 'Ficha da pessoa' });
+  await expect(record.getByRole('button', { name: /Excluir pessoa|Salvar|Remover/ })).toHaveCount(0);
+});
+
+test('refuses a future birth date and accepts an old one, with the same wording for a company (REI-741)', async ({ page }) => {
+  const calls = await mockApi(page, { ...manager, ...reads });
+  await page.goto('/pessoas/lista');
+  await page.getByRole('button', { name: 'Cadastrar pessoa' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Cadastrar pessoa' });
+  await dialog.getByLabel('Nome completo').fill('Fábio Sintético');
+  await dialog.getByLabel('Data de nascimento').fill('2999-01-01');
+  await dialog.getByRole('button', { name: 'Cadastrar', exact: true }).click();
+  await expect(dialog).toContainText('Informe uma data de nascimento válida, que não seja futura.');
+  await dialog.getByLabel('Data de nascimento').fill('1931-02-03');
+  await dialog.getByRole('button', { name: 'Cadastrar', exact: true }).click();
+  await expect.poll(() => calls.some((call) => call.key === 'POST /people')).toBe(true);
+  expect((calls.find((call) => call.key === 'POST /people')?.body as { birthDate?: string }).birthDate).toBe('1931-02-03');
+});
+
+test('clears the filters from the no-result state of the list (REI-742)', async ({ page }) => {
+  await mockApi(page, { ...reader, ...reads, 'GET /people': (url) => ({ status: 200, body: { people: url.searchParams.get('q') ? [] : people } }) });
+  await page.goto('/pessoas/lista');
+  await page.getByLabel('Buscar por nome').fill('zzz');
+  await expect(page.getByRole('heading', { name: 'Nenhuma pessoa encontrada' })).toBeVisible();
+  await page.getByRole('button', { name: 'Limpar filtros' }).click();
+  await expect(page.getByLabel('Buscar por nome')).toHaveValue('');
+  await expect(page.getByRole('table').getByRole('button', { name: 'Ana Sintética' })).toBeVisible();
+});
+
 test('shows the empty, not found, error and no-permission states', async ({ page }) => {
   await mockApi(page, { ...manager, 'GET /people': { status: 200, body: { people: [] } },
     'GET /people/summary': { status: 200, body: { ...summary, total: 0, natural: 0, legal: 0, recent: 0 } } });

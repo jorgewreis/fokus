@@ -224,6 +224,8 @@ export const lawProcessSchema = {
         },
       },
     },
+    /** Prioridades que o cadastro impõe e não podem ser removidas (vítima menor de 18 anos). */
+    lockedLegalPriorities: { type: 'array', maxItems: LAW_LEGAL_PRIORITY_CODES.length, uniqueItems: true, items: { type: 'string', enum: LAW_LEGAL_PRIORITY_CODES } },
     createdAt: { type: 'string', format: 'date-time' },
   },
 };
@@ -885,8 +887,9 @@ export function isLawProcess(value) {
   return isRecord(value)
     && Object.keys(value).every((key) => [
       'organizationId', 'unitId', 'id', 'cnj', 'defendantName', 'confidentialityLevel', 'className', 'subjects',
-      'classCode', 'subjectCodes', 'legalPriorities', 'createdAt',
+      'classCode', 'subjectCodes', 'legalPriorities', 'lockedLegalPriorities', 'createdAt',
     ].includes(key))
+    && (value.lockedLegalPriorities === undefined || isLegalPriorityCodes(value.lockedLegalPriorities))
     && (value.classCode === null || Number.isSafeInteger(value.classCode) && value.classCode >= 0)
     && Array.isArray(value.subjectCodes) && value.subjectCodes.length === value.subjects.length
     && value.subjectCodes.every((code) => code === null || Number.isSafeInteger(code) && code >= 0)

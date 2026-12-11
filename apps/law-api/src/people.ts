@@ -81,6 +81,8 @@ export class PersonNameDuplicateError extends Error {
 }
 /** A pessoa tem vínculo com processo e não pode ser excluída (REI-746). */
 export class PersonHasLinksError extends Error {}
+/** A nova data de nascimento tornaria menor de 18 anos quem está vinculado como réu (REI-705). */
+export class PersonDefendantUnderageError extends Error {}
 
 /** Filtro da lista (REI-701): busca por parte do nome (ou do nome fantasia) e, se pedido, pela natureza. */
 export type PeopleListFilter = { query?: string; nature?: LawPersonNature };
@@ -282,8 +284,26 @@ export class PeopleService {
         session.tenant.organizationId, session.tenant.unitId, personId,
       ]);
       await this.writeLists(connection, session, personId, input);
+      if (input.birthDate !== undefined) await this.applyBirthDateRules(connection, session, personId);
       return this.readDetail(connection, session, personId);
     }, () => ({ changed: Object.keys(input).filter((key) => key !== 'confirmDuplicateName').sort(), ...(duplicateConfirmed ? { duplicateNameConfirmed: true } : {}) }), personId);
+  }
+
+  /**
+   * A idade vale nos vínculos já feitos (REI-705): menor de 18 anos não pode ser réu, e como vítima marca a prioridade
+   * "criança/adolescente" nos processos dela. A data só entra na conta se for de pessoa física.
+   */
+  private async applyBirthDateRules(connection: PoolConnection, session: LawSession, personId: string): Promise<void> {
+    const key = [session.tenant.organizationId, session.tenant.unitId, personId];
+    const [rows] = await connection.execute<RowDataPacket[]>(
+      `SELECT 1 AS minor FROM law_people ${byPerson} AND person_nature = 'natural' AND birth_date IS NOT NULL AND TIMESTAMPDIFF(YEAR, birth_date, CURDATE()) < 18`, key);
+    if (rows.length === 0) return;
+    const [defendant] = await connection.execute<RowDataPacket[]>(
+      "SELECT 1 FROM law_process_people WHERE organization_id = ? AND unit_id = ? AND person_id = ? AND role_code = 'defendant' LIMIT 1", key);
+    if (defendant.length > 0) throw new PersonDefendantUnderageError();
+    await connection.execute(`INSERT IGNORE INTO law_process_legal_priorities (organization_id, unit_id, process_id, priority_code)
+      SELECT organization_id, unit_id, process_id, 'child_or_adolescent' FROM law_process_people
+      WHERE organization_id = ? AND unit_id = ? AND person_id = ? AND role_code = 'victim'`, key);
   }
 
   /**
@@ -304,7 +324,7 @@ export class PeopleService {
   }
 
   /**
-   * Exclusão (REI-746, decisão de 11/12): só de pessoa sem vínculo com processo, por chefia e magistrada (a rota confere o
+   * Exclusão (REI-746, decisão de 11/12): só de pessoa sem vínculo com processo nem sócios vinculados, por chefia e magistrada (a rota confere o
    * papel). A chave RESTRICT do banco é a última barreira. Os dados da lista saem em cascata; a auditoria guarda só o id.
    */
   async remove(session: LawSession, personId: string): Promise<void> {
@@ -317,6 +337,10 @@ export class PeopleService {
       const [links] = await connection.execute<RowDataPacket[]>(
         'SELECT 1 FROM law_process_people WHERE organization_id = ? AND unit_id = ? AND person_id = ? LIMIT 1', key);
       if (links.length > 0) throw new PersonHasLinksError();
+      // Os vínculos pessoa física–pessoa jurídica saem em cascata (migração 061): apagar uma empresa com sócios os apagaria em silêncio.
+      const [members] = await connection.execute<RowDataPacket[]>(
+        'SELECT 1 FROM law_person_affiliations WHERE organization_id = ? AND unit_id = ? AND company_id = ? LIMIT 1', key);
+      if (members.length > 0) throw new PersonHasLinksError();
       try {
         await connection.execute(`DELETE FROM law_people ${byPerson}`, key);
       } catch (error) {
@@ -548,6 +572,7 @@ export function registerPeopleRoutes(app: FastifyInstance, pool: Pool, secret: s
     if (error instanceof PersonNotFoundError) return { status: 404, error: 'person_not_found' };
     if (error instanceof PersonTaxIdTakenError) return { status: 409, error: 'person_tax_id_taken' };
     if (error instanceof PersonHasLinksError) return { status: 409, error: 'person_has_links' };
+    if (error instanceof PersonDefendantUnderageError) return { status: 409, error: 'defendant_underage' };
     if (error instanceof PersonNameDuplicateError) return { status: 409, error: 'person_name_duplicate', matches: error.matches };
     if (error instanceof PersonCompanyInvalidError) return { status: 422, error: 'invalid_company' };
     if (error instanceof TypeError) return { status: 422, error: 'invalid_person' };

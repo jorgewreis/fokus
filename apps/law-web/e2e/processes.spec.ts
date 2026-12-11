@@ -536,6 +536,30 @@ test('corrects secrecy, class, subjects and legal priorities from the process de
   await expect(form.getByLabel('Sigilo do processo')).toHaveValue('2');
 });
 
+test('a minor victim locks the child and adolescent priority in the cadastro form', async ({ page }) => {
+  const locked = { ...processDetail(items[0]!, [{ code: 'child_or_adolescent', weight: 10 }]), lockedLegalPriorities: ['child_or_adolescent'] };
+  const calls = await mockApi(page, {
+    ...both,
+    ...detailReads,
+    'GET /processes': { status: 200, body: { processes: items } },
+    [`GET /processes/${cnj}`]: { status: 200, body: locked },
+    [`PATCH /processes/${cnj}`]: { status: 200, body: locked },
+    [`GET /processes/${cnj}/consultations`]: { status: 200, body: { available: true, consultations: [] } },
+    [`GET /processes/${cnj}/defendants`]: { status: 200, body: { defendants: [] } },
+  });
+  await page.goto('/processes');
+  await page.getByRole('button', { name: cnj }).click();
+  const form = page.getByRole('dialog', { name: 'Detalhe do processo' }).getByRole('form', { name: 'Corrigir cadastro do processo' });
+  const child = form.getByLabel('Criança/adolescente');
+  await expect(child).toBeChecked();
+  await expect(child).toBeDisabled();
+  await expect(form).toContainText('há vítima menor de 18 anos');
+  await form.getByLabel('Idoso').check();
+  await form.getByRole('button', { name: 'Salvar cadastro' }).click();
+  await expect.poll(() => (calls.find((call) => call.key === `PATCH /processes/${cnj}`)?.body as { legalPriorities: string[] } | undefined)?.legalPriorities.sort())
+    .toEqual(['child_or_adolescent', 'elderly']);
+});
+
 test('without create permission the cadastro form is not shown', async ({ page }) => {
   const readOnly = withAccess(['process.read']);
   const calls = await mockApi(page, {

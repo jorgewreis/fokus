@@ -1,7 +1,7 @@
 'use client';
 
 import type { LawPeopleSummary, LawPerson, LawPersonDetail, LawPersonNature } from '@fokus/contracts';
-import { PageShell } from '@fokus/ui';
+import { EmptyState, PageShell } from '@fokus/ui';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { lawGet } from '../../lib/law-api';
@@ -119,21 +119,21 @@ function People({ canManage, canDelete }: { canManage: boolean; canDelete: boole
             </div>
           )}
         </div>
-        {view.status === 'loading' && <p className="panel-note" role="status" style={{ padding: 16 }}>Carregando as pessoas…</p>}
+        {view.status === 'loading' && <section className="route-state fs-card" role="status"><h2>Carregando as pessoas…</h2></section>}
         {view.status === 'failed' && (
-          <div className="route-state" role="alert" style={{ padding: 16 }}>
+          <section className="route-state fs-card" role="alert">
             <h2>Não foi possível carregar as pessoas</h2>
             <p>Nenhuma informação foi alterada. Tente de novo em instantes.</p>
             <Button onClick={() => { setView({ status: 'loading' }); setReloads((current) => current + 1); }}>Tentar de novo</Button>
-          </div>
+          </section>
         )}
         {view.status === 'ready' && view.people.length === 0 && (
-          <div className="route-state" style={{ padding: 16 }}>
-            <h2>{filtering ? 'Nenhuma pessoa encontrada' : 'Nenhuma pessoa cadastrada'}</h2>
+          <EmptyState title={filtering ? 'Nenhuma pessoa encontrada' : 'Nenhuma pessoa cadastrada'}
+            action={filtering ? <Button onClick={() => { setQuery(''); setNature(''); }}>Limpar filtros</Button> : undefined}>
             <p>{filtering
               ? 'Confira a grafia do nome ou mude o filtro de natureza.'
               : 'Cadastre as pessoas com documentos, endereços e contatos para vinculá-las depois aos processos.'}</p>
-          </div>
+          </EmptyState>
         )}
         {view.status === 'ready' && view.people.length > 0 && (
           <div className="task-table-scroll">
