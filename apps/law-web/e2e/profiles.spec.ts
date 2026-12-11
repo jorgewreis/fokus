@@ -16,7 +16,8 @@ const profiles = [
   { role: 'judge', permissions: judge, modules: leadModules, areas: leadAreas, manual: true },
   { role: 'administrator', permissions: administrator, modules: leadModules, areas: leadAreas, manual: true },
   { role: 'lead', permissions: lead, modules: leadModules, areas: leadAreas, manual: true },
-  { role: 'server', permissions: server, modules: leadModules, areas: ['Painel', 'Tarefas e expedições', 'Quadro', 'Calendário', 'Relatórios', '+ Nova expedição'], manual: false },
+  // Sem profiles.read nem audit.read, Gestão do Sistema não aparece (REI-712).
+  { role: 'server', permissions: server, modules: ['Gestão de Expedições', 'Gestão de Processos'], areas: ['Painel', 'Tarefas e expedições', 'Quadro', 'Calendário', 'Relatórios', '+ Nova expedição'], manual: false },
 ] as const;
 
 const signedInAs = (role: string, permissions: readonly string[], moduleEnabled = true): Replies => ({

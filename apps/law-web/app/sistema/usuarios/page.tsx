@@ -1,5 +1,5 @@
-import { ProfilesPermissionsPrototype } from '../../settings/permissions/profiles-permissions';
+import { UsersWorkspace } from '../../settings/permissions/users-workspace';
 
-export default function UsersPermissionsPage() {
-  return <ProfilesPermissionsPrototype />;
+export default function UsersPage() {
+  return <UsersWorkspace />;
 }
