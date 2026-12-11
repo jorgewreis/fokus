@@ -104,6 +104,7 @@ function createFakePool() {
       return [(priorities.get(String(processId)) ?? [])
         .map((code) => ({ code, weight: weights.get(`${organizationId}/${unitId}/${code}`) ?? 0 })), []];
     }
+    if (sql.includes('FROM law_process_people')) return [[], []];
     if (sql.includes('FROM law_processes')) {
       const [, , organizationId, unitId, cnjDigits] = values;
       const row = records.get(`${organizationId}/${unitId}/${cnjDigits}`);

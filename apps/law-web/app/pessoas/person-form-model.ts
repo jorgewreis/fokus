@@ -2,6 +2,8 @@ import {
   LAW_PERSON_DOCUMENT_TYPES_BY_NATURE,
   isLawBirthDate,
   isLawPersonEmail,
+  lawPhoneCategoryOf,
+  type LawPhoneCategory,
   type LawPersonDetail,
   type LawPersonDocumentType,
   type LawPersonNature,
@@ -12,7 +14,8 @@ import { digitsOf, formatDocumentNumber, formatPhone, formatPostalCode, isCnpjVa
 /** Rascunho do formulário da pessoa (REI-701): tudo em texto, como digitado; `toRegistration` converte para a API. */
 type DocumentDraft = { type: LawPersonDocumentType; number: string; issuer: string };
 type AddressDraft = { street: string; number: string; complement: string; district: string; city: string; state: string; postalCode: string };
-type PhoneDraft = { number: string; label: string };
+type PhoneDraft = { number: string; label: string; category: LawPhoneCategory | ''; primary: boolean };
+type WhatsappDraft = { number: string; label: string; primary: boolean };
 type EmailDraft = { address: string };
 type CompanyDraft = { companyId: string; role: string };
 export type Draft = {
@@ -24,14 +27,27 @@ export type Draft = {
   documents: DocumentDraft[];
   addresses: AddressDraft[];
   phones: PhoneDraft[];
+  whatsapps: WhatsappDraft[];
   emails: EmailDraft[];
   companies: CompanyDraft[];
 };
-export type DraftList = 'documents' | 'addresses' | 'phones' | 'emails' | 'companies';
+export type DraftList = 'documents' | 'addresses' | 'phones' | 'whatsapps' | 'emails' | 'companies';
 
 export const emptyDocument = (nature: LawPersonNature): DocumentDraft => ({ type: nature === 'legal' ? 'cnpj' : 'cpf', number: '', issuer: '' });
 export const emptyAddress = (): AddressDraft => ({ street: '', number: '', complement: '', district: '', city: '', state: 'BA', postalCode: '' });
-export const emptyPhone = (): PhoneDraft => ({ number: '', label: '' });
+export const emptyPhone = (first = false): PhoneDraft => ({ number: '', label: '', category: '', primary: first });
+export const emptyWhatsapp = (first = false): WhatsappDraft => ({ number: '', label: '', primary: first });
+
+/** Categoria que o número brasileiro pede; vazia enquanto o número está incompleto ou é estrangeiro. */
+export const categoryOfNumber = (digits: string): LawPhoneCategory | '' => lawPhoneCategoryOf(digits) ?? '';
+
+/** Marca um item da lista como o principal (os demais deixam de ser). */
+export const withPrimary = <T extends { primary: boolean }>(rows: readonly T[], index: number): T[] =>
+  rows.map((row, at) => ({ ...row, primary: at === index }));
+
+/** Depois de remover uma linha, a lista não fica sem principal: o primeiro assume. */
+export const ensurePrimary = <T extends { primary: boolean }>(rows: readonly T[]): T[] =>
+  rows.length > 0 && !rows.some((row) => row.primary) ? withPrimary(rows, 0) : [...rows];
 export const emptyEmail = (): EmailDraft => ({ address: '' });
 export const emptyCompany = (): CompanyDraft => ({ companyId: '', role: '' });
 
@@ -45,7 +61,7 @@ export function draftOf(person: LawPersonDetail | null): Draft {
   if (!person) {
     return {
       nature: 'natural', fullName: '', tradeName: '', birthDate: '', birthplace: '',
-      documents: [], addresses: [], phones: [], emails: [], companies: [],
+      documents: [], addresses: [], phones: [], whatsapps: [], emails: [], companies: [],
     };
   }
   return {
@@ -61,7 +77,10 @@ export function draftOf(person: LawPersonDetail | null): Draft {
       street: address.street, number: address.number ?? '', complement: address.complement ?? '', district: address.district ?? '',
       city: address.city, state: address.state, postalCode: address.postalCode ? formatPostalCode(address.postalCode) : '',
     })),
-    phones: person.phones.map((phone) => ({ number: formatPhone(phone.number), label: phone.label ?? '' })),
+    phones: person.phones.map((phone) => ({
+      number: formatPhone(phone.number), label: phone.label ?? '', category: phone.category ?? '', primary: Boolean(phone.primary),
+    })),
+    whatsapps: person.whatsapps.map((channel) => ({ number: formatPhone(channel.number), label: channel.label ?? '', primary: Boolean(channel.primary) })),
     emails: person.emails.map((email) => ({ address: email.address })),
     companies: person.companies.map((company) => ({ companyId: company.companyId, role: company.role ?? '' })),
   };
@@ -94,7 +113,7 @@ type Problems = Record<string, string>;
  * Converte o rascunho no corpo da API e junta os problemas por campo; linhas em branco são descartadas. A natureza só
  * vai no cadastro (`creating`), porque não muda na edição.
  */
-export function toRegistration(draft: Draft, today: string, creating = true): { body: LawPersonRegistration; problems: Problems } {
+export function toRegistration(draft: Draft, today: string, creating = true, confirmDuplicateName = false): { body: LawPersonRegistration; problems: Problems } {
   const problems: Problems = {};
   const legal = draft.nature === 'legal';
   const fullName = clean(draft.fullName);
@@ -118,9 +137,21 @@ export function toRegistration(draft: Draft, today: string, creating = true): { 
     if (!clean(address.street) || !clean(address.city)) problems[`addresses.${index}`] = 'Informe ao menos o logradouro e a cidade.';
     else if (address.postalCode && digitsOf(address.postalCode).length !== 8) problems[`addresses.${index}`] = 'O CEP tem 8 dígitos.';
   }
-  const phones = draft.phones.map((phone, index) => ({ phone, index })).filter(({ phone }) => !isBlank(phone));
+  const phones = draft.phones.map((phone, index) => ({ phone, index })).filter(({ phone }) => !isBlank({ number: phone.number, label: phone.label }));
   for (const { phone, index } of phones) {
-    if (!/^\+?[0-9]{8,15}$/.test(phoneDigits(phone.number))) problems[`phones.${index}`] = 'Informe o telefone com DDD.';
+    const digits = phoneDigits(phone.number);
+    const kind = categoryOfNumber(digits);
+    if (!/^\+?[0-9]{8,15}$/.test(digits)) problems[`phones.${index}`] = 'Informe o telefone com DDD.';
+    else if (!digits.startsWith('+') && !kind) problems[`phones.${index}`] = 'DDD ou número inválido. Celular tem 9 dígitos e começa em 9; fixo tem 8 dígitos.';
+    else if (!digits.startsWith('+') && phone.category && phone.category !== kind) {
+      problems[`phones.${index}`] = `Este número é de ${kind === 'mobile' ? 'celular' : 'telefone fixo'}. Corrija a categoria.`;
+    }
+  }
+  const whatsapps = draft.whatsapps.map((channel, index) => ({ channel, index })).filter(({ channel }) => !isBlank({ number: channel.number, label: channel.label }));
+  for (const { channel, index } of whatsapps) {
+    const digits = phoneDigits(channel.number);
+    if (!/^\+?[0-9]{8,15}$/.test(digits)) problems[`whatsapps.${index}`] = 'Informe o número do WhatsApp com DDD.';
+    else if (!digits.startsWith('+') && categoryOfNumber(digits) !== 'mobile') problems[`whatsapps.${index}`] = 'O WhatsApp precisa de um número de celular com DDD válido.';
   }
   const emails = draft.emails.map((email, index) => ({ email, index })).filter(({ email }) => !isBlank(email));
   for (const { email, index } of emails) {
@@ -145,7 +176,12 @@ export function toRegistration(draft: Draft, today: string, creating = true): { 
       district: optional(address.district), city: clean(address.city), state: address.state,
       postalCode: address.postalCode ? digitsOf(address.postalCode) : null,
     })),
-    phones: phones.map(({ phone }) => ({ number: phoneDigits(phone.number), label: optional(phone.label) })),
+    phones: phones.map(({ phone }) => ({
+      number: phoneDigits(phone.number), label: optional(phone.label),
+      category: phone.category || categoryOfNumber(phoneDigits(phone.number)) || null, primary: phone.primary,
+    })),
+    whatsapps: whatsapps.map(({ channel }) => ({ number: phoneDigits(channel.number), label: optional(channel.label), primary: channel.primary })),
+    ...(confirmDuplicateName ? { confirmDuplicateName: true } : {}),
     emails: emails.map(({ email }) => ({ address: clean(email.address) })),
     ...(legal ? {} : { companies: companies.map(({ company }) => ({ companyId: company.companyId, role: optional(company.role) })) }),
   };

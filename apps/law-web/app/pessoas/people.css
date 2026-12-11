@@ -1,4 +1,4 @@
-/* Gestão de Pessoas (REI-701): lista de contatos e partes, ficha da pessoa e painel. */
+/* Gestão de Contatos (REI-701): lista de contatos e partes, ficha da pessoa e painel. */
 .people-saved { margin: 0 0 12px; padding: 10px 14px; border: 1px solid var(--law-border); border-radius: 8px; background: var(--law-surface); font-size: 13px; }
 .people-toolbar__search { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .people-table .people-name { font-weight: 500; color: var(--law-ink); }

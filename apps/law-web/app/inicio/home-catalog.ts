@@ -27,7 +27,7 @@ export const HOME_CARDS: Readonly<Record<LawHomeCardId, HomeCardInfo>> = {
   'proc.restricted': { title: 'Processos restritos', sub: 'Sem consulta externa', module: 'Processos', permission: 'process.read', kpi: true },
   'proc.situations': { title: 'Processos por situação', sub: 'As situações mais frequentes', module: 'Processos', permission: 'process.read' },
   'pes.total': { title: 'Pessoas cadastradas', sub: 'Na unidade', module: 'Pessoas', permission: 'person.read', kpi: true },
-  'pes.natural': { title: 'Pessoas físicas', sub: 'Contatos e partes', module: 'Pessoas', permission: 'person.read', kpi: true },
+  'pes.natural': { title: 'Pessoas físicas', sub: 'Contatos', module: 'Pessoas', permission: 'person.read', kpi: true },
   'pes.legal': { title: 'Pessoas jurídicas', sub: 'Empresas e órgãos', module: 'Pessoas', permission: 'person.read', kpi: true },
   'pes.recent': { title: 'Novas no mês', sub: 'Últimos 30 dias', module: 'Pessoas', permission: 'person.read', kpi: true },
   'sis.members': { title: 'Usuários ativos', sub: 'Com acesso à unidade', module: 'Sistema', permission: 'profiles.read', kpi: true },

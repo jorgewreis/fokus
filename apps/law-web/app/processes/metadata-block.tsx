@@ -42,6 +42,8 @@ export function MetadataBlock({
   const [view, setView] = useState<DetailView>({ status: 'loading' });
   const [level, setLevel] = useState<WorkItemConfidentialityLevel>(item.confidentialityLevel);
   const [priorities, setPriorities] = useState<LawLegalPriorityCode[]>([]);
+  // Vítima menor de 18 anos: a prioridade vem marcada e não sai.
+  const [locked, setLocked] = useState<LawLegalPriorityCode[]>([]);
   const [classValue, setClassValue] = useState<NamedCode | null>(null);
   const [clearClass, setClearClass] = useState(false);
   const [subjects, setSubjects] = useState<NamedCode[]>([]);
@@ -59,6 +61,7 @@ export function MetadataBlock({
         setView({ status: 'ready', process });
         setLevel(process.confidentialityLevel);
         setPriorities(process.legalPriorities.map((priority) => priority.code));
+        setLocked(process.lockedLegalPriorities ?? []);
         setClassValue(null);
         setClearClass(false);
         setSubjects([]);
@@ -110,7 +113,7 @@ export function MetadataBlock({
     try {
       const body: Record<string, unknown> = {
         confidentialityLevel: level,
-        legalPriorities: priorities,
+        legalPriorities: [...new Set([...priorities, ...locked])],
       };
       if (clearClass) body.className = null;
       else if (classValue) body.classCode = classValue.code;
@@ -118,6 +121,7 @@ export function MetadataBlock({
       const response = await lawSend('PATCH', `/processes/${encodeURIComponent(item.cnj)}`, body);
       const process = await response.json() as LawProcess;
       setView({ status: 'ready', process });
+      setLocked(process.lockedLegalPriorities ?? []);
       setClassValue(null);
       setClearClass(false);
       setSubjects([]);
@@ -204,9 +208,10 @@ export function MetadataBlock({
           <legend>Prioridades legais</legend>
           {LAW_LEGAL_PRIORITY_CODES.map((code) => (
             <label key={code}>
-              <input type="checkbox" checked={priorities.includes(code)}
+              <input type="checkbox" checked={priorities.includes(code) || locked.includes(code)} disabled={locked.includes(code)}
                 onChange={(event) => setPriorities((current) => toggleLegalPriority(current, code, event.target.checked))} />
               {legalPriorityLabels[code]}
+              {locked.includes(code) && <span className="panel-note"> (obrigatória: há vítima menor de 18 anos no processo)</span>}
             </label>
           ))}
         </fieldset>

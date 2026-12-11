@@ -56,9 +56,20 @@ export function formatCnjNumber(digits: string): string {
   return `${digits.slice(0, 7)}-${digits.slice(7, 9)}.${digits.slice(9, 13)}.${digits.slice(13, 14)}.${digits.slice(14, 16)}.${digits.slice(16, 20)}`;
 }
 
-type ProcessDetails = { subjects: string[]; subjectCodes: Array<number | null>; legalPriorities: LawProcessLegalPriority[] };
+type ProcessDetails = { subjects: string[]; subjectCodes: Array<number | null>; legalPriorities: LawProcessLegalPriority[]; locked: LawLegalPriorityCode[] };
 type SubjectRow = RowDataPacket & { subjectName: string; subjectCode: number | null };
 type PriorityRow = RowDataPacket & { code: LawLegalPriorityCode; weight: number };
+
+/** Vítima menor de 18 anos vinculada ao processo marca "criança/adolescente" e a prioridade não sai enquanto ela estiver lá (REI-705). */
+export async function lockedPriorities(database: Pool | PoolConnection, session: LawSession, processId: string): Promise<LawLegalPriorityCode[]> {
+  const [rows] = await database.execute<RowDataPacket[]>(`
+    SELECT 1 FROM law_process_people l
+    JOIN law_people p ON p.organization_id = l.organization_id AND p.unit_id = l.unit_id AND p.person_id = l.person_id
+    WHERE l.organization_id = ? AND l.unit_id = ? AND l.process_id = ? AND l.role_code = 'victim'
+      AND p.person_nature = 'natural' AND p.birth_date IS NOT NULL AND TIMESTAMPDIFF(YEAR, p.birth_date, CURDATE()) < 18 LIMIT 1
+  `, [session.tenant.organizationId, session.tenant.unitId, processId]);
+  return rows.length > 0 ? ['child_or_adolescent'] : [];
+}
 
 async function readDetails(database: Pool | PoolConnection, session: LawSession, processId: string): Promise<ProcessDetails> {
   const scope = [session.tenant.organizationId, session.tenant.unitId, processId];
@@ -81,6 +92,7 @@ async function readDetails(database: Pool | PoolConnection, session: LawSession,
     legalPriorities: LAW_LEGAL_PRIORITY_CODES.flatMap((code) => priorities
       .filter((row) => row.code === code)
       .map((row) => ({ code, weight: Number(row.weight) }))),
+    locked: await lockedPriorities(database, session, processId),
   };
 }
 
@@ -146,12 +158,15 @@ function mapProcess(session: LawSession, row: ProcessRow, details: ProcessDetail
     classCode: row.classCode === null || row.classCode === undefined ? null : Number(row.classCode),
     subjectCodes: details.subjectCodes,
     legalPriorities: details.legalPriorities,
+    ...(details.locked.length > 0 ? { lockedLegalPriorities: details.locked } : {}),
     createdAt,
   };
 }
 
 export class InvalidCnjError extends Error {}
 export class ProcessNotFoundError extends Error {}
+/** A correção tirou uma prioridade que o cadastro impõe (vítima menor de 18 anos). */
+export class ProcessPriorityLockedError extends Error {}
 
 /** Inclusão temporária do administrador que cadastra grau 2–5; a REI-533 exige prazo final. */
 const ADMINISTRATOR_CREATOR_INCLUSION_MS = 24 * 60 * 60 * 1000;
@@ -292,6 +307,10 @@ export class ProcessService {
       const row = rows[0];
       if (!row || !await canReadProcessInScope(connection, row, session, role)) throw new ProcessNotFoundError();
 
+      if (input.legalPriorities !== undefined) {
+        const locked = await lockedPriorities(connection, session, row.processId);
+        if (locked.some((code) => !input.legalPriorities!.includes(code))) throw new ProcessPriorityLockedError();
+      }
       const previousLevel = Number(row.confidentialityLevel);
       const nextLevel = input.confidentialityLevel ?? previousLevel;
       const nextClass = input.className !== undefined ? input.className : row.className;
@@ -807,6 +826,7 @@ export function registerProcessRoutes(app: FastifyInstance, pool: Pool, cpfSecre
     } catch (error) {
       if (error instanceof InvalidCnjError) return reply.code(422).send({ error: 'invalid_cnj' });
       if (error instanceof ProcessNotFoundError) return reply.code(404).send({ error: 'process_not_found' });
+      if (error instanceof ProcessPriorityLockedError) return reply.code(422).send({ error: 'priority_locked' });
       if (error instanceof TypeError) return reply.code(422).send({ error: 'invalid_process' });
       throw error;
     }

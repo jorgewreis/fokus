@@ -1,7 +1,7 @@
 'use client';
 
 import type { LawPeopleSummary, LawPerson, LawPersonDetail, LawPersonNature } from '@fokus/contracts';
-import { PageShell } from '@fokus/ui';
+import { EmptyState, PageShell } from '@fokus/ui';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { lawGet } from '../../lib/law-api';
@@ -17,18 +17,20 @@ const LIST_LIMIT = 200;
 
 type View = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; people: LawPerson[] };
 
-/** Contatos e partes (REI-701): pessoas físicas e jurídicas da unidade, com busca, filtro por natureza, ficha e cadastro. */
+/** Contatos (REI-701): pessoas físicas e jurídicas da unidade, com busca, filtro por natureza, ficha e cadastro. */
 export function PeopleWorkspace() {
   const { authorization } = useLawSession();
   const allowed = Boolean(authorization?.moduleEnabled && authorization.permissions.includes('person.read'));
   const canManage = Boolean(allowed && authorization?.permissions.includes('person.manage'));
+  // Exclusão: chefia e magistrada (REI-746); a API confere o papel de novo.
+  const canDelete = Boolean(canManage && (authorization?.role === 'judge' || authorization?.role === 'lead'));
   return (
     <PageShell className="tasks processes people">
       <header className="tasks-heading">
-        <h1>Contatos e partes</h1>
+        <h1>Contatos</h1>
         <p>Pessoas físicas e jurídicas cadastradas na unidade. O papel de cada uma (réu, vítima, testemunha…) é definido no vínculo com o processo.</p>
       </header>
-      {allowed ? <People canManage={canManage} /> : (
+      {allowed ? <People canManage={canManage} canDelete={canDelete} /> : (
         <section className="route-state fs-card" role="status">
           <h2>Sem permissão para ver as pessoas</h2>
           <p>Seu perfil não permite consultar o cadastro de pessoas. Fale com a chefia.</p>
@@ -38,7 +40,7 @@ export function PeopleWorkspace() {
   );
 }
 
-function People({ canManage }: { canManage: boolean }) {
+function People({ canManage, canDelete }: { canManage: boolean; canDelete: boolean }) {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -88,6 +90,12 @@ function People({ canManage }: { canManage: boolean }) {
     setReloads((current) => current + 1);
   }
 
+  function deleted(person: LawPersonDetail) {
+    setSaved(`${person.fullName}: pessoa excluída.`);
+    close();
+    setReloads((current) => current + 1);
+  }
+
   const today = new Date().toISOString().slice(0, 10);
   const filtering = Boolean(query.trim() || nature);
   return (
@@ -111,21 +119,21 @@ function People({ canManage }: { canManage: boolean }) {
             </div>
           )}
         </div>
-        {view.status === 'loading' && <p className="panel-note" role="status" style={{ padding: 16 }}>Carregando as pessoas…</p>}
+        {view.status === 'loading' && <section className="route-state fs-card" role="status"><h2>Carregando as pessoas…</h2></section>}
         {view.status === 'failed' && (
-          <div className="route-state" role="alert" style={{ padding: 16 }}>
+          <section className="route-state fs-card" role="alert">
             <h2>Não foi possível carregar as pessoas</h2>
             <p>Nenhuma informação foi alterada. Tente de novo em instantes.</p>
             <Button onClick={() => { setView({ status: 'loading' }); setReloads((current) => current + 1); }}>Tentar de novo</Button>
-          </div>
+          </section>
         )}
         {view.status === 'ready' && view.people.length === 0 && (
-          <div className="route-state" style={{ padding: 16 }}>
-            <h2>{filtering ? 'Nenhuma pessoa encontrada' : 'Nenhuma pessoa cadastrada'}</h2>
+          <EmptyState title={filtering ? 'Nenhuma pessoa encontrada' : 'Nenhuma pessoa cadastrada'}
+            action={filtering ? <Button onClick={() => { setQuery(''); setNature(''); }}>Limpar filtros</Button> : undefined}>
             <p>{filtering
               ? 'Confira a grafia do nome ou mude o filtro de natureza.'
               : 'Cadastre as pessoas com documentos, endereços e contatos para vinculá-las depois aos processos.'}</p>
-          </div>
+          </EmptyState>
         )}
         {view.status === 'ready' && view.people.length > 0 && (
           <div className="task-table-scroll">
@@ -163,7 +171,7 @@ function People({ canManage }: { canManage: boolean }) {
         )}
       </section>
       {shown && (
-        <PersonDialog key={shown.mode === 'open' ? shown.personId : 'new'} target={shown} canManage={canManage} onCancel={close} onSaved={done} />
+        <PersonDialog key={shown.mode === 'open' ? shown.personId : 'new'} target={shown} canManage={canManage} canDelete={canDelete} onCancel={close} onSaved={done} onDeleted={deleted} />
       )}
     </>
   );

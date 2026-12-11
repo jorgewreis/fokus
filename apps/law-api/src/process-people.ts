@@ -26,6 +26,8 @@ export class ProcessPersonAlreadyLinkedError extends Error {}
 /** A pessoa não tem CPF nem CNPJ no cadastro e o vínculo não traz identificação provisória. */
 export class ProcessPersonFiscalDocumentRequiredError extends Error {}
 export class ProcessPersonLinkNotFoundError extends Error {}
+/** Réu pessoa física precisa ser maior de 18 anos (REI-705): menor de idade. */
+export class ProcessDefendantUnderageError extends Error {}
 
 type LinkRow = RowDataPacket & {
   personId: string; fullName: string; nature: 'natural' | 'legal'; role: LawProcessPersonRole;
@@ -33,6 +35,7 @@ type LinkRow = RowDataPacket & {
 };
 type FormerRow = RowDataPacket & { defendantId: string; fullName: string; cpfLast4: string | null; alternativeId: string | null; createdAt: Date | string };
 
+const LAW_ADULT_AGE = 18;
 const iso = (value: Date | string) => (value instanceof Date ? value : new Date(value)).toISOString();
 
 /** Nome para comparar réus do cadastro anterior com pessoas vinculadas: sem acento, caixa nem espaços repetidos. */
@@ -75,22 +78,41 @@ export class ProcessPeopleService {
   async link(session: LawSession, processId: string, input: LawProcessPersonLink): Promise<LawProcessPerson> {
     const scope = [session.tenant.organizationId, session.tenant.unitId];
     const [people] = await this.pool.execute<RowDataPacket[]>(`
-      SELECT p.person_id AS personId, EXISTS (SELECT 1 FROM law_person_documents d WHERE d.organization_id = p.organization_id
+      SELECT p.person_id AS personId, p.person_nature AS nature, TIMESTAMPDIFF(YEAR, p.birth_date, CURDATE()) AS age,
+        EXISTS (SELECT 1 FROM law_person_documents d WHERE d.organization_id = p.organization_id
         AND d.unit_id = p.unit_id AND d.person_id = p.person_id AND d.document_type IN ('cpf', 'cnpj')) AS hasTaxId
       FROM law_people AS p WHERE p.organization_id = ? AND p.unit_id = ? AND p.person_id = ? LIMIT 1`, [...scope, input.personId]);
     if (!people[0]) throw new ProcessPersonNotFoundError();
     const provisionalId = input.provisionalId?.trim() || null;
     const hasTaxId = Boolean(people[0].hasTaxId);
     if (!hasTaxId && !provisionalId) throw new ProcessPersonFiscalDocumentRequiredError();
+    const age = people[0].age === null || people[0].age === undefined ? null : Number(people[0].age);
+    if (input.role === 'defendant' && people[0].nature === 'natural') {
+      // Sem data de nascimento no cadastro não há como conferir a idade: o vínculo é liberado.
+      if (age !== null && age < LAW_ADULT_AGE) throw new ProcessDefendantUnderageError();
+    }
+    const minorVictim = input.role === 'victim' && people[0].nature === 'natural' && age !== null && age < LAW_ADULT_AGE;
+    const connection = await this.pool.getConnection();
     try {
-      await this.pool.execute(`INSERT INTO law_process_people (organization_id, unit_id, process_id, person_id, role_code, provisional_id,
+      await connection.beginTransaction();
+      await connection.execute(`INSERT INTO law_process_people (organization_id, unit_id, process_id, person_id, role_code, provisional_id,
         created_by_issuer, created_by_subject) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       [...scope, processId, input.personId, input.role, hasTaxId ? null : provisionalId, session.issuer, session.subject]);
+      // Vítima menor de 18 anos marca "criança/adolescente" no processo, junto com o vínculo.
+      if (minorVictim) {
+        await connection.execute(`INSERT IGNORE INTO law_process_legal_priorities (organization_id, unit_id, process_id, priority_code)
+          VALUES (?, ?, ?, 'child_or_adolescent')`, [...scope, processId]);
+      }
+      await connection.commit();
     } catch (error) {
+      await connection.rollback();
       if ((error as { code?: string }).code === 'ER_DUP_ENTRY') throw new ProcessPersonAlreadyLinkedError();
       throw error;
+    } finally {
+      connection.release();
     }
-    await this.audit(session, 'process.person.linked', processId, { personId: input.personId, role: input.role, provisional: !hasTaxId });
+    await this.audit(session, 'process.person.linked', processId, { personId: input.personId, role: input.role, provisional: !hasTaxId,
+      ...(minorVictim ? { priorityApplied: 'child_or_adolescent' } : {}) });
     const found = (await this.list(session, processId)).people.find((person) => person.personId === input.personId);
     if (!found) throw new ProcessPersonLinkNotFoundError();
     return found;
@@ -169,6 +191,7 @@ export function registerProcessPeopleRoutes(app: FastifyInstance, pool: Pool, fi
       if (error instanceof ProcessPersonNotFoundError) return reply.code(404).send({ error: 'person_not_found' });
       if (error instanceof ProcessPersonAlreadyLinkedError) return reply.code(409).send({ error: 'person_already_linked' });
       if (error instanceof ProcessPersonFiscalDocumentRequiredError) return reply.code(422).send({ error: 'fiscal_document_required' });
+      if (error instanceof ProcessDefendantUnderageError) return reply.code(422).send({ error: 'defendant_underage' });
       throw error;
     }
   });

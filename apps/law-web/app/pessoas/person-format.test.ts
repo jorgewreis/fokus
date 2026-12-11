@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { draftOf, toRegistration, withNature, type Draft } from './person-form-model';
+import { draftOf, ensurePrimary, toRegistration, withNature, withPrimary, type Draft } from './person-form-model';
 import {
   ageOn, calendarDate, formatCnpj, formatCpf, formatPhone, formatPostalCode, isCnpjValid, isCpfValid, phoneDigits,
 } from './person-format';
@@ -45,7 +45,7 @@ describe('toRegistration', () => {
       birthplace: ' ',
       documents: [{ type: 'cpf', number: '529.982.247-25', issuer: '' }, { type: 'rg', number: '', issuer: '' }],
       addresses: [{ street: 'Rua A', number: '', complement: '', district: '', city: 'Ilhéus', state: 'BA', postalCode: '45650-000' }],
-      phones: [{ number: '(73) 99999-0000', label: ' Celular ' }, { number: '', label: '' }],
+      phones: [{ number: '(73) 99999-0000', label: ' Celular ', category: '', primary: true }, { number: '', label: '', category: '', primary: false }],
       emails: [{ address: ' ana@exemplo.test ' }],
     }, '2026-12-10');
     expect(problems).toEqual({});
@@ -53,7 +53,7 @@ describe('toRegistration', () => {
       nature: 'natural', fullName: 'Ana Sintética', birthDate: null, birthplace: null, companies: [],
       documents: [{ type: 'cpf', number: '52998224725', issuer: null }],
       addresses: [{ street: 'Rua A', number: null, complement: null, district: null, city: 'Ilhéus', state: 'BA', postalCode: '45650000' }],
-      phones: [{ number: '73999990000', label: 'Celular' }],
+      phones: [{ number: '73999990000', label: 'Celular', category: 'mobile', primary: true }], whatsapps: [],
       emails: [{ address: 'ana@exemplo.test' }],
     });
   });
@@ -64,7 +64,7 @@ describe('toRegistration', () => {
       birthDate: '2030-01-01',
       documents: [{ type: 'cpf', number: '529.982.247-24', issuer: '' }],
       addresses: [{ street: '', number: '10', complement: '', district: '', city: '', state: 'BA', postalCode: '' }],
-      phones: [{ number: '123', label: '' }],
+      phones: [{ number: '123', label: '', category: '', primary: false }],
       emails: [{ address: 'sem-arroba' }],
     }, '2026-12-10');
     expect(Object.keys(problems).sort()).toEqual(['addresses.0', 'birthDate', 'documents.0', 'emails.0', 'fullName', 'phones.0']);
@@ -82,7 +82,7 @@ describe('toRegistration', () => {
     expect(problems).toEqual({});
     expect(body).toEqual({
       nature: 'legal', fullName: 'Empresa Ltda', tradeName: 'Sintética', birthDate: null,
-      documents: [{ type: 'cnpj', number: '11222333000181', issuer: null }], addresses: [], phones: [], emails: [],
+      documents: [{ type: 'cnpj', number: '11222333000181', issuer: null }], addresses: [], phones: [], whatsapps: [], emails: [],
     });
     expect(toRegistration(company, '2026-12-10', false).body).not.toHaveProperty('nature');
     expect(toRegistration({ ...company, documents: [{ type: 'cnpj', number: '11222333000182', issuer: '' }] }, '2026-12-10').problems)
@@ -97,5 +97,34 @@ describe('toRegistration', () => {
     expect(problems).toEqual({ 'companies.0': 'Esta pessoa jurídica já está vinculada.', 'companies.1': 'Escolha a pessoa jurídica.',
       'companies.2': 'Esta pessoa jurídica já está vinculada.' });
     expect(body.companies?.[0]).toEqual({ companyId: 'c1', role: 'Sócia' });
+  });
+});
+
+describe('telefones, WhatsApp e nome repetido (REI-705)', () => {
+  const base: Draft = { ...draftOf(null), fullName: 'Ana' };
+
+  it('infere a categoria do número, aponta DDD e categoria erradas e valida o WhatsApp', () => {
+    const phone = (number: string, category: '' | 'mobile' | 'landline' = '') => ({ number, label: '', category, primary: false });
+    expect(toRegistration({ ...base, phones: [phone('(73) 3333-0000')] }, '2026-12-10').body.phones)
+      .toEqual([{ number: '7333330000', label: null, category: 'landline', primary: false }]);
+    expect(toRegistration({ ...base, phones: [phone('(10) 99999-0000')] }, '2026-12-10').problems['phones.0']).toMatch(/DDD ou número inválido/);
+    expect(toRegistration({ ...base, phones: [phone('(73) 99999-0000', 'landline')] }, '2026-12-10').problems['phones.0']).toMatch(/celular/);
+    expect(toRegistration({ ...base, phones: [phone('+351 912345678')] }, '2026-12-10').problems).toEqual({});
+    const channel = (number: string) => ({ number, label: '', primary: true });
+    expect(toRegistration({ ...base, whatsapps: [channel('(73) 3333-0000')] }, '2026-12-10').problems['whatsapps.0']).toMatch(/celular/);
+    expect(toRegistration({ ...base, whatsapps: [channel('(73) 99999-0000')] }, '2026-12-10').body.whatsapps)
+      .toEqual([{ number: '73999990000', label: null, primary: true }]);
+  });
+
+  it('só envia a confirmação de nome repetido quando pedida', () => {
+    expect(toRegistration(base, '2026-12-10').body).not.toHaveProperty('confirmDuplicateName');
+    expect(toRegistration(base, '2026-12-10', true, true).body).toMatchObject({ confirmDuplicateName: true });
+  });
+
+  it('mantém sempre um telefone principal', () => {
+    const rows = [{ primary: true }, { primary: false }];
+    expect(withPrimary(rows, 1)).toEqual([{ primary: false }, { primary: true }]);
+    expect(ensurePrimary([{ primary: false }, { primary: false }])).toEqual([{ primary: true }, { primary: false }]);
+    expect(ensurePrimary([])).toEqual([]);
   });
 });

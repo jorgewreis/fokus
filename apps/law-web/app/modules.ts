@@ -95,13 +95,13 @@ export const lawModules: readonly LawModule[] = [
   },
   {
     id: 'pessoas',
-    name: 'Gestão de Pessoas',
+    name: 'Gestão de Contatos',
     mark: 'C',
     color: '#efe9f6',
     base: '/pessoas',
     items: [
       { href: '/pessoas', label: 'Painel', permission: 'person.read', exact: true },
-      { href: '/pessoas/lista', label: 'Contatos e partes', permission: 'person.read' },
+      { href: '/pessoas/lista', label: 'Contatos', permission: 'person.read' },
     ],
     settings: [],
     action: { href: '/pessoas/lista?nova=pessoa', label: 'Nova pessoa', permission: 'person.manage' },
