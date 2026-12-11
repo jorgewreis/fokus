@@ -38,6 +38,7 @@
 
 /* Gráficos */
 .perm-charts { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; margin-bottom: 12px; }
+.perm-charts--single { grid-template-columns: minmax(0, 1fr); }
 
 .perm-bars { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
 .perm-bars li { display: grid; grid-template-columns: 110px minmax(0, 1fr) 32px; align-items: center; gap: 10px; font-size: 13px; color: #1E1A26; }

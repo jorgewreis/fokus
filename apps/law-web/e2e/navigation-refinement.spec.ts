@@ -59,7 +59,7 @@ test('the module rail opens each module panel by keyboard and marks the current 
   await expect(page).toHaveURL(/\/expedicoes\/tarefas$/);
   await expect(page.getByRole('heading', { name: 'Gestão de Expedições' })).toBeVisible();
   const rail = page.getByRole('navigation', { name: 'Módulos' });
-  await expect(rail.getByRole('link')).toHaveText(['', '', 'E', 'P', 'A', 'S']);
+  await expect(rail.getByRole('link')).toHaveText(['', '', 'E', 'P', 'A']);
   const nav = page.getByRole('navigation', { name: 'Navegação principal' });
   await expect(nav).toContainText('Gestão de Expedições');
   await expect(nav.getByRole('link', { name: 'Tarefas e expedições' })).toHaveAttribute('aria-current', 'page');
@@ -80,6 +80,10 @@ test('old addresses move permanently to the module routes and keep the query', a
     expect(response.status()).toBe(308);
     expect(response.headers().location).toBe(to);
   }
+  // Gestão do Sistema não tem Painel (REI-712): o endereço do módulo leva a Usuários, sem ser permanente.
+  const moduleRoute = await page.request.get('/sistema', { maxRedirects: 0 });
+  expect(moduleRoute.status()).toBe(307);
+  expect(moduleRoute.headers().location).toBe('/sistema/usuarios');
 });
 
 test('the bottom shortcut bar is absent on every screen', async ({ page }) => {
@@ -175,7 +179,8 @@ test('embedded mobile navigation remains vertical and clear of the host header',
   expect(barBox).not.toBeNull();
   expect(closeBox).not.toBeNull();
   expect(closeBox!.y).toBeGreaterThanOrEqual(barBox!.y + barBox!.height);
-  await expect(dialog.locator('.module-panel__link')).toHaveCount(35);
+  // 34: sem profiles.read nem audit.read, Gestão do Sistema fica fora do menu (REI-712).
+  await expect(dialog.locator('.module-panel__link')).toHaveCount(34);
   for (const list of await dialog.locator('.module-panel__list').all()) {
     await expect(list).toHaveCSS('display', 'grid');
     expect(await list.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);

@@ -45,7 +45,11 @@ const nextConfig: NextConfig = {
   // As antigas redirecionam de forma permanente para manter favoritos e o iframe do site da Vara.
   // A raiz `/` é resolvida em app/page.tsx, pelo primeiro módulo que o perfil pode abrir.
   async redirects() {
-    return legacyRoutes.map(([source, destination]) => ({ source, destination, permanent: true }));
+    return [
+      ...legacyRoutes.map(([source, destination]) => ({ source, destination, permanent: true })),
+      // Gestão do Sistema não tem Painel (REI-712): o endereço do módulo abre Usuários.
+      { source: '/sistema', destination: '/sistema/usuarios', permanent: false },
+    ];
   },
   async headers() {
     return [{
