@@ -45,7 +45,7 @@ export function ProcessPeopleBlock({ cnj, canLink, canRegister }: { cnj: string;
   }, [path]);
   useEffect(() => {
     const text = search.trim();
-    if (!canLink || text.length < 2) { setFound([]); return undefined; }
+    if (!canLink || text.length < 2) return undefined;
     let live = true;
     const timer = setTimeout(() => {
       lawGet<{ people: LawPerson[] }>(`/people?q=${encodeURIComponent(text)}`).then((result) => { if (live) setFound(result.people); }).catch(() => { if (live) setFound([]); });
@@ -53,6 +53,7 @@ export function ProcessPeopleBlock({ cnj, canLink, canRegister }: { cnj: string;
     return () => { live = false; clearTimeout(timer); };
   }, [search, canLink]);
 
+  const results = canLink && search.trim().length >= 2 ? found : [];
   const defendantsEnabled = view.status === 'ready' ? view.data.defendantsEnabled : true;
   const roles = LAW_PROCESS_PERSON_ROLES.filter((item) => item !== 'defendant' || defendantsEnabled);
   const ready = personId !== '' && (!provisional || provisionalId.trim().length > 0);
@@ -62,7 +63,7 @@ export function ProcessPeopleBlock({ cnj, canLink, canRegister }: { cnj: string;
     setError(null);
     try {
       await lawSend('POST', path, { personId, role, provisionalId: provisional ? provisionalId.trim() : null });
-      setPersonId(''); setSearch(''); setFound([]); setProvisional(false); setProvisionalId('');
+      setPersonId(''); setSearch(''); setProvisional(false); setProvisionalId('');
       await load();
     } catch (failure) {
       if (failure instanceof LawApiError && failure.code === 'fiscal_document_required') setProvisional(true);
@@ -106,15 +107,15 @@ export function ProcessPeopleBlock({ cnj, canLink, canRegister }: { cnj: string;
           <label>Buscar pessoa no cadastro
             <input type="search" value={search} placeholder="Nome ou razão social" onChange={(event) => { setSearch(event.target.value); setPersonId(''); }} />
           </label>
-          {found.length > 0 && (
+          {results.length > 0 && (
             <label>Pessoa
               <select value={personId} onChange={(event) => setPersonId(event.target.value)}>
                 <option value="">Escolha uma pessoa</option>
-                {found.map((person) => <option key={person.id} value={person.id}>{person.fullName}</option>)}
+                {results.map((person) => <option key={person.id} value={person.id}>{person.fullName}</option>)}
               </select>
             </label>
           )}
-          {search.trim().length >= 2 && found.length === 0 && (
+          {search.trim().length >= 2 && results.length === 0 && (
             <span className="processes-help">Ninguém com esse nome no cadastro.{canRegister && <> <Link href="/pessoas/lista?nova=pessoa">Cadastrar pessoa</Link></>}</span>
           )}
           <label>Papel no processo
