@@ -33,6 +33,8 @@ const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bahia'
 function saveFailure(failure: unknown): string {
   return failure instanceof LawApiError && failure.detail === 'retroactive' ? retroactiveMessage : 'Não foi possível salvar. Confira os dados e tente novamente.';
 }
+const plusDays = (iso: string, days: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+const UPCOMING_DAYS = 15;
 const latest = (left: string, right: string) => (left > right ? left : right);
 const retroactiveMessage = 'Não é possível cadastrar data anterior a hoje. Escolha hoje ou uma data futura.';
 /** Menor início aceito: hoje; ao editar, o início já gravado pode ser mantido mesmo que tenha passado. */
@@ -71,6 +73,7 @@ export function AgendaWorkspace() {
   const [events, setEvents] = useState<CalendarEvent[]>([]);
   const [absences, setAbsences] = useState<Absence[]>([]);
   const [absentToday, setAbsentToday] = useState<Absence[]>([]);
+  const [upcoming, setUpcoming] = useState<Absence[]>([]);
   const [members, setMembers] = useState<LawUnitMemberView[]>([]);
   const [requests, setRequests] = useState<AbsenceRequest[]>([]);
   const [loaded, setLoaded] = useState(false);
@@ -86,16 +89,19 @@ export function AgendaWorkspace() {
   const last = toIso(year, month, daysIn(year, month));
 
   const load = useCallback(async () => {
-    const [currentAuthorization, nextEvents, nextAbsences, nowAbsent] = await Promise.all([
+    const [currentAuthorization, nextEvents, nextAbsences, nowAbsent, soonAbsent] = await Promise.all([
       lawGet<LawAuthorizationView>('/auth/authorization'),
       lawGet<CalendarEvent[]>(`/agenda/events?from=${first}&to=${last}`),
       lawGet<Absence[]>(`/agenda/absences?from=${first}&to=${last}`),
       lawGet<Absence[]>(`/agenda/absent?date=${today()}`),
+      // Afastamentos que começam nos próximos 15 dias (o aviso do topo só aparece com alguém afastado ou prestes a se afastar).
+      lawGet<Absence[]>(`/agenda/absences?from=${plusDays(today(), 1)}&to=${plusDays(today(), UPCOMING_DAYS)}`),
     ]);
     setAuthorization(currentAuthorization);
     setEvents(nextEvents);
     setAbsences(nextAbsences);
     setAbsentToday(nowAbsent);
+    setUpcoming(soonAbsent.filter((absence) => absence.startsOn > today()));
     // Os pedidos são um complemento: se falharem, a agenda continua inteira.
     setRequests(await lawGet<AbsenceRequest[]>('/agenda/absence-requests').catch(() => []));
     setFailed(false);
@@ -223,12 +229,14 @@ export function AgendaWorkspace() {
         </section>
       )}
 
-      <section className="ag-today" aria-label="Afastados hoje">
-        <strong>Afastados hoje</strong>
-        {!loaded ? <span>Carregando…</span>
-          : absentToday.length === 0 ? <span>Ninguém afastado hoje.</span>
-            : <span>{absentToday.map((absence) => absence.displayName ?? absence.subject).join(', ')}</span>}
-      </section>
+      {loaded && (absentToday.length > 0 || upcoming.length > 0) && (
+        <section className="ag-today" aria-label="Aviso de afastamentos">
+          {absentToday.length > 0 && <><strong>Afastados hoje</strong>
+            <span>{absentToday.map((absence) => absence.displayName ?? absence.subject).join(', ')}</span></>}
+          {upcoming.length > 0 && <><strong>Próximos {UPCOMING_DAYS} dias</strong>
+            <span>{upcoming.map((absence) => `${absence.displayName ?? absence.subject} (${periodLabel(absence.startsOn, absence.endsOn)})`).join(', ')}</span></>}
+        </section>
+      )}
 
       <section className="perm-card ag-card" aria-labelledby="ag-title">
         <div className="ag-toolbar">
