@@ -120,6 +120,7 @@ export const lawModules: readonly LawModule[] = [
       { href: '/sistema/agenda', label: 'Agenda', anyPermission: ['work.read', 'process.read', 'person.read', 'profiles.read', 'audit.read'] },
       // Unidade é de consulta para quem tem perfil ativo; só gerencia as políticas quem tem unit.policies.manage.
       { href: '/sistema/unidade', label: 'Unidade', anyPermission: ['work.read', 'process.read', 'person.read', 'profiles.read', 'audit.read'] },
+      { href: '/sistema/assinatura', label: 'Assinatura', permission: 'subscription.read' },
       { href: '/sistema/auditoria', label: 'Auditoria', permission: 'audit.read' },
     ],
     settings: [],

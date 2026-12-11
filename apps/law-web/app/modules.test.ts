@@ -24,6 +24,7 @@ describe('menu lateral por módulo', () => {
     expect(moduleHome(sistema(['audit.read'])!)).toBe('/sistema/agenda');
     expect(sistema(['work.read'])?.items.map((item) => item.label)).toEqual(['Agenda', 'Unidade']);
     expect(moduleHome(sistema(['work.read'])!)).toBe('/sistema/agenda');
+    expect(sistema(['subscription.read'])?.items.map((item) => item.label)).toEqual(['Assinatura']);
     expect(sistema(['unit.policies.manage'])).toBeUndefined();
   });
 

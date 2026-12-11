@@ -12,6 +12,11 @@ describe('Law role authorization', () => {
     expect(hasLawPermission(administrator, 'profiles.manage')).toBe(true);
     expect(hasLawPermission(lead, 'work.assign')).toBe(true);
     expect(hasLawPermission(lead, 'unit.policies.manage')).toBe(false);
+    // REI-721: a assinatura da unidade é consulta só do administrador, mesmo com ajuste de permissão em outro perfil.
+    expect(hasLawPermission(administrator, 'subscription.read')).toBe(true);
+    for (const other of [lead, server, judge]) expect(hasLawPermission(other, 'subscription.read')).toBe(false);
+    const boosted = resolveLawAuthorization({ role: 'lead', entitlementActive: true, overrides: [{ permission: 'subscription.read', effect: 'allow' }], policies: {}, substitute: false })!;
+    expect(hasLawPermission(boosted, 'subscription.read')).toBe(false);
     expect(hasLawPermission(lead, 'work.catalog.manage')).toBe(true);
     expect(hasLawPermission(server, 'work.read')).toBe(true);
     expect(hasLawPermission(server, 'process.create')).toBe(true);

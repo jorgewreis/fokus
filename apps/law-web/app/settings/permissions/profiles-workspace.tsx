@@ -25,6 +25,7 @@ const permissionGroups = [
     { id: 'profiles.read', label: 'Consultar perfis da unidade' },
     { id: 'profiles.manage', label: 'Gerenciar perfis e permissões' },
     { id: 'unit.policies.manage', label: 'Gerenciar políticas da unidade' },
+    { id: 'subscription.read', label: 'Consultar a assinatura da unidade' },
     { id: 'substitutes.manage', label: 'Gerenciar substituições' },
     { id: 'audit.read', label: 'Consultar a auditoria' },
   ] },
@@ -38,7 +39,7 @@ const sortedKey = (list: string[]) => [...new Set(list)].sort().join('|');
 
 function permissionLocked(profile: LawRoleProfileView, permission: string): boolean {
   if (['process.inclusions.manage', 'absences.manage'].includes(permission) && !['judge', 'lead'].includes(profile.baseRole)) return true;
-  if (['profiles.manage', 'unit.policies.manage'].includes(permission) && profile.baseRole !== 'administrator') return true;
+  if (['profiles.manage', 'unit.policies.manage', 'subscription.read'].includes(permission) && profile.baseRole !== 'administrator') return true;
   if (permission === 'profiles.manage' && profile.baseRole === 'administrator') return true;
   return false;
 }
