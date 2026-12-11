@@ -6,6 +6,7 @@ use App\Mail\FokusLawSystemMail;
 use App\Models\User;
 use App\Services\LawAuthorizationService;
 use App\Services\LawUnitProjection;
+use App\Services\LawUnitSummaryProjection;
 use App\Services\PrefixedUlid;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -78,7 +79,7 @@ class LawPermissionsTest extends TestCase
             'commercial_snapshot' => json_encode(['plan_code' => 'essencial', 'plan_name' => 'Essencial']),
         ]);
 
-        $this->assertSame(1, app(\App\Services\LawUnitSummaryProjection::class)->forCompany($this->companyId));
+        $this->assertSame(1, app(LawUnitSummaryProjection::class)->forCompany($this->companyId));
 
         Http::assertSent(function ($request): bool {
             $body = $request->data();
@@ -105,7 +106,7 @@ class LawPermissionsTest extends TestCase
         Http::fake();
         config(['services.law_api' => ['url' => 'https://law.test', 'issuer' => 'fokus-cloud', 'projection_secret' => 'segredo-de-teste']]);
 
-        $this->assertSame(0, app(\App\Services\LawUnitSummaryProjection::class)->forCompany($this->companyId));
+        $this->assertSame(0, app(LawUnitSummaryProjection::class)->forCompany($this->companyId));
         Http::assertNothingSent();
     }
 
