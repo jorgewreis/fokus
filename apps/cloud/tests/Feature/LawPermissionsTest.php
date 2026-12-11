@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Http\Middleware\VerifyLawServiceSignature;
 use App\Mail\FokusLawSystemMail;
 use App\Models\User;
 use App\Services\LawAuthorizationService;
@@ -13,6 +14,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
 class LawPermissionsTest extends TestCase
@@ -444,7 +446,7 @@ class LawPermissionsTest extends TestCase
         ];
     }
 
-    private function signedLawServicePost(string $path, array $payload, ?string $timestamp = null, string $nonce = '', string $secret = ''): \Illuminate\Testing\TestResponse
+    private function signedLawServicePost(string $path, array $payload, ?string $timestamp = null, string $nonce = '', string $secret = ''): TestResponse
     {
         $body = (string) json_encode($payload);
         $timestamp ??= (string) (int) round(microtime(true) * 1000);
@@ -454,7 +456,7 @@ class LawPermissionsTest extends TestCase
         return $this->call('POST', $path, [], [], [], [
             'CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json',
             'HTTP_X_FOKUS_TIMESTAMP' => $timestamp, 'HTTP_X_FOKUS_NONCE' => $nonce,
-            'HTTP_X_FOKUS_SIGNATURE' => \App\Http\Middleware\VerifyLawServiceSignature::signature($secret, $timestamp, $nonce, 'POST', $path, $body),
+            'HTTP_X_FOKUS_SIGNATURE' => VerifyLawServiceSignature::signature($secret, $timestamp, $nonce, 'POST', $path, $body),
         ], $body);
     }
 
