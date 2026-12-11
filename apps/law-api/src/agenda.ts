@@ -90,19 +90,42 @@ function requireRange(from: string, to: string): void {
   if (!isCalendarDate(from) || !isCalendarDate(to) || to < from || spanInDays(from, to) > MAX_RANGE_DAYS) throw new AgendaInvalidError('range');
 }
 
-export function validateEvent(input: CalendarEventInput): CalendarEventInput {
+/** Hoje no fuso da unidade (America/Bahia), em AAAA-MM-DD. */
+export function todayInUnit(now: Date = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bahia', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+}
+
+/**
+ * Cadastro novo não aceita data retroativa. Na edição, o período que já estava gravado pode ficar como está
+ * (descrição ou tipo mudam sem tocar nas datas); alterado, o início não pode ser anterior a hoje. Um afastamento em
+ * andamento (início passado, fim de hoje em diante) continua editável, sobretudo para encurtar ou prorrogar o fim.
+ */
+export type PeriodGuard = { today?: string; previous?: { startsOn: string; endsOn: string }; allowPast?: boolean };
+
+function requireNotRetroactive(input: { startsOn: string; endsOn: string }, guard: PeriodGuard): void {
+  if (guard.allowPast) return;
+  const { previous } = guard;
+  if (previous && previous.startsOn === input.startsOn && previous.endsOn === input.endsOn) return;
+  const today = guard.today ?? todayInUnit();
+  const startKept = previous?.startsOn === input.startsOn;
+  if ((!startKept && input.startsOn < today) || input.endsOn < today) throw new AgendaInvalidError('retroactive');
+}
+
+export function validateEvent(input: CalendarEventInput, guard: PeriodGuard = {}): CalendarEventInput {
   if (!EVENT_KINDS.includes(input.kind) || !EVENT_COVERAGES.includes(input.coverage)) throw new AgendaInvalidError('kind');
   if (!isCalendarDate(input.startsOn) || !isCalendarDate(input.endsOn) || input.endsOn < input.startsOn) throw new AgendaInvalidError('period');
   if (spanInDays(input.startsOn, input.endsOn) > 366) throw new AgendaInvalidError('period');
+  requireNotRetroactive(input, guard);
   const description = typeof input.description === 'string' ? input.description.trim() : '';
   if (description.length < 1 || description.length > 160) throw new AgendaInvalidError('description');
   return { ...input, description };
 }
 
-export function validateAbsence(input: AbsenceInput): AbsenceInput {
+export function validateAbsence(input: AbsenceInput, guard: PeriodGuard = {}): AbsenceInput {
   if (!ABSENCE_KINDS.includes(input.kind)) throw new AgendaInvalidError('kind');
   if (!isCalendarDate(input.startsOn) || !isCalendarDate(input.endsOn) || input.endsOn < input.startsOn) throw new AgendaInvalidError('period');
   if (spanInDays(input.startsOn, input.endsOn) > 731) throw new AgendaInvalidError('period');
+  requireNotRetroactive(input, guard);
   const clean = (value: string | null, limit: number): string | null => {
     if (value === null) return null;
     if (typeof value !== 'string') throw new AgendaInvalidError('text');
@@ -214,8 +237,9 @@ export class AgendaService {
     return rows.map(toEvent);
   }
 
-  async createEvent(session: LawSession, input: CalendarEventInput): Promise<CalendarEvent> {
-    const event = validateEvent(input);
+  /** `holidayLoad`: a carga de feriados nacionais do ano traz datas que já passaram; só ela pode gravar feriado ou ponto facultativo retroativo. */
+  async createEvent(session: LawSession, input: CalendarEventInput, holidayLoad = false): Promise<CalendarEvent> {
+    const event = validateEvent(input, { allowPast: holidayLoad && (input.kind === 'national_holiday' || input.kind === 'optional_point') });
     const id = randomUUID();
     await this.inTransaction(async (connection) => {
       await connection.execute(`INSERT INTO law_unit_calendar_events
@@ -228,11 +252,12 @@ export class AgendaService {
   }
 
   async updateEvent(session: LawSession, id: string, input: CalendarEventInput): Promise<CalendarEvent> {
-    const event = validateEvent(input);
+    let event!: CalendarEventInput;
     await this.inTransaction(async (connection) => {
       const [current] = await connection.execute<EventRow[]>(`SELECT ${eventColumns} FROM law_unit_calendar_events
         WHERE organization_id = ? AND unit_id = ? AND event_id = ? FOR UPDATE`, [session.tenant.organizationId, session.tenant.unitId, id]);
       if (!current[0]) throw new AgendaNotFoundError();
+      event = validateEvent(input, { previous: { startsOn: current[0].startsOn, endsOn: current[0].endsOn } });
       await connection.execute(`UPDATE law_unit_calendar_events SET kind = ?, starts_on = ?, ends_on = ?, description = ?, coverage = ?
         WHERE organization_id = ? AND unit_id = ? AND event_id = ?`,
       [event.kind, event.startsOn, event.endsOn, event.description, event.coverage, session.tenant.organizationId, session.tenant.unitId, id]);
@@ -357,12 +382,13 @@ export class AgendaService {
   }
 
   async updateAbsence(session: LawSession, id: string, input: AbsenceInput): Promise<StaffAbsence> {
-    const absence = validateAbsence(input);
+    let absence!: AbsenceInput;
     await this.inTransaction(async (connection) => {
       const [current] = await connection.execute<RowDataPacket[]>(`SELECT subject, DATE_FORMAT(starts_on, '%Y-%m-%d') AS startsOn,
         DATE_FORMAT(ends_on, '%Y-%m-%d') AS endsOn FROM law_staff_absences WHERE organization_id = ? AND unit_id = ? AND absence_id = ? FOR UPDATE`,
       [session.tenant.organizationId, session.tenant.unitId, id]);
       if (!current[0]) throw new AgendaNotFoundError();
+      absence = validateAbsence(input, { previous: { startsOn: current[0].startsOn, endsOn: current[0].endsOn } });
       const scope = this.scope(session, id);
       await connection.execute(`UPDATE law_staff_absences SET starts_on = ?, ends_on = ?, kind = ?, reason_sealed = ?, note_sealed = ?
         WHERE organization_id = ? AND unit_id = ? AND absence_id = ?`,
@@ -583,7 +609,7 @@ export function registerAgendaRoutes(app: FastifyInstance, pool: Pool, secret: s
     return permission === 'read' || hasLawPermission(authorization, permission);
   };
   const failure = (error: unknown, reply: { code(status: number): { send(body: unknown): unknown } }) => {
-    if (error instanceof AgendaInvalidError) return reply.code(422).send({ error: 'invalid_agenda' });
+    if (error instanceof AgendaInvalidError) return reply.code(422).send({ error: 'invalid_agenda', reason: error.message || undefined });
     if (error instanceof AgendaNotFoundError) return reply.code(404).send({ error: 'agenda_not_found' });
     if (error instanceof AgendaConflictError) return reply.code(409).send({ error: 'agenda_conflict' });
     if (error instanceof AgendaPersonNotFoundError) return reply.code(422).send({ error: 'invalid_person' });
@@ -595,10 +621,12 @@ export function registerAgendaRoutes(app: FastifyInstance, pool: Pool, secret: s
     if (!await authorize(request, 'read')) return reply.code(403).send({ error: 'permission_denied' });
     try { return await service.listEvents(session(request), request.query.from, request.query.to); } catch (error) { return failure(error, reply); }
   });
-  app.post<{ Body: CalendarEventInput }>('/agenda/events', { schema: { body: eventBody } }, async (request, reply) => {
+  app.post<{ Body: CalendarEventInput; Querystring: { holidayLoad?: boolean } }>('/agenda/events', {
+    schema: { body: eventBody, querystring: { type: 'object', additionalProperties: false, properties: { holidayLoad: { type: 'boolean' } } } },
+  }, async (request, reply) => {
     reply.header('Cache-Control', 'no-store');
     if (!await authorize(request, 'agenda.manage')) return reply.code(403).send({ error: 'permission_denied' });
-    try { return reply.code(201).send(await service.createEvent(session(request), request.body)); } catch (error) { return failure(error, reply); }
+    try { return reply.code(201).send(await service.createEvent(session(request), request.body, request.query.holidayLoad === true)); } catch (error) { return failure(error, reply); }
   });
   app.put<{ Params: { id: string }; Body: CalendarEventInput }>('/agenda/events/:id', { schema: { params: idParams, body: eventBody } }, async (request, reply) => {
     reply.header('Cache-Control', 'no-store');

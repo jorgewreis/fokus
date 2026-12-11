@@ -7,9 +7,8 @@
 .pf-error { color: #B0463A; font-size: 12px; font-weight: 500; }
 .pf-hint { color: #6B6575; font-size: 12px; font-weight: 400; }
 .pf-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 9px; padding-top: 4px; }
-.pf-link, .page-heading__actions .pf-link { text-decoration: none; }
-.permissions-page a.permissions-primary-button.pf-link { color: #fff; }
-.permissions-page a.permissions-secondary-button.pf-link { color: #3B1F5C; background: #fff; border-color: #d9d3e3; }
+a.fs-btn.pf-link, .pf-actions a.fs-btn, .pf-header-actions a.fs-btn { text-decoration: none; }
+.pf-actions .fs-btn[disabled] { cursor: not-allowed; opacity: .6; }
 .pf-done { max-width: 620px; }
 .pf-header-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 .pf-pending { margin-bottom: 12px; }
