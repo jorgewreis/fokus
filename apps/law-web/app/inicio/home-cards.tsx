@@ -185,6 +185,8 @@ export function CardBody({ id, base, baseNote, filter }: { id: LawHomeCardId; ba
   }
 }
 
+const MODULE_LETTER: Record<string, string> = { 'Expedições': 'E', Processos: 'P', Pessoas: 'C', Sistema: 'S' };
+
 type HomeCardProps = {
   id: LawHomeCardId;
   base: string | null;
@@ -216,10 +218,12 @@ export function HomeCard({ id, base, baseNote, title, filter, locked, removable,
     if (save && draft.trim() !== shown) onRename(id, draft);
   };
   return (
-    <article className={`central-widget home-card${info.kpi ? ' central-widget--kpi' : ''}`} aria-labelledby={`home-${id}`}>
+    <article className={`central-widget home-card${info.kpi ? ' central-widget--kpi' : ''}`} data-module={info.module} aria-labelledby={`home-${id}`}>
+      <span className="home-card__tab"><span>{info.module}</span></span>
+      <span className="home-card__mark" aria-hidden="true">{MODULE_LETTER[info.module]}</span>
       <header className="central-widget__handle home-card__handle">
         <div className="home-card__head">
-          <span className="home-card__tag" data-module={info.module}>{info.module}</span>
+          <span className="home-card__spacer" aria-hidden="true" />
           <span className="home-card__tools">
             {locked && !canManage && <span className="home-card__lock" role="img" aria-label="Cartão fixado pela chefia" title="Fixado pela chefia">🔒</span>}
             {canManage && (
