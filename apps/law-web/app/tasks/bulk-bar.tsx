@@ -62,9 +62,12 @@ export type BulkBarProps = {
   onClear: () => void;
 };
 
+import { useAbsentToday, withAbsence } from './absent-today';
+
 export function BulkBar({
   spaceId, actorSubject, rows, members, canAssign, canMove, canConfirm, requiresConfirmation, running, refreshing, onRunningChange, onFinished, onClear,
 }: BulkBarProps) {
+  const absent = useAbsentToday();
   const [assignee, setAssignee] = useState('');
   const [stage, setStage] = useState('');
   const [confirm, setConfirm] = useState(requiresConfirmation);
@@ -129,7 +132,7 @@ export function BulkBar({
         <div className="task-bulk__action">
           <select aria-label="Responsável pelas selecionadas" value={assignee} onChange={(event) => setAssignee(event.target.value)} disabled={busy}>
             <option value="">Escolher responsável…</option>
-            {members.map((member) => <option key={member.subject} value={member.subject}>{personName(member)}</option>)}
+            {members.map((member) => <option key={member.subject} value={member.subject}>{withAbsence(personName(member), member.subject, absent)}</option>)}
           </select>
           {canConfirm && <Checkbox label="Confirmar atribuição" isChecked={confirm} onChange={() => setConfirm((value) => !value)} isDisabled={busy} />}
           <Button onClick={assign} isDisabled={busy || !assignee || !members.some((member) => member.subject === assignee)}>Atribuir responsável</Button>

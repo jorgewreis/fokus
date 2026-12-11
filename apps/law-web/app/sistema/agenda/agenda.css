@@ -62,3 +62,6 @@
   .ag-chip { font-size: 10px; }
   .ag-scale-row { grid-template-columns: 96px minmax(0, 1fr); }
 }
+
+.ag-follow-tasks { margin: 0; padding-left: 18px; display: grid; gap: 4px; max-height: 220px; overflow: auto; }
+.ag-substitute { display: grid; gap: 10px; }

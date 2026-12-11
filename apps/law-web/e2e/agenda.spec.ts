@@ -76,7 +76,13 @@ test('lets the lead register an event and an absence with its reason', async ({ 
   const base = replies(manager, { absences: [detailed] });
   const calls = await mockApi(page, {
     ...base,
-    'POST /agenda/absences': (_url, body) => { sent.push({ key: 'POST /agenda/absences', body }); return { status: 201, body: {} }; },
+    'POST /agenda/absences': (_url, body) => { sent.push({ key: 'POST /agenda/absences', body }); return { status: 201, body: { id: 'a2' } }; },
+    'GET /agenda/absences/a2/follow-up': { status: 200, body: {
+      absence: { id: 'a2', subject: 'maria', displayName: 'Maria Sintética', startsOn: '2026-12-22', endsOn: '2026-12-30' },
+      openTaskCount: 2, moreTasks: false, tasks: [{ id: 't1', title: 'Minutar decisão sintética', dueAt: '2026-12-23T15:00:00.000Z' }, { id: 't2', title: 'Certificar trânsito', dueAt: null }],
+      isLead: true, canAssignSubstitute: true, candidates: [{ subject: 'jose', displayName: 'José Sintético' }], substituteSubject: null,
+    } },
+    'POST /authorization/substitutes': () => ({ status: 204 }),
   });
   await page.goto('/sistema/agenda');
 
@@ -100,8 +106,22 @@ test('lets the lead register an event and an absence with its reason', async ({ 
   await absenceDialog.getByLabel('Fim').fill('2026-12-30');
   await absenceDialog.getByLabel(/Motivo/).fill('Férias regulamentares');
   await absenceDialog.getByRole('button', { name: 'Salvar afastamento' }).click();
-  await expect(page.getByRole('status')).toContainText('Afastamento registrado e auditado');
+  await expect(page.getByRole('status').filter({ hasText: 'Afastamento registrado' })).toContainText('Afastamento registrado e auditado');
   expect(sent[0]?.body).toEqual({ subject: 'maria', kind: 'vacation', startsOn: '2026-12-22', endsOn: '2026-12-30', reason: 'Férias regulamentares', note: null });
+
+  // REI-718: logo depois, a chefia vê as tarefas abertas da pessoa e indica o substituto para o mesmo período.
+  const followUp = page.getByRole('dialog', { name: 'Efeitos do afastamento' });
+  await expect(followUp).toContainText('2 tarefas abertas');
+  await expect(followUp).toContainText('Minutar decisão sintética · vence em 23/12/2026');
+  await followUp.getByLabel('Substituto no mesmo período').selectOption('jose');
+  await followUp.getByRole('button', { name: 'Indicar substituto' }).click();
+  await expect(followUp).toContainText('Substituição indicada para o mesmo período');
+  expect(calls.find((call) => call.key === 'POST /authorization/substitutes')?.body).toEqual({
+    leadSubject: 'maria', substituteSubject: 'jose', absenceId: 'a2',
+    validFrom: '2026-12-22T00:00:00-03:00', validUntil: '2026-12-31T00:00:00-03:00',
+  });
+  await followUp.getByRole('button', { name: 'Concluir' }).click();
+  await expect(followUp).toHaveCount(0);
 
   await page.getByRole('gridcell', { name: '10/12/2026' }).getByRole('button', { name: 'Maria Sintética' }).click();
   await expect(page.getByRole('dialog', { name: 'Editar afastamento' }).getByLabel(/Motivo/)).toHaveValue('Motivo sintético');

@@ -113,6 +113,9 @@ function fakePool() {
       return [absences.filter((row) => id === null || row.id === id), []];
     }
     if (sql.includes('FROM law_unit_calendar_events')) return [events, []];
+    if (sql.includes('FROM law_work_items AS wi')) return [[{ id: 'tarefa-1', title: 'Minutar decisão', dueAt: new Date('2026-12-16T15:00:00Z') }], []];
+    if (sql.includes('AS isLead')) return [[{ isLead: params[1] === 'maria' ? 1 : 0 }], []];
+    if (sql.includes('NOT EXISTS (SELECT 1 FROM law_staff_absences')) return [[{ subject: 'jose', displayName: 'José' }], []];
     return [[], []];
   };
   const pool = {
@@ -197,6 +200,34 @@ describe('rotas da agenda', () => {
     expect(days.json()).toEqual({ from: '2026-12-07', to: '2026-12-11', businessDays: 4 });
     const next = await app.inject({ method: 'GET', url: '/agenda/next-business-day?date=2026-12-08' });
     expect(next.json()).toEqual({ date: '2026-12-08', nextBusinessDay: '2026-12-09' });
+  });
+
+  it('depois do afastamento, mostra as tarefas abertas e quem pode substituir a chefia (REI-718)', async () => {
+    const db = await build(['absences.manage']);
+    await app.inject({ method: 'POST', url: '/agenda/absences', payload: absence });
+    const id = db.absences[0]!.id;
+    const followUp = await app.inject({ method: 'GET', url: `/agenda/absences/${id}/follow-up` });
+    expect(followUp.statusCode).toBe(200);
+    expect(followUp.json()).toMatchObject({
+      absence: { id, subject: 'maria', startsOn: '2026-12-14', endsOn: '2026-12-18' }, openTaskCount: 1, moreTasks: false,
+      tasks: [{ id: 'tarefa-1', title: 'Minutar decisão', dueAt: '2026-12-16T15:00:00.000Z' }],
+      isLead: true, candidates: [{ subject: 'jose', displayName: 'José' }], substituteSubject: null,
+    });
+    // Só a própria chefia indica o substituto: quem registrou o afastamento de outra pessoa não vê essa opção.
+    expect(followUp.json().canAssignSubstitute).toBe(session.subject === 'maria');
+    expect(followUp.body).not.toMatch(/Cirurgia|medical_leave/);
+  });
+
+  it('o acompanhamento do afastamento exige gerenciar afastamentos', async () => {
+    const db = await build(['absences.manage']);
+    await app.inject({ method: 'POST', url: '/agenda/absences', payload: absence });
+    const id = db.absences[0]!.id;
+    await app.close();
+    await build(['agenda.manage'], true, db);
+    expect((await app.inject({ method: 'GET', url: `/agenda/absences/${id}/follow-up` })).statusCode).toBe(403);
+    await app.close();
+    await build(['absences.manage'], true, db);
+    expect((await app.inject({ method: 'GET', url: '/agenda/absences/00000000-0000-4000-8000-000000000000/follow-up' })).statusCode).toBe(404);
   });
 
   it('recusa datas e períodos inválidos com 422 ou 400', async () => {

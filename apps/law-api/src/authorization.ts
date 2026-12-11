@@ -875,7 +875,8 @@ export class AuthorizationService {
       });
   }
 
-  async assignSubstitute(session: LawSession, leadSubject: string, substituteSubject: string, validFrom: string, validUntil: string | null): Promise<void> {
+  async assignSubstitute(session: LawSession, leadSubject: string, substituteSubject: string, validFrom: string, validUntil: string | null,
+    absenceId: string | null = null): Promise<void> {
     const snapshot = await this.resolve(session);
     if (!snapshot || !hasLawPermission(snapshot, 'substitutes.manage')) throw new AuthorizationDeniedError();
     if (!snapshot.roles.includes('administrator') && leadSubject !== session.subject) throw new AuthorizationDeniedError();
@@ -893,23 +894,30 @@ export class AuthorizationService {
     const lead = members.find((member) => member.subject === leadSubject);
     const substitute = members.find((member) => member.subject === substituteSubject);
     if (!lead || !lead.isLead || !substitute || !substitute.isServer) throw new InvalidAssignmentError();
-    const assigned: Record<string, unknown> = { substituteSubject, validFrom, validUntil };
+    const assigned: Record<string, unknown> = { substituteSubject, validFrom, validUntil, ...(absenceId ? { absenceId } : {}) };
     await this.withAudit(session, 'authorization.substitute.assigned', 'unit_substitute', leadSubject, assigned, async (connection) => {
       const [current] = await connection.execute<Array<RowDataPacket & {
         substituteSubject: string; validFrom: Date; validUntil: Date | null; status: string;
       }>>(`SELECT substitute_subject AS substituteSubject, valid_from AS validFrom, valid_until AS validUntil, status
         FROM law_unit_substitutes WHERE organization_id = ? AND unit_id = ? AND lead_issuer = ? AND lead_subject = ? FOR UPDATE`,
       [session.tenant.organizationId, session.tenant.unitId, session.issuer, leadSubject]);
+      if (absenceId) {
+        // O afastamento indicado tem de ser da própria chefia (REI-718).
+        const [owned] = await connection.execute<RowDataPacket[]>(`SELECT 1 FROM law_staff_absences WHERE organization_id = ? AND unit_id = ?
+          AND absence_id = ? AND subject_issuer = ? AND subject = ? LIMIT 1`,
+        [session.tenant.organizationId, session.tenant.unitId, absenceId, session.issuer, leadSubject]);
+        if (!owned.length) throw new InvalidAssignmentError();
+      }
       assigned.previous = current[0] ? { substituteSubject: current[0].substituteSubject,
         validFrom: new Date(current[0].validFrom).toISOString(),
         validUntil: current[0].validUntil === null ? null : new Date(current[0].validUntil).toISOString(),
         status: current[0].status } : null;
       await connection.execute(`INSERT INTO law_unit_substitutes
-        (organization_id, unit_id, lead_issuer, lead_subject, substitute_issuer, substitute_subject, valid_from, valid_until, status)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active')
+        (organization_id, unit_id, lead_issuer, lead_subject, substitute_issuer, substitute_subject, valid_from, valid_until, status, absence_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active', ?)
         ON DUPLICATE KEY UPDATE substitute_issuer = VALUES(substitute_issuer), substitute_subject = VALUES(substitute_subject),
-          valid_from = VALUES(valid_from), valid_until = VALUES(valid_until), status = 'active'`,
-      [session.tenant.organizationId, session.tenant.unitId, session.issuer, leadSubject, session.issuer, substituteSubject, validFrom, validUntil]);
+          valid_from = VALUES(valid_from), valid_until = VALUES(valid_until), status = 'active', absence_id = VALUES(absence_id)`,
+      [session.tenant.organizationId, session.tenant.unitId, session.issuer, leadSubject, session.issuer, substituteSubject, validFrom, validUntil, absenceId]);
     });
   }
 
@@ -1280,15 +1288,16 @@ export function registerAuthorization(app: FastifyInstance, pool: Pool, cpfIdent
     }
   });
 
-  app.post<{ Body: { leadSubject: string; substituteSubject: string; validFrom: string; validUntil?: string | null } }>('/authorization/substitutes', {
+  app.post<{ Body: { leadSubject: string; substituteSubject: string; validFrom: string; validUntil?: string | null; absenceId?: string } }>('/authorization/substitutes', {
     schema: { body: { type: 'object', additionalProperties: false, required: ['leadSubject', 'substituteSubject', 'validFrom'], properties: {
       leadSubject: { type: 'string', minLength: 1, maxLength: 255 }, substituteSubject: { type: 'string', minLength: 1, maxLength: 255 },
       validFrom: { type: 'string', format: 'date-time' }, validUntil: { anyOf: [{ type: 'string', format: 'date-time' }, { type: 'null' }] },
+      absenceId: { type: 'string', format: 'uuid' },
     } } },
   }, async (request, reply) => {
     const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
     try {
-      await service.assignSubstitute(session, request.body.leadSubject, request.body.substituteSubject, request.body.validFrom, request.body.validUntil ?? null);
+      await service.assignSubstitute(session, request.body.leadSubject, request.body.substituteSubject, request.body.validFrom, request.body.validUntil ?? null, request.body.absenceId ?? null);
       return reply.code(204).send();
     } catch (error) {
       if (error instanceof AuthorizationDeniedError) return reply.code(403).send({ error: 'permission_denied' });

@@ -51,6 +51,13 @@ export function loadCalendarFor(db: Queryable, scope: UnitScope, dues: readonly 
   return loadUnitCalendar(db, scope, days[0]!, addDays(days[days.length - 1]!, LOOKAHEAD_DAYS));
 }
 
+/** Quem está afastado em `day` (AAAA-MM-DD, dia da vara): fica fora da distribuição automática (REI-718). */
+export async function absentSubjectsOn(db: Queryable, scope: UnitScope, day: string): Promise<Set<string>> {
+  const [rows] = await db.execute<Array<RowDataPacket & { subject: string }>>(`SELECT DISTINCT subject FROM law_staff_absences
+    WHERE organization_id = ? AND unit_id = ? AND starts_on <= ? AND ends_on >= ?`, [scope.organizationId, scope.unitId, day, day]);
+  return new Set(rows.map((row) => row.subject));
+}
+
 type OpenTaskRow = RowDataPacket & { organizationId: string; unitId: string; spaceId: string; taskId: string; dueAt: Date };
 
 /**

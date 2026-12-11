@@ -9,7 +9,8 @@ import { ConfidentialityBadge } from '@fokus/ui';
 import { useEffect, useRef, useState } from 'react';
 import { LawApiError, lawSend } from '../../lib/law-api';
 import { deadlineKindFromExpedition, deadlineListHint } from './deadline-presentation-model';
-import { dueLabel, personName } from './format';
+import { dueLabel } from './format';
+import { AssigneeName } from './assignee-name';
 import { CompletionDialog } from './completion-dialog';
 import {
   allowsStage,
@@ -62,7 +63,7 @@ function Card({ row, canMove, busy, onMove, onOpen }: {
         {row.confidentialityLevel > 0 && <ConfidentialityBadge level={row.confidentialityLevel} compact />}
       </span>
       <span className="task-card__meta">
-        <span className="task-muted">{row.assignee ? personName(row.assignee) : 'Sem responsável'}</span>
+        <AssigneeName assignee={row.assignee} />
         {' · '}
         <span
           className={`task-due task-due--${row.dueStatus}`}

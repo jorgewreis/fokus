@@ -42,6 +42,7 @@ import { useTaskPreferences } from './use-preferences';
 import { useNotifications } from './use-notifications';
 import { useSignatures } from './use-signatures';
 import { useTaskList } from './use-task-list';
+import { useAbsentToday, withAbsence } from './absent-today';
 
 type Catalog = {
   workflow: NewTaskCatalog['workflow'];
@@ -149,6 +150,7 @@ function viewFromParam(value: string | null): 'tasks' | 'board' | 'calendar' {
 }
 
 function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps) {
+  const absent = useAbsentToday();
   const { session, authorization } = useLawSession();
   const base = `/workspaces/${encodeURIComponent(spaceId)}`;
   const { preferences, loaded, problem, update } = useTaskPreferences();
@@ -389,7 +391,7 @@ function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps)
       <div id="task-filters" className="tasks-filters" hidden={!filtersOpen}>
         {select('Tipo', 'type', (catalog?.taskTypes ?? []).map((type) => [type.code, type.name] as const))}
         {select('Etapa', 'stage', (catalog?.workflow?.stages ?? []).map((stage) => [stage.code, stage.name] as const))}
-        {members && select('Responsável', 'assignee', members.map((member) => [member.subject, personName(member)] as const))}
+        {members && select('Responsável', 'assignee', members.map((member) => [member.subject, withAbsence(personName(member), member.subject, absent)] as const))}
         {select('Prioridade', 'priority', EXPEDITION_PRIORITIES.map((priority) => [priority, priorityLabels[priority]] as const))}
         <label>Prazo a partir de
           <input type="date" value={filters.dueFrom} max={filters.dueTo || undefined} onChange={(event) => change({ dueFrom: event.target.value })} />

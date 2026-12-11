@@ -15,7 +15,8 @@ import {
 import { ConfidentialityBadge, WorkStatusBadge } from '@fokus/ui';
 import { Fragment, useRef, useState } from 'react';
 import { deadlineKindFromExpedition, deadlineListHint } from './deadline-presentation-model';
-import { columnLabels, criterionLabel, dueLabel, groupKey, groupTitle, legalPriorityLabels, personName, plural } from './format';
+import { columnLabels, criterionLabel, dueLabel, groupKey, groupTitle, legalPriorityLabels, plural } from './format';
+import { AssigneeName } from './assignee-name';
 import { FloatingMenu } from '../floating-menu';
 import { StreamIcon } from '../stream-icon';
 import { DueMark, StatusIcon } from '../stream-icon';
@@ -51,7 +52,7 @@ const columns = helper.columns([
     id: 'assignee',
     cell: ({ row }) => (
       <span className="task-assignee">
-        <span className="task-muted">{row.original.assignee ? personName(row.original.assignee) : 'Sem responsável'}</span>
+        <AssigneeName assignee={row.original.assignee} />
         {row.original.assignmentPending && <span className="task-pending">Aguardando confirmação</span>}
       </span>
     ),

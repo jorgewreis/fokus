@@ -1,3 +1,4 @@
+import { absentSubjectsOn, calendarDayOf } from './unit-calendar.js';
 import { randomUUID } from 'node:crypto';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { LawSession } from '@fokus/auth';
@@ -156,11 +157,14 @@ export async function resolveModelAssignee(connection: Pool | PoolConnection, se
     [organizationId, unitId, session.issuer]);
   for (const row of profileRows) profiles.set(row.subject, (profiles.get(row.subject) ?? new Set()).add(row.role));
   const actClass = context.actClass.trim().toLowerCase();
+  // Quem está afastado hoje nunca é indicado (REI-718).
+  const absent = await absentSubjectsOn(connection, session.tenant, calendarDayOf(new Date()));
   for (const rule of rules) {
     const conditions = rule.conditions ?? {};
     if (conditions.actClasses?.length && !conditions.actClasses.some((entry) => entry.trim().toLowerCase() === actClass)) continue;
     if (conditions.priorities?.length && !conditions.priorities.includes(context.priority)) continue;
     const candidates = members.filter((member) => {
+      if (absent.has(member.subject)) return false;
       if (rule.criterion === 'user') return member.subject === rule.assigneeSubject;
       if (!rule.role) return true;
       return profiles.get(member.subject)?.has(rule.role) ?? false;
