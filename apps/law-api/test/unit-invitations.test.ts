@@ -170,7 +170,7 @@ describe('rotas', () => {
     await build('lead', fakeFetch(404, { message: 'Não há conta no Fokus Cloud com este e-mail.' }));
     const missing = await app.inject({ method: 'POST', url: '/authorization/invitations', payload: { email: 'x@example.test', role: 'server' } });
     expect(missing.statusCode).toBe(404);
-    expect(missing.json()).toMatchObject({ error: 'cloud_refused', detail: 'Não há conta no Fokus Cloud com este e-mail.' });
+    expect(missing.json()).toMatchObject({ error: 'cloud_refused', reason: 'Não há conta no Fokus Cloud com este e-mail.' });
     await app.close();
     await build('lead', fakeFetch(500, {}));
     expect((await app.inject({ method: 'POST', url: '/authorization/invitations', payload: { email: 'x@example.test', role: 'server' } })).statusCode).toBe(502);

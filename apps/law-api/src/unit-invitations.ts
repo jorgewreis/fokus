@@ -245,7 +245,7 @@ export function registerUnitInvitationRoutes(app: FastifyInstance, service: Unit
       if (error instanceof AuthorizationDeniedError) return reply.code(403).send({ error: 'permission_denied' });
       if (error instanceof InvitationsUnavailableError) return reply.code(503).send({ error: 'invitations_unavailable' });
       if (error instanceof InvalidInvitationError) return reply.code(422).send({ error: 'invalid_request' });
-      if (error instanceof CloudRefusalError) return reply.code([403, 404].includes(error.status) ? error.status : 409).send({ error: 'cloud_refused', detail: error.detail });
+      if (error instanceof CloudRefusalError) return reply.code([403, 404].includes(error.status) ? error.status : 409).send({ error: 'cloud_refused', reason: error.detail });
       if (error instanceof CloudUnavailableError) return reply.code(502).send({ error: 'cloud_unavailable' });
       throw error;
     }
