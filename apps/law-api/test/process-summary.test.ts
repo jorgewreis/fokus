@@ -16,6 +16,22 @@ const row = (overrides: Partial<SummaryRow>): SummaryRow => ({
 });
 
 describe('painel de Gestão de Processos (REI-700)', () => {
+  it('conta só os processos da situação e da classe pedidas pelo filtro de um cartão', () => {
+    const rows = [
+      row({ manualSituation: 'Suspenso', hasNews: 1 }),
+      row({ manualSituation: 'Suspenso', className: 'Inquérito policial', confidentialityLevel: 2 }),
+      row({ manualSituation: 'Em andamento', hasNews: 1 }),
+      row({ className: '  ' }),
+    ];
+    expect(summarizeProcesses(rows, now).total).toBe(4);
+    const suspended = summarizeProcesses(rows, now, { situation: 'Suspenso' });
+    expect(suspended).toMatchObject({ total: 2, withNews: 1, restricted: 1, noSituation: 0 });
+    expect(suspended.situations).toEqual([{ label: 'Suspenso', value: 2 }]);
+    expect(summarizeProcesses(rows, now, { class: 'Inquérito policial' }).total).toBe(1);
+    expect(summarizeProcesses(rows, now, { situation: 'Suspenso', class: 'Ação penal' })).toMatchObject({ total: 1, withNews: 1 });
+    expect(summarizeProcesses(rows, now, { situation: 'Inexistente' }).total).toBe(0);
+  });
+
   it('conta todos os processos, sem o limite da lista', () => {
     const rows = Array.from({ length: 180 }, (_, index) => row({ hasNews: index % 3 === 0 ? 1 : 0 }));
     const summary = summarizeProcesses(rows, now);

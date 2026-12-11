@@ -1,4 +1,4 @@
-import { defaultLawHomeLayout, LAW_HOME_CARD_IDS, LAW_HOME_FILTERABLE_CARD_IDS, LAW_HOME_TITLE_MAX, type LawHomeCardFilter, type LawHomeCardId, type LawHomeLayout, type LawHomePlacement } from '@fokus/contracts';
+import { defaultLawHomeLayout, LAW_HOME_CARD_IDS, LAW_HOME_FILTER_KEYS, LAW_HOME_TITLE_MAX, type LawHomeCardFilter, type LawHomeCardId, type LawHomeLayout, type LawHomePlacement } from '@fokus/contracts';
 import { HOME_CARDS } from './home-catalog';
 
 export const HOME_ROW_HEIGHT = 72;
@@ -77,18 +77,20 @@ export function renameCard(layout: LawHomeLayout, id: LawHomeCardId, title: stri
   }) };
 }
 
-/** Só os quatro cartões de número de Expedições aceitam filtro. */
+/** Só os cartões de número de Expedições, Processos e Pessoas aceitam filtro, cada um com os seus critérios. */
 export function isFilterable(id: LawHomeCardId): boolean {
-  return (LAW_HOME_FILTERABLE_CARD_IDS as readonly string[]).includes(id);
+  return id in LAW_HOME_FILTER_KEYS;
 }
 
 /** Guarda (ou, vazio, remove) o filtro do cartão; critérios em branco são descartados. */
 export function setCardFilter(layout: LawHomeLayout, id: LawHomeCardId, filter: LawHomeCardFilter | null): LawHomeLayout {
   if (!isFilterable(id)) return layout;
   const clean: LawHomeCardFilter = {};
-  if (filter?.type) clean.type = filter.type;
-  if (filter?.priority) clean.priority = filter.priority;
-  if (filter?.stage) clean.stage = filter.stage;
+  const allowed = LAW_HOME_FILTER_KEYS[id] ?? [];
+  for (const key of allowed) {
+    const value = filter?.[key];
+    if (value) (clean as Record<string, string>)[key] = value;
+  }
   const empty = Object.keys(clean).length === 0;
   return { ...layout, cards: layout.cards.map((card) => {
     if (card.id !== id) return card;
@@ -111,6 +113,16 @@ export function filterQuery(id: LawHomeCardId, filter: LawHomeCardFilter): strin
   if (filter.priority) params.set('priority', filter.priority);
   if (filter.stage) params.set('stage', filter.stage);
   params.set('pageSize', '1');
+  return params.toString();
+}
+
+/** A consulta do resumo de Processos ou de Pessoas que dá o número do cartão com filtro. */
+export function summaryFilterQuery(id: LawHomeCardId, filter: LawHomeCardFilter): string {
+  const params = new URLSearchParams();
+  for (const key of LAW_HOME_FILTER_KEYS[id] ?? []) {
+    const value = filter[key];
+    if (value) params.set(key, value);
+  }
   return params.toString();
 }
 

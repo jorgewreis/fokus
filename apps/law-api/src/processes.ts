@@ -463,9 +463,12 @@ function ranked(counts: Map<string | null, number>): LawProcessSummaryCount[] {
  * Painel de Gestão de Processos (REI-700). A situação segue a mesma regra da lista:
  * a cadastrada pela unidade e, sem ela, a derivada do último andamento do DataJud.
  */
-export function summarizeProcesses(rows: readonly SummaryRow[], now: Date): LawProcessSummary {
+export type ProcessSummaryFilter = { situation?: string; class?: string };
+
+export function summarizeProcesses(rows: readonly SummaryRow[], now: Date, filter: ProcessSummaryFilter = {}): LawProcessSummary {
   const situations = new Map<string | null, number>();
   const classes = new Map<string | null, number>();
+  let total = 0;
   let withNews = 0;
   let restricted = 0;
   let recent = 0;
@@ -473,15 +476,19 @@ export function summarizeProcesses(rows: readonly SummaryRow[], now: Date): LawP
   for (const row of rows) {
     const movement = row.manualSituation ? null : latestMovement(row.datajudEntries);
     const situation = row.manualSituation ?? (movement ? situationLabel(movement.title) : null);
-    situations.set(situation, (situations.get(situation) ?? 0) + 1);
     const className = row.className?.trim() || null;
+    // Com filtro, só entram na contagem (inclusive nas listas de situação e classe) os processos que o atendem.
+    if (filter.situation !== undefined && situation !== filter.situation) continue;
+    if (filter.class !== undefined && className !== filter.class) continue;
+    total += 1;
+    situations.set(situation, (situations.get(situation) ?? 0) + 1);
     classes.set(className, (classes.get(className) ?? 0) + 1);
     if (Boolean(Number(row.hasNews))) withNews += 1;
     if (Number(row.confidentialityLevel) >= 2) restricted += 1;
     if (new Date(row.createdAt).getTime() >= recentSince) recent += 1;
   }
   return {
-    total: rows.length,
+    total,
     withNews,
     noSituation: situations.get(null) ?? 0,
     restricted,
@@ -520,7 +527,7 @@ export class ProcessListService {
   constructor(private readonly pool: Pool) {}
 
   /** Contagens de todos os processos que o perfil pode ver, sem o limite da lista (REI-700). */
-  async summary(session: LawSession, role: LawRole, now = new Date()): Promise<LawProcessSummary> {
+  async summary(session: LawSession, role: LawRole, now = new Date(), filter: ProcessSummaryFilter = {}): Promise<LawProcessSummary> {
     const visibility = processVisibilitySql('p', session, role);
     const [rows] = await this.pool.execute<Array<RowDataPacket & SummaryRow>>(`
       SELECT p.class_name AS className, p.confidentiality_level AS confidentialityLevel, p.created_at AS createdAt,
@@ -533,7 +540,7 @@ export class ProcessListService {
       FROM law_processes p
       WHERE p.organization_id = ? AND p.unit_id = ? AND ${visibility.sql}
     `, [session.tenant.organizationId, session.tenant.unitId, ...visibility.values]);
-    return summarizeProcesses(rows, now);
+    return summarizeProcesses(rows, now, filter);
   }
 
   async list(session: LawSession, role: LawRole, options: { query?: string; limit: number; sector?: string }): Promise<LawProcessListItem[]> {
@@ -747,15 +754,21 @@ export function registerProcessRoutes(app: FastifyInstance, pool: Pool, cpfSecre
     return reply.header('Cache-Control', 'no-store').send({ processes: processesList });
   });
 
-  app.get('/processes/summary', {
-    schema: { response: { 200: lawProcessSummarySchema, 403: { type: 'object', additionalProperties: false, required: ['error'], properties: { error: { type: 'string' } } } } },
+  app.get<{ Querystring: ProcessSummaryFilter }>('/processes/summary', {
+    schema: {
+      querystring: { type: 'object', additionalProperties: false, properties: { situation: { type: 'string', minLength: 1, maxLength: 120 }, class: { type: 'string', minLength: 1, maxLength: 120 } } },
+      response: { 200: lawProcessSummarySchema, 403: { type: 'object', additionalProperties: false, required: ['error'], properties: { error: { type: 'string' } } } },
+    },
   }, async (request, reply) => {
     const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
     const authorization = await app.authorizationService.resolve(session);
     if (!authorization || !hasLawPermission(authorization, 'process.read')) {
       return reply.header('Cache-Control', 'no-store').code(403).send({ error: 'permission_denied' });
     }
-    return reply.header('Cache-Control', 'no-store').send(await lists.summary(session, authorization.role));
+    const { situation, class: className } = request.query;
+    return reply.header('Cache-Control', 'no-store').send(await lists.summary(session, authorization.role, new Date(), {
+      ...(situation !== undefined && { situation }), ...(className !== undefined && { class: className }),
+    }));
   });
 
   app.patch<{ Params: { cnj: string }; Body: LawProcessUpdate }>('/processes/:cnj', {

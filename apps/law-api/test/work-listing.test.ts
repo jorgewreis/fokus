@@ -223,8 +223,16 @@ describe('home layout preferences', () => {
     }
     // O servidor descarta critérios desconhecidos antes de validar, então a validação do contrato os recusa por conta própria.
     expect(isLawHomeLayout(filtered({ assignee: 'someone' }))).toBe(false);
-    // Cartões de outros módulos e listas de Expedições não têm número a filtrar.
+    // Cada cartão só aceita os critérios do seu módulo, e listas não têm número a filtrar.
     expect(isLawHomeLayout(filtered({ type: 'ciencia' }, 'proc.total'))).toBe(false);
+    expect(isLawHomeLayout(filtered({ situation: 'Suspenso', class: 'Ação penal' }, 'proc.total'))).toBe(true);
+    expect(isLawHomeLayout(filtered({ situation: 'Suspenso' }, 'proc.noSituation'))).toBe(false);
+    expect(isLawHomeLayout(filtered({ class: 'Ação penal' }, 'proc.noSituation'))).toBe(true);
+    expect(isLawHomeLayout(filtered({ situation: 'Suspenso' }, 'exp.overdue'))).toBe(false);
+    expect(isLawHomeLayout(filtered({ document: 'cpf' }, 'pes.legal'))).toBe(true);
+    expect(isLawHomeLayout(filtered({ document: 'titulo' }, 'pes.total'))).toBe(false);
+    expect(isLawHomeLayout(filtered({ document: 'cpf' }, 'proc.restricted'))).toBe(false);
+    expect(isLawHomeLayout(filtered({ situation: 'x' }, 'proc.situations'))).toBe(false);
     expect(isLawHomeLayout(filtered({ type: 'ciencia' }, 'exp.deadlines'))).toBe(false);
     expect((await app.inject({ method: 'PUT', url: '/me/view-preferences/home', payload: filtered({ priority: 'urgent' }) })).statusCode).toBe(204);
     expect(saved.at(-1)?.cards[0]).toMatchObject({ id: 'exp.overdue', filter: { priority: 'urgent' } });

@@ -808,7 +808,14 @@ export interface LawHomeCardFilter {
   priority?: ExpeditionPriority;
   /** Código da etapa. */
   stage?: string;
+  /** Situação do processo, como aparece no resumo. */
+  situation?: string;
+  /** Classe do processo, como aparece no resumo. */
+  class?: string;
+  /** Tipo de documento que a pessoa tem cadastrado. */
+  document?: LawPersonDocumentType;
 }
+export declare const LAW_HOME_FILTER_KEYS: Readonly<Record<string, readonly (keyof LawHomeCardFilter)[]>>;
 export declare const LAW_HOME_FILTERABLE_CARD_IDS: readonly LawHomeCardId[];
 export declare function isLawHomeCardFilter(value: unknown, id: LawHomeCardId): value is LawHomeCardFilter;
 

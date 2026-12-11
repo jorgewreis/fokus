@@ -1,6 +1,6 @@
 import { defaultLawHomeLayout, isLawHomeLayout } from '@fokus/contracts';
 import { describe, expect, it } from 'vitest';
-import { addCard, applyGridItems, availableToAdd, filterQuery, isFilterable, removeCard, renameCard, setCardFilter, shownCards } from './home-layout';
+import { addCard, applyGridItems, availableToAdd, filterQuery, isFilterable, summaryFilterQuery, removeCard, renameCard, setCardFilter, shownCards } from './home-layout';
 
 describe('disposição do Painel geral', () => {
   it('só mostra os cartões dos módulos que o perfil lê', () => {
@@ -70,5 +70,19 @@ describe('disposição do Painel geral', () => {
     expect(filterQuery('exp.overdue', { type: 'ofício', stage: 'analise' })).toBe('due=overdue&type=of%C3%ADcio&stage=analise&pageSize=1');
     expect(filterQuery('exp.dueToday', { type: 'a' })).toContain('due=today');
     expect(filterQuery('exp.pendingConfirmation', { type: 'a' })).toContain('pending=true');
+  });
+
+  it('guarda em cada cartão só os critérios do seu módulo e monta a consulta do resumo', () => {
+    const proc = setCardFilter(defaultLawHomeLayout(), 'proc.total', { situation: 'Em andamento', class: 'Ação penal', priority: 'high' });
+    expect(proc.cards.find((card) => card.id === 'proc.total')?.filter).toEqual({ situation: 'Em andamento', class: 'Ação penal' });
+    expect(isLawHomeLayout(proc)).toBe(true);
+    const pessoas = setCardFilter(defaultLawHomeLayout(), 'pes.total', { document: 'cpf', class: 'x' });
+    expect(pessoas.cards.find((card) => card.id === 'pes.total')?.filter).toEqual({ document: 'cpf' });
+    expect(isLawHomeLayout(pessoas)).toBe(true);
+    expect(isFilterable('proc.situations')).toBe(false);
+    expect(isFilterable('pes.recent')).toBe(true);
+    expect(summaryFilterQuery('proc.withNews', { situation: 'Em andamento', class: 'Ação penal' })).toBe('situation=Em+andamento&class=A%C3%A7%C3%A3o+penal');
+    expect(summaryFilterQuery('pes.legal', { document: 'cnpj' })).toBe('document=cnpj');
+    expect(summaryFilterQuery('proc.noSituation', { situation: 'x', class: 'Ação penal' })).toBe('class=A%C3%A7%C3%A3o+penal');
   });
 });
