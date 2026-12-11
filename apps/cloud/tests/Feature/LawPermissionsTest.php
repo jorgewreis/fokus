@@ -69,6 +69,46 @@ class LawPermissionsTest extends TestCase
         ]);
     }
 
+    public function test_unit_summary_is_signed_and_carries_plan_and_modules(): void
+    {
+        Http::fake(['*' => Http::response(['status' => 'stored'], 200)]);
+        config(['services.law_api' => ['url' => 'https://law.test', 'issuer' => 'fokus-cloud', 'projection_secret' => 'segredo-de-teste']]);
+        DB::table('law_units')->where('id', $this->unitId)->update(['law_organization_id' => 'tjba', 'law_unit_id' => '1vcrime-ilheus']);
+        DB::table('subscriptions')->where('company_id', $this->companyId)->update([
+            'commercial_snapshot' => json_encode(['plan_code' => 'essencial', 'plan_name' => 'Essencial']),
+        ]);
+
+        $this->assertSame(1, app(\App\Services\LawUnitSummaryProjection::class)->forCompany($this->companyId));
+
+        Http::assertSent(function ($request): bool {
+            $body = $request->data();
+            $expected = hash_hmac('sha256', implode("\n", [
+                $request->header('x-fokus-timestamp')[0], 'fokus-cloud', 'tjba', '1vcrime-ilheus', $body['payload'],
+            ]), 'segredo-de-teste');
+            $payload = json_decode(base64_decode($body['payload']), true);
+
+            return str_ends_with($request->url(), '/internal/unit-summaries')
+                && hash_equals($expected, $request->header('x-fokus-signature')[0])
+                && $payload['unit']['name'] === 'Setor Central'
+                && $payload['unit']['organization_name'] === 'Empresa Law'
+                && $payload['subscription']['status'] === 'active'
+                && $payload['subscription']['plan_code'] === 'essencial'
+                && $payload['subscription']['plan_name'] === 'Essencial'
+                && count($payload['subscription']['modules']) === 1
+                && $payload['subscription']['modules'][0]['code'] === 'contatos'
+                && $payload['subscription']['modules'][0]['status'] === 'active';
+        });
+    }
+
+    public function test_unit_summary_skips_units_not_linked_to_law(): void
+    {
+        Http::fake();
+        config(['services.law_api' => ['url' => 'https://law.test', 'issuer' => 'fokus-cloud', 'projection_secret' => 'segredo-de-teste']]);
+
+        $this->assertSame(0, app(\App\Services\LawUnitSummaryProjection::class)->forCompany($this->companyId));
+        Http::assertNothingSent();
+    }
+
     public function test_scheduled_cancellation_preserves_access_until_its_effective_date(): void
     {
         DB::table('subscriptions')->where('company_id', $this->companyId)->update(['status' => 'cancelamento_agendado', 'cancel_at' => now()->addDay()]);
