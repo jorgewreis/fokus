@@ -1,4 +1,5 @@
 import {
+  LAW_BRAZIL_STATES,
   LAW_PERSON_DOCUMENT_TYPES_BY_NATURE,
   isLawBirthDate,
   isLawPersonEmail,
@@ -23,7 +24,9 @@ export type Draft = {
   fullName: string;
   tradeName: string;
   birthDate: string;
-  birthplace: string;
+  /** Naturalidade em dois campos (UF e cidade); a API guarda o texto "Cidade/UF". */
+  birthState: string;
+  birthCity: string;
   documents: DocumentDraft[];
   addresses: AddressDraft[];
   phones: PhoneDraft[];
@@ -32,6 +35,24 @@ export type Draft = {
   companies: CompanyDraft[];
 };
 export type DraftList = 'documents' | 'addresses' | 'phones' | 'whatsapps' | 'emails' | 'companies';
+
+/**
+ * Separa a naturalidade gravada em UF e cidade. O texto antigo "Cidade/UF" (ou "Cidade - UF") vira os dois campos; qualquer
+ * outro texto já gravado fica inteiro na cidade, sem UF, para não perder dado.
+ */
+export function splitBirthplace(value: string | null | undefined): { city: string; state: string } {
+  const text = (value ?? '').trim();
+  const match = /^(.*?)\s*[/\-–]\s*([A-Za-z]{2})$/.exec(text);
+  const state = match?.[2]?.toUpperCase() ?? '';
+  if (match && match[1] && LAW_BRAZIL_STATES.includes(state)) return { city: match[1].trim(), state };
+  return { city: text, state: '' };
+}
+
+/** Junta cidade e UF no texto que a API guarda: "Cidade/UF", ou só a cidade quando não há UF. */
+export const joinBirthplace = (city: string, state: string): string => {
+  const name = city.trim().replace(/\s+/g, ' ');
+  return name && state ? `${name}/${state}` : name;
+};
 
 export const emptyDocument = (nature: LawPersonNature): DocumentDraft => ({ type: nature === 'legal' ? 'cnpj' : 'cpf', number: '', issuer: '' });
 export const emptyAddress = (): AddressDraft => ({ street: '', number: '', complement: '', district: '', city: '', state: 'BA', postalCode: '' });
@@ -60,7 +81,7 @@ export const natureText = {
 export function draftOf(person: LawPersonDetail | null): Draft {
   if (!person) {
     return {
-      nature: 'natural', fullName: '', tradeName: '', birthDate: '', birthplace: '',
+      nature: 'natural', fullName: '', tradeName: '', birthDate: '', birthState: '', birthCity: '',
       documents: [], addresses: [], phones: [], whatsapps: [], emails: [], companies: [],
     };
   }
@@ -69,7 +90,7 @@ export function draftOf(person: LawPersonDetail | null): Draft {
     fullName: person.fullName,
     tradeName: person.tradeName ?? '',
     birthDate: person.birthDate ?? '',
-    birthplace: person.birthplace ?? '',
+    ...(({ city, state }) => ({ birthCity: city, birthState: state }))(splitBirthplace(person.birthplace)),
     documents: person.documents.map((document) => ({
       type: document.type, number: formatDocumentNumber(document.type, document.number), issuer: document.issuer ?? '',
     })),
@@ -94,7 +115,8 @@ export function withNature(draft: Draft, nature: LawPersonNature): Draft {
     ...draft,
     nature,
     tradeName: nature === 'legal' ? draft.tradeName : '',
-    birthplace: nature === 'natural' ? draft.birthplace : '',
+    birthState: nature === 'natural' ? draft.birthState : '',
+    birthCity: nature === 'natural' ? draft.birthCity : '',
     documents: draft.documents.filter((document) => allowed.includes(document.type)),
     companies: nature === 'natural' ? draft.companies : [],
   };
@@ -119,8 +141,11 @@ export function toRegistration(draft: Draft, today: string, creating = true, con
   const fullName = clean(draft.fullName);
   if (!fullName) problems.fullName = legal ? 'Informe a razão social.' : 'Informe o nome completo.';
   if (draft.birthDate && !isLawBirthDate(draft.birthDate, today)) {
-    problems.birthDate = `Informe uma ${legal ? 'data de constituição' : 'data de nascimento'} válida, que não seja futura.`;
+    problems.birthDate = `Informe uma ${legal ? 'data de constituição' : 'data de nascimento'} válida, anterior a hoje.`;
   }
+  if (!legal && draft.birthState && !clean(draft.birthCity)) problems.birthplace = 'Informe a cidade de nascimento ou deixe a UF em branco.';
+  const birthplace = joinBirthplace(draft.birthCity, draft.birthState);
+  if (birthplace.length > 120) problems.birthplace = 'A naturalidade é longa demais. Abrevie o nome da cidade.';
 
   const documents = draft.documents.map((document, index) => ({ document, index })).filter(({ document }) => !isBlank(document, ['type']));
   const count = (type: LawPersonDocumentType) => documents.filter(({ document }) => document.type === type).length;
@@ -168,7 +193,7 @@ export function toRegistration(draft: Draft, today: string, creating = true, con
   const body: LawPersonRegistration = {
     ...(creating ? { nature: draft.nature } : {}),
     fullName,
-    ...(legal ? { tradeName: optional(draft.tradeName) } : { birthplace: optional(draft.birthplace) }),
+    ...(legal ? { tradeName: optional(draft.tradeName) } : { birthplace: birthplace || null }),
     birthDate: draft.birthDate || null,
     documents: documents.map(({ document }) => ({ type: document.type, number: numberOf(document), issuer: optional(document.issuer) })),
     addresses: addresses.map(({ address }) => ({
@@ -186,4 +211,58 @@ export function toRegistration(draft: Draft, today: string, creating = true, con
     ...(legal ? {} : { companies: companies.map(({ company }) => ({ companyId: company.companyId, role: optional(company.role) })) }),
   };
   return { problems, body };
+}
+
+/** Itens que a ficha cadastra por um mini formulário sempre visível (REI-741): o formulário vale um item por vez. */
+export type EntryList = 'documents' | 'addresses' | 'phones' | 'whatsapps' | 'emails';
+export type Entries = {
+  documents: DocumentDraft; addresses: AddressDraft; phones: PhoneDraft; whatsapps: WhatsappDraft; emails: EmailDraft;
+};
+export const emptyEntries = (nature: LawPersonNature, draft?: Draft): Entries => ({
+  documents: emptyDocument(nature),
+  addresses: emptyAddress(),
+  phones: emptyPhone((draft?.phones.length ?? 0) === 0),
+  whatsapps: emptyWhatsapp((draft?.whatsapps.length ?? 0) === 0),
+  emails: emptyEmail(),
+});
+
+/** O formulário está em branco? Mesmo critério com que `toRegistration` descarta linhas vazias. */
+export function isEntryBlank(list: EntryList, row: Entries[EntryList]): boolean {
+  if (list === 'documents') return isBlank(row as DocumentDraft, ['type']);
+  if (list === 'addresses') return isBlank(row as AddressDraft, ['state']);
+  if (list === 'phones' || list === 'whatsapps') return isBlank({ number: (row as PhoneDraft).number, label: (row as PhoneDraft).label });
+  return isBlank(row as EmailDraft);
+}
+
+const entryBlankMessage: Record<EntryList, string> = {
+  documents: 'Informe o número do documento para adicionar.',
+  addresses: 'Informe ao menos o logradouro e a cidade para adicionar.',
+  phones: 'Informe o telefone com DDD para adicionar.',
+  whatsapps: 'Informe o número do WhatsApp com DDD para adicionar.',
+  emails: 'Informe o e-mail para adicionar.',
+};
+
+/**
+ * Confere o item do mini formulário com as mesmas regras do cadastro (CPF e CNPJ válidos e únicos, DDD, categoria,
+ * CEP, e-mail) e devolve a mensagem do primeiro problema, ou null quando ele pode entrar na lista. `editing` é a
+ * posição do item que está sendo editado, quando há.
+ */
+export function checkEntry(draft: Draft, list: EntryList, row: Entries[EntryList], editing: number | null, today: string): string | null {
+  if (isEntryBlank(list, row)) return entryBlankMessage[list];
+  const rows = [...draft[list]] as Array<Entries[EntryList]>;
+  const at = editing ?? rows.length;
+  rows[at] = row;
+  const { problems } = toRegistration({ ...draft, [list]: rows } as Draft, today);
+  return problems[`${list}.${at}`] ?? null;
+}
+
+/** Coloca o item na lista (no lugar do que está em edição) e mantém um único principal em telefones e WhatsApp. */
+export function withEntry<K extends EntryList>(draft: Draft, list: K, row: Entries[K], editing: number | null): Draft {
+  const rows = [...draft[list]] as Array<Entries[K]>;
+  const at = editing ?? rows.length;
+  rows[at] = row;
+  const next = list === 'phones' || list === 'whatsapps'
+    ? ((row as { primary?: boolean }).primary ? withPrimary(rows as Array<{ primary: boolean }>, at) : ensurePrimary(rows as Array<{ primary: boolean }>))
+    : rows;
+  return { ...draft, [list]: next } as Draft;
 }

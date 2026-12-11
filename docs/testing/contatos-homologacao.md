@@ -9,7 +9,7 @@ Execute com três contas: servidor, chefia e administrador. Anote em cada linha 
 | 3 | servidor | Contatos: buscar por parte do nome, por `%` e por `_` | busca trata `%` e `_` como texto | |
 | 4 | servidor | Filtrar por pessoa física e jurídica | lista e contagem acompanham o filtro | |
 | 5 | servidor | Cadastrar pessoa física com CPF inválido | recusa com aviso no campo | |
-| 6 | servidor | Cadastrar pessoa com data de nascimento futura | recusa; datas antigas (1950) são aceitas | |
+| 6 | servidor | Cadastrar pessoa com data de nascimento de hoje ou futura | recusa; só datas anteriores a hoje (por exemplo 1950) são aceitas | |
 | 7 | servidor | Telefone `(10) 99999-0000` | recusa: DDD inexistente | |
 | 8 | servidor | Telefone fixo marcado como Celular | recusa, indicando a categoria certa | |
 | 9 | servidor | Dois telefones e dois canais WhatsApp; trocar o principal | só um principal em cada lista | |

@@ -16,13 +16,13 @@ import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
 import Button from '../action-button';
 import { documentLabels, formatDocumentNumber, formatPhone, formatPostalCode } from './person-format';
 import {
-  categoryOfNumber, draftOf, emptyAddress, emptyCompany, emptyDocument, emptyEmail, emptyPhone, emptyWhatsapp, ensurePrimary, natureText,
-  toRegistration, withNature, withPrimary,
-  type Draft, type DraftList,
+  categoryOfNumber, checkEntry, draftOf, emptyCompany, emptyDocument, emptyEntries, ensurePrimary, isEntryBlank, natureText,
+  toRegistration, withEntry, withNature, withPrimary,
+  type Draft, type DraftList, type EntryList, type Entries,
 } from './person-form-model';
 
 const failures: Record<string, string> = {
-  invalid_person: 'Confira os dados informados. Telefone brasileiro precisa de DDD válido (celular com 9 dígitos, fixo com 8) e a data de nascimento não pode ser futura.',
+  invalid_person: 'Confira os dados informados. Telefone brasileiro precisa de DDD válido (celular com 9 dígitos, fixo com 8) e a data de nascimento precisa ser anterior a hoje.',
   invalid_company: 'Uma das pessoas jurídicas escolhidas não está mais no cadastro da unidade. Atualize a ficha.',
   person_tax_id_taken: 'Este CPF ou CNPJ já pertence a outro contato da unidade. Busque por ele na lista.',
   person_not_found: 'Este contato não está mais no cadastro da unidade. Atualize a lista.',
@@ -101,7 +101,13 @@ function PersonForm({ title, person, editable, canDelete, onCancel, onSaved, onD
   const processes = usePersonProcesses(person?.id ?? null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const today = new Date().toISOString().slice(0, 10);
+  // A data de nascimento é anterior a hoje: o último dia aceito é ontem.
+  const lastBirthDate = new Date(Date.parse(`${today}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
   const { body, problems } = toRegistration(draft, today, !person);
+  // Mini formulário sempre visível de cada lista (um item por vez), com o botão de adicionar; a lista fica logo abaixo.
+  const [entries, setEntries] = useState<Entries>(() => emptyEntries(draft.nature, draft));
+  const [editingAt, setEditingAt] = useState<Partial<Record<EntryList, number>>>({});
+  const [entryError, setEntryError] = useState<Partial<Record<EntryList, string>>>({});
   const shown = tried ? problems : {};
   const legal = draft.nature === 'legal';
   const text = natureText[draft.nature];
@@ -118,10 +124,47 @@ function PersonForm({ title, person, editable, canDelete, onCancel, onSaved, onD
     setDraft((current) => ({ ...current, [key]: current[key].filter((_, at) => at !== index) }));
   const busy = (value: boolean) => { setSaving(value); onBusy(value); };
 
+  const setEntry = <K extends EntryList>(list: K, patch: Partial<Entries[K]>) => {
+    setEntries((current) => ({ ...current, [list]: { ...current[list], ...patch } }));
+    setEntryError((current) => ({ ...current, [list]: undefined }));
+  };
+  const clearEntry = (list: EntryList, from: Draft) => {
+    setEntries((current) => ({ ...current, [list]: emptyEntries(from.nature, from)[list] }));
+    setEditingAt((current) => ({ ...current, [list]: undefined }));
+    setEntryError((current) => ({ ...current, [list]: undefined }));
+  };
+  function addEntry(list: EntryList) {
+    const editing = editingAt[list] ?? null;
+    const message = checkEntry(draft, list, entries[list], editing, today);
+    if (message) { setEntryError((current) => ({ ...current, [list]: message })); return; }
+    const next = withEntry(draft, list, entries[list] as never, editing);
+    setDraft(next);
+    clearEntry(list, next);
+  }
+  function editEntry(list: EntryList, index: number) {
+    setEntries((current) => ({ ...current, [list]: { ...draft[list][index] } }));
+    setEditingAt((current) => ({ ...current, [list]: index }));
+    setEntryError((current) => ({ ...current, [list]: undefined }));
+  }
+  function removeEntry(list: EntryList, index: number) {
+    const rows = draft[list].filter((_, at) => at !== index);
+    const next = { ...draft, [list]: list === 'phones' || list === 'whatsapps' ? ensurePrimary(rows as Array<{ primary: boolean }>) : rows } as Draft;
+    setDraft(next);
+    if (editingAt[list] !== undefined) clearEntry(list, next);
+  }
+  const makePrimary = (list: 'phones' | 'whatsapps', index: number) => set(list, withPrimary(draft[list] as Array<{ primary: boolean }>, index) as never);
+
   async function submit(event: FormEvent | null, confirmDuplicateName = false) {
     event?.preventDefault();
     if (!editable || saving) return;
     setTried(true);
+    // O que foi digitado num mini formulário e não foi adicionado se perderia: pede para adicionar ou limpar.
+    const pending = (Object.keys(entries) as EntryList[]).filter((list) => !isEntryBlank(list, entries[list]));
+    if (pending.length > 0) {
+      setEntryError(Object.fromEntries(pending.map((list) => [list, editingAt[list] !== undefined ? 'Clique em Atualizar para guardar a alteração, ou cancele a edição.' : 'Clique em Adicionar para incluir este item, ou limpe os campos.'])));
+      setProblem('Há dados digitados que ainda não foram adicionados à lista. Adicione-os ou limpe os campos antes de salvar.');
+      return;
+    }
     if (Object.keys(problems).length > 0) return;
     busy(true);
     setProblem(null);
@@ -171,7 +214,7 @@ function PersonForm({ title, person, editable, canDelete, onCancel, onSaved, onD
             {LAW_PERSON_NATURES.map((nature) => (
               <label key={nature} className="people-form__nature-option">
                 <input type="radio" name="person-nature" value={nature} checked={draft.nature === nature}
-                  onChange={() => setDraft((current) => withNature(current, nature))} />
+                  onChange={() => { setDraft((current) => withNature(current, nature)); setEntries((current) => ({ ...current, documents: emptyDocument(nature) })); }} />
                 {natureText[nature].label}
               </label>
             ))}
@@ -190,139 +233,177 @@ function PersonForm({ title, person, editable, canDelete, onCancel, onSaved, onD
               </label>
             )}
             <label>{text.date}
-              <input type="date" value={draft.birthDate} max={today} {...invalid('birthDate')} onChange={(event) => set('birthDate', event.target.value)} />
+              <input type="date" value={draft.birthDate} max={lastBirthDate} {...invalid('birthDate')} onChange={(event) => set('birthDate', event.target.value)} />
             </label>
-            {!legal && (
-              <label>Naturalidade
-                <input type="text" value={draft.birthplace} maxLength={120} placeholder="Cidade/UF" onChange={(event) => set('birthplace', event.target.value)} />
-              </label>
-            )}
           </div>
           {error('birthDate')}
+          {!legal && (
+            <div className="people-form__row people-form__row--birthplace">
+              <label>Naturalidade (UF)
+                <select value={draft.birthState} onChange={(event) => set('birthState', event.target.value)} {...invalid('birthplace')}>
+                  <option value="">Escolha…</option>
+                  {LAW_BRAZIL_STATES.map((state) => <option key={state} value={state}>{state}</option>)}
+                </select>
+              </label>
+              <label>Naturalidade (cidade)
+                <input type="text" value={draft.birthCity} maxLength={100} placeholder="Nome da cidade" {...invalid('birthplace')}
+                  onChange={(event) => set('birthCity', event.target.value)} />
+              </label>
+            </div>
+          )}
+          {error('birthplace')}
         </Section>
 
-        <Section title="Documentos" empty="Nenhum documento informado." count={draft.documents.length}
-          add={editable && draft.documents.length < LAW_PERSON_LIST_MAX ? () => addRow('documents', emptyDocument(draft.nature)) : undefined} addLabel="Adicionar documento">
-          {draft.documents.map((document, index) => (
-            <div key={index} className="people-form__item" role="group" aria-label={`Documento ${index + 1}`}>
+        <Section title="Documentos" empty="Nenhum documento informado." count={draft.documents.length}>
+          {editable && (
+            <EntryBox label="Novo documento" addLabel="Adicionar documento" updateLabel="Atualizar documento" editing={editingAt.documents !== undefined} error={entryError.documents}
+              full={draft.documents.length >= LAW_PERSON_LIST_MAX && editingAt.documents === undefined} onAdd={() => addEntry('documents')} onCancel={() => clearEntry('documents', draft)}>
               <div className="people-form__row people-form__row--document">
                 <label>Tipo
-                  <select value={document.type} onChange={(event) => {
+                  <select value={entries.documents.type} onChange={(event) => {
                     const type = event.target.value as LawPersonDocumentType;
-                    setRow('documents', index, { type, number: formatDocumentNumber(type, document.number) });
+                    setEntry('documents', { type, number: formatDocumentNumber(type, entries.documents.number) });
                   }}>
                     {LAW_PERSON_DOCUMENT_TYPES_BY_NATURE[draft.nature].map((type) => <option key={type} value={type}>{documentLabels[type]}</option>)}
                   </select>
                 </label>
                 <label>Número
-                  <input type="text" value={document.number} maxLength={40}
-                    inputMode={document.type === 'cpf' || document.type === 'cnpj' ? 'numeric' : undefined}
-                    placeholder={placeholders[document.type]} {...invalid(`documents.${index}`)}
-                    onChange={(event) => setRow('documents', index, { number: formatDocumentNumber(document.type, event.target.value) })} />
+                  <input type="text" value={entries.documents.number} maxLength={40}
+                    inputMode={entries.documents.type === 'cpf' || entries.documents.type === 'cnpj' ? 'numeric' : undefined}
+                    placeholder={placeholders[entries.documents.type]}
+                    onChange={(event) => setEntry('documents', { number: formatDocumentNumber(entries.documents.type, event.target.value) })} />
                 </label>
                 <label>Órgão emissor
-                  <input type="text" value={document.issuer} maxLength={60} placeholder="SSP/BA" onChange={(event) => setRow('documents', index, { issuer: event.target.value })} />
+                  <input type="text" value={entries.documents.issuer} maxLength={60} placeholder="SSP/BA" onChange={(event) => setEntry('documents', { issuer: event.target.value })} />
                 </label>
               </div>
-              {error(`documents.${index}`)}
-              {editable && <RemoveButton label={`Remover documento ${index + 1}`} onClick={() => removeRow('documents', index)} />}
-            </div>
-          ))}
+            </EntryBox>
+          )}
+          <EntryItems label="Documentos informados">
+            {draft.documents.map((document, index) => (
+              <EntryItem key={index} name={`Documento ${index + 1}`} editable={editable} error={shown[`documents.${index}`]}
+                onEdit={() => editEntry('documents', index)} onRemove={() => removeEntry('documents', index)}>
+                <strong>{documentLabels[document.type]}</strong> {document.number}{document.issuer ? <span> · {document.issuer}</span> : null}
+              </EntryItem>
+            ))}
+          </EntryItems>
         </Section>
 
-        <Section title="Endereços" empty="Nenhum endereço informado." count={draft.addresses.length}
-          add={editable && draft.addresses.length < LAW_PERSON_LIST_MAX ? () => addRow('addresses', emptyAddress()) : undefined} addLabel="Adicionar endereço">
-          {draft.addresses.map((address, index) => (
-            <div key={index} className="people-form__item" role="group" aria-label={`Endereço ${index + 1}`}>
+        <Section title="Endereços" empty="Nenhum endereço informado." count={draft.addresses.length}>
+          {editable && (
+            <EntryBox label="Novo endereço" addLabel="Adicionar endereço" updateLabel="Atualizar endereço" editing={editingAt.addresses !== undefined} error={entryError.addresses}
+              full={draft.addresses.length >= LAW_PERSON_LIST_MAX && editingAt.addresses === undefined} onAdd={() => addEntry('addresses')} onCancel={() => clearEntry('addresses', draft)}>
               <div className="people-form__row people-form__row--street">
-                <label>Logradouro<input type="text" value={address.street} maxLength={200} {...invalid(`addresses.${index}`)}
-                  onChange={(event) => setRow('addresses', index, { street: event.target.value })} /></label>
-                <label>Número<input type="text" value={address.number} maxLength={20} onChange={(event) => setRow('addresses', index, { number: event.target.value })} /></label>
+                <label>Logradouro<input type="text" value={entries.addresses.street} maxLength={200}
+                  onChange={(event) => setEntry('addresses', { street: event.target.value })} /></label>
+                <label>Número<input type="text" value={entries.addresses.number} maxLength={20} onChange={(event) => setEntry('addresses', { number: event.target.value })} /></label>
               </div>
               <div className="people-form__row">
-                <label>Complemento<input type="text" value={address.complement} maxLength={120} onChange={(event) => setRow('addresses', index, { complement: event.target.value })} /></label>
-                <label>Bairro<input type="text" value={address.district} maxLength={120} onChange={(event) => setRow('addresses', index, { district: event.target.value })} /></label>
+                <label>Complemento<input type="text" value={entries.addresses.complement} maxLength={120} onChange={(event) => setEntry('addresses', { complement: event.target.value })} /></label>
+                <label>Bairro<input type="text" value={entries.addresses.district} maxLength={120} onChange={(event) => setEntry('addresses', { district: event.target.value })} /></label>
               </div>
               <div className="people-form__row people-form__row--city">
-                <label>Cidade<input type="text" value={address.city} maxLength={120} onChange={(event) => setRow('addresses', index, { city: event.target.value })} /></label>
+                <label>Cidade<input type="text" value={entries.addresses.city} maxLength={120} onChange={(event) => setEntry('addresses', { city: event.target.value })} /></label>
                 <label>UF
-                  <select value={address.state} onChange={(event) => setRow('addresses', index, { state: event.target.value })}>
+                  <select value={entries.addresses.state} onChange={(event) => setEntry('addresses', { state: event.target.value })}>
                     {LAW_BRAZIL_STATES.map((state) => <option key={state} value={state}>{state}</option>)}
                   </select>
                 </label>
-                <label>CEP<input type="text" inputMode="numeric" value={address.postalCode} placeholder="00000-000"
-                  onChange={(event) => setRow('addresses', index, { postalCode: formatPostalCode(event.target.value) })} /></label>
+                <label>CEP<input type="text" inputMode="numeric" value={entries.addresses.postalCode} placeholder="00000-000"
+                  onChange={(event) => setEntry('addresses', { postalCode: formatPostalCode(event.target.value) })} /></label>
               </div>
-              {error(`addresses.${index}`)}
-              {editable && <RemoveButton label={`Remover endereço ${index + 1}`} onClick={() => removeRow('addresses', index)} />}
-            </div>
-          ))}
+            </EntryBox>
+          )}
+          <EntryItems label="Endereços informados">
+            {draft.addresses.map((address, index) => (
+              <EntryItem key={index} name={`Endereço ${index + 1}`} editable={editable} error={shown[`addresses.${index}`]}
+                onEdit={() => editEntry('addresses', index)} onRemove={() => removeEntry('addresses', index)}>
+                {[address.street + (address.number ? `, ${address.number}` : ''), address.complement, address.district, `${address.city}/${address.state}`, address.postalCode]
+                  .filter(Boolean).join(' · ')}
+              </EntryItem>
+            ))}
+          </EntryItems>
         </Section>
 
-        <Section title="Telefones" empty="Nenhum telefone informado." count={draft.phones.length}
-          add={editable && draft.phones.length < LAW_PERSON_LIST_MAX ? () => addRow('phones', emptyPhone(draft.phones.length === 0)) : undefined} addLabel="Adicionar telefone">
-          {draft.phones.map((phone, index) => (
-            <div key={index} className="people-form__item" role="group" aria-label={`Telefone ${index + 1}`}>
+        <Section title="Telefones" empty="Nenhum telefone informado." count={draft.phones.length}>
+          {editable && (
+            <EntryBox label="Novo telefone" addLabel="Adicionar telefone" updateLabel="Atualizar telefone" editing={editingAt.phones !== undefined} error={entryError.phones}
+              full={draft.phones.length >= LAW_PERSON_LIST_MAX && editingAt.phones === undefined} onAdd={() => addEntry('phones')} onCancel={() => clearEntry('phones', draft)}>
               <div className="people-form__row">
-                <label>Telefone<input type="tel" value={phone.number} placeholder="(73) 99999-0000" {...invalid(`phones.${index}`)}
+                <label>Telefone<input type="tel" value={entries.phones.number} placeholder="(73) 99999-0000"
                   onChange={(event) => {
                     const number = formatPhone(event.target.value);
                     // A categoria acompanha o número brasileiro enquanto ele é digitado.
-                    setRow('phones', index, { number, category: categoryOfNumber(phoneDigitsOf(number)) || phone.category });
+                    setEntry('phones', { number, category: categoryOfNumber(phoneDigitsOf(number)) || entries.phones.category });
                   }} /></label>
                 <label>Categoria
-                  <select value={phone.category} onChange={(event) => setRow('phones', index, { category: event.target.value as typeof phone.category })}>
+                  <select value={entries.phones.category} onChange={(event) => setEntry('phones', { category: event.target.value as typeof entries.phones.category })}>
                     <option value="">Escolha…</option>
                     <option value="mobile">Celular</option>
                     <option value="landline">Fixo</option>
                   </select>
                 </label>
-                <label>Descrição<input type="text" value={phone.label} maxLength={40} placeholder="Recado, trabalho…"
-                  onChange={(event) => setRow('phones', index, { label: event.target.value })} /></label>
+                <label>Descrição<input type="text" value={entries.phones.label} maxLength={40} placeholder="Recado, trabalho…"
+                  onChange={(event) => setEntry('phones', { label: event.target.value })} /></label>
               </div>
               <label className="people-form__nature-option">
-                <input type="radio" name="phone-primary" checked={phone.primary}
-                  onChange={() => set('phones', withPrimary(draft.phones, index))} />
+                <input type="checkbox" checked={entries.phones.primary} onChange={(event) => setEntry('phones', { primary: event.target.checked })} />
                 Telefone principal
               </label>
-              {error(`phones.${index}`)}
-              {editable && <RemoveButton label={`Remover telefone ${index + 1}`} onClick={() => setDraft((current) => ({ ...current, phones: ensurePrimary(current.phones.filter((_, at) => at !== index)) }))} />}
-            </div>
-          ))}
+            </EntryBox>
+          )}
+          <EntryItems label="Telefones informados">
+            {draft.phones.map((phone, index) => (
+              <EntryItem key={index} name={`Telefone ${index + 1}`} editable={editable} error={shown[`phones.${index}`]} primary={phone.primary}
+                onPrimary={() => makePrimary('phones', index)} onEdit={() => editEntry('phones', index)} onRemove={() => removeEntry('phones', index)}>
+                <strong>{phone.number}</strong>{phone.category ? <span> · {phone.category === 'mobile' ? 'Celular' : 'Fixo'}</span> : null}{phone.label ? <span> · {phone.label}</span> : null}
+              </EntryItem>
+            ))}
+          </EntryItems>
         </Section>
 
-        <Section title="Canais WhatsApp" empty="Nenhum canal WhatsApp informado." count={draft.whatsapps.length}
-          add={editable && draft.whatsapps.length < LAW_PERSON_LIST_MAX ? () => addRow('whatsapps', emptyWhatsapp(draft.whatsapps.length === 0)) : undefined} addLabel="Adicionar canal WhatsApp">
-          {draft.whatsapps.map((channel, index) => (
-            <div key={index} className="people-form__item" role="group" aria-label={`Canal WhatsApp ${index + 1}`}>
+        <Section title="Canais WhatsApp" empty="Nenhum canal WhatsApp informado." count={draft.whatsapps.length}>
+          {editable && (
+            <EntryBox label="Novo canal WhatsApp" addLabel="Adicionar canal WhatsApp" updateLabel="Atualizar canal WhatsApp" editing={editingAt.whatsapps !== undefined} error={entryError.whatsapps}
+              full={draft.whatsapps.length >= LAW_PERSON_LIST_MAX && editingAt.whatsapps === undefined} onAdd={() => addEntry('whatsapps')} onCancel={() => clearEntry('whatsapps', draft)}>
               <div className="people-form__row">
-                <label>Número do WhatsApp<input type="tel" value={channel.number} placeholder="(73) 99999-0000" {...invalid(`whatsapps.${index}`)}
-                  onChange={(event) => setRow('whatsapps', index, { number: formatPhone(event.target.value) })} /></label>
-                <label>Descrição<input type="text" value={channel.label} maxLength={40} placeholder="Pessoal, trabalho…"
-                  onChange={(event) => setRow('whatsapps', index, { label: event.target.value })} /></label>
+                <label>Número do WhatsApp<input type="tel" value={entries.whatsapps.number} placeholder="(73) 99999-0000"
+                  onChange={(event) => setEntry('whatsapps', { number: formatPhone(event.target.value) })} /></label>
+                <label>Descrição<input type="text" value={entries.whatsapps.label} maxLength={40} placeholder="Pessoal, trabalho…"
+                  onChange={(event) => setEntry('whatsapps', { label: event.target.value })} /></label>
               </div>
               <label className="people-form__nature-option">
-                <input type="radio" name="whatsapp-primary" checked={channel.primary}
-                  onChange={() => set('whatsapps', withPrimary(draft.whatsapps, index))} />
+                <input type="checkbox" checked={entries.whatsapps.primary} onChange={(event) => setEntry('whatsapps', { primary: event.target.checked })} />
                 Canal principal
               </label>
-              {error(`whatsapps.${index}`)}
-              {editable && <RemoveButton label={`Remover canal WhatsApp ${index + 1}`} onClick={() => setDraft((current) => ({ ...current, whatsapps: ensurePrimary(current.whatsapps.filter((_, at) => at !== index)) }))} />}
-            </div>
-          ))}
+            </EntryBox>
+          )}
+          <EntryItems label="Canais WhatsApp informados">
+            {draft.whatsapps.map((channel, index) => (
+              <EntryItem key={index} name={`Canal WhatsApp ${index + 1}`} editable={editable} error={shown[`whatsapps.${index}`]} primary={channel.primary}
+                onPrimary={() => makePrimary('whatsapps', index)} onEdit={() => editEntry('whatsapps', index)} onRemove={() => removeEntry('whatsapps', index)}>
+                <strong>{channel.number}</strong>{categoryOfNumber(phoneDigitsOf(channel.number)) === 'mobile' ? <span> · celular</span> : null}{channel.label ? <span> · {channel.label}</span> : null}
+              </EntryItem>
+            ))}
+          </EntryItems>
           {draft.whatsapps.length > 0 && <p className="panel-note">O cadastro só guarda o número. O sistema não envia mensagens por WhatsApp.</p>}
         </Section>
 
-        <Section title="E-mails" empty="Nenhum e-mail informado." count={draft.emails.length}
-          add={editable && draft.emails.length < LAW_PERSON_LIST_MAX ? () => addRow('emails', emptyEmail()) : undefined} addLabel="Adicionar e-mail">
-          {draft.emails.map((email, index) => (
-            <div key={index} className="people-form__item" role="group" aria-label={`E-mail ${index + 1}`}>
-              <label>E-mail<input type="email" value={email.address} maxLength={254} {...invalid(`emails.${index}`)}
-                onChange={(event) => setRow('emails', index, { address: event.target.value })} /></label>
-              {error(`emails.${index}`)}
-              {editable && <RemoveButton label={`Remover e-mail ${index + 1}`} onClick={() => removeRow('emails', index)} />}
-            </div>
-          ))}
+        <Section title="E-mails" empty="Nenhum e-mail informado." count={draft.emails.length}>
+          {editable && (
+            <EntryBox label="Novo e-mail" addLabel="Adicionar e-mail" updateLabel="Atualizar e-mail" editing={editingAt.emails !== undefined} error={entryError.emails}
+              full={draft.emails.length >= LAW_PERSON_LIST_MAX && editingAt.emails === undefined} onAdd={() => addEntry('emails')} onCancel={() => clearEntry('emails', draft)}>
+              <label>E-mail<input type="email" value={entries.emails.address} maxLength={254} onChange={(event) => setEntry('emails', { address: event.target.value })} /></label>
+            </EntryBox>
+          )}
+          <EntryItems label="E-mails informados">
+            {draft.emails.map((email, index) => (
+              <EntryItem key={index} name={`E-mail ${index + 1}`} editable={editable} error={shown[`emails.${index}`]}
+                onEdit={() => editEntry('emails', index)} onRemove={() => removeEntry('emails', index)}>
+                {email.address}
+              </EntryItem>
+            ))}
+          </EntryItems>
         </Section>
 
         {!legal && (
@@ -520,6 +601,47 @@ function Section({ title, children, empty, count, add, addLabel }: {
       {count === 0 && empty && <p className="panel-note">{empty}</p>}
       {add && <button type="button" className="people-form__add" onClick={add}>+ {addLabel}</button>}
     </section>
+  );
+}
+
+/** Mini formulário sempre visível: o Enter adiciona o item (e não envia a ficha inteira). */
+function EntryBox({ label, addLabel, updateLabel, editing, error, full, onAdd, onCancel, children }: {
+  label: string; addLabel: string; updateLabel: string; editing: boolean; error?: string; full: boolean; onAdd: () => void; onCancel: () => void; children: ReactNode;
+}) {
+  return (
+    <div className="people-form__entry" role="group" aria-label={label}
+      onKeyDown={(event) => { if (event.key === 'Enter' && event.target instanceof HTMLInputElement) { event.preventDefault(); onAdd(); } }}>
+      {children}
+      {error && <p className="panel-error" role="alert">{error}</p>}
+      {full && <p className="panel-note">Limite de itens atingido. Remova um item para adicionar outro.</p>}
+      <div className="people-form__entry-actions">
+        <Button onClick={onAdd} isDisabled={full}>{editing ? updateLabel : addLabel}</Button>
+        {editing && <Button appearance="subtle" onClick={onCancel}>Cancelar edição</Button>}
+      </div>
+    </div>
+  );
+}
+
+/** Itens já adicionados, um por linha. */
+function EntryItems({ label, children }: { label: string; children: ReactNode }) {
+  return <ul className="people-form__list" aria-label={label}>{children}</ul>;
+}
+
+function EntryItem({ name, children, editable, error, primary, onPrimary, onEdit, onRemove }: {
+  name: string; children: ReactNode; editable: boolean; error?: string; primary?: boolean; onPrimary?: () => void; onEdit: () => void; onRemove: () => void;
+}) {
+  return (
+    <li className="people-form__list-item" role="group" aria-label={name}>
+      <span className="people-form__list-text">{children}{primary ? <span className="people-form__badge"> Principal</span> : null}</span>
+      {editable && (
+        <span className="people-form__list-actions">
+          {onPrimary && !primary && <button type="button" className="people-form__add" aria-label={`Tornar ${name} principal`} onClick={onPrimary}>Tornar principal</button>}
+          <button type="button" className="people-form__add" aria-label={`Editar ${name.toLowerCase()}`} onClick={onEdit}>Editar</button>
+          <button type="button" className="people-form__remove" aria-label={`Remover ${name.toLowerCase()}`} onClick={onRemove}>Remover</button>
+        </span>
+      )}
+      {error && <p className="panel-error people-form__list-error">{error}</p>}
+    </li>
   );
 }
 
