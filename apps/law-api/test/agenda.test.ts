@@ -247,6 +247,7 @@ describe('rotas da agenda', () => {
     expect(refused.json()).toEqual({ error: 'invalid_agenda', reason: 'retroactive' });
     expect((await app.inject({ method: 'POST', url: '/agenda/events?holidayLoad=true', payload: past })).statusCode).toBe(201);
     expect((await app.inject({ method: 'POST', url: '/agenda/events?holidayLoad=true', payload: { ...past, kind: 'municipal_holiday' } })).statusCode).toBe(422);
+    expect((await app.inject({ method: 'POST', url: '/agenda/events?holidayLoad=true', payload: { ...past, kind: 'recess' } })).statusCode).toBe(201);
     expect((await app.inject({ method: 'POST', url: '/agenda/absences', payload: { ...absence, startsOn: '2026-12-01' } })).statusCode).toBe(422);
     expect((await app.inject({ method: 'POST', url: '/agenda/absence-requests', payload: { kind: 'travel', startsOn: '2026-12-01', endsOn: '2026-12-09', reason: null, note: null } })).statusCode).toBe(422);
   });

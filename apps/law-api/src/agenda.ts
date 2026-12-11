@@ -237,9 +237,9 @@ export class AgendaService {
     return rows.map(toEvent);
   }
 
-  /** `holidayLoad`: a carga de feriados nacionais do ano traz datas que já passaram; só ela pode gravar feriado ou ponto facultativo retroativo. */
+  /** `holidayLoad`: a carga de feriados nacionais do ano traz datas que já passaram; só ela pode gravar feriado, ponto facultativo ou recesso retroativo. */
   async createEvent(session: LawSession, input: CalendarEventInput, holidayLoad = false): Promise<CalendarEvent> {
-    const event = validateEvent(input, { allowPast: holidayLoad && (input.kind === 'national_holiday' || input.kind === 'optional_point') });
+    const event = validateEvent(input, { allowPast: holidayLoad && (input.kind === 'national_holiday' || input.kind === 'optional_point' || input.kind === 'recess') });
     const id = randomUUID();
     await this.inTransaction(async (connection) => {
       await connection.execute(`INSERT INTO law_unit_calendar_events
