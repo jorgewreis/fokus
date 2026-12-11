@@ -19,10 +19,37 @@
 | audit.read | Auditoria | Magistrada, Chefia, Administrador |
 | work.read, process.read, person.read | Agenda e Unidade (consulta) | todos os perfis com acesso ao módulo |
 
-## Passo a passo da publicação (resumo; o roteiro detalhado segue em mensagem ao Jorge)
-1. Conferir que o PR da série está na `develop` e o CI verde.
-2. No servidor DEV, atualizar o código no repositório do ambiente, reconstruir a imagem do app sem reiniciar o banco (banco em tmpfs) e subir só o app.
-3. Aplicar as migrações 063 a 066 e conferir a tabela `schema_migrations`.
-4. Incluir as variáveis novas na Law API e no Cloud DEV e reiniciar apenas esses serviços.
-5. Conferir `/sistema/agenda`, carregar os feriados nacionais de 2027 e lançar os locais.
-6. Executar o roteiro de homologação (`docs/testing/sistema-homologacao.md`).
+## Passo a passo da publicação no Law DEV
+
+Antes de começar: a série está toda na `develop`. Os comandos abaixo assumem o desenho documentado em `deploy/law-dev/README.md` (Law no PM2 com o usuário `law-fokus`, em `/home/law-fokus/law-modulo`, e Cloud DEV com o usuário `fokuscloud-dev`). Se o servidor tiver mudado desde então, confira cada caminho antes de rodar.
+
+### Parte 1. Cloud DEV (envia os dados da unidade ao Law)
+1. Entre no servidor como root e atualize o Cloud (baixa a `develop`, roda as migrações e limpa os caches):
+   `bash /home/fokuscloud-dev/fokus/deploy/cloud-dev/install-cloud-dev.sh`
+2. Configure o segredo compartilhado e o endereço da API (o comando reaproveita o segredo se já existir e não exibe valor algum; ele também recarrega o `fokus-law-api`):
+   `bash /home/fokuscloud-dev/fokus/deploy/cloud-dev/install-cloud-dev.sh projecao`
+3. O Cloud DEV não tem agendador. Para o resumo seguir a cada 15 minutos, crie uma linha no cron do usuário do site: `crontab -u fokuscloud-dev -e` e acrescente
+   `*/15 * * * * cd /home/fokuscloud-dev/fokus/apps/cloud && php8.5 artisan law:project-unit-summaries >/dev/null 2>&1`
+4. Para enviar agora, sem esperar: `su - fokuscloud-dev -s /bin/bash -c "cd fokus/apps/cloud && php8.5 artisan law:project-unit-summaries"`. A saída informa quantas unidades foram enviadas.
+
+### Parte 2. Law DEV (API e telas)
+1. Acrescente a variável do portal no arquivo da API (um valor só, sem barra no fim). Exemplo, ajuste o endereço se o portal do DEV for outro:
+   `echo 'LAW_CLOUD_PORTAL_URL=https://dev.fokuscloud.com.br/portal/fokus-law' >> /home/law-fokus/law-modulo/shared/api.env`
+   Confirme sem exibir segredos: `grep -c '^LAW_UNIT_PROJECTION_SECRET=' /home/law-fokus/law-modulo/shared/api.env` deve responder 1, e o mesmo valor precisa estar no `.env` do Cloud (a Parte 1 já fez isso).
+2. No GitHub, abra Actions, escolha "Fokus Law — deploy DEV", clique em "Run workflow" e deixe o campo `ref` como `develop`. O fluxo testa, monta o pacote, envia, aplica as migrações 063 a 066 com a conta de migração, troca a versão ativa, reinicia o PM2 e confere a saúde do serviço.
+3. Se o fluxo falhar no teste de saúde, veja o registro no próprio Actions (ele já imprime os últimos logs do PM2). A versão anterior continua em `releases/` e o banco só ganhou colunas e tabelas novas, então voltar é trocar o link `current` e reiniciar.
+
+### Parte 3. Conferência no servidor
+1. Migrações aplicadas (devem aparecer as quatro): `mysql -h127.0.0.1 -ufokus_migr -p fokus_dev -e "SELECT migration_name FROM law_schema_migrations WHERE migration_name >= '063' ORDER BY 1"`
+2. Saúde: `curl -s http://127.0.0.1:3401/health`
+3. Resumo recebido do Cloud: `mysql -h127.0.0.1 -ufokus_migr -p fokus_dev -e "SELECT synced_at FROM law_unit_profile"` deve trazer uma linha com data recente.
+
+### Parte 4. Conferência no navegador
+1. Entre com a conta da chefia e abra Gestão do Sistema > Agenda. Clique em "Carregar feriados nacionais", escolha 2027 e confira. Lance à mão o recesso forense e os feriados estaduais e municipais de Ilhéus.
+2. Entre com o administrador e confira Unidade, Assinatura e o botão "Gerenciar no portal".
+3. Percorra o roteiro `docs/testing/sistema-homologacao.md`.
+
+### Pontos de atenção
+- Perfis personalizados já existentes não ganham as permissões novas: confira em Sistema > Perfis.
+- Endereço, cidade, contato e nome público da unidade ficam "não informados" até o Cloud guardá-los.
+- `LAW_CPF_IDENTITY_SECRET` não pode ser trocado: ele também protege os motivos dos afastamentos.
