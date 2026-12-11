@@ -24,7 +24,7 @@ export function PeopleDashboard() {
       {allowed ? <Board canManage={canManage} /> : (
         <section className="route-state fs-card" role="status">
           <h2>Sem permissão para ver as pessoas</h2>
-          <p>Seu perfil não permite consultar o cadastro de pessoas. Fale com a chefia.</p>
+          <p>Seu perfil não permite consultar o contatos. Fale com a chefia.</p>
         </section>
       )}
     </PageShell>

@@ -77,24 +77,28 @@ export class ProcessPeopleService {
   /** A pessoa precisa de CPF ou CNPJ no cadastro. Sem eles, só com a identificação provisória, em qualquer papel (REI-666). */
   async link(session: LawSession, processId: string, input: LawProcessPersonLink): Promise<LawProcessPerson> {
     const scope = [session.tenant.organizationId, session.tenant.unitId];
-    const [people] = await this.pool.execute<RowDataPacket[]>(`
-      SELECT p.person_id AS personId, p.person_nature AS nature, TIMESTAMPDIFF(YEAR, p.birth_date, CURDATE()) AS age,
-        EXISTS (SELECT 1 FROM law_person_documents d WHERE d.organization_id = p.organization_id
-        AND d.unit_id = p.unit_id AND d.person_id = p.person_id AND d.document_type IN ('cpf', 'cnpj')) AS hasTaxId
-      FROM law_people AS p WHERE p.organization_id = ? AND p.unit_id = ? AND p.person_id = ? LIMIT 1`, [...scope, input.personId]);
-    if (!people[0]) throw new ProcessPersonNotFoundError();
-    const provisionalId = input.provisionalId?.trim() || null;
-    const hasTaxId = Boolean(people[0].hasTaxId);
-    if (!hasTaxId && !provisionalId) throw new ProcessPersonFiscalDocumentRequiredError();
-    const age = people[0].age === null || people[0].age === undefined ? null : Number(people[0].age);
-    if (input.role === 'defendant' && people[0].nature === 'natural') {
-      // Sem data de nascimento no cadastro não há como conferir a idade: o vínculo é liberado.
-      if (age !== null && age < LAW_ADULT_AGE) throw new ProcessDefendantUnderageError();
-    }
-    const minorVictim = input.role === 'victim' && people[0].nature === 'natural' && age !== null && age < LAW_ADULT_AGE;
     const connection = await this.pool.getConnection();
+    let provisional = false;
+    let minorVictim = false;
     try {
       await connection.beginTransaction();
+      // A linha da pessoa fica travada até o fim: a data de nascimento não muda entre a conferência da idade e o vínculo.
+      const [people] = await connection.execute<RowDataPacket[]>(`
+        SELECT p.person_id AS personId, p.person_nature AS nature, TIMESTAMPDIFF(YEAR, p.birth_date, CURDATE()) AS age,
+          EXISTS (SELECT 1 FROM law_person_documents d WHERE d.organization_id = p.organization_id
+          AND d.unit_id = p.unit_id AND d.person_id = p.person_id AND d.document_type IN ('cpf', 'cnpj')) AS hasTaxId
+        FROM law_people AS p WHERE p.organization_id = ? AND p.unit_id = ? AND p.person_id = ? LIMIT 1 FOR UPDATE`, [...scope, input.personId]);
+      if (!people[0]) throw new ProcessPersonNotFoundError();
+      const provisionalId = input.provisionalId?.trim() || null;
+      const hasTaxId = Boolean(people[0].hasTaxId);
+      if (!hasTaxId && !provisionalId) throw new ProcessPersonFiscalDocumentRequiredError();
+      provisional = !hasTaxId;
+      const age = people[0].age === null || people[0].age === undefined ? null : Number(people[0].age);
+      if (input.role === 'defendant' && people[0].nature === 'natural') {
+        // Sem data de nascimento no cadastro não há como conferir a idade: o vínculo é liberado.
+        if (age !== null && age < LAW_ADULT_AGE) throw new ProcessDefendantUnderageError();
+      }
+      minorVictim = input.role === 'victim' && people[0].nature === 'natural' && age !== null && age < LAW_ADULT_AGE;
       await connection.execute(`INSERT INTO law_process_people (organization_id, unit_id, process_id, person_id, role_code, provisional_id,
         created_by_issuer, created_by_subject) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       [...scope, processId, input.personId, input.role, hasTaxId ? null : provisionalId, session.issuer, session.subject]);
@@ -111,7 +115,7 @@ export class ProcessPeopleService {
     } finally {
       connection.release();
     }
-    await this.audit(session, 'process.person.linked', processId, { personId: input.personId, role: input.role, provisional: !hasTaxId,
+    await this.audit(session, 'process.person.linked', processId, { personId: input.personId, role: input.role, provisional,
       ...(minorVictim ? { priorityApplied: 'child_or_adolescent' } : {}) });
     const found = (await this.list(session, processId)).people.find((person) => person.personId === input.personId);
     if (!found) throw new ProcessPersonLinkNotFoundError();

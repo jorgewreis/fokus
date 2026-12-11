@@ -36,6 +36,7 @@ const withAccess = (permissions: string[]): Replies => ({
 });
 const reader = withAccess(['person.read']);
 const manager = withAccess(['person.read', 'person.manage']);
+const deleter = withAccess(['person.read', 'person.manage', 'person.delete']);
 const reads: Replies = {
   'GET /people': (url) => {
     if (url.searchParams.get('nature') !== 'legal') return { status: 200, body: { people } };
@@ -231,7 +232,7 @@ test('edits a person and explains a CPF that belongs to someone else', async ({ 
   await expect(dialog.getByLabel('Nome completo')).toHaveValue('Ana Sintética');
   await dialog.getByRole('button', { name: 'Remover telefone 1' }).click();
   await dialog.getByRole('button', { name: 'Salvar alterações' }).click();
-  await expect(dialog.getByRole('alert')).toHaveText('Este CPF ou CNPJ já pertence a outra pessoa cadastrada na unidade. Busque por ela na lista.');
+  await expect(dialog.getByRole('alert')).toHaveText('Este CPF ou CNPJ já pertence a outro contato da unidade. Busque por ele na lista.');
   const sent = calls.find((call) => call.key === 'PATCH /people/p1')?.body as Record<string, unknown>;
   expect(sent).not.toHaveProperty('nature');
   expect(sent.companies).toEqual([{ companyId: 'c1', role: 'Sócia' }]);
@@ -299,9 +300,9 @@ test('rejects invalid DDD and mismatched phone category before sending (REI-705)
   expect(calls.some((call) => call.key === 'POST /people')).toBe(false);
 });
 
-test('deletes a person with no process link, with confirmation, only for chefia and magistrada (REI-746)', async ({ page }) => {
+test('deletes a person with no process link, with confirmation, only with the person.delete permission (REI-746)', async ({ page }) => {
   const free = { ...people[2], documents: [], addresses: [], phones: [], whatsapps: [], emails: [], companies: [], members: [] };
-  const calls = await mockApi(page, { ...manager, ...reads,
+  const calls = await mockApi(page, { ...deleter, ...reads,
     'GET /people/p3': { status: 200, body: { person: free } },
     'GET /people/p3/processes': { status: 200, body: { processes: [], hiddenCount: 0 } },
     'DELETE /people/p3': { status: 204 } });
@@ -316,7 +317,7 @@ test('deletes a person with no process link, with confirmation, only for chefia 
   expect(calls.some((call) => call.key === 'DELETE /people/p3')).toBe(true);
 });
 
-test('hides the delete button from a servidor and from a person that acts in processes (REI-746)', async ({ page }) => {
+test('hides the delete button without person.delete (servidor) and from a person that acts in processes (REI-746)', async ({ page }) => {
   const free = { ...people[2], documents: [], addresses: [], phones: [], whatsapps: [], emails: [], companies: [], members: [] };
   await mockApi(page, {
     ...manager, ...reads,

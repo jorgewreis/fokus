@@ -20,6 +20,7 @@ const permissionGroups = [
     { id: 'process.read', label: 'Consultar processos' },
     { id: 'process.create', label: 'Criar processos' },
     { id: 'process.catalog.manage', label: 'Gerenciar setores dos processos' },
+    { id: 'person.delete', label: 'Excluir contatos sem vínculo com processo' },
   ] },
   { title: 'Acesso e governança', items: [
     { id: 'process.inclusions.manage', label: 'Conceder acesso a itens sigilosos' },

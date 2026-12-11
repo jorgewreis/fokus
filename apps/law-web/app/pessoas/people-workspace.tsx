@@ -22,8 +22,8 @@ export function PeopleWorkspace() {
   const { authorization } = useLawSession();
   const allowed = Boolean(authorization?.moduleEnabled && authorization.permissions.includes('person.read'));
   const canManage = Boolean(allowed && authorization?.permissions.includes('person.manage'));
-  // Exclusão: chefia e magistrada (REI-746); a API confere o papel de novo.
-  const canDelete = Boolean(canManage && (authorization?.role === 'judge' || authorization?.role === 'lead'));
+  // Exclusão (REI-746): permissão person.delete, por padrão da magistrada e da chefia; a API confere de novo.
+  const canDelete = Boolean(canManage && authorization?.permissions.includes('person.delete'));
   return (
     <PageShell className="tasks processes people">
       <header className="tasks-heading">
@@ -33,7 +33,7 @@ export function PeopleWorkspace() {
       {allowed ? <People canManage={canManage} canDelete={canDelete} /> : (
         <section className="route-state fs-card" role="status">
           <h2>Sem permissão para ver as pessoas</h2>
-          <p>Seu perfil não permite consultar o cadastro de pessoas. Fale com a chefia.</p>
+          <p>Seu perfil não permite consultar o contatos. Fale com a chefia.</p>
         </section>
       )}
     </PageShell>
