@@ -14,7 +14,7 @@ import { landingPath } from '../modules';
 import { useLawSession } from '../session-context';
 import { HOME_CARDS, HOME_MODULE_ORDER } from './home-catalog';
 import { HomeCard, SummaryProvider } from './home-cards';
-import { addCard, applyGridItems, availableToAdd, gridItems, HOME_ROW_HEIGHT, removeCard, renameCard, resetLayout, shownCards, stackedItems } from './home-layout';
+import { addCard, applyGridItems, availableToAdd, gridItems, HOME_ROW_HEIGHT, removeCard, renameCard, resetLayout, setCardFilter, shownCards, stackedItems } from './home-layout';
 import { useHomeLayout } from './use-home-layout';
 import './home.css';
 
@@ -117,8 +117,9 @@ function Grid({ layout, cards, base, baseNote, locked, persistedLocked, canManag
         >
           {cards.map((card) => (
             <div key={card.id} data-card={card.id}>
-              <HomeCard id={card.id} base={base} baseNote={baseNote} title={card.title} locked={locked.includes(card.id)} removable={!persistedLocked.includes(card.id)} canManage={canManage}
-                onRemove={(id: LawHomeCardId) => onCommit(removeCard(layout, id))} onRename={(id: LawHomeCardId, title: string) => onCommit(renameCard(layout, id, title))} onToggleLock={onToggleLock} />
+              <HomeCard id={card.id} base={base} baseNote={baseNote} title={card.title} filter={card.filter} locked={locked.includes(card.id)} removable={!persistedLocked.includes(card.id)} canManage={canManage}
+                onRemove={(id: LawHomeCardId) => onCommit(removeCard(layout, id))} onRename={(id: LawHomeCardId, title: string) => onCommit(renameCard(layout, id, title))} onToggleLock={onToggleLock}
+                onFilter={(id: LawHomeCardId, filter) => onCommit(setCardFilter(layout, id, filter))} />
             </div>
           ))}
         </ResponsiveGridLayout>

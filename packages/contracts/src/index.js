@@ -861,6 +861,7 @@ export const lawTaskListQuerySchema = {
     mine: { type: 'boolean' },
     pending: { type: 'boolean' },
     due: { type: 'string', enum: ['overdue', 'today'] },
+    open: { type: 'boolean' },
     type: { type: 'string', minLength: 1, maxLength: 80 },
     stage: { type: 'string', minLength: 1, maxLength: 80 },
     assignee: { type: 'string', minLength: 1, maxLength: 255 },
@@ -1007,6 +1008,18 @@ const HOME_DEFAULT_PLACEMENT = {
   'pes.total': { x: 8, y: 8, w: 4, h: 2 },
 };
 
+/** Cartões de número de Expedições, os únicos que aceitam filtro próprio (tipo, prioridade e etapa da tarefa). */
+export const LAW_HOME_FILTERABLE_CARD_IDS = ['exp.mine', 'exp.overdue', 'exp.dueToday', 'exp.pendingConfirmation'];
+
+const homeCardFilterSchema = {
+  type: 'object', additionalProperties: false, minProperties: 1,
+  properties: {
+    type: { type: 'string', minLength: 1, maxLength: 80 },
+    priority: { type: 'string', enum: EXPEDITION_PRIORITIES },
+    stage: { type: 'string', minLength: 1, maxLength: 80 },
+  },
+};
+
 const homePlacementSchema = {
   type: 'object', additionalProperties: false, required: ['id', 'x', 'y', 'w', 'h'],
   properties: {
@@ -1016,6 +1029,7 @@ const homePlacementSchema = {
     w: { type: 'integer', minimum: 2, maximum: LAW_CENTRAL_COLUMNS },
     h: { type: 'integer', minimum: 2, maximum: 40 },
     title: { type: 'string', minLength: 1, maxLength: LAW_HOME_TITLE_MAX },
+    filter: homeCardFilterSchema,
   },
 };
 
@@ -1044,9 +1058,21 @@ export function isLawHomeLayout(value) {
     if (x < 0 || x > LAW_CENTRAL_COLUMNS - 2 || y < 0 || y > 10000) return false;
     if (w < 2 || w > LAW_CENTRAL_COLUMNS || x + w > LAW_CENTRAL_COLUMNS || h < 2 || h > 40) return false;
     if (card.title !== undefined && (typeof card.title !== 'string' || card.title.trim() !== card.title || card.title.length < 1 || card.title.length > LAW_HOME_TITLE_MAX)) return false;
+    if (card.filter !== undefined && !isLawHomeCardFilter(card.filter, card.id)) return false;
     ids.add(card.id);
   }
   return true;
+}
+
+/** Filtro de um cartão: só nos cartões filtráveis, ao menos um critério, cada um no formato da consulta de tarefas. */
+export function isLawHomeCardFilter(value, id) {
+  if (!LAW_HOME_FILTERABLE_CARD_IDS.includes(id) || !value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const keys = Object.keys(value);
+  if (keys.length === 0 || keys.some((key) => !['type', 'priority', 'stage'].includes(key))) return false;
+  const text = (item) => typeof item === 'string' && item.length >= 1 && item.length <= 80;
+  if (value.type !== undefined && !text(value.type)) return false;
+  if (value.stage !== undefined && !text(value.stage)) return false;
+  return value.priority === undefined || EXPEDITION_PRIORITIES.includes(value.priority);
 }
 
 /** Padrão da unidade: a disposição que vale para quem ainda não personalizou, e os cartões que ninguém pode remover. */

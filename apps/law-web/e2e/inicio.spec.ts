@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { authorization, mockApi, signedIn, type Call, type Replies } from './support';
+import { authorization, list, mockApi, signedIn, type Call, type Replies } from './support';
 
 // A disposição do Painel geral só orienta a exibição: cada cartão pede os próprios dados à API.
 const KEY = 'GET /me/view-preferences/home';
@@ -127,6 +127,42 @@ test('a trava marcada pela chefia só impede a remoção depois de salva', async
   // Destravar na tela ainda não salvou nada: a API seguiria recusando a remoção.
   await page.getByRole('button', { name: 'Destravar o cartão Vencidas' }).click({ force: true });
   await expect(page.getByRole('button', { name: 'Remover o cartão Vencidas' })).toHaveCount(0);
+});
+
+test('filtra o número de um cartão de Expedições por tipo e prioridade, mostra o selo e guarda o filtro', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const replies: Replies = {
+    ...withReplies(stored),
+    'GET /workspaces/space/tasks': (url) => ({ status: 200, body: { ...list, total: url.searchParams.get('priority') === 'high' ? 2 : 5, quickCounts: { ...list.quickCounts, overdue: 5 } } }),
+  };
+  const calls = await mockApi(page, replies);
+  await page.goto('/');
+  const card = page.locator('[data-card="exp.overdue"]');
+  await expect(card.getByText('Filtrado')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Filtrar o cartão Vencidas' }).click({ force: true });
+  const panel = page.getByRole('dialog', { name: 'Filtro do cartão Vencidas' });
+  await panel.getByLabel('Prioridade').selectOption('high');
+  await panel.getByLabel('Tipo').selectOption('task');
+  await expect(card.getByText('Filtrado')).toBeVisible();
+  await expect(card.getByText('Tipo: Tarefa · Prioridade: Alta')).toBeVisible();
+  await expect(card.locator('.central-kpi__value')).toContainText('2');
+  await expect.poll(() => calls.some((call) => call.key === 'GET /workspaces/space/tasks' && call.query.includes('due=overdue') && call.query.includes('priority=high') && call.query.includes('type=task'))).toBe(true);
+  await expect.poll(() => saved(calls).length).toBeGreaterThan(0);
+  const last = saved(calls).at(-1)!.cards.find((item) => item.id === 'exp.overdue') as { filter?: unknown };
+  expect(last.filter).toEqual({ type: 'task', priority: 'high' });
+
+  await panel.getByRole('button', { name: 'Limpar filtro' }).click();
+  await expect(card.getByText('Filtrado')).toHaveCount(0);
+  await expect.poll(() => (saved(calls).at(-1)!.cards.find((item) => item.id === 'exp.overdue') as { filter?: unknown }).filter).toBeUndefined();
+});
+
+test('cartões fora de Expedições e os de lista não têm botão de filtro', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await mockApi(page, withReplies(stored));
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Vencidas', level: 2 })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Filtrar o cartão Vencidas' })).toHaveCount(1);
+  await expect(page.getByRole('button', { name: /Filtrar o cartão (Processos|Pessoas)/ })).toHaveCount(0);
 });
 
 test('cartões de Sistema mostram os números de usuários e de alterações de acesso', async ({ page }) => {

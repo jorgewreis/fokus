@@ -583,6 +583,8 @@ export interface LawTaskListQuery {
   /** Only tasks whose indicated assignee waits for confirmation. */
   pending?: boolean;
   due?: 'overdue' | 'today';
+  /** Only tasks whose stage is not terminal. */
+  open?: boolean;
   type?: string;
   stage?: string;
   assignee?: string;
@@ -795,7 +797,20 @@ export interface LawHomePlacement {
   h: number;
   /** Título dado pelo usuário; ausente = o do catálogo. */
   title?: string;
+  /** Filtro próprio do cartão (só nos de número de Expedições); ausente = sem filtro. */
+  filter?: LawHomeCardFilter;
 }
+
+/** Critérios da consulta de tarefas que um cartão aplica ao seu número. */
+export interface LawHomeCardFilter {
+  /** Código do tipo de tarefa. */
+  type?: string;
+  priority?: ExpeditionPriority;
+  /** Código da etapa. */
+  stage?: string;
+}
+export declare const LAW_HOME_FILTERABLE_CARD_IDS: readonly LawHomeCardId[];
+export declare function isLawHomeCardFilter(value: unknown, id: LawHomeCardId): value is LawHomeCardFilter;
 
 /** Painel geral: os cartões que o usuário escolheu e onde ficam. Ausente da lista = removido. */
 export interface LawHomeLayout {

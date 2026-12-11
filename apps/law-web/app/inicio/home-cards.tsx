@@ -1,11 +1,16 @@
 'use client';
 
-import { LAW_HOME_TITLE_MAX, type LawHomeCardId, type LawPeopleSummary, type LawProcessSummary, type LawSystemSummary } from '@fokus/contracts';
+import { EXPEDITION_PRIORITIES, LAW_HOME_TITLE_MAX, type ExpeditionPriority, type LawHomeCardFilter, type LawHomeCardId, type LawPeopleSummary, type LawProcessSummary, type LawSystemSummary } from '@fokus/contracts';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { lawGet } from '../../lib/law-api';
 import { Count } from '../analytics/charts';
 import { DeadlinesWidget, ExpeditionsWidget, KpiWidget, PendenciesWidget } from '../central/central-widgets';
+import { CENTRAL_LIVE_EVERY_MS } from '../central/use-central-deadlines';
+import { FloatingMenu } from '../floating-menu';
+import { priorityLabels } from '../tasks/format';
+import { useTaskList } from '../tasks/use-task-list';
 import { HOME_CARDS } from './home-catalog';
+import { filterQuery, isFilterable } from './home-layout';
 
 type Load<T> = { status: 'idle' } | { status: 'loading' } | { status: 'failed' } | { status: 'ready'; value: T };
 type Summaries = { processes: Load<LawProcessSummary>; people: Load<LawPeopleSummary>; system: Load<LawSystemSummary> };
@@ -64,14 +69,70 @@ function SituationList({ summary }: { summary: LawProcessSummary }) {
   );
 }
 
+type FilterCatalog = { taskTypes: { code: string; name: string }[]; stages: { code: string; name: string }[] };
+
+/** Tipos e etapas da unidade, lidos do catálogo do espaço de trabalho, para os nomes e para as opções do filtro. */
+function useFilterCatalog(base: string | null): FilterCatalog | null {
+  const [catalog, setCatalog] = useState<FilterCatalog | null>(null);
+  useEffect(() => {
+    if (!base) return;
+    let live = true;
+    lawGet<{ taskTypes?: { code: string; name: string }[]; workflow?: { stages?: { code: string; name: string }[] } }>(`${base}/task-catalog`).then(
+      (result) => { if (live) setCatalog({ taskTypes: result.taskTypes ?? [], stages: result.workflow?.stages ?? [] }); },
+      () => {},
+    );
+    return () => { live = false; };
+  }, [base]);
+  return catalog;
+}
+
+const FILTER_UNIT: Record<string, { unit: string; context: string }> = {
+  'exp.mine': { unit: 'abertas', context: 'sob sua responsabilidade' },
+  'exp.overdue': { unit: 'vencidas', context: 'com prazo antes de hoje' },
+  'exp.dueToday': { unit: 'hoje', context: 'com prazo no dia' },
+  'exp.pendingConfirmation': { unit: 'a aceitar', context: 'atribuições pendentes' },
+};
+
+/** Texto do filtro com os nomes legíveis: "Tipo: Mandado · Prioridade: Alta · Etapa: Em análise". */
+export function describeFilter(filter: LawHomeCardFilter, catalog: FilterCatalog | null): string {
+  return [
+    filter.type && `Tipo: ${catalog?.taskTypes.find((item) => item.code === filter.type)?.name ?? filter.type}`,
+    filter.priority && `Prioridade: ${priorityLabels[filter.priority as ExpeditionPriority] ?? filter.priority}`,
+    filter.stage && `Etapa: ${catalog?.stages.find((item) => item.code === filter.stage)?.name ?? filter.stage}`,
+  ].filter(Boolean).join(' · ');
+}
+
+/** O número do cartão contado só entre as tarefas que passam pelo filtro; relê a cada 30 s como os demais. */
+function FilteredKpi({ id, base, filter }: { id: LawHomeCardId; base: string; filter: LawHomeCardFilter }) {
+  const { list, error, reload } = useTaskList(`${base}/tasks?${filterQuery(id, filter)}`);
+  const catalog = useFilterCatalog(base);
+  useEffect(() => {
+    const timer = window.setInterval(reload, CENTRAL_LIVE_EVERY_MS);
+    return () => window.clearInterval(timer);
+  }, [reload]);
+  if (error === 'forbidden') return <p className="central-note">Sem permissão.</p>;
+  if (error === 'failed' && !list) return <p className="central-note" role="alert">Não foi possível carregar.</p>;
+  if (!list) return <p className="central-note" role="status">Carregando…</p>;
+  const { unit } = FILTER_UNIT[id];
+  return (
+    <div className="central-kpi">
+      <div className="central-kpi__main">
+        <p className={`central-kpi__value${id === 'exp.overdue' && list.total > 0 ? ' central-kpi__value--alert' : ''}`}><Count value={list.total} /><small>{unit}</small></p>
+        <p className="central-kpi__ctx home-card__filterctx"><span className="home-card__badge">Filtrado</span><span>{describeFilter(filter, catalog)}</span></p>
+      </div>
+    </div>
+  );
+}
+
 /** O conteúdo de um cartão. Os de Expedições leem do mesmo provedor da Central, por isso exigem `base`. */
-export function CardBody({ id, base, baseNote }: { id: LawHomeCardId; base: string | null; baseNote: string }) {
+export function CardBody({ id, base, baseNote, filter }: { id: LawHomeCardId; base: string | null; baseNote: string; filter?: LawHomeCardFilter }) {
   const { processes, people, system } = useContext(SummaryContext);
   const proc = processes.status === 'ready' ? processes.value : null;
   const pes = people.status === 'ready' ? people.value : null;
   const sis = system.status === 'ready' ? system.value : null;
   // Os cartões de Expedições leem do provedor da Central, que só existe com um espaço de trabalho.
   if (id.startsWith('exp.') && !base) return <p className="central-note" role="status">{baseNote}</p>;
+  if (filter && isFilterable(id)) return <FilteredKpi id={id} base={base!} filter={filter} />;
   switch (id) {
     case 'exp.mine': return <KpiWidget kind="mine" />;
     case 'exp.overdue': return <KpiWidget kind="overdue" />;
@@ -103,6 +164,8 @@ type HomeCardProps = {
   baseNote: string;
   /** Título dado pelo usuário, se houver. */
   title?: string;
+  /** Filtro do usuário (só nos cartões de número de Expedições). */
+  filter?: LawHomeCardFilter;
   /** A chefia travou o cartão: ninguém o remove. */
   locked: boolean;
   /** Falso enquanto a trava ainda não foi salva no padrão: a API recusaria a remoção. */
@@ -112,10 +175,11 @@ type HomeCardProps = {
   onRemove: (id: LawHomeCardId) => void;
   onRename: (id: LawHomeCardId, title: string) => void;
   onToggleLock: (id: LawHomeCardId) => void;
+  onFilter: (id: LawHomeCardId, filter: LawHomeCardFilter | null) => void;
 };
 
 /** A moldura de todo cartão: o cabeçalho é a alça de arrastar e leva a etiqueta do módulo e os botões de renomear, travar e remover. */
-export function HomeCard({ id, base, baseNote, title, locked, removable, canManage, onRemove, onRename, onToggleLock }: HomeCardProps) {
+export function HomeCard({ id, base, baseNote, title, filter, locked, removable, canManage, onRemove, onRename, onToggleLock, onFilter }: HomeCardProps) {
   const info = HOME_CARDS[id];
   const shown = title ?? info.title;
   const [editing, setEditing] = useState(false);
@@ -133,6 +197,11 @@ export function HomeCard({ id, base, baseNote, title, locked, removable, canMana
             {locked && !canManage && <span className="home-card__lock" role="img" aria-label="Cartão fixado pela chefia" title="Fixado pela chefia">🔒</span>}
             {canManage && (
               <button type="button" className={`home-card__btn${locked ? ' is-on' : ''}`} aria-pressed={locked} aria-label={`${locked ? 'Destravar' : 'Travar'} o cartão ${shown}`} title={locked ? 'Travado: ninguém o remove' : 'Travar para toda a unidade'} onClick={() => onToggleLock(id)}>🔒</button>
+            )}
+            {isFilterable(id) && base && (
+              <FloatingMenu label={`Filtrar o cartão ${shown}`} triggerClassName={`home-card__btn${filter ? ' is-on' : ''}`} triggerContent={<FunnelIcon />} menuClassName="home-filter" menuRole="dialog" menuWidth={260} panelLabel={`Filtro do cartão ${shown}`}>
+                {({ close }) => <FilterPanel id={id} base={base} filter={filter} onFilter={onFilter} close={close} />}
+              </FloatingMenu>
             )}
             <button type="button" className="home-card__btn" aria-label={`Renomear o cartão ${shown}`} title="Renomear" onClick={() => { setDraft(shown); setEditing(true); }}>✎</button>
             {removable && !locked && <button type="button" className="home-card__btn" aria-label={`Remover o cartão ${shown}`} title="Remover" onClick={() => onRemove(id)}>×</button>}
@@ -152,7 +221,35 @@ export function HomeCard({ id, base, baseNote, title, locked, removable, canMana
         ) : <h2 id={`home-${id}`}>{shown}</h2>}
         <p className="central-widget__sub">{info.sub}</p>
       </header>
-      <div className="central-widget__body"><CardBody id={id} base={base} baseNote={baseNote} /></div>
+      <div className="central-widget__body"><CardBody id={id} base={base} baseNote={baseNote} filter={filter} /></div>
     </article>
   );
+}
+
+function FilterPanel({ id, base, filter, onFilter, close }: { id: LawHomeCardId; base: string; filter?: LawHomeCardFilter; onFilter: HomeCardProps['onFilter']; close: () => void }) {
+  const catalog = useFilterCatalog(base);
+  const field = (label: string, key: keyof LawHomeCardFilter, options: readonly (readonly [string, string])[]) => (
+    <label className="home-filter__field">
+      <span>{label}</span>
+      <select value={filter?.[key] ?? ''} onChange={(event) => onFilter(id, { ...filter, [key]: event.target.value || undefined })}>
+        <option value="">Todos</option>
+        {options.map(([value, name]) => <option key={value} value={value}>{name}</option>)}
+      </select>
+    </label>
+  );
+  return (
+    <>
+      {field('Tipo', 'type', (catalog?.taskTypes ?? []).map((item) => [item.code, item.name] as const))}
+      {field('Prioridade', 'priority', EXPEDITION_PRIORITIES.map((item) => [item, priorityLabels[item]] as const))}
+      {field('Etapa', 'stage', (catalog?.stages ?? []).map((item) => [item.code, item.name] as const))}
+      <div className="home-filter__actions">
+        <button type="button" className="central-display__reset" disabled={!filter} onClick={() => { onFilter(id, null); close(); }}>Limpar filtro</button>
+        <button type="button" className="central-display__trigger" onClick={close}>Fechar</button>
+      </div>
+    </>
+  );
+}
+
+function FunnelIcon() {
+  return <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M2 3h12l-4.6 5.4V13l-2.8-1.4V8.4z" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" /></svg>;
 }
