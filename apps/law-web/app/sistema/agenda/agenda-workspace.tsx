@@ -37,6 +37,8 @@ const latest = (left: string, right: string) => (left > right ? left : right);
 const retroactiveMessage = 'Não é possível cadastrar data anterior a hoje. Escolha hoje ou uma data futura.';
 /** Menor início aceito: hoje; ao editar, o início já gravado pode ser mantido mesmo que tenha passado. */
 const minStart = (kept?: string) => (kept && kept < today() ? kept : today());
+/** Menor fim aceito: hoje; ao editar, o fim já gravado pode ser mantido mesmo que o registro já tenha terminado. */
+const minEnd = (startsOn: string, kept?: string) => latest(startsOn, kept && kept < today() ? kept : today());
 const covers = (item: { startsOn: string; endsOn: string }, iso: string) => item.startsOn <= iso && iso <= item.endsOn;
 
 type RequestStatus = 'pending' | 'approved' | 'rejected' | 'cancelled';
@@ -447,7 +449,7 @@ function EventPanel({ event, canManage, saving, onClose, onSave, onDelete }: {
         <input required maxLength={160} value={description} onChange={(changed) => setDescription(changed.target.value)} placeholder="Ex.: Dois de Julho" /></label>
       <div className="ag-dates">
         <label className="permissions-field">Início<input type="date" required value={startsOn} min={minStart(event?.startsOn)} onChange={(changed) => setStartsOn(changed.target.value)} /></label>
-        <label className="permissions-field">Fim<input type="date" value={endsOn} min={latest(startsOn, today())} onChange={(changed) => setEndsOn(changed.target.value)} /></label>
+        <label className="permissions-field">Fim<input type="date" value={endsOn} min={minEnd(startsOn, event?.endsOn)} onChange={(changed) => setEndsOn(changed.target.value)} /></label>
       </div>
       <label className="permissions-field">Abrangência
         <select value={coverage} onChange={(changed) => setCoverage(changed.target.value as Coverage)}>
@@ -501,7 +503,7 @@ function AbsencePanel({ absence, canManage, members, saving, defaultDate, onClos
         </select></label>
       <div className="ag-dates">
         <label className="permissions-field">Início<input type="date" required value={startsOn} min={minStart(absence?.startsOn)} onChange={(changed) => setStartsOn(changed.target.value)} /></label>
-        <label className="permissions-field">Fim<input type="date" required value={endsOn} min={latest(startsOn, today())} onChange={(changed) => setEndsOn(changed.target.value)} /></label>
+        <label className="permissions-field">Fim<input type="date" required value={endsOn} min={minEnd(startsOn, absence?.endsOn)} onChange={(changed) => setEndsOn(changed.target.value)} /></label>
       </div>
       <label className="permissions-field">Motivo (visível só à chefia)
         <input maxLength={200} value={reason} onChange={(changed) => setReason(changed.target.value)} /></label>

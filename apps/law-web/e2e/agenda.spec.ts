@@ -248,3 +248,20 @@ test('keeps the national holiday load working, flagged as a holiday load', async
   expect(posts.length).toBeGreaterThan(0);
   expect(posts.every((call) => call.query === '?holidayLoad=true')).toBe(true);
 });
+
+test('lets the lead correct the reason of an absence that already ended, keeping its period', async ({ page }) => {
+  const ended = { ...detailed, startsOn: '2026-12-01', endsOn: '2026-12-04' };
+  const calls = await mockApi(page, {
+    ...replies(manager, { absences: [ended] }),
+    'PUT /agenda/absences/a1': () => ({ status: 200, body: ended }),
+    'GET /agenda/absences/a1/follow-up': { status: 200, body: { absence: ended, openTaskCount: 0, moreTasks: false, tasks: [] } },
+  });
+  await page.goto('/sistema/agenda');
+  await page.getByRole('gridcell', { name: '02/12/2026' }).getByRole('button', { name: 'Maria Sintética' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Editar afastamento' });
+  await expect(dialog.getByLabel('Início')).toHaveAttribute('min', '2026-12-01');
+  await expect(dialog.getByLabel('Fim')).toHaveAttribute('min', '2026-12-04');
+  await dialog.getByLabel(/Motivo/).fill('Motivo corrigido');
+  await dialog.getByRole('button', { name: /Salvar/ }).click();
+  await expect.poll(() => calls.some((call) => call.key === 'PUT /agenda/absences/a1')).toBe(true);
+});
