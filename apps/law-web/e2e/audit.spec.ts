@@ -27,6 +27,7 @@ test('shows the source version and the draw behind an allocation', async ({ page
     } },
   });
   await page.goto('/audit');
+  await page.getByRole('tab', { name: 'Expedições e tarefas' }).click();
   await page.getByRole('searchbox').fill('auditada');
   await page.getByRole('button', { name: 'Buscar' }).click();
   await expect.poll(() => calls.some((call) => call.query.includes('q=auditada'))).toBe(true);
@@ -48,6 +49,7 @@ test('audits any of the workspaces of the unit', async ({ page }) => {
     'GET /workspaces/second/audit/records': { status: 200, body: [{ ...record, id: 'other', title: 'Registro do segundo espaço' }] },
   });
   await page.goto('/audit');
+  await page.getByRole('tab', { name: 'Expedições e tarefas' }).click();
   await expect(page.getByRole('button', { name: /^Determinação auditada/ })).toBeVisible();
   await page.getByRole('combobox', { name: 'Espaço de trabalho' }).selectOption('second');
   await expect(page.getByRole('button', { name: /^Registro do segundo espaço/ })).toBeVisible();
@@ -62,9 +64,40 @@ test('summarises the records with indicators and an insight', async ({ page }) =
     'GET /workspaces/space/audit/records': { status: 200, body: [record, { ...record, id: 'loose', kind: 'task', title: 'Avulsa', migratedTemplate: null }] },
   });
   await page.goto('/audit');
+  await page.getByRole('tab', { name: 'Expedições e tarefas' }).click();
   const summary = page.getByRole('region', { name: 'Resumo da auditoria' });
   await expect(summary).toContainText('Registros2registros');
   await expect(summary).toContainText('50% dos registros');
   await expect(summary).toContainText('1 registro foi migrado');
   await expect(page.getByRole('list', { name: 'Registros encontrados' })).toBeVisible();
+});
+
+test('lists what changed in the unit, filters it and exports the filtered list', async ({ page }) => {
+  const event = {
+    id: 'e1', occurredAt: '2026-12-11T15:00:00.000Z', topic: 'policies', topicLabel: 'Políticas da unidade',
+    text: 'Chefia Sintética desligou a política “Permitir trocar o responsável da tarefa”.',
+    actor: { subject: 'lead', name: 'Chefia Sintética' }, affected: null,
+    changes: [{ label: 'Permitir trocar o responsável da tarefa', before: 'Ligada', after: 'Desligada' }],
+  };
+  const calls = await mockApi(page, {
+    ...signedIn,
+    'GET /auth/authorization': { status: 200, body: { ...authorization, permissions: ['work.read', 'audit.read'] } },
+    'GET /unit/audit': (url) => url.searchParams.get('format') === 'csv'
+      ? { status: 200, body: undefined }
+      : { status: 200, body: { events: [event], truncated: false, topics: [{ id: 'policies', label: 'Políticas da unidade' }, { id: 'agenda', label: 'Agenda' }], people: [{ subject: 'lead', name: 'Chefia Sintética' }] } },
+  });
+  await page.goto('/sistema/auditoria');
+
+  await expect(page.getByRole('tab', { name: 'Alterações da unidade', selected: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: /desligou a política/ })).toContainText('Políticas da unidade');
+  await page.getByRole('button', { name: /desligou a política/ }).click();
+  await expect(page.getByRole('cell', { name: 'Ligada', exact: true })).toBeVisible();
+  await expect(page.getByRole('cell', { name: 'Desligada', exact: true })).toBeVisible();
+
+  await page.getByRole('combobox', { name: 'Assunto' }).selectOption('agenda');
+  await expect.poll(() => calls.some((call) => call.key === 'GET /unit/audit' && call.query.includes('topic=agenda'))).toBe(true);
+  await page.getByRole('textbox', { name: 'De', exact: true }).fill('2026-12-01');
+  await expect.poll(() => calls.some((call) => call.query.includes('from=2026-12-01') && call.query.includes('topic=agenda'))).toBe(true);
+  await page.getByRole('button', { name: 'Exportar CSV' }).click();
+  await expect.poll(() => calls.some((call) => call.query.includes('format=csv') && call.query.includes('topic=agenda'))).toBe(true);
 });

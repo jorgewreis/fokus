@@ -63,7 +63,7 @@ function useRead<T>(path: string | null, attempt: number): Loaded<T> | null {
   return loaded?.key === key ? loaded : null;
 }
 
-function Audit() {
+export function Audit() {
   const [attempt, setAttempt] = useState(0);
   const [text, setText] = useState('');
   const [query, setQuery] = useState('');
