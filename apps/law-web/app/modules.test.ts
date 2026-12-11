@@ -27,7 +27,9 @@ describe('menu lateral por módulo', () => {
 
   it('opens the Início to any reader of a module and to nobody else', () => {
     expect(visibleModules(['person.read']).map((module) => module.id)).toContain('inicio');
-    expect(visibleModules(['audit.read']).map((module) => module.id)).not.toContain('inicio');
+    expect(visibleModules(['profiles.read']).map((module) => module.id)).toContain('inicio');
+    expect(visibleModules(['audit.read']).map((module) => module.id)).toContain('inicio');
+    expect(visibleModules(['unit.policies.manage']).map((module) => module.id)).not.toContain('inicio');
     expect(visibleModules([]).map((module) => module.id)).not.toContain('inicio');
   });
 

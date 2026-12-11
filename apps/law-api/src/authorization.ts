@@ -3,6 +3,7 @@ import type { Pool, PoolConnection, ResultSetHeader, RowDataPacket } from 'mysql
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { LawSession } from '@fokus/auth';
 import { createCpfIdentityHash, isValidCpf } from '@fokus/auth';
+import { lawSystemSummarySchema, type LawSystemSummary } from '@fokus/contracts';
 import { lockOrganizationUnit } from './production-policy-lock.js';
 
 export const LAW_ROLES = ['administrator', 'judge', 'lead', 'server'] as const;
@@ -420,6 +421,44 @@ export class AuthorizationService {
         permissions: snapshot.permissions,
       };
     }).sort((left, right) => Number(left.custom) - Number(right.custom) || left.displayName.localeCompare(right.displayName, 'pt-BR'));
+  }
+
+  /**
+   * Números da Gestão do Sistema para o Painel geral. Cada grupo só é calculado para quem tem a permissão que o protege
+   * (usuários e perfis: profiles.read; alterações de acesso: audit.read), e os demais voltam nulos.
+   */
+  async summary(session: LawSession, now: Date = new Date()): Promise<LawSystemSummary> {
+    const actor = await this.resolve(session);
+    const canProfiles = Boolean(actor && hasLawPermission(actor, 'profiles.read'));
+    const canAudit = Boolean(actor && hasLawPermission(actor, 'audit.read'));
+    if (!canProfiles && !canAudit) throw new AuthorizationDeniedError();
+    const scope = [session.tenant.organizationId, session.tenant.unitId];
+    const members = canProfiles ? this.pool.execute<Array<RowDataPacket & { active: number | string | null; suspended: number | string | null; withoutCpf: number | string | null }>>(
+      `SELECT SUM(r.status = 'active') AS active, SUM(r.status = 'suspended') AS suspended,
+          SUM(r.status = 'active' AND i.cpf_last_four IS NULL) AS withoutCpf
+        FROM law_user_unit_assignments AS a
+        JOIN law_user_unit_roles AS r ON r.issuer = a.issuer AND r.subject = a.subject
+          AND r.organization_id = a.organization_id AND r.unit_id = a.unit_id
+        LEFT JOIN law_user_identity_links AS i ON i.issuer = a.issuer AND i.subject = a.subject
+        WHERE a.organization_id = ? AND a.unit_id = ? AND a.status = 'active'`, scope) : null;
+    const customProfiles = canProfiles ? this.pool.execute<Array<RowDataPacket & { total: number | string }>>(
+      `SELECT COUNT(*) AS total FROM law_unit_role_profiles WHERE organization_id = ? AND unit_id = ? AND status = 'active'
+        AND profile_code NOT IN (${LAW_ROLES.map(() => '?').join(', ')})`, [...scope, ...LAW_ROLES]) : null;
+    const changes = canAudit ? this.pool.execute<Array<RowDataPacket & { total: number | string }>>(
+      `SELECT COUNT(*) AS total FROM law_audit_events WHERE organization_id = ? AND unit_id = ?
+        AND action_code LIKE 'authorization.%' AND occurred_at >= ?`,
+      [...scope, new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000)]) : null;
+    const [memberRows, profileRows, changeRows] = await Promise.all([members, customProfiles, changes]);
+    const count = (value: number | string | null | undefined) => Number(value ?? 0);
+    const member = memberRows?.[0][0];
+    return {
+      members: member ? count(member.active) : null,
+      suspended: member ? count(member.suspended) : null,
+      withoutCpf: member ? count(member.withoutCpf) : null,
+      profiles: profileRows ? LAW_ROLES.length + count(profileRows[0][0]?.total) : null,
+      accessChanges: changeRows ? count(changeRows[0][0]?.total) : null,
+      generatedAt: now.toISOString(),
+    };
   }
 
   async listUnitMembers(session: LawSession): Promise<LawUnitMember[]> {
@@ -1034,6 +1073,18 @@ export function registerAuthorization(app: FastifyInstance, pool: Pool, cpfIdent
     try {
       reply.header('Cache-Control', 'no-store');
       return await service.listUnitMembers((request as FastifyRequest & { lawSession: LawSession }).lawSession);
+    } catch (error) {
+      if (error instanceof AuthorizationDeniedError) return reply.code(403).send({ error: 'permission_denied' });
+      throw error;
+    }
+  });
+
+  app.get('/authorization/summary', {
+    schema: { response: { 200: lawSystemSummarySchema, 403: { type: 'object', additionalProperties: false, required: ['error'], properties: { error: { type: 'string' } } } } },
+  }, async (request, reply) => {
+    try {
+      reply.header('Cache-Control', 'no-store');
+      return await service.summary((request as FastifyRequest & { lawSession: LawSession }).lawSession);
     } catch (error) {
       if (error instanceof AuthorizationDeniedError) return reply.code(403).send({ error: 'permission_denied' });
       throw error;

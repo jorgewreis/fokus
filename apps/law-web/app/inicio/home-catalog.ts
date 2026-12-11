@@ -1,13 +1,13 @@
 import type { LawHomeCardId } from '@fokus/contracts';
 
-export type HomeModuleTag = 'Expedições' | 'Processos' | 'Pessoas';
+export type HomeModuleTag = 'Expedições' | 'Processos' | 'Pessoas' | 'Sistema';
 
 export type HomeCardInfo = {
   title: string;
   sub: string;
   module: HomeModuleTag;
   /** Permissão que o perfil precisa ter; sem ela o cartão some do painel e do catálogo. */
-  permission: 'work.read' | 'process.read' | 'person.read';
+  permission: 'work.read' | 'process.read' | 'person.read' | 'profiles.read' | 'audit.read';
   /** Indicador numérico: título pequeno e número grande. */
   kpi?: boolean;
 };
@@ -30,6 +30,11 @@ export const HOME_CARDS: Readonly<Record<LawHomeCardId, HomeCardInfo>> = {
   'pes.natural': { title: 'Pessoas físicas', sub: 'Contatos e partes', module: 'Pessoas', permission: 'person.read', kpi: true },
   'pes.legal': { title: 'Pessoas jurídicas', sub: 'Empresas e órgãos', module: 'Pessoas', permission: 'person.read', kpi: true },
   'pes.recent': { title: 'Novas no mês', sub: 'Últimos 30 dias', module: 'Pessoas', permission: 'person.read', kpi: true },
+  'sis.members': { title: 'Usuários ativos', sub: 'Com acesso à unidade', module: 'Sistema', permission: 'profiles.read', kpi: true },
+  'sis.suspended': { title: 'Usuários suspensos', sub: 'Sem acesso no momento', module: 'Sistema', permission: 'profiles.read', kpi: true },
+  'sis.withoutCpf': { title: 'Usuários sem CPF vinculado', sub: 'Ativos sem identidade confirmada', module: 'Sistema', permission: 'profiles.read', kpi: true },
+  'sis.profiles': { title: 'Perfis de acesso', sub: 'Padrão e criados pela unidade', module: 'Sistema', permission: 'profiles.read', kpi: true },
+  'sis.accessChanges': { title: 'Alterações de acesso', sub: 'Perfis e usuários, últimos 7 dias', module: 'Sistema', permission: 'audit.read', kpi: true },
 };
 
-export const HOME_MODULE_ORDER: readonly HomeModuleTag[] = ['Expedições', 'Processos', 'Pessoas'];
+export const HOME_MODULE_ORDER: readonly HomeModuleTag[] = ['Expedições', 'Processos', 'Pessoas', 'Sistema'];

@@ -27,7 +27,7 @@ export function HomeWorkspace() {
   const { session, authorization } = useLawSession();
   const router = useRouter();
   const permissions = useMemo(() => (authorization?.moduleEnabled ? authorization.permissions : []), [authorization]);
-  const readsAnything = ['work.read', 'process.read', 'person.read'].some((permission) => permissions.includes(permission));
+  const readsAnything = ['work.read', 'process.read', 'person.read', 'profiles.read', 'audit.read'].some((permission) => permissions.includes(permission));
   // Sem leitura em nenhum módulo não há o que resumir: a raiz volta ao comportamento anterior, que explica a falta de perfil.
   useEffect(() => { if (!readsAnything) router.replace(landingPath(permissions)); }, [readsAnything, router, permissions]);
   if (!readsAnything) return <Notice title="Abrindo o painel…" />;
@@ -71,7 +71,7 @@ function Board({ permissions }: { permissions: readonly string[] }) {
     : null;
 
   const grid = (
-    <SummaryProvider processes={cards.some((card) => HOME_CARDS[card.id].module === 'Processos')} people={cards.some((card) => HOME_CARDS[card.id].module === 'Pessoas')}>
+    <SummaryProvider processes={cards.some((card) => HOME_CARDS[card.id].module === 'Processos')} people={cards.some((card) => HOME_CARDS[card.id].module === 'Pessoas')} system={cards.some((card) => HOME_CARDS[card.id].module === 'Sistema')}>
       <Grid layout={layout} cards={cards} base={base} baseNote={baseNote} locked={locked} persistedLocked={settings.locked} canManage={settings.canManage} onToggleLock={toggleLock} onCommit={commit} />
     </SummaryProvider>
   );
