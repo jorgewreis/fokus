@@ -404,7 +404,7 @@ class LawPermissionsTest extends TestCase
     public function test_law_service_enforces_the_actor_permission_and_assignable_roles(): void
     {
         $this->configureLawService();
-        $operator = $this->user('Operador', '52998224725', 'operador@example.test');
+        $operator = $this->user('Operador', '11144477735', 'operador@example.test');
         $this->lawMembership($this->membership($operator, 'usuario'), $this->roles['operator']);
         $chief = $this->user('Chefe', '39053344705', 'chefe@example.test');
         $this->lawMembership($this->membership($chief, 'usuario'), $this->roles['chief_clerk']);
