@@ -155,14 +155,14 @@ fi
 cat "$report_dir/production-policy-tests.log"
 if ! npm run test --workspace @fokus/law-api -- test/authorization-locks.integration.test.ts > "$report_dir/authorization-locks-tests.log" 2>&1; then
   cat "$report_dir/authorization-locks-tests.log"
+  exit 1
+fi
+cat "$report_dir/authorization-locks-tests.log"
 if ! npm run test --workspace @fokus/law-api -- test/people.integration.test.ts > "$report_dir/people-tests.log" 2>&1; then
   cat "$report_dir/people-tests.log"
   exit 1
 fi
 cat "$report_dir/people-tests.log"
-  exit 1
-fi
-cat "$report_dir/authorization-locks-tests.log"
 
 compose exec --no-TTY mysql sh -lc 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -N -B -u root "$MYSQL_DATABASE" -e "SELECT COUNT(*) FROM law_work_items"' > "$report_dir/expected-restore-work-item-count.txt"
 expected_work_item_count="$(cat "$report_dir/expected-restore-work-item-count.txt")"
