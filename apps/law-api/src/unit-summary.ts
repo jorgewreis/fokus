@@ -184,15 +184,16 @@ export function registerUnitSummaryIngestRoute(app: FastifyInstance, pool: Pool,
   });
 }
 
-/** Consulta da unidade e da assinatura para as telas do Sistema: só para quem lê perfis ou gerencia as políticas da unidade. */
+/** Consulta da unidade (qualquer perfil ativo) e da assinatura (só quem lê perfis ou gerencia as políticas da unidade). */
 export function registerUnitSummaryRoutes(app: FastifyInstance, pool: Pool, portalUrl: string | null): void {
   app.get('/unit/summary', async (request, reply) => {
     reply.header('Cache-Control', 'no-store');
     const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
     const authorization = await app.authorizationService.resolve(session);
-    if (!authorization?.moduleEnabled || !(hasLawPermission(authorization, 'profiles.read') || hasLawPermission(authorization, 'unit.policies.manage'))) {
-      return reply.code(403).send({ error: 'permission_denied' });
-    }
-    return readUnitSummary(pool, session.tenant, portalUrl);
+    if (!authorization?.moduleEnabled) return reply.code(403).send({ error: 'permission_denied' });
+    const summary = await readUnitSummary(pool, session.tenant, portalUrl);
+    // Quem não gerencia a unidade enxerga os dados cadastrais, mas não o plano nem a validade da assinatura.
+    if (!(hasLawPermission(authorization, 'profiles.read') || hasLawPermission(authorization, 'unit.policies.manage'))) return { ...summary, subscription: undefined };
+    return summary;
   });
 }

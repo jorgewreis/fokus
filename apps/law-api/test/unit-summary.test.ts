@@ -136,7 +136,7 @@ describe('rotas do resumo da unidade', () => {
     registerUnitSummaryRoutes(app, fakePool().pool, 'https://dev.fokuscloud.com.br/portal/fokus-law');
     await app.ready();
   }
-  it('mostra a cópia e o endereço do portal a quem lê perfis, e recusa os demais', async () => {
+  it('mostra a unidade a todos e a assinatura só a quem lê perfis, e recusa quem não tem módulo', async () => {
     await buildRead(['profiles.read']);
     const response = await app.inject({ method: 'GET', url: '/unit/summary' });
     expect(response.statusCode).toBe(200);
@@ -146,7 +146,10 @@ describe('rotas do resumo da unidade', () => {
     });
     await app.close();
     await buildRead(['work.read']);
-    expect((await app.inject({ method: 'GET', url: '/unit/summary' })).statusCode).toBe(403);
+    const limited = await app.inject({ method: 'GET', url: '/unit/summary' });
+    expect(limited.statusCode).toBe(200);
+    expect(limited.json()).toMatchObject({ synced: true, unit: { city: 'Ilhéus' } });
+    expect(limited.json().subscription).toBeUndefined();
     await app.close();
     await buildRead(['profiles.read'], false);
     expect((await app.inject({ method: 'GET', url: '/unit/summary' })).statusCode).toBe(403);
