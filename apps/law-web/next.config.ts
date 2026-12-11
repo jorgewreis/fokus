@@ -32,7 +32,8 @@ const legacyRoutes: ReadonlyArray<readonly [string, string]> = [
   ['/processes', '/processos/acervo'],
   ['/processos/lista', '/processos/acervo'],
   ['/processes/new', '/processos/novo'],
-  ['/settings/sectors', '/processos/configuracao/setores'],
+  ['/settings/sectors', '/sistema/setores'],
+  ['/processos/configuracao/setores', '/sistema/setores'],
   ['/settings/permissions', '/sistema/usuarios'],
   ['/audit', '/sistema/auditoria'],
 ];

@@ -226,5 +226,5 @@ test('shows the sector nobody serves and points to the Setores page (REI-684)', 
   await expect(detail).toContainText('Chefe: Magistrado');
   await expect(detail).toContainText('Processos no setor');
   await expect(detail).toContainText('Chefia, no mesmo dia');
-  await expect(detail.getByRole('link', { name: 'Definir responsável em Setores' })).toHaveAttribute('href', '/processos/configuracao/setores');
+  await expect(detail.getByRole('link', { name: 'Definir responsável em Setores' })).toHaveAttribute('href', '/sistema/setores');
 });
