@@ -98,6 +98,8 @@ type HomeCardProps = {
   title?: string;
   /** A chefia travou o cartão: ninguém o remove. */
   locked: boolean;
+  /** Falso enquanto a trava ainda não foi salva no padrão: a API recusaria a remoção. */
+  removable: boolean;
   /** Quem gere o padrão da unidade vê o cadeado e pode trocá-lo. */
   canManage: boolean;
   onRemove: (id: LawHomeCardId) => void;
@@ -106,7 +108,7 @@ type HomeCardProps = {
 };
 
 /** A moldura de todo cartão: o cabeçalho é a alça de arrastar e leva a etiqueta do módulo e os botões de renomear, travar e remover. */
-export function HomeCard({ id, base, baseNote, title, locked, canManage, onRemove, onRename, onToggleLock }: HomeCardProps) {
+export function HomeCard({ id, base, baseNote, title, locked, removable, canManage, onRemove, onRename, onToggleLock }: HomeCardProps) {
   const info = HOME_CARDS[id];
   const shown = title ?? info.title;
   const [editing, setEditing] = useState(false);
@@ -126,7 +128,7 @@ export function HomeCard({ id, base, baseNote, title, locked, canManage, onRemov
               <button type="button" className={`home-card__btn${locked ? ' is-on' : ''}`} aria-pressed={locked} aria-label={`${locked ? 'Destravar' : 'Travar'} o cartão ${shown}`} title={locked ? 'Travado: ninguém o remove' : 'Travar para toda a unidade'} onClick={() => onToggleLock(id)}>🔒</button>
             )}
             <button type="button" className="home-card__btn" aria-label={`Renomear o cartão ${shown}`} title="Renomear" onClick={() => { setDraft(shown); setEditing(true); }}>✎</button>
-            {!locked && <button type="button" className="home-card__btn" aria-label={`Remover o cartão ${shown}`} title="Remover" onClick={() => onRemove(id)}>×</button>}
+            {removable && !locked && <button type="button" className="home-card__btn" aria-label={`Remover o cartão ${shown}`} title="Remover" onClick={() => onRemove(id)}>×</button>}
           </span>
         </div>
         {editing ? (

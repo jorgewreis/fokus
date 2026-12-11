@@ -61,7 +61,7 @@ function Board({ permissions }: { permissions: readonly string[] }) {
   const toolbar = (
     <div className="central-toolbar">
       {problem && <p className="central-problem" role="alert">{problem}</p>}
-      <AddMenu layout={layout} permissions={permissions} onChange={commit} canManage={settings.canManage} hasLocks={locked.length > 0}
+      <AddMenu layout={layout} permissions={permissions} onChange={commit} canManage={settings.canManage} hasLocks={locked.length > 0} persistedLocked={settings.locked}
         onSaveDefault={async () => { if (await saveUnitDefault(layout, locked.filter((id) => layout.cards.some((card) => card.id === id)))) setDraftLocked(null); }}
         onClearDefault={async () => { if (await clearUnitDefault()) setDraftLocked(null); }} />
     </div>
@@ -72,7 +72,7 @@ function Board({ permissions }: { permissions: readonly string[] }) {
 
   const grid = (
     <SummaryProvider processes={cards.some((card) => HOME_CARDS[card.id].module === 'Processos')} people={cards.some((card) => HOME_CARDS[card.id].module === 'Pessoas')}>
-      <Grid layout={layout} cards={cards} base={base} baseNote={baseNote} locked={locked} canManage={settings.canManage} onToggleLock={toggleLock} onCommit={commit} />
+      <Grid layout={layout} cards={cards} base={base} baseNote={baseNote} locked={locked} persistedLocked={settings.locked} canManage={settings.canManage} onToggleLock={toggleLock} onCommit={commit} />
     </SummaryProvider>
   );
   return (
@@ -84,9 +84,9 @@ function Board({ permissions }: { permissions: readonly string[] }) {
   );
 }
 
-type GridProps = { layout: LawHomeLayout; cards: LawHomePlacement[]; base: string | null; baseNote: string; locked: readonly LawHomeCardId[]; canManage: boolean; onToggleLock: (id: LawHomeCardId) => void; onCommit: (next: LawHomeLayout) => void };
+type GridProps = { layout: LawHomeLayout; cards: LawHomePlacement[]; base: string | null; baseNote: string; locked: readonly LawHomeCardId[]; persistedLocked: readonly LawHomeCardId[]; canManage: boolean; onToggleLock: (id: LawHomeCardId) => void; onCommit: (next: LawHomeLayout) => void };
 
-function Grid({ layout, cards, base, baseNote, locked, canManage, onToggleLock, onCommit }: GridProps) {
+function Grid({ layout, cards, base, baseNote, locked, persistedLocked, canManage, onToggleLock, onCommit }: GridProps) {
   const { width, containerRef, mounted } = useContainerWidth({ measureBeforeMount: true });
   const narrow = width < CENTRAL_NARROW_BREAKPOINT;
 
@@ -117,7 +117,7 @@ function Grid({ layout, cards, base, baseNote, locked, canManage, onToggleLock, 
         >
           {cards.map((card) => (
             <div key={card.id} data-card={card.id}>
-              <HomeCard id={card.id} base={base} baseNote={baseNote} title={card.title} locked={locked.includes(card.id)} canManage={canManage}
+              <HomeCard id={card.id} base={base} baseNote={baseNote} title={card.title} locked={locked.includes(card.id)} removable={!persistedLocked.includes(card.id)} canManage={canManage}
                 onRemove={(id: LawHomeCardId) => onCommit(removeCard(layout, id))} onRename={(id: LawHomeCardId, title: string) => onCommit(renameCard(layout, id, title))} onToggleLock={onToggleLock} />
             </div>
           ))}
@@ -134,11 +134,12 @@ type AddMenuProps = {
   onChange: (next: LawHomeLayout) => void;
   canManage: boolean;
   hasLocks: boolean;
+  persistedLocked: readonly LawHomeCardId[];
   onSaveDefault: () => Promise<void>;
   onClearDefault: () => Promise<void>;
 };
 
-function AddMenu({ layout, permissions, onChange, canManage, hasLocks, onSaveDefault, onClearDefault }: AddMenuProps) {
+function AddMenu({ layout, permissions, onChange, canManage, hasLocks, persistedLocked, onSaveDefault, onClearDefault }: AddMenuProps) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -182,7 +183,7 @@ function AddMenu({ layout, permissions, onChange, canManage, hasLocks, onSaveDef
               </div>
             );
           })}
-          <button type="button" className="central-display__reset" onClick={() => { onChange(resetLayout()); setOpen(false); }}>
+          <button type="button" className="central-display__reset" onClick={() => { onChange(persistedLocked.reduce(addCard, resetLayout())); setOpen(false); }}>
             Restaurar disposição padrão
           </button>
           {canManage && (

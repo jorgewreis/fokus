@@ -108,3 +108,22 @@ test('renomeia um cartão e guarda o título', async ({ page }) => {
   await expect.poll(() => saved(calls).length).toBe(1);
   expect(saved(calls)[0]!.cards.find((card: { id: string }) => card.id === 'pes.total')).toMatchObject({ title: 'Contatos da unidade' });
 });
+
+test('restaurar a disposição padrão mantém o cartão travado fora do padrão do sistema', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const calls = await mockApi(page, { ...withReplies(stored), [SETTINGS]: { status: 200, body: { locked: ['proc.restricted'], canManage: false } } });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Adicionar cartão' }).click();
+  await page.getByRole('button', { name: 'Restaurar disposição padrão' }).click();
+  await expect.poll(() => saved(calls).length).toBe(1);
+  expect(saved(calls)[0]!.cards.map((card: { id: string }) => card.id)).toContain('proc.restricted');
+});
+
+test('a trava marcada pela chefia só impede a remoção depois de salva', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await mockApi(page, { ...withReplies(stored), [SETTINGS]: { status: 200, body: { locked: ['exp.overdue'], canManage: true } } });
+  await page.goto('/');
+  // Destravar na tela ainda não salvou nada: a API seguiria recusando a remoção.
+  await page.getByRole('button', { name: 'Destravar o cartão Vencidas' }).click({ force: true });
+  await expect(page.getByRole('button', { name: 'Remover o cartão Vencidas' })).toHaveCount(0);
+});
