@@ -196,7 +196,7 @@ describe('home layout preferences', () => {
   });
 
   it('refuses a profile that reads nothing', async () => {
-    const saved = await build(['audit.read']);
+    const saved = await build(['unit.policies.manage']);
     expect((await app.inject('/me/view-preferences/home')).statusCode).toBe(403);
     expect(saved).toEqual([]);
   });

@@ -128,3 +128,29 @@ test('a trava marcada pela chefia só impede a remoção depois de salva', async
   await page.getByRole('button', { name: 'Destravar o cartão Vencidas' }).click({ force: true });
   await expect(page.getByRole('button', { name: 'Remover o cartão Vencidas' })).toHaveCount(0);
 });
+
+test('cartões de Sistema mostram os números de usuários e de alterações de acesso', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const layout = { version: 1, cards: ['sis.members', 'sis.suspended', 'sis.withoutCpf', 'sis.profiles', 'sis.accessChanges']
+    .map((id, index) => ({ id, x: (index % 4) * 3, y: Math.floor(index / 4) * 2, w: 3, h: 2 })) };
+  await mockApi(page, {
+    ...withReplies(layout),
+    'GET /auth/authorization': { status: 200, body: { ...authorization, permissions: [...authorization.permissions, 'profiles.read', 'audit.read'] } },
+    'GET /authorization/summary': { status: 200, body: { members: 18, suspended: 2, withoutCpf: 3, profiles: 7, accessChanges: 11, generatedAt: '2026-12-10T12:00:00.000Z' } },
+  });
+  await page.goto('/');
+  for (const [title, value] of [['Usuários ativos', '18'], ['Usuários suspensos', '2'], ['Usuários sem CPF vinculado', '3'], ['Perfis de acesso', '7'], ['Alterações de acesso', '11']] as const) {
+    const card = page.locator('[data-card]').filter({ has: page.getByRole('heading', { name: title, level: 2 }) });
+    await expect(card).toContainText(value);
+    await expect(card).toContainText('Sistema');
+  }
+});
+
+test('sem permissão de Sistema o painel não oferece nem consulta os cartões de Sistema', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const calls = await mockApi(page, withReplies(stored));
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Adicionar cartão' }).click();
+  await expect(page.getByRole('button', { name: /Usuários ativos/ })).toHaveCount(0);
+  expect(calls.some((call) => call.key === 'GET /authorization/summary')).toBe(false);
+});

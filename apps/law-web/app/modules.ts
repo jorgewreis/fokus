@@ -52,7 +52,7 @@ export const lawModules: readonly LawModule[] = [
     mark: '⌂',
     color: '#b7be7e',
     base: '/',
-    items: [{ href: '/', label: 'Painel geral', anyPermission: ['work.read', 'process.read', 'person.read'], exact: true }],
+    items: [{ href: '/', label: 'Painel geral', anyPermission: ['work.read', 'process.read', 'person.read', 'profiles.read', 'audit.read'], exact: true }],
     settings: [],
   },
   {
