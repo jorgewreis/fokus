@@ -30,6 +30,8 @@ class SeedVaraDevelopmentUnit extends Command
 
     private const LAW_UNIT = '1vcrime-ilheus';
 
+    private const LAW_MODULES = ['processos', 'contatos', 'expedicoes', 'tarefas'];
+
     public function handle(LawAuthorizationService $authorization, LawUnitProjection $projection): int
     {
         // O DEV roda com APP_ENV=production, então a trava usa o endereço público: só dev.* ou ambiente local.
@@ -96,6 +98,24 @@ class SeedVaraDevelopmentUnit extends Command
                     'unit_price_snapshot' => $module->monthly_price, 'conditions_snapshot' => json_encode(['segment_code' => 'setor_publico']),
                     'version' => 1, 'created_by' => $admin->id, 'updated_by' => $admin->id, 'created_at' => $now, 'updated_at' => $now,
                 ]);
+            }
+
+            // A assinatura do DEV precisa listar todos os módulos que o Law usa (a API recusa o módulo fora do plano).
+            // Roda também em assinatura já existente, acrescentando só o que falta.
+            $planModules = DB::table('modules')->where('product_id', $product->id)->whereIn('module_code', self::LAW_MODULES)
+                ->where('status', 'ativo')->where('publication_state', 'publicado')->get();
+            foreach ($planModules as $entry) {
+                $has = DB::table('subscription_items')->where('subscription_id', $subscriptionId)
+                    ->where('module_id', $entry->id)->whereNull('deleted_at')->exists();
+                if (! $has) {
+                    DB::table('subscription_items')->insert([
+                        'id' => PrefixedUlid::make('ITM'), 'company_id' => $companyId, 'subscription_id' => $subscriptionId,
+                        'module_id' => $entry->id, 'name_snapshot' => $entry->name, 'quantity' => 1,
+                        'unit_price_snapshot' => $entry->monthly_price, 'conditions_snapshot' => json_encode(['segment_code' => 'setor_publico']),
+                        'version' => 1, 'created_by' => $admin->id, 'updated_by' => $admin->id, 'created_at' => $now, 'updated_at' => $now,
+                    ]);
+                    $this->info("Módulo {$entry->module_code} acrescentado à assinatura.");
+                }
             }
 
             $adminMembershipId = DB::table('company_memberships')->where('company_id', $companyId)->where('user_id', $admin->id)->value('id');
