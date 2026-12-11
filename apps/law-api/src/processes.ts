@@ -756,7 +756,7 @@ export function registerProcessRoutes(app: FastifyInstance, pool: Pool, cpfSecre
 
   app.get<{ Querystring: ProcessSummaryFilter }>('/processes/summary', {
     schema: {
-      querystring: { type: 'object', additionalProperties: false, properties: { situation: { type: 'string', minLength: 1, maxLength: 120 }, class: { type: 'string', minLength: 1, maxLength: 120 } } },
+      querystring: { type: 'object', additionalProperties: false, properties: { situation: { type: 'string', minLength: 1, maxLength: 120 }, class: { type: 'string', minLength: 1, maxLength: 255 } } },
       response: { 200: lawProcessSummarySchema, 403: { type: 'object', additionalProperties: false, required: ['error'], properties: { error: { type: 'string' } } } },
     },
   }, async (request, reply) => {

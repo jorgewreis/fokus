@@ -1035,7 +1035,7 @@ const homeCardFilterSchema = {
     priority: { type: 'string', enum: EXPEDITION_PRIORITIES },
     stage: { type: 'string', minLength: 1, maxLength: 80 },
     situation: { type: 'string', minLength: 1, maxLength: 120 },
-    class: { type: 'string', minLength: 1, maxLength: 120 },
+    class: { type: 'string', minLength: 1, maxLength: 255 },
     // Mesma lista de LAW_PERSON_DOCUMENT_TYPES, declarada mais abaixo.
     document: { type: 'string', enum: ['cpf', 'cnpj', 'rg', 'cnh', 'passport', 'oab', 'other'] },
   },
@@ -1095,7 +1095,7 @@ export function isLawHomeCardFilter(value, id) {
   if (value.type !== undefined && !text(value.type, 80)) return false;
   if (value.stage !== undefined && !text(value.stage, 80)) return false;
   if (value.situation !== undefined && !text(value.situation, 120)) return false;
-  if (value.class !== undefined && !text(value.class, 120)) return false;
+  if (value.class !== undefined && !text(value.class, 255)) return false;
   if (value.document !== undefined && !LAW_PERSON_DOCUMENT_TYPES.includes(value.document)) return false;
   return value.priority === undefined || EXPEDITION_PRIORITIES.includes(value.priority);
 }
