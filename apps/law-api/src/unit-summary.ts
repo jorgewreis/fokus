@@ -1,0 +1,198 @@
+import { createHmac, timingSafeEqual } from 'node:crypto';
+import type { Pool, RowDataPacket } from 'mysql2/promise';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { LawSession } from '@fokus/auth';
+import { hasLawPermission } from './authorization.js';
+import { PROJECTION_MAX_SKEW_MS } from './unit-projection.js';
+import { lockOrganizationUnit } from './production-policy-lock.js';
+
+/**
+ * Dados da unidade e da assinatura (REI-719). O Fokus Cloud é a origem: envia um resumo assinado quando algo muda e uma
+ * conferência diária. O Law guarda só a cópia de consulta, que nenhuma rota do Law altera.
+ */
+export const SUBSCRIPTION_STATUSES = ['active', 'grace', 'suspended', 'cancelled', 'none'] as const;
+export const MODULE_STATUSES = ['active', 'suspended', 'expired'] as const;
+export type SubscriptionStatus = (typeof SUBSCRIPTION_STATUSES)[number];
+export type ModuleStatus = (typeof MODULE_STATUSES)[number];
+
+export type UnitSummary = {
+  updatedAt: string;
+  unit: { name: string; publicName: string | null; organizationName: string | null; document: string | null; address: string | null; city: string | null; contact: string | null };
+  subscription: {
+    planCode: string | null; planName: string | null; status: SubscriptionStatus; startedOn: string | null; validUntil: string | null; graceUntil: string | null;
+    modules: Array<{ code: string; name: string | null; status: ModuleStatus; validUntil: string | null }>;
+  };
+};
+
+export type UnitSummaryEnvelope = { issuer: string; organizationId: string; unitId: string; payload: string };
+
+/** HMAC-SHA256 do envelope: o conteúdo viaja como texto base64, assinado como veio, sem depender de como cada lado serializa JSON. */
+export function summarySignature(secret: string, timestamp: string, envelope: UnitSummaryEnvelope): string {
+  return createHmac('sha256', secret).update([timestamp, envelope.issuer, envelope.organizationId, envelope.unitId, envelope.payload].join('\n')).digest('hex');
+}
+
+export function verifySummarySignature(secret: string, timestamp: string, signature: string, envelope: UnitSummaryEnvelope, now: number): boolean {
+  const sentAt = Number(timestamp);
+  if (!Number.isSafeInteger(sentAt) || Math.abs(now - sentAt) > PROJECTION_MAX_SKEW_MS) return false;
+  const expected = Buffer.from(summarySignature(secret, timestamp, envelope), 'hex');
+  const received = Buffer.from(signature, 'hex');
+  return received.length === expected.length && timingSafeEqual(received, expected);
+}
+
+const SCOPE_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
+const DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+const MAX_MODULES = 50;
+
+export function parseSummaryEnvelope(body: unknown, expectedIssuer: string): UnitSummaryEnvelope | null {
+  if (typeof body !== 'object' || body === null) return null;
+  const { issuer, organization_id: organizationId, unit_id: unitId, payload } = body as Record<string, unknown>;
+  if (issuer !== expectedIssuer || typeof organizationId !== 'string' || !SCOPE_PATTERN.test(organizationId)
+    || typeof unitId !== 'string' || !SCOPE_PATTERN.test(unitId) || typeof payload !== 'string' || payload.length > 64_000) return null;
+  return { issuer: expectedIssuer, organizationId, unitId, payload };
+}
+
+const text = (value: unknown, max: number): string | null | undefined => {
+  if (value === null || value === undefined) return null;
+  if (typeof value !== 'string') return undefined;
+  const trimmed = value.trim();
+  return trimmed.length > max ? undefined : (trimmed || null);
+};
+const day = (value: unknown): string | null | undefined => {
+  if (value === null || value === undefined) return null;
+  if (typeof value !== 'string' || !DAY_PATTERN.test(value)) return undefined;
+  const parsed = new Date(`${value}T00:00:00Z`);
+  // Dia que não existe (30 de fevereiro) volta como outra data: recusa.
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value ? value : undefined;
+};
+
+/** Valida o conteúdo; devolve nulo se qualquer campo fugir do contrato. */
+export function parseSummaryPayload(encoded: string): UnitSummary | null {
+  let raw: unknown;
+  try { raw = JSON.parse(Buffer.from(encoded, 'base64').toString('utf8')); } catch { return null; }
+  if (typeof raw !== 'object' || raw === null) return null;
+  const { updated_at: updatedAt, unit, subscription } = raw as Record<string, unknown>;
+  if (typeof updatedAt !== 'string' || Number.isNaN(Date.parse(updatedAt)) || typeof unit !== 'object' || unit === null
+    || typeof subscription !== 'object' || subscription === null) return null;
+  const u = unit as Record<string, unknown>;
+  const s = subscription as Record<string, unknown>;
+  const name = text(u.name, 160);
+  const parsedUnit = {
+    name: name ?? '', publicName: text(u.public_name, 160), organizationName: text(u.organization_name, 200), document: text(u.document, 32),
+    address: text(u.address, 300), city: text(u.city, 120), contact: text(u.contact, 200),
+  };
+  if (!parsedUnit.name || Object.values(parsedUnit).includes(undefined)) return null;
+  const status = s.status;
+  if (typeof status !== 'string' || !(SUBSCRIPTION_STATUSES as readonly string[]).includes(status)) return null;
+  const planCode = text(s.plan_code, 80); const planName = text(s.plan_name, 160);
+  const startedOn = day(s.started_on); const validUntil = day(s.valid_until); const graceUntil = day(s.grace_until);
+  if ([planCode, planName, startedOn, validUntil, graceUntil].includes(undefined)) return null;
+  const rawModules = s.modules ?? [];
+  if (!Array.isArray(rawModules) || rawModules.length > MAX_MODULES) return null;
+  const modules: UnitSummary['subscription']['modules'] = [];
+  for (const entry of rawModules) {
+    if (typeof entry !== 'object' || entry === null) return null;
+    const m = entry as Record<string, unknown>;
+    const code = text(m.code, 80); const moduleName = text(m.name, 160); const until = day(m.valid_until);
+    if (!code || !/^[A-Za-z0-9._-]+$/.test(code) || moduleName === undefined || until === undefined
+      || typeof m.status !== 'string' || !(MODULE_STATUSES as readonly string[]).includes(m.status)) return null;
+    modules.push({ code, name: moduleName, status: m.status as ModuleStatus, validUntil: until });
+  }
+  return {
+    updatedAt: new Date(updatedAt).toISOString(), unit: parsedUnit as UnitSummary['unit'],
+    subscription: { planCode: planCode as string | null, planName: planName as string | null, status: status as SubscriptionStatus,
+      startedOn: startedOn as string | null, validUntil: validUntil as string | null, graceUntil: graceUntil as string | null, modules },
+  };
+}
+
+/** Grava a cópia de consulta. Um resumo mais antigo que o já guardado não a substitui. */
+export async function storeUnitSummary(pool: Pool, scope: { organizationId: string; unitId: string }, summary: UnitSummary): Promise<'stored' | 'stale' | 'unit_not_found'> {
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    if (!await lockOrganizationUnit(connection, scope.organizationId, scope.unitId)) { await connection.rollback(); return 'unit_not_found'; }
+    const [units] = await connection.execute<RowDataPacket[]>('SELECT 1 FROM law_units WHERE organization_id = ? AND unit_id = ? LIMIT 1', [scope.organizationId, scope.unitId]);
+    if (!units.length) { await connection.rollback(); return 'unit_not_found'; }
+    const [current] = await connection.execute<Array<RowDataPacket & { sourceUpdatedAt: Date }>>(`SELECT source_updated_at AS sourceUpdatedAt
+      FROM law_unit_profile WHERE organization_id = ? AND unit_id = ? FOR UPDATE`, [scope.organizationId, scope.unitId]);
+    const sentAt = new Date(summary.updatedAt);
+    if (current[0] && new Date(current[0].sourceUpdatedAt).getTime() > sentAt.getTime()) { await connection.rollback(); return 'stale'; }
+    const u = summary.unit; const s = summary.subscription;
+    await connection.execute(`INSERT INTO law_unit_profile (organization_id, unit_id, name, public_name, organization_name, document, address, city, contact, source_updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE name = VALUES(name), public_name = VALUES(public_name),
+        organization_name = VALUES(organization_name), document = VALUES(document), address = VALUES(address), city = VALUES(city),
+        contact = VALUES(contact), source_updated_at = VALUES(source_updated_at), synced_at = CURRENT_TIMESTAMP(3)`,
+    [scope.organizationId, scope.unitId, u.name, u.publicName, u.organizationName, u.document, u.address, u.city, u.contact, sentAt]);
+    await connection.execute(`INSERT INTO law_unit_subscription (organization_id, unit_id, plan_code, plan_name, status, started_on, valid_until, grace_until, source_updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE plan_code = VALUES(plan_code), plan_name = VALUES(plan_name), status = VALUES(status),
+        started_on = VALUES(started_on), valid_until = VALUES(valid_until), grace_until = VALUES(grace_until),
+        source_updated_at = VALUES(source_updated_at), synced_at = CURRENT_TIMESTAMP(3)`,
+    [scope.organizationId, scope.unitId, s.planCode, s.planName, s.status, s.startedOn, s.validUntil, s.graceUntil, sentAt]);
+    await connection.execute('DELETE FROM law_unit_subscription_modules WHERE organization_id = ? AND unit_id = ?', [scope.organizationId, scope.unitId]);
+    for (const entry of s.modules) {
+      await connection.execute(`INSERT INTO law_unit_subscription_modules (organization_id, unit_id, module_code, module_name, status, valid_until)
+        VALUES (?, ?, ?, ?, ?, ?)`, [scope.organizationId, scope.unitId, entry.code, entry.name, entry.status, entry.validUntil]);
+    }
+    await connection.commit();
+    return 'stored';
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally { connection.release(); }
+}
+
+type ProfileRow = RowDataPacket & { name: string; publicName: string | null; organizationName: string | null; document: string | null; address: string | null;
+  city: string | null; contact: string | null; syncedAt: Date };
+type SubscriptionRow = RowDataPacket & { planCode: string | null; planName: string | null; status: SubscriptionStatus; startedOn: string | null; validUntil: string | null; graceUntil: string | null };
+type ModuleRow = RowDataPacket & { code: string; name: string | null; status: ModuleStatus; validUntil: string | null };
+
+export type UnitSummaryView = { synced: boolean; syncedAt: string | null; portalUrl: string | null } & Partial<Pick<UnitSummary, 'unit' | 'subscription'>>;
+
+export async function readUnitSummary(pool: Pool, scope: { organizationId: string; unitId: string }, portalUrl: string | null): Promise<UnitSummaryView> {
+  const [profiles] = await pool.execute<ProfileRow[]>(`SELECT name, public_name AS publicName, organization_name AS organizationName, document, address, city, contact,
+      synced_at AS syncedAt FROM law_unit_profile WHERE organization_id = ? AND unit_id = ?`, [scope.organizationId, scope.unitId]);
+  if (!profiles[0]) return { synced: false, syncedAt: null, portalUrl };
+  const [subscriptions] = await pool.execute<SubscriptionRow[]>(`SELECT plan_code AS planCode, plan_name AS planName, status,
+      DATE_FORMAT(started_on, '%Y-%m-%d') AS startedOn, DATE_FORMAT(valid_until, '%Y-%m-%d') AS validUntil, DATE_FORMAT(grace_until, '%Y-%m-%d') AS graceUntil
+    FROM law_unit_subscription WHERE organization_id = ? AND unit_id = ?`, [scope.organizationId, scope.unitId]);
+  const [modules] = await pool.execute<ModuleRow[]>(`SELECT module_code AS code, module_name AS name, status, DATE_FORMAT(valid_until, '%Y-%m-%d') AS validUntil
+    FROM law_unit_subscription_modules WHERE organization_id = ? AND unit_id = ? ORDER BY module_name, module_code`, [scope.organizationId, scope.unitId]);
+  const p = profiles[0]; const s = subscriptions[0];
+  return {
+    synced: true, syncedAt: new Date(p.syncedAt).toISOString(), portalUrl,
+    unit: { name: p.name, publicName: p.publicName, organizationName: p.organizationName, document: p.document, address: p.address, city: p.city, contact: p.contact },
+    subscription: {
+      planCode: s?.planCode ?? null, planName: s?.planName ?? null, status: s?.status ?? 'none', startedOn: s?.startedOn ?? null,
+      validUntil: s?.validUntil ?? null, graceUntil: s?.graceUntil ?? null,
+      modules: modules.map((row) => ({ code: row.code, name: row.name, status: row.status, validUntil: row.validUntil })),
+    },
+  };
+}
+
+/** Endpoint interno chamado pelo Fokus Cloud, sem sessão de usuário e só com assinatura válida. */
+export function registerUnitSummaryIngestRoute(app: FastifyInstance, pool: Pool, options: { secret: string; issuer: string; now?: () => number }): void {
+  const now = options.now ?? Date.now;
+  app.post('/internal/unit-summaries', { config: { auth: 'public' } }, async (request, reply) => {
+    const timestamp = String(request.headers['x-fokus-timestamp'] ?? '');
+    const signature = String(request.headers['x-fokus-signature'] ?? '');
+    const envelope = parseSummaryEnvelope(request.body, options.issuer);
+    if (!envelope || !verifySummarySignature(options.secret, timestamp, signature, envelope, now())) return reply.code(401).send({ error: 'invalid_summary' });
+    const summary = parseSummaryPayload(envelope.payload);
+    if (!summary) return reply.code(422).send({ error: 'invalid_summary_payload' });
+    const result = await storeUnitSummary(pool, envelope, summary);
+    if (result === 'unit_not_found') return reply.code(422).send({ error: 'unit_not_found' });
+    return reply.code(200).send({ status: result });
+  });
+}
+
+/** Consulta da unidade e da assinatura para as telas do Sistema: só para quem lê perfis ou gerencia as políticas da unidade. */
+export function registerUnitSummaryRoutes(app: FastifyInstance, pool: Pool, portalUrl: string | null): void {
+  app.get('/unit/summary', async (request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
+    const authorization = await app.authorizationService.resolve(session);
+    if (!authorization?.moduleEnabled || !(hasLawPermission(authorization, 'profiles.read') || hasLawPermission(authorization, 'unit.policies.manage'))) {
+      return reply.code(403).send({ error: 'permission_denied' });
+    }
+    return readUnitSummary(pool, session.tenant, portalUrl);
+  });
+}
