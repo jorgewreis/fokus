@@ -121,7 +121,7 @@ export function SubstitutesCard({ members, authorization }: { members: LawUnitMe
       <section className="perm-card perm-subs" style={stagger(7)} aria-labelledby="subs-title">
         <header className="perm-card__head">
           <div><h2 id="subs-title">Substituições de chefia</h2><p>Linha do tempo dos próximos {WINDOW_DAYS} dias, a partir de {day(windowStart)}.</p></div>
-          <button type="button" className="permissions-primary-button" onClick={openDialog} disabled={leads.length === 0}><span>Nova substituição</span></button>
+          <button type="button" className="fs-btn fs-btn-primary" onClick={openDialog} disabled={leads.length === 0}><span>Nova substituição</span></button>
         </header>
         {failed && <p className="task-muted" role="alert">Não foi possível carregar as substituições.</p>}
         {!failed && items !== null && <>
@@ -169,8 +169,8 @@ export function SubstitutesCard({ members, authorization }: { members: LawUnitMe
               {servers.map((member) => <option key={member.subject} value={member.subject}>{member.displayName ?? member.userIdentifier}</option>)}</select></label>
             <label className="permissions-field">Início<input type="datetime-local" required value={from} onChange={(event) => setFrom(event.target.value)} /></label>
             <label className="permissions-field">Fim (opcional)<input type="datetime-local" min={from} value={until} onChange={(event) => setUntil(event.target.value)} /></label>
-            <div className="permissions-form-actions"><button type="button" className="permissions-secondary-button" onClick={() => setCreating(false)}>Cancelar</button>
-              <button type="submit" className="permissions-primary-button" disabled={saving || !substitute}>{saving ? 'Salvando…' : 'Registrar substituição'}</button></div>
+            <div className="permissions-form-actions"><button type="button" className="fs-btn" onClick={() => setCreating(false)}>Cancelar</button>
+              <button type="submit" className="fs-btn fs-btn-primary" disabled={saving || !substitute}>{saving ? 'Salvando…' : 'Registrar substituição'}</button></div>
           </form>
         </section>
       </div>}
