@@ -475,6 +475,12 @@ a.module-rail__module { color: #2b1544; }
 .module-rail__module--home .module-rail__icon { width: 26px; height: 26px; }
 .module-rail__icon { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .module-rail__module:hover { transform: scale(1.06); }
+button.module-rail__module { position: relative; padding: 0; border: 0; color: #2b1544; font: inherit; font-size: 15px; font-weight: 800; }
+.module-rail__module--locked { opacity: .45; cursor: not-allowed; }
+.module-rail__module--locked:hover { transform: none; }
+.module-rail__info { position: absolute; right: -3px; bottom: -3px; display: grid; width: 16px; height: 16px; place-items: center; border-radius: 50%; background: #3b1f5c; color: #fff; font-size: 10px; font-style: italic; font-weight: 700; line-height: 1; }
+.module-mobile__locked { margin: 0 8px; color: #bcb0cc; font-size: 13px; }
+.module-mobile__section--locked { opacity: .75; }
 .module-rail__module.is-active { outline: 2px solid #b7be7e; outline-offset: 4px; }
 .module-rail__module:focus-visible { outline: 3px solid #ed9b33; outline-offset: 4px; }
 .module-panel { display: flex; width: 206px; flex-direction: column; overflow-y: auto; padding: 20px 12px; border: 1px solid rgb(255 255 255 / .12); border-radius: 24px; color: #fff; background: rgb(59 31 92 / .86); backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px); box-shadow: 0 18px 40px rgb(43 21 68 / .18); }

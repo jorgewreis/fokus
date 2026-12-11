@@ -27,6 +27,8 @@ export type ModuleLink = {
 
 export type LawModule = {
   id: ModuleId;
+  /** Aviso mostrado quando o módulo está fora do plano da unidade: o módulo aparece esmaecido e não abre (REI-726). */
+  locked?: string;
   name: string;
   /** Letra do círculo no trilho. */
   mark: string;
@@ -164,11 +166,49 @@ export function canSee(link: ModuleLink, permissions: readonly string[]): boolea
   return !link.permission || permissions.includes(link.permission);
 }
 
-/** Os módulos que o perfil pode abrir, cada um só com os itens que lhe são permitidos. */
-export function visibleModules(permissions: readonly string[], legacy: LegacyOptions = NO_LEGACY): LawModule[] {
+/** Disponibilidade dos módulos na assinatura da unidade, como o Law a recebe do Cloud (REI-719). */
+export type PlanAvailability = {
+  planName: string | null;
+  status: string;
+  modules: ReadonlyArray<{ code: string; status: string }>;
+  offers: Readonly<Record<string, readonly string[]>>;
+} | null;
+
+/** Módulos do menu que o plano contrata, pelos códigos do catálogo do Cloud. Expedições inclui o módulo de tarefas. */
+const planCodes: Partial<Record<ModuleId, readonly string[]>> = {
+  processos: ['processos'], pessoas: ['contatos'], expedicoes: ['expedicoes', 'tarefas'],
+};
+
+const joinPlans = (names: readonly string[]) => (names.length <= 2 ? names.join(' ou ') : `${names.slice(0, -1).join(', ')} ou ${names[names.length - 1]}`);
+
+/**
+ * Módulos que o plano da unidade não inclui, com o aviso de cada um. Sem dados do Cloud, ou com a assinatura fora de
+ * situação normal, nada é bloqueado no menu: o acesso de verdade continua sendo decidido pelo servidor.
+ */
+export function lockedModules(availability: PlanAvailability): ReadonlyMap<ModuleId, string> {
+  const locked = new Map<ModuleId, string>();
+  if (!availability || !['active', 'grace'].includes(availability.status) || availability.modules.length === 0) return locked;
+  for (const [id, codes] of Object.entries(planCodes) as Array<[ModuleId, readonly string[]]>) {
+    const owned = availability.modules.filter((entry) => codes.includes(entry.code));
+    if (owned.some((entry) => entry.status === 'active')) continue;
+    if (owned.length > 0) {
+      locked.set(id, `Este módulo está ${owned[0]?.status === 'expired' ? 'vencido' : 'suspenso'} na assinatura da unidade. Regularize pelo painel administrativo.`);
+      continue;
+    }
+    const plans = [...new Set(codes.flatMap((code) => availability.offers[code] ?? []))];
+    locked.set(id, plans.length > 0
+      ? `Este módulo não faz parte do plano ${availability.planName ?? 'da unidade'}. Está disponível no plano ${joinPlans(plans)} ou por contratação pelo painel administrativo.`
+      : `Este módulo não faz parte do plano ${availability.planName ?? 'da unidade'}. Está disponível em outros planos ou por contratação pelo painel administrativo.`);
+  }
+  return locked;
+}
+
+/** Os módulos que o perfil pode abrir, cada um só com os itens que lhe são permitidos. Os fora do plano seguem na lista, marcados como `locked`. */
+export function visibleModules(permissions: readonly string[], legacy: LegacyOptions = NO_LEGACY, locks: ReadonlyMap<ModuleId, string> = new Map()): LawModule[] {
   return lawModules
     .map((module) => ({
       ...module,
+      locked: locks.get(module.id),
       items: module.legacyOnly ? legacyLinks(legacy, permissions) : module.items.filter((item) => canSee(item, permissions)),
       settings: module.settings.filter((item) => canSee(item, permissions)),
       action: module.action && canSee(module.action, permissions) ? module.action : undefined,

@@ -1,6 +1,6 @@
 'use client';
 
-import { HintLayer } from './hint-layer';
+import { HintLayer, tipProps } from './hint-layer';
 import Button from './action-button';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -16,7 +16,7 @@ import {
 } from '../lib/law-api';
 import { activeProfileLabel, ProfileSwitcher, ProfileSwitchNotice, releaseActiveProfile } from './profile-switcher';
 import { LawSessionContext, type LawSessionContextValue } from './session-context';
-import { isCurrentLink, moduleForPath, moduleHome, visibleModules, type LawModule, type LegacyOptions, type ModuleLink } from './modules';
+import { isCurrentLink, lockedModules, moduleForPath, moduleHome, visibleModules, type LawModule, type LegacyOptions, type ModuleId, type ModuleLink, type PlanAvailability } from './modules';
 import { legacyOrigin } from './legacy';
 import { LegacyToastBridge } from './legado/legacy-toast-bridge';
 
@@ -108,12 +108,25 @@ function ModulePanel({ module, pathname, onNavigate }: { module: LawModule; path
 }
 
 /** Trilho de módulos (círculos) e painel do módulo atual, no visual C1 "roxo Law". */
-function ModuleNavigation({ pathname, permissions }: { pathname: string; permissions: readonly string[] }) {
-  const modules = visibleModules(permissions, LEGACY);
+function ModuleNavigation({ pathname, permissions, locks }: { pathname: string; permissions: readonly string[]; locks: ReadonlyMap<ModuleId, string> }) {
+  const modules = visibleModules(permissions, LEGACY, locks);
+  const open = modules.filter((module) => !module.locked);
   const routeModule = moduleForPath(pathname);
-  const active = modules.find((module) => module.id === routeModule) ?? modules.find((module) => !module.footer) ?? modules[0];
+  const active = open.find((module) => module.id === routeModule) ?? open.find((module) => !module.footer) ?? open[0];
   const circle = (module: LawModule) => {
     const current = module.id === active?.id;
+    if (module.locked) {
+      // Fora do plano da unidade: esmaecido, sem abrir, com o aviso ao passar o mouse ou receber foco (REI-726).
+      return (
+        <li key={module.id}>
+          <button type="button" className="module-rail__module module-rail__module--locked" style={{ background: module.color }} aria-disabled="true"
+            aria-label={`${module.name}, indisponível no plano da unidade`} {...tipProps(module.locked)}>
+            <span aria-hidden="true">{module.mark}</span>
+            <span className="module-rail__info" aria-hidden="true">i</span>
+          </button>
+        </li>
+      );
+    }
     return (
       <li key={module.id}>
         <Link className={`module-rail__module${module.id === 'inicio' ? ' module-rail__module--home' : ''}${current ? ' is-active' : ''}`} href={moduleHome(module)} style={module.id === 'inicio' ? undefined : { background: module.color }}
@@ -140,12 +153,14 @@ function ModuleNavigation({ pathname, permissions }: { pathname: string; permiss
 }
 
 /** Navegação móvel: todos os módulos em sequência, cada um com o seu painel. */
-function MobileNavigation({ pathname, permissions, onNavigate }: { pathname: string; permissions: readonly string[]; onNavigate: () => void }) {
+function MobileNavigation({ pathname, permissions, locks, onNavigate }: { pathname: string; permissions: readonly string[]; locks: ReadonlyMap<ModuleId, string>; onNavigate: () => void }) {
   return (
     <div className="module-mobile">
-      {visibleModules(permissions, LEGACY).map((module) => (
-        <section key={module.id} className="module-mobile__section">
-          <ModulePanel module={module} pathname={pathname} onNavigate={onNavigate} />
+      {visibleModules(permissions, LEGACY, locks).map((module) => (
+        <section key={module.id} className={`module-mobile__section${module.locked ? ' module-mobile__section--locked' : ''}`}>
+          {module.locked
+            ? <><h2 className="module-panel__title">{module.name}</h2><p className="module-mobile__locked">{module.locked}</p></>
+            : <ModulePanel module={module} pathname={pathname} onNavigate={onNavigate} />}
         </section>
       ))}
     </div>
@@ -255,6 +270,21 @@ function SessionShell({ pathname, children }: { pathname: string; children: Reac
   );
 }
 
+/** Lê da API a disponibilidade dos módulos no plano da unidade; qualquer falha deixa o menu sem bloqueios. */
+function useModuleLocks(enabled: boolean): ReadonlyMap<ModuleId, string> {
+  const [availability, setAvailability] = useState<PlanAvailability>(null);
+  useEffect(() => {
+    if (!enabled) return;
+    let active = true;
+    lawGet<{ availability?: PlanAvailability }>('/unit/summary').then(
+      (summary) => { if (active) setAvailability(summary.availability ?? null); },
+      () => { /* sem dados do Cloud, nada é esmaecido */ },
+    );
+    return () => { active = false; };
+  }, [enabled]);
+  return lockedModules(enabled ? availability : null);
+}
+
 type FrameProps = { pathname: string; unit: string | null; user?: ReactNode; permissions?: readonly string[]; children: ReactNode };
 
 function Frame({ pathname, unit, user, permissions = [], children }: FrameProps) {
@@ -262,6 +292,7 @@ function Frame({ pathname, unit, user, permissions = [], children }: FrameProps)
   const mobileMenu = useRef<HTMLDialogElement>(null);
   const shell = useRef<HTMLDivElement>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const locks = useModuleLocks(permissions.length > 0);
   useEffect(() => {
     // Referrer is used only to adjust layout, never to grant access. When a host suppresses
     // referrer, reserve room conservatively; other identifiable iframe hosts are unaffected.
@@ -275,7 +306,7 @@ function Frame({ pathname, unit, user, permissions = [], children }: FrameProps)
       <a className="skip-link" href="#main-content">Pular para o conteúdo</a>
       <div className="app-frame">
         <aside className="app-sidebar" aria-label="Área de navegação">
-          <ModuleNavigation pathname={pathname} permissions={permissions} />
+          <ModuleNavigation pathname={pathname} permissions={permissions} locks={locks} />
         </aside>
         <div className="app-column">
           <header className="app-topbar">
@@ -310,7 +341,7 @@ function Frame({ pathname, unit, user, permissions = [], children }: FrameProps)
       </div>
       <dialog id="mobile-navigation" className="app-mobile-menu" ref={mobileMenu} onClose={() => setMenuOpen(false)} aria-labelledby="mobile-navigation-title">
         <div className="app-mobile-menu__heading"><strong id="mobile-navigation-title">Navegação</strong><button type="button" autoFocus onClick={() => mobileMenu.current?.close()}>Fechar</button></div>
-        <nav aria-label="Navegação móvel"><MobileNavigation pathname={pathname} permissions={permissions} onNavigate={() => mobileMenu.current?.close()} /></nav>
+        <nav aria-label="Navegação móvel"><MobileNavigation pathname={pathname} permissions={permissions} locks={locks} onNavigate={() => mobileMenu.current?.close()} /></nav>
       </dialog>
     </div>
   );

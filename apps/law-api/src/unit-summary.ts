@@ -21,6 +21,8 @@ export type UnitSummary = {
   subscription: {
     planCode: string | null; planName: string | null; status: SubscriptionStatus; startedOn: string | null; validUntil: string | null; graceUntil: string | null;
     modules: Array<{ code: string; name: string | null; status: ModuleStatus; validUntil: string | null }>;
+    /** Nomes dos planos que incluem cada módulo do Law, para o aviso do menu; vazio quando o Cloud não envia. */
+    offers: Record<string, string[]>;
   };
 };
 
@@ -97,11 +99,34 @@ export function parseSummaryPayload(encoded: string): UnitSummary | null {
       || typeof m.status !== 'string' || !(MODULE_STATUSES as readonly string[]).includes(m.status)) return null;
     modules.push({ code, name: moduleName, status: m.status as ModuleStatus, validUntil: until });
   }
+  const offers = parseOffers(s.offers);
+  if (offers === null) return null;
   return {
     updatedAt: new Date(updatedAt).toISOString(), unit: parsedUnit as UnitSummary['unit'],
     subscription: { planCode: planCode as string | null, planName: planName as string | null, status: status as SubscriptionStatus,
-      startedOn: startedOn as string | null, validUntil: validUntil as string | null, graceUntil: graceUntil as string | null, modules },
+      startedOn: startedOn as string | null, validUntil: validUntil as string | null, graceUntil: graceUntil as string | null, modules, offers },
   };
+}
+
+const MAX_OFFER_MODULES = 20;
+const MAX_OFFER_PLANS = 10;
+
+/** Planos por módulo: ausente vale vazio, formato fora do contrato recusa o resumo. */
+function parseOffers(raw: unknown): Record<string, string[]> | null {
+  if (raw === undefined || raw === null) return {};
+  if (typeof raw !== 'object' || Array.isArray(raw) || Object.keys(raw).length > MAX_OFFER_MODULES) return null;
+  const offers: Record<string, string[]> = {};
+  for (const [code, plans] of Object.entries(raw as Record<string, unknown>)) {
+    if (!/^[A-Za-z0-9._-]{1,80}$/.test(code) || !Array.isArray(plans) || plans.length > MAX_OFFER_PLANS) return null;
+    const names: string[] = [];
+    for (const plan of plans) {
+      const name = text(plan, 160);
+      if (!name) return null;
+      names.push(name);
+    }
+    offers[code] = names;
+  }
+  return offers;
 }
 
 /** Grava a cópia de consulta. Um resumo mais antigo que o já guardado não a substitui. */
@@ -122,11 +147,11 @@ export async function storeUnitSummary(pool: Pool, scope: { organizationId: stri
         organization_name = VALUES(organization_name), document = VALUES(document), address = VALUES(address), city = VALUES(city),
         contact = VALUES(contact), source_updated_at = VALUES(source_updated_at), synced_at = CURRENT_TIMESTAMP(3)`,
     [scope.organizationId, scope.unitId, u.name, u.publicName, u.organizationName, u.document, u.address, u.city, u.contact, sentAt]);
-    await connection.execute(`INSERT INTO law_unit_subscription (organization_id, unit_id, plan_code, plan_name, status, started_on, valid_until, grace_until, source_updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE plan_code = VALUES(plan_code), plan_name = VALUES(plan_name), status = VALUES(status),
-        started_on = VALUES(started_on), valid_until = VALUES(valid_until), grace_until = VALUES(grace_until),
+    await connection.execute(`INSERT INTO law_unit_subscription (organization_id, unit_id, plan_code, plan_name, status, started_on, valid_until, grace_until, offers, source_updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE plan_code = VALUES(plan_code), plan_name = VALUES(plan_name), status = VALUES(status),
+        started_on = VALUES(started_on), valid_until = VALUES(valid_until), grace_until = VALUES(grace_until), offers = VALUES(offers),
         source_updated_at = VALUES(source_updated_at), synced_at = CURRENT_TIMESTAMP(3)`,
-    [scope.organizationId, scope.unitId, s.planCode, s.planName, s.status, s.startedOn, s.validUntil, s.graceUntil, sentAt]);
+    [scope.organizationId, scope.unitId, s.planCode, s.planName, s.status, s.startedOn, s.validUntil, s.graceUntil, JSON.stringify(s.offers), sentAt]);
     await connection.execute('DELETE FROM law_unit_subscription_modules WHERE organization_id = ? AND unit_id = ?', [scope.organizationId, scope.unitId]);
     for (const entry of s.modules) {
       await connection.execute(`INSERT INTO law_unit_subscription_modules (organization_id, unit_id, module_code, module_name, status, valid_until)
@@ -142,8 +167,10 @@ export async function storeUnitSummary(pool: Pool, scope: { organizationId: stri
 
 type ProfileRow = RowDataPacket & { name: string; publicName: string | null; organizationName: string | null; document: string | null; address: string | null;
   city: string | null; contact: string | null; syncedAt: Date };
-type SubscriptionRow = RowDataPacket & { planCode: string | null; planName: string | null; status: SubscriptionStatus; startedOn: string | null; validUntil: string | null; graceUntil: string | null };
+type SubscriptionRow = RowDataPacket & { planCode: string | null; planName: string | null; status: SubscriptionStatus; startedOn: string | null; validUntil: string | null; graceUntil: string | null; offers?: unknown };
 type ModuleRow = RowDataPacket & { code: string; name: string | null; status: ModuleStatus; validUntil: string | null };
+
+function safeJson(value: string): unknown { try { return JSON.parse(value); } catch { return null; } }
 
 export type UnitSummaryView = { synced: boolean; syncedAt: string | null; portalUrl: string | null } & Partial<Pick<UnitSummary, 'unit' | 'subscription'>>;
 
@@ -152,7 +179,7 @@ export async function readUnitSummary(pool: Pool, scope: { organizationId: strin
       synced_at AS syncedAt FROM law_unit_profile WHERE organization_id = ? AND unit_id = ?`, [scope.organizationId, scope.unitId]);
   if (!profiles[0]) return { synced: false, syncedAt: null, portalUrl };
   const [subscriptions] = await pool.execute<SubscriptionRow[]>(`SELECT plan_code AS planCode, plan_name AS planName, status,
-      DATE_FORMAT(started_on, '%Y-%m-%d') AS startedOn, DATE_FORMAT(valid_until, '%Y-%m-%d') AS validUntil, DATE_FORMAT(grace_until, '%Y-%m-%d') AS graceUntil
+      DATE_FORMAT(started_on, '%Y-%m-%d') AS startedOn, DATE_FORMAT(valid_until, '%Y-%m-%d') AS validUntil, DATE_FORMAT(grace_until, '%Y-%m-%d') AS graceUntil, offers
     FROM law_unit_subscription WHERE organization_id = ? AND unit_id = ?`, [scope.organizationId, scope.unitId]);
   const [modules] = await pool.execute<ModuleRow[]>(`SELECT module_code AS code, module_name AS name, status, DATE_FORMAT(valid_until, '%Y-%m-%d') AS validUntil
     FROM law_unit_subscription_modules WHERE organization_id = ? AND unit_id = ? ORDER BY module_name, module_code`, [scope.organizationId, scope.unitId]);
@@ -162,7 +189,7 @@ export async function readUnitSummary(pool: Pool, scope: { organizationId: strin
     unit: { name: p.name, publicName: p.publicName, organizationName: p.organizationName, document: p.document, address: p.address, city: p.city, contact: p.contact },
     subscription: {
       planCode: s?.planCode ?? null, planName: s?.planName ?? null, status: s?.status ?? 'none', startedOn: s?.startedOn ?? null,
-      validUntil: s?.validUntil ?? null, graceUntil: s?.graceUntil ?? null,
+      validUntil: s?.validUntil ?? null, graceUntil: s?.graceUntil ?? null, offers: parseOffers(typeof s?.offers === 'string' ? safeJson(s.offers) : s?.offers) ?? {},
       modules: modules.map((row) => ({ code: row.code, name: row.name, status: row.status, validUntil: row.validUntil })),
     },
   };
@@ -193,7 +220,12 @@ export function registerUnitSummaryRoutes(app: FastifyInstance, pool: Pool, port
     if (!authorization?.moduleEnabled) return reply.code(403).send({ error: 'permission_denied' });
     const summary = await readUnitSummary(pool, session.tenant, portalUrl);
     // Quem não tem a permissão de consultar a assinatura (só o administrador) enxerga os dados cadastrais, mas não o plano nem a validade.
-    if (!hasLawPermission(authorization, 'subscription.read')) return { ...summary, subscription: undefined };
-    return summary;
+    // Todos recebem a disponibilidade dos módulos (sem datas), que o menu usa para esmaecer o que está fora do plano (REI-726).
+    const sub = summary.subscription;
+    const availability = summary.synced && sub && sub.status !== 'none'
+      ? { planName: sub.planName, status: sub.status, modules: sub.modules.map((entry) => ({ code: entry.code, status: entry.status })), offers: sub.offers }
+      : null;
+    if (!hasLawPermission(authorization, 'subscription.read')) return { ...summary, subscription: undefined, availability };
+    return { ...summary, availability };
   });
 }

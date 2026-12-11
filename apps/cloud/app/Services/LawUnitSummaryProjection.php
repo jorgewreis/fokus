@@ -95,9 +95,10 @@ final class LawUnitSummaryProjection
             ->orderByRaw("CASE WHEN status = 'encerrada' THEN 1 ELSE 0 END")
             ->orderByDesc('created_at')->first();
 
+        $offers = $this->offers($product?->id);
         if ($subscription === null) {
             return ['plan_code' => null, 'plan_name' => null, 'status' => 'none', 'started_on' => null,
-                'valid_until' => null, 'grace_until' => null, 'modules' => []];
+                'valid_until' => null, 'grace_until' => null, 'modules' => [], 'offers' => $offers];
         }
 
         $snapshot = json_decode((string) $subscription->commercial_snapshot, true) ?: [];
@@ -129,7 +130,29 @@ final class LawUnitSummaryProjection
             'valid_until' => $validUntil,
             'grace_until' => $status === 'grace' ? $this->day($subscription->grace_ends_at) : null,
             'modules' => $modules,
+            'offers' => $offers,
         ];
+    }
+
+    /** Nomes dos planos do Law que incluem cada módulo, para o aviso do menu do Law quando o módulo está fora do plano. */
+    private function offers(?string $productId): array
+    {
+        if ($productId === null) {
+            return [];
+        }
+
+        $offers = [];
+        $rows = DB::table('plan_modules as link')
+            ->join('plans as plan', 'plan.id', '=', 'link.plan_id')
+            ->join('modules as module', 'module.id', '=', 'link.module_id')
+            ->where('plan.product_id', $productId)
+            ->orderBy('plan.name')
+            ->get(['module.module_code as code', 'plan.name as plan']);
+        foreach ($rows as $row) {
+            $offers[(string) $row->code][] = (string) $row->plan;
+        }
+
+        return array_map(fn (array $plans): array => array_slice(array_values(array_unique($plans)), 0, 10), array_slice($offers, 0, 20, true));
     }
 
     private function day(mixed $value): ?string

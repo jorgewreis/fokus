@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isCurrentLink, landingPath, lawModules, moduleForPath, moduleHome, visibleModules } from './modules';
+import { isCurrentLink, landingPath, lawModules, lockedModules, moduleForPath, moduleHome, visibleModules, type PlanAvailability } from './modules';
 
 const expedicoes = lawModules.find((module) => module.id === 'expedicoes')!;
 const link = (label: string) => expedicoes.items.find((item) => item.label === label)!;
@@ -91,5 +91,36 @@ describe('menu lateral por módulo', () => {
   it('lights Antigo on an old page and never lands there', () => {
     expect(moduleForPath('/legado/guias')).toBe('antigo');
     expect(landingPath([])).toBe('/expedicoes');
+  });
+});
+
+describe('menu por plano da unidade (REI-726)', () => {
+  const plan = (modules: Array<{ code: string; status: string }>, status = 'active'): PlanAvailability => ({
+    planName: 'Gestão de Expedientes', status, modules,
+    offers: { expedicoes: ['Cartório Criminal', 'Cartório Cível'], tarefas: ['Advocacia'], contatos: [] },
+  });
+
+  it('marks as locked the module the plan does not include and names the plans that do', () => {
+    const locks = lockedModules(plan([{ code: 'processos', status: 'active' }, { code: 'contatos', status: 'active' }]));
+    expect([...locks.keys()]).toEqual(['expedicoes']);
+    expect(locks.get('expedicoes')).toBe('Este módulo não faz parte do plano Gestão de Expedientes. Está disponível no plano Cartório Criminal, Cartório Cível ou Advocacia ou por contratação pelo painel administrativo.');
+  });
+  it('treats Tarefas as part of Expedições and a suspended module as locked with another notice', () => {
+    expect(lockedModules(plan([{ code: 'processos', status: 'active' }, { code: 'tarefas', status: 'active' }])).has('expedicoes')).toBe(false);
+    const locks = lockedModules(plan([{ code: 'processos', status: 'suspended' }, { code: 'contatos', status: 'expired' }, { code: 'expedicoes', status: 'active' }]));
+    expect(locks.get('processos')).toContain('suspenso');
+    expect(locks.get('pessoas')).toContain('vencido');
+  });
+  it('locks nothing without data from the Cloud or with the subscription out of its normal state', () => {
+    expect(lockedModules(null).size).toBe(0);
+    expect(lockedModules(plan([], 'active')).size).toBe(0);
+    expect(lockedModules(plan([{ code: 'processos', status: 'active' }], 'suspended')).size).toBe(0);
+  });
+  it('keeps a locked module in the list, flagged, and hides links the profile cannot open', () => {
+    const locks = lockedModules(plan([{ code: 'processos', status: 'active' }]));
+    const modules = visibleModules(['work.read', 'process.read'], undefined, locks);
+    expect(modules.find((module) => module.id === 'expedicoes')?.locked).toContain('Gestão de Expedientes');
+    expect(modules.find((module) => module.id === 'processos')?.locked).toBeUndefined();
+    expect(modules.find((module) => module.id === 'pessoas')).toBeUndefined();
   });
 });

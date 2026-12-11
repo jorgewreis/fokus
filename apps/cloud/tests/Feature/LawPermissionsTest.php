@@ -95,6 +95,7 @@ class LawPermissionsTest extends TestCase
                 && $payload['subscription']['status'] === 'active'
                 && $payload['subscription']['plan_code'] === 'essencial'
                 && $payload['subscription']['plan_name'] === 'Essencial'
+                && is_array($payload['subscription']['offers'])
                 && count($payload['subscription']['modules']) === 1
                 && $payload['subscription']['modules'][0]['code'] === 'contatos'
                 && $payload['subscription']['modules'][0]['status'] === 'active';
