@@ -1,0 +1,19 @@
+/* Unidade (REI-720). Reaproveita os cartões do painel de Sistema. */
+.un-card { margin-bottom: 12px; }
+.un-card h2 { margin: 0; color: #1E1A26; font-size: 15px; letter-spacing: -0.01em; }
+.un-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.un-portal { text-decoration: none; }
+.un-sub { margin: 4px 0 12px; color: #6B6575; font-size: 12px; }
+.un-empty { margin: 12px 0; color: #6B6575; font-size: 13px; }
+.un-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px 24px; margin: 12px 0; }
+.un-list dt { color: #6B6575; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; }
+.un-list dd { margin: 2px 0 0; color: #1E1A26; font-size: 14px; overflow-wrap: anywhere; }
+.un-missing { color: #8A8494; font-style: italic; }
+.un-policies { list-style: none; margin: 0; padding: 0; }
+.un-policies li { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 0; border-top: 1px solid #E6E3EA; }
+.un-policies li:first-child { border-top: 0; }
+.un-policies strong { color: #1E1A26; font-size: 14px; }
+.un-policies p { margin: 2px 0 0; color: #6B6575; font-size: 12px; max-width: 62ch; }
+.un-switch { min-width: 96px; min-height: 32px; border: 1px solid #DCD6E6; border-radius: 16px; background: #fff; color: #3B1F5C; font: inherit; cursor: pointer; }
+.un-switch[aria-checked='true'] { background: #3B1F5C; border-color: #3B1F5C; color: #fff; }
+.un-switch:disabled { opacity: 0.6; cursor: not-allowed; }

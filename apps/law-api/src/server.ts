@@ -39,6 +39,7 @@ import { registerSpaceConfigurationRoutes } from './space-configuration.js';
 import { lawFastifyOptions, registerErrorBoundary } from './observability.js';
 import { createLawDatabase, readLawDatabaseConfig } from './database.js';
 import { registerUnitProjectionRoutes } from './unit-projection.js';
+import { registerUnitPolicyRoutes } from './unit-policies.js';
 import { registerUnitSummaryIngestRoute, registerUnitSummaryRoutes } from './unit-summary.js';
 import { MysqlLawSessionStore } from './mysql-session-store.js';
 import { createMysqlTenantScopedRepository, MysqlLawProfileStore, MysqlTenantContextResolver } from './tenancy.js';
@@ -178,6 +179,7 @@ if (unitProjectionSecret) {
 }
 // Endereço do portal do Fokus Cloud, por ambiente, para o botão "Gerenciar no portal" (REI-719).
 registerUnitSummaryRoutes(app, database, process.env.LAW_CLOUD_PORTAL_URL?.replace(/\/+$/, '') || null);
+registerUnitPolicyRoutes(app, database);
 
 app.get('/health', {
   config: { auth: 'public' },
