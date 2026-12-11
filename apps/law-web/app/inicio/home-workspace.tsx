@@ -14,7 +14,7 @@ import { landingPath } from '../modules';
 import { useLawSession } from '../session-context';
 import { HOME_CARDS, HOME_MODULE_ORDER } from './home-catalog';
 import { HomeCard, SummaryProvider } from './home-cards';
-import { addCard, applyGridItems, availableToAdd, gridItems, HOME_ROW_HEIGHT, removeCard, resetLayout, shownCards, stackedItems } from './home-layout';
+import { addCard, applyGridItems, availableToAdd, gridItems, HOME_ROW_HEIGHT, removeCard, renameCard, resetLayout, shownCards, stackedItems } from './home-layout';
 import { useHomeLayout } from './use-home-layout';
 import './home.css';
 
@@ -45,7 +45,11 @@ export function HomeWorkspace() {
 }
 
 function Board({ permissions }: { permissions: readonly string[] }) {
-  const { layout, loaded, problem, commit } = useHomeLayout();
+  const { layout, settings, loaded, problem, commit, saveUnitDefault, clearUnitDefault } = useHomeLayout();
+  // Quem gere o padrão escolhe os travados antes de salvar; os demais só veem o que a chefia salvou.
+  const [draftLocked, setDraftLocked] = useState<LawHomeCardId[] | null>(null);
+  const locked: readonly LawHomeCardId[] = settings.canManage ? draftLocked ?? settings.locked : settings.locked;
+  const toggleLock = (id: LawHomeCardId) => setDraftLocked(locked.includes(id) ? locked.filter((item) => item !== id) : [...locked, id]);
   const { base, failed, empty: noSpace } = useSpaceBase();
   const baseNote = failed ? 'Não foi possível carregar.' : noSpace ? 'A unidade não tem espaço de trabalho ativo.' : 'Carregando…';
   const cards = shownCards(layout, permissions);
@@ -57,7 +61,9 @@ function Board({ permissions }: { permissions: readonly string[] }) {
   const toolbar = (
     <div className="central-toolbar">
       {problem && <p className="central-problem" role="alert">{problem}</p>}
-      <AddMenu layout={layout} permissions={permissions} onChange={commit} />
+      <AddMenu layout={layout} permissions={permissions} onChange={commit} canManage={settings.canManage} hasLocks={locked.length > 0}
+        onSaveDefault={async () => { if (await saveUnitDefault(layout, locked.filter((id) => layout.cards.some((card) => card.id === id)))) setDraftLocked(null); }}
+        onClearDefault={async () => { if (await clearUnitDefault()) setDraftLocked(null); }} />
     </div>
   );
   const empty = cards.length === 0
@@ -66,7 +72,7 @@ function Board({ permissions }: { permissions: readonly string[] }) {
 
   const grid = (
     <SummaryProvider processes={cards.some((card) => HOME_CARDS[card.id].module === 'Processos')} people={cards.some((card) => HOME_CARDS[card.id].module === 'Pessoas')}>
-      <Grid layout={layout} cards={cards} base={base} baseNote={baseNote} onCommit={commit} />
+      <Grid layout={layout} cards={cards} base={base} baseNote={baseNote} locked={locked} canManage={settings.canManage} onToggleLock={toggleLock} onCommit={commit} />
     </SummaryProvider>
   );
   return (
@@ -78,9 +84,9 @@ function Board({ permissions }: { permissions: readonly string[] }) {
   );
 }
 
-type GridProps = { layout: LawHomeLayout; cards: LawHomePlacement[]; base: string | null; baseNote: string; onCommit: (next: LawHomeLayout) => void };
+type GridProps = { layout: LawHomeLayout; cards: LawHomePlacement[]; base: string | null; baseNote: string; locked: readonly LawHomeCardId[]; canManage: boolean; onToggleLock: (id: LawHomeCardId) => void; onCommit: (next: LawHomeLayout) => void };
 
-function Grid({ layout, cards, base, baseNote, onCommit }: GridProps) {
+function Grid({ layout, cards, base, baseNote, locked, canManage, onToggleLock, onCommit }: GridProps) {
   const { width, containerRef, mounted } = useContainerWidth({ measureBeforeMount: true });
   const narrow = width < CENTRAL_NARROW_BREAKPOINT;
 
@@ -111,7 +117,8 @@ function Grid({ layout, cards, base, baseNote, onCommit }: GridProps) {
         >
           {cards.map((card) => (
             <div key={card.id} data-card={card.id}>
-              <HomeCard id={card.id} base={base} baseNote={baseNote} onRemove={(id: LawHomeCardId) => onCommit(removeCard(layout, id))} />
+              <HomeCard id={card.id} base={base} baseNote={baseNote} title={card.title} locked={locked.includes(card.id)} canManage={canManage}
+                onRemove={(id: LawHomeCardId) => onCommit(removeCard(layout, id))} onRename={(id: LawHomeCardId, title: string) => onCommit(renameCard(layout, id, title))} onToggleLock={onToggleLock} />
             </div>
           ))}
         </ResponsiveGridLayout>
@@ -121,7 +128,17 @@ function Grid({ layout, cards, base, baseNote, onCommit }: GridProps) {
 }
 
 /** "Adicionar cartão": o catálogo do que o perfil pode ver e ainda não está no painel, por módulo, e a restauração do padrão. */
-function AddMenu({ layout, permissions, onChange }: { layout: LawHomeLayout; permissions: readonly string[]; onChange: (next: LawHomeLayout) => void }) {
+type AddMenuProps = {
+  layout: LawHomeLayout;
+  permissions: readonly string[];
+  onChange: (next: LawHomeLayout) => void;
+  canManage: boolean;
+  hasLocks: boolean;
+  onSaveDefault: () => Promise<void>;
+  onClearDefault: () => Promise<void>;
+};
+
+function AddMenu({ layout, permissions, onChange, canManage, hasLocks, onSaveDefault, onClearDefault }: AddMenuProps) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -168,6 +185,16 @@ function AddMenu({ layout, permissions, onChange }: { layout: LawHomeLayout; per
           <button type="button" className="central-display__reset" onClick={() => { onChange(resetLayout()); setOpen(false); }}>
             Restaurar disposição padrão
           </button>
+          {canManage && (
+            <div className="central-display__group home-add__group home-add__unit">
+              <p className="home-add__module">Padrão da unidade</p>
+              <button type="button" className="home-add__option" onClick={() => { void onSaveDefault(); setOpen(false); }}>
+                Salvar esta disposição como padrão{hasLocks ? ' e travar os cartões marcados' : ''}
+              </button>
+              <button type="button" className="home-add__option" onClick={() => { void onClearDefault(); setOpen(false); }}>Remover o padrão da unidade</button>
+              <p className="central-note">Use o cadeado do cartão para travá-lo: ninguém da unidade o remove.</p>
+            </div>
+          )}
         </div>
       )}
     </div>

@@ -792,6 +792,8 @@ export interface LawHomePlacement {
   y: number;
   w: number;
   h: number;
+  /** Título dado pelo usuário; ausente = o do catálogo. */
+  title?: string;
 }
 
 /** Painel geral: os cartões que o usuário escolheu e onde ficam. Ausente da lista = removido. */
@@ -805,6 +807,22 @@ export declare const LAW_HOME_LAYOUT_VERSION: 1;
 export declare const lawHomeLayoutSchema: Record<string, unknown>;
 export declare function defaultLawHomeLayout(): LawHomeLayout;
 export declare function isLawHomeLayout(value: unknown): value is LawHomeLayout;
+export declare const LAW_HOME_TITLE_MAX: number;
+
+/** Padrão da unidade (REI-699): disposição inicial de quem não personalizou e cartões que ninguém remove. */
+export interface LawHomeUnitDefault {
+  version: 1;
+  cards: readonly LawHomePlacement[];
+  locked: readonly LawHomeCardId[];
+}
+/** O que o Painel geral precisa saber além da disposição do usuário. */
+export interface LawHomeSettings {
+  locked: readonly LawHomeCardId[];
+  /** Pode definir o padrão da unidade e travar cartões. */
+  canManage: boolean;
+}
+export declare const lawHomeUnitDefaultSchema: Record<string, unknown>;
+export declare function isLawHomeUnitDefault(value: unknown): value is LawHomeUnitDefault;
 
 export declare const LAW_ORDERING_WEIGHT_MAX: number;
 export declare const lawTaskOrderingWeightsSchema: Record<string, unknown>;

@@ -8,13 +8,15 @@ import {
   defaultLawTaskListPreferences,
   isLawCentralLayout,
   isLawHomeLayout,
+  isLawHomeUnitDefault,
+  type LawHomeUnitDefault,
   isLawTaskListPreferences,
   type LawCentralLayout,
   type LawTaskListQuery,
 } from '@fokus/contracts';
 import type { LawSession } from '@fokus/auth';
 import type { AuthorizationService, AuthorizationSnapshot } from '../src/authorization.js';
-import { describeDue, localDayBounds, progressOf, registerWorkListingRoutes, WorkListingService, namedDayBounds } from '../src/work-listing.js';
+import { describeDue, localDayBounds, progressOf, registerWorkListingRoutes, WorkListingService, namedDayBounds, withLockedCards } from '../src/work-listing.js';
 
 const session: LawSession = {
   issuer: 'https://cloud.synthetic.test', subject: 'synthetic-server', cpfHash: 'a'.repeat(64), issuedAt: Date.now(), authenticatedAt: Date.now(),
@@ -208,6 +210,68 @@ describe('home layout preferences', () => {
       expect(response.statusCode).toBe(400);
     }
     expect(saved).toEqual([]);
+  });
+});
+
+describe('home unit default and locked cards', () => {
+  const base = defaultLawHomeLayout();
+  const unitDefault: LawHomeUnitDefault = { version: 1, cards: base.cards, locked: ['exp.overdue'] };
+  let app: ReturnType<typeof Fastify>;
+  afterEach(async () => { await app?.close(); });
+
+  async function build(permissions: string[]) {
+    const saved: LawHomeUnitDefault[] = [];
+    let cleared = 0;
+    app = Fastify();
+    app.decorateRequest('lawSession', null);
+    app.addHook('onRequest', async (request) => { request.lawSession = session; });
+    app.decorate('authorizationService', {
+      resolve: async () => ({ role: 'lead', moduleEnabled: true, permissions, policies: {}, substitute: false }),
+    } as unknown as AuthorizationService);
+    const service = new WorkListingService({} as Pool);
+    service.readHomeSettings = async (_session, canManage) => ({ locked: unitDefault.locked, canManage });
+    service.saveUnitDefault = async (_session, value) => { saved.push(value); };
+    service.clearUnitDefault = async () => { cleared += 1; };
+    registerWorkListingRoutes(app, {} as Pool, service);
+    await app.ready();
+    return { saved, cleared: () => cleared };
+  }
+
+  it('accepts only a default whose locked cards are all in it', () => {
+    expect(isLawHomeUnitDefault(unitDefault)).toBe(true);
+    expect(isLawHomeUnitDefault({ ...unitDefault, locked: ['proc.restricted'] })).toBe(false);
+    expect(isLawHomeUnitDefault({ ...unitDefault, locked: ['exp.overdue', 'exp.overdue'] })).toBe(false);
+    expect(isLawHomeUnitDefault({ ...unitDefault, locked: undefined })).toBe(false);
+  });
+
+  it('accepts a custom title and rejects an empty, padded or too long one', () => {
+    const card = base.cards[0]!;
+    expect(isLawHomeLayout({ version: 1, cards: [{ ...card, title: 'Atrasadas da minha seção' }] })).toBe(true);
+    for (const title of ['', ' sobra', 'x'.repeat(61)]) expect(isLawHomeLayout({ version: 1, cards: [{ ...card, title }] })).toBe(false);
+  });
+
+  it('puts back, at the end, a locked card the layout no longer has', () => {
+    const without = { ...base, cards: base.cards.filter((card) => card.id !== 'exp.overdue') };
+    const restored = withLockedCards(without, unitDefault);
+    expect(restored.cards.at(-1)).toMatchObject({ id: 'exp.overdue', x: 0 });
+    expect(isLawHomeLayout(restored)).toBe(true);
+    expect(withLockedCards(base, unitDefault)).toBe(base);
+    expect(withLockedCards(without, null)).toBe(without);
+  });
+
+  it('tells who may manage, and lets only them save or clear the unit default', async () => {
+    const manager = await build(['work.read', 'work.catalog.manage']);
+    expect((await app.inject('/home/settings')).json()).toEqual({ locked: ['exp.overdue'], canManage: true });
+    expect((await app.inject({ method: 'PUT', url: '/home/unit-default', payload: unitDefault })).statusCode).toBe(204);
+    expect(manager.saved).toEqual([unitDefault]);
+    expect((await app.inject({ method: 'DELETE', url: '/home/unit-default' })).statusCode).toBe(204);
+    expect(manager.cleared()).toBe(1);
+    await app.close();
+    const reader = await build(['work.read']);
+    expect((await app.inject('/home/settings')).json().canManage).toBe(false);
+    expect((await app.inject({ method: 'PUT', url: '/home/unit-default', payload: unitDefault })).statusCode).toBe(403);
+    expect((await app.inject({ method: 'DELETE', url: '/home/unit-default' })).statusCode).toBe(403);
+    expect(reader.saved).toEqual([]);
   });
 });
 

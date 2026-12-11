@@ -991,6 +991,8 @@ export const LAW_HOME_CARD_IDS = [
   'pes.total', 'pes.natural', 'pes.legal', 'pes.recent',
 ];
 export const LAW_HOME_LAYOUT_VERSION = 1;
+/** Tamanho máximo do título que o usuário dá a um cartão. */
+export const LAW_HOME_TITLE_MAX = 60;
 
 const HOME_DEFAULT_PLACEMENT = {
   'exp.mine': { x: 0, y: 0, w: 3, h: 2 },
@@ -1012,6 +1014,7 @@ const homePlacementSchema = {
     y: { type: 'integer', minimum: 0, maximum: 10000 },
     w: { type: 'integer', minimum: 2, maximum: LAW_CENTRAL_COLUMNS },
     h: { type: 'integer', minimum: 2, maximum: 40 },
+    title: { type: 'string', minLength: 1, maxLength: LAW_HOME_TITLE_MAX },
   },
 };
 
@@ -1039,9 +1042,27 @@ export function isLawHomeLayout(value) {
     if (![x, y, w, h].every(Number.isInteger)) return false;
     if (x < 0 || x > LAW_CENTRAL_COLUMNS - 2 || y < 0 || y > 10000) return false;
     if (w < 2 || w > LAW_CENTRAL_COLUMNS || x + w > LAW_CENTRAL_COLUMNS || h < 2 || h > 40) return false;
+    if (card.title !== undefined && (typeof card.title !== 'string' || card.title.trim() !== card.title || card.title.length < 1 || card.title.length > LAW_HOME_TITLE_MAX)) return false;
     ids.add(card.id);
   }
   return true;
+}
+
+/** Padrão da unidade: a disposição que vale para quem ainda não personalizou, e os cartões que ninguém pode remover. */
+export const lawHomeUnitDefaultSchema = {
+  type: 'object', additionalProperties: false, required: ['version', 'cards', 'locked'],
+  properties: {
+    ...lawHomeLayoutSchema.properties,
+    locked: { type: 'array', maxItems: LAW_HOME_CARD_IDS.length, uniqueItems: true, items: { type: 'string', enum: LAW_HOME_CARD_IDS } },
+  },
+};
+
+/** Uma disposição válida cujos cartões travados estão todos nela. */
+export function isLawHomeUnitDefault(value) {
+  if (!value || typeof value !== 'object' || !Array.isArray(value.locked)) return false;
+  if (!isLawHomeLayout({ version: value.version, cards: value.cards })) return false;
+  const ids = new Set(value.cards.map((card) => card.id));
+  return new Set(value.locked).size === value.locked.length && value.locked.every((id) => ids.has(id));
 }
 
 export const LAW_ORDERING_WEIGHT_MAX = 10000;

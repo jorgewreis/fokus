@@ -69,3 +69,42 @@ test('painel vazio explica como voltar a ter cartões', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Nenhum cartão no painel' })).toBeVisible();
 });
+
+const SETTINGS = 'GET /home/settings';
+const DEFAULT = 'PUT /home/unit-default';
+
+test('cartão travado pela chefia não tem botão de remover e mostra o cadeado', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await mockApi(page, { ...withReplies(stored), [SETTINGS]: { status: 200, body: { locked: ['exp.overdue'], canManage: false } } });
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Vencidas', level: 2 })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Remover o cartão Vencidas' })).toHaveCount(0);
+  await expect(page.getByRole('img', { name: 'Cartão fixado pela chefia' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Remover o cartão Processos cadastrados' })).toHaveCount(1);
+  await expect(page.getByRole('button', { name: /Travar o cartão/ })).toHaveCount(0);
+});
+
+test('quem gere o catálogo trava um cartão e salva o padrão da unidade', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const calls = await mockApi(page, { ...withReplies(stored), [SETTINGS]: { status: 200, body: { locked: [], canManage: true } }, [DEFAULT]: { status: 204 } });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Travar o cartão Vencidas' }).click({ force: true });
+  await page.getByRole('button', { name: 'Adicionar cartão' }).click();
+  await page.getByRole('button', { name: /Salvar esta disposição como padrão e travar/ }).click();
+  await expect.poll(() => calls.filter((call) => call.key === DEFAULT).length).toBe(1);
+  const body = calls.find((call) => call.key === DEFAULT)!.body as { cards: { id: string }[]; locked: string[] };
+  expect(body.locked).toEqual(['exp.overdue']);
+  expect(body.cards.map((card) => card.id)).toContain('exp.overdue');
+});
+
+test('renomeia um cartão e guarda o título', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const calls = await mockApi(page, withReplies(stored));
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Renomear o cartão Pessoas cadastradas' }).click({ force: true });
+  await page.getByRole('textbox', { name: /Novo título/ }).fill('Contatos da unidade');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { name: 'Contatos da unidade', level: 2 })).toBeVisible();
+  await expect.poll(() => saved(calls).length).toBe(1);
+  expect(saved(calls)[0]!.cards.find((card: { id: string }) => card.id === 'pes.total')).toMatchObject({ title: 'Contatos da unidade' });
+});
