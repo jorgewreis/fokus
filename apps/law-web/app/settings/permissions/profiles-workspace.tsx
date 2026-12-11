@@ -28,12 +28,16 @@ const permissionGroups = [
     { id: 'substitutes.manage', label: 'Gerenciar substituições' },
     { id: 'audit.read', label: 'Consultar a auditoria' },
   ] },
+  { title: 'Agenda da unidade', items: [
+    { id: 'agenda.manage', label: 'Gerenciar feriados e dias sem expediente' },
+    { id: 'absences.manage', label: 'Gerenciar afastamentos de servidores' },
+  ] },
 ];
 
 const sortedKey = (list: string[]) => [...new Set(list)].sort().join('|');
 
 function permissionLocked(profile: LawRoleProfileView, permission: string): boolean {
-  if (permission === 'process.inclusions.manage' && !['judge', 'lead'].includes(profile.baseRole)) return true;
+  if (['process.inclusions.manage', 'absences.manage'].includes(permission) && !['judge', 'lead'].includes(profile.baseRole)) return true;
   if (['profiles.manage', 'unit.policies.manage'].includes(permission) && profile.baseRole !== 'administrator') return true;
   if (permission === 'profiles.manage' && profile.baseRole === 'administrator') return true;
   return false;

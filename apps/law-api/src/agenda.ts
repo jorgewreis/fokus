@@ -1,0 +1,465 @@
+import { createCipheriv, createDecipheriv, hkdfSync, randomBytes, randomUUID } from 'node:crypto';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { LawSession } from '@fokus/auth';
+import type { Pool, PoolConnection, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
+import { hasLawPermission, type AuthorizationSnapshot } from './authorization.js';
+
+/**
+ * Agenda da unidade (REI-715): feriados, dias sem expediente e afastamentos de servidores.
+ * Todos na unidade consultam; a chefia edita (agenda.manage e absences.manage). O motivo e a observação de um
+ * afastamento ficam cifrados e só saem para quem gerencia afastamentos. Prazos e distribuição leem daqui.
+ */
+export const EVENT_KINDS = ['national_holiday', 'state_holiday', 'municipal_holiday', 'optional_point', 'recess', 'no_office_day'] as const;
+export type CalendarEventKind = typeof EVENT_KINDS[number];
+export const EVENT_COVERAGES = ['full', 'half'] as const;
+export type CalendarEventCoverage = typeof EVENT_COVERAGES[number];
+export const ABSENCE_KINDS = ['vacation', 'medical_leave', 'license', 'training', 'travel', 'other'] as const;
+export type AbsenceKind = typeof ABSENCE_KINDS[number];
+
+export type CalendarEvent = {
+  id: string;
+  kind: CalendarEventKind;
+  startsOn: string;
+  endsOn: string;
+  description: string;
+  coverage: CalendarEventCoverage;
+};
+export type CalendarEventInput = Omit<CalendarEvent, 'id'>;
+
+/** Quem só consulta recebe pessoa e período; `kind`, `reason` e `note` existem apenas para quem gerencia afastamentos. */
+export type StaffAbsence = {
+  id: string;
+  subject: string;
+  displayName: string | null;
+  startsOn: string;
+  endsOn: string;
+  kind?: AbsenceKind;
+  reason?: string | null;
+  note?: string | null;
+};
+export type AbsenceInput = { kind: AbsenceKind; startsOn: string; endsOn: string; reason: string | null; note: string | null };
+
+export class AgendaInvalidError extends Error {}
+export class AgendaNotFoundError extends Error {}
+export class AgendaPersonNotFoundError extends Error {}
+
+const DAY_MS = 86_400_000;
+export const MAX_RANGE_DAYS = 800;
+export const REASON_LIMIT = 200;
+export const NOTE_LIMIT = 500;
+
+/** Aceita só datas de calendário reais no formato AAAA-MM-DD. */
+export function isCalendarDate(value: unknown): value is string {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const time = Date.parse(`${value}T00:00:00Z`);
+  return Number.isFinite(time) && new Date(time).toISOString().startsWith(value);
+}
+
+const dayNumber = (date: string): number => Math.round(Date.parse(`${date}T00:00:00Z`) / DAY_MS);
+const fromDayNumber = (day: number): string => new Date(day * DAY_MS).toISOString().slice(0, 10);
+
+export function addDays(date: string, days: number): string {
+  return fromDayNumber(dayNumber(date) + days);
+}
+
+/** Dias corridos de `from` a `to`, contando os dois extremos. */
+export function spanInDays(from: string, to: string): number {
+  return dayNumber(to) - dayNumber(from) + 1;
+}
+
+function requireRange(from: string, to: string): void {
+  if (!isCalendarDate(from) || !isCalendarDate(to) || to < from || spanInDays(from, to) > MAX_RANGE_DAYS) throw new AgendaInvalidError('range');
+}
+
+export function validateEvent(input: CalendarEventInput): CalendarEventInput {
+  if (!EVENT_KINDS.includes(input.kind) || !EVENT_COVERAGES.includes(input.coverage)) throw new AgendaInvalidError('kind');
+  if (!isCalendarDate(input.startsOn) || !isCalendarDate(input.endsOn) || input.endsOn < input.startsOn) throw new AgendaInvalidError('period');
+  if (spanInDays(input.startsOn, input.endsOn) > 366) throw new AgendaInvalidError('period');
+  const description = typeof input.description === 'string' ? input.description.trim() : '';
+  if (description.length < 1 || description.length > 160) throw new AgendaInvalidError('description');
+  return { ...input, description };
+}
+
+export function validateAbsence(input: AbsenceInput): AbsenceInput {
+  if (!ABSENCE_KINDS.includes(input.kind)) throw new AgendaInvalidError('kind');
+  if (!isCalendarDate(input.startsOn) || !isCalendarDate(input.endsOn) || input.endsOn < input.startsOn) throw new AgendaInvalidError('period');
+  if (spanInDays(input.startsOn, input.endsOn) > 731) throw new AgendaInvalidError('period');
+  const clean = (value: string | null, limit: number): string | null => {
+    if (value === null) return null;
+    if (typeof value !== 'string') throw new AgendaInvalidError('text');
+    const trimmed = value.trim();
+    if (trimmed.length > limit) throw new AgendaInvalidError('text');
+    return trimmed === '' ? null : trimmed;
+  };
+  return { ...input, reason: clean(input.reason, REASON_LIMIT), note: clean(input.note, NOTE_LIMIT) };
+}
+
+/**
+ * Calendário de expediente da unidade. Sábado e domingo não são dias úteis; também não são os dias cobertos por um
+ * evento de expediente integral (feriado, ponto facultativo, recesso ou dia sem expediente). Meio expediente continua
+ * sendo dia útil. Serve aos prazos (REI-717) e à distribuição (REI-718).
+ */
+export class UnitCalendar {
+  private readonly closed: Array<{ startsOn: string; endsOn: string }>;
+
+  constructor(events: ReadonlyArray<Pick<CalendarEvent, 'startsOn' | 'endsOn' | 'coverage'>>) {
+    this.closed = events.filter((event) => event.coverage === 'full').map(({ startsOn, endsOn }) => ({ startsOn, endsOn }));
+  }
+
+  isBusinessDay(date: string): boolean {
+    const weekday = new Date(`${date}T00:00:00Z`).getUTCDay();
+    if (weekday === 0 || weekday === 6) return false;
+    return !this.closed.some((event) => event.startsOn <= date && date <= event.endsOn);
+  }
+
+  /** Dias úteis de `from` a `to`, contando os dois extremos. */
+  businessDaysBetween(from: string, to: string): number {
+    let total = 0;
+    for (let day = dayNumber(from); day <= dayNumber(to); day += 1) if (this.isBusinessDay(fromDayNumber(day))) total += 1;
+    return total;
+  }
+
+  /** A própria data, se for dia útil; senão o primeiro dia útil depois dela (CPP, art. 798, § 3º). */
+  nextBusinessDay(date: string): string {
+    let day = dayNumber(date);
+    for (let guard = 0; guard < 4000; guard += 1, day += 1) if (this.isBusinessDay(fromDayNumber(day))) return fromDayNumber(day);
+    throw new AgendaInvalidError('calendar');
+  }
+}
+
+/**
+ * Proteção do motivo e da observação dos afastamentos. AES-256-GCM com chave derivada do segredo de identidade da API,
+ * em contexto próprio, e o escopo da linha como dado autenticado: um texto copiado para outra linha não abre.
+ */
+export class AbsenceProtector {
+  private readonly key: Buffer;
+
+  constructor(secret: string) {
+    if (Buffer.byteLength(secret) < 32) throw new Error('Absence secret must have at least 32 bytes.');
+    this.key = Buffer.from(hkdfSync('sha256', secret, 'fokus-law', 'fokus-law:absence-details:v1', 32));
+  }
+
+  seal(text: string, scope: string): Buffer {
+    const iv = randomBytes(12);
+    const cipher = createCipheriv('aes-256-gcm', this.key, iv);
+    cipher.setAAD(Buffer.from(scope, 'utf8'));
+    const body = Buffer.concat([cipher.update(text, 'utf8'), cipher.final()]);
+    return Buffer.concat([iv, cipher.getAuthTag(), body]);
+  }
+
+  open(sealed: Buffer, scope: string): string {
+    const decipher = createDecipheriv('aes-256-gcm', this.key, sealed.subarray(0, 12));
+    decipher.setAAD(Buffer.from(scope, 'utf8'));
+    decipher.setAuthTag(sealed.subarray(12, 28));
+    return Buffer.concat([decipher.update(sealed.subarray(28)), decipher.final()]).toString('utf8');
+  }
+}
+
+type EventRow = RowDataPacket & { id: string; kind: CalendarEventKind; startsOn: string; endsOn: string; description: string; coverage: CalendarEventCoverage };
+type AbsenceRow = RowDataPacket & {
+  id: string; subject: string; displayName: string | null; startsOn: string; endsOn: string; kind: AbsenceKind;
+  reasonSealed: Buffer | null; noteSealed: Buffer | null;
+};
+
+const eventColumns = `event_id AS id, kind, DATE_FORMAT(starts_on, '%Y-%m-%d') AS startsOn, DATE_FORMAT(ends_on, '%Y-%m-%d') AS endsOn, description, coverage`;
+
+export class AgendaService {
+  private readonly protector: AbsenceProtector;
+
+  constructor(private readonly pool: Pool, secret: string) {
+    this.protector = new AbsenceProtector(secret);
+  }
+
+  async listEvents(session: LawSession, from: string, to: string): Promise<CalendarEvent[]> {
+    requireRange(from, to);
+    const [rows] = await this.pool.execute<EventRow[]>(`SELECT ${eventColumns} FROM law_unit_calendar_events
+      WHERE organization_id = ? AND unit_id = ? AND starts_on <= ? AND ends_on >= ? ORDER BY starts_on, event_id`,
+    [session.tenant.organizationId, session.tenant.unitId, to, from]);
+    return rows.map(toEvent);
+  }
+
+  async createEvent(session: LawSession, input: CalendarEventInput): Promise<CalendarEvent> {
+    const event = validateEvent(input);
+    const id = randomUUID();
+    await this.inTransaction(async (connection) => {
+      await connection.execute(`INSERT INTO law_unit_calendar_events
+        (organization_id, unit_id, event_id, kind, starts_on, ends_on, description, coverage, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [session.tenant.organizationId, session.tenant.unitId, id, event.kind, event.startsOn, event.endsOn, event.description, event.coverage, session.subject]);
+      await this.audit(connection, session, 'agenda.event.created', 'agenda_event', id, { ...event });
+    });
+    return { id, ...event };
+  }
+
+  async updateEvent(session: LawSession, id: string, input: CalendarEventInput): Promise<CalendarEvent> {
+    const event = validateEvent(input);
+    await this.inTransaction(async (connection) => {
+      const [current] = await connection.execute<EventRow[]>(`SELECT ${eventColumns} FROM law_unit_calendar_events
+        WHERE organization_id = ? AND unit_id = ? AND event_id = ? FOR UPDATE`, [session.tenant.organizationId, session.tenant.unitId, id]);
+      if (!current[0]) throw new AgendaNotFoundError();
+      await connection.execute(`UPDATE law_unit_calendar_events SET kind = ?, starts_on = ?, ends_on = ?, description = ?, coverage = ?
+        WHERE organization_id = ? AND unit_id = ? AND event_id = ?`,
+      [event.kind, event.startsOn, event.endsOn, event.description, event.coverage, session.tenant.organizationId, session.tenant.unitId, id]);
+      await this.audit(connection, session, 'agenda.event.updated', 'agenda_event', id, { ...event, previous: toEvent(current[0]) });
+    });
+    return { id, ...event };
+  }
+
+  async deleteEvent(session: LawSession, id: string): Promise<void> {
+    await this.inTransaction(async (connection) => {
+      const [current] = await connection.execute<EventRow[]>(`SELECT ${eventColumns} FROM law_unit_calendar_events
+        WHERE organization_id = ? AND unit_id = ? AND event_id = ? FOR UPDATE`, [session.tenant.organizationId, session.tenant.unitId, id]);
+      if (!current[0]) throw new AgendaNotFoundError();
+      await connection.execute(`DELETE FROM law_unit_calendar_events WHERE organization_id = ? AND unit_id = ? AND event_id = ?`,
+        [session.tenant.organizationId, session.tenant.unitId, id]);
+      await this.audit(connection, session, 'agenda.event.deleted', 'agenda_event', id, { ...toEvent(current[0]) });
+    });
+  }
+
+  async listAbsences(session: LawSession, from: string, to: string, withDetails: boolean): Promise<StaffAbsence[]> {
+    requireRange(from, to);
+    const [rows] = await this.pool.execute<AbsenceRow[]>(`${absenceSelect} AND a.starts_on <= ? AND a.ends_on >= ? ORDER BY a.starts_on, a.absence_id`,
+      [session.tenant.organizationId, session.tenant.unitId, to, from]);
+    return rows.map((row) => this.toAbsence(session, row, withDetails));
+  }
+
+  async absentOn(session: LawSession, date: string): Promise<StaffAbsence[]> {
+    return this.listAbsences(session, date, date, false);
+  }
+
+  async createAbsence(session: LawSession, subject: string, input: AbsenceInput): Promise<StaffAbsence> {
+    const absence = validateAbsence(input);
+    const id = randomUUID();
+    await this.inTransaction(async (connection) => {
+      await this.requireMember(connection, session, subject);
+      const scope = this.scope(session, id);
+      await connection.execute(`INSERT INTO law_staff_absences
+        (organization_id, unit_id, absence_id, subject_issuer, subject, starts_on, ends_on, kind, reason_sealed, note_sealed, created_by)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [session.tenant.organizationId, session.tenant.unitId, id, session.issuer, subject, absence.startsOn, absence.endsOn, absence.kind,
+        absence.reason === null ? null : this.protector.seal(absence.reason, scope),
+        absence.note === null ? null : this.protector.seal(absence.note, scope), session.subject]);
+      // A auditoria guarda quem se afasta e o período; o tipo, o motivo e a observação ficam só na agenda.
+      await this.audit(connection, session, 'agenda.absence.created', 'staff_absence', id, { subject, startsOn: absence.startsOn, endsOn: absence.endsOn });
+    });
+    return this.get(session, id);
+  }
+
+  async updateAbsence(session: LawSession, id: string, input: AbsenceInput): Promise<StaffAbsence> {
+    const absence = validateAbsence(input);
+    await this.inTransaction(async (connection) => {
+      const [current] = await connection.execute<RowDataPacket[]>(`SELECT subject, DATE_FORMAT(starts_on, '%Y-%m-%d') AS startsOn,
+        DATE_FORMAT(ends_on, '%Y-%m-%d') AS endsOn FROM law_staff_absences WHERE organization_id = ? AND unit_id = ? AND absence_id = ? FOR UPDATE`,
+      [session.tenant.organizationId, session.tenant.unitId, id]);
+      if (!current[0]) throw new AgendaNotFoundError();
+      const scope = this.scope(session, id);
+      await connection.execute(`UPDATE law_staff_absences SET starts_on = ?, ends_on = ?, kind = ?, reason_sealed = ?, note_sealed = ?
+        WHERE organization_id = ? AND unit_id = ? AND absence_id = ?`,
+      [absence.startsOn, absence.endsOn, absence.kind, absence.reason === null ? null : this.protector.seal(absence.reason, scope),
+        absence.note === null ? null : this.protector.seal(absence.note, scope), session.tenant.organizationId, session.tenant.unitId, id]);
+      await this.audit(connection, session, 'agenda.absence.updated', 'staff_absence', id, {
+        subject: current[0].subject, startsOn: absence.startsOn, endsOn: absence.endsOn,
+        previous: { startsOn: current[0].startsOn, endsOn: current[0].endsOn },
+      });
+    });
+    return this.get(session, id);
+  }
+
+  async deleteAbsence(session: LawSession, id: string): Promise<void> {
+    await this.inTransaction(async (connection) => {
+      const [current] = await connection.execute<RowDataPacket[]>(`SELECT subject, DATE_FORMAT(starts_on, '%Y-%m-%d') AS startsOn,
+        DATE_FORMAT(ends_on, '%Y-%m-%d') AS endsOn FROM law_staff_absences WHERE organization_id = ? AND unit_id = ? AND absence_id = ? FOR UPDATE`,
+      [session.tenant.organizationId, session.tenant.unitId, id]);
+      if (!current[0]) throw new AgendaNotFoundError();
+      await connection.execute(`DELETE FROM law_staff_absences WHERE organization_id = ? AND unit_id = ? AND absence_id = ?`,
+        [session.tenant.organizationId, session.tenant.unitId, id]);
+      await this.audit(connection, session, 'agenda.absence.deleted', 'staff_absence', id,
+        { subject: current[0].subject, startsOn: current[0].startsOn, endsOn: current[0].endsOn });
+    });
+  }
+
+  /** Calendário de expediente a partir de `from`; o fim da janela cobre recessos longos. */
+  async calendar(session: LawSession, from: string, to: string): Promise<UnitCalendar> {
+    return new UnitCalendar(await this.listEvents(session, from, to));
+  }
+
+  async nextBusinessDay(session: LawSession, date: string): Promise<string> {
+    if (!isCalendarDate(date)) throw new AgendaInvalidError('date');
+    return (await this.calendar(session, date, addDays(date, MAX_RANGE_DAYS - 1))).nextBusinessDay(date);
+  }
+
+  private async get(session: LawSession, id: string): Promise<StaffAbsence> {
+    const [rows] = await this.pool.execute<AbsenceRow[]>(`${absenceSelect} AND a.absence_id = ?`,
+      [session.tenant.organizationId, session.tenant.unitId, id]);
+    if (!rows[0]) throw new AgendaNotFoundError();
+    return this.toAbsence(session, rows[0], true);
+  }
+
+  private scope(session: LawSession, absenceId: string): string {
+    return `${session.tenant.organizationId}/${session.tenant.unitId}/${absenceId}`;
+  }
+
+  private toAbsence(session: LawSession, row: AbsenceRow, withDetails: boolean): StaffAbsence {
+    const base: StaffAbsence = { id: row.id, subject: row.subject, displayName: row.displayName, startsOn: row.startsOn, endsOn: row.endsOn };
+    if (!withDetails) return base;
+    const scope = this.scope(session, row.id);
+    return {
+      ...base, kind: row.kind,
+      reason: row.reasonSealed ? this.protector.open(row.reasonSealed, scope) : null,
+      note: row.noteSealed ? this.protector.open(row.noteSealed, scope) : null,
+    };
+  }
+
+  private async requireMember(connection: PoolConnection, session: LawSession, subject: string): Promise<void> {
+    const [rows] = await connection.execute<RowDataPacket[]>(`SELECT 1 FROM law_user_unit_assignments
+      WHERE issuer = ? AND subject = ? AND organization_id = ? AND unit_id = ? AND status = 'active' LIMIT 1`,
+    [session.issuer, subject, session.tenant.organizationId, session.tenant.unitId]);
+    if (!rows.length) throw new AgendaPersonNotFoundError();
+  }
+
+  private async inTransaction(operation: (connection: PoolConnection) => Promise<void>): Promise<void> {
+    const connection = await this.pool.getConnection();
+    try {
+      await connection.beginTransaction();
+      await operation(connection);
+      await connection.commit();
+    } catch (error) {
+      await connection.rollback();
+      throw error;
+    } finally {
+      connection.release();
+    }
+  }
+
+  private async audit(connection: PoolConnection, session: LawSession, action: string, resourceType: string, resourceId: string,
+    eventData: Record<string, unknown>): Promise<void> {
+    await connection.execute<ResultSetHeader>(`INSERT INTO law_audit_events
+      (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, [randomUUID(), session.tenant.organizationId, session.tenant.unitId, session.issuer,
+      session.subject, action, resourceType, resourceId, JSON.stringify(eventData)]);
+  }
+}
+
+const absenceSelect = `SELECT a.absence_id AS id, a.subject, n.display_name AS displayName, DATE_FORMAT(a.starts_on, '%Y-%m-%d') AS startsOn,
+    DATE_FORMAT(a.ends_on, '%Y-%m-%d') AS endsOn, a.kind, a.reason_sealed AS reasonSealed, a.note_sealed AS noteSealed
+  FROM law_staff_absences AS a
+  LEFT JOIN law_user_unit_assignments AS n ON n.issuer = a.subject_issuer AND n.subject = a.subject
+    AND n.organization_id = a.organization_id AND n.unit_id = a.unit_id
+  WHERE a.organization_id = ? AND a.unit_id = ?`;
+
+function toEvent(row: EventRow): CalendarEvent {
+  return { id: row.id, kind: row.kind, startsOn: row.startsOn, endsOn: row.endsOn, description: row.description, coverage: row.coverage };
+}
+
+const dateText = { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' } as const;
+const rangeQuery = {
+  type: 'object', additionalProperties: false, required: ['from', 'to'], properties: { from: dateText, to: dateText },
+} as const;
+const idParams = {
+  type: 'object', additionalProperties: false, required: ['id'], properties: { id: { type: 'string', minLength: 1, maxLength: 36 } },
+} as const;
+const eventBody = {
+  type: 'object', additionalProperties: false, required: ['kind', 'startsOn', 'endsOn', 'description', 'coverage'], properties: {
+    kind: { type: 'string', enum: [...EVENT_KINDS] }, startsOn: dateText, endsOn: dateText,
+    description: { type: 'string', minLength: 1, maxLength: 160 }, coverage: { type: 'string', enum: [...EVENT_COVERAGES] },
+  },
+} as const;
+const absenceFields = {
+  kind: { type: 'string', enum: [...ABSENCE_KINDS] }, startsOn: dateText, endsOn: dateText,
+  reason: { anyOf: [{ type: 'string', maxLength: REASON_LIMIT }, { type: 'null' }] },
+  note: { anyOf: [{ type: 'string', maxLength: NOTE_LIMIT }, { type: 'null' }] },
+} as const;
+const absenceCreateBody = {
+  type: 'object', additionalProperties: false, required: ['subject', 'kind', 'startsOn', 'endsOn', 'reason', 'note'],
+  properties: { subject: { type: 'string', minLength: 1, maxLength: 255 }, ...absenceFields },
+} as const;
+const absenceUpdateBody = {
+  type: 'object', additionalProperties: false, required: ['kind', 'startsOn', 'endsOn', 'reason', 'note'], properties: absenceFields,
+} as const;
+
+export function registerAgendaRoutes(app: FastifyInstance, pool: Pool, secret: string): void {
+  const service = new AgendaService(pool, secret);
+  const session = (request: FastifyRequest) => (request as FastifyRequest & { lawSession: LawSession }).lawSession;
+  const resolve = (request: FastifyRequest): Promise<AuthorizationSnapshot | null> => app.authorizationService.resolve(session(request));
+  /** Consultar a agenda vale para quem tem perfil ativo na unidade com o módulo habilitado. */
+  const authorize = async (request: FastifyRequest, permission: 'agenda.manage' | 'absences.manage' | 'read') => {
+    const authorization = await resolve(request);
+    if (!authorization?.moduleEnabled) return false;
+    return permission === 'read' || hasLawPermission(authorization, permission);
+  };
+  const failure = (error: unknown, reply: { code(status: number): { send(body: unknown): unknown } }) => {
+    if (error instanceof AgendaInvalidError) return reply.code(422).send({ error: 'invalid_agenda' });
+    if (error instanceof AgendaNotFoundError) return reply.code(404).send({ error: 'agenda_not_found' });
+    if (error instanceof AgendaPersonNotFoundError) return reply.code(422).send({ error: 'invalid_person' });
+    throw error;
+  };
+
+  app.get<{ Querystring: { from: string; to: string } }>('/agenda/events', { schema: { querystring: rangeQuery } }, async (request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    if (!await authorize(request, 'read')) return reply.code(403).send({ error: 'permission_denied' });
+    try { return await service.listEvents(session(request), request.query.from, request.query.to); } catch (error) { return failure(error, reply); }
+  });
+  app.post<{ Body: CalendarEventInput }>('/agenda/events', { schema: { body: eventBody } }, async (request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    if (!await authorize(request, 'agenda.manage')) return reply.code(403).send({ error: 'permission_denied' });
+    try { return reply.code(201).send(await service.createEvent(session(request), request.body)); } catch (error) { return failure(error, reply); }
+  });
+  app.put<{ Params: { id: string }; Body: CalendarEventInput }>('/agenda/events/:id', { schema: { params: idParams, body: eventBody } }, async (request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    if (!await authorize(request, 'agenda.manage')) return reply.code(403).send({ error: 'permission_denied' });
+    try { return await service.updateEvent(session(request), request.params.id, request.body); } catch (error) { return failure(error, reply); }
+  });
+  app.delete<{ Params: { id: string } }>('/agenda/events/:id', { schema: { params: idParams } }, async (request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    if (!await authorize(request, 'agenda.manage')) return reply.code(403).send({ error: 'permission_denied' });
+    try { await service.deleteEvent(session(request), request.params.id); return reply.code(204).send(); } catch (error) { return failure(error, reply); }
+  });
+
+  app.get<{ Querystring: { from: string; to: string } }>('/agenda/absences', { schema: { querystring: rangeQuery } }, async (request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    const authorization = await resolve(request);
+    if (!authorization?.moduleEnabled) return reply.code(403).send({ error: 'permission_denied' });
+    try {
+      return await service.listAbsences(session(request), request.query.from, request.query.to, hasLawPermission(authorization, 'absences.manage'));
+    } catch (error) { return failure(error, reply); }
+  });
+  app.post<{ Body: AbsenceInput & { subject: string } }>('/agenda/absences', { schema: { body: absenceCreateBody } }, async (request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    if (!await authorize(request, 'absences.manage')) return reply.code(403).send({ error: 'permission_denied' });
+    const { subject, ...input } = request.body;
+    try { return reply.code(201).send(await service.createAbsence(session(request), subject, input)); } catch (error) { return failure(error, reply); }
+  });
+  app.put<{ Params: { id: string }; Body: AbsenceInput }>('/agenda/absences/:id', { schema: { params: idParams, body: absenceUpdateBody } }, async (request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    if (!await authorize(request, 'absences.manage')) return reply.code(403).send({ error: 'permission_denied' });
+    try { return await service.updateAbsence(session(request), request.params.id, request.body); } catch (error) { return failure(error, reply); }
+  });
+  app.delete<{ Params: { id: string } }>('/agenda/absences/:id', { schema: { params: idParams } }, async (request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    if (!await authorize(request, 'absences.manage')) return reply.code(403).send({ error: 'permission_denied' });
+    try { await service.deleteAbsence(session(request), request.params.id); return reply.code(204).send(); } catch (error) { return failure(error, reply); }
+  });
+
+  // Consultas para prazos e distribuição: quantos dias úteis há entre duas datas, qual é o próximo dia útil e quem está afastado.
+  app.get<{ Querystring: { from: string; to: string } }>('/agenda/business-days', { schema: { querystring: rangeQuery } }, async (request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    if (!await authorize(request, 'read')) return reply.code(403).send({ error: 'permission_denied' });
+    try {
+      const calendar = await service.calendar(session(request), request.query.from, request.query.to);
+      return { from: request.query.from, to: request.query.to, businessDays: calendar.businessDaysBetween(request.query.from, request.query.to) };
+    } catch (error) { return failure(error, reply); }
+  });
+  app.get<{ Querystring: { date: string } }>('/agenda/next-business-day', {
+    schema: { querystring: { type: 'object', additionalProperties: false, required: ['date'], properties: { date: dateText } } },
+  }, async (request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    if (!await authorize(request, 'read')) return reply.code(403).send({ error: 'permission_denied' });
+    try { return { date: request.query.date, nextBusinessDay: await service.nextBusinessDay(session(request), request.query.date) }; } catch (error) { return failure(error, reply); }
+  });
+  app.get<{ Querystring: { date: string } }>('/agenda/absent', {
+    schema: { querystring: { type: 'object', additionalProperties: false, required: ['date'], properties: { date: dateText } } },
+  }, async (request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    if (!await authorize(request, 'read')) return reply.code(403).send({ error: 'permission_denied' });
+    try { return await service.absentOn(session(request), request.query.date); } catch (error) { return failure(error, reply); }
+  });
+}

@@ -60,6 +60,22 @@ describe('Law role authorization', () => {
     expect(hasLawPermission(snapshot, 'profiles.manage')).toBe(false);
   });
 
+  it('gives the agenda permissions to the magistrate and the lead, and keeps absences away from administrator and server', () => {
+    const resolve = (role: 'administrator' | 'judge' | 'lead' | 'server', overrides: Array<{ permission: 'absences.manage' | 'agenda.manage'; effect: 'grant' | 'deny' }> = []) =>
+      resolveLawAuthorization({ role, entitlementActive: true, overrides, policies: {}, substitute: false })!;
+    for (const role of ['judge', 'lead'] as const) {
+      expect(hasLawPermission(resolve(role), 'agenda.manage')).toBe(true);
+      expect(hasLawPermission(resolve(role), 'absences.manage')).toBe(true);
+    }
+    expect(hasLawPermission(resolve('administrator'), 'agenda.manage')).toBe(true);
+    expect(hasLawPermission(resolve('administrator'), 'absences.manage')).toBe(false);
+    expect(hasLawPermission(resolve('administrator', [{ permission: 'absences.manage', effect: 'grant' }]), 'absences.manage')).toBe(false);
+    expect(hasLawPermission(resolve('server'), 'agenda.manage')).toBe(false);
+    expect(hasLawPermission(resolve('server', [{ permission: 'absences.manage', effect: 'grant' }]), 'absences.manage')).toBe(false);
+    expect(hasLawPermission(resolve('server', [{ permission: 'agenda.manage', effect: 'grant' }]), 'agenda.manage')).toBe(true);
+    expect(hasLawPermission(resolve('lead', [{ permission: 'agenda.manage', effect: 'deny' }]), 'agenda.manage')).toBe(false);
+  });
+
   it('limits a designated substitute to temporary assignment and confirmation authority', () => {
     const snapshot = resolveLawAuthorization({ role: 'server', entitlementActive: true, overrides: [], policies: {}, substitute: true })!;
     expect(hasLawPermission(snapshot, 'work.assign')).toBe(true);
