@@ -195,7 +195,8 @@ modulo() {
   set_kv "$LAW_SHARED/web.env" CLOUD_OIDC_CLIENT_ID "$CLIENT_ID"
   set_kv "$LAW_SHARED/web.env" CLOUD_OIDC_REDIRECT_URI "$REDIRECT_URI"
   set_kv "$LAW_SHARED/web.env" LAW_API_INTERNAL_URL http://127.0.0.1:3401
-  set_kv "$LAW_SHARED/web.env" LAW_WEB_POST_LOGIN_URL "https://dev.ios1vcrime.com.br/home.php?abrir=fokusexpedicoes"
+  # O Law é a casca: depois do login a pessoa fica nele (a home antiga da Vara redireciona para cá).
+  set_kv "$LAW_SHARED/web.env" LAW_WEB_POST_LOGIN_URL "https://law.ios1vcrime.com.br/"
   set_kv "$LAW_SHARED/api.env" CLOUD_OIDC_ISSUER "$ISSUER"
   set_kv "$LAW_SHARED/api.env" CLOUD_OIDC_AUDIENCE "$CLIENT_ID"
   su - law-fokus -s /bin/bash -c 'cd ~ && pm2 reload fokus-law-api fokus-law-web --update-env >/dev/null && pm2 save >/dev/null && pm2 list'
