@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Http\Middleware\VerifyLawServiceSignature;
 use App\Mail\FokusLawSystemMail;
 use App\Models\User;
 use App\Services\LawAuthorizationService;
@@ -13,6 +14,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
 class LawPermissionsTest extends TestCase
@@ -361,6 +363,101 @@ class LawPermissionsTest extends TestCase
         $this->assertDatabaseCount('law_unit_memberships', 1);
         $roleId = DB::table('law_unit_memberships')->where('company_membership_id', $membershipId)->value('law_access_role_id');
         $this->assertDatabaseHas('law_access_roles', ['id' => $roleId, 'code' => 'chief_clerk', 'is_system' => true]);
+    }
+
+    public function test_law_service_registers_a_pending_person_on_behalf_of_the_signed_in_actor(): void
+    {
+        $this->configureLawService();
+        $response = $this->signedLawServicePost('/api/internal/law/people/registrations', $this->registrationPayload($this->admin->id));
+
+        $response->assertCreated()->assertJsonPath('existing_account', false)->assertJsonPath('expires_in_hours', 24)
+            ->assertJsonPath('subject', User::where('email', 'nova@example.test')->value('id'));
+        $this->assertDatabaseHas('users', ['email' => 'nova@example.test', 'status' => 'pendente']);
+        $this->assertDatabaseHas('law_unit_memberships', [
+            'law_unit_id' => $this->unitId, 'law_access_role_id' => $this->roles['operator'], 'status' => 'pendente',
+        ]);
+        $audit = DB::table('audit_events')->where('operation', 'create')->where('entity_type', 'company_membership')->orderByDesc('created_at')->first();
+        $this->assertSame($this->admin->id, $audit->actor_user_id);
+        $this->assertStringContainsString('internal/law/people', (string) $audit->origin_context);
+        $this->assertStringNotContainsString('52998224725', (string) json_encode($audit));
+    }
+
+    public function test_law_service_rejects_missing_secret_bad_signature_stale_timestamp_and_replay(): void
+    {
+        $payload = $this->registrationPayload($this->admin->id);
+        $this->signedLawServicePost('/api/internal/law/people/registrations', $payload)->assertStatus(503);
+
+        $this->configureLawService();
+        $body = json_encode($payload);
+        $this->call('POST', '/api/internal/law/people/registrations', [], [], [], [
+            'CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json',
+            'HTTP_X_FOKUS_TIMESTAMP' => (string) (int) round(microtime(true) * 1000), 'HTTP_X_FOKUS_NONCE' => 'nonce-de-teste-0123456',
+            'HTTP_X_FOKUS_SIGNATURE' => str_repeat('a', 64),
+        ], $body)->assertUnauthorized();
+        $this->signedLawServicePost('/api/internal/law/people/registrations', $payload, timestamp: (string) ((int) round(microtime(true) * 1000) - 600000))->assertUnauthorized();
+        $this->assertDatabaseMissing('users', ['email' => 'nova@example.test']);
+
+        $this->signedLawServicePost('/api/internal/law/people/registrations', $payload, nonce: 'nonce-repetido-0123456')->assertCreated();
+        $this->signedLawServicePost('/api/internal/law/people/registrations', $payload, nonce: 'nonce-repetido-0123456')->assertStatus(409);
+    }
+
+    public function test_law_service_enforces_the_actor_permission_and_assignable_roles(): void
+    {
+        $this->configureLawService();
+        $operator = $this->user('Operador', '12345678909', 'operador@example.test');
+        $this->lawMembership($this->membership($operator, 'usuario'), $this->roles['operator']);
+        $chief = $this->user('Chefe', '39053344705', 'chefe@example.test');
+        $this->lawMembership($this->membership($chief, 'usuario'), $this->roles['chief_clerk']);
+
+        $payload = $this->registrationPayload($operator->id);
+        $this->signedLawServicePost('/api/internal/law/people/registrations', $payload)->assertForbidden();
+        $this->signedLawServicePost('/api/internal/law/people/registrations', array_merge($this->registrationPayload($chief->id), ['role_code' => 'unit_admin']))->assertForbidden();
+        $this->signedLawServicePost('/api/internal/law/people/registrations', $this->registrationPayload('USR-inexistente'))->assertForbidden();
+        $this->assertDatabaseMissing('users', ['email' => 'nova@example.test']);
+
+        $this->signedLawServicePost('/api/internal/law/people/registrations', $this->registrationPayload($chief->id))->assertCreated();
+    }
+
+    public function test_law_service_invites_an_existing_account_by_email_only(): void
+    {
+        $this->configureLawService();
+        $existing = $this->user('Pessoa existente', '39053344705', 'existente@example.test');
+        $payload = ['actor_subject' => $this->admin->id, 'organization_id' => 'tjba', 'unit_id' => '1vcrime-ilheus', 'role_code' => 'operator'];
+
+        $this->signedLawServicePost('/api/internal/law/people/invitations', $payload + ['email' => 'sem-conta@example.test'])->assertNotFound();
+        $this->signedLawServicePost('/api/internal/law/people/invitations', $payload + ['email' => 'EXISTENTE@example.test'])
+            ->assertCreated()->assertJsonPath('existing_account', true);
+        $this->assertDatabaseHas('company_memberships', ['company_id' => $this->companyId, 'user_id' => $existing->id, 'status' => 'pendente']);
+        $this->signedLawServicePost('/api/internal/law/people/invitations', $payload + ['email' => 'existente@example.test'])->assertStatus(409);
+    }
+
+    private function configureLawService(): void
+    {
+        config(['services.law_api.service_secret' => str_repeat('s', 40)]);
+        DB::table('law_units')->where('id', $this->unitId)->update(['law_organization_id' => 'tjba', 'law_unit_id' => '1vcrime-ilheus']);
+    }
+
+    /** @return array<string, string> */
+    private function registrationPayload(string $actor): array
+    {
+        return [
+            'actor_subject' => $actor, 'organization_id' => 'tjba', 'unit_id' => '1vcrime-ilheus', 'role_code' => 'operator',
+            'name' => 'Pessoa nova', 'cpf' => '52998224725', 'email' => 'nova@example.test',
+        ];
+    }
+
+    private function signedLawServicePost(string $path, array $payload, ?string $timestamp = null, string $nonce = '', string $secret = ''): TestResponse
+    {
+        $body = (string) json_encode($payload);
+        $timestamp ??= (string) (int) round(microtime(true) * 1000);
+        $nonce = $nonce !== '' ? $nonce : bin2hex(random_bytes(12));
+        $secret = $secret !== '' ? $secret : str_repeat('s', 40);
+
+        return $this->call('POST', $path, [], [], [], [
+            'CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json',
+            'HTTP_X_FOKUS_TIMESTAMP' => $timestamp, 'HTTP_X_FOKUS_NONCE' => $nonce,
+            'HTTP_X_FOKUS_SIGNATURE' => VerifyLawServiceSignature::signature($secret, $timestamp, $nonce, 'POST', $path, $body),
+        ], $body);
     }
 
     private function user(string $name, string $cpf, string $email): User
