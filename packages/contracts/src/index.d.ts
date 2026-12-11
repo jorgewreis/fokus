@@ -547,6 +547,30 @@ export declare const lawProcessListSchema: Record<string, unknown>;
 export declare const lawProcessSummarySchema: Record<string, unknown>;
 export declare const LAW_PROCESS_UNIT_SITUATIONS: readonly string[];
 export declare const lawProcessSituationInputSchema: Record<string, unknown>;
+export declare const LAW_PROCESS_PERSON_ROLES: readonly LawProcessPersonRole[];
+export declare const LAW_PROCESS_PERSON_ROLE_LABELS: Readonly<Record<LawProcessPersonRole, string>>;
+export type LawProcessPersonRole = 'defendant' | 'victim' | 'defense_witness' | 'prosecution_witness' | 'public_defender'
+  | 'defense_lawyer' | 'prosecutor' | 'private_prosecutor' | 'interested_third_party';
+export interface LawProcessPersonLink { personId: string; role: LawProcessPersonRole; provisionalId?: string | null }
+export interface LawProcessPerson {
+  personId: string;
+  fullName: string;
+  nature: 'natural' | 'legal';
+  role: LawProcessPersonRole;
+  /** A pessoa tem CPF ou CNPJ no cadastro. */
+  hasTaxId: boolean;
+  /** Identificação provisória do vínculo (REI-666); null quando a pessoa tem CPF ou CNPJ. */
+  provisionalId: string | null;
+  createdAt: string;
+}
+export interface LawProcessPeople {
+  people: LawProcessPerson[];
+  formerDefendants: LawProcessDefendant[];
+  defendantsEnabled: boolean;
+}
+export declare const lawProcessPersonLinkSchema: Record<string, unknown>;
+export declare const lawProcessPersonSchema: Record<string, unknown>;
+export declare const lawProcessPeopleSchema: Record<string, unknown>;
 export declare const lawProcessDefendantSchema: Record<string, unknown>;
 export declare const lawProcessDefendantRegistrationSchema: Record<string, unknown>;
 export declare const lawTaskTypeDefaultAssigneeSchema: {
@@ -1286,6 +1310,8 @@ export interface LawPeopleSummary {
   legal: number;
   /** Cadastradas nos últimos 30 dias. */
   recent: number;
+  /** Pessoas distintas por papel nos processos (REI-707). */
+  byRole?: Record<LawProcessPersonRole, number>;
   generatedAt: string;
 }
 export declare const lawPeopleSummarySchema: Record<string, unknown>;

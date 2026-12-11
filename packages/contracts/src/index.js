@@ -327,6 +327,60 @@ export const lawProcessDefendantSchema = {
   },
 };
 
+/** Papéis de uma pessoa em um processo (REI-707). Lista fixa decidida pelo Jorge em 11/12/2026. */
+export const LAW_PROCESS_PERSON_ROLES = Object.freeze([
+  'defendant', 'victim', 'defense_witness', 'prosecution_witness', 'public_defender',
+  'defense_lawyer', 'prosecutor', 'private_prosecutor', 'interested_third_party',
+]);
+
+export const LAW_PROCESS_PERSON_ROLE_LABELS = Object.freeze({
+  defendant: 'Réu',
+  victim: 'Vítima',
+  defense_witness: 'Testemunha da defesa',
+  prosecution_witness: 'Testemunha da acusação',
+  public_defender: 'Defensor público',
+  defense_lawyer: 'Defensor',
+  prosecutor: 'Promotor de justiça',
+  private_prosecutor: 'Assistente de acusação',
+  interested_third_party: 'Terceiro interessado',
+});
+
+/** Vínculo de uma pessoa do cadastro com o processo. Uma pessoa tem um só papel por processo. */
+export const lawProcessPersonLinkSchema = {
+  type: 'object', additionalProperties: false, required: ['personId', 'role'],
+  properties: {
+    personId: { type: 'string', minLength: 1, maxLength: 64 },
+    role: { type: 'string', enum: LAW_PROCESS_PERSON_ROLES },
+    /** Identificação provisória (REI-666), só para quem não tem CPF nem CNPJ cadastrado. */
+    provisionalId: { anyOf: [{ type: 'string', minLength: 1, maxLength: 80 }, { type: 'null' }] },
+  },
+};
+
+export const lawProcessPersonSchema = {
+  type: 'object', additionalProperties: false,
+  required: ['personId', 'fullName', 'nature', 'role', 'hasTaxId', 'provisionalId', 'createdAt'],
+  properties: {
+    personId: { type: 'string', minLength: 1, maxLength: 64 },
+    fullName: { type: 'string', minLength: 1, maxLength: 255 },
+    nature: { type: 'string', enum: ['natural', 'legal'] },
+    role: { type: 'string', enum: LAW_PROCESS_PERSON_ROLES },
+    hasTaxId: { type: 'boolean' },
+    provisionalId: { anyOf: [{ type: 'string', minLength: 1, maxLength: 80 }, { type: 'null' }] },
+    createdAt: { type: 'string', format: 'date-time' },
+  },
+};
+
+export const lawProcessPeopleSchema = {
+  type: 'object', additionalProperties: false, required: ['people', 'formerDefendants', 'defendantsEnabled'],
+  properties: {
+    people: { type: 'array', items: lawProcessPersonSchema },
+    /** Réus do cadastro anterior (tabela antiga) que ainda não aparecem entre as pessoas vinculadas. */
+    formerDefendants: { type: 'array', items: lawProcessDefendantSchema },
+    /** O adicional Réus está habilitado na unidade: sem ele, o papel Réu não é oferecido para novos vínculos. */
+    defendantsEnabled: { type: 'boolean' },
+  },
+};
+
 /** Cadastro: nome + CPF válido, ou nome + identificação alternativa quando não há CPF. */
 export const lawProcessDefendantRegistrationSchema = {
   type: 'object', additionalProperties: false, required: ['fullName'],
@@ -1400,6 +1454,11 @@ export const lawPeopleSummarySchema = {
     natural: { type: 'integer', minimum: 0 },
     legal: { type: 'integer', minimum: 0 },
     recent: { type: 'integer', minimum: 0 },
+    /** Pessoas distintas por papel nos processos (REI-707). */
+    byRole: {
+      type: 'object', additionalProperties: false,
+      properties: Object.fromEntries(LAW_PROCESS_PERSON_ROLES.map((role) => [role, { type: 'integer', minimum: 0 }])),
+    },
     generatedAt: { type: 'string', format: 'date-time' },
   },
 };

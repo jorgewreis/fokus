@@ -48,6 +48,8 @@ const SHARED_WORKSPACE_PARTS = new Set(['sectors', 'members']);
 export function moduleForPath(pathname: string): LawModuleKey | null {
   const parts = pathname.split('/').filter(Boolean);
   const [first, second, third] = parts;
+  // As pessoas de um processo vêm do cadastro de Pessoas: a rota segue o módulo Pessoas.
+  if (first === 'processes' && third === 'people') return 'pessoas';
   if (first === 'processes' || first === 'process-sectors' || first === 'sector-move-acts') return 'processos';
   if (first === 'people') return 'pessoas';
   if (first === 'work-items' || first === 'ordering-weights') return 'expedicoes';

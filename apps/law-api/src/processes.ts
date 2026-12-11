@@ -2,6 +2,7 @@ import { createHmac, randomUUID } from 'node:crypto';
 import type { Pool, PoolConnection, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { SectorMoveService, registerSectorMoveRoutes } from './sector-moves.js';
+import { registerProcessPeopleRoutes } from './process-people.js';
 import {
   isValidCnjNumber,
   isLawProcessRegistration,
@@ -877,6 +878,8 @@ export function registerProcessRoutes(app: FastifyInstance, pool: Pool, cpfSecre
       throw error;
     }
   });
+
+  registerProcessPeopleRoutes(app, pool, (session, role, cnj) => processes.findByCnj(session, role, cnj), isValidCnjNumber);
 
   app.get<{ Params: { cnj: string } }>('/processes/:cnj', {
     schema: {

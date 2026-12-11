@@ -38,3 +38,6 @@
 .people-form__members span { color: var(--law-ink-soft); }
 .people-trade-name { display: block; color: var(--law-ink-soft); font-size: 12px; }
 .people-toolbar__search select { min-width: 170px; }
+
+.people-roles { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.people-roles li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; border: 1px solid var(--law-border); border-radius: 8px; background: var(--law-surface); font-size: 14px; }

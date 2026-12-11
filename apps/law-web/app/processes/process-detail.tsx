@@ -2,7 +2,7 @@
 
 import type { LawProcess, LawProcessListItem } from '@fokus/contracts';
 import { CourtConsultationsBlock } from '../tasks/court-consultations';
-import { DefendantsBlock } from './defendants-block';
+import { ProcessPeopleBlock } from './process-people-block';
 import { InclusionsBlock } from './inclusions-block';
 import { LegalPrioritiesBlock } from './legal-priorities-block';
 import { LinkedTasksBlock } from './linked-tasks-block';
@@ -29,10 +29,11 @@ export function applyPanelPatch(item: LawProcessListItem, patch: PanelPatch | nu
  * do processo, para que as duas visões nunca divirjam.
  */
 export function ProcessDetailBody({
-  item, canCreate, canManageInclusions, onMetadataSaved, onSituationSaved,
+  item, canCreate, canRegisterPeople = false, canManageInclusions, onMetadataSaved, onSituationSaved,
 }: {
   item: LawProcessListItem;
   canCreate: boolean;
+  canRegisterPeople?: boolean;
   canManageInclusions: boolean;
   onMetadataSaved: (process: LawProcess) => void;
   onSituationSaved: (situation: LawProcessListItem['situation']) => void;
@@ -53,7 +54,7 @@ export function ProcessDetailBody({
       )}
       <CourtConsultationsBlock key={item.cnj} cnj={item.cnj} confidentialityLevel={item.confidentialityLevel} />
       <LinkedTasksBlock key={`t-${item.cnj}`} cnj={item.cnj} />
-      <DefendantsBlock key={`d-${item.cnj}`} cnj={item.cnj} canCreate={canCreate} />
+      <ProcessPeopleBlock key={`d-${item.cnj}`} cnj={item.cnj} canLink={canCreate} canRegister={canRegisterPeople} />
     </>
   );
 }
