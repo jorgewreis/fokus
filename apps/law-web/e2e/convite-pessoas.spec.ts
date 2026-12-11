@@ -82,9 +82,17 @@ test('registers a person: validates the fields, sends the request and confirms',
 
   await form.getByRole('button', { name: 'Cadastrar e enviar e-mail' }).click();
   await expect(form.getByText('Informe o nome completo.')).toBeVisible();
-  await expect(form.getByText('Esse CPF não é válido.')).toBeVisible();
-  await expect(form.getByText('Informe um e-mail válido.')).toBeVisible();
+  await expect(form.getByText('Informe o CPF.')).toBeVisible();
+  await expect(form.getByText('Informe o e-mail.')).toBeVisible();
   expect(calls.some((call) => call.key === 'POST /authorization/registrations')).toBe(false);
+
+  // Ao sair do campo, a mensagem aparece sem esperar o envio.
+  await form.getByLabel('CPF').fill('11111111111');
+  await form.getByLabel('Nome completo').focus();
+  await expect(form.getByText('Esse CPF não é válido.')).toBeVisible();
+  await form.getByLabel('E-mail').fill('maria@');
+  await form.getByLabel('Nome completo').focus();
+  await expect(form.getByText('Esse e-mail não é válido.')).toBeVisible();
 
   await form.getByLabel('Nome completo').fill('Maria da Silva');
   await form.getByLabel('CPF').fill('52998224725');
