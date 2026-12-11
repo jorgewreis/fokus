@@ -35,6 +35,14 @@ describe('assinatura do resumo da unidade', () => {
 });
 
 describe('conteúdo do resumo', () => {
+  it('lê os planos que incluem cada módulo e trata a ausência como vazio (REI-726)', () => {
+    const withOffers = { ...content, subscription: { ...content.subscription, offers: { expedicoes: ['Cartório Criminal', 'Gestão de Expedientes'] } } };
+    expect(parseSummaryPayload(encode(withOffers))!.subscription.offers).toEqual({ expedicoes: ['Cartório Criminal', 'Gestão de Expedientes'] });
+    expect(parseSummaryPayload(encode(content))!.subscription.offers).toEqual({});
+    for (const bad of [{ expedicoes: 'Cartório' }, { 'módulo inválido': ['A'] }, { expedicoes: [''] }, ['A']]) {
+      expect(parseSummaryPayload(encode({ ...content, subscription: { ...content.subscription, offers: bad } }))).toBeNull();
+    }
+  });
   it('lê unidade, assinatura e módulos', () => {
     const parsed = parseSummaryPayload(encode(content))!;
     expect(parsed.unit).toMatchObject({ name: '1ª Vara Crime', city: 'Ilhéus', document: '00.000.000/0001-00' });
@@ -150,6 +158,8 @@ describe('rotas do resumo da unidade', () => {
     expect(limited.statusCode).toBe(200);
     expect(limited.json()).toMatchObject({ synced: true, unit: { city: 'Ilhéus' } });
     expect(limited.json().subscription).toBeUndefined();
+    expect(limited.json().availability).toMatchObject({ planName: 'Básico', status: 'active', modules: [{ code: 'law.expeditions', status: 'active' }] });
+    expect(JSON.stringify(limited.json().availability)).not.toContain('2027');
     await app.close();
     await buildRead(['subscription.read'], false);
     expect((await app.inject({ method: 'GET', url: '/unit/summary' })).statusCode).toBe(403);
