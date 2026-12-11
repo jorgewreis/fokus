@@ -135,7 +135,7 @@ class CompanyUserController extends Controller
     /**
      * @return array{membership_id: ?string, existing: bool}
      */
-    private function invite(Request $request, AuthController $auth, LawAuthorizationService $authorization, array $data, ?string $batchId = null, bool $dryRun = false): array
+    public function invite(Request $request, AuthController $auth, LawAuthorizationService $authorization, array $data, ?string $batchId = null, bool $dryRun = false, ?string $origin = null): array
     {
         $cpf = BrazilianDocuments::digits($data['cpf']);
         abort_unless(BrazilianDocuments::cpf($cpf), 422, 'CPF inválido.');
@@ -151,7 +151,7 @@ class CompanyUserController extends Controller
         }
 
         try {
-            return DB::transaction(function () use ($data, $cpf, $companyId, $actor, $auth, $assignments, $batchId, $dryRun): array {
+            return DB::transaction(function () use ($data, $cpf, $companyId, $actor, $auth, $assignments, $batchId, $dryRun, $origin): array {
                 $user = User::where('cpf', $cpf)->lockForUpdate()->first();
                 $existing = (bool) $user;
                 if ($user) {
@@ -196,6 +196,9 @@ class CompanyUserController extends Controller
                 ];
                 if ($batchId !== null) {
                     $after['batch_id'] = $batchId;
+                }
+                if ($origin !== null) {
+                    $after['origin'] = $origin;
                 }
                 $this->audit($companyId, $actor->id, 'company_membership', $id, 'create', null, $after);
 
