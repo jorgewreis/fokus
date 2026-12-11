@@ -12,7 +12,7 @@ export const LAW_PERMISSIONS = [
   'work.read', 'work.create', 'work.update', 'work.assign', 'work.confirm_assignment',
   'work.catalog.manage', 'process.read', 'process.create', 'person.read', 'person.manage',
   'profiles.read', 'profiles.manage', 'unit.policies.manage', 'substitutes.manage', 'process.inclusions.manage', 'audit.read',
-  'agenda.manage', 'absences.manage', 'subscription.read', 'members.invite',
+  'agenda.manage', 'absences.manage', 'subscription.read', 'members.invite', 'process.catalog.manage',
 ] as const;
 export type LawPermission = typeof LAW_PERMISSIONS[number];
 export const LAW_MODULE = 'fokus_law';
@@ -52,10 +52,10 @@ const rolePermissions: Record<LawRole, readonly LawPermission[]> = {
   administrator: LAW_PERMISSIONS.filter((permission) => permission !== 'process.inclusions.manage' && permission !== 'absences.manage'),
   judge: ['work.read', 'work.create', 'work.update', 'work.assign', 'work.confirm_assignment', 'work.catalog.manage',
     'process.read', 'process.create', 'person.read', 'person.manage', 'process.inclusions.manage', 'profiles.read', 'substitutes.manage', 'audit.read',
-    'agenda.manage', 'absences.manage'],
+    'agenda.manage', 'absences.manage', 'process.catalog.manage'],
   lead: ['work.read', 'work.create', 'work.update', 'work.assign', 'work.confirm_assignment', 'work.catalog.manage',
     'process.read', 'process.create', 'person.read', 'person.manage', 'process.inclusions.manage', 'profiles.read', 'substitutes.manage', 'audit.read',
-    'agenda.manage', 'absences.manage', 'members.invite'],
+    'agenda.manage', 'absences.manage', 'members.invite', 'process.catalog.manage'],
   server: ['work.read', 'work.create', 'work.update', 'process.read', 'process.create', 'person.read', 'person.manage'],
 };
 const roleDisplayNames: Record<LawRole, string> = {
@@ -264,7 +264,7 @@ export class AuthorizationService {
     return {
       role: 'administrator', roles: ['administrator'], profileCode: 'platform_support', profileCodes: ['platform_support'],
       profileName: 'Suporte da plataforma',
-      moduleEnabled: true, permissions: ['work.read', 'work.catalog.manage'], policies: {}, substitute: false,
+      moduleEnabled: true, permissions: ['work.read', 'work.catalog.manage', 'process.catalog.manage'], policies: {}, substitute: false,
     };
   }
 

@@ -1311,7 +1311,8 @@ export interface LawTaskModelStageState {
 
 /** Setor da vara (REI-681): responsável, suplente e fila. */
 export type LawSectorHealth = 'complete' | 'no_deputy' | 'no_responsible';
-export interface LawSectorPerson { subject: string; displayName: string | null; active: boolean }
+/** `alsoIn`: outros setores ativos de quem não é chefia nem magistrado, o que fere a regra de um setor por servidor (REI-702). */
+export interface LawSectorPerson { subject: string; displayName: string | null; active: boolean; alsoIn?: readonly string[] }
 export interface LawSector {
   id: string; name: string; headTitle: string | null; status: 'active' | 'archived';
   responsible: LawSectorPerson | null; deputy: LawSectorPerson | null; queue: readonly LawSectorPerson[];

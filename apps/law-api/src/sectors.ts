@@ -33,13 +33,18 @@ export interface Sector {
   /** Situação para a chefia: sem responsável ativo nem suplente fica em destaque. */
   health: SectorStatus;
 }
-export interface SectorPerson { subject: string; displayName: string | null; active: boolean }
+/** `alsoIn` lista os outros setores ativos da pessoa quando ela não é chefia nem magistrado: dados antigos que ferem a regra de um setor por servidor. */
+export interface SectorPerson { subject: string; displayName: string | null; active: boolean; alsoIn?: readonly string[] }
 
 export class SectorNotFoundError extends Error {}
 export class SectorInvalidError extends Error {}
 export class SectorPersonNotFoundError extends Error {}
 export class SectorNameTakenError extends Error {}
 export class SectorInUseError extends Error {}
+/** Um servidor só pode estar em um setor, exceto chefia e magistrado. `sector` é o setor onde ele já está. */
+export class SectorPersonInAnotherSectorError extends Error {
+  constructor(readonly subject: string, readonly sector: string) { super('person_in_another_sector'); }
+}
 
 const text = (value: unknown, limit: number): value is string =>
   typeof value === 'string' && value.length >= 1 && value.length <= limit && value.trim() === value;
@@ -92,18 +97,21 @@ export class SectorService {
         UNION ALL SELECT fulfillment_sector FROM law_expedition_documents WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND fulfillment_sector IS NOT NULL
       ) AS used GROUP BY sector`, [...scope, ...scope]);
     const byPerson = new Map(people.map((person) => [person.subject, person]));
-    const person = (subject: string | null): SectorPerson | null => {
+    const placements = await this.placements(this.pool, session);
+    const exempt = await this.exemptSubjects(this.pool, session, [...placements.keys()]);
+    const person = (subject: string | null, sectorId: string): SectorPerson | null => {
       if (!subject) return null;
       const found = byPerson.get(subject);
-      return { subject, displayName: found?.name ?? null, active: Boolean(found?.active) };
+      const others = exempt.has(subject) ? [] : (placements.get(subject) ?? []).filter((place) => place.sectorId !== sectorId).map((place) => place.name);
+      return { subject, displayName: found?.name ?? null, active: Boolean(found?.active), ...(others.length ? { alsoIn: others } : {}) };
     };
     const used = new Map(usage.map((row) => [row.name, Number(row.total)]));
     return sectors.map((sector) => {
-      const responsible = person(sector.responsible);
-      const deputy = person(sector.deputy);
+      const responsible = person(sector.responsible, sector.id);
+      const deputy = person(sector.deputy, sector.id);
       return {
         id: sector.id, name: sector.name, headTitle: sector.headTitle, status: sector.status, responsible, deputy,
-        queue: queue.filter((row) => row.id === sector.id).map((row) => person(row.subject)!),
+        queue: queue.filter((row) => row.id === sector.id).map((row) => person(row.subject, sector.id)!),
         inUse: used.get(sector.name) ?? 0,
         health: sectorHealth(responsible, deputy),
       };
@@ -119,6 +127,7 @@ export class SectorService {
       await connection.beginTransaction();
       await this.requireActiveSpace(connection, session, spaceId);
       await this.requirePeople(connection, session, [input.responsibleSubject, input.deputySubject, ...input.queue]);
+      await this.requireOneSectorEach(connection, session, sectorId, [input.responsibleSubject, input.deputySubject, ...input.queue]);
       try {
         await connection.execute(`INSERT INTO law_sectors (organization_id, unit_id, space_id, sector_id, name, head_title, responsible_subject, deputy_subject)
           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, [session.tenant.organizationId, session.tenant.unitId, spaceId, sectorId, input.name,
@@ -146,6 +155,7 @@ export class SectorService {
       if (!current || current.status === 'archived') throw new SectorNotFoundError();
       if (current.name !== input.name && await this.usageOf(connection, session, spaceId, current.name) > 0) throw new SectorInUseError();
       await this.requirePeople(connection, session, [input.responsibleSubject, input.deputySubject, ...input.queue]);
+      await this.requireOneSectorEach(connection, session, sectorId, [input.responsibleSubject, input.deputySubject, ...input.queue]);
       try {
         await connection.execute(`UPDATE law_sectors SET name = ?, head_title = ?, responsible_subject = ?, deputy_subject = ?
           WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND sector_id = ?`, [input.name, input.headTitle, input.responsibleSubject,
@@ -209,6 +219,45 @@ export class SectorService {
     }
   }
 
+  /** Onde cada pessoa está hoje: responsável, suplente ou fila de qualquer setor ativo da unidade, de todos os espaços. */
+  private async placements(database: Pool | PoolConnection, session: LawSession): Promise<Map<string, Array<{ sectorId: string; name: string }>>> {
+    const scope = [session.tenant.organizationId, session.tenant.unitId];
+    const [rows] = await database.execute<Array<RowDataPacket & { subject: string; sectorId: string; name: string }>>(`
+      SELECT responsible_subject AS subject, sector_id AS sectorId, name FROM law_sectors
+        WHERE organization_id = ? AND unit_id = ? AND status = 'active' AND responsible_subject IS NOT NULL
+      UNION SELECT deputy_subject, sector_id, name FROM law_sectors
+        WHERE organization_id = ? AND unit_id = ? AND status = 'active' AND deputy_subject IS NOT NULL
+      UNION SELECT q.subject, s.sector_id, s.name FROM law_sector_queue AS q
+        JOIN law_sectors AS s ON s.organization_id = q.organization_id AND s.unit_id = q.unit_id AND s.space_id = q.space_id AND s.sector_id = q.sector_id
+        WHERE s.organization_id = ? AND s.unit_id = ? AND s.status = 'active'`, [...scope, ...scope, ...scope]);
+    const map = new Map<string, Array<{ sectorId: string; name: string }>>();
+    for (const row of rows) map.set(row.subject, [...(map.get(row.subject) ?? []), { sectorId: row.sectorId, name: row.name }]);
+    return map;
+  }
+
+  /** Chefia e magistrado respondem por mais de um setor. Vale qualquer perfil ativo da pessoa com esse papel. */
+  private async exemptSubjects(database: Pool | PoolConnection, session: LawSession, subjects: readonly string[]): Promise<Set<string>> {
+    if (!subjects.length) return new Set();
+    const marks = subjects.map(() => '?').join(', ');
+    const [rows] = await database.execute<Array<RowDataPacket & { subject: string }>>(`SELECT DISTINCT p.subject AS subject FROM law_user_unit_role_profiles AS p
+      JOIN law_user_unit_roles AS r ON r.issuer = p.issuer AND r.subject = p.subject AND r.organization_id = p.organization_id AND r.unit_id = p.unit_id AND r.status = 'active'
+      WHERE p.issuer = ? AND p.organization_id = ? AND p.unit_id = ? AND p.role_code IN ('judge', 'lead') AND p.subject IN (${marks})`,
+    [session.issuer, session.tenant.organizationId, session.tenant.unitId, ...subjects]);
+    return new Set(rows.map((row) => row.subject));
+  }
+
+  private async requireOneSectorEach(connection: PoolConnection, session: LawSession, sectorId: string, subjects: readonly (string | null)[]): Promise<void> {
+    const wanted = [...new Set(subjects.filter((item): item is string => Boolean(item)))];
+    if (!wanted.length) return;
+    const placements = await this.placements(connection, session);
+    const exempt = await this.exemptSubjects(connection, session, wanted);
+    for (const subject of wanted) {
+      if (exempt.has(subject)) continue;
+      const elsewhere = (placements.get(subject) ?? []).find((place) => place.sectorId !== sectorId);
+      if (elsewhere) throw new SectorPersonInAnotherSectorError(subject, elsewhere.name);
+    }
+  }
+
   private async requireActiveSpace(connection: PoolConnection, session: LawSession, spaceId: string): Promise<void> {
     const [spaces] = await connection.execute<Array<RowDataPacket & { status: string }>>(`SELECT status FROM law_work_spaces
       WHERE organization_id = ? AND unit_id = ? AND space_id = ? LIMIT 1`, [session.tenant.organizationId, session.tenant.unitId, spaceId]);
@@ -245,9 +294,12 @@ const bodySchema = {
 export function registerSectorRoutes(app: FastifyInstance, pool: Pool): void {
   const service = new SectorService(pool);
   const session = (request: FastifyRequest) => (request as FastifyRequest & { lawSession: LawSession }).lawSession;
-  const authorize = async (request: FastifyRequest, permission: 'work.read' | 'work.catalog.manage') => {
+  const authorize = async (request: FastifyRequest, permission: 'read' | 'process.catalog.manage') => {
     const authorization = await app.authorizationService.resolve(session(request));
-    return Boolean(authorization && hasLawPermission(authorization, permission));
+    if (!authorization) return false;
+    // Setores são do módulo Processos (REI-702): quem consulta processos ou tarefas lê, só process.catalog.manage grava.
+    if (permission === 'read') return hasLawPermission(authorization, 'process.read') || hasLawPermission(authorization, 'work.read');
+    return hasLawPermission(authorization, permission);
   };
   const failure = (error: unknown, reply: { code(status: number): { send(body: unknown): unknown } }) => {
     if (error instanceof SectorNotFoundError) return reply.code(404).send({ error: 'sector_not_found' });
@@ -255,33 +307,34 @@ export function registerSectorRoutes(app: FastifyInstance, pool: Pool): void {
     if (error instanceof SectorPersonNotFoundError) return reply.code(422).send({ error: 'invalid_person' });
     if (error instanceof SectorNameTakenError) return reply.code(409).send({ error: 'sector_name_taken' });
     if (error instanceof SectorInUseError) return reply.code(409).send({ error: 'sector_in_use' });
+    if (error instanceof SectorPersonInAnotherSectorError) return reply.code(409).send({ error: 'person_in_another_sector', reason: error.sector });
     throw error;
   };
 
   app.get<{ Params: { spaceId: string } }>('/workspaces/:spaceId/sectors', { schema: { params: spaceParams } }, async (request, reply) => {
     reply.header('Cache-Control', 'no-store');
-    if (!await authorize(request, 'work.read')) return reply.code(403).send({ error: 'permission_denied' });
+    if (!await authorize(request, 'read')) return reply.code(403).send({ error: 'permission_denied' });
     return service.list(session(request), request.params.spaceId);
   });
   app.post<{ Params: { spaceId: string }; Body: SectorInput }>('/workspaces/:spaceId/sectors', {
     schema: { params: spaceParams, body: bodySchema },
   }, async (request, reply) => {
     reply.header('Cache-Control', 'no-store');
-    if (!await authorize(request, 'work.catalog.manage')) return reply.code(403).send({ error: 'permission_denied' });
+    if (!await authorize(request, 'process.catalog.manage')) return reply.code(403).send({ error: 'permission_denied' });
     try { return reply.code(201).send(await service.create(session(request), request.params.spaceId, request.body)); } catch (error) { return failure(error, reply); }
   });
   app.put<{ Params: { spaceId: string; sectorId: string }; Body: SectorInput }>('/workspaces/:spaceId/sectors/:sectorId', {
     schema: { params: sectorParams, body: bodySchema },
   }, async (request, reply) => {
     reply.header('Cache-Control', 'no-store');
-    if (!await authorize(request, 'work.catalog.manage')) return reply.code(403).send({ error: 'permission_denied' });
+    if (!await authorize(request, 'process.catalog.manage')) return reply.code(403).send({ error: 'permission_denied' });
     try { return await service.update(session(request), request.params.spaceId, request.params.sectorId, request.body); } catch (error) { return failure(error, reply); }
   });
   app.delete<{ Params: { spaceId: string; sectorId: string } }>('/workspaces/:spaceId/sectors/:sectorId', {
     schema: { params: sectorParams },
   }, async (request, reply) => {
     reply.header('Cache-Control', 'no-store');
-    if (!await authorize(request, 'work.catalog.manage')) return reply.code(403).send({ error: 'permission_denied' });
+    if (!await authorize(request, 'process.catalog.manage')) return reply.code(403).send({ error: 'permission_denied' });
     try { await service.archive(session(request), request.params.spaceId, request.params.sectorId); return reply.code(204).send(); } catch (error) { return failure(error, reply); }
   });
 }
