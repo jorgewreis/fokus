@@ -44,7 +44,7 @@ export function CentralWorkspace() {
 }
 
 /** The space the widgets read from: the first active one, as the expeditions page chooses it. */
-function useSpaceBase(): { base: string | null; failed: boolean; empty: boolean } {
+export function useSpaceBase(): { base: string | null; failed: boolean; empty: boolean } {
   const [state, setState] = useState<{ spaces: LawWorkSpaceSummary[] | null; failed: boolean }>({ spaces: null, failed: false });
   useEffect(() => {
     let active = true;

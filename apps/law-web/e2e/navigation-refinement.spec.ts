@@ -59,7 +59,7 @@ test('the module rail opens each module panel by keyboard and marks the current 
   await expect(page).toHaveURL(/\/expedicoes\/tarefas$/);
   await expect(page.getByRole('heading', { name: 'Gestão de Expedições' })).toBeVisible();
   const rail = page.getByRole('navigation', { name: 'Módulos' });
-  await expect(rail.getByRole('link')).toHaveText(['', 'E', 'P', 'A', 'S']);
+  await expect(rail.getByRole('link')).toHaveText(['', '⌂', 'E', 'P', 'A', 'S']);
   const nav = page.getByRole('navigation', { name: 'Navegação principal' });
   await expect(nav).toContainText('Gestão de Expedições');
   await expect(nav.getByRole('link', { name: 'Tarefas e expedições' })).toHaveAttribute('aria-current', 'page');
@@ -172,7 +172,7 @@ test('embedded mobile navigation remains vertical and clear of the host header',
   expect(barBox).not.toBeNull();
   expect(closeBox).not.toBeNull();
   expect(closeBox!.y).toBeGreaterThanOrEqual(barBox!.y + barBox!.height);
-  await expect(dialog.locator('.module-panel__link')).toHaveCount(34);
+  await expect(dialog.locator('.module-panel__link')).toHaveCount(35);
   for (const list of await dialog.locator('.module-panel__list').all()) {
     await expect(list).toHaveCSS('display', 'grid');
     expect(await list.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
@@ -246,7 +246,7 @@ for (const { width, top, height } of [{ width: 767, top: 8, height: 56 }, { widt
       const brandBox = await brand.boundingBox();
       expect(brandBox!.y).toBeGreaterThanOrEqual(bar!.y + bar!.height);
       await brand.click();
-      await expect(pilot.getByRole('heading', { name: 'Central' })).toBeVisible();
+      await expect(pilot.getByRole('heading', { name: 'Painel geral', level: 1 })).toBeVisible();
     } else {
       await expect(pilot.locator('.app-topbar')).toBeHidden();
       const session = pilot.getByRole('group', { name: 'Sua sessão' });

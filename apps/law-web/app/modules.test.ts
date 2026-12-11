@@ -5,16 +5,16 @@ const expedicoes = lawModules.find((module) => module.id === 'expedicoes')!;
 const link = (label: string) => expedicoes.items.find((item) => item.label === label)!;
 
 describe('menu lateral por módulo', () => {
-  it('names the four sections as the approved plan does', () => {
-    expect(lawModules.filter((module) => !module.legacyOnly).map((module) => module.name)).toEqual(['Gestão de Expedições', 'Gestão de Processos', 'Gestão de Pessoas', 'Gestão do Sistema']);
+  it('names the four sections as the approved plan does, after the Início', () => {
+    expect(lawModules.filter((module) => !module.legacyOnly && module.id !== 'inicio').map((module) => module.name)).toEqual(['Gestão de Expedições', 'Gestão de Processos', 'Gestão de Pessoas', 'Gestão do Sistema']);
   });
 
   it('shows only the modules and items the profile may open', () => {
     const modules = visibleModules(['work.read', 'process.read']);
-    expect(modules.map((module) => module.id)).toEqual(['expedicoes', 'processos', 'sistema']);
-    expect(modules[0]!.settings).toEqual([]);
-    expect(modules[0]!.action).toBeUndefined();
-    expect(modules[2]!.items.map((item) => item.label)).toEqual(['Usuários e permissões']);
+    expect(modules.map((module) => module.id)).toEqual(['inicio', 'expedicoes', 'processos', 'sistema']);
+    expect(modules[1]!.settings).toEqual([]);
+    expect(modules[1]!.action).toBeUndefined();
+    expect(modules[3]!.items.map((item) => item.label)).toEqual(['Usuários e permissões']);
   });
 
   it('finds the module of a route', () => {
@@ -22,7 +22,13 @@ describe('menu lateral por módulo', () => {
     expect(moduleForPath('/processos')).toBe('processos');
     expect(moduleForPath('/sistema/auditoria')).toBe('sistema');
     expect(moduleForPath('/processosx')).toBeNull();
-    expect(moduleForPath('/')).toBeNull();
+    expect(moduleForPath('/')).toBe('inicio');
+  });
+
+  it('opens the Início to any reader of a module and to nobody else', () => {
+    expect(visibleModules(['person.read']).map((module) => module.id)).toContain('inicio');
+    expect(visibleModules(['audit.read']).map((module) => module.id)).not.toContain('inicio');
+    expect(visibleModules([]).map((module) => module.id)).not.toContain('inicio');
   });
 
   it('lights one item at a time', () => {

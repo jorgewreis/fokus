@@ -1,0 +1,175 @@
+'use client';
+
+import type { LawHomeCardId, LawHomeLayout, LawHomePlacement } from '@fokus/contracts';
+import { EmptyState, PageShell } from '@fokus/ui';
+import { useRouter } from 'next/navigation';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { ResponsiveGridLayout, useContainerWidth, type Layout, type LayoutItem } from 'react-grid-layout';
+import 'react-grid-layout/css/styles.css';
+import { CENTRAL_NARROW_BREAKPOINT } from '../central/grid-layout';
+import { TaskDataProvider } from '../central/central-widgets';
+import { useSpaceBase } from '../central/central-workspace';
+import '../central/central.css';
+import { landingPath } from '../modules';
+import { useLawSession } from '../session-context';
+import { HOME_CARDS, HOME_MODULE_ORDER } from './home-catalog';
+import { HomeCard, SummaryProvider } from './home-cards';
+import { addCard, applyGridItems, availableToAdd, gridItems, HOME_ROW_HEIGHT, removeCard, resetLayout, shownCards, stackedItems } from './home-layout';
+import { useHomeLayout } from './use-home-layout';
+import './home.css';
+
+function Notice({ title, children, alert }: { title: string; children?: ReactNode; alert?: boolean }) {
+  return <section className="route-state fs-card" role={alert ? 'alert' : 'status'}><h2>{title}</h2>{children}</section>;
+}
+
+/** Painel geral: a página inicial, com os cartões que o usuário escolheu dos painéis de cada módulo. */
+export function HomeWorkspace() {
+  const { session, authorization } = useLawSession();
+  const router = useRouter();
+  const permissions = useMemo(() => (authorization?.moduleEnabled ? authorization.permissions : []), [authorization]);
+  const readsAnything = ['work.read', 'process.read', 'person.read'].some((permission) => permissions.includes(permission));
+  // Sem leitura em nenhum módulo não há o que resumir: a raiz volta ao comportamento anterior, que explica a falta de perfil.
+  useEffect(() => { if (!readsAnything) router.replace(landingPath(permissions)); }, [readsAnything, router, permissions]);
+  if (!readsAnything) return <Notice title="Abrindo o painel…" />;
+  return (
+    <PageShell className="central home">
+      <header className="central-heading">
+        <div>
+          <h1>Painel geral</h1>
+          <p>{session.unitName ?? 'Unidade sem nome cadastrado'}</p>
+        </div>
+      </header>
+      <Board permissions={permissions} />
+    </PageShell>
+  );
+}
+
+function Board({ permissions }: { permissions: readonly string[] }) {
+  const { layout, loaded, problem, commit } = useHomeLayout();
+  const { base, failed, empty: noSpace } = useSpaceBase();
+  const baseNote = failed ? 'Não foi possível carregar.' : noSpace ? 'A unidade não tem espaço de trabalho ativo.' : 'Carregando…';
+  const cards = shownCards(layout, permissions);
+  const needsExpeditions = cards.some((card) => HOME_CARDS[card.id].module === 'Expedições');
+
+  if (!loaded && problem) return <Notice title="Não foi possível carregar o painel" alert><p>{problem}</p></Notice>;
+  if (!loaded) return <Notice title="Carregando o painel…" />;
+
+  const toolbar = (
+    <div className="central-toolbar">
+      {problem && <p className="central-problem" role="alert">{problem}</p>}
+      <AddMenu layout={layout} permissions={permissions} onChange={commit} />
+    </div>
+  );
+  const empty = cards.length === 0
+    ? <EmptyState title="Nenhum cartão no painel"><p>Use “Adicionar cartão” para trazer os números dos painéis de cada módulo.</p></EmptyState>
+    : null;
+
+  const grid = (
+    <SummaryProvider processes={cards.some((card) => HOME_CARDS[card.id].module === 'Processos')} people={cards.some((card) => HOME_CARDS[card.id].module === 'Pessoas')}>
+      <Grid layout={layout} cards={cards} base={base} baseNote={baseNote} onCommit={commit} />
+    </SummaryProvider>
+  );
+  return (
+    <>
+      {toolbar}
+      {empty}
+      {cards.length > 0 && (needsExpeditions && base ? <TaskDataProvider base={base}>{grid}</TaskDataProvider> : grid)}
+    </>
+  );
+}
+
+type GridProps = { layout: LawHomeLayout; cards: LawHomePlacement[]; base: string | null; baseNote: string; onCommit: (next: LawHomeLayout) => void };
+
+function Grid({ layout, cards, base, baseNote, onCommit }: GridProps) {
+  const { width, containerRef, mounted } = useContainerWidth({ measureBeforeMount: true });
+  const narrow = width < CENTRAL_NARROW_BREAKPOINT;
+
+  // As posições só são guardadas pela grade larga; a estreita é uma coluna derivada delas e não se move.
+  const saveFrom = (next: Layout) => {
+    if (narrow) return;
+    const updated = applyGridItems(layout, next.map((item: LayoutItem) => ({ i: item.i, x: item.x, y: item.y, w: item.w, h: item.h })));
+    if (JSON.stringify(updated.cards) === JSON.stringify(layout.cards)) return;
+    onCommit(updated);
+  };
+
+  return (
+    <div ref={containerRef} className="central-grid-host">
+      {mounted && (
+        <ResponsiveGridLayout
+          className="central-grid"
+          width={width}
+          breakpoints={{ lg: CENTRAL_NARROW_BREAKPOINT, sm: 0 }}
+          cols={{ lg: 12, sm: 1 }}
+          layouts={{ lg: gridItems(cards), sm: stackedItems(cards) }}
+          rowHeight={HOME_ROW_HEIGHT}
+          margin={[12, 12]}
+          containerPadding={[0, 0]}
+          dragConfig={{ enabled: !narrow, bounded: true, handle: '.home-card__handle', cancel: 'button, a, input, select, textarea' }}
+          resizeConfig={{ enabled: !narrow, handles: ['se'] }}
+          onDragStop={saveFrom}
+          onResizeStop={saveFrom}
+        >
+          {cards.map((card) => (
+            <div key={card.id} data-card={card.id}>
+              <HomeCard id={card.id} base={base} baseNote={baseNote} onRemove={(id: LawHomeCardId) => onCommit(removeCard(layout, id))} />
+            </div>
+          ))}
+        </ResponsiveGridLayout>
+      )}
+    </div>
+  );
+}
+
+/** "Adicionar cartão": o catálogo do que o perfil pode ver e ainda não está no painel, por módulo, e a restauração do padrão. */
+function AddMenu({ layout, permissions, onChange }: { layout: LawHomeLayout; permissions: readonly string[]; onChange: (next: LawHomeLayout) => void }) {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const options = availableToAdd(layout, permissions);
+
+  useEffect(() => {
+    if (!open) return;
+    const close = (event: MouseEvent) => { if (!root.current?.contains(event.target as Node)) setOpen(false); };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      setOpen(false);
+      trigger.current?.focus();
+    };
+    document.addEventListener('mousedown', close);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('mousedown', close);
+      document.removeEventListener('keydown', escape);
+    };
+  }, [open]);
+
+  return (
+    <div className="central-display" ref={root}>
+      <button ref={trigger} type="button" className="central-display__trigger" aria-expanded={open} aria-controls="home-add-panel" onClick={() => setOpen(!open)}>
+        Adicionar cartão
+      </button>
+      {open && (
+        <div id="home-add-panel" className="central-display__panel home-add">
+          {options.length === 0 && <p className="central-note">Todos os cartões disponíveis para o seu perfil já estão no painel.</p>}
+          {HOME_MODULE_ORDER.map((module) => {
+            const ids = options.filter((id) => HOME_CARDS[id].module === module);
+            if (ids.length === 0) return null;
+            return (
+              <div key={module} className="central-display__group home-add__group">
+                <p className="home-add__module">{module}</p>
+                {ids.map((id) => (
+                  <button key={id} type="button" className="home-add__option" onClick={() => onChange(addCard(layout, id))}>
+                    + {HOME_CARDS[id].title}
+                  </button>
+                ))}
+              </div>
+            );
+          })}
+          <button type="button" className="central-display__reset" onClick={() => { onChange(resetLayout()); setOpen(false); }}>
+            Restaurar disposição padrão
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}

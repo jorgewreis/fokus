@@ -8,6 +8,9 @@ import {
   defaultLawCentralLayout,
   isLawCentralLayout,
   lawCentralLayoutSchema,
+  defaultLawHomeLayout,
+  isLawHomeLayout,
+  lawHomeLayoutSchema,
   lawTaskListPreferencesSchema,
   lawTaskListQuerySchema,
   type ExpeditionPriority,
@@ -17,6 +20,7 @@ import {
   type LawTaskDueStatus,
   type LawTaskList,
   type LawCentralLayout,
+  type LawHomeLayout,
   type LawTaskListPreferences,
   type LawTaskListQuery,
   type LawUnitMember,
@@ -36,6 +40,7 @@ const TIME_ZONE = 'America/Bahia';
 const DAY_MS = 24 * 60 * 60 * 1000;
 const TASK_VIEW = 'tasks';
 const CENTRAL_VIEW = 'central';
+const HOME_VIEW = 'home';
 type AssignmentCandidatePurpose = 'manual' | 'creation_rule';
 export type AssignmentCandidate = { subject: string; displayName: string | null; role: LawRole; openTasks: number };
 
@@ -426,6 +431,17 @@ export class WorkListingService {
     await this.writeStored(session, CENTRAL_VIEW, layout);
   }
 
+  /** Cartões do Painel geral e as suas posições. Só a disposição é guardada: cada cartão consulta os próprios dados, com as permissões do usuário. */
+  async readHomeLayout(session: LawSession): Promise<LawHomeLayout> {
+    const stored = await this.readStored(session, HOME_VIEW);
+    return isLawHomeLayout(stored) ? stored : defaultLawHomeLayout();
+  }
+
+  async saveHomeLayout(session: LawSession, layout: LawHomeLayout): Promise<void> {
+    if (!isLawHomeLayout(layout)) throw new InvalidViewPreferencesError();
+    await this.writeStored(session, HOME_VIEW, layout);
+  }
+
   private async readStored(session: LawSession, view: string): Promise<unknown> {
     const [rows] = await this.pool.execute<Array<RowDataPacket & { preferences: unknown }>>(`SELECT preferences
       FROM law_user_view_preferences
@@ -644,6 +660,27 @@ export function registerWorkListingRoutes(app: FastifyInstance, pool: Pool, serv
     if (!access) return reply;
     try {
       await service.saveCentralLayout(access.session, request.body);
+      return reply.code(204).send();
+    } catch (error) {
+      if (error instanceof InvalidViewPreferencesError) return reply.code(422).send({ error: 'invalid_view_preferences' });
+      throw error;
+    }
+  });
+
+  // O Painel geral reúne cartões de vários módulos; basta uma permissão de leitura de qualquer um deles para abri-lo.
+  app.get('/me/view-preferences/home', async (request, reply) => {
+    const access = await authorize(request, reply, 'work.read', 'process.read', 'person.read');
+    if (!access) return reply;
+    return reply.send(await service.readHomeLayout(access.session));
+  });
+
+  app.put<{ Body: LawHomeLayout }>('/me/view-preferences/home', {
+    schema: { body: lawHomeLayoutSchema },
+  }, async (request, reply) => {
+    const access = await authorize(request, reply, 'work.read', 'process.read', 'person.read');
+    if (!access) return reply;
+    try {
+      await service.saveHomeLayout(access.session, request.body);
       return reply.code(204).send();
     } catch (error) {
       if (error instanceof InvalidViewPreferencesError) return reply.code(422).send({ error: 'invalid_view_preferences' });

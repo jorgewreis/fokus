@@ -1,0 +1,35 @@
+import type { LawHomeCardId } from '@fokus/contracts';
+
+export type HomeModuleTag = 'Expedições' | 'Processos' | 'Pessoas';
+
+export type HomeCardInfo = {
+  title: string;
+  sub: string;
+  module: HomeModuleTag;
+  /** Permissão que o perfil precisa ter; sem ela o cartão some do painel e do catálogo. */
+  permission: 'work.read' | 'process.read' | 'person.read';
+  /** Indicador numérico: título pequeno e número grande. */
+  kpi?: boolean;
+};
+
+/** Os cartões que o Painel geral oferece: os mesmos números dos painéis de cada módulo. */
+export const HOME_CARDS: Readonly<Record<LawHomeCardId, HomeCardInfo>> = {
+  'exp.mine': { title: 'Minhas tarefas', sub: 'Atribuídas a você', module: 'Expedições', permission: 'work.read', kpi: true },
+  'exp.overdue': { title: 'Vencidas', sub: 'Prazo antes de hoje', module: 'Expedições', permission: 'work.read', kpi: true },
+  'exp.dueToday': { title: 'Vencem hoje', sub: 'Prazo no dia de hoje', module: 'Expedições', permission: 'work.read', kpi: true },
+  'exp.pendingConfirmation': { title: 'Aguardando confirmação', sub: 'Atribuições a aceitar', module: 'Expedições', permission: 'work.read', kpi: true },
+  'exp.deadlines': { title: 'Prazos dos últimos 15 dias', sub: 'Prazo de cada dia e como está agora', module: 'Expedições', permission: 'work.read' },
+  'exp.pendencies': { title: 'Pendências', sub: 'O que precisa de atenção agora', module: 'Expedições', permission: 'work.read' },
+  'exp.expeditions': { title: 'Expedição mais urgente', sub: 'A expedição que pede atenção primeiro', module: 'Expedições', permission: 'work.read' },
+  'proc.total': { title: 'Processos cadastrados', sub: 'Na unidade', module: 'Processos', permission: 'process.read', kpi: true },
+  'proc.withNews': { title: 'Processos com novidade', sub: 'Não vistos nas consultas externas', module: 'Processos', permission: 'process.read', kpi: true },
+  'proc.noSituation': { title: 'Processos sem situação', sub: 'A consultar', module: 'Processos', permission: 'process.read', kpi: true },
+  'proc.restricted': { title: 'Processos restritos', sub: 'Sem consulta externa', module: 'Processos', permission: 'process.read', kpi: true },
+  'proc.situations': { title: 'Processos por situação', sub: 'As situações mais frequentes', module: 'Processos', permission: 'process.read' },
+  'pes.total': { title: 'Pessoas cadastradas', sub: 'Na unidade', module: 'Pessoas', permission: 'person.read', kpi: true },
+  'pes.natural': { title: 'Pessoas físicas', sub: 'Contatos e partes', module: 'Pessoas', permission: 'person.read', kpi: true },
+  'pes.legal': { title: 'Pessoas jurídicas', sub: 'Empresas e órgãos', module: 'Pessoas', permission: 'person.read', kpi: true },
+  'pes.recent': { title: 'Novas no mês', sub: 'Últimos 30 dias', module: 'Pessoas', permission: 'person.read', kpi: true },
+};
+
+export const HOME_MODULE_ORDER: readonly HomeModuleTag[] = ['Expedições', 'Processos', 'Pessoas'];
