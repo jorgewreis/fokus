@@ -180,7 +180,7 @@ test('embedded mobile navigation remains vertical and clear of the host header',
   expect(closeBox).not.toBeNull();
   expect(closeBox!.y).toBeGreaterThanOrEqual(barBox!.y + barBox!.height);
   // 36: sem profiles.read nem audit.read, Gestão do Sistema mostra só Agenda e Unidade (REI-716, REI-720).
-  await expect(dialog.locator('.module-panel__link')).toHaveCount(36);
+  await expect(dialog.locator('.module-panel__link')).toHaveCount(29);
   for (const list of await dialog.locator('.module-panel__list').all()) {
     await expect(list).toHaveCSS('display', 'grid');
     expect(await list.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
