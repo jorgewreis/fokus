@@ -44,6 +44,21 @@ export type LawUnitMemberView = {
   updatedAt: string;
 };
 
+/** Convite ou cadastro ainda sem aceite (REI-727). Nunca traz CPF nem o e-mail inteiro. */
+export type LawInvitationView = {
+  invitationId: string;
+  kind: 'invite' | 'register';
+  displayName: string | null;
+  emailMasked: string;
+  roleCode: LawAuthorizationView['role'];
+  invitedBySubject: string;
+  createdAt: string;
+  expiresAt: string;
+  state: 'pending' | 'expired';
+};
+
+export type LawInvitationList = { available: boolean; items: LawInvitationView[] };
+
 export type LawProfileAuditView = {
   occurredAt: string;
   action: string;
