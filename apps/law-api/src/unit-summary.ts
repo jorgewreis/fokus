@@ -128,9 +128,9 @@ export async function storeUnitSummary(pool: Pool, scope: { organizationId: stri
         source_updated_at = VALUES(source_updated_at), synced_at = CURRENT_TIMESTAMP(3)`,
     [scope.organizationId, scope.unitId, s.planCode, s.planName, s.status, s.startedOn, s.validUntil, s.graceUntil, sentAt]);
     await connection.execute('DELETE FROM law_unit_subscription_modules WHERE organization_id = ? AND unit_id = ?', [scope.organizationId, scope.unitId]);
-    for (const module of s.modules) {
+    for (const entry of s.modules) {
       await connection.execute(`INSERT INTO law_unit_subscription_modules (organization_id, unit_id, module_code, module_name, status, valid_until)
-        VALUES (?, ?, ?, ?, ?, ?)`, [scope.organizationId, scope.unitId, module.code, module.name, module.status, module.validUntil]);
+        VALUES (?, ?, ?, ?, ?, ?)`, [scope.organizationId, scope.unitId, entry.code, entry.name, entry.status, entry.validUntil]);
     }
     await connection.commit();
     return 'stored';
