@@ -69,8 +69,9 @@ CLOUD_OIDC_ISSUER=https://dev.fokuscloud.com.br
 CLOUD_OIDC_CLIENT_ID=fokus-law-web
 CLOUD_OIDC_REDIRECT_URI=https://law.ios1vcrime.com.br/auth/callback
 LAW_API_INTERNAL_URL=http://127.0.0.1:3401
-# Depois do login, volta ao shell da Vara já com o módulo aberto no iframe.
-LAW_WEB_POST_LOGIN_URL=https://dev.ios1vcrime.com.br/home.php?abrir=fokusexpedicoes
+# O Law é a casca: depois do login a pessoa fica nele. (Valor antigo, do tempo do iframe:
+# https://dev.ios1vcrime.com.br/home.php?abrir=fokusexpedicoes; ainda funciona, com um salto a mais.)
+LAW_WEB_POST_LOGIN_URL=https://law.ios1vcrime.com.br/
 ```
 
 Não há segredo compartilhado com o site da Vara.
@@ -85,7 +86,12 @@ No `.env` do DEV da Vara, defina somente:
 
 ```dotenv
 FOKUS_MODULE_URL=https://law.ios1vcrime.com.br
+# Depois do login, a home.php leva o usuário interno direto ao Fokus Law (casca nova, sem clicar em "Expedições").
+FOKUS_SHELL_ENTRADA=1
 ```
+
+Com `FOKUS_SHELL_ENTRADA=1` o Law, aberto em página inteira, redireciona sozinho ao login do Cloud quando não há sessão
+(só dentro de iframe ele mostra o botão "Entrar"). `/home.php?legado=1` mantém o menu antigo.
 
 Sem essa variável, o item "Fokus" não aparece no menu, e a página responde 404.
 
