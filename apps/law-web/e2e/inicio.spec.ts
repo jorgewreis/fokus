@@ -147,13 +147,11 @@ test('filtra o número de um cartão de Expedições por tipo e prioridade, most
   await expect(card.getByText('Tipo: Tarefa · Prioridade: Alta')).toBeVisible();
   await expect(card.locator('.central-kpi__value')).toContainText('2');
   await expect.poll(() => calls.some((call) => call.key === 'GET /workspaces/space/tasks' && call.query.includes('due=overdue') && call.query.includes('priority=high') && call.query.includes('type=task'))).toBe(true);
-  await expect.poll(() => saved(calls).length).toBeGreaterThan(0);
-  const last = saved(calls).at(-1)!.cards.find((item) => item.id === 'exp.overdue') as { filter?: unknown };
-  expect(last.filter).toEqual({ type: 'task', priority: 'high' });
+  await expect.poll(() => (saved(calls).at(-1)?.cards.find((item) => item.id === 'exp.overdue') as { filter?: unknown } | undefined)?.filter).toEqual({ type: 'task', priority: 'high' });
 
   await panel.getByRole('button', { name: 'Limpar filtro' }).click();
   await expect(card.getByText('Filtrado')).toHaveCount(0);
-  await expect.poll(() => (saved(calls).at(-1)!.cards.find((item) => item.id === 'exp.overdue') as { filter?: unknown }).filter).toBeUndefined();
+  await expect.poll(() => (saved(calls).at(-1)?.cards.find((item) => item.id === 'exp.overdue') as { filter?: unknown } | undefined)?.filter).toBeUndefined();
 });
 
 test('os cartões de lista e o de situação não têm botão de filtro', async ({ page }) => {
@@ -219,7 +217,7 @@ test('filtra os cartões de Processos por situação e classe e os de Pessoas po
   await expect(proc.getByText('Situação: Suspenso')).toBeVisible();
   await expect(proc.locator('.central-kpi__value')).toContainText('20');
   await expect.poll(() => calls.some((call) => call.key === 'GET /processes/summary' && call.query.includes('situation=Suspenso'))).toBe(true);
-  await expect.poll(() => (saved(calls).at(-1)!.cards.find((item) => item.id === 'proc.total') as { filter?: unknown }).filter).toEqual({ situation: 'Suspenso' });
+  await expect.poll(() => (saved(calls).at(-1)?.cards.find((item) => item.id === 'proc.total') as { filter?: unknown } | undefined)?.filter).toEqual({ situation: 'Suspenso' });
 
   await page.getByRole('button', { name: 'Filtrar o cartão Pessoas cadastradas' }).click({ force: true });
   await page.getByRole('dialog', { name: 'Filtro do cartão Pessoas cadastradas' }).getByLabel('Documento').selectOption('cpf');
