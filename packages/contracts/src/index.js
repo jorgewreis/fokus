@@ -990,6 +990,7 @@ export const LAW_HOME_CARD_IDS = [
   'exp.mine', 'exp.overdue', 'exp.dueToday', 'exp.pendingConfirmation', 'exp.deadlines', 'exp.pendencies', 'exp.expeditions',
   'proc.total', 'proc.withNews', 'proc.noSituation', 'proc.restricted', 'proc.situations',
   'pes.total', 'pes.natural', 'pes.legal', 'pes.recent',
+  'sis.members', 'sis.suspended', 'sis.withoutCpf', 'sis.profiles', 'sis.accessChanges',
 ];
 export const LAW_HOME_LAYOUT_VERSION = 1;
 /** Tamanho máximo do título que o usuário dá a um cartão. */
@@ -1345,6 +1346,23 @@ export const lawPersonDetailSchema = {
       type: 'object', additionalProperties: false, required: ['personId', 'fullName', 'role'],
       properties: { personId: { type: 'string', minLength: 1, maxLength: 64 }, fullName: linkedName, role: optionalText(80) },
     } },
+  },
+};
+
+/**
+ * Resumo da Gestão do Sistema para o Painel geral: cada número é nulo quando o perfil não tem a permissão que o protege
+ * (usuários e perfis pedem profiles.read, as alterações de acesso pedem audit.read).
+ */
+export const lawSystemSummarySchema = {
+  type: 'object', additionalProperties: false,
+  required: ['members', 'suspended', 'withoutCpf', 'profiles', 'accessChanges', 'generatedAt'],
+  properties: {
+    members: { type: ['integer', 'null'], minimum: 0 },
+    suspended: { type: ['integer', 'null'], minimum: 0 },
+    withoutCpf: { type: ['integer', 'null'], minimum: 0 },
+    profiles: { type: ['integer', 'null'], minimum: 0 },
+    accessChanges: { type: ['integer', 'null'], minimum: 0 },
+    generatedAt: { type: 'string', format: 'date-time' },
   },
 };
 

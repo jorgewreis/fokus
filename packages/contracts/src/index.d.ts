@@ -785,7 +785,8 @@ export declare function isLawCentralLayout(value: unknown): value is LawCentralL
 export type LawHomeCardId =
   | 'exp.mine' | 'exp.overdue' | 'exp.dueToday' | 'exp.pendingConfirmation' | 'exp.deadlines' | 'exp.pendencies' | 'exp.expeditions'
   | 'proc.total' | 'proc.withNews' | 'proc.noSituation' | 'proc.restricted' | 'proc.situations'
-  | 'pes.total' | 'pes.natural' | 'pes.legal' | 'pes.recent';
+  | 'pes.total' | 'pes.natural' | 'pes.legal' | 'pes.recent'
+  | 'sis.members' | 'sis.suspended' | 'sis.withoutCpf' | 'sis.profiles' | 'sis.accessChanges';
 
 export interface LawHomePlacement {
   id: LawHomeCardId;
@@ -1258,6 +1259,19 @@ export declare const lawPersonSchema: {
 export declare const lawPersonCompanyLinkSchema: Record<string, unknown>;
 export declare const lawPersonUpdateSchema: Record<string, unknown>;
 export declare const lawPersonDetailSchema: Record<string, unknown>;
+/** Resumo da Gestão do Sistema: cada número é nulo quando o perfil não tem a permissão que o protege. */
+export interface LawSystemSummary {
+  /** Usuários ativos na unidade. */
+  members: number | null;
+  suspended: number | null;
+  /** Usuários ativos sem CPF vinculado. */
+  withoutCpf: number | null;
+  profiles: number | null;
+  /** Alterações de perfis e de acesso nos últimos 7 dias. */
+  accessChanges: number | null;
+  generatedAt: string;
+}
+export declare const lawSystemSummarySchema: Record<string, unknown>;
 /** Painel de Gestão de Pessoas (REI-701): contagens de todo o cadastro da unidade, calculadas no servidor. */
 export interface LawPeopleSummary {
   total: number;

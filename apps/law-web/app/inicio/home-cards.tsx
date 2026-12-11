@@ -1,6 +1,6 @@
 'use client';
 
-import { EXPEDITION_PRIORITIES, LAW_HOME_TITLE_MAX, type ExpeditionPriority, type LawHomeCardFilter, type LawHomeCardId, type LawPeopleSummary, type LawProcessSummary } from '@fokus/contracts';
+import { EXPEDITION_PRIORITIES, LAW_HOME_TITLE_MAX, type ExpeditionPriority, type LawHomeCardFilter, type LawHomeCardId, type LawPeopleSummary, type LawProcessSummary, type LawSystemSummary } from '@fokus/contracts';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { lawGet } from '../../lib/law-api';
 import { Count } from '../analytics/charts';
@@ -13,8 +13,8 @@ import { HOME_CARDS } from './home-catalog';
 import { filterQuery, isFilterable } from './home-layout';
 
 type Load<T> = { status: 'idle' } | { status: 'loading' } | { status: 'failed' } | { status: 'ready'; value: T };
-type Summaries = { processes: Load<LawProcessSummary>; people: Load<LawPeopleSummary> };
-const SummaryContext = createContext<Summaries>({ processes: { status: 'idle' }, people: { status: 'idle' } });
+type Summaries = { processes: Load<LawProcessSummary>; people: Load<LawPeopleSummary>; system: Load<LawSystemSummary> };
+const SummaryContext = createContext<Summaries>({ processes: { status: 'idle' }, people: { status: 'idle' }, system: { status: 'idle' } });
 
 function useSummary<T>(path: string, wanted: boolean): Load<T> {
   const [state, setState] = useState<Load<T>>({ status: 'idle' });
@@ -31,11 +31,12 @@ function useSummary<T>(path: string, wanted: boolean): Load<T> {
   return wanted && state.status === 'idle' ? { status: 'loading' } : state;
 }
 
-/** Lê os resumos de Processos e de Pessoas só se algum cartão deles estiver no painel (o servidor aplica as permissões). */
-export function SummaryProvider({ processes, people, children }: { processes: boolean; people: boolean; children: ReactNode }) {
+/** Lê os resumos de Processos, Pessoas e Sistema só se algum cartão deles estiver no painel (o servidor aplica as permissões). */
+export function SummaryProvider({ processes, people, system, children }: { processes: boolean; people: boolean; system: boolean; children: ReactNode }) {
   const processSummary = useSummary<LawProcessSummary>('/processes/summary', processes);
   const peopleSummary = useSummary<LawPeopleSummary>('/people/summary', people);
-  return <SummaryContext.Provider value={{ processes: processSummary, people: peopleSummary }}>{children}</SummaryContext.Provider>;
+  const systemSummary = useSummary<LawSystemSummary>('/authorization/summary', system);
+  return <SummaryContext.Provider value={{ processes: processSummary, people: peopleSummary, system: systemSummary }}>{children}</SummaryContext.Provider>;
 }
 
 function Kpi({ load, value, unit, context, alert }: { load: Load<unknown>; value: number | null; unit: string; context: string; alert?: boolean }) {
@@ -125,9 +126,10 @@ function FilteredKpi({ id, base, filter }: { id: LawHomeCardId; base: string; fi
 
 /** O conteúdo de um cartão. Os de Expedições leem do mesmo provedor da Central, por isso exigem `base`. */
 export function CardBody({ id, base, baseNote, filter }: { id: LawHomeCardId; base: string | null; baseNote: string; filter?: LawHomeCardFilter }) {
-  const { processes, people } = useContext(SummaryContext);
+  const { processes, people, system } = useContext(SummaryContext);
   const proc = processes.status === 'ready' ? processes.value : null;
   const pes = people.status === 'ready' ? people.value : null;
+  const sis = system.status === 'ready' ? system.value : null;
   // Os cartões de Expedições leem do provedor da Central, que só existe com um espaço de trabalho.
   if (id.startsWith('exp.') && !base) return <p className="central-note" role="status">{baseNote}</p>;
   if (filter && isFilterable(id)) return <FilteredKpi id={id} base={base!} filter={filter} />;
@@ -148,6 +150,11 @@ export function CardBody({ id, base, baseNote, filter }: { id: LawHomeCardId; ba
     case 'pes.natural': return <Kpi load={people} value={pes?.natural ?? null} unit="contatos e partes" context="Físicas cadastradas" />;
     case 'pes.legal': return <Kpi load={people} value={pes?.legal ?? null} unit="empresas e órgãos" context="Jurídicas cadastradas" />;
     case 'pes.recent': return <Kpi load={people} value={pes?.recent ?? null} unit="últimos 30 dias" context="Cadastradas nos últimos 30 dias" />;
+    case 'sis.members': return <Kpi load={system} value={sis?.members ?? null} unit="na unidade" context="Com acesso ativo" />;
+    case 'sis.suspended': return <Kpi load={system} value={sis?.suspended ?? null} unit="suspensos" context="Sem acesso no momento" />;
+    case 'sis.withoutCpf': return <Kpi load={system} value={sis?.withoutCpf ?? null} unit="a vincular" context="Ativos sem CPF vinculado" alert />;
+    case 'sis.profiles': return <Kpi load={system} value={sis?.profiles ?? null} unit="perfis" context="Padrão e criados pela unidade" />;
+    case 'sis.accessChanges': return <Kpi load={system} value={sis?.accessChanges ?? null} unit="nos últimos 7 dias" context="Alterações de perfis e usuários" />;
   }
 }
 

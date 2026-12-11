@@ -725,7 +725,7 @@ export function registerWorkListingRoutes(app: FastifyInstance, pool: Pool, serv
   });
 
   // O Painel geral reúne cartões de vários módulos; basta uma permissão de leitura de qualquer um deles para abri-lo.
-  const HOME_READ: LawPermission[] = ['work.read', 'process.read', 'person.read'];
+  const HOME_READ: LawPermission[] = ['work.read', 'process.read', 'person.read', 'profiles.read', 'audit.read'];
   app.get('/me/view-preferences/home', async (request, reply) => {
     const access = await authorize(request, reply, ...HOME_READ);
     if (!access) return reply;

@@ -10,6 +10,15 @@ describe('disposição do Painel geral', () => {
     expect(shownCards(layout, ['work.read', 'process.read', 'person.read']).length).toBe(layout.cards.length);
   });
 
+  it('os cartões de Sistema seguem a permissão que protege cada número', () => {
+    const layout = { version: 1 as const, cards: ['sis.members', 'sis.accessChanges'].map((id, index) => ({ id: id as 'sis.members', x: index * 3, y: 0, w: 3, h: 2 })) };
+    expect(shownCards(layout, ['profiles.read']).map((card) => card.id)).toEqual(['sis.members']);
+    expect(shownCards(layout, ['audit.read']).map((card) => card.id)).toEqual(['sis.accessChanges']);
+    expect(shownCards(layout, ['work.read']).length).toBe(0);
+    expect(availableToAdd({ version: 1, cards: [] }, ['profiles.read', 'audit.read']).filter((id) => id.startsWith('sis.')).length).toBe(5);
+    expect(isLawHomeLayout(layout)).toBe(true);
+  });
+
   it('remove e adiciona cartões sem repetir nenhum, sempre numa disposição aceita pela API', () => {
     let layout = removeCard(defaultLawHomeLayout(), 'exp.mine');
     expect(layout.cards.some((card) => card.id === 'exp.mine')).toBe(false);
