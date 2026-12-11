@@ -59,7 +59,7 @@ test('the module rail opens each module panel by keyboard and marks the current 
   await expect(page).toHaveURL(/\/expedicoes\/tarefas$/);
   await expect(page.getByRole('heading', { name: 'Gestão de Expedições' })).toBeVisible();
   const rail = page.getByRole('navigation', { name: 'Módulos' });
-  await expect(rail.getByRole('link')).toHaveText(['', '⌂', 'E', 'P', 'A', 'S']);
+  await expect(rail.getByRole('link')).toHaveText(['', '', 'E', 'P', 'A', 'S']);
   const nav = page.getByRole('navigation', { name: 'Navegação principal' });
   await expect(nav).toContainText('Gestão de Expedições');
   await expect(nav.getByRole('link', { name: 'Tarefas e expedições' })).toHaveAttribute('aria-current', 'page');
@@ -127,9 +127,12 @@ for (const theme of ['light'] as const) {
     }
 
     // The module circles keep their dark letter readable on each module color.
-    const circles = await page.locator('.module-rail__module').evaluateAll((links) => links.map((link) => [getComputedStyle(link).color, getComputedStyle(link).backgroundColor]));
+    const circles = await page.locator('.module-rail__module:not(.module-rail__module--home)').evaluateAll((links) => links.map((link) => [getComputedStyle(link).color, getComputedStyle(link).backgroundColor]));
     expect(circles.length).toBeGreaterThanOrEqual(2);
     circles.forEach(([fg, bg]) => expect(ratio(fg!, bg!)).toBeGreaterThanOrEqual(4.5));
+    // A casa do Início não tem círculo: o traço claro precisa ler bem sobre o roxo do trilho.
+    const home = await page.locator('.module-rail__module--home').evaluate((link) => getComputedStyle(link).color);
+    expect(ratio(home, 'rgb(43, 21, 68)')).toBeGreaterThanOrEqual(4.5);
 
     await page.setViewportSize({ width: 375, height: 800 });
     await page.getByRole('button', { name: 'Abrir menu de navegação' }).click();
