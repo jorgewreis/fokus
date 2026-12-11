@@ -1,5 +1,3 @@
--- Solicitação de afastamento: qualquer pessoa da unidade pede o próprio afastamento; a chefia (absences.manage) aprova ou recusa.
--- Só a aprovação cria a linha em law_staff_absences, que é o que prazos e distribuição leem. O motivo e a observação ficam cifrados.
 CREATE TABLE IF NOT EXISTS law_staff_absence_requests (
   organization_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   unit_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
