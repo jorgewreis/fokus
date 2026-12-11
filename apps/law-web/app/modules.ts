@@ -112,10 +112,12 @@ export const lawModules: readonly LawModule[] = [
     base: '/sistema',
     footer: true,
     items: [
-      // Sem Painel (decisão do Jorge, 11/12/2026): o módulo abre em Usuários. Agenda, Unidade e
-      // Assinatura entram aqui, nesta ordem, à medida que forem entregues (REI-711).
+      // Sem Painel (decisão do Jorge, 11/12/2026): o módulo abre em Usuários. Unidade e Assinatura
+      // entram aqui, nesta ordem, à medida que forem entregues (REI-711). A Agenda é de consulta para
+      // todos da unidade, por isso aparece para quem lê qualquer coisa.
       { href: '/sistema/usuarios', label: 'Usuários', permission: 'profiles.read' },
       { href: '/sistema/perfis', label: 'Perfis', permission: 'profiles.read' },
+      { href: '/sistema/agenda', label: 'Agenda', anyPermission: ['work.read', 'process.read', 'person.read', 'profiles.read', 'audit.read'] },
       { href: '/sistema/auditoria', label: 'Auditoria', permission: 'audit.read' },
     ],
     settings: [],
