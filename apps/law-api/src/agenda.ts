@@ -166,8 +166,14 @@ const eventColumns = `event_id AS id, kind, DATE_FORMAT(starts_on, '%Y-%m-%d') A
 export class AgendaService {
   private readonly protector: AbsenceProtector;
 
-  constructor(private readonly pool: Pool, secret: string) {
+  /** `afterCalendarChange` roda depois de criar ou alterar um evento: leva ao dia útil as tarefas abertas cujo prazo passou a cair em dia sem expediente. */
+  constructor(private readonly pool: Pool, secret: string, private readonly afterCalendarChange?: (scope: { organizationId: string; unitId: string }) => Promise<unknown>) {
     this.protector = new AbsenceProtector(secret);
+  }
+
+  private async calendarChanged(session: LawSession): Promise<void> {
+    // O evento já está gravado; se o ajuste falhar, a rotina periódica do servidor o refaz.
+    await this.afterCalendarChange?.({ organizationId: session.tenant.organizationId, unitId: session.tenant.unitId }).catch(() => undefined);
   }
 
   async listEvents(session: LawSession, from: string, to: string): Promise<CalendarEvent[]> {
@@ -187,6 +193,7 @@ export class AgendaService {
       [session.tenant.organizationId, session.tenant.unitId, id, event.kind, event.startsOn, event.endsOn, event.description, event.coverage, session.subject]);
       await this.audit(connection, session, 'agenda.event.created', 'agenda_event', id, { ...event });
     });
+    await this.calendarChanged(session);
     return { id, ...event };
   }
 
@@ -201,6 +208,7 @@ export class AgendaService {
       [event.kind, event.startsOn, event.endsOn, event.description, event.coverage, session.tenant.organizationId, session.tenant.unitId, id]);
       await this.audit(connection, session, 'agenda.event.updated', 'agenda_event', id, { ...event, previous: toEvent(current[0]) });
     });
+    await this.calendarChanged(session);
     return { id, ...event };
   }
 
@@ -376,8 +384,9 @@ const absenceUpdateBody = {
   type: 'object', additionalProperties: false, required: ['kind', 'startsOn', 'endsOn', 'reason', 'note'], properties: absenceFields,
 } as const;
 
-export function registerAgendaRoutes(app: FastifyInstance, pool: Pool, secret: string): void {
-  const service = new AgendaService(pool, secret);
+export function registerAgendaRoutes(app: FastifyInstance, pool: Pool, secret: string,
+  afterCalendarChange?: ConstructorParameters<typeof AgendaService>[2]): void {
+  const service = new AgendaService(pool, secret, afterCalendarChange);
   const session = (request: FastifyRequest) => (request as FastifyRequest & { lawSession: LawSession }).lawSession;
   const resolve = (request: FastifyRequest): Promise<AuthorizationSnapshot | null> => app.authorizationService.resolve(session(request));
   /** Consultar a agenda vale para quem tem perfil ativo na unidade com o módulo habilitado. */

@@ -407,7 +407,12 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     });
     // The days count from the creation: three calendar days after the instant of the call.
     const createdMs = Date.now();
-    expect(Math.abs(Date.parse(expedition.tasks[0]!.dueAt) - (createdMs + 3 * 86_400_000))).toBeLessThan(60_000);
+    // Se o vencimento cair em fim de semana, passa para a segunda-feira (REI-717): de zero a dois dias inteiros depois.
+    const drift = Date.parse(expedition.tasks[0]!.dueAt) - (createdMs + 3 * 86_400_000);
+    const shiftedDays = Math.round(drift / 86_400_000);
+    expect(shiftedDays).toBeGreaterThanOrEqual(0);
+    expect(shiftedDays).toBeLessThanOrEqual(2);
+    expect(Math.abs(drift - shiftedDays * 86_400_000)).toBeLessThan(60_000);
     const [root] = await pool.execute<Array<RowDataPacket & { source_template_id: string; source_template_version: number }>>(`SELECT
       source_template_id, source_template_version FROM law_work_items WHERE organization_id = ? AND unit_id = ? AND work_item_id = ?`,
     ['synthetic-org', 'synthetic-unit', expedition.id]);
@@ -925,7 +930,11 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     const before = Date.now();
     const created = await create({ dueInDays: 10, stage: 'in_progress' });
     expect(created.stage).toBe('in_progress');
-    const elapsed = Date.parse(created.dueAt) - before - 10 * 86_400_000;
+    const drift = Date.parse(created.dueAt) - before - 10 * 86_400_000;
+    const shiftedDays = Math.round(drift / 86_400_000);
+    expect(shiftedDays).toBeGreaterThanOrEqual(0);
+    expect(shiftedDays).toBeLessThanOrEqual(2);
+    const elapsed = drift - shiftedDays * 86_400_000;
     expect(elapsed).toBeGreaterThanOrEqual(0);
     expect(elapsed).toBeLessThan(60_000);
     await expect(create({})).rejects.toBeInstanceOf(TypeError);
@@ -955,7 +964,12 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     const created = await expeditions.createFromTemplate(lead, 'lead', spaceId, { ...input, templateVersion: 1, dueInDays: [30] });
     expect(created.tasks[0]).toMatchObject({ assigneeSubject: null });
     // Thirty calendar days from the creation of the expedition, not from a typed date.
-    expect(Math.abs(Date.parse(created.tasks[0]!.dueAt) - (Date.now() + 30 * 86_400_000))).toBeLessThan(60_000);
+    // Se cair em fim de semana, o vencimento passa para a segunda-feira (REI-717).
+    const drift = Date.parse(created.tasks[0]!.dueAt) - (Date.now() + 30 * 86_400_000);
+    const shiftedDays = Math.round(drift / 86_400_000);
+    expect(shiftedDays).toBeGreaterThanOrEqual(0);
+    expect(shiftedDays).toBeLessThanOrEqual(2);
+    expect(Math.abs(drift - shiftedDays * 86_400_000)).toBeLessThan(60_000);
     const [snapshots] = await pool.execute<RowDataPacket[]>(`SELECT due_in_days AS days, template_version_number AS version
       FROM law_expedition_task_snapshots WHERE expedition_id = ?`, [created.id]);
     expect(snapshots[0]).toMatchObject({ days: 30, version: 1 });
@@ -1138,8 +1152,8 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     await escalation.runDue(now);
     const [early] = await pool.execute<RowDataPacket[]>('SELECT priority FROM law_work_items WHERE work_item_id = ?', [taskId]);
     expect(early[0]!.priority).toBe('low');
-    // Eleven days late with five days per level: two levels, from low to high.
-    await pool.execute('UPDATE law_work_items SET due_at = ? WHERE work_item_id = ?', [new Date('2026-12-09T12:00:00Z'), taskId]);
+    // Fourteen business days late (the count skips weekends, REI-717) with five days per level: two levels, from low to high.
+    await pool.execute('UPDATE law_work_items SET due_at = ? WHERE work_item_id = ?', [new Date('2026-11-30T12:00:00Z'), taskId]);
     // Tasks of other tests may also be late, so only this task is checked; running twice must not raise it again.
     await escalation.runDue(now);
     await escalation.runDue(now);
@@ -1149,7 +1163,7 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
       FROM law_task_priority_history WHERE task_id = ?`, [taskId]);
     expect(history).toHaveLength(1);
     expect(history[0]).toMatchObject({ fromPriority: 'low', toPriority: 'high' });
-    expect(Number(history[0]!.days)).toBe(11);
+    expect(Number(history[0]!.days)).toBe(14);
   });
 
   it('moves a task of a model through its stages one at a time and refuses the ends', async () => {

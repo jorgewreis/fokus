@@ -16,6 +16,7 @@ import { registerComplianceRoutes } from './compliance.js';
 import { registerHierarchyRuleRoutes } from './hierarchy-rules.js';
 import { registerTaskModelRoutes } from './task-models.js';
 import { registerAgendaRoutes } from './agenda.js';
+import { DeadlineAdjuster } from './unit-calendar.js';
 import { registerSectorRoutes } from './sectors.js';
 import { registerTaskStageRoutes } from './task-stages.js';
 import { registerExpeditionOptionRoutes } from './expedition-options.js';
@@ -104,7 +105,8 @@ registerComplianceRoutes(app, database);
 registerHierarchyRuleRoutes(app, database);
 registerTaskModelRoutes(app, database);
 registerSectorRoutes(app, database);
-registerAgendaRoutes(app, database, cpfIdentitySecret);
+const deadlineAdjuster = new DeadlineAdjuster(database);
+registerAgendaRoutes(app, database, cpfIdentitySecret, (scope) => deadlineAdjuster.run(scope));
 registerTaskStageRoutes(app, database);
 registerExpeditionOptionRoutes(app, database);
 registerWorkListingRoutes(app, database);
@@ -156,6 +158,13 @@ const scheduleEscalation = (): void => {
 };
 setTimeout(runEscalation, 20_000);
 scheduleEscalation();
+// Prazos e Agenda (REI-717): ao subir o servidor e depois todo dia às 00:05 de Salvador, leva ao dia útil as tarefas abertas que vencem em dia sem expediente.
+const runDeadlineAdjustment = (): void => { deadlineAdjuster.run().catch((error) => app.log.error(error)); };
+const scheduleDeadlineAdjustment = (): void => {
+  setTimeout(() => { runDeadlineAdjustment(); scheduleDeadlineAdjustment(); }, msUntilBahiaTime(new Date(), 0, 5));
+};
+setTimeout(runDeadlineAdjustment, 15_000);
+scheduleDeadlineAdjustment();
 registerCentralHistoryRoutes(app, database);
 registerCentralDeadlinesRoutes(app, database);
 
