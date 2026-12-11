@@ -75,7 +75,7 @@ test('the module rail opens each module panel by keyboard and marks the current 
 
 test('old addresses move permanently to the module routes and keep the query', async ({ page }) => {
   await mockApi(page, dockReplies);
-  for (const [from, to] of [['/central', '/expedicoes'], ['/analytics', '/expedicoes/relatorios'], ['/processes?cnj=1', '/processos/lista?cnj=1'], ['/settings/permissions', '/sistema/usuarios'], ['/audit', '/sistema/auditoria']] as const) {
+  for (const [from, to] of [['/central', '/expedicoes'], ['/analytics', '/expedicoes/relatorios'], ['/processes?cnj=1', '/processos/acervo?cnj=1'], ['/processos/lista?cnj=1', '/processos/acervo?cnj=1'], ['/settings/permissions', '/sistema/usuarios'], ['/audit', '/sistema/auditoria']] as const) {
     const response = await page.request.get(from, { maxRedirects: 0 });
     expect(response.status()).toBe(308);
     expect(response.headers().location).toBe(to);

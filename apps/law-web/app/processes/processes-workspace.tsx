@@ -43,7 +43,7 @@ export function ProcessesWorkspace() {
   return (
     <PageShell className="tasks processes">
       <header className="tasks-heading">
-        <h1>Processos</h1>
+        <h1>Acervo</h1>
         <p>Processos da unidade, com a consulta ao DataJud e ao DJEN em segundo plano.</p>
       </header>
       {allowed ? <ProcessList canCreate={canCreate} /> : (
@@ -140,7 +140,7 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
     if (cnj) next.set('cnj', cnj);
     else next.delete('cnj');
     const qs = next.toString();
-    router.replace(qs ? `/processos/lista?${qs}` : '/processos/lista', { scroll: false });
+    router.replace(qs ? `/processos/acervo?${qs}` : '/processos/acervo', { scroll: false });
   }
 
   function openProcess(item: LawProcessListItem) {

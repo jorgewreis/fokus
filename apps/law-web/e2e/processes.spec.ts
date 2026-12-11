@@ -90,7 +90,7 @@ test('counts beyond the list limit and folds the remaining classes into Outras',
 
 test('keeps the process list free of the panel', async ({ page }) => {
   await mockApi(page, { ...both, 'GET /processes': { status: 200, body: { processes: items } } });
-  await page.goto('/processos/lista');
+  await page.goto('/processos/acervo');
   await expect(page.getByRole('table').getByRole('button', { name: cnj })).toBeVisible();
   await expect(page.locator('.processes-overview')).toHaveCount(0);
 });
@@ -258,7 +258,7 @@ test('registers a process by CNJ number and secrecy level, then starts the backg
     .toEqual({ cnj, confidentialityLevel: 2 });
   // Grau > 0 não dispara consulta externa (a API recusa com 409 court_consultation_restricted).
   expect(calls.some((call) => call.key === `POST /processes/${cnj}/consultations`)).toBe(false);
-  await expect(page).toHaveURL(new RegExp(`/processos/lista\\?cadastrado=${cnj.replaceAll('.', '\\.')}&sigilo=2`));
+  await expect(page).toHaveURL(new RegExp(`/processos/acervo\\?cadastrado=${cnj.replaceAll('.', '\\.')}&sigilo=2`));
   await expect(page.getByRole('status')).toContainText('cadastrado com sigilo 2');
 });
 
@@ -598,7 +598,7 @@ test('opens the process detail from ?cnj= and keeps the URL in sync', async ({ p
 
   await detail.getByRole('button', { name: 'Fechar' }).click();
   await expect(detail).toHaveCount(0);
-  await expect(page).toHaveURL(/\/processos\/lista\/?$/);
+  await expect(page).toHaveURL(/\/processos\/acervo\/?$/);
 });
 
 test('keeps the open panel situation after saving while the list reloads', async ({ page }) => {

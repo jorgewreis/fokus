@@ -86,7 +86,7 @@ export const lawModules: readonly LawModule[] = [
     base: '/processos',
     items: [
       { href: '/processos', label: 'Painel', permission: 'process.read', exact: true },
-      { href: '/processos/lista', label: 'Processos', permission: 'process.read' },
+      { href: '/processos/acervo', label: 'Acervo', permission: 'process.read' },
     ],
     settings: [
       { href: '/processos/configuracao/setores', label: 'Setores', permission: 'work.catalog.manage' },
