@@ -34,7 +34,8 @@ const covers = (item: { startsOn: string; endsOn: string }, iso: string) => item
 type Panel =
   | { type: 'event'; event: CalendarEvent | null }
   | { type: 'absence'; absence: Absence | null }
-  | { type: 'holidays' };
+  | { type: 'holidays' }
+  | { type: 'follow-up'; absenceId: string };
 
 /**
  * Agenda (REI-716): feriados, dias sem expediente e afastamentos da unidade. Todos consultam; a chefia edita.
@@ -113,6 +114,20 @@ export function AgendaWorkspace() {
       setPanel(null);
       await load();
       setNotice(success);
+    } catch {
+      setNotice('Não foi possível salvar. Confira os dados e tente novamente.');
+    } finally { setSaving(false); }
+  }
+
+  /** Depois de salvar um afastamento, a chefia vê o que ele afeta: tarefas abertas e, se for de chefia, o substituto (REI-718). */
+  async function saveAbsence(input: Record<string, unknown>, existing: Absence | null) {
+    setSaving(true);
+    try {
+      const response = existing ? await lawSend('PUT', `/agenda/absences/${existing.id}`, { ...input, subject: undefined }) : await lawSend('POST', '/agenda/absences', input);
+      const saved = await response.json() as { id: string };
+      await load();
+      setNotice(existing ? 'Afastamento atualizado e auditado.' : 'Afastamento registrado e auditado.');
+      setPanel({ type: 'follow-up', absenceId: saved.id });
     } catch {
       setNotice('Não foi possível salvar. Confira os dados e tente novamente.');
     } finally { setSaving(false); }
@@ -250,14 +265,81 @@ export function AgendaWorkspace() {
         onDelete={panel.event ? () => void send(() => lawSend('DELETE', `/agenda/events/${panel.event!.id}`), 'Evento excluído e auditado.') : undefined} />}
       {panel?.type === 'absence' && <AbsencePanel key={panel.absence?.id ?? 'new'} absence={panel.absence} canManage={canManageAbsences} members={members} saving={saving}
         defaultDate={first} onClose={() => setPanel(null)}
-        onSave={(input) => void send(() => panel.absence ? lawSend('PUT', `/agenda/absences/${panel.absence.id}`, { ...input, subject: undefined })
-          : lawSend('POST', '/agenda/absences', input), panel.absence ? 'Afastamento atualizado e auditado.' : 'Afastamento registrado e auditado.')}
+        onSave={(input) => void saveAbsence(input, panel.absence)}
         onDelete={panel.absence ? () => void send(() => lawSend('DELETE', `/agenda/absences/${panel.absence!.id}`), 'Afastamento excluído e auditado.') : undefined} />}
+      {panel?.type === 'follow-up' && <FollowUpPanel absenceId={panel.absenceId} onClose={() => setPanel(null)} />}
       {panel?.type === 'holidays' && <HolidaysPanel year={year} existing={events} saving={saving} onClose={() => setPanel(null)}
         onSave={(items) => void send(async () => { for (const item of items) await lawSend('POST', '/agenda/events', item); },
           `${items.length} ${items.length === 1 ? 'feriado salvo' : 'feriados salvos'} e auditados.`)} />}
     </PageShell>
   );
+}
+
+type FollowUp = {
+  absence: { id: string; subject: string; displayName: string | null; startsOn: string; endsOn: string };
+  openTaskCount: number; moreTasks: boolean; tasks: Array<{ id: string; title: string; dueAt: string | null }>;
+  isLead: boolean; canAssignSubstitute: boolean; candidates: Array<{ subject: string; displayName: string | null }>; substituteSubject: string | null;
+};
+
+const nextDay = (iso: string) => new Date(Date.parse(`${iso}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+
+/** Aviso à chefia depois do afastamento: tarefas que a pessoa segura e a indicação do substituto, que a chefia confirma. */
+function FollowUpPanel({ absenceId, onClose }: { absenceId: string; onClose: () => void }) {
+  const [data, setData] = useState<FollowUp | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [candidate, setCandidate] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    void lawGet<FollowUp>(`/agenda/absences/${absenceId}/follow-up`).then((next) => { if (active) setData(next); }).catch(() => { if (active) setFailed(true); });
+    return () => { active = false; };
+  }, [absenceId]);
+
+  async function indicate() {
+    if (!data || !candidate) return;
+    setBusy(true);
+    try {
+      // O dia inteiro do afastamento, no horário de Salvador: do começo do primeiro dia ao começo do dia seguinte ao último.
+      await lawSend('POST', '/authorization/substitutes', {
+        leadSubject: data.absence.subject, substituteSubject: candidate, absenceId,
+        validFrom: `${data.absence.startsOn}T00:00:00-03:00`, validUntil: `${nextDay(data.absence.endsOn)}T00:00:00-03:00`,
+      });
+      setData({ ...data, substituteSubject: candidate });
+      setMessage('Substituição indicada para o mesmo período e auditada.');
+    } catch {
+      setMessage('Não foi possível indicar o substituto. A política da unidade pode não permitir substituições.');
+    } finally { setBusy(false); }
+  }
+
+  const name = data ? data.absence.displayName ?? data.absence.subject : '';
+  return <Drawer title="Efeitos do afastamento" subtitle={data ? `${name}: ${periodLabel(data.absence.startsOn, data.absence.endsOn)}` : undefined} onClose={onClose}>
+    {failed && <p role="alert">Não foi possível carregar o acompanhamento. O afastamento já está salvo.</p>}
+    {!data && !failed && <p>Carregando…</p>}
+    {data && <div className="ag-form" aria-label="Acompanhamento do afastamento">
+      <p>Durante o afastamento, {name} deixa de receber tarefas por sorteio ou por regra de alocação.</p>
+      {data.openTaskCount === 0 ? <p>Não há tarefas abertas atribuídas a esta pessoa.</p> : <>
+        <p role="status"><strong>{data.moreTasks ? 'Mais de 20 tarefas abertas' : `${data.openTaskCount} ${data.openTaskCount === 1 ? 'tarefa aberta' : 'tarefas abertas'}`}</strong> atribuídas a {name}. Reatribua o que não puder esperar.</p>
+        <ul className="ag-follow-tasks">{data.tasks.map((task) => <li key={task.id}>{task.title}{task.dueAt ? ` · vence em ${dayLabel(task.dueAt.slice(0, 10))}` : ''}</li>)}</ul>
+      </>}
+      {data.isLead && (data.substituteSubject
+        ? <p role="status">Substituto indicado para este período.</p>
+        : data.canAssignSubstitute
+          ? <div className="ag-substitute">
+            <label className="permissions-field">Substituto no mesmo período
+              <select value={candidate} onChange={(changed) => setCandidate(changed.target.value)}>
+                <option value="">Escolha um servidor disponível</option>
+                {data.candidates.map((item) => <option key={item.subject} value={item.subject}>{item.displayName ?? item.subject}</option>)}
+              </select></label>
+            {data.candidates.length === 0 && <p>Nenhum servidor está livre durante todo o período.</p>}
+            <button type="button" className="permissions-primary-button" disabled={busy || !candidate} onClick={() => void indicate()}>{busy ? 'Indicando…' : 'Indicar substituto'}</button>
+          </div>
+          : <p>Quem se afasta é de chefia. A indicação do substituto é feita pela própria chefia ou pelo administrador, em Usuários.</p>)}
+      {message && <p role="status">{message}</p>}
+    </div>}
+    <div className="permissions-form-actions"><button type="button" className="permissions-primary-button" onClick={onClose}>Concluir</button></div>
+  </Drawer>;
 }
 
 function Drawer({ title, subtitle, onClose, children }: { title: string; subtitle?: string; onClose: () => void; children: React.ReactNode }) {

@@ -10,6 +10,7 @@ import {
 } from '@fokus/contracts';
 import type { LawSession } from '@fokus/auth';
 import { openTaskDemand, resolveRuleAssignee } from './allocation-rules.js';
+import { absentSubjectsOn, calendarDayOf } from './unit-calendar.js';
 import {
   canReadProcessInScope,
   hasLawPermission,
@@ -69,8 +70,11 @@ async function lotteryCandidates(connection: PoolConnection, session: LawSession
     WHERE r.organization_id = ? AND r.unit_id = ? AND r.issuer = ? AND r.status = 'active' AND EXISTS (SELECT 1 FROM law_user_unit_role_profiles AS p WHERE p.issuer = r.issuer AND p.subject = r.subject AND p.organization_id = r.organization_id AND p.unit_id = r.unit_id AND p.role_code = 'server')
     ORDER BY r.subject`, [...demand.values, organizationId, unitId, session.issuer]);
   const candidates: LotteryCandidate[] = [];
+  // Quem está afastado hoje não entra no sorteio (REI-718).
+  const absent = await absentSubjectsOn(connection, session.tenant, calendarDayOf(new Date()));
   // One at a time: a transaction connection runs a single query at once.
   for (const row of rows) {
+    if (absent.has(row.subject)) continue;
     if (!await canReadProcessInScope(connection, process, { ...session, subject: row.subject }, 'server')) continue;
     candidates.push({ subject: row.subject, openTasks: Number(row.openTasks) });
   }

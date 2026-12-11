@@ -8,6 +8,7 @@ import {
   allocationSummary,
 } from './allocation-choice';
 import { personName } from './format';
+import { useAbsentToday, withAbsence } from './absent-today';
 
 export type { AllocationChoice };
 export { allocationLabels, allocationPayload, allocationSummary };
@@ -27,6 +28,7 @@ export type AllocationFieldsProps = {
 export function AllocationFields({ name, legend, value, members, showSelfClaimPolicy = false, error, onChange }: AllocationFieldsProps) {
   const errorId = `${name}-error`;
   const directed = Boolean(members) && value.mode === 'manual';
+  const absent = useAbsentToday();
   return (
     <fieldset className="panel-allocation" aria-describedby={error ? errorId : undefined}>
       <legend>{legend}</legend>
@@ -60,7 +62,7 @@ export function AllocationFields({ name, legend, value, members, showSelfClaimPo
             onChange={(event) => onChange({ ...value, mode: 'manual', assignee: event.target.value })}
           >
             <option value="">Escolher…</option>
-            {members.map((member) => <option key={member.subject} value={member.subject}>{personName(member)}</option>)}
+            {members.map((member) => <option key={member.subject} value={member.subject}>{withAbsence(personName(member), member.subject, absent)}</option>)}
           </select>
         </label>
       )}

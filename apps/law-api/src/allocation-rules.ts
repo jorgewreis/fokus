@@ -10,6 +10,7 @@ import {
 } from '@fokus/contracts';
 import type { LawSession } from '@fokus/auth';
 import { canReadProcessInScope, type LawRole, type ProcessAccess } from './authorization.js';
+import { absentSubjectsOn, calendarDayOf } from './unit-calendar.js';
 
 export class AllocationWorkspaceNotFoundError extends Error {}
 export class AllocationRuleNotFoundError extends Error {}
@@ -91,8 +92,12 @@ async function indicatedByRule(connection: Queryable, session: LawSession, space
  */
 export async function resolveRuleAssignee(connection: Queryable, session: LawSession, spaceId: string,
   taskTypeId: string, process: ProcessAccess & { processId: string }): Promise<string | undefined> {
-  // The first of those indicated who is still a member and may read the process.
-  for (const subject of await indicatedByRule(connection, session, spaceId, taskTypeId)) {
+  // The first of those indicated who is still a member, is not absent today (REI-718) and may read the process.
+  const indicated = await indicatedByRule(connection, session, spaceId, taskTypeId);
+  if (!indicated.length) return undefined;
+  const absent = await absentSubjectsOn(connection, session.tenant, calendarDayOf(new Date()));
+  for (const subject of indicated) {
+    if (absent.has(subject)) continue;
     const [members] = await connection.execute<Array<RowDataPacket & { role: LawRole }>>(`SELECT r.role_code AS role FROM law_user_unit_roles AS r
       JOIN law_user_unit_assignments AS a ON a.issuer = r.issuer AND a.subject = r.subject
         AND a.organization_id = r.organization_id AND a.unit_id = r.unit_id AND a.status = 'active'

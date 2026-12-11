@@ -163,6 +163,17 @@ type AbsenceRow = RowDataPacket & {
 
 const eventColumns = `event_id AS id, kind, DATE_FORMAT(starts_on, '%Y-%m-%d') AS startsOn, DATE_FORMAT(ends_on, '%Y-%m-%d') AS endsOn, description, coverage`;
 
+const FOLLOW_UP_TASKS = 20;
+export type AbsenceFollowUp = {
+  absence: Pick<StaffAbsence, 'id' | 'subject' | 'displayName' | 'startsOn' | 'endsOn'>;
+  /** Até 21: mais que o limite mostrado indica que há mais. */
+  openTaskCount: number; moreTasks: boolean;
+  tasks: Array<{ id: string; title: string; dueAt: string | null }>;
+  isLead: boolean; canAssignSubstitute: boolean;
+  candidates: Array<{ subject: string; displayName: string | null }>;
+  substituteSubject: string | null;
+};
+
 export class AgendaService {
   private readonly protector: AbsenceProtector;
 
@@ -300,6 +311,58 @@ export class AgendaService {
       [session.tenant.organizationId, session.tenant.unitId, id]);
     if (!rows[0]) throw new AgendaNotFoundError();
     return this.toAbsence(session, rows[0], true);
+  }
+
+  /**
+   * O que a chefia precisa saber logo após registrar um afastamento (REI-718): as tarefas abertas que a pessoa segura e, se
+   * quem se afasta é de chefia, quem pode substituí-la no período (servidores que não estão afastados em nenhum dia dele).
+   */
+  async followUp(session: LawSession, id: string): Promise<AbsenceFollowUp> {
+    const absence = await this.get(session, id);
+    const scope = { organizationId: session.tenant.organizationId, unitId: session.tenant.unitId };
+    const [tasks] = await this.pool.execute<Array<RowDataPacket & { id: string; title: string; dueAt: Date | string | null }>>(`SELECT wi.work_item_id AS id, wi.title,
+        wi.due_at AS dueAt
+      FROM law_work_items AS wi
+      JOIN law_work_item_types AS t ON t.organization_id = wi.organization_id AND t.unit_id = wi.unit_id
+        AND t.space_id = wi.space_id AND t.item_type_id = wi.item_type_id AND t.code NOT IN ('expedition', 'determination')
+      JOIN law_workflow_states AS s ON s.organization_id = wi.organization_id AND s.unit_id = wi.unit_id
+        AND s.space_id = wi.space_id AND s.workflow_id = wi.workflow_id AND s.state_id = wi.state_id AND s.is_terminal = FALSE
+      WHERE wi.organization_id = ? AND wi.unit_id = ? AND wi.assignee_issuer = ? AND wi.assignee_subject = ?
+      ORDER BY wi.due_at IS NULL, wi.due_at, wi.work_item_id LIMIT ${FOLLOW_UP_TASKS + 1}`,
+    [scope.organizationId, scope.unitId, session.issuer, absence.subject]);
+    const [leads] = await this.pool.execute<Array<RowDataPacket & { isLead: number }>>(`SELECT EXISTS (SELECT 1 FROM law_user_unit_role_profiles AS p
+      WHERE p.issuer = ? AND p.subject = ? AND p.organization_id = ? AND p.unit_id = ? AND p.role_code = 'lead') AS isLead`,
+    [session.issuer, absence.subject, scope.organizationId, scope.unitId]);
+    const isLead = Boolean(leads[0]?.isLead);
+    let candidates: AbsenceFollowUp['candidates'] = [];
+    if (isLead) {
+      const [rows] = await this.pool.execute<Array<RowDataPacket & { subject: string; displayName: string | null }>>(`SELECT r.subject, a.display_name AS displayName
+        FROM law_user_unit_roles AS r
+        JOIN law_user_unit_assignments AS a ON a.issuer = r.issuer AND a.subject = r.subject
+          AND a.organization_id = r.organization_id AND a.unit_id = r.unit_id AND a.status = 'active'
+        WHERE r.organization_id = ? AND r.unit_id = ? AND r.issuer = ? AND r.status = 'active' AND r.subject <> ?
+          AND EXISTS (SELECT 1 FROM law_user_unit_role_profiles AS p WHERE p.issuer = r.issuer AND p.subject = r.subject
+            AND p.organization_id = r.organization_id AND p.unit_id = r.unit_id AND p.role_code = 'server')
+          AND NOT EXISTS (SELECT 1 FROM law_staff_absences AS x WHERE x.organization_id = r.organization_id AND x.unit_id = r.unit_id
+            AND x.subject = r.subject AND x.starts_on <= ? AND x.ends_on >= ?)
+        ORDER BY a.display_name, r.subject`,
+      [scope.organizationId, scope.unitId, session.issuer, absence.subject, absence.endsOn, absence.startsOn]);
+      candidates = rows.map((row) => ({ subject: row.subject, displayName: row.displayName }));
+    }
+    const [existing] = await this.pool.execute<Array<RowDataPacket & { substituteSubject: string }>>(`SELECT substitute_subject AS substituteSubject
+      FROM law_unit_substitutes WHERE organization_id = ? AND unit_id = ? AND lead_issuer = ? AND lead_subject = ? AND status = 'active' AND absence_id = ? LIMIT 1`,
+    [scope.organizationId, scope.unitId, session.issuer, absence.subject, id]);
+    return {
+      absence: { id, subject: absence.subject, displayName: absence.displayName, startsOn: absence.startsOn, endsOn: absence.endsOn },
+      openTaskCount: Math.min(tasks.length, FOLLOW_UP_TASKS + 1),
+      moreTasks: tasks.length > FOLLOW_UP_TASKS,
+      tasks: tasks.slice(0, FOLLOW_UP_TASKS).map((task) => ({ id: task.id, title: task.title, dueAt: task.dueAt === null ? null : new Date(task.dueAt).toISOString() })),
+      isLead,
+      // Só quem é de chefia indica o próprio substituto (a regra de /authorization/substitutes).
+      canAssignSubstitute: isLead && session.subject === absence.subject,
+      candidates,
+      substituteSubject: existing[0]?.substituteSubject ?? null,
+    };
   }
 
   private scope(session: LawSession, absenceId: string): string {
@@ -441,6 +504,11 @@ export function registerAgendaRoutes(app: FastifyInstance, pool: Pool, secret: s
     reply.header('Cache-Control', 'no-store');
     if (!await authorize(request, 'absences.manage')) return reply.code(403).send({ error: 'permission_denied' });
     try { return await service.updateAbsence(session(request), request.params.id, request.body); } catch (error) { return failure(error, reply); }
+  });
+  app.get<{ Params: { id: string } }>('/agenda/absences/:id/follow-up', { schema: { params: idParams } }, async (request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    if (!await authorize(request, 'absences.manage')) return reply.code(403).send({ error: 'permission_denied' });
+    try { return await service.followUp(session(request), request.params.id); } catch (error) { return failure(error, reply); }
   });
   app.delete<{ Params: { id: string } }>('/agenda/absences/:id', { schema: { params: idParams } }, async (request, reply) => {
     reply.header('Cache-Control', 'no-store');

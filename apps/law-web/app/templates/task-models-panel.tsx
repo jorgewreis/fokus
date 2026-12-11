@@ -9,6 +9,7 @@ import {
   type ModelDraft, type RuleDraft, type StageDraft,
 } from './task-model-form';
 import { StreamIcon } from '../stream-icon';
+import { useAbsentToday, withAbsence } from '../tasks/absent-today';
 
 type Data = { space: LawWorkSpaceSummary; models: LawTaskModel[]; members: LawUnitMember[] };
 
@@ -99,6 +100,7 @@ function ModelForm({ spaceId, model, members, onSaved, onGone }: {
   const [draft, setDraft] = useState<ModelDraft>(() => (model && version ? draftFromVersion(model.name, version) : emptyDraft()));
   const [problem, setProblem] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const absent = useAbsentToday();
   const memberName = (subject: string) => members.find((member) => member.subject === subject)?.displayName ?? subject;
   const set = (patch: Partial<ModelDraft>) => setDraft((current) => ({ ...current, ...patch }));
   const setRule = (index: number, patch: Partial<RuleDraft>) =>
@@ -191,7 +193,7 @@ function ModelForm({ spaceId, model, members, onSaved, onGone }: {
                       <label>Servidor
                         <select value={rule.assigneeSubject} onChange={(event) => setRule(index, { assigneeSubject: event.target.value })}>
                           <option value="">Escolha</option>
-                          {members.map((member) => <option key={member.subject} value={member.subject}>{member.displayName ?? member.subject}</option>)}
+                          {members.map((member) => <option key={member.subject} value={member.subject}>{withAbsence(member.displayName ?? member.subject, member.subject, absent)}</option>)}
                         </select>
                       </label>
                     ) : (

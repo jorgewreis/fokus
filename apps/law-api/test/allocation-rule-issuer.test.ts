@@ -12,9 +12,10 @@ const publicProcess = { processId: 'process', confidentialityLevel: 0 };
 type Rule = { criterion: 'user' | 'role'; issuer: string | null; subject: string | null; role: 'server' | null; active: number };
 const userRule = (selectedIssuer: string | null, active = 1): Rule => ({ criterion: 'user', issuer: selectedIssuer, subject: 'person', role: null, active });
 
-function fixture(rule: Rule | null, options: { memberActive?: boolean; included?: boolean } = {}) {
+function fixture(rule: Rule | null, options: { memberActive?: boolean; included?: boolean; absent?: string[] } = {}) {
   const execute = vi.fn(async (sql: string) => {
     if (sql.includes('FROM law_allocation_rules')) return [rule ? [rule] : [], []];
+    if (sql.includes('FROM law_staff_absences')) return [(options.absent ?? []).map((subject) => ({ subject })), []];
     if (sql.includes('FROM law_work_item_types WHERE')) return [[{ subject: 'default-person' }], []];
     if (sql.includes('SELECT r.subject') && sql.includes('LEFT JOIN')) return [[{ subject: 'role-person' }], []];
     if (sql.includes('SELECT r.role_code AS role')) return [options.memberActive === false ? [] : [{ role: 'server' }], []];
@@ -34,6 +35,13 @@ describe('allocation rule issuer', () => {
     await expect(resolveRuleAssignee(f.connection as never, session, 'space', 'type', publicProcess)).resolves.toBe('person');
     const ruleRead = f.execute.mock.calls.find(([sql]) => sql.includes('FROM law_allocation_rules'));
     expect(ruleRead?.[0]).toContain('assignee_issuer AS issuer');
+  });
+
+  it('does not indicate someone who is absent today (REI-718)', async () => {
+    const f = fixture(userRule(issuer), { absent: ['person'] });
+    await expect(resolveRuleAssignee(f.connection as never, session, 'space', 'type', publicProcess)).resolves.toBeUndefined();
+    const absenceRead = f.execute.mock.calls.find(([sql]) => sql.includes('FROM law_staff_absences'));
+    expect(absenceRead?.[1]).toEqual(['org', 'unit', expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/)]);
   });
 
   it('accepts a rule from a different issuer when that is the session issuer', async () => {

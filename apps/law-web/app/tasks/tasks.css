@@ -322,3 +322,4 @@
 .expedition-document-data { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 0; font-size: 13px; }
 .expedition-document-data dt { color: var(--fokus-text-muted, #5b5666); }
 .expedition-document-data dd { margin: 0; }
+.task-absent { color: var(--task-today); font-size: 11px; white-space: nowrap; }

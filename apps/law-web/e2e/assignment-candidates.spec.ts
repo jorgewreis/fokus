@@ -43,3 +43,18 @@ test('falha de candidatos não usa membros e mantém ações sem escolha de pess
   await expect(bar.getByLabel('Responsável pelas selecionadas')).toHaveCount(0);
   await expect(bar.getByRole('button', { name: /^Sortear/ })).toBeVisible();
 });
+
+test('avisa no seletor de responsável quem está afastado hoje (REI-718)', async ({ page }) => {
+  await mockApi(page, {
+    ...signedIn,
+    'GET /auth/authorization': { status: 200, body: { ...authorization, permissions } },
+    'GET /workspaces/space/members': { status: 200, body: historical },
+    'GET /workspaces/space/assignment-candidates': { status: 200, body: [candidate] },
+    'GET /agenda/absent': { status: 200, body: [{ id: 'a1', subject: 'eligible', displayName: 'Pessoa elegível', startsOn: '2026-12-10', endsOn: '2026-12-14' }] },
+  });
+  await page.goto('/tasks');
+  await page.getByRole('button', { name: 'Filtros', exact: true }).click();
+  await page.getByRole('button', { name: 'Mais filtros', exact: true }).click();
+  await expect(page.getByRole('combobox', { name: 'Responsável', exact: true }).locator('option'))
+    .toContainText(['Todos', 'Pessoa elegível (afastado hoje)', 'Pessoa histórica']);
+});
