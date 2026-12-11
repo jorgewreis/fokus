@@ -154,7 +154,7 @@ test('embedded mobile navigation remains vertical and clear of the host header',
   await page.setViewportSize({ width: 390, height: 844 });
   await mockApi(page, {
     ...signedIn,
-    'GET /auth/authorization': { status: 200, body: { ...authorization, permissions: [...authorization.permissions, 'work.catalog.manage', 'audit.read'] } },
+    'GET /auth/authorization': { status: 200, body: { ...authorization, permissions: [...authorization.permissions, 'work.catalog.manage', 'process.catalog.manage', 'audit.read'] } },
   });
   await page.route('http://127.0.0.1:3400/__host-fixture', (route) => route.fulfill({
     status: 200, contentType: 'text/html; charset=utf-8', body: `<!doctype html><html lang="pt-BR"><body style="margin:0">

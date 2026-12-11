@@ -224,7 +224,7 @@ export function registerSectorMoveRoutes(app: FastifyInstance, pool: Pool,
   app.get('/sector-move-acts', async (request, reply) => {
     reply.header('Cache-Control', 'no-store');
     const authorization = await app.authorizationService.resolve(session(request));
-    if (!authorization || !hasLawPermission(authorization, 'work.read')) return reply.code(403).send({ error: 'permission_denied' });
+    if (!authorization || !(hasLawPermission(authorization, 'process.read') || hasLawPermission(authorization, 'work.read'))) return reply.code(403).send({ error: 'permission_denied' });
     return { acts: await service.listActs(session(request).tenant) };
   });
   app.put<{ Body: { acts: LawSectorMoveAct[] } }>('/sector-move-acts', {
@@ -234,7 +234,7 @@ export function registerSectorMoveRoutes(app: FastifyInstance, pool: Pool,
   }, async (request, reply) => {
     reply.header('Cache-Control', 'no-store');
     const authorization = await app.authorizationService.resolve(session(request));
-    if (!authorization || !hasLawPermission(authorization, 'work.catalog.manage')) return reply.code(403).send({ error: 'permission_denied' });
+    if (!authorization || !hasLawPermission(authorization, 'process.catalog.manage')) return reply.code(403).send({ error: 'permission_denied' });
     try { return { acts: await service.saveActs(session(request), request.body.acts) }; } catch (error) {
       if (error instanceof MoveActsInvalidError) return reply.code(422).send({ error: 'invalid_acts' });
       throw error;

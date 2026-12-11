@@ -6,7 +6,7 @@ import { ExpeditionService } from '../src/expeditions.js';
 import { NotificationService } from '../src/notifications.js';
 import { PeopleService, PersonCompanyInvalidError, PersonTaxIdTakenError } from '../src/people.js';
 import { ProcessService } from '../src/processes.js';
-import { SectorInUseError, SectorInvalidError, SectorNameTakenError, SectorNotFoundError, SectorPersonNotFoundError, SectorService } from '../src/sectors.js';
+import { SectorInUseError, SectorInvalidError, SectorNameTakenError, SectorNotFoundError, SectorPersonInAnotherSectorError, SectorPersonNotFoundError, SectorService } from '../src/sectors.js';
 
 const enabled = process.env.LAW_MYSQL_INTEGRATION === '1';
 if (enabled && (process.env.LAW_DATABASE_HOST !== '127.0.0.1'
@@ -63,6 +63,23 @@ integration('sectors in isolated MySQL', { timeout: 30_000 }, () => {
     expect(changed.queue.map((member) => member.subject)).toEqual(['lead-synthetic']);
     const audit = await pool.execute<RowDataPacket[]>(`SELECT action_code FROM law_audit_events WHERE resource_type = 'sector' AND resource_id = ? ORDER BY occurred_at, action_code`, [complete.id]);
     expect(audit[0].map((row) => row.action_code)).toEqual(['work.sector.updated', 'work.sector.updated']);
+  });
+
+  it('lets a servidor serve one sector only, while the lead may serve several (REI-702)', async () => {
+    const fresh = 'sectors-one-each-synthetic';
+    await pool.execute(`INSERT INTO law_work_spaces (organization_id, unit_id, space_id, code, name, status)
+      VALUES (?, ?, ?, 'sector-one-each', 'One each', 'active')`, ['synthetic-org', 'synthetic-unit', fresh]);
+    // server-synthetic já é suplente do Cartório do outro espaço: em qualquer lugar da unidade, só um setor.
+    await expect(sectors.create(lead, fresh, { name: 'Secretaria', headTitle: null, responsibleSubject: null, deputySubject: 'server-synthetic', queue: [] }))
+      .rejects.toBeInstanceOf(SectorPersonInAnotherSectorError);
+    await expect(sectors.create(lead, fresh, { name: 'Secretaria', headTitle: null, responsibleSubject: null, deputySubject: null, queue: ['server-synthetic'] }))
+      .rejects.toMatchObject({ subject: 'server-synthetic', sector: 'Cartório' });
+    // A chefia responde por mais de um setor.
+    const created = await sectors.create(lead, fresh, { name: 'Secretaria', headTitle: null, responsibleSubject: 'lead-synthetic', deputySubject: null, queue: ['lead-synthetic'] });
+    expect(created.responsible?.subject).toBe('lead-synthetic');
+    // Quem está no mesmo setor pode ser salvo de novo sem conflito consigo mesmo.
+    await expect(sectors.update(lead, space, (await sectors.list(lead, space))[0]!.id, { name: 'Cartório', headTitle: 'Diretor de Secretaria',
+      responsibleSubject: 'lead-synthetic', deputySubject: 'server-synthetic', queue: ['lead-synthetic', 'server-synthetic'] })).resolves.toMatchObject({ name: 'Cartório' });
   });
 
   it('registers the full person, keeps documents sealed, refuses a repeated CPF and summarizes the registry (REI-701)', async () => {

@@ -19,6 +19,7 @@ const permissionGroups = [
     { id: 'work.catalog.manage', label: 'Gerenciar tipos e fluxos' },
     { id: 'process.read', label: 'Consultar processos' },
     { id: 'process.create', label: 'Criar processos' },
+    { id: 'process.catalog.manage', label: 'Gerenciar setores dos processos' },
   ] },
   { title: 'Acesso e governança', items: [
     { id: 'process.inclusions.manage', label: 'Conceder acesso a itens sigilosos' },
