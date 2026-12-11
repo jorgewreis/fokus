@@ -384,7 +384,7 @@ function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps)
 
       {candidateFailures.length > 0 && (
         <p className="tasks-alert" role="alert">Não foi possível carregar as pessoas disponíveis para atribuição.{' '}
-          <button type="button" onClick={() => setCandidateVersion((value) => value + 1)}>Tentar novamente</button>
+          <button type="button" className="fs-btn fs-btn-sm" onClick={() => setCandidateVersion((value) => value + 1)}>Tentar novamente</button>
         </p>
       )}
 

@@ -78,6 +78,14 @@ export function describeAudit(action: string, resourceId: string, data: Record<s
     }
     case 'agenda.absence.created':
       return { topic: 'absences', text: `${who} registrou o afastamento de ${target} em ${period(data.startsOn, data.endsOn)}.`, changes: [] };
+    case 'agenda.absence.requested':
+      return { topic: 'absences', text: `${who} pediu afastamento em ${period(data.startsOn, data.endsOn)}.`, changes: [] };
+    case 'agenda.absence.request_approved':
+      return { topic: 'absences', text: `${who} aprovou o pedido de afastamento de ${target} em ${period(data.startsOn, data.endsOn)}.`, changes: [] };
+    case 'agenda.absence.request_rejected':
+      return { topic: 'absences', text: `${who} recusou o pedido de afastamento de ${target} em ${period(data.startsOn, data.endsOn)}.`, changes: [] };
+    case 'agenda.absence.request_cancelled':
+      return { topic: 'absences', text: `${who} desistiu do pedido de afastamento em ${period(data.startsOn, data.endsOn)}.`, changes: [] };
     case 'agenda.absence.deleted':
       return { topic: 'absences', text: `${who} excluiu o afastamento de ${target} em ${period(data.startsOn, data.endsOn)}.`, changes: [] };
     case 'agenda.absence.updated': {

@@ -87,7 +87,7 @@ export function UsersWorkspace() {
   if (failed) {
     return <PageShell className="permissions-page perm-page">{heading}
       <p className="permissions-live-notice" role="alert">Não foi possível carregar os usuários desta unidade. Confira sua permissão de acesso e tente novamente.</p>
-      <button className="permissions-secondary-button" type="button" onClick={retry}>Tentar novamente</button>
+      <button className="fs-btn" type="button" onClick={retry}>Tentar novamente</button>
     </PageShell>;
   }
 
@@ -167,8 +167,8 @@ export function UsersWorkspace() {
             <div><dt>Última alteração</dt><dd>{dateLabel(inspected.updatedAt)}</dd></div>
           </dl>
           {canManage && <div className="perm4-panel__actions">
-            <button type="button" className="permissions-secondary-button" onClick={() => { setLinkingMember(inspected); setCpf(''); }}>Vincular CPF</button>
-            <button type="button" className="permissions-secondary-button" onClick={() => void changeMemberStatus(inspected)}>{inspected.status === 'active' ? 'Suspender' : 'Ativar'}</button>
+            <button type="button" className="fs-btn" onClick={() => { setLinkingMember(inspected); setCpf(''); }}>Vincular CPF</button>
+            <button type="button" className="fs-btn" onClick={() => void changeMemberStatus(inspected)}>{inspected.status === 'active' ? 'Suspender' : 'Ativar'}</button>
           </div>}
           <h3 className="perm4-panel__subtitle">Alterações desta pessoa</h3>
           {inspectedAudit.length === 0
@@ -221,8 +221,8 @@ export function UsersWorkspace() {
             </label>)}
           </fieldset>
           <div className="perm-dialog-actions">
-            <button type="button" className="perm-secondary-button" onClick={() => setEditingMember(null)}>Cancelar</button>
-            <button type="button" className="perm-primary-button" disabled={editingCodes.length === 0}
+            <button type="button" className="fs-btn" onClick={() => setEditingMember(null)}>Cancelar</button>
+            <button type="button" className="fs-btn fs-btn-primary" disabled={editingCodes.length === 0}
               onClick={() => void saveMemberProfiles(editingMember, editingCodes)}>Salvar perfis</button>
           </div>
         </section>
@@ -234,7 +234,7 @@ export function UsersWorkspace() {
           <form onSubmit={(event) => void linkCpf(event)}>
             <label className="permissions-field">CPF<input autoFocus required inputMode="numeric" autoComplete="off" maxLength={14} placeholder="000.000.000-00" value={cpf} onChange={(event) => setCpf(event.target.value)} /></label>
             <p className="permissions-form-note">O sistema valida os dígitos, guarda somente um identificador criptográfico e registra a alteração na auditoria.</p>
-            <div className="permissions-form-actions"><button type="button" className="permissions-secondary-button" onClick={() => setLinkingMember(null)}>Cancelar</button><button type="submit" className="permissions-primary-button" disabled={saving}>{saving ? 'Vinculando…' : 'Vincular CPF'}</button></div>
+            <div className="permissions-form-actions"><button type="button" className="fs-btn" onClick={() => setLinkingMember(null)}>Cancelar</button><button type="submit" className="fs-btn fs-btn-primary" disabled={saving}>{saving ? 'Vinculando…' : 'Vincular CPF'}</button></div>
           </form>
         </section>
       </div>}

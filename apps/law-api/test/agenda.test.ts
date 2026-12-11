@@ -91,12 +91,32 @@ function fakePool() {
   const absences: Array<Record<string, unknown>> = [];
   const events: Array<Record<string, unknown>> = [];
   const audits: Array<{ action: string; data: Record<string, unknown> }> = [];
-  const members = new Set(['maria', 'jose']);
+  const members = new Set(['maria', 'jose', 'ana', 'bia']);
+  const requests: Array<Record<string, unknown>> = [];
   const execute = async (sql: string, params: unknown[] = []) => {
     if (sql.includes('INSERT INTO law_staff_absences')) {
       const [, , id, , subject, startsOn, endsOn, kind, reasonSealed, noteSealed] = params;
       absences.push({ id, subject, displayName: subject === 'maria' ? 'Maria' : 'José', startsOn, endsOn, kind, reasonSealed, noteSealed });
       return [{ affectedRows: 1 }, []];
+    }
+    if (sql.includes('INSERT INTO law_staff_absence_requests')) {
+      const [, , id, , subject, startsOn, endsOn, kind, reasonSealed, noteSealed] = params;
+      requests.push({ id, subject, displayName: subject, startsOn, endsOn, kind, reasonSealed, noteSealed, status: 'pending', absenceId: null, createdAt: new Date('2026-12-11T12:00:00Z') });
+      return [{ affectedRows: 1 }, []];
+    }
+    if (sql.includes('UPDATE law_staff_absence_requests')) {
+      const target = requests.find((row) => row.id === params[params.length - 1])!;
+      target.status = sql.includes("status = 'cancelled'") ? 'cancelled' : params[0];
+      if (!sql.includes("status = 'cancelled'")) target.absenceId = params[1];
+      return [{ affectedRows: 1 }, []];
+    }
+    if (sql.includes('FROM law_staff_absence_requests AS r')) {
+      if (sql.includes('r.request_id = ?')) {
+        const own = sql.includes('r.subject = ?');
+        return [requests.filter((row) => row.id === params[2] && (!own || row.subject === params[4])), []];
+      }
+      if (sql.includes("r.status = 'pending'")) return [requests.filter((row) => row.status === 'pending'), []];
+      return [requests.filter((row) => row.subject === params[3]), []];
     }
     if (sql.includes('INSERT INTO law_unit_calendar_events')) {
       const [, , id, kind, startsOn, endsOn, description, coverage] = params;
@@ -122,17 +142,17 @@ function fakePool() {
     execute,
     getConnection: async () => ({ execute, beginTransaction: async () => undefined, commit: async () => undefined, rollback: async () => undefined, release: () => undefined }),
   } as unknown as Pool;
-  return { pool, absences, events, audits };
+  return { pool, absences, events, audits, requests };
 }
 
 describe('rotas da agenda', () => {
   let app: FastifyInstance;
   afterEach(async () => app.close());
 
-  async function build(permissions: AuthorizationSnapshot['permissions'], moduleEnabled = true, db = fakePool()) {
+  async function build(permissions: AuthorizationSnapshot['permissions'], moduleEnabled = true, db = fakePool(), subject = session.subject) {
     app = Fastify();
     app.decorateRequest('lawSession', null);
-    app.addHook('onRequest', async (request) => { request.lawSession = session; });
+    app.addHook('onRequest', async (request) => { request.lawSession = { ...session, subject }; });
     app.decorate('authorizationService', {
       resolve: async () => ({ role: 'server', moduleEnabled, permissions, policies: {}, substitute: false }),
     } as unknown as AuthorizationService);
@@ -237,5 +257,61 @@ describe('rotas da agenda', () => {
     expect((await app.inject({ method: 'GET', url: '/agenda/events?from=2026-02-30&to=2026-03-01' })).statusCode).toBe(422);
     expect((await app.inject({ method: 'GET', url: '/agenda/events?from=2020-01-01&to=2026-12-31' })).statusCode).toBe(422);
     expect((await app.inject({ method: 'GET', url: '/agenda/events?from=abc&to=2026-12-31' })).statusCode).toBe(400);
+  });
+
+  it('quem só consulta pede o próprio afastamento sem que ele entre na agenda (solicitação)', async () => {
+    const db = await build(['work.read'], true, fakePool(), 'ana');
+    const asked = await app.inject({ method: 'POST', url: '/agenda/absence-requests', payload: { kind: 'medical_leave', startsOn: '2026-12-14', endsOn: '2026-12-18', reason: 'Cirurgia', note: null } });
+    expect(asked.statusCode).toBe(201);
+    expect(asked.json()).toMatchObject({ subject: 'ana', status: 'pending', kind: 'medical_leave', reason: 'Cirurgia', absenceId: null });
+    expect((db.requests[0]!.reasonSealed as Buffer).toString('utf8')).not.toContain('Cirurgia');
+    expect(db.absences).toEqual([]);
+    expect(db.audits.map((audit) => audit.action)).toEqual(['agenda.absence.requested']);
+    expect(JSON.stringify(db.audits)).not.toMatch(/Cirurgia|medical_leave/);
+    // Quem pediu lê o próprio pedido; o pedido de outra pessoa não aparece.
+    const mine = await app.inject({ method: 'GET', url: '/agenda/absence-requests' });
+    expect(mine.json()).toMatchObject([{ subject: 'ana', status: 'pending', reason: 'Cirurgia' }]);
+    await app.close();
+    await build(['work.read'], true, db, 'bia');
+    expect((await app.inject({ method: 'GET', url: '/agenda/absence-requests' })).json()).toEqual([]);
+  });
+
+  it('só a chefia decide: aprovar cria o afastamento em nome de quem pediu; recusar não cria', async () => {
+    const db = await build(['work.read'], true, fakePool(), 'ana');
+    const first = (await app.inject({ method: 'POST', url: '/agenda/absence-requests', payload: { kind: 'vacation', startsOn: '2026-12-21', endsOn: '2026-12-23', reason: null, note: null } })).json() as { id: string };
+    const second = (await app.inject({ method: 'POST', url: '/agenda/absence-requests', payload: { kind: 'training', startsOn: '2026-12-28', endsOn: '2026-12-29', reason: null, note: null } })).json() as { id: string };
+    expect((await app.inject({ method: 'POST', url: `/agenda/absence-requests/${first.id}/approve` })).statusCode).toBe(403);
+    await app.close();
+
+    await build(['absences.manage'], true, db);
+    expect((await app.inject({ method: 'GET', url: '/agenda/absence-requests' })).json()).toHaveLength(2);
+    const approved = await app.inject({ method: 'POST', url: `/agenda/absence-requests/${first.id}/approve` });
+    expect(approved.statusCode).toBe(200);
+    expect(approved.json()).toMatchObject({ request: { status: 'approved' }, absence: { subject: 'ana', startsOn: '2026-12-21', endsOn: '2026-12-23', kind: 'vacation' } });
+    expect(db.absences).toHaveLength(1);
+    expect(db.absences[0]!.subject).toBe('ana');
+    const rejected = await app.inject({ method: 'POST', url: `/agenda/absence-requests/${second.id}/reject` });
+    expect(rejected.json()).toMatchObject({ request: { status: 'rejected' }, absence: null });
+    expect(db.absences).toHaveLength(1);
+    // Um pedido já decidido não se decide de novo.
+    expect((await app.inject({ method: 'POST', url: `/agenda/absence-requests/${first.id}/reject` })).statusCode).toBe(409);
+    expect(db.audits.map((audit) => audit.action)).toEqual(['agenda.absence.requested', 'agenda.absence.requested', 'agenda.absence.created', 'agenda.absence.request_approved', 'agenda.absence.request_rejected']);
+  });
+
+  it('quem pediu pode desistir; outra pessoa não; módulo desabilitado e período inválido são recusados', async () => {
+    const db = await build(['work.read'], true, fakePool(), 'ana');
+    const asked = (await app.inject({ method: 'POST', url: '/agenda/absence-requests', payload: { kind: 'travel', startsOn: '2026-12-14', endsOn: '2026-12-15', reason: null, note: null } })).json() as { id: string };
+    expect((await app.inject({ method: 'POST', url: '/agenda/absence-requests', payload: { kind: 'travel', startsOn: '2026-12-15', endsOn: '2026-12-14', reason: null, note: null } })).statusCode).toBe(422);
+    await app.close();
+    await build(['work.read'], true, db, 'bia');
+    expect((await app.inject({ method: 'DELETE', url: `/agenda/absence-requests/${asked.id}` })).statusCode).toBe(404);
+    await app.close();
+    await build(['work.read'], true, db, 'ana');
+    expect((await app.inject({ method: 'DELETE', url: `/agenda/absence-requests/${asked.id}` })).statusCode).toBe(204);
+    expect(db.requests[0]!.status).toBe('cancelled');
+    expect((await app.inject({ method: 'DELETE', url: `/agenda/absence-requests/${asked.id}` })).statusCode).toBe(409);
+    await app.close();
+    await build(['work.read'], false, db, 'ana');
+    expect((await app.inject({ method: 'POST', url: '/agenda/absence-requests', payload: { kind: 'travel', startsOn: '2026-12-14', endsOn: '2026-12-15', reason: null, note: null } })).statusCode).toBe(403);
   });
 });

@@ -137,12 +137,6 @@
 .perm-profile-option input[type='checkbox']:checked::after { content: ''; width: 8px; height: 4px; margin-top: -2px; border-left: 2px solid #fff; border-bottom: 2px solid #fff; transform: rotate(-45deg); }
 .perm-profile-option input[type='checkbox']:focus-visible { outline: 2px solid #3B1F5C; outline-offset: 2px; }
 .perm-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; padding-top: 16px; border-top: 1px solid #ECE8F2; }
-.perm-dialog-actions button { min-height: 36px; padding: 0 16px; border: 1px solid #d9d3e3; border-radius: 4px; background: #fff; color: #3B1F5C; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
-.perm-dialog-actions button:hover:not(:disabled) { background: #f3f0f8; }
-.perm-dialog-actions .perm-primary-button { border-color: #3B1F5C; background: #3B1F5C; color: #fff; }
-.perm-dialog-actions .perm-primary-button:hover:not(:disabled) { background: #4a2a70; }
-.perm-dialog-actions button:disabled { opacity: .5; cursor: not-allowed; }
-.perm-dialog-actions button:focus-visible { outline: 2px solid #3B1F5C; outline-offset: 2px; }
 .perm-dialog { border-radius: 6px; font-family: inherit; }
 .law-app-shell:has(.permissions-page) { background: radial-gradient(900px 520px at 4% 0%, rgb(183 190 126 / .34), transparent 62%), radial-gradient(900px 560px at 100% 0%, rgb(59 31 92 / .16), transparent 60%), linear-gradient(180deg, #efe9f7 0%, #f6f5f1 55%, #f0f2e2 100%); }
 
