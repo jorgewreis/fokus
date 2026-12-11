@@ -16,7 +16,7 @@ export type LegacyPage = {
   group: string;
 };
 
-/** Mesma ordem e mesmos nomes do menu do site (home.php), sem o Dashboard antigo (o painel de cada módulo o substitui, decisão do Jorge de 10/12/2026) e sem o item do próprio Fokus. Também saíram, em 11/12/2026, Usuários e Feriados (módulo Sistema), Regras de alocação (modelo de tarefa) e Skills. */
+/** Mesma ordem e mesmos nomes do menu do site (home.php), sem o Dashboard antigo (o painel de cada módulo o substitui, decisão do Jorge de 10/12/2026) e sem o item do próprio Fokus. Também saíram, em 11/12/2026, Usuários e Feriados (módulo Sistema), Regras de alocação (modelo de tarefa), Skills e as Consultas (equivalente futuro: Acervo, em Processos). */
 export const legacyPages: readonly LegacyPage[] = [
   { key: 'cartasexpedidas', label: 'Cartas Expedidas', group: 'Cartório' },
   { key: 'cartasrecebidas', label: 'Cartas Recebidas', group: 'Cartório' },
@@ -33,9 +33,6 @@ export const legacyPages: readonly LegacyPage[] = [
   { key: 'salapaineldia', label: 'Painel do dia', group: 'Sala de Audiências' },
   { key: 'estudapauta', label: 'Pauta', group: 'Estudantes' },
   { key: 'estudapainel', label: 'Painel em tempo real', group: 'Estudantes' },
-  { key: 'consultapartes', label: 'Consulta Partes', group: 'Consultas' },
-  { key: 'consultaprocessos', label: 'Consulta Processos', group: 'Consultas' },
-  { key: 'instituicoespublicas', label: 'Consulta Órgãos', group: 'Consultas' },
 ];
 
 const LEGACY_BASE = '/legado';

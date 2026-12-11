@@ -73,7 +73,7 @@ describe('menu lateral por módulo', () => {
 
   it('groups every old page under Antigo, in the order of the old menu', () => {
     const antigo = visibleModules(['work.read'], { enabled: true }).find((module) => module.id === 'antigo')!;
-    expect([...new Set(antigo.items.map((item) => item.group))]).toEqual(['Cartório', 'Gabinete', 'Sala de Audiências', 'Estudantes', 'Consultas']);
+    expect([...new Set(antigo.items.map((item) => item.group))]).toEqual(['Cartório', 'Gabinete', 'Sala de Audiências', 'Estudantes']);
     expect(antigo.items[0]).toEqual({ href: '/legado/cartasexpedidas', label: 'Cartas Expedidas', group: 'Cartório' });
     expect(antigo.footer).toBeUndefined();
   });

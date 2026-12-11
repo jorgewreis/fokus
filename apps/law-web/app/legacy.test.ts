@@ -10,7 +10,7 @@ describe('telas do site antigo da Vara', () => {
     expect(keys).not.toContain('fokusexpedicoes');
     expect(keys).not.toContain('dashboard');
     // Substituídos pelo módulo Sistema (Usuários, Agenda) e pelo modelo de tarefa (regras de alocação).
-    for (const removed of ['usuarioslist', 'feriadoslist', 'regrasalocacao', 'skills']) expect(keys).not.toContain(removed);
+    for (const removed of ['usuarioslist', 'feriadoslist', 'regrasalocacao', 'skills', 'consultapartes', 'consultaprocessos', 'instituicoespublicas']) expect(keys).not.toContain(removed);
     expect(keys.every((key) => /^[a-z0-9]+$/.test(key))).toBe(true);
   });
 

@@ -11,7 +11,7 @@ test.describe('telas do site antigo no círculo Antigo', () => {
     await page.goto('/expedicoes');
     await page.getByRole('link', { name: 'Antigo', exact: true }).click();
     const panel = page.getByRole('navigation', { name: 'Navegação principal' });
-    for (const section of ['Cartório', 'Gabinete', 'Sala de Audiências', 'Estudantes', 'Consultas']) {
+    for (const section of ['Cartório', 'Gabinete', 'Sala de Audiências', 'Estudantes']) {
       await expect(panel.getByText(section, { exact: true })).toBeVisible();
     }
     await panel.getByRole('link', { name: 'Cartas Expedidas' }).click();
