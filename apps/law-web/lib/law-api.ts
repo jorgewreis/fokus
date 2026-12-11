@@ -129,6 +129,12 @@ export async function lawGet<T>(path: string): Promise<T> {
   return await response.json() as T;
 }
 
+/** Lê a resposta como texto, para arquivos como o CSV da auditoria. */
+export async function lawGetText(path: string): Promise<string> {
+  const response = await request(path, { method: 'GET' });
+  return await response.text();
+}
+
 export async function lawSend(method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: unknown): Promise<Response> {
   const { token } = await lawGet<{ token: string }>('/auth/csrf');
   return request(path, {

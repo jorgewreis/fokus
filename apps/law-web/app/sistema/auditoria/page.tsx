@@ -1,7 +1,7 @@
-import { AuditWorkspace } from '../../audit/audit-workspace';
+import { SistemaAuditoria } from './sistema-auditoria';
 import '../../tasks/tasks.css';
 import '../../audit/audit.css';
 
 export default function AuditPage() {
-  return <AuditWorkspace />;
+  return <SistemaAuditoria />;
 }
