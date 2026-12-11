@@ -271,7 +271,7 @@ function SessionShell({ pathname, children }: { pathname: string; children: Reac
 }
 
 /** Lê da API a disponibilidade dos módulos no plano da unidade; qualquer falha deixa o menu sem bloqueios. */
-function useModuleLocks(enabled: boolean): ReadonlyMap<ModuleId, string> {
+export function useModuleLocks(enabled: boolean): ReadonlyMap<ModuleId, string> {
   const [availability, setAvailability] = useState<PlanAvailability>(null);
   useEffect(() => {
     if (!enabled) return;
