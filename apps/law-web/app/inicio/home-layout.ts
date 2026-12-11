@@ -1,4 +1,4 @@
-import { defaultLawHomeLayout, LAW_HOME_CARD_IDS, type LawHomeCardId, type LawHomeLayout, type LawHomePlacement } from '@fokus/contracts';
+import { defaultLawHomeLayout, LAW_HOME_CARD_IDS, LAW_HOME_TITLE_MAX, type LawHomeCardId, type LawHomeLayout, type LawHomePlacement } from '@fokus/contracts';
 import { HOME_CARDS } from './home-catalog';
 
 export const HOME_ROW_HEIGHT = 72;
@@ -64,6 +64,17 @@ export function removeCard(layout: LawHomeLayout, id: LawHomeCardId): LawHomeLay
 export function availableToAdd(layout: LawHomeLayout, permissions: readonly string[]): LawHomeCardId[] {
   const used = new Set(layout.cards.map((card) => card.id));
   return LAW_HOME_CARD_IDS.filter((id) => !used.has(id) && cardAllowed(id, permissions));
+}
+
+/** Dá um título ao cartão; vazio ou igual ao do catálogo volta ao título do catálogo. */
+export function renameCard(layout: LawHomeLayout, id: LawHomeCardId, title: string): LawHomeLayout {
+  const clean = title.trim().slice(0, LAW_HOME_TITLE_MAX);
+  const custom = clean && clean !== HOME_CARDS[id].title ? clean : undefined;
+  return { ...layout, cards: layout.cards.map((card) => {
+    if (card.id !== id) return card;
+    const { title: _old, ...rest } = card;
+    return custom ? { ...rest, title: custom } : rest;
+  }) };
 }
 
 export function resetLayout(): LawHomeLayout {

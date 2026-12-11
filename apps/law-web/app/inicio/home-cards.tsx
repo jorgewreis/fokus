@@ -1,6 +1,6 @@
 'use client';
 
-import type { LawHomeCardId, LawPeopleSummary, LawProcessSummary } from '@fokus/contracts';
+import { LAW_HOME_TITLE_MAX, type LawHomeCardId, type LawPeopleSummary, type LawProcessSummary } from '@fokus/contracts';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { lawGet } from '../../lib/law-api';
 import { Count } from '../analytics/charts';
@@ -90,17 +90,59 @@ export function CardBody({ id, base, baseNote }: { id: LawHomeCardId; base: stri
   }
 }
 
-/** A moldura de todo cartão: o cabeçalho é a alça de arrastar e leva a etiqueta do módulo e o botão de remover. */
-export function HomeCard({ id, base, baseNote, onRemove }: { id: LawHomeCardId; base: string | null; baseNote: string; onRemove: (id: LawHomeCardId) => void }) {
+type HomeCardProps = {
+  id: LawHomeCardId;
+  base: string | null;
+  baseNote: string;
+  /** Título dado pelo usuário, se houver. */
+  title?: string;
+  /** A chefia travou o cartão: ninguém o remove. */
+  locked: boolean;
+  /** Falso enquanto a trava ainda não foi salva no padrão: a API recusaria a remoção. */
+  removable: boolean;
+  /** Quem gere o padrão da unidade vê o cadeado e pode trocá-lo. */
+  canManage: boolean;
+  onRemove: (id: LawHomeCardId) => void;
+  onRename: (id: LawHomeCardId, title: string) => void;
+  onToggleLock: (id: LawHomeCardId) => void;
+};
+
+/** A moldura de todo cartão: o cabeçalho é a alça de arrastar e leva a etiqueta do módulo e os botões de renomear, travar e remover. */
+export function HomeCard({ id, base, baseNote, title, locked, removable, canManage, onRemove, onRename, onToggleLock }: HomeCardProps) {
   const info = HOME_CARDS[id];
+  const shown = title ?? info.title;
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(shown);
+  const finish = (save: boolean) => {
+    setEditing(false);
+    if (save && draft.trim() !== shown) onRename(id, draft);
+  };
   return (
     <article className={`central-widget home-card${info.kpi ? ' central-widget--kpi' : ''}`} aria-labelledby={`home-${id}`}>
       <header className="central-widget__handle home-card__handle">
         <div className="home-card__head">
           <span className="home-card__tag" data-module={info.module}>{info.module}</span>
-          <button type="button" className="home-card__remove" aria-label={`Remover o cartão ${info.title}`} onClick={() => onRemove(id)}>×</button>
+          <span className="home-card__tools">
+            {locked && !canManage && <span className="home-card__lock" role="img" aria-label="Cartão fixado pela chefia" title="Fixado pela chefia">🔒</span>}
+            {canManage && (
+              <button type="button" className={`home-card__btn${locked ? ' is-on' : ''}`} aria-pressed={locked} aria-label={`${locked ? 'Destravar' : 'Travar'} o cartão ${shown}`} title={locked ? 'Travado: ninguém o remove' : 'Travar para toda a unidade'} onClick={() => onToggleLock(id)}>🔒</button>
+            )}
+            <button type="button" className="home-card__btn" aria-label={`Renomear o cartão ${shown}`} title="Renomear" onClick={() => { setDraft(shown); setEditing(true); }}>✎</button>
+            {removable && !locked && <button type="button" className="home-card__btn" aria-label={`Remover o cartão ${shown}`} title="Remover" onClick={() => onRemove(id)}>×</button>}
+          </span>
         </div>
-        <h2 id={`home-${id}`}>{info.title}</h2>
+        {editing ? (
+          <input
+            className="home-card__rename"
+            aria-label={`Novo título do cartão ${info.title}`}
+            value={draft}
+            maxLength={LAW_HOME_TITLE_MAX}
+            autoFocus
+            onChange={(event) => setDraft(event.target.value)}
+            onBlur={() => finish(true)}
+            onKeyDown={(event) => { if (event.key === 'Enter') finish(true); if (event.key === 'Escape') finish(false); }}
+          />
+        ) : <h2 id={`home-${id}`}>{shown}</h2>}
         <p className="central-widget__sub">{info.sub}</p>
       </header>
       <div className="central-widget__body"><CardBody id={id} base={base} baseNote={baseNote} /></div>

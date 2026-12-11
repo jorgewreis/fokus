@@ -6,6 +6,7 @@ const withHome = (replies: Replies): Replies => ({
   ...replies,
   'GET /me/view-preferences/home': { status: 200, body: { version: 1, cards: [] } },
   'PUT /me/view-preferences/home': { status: 204 },
+  'GET /home/settings': { status: 200, body: { locked: [], canManage: false } },
 });
 
 test('shows the unit, the user and the access of the real session', async ({ page }) => {
