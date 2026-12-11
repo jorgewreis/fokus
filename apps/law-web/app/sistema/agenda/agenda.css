@@ -27,6 +27,7 @@
 .ag-cell {
   display: flex; flex-direction: column; gap: 2px; min-height: 92px; padding: 4px; border: 1px solid #E6E3EA; border-radius: 6px; background: #fff; min-width: 0;
 }
+.ag-cell--week { min-height: 220px; }
 .ag-cell--blank { border-color: transparent; background: transparent; }
 .ag-cell.is-closed { background: #F4F2F7; }
 .ag-cell.is-today { border-color: #3B1F5C; box-shadow: inset 0 0 0 1px #3B1F5C; }

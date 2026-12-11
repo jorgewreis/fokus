@@ -69,6 +69,26 @@ test('announces an absence that starts within the next 15 days', async ({ page }
   await expect(banner).not.toContainText('Afastados hoje');
 });
 
+test('shows the week view, moves week by week and keeps the buttons in place', async ({ page }) => {
+  await mockApi(page, replies(reader, { events: [holiday], absences: [anonymous] }));
+  await page.goto('/sistema/agenda');
+  await page.getByRole('button', { name: 'Semana' }).click();
+  // 11/12/2026 é sexta: a semana vai de domingo 06/12 a sábado 12/12.
+  await expect(page.getByRole('heading', { name: '06/12 – 12/12/2026' })).toBeVisible();
+  await expect(page.getByRole('gridcell')).toHaveCount(7);
+  await expect(page.getByRole('button', { name: 'Feriado sintético' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Maria Sintética' }).first()).toBeVisible();
+  const next = page.getByRole('button', { name: 'Próxima semana' });
+  const before = await next.boundingBox();
+  await next.click();
+  await expect(page.getByRole('heading', { name: '13/12 – 19/12/2026' })).toBeVisible();
+  expect(await next.boundingBox()).toEqual(before);
+  await page.getByRole('button', { name: 'Hoje' }).click();
+  await expect(page.getByRole('heading', { name: '06/12 – 12/12/2026' })).toBeVisible();
+  await page.getByRole('button', { name: 'Mês', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'dezembro de 2026' })).toBeVisible();
+});
+
 test('shows the empty and the failure states', async ({ page }) => {
   await mockApi(page, replies(reader));
   await page.goto('/sistema/agenda');
