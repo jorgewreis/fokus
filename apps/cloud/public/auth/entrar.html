@@ -42,14 +42,16 @@
           <h1 class="fs-card-title" id="login-title">ENTRE PARA CONTINUAR.</h1>
           <p class="card-description" id="login-description">Use o CPF e a senha da sua conta. Em seguida, o Fokus Cloud pede o código do seu aplicativo autenticador.</p>
         </div>
-        <form id="login-form" class="law-recovery-form">
+        <form id="login-form" class="law-recovery-form" novalidate>
           <label class="form-field" for="login-cpf">
             <span class="fs-form-label">CPF</span>
-            <input class="fs-form-control field-size-md" id="login-cpf" name="cpf" inputmode="numeric" maxlength="14" autocomplete="username" placeholder="000.000.000-00" aria-describedby="message" required />
+            <input class="fs-form-control field-size-md" id="login-cpf" name="cpf" inputmode="numeric" maxlength="14" autocomplete="username" placeholder="000.000.000-00" aria-describedby="login-cpf-error message" required />
+            <span class="form-message law-recovery-message law-field-message" id="login-cpf-error" data-state="error" role="alert" hidden></span>
           </label>
           <label class="form-field" for="login-password">
             <span class="fs-form-label">Senha</span>
-            <input class="fs-form-control field-size-md" id="login-password" name="password" type="password" autocomplete="current-password" aria-describedby="message" required />
+            <input class="fs-form-control field-size-md" id="login-password" name="password" type="password" autocomplete="current-password" minlength="7" aria-describedby="login-password-error message" required />
+            <span class="form-message law-recovery-message law-field-message" id="login-password-error" data-state="error" role="alert" hidden></span>
           </label>
           <button class="fs-btn fs-btn-primary law-submit" type="submit">Entrar</button>
         </form>
@@ -65,6 +67,7 @@
     <script src="/assets/js/brazilian-documents.js?v=20260930-document-validation-v1"></script>
     <div class="law-login-nome law-login-nome--law" aria-hidden="true"><b>Fokus Law</b><span>Gestão Jurídica</span></div>
     <div class="law-login-nome law-login-nome--lead" aria-hidden="true"><b>Fokus Lead</b><span>Gestão Imobiliária</span></div>
-    <script src="/auth/entrar.js?v=20261210-nome-v1"></script>
+    <script src="/auth/login-validation.js?v=20261211-login-validacao-v1"></script>
+    <script src="/auth/entrar.js?v=20261211-login-validacao-v1"></script>
   </body>
 </html>

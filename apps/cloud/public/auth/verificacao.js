@@ -19,4 +19,14 @@
       card.classList.add('is-leaving');
     });
   });
+  // Voltar para esta página depois de um erro a restaura do cache do navegador no estado "saindo": o botão ficava
+  // desabilitado e o card fora de cena. Ao voltar do cache, o formulário recomeça limpo e pronto para novo envio.
+  window.addEventListener('pageshow', (event) => {
+    if (!event.persisted) return;
+    card?.classList.remove('is-leaving');
+    document.querySelectorAll('form[data-login-leave]').forEach((form) => {
+      delete form.dataset.leaving;
+      form.querySelector('button[type="submit"]')?.removeAttribute('disabled');
+    });
+  });
 })();

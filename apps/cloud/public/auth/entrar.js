@@ -130,17 +130,36 @@
     choice.hidden = false;
   };
   window.FokusDocuments.bind(cpfInput, 'cpf');
-  cpfInput.addEventListener('input', () => { cpfInput.removeAttribute('aria-invalid'); message.textContent = ''; });
+  const passwordInput = form.querySelector('#login-password');
+  const cpfError = document.querySelector('#login-cpf-error');
+  const passwordError = document.querySelector('#login-password-error');
+  const validation = window.FokusLoginValidation;
+  // Mostra (ou limpa) a mensagem logo abaixo do campo e marca o campo para leitores de tela.
+  const setFieldError = (input, holder, text) => {
+    holder.textContent = text;
+    holder.hidden = !text;
+    if (text) input.setAttribute('aria-invalid', 'true'); else input.removeAttribute('aria-invalid');
+    return !text;
+  };
+  const checkCpf = () => setFieldError(cpfInput, cpfError, validation.cpfMessage(window.FokusDocuments, cpfInput.value));
+  const checkPassword = () => setFieldError(passwordInput, passwordError, validation.passwordMessage(passwordInput.value));
+  // Só avisa depois que a pessoa sai do campo; a mensagem some assim que o valor passa a ser aceito.
+  cpfInput.addEventListener('blur', () => { if (cpfInput.value) checkCpf(); });
+  passwordInput.addEventListener('blur', () => { if (passwordInput.value) checkPassword(); });
+  cpfInput.addEventListener('input', () => { message.textContent = ''; if (!cpfError.hidden) checkCpf(); });
+  passwordInput.addEventListener('input', () => { message.textContent = ''; if (!passwordError.hidden) checkPassword(); });
 
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
     const submit = form.querySelector('button[type="submit"]');
     const cpf = window.FokusDocuments.normalize(cpfInput.value, 'cpf');
-    if (!window.FokusDocuments.cpf(cpf)) {
-      message.dataset.state = 'error';
-      message.textContent = 'Informe um CPF válido, com os dígitos verificadores corretos.';
-      cpfInput.setAttribute('aria-invalid', 'true');
-      cpfInput.focus();
+    // CPF inválido ou senha curta nunca chegam ao servidor; o servidor segue conferindo tudo por conta própria.
+    const cpfOk = checkCpf();
+    const passwordOk = checkPassword();
+    if (!cpfOk || !passwordOk) {
+      message.dataset.state = '';
+      message.textContent = '';
+      (cpfOk ? passwordInput : cpfInput).focus();
       return;
     }
     submit.disabled = true;

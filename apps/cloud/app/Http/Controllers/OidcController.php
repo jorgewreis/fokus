@@ -36,6 +36,9 @@ class OidcController extends Controller
      */
     public const SYSTEM_COOKIE = 'fokus_sistema';
 
+    /** Último código do autenticador aceito nesta sessão (usuário e contador), para reenvios legítimos do mesmo código. */
+    public const TOTP_ACCEPTED_KEY = 'oidc_totp_accepted';
+
     private const ROLE_LABELS = ['unit_admin' => 'Administrador', 'chief_clerk' => 'Chefia', 'operator' => 'Servidor'];
 
     private function issuer(): string
@@ -100,6 +103,17 @@ class OidcController extends Controller
             return redirect('/entrar');
         }
         $request->session()->put('oidc_authorization_request', $data);
+
+        return $this->authenticatorPage($request, $user);
+    }
+
+    /**
+     * Etapa do autenticador: cadastro (primeira vez) ou confirmação do código. Quando a pessoa erra, a própria
+     * página volta com a mensagem, sem perder a autorização pendente nem cair numa tela de erro em branco.
+     */
+    private function authenticatorPage(Request $request, User $user, ?string $error = null): Response
+    {
+        $askPassword = ! $this->passwordRecentlyVerified($request);
         if (! $user->oidc_totp_enabled_at) {
             $secret = $user->oidc_totp_secret ? Crypt::decryptString($user->oidc_totp_secret) : $this->base32(random_bytes(20));
             $user->forceFill(['oidc_totp_secret' => Crypt::encryptString($secret)])->save();
@@ -110,38 +124,61 @@ class OidcController extends Controller
                 'Ative a verificação em duas etapas',
                 'Cadastre o Fokus Cloud no seu aplicativo autenticador e confirme com o código gerado.',
                 '<div class="law-totp" data-totp-secret="'.e($secret).'" data-totp-uri="'.e($uri).'"><p class="law-totp-fallback">Chave: <code>'.e($secret).'</code></p></div>',
-                ! $this->passwordRecentlyVerified($request),
+                $askPassword,
+                $error,
             );
         }
 
-        return $this->passwordRecentlyVerified($request)
-            ? $this->verificationPage('Confirme sua identidade', 'Digite o código do aplicativo autenticador.', '', false)
-            : $this->verificationPage('Confirme sua identidade', 'Digite sua senha e o código do aplicativo autenticador.');
+        return $askPassword
+            ? $this->verificationPage('Confirme sua identidade', 'Digite sua senha e o código do aplicativo autenticador.', '', true, $error)
+            : $this->verificationPage('Confirme sua identidade', 'Digite o código do aplicativo autenticador.', '', false, $error);
+    }
+
+    private function retryAuthenticator(Request $request, User $user, string $message): Response
+    {
+        return $this->authenticatorPage($request, $user, $message)->setStatusCode(422);
     }
 
     public function verifyTotp(Request $request): Response
     {
-        $data = $request->validate(['code' => ['required', 'string', 'min:6', 'max:64'], 'password' => ['nullable', 'string']]);
         $user = Auth::guard('web')->user();
         abort_unless($user && $user->status === 'ativa' && $user->email_verified_at, 401);
         $auth = $request->session()->get('oidc_authorization_request');
         abort_unless(is_array($auth), 400);
+        // Aplicativos mostram o código como "123 456" e o copiar/colar leva o espaço junto: sem tirá-lo, o código
+        // certo era tratado como código de recuperação e recusado.
+        $raw = $request->input('code');
+        $raw = is_string($raw) ? trim($raw) : '';
+        if ($raw === '' || mb_strlen($raw) > 64) {
+            return $this->retryAuthenticator($request, $user, 'Digite o código de 6 dígitos do aplicativo autenticador ou um código de recuperação.');
+        }
         // A senha acabou de ser conferida no /entrar; só é pedida de novo quando esse login ficou para trás.
         if (! $this->passwordRecentlyVerified($request)) {
-            abort_unless(Hash::check((string) ($data['password'] ?? ''), $user->password), 422, 'Credenciais inválidas.');
+            $password = $request->input('password');
+            if (! is_string($password) || $password === '' || ! Hash::check($password, $user->password)) {
+                return $this->retryAuthenticator($request, $user, 'Senha incorreta. Digite a senha da sua conta e o código.');
+            }
             $request->session()->put('cloud_password_verified_at', now()->timestamp);
         }
         $secret = Crypt::decryptString((string) $user->oidc_totp_secret);
         $wasEnabled = (bool) $user->oidc_totp_enabled_at;
-        $counter = preg_match('/^[0-9]{6}$/', $data['code']) ? $this->validTotpCounter($secret, $data['code']) : null;
+        $digits = preg_replace('/[\s-]+/u', '', $raw);
+        $counter = preg_match('/^[0-9]{6}$/', (string) $digits) ? $this->validTotpCounter($secret, (string) $digits) : null;
         $method = $counter === null ? 'recovery-code' : 'totp';
+        $codes = [];
         if ($counter !== null) {
-            $codes = DB::transaction(function () use ($counter, $user, $wasEnabled, $request): array {
+            $accepted = $request->session()->get(self::TOTP_ACCEPTED_KEY);
+            $sameSessionRetry = is_array($accepted) && ($accepted['user_id'] ?? null) === (string) $user->id && ($accepted['counter'] ?? null) === $counter;
+            $codes = DB::transaction(function () use ($counter, $user, $wasEnabled, $sameSessionRetry): ?array {
                 $updated = DB::table('users')->where('id', $user->id)
                     ->where(function ($query) use ($counter): void {
                         $query->whereNull('oidc_totp_last_counter')->orWhere('oidc_totp_last_counter', '<', $counter);
                     })->update(['oidc_totp_enabled_at' => $user->oidc_totp_enabled_at ?: now(), 'oidc_totp_last_counter' => $counter]);
-                abort_unless($updated === 1, 422, 'Código já utilizado.');
+                if ($updated !== 1) {
+                    // O mesmo código, na mesma sessão que já o usou com sucesso (duplo envio, botão Voltar, retorno do
+                    // Law pedindo o autenticador de novo), não é um replay: outra sessão com o código continua recusada.
+                    return $sameSessionRetry ? [] : null;
+                }
                 if ($wasEnabled) {
                     return [];
                 }
@@ -158,7 +195,7 @@ class OidcController extends Controller
                     'user',
                     $user->id,
                     metadata: ['factor' => 'totp', 'status' => 'activated'],
-                    request: $request,
+                    request: request(),
                     actorType: 'customer',
                     channel: 'http',
                     originContext: 'oauth/authorize/verify',
@@ -166,15 +203,27 @@ class OidcController extends Controller
 
                 return $codes;
             });
+            if ($codes === null) {
+                return $this->retryAuthenticator($request, $user, 'Este código já foi usado. Aguarde o próximo código do aplicativo, que muda a cada 30 segundos, e tente de novo.');
+            }
+            $request->session()->put(self::TOTP_ACCEPTED_KEY, ['user_id' => (string) $user->id, 'counter' => $counter]);
+            // Reenvio no cadastro, antes de a pessoa confirmar que guardou os códigos: mostra de novo os mesmos códigos.
+            $pendingCodes = $request->session()->get('oidc_recovery_codes_display');
+            if ($sameSessionRetry && $wasEnabled && is_array($pendingCodes) && $pendingCodes !== []) {
+                return $this->recoveryCodesPage($pendingCodes);
+            }
         } else {
-            $used = DB::table('oidc_recovery_codes')->where('user_id', $user->id)
-                ->where('code_hash', hash('sha256', strtoupper(trim($data['code']))))->whereNull('used_at')
-                ->update(['used_at' => now()]);
-            abort_unless($wasEnabled && $used === 1, 422, 'Código inválido ou já utilizado.');
+            $recovery = strtoupper((string) preg_replace('/\s+/u', '', $raw));
+            $used = $wasEnabled ? DB::table('oidc_recovery_codes')->where('user_id', $user->id)
+                ->where('code_hash', hash('sha256', $recovery))->whereNull('used_at')
+                ->update(['used_at' => now()]) : 0;
+            if ($used !== 1) {
+                return $this->retryAuthenticator($request, $user, 'Código inválido ou expirado. Confira o código no aplicativo e tente de novo.');
+            }
         }
         $request->session()->forget('oidc_authorization_request');
         $request->session()->put('oidc_authenticated_at', now()->timestamp);
-        if (! $wasEnabled) {
+        if (! $wasEnabled && $codes !== []) {
             $request->session()->put(['oidc_recovery_codes_display' => $codes, 'oidc_authorization_request' => $auth, 'oidc_mfa_method' => 'totp']);
 
             return $this->recoveryCodesPage($codes);
@@ -450,7 +499,7 @@ class OidcController extends Controller
         return response($html)->header('Cache-Control', 'no-store, private')->header('Referrer-Policy', 'no-referrer')->header('X-Frame-Options', 'DENY');
     }
 
-    private function verificationPage(string $title, string $description, string $before = '', bool $askPassword = true): Response
+    private function verificationPage(string $title, string $description, string $before = '', bool $askPassword = true, ?string $error = null): Response
     {
         $form = $before.'<form method="post" action="/oauth/authorize/verify" class="law-recovery-form" data-login-leave>'
             .'<input type="hidden" name="_token" value="'.e(csrf_token()).'">'
@@ -458,6 +507,7 @@ class OidcController extends Controller
             .'<input class="fs-form-control" id="totp-password" name="password" type="password" autocomplete="current-password" required></label>' : '')
             .'<label class="form-field" for="totp-code"><span class="fs-form-label">Código do autenticador ou de recuperação</span>'
             .'<input class="fs-form-control law-totp-code" id="totp-code" name="code" autocomplete="one-time-code" inputmode="text" maxlength="64" placeholder="000000" required></label>'
+            .($error ? '<p class="form-message law-recovery-message" data-state="error" role="alert">'.e($error).'</p>' : '')
             .'<button class="fs-btn fs-btn-primary law-submit" type="submit">Confirmar e continuar</button></form>'
             .'<div class="law-login-foot"><span class="law-login-security">Perdeu o celular? Use um código de recuperação.</span></div>';
 
@@ -494,7 +544,7 @@ class OidcController extends Controller
             .$body.'</section></main>'
             .'<script src="/assets/js/libs/qrcode-generator.js"></script>'
             .'<script src="/assets/js/platform-totp-enroll.js?v=20261210-totp-enroll1"></script>'
-            .'<script src="/auth/verificacao.js?v=20261210-login-vidro-roxo-v1"></script></body></html>');
+            .'<script src="/auth/verificacao.js?v=20261211-voltar-cache-v1"></script></body></html>');
     }
 
     private function keyId(): string

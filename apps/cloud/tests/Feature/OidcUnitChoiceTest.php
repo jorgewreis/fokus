@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Http\Controllers\OidcController;
 use App\Models\User;
 use App\Services\LawAuthorizationService;
 use App\Services\PrefixedUlid;
@@ -136,6 +137,75 @@ class OidcUnitChoiceTest extends TestCase
         $again = $this->post('/oauth/authorize/verify', ['code' => $this->totp(0)]);
         $claims = $this->claimsFromRedirect($again->headers->get('Location'));
         $this->assertSame(['organization_id' => 'tjba', 'unit_id' => 'vara-2'], $claims['fokus_law_unit']);
+    }
+
+    public function test_code_copied_with_a_space_or_hyphen_is_accepted(): void
+    {
+        $this->lawUnit('1ª Vara Criminal', 'vara-1', 'operator');
+        $code = $this->totp(0);
+        $session = ['oidc_authorization_request' => $this->authorizationRequest(), 'cloud_password_verified_at' => now()->timestamp];
+
+        $this->actingAs($this->user)->withSession($session)
+            ->post('/oauth/authorize/verify', ['code' => ' '.substr($code, 0, 3).' '.substr($code, 3).' '])
+            ->assertRedirectContains('https://law.example.test/auth/callback?code=');
+    }
+
+    public function test_same_session_can_send_the_same_code_again_but_another_session_cannot(): void
+    {
+        $this->lawUnit('1ª Vara Criminal', 'vara-1', 'operator');
+        $auth = $this->authorizationRequest();
+        $code = $this->totp(0);
+        $session = ['oidc_authorization_request' => $auth, 'cloud_password_verified_at' => now()->timestamp];
+
+        $this->actingAs($this->user)->withSession($session)
+            ->post('/oauth/authorize/verify', ['code' => $code])->assertRedirectContains('https://law.example.test/auth/callback?code=');
+        // O Law devolveu a pessoa ao Cloud (sessão do Law não abriu): nova autorização na mesma sessão, mesmo código ainda válido.
+        $this->get('/oauth/authorize?'.http_build_query($auth))->assertOk()->assertSee('name="code"', false);
+        $this->post('/oauth/authorize/verify', ['code' => $code])->assertRedirectContains('https://law.example.test/auth/callback?code=');
+
+        // Outra sessão com o mesmo código continua recusada (replay), e a página volta com a mensagem e o formulário.
+        $this->flushSession();
+        $this->actingAs($this->user)->withSession($session)
+            ->post('/oauth/authorize/verify', ['code' => $code])
+            ->assertStatus(422)->assertSee('Este código já foi usado', false)->assertSee('name="code"', false);
+    }
+
+    public function test_wrong_missing_or_malformed_code_comes_back_on_the_same_page_with_a_message(): void
+    {
+        $this->lawUnit('1ª Vara Criminal', 'vara-1', 'operator');
+        $auth = $this->authorizationRequest();
+        $session = ['oidc_authorization_request' => $auth, 'cloud_password_verified_at' => now()->timestamp];
+        $wrong = $this->totp(0) === '000000' ? '111111' : '000000';
+
+        $this->actingAs($this->user)->withSession($session)
+            ->post('/oauth/authorize/verify', ['code' => $wrong])
+            ->assertStatus(422)->assertSee('Código inválido ou expirado', false)->assertSee('name="code"', false);
+        $this->post('/oauth/authorize/verify', [])->assertStatus(422)->assertSee('Digite o código', false);
+        $this->post('/oauth/authorize/verify', ['code' => ['x']])->assertStatus(422)->assertSee('Digite o código', false);
+        $this->assertSame($auth, session('oidc_authorization_request'), 'a autorização pendente não se perde no erro');
+        $this->assertDatabaseHas('users', ['id' => $this->user->id, 'oidc_totp_last_counter' => null]);
+    }
+
+    public function test_wrong_password_comes_back_on_the_same_page_and_asks_it_again(): void
+    {
+        $session = ['oidc_authorization_request' => $this->authorizationRequest(), 'cloud_password_verified_at' => now()->subMinutes(11)->timestamp];
+
+        $this->actingAs($this->user)->withSession($session)
+            ->post('/oauth/authorize/verify', ['code' => $this->totp(0), 'password' => 'senha-errada'])
+            ->assertStatus(422)->assertSee('Senha incorreta', false)->assertSee('name="password"', false);
+        $this->assertDatabaseHas('users', ['id' => $this->user->id, 'oidc_totp_last_counter' => null]);
+    }
+
+    public function test_the_accepted_code_does_not_survive_a_new_login_in_the_session(): void
+    {
+        $this->lawUnit('1ª Vara Criminal', 'vara-1', 'operator');
+        $code = $this->totp(0);
+        $this->actingAs($this->user)->withSession(['oidc_authorization_request' => $this->authorizationRequest(), 'cloud_password_verified_at' => now()->timestamp])
+            ->post('/oauth/authorize/verify', ['code' => $code])->assertRedirect();
+        $this->assertNotNull(session(OidcController::TOTP_ACCEPTED_KEY));
+
+        $this->postJson('/api/auth/login', ['cpf' => '52998224725', 'password' => 'SenhaSegura!2026'])->assertOk();
+        $this->assertNull(session(OidcController::TOTP_ACCEPTED_KEY));
     }
 
     private function lawUnit(string $name, ?string $lawUnitId, string $role): void

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\OidcController;
 use App\Mail\FokusLawSystemMail;
 use App\Models\User;
 use App\Services\AuditRecorder;
@@ -168,7 +169,7 @@ class AuthController extends Controller
         $this->authenticateIntoSession($request, $user, $companyId);
         // A etapa do autenticador logo em seguida não pede a senha outra vez (OidcController::PASSWORD_REUSE_SECONDS).
         // O estado de segundo fator de outra conta não sobrevive à troca de conta na mesma sessão.
-        $request->session()->forget(['oidc_unit_choice', 'oidc_unit_selected', 'oidc_mfa_method', 'oidc_authenticated_at', 'oidc_recovery_codes_display']);
+        $request->session()->forget(['oidc_unit_choice', 'oidc_unit_selected', 'oidc_mfa_method', 'oidc_authenticated_at', 'oidc_recovery_codes_display', OidcController::TOTP_ACCEPTED_KEY]);
         $request->session()->put('cloud_password_verified_at', now()->timestamp);
 
         return response()->json([
