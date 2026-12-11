@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Schema;
 Schedule::command('fokus:prune-expired-data')->daily();
 // Reconstruction decision: remove unusable import previews every fifteen minutes.
 Schedule::command('law:prune-expired-contact-imports')->everyFifteenMinutes()->withoutOverlapping(15);
+Schedule::command('law:project-unit-summaries')->everyFifteenMinutes()->withoutOverlapping(15);
 Schedule::command('law:sync-case-datajud')->everyFifteenMinutes()->withoutOverlapping(120);
 Schedule::command('law:sync-case-djen')->everyFifteenMinutes()->withoutOverlapping(120);
 Schedule::command('law:sync-contact-age-tags')->dailyAt('04:15')->withoutOverlapping(120);

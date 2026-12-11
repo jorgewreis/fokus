@@ -1,0 +1,181 @@
+<?php
+
+namespace App\Services;
+
+use Carbon\CarbonInterface;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
+
+/**
+ * Envia ao Fokus Law o resumo da unidade (dados cadastrais) e da assinatura (plano, situação e módulos contratados).
+ * O envio é idempotente: o Law guarda apenas o resumo mais recente e ignora um mais antigo que o já gravado.
+ * Endereço, cidade, contato e nome público ainda não existem no Cloud e seguem como nulos.
+ */
+final class LawUnitSummaryProjection
+{
+    private const TIMEZONE = 'America/Bahia';
+
+    /** Situação da assinatura no Cloud para o vocabulário do Law. */
+    private const STATUS_MAP = [
+        'ativa' => 'active',
+        'cancelamento_agendado' => 'active',
+        'inadimplente' => 'grace',
+        'suspensa' => 'suspended',
+        'encerrada' => 'cancelled',
+        'pendente' => 'none',
+    ];
+
+    /** Envia o resumo de todas as unidades ligadas ao Law. Retorna quantas foram aceitas. */
+    public function all(): int
+    {
+        $sent = 0;
+        foreach ($this->linkedUnits() as $unit) {
+            if ($this->send($unit)) {
+                $sent++;
+            }
+        }
+
+        return $sent;
+    }
+
+    /** Envia o resumo das unidades de uma empresa. */
+    public function forCompany(string $companyId): int
+    {
+        $sent = 0;
+        foreach ($this->linkedUnits($companyId) as $unit) {
+            if ($this->send($unit)) {
+                $sent++;
+            }
+        }
+
+        return $sent;
+    }
+
+    /** Monta o conteúdo enviado ao Law para uma unidade. */
+    public function payload(object $unit): array
+    {
+        return [
+            'updated_at' => now()->utc()->format('Y-m-d\TH:i:s.v\Z'),
+            'unit' => [
+                'name' => (string) $unit->name,
+                'public_name' => null,
+                'organization_name' => $unit->legal_name !== null ? (string) $unit->legal_name : null,
+                'document' => $unit->document_number !== null ? (string) $unit->document_number : null,
+                'address' => null,
+                'city' => null,
+                'contact' => null,
+            ],
+            'subscription' => $this->subscription((string) $unit->company_id),
+        ];
+    }
+
+    private function linkedUnits(?string $companyId = null): iterable
+    {
+        $query = DB::table('law_units as unit')
+            ->join('companies as company', 'company.id', '=', 'unit.company_id')
+            ->whereNotNull('unit.law_organization_id')
+            ->whereNotNull('unit.law_unit_id');
+        if ($companyId !== null) {
+            $query->where('unit.company_id', $companyId);
+        }
+
+        return $query->get([
+            'unit.id', 'unit.company_id', 'unit.name', 'unit.law_organization_id', 'unit.law_unit_id',
+            'company.legal_name', 'company.document_number',
+        ]);
+    }
+
+    private function subscription(string $companyId): array
+    {
+        $product = DB::table('products')->where('code', 'law')->first(['id']);
+        $subscription = $product === null ? null : DB::table('subscriptions')
+            ->where('company_id', $companyId)->where('product_id', $product->id)->whereNull('deleted_at')
+            ->orderByRaw("CASE WHEN status = 'encerrada' THEN 1 ELSE 0 END")
+            ->orderByDesc('created_at')->first();
+
+        if ($subscription === null) {
+            return ['plan_code' => null, 'plan_name' => null, 'status' => 'none', 'started_on' => null,
+                'valid_until' => null, 'grace_until' => null, 'modules' => []];
+        }
+
+        $snapshot = json_decode((string) $subscription->commercial_snapshot, true) ?: [];
+        $status = self::STATUS_MAP[$subscription->status] ?? 'none';
+        $validUntil = $this->day($subscription->status === 'cancelamento_agendado' && $subscription->cancel_at
+            ? $subscription->cancel_at : $subscription->current_period_ends_at);
+        $moduleStatus = match ($status) {
+            'suspended' => 'suspended',
+            'cancelled' => 'expired',
+            default => 'active',
+        };
+
+        $modules = DB::table('subscription_items as item')
+            ->join('modules as module', 'module.id', '=', 'item.module_id')
+            ->where('item.subscription_id', $subscription->id)
+            ->whereNull('item.deleted_at')
+            ->orderBy('module.module_code')
+            ->get(['module.module_code as code', 'module.name as name'])
+            ->unique('code')->take(50)
+            ->map(fn ($row): array => ['code' => (string) $row->code, 'name' => (string) $row->name,
+                'status' => $moduleStatus, 'valid_until' => $validUntil])
+            ->values()->all();
+
+        return [
+            'plan_code' => isset($snapshot['plan_code']) ? (string) $snapshot['plan_code'] : null,
+            'plan_name' => isset($snapshot['plan_name']) ? (string) $snapshot['plan_name'] : null,
+            'status' => $status,
+            'started_on' => $this->day($subscription->current_period_starts_at),
+            'valid_until' => $validUntil,
+            'grace_until' => $status === 'grace' ? $this->day($subscription->grace_ends_at) : null,
+            'modules' => $modules,
+        ];
+    }
+
+    private function day(mixed $value): ?string
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+        $date = $value instanceof CarbonInterface ? $value : Carbon::parse((string) $value, 'UTC');
+
+        return $date->copy()->setTimezone(self::TIMEZONE)->toDateString();
+    }
+
+    private function send(object $unit): bool
+    {
+        $settings = config('services.law_api');
+        if (empty($settings['url']) || empty($settings['issuer']) || empty($settings['projection_secret'])) {
+            Log::warning('Envio do resumo da unidade ao Law desativado: configuração ausente.');
+
+            return false;
+        }
+
+        $issuer = (string) $settings['issuer'];
+        $organizationId = (string) $unit->law_organization_id;
+        $unitId = (string) $unit->law_unit_id;
+        $encoded = base64_encode(json_encode($this->payload($unit), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+        $timestamp = (string) (int) round(microtime(true) * 1000);
+        $signature = hash_hmac('sha256', implode("\n", [$timestamp, $issuer, $organizationId, $unitId, $encoded]), (string) $settings['projection_secret']);
+
+        try {
+            $response = Http::timeout(5)->acceptJson()
+                ->withHeaders(['x-fokus-timestamp' => $timestamp, 'x-fokus-signature' => $signature])
+                ->post(rtrim((string) $settings['url'], '/').'/internal/unit-summaries', [
+                    'issuer' => $issuer, 'organization_id' => $organizationId, 'unit_id' => $unitId, 'payload' => $encoded,
+                ]);
+        } catch (\Throwable $exception) {
+            Log::error('Resumo da unidade não enviado ao Law.', ['unit_id' => $unitId, 'erro' => $exception::class]);
+
+            return false;
+        }
+
+        if (! $response->successful()) {
+            Log::error('Resumo da unidade recusado pelo Law.', ['status' => $response->status(), 'unit_id' => $unitId]);
+
+            return false;
+        }
+
+        return true;
+    }
+}
