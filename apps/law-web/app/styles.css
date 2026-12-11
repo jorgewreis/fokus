@@ -471,6 +471,9 @@ a.module-rail__brand { color: #fff; }
 .module-rail__list--footer { margin-top: auto; }
 .module-rail__module { display: grid; width: 42px; height: 42px; place-items: center; border-radius: 50%; font-size: 15px; font-weight: 800; text-decoration: none; transition: transform .15s ease; }
 a.module-rail__module { color: #2b1544; }
+.module-rail__module--home, a.module-rail__module--home { background: transparent; color: #e7ebc9; }
+.module-rail__module--home .module-rail__icon { width: 26px; height: 26px; }
+.module-rail__icon { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .module-rail__module:hover { transform: scale(1.06); }
 .module-rail__module.is-active { outline: 2px solid #b7be7e; outline-offset: 4px; }
 .module-rail__module:focus-visible { outline: 3px solid #ed9b33; outline-offset: 4px; }

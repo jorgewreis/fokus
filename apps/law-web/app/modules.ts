@@ -49,7 +49,7 @@ export const lawModules: readonly LawModule[] = [
     // Painel geral: a página inicial, com o resumo dos módulos (cartões que cada usuário organiza).
     id: 'inicio',
     name: 'Início',
-    mark: '⌂',
+    mark: '',
     color: '#b7be7e',
     base: '/',
     items: [{ href: '/', label: 'Painel geral', anyPermission: ['work.read', 'process.read', 'person.read'], exact: true }],
@@ -94,7 +94,7 @@ export const lawModules: readonly LawModule[] = [
   {
     id: 'pessoas',
     name: 'Gestão de Pessoas',
-    mark: 'P',
+    mark: 'C',
     color: '#efe9f6',
     base: '/pessoas',
     items: [

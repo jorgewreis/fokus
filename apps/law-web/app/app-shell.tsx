@@ -116,9 +116,9 @@ function ModuleNavigation({ pathname, permissions }: { pathname: string; permiss
     const current = module.id === active?.id;
     return (
       <li key={module.id}>
-        <Link className={`module-rail__module${current ? ' is-active' : ''}`} href={moduleHome(module)} style={{ background: module.color }}
+        <Link className={`module-rail__module${module.id === 'inicio' ? ' module-rail__module--home' : ''}${current ? ' is-active' : ''}`} href={moduleHome(module)} style={module.id === 'inicio' ? undefined : { background: module.color }}
           aria-label={module.name} aria-current={current && routeModule === module.id ? 'true' : undefined} title={module.name}>
-          <span aria-hidden="true">{module.mark}</span>
+          {module.id === 'inicio' ? <HouseIcon /> : <span aria-hidden="true">{module.mark}</span>}
         </Link>
       </li>
     );
@@ -313,6 +313,15 @@ function Frame({ pathname, unit, user, permissions = [], children }: FrameProps)
         <nav aria-label="Navegação móvel"><MobileNavigation pathname={pathname} permissions={permissions} onNavigate={() => mobileMenu.current?.close()} /></nav>
       </dialog>
     </div>
+  );
+}
+
+/** Casa do Início, em linha de 1,5 px como a House 1 do Streamline (desenho próprio até o arquivo oficial ser aprovado). */
+function HouseIcon() {
+  return (
+    <svg className="module-rail__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path d="M2.5 11.5 12 3l9.5 8.5" /><path d="M4.5 10v10.5h15V10" /><path d="M9.5 20.5v-6a2.5 2.5 0 0 1 5 0v6" />
+    </svg>
   );
 }
 
