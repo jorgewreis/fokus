@@ -12,7 +12,7 @@ export const LAW_PERMISSIONS = [
   'work.read', 'work.create', 'work.update', 'work.assign', 'work.confirm_assignment',
   'work.catalog.manage', 'process.read', 'process.create', 'person.read', 'person.manage',
   'profiles.read', 'profiles.manage', 'unit.policies.manage', 'substitutes.manage', 'process.inclusions.manage', 'audit.read',
-  'agenda.manage', 'absences.manage',
+  'agenda.manage', 'absences.manage', 'subscription.read',
 ] as const;
 export type LawPermission = typeof LAW_PERMISSIONS[number];
 export const LAW_MODULE = 'fokus_law';
@@ -186,6 +186,8 @@ export function resolveLawAuthorization(input: {
   if (!roles.includes('administrator')) {
     permissions.delete('profiles.manage');
     permissions.delete('unit.policies.manage');
+    // A assinatura da unidade (plano, validade, módulos) é consulta só do administrador (REI-721).
+    permissions.delete('subscription.read');
   } else {
     permissions.add('profiles.manage');
   }
@@ -754,7 +756,7 @@ export class AuthorizationService {
     const values = new Set(permissions);
     if (values.size !== permissions.length) return false;
     if (!['judge', 'lead'].includes(baseRole) && (values.has('process.inclusions.manage') || values.has('absences.manage'))) return false;
-    if (baseRole !== 'administrator' && (values.has('profiles.manage') || values.has('unit.policies.manage'))) return false;
+    if (baseRole !== 'administrator' && (values.has('profiles.manage') || values.has('unit.policies.manage') || values.has('subscription.read'))) return false;
     if (baseRole === 'administrator' && !values.has('profiles.manage')) return false;
     return true;
   }
