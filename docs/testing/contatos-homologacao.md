@@ -20,6 +20,7 @@ Execute com três contas: servidor, chefia e administrador. Anote em cada linha 
 | 14 | chefia | Abrir a ficha de pessoa vinculada a processo aberto e a processo sigiloso grau 3 | seção "Processos em que atua" com papel; o sigiloso aparece só como contagem para o servidor | |
 | 15 | chefia | Abrir a ficha de pessoa vinculada a processo | não há botão "Excluir pessoa" | |
 | 16 | chefia | Pessoa sem vínculo: Excluir pessoa e confirmar | some da lista; Auditoria registra `person.deleted` | |
+| 16a | administrador | Abrir a mesma ficha (pessoa sem vínculo) | não há botão "Excluir pessoa" até a chefia conceder "Excluir contatos sem vínculo com processo" ao perfil em Sistema > Perfis | |
 | 17 | servidor | Abrir ficha de pessoa sem vínculo | sem botão de exclusão | |
 | 18 | administrador | Módulo fora do plano | esmaecido com ícone e aviso; rotas respondem 403 `module_not_in_plan` | |
 | 19 | qualquer | Tela de 360 px e só teclado | tudo alcançável, rótulos legíveis; Esc não fecha a ficha enquanto salva | |

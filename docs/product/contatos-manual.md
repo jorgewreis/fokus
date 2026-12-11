@@ -22,7 +22,7 @@ A ficha abre em janela, sem página própria. Quem só lê vê os dados sem edi�
 Ao cadastrar ou renomear uma pessoa com o mesmo nome de outra da mesma natureza na unidade (sem diferença de acento ou caixa), o sistema avisa e pede confirmação ("Cadastrar mesmo assim"). A confirmação fica na Auditoria, sem dados pessoais. Não há unificação automática de cadastros.
 
 ## Exclusão
-Chefia e magistrada excluem a pessoa que não tem nenhum vínculo com processo, depois de uma confirmação. Quem tem vínculo não pode ser excluída: remova antes o vínculo no processo. Não há arquivamento. A exclusão leva junto documentos, endereços e contatos e fica na Auditoria (`person.deleted`), só com a identificação da pessoa.
+Quem tem a permissão "Excluir contatos sem vínculo com processo" (por padrão a magistrada e a chefia, ajustável em Sistema > Perfis) exclui a pessoa que não tem nenhum vínculo com processo, depois de uma confirmação. Quem tem vínculo não pode ser excluída: remova antes o vínculo no processo. Não há arquivamento. A exclusão leva junto documentos, endereços e contatos e fica na Auditoria (`person.deleted`), só com a identificação da pessoa.
 
 ## Permissões
 | Ação | Permissão | Perfis padrão |

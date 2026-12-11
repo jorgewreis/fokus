@@ -461,6 +461,20 @@ describe('permissões do cadastro de pessoas', () => {
     }
   });
 
+  it('exclusão de contato (person.delete) é por padrão da magistrada e da chefia, e a matriz de perfis pode ajustar', () => {
+    const has = (role: 'administrator' | 'judge' | 'lead' | 'server', overrides: Array<{ permission: 'person.delete'; effect: 'grant' | 'deny' }> = []) => {
+      const snapshot = resolveLawAuthorization({ role, entitlementActive: true, overrides, policies: {}, substitute: false });
+      return Boolean(snapshot && hasLawPermission(snapshot, 'person.delete'));
+    };
+    expect(has('judge')).toBe(true);
+    expect(has('lead')).toBe(true);
+    expect(has('administrator')).toBe(false);
+    expect(has('server')).toBe(false);
+    expect(has('server', [{ permission: 'person.delete', effect: 'grant' }])).toBe(true);
+    expect(has('administrator', [{ permission: 'person.delete', effect: 'grant' }])).toBe(true);
+    expect(has('lead', [{ permission: 'person.delete', effect: 'deny' }])).toBe(false);
+  });
+
   it('nega o cadastro sem papel ou sem habilitação do módulo', () => {
     expect(resolve(null)).toBeNull();
     const disabled = resolve('judge', false);

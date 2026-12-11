@@ -324,8 +324,8 @@ export class PeopleService {
   }
 
   /**
-   * Exclusão (REI-746, decisão de 11/12): só de pessoa sem vínculo com processo nem sócios vinculados, por chefia e magistrada (a rota confere o
-   * papel). A chave RESTRICT do banco é a última barreira. Os dados da lista saem em cascata; a auditoria guarda só o id.
+   * Exclusão (REI-746, decisão de 11/12): só de pessoa sem vínculo com processo nem sócios vinculados, por quem tem person.delete (a rota confere a
+   * permissão). A chave RESTRICT do banco é a última barreira. Os dados da lista saem em cascata; a auditoria guarda só o id.
    */
   async remove(session: LawSession, personId: string): Promise<void> {
     const connection = await this.pool.getConnection();
@@ -560,7 +560,7 @@ const personResponse = { type: 'object', additionalProperties: false, required: 
 export function registerPeopleRoutes(app: FastifyInstance, pool: Pool, secret: string): void {
   const people = new PeopleService(pool, secret);
 
-  const authorize = async (request: FastifyRequest, permission: 'person.read' | 'person.manage') => {
+  const authorize = async (request: FastifyRequest, permission: 'person.read' | 'person.manage' | 'person.delete') => {
     const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
     const authorization = await app.authorizationService.resolve(session);
     const role: LawRole | null = authorization?.role ?? null;
@@ -673,12 +673,12 @@ export function registerPeopleRoutes(app: FastifyInstance, pool: Pool, secret: s
     }
   });
 
-  // Exclusão (REI-746): chefia e magistrada, e só de pessoa sem vínculo com processo.
+  // Exclusão (REI-746): quem tem a permissão person.delete (por padrão magistrada e chefia), e só de pessoa sem vínculo com processo.
   app.delete<{ Params: { id: string } }>('/people/:id', {
     schema: { params: personIdParams, response: { 403: errorResponse, 404: errorResponse, 409: errorResponse } },
   }, async (request, reply) => {
-    const { session, allowed, role } = await authorize(request, 'person.manage');
-    if (!allowed || (role !== 'judge' && role !== 'lead')) return reply.header('Cache-Control', 'no-store').code(403).send({ error: 'permission_denied' });
+    const { session, allowed } = await authorize(request, 'person.delete');
+    if (!allowed) return reply.header('Cache-Control', 'no-store').code(403).send({ error: 'permission_denied' });
     try {
       await people.remove(session, request.params.id);
       return reply.header('Cache-Control', 'no-store').code(204).send();

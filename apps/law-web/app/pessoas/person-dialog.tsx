@@ -22,13 +22,13 @@ import {
 } from './person-form-model';
 
 const failures: Record<string, string> = {
-  invalid_person: 'Confira os dados informados.',
+  invalid_person: 'Confira os dados informados. Telefone brasileiro precisa de DDD válido (celular com 9 dígitos, fixo com 8) e a data de nascimento não pode ser futura.',
   invalid_company: 'Uma das pessoas jurídicas escolhidas não está mais no cadastro da unidade. Atualize a ficha.',
-  person_tax_id_taken: 'Este CPF ou CNPJ já pertence a outra pessoa cadastrada na unidade. Busque por ela na lista.',
-  person_not_found: 'Esta pessoa não está mais no cadastro da unidade. Atualize a lista.',
-  defendant_underage: 'Esta pessoa está vinculada como ré em um processo e não pode constar como menor de 18 anos.',
-  person_has_links: 'Esta pessoa tem vínculos (processos ou sócios) e não pode ser excluída. Remova os vínculos primeiro.',
-  permission_denied: 'Seu perfil não permite alterar o cadastro de pessoas.',
+  person_tax_id_taken: 'Este CPF ou CNPJ já pertence a outro contato da unidade. Busque por ele na lista.',
+  person_not_found: 'Este contato não está mais no cadastro da unidade. Atualize a lista.',
+  defendant_underage: 'Este contato está vinculado como réu em um processo e não pode constar como menor de 18 anos. Confira a data de nascimento.',
+  person_has_links: 'Este contato tem vínculos (processos ou sócios) e não pode ser excluído. Remova os vínculos primeiro.',
+  permission_denied: 'Seu perfil não permite alterar contatos.',
 };
 
 export type PersonDialogTarget = { mode: 'create' } | { mode: 'open'; personId: string };
@@ -42,7 +42,7 @@ export type PersonDialogTarget = { mode: 'create' } | { mode: 'open'; personId: 
 export function PersonDialog({ target, canManage, canDelete = false, onCancel, onSaved, onDeleted }: {
   target: PersonDialogTarget;
   canManage: boolean;
-  /** Chefia e magistrada excluem pessoa sem vínculo com processo (REI-746). */
+  /** Quem tem a permissão person.delete (por padrão magistrada e chefia) exclui pessoa sem vínculo com processo (REI-746). */
   canDelete?: boolean;
   onCancel: () => void;
   onSaved: (person: LawPersonDetail, created: boolean) => void;
@@ -150,7 +150,7 @@ function PersonForm({ title, person, editable, canDelete, onCancel, onSaved, onD
       onBusy(false);
       onDeleted?.(person);
     } catch (failure) {
-      setProblem(failure instanceof LawApiError ? failures[failure.code] ?? 'Não foi possível excluir. Tente de novo.' : 'Não foi possível excluir. Tente de novo.');
+      setProblem(failure instanceof LawApiError ? (failure.code === 'permission_denied' ? 'Seu perfil não permite excluir contatos.' : failures[failure.code]) ?? 'Não foi possível excluir. Tente de novo.' : 'Não foi possível excluir. Tente de novo.');
       setConfirmingDelete(false);
       busy(false);
     }

@@ -9,7 +9,7 @@ import {
   type WorkItemConfidentialityLevel,
 } from '@fokus/contracts';
 import { useEffect, useState, type FormEvent } from 'react';
-import { lawGet, lawSend } from '../../lib/law-api';
+import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
 import { legalPriorityLabels } from '../tasks/format';
 import { parseSecrecyLevel, secrecyLabel, secrecyLevels } from './labels';
 import { codeLabel, toggleLegalPriority, type NamedCode } from './metadata-model';
@@ -127,8 +127,12 @@ export function MetadataBlock({
       setSubjects([]);
       setReplaceSubjects(false);
       onSaved(process);
-    } catch {
-      setError('Não foi possível salvar a correção do cadastro.');
+    } catch (failure) {
+      setError(failure instanceof LawApiError && failure.code === 'priority_locked'
+        ? 'Esta prioridade é obrigatória enquanto houver vítima menor de 18 anos vinculada ao processo. Desfaça o vínculo antes de removê-la.'
+        : failure instanceof LawApiError && failure.code === 'permission_denied'
+          ? 'Seu perfil não permite corrigir o cadastro do processo.'
+          : 'Não foi possível salvar a correção do cadastro.');
     } finally {
       setSaving(false);
     }
