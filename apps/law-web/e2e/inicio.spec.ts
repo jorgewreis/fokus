@@ -225,3 +225,17 @@ test('filtra os cartões de Processos por situação e classe e os de Pessoas po
   await expect(pes.getByText('Documento: CPF')).toBeVisible();
   await expect(pes.locator('.central-kpi__value')).toContainText('2');
 });
+
+test('não mostra no Painel geral os cartões do módulo que o plano da unidade não inclui (REI-703)', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await mockApi(page, {
+    ...withReplies(stored),
+    'GET /unit/summary': { status: 200, body: { synced: true, syncedAt: '2026-12-11T12:00:00.000Z', portalUrl: null, availability: {
+      planName: 'Gestão de Processos', status: 'active', modules: [{ code: 'processos', status: 'active' }, { code: 'expedicoes', status: 'active' }], offers: { contatos: ['Cartório Criminal'] },
+    } } },
+  });
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Processos cadastrados', level: 2 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Vencidas', level: 2 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Pessoas cadastradas', level: 2 })).toHaveCount(0);
+});

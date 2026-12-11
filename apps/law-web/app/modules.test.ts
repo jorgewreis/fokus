@@ -111,6 +111,11 @@ describe('menu por plano da unidade (REI-726)', () => {
     expect(locks.get('processos')).toContain('suspenso');
     expect(locks.get('pessoas')).toContain('vencido');
   });
+  it('locks Expedições too when Processos is out of the plan, because it depends on Processos (REI-703)', () => {
+    const locks = lockedModules(plan([{ code: 'contatos', status: 'active' }, { code: 'expedicoes', status: 'active' }]));
+    expect([...locks.keys()].sort()).toEqual(['expedicoes', 'processos']);
+    expect(locks.get('expedicoes')).toContain('depende do módulo Processos');
+  });
   it('locks nothing without data from the Cloud or with the subscription out of its normal state', () => {
     expect(lockedModules(null).size).toBe(0);
     expect(lockedModules(plan([], 'active')).size).toBe(0);

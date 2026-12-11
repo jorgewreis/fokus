@@ -200,6 +200,10 @@ export function lockedModules(availability: PlanAvailability): ReadonlyMap<Modul
       ? `Este módulo não faz parte do plano ${availability.planName ?? 'da unidade'}. Está disponível no plano ${joinPlans(plans)} ou por contratação pelo painel administrativo.`
       : `Este módulo não faz parte do plano ${availability.planName ?? 'da unidade'}. Está disponível em outros planos ou por contratação pelo painel administrativo.`);
   }
+  // Expedições depende de Processos (REI-703): sem Processos no plano, Expedições também fica fechado.
+  if (locked.has('processos') && planCodes.expedicoes && !locked.has('expedicoes')) {
+    locked.set('expedicoes', 'Expedições depende do módulo Processos, que não está ativo na assinatura da unidade. Regularize pelo painel administrativo.');
+  }
   return locked;
 }
 

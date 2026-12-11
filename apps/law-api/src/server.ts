@@ -8,6 +8,7 @@ import { healthResponseSchema } from '@fokus/contracts';
 import { createCloudOidcVerifier } from '@fokus/auth/oidc';
 import { registerLawAuthentication } from './auth.js';
 import { registerAuthorization } from './authorization.js';
+import { ModuleAccessService, registerModuleGate } from './module-access.js';
 import { registerProcessRoutes } from './processes.js';
 import { registerPeopleRoutes } from './people.js';
 import { registerTaskCatalogRoutes } from './task-catalog.js';
@@ -102,6 +103,7 @@ registerLawAuthentication(app, {
   supportTicketGate: createSupportTicketGate(database, supportAccessLimit(process.env.LAW_SUPPORT_MAX_ACCESSES)),
 });
 registerAuthorization(app, database, cpfIdentitySecret);
+registerModuleGate(app, new ModuleAccessService(database));
 registerPeopleRoutes(app, database, cpfIdentitySecret);
 registerTaskCatalogRoutes(app, database);
 registerExpeditionRoutes(app, database);
