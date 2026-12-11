@@ -27,6 +27,7 @@ import {
 } from '@fokus/contracts';
 import { isValidCpf, type LawSession } from '@fokus/auth';
 import { hasLawPermission, type LawRole } from './authorization.js';
+import { ProcessPeopleService } from './process-people.js';
 
 type PersonRow = RowDataPacket & {
   personId: string;
@@ -437,7 +438,7 @@ export function registerPeopleRoutes(app: FastifyInstance, pool: Pool, secret: s
     const { session, allowed } = await authorize(request, 'person.read');
     if (!allowed) return reply.header('Cache-Control', 'no-store').code(403).send({ error: 'permission_denied' });
     reply.header('Cache-Control', 'no-store');
-    return people.summary(session, new Date(), request.query.document);
+    return { ...await people.summary(session, new Date(), request.query.document), byRole: await new ProcessPeopleService(pool).countByRole(session) };
   });
 
   app.get<{ Querystring: { q?: string; nature?: LawPersonNature } }>('/people', {

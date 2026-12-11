@@ -66,6 +66,7 @@ export function ProcessPage({ cnj }: { cnj: string }) {
       {item && (
         <section className="tasks-panel processes-page" aria-label="Detalhe do processo">
           <ProcessDetailBody
+            canRegisterPeople={Boolean(authorization?.permissions.includes('person.manage'))}
             item={item}
             canCreate={canCreate}
             canManageInclusions={canManageInclusions}

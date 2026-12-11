@@ -294,6 +294,7 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
             <Button appearance="subtle" aria-label="Fechar" onClick={closeProcess}><StreamIcon name="Remove-Square-1--Streamline-Ultimate.png" /></Button>
           </header>
           <ProcessDetailBody
+            canRegisterPeople={Boolean(authorization?.permissions.includes('person.manage'))}
             item={open}
             canCreate={canCreate}
             canManageInclusions={canManageInclusions}
