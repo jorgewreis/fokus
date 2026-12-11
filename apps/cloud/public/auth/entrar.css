@@ -42,6 +42,8 @@ html:has(.law-login-page){background:#1b1028}
 .law-login-glass :is(#login-form,[data-login-leave]) .law-submit:focus-visible{outline:2px solid var(--login-olive-soft);outline-offset:3px}
 .law-login-glass .law-recovery-message{color:rgba(255,255,255,.75)}
 .law-login-glass .law-recovery-message[data-state="error"]{color:#f5b3b3}
+.law-login-glass .law-field-message{display:block;margin:.35rem 0 0;font-size:.8rem}
+.law-login-glass .law-field-message[hidden]{display:none}
 .law-login-glass .law-recovery-message[data-state="success"]{color:var(--login-olive-soft)}
 .law-login-glass .law-login-foot{margin-top:1rem;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.6rem;padding-top:1.1rem;border-top:1px solid rgba(255,255,255,.1)}
 .law-login-glass .law-recovery-back{margin:0;color:var(--login-olive-soft)!important;text-decoration:none}
