@@ -18,6 +18,7 @@ const withReplies = (layout: unknown): Replies => ({
   ...signedIn,
   'GET /auth/authorization': { status: 200, body: { ...authorization, permissions: [...authorization.permissions, 'process.read', 'person.read'] } },
   [KEY]: { status: 200, body: layout },
+  'GET /home/settings': { status: 200, body: { locked: [], canManage: false } },
   [SAVE]: { status: 204 },
   'GET /processes/summary': { status: 200, body: { total: 640, withNews: 3, noSituation: 1, restricted: 2, recent: 12, situations: [{ label: 'Em andamento', value: 500 }], classes: [], generatedAt: '2026-12-10T12:00:00.000Z' } },
   'GET /people/summary': { status: 200, body: { total: 4, natural: 3, legal: 1, recent: 2, generatedAt: '2026-12-10T12:00:00.000Z' } },

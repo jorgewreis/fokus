@@ -26,11 +26,11 @@ export function useHomeLayout() {
 
   useEffect(() => {
     let active = true;
-    // As configurações são um extra: se falharem, o painel abre sem travas e sem os controles da chefia.
-    lawGet<unknown>('/home/settings').then((value) => { if (active) setSettings(readSettings(value)); }, () => undefined);
-    lawGet<unknown>(PATH).then(
-      (stored) => {
+    // O painel só abre para edição com as travas conhecidas: sem elas, um cartão travado poderia ser removido na tela e a API recusaria o salvamento.
+    Promise.all([lawGet<unknown>('/home/settings'), lawGet<unknown>(PATH)]).then(
+      ([found, stored]) => {
         if (!active) return;
+        setSettings(readSettings(found));
         setLayout(isLawHomeLayout(stored) ? stored : defaultLawHomeLayout());
         setLoaded(true);
       },
