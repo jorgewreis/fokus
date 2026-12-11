@@ -1008,8 +1008,25 @@ const HOME_DEFAULT_PLACEMENT = {
   'pes.total': { x: 8, y: 8, w: 4, h: 2 },
 };
 
-/** Cartões de número de Expedições, os únicos que aceitam filtro próprio (tipo, prioridade e etapa da tarefa). */
-export const LAW_HOME_FILTERABLE_CARD_IDS = ['exp.mine', 'exp.overdue', 'exp.dueToday', 'exp.pendingConfirmation'];
+/**
+ * Cartões de número que aceitam filtro próprio e os critérios de cada um.
+ * Expedições: tipo, prioridade e etapa da tarefa. Processos: situação e classe. Pessoas: tipo de documento.
+ */
+export const LAW_HOME_FILTER_KEYS = Object.freeze({
+  'exp.mine': ['type', 'priority', 'stage'],
+  'exp.overdue': ['type', 'priority', 'stage'],
+  'exp.dueToday': ['type', 'priority', 'stage'],
+  'exp.pendingConfirmation': ['type', 'priority', 'stage'],
+  'proc.total': ['situation', 'class'],
+  'proc.withNews': ['situation', 'class'],
+  'proc.noSituation': ['class'],
+  'proc.restricted': ['situation', 'class'],
+  'pes.total': ['document'],
+  'pes.natural': ['document'],
+  'pes.legal': ['document'],
+  'pes.recent': ['document'],
+});
+export const LAW_HOME_FILTERABLE_CARD_IDS = Object.keys(LAW_HOME_FILTER_KEYS);
 
 const homeCardFilterSchema = {
   type: 'object', additionalProperties: false, minProperties: 1,
@@ -1017,6 +1034,10 @@ const homeCardFilterSchema = {
     type: { type: 'string', minLength: 1, maxLength: 80 },
     priority: { type: 'string', enum: EXPEDITION_PRIORITIES },
     stage: { type: 'string', minLength: 1, maxLength: 80 },
+    situation: { type: 'string', minLength: 1, maxLength: 120 },
+    class: { type: 'string', minLength: 1, maxLength: 255 },
+    // Mesma lista de LAW_PERSON_DOCUMENT_TYPES, declarada mais abaixo.
+    document: { type: 'string', enum: ['cpf', 'cnpj', 'rg', 'cnh', 'passport', 'oab', 'other'] },
   },
 };
 
@@ -1064,14 +1085,18 @@ export function isLawHomeLayout(value) {
   return true;
 }
 
-/** Filtro de um cartão: só nos cartões filtráveis, ao menos um critério, cada um no formato da consulta de tarefas. */
+/** Filtro de um cartão: só nos cartões filtráveis, ao menos um critério e só os critérios daquele cartão. */
 export function isLawHomeCardFilter(value, id) {
-  if (!LAW_HOME_FILTERABLE_CARD_IDS.includes(id) || !value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const allowed = LAW_HOME_FILTER_KEYS[id];
+  if (!allowed || !value || typeof value !== 'object' || Array.isArray(value)) return false;
   const keys = Object.keys(value);
-  if (keys.length === 0 || keys.some((key) => !['type', 'priority', 'stage'].includes(key))) return false;
-  const text = (item) => typeof item === 'string' && item.length >= 1 && item.length <= 80;
-  if (value.type !== undefined && !text(value.type)) return false;
-  if (value.stage !== undefined && !text(value.stage)) return false;
+  if (keys.length === 0 || keys.some((key) => !allowed.includes(key))) return false;
+  const text = (item, max) => typeof item === 'string' && item.length >= 1 && item.length <= max;
+  if (value.type !== undefined && !text(value.type, 80)) return false;
+  if (value.stage !== undefined && !text(value.stage, 80)) return false;
+  if (value.situation !== undefined && !text(value.situation, 120)) return false;
+  if (value.class !== undefined && !text(value.class, 255)) return false;
+  if (value.document !== undefined && !LAW_PERSON_DOCUMENT_TYPES.includes(value.document)) return false;
   return value.priority === undefined || EXPEDITION_PRIORITIES.includes(value.priority);
 }
 

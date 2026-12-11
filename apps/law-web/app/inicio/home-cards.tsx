@@ -1,6 +1,6 @@
 'use client';
 
-import { EXPEDITION_PRIORITIES, LAW_HOME_TITLE_MAX, type ExpeditionPriority, type LawHomeCardFilter, type LawHomeCardId, type LawPeopleSummary, type LawProcessSummary, type LawSystemSummary } from '@fokus/contracts';
+import { EXPEDITION_PRIORITIES, LAW_HOME_FILTER_KEYS, LAW_HOME_TITLE_MAX, type ExpeditionPriority, type LawHomeCardFilter, type LawHomeCardId, type LawPeopleSummary, type LawProcessSummary, type LawSystemSummary } from '@fokus/contracts';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { lawGet } from '../../lib/law-api';
 import { Count } from '../analytics/charts';
@@ -10,7 +10,8 @@ import { FloatingMenu } from '../floating-menu';
 import { priorityLabels } from '../tasks/format';
 import { useTaskList } from '../tasks/use-task-list';
 import { HOME_CARDS } from './home-catalog';
-import { filterQuery, isFilterable } from './home-layout';
+import { documentLabels } from '../pessoas/person-format';
+import { filterQuery, isFilterable, summaryFilterQuery } from './home-layout';
 
 type Load<T> = { status: 'idle' } | { status: 'loading' } | { status: 'failed' } | { status: 'ready'; value: T };
 type Summaries = { processes: Load<LawProcessSummary>; people: Load<LawPeopleSummary>; system: Load<LawSystemSummary> };
@@ -39,14 +40,20 @@ export function SummaryProvider({ processes, people, system, children }: { proce
   return <SummaryContext.Provider value={{ processes: processSummary, people: peopleSummary, system: systemSummary }}>{children}</SummaryContext.Provider>;
 }
 
+/** Texto do filtro do cartão, para o selo e a descrição do número; vazio sem filtro. */
+const FilterTextContext = createContext<string>('');
+
 function Kpi({ load, value, unit, context, alert }: { load: Load<unknown>; value: number | null; unit: string; context: string; alert?: boolean }) {
+  const filterText = useContext(FilterTextContext);
   if (load.status === 'failed') return <p className="central-note" role="alert">Não foi possível carregar.</p>;
   if (value === null) return <p className="central-note" role="status">Carregando…</p>;
   return (
     <div className="central-kpi">
       <div className="central-kpi__main">
         <p className={`central-kpi__value${alert && value > 0 ? ' central-kpi__value--alert' : ''}`}><Count value={value} /><small>{unit}</small></p>
-        <p className="central-kpi__ctx"><span>{context}</span></p>
+        {filterText
+          ? <p className="central-kpi__ctx home-card__filterctx"><span className="home-card__badge">Filtrado</span><span title={filterText}>{filterText}</span></p>
+          : <p className="central-kpi__ctx"><span>{context}</span></p>}
       </div>
     </div>
   );
@@ -94,11 +101,14 @@ const FILTER_UNIT: Record<string, { unit: string; context: string }> = {
 };
 
 /** Texto do filtro com os nomes legíveis: "Tipo: Mandado · Prioridade: Alta · Etapa: Em análise". */
-export function describeFilter(filter: LawHomeCardFilter, catalog: FilterCatalog | null): string {
+export function describeFilter(filter: LawHomeCardFilter, catalog: FilterCatalog | null = null): string {
   return [
     filter.type && `Tipo: ${catalog?.taskTypes.find((item) => item.code === filter.type)?.name ?? filter.type}`,
     filter.priority && `Prioridade: ${priorityLabels[filter.priority as ExpeditionPriority] ?? filter.priority}`,
     filter.stage && `Etapa: ${catalog?.stages.find((item) => item.code === filter.stage)?.name ?? filter.stage}`,
+    filter.situation && `Situação: ${filter.situation}`,
+    filter.class && `Classe: ${filter.class}`,
+    filter.document && `Documento: ${documentLabels[filter.document]}`,
   ].filter(Boolean).join(' · ');
 }
 
@@ -118,9 +128,24 @@ function FilteredKpi({ id, base, filter }: { id: LawHomeCardId; base: string; fi
     <div className="central-kpi">
       <div className="central-kpi__main">
         <p className={`central-kpi__value${id === 'exp.overdue' && list.total > 0 ? ' central-kpi__value--alert' : ''}`}><Count value={list.total} /><small>{unit}</small></p>
-        <p className="central-kpi__ctx home-card__filterctx"><span className="home-card__badge">Filtrado</span><span>{describeFilter(filter, catalog)}</span></p>
+        <p className="central-kpi__ctx home-card__filterctx"><span className="home-card__badge">Filtrado</span><span title={describeFilter(filter, catalog)}>{describeFilter(filter, catalog)}</span></p>
       </div>
     </div>
+  );
+}
+
+/** Cartão de Processos ou de Pessoas com filtro: o mesmo cartão, lendo um resumo contado só entre o que passa pelo filtro. */
+function FilteredSummaryCard({ id, base, baseNote, filter }: { id: LawHomeCardId; base: string | null; baseNote: string; filter: LawHomeCardFilter }) {
+  const outer = useContext(SummaryContext);
+  const query = summaryFilterQuery(id, filter);
+  const processes = useSummary<LawProcessSummary>(`/processes/summary?${query}`, id.startsWith('proc.'));
+  const people = useSummary<LawPeopleSummary>(`/people/summary?${query}`, id.startsWith('pes.'));
+  return (
+    <SummaryContext.Provider value={{ ...outer, processes: id.startsWith('proc.') ? processes : outer.processes, people: id.startsWith('pes.') ? people : outer.people }}>
+      <FilterTextContext.Provider value={describeFilter(filter)}>
+        <CardBody id={id} base={base} baseNote={baseNote} />
+      </FilterTextContext.Provider>
+    </SummaryContext.Provider>
   );
 }
 
@@ -132,7 +157,9 @@ export function CardBody({ id, base, baseNote, filter }: { id: LawHomeCardId; ba
   const sis = system.status === 'ready' ? system.value : null;
   // Os cartões de Expedições leem do provedor da Central, que só existe com um espaço de trabalho.
   if (id.startsWith('exp.') && !base) return <p className="central-note" role="status">{baseNote}</p>;
-  if (filter && isFilterable(id)) return <FilteredKpi id={id} base={base!} filter={filter} />;
+  if (filter && isFilterable(id)) {
+    return id.startsWith('exp.') ? <FilteredKpi id={id} base={base!} filter={filter} /> : <FilteredSummaryCard id={id} base={base} baseNote={baseNote} filter={filter} />;
+  }
   switch (id) {
     case 'exp.mine': return <KpiWidget kind="mine" />;
     case 'exp.overdue': return <KpiWidget kind="overdue" />;
@@ -198,7 +225,7 @@ export function HomeCard({ id, base, baseNote, title, filter, locked, removable,
             {canManage && (
               <button type="button" className={`home-card__btn${locked ? ' is-on' : ''}`} aria-pressed={locked} aria-label={`${locked ? 'Destravar' : 'Travar'} o cartão ${shown}`} title={locked ? 'Travado: ninguém o remove' : 'Travar para toda a unidade'} onClick={() => onToggleLock(id)}>🔒</button>
             )}
-            {isFilterable(id) && base && (
+            {isFilterable(id) && (id.startsWith('exp.') ? base : true) && (
               <FloatingMenu label={`Filtrar o cartão ${shown}`} triggerClassName={`home-card__btn${filter ? ' is-on' : ''}`} triggerContent={<FunnelIcon />} menuClassName="home-filter" menuRole="dialog" menuWidth={260} panelLabel={`Filtro do cartão ${shown}`}>
                 {({ close }) => <FilterPanel id={id} base={base} filter={filter} onFilter={onFilter} close={close} />}
               </FloatingMenu>
@@ -218,16 +245,26 @@ export function HomeCard({ id, base, baseNote, title, filter, locked, removable,
             onBlur={() => finish(true)}
             onKeyDown={(event) => { if (event.key === 'Enter') finish(true); if (event.key === 'Escape') finish(false); }}
           />
-        ) : <h2 id={`home-${id}`}>{shown}</h2>}
-        <p className="central-widget__sub">{info.sub}</p>
+        ) : <h2 id={`home-${id}`} title={shown}>{shown}</h2>}
+        <p className="central-widget__sub" title={info.sub}>{info.sub}</p>
       </header>
       <div className="central-widget__body"><CardBody id={id} base={base} baseNote={baseNote} filter={filter} /></div>
     </article>
   );
 }
 
-function FilterPanel({ id, base, filter, onFilter, close }: { id: LawHomeCardId; base: string; filter?: LawHomeCardFilter; onFilter: HomeCardProps['onFilter']; close: () => void }) {
-  const catalog = useFilterCatalog(base);
+/** Opções de situação ou classe: as do resumo sem filtro, mais a já escolhida caso tenha deixado de aparecer. */
+function labelsOf(counts: readonly { label: string | null }[] | undefined, current?: string): (readonly [string, string])[] {
+  const labels = (counts ?? []).flatMap((item) => (item.label ? [item.label] : []));
+  if (current && !labels.includes(current)) labels.push(current);
+  return labels.map((label) => [label, label] as const);
+}
+
+function FilterPanel({ id, base, filter, onFilter, close }: { id: LawHomeCardId; base: string | null; filter?: LawHomeCardFilter; onFilter: HomeCardProps['onFilter']; close: () => void }) {
+  const catalog = useFilterCatalog(id.startsWith('exp.') ? base : null);
+  const { processes } = useContext(SummaryContext);
+  const proc = processes.status === 'ready' ? processes.value : null;
+  const keys = LAW_HOME_FILTER_KEYS[id] ?? [];
   const field = (label: string, key: keyof LawHomeCardFilter, options: readonly (readonly [string, string])[]) => (
     <label className="home-filter__field">
       <span>{label}</span>
@@ -239,9 +276,12 @@ function FilterPanel({ id, base, filter, onFilter, close }: { id: LawHomeCardId;
   );
   return (
     <>
-      {field('Tipo', 'type', (catalog?.taskTypes ?? []).map((item) => [item.code, item.name] as const))}
-      {field('Prioridade', 'priority', EXPEDITION_PRIORITIES.map((item) => [item, priorityLabels[item]] as const))}
-      {field('Etapa', 'stage', (catalog?.stages ?? []).map((item) => [item.code, item.name] as const))}
+      {keys.includes('type') && field('Tipo', 'type', (catalog?.taskTypes ?? []).map((item) => [item.code, item.name] as const))}
+      {keys.includes('priority') && field('Prioridade', 'priority', EXPEDITION_PRIORITIES.map((item) => [item, priorityLabels[item]] as const))}
+      {keys.includes('stage') && field('Etapa', 'stage', (catalog?.stages ?? []).map((item) => [item.code, item.name] as const))}
+      {keys.includes('situation') && field('Situação', 'situation', labelsOf(proc?.situations, filter?.situation))}
+      {keys.includes('class') && field('Classe', 'class', labelsOf(proc?.classes, filter?.class))}
+      {keys.includes('document') && field('Documento', 'document', (Object.keys(documentLabels) as (keyof typeof documentLabels)[]).map((item) => [item, documentLabels[item]] as const))}
       <div className="home-filter__actions">
         <button type="button" className="central-display__reset" disabled={!filter} onClick={() => { onFilter(id, null); close(); }}>Limpar filtro</button>
         <button type="button" className="central-display__trigger" onClick={close}>Fechar</button>

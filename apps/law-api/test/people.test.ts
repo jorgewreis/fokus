@@ -76,8 +76,10 @@ function createFakePool() {
       return [{ affectedRows: row ? 1 : 0 }, []];
     }
     if (/COUNT\(\*\) AS total/.test(statement)) {
-      const [since, organizationId, unitId] = values as [Date, string, string];
-      const rows = rowsOf('law_people').filter((row) => samePerson(row, [organizationId, unitId]));
+      const [since, organizationId, unitId, document] = values as [Date, string, string, string | undefined];
+      // Com filtro, só as pessoas que têm ao menos um documento do tipo pedido.
+      const withDocument = (row: Row) => !document || rowsOf('law_person_documents').some((doc) => samePerson(doc, [organizationId, unitId, row.person_id]) && doc.document_type === document);
+      const rows = rowsOf('law_people').filter((row) => samePerson(row, [organizationId, unitId]) && withDocument(row));
       // Como o MySQL: COUNT vem como número; SUM, como texto (DECIMAL) ou NULL sem linhas.
       const sum = (check: (row: Row) => boolean) => (rows.length ? String(rows.filter(check).length) : null);
       return [[{
@@ -310,6 +312,21 @@ describe('PeopleService', () => {
     expect((await service.summary(session, new Date(Date.UTC(2027, 1, 10)))).recent).toBe(0);
     expect(await service.summary(sessionFor('unit-c'), now))
       .toEqual({ total: 0, natural: 0, legal: 0, recent: 0, generatedAt: now.toISOString() });
+  });
+
+  it('resume só as pessoas que têm documento de um tipo, quando o cartão pede', async () => {
+    const { pool, sql } = createFakePool();
+    const service = new PeopleService(pool, SECRET);
+    const session = sessionFor('unit-a');
+    await service.create(session, { fullName: 'Ana Sintética', documents: [{ type: 'cpf', number: CPF }] });
+    await service.create(session, { fullName: 'Bia Sintética', documents: [{ type: 'rg', number: '12345678' }] });
+    await service.create(session, { fullName: 'Caio Sintético' });
+    const now = new Date(Date.UTC(2026, 11, 10, 12, 0, 0));
+    expect((await service.summary(session, now)).total).toBe(3);
+    expect((await service.summary(session, now, 'cpf')).total).toBe(1);
+    expect((await service.summary(session, now, 'rg')).natural).toBe(1);
+    expect((await service.summary(session, now, 'oab')).total).toBe(0);
+    expect(sql.filter((statement) => /document_type = \?/.test(statement))).toHaveLength(3);
   });
 
   it('lê contagens do banco como texto ou nulas', () => {

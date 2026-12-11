@@ -147,22 +147,26 @@ test('filtra o número de um cartão de Expedições por tipo e prioridade, most
   await expect(card.getByText('Tipo: Tarefa · Prioridade: Alta')).toBeVisible();
   await expect(card.locator('.central-kpi__value')).toContainText('2');
   await expect.poll(() => calls.some((call) => call.key === 'GET /workspaces/space/tasks' && call.query.includes('due=overdue') && call.query.includes('priority=high') && call.query.includes('type=task'))).toBe(true);
-  await expect.poll(() => saved(calls).length).toBeGreaterThan(0);
-  const last = saved(calls).at(-1)!.cards.find((item) => item.id === 'exp.overdue') as { filter?: unknown };
-  expect(last.filter).toEqual({ type: 'task', priority: 'high' });
+  await expect.poll(() => (saved(calls).at(-1)?.cards.find((item) => item.id === 'exp.overdue') as { filter?: unknown } | undefined)?.filter).toEqual({ type: 'task', priority: 'high' });
 
   await panel.getByRole('button', { name: 'Limpar filtro' }).click();
   await expect(card.getByText('Filtrado')).toHaveCount(0);
-  await expect.poll(() => (saved(calls).at(-1)!.cards.find((item) => item.id === 'exp.overdue') as { filter?: unknown }).filter).toBeUndefined();
+  await expect.poll(() => (saved(calls).at(-1)?.cards.find((item) => item.id === 'exp.overdue') as { filter?: unknown } | undefined)?.filter).toBeUndefined();
 });
 
-test('cartões fora de Expedições e os de lista não têm botão de filtro', async ({ page }) => {
+test('os cartões de lista e o de situação não têm botão de filtro', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
-  await mockApi(page, withReplies(stored));
+  const layout = { version: 1, cards: [
+    { id: 'exp.deadlines', x: 0, y: 0, w: 6, h: 4 },
+    { id: 'proc.situations', x: 6, y: 0, w: 4, h: 4 },
+    { id: 'proc.total', x: 0, y: 4, w: 3, h: 2 },
+  ] };
+  await mockApi(page, withReplies(layout));
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Vencidas', level: 2 })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Filtrar o cartão Vencidas' })).toHaveCount(1);
-  await expect(page.getByRole('button', { name: /Filtrar o cartão (Processos|Pessoas)/ })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Processos por situação', level: 2 })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Filtrar o cartão Processos cadastrados' })).toHaveCount(1);
+  await expect(page.getByRole('button', { name: 'Filtrar o cartão Processos por situação' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Filtrar o cartão Prazos dos últimos 15 dias' })).toHaveCount(0);
 });
 
 test('cartões de Sistema mostram os números de usuários e de alterações de acesso', async ({ page }) => {
@@ -189,4 +193,35 @@ test('sem permissão de Sistema o painel não oferece nem consulta os cartões d
   await page.getByRole('button', { name: 'Adicionar cartão' }).click();
   await expect(page.getByRole('button', { name: /Usuários ativos/ })).toHaveCount(0);
   expect(calls.some((call) => call.key === 'GET /authorization/summary')).toBe(false);
+});
+
+test('filtra os cartões de Processos por situação e classe e os de Pessoas por tipo de documento', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const layout = { version: 1, cards: [
+    { id: 'proc.total', x: 0, y: 0, w: 3, h: 2 },
+    { id: 'pes.total', x: 3, y: 0, w: 3, h: 2 },
+  ] };
+  const summary = { total: 640, withNews: 3, noSituation: 1, restricted: 2, recent: 12, situations: [{ label: 'Em andamento', value: 500 }, { label: 'Suspenso', value: 20 }, { label: null, value: 1 }], classes: [{ label: 'Ação penal', value: 600 }], generatedAt: '2026-12-10T12:00:00.000Z' };
+  const calls = await mockApi(page, {
+    ...withReplies(layout),
+    'GET /processes/summary': (url) => ({ status: 200, body: url.searchParams.get('situation') ? { ...summary, total: 20 } : summary }),
+    'GET /people/summary': (url) => ({ status: 200, body: { total: url.searchParams.get('document') ? 2 : 4, natural: 3, legal: 1, recent: 2, generatedAt: '2026-12-10T12:00:00.000Z' } }),
+  });
+  await page.goto('/');
+  const proc = page.locator('[data-card="proc.total"]');
+  await expect(proc.locator('.central-kpi__value')).toContainText('640');
+  await page.getByRole('button', { name: 'Filtrar o cartão Processos cadastrados' }).click({ force: true });
+  const panel = page.getByRole('dialog', { name: 'Filtro do cartão Processos cadastrados' });
+  await expect(panel.getByLabel('Situação').locator('option')).toHaveText(['Todos', 'Em andamento', 'Suspenso']);
+  await panel.getByLabel('Situação').selectOption('Suspenso');
+  await expect(proc.getByText('Situação: Suspenso')).toBeVisible();
+  await expect(proc.locator('.central-kpi__value')).toContainText('20');
+  await expect.poll(() => calls.some((call) => call.key === 'GET /processes/summary' && call.query.includes('situation=Suspenso'))).toBe(true);
+  await expect.poll(() => (saved(calls).at(-1)?.cards.find((item) => item.id === 'proc.total') as { filter?: unknown } | undefined)?.filter).toEqual({ situation: 'Suspenso' });
+
+  await page.getByRole('button', { name: 'Filtrar o cartão Pessoas cadastradas' }).click({ force: true });
+  await page.getByRole('dialog', { name: 'Filtro do cartão Pessoas cadastradas' }).getByLabel('Documento').selectOption('cpf');
+  const pes = page.locator('[data-card="pes.total"]');
+  await expect(pes.getByText('Documento: CPF')).toBeVisible();
+  await expect(pes.locator('.central-kpi__value')).toContainText('2');
 });

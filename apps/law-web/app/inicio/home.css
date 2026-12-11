@@ -28,4 +28,9 @@
 .home-filter__field { display: grid; gap: 4px; font-size: 12px; color: var(--law-text-support); }
 .home-filter__field select { font: inherit; font-size: 13px; padding: 4px 8px; border: 1px solid var(--law-border); border-radius: 6px; background: #fff; color: var(--law-text-main); }
 .home-filter__actions { display: flex; justify-content: space-between; align-items: center; }
-.home-card__filterctx { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+.home-card__filterctx { display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; min-width: 0; }
+.home-card__filterctx > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home-card__badge { flex: none; }
+.home-card .central-widget__handle h2, .home-card .central-widget__sub { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home-card .central-kpi__ctx { flex-wrap: nowrap; }
+.home-card .central-kpi__ctx > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

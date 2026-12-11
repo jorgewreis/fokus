@@ -2,6 +2,7 @@ import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes, ra
 import type { Pool, PoolConnection, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import {
+  LAW_PERSON_DOCUMENT_TYPES,
   LAW_PERSON_NATURES,
   isLawPersonDataOfNature,
   isLawPersonRegistration,
@@ -198,15 +199,17 @@ export class PeopleService {
   }
 
   /** Contagens do painel sobre todo o cadastro da unidade, sem o limite da lista (REI-701). */
-  async summary(session: LawSession, now: Date = new Date()): Promise<LawPeopleSummary> {
+  async summary(session: LawSession, now: Date = new Date(), document?: LawPersonDocumentType): Promise<LawPeopleSummary> {
     const since = new Date(now.getTime() - RECENT_DAYS * 24 * 60 * 60 * 1000);
     const [rows] = await this.pool.execute<SummaryRow[]>(`
       SELECT COUNT(*) AS total, SUM(person_nature = 'natural') AS naturalPeople,
         SUM(person_nature = 'legal') AS legalPeople,
         SUM(created_at >= ?) AS recent
       FROM law_people
-      WHERE organization_id = ? AND unit_id = ?
-    `, [since, session.tenant.organizationId, session.tenant.unitId]);
+      WHERE organization_id = ? AND unit_id = ?${document ? ` AND EXISTS (SELECT 1 FROM law_person_documents d
+        WHERE d.organization_id = law_people.organization_id AND d.unit_id = law_people.unit_id
+        AND d.person_id = law_people.person_id AND d.document_type = ?)` : ''}
+    `, [since, session.tenant.organizationId, session.tenant.unitId, ...(document ? [document] : [])]);
     return summarizePeople(rows[0], now);
   }
 
@@ -425,15 +428,16 @@ export function registerPeopleRoutes(app: FastifyInstance, pool: Pool, secret: s
     return null;
   };
 
-  app.get('/people/summary', {
+  app.get<{ Querystring: { document?: LawPersonDocumentType } }>('/people/summary', {
     schema: {
+      querystring: { type: 'object', additionalProperties: false, properties: { document: { type: 'string', enum: [...LAW_PERSON_DOCUMENT_TYPES] } } },
       response: { 200: lawPeopleSummarySchema, 403: errorResponse },
     },
   }, async (request, reply) => {
     const { session, allowed } = await authorize(request, 'person.read');
     if (!allowed) return reply.header('Cache-Control', 'no-store').code(403).send({ error: 'permission_denied' });
     reply.header('Cache-Control', 'no-store');
-    return people.summary(session);
+    return people.summary(session, new Date(), request.query.document);
   });
 
   app.get<{ Querystring: { q?: string; nature?: LawPersonNature } }>('/people', {
