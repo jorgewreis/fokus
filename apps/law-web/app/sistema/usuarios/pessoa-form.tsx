@@ -82,7 +82,7 @@ export function PessoaForm({ mode }: { mode: InvitationMode }) {
   }
 
   const heading = <PageHeading eyebrow="Gestão do Sistema · Usuários" title={text.title} description={text.description}
-    actions={<Link className="permissions-secondary-button pf-link" href="/sistema/usuarios">Voltar para Usuários</Link>} />;
+    actions={<Link className="fs-btn pf-link" href="/sistema/usuarios">Voltar para Usuários</Link>} />;
 
   if (access.state !== 'ready') {
     const message = {
@@ -104,8 +104,8 @@ export function PessoaForm({ mode }: { mode: InvitationMode }) {
           ? 'A pessoa define a senha e configura o segundo fator (2FA) no primeiro acesso.'
           : 'A pessoa aceita o vínculo com a unidade e passa a aparecer em Usuários.'} Até lá ela aparece como convite pendente, sem acesso.</p>
         <div className="pf-actions">
-          <button type="button" className="permissions-secondary-button" onClick={() => setDone(null)}>{mode === 'register' ? 'Cadastrar outra pessoa' : 'Convidar outra pessoa'}</button>
-          <Link className="permissions-primary-button pf-link" href="/sistema/usuarios">Ver convites em Usuários</Link>
+          <button type="button" className="fs-btn" onClick={() => setDone(null)}>{mode === 'register' ? 'Cadastrar outra pessoa' : 'Convidar outra pessoa'}</button>
+          <Link className="fs-btn fs-btn-primary pf-link" href="/sistema/usuarios">Ver convites em Usuários</Link>
         </div>
       </section>
     </PageShell>;
@@ -137,15 +137,10 @@ export function PessoaForm({ mode }: { mode: InvitationMode }) {
           </select>
           <span className="pf-hint">{roleHints[role]} Perfis personalizados e a Magistrada são atribuídos depois, em Usuários.</span>
         </label>
-        <p className="permissions-form-note">
-          {mode === 'register'
-            ? 'O CPF é enviado ao Fokus Cloud e não fica guardado no Law. A conta nasce pendente: a pessoa só entra depois de criar a senha pelo link do e-mail.'
-            : 'Se o e-mail não tiver conta no Fokus Cloud, use "Cadastrar pessoa". O pedido fica registrado na auditoria, com o e-mail parcialmente oculto.'}
-        </p>
         {error && <p className="pf-alert" role="alert">{error}</p>}
         <div className="pf-actions">
-          <Link className="permissions-secondary-button pf-link" href="/sistema/usuarios">Cancelar</Link>
-          <button type="submit" className="permissions-primary-button" disabled={sending}>{sending ? text.sending : text.submit}</button>
+          <Link className="fs-btn pf-link" href="/sistema/usuarios">Cancelar</Link>
+          <button type="submit" className="fs-btn fs-btn-primary" disabled={sending} aria-busy={sending}>{sending ? text.sending : text.submit}</button>
         </div>
       </form>
     </PageShell>

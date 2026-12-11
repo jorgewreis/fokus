@@ -1,10 +1,10 @@
 import Fastify, { type FastifyInstance } from 'fastify';
 import type { LawSession } from '@fokus/auth';
 import type { Pool } from 'mysql2/promise';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, afterAll, describe, expect, it, vi } from 'vitest';
 import type { AuthorizationService, AuthorizationSnapshot } from '../src/authorization.js';
 import {
-  AbsenceProtector, AgendaInvalidError, UnitCalendar, addDays, isCalendarDate, registerAgendaRoutes, spanInDays, validateAbsence, validateEvent,
+  AbsenceProtector, AgendaInvalidError, UnitCalendar, addDays, isCalendarDate, registerAgendaRoutes, spanInDays, todayInUnit, validateAbsence, validateEvent,
 } from '../src/agenda.js';
 
 const secret = 'synthetic-secret-with-more-than-32-bytes!!';
@@ -12,6 +12,10 @@ const session: LawSession = {
   issuer: 'https://cloud.synthetic.test', subject: 'synthetic-lead', cpfHash: 'a'.repeat(64), issuedAt: Date.now(), authenticatedAt: Date.now(),
   mfaVerifiedAt: Date.now(), mfaMethods: ['totp'], tenant: { organizationId: 'synthetic-org', unitId: 'synthetic-unit' },
 };
+
+// Só o relógio é simulado: "hoje" é 07/12/2026 (America/Bahia) em todos os testes deste arquivo.
+beforeAll(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-12-07T15:00:00Z')); });
+afterAll(() => { vi.useRealTimers(); });
 
 describe('datas da agenda', () => {
   it('aceita só datas de calendário reais', () => {
@@ -40,6 +44,32 @@ describe('validação de eventos e afastamentos', () => {
     expect(() => validateAbsence({ ...absence, note: 'a'.repeat(501) })).toThrow(AgendaInvalidError);
     expect(() => validateAbsence({ ...absence, endsOn: '2026-12-09' })).toThrow(AgendaInvalidError);
     expect(() => validateAbsence({ ...absence, kind: 'sabbatical' as never })).toThrow(AgendaInvalidError);
+  });
+});
+
+describe('data retroativa', () => {
+  const event = { kind: 'municipal_holiday' as const, startsOn: '2026-12-08', endsOn: '2026-12-08', description: 'Dia da Padroeira', coverage: 'full' as const };
+  const absence = { kind: 'vacation' as const, startsOn: '2026-12-10', endsOn: '2026-12-20', reason: null, note: null };
+  it('usa o dia de Salvador, não o de Greenwich', () => {
+    expect(todayInUnit(new Date('2026-12-08T02:30:00Z'))).toBe('2026-12-07');
+    expect(todayInUnit(new Date('2026-12-08T03:00:00Z'))).toBe('2026-12-08');
+  });
+  it('aceita hoje e datas futuras e recusa início ou fim anterior a hoje', () => {
+    expect(() => validateEvent({ ...event, startsOn: '2026-12-07', endsOn: '2026-12-07' })).not.toThrow();
+    expect(() => validateEvent({ ...event, startsOn: '2026-12-06', endsOn: '2026-12-08' })).toThrow(expect.objectContaining({ message: 'retroactive' }));
+    expect(() => validateEvent({ ...event, startsOn: '2026-12-01', endsOn: '2026-12-02' })).toThrow(AgendaInvalidError);
+    expect(() => validateAbsence({ ...absence, startsOn: '2026-12-06', endsOn: '2026-12-20' })).toThrow(expect.objectContaining({ message: 'retroactive' }));
+  });
+  it('na edição, o período gravado pode ficar; alterar o início para o passado não', () => {
+    const stored = { startsOn: '2026-12-01', endsOn: '2026-12-20' };
+    expect(() => validateAbsence({ ...absence, ...stored }, { previous: stored })).not.toThrow();
+    expect(() => validateAbsence({ ...absence, startsOn: '2026-12-01', endsOn: '2026-12-09' }, { previous: stored })).not.toThrow();
+    expect(() => validateAbsence({ ...absence, startsOn: '2026-12-02', endsOn: '2026-12-20' }, { previous: stored })).toThrow(AgendaInvalidError);
+    expect(() => validateAbsence({ ...absence, startsOn: '2026-12-01', endsOn: '2026-12-05' }, { previous: stored })).toThrow(AgendaInvalidError);
+    expect(() => validateEvent({ ...event, startsOn: '2026-12-01', endsOn: '2026-12-02' }, { previous: { startsOn: '2026-12-01', endsOn: '2026-12-02' } })).not.toThrow();
+  });
+  it('a carga de feriados nacionais pode gravar datas passadas', () => {
+    expect(() => validateEvent({ ...event, kind: 'national_holiday', startsOn: '2026-04-21', endsOn: '2026-04-21' }, { allowPast: true })).not.toThrow();
   });
 });
 
@@ -207,6 +237,18 @@ describe('rotas da agenda', () => {
     await app.close();
     await build(['work.read'], false);
     expect((await app.inject({ method: 'GET', url: `/agenda/events${range}` })).statusCode).toBe(403);
+  });
+
+  it('recusa evento e afastamento retroativos com o motivo, e libera só a carga de feriados', async () => {
+    await build(['agenda.manage', 'absences.manage']);
+    const past = { kind: 'national_holiday', startsOn: '2026-04-21', endsOn: '2026-04-21', description: 'Tiradentes', coverage: 'full' };
+    const refused = await app.inject({ method: 'POST', url: '/agenda/events', payload: past });
+    expect(refused.statusCode).toBe(422);
+    expect(refused.json()).toEqual({ error: 'invalid_agenda', reason: 'retroactive' });
+    expect((await app.inject({ method: 'POST', url: '/agenda/events?holidayLoad=true', payload: past })).statusCode).toBe(201);
+    expect((await app.inject({ method: 'POST', url: '/agenda/events?holidayLoad=true', payload: { ...past, kind: 'municipal_holiday' } })).statusCode).toBe(422);
+    expect((await app.inject({ method: 'POST', url: '/agenda/absences', payload: { ...absence, startsOn: '2026-12-01' } })).statusCode).toBe(422);
+    expect((await app.inject({ method: 'POST', url: '/agenda/absence-requests', payload: { kind: 'travel', startsOn: '2026-12-01', endsOn: '2026-12-09', reason: null, note: null } })).statusCode).toBe(422);
   });
 
   it('gerencia eventos, audita e usa os eventos no cálculo de dias úteis', async () => {

@@ -98,8 +98,8 @@ export function UsersWorkspace() {
 
   const heading = <PageHeading title="Usuários" description="Quem acessa a unidade, com perfis, situação da conta e substituições."
     actions={inviteEnabled ? <div className="pf-header-actions">
-      <Link className="permissions-secondary-button pf-link" href="/sistema/usuarios/convidar">Convidar pessoa</Link>
-      <Link className="permissions-primary-button pf-link" href="/sistema/usuarios/cadastrar">Cadastrar pessoa</Link>
+      <Link className="fs-btn" href="/sistema/usuarios/convidar">Convidar pessoa</Link>
+      <Link className="fs-btn fs-btn-primary" href="/sistema/usuarios/cadastrar">Cadastrar pessoa</Link>
     </div> : undefined} />;
 
   if (failed) {
@@ -236,7 +236,6 @@ export function UsersWorkspace() {
 
       {authorization && <SubstitutesCard members={members} authorization={authorization} />}
 
-      <div className="permissions-security-note" role="note"><span className="permissions-lock" aria-hidden="true"><StreamIcon name="Lock-1--Streamline-Ultimate.png" /></span><p><strong>Magistrada e chefia veem todos os graus de sigilo.</strong> Os demais precisam de inclusão individual nos graus 2–5; o administrador, só com inclusão temporária de suporte. Uma permissão de perfil nunca libera esse acesso.</p></div>
 
       {notice && <p className="permissions-live-notice" role="status">{notice}<button type="button" aria-label="Fechar aviso" onClick={() => setNotice('')}><StreamIcon name="Remove-Square--Streamline-Ultimate.png" /></button></p>}
 

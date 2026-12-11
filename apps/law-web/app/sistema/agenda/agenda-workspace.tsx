@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { PageHeading, PageShell } from '@fokus/ui';
-import { lawGet, lawSend, type LawAuthorizationView, type LawUnitMemberView } from '../../../lib/law-api';
+import { LawApiError, lawGet, lawSend, type LawAuthorizationView, type LawUnitMemberView } from '../../../lib/law-api';
 import { nationalHolidays, type Coverage, type EventKind } from './holidays';
 import '../../settings/permissions/permissions-panel.css';
 import './agenda.css';
@@ -28,7 +28,17 @@ const daysIn = (year: number, month: number) => new Date(Date.UTC(year, month + 
 const weekdayOf = (iso: string) => new Date(`${iso}T00:00:00Z`).getUTCDay();
 const dayLabel = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 const periodLabel = (from: string, to: string) => (from === to ? dayLabel(from) : `${dayLabel(from)} a ${dayLabel(to)}`);
-const today = () => { const now = new Date(); return toIso(now.getFullYear(), now.getMonth(), now.getDate()); };
+/** Hoje no fuso da unidade (America/Bahia), igual ao que o servidor usa para recusar data retroativa. */
+const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bahia', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+function saveFailure(failure: unknown): string {
+  return failure instanceof LawApiError && failure.detail === 'retroactive' ? retroactiveMessage : 'Não foi possível salvar. Confira os dados e tente novamente.';
+}
+const latest = (left: string, right: string) => (left > right ? left : right);
+const retroactiveMessage = 'Não é possível cadastrar data anterior a hoje. Escolha hoje ou uma data futura.';
+/** Menor início aceito: hoje; ao editar, o início já gravado pode ser mantido mesmo que tenha passado. */
+const minStart = (kept?: string) => (kept && kept < today() ? kept : today());
+/** Menor fim aceito: hoje; ao editar, o fim já gravado pode ser mantido mesmo que o registro já tenha terminado. */
+const minEnd = (startsOn: string, kept?: string) => latest(startsOn, kept && kept < today() ? kept : today());
 const covers = (item: { startsOn: string; endsOn: string }, iso: string) => item.startsOn <= iso && iso <= item.endsOn;
 
 type RequestStatus = 'pending' | 'approved' | 'rejected' | 'cancelled';
@@ -126,8 +136,8 @@ export function AgendaWorkspace() {
       setPanel(null);
       await load();
       setNotice(success);
-    } catch {
-      setNotice('Não foi possível salvar. Confira os dados e tente novamente.');
+    } catch (failure) {
+      setNotice(saveFailure(failure));
     } finally { setSaving(false); }
   }
 
@@ -140,8 +150,8 @@ export function AgendaWorkspace() {
       await load();
       setNotice(existing ? 'Afastamento atualizado e auditado.' : 'Afastamento registrado e auditado.');
       setPanel({ type: 'follow-up', absenceId: saved.id });
-    } catch {
-      setNotice('Não foi possível salvar. Confira os dados e tente novamente.');
+    } catch (failure) {
+      setNotice(saveFailure(failure));
     } finally { setSaving(false); }
   }
 
@@ -313,19 +323,19 @@ export function AgendaWorkspace() {
 
       {notice && <p className="permissions-live-notice" role="status">{notice}<button type="button" aria-label="Fechar aviso" onClick={() => setNotice('')}>×</button></p>}
 
-      {panel?.type === 'request' && <RequestPanel saving={saving} defaultDate={first} onClose={() => setPanel(null)}
+      {panel?.type === 'request' && <RequestPanel saving={saving} defaultDate={latest(first, today())} onClose={() => setPanel(null)}
         onSave={(input) => void send(() => lawSend('POST', '/agenda/absence-requests', input), 'Pedido enviado à chefia. Você acompanha a resposta nesta tela.')} />}
       {panel?.type === 'event' && <EventPanel key={panel.event?.id ?? 'new'} event={panel.event} canManage={canManageEvents} saving={saving} onClose={() => setPanel(null)}
         onSave={(input) => void send(() => panel.event ? lawSend('PUT', `/agenda/events/${panel.event.id}`, input) : lawSend('POST', '/agenda/events', input),
           panel.event ? 'Evento atualizado e auditado.' : 'Evento criado e auditado.')}
         onDelete={panel.event ? () => void send(() => lawSend('DELETE', `/agenda/events/${panel.event!.id}`), 'Evento excluído e auditado.') : undefined} />}
       {panel?.type === 'absence' && <AbsencePanel key={panel.absence?.id ?? 'new'} absence={panel.absence} canManage={canManageAbsences} members={members} saving={saving}
-        defaultDate={first} onClose={() => setPanel(null)}
+        defaultDate={latest(first, today())} onClose={() => setPanel(null)}
         onSave={(input) => void saveAbsence(input, panel.absence)}
         onDelete={panel.absence ? () => void send(() => lawSend('DELETE', `/agenda/absences/${panel.absence!.id}`), 'Afastamento excluído e auditado.') : undefined} />}
       {panel?.type === 'follow-up' && <FollowUpPanel absenceId={panel.absenceId} onClose={() => setPanel(null)} />}
       {panel?.type === 'holidays' && <HolidaysPanel year={year} existing={events} saving={saving} onClose={() => setPanel(null)}
-        onSave={(items) => void send(async () => { for (const item of items) await lawSend('POST', '/agenda/events', item); },
+        onSave={(items) => void send(async () => { for (const item of items) await lawSend('POST', '/agenda/events?holidayLoad=true', item); },
           `${items.length} ${items.length === 1 ? 'feriado salvo' : 'feriados salvos'} e auditados.`)} />}
     </PageShell>
   );
@@ -438,8 +448,8 @@ function EventPanel({ event, canManage, saving, onClose, onSave, onDelete }: {
       <label className="permissions-field">Descrição
         <input required maxLength={160} value={description} onChange={(changed) => setDescription(changed.target.value)} placeholder="Ex.: Dois de Julho" /></label>
       <div className="ag-dates">
-        <label className="permissions-field">Início<input type="date" required value={startsOn} onChange={(changed) => setStartsOn(changed.target.value)} /></label>
-        <label className="permissions-field">Fim<input type="date" value={endsOn} min={startsOn} onChange={(changed) => setEndsOn(changed.target.value)} /></label>
+        <label className="permissions-field">Início<input type="date" required value={startsOn} min={minStart(event?.startsOn)} onChange={(changed) => setStartsOn(changed.target.value)} /></label>
+        <label className="permissions-field">Fim<input type="date" value={endsOn} min={minEnd(startsOn, event?.endsOn)} onChange={(changed) => setEndsOn(changed.target.value)} /></label>
       </div>
       <label className="permissions-field">Abrangência
         <select value={coverage} onChange={(changed) => setCoverage(changed.target.value as Coverage)}>
@@ -492,8 +502,8 @@ function AbsencePanel({ absence, canManage, members, saving, defaultDate, onClos
           {(Object.keys(absenceKindLabels) as AbsenceKind[]).map((value) => <option key={value} value={value}>{absenceKindLabels[value]}</option>)}
         </select></label>
       <div className="ag-dates">
-        <label className="permissions-field">Início<input type="date" required value={startsOn} onChange={(changed) => setStartsOn(changed.target.value)} /></label>
-        <label className="permissions-field">Fim<input type="date" required value={endsOn} min={startsOn} onChange={(changed) => setEndsOn(changed.target.value)} /></label>
+        <label className="permissions-field">Início<input type="date" required value={startsOn} min={minStart(absence?.startsOn)} onChange={(changed) => setStartsOn(changed.target.value)} /></label>
+        <label className="permissions-field">Fim<input type="date" required value={endsOn} min={minEnd(startsOn, absence?.endsOn)} onChange={(changed) => setEndsOn(changed.target.value)} /></label>
       </div>
       <label className="permissions-field">Motivo (visível só à chefia)
         <input maxLength={200} value={reason} onChange={(changed) => setReason(changed.target.value)} /></label>
@@ -529,8 +539,8 @@ function RequestPanel({ saving, defaultDate, onClose, onSave }: {
           {(Object.keys(absenceKindLabels) as AbsenceKind[]).map((value) => <option key={value} value={value}>{absenceKindLabels[value]}</option>)}
         </select></label>
       <div className="ag-dates">
-        <label className="permissions-field">Início<input type="date" required value={startsOn} onChange={(changed) => setStartsOn(changed.target.value)} /></label>
-        <label className="permissions-field">Fim<input type="date" required value={endsOn} min={startsOn} onChange={(changed) => setEndsOn(changed.target.value)} /></label>
+        <label className="permissions-field">Início<input type="date" required value={startsOn} min={minStart()} onChange={(changed) => setStartsOn(changed.target.value)} /></label>
+        <label className="permissions-field">Fim<input type="date" required value={endsOn} min={latest(startsOn, today())} onChange={(changed) => setEndsOn(changed.target.value)} /></label>
       </div>
       <label className="permissions-field">Motivo (visível só à chefia)
         <input maxLength={200} value={reason} onChange={(changed) => setReason(changed.target.value)} /></label>

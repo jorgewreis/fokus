@@ -205,3 +205,63 @@ test('lets the lead approve a request, which becomes an absence, and refuse anot
   expect(calls.filter((call) => call.key.includes('absence-requests/') && call.key.startsWith('POST')).map((call) => call.key))
     .toEqual(['POST /agenda/absence-requests/r1/approve', 'POST /agenda/absence-requests/r3/reject']);
 });
+
+test('restricts the date inputs to today onward and explains a retroactive refusal from the server', async ({ page }) => {
+  const calls = await mockApi(page, {
+    ...replies(manager),
+    'POST /agenda/events': { status: 422, body: { error: 'invalid_agenda', reason: 'retroactive' } },
+  });
+  await page.goto('/sistema/agenda');
+
+  await page.getByRole('button', { name: 'Novo evento' }).click();
+  const eventDialog = page.getByRole('dialog', { name: 'Novo evento' });
+  await expect(eventDialog.getByLabel('Início')).toHaveAttribute('min', '2026-12-11');
+  await expect(eventDialog.getByLabel('Fim')).toHaveAttribute('min', '2026-12-11');
+  await eventDialog.getByLabel('Descrição').fill('Evento sintético');
+  await eventDialog.getByLabel('Início').fill('2026-12-21');
+  await expect(eventDialog.getByLabel('Fim')).toHaveAttribute('min', '2026-12-21');
+  await eventDialog.getByRole('button', { name: 'Salvar evento' }).click();
+  await expect(page.getByRole('status')).toContainText('Não é possível cadastrar data anterior a hoje');
+  expect(calls.filter((call) => call.key === 'POST /agenda/events')).toHaveLength(1);
+
+  await eventDialog.getByRole('button', { name: 'Cancelar' }).click();
+  await page.getByRole('button', { name: 'Novo afastamento' }).click();
+  const absenceDialog = page.getByRole('dialog', { name: 'Novo afastamento' });
+  await expect(absenceDialog.getByLabel('Início')).toHaveAttribute('min', '2026-12-11');
+  await expect(absenceDialog.getByLabel('Fim')).toHaveAttribute('min', '2026-12-11');
+});
+
+test('limits the own-absence request to today onward', async ({ page }) => {
+  await mockApi(page, { ...replies(reader), 'GET /agenda/absence-requests': { status: 200, body: [] } });
+  await page.goto('/sistema/agenda');
+  await page.getByRole('button', { name: 'Solicitar afastamento' }).click();
+  await expect(page.getByRole('dialog', { name: 'Solicitar afastamento' }).getByLabel('Início')).toHaveAttribute('min', '2026-12-11');
+});
+
+test('keeps the national holiday load working, flagged as a holiday load', async ({ page }) => {
+  const calls = await mockApi(page, replies(manager));
+  await page.goto('/sistema/agenda');
+  await page.getByRole('button', { name: 'Carregar feriados nacionais' }).click();
+  await page.getByRole('dialog', { name: 'Carregar feriados nacionais' }).getByRole('button', { name: /^Salvar \d+ feriados$/ }).click();
+  await expect(page.getByRole('status')).toContainText('feriados salvos e auditados');
+  const posts = calls.filter((call) => call.key === 'POST /agenda/events');
+  expect(posts.length).toBeGreaterThan(0);
+  expect(posts.every((call) => call.query === '?holidayLoad=true')).toBe(true);
+});
+
+test('lets the lead correct the reason of an absence that already ended, keeping its period', async ({ page }) => {
+  const ended = { ...detailed, startsOn: '2026-12-01', endsOn: '2026-12-04' };
+  const calls = await mockApi(page, {
+    ...replies(manager, { absences: [ended] }),
+    'PUT /agenda/absences/a1': () => ({ status: 200, body: ended }),
+    'GET /agenda/absences/a1/follow-up': { status: 200, body: { absence: ended, openTaskCount: 0, moreTasks: false, tasks: [] } },
+  });
+  await page.goto('/sistema/agenda');
+  await page.getByRole('gridcell', { name: '02/12/2026' }).getByRole('button', { name: 'Maria Sintética' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Editar afastamento' });
+  await expect(dialog.getByLabel('Início')).toHaveAttribute('min', '2026-12-01');
+  await expect(dialog.getByLabel('Fim')).toHaveAttribute('min', '2026-12-04');
+  await dialog.getByLabel(/Motivo/).fill('Motivo corrigido');
+  await dialog.getByRole('button', { name: /Salvar/ }).click();
+  await expect.poll(() => calls.some((call) => call.key === 'PUT /agenda/absences/a1')).toBe(true);
+});
