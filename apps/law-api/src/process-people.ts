@@ -28,8 +28,6 @@ export class ProcessPersonFiscalDocumentRequiredError extends Error {}
 export class ProcessPersonLinkNotFoundError extends Error {}
 /** Réu pessoa física precisa ser maior de 18 anos (REI-705): menor de idade. */
 export class ProcessDefendantUnderageError extends Error {}
-/** Réu pessoa física sem data de nascimento no cadastro: não dá para conferir a idade. */
-export class ProcessDefendantAgeUnknownError extends Error {}
 
 type LinkRow = RowDataPacket & {
   personId: string; fullName: string; nature: 'natural' | 'legal'; role: LawProcessPersonRole;
@@ -90,8 +88,8 @@ export class ProcessPeopleService {
     if (!hasTaxId && !provisionalId) throw new ProcessPersonFiscalDocumentRequiredError();
     const age = people[0].age === null || people[0].age === undefined ? null : Number(people[0].age);
     if (input.role === 'defendant' && people[0].nature === 'natural') {
-      if (age === null) throw new ProcessDefendantAgeUnknownError();
-      if (age < LAW_ADULT_AGE) throw new ProcessDefendantUnderageError();
+      // Sem data de nascimento no cadastro não há como conferir a idade: o vínculo é liberado.
+      if (age !== null && age < LAW_ADULT_AGE) throw new ProcessDefendantUnderageError();
     }
     const minorVictim = input.role === 'victim' && people[0].nature === 'natural' && age !== null && age < LAW_ADULT_AGE;
     const connection = await this.pool.getConnection();
@@ -194,7 +192,6 @@ export function registerProcessPeopleRoutes(app: FastifyInstance, pool: Pool, fi
       if (error instanceof ProcessPersonAlreadyLinkedError) return reply.code(409).send({ error: 'person_already_linked' });
       if (error instanceof ProcessPersonFiscalDocumentRequiredError) return reply.code(422).send({ error: 'fiscal_document_required' });
       if (error instanceof ProcessDefendantUnderageError) return reply.code(422).send({ error: 'defendant_underage' });
-      if (error instanceof ProcessDefendantAgeUnknownError) return reply.code(422).send({ error: 'defendant_age_unknown' });
       throw error;
     }
   });

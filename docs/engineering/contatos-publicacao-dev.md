@@ -14,7 +14,7 @@ WHERE phone_number NOT LIKE '+%' AND (category IS NULL OR SUBSTRING(phone_number
 ```
 
 ## Regras de idade no vínculo com o processo
-Réu pessoa física precisa ser maior de 18 anos e ter data de nascimento. Vítima menor de 18 anos marca "Criança/adolescente" no processo e a prioridade não sai. Processos com vítima menor já vinculada antes desta versão não ganham a prioridade sozinhos: ela passa a valer quando o vínculo é refeito ou a data de nascimento é editada.
+Réu pessoa física com data de nascimento precisa ser maior de 18 anos. Sem a data no cadastro, o vínculo como réu é liberado. Vítima menor de 18 anos marca "Criança/adolescente" no processo e a prioridade não sai. Processos com vítima menor já vinculada antes desta versão não ganham a prioridade sozinhos: ela passa a valer quando o vínculo é refeito ou a data de nascimento é editada.
 
 ## Passo a passo da publicação no Law DEV
 Os comandos assumem o desenho documentado em `deploy/law-dev/README.md`.

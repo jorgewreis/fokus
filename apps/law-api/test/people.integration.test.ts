@@ -3,7 +3,7 @@ import type { Pool, RowDataPacket } from 'mysql2/promise';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createLawDatabase } from '../src/database.js';
 import { PeopleService, PersonDefendantUnderageError, PersonHasLinksError, PersonNameDuplicateError, PersonNotFoundError } from '../src/people.js';
-import { ProcessDefendantAgeUnknownError, ProcessDefendantUnderageError, ProcessPeopleService } from '../src/process-people.js';
+import { ProcessDefendantUnderageError, ProcessPeopleService } from '../src/process-people.js';
 import { ProcessPriorityLockedError, ProcessService } from '../src/processes.js';
 
 const enabled = process.env.LAW_MYSQL_INTEGRATION === '1';
@@ -101,7 +101,9 @@ integration('people rules in isolated MySQL (REI-705, REI-742, REI-746)', { time
     const second = await processes.createOrReuse(lead, 'lead', { cnj: cnjOf('9000708'), defendantName: 'Réu 708', confidentialityLevel: 0, legalPriorities: [] });
 
     await expect(links.link(lead, first.process.id, { personId: minor.id, role: 'defendant' })).rejects.toBeInstanceOf(ProcessDefendantUnderageError);
-    await expect(links.link(lead, first.process.id, { personId: unknown.id, role: 'defendant' })).rejects.toBeInstanceOf(ProcessDefendantAgeUnknownError);
+    // Sem data de nascimento no cadastro, o vínculo como réu é liberado (não há idade para conferir).
+    const undated = await people.create(lead, { fullName: 'Réu Sem Data Sintético' });
+    await links.link(lead, first.process.id, { personId: undated.id, role: 'defendant', provisionalId: 'RG provisório 746' });
     await links.link(lead, first.process.id, { personId: adult.id, role: 'defendant' });
     // A idade só vale para pessoa física: uma empresa de menos de 18 anos pode ser ré e não trava a prioridade como vítima.
     await links.link(lead, first.process.id, { personId: company.id, role: 'defendant' });

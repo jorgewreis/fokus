@@ -12,7 +12,6 @@ const failures: Record<string, string> = {
   person_already_linked: 'Esta pessoa já está vinculada a este processo. Cada pessoa tem um só papel por processo.',
   fiscal_document_required: 'Esta pessoa não tem CPF nem CNPJ no cadastro. Informe a identificação provisória.',
   defendant_underage: 'Réu precisa ser maior de 18 anos. Esta pessoa é menor de idade pela data de nascimento do cadastro.',
-  defendant_age_unknown: 'Para vincular como réu, a pessoa física precisa ter a data de nascimento no cadastro.',
   person_not_found: 'A pessoa não existe mais no cadastro. Atualize a busca.',
   module_not_in_plan: 'O adicional Réus não está ativo na assinatura da unidade.',
   permission_denied: 'Seu perfil não permite vincular pessoas ao processo.',
