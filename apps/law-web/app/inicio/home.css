@@ -31,3 +31,6 @@
 .home-card__filterctx { display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; min-width: 0; }
 .home-card__filterctx > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .home-card__badge { flex: none; }
+.home-card .central-widget__handle h2, .home-card .central-widget__sub { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home-card .central-kpi__ctx { flex-wrap: nowrap; }
+.home-card .central-kpi__ctx > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -245,8 +245,8 @@ export function HomeCard({ id, base, baseNote, title, filter, locked, removable,
             onBlur={() => finish(true)}
             onKeyDown={(event) => { if (event.key === 'Enter') finish(true); if (event.key === 'Escape') finish(false); }}
           />
-        ) : <h2 id={`home-${id}`}>{shown}</h2>}
-        <p className="central-widget__sub">{info.sub}</p>
+        ) : <h2 id={`home-${id}`} title={shown}>{shown}</h2>}
+        <p className="central-widget__sub" title={info.sub}>{info.sub}</p>
       </header>
       <div className="central-widget__body"><CardBody id={id} base={base} baseNote={baseNote} filter={filter} /></div>
     </article>
