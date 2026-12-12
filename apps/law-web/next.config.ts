@@ -21,6 +21,30 @@ const frameHeaders = frameAncestors.length > 0
       { key: 'X-Frame-Options', value: 'DENY' },
     ];
 
+// Origem de uma URL de build (API ou site da Vara). Vazia ou inválida não vira origem: a diretiva fica só em 'self'/'none'.
+const originOf = (value: string | undefined) => {
+  try { return value ? new URL(value).origin : undefined; } catch { return undefined; }
+};
+const apiOrigin = originOf(process.env.NEXT_PUBLIC_LAW_API_BASE_URL);
+const legacyOrigin = originOf(process.env.NEXT_PUBLIC_LAW_LEGACY_SITE_ORIGIN);
+
+// REI-773: Content-Security-Policy em modo somente relatório. Não bloqueia nada: mostra no console do navegador o que
+// uma política aplicada barraria, para ajustá-la antes de torná-la obrigatória. O Next injeta scripts e estilos em
+// linha, por isso 'unsafe-inline' (uma política com nonce exige renderização dinâmica de todas as páginas). O
+// `frame-ancestors` continua no cabeçalho obrigatório acima, que esta política não substitui.
+const contentSecurityPolicyReportOnly = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob:",
+  "font-src 'self' data:",
+  `connect-src 'self'${apiOrigin ? ` ${apiOrigin}` : ''}`,
+  `frame-src ${legacyOrigin ?? "'none'"}`,
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+].join('; ');
+
 const legacyRoutes: ReadonlyArray<readonly [string, string]> = [
   ['/central', '/expedicoes'],
   ['/tasks', '/expedicoes/tarefas'],
@@ -59,6 +83,11 @@ const nextConfig: NextConfig = {
       headers: [
         // Sistema interno: não é indexado; só as origens listadas podem embuti-lo (clickjacking).
         { key: 'X-Robots-Tag', value: 'noindex, nofollow, noarchive' },
+        { key: 'X-Content-Type-Options', value: 'nosniff' },
+        // Endereços do sistema podem trazer números de processo: para outro site vai só a origem.
+        { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+        { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=(), payment=(), usb=()' },
+        { key: 'Content-Security-Policy-Report-Only', value: contentSecurityPolicyReportOnly },
         ...frameHeaders,
       ],
     }];
