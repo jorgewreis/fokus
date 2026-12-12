@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { expectModalKeyboard } from './modal';
 import { authorization, list, mockApi, row, signedIn, type Replies } from './support';
 
 const cnj = '0000001-59.2026.8.05.0001';
@@ -810,4 +811,30 @@ test('the old process page address opens the process card in the Acervo', async 
   await expect(panel.getByRole('heading', { name: cnj })).toBeVisible();
   await expect(panel.getByRole('link', { name: 'Abrir página' })).toHaveCount(0);
   await expect(panel.getByRole('heading', { name: 'Processo' })).toHaveCount(0);
+});
+
+test('the process card and the link-person window close with Escape, one at a time, and give the focus back (REI-770)', async ({ page }) => {
+  await mockApi(page, {
+    ...both,
+    ...detailReads,
+    'GET /auth/authorization': { status: 200, body: { ...authorization, permissions: [...authorization.permissions, 'process.read', 'process.create', 'person.read', 'person.manage'] } },
+    'GET /processes': { status: 200, body: { processes: items } },
+    [`GET /processes/${cnj}/consultations`]: { status: 200, body: { available: false, consultations: [] } },
+    [`GET /processes/${cnj}/people`]: { status: 200, body: { people: [], formerDefendants: [], defendantsEnabled: false } },
+    'GET /people': { status: 200, body: { people: [] } },
+  });
+  await page.goto('/processes');
+  const row = page.getByRole('button', { name: cnj });
+  const detail = page.getByRole('dialog', { name: 'Detalhe do processo' });
+  await expectModalKeyboard(page, { open: () => row.click(), dialog: detail, returnTo: row });
+
+  // Com a janela de vincular pessoa sobre o card, Escape fecha só a de cima e o foco volta ao botão que a abriu.
+  await row.click();
+  await detail.getByRole('tab', { name: /Pessoas/ }).click();
+  const link = detail.getByRole('region', { name: 'Pessoas do processo' }).getByRole('button', { name: 'Vincular pessoa' });
+  await expectModalKeyboard(page, { open: () => link.click(), dialog: detail.getByRole('dialog', { name: 'Vincular pessoa' }), returnTo: link });
+  await expect(detail).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(detail).toBeHidden();
+  await expect(row).toBeFocused();
 });

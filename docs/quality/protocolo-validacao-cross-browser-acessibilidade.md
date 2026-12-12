@@ -28,6 +28,7 @@ Para cada fluxo:
 
 - **Automação:** executar verificações automatizadas pertinentes à interface e anexar relatório, ambiente e commit. Falha ou execução ausente fica explícita.
 - **Teclado e leitor de tela:** revisão manual com tecnologia assistiva registrada; percorrer controles, rótulo/função/estado, foco e mensagens. Anotar passos e resultado.
+- **Janelas modais:** toda janela sobre a página usa `ModalDialog` (ou `useModalDialog`) de `@fokus/ui`, que leva o foco para dentro ao abrir, fecha com Escape, prende o Tab e devolve o foco ao gatilho (`role="dialog"` e `aria-modal="true"` vêm junto). Não reimplemente isso por tela. Janela nova ganha um teste e2e com `expectModalKeyboard` (`apps/law-web/e2e/modal.ts`). Menus flutuantes devolvem o foco ao botão do menu ao ativar um item, de onde a janela o devolve ao fechar.
 - **Contraste:** alvo mínimo aprovado pelo PRD: **WCAG 2.2 AA**. Registrar ferramenta/método, componentes avaliados, valores, falhas e limitações. O protocolo não declara conformidade antecipada.
 - **Browser/device:** testar o fluxo e os resultados no ambiente correspondente, sem inferir compatibilidade a partir de outra combinação ou somente da CI.
 
