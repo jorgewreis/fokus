@@ -9,7 +9,7 @@ import { createCloudOidcVerifier } from '@fokus/auth/oidc';
 import { DEFAULT_AUTH_RATE_LIMITS, registerLawAuthentication } from './auth.js';
 import { registerAuthorization } from './authorization-routes.js';
 import { ModuleAccessService, registerModuleGate } from './module-access.js';
-import { registerProcessRoutes } from './processes.js';
+import { registerProcessRoutes } from './process-routes.js';
 import { registerPeopleRoutes } from './people.js';
 import { registerTaskCatalogRoutes } from './task-catalog.js';
 import { registerExpeditionRoutes } from './expedition-routes.js';
