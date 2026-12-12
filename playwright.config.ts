@@ -1,10 +1,12 @@
 import { defineConfig } from '@playwright/test';
 
-// Build the web app with NEXT_PUBLIC_LAW_API_BASE_URL=http://127.0.0.1:3401 before running.
+// O front precisa estar construído com as variáveis de scripts/test/e2e-env.mjs.
+// "npm run test:e2e:ci" faz o build e roda a suíte; o globalSetup abaixo recusa um build sem elas.
 const baseURL = 'http://127.0.0.1:3400';
 
 export default defineConfig({
   testDir: './apps/law-web/e2e',
+  globalSetup: './scripts/test/e2e-guard.mjs',
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 1 : 0,
