@@ -20,11 +20,36 @@ A plataforma [Fokus Cloud](apps/cloud/README.md) (Laravel) mora em [`apps/cloud/
 
 Até o corte do deploy, a publicação em produção do Cloud continua saindo do `jorgewreis/fokus-cloud`. Neste repositório, os workflows ativos do Cloud ficam em `.github/workflows/cloud-*.yml`, gerados por `apps/cloud/tools/ci/promote-workflows.py` a partir das fontes revisadas em `apps/cloud/.github/workflows/` (que seguem inativas). Os gatilhos automáticos rodam só para mudanças em `apps/cloud/**`; deploy, backup e diagnósticos de produção são apenas manuais e dependem do environment `production`, que só será configurado no corte.
 
+## Fokus Law (piloto da 1ª Vara Crime de Ilhéus)
+
+O piloto vive em quatro pacotes; o scaffold Laravel de `apps/law/` é histórico e não é o piloto.
+
+| Parte | Pasta | Tecnologia |
+|---|---|---|
+| API | [`apps/law-api/`](apps/law-api/) | Fastify 5 e MySQL |
+| Interface | [`apps/law-web/`](apps/law-web/) | Next.js |
+| Componentes e contratos | [`packages/ui/`](packages/ui/), [`packages/contracts/`](packages/contracts/), [`packages/auth/`](packages/auth/) | TypeScript |
+
+**Subir local.** Requer Node 22.11+ ou 24.11+ e MySQL com um banco sintético. Copie `apps/law-api/.env.example` e `apps/law-web/.env.example` para `.env` (valores sintéticos, nunca dados reais), rode `npm ci`, depois `npm run build` e inicie a API (`PORT=3401`) e o front (porta 3400). A entrada é sempre pelo Fokus Cloud, que troca a identidade do usuário pelo Law (`/auth/exchange`); o passo a passo do ambiente de desenvolvimento está em [deploy/law-dev/README.md](deploy/law-dev/README.md).
+
+**Rodar os testes.**
+
+```bash
+npm run lint            # sem avisos (--max-warnings 0)
+npm run typecheck
+npm run test:law-api    # unitários da API
+npm run test:law-web    # unitários do front e do packages/ui
+npm run test:law-api:integration   # com MySQL
+npm run test:e2e:ci     # Playwright: constrói o front com as variáveis do CI
+```
+
+O e2e não precisa de banco nem do Cloud; veja [docs/testing/e2e.md](docs/testing/e2e.md).
+
 ## Navegação
 
-- [Aplicação Fokus Law](apps/law/)
+- [Índice da documentação](docs/README.md)
 - [Plataforma Fokus Cloud](apps/cloud/)
-- [Instalação e execução local](apps/law/README.md)
+- [Manuais de produto do Law](docs/product/) e [roteiros de homologação](docs/testing/)
 - [ADR-0002: arquitetura paralela do piloto FOKUS-VARA](docs/adr/0002-fokus-vara-pilot-parallel-architecture.md)
 - [ADR-0001: decisão histórica do MVP Laravel, substituída para o piloto](docs/adr/0001-fokus-law-greenfield-stack-and-boundaries.md)
 - [Dicionário conceitual de Pessoas e Processos](docs/domain/dicionario-dominio.md)

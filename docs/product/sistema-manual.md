@@ -5,8 +5,20 @@ Este manual descreve, em linguagem de cartório, o que cada tela do módulo Gest
 ## Usuários
 Lista as pessoas da unidade com perfil, situação e substituições. Quem tem permissão de leitura de perfis consulta; o administrador altera. As substituições (quem responde por quem, e por quanto tempo) são cadastradas aqui. Uma pessoa afastada na Agenda não pode ser indicada como substituta no período do afastamento.
 
+### Convidar pessoa e Cadastrar pessoa
+Dois botões na tela Usuários, visíveis só para a chefia e o administrador. A conta de acesso é sempre criada e validada pelo Fokus Cloud; o Law apenas pede, em nome de quem está logado, e o Cloud confere de novo a permissão.
+- **Convidar pessoa** (`/sistema/usuarios/convidar`): informa e-mail e perfil, para quem **já tem conta**. Sem conta, o sistema orienta a usar Cadastrar.
+- **Cadastrar pessoa** (`/sistema/usuarios/cadastrar`): informa nome, CPF (com máscara e conferência dos dígitos), e-mail e perfil. A pessoa recebe um e-mail com o link para criar a senha, válido por 1 dia. Se já houver conta com o CPF, o nome e o e-mail precisam ser iguais.
+- Só dá para atribuir perfis que o próprio usuário pode atribuir.
+- Se o Law não estiver ligado ao Cloud (configuração ausente), os botões ficam ocultos e a rota responde 503 (serviço indisponível).
+- Cada convite ou cadastro vai para a Auditoria, com o e-mail mascarado e sem o CPF.
+- Um convite ainda não aceito aparece na lista como **Convite pendente**, com a data de envio e quem convidou, **sem dar acesso**; passa a Ativo quando a lotação chega do Cloud. Não há reenvio automático: um novo convite é uma nova ação.
+
 ## Perfis
 Mostra a matriz de permissões de cada perfil. Somente o administrador altera a matriz. As permissões reservadas (gerir perfis, políticas da unidade, assinatura) só podem ser concedidas ao perfil administrador, e o motivo dos afastamentos só à magistrada e à chefia.
+
+## Setores
+Fica em Sistema > Setores, para quem tem a permissão de gerir o catálogo de processos (`process.catalog.manage`, separada da de catálogo de Expedições). Define os setores onde o processo fica (por exemplo, Gabinete e Cartório), os servidores de cada setor (um setor por servidor) e os atos que movem o processo para o Cartório. Detalhes de uso em [Processos](processos-manual.md#setores).
 
 ## Agenda
 Reúne os feriados, os dias sem expediente e a escala de afastamentos. Todos consultam. A chefia cadastra eventos e afastamentos. O motivo e a observação de um afastamento só aparecem para quem tem a permissão específica (magistrada e chefia); os demais veem apenas o nome e o período. O botão "Carregar feriados nacionais" lança os feriados nacionais do ano para conferência. Feriados estaduais, municipais e o recesso forense são lançados à mão pela chefia.

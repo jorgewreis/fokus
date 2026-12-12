@@ -1,0 +1,43 @@
+# Manual do módulo Gestão de Expedições (Fokus Law)
+
+Este manual descreve, em linguagem de cartório, o que cada tela do módulo Gestão de Expedições mostra e quem pode fazer o quê. Uma **expedição** é uma determinação do processo (por exemplo, intimar uma parte) e se divide em uma ou mais **tarefas**, cada uma com responsável e prazo. A expedição sempre pertence a um processo, então o módulo exige o módulo Processos habilitado. Um link só aparece no menu para quem pode abrir a tela correspondente.
+
+## Painel
+Visão geral do trabalho da unidade, com as tarefas abertas, vencidas, com prazo próximo e concluídas. Quem lê o trabalho (`work.read`) vê o Painel.
+
+## Tarefas e expedições
+A tela alterna entre **Tarefas** e **Expedições** e tem três visões da mesma lista: **Lista**, **Quadro** (colunas por etapa) e **Calendário** (pelo prazo).
+
+- **Expedições:** uma linha por expedição visível, com processo, determinação, origem, prioridade, situação, andamento, tarefas vencidas, vencendo hoje, aguardando confirmação e próximo prazo. Filtros por busca, "minhas", prazo, pendência, etapa e prioridade; ordenação por atenção (padrão), prazo ou criação.
+- **Tarefas:** agrupadas pela expedição, ordenadas pela pontuação de prioridade da unidade ou pelo prazo.
+- O sigilo do processo vale dentro de cada consulta: linhas, busca, totais e contadores nunca revelam itens de processo que o perfil não vê.
+- A escolha de colunas, densidade e largura fica no navegador; os filtros não ficam guardados.
+
+## Nova expedição e nova tarefa
+Em painéis laterais sobre a lista: **Nova expedição** a partir de um modelo e **Nova tarefa avulsa**. A expedição exige o número do processo, a origem, a prioridade operacional, o título da determinação e uma ou mais tarefas com responsável ativo e prazo. O responsável precisa ter atribuição na unidade; indicar a pessoa exige a permissão de atribuir (`work.assign`). Prazos em dias úteis seguem a Agenda da unidade: um vencimento que cai em feriado passa ao próximo dia útil.
+
+## Detalhe da tarefa e da expedição
+Mostra os dados do processo (para quem tem `process.read`), a edição, o cancelamento e o histórico de etapas. Dá para incluir nova tarefa em expedição aberta; em expedição encerrada, a inclusão é recusada.
+
+## Como a situação da expedição muda
+- A primeira tarefa iniciada ou concluída põe a expedição em andamento.
+- Quando não restam tarefas abertas (concluídas ou canceladas), a expedição se conclui.
+- A determinação acompanha a situação da expedição.
+Cada mudança fica no histórico e na Auditoria, com quem a fez.
+
+## Relatórios
+A Central analítica: tarefas por situação do prazo em cada grupo, evolução das vencidas e proporção no prazo, com **Exportar CSV auditado**. Mostra somente itens visíveis ao perfil.
+
+## Configuração (catálogo)
+Para quem gerencia o catálogo (`work.catalog.manage`): **Modelos** de expedição, **Espaços e etapas**, **Hierarquia de tipos** e **Origem**. O catálogo padrão é aplicado de forma explícita à unidade, não pela migração, e a ação consta na Auditoria.
+
+## Permissões
+| Ação | Permissão |
+|---|---|
+| Ver painel, tarefas, expedições e relatórios | `work.read` |
+| Criar tarefa ou expedição | `work.create` |
+| Indicar ou trocar responsável | `work.assign` |
+| Gerir modelos, espaços, hierarquia e origem | `work.catalog.manage` |
+
+## Regras do menu
+O módulo aparece esmaecido, com aviso, se o plano da unidade não incluir Expedições. Sem o módulo Processos, as telas de Expedições não são oferecidas.
