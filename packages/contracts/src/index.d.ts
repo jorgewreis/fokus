@@ -1276,6 +1276,18 @@ export interface LawPerson {
   createdAt: string;
   updatedAt: string;
 }
+/** Documento principal na lista, mascarado pelo servidor (`***.***.*47-25`); nunca o número inteiro. */
+export interface LawPersonMaskedDocument {
+  type: LawPersonDocumentType;
+  masked: string;
+}
+/** Linha da lista e da busca de pessoas: distingue homônimos pelo documento mascarado e pela cidade (REI-771). */
+export interface LawPersonListItem extends LawPerson {
+  document: LawPersonMaskedDocument | null;
+  city: string | null;
+}
+export declare const lawPersonMaskedDocumentSchema: { type: 'object'; additionalProperties: false; required: readonly string[]; properties: Record<string, unknown> };
+export declare const lawPersonListItemSchema: { type: 'object'; additionalProperties: false; required: readonly string[]; properties: Record<string, unknown> };
 export interface LawPersonDetail extends LawPerson {
   documents: LawPersonDocument[];
   addresses: LawPersonAddress[];
@@ -1358,6 +1370,7 @@ export declare function isLawBirthDate(value: unknown, today?: string): value is
 export declare function isLawPersonRegistration(value: unknown): value is LawPersonRegistration;
 export declare function isLawPersonUpdate(value: unknown): value is LawPersonUpdate;
 export declare function isLawPerson(value: unknown): value is LawPerson;
+export declare function isLawPersonListItem(value: unknown): value is LawPersonListItem;
 
 /** Etapa atual de uma tarefa nascida de um modelo de tarefa, com o tempo máximo da etapa (REI-662). */
 export interface LawTaskModelStageState {

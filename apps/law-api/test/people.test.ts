@@ -1,6 +1,7 @@
+import Fastify from 'fastify';
 import { describe, expect, it } from 'vitest';
 import type { LawSession } from '@fokus/auth';
-import { isLawBirthDate, isLawPerson, isLawPersonRegistration, isLawPersonUpdate } from '@fokus/contracts';
+import { isLawBirthDate, isLawPerson, isLawPersonListItem, isLawPersonRegistration, isLawPersonUpdate, lawPersonListItemSchema } from '@fokus/contracts';
 import {
   isValidCnpj, likeContains, PeopleService, PersonCompanyInvalidError, PersonDocumentProtector, PersonHasLinksError,
   PersonNameDuplicateError, PersonNotFoundError, PersonTaxIdTakenError, summarizePeople,
@@ -102,7 +103,7 @@ function createFakePool() {
         .map((row) => ({ personId: row.person_id, fullName: name(row.person_id), role: row.role }))
         .sort((a, b) => String(a.fullName).localeCompare(String(b.fullName))), []];
     }
-    if (/person_id IN/.test(statement)) {
+    if (/FROM law_people\b/.test(statement) && /person_id IN/.test(statement)) {
       const [organizationId, unitId, ...ids] = values as string[];
       return [rowsOf('law_people').filter((row) => samePerson(row, [organizationId, unitId]) && ids.includes(row.person_id as string))
         .map((row) => ({ personId: row.person_id, nature: row.person_nature })), []];
@@ -118,6 +119,7 @@ function createFakePool() {
       const [organizationId, unitId, ...rest] = values as string[];
       let rows = rowsOf(select[1]!).filter((row) => samePerson(row, [organizationId, unitId]));
       if (/person_id = \?/.test(statement)) rows = rows.filter((row) => row.person_id === rest[0]);
+      if (/person_id IN/.test(statement)) rows = rows.filter((row) => rest.includes(row.person_id as string));
       if (/LIKE \?/.test(statement)) {
         const needle = rest.shift()!.slice(1, -1).replace(/\\([\\%_])/g, '$1').toLowerCase();
         rest.shift();
@@ -287,7 +289,8 @@ describe('PeopleService', () => {
 
     const listed = await service.list(sessionFor('unit-a'));
     expect(listed.map((person) => person.fullName)).toEqual(['Ana Sintética', 'Zeca Sintético']);
-    expect(listed.every(isLawPerson)).toBe(true);
+    expect(listed.every(isLawPersonListItem)).toBe(true);
+    expect(listed.every((person) => !('documents' in person) && !('phones' in person))).toBe(true);
     expect(listed[1]).toMatchObject({ birthDate: '1990-05-17', birthplace: 'Salvador/BA' });
     expect(await service.list(sessionFor('unit-c'))).toEqual([]);
   });
@@ -564,5 +567,79 @@ describe('exclusão de pessoa (REI-746)', () => {
     await expect(service.remove(session, person.id)).rejects.toBeInstanceOf(PersonHasLinksError);
     await expect(service.remove(sessionFor('unit-b'), person.id)).rejects.toBeInstanceOf(PersonNotFoundError);
     await expect(service.detail(session, person.id)).resolves.toMatchObject({ fullName: 'Réu vinculado' });
+  });
+});
+
+describe('lista com o documento mascarado (REI-771)', () => {
+  const session = sessionFor('unit-a');
+
+  it('distingue dois homônimos pelo documento mascarado e pela cidade, sem devolver o número inteiro', async () => {
+    const { pool } = createFakePool();
+    const service = new PeopleService(pool, SECRET);
+    await service.create(session, { fullName: 'João da Silva', documents: [{ type: 'cpf', number: CPF }],
+      addresses: [{ street: 'Rua A', city: 'Ilhéus', state: 'BA' }], confirmDuplicateName: true });
+    await service.create(session, { fullName: 'João da Silva', documents: [{ type: 'cpf', number: OTHER_CPF }],
+      addresses: [{ street: 'Rua B', city: 'Itabuna', state: 'BA' }], confirmDuplicateName: true });
+
+    const found = await service.list(session, { query: 'João' });
+
+    expect(found).toHaveLength(2);
+    expect(found.map((person) => person.document?.masked).sort()).toEqual(['***.***.*47-25', '***.***.*77-35']);
+    expect(found.map((person) => person.city).sort()).toEqual(['Ilhéus', 'Itabuna']);
+    expect(JSON.stringify(found)).not.toContain(CPF);
+    expect(JSON.stringify(found)).not.toContain(OTHER_CPF);
+  });
+
+  it('usa o CPF antes dos outros documentos, o CNPJ na pessoa jurídica e nulo sem documento nem endereço', async () => {
+    const { pool } = createFakePool();
+    const service = new PeopleService(pool, SECRET);
+    await service.create(session, { fullName: 'Ana com RG e CPF', documents: [{ type: 'rg', number: '1234567-89' }, { type: 'cpf', number: CPF }] });
+    await service.create(session, { fullName: 'Empresa Sintética', nature: 'legal', documents: [{ type: 'cnpj', number: CNPJ }] });
+    await service.create(session, { fullName: 'Sem documento' });
+
+    const byName = Object.fromEntries((await service.list(session)).map((person) => [person.fullName, person]));
+
+    expect(byName['Ana com RG e CPF']!.document).toEqual({ type: 'cpf', masked: '***.***.*47-25' });
+    expect(byName['Empresa Sintética']!.document).toEqual({ type: 'cnpj', masked: '**.***.***/**01-81' });
+    expect(byName['Sem documento']).toMatchObject({ document: null, city: null });
+  });
+
+  it('não mostra documento nem cidade de outra unidade', async () => {
+    const { pool } = createFakePool();
+    const service = new PeopleService(pool, SECRET);
+    await service.create(sessionFor('unit-b'), { fullName: 'Pessoa da outra unidade', documents: [{ type: 'cpf', number: CPF }] });
+    expect(await service.list(session, { query: 'Pessoa' })).toEqual([]);
+  });
+});
+
+describe('schema de resposta da lista (REI-771)', () => {
+  const build = async (extra: (person: Awaited<ReturnType<PeopleService['list']>>[number]) => Record<string, unknown>) => {
+    const app = Fastify();
+    const { pool } = createFakePool();
+    const service = new PeopleService(pool, SECRET);
+    const session = sessionFor('unit-a');
+    await service.create(session, { fullName: 'João da Silva', documents: [{ type: 'cpf', number: CPF }], addresses: [{ street: 'Rua A', city: 'Ilhéus', state: 'BA' }] });
+    app.get('/people', {
+      schema: { response: { 200: { type: 'object', additionalProperties: false, required: ['people'], properties: {
+        people: { type: 'array', items: lawPersonListItemSchema } } } } },
+    }, async () => ({ people: (await service.list(session)).map((person) => ({ ...person, ...extra(person) })) }));
+    const response = await app.inject({ method: 'GET', url: '/people' });
+    await app.close();
+    return response;
+  };
+
+  it('serializa o documento mascarado e a cidade e descarta campos a mais da pessoa', async () => {
+    const response = await build(() => ({ documentNumber: CPF }));
+    const body = response.json() as { people: Array<Record<string, unknown>> };
+    expect(response.statusCode).toBe(200);
+    expect(body.people[0]).toMatchObject({ fullName: 'João da Silva', document: { type: 'cpf', masked: '***.***.*47-25' }, city: 'Ilhéus' });
+    expect(response.body).not.toContain(CPF);
+    expect(Object.keys(body.people[0]!.document as object).sort()).toEqual(['masked', 'type']);
+  });
+
+  it('recusa a resposta, em vez de enviá-la, se o número inteiro entrar dentro do documento', async () => {
+    const response = await build((person) => ({ document: { ...person.document, number: CPF } }));
+    expect(response.statusCode).toBe(500);
+    expect(response.body).not.toContain(CPF);
   });
 });

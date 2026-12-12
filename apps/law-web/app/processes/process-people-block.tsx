@@ -1,12 +1,12 @@
 'use client';
 
-import { LAW_PROCESS_PERSON_ROLES, LAW_PROCESS_PERSON_ROLE_LABELS, type LawPerson, type LawProcessPeople, type LawProcessPerson, type LawProcessPersonRole } from '@fokus/contracts';
+import { LAW_PROCESS_PERSON_ROLES, LAW_PROCESS_PERSON_ROLE_LABELS, type LawPersonListItem, type LawProcessPeople, type LawProcessPerson, type LawProcessPersonRole } from '@fokus/contracts';
 import { ModalDialog } from '@fokus/ui';
 import Link from 'next/link';
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
 import { FloatingMenu } from '../floating-menu';
-import { defendantIdentityLabel } from './labels';
+import { defendantIdentityLabel, searchResultLine } from './labels';
 
 type View = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; data: LawProcessPeople };
 
@@ -140,8 +140,8 @@ function LinkPersonDialog({ path, roles, canRegister, onClose, onLinked }: {
   onLinked: () => Promise<void>;
 }) {
   const [search, setSearch] = useState('');
-  const [found, setFound] = useState<LawPerson[]>([]);
-  const [person, setPerson] = useState<LawPerson | null>(null);
+  const [found, setFound] = useState<LawPersonListItem[]>([]);
+  const [person, setPerson] = useState<LawPersonListItem | null>(null);
   const [role, setRole] = useState<LawProcessPersonRole>('victim');
   const [provisional, setProvisional] = useState(false);
   const [provisionalId, setProvisionalId] = useState('');
@@ -153,7 +153,7 @@ function LinkPersonDialog({ path, roles, canRegister, onClose, onLinked }: {
     if (text.length < 2) return undefined;
     let live = true;
     const timer = setTimeout(() => {
-      lawGet<{ people: LawPerson[] }>(`/people?q=${encodeURIComponent(text)}`).then((result) => { if (live) setFound(result.people); }).catch(() => { if (live) setFound([]); });
+      lawGet<{ people: LawPersonListItem[] }>(`/people?q=${encodeURIComponent(text)}`).then((result) => { if (live) setFound(result.people); }).catch(() => { if (live) setFound([]); });
     }, 250);
     return () => { live = false; clearTimeout(timer); };
   }, [search]);
@@ -190,7 +190,7 @@ function LinkPersonDialog({ path, roles, canRegister, onClose, onLinked }: {
               <li key={entry.id}>
                 <button type="button" onClick={() => { setPerson(entry); setError(null); }}>
                   <strong>{entry.fullName}</strong>
-                  <span>{entry.nature === 'legal' ? 'Pessoa jurídica' : 'Pessoa física'}{entry.birthDate && entry.nature !== 'legal' ? ` · nascida em ${entry.birthDate.split('-').reverse().join('/')}` : ''}</span>
+                  <span>{searchResultLine(entry)}</span>
                 </button>
               </li>
             ))}
