@@ -18,6 +18,9 @@ A ficha abre em janela, sem página própria. Quem só lê vê os dados sem edi�
 - **E-mails** e, na pessoa física, os **vínculos com pessoas jurídicas** (sócio, representante…).
 - **Processos em que atua:** os processos em que a pessoa tem papel, com o papel em cada um. Processos com sigilo que o perfil não pode ver aparecem só como contagem, sem número nem classe.
 
+## Papel no processo
+O papel (réu, vítima, testemunha, defensor, promotor, assistente de acusação, terceiro interessado) **não faz parte do cadastro da pessoa**: é definido no vínculo com cada processo, e a mesma pessoa pode ter papéis diferentes em processos diferentes. Quem vincula é o card do processo (veja o [manual de Processos](processos-manual.md#pessoas)). Na busca de Vincular pessoa, cada resultado traz o documento mascarado e a cidade, para separar homônimos. O Painel desta tela conta as pessoas distintas por papel. O papel Réu só existe quando a unidade tem o adicional Réus.
+
 ## Nome repetido
 Ao cadastrar ou renomear uma pessoa com o mesmo nome de outra da mesma natureza na unidade (sem diferença de acento ou caixa), o sistema avisa e pede confirmação ("Cadastrar mesmo assim"). A confirmação fica na Auditoria, sem dados pessoais. Não há unificação automática de cadastros.
 

@@ -17,3 +17,8 @@ Execute com três contas: servidor, chefia e administrador. Anote em cada linha 
 | 11 | servidor | Digitar /sistema/auditoria | acesso negado, sem dados | |
 | 12 | qualquer | Tela de 360 px e só teclado | tudo alcançável, rótulos legíveis | |
 | 13 | administrador | Módulo fora do plano | esmaecido com ícone e aviso ao passar o mouse e ao focar | |
+| 14 | chefia | Usuários: Convidar pessoa com e-mail de conta existente e um perfil | confirmação de envio; aparece como Convite pendente, sem acesso | |
+| 15 | chefia | Usuários: Cadastrar pessoa com CPF inválido | recusa com mensagem clara; o CPF não aparece em nenhum registro | |
+| 16 | chefia | Usuários: Cadastrar pessoa com dados válidos | e-mail com link de 1 dia; o convite consta na Auditoria sem CPF | |
+| 17 | servidor | Usuários | os botões Convidar e Cadastrar não aparecem | |
+| 18 | chefia | Sistema > Setores | a tela abre para quem tem a permissão; servidor recebe acesso negado | |

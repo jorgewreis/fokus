@@ -1,0 +1,56 @@
+# Manual do módulo Gestão de Processos (Fokus Law)
+
+Este manual descreve, em linguagem de cartório, o que cada tela do módulo Gestão de Processos mostra e quem pode fazer o quê. Um link só aparece no menu para quem pode abrir a tela correspondente. Quem não pode ver processos não recebe a lista, nem a contagem de processos restritos.
+
+## Painel
+Quatro indicadores: **Processos cadastrados**, **Com novidade** (processos com movimentação nova vinda da consulta externa), **Sem situação** (ainda sem situação definida) e **Restritos** (com sigilo acima do público). Quem lê processos (`process.read`) vê o Painel.
+
+## Acervo
+Lista os processos da unidade que o perfil pode ver. Processos com sigilo que o perfil não alcança não aparecem na lista, na busca nem nos totais.
+
+- **Busca por número CNJ** e três **filtros** (classe, setor e prioridade). Os filtros são aplicados no servidor, sobre todos os processos, e não só sobre a página aberta; o botão de limpar volta à lista inteira.
+- **Display** escolhe as colunas exibidas: Setor, Assuntos, Situação, Última consulta e Sigilo. A escolha vale só enquanto a tela está aberta e volta ao padrão (todas as colunas) ao recarregar.
+- **Menu da linha:** "Mover para o <setor>" muda o processo de setor, e o card abre ao clicar na linha.
+- **Cadastrar processo** leva à tela Novo processo e só aparece para quem pode criar (`process.create`).
+
+Abrir um processo mostra o **card** em painel lateral, com o endereço do processo na barra (`?cnj=`), de modo que o link pode ser copiado e reaberto. O endereço antigo de página própria do processo abre o mesmo card. Escape fecha o card e devolve o foco à linha de origem.
+
+## Card do processo
+O card tem três abas, que carregam ao abrir (os contadores aparecem antes do clique): **Dados**, **Pessoas** e **Tarefas**.
+
+### Dados
+- **Cadastro:** classe, assuntos, nível de sigilo e prioridades legais, com edição por campo para quem pode corrigir o processo. Sem a resposta do DataJud, classe e assuntos são informados pelo número da tabela do CNJ e passam a ser exibidos como texto.
+- **Inclusões de sigilo:** em processo restrito, quem gerencia concede e revoga o acesso de pessoas específicas. Sem a permissão, o bloco não é nem solicitado ao servidor.
+- **Consultas externas:** mostram a fonte (por exemplo, DataJud), a data da consulta e o selo **Novidade** quando há movimentação nova.
+
+### Pessoas
+Lista as pessoas do cadastro ligadas ao processo, cada uma com **um papel por processo**: Réu, Vítima, Testemunha da defesa, Testemunha da acusação, Defensor público, Defensor, Promotor de justiça, Assistente de acusação e Terceiro interessado. O papel pertence ao vínculo com o processo, não à pessoa: a mesma pessoa pode ter papéis diferentes em processos diferentes.
+
+- **Vincular pessoa:** busca no cadastro por nome ou razão social. Cada resultado mostra a natureza, o documento principal **mascarado** (por exemplo, `CPF ***.***.*47-25`), a cidade e, na pessoa física, a data de nascimento, para distinguir homônimos. O número completo do documento nunca chega ao navegador. Depois de escolher a pessoa, define-se o papel e vincula-se.
+- **CPF obrigatório para vincular**, com uma exceção: a pessoa sem documento pode ser vinculada com um **documento provisório** (identificação alternativa, como um RG anotado à mão).
+- **Réu** só aparece como papel quando a unidade tem o adicional Réus (módulo de Pessoas para varas criminais). Sem o adicional, o papel fica oculto. Réus de antes do adicional ficam numa lista própria, **Réus do cadastro anterior**, sem unificação automática com o cadastro de pessoas.
+- **Alterar papel** e **desvincular** ficam no menu de cada linha. Ambos vão para a Auditoria, sem dados pessoais.
+- Quem não pode cadastrar pessoas vê a mensagem "Ninguém com esse nome" sem o atalho para cadastrar.
+
+### Tarefas
+Mostra as tarefas e expedições ligadas **àquele número de processo**, e só elas, respeitando o sigilo.
+
+## Novo processo
+Formulário com **Número CNJ**, **Sigilo** e **Prioridades legais**. A classe e os assuntos vêm do DataJud quando a consulta responde; quando não, são informados pelo número da tabela do CNJ. Prioridades legais travadas pelo cadastro, como a de criança e adolescente quando a vítima é menor, não podem ser desmarcadas. Só aparece para quem tem `process.create`.
+
+## Setores
+Configuração em **Sistema > Setores** (permissão `process.catalog.manage`, separada da de catálogo de Expedições). Define os setores onde o processo fica (por exemplo, Gabinete e Cartório) e os **atos que movem o processo para o Cartório**. Cada servidor pertence a um setor. O setor do processo também pode ser mudado à mão no Acervo, e a origem da mudança aparece como "movido manualmente", "modelo" ou "DataJud".
+
+## Permissões
+| Ação | Permissão |
+|---|---|
+| Ver Painel, Acervo e card | `process.read` |
+| Cadastrar processo | `process.create` |
+| Vincular pessoa ao processo | `process.create` e `person.read` |
+| Gerenciar Setores e atos | `process.catalog.manage` |
+| Ver a seção Pessoas do card | `person.read` |
+
+Os perfis padrão e o que cada um recebe estão em Sistema > Perfis.
+
+## Regras do menu
+O módulo aparece esmaecido, com aviso, se o plano da unidade não incluir Processos. As telas de Expedições exigem Processos habilitado: não existe Expedições sem Processos.
