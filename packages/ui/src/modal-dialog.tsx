@@ -20,7 +20,8 @@ function focusablesIn(container: HTMLElement): HTMLElement[] {
 export function useModalDialog<T extends HTMLElement = HTMLDivElement>(onClose: () => void) {
   const ref = useRef<T | null>(null);
   const closeRef = useRef(onClose);
-  closeRef.current = onClose;
+  // Atualizado depois de cada renderização (não durante): o listener sempre chama o onClose mais recente.
+  useEffect(() => { closeRef.current = onClose; });
   // Lido na renderização, antes de o autoFocus da janela mover o foco: é o gatilho que a abriu.
   const [trigger] = useState<HTMLElement | null>(() => (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement ? document.activeElement : null));
 
@@ -64,8 +65,8 @@ export type ModalDialogProps = Omit<HTMLAttributes<HTMLElement>, 'role' | 'onKey
 
 /** Janela modal pronta: o fundo (opcional) e a caixa com role, aria-modal, foco e Escape. */
 export function ModalDialog({ onClose, as: Tag = 'div', backdropClassName, children, ...rest }: ModalDialogProps) {
-  const dialog = useModalDialog<HTMLElement>(onClose);
-  const box = <Tag {...rest} {...dialog} ref={dialog.ref as RefObject<HTMLDivElement>}>{children}</Tag>;
+  const { ref, ...dialogProps } = useModalDialog<HTMLElement>(onClose);
+  const box = <Tag {...rest} {...dialogProps} ref={ref as RefObject<HTMLDivElement>}>{children}</Tag>;
   if (backdropClassName === undefined) return box;
   return <div className={backdropClassName} role="presentation"
     onMouseDown={(event: MouseEvent<HTMLDivElement>) => { if (event.target === event.currentTarget) onClose(); }}>{box}</div>;

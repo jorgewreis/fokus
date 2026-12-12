@@ -29,6 +29,9 @@ type FloatingMenuProps = {
  */
 export function FloatingMenu({ label, triggerClassName, triggerContent, menuClassName, menuRole = 'menu', menuWidth = 200, panelLabel, children }: FloatingMenuProps) {
   const trigger = useRef<HTMLButtonElement>(null);
+  // Espelho em estado do botão: o foco devolvido ao ativar um item lê o elemento sem tocar em ref durante a renderização.
+  const [triggerEl, setTriggerEl] = useState<HTMLButtonElement | null>(null);
+  const attachTrigger = useCallback((node: HTMLButtonElement | null) => { trigger.current = node; setTriggerEl(node); }, []);
   const panel = useRef<HTMLDivElement>(null);
   const [anchor, setAnchor] = useState<Anchor | null>(null);
   const [place, setPlace] = useState<Placement | null>(null);
@@ -93,13 +96,13 @@ export function FloatingMenu({ label, triggerClassName, triggerContent, menuClas
   // uma janela aberta pelo item o devolve ao fechar. Se o item abrir algo com autoFocus, isso ainda prevalece.
   const closeFromItem = useCallback(() => {
     close();
-    trigger.current?.focus();
-  }, [close]);
+    triggerEl?.focus();
+  }, [close, triggerEl]);
   const content = typeof children === 'function' ? children({ close: closeFromItem }) : children;
 
   return (
     <>
-      <button ref={trigger} type="button" className={triggerClassName} aria-label={label} aria-haspopup={menuRole} aria-expanded={open} onClick={toggle}>
+      <button ref={attachTrigger} type="button" className={triggerClassName} aria-label={label} aria-haspopup={menuRole} aria-expanded={open} onClick={toggle}>
         {triggerContent}
       </button>
       {open && host && createPortal(

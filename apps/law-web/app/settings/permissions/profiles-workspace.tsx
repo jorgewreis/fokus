@@ -1,7 +1,7 @@
 'use client';
 
 import { tipProps } from '../../hint-layer';
-import { Fragment, useEffect, useState, type FormEvent } from 'react';
+import { Fragment, useState, type FormEvent } from 'react';
 import { ModalDialog, PageHeading, PageShell } from '@fokus/ui';
 import { Count, stagger } from '../../analytics/charts';
 import { lawSend, roleNames, type LawAuthorizationView, type LawRoleProfileView } from '../../../lib/law-api';
