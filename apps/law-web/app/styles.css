@@ -125,7 +125,6 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
   .page-heading__actions > * { width: 100%; }
   .panel { padding: 16px; }
 }
-.confidentiality-lock { display: inline-flex; flex: none; color: var(--law-ink-soft); }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .shell-alert { max-width: 480px; margin: 0 auto 16px; padding: 11px 14px; border: 1px solid #e3c3c5; border-radius: 6px; color: var(--law-red); background: #fdf3f3; font-size: 12px; }
 @media (prefers-reduced-motion: reduce) {
@@ -447,7 +446,6 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .stream-icon { margin-inline-end: 4px; }
 [aria-label] > .stream-icon:only-child, .inbox__icon .stream-icon { margin-inline-end: 0; }
 .mark-dot { display: inline-block; width: 6px; height: 6px; border-radius: 4px; background: currentColor; vertical-align: middle; }
-.confidentiality-lock__icon { width: 12px; height: 12px; filter: brightness(0) opacity(0.72); }
 
 .stream-icon.chevron { width: 9px; height: 9px; filter: brightness(0) saturate(100%); margin-inline-end: 0; margin-inline-start: 10px; vertical-align: middle; }
 button[aria-label] > .stream-icon.chevron:only-child { margin-inline-start: 0; }

@@ -36,9 +36,6 @@
   font-family: var(--law-font-text);
 }
 body { font-family: var(--law-font-text); }
-.law-num-xl { font-family: var(--law-font-display); font-size: var(--law-fs-number-xl); line-height: 40px; font-weight: 400; letter-spacing: .02em; }
-.law-page-title { font-family: var(--law-font-display); font-size: var(--law-fs-page-title); line-height: 40px; font-weight: 400; letter-spacing: .02em; color: var(--law-text-title); }
-.law-mono { font-family: var(--law-font-mono); font-size: var(--law-fs-small); line-height: 20px; font-variant-numeric: tabular-nums; }
 button, input, select, textarea { font-family: inherit; }
 
 /* Texto do Atlaskit na mesma família do sistema (sem "Atlassian Sans"). */
