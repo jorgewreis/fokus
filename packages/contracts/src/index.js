@@ -1576,9 +1576,9 @@ export function isLawPersonCompanyLink(value) {
     && optionalString(value.role, 80);
 }
 
-/** Data de nascimento válida e não futura (comparada ao dia de hoje em UTC). */
+/** Data de nascimento válida e anterior a hoje (comparada ao dia de hoje em UTC): hoje e o futuro são recusados. */
 export function isLawBirthDate(value, today = new Date().toISOString().slice(0, 10)) {
-  return isCalendarDate(value) && value >= '1900-01-01' && value <= today;
+  return isCalendarDate(value) && value >= '1900-01-01' && value < today;
 }
 
 const absent = (value) => value === undefined || value === null;

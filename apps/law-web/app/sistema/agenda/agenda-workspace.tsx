@@ -33,6 +33,9 @@ const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bahia'
 function saveFailure(failure: unknown): string {
   return failure instanceof LawApiError && failure.detail === 'retroactive' ? retroactiveMessage : 'Não foi possível salvar. Confira os dados e tente novamente.';
 }
+const plusDays = (iso: string, days: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+const UPCOMING_DAYS = 15;
+const sundayOf = (iso: string) => plusDays(iso, -weekdayOf(iso));
 const latest = (left: string, right: string) => (left > right ? left : right);
 const retroactiveMessage = 'Não é possível cadastrar data anterior a hoje. Escolha hoje ou uma data futura.';
 /** Menor início aceito: hoje; ao editar, o início já gravado pode ser mantido mesmo que tenha passado. */
@@ -64,13 +67,16 @@ export function AgendaWorkspace() {
   const start = today();
   const [year, setYear] = useState(Number(start.slice(0, 4)));
   const [month, setMonth] = useState(Number(start.slice(5, 7)) - 1);
-  const [view, setView] = useState<'month' | 'list'>('month');
+  const [view, setView] = useState<'month' | 'week' | 'list'>('month');
+  // Semana (domingo a sábado, como a grade do mês): o domingo da semana exibida.
+  const [weekStart, setWeekStart] = useState(() => sundayOf(today()));
   const [kindFilter, setKindFilter] = useState('all');
   const [personFilter, setPersonFilter] = useState('all');
   const [authorization, setAuthorization] = useState<LawAuthorizationView | null>(null);
   const [events, setEvents] = useState<CalendarEvent[]>([]);
   const [absences, setAbsences] = useState<Absence[]>([]);
   const [absentToday, setAbsentToday] = useState<Absence[]>([]);
+  const [upcoming, setUpcoming] = useState<Absence[]>([]);
   const [members, setMembers] = useState<LawUnitMemberView[]>([]);
   const [requests, setRequests] = useState<AbsenceRequest[]>([]);
   const [loaded, setLoaded] = useState(false);
@@ -85,22 +91,29 @@ export function AgendaWorkspace() {
   const first = toIso(year, month, 1);
   const last = toIso(year, month, daysIn(year, month));
 
+  // A semana pode cruzar dois meses: na visão Semana a consulta cobre os sete dias, não o mês.
+  const rangeFrom = view === 'week' ? weekStart : first;
+  const rangeTo = view === 'week' ? plusDays(weekStart, 6) : last;
+
   const load = useCallback(async () => {
-    const [currentAuthorization, nextEvents, nextAbsences, nowAbsent] = await Promise.all([
+    const [currentAuthorization, nextEvents, nextAbsences, nowAbsent, soonAbsent] = await Promise.all([
       lawGet<LawAuthorizationView>('/auth/authorization'),
-      lawGet<CalendarEvent[]>(`/agenda/events?from=${first}&to=${last}`),
-      lawGet<Absence[]>(`/agenda/absences?from=${first}&to=${last}`),
+      lawGet<CalendarEvent[]>(`/agenda/events?from=${rangeFrom}&to=${rangeTo}`),
+      lawGet<Absence[]>(`/agenda/absences?from=${rangeFrom}&to=${rangeTo}`),
       lawGet<Absence[]>(`/agenda/absent?date=${today()}`),
+      // Afastamentos que começam nos próximos 15 dias (o aviso do topo só aparece com alguém afastado ou prestes a se afastar).
+      lawGet<Absence[]>(`/agenda/absences?from=${plusDays(today(), 1)}&to=${plusDays(today(), UPCOMING_DAYS)}`),
     ]);
     setAuthorization(currentAuthorization);
     setEvents(nextEvents);
     setAbsences(nextAbsences);
     setAbsentToday(nowAbsent);
+    setUpcoming(soonAbsent.filter((absence) => absence.startsOn > today()));
     // Os pedidos são um complemento: se falharem, a agenda continua inteira.
     setRequests(await lawGet<AbsenceRequest[]>('/agenda/absence-requests').catch(() => []));
     setFailed(false);
     setLoaded(true);
-  }, [first, last]);
+  }, [rangeFrom, rangeTo]);
 
   useEffect(() => {
     let active = true;
@@ -118,9 +131,28 @@ export function AgendaWorkspace() {
   }, [canManageAbsences]);
 
   function move(delta: number) {
+    if (view === 'week') { setWeekStart(plusDays(weekStart, delta * 7)); return; }
     const next = new Date(Date.UTC(year, month + delta, 1));
     setYear(next.getUTCFullYear());
     setMonth(next.getUTCMonth());
+  }
+
+  function goToday() {
+    setYear(Number(start.slice(0, 4)));
+    setMonth(Number(start.slice(5, 7)) - 1);
+    setWeekStart(sundayOf(start));
+  }
+
+  function changeView(next: 'month' | 'week' | 'list') {
+    if (next === 'week' && view !== 'week') {
+      // Ao abrir a Semana, mostra a semana de hoje se ela está no mês exibido; senão, a primeira semana do mês.
+      setWeekStart(sundayOf(start.slice(0, 7) === first.slice(0, 7) ? start : first));
+    } else if (view === 'week' && next !== 'week') {
+      const middle = plusDays(weekStart, 3);
+      setYear(Number(middle.slice(0, 4)));
+      setMonth(Number(middle.slice(5, 7)) - 1);
+    }
+    setView(next);
   }
 
   const visibleEvents = useMemo(() => events.filter((event) => kindFilter === 'all' || kindFilter === event.kind), [events, kindFilter]);
@@ -179,6 +211,9 @@ export function AgendaWorkspace() {
   }
 
   const monthTitle = `${monthNames[month]} de ${year}`;
+  const weekEnd = plusDays(weekStart, 6);
+  const weekTitle = `${weekStart.slice(8, 10)}/${weekStart.slice(5, 7)} – ${dayLabel(weekEnd)}`;
+  const periodTitle = view === 'week' ? weekTitle : monthTitle;
   const cells: Array<string | null> = [
     ...Array.from({ length: weekdayOf(first) }, () => null),
     ...Array.from({ length: daysIn(year, month) }, (_, index) => toIso(year, month, index + 1)),
@@ -223,20 +258,22 @@ export function AgendaWorkspace() {
         </section>
       )}
 
-      <section className="ag-today" aria-label="Afastados hoje">
-        <strong>Afastados hoje</strong>
-        {!loaded ? <span>Carregando…</span>
-          : absentToday.length === 0 ? <span>Ninguém afastado hoje.</span>
-            : <span>{absentToday.map((absence) => absence.displayName ?? absence.subject).join(', ')}</span>}
-      </section>
+      {loaded && (absentToday.length > 0 || upcoming.length > 0) && (
+        <section className="ag-today" aria-label="Aviso de afastamentos">
+          {absentToday.length > 0 && <><strong>Afastados hoje</strong>
+            <span>{absentToday.map((absence) => absence.displayName ?? absence.subject).join(', ')}</span></>}
+          {upcoming.length > 0 && <><strong>Próximos {UPCOMING_DAYS} dias</strong>
+            <span>{upcoming.map((absence) => `${absence.displayName ?? absence.subject} (${periodLabel(absence.startsOn, absence.endsOn)})`).join(', ')}</span></>}
+        </section>
+      )}
 
       <section className="perm-card ag-card" aria-labelledby="ag-title">
         <div className="ag-toolbar">
           <div className="ag-month">
-            <button type="button" aria-label="Mês anterior" onClick={() => move(-1)}>‹</button>
-            <h2 id="ag-title" aria-live="polite">{monthTitle}</h2>
-            <button type="button" aria-label="Próximo mês" onClick={() => move(1)}>›</button>
-            <button type="button" className="fs-btn" onClick={() => { setYear(Number(start.slice(0, 4))); setMonth(Number(start.slice(5, 7)) - 1); }}>Hoje</button>
+            <button type="button" aria-label={view === 'week' ? 'Semana anterior' : 'Mês anterior'} onClick={() => move(-1)}>‹</button>
+            <h2 id="ag-title" aria-live="polite">{periodTitle}</h2>
+            <button type="button" aria-label={view === 'week' ? 'Próxima semana' : 'Próximo mês'} onClick={() => move(1)}>›</button>
+            <button type="button" className="fs-btn" onClick={goToday}>Hoje</button>
           </div>
           <div className="ag-filters">
             <label>Tipo
@@ -253,28 +290,29 @@ export function AgendaWorkspace() {
               </select>
             </label>
             <div className="ag-views" role="group" aria-label="Visão">
-              <button type="button" aria-pressed={view === 'month'} onClick={() => setView('month')}>Mês</button>
-              <button type="button" aria-pressed={view === 'list'} onClick={() => setView('list')}>Lista</button>
+              <button type="button" aria-pressed={view === 'month'} onClick={() => changeView('month')}>Mês</button>
+              <button type="button" aria-pressed={view === 'week'} onClick={() => changeView('week')}>Semana</button>
+              <button type="button" aria-pressed={view === 'list'} onClick={() => changeView('list')}>Lista</button>
             </div>
           </div>
         </div>
 
         {!loaded ? <p className="ag-empty" role="status">Carregando a agenda…</p>
-          : view === 'month' ? (
-            <div className="ag-grid" role="grid" aria-label={`Calendário de ${monthTitle}`}>
+          : view !== 'list' ? (
+            <div className="ag-grid" role="grid" aria-label={`Calendário de ${periodTitle}`}>
               {weekdays.map((name) => <div key={name} role="columnheader" className="ag-weekday">{name}</div>)}
-              {cells.map((iso, index) => {
+              {(view === 'week' ? Array.from({ length: 7 }, (_, index) => plusDays(weekStart, index)) : cells).map((iso, index) => {
                 if (!iso) return <div key={`blank-${index}`} role="gridcell" className="ag-cell ag-cell--blank" />;
                 const dayEvents = visibleEvents.filter((event) => covers(event, iso));
                 const dayAbsences = visibleAbsences.filter((absence) => covers(absence, iso));
                 const closed = [0, 6].includes(weekdayOf(iso)) || events.some((event) => event.coverage === 'full' && covers(event, iso));
-                return <div key={iso} role="gridcell" aria-label={dayLabel(iso)} className={`ag-cell${closed ? ' is-closed' : ''}${iso === start ? ' is-today' : ''}`}>
+                return <div key={iso} role="gridcell" aria-label={dayLabel(iso)} className={`ag-cell${view === 'week' ? ' ag-cell--week' : ''}${closed ? ' is-closed' : ''}${iso === start ? ' is-today' : ''}`}>
                   <span className="ag-day">{Number(iso.slice(8, 10))}</span>
                   {dayEvents.map((event) => <button key={event.id} type="button" className={`ag-chip ag-chip--${event.kind}`}
                     onClick={() => setPanel({ type: 'event', event })}>{event.description}{event.coverage === 'half' ? ' (meio expediente)' : ''}</button>)}
-                  {dayAbsences.slice(0, 2).map((absence) => <button key={absence.id} type="button" className="ag-chip ag-chip--absence"
+                  {dayAbsences.slice(0, view === 'week' ? dayAbsences.length : 2).map((absence) => <button key={absence.id} type="button" className="ag-chip ag-chip--absence"
                     onClick={() => setPanel({ type: 'absence', absence })}>{absence.displayName ?? absence.subject}</button>)}
-                  {dayAbsences.length > 2 && <span className="ag-more">+{dayAbsences.length - 2} afastados</span>}
+                  {view !== 'week' && dayAbsences.length > 2 && <span className="ag-more">+{dayAbsences.length - 2} afastados</span>}
                 </div>;
               })}
             </div>
@@ -301,7 +339,7 @@ export function AgendaWorkspace() {
           )}
       </section>
 
-      {loaded && visibleAbsences.length > 0 && (
+      {loaded && view !== 'week' && visibleAbsences.length > 0 && (
         <section className="perm-card ag-card" aria-labelledby="ag-scale-title">
           <h2 id="ag-scale-title">Escala de afastamentos</h2>
           <p className="ag-sub">Quem está fora em {monthTitle}.</p>

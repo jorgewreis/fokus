@@ -146,7 +146,7 @@ export function ProfilesWorkspace() {
   }
 
   const heading = <PageHeading title="Perfis" description="O que cada perfil pode fazer na unidade, com trilha de auditoria."
-    actions={canManage && <button className="fs-btn fs-btn-primary" type="button" onClick={() => setCreating(true)}><StreamIcon name="Add-Square--Streamline-Ultimate.png" /> <span>Novo perfil</span></button>} />;
+    actions={canManage && <button className="fs-btn fs-btn-primary" type="button" onClick={() => setCreating(true)}><span>Novo perfil</span></button>} />;
 
   if (failed) {
     return <PageShell className="permissions-page perm-page">{heading}

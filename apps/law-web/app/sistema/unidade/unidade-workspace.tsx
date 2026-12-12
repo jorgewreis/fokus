@@ -12,7 +12,7 @@ type Policy = { code: string; name: string; description: string; enabled: boolea
 type PolicyList = { policies: Policy[]; canManage: boolean };
 
 const fields: Array<[keyof UnitData, string]> = [
-  ['name', 'Nome da unidade'], ['publicName', 'Nome público'], ['organizationName', 'Órgão ou empresa'], ['document', 'Documento'],
+  ['name', 'Nome da unidade'], ['publicName', 'Nome público'], ['organizationName', 'Órgão ou empresa'],
   ['address', 'Endereço'], ['city', 'Comarca ou cidade'], ['contact', 'Contato institucional'],
 ];
 
