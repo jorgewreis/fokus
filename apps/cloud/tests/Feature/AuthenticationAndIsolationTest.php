@@ -196,6 +196,42 @@ class AuthenticationAndIsolationTest extends TestCase
         $this->assertGuest();
     }
 
+    public function test_failed_logins_during_a_lockout_do_not_renew_it(): void
+    {
+        $this->postJson('/api/auth/register-company', $this->registration())->assertCreated();
+        // O cadastro já autentica quem cadastrou; as tentativas abaixo partem de visitante.
+        Auth::guard('web')->logout();
+        $user = User::where('cpf', '11144477735')->firstOrFail();
+        $user->forceFill(['status' => 'ativa', 'email_verified_at' => now()])->save();
+        DB::table('companies')->update(['status' => 'ativa']);
+        $expected = ['message' => 'CPF/CNPJ ou senha inválidos.'];
+        // Poucas requisições de propósito: a rota limita a 5 por minuto por IP.
+        $user->forceFill(['failed_login_attempts' => 4, 'login_attempt_window_started_at' => now(), 'locked_until' => null])->save();
+
+        // A quinta falha bloqueia por 30 minutos.
+        $this->postJson('/api/auth/login', ['document' => '111.444.777-35', 'password' => 'SenhaErrada!2026'])
+            ->assertStatus(422)->assertExactJson($expected);
+        $locked = $user->fresh();
+        $this->assertSame(5, $locked->failed_login_attempts);
+        $this->assertTrue($locked->locked_until->isFuture());
+        $lockedUntil = $locked->locked_until->copy();
+
+        // Dez minutos depois, outra tentativa errada não soma falha nem estende o bloqueio, e a resposta é a mesma.
+        $this->travel(10)->minutes();
+        $this->postJson('/api/auth/login', ['document' => '111.444.777-35', 'password' => 'SenhaErrada!2026'])
+            ->assertStatus(422)->assertExactJson($expected);
+        $during = $user->fresh();
+        $this->assertSame(5, $during->failed_login_attempts);
+        $this->assertTrue($lockedUntil->equalTo($during->locked_until), 'O bloqueio não pode ser renovado por tentativas durante ele.');
+
+        // Passados os 30 minutos da quinta falha, a senha correta entra e zera o contador.
+        $this->travel(21)->minutes();
+        $this->postJson('/api/auth/login', ['document' => '111.444.777-35', 'password' => 'SenhaSegura!2026'])->assertOk();
+        $after = $user->fresh();
+        $this->assertSame(0, $after->failed_login_attempts);
+        $this->assertNull($after->locked_until);
+    }
+
     public function test_login_lists_fokus_lead_for_an_active_lead_subscription_and_opens_the_workspace(): void
     {
         $this->postJson('/api/auth/register-company', $this->registration())->assertCreated();

@@ -821,6 +821,12 @@ class AuthController extends Controller
 
     private function recordFailedLogin(User $user): void
     {
+        // Conta já bloqueada: tentativas durante o bloqueio não somam falhas nem o renovam. Sem isto, uma
+        // tentativa errada a cada menos de 30 minutos manteria a conta de outra pessoa bloqueada para sempre.
+        if ($user->locked_until && $user->locked_until->isFuture()) {
+            return;
+        }
+
         $windowStart = $user->login_attempt_window_started_at;
         $attempts = $windowStart && $windowStart->gt(now()->subMinutes(15)) ? $user->failed_login_attempts + 1 : 1;
         $user->forceFill([
