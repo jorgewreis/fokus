@@ -243,6 +243,25 @@ test('does not add an eleventh item with Enter when the list is full', async ({ 
   await expect(form).toContainText('Limite de itens atingido');
 });
 
+test('drops the document being edited when the nature changes, so the update adds instead of replacing', async ({ page }) => {
+  await mockApi(page, { ...manager, ...reads });
+  await page.goto('/pessoas/lista');
+  await page.getByRole('button', { name: 'Cadastrar pessoa' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Cadastrar pessoa' });
+  const form = dialog.getByRole('group', { name: 'Novo documento' });
+  await form.getByLabel('Número').fill(CPF);
+  await dialog.getByRole('button', { name: 'Adicionar documento' }).click();
+  await form.getByLabel('Tipo').selectOption('other');
+  await form.getByLabel('Número').fill('1234567');
+  await dialog.getByRole('button', { name: 'Adicionar documento' }).click();
+  await dialog.getByRole('button', { name: 'Editar documento 1' }).click();
+  await dialog.getByRole('radio', { name: 'Pessoa jurídica' }).check();
+  await expect(dialog.getByRole('button', { name: 'Atualizar documento' })).toHaveCount(0);
+  await form.getByLabel('Número').fill(CNPJ);
+  await dialog.getByRole('button', { name: 'Adicionar documento' }).click();
+  await expect(dialog.getByRole('list', { name: 'Documentos informados' }).locator('li')).toHaveCount(2);
+});
+
 test('registers a legal person with CNPJ and trade name', async ({ page }) => {
   const calls = await mockApi(page, {
     ...manager, ...reads,

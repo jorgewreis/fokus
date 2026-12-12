@@ -219,7 +219,13 @@ function PersonForm({ title, person, editable, canDelete, onCancel, onSaved, onD
             {LAW_PERSON_NATURES.map((nature) => (
               <label key={nature} className="people-form__nature-option">
                 <input type="radio" name="person-nature" value={nature} checked={draft.nature === nature}
-                  onChange={() => { setDraft((current) => withNature(current, nature)); setEntries((current) => ({ ...current, documents: emptyDocument(nature) })); }} />
+                  onChange={() => {
+                    setDraft((current) => withNature(current, nature));
+                    // A lista de documentos muda com a natureza: o item em edição e o aviso do formulário deixam de valer.
+                    setEntries((current) => ({ ...current, documents: emptyDocument(nature) }));
+                    setEditingAt((current) => ({ ...current, documents: undefined }));
+                    setEntryError((current) => ({ ...current, documents: undefined }));
+                  }} />
                 {natureText[nature].label}
               </label>
             ))}
