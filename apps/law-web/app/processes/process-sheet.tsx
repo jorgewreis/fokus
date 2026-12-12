@@ -1,0 +1,317 @@
+'use client';
+
+import {
+  LAW_LEGAL_PRIORITY_CODES,
+  LAW_PROCESS_UNIT_SITUATIONS,
+  type LawLegalPriorityCode,
+  type LawProcess,
+  type LawProcessListItem,
+  type WorkItemConfidentialityLevel,
+} from '@fokus/contracts';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
+import { legalPriorityLabels } from './legal-priorities';
+import { parseSecrecyLevel, plainDate, secrecyLabel, secrecyLevels, sourceNames } from './labels';
+import { codeLabel, type NamedCode } from './metadata-model';
+
+type Field = 'level' | 'situation' | 'class' | 'subjects' | 'priorities';
+type ManualSituation = NonNullable<LawProcessListItem['situation']>;
+type View = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; process: LawProcess };
+
+const fieldNames: Record<Field, string> = {
+  level: 'Sigilo', situation: 'Situação', class: 'Classe', subjects: 'Assuntos', priorities: 'Prioridades',
+};
+const CODE = /^\d{1,10}$/;
+const units = LAW_PROCESS_UNIT_SITUATIONS as readonly string[];
+
+async function resolveCode(kind: 'class' | 'subject', code: number): Promise<NamedCode> {
+  try {
+    const found = await lawGet<{ name: string }>(`/cnj-tables/${kind}/${code}`);
+    return { code, name: found.name };
+  } catch {
+    return { code, name: null };
+  }
+}
+
+function failureText(failure: unknown): string {
+  if (failure instanceof LawApiError && failure.code === 'priority_locked') {
+    return 'Esta prioridade é obrigatória enquanto houver vítima menor de 18 anos vinculada ao processo.';
+  }
+  if (failure instanceof LawApiError && failure.code === 'permission_denied') return 'Seu perfil não permite alterar o cadastro do processo.';
+  return 'Não foi possível salvar. Nada foi alterado.';
+}
+
+function PencilIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+      <path d="M11.3 1.7a1.6 1.6 0 0 1 2.3 0l.7.7a1.6 1.6 0 0 1 0 2.3L5.6 13.4 2 14l.6-3.6 8.7-8.7Z" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+/** Etiqueta (6px) que nunca quebra a linha; com `onRemove`, ganha o × para tirar da lista em edição. */
+function Chip({ children, onRemove, removeLabel, note }: { children: ReactNode; onRemove?: () => void; removeLabel?: string; note?: string }) {
+  return (
+    <span className="pd-chip" title={note}>
+      {children}
+      {onRemove && <button type="button" className="pd-chip-x" aria-label={removeLabel} onClick={onRemove}>×</button>}
+    </span>
+  );
+}
+
+/**
+ * Aba Dados do card do processo: ficha de leitura, uma linha por informação, com edição por campo.
+ * O lápis aparece ao passar o mouse pela linha; os textos de ajuda só aparecem durante a edição.
+ */
+export function ProcessSheet({
+  item, canCreate, onMetadataSaved, onSituationSaved,
+}: {
+  item: LawProcessListItem;
+  canCreate: boolean;
+  onMetadataSaved: (process: LawProcess) => void;
+  onSituationSaved: (situation: ManualSituation | null) => void;
+}) {
+  const [view, setView] = useState<View>({ status: 'loading' });
+  const [editing, setEditing] = useState<Field | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  // Rascunhos da edição aberta; cada um vale só para o seu campo.
+  const [level, setLevel] = useState<WorkItemConfidentialityLevel>(item.confidentialityLevel);
+  const [situation, setSituation] = useState('');
+  const [classInput, setClassInput] = useState('');
+  const [classValue, setClassValue] = useState<NamedCode | null>(null);
+  const [clearClass, setClearClass] = useState(false);
+  const [subjects, setSubjects] = useState<NamedCode[]>([]);
+  const [subjectInput, setSubjectInput] = useState('');
+  const [priorities, setPriorities] = useState<LawLegalPriorityCode[]>([]);
+  const [priorityChoice, setPriorityChoice] = useState('');
+
+  useEffect(() => {
+    let live = true;
+    lawGet<LawProcess>(`/processes/${encodeURIComponent(item.cnj)}`)
+      .then((process) => { if (live) setView({ status: 'ready', process }); })
+      .catch(() => { if (live) setView({ status: 'failed' }); });
+    return () => { live = false; };
+  }, [item.cnj]);
+
+  const process = view.status === 'ready' ? view.process : null;
+  const locked = process?.lockedLegalPriorities ?? [];
+  const storedPriorities = process?.legalPriorities.map((priority) => priority.code) ?? [];
+  const storedSubjects: NamedCode[] = (process?.subjects ?? item.subjects).map((name, index) => ({
+    code: process?.subjectCodes?.[index] ?? null, name,
+  })) as NamedCode[];
+  const storedSituation = item.situation?.origin === 'manual' ? item.situation.text : '';
+  const legacySituation = storedSituation !== '' && !units.includes(storedSituation) ? storedSituation : null;
+
+  function open(field: Field) {
+    setError(null);
+    setEditing(field);
+    if (field === 'level') setLevel(process?.confidentialityLevel ?? item.confidentialityLevel);
+    if (field === 'situation') {
+      const suggested = item.situation?.origin === 'datajud' && units.includes(item.situation.text) ? item.situation.text : '';
+      setSituation(storedSituation || suggested);
+    }
+    if (field === 'class') { setClassInput(''); setClassValue(null); setClearClass(false); }
+    if (field === 'subjects') { setSubjects(storedSubjects); setSubjectInput(''); }
+    if (field === 'priorities') { setPriorities([...new Set([...storedPriorities, ...locked])]); setPriorityChoice(''); }
+  }
+  const cancel = () => { setEditing(null); setError(null); };
+
+  async function patch(body: Record<string, unknown>) {
+    const response = await lawSend('PATCH', `/processes/${encodeURIComponent(item.cnj)}`, body);
+    const saved = await response.json() as LawProcess;
+    setView({ status: 'ready', process: saved });
+    onMetadataSaved(saved);
+  }
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (saving || !editing) return;
+    setSaving(true);
+    setError(null);
+    try {
+      if (editing === 'level') await patch({ confidentialityLevel: level });
+      if (editing === 'class') {
+        if (clearClass) await patch({ classCode: null });
+        else if (classValue) await patch({ classCode: classValue.code });
+      }
+      if (editing === 'subjects') {
+        await patch({ subjectCodes: subjects.flatMap((entry) => (entry.code === null ? [] : [entry.code])) });
+      }
+      if (editing === 'priorities') await patch({ legalPriorities: [...new Set([...priorities, ...locked])] });
+      if (editing === 'situation') {
+        const text = situation.trim();
+        await lawSend('PUT', `/processes/${encodeURIComponent(item.cnj)}/situation`, { text });
+        onSituationSaved(text ? { text, movement: null, date: null, origin: 'manual' } : null);
+      }
+      setEditing(null);
+    } catch (failure) {
+      setError(failureText(failure));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function applyClassNumber() {
+    if (!CODE.test(classInput.trim())) return;
+    setClassValue(await resolveCode('class', Number(classInput)));
+    setClearClass(false);
+    setClassInput('');
+  }
+  async function addSubject() {
+    const code = Number(subjectInput);
+    if (!CODE.test(subjectInput.trim()) || subjects.some((entry) => entry.code === code)) return;
+    const named = await resolveCode('subject', code);
+    setSubjects((current) => (current.some((entry) => entry.code === code) ? current : [...current, named]));
+    setSubjectInput('');
+  }
+
+  const classText = process?.className ?? item.className;
+  const levelValue = process?.confidentialityLevel ?? item.confidentialityLevel;
+
+  const readValue: Record<Field, ReactNode> = {
+    level: `${levelValue} · ${secrecyLabel(levelValue)}`,
+    situation: item.situation ? (
+      <span className="pd-inline">
+        {item.situation.text}
+        {item.situation.origin === 'datajud' && <span className="pd-chip pd-chip--source">{sourceNames.datajud}</span>}
+      </span>
+    ) : <span className="pd-empty">Sem situação</span>,
+    class: classText ?? <span className="pd-empty">Não informada</span>,
+    subjects: storedSubjects.length > 0 ? storedSubjects.map((entry) => entry.name).join(' · ') : <span className="pd-empty">Nenhum</span>,
+    priorities: view.status === 'loading' ? <span className="pd-empty">Carregando…</span>
+      : view.status === 'failed' ? <span className="pd-empty">Não foi possível carregar</span>
+        : storedPriorities.length > 0 ? (
+          <span className="pd-chips">{storedPriorities.map((code) => <Chip key={code}>{legalPriorityLabels[code]}</Chip>)}</span>
+        ) : <span className="pd-empty">Nenhuma</span>,
+  };
+
+  function editor(field: Field): ReactNode {
+    const actions = (
+      <div className="pd-actions">
+        <button type="submit" className="fs-btn fs-btn-primary" disabled={saving
+          || (field === 'class' && !clearClass && !classValue)}>Salvar</button>
+        <button type="button" className="fs-btn" onClick={cancel}>Cancelar</button>
+      </div>
+    );
+    const body: Record<Field, ReactNode> = {
+      level: (
+        <select aria-label="Sigilo do processo" value={String(level)}
+          onChange={(event) => { const next = parseSecrecyLevel(event.target.value); if (next !== null) setLevel(next as WorkItemConfidentialityLevel); }}>
+          {secrecyLevels.map((option) => <option key={option.level} value={String(option.level)}>{option.level} · {option.label}</option>)}
+        </select>
+      ),
+      situation: (
+        <>
+          <select aria-label="Situação da unidade" value={situation} onChange={(event) => setSituation(event.target.value)}>
+            <option value="">Sem situação</option>
+            {legacySituation && <option value={legacySituation}>{legacySituation} (valor anterior)</option>}
+            {LAW_PROCESS_UNIT_SITUATIONS.map((option) => <option key={option} value={option}>{option}</option>)}
+          </select>
+          {item.situation?.origin === 'datajud' && item.situation.movement && (
+            <p className="pd-help">Último andamento no DataJud: {item.situation.date ? `${plainDate(item.situation.date)} · ` : ''}{item.situation.movement}</p>
+          )}
+          <p className="pd-help">A unidade define a situação do processo. O andamento do DataJud continua nas consultas externas.</p>
+        </>
+      ),
+      class: (
+        <>
+          <p className="pd-current">{clearClass ? 'Será limpa ao salvar' : classValue ? codeLabel(classValue) : (classText ?? 'Não informada')}</p>
+          <div className="pd-line">
+            <input type="text" inputMode="numeric" aria-label="Número da classe na tabela do CNJ" placeholder="Número da classe"
+              value={classInput} onChange={(event) => setClassInput(event.target.value)} />
+            <button type="button" className="fs-btn" disabled={!CODE.test(classInput.trim())} onClick={() => void applyClassNumber()}>Usar número</button>
+            {classText && <button type="button" className="pd-link" onClick={() => { setClearClass(true); setClassValue(null); }}>Limpar</button>}
+          </div>
+        </>
+      ),
+      subjects: (
+        <>
+          {subjects.length > 0 ? (
+            <span className="pd-chips">
+              {subjects.map((entry, index) => (
+                <Chip key={`${entry.code ?? 'n'}-${index}`} removeLabel={`Remover assunto ${entry.name ?? entry.code}`}
+                  onRemove={() => setSubjects((current) => current.filter((_, other) => other !== index))}>
+                  {codeLabel(entry)}
+                </Chip>
+              ))}
+            </span>
+          ) : <p className="pd-current">Nenhum assunto</p>}
+          <div className="pd-line">
+            <input type="text" inputMode="numeric" aria-label="Número do assunto na tabela do CNJ" placeholder="Número do assunto"
+              value={subjectInput} onChange={(event) => setSubjectInput(event.target.value)} />
+            <button type="button" className="fs-btn" disabled={!CODE.test(subjectInput.trim())} onClick={() => void addSubject()}>Adicionar assunto</button>
+          </div>
+          <p className="pd-help">Informar um assunto inicia a substituição da lista gravada.</p>
+          {subjects.some((entry) => entry.code === null) && (
+            <p className="pd-help">Assuntos sem número da tabela do CNJ saem da lista ao salvar.</p>
+          )}
+        </>
+      ),
+      priorities: (
+        <>
+          {priorities.length > 0 && (
+            <span className="pd-chips">
+              {priorities.map((code) => (
+                <Chip key={code} note={locked.includes(code) ? 'Obrigatória: há vítima menor de 18 anos no processo' : undefined}
+                  removeLabel={`Remover prioridade ${legalPriorityLabels[code]}`}
+                  onRemove={locked.includes(code) ? undefined : () => setPriorities((current) => current.filter((other) => other !== code))}>
+                  {legalPriorityLabels[code]}
+                </Chip>
+              ))}
+            </span>
+          )}
+          {LAW_LEGAL_PRIORITY_CODES.some((code) => !priorities.includes(code)) && (
+            <div className="pd-line">
+              <select aria-label="Prioridade legal" value={priorityChoice} onChange={(event) => setPriorityChoice(event.target.value)}>
+                <option value="">Escolha a prioridade</option>
+                {LAW_LEGAL_PRIORITY_CODES.filter((code) => !priorities.includes(code)).map((code) => (
+                  <option key={code} value={code}>{legalPriorityLabels[code]}</option>
+                ))}
+              </select>
+              <button type="button" className="fs-btn" disabled={priorityChoice === ''}
+                onClick={() => { setPriorities((current) => [...current, priorityChoice as LawLegalPriorityCode]); setPriorityChoice(''); }}>
+                Adicionar
+              </button>
+            </div>
+          )}
+          {locked.length > 0 && <p className="pd-help">Criança/adolescente é obrigatória enquanto houver vítima menor de 18 anos no processo.</p>}
+        </>
+      ),
+    };
+    return (
+      <form className="pd-edit" aria-label={`Alterar ${fieldNames[field].toLowerCase()}`} onSubmit={(event) => void submit(event)}>
+        {body[field]}
+        {error && <p className="pd-error" role="alert">{error}</p>}
+        {actions}
+      </form>
+    );
+  }
+
+  const fields: Field[] = ['level', 'situation', 'class', 'subjects', 'priorities'];
+  const editable = canCreate && view.status === 'ready';
+  return (
+    <section aria-label="Cadastro" className="pd-sheet-section">
+      {view.status === 'failed' && <p className="panel-note" role="alert">Não foi possível carregar prioridades e detalhes do cadastro.</p>}
+      <dl className="pd-sheet">
+        {fields.map((field) => (
+          <div key={field} className={`pd-row${editing === field ? ' is-editing' : ''}${editable ? ' is-editable' : ''}`}>
+            <dt>{fieldNames[field]}</dt>
+            <dd>
+              {editing === field ? editor(field) : (
+                <>
+                  <span className="pd-value">{readValue[field]}</span>
+                  {editable && editing === null && (
+                    <button type="button" className="pd-pencil" aria-label={`Editar ${fieldNames[field].toLowerCase()}`} onClick={() => open(field)}>
+                      <PencilIcon />
+                    </button>
+                  )}
+                </>
+              )}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}

@@ -27,7 +27,10 @@ const detailReads = {
 };
 const capture = process.env.CAPTURE_DIR;
 const shot = async (page: import('@playwright/test').Page, name: string) => {
-  if (capture) await page.screenshot({ path: `${capture}/${name}.png` });
+  if (!capture) return;
+  // Espera o card terminar de deslizar para a captura não sair translúcida.
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: `${capture}/${name}.png` });
 };
 
 test('lists the processes with news, secrecy and the display menu', async ({ page }) => {
@@ -152,24 +155,32 @@ test('opens the detail with consultations and the people of the process, and lin
   await expect(page.getByRole('img', { name: 'Novidade' })).toBeVisible();
   await page.getByRole('button', { name: cnj }).click();
   const detail = page.getByRole('dialog', { name: 'Detalhe do processo' });
-  await expect(detail.getByRole('region', { name: 'Prioridades legais' })).toContainText('Idoso');
+  await expect(detail.getByRole('heading', { name: cnj })).toBeVisible();
+  await expect(detail.getByRole('tab', { name: /Pessoas\s*1/ })).toBeVisible();
+  await expect(detail.getByRole('region', { name: 'Cadastro' })).toContainText('Idoso');
   const consultations = detail.getByRole('region', { name: 'Consultas externas' });
   await expect(consultations).toContainText('DataJud');
   await expect(consultations.getByText('Novidade')).toBeVisible();
   await expect(consultations).toContainText(/Consultado em/);
+  await shot(page, 'detalhe');
+  await detail.getByRole('tab', { name: /Pessoas/ }).click();
   const people = detail.getByRole('region', { name: 'Pessoas do processo' });
+  await expect(people).toContainText('1 pessoa cadastrada');
   await expect(people).toContainText('Testemunha da defesa');
   await expect(people).toContainText('Testemunha Sintética');
   await expect(people.getByText('Réus do cadastro anterior')).toBeVisible();
   await expect(people).toContainText('***.***.*47-25');
-  await shot(page, 'detalhe');
+  await shot(page, 'detalhe-pessoas');
 
-  const link = people.getByRole('button', { name: 'Vincular pessoa' });
+  await people.getByRole('button', { name: 'Vincular pessoa' }).click();
+  const dialog = people.getByRole('dialog', { name: 'Vincular pessoa' });
+  const link = dialog.getByRole('button', { name: 'Vincular pessoa' });
   await expect(link).toBeDisabled();
-  await people.getByLabel('Buscar pessoa no cadastro').fill('Vítima');
-  await people.getByRole('combobox', { name: /^Pessoa/ }).selectOption('pe1');
-  await people.getByLabel('Papel no processo').selectOption('victim');
+  await dialog.getByLabel('Buscar pessoa no cadastro').fill('Vítima');
+  await dialog.getByRole('button', { name: /Vítima Sintética/ }).click();
+  await dialog.getByLabel('Papel no processo').selectOption('victim');
   await expect(link).toBeEnabled();
+  await shot(page, 'detalhe-vincular');
   await link.click();
   await expect.poll(() => calls.find((call) => call.key === `POST /processes/${cnj}/people`)?.body)
     .toEqual({ personId: 'pe1', role: 'victim', provisionalId: null });
@@ -190,17 +201,53 @@ test('links a person without CPF using the provisional identification and hides 
   });
   await page.goto('/processes');
   await page.getByRole('button', { name: cnj }).click();
-  const people = page.getByRole('dialog', { name: 'Detalhe do processo' }).getByRole('region', { name: 'Pessoas do processo' });
-  await expect(people.getByLabel('Papel no processo').getByRole('option', { name: 'Réu' })).toHaveCount(0);
-  await people.getByLabel('Buscar pessoa no cadastro').fill('Vítima');
-  await people.getByRole('combobox', { name: /^Pessoa/ }).selectOption('pe1');
-  await people.getByLabel('Papel no processo').selectOption('prosecutor');
-  await people.getByRole('checkbox', { name: 'Documento provisório' }).check();
-  await expect(people.getByRole('button', { name: 'Vincular pessoa' })).toBeDisabled();
-  await people.getByRole('textbox', { name: 'Identificação provisória' }).fill('RG 12.345.678-9');
+  const detail = page.getByRole('dialog', { name: 'Detalhe do processo' });
+  await detail.getByRole('tab', { name: /Pessoas/ }).click();
+  const people = detail.getByRole('region', { name: 'Pessoas do processo' });
+  await expect(people).toContainText('Nenhuma pessoa cadastrada');
   await people.getByRole('button', { name: 'Vincular pessoa' }).click();
+  const dialog = people.getByRole('dialog', { name: 'Vincular pessoa' });
+  await expect(dialog.getByLabel('Papel no processo').getByRole('option', { name: 'Réu' })).toHaveCount(0);
+  await dialog.getByLabel('Buscar pessoa no cadastro').fill('Vítima');
+  await dialog.getByRole('button', { name: /Vítima Sintética/ }).click();
+  await dialog.getByLabel('Papel no processo').selectOption('prosecutor');
+  await dialog.getByRole('checkbox', { name: 'Documento provisório' }).check();
+  await expect(dialog.getByRole('button', { name: 'Vincular pessoa' })).toBeDisabled();
+  await dialog.getByRole('textbox', { name: 'Identificação provisória' }).fill('RG 12.345.678-9');
+  await dialog.getByRole('button', { name: 'Vincular pessoa' }).click();
   await expect.poll(() => calls.find((call) => call.key === `POST /processes/${cnj}/people`)?.body)
     .toEqual({ personId: 'pe1', role: 'prosecutor', provisionalId: 'RG 12.345.678-9' });
+});
+
+test('changes the role of a linked person and removes a person from the row menu', async ({ page }) => {
+  const linked = { personId: 'pe0', fullName: 'Testemunha Sintética', nature: 'natural', role: 'defense_witness', hasTaxId: true, provisionalId: null, createdAt: '2026-12-03T12:00:00.000Z' };
+  const calls = await mockApi(page, {
+    ...both,
+    ...detailReads,
+    'GET /processes': { status: 200, body: { processes: items } },
+    [`GET /processes/${cnj}/consultations`]: { status: 200, body: { available: true, consultations: [] } },
+    [`GET /processes/${cnj}/people`]: { status: 200, body: { people: [linked], formerDefendants: [], defendantsEnabled: true } },
+    [`PATCH /processes/${cnj}/people/pe0`]: { status: 200, body: { ...linked, role: 'victim' } },
+    [`DELETE /processes/${cnj}/people/pe0`]: { status: 204 },
+  });
+  await page.goto('/processes');
+  await page.getByRole('button', { name: cnj }).click();
+  const detail = page.getByRole('dialog', { name: 'Detalhe do processo' });
+  await detail.getByRole('tab', { name: /Pessoas/ }).click();
+  const people = detail.getByRole('region', { name: 'Pessoas do processo' });
+  await people.getByRole('button', { name: 'Ações de Testemunha Sintética' }).click();
+  await shot(page, 'detalhe-pessoas-menu');
+  await page.getByRole('menuitem', { name: 'Alterar papel' }).click();
+  const dialog = people.getByRole('dialog', { name: 'Alterar papel' });
+  await expect(dialog.getByLabel('Papel no processo')).toHaveValue('defense_witness');
+  await dialog.getByLabel('Papel no processo').selectOption('victim');
+  await dialog.getByRole('button', { name: 'Salvar' }).click();
+  await expect.poll(() => calls.find((call) => call.key === `PATCH /processes/${cnj}/people/pe0`)?.body).toEqual({ role: 'victim' });
+  await expect(dialog).toHaveCount(0);
+
+  await people.getByRole('button', { name: 'Ações de Testemunha Sintética' }).click();
+  await page.getByRole('menuitem', { name: 'Remover do processo' }).click();
+  await expect.poll(() => calls.some((call) => call.key === `DELETE /processes/${cnj}/people/pe0`)).toBe(true);
 });
 
 test('shows the latest DataJud movement as the situation and still lets the unit change it afterwards', async ({ page }) => {
@@ -224,16 +271,23 @@ test('shows the latest DataJud movement as the situation and still lets the unit
 
   await page.getByRole('button', { name: cnj }).click();
   const detail = page.getByRole('dialog', { name: 'Detalhe do processo' });
-  await expect(detail.getByRole('region', { name: 'Situação' })).toContainText('Em andamento · 02/12/2026 · Conclusão sintética');
-  await expect(detail.getByLabel('Situação da unidade')).toBeVisible();
+  const sheet = detail.getByRole('region', { name: 'Cadastro' });
+  await expect(sheet).toContainText('Em andamento');
+  await expect(sheet).toContainText('DataJud');
+  await detail.getByRole('button', { name: 'Editar situação' }).click();
+  const edit = detail.getByRole('form', { name: 'Alterar situação' });
+  await expect(edit).toContainText('02/12/2026 · Conclusão sintética');
   // Vocabulário alinhado (REI-668): a sugestão do DataJud já está no enum e pode ser adotada.
-  await expect(detail.getByLabel('Situação da unidade')).toHaveValue('Em andamento');
-  await detail.getByRole('button', { name: 'Salvar situação' }).click();
+  await expect(edit.getByLabel('Situação da unidade')).toHaveValue('Em andamento');
+  await shot(page, 'detalhe-editando-situacao');
+  await edit.getByRole('button', { name: 'Salvar' }).click();
   await expect.poll(() => calls.find((call) => call.key === `PUT /processes/${cnj}/situation`)?.body).toEqual({ text: 'Em andamento' });
 
   await page.getByRole('button', { name: cnj2 }).click();
+  await expect(detail.getByRole('heading', { name: cnj2 })).toBeVisible();
+  await detail.getByRole('button', { name: 'Editar situação' }).click();
   await detail.getByLabel('Situação da unidade').selectOption('Em andamento');
-  await detail.getByRole('button', { name: 'Salvar situação' }).click();
+  await detail.getByRole('form', { name: 'Alterar situação' }).getByRole('button', { name: 'Salvar' }).click();
   await expect.poll(() => calls.find((call) => call.key === `PUT /processes/${cnj2}/situation`)?.body).toEqual({ text: 'Em andamento' });
 });
 
@@ -294,7 +348,7 @@ test('sends selected legal priorities on registration and shows them in the deta
 
   await page.goto('/processes');
   await page.getByRole('button', { name: cnj }).click();
-  const priorities = page.getByRole('dialog', { name: 'Detalhe do processo' }).getByRole('region', { name: 'Prioridades legais' });
+  const priorities = page.getByRole('dialog', { name: 'Detalhe do processo' }).getByRole('region', { name: 'Cadastro' });
   await expect(priorities).toContainText('Idoso');
   await expect(priorities).toContainText('Réu preso');
 });
@@ -515,25 +569,44 @@ test('corrects secrecy, class, subjects and legal priorities from the process de
   });
   await page.goto('/processes');
   await page.getByRole('button', { name: cnj }).click();
-  const form = page.getByRole('dialog', { name: 'Detalhe do processo' }).getByRole('form', { name: 'Corrigir cadastro do processo' });
-  await expect(form.getByLabel('Sigilo do processo')).toHaveValue('0');
-  await form.getByLabel('Sigilo do processo').selectOption('2');
-  await form.getByLabel('Idoso').check();
-  await form.getByLabel('Número da classe na tabela do CNJ').fill('283');
-  await form.getByRole('button', { name: 'Usar número' }).click();
-  await expect(form).toContainText('Ação Penal (283)');
-  await form.getByLabel('Número do assunto na tabela do CNJ').fill('3370');
-  await form.getByRole('button', { name: 'Adicionar assunto' }).click();
-  await expect(form).toContainText('Roubo (3370)');
-  await form.getByRole('button', { name: 'Salvar cadastro' }).click();
-  await expect.poll(() => calls.find((call) => call.key === `PATCH /processes/${cnj}`)?.body).toEqual({
-    confidentialityLevel: 2,
-    legalPriorities: ['elderly'],
-    classCode: 283,
-    subjectCodes: [3370],
-  });
-  await expect(page.getByRole('dialog', { name: 'Detalhe do processo' })).toContainText('Sigilo mínimo');
-  await expect(form.getByLabel('Sigilo do processo')).toHaveValue('2');
+  const detail = page.getByRole('dialog', { name: 'Detalhe do processo' });
+  const patches = () => calls.filter((call) => call.key === `PATCH /processes/${cnj}`).map((call) => call.body);
+
+  await detail.getByRole('button', { name: 'Editar sigilo' }).click();
+  const level = detail.getByRole('form', { name: 'Alterar sigilo' });
+  await expect(level.getByLabel('Sigilo do processo')).toHaveValue('0');
+  await level.getByLabel('Sigilo do processo').selectOption('2');
+  await level.getByRole('button', { name: 'Salvar' }).click();
+  await expect.poll(patches).toEqual([{ confidentialityLevel: 2 }]);
+  await expect(detail.getByRole('region', { name: 'Cadastro' })).toContainText('Sigilo mínimo');
+
+  await detail.getByRole('button', { name: 'Editar classe' }).click();
+  const klass = detail.getByRole('form', { name: 'Alterar classe' });
+  await klass.getByLabel('Número da classe na tabela do CNJ').fill('283');
+  await klass.getByRole('button', { name: 'Usar número' }).click();
+  await expect(klass).toContainText('Ação Penal (283)');
+  await shot(page, 'detalhe-editando-classe');
+  await klass.getByRole('button', { name: 'Salvar' }).click();
+  await expect.poll(() => patches().at(-1)).toEqual({ classCode: 283 });
+
+  await detail.getByRole('button', { name: 'Editar assuntos' }).click();
+  const subjects = detail.getByRole('form', { name: 'Alterar assuntos' });
+  await subjects.getByLabel('Número do assunto na tabela do CNJ').fill('3370');
+  await subjects.getByRole('button', { name: 'Adicionar assunto' }).click();
+  await expect(subjects).toContainText('Roubo (3370)');
+  await subjects.getByRole('button', { name: 'Salvar' }).click();
+  await expect.poll(() => patches().at(-1)).toEqual({ subjectCodes: [3370] });
+
+  await detail.getByRole('button', { name: 'Editar prioridades' }).click();
+  const priorities = detail.getByRole('form', { name: 'Alterar prioridades' });
+  await priorities.getByLabel('Prioridade legal').selectOption('detained_defendant');
+  await priorities.getByRole('button', { name: 'Adicionar' }).click();
+  await expect(priorities).toContainText('Réu preso');
+  await shot(page, 'detalhe-editando-prioridades');
+  await expect(priorities).toContainText('Idoso');
+  await priorities.getByRole('button', { name: 'Remover prioridade Réu preso' }).click();
+  await priorities.getByRole('button', { name: 'Salvar' }).click();
+  await expect.poll(() => patches().at(-1)).toEqual({ legalPriorities: ['elderly'] });
 });
 
 test('a minor victim locks the child and adolescent priority in the cadastro form', async ({ page }) => {
@@ -549,13 +622,15 @@ test('a minor victim locks the child and adolescent priority in the cadastro for
   });
   await page.goto('/processes');
   await page.getByRole('button', { name: cnj }).click();
-  const form = page.getByRole('dialog', { name: 'Detalhe do processo' }).getByRole('form', { name: 'Corrigir cadastro do processo' });
-  const child = form.getByLabel('Criança/adolescente');
-  await expect(child).toBeChecked();
-  await expect(child).toBeDisabled();
-  await expect(form).toContainText('há vítima menor de 18 anos');
-  await form.getByLabel('Idoso').check();
-  await form.getByRole('button', { name: 'Salvar cadastro' }).click();
+  const detail = page.getByRole('dialog', { name: 'Detalhe do processo' });
+  await detail.getByRole('button', { name: 'Editar prioridades' }).click();
+  const form = detail.getByRole('form', { name: 'Alterar prioridades' });
+  await expect(form).toContainText('Criança/adolescente');
+  await expect(form.getByRole('button', { name: 'Remover prioridade Criança/adolescente' })).toHaveCount(0);
+  await expect(form).toContainText('vítima menor de 18 anos');
+  await form.getByLabel('Prioridade legal').selectOption('elderly');
+  await form.getByRole('button', { name: 'Adicionar' }).click();
+  await form.getByRole('button', { name: 'Salvar' }).click();
   await expect.poll(() => (calls.find((call) => call.key === `PATCH /processes/${cnj}`)?.body as { legalPriorities: string[] } | undefined)?.legalPriorities.sort())
     .toEqual(['child_or_adolescent', 'elderly']);
 });
@@ -573,7 +648,8 @@ test('without create permission the cadastro form is not shown', async ({ page }
   await page.getByRole('button', { name: cnj }).click();
   const detail = page.getByRole('dialog', { name: 'Detalhe do processo' });
   await expect(detail.getByRole('region', { name: 'Cadastro' })).toBeVisible();
-  await expect(detail.getByRole('form', { name: 'Corrigir cadastro do processo' })).toHaveCount(0);
+  await expect(detail.getByRole('region', { name: 'Cadastro' })).toContainText('Ação penal sintética');
+  await expect(detail.getByRole('button', { name: /^Editar / })).toHaveCount(0);
   expect(calls.some((call) => call.key.startsWith('PATCH /processes/'))).toBe(false);
 });
 
@@ -593,14 +669,20 @@ test('shows the tasks linked to the process in the detail, only those of its num
   });
   await page.goto('/processes');
   await page.getByRole('button', { name: cnj }).click();
-  const linked = page.getByRole('dialog', { name: 'Detalhe do processo' }).getByRole('region', { name: 'Tarefas vinculadas' });
+  const detail = page.getByRole('dialog', { name: 'Detalhe do processo' });
+  await expect(detail.getByRole('tab', { name: /Tarefas\s*1/ })).toBeVisible();
+  await detail.getByRole('tab', { name: /Tarefas/ }).click();
+  const linked = detail.getByRole('region', { name: 'Tarefas vinculadas' });
+  await expect(linked).toContainText('1 tarefa vinculada');
   await expect(linked).toContainText('Preparar mandado');
   await expect(linked).not.toContainText('Outra tarefa do número parecido');
   await expect(linked.getByRole('link', { name: 'Abrir em Tarefas' })).toHaveAttribute('href', `/expedicoes/tarefas?q=${encodeURIComponent(cnj)}`);
   await shot(page, 'detalhe-tarefas');
 
   await page.getByRole('button', { name: cnj2 }).click();
-  await expect(page.getByRole('dialog', { name: 'Detalhe do processo' }).getByRole('region', { name: 'Tarefas vinculadas' }))
+  await expect(detail.getByRole('heading', { name: cnj2 })).toBeVisible();
+  await detail.getByRole('tab', { name: /Tarefas/ }).click();
+  await expect(detail.getByRole('region', { name: 'Tarefas vinculadas' }))
     .toContainText('Nenhuma tarefa vinculada a este processo.');
 });
 
@@ -657,11 +739,13 @@ test('keeps the open panel situation after saving while the list reloads', async
   await page.goto(`/processes?cnj=${encodeURIComponent(cnj2)}`);
   const detail = page.getByRole('dialog', { name: 'Detalhe do processo' });
   await expect(detail.getByRole('heading', { name: cnj2 })).toBeVisible();
+  await detail.getByRole('button', { name: 'Editar situação' }).click();
   await detail.getByLabel('Situação da unidade').selectOption('Em andamento');
-  await detail.getByRole('button', { name: 'Salvar situação' }).click();
+  await detail.getByRole('form', { name: 'Alterar situação' }).getByRole('button', { name: 'Salvar' }).click();
   await expect.poll(() => calls.find((call) => call.key === `PUT /processes/${cnj2}/situation`)?.body)
     .toEqual({ text: 'Em andamento' });
-  await expect(detail.getByLabel('Situação da unidade')).toHaveValue('Em andamento');
+  await expect(detail.getByRole('region', { name: 'Cadastro' })).toContainText('Em andamento');
+  await expect(detail.getByRole('form', { name: 'Alterar situação' })).toHaveCount(0);
   await expect(detail).toBeVisible();
   await expect(page).toHaveURL(new RegExp(`cnj=${encodeURIComponent(cnj2).replaceAll('.', '\\.')}`));
 });
@@ -714,26 +798,16 @@ test('filters the Acervo by class, sector and priority on the server and clears 
   await expect(page.getByRole('combobox', { name: 'Filtrar por classe' })).toHaveValue('');
 });
 
-test('opens the full process page from the side panel and from its own address (REI-736)', async ({ page }) => {
+test('the old process page address opens the process card in the Acervo', async ({ page }) => {
   await mockApi(page, {
     ...both, ...detailReads,
     'GET /processes': { status: 200, body: { processes: items } },
     [`GET /processes/${cnj}/consultations`]: { status: 200, body: { available: true, consultations: [] } },
-    [`GET /processes/${cnj}/movement-links`]: { status: 200, body: { links: [], suggestions: [], candidates: [] } },
   });
-  await page.goto('/processos/acervo');
-  await page.getByRole('button', { name: cnj }).click();
+  await page.goto(`/processos/acervo/${cnj}`);
+  await expect(page).toHaveURL(new RegExp(`/processos/acervo\\?cnj=${encodeURIComponent(cnj).replaceAll('.', '\\.')}`));
   const panel = page.getByRole('dialog', { name: 'Detalhe do processo' });
-  await panel.getByRole('link', { name: 'Abrir página' }).click();
-  await expect(page).toHaveURL(new RegExp(`/processos/acervo/${cnj.replaceAll('.', '\\.')}$`));
-  await expect(page.getByRole('heading', { name: `Processo ${cnj}` })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Voltar ao Acervo' })).toBeVisible();
-  await page.goto(`/processos/acervo/${cnj}`);
-  await expect(page.getByRole('heading', { name: `Processo ${cnj}` })).toBeVisible();
-});
-
-test('says so when the process page opens a number that is not in the Acervo (REI-736)', async ({ page }) => {
-  await mockApi(page, { ...both, 'GET /processes': { status: 200, body: { processes: [] } } });
-  await page.goto(`/processos/acervo/${cnj}`);
-  await expect(page.getByRole('heading', { name: 'Processo não encontrado' })).toBeVisible();
+  await expect(panel.getByRole('heading', { name: cnj })).toBeVisible();
+  await expect(panel.getByRole('link', { name: 'Abrir página' })).toHaveCount(0);
+  await expect(panel.getByRole('heading', { name: 'Processo' })).toHaveCount(0);
 });
