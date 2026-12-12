@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  describeRule, draftStages, emptyDraft, emptyRule, inputFromDraft, removeStage, stageTargets, toggleStageTarget, validateModelDraft, withNature, type StageDraft,
+  describeRule, draftStages, emptyDraft, emptyRule, inputFromDraft, removeStage, stageTargets, toggleStageTarget, validateModelDraft, type StageDraft,
 } from './task-model-form';
 
 const valid = () => ({ ...emptyDraft(), name: 'Minutar o documento', points: '3', minimumPriority: 'medium' as const, maximumDays: '10' });

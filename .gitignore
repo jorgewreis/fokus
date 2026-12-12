@@ -178,3 +178,7 @@ vite.config.ts.timestamp-*
 !**/storage/app/private/.gitkeep
 **/storage/app/public/*
 !**/storage/app/public/.gitkeep
+
+# Resultados e relatórios do Playwright (gerados a cada execução do e2e)
+test-results/
+playwright-report/

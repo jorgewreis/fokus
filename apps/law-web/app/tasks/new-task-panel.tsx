@@ -45,7 +45,7 @@ const failures: Record<string, readonly [string, string]> = {
   permission_denied: ['form', 'Seu perfil não permite criar a tarefa desta forma.'],
 };
 
-const initialFields = (catalog: NewTaskCatalog): Fields => ({
+const initialFields = (): Fields => ({
   cnj: '',
   taskModelId: '',
   customValues: {},
@@ -100,7 +100,7 @@ export type NewTaskPanelProps = {
 
 export function NewTaskPanel({ spaceId, catalog, canReadProcess, onCreated, onClose }: NewTaskPanelProps) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const [fields, setFields] = useState<Fields>(() => initialFields(catalog));
+  const [fields, setFields] = useState<Fields>(initialFields);
   const [taskModels, setTaskModels] = useState<LawTaskModel[]>([]);
   const [modelsFailed, setModelsFailed] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
@@ -204,7 +204,7 @@ export function NewTaskPanel({ spaceId, catalog, canReadProcess, onCreated, onCl
       onCreated();
       if (!another) { onClose(); return; }
       // The process stays, so a series of tasks of the same case is quick to register.
-      setFields({ ...initialFields(catalog), cnj: fields.cnj });
+      setFields({ ...initialFields(), cnj: fields.cnj });
       setDirty(Boolean(fields.cnj.trim()));
       setReviewing(false);
       setCreated(selectedModel?.name ?? '');

@@ -16,8 +16,8 @@
   ],
   "scripts": {
     "lint": "npm run lint:law-api && npm run lint:law-web",
-    "lint:law-api": "eslint apps/law-api/src apps/law-api/test packages/auth/src packages/contracts/src",
-    "lint:law-web": "eslint apps/law-web packages/auth/src packages/contracts/src packages/ui/src",
+    "lint:law-api": "eslint --max-warnings 0 apps/law-api/src apps/law-api/test packages/auth/src packages/contracts/src",
+    "lint:law-web": "eslint --max-warnings 0 apps/law-web packages/auth/src packages/contracts/src packages/ui/src",
     "typecheck": "npm run typecheck:law-api && npm run typecheck:law-web",
     "typecheck:law-api": "npm run typecheck --workspace @fokus/law-api",
     "typecheck:law-web": "npm run typecheck --workspace @fokus/law-web",

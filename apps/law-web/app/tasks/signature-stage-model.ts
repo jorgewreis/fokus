@@ -96,7 +96,6 @@ export function signatureNextStep(
   outcome: SignatureOutcome,
   item: Pick<SignatureListSource, 'systemName' | 'isDesignatedSigner'>,
   permissions: SignaturePermissions,
-  blockReason: string | null,
 ): string {
   if (outcome === 'registered') {
     return 'Baixa já registrada. A tarefa encerrou nesta etapa; o documento permanece só no sistema de origem.';
@@ -149,7 +148,7 @@ export function signatureStageModel(
   const outcome = resolveSignatureOutcome(item, permissions);
   const blockReason = signatureBlockReason(item, permissions, outcome);
   const statusLabel = signatureOutcomeLabels[outcome];
-  const nextStep = signatureNextStep(outcome, item, permissions, blockReason);
+  const nextStep = signatureNextStep(outcome, item, permissions);
   const history = signatureHistoryEvents(item);
   const canRegisterCompletion = outcome === 'waiting' && permissions.canComplete
     && item.isDesignatedSigner !== false;

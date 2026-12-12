@@ -7,7 +7,6 @@ const historical = [
 ];
 const candidate = { subject: 'eligible', displayName: 'Pessoa elegível', role: 'judge' };
 const permissions = [...authorization.permissions, 'work.create', 'work.catalog.manage'];
-const rule = { id: 'rule-1', taskType: { id: 'type-task', name: 'Tarefa' }, criterion: 'user', assignee: { subject: 'unsafe', displayName: 'Pessoa histórica' }, role: null, active: true, updatedAt: '2026-12-01T12:00:00.000Z' };
 
 test('usa candidatos por finalidade e preserva membros nos filtros', async ({ page }) => {
   const calls = await mockApi(page, {
