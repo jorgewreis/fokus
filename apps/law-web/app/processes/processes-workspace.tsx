@@ -2,7 +2,7 @@
 
 import Button from '../action-button';
 import { LAW_LEGAL_PRIORITY_CODES, type LawLegalPriorityCode, type LawProcess, type LawProcessListItem, type LawProcessSummary } from '@fokus/contracts';
-import { PageShell } from '@fokus/ui';
+import { ModalDialog, PageShell } from '@fokus/ui';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
@@ -293,8 +293,7 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
         </div>
       )}
       {open && typeof document !== 'undefined' && createPortal(
-        <aside key={open.cnj} className={`processes-detail${closing ? ' is-leaving' : ''}`} role="dialog" aria-label="Detalhe do processo" tabIndex={-1} autoFocus
-          onKeyDown={(event) => { if (event.key === 'Escape') closeProcess(); }}>
+        <ModalDialog as="aside" key={open.cnj} className={`processes-detail${closing ? ' is-leaving' : ''}`} aria-label="Detalhe do processo" onClose={closeProcess}>
           <header className="pd-head">
             <div className="pd-title">
               <h2>{open.cnj}</h2>
@@ -325,7 +324,7 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
           <footer className="pd-foot">
             <button type="button" className="fs-btn" onClick={closeProcess}>Fechar</button>
           </footer>
-        </aside>,
+        </ModalDialog>,
         document.body,
       )}
     </section>

@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
 
+export { ModalDialog, useModalDialog, type ModalDialogProps } from './modal-dialog';
+
 export interface PageShellProps {
   children: ReactNode;
   className?: string;

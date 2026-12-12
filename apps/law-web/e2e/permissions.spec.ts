@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { expectModalKeyboard } from './modal';
 import { mockApi, session, signedIn, type Replies } from './support';
 
 const adminAuth = {
@@ -157,4 +158,36 @@ test('lists chief substitutions on a timeline, registers one and ends another (R
   await page.getByRole('menuitem', { name: 'Encerrar substituição' }).click();
   await expect(page.getByText('Substituição encerrada e auditada.')).toBeVisible();
   await expect(card.getByText('Nenhuma substituição neste período.')).toBeVisible();
+});
+
+test('the permission windows close with Escape, keep the focus inside and give it back (REI-770)', async ({ page }) => {
+  const member = { subject: 'server-synthetic', displayName: 'Servidora Sintética', role: 'server',
+    userIdentifier: 'server-id', cpfLinked: false, profileCode: 'server', profileName: 'Servidor',
+    status: 'active', updatedAt: '2026-12-03T10:00:00.000Z', profiles: [{ profileCode: 'server', profileName: 'Servidor', role: 'server' }] };
+  await mockApi(page, {
+    ...signedIn,
+    'GET /auth/session': { status: 200, body: { ...session, subject: 'admin-synthetic', displayName: 'Admin Sintético' } },
+    'GET /auth/authorization': { status: 200, body: { ...adminAuth, permissions: [...adminAuth.permissions, 'substitutes.manage'] } },
+    'GET /authorization/profiles': { status: 200, body: panelProfiles },
+    'GET /authorization/members': { status: 200, body: [member, { ...member, subject: 'lead-synthetic', displayName: 'Chefia Sintética', role: 'lead', cpfLinked: true, profileCode: 'lead', profileName: 'Chefia',
+      profiles: [{ profileCode: 'lead', profileName: 'Chefia', role: 'lead' }] }] },
+    'GET /authorization/audit': { status: 200, body: [] },
+    'GET /authorization/substitutes': { status: 200, body: [] },
+  });
+
+  await page.goto('/sistema/perfis');
+  const newProfile = page.getByRole('button', { name: 'Novo perfil' });
+  await expectModalKeyboard(page, { open: () => newProfile.click(), dialog: page.getByRole('dialog', { name: 'Criar perfil' }), returnTo: newProfile });
+
+  await page.goto('/sistema/usuarios');
+  const more = page.getByRole('button', { name: 'Mais ações para Servidora Sintética' });
+  await expectModalKeyboard(page, {
+    open: async () => { await more.click(); await page.getByRole('menuitem', { name: 'Editar perfil' }).click(); },
+    dialog: page.getByRole('dialog', { name: 'Editar perfil' }), returnTo: more,
+  });
+  await page.getByRole('button', { name: 'Servidora Sintética', exact: true }).click();
+  const linkCpf = page.getByRole('button', { name: 'Vincular CPF' });
+  await expectModalKeyboard(page, { open: () => linkCpf.click(), dialog: page.getByRole('dialog', { name: 'Vincular CPF' }), returnTo: linkCpf });
+  const newSubstitution = page.getByRole('region', { name: 'Substituições de chefia' }).getByRole('button', { name: 'Nova substituição' });
+  await expectModalKeyboard(page, { open: () => newSubstitution.click(), dialog: page.getByRole('dialog', { name: 'Nova substituição' }), returnTo: newSubstitution });
 });

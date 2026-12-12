@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { expectModalKeyboard } from './modal';
 import { mockApi, signedIn, type Replies } from './support';
 
 // REI-716: Agenda da unidade. A data do navegador fica fixa para o mês exibido não depender do dia da execução.
@@ -296,4 +297,13 @@ test('lets the lead correct the reason of an absence that already ended, keeping
   await dialog.getByLabel(/Motivo/).fill('Motivo corrigido');
   await dialog.getByRole('button', { name: /Salvar/ }).click();
   await expect.poll(() => calls.some((call) => call.key === 'PUT /agenda/absences/a1')).toBe(true);
+});
+
+test('the Agenda windows close with Escape, keep the focus inside and give it back (REI-770)', async ({ page }) => {
+  await mockApi(page, replies(manager, { events: [holiday] }));
+  await page.goto('/sistema/agenda');
+  for (const name of ['Novo evento', 'Novo afastamento']) {
+    const trigger = page.getByRole('button', { name, exact: true });
+    await expectModalKeyboard(page, { open: () => trigger.click(), dialog: page.getByRole('dialog', { name }), returnTo: trigger });
+  }
 });
