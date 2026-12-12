@@ -3,7 +3,7 @@ import type { Pool, RowDataPacket } from 'mysql2/promise';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createLawDatabase } from '../src/database.js';
 import { PeopleService, PersonDefendantUnderageError, PersonHasLinksError, PersonNameDuplicateError, PersonNotFoundError } from '../src/people.js';
-import { ProcessDefendantUnderageError, ProcessPeopleService } from '../src/process-people.js';
+import { ProcessDefendantUnderageError, ProcessPeopleService, ProcessPersonLinkNotFoundError } from '../src/process-people.js';
 import { ProcessPriorityLockedError, ProcessService } from '../src/processes.js';
 
 const enabled = process.env.LAW_MYSQL_INTEGRATION === '1';
@@ -124,5 +124,15 @@ integration('people rules in isolated MySQL (REI-705, REI-742, REI-746)', { time
     expect((await processes.findByCnj(lead, 'lead', second.process.cnj))!.legalPriorities).toEqual([]);
     await people.update(lead, unknown.id, { birthDate: `${year - 12}-01-01` });
     expect((await processes.findByCnj(lead, 'lead', second.process.cnj))!.lockedLegalPriorities).toEqual(['child_or_adolescent']);
+    // Trocar o papel mantém o vínculo e aplica as mesmas regras: menor não vira réu e vítima menor marca a prioridade.
+    await expect(links.changeRole(lead, second.process.id, unknown.id, 'defendant')).rejects.toBeInstanceOf(ProcessDefendantUnderageError);
+    const witness = await links.changeRole(lead, second.process.id, unknown.id, 'witness');
+    expect(witness.role).toBe('witness');
+    const third = await processes.createOrReuse(lead, 'lead', { cnj: cnjOf('9000709'), defendantName: 'Réu 709', confidentialityLevel: 0, legalPriorities: [] });
+    await links.link(lead, third.process.id, { personId: minor.id, role: 'witness' });
+    expect((await processes.findByCnj(lead, 'lead', third.process.cnj))!.legalPriorities).toEqual([]);
+    await links.changeRole(lead, third.process.id, minor.id, 'victim');
+    expect((await processes.findByCnj(lead, 'lead', third.process.cnj))!.lockedLegalPriorities).toEqual(['child_or_adolescent']);
+    await expect(links.changeRole(lead, third.process.id, adult.id, 'witness')).rejects.toBeInstanceOf(ProcessPersonLinkNotFoundError);
   });
 });
