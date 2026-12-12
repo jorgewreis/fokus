@@ -61,7 +61,7 @@ CLOUD_OIDC_AUDIENCE=...            # audiência definida pelo Cloud para o módu
 LAW_TRUST_PROXY=loopback           # o nginx está na mesma máquina; sem isso todos dividem o limite de login
 ```
 
-`LAW_TRUST_PROXY` é o que faz o limite de tentativas de `/auth/exchange` e `/auth/support-exchange` (30 por minuto por endereço e 10 por conta; `LAW_AUTH_RATE_LIMIT_PER_IP` e `LAW_AUTH_RATE_LIMIT_PER_ACCOUNT` ajustam) contar cada pessoa separadamente. Depois de subir, confira que o endereço real chega à API: faça 31 trocas inválidas de um computador e confirme que outro ainda consegue entrar; se os dois forem barrados, o `X-Forwarded-For` não está chegando e o valor precisa ser revisto. Valor recusado (`true`, `*`) impede a API de subir. Sem a variável em produção, a API registra um aviso na partida.
+`LAW_TRUST_PROXY` é o que faz o limite de tentativas de `/auth/exchange` e `/auth/support-exchange` (30 por minuto por endereço e 10 por conta; `LAW_AUTH_RATE_LIMIT_PER_IP` e `LAW_AUTH_RATE_LIMIT_PER_ACCOUNT` ajustam) contar cada pessoa separadamente. O login passa pelo servidor do Next, que repassa o `X-Forwarded-For` do nginx à API (`app/auth/callback`). Depois de subir, confira que o endereço real chega à API: faça um login e, no log da API, a linha de `POST /auth/exchange` deve trazer o `remoteAddress` do seu computador, não `127.0.0.1`. Se aparecer `127.0.0.1`, todos dividem o mesmo limite e o `LAW_TRUST_PROXY` ou o cabeçalho precisam ser revistos. Valor recusado (`true`, `*`) impede a API de subir. Sem a variável em produção, a API registra um aviso na partida.
 
 `shared/migrate.env`: as mesmas linhas `LAW_DATABASE_*`, com `LAW_DATABASE_USER=fokus_migr`.
 

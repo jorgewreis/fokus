@@ -7,8 +7,8 @@ const origin = 'http://127.0.0.1:3400';
 let tokenCounter = 0;
 const body = { idToken: 'synthetic-id-token', nonce: 'synthetic-nonce-0123456789' };
 
-function build(subject: () => string, perIp = 2, perAccount = 2): FastifyInstance {
-  const app = Fastify();
+function build(subject: () => string, perIp = 2, perAccount = 2, trustProxy: string | false = false): FastifyInstance {
+  const app = Fastify({ trustProxy });
   registerLawAuthentication(app, {
     store: new InMemoryLawSessionStore(),
     csrfSecret: randomBytes(32).toString('base64url'),
@@ -71,6 +71,19 @@ describe('rate limit on the auth routes', () => {
       payload: { ...body, organizationId: 'synthetic-org-a', unitId: 'synthetic-unit-a', reason: 'Chamado de teste sintético', ticket: 'TCK-001' },
     });
     expect(support.statusCode).toBe(429);
+  });
+
+  it('behind a trusted proxy, counts each client from X-Forwarded-For instead of the proxy address', async () => {
+    await app.close();
+    app = build(() => `synthetic-user-${(tokenCounter += 1)}`, 2, 100, 'loopback');
+    // O servidor Next e o nginx chegam por 127.0.0.1; quem distingue as pessoas é a cadeia de X-Forwarded-For.
+    const via = (client: string) => app.inject({ method: 'POST', url: '/auth/exchange', remoteAddress: '127.0.0.1', headers: { 'x-forwarded-for': client }, payload: body });
+    expect((await via('203.0.113.1')).statusCode).toBe(204);
+    expect((await via('203.0.113.1')).statusCode).toBe(204);
+    expect((await via('203.0.113.1')).statusCode).toBe(429);
+    expect((await via('203.0.113.2')).statusCode).toBe(204);
+    // Um endereço falso à esquerda não troca o balde: vale o último salto que não é de confiança.
+    expect((await via('198.51.100.9, 203.0.113.1')).statusCode).toBe(429);
   });
 
   it('does not limit the session routes that have no password-like input', async () => {
