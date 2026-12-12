@@ -1,5 +1,6 @@
 'use client';
 
+import { tipProps } from '../hint-layer';
 import {
   LAW_LEGAL_PRIORITY_CODES,
   LAW_PROCESS_UNIT_SITUATIONS,
@@ -52,7 +53,7 @@ function PencilIcon() {
 /** Etiqueta (6px) que nunca quebra a linha; com `onRemove`, ganha o × para tirar da lista em edição. */
 function Chip({ children, onRemove, removeLabel, note }: { children: ReactNode; onRemove?: () => void; removeLabel?: string; note?: string }) {
   return (
-    <span className="pd-chip" title={note}>
+    <span className="pd-chip" {...tipProps(note)}>
       {children}
       {onRemove && <button type="button" className="pd-chip-x" aria-label={removeLabel} onClick={onRemove}>×</button>}
     </span>

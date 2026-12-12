@@ -391,7 +391,7 @@ export function NewExpeditionPanel({ spaceId, canReadProcess, onCreated, onClose
                         </label>
                       )}
                       {current && <span>{plural(current.points, 'pt', 'pts')} · {priorityOfModel[current.minimumPriority]}</span>}
-                      <span role="img" aria-label={allocation} title={allocation}><StreamIcon name="Information-Circle--Streamline-Ultimate.png" /></span>
+                      <span role="img" aria-label={allocation} data-tip={allocation}><StreamIcon name="Information-Circle--Streamline-Ultimate.png" /></span>
                     </span>
                     <span className="panel-task-due">{forecast ? `Conclusão prevista para ${forecast}` : 'Sem previsão'}</span>
                     {stages.length > 0 && (

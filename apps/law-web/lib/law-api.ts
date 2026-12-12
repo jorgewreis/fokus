@@ -142,9 +142,15 @@ async function request(path: string, init: RequestInit): Promise<Response> {
   }
 }
 
-export async function lawGet<T>(path: string): Promise<T> {
+/**
+ * Com `guard`, a resposta só é aceita se tiver a forma esperada; senão vira `LawApiError` 502 `unexpected_payload`
+ * em vez de quebrar mais tarde numa tela (REI-695).
+ */
+export async function lawGet<T>(path: string, guard?: (value: unknown) => value is T): Promise<T> {
   const response = await request(path, { method: 'GET' });
-  return await response.json() as T;
+  const body: unknown = await response.json();
+  if (guard && !guard(body)) throw new LawApiError(502, 'unexpected_payload');
+  return body as T;
 }
 
 /** Lê a resposta como texto, para arquivos como o CSV da auditoria. */

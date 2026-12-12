@@ -1,6 +1,7 @@
 'use client';
 
 import { HintLayer, tipProps } from './hint-layer';
+import { isLawAuthorizationView, isLawSessionView } from '../lib/payload-guards';
 import Button from './action-button';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -34,8 +35,8 @@ type SessionState =
   | { status: 'unavailable' };
 
 async function loadSession(): Promise<LawSessionContextValue> {
-  const session = await lawGet<LawSessionView>('/auth/session');
-  const authorization = await lawGet<LawAuthorizationView>('/auth/authorization').catch((error: unknown) => {
+  const session = await lawGet<LawSessionView>('/auth/session', isLawSessionView);
+  const authorization = await lawGet<LawAuthorizationView>('/auth/authorization', isLawAuthorizationView).catch((error: unknown) => {
     if (error instanceof LawApiError && error.status === 403) return null;
     throw error;
   });
@@ -130,7 +131,7 @@ function ModuleNavigation({ pathname, permissions, locks }: { pathname: string; 
     return (
       <li key={module.id}>
         <Link className={`module-rail__module${module.id === 'inicio' ? ' module-rail__module--home' : ''}${current ? ' is-active' : ''}`} href={moduleHome(module)} style={module.id === 'inicio' ? undefined : { background: module.color }}
-          aria-label={module.name} aria-current={current && routeModule === module.id ? 'true' : undefined} title={module.name}>
+          aria-label={module.name} aria-current={current && routeModule === module.id ? 'true' : undefined} {...tipProps(module.name)}>
           {module.id === 'inicio' ? <HouseIcon /> : <span aria-hidden="true">{module.mark}</span>}
         </Link>
       </li>
