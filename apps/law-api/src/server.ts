@@ -7,7 +7,7 @@ import { randomBytes } from 'node:crypto';
 import { healthResponseSchema } from '@fokus/contracts';
 import { createCloudOidcVerifier } from '@fokus/auth/oidc';
 import { DEFAULT_AUTH_RATE_LIMITS, registerLawAuthentication } from './auth.js';
-import { registerAuthorization } from './authorization.js';
+import { registerAuthorization } from './authorization-routes.js';
 import { ModuleAccessService, registerModuleGate } from './module-access.js';
 import { registerProcessRoutes } from './processes.js';
 import { registerPeopleRoutes } from './people.js';
