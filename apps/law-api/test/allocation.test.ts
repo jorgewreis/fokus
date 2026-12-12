@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { canSelfClaimAllocated, drawByDemand } from '../src/allocation.js';
 import { resolveLawAuthorization, type LawRole } from '../src/authorization.js';
-import { mayCreate } from '../src/expeditions.js';
+import { mayCreate } from '../src/expedition-routes.js';
 
 const candidates = [
   { subject: 'busy-synthetic', openTasks: 4 },
