@@ -12,7 +12,7 @@ import { ModuleAccessService, registerModuleGate } from './module-access.js';
 import { registerProcessRoutes } from './processes.js';
 import { registerPeopleRoutes } from './people.js';
 import { registerTaskCatalogRoutes } from './task-catalog.js';
-import { registerExpeditionRoutes } from './expeditions.js';
+import { registerExpeditionRoutes } from './expedition-routes.js';
 import { registerComplianceRoutes } from './compliance.js';
 import { registerHierarchyRuleRoutes } from './hierarchy-rules.js';
 import { registerTaskModelRoutes } from './task-models.js';
