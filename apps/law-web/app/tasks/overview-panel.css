@@ -72,3 +72,10 @@
 @media (prefers-reduced-motion: reduce) {
   .ov-panel *, .ov-panel *::before, .ov-panel *::after { animation: none !important; transition: none !important; }
 }
+
+/* Aviso de que os indicadores de situação cobrem só a página aberta da consulta (REI-706). */
+.ov-scope {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: #5F5870;
+}

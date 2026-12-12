@@ -344,7 +344,7 @@ function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps)
   return (
     <div className={`tasks-panel tasks-list-display tasks-list-display--${localDisplay.width}`}>
       {views}
-      {list && <ExpeditionsOverview groups={list.groups} total={list.total} />}
+      {list && <ExpeditionsOverview groups={list.groups} total={list.total} shown={list.items.length} />}
       <fieldset className="tasks-lock" disabled={running}>
       <div className="tasks-toolbar">
         <input type="search" aria-label="Buscar por número CNJ, título ou responsável" placeholder="Buscar por CNJ, título ou responsável"
