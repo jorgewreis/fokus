@@ -14,30 +14,30 @@
 .hierarchy-card__head h2 { margin: 0; font-size: 16px; font-weight: 600; }
 .hierarchy-card__head p { margin: 2px 0 0; font-size: 12px; color: var(--law-ink-soft); }
 .hierarchy-map { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-.hierarchy-link { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; width: 100%; padding: 8px; border: 1px solid transparent; border-radius: 6px; background: transparent; font: inherit; text-align: left; cursor: pointer; transition: background 150ms, border-color 150ms, transform 150ms; }
+.hierarchy-link { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; width: 100%; padding: 8px; border: 1px solid transparent; border-radius: var(--law-radius-sm); background: transparent; font: inherit; text-align: left; cursor: pointer; transition: background 150ms, border-color 150ms, transform 150ms; }
 .hierarchy-link:hover { background: rgb(183 190 126 / .18); }
 .hierarchy-link:focus-visible { outline: 2px solid #3B1F5C; outline-offset: 2px; }
 .hierarchy-link[aria-current='true'] { border-color: #3B1F5C; background: #F5F2FA; }
-.hierarchy-node { display: grid; min-width: 150px; padding: 10px 14px; border: 1px solid #d9d4e0; border-radius: 6px; background: #fff; }
+.hierarchy-node { display: grid; min-width: 150px; padding: 10px 14px; border: 1px solid #d9d4e0; border-radius: var(--law-radius-sm); background: #fff; }
 .hierarchy-node b { font-size: 15px; }
 .hierarchy-node i { font-style: normal; font-family: var(--law-font-mono); font-size: 12px; color: var(--law-ink-soft); }
 .hierarchy-arrow { display: grid; justify-items: center; gap: 2px; min-width: 96px; color: var(--law-ink-soft); font-size: 12px; }
 .hierarchy-arrow em { font-style: normal; }
 .hierarchy-arrow u { display: block; width: 70px; border-top: 2px solid #B7BE7E; text-decoration: none; }
-.hierarchy-arrow strong { padding: 1px 8px; border-radius: 4px; background: #E8DEF5; color: #3B1F5C; font-family: var(--law-font-mono); font-size: 12px; }
+.hierarchy-arrow strong { padding: 1px 8px; border-radius: var(--law-radius-xs); background: #E8DEF5; color: #3B1F5C; font-family: var(--law-font-mono); font-size: 12px; }
 .hierarchy-arrow strong.is-open { background: #F1F4DC; color: #4F5A14; }
 .hierarchy-insight { margin: 12px 0 0; }
 .hierarchy-editor form { display: grid; gap: 12px; }
 .hierarchy-field { display: flex; align-items: end; gap: 10px; flex-wrap: wrap; }
 .hierarchy-field > div { display: grid; gap: 4px; }
 .hierarchy-field label { font-size: 12px; font-weight: 600; color: var(--law-ink-soft); }
-.hierarchy-stepper { display: inline-flex; align-items: stretch; border: 1px solid #d9d4e0; border-radius: 6px; background: #fff; overflow: hidden; }
+.hierarchy-stepper { display: inline-flex; align-items: stretch; border: 1px solid #d9d4e0; border-radius: var(--law-radius-sm); background: #fff; overflow: hidden; }
 .hierarchy-stepper button { width: 32px; border: 0; background: transparent; color: var(--law-ink-soft); font-size: 16px; cursor: pointer; }
 .hierarchy-stepper button:hover:not(:disabled) { background: #F1F4DC; }
 .hierarchy-stepper input { width: 84px; border: 0; border-inline: 1px solid #ece9f0; padding: 6px 8px; font-family: var(--law-font-mono); font-weight: 600; text-align: center; }
-.hierarchy-clear { border: 1px solid #d9d4e0; background: #fff; border-radius: 6px; padding: 6px 10px; font: inherit; font-size: 12px; cursor: pointer; }
-.hierarchy-range { position: relative; height: 10px; border-radius: 4px; background: #e6e3ea; overflow: hidden; }
-.hierarchy-range i { position: absolute; top: 0; bottom: 0; border-radius: 4px; background: #5F6D1A; transition: left 240ms ease, width 240ms ease; }
+.hierarchy-clear { border: 1px solid #d9d4e0; background: #fff; border-radius: var(--law-radius-sm); padding: 6px 10px; font: inherit; font-size: 12px; cursor: pointer; }
+.hierarchy-range { position: relative; height: 10px; border-radius: var(--law-radius-xs); background: #e6e3ea; overflow: hidden; }
+.hierarchy-range i { position: absolute; top: 0; bottom: 0; border-radius: var(--law-radius-xs); background: #5F6D1A; transition: left 240ms ease, width 240ms ease; }
 .hierarchy-range i.is-open { background: linear-gradient(90deg, #5F6D1A, #B7BE7E); }
 .hierarchy-range__label { margin: 0; font-family: var(--law-font-mono); font-size: 12px; color: var(--law-ink-soft); text-transform: uppercase; }
 .hierarchy-actions { display: flex; gap: 8px; }
@@ -51,7 +51,7 @@
 .hierarchy-map li { border-bottom: 1px solid #E6E3EA; }
 .hierarchy-map li:last-child { border-bottom: 0; }
 .hierarchy-link { display: grid; grid-template-columns: minmax(0, 1fr) 150px minmax(0, 1fr); align-items: center; height: 45px; padding: 0 8px; border: 0; border-radius: 0; }
-.hierarchy-link[aria-current='true'] { border: 0; outline: 2px solid #3B1F5C; outline-offset: -2px; border-radius: 4px; }
+.hierarchy-link[aria-current='true'] { border: 0; outline: 2px solid #3B1F5C; outline-offset: -2px; border-radius: var(--law-radius-xs); }
 .hierarchy-link .hierarchy-node { min-width: 0; padding: 0; border: 0; background: transparent; display: flex; align-items: baseline; gap: 8px; }
 .hierarchy-link .hierarchy-node i { font-size: 11px; }
 .hierarchy-link .hierarchy-arrow { min-width: 0; justify-items: center; }

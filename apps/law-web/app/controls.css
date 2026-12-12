@@ -1,6 +1,6 @@
 /* Padrão de controles (Jorge, 09/12/2026): 36px de altura, raio 6px.
    Vale só para o que tem classe explícita; nunca por seletor genérico de `button`. */
-:root { --law-control-h: 36px; --law-control-r: 6px; }
+:root { --law-control-h: 36px; --law-control-r: var(--law-radius-sm); }
 
 /* Botão de ação com texto (componente ActionButton, ou classe em botão nativo). */
 .law-action, [data-testid='law-action'][data-testid='law-action'], .fs-btn {
