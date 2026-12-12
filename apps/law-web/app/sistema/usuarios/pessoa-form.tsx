@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useEffect, useState, type FormEvent } from 'react';
 import { PageHeading, PageShell } from '@fokus/ui';
 import { LawApiError, lawGet, lawSend, type LawAuthorizationView, type LawInvitationList } from '../../../lib/law-api';
-import '../../settings/permissions/permissions-panel.css';
+import '../sistema.css';
 import './pessoa-form.css';
 import {
   availableRoles, describeInvitationError, isValidCpf, isValidEmail, maskCpf, roleHints, roleLabel, type InvitableRole, type InvitationMode,

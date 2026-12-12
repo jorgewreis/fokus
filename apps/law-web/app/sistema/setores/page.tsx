@@ -1,4 +1,4 @@
-import { SectorsWorkspace } from '../../settings/sectors/sectors-workspace';
+import { SectorsWorkspace } from './sectors-workspace';
 
 export default function SectorsPage() {
   return <SectorsWorkspace />;

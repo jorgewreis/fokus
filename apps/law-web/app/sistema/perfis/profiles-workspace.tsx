@@ -5,9 +5,9 @@ import { Fragment, useState, type FormEvent } from 'react';
 import { ModalDialog, PageHeading, PageShell } from '@fokus/ui';
 import { Count, stagger } from '../../analytics/charts';
 import { lawSend, roleNames, type LawAuthorizationView, type LawRoleProfileView } from '../../../lib/law-api';
-import './permissions-panel.css';
+import '../sistema.css';
 import { StreamIcon } from '../../stream-icon';
-import { dateLabel, identifier, profileShades, useUnitAccess } from './unit-access';
+import { dateLabel, identifier, profileShades, useUnitAccess } from '../unit-access';
 
 const permissionGroups = [
   { title: 'Expedições, processos e tarefas', items: [
