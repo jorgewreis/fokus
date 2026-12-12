@@ -12,10 +12,11 @@ import {
   lawPeopleSummarySchema,
   lawPersonDetailSchema,
   lawPersonRegistrationSchema,
-  lawPersonSchema,
+  lawPersonListItemSchema,
   lawPersonUpdateSchema,
   type LawPeopleSummary,
   type LawPerson,
+  type LawPersonListItem,
   type LawPersonAddress,
   type LawPersonDetail,
   type LawPersonDocument,
@@ -33,6 +34,7 @@ import {
 } from '@fokus/contracts';
 import { isValidCpf, type LawSession } from '@fokus/auth';
 import { hasLawPermission, processVisibilitySql, type LawRole } from './authorization.js';
+import { maskDocument, pickMainDocument } from './document-mask.js';
 import { ProcessPeopleService } from './process-people.js';
 import { formatCnjNumber } from './processes.js';
 
@@ -199,7 +201,7 @@ export class PeopleService {
     this.protector = new PersonDocumentProtector(secret);
   }
 
-  async list(session: LawSession, filter: PeopleListFilter = {}): Promise<LawPerson[]> {
+  async list(session: LawSession, filter: PeopleListFilter = {}): Promise<LawPersonListItem[]> {
     const conditions = ['organization_id = ?', 'unit_id = ?'];
     const values: string[] = [session.tenant.organizationId, session.tenant.unitId];
     const query = filter.query?.trim();
@@ -216,7 +218,39 @@ export class PeopleService {
       ORDER BY full_name, person_id
       LIMIT ${LAW_PEOPLE_LIST_LIMIT}
     `, values);
-    return rows.map((row) => mapPerson(session, row));
+    const listed = rows.map((row) => mapPerson(session, row));
+    const hints = await this.listHints(session, listed.map((person) => person.id));
+    return listed.map((person) => ({ ...person, document: hints.documents.get(person.id) ?? null, city: hints.cities.get(person.id) ?? null }));
+  }
+
+  /**
+   * Documento principal (mascarado) e cidade do primeiro endereço de cada pessoa da lista, em duas consultas para
+   * todas elas. O número só é aberto aqui para ser mascarado: o que sai daqui nunca o contém inteiro (REI-771).
+   */
+  private async listHints(session: LawSession, ids: readonly string[]) {
+    const documents = new Map<string, { type: LawPersonDocumentType; masked: string }>();
+    const cities = new Map<string, string>();
+    if (ids.length === 0) return { documents, cities };
+    const marks = ids.map(() => '?').join(', ');
+    const key = [session.tenant.organizationId, session.tenant.unitId, ...ids];
+    const [documentRows] = await this.pool.execute<Array<RowDataPacket & { personId: string } & DocumentRow>>(`
+      SELECT person_id AS personId, document_type AS documentType, number_ciphertext AS numberCiphertext, issuer
+      FROM law_person_documents WHERE organization_id = ? AND unit_id = ? AND person_id IN (${marks}) ORDER BY position, person_id`, key);
+    const byPerson = new Map<string, Array<{ type: LawPersonDocumentType; number: string }>>();
+    for (const row of documentRows) {
+      const list = byPerson.get(row.personId) ?? [];
+      list.push({ type: row.documentType, number: this.protector.open(Buffer.from(row.numberCiphertext)) });
+      byPerson.set(row.personId, list);
+    }
+    for (const [personId, list] of byPerson) {
+      const main = pickMainDocument(list);
+      if (main) documents.set(personId, { type: main.type, masked: maskDocument(main.type, main.number) });
+    }
+    const [addressRows] = await this.pool.execute<Array<RowDataPacket & { personId: string; city: string }>>(`
+      SELECT person_id AS personId, city
+      FROM law_person_addresses WHERE organization_id = ? AND unit_id = ? AND person_id IN (${marks}) ORDER BY position, person_id`, key);
+    for (const row of addressRows) if (!cities.has(row.personId)) cities.set(row.personId, row.city);
+    return { documents, cities };
   }
 
   /** Contagens do painel sobre todo o cadastro da unidade, sem o limite da lista (REI-701). */
@@ -599,7 +633,7 @@ export function registerPeopleRoutes(app: FastifyInstance, pool: Pool, secret: s
       },
       response: {
         200: { type: 'object', additionalProperties: false, required: ['people'], properties: {
-          people: { type: 'array', maxItems: LAW_PEOPLE_LIST_LIMIT, items: lawPersonSchema },
+          people: { type: 'array', maxItems: LAW_PEOPLE_LIST_LIMIT, items: lawPersonListItemSchema },
         } },
         403: errorResponse,
       },

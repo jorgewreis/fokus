@@ -126,7 +126,10 @@ test('without the read permission the list is not requested', async ({ page }) =
 });
 
 const personRow = { organizationId: 'o', unitId: 'u', id: 'pe1', nature: 'natural', fullName: 'Vítima Sintética', tradeName: null, birthDate: null, birthplace: null,
-  createdAt: '2026-12-01T12:00:00.000Z', updatedAt: '2026-12-01T12:00:00.000Z' };
+  createdAt: '2026-12-01T12:00:00.000Z', updatedAt: '2026-12-01T12:00:00.000Z',
+  document: { type: 'cpf', masked: '***.***.*47-25' }, city: 'Ilhéus' };
+// Homônimo (REI-771): mesmo nome, outro documento mascarado e outra cidade.
+const homonymRow = { ...personRow, id: 'pe2', document: { type: 'cpf', masked: '***.***.*77-35' }, city: 'Itabuna' };
 
 test('opens the detail with consultations and the people of the process, and links a person with a role (REI-707)', async ({ page }) => {
   const calls = await mockApi(page, {
@@ -147,7 +150,7 @@ test('opens the detail with consultations and the people of the process, and lin
       formerDefendants: [{ id: 'd1', fullName: 'Réu Sintético Um', cpfLast4: '4725', alternativeId: null, createdAt: '2026-12-03T12:00:00.000Z' }],
       defendantsEnabled: true,
     } },
-    'GET /people': { status: 200, body: { people: [personRow] } },
+    'GET /people': { status: 200, body: { people: [personRow, homonymRow] } },
     [`POST /processes/${cnj}/people`]: { status: 201, body: {
       personId: 'pe1', fullName: 'Vítima Sintética', nature: 'natural', role: 'victim', hasTaxId: true, provisionalId: null, createdAt: '2026-12-07T12:00:00.000Z',
     } },
@@ -178,13 +181,19 @@ test('opens the detail with consultations and the people of the process, and lin
   const link = dialog.getByRole('button', { name: 'Vincular pessoa' });
   await expect(link).toBeDisabled();
   await dialog.getByLabel('Buscar pessoa no cadastro').fill('Vítima');
-  await dialog.getByRole('button', { name: /Vítima Sintética/ }).click();
+  // Dois homônimos: o documento mascarado e a cidade distinguem um do outro (REI-771); o número inteiro nunca aparece.
+  const results = dialog.getByRole('list', { name: 'Pessoas encontradas' });
+  await expect(results.getByRole('button')).toHaveCount(2);
+  await expect(results).toContainText('CPF ***.***.*47-25 · Ilhéus');
+  await expect(results).toContainText('CPF ***.***.*77-35 · Itabuna');
+  await expect(dialog).not.toContainText(/\d{3}\.\d{3}\.\d{3}-\d{2}/);
+  await results.getByRole('button', { name: /Itabuna/ }).click();
   await dialog.getByLabel('Papel no processo').selectOption('victim');
   await expect(link).toBeEnabled();
   await shot(page, 'detalhe-vincular');
   await link.click();
   await expect.poll(() => calls.find((call) => call.key === `POST /processes/${cnj}/people`)?.body)
-    .toEqual({ personId: 'pe1', role: 'victim', provisionalId: null });
+    .toEqual({ personId: 'pe2', role: 'victim', provisionalId: null });
 });
 
 test('links a person without CPF using the provisional identification and hides the Réu role without the add-on (REI-666, REI-704)', async ({ page }) => {

@@ -4,6 +4,7 @@ import {
   defendantIdentityLabel,
   maskedCpf,
   parseSecrecyLevel,
+  searchResultLine,
   secrecyLabel,
 } from './labels';
 
@@ -39,3 +40,24 @@ describe('identificação do réu (REI-666)', () => {
       .toBe('Sem CPF · RG 12.345.678-9');
   });
 });
+
+describe('searchResultLine (REI-771)', () => {
+  const base = { organizationId: 'o', unitId: 'u', id: 'p', nature: 'natural' as const, fullName: 'João da Silva', tradeName: null, birthDate: null, birthplace: null,
+    createdAt: '2026-12-01T12:00:00.000Z', updatedAt: '2026-12-01T12:00:00.000Z', document: null, city: null };
+
+  it('separates two homonyms by the masked document and the city', () => {
+    const first = searchResultLine({ ...base, document: { type: 'cpf', masked: '***.***.*47-25' }, city: 'Ilhéus' });
+    const second = searchResultLine({ ...base, document: { type: 'cpf', masked: '***.***.*77-35' }, city: 'Itabuna' });
+    expect(first).toBe('Pessoa física · CPF ***.***.*47-25 · Ilhéus');
+    expect(second).toBe('Pessoa física · CPF ***.***.*77-35 · Itabuna');
+    expect(first).not.toBe(second);
+  });
+  it('says so when there is no document, and keeps the birth date of a natural person', () => {
+    expect(searchResultLine({ ...base, birthDate: '1990-05-17' })).toBe('Pessoa física · Sem documento · nascida em 17/05/1990');
+  });
+  it('shows a company with its CNPJ and without a birth date', () => {
+    expect(searchResultLine({ ...base, nature: 'legal', birthDate: '2001-01-01', document: { type: 'cnpj', masked: '**.***.***/**01-81' } }))
+      .toBe('Pessoa jurídica · CNPJ **.***.***/**01-81');
+  });
+});
+
