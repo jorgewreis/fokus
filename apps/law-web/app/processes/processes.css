@@ -38,9 +38,8 @@
 
 .processes-actions-group { display: flex; align-items: center; gap: 8px; margin-left: auto; }
 
-/* Botões da barra com a mesma altura (32 px) e card das consultas compacto no detalhe. */
-.processes-actions-group > * { box-sizing: border-box; height: 32px; min-height: 32px; }
-.processes-actions-group a.fs-btn { display: inline-flex; align-items: center; padding: 0 12px; font-size: 14px; line-height: 20px; }
+/* Botões da barra com a mesma altura do padrão de controles (36 px) e card das consultas compacto no detalhe. */
+.processes-actions-group > * { box-sizing: border-box; height: var(--law-control-h); min-height: var(--law-control-h); }
 .processes-detail .panel-consultations { display: grid; gap: 4px; padding: 8px 12px; background: var(--law-surface); border: 1px solid var(--law-border); }
 .processes-detail .panel-consultations.panel-consultations--ok { background: #f9faf1; border-color: #e6eac8; }
 .processes-detail .panel-consultations ul { margin: 0; padding: 0; list-style: none; }

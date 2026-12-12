@@ -186,8 +186,10 @@ describe('contrato do cadastro de pessoas', () => {
     expect(isLawPersonRegistration({ fullName: 'Pessoa', companies: [{ companyId: '' }] })).toBe(false);
   });
 
-  it('aceita data de nascimento real, não futura', () => {
+  it('aceita data de nascimento real e anterior a hoje', () => {
     expect(isLawBirthDate('1990-02-28', '2026-12-10')).toBe(true);
+    expect(isLawBirthDate('2026-12-09', '2026-12-10')).toBe(true);
+    expect(isLawBirthDate('2026-12-10', '2026-12-10')).toBe(false);
     expect(isLawBirthDate('1990-02-30', '2026-12-10')).toBe(false);
     expect(isLawBirthDate('2027-01-01', '2026-12-10')).toBe(false);
     expect(isLawBirthDate('1899-12-31', '2026-12-10')).toBe(false);

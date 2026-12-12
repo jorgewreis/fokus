@@ -22,9 +22,22 @@ const manager = {
   'DELETE /workspaces/space/sectors/s-cartorio': { status: 204 },
 };
 
+test('keeps the old addresses working and shows Setores in Sistema between Unidade and Assinatura', async ({ page }) => {
+  await mockApi(page, manager);
+  for (const old of ['/settings/sectors', '/processos/configuracao/setores']) {
+    await page.goto(old);
+    await expect(page).toHaveURL(/\/sistema\/setores$/);
+    await expect(page.getByRole('heading', { name: 'Setores', level: 1 })).toBeVisible();
+  }
+  const links = await page.getByRole('navigation').getByRole('link').allInnerTexts();
+  const names = links.map((text) => text.trim());
+  expect(names.indexOf('Setores')).toBeGreaterThan(names.indexOf('Unidade'));
+  if (names.includes('Assinatura')) expect(names.indexOf('Setores')).toBeLessThan(names.indexOf('Assinatura'));
+});
+
 test('lists the sectors, flags the one nobody serves and shows the head title', async ({ page }) => {
   await mockApi(page, manager);
-  await page.goto('/settings/sectors');
+  await page.goto('/sistema/setores');
   await expect(page.getByRole('heading', { name: 'Setores', level: 1 })).toBeVisible();
   const list = page.getByRole('navigation', { name: 'Setores cadastrados' });
   await expect(list).toContainText('Cartório');
@@ -39,7 +52,7 @@ test('lists the sectors, flags the one nobody serves and shows the head title', 
 
 test('saves the responsible of a sector and archives another', async ({ page }) => {
   const calls = await mockApi(page, manager);
-  await page.goto('/settings/sectors');
+  await page.goto('/sistema/setores');
   await page.getByRole('button', { name: /Gabinete/ }).click();
   const editor = page.getByRole('form', { name: 'Setor Gabinete' });
   await editor.getByLabel(/Chefe do setor/).selectOption('ana');
@@ -54,7 +67,7 @@ test('saves the responsible of a sector and archives another', async ({ page }) 
 
 test('keeps the queue order and refuses the same person as responsible and deputy', async ({ page }) => {
   await mockApi(page, manager);
-  await page.goto('/settings/sectors');
+  await page.goto('/sistema/setores');
   const editor = page.getByRole('form', { name: 'Setor Cartório' });
   await editor.getByRole('button', { name: 'Descer Ana Sintética na fila' }).click();
   await expect(editor.getByRole('listitem').first()).toContainText('Bruno Sintético');
@@ -68,7 +81,7 @@ test('keeps the queue order and refuses the same person as responsible and deput
 
 test('shows no permission without the catalog permission', async ({ page }) => {
   await mockApi(page, signedIn);
-  await page.goto('/settings/sectors');
+  await page.goto('/sistema/setores');
   await expect(page.getByText('Sem permissão para configurar os setores')).toBeVisible();
 });
 
@@ -81,7 +94,7 @@ test('offers a servidor already in another sector only as blocked, but not the l
     ] },
     'PUT /workspaces/space/sectors/s-cartorio': { status: 409, body: { error: 'person_in_another_sector', reason: 'Gabinete' } },
   });
-  await page.goto('/settings/sectors');
+  await page.goto('/sistema/setores');
   const editor = page.getByRole('form', { name: 'Setor Cartório' });
   // Dora já atua no Gabinete e é servidora: aparece, mas travada. Ana é chefia e segue livre.
   await expect(editor.getByLabel('Suplente').getByRole('option', { name: 'Dora Sintética · já atua em Gabinete' })).toBeDisabled();
@@ -101,12 +114,12 @@ test('warns about an old sector link that breaks the one-sector rule (REI-702)',
       sectors[1],
     ] },
   });
-  await page.goto('/settings/sectors');
+  await page.goto('/sistema/setores');
   await expect(page.getByRole('form', { name: 'Setor Cartório' })).toContainText('Bruno Sintético também atua em Gabinete');
 });
 
 test('shows no permission with only the expedition catalog permission (REI-702)', async ({ page }) => {
   await mockApi(page, { ...signedIn, 'GET /auth/authorization': { status: 200, body: { ...authorization, permissions: [...authorization.permissions, 'work.catalog.manage'] } } });
-  await page.goto('/settings/sectors');
+  await page.goto('/sistema/setores');
   await expect(page.getByText('Sem permissão para configurar os setores')).toBeVisible();
 });

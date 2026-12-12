@@ -37,6 +37,9 @@ export function PessoaForm({ mode }: { mode: InvitationMode }) {
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<InvitableRole>('server');
   const [touched, setTouched] = useState(false);
+  // Campos já visitados: a mensagem aparece ao sair do campo (blur), sem esperar o envio.
+  const [visited, setVisited] = useState({ name: false, cpf: false, email: false });
+  const visit = (field: 'name' | 'cpf' | 'email') => setVisited((current) => ({ ...current, [field]: true }));
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
   const [done, setDone] = useState<{ email: string } | null>(null);
@@ -63,6 +66,9 @@ export function PessoaForm({ mode }: { mode: InvitationMode }) {
   const nameOk = mode === 'invite' || name.trim().length >= 3;
   const cpfOk = mode === 'invite' || isValidCpf(cpf);
   const emailOk = isValidEmail(email);
+  const showName = (touched || visited.name) && !nameOk;
+  const showCpf = (touched || visited.cpf) && !cpfOk;
+  const showEmail = (touched || visited.email) && !emailOk;
   const valid = nameOk && cpfOk && emailOk;
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -75,13 +81,13 @@ export function PessoaForm({ mode }: { mode: InvitationMode }) {
       if (mode === 'register') await lawSend('POST', '/authorization/registrations', { name: name.trim(), cpf: cpf.replace(/\D/g, ''), email: email.trim(), role });
       else await lawSend('POST', '/authorization/invitations', { email: email.trim(), role });
       setDone({ email: email.trim() });
-      setName(''); setCpf(''); setEmail(''); setTouched(false);
+      setName(''); setCpf(''); setEmail(''); setTouched(false); setVisited({ name: false, cpf: false, email: false });
     } catch (failure) {
       setError(describeInvitationError(failure, mode));
     } finally { setSending(false); }
   }
 
-  const heading = <PageHeading eyebrow="Gestão do Sistema · Usuários" title={text.title} description={text.description}
+  const heading = <PageHeading title={text.title} description={text.description}
     actions={<Link className="fs-btn pf-link" href="/sistema/usuarios">Voltar para Usuários</Link>} />;
 
   if (access.state !== 'ready') {
@@ -117,19 +123,19 @@ export function PessoaForm({ mode }: { mode: InvitationMode }) {
       <form className="perm-card pf-card" onSubmit={(event) => void submit(event)} noValidate aria-label={text.title}>
         {mode === 'register' && <>
           <label className="permissions-field">Nome completo
-            <input required autoComplete="off" maxLength={255} value={name} onChange={(event) => setName(event.target.value)} aria-invalid={touched && !nameOk} />
-            {touched && !nameOk && <span className="pf-error" role="alert">Informe o nome completo.</span>}
+            <input required autoComplete="off" maxLength={255} value={name} onChange={(event) => setName(event.target.value)} onBlur={() => visit('name')} aria-invalid={showName} />
+            {showName && <span className="pf-error" role="alert">Informe o nome completo.</span>}
           </label>
           <label className="permissions-field">CPF
             <input required inputMode="numeric" autoComplete="off" maxLength={14} placeholder="000.000.000-00" value={cpf}
-              onChange={(event) => setCpf(maskCpf(event.target.value))} aria-invalid={touched && !cpfOk} />
-            {touched && !cpfOk && <span className="pf-error" role="alert">Esse CPF não é válido. Confira os números.</span>}
+              onChange={(event) => setCpf(maskCpf(event.target.value))} onBlur={() => visit('cpf')} aria-invalid={showCpf} />
+            {showCpf && <span className="pf-error" role="alert">{cpf.trim() ? 'Esse CPF não é válido. Confira os números.' : 'Informe o CPF.'}</span>}
           </label>
         </>}
         <label className="permissions-field">E-mail
           <input required type="email" autoComplete="off" maxLength={255} placeholder="pessoa@exemplo.com.br" value={email}
-            onChange={(event) => setEmail(event.target.value)} aria-invalid={touched && !emailOk} />
-          {touched && !emailOk && <span className="pf-error" role="alert">Informe um e-mail válido.</span>}
+            onChange={(event) => setEmail(event.target.value)} onBlur={() => visit('email')} aria-invalid={showEmail} />
+          {showEmail && <span className="pf-error" role="alert">{email.trim() ? 'Esse e-mail não é válido. Confira o endereço.' : 'Informe o e-mail.'}</span>}
         </label>
         <label className="permissions-field">Perfil na unidade
           <select value={role} onChange={(event) => setRole(event.target.value as InvitableRole)}>

@@ -257,8 +257,7 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
                     <span className={item.className ? 'processes-class' : 'processes-class processes-class--empty'}>{item.className ?? 'Classe não informada'}</span></td>
                   {show('sector') && <td>{item.sector ? (
                     <span className="processes-sector"><span className={`processes-tag ${SECTOR_CLASS(item.sector.name)}`}>{item.sector.name}</span>
-                      <span className="processes-sector-note">{item.sector.since && item.sector.origin
-                        ? `${daysAgo(item.sector.since)} · ${item.sector.act ? `${item.sector.act} · ` : ''}${originLabel[item.sector.origin]}` : 'Setor padrão'}</span></span>
+                      {item.sector.since && item.sector.origin && <span className="processes-sector-note">{`${daysAgo(item.sector.since)} · ${item.sector.act ? `${item.sector.act} · ` : ''}${originLabel[item.sector.origin]}`}</span>}</span>
                   ) : '—'}</td>}
                   {show('subjects') && <td>{item.subjects.length > 0 ? item.subjects.join(' · ') : '—'}</td>}
                   {show('situation') && <td>{item.situation

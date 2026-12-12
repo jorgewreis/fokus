@@ -1,9 +1,6 @@
 /* Elementos de painel compartilhados pela Central analítica e pela Central: cabeçalho de card, filtros, legenda, tooltip, anel, insight, gradiente e vidro. */
 @keyframes analytics-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 @keyframes analytics-grow { from { transform: scaleY(0); } to { transform: scaleY(1); } }
-@keyframes analytics-flash { 0% { background: #DDE2BC; } 100% { background: transparent; } }
-.analytics__count--flash { animation: analytics-flash 1200ms ease-out; border-radius: 4px; }
-@media (prefers-reduced-motion: reduce) { .analytics__count--flash { animation: none; } }
 /* Painel no estilo da referência: fundo em gradiente suave, cards translúcidos, raio 6px, uma matiz com tons de apoio. */
 .analytics { position: relative; }
 .law-app-shell:has(.analytics), .law-app-shell:has(.central) { background: var(--law-page-bg-rich); background-attachment: fixed; }

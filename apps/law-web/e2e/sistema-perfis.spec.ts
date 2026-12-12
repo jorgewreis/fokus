@@ -42,7 +42,7 @@ for (const item of cases) {
 test('never sends the absence reason to a reader and offers no edit control', async ({ page }) => {
   await mockApi(page, replies(server));
   await page.goto('/sistema/agenda');
-  await expect(page.getByRole('region', { name: 'Afastados hoje' })).toContainText('Maria Sintética');
+  await expect(page.getByRole('region', { name: 'Aviso de afastamentos' })).toContainText('Maria Sintética');
   await expect(page.locator('body')).not.toContainText(/Motivo|Licença|Observação/);
   for (const name of ['Novo evento', 'Novo afastamento']) await expect(page.getByRole('button', { name })).toHaveCount(0);
 });

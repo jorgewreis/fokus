@@ -26,6 +26,8 @@ describe('menu lateral por módulo', () => {
     expect(moduleHome(sistema(['work.read'])!)).toBe('/sistema/agenda');
     expect(sistema(['subscription.read'])?.items.map((item) => item.label)).toEqual(['Assinatura']);
     expect(sistema(['unit.policies.manage'])).toBeUndefined();
+    // Setores fica entre Unidade e Assinatura e só aparece a quem gerencia os setores.
+    expect(sistema(['work.read', 'process.catalog.manage', 'subscription.read'])?.items.map((item) => item.label)).toEqual(['Agenda', 'Unidade', 'Setores', 'Assinatura']);
   });
 
   it('finds the module of a route', () => {
