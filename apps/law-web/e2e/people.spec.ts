@@ -227,6 +227,22 @@ test('splits a saved Cidade/UF into UF and city and edits a listed phone in the 
   expect(sent.phones[0]).toMatchObject({ label: 'Trabalho', primary: true });
 });
 
+test('does not add an eleventh item with Enter when the list is full', async ({ page }) => {
+  await mockApi(page, { ...manager, ...reads });
+  await page.goto('/pessoas/lista');
+  await page.getByRole('button', { name: 'Cadastrar pessoa' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Cadastrar pessoa' });
+  const form = dialog.getByRole('group', { name: 'Novo e-mail' });
+  const field = form.getByLabel('E-mail', { exact: true });
+  for (let index = 1; index <= 10; index += 1) { await field.fill(`pessoa${index}@exemplo.test`); await field.press('Enter'); }
+  await expect(dialog.getByRole('list', { name: 'E-mails informados' }).locator('li')).toHaveCount(10);
+  await expect(dialog.getByRole('button', { name: 'Adicionar e-mail' })).toBeDisabled();
+  await field.fill('onze@exemplo.test');
+  await field.press('Enter');
+  await expect(dialog.getByRole('list', { name: 'E-mails informados' }).locator('li')).toHaveCount(10);
+  await expect(form).toContainText('Limite de itens atingido');
+});
+
 test('registers a legal person with CNPJ and trade name', async ({ page }) => {
   const calls = await mockApi(page, {
     ...manager, ...reads,

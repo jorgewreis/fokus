@@ -135,6 +135,11 @@ function PersonForm({ title, person, editable, canDelete, onCancel, onSaved, onD
   };
   function addEntry(list: EntryList) {
     const editing = editingAt[list] ?? null;
+    // O Enter também chega aqui: o limite vale para o teclado e para o botão.
+    if (editing === null && draft[list].length >= LAW_PERSON_LIST_MAX) {
+      setEntryError((current) => ({ ...current, [list]: 'Limite de itens atingido. Remova um item para adicionar outro.' }));
+      return;
+    }
     const message = checkEntry(draft, list, entries[list], editing, today);
     if (message) { setEntryError((current) => ({ ...current, [list]: message })); return; }
     const next = withEntry(draft, list, entries[list] as never, editing);
