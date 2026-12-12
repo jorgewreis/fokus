@@ -1,5 +1,6 @@
 import { createCloudOidcVerifier } from '@fokus/auth/oidc';
 import { NextRequest, NextResponse } from 'next/server';
+import { clientAddressHeaders, rejectionOf } from '../exchange-request';
 
 export const runtime = 'nodejs';
 // Lê a configuração do OIDC a cada pedido, nunca de um resultado gerado no build.
@@ -89,10 +90,14 @@ export async function GET(request: NextRequest) {
       ? { organizationId: supportOrg, unitId: supportUnit, ticket: supportTicket, reason: decodeURIComponent(supportReasonRaw) } : null;
     const exchange = await fetch(new URL(support ? '/auth/support-exchange' : '/auth/exchange', config.apiUrl), {
       method: 'POST', cache: 'no-store', redirect: 'error',
-      headers: { 'content-type': 'application/json', accept: 'application/json' },
+      headers: { 'content-type': 'application/json', accept: 'application/json', ...clientAddressHeaders(request.headers) },
       body: JSON.stringify({ idToken: tokens.id_token, nonce, ...(support ?? {}) }),
     });
-    if (support && exchange.status === 429) return NextResponse.json({ error: 'support_ticket_limit_reached' }, { status: 429 });
+    const rejection = await rejectionOf(exchange);
+    if (rejection?.error === 'support_ticket_limit_reached') return NextResponse.json({ error: rejection.error }, { status: 429 });
+    if (rejection?.error === 'too_many_requests') {
+      return NextResponse.json({ error: rejection.error }, { status: 429, headers: { 'cache-control': 'no-store', ...(rejection.retryAfter ? { 'retry-after': rejection.retryAfter } : {}) } });
+    }
     if (!exchange.ok || exchange.status !== 204) throw new Error();
     const response = continueTo(support ? new URL('/expedicoes/configuracao/espacos', publicOrigin(config.redirectUri)) : postLoginUrl(publicOrigin(config.redirectUri)));
     for (const name of ['law_support_org', 'law_support_unit', 'law_support_ticket', 'law_support_reason']) response.cookies.set(name, '', { path: '/auth/callback', maxAge: 0 });

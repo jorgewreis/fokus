@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { FastifyError, FastifyInstance, FastifyServerOptions } from 'fastify';
 
 const REQUEST_ID_HEADER = 'x-request-id';
+const TRUST_PROXY_KEYWORDS: ReadonlySet<string> = new Set(['loopback', 'linklocal', 'uniquelocal']);
 const SAFE_REQUEST_ID = /^[A-Za-z0-9._:-]{1,128}$/;
 
 /** Usa o identificador recebido quando seguro; caso contrário, gera um novo (REI-500). */
@@ -17,11 +18,40 @@ export const lawLoggerOptions = {
   },
 };
 
-export function lawFastifyOptions(logger: boolean): FastifyServerOptions {
+export function lawFastifyOptions(logger: boolean, trustProxy: FastifyServerOptions['trustProxy'] = false): FastifyServerOptions {
   return {
     logger: logger ? lawLoggerOptions : false,
     genReqId: (request) => requestIdFrom(request.headers[REQUEST_ID_HEADER]),
+    trustProxy,
   };
+}
+
+/**
+ * Lê LAW_TRUST_PROXY: quais proxies reversos podem informar o endereço do cliente em X-Forwarded-For.
+ * Sem isso, atrás do nginx todo cliente aparece como 127.0.0.1 e divide o mesmo limite de tentativas.
+ * Aceita `loopback`, `linklocal`, `uniquelocal` ou uma lista de endereços/faixas CIDR. Recusa `true`, `*` e contagem de
+ * saltos: confiar em todo salto deixa o cliente escolher o próprio endereço e escapar do limite.
+ */
+export function parseTrustProxy(value: string | undefined): FastifyServerOptions['trustProxy'] {
+  const text = value?.trim() ?? '';
+  if (text === '') return false;
+  const items = text.split(',').map((item) => item.trim()).filter(Boolean);
+  const valid = (item: string) => TRUST_PROXY_KEYWORDS.has(item) || (/^[0-9A-Fa-f:.]+(\/\d{1,3})?$/.test(item) && /[.:]/.test(item));
+  if (items.length === 0 || !items.every(valid)) {
+    throw new Error('LAW_TRUST_PROXY deve ser "loopback", "linklocal", "uniquelocal" ou uma lista de endereços/faixas CIDR (nunca true, * ou número de saltos).');
+  }
+  return items.length === 1 ? items[0] : items;
+}
+
+/** Cabeçalhos de uma API que só devolve JSON: nada de sniffing, referer, recursos de dispositivo, moldura ou carga ativa. */
+export function registerSecurityHeaders(app: FastifyInstance): void {
+  app.addHook('onSend', async (_request, reply, payload) => {
+    reply.header('X-Content-Type-Options', 'nosniff');
+    reply.header('Referrer-Policy', 'no-referrer');
+    reply.header('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=()');
+    reply.header('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'");
+    return payload;
+  });
 }
 
 /**
