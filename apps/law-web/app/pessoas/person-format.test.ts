@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { draftOf, ensurePrimary, toRegistration, withNature, withPrimary, type Draft } from './person-form-model';
+import {
+  checkEntry, draftOf, emptyEntries, ensurePrimary, joinBirthplace, splitBirthplace, toRegistration, withEntry, withNature, withPrimary, type Draft,
+} from './person-form-model';
 import {
   ageOn, calendarDate, formatCnpj, formatCpf, formatPhone, formatPostalCode, isCnpjValid, isCpfValid, phoneDigits,
 } from './person-format';
@@ -42,7 +44,7 @@ describe('toRegistration', () => {
     const { body, problems } = toRegistration({
       ...blank,
       fullName: '  Ana   Sintética ',
-      birthplace: ' ',
+      birthCity: ' ',
       documents: [{ type: 'cpf', number: '529.982.247-25', issuer: '' }, { type: 'rg', number: '', issuer: '' }],
       addresses: [{ street: 'Rua A', number: '', complement: '', district: '', city: 'Ilhéus', state: 'BA', postalCode: '45650-000' }],
       phones: [{ number: '(73) 99999-0000', label: ' Celular ', category: '', primary: true }, { number: '', label: '', category: '', primary: false }],
@@ -72,10 +74,10 @@ describe('toRegistration', () => {
 
   it('monta a pessoa jurídica sem naturalidade nem vínculos, e a edição sem natureza', () => {
     const company = withNature({
-      ...blank, fullName: 'Empresa Ltda', birthplace: 'Salvador/BA',
+      ...blank, fullName: 'Empresa Ltda', birthCity: 'Salvador', birthState: 'BA',
       documents: [{ type: 'cpf', number: '529.982.247-25', issuer: '' }], companies: [{ companyId: 'c1', role: '' }],
     }, 'legal');
-    expect(company).toMatchObject({ nature: 'legal', birthplace: '', documents: [], companies: [] });
+    expect(company).toMatchObject({ nature: 'legal', birthCity: '', birthState: '', documents: [], companies: [] });
     const { body, problems } = toRegistration({
       ...company, tradeName: ' Sintética ', documents: [{ type: 'cnpj', number: '11.222.333/0001-81', issuer: '' }],
     }, '2026-12-10');
@@ -126,5 +128,54 @@ describe('telefones, WhatsApp e nome repetido (REI-705)', () => {
     expect(withPrimary(rows, 1)).toEqual([{ primary: false }, { primary: true }]);
     expect(ensurePrimary([{ primary: false }, { primary: false }])).toEqual([{ primary: true }, { primary: false }]);
     expect(ensurePrimary([])).toEqual([]);
+  });
+
+  const empty: Draft = draftOf(null);
+
+  it('separa a naturalidade antiga em UF e cidade sem perder o texto, e junta de volta', () => {
+    expect(splitBirthplace('Itabuna/BA')).toEqual({ city: 'Itabuna', state: 'BA' });
+    expect(splitBirthplace('Ilhéus - ba')).toEqual({ city: 'Ilhéus', state: 'BA' });
+    expect(splitBirthplace('Salvador')).toEqual({ city: 'Salvador', state: '' });
+    expect(splitBirthplace('Cidade/XX')).toEqual({ city: 'Cidade/XX', state: '' });
+    expect(splitBirthplace(null)).toEqual({ city: '', state: '' });
+    expect(joinBirthplace(' Itabuna ', 'BA')).toBe('Itabuna/BA');
+    expect(joinBirthplace('Salvador', '')).toBe('Salvador');
+    expect(joinBirthplace('', 'BA')).toBe('');
+  });
+
+  it('exige a cidade quando há UF e grava a naturalidade como Cidade/UF', () => {
+    const base = { ...empty, fullName: 'Ana Sintética' };
+    expect(toRegistration({ ...base, birthState: 'BA' }, '2026-12-10').problems.birthplace).toBeDefined();
+    expect(toRegistration({ ...base, birthState: 'BA', birthCity: 'Itabuna' }, '2026-12-10').body.birthplace).toBe('Itabuna/BA');
+    expect(toRegistration({ ...base, birthCity: 'Itabuna' }, '2026-12-10').body.birthplace).toBe('Itabuna');
+  });
+
+  it('recusa nascimento de hoje ou futuro e aceita o dia anterior', () => {
+    const base = { ...empty, fullName: 'Ana Sintética' };
+    expect(toRegistration({ ...base, birthDate: '2026-12-10' }, '2026-12-10').problems.birthDate).toBeDefined();
+    expect(toRegistration({ ...base, birthDate: '2026-12-09' }, '2026-12-10').problems.birthDate).toBeUndefined();
+  });
+
+  it('confere o item do mini formulário com as regras do cadastro antes de entrar na lista', () => {
+    const today = '2026-12-10';
+    const entries = emptyEntries('natural', empty);
+    expect(checkEntry(empty, 'phones', entries.phones, null, today)).toMatch(/telefone com DDD/);
+    expect(checkEntry(empty, 'phones', { ...entries.phones, number: '(11) 99999-0000' }, null, today)).toBeNull();
+    expect(checkEntry(empty, 'phones', { ...entries.phones, number: '(73) 12345-0000' }, null, today)).toMatch(/inválido/);
+    expect(checkEntry(empty, 'documents', { ...entries.documents, number: '111.111.111-11' }, null, today)).toMatch(/CPF inválido/);
+    const withCpf = withEntry(empty, 'documents', { ...entries.documents, number: '529.982.247-25' }, null);
+    expect(checkEntry(withCpf, 'documents', { ...entries.documents, number: '529.982.247-25' }, null, today)).toMatch(/único CPF/);
+    expect(checkEntry(withCpf, 'documents', { ...entries.documents, number: '529.982.247-25' }, 0, today)).toBeNull();
+    expect(checkEntry(empty, 'emails', { address: 'ana@' }, null, today)).toMatch(/e-mail válido/);
+  });
+
+  it('mantém um único telefone principal ao adicionar e ao editar', () => {
+    const entries = emptyEntries('natural', empty);
+    const first = withEntry(empty, 'phones', { ...entries.phones, number: '(73) 99999-0000', primary: false }, null);
+    expect(first.phones.map((phone) => phone.primary)).toEqual([true]);
+    const second = withEntry(first, 'phones', { ...entries.phones, number: '(73) 98888-7777', primary: true }, null);
+    expect(second.phones.map((phone) => phone.primary)).toEqual([false, true]);
+    const edited = withEntry(second, 'phones', { ...second.phones[1]!, label: 'Trabalho', primary: false }, 1);
+    expect(edited.phones.map((phone) => phone.primary)).toEqual([true, false]);
   });
 });

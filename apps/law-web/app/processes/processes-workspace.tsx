@@ -1,12 +1,11 @@
 'use client';
 
-import { StreamIcon } from '../stream-icon';
 import Button from '../action-button';
 import { LAW_LEGAL_PRIORITY_CODES, type LawLegalPriorityCode, type LawProcess, type LawProcessListItem, type LawProcessSummary } from '@fokus/contracts';
 import { PageShell } from '@fokus/ui';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { lawGet, lawSend } from '../../lib/law-api';
 import { ActionMenu } from '../tasks/task-table';
@@ -163,15 +162,28 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
   }
 
   function openProcess(item: LawProcessListItem) {
+    window.clearTimeout(leaving.current);
+    setClosing(false);
     setSelectedCnj(item.cnj);
     setPanelPatch(null);
     writeCnjParam(item.cnj);
   }
 
+  const leaving = useRef<number | undefined>(undefined);
+  // O card sai deslizando pela direita; sem movimento (preferência do sistema), fecha na hora.
+  const [closing, setClosing] = useState(false);
   function closeProcess() {
-    setSelectedCnj(null);
-    setPanelPatch(null);
-    writeCnjParam(null);
+    if (closing) return;
+    const still = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const finish = () => {
+      setClosing(false);
+      setSelectedCnj(null);
+      setPanelPatch(null);
+      writeCnjParam(null);
+    };
+    if (still) { finish(); return; }
+    setClosing(true);
+    leaving.current = window.setTimeout(finish, 200);
   }
 
   const toggle = (column: Column) => setShown((current) =>
@@ -257,8 +269,7 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
                     <span className={item.className ? 'processes-class' : 'processes-class processes-class--empty'}>{item.className ?? 'Classe não informada'}</span></td>
                   {show('sector') && <td>{item.sector ? (
                     <span className="processes-sector"><span className={`processes-tag ${SECTOR_CLASS(item.sector.name)}`}>{item.sector.name}</span>
-                      <span className="processes-sector-note">{item.sector.since && item.sector.origin
-                        ? `${daysAgo(item.sector.since)} · ${item.sector.act ? `${item.sector.act} · ` : ''}${originLabel[item.sector.origin]}` : 'Setor padrão'}</span></span>
+                      {item.sector.since && item.sector.origin && <span className="processes-sector-note">{`${daysAgo(item.sector.since)} · ${item.sector.act ? `${item.sector.act} · ` : ''}${originLabel[item.sector.origin]}`}</span>}</span>
                   ) : '—'}</td>}
                   {show('subjects') && <td>{item.subjects.length > 0 ? item.subjects.join(' · ') : '—'}</td>}
                   {show('situation') && <td>{item.situation
@@ -282,16 +293,14 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
         </div>
       )}
       {open && typeof document !== 'undefined' && createPortal(
-        <aside key={open.cnj} className="processes-detail" role="dialog" aria-label="Detalhe do processo" tabIndex={-1} autoFocus
+        <aside key={open.cnj} className={`processes-detail${closing ? ' is-leaving' : ''}`} role="dialog" aria-label="Detalhe do processo" tabIndex={-1} autoFocus
           onKeyDown={(event) => { if (event.key === 'Escape') closeProcess(); }}>
-          <header>
-            <div>
-              <p className="panel-note">Processo</p>
+          <header className="pd-head">
+            <div className="pd-title">
               <h2>{open.cnj}</h2>
-              <p className="panel-note">{open.className ?? 'Classe não informada'} · {secrecyLabel(open.confidentialityLevel)}</p>
+              <p>{[open.className ?? 'Classe não informada', ...open.subjects].join(' · ')}</p>
             </div>
-            <Link href={`/processos/acervo/${encodeURIComponent(open.cnj)}`} className="fs-btn">Abrir página</Link>
-            <Button appearance="subtle" aria-label="Fechar" onClick={closeProcess}><StreamIcon name="Remove-Square-1--Streamline-Ultimate.png" /></Button>
+            {open.situation && <span className="pd-chip pd-chip--status">{open.situation.text}</span>}
           </header>
           <ProcessDetailBody
             canRegisterPeople={Boolean(authorization?.permissions.includes('person.manage'))}
@@ -313,6 +322,9 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
               setReloads((count) => count + 1);
             }}
           />
+          <footer className="pd-foot">
+            <button type="button" className="fs-btn" onClick={closeProcess}>Fechar</button>
+          </footer>
         </aside>,
         document.body,
       )}

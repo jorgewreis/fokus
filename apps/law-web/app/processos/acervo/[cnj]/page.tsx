@@ -1,8 +1,7 @@
-import { ProcessPage } from '../../../processes/process-page';
-import '../../../tasks/tasks.css';
-import '../../../processes/processes.css';
+import { permanentRedirect } from 'next/navigation';
 
+/** O processo não tem mais página própria: o endereço antigo abre o card do processo no Acervo. */
 export default async function ProcessRoute({ params }: { params: Promise<{ cnj: string }> }) {
   const { cnj } = await params;
-  return <ProcessPage cnj={decodeURIComponent(cnj)} />;
+  permanentRedirect(`/processos/acervo?cnj=${encodeURIComponent(decodeURIComponent(cnj))}`);
 }

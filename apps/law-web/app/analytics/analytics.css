@@ -61,7 +61,6 @@
 /* Movimento: entrada escalonada, foco e atualização ao vivo. Tudo cai para o estado final se o usuário pediu menos movimento. */
 @keyframes analytics-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 @keyframes analytics-grow { from { transform: scaleY(0); } to { transform: scaleY(1); } }
-@keyframes analytics-flash { 0% { background: #DDE2BC; } 100% { background: transparent; } }
 @keyframes analytics-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
 .analytics__card, .analytics__indicator, .analytics__columns li, .analytics__table tbody tr { animation: analytics-rise 420ms cubic-bezier(.2, .7, .2, 1) both; animation-delay: calc(var(--i, 0) * 70ms); }
 .analytics__card, .analytics__indicator { transition: border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease; }
@@ -71,11 +70,10 @@
 .analytics__indicator:focus-visible { outline: 2px solid #3B1F5C; outline-offset: 2px; }
 .analytics__table tbody tr { transition: background 160ms ease; }
 .analytics__table tbody tr:hover { background: #F7F5FA; }
-.analytics__count--flash { animation: analytics-flash 1200ms ease-out; border-radius: 4px; }
 .analytics__live { display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; background: #5F6D1A; animation: analytics-pulse 1.6s ease-in-out 2; }
 .cube { transition: background 300ms ease; }
 @media (prefers-reduced-motion: reduce) {
-  .analytics__card, .analytics__indicator, .analytics__columns li, .analytics__table tbody tr, .analytics__column-fill, .analytics__count--flash, .analytics__live { animation: none; }
+  .analytics__card, .analytics__indicator, .analytics__columns li, .analytics__table tbody tr, .analytics__column-fill, .analytics__live { animation: none; }
   .analytics__card, .analytics__indicator { transition: none; }
 }
 /* Cubos e pontos da linguagem da Central, repetidos aqui porque o estilo da Central só carrega naquela rota. */
