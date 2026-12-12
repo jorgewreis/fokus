@@ -138,6 +138,6 @@ test('shows only the letters and the last six digits of the task code, with the 
   await openBoard(page);
   const card = page.getByRole('button', { name: 'TAR-091234 - Enviar Guia para a VEP', exact: true });
   await expect(card).toBeVisible();
-  await expect(card.locator('[title="ID completo: TAR2612092105091234"]')).toHaveCount(1);
+  await expect(card.locator('[data-tip="ID completo: TAR2612092105091234"]')).toHaveCount(1);
   await expect(page.getByText('TAR2612092105091234')).toHaveCount(0);
 });
