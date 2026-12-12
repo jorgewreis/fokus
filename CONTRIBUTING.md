@@ -20,6 +20,9 @@ O identificador `REI-123` é ilustrativo; usar o identificador real do Linear. A
 4. Executar no máximo **cinco verificações formais pré-merge consolidadas**, mantendo cobertura adequada: (a) branch/escopo; (b) testes e checks; (c) segurança/dependências; (d) impacto/compatibilidade; (e) proteções e autorização.
 5. Revisar e integrar somente após controles FEKS aplicáveis e aprovação exigida. Preferir squash merge quando adequado; apagar branch temporária após merge concluído.
 
+## Testes ponta a ponta
+Para rodar a suíte e2e do Fokus Law, use `npm run test:e2e:ci`. O build do front precisa das variáveis de teste; o passo a passo está em `docs/testing/e2e.md`.
+
 ## Versionamento e implantação
 - SemVer por produto e biblioteca, com tags distintas como `lead/v1.0.0`, `law/v1.0.0`, `varacrime/v0.1.0`.
 - O merge em `main` **não implica deploy automático** em produção.
