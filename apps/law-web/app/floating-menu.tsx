@@ -89,7 +89,13 @@ export function FloatingMenu({ label, triggerClassName, triggerContent, menuClas
     return undefined;
   }
 
-  const content = typeof children === 'function' ? children({ close }) : children;
+  // Ao ativar um item o painel some e levaria o foco junto: ele volta ao botão do menu (padrão WAI-ARIA), de onde
+  // uma janela aberta pelo item o devolve ao fechar. Se o item abrir algo com autoFocus, isso ainda prevalece.
+  const closeFromItem = useCallback(() => {
+    close();
+    trigger.current?.focus();
+  }, [close]);
+  const content = typeof children === 'function' ? children({ close: closeFromItem }) : children;
 
   return (
     <>

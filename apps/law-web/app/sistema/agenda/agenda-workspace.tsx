@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
-import { PageHeading, PageShell } from '@fokus/ui';
+import { ModalDialog, PageHeading, PageShell } from '@fokus/ui';
 import { LawApiError, lawGet, lawSend, type LawAuthorizationView, type LawUnitMemberView } from '../../../lib/law-api';
 import { nationalHolidays, type Coverage, type EventKind } from './holidays';
 import '../../settings/permissions/permissions-panel.css';
@@ -447,13 +447,11 @@ function FollowUpPanel({ absenceId, onClose }: { absenceId: string; onClose: () 
 }
 
 function Drawer({ title, subtitle, onClose, children }: { title: string; subtitle?: string; onClose: () => void; children: React.ReactNode }) {
-  return <div className="permissions-modal-backdrop ag-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-    <section className="permissions-dialog ag-drawer" role="dialog" aria-modal="true" aria-label={title}>
+  return <ModalDialog as="section" backdropClassName="permissions-modal-backdrop ag-backdrop" className="permissions-dialog ag-drawer" aria-label={title} onClose={onClose}>
       <div className="permissions-dialog-heading"><div><h2>{title}</h2>{subtitle && <p>{subtitle}</p>}</div>
         <button type="button" aria-label="Fechar" onClick={onClose}>×</button></div>
       {children}
-    </section>
-  </div>;
+  </ModalDialog>;
 }
 
 function EventPanel({ event, canManage, saving, onClose, onSave, onDelete }: {

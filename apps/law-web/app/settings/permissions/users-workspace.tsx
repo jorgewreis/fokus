@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { PageHeading, PageShell } from '@fokus/ui';
+import { ModalDialog, PageHeading, PageShell } from '@fokus/ui';
 import { FloatingMenu } from '../../floating-menu';
 import { Count, percent, stagger } from '../../analytics/charts';
 import { lawGet, lawSend, type LawInvitationList, type LawUnitMemberView } from '../../../lib/law-api';
@@ -239,8 +239,7 @@ export function UsersWorkspace() {
 
       {notice && <p className="permissions-live-notice" role="status">{notice}<button type="button" aria-label="Fechar aviso" onClick={() => setNotice('')}><StreamIcon name="Remove-Square--Streamline-Ultimate.png" /></button></p>}
 
-      {editingMember && <div className="permissions-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setEditingMember(null); }}>
-        <section className="permissions-dialog perm-dialog" role="dialog" aria-modal="true" aria-labelledby="edit-profile-title">
+      {editingMember && <ModalDialog as="section" backdropClassName="permissions-modal-backdrop" className="permissions-dialog perm-dialog" aria-labelledby="edit-profile-title" onClose={() => setEditingMember(null)}>
           <div className="permissions-dialog-heading"><div><h2 id="edit-profile-title">Editar perfil</h2><p>{editingMember.displayName ?? 'Servidor'} · as permissões são a união dos perfis marcados.</p></div>
             <button type="button" aria-label="Fechar" onClick={() => setEditingMember(null)}><StreamIcon name="Remove-Square--Streamline-Ultimate.png" /></button></div>
           <fieldset className="perm-profile-options">
@@ -257,10 +256,8 @@ export function UsersWorkspace() {
             <button type="button" className="fs-btn fs-btn-primary" disabled={editingCodes.length === 0}
               onClick={() => void saveMemberProfiles(editingMember, editingCodes)}>Salvar perfis</button>
           </div>
-        </section>
-      </div>}
-      {linkingMember && <div className="permissions-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setLinkingMember(null); }}>
-        <section className="permissions-dialog" role="dialog" aria-modal="true" aria-labelledby="link-cpf-title">
+        </ModalDialog>}
+      {linkingMember && <ModalDialog as="section" backdropClassName="permissions-modal-backdrop" className="permissions-dialog" aria-labelledby="link-cpf-title" onClose={() => setLinkingMember(null)}>
           <div className="permissions-dialog-heading"><div><h2 id="link-cpf-title">Vincular CPF</h2><p>{linkingMember.displayName ?? 'Servidor'} · o CPF será usado como identificador desta pessoa.</p></div>
             <button type="button" aria-label="Fechar" onClick={() => setLinkingMember(null)}><StreamIcon name="Remove-Square--Streamline-Ultimate.png" /></button></div>
           <form onSubmit={(event) => void linkCpf(event)}>
@@ -268,8 +265,7 @@ export function UsersWorkspace() {
             <p className="permissions-form-note">O sistema valida os dígitos, guarda somente um identificador criptográfico e registra a alteração na auditoria.</p>
             <div className="permissions-form-actions"><button type="button" className="fs-btn" onClick={() => setLinkingMember(null)}>Cancelar</button><button type="submit" className="fs-btn fs-btn-primary" disabled={saving}>{saving ? 'Vinculando…' : 'Vincular CPF'}</button></div>
           </form>
-        </section>
-      </div>}
+        </ModalDialog>}
     </PageShell>
   );
 }
