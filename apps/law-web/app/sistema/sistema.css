@@ -31,7 +31,7 @@
 .perm-kpi--danger > strong { color: #B0463A; }
 
 .perm-insight {
-  margin: 0 0 12px; padding: 10px 14px; border-radius: 6px; border: 1px solid #DCD6E6;
+  margin: 0 0 12px; padding: 10px 14px; border-radius: var(--law-radius-sm); border: 1px solid #DCD6E6;
   background: linear-gradient(90deg, #ECE7F3 0%, #F1F3E6 100%); color: #3B1F5C; font-size: 13px;
   animation: perm-enter 0.42s ease both; animation-delay: 240ms;
 }
@@ -42,8 +42,8 @@
 
 .perm-bars { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
 .perm-bars li { display: grid; grid-template-columns: 110px minmax(0, 1fr) 32px; align-items: center; gap: 10px; font-size: 13px; color: #1E1A26; }
-.perm-bars__track { height: 10px; border-radius: 4px; background: #F0EEF4; overflow: hidden; }
-.perm-bars__fill { display: block; height: 100%; border-radius: 4px; transition: width 0.6s ease; animation: perm-grow 0.6s ease both; transform-origin: left; }
+.perm-bars__track { height: 10px; border-radius: var(--law-radius-xs); background: #F0EEF4; overflow: hidden; }
+.perm-bars__fill { display: block; height: 100%; border-radius: var(--law-radius-xs); transition: width 0.6s ease; animation: perm-grow 0.6s ease both; transform-origin: left; }
 .perm-bars b { font-family: 'JetBrains Mono', ui-monospace, monospace; font-weight: 500; text-align: right; }
 
 .perm-donut { display: flex; align-items: center; gap: 20px; position: relative; }
@@ -68,7 +68,7 @@
 .perm-matrix__table tbody th[scope='row'] { text-align: left; font-weight: 400; color: #1E1A26; }
 .perm-matrix__group th { padding-top: 14px; text-align: left; color: #6B6575; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
 .perm-matrix__profile {
-  position: relative; border: 0; background: transparent; padding: 4px 8px; border-radius: 4px; font: inherit; color: inherit; cursor: pointer;
+  position: relative; border: 0; background: transparent; padding: 4px 8px; border-radius: var(--law-radius-xs); font: inherit; color: inherit; cursor: pointer;
 }
 .perm-matrix__profile.is-active { background: #ECE7F3; color: #3B1F5C; font-weight: 600; }
 .perm-matrix__pending { display: inline-block; width: 6px; height: 6px; margin-left: 6px; border-radius: 50%; background: #D9A62E; vertical-align: middle; }
@@ -121,23 +121,23 @@
 
 /* Vários perfis por pessoa: etiquetas de perfil, menu de ações e editor de perfis. Raio de 6px, sem pílulas. */
 .perm-chips { white-space: normal; }
-.perm-chip { display: inline-block; margin: 2px 4px 2px 0; padding: 3px 8px; border-radius: 6px; font-size: 12px; }
+.perm-chip { display: inline-block; margin: 2px 4px 2px 0; padding: 3px 8px; border-radius: var(--law-radius-sm); font-size: 12px; }
 .perm-row-actions { position: relative; width: 48px; text-align: right; }
-.perm-menu-trigger { width: 32px; height: 32px; border: 1px solid transparent; border-radius: 6px; background: transparent; cursor: pointer; font-size: 16px; line-height: 1; }
+.perm-menu-trigger { width: 32px; height: 32px; border: 1px solid transparent; border-radius: var(--law-radius-sm); background: transparent; cursor: pointer; font-size: 16px; line-height: 1; }
 .perm-menu-trigger:hover, .perm-menu-trigger:focus-visible { border-color: var(--line, #d9d3e3); background: #fff; }
-.perm-menu { position: fixed; z-index: 1000; min-width: 168px; padding: 4px; border: 1px solid #d9d3e3; border-radius: 8px; background: #fff; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12); text-align: left; }
-.perm-menu button { display: block; width: 100%; padding: 8px 10px; border: 0; border-radius: 6px; background: transparent; text-align: left; cursor: pointer; font: inherit; }
+.perm-menu { position: fixed; z-index: 1000; min-width: 168px; padding: 4px; border: 1px solid #d9d3e3; border-radius: var(--law-radius-md); background: #fff; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12); text-align: left; }
+.perm-menu button { display: block; width: 100%; padding: 8px 10px; border: 0; border-radius: var(--law-radius-sm); background: transparent; text-align: left; cursor: pointer; font: inherit; }
 .perm-menu button:hover, .perm-menu button:focus-visible { background: #f3f0f8; }
 .perm-profile-options { display: grid; gap: 6px; margin: 12px 0; padding: 0; border: 0; }
-.perm-profile-option { display: flex; gap: 10px; align-items: center; min-height: 32px; padding: 4px 4px; border-radius: 4px; color: #1E1A26; font-size: 13px; cursor: pointer; }
+.perm-profile-option { display: flex; gap: 10px; align-items: center; min-height: 32px; padding: 4px 4px; border-radius: var(--law-radius-xs); color: #1E1A26; font-size: 13px; cursor: pointer; }
 .perm-profile-option:hover { background: #f3f0f8; }
 .perm-profile-options legend { padding: 0; margin-bottom: 4px; color: #6B6575; font-size: 12px; }
-.perm-profile-option input[type='checkbox'] { appearance: none; -webkit-appearance: none; flex: 0 0 auto; display: inline-grid; place-content: center; width: 16px; height: 16px; margin: 0; border: 1.5px solid #8C8497; border-radius: 4px; background: #fff; cursor: pointer; }
+.perm-profile-option input[type='checkbox'] { appearance: none; -webkit-appearance: none; flex: 0 0 auto; display: inline-grid; place-content: center; width: 16px; height: 16px; margin: 0; border: 1.5px solid #8C8497; border-radius: var(--law-radius-xs); background: #fff; cursor: pointer; }
 .perm-profile-option input[type='checkbox']:checked { border-color: #3B1F5C; background: #3B1F5C; }
 .perm-profile-option input[type='checkbox']:checked::after { content: ''; width: 8px; height: 4px; margin-top: -2px; border-left: 2px solid #fff; border-bottom: 2px solid #fff; transform: rotate(-45deg); }
 .perm-profile-option input[type='checkbox']:focus-visible { outline: 2px solid #3B1F5C; outline-offset: 2px; }
 .perm-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; padding-top: 16px; border-top: 1px solid #ECE8F2; }
-.perm-dialog { border-radius: 6px; font-family: inherit; }
+.perm-dialog { border-radius: var(--law-radius-sm); font-family: inherit; }
 .law-app-shell:has(.permissions-page) { background: radial-gradient(900px 520px at 4% 0%, rgb(183 190 126 / .34), transparent 62%), radial-gradient(900px 560px at 100% 0%, rgb(59 31 92 / .16), transparent 60%), linear-gradient(180deg, #efe9f7 0%, #f6f5f1 55%, #f0f2e2 100%); }
 
 /* Substituições de chefia em linha do tempo (REI-674, proposta C). */
@@ -148,8 +148,8 @@
 .perm-subs__row { display: grid; grid-template-columns: 230px 1fr 40px; gap: 12px; align-items: center; padding: 8px 0; border-top: 1px solid #EEEAF3; }
 .perm-subs__who { display: flex; flex-direction: column; min-width: 0; }
 .perm-subs__who span { font-size: 12px; }
-.perm-subs__track { position: relative; height: 22px; background: #F3F0F6; border-radius: 4px; }
-.perm-subs__bar { position: absolute; top: 0; bottom: 0; border-radius: 4px; transform-origin: left center; animation: perm-subs-grow 480ms ease-out both; animation-delay: calc(var(--i, 0) * 60ms); }
+.perm-subs__track { position: relative; height: 22px; background: #F3F0F6; border-radius: var(--law-radius-xs); }
+.perm-subs__bar { position: absolute; top: 0; bottom: 0; border-radius: var(--law-radius-xs); transform-origin: left center; animation: perm-subs-grow 480ms ease-out both; animation-delay: calc(var(--i, 0) * 60ms); }
 .perm-subs__bar--active { background: #5F6D1A; }
 .perm-subs__bar--scheduled { background: #9B84B5; }
 .perm-subs__bar--ended, .perm-subs__bar--revoked { background: #C5B8D6; }

@@ -24,7 +24,7 @@
 .audit-summary__split { display: grid; gap: 8px; padding: 12px 16px; }
 .audit-legend { display: flex; gap: 16px; margin: 0; padding: 0; list-style: none; font-size: 12px; color: var(--law-ink-soft); }
 .audit-legend i { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 2px; }
-.audit-meter { display: flex; height: 10px; overflow: hidden; border-radius: 4px; background: #e6e3ea; }
+.audit-meter { display: flex; height: 10px; overflow: hidden; border-radius: var(--law-radius-xs); background: #e6e3ea; }
 .audit-meter span { display: block; height: 100%; transition: width 600ms cubic-bezier(.2, .7, .2, 1); }
 .audit-summary .analytics__insight { margin: 0; }
 .audit-list { overflow: hidden; margin-bottom: 12px; }
