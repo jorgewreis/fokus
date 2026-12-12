@@ -7,7 +7,7 @@ import { FloatingMenu } from '../../floating-menu';
 import { Count, percent, stagger } from '../../analytics/charts';
 import { lawGet, lawSend, type LawInvitationList, type LawUnitMemberView } from '../../../lib/law-api';
 import { invitationStateLabel, roleLabel } from './invitation-view';
-import '../../sistema/usuarios/pessoa-form.css';
+import './pessoa-form.css';
 import '../sistema.css';
 import { StreamIcon } from '../../stream-icon';
 import { SubstitutesCard } from './substitutes-card';

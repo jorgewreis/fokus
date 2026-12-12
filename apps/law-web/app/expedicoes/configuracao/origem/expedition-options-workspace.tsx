@@ -17,7 +17,7 @@ import {
   type ExpeditionOptionState,
   type OptionListResult,
 } from '../../../tasks/expedition-option-catalog';
-import '../../tasks/tasks.css';
+import '../../../tasks/tasks.css';
 import './expedition-options.css';
 import { StreamIcon } from '../../../stream-icon';
 
