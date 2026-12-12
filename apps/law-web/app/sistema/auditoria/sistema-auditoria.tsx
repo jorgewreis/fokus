@@ -5,7 +5,7 @@ import { PageShell } from '@fokus/ui';
 import { lawGet, lawGetText } from '../../../lib/law-api';
 import { Audit } from '../../audit/audit-workspace';
 import { useLawSession } from '../../session-context';
-import '../../settings/permissions/permissions-panel.css';
+import '../sistema.css';
 import '../unidade/unidade.css';
 import './auditoria.css';
 

@@ -6,12 +6,12 @@ import { ModalDialog, PageHeading, PageShell } from '@fokus/ui';
 import { FloatingMenu } from '../../floating-menu';
 import { Count, percent, stagger } from '../../analytics/charts';
 import { lawGet, lawSend, type LawInvitationList, type LawUnitMemberView } from '../../../lib/law-api';
-import { invitationStateLabel, roleLabel } from '../../sistema/usuarios/invitation-view';
+import { invitationStateLabel, roleLabel } from './invitation-view';
 import '../../sistema/usuarios/pessoa-form.css';
-import './permissions-panel.css';
+import '../sistema.css';
 import { StreamIcon } from '../../stream-icon';
 import { SubstitutesCard } from './substitutes-card';
-import { dateLabel, identifier, useUnitAccess } from './unit-access';
+import { dateLabel, identifier, useUnitAccess } from '../unit-access';
 
 const situationColors = { active: '#5F6D1A', suspended: '#B0463A' };
 

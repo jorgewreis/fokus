@@ -1,12 +1,12 @@
 'use client';
 
-import Button from '../../action-button';
+import Button from '../../../action-button';
 import { PageShell } from '@fokus/ui';
-import { FloatingMenu } from '../../floating-menu';
+import { FloatingMenu } from '../../../floating-menu';
 import { useEffect, useState, type FormEvent } from 'react';
 import type { LawWorkSpaceSummary } from '@fokus/contracts';
-import { lawGet } from '../../../lib/law-api';
-import { useLawSession } from '../../session-context';
+import { lawGet } from '../../../../lib/law-api';
+import { useLawSession } from '../../../session-context';
 import {
   saveExpeditionOptions,
   useExpeditionOptionCatalog,
@@ -16,10 +16,10 @@ import {
   type ExpeditionOptionKind,
   type ExpeditionOptionState,
   type OptionListResult,
-} from '../../tasks/expedition-option-catalog';
+} from '../../../tasks/expedition-option-catalog';
 import '../../tasks/tasks.css';
 import './expedition-options.css';
-import { StreamIcon } from '../../stream-icon';
+import { StreamIcon } from '../../../stream-icon';
 
 const titles: Record<ExpeditionOptionKind, string> = {
   origin: 'Origem',

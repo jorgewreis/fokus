@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react
 import { ModalDialog, PageHeading, PageShell } from '@fokus/ui';
 import { LawApiError, lawGet, lawSend, type LawAuthorizationView, type LawUnitMemberView } from '../../../lib/law-api';
 import { nationalHolidays, type Coverage, type EventKind } from './holidays';
-import '../../settings/permissions/permissions-panel.css';
+import '../sistema.css';
 import './agenda.css';
 
 type CalendarEvent = { id: string; kind: EventKind; startsOn: string; endsOn: string; description: string; coverage: Coverage };

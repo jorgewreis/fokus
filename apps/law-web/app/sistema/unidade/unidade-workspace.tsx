@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { PageHeading, PageShell } from '@fokus/ui';
 import { lawGet, lawSend } from '../../../lib/law-api';
-import '../../settings/permissions/permissions-panel.css';
+import '../sistema.css';
 import './unidade.css';
 
 type UnitData = { name: string; publicName: string | null; organizationName: string | null; document: string | null; address: string | null; city: string | null; contact: string | null };
