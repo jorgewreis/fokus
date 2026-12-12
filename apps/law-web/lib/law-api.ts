@@ -143,13 +143,14 @@ async function request(path: string, init: RequestInit): Promise<Response> {
 }
 
 /**
- * Com `guard`, a resposta só é aceita se tiver a forma esperada; senão vira `LawApiError` 502 `unexpected_payload`
+ * Com `guard`, a resposta só é aceita se tiver a forma esperada (sem ele, basta ser objeto ou lista); senão vira `LawApiError` 502 `unexpected_payload`
  * em vez de quebrar mais tarde numa tela (REI-695).
  */
 export async function lawGet<T>(path: string, guard?: (value: unknown) => value is T): Promise<T> {
   const response = await request(path, { method: 'GET' });
   const body: unknown = await response.json();
-  if (guard && !guard(body)) throw new LawApiError(502, 'unexpected_payload');
+  // Sem guarda específico, ao menos um objeto ou lista: `null` ou texto solto quebraria quem lê campos da resposta.
+  if (guard ? !guard(body) : typeof body !== 'object' || body === null) throw new LawApiError(502, 'unexpected_payload');
   return body as T;
 }
 

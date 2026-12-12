@@ -23,10 +23,6 @@
 .task-panel .panel-task-meta label { display: inline-flex; flex-direction: row; align-items: center; gap: 4px; }
 .task-panel .panel-task-meta input[type='checkbox'] { width: 16px; height: 16px; min-height: 0; margin: 0; padding: 0; }
 .panel-task-meta img { opacity: 0.6; vertical-align: middle; }
-.panel-task-state { padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 600; background: #EDE8F3; color: #3B1F5C; cursor: help; }
-.panel-task-state.is-in { background: #F1F4DC; color: #4F5A14; }
-.panel-task-state.is-out { background: #ECECEA; color: #5E5E58; }
-.panel-task-state.is-waiting { background: #FBF0C4; color: #5C4300; }
 .panel-task-list .panel-task-stages { grid-column: 1 / -1; }
 
 .panel-questions { display: grid; gap: 6px; margin: 0 0 8px; padding: 8px 10px; border: 1px solid var(--task-line); border-radius: 6px; }

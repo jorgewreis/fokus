@@ -9,7 +9,7 @@ import type {
   LawCentralHistory,
   LawWorkSpaceSummary,
 } from '@fokus/contracts';
-import { LAW_ANALYTICS_DEFAULT_LAYOUT } from '@fokus/contracts';
+import { LAW_ANALYTICS_DEFAULT_LAYOUT, isLawAnalyticsLayout } from '@fokus/contracts';
 import { EmptyState, PageShell } from '@fokus/ui';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { lawApiBaseUrl, lawGet, lawSend } from '../../lib/law-api';
@@ -84,7 +84,7 @@ function Analytics() {
     Promise.all([
       lawGet<LawWorkSpaceSummary[]>('/workspaces'),
       // Sem preferência salva (ou se ela não puder ser lida), a central abre no padrão.
-      lawGet<LawAnalyticsLayout>('/me/view-preferences/analytics').catch(() => LAW_ANALYTICS_DEFAULT_LAYOUT),
+      lawGet<LawAnalyticsLayout>('/me/view-preferences/analytics', isLawAnalyticsLayout).catch(() => LAW_ANALYTICS_DEFAULT_LAYOUT),
     ])
       .then(([available, saved]) => {
         if (!active) return;
