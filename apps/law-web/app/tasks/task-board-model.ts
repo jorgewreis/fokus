@@ -149,3 +149,44 @@ export function resolveStageName(
 export function allowsStage(row: Pick<LawTaskListRow, 'nextStages'>, stage: string): boolean {
   return row.nextStages.some((next) => next.code === stage);
 }
+
+/** A move shown before the server answers: the task already sits in the target column. */
+export type OptimisticMove = { taskId: string; stage: BoardStage };
+
+/** The rows as the board shows them while a move is pending or settling; the server's rows are not changed. */
+export function withOptimisticMove<T extends Pick<LawTaskListRow, 'id' | 'stage'>>(rows: readonly T[], move: OptimisticMove | null): readonly T[] {
+  if (!move) return rows;
+  return rows.map((row) => (row.id === move.taskId && row.stage.code !== move.stage.code
+    ? {
+      ...row,
+      stage: {
+        ...row.stage,
+        code: move.stage.code,
+        name: move.stage.name,
+        category: (move.stage.category ?? row.stage.category) as T['stage']['category'],
+      },
+    }
+    : row));
+}
+
+/** What a dragged card carries: where it is and where the server says it may go. */
+export type BoardDragSource = { taskId: string; from: string; allowed: readonly string[] };
+
+export function boardDragData(row: Pick<LawTaskListRow, 'id' | 'stage' | 'nextStages'>): BoardDragSource {
+  return { taskId: row.id, from: row.stage.code, allowed: row.nextStages.map((stage) => stage.code) };
+}
+
+/** Reads the drag data back; anything that is not a board card yields null. */
+export function readBoardDragSource(data: Record<string | symbol, unknown>): BoardDragSource | null {
+  const { taskId, from, allowed } = data;
+  if (typeof taskId !== 'string' || typeof from !== 'string' || !Array.isArray(allowed)) return null;
+  return { taskId, from, allowed: allowed.filter((code): code is string => typeof code === 'string') };
+}
+
+/** How a column answers the card being dragged: its own column, a stage it may move to, or one it may not. */
+export type BoardDropHint = 'origin' | 'allowed' | 'blocked';
+
+export function boardDropHint(source: BoardDragSource, stage: string): BoardDropHint {
+  if (source.from === stage) return 'origin';
+  return source.allowed.includes(stage) ? 'allowed' : 'blocked';
+}

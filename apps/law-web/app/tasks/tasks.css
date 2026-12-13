@@ -154,8 +154,16 @@
 .task-board-feedback > p { margin: 0; }
 .task-board-feedback--recoverable { padding: 6px 8px; border: 1px solid var(--task-line); border-radius: var(--law-radius-sm); background: var(--law-surface); }
 .task-board { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; margin-bottom: 8px; }
-.task-board__column { min-height: 140px; padding: 8px; border: 1px solid var(--task-line); border-radius: var(--law-radius-sm); background: var(--task-soft); }
-.task-board__column.is-over { border-color: var(--task-accent); box-shadow: inset 0 0 0 1px var(--task-accent); }
+.task-board__column { position: relative; min-height: 140px; padding: 8px; border: 1px solid var(--task-line); border-radius: var(--law-radius-sm); background: var(--task-soft); transition: border-color var(--law-motion-duration-fast) var(--law-motion-ease-out), opacity var(--law-motion-duration-fast) var(--law-motion-ease-out); }
+/* While a card is dragged, the columns it may go to are marked and the others step back. */
+.task-board__column--allowed { border-style: dashed; border-color: var(--task-accent); }
+.task-board__column--blocked { opacity: .55; }
+/* The indicator glides between columns (Motion layoutId); it sits over the column and never takes the pointer. */
+.task-board__drop { position: absolute; inset: -1px; z-index: 1; border: 2px solid var(--task-accent); border-radius: var(--law-radius-sm); background: color-mix(in srgb, var(--task-accent) 7%, transparent); pointer-events: none; }
+.task-board__drop--blocked { border-color: var(--task-overdue); background: color-mix(in srgb, var(--task-overdue) 6%, transparent); }
+/* The drag image: a copy of the card, lifted. The frame gives room to the shadow and the tilt. */
+.task-card-preview { --task-accent: var(--law-primary); --task-line: var(--law-border); width: max-content; }
+.task-card-preview .task-card { transform: rotate(-1.5deg); border-color: var(--task-accent); box-shadow: 0 10px 22px rgb(9 19 35 / .18); }
 .task-board__column h3 { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 0 0 6px; font-size: 13px; font-weight: 600; }
 .task-board__column-name { min-width: 0; }
 .task-board__column-count { flex: none; min-width: 1.5em; padding: 0 6px; border-radius: var(--law-radius-xs); background: var(--law-surface); color: var(--law-ink-soft); font-variant-numeric: tabular-nums; font-weight: 600; text-align: center; }
