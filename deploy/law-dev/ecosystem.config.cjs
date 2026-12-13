@@ -3,7 +3,7 @@
 // Este arquivo é lido a partir da própria release (.../releases/<sha>/ecosystem.config.cjs), e os processos apontam para
 // essa pasta, não para o symlink `current`: `pm2 startOrReload <release>/ecosystem.config.cjs` troca cwd e script para a
 // release nova, e `wait_ready` só derruba a instância antiga da API quando a nova já atende (REI-688). Ambientes no mesmo
-// servidor (DEV, staging, produção) se distinguem por shared/deploy.env: sufixo dos nomes no PM2 e portas.
+// servidor (DEV e produção) se distinguem por shared/deploy.env: sufixo dos nomes no PM2 e portas.
 const fs = require('node:fs');
 const path = require('node:path');
 
