@@ -4,6 +4,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { LawSession } from '@fokus/auth';
 import { lawSystemSummarySchema } from '@fokus/contracts';
 import { AuthorizationDeniedError, UnitPolicyDeniedError, InvalidAssignmentError, WorkItemNotFoundError, WorkItemClosedError, ProcessInclusionTargetNotFoundError, InvalidRoleProfileError, RoleProfileNotFoundError, UnitMemberNotFoundError, ActiveProfileUnavailableError, LastAdministratorError, InvalidMemberCpfError, MemberCpfAlreadyLinkedError } from './authorization-errors.js';
+import { ProfileLeavesManySectorsError } from './profile-sectors.js';
 import { AuthorizationService, LAW_PERMISSIONS, LAW_ROLES, SubstituteNotFoundError, type LawPermission, type LawRole } from './authorization.js';
 
 export function registerAuthorization(app: FastifyInstance, pool: Pool, cpfIdentitySecret: string): void {
@@ -145,6 +146,7 @@ export function registerAuthorization(app: FastifyInstance, pool: Pool, cpfIdent
       if (error instanceof AuthorizationDeniedError) return reply.code(403).send({ error: 'permission_denied' });
       if (error instanceof RoleProfileNotFoundError || error instanceof UnitMemberNotFoundError) return reply.code(404).send({ error: 'profile_or_member_not_found' });
       if (error instanceof LastAdministratorError) return reply.code(409).send({ error: 'last_administrator' });
+      if (error instanceof ProfileLeavesManySectorsError) return reply.code(409).send({ error: 'profile_leaves_many_sectors', reason: error.sectors.join(', ') });
       if (error instanceof InvalidRoleProfileError) return reply.code(422).send({ error: 'invalid_profiles' });
       throw error;
     }
@@ -165,6 +167,7 @@ export function registerAuthorization(app: FastifyInstance, pool: Pool, cpfIdent
       if (error instanceof AuthorizationDeniedError) return reply.code(403).send({ error: 'permission_denied' });
       if (error instanceof RoleProfileNotFoundError || error instanceof UnitMemberNotFoundError) return reply.code(404).send({ error: 'profile_or_member_not_found' });
       if (error instanceof LastAdministratorError) return reply.code(409).send({ error: 'last_administrator' });
+      if (error instanceof ProfileLeavesManySectorsError) return reply.code(409).send({ error: 'profile_leaves_many_sectors', reason: error.sectors.join(', ') });
       throw error;
     }
   });
