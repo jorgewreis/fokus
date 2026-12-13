@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type HTMLAttributes, type MouseEvent, type ReactNode, type RefObject } from 'react';
+import { useLayoutEffect, useRef, useState, type HTMLAttributes, type MouseEvent, type ReactNode, type RefObject } from 'react';
 import { createDialogStack, tabTarget } from './dialog-focus';
 
 const stack = createDialogStack();
@@ -16,16 +16,19 @@ function focusablesIn(container: HTMLElement): HTMLElement[] {
  * Comportamento de janela modal (REI-770): leva o foco para dentro ao abrir, fecha com Escape, prende o Tab
  * dentro da janela e devolve o foco ao elemento que a abriu quando ela sai da tela. O hook vale enquanto o
  * componente que o usa está montado; com uma janela sobre a outra, só a de cima reage.
+ *
+ * Efeitos de layout, não passivos: numa transição de visão (Etapa 4b) o React só roda os efeitos passivos quando a
+ * animação termina, e a janela ficaria esse tempo sem foco e sem ouvir o Escape.
  */
 export function useModalDialog<T extends HTMLElement = HTMLDivElement>(onClose: () => void) {
   const ref = useRef<T | null>(null);
   const closeRef = useRef(onClose);
   // Atualizado depois de cada renderização (não durante): o listener sempre chama o onClose mais recente.
-  useEffect(() => { closeRef.current = onClose; });
+  useLayoutEffect(() => { closeRef.current = onClose; });
   // Lido na renderização, antes de o autoFocus da janela mover o foco: é o gatilho que a abriu.
   const [trigger] = useState<HTMLElement | null>(() => (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement ? document.activeElement : null));
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const dialog = ref.current;
     if (!dialog) return undefined;
     const id = Symbol('dialog');
