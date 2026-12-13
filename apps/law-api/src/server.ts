@@ -1,5 +1,4 @@
 import type { RowDataPacket } from 'mysql2/promise';
-import { CnjTableService, registerCnjTableRoutes, registerProcessPreviewRoute } from './cnj-tables.js';
 import { createSupportTicketGate, supportAccessLimit } from './support-tickets.js';
 import Fastify from 'fastify';
 import cors from '@fastify/cors';
@@ -7,45 +6,18 @@ import { randomBytes } from 'node:crypto';
 import { createCloudOidcVerifier } from '@fokus/auth/oidc';
 import { DEFAULT_AUTH_RATE_LIMITS, DEFAULT_SESSION_TTL, readSessionTtlMs, registerLawAuthentication } from './auth.js';
 import { BackgroundJobs } from './background-jobs.js';
-import { registerHealthRoutes } from './health.js';
-import { registerAuthorization } from './authorization-routes.js';
-import { ModuleAccessService, registerModuleGate } from './module-access.js';
-import { registerProcessRoutes } from './process-routes.js';
-import { registerPeopleRoutes } from './people.js';
-import { registerTaskCatalogRoutes } from './task-catalog.js';
-import { registerExpeditionRoutes } from './expedition-routes.js';
-import { registerComplianceRoutes } from './compliance.js';
-import { registerHierarchyRuleRoutes } from './hierarchy-rules.js';
-import { registerTaskModelRoutes } from './task-models.js';
-import { registerAgendaRoutes } from './agenda.js';
 import { DeadlineAdjuster } from './unit-calendar.js';
-import { registerSectorRoutes } from './sectors.js';
-import { registerTaskStageRoutes } from './task-stages.js';
-import { registerExpeditionOptionRoutes } from './expedition-options.js';
-import { registerWorkListingRoutes } from './work-listing.js';
-import { registerOrderingRoutes } from './ordering.js';
-import { registerAllocationRoutes } from './allocation.js';
-import { registerSignatureRoutes } from './signatures.js';
-import { registerNotificationRoutes } from './notifications.js';
-import { registerMessageRoutes } from './messages.js';
-import { registerMovementLinkRoutes } from './movement-links.js';
-import { CourtConsultationService, registerCourtConsultationRoutes } from './court-consultations.js';
+import { CnjTableService } from './cnj-tables.js';
+import { CourtConsultationService } from './court-consultations.js';
+import { parseCloudServiceConfig } from './unit-invitations.js';
+import { registerLawRoutes } from './law-routes.js';
+import { registerOpenApi } from './openapi.js';
 import { courtSourcesFromEnv } from './court-sources.js';
-import { registerAuditTrailRoutes } from './audit-trail.js';
-import { registerAnalyticsRoutes } from './analytics.js';
 import { CentralSnapshotService } from './central-snapshots.js';
 import { TaskEscalationService } from './task-escalation.js';
-import { registerCentralHistoryRoutes } from './central-history.js';
-import { registerCentralDeadlinesRoutes } from './central-deadlines.js';
-import { registerSpaceConfigurationRoutes } from './space-configuration.js';
 import { lawFastifyOptions, parseTrustProxy, registerErrorBoundary, registerSecurityHeaders } from './observability.js';
 import { readRateLimit, registerGlobalRateLimit } from './rate-limit.js';
 import { createLawDatabase, readLawDatabaseConfig } from './database.js';
-import { registerUnitProjectionRoutes } from './unit-projection.js';
-import { parseCloudServiceConfig, registerUnitInvitationRoutes, UnitInvitationService } from './unit-invitations.js';
-import { registerUnitAuditRoutes } from './unit-audit.js';
-import { registerUnitPolicyRoutes } from './unit-policies.js';
-import { registerUnitSummaryIngestRoute, registerUnitSummaryRoutes } from './unit-summary.js';
 import { MysqlLawSessionStore } from './mysql-session-store.js';
 import { createMysqlTenantScopedRepository, MysqlLawProfileStore, MysqlTenantContextResolver } from './tenancy.js';
 
@@ -54,6 +26,8 @@ const trustProxy = parseTrustProxy(process.env.LAW_TRUST_PROXY);
 const app = Fastify(lawFastifyOptions(true, trustProxy));
 registerErrorBoundary(app);
 registerSecurityHeaders(app, { strictTransportSecurity: nodeEnv === 'production' });
+// OpenAPI gerado dos schemas das rotas; /openapi.json e /docs só com LAW_API_DOCS=on (desenvolvimento e homologação).
+await registerOpenApi(app, { serveDocs: process.env.LAW_API_DOCS === 'on' });
 if (nodeEnv === 'production' && trustProxy === false) {
   app.log.warn('LAW_TRUST_PROXY não definido: atrás de um proxy reverso todos os clientes dividem o mesmo limite de tentativas de login.');
 }
@@ -132,48 +106,44 @@ registerLawAuthentication(app, {
   },
   supportTicketGate: createSupportTicketGate(database, supportAccessLimit(process.env.LAW_SUPPORT_MAX_ACCESSES)),
 });
-registerAuthorization(app, database, cpfIdentitySecret);
-registerModuleGate(app, new ModuleAccessService(database));
-registerPeopleRoutes(app, database, cpfIdentitySecret);
-registerTaskCatalogRoutes(app, database);
-registerExpeditionRoutes(app, database);
-registerComplianceRoutes(app, database);
-registerHierarchyRuleRoutes(app, database);
-registerTaskModelRoutes(app, database);
-registerSectorRoutes(app, database);
+// Serviços que as rotas e os jobs dividem.
 const deadlineAdjuster = new DeadlineAdjuster(database);
-registerAgendaRoutes(app, database, cpfIdentitySecret, (scope) => deadlineAdjuster.run(scope));
-registerTaskStageRoutes(app, database);
-registerExpeditionOptionRoutes(app, database);
-registerWorkListingRoutes(app, database);
-registerOrderingRoutes(app, database);
-registerSpaceConfigurationRoutes(app, database);
-registerAllocationRoutes(app, database);
-registerSignatureRoutes(app, database);
-registerNotificationRoutes(app, database);
-registerMessageRoutes(app, database);
 // Sources exist only when configured in the environment; without them consultations answer as unavailable.
 const courtService = new CourtConsultationService(database, courtSourcesFromEnv());
-registerCourtConsultationRoutes(app, database, courtService);
-const courtIntervalMs = Number(process.env.LAW_COURT_WORKER_INTERVAL_MS ?? 0);
-if (Number.isInteger(courtIntervalMs) && courtIntervalMs >= 1000) {
-  jobs.every('court-consultations', courtIntervalMs, () => courtService.runDue());
-}
 // Tabelas unificadas de classes e assuntos do CNJ: cópia local, carregada na primeira vez e renovada quando antiga.
 // Em produção (que inclui o DEV) vale o endereço público da TPU, salvo LAW_TPU_SYNC=off. Fora dela, só se LAW_TPU_URL estiver definido.
 const tpuUrl = process.env.LAW_TPU_SYNC === 'off' ? null
   : process.env.LAW_TPU_URL ?? (process.env.NODE_ENV === 'production' ? 'https://gateway.cloud.pje.jus.br/tpu/api/v1/publico/download' : null);
 const cnjTables = new CnjTableService(database, tpuUrl);
-registerCnjTableRoutes(app, cnjTables);
-registerProcessPreviewRoute(app, courtService, cnjTables);
-registerMovementLinkRoutes(app, database, cnjTables);
-registerProcessRoutes(app, database, cpfIdentitySecret, { tables: cnjTables, court: courtService });
+const unitProjectionSecret = process.env.LAW_UNIT_PROJECTION_SECRET;
+if (unitProjectionSecret) {
+  if (Buffer.byteLength(unitProjectionSecret) < 32) throw new Error('LAW_UNIT_PROJECTION_SECRET deve conter ao menos 32 bytes.');
+  if (!oidcIssuer) throw new Error('CLOUD_OIDC_ISSUER é obrigatório para a projeção de lotação.');
+}
+
+registerLawRoutes(app, {
+  database,
+  cpfIdentitySecret,
+  courtService,
+  cnjTables,
+  adjustDeadlines: (scope) => deadlineAdjuster.run(scope),
+  // Endereço do portal do Fokus Cloud, por ambiente, para o botão "Gerenciar no portal" (REI-719).
+  portalUrl: process.env.LAW_CLOUD_PORTAL_URL?.replace(/\/+$/, '') || null,
+  unitProjection: unitProjectionSecret && oidcIssuer ? { secret: unitProjectionSecret, issuer: oidcIssuer } : null,
+  // Convite e cadastro de pessoas pelo Law (REI-727): chama o Cloud por credencial de serviço. Sem LAW_SERVICE_SECRET e
+  // LAW_CLOUD_SERVICE_URL o recurso fica indisponível (503) e a interface esconde os botões.
+  cloudService: parseCloudServiceConfig(process.env, nodeEnv !== 'production'),
+  pingDatabase: () => database.query('SELECT 1'),
+});
+
+const courtIntervalMs = Number(process.env.LAW_COURT_WORKER_INTERVAL_MS ?? 0);
+if (Number.isInteger(courtIntervalMs) && courtIntervalMs >= 1000) {
+  jobs.every('court-consultations', courtIntervalMs, () => courtService.runDue());
+}
 if (tpuUrl) {
   jobs.after('tpu-sync-initial', 5000, () => cnjTables.syncDue());
   jobs.every('tpu-sync', Number(process.env.LAW_TPU_SYNC_INTERVAL_MS ?? 6 * 60 * 60 * 1000), () => cnjTables.syncDue());
 }
-registerAuditTrailRoutes(app, database);
-registerAnalyticsRoutes(app, database);
 // Retrato diário da Central: uma gravação por dia, às 00:05 de Salvador. Repetir no mesmo dia não duplica (ON DUPLICATE KEY).
 const centralSnapshots = new CentralSnapshotService(database);
 jobs.dailyAtBahia('central-snapshot', 0, 5, () => centralSnapshots.runDaily(new Date()));
@@ -189,26 +159,6 @@ jobs.every('session-cleanup', Number(process.env.LAW_SESSION_CLEANUP_INTERVAL_MS
   const removed = await sessionStore.deleteExpired(Date.now());
   if (removed > 0) app.log.info({ removed }, 'expired sessions removed');
 }, 60_000);
-registerCentralHistoryRoutes(app, database);
-registerCentralDeadlinesRoutes(app, database);
-
-const unitProjectionSecret = process.env.LAW_UNIT_PROJECTION_SECRET;
-if (unitProjectionSecret) {
-  if (Buffer.byteLength(unitProjectionSecret) < 32) throw new Error('LAW_UNIT_PROJECTION_SECRET deve conter ao menos 32 bytes.');
-  if (!oidcIssuer) throw new Error('CLOUD_OIDC_ISSUER é obrigatório para a projeção de lotação.');
-  registerUnitProjectionRoutes(app, database, { secret: unitProjectionSecret, issuer: oidcIssuer });
-  registerUnitSummaryIngestRoute(app, database, { secret: unitProjectionSecret, issuer: oidcIssuer });
-}
-// Endereço do portal do Fokus Cloud, por ambiente, para o botão "Gerenciar no portal" (REI-719).
-registerUnitSummaryRoutes(app, database, process.env.LAW_CLOUD_PORTAL_URL?.replace(/\/+$/, '') || null);
-registerUnitPolicyRoutes(app, database);
-// Convite e cadastro de pessoas pelo Law (REI-727): chama o Cloud por credencial de serviço. Sem LAW_SERVICE_SECRET e
-// LAW_CLOUD_SERVICE_URL o recurso fica indisponível (503) e a interface esconde os botões.
-registerUnitInvitationRoutes(app, new UnitInvitationService(database, (session) => app.authorizationService.resolve(session),
-  parseCloudServiceConfig(process.env, nodeEnv !== 'production')));
-registerUnitAuditRoutes(app, database);
-
-registerHealthRoutes(app, { pingDatabase: () => database.query('SELECT 1') });
 
 const port = Number(process.env.PORT ?? 3401);
 const host = process.env.HOST ?? '127.0.0.1';

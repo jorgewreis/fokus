@@ -1,4 +1,4 @@
-import Fastify, { type FastifyInstance } from 'fastify';
+import type { FastifyInstance } from 'fastify';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Pool } from 'mysql2/promise';
 import {
@@ -14,14 +14,14 @@ import {
   type LawCentralLayout,
   type LawTaskListQuery,
 } from '@fokus/contracts';
-import type { LawSession } from '@fokus/auth';
-import type { AuthorizationService, AuthorizationSnapshot } from '../src/authorization.js';
+import type { AuthorizationSnapshot, LawRole } from '../src/authorization.js';
 import { describeDue, localDayBounds, progressOf, registerWorkListingRoutes, WorkListingService, namedDayBounds, withLockedCards } from '../src/work-listing.js';
+import { buildRouteTestApp, syntheticAuthorization } from './helpers/route-app.js';
 
-const session: LawSession = {
-  issuer: 'https://cloud.synthetic.test', subject: 'synthetic-server', cpfHash: 'a'.repeat(64), issuedAt: Date.now(), authenticatedAt: Date.now(),
-  mfaVerifiedAt: Date.now(), mfaMethods: ['totp'], tenant: { organizationId: 'synthetic-org', unitId: 'synthetic-unit' },
-};
+/** Aplicação de rota com sessão, gate de permissão e handler de erros, como em produção; o serviço é substituído pelo teste. */
+function routeApp(permissions: AuthorizationSnapshot['permissions'], role: LawRole = 'server'): FastifyInstance {
+  return buildRouteTestApp({ authorization: syntheticAuthorization(permissions, { role }) });
+}
 
 describe('task listing deadlines', () => {
   it('delimits the day in America/Bahia, not in UTC', () => {
@@ -84,12 +84,7 @@ describe('task listing routes', () => {
 
   async function build(permissions: AuthorizationSnapshot['permissions']) {
     const calls: LawTaskListQuery[] = [];
-    app = Fastify();
-    app.decorateRequest('lawSession', null);
-    app.addHook('onRequest', async (request) => { request.lawSession = session; });
-    app.decorate('authorizationService', {
-      resolve: async () => ({ role: 'server', moduleEnabled: true, permissions, policies: {}, substitute: false }),
-    } as unknown as AuthorizationService);
+    app = routeApp(permissions);
     const service = new WorkListingService({} as Pool);
     service.listTasks = async (_session, _role, _spaceId, query) => { calls.push(query); return {} as never; };
     service.listWorkspaces = async () => [];
@@ -135,12 +130,7 @@ describe('central layout routes', () => {
 
   async function build() {
     const saved: LawCentralLayout[] = [];
-    app = Fastify();
-    app.decorateRequest('lawSession', null);
-    app.addHook('onRequest', async (request) => { request.lawSession = session; });
-    app.decorate('authorizationService', {
-      resolve: async () => ({ role: 'server', moduleEnabled: true, permissions: ['work.read'], policies: {}, substitute: false }),
-    } as unknown as AuthorizationService);
+    app = routeApp(['work.read']);
     const service = new WorkListingService({} as Pool);
     service.readCentralLayout = async () => defaultLawCentralLayout();
     service.saveCentralLayout = async (_session, layout) => { saved.push(layout); };
@@ -169,17 +159,12 @@ describe('central layout routes', () => {
 });
 
 describe('home layout preferences', () => {
-  let app: ReturnType<typeof Fastify>;
+  let app: FastifyInstance;
   afterEach(async () => { await app.close(); });
 
-  async function build(permissions: string[]) {
+  async function build(permissions: AuthorizationSnapshot['permissions']) {
     const saved: LawHomeLayout[] = [];
-    app = Fastify();
-    app.decorateRequest('lawSession', null);
-    app.addHook('onRequest', async (request) => { request.lawSession = session; });
-    app.decorate('authorizationService', {
-      resolve: async () => ({ role: 'server', moduleEnabled: true, permissions, policies: {}, substitute: false }),
-    } as unknown as AuthorizationService);
+    app = routeApp(permissions);
     const service = new WorkListingService({} as Pool);
     service.readHomeLayout = async () => defaultLawHomeLayout();
     service.saveHomeLayout = async (_session, layout) => { saved.push(layout); };
@@ -242,18 +227,13 @@ describe('home layout preferences', () => {
 describe('home unit default and locked cards', () => {
   const base = defaultLawHomeLayout();
   const unitDefault: LawHomeUnitDefault = { version: 1, cards: base.cards, locked: ['exp.overdue'] };
-  let app: ReturnType<typeof Fastify>;
+  let app: FastifyInstance;
   afterEach(async () => { await app?.close(); });
 
-  async function build(permissions: string[]) {
+  async function build(permissions: AuthorizationSnapshot['permissions']) {
     const saved: LawHomeUnitDefault[] = [];
     let cleared = 0;
-    app = Fastify();
-    app.decorateRequest('lawSession', null);
-    app.addHook('onRequest', async (request) => { request.lawSession = session; });
-    app.decorate('authorizationService', {
-      resolve: async () => ({ role: 'lead', moduleEnabled: true, permissions, policies: {}, substitute: false }),
-    } as unknown as AuthorizationService);
+    app = routeApp(permissions, 'lead');
     const service = new WorkListingService({} as Pool);
     service.readHomeSettings = async (_session, canManage) => ({ locked: unitDefault.locked, canManage });
     service.saveUnitDefault = async (_session, value) => { saved.push(value); };

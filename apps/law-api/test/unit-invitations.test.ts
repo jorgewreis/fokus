@@ -1,13 +1,16 @@
 import { createHash, createHmac } from 'node:crypto';
-import Fastify, { type FastifyInstance } from 'fastify';
+import type { FastifyInstance } from 'fastify';
 import type { LawSession } from '@fokus/auth';
 import type { Pool } from 'mysql2/promise';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { AuthorizationSnapshot } from '../src/authorization.js';
 import { resolveLawAuthorization } from '../src/authorization.js';
+import { authorizationErrors } from '../src/authorization-routes.js';
+import { registerDomainErrors } from '../src/http-errors.js';
 import {
   CloudUnavailableError, maskEmail, parseCloudServiceConfig, registerUnitInvitationRoutes, serviceSignature, UnitInvitationService,
 } from '../src/unit-invitations.js';
+import { buildRouteTestApp } from './helpers/route-app.js';
 
 const secret = 'segredo-de-servico-com-mais-de-trinta-e-dois-bytes';
 const session = { issuer: 'https://dev.fokuscloud.com.br', subject: 'USR-CHEFE', tenant: { organizationId: 'tjba', unitId: '1vcrime-ilheus' } } as unknown as LawSession;
@@ -148,9 +151,9 @@ describe('rotas', () => {
   afterEach(async () => { await app?.close(); });
 
   async function build(role: 'administrator' | 'lead' | 'server', fetcher: typeof fetch, cloud: typeof config | null = config, pool = fakePool().pool) {
-    app = Fastify();
-    app.decorateRequest('lawSession', null);
-    app.addHook('onRequest', async (request) => { request.lawSession = session; });
+    // As rotas são `permission: 'session'`: quem recusa é o serviço, com AuthorizationDeniedError, que a tabela de autorização traduz em 403.
+    app = buildRouteTestApp({ session });
+    registerDomainErrors(app, authorizationErrors);
     registerUnitInvitationRoutes(app, service(role, fetcher, pool, cloud));
     await app.ready();
   }

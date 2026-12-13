@@ -4,7 +4,9 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { isValidCnjNumber, type LawCourtConsultation, type LawCourtConsultationList, type LawCourtEntry,
   type LawCourtSourceCode } from '@fokus/contracts';
 import type { LawSession } from '@fokus/auth';
-import { hasLawPermission, type LawRole } from './authorization.js';
+import type { LawRole } from './authorization.js';
+import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js';
+import { lawContext } from './permission-gate.js';
 import { ProcessService } from './processes.js';
 import { SectorMoveService } from './sector-moves.js';
 
@@ -240,30 +242,27 @@ const cnjParams = {
   type: 'object', additionalProperties: false, required: ['cnj'], properties: { cnj: { type: 'string', minLength: 1, maxLength: 25 } },
 } as const;
 
+export const courtConsultationErrors: readonly DomainErrorMapping[] = [
+  [CourtProcessNotFoundError, 404, 'process_not_found'],
+  [CourtConsultationRestrictedError, 409, 'court_consultation_restricted'],
+  [CourtConsultationUnavailableError, 409, 'court_consultation_unavailable'],
+];
+
 export function registerCourtConsultationRoutes(app: FastifyInstance, pool: Pool,
   service = new CourtConsultationService(pool)): void {
+  registerDomainErrors(app, courtConsultationErrors);
   const handle = async <T>(request: FastifyRequest<{ Params: { cnj: string } }>, reply: FastifyReply,
     action: (session: LawSession, role: LawRole, cnj: string) => Promise<T>) => {
-    reply.header('Cache-Control', 'no-store');
-    const session = (request as unknown as { lawSession: LawSession }).lawSession;
-    const authorization = await app.authorizationService.resolve(session);
-    if (!authorization || !hasLawPermission(authorization, 'process.read')) return reply.code(403).send({ error: 'permission_denied' });
+    const { session, authorization } = lawContext(request);
     if (!isValidCnjNumber(request.params.cnj)) return reply.code(422).send({ error: 'invalid_cnj' });
-    try {
-      const result = await action(session, authorization.role, request.params.cnj);
-      return result === undefined ? reply.code(202).send() : reply.send(result);
-    } catch (error) {
-      if (error instanceof CourtProcessNotFoundError) return reply.code(404).send({ error: 'process_not_found' });
-      if (error instanceof CourtConsultationRestrictedError) return reply.code(409).send({ error: 'court_consultation_restricted' });
-      if (error instanceof CourtConsultationUnavailableError) return reply.code(409).send({ error: 'court_consultation_unavailable' });
-      throw error;
-    }
+    const result = await action(session, authorization.role, request.params.cnj);
+    return result === undefined ? reply.code(202).send() : reply.send(result);
   };
   type Route = { Params: { cnj: string } };
-  app.get<Route>('/processes/:cnj/consultations', { schema: { params: cnjParams } },
+  app.get<Route>('/processes/:cnj/consultations', { schema: { params: cnjParams }, config: { permission: 'process.read' } },
     (request, reply) => handle(request, reply, (session, role, cnj) => service.list(session, role, cnj)));
-  app.post<Route>('/processes/:cnj/consultations', { schema: { params: cnjParams } },
+  app.post<Route>('/processes/:cnj/consultations', { schema: { params: cnjParams }, config: { permission: 'process.read' } },
     (request, reply) => handle(request, reply, (session, role, cnj) => service.request(session, role, cnj)));
-  app.post<Route>('/processes/:cnj/consultations/seen', { schema: { params: cnjParams } },
+  app.post<Route>('/processes/:cnj/consultations/seen', { schema: { params: cnjParams }, config: { permission: 'process.read' } },
     (request, reply) => handle(request, reply, (session, role, cnj) => service.markSeen(session, role, cnj)));
 }

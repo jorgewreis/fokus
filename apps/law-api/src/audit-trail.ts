@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Pool, RowDataPacket } from 'mysql2/promise';
-import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { FastifyInstance } from 'fastify';
 import type {
   LawAllocationDraw,
   LawAllocationTrailEntry,
@@ -10,11 +10,42 @@ import type {
   LawAuditRecordDetail,
 } from '@fokus/contracts';
 import type { LawSession } from '@fokus/auth';
-import { hasLawPermission, processVisibilitySql, type LawRole } from './authorization.js';
+import { processVisibilitySql, type LawRole } from './authorization.js';
+import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js';
+import { lawContext } from './permission-gate.js';
 
 export class AuditRecordNotFoundError extends Error {}
 
-const SEARCH_LIMIT = 25;
+/** Página padrão e teto da busca (etapa 3 do plano de 12/12): a tela pede a seguinte pelo cursor. */
+export const AUDIT_SEARCH_LIMIT = 25;
+export const AUDIT_SEARCH_LIMIT_MAX = 100;
+export const AUDIT_CURSOR_MAX_LENGTH = 256;
+
+/** Cursor fora do formato emitido por `encodeAuditCursor`: a tela recomeça do início. */
+export class InvalidAuditCursorError extends Error {}
+
+export type AuditSearchPage = { records: LawAuditRecord[]; nextCursor: string | null };
+export type AuditSearchPaging = { limit?: number; cursor?: string };
+
+/** Posição do último registro da página: (criação, id), a chave do ORDER BY, em base64url. Opaco para a tela. */
+export function encodeAuditCursor(record: Pick<LawAuditRecord, 'createdAt' | 'id'>): string {
+  return Buffer.from(JSON.stringify([record.createdAt, record.id]), 'utf8').toString('base64url');
+}
+
+export function decodeAuditCursor(cursor: string): { createdAt: Date; id: string } {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8'));
+  } catch {
+    throw new InvalidAuditCursorError();
+  }
+  if (!Array.isArray(parsed) || parsed.length !== 2 || typeof parsed[0] !== 'string' || typeof parsed[1] !== 'string' || !parsed[1]) {
+    throw new InvalidAuditCursorError();
+  }
+  const createdAt = new Date(parsed[0]);
+  if (Number.isNaN(createdAt.getTime())) throw new InvalidAuditCursorError();
+  return { createdAt, id: parsed[1] };
+}
 
 type RecordRow = RowDataPacket & {
   id: string; kind: 'expedition' | 'task'; title: string; cnjDigits: string; createdAt: Date;
@@ -74,19 +105,29 @@ export function changesOf(action: string, resourceId: string, data: EventData): 
 export class AuditTrailService {
   constructor(private readonly pool: Pool) {}
 
-  /** Expeditions and standalone tasks of the space the profile may see, newest first. */
-  async search(session: LawSession, role: LawRole, spaceId: string, query: string): Promise<LawAuditRecord[]> {
+  /**
+   * Expeditions and standalone tasks of the space the profile may see, newest first, one page at a time. Reads one
+   * row past the page only to know whether there is a next one; the cursor returned points at the last record given.
+   */
+  async search(session: LawSession, role: LawRole, spaceId: string, query: string, paging: AuditSearchPaging = {}): Promise<AuditSearchPage> {
+    const limit = Math.min(Math.max(Math.trunc(paging.limit ?? AUDIT_SEARCH_LIMIT), 1), AUDIT_SEARCH_LIMIT_MAX);
     const text = query.trim();
     const digits = text.replace(/\D/g, '');
     const conditions: string[] = [];
-    const values: string[] = [];
+    const values: Array<string | Date> = [];
     if (text) {
       const escaped = `%${text.replace(/[\\%_]/g, '\\$&')}%`;
       const byNumber = digits.length >= 7 && /^[\d.\-\s]+$/.test(text);
       conditions.push(byNumber ? 'p.cnj_digits LIKE ?' : 'wi.title LIKE ?');
       values.push(byNumber ? `%${digits}%` : escaped);
     }
-    const found = await this.records(session, role, spaceId, conditions, values);
+    if (paging.cursor) {
+      const after = decodeAuditCursor(paging.cursor);
+      conditions.push('(wi.created_at < ? OR (wi.created_at = ? AND wi.work_item_id > ?))');
+      values.push(after.createdAt, after.createdAt, after.id);
+    }
+    const page = await this.records(session, role, spaceId, conditions, values, limit + 1);
+    const found = page.slice(0, limit);
     // Each restricted process returned by a search is recorded once, before its content leaves the service.
     const restricted = [...new Set(found.filter((item) => item.confidentialityLevel >= 2).map((item) => item.processId))];
     const { organizationId, unitId } = session.tenant;
@@ -96,7 +137,8 @@ export class AuditTrailService {
         VALUES (?, ?, ?, ?, ?, 'process.content.accessed', 'process', ?, JSON_OBJECT('source', 'audit.search'))`,
       [randomUUID(), organizationId, unitId, session.issuer, session.subject, processId]);
     }
-    return found.map((item) => item.record);
+    const last = found.at(-1);
+    return { records: found.map((item) => item.record), nextCursor: page.length > limit && last ? encodeAuditCursor(last.record) : null };
   }
 
   async detail(session: LawSession, role: LawRole, spaceId: string, recordId: string): Promise<LawAuditRecordDetail> {
@@ -160,7 +202,7 @@ export class AuditTrailService {
   }
 
   private async records(session: LawSession, role: LawRole, spaceId: string, conditions: string[],
-    values: string[]): Promise<FoundRecord[]> {
+    values: Array<string | Date>, limit = AUDIT_SEARCH_LIMIT): Promise<FoundRecord[]> {
     const visibility = processVisibilitySql('p', session, role);
     const [rows] = await this.pool.execute<RecordRow[]>(`SELECT wi.work_item_id AS id, t.code AS kind, wi.title,
         p.cnj_digits AS cnjDigits, wi.created_at AS createdAt, p.process_id AS processId,
@@ -172,7 +214,7 @@ export class AuditTrailService {
       JOIN law_processes AS p ON p.organization_id = wi.organization_id AND p.unit_id = wi.unit_id AND p.process_id = wi.process_id
       WHERE wi.organization_id = ? AND wi.unit_id = ? AND wi.space_id = ? AND wi.parent_item_id IS NULL
         AND ${visibility.sql}${conditions.map((condition) => ` AND ${condition}`).join('')}
-      ORDER BY wi.created_at DESC, wi.work_item_id LIMIT ${SEARCH_LIMIT}`,
+      ORDER BY wi.created_at DESC, wi.work_item_id LIMIT ${limit}`,
     [session.tenant.organizationId, session.tenant.unitId, spaceId, ...visibility.values, ...values]);
     return this.withTemplates(session, spaceId, rows);
   }
@@ -241,35 +283,38 @@ export class AuditTrailService {
   }
 }
 
+/** Erros da trilha de auditoria traduzidos pelo handler central (http-errors.ts). */
+export const auditTrailErrors: readonly DomainErrorMapping[] = [
+  [AuditRecordNotFoundError, 404, 'audit_record_not_found'],
+  [InvalidAuditCursorError, 400, 'invalid_cursor'],
+];
+
 export function registerAuditTrailRoutes(app: FastifyInstance, pool: Pool): void {
   const service = new AuditTrailService(pool);
+  registerDomainErrors(app, auditTrailErrors);
   const spaceId = { type: 'string', minLength: 1, maxLength: 64 } as const;
 
-  app.get<{ Params: { spaceId: string }; Querystring: { q?: string } }>('/workspaces/:spaceId/audit/records', {
+  // Busca paginada por cursor: `limit` até 100 (padrão 25), `cursor` o `nextCursor` da página anterior, com a mesma busca.
+  app.get<{ Params: { spaceId: string }; Querystring: { q?: string; limit?: number; cursor?: string } }>('/workspaces/:spaceId/audit/records', {
     schema: {
       params: { type: 'object', additionalProperties: false, required: ['spaceId'], properties: { spaceId } },
-      querystring: { type: 'object', additionalProperties: false, properties: { q: { type: 'string', maxLength: 100 } } },
+      querystring: { type: 'object', additionalProperties: false, properties: {
+        q: { type: 'string', maxLength: 100 },
+        limit: { type: 'integer', minimum: 1, maximum: AUDIT_SEARCH_LIMIT_MAX, default: AUDIT_SEARCH_LIMIT },
+        cursor: { type: 'string', minLength: 1, maxLength: AUDIT_CURSOR_MAX_LENGTH },
+      } },
     },
-  }, async (request, reply) => {
-    const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
-    const authorization = await app.authorizationService.resolve(session);
-    reply.header('Cache-Control', 'no-store');
-    if (!authorization || !hasLawPermission(authorization, 'audit.read')) return reply.code(403).send({ error: 'permission_denied' });
-    return service.search(session, authorization.role, request.params.spaceId, request.query.q ?? '');
+    config: { permission: 'audit.read' },
+  }, async (request) => {
+    const { session, authorization } = lawContext(request);
+    return service.search(session, authorization.role, request.params.spaceId, request.query.q ?? '', { limit: request.query.limit, cursor: request.query.cursor });
   });
 
   app.get<{ Params: { spaceId: string; recordId: string } }>('/workspaces/:spaceId/audit/records/:recordId', {
     schema: { params: { type: 'object', additionalProperties: false, required: ['spaceId', 'recordId'], properties: { spaceId, recordId: spaceId } } },
-  }, async (request, reply) => {
-    const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
-    const authorization = await app.authorizationService.resolve(session);
-    reply.header('Cache-Control', 'no-store');
-    if (!authorization || !hasLawPermission(authorization, 'audit.read')) return reply.code(403).send({ error: 'permission_denied' });
-    try {
-      return await service.detail(session, authorization.role, request.params.spaceId, request.params.recordId);
-    } catch (error) {
-      if (error instanceof AuditRecordNotFoundError) return reply.code(404).send({ error: 'audit_record_not_found' });
-      throw error;
-    }
+    config: { permission: 'audit.read' },
+  }, async (request) => {
+    const { session, authorization } = lawContext(request);
+    return service.detail(session, authorization.role, request.params.spaceId, request.params.recordId);
   });
 }

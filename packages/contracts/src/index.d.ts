@@ -1006,6 +1006,11 @@ export interface LawAuditRecord {
   /** The template version it follows today, when a migration changed it. */
   migratedTemplate: null | { id: string; name: string; version: number };
 }
+/** Página da busca de registros (etapa 3 do plano de 12/12/2026); `nextCursor` opaco, só para a mesma busca, `null` no fim. */
+export interface LawAuditRecordsPage {
+  records: LawAuditRecord[];
+  nextCursor: string | null;
+}
 export interface LawAuditRecordDetail extends LawAuditRecord {
   templateVersion: null | { number: number; publishedAt: string; tasks: readonly { position: number; title: string; dueInDays: number }[] };
   tasks: readonly {
@@ -1295,6 +1300,13 @@ export interface LawPersonListItem extends LawPerson {
 }
 export declare const lawPersonMaskedDocumentSchema: { type: 'object'; additionalProperties: false; required: readonly string[]; properties: Record<string, unknown> };
 export declare const lawPersonListItemSchema: { type: 'object'; additionalProperties: false; required: readonly string[]; properties: Record<string, unknown> };
+/** Página da lista de pessoas; `nextCursor` opaco, só para a mesma busca, `null` no fim. */
+export interface LawPeopleListPage {
+  people: LawPersonListItem[];
+  nextCursor: string | null;
+}
+export declare const LAW_PEOPLE_CURSOR_MAX_LENGTH: 512;
+export declare const lawPeopleListPageSchema: { type: 'object'; additionalProperties: false; required: readonly string[]; properties: Record<string, unknown> };
 export interface LawPersonDetail extends LawPerson {
   documents: LawPersonDocument[];
   addresses: LawPersonAddress[];
@@ -1378,6 +1390,7 @@ export declare function isLawPersonRegistration(value: unknown): value is LawPer
 export declare function isLawPersonUpdate(value: unknown): value is LawPersonUpdate;
 export declare function isLawPerson(value: unknown): value is LawPerson;
 export declare function isLawPersonListItem(value: unknown): value is LawPersonListItem;
+export declare function isLawPeopleListPage(value: unknown): value is LawPeopleListPage;
 
 /** Etapa atual de uma tarefa nascida de um modelo de tarefa, com o tempo máximo da etapa (REI-662). */
 export interface LawTaskModelStageState {

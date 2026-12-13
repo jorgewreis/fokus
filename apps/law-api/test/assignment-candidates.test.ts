@@ -1,10 +1,11 @@
-import Fastify, { type FastifyInstance } from 'fastify';
+import type { FastifyInstance } from 'fastify';
 import type { LawSession } from '@fokus/auth';
 import type { Pool } from 'mysql2/promise';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { AuthorizationService } from '../src/authorization.js';
+import type { AuthorizationSnapshot } from '../src/authorization.js';
 import { createLawDatabase } from '../src/database.js';
 import { registerWorkListingRoutes, WorkListingService } from '../src/work-listing.js';
+import { buildRouteTestApp, syntheticAuthorization } from './helpers/route-app.js';
 
 const issuer = 'https://cloud.synthetic.test';
 const session = { issuer, subject: 'lead-synthetic', tenant: { organizationId: 'synthetic-org', unitId: 'synthetic-unit' } } as LawSession;
@@ -12,12 +13,8 @@ const session = { issuer, subject: 'lead-synthetic', tenant: { organizationId: '
 describe('assignment candidate route', () => {
   let app: FastifyInstance;
   afterEach(async () => { await app?.close(); });
-  function build(permissions: string[]) {
-    app = Fastify();
-    app.decorateRequest('lawSession', null);
-    app.addHook('onRequest', async (request) => { request.lawSession = session; });
-    app.decorate('authorizationService', { resolve: async () => ({ role: 'lead', moduleEnabled: true,
-      permissions, policies: {}, substitute: false }) } as unknown as AuthorizationService);
+  function build(permissions: AuthorizationSnapshot['permissions']) {
+    app = buildRouteTestApp({ session, authorization: syntheticAuthorization(permissions, { role: 'lead' }) });
     const service = new WorkListingService({} as Pool);
     service.listAssignmentCandidates = vi.fn(async () => [{ subject: 'person', displayName: 'Pessoa', role: 'server', openTasks: 2 }]);
     service.listMembers = vi.fn(async () => [{ subject: 'same', displayName: 'Primeira', role: 'server' },

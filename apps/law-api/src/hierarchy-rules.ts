@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import type { Pool, PoolConnection, RowDataPacket } from 'mysql2/promise';
-import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { FastifyInstance } from 'fastify';
 import type { LawSession } from '@fokus/auth';
-import { hasLawPermission } from './authorization.js';
+import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js';
+import { lawContext } from './permission-gate.js';
 
 /** Regra de hierarquia: quais tipos de item podem conter quais, e quantos (REI-541). */
 export interface LawHierarchyRule {
@@ -146,18 +147,20 @@ const workspaceParams = {
   properties: { spaceId: { type: 'string', minLength: 1, maxLength: 64 } },
 } as const;
 
+/** Erros das regras de hierarquia traduzidos pelo handler central (http-errors.ts). */
+export const hierarchyRuleErrors: readonly DomainErrorMapping[] = [
+  [HierarchyRuleNotFoundError, 404, 'hierarchy_rule_not_found'],
+  [HierarchyRuleInvalidError, 422, 'invalid_hierarchy_rule'],
+  [HierarchyRuleBreaksItemsError, 409, 'hierarchy_rule_breaks_existing_items'],
+];
+
 export function registerHierarchyRuleRoutes(app: FastifyInstance, pool: Pool): void {
   const service = new HierarchyRuleService(pool);
+  registerDomainErrors(app, hierarchyRuleErrors);
 
   app.get<{ Params: { spaceId: string } }>('/workspaces/:spaceId/hierarchy-rules', {
-    schema: { params: workspaceParams },
-  }, async (request, reply) => {
-    const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
-    const authorization = await app.authorizationService.resolve(session);
-    reply.header('Cache-Control', 'no-store');
-    if (!authorization || !hasLawPermission(authorization, 'work.read')) return reply.code(403).send({ error: 'permission_denied' });
-    return service.list(session, request.params.spaceId);
-  });
+    schema: { params: workspaceParams }, config: { permission: 'work.read' },
+  }, async (request) => service.list(lawContext(request).session, request.params.spaceId));
 
   app.patch<{ Params: { spaceId: string; ruleId: string }; Body: LawHierarchyRuleChange }>('/workspaces/:spaceId/hierarchy-rules/:ruleId', {
     schema: {
@@ -169,19 +172,9 @@ export function registerHierarchyRuleRoutes(app: FastifyInstance, pool: Pool): v
         maxChildren: { anyOf: [{ type: 'integer' }, { type: 'null' }] },
       } },
     },
+    config: { permission: 'work.catalog.manage' },
   }, async (request, reply) => {
-    const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
-    const authorization = await app.authorizationService.resolve(session);
-    reply.header('Cache-Control', 'no-store');
-    if (!authorization || !hasLawPermission(authorization, 'work.catalog.manage')) return reply.code(403).send({ error: 'permission_denied' });
-    try {
-      await service.update(session, request.params.spaceId, request.params.ruleId, request.body);
-      return reply.code(204).send();
-    } catch (error) {
-      if (error instanceof HierarchyRuleNotFoundError) return reply.code(404).send({ error: 'hierarchy_rule_not_found' });
-      if (error instanceof HierarchyRuleInvalidError) return reply.code(422).send({ error: 'invalid_hierarchy_rule' });
-      if (error instanceof HierarchyRuleBreaksItemsError) return reply.code(409).send({ error: 'hierarchy_rule_breaks_existing_items' });
-      throw error;
-    }
+    await service.update(lawContext(request).session, request.params.spaceId, request.params.ruleId, request.body);
+    return reply.code(204).send();
   });
 }

@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { FastifyInstance } from 'fastify';
 import type { LawSession } from '@fokus/auth';
 import type { LawProcessSectorMove, LawSectorMoveAct } from '@fokus/contracts';
 import type { Pool, RowDataPacket } from 'mysql2/promise';
 import { hasLawPermission } from './authorization.js';
+import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js';
+import { lawContext } from './permission-gate.js';
 
 /**
  * Movimentação do processo entre Gabinete e Cartório (REI-683).
@@ -208,59 +210,49 @@ const cnjParams = {
   type: 'object', additionalProperties: false, required: ['cnj'], properties: { cnj: { type: 'string', minLength: 1, maxLength: 25 } },
 } as const;
 
+/** Erros do serviço de movimentação; o módulo os declara uma vez e o handler central responde. */
+export const sectorMoveErrors: readonly DomainErrorMapping[] = [
+  [MoveActsInvalidError, 422, 'invalid_acts'],
+  [MoveSectorNotFoundError, 404, 'sector_not_found'],
+];
+
 /** Rotas dos atos (configuração) e da movimentação do processo. `findProcess` aplica a visibilidade do processo ao papel. */
 export function registerSectorMoveRoutes(app: FastifyInstance, pool: Pool,
   findProcess: (session: LawSession, role: Parameters<typeof hasLawPermission>[0]['role'], cnj: string) => Promise<{ id: string } | null>,
   isValidCnj: (value: string) => boolean, service = new SectorMoveService(pool)): void {
-  const session = (request: FastifyRequest) => (request as FastifyRequest & { lawSession: LawSession }).lawSession;
+  registerDomainErrors(app, sectorMoveErrors);
 
-  app.get('/process-sectors', async (request, reply) => {
-    reply.header('Cache-Control', 'no-store');
-    const authorization = await app.authorizationService.resolve(session(request));
-    if (!authorization || !hasLawPermission(authorization, 'process.read')) return reply.code(403).send({ error: 'permission_denied' });
-    const resolved = await service.resolve(session(request).tenant);
+  app.get('/process-sectors', { config: { permission: 'process.read' } }, async (request) => {
+    const resolved = await service.resolve(lawContext(request).session.tenant);
     return { sectors: resolved ? [resolved.gabinete, resolved.cartorio] : [] };
   });
-  app.get('/sector-move-acts', async (request, reply) => {
-    reply.header('Cache-Control', 'no-store');
-    const authorization = await app.authorizationService.resolve(session(request));
-    if (!authorization || !(hasLawPermission(authorization, 'process.read') || hasLawPermission(authorization, 'work.read'))) return reply.code(403).send({ error: 'permission_denied' });
-    return { acts: await service.listActs(session(request).tenant) };
+  // Quem lê processos ou trabalho vê os atos: uma permissão ou a outra, decidida aqui.
+  app.get('/sector-move-acts', { config: { permission: 'authorized' } }, async (request, reply) => {
+    const { session, authorization } = lawContext(request);
+    if (!(hasLawPermission(authorization, 'process.read') || hasLawPermission(authorization, 'work.read'))) return reply.code(403).send({ error: 'permission_denied' });
+    return { acts: await service.listActs(session.tenant) };
   });
   app.put<{ Body: { acts: LawSectorMoveAct[] } }>('/sector-move-acts', {
     schema: { body: { type: 'object', additionalProperties: false, required: ['acts'], properties: { acts: { type: 'array', minItems: 1, maxItems: 30, items: {
       type: 'object', additionalProperties: false, required: ['act', 'enabled'], properties: { act: { type: 'string', minLength: 1, maxLength: 80 }, enabled: { type: 'boolean' } },
     } } } } },
-  }, async (request, reply) => {
-    reply.header('Cache-Control', 'no-store');
-    const authorization = await app.authorizationService.resolve(session(request));
-    if (!authorization || !hasLawPermission(authorization, 'process.catalog.manage')) return reply.code(403).send({ error: 'permission_denied' });
-    try { return { acts: await service.saveActs(session(request), request.body.acts) }; } catch (error) {
-      if (error instanceof MoveActsInvalidError) return reply.code(422).send({ error: 'invalid_acts' });
-      throw error;
-    }
-  });
-  app.get<{ Params: { cnj: string } }>('/processes/:cnj/sector-moves', { schema: { params: cnjParams } }, async (request, reply) => {
-    reply.header('Cache-Control', 'no-store');
-    const authorization = await app.authorizationService.resolve(session(request));
-    if (!authorization || !hasLawPermission(authorization, 'process.read')) return reply.code(403).send({ error: 'permission_denied' });
+    config: { permission: 'process.catalog.manage' },
+  }, async (request) => ({ acts: await service.saveActs(lawContext(request).session, request.body.acts) }));
+  app.get<{ Params: { cnj: string } }>('/processes/:cnj/sector-moves', { schema: { params: cnjParams }, config: { permission: 'process.read' } }, async (request, reply) => {
+    const { session, authorization } = lawContext(request);
     if (!isValidCnj(request.params.cnj)) return reply.code(422).send({ error: 'invalid_cnj' });
-    const process = await findProcess(session(request), authorization.role, request.params.cnj);
+    const process = await findProcess(session, authorization.role, request.params.cnj);
     if (!process) return reply.code(404).send({ error: 'process_not_found' });
-    return { moves: await service.history(session(request).tenant, process.id) };
+    return { moves: await service.history(session.tenant, process.id) };
   });
   app.post<{ Params: { cnj: string }; Body: { sectorId: string } }>('/processes/:cnj/sector', {
     schema: { params: cnjParams, body: { type: 'object', additionalProperties: false, required: ['sectorId'], properties: { sectorId: { type: 'string', minLength: 1, maxLength: 64 } } } },
+    config: { permission: 'process.create' },
   }, async (request, reply) => {
-    reply.header('Cache-Control', 'no-store');
-    const authorization = await app.authorizationService.resolve(session(request));
-    if (!authorization || !hasLawPermission(authorization, 'process.create')) return reply.code(403).send({ error: 'permission_denied' });
+    const { session, authorization } = lawContext(request);
     if (!isValidCnj(request.params.cnj)) return reply.code(422).send({ error: 'invalid_cnj' });
-    const process = await findProcess(session(request), authorization.role, request.params.cnj);
+    const process = await findProcess(session, authorization.role, request.params.cnj);
     if (!process) return reply.code(404).send({ error: 'process_not_found' });
-    try { return await service.move(session(request), process.id, request.body.sectorId); } catch (error) {
-      if (error instanceof MoveSectorNotFoundError) return reply.code(404).send({ error: 'sector_not_found' });
-      throw error;
-    }
+    return service.move(session, process.id, request.body.sectorId);
   });
 }

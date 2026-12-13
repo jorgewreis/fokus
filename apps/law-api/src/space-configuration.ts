@@ -3,7 +3,8 @@ import type { Pool, PoolConnection, RowDataPacket } from 'mysql2/promise';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { LawSession } from '@fokus/auth';
 import { fieldConditionFieldIds, type LawFieldCondition, type LawFieldMoment } from '@fokus/contracts';
-import { hasLawPermission } from './authorization.js';
+import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js';
+import { lawContext } from './permission-gate.js';
 import {
   requireCode, requireFieldCondition, requireFieldMoment, requireFieldOptions, requireFieldType, requireName, requireStageCategory, requireTransitionTable, requireUniqueIds,
   SpaceConfigurationInvalidError, type ConfigurableFieldType, type ConfigurableStageCategory, type FieldOptionInput,
@@ -20,6 +21,13 @@ export class SpaceConfigurationConflictError extends Error {
   constructor(readonly code: string) { super(code); }
 }
 export { SpaceConfigurationInvalidError };
+
+/** Erros da configuração do espaço traduzidos pelo handler central (http-errors.ts); o conflito responde o próprio código. */
+export const spaceConfigurationErrors: readonly DomainErrorMapping[] = [
+  [SpaceConfigurationNotFoundError, 404, 'not_found'],
+  [SpaceConfigurationInvalidError, (error) => ({ statusCode: 422, body: { error: 'invalid_configuration', message: error.message } })],
+  [SpaceConfigurationConflictError, (error) => ({ statusCode: 409, body: { error: (error as SpaceConfigurationConflictError).code } })],
+];
 
 type Queryable = Pool | PoolConnection;
 
@@ -392,48 +400,22 @@ const idParams = (names: string[]) => ({
 
 export function registerSpaceConfigurationRoutes(app: FastifyInstance, pool: Pool): void {
   const service = new SpaceConfigurationService(pool);
-
-  const guard = async (request: FastifyRequest, permission: 'work.read' | 'work.catalog.manage') => {
-    const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
-    const authorization = await app.authorizationService.resolve(session);
-    return authorization && hasLawPermission(authorization, permission) ? session : null;
-  };
-
-  const failures = (error: unknown, reply: FastifyReply) => {
-    if (error instanceof SpaceConfigurationNotFoundError) return reply.code(404).send({ error: 'not_found' });
-    if (error instanceof SpaceConfigurationInvalidError) return reply.code(422).send({ error: 'invalid_configuration', message: (error as Error).message });
-    if (error instanceof SpaceConfigurationConflictError) return reply.code(409).send({ error: error.code });
-    throw error;
-  };
+  registerDomainErrors(app, spaceConfigurationErrors);
 
   app.get<{ Params: { spaceId: string } }>('/workspaces/:spaceId/configuration', {
-    schema: { params: idParams(['spaceId']) },
-  }, async (request, reply) => {
-    reply.header('Cache-Control', 'no-store');
-    const session = await guard(request, 'work.read');
-    if (!session) return reply.code(403).send({ error: 'permission_denied' });
-    try {
-      return await service.read(session, request.params.spaceId);
-    } catch (error) {
-      return failures(error, reply);
-    }
-  });
+    schema: { params: idParams(['spaceId']) }, config: { permission: 'work.read' },
+  }, async (request) => service.read(lawContext(request).session, request.params.spaceId));
 
+  // Toda escrita da configuração exige work.catalog.manage; o gate resolve e o handler só executa.
   const write = (path: string, method: 'post' | 'patch' | 'put', params: string[], run: (session: LawSession, request: FastifyRequest) => Promise<void>, status: number) => {
     const handler = async (request: FastifyRequest, reply: FastifyReply) => {
-      reply.header('Cache-Control', 'no-store');
-      const session = await guard(request, 'work.catalog.manage');
-      if (!session) return reply.code(403).send({ error: 'permission_denied' });
-      try {
-        await run(session, request);
-        return reply.code(status).send();
-      } catch (error) {
-        return failures(error, reply);
-      }
+      await run(lawContext(request).session, request);
+      return reply.code(status).send();
     };
-    if (method === 'post') app.post(path, { schema: { params: idParams(params) } }, handler as never);
-    else if (method === 'put') app.put(path, { schema: { params: idParams(params) } }, handler as never);
-    else app.patch(path, { schema: { params: idParams(params) } }, handler as never);
+    const options = { schema: { params: idParams(params) }, config: { permission: 'work.catalog.manage' as const } };
+    if (method === 'post') app.post(path, options, handler as never);
+    else if (method === 'put') app.put(path, options, handler as never);
+    else app.patch(path, options, handler as never);
   };
 
   const params = (request: FastifyRequest) => request.params as Record<string, string>;

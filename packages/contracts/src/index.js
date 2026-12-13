@@ -1461,6 +1461,23 @@ export const lawPersonListItemSchema = {
   },
 };
 
+/** Tamanho máximo do cursor da lista de pessoas (nome de 255 + id em base64url cabem com folga). */
+export const LAW_PEOPLE_CURSOR_MAX_LENGTH = 512;
+
+/**
+ * Página da lista de pessoas (etapa 3 do plano de 12/12/2026). `nextCursor` é opaco, vale só com a mesma busca e os
+ * mesmos filtros, e `null` quer dizer que não há mais páginas.
+ */
+export const lawPeopleListPageSchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['people', 'nextCursor'],
+  properties: {
+    people: { type: 'array', items: lawPersonListItemSchema },
+    nextCursor: { anyOf: [{ type: 'string', minLength: 1, maxLength: LAW_PEOPLE_CURSOR_MAX_LENGTH }, { type: 'null' }] },
+  },
+};
+
 const linkedName = { type: 'string', minLength: 1, maxLength: 255 };
 
 /**
@@ -1678,6 +1695,12 @@ export function isLawPerson(value) {
 }
 
 /** Linha da lista de pessoas: a pessoa, mais o documento mascarado e a cidade (REI-771). */
+export function isLawPeopleListPage(value) {
+  return isRecord(value) && onlyKeys(value, ['people', 'nextCursor'])
+    && Array.isArray(value.people) && value.people.every(isLawPersonListItem)
+    && (value.nextCursor === null || nonEmptyString(value.nextCursor, LAW_PEOPLE_CURSOR_MAX_LENGTH));
+}
+
 export function isLawPersonListItem(value) {
   if (!isRecord(value) || !('document' in value) || !('city' in value)) return false;
   const { document, city, ...person } = value;

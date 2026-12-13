@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { FastifyError, FastifyInstance, FastifyServerOptions } from 'fastify';
 import pino from 'pino';
+import { resolveDomainError } from './http-errors.js';
 
 const REQUEST_ID_HEADER = 'x-request-id';
 const TRUST_PROXY_KEYWORDS: ReadonlySet<string> = new Set(['loopback', 'linklocal', 'uniquelocal']);
@@ -31,11 +32,22 @@ export function createLawLogger(level: string = process.env.LAW_LOG_LEVEL ?? 'in
   ], { dedupe: true }));
 }
 
+/**
+ * Limites explícitos do servidor (etapa 3 do plano de 12/12). O maior corpo legítimo da API são textos de 16 KiB e listas
+ * de 100 itens; 1 MiB (o padrão do Fastify, agora declarado) cobre isso com folga e corta despejo de carga. O tempo
+ * para receber a requisição inteira vale para cabeçalhos e corpo; o padrão do Fastify (zero) deixaria conexões lentas
+ * presas para sempre.
+ */
+export const LAW_BODY_LIMIT_BYTES = 1_048_576;
+export const LAW_REQUEST_TIMEOUT_MS = 30_000;
+
 export function lawFastifyOptions(logger: boolean, trustProxy: FastifyServerOptions['trustProxy'] = false): FastifyServerOptions {
   return {
     ...(logger ? { loggerInstance: createLawLogger() } : { logger: false }),
     genReqId: (request) => requestIdFrom(request.headers[REQUEST_ID_HEADER]),
     trustProxy,
+    bodyLimit: LAW_BODY_LIMIT_BYTES,
+    requestTimeout: LAW_REQUEST_TIMEOUT_MS,
   };
 }
 
@@ -83,6 +95,9 @@ export function registerErrorBoundary(app: FastifyInstance): void {
     return payload;
   });
   app.setErrorHandler((error: FastifyError, request, reply) => {
+    // Erro de domínio declarado pela rota ou pelo módulo (http-errors.ts): resposta conhecida, sem registro de erro.
+    const domain = resolveDomainError(error, request.routeOptions.config.errors, app.hasDecorator('domainErrors') ? app.domainErrors : []);
+    if (domain) return reply.header('Cache-Control', 'no-store').code(domain.statusCode).send(domain.body);
     const statusCode = typeof error.statusCode === 'number' ? error.statusCode : 500;
     if (statusCode < 500) return reply.send(error);
     request.log.error({ err: error }, 'request failed');

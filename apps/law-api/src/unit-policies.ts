@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import type { Pool, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
-import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { FastifyInstance } from 'fastify';
 import type { LawSession } from '@fokus/auth';
 import { hasLawPermission } from './authorization.js';
+import { lawContext } from './permission-gate.js';
 import { lockOrganizationUnit } from './production-policy-lock.js';
 
 /**
@@ -68,19 +69,15 @@ export async function changeUnitPolicy(pool: Pool, session: LawSession, code: Un
 }
 
 export function registerUnitPolicyRoutes(app: FastifyInstance, pool: Pool): void {
-  app.get('/unit/policies', async (request, reply) => {
-    reply.header('Cache-Control', 'no-store');
-    const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
-    const authorization = await app.authorizationService.resolve(session);
-    if (!authorization?.moduleEnabled) return reply.code(403).send({ error: 'permission_denied' });
+  // Qualquer perfil ativo consulta; 'authorized' não checa o módulo, então a recusa fica aqui.
+  app.get('/unit/policies', { config: { permission: 'authorized' } }, async (request, reply) => {
+    const { session, authorization } = lawContext(request);
+    if (!authorization.moduleEnabled) return reply.code(403).send({ error: 'permission_denied' });
     return { policies: await readUnitPolicies(pool, session.tenant), canManage: hasLawPermission(authorization, 'unit.policies.manage') };
   });
 
-  app.put<{ Params: { code: string }; Body: { enabled?: unknown } }>('/unit/policies/:code', async (request, reply) => {
-    reply.header('Cache-Control', 'no-store');
-    const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
-    const authorization = await app.authorizationService.resolve(session);
-    if (!authorization?.moduleEnabled || !hasLawPermission(authorization, 'unit.policies.manage')) return reply.code(403).send({ error: 'permission_denied' });
+  app.put<{ Params: { code: string }; Body: { enabled?: unknown } }>('/unit/policies/:code', { config: { permission: 'unit.policies.manage' } }, async (request, reply) => {
+    const { session } = lawContext(request);
     const policy = UNIT_POLICIES.find((item) => item.code === request.params.code);
     if (!policy) return reply.code(404).send({ error: 'policy_not_found' });
     if (typeof request.body?.enabled !== 'boolean') return reply.code(422).send({ error: 'invalid_policy_value' });

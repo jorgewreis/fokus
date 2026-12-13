@@ -1,9 +1,9 @@
-import Fastify from 'fastify';
 import { describe, expect, it } from 'vitest';
 import type { Pool } from 'mysql2/promise';
 import type { LawSession } from '@fokus/auth';
-import { resolveLawAuthorization, type AuthorizationService, type LawRole } from '../src/authorization.js';
+import { resolveLawAuthorization, type LawRole } from '../src/authorization.js';
 import { registerTaskCatalogRoutes } from '../src/task-catalog.js';
+import { buildRouteTestApp } from './helpers/route-app.js';
 
 const session: LawSession = {
   issuer: 'https://cloud.synthetic.test', subject: 'synthetic-actor', cpfHash: 'a'.repeat(64), issuedAt: Date.now(), authenticatedAt: Date.now(),
@@ -30,11 +30,7 @@ function buildApp(role: LawRole, options: { typeExists?: boolean; memberExists?:
     return [[], []];
   };
   const connection = { beginTransaction: async () => {}, commit: async () => {}, rollback: async () => {}, release: () => {}, execute };
-  const app = Fastify();
-  app.decorate('authorizationService', {
-    resolve: async () => resolveLawAuthorization({ role, entitlementActive: true, overrides: [], policies: {}, substitute: false }),
-  } as unknown as AuthorizationService);
-  app.addHook('onRequest', async (request) => { Object.assign(request, { lawSession: session }); });
+  const app = buildRouteTestApp({ session, authorization: resolveLawAuthorization({ role, entitlementActive: true, overrides: [], policies: {}, substitute: false }) });
   registerTaskCatalogRoutes(app, { execute, getConnection: async () => connection } as unknown as Pool);
   const put = (payload: object) => app.inject({ method: 'PUT', url: '/workspaces/space/task-types/type/default-assignee', payload });
   return { put, updates };

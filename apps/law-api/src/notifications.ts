@@ -12,6 +12,8 @@ import {
 import type { LawSession } from '@fokus/auth';
 import { recordConfidentialAccess } from './access-audit.js';
 import { hasLawPermission, processVisibilitySql, type LawRole } from './authorization.js';
+import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js';
+import { lawContext } from './permission-gate.js';
 import { formatCnjNumber } from './processes.js';
 import { SectorMoveService } from './sector-moves.js';
 import { SectorService } from './sectors.js';
@@ -201,27 +203,26 @@ const spaceParams = {
   properties: { spaceId: { type: 'string', minLength: 1, maxLength: 64 } },
 } as const;
 
+/** Espaço inexistente ou inativo; o módulo de mensagens responde o mesmo erro, porque a prévia lê os avisos. */
+export const notificationErrors: readonly DomainErrorMapping[] = [
+  [NotificationWorkspaceNotFoundError, 404, 'workspace_not_found'],
+];
+
 export function registerNotificationRoutes(app: FastifyInstance, pool: Pool, service = new NotificationService(pool)): void {
+  registerDomainErrors(app, notificationErrors);
+  // Quem lê o trabalho vê os avisos; quem confirma indicações também recebe os de confirmação e os da chefia.
   const handle = async <T>(request: FastifyRequest, reply: FastifyReply,
     action: (session: LawSession, role: LawRole, canConfirm: boolean) => Promise<T>) => {
-    reply.header('Cache-Control', 'no-store');
-    const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
-    const authorization = await app.authorizationService.resolve(session);
-    if (!authorization || !hasLawPermission(authorization, 'work.read')) return reply.code(403).send({ error: 'permission_denied' });
-    try {
-      const result = await action(session, authorization.role, hasLawPermission(authorization, 'work.confirm_assignment'));
-      return result === undefined ? reply.code(204).send() : reply.send(result);
-    } catch (error) {
-      if (error instanceof NotificationWorkspaceNotFoundError) return reply.code(404).send({ error: 'workspace_not_found' });
-      throw error;
-    }
+    const { session, authorization } = lawContext(request);
+    const result = await action(session, authorization.role, hasLawPermission(authorization, 'work.confirm_assignment'));
+    return result === undefined ? reply.code(204).send() : reply.send(result);
   };
   type Params = { spaceId: string };
-  app.get<{ Params: Params }>('/workspaces/:spaceId/notifications', { schema: { params: spaceParams } },
+  app.get<{ Params: Params }>('/workspaces/:spaceId/notifications', { schema: { params: spaceParams }, config: { permission: 'work.read' } },
     (request, reply) => handle(request, reply, (session, role, canConfirm) =>
       service.list(session, role, request.params.spaceId, canConfirm)));
   app.post<{ Params: Params; Body: { keys: string[] } }>('/workspaces/:spaceId/notifications/read',
-    { schema: { params: spaceParams, body: lawNotificationReadSchema } },
+    { schema: { params: spaceParams, body: lawNotificationReadSchema }, config: { permission: 'work.read' } },
     (request, reply) => handle(request, reply, (session, role, canConfirm) =>
       service.markRead(session, role, request.params.spaceId, canConfirm, request.body.keys)));
 }

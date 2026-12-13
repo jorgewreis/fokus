@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { FastifyInstance } from 'fastify';
 import type { LawSession } from '@fokus/auth';
 import type { Pool, PoolConnection, RowDataPacket } from 'mysql2/promise';
-import { hasLawPermission } from './authorization.js';
+import { hasLawPermission, type AuthorizationSnapshot } from './authorization.js';
+import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js';
+import { lawContext } from './permission-gate.js';
 
 /**
  * Setores da vara (REI-681): Cartório, Gabinete, Secretaria. Cada setor tem responsável, suplente e fila.
@@ -44,6 +46,21 @@ export class SectorInUseError extends Error {}
 /** Um servidor só pode estar em um setor, exceto chefia e magistrado. `sector` é o setor onde ele já está. */
 export class SectorPersonInAnotherSectorError extends Error {
   constructor(readonly subject: string, readonly sector: string) { super('person_in_another_sector'); }
+}
+
+/** Erros dos setores traduzidos pelo handler central (http-errors.ts). */
+export const sectorErrors: readonly DomainErrorMapping[] = [
+  [SectorNotFoundError, 404, 'sector_not_found'],
+  [SectorInvalidError, 422, 'invalid_sector'],
+  [SectorPersonNotFoundError, 422, 'invalid_person'],
+  [SectorNameTakenError, 409, 'sector_name_taken'],
+  [SectorInUseError, 409, 'sector_in_use'],
+  [SectorPersonInAnotherSectorError, (error) => ({ statusCode: 409, body: { error: 'person_in_another_sector', reason: (error as SectorPersonInAnotherSectorError).sector } })],
+];
+
+/** Setores são do módulo Processos (REI-702): quem consulta processos ou tarefas lê, só process.catalog.manage grava. */
+export function mayReadSectors(authorization: AuthorizationSnapshot): boolean {
+  return hasLawPermission(authorization, 'process.read') || hasLawPermission(authorization, 'work.read');
 }
 
 const text = (value: unknown, limit: number): value is string =>
@@ -293,48 +310,24 @@ const bodySchema = {
 
 export function registerSectorRoutes(app: FastifyInstance, pool: Pool): void {
   const service = new SectorService(pool);
-  const session = (request: FastifyRequest) => (request as FastifyRequest & { lawSession: LawSession }).lawSession;
-  const authorize = async (request: FastifyRequest, permission: 'read' | 'process.catalog.manage') => {
-    const authorization = await app.authorizationService.resolve(session(request));
-    if (!authorization) return false;
-    // Setores são do módulo Processos (REI-702): quem consulta processos ou tarefas lê, só process.catalog.manage grava.
-    if (permission === 'read') return hasLawPermission(authorization, 'process.read') || hasLawPermission(authorization, 'work.read');
-    return hasLawPermission(authorization, permission);
-  };
-  const failure = (error: unknown, reply: { code(status: number): { send(body: unknown): unknown } }) => {
-    if (error instanceof SectorNotFoundError) return reply.code(404).send({ error: 'sector_not_found' });
-    if (error instanceof SectorInvalidError) return reply.code(422).send({ error: 'invalid_sector' });
-    if (error instanceof SectorPersonNotFoundError) return reply.code(422).send({ error: 'invalid_person' });
-    if (error instanceof SectorNameTakenError) return reply.code(409).send({ error: 'sector_name_taken' });
-    if (error instanceof SectorInUseError) return reply.code(409).send({ error: 'sector_in_use' });
-    if (error instanceof SectorPersonInAnotherSectorError) return reply.code(409).send({ error: 'person_in_another_sector', reason: error.sector });
-    throw error;
-  };
+  registerDomainErrors(app, sectorErrors);
 
-  app.get<{ Params: { spaceId: string } }>('/workspaces/:spaceId/sectors', { schema: { params: spaceParams } }, async (request, reply) => {
-    reply.header('Cache-Control', 'no-store');
-    if (!await authorize(request, 'read')) return reply.code(403).send({ error: 'permission_denied' });
-    return service.list(session(request), request.params.spaceId);
+  // Leitura por uma de duas permissões: o gate só exige o perfil e a escolha fica no handler.
+  app.get<{ Params: { spaceId: string } }>('/workspaces/:spaceId/sectors', { schema: { params: spaceParams }, config: { permission: 'authorized' } }, async (request, reply) => {
+    const { session, authorization } = lawContext(request);
+    if (!mayReadSectors(authorization)) return reply.code(403).send({ error: 'permission_denied' });
+    return service.list(session, request.params.spaceId);
   });
   app.post<{ Params: { spaceId: string }; Body: SectorInput }>('/workspaces/:spaceId/sectors', {
-    schema: { params: spaceParams, body: bodySchema },
-  }, async (request, reply) => {
-    reply.header('Cache-Control', 'no-store');
-    if (!await authorize(request, 'process.catalog.manage')) return reply.code(403).send({ error: 'permission_denied' });
-    try { return reply.code(201).send(await service.create(session(request), request.params.spaceId, request.body)); } catch (error) { return failure(error, reply); }
-  });
+    schema: { params: spaceParams, body: bodySchema }, config: { permission: 'process.catalog.manage' },
+  }, async (request, reply) => reply.code(201).send(await service.create(lawContext(request).session, request.params.spaceId, request.body)));
   app.put<{ Params: { spaceId: string; sectorId: string }; Body: SectorInput }>('/workspaces/:spaceId/sectors/:sectorId', {
-    schema: { params: sectorParams, body: bodySchema },
-  }, async (request, reply) => {
-    reply.header('Cache-Control', 'no-store');
-    if (!await authorize(request, 'process.catalog.manage')) return reply.code(403).send({ error: 'permission_denied' });
-    try { return await service.update(session(request), request.params.spaceId, request.params.sectorId, request.body); } catch (error) { return failure(error, reply); }
-  });
+    schema: { params: sectorParams, body: bodySchema }, config: { permission: 'process.catalog.manage' },
+  }, async (request) => service.update(lawContext(request).session, request.params.spaceId, request.params.sectorId, request.body));
   app.delete<{ Params: { spaceId: string; sectorId: string } }>('/workspaces/:spaceId/sectors/:sectorId', {
-    schema: { params: sectorParams },
+    schema: { params: sectorParams }, config: { permission: 'process.catalog.manage' },
   }, async (request, reply) => {
-    reply.header('Cache-Control', 'no-store');
-    if (!await authorize(request, 'process.catalog.manage')) return reply.code(403).send({ error: 'permission_denied' });
-    try { await service.archive(session(request), request.params.spaceId, request.params.sectorId); return reply.code(204).send(); } catch (error) { return failure(error, reply); }
+    await service.archive(lawContext(request).session, request.params.spaceId, request.params.sectorId);
+    return reply.code(204).send();
   });
 }

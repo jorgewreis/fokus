@@ -1,6 +1,6 @@
 import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes, randomUUID } from 'node:crypto';
 import type { Pool, PoolConnection, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
-import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { FastifyInstance } from 'fastify';
 import {
   LAW_PERSON_DOCUMENT_TYPES,
   LAW_PERSON_NATURES,
@@ -13,6 +13,8 @@ import {
   lawPersonDetailSchema,
   lawPersonRegistrationSchema,
   lawPersonListItemSchema,
+  lawPeopleListPageSchema,
+  LAW_PEOPLE_CURSOR_MAX_LENGTH,
   lawPersonUpdateSchema,
   type LawPeopleSummary,
   type LawPerson,
@@ -33,7 +35,9 @@ import {
   type LawProcessPersonRole,
 } from '@fokus/contracts';
 import { isValidCpf, type LawSession } from '@fokus/auth';
-import { hasLawPermission, processVisibilitySql, type LawRole } from './authorization.js';
+import { processVisibilitySql, type LawRole } from './authorization.js';
+import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js';
+import { lawContext } from './permission-gate.js';
 import { maskDocument, pickMainDocument } from './document-mask.js';
 import { ProcessPeopleService } from './process-people.js';
 import { formatCnjNumber } from './processes.js';
@@ -87,7 +91,32 @@ export class PersonHasLinksError extends Error {}
 export class PersonDefendantUnderageError extends Error {}
 
 /** Filtro da lista (REI-701): busca por parte do nome (ou do nome fantasia) e, se pedido, pela natureza. */
-export type PeopleListFilter = { query?: string; nature?: LawPersonNature };
+/** Cursor recebido fora do formato emitido por `encodePeopleCursor` (ou de outra busca): a tela recomeça do início. */
+export class InvalidPeopleCursorError extends Error {}
+
+export type PeopleListFilter = { query?: string; nature?: LawPersonNature; limit?: number; cursor?: string };
+export type PeopleListPage = { people: LawPersonListItem[]; nextCursor: string | null };
+
+/**
+ * Cursor da lista (etapa 3 do plano de 12/12): a posição é o par (nome, id) da última pessoa da página, a mesma chave do
+ * ORDER BY, em base64url. Opaco para a tela; não carrega filtros, que a tela repete a cada página.
+ */
+export function encodePeopleCursor(person: Pick<LawPerson, 'fullName' | 'id'>): string {
+  return Buffer.from(JSON.stringify([person.fullName, person.id]), 'utf8').toString('base64url');
+}
+
+export function decodePeopleCursor(cursor: string): { fullName: string; id: string } {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8'));
+  } catch {
+    throw new InvalidPeopleCursorError();
+  }
+  if (!Array.isArray(parsed) || parsed.length !== 2 || typeof parsed[0] !== 'string' || typeof parsed[1] !== 'string' || !parsed[1]) {
+    throw new InvalidPeopleCursorError();
+  }
+  return { fullName: parsed[0], id: parsed[1] };
+}
 
 /** Dígitos verificadores do CNPJ numérico (14 dígitos). */
 export function isValidCnpj(value: string): boolean {
@@ -201,7 +230,17 @@ export class PeopleService {
     this.protector = new PersonDocumentProtector(secret);
   }
 
+  /** Primeira página da lista; a rota usa `listPage`, que também diz se há mais. */
   async list(session: LawSession, filter: PeopleListFilter = {}): Promise<LawPersonListItem[]> {
+    return (await this.listPage(session, filter)).people;
+  }
+
+  /**
+   * Uma página em ordem alfabética, a partir do cursor (par nome e id da última pessoa vista). Lê uma linha a mais
+   * que o pedido só para saber se há próxima página; o cursor devolvido é o da última pessoa entregue.
+   */
+  async listPage(session: LawSession, filter: PeopleListFilter = {}): Promise<PeopleListPage> {
+    const limit = Math.min(Math.max(Math.trunc(filter.limit ?? LAW_PEOPLE_LIST_LIMIT), 1), LAW_PEOPLE_LIST_LIMIT);
     const conditions = ['organization_id = ?', 'unit_id = ?'];
     const values: string[] = [session.tenant.organizationId, session.tenant.unitId];
     const query = filter.query?.trim();
@@ -213,14 +252,23 @@ export class PeopleService {
       conditions.push('person_nature = ?');
       values.push(filter.nature);
     }
+    if (filter.cursor) {
+      const after = decodePeopleCursor(filter.cursor);
+      conditions.push('(full_name > ? OR (full_name = ? AND person_id > ?))');
+      values.push(after.fullName, after.fullName, after.id);
+    }
     const [rows] = await this.pool.execute<PersonRow[]>(`${selectPerson}
       WHERE ${conditions.join(' AND ')}
       ORDER BY full_name, person_id
-      LIMIT ${LAW_PEOPLE_LIST_LIMIT}
+      LIMIT ${limit + 1}
     `, values);
-    const listed = rows.map((row) => mapPerson(session, row));
-    const hints = await this.listHints(session, listed.map((person) => person.id));
-    return listed.map((person) => ({ ...person, document: hints.documents.get(person.id) ?? null, city: hints.cities.get(person.id) ?? null }));
+    const page = rows.slice(0, limit).map((row) => mapPerson(session, row));
+    const hints = await this.listHints(session, page.map((person) => person.id));
+    const last = page.at(-1);
+    return {
+      people: page.map((person) => ({ ...person, document: hints.documents.get(person.id) ?? null, city: hints.cities.get(person.id) ?? null })),
+      nextCursor: rows.length > limit && last ? encodePeopleCursor(last) : null,
+    };
   }
 
   /**
@@ -591,90 +639,68 @@ const duplicateNameResponse = {
 
 const personResponse = { type: 'object', additionalProperties: false, required: ['person'], properties: { person: lawPersonDetailSchema } } as const;
 
+/** Erros do cadastro de pessoas; `TypeError` (corpo que o serviço recusa) vale como `invalid_person` em todas as rotas do módulo. */
+export const peopleErrors: readonly DomainErrorMapping[] = [
+  [PersonNotFoundError, 404, 'person_not_found'],
+  [PersonTaxIdTakenError, 409, 'person_tax_id_taken'],
+  [PersonHasLinksError, 409, 'person_has_links'],
+  [PersonDefendantUnderageError, 409, 'defendant_underage'],
+  // Pessoas de mesmo nome (REI-705): a tela mostra quem já existe antes de insistir.
+  [PersonNameDuplicateError, (error) => ({ statusCode: 409, body: { error: 'person_name_duplicate', matches: (error as PersonNameDuplicateError).matches } })],
+  [PersonCompanyInvalidError, 422, 'invalid_company'],
+  [InvalidPeopleCursorError, 400, 'invalid_cursor'],
+];
+const invalidPerson: readonly DomainErrorMapping[] = [[TypeError, 422, 'invalid_person']];
+
 export function registerPeopleRoutes(app: FastifyInstance, pool: Pool, secret: string): void {
   const people = new PeopleService(pool, secret);
-
-  const authorize = async (request: FastifyRequest, permission: 'person.read' | 'person.manage' | 'person.delete') => {
-    const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
-    const authorization = await app.authorizationService.resolve(session);
-    const role: LawRole | null = authorization?.role ?? null;
-    const allowed = Boolean(authorization && hasLawPermission(authorization, permission));
-    return { session, allowed, role };
-  };
-
-  const fail = (error: unknown): { status: number; error: string; matches?: ReadonlyArray<{ id: string; fullName: string }> } | null => {
-    if (error instanceof PersonNotFoundError) return { status: 404, error: 'person_not_found' };
-    if (error instanceof PersonTaxIdTakenError) return { status: 409, error: 'person_tax_id_taken' };
-    if (error instanceof PersonHasLinksError) return { status: 409, error: 'person_has_links' };
-    if (error instanceof PersonDefendantUnderageError) return { status: 409, error: 'defendant_underage' };
-    if (error instanceof PersonNameDuplicateError) return { status: 409, error: 'person_name_duplicate', matches: error.matches };
-    if (error instanceof PersonCompanyInvalidError) return { status: 422, error: 'invalid_company' };
-    if (error instanceof TypeError) return { status: 422, error: 'invalid_person' };
-    return null;
-  };
+  registerDomainErrors(app, peopleErrors);
 
   app.get<{ Querystring: { document?: LawPersonDocumentType } }>('/people/summary', {
     schema: {
       querystring: { type: 'object', additionalProperties: false, properties: { document: { type: 'string', enum: [...LAW_PERSON_DOCUMENT_TYPES] } } },
       response: { 200: lawPeopleSummarySchema, 403: errorResponse },
     },
-  }, async (request, reply) => {
-    const { session, allowed } = await authorize(request, 'person.read');
-    if (!allowed) return reply.header('Cache-Control', 'no-store').code(403).send({ error: 'permission_denied' });
-    reply.header('Cache-Control', 'no-store');
+    config: { permission: 'person.read' },
+  }, async (request) => {
+    const { session } = lawContext(request);
     return { ...await people.summary(session, new Date(), request.query.document), byRole: await new ProcessPeopleService(pool).countByRole(session) };
   });
 
-  app.get<{ Querystring: { q?: string; nature?: LawPersonNature } }>('/people', {
+  // Lista paginada por cursor (etapa 3 do plano de 12/12): `limit` até 200 (o padrão), `cursor` o que a página anterior devolveu em `nextCursor`.
+  app.get<{ Querystring: { q?: string; nature?: LawPersonNature; limit?: number; cursor?: string } }>('/people', {
     schema: {
       querystring: {
         type: 'object', additionalProperties: false,
-        properties: { q: { type: 'string', maxLength: 255 }, nature: { type: 'string', enum: LAW_PERSON_NATURES } },
+        properties: {
+          q: { type: 'string', maxLength: 255 }, nature: { type: 'string', enum: LAW_PERSON_NATURES },
+          limit: { type: 'integer', minimum: 1, maximum: LAW_PEOPLE_LIST_LIMIT, default: LAW_PEOPLE_LIST_LIMIT },
+          cursor: { type: 'string', minLength: 1, maxLength: LAW_PEOPLE_CURSOR_MAX_LENGTH },
+        },
       },
       response: {
-        200: { type: 'object', additionalProperties: false, required: ['people'], properties: {
-          people: { type: 'array', maxItems: LAW_PEOPLE_LIST_LIMIT, items: lawPersonListItemSchema },
-        } },
+        200: { ...lawPeopleListPageSchema, properties: { ...lawPeopleListPageSchema.properties,
+          people: { type: 'array', maxItems: LAW_PEOPLE_LIST_LIMIT, items: lawPersonListItemSchema } } },
+        400: errorResponse,
         403: errorResponse,
       },
     },
-  }, async (request, reply) => {
-    const { session, allowed } = await authorize(request, 'person.read');
-    if (!allowed) return reply.header('Cache-Control', 'no-store').code(403).send({ error: 'permission_denied' });
-    reply.header('Cache-Control', 'no-store');
-    return { people: await people.list(session, { query: request.query.q, nature: request.query.nature }) };
-  });
+    config: { permission: 'person.read' },
+  }, async (request) => people.listPage(lawContext(request).session,
+    { query: request.query.q, nature: request.query.nature, limit: request.query.limit, cursor: request.query.cursor }));
 
   app.get<{ Params: { id: string } }>('/people/:id', {
     schema: { params: personIdParams, response: { 200: personResponse, 403: errorResponse, 404: errorResponse } },
-  }, async (request, reply) => {
-    const { session, allowed } = await authorize(request, 'person.read');
-    if (!allowed) return reply.header('Cache-Control', 'no-store').code(403).send({ error: 'permission_denied' });
-    try {
-      return reply.header('Cache-Control', 'no-store').code(200).send({ person: await people.detail(session, request.params.id) });
-    } catch (error) {
-      const failure = fail(error);
-      if (failure) return reply.header('Cache-Control', 'no-store').code(failure.status).send(failure.matches ? { error: failure.error, matches: failure.matches } : { error: failure.error });
-      throw error;
-    }
-  });
+    config: { permission: 'person.read', errors: invalidPerson },
+  }, async (request) => ({ person: await people.detail(lawContext(request).session, request.params.id) }));
 
   app.post<{ Body: LawPersonRegistration }>('/people', {
     schema: {
       body: lawPersonRegistrationSchema,
       response: { 201: personResponse, 403: errorResponse, 409: duplicateNameResponse, 422: errorResponse },
     },
-  }, async (request, reply) => {
-    const { session, allowed } = await authorize(request, 'person.manage');
-    if (!allowed) return reply.header('Cache-Control', 'no-store').code(403).send({ error: 'permission_denied' });
-    try {
-      return reply.header('Cache-Control', 'no-store').code(201).send({ person: await people.create(session, request.body) });
-    } catch (error) {
-      const failure = fail(error);
-      if (failure) return reply.header('Cache-Control', 'no-store').code(failure.status).send(failure.matches ? { error: failure.error, matches: failure.matches } : { error: failure.error });
-      throw error;
-    }
-  });
+    config: { permission: 'person.manage', errors: invalidPerson },
+  }, async (request, reply) => reply.code(201).send({ person: await people.create(lawContext(request).session, request.body) }));
 
   app.patch<{ Params: { id: string }; Body: LawPersonUpdate }>('/people/:id', {
     schema: {
@@ -682,44 +708,23 @@ export function registerPeopleRoutes(app: FastifyInstance, pool: Pool, secret: s
       body: lawPersonUpdateSchema,
       response: { 200: personResponse, 403: errorResponse, 404: errorResponse, 409: duplicateNameResponse, 422: errorResponse },
     },
-  }, async (request, reply) => {
-    const { session, allowed } = await authorize(request, 'person.manage');
-    if (!allowed) return reply.header('Cache-Control', 'no-store').code(403).send({ error: 'permission_denied' });
-    try {
-      return reply.header('Cache-Control', 'no-store').code(200).send({ person: await people.update(session, request.params.id, request.body) });
-    } catch (error) {
-      const failure = fail(error);
-      if (failure) return reply.header('Cache-Control', 'no-store').code(failure.status).send(failure.matches ? { error: failure.error, matches: failure.matches } : { error: failure.error });
-      throw error;
-    }
-  });
+    config: { permission: 'person.manage', errors: invalidPerson },
+  }, async (request) => ({ person: await people.update(lawContext(request).session, request.params.id, request.body) }));
+
   app.get<{ Params: { id: string } }>('/people/:id/processes', {
     schema: { params: personIdParams, response: { 200: lawPersonProcessesSchema, 403: errorResponse, 404: errorResponse } },
-  }, async (request, reply) => {
-    const { session, allowed, role } = await authorize(request, 'person.read');
-    if (!allowed || !role) return reply.header('Cache-Control', 'no-store').code(403).send({ error: 'permission_denied' });
-    try {
-      return reply.header('Cache-Control', 'no-store').code(200).send(await people.processesOf(session, role, request.params.id));
-    } catch (error) {
-      const failure = fail(error);
-      if (failure) return reply.header('Cache-Control', 'no-store').code(failure.status).send({ error: failure.error });
-      throw error;
-    }
+    config: { permission: 'person.read', errors: invalidPerson },
+  }, async (request) => {
+    const { session, authorization } = lawContext(request);
+    return people.processesOf(session, authorization.role, request.params.id);
   });
 
   // Exclusão (REI-746): quem tem a permissão person.delete (por padrão magistrada e chefia), e só de pessoa sem vínculo com processo.
   app.delete<{ Params: { id: string } }>('/people/:id', {
     schema: { params: personIdParams, response: { 403: errorResponse, 404: errorResponse, 409: errorResponse } },
+    config: { permission: 'person.delete', errors: invalidPerson },
   }, async (request, reply) => {
-    const { session, allowed } = await authorize(request, 'person.delete');
-    if (!allowed) return reply.header('Cache-Control', 'no-store').code(403).send({ error: 'permission_denied' });
-    try {
-      await people.remove(session, request.params.id);
-      return reply.header('Cache-Control', 'no-store').code(204).send();
-    } catch (error) {
-      const failure = fail(error);
-      if (failure) return reply.header('Cache-Control', 'no-store').code(failure.status).send({ error: failure.error });
-      throw error;
-    }
+    await people.remove(lawContext(request).session, request.params.id);
+    return reply.code(204).send();
   });
 }

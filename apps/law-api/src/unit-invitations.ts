@@ -1,9 +1,11 @@
 import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
 import type { Pool, RowDataPacket } from 'mysql2/promise';
-import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { FastifyInstance } from 'fastify';
 import type { LawSession } from '@fokus/auth';
 import { isValidCpf } from '@fokus/auth';
 import { AuthorizationDeniedError, hasLawPermission, type AuthorizationSnapshot } from './authorization.js';
+import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js';
+import { lawSessionOf } from './permission-gate.js';
 
 /**
  * Convite e cadastro de pessoas pelo Law (REI-727). O Law não guarda conta, CPF nem senha: ele pede ao Fokus Cloud,
@@ -29,6 +31,20 @@ export class CloudRefusalError extends Error {
   constructor(readonly status: number, readonly detail: string) { super('cloud_refused'); }
 }
 export class CloudUnavailableError extends Error {}
+
+/**
+ * Erros do convite traduzidos pelo handler central (http-errors.ts). `AuthorizationDeniedError`, lançado pelo serviço quando
+ * falta `members.invite`, já é 403 permission_denied na tabela de autorização. A recusa do Cloud repassa 403 e 404; o resto vira 409.
+ */
+export const unitInvitationErrors: readonly DomainErrorMapping[] = [
+  [InvitationsUnavailableError, 503, 'invitations_unavailable'],
+  [InvalidInvitationError, 422, 'invalid_request'],
+  [CloudRefusalError, (error) => {
+    const { status, detail } = error as CloudRefusalError;
+    return { statusCode: [403, 404].includes(status) ? status : 409, body: { error: 'cloud_refused', reason: detail } };
+  }],
+  [CloudUnavailableError, 502, 'cloud_unavailable'],
+];
 
 export type InvitationView = {
   invitationId: string;
@@ -236,33 +252,15 @@ const personBody = (required: string[]) => ({
 });
 
 export function registerUnitInvitationRoutes(app: FastifyInstance, service: UnitInvitationService): void {
-  const handle = async (request: FastifyRequest, reply: import('fastify').FastifyReply, run: (session: LawSession) => Promise<unknown>) => {
-    reply.header('Cache-Control', 'no-store');
-    const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
-    try {
-      return await run(session);
-    } catch (error) {
-      if (error instanceof AuthorizationDeniedError) return reply.code(403).send({ error: 'permission_denied' });
-      if (error instanceof InvitationsUnavailableError) return reply.code(503).send({ error: 'invitations_unavailable' });
-      if (error instanceof InvalidInvitationError) return reply.code(422).send({ error: 'invalid_request' });
-      if (error instanceof CloudRefusalError) return reply.code([403, 404].includes(error.status) ? error.status : 409).send({ error: 'cloud_refused', reason: error.detail });
-      if (error instanceof CloudUnavailableError) return reply.code(502).send({ error: 'cloud_unavailable' });
-      throw error;
-    }
-  };
+  registerDomainErrors(app, unitInvitationErrors);
+  // O serviço resolve a autorização de quem convida e recusa com AuthorizationDeniedError; por isso `permission: 'session'`.
+  app.get('/authorization/invitations', { config: { permission: 'session' } }, async (request) => service.list(lawSessionOf(request)));
 
-  app.get('/authorization/invitations', async (request, reply) => handle(request, reply, (session) => service.list(session)));
+  app.post<{ Body: { email: string; role: string } }>('/authorization/invitations', {
+    schema: { body: personBody(['email', 'role']) }, config: { permission: 'session' },
+  }, async (request, reply) => reply.code(201).send(await service.invite(lawSessionOf(request), request.body)));
 
-  app.post<{ Body: { email: string; role: string } }>('/authorization/invitations', { schema: { body: personBody(['email', 'role']) } },
-    async (request, reply) => {
-      const result = await handle(request, reply, (session) => service.invite(session, request.body));
-      return reply.sent ? undefined : reply.code(201).send(result);
-    });
-
-  app.post<{ Body: { name: string; cpf: string; email: string; role: string } }>('/authorization/registrations',
-    { schema: { body: personBody(['name', 'cpf', 'email', 'role']) } },
-    async (request, reply) => {
-      const result = await handle(request, reply, (session) => service.register(session, request.body));
-      return reply.sent ? undefined : reply.code(201).send(result);
-    });
+  app.post<{ Body: { name: string; cpf: string; email: string; role: string } }>('/authorization/registrations', {
+    schema: { body: personBody(['name', 'cpf', 'email', 'role']) }, config: { permission: 'session' },
+  }, async (request, reply) => reply.code(201).send(await service.register(lawSessionOf(request), request.body)));
 }

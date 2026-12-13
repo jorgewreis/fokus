@@ -1,10 +1,12 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { Pool, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
-import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { LawMessageChannelState, LawMessagePreview, LawNotification, LawNotificationType } from '@fokus/contracts';
 import type { LawSession } from '@fokus/auth';
 import { hasLawPermission, type LawRole } from './authorization.js';
-import { NotificationService, NotificationWorkspaceNotFoundError } from './notifications.js';
+import { registerDomainErrors } from './http-errors.js';
+import { notificationErrors, NotificationService } from './notifications.js';
+import { lawContext } from './permission-gate.js';
 import { SignatureService } from './signatures.js';
 import { ChannelError, MESSAGE_CHANNELS, readMessagingConfig, type ChannelAdapter, type MessageChannel, type MessagingConfig } from './channels.js';
 
@@ -260,30 +262,29 @@ async function channelStates(pool: Pool, session: LawSession, adapters: Partial<
 export function registerMessageRoutes(app: FastifyInstance, pool: Pool, messaging: MessagingConfig = readMessagingConfig(process.env)): void {
   const sendingEnabled = Object.keys(messaging.adapters).length > 0;
   const service = new MessagePreviewService(pool, sendingEnabled);
-  const guard = async (request: FastifyRequest, reply: FastifyReply, action: (session: LawSession, role: LawRole, canConfirm: boolean) => Promise<unknown>) => {
-    reply.header('Cache-Control', 'no-store');
-    const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
-    const authorization = await app.authorizationService.resolve(session);
-    if (!authorization || !hasLawPermission(authorization, 'work.read')) return reply.code(403).send({ error: 'permission_denied' });
-    try {
-      return await action(session, authorization.role, hasLawPermission(authorization, 'work.confirm_assignment'));
-    } catch (error) {
-      if (error instanceof NotificationWorkspaceNotFoundError) return reply.code(404).send({ error: 'workspace_not_found' });
-      throw error;
-    }
+  // A prévia e o envio leem os avisos: o espaço ausente responde como no módulo de avisos.
+  registerDomainErrors(app, notificationErrors);
+  // Quem lê o trabalho vê a prévia dos seus avisos; quem confirma indicações também recebe os de confirmação.
+  const context = (request: FastifyRequest): { session: LawSession; role: LawRole; canConfirm: boolean } => {
+    const { session, authorization } = lawContext(request);
+    return { session, role: authorization.role, canConfirm: hasLawPermission(authorization, 'work.confirm_assignment') };
   };
   const params = { type: 'object', additionalProperties: false, required: ['spaceId'],
     properties: { spaceId: { type: 'string', minLength: 1, maxLength: 64 } } } as const;
-  app.get<{ Params: { spaceId: string } }>('/workspaces/:spaceId/notifications/message-preview', { schema: { params } },
-    (request, reply) => guard(request, reply, async (session, role, canConfirm) => ({
-      ...await service.preview(session, role, request.params.spaceId, canConfirm),
-      channels: await channelStates(pool, session, messaging.adapters),
-    })));
-  app.post<{ Params: { spaceId: string } }>('/workspaces/:spaceId/notifications/dispatch', { schema: { params } },
-    (request, reply) => {
-      if (!sendingEnabled) return reply.code(409).send({ error: 'messaging_disabled', reason: messaging.blockedReason });
-      return guard(request, reply, (session, role, canConfirm) => dispatchForUser(pool, {
-        session, role, spaceId: request.params.spaceId, canConfirm, adapters: messaging.adapters,
-      }));
+  app.get<{ Params: { spaceId: string } }>('/workspaces/:spaceId/notifications/message-preview', { schema: { params }, config: { permission: 'work.read' } },
+    async (request) => {
+      const { session, role, canConfirm } = context(request);
+      return { ...await service.preview(session, role, request.params.spaceId, canConfirm), channels: await channelStates(pool, session, messaging.adapters) };
     });
+  app.post<{ Params: { spaceId: string } }>('/workspaces/:spaceId/notifications/dispatch', {
+    schema: { params },
+    config: { permission: 'work.read' },
+    // Sem canal configurado o envio não existe para ninguém: o 409 responde antes do gate de permissão, como antes da migração.
+    onRequest: async (_request, reply) => {
+      if (!sendingEnabled) return reply.code(409).send({ error: 'messaging_disabled', reason: messaging.blockedReason });
+    },
+  }, async (request) => {
+    const { session, role, canConfirm } = context(request);
+    return dispatchForUser(pool, { session, role, spaceId: request.params.spaceId, canConfirm, adapters: messaging.adapters });
+  });
 }

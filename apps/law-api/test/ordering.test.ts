@@ -1,12 +1,13 @@
-import Fastify, { type FastifyInstance } from 'fastify';
+import type { FastifyInstance } from 'fastify';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Pool } from 'mysql2/promise';
 import { defaultLawTaskOrderingWeights, type LawTaskOrderingWeights } from '@fokus/contracts';
 import type { LawSession } from '@fokus/auth';
-import type { AuthorizationService, AuthorizationSnapshot } from '../src/authorization.js';
+import type { AuthorizationSnapshot } from '../src/authorization.js';
 import {
   explainRanking, InvalidOrderingWeightsError, orderingSql, OrderingWeightsService, registerOrderingRoutes, type RankingColumns,
 } from '../src/ordering.js';
+import { buildRouteTestApp, syntheticAuthorization } from './helpers/route-app.js';
 
 const session: LawSession = {
   issuer: 'https://cloud.synthetic.test', subject: 'synthetic-lead', cpfHash: 'a'.repeat(64), issuedAt: Date.now(), authenticatedAt: Date.now(),
@@ -53,12 +54,7 @@ describe('ordering weight routes', () => {
 
   async function build(permissions: AuthorizationSnapshot['permissions']) {
     const saved: LawTaskOrderingWeights[] = [];
-    app = Fastify();
-    app.decorateRequest('lawSession', null);
-    app.addHook('onRequest', async (request) => { request.lawSession = session; });
-    app.decorate('authorizationService', {
-      resolve: async () => ({ role: 'server', moduleEnabled: true, permissions, policies: {}, substitute: false }),
-    } as unknown as AuthorizationService);
+    app = buildRouteTestApp({ session, authorization: syntheticAuthorization(permissions) });
     const service = new OrderingWeightsService({} as Pool);
     service.read = async () => defaultLawTaskOrderingWeights();
     service.save = async (_session, weights) => { saved.push(weights); };

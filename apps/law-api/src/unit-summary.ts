@@ -1,8 +1,8 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import type { Pool, RowDataPacket } from 'mysql2/promise';
-import type { FastifyInstance, FastifyRequest } from 'fastify';
-import type { LawSession } from '@fokus/auth';
+import type { FastifyInstance } from 'fastify';
 import { hasLawPermission } from './authorization.js';
+import { lawContext } from './permission-gate.js';
 import { PROJECTION_MAX_SKEW_MS } from './unit-projection.js';
 import { lockOrganizationUnit } from './production-policy-lock.js';
 
@@ -213,11 +213,10 @@ export function registerUnitSummaryIngestRoute(app: FastifyInstance, pool: Pool,
 
 /** Consulta da unidade (qualquer perfil ativo) e da assinatura (só quem tem subscription.read, o administrador). */
 export function registerUnitSummaryRoutes(app: FastifyInstance, pool: Pool, portalUrl: string | null): void {
-  app.get('/unit/summary', async (request, reply) => {
-    reply.header('Cache-Control', 'no-store');
-    const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
-    const authorization = await app.authorizationService.resolve(session);
-    if (!authorization?.moduleEnabled) return reply.code(403).send({ error: 'permission_denied' });
+  // Qualquer perfil ativo consulta; 'authorized' não checa o módulo, então a recusa fica aqui.
+  app.get('/unit/summary', { config: { permission: 'authorized' } }, async (request, reply) => {
+    const { session, authorization } = lawContext(request);
+    if (!authorization.moduleEnabled) return reply.code(403).send({ error: 'permission_denied' });
     const summary = await readUnitSummary(pool, session.tenant, portalUrl);
     // Quem não tem a permissão de consultar a assinatura (só o administrador) enxerga os dados cadastrais, mas não o plano nem a validade.
     // Todos recebem a disponibilidade dos módulos (sem datas), que o menu usa para esmaecer o que está fora do plano (REI-726).
