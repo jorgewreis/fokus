@@ -3,7 +3,8 @@
 import { tipProps } from '../hint-layer';
 import type { LawProcessSummary, LawProcessSummaryCount } from '@fokus/contracts';
 import { useState } from 'react';
-import { Count, percent, stagger } from '../analytics/charts';
+import { KpiTile } from '@fokus/ui';
+import { percent, stagger } from '../analytics/charts';
 import { plural } from '../tasks/format';
 
 const NO_SITUATION = 'Sem situação';
@@ -51,10 +52,7 @@ export function ProcessesOverview({ summary }: { summary: LawProcessSummary }) {
     <div className="processes-overview">
       <div className="processes-kpis">
         {kpis.map((card, index) => (
-          <article key={card.title} className="processes-kpi" style={stagger(index)}>
-            <h2>{card.title}</h2>
-            <p className={card.alert ? 'processes-kpi__num processes-kpi__num--alert' : 'processes-kpi__num'}><Count value={card.value} /><span className="processes-kpi__unit">{card.unit}</span></p>
-          </article>
+          <KpiTile key={card.title} title={card.title} value={card.value} unit={card.unit} alert={card.alert} index={index} />
         ))}
       </div>
       <p className="analytics__insight processes-insight" role="status">{insightOf(overview)}</p>

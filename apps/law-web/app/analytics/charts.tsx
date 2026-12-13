@@ -3,7 +3,8 @@
 import { tipProps } from '../hint-layer';
 import type { LawAnalyticsCounts, LawAnalyticsReport, LawCentralHistoryDay } from '@fokus/contracts';
 import { FloatingTip, type TipRect } from './floating-tip';
-import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
+import { KpiNumber } from '@fokus/ui';
+import { useId, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import './charts.css';
 
 export type Tone = 'overdue' | 'soon' | 'ok' | 'done';
@@ -27,28 +28,9 @@ export function segmentsOf(counts: LawAnalyticsCounts, dueSoonDays: number, scop
   return list;
 }
 
-/** Número que transita até o novo valor, sem efeito no fundo. Sem movimento se o usuário pediu menos. */
+/** Número animado do módulo (NumberFlow via @fokus/ui), com o valor real em texto acessível. */
 export function Count({ value }: { value: number }) {
-  const [shown, setShown] = useState(value);
-  const from = useRef(value);
-  useEffect(() => {
-    if (from.current === value) return;
-    const start = from.current;
-    const target = value;
-    from.current = value;
-    const reduce = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const duration = reduce ? 0 : 600;
-    const t0 = performance.now();
-    let raf = 0;
-    const step = (now: number) => {
-      const progress = duration === 0 ? 1 : Math.min(1, (now - t0) / duration);
-      setShown(Math.round(start + (target - start) * progress));
-      if (progress < 1) raf = requestAnimationFrame(step);
-    };
-    raf = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(raf);
-  }, [value]);
-  return <span className="analytics__count">{shown.toLocaleString('pt-BR')}</span>;
+  return <KpiNumber value={value} className="analytics__count" />;
 }
 
 export function Pills<T extends string>({ label, value, options, onChange }: {

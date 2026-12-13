@@ -6,6 +6,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 import { useNotifications } from '../tasks/use-notifications';
 import { useSignatures } from '../tasks/use-signatures';
 import { useTaskList } from '../tasks/use-task-list';
+import { KpiChange } from '@fokus/ui';
 import { Count, Pills, Ring } from '../analytics/charts';
 import { CubeMatrix } from './cube-matrix';
 import { DeadlinesChart } from './deadlines-chart';
@@ -79,7 +80,6 @@ export function KpiWidget({ kind }: { kind: KpiId }) {
   const { label, unit, context, badUp, value, series } = KPI_SERIES[kind];
   const total = value(list.quickCounts);
   const change = weekChange(days, series);
-  const worse = change !== null && change !== 0 && (change > 0) === badUp;
   return (
     <div className="central-kpi">
       <div className="central-kpi__main">
@@ -87,9 +87,7 @@ export function KpiWidget({ kind }: { kind: KpiId }) {
           <Count value={total} /><small>{unit}</small>
         </p>
         <p className="central-kpi__ctx">
-          {change !== null && change !== 0
-            ? <span className={`analytics__chip ${worse ? 'analytics__chip--up' : 'analytics__chip--down'}`}><StreamIcon name={change > 0 ? 'Graph-Stats-Ascend--Streamline-Ultimate.png' : 'Graph-Stats-Descend--Streamline-Ultimate.png'} /> {Math.abs(change)} em 7 dias</span>
-            : <span>{change === 0 ? 'Sem variação em 7 dias' : context}</span>}
+          {change !== null ? <KpiChange delta={change} period="7 dias" worseWhenUp={badUp} /> : <span>{context}</span>}
         </p>
       </div>
       <CubeMatrix label={`${label} nos últimos 70 dias`} values={days.map(series)} />
