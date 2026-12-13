@@ -3,7 +3,7 @@
 :root {
   --law-illus-halo: var(--law-primary-pale);
   --law-illus-line: var(--law-primary);
-  --law-illus-line-soft: #b5a6cb;
+  --law-illus-line-soft: light-dark(#b5a6cb, oklch(0.52 0.055 303.5));
   --law-illus-paper: var(--law-surface);
   --law-illus-accent: var(--law-accent);
   --law-illus-on-accent: var(--law-accent-ink);

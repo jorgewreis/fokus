@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { authorization, mockApi, preferences, signedIn, type Replies } from './support';
+import { installRgb } from './contrast';
 
 const dockReplies: Replies = {
   ...signedIn,
@@ -110,9 +111,11 @@ test('mobile menu closes on Escape, returns focus and does not overflow the view
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
 });
 
-for (const theme of ['light'] as const) {
+for (const theme of ['light', 'dark'] as const) {
   test(`module rail and menu text contrast on the ${theme} theme`, async ({ page }) => {
-    await mockApi(page, { ...signedIn, 'GET /me/view-preferences/tasks': { status: 200, body: { ...preferences, theme } } });
+    await mockApi(page, { ...signedIn, 'GET /me/view-preferences/tasks': { status: 200, body: preferences } });
+    await installRgb(page);
+    await page.addInitScript((choice) => localStorage.setItem('fokus-law.theme', choice), theme);
     await page.goto('/tasks');
     await expect(page.locator('html')).toHaveAttribute('data-law-theme', theme);
 
@@ -131,18 +134,18 @@ for (const theme of ['light'] as const) {
     }
 
     // The module circles keep their dark letter readable on each module color.
-    const circles = await page.locator('.module-rail__module:not(.module-rail__module--home)').evaluateAll((links) => links.map((link) => [getComputedStyle(link).color, getComputedStyle(link).backgroundColor]));
+    const circles = await page.locator('.module-rail__module:not(.module-rail__module--home)').evaluateAll((links) => links.map((link) => [window.lawRgb(getComputedStyle(link).color), window.lawRgb(getComputedStyle(link).backgroundColor)]));
     expect(circles.length).toBeGreaterThanOrEqual(2);
     circles.forEach(([fg, bg]) => expect(ratio(fg!, bg!)).toBeGreaterThanOrEqual(4.5));
     // A casa do Início não tem círculo: o traço claro precisa ler bem sobre o roxo do trilho.
-    const home = await page.locator('.module-rail__module--home').evaluate((link) => getComputedStyle(link).color);
+    const home = await page.locator('.module-rail__module--home').evaluate((link) => window.lawRgb(getComputedStyle(link).color));
     expect(ratio(home, 'rgb(43, 21, 68)')).toBeGreaterThanOrEqual(4.5);
 
     await page.setViewportSize({ width: 375, height: 800 });
     await page.getByRole('button', { name: 'Abrir menu de navegação' }).click();
     const mobile = await page.locator('.module-mobile__section').evaluateAll((sections) => sections.flatMap((section) => {
-      const background = getComputedStyle(section).backgroundColor;
-      return [...section.querySelectorAll('.module-panel__link, .module-panel__caption, .module-panel__title')].map((item) => [getComputedStyle(item).color, background]);
+      const background = window.lawRgb(getComputedStyle(section).backgroundColor);
+      return [...section.querySelectorAll('.module-panel__link, .module-panel__caption, .module-panel__title')].map((item) => [window.lawRgb(getComputedStyle(item).color), background]);
     }));
     expect(mobile.length).toBeGreaterThan(4);
     mobile.forEach(([fg, bg]) => expect(ratio(fg!, bg!)).toBeGreaterThanOrEqual(4.5));

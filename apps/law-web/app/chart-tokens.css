@@ -5,35 +5,40 @@
    tons categóricos, e o resto vira "Outras" em neutro. Cada papel tem uma função:
    - categórica: identidade, sempre na mesma ordem e seguindo a entidade, nunca a posição;
    - sequencial: grandeza, um matiz do claro ao escuro;
-   - status: reservada para situação de prazo, sempre com texto ao lado. */
+   - status: reservada para situação de prazo, sempre com texto ao lado.
+   Modo escuro (Etapa 4k): cada token declara o par light-dark(claro, escuro). Os seis categóricos e o âmbar de
+   status foram escolhidos para a superfície escura (#211f25) e conferidos com o mesmo validador: todos na faixa
+   L 0,48–0,70, croma ≥ 0,1, pior par vizinho para daltonismo ΔE 12,4, visão normal ΔE ≥ 20,1, contraste ≥ 3:1; os
+   três primeiros passam também todos os pares (ΔE normal 15,4). Os demais seguem a inversão de theme/dark-color.ts,
+   que mantém as rampas sequenciais monótonas: no escuro, mais valor fica mais claro, longe da superfície. */
 :root {
-  --law-chart-cat-1: #6f4ea3; /* roxo */
-  --law-chart-cat-2: #7d8636; /* oliva */
-  --law-chart-cat-3: #d4709f; /* rosa */
-  --law-chart-cat-4: #2c6db8; /* azul */
-  --law-chart-cat-5: #b4760a; /* âmbar */
-  --law-chart-cat-6: #00928d; /* verde-água */
-  --law-chart-neutral: #c9c4d1; /* "Outras", "Sem classe", cancelado */
+  --law-chart-cat-1: light-dark(#6f4ea3, #a886e5); /* roxo */
+  --law-chart-cat-2: light-dark(#7d8636, #939d4d); /* oliva */
+  --law-chart-cat-3: light-dark(#d4709f, #bb5988); /* rosa */
+  --law-chart-cat-4: light-dark(#2c6db8, #609eea); /* azul */
+  --law-chart-cat-5: light-dark(#b4760a, #bf801f); /* âmbar */
+  --law-chart-cat-6: light-dark(#00928d, #31a9a3); /* verde-água */
+  --law-chart-neutral: light-dark(#c9c4d1, oklch(0.463 0.019 303.4)); /* "Outras", "Sem classe", cancelado */
 
-  --law-chart-seq-purple-1: #c7b9d9;
-  --law-chart-seq-purple-2: #9c84ba;
-  --law-chart-seq-purple-3: #6b4a91;
-  --law-chart-seq-purple-4: #3b1f5c;
-  --law-chart-seq-olive-1: #e1e5c2;
-  --law-chart-seq-olive-2: #b7be7e;
-  --law-chart-seq-olive-3: #7d8636;
-  --law-chart-seq-olive-4: #4f5a1c;
+  --law-chart-seq-purple-1: light-dark(#c7b9d9, oklch(0.478 0.047 305.1));
+  --law-chart-seq-purple-2: light-dark(#9c84ba, oklch(0.615 0.083 304.5));
+  --law-chart-seq-purple-3: light-dark(#6b4a91, oklch(0.761 0.115 303.8));
+  --law-chart-seq-purple-4: light-dark(#3b1f5c, oklch(0.863 0.081 301.7));
+  --law-chart-seq-olive-1: light-dark(#e1e5c2, oklch(0.327 0.042 112.6));
+  --law-chart-seq-olive-2: light-dark(#b7be7e, oklch(0.498 0.085 113.5));
+  --law-chart-seq-olive-3: light-dark(#7d8636, oklch(0.669 0.105 115));
+  --law-chart-seq-olive-4: light-dark(#4f5a1c, oklch(0.783 0.086 118.6));
 
   --law-chart-status-critical: var(--law-red); /* vencida; antes #B0463A, fora do token */
-  --law-chart-status-warning: #d9a62e; /* vence em breve */
+  --law-chart-status-warning: light-dark(#d9a62e, #d9a440); /* vence em breve */
   --law-chart-status-good: var(--law-green); /* no prazo */
-  --law-chart-status-done: #c9d08f; /* concluída */
+  --law-chart-status-done: light-dark(#c9d08f, oklch(0.457 0.086 113.3)); /* concluída */
 
   --law-chart-line: var(--law-primary);
-  --law-chart-comparison: #8e88a0; /* período anterior, tracejado */
+  --law-chart-comparison: light-dark(#8e88a0, oklch(0.629 0.036 296.8)); /* período anterior, tracejado */
   --law-chart-axis: var(--law-ink-soft);
-  --law-chart-track: #eef0ee;
-  --law-chart-empty: #e4e6e2; /* marcador sem valor (dia sem prazo) */
+  --law-chart-track: light-dark(#eef0ee, oklch(0.301 0.003 300));
+  --law-chart-empty: light-dark(#e4e6e2, oklch(0.32 0.005 128.5)); /* marcador sem valor (dia sem prazo) */
   --law-chart-tooltip-bg: var(--law-surface);
   --law-chart-mark-ring: var(--law-surface);
 }
