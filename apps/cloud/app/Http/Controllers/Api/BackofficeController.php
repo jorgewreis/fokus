@@ -2050,6 +2050,7 @@ class BackofficeController extends Controller
             'origin' => ['sometimes', 'nullable', 'string', 'max:120'],
             'notes' => ['sometimes', 'nullable', 'string', 'max:2000'],
         ]);
+        abort_if($data === [], 422, 'Informe ao menos um campo do voucher para atualizar.');
         $redemptions = DB::table('voucher_redemptions')->where('voucher_id', $voucher)->count();
         $editableFields = array_diff(array_keys($data), ['status']);
         abort_if($redemptions && $editableFields !== [], 422, 'Voucher com resgate não pode ter suas regras comerciais alteradas.');
@@ -2075,7 +2076,9 @@ class BackofficeController extends Controller
             if (($merged['plan_id'] ?? null) === null) {
                 abort_if(($merged['discount_type'] ?? null) !== 'percentage', 422, 'Este tipo de voucher exige um plano específico.');
             }
-            $data['base_amount'] = $this->voucherBaseAmount($merged['plan_id'], $merged['benefit_duration'] ?? null);
+            $data['base_amount'] = empty($merged['plan_id'])
+                ? null
+                : $this->voucherBaseAmount($merged['plan_id'], $merged['benefit_duration'] ?? null);
             if (isset($data['code'])) {
                 $data['code'] = strtoupper($data['code']);
             }
