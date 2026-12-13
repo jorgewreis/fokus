@@ -1,4 +1,5 @@
 /** Helpers compartilhados pelos painéis de criação (tarefa avulsa e expedição). */
+import type { AskConfirm } from '../confirm-dialog';
 
 export const DISCARD_EDITS_MESSAGE = 'Há edições não salvas. Deseja descartá-las e fechar?';
 
@@ -15,8 +16,8 @@ export function focusFirstInvalid(root: ParentNode | null, fallback?: HTMLElemen
   });
 }
 
-/** Protege o fechamento quando há edição em andamento. Retorna true para fechar. */
-export function confirmDiscardEdits(dirty: boolean): boolean {
-  if (!dirty) return true;
-  return globalThis.confirm(DISCARD_EDITS_MESSAGE);
+/** Protege o fechamento quando há edição em andamento: pergunta pelo ConfirmDialog (Etapa 4e). Resolve true para fechar. */
+export function confirmDiscardEdits(dirty: boolean, ask: AskConfirm): Promise<boolean> {
+  if (!dirty) return Promise.resolve(true);
+  return ask({ title: 'Descartar edições?', message: DISCARD_EDITS_MESSAGE, confirmLabel: 'Descartar', cancelLabel: 'Continuar editando', tone: 'danger' });
 }

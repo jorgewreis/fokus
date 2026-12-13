@@ -249,3 +249,57 @@ for (const reduced of [false, true]) {
     else expect(values).toBeGreaterThan(12);
   });
 }
+
+test('offers to undo a move in a notice and moves the task back (Etapa 4e)', async ({ page }) => {
+  let stage = 'open';
+  const moved = () => (stage === 'done'
+    ? { ...waiting, stage: { code: 'done', name: 'Encerrada', category: 'completed' }, nextStages: [{ code: 'open', name: 'Aberta' }] }
+    : waiting);
+  const calls = await mockApi(page, {
+    ...replies,
+    'GET /workspaces/space/tasks': () => ({ status: 200, body: { ...list, items: [moved(), finished] } }),
+    'PATCH /workspaces/space/work-items/waiting/stage': (_url, body) => {
+      stage = (body as { stage: string }).stage;
+      return { status: 204 };
+    },
+  });
+  await openBoard(page);
+  await page.getByLabel('Ações de Preparar mandado').click();
+  await page.getByRole('button', { name: /^Mover para Encerrada$/ }).click();
+  const notice = page.locator('.law-toast', { hasText: '“Preparar mandado” movida para Encerrada.' });
+  await expect(notice).toBeVisible();
+  await expect(column(page, /^Encerrada: 2 tarefas/)).toBeVisible();
+
+  await notice.getByRole('button', { name: 'Desfazer' }).click();
+  await expect(notice).toHaveCount(0);
+  await expect.poll(() => calls.filter((call) => call.key === 'PATCH /workspaces/space/work-items/waiting/stage').map((call) => call.body))
+    .toEqual([{ stage: 'done' }, { stage: 'open' }]);
+  const back = page.locator('.law-toast', { hasText: '“Preparar mandado” movida para Aberta.' });
+  await expect(back).toBeVisible();
+  // Undoing is not offered again for the undo itself.
+  await expect(back.getByRole('button', { name: 'Desfazer' })).toHaveCount(0);
+  await expect(column(page, /^Aberta: 1 tarefa/).getByRole('button', { name: 'Preparar mandado', exact: true })).toBeVisible();
+
+  await back.getByRole('button', { name: 'Fechar aviso' }).click();
+  await expect(back).toHaveCount(0);
+});
+
+test('lets a notice go by itself, but not while the pointer holds it (Etapa 4e)', async ({ page }) => {
+  await page.clock.install();
+  await mockApi(page, { ...replies, 'PATCH /workspaces/space/work-items/waiting/stage': { status: 204 } });
+  await openBoard(page);
+  await page.getByLabel('Ações de Preparar mandado').click();
+  await page.getByRole('button', { name: /^Mover para Encerrada$/ }).click();
+  const notice = page.locator('.law-toast', { hasText: 'movida para Encerrada' });
+  await expect(notice).toBeVisible();
+
+  await notice.hover();
+  await page.clock.runFor(15000);
+  await expect(notice).not.toHaveAttribute('inert');
+
+  await page.mouse.move(0, 0);
+  await page.clock.runFor(11000);
+  // Leaving: Motion marks the notice inert while it animates out. The fake clock moves performance.now() but not the
+  // animation timeline, so the way out itself is not awaited here.
+  await expect(notice).toHaveAttribute('inert', '');
+});
