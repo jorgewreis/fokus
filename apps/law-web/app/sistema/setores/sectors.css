@@ -16,7 +16,7 @@
 .sectors-main__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .sectors-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .sectors-fields label, .sectors-name { display: grid; gap: 4px; color: var(--law-ink-soft); font-size: 13px; }
-.sectors-fields select, .sectors-name input, .sectors-add select { height: 36px; border: 1px solid var(--task-line); border-radius: var(--law-radius-sm); padding: 0 10px; background: #fff; font: inherit; color: var(--law-ink); }
+.sectors-fields select, .sectors-name input, .sectors-add select { height: 36px; border: 1px solid var(--task-line); border-radius: var(--law-radius-md); padding: 0 10px; background: #fff; font: inherit; color: var(--law-ink); }
 .sectors-queue { display: grid; margin: 0; padding: 0; list-style: none; }
 .sectors-queue li { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid #f0ecf4; font-size: 13px; }
 .sectors-queue__n { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: var(--law-radius-xs); background: #EFE9F6; font-size: 12px; }

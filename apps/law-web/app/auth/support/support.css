@@ -2,7 +2,7 @@
 .support-entry__card { padding: 20px; display: grid; gap: 12px; align-content: start; }
 .support-entry__card label { display: grid; gap: 4px; font-size: 12px; color: #4a4357; }
 .support-entry__card input, .support-entry__card textarea {
-  border: 1px solid #E6E3EA; border-radius: var(--law-radius-sm); padding: 0 10px; background: #fff; color: #1E1A26;
+  border: 1px solid #E6E3EA; border-radius: var(--law-radius-md); padding: 0 10px; background: #fff; color: #1E1A26;
 }
 .support-entry__card input { height: 36px; font: 13px 'JetBrains Mono', monospace; }
 .support-entry__card textarea { padding: 8px 10px; font: 13px 'Google Sans', sans-serif; resize: vertical; }

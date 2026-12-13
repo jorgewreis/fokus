@@ -85,7 +85,7 @@
 .task-models__form-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
 .task-models__grid, .task-models__rule-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .task-models label { display: grid; gap: 4px; color: var(--law-ink-soft); font-size: 12px; }
-.task-models input:not([type='checkbox']), .task-models select { height: 32px; padding: 0 8px; border: 1px solid #c9ced6; border-radius: var(--law-radius-sm); background: #fff; color: var(--law-ink); font-size: 13px; }
+.task-models input:not([type='checkbox']), .task-models select { height: 32px; padding: 0 8px; border: 1px solid #c9ced6; border-radius: var(--law-radius-md); background: #fff; color: var(--law-ink); font-size: 13px; }
 .task-models__inline { display: flex; align-items: center; gap: 8px; }
 .task-models__inline input { width: 80px; }
 .task-models__inline em { font-style: normal; }

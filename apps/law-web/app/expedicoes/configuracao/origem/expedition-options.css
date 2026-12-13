@@ -11,7 +11,7 @@
 .expedition-options__actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .expedition-options__add, .expedition-options__edit { display: grid; gap: 8px; width: 100%; }
 .expedition-options__add label, .expedition-options__edit label { display: grid; gap: 4px; color: var(--law-ink-soft); font-size: 12px; }
-.expedition-options__add input, .expedition-options__edit input { height: 32px; padding: 0 8px; border: 1px solid #c9ced6; border-radius: var(--law-radius-sm); color: var(--law-ink); background: var(--law-surface); font-size: 13px; }
+.expedition-options__add input, .expedition-options__edit input { height: 32px; padding: 0 8px; border: 1px solid #c9ced6; border-radius: var(--law-radius-md); color: var(--law-ink); background: var(--law-surface); font-size: 13px; }
 @media (max-width: 640px) {
   .expedition-options__list li { align-items: stretch; }
   .expedition-options__actions { width: 100%; }
