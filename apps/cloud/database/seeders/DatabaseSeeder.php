@@ -52,6 +52,8 @@ class DatabaseSeeder extends Seeder
                 'audiencias-juizado' => ['Gestão de Audiências para Juizados', 'audiencias', 27.90, 'setor_publico', 'juizado', 'setor-publico-juizado', false],
                 'audiencias-orgao-publico' => ['Gestão de Audiências para Órgãos Públicos', 'audiencias', 29.90, 'setor_publico', 'orgao_publico', 'setor-publico-orgao-publico', false],
                 'audiencias-externo' => ['Acompanhamento Externo de Audiências', 'audiencias_externo', 9.90, 'setor_publico', 'orgao_publico', 'setor-publico-audiencias-externo', false],
+                // Adicional pago (REI-746): fora de todos os planos, contratado à parte. Preço estimado até Jorge fechar no backoffice.
+                'reus-vara-criminal' => ['Réus para Varas Criminais', 'pessoas.reus', 9.90, 'setor_publico', 'vara_criminal', 'setor-publico-vara-criminal', true],
             ],
             'lead' => [
                 'pessoas' => ['Gestão de Pessoas', 4.90, 'one,team', 'pessoas', false],
