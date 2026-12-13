@@ -1,31 +1,20 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { legacyOrigin, readLegacyMessage, type LegacyToast } from '../legacy';
+import { useEffect } from 'react';
+import { legacyOrigin, readLegacyMessage } from '../legacy';
+import { useToast } from '../toaster';
 
-const VISIBLE_MS = 5000;
-
-/** Mostra no Fokus os avisos que as telas do site da Vara mandam à janela de cima (APP_TOAST). */
+/** Mostra no Fokus os avisos que as telas do site da Vara mandam à janela de cima (APP_TOAST), na fila de avisos. */
 export function LegacyToastBridge() {
-  const [toast, setToast] = useState<(LegacyToast & { id: number }) | null>(null);
+  const toast = useToast();
   useEffect(() => {
-    if (!legacyOrigin) return;
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    if (!legacyOrigin) return undefined;
     const onMessage = (event: MessageEvent) => {
       const next = readLegacyMessage(legacyOrigin, event);
-      if (!next) return;
-      setToast({ ...next, id: Date.now() });
-      clearTimeout(timer);
-      timer = setTimeout(() => setToast(null), VISIBLE_MS);
+      if (next) toast({ message: next.message, tone: next.kind === 'error' ? 'alert' : 'status' });
     };
     window.addEventListener('message', onMessage);
-    return () => { window.removeEventListener('message', onMessage); clearTimeout(timer); };
-  }, []);
-  if (!toast) return null;
-  return (
-    <div key={toast.id} className={`legacy-toast legacy-toast--${toast.kind}`} role={toast.kind === 'error' ? 'alert' : 'status'}>
-      {toast.message}
-      <button type="button" aria-label="Fechar aviso" onClick={() => setToast(null)}>×</button>
-    </div>
-  );
+    return () => window.removeEventListener('message', onMessage);
+  }, [toast]);
+  return null;
 }

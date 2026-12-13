@@ -12,6 +12,7 @@ import '@fontsource/jetbrains-mono/latin-600.css';
 import './styles.css';
 import './kpi.css';
 import './motion.css';
+import './feedback.css';
 import './typography.css';
 import './controls.css';
 

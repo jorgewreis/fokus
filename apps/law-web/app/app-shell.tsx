@@ -1,7 +1,9 @@
 'use client';
 
 import { HintLayer, tipProps } from './hint-layer';
+import { ConfirmProvider } from './confirm-dialog';
 import { MotionProvider } from './motion-provider';
+import { ToastProvider } from './toaster';
 import { isLawAuthorizationView, isLawSessionView } from '../lib/payload-guards';
 import Button from './action-button';
 import Link from 'next/link';
@@ -372,5 +374,5 @@ export function AppShell({ children }: { children: ReactNode }) {
   const shell = pathname === SIGNED_OUT_PATH || pathname === SUPPORT_PATH
     ? <Frame pathname={pathname} unit={null}>{children}</Frame>
     : <SessionShell pathname={pathname}>{children}</SessionShell>;
-  return <MotionProvider>{shell}</MotionProvider>;
+  return <MotionProvider><ToastProvider><ConfirmProvider>{shell}</ConfirmProvider></ToastProvider></MotionProvider>;
 }

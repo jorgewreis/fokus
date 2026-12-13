@@ -6,6 +6,7 @@ import { setCustomNativeDragPreview } from '@atlaskit/pragmatic-drag-and-drop/el
 import { AnimatePresence, LayoutGroup } from 'motion/react';
 import * as m from 'motion/react-m';
 import { settleSpring } from '../motion-provider';
+import { useToast } from '../toaster';
 import Button from '../action-button';
 import { ActionMenu } from './task-table';
 import type { LawTaskCustomField, LawTaskListRow } from '@fokus/contracts';
@@ -178,6 +179,7 @@ export type TaskBoardProps = {
 
 /** The same tasks and filters of the list, by stage. The server decides whether each move is valid. */
 export function TaskBoard({ spaceId, rows, stages, canMove, refreshing, onMoved, onOpen, completionFields }: TaskBoardProps) {
+  const toast = useToast();
   const [moving, setMoving] = useState(false);
   const [completing, setCompleting] = useState<{ row: LawTaskListRow; code: string; fields: readonly LawTaskCustomField[] } | null>(null);
   const [completionProblem, setCompletionProblem] = useState<string | null>(null);
@@ -192,7 +194,7 @@ export function TaskBoard({ spaceId, rows, stages, canMove, refreshing, onMoved,
   const layout = boardLayout(stages, shown);
   const permissionNotice = boardPermissionNotice(canMove);
 
-  async function move(row: LawTaskListRow, code: string, customFieldValues?: { fieldId: string; value: unknown }[]) {
+  async function move(row: LawTaskListRow, code: string, customFieldValues?: { fieldId: string; value: unknown }[], undoing = false) {
     const name = resolveStageName(code, layout.columns, row.nextStages);
     if (busy || !code || row.stage.code === code) return;
     if (!canMove || !allowsStage(row, code)) {
@@ -210,7 +212,13 @@ export function TaskBoard({ spaceId, rows, stages, canMove, refreshing, onMoved,
     try {
       await lawSend('PATCH', `/workspaces/${encodeURIComponent(spaceId)}/work-items/${encodeURIComponent(row.id)}/stage`,
         { stage: code, ...(customFieldValues ? { customFieldValues } : {}) });
-      setFeedback(boardMoveSucceeded(shortTaskTitle(row.title), name));
+      // The notice goes to the toaster's live region; the board's own region stays for refusals and their retry.
+      const origin = row.stage;
+      toast({
+        message: boardMoveSucceeded(shortTaskTitle(row.title), name).message,
+        // Undoing is a move back like any other: the server decides whether the stage allows it.
+        ...(undoing ? {} : { action: { label: 'Desfazer', run: () => undo.current(row.id, origin.code) } }),
+      });
       setCompleting(null);
       setOptimistic({ move: { taskId: row.id, stage: target }, basis: rows });
     } catch (error) {
@@ -239,6 +247,16 @@ export function TaskBoard({ spaceId, rows, stages, canMove, refreshing, onMoved,
     }
     void move(row, pending.stageCode);
   }
+
+  // A notice outlives the render that made it, so undoing reaches the current cards through a ref.
+  const undo = useRef<(taskId: string, stage: string) => void>(() => {});
+  useEffect(() => {
+    undo.current = (taskId, stage) => {
+      const row = rows.find((item) => item.id === taskId);
+      if (row) void move(row, stage, undefined, true);
+      else setFeedback({ message: 'Não foi possível desfazer: a tarefa não está mais nesta lista.', tone: 'alert', retry: null });
+    };
+  });
 
   // The monitor outlives renders, so it reaches the current cards through a ref.
   const drop = useRef<(taskId: unknown, stage: unknown) => void>(() => {});

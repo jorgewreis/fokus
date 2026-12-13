@@ -23,8 +23,8 @@ type SidePanelProps = Omit<ComponentProps<typeof m.dialog>, 'onCancel' | 'onClos
   placement?: keyof typeof placements;
   /** Escape asks to close. The parent closes by no longer rendering the panel (inside an AnimatePresence). */
   onDismiss: () => void;
-  /** Whether Escape may close now: not while saving, nor when the user keeps unsaved edits. */
-  canDismiss?: () => boolean;
+  /** Whether Escape may close now: not while saving, nor when the user keeps unsaved edits. May ask first (a promise). */
+  canDismiss?: () => boolean | Promise<boolean>;
   ref?: Ref<HTMLDialogElement>;
   children: ReactNode;
 };
@@ -42,6 +42,8 @@ type SidePanelProps = Omit<ComponentProps<typeof m.dialog>, 'onCancel' | 'onClos
 export function SidePanel({ placement = 'side', onDismiss, canDismiss, ref, children, ...props }: SidePanelProps) {
   const dialog = useRef<HTMLDialogElement | null>(null);
   const present = useIsPresent();
+  const presentRef = useRef(present);
+  useLayoutEffect(() => { presentRef.current = present; });
   // Read during the first render, before the panel takes the focus: it is the control that opened the panel.
   const [trigger] = useState<HTMLElement | null>(() => (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement ? document.activeElement : null));
   const dismissRef = useRef({ onDismiss, canDismiss });
@@ -72,8 +74,11 @@ export function SidePanel({ placement = 'side', onDismiss, canDismiss, ref, chil
       exit={motion.exit}
       onCancel={(event) => {
         event.preventDefault();
-        const { onDismiss: dismiss, canDismiss: may } = dismissRef.current;
-        if (present && (may?.() ?? true)) dismiss();
+        if (!present) return;
+        void Promise.resolve(dismissRef.current.canDismiss?.() ?? true).then((may) => {
+          // The answer may come after the panel already left (closed by other means while asking).
+          if (may && presentRef.current) dismissRef.current.onDismiss();
+        });
       }}
       // Chrome closes a dialog without asking (no cancel event) when Escape is pressed again with no user activation
       // in between; the parent still has to know the panel is gone.

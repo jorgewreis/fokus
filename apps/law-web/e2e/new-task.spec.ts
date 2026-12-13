@@ -89,8 +89,8 @@ test('review allows editing or cancelling without creating', async ({ page }) =>
   await expect(panel.getByLabel('Modelo de tarefa')).toHaveValue('model-1');
   await expect(panel.getByLabel('Modelo de tarefa')).toBeFocused();
   await panel.getByRole('button', { name: 'Criar', exact: true }).click();
-  page.once('dialog', (dialog) => dialog.accept());
   await panel.getByRole('button', { name: 'Cancelar' }).click();
+  await page.getByRole('alertdialog', { name: 'Descartar edições?' }).getByRole('button', { name: 'Descartar' }).click();
   await expect(panel).toHaveCount(0);
   expect(calls.filter((call) => call.key === 'POST /workspaces/space/standalone-tasks')).toHaveLength(0);
 });
@@ -104,12 +104,12 @@ test('keeps values while correcting, focuses the first invalid field and guards 
   await expect(panel.getByLabel('Modelo de tarefa')).toBeFocused();
   await expect(panel.getByLabel('Número do processo (CNJ)')).toHaveValue(cnj);
 
-  page.once('dialog', (dialog) => dialog.dismiss());
   await panel.getByRole('button', { name: 'Cancelar' }).click();
+  await page.getByRole('alertdialog', { name: 'Descartar edições?' }).getByRole('button', { name: 'Continuar editando' }).click();
   await expect(panel).toBeVisible();
 
-  page.once('dialog', (dialog) => dialog.accept());
   await panel.getByRole('button', { name: 'Cancelar' }).click();
+  await page.getByRole('alertdialog', { name: 'Descartar edições?' }).getByRole('button', { name: 'Descartar' }).click();
   await expect(panel).toHaveCount(0);
 });
 
@@ -154,3 +154,28 @@ for (const theme of ['light'] as const) {
     }
   });
 }
+
+test('asks in the page itself before discarding edits, starting on the safe answer (Etapa 4e)', async ({ page }) => {
+  await mockApi(page, withPermissions());
+  const panel = await open(page);
+  const field = panel.getByLabel('Número do processo (CNJ)');
+  await field.fill(cnj);
+
+  // Escape on a panel with edits asks first, like the Cancelar button.
+  await page.keyboard.press('Escape');
+  const question = page.getByRole('alertdialog', { name: 'Descartar edições?' });
+  await expect(question).toContainText('Há edições não salvas.');
+  await expect(question.getByRole('button', { name: 'Continuar editando' })).toBeFocused();
+
+  // Escape on the question keeps the edits and gives the focus back to the field.
+  await page.keyboard.press('Escape');
+  await expect(question).toHaveCount(0);
+  await expect(panel).toBeVisible();
+  await expect(field).toHaveValue(cnj);
+  await expect(field).toBeFocused();
+
+  await panel.getByRole('button', { name: 'Cancelar' }).click();
+  await question.getByRole('button', { name: 'Descartar' }).click();
+  await expect(question).toHaveCount(0);
+  await expect(panel).toHaveCount(0);
+});

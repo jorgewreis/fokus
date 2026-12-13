@@ -102,8 +102,8 @@ test('registers a person: validates the fields, sends the request and confirms',
   if (shots) { await page.waitForTimeout(900); await page.screenshot({ path: `${shots}/3-cadastrar-preenchido.png`, fullPage: true }); }
   await form.getByRole('button', { name: 'Cadastrar e enviar e-mail' }).click();
 
-  await expect(page.getByRole('status')).toContainText('Pessoa cadastrada');
-  await expect(page.getByRole('status')).toContainText('maria@example.test');
+  await expect(page.getByRole('status').filter({ hasText: 'Pessoa cadastrada' })).toContainText('Pessoa cadastrada');
+  await expect(page.getByRole('status').filter({ hasText: 'maria@example.test' })).toContainText('maria@example.test');
   const sent = calls.find((call) => call.key === 'POST /authorization/registrations');
   expect(sent?.csrf).toBe('csrf-synthetic');
   expect(sent?.body).toEqual({ name: 'Maria da Silva', cpf: '52998224725', email: 'maria@example.test', role: 'lead' });
