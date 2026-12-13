@@ -3,7 +3,7 @@
 - Referência: [REI-694](https://linear.app/reis-developer/issue/REI-694), plano de desenvolvimento do piloto (12/12/2026, Etapa 1), [ADR-0002](../adr/0002-fokus-vara-pilot-parallel-architecture.md), [vara-modulo-embutido.md](../architecture/vara-modulo-embutido.md).
 - Regra: nenhum dado real entra no módulo antes de todos os itens estarem "Feito" e o Jorge assinar ao final. "Em código" quer dizer que o repositório já tem a peça, mas falta executar ou comprovar no servidor.
 - Estado em 13/12/2026, após a Etapa 1 (código). Atualizar a coluna de estado a cada item fechado, com data e evidência.
-- Endereços (decisão do Jorge, 13/12/2026): produção em `https://law.fokuscloud.com.br`; não há staging, o DEV (`law.ios1vcrime.com.br`, dados de teste) é o ensaio, com o mesmo SHA que irá a produção. Nada vai a produção sem o ok explícito do Jorge, dado como revisor do environment `law-prod`.
+- Endereços (decisões do Jorge, 13/12/2026): produção em `https://law.fokuscloud.com.br`; não há staging, o DEV (`law.ios1vcrime.com.br`, dados de teste) é o ensaio, com o mesmo SHA que irá a produção. O site do cartório (shell da Vara) passa a ser servido pelo Law no mesmo endereço, e `ios1vcrime.com.br` redireciona para `law.fokuscloud.com.br`: módulo e shell no mesmo site, cookies `SameSite=Strict` preservados. Nada vai a produção sem o ok explícito do Jorge, dado como revisor do environment `law-prod`.
 
 ## Segurança
 
@@ -15,10 +15,11 @@
 | Sessão expira (12 h / 60 min) e limpeza roda | Teste de integração e log `expired sessions removed` em produção | Em código (REI-778) |
 | Limite global de requisições e limite de login por conta | 429 em teste de carga leve; `LAW_RATE_LIMIT_PER_MINUTE` definido | Em código (REI-688) |
 | HSTS no vhost, na API e no Next | Passo "Conferir publicação" sem aviso | Em código; vhost pendente |
-| Iframe do site antigo com `sandbox`; `frame-ancestors` só com a origem de produção | Cabeçalhos em `law.fokuscloud.com.br` | Em código; variável `LAW_FRAME_ANCESTORS` pendente |
-| Regra do Cloudflare para `law.fokuscloud.com.br` (REI-690) | Captura da regra na zona `fokuscloud.com.br` | Pendente |
+| Iframe do site antigo com `sandbox`; `frame-ancestors` só com a origem de produção (`LAW_FRAME_ANCESTORS=https://law.fokuscloud.com.br`, `LAW_LEGACY_SITE_ORIGIN=off`) | Cabeçalhos em `law.fokuscloud.com.br` | Em código; variáveis do environment `law-prod` pendentes |
+| Regra do Cloudflare para `law.fokuscloud.com.br` (REI-690), revista para o shell da Vara servido na mesma origem | Captura da regra na zona `fokuscloud.com.br` | Pendente |
+| Redirecionamento 301 de `ios1vcrime.com.br` (apex e `www`) para `https://law.fokuscloud.com.br` na zona `ios1vcrime.com.br` do Cloudflare, mantendo os endereços do DEV (`dev.` e `law.ios1vcrime.com.br`) | Captura da regra e `curl -I` dos dois endereços | Pendente (decisão de 13/12/2026) |
 | Cliente OIDC de produção com MFA obrigatório e claim de CPF (REI-689), redirect `https://law.fokuscloud.com.br/auth/callback` | Login real de um servidor no ensaio em DEV com o emissor de produção | Pendente |
-| Desenho do iframe reavaliado para o endereço de produção: módulo em `law.fokuscloud.com.br` e shell da Vara em `ios1vcrime.com.br` são sites registráveis diferentes, e `vara-modulo-embutido.md` condiciona os cookies `SameSite=Strict` ao mesmo site | Decisão registrada (ADR ou `vara-modulo-embutido.md`) e teste do login dentro do iframe em Safari, Edge e celular | Pendente |
+| Desenho do iframe para o endereço de produção: módulo e shell da Vara no mesmo site, com o site do cartório servido pelo Law em `law.fokuscloud.com.br` e `ios1vcrime.com.br` redirecionando para lá | Decisão registrada em `vara-modulo-embutido.md` (13/12/2026); teste do login dentro do iframe em Safari, Edge e celular (REI-691) | Decidido em 13/12/2026; teste pendente |
 
 ## Privacidade
 
