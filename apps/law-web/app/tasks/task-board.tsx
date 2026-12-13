@@ -2,6 +2,10 @@
 
 import { tipProps } from '../hint-layer';
 import { draggable, dropTargetForElements, monitorForElements } from '@atlaskit/pragmatic-drag-and-drop/element/adapter';
+import { setCustomNativeDragPreview } from '@atlaskit/pragmatic-drag-and-drop/element/set-custom-native-drag-preview';
+import { LayoutGroup } from 'motion/react';
+import * as m from 'motion/react-m';
+import { settleSpring } from '../motion-provider';
 import Button from '../action-button';
 import { ActionMenu } from './task-table';
 import type { LawTaskCustomField, LawTaskListRow } from '@fokus/contracts';
@@ -15,34 +19,79 @@ import { CompletionDialog } from './completion-dialog';
 import {
   allowsStage,
   boardCardMovable,
+  boardDragData,
+  boardDropHint,
   boardLayout,
   boardMoveBlockedClient,
   boardMoveRefused,
   boardMoveSucceeded,
   boardPermissionNotice,
   boardRefusalReason,
+  readBoardDragSource,
   resolveStageName,
+  withOptimisticMove,
+  type BoardDragSource,
+  type BoardDropHint,
   type BoardFeedback,
   type BoardMoveRetry,
   type BoardStage,
+  type OptimisticMove,
 } from './task-board-model';
 import { DueMark, StatusIcon } from '../stream-icon';
 import { shortTaskTitle, TaskTitle } from './task-title';
 
 // Status is shown by an icon, so the card reads at a glance; the name stays in the accessible label.
 
-function Card({ row, canMove, busy, onMove, onOpen }: {
-  row: LawTaskListRow; canMove: boolean; busy: boolean; onMove: (stage: string) => void; onOpen: () => void;
+// Room around the drag preview, so its shadow and tilt are not cut off by the drag image.
+const PREVIEW_GUTTER = 10;
+
+/** The card under the pointer while dragging: a copy of the card, lifted, keeping the point where it was grabbed. */
+function dragPreview(card: HTMLElement, pointer: { clientX: number; clientY: number }, nativeSetDragImage: Parameters<typeof setCustomNativeDragPreview>[0]['nativeSetDragImage']) {
+  const box = card.getBoundingClientRect();
+  setCustomNativeDragPreview({
+    nativeSetDragImage,
+    getOffset: () => ({ x: pointer.clientX - box.left + PREVIEW_GUTTER, y: pointer.clientY - box.top + PREVIEW_GUTTER }),
+    render: ({ container }) => {
+      const frame = document.createElement('div');
+      frame.className = 'task-card-preview';
+      frame.style.padding = `${PREVIEW_GUTTER}px`;
+      const copy = card.cloneNode(true) as HTMLElement;
+      copy.removeAttribute('style');
+      copy.style.width = `${box.width}px`;
+      copy.classList.remove('is-dragging');
+      frame.append(copy);
+      container.append(frame);
+    },
+  });
+}
+
+function Card({ row, canMove, busy, pending, onMove, onOpen }: {
+  row: LawTaskListRow; canMove: boolean; busy: boolean; pending: boolean; onMove: (stage: string) => void; onOpen: () => void;
 }) {
   const element = useRef<HTMLLIElement>(null);
+  const [dragging, setDragging] = useState(false);
   const movable = boardCardMovable(canMove, busy, row.nextStages);
+  const data = boardDragData(row);
+  const dragData = useRef(data);
+  useEffect(() => { dragData.current = data; });
   useEffect(() => {
     if (!movable || !element.current) return;
-    return draggable({ element: element.current, getInitialData: () => ({ taskId: row.id }) });
-  }, [movable, row.id]);
+    return draggable({
+      element: element.current,
+      getInitialData: () => ({ ...dragData.current }),
+      onGenerateDragPreview: ({ nativeSetDragImage, location, source }) => dragPreview(source.element, location.current.input, nativeSetDragImage),
+      onDragStart: () => setDragging(true),
+      onDrop: () => setDragging(false),
+    });
+  }, [movable]);
 
+  // The same layoutId in every column lets the card glide from where it was to where it went. A shared layout
+  // owns the card's opacity (it writes it inline), so the faded states go through Motion, not the stylesheet.
   return (
-    <li ref={element} className={`task-card${movable ? ' task-card--movable' : ''}`}>
+    <m.li ref={element} layout="position" layoutId={`task-card-${row.id}`} transition={settleSpring}
+      animate={{ opacity: dragging ? 0.4 : pending ? 0.72 : 1 }}
+      className={`task-card${movable ? ' task-card--movable' : ''}${dragging ? ' is-dragging' : ''}${pending ? ' task-card--pending' : ''}`}
+      aria-busy={pending || undefined}>
       <div className="task-card__head">
         <span className="task-card__status" role="img" aria-label={`Etapa: ${row.stage.name}`}><StatusIcon category={row.stage.category} /></span>
         <button type="button" className="task-card__title" onClick={onOpen}><TaskTitle title={row.title} /></button>
@@ -72,15 +121,22 @@ function Card({ row, canMove, busy, onMove, onOpen }: {
         </span>
       </span>
       {row.assignmentPending && <span className="task-pending">Aguardando confirmação</span>}
-    </li>
+    </m.li>
   );
 }
 
-function Column({ stage, count, regionLabel, children }: {
-  stage: BoardStage; count: number; regionLabel: string; children: React.ReactNode;
+const hintClass: Record<BoardDropHint, string> = {
+  origin: '',
+  allowed: ' task-board__column--allowed',
+  blocked: ' task-board__column--blocked',
+};
+
+function Column({ stage, count, regionLabel, drag, children }: {
+  stage: BoardStage; count: number; regionLabel: string; drag: BoardDragSource | null; children: React.ReactNode;
 }) {
   const element = useRef<HTMLElement>(null);
   const [over, setOver] = useState(false);
+  const hint = drag ? boardDropHint(drag, stage.code) : null;
   useEffect(() => {
     if (!element.current) return;
     return dropTargetForElements({
@@ -92,7 +148,11 @@ function Column({ stage, count, regionLabel, children }: {
     });
   }, [stage.code]);
   return (
-    <section ref={element} className={`task-board__column${over ? ' is-over' : ''}`} aria-label={regionLabel}>
+    <section ref={element} className={`task-board__column${hint ? hintClass[hint] : ''}`} aria-label={regionLabel}>
+      {/* One indicator for the whole board: it glides to the column under the card and says whether the move is allowed. */}
+      {over && hint && hint !== 'origin' ? (
+        <m.span layoutId="task-board-drop" className={`task-board__drop task-board__drop--${hint}`} transition={settleSpring} aria-hidden="true" />
+      ) : null}
       <h3>
         <span className="task-board__column-name">{stage.name}</span>
         {' '}
@@ -122,8 +182,14 @@ export function TaskBoard({ spaceId, rows, stages, canMove, refreshing, onMoved,
   const [completing, setCompleting] = useState<{ row: LawTaskListRow; code: string; fields: readonly LawTaskCustomField[] } | null>(null);
   const [completionProblem, setCompletionProblem] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<BoardFeedback | null>(null);
+  const [drag, setDrag] = useState<BoardDragSource | null>(null);
+  // The card goes to its new column at once. After the server accepts, the guess stays until fresh rows arrive
+  // (`basis` is the list it was made on); a refusal drops it, and the card glides back.
+  const [optimistic, setOptimistic] = useState<{ move: OptimisticMove; basis: readonly LawTaskListRow[] | null } | null>(null);
+  const shownMove = optimistic && (optimistic.basis === null || optimistic.basis === rows) ? optimistic.move : null;
+  const shown = withOptimisticMove(rows, shownMove);
   const busy = moving || refreshing;
-  const layout = boardLayout(stages, rows);
+  const layout = boardLayout(stages, shown);
   const permissionNotice = boardPermissionNotice(canMove);
 
   async function move(row: LawTaskListRow, code: string, customFieldValues?: { fieldId: string; value: unknown }[]) {
@@ -136,14 +202,19 @@ export function TaskBoard({ spaceId, rows, stages, canMove, refreshing, onMoved,
     const required = code === 'completed' && !customFieldValues ? completionFields?.(row) ?? [] : [];
     if (required.length) { setCompletionProblem(null); setCompleting({ row, code, fields: required }); return; }
     const retry: BoardMoveRetry = { taskId: row.id, title: shortTaskTitle(row.title), stageCode: code, stageName: name };
+    const target = layout.columns.find((column) => column.stage.code === code)?.stage
+      ?? row.nextStages.find((stage) => stage.code === code) ?? { code, name };
     setMoving(true);
     setFeedback(null);
+    setOptimistic({ move: { taskId: row.id, stage: target }, basis: null });
     try {
       await lawSend('PATCH', `/workspaces/${encodeURIComponent(spaceId)}/work-items/${encodeURIComponent(row.id)}/stage`,
         { stage: code, ...(customFieldValues ? { customFieldValues } : {}) });
       setFeedback(boardMoveSucceeded(shortTaskTitle(row.title), name));
       setCompleting(null);
+      setOptimistic({ move: { taskId: row.id, stage: target }, basis: rows });
     } catch (error) {
+      setOptimistic(null);
       const reason = boardRefusalReason(error instanceof LawApiError ? error.code : undefined);
       if (customFieldValues) setCompletionProblem(error instanceof LawApiError && error.code === 'invalid_custom_field'
         ? 'Os campos informados foram recusados. Revise e tente de novo.' : `Não foi possível concluir: ${reason}.`);
@@ -178,7 +249,12 @@ export function TaskBoard({ spaceId, rows, stages, canMove, refreshing, onMoved,
     };
   });
   useEffect(() => monitorForElements({
-    onDrop: ({ source, location }) => drop.current(source.data.taskId, location.current.dropTargets[0]?.data.stage),
+    canMonitor: ({ source }) => readBoardDragSource(source.data) !== null,
+    onDragStart: ({ source }) => setDrag(readBoardDragSource(source.data)),
+    onDrop: ({ source, location }) => {
+      setDrag(null);
+      drop.current(source.data.taskId, location.current.dropTargets[0]?.data.stage);
+    },
   }), []);
 
   const liveMessage = feedback?.message ?? permissionNotice ?? '';
@@ -201,15 +277,18 @@ export function TaskBoard({ spaceId, rows, stages, canMove, refreshing, onMoved,
           onCancel={() => { setCompleting(null); setCompletionProblem(null); }}
           onSubmit={(values) => void move(completing.row, completing.code, values)} />
       ) : null}
-      <div className="task-board">
-        {layout.columns.map((column) => (
-          <Column key={column.stage.code} stage={column.stage} count={column.count} regionLabel={column.regionLabel}>
-            {rows.filter((row) => row.stage.code === column.stage.code).map((row) => (
-              <Card key={row.id} row={row} canMove={canMove} busy={busy} onMove={(code) => void move(row, code)} onOpen={() => onOpen(row)} />
-            ))}
-          </Column>
-        ))}
-      </div>
+      <LayoutGroup id={`task-board-${spaceId}`}>
+        <div className={`task-board${drag ? ' is-dragging' : ''}`}>
+          {layout.columns.map((column) => (
+            <Column key={column.stage.code} stage={column.stage} count={column.count} regionLabel={column.regionLabel} drag={drag}>
+              {shown.filter((row) => row.stage.code === column.stage.code).map((row) => (
+                <Card key={row.id} row={row} canMove={canMove} busy={busy} pending={moving && shownMove?.taskId === row.id}
+                  onMove={(code) => void move(row, code)} onOpen={() => onOpen(row)} />
+              ))}
+            </Column>
+          ))}
+        </div>
+      </LayoutGroup>
       {layout.hiddenNote ? <p className="task-muted">{layout.hiddenNote}</p> : null}
     </div>
   );

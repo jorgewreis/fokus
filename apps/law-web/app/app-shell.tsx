@@ -1,6 +1,7 @@
 'use client';
 
 import { HintLayer, tipProps } from './hint-layer';
+import { MotionProvider } from './motion-provider';
 import { isLawAuthorizationView, isLawSessionView } from '../lib/payload-guards';
 import Button from './action-button';
 import Link from 'next/link';
@@ -368,6 +369,8 @@ function HouseIcon() {
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   // The farewell page must not ask for a session, or it would send the user straight back to the login.
-  if (pathname === SIGNED_OUT_PATH || pathname === SUPPORT_PATH) return <Frame pathname={pathname} unit={null}>{children}</Frame>;
-  return <SessionShell pathname={pathname}>{children}</SessionShell>;
+  const shell = pathname === SIGNED_OUT_PATH || pathname === SUPPORT_PATH
+    ? <Frame pathname={pathname} unit={null}>{children}</Frame>
+    : <SessionShell pathname={pathname}>{children}</SessionShell>;
+  return <MotionProvider>{shell}</MotionProvider>;
 }

@@ -2,13 +2,17 @@ import { describe, expect, it } from 'vitest';
 import {
   allowsStage,
   boardCardMovable,
+  boardDragData,
+  boardDropHint,
   boardLayout,
   boardMoveBlockedClient,
   boardMoveRefused,
   boardMoveSucceeded,
   boardPermissionNotice,
   boardRefusalReason,
+  readBoardDragSource,
   resolveStageName,
+  withOptimisticMove,
 } from './task-board-model';
 
 const stages = [
@@ -83,5 +87,52 @@ describe('board feedback and permissions', () => {
     expect(boardMoveBlockedClient('X', 'Encerrada', 'Aberta').message).toContain('a partir de Aberta');
     expect(allowsStage({ nextStages: [{ code: 'doing', name: 'Em andamento' }] }, 'doing')).toBe(true);
     expect(allowsStage({ nextStages: [{ code: 'doing', name: 'Em andamento' }] }, 'done')).toBe(false);
+  });
+});
+
+describe('withOptimisticMove', () => {
+  const board = [
+    { id: 'a', stage: { code: 'open', name: 'Aberta', category: 'open' as const } },
+    { id: 'b', stage: { code: 'open', name: 'Aberta', category: 'open' as const } },
+  ];
+
+  it('places only the moved task in the target stage, with its category', () => {
+    const shown = withOptimisticMove(board, { taskId: 'a', stage: { code: 'done', name: 'Encerrada', category: 'completed' } });
+    expect(shown.map((row) => [row.id, row.stage.code, row.stage.name, row.stage.category])).toEqual([
+      ['a', 'done', 'Encerrada', 'completed'],
+      ['b', 'open', 'Aberta', 'open'],
+    ]);
+    expect(board[0]!.stage.code).toBe('open');
+  });
+
+  it('keeps the rows as they are without a move, for an unknown task or a stage they already have', () => {
+    expect(withOptimisticMove(board, null)).toBe(board);
+    expect(withOptimisticMove(board, { taskId: 'z', stage: { code: 'done', name: 'Encerrada' } })).toEqual(board);
+    expect(withOptimisticMove(board, { taskId: 'a', stage: { code: 'open', name: 'Aberta' } })[0]).toBe(board[0]);
+  });
+
+  it('keeps the task category when the target stage does not say one', () => {
+    expect(withOptimisticMove(board, { taskId: 'a', stage: { code: 'doing', name: 'Em andamento' } })[0]!.stage.category).toBe('open');
+  });
+});
+
+describe('board drag', () => {
+  const source = boardDragData({ id: 'a', stage: { code: 'open', name: 'Aberta', category: 'open' }, nextStages: [{ code: 'doing', name: 'Em andamento' }] });
+
+  it('carries the task, its stage and the stages the server allows', () => {
+    expect(source).toEqual({ taskId: 'a', from: 'open', allowed: ['doing'] });
+    expect(readBoardDragSource({ ...source })).toEqual(source);
+  });
+
+  it('ignores drag data that is not a board card', () => {
+    expect(readBoardDragSource({ taskId: 'a' })).toBeNull();
+    expect(readBoardDragSource({ taskId: 1, from: 'open', allowed: [] })).toBeNull();
+    expect(readBoardDragSource({ taskId: 'a', from: 'open', allowed: ['doing', 3] })).toEqual({ taskId: 'a', from: 'open', allowed: ['doing'] });
+  });
+
+  it('tells its own column, an allowed stage and a refused one apart', () => {
+    expect(boardDropHint(source, 'open')).toBe('origin');
+    expect(boardDropHint(source, 'doing')).toBe('allowed');
+    expect(boardDropHint(source, 'done')).toBe('blocked');
   });
 });
