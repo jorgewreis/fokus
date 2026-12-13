@@ -57,7 +57,8 @@ test.describe('with reduced motion', () => {
     const loading = page.getByRole('status').filter({ hasText: 'Carregando tarefas…' });
     await expect(loading.locator('.law-skeleton__row')).toHaveCount(6);
     expect(await shine(page)).toBe(0);
-    expect(await loading.evaluate((element) => getComputedStyle(element).opacity)).toBe('1');
+    // O esqueleto da rota dá lugar ao da página, com o mesmo texto: a asserção tenta de novo em vez de ler um nó que saiu.
+    await expect(loading).toHaveCSS('opacity', '1');
     release();
   });
 });

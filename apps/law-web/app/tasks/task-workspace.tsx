@@ -108,7 +108,8 @@ function Workspaces({ allowed }: { allowed: Allowed }) {
   const [running, setRunning] = useState(false);
   // Um clique em Quadro, Calendário ou Nova expedição no menu lateral reabre a lista na visão pedida.
   const entryParams = useSearchParams();
-  const listEntry = `${entryParams.get('visao') ?? ''}|${entryParams.get('nova') ?? ''}`;
+  // A paleta de comandos (Etapa 4i) também chega aqui com `?q=TAR-…&abrir=<id>`, inclusive com esta página já aberta.
+  const listEntry = ['visao', 'nova', 'q', 'abrir'].map((name) => entryParams.get(name) ?? '').join('|');
 
   useEffect(() => {
     let active = true;
@@ -222,6 +223,14 @@ function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps)
   const [stored, setStored] = useState<Choices>(() => noChoices(query));
   const choices = stored.query === query ? stored : noChoices(query);
   if (stored !== choices) setStored(choices);
+  // `?abrir=<id>` (paleta de comandos): quando a lista filtrada chega, abre a tarefa pedida, uma vez só.
+  const openId = params.get('abrir');
+  const [openHandled, setOpenHandled] = useState(false);
+  if (openId && !openHandled && list) {
+    setOpenHandled(true);
+    const row = list.items.find((item) => item.id === openId);
+    if (row) setOpened({ task: row });
+  }
   const canAssign = allowed('work.assign');
   useEffect(() => {
     if (!wantsNewExpedition || newHandled || !allowed('work.create') || (canAssign && !creationCandidates)) return;
