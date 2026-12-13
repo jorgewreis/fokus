@@ -327,7 +327,8 @@ test('registers a process by CNJ number and secrecy level, then starts the backg
   // Grau > 0 não dispara consulta externa (a API recusa com 409 court_consultation_restricted).
   expect(calls.some((call) => call.key === `POST /processes/${cnj}/consultations`)).toBe(false);
   await expect(page).toHaveURL(new RegExp(`/processos/acervo\\?cadastrado=${cnj.replaceAll('.', '\\.')}&sigilo=2`));
-  await expect(page.getByRole('status')).toContainText('cadastrado com sigilo 2');
+  // The list below also announces its loading in a status of its own while it is read.
+  await expect(page.getByRole('status').filter({ hasText: 'cadastrado com sigilo 2' })).toBeVisible();
 });
 
 test('sends selected legal priorities on registration and shows them in the detail', async ({ page }) => {
