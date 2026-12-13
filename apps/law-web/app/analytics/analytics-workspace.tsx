@@ -73,12 +73,32 @@ function Analytics() {
   const [filters, setFilters] = useState<Filters>({ createdFrom: '', createdTo: '' });
   const [result, setResult] = useState<ReportResult | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const menuRoot = useRef<HTMLDivElement>(null);
   const [saveFailed, setSaveFailed] = useState(false);
   const [history, setHistory] = useState<LawCentralHistory | null>(null);
   const [range, setRange] = useState<14 | 30>(30);
   const [breakdownScope, setBreakdownScope] = useState<Scope>('all');
   const [shareScope, setShareScope] = useState<Scope>('open');
   const [onlyOverdue, setOnlyOverdue] = useState(false);
+
+  // O menu Exibir fecha como os outros menus do app: Escape devolve o foco ao botão; clicar fora só fecha.
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      setMenuOpen(false);
+      menuRoot.current?.querySelector('button')?.focus();
+    };
+    const onPointer = (event: PointerEvent) => {
+      if (!menuRoot.current?.contains(event.target as Node)) setMenuOpen(false);
+    };
+    document.addEventListener('keydown', onKey);
+    document.addEventListener('pointerdown', onPointer);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('pointerdown', onPointer);
+    };
+  }, [menuOpen]);
 
   // Carrega espaço e layout; "Tentar novamente" repete esta leitura pela troca de `attempt`.
   useEffect(() => {
@@ -203,7 +223,7 @@ function Analytics() {
           {saveFailed && <span role="alert" className="analytics__note">Não foi possível salvar a exibição.</span>}
           {report && <span className="analytics__stamp" key={report.generatedAt}><i className="analytics__live" aria-hidden="true" />Atualizado em {new Date(report.generatedAt).toLocaleString('pt-BR', { timeZone: 'America/Bahia' })}</span>}
         </div>
-        <div className="analytics__menu">
+        <div className="analytics__menu" ref={menuRoot}>
           <button type="button" className="fs-btn" aria-expanded={menuOpen} aria-controls="analytics-display"
             onClick={() => setMenuOpen((open) => !open)}>
             Exibir

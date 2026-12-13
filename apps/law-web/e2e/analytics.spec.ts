@@ -54,6 +54,25 @@ test('hides a widget from the Display menu and saves the layout through the API'
     && (call.body as { widgets: { id: string; visible: boolean }[] }).widgets.find((w) => w.id === 'table')?.visible === false)).toBe(true);
 });
 
+test('closes the Display menu with Escape, giving focus back, and with a press outside it', async ({ page }) => {
+  await mockApi(page, reads);
+  await page.goto('/analytics');
+  const button = page.getByRole('button', { name: 'Exibir' });
+  await button.click();
+  await page.getByRole('checkbox', { name: 'Tabela' }).focus();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('checkbox', { name: 'Tabela' })).toHaveCount(0);
+  await expect(button).toBeFocused();
+  await expect(button).toHaveAttribute('aria-expanded', 'false');
+
+  // Mexer nos campos não fecha o menu; clicar fora dele, sim.
+  await button.click();
+  await page.getByRole('checkbox', { name: 'Tabela' }).uncheck();
+  await expect(page.getByRole('checkbox', { name: 'Tabela' })).toBeVisible();
+  await page.getByRole('heading', { name: 'Central analítica' }).click();
+  await expect(page.getByRole('checkbox', { name: 'Tabela' })).toHaveCount(0);
+});
+
 test('does not show old counts when a new query fails, and retries the same query', async ({ page }) => {
   let attempts = 0;
   await mockApi(page, {
