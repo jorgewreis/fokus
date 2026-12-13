@@ -78,7 +78,36 @@ const app = buildRouteTestApp({ authorization: syntheticAuthorization(['person.r
 registerPeopleRoutes(app, pool, secret);
 ```
 
+## Paginação por cursor
+
+Listas que podem crescer sem limite (pessoas, registros da auditoria) respondem uma página e um cursor opaco:
+
+```json
+{ "people": [...], "nextCursor": "WyJBbmEiLCJwLTEiXQ" }
+```
+
+- `limit` na querystring, com piso 1 e teto declarado no schema (pessoas 200, auditoria 100); o padrão é o teto antigo,
+  então quem não pede página recebe o que recebia.
+- `cursor` é o `nextCursor` da página anterior, com os mesmos filtros. É a chave do `ORDER BY` em base64url
+  (`[fullName, id]`, `[createdAt, id]`); a consulta lê `limit + 1` linhas com `WHERE chave > cursor` em vez de `OFFSET`,
+  então a página seguinte custa o mesmo que a primeira e não repete nem pula linhas quando a lista muda.
+- `nextCursor: null` encerra; cursor fora do formato responde 400 `invalid_cursor`.
+- A tela acrescenta a página com um "Mostrar mais" e descarta as páginas extras quando a busca muda.
+
+## Composição e OpenAPI
+
+`law-routes.ts` registra todas as rotas na ordem da produção e recebe por parâmetro o que depende do ambiente (banco,
+serviços de consulta, tabelas do CNJ, projeção da unidade). `server.ts` continua dono do ambiente, dos jobs e do ciclo de
+vida; `test/law-routes.test.ts` monta a composição inteira sem banco e exige que toda rota tenha `config.permission` ou
+`auth: 'public'`, e que as públicas sejam só saúde e ingestões assinadas.
+
+O OpenAPI (`openapi.ts`, `@fastify/swagger`) nasce dos schemas que as rotas já declaram, etiquetado por módulo a partir
+do prefixo da rota. `apps/law-api/openapi.json` é a cópia versionada: `npm run openapi:law-api` a regrava e
+`test/openapi.test.ts` falha quando ela diverge do código ou quando uma rota cai em "Outros" (acrescente o prefixo em
+`TAGS`). Com `LAW_API_DOCS=on` a API serve `/openapi.json` e a referência navegável em `/docs/` sem sessão, com CSP própria
+só nessas rotas; desligado (padrão, e sempre em produção) nada disso existe.
+
 ## Fora desta etapa
 
-Contratos em TypeBox e OpenAPI publicado têm fatias próprias do plano; a tabela de erros acima é a fonte dos códigos que
-o OpenAPI vai listar por rota.
+Contratos em TypeBox nas rotas (hoje são JSON Schema à mão e as validações de `@fokus/contracts`) ficam para uma fatia
+própria; o OpenAPI já reflete o que cada rota declara e melhora à medida que os schemas de resposta forem completados.

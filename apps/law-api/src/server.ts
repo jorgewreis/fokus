@@ -11,6 +11,7 @@ import { CnjTableService } from './cnj-tables.js';
 import { CourtConsultationService } from './court-consultations.js';
 import { parseCloudServiceConfig } from './unit-invitations.js';
 import { registerLawRoutes } from './law-routes.js';
+import { registerOpenApi } from './openapi.js';
 import { courtSourcesFromEnv } from './court-sources.js';
 import { CentralSnapshotService } from './central-snapshots.js';
 import { TaskEscalationService } from './task-escalation.js';
@@ -25,6 +26,8 @@ const trustProxy = parseTrustProxy(process.env.LAW_TRUST_PROXY);
 const app = Fastify(lawFastifyOptions(true, trustProxy));
 registerErrorBoundary(app);
 registerSecurityHeaders(app, { strictTransportSecurity: nodeEnv === 'production' });
+// OpenAPI gerado dos schemas das rotas; /openapi.json e /docs só com LAW_API_DOCS=on (desenvolvimento e homologação).
+await registerOpenApi(app, { serveDocs: process.env.LAW_API_DOCS === 'on' });
 if (nodeEnv === 'production' && trustProxy === false) {
   app.log.warn('LAW_TRUST_PROXY não definido: atrás de um proxy reverso todos os clientes dividem o mesmo limite de tentativas de login.');
 }
