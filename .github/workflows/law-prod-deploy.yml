@@ -6,14 +6,18 @@ name: Fokus Law — deploy PRODUÇÃO
 #   - ref precisa ser SHA completo ou tag law-vX.Y.Z (nunca branch), com os checks do GitHub Actions verdes;
 #   - migrações pendentes só são aplicadas com apply_migrations=true; o padrão lista e para;
 #   - o bundle publicado fica guardado como artefato do run por 14 dias.
+# Endereço de produção: https://law.fokuscloud.com.br (decisão do Jorge, 13/12/2026). Não há staging: o ensaio é o DEV
+# com o mesmo SHA. Nada vai a produção sem o ok explícito do Jorge, dado na aprovação do environment.
 # Segredos do environment: LAW_SSH_KEY_B64, LAW_SSH_HOST, LAW_SSH_USER, LAW_SSH_KNOWN_HOSTS, LAW_PATH.
-# Variáveis: LAW_WEB_ORIGIN, LAW_FRAME_ANCESTORS (https://ios1vcrime.com.br), LAW_LEGACY_SITE_ORIGIN.
+# Variáveis: LAW_WEB_ORIGIN=https://law.fokuscloud.com.br, LAW_FRAME_ANCESTORS=https://law.fokuscloud.com.br (o site da
+# Vara passa a ser servido pelo próprio Law; ios1vcrime.com.br redireciona para lá, decisão de 13/12/2026),
+# LAW_LEGACY_SITE_ORIGIN (off, salvo endereço próprio para o site antigo).
 
 on:
   workflow_dispatch:
     inputs:
       ref:
-        description: SHA completo ou tag law-vX.Y.Z já homologado em staging
+        description: SHA completo ou tag law-vX.Y.Z já ensaiado no DEV (mesmo commit)
         type: string
         default: ''
       rollback_to:
