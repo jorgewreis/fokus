@@ -29,7 +29,7 @@ test('shows the source version and the draw behind an allocation', async ({ page
   await page.goto('/audit');
   await page.getByRole('tab', { name: 'Expedições e tarefas' }).click();
   await page.getByRole('searchbox').fill('auditada');
-  await page.getByRole('button', { name: 'Buscar' }).click();
+  await page.getByRole('button', { name: 'Buscar', exact: true }).click();
   await expect.poll(() => calls.some((call) => call.query.includes('q=auditada'))).toBe(true);
   await page.getByRole('button', { name: /^Determinação auditada/ }).click();
   const detail = page.getByRole('region', { name: 'Auditoria de Determinação auditada' });

@@ -23,6 +23,7 @@ import { LawSessionContext, type LawSessionContextValue } from './session-contex
 import { isCurrentLink, lockedModules, moduleForPath, moduleHome, visibleModules, type LawModule, type LegacyOptions, type ModuleId, type ModuleLink, type PlanAvailability } from './modules';
 import { legacyOrigin } from './legacy';
 import { LegacyToastBridge } from './legado/legacy-toast-bridge';
+import { CommandPalette } from './command-palette';
 import { LoadingState } from '@fokus/ui';
 
 const LEGACY: LegacyOptions = { enabled: legacyOrigin !== null };
@@ -302,6 +303,7 @@ function Frame({ pathname, unit, user, permissions = [], children }: FrameProps)
   const shell = useRef<HTMLDivElement>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const locks = useModuleLocks(permissions.length > 0);
+  const paletteModules = visibleModules(permissions, LEGACY, locks);
   useEffect(() => {
     // Referrer is used only to adjust layout, never to grant access. When a host suppresses
     // referrer, reserve room conservatively; other identifiable iframe hosts are unaffected.
@@ -331,6 +333,7 @@ function Frame({ pathname, unit, user, permissions = [], children }: FrameProps)
                 <strong>{unit}</strong>
               </div>
             )}
+            {permissions.length > 0 && <CommandPalette modules={paletteModules} permissions={permissions} />}
             {user}
           </header>
           <main id="main-content" className="app-main" tabIndex={-1}>
