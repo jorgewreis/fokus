@@ -184,7 +184,7 @@ function Analytics() {
     );
   }
   if (!layoutReady || !spaces) return <LoadingState variant="dashboard" label="Carregando indicadores…" />;
-  if (!space) return <EmptyState title="Nenhum espaço de trabalho ativo">A unidade ainda não tem espaço de trabalho ativo.</EmptyState>;
+  if (!space) return <EmptyState illustration="workspace" title="Nenhum espaço de trabalho ativo">A unidade ainda não tem espaço de trabalho ativo.</EmptyState>;
 
   const visible = layout.widgets.filter((w) => w.visible);
 
@@ -247,7 +247,7 @@ function Analytics() {
           <button type="button" className="fs-btn" onClick={retry}>Tentar novamente</button>
         </section>
       ) : !report ? <LoadingState variant="kpis" label="Carregando indicadores…" /> : report.totals?.total === 0 ? (
-        <EmptyState title="Nenhuma tarefa neste recorte">Ajuste o período ou as opções de exibição para ver outros dados.</EmptyState>
+        <EmptyState illustration="search" title="Nenhuma tarefa neste recorte">Ajuste o período ou as opções de exibição para ver outros dados.</EmptyState>
       ) : (
         <div className="analytics__dash">
           {visible.map((widget, index) => {

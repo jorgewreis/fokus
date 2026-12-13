@@ -128,7 +128,7 @@ function Workspaces({ allowed }: { allowed: Allowed }) {
   }
   if (!spaces) return <LoadingState variant="list" label="Carregando tarefas…" />;
   const space = spaces.find((item) => item.id === chosen) ?? spaces[0];
-  if (!space) return <EmptyState title="Nenhum espaço de trabalho ativo"><p>A unidade ainda não tem um espaço de Gestão de Expedições ativo.</p></EmptyState>;
+  if (!space) return <EmptyState illustration="workspace" title="Nenhum espaço de trabalho ativo"><p>A unidade ainda não tem um espaço de Gestão de Expedições ativo.</p></EmptyState>;
   return (
     <>
       {spaces.length > 1 && <WorkspaceSelect spaces={spaces} value={space.id} disabled={running} onChange={setChosen} />}
@@ -464,9 +464,9 @@ function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps)
           </Notice>
         )}
         {!list && (pending || !error) && <LoadingState variant="list" label="Carregando tarefas…" />}
-        {view !== 'calendar' && list && list.visibleTotal === 0 && <EmptyState title="Nenhuma tarefa"><p>Ainda não há tarefas visíveis para você neste espaço.</p></EmptyState>}
+        {view !== 'calendar' && list && list.visibleTotal === 0 && <EmptyState illustration="tasks" title="Nenhuma tarefa"><p>Ainda não há tarefas visíveis para você neste espaço.</p></EmptyState>}
         {view !== 'calendar' && list && list.visibleTotal > 0 && list.total === 0 && (
-          <EmptyState title="Nenhuma tarefa corresponde à busca" action={<Button onClick={clearFilters}>Limpar filtros</Button>}>
+          <EmptyState illustration="search" title="Nenhuma tarefa corresponde à busca" action={<Button onClick={clearFilters}>Limpar filtros</Button>}>
             <p>Altere a busca ou os filtros para ver outras tarefas.</p>
           </EmptyState>
         )}

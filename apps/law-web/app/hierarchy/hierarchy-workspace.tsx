@@ -92,7 +92,7 @@ function Hierarchy() {
   }
   if (spaces === undefined) return <LoadingState variant="cards" label="Carregando hierarquia…" />;
   const space = spaces?.find((item) => item.id === chosen) ?? spaces?.[0];
-  if (!spaces?.length || !space) return <EmptyState title="Nenhum espaço de trabalho ativo"><p>A unidade ainda não tem um espaço de Gestão de Expedições ativo.</p></EmptyState>;
+  if (!spaces?.length || !space) return <EmptyState illustration="workspace" title="Nenhum espaço de trabalho ativo"><p>A unidade ainda não tem um espaço de Gestão de Expedições ativo.</p></EmptyState>;
   return (
     <>
       {spaces.length > 1 && <WorkspaceSelect spaces={spaces} value={space.id} onChange={setChosen} />}

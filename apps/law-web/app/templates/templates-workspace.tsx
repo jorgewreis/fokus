@@ -160,7 +160,7 @@ function Templates() {
   }
   if (data === undefined) return <LoadingState variant="cards" label="Carregando modelos…" />;
   if (data === null) {
-    return <EmptyState title="Nenhum espaço de trabalho ativo"><p>A unidade ainda não tem um espaço de Gestão de Expedições ativo.</p></EmptyState>;
+    return <EmptyState illustration="workspace" title="Nenhum espaço de trabalho ativo"><p>A unidade ainda não tem um espaço de Gestão de Expedições ativo.</p></EmptyState>;
   }
 
   const selected = data.templates.find((template) => template.id === selectedId) ?? data.templates[0] ?? null;
