@@ -46,9 +46,9 @@
 /* Legenda, colunas empilhadas e tooltip. */
 .analytics__legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0 0 12px; padding: 0; list-style: none; font-size: 12px; line-height: 16px; color: var(--law-text-support); }
 .analytics__legend li { display: inline-flex; align-items: center; gap: 6px; }
-.analytics__legend i { width: 8px; height: 8px; border-radius: 2px; display: inline-block; }
+.analytics__legend i { width: 8px; height: 8px; border-radius: var(--law-radius-xs); display: inline-block; }
 .analytics__legend b { font-family: var(--law-font-mono); font-weight: 600; color: var(--law-text-main); }
-.analytics__line-sample { width: 16px !important; height: 3px !important; border-radius: 2px; }
+.analytics__line-sample { width: 16px !important; height: 3px !important; border-radius: var(--law-radius-xs); }
 .analytics__line-sample--dash { background: repeating-linear-gradient(90deg, #8E88A0 0 4px, transparent 4px 7px); }
 .analytics__line-sample--dash-dot { width: 8px; height: 8px; border-radius: 50%; border: 2px solid #8E88A0; display: inline-block; background: #fff; }
 .analytics__columns li { position: relative; }
@@ -59,7 +59,7 @@
 .analytics__tooltip { position: absolute; z-index: 5; bottom: calc(100% - 4px); left: 50%; transform: translateX(-50%); min-width: 150px; padding: 8px 10px; display: grid; gap: 4px; border-radius: var(--law-radius-sm); background: #fff; box-shadow: 0 8px 24px rgb(59 31 92 / .22); font-size: 12px; line-height: 16px; color: var(--law-text-main); pointer-events: none; animation: analytics-rise 140ms ease-out both; }
 .analytics__tooltip b { font-weight: 600; }
 .analytics__tooltip span { display: flex; align-items: center; gap: 6px; }
-.analytics__tooltip i { width: 8px; height: 8px; border-radius: 2px; display: inline-block; }
+.analytics__tooltip i { width: 8px; height: 8px; border-radius: var(--law-radius-xs); display: inline-block; }
 .analytics__tooltip em { margin-left: auto; padding-left: 12px; font-style: normal; font-family: var(--law-font-mono); font-weight: 600; }
 
 /* Rosca. */
@@ -76,7 +76,7 @@
 .analytics__donut-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
 .analytics__donut-list li { display: grid; grid-template-columns: 10px 1fr auto 44px; align-items: center; gap: 8px; font-size: 13px; line-height: 20px; padding: 2px 4px; border-radius: var(--law-radius-xs); transition: background 160ms ease; }
 .analytics__donut-list li:hover { background: rgb(59 31 92 / .06); }
-.analytics__donut-list i { width: 8px; height: 8px; border-radius: 2px; }
+.analytics__donut-list i { width: 8px; height: 8px; border-radius: var(--law-radius-xs); }
 .analytics__donut-list b { font-family: var(--law-font-mono); font-weight: 600; }
 .analytics__donut-list em { font-style: normal; font-family: var(--law-font-mono); text-align: right; color: var(--law-text-support); }
 

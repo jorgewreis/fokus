@@ -57,7 +57,7 @@
 .ov-donut__segment { transition: stroke-dasharray 0.6s ease; animation: ov-fade 0.6s ease both; }
 .ov-legend { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; font-size: 13px; }
 .ov-legend li { display: grid; grid-template-columns: 10px 1fr auto; align-items: center; gap: 8px; min-width: 150px; }
-.ov-legend i { width: 10px; height: 10px; border-radius: 2px; }
+.ov-legend i { width: 10px; height: 10px; border-radius: var(--law-radius-xs); }
 .ov-legend b { font-family: 'JetBrains Mono', ui-monospace, monospace; font-weight: 500; }
 
 @keyframes ov-enter { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }

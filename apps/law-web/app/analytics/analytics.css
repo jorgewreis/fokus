@@ -75,7 +75,7 @@
   .analytics__card, .analytics__indicator { transition: none; }
 }
 /* Cubos e pontos da linguagem da Central, repetidos aqui porque o estilo da Central só carrega naquela rota. */
-.analytics .cube { display: block; width: 6px; height: 6px; border-radius: 1px; background: #EEF0EE; }
+.analytics .cube { display: block; width: 6px; height: 6px; border-radius: var(--law-radius-xs); background: #EEF0EE; }
 .analytics .cube--high { background: #5F6D1A; }
 .analytics .cube--alert { background: #B0463A; }
 .analytics .cube--soon { background: #B7BE7E; }
