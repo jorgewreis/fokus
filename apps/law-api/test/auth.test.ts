@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
-import { afterEach, beforeEach, describe, it } from 'vitest';
+import { afterEach, beforeEach, describe, it, vi } from 'vitest';
 import Fastify, { type FastifyInstance } from 'fastify';
 import cors from '@fastify/cors';
-import { InMemoryLawSessionStore, registerLawAuthentication } from '../src/auth.js';
+import { DEFAULT_SESSION_TTL, InMemoryLawSessionStore, registerLawAuthentication } from '../src/auth.js';
 import type { TenantContext } from '@fokus/auth';
 
 const origin = 'http://127.0.0.1:3400';
@@ -25,12 +25,14 @@ describe('Law API session boundary', () => {
   let resolvedIdentity: { issuer: string; subject: string } | null;
   let claimedName: string | undefined;
   let savedNames: { subject: string; tenant: TenantContext; displayName: string }[];
+  let store: InMemoryLawSessionStore;
 
   beforeEach(async () => {
     tenantContext = tenant;
     resolvedIdentity = null;
     claimedName = undefined;
     savedNames = [];
+    store = new InMemoryLawSessionStore();
     app = Fastify();
     await app.register(cors, {
       origin,
@@ -39,7 +41,7 @@ describe('Law API session boundary', () => {
       allowedHeaders: ['content-type', 'x-csrf-token'],
     });
     registerLawAuthentication(app, {
-      store: new InMemoryLawSessionStore(),
+      store,
       csrfSecret: randomBytes(32).toString('base64url'),
       allowedOrigin: origin,
       secureCookies: false,
@@ -74,7 +76,7 @@ describe('Law API session boundary', () => {
     await app.ready();
   });
 
-  afterEach(async () => app.close());
+  afterEach(async () => { vi.useRealTimers(); await app.close(); });
 
   async function issueSession() {
     const response = await app.inject({ method: 'POST', url: '/__test/issue' });
@@ -216,5 +218,66 @@ describe('Law API session boundary', () => {
       payload: { idToken: 'synthetic-signed-id-token', nonce: 'n'.repeat(32) },
     });
     assert.equal(assigned.statusCode, 204);
+  });
+
+  describe('expiração da sessão comum', () => {
+    const MINUTE = 60_000;
+    const start = new Date('2026-12-15T12:00:00Z');
+    const travel = (ms: number) => vi.setSystemTime(new Date(start.getTime() + ms));
+    const sessionPair = (cookies: Awaited<ReturnType<typeof issueSession>>) => cookies.session.split(';')[0]!;
+
+    beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(start); });
+
+    it('grava o prazo total e o de inatividade e limita o cookie ao prazo total', async () => {
+      const cookies = await issueSession();
+      assert.match(cookies.session, new RegExp(`; Max-Age=${DEFAULT_SESSION_TTL.absoluteMs / 1000}; SameSite=Strict; HttpOnly`));
+      assert.match(cookies.csrf, new RegExp(`; Max-Age=${DEFAULT_SESSION_TTL.absoluteMs / 1000}; SameSite=Strict`));
+      const stored = [...(store as unknown as { sessions: Map<string, { expiresAt?: number; idleExpiresAt?: number }> }).sessions.values()][0]!;
+      assert.equal(stored.expiresAt, start.getTime() + DEFAULT_SESSION_TTL.absoluteMs);
+      assert.equal(stored.idleExpiresAt, start.getTime() + DEFAULT_SESSION_TTL.idleMs);
+    });
+
+    it('encerra a sessão parada por mais tempo que o prazo de inatividade', async () => {
+      const cookies = await issueSession();
+      travel(DEFAULT_SESSION_TTL.idleMs - MINUTE);
+      assert.equal((await app.inject({ url: '/private', headers: { cookie: sessionPair(cookies) } })).statusCode, 200);
+      // A requisição acima renovou a inatividade; parar agora pelo prazo inteiro encerra a sessão.
+      travel(DEFAULT_SESSION_TTL.idleMs - MINUTE + DEFAULT_SESSION_TTL.idleMs);
+      const expired = await app.inject({ url: '/private', headers: { cookie: sessionPair(cookies) } });
+      assert.equal(expired.statusCode, 401);
+      assert.deepEqual(expired.json(), { error: 'unauthenticated' });
+      assert.equal(await store.get('any'), null);
+    });
+
+    it('mantém a sessão em uso até o prazo total e então a encerra, mesmo ativa', async () => {
+      const cookies = await issueSession();
+      const step = DEFAULT_SESSION_TTL.idleMs / 2;
+      for (let elapsed = step; elapsed < DEFAULT_SESSION_TTL.absoluteMs; elapsed += step) {
+        travel(elapsed);
+        assert.equal((await app.inject({ url: '/private', headers: { cookie: sessionPair(cookies) } })).statusCode, 200, `em ${elapsed / MINUTE} min`);
+      }
+      travel(DEFAULT_SESSION_TTL.absoluteMs);
+      assert.equal((await app.inject({ url: '/private', headers: { cookie: sessionPair(cookies) } })).statusCode, 401);
+    });
+
+    it('trata sessão antiga sem prazo gravado como válida até o prazo total contado da emissão', async () => {
+      const cookies = await issueSession();
+      const sessions = (store as unknown as { sessions: Map<string, Record<string, unknown>> }).sessions;
+      const [idHash, stored] = [...sessions.entries()][0]!;
+      const { expiresAt: _expiresAt, idleExpiresAt: _idleExpiresAt, ...legacy } = stored;
+      sessions.set(idHash, legacy);
+      travel(DEFAULT_SESSION_TTL.absoluteMs - MINUTE);
+      assert.equal((await app.inject({ url: '/private', headers: { cookie: sessionPair(cookies) } })).statusCode, 200);
+      travel(DEFAULT_SESSION_TTL.absoluteMs);
+      assert.equal((await app.inject({ url: '/private', headers: { cookie: sessionPair(cookies) } })).statusCode, 401);
+    });
+
+    it('a limpeza periódica remove sessões e tokens vencidos e preserva os vigentes', async () => {
+      await issueSession();
+      travel(DEFAULT_SESSION_TTL.idleMs + MINUTE);
+      const fresh = await issueSession();
+      assert.equal(await store.deleteExpired(Date.now()), 1);
+      assert.equal((await app.inject({ url: '/private', headers: { cookie: sessionPair(fresh) } })).statusCode, 200);
+    });
   });
 });

@@ -10,11 +10,13 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 1 : 0,
-  reporter: 'list',
+  // No CI, além da lista no log, um relatório HTML com traços das falhas sobe como artefato do workflow.
+  reporter: process.env.CI ? [['list'], ['html', { open: 'never', outputFolder: 'playwright-report' }]] : 'list',
   use: {
     baseURL,
     browserName: 'chromium',
     headless: true,
+    trace: process.env.CI ? 'retain-on-failure' : 'off',
   },
   webServer: {
     command: 'npm run start --workspace @fokus/law-web',

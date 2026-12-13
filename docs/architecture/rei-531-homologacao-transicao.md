@@ -5,6 +5,16 @@
 - Código verificado: commit `1a360f9` (main, após os PRs #111 e #115), mesmo commit da branch `claude/project-thread-73yfel`
 - Data da verificação: 06/12/2026, ambiente de integração contínua local (Node 24, sem contêiner Docker)
 
+## Estado em 12/12/2026
+
+As três lacunas apontadas abaixo mudaram de situação; o relato de 06/12 fica como registro.
+
+- A branch `develop` existe no repositório (local e `origin/develop`). `law-api-ci.yml` e `law-web-ci.yml` disparam em `pull_request` e `push` para `develop`, filtrados por caminho.
+- A integração com MySQL roda no CI: o job `quality` de `law-api-ci.yml` executa `npm run test:law-api:integration` (`scripts/test/run-law-api-mysql-integration.sh`, contêiner MySQL por execução) junto com lint, typecheck, `test:law-api`, build e `security`.
+- O ambiente DEV existe e está documentado em `deploy/law-dev/README.md` (VPS da Vara, nginx/CloudPanel, módulo em iframe do shell da Vara, emissor OIDC `dev.fokuscloud.com.br`); a publicação é manual por `law-dev-deploy.yml` (`workflow_dispatch`, ref padrão `develop`) e as operações do servidor por `law-dev-ops.yml`.
+- Os controles de convivência do ADR-0002 e a comprovação de segundo fator e de `acr`/`amr` no legado continuam fora do que este documento comprova; nada aqui os declara atendidos.
+- O critério de sucesso da transição (período de uso real sem controle paralelo) continua dependendo de operação real e decisão da chefia.
+
 ## Objeto e limite
 
 Este documento registra a homologação documental e técnica da arquitetura paralela do piloto Fokus Law da 1ª Vara Crime de Ilhéus, conforme a [política de evidências](../quality/acceptance-and-evidence.md). Ele não é aceite institucional, não autoriza publicação, não autoriza corte do sistema legado e não autoriza uso de dados reais. Esses passos dependem de gates próprios, descritos abaixo.

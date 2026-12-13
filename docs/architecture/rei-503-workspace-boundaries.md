@@ -1,5 +1,16 @@
 # REI-503 — Fundação do workspace Fokus Law
 
+## Estado em 12/12/2026
+
+O texto abaixo descreve o scaffold inicial e fica como registro. O que mudou desde então:
+
+- `apps/law-api/src/` tem cerca de 68 arquivos `.ts` em pasta plana (sem subpastas), um por área: `server.ts`, `auth.ts`, `authorization.ts`, `expeditions.ts`, `task-models.ts`, `agenda.ts`, `people.ts`, `processes.ts`, `messages.ts`, `module-access.ts` etc. A API fala com MySQL (`database.ts`, migrações em `apps/law-api/database/migrations/`, `001` a `071`), tem sessão OIDC com o Fokus Cloud e autorização por perfil; não é mais só `GET /health`.
+- `apps/law-web/app/` é App Router organizado por módulo: `inicio/`, `expedicoes/` (`tarefas`, `relatorios`, `configuracao/{espacos,hierarquia,modelos,origem}`), `processos/` (`acervo`, `novo`), `pessoas/`, `sistema/` (`agenda`, `assinatura`, `auditoria`, `perfis`, `setores`, `unidade`, `usuarios`), `analytics/`, `central/`, `legado/[chave]/` e `auth/`. As pastas `tasks/`, `templates/`, `hierarchy/`, `processes/` e `spaces/` guardam os componentes reutilizados pelas páginas dos módulos (não têm `page.tsx` próprio). O menu está em `apps/law-web/app/modules.ts` e `app-shell.tsx`; o cliente da API em `apps/law-web/lib/law-api.ts`; os e2e em `apps/law-web/e2e/`.
+- `packages/contracts` deixou de ser só o contrato de saúde: `src/index.js` traz os JSON Schema escritos à mão (expedição, tarefa, modelo, alocação, pessoas, conformidade etc.) e `src/index.d.ts` os tipos correspondentes (cerca de 1.700 e 1.400 linhas).
+- `packages/auth` tem `src/oidc.js` (cliente OIDC) além do ponto de extensão; `packages/ui` tem `modal-dialog.tsx` e `dialog-focus.ts` além do shell inicial; `packages/config` mantém os `tsconfig` compartilhados (`next.json`, `node.json`); `packages/workspace` continua apenas reservado (só `README.md` e `package.json`).
+- A lista de workspaces do `package.json` raiz continua explícita (`apps/law-web`, `apps/law-api`, `packages/workspace|ui|contracts|auth|config`); `apps/cloud`, `apps/law` e `packages/styles` seguem fora dela.
+- Lockfile raiz e CI existem (`.github/workflows/law-api-ci.yml`, `law-web-ci.yml`, `law-dev-deploy.yml`); ver REI-531.
+
 ## Árvore e limites
 
 O monorepo passa a reconhecer `apps/law-web`, `apps/law-api` e cinco workspaces explícitos sob `packages/`: `workspace`, `ui`, `contracts`, `auth` e `config`. A lista do npm é intencionalmente explícita: `apps/cloud`, `apps/law` e `packages/styles` mantêm seus ciclos de dependência, publicação e lockfiles próprios.

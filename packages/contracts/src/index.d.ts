@@ -1,6 +1,8 @@
 export interface HealthResponse {
-  status: 'ok';
+  status: 'ok' | 'unavailable';
   service: 'law-api';
+  /** Presente em `/health/ready`: estado de cada dependência consultada. */
+  checks?: { database?: 'up' | 'down' };
 }
 
 export declare const healthResponseSchema: {
@@ -8,8 +10,13 @@ export declare const healthResponseSchema: {
   additionalProperties: false;
   required: readonly ['status', 'service'];
   properties: {
-    status: { type: 'string'; const: 'ok' };
+    status: { type: 'string'; enum: readonly ['ok', 'unavailable'] };
     service: { type: 'string'; const: 'law-api' };
+    checks: {
+      type: 'object';
+      additionalProperties: false;
+      properties: { database: { type: 'string'; enum: readonly ['up', 'down'] } };
+    };
   };
 };
 

@@ -57,6 +57,8 @@ export const isLawSession = (session, now = Date.now()) => {
   if (session.mfaVerifiedAt < session.authenticatedAt) return false;
   if (!isTenantContext(session.tenant)) return false;
   if (session.support !== undefined && !isSupportContext(session.support, now)) return false;
+  if (session.expiresAt !== undefined && (!Number.isSafeInteger(session.expiresAt) || session.expiresAt < session.issuedAt)) return false;
+  if (session.idleExpiresAt !== undefined && (!Number.isSafeInteger(session.idleExpiresAt) || session.idleExpiresAt < session.issuedAt)) return false;
   return Array.isArray(session.mfaMethods)
     && session.mfaMethods.length > 0
     && session.mfaMethods.every((method) => MFA_METHODS.includes(method));

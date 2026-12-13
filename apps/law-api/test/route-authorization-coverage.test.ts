@@ -21,6 +21,8 @@ const intentionallyUnguarded = new Set([
   'GET /auth/csrf',
   'POST /auth/logout',
   'GET /health',
+  'GET /health/live',
+  'GET /health/ready',
   'POST /internal/unit-projections',
   // Assinatura HMAC do Fokus Cloud, como a projeção de lotação (REI-719).
   'POST /internal/unit-summaries',

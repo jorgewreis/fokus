@@ -1,4 +1,5 @@
-import { readdirSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
@@ -16,6 +17,15 @@ describe('migration file names', () => {
 
   it('starts every file with a three digit prefix', () => {
     for (const name of files) expect(name).toMatch(/^\d{3}_[a-z0-9_]+\.sql$/);
+  });
+
+  // O executor (scripts/migrate.ts) divide o arquivo em `;` sem reconhecer comentários: um ponto e vírgula dentro
+  // de um comentário vira um comando quebrado e derruba a migração no deploy.
+  it('keeps semicolons out of comment lines', () => {
+    const offenders = files.flatMap((name) => readFileSync(join(directory, name), 'utf8').split('\n')
+      .filter((line) => /^\s*--/.test(line) && line.includes(';'))
+      .map((line) => `${name}: ${line.trim()}`));
+    expect(offenders).toEqual([]);
   });
 
   it('does not repeat a prefix beyond the ones already applied', () => {

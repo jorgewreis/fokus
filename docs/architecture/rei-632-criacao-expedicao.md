@@ -1,5 +1,16 @@
 # REI-632 — Refinar criação de expedição a partir de modelo
 
+## Estado em 12/12/2026
+
+A seção "Composição sintética de modelos" descreve um protótipo de sessão que não está no código; o que existe:
+
+- `rich-template-catalog.ts` e `apps/law-web/e2e/rich-templates.spec.ts` não existem no repositório. Não há catálogo de modelos na sessão do navegador.
+- Tarefas com etapas vêm do modelo de tarefa versionado da API: `apps/law-api/src/task-models.ts` (rotas `/workspaces/:spaceId/task-models`), etapas em `task-stages.ts` e `task-stage-flow.ts`, tabelas em `apps/law-api/database/migrations/043_task_models.sql`, `045_task_model_stages.sql`, `047_task_model_tracking.sql`, `055_task_model_stage_flow.sql` e `058`. Na web, `apps/law-web/app/templates/task-models-panel.tsx` e `task-model-form.ts`.
+- Modelos de expedição e suas versões ficam em `apps/law-api/src/expeditions.ts` e `expedition-routes.ts` (migrações `009`, `023`, `046`, `048`); edição em `/expedicoes/configuracao/modelos` (`apps/law-web/app/templates/templates-workspace.tsx`). A rota `/templates` não tem página própria.
+- O painel "Nova expedição" (`apps/law-web/app/tasks/new-expedition-panel.tsx`, aberto em `/expedicoes/tarefas`) busca os modelos de tarefa na API e mostra as etapas da versão vigente na prévia e na conferência; o `POST .../expeditions/from-template` continua com `templateVersion` e `dueInDays`.
+- Origem e determinação são persistidas pela API (`apps/law-api/src/expedition-options.ts`, migração `050_expedition_options.sql`), editadas em `/expedicoes/configuracao/origem`; não ficam mais só na sessão.
+- `self-claim-policy.ts` e seu teste existem em `apps/law-web/app/tasks/`; as demais evidências listadas ao fim (`new-expedition.spec.ts`, `new-task.spec.ts`, `expedition-options.spec.ts`) existem em `apps/law-web/e2e/`.
+
 Evolução do painel de REI-553. Demonstração sintética; sem persistência real adicional nem emissão de documento judicial.
 
 ## Referência visual aplicável
