@@ -71,6 +71,8 @@ jobs:
       BASE: ${{ secrets.LAW_PATH || secrets.LAW_DEV_PATH }}
       WEB_ORIGIN: ${{ vars.LAW_WEB_ORIGIN || vars.LAW_DEV_WEB_ORIGIN }}
       FRAME_ORIGIN: ${{ vars.LAW_FRAME_ANCESTORS || vars.LAW_DEV_FRAME_ANCESTORS }}
+      # ConnectTimeout curto: sem ele, um servidor que não responde prende o passo por ~2 min antes de falhar.
+      SSH_OPTS: -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=4
     steps:
       - name: Conferir entradas
         env:
@@ -162,19 +164,39 @@ jobs:
           chmod 600 ~/.ssh/id_ed25519
           printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
 
+      # O SSH do servidor já ficou fora do alcance do runner por alguns minutos (13/12/2026: "Connection timed out" na
+      # porta 22, e o run seguinte passou sem mudança nenhuma). Antes de enviar ou ativar, espera o servidor voltar com
+      # tentativas espaçadas (~4 min no total), e só então falha, com uma mensagem que aponta onde olhar.
+      - name: Conferir acesso SSH
+        run: |
+          set -uo pipefail
+          for wait in 0 15 30 45 60 90; do
+            sleep "$wait"
+            if ssh $SSH_OPTS "$SSH_USER@$SSH_HOST" true; then echo "SSH ok."; exit 0; fi
+            echo "::warning::Sem resposta do SSH do servidor; nova tentativa."
+          done
+          echo "O servidor não aceitou SSH depois de 6 tentativas (~4 min). Confira se a VPS está no ar e se o firewall" \
+            "libera a porta 22 para os IPs do GitHub Actions; depois rode o workflow de novo. Nada foi publicado." >&2
+          exit 1
+
       - name: Enviar release
         if: env.MODE == 'deploy'
         run: |
           set -euo pipefail
-          rsync -az --delete -e "ssh -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes" \
-            "$RUNNER_TEMP/law-bundle/" "$SSH_USER@$SSH_HOST:$BASE/releases/$RELEASE/"
+          # O rsync é idempotente (a pasta da release só vale depois da troca de `current`): uma queda no meio repete.
+          for attempt in 1 2 3; do
+            rsync -az --delete -e "ssh $SSH_OPTS" "$RUNNER_TEMP/law-bundle/" "$SSH_USER@$SSH_HOST:$BASE/releases/$RELEASE/" && exit 0
+            echo "::warning::rsync falhou (tentativa $attempt de 3)."
+            sleep $((attempt * 20))
+          done
+          exit 1
 
       - name: Migrar, ativar e conferir
         env:
           APPLY_MIGRATIONS: ${{ inputs.apply_migrations }}
         run: |
           set -euo pipefail
-          ssh -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes "$SSH_USER@$SSH_HOST" \
+          ssh $SSH_OPTS "$SSH_USER@$SSH_HOST" \
             bash -s -- "$BASE" "$RELEASE" "$MODE" "$APPLY_MIGRATIONS" <<'REMOTE'
           set -euo pipefail
           base="$1"; release="$2"; mode="$3"; apply="$4"; dir="$base/releases/$release"
@@ -255,7 +277,7 @@ jobs:
         run: |
           set -euo pipefail
           # O Bot Fight Mode do Cloudflare desafia o curl do CI, então a conferência roda no próprio servidor, pelo nginx do vhost.
-          ssh -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes "$SSH_USER@$SSH_HOST" \
+          ssh $SSH_OPTS "$SSH_USER@$SSH_HOST" \
             bash -s -- "$WEB_ORIGIN" "$FRAME_ORIGIN" <<'REMOTE'
           set -euo pipefail
           origin="$1"; frame="$2"; host="${origin#https://}"; host="${host%%/*}"
