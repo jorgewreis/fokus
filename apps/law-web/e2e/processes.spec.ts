@@ -319,7 +319,7 @@ test('registers a process by CNJ number and secrecy level, then starts the backg
   await page.getByLabel('Número CNJ').fill(cnj);
   await page.getByLabel('Sigilo').selectOption('2');
   await expect(page.getByLabel('Sigilo')).toHaveValue('2');
-  await expect(page.getByRole('status')).toContainText('sigilo grau 1 ou superior');
+  await expect(page.getByRole('status').filter({ hasText: 'sigilo grau 1 ou superior' })).toContainText('sigilo grau 1 ou superior');
   await expect(save).toBeEnabled();
   await save.click();
   await expect.poll(() => calls.find((call) => call.key === 'POST /processes')?.body)
@@ -540,8 +540,8 @@ test('grants and revokes secrecy inclusions on restricted processes', async ({ p
   await expect(block).toContainText('Servidora Sintética');
   await expect(block).toContainText('sem prazo');
 
-  page.once('dialog', (dialog) => dialog.accept());
   await block.getByRole('button', { name: 'Revogar' }).click();
+  await page.getByRole('alertdialog', { name: 'Revogar inclusão?' }).getByRole('button', { name: 'Revogar' }).click();
   await expect.poll(() => calls.some((call) => call.key === 'DELETE /processes/p2/inclusions/server-synthetic')).toBe(true);
   await expect(block).toContainText('Nenhuma inclusão vigente.');
 });

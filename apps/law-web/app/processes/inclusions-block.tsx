@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { LawApiError, lawGet, lawSend, roleNames, type LawUnitMemberView } from '../../lib/law-api';
+import { useConfirm } from '../confirm-dialog';
 import { shortDate } from './labels';
 import {
   activeInclusions,
@@ -28,6 +29,7 @@ const failures: Record<string, string> = {
 /** Concessão e revogação de acesso a processo restrito (graus 2–5). API: /processes/:id/inclusions. */
 export function InclusionsBlock({ processId, canManage }: { processId: string; canManage: boolean }) {
   const path = `/processes/${encodeURIComponent(processId)}/inclusions`;
+  const confirm = useConfirm();
   const [view, setView] = useState<View>({ status: 'loading' });
   const [subject, setSubject] = useState('');
   const [untilLocal, setUntilLocal] = useState('');
@@ -92,7 +94,8 @@ export function InclusionsBlock({ processId, canManage }: { processId: string; c
 
   const revoke = async (includedSubject: string, label: string) => {
     if (busy) return;
-    if (!window.confirm(`Revogar a inclusão de ${label}? A pessoa deixa de ver este processo restrito.`)) return;
+    const revoked = await confirm({ title: 'Revogar inclusão?', message: `${label} deixa de ver este processo restrito.`, confirmLabel: 'Revogar', tone: 'danger' });
+    if (!revoked) return;
     setError(null);
     setBusy(true);
     try {

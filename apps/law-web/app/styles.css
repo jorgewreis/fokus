@@ -524,8 +524,3 @@ a.module-panel__action { color: #2b1544; }
 @media (prefers-reduced-motion: reduce) {
   .module-rail__module { transition: none; }
 }
-/* Avisos das telas do site da Vara (APP_TOAST), mostrados pela casca do Fokus. */
-.legacy-toast { position: fixed; right: 24px; bottom: 24px; z-index: 60; display: flex; align-items: center; gap: 12px; max-width: min(420px, calc(100vw - 48px)); padding: 12px 14px 12px 16px; border-radius: var(--law-radius-xl); color: #fff; background: rgb(43 21 68 / .92); font-size: 13px; box-shadow: 0 14px 32px rgb(43 21 68 / .24); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
-.legacy-toast--success { background: rgb(76 86 26 / .94); }
-.legacy-toast--error { background: rgb(150 46 38 / .94); }
-.legacy-toast button { flex: none; border: 0; color: inherit; background: none; font-size: 18px; line-height: 1; cursor: pointer; }

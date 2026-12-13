@@ -1,5 +1,6 @@
 'use client';
 
+import { AnimatePresence } from 'motion/react';
 import { isLawPeopleListPage, type LawPeopleSummary, type LawPerson, type LawPersonDetail, type LawPersonNature } from '@fokus/contracts';
 import { EmptyState, PageShell } from '@fokus/ui';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
@@ -188,9 +189,11 @@ function People({ canManage, canDelete }: { canManage: boolean; canDelete: boole
           </div>
         )}
       </section>
-      {shown && (
-        <PersonDialog key={shown.mode === 'open' ? shown.personId : 'new'} target={shown} canManage={canManage} canDelete={canDelete} onCancel={close} onSaved={done} onDeleted={deleted} />
-      )}
+      <AnimatePresence>
+        {shown && (
+          <PersonDialog key={shown.mode === 'open' ? shown.personId : 'new'} target={shown} canManage={canManage} canDelete={canDelete} onCancel={close} onSaved={done} onDeleted={deleted} />
+        )}
+      </AnimatePresence>
     </>
   );
 }

@@ -12,11 +12,13 @@ import {
   type LawTaskModel,
 } from '@fokus/contracts';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { SidePanel } from '../side-panel';
 import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
 import { DEADLINE_DISCLAIMER } from './deadline-presentation-model';
 import { useExpeditionOptionCatalog } from './expedition-option-catalog';
 import { plural, priorityLabels } from './format';
 import './new-task-panel.css';
+import { useConfirm } from '../confirm-dialog';
 import { confirmDiscardEdits, focusFirstInvalid, listedErrors } from './panel-form';
 import { ProcessBlock, useProcess } from './process-block';
 import { forecastLabel, parseDays } from './schedule';
@@ -130,6 +132,7 @@ export type NewExpeditionPanelProps = {
 export function NewExpeditionPanel({ spaceId, canReadProcess, onCreated, onClose }: NewExpeditionPanelProps) {
   const base = `/workspaces/${encodeURIComponent(spaceId)}`;
   const dialog = useRef<HTMLDialogElement>(null);
+  const confirm = useConfirm();
   const reviewHeading = useRef<HTMLHeadingElement>(null);
   const cnjInput = useRef<HTMLInputElement>(null);
   const errorSummary = useRef<HTMLDivElement>(null);
@@ -150,11 +153,6 @@ export function NewExpeditionPanel({ spaceId, canReadProcess, onCreated, onClose
   const optionState = useExpeditionOptionCatalog(spaceId);
   const options = optionState.catalog;
   const summary = listedErrors(errors);
-
-  useEffect(() => {
-    const element = dialog.current;
-    if (element && !element.open) element.showModal();
-  }, []);
 
   useEffect(() => {
     let active = true;
@@ -180,9 +178,9 @@ export function NewExpeditionPanel({ spaceId, canReadProcess, onCreated, onClose
   const questions = questionsOf(template);
   const activeLines = fields.lines.filter((line) => enters(line, fields.included, fields.answers));
 
-  function requestClose() {
+  async function requestClose() {
     if (saving) return;
-    if (!confirmDiscardEdits(dirty)) return;
+    if (!(await confirmDiscardEdits(dirty, confirm))) return;
     onClose();
   }
 
@@ -270,8 +268,8 @@ export function NewExpeditionPanel({ spaceId, canReadProcess, onCreated, onClose
     : null;
 
   return (
-    <dialog ref={dialog} className="task-panel" aria-labelledby="new-expedition-title" onClose={onClose}
-      onCancel={(event) => { if (saving || !confirmDiscardEdits(dirty)) event.preventDefault(); }}>
+    <SidePanel ref={dialog} className="task-panel law-panel" aria-labelledby="new-expedition-title" onDismiss={onClose}
+      canDismiss={() => !saving && confirmDiscardEdits(dirty, confirm)}>
       <form onSubmit={submit} noValidate>
         <h2 id="new-expedition-title">Nova expedição</h2>
         <p className="panel-note">Escolha o modelo, ajuste as etapas e revise o que será criado antes de confirmar. A versão do modelo não é alterada.</p>
@@ -412,7 +410,7 @@ export function NewExpeditionPanel({ spaceId, canReadProcess, onCreated, onClose
         )}
 
         <div className="panel-actions">
-          <Button appearance="subtle" onClick={requestClose} isDisabled={saving}>Cancelar</Button>
+          <Button appearance="subtle" onClick={() => void requestClose()} isDisabled={saving}>Cancelar</Button>
           {reviewing ? (
             <>
               <Button onClick={() => { setReviewing(false); window.requestAnimationFrame(() => (step === 'document' ? cnjInput.current : dialog.current?.querySelector<HTMLElement>('select[data-after-review]'))?.focus()); }} isDisabled={saving}>Voltar e editar</Button>
@@ -428,6 +426,6 @@ export function NewExpeditionPanel({ spaceId, canReadProcess, onCreated, onClose
           )}
         </div>
       </form>
-    </dialog>
+    </SidePanel>
   );
 }

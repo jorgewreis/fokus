@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { DISCARD_EDITS_MESSAGE, confirmDiscardEdits, listedErrors } from './panel-form';
 
 describe('listedErrors', () => {
@@ -9,21 +9,15 @@ describe('listedErrors', () => {
 });
 
 describe('confirmDiscardEdits', () => {
-  afterEach(() => {
-    vi.unstubAllGlobals();
+  it('closes without asking when there is nothing to lose', async () => {
+    const ask = vi.fn();
+    await expect(confirmDiscardEdits(false, ask)).resolves.toBe(true);
+    expect(ask).not.toHaveBeenCalled();
   });
 
-  it('closes without asking when there is nothing to lose', () => {
-    const confirm = vi.fn();
-    vi.stubGlobal('confirm', confirm);
-    expect(confirmDiscardEdits(false)).toBe(true);
-    expect(confirm).not.toHaveBeenCalled();
-  });
-
-  it('asks before discarding edits', () => {
-    const confirm = vi.fn().mockReturnValue(false);
-    vi.stubGlobal('confirm', confirm);
-    expect(confirmDiscardEdits(true)).toBe(false);
-    expect(confirm).toHaveBeenCalledWith(DISCARD_EDITS_MESSAGE);
+  it('asks before discarding edits and keeps them when the answer is no', async () => {
+    const ask = vi.fn().mockResolvedValue(false);
+    await expect(confirmDiscardEdits(true, ask)).resolves.toBe(false);
+    expect(ask).toHaveBeenCalledWith(expect.objectContaining({ message: DISCARD_EDITS_MESSAGE, confirmLabel: 'Descartar', tone: 'danger' }));
   });
 });

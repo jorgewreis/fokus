@@ -127,7 +127,7 @@ test('lets the lead register an event and an absence with its reason', async ({ 
   await eventDialog.getByLabel('Descrição').fill('Dois de Julho');
   await eventDialog.getByLabel('Início').fill('2026-12-21');
   await eventDialog.getByRole('button', { name: 'Salvar evento' }).click();
-  await expect(page.getByRole('status')).toContainText('Evento criado e auditado');
+  await expect(page.getByRole('status').filter({ hasText: 'Evento criado e auditado' })).toContainText('Evento criado e auditado');
   await expect(page.getByRole('button', { name: 'Dois de Julho' })).toBeVisible();
   expect(calls.find((call) => call.key === 'POST /agenda/events')?.body)
     .toEqual({ kind: 'state_holiday', startsOn: '2026-12-21', endsOn: '2026-12-21', description: 'Dois de Julho', coverage: 'full' });
@@ -174,7 +174,7 @@ test('loads the national holidays of the year for review, with the recess unchec
   await expect(dialog.getByRole('checkbox', { name: /Recesso forense/ })).not.toBeChecked();
   await dialog.getByRole('checkbox', { name: /Tiradentes/ }).uncheck();
   await dialog.getByRole('button', { name: /^Salvar \d+ feriados$/ }).click();
-  await expect(page.getByRole('status')).toContainText('feriados salvos e auditados');
+  await expect(page.getByRole('status').filter({ hasText: 'feriados salvos e auditados' })).toContainText('feriados salvos e auditados');
   const posts = calls.filter((call) => call.key === 'POST /agenda/events');
   expect(posts).toHaveLength(12);
   expect(posts.map((call) => (call.body as { description: string }).description)).not.toContain('Tiradentes');
@@ -254,7 +254,7 @@ test('restricts the date inputs to today onward and explains a retroactive refus
   await eventDialog.getByLabel('Início').fill('2026-12-21');
   await expect(eventDialog.getByLabel('Fim')).toHaveAttribute('min', '2026-12-21');
   await eventDialog.getByRole('button', { name: 'Salvar evento' }).click();
-  await expect(page.getByRole('status')).toContainText('Não é possível cadastrar data anterior a hoje');
+  await expect(page.getByRole('status').filter({ hasText: 'Não é possível cadastrar data anterior a hoje' })).toContainText('Não é possível cadastrar data anterior a hoje');
   expect(calls.filter((call) => call.key === 'POST /agenda/events')).toHaveLength(1);
 
   await eventDialog.getByRole('button', { name: 'Cancelar' }).click();
@@ -276,7 +276,7 @@ test('keeps the national holiday load working, flagged as a holiday load', async
   await page.goto('/sistema/agenda');
   await page.getByRole('button', { name: 'Carregar feriados nacionais' }).click();
   await page.getByRole('dialog', { name: 'Carregar feriados nacionais' }).getByRole('button', { name: /^Salvar \d+ feriados$/ }).click();
-  await expect(page.getByRole('status')).toContainText('feriados salvos e auditados');
+  await expect(page.getByRole('status').filter({ hasText: 'feriados salvos e auditados' })).toContainText('feriados salvos e auditados');
   const posts = calls.filter((call) => call.key === 'POST /agenda/events');
   expect(posts.length).toBeGreaterThan(0);
   expect(posts.every((call) => call.query === '?holidayLoad=true')).toBe(true);

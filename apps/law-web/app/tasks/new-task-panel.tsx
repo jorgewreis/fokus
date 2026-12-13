@@ -10,9 +10,11 @@ import {
   type LawTaskCustomField,
 } from '@fokus/contracts';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { SidePanel } from '../side-panel';
 import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
 import './new-task-panel.css';
 import { DEADLINE_DISCLAIMER } from './deadline-presentation-model';
+import { useConfirm } from '../confirm-dialog';
 import { confirmDiscardEdits, focusFirstInvalid, listedErrors } from './panel-form';
 import { ProcessBlock, useProcess } from './process-block';
 import { forecastLabel } from './schedule';
@@ -100,6 +102,7 @@ export type NewTaskPanelProps = {
 
 export function NewTaskPanel({ spaceId, catalog, canReadProcess, onCreated, onClose }: NewTaskPanelProps) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const confirm = useConfirm();
   const [fields, setFields] = useState<Fields>(initialFields);
   const [taskModels, setTaskModels] = useState<LawTaskModel[]>([]);
   const [modelsFailed, setModelsFailed] = useState(false);
@@ -134,11 +137,6 @@ export function NewTaskPanel({ spaceId, catalog, canReadProcess, onCreated, onCl
   const summary = listedErrors(errors);
 
   useEffect(() => {
-    const element = dialog.current;
-    if (element && !element.open) element.showModal();
-  }, []);
-
-  useEffect(() => {
     if (reviewing) reviewHeading.current?.focus();
   }, [reviewing]);
 
@@ -146,9 +144,9 @@ export function NewTaskPanel({ spaceId, catalog, canReadProcess, onCreated, onCl
     focusFirstInvalid(dialog.current, errorSummary.current);
   }
 
-  function requestClose() {
+  async function requestClose() {
     if (saving) return;
-    if (!confirmDiscardEdits(dirty)) return;
+    if (!(await confirmDiscardEdits(dirty, confirm))) return;
     onClose();
   }
 
@@ -233,8 +231,8 @@ export function NewTaskPanel({ spaceId, catalog, canReadProcess, onCreated, onCl
   const forecast = selectedModelVersion ? forecastLabel(now, String(selectedModelVersion.maximumDays)) : null;
 
   return (
-    <dialog ref={dialog} className="task-panel" aria-labelledby="new-task-title" onClose={onClose}
-      onCancel={(event) => { if (saving || !confirmDiscardEdits(dirty)) event.preventDefault(); }}>
+    <SidePanel ref={dialog} className="task-panel law-panel" aria-labelledby="new-task-title" onDismiss={onClose}
+      canDismiss={() => !saving && confirmDiscardEdits(dirty, confirm)}>
       <form onSubmit={submit} noValidate>
         <h2 id="new-task-title">Nova tarefa avulsa</h2>
         <p className="panel-note">Associe a tarefa a um processo e revise os dados antes de confirmar.</p>
@@ -301,7 +299,7 @@ export function NewTaskPanel({ spaceId, catalog, canReadProcess, onCreated, onCl
           </section>
         )}
         <div className="panel-actions">
-          <Button appearance="subtle" onClick={requestClose} isDisabled={saving}>Cancelar</Button>
+          <Button appearance="subtle" onClick={() => void requestClose()} isDisabled={saving}>Cancelar</Button>
           {reviewing ? (
             <>
               <Button onClick={() => { setReviewing(false); window.requestAnimationFrame(() => modelSelect.current?.focus()); }} isDisabled={saving}>Voltar e editar</Button>
@@ -315,7 +313,7 @@ export function NewTaskPanel({ spaceId, catalog, canReadProcess, onCreated, onCl
           )}
         </div>
       </form>
-    </dialog>
+    </SidePanel>
   );
 }
 

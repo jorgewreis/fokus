@@ -1,5 +1,6 @@
 'use client';
 
+import { AnimatePresence } from 'motion/react';
 import type { AssignmentCandidate } from './assignment-candidate';
 
 import Button from '../action-button';
@@ -291,10 +292,12 @@ export function ExpeditionList({ spaceId, stages, canChange, canCancel, adding }
           </nav>
         </footer>
       )}
-      {opened && (
-        <ExpeditionPanel spaceId={spaceId} expeditionId={opened} stages={stages} canChange={canChange} canCancel={canCancel} adding={adding}
-          onChanged={reload} onClose={() => setOpened('')} />
-      )}
+      <AnimatePresence>
+        {opened && (
+          <ExpeditionPanel key="expedition-detail" spaceId={spaceId} expeditionId={opened} stages={stages} canChange={canChange} canCancel={canCancel} adding={adding}
+            onChanged={reload} onClose={() => setOpened('')} />
+        )}
+      </AnimatePresence>
     </div>
   );
 }

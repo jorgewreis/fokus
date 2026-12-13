@@ -106,8 +106,8 @@ test('review allows editing without creating and keeps the template version read
   await expect(panel.getByRole('combobox', { name: /^Modelo/ })).toBeFocused();
   await expect(panel.getByRole('combobox', { name: /^Modelo/ })).toHaveAttribute('title', /Versão vigente do modelo: 3/);
   expect(calls.filter((call) => call.key === 'POST /workspaces/space/expeditions/from-template')).toHaveLength(0);
-  page.once('dialog', (dialog) => dialog.accept());
   await panel.getByRole('button', { name: 'Cancelar' }).click();
+  await page.getByRole('alertdialog', { name: 'Descartar edições?' }).getByRole('button', { name: 'Descartar' }).click();
   await expect(panel).toHaveCount(0);
   expect(calls.filter((call) => call.key === 'POST /workspaces/space/expeditions/from-template')).toHaveLength(0);
 });
@@ -163,12 +163,12 @@ test('shows an error summary, focuses the first invalid field, keeps values and 
   await panel.getByRole('combobox', { name: /^Origem/ }).selectOption('Despacho');
   await expect(panel.getByRole('combobox', { name: /^Origem/ })).toHaveValue('Despacho');
 
-  page.once('dialog', (dialog) => dialog.dismiss());
   await panel.getByRole('button', { name: 'Cancelar' }).click();
+  await page.getByRole('alertdialog', { name: 'Descartar edições?' }).getByRole('button', { name: 'Continuar editando' }).click();
   await expect(panel).toBeVisible();
 
-  page.once('dialog', (dialog) => dialog.accept());
   await panel.getByRole('button', { name: 'Cancelar' }).click();
+  await page.getByRole('alertdialog', { name: 'Descartar edições?' }).getByRole('button', { name: 'Descartar' }).click();
   await expect(panel).toHaveCount(0);
 });
 
