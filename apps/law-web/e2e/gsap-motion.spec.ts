@@ -51,7 +51,7 @@ async function remount(page: Page, ...widgets: string[]) {
     await page.getByRole('checkbox', { name: widget }).uncheck();
     await page.getByRole('checkbox', { name: widget }).check();
   }
-  // Este menu fecha pelo próprio botão (o Escape ainda não o fecha).
+  // Fecha pelo próprio botão, como faria quem usa o mouse.
   await page.getByRole('button', { name: 'Exibir' }).click();
 }
 
