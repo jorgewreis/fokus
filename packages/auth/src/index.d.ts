@@ -45,6 +45,10 @@ export interface LawSession {
   tenant: TenantContext;
   /** Presente só em sessão de suporte da plataforma. */
   support?: LawSupportContext;
+  /** Fim absoluto da sessão comum (ms desde a época). Ausente só em sessões gravadas antes da expiração existir. */
+  expiresAt?: number;
+  /** Fim por inatividade: renovado a cada uso, nunca passa de `expiresAt`. */
+  idleExpiresAt?: number;
 }
 
 export interface SessionStore {
@@ -54,6 +58,10 @@ export interface SessionStore {
   deleteSubject(issuer: string, subject: string): Promise<void>;
   /** Atomically accepts a signed OIDC token ID until its expiration. */
   consumeTokenId(idHash: string, expiresAt: number): Promise<boolean>;
+  /** Adia o fim por inatividade de uma sessão comum. Lojas sem a operação deixam a sessão expirar pelo prazo gravado. */
+  touch?(idHash: string, idleExpiresAt: number): Promise<void>;
+  /** Remove sessões e tokens já vencidos em `now`; devolve quantas linhas saíram. */
+  deleteExpired?(now: number): Promise<number>;
 }
 
 export declare const MFA_METHODS: readonly MfaMethod[];

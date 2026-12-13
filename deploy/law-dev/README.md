@@ -54,11 +54,13 @@ LAW_DATABASE_NAME=fokus_dev
 LAW_DATABASE_USER=fokus_app
 LAW_DATABASE_PASSWORD=...
 LAW_CPF_IDENTITY_SECRET=...        # estável; trocar invalida os vínculos por CPF
-LAW_CSRF_SECRET=...
+LAW_CSRF_SECRET=...                # obrigatório: a API não sobe em produção sem ele (tokens CSRF sobrevivem a reinícios)
 CORS_ORIGIN=https://law.ios1vcrime.com.br
 CLOUD_OIDC_ISSUER=https://dev.fokuscloud.com.br
 CLOUD_OIDC_AUDIENCE=...            # audiência definida pelo Cloud para o módulo
 LAW_TRUST_PROXY=loopback           # o nginx está na mesma máquina; sem isso todos dividem o limite de login
+# LAW_SESSION_MAX_AGE_MS=43200000  # sessão comum: 12 h no total (padrão)
+# LAW_SESSION_IDLE_MS=3600000      # e 60 min sem uso (padrão); vencidas saem do banco a cada 15 min
 ```
 
 `LAW_TRUST_PROXY` é o que faz o limite de tentativas de `/auth/exchange` e `/auth/support-exchange` (30 por minuto por endereço e 10 por conta; `LAW_AUTH_RATE_LIMIT_PER_IP` e `LAW_AUTH_RATE_LIMIT_PER_ACCOUNT` ajustam) contar cada pessoa separadamente. O login passa pelo servidor do Next, que repassa o `X-Forwarded-For` do nginx à API (`app/auth/callback`). Depois de subir, confira que o endereço real chega à API: faça um login e, no log da API, a linha de `POST /auth/exchange` deve trazer o `remoteAddress` do seu computador, não `127.0.0.1`. Se aparecer `127.0.0.1`, todos dividem o mesmo limite e o `LAW_TRUST_PROXY` ou o cabeçalho precisam ser revistos. Valor recusado (`true`, `*`) impede a API de subir. Sem a variável em produção, a API registra um aviso na partida.
@@ -104,6 +106,8 @@ Secrets: `LAW_DEV_SSH_KEY_B64`, `LAW_DEV_SSH_HOST`, `LAW_DEV_SSH_USER` (usuário
 Variables: `LAW_DEV_WEB_ORIGIN=https://law.ios1vcrime.com.br` e `LAW_DEV_FRAME_ANCESTORS=https://dev.ios1vcrime.com.br` (origens que podem emoldurar o módulo, lidas no build).
 
 O workflow **Fokus Law — deploy DEV** é manual. Ele roda testes e tipos no runner, monta o artefato, envia por rsync, aplica as migrações com `fokus_migr`, troca o link `current`, recria os processos do PM2 a partir de `current/` e confere, por SSH no próprio servidor (o Bot Fight Mode da zona desafia o curl do CI), `/api/health`, o `frame-ancestors` e o `noindex`.
+
+A API responde em três endereços de saúde: `/health/live` (o processo está de pé, sem consultar nada), `/health/ready` (também confere o MySQL com `SELECT 1`; devolve 503 sem banco) e `/health`, alias de prontidão mantido por compatibilidade com o deploy e o nginx. Ao receber SIGTERM ou SIGINT a API para os jobs em segundo plano, fecha o servidor e só então solta o banco, com limite de 10 s.
 
 ## 8. Cargas iniciais (conta de migração)
 

@@ -1,5 +1,5 @@
 import { isLawSession, type LawSession, type SessionStore } from '@fokus/auth';
-import type { Pool, RowDataPacket } from 'mysql2/promise';
+import type { Pool, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
 
 type SupportRow = RowDataPacket & {
   issuer: string; subject: string; cpfHash: string; organizationId: string; unitId: string;
@@ -17,6 +17,8 @@ type SessionRow = RowDataPacket & {
   authenticatedAt: number | string;
   mfaVerifiedAt: number | string;
   mfaMethods: string | readonly string[];
+  expiresAt: number | string | null;
+  idleExpiresAt: number | string | null;
 };
 
 /** MySQL-backed session and OIDC replay store for the isolated Law API. */
@@ -27,7 +29,8 @@ export class MysqlLawSessionStore implements SessionStore {
     const [rows] = await this.pool.execute<SessionRow[]>(`
       SELECT s.issuer, s.subject, s.cpf_hash AS cpfHash, s.organization_id AS organizationId, s.unit_id AS unitId,
         s.issued_at_ms AS issuedAt, s.authenticated_at_ms AS authenticatedAt,
-        s.mfa_verified_at_ms AS mfaVerifiedAt, s.mfa_methods AS mfaMethods
+        s.mfa_verified_at_ms AS mfaVerifiedAt, s.mfa_methods AS mfaMethods,
+        s.expires_at_ms AS expiresAt, s.idle_expires_at_ms AS idleExpiresAt
       FROM law_sessions AS s
       INNER JOIN law_user_unit_assignments AS a
         ON a.issuer = s.issuer AND a.subject = s.subject
@@ -45,8 +48,9 @@ export class MysqlLawSessionStore implements SessionStore {
       INNER JOIN law_units AS u
         ON u.organization_id = s.organization_id AND u.unit_id = s.unit_id AND u.status = 'active'
       WHERE s.session_hash = ? AND (p.status IS NULL OR p.status = 'active')
+        AND (s.expires_at_ms IS NULL OR s.expires_at_ms > ?) AND (s.idle_expires_at_ms IS NULL OR s.idle_expires_at_ms > ?)
       LIMIT 1
-    `, [idHash]);
+    `, [idHash, Date.now(), Date.now()]);
     const row = rows[0];
     if (!row) return this.getSupport(idHash);
 
@@ -67,6 +71,8 @@ export class MysqlLawSessionStore implements SessionStore {
       authenticatedAt: Number(row.authenticatedAt),
       mfaVerifiedAt: Number(row.mfaVerifiedAt),
       mfaMethods,
+      ...(row.expiresAt === null ? {} : { expiresAt: Number(row.expiresAt) }),
+      ...(row.idleExpiresAt === null ? {} : { idleExpiresAt: Number(row.idleExpiresAt) }),
     };
     return isLawSession(session) ? session : null;
   }
@@ -111,14 +117,14 @@ export class MysqlLawSessionStore implements SessionStore {
     await this.pool.execute(`
       INSERT INTO law_sessions (
         session_hash, issuer, subject, cpf_hash, organization_id, unit_id, issued_at_ms,
-        authenticated_at_ms, mfa_verified_at_ms, mfa_methods
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        authenticated_at_ms, mfa_verified_at_ms, mfa_methods, expires_at_ms, idle_expires_at_ms
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON DUPLICATE KEY UPDATE
         session_hash = VALUES(session_hash),
         issuer = VALUES(issuer), subject = VALUES(subject), organization_id = VALUES(organization_id),
         cpf_hash = VALUES(cpf_hash), unit_id = VALUES(unit_id), issued_at_ms = VALUES(issued_at_ms),
         authenticated_at_ms = VALUES(authenticated_at_ms), mfa_verified_at_ms = VALUES(mfa_verified_at_ms),
-        mfa_methods = VALUES(mfa_methods)
+        mfa_methods = VALUES(mfa_methods), expires_at_ms = VALUES(expires_at_ms), idle_expires_at_ms = VALUES(idle_expires_at_ms)
     `, [
       idHash,
       session.issuer,
@@ -130,7 +136,22 @@ export class MysqlLawSessionStore implements SessionStore {
       session.authenticatedAt,
       session.mfaVerifiedAt,
       JSON.stringify(session.mfaMethods),
+      session.expiresAt ?? null,
+      session.idleExpiresAt ?? null,
     ]);
+  }
+
+  async touch(idHash: string, idleExpiresAt: number): Promise<void> {
+    await this.pool.execute('UPDATE law_sessions SET idle_expires_at_ms = ? WHERE session_hash = ?', [idleExpiresAt, idHash]);
+  }
+
+  /** Limpeza periódica: sessões vencidas (prazo total ou inatividade), sessões de suporte vencidas e tokens OIDC já consumidos e vencidos. */
+  async deleteExpired(now: number): Promise<number> {
+    const [sessions] = await this.pool.execute<ResultSetHeader>(
+      'DELETE FROM law_sessions WHERE expires_at_ms <= ? OR idle_expires_at_ms <= ?', [now, now]);
+    const [support] = await this.pool.execute<ResultSetHeader>('DELETE FROM law_support_sessions WHERE expires_at_ms <= ?', [now]);
+    const [tokens] = await this.pool.execute<ResultSetHeader>('DELETE FROM law_consumed_oidc_tokens WHERE expires_at_ms <= ?', [now]);
+    return sessions.affectedRows + support.affectedRows + tokens.affectedRows;
   }
 
   async delete(idHash: string): Promise<void> {

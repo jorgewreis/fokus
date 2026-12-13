@@ -3,8 +3,14 @@ export const healthResponseSchema = {
   additionalProperties: false,
   required: ['status', 'service'],
   properties: {
-    status: { type: 'string', const: 'ok' },
+    status: { type: 'string', enum: ['ok', 'unavailable'] },
     service: { type: 'string', const: 'law-api' },
+    // Presente em /health/ready: estado de cada dependência consultada.
+    checks: {
+      type: 'object',
+      additionalProperties: false,
+      properties: { database: { type: 'string', enum: ['up', 'down'] } },
+    },
   },
 };
 

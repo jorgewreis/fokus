@@ -13,6 +13,7 @@ on:
       - 'package-lock.json'
       - 'eslint.config.mjs'
       - 'playwright.config.ts'
+      - 'scripts/test/**'
       - 'scripts/ci/check-tracked-secrets.mjs'
       - '.github/workflows/law-web-ci.yml'
   push:
@@ -27,6 +28,7 @@ on:
       - 'package-lock.json'
       - 'eslint.config.mjs'
       - 'playwright.config.ts'
+      - 'scripts/test/**'
       - 'scripts/ci/check-tracked-secrets.mjs'
       - '.github/workflows/law-web-ci.yml'
 
@@ -50,17 +52,22 @@ jobs:
       - run: npm ci
       - run: npm run lint:law-web
       - run: npm run typecheck:law-web
-      - run: npm run build:law-web
-        env:
-          # O E2E intercepta este endereço com respostas sintéticas; ele é fixado no build.
-          NEXT_PUBLIC_LAW_API_BASE_URL: http://127.0.0.1:3401
-          NEXT_PUBLIC_LAW_LEGACY_SITE_ORIGIN: http://127.0.0.1:3499
-          # Somente para exercitar iframe do shell DEV no E2E; o padrão seguro da aplicação permanece.
-          # O artefato CI usa API sintética e é somente para testes; não promover nem usar em deploy.
-          LAW_WEB_FRAME_ANCESTORS: https://dev.ios1vcrime.com.br
+      # Testes unitários do front e de @fokus/ui (vitest); até 12/12/2026 só rodavam localmente.
+      - run: npm run test:law-web
       - run: npx playwright install --with-deps chromium
-      - run: npm run test:e2e
+      # Constrói o front com as variáveis de scripts/test/e2e-env.mjs e roda o Playwright: um só lugar define o build do E2E.
+      # O artefato gerado usa API sintética e é somente para testes; não promover nem usar em deploy.
+      - run: npm run test:e2e:ci
       - run: npm run security
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: playwright-report-${{ github.sha }}
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: ignore
+          retention-days: 7
       - uses: actions/upload-artifact@v7
         with:
           name: fokus-law-web-${{ github.sha }}

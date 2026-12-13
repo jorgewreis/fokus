@@ -1,5 +1,16 @@
 # REI-539: mensagens externas
 
+## Estado em 12/12/2026
+
+O envio existe; o que ainda falta é o cadastro e a verificação de contatos pela interface.
+
+- Adaptadores de canal em `apps/law-api/src/channels.ts`: e-mail por SMTP (`nodemailer`), Telegram (Bot API) e WhatsApp (Cloud API). Modos `LAW_MESSAGING_MODE=off` (padrão), `simulated` e `live`; o modo real exige `LAW_MESSAGING_COURT_AUTHORIZATION=confirmed`. Variáveis e ativação em `apps/law-api/MENSAGERIA.md`.
+- Planejamento e envio em `apps/law-api/src/messages.ts`: `GET /workspaces/:spaceId/notifications/message-preview` (prévia mais o estado de cada canal para o usuário) e `POST /workspaces/:spaceId/notifications/dispatch` (envia os avisos não lidos do próprio usuário aos contatos verificados e habilitados; responde 409 `messaging_disabled` sem canal configurado). Cada envio gera `message.sent` na auditoria; falhas ficam `failed` com até cinco tentativas.
+- Fila e contatos no banco: `law_message_contacts` e `law_message_deliveries` em `apps/law-api/database/migrations/025_message_deliveries.sql` (ajustes em `026`). Só recebe quem tem contato com `verified_at` preenchido e `enabled`.
+- Web: `apps/law-web/app/tasks/notification-list.tsx` mostra a prévia e o estado por canal (não configurado, sem contato, não verificado, desabilitado).
+- Não existe: CRUD de contatos nem verificação por código pela API ou pela web (`law_message_contacts` só é lida em `messages.ts`; o cadastro é manual no banco, como descreve `MENSAGERIA.md`), agendamento de horário de envio e recusa de envio pelo usuário.
+- Testes: `apps/law-api/test/messages.test.ts` e `channels.test.ts`.
+
 ## O que existe
 
 Montagem dos textos e prévia, sem envio. `GET /workspaces/:spaceId/notifications/message-preview`

@@ -1,4 +1,5 @@
--- PROPOSTA, não aplicada. Retrato diário das contagens da Central (uma linha por espaço e dia).
+-- Retrato diário das contagens da Central (uma linha por espaço e dia). Aplicada pelo executor como qualquer outra:
+-- o migrador não lê comentários, e a 035 (DROP COLUMN mine) só funciona com esta tabela criada.
 -- Índice e chave pensados para leitura por espaço e intervalo de dias, sem ler a tabela de tarefas.
 CREATE TABLE IF NOT EXISTS law_central_daily_snapshots (
   organization_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,

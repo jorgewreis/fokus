@@ -1,5 +1,5 @@
 -- Retrato diário por pessoa da Central (uma linha por responsável, espaço e dia) e remoção de `mine` do retrato da unidade,
--- que não pode representar "minhas tarefas" sem chave por pessoa. Migração 034 ainda não aplicada no banco da Vara.
+-- que não pode representar "minhas tarefas" sem chave por pessoa. Depende da 034, que o executor aplica logo antes.
 ALTER TABLE law_central_daily_snapshots DROP COLUMN mine;
 
 CREATE TABLE IF NOT EXISTS law_central_daily_person_snapshots (

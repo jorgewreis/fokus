@@ -4,9 +4,10 @@ import { createSupportTicketGate, supportAccessLimit } from './support-tickets.j
 import Fastify from 'fastify';
 import cors from '@fastify/cors';
 import { randomBytes } from 'node:crypto';
-import { healthResponseSchema } from '@fokus/contracts';
 import { createCloudOidcVerifier } from '@fokus/auth/oidc';
-import { DEFAULT_AUTH_RATE_LIMITS, registerLawAuthentication } from './auth.js';
+import { DEFAULT_AUTH_RATE_LIMITS, DEFAULT_SESSION_TTL, readSessionTtlMs, registerLawAuthentication } from './auth.js';
+import { BackgroundJobs } from './background-jobs.js';
+import { registerHealthRoutes } from './health.js';
 import { registerAuthorization } from './authorization-routes.js';
 import { ModuleAccessService, registerModuleGate } from './module-access.js';
 import { registerProcessRoutes } from './process-routes.js';
@@ -32,7 +33,7 @@ import { CourtConsultationService, registerCourtConsultationRoutes } from './cou
 import { courtSourcesFromEnv } from './court-sources.js';
 import { registerAuditTrailRoutes } from './audit-trail.js';
 import { registerAnalyticsRoutes } from './analytics.js';
-import { CentralSnapshotService, msUntilBahiaTime } from './central-snapshots.js';
+import { CentralSnapshotService } from './central-snapshots.js';
 import { TaskEscalationService } from './task-escalation.js';
 import { registerCentralHistoryRoutes } from './central-history.js';
 import { registerCentralDeadlinesRoutes } from './central-deadlines.js';
@@ -65,7 +66,19 @@ if (corsOrigin) {
   }
 }
 
-const csrfSecret = process.env.LAW_CSRF_SECRET || randomBytes(32).toString('base64url');
+// Em produção o segredo CSRF vem do ambiente, como o de CPF: um valor sorteado a cada partida invalidaria os tokens em
+// todo reinício e faria duas instâncias recusarem os tokens uma da outra. Fora de produção o sorteio segue, com aviso.
+const csrfSecret = process.env.LAW_CSRF_SECRET || (nodeEnv === 'production' ? '' : randomBytes(32).toString('base64url'));
+if (!csrfSecret || Buffer.byteLength(csrfSecret) < 32) {
+  throw new Error('LAW_CSRF_SECRET deve conter ao menos 32 bytes e permanecer estável entre reinicializações e instâncias.');
+}
+if (!process.env.LAW_CSRF_SECRET) {
+  app.log.warn('LAW_CSRF_SECRET não definido: tokens CSRF sorteados nesta partida deixam de valer no próximo reinício.');
+}
+const sessionTtl = {
+  absoluteMs: readSessionTtlMs('LAW_SESSION_MAX_AGE_MS', process.env.LAW_SESSION_MAX_AGE_MS, DEFAULT_SESSION_TTL.absoluteMs),
+  idleMs: readSessionTtlMs('LAW_SESSION_IDLE_MS', process.env.LAW_SESSION_IDLE_MS, DEFAULT_SESSION_TTL.idleMs),
+};
 const cpfIdentitySecret = process.env.LAW_CPF_IDENTITY_SECRET;
 if (!cpfIdentitySecret || Buffer.byteLength(cpfIdentitySecret) < 32) {
   throw new Error('LAW_CPF_IDENTITY_SECRET deve conter ao menos 32 bytes e permanecer estável entre reinicializações.');
@@ -81,7 +94,10 @@ const oidcVerifier = oidcIssuer && oidcAudience
 
 const database = createLawDatabase(readLawDatabaseConfig());
 await database.query('SELECT 1');
-app.addHook('onClose', async () => database.end());
+// Um só gancho de encerramento, para a ordem não depender de como o Fastify ordena os onClose: primeiro os jobs
+// param e terminam o que estava no meio, depois o banco fecha.
+const jobs = new BackgroundJobs(app.log);
+app.addHook('onClose', async () => { jobs.stop(); await jobs.drain(); await database.end(); });
 app.decorate('tenantScopedRepository', createMysqlTenantScopedRepository(database));
 
 await app.register(cors, {
@@ -91,8 +107,9 @@ await app.register(cors, {
   allowedHeaders: ['content-type', 'x-csrf-token'],
   maxAge: 600,
 });
+const sessionStore = new MysqlLawSessionStore(database);
 registerLawAuthentication(app, {
-  store: new MysqlLawSessionStore(database),
+  store: sessionStore,
   tenantContextResolver: new MysqlTenantContextResolver(database, cpfIdentitySecret),
   profileStore: new MysqlLawProfileStore(database),
   csrfSecret,
@@ -103,6 +120,7 @@ registerLawAuthentication(app, {
     perIp: readRateLimit(process.env.LAW_AUTH_RATE_LIMIT_PER_IP, DEFAULT_AUTH_RATE_LIMITS.perIp),
     perAccount: readRateLimit(process.env.LAW_AUTH_RATE_LIMIT_PER_ACCOUNT, DEFAULT_AUTH_RATE_LIMITS.perAccount),
   },
+  sessionTtl,
   oidcVerifier,
   supportUnitResolver: async (tenant) => {
     const [rows] = await database.execute<RowDataPacket[]>(`SELECT 1 FROM law_units AS u
@@ -137,8 +155,7 @@ const courtService = new CourtConsultationService(database, courtSourcesFromEnv(
 registerCourtConsultationRoutes(app, database, courtService);
 const courtIntervalMs = Number(process.env.LAW_COURT_WORKER_INTERVAL_MS ?? 0);
 if (Number.isInteger(courtIntervalMs) && courtIntervalMs >= 1000) {
-  const tick = () => { courtService.runDue().catch((error) => app.log.error(error)); };
-  setInterval(tick, courtIntervalMs);
+  jobs.every('court-consultations', courtIntervalMs, () => courtService.runDue());
 }
 // Tabelas unificadas de classes e assuntos do CNJ: cópia local, carregada na primeira vez e renovada quando antiga.
 // Em produção (que inclui o DEV) vale o endereço público da TPU, salvo LAW_TPU_SYNC=off. Fora dela, só se LAW_TPU_URL estiver definido.
@@ -150,37 +167,26 @@ registerProcessPreviewRoute(app, courtService, cnjTables);
 registerMovementLinkRoutes(app, database, cnjTables);
 registerProcessRoutes(app, database, cpfIdentitySecret, { tables: cnjTables, court: courtService });
 if (tpuUrl) {
-  const syncTables = () => { cnjTables.syncDue().catch((error) => app.log.error(error)); };
-  setTimeout(syncTables, 5000);
-  setInterval(syncTables, Number(process.env.LAW_TPU_SYNC_INTERVAL_MS ?? 6 * 60 * 60 * 1000));
+  jobs.after('tpu-sync-initial', 5000, () => cnjTables.syncDue());
+  jobs.every('tpu-sync', Number(process.env.LAW_TPU_SYNC_INTERVAL_MS ?? 6 * 60 * 60 * 1000), () => cnjTables.syncDue());
 }
 registerAuditTrailRoutes(app, database);
 registerAnalyticsRoutes(app, database);
 // Retrato diário da Central: uma gravação por dia, às 00:05 de Salvador. Repetir no mesmo dia não duplica (ON DUPLICATE KEY).
 const centralSnapshots = new CentralSnapshotService(database);
-const scheduleCentralSnapshot = (): void => {
-  setTimeout(() => {
-    centralSnapshots.runDaily(new Date())
-      .catch((error) => app.log.error(error))
-      .finally(scheduleCentralSnapshot);
-  }, msUntilBahiaTime(new Date(), 0, 5));
-};
-scheduleCentralSnapshot();
+jobs.dailyAtBahia('central-snapshot', 0, 5, () => centralSnapshots.runDaily(new Date()));
 // Subida de prioridade por atraso das tarefas de modelo: ao subir o servidor e depois todo dia às 00:10 de Salvador.
 const taskEscalation = new TaskEscalationService(database);
-const runEscalation = (): void => { taskEscalation.runDue().catch((error) => app.log.error(error)); };
-const scheduleEscalation = (): void => {
-  setTimeout(() => { runEscalation(); scheduleEscalation(); }, msUntilBahiaTime(new Date(), 0, 10));
-};
-setTimeout(runEscalation, 20_000);
-scheduleEscalation();
+jobs.after('task-escalation-initial', 20_000, () => taskEscalation.runDue());
+jobs.dailyAtBahia('task-escalation', 0, 10, () => taskEscalation.runDue());
 // Prazos e Agenda (REI-717): ao subir o servidor e depois todo dia às 00:05 de Salvador, leva ao dia útil as tarefas abertas que vencem em dia sem expediente.
-const runDeadlineAdjustment = (): void => { deadlineAdjuster.run().catch((error) => app.log.error(error)); };
-const scheduleDeadlineAdjustment = (): void => {
-  setTimeout(() => { runDeadlineAdjustment(); scheduleDeadlineAdjustment(); }, msUntilBahiaTime(new Date(), 0, 5));
-};
-setTimeout(runDeadlineAdjustment, 15_000);
-scheduleDeadlineAdjustment();
+jobs.after('deadline-adjustment-initial', 15_000, () => deadlineAdjuster.run());
+jobs.dailyAtBahia('deadline-adjustment', 0, 5, () => deadlineAdjuster.run());
+// Sessões vencidas (prazo total ou inatividade), sessões de suporte vencidas e tokens OIDC consumidos saem do banco a cada 15 min.
+jobs.every('session-cleanup', Number(process.env.LAW_SESSION_CLEANUP_INTERVAL_MS ?? 15 * 60 * 1000), async () => {
+  const removed = await sessionStore.deleteExpired(Date.now());
+  if (removed > 0) app.log.info({ removed }, 'expired sessions removed');
+}, 60_000);
 registerCentralHistoryRoutes(app, database);
 registerCentralDeadlinesRoutes(app, database);
 
@@ -200,13 +206,7 @@ registerUnitInvitationRoutes(app, new UnitInvitationService(database, (session) 
   parseCloudServiceConfig(process.env, nodeEnv !== 'production')));
 registerUnitAuditRoutes(app, database);
 
-app.get('/health', {
-  config: { auth: 'public' },
-  schema: { response: { 200: healthResponseSchema } },
-}, async () => ({
-  status: 'ok' as const,
-  service: 'law-api' as const,
-}));
+registerHealthRoutes(app, { pingDatabase: () => database.query('SELECT 1') });
 
 const port = Number(process.env.PORT ?? 3401);
 const host = process.env.HOST ?? '127.0.0.1';
@@ -214,6 +214,21 @@ const host = process.env.HOST ?? '127.0.0.1';
 if (!Number.isInteger(port) || port < 1 || port > 65535) {
   throw new Error('PORT deve ser um inteiro entre 1 e 65535.');
 }
+
+// PM2 e o systemd encerram com SIGTERM (ou SIGINT no reload): fecha o servidor, para os jobs e só então solta o banco.
+// Sem isto o processo era morto no meio de uma requisição ou de uma gravação de job.
+const SHUTDOWN_TIMEOUT_MS = 10_000;
+let shuttingDown = false;
+const shutdown = (signal: NodeJS.Signals): void => {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  app.log.info({ signal }, 'shutting down');
+  const forced = setTimeout(() => { app.log.error('shutdown timed out; exiting'); process.exit(1); }, SHUTDOWN_TIMEOUT_MS);
+  forced.unref();
+  app.close().then(() => { clearTimeout(forced); process.exit(0); }, (error) => { app.log.error(error); process.exit(1); });
+};
+process.once('SIGTERM', shutdown);
+process.once('SIGINT', shutdown);
 
 try {
   await app.listen({ port, host });

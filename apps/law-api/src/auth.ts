@@ -18,6 +18,9 @@ const SESSION_BYTES = 32;
 const SESSION_COOKIE_MAX_LENGTH = 64;
 const CSRF_HEADER = 'x-csrf-token';
 const SUPPORT_SESSION_MS = 30 * 60 * 1000;
+/** Sessão comum: 12 h no total e 60 min sem uso. O fim por inatividade só é regravado a cada minuto, não a cada requisição. */
+export const DEFAULT_SESSION_TTL: SessionTtl = { absoluteMs: 12 * 60 * 60 * 1000, idleMs: 60 * 60 * 1000 };
+const SESSION_TOUCH_INTERVAL_MS = 60 * 1000;
 // ADR-0003: a sessão de suporte só alcança estas rotas, por lista e nunca por exclusão.
 export const SUPPORT_ROUTES: ReadonlySet<string> = new Set([
   'GET /auth/session', 'GET /auth/authorization', 'GET /auth/csrf', 'POST /auth/logout',
@@ -46,9 +49,22 @@ export type AuthOptions = {
   profileStore: LawProfileStore;
   /** Limites das rotas de troca de identidade (REI-773). Sem valor, vale `DEFAULT_AUTH_RATE_LIMITS`. */
   rateLimits?: AuthRateLimits;
+  /** Prazos da sessão comum. Sem valor, vale `DEFAULT_SESSION_TTL`. A sessão de suporte segue com seus 30 min (ADR-0003). */
+  sessionTtl?: SessionTtl;
 };
 
 export type AuthRateLimits = { perIp: RateLimit; perAccount: RateLimit };
+/** `absoluteMs` encerra a sessão mesmo em uso; `idleMs` encerra quando ninguém a usa. */
+export type SessionTtl = { absoluteMs: number; idleMs: number };
+
+/** Lê um prazo em milissegundos do ambiente; vazio devolve o padrão, valor inválido ou menor que 1 min é recusado. */
+export function readSessionTtlMs(name: string, raw: string | undefined, fallback: number): number {
+  const text = raw?.trim() ?? '';
+  if (text === '') return fallback;
+  const value = Number(text);
+  if (!Number.isSafeInteger(value) || value < 60_000) throw new Error(`${name} deve ser um inteiro em milissegundos, de ao menos 60000.`);
+  return value;
+}
 
 export type LawSessionAuthority = ReturnType<typeof createLawSessionAuthority>;
 
@@ -93,20 +109,27 @@ function parseCookies(header: string | undefined): Map<string, string> | null {
   return result;
 }
 
-function cookieHeader(name: string, value: string, secure: boolean, httpOnly: boolean): string {
-  return `${name}=${value}; Path=/; SameSite=Strict${httpOnly ? '; HttpOnly' : ''}${secure ? '; Secure' : ''}`;
+function cookieHeader(name: string, value: string, secure: boolean, httpOnly: boolean, maxAgeSeconds?: number): string {
+  const maxAge = maxAgeSeconds === undefined ? '' : `; Max-Age=${maxAgeSeconds}`;
+  return `${name}=${value}; Path=/${maxAge}; SameSite=Strict${httpOnly ? '; HttpOnly' : ''}${secure ? '; Secure' : ''}`;
 }
 
 function clearedCookie(name: string, secure: boolean, httpOnly: boolean): string {
   return `${name}=; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Strict${httpOnly ? '; HttpOnly' : ''}${secure ? '; Secure' : ''}`;
 }
 
-export function createLawSessionAuthority({ store, csrfSecret, secureCookies, cpfIdentitySecret }: AuthOptions) {
+export function createLawSessionAuthority({ store, csrfSecret, secureCookies, cpfIdentitySecret, sessionTtl = DEFAULT_SESSION_TTL }: AuthOptions) {
   if (Buffer.byteLength(csrfSecret) < 32) {
     throw new Error('LAW_CSRF_SECRET deve conter ao menos 32 bytes.');
   }
+  if (!Number.isSafeInteger(sessionTtl.absoluteMs) || !Number.isSafeInteger(sessionTtl.idleMs)
+    || sessionTtl.idleMs < 60_000 || sessionTtl.absoluteMs < sessionTtl.idleMs) {
+    throw new Error('Os prazos da sessão devem ser inteiros em milissegundos, com inatividade de ao menos 60000 e não maior que o prazo total.');
+  }
 
   const names = cookieNames(secureCookies);
+  // O cookie dura o prazo total; a inatividade é conferida só no servidor, que é quem sabe quando a sessão foi usada.
+  const cookieMaxAgeSeconds = Math.ceil(sessionTtl.absoluteMs / 1000);
 
   return {
     async issue(identity: VerifiedCloudIdentity, tenant: TenantContext, reply: FastifyReply, previousSessionId?: string,
@@ -128,13 +151,16 @@ export function createLawSessionAuthority({ store, csrfSecret, secureCookies, cp
         mfaVerifiedAt: identity.mfaVerifiedAt,
         mfaMethods: [...identity.mfaMethods],
         tenant: { organizationId: tenant.organizationId, unitId: tenant.unitId },
-        ...(support ? { support: { reason: support.reason, ticket: support.ticket, expiresAt: now + SUPPORT_SESSION_MS } } : {}),
+        ...(support
+          ? { support: { reason: support.reason, ticket: support.ticket, expiresAt: now + SUPPORT_SESSION_MS } }
+          : { expiresAt: now + sessionTtl.absoluteMs, idleExpiresAt: now + sessionTtl.idleMs }),
       };
 
       await store.put(sha256(sessionId), session);
+      const maxAge = support ? Math.ceil(SUPPORT_SESSION_MS / 1000) : cookieMaxAgeSeconds;
       reply.header('Set-Cookie', [
-        cookieHeader(names.session, sessionId, secureCookies, true),
-        cookieHeader(names.csrf, csrfFor(sessionId, csrfSecret), secureCookies, false),
+        cookieHeader(names.session, sessionId, secureCookies, true, maxAge),
+        cookieHeader(names.csrf, csrfFor(sessionId, csrfSecret), secureCookies, false, maxAge),
       ]);
       reply.header('Cache-Control', 'no-store');
       return session;
@@ -144,11 +170,29 @@ export function createLawSessionAuthority({ store, csrfSecret, secureCookies, cp
       if (!sessionId || sessionId.length > SESSION_COOKIE_MAX_LENGTH || !/^[A-Za-z0-9_-]+$/.test(sessionId)) {
         return null;
       }
-      const session = await store.get(sha256(sessionId));
+      const idHash = sha256(sessionId);
+      const session = await store.get(idHash);
       if (!isLawSession(session)) return null;
-      if (session.support && session.support.expiresAt <= Date.now()) {
-        await store.delete(sha256(sessionId));
+      const now = Date.now();
+      if (session.support && session.support.expiresAt <= now) {
+        await store.delete(idHash);
         return null;
+      }
+      if (!session.support) {
+        // Sessões gravadas antes da expiração existir não trazem prazo e valem até o prazo total contado da emissão.
+        const expiresAt = session.expiresAt ?? session.issuedAt + sessionTtl.absoluteMs;
+        const idleExpiresAt = session.idleExpiresAt ?? expiresAt;
+        if (expiresAt <= now || idleExpiresAt <= now) {
+          await store.delete(idHash);
+          return null;
+        }
+        // Renova a inatividade no máximo uma vez por minuto: um clique por segundo não vira uma escrita por segundo.
+        const renewed = Math.min(now + sessionTtl.idleMs, expiresAt);
+        if (store.touch && renewed - idleExpiresAt >= SESSION_TOUCH_INTERVAL_MS) {
+          await store.touch(idHash, renewed);
+          return { ...session, expiresAt, idleExpiresAt: renewed };
+        }
+        return { ...session, expiresAt, idleExpiresAt };
       }
       return session;
     },
@@ -207,6 +251,21 @@ export class InMemoryLawSessionStore implements SessionStore {
     if (expiresAt <= now || this.consumedTokenIds.has(idHash)) return false;
     this.consumedTokenIds.set(idHash, expiresAt);
     return true;
+  }
+
+  async touch(idHash: string, idleExpiresAt: number): Promise<void> {
+    const session = this.sessions.get(idHash);
+    if (session && !session.support) this.sessions.set(idHash, { ...session, idleExpiresAt });
+  }
+
+  async deleteExpired(now: number): Promise<number> {
+    let removed = 0;
+    for (const [id, session] of this.sessions) {
+      const end = session.support ? session.support.expiresAt : Math.min(session.expiresAt ?? Infinity, session.idleExpiresAt ?? Infinity);
+      if (end <= now) { this.sessions.delete(id); removed += 1; }
+    }
+    for (const [id, expiry] of this.consumedTokenIds) if (expiry <= now) { this.consumedTokenIds.delete(id); removed += 1; }
+    return removed;
   }
 }
 
