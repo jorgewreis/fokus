@@ -20,6 +20,8 @@
     "@fontsource/google-sans": "^5.3.4",
     "@fontsource/jetbrains-mono": "^5.3.1",
     "@tanstack/react-table": "^9.3.1",
+    "@visx/group": "^4.0.0",
+    "@visx/scale": "^4.0.0",
     "fokus-styles": "^3.0.0",
     "motion": "^15.0.2",
     "next": "^16.5.0",
