@@ -1,6 +1,6 @@
 import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes, randomUUID } from 'node:crypto';
 import type { Pool, PoolConnection, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
-import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { FastifyInstance } from 'fastify';
 import {
   LAW_PERSON_DOCUMENT_TYPES,
   LAW_PERSON_NATURES,
@@ -33,7 +33,9 @@ import {
   type LawProcessPersonRole,
 } from '@fokus/contracts';
 import { isValidCpf, type LawSession } from '@fokus/auth';
-import { hasLawPermission, processVisibilitySql, type LawRole } from './authorization.js';
+import { processVisibilitySql, type LawRole } from './authorization.js';
+import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js';
+import { lawContext } from './permission-gate.js';
 import { maskDocument, pickMainDocument } from './document-mask.js';
 import { ProcessPeopleService } from './process-people.js';
 import { formatCnjNumber } from './processes.js';
@@ -591,37 +593,30 @@ const duplicateNameResponse = {
 
 const personResponse = { type: 'object', additionalProperties: false, required: ['person'], properties: { person: lawPersonDetailSchema } } as const;
 
+/** Erros do cadastro de pessoas; `TypeError` (corpo que o serviço recusa) vale como `invalid_person` em todas as rotas do módulo. */
+export const peopleErrors: readonly DomainErrorMapping[] = [
+  [PersonNotFoundError, 404, 'person_not_found'],
+  [PersonTaxIdTakenError, 409, 'person_tax_id_taken'],
+  [PersonHasLinksError, 409, 'person_has_links'],
+  [PersonDefendantUnderageError, 409, 'defendant_underage'],
+  // Pessoas de mesmo nome (REI-705): a tela mostra quem já existe antes de insistir.
+  [PersonNameDuplicateError, (error) => ({ statusCode: 409, body: { error: 'person_name_duplicate', matches: (error as PersonNameDuplicateError).matches } })],
+  [PersonCompanyInvalidError, 422, 'invalid_company'],
+];
+const invalidPerson: readonly DomainErrorMapping[] = [[TypeError, 422, 'invalid_person']];
+
 export function registerPeopleRoutes(app: FastifyInstance, pool: Pool, secret: string): void {
   const people = new PeopleService(pool, secret);
-
-  const authorize = async (request: FastifyRequest, permission: 'person.read' | 'person.manage' | 'person.delete') => {
-    const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
-    const authorization = await app.authorizationService.resolve(session);
-    const role: LawRole | null = authorization?.role ?? null;
-    const allowed = Boolean(authorization && hasLawPermission(authorization, permission));
-    return { session, allowed, role };
-  };
-
-  const fail = (error: unknown): { status: number; error: string; matches?: ReadonlyArray<{ id: string; fullName: string }> } | null => {
-    if (error instanceof PersonNotFoundError) return { status: 404, error: 'person_not_found' };
-    if (error instanceof PersonTaxIdTakenError) return { status: 409, error: 'person_tax_id_taken' };
-    if (error instanceof PersonHasLinksError) return { status: 409, error: 'person_has_links' };
-    if (error instanceof PersonDefendantUnderageError) return { status: 409, error: 'defendant_underage' };
-    if (error instanceof PersonNameDuplicateError) return { status: 409, error: 'person_name_duplicate', matches: error.matches };
-    if (error instanceof PersonCompanyInvalidError) return { status: 422, error: 'invalid_company' };
-    if (error instanceof TypeError) return { status: 422, error: 'invalid_person' };
-    return null;
-  };
+  registerDomainErrors(app, peopleErrors);
 
   app.get<{ Querystring: { document?: LawPersonDocumentType } }>('/people/summary', {
     schema: {
       querystring: { type: 'object', additionalProperties: false, properties: { document: { type: 'string', enum: [...LAW_PERSON_DOCUMENT_TYPES] } } },
       response: { 200: lawPeopleSummarySchema, 403: errorResponse },
     },
-  }, async (request, reply) => {
-    const { session, allowed } = await authorize(request, 'person.read');
-    if (!allowed) return reply.header('Cache-Control', 'no-store').code(403).send({ error: 'permission_denied' });
-    reply.header('Cache-Control', 'no-store');
+    config: { permission: 'person.read' },
+  }, async (request) => {
+    const { session } = lawContext(request);
     return { ...await people.summary(session, new Date(), request.query.document), byRole: await new ProcessPeopleService(pool).countByRole(session) };
   });
 
@@ -638,43 +633,21 @@ export function registerPeopleRoutes(app: FastifyInstance, pool: Pool, secret: s
         403: errorResponse,
       },
     },
-  }, async (request, reply) => {
-    const { session, allowed } = await authorize(request, 'person.read');
-    if (!allowed) return reply.header('Cache-Control', 'no-store').code(403).send({ error: 'permission_denied' });
-    reply.header('Cache-Control', 'no-store');
-    return { people: await people.list(session, { query: request.query.q, nature: request.query.nature }) };
-  });
+    config: { permission: 'person.read' },
+  }, async (request) => ({ people: await people.list(lawContext(request).session, { query: request.query.q, nature: request.query.nature }) }));
 
   app.get<{ Params: { id: string } }>('/people/:id', {
     schema: { params: personIdParams, response: { 200: personResponse, 403: errorResponse, 404: errorResponse } },
-  }, async (request, reply) => {
-    const { session, allowed } = await authorize(request, 'person.read');
-    if (!allowed) return reply.header('Cache-Control', 'no-store').code(403).send({ error: 'permission_denied' });
-    try {
-      return reply.header('Cache-Control', 'no-store').code(200).send({ person: await people.detail(session, request.params.id) });
-    } catch (error) {
-      const failure = fail(error);
-      if (failure) return reply.header('Cache-Control', 'no-store').code(failure.status).send(failure.matches ? { error: failure.error, matches: failure.matches } : { error: failure.error });
-      throw error;
-    }
-  });
+    config: { permission: 'person.read', errors: invalidPerson },
+  }, async (request) => ({ person: await people.detail(lawContext(request).session, request.params.id) }));
 
   app.post<{ Body: LawPersonRegistration }>('/people', {
     schema: {
       body: lawPersonRegistrationSchema,
       response: { 201: personResponse, 403: errorResponse, 409: duplicateNameResponse, 422: errorResponse },
     },
-  }, async (request, reply) => {
-    const { session, allowed } = await authorize(request, 'person.manage');
-    if (!allowed) return reply.header('Cache-Control', 'no-store').code(403).send({ error: 'permission_denied' });
-    try {
-      return reply.header('Cache-Control', 'no-store').code(201).send({ person: await people.create(session, request.body) });
-    } catch (error) {
-      const failure = fail(error);
-      if (failure) return reply.header('Cache-Control', 'no-store').code(failure.status).send(failure.matches ? { error: failure.error, matches: failure.matches } : { error: failure.error });
-      throw error;
-    }
-  });
+    config: { permission: 'person.manage', errors: invalidPerson },
+  }, async (request, reply) => reply.code(201).send({ person: await people.create(lawContext(request).session, request.body) }));
 
   app.patch<{ Params: { id: string }; Body: LawPersonUpdate }>('/people/:id', {
     schema: {
@@ -682,44 +655,23 @@ export function registerPeopleRoutes(app: FastifyInstance, pool: Pool, secret: s
       body: lawPersonUpdateSchema,
       response: { 200: personResponse, 403: errorResponse, 404: errorResponse, 409: duplicateNameResponse, 422: errorResponse },
     },
-  }, async (request, reply) => {
-    const { session, allowed } = await authorize(request, 'person.manage');
-    if (!allowed) return reply.header('Cache-Control', 'no-store').code(403).send({ error: 'permission_denied' });
-    try {
-      return reply.header('Cache-Control', 'no-store').code(200).send({ person: await people.update(session, request.params.id, request.body) });
-    } catch (error) {
-      const failure = fail(error);
-      if (failure) return reply.header('Cache-Control', 'no-store').code(failure.status).send(failure.matches ? { error: failure.error, matches: failure.matches } : { error: failure.error });
-      throw error;
-    }
-  });
+    config: { permission: 'person.manage', errors: invalidPerson },
+  }, async (request) => ({ person: await people.update(lawContext(request).session, request.params.id, request.body) }));
+
   app.get<{ Params: { id: string } }>('/people/:id/processes', {
     schema: { params: personIdParams, response: { 200: lawPersonProcessesSchema, 403: errorResponse, 404: errorResponse } },
-  }, async (request, reply) => {
-    const { session, allowed, role } = await authorize(request, 'person.read');
-    if (!allowed || !role) return reply.header('Cache-Control', 'no-store').code(403).send({ error: 'permission_denied' });
-    try {
-      return reply.header('Cache-Control', 'no-store').code(200).send(await people.processesOf(session, role, request.params.id));
-    } catch (error) {
-      const failure = fail(error);
-      if (failure) return reply.header('Cache-Control', 'no-store').code(failure.status).send({ error: failure.error });
-      throw error;
-    }
+    config: { permission: 'person.read', errors: invalidPerson },
+  }, async (request) => {
+    const { session, authorization } = lawContext(request);
+    return people.processesOf(session, authorization.role, request.params.id);
   });
 
   // Exclusão (REI-746): quem tem a permissão person.delete (por padrão magistrada e chefia), e só de pessoa sem vínculo com processo.
   app.delete<{ Params: { id: string } }>('/people/:id', {
     schema: { params: personIdParams, response: { 403: errorResponse, 404: errorResponse, 409: errorResponse } },
+    config: { permission: 'person.delete', errors: invalidPerson },
   }, async (request, reply) => {
-    const { session, allowed } = await authorize(request, 'person.delete');
-    if (!allowed) return reply.header('Cache-Control', 'no-store').code(403).send({ error: 'permission_denied' });
-    try {
-      await people.remove(session, request.params.id);
-      return reply.header('Cache-Control', 'no-store').code(204).send();
-    } catch (error) {
-      const failure = fail(error);
-      if (failure) return reply.header('Cache-Control', 'no-store').code(failure.status).send({ error: failure.error });
-      throw error;
-    }
+    await people.remove(lawContext(request).session, request.params.id);
+    return reply.code(204).send();
   });
 }

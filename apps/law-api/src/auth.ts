@@ -418,6 +418,8 @@ export function registerLawAuthentication(app: FastifyInstance, options: AuthOpt
       return;
     }
     request.lawSession = session;
+    // Toda resposta de rota com sessão é pessoal: nunca fica em cache compartilhado nem no histórico do navegador.
+    reply.header('Cache-Control', 'no-store');
     if (session.support && !SUPPORT_ROUTES.has(`${request.method} ${request.routeOptions.url}`)) {
       reply.header('Cache-Control', 'no-store').code(403).send({ error: 'support_scope_exceeded' });
       return;

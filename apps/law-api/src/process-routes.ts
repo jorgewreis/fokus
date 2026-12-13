@@ -1,13 +1,13 @@
 /** Rotas HTTP de processos, pessoas-réu e consultas (REI-777: separadas do serviço). */
 import type { Pool } from 'mysql2/promise';
-import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { FastifyInstance } from 'fastify';
 import { registerSectorMoveRoutes } from './sector-moves.js';
 import { registerProcessPeopleRoutes } from './process-people.js';
 import { isValidCnjNumber, isLawProcessRegistration, isLawProcessUpdate, LAW_LEGAL_PRIORITY_CODES, lawProcessDefendantRegistrationSchema, lawProcessDefendantSchema, lawProcessListSchema, lawProcessSummarySchema, LAW_PROCESS_UNIT_SITUATIONS, lawProcessSituationInputSchema, lawProcessRegistrationSchema, lawProcessUpdateSchema, lawProcessSchema, type LawLegalPriorityCode, type LawProcessDefendantRegistration, type LawProcessRegistration, type LawProcessUpdate } from '@fokus/contracts';
-import { type LawSession } from '@fokus/auth';
 import type { CnjTableService } from './cnj-tables.js';
 import type { CourtConsultationService } from './court-consultations.js';
-import { hasLawPermission } from './authorization.js';
+import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js';
+import { lawContext } from './permission-gate.js';
 import { InvalidCnjError, ProcessNotFoundError, ProcessPriorityLockedError, ProcessService, ProcessSummaryFilter, InvalidCpfError, InvalidDefendantIdentityError, DuplicateDefendantError, ProcessListService, DefendantService } from './processes.js';
 
 type CodeResolvers = { tables: Pick<CnjTableService, 'resolve'>; court: Pick<CourtConsultationService, 'describe'> };
@@ -38,10 +38,23 @@ export async function namesFromCodes(resolvers: CodeResolvers, cnj: string, clas
   return result;
 }
 
+/** Erros do domínio de processos e réus; `TypeError` (corpo que o serviço recusa) só nas rotas de escrita, como `invalid_process`. */
+export const processErrors: readonly DomainErrorMapping[] = [
+  [InvalidCnjError, 422, 'invalid_cnj'],
+  [ProcessNotFoundError, 404, 'process_not_found'],
+  [ProcessPriorityLockedError, 422, 'priority_locked'],
+  [InvalidCpfError, 422, 'invalid_cpf'],
+  [InvalidDefendantIdentityError, 422, 'invalid_defendant_identity'],
+  [DuplicateDefendantError, 409, 'defendant_already_registered'],
+];
+const invalidProcess: readonly DomainErrorMapping[] = [[TypeError, 422, 'invalid_process']];
+const cnjParams = { type: 'object', additionalProperties: false, required: ['cnj'], properties: { cnj: { type: 'string', minLength: 1, maxLength: 25 } } } as const;
+
 export function registerProcessRoutes(app: FastifyInstance, pool: Pool, cpfSecret: string, resolvers?: CodeResolvers): void {
   const processes = new ProcessService(pool);
   const lists = new ProcessListService(pool);
   const defendants = new DefendantService(pool, cpfSecret);
+  registerDomainErrors(app, processErrors);
 
   app.post<{ Body: LawProcessRegistration }>('/processes', {
     schema: {
@@ -55,31 +68,16 @@ export function registerProcessRoutes(app: FastifyInstance, pool: Pool, cpfSecre
         } },
       },
     },
+    config: { permission: 'process.create', errors: invalidProcess },
   }, async (request, reply) => {
-    const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
-    const authorization = await app.authorizationService.resolve(session);
-    if (!authorization || !hasLawPermission(authorization, 'process.create')) {
-      return reply.header('Cache-Control', 'no-store').code(403).send({ error: 'permission_denied' });
-    }
-    if (!isValidCnjNumber(request.body.cnj)) {
-      return reply.header('Cache-Control', 'no-store').code(422).send({ error: 'invalid_cnj' });
-    }
-    if (!isLawProcessRegistration(request.body)) {
-      return reply.header('Cache-Control', 'no-store').code(422).send({ error: 'invalid_process' });
-    }
-    try {
-      const { classCode, subjectCodes, ...base } = request.body;
-      const named = resolvers && (classCode != null || (subjectCodes?.length ?? 0) > 0)
-        ? await namesFromCodes(resolvers, base.cnj, classCode, subjectCodes) : {};
-      const result = await processes.createOrReuse(session, authorization.role, { ...base, ...named });
-      reply.header('Cache-Control', 'no-store');
-      return reply.code(result.reused ? 200 : 201).send(result);
-    } catch (error) {
-      if (error instanceof InvalidCnjError) return reply.header('Cache-Control', 'no-store').code(422).send({ error: 'invalid_cnj' });
-      if (error instanceof ProcessNotFoundError) return reply.header('Cache-Control', 'no-store').code(404).send({ error: 'process_not_found' });
-      if (error instanceof TypeError) return reply.header('Cache-Control', 'no-store').code(422).send({ error: 'invalid_process' });
-      throw error;
-    }
+    const { session, authorization } = lawContext(request);
+    if (!isValidCnjNumber(request.body.cnj)) return reply.code(422).send({ error: 'invalid_cnj' });
+    if (!isLawProcessRegistration(request.body)) return reply.code(422).send({ error: 'invalid_process' });
+    const { classCode, subjectCodes, ...base } = request.body;
+    const named = resolvers && (classCode != null || (subjectCodes?.length ?? 0) > 0)
+      ? await namesFromCodes(resolvers, base.cnj, classCode, subjectCodes) : {};
+    const result = await processes.createOrReuse(session, authorization.role, { ...base, ...named });
+    return reply.code(result.reused ? 200 : 201).send(result);
   });
 
   registerSectorMoveRoutes(app, pool, (session, role, cnj) => processes.findByCnj(session, role, cnj), isValidCnjNumber);
@@ -92,14 +90,11 @@ export function registerProcessRoutes(app: FastifyInstance, pool: Pool, cpfSecre
       } },
       response: { 200: lawProcessListSchema },
     },
-  }, async (request, reply) => {
-    const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
-    const authorization = await app.authorizationService.resolve(session);
-    if (!authorization || !hasLawPermission(authorization, 'process.read')) {
-      return reply.header('Cache-Control', 'no-store').code(403).send({ error: 'permission_denied' });
-    }
+    config: { permission: 'process.read' },
+  }, async (request) => {
+    const { session, authorization } = lawContext(request);
     const processesList = await lists.list(session, authorization.role, { query: request.query.q, limit: request.query.limit ?? 50, sector: request.query.sector, className: request.query.class, priority: request.query.priority });
-    return reply.header('Cache-Control', 'no-store').send({ processes: processesList });
+    return { processes: processesList };
   });
 
   app.get<{ Querystring: ProcessSummaryFilter }>('/processes/summary', {
@@ -107,63 +102,37 @@ export function registerProcessRoutes(app: FastifyInstance, pool: Pool, cpfSecre
       querystring: { type: 'object', additionalProperties: false, properties: { situation: { type: 'string', minLength: 1, maxLength: 120 }, class: { type: 'string', minLength: 1, maxLength: 255 } } },
       response: { 200: lawProcessSummarySchema, 403: { type: 'object', additionalProperties: false, required: ['error'], properties: { error: { type: 'string' } } } },
     },
-  }, async (request, reply) => {
-    const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
-    const authorization = await app.authorizationService.resolve(session);
-    if (!authorization || !hasLawPermission(authorization, 'process.read')) {
-      return reply.header('Cache-Control', 'no-store').code(403).send({ error: 'permission_denied' });
-    }
+    config: { permission: 'process.read' },
+  }, async (request) => {
+    const { session, authorization } = lawContext(request);
     const { situation, class: className } = request.query;
-    return reply.header('Cache-Control', 'no-store').send(await lists.summary(session, authorization.role, new Date(), {
+    return lists.summary(session, authorization.role, new Date(), {
       ...(situation !== undefined && { situation }), ...(className !== undefined && { class: className }),
-    }));
+    });
   });
 
   app.patch<{ Params: { cnj: string }; Body: LawProcessUpdate }>('/processes/:cnj', {
-    schema: {
-      params: { type: 'object', additionalProperties: false, required: ['cnj'], properties: {
-        cnj: { type: 'string', minLength: 1, maxLength: 25 },
-      } },
-      body: lawProcessUpdateSchema,
-      response: { 200: lawProcessSchema },
-    },
+    schema: { params: cnjParams, body: lawProcessUpdateSchema, response: { 200: lawProcessSchema } },
+    config: { permission: 'process.create', errors: invalidProcess },
   }, async (request, reply) => {
-    const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
-    const authorization = await app.authorizationService.resolve(session);
-    reply.header('Cache-Control', 'no-store');
-    if (!authorization || !hasLawPermission(authorization, 'process.create')) {
-      return reply.code(403).send({ error: 'permission_denied' });
-    }
+    const { session, authorization } = lawContext(request);
     if (!isValidCnjNumber(request.params.cnj)) return reply.code(422).send({ error: 'invalid_cnj' });
     if (!isLawProcessUpdate(request.body)) return reply.code(422).send({ error: 'invalid_process' });
-    try {
-      const { classCode, subjectCodes, ...base } = request.body;
-      const named = resolvers && (classCode != null || (subjectCodes?.length ?? 0) > 0)
-        ? await namesFromCodes(resolvers, request.params.cnj, classCode, subjectCodes) : {};
-      const cleared: LawProcessUpdate = {
-        ...(classCode === null ? { className: null } : {}),
-        ...(subjectCodes && subjectCodes.length === 0 ? { subjects: [] } : {}),
-      };
-      return await processes.update(session, authorization.role, request.params.cnj, { ...base, ...named, ...cleared });
-    } catch (error) {
-      if (error instanceof InvalidCnjError) return reply.code(422).send({ error: 'invalid_cnj' });
-      if (error instanceof ProcessNotFoundError) return reply.code(404).send({ error: 'process_not_found' });
-      if (error instanceof ProcessPriorityLockedError) return reply.code(422).send({ error: 'priority_locked' });
-      if (error instanceof TypeError) return reply.code(422).send({ error: 'invalid_process' });
-      throw error;
-    }
+    const { classCode, subjectCodes, ...base } = request.body;
+    const named = resolvers && (classCode != null || (subjectCodes?.length ?? 0) > 0)
+      ? await namesFromCodes(resolvers, request.params.cnj, classCode, subjectCodes) : {};
+    const cleared: LawProcessUpdate = {
+      ...(classCode === null ? { className: null } : {}),
+      ...(subjectCodes && subjectCodes.length === 0 ? { subjects: [] } : {}),
+    };
+    return processes.update(session, authorization.role, request.params.cnj, { ...base, ...named, ...cleared });
   });
 
   app.put<{ Params: { cnj: string }; Body: { text: string } }>('/processes/:cnj/situation', {
-    schema: {
-      params: { type: 'object', additionalProperties: false, required: ['cnj'], properties: { cnj: { type: 'string', minLength: 1, maxLength: 25 } } },
-      body: lawProcessSituationInputSchema,
-    },
+    schema: { params: cnjParams, body: lawProcessSituationInputSchema },
+    config: { permission: 'process.create' },
   }, async (request, reply) => {
-    const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
-    const authorization = await app.authorizationService.resolve(session);
-    reply.header('Cache-Control', 'no-store');
-    if (!authorization || !hasLawPermission(authorization, 'process.create')) return reply.code(403).send({ error: 'permission_denied' });
+    const { session, authorization } = lawContext(request);
     if (!isValidCnjNumber(request.params.cnj)) return reply.code(422).send({ error: 'invalid_cnj' });
     const text = request.body.text.trim();
     if (text !== '' && !(LAW_PROCESS_UNIT_SITUATIONS as readonly string[]).includes(text)) {
@@ -178,69 +147,39 @@ export function registerProcessRoutes(app: FastifyInstance, pool: Pool, cpfSecre
 
   app.get<{ Params: { cnj: string } }>('/processes/:cnj/defendants', {
     schema: {
-      params: { type: 'object', additionalProperties: false, required: ['cnj'], properties: { cnj: { type: 'string', minLength: 1, maxLength: 25 } } },
+      params: cnjParams,
       response: { 200: { type: 'object', additionalProperties: false, required: ['defendants'],
         properties: { defendants: { type: 'array', items: lawProcessDefendantSchema } } } },
     },
+    config: { permission: 'process.read' },
   }, async (request, reply) => {
-    const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
-    const authorization = await app.authorizationService.resolve(session);
-    if (!authorization || !hasLawPermission(authorization, 'process.read')) {
-      return reply.header('Cache-Control', 'no-store').code(403).send({ error: 'permission_denied' });
-    }
-    if (!isValidCnjNumber(request.params.cnj)) return reply.header('Cache-Control', 'no-store').code(422).send({ error: 'invalid_cnj' });
+    const { session, authorization } = lawContext(request);
+    if (!isValidCnjNumber(request.params.cnj)) return reply.code(422).send({ error: 'invalid_cnj' });
     const process = await processes.findByCnj(session, authorization.role, request.params.cnj);
-    reply.header('Cache-Control', 'no-store');
     if (!process) return reply.code(404).send({ error: 'process_not_found' });
     return { defendants: await defendants.list(session, process.id) };
   });
 
   app.post<{ Params: { cnj: string }; Body: LawProcessDefendantRegistration }>('/processes/:cnj/defendants', {
-    schema: {
-      params: { type: 'object', additionalProperties: false, required: ['cnj'], properties: { cnj: { type: 'string', minLength: 1, maxLength: 25 } } },
-      body: lawProcessDefendantRegistrationSchema,
-      response: { 201: lawProcessDefendantSchema },
-    },
+    schema: { params: cnjParams, body: lawProcessDefendantRegistrationSchema, response: { 201: lawProcessDefendantSchema } },
+    config: { permission: 'process.create' },
   }, async (request, reply) => {
-    const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
-    const authorization = await app.authorizationService.resolve(session);
-    if (!authorization || !hasLawPermission(authorization, 'process.create')) {
-      return reply.header('Cache-Control', 'no-store').code(403).send({ error: 'permission_denied' });
-    }
-    if (!isValidCnjNumber(request.params.cnj)) return reply.header('Cache-Control', 'no-store').code(422).send({ error: 'invalid_cnj' });
-    reply.header('Cache-Control', 'no-store');
+    const { session, authorization } = lawContext(request);
+    if (!isValidCnjNumber(request.params.cnj)) return reply.code(422).send({ error: 'invalid_cnj' });
     const process = await processes.findByCnj(session, authorization.role, request.params.cnj);
     if (!process) return reply.code(404).send({ error: 'process_not_found' });
-    try {
-      return reply.code(201).send(await defendants.add(session, process.id, request.body));
-    } catch (error) {
-      if (error instanceof InvalidCpfError) return reply.code(422).send({ error: 'invalid_cpf' });
-      if (error instanceof InvalidDefendantIdentityError) return reply.code(422).send({ error: 'invalid_defendant_identity' });
-      if (error instanceof DuplicateDefendantError) return reply.code(409).send({ error: 'defendant_already_registered' });
-      throw error;
-    }
+    return reply.code(201).send(await defendants.add(session, process.id, request.body));
   });
 
   registerProcessPeopleRoutes(app, pool, (session, role, cnj) => processes.findByCnj(session, role, cnj), isValidCnjNumber);
 
   app.get<{ Params: { cnj: string } }>('/processes/:cnj', {
-    schema: {
-      params: { type: 'object', additionalProperties: false, required: ['cnj'], properties: {
-        cnj: { type: 'string', minLength: 1, maxLength: 25 },
-      } },
-      response: { 200: lawProcessSchema },
-    },
+    schema: { params: cnjParams, response: { 200: lawProcessSchema } },
+    config: { permission: 'process.read' },
   }, async (request, reply) => {
-    const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
-    const authorization = await app.authorizationService.resolve(session);
-    if (!authorization || !hasLawPermission(authorization, 'process.read')) {
-      return reply.header('Cache-Control', 'no-store').code(403).send({ error: 'permission_denied' });
-    }
-    if (!isValidCnjNumber(request.params.cnj)) {
-      return reply.header('Cache-Control', 'no-store').code(422).send({ error: 'invalid_cnj' });
-    }
+    const { session, authorization } = lawContext(request);
+    if (!isValidCnjNumber(request.params.cnj)) return reply.code(422).send({ error: 'invalid_cnj' });
     const process = await processes.findByCnj(session, authorization.role, request.params.cnj);
-    reply.header('Cache-Control', 'no-store');
     if (!process) return reply.code(404).send({ error: 'process_not_found' });
     return process;
   });

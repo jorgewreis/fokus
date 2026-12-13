@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { FastifyError, FastifyInstance, FastifyServerOptions } from 'fastify';
 import pino from 'pino';
+import { resolveDomainError } from './http-errors.js';
 
 const REQUEST_ID_HEADER = 'x-request-id';
 const TRUST_PROXY_KEYWORDS: ReadonlySet<string> = new Set(['loopback', 'linklocal', 'uniquelocal']);
@@ -83,6 +84,9 @@ export function registerErrorBoundary(app: FastifyInstance): void {
     return payload;
   });
   app.setErrorHandler((error: FastifyError, request, reply) => {
+    // Erro de domínio declarado pela rota ou pelo módulo (http-errors.ts): resposta conhecida, sem registro de erro.
+    const domain = resolveDomainError(error, request.routeOptions.config.errors, app.hasDecorator('domainErrors') ? app.domainErrors : []);
+    if (domain) return reply.header('Cache-Control', 'no-store').code(domain.statusCode).send(domain.body);
     const statusCode = typeof error.statusCode === 'number' ? error.statusCode : 500;
     if (statusCode < 500) return reply.send(error);
     request.log.error({ err: error }, 'request failed');

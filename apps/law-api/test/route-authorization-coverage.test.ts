@@ -9,9 +9,9 @@ import { describe, expect, it } from 'vitest';
  */
 const sourceDir = join(__dirname, '..', 'src');
 const routePattern = /app\.(get|post|put|patch|delete)(?:<[^>]*>)?\('([^']+)'/g;
-// Auxiliares locais que verificam permissão antes de agir (conferidos em authorization, allocation-rules,
-// messages, space-configuration e expeditions): guard, run, correct, authorize, handle e write.
-const guardPattern = /\b(authorize|handle|guard|run|correct|write)\(|authorizationService\.resolve|hasLawPermission\(|requireSession|lawSession|\bsession\(request\)/;
+// `permission: ` é a forma nova (config.permission resolvido pelo gate em permission-gate.ts); lawContext/lawSessionOf leem o
+// resultado. As demais são auxiliares locais que verificam permissão antes de agir e ainda não migraram.
+const guardPattern = /\b(authorize|handle|guard|run|correct|write)\(|authorizationService\.resolve|hasLawPermission\(|requireSession|lawSession|\bsession\(request\)|\bpermission: |lawContext\(|lawSessionOf\(/;
 
 // Rotas que não exigem permissão de módulo: autenticação, sessão, saúde e projeção interna por segredo.
 const intentionallyUnguarded = new Set([
