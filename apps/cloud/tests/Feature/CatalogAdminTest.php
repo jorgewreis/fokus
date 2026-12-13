@@ -906,4 +906,22 @@ class CatalogAdminTest extends TestCase
             'email_verified_at' => now(),
         ]);
     }
+
+    public function test_reus_is_a_paid_add_on_only_for_criminal_courts(): void
+    {
+        $productId = DB::table('products')->where('code', 'law')->value('id');
+        $module = DB::table('modules')->where('product_id', $productId)->where('module_code', 'pessoas.reus')->first();
+
+        $this->assertNotNull($module);
+        $this->assertSame('setor_publico', DB::table('module_segments')->where('module_id', $module->id)->value('segment_code'));
+        $this->assertSame(9.90, (float) $module->monthly_price);
+        $this->assertTrue((bool) $module->available_standalone);
+        $this->assertTrue((bool) $module->price_is_estimate);
+        $this->assertFalse(DB::table('plan_modules')->where('module_id', $module->id)->exists());
+        $this->assertSame('vara_criminal', $module->context_code);
+        $this->assertSame(['contatos-vara', 'processos-vara-criminal'], DB::table('module_dependencies as relation')
+            ->join('modules as dependency', 'dependency.id', '=', 'relation.dependency_module_id')
+            ->where('relation.module_id', $module->id)->orderBy('dependency.code')->pluck('dependency.code')->all());
+        $this->assertContains('pessoas.reus', collect(config('catalog.families.law'))->pluck('code')->all());
+    }
 }

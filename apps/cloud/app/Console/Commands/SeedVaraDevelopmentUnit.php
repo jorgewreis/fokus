@@ -30,7 +30,7 @@ class SeedVaraDevelopmentUnit extends Command
 
     private const LAW_UNIT = '1vcrime-ilheus';
 
-    private const LAW_MODULES = ['processos', 'contatos', 'expedicoes', 'tarefas'];
+    private const LAW_MODULES = ['processos', 'contatos', 'expedicoes', 'tarefas', 'pessoas.reus'];
 
     public function handle(LawAuthorizationService $authorization, LawUnitProjection $projection): int
     {
