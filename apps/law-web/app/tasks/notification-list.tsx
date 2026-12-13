@@ -3,7 +3,7 @@
 import { tipProps } from '../hint-layer';
 import Button from '../action-button';
 import type { LawMessageChannelCode, LawMessageChannelState, LawMessagePreview, LawNotification, LawNotificationList, LawNotificationType } from '@fokus/contracts';
-import { ConfidentialityBadge, EmptyState } from '@fokus/ui';
+import { ConfidentialityBadge, EmptyState, LoadingState } from '@fokus/ui';
 import Link from 'next/link';
 import { Fragment, useEffect, useId, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { ToolMenu } from './tool-menu';
@@ -356,7 +356,7 @@ export function NotificationList({ spaceId, list, failed, onChanged, onOpenTask 
           <Button onClick={onChanged}>Tentar novamente</Button>
         </div>
       )}
-      {view === 'loading' && <p role="status">Carregando avisos…</p>}
+      {view === 'loading' && <LoadingState variant="list" label="Carregando avisos…" count={4} />}
       {view === 'empty' && (
         <EmptyState title={emptyAll.title}><p>{emptyAll.body}</p></EmptyState>
       )}

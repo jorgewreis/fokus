@@ -23,6 +23,7 @@ import { LawSessionContext, type LawSessionContextValue } from './session-contex
 import { isCurrentLink, lockedModules, moduleForPath, moduleHome, visibleModules, type LawModule, type LegacyOptions, type ModuleId, type ModuleLink, type PlanAvailability } from './modules';
 import { legacyOrigin } from './legacy';
 import { LegacyToastBridge } from './legado/legacy-toast-bridge';
+import { LoadingState } from '@fokus/ui';
 
 const LEGACY: LegacyOptions = { enabled: legacyOrigin !== null };
 
@@ -177,7 +178,7 @@ function MobileNavigation({ pathname, permissions, locks, onNavigate }: { pathna
 
 function SessionNotice({ state, onRetry }: { state: Exclude<SessionState, { status: 'ready' }>; onRetry: () => void }) {
   if (state.status === 'loading') {
-    return <div className="route-state fs-card" role="status"><span className="route-state__spinner" aria-hidden="true" /> Carregando sua sessão…</div>;
+    return <LoadingState variant="page" label="Carregando sua sessão…" className="route-skeleton" />;
   }
   if (state.status === 'signed-out') {
     return (

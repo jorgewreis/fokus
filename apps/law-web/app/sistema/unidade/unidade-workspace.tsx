@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { PageHeading, PageShell } from '@fokus/ui';
+import { LoadingState, PageHeading, PageShell } from '@fokus/ui';
 import { lawGet, lawSend } from '../../../lib/law-api';
 import '../sistema.css';
 import './unidade.css';
@@ -74,7 +74,7 @@ export function UnidadeWorkspace() {
           <h2 id="un-data-title">Dados da unidade</h2>
           {summary?.portalUrl && <a className="fs-btn un-portal" href={`${summary.portalUrl}/empresa`} target="_blank" rel="noreferrer">Gerenciar no portal</a>}
         </div>
-        {!summary ? <p className="un-empty" role="status">Carregando…</p>
+        {!summary ? <LoadingState variant="lines" label="Carregando…" />
           : !summary.synced || !summary.unit ? <p className="un-empty">O portal ainda não enviou os dados desta unidade. Eles aparecem aqui assim que a próxima sincronização terminar.</p>
             : <>
               <dl className="un-list">
@@ -86,7 +86,7 @@ export function UnidadeWorkspace() {
       <section className="perm-card un-card" aria-labelledby="un-policies-title">
         <h2 id="un-policies-title">Políticas da unidade</h2>
         <p className="un-sub">{policies?.canManage ? 'Cada mudança vale para toda a unidade e fica registrada na auditoria.' : 'Somente quem gerencia as políticas da unidade pode alterá-las.'}</p>
-        {!policies ? <p className="un-empty" role="status">Carregando…</p> : (
+        {!policies ? <LoadingState variant="lines" label="Carregando…" /> : (
           <ul className="un-policies">
             {policies.policies.map((policy) => (
               <li key={policy.code}>

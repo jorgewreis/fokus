@@ -1,7 +1,7 @@
 'use client';
 
 import type { LawWorkSpaceSummary } from '@fokus/contracts';
-import { EmptyState, PageShell } from '@fokus/ui';
+import { EmptyState, LoadingState, PageShell } from '@fokus/ui';
 import { useEffect, useState, type ReactNode } from 'react';
 import { ResponsiveGridLayout, useContainerWidth, type Layout, type LayoutItem } from 'react-grid-layout';
 import 'react-grid-layout/css/styles.css';
@@ -69,7 +69,7 @@ function CentralBoard() {
   if (failed) return <Notice title="Não foi possível carregar o painel" alert><p>O serviço do Fokus Law não respondeu. Nenhuma informação foi alterada.</p></Notice>;
   if (empty) return <EmptyState title="Nenhum espaço de trabalho ativo"><p>A unidade ainda não tem um espaço de Gestão de Expedições ativo.</p></EmptyState>;
   if (!loaded && problem) return <Notice title="Não foi possível carregar o painel" alert><p>{problem}</p></Notice>;
-  if (!base || !loaded) return <Notice title="Carregando o painel…" />;
+  if (!base || !loaded) return <LoadingState variant="cards" label="Carregando o painel…" count={6} />;
 
   return (
     <>

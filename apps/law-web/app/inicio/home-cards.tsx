@@ -13,6 +13,7 @@ import { useTaskList } from '../tasks/use-task-list';
 import { HOME_CARDS } from './home-catalog';
 import { documentLabels } from '../pessoas/person-format';
 import { filterQuery, isFilterable, summaryFilterQuery } from './home-layout';
+import { LoadingState } from '@fokus/ui';
 
 type Load<T> = { status: 'idle' } | { status: 'loading' } | { status: 'failed' } | { status: 'ready'; value: T };
 type Summaries = { processes: Load<LawProcessSummary>; people: Load<LawPeopleSummary>; system: Load<LawSystemSummary> };
@@ -47,7 +48,7 @@ const FilterTextContext = createContext<string>('');
 function Kpi({ load, value, unit, context, alert }: { load: Load<unknown>; value: number | null; unit: string; context: string; alert?: boolean }) {
   const filterText = useContext(FilterTextContext);
   if (load.status === 'failed') return <p className="central-note" role="alert">Não foi possível carregar.</p>;
-  if (value === null) return <p className="central-note" role="status">Carregando…</p>;
+  if (value === null) return <LoadingState variant="lines" label="Carregando…" />;
   return (
     <div className="central-kpi">
       <div className="central-kpi__main">
@@ -123,7 +124,7 @@ function FilteredKpi({ id, base, filter }: { id: LawHomeCardId; base: string; fi
   }, [reload]);
   if (error === 'forbidden') return <p className="central-note">Sem permissão.</p>;
   if (error === 'failed' && !list) return <p className="central-note" role="alert">Não foi possível carregar.</p>;
-  if (!list) return <p className="central-note" role="status">Carregando…</p>;
+  if (!list) return <LoadingState variant="lines" label="Carregando…" />;
   const { unit } = FILTER_UNIT[id];
   return (
     <div className="central-kpi">
@@ -136,7 +137,7 @@ function FilteredKpi({ id, base, filter }: { id: LawHomeCardId; base: string; fi
 }
 
 /** Cartão de Processos ou de Pessoas com filtro: o mesmo cartão, lendo um resumo contado só entre o que passa pelo filtro. */
-function FilteredSummaryCard({ id, base, baseNote, filter }: { id: LawHomeCardId; base: string | null; baseNote: string; filter: LawHomeCardFilter }) {
+function FilteredSummaryCard({ id, base, baseNote, filter }: { id: LawHomeCardId; base: string | null; baseNote: string | null; filter: LawHomeCardFilter }) {
   const outer = useContext(SummaryContext);
   const query = summaryFilterQuery(id, filter);
   const processes = useSummary<LawProcessSummary>(`/processes/summary?${query}`, id.startsWith('proc.'));
@@ -151,13 +152,13 @@ function FilteredSummaryCard({ id, base, baseNote, filter }: { id: LawHomeCardId
 }
 
 /** O conteúdo de um cartão. Os de Expedições leem do mesmo provedor da Central, por isso exigem `base`. */
-export function CardBody({ id, base, baseNote, filter }: { id: LawHomeCardId; base: string | null; baseNote: string; filter?: LawHomeCardFilter }) {
+export function CardBody({ id, base, baseNote, filter }: { id: LawHomeCardId; base: string | null; baseNote: string | null; filter?: LawHomeCardFilter }) {
   const { processes, people, system } = useContext(SummaryContext);
   const proc = processes.status === 'ready' ? processes.value : null;
   const pes = people.status === 'ready' ? people.value : null;
   const sis = system.status === 'ready' ? system.value : null;
   // Os cartões de Expedições leem do provedor da Central, que só existe com um espaço de trabalho.
-  if (id.startsWith('exp.') && !base) return <p className="central-note" role="status">{baseNote}</p>;
+  if (id.startsWith('exp.') && !base) return baseNote === null ? <LoadingState variant="lines" label="Carregando…" /> : <p className="central-note" role="status">{baseNote}</p>;
   if (filter && isFilterable(id)) {
     return id.startsWith('exp.') ? <FilteredKpi id={id} base={base!} filter={filter} /> : <FilteredSummaryCard id={id} base={base} baseNote={baseNote} filter={filter} />;
   }
@@ -173,7 +174,7 @@ export function CardBody({ id, base, baseNote, filter }: { id: LawHomeCardId; ba
     case 'proc.withNews': return <Kpi load={processes} value={proc?.withNews ?? null} unit="não vistos" context="Com movimentação nova" alert />;
     case 'proc.noSituation': return <Kpi load={processes} value={proc?.noSituation ?? null} unit="a consultar" context="Sem situação nem andamento" />;
     case 'proc.restricted': return <Kpi load={processes} value={proc?.restricted ?? null} unit="sem consulta externa" context="Sigilo 2 ou mais" />;
-    case 'proc.situations': return proc ? <SituationList summary={proc} /> : <p className="central-note" role={processes.status === 'failed' ? 'alert' : 'status'}>{processes.status === 'failed' ? 'Não foi possível carregar.' : 'Carregando…'}</p>;
+    case 'proc.situations': return proc ? <SituationList summary={proc} /> : processes.status === 'failed' ? <p className="central-note" role="alert">Não foi possível carregar.</p> : <LoadingState variant="lines" label="Carregando…" />;
     case 'pes.total': return <Kpi load={people} value={pes?.total ?? null} unit="na unidade" context="Contatos" />;
     case 'pes.natural': return <Kpi load={people} value={pes?.natural ?? null} unit="contatos e partes" context="Físicas cadastradas" />;
     case 'pes.legal': return <Kpi load={people} value={pes?.legal ?? null} unit="empresas e órgãos" context="Jurídicas cadastradas" />;
@@ -191,7 +192,7 @@ const MODULE_LETTER: Record<string, string> = { 'Expedições': 'E', Processos: 
 type HomeCardProps = {
   id: LawHomeCardId;
   base: string | null;
-  baseNote: string;
+  baseNote: string | null;
   /** Título dado pelo usuário, se houver. */
   title?: string;
   /** Filtro do usuário (só nos cartões de número de Expedições). */

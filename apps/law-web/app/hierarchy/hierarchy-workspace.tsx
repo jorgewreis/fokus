@@ -2,7 +2,7 @@
 
 import Button from '../action-button';
 import type { LawHierarchyRule, LawHierarchyRuleChange, LawWorkSpaceSummary } from '@fokus/contracts';
-import { EmptyState, KpiTile, PageShell } from '@fokus/ui';
+import { EmptyState, KpiTile, LoadingState, PageShell } from '@fokus/ui';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
 import { WorkspaceSelect } from '../tasks/task-workspace';
@@ -90,7 +90,7 @@ function Hierarchy() {
       </section>
     );
   }
-  if (spaces === undefined) return <section className="route-state fs-card" role="status"><h2>Carregando hierarquia…</h2></section>;
+  if (spaces === undefined) return <LoadingState variant="cards" label="Carregando hierarquia…" />;
   const space = spaces?.find((item) => item.id === chosen) ?? spaces?.[0];
   if (!spaces?.length || !space) return <EmptyState title="Nenhum espaço de trabalho ativo"><p>A unidade ainda não tem um espaço de Gestão de Expedições ativo.</p></EmptyState>;
   return (
@@ -125,7 +125,7 @@ function SpaceRules({ space, spaces }: { space: LawWorkSpaceSummary; spaces: Law
       </section>
     );
   }
-  if (rules === null) return <section className="route-state fs-card" role="status"><h2>Carregando hierarquia…</h2></section>;
+  if (rules === null) return <LoadingState variant="cards" label="Carregando hierarquia…" />;
   return <RuleList data={{ spaces, space, rules }} onChanged={reload} />;
 }
 

@@ -1,7 +1,7 @@
 'use client';
 
 import { LAW_PROCESS_PERSON_ROLES, LAW_PROCESS_PERSON_ROLE_LABELS, type LawPeopleSummary } from '@fokus/contracts';
-import { EmptyState, KpiTile, PageShell } from '@fokus/ui';
+import { EmptyState, KpiTile, LoadingState, PageShell } from '@fokus/ui';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { lawGet } from '../../lib/law-api';
@@ -41,7 +41,7 @@ function Board({ canManage }: { canManage: boolean }) {
     return () => { live = false; };
   }, []);
 
-  if (view.status === 'loading') return <section className="route-state fs-card" role="status">Carregando o painel…</section>;
+  if (view.status === 'loading') return <LoadingState variant="dashboard" label="Carregando o painel…" />;
   if (view.status === 'failed') return <section className="route-state fs-card" role="alert"><h2>Não foi possível carregar as pessoas</h2><p>Nenhuma informação foi alterada. Tente novamente em instantes.</p></section>;
   const { summary } = view;
   if (summary.total === 0) {

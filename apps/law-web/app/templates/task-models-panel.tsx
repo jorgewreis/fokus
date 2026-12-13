@@ -10,6 +10,7 @@ import {
 } from './task-model-form';
 import { StreamIcon } from '../stream-icon';
 import { useAbsentToday, withAbsence } from '../tasks/absent-today';
+import { LoadingState } from '@fokus/ui';
 
 type Data = { space: LawWorkSpaceSummary; models: LawTaskModel[]; members: LawUnitMember[] };
 
@@ -59,7 +60,7 @@ export function TaskModelsPanel() {
       </section>
     );
   }
-  if (data === undefined) return <section className="task-models" role="status"><h2>Carregando modelos de tarefa…</h2></section>;
+  if (data === undefined) return <LoadingState variant="list" label="Carregando modelos de tarefa…" count={4} />;
   if (data === null) return null;
 
   const selected = selectedId === 'new' ? null : data.models.find((model) => model.id === selectedId) ?? data.models[0] ?? null;

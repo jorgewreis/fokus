@@ -10,7 +10,7 @@ import type {
   LawWorkSpaceSummary,
 } from '@fokus/contracts';
 import { LAW_ANALYTICS_DEFAULT_LAYOUT, isLawAnalyticsLayout } from '@fokus/contracts';
-import { EmptyState, KpiChange, PageShell, Sparkline } from '@fokus/ui';
+import { EmptyState, KpiChange, LoadingState, PageShell, Sparkline } from '@fokus/ui';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { lawApiBaseUrl, lawGet, lawSend } from '../../lib/law-api';
 import { FloatingMenu } from '../floating-menu';
@@ -183,7 +183,7 @@ function Analytics() {
       </section>
     );
   }
-  if (!layoutReady || !spaces) return <p role="status" className="route-state">Carregando indicadores…</p>;
+  if (!layoutReady || !spaces) return <LoadingState variant="dashboard" label="Carregando indicadores…" />;
   if (!space) return <EmptyState title="Nenhum espaço de trabalho ativo">A unidade ainda não tem espaço de trabalho ativo.</EmptyState>;
 
   const visible = layout.widgets.filter((w) => w.visible);
@@ -246,7 +246,7 @@ function Analytics() {
           <p>Os dados anteriores não são exibidos para o recorte selecionado.</p>
           <button type="button" className="fs-btn" onClick={retry}>Tentar novamente</button>
         </section>
-      ) : !report ? <p role="status" className="route-state">Carregando indicadores…</p> : report.totals?.total === 0 ? (
+      ) : !report ? <LoadingState variant="kpis" label="Carregando indicadores…" /> : report.totals?.total === 0 ? (
         <EmptyState title="Nenhuma tarefa neste recorte">Ajuste o período ou as opções de exibição para ver outros dados.</EmptyState>
       ) : (
         <div className="analytics__dash">

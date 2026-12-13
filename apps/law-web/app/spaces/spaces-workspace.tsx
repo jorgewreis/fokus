@@ -3,7 +3,7 @@
 import { TypeMovements } from './type-movements';
 import { FloatingMenu } from '../floating-menu';
 import Button from '../action-button';
-import { EmptyState, PageShell } from '@fokus/ui';
+import { EmptyState, LoadingState, PageShell } from '@fokus/ui';
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
 import { useLawSession } from '../session-context';
@@ -95,7 +95,7 @@ function Configure({ canManage }: { canManage: boolean }) {
       </section>
     );
   }
-  if (data === undefined) return <section className="route-state fs-card" role="status"><h2>Carregando configuração…</h2></section>;
+  if (data === undefined) return <LoadingState variant="cards" label="Carregando configuração…" />;
   if (data === null) return <EmptyState title="Nenhum espaço de trabalho ativo"><p>A unidade ainda não tem um espaço de Gestão de Expedições ativo.</p></EmptyState>;
   return <Sections space={data.space} configuration={data.configuration} canManage={canManage} onChanged={reload} />;
 }

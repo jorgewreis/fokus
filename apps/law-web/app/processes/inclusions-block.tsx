@@ -13,6 +13,7 @@ import {
   validityLabel,
   type ProcessInclusion,
 } from './inclusions-model';
+import { LoadingState } from '@fokus/ui';
 
 type View =
   | { status: 'loading' }
@@ -124,7 +125,7 @@ export function InclusionsBlock({ processId, canManage }: { processId: string; c
       <p className="panel-note">
         Quem recebe inclusão passa a ver este processo (graus 2 a 5) e as tarefas vinculadas. Administrador exige prazo.
       </p>
-      {view.status === 'loading' && <p className="panel-note" role="status">Carregando as inclusões…</p>}
+      {view.status === 'loading' && <LoadingState variant="lines" label="Carregando as inclusões…" />}
       {view.status === 'failed' && <p className="panel-note" role="status">Não foi possível carregar as inclusões.</p>}
       {view.status === 'ready' && (open.length === 0
         ? <p className="panel-note">Nenhuma inclusão vigente.</p>

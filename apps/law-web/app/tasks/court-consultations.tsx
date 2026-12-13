@@ -7,6 +7,7 @@ import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
 import { COURT_CONSULTATION_RESTRICTED_NOTE } from '../processes/labels';
 import { ActionMenu } from './task-table';
 import { TaskTitle } from './task-title';
+import { LoadingState } from '@fokus/ui';
 
 const sourceNames: Record<LawCourtConsultation['source'], string> = { datajud: 'DataJud', djen: 'DJEN' };
 const stamp = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Bahia' });
@@ -142,7 +143,7 @@ export function CourtConsultationsBlock({ cnj, confidentialityLevel }: { cnj: st
     }
   };
 
-  if (view.status === 'loading') return <p className="panel-note" role="status">Carregando as consultas externas…</p>;
+  if (view.status === 'loading') return <LoadingState variant="lines" label="Carregando as consultas externas…" />;
   if (view.status === 'failed') return <p className="panel-note" role="status">Não foi possível carregar as consultas externas.</p>;
 
   const { list } = view;

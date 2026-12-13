@@ -9,7 +9,7 @@ import type {
   LawAuditRecordsPage,
   LawWorkSpaceSummary,
 } from '@fokus/contracts';
-import { EmptyState, KpiTile, PageShell } from '@fokus/ui';
+import { EmptyState, KpiTile, LoadingState, PageShell } from '@fokus/ui';
 import { useEffect, useState, type FormEvent } from 'react';
 import { lawGet } from '../../lib/law-api';
 import { useLawSession } from '../session-context';
@@ -123,7 +123,7 @@ export function Audit() {
         <Button type="submit">Buscar</Button>
       </form>
       {records?.value && records.value.length > 0 && <Summary records={records.value} searching={query !== ''} />}
-      {!records ? <p className="audit-note" role="status">Carregando registros…</p> : records.value?.length === 0 ? (
+      {!records ? <LoadingState variant="list" label="Carregando registros…" /> : records.value?.length === 0 ? (
         <EmptyState title="Nenhum registro"><p>Nenhuma expedição ou tarefa visível corresponde à busca.</p></EmptyState>
       ) : (
         <section className="audit-list">
@@ -145,7 +145,7 @@ export function Audit() {
         )}
         </section>
       )}
-      {selected && !detail && <p className="audit-note" role="status">Carregando o registro…</p>}
+      {selected && !detail && <LoadingState variant="lines" label="Carregando o registro…" count={5} />}
       {detail?.failed && <p className="tasks-alert" role="alert">Não foi possível abrir o registro.</p>}
       {detail?.value && <Detail record={detail.value} />}
     </div>

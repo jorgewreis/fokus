@@ -47,6 +47,7 @@ import { ModelStagePanel } from './model-stage-panel';
 import { stageProgressModel } from './stage-progress-model';
 import { useNow } from './use-now';
 import { GlyphText, StreamIcon } from '../stream-icon';
+import { LoadingState } from '@fokus/ui';
 
 const failures: Record<string, string> = {
   work_item_closed: 'O item já foi encerrado e não pode mais ser alterado.',
@@ -137,7 +138,7 @@ function SignatureRequest({ spaceBase, saving, onRequest }: {
       <legend>Assinatura</legend>
       <p className="panel-note">{SIGNATURE_DISCLAIMER}</p>
       {!asked && <Button isDisabled={saving} onClick={() => setAsked(true)}>Pedir assinatura</Button>}
-      {asked && !settings && <p className="panel-note" role="status">{failed ? 'Não foi possível carregar o padrão.' : 'Carregando padrão…'}</p>}
+      {asked && !settings && (failed ? <p className="panel-note" role="alert">Não foi possível carregar o padrão.</p> : <LoadingState variant="lines" label="Carregando padrão…" count={2} />)}
       {settings && (
         <>
           <SignatureFields settings={settings} value={value} disabled={saving} onChange={setValue} />
@@ -371,7 +372,7 @@ export function ExpeditionPanel({ spaceId, expeditionId, stages, canChange, canC
   return (
     <Panel title="Dados da expedição" saving={saving} onClose={onClose} onSubmit={save}>
       {failed && <p className="panel-error" role="alert">{failed}</p>}
-      {!failed && !expedition && <p className="panel-note" role="status">Carregando expedição…</p>}
+      {!failed && !expedition && <LoadingState variant="lines" label="Carregando expedição…" count={6} />}
       {expedition && (
         <>
           <p className="panel-note">{stages.find((stage) => stage.code === expedition.stage)?.name ?? expedition.stage}</p>

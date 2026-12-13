@@ -2,7 +2,7 @@
 
 import { AnimatePresence } from 'motion/react';
 import { isLawPeopleListPage, type LawPeopleSummary, type LawPerson, type LawPersonDetail, type LawPersonNature } from '@fokus/contracts';
-import { EmptyState, PageShell } from '@fokus/ui';
+import { EmptyState, LoadingState, PageShell } from '@fokus/ui';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { lawGet } from '../../lib/law-api';
@@ -135,7 +135,7 @@ function People({ canManage, canDelete }: { canManage: boolean; canDelete: boole
             </div>
           )}
         </div>
-        {view.status === 'loading' && <section className="route-state fs-card" role="status"><h2>Carregando as pessoas…</h2></section>}
+        {view.status === 'loading' && <LoadingState variant="list" label="Carregando as pessoas…" />}
         {view.status === 'failed' && (
           <section className="route-state fs-card" role="alert">
             <h2>Não foi possível carregar as pessoas</h2>

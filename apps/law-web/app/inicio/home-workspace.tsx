@@ -1,7 +1,7 @@
 'use client';
 
 import type { LawHomeCardId, LawHomeLayout, LawHomePlacement } from '@fokus/contracts';
-import { EmptyState, PageShell } from '@fokus/ui';
+import { EmptyState, LoadingState, PageShell } from '@fokus/ui';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ResponsiveGridLayout, useContainerWidth, type Layout, type LayoutItem } from 'react-grid-layout';
@@ -36,7 +36,7 @@ export function HomeWorkspace() {
   const readsAnything = ['work.read', 'process.read', 'person.read', 'profiles.read', 'audit.read'].some((permission) => permissions.includes(permission));
   // Sem leitura em nenhum módulo não há o que resumir: a raiz volta ao comportamento anterior, que explica a falta de perfil.
   useEffect(() => { if (!readsAnything) router.replace(landingPath(permissions)); }, [readsAnything, router, permissions]);
-  if (!readsAnything) return <Notice title="Abrindo o painel…" />;
+  if (!readsAnything) return <LoadingState variant="cards" label="Abrindo o painel…" count={6} />;
   return (
     <PageShell className="central home">
       <header className="central-heading">
@@ -57,12 +57,12 @@ function Board({ permissions }: { permissions: readonly string[] }) {
   const locked: readonly LawHomeCardId[] = settings.canManage ? draftLocked ?? settings.locked : settings.locked;
   const toggleLock = (id: LawHomeCardId) => setDraftLocked(locked.includes(id) ? locked.filter((item) => item !== id) : [...locked, id]);
   const { base, failed, empty: noSpace } = useSpaceBase();
-  const baseNote = failed ? 'Não foi possível carregar.' : noSpace ? 'A unidade não tem espaço de trabalho ativo.' : 'Carregando…';
+  const baseNote = failed ? 'Não foi possível carregar.' : noSpace ? 'A unidade não tem espaço de trabalho ativo.' : null;
   const cards = shownCards(layout, permissions);
   const needsExpeditions = cards.some((card) => HOME_CARDS[card.id].module === 'Expedições');
 
   if (!loaded && problem) return <Notice title="Não foi possível carregar o painel" alert><p>{problem}</p></Notice>;
-  if (!loaded) return <Notice title="Carregando o painel…" />;
+  if (!loaded) return <LoadingState variant="cards" label="Carregando o painel…" count={6} />;
 
   const toolbar = (
     <div className="central-toolbar">
@@ -90,7 +90,7 @@ function Board({ permissions }: { permissions: readonly string[] }) {
   );
 }
 
-type GridProps = { layout: LawHomeLayout; cards: LawHomePlacement[]; base: string | null; baseNote: string; locked: readonly LawHomeCardId[]; persistedLocked: readonly LawHomeCardId[]; canManage: boolean; onToggleLock: (id: LawHomeCardId) => void; onCommit: (next: LawHomeLayout) => void };
+type GridProps = { layout: LawHomeLayout; cards: LawHomePlacement[]; base: string | null; baseNote: string | null; locked: readonly LawHomeCardId[]; persistedLocked: readonly LawHomeCardId[]; canManage: boolean; onToggleLock: (id: LawHomeCardId) => void; onCommit: (next: LawHomeLayout) => void };
 
 function Grid({ layout, cards, base, baseNote, locked, persistedLocked, canManage, onToggleLock, onCommit }: GridProps) {
   const { width, containerRef, mounted } = useContainerWidth({ measureBeforeMount: true });

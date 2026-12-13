@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { PageShell } from '@fokus/ui';
+import { LoadingState, PageShell } from '@fokus/ui';
 import { lawGet, lawGetText } from '../../../lib/law-api';
 import { Audit } from '../../audit/audit-workspace';
 import { useLawSession } from '../../session-context';
@@ -125,7 +125,7 @@ function UnitChanges() {
           <button type="button" className="fs-btn fs-btn-primary" disabled={exporting || !data?.events.length} onClick={() => void exportCsv()}>Exportar CSV</button>
         </div>
       </form>
-      {!data ? <p className="audit-note" role="status">Carregando registros…</p> : data.events.length === 0 ? (
+      {!data ? <LoadingState variant="list" label="Carregando registros…" /> : data.events.length === 0 ? (
         <section className="route-state fs-card"><h2>Nenhum registro</h2><p>Nenhuma alteração corresponde aos filtros escolhidos.</p></section>
       ) : (
         <section className="audit-list">

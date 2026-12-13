@@ -4,6 +4,7 @@ import type { LawTaskList, LawWorkSpaceSummary } from '@fokus/contracts';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { lawGet } from '../../lib/law-api';
+import { LoadingState } from '@fokus/ui';
 
 type View = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; rows: LawTaskList['items']; total: number; spaces: number };
 
@@ -35,7 +36,7 @@ export function LinkedTasksBlock({ cnj, onCount }: { cnj: string; onCount?: (cou
 
   return (
     <section aria-label="Tarefas vinculadas" className="processes-linked">
-      {view.status === 'loading' && <p className="panel-note" role="status">Carregando as tarefas…</p>}
+      {view.status === 'loading' && <LoadingState variant="lines" label="Carregando as tarefas…" />}
       {view.status === 'failed' && <p className="panel-note" role="status">Não foi possível carregar as tarefas deste processo.</p>}
       {view.status === 'ready' && view.rows.length === 0 && (
         <p className="panel-note">{view.spaces === 0 ? 'A unidade ainda não tem espaço de trabalho ativo.' : 'Nenhuma tarefa vinculada a este processo.'}</p>

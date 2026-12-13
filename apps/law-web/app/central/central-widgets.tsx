@@ -6,7 +6,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 import { useNotifications } from '../tasks/use-notifications';
 import { useSignatures } from '../tasks/use-signatures';
 import { useTaskList } from '../tasks/use-task-list';
-import { KpiChange } from '@fokus/ui';
+import { KpiChange, LoadingState } from '@fokus/ui';
 import { Count, Pills, Ring } from '../analytics/charts';
 import { CubeMatrix } from './cube-matrix';
 import { DeadlinesChart } from './deadlines-chart';
@@ -76,7 +76,7 @@ export function KpiWidget({ kind }: { kind: KpiId }) {
   const { list, error, days } = useTaskData();
   if (error === 'forbidden') return <p className="central-note">Sem permissão.</p>;
   if (error === 'failed' && !list) return <p className="central-note" role="alert">Não foi possível carregar.</p>;
-  if (!list) return <p className="central-note" role="status">Carregando…</p>;
+  if (!list) return <LoadingState variant="lines" label="Carregando…" />;
   const { label, unit, context, badUp, value, series } = KPI_SERIES[kind];
   const total = value(list.quickCounts);
   const change = weekChange(days, series);
@@ -100,7 +100,7 @@ export function DeadlinesWidget({ base }: WidgetProps) {
   const { days, failed } = useCentralDeadlines(base);
   const [scope, setScope] = useState<'all' | 'open'>('all');
   if (failed) return <p className="central-note" role="alert">Não foi possível carregar os prazos.</p>;
-  if (!days) return <p className="central-note" role="status">Carregando…</p>;
+  if (!days) return <LoadingState variant="lines" label="Carregando…" />;
   return (
     <>
       <div className="central-widget__tools">
@@ -126,7 +126,7 @@ export function PendenciesWidget({ base }: WidgetProps) {
   const notices = useNotifications(base, null);
   const signatures = useSignatures(base, null);
   if (notices.failed && !notices.list) return <p className="central-note" role="alert">Não foi possível carregar as pendências.</p>;
-  if (!notices.list || (!signatures.items && !signatures.failed)) return <p className="central-note" role="status">Carregando…</p>;
+  if (!notices.list || (!signatures.items && !signatures.failed)) return <LoadingState variant="lines" label="Carregando…" />;
   const urgent = notices.list.items.filter((item) => item.type !== 'signature').slice(0, 2);
   const waiting = signatures.items?.length ?? 0;
   return (
@@ -158,7 +158,7 @@ export function ExpeditionsWidget() {
   const { list, error } = useTaskData();
   if (error === 'forbidden') return <p className="central-note">Sem permissão para consultar expedições.</p>;
   if (error === 'failed' && !list) return <p className="central-note" role="alert">Não foi possível carregar as expedições.</p>;
-  if (!list) return <p className="central-note" role="status">Carregando…</p>;
+  if (!list) return <LoadingState variant="lines" label="Carregando…" />;
   const group = list.groups.find((item) => item.expeditionId !== null);
   if (!group) return <><p className="central-note">Nenhuma expedição em andamento.</p><Link className="central-link" href="/expedicoes/tarefas">Abrir expedições</Link></>;
   return (

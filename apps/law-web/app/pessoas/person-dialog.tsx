@@ -21,6 +21,7 @@ import {
 } from './person-form-model';
 
 import { phoneDigitsOf, usePersonProcesses, placeholders, COMPANY_LIMIT, useCompanies, companyChoices, Section, EntryBox, EntryItems, EntryItem, RemoveButton } from './person-parts';
+import { LoadingState } from '@fokus/ui';
 
 const failures: Record<string, string> = {
   invalid_person: 'Confira os dados informados. Telefone brasileiro precisa de DDD válido (celular com 9 dígitos, fixo com 8) e a data de nascimento precisa ser anterior a hoje.',
@@ -65,7 +66,7 @@ export function PersonDialog({ target, canManage, canDelete = false, onCancel, o
   const title = target.mode === 'create' ? 'Cadastrar pessoa' : canManage ? 'Editar pessoa' : 'Ficha da pessoa';
   return (
     <SidePanel className="task-panel people-dialog law-panel" aria-label={title} onDismiss={onCancel} canDismiss={() => !busy.current}>
-      {loaded.status === 'loading' && <div className="people-dialog__state"><h2>{title}</h2><p className="panel-note" role="status">Carregando a ficha…</p></div>}
+      {loaded.status === 'loading' && <div className="people-dialog__state"><h2>{title}</h2><LoadingState variant="lines" label="Carregando a ficha…" count={6} /></div>}
       {loaded.status === 'failed' && (
         <div className="people-dialog__state">
           <h2>{title}</h2>
@@ -473,7 +474,7 @@ function PersonForm({ title, person, editable, canDelete, onCancel, onSaved, onD
       {person && (
         <section className="people-form__section" aria-label="Processos em que atua">
           <h3>Processos em que atua</h3>
-          {processes.status === 'loading' && <p className="panel-note" role="status">Carregando os processos…</p>}
+          {processes.status === 'loading' && <LoadingState variant="list" label="Carregando os processos…" count={3} />}
           {processes.status === 'failed' && <p className="panel-error" role="alert">Não foi possível carregar os processos desta pessoa.</p>}
           {processes.status === 'ready' && processes.data.processes.length === 0 && processes.data.hiddenCount === 0 && person.members.length === 0 && (
             <p className="panel-note">Esta pessoa não está vinculada a nenhum processo.</p>

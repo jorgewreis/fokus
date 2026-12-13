@@ -13,6 +13,7 @@ import './styles.css';
 import './kpi.css';
 import './motion.css';
 import './feedback.css';
+import './skeleton.css';
 import './typography.css';
 import './controls.css';
 
