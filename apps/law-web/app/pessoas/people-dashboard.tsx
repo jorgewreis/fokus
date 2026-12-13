@@ -1,11 +1,10 @@
 'use client';
 
 import { LAW_PROCESS_PERSON_ROLES, LAW_PROCESS_PERSON_ROLE_LABELS, type LawPeopleSummary } from '@fokus/contracts';
-import { EmptyState, PageShell } from '@fokus/ui';
+import { EmptyState, KpiTile, PageShell } from '@fokus/ui';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { lawGet } from '../../lib/law-api';
-import { Count, stagger } from '../analytics/charts';
 import { useLawSession } from '../session-context';
 
 type View = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; summary: LawPeopleSummary };
@@ -64,10 +63,7 @@ function Board({ canManage }: { canManage: boolean }) {
       <div className="processes-overview">
         <div className="processes-kpis module-dashboard__kpis">
           {cards.map((card, index) => (
-            <article key={card.title} className="processes-kpi" style={stagger(index)}>
-              <h2>{card.title}</h2>
-              <p className="processes-kpi__num"><Count value={card.value} /><span className="processes-kpi__unit">{card.unit}</span></p>
-            </article>
+            <KpiTile key={card.title} title={card.title} value={card.value} unit={card.unit} index={index} />
           ))}
         </div>
         {summary.byRole && (

@@ -1,5 +1,5 @@
 import type { Pool, RowDataPacket } from 'mysql2/promise';
-import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyInstance } from 'fastify';
 import {
   defaultLawTaskListPreferences,
   isLawTaskListPreferences,
@@ -35,7 +35,9 @@ import {
 } from '@fokus/contracts';
 import type { LawSession } from '@fokus/auth';
 import { recordConfidentialAccess } from './access-audit.js';
-import { hasLawPermission, processVisibilitySql, type LawPermission, type LawRole } from './authorization.js';
+import { hasLawPermission, processVisibilitySql, type AuthorizationSnapshot, type LawPermission, type LawRole } from './authorization.js';
+import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js';
+import { lawContext } from './permission-gate.js';
 import { explainRanking, OrderingWeightsService, orderingSql, type RankingColumns } from './ordering.js';
 import { openTaskDemand } from './allocation-rules.js';
 import { formatCnjNumber } from './processes.js';
@@ -53,6 +55,17 @@ export class ListingWorkspaceNotFoundError extends Error {}
 export class InvalidViewPreferencesError extends Error {}
 /** O usuário tentou tirar do Painel geral um cartão que a chefia travou. */
 export class LockedCardRemovedError extends Error {}
+
+/** Erros das listagens e preferências de visão traduzidos pelo handler central (http-errors.ts). */
+export const workListingErrors: readonly DomainErrorMapping[] = [
+  [ListingWorkspaceNotFoundError, 404, 'workspace_not_found'],
+  [InvalidViewPreferencesError, 422, 'invalid_view_preferences'],
+  [LockedCardRemovedError, 422, 'locked_card_removed'],
+];
+
+/** Rotas abertas a qualquer uma de várias permissões: o gate só exige o perfil e a escolha fica aqui. */
+export const hasAnyLawPermission = (authorization: AuthorizationSnapshot, permissions: readonly LawPermission[]): boolean =>
+  permissions.some((permission) => hasLawPermission(authorization, permission));
 
 const wallClock = new Intl.DateTimeFormat('en-US', {
   timeZone: TIME_ZONE, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit',
@@ -627,152 +640,89 @@ const spaceParams = {
 } as const;
 
 export function registerWorkListingRoutes(app: FastifyInstance, pool: Pool, service = new WorkListingService(pool)): void {
-  const authorize = async (request: FastifyRequest, reply: FastifyReply, ...anyOf: LawPermission[]) => {
-    reply.header('Cache-Control', 'no-store');
-    const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
-    const authorization = await app.authorizationService.resolve(session);
-    if (!authorization || !anyOf.some((permission) => hasLawPermission(authorization, permission))) {
-      reply.code(403).send({ error: 'permission_denied' });
-      return null;
-    }
-    return { session, role: authorization.role };
-  };
-  const notFound = (error: unknown, reply: FastifyReply) => {
-    if (error instanceof ListingWorkspaceNotFoundError) return reply.code(404).send({ error: 'workspace_not_found' });
-    throw error;
-  };
+  registerDomainErrors(app, workListingErrors);
 
-  app.get('/workspaces', async (request, reply) => {
-    // Auditors need to choose a workspace even without access to the task list.
-    const access = await authorize(request, reply, 'work.read', 'audit.read');
-    if (!access) return reply;
-    return reply.send(await service.listWorkspaces(access.session));
+  // Auditors need to choose a workspace even without access to the task list.
+  app.get('/workspaces', { config: { permission: 'authorized' } }, async (request, reply) => {
+    const { session, authorization } = lawContext(request);
+    if (!hasAnyLawPermission(authorization, ['work.read', 'audit.read'])) return reply.code(403).send({ error: 'permission_denied' });
+    return service.listWorkspaces(session);
   });
 
   app.get<{ Params: { spaceId: string }; Querystring: LawTaskListQuery }>('/workspaces/:spaceId/tasks', {
-    schema: { params: spaceParams, querystring: lawTaskListQuerySchema },
-  }, async (request, reply) => {
-    const access = await authorize(request, reply, 'work.read');
-    if (!access) return reply;
-    try { return reply.send(await service.listTasks(access.session, access.role, request.params.spaceId, request.query)); }
-    catch (error) { return notFound(error, reply); }
+    schema: { params: spaceParams, querystring: lawTaskListQuerySchema }, config: { permission: 'work.read' },
+  }, async (request) => {
+    const { session, authorization } = lawContext(request);
+    return service.listTasks(session, authorization.role, request.params.spaceId, request.query);
   });
 
   app.get<{ Params: { spaceId: string }; Querystring: LawExpeditionListQuery }>('/workspaces/:spaceId/expedition-list', {
-    schema: { params: spaceParams, querystring: lawExpeditionListQuerySchema },
-  }, async (request, reply) => {
-    const access = await authorize(request, reply, 'work.read');
-    if (!access) return reply;
-    try { return reply.send(await service.listExpeditions(access.session, access.role, request.params.spaceId, request.query)); }
-    catch (error) { return notFound(error, reply); }
+    schema: { params: spaceParams, querystring: lawExpeditionListQuerySchema }, config: { permission: 'work.read' },
+  }, async (request) => {
+    const { session, authorization } = lawContext(request);
+    return service.listExpeditions(session, authorization.role, request.params.spaceId, request.query);
   });
 
-  app.get<{ Params: { spaceId: string } }>('/workspaces/:spaceId/members', { schema: { params: spaceParams } }, async (request, reply) => {
-    const access = await authorize(request, reply, 'work.assign');
-    if (!access) return reply;
-    try { return reply.send(await service.listMembers(access.session, request.params.spaceId)); }
-    catch (error) { return notFound(error, reply); }
-  });
+  app.get<{ Params: { spaceId: string } }>('/workspaces/:spaceId/members', { schema: { params: spaceParams }, config: { permission: 'work.assign' } },
+    async (request) => service.listMembers(lawContext(request).session, request.params.spaceId));
 
   app.get<{ Params: { spaceId: string }; Querystring: { purpose: AssignmentCandidatePurpose } }>(
     '/workspaces/:spaceId/assignment-candidates', {
       schema: { params: spaceParams, querystring: { type: 'object', additionalProperties: false, required: ['purpose'],
         properties: { purpose: { type: 'string', enum: ['manual', 'creation_rule'] } } } },
-    }, async (request, reply) => {
-      const access = await authorize(request, reply, 'work.assign');
-      if (!access) return reply;
-      try { return reply.send(await service.listAssignmentCandidates(access.session, request.params.spaceId, request.query.purpose)); }
-      catch (error) { return notFound(error, reply); }
-    });
+      config: { permission: 'work.assign' },
+    }, async (request) => service.listAssignmentCandidates(lawContext(request).session, request.params.spaceId, request.query.purpose));
 
-  app.get('/me/view-preferences/tasks', async (request, reply) => {
-    const access = await authorize(request, reply, 'work.read');
-    if (!access) return reply;
-    return reply.send(await service.readPreferences(access.session));
-  });
+  app.get('/me/view-preferences/tasks', { config: { permission: 'work.read' } }, async (request) => service.readPreferences(lawContext(request).session));
 
   app.put<{ Body: LawTaskListPreferences }>('/me/view-preferences/tasks', {
-    schema: { body: lawTaskListPreferencesSchema },
+    schema: { body: lawTaskListPreferencesSchema }, config: { permission: 'work.read' },
   }, async (request, reply) => {
-    const access = await authorize(request, reply, 'work.read');
-    if (!access) return reply;
-    try {
-      await service.savePreferences(access.session, request.body);
-      return reply.code(204).send();
-    } catch (error) {
-      if (error instanceof InvalidViewPreferencesError) return reply.code(422).send({ error: 'invalid_view_preferences' });
-      throw error;
-    }
+    await service.savePreferences(lawContext(request).session, request.body);
+    return reply.code(204).send();
   });
-  app.get('/me/view-preferences/central', async (request, reply) => {
-    const access = await authorize(request, reply, 'work.read');
-    if (!access) return reply;
-    return reply.send(await service.readCentralLayout(access.session));
-  });
+  app.get('/me/view-preferences/central', { config: { permission: 'work.read' } }, async (request) => service.readCentralLayout(lawContext(request).session));
 
   app.put<{ Body: LawCentralLayout }>('/me/view-preferences/central', {
-    schema: { body: lawCentralLayoutSchema },
+    schema: { body: lawCentralLayoutSchema }, config: { permission: 'work.read' },
   }, async (request, reply) => {
-    const access = await authorize(request, reply, 'work.read');
-    if (!access) return reply;
-    try {
-      await service.saveCentralLayout(access.session, request.body);
-      return reply.code(204).send();
-    } catch (error) {
-      if (error instanceof InvalidViewPreferencesError) return reply.code(422).send({ error: 'invalid_view_preferences' });
-      throw error;
-    }
+    await service.saveCentralLayout(lawContext(request).session, request.body);
+    return reply.code(204).send();
   });
 
   // O Painel geral reúne cartões de vários módulos; basta uma permissão de leitura de qualquer um deles para abri-lo.
   const HOME_READ: LawPermission[] = ['work.read', 'process.read', 'person.read', 'profiles.read', 'audit.read'];
-  app.get('/me/view-preferences/home', async (request, reply) => {
-    const access = await authorize(request, reply, ...HOME_READ);
-    if (!access) return reply;
-    return reply.send(await service.readHomeLayout(access.session));
+  app.get('/me/view-preferences/home', { config: { permission: 'authorized' } }, async (request, reply) => {
+    const { session, authorization } = lawContext(request);
+    if (!hasAnyLawPermission(authorization, HOME_READ)) return reply.code(403).send({ error: 'permission_denied' });
+    return service.readHomeLayout(session);
   });
 
   app.put<{ Body: LawHomeLayout }>('/me/view-preferences/home', {
-    schema: { body: lawHomeLayoutSchema },
+    schema: { body: lawHomeLayoutSchema }, config: { permission: 'authorized' },
   }, async (request, reply) => {
-    const access = await authorize(request, reply, ...HOME_READ);
-    if (!access) return reply;
-    try {
-      await service.saveHomeLayout(access.session, request.body);
-      return reply.code(204).send();
-    } catch (error) {
-      if (error instanceof LockedCardRemovedError) return reply.code(422).send({ error: 'locked_card_removed' });
-      if (error instanceof InvalidViewPreferencesError) return reply.code(422).send({ error: 'invalid_view_preferences' });
-      throw error;
-    }
+    const { session, authorization } = lawContext(request);
+    if (!hasAnyLawPermission(authorization, HOME_READ)) return reply.code(403).send({ error: 'permission_denied' });
+    await service.saveHomeLayout(session, request.body);
+    return reply.code(204).send();
   });
 
   // Cartões travados e se quem pergunta pode gerir o padrão da unidade (a mesma permissão do catálogo de expedições).
-  app.get('/home/settings', async (request, reply) => {
-    const access = await authorize(request, reply, ...HOME_READ);
-    if (!access) return reply;
-    const authorization = await app.authorizationService.resolve(access.session);
-    return reply.send(await service.readHomeSettings(access.session, Boolean(authorization && hasLawPermission(authorization, 'work.catalog.manage'))));
+  app.get('/home/settings', { config: { permission: 'authorized' } }, async (request, reply) => {
+    const { session, authorization } = lawContext(request);
+    if (!hasAnyLawPermission(authorization, HOME_READ)) return reply.code(403).send({ error: 'permission_denied' });
+    return service.readHomeSettings(session, hasLawPermission(authorization, 'work.catalog.manage'));
   });
 
   app.put<{ Body: LawHomeUnitDefault }>('/home/unit-default', {
-    schema: { body: lawHomeUnitDefaultSchema },
+    schema: { body: lawHomeUnitDefaultSchema }, config: { permission: 'work.catalog.manage' },
   }, async (request, reply) => {
-    const access = await authorize(request, reply, 'work.catalog.manage');
-    if (!access) return reply;
-    try {
-      await service.saveUnitDefault(access.session, request.body);
-      return reply.code(204).send();
-    } catch (error) {
-      if (error instanceof InvalidViewPreferencesError) return reply.code(422).send({ error: 'invalid_view_preferences' });
-      throw error;
-    }
+    await service.saveUnitDefault(lawContext(request).session, request.body);
+    return reply.code(204).send();
   });
 
-  app.delete('/home/unit-default', async (request, reply) => {
-    const access = await authorize(request, reply, 'work.catalog.manage');
-    if (!access) return reply;
-    await service.clearUnitDefault(access.session);
+  app.delete('/home/unit-default', { config: { permission: 'work.catalog.manage' } }, async (request, reply) => {
+    await service.clearUnitDefault(lawContext(request).session);
     return reply.code(204).send();
   });
 }

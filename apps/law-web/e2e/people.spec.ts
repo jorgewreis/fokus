@@ -5,6 +5,8 @@ const CPF = '52998224725';
 const CNPJ = '11222333000181';
 const person = (id: string, fullName: string, extra: Record<string, unknown> = {}) => ({
   organizationId: 'org', unitId: 'unit', id, nature: 'natural', fullName, tradeName: null, birthDate: null, birthplace: null,
+  // Itens da lista trazem documento mascarado e cidade (lawPersonListItemSchema); o cadastro completo tem as listas inteiras.
+  document: null, city: null,
   createdAt: '2026-12-01T12:00:00.000Z', updatedAt: '2026-12-01T12:00:00.000Z', ...extra,
 });
 const people = [
@@ -39,9 +41,9 @@ const manager = withAccess(['person.read', 'person.manage']);
 const deleter = withAccess(['person.read', 'person.manage', 'person.delete']);
 const reads: Replies = {
   'GET /people': (url) => {
-    if (url.searchParams.get('nature') !== 'legal') return { status: 200, body: { people } };
+    if (url.searchParams.get('nature') !== 'legal') return { status: 200, body: { people, nextCursor: null } };
     const query = (url.searchParams.get('q') ?? '').toLowerCase();
-    return { status: 200, body: { people: companies.filter((company) => company.fullName.toLowerCase().includes(query)) } };
+    return { status: 200, body: { people: companies.filter((company) => company.fullName.toLowerCase().includes(query)), nextCursor: null } };
   },
   'GET /people/summary': { status: 200, body: summary },
   'GET /people/p1': { status: 200, body: { person: anaDetail } },
@@ -58,10 +60,10 @@ const shot = async (page: import('@playwright/test').Page, name: string) => {
 test('shows the panel from the server summary, without person kinds (REI-701)', async ({ page }) => {
   const calls = await mockApi(page, { ...manager, 'GET /people/summary': { status: 200, body: { ...summary, total: 640, natural: 610, legal: 30, recent: 12, byRole: { defendant: 7, victim: 3 } } } });
   await page.goto('/pessoas');
-  await expect(page.locator('.processes-kpi').filter({ hasText: 'Pessoas cadastradas' })).toContainText('640');
-  await expect(page.locator('.processes-kpi').filter({ hasText: 'Pessoas físicas' })).toContainText('610');
-  await expect(page.locator('.processes-kpi').filter({ hasText: 'Pessoas jurídicas' })).toContainText('30');
-  await expect(page.locator('.processes-kpi').filter({ hasText: 'Novas no mês' })).toContainText('12');
+  await expect(page.getByRole('article', { name: 'Pessoas cadastradas', exact: true })).toContainText('640');
+  await expect(page.getByRole('article', { name: 'Pessoas físicas', exact: true })).toContainText('610');
+  await expect(page.getByRole('article', { name: 'Pessoas jurídicas', exact: true })).toContainText('30');
+  await expect(page.getByRole('article', { name: 'Novas no mês', exact: true })).toContainText('12');
   const roles = page.getByRole('region', { name: 'Pessoas por papel nos processos' });
   await expect(roles).toContainText('Réu7');
   await expect(roles).toContainText('Vítima3');
@@ -464,7 +466,7 @@ test('refuses today and a future birth date and accepts an old one, with the sam
 });
 
 test('clears the filters from the no-result state of the list (REI-742)', async ({ page }) => {
-  await mockApi(page, { ...reader, ...reads, 'GET /people': (url) => ({ status: 200, body: { people: url.searchParams.get('q') ? [] : people } }) });
+  await mockApi(page, { ...reader, ...reads, 'GET /people': (url) => ({ status: 200, body: { people: url.searchParams.get('q') ? [] : people, nextCursor: null } }) });
   await page.goto('/pessoas/lista');
   await page.getByLabel('Buscar por nome').fill('zzz');
   await expect(page.getByRole('heading', { name: 'Nenhuma pessoa encontrada' })).toBeVisible();
@@ -474,7 +476,7 @@ test('clears the filters from the no-result state of the list (REI-742)', async 
 });
 
 test('shows the empty, not found, error and no-permission states', async ({ page }) => {
-  await mockApi(page, { ...manager, 'GET /people': { status: 200, body: { people: [] } },
+  await mockApi(page, { ...manager, 'GET /people': { status: 200, body: { people: [], nextCursor: null } },
     'GET /people/summary': { status: 200, body: { ...summary, total: 0, natural: 0, legal: 0, recent: 0 } } });
   await page.goto('/pessoas');
   await expect(page.getByRole('heading', { name: 'Nenhuma pessoa cadastrada' })).toBeVisible();

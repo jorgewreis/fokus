@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { FastifyInstance } from 'fastify';
 import type { Pool, RowDataPacket } from 'mysql2/promise';
 import {
   LAW_PROCESS_PERSON_ROLES,
@@ -13,8 +13,10 @@ import {
   type LawProcessPersonRole,
 } from '@fokus/contracts';
 import type { LawSession } from '@fokus/auth';
-import { hasLawPermission, type LawRole } from './authorization.js';
+import type { LawRole } from './authorization.js';
+import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js';
 import { ModuleAccessService } from './module-access.js';
+import { lawContext } from './permission-gate.js';
 
 /**
  * Pessoas do processo (REI-707): vínculo de uma pessoa do cadastro com o processo, com papel. Uma pessoa tem um só papel
@@ -202,94 +204,78 @@ export function reusAddonRequired(env: NodeJS.ProcessEnv = process.env): boolean
   return env.LAW_REUS_ADDON_REQUIRED === '1';
 }
 
+/** Erros do vínculo de pessoa com processo, declarados uma vez para o handler central. */
+export const processPeopleErrors: readonly DomainErrorMapping[] = [
+  [ProcessPersonNotFoundError, 404, 'person_not_found'],
+  [ProcessPersonAlreadyLinkedError, 409, 'person_already_linked'],
+  [ProcessPersonFiscalDocumentRequiredError, 422, 'fiscal_document_required'],
+  [ProcessDefendantUnderageError, 422, 'defendant_underage'],
+  [ProcessPersonLinkNotFoundError, 404, 'link_not_found'],
+];
+
+const personParams = { type: 'object', additionalProperties: false, required: ['cnj', 'personId'], properties: {
+  cnj: { type: 'string', minLength: 1, maxLength: 25 }, personId: { type: 'string', minLength: 1, maxLength: 64 } } } as const;
+
 export function registerProcessPeopleRoutes(app: FastifyInstance, pool: Pool, find: FindProcess, isValidCnj: (cnj: string) => boolean,
   modules: ModuleAccessService = new ModuleAccessService(pool)): ProcessPeopleService {
   const service = new ProcessPeopleService(pool);
-  const session = (request: FastifyRequest) => (request as FastifyRequest & { lawSession: LawSession }).lawSession;
+  registerDomainErrors(app, processPeopleErrors);
   const defendantsEnabled = async (current: LawSession) => !reusAddonRequired() || (await modules.decide(current.tenant, 'pessoas.reus')).allowed;
 
   app.get<{ Params: { cnj: string } }>('/processes/:cnj/people', {
     schema: { params: cnjParams, response: { 200: lawProcessPeopleSchema } },
+    config: { permission: ['process.read', 'person.read'] },
   }, async (request, reply) => {
-    reply.header('Cache-Control', 'no-store');
-    const authorization = await app.authorizationService.resolve(session(request));
-    if (!authorization || !hasLawPermission(authorization, 'process.read') || !hasLawPermission(authorization, 'person.read')) {
-      return reply.code(403).send({ error: 'permission_denied' });
-    }
+    const { session, authorization } = lawContext(request);
     if (!isValidCnj(request.params.cnj)) return reply.code(422).send({ error: 'invalid_cnj' });
-    const process = await find(session(request), authorization.role, request.params.cnj);
+    const process = await find(session, authorization.role, request.params.cnj);
     if (!process) return reply.code(404).send({ error: 'process_not_found' });
-    const result: LawProcessPeople = { ...(await service.list(session(request), process.id)), defendantsEnabled: await defendantsEnabled(session(request)) };
+    const result: LawProcessPeople = { ...(await service.list(session, process.id)), defendantsEnabled: await defendantsEnabled(session) };
     return result;
   });
 
   app.post<{ Params: { cnj: string }; Body: LawProcessPersonLink }>('/processes/:cnj/people', {
     schema: { params: cnjParams, body: lawProcessPersonLinkSchema, response: { 201: lawProcessPersonSchema } },
+    config: { permission: ['process.create', 'person.read'] },
   }, async (request, reply) => {
-    reply.header('Cache-Control', 'no-store');
-    const authorization = await app.authorizationService.resolve(session(request));
-    if (!authorization || !hasLawPermission(authorization, 'process.create') || !hasLawPermission(authorization, 'person.read')) {
-      return reply.code(403).send({ error: 'permission_denied' });
-    }
+    const { session, authorization } = lawContext(request);
     if (!isValidCnj(request.params.cnj)) return reply.code(422).send({ error: 'invalid_cnj' });
-    const process = await find(session(request), authorization.role, request.params.cnj);
+    const process = await find(session, authorization.role, request.params.cnj);
     if (!process) return reply.code(404).send({ error: 'process_not_found' });
-    if (request.body.role === 'defendant' && !await defendantsEnabled(session(request))) {
+    if (request.body.role === 'defendant' && !await defendantsEnabled(session)) {
       return reply.code(403).send({ error: 'module_not_in_plan', module: 'pessoas.reus' });
     }
-    try {
-      return reply.code(201).send(await service.link(session(request), process.id, request.body));
-    } catch (error) {
-      if (error instanceof ProcessPersonNotFoundError) return reply.code(404).send({ error: 'person_not_found' });
-      if (error instanceof ProcessPersonAlreadyLinkedError) return reply.code(409).send({ error: 'person_already_linked' });
-      if (error instanceof ProcessPersonFiscalDocumentRequiredError) return reply.code(422).send({ error: 'fiscal_document_required' });
-      if (error instanceof ProcessDefendantUnderageError) return reply.code(422).send({ error: 'defendant_underage' });
-      throw error;
-    }
+    return reply.code(201).send(await service.link(session, process.id, request.body));
   });
 
   app.patch<{ Params: { cnj: string; personId: string }; Body: { role: LawProcessPersonRole } }>('/processes/:cnj/people/:personId', {
     schema: {
-      params: { type: 'object', additionalProperties: false, required: ['cnj', 'personId'], properties: {
-        cnj: { type: 'string', minLength: 1, maxLength: 25 }, personId: { type: 'string', minLength: 1, maxLength: 64 } } },
+      params: personParams,
       body: { type: 'object', additionalProperties: false, required: ['role'], properties: { role: { type: 'string', enum: [...LAW_PROCESS_PERSON_ROLES] } } },
       response: { 200: lawProcessPersonSchema },
     },
+    config: { permission: ['process.create', 'person.read'] },
   }, async (request, reply) => {
-    reply.header('Cache-Control', 'no-store');
-    const authorization = await app.authorizationService.resolve(session(request));
-    if (!authorization || !hasLawPermission(authorization, 'process.create') || !hasLawPermission(authorization, 'person.read')) {
-      return reply.code(403).send({ error: 'permission_denied' });
-    }
+    const { session, authorization } = lawContext(request);
     if (!isValidCnj(request.params.cnj)) return reply.code(422).send({ error: 'invalid_cnj' });
-    const process = await find(session(request), authorization.role, request.params.cnj);
+    const process = await find(session, authorization.role, request.params.cnj);
     if (!process) return reply.code(404).send({ error: 'process_not_found' });
-    if (request.body.role === 'defendant' && !await defendantsEnabled(session(request))) {
+    if (request.body.role === 'defendant' && !await defendantsEnabled(session)) {
       return reply.code(403).send({ error: 'module_not_in_plan', module: 'pessoas.reus' });
     }
-    try {
-      return await service.changeRole(session(request), process.id, request.params.personId, request.body.role);
-    } catch (error) {
-      if (error instanceof ProcessPersonLinkNotFoundError) return reply.code(404).send({ error: 'link_not_found' });
-      if (error instanceof ProcessDefendantUnderageError) return reply.code(422).send({ error: 'defendant_underage' });
-      throw error;
-    }
+    return service.changeRole(session, process.id, request.params.personId, request.body.role);
   });
 
   app.delete<{ Params: { cnj: string; personId: string } }>('/processes/:cnj/people/:personId', {
-    schema: { params: { type: 'object', additionalProperties: false, required: ['cnj', 'personId'], properties: {
-      cnj: { type: 'string', minLength: 1, maxLength: 25 }, personId: { type: 'string', minLength: 1, maxLength: 64 } } } },
+    schema: { params: personParams },
+    config: { permission: 'process.create' },
   }, async (request, reply) => {
-    reply.header('Cache-Control', 'no-store');
-    const authorization = await app.authorizationService.resolve(session(request));
-    if (!authorization || !hasLawPermission(authorization, 'process.create')) return reply.code(403).send({ error: 'permission_denied' });
+    const { session, authorization } = lawContext(request);
     if (!isValidCnj(request.params.cnj)) return reply.code(422).send({ error: 'invalid_cnj' });
-    const process = await find(session(request), authorization.role, request.params.cnj);
+    const process = await find(session, authorization.role, request.params.cnj);
     if (!process) return reply.code(404).send({ error: 'process_not_found' });
-    try { await service.unlink(session(request), process.id, request.params.personId); return reply.code(204).send(); } catch (error) {
-      if (error instanceof ProcessPersonLinkNotFoundError) return reply.code(404).send({ error: 'link_not_found' });
-      throw error;
-    }
+    await service.unlink(session, process.id, request.params.personId);
+    return reply.code(204).send();
   });
 
   return service;

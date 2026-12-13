@@ -1249,15 +1249,16 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     const audit = new AuditTrailService(pool);
     const admin = sessionFor('admin-synthetic');
     const found = await audit.search(admin, 'administrator', spaceId, '');
-    expect(found.map((record) => record.title)).toEqual(['Determinação auditada']);
-    expect(await audit.search(admin, 'administrator', spaceId, openCnj)).toHaveLength(1);
-    expect(await audit.search(admin, 'administrator', spaceId, secretCnj)).toEqual([]);
-    expect(await audit.search(lead, 'lead', spaceId, secretCnj)).toHaveLength(1);
+    expect(found.records.map((record) => record.title)).toEqual(['Determinação auditada']);
+    expect(found.nextCursor).toBeNull();
+    expect((await audit.search(admin, 'administrator', spaceId, openCnj)).records).toHaveLength(1);
+    expect((await audit.search(admin, 'administrator', spaceId, secretCnj)).records).toEqual([]);
+    expect((await audit.search(lead, 'lead', spaceId, secretCnj)).records).toHaveLength(1);
     const detail = await audit.detail(lead, 'lead', spaceId, created.id);
     expect(detail.templateVersion).toMatchObject({ number: 1, tasks: [{ title: 'Minutar auditada', dueInDays: 4 }] });
     expect(detail.tasks[0]!.trail.map((entry) => [entry.mode, entry.assignee?.subject ?? null]))
       .toEqual([['open', null], ['self_claim', 'server-synthetic']]);
-    const [secret] = await audit.search(server, 'server', spaceId, secretCnj);
+    const [secret] = (await audit.search(server, 'server', spaceId, secretCnj)).records;
     await expect(audit.detail(admin, 'administrator', spaceId, secret!.id)).rejects.toBeInstanceOf(AuditRecordNotFoundError);
     await expect(audit.detail(sessionFor('lead-synthetic', 'other-unit'), 'lead', spaceId, created.id)).rejects.toBeInstanceOf(AuditRecordNotFoundError);
 

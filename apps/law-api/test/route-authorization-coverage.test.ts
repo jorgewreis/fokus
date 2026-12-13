@@ -9,9 +9,22 @@ import { describe, expect, it } from 'vitest';
  */
 const sourceDir = join(__dirname, '..', 'src');
 const routePattern = /app\.(get|post|put|patch|delete)(?:<[^>]*>)?\('([^']+)'/g;
-// Auxiliares locais que verificam permissão antes de agir (conferidos em authorization, allocation-rules,
-// messages, space-configuration e expeditions): guard, run, correct, authorize, handle e write.
-const guardPattern = /\b(authorize|handle|guard|run|correct|write)\(|authorizationService\.resolve|hasLawPermission\(|requireSession|lawSession|\bsession\(request\)/;
+// Desde a etapa 3 (plano de 12/12/2026) a única forma aceita é `config.permission`, resolvido pelo gate em
+// permission-gate.ts. O bloco da rota mostra `permission:` direto ou `config: nome`, em que `nome` é uma constante do
+// mesmo arquivo declarada com `permission:` (as correções de expedição dividem uma). Rotas sem isso precisam estar em
+// `intentionallyUnguarded`.
+const guardPattern = /\bpermission: /;
+const sharedConfigPattern = /\bconfig: ([A-Za-z_$][\w$]*)\b/;
+
+function declaresPermission(source: string, name: string): boolean {
+  return new RegExp(`const ${name} = \\{[^\n]*\\bpermission: `).test(source);
+}
+
+function guarded(source: string, block: string): boolean {
+  if (guardPattern.test(block)) return true;
+  const shared = sharedConfigPattern.exec(block);
+  return shared !== null && declaresPermission(source, shared[1]);
+}
 
 // Rotas que não exigem permissão de módulo: autenticação, sessão, saúde e projeção interna por segredo.
 const intentionallyUnguarded = new Set([
@@ -28,15 +41,15 @@ const intentionallyUnguarded = new Set([
   'POST /internal/unit-summaries',
 ]);
 
-function routeBlocks(source: string): Array<{ key: string; block: string }> {
+function routeBlocks(source: string): Array<{ key: string; block: string; source: string }> {
   const lines = source.split('\n');
-  const blocks: Array<{ key: string; block: string }> = [];
+  const blocks: Array<{ key: string; block: string; source: string }> = [];
   lines.forEach((line, index) => {
     for (const match of line.matchAll(routePattern)) {
       const following = lines.slice(index, index + 40);
       const nextRoute = following.findIndex((candidate, offset) => offset > 0 && /app\.(get|post|put|patch|delete)/.test(candidate));
       const block = following.slice(0, nextRoute === -1 ? following.length : nextRoute).join('\n');
-      blocks.push({ key: `${match[1].toUpperCase()} ${match[2]}`, block });
+      blocks.push({ key: `${match[1].toUpperCase()} ${match[2]}`, block, source });
     }
   });
   return blocks;
@@ -54,7 +67,7 @@ describe('cobertura de autorização das rotas', () => {
   it('toda rota tem verificação de sessão ou permissão, ou está na lista explícita', () => {
     const unguarded = routes
       .filter((route) => !intentionallyUnguarded.has(route.key))
-      .filter((route) => !guardPattern.test(route.block))
+      .filter((route) => !guarded(route.source, route.block))
       .map((route) => `${route.file}: ${route.key}`);
     expect(unguarded).toEqual([]);
   });

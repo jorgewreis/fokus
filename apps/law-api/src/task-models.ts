@@ -1,10 +1,12 @@
 import { absentSubjectsOn, calendarDayOf } from './unit-calendar.js';
 import { randomUUID } from 'node:crypto';
-import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { FastifyInstance } from 'fastify';
 import type { LawSession } from '@fokus/auth';
 import type { Pool, PoolConnection, RowDataPacket } from 'mysql2/promise';
-import { canReadProcessInScope, hasLawPermission, type LawRole, type ProcessAccess } from './authorization.js';
+import { canReadProcessInScope, type LawRole, type ProcessAccess } from './authorization.js';
 import { openTaskDemand } from './allocation-rules.js';
+import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js';
+import { lawContext } from './permission-gate.js';
 import { effectiveTransitions, stageFlowProblem, STAGE_NATURES, type StageFlowInput, type StageNature } from './task-stage-flow.js';
 
 /**
@@ -425,56 +427,38 @@ const bodySchema = {
   },
 } as const;
 
+/** Erros do modelo de tarefa traduzidos pelo handler central (http-errors.ts). */
+export const taskModelErrors: readonly DomainErrorMapping[] = [
+  [TaskModelNotFoundError, 404, 'task_model_not_found'],
+  [TaskModelInvalidError, 422, 'invalid_task_model'],
+  [TaskModelAssigneeNotFoundError, 422, 'invalid_assignee'],
+  [TaskModelNameTakenError, 409, 'task_model_name_taken'],
+];
+
 export function registerTaskModelRoutes(app: FastifyInstance, pool: Pool): void {
   const service = new TaskModelService(pool);
-  const authorize = async (request: FastifyRequest, permission: 'work.read' | 'work.catalog.manage') => {
-    const authorization = await app.authorizationService.resolve((request as FastifyRequest & { lawSession: LawSession }).lawSession);
-    return Boolean(authorization && hasLawPermission(authorization, permission));
-  };
-  const session = (request: FastifyRequest) => (request as FastifyRequest & { lawSession: LawSession }).lawSession;
-  const failure = (error: unknown, reply: { code(status: number): { send(body: unknown): unknown } }) => {
-    if (error instanceof TaskModelNotFoundError) return reply.code(404).send({ error: 'task_model_not_found' });
-    if (error instanceof TaskModelInvalidError) return reply.code(422).send({ error: 'invalid_task_model' });
-    if (error instanceof TaskModelAssigneeNotFoundError) return reply.code(422).send({ error: 'invalid_assignee' });
-    if (error instanceof TaskModelNameTakenError) return reply.code(409).send({ error: 'task_model_name_taken' });
-    throw error;
-  };
+  registerDomainErrors(app, taskModelErrors);
 
-  app.get<{ Params: { spaceId: string } }>('/workspaces/:spaceId/task-models', { schema: { params: spaceParams } }, async (request, reply) => {
-    reply.header('Cache-Control', 'no-store');
-    if (!await authorize(request, 'work.read')) return reply.code(403).send({ error: 'permission_denied' });
-    return service.list(session(request), request.params.spaceId);
-  });
+  app.get<{ Params: { spaceId: string } }>('/workspaces/:spaceId/task-models', {
+    schema: { params: spaceParams }, config: { permission: 'work.read' },
+  }, async (request) => service.list(lawContext(request).session, request.params.spaceId));
 
   app.post<{ Params: { spaceId: string }; Body: TaskModelInput }>('/workspaces/:spaceId/task-models', {
-    schema: { params: spaceParams, body: bodySchema },
-  }, async (request, reply) => {
-    reply.header('Cache-Control', 'no-store');
-    if (!await authorize(request, 'work.catalog.manage')) return reply.code(403).send({ error: 'permission_denied' });
-    try { return reply.code(201).send(await service.create(session(request), request.params.spaceId, request.body)); } catch (error) { return failure(error, reply); }
-  });
+    schema: { params: spaceParams, body: bodySchema }, config: { permission: 'work.catalog.manage' },
+  }, async (request, reply) => reply.code(201).send(await service.create(lawContext(request).session, request.params.spaceId, request.body)));
 
   app.put<{ Params: { spaceId: string; modelId: string }; Body: TaskModelInput }>('/workspaces/:spaceId/task-models/:modelId', {
-    schema: { params: modelParams, body: bodySchema },
-  }, async (request, reply) => {
-    reply.header('Cache-Control', 'no-store');
-    if (!await authorize(request, 'work.catalog.manage')) return reply.code(403).send({ error: 'permission_denied' });
-    try { return await service.publishVersion(session(request), request.params.spaceId, request.params.modelId, request.body); } catch (error) { return failure(error, reply); }
-  });
+    schema: { params: modelParams, body: bodySchema }, config: { permission: 'work.catalog.manage' },
+  }, async (request) => service.publishVersion(lawContext(request).session, request.params.spaceId, request.params.modelId, request.body));
 
   app.delete<{ Params: { spaceId: string; modelId: string } }>('/workspaces/:spaceId/task-models/:modelId', {
-    schema: { params: modelParams },
+    schema: { params: modelParams }, config: { permission: 'work.catalog.manage' },
   }, async (request, reply) => {
-    reply.header('Cache-Control', 'no-store');
-    if (!await authorize(request, 'work.catalog.manage')) return reply.code(403).send({ error: 'permission_denied' });
-    try { await service.archive(session(request), request.params.spaceId, request.params.modelId); return reply.code(204).send(); } catch (error) { return failure(error, reply); }
+    await service.archive(lawContext(request).session, request.params.spaceId, request.params.modelId);
+    return reply.code(204).send();
   });
 
   app.post<{ Params: { spaceId: string } }>('/workspaces/:spaceId/task-models/migrate-from-templates', {
-    schema: { params: spaceParams },
-  }, async (request, reply) => {
-    reply.header('Cache-Control', 'no-store');
-    if (!await authorize(request, 'work.catalog.manage')) return reply.code(403).send({ error: 'permission_denied' });
-    try { return await service.migrateFromExpeditionTemplates(session(request), request.params.spaceId); } catch (error) { return failure(error, reply); }
-  });
+    schema: { params: spaceParams }, config: { permission: 'work.catalog.manage' },
+  }, async (request) => service.migrateFromExpeditionTemplates(lawContext(request).session, request.params.spaceId));
 }

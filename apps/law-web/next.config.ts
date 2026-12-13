@@ -87,6 +87,8 @@ const nextConfig: NextConfig = {
         // Endereços do sistema podem trazer números de processo: para outro site vai só a origem.
         { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
         { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=(), payment=(), usb=()' },
+        // HSTS (REI-688): um ano e subdomínios, igual ao vhost. Só no build de produção; em http o navegador o ignora.
+        ...(process.env.NODE_ENV === 'production' ? [{ key: 'Strict-Transport-Security', value: 'max-age=31536000; includeSubDomains' }] : []),
         { key: 'Content-Security-Policy-Report-Only', value: contentSecurityPolicyReportOnly },
         ...frameHeaders,
       ],

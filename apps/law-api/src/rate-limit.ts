@@ -1,3 +1,6 @@
+import type { FastifyInstance } from 'fastify';
+import rateLimit from '@fastify/rate-limit';
+
 export type RateLimit = { max: number; windowMs: number };
 export type RateLimitDecision = { allowed: true } | { allowed: false; retryAfterSeconds: number };
 
@@ -50,4 +53,27 @@ export function readRateLimit(value: string | undefined, fallback: RateLimit): R
   if (value === undefined) return fallback;
   if (!/^[1-9]\d*$/.test(value.trim())) throw new Error(`Limite de tentativas deve ser um inteiro positivo, recebido: ${JSON.stringify(value)}`);
   return { max: Number(value), windowMs: fallback.windowMs };
+}
+
+/**
+ * Teto global por endereço (REI-688): protege o VPS de 1 vCPU de rajadas e varreduras antes de qualquer rota. Contador em
+ * memória, como o do login; com mais de uma instância, cada uma conta à parte. O login mantém o limite próprio por conta
+ * (`DEFAULT_AUTH_RATE_LIMITS`). As rotas de saúde ficam fora: o PM2 e o monitor as consultam sem parar e não podem
+ * virar 429. Deve ser registrado antes das rotas, como todo plugin do Fastify que decora o ciclo da requisição.
+ */
+export async function registerGlobalRateLimit(app: FastifyInstance, limit: RateLimit): Promise<void> {
+  await app.register(rateLimit, {
+    global: true,
+    max: limit.max,
+    timeWindow: limit.windowMs,
+    allowList: (request) => request.url === '/health' || request.url.startsWith('/health/'),
+    // O plugin lança o que o builder devolve; o statusCode do erro é o que o Fastify responde (sem ele seria 500).
+    errorResponseBuilder: (_request, context) => {
+      const retryAfterSeconds = Math.max(1, Math.ceil(context.ttl / 1000));
+      const error = new Error(`Muitas requisições deste endereço. Tente de novo em ${retryAfterSeconds} s.`) as Error & { statusCode: number; code: string };
+      error.statusCode = context.statusCode;
+      error.code = 'rate_limited';
+      return error;
+    },
+  });
 }

@@ -2,7 +2,8 @@
 .people-saved { margin: 0 0 12px; padding: 10px 14px; border: 1px solid var(--law-border); border-radius: var(--law-radius-md); background: var(--law-surface); font-size: 13px; }
 .people-toolbar__search { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .people-table .people-name { font-weight: 500; color: var(--law-ink); }
-.people-limit { padding: 10px 16px; }
+.people-limit { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px; }
+.people-limit p { margin: 0; }
 
 .task-panel.people-dialog { width: min(600px, 100%); }
 .people-dialog__state { display: grid; gap: 10px; padding: 18px; }

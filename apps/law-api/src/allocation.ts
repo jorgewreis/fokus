@@ -1,6 +1,6 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { Pool, PoolConnection, RowDataPacket } from 'mysql2/promise';
-import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { FastifyInstance } from 'fastify';
 import {
   lawAllocationRequestSchema,
   type LawAllocationDraw,
@@ -10,6 +10,8 @@ import {
 } from '@fokus/contracts';
 import type { LawSession } from '@fokus/auth';
 import { openTaskDemand, resolveRuleAssignee } from './allocation-rules.js';
+import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js';
+import { lawContext } from './permission-gate.js';
 import { absentSubjectsOn, calendarDayOf } from './unit-calendar.js';
 import {
   canReadProcessInScope,
@@ -199,26 +201,25 @@ export class AllocationService {
   }
 }
 
+export const allocationErrors: readonly DomainErrorMapping[] = [
+  [AllocationNotAllowedError, 403, 'permission_denied'],
+  [AllocationPolicyError, 403, 'unit_policy_denied'],
+  [AllocationItemNotFoundError, 404, 'work_item_not_found'],
+  [AlreadyAllocatedError, 409, 'already_allocated'],
+  [NoAllocationCandidateError, 409, 'no_allocation_candidate'],
+];
+
 export function registerAllocationRoutes(app: FastifyInstance, pool: Pool): void {
   const service = new AllocationService(pool);
+  registerDomainErrors(app, allocationErrors);
+  // A permissão depende do modo (reivindicar exige work.update; indicar, work.assign): o serviço decide com o snapshot.
   app.post<{ Params: { spaceId: string; workItemId: string }; Body: { mode: LawAllocationMode } }>('/workspaces/:spaceId/work-items/:workItemId/allocation', {
     schema: { params: { type: 'object', additionalProperties: false, required: ['spaceId', 'workItemId'], properties: {
       spaceId: { type: 'string', minLength: 1, maxLength: 64 }, workItemId: { type: 'string', minLength: 1, maxLength: 64 },
     } }, body: lawAllocationRequestSchema },
-  }, async (request, reply) => {
-    const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
-    const authorization = await app.authorizationService.resolve(session);
-    reply.header('Cache-Control', 'no-store');
-    if (!authorization) return reply.code(403).send({ error: 'permission_denied' });
-    try {
-      return await service.allocate(session, authorization, request.params.spaceId, request.params.workItemId, request.body.mode);
-    } catch (error) {
-      if (error instanceof AllocationNotAllowedError) return reply.code(403).send({ error: 'permission_denied' });
-      if (error instanceof AllocationPolicyError) return reply.code(403).send({ error: 'unit_policy_denied' });
-      if (error instanceof AllocationItemNotFoundError) return reply.code(404).send({ error: 'work_item_not_found' });
-      if (error instanceof AlreadyAllocatedError) return reply.code(409).send({ error: 'already_allocated' });
-      if (error instanceof NoAllocationCandidateError) return reply.code(409).send({ error: 'no_allocation_candidate' });
-      throw error;
-    }
+    config: { permission: 'authorized' },
+  }, async (request) => {
+    const { session, authorization } = lawContext(request);
+    return service.allocate(session, authorization, request.params.spaceId, request.params.workItemId, request.body.mode);
   });
 }

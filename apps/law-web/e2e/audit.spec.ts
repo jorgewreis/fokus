@@ -16,7 +16,7 @@ test('shows the source version and the draw behind an allocation', async ({ page
   const calls = await mockApi(page, {
     ...signedIn,
     'GET /auth/authorization': { status: 200, body: { ...authorization, permissions: ['work.read', 'audit.read'] } },
-    'GET /workspaces/space/audit/records': { status: 200, body: [record] },
+    'GET /workspaces/space/audit/records': { status: 200, body: { records: [record], nextCursor: null } },
     'GET /workspaces/space/audit/records/record': { status: 200, body: {
       ...record,
       templateVersion: { number: 1, publishedAt: '2026-11-01T12:00:00.000Z', tasks: [{ position: 1, title: 'Minutar', dueInDays: 4 }] },
@@ -45,8 +45,8 @@ test('audits any of the workspaces of the unit', async ({ page }) => {
     ...signedIn,
     'GET /auth/authorization': { status: 200, body: { ...authorization, permissions: ['work.read', 'audit.read'] } },
     'GET /workspaces': { status: 200, body: [{ id: 'space', code: 'one', name: 'Primeiro' }, { id: 'second', code: 'two', name: 'Segundo' }] },
-    'GET /workspaces/space/audit/records': { status: 200, body: [record] },
-    'GET /workspaces/second/audit/records': { status: 200, body: [{ ...record, id: 'other', title: 'Registro do segundo espaço' }] },
+    'GET /workspaces/space/audit/records': { status: 200, body: { records: [record], nextCursor: null } },
+    'GET /workspaces/second/audit/records': { status: 200, body: { records: [{ ...record, id: 'other', title: 'Registro do segundo espaço' }], nextCursor: null } },
   });
   await page.goto('/audit');
   await page.getByRole('tab', { name: 'Expedições e tarefas' }).click();
@@ -61,7 +61,7 @@ test('summarises the records with indicators and an insight', async ({ page }) =
   await mockApi(page, {
     ...signedIn,
     'GET /auth/authorization': { status: 200, body: { ...authorization, permissions: ['work.read', 'audit.read'] } },
-    'GET /workspaces/space/audit/records': { status: 200, body: [record, { ...record, id: 'loose', kind: 'task', title: 'Avulsa', migratedTemplate: null }] },
+    'GET /workspaces/space/audit/records': { status: 200, body: { records: [record, { ...record, id: 'loose', kind: 'task', title: 'Avulsa', migratedTemplate: null }], nextCursor: null } },
   });
   await page.goto('/audit');
   await page.getByRole('tab', { name: 'Expedições e tarefas' }).click();

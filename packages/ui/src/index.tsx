@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 
 export { ModalDialog, useModalDialog, type ModalDialogProps } from './modal-dialog';
+export { KpiChange, KpiNumber, KpiTile, Sparkline, kpiChangeText, kpiChangeTone, sparklinePath, type KpiChangeTone, type KpiChangeValue, type KpiTileProps } from './kpi';
 
 export interface PageShellProps {
   children: ReactNode;

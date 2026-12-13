@@ -297,9 +297,10 @@ function Frame({ pathname, unit, user, permissions = [], children }: FrameProps)
   useEffect(() => {
     // Referrer is used only to adjust layout, never to grant access. When a host suppresses
     // referrer, reserve room conservatively; other identifiable iframe hosts are unaffected.
+    // The host is the site configured in NEXT_PUBLIC_LAW_LEGACY_SITE_ORIGIN (DEV, staging or production), never a fixed name.
     let origin = '';
     try { origin = new URL(document.referrer).origin; } catch { /* no referrer */ }
-    const legacyHost = window.self !== window.top && (!origin || origin === 'https://dev.ios1vcrime.com.br');
+    const legacyHost = window.self !== window.top && (!origin || origin === legacyOrigin);
     if (shell.current) shell.current.dataset.legacyHost = String(legacyHost);
   }, []);
   return (

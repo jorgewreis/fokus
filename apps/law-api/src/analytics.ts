@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Pool, PoolConnection, RowDataPacket } from 'mysql2/promise';
-import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyInstance } from 'fastify';
 import {
   LAW_ANALYTICS_DEFAULT_LAYOUT,
   LAW_ANALYTICS_DIMENSIONS,
@@ -14,7 +14,9 @@ import {
   type LawAnalyticsReport,
 } from '@fokus/contracts';
 import type { LawSession } from '@fokus/auth';
-import { hasLawPermission, processVisibilitySql, type LawPermission, type LawRole } from './authorization.js';
+import { processVisibilitySql, type LawRole } from './authorization.js';
+import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js';
+import { lawContext } from './permission-gate.js';
 import { localDayBounds, namedDayBounds } from './work-listing.js';
 
 /** Grupos menores que este número de tarefas não expõem contagens, para evitar inferência sobre poucos casos. */
@@ -219,65 +221,43 @@ const spaceParams = {
   properties: { spaceId: { type: 'string', minLength: 1, maxLength: 64 } },
 } as const;
 
+export const analyticsErrors: readonly DomainErrorMapping[] = [
+  [InvalidAnalyticsPeriodError, 400, 'invalid_period'],
+  [AnalyticsWorkspaceNotFoundError, 404, 'workspace_not_found'],
+  [InvalidAnalyticsLayoutError, 400, 'invalid_layout'],
+];
+
 export function registerAnalyticsRoutes(app: FastifyInstance, pool: Pool, service = new AnalyticsService(pool)): void {
-  const authorize = async (request: FastifyRequest, reply: FastifyReply, permission: LawPermission) => {
-    reply.header('Cache-Control', 'no-store');
-    const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
-    const authorization = await app.authorizationService.resolve(session);
-    if (!authorization || !hasLawPermission(authorization, permission)) {
-      reply.code(403).send({ error: 'permission_denied' });
-      return null;
-    }
-    return { session, role: authorization.role };
-  };
-  const badRequest = (error: unknown, reply: FastifyReply) => {
-    if (error instanceof InvalidAnalyticsPeriodError) return reply.code(400).send({ error: 'invalid_period' });
-    if (error instanceof AnalyticsWorkspaceNotFoundError) return reply.code(404).send({ error: 'workspace_not_found' });
-    if (error instanceof InvalidAnalyticsLayoutError) return reply.code(400).send({ error: 'invalid_layout' });
-    throw error;
-  };
+  registerDomainErrors(app, analyticsErrors);
   type ReportQuery = { dimension?: string; createdFrom?: string; createdTo?: string };
 
   app.get<{ Params: { spaceId: string }; Querystring: ReportQuery }>('/workspaces/:spaceId/analytics/report', {
-    schema: { params: spaceParams, querystring: analyticsReportQuerySchema },
-  }, async (request, reply) => {
-    const access = await authorize(request, reply, 'work.read');
-    if (!access) return reply;
-    try {
-      const filter = parseAnalyticsFilter(request.query);
-      return reply.send(await service.report(access.session, access.role, request.params.spaceId, filter));
-    } catch (error) { return badRequest(error, reply); }
+    schema: { params: spaceParams, querystring: analyticsReportQuerySchema }, config: { permission: 'work.read' },
+  }, async (request) => {
+    const { session, authorization } = lawContext(request);
+    const filter = parseAnalyticsFilter(request.query);
+    return service.report(session, authorization.role, request.params.spaceId, filter);
   });
 
   app.get<{ Params: { spaceId: string }; Querystring: ReportQuery }>('/workspaces/:spaceId/analytics/report.csv', {
-    schema: { params: spaceParams, querystring: analyticsReportQuerySchema },
+    schema: { params: spaceParams, querystring: analyticsReportQuerySchema }, config: { permission: 'work.read' },
   }, async (request, reply) => {
-    const access = await authorize(request, reply, 'work.read');
-    if (!access) return reply;
-    try {
-      const filter = parseAnalyticsFilter(request.query);
-      const report = await service.report(access.session, access.role, request.params.spaceId, { ...filter, dimension: filter.dimension ?? 'stage' });
-      await service.recordExport(pool, access.session, { ...filter, dimension: report.dimension });
-      reply.header('Content-Type', 'text/csv; charset=utf-8');
-      reply.header('Content-Disposition', 'attachment; filename="central-analitica.csv"');
-      return reply.send(toCsv(report));
-    } catch (error) { return badRequest(error, reply); }
+    const { session, authorization } = lawContext(request);
+    const filter = parseAnalyticsFilter(request.query);
+    const report = await service.report(session, authorization.role, request.params.spaceId, { ...filter, dimension: filter.dimension ?? 'stage' });
+    await service.recordExport(pool, session, { ...filter, dimension: report.dimension });
+    reply.header('Content-Type', 'text/csv; charset=utf-8');
+    reply.header('Content-Disposition', 'attachment; filename="central-analitica.csv"');
+    return reply.send(toCsv(report));
   });
 
-  app.get('/me/view-preferences/analytics', async (request, reply) => {
-    const access = await authorize(request, reply, 'work.read');
-    if (!access) return reply;
-    return reply.send(await service.readLayout(access.session));
-  });
+  app.get('/me/view-preferences/analytics', { config: { permission: 'work.read' } },
+    async (request) => service.readLayout(lawContext(request).session));
 
   app.put<{ Body: LawAnalyticsLayout }>('/me/view-preferences/analytics', {
-    schema: { body: analyticsLayoutSchema },
+    schema: { body: analyticsLayoutSchema }, config: { permission: 'work.read' },
   }, async (request, reply) => {
-    const access = await authorize(request, reply, 'work.read');
-    if (!access) return reply;
-    try {
-      await service.saveLayout(access.session, request.body);
-      return reply.code(204).send();
-    } catch (error) { return badRequest(error, reply); }
+    await service.saveLayout(lawContext(request).session, request.body);
+    return reply.code(204).send();
   });
 }

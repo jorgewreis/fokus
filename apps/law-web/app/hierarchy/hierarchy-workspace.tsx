@@ -2,12 +2,12 @@
 
 import Button from '../action-button';
 import type { LawHierarchyRule, LawHierarchyRuleChange, LawWorkSpaceSummary } from '@fokus/contracts';
-import { EmptyState, PageShell } from '@fokus/ui';
+import { EmptyState, KpiTile, PageShell } from '@fokus/ui';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
 import { WorkspaceSelect } from '../tasks/task-workspace';
 import { useLawSession } from '../session-context';
-import { Count, percent, stagger } from '../analytics/charts';
+import { percent, stagger } from '../analytics/charts';
 import { plural } from '../tasks/format';
 
 type Data = { spaces: LawWorkSpaceSummary[]; rules: LawHierarchyRule[]; space: LawWorkSpaceSummary };
@@ -163,11 +163,7 @@ function RuleList({ data, onChanged }: { data: Data; onChanged: () => void }) {
     <div className="hierarchy-layout">
       <div className="hierarchy-kpis">
         {kpis.map((card, index) => (
-          <article key={card.title} className="hierarchy-kpi" style={stagger(index)}>
-            <h2>{card.title}</h2>
-            <p className="hierarchy-kpi__num"><Count value={card.value} /><span className="hierarchy-kpi__unit">{card.unit}</span></p>
-            <p className="hierarchy-kpi__hint">{card.hint}</p>
-          </article>
+          <KpiTile key={card.title} title={card.title} value={card.value} unit={card.unit} hint={card.hint} index={index} />
         ))}
       </div>
       <div className="hierarchy-split">

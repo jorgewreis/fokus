@@ -25,7 +25,7 @@
 # Uso, como root (por exemplo, por um timer do systemd): bash backup-dev-database.sh
 set -euo pipefail
 
-DB_NAME="fokus_dev"
+DB_NAME="${DB_NAME:-fokus_dev}"  # a produção passa o próprio banco pelo ambiente do timer
 CNF="${BACKUP_CNF:-/root/.fokus-backup.cnf}"
 OUT_DIR="${BACKUP_DIR:-/var/backups/fokus-law}"
 RETENTION_DAYS="${RETENTION_DAYS:-14}"

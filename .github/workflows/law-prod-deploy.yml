@@ -1,0 +1,60 @@
+name: Fokus Law — deploy PRODUÇÃO
+
+# Só manual, e só com aprovação: o environment "law-prod" deve ter revisores obrigatórios no GitHub (Settings →
+# Environments → law-prod → Required reviewers); o job fica suspenso até alguém aprovar. Nada aqui publica sozinho, e
+# nenhum push dispara este workflow. Regras adicionais, aplicadas por law-deploy.yml:
+#   - ref precisa ser SHA completo ou tag law-vX.Y.Z (nunca branch), com os checks do GitHub Actions verdes;
+#   - migrações pendentes só são aplicadas com apply_migrations=true; o padrão lista e para;
+#   - o bundle publicado fica guardado como artefato do run por 14 dias.
+# Endereço de produção: https://law.fokuscloud.com.br (decisão do Jorge, 13/12/2026). Não há staging: o ensaio é o DEV
+# com o mesmo SHA. Nada vai a produção sem o ok explícito do Jorge, dado na aprovação do environment.
+# Segredos do environment: LAW_SSH_KEY_B64, LAW_SSH_HOST, LAW_SSH_USER, LAW_SSH_KNOWN_HOSTS, LAW_PATH.
+# Variáveis: LAW_WEB_ORIGIN=https://law.fokuscloud.com.br, LAW_FRAME_ANCESTORS=https://law.fokuscloud.com.br (o site da
+# Vara passa a ser servido pelo próprio Law; ios1vcrime.com.br redireciona para lá, decisão de 13/12/2026),
+# LAW_LEGACY_SITE_ORIGIN (off, salvo endereço próprio para o site antigo).
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: SHA completo ou tag law-vX.Y.Z já ensaiado no DEV (mesmo commit)
+        type: string
+        default: ''
+      rollback_to:
+        description: 'Reverter: SHA completo de uma release já no servidor (ignora ref; sem build nem migração)'
+        type: string
+        default: ''
+      apply_migrations:
+        description: Aplicar migrações pendentes (o padrão só lista e interrompe)
+        type: boolean
+        default: false
+      confirmacao:
+        description: 'Digite exatamente: publicar em producao'
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  checks: read
+
+jobs:
+  confirmar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - env:
+          CONFIRMACAO: ${{ inputs.confirmacao }}
+        run: |
+          test "$CONFIRMACAO" = "publicar em producao" || { echo "Confirmação ausente ou diferente de 'publicar em producao'. Nada foi feito." >&2; exit 1; }
+  deploy:
+    needs: confirmar
+    uses: ./.github/workflows/law-deploy.yml
+    with:
+      environment: law-prod
+      ref: ${{ inputs.ref }}
+      rollback_to: ${{ inputs.rollback_to }}
+      apply_migrations: ${{ inputs.apply_migrations }}
+      require_ci: true
+      immutable_ref: true
+      keep_artifact: true
+    secrets: inherit

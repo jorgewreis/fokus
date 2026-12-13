@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Pool, PoolConnection, RowDataPacket } from 'mysql2/promise';
-import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyInstance } from 'fastify';
 import {
   defaultLawTaskOrderingWeights,
   LAW_LEGAL_PRIORITY_CODES,
@@ -14,7 +14,8 @@ import {
   type LawTaskRankingCriterion,
 } from '@fokus/contracts';
 import type { LawSession } from '@fokus/auth';
-import { hasLawPermission, type LawPermission } from './authorization.js';
+import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js';
+import { lawContext } from './permission-gate.js';
 
 export class InvalidOrderingWeightsError extends Error {}
 
@@ -182,36 +183,23 @@ export class OrderingWeightsService {
   }
 }
 
+/** Pesos fora do inteiro limitado, recusados pelo serviço ao gravar. */
+export const orderingErrors: readonly DomainErrorMapping[] = [
+  [InvalidOrderingWeightsError, 422, 'invalid_ordering_weights'],
+];
+
 export function registerOrderingRoutes(app: FastifyInstance, pool: Pool, service = new OrderingWeightsService(pool)): void {
-  const authorize = async (request: FastifyRequest, reply: FastifyReply, permission: LawPermission) => {
-    reply.header('Cache-Control', 'no-store');
-    const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
-    const authorization = await app.authorizationService.resolve(session);
-    if (!authorization || !hasLawPermission(authorization, permission)) {
-      reply.code(403).send({ error: 'permission_denied' });
-      return null;
-    }
-    return session;
-  };
+  registerDomainErrors(app, orderingErrors);
 
-  app.get('/ordering-weights', async (request, reply) => {
-    const session = await authorize(request, reply, 'work.read');
-    if (!session) return reply;
-    return reply.send(await service.read(session));
-  });
+  app.get('/ordering-weights', { config: { permission: 'work.read' } }, async (request) => service.read(lawContext(request).session));
 
+  // Only the profiles that manage the work catalog, the unit's lead and administrator, define the weights.
   app.put<{ Body: LawTaskOrderingWeights }>('/ordering-weights', {
     schema: { body: lawTaskOrderingWeightsSchema },
-  }, async (request, reply) => {
-    // Only the profiles that manage the work catalog, the unit's lead and administrator, define the weights.
-    const session = await authorize(request, reply, 'work.catalog.manage');
-    if (!session) return reply;
-    try {
-      await service.save(session, request.body);
-    } catch (error) {
-      if (error instanceof InvalidOrderingWeightsError) return reply.code(422).send({ error: 'invalid_ordering_weights' });
-      throw error;
-    }
-    return reply.send(await service.read(session));
+    config: { permission: 'work.catalog.manage' },
+  }, async (request) => {
+    const { session } = lawContext(request);
+    await service.save(session, request.body);
+    return service.read(session);
   });
 }

@@ -1,0 +1,10 @@
+[Unit]
+Description=Fokus Law: backup diário às 02:30 de Salvador
+
+[Timer]
+OnCalendar=*-*-* 02:30:00 America/Bahia
+RandomizedDelaySec=15min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

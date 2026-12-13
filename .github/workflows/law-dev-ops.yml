@@ -1,7 +1,7 @@
 name: Fokus Law — operações do DEV
 
 # Manual. Executa uma operação fixa no servidor do DEV pela conta fokus_deploy, que só pode
-# rodar os quatro wrappers em /usr/local/sbin via sudo (ver deploy/law-dev/ops/install-ops.sh).
+# rodar os cinco wrappers em /usr/local/sbin via sudo (ver deploy/law-dev/ops/install-ops.sh).
 # Segredos (environment law-dev): LAW_DEV_OPS_SSH_KEY_B64, LAW_DEV_OPS_SSH_USER,
 # LAW_DEV_SSH_HOST e LAW_DEV_SSH_KNOWN_HOSTS (o known_hosts é conferido no console, nunca por ssh-keyscan).
 on:
@@ -15,6 +15,7 @@ on:
           - check-node
           - provision-backup
           - backup
+          - offsite-backup
           - restore-rehearsal
 
 permissions:
@@ -56,7 +57,7 @@ jobs:
         run: |
           set -euo pipefail
           case "$TASK" in
-            check-node|provision-backup|backup|restore-rehearsal) ;;
+            check-node|provision-backup|backup|offsite-backup|restore-rehearsal) ;;
             *) echo "Operação inválida: $TASK" >&2; exit 1 ;;
           esac
           ssh -i ~/.ssh/fokus_ops -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \

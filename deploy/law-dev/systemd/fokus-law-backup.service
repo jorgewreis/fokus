@@ -1,0 +1,12 @@
+[Unit]
+Description=Fokus Law: backup lógico do banco e cópia off-site cifrada
+After=network-online.target mysql.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# Primeiro o dump local (backup-dev-database.sh); só se ele der certo, a cópia cifrada para fora (offsite-backup.sh).
+ExecStart=/usr/local/sbin/fokus-law-backup
+ExecStart=/usr/local/sbin/fokus-law-offsite-backup
+Nice=10
+IOSchedulingClass=idle

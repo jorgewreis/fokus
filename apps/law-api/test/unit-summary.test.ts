@@ -2,12 +2,13 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import type { LawSession } from '@fokus/auth';
 import type { Pool } from 'mysql2/promise';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { AuthorizationService, AuthorizationSnapshot } from '../src/authorization.js';
+import type { AuthorizationSnapshot } from '../src/authorization.js';
 import { PROJECTION_MAX_SKEW_MS } from '../src/unit-projection.js';
 import {
   parseSummaryEnvelope, parseSummaryPayload, registerUnitSummaryIngestRoute, registerUnitSummaryRoutes, summarySignature, verifySummarySignature,
   type UnitSummaryEnvelope,
 } from '../src/unit-summary.js';
+import { buildRouteTestApp, syntheticAuthorization } from './helpers/route-app.js';
 
 const secret = 'segredo-de-teste-com-mais-de-trinta-e-dois-bytes';
 const issuer = 'https://dev.fokuscloud.com.br';
@@ -137,10 +138,7 @@ describe('rotas do resumo da unidade', () => {
 
   async function buildRead(permissions: AuthorizationSnapshot['permissions'], moduleEnabled = true) {
     const session = { issuer, subject: 'chefe', tenant: { organizationId: 'tjba', unitId: '1vcrime-ilheus' } } as LawSession;
-    app = Fastify();
-    app.decorateRequest('lawSession', null);
-    app.addHook('onRequest', async (request) => { request.lawSession = session; });
-    app.decorate('authorizationService', { resolve: async () => ({ role: 'lead', moduleEnabled, permissions, policies: {}, substitute: false }) } as unknown as AuthorizationService);
+    app = buildRouteTestApp({ session, authorization: syntheticAuthorization(permissions, { role: 'lead', roles: ['lead'], moduleEnabled }) });
     registerUnitSummaryRoutes(app, fakePool().pool, 'https://dev.fokuscloud.com.br/portal/fokus-law');
     await app.ready();
   }

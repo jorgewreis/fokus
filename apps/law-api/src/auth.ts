@@ -14,6 +14,16 @@ import type { CloudOidcVerifier } from '@fokus/auth/oidc';
 import type { LawProfileStore, MysqlTenantScopedRepository, TenantContextResolver } from './tenancy.js';
 import { FixedWindowLimiter, type RateLimit } from './rate-limit.js';
 
+/**
+ * `config.auth` das rotas. 'public' dispensa a sessão (login, saúde); o restante exige. Declarado no módulo do Fastify para
+ * o literal `config: { auth: 'public' }` continuar tipado agora que @fastify/rate-limit também estende FastifyContextConfig.
+ */
+declare module 'fastify' {
+  interface FastifyContextConfig {
+    auth?: 'public' | 'required';
+  }
+}
+
 const SESSION_BYTES = 32;
 const SESSION_COOKIE_MAX_LENGTH = 64;
 const CSRF_HEADER = 'x-csrf-token';
@@ -398,8 +408,7 @@ export function registerLawAuthentication(app: FastifyInstance, options: AuthOpt
   app.addHook('onRequest', async (request: FastifyRequest, reply: FastifyReply) => {
     if (request.method === 'OPTIONS') return;
 
-    const routeConfig = request.routeOptions.config as { auth?: 'public' | 'required' };
-    if (routeConfig.auth === 'public') return;
+    if (request.routeOptions.config.auth === 'public') return;
 
     const cookies = parseCookies(request.headers.cookie);
     const sessionId = cookies?.get(authority.cookieNames.session);
@@ -409,6 +418,8 @@ export function registerLawAuthentication(app: FastifyInstance, options: AuthOpt
       return;
     }
     request.lawSession = session;
+    // Toda resposta de rota com sessão é pessoal: nunca fica em cache compartilhado nem no histórico do navegador.
+    reply.header('Cache-Control', 'no-store');
     if (session.support && !SUPPORT_ROUTES.has(`${request.method} ${request.routeOptions.url}`)) {
       reply.header('Cache-Control', 'no-store').code(403).send({ error: 'support_scope_exceeded' });
       return;

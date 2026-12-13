@@ -6,8 +6,9 @@
 #
 # Efeito:
 #   /usr/local/lib/fokus-law/            scripts de cópia, de dono root (fokus_deploy não consegue alterá-los)
-#   /usr/local/sbin/fokus-law-*          quatro wrappers sem argumentos livres
-#   /etc/sudoers.d/fokus-deploy          permite à conta fokus_deploy executar só esses quatro, como root
+#   /usr/local/sbin/fokus-law-*          cinco wrappers sem argumentos livres
+#   /etc/sudoers.d/fokus-deploy          permite à conta fokus_deploy executar só esses cinco, como root
+#   /etc/systemd/system/fokus-law-backup.{service,timer}   backup diário + cópia off-site (REI-688)
 #   /root/.fokus-restore-admin.cnf       credencial administrativa do MySQL, pedida sem eco (modo 600)
 set -euo pipefail
 
@@ -29,6 +30,8 @@ install -o root -g root -m 755 "$REPO_LAW/check-server-node.sh" "$LIB/check-serv
 install -o root -g root -m 755 "$REPO_LAW/backup-dev-database.sh" "$LIB/backup-dev-database.sh"
 install -o root -g root -m 755 "$REPO_LAW/restore-dev-database.sh" "$LIB/restore-dev-database.sh"
 install -o root -g root -m 755 "$HERE/provision-backup-account.sh" "$LIB/provision-backup-account.sh"
+install -o root -g root -m 755 "$REPO_LAW/offsite-backup.sh" "$LIB/offsite-backup.sh"
+install -o root -g root -m 755 "$REPO_LAW/restore-offsite-backup.sh" "$LIB/restore-offsite-backup.sh"
 
 # Wrappers: cada um executa um script fixo. Nenhum recebe argumentos da conta de deploy.
 write_wrapper() { # $1 = nome; conteúdo em stdin
@@ -57,6 +60,12 @@ set -euo pipefail
 exec bash /usr/local/lib/fokus-law/backup-dev-database.sh
 WRAP
 
+write_wrapper fokus-law-offsite-backup <<'WRAP'
+#!/usr/bin/env bash
+set -euo pipefail
+exec bash /usr/local/lib/fokus-law/offsite-backup.sh
+WRAP
+
 write_wrapper fokus-law-restore-rehearsal <<'WRAP'
 #!/usr/bin/env bash
 # Restaura o backup mais recente no banco de ensaio. Sem argumentos: o alvo é fixo.
@@ -71,13 +80,25 @@ sudoers_tmp="$(mktemp)"
 trap 'rm -f "$sudoers_tmp"' EXIT
 {
   echo "# Operações do DEV do Fokus Law (REI-534). Comandos fixos, sem argumentos livres."
-  echo "Cmnd_Alias FOKUS_LAW_OPS = /usr/local/sbin/fokus-law-check-node, /usr/local/sbin/fokus-law-provision-backup, /usr/local/sbin/fokus-law-backup, /usr/local/sbin/fokus-law-restore-rehearsal"
+  echo "Cmnd_Alias FOKUS_LAW_OPS = /usr/local/sbin/fokus-law-check-node, /usr/local/sbin/fokus-law-provision-backup, /usr/local/sbin/fokus-law-backup, /usr/local/sbin/fokus-law-offsite-backup, /usr/local/sbin/fokus-law-restore-rehearsal"
   echo "${DEPLOY_USER} ALL=(root) NOPASSWD: FOKUS_LAW_OPS"
 } >"$sudoers_tmp"
 visudo -cf "$sudoers_tmp" >/dev/null || die "sudoers inválido; nada foi alterado."
 install -o root -g root -m 440 "$sudoers_tmp" /etc/sudoers.d/fokus-deploy
 visudo -c >/dev/null || die "visudo -c falhou após instalar /etc/sudoers.d/fokus-deploy."
 echo "Sudoers instalado e conferido: /etc/sudoers.d/fokus-deploy"
+
+# Timer do backup diário (dump local e depois cópia off-site). A cópia off-site exige /root/.fokus-offsite.env, age e rclone;
+# sem eles o serviço falha na segunda etapa e o dump local continua existindo. Ver deploy/law-dev/README.md.
+if command -v systemctl >/dev/null 2>&1; then
+  install -o root -g root -m 644 "$REPO_LAW/systemd/fokus-law-backup.service" /etc/systemd/system/fokus-law-backup.service
+  install -o root -g root -m 644 "$REPO_LAW/systemd/fokus-law-backup.timer" /etc/systemd/system/fokus-law-backup.timer
+  systemctl daemon-reload
+  systemctl enable --now fokus-law-backup.timer
+  echo "Timer instalado: $(systemctl list-timers fokus-law-backup.timer --no-pager --no-legend | head -1)"
+else
+  echo "AVISO: systemd não encontrado; agende backup-dev-database.sh e offsite-backup.sh por outro meio." >&2
+fi
 
 # Credencial administrativa do MySQL: pedida sem eco e testada antes de ser aceita.
 if [[ ! -s "$ADMIN_CNF" ]]; then

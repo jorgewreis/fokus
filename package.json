@@ -21,6 +21,7 @@
     "typecheck": "npm run typecheck:law-api && npm run typecheck:law-web",
     "typecheck:law-api": "npm run typecheck --workspace @fokus/law-api",
     "typecheck:law-web": "npm run typecheck --workspace @fokus/law-web",
+    "openapi:law-api": "npm run openapi --workspace @fokus/law-api",
     "test": "npm run test:maintenance && npm run test:workspace && npm run test:law-api && npm run test:law-web && npm run test:law-api:integration && npm run test:e2e",
     "test:law-api": "npm run test --workspace @fokus/law-api",
     "test:law-web": "vitest run apps/law-web/app packages/ui/src",
@@ -41,5 +42,8 @@
     "eslint": "^10.16.0",
     "eslint-config-next": "^16.5.0",
     "vitest": "^5.1.2"
+  },
+  "overrides": {
+    "react-dom": "^19.3.1"
   }
 }
