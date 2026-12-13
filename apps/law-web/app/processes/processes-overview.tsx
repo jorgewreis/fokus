@@ -1,5 +1,6 @@
 'use client';
 
+import { PanelHeading } from '../gsap/panel-heading';
 import { tipProps } from '../hint-layer';
 import type { LawProcessSummary, LawProcessSummaryCount } from '@fokus/contracts';
 import { useState } from 'react';
@@ -68,7 +69,7 @@ export function ProcessesOverview({ summary }: { summary: LawProcessSummary }) {
 }
 
 function CardTitle({ id, title, subtitle }: { id: string; title: string; subtitle: string }) {
-  return <header className="processes-card__head"><div><h2 id={id}>{title}</h2><p>{subtitle}</p></div></header>;
+  return <header className="processes-card__head"><div><PanelHeading id={id} text={title} /><p>{subtitle}</p></div></header>;
 }
 
 function SituationBars({ slices, total, index }: { slices: Slice[]; total: number; index: number }) {

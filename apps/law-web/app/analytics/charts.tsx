@@ -3,6 +3,9 @@
 import { tipProps } from '../hint-layer';
 import type { LawAnalyticsCounts, LawAnalyticsReport, LawCentralHistoryDay } from '@fokus/contracts';
 import { FloatingTip, type TipRect } from './floating-tip';
+import { arcDash } from './arc-geometry';
+import { PanelHeading } from '../gsap/panel-heading';
+import { useDrawArcs, useDrawLine } from '../gsap/use-gsap';
 import { KpiNumber } from '@fokus/ui';
 import { useId, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import './charts.css';
@@ -52,7 +55,7 @@ export function CardHead({ id, title, subtitle, children }: { id: string; title:
   return (
     <header className="analytics__head">
       <div>
-        <h2 id={id}>{title}</h2>
+        <PanelHeading id={id} text={title} />
         <p className="analytics__sub">{subtitle}</p>
       </div>
       {children && <div className="analytics__head-actions">{children}</div>}
@@ -75,13 +78,16 @@ export function Legend({ items }: { items: { tone: Tone; label: string; value?: 
 
 /** Anel de progresso pequeno: a parte das abertas que ainda está no prazo. */
 export function Ring({ value, large }: { value: number; large?: boolean }) {
+  const ref = useRef<SVGSVGElement>(null);
+  useDrawArcs(ref);
   const size = large ? 56 : 24;
   const tone = value >= 80 ? toneColor.ok : value >= 50 ? toneColor.soon : toneColor.overdue;
+  const shown = Math.max(0, Math.min(100, value));
   return (
-    <svg className="analytics__ring" viewBox="0 0 24 24" width={size} height={size} aria-hidden="true">
-      <circle cx="12" cy="12" r="9" pathLength="100" className="analytics__ring-track" />
-      <circle cx="12" cy="12" r="9" pathLength="100" className="analytics__ring-fill" style={{ stroke: tone }}
-        strokeDasharray={`${Math.max(0, Math.min(100, value))} 100`} transform="rotate(-90 12 12)" />
+    <svg ref={ref} className="analytics__ring" viewBox="0 0 24 24" width={size} height={size} aria-hidden="true">
+      <circle cx="12" cy="12" r="9" className="analytics__ring-track" />
+      <circle cx="12" cy="12" r="9" className="analytics__ring-fill" style={{ stroke: tone }}
+        strokeDasharray={arcDash(9, 0, shown).strokeDasharray} transform="rotate(-90 12 12)" data-arc-start="0" data-arc-end={shown} />
     </svg>
   );
 }
@@ -149,6 +155,8 @@ const DONUT_R = 54;
 /** Rosca com a proporção de cada situação; o centro mostra a parte que importa e troca ao apontar um trecho. */
 export function Donut({ counts, dueSoonDays, scope }: { counts: LawAnalyticsCounts; dueSoonDays: number; scope: Scope }) {
   const [hot, setHot] = useState<Tone | null>(null);
+  const ref = useRef<SVGSVGElement>(null);
+  useDrawArcs(ref);
   const segments = segmentsOf(counts, dueSoonDays, scope);
   const whole = segments.reduce((sum, s) => sum + s.value, 0);
   const lead = segments.find((s) => s.tone === (scope === 'all' ? 'done' : 'ok'))!;
@@ -157,16 +165,20 @@ export function Donut({ counts, dueSoonDays, scope }: { counts: LawAnalyticsCoun
   return (
     <div className="analytics__donut-wrap">
       <div className="analytics__donut-box">
-      <svg className="analytics__donut" viewBox="0 0 140 140" role="img"
+      <svg ref={ref} className="analytics__donut" viewBox="0 0 140 140" role="img"
         aria-label={`${segments.map((s) => `${s.label} ${percent(s.value, whole)}%`).join(', ')}`}>
         <circle cx="70" cy="70" r={DONUT_R} className="analytics__donut-track" />
         {whole > 0 && segments.filter((s) => s.value > 0).map((s) => {
           const share = (s.value / whole) * 100;
           const start = offset;
           offset += share;
+          // 0,8% a menos em cada arco: a fresta entre um trecho e outro.
+          const drawn = Math.max(0, share - 0.8);
+          const dash = arcDash(DONUT_R, start, drawn);
           return (
-            <circle key={s.tone} cx="70" cy="70" r={DONUT_R} pathLength="100" className={hot && hot !== s.tone ? 'analytics__arc analytics__arc--dim' : 'analytics__arc'}
-              style={{ stroke: toneColor[s.tone] }} strokeDasharray={`${Math.max(0, share - 0.8)} ${100 - Math.max(0, share - 0.8)}`} strokeDashoffset={-start}
+            <circle key={s.tone} cx="70" cy="70" r={DONUT_R} className={hot && hot !== s.tone ? 'analytics__arc analytics__arc--dim' : 'analytics__arc'}
+              style={{ stroke: toneColor[s.tone] }} strokeDasharray={dash.strokeDasharray} strokeDashoffset={dash.strokeDashoffset}
+              data-arc-start={start} data-arc-end={start + drawn}
               transform="rotate(-90 70 70)" tabIndex={0} aria-label={`${s.label}: ${fmt(s.value)}`}
               onMouseEnter={() => setHot(s.tone)} onMouseLeave={() => setHot(null)} onFocus={() => setHot(s.tone)} onBlur={() => setHot(null)} />
           );
@@ -207,6 +219,9 @@ export function Trend({ days, range }: { days: LawCentralHistoryDay[]; range: 14
   const uid = useId();
   const [cursor, setCursor] = useState<number | null>(null);
   const plotRef = useRef<HTMLDivElement>(null);
+  const lineRef = useRef<SVGPathElement>(null);
+  // Desenha de novo ao trocar o período ou ao chegar um dia novo (antes do retorno antecipado: regra dos hooks).
+  useDrawLine(lineRef, `${range}:${days.length}:${days.at(-1)?.day ?? ''}`);
   const all: Point[] = days.map((d) => ({ day: d.day, value: d.unit ? d.unit.overdue : null }));
   const current = all.slice(-range);
   const previous = all.slice(-range * 2, -range);
@@ -287,7 +302,7 @@ export function Trend({ days, range }: { days: LawCentralHistoryDay[]; range: 14
           ))}
           <path d={area} fill={`url(#${uid}-fill)`} className="analytics__area" />
           {previous.length > 1 && <path d={path(previous, offset)} className="analytics__line analytics__line--prev" pathLength="1" />}
-          <path d={path(current, 0)} className="analytics__line" pathLength="1" />
+          <path ref={lineRef} d={path(current, 0)} className="analytics__line" />
           {[0, Math.floor((current.length - 1) / 2), current.length - 1].map((i) => (
             <text key={i} x={x(i)} y={H - 6} textAnchor={i === 0 ? 'start' : i === current.length - 1 ? 'end' : 'middle'} className="analytics__axis">{dayLabel(current[i].day)}</text>
           ))}

@@ -9,6 +9,7 @@ import Button from './action-button';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState, ViewTransition, type ReactNode } from 'react';
+import { preloadGsap } from './gsap/load';
 import {
   clearLoginRedirectMark,
   LawApiError,
@@ -304,6 +305,8 @@ function Frame({ pathname, unit, user, permissions = [], children }: FrameProps)
   const [menuOpen, setMenuOpen] = useState(false);
   const locks = useModuleLocks(permissions.length > 0);
   const paletteModules = visibleModules(permissions, LEGACY, locks);
+  // O GSAP chega em paralelo com os dados: quando os painéis montam, ele já está pronto para os títulos e gráficos.
+  useEffect(() => { void preloadGsap(); }, []);
   useEffect(() => {
     // Referrer is used only to adjust layout, never to grant access. When a host suppresses
     // referrer, reserve room conservatively; other identifiable iframe hosts are unaffected.
