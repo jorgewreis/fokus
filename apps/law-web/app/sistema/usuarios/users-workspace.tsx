@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { ModalDialog, PageHeading, PageShell } from '@fokus/ui';
 import { FloatingMenu } from '../../floating-menu';
 import { Count, percent, stagger } from '../../analytics/charts';
-import { lawGet, lawSend, type LawInvitationList, type LawUnitMemberView } from '../../../lib/law-api';
+import { LawApiError, lawGet, lawSend, type LawInvitationList, type LawUnitMemberView } from '../../../lib/law-api';
 import { invitationStateLabel, roleLabel } from './invitation-view';
 import './pessoa-form.css';
 import '../sistema.css';
@@ -66,8 +66,12 @@ export function UsersWorkspace() {
       setEditingMember(null);
       await refresh();
       setNotice(`Perfis de ${member.displayName ?? identifier(member.subject)} atualizados e auditados.`);
-    } catch {
-      setNotice('Não foi possível alterar os perfis dessa conta. Mantenha ao menos um perfil.');
+    } catch (error) {
+      if (error instanceof LawApiError && error.code === 'profile_leaves_many_sectors') {
+        setNotice(`${member.displayName ?? identifier(member.subject)} atua em mais de um setor (${error.detail ?? 'vários'}). Só chefia e magistrado respondem por mais de um: tire a pessoa dos setores extras em Setores antes de trocar o perfil.`);
+      } else {
+        setNotice('Não foi possível alterar os perfis dessa conta. Mantenha ao menos um perfil.');
+      }
     }
   }
 

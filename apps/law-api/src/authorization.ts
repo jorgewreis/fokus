@@ -5,6 +5,7 @@ import { createCpfIdentityHash, isValidCpf } from '@fokus/auth';
 import type { LawSystemSummary } from '@fokus/contracts';
 import { lockOrganizationUnit } from './production-policy-lock.js';
 import { AuthorizationDeniedError, UnitPolicyDeniedError, InvalidAssignmentError, WorkItemNotFoundError, WorkItemClosedError, ProcessInclusionTargetNotFoundError, InvalidRoleProfileError, RoleProfileNotFoundError, UnitMemberNotFoundError, ActiveProfileUnavailableError, LastAdministratorError, InvalidMemberCpfError, MemberCpfAlreadyLinkedError } from './authorization-errors.js';
+import { activeSectorNamesOf, ProfileLeavesManySectorsError, sectorsBlockingProfileChange } from './profile-sectors.js';
 export * from './authorization-errors.js';
 
 export const LAW_ROLES = ['administrator', 'judge', 'lead', 'server'] as const;
@@ -675,6 +676,8 @@ export class AuthorizationService {
            WHERE issuer = ? AND subject = ? AND organization_id = ? AND unit_id = ?`,
           [session.issuer, subject, session.tenant.organizationId, session.tenant.unitId]);
         const targetRoles = [...resolved.values()];
+        const blocking = sectorsBlockingProfileChange(targetRoles, await activeSectorNamesOf(connection, session, subject));
+        if (blocking.length) throw new ProfileLeavesManySectorsError(blocking);
         const currentlyAdmin = members[0]!.status === 'active' && current.some((row) => row.roleCode === 'administrator');
         if (currentlyAdmin && !targetRoles.includes('administrator')) {
           const [admins] = await connection.execute<RowDataPacket[]>(`SELECT r.subject FROM law_user_unit_roles AS r
