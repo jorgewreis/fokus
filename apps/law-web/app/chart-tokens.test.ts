@@ -9,7 +9,7 @@ const read = (path: string) => readFileSync(fileURLToPath(new URL(path, import.m
 const CHART_FILES = [
   './analytics/charts.tsx', './analytics/charts.css', './processes/processes-overview.tsx', './audit/audit-workspace.tsx',
   './spaces/spaces-workspace.tsx', './central/central.css', './central/deadlines-chart.tsx', './central/cube-matrix.tsx',
-  './tasks/overview-panel.tsx', './sistema/usuarios/users-workspace.tsx',
+  './tasks/overview-panel.tsx', './sistema/usuarios/users-workspace.tsx', './analytics/deadline-heatmap.tsx', './analytics/heatmap-model.ts', './analytics/heatmap.css',
 ];
 
 describe('chart colors', () => {

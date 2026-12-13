@@ -1,0 +1,25 @@
+/* Mapa de prazos (Etapa 4h). Cores só por token de gráfico: chart-tokens.css. */
+.analytics__card--heatmap { margin-top: 12px; }
+.heatmap { display: grid; grid-template-columns: auto minmax(220px, 1fr); gap: 16px 24px; align-items: start; }
+.heatmap__plot { min-width: 0; overflow-x: auto; }
+.heatmap__svg { display: block; overflow: visible; }
+.heatmap__axis { font-size: 10px; fill: var(--law-chart-axis); }
+.heatmap__cell { cursor: default; outline: none; }
+.heatmap__cell rect { transition: opacity 160ms ease, stroke-width 160ms ease; stroke: var(--law-chart-mark-ring); stroke-width: 0; }
+.heatmap__cell--dim rect { opacity: 0.45; }
+.heatmap__cell:focus-visible rect, .heatmap__cell:hover rect { stroke: var(--law-ink); stroke-width: 2; }
+.heatmap__late { fill: var(--law-chart-status-critical); stroke: var(--law-chart-mark-ring); stroke-width: 1.5; }
+.heatmap__readout { margin: 8px 0 0; font-size: 12px; color: var(--law-ink-soft); min-height: 1.4em; }
+.heatmap__side { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+.heatmap__summary { margin: 0; font-size: 13px; color: var(--law-ink); }
+.heatmap__legend { flex-direction: column; align-items: flex-start; gap: 6px; }
+.heatmap__late-sample { border-radius: 50%; }
+/* O trilho é quase branco: o contorno mantém a amostra visível na legenda. */
+.heatmap__empty-sample { outline: 1px solid var(--law-chart-empty); outline-offset: -1px; }
+.heatmap__table { grid-column: 1 / -1; }
+.heatmap__table th[scope="row"] { text-align: left; font-weight: 500; }
+.chart-export { display: flex; flex-direction: column; padding: 4px; }
+.chart-export__item { text-align: left; padding: 8px 10px; border: 0; border-radius: var(--law-radius-md); background: transparent; font: inherit; color: var(--law-ink); cursor: pointer; }
+.chart-export__item:hover, .chart-export__item:focus-visible { background: var(--law-chart-track); }
+@media (max-width: 760px) { .heatmap { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) { .heatmap__cell rect { transition: none; } }

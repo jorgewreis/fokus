@@ -17,6 +17,8 @@ import { FloatingMenu } from '../floating-menu';
 import { useLawSession } from '../session-context';
 import { CardHead, Count, Donut, Pills, Ring, StackedColumns, Trend, percent, stagger, type Scope } from './charts';
 import { StreamIcon } from '../stream-icon';
+import { ChartExportMenu } from './chart-export-menu';
+import { DeadlineMapCard } from './deadline-heatmap';
 
 const dimensionNames: Record<LawAnalyticsDimension, string> = {
   stage: 'Etapa',
@@ -266,12 +268,14 @@ function Analytics() {
                   <CardHead id={head} title="Situação do prazo" subtitle="Parcela de cada situação no total da unidade">
                     <Pills label="Base da proporção" value={shareScope} onChange={setShareScope}
                       options={[{ id: 'open', name: 'Abertas' }, { id: 'all', name: 'Todas' }]} />
+                    {report.totals && <ChartExportMenu title="Situação do prazo" />}
                   </CardHead>
                 )}
                 {widget.id === 'trend' && (
                   <CardHead id={head} title="Evolução das vencidas" subtitle={`Retrato diário da unidade nos últimos ${range} dias`}>
                     <Pills label="Período" value={String(range) as '14' | '30'} onChange={(next) => setRange(next === '14' ? 14 : 30)}
                       options={[{ id: '14', name: '14 dias' }, { id: '30', name: '30 dias' }]} />
+                    {history && <ChartExportMenu title="Evolução das vencidas" />}
                   </CardHead>
                 )}
                 {widget.id === 'table' && (
@@ -301,6 +305,7 @@ function Analytics() {
           })}
         </div>
       )}
+      <DeadlineMapCard spaceId={space.id} index={visible.length} />
     </>
   );
 }
