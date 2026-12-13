@@ -12,9 +12,6 @@ import { PersonDialog, type PersonDialogTarget } from './person-dialog';
 import { natureText } from './person-form-model';
 import { ageOn, calendarDate } from './person-format';
 
-/** Tamanho de cada página (o teto da API, LAW_PEOPLE_LIST_LIMIT); "Mostrar mais" pede a seguinte pelo cursor. */
-const PAGE_SIZE = 200;
-
 type View = { status: 'loading' } | { status: 'failed' }
   | { status: 'ready'; people: LawPerson[]; nextCursor: string | null; loadingMore: boolean };
 
@@ -58,7 +55,8 @@ function People({ canManage, canDelete }: { canManage: boolean; canDelete: boole
   const shown: PersonDialogTarget | null = target ?? (wantsNew && canManage ? { mode: 'create' } : null);
 
   const listPath = (cursor: string | null) => {
-    const search = new URLSearchParams({ limit: String(PAGE_SIZE) });
+    // Sem `limit`: a página padrão da API (200) é a que a tela quer; o cursor pede a seguinte com os mesmos filtros.
+    const search = new URLSearchParams();
     if (query.trim()) search.set('q', query.trim());
     if (nature) search.set('nature', nature);
     if (cursor) search.set('cursor', cursor);

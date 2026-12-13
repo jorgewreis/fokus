@@ -61,7 +61,7 @@ test('summarises the records with indicators and an insight', async ({ page }) =
   await mockApi(page, {
     ...signedIn,
     'GET /auth/authorization': { status: 200, body: { ...authorization, permissions: ['work.read', 'audit.read'] } },
-    'GET /workspaces/space/audit/records': { status: 200, body: [record, { ...record, id: 'loose', kind: 'task', title: 'Avulsa', migratedTemplate: null }] },
+    'GET /workspaces/space/audit/records': { status: 200, body: { records: [record, { ...record, id: 'loose', kind: 'task', title: 'Avulsa', migratedTemplate: null }], nextCursor: null } },
   });
   await page.goto('/audit');
   await page.getByRole('tab', { name: 'Expedições e tarefas' }).click();
