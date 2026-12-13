@@ -1,0 +1,36 @@
+name: Fokus Law — deploy STAGING
+
+# Homologação com dados sintéticos, no environment "law-staging" (segredos LAW_SSH_*, LAW_PATH; variáveis LAW_WEB_ORIGIN,
+# LAW_FRAME_ANCESTORS, LAW_LEGACY_SITE_ORIGIN). Só manual. O commit precisa ter o CI verde; o mesmo SHA é o que depois vai
+# a produção por law-prod-deploy.yml.
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch, tag ou commit a publicar (de preferência o SHA que irá a produção)
+        type: string
+        default: develop
+      rollback_to:
+        description: 'Reverter: SHA completo de uma release já no servidor (ignora ref; sem build nem migração)'
+        type: string
+        default: ''
+      apply_migrations:
+        description: Aplicar migrações pendentes
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  checks: read
+
+jobs:
+  deploy:
+    uses: ./.github/workflows/law-deploy.yml
+    with:
+      environment: law-staging
+      ref: ${{ inputs.ref }}
+      rollback_to: ${{ inputs.rollback_to }}
+      apply_migrations: ${{ inputs.apply_migrations }}
+      require_ci: true
+    secrets: inherit

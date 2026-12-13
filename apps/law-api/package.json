@@ -13,10 +13,12 @@
   },
   "dependencies": {
     "@fastify/cors": "^11.4.3",
+    "@fastify/rate-limit": "^11.3.0",
     "@fokus/contracts": "*",
     "fastify": "^5.12.8",
     "mysql2": "^3.26.1",
     "nodemailer": "^10.6.4",
+    "pino": "^10.4.0",
     "qrcode": "^1.5.4"
   },
   "devDependencies": {

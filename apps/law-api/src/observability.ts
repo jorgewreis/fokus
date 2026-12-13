@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { FastifyError, FastifyInstance, FastifyServerOptions } from 'fastify';
+import pino from 'pino';
 
 const REQUEST_ID_HEADER = 'x-request-id';
 const TRUST_PROXY_KEYWORDS: ReadonlySet<string> = new Set(['loopback', 'linklocal', 'uniquelocal']);
@@ -18,9 +19,21 @@ export const lawLoggerOptions = {
   },
 };
 
+/**
+ * Logger da API em produção. O PM2 separa stdout e stderr em arquivos distintos e `pm2 logs --err` só mostra o segundo:
+ * sem isto, o erro registrado pelo Fastify ficava no out.log e passava despercebido (REI-694). Avisos e informações vão
+ * ao stdout; erros e fatais, ao stderr; cada registro sai num só destino (`dedupe`).
+ */
+export function createLawLogger(level: string = process.env.LAW_LOG_LEVEL ?? 'info'): pino.Logger {
+  return pino({ ...lawLoggerOptions, level }, pino.multistream([
+    { level, stream: process.stdout },
+    { level: 'error', stream: process.stderr },
+  ], { dedupe: true }));
+}
+
 export function lawFastifyOptions(logger: boolean, trustProxy: FastifyServerOptions['trustProxy'] = false): FastifyServerOptions {
   return {
-    logger: logger ? lawLoggerOptions : false,
+    ...(logger ? { loggerInstance: createLawLogger() } : { logger: false }),
     genReqId: (request) => requestIdFrom(request.headers[REQUEST_ID_HEADER]),
     trustProxy,
   };
@@ -43,13 +56,19 @@ export function parseTrustProxy(value: string | undefined): FastifyServerOptions
   return items.length === 1 ? items[0] : items;
 }
 
+export type SecurityHeaderOptions = {
+  /** HSTS: só em produção, atrás do TLS do proxy. Um ano e subdomínios, como o vhost do CloudPanel (deploy/law-dev/README.md). */
+  strictTransportSecurity?: boolean;
+};
+
 /** Cabeçalhos de uma API que só devolve JSON: nada de sniffing, referer, recursos de dispositivo, moldura ou carga ativa. */
-export function registerSecurityHeaders(app: FastifyInstance): void {
+export function registerSecurityHeaders(app: FastifyInstance, { strictTransportSecurity = false }: SecurityHeaderOptions = {}): void {
   app.addHook('onSend', async (_request, reply, payload) => {
     reply.header('X-Content-Type-Options', 'nosniff');
     reply.header('Referrer-Policy', 'no-referrer');
     reply.header('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=()');
     reply.header('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'");
+    if (strictTransportSecurity) reply.header('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
     return payload;
   });
 }

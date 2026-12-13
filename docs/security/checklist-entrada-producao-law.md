@@ -1,0 +1,54 @@
+# Checklist de entrada em produção do Fokus Law (REI-694)
+
+- Referência: [REI-694](https://linear.app/reis-developer/issue/REI-694), plano de desenvolvimento do piloto (12/12/2026, Etapa 1), [ADR-0002](../adr/0002-fokus-vara-pilot-parallel-architecture.md), [vara-modulo-embutido.md](../architecture/vara-modulo-embutido.md).
+- Regra: nenhum dado real entra no módulo antes de todos os itens estarem "Feito" e o Jorge assinar ao final. "Em código" quer dizer que o repositório já tem a peça, mas falta executar ou comprovar no servidor.
+- Estado em 13/12/2026, após a Etapa 1 (código). Atualizar a coluna de estado a cada item fechado, com data e evidência.
+
+## Segurança
+
+| Item | Evidência esperada | Estado |
+|---|---|---|
+| Credenciais da REI-327 revogadas | Confirmação do Jorge, data | Pendente |
+| `LAW_CSRF_SECRET`, `LAW_CPF_IDENTITY_SECRET` próprios de produção, nunca copiados do DEV | `shared/api.env` de produção gerado por `prepare-server.sh` | Pendente (script pronto) |
+| Contas MySQL de produção (`fokus_app`, `fokus_migr`, `fokus_backup`) sem host curinga (`%`) | `SELECT user, host FROM mysql.user` | Pendente |
+| Sessão expira (12 h / 60 min) e limpeza roda | Teste de integração e log `expired sessions removed` em produção | Em código (REI-778) |
+| Limite global de requisições e limite de login por conta | 429 em teste de carga leve; `LAW_RATE_LIMIT_PER_MINUTE` definido | Em código (REI-688) |
+| HSTS no vhost, na API e no Next | Passo "Conferir publicação" sem aviso | Em código; vhost pendente |
+| Iframe do site antigo com `sandbox`; `frame-ancestors` só com a origem de produção | Cabeçalhos em `law.ios1vcrime.com.br` | Em código; variável `LAW_FRAME_ANCESTORS` pendente |
+| Regra do Cloudflare para o endereço do módulo em produção (REI-690) | Captura da regra | Pendente |
+| Cliente OIDC de produção com MFA obrigatório e claim de CPF (REI-689) | Login real de um servidor em staging | Pendente |
+
+## Privacidade
+
+| Item | Evidência esperada | Estado |
+|---|---|---|
+| Revisão dos dados do processo: sigilo, graus 2 a 5, auditoria de leitura | Ata da revisão com o Jorge | Pendente |
+| Dados do TJBA não saem do VPS (observabilidade, backup) | Backup off-site cifrado com chave fora do servidor; nenhum SDK externo ligado | Em código (backup); observabilidade: decisão pendente |
+| Logs sem cookies, CSRF, CPF ou conteúdo de processo | `lawLoggerOptions.redact`; amostra do log de produção | Em código; amostra pendente |
+
+## Operação
+
+| Item | Evidência esperada | Estado |
+|---|---|---|
+| Esteira de produção manual com revisor obrigatório | Environment `law-prod` com required reviewers; run aprovado | Em código; environment pendente |
+| Reversão ensaiada | Run com `rollback_to` em staging voltando à release anterior, com `/health/ready` verde | Pendente (workflow pronto) |
+| Migrações: lista antes de aplicar; checksum e trava | Log do deploy mostrando "Migrações pendentes" e `Applied` | Em código |
+| Backup agendado com retenção (local 14 dias, off-site 90) | `systemctl list-timers fokus-law-backup.timer`; objetos no bucket | Em código; servidor pendente |
+| Ensaio de restauração no próprio servidor, local e a partir do off-site | Saída de `restore-dev-database.sh` com contagens iguais | Pendente |
+| Exceções do Fastify visíveis no log de erro do PM2 | `pm2 logs --err fokus-law-api` após erro forçado | Em código |
+| Rotação de logs | `pm2 conf pm2-logrotate` | Em código |
+| Alerta de queda e de rotinas (escalonamento, consultas, backup) | Monitor em `/health/ready`; monitor "push" do backup recebendo o toque diário | Pendente: decidir hospedagem (Uptime Kuma no VPS ou serviço externo sem dados sensíveis) |
+| Erros com rastro (Sentry/GlitchTip self-host) e métricas (OTel) | Alerta chegando num erro forçado em staging | Pendente: decisão de hospedagem (o VPS de 1 vCPU pode não comportar) |
+| Staging com dados sintéticos recebendo o mesmo commit que vai a produção | Run de `law-staging-deploy.yml` com o SHA promovido | Pendente (workflow pronto) |
+
+## Homologação
+
+| Item | Evidência esperada | Estado |
+|---|---|---|
+| Safari, Edge e celular dentro do iframe (REI-691) | Evidência por combinação (data, commit, resultado) | Pendente |
+| Roteiros dos módulos em staging (Etapa 2 do plano) | Evidência em `docs/quality/` | Pendente |
+| ADR-0002 e `vara-modulo-embutido.md` com a decisão do iframe | Atualizados em 12/12/2026 | Feito |
+
+## Assinatura
+
+Entrada em produção autorizada por: ______________________ (Jorge) em ___/___/______, release `________________________________________`.

@@ -150,3 +150,55 @@ Ensaio de restauração: `bash restore-dev-database.sh /var/backups/fokus-law/<a
 ## 10. Verificação somente leitura do servidor (REI-534)
 
 `check-server-node.sh` confere, sem alterar nada, a versão do Node (faixa do piloto), o PM2 e o systemd, as portas, o espaço, as permissões dos `.env` e a separação entre `fokus_dev` e os bancos da Vara. Rode no servidor como root ou como o usuário do site: `bash deploy/law-dev/check-server-node.sh`. Ele não substitui o ensaio de restauração com a conta `fokus_backup`, que ainda é pendente no servidor.
+
+## 11. Ambientes: DEV, staging e produção (REI-688)
+
+Os três ambientes usam o mesmo workflow reutilizável `.github/workflows/law-deploy.yml`; cada chamador só escolhe o environment do GitHub e as entradas. Nada publica sozinho: todos são `workflow_dispatch`.
+
+| Ambiente | Workflow | Environment | Regras próprias |
+|---|---|---|---|
+| DEV | `law-dev-deploy.yml` | `law-dev` | `ref` livre (padrão `develop`); migrações aplicadas por padrão |
+| Staging | `law-staging-deploy.yml` | `law-staging` | exige CI verde no commit; é onde o SHA que vai a produção é homologado |
+| Produção | `law-prod-deploy.yml` | `law-prod` | revisores obrigatórios no environment; `ref` só SHA completo ou tag `law-vX.Y.Z`; CI verde; migrações só com `apply_migrations=true`; confirmação digitada; bundle guardado como artefato |
+
+Segredos de cada environment (nomes genéricos; o `law-dev` ainda aceita os antigos `LAW_DEV_*`, com prioridade para os genéricos): `LAW_SSH_KEY_B64`, `LAW_SSH_HOST`, `LAW_SSH_USER`, `LAW_SSH_KNOWN_HOSTS`, `LAW_PATH`. Variáveis: `LAW_WEB_ORIGIN`, `LAW_FRAME_ANCESTORS` (origem do shell da Vara que pode embutir o módulo), `LAW_LEGACY_SITE_ORIGIN` (site antigo embutido no círculo "Antigo"; `off` desliga). Em staging e produção as duas últimas são obrigatórias: o build grava essas origens no bundle, por isso cada ambiente tem o próprio build do mesmo commit.
+
+Mais de um ambiente no mesmo VPS: cada um tem o próprio usuário do site no CloudPanel, o próprio banco e as próprias contas MySQL (`fokus_app`, `fokus_migr`, `fokus_backup`), preparados com `prepare-server.sh` parametrizado (`SITE_USER`, `BASE`, `DB_NAME`, `WEB_ORIGIN`, `CLOUD_ISSUER`, `API_PORT`), e `shared/deploy.env` com `LAW_PM2_SUFFIX` e portas distintas (os processos viram `fokus-law-api-<sufixo>` e `fokus-law-web-<sufixo>`). O vhost do CloudPanel de cada ambiente aponta `/api/` e `/` para essas portas.
+
+## 12. Publicar e reverter
+
+Publicação: rode o workflow do ambiente com `ref`. O job confere entradas, (em staging e produção) exige que os checks do GitHub Actions do commit tenham terminado em sucesso, roda typecheck e testes da API, monta o bundle, envia para `releases/<sha>` e, no servidor:
+
+1. lista as migrações pendentes (`migrate.mjs --list`). Se houver e `apply_migrations` for `false`, para ali e nada muda; com `true`, aplica com a conta `fokus_migr`;
+2. troca `current` para a release nova;
+3. `pm2 startOrReload` com o `ecosystem.config.cjs` da própria release (`wait_ready`: a instância antiga da API só cai quando a nova já atende) e confere no `pm2 jlist` que os processos assumiram a pasta nova; se o PM2 não trocar, cai para `delete` + `start`;
+4. espera `/health/ready` da API e `/signed-out` do web; mantém as 5 releases mais recentes.
+
+Reversão: rode o mesmo workflow com `rollback_to=<sha completo>` de uma release ainda em `releases/`. Não há build, rsync nem migração; só a troca de `current` e a recarga. Por isso toda migração precisa ser de expansão (criar coluna/tabela/índice, nunca remover nem renomear o que a release anterior usa); a remoção vem numa migração posterior, depois que nenhuma release em uso depende do que sai (expand/contract). O log do deploy que falhou já indica o `rollback_to` da release anterior.
+
+Migrador (`apps/law-api/scripts/migrate.ts`): uma execução por vez (`GET_LOCK`), checksum de cada arquivo aplicado (editar ou renomear migração aplicada derruba a execução), `--list` só lista. DDL no MySQL não é transacional: migração que falha no meio fica pela metade e exige correção manual antes de rodar de novo.
+
+## 13. HSTS no vhost
+
+A API e o Next já enviam `Strict-Transport-Security: max-age=31536000; includeSubDomains` em produção, mas o cabeçalho deve estar também no vhost do CloudPanel (bloco `server` de 443 do site), para valer em qualquer resposta do nginx, inclusive erros:
+
+```nginx
+add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+```
+
+O passo "Conferir publicação" do deploy avisa quando o vhost não o envia. Não use `preload` sem decisão própria: é irreversível na prática.
+
+## 14. Backup off-site cifrado e timer (REI-688)
+
+O backup local (seção 9) continua no VPS; a cópia para fora é feita por `offsite-backup.sh`, cifrada com `age` para uma chave pública e enviada com `rclone`. Instalação, como root:
+
+1. `apt install age` e `rclone` (https://rclone.org/install/). Gere o par de chaves fora do servidor (`age-keygen -o fokus-law-backup.key`); a chave privada fica com o Jorge, fora do VPS; só a pública (`age1...`) vai ao servidor.
+2. Configure um remoto do rclone em `/root/.config/rclone/rclone.conf` (modo 600) para o bucket de destino (R2 ou S3), com credencial que só grava e lista nesse bucket.
+3. Crie `/root/.fokus-offsite.env` (modo 600) com `OFFSITE_REMOTE`, `AGE_RECIPIENT`, `OFFSITE_RETENTION_DAYS` e, opcionalmente, `BACKUP_HEARTBEAT_URL` (monitor "push" do Uptime Kuma: sem toque diário, alerta).
+4. `bash deploy/law-dev/ops/install-ops.sh` instala os scripts, o wrapper `fokus-law-offsite-backup` e as unidades `fokus-law-backup.service` e `.timer` (todo dia às 02:30 de Salvador: dump local e, se ele der certo, cópia off-site).
+
+Pela GitHub Actions: `law-dev-ops.yml` ganhou a operação `offsite-backup`. Restauração a partir do remoto (ensaio): `bash restore-offsite-backup.sh <nome.sql.gz> <chave privada> [fokus_dev_restore_ensaio]` baixa, confere os dois checksums, decifra e chama `restore-dev-database.sh`. O ensaio no próprio servidor continua pendente (checklist em `docs/security/checklist-entrada-producao-law.md`).
+
+## 15. Logs e rotação
+
+`prepare-server.sh` instala o `pm2-logrotate` (20 MB por arquivo, 14 arquivos, comprimidos, rotação diária). A API grava avisos e informações no stdout e erros e fatais no stderr, então `pm2 logs --err fokus-law-api` mostra as exceções (antes ficavam só no `out.log`). Toda resposta leva `x-request-id`, que aparece nas linhas de log da mesma requisição.

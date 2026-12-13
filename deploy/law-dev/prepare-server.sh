@@ -4,9 +4,15 @@
 # As senhas das contas do MySQL são lidas sem eco. Uso, como root: bash prepare-server.sh
 set -euo pipefail
 
-SITE_USER="law-fokus"
-BASE="/home/${SITE_USER}/law-modulo"
-DB_NAME="fokus_dev"
+# Parâmetros por ambiente (REI-688). O DEV usa os padrões; staging e produção passam os próprios valores pelo ambiente:
+#   SITE_USER=law-fokus-prod BASE=/home/law-fokus-prod/law-modulo DB_NAME=fokus_prod WEB_ORIGIN=https://law.ios1vcrime.com.br \
+#   CLOUD_ISSUER=https://fokuscloud.com.br API_PORT=3411 bash prepare-server.sh
+SITE_USER="${SITE_USER:-law-fokus}"
+BASE="${BASE:-/home/${SITE_USER}/law-modulo}"
+DB_NAME="${DB_NAME:-fokus_dev}"
+WEB_ORIGIN="${WEB_ORIGIN:-https://law.ios1vcrime.com.br}"
+CLOUD_ISSUER="${CLOUD_ISSUER:-https://dev.fokuscloud.com.br}"
+API_PORT="${API_PORT:-3401}"
 MIN=24
 
 die() { echo "ERRO: $*" >&2; exit 1; }
@@ -24,6 +30,11 @@ if ! as_site 'command -v pm2' >/dev/null 2>&1; then
   as_site 'npm install -g pm2' >/dev/null
 fi
 as_site 'pm2 -v'
+
+# Rotação dos logs do PM2 (REI-694): sem ela, out.log e error.log crescem até encher o disco do VPS.
+echo "Instalando/configurando o pm2-logrotate..."
+as_site 'pm2 install pm2-logrotate' >/dev/null
+as_site 'pm2 set pm2-logrotate:max_size 20M && pm2 set pm2-logrotate:retain 14 && pm2 set pm2-logrotate:compress true && pm2 set pm2-logrotate:rotateInterval "0 0 * * *"' >/dev/null
 
 echo "Criando pastas em ${BASE}..."
 install -d -o "$SITE_USER" -g "$SITE_USER" -m 755 "$BASE" "$BASE/releases"
@@ -63,7 +74,7 @@ LAW_DATABASE_USER=fokus_app
 LAW_DATABASE_PASSWORD=${app_pw}
 LAW_CPF_IDENTITY_SECRET=$(openssl rand -base64 48)
 LAW_CSRF_SECRET=$(openssl rand -base64 48)
-CORS_ORIGIN=https://law.ios1vcrime.com.br
+CORS_ORIGIN=${WEB_ORIGIN}
 LAW_TRUST_PROXY=loopback
 LAW_COOKIE_SITE=strict
 ENV
@@ -80,10 +91,18 @@ fi
 app_pw=""; migr_pw=""
 
 write_secret_file web.env <<ENV
-CLOUD_OIDC_ISSUER=https://dev.fokuscloud.com.br
+CLOUD_OIDC_ISSUER=${CLOUD_ISSUER}
 CLOUD_OIDC_CLIENT_ID=fokus-law-web
-CLOUD_OIDC_REDIRECT_URI=https://law.ios1vcrime.com.br/auth/callback
-LAW_API_INTERNAL_URL=http://127.0.0.1:3401
+CLOUD_OIDC_REDIRECT_URI=${WEB_ORIGIN}/auth/callback
+LAW_API_INTERNAL_URL=http://127.0.0.1:${API_PORT}
+ENV
+
+# Ambiente no PM2 (REI-688): o DEV usa os padrões (sem sufixo, portas 3401/3400). Staging ou produção no mesmo servidor
+# preenchem LAW_PM2_SUFFIX e portas próprias; os nomes no PM2 viram fokus-law-api-<sufixo> e fokus-law-web-<sufixo>.
+write_secret_file deploy.env <<ENV
+# LAW_PM2_SUFFIX=
+# LAW_API_PORT=3401
+# LAW_WEB_PORT=3400
 ENV
 
 echo "Estado final (sem conteúdo dos arquivos):"

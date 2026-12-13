@@ -1,6 +1,6 @@
 import Fastify from 'fastify';
 import { describe, expect, it } from 'vitest';
-import { lawFastifyOptions, registerErrorBoundary, requestIdFrom } from '../src/observability.js';
+import { lawFastifyOptions, registerErrorBoundary, registerSecurityHeaders, requestIdFrom } from '../src/observability.js';
 
 describe('requestIdFrom', () => {
   it('preserva identificador seguro e gera outro quando o recebido é inseguro', () => {
@@ -40,5 +40,31 @@ describe('observabilidade da API', () => {
     const response = await app.inject({ method: 'GET', url: '/bad' });
     expect(response.statusCode).toBe(400);
     await app.close();
+  });
+});
+
+describe('logger e cabeçalhos de segurança', () => {
+  it('usa uma instância pino própria quando o log está ligado e nenhuma quando está desligado', () => {
+    const on = lawFastifyOptions(true);
+    expect(on.loggerInstance).toBeDefined();
+    expect(on.loggerInstance?.level).toBe('info');
+    expect('logger' in on).toBe(false);
+    expect(lawFastifyOptions(false).logger).toBe(false);
+  });
+
+  it('só envia HSTS quando pedido (produção, atrás do TLS do proxy)', async () => {
+    const plain = Fastify();
+    registerSecurityHeaders(plain);
+    plain.get('/ping', async () => ({ ok: true }));
+    expect((await plain.inject({ method: 'GET', url: '/ping' })).headers['strict-transport-security']).toBeUndefined();
+    await plain.close();
+
+    const secure = Fastify();
+    registerSecurityHeaders(secure, { strictTransportSecurity: true });
+    secure.get('/ping', async () => ({ ok: true }));
+    const response = await secure.inject({ method: 'GET', url: '/ping' });
+    expect(response.headers['strict-transport-security']).toBe('max-age=31536000; includeSubDomains');
+    expect(response.headers['x-content-type-options']).toBe('nosniff');
+    await secure.close();
   });
 });

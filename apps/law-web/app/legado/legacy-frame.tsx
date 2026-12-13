@@ -29,7 +29,16 @@ export function LegacyFrame({ pageKey, label, group }: { pageKey: string; label:
       </header>
       <div className="legacy-page__frame" data-loaded={loaded}>
         {!loaded && <div className="legacy-page__loading" role="status"><span className="route-state__spinner" aria-hidden="true" /> Carregando a tela do site da Vara…</div>}
-        <iframe key={src} src={src} title={`${label} (site da Vara)`} onLoad={() => setLoaded(true)} referrerPolicy="strict-origin-when-cross-origin" />
+        {/* sandbox (REI-688): a tela PHP roda com scripts, formulários, downloads e janelas, mas só navega a janela de cima
+            por clique do usuário; `allow-popups-to-escape-sandbox` deixa o que ela abre em nova aba sair sem a restrição. */}
+        <iframe
+          key={src}
+          src={src}
+          title={`${label} (site da Vara)`}
+          onLoad={() => setLoaded(true)}
+          referrerPolicy="strict-origin-when-cross-origin"
+          sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads allow-top-navigation-by-user-activation"
+        />
       </div>
     </section>
   );

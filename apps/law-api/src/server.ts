@@ -39,7 +39,7 @@ import { registerCentralHistoryRoutes } from './central-history.js';
 import { registerCentralDeadlinesRoutes } from './central-deadlines.js';
 import { registerSpaceConfigurationRoutes } from './space-configuration.js';
 import { lawFastifyOptions, parseTrustProxy, registerErrorBoundary, registerSecurityHeaders } from './observability.js';
-import { readRateLimit } from './rate-limit.js';
+import { readRateLimit, registerGlobalRateLimit } from './rate-limit.js';
 import { createLawDatabase, readLawDatabaseConfig } from './database.js';
 import { registerUnitProjectionRoutes } from './unit-projection.js';
 import { parseCloudServiceConfig, registerUnitInvitationRoutes, UnitInvitationService } from './unit-invitations.js';
@@ -53,7 +53,7 @@ const nodeEnv = process.env.NODE_ENV ?? 'development';
 const trustProxy = parseTrustProxy(process.env.LAW_TRUST_PROXY);
 const app = Fastify(lawFastifyOptions(true, trustProxy));
 registerErrorBoundary(app);
-registerSecurityHeaders(app);
+registerSecurityHeaders(app, { strictTransportSecurity: nodeEnv === 'production' });
 if (nodeEnv === 'production' && trustProxy === false) {
   app.log.warn('LAW_TRUST_PROXY não definido: atrás de um proxy reverso todos os clientes dividem o mesmo limite de tentativas de login.');
 }
@@ -107,6 +107,8 @@ await app.register(cors, {
   allowedHeaders: ['content-type', 'x-csrf-token'],
   maxAge: 600,
 });
+// Teto global por endereço, antes de qualquer rota (REI-688). O login mantém o limite próprio por conta; /health fica fora.
+await registerGlobalRateLimit(app, readRateLimit(process.env.LAW_RATE_LIMIT_PER_MINUTE, { max: 600, windowMs: 60_000 }));
 const sessionStore = new MysqlLawSessionStore(database);
 registerLawAuthentication(app, {
   store: sessionStore,
@@ -232,6 +234,8 @@ process.once('SIGINT', shutdown);
 
 try {
   await app.listen({ port, host });
+  // PM2 com wait_ready só derruba a instância anterior quando esta já atende (deploy/law-dev/ecosystem.config.cjs).
+  process.send?.('ready');
 } catch (error) {
   app.log.error(error);
   process.exitCode = 1;
