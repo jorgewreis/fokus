@@ -7,7 +7,7 @@
   --law-radius-md: 8px;
   --law-radius-lg: 12px;
   --law-radius-xl: 16px;
-  /* Raio dos cards: 12px (decisão do Jorge, 09/12/2026). Controles seguem com 6px e tags com 4px. */
+  /* Raio dos cards: 12px (decisão do Jorge, 09/12/2026). Campos e botões seguem com 8px (12/12/2026) e tags com 4px. */
   --law-radius-card: var(--law-radius-lg);
   /* Paleta do Fokus Law (roxo escuro e verde oliva claro), aprovada em 07/12/2026. */
   --law-ink: #1e1a26;
@@ -152,7 +152,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .permissions-toolbar h2 span { margin-left: 5px; color: #667085; font-size: 11px; font-weight: 500; }
 .permissions-section-heading { margin-bottom: 14px; }
 .permissions-section-heading p { margin: 5px 0 0; color: #667085; font-size: 11px; line-height: 1.5; }
-.permissions-search { display: flex; align-items: center; gap: 8px; width: min(100%, 285px); height: 34px; padding: 0 9px; border: 1px solid #d0d5dd; border-radius: var(--law-radius-sm); color: #667085; }
+.permissions-search { display: flex; align-items: center; gap: 8px; width: min(100%, 285px); height: 34px; padding: 0 9px; border: 1px solid #d0d5dd; border-radius: var(--law-radius-md); color: #667085; }
 .permissions-search > span { font-size: 17px; line-height: 1; }
 .permissions-search input { min-width: 0; flex: 1; padding: 0; border: 0; outline: 0; color: #344054; background: transparent; font-size: 11px; }
 .permissions-search input::placeholder { color: #98a2b3; }
@@ -372,7 +372,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 @keyframes consult-pulse { 0%, 100% { opacity: .25; } 50% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .consult__busy i { animation: none; } }
 .consult__button:disabled { opacity: .6; cursor: progress; }
-.consult__button { height: 28px; padding: 0 10px; border: 1px solid #E6E3EA; border-radius: var(--law-radius-sm); background: #fff; color: #1E1A26; font: inherit; font-size: 13px; cursor: pointer; }
+.consult__button { height: 28px; padding: 0 10px; border: 1px solid #E6E3EA; border-radius: var(--law-radius-md); background: #fff; color: #1E1A26; font: inherit; font-size: 13px; cursor: pointer; }
 .consult .task-menu-trigger { display: inline-flex; align-items: center; justify-content: center; min-width: 32px; height: 28px; padding: 0 8px; border: 1px solid #E6E3EA; border-radius: var(--law-radius-sm); background: #fff; color: #1E1A26; cursor: pointer; list-style: none; }
 .consult__pad { margin: 0; padding: 0 16px 10px; }
 .consult .panel-stamp { color: #6B6676; font-size: 12px; }
