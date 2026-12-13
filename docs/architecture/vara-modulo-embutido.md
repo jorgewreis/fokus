@@ -28,7 +28,8 @@ A versão anterior deste desenho fazia o próprio site da Vara atestar a identid
 - O módulo depende de o shell da Vara e o módulo ficarem no mesmo site (`ios1vcrime.com.br`). Se o endereço do módulo mudar para outro domínio registrável, os cookies `SameSite=Strict` deixam de funcionar dentro do iframe, e o desenho precisa ser reavaliado.
 - O login depende de navegação de topo (`target="_top"`) e de um retorno por `LAW_WEB_POST_LOGIN_URL`. Qualquer navegador que bloqueie essa navegação ou os cookies de primeira parte dentro do iframe quebra o acesso. Daí a validação em Safari, Edge e celular (REI-691) ser requisito antes da produção.
 - O redirecionamento antigo do Cloudflare para `law.fokuscloud.com.br` foi retirado em 04/12 a pedido do Jorge, e o DNS e o certificado desse endereço continuam documentados em `deploy/law-dev/README.md`.
-- A publicação existe somente no DEV (com dados de teste): o módulo em `law.ios1vcrime.com.br` e o emissor OIDC em `dev.fokuscloud.com.br`. Produção ainda não tem workflow, vhost, banco nem regra de firewall próprios, e depende de aprovação própria e do checklist da REI-694 (REI-688, REI-689 e REI-690).
+- A publicação existe somente no DEV (com dados de teste): o módulo em `law.ios1vcrime.com.br` e o emissor OIDC em `dev.fokuscloud.com.br`. Produção tem workflow próprio desde a Etapa 1 (`law-prod-deploy.yml`, REI-688) e endereço decidido em 13/12/2026 (`law.fokuscloud.com.br`; não há staging, o DEV é o ensaio), mas ainda não tem vhost, banco nem regra de firewall próprios, e depende do ok explícito do Jorge e do checklist da REI-694 (REI-689 e REI-690).
+- O endereço de produção está em outro site registrável que o shell da Vara (`fokuscloud.com.br` × `ios1vcrime.com.br`). Pela consequência acima sobre `SameSite=Strict`, o desenho do iframe precisa ser reavaliado antes da entrada em produção; o item está no checklist da REI-694.
 - Implantação e configuração: `deploy/law-dev/README.md`.
 
 ## Histórico
