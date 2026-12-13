@@ -1,15 +1,24 @@
 import { adjustToBusinessDay, loadCalendarFor } from './unit-calendar.js';
 import { randomUUID } from 'node:crypto';
 import type { Pool, RowDataPacket } from 'mysql2/promise';
-import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { FastifyInstance } from 'fastify';
 import type { LawSession } from '@fokus/auth';
 import { canReadProcessInScope, hasLawPermission, type LawRole } from './authorization.js';
+import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js';
+import { lawContext } from './permission-gate.js';
 import type { TaskModelStageNotify } from './task-models.js';
 import { directionTarget, effectiveTransitions, type StageNature } from './task-stage-flow.js';
 
 export class TaskStageNotFoundError extends Error {}
 export class TaskStageNotAllowedError extends Error {}
 export class TaskStageBoundaryError extends Error {}
+
+/** Erros das etapas do modelo traduzidos pelo handler central (http-errors.ts). */
+export const taskStageErrors: readonly DomainErrorMapping[] = [
+  [TaskStageNotFoundError, 404, 'model_stage_not_found'],
+  [TaskStageNotAllowedError, 403, 'permission_denied'],
+  [TaskStageBoundaryError, 409, 'model_stage_boundary'],
+];
 
 const DAY_MS = 86_400_000;
 
@@ -112,34 +121,22 @@ const params = {
 
 export function registerTaskStageRoutes(app: FastifyInstance, pool: Pool): void {
   const service = new TaskStageService(pool);
-  const authorize = async (request: FastifyRequest, permission: 'work.read' | 'work.update') => {
-    const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
-    const authorization = await app.authorizationService.resolve(session);
-    return { session, authorization, allowed: Boolean(authorization && hasLawPermission(authorization, permission)) };
-  };
-  app.get<{ Params: { spaceId: string; workItemId: string } }>('/workspaces/:spaceId/work-items/:workItemId/model-stage', { schema: { params } }, async (request, reply) => {
-    reply.header('Cache-Control', 'no-store');
-    const { session, authorization, allowed } = await authorize(request, 'work.read');
-    if (!allowed || !authorization) return reply.code(403).send({ error: 'permission_denied' });
-    try { return await service.get(session, authorization.role, request.params.spaceId, request.params.workItemId); }
-    catch (error) { if (error instanceof TaskStageNotFoundError) return reply.code(404).send({ error: 'model_stage_not_found' }); throw error; }
+  registerDomainErrors(app, taskStageErrors);
+
+  app.get<{ Params: { spaceId: string; workItemId: string } }>('/workspaces/:spaceId/work-items/:workItemId/model-stage', {
+    schema: { params }, config: { permission: 'work.read' },
+  }, async (request) => {
+    const { session, authorization } = lawContext(request);
+    return service.get(session, authorization.role, request.params.spaceId, request.params.workItemId);
   });
   app.post<{ Params: { spaceId: string; workItemId: string }; Body: { direction?: 'next' | 'previous'; toPosition?: number } }>('/workspaces/:spaceId/work-items/:workItemId/model-stage', {
     schema: { params, body: { type: 'object', additionalProperties: false, minProperties: 1, maxProperties: 1, properties: {
       direction: { type: 'string', enum: ['next', 'previous'] }, toPosition: { type: 'integer', minimum: 1, maximum: 20 } } } },
-  }, async (request, reply) => {
-    reply.header('Cache-Control', 'no-store');
-    const { session, authorization, allowed } = await authorize(request, 'work.update');
-    if (!allowed || !authorization) return reply.code(403).send({ error: 'permission_denied' });
-    try {
-      return await service.move(session, authorization.role, request.params.spaceId, request.params.workItemId,
-        request.body.toPosition !== undefined ? { toPosition: request.body.toPosition } : { direction: request.body.direction ?? 'next' },
-        hasLawPermission(authorization, 'work.assign'));
-    } catch (error) {
-      if (error instanceof TaskStageNotFoundError) return reply.code(404).send({ error: 'model_stage_not_found' });
-      if (error instanceof TaskStageNotAllowedError) return reply.code(403).send({ error: 'permission_denied' });
-      if (error instanceof TaskStageBoundaryError) return reply.code(409).send({ error: 'model_stage_boundary' });
-      throw error;
-    }
+    config: { permission: 'work.update' },
+  }, async (request) => {
+    const { session, authorization } = lawContext(request);
+    return service.move(session, authorization.role, request.params.spaceId, request.params.workItemId,
+      request.body.toPosition !== undefined ? { toPosition: request.body.toPosition } : { direction: request.body.direction ?? 'next' },
+      hasLawPermission(authorization, 'work.assign'));
   });
 }

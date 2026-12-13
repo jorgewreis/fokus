@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Pool, PoolConnection, RowDataPacket } from 'mysql2/promise';
-import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyInstance } from 'fastify';
 import {
   LAW_COMPLIANCE_CLOSURE,
   LAW_COMPLIANCE_EVENT_KINDS,
@@ -13,8 +13,10 @@ import {
   type LawRecipientStatus,
 } from '@fokus/contracts';
 import type { LawSession } from '@fokus/auth';
-import { canReadProcessInScope, hasLawPermission, type LawRole } from './authorization.js';
+import { canReadProcessInScope, type LawRole } from './authorization.js';
 import { ExpeditionClosedError, ExpeditionItemNotFoundError } from './expeditions.js';
+import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js';
+import { lawContext } from './permission-gate.js';
 
 export type LawComplianceRecordKind = LawComplianceEventKind | typeof LAW_COMPLIANCE_CLOSURE;
 
@@ -237,24 +239,29 @@ const expeditionParams = { type: 'object', additionalProperties: false, required
 const recipientParams = { type: 'object', additionalProperties: false, required: ['spaceId', 'expeditionId', 'recipientId'],
   properties: { spaceId: idParam, expeditionId: idParam, recipientId: { type: 'string', minLength: 36, maxLength: 36 } } } as const;
 
+/** Erros próprios do cumprimento; os da expedição ficam por rota, porque aqui têm código diferente do módulo de expedições. */
+export const complianceErrors: readonly DomainErrorMapping[] = [
+  [ComplianceRecipientNotFoundError, 404, 'recipient_not_found'],
+  [ComplianceIncompleteError, 409, 'recipients_pending'],
+];
+
+/**
+ * Sobrescritas das rotas que alteram o cumprimento: a expedição ausente ou encerrada responde com código próprio
+ * (no módulo de expedições é `work_item_not_found`/`work_item_closed`) e texto inválido (`TypeError`) vira 422.
+ */
+const changeErrors: readonly DomainErrorMapping[] = [
+  [ExpeditionItemNotFoundError, 404, 'expedition_not_found'],
+  [ExpeditionClosedError, 409, 'expedition_closed'],
+  [TypeError, 422, 'invalid_change'],
+];
+
 export function registerComplianceRoutes(app: FastifyInstance, pool: Pool): void {
   const service = new ComplianceService(pool);
-  type Session = FastifyRequest & { lawSession: LawSession };
-  const failure = (reply: FastifyReply, error: unknown) => {
-    if (error instanceof ExpeditionItemNotFoundError) return reply.code(404).send({ error: 'expedition_not_found' });
-    if (error instanceof ComplianceRecipientNotFoundError) return reply.code(404).send({ error: 'recipient_not_found' });
-    if (error instanceof ExpeditionClosedError) return reply.code(409).send({ error: 'expedition_closed' });
-    if (error instanceof ComplianceIncompleteError) return reply.code(409).send({ error: 'recipients_pending' });
-    if (error instanceof TypeError) return reply.code(422).send({ error: 'invalid_change' });
-    throw error;
-  };
+  registerDomainErrors(app, complianceErrors);
 
   app.get<{ Params: { spaceId: string; expeditionId: string } }>('/workspaces/:spaceId/expeditions/:expeditionId/compliance',
-    { schema: { params: expeditionParams } }, async (request, reply) => {
-      const session = (request as Session).lawSession;
-      const authorization = await app.authorizationService.resolve(session);
-      reply.header('Cache-Control', 'no-store');
-      if (!authorization || !hasLawPermission(authorization, 'work.read')) return reply.code(403).send({ error: 'permission_denied' });
+    { schema: { params: expeditionParams }, config: { permission: 'work.read' } }, async (request, reply) => {
+      const { session, authorization } = lawContext(request);
       const result = await service.get(session, authorization.role, request.params.spaceId, request.params.expeditionId);
       if (!result) return reply.code(404).send({ error: 'expedition_not_found' });
       return reply.send(result);
@@ -262,40 +269,28 @@ export function registerComplianceRoutes(app: FastifyInstance, pool: Pool): void
 
   app.post<{ Params: { spaceId: string; expeditionId: string }; Body: LawExpeditionRecipientRegistration }>(
     '/workspaces/:spaceId/expeditions/:expeditionId/compliance/recipients',
-    { schema: { params: expeditionParams, body: lawExpeditionRecipientRegistrationSchema } }, async (request, reply) => {
-      const session = (request as Session).lawSession;
-      const authorization = await app.authorizationService.resolve(session);
-      reply.header('Cache-Control', 'no-store');
-      if (!authorization || !hasLawPermission(authorization, 'work.update')) return reply.code(403).send({ error: 'permission_denied' });
-      try {
-        return reply.code(201).send(await service.addRecipient(session, authorization.role, request.params.spaceId,
-          request.params.expeditionId, request.body));
-      } catch (error) { return failure(reply, error); }
+    { schema: { params: expeditionParams, body: lawExpeditionRecipientRegistrationSchema }, config: { permission: 'work.update', errors: changeErrors } },
+    async (request, reply) => {
+      const { session, authorization } = lawContext(request);
+      return reply.code(201).send(await service.addRecipient(session, authorization.role, request.params.spaceId,
+        request.params.expeditionId, request.body));
     });
 
   app.post<{ Params: { spaceId: string; expeditionId: string; recipientId: string }; Body: LawComplianceEventInput }>(
     '/workspaces/:spaceId/expeditions/:expeditionId/compliance/recipients/:recipientId/events',
-    { schema: { params: recipientParams, body: lawComplianceEventSchema } }, async (request, reply) => {
-      const session = (request as Session).lawSession;
-      const authorization = await app.authorizationService.resolve(session);
-      reply.header('Cache-Control', 'no-store');
-      if (!authorization || !hasLawPermission(authorization, 'work.update')) return reply.code(403).send({ error: 'permission_denied' });
-      try {
-        return reply.code(201).send(await service.recordEvent(session, authorization.role, request.params.spaceId,
-          request.params.expeditionId, request.params.recipientId, request.body));
-      } catch (error) { return failure(reply, error); }
+    { schema: { params: recipientParams, body: lawComplianceEventSchema }, config: { permission: 'work.update', errors: changeErrors } },
+    async (request, reply) => {
+      const { session, authorization } = lawContext(request);
+      return reply.code(201).send(await service.recordEvent(session, authorization.role, request.params.spaceId,
+        request.params.expeditionId, request.params.recipientId, request.body));
     });
 
   app.post<{ Params: { spaceId: string; expeditionId: string }; Body: { observation?: string } }>(
     '/workspaces/:spaceId/expeditions/:expeditionId/compliance/closure',
-    { schema: { params: expeditionParams, body: lawComplianceClosureSchema } }, async (request, reply) => {
-      const session = (request as Session).lawSession;
-      const authorization = await app.authorizationService.resolve(session);
-      reply.header('Cache-Control', 'no-store');
-      if (!authorization || !hasLawPermission(authorization, 'work.update')) return reply.code(403).send({ error: 'permission_denied' });
-      try {
-        await service.close(session, authorization.role, request.params.spaceId, request.params.expeditionId, request.body.observation);
-        return reply.code(204).send();
-      } catch (error) { return failure(reply, error); }
+    { schema: { params: expeditionParams, body: lawComplianceClosureSchema }, config: { permission: 'work.update', errors: changeErrors } },
+    async (request, reply) => {
+      const { session, authorization } = lawContext(request);
+      await service.close(session, authorization.role, request.params.spaceId, request.params.expeditionId, request.body.observation);
+      return reply.code(204).send();
     });
 }

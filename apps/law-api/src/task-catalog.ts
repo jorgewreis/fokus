@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Pool, PoolConnection, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
-import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { FastifyInstance } from 'fastify';
 import {
   initialTaskCatalogPreset,
   lawTaskCatalogSchema,
@@ -11,7 +11,8 @@ import {
   type LawTaskType,
 } from '@fokus/contracts';
 import type { LawSession } from '@fokus/auth';
-import { hasLawPermission } from './authorization.js';
+import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js';
+import { lawContext } from './permission-gate.js';
 
 type SpaceRow = RowDataPacket & { status: 'active' | 'archived' };
 type TaskTypeRow = RowDataPacket & {
@@ -276,8 +277,17 @@ export class TaskCatalogService {
   }
 }
 
+/** Erros do catálogo de tarefas traduzidos pelo handler central (http-errors.ts). */
+export const taskCatalogErrors: readonly DomainErrorMapping[] = [
+  [WorkSpaceNotFoundError, 404, 'workspace_not_found'],
+  [TaskCatalogAlreadyInitializedError, 409, 'task_catalog_already_initialized'],
+  [TaskTypeNotFoundError, 404, 'task_type_not_found'],
+  [InvalidDefaultAssigneeError, 422, 'invalid_assignee'],
+];
+
 export function registerTaskCatalogRoutes(app: FastifyInstance, pool: Pool): void {
   const catalog = new TaskCatalogService(pool);
+  registerDomainErrors(app, taskCatalogErrors);
   const workspaceParams = {
     type: 'object', additionalProperties: false, required: ['spaceId'],
     properties: { spaceId: { type: 'string', minLength: 1, maxLength: 64 } },
@@ -285,40 +295,16 @@ export function registerTaskCatalogRoutes(app: FastifyInstance, pool: Pool): voi
 
   app.get<{ Params: { spaceId: string } }>('/workspaces/:spaceId/task-catalog', {
     schema: { params: workspaceParams, response: { 200: lawTaskCatalogSchema } },
-  }, async (request, reply) => {
-    const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
-    const authorization = await app.authorizationService.resolve(session);
-    if (!authorization || !hasLawPermission(authorization, 'work.read')) {
-      return reply.header('Cache-Control', 'no-store').code(403).send({ error: 'permission_denied' });
-    }
-    try {
-      const result = await catalog.read(session, request.params.spaceId);
-      reply.header('Cache-Control', 'no-store');
-      return result;
-    } catch (error) {
-      if (error instanceof WorkSpaceNotFoundError) return reply.header('Cache-Control', 'no-store').code(404).send({ error: 'workspace_not_found' });
-      throw error;
-    }
-  });
+    config: { permission: 'work.read' },
+  }, async (request) => catalog.read(lawContext(request).session, request.params.spaceId));
 
   app.post<{ Params: { spaceId: string } }>('/workspaces/:spaceId/task-catalog/initialize', {
     schema: { params: workspaceParams, response: { 201: lawTaskCatalogSchema } },
+    config: { permission: 'work.catalog.manage' },
   }, async (request, reply) => {
-    const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
-    const authorization = await app.authorizationService.resolve(session);
-    if (!authorization || !hasLawPermission(authorization, 'work.catalog.manage')) {
-      return reply.header('Cache-Control', 'no-store').code(403).send({ error: 'permission_denied' });
-    }
-    try {
-      await catalog.initialize(session, request.params.spaceId);
-      const result = await catalog.read(session, request.params.spaceId);
-      reply.header('Cache-Control', 'no-store');
-      return reply.code(201).send(result);
-    } catch (error) {
-      if (error instanceof WorkSpaceNotFoundError) return reply.header('Cache-Control', 'no-store').code(404).send({ error: 'workspace_not_found' });
-      if (error instanceof TaskCatalogAlreadyInitializedError) return reply.header('Cache-Control', 'no-store').code(409).send({ error: 'task_catalog_already_initialized' });
-      throw error;
-    }
+    const { session } = lawContext(request);
+    await catalog.initialize(session, request.params.spaceId);
+    return reply.code(201).send(await catalog.read(session, request.params.spaceId));
   });
 
   app.put<{ Params: { spaceId: string; typeId: string }; Body: { assigneeSubject: string | null } }>(
@@ -334,21 +320,11 @@ export function registerTaskCatalogRoutes(app: FastifyInstance, pool: Pool): voi
         body: lawTaskTypeDefaultAssigneeSchema,
         response: { 200: lawTaskCatalogSchema },
       },
-    }, async (request, reply) => {
-      const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
-      const authorization = await app.authorizationService.resolve(session);
-      reply.header('Cache-Control', 'no-store');
-      if (!authorization || !hasLawPermission(authorization, 'work.catalog.manage')) {
-        return reply.code(403).send({ error: 'permission_denied' });
-      }
+      config: { permission: 'work.catalog.manage' },
+    }, async (request) => {
+      const { session } = lawContext(request);
       const { spaceId, typeId } = request.params;
-      try {
-        await catalog.setDefaultAssignee(session, spaceId, typeId, request.body.assigneeSubject);
-        return await catalog.read(session, spaceId);
-      } catch (error) {
-        if (error instanceof TaskTypeNotFoundError) return reply.code(404).send({ error: 'task_type_not_found' });
-        if (error instanceof InvalidDefaultAssigneeError) return reply.code(422).send({ error: 'invalid_assignee' });
-        throw error;
-      }
+      await catalog.setDefaultAssignee(session, spaceId, typeId, request.body.assigneeSubject);
+      return catalog.read(session, spaceId);
     });
 }

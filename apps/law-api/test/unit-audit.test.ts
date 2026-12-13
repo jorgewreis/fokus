@@ -1,10 +1,11 @@
-import Fastify, { type FastifyInstance } from 'fastify';
+import type { FastifyInstance } from 'fastify';
 import type { LawSession } from '@fokus/auth';
 import type { Pool } from 'mysql2/promise';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { AuthorizationService, AuthorizationSnapshot } from '../src/authorization.js';
+import type { AuthorizationSnapshot } from '../src/authorization.js';
 import { AUDIT_TOPICS, describeAudit } from '../src/audit-text.js';
 import { auditCsv, auditWhere, csvCell, isAuditDay, registerUnitAuditRoutes } from '../src/unit-audit.js';
+import { buildRouteTestApp, syntheticAuthorization } from './helpers/route-app.js';
 
 const session = { issuer: 'https://dev.fokuscloud.com.br', subject: 'chefe', tenant: { organizationId: 'tjba', unitId: '1vcrime-ilheus' } } as LawSession;
 const names = { actor: 'Chefe Sintético', affected: 'Maria Sintética' };
@@ -77,10 +78,7 @@ describe('rota da auditoria do Sistema', () => {
       if (sql.includes('FROM law_user_unit_assignments')) return [[{ subject: 'chefe', name: 'Chefe Sintético' }, { subject: 'maria', name: 'Maria Sintética' }], []];
       return [rows, []];
     } } as unknown as Pool;
-    app = Fastify();
-    app.decorateRequest('lawSession', null);
-    app.addHook('onRequest', async (request) => { request.lawSession = session; });
-    app.decorate('authorizationService', { resolve: async () => ({ role: 'lead', moduleEnabled, permissions, policies: {}, substitute: false }) } as unknown as AuthorizationService);
+    app = buildRouteTestApp({ session, authorization: syntheticAuthorization(permissions, { role: 'lead', moduleEnabled }) });
     registerUnitAuditRoutes(app, pool);
     await app.ready();
     return queries;

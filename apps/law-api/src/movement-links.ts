@@ -1,10 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import type { Pool, RowDataPacket } from 'mysql2/promise';
-import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyInstance } from 'fastify';
 import { isValidCnjNumber, type LawCourtEntry, type LawMovementLink, type LawMovementLinks, type LawMovementSuggestion,
   type LawMovementTaskRef, type LawTypeMovements } from '@fokus/contracts';
 import type { LawSession } from '@fokus/auth';
-import { hasLawPermission, type LawRole } from './authorization.js';
+import type { LawRole } from './authorization.js';
+import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js';
+import { lawContext } from './permission-gate.js';
 import { ProcessService } from './processes.js';
 import type { CnjTableService } from './cnj-tables.js';
 
@@ -232,72 +234,58 @@ export class MovementLinkService {
 
 const cnjParams = { type: 'object', additionalProperties: false, required: ['cnj'], properties: { cnj: { type: 'string', minLength: 1, maxLength: 25 } } } as const;
 
+/** Erros do serviço de vínculos; o processo ausente responde como nas demais rotas de processo. */
+export const movementLinkErrors: readonly DomainErrorMapping[] = [
+  [MovementProcessNotFoundError, 404, 'process_not_found'],
+  [MovementLinkConflictError, 409, 'movement_link_conflict'],
+  [MovementLinkInvalidError, 422, 'movement_link_invalid'],
+];
+
 export function registerMovementLinkRoutes(app: FastifyInstance, pool: Pool, tables: CnjTableService,
   service = new MovementLinkService(pool, tables)): void {
-  const session = (request: FastifyRequest) => (request as unknown as { lawSession: LawSession }).lawSession;
-  const guard = async (request: FastifyRequest, reply: FastifyReply, ...needs: Array<'process.read' | 'work.update' | 'work.catalog.manage' | 'work.read'>) => {
-    reply.header('Cache-Control', 'no-store');
-    const authorization = await app.authorizationService.resolve(session(request));
-    if (!authorization || !needs.every((need) => hasLawPermission(authorization, need))) { reply.code(403).send({ error: 'permission_denied' }); return null; }
-    return authorization;
-  };
-  const failure = (reply: FastifyReply, error: unknown) => {
-    if (error instanceof MovementProcessNotFoundError) return reply.code(404).send({ error: 'process_not_found' });
-    if (error instanceof MovementLinkConflictError) return reply.code(409).send({ error: 'movement_link_conflict' });
-    if (error instanceof MovementLinkInvalidError) return reply.code(422).send({ error: 'movement_link_invalid' });
-    throw error;
-  };
+  registerDomainErrors(app, movementLinkErrors);
   type CnjRoute = { Params: { cnj: string } };
 
-  app.get<CnjRoute>('/processes/:cnj/movement-links', { schema: { params: cnjParams } }, async (request, reply) => {
-    const authorization = await guard(request, reply, 'process.read');
-    if (!authorization) return reply;
+  app.get<CnjRoute>('/processes/:cnj/movement-links', { schema: { params: cnjParams }, config: { permission: 'process.read' } }, async (request, reply) => {
+    const { session, authorization } = lawContext(request);
     if (!isValidCnjNumber(request.params.cnj)) return reply.code(422).send({ error: 'invalid_cnj' });
-    try { return await service.forProcess(session(request), authorization.role, request.params.cnj); } catch (error) { return failure(reply, error); }
+    return service.forProcess(session, authorization.role, request.params.cnj);
   });
 
   app.post<CnjRoute & { Body: { workItemId: string; movementKey: string } }>('/processes/:cnj/movement-links', {
     schema: { params: cnjParams, body: { type: 'object', additionalProperties: false, required: ['workItemId', 'movementKey'], properties: {
       workItemId: { type: 'string', minLength: 1, maxLength: 64 }, movementKey: { type: 'string', minLength: 3, maxLength: 80 } } } },
+    config: { permission: ['process.read', 'work.update'] },
   }, async (request, reply) => {
-    const authorization = await guard(request, reply, 'process.read', 'work.update');
-    if (!authorization) return reply;
+    const { session, authorization } = lawContext(request);
     if (!isValidCnjNumber(request.params.cnj)) return reply.code(422).send({ error: 'invalid_cnj' });
-    try {
-      await service.link(session(request), authorization.role, request.params.cnj, request.body.workItemId, request.body.movementKey);
-      return reply.code(204).send();
-    } catch (error) { return failure(reply, error); }
+    await service.link(session, authorization.role, request.params.cnj, request.body.workItemId, request.body.movementKey);
+    return reply.code(204).send();
   });
 
   app.delete<{ Params: { cnj: string; workItemId: string } }>('/processes/:cnj/movement-links/:workItemId', {
     schema: { params: { type: 'object', additionalProperties: false, required: ['cnj', 'workItemId'], properties: {
       cnj: { type: 'string', minLength: 1, maxLength: 25 }, workItemId: { type: 'string', minLength: 1, maxLength: 64 } } } },
+    config: { permission: ['process.read', 'work.update'] },
   }, async (request, reply) => {
-    const authorization = await guard(request, reply, 'process.read', 'work.update');
-    if (!authorization) return reply;
+    const { session, authorization } = lawContext(request);
     if (!isValidCnjNumber(request.params.cnj)) return reply.code(422).send({ error: 'invalid_cnj' });
-    try {
-      const removed = await service.unlink(session(request), authorization.role, request.params.cnj, request.params.workItemId);
-      return removed ? reply.code(204).send() : reply.code(404).send({ error: 'movement_link_not_found' });
-    } catch (error) { return failure(reply, error); }
+    const removed = await service.unlink(session, authorization.role, request.params.cnj, request.params.workItemId);
+    return removed ? reply.code(204).send() : reply.code(404).send({ error: 'movement_link_not_found' });
   });
 
   const spaceParams = { type: 'object', additionalProperties: false, required: ['spaceId'], properties: { spaceId: { type: 'string', minLength: 1, maxLength: 64 } } } as const;
-  app.get<{ Params: { spaceId: string } }>('/workspaces/:spaceId/task-types/movements', { schema: { params: spaceParams } }, async (request, reply) => {
-    if (!(await guard(request, reply, 'work.read'))) return reply;
-    return { types: await service.typeMovements(session(request), request.params.spaceId) };
-  });
+  app.get<{ Params: { spaceId: string } }>('/workspaces/:spaceId/task-types/movements', { schema: { params: spaceParams }, config: { permission: 'work.read' } },
+    async (request) => ({ types: await service.typeMovements(lawContext(request).session, request.params.spaceId) }));
 
   app.put<{ Params: { spaceId: string; typeId: string }; Body: { codes: number[] } }>('/workspaces/:spaceId/task-types/:typeId/movements', {
     schema: { params: { type: 'object', additionalProperties: false, required: ['spaceId', 'typeId'], properties: {
       spaceId: { type: 'string', minLength: 1, maxLength: 64 }, typeId: { type: 'string', minLength: 1, maxLength: 64 } } },
     body: { type: 'object', additionalProperties: false, required: ['codes'], properties: {
       codes: { type: 'array', maxItems: 50, items: { type: 'integer', minimum: 1, maximum: 4_294_967_295 } } } } },
+    config: { permission: 'work.catalog.manage' },
   }, async (request, reply) => {
-    if (!(await guard(request, reply, 'work.catalog.manage'))) return reply;
-    try {
-      const ok = await service.setTypeMovements(session(request), request.params.spaceId, request.params.typeId, request.body.codes);
-      return ok ? reply.code(204).send() : reply.code(404).send({ error: 'task_type_not_found' });
-    } catch (error) { return failure(reply, error); }
+    const ok = await service.setTypeMovements(lawContext(request).session, request.params.spaceId, request.params.typeId, request.body.codes);
+    return ok ? reply.code(204).send() : reply.code(404).send({ error: 'task_type_not_found' });
   });
 }

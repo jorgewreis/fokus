@@ -1,8 +1,9 @@
-import Fastify, { type FastifyInstance } from 'fastify';
+import type { FastifyInstance } from 'fastify';
 import type { LawSession } from '@fokus/auth';
 import type { Pool } from 'mysql2/promise';
 import { afterEach, beforeAll, afterAll, describe, expect, it, vi } from 'vitest';
-import type { AuthorizationService, AuthorizationSnapshot } from '../src/authorization.js';
+import type { AuthorizationSnapshot } from '../src/authorization.js';
+import { buildRouteTestApp, syntheticAuthorization } from './helpers/route-app.js';
 import {
   AbsenceProtector, AgendaInvalidError, UnitCalendar, addDays, isCalendarDate, registerAgendaRoutes, spanInDays, todayInUnit, validateAbsence, validateEvent,
 } from '../src/agenda.js';
@@ -180,12 +181,7 @@ describe('rotas da agenda', () => {
   afterEach(async () => app.close());
 
   async function build(permissions: AuthorizationSnapshot['permissions'], moduleEnabled = true, db = fakePool(), subject = session.subject) {
-    app = Fastify();
-    app.decorateRequest('lawSession', null);
-    app.addHook('onRequest', async (request) => { request.lawSession = { ...session, subject }; });
-    app.decorate('authorizationService', {
-      resolve: async () => ({ role: 'server', moduleEnabled, permissions, policies: {}, substitute: false }),
-    } as unknown as AuthorizationService);
+    app = buildRouteTestApp({ session: { ...session, subject }, authorization: syntheticAuthorization(permissions, { moduleEnabled }) });
     registerAgendaRoutes(app, db.pool, secret);
     await app.ready();
     return db;

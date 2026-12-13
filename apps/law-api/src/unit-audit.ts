@@ -1,7 +1,6 @@
 import type { Pool, RowDataPacket } from 'mysql2/promise';
-import type { FastifyInstance, FastifyRequest } from 'fastify';
-import type { LawSession } from '@fokus/auth';
-import { hasLawPermission } from './authorization.js';
+import type { FastifyInstance } from 'fastify';
+import { lawContext } from './permission-gate.js';
 import {
   AUDIT_TOPICS, AUDIT_TOPIC_LABELS, AUDIT_TOPIC_PATTERNS, describeAudit, type AuditChange, type AuditTopic,
 } from './audit-text.js';
@@ -102,11 +101,9 @@ export function registerUnitAuditRoutes(app: FastifyInstance, pool: Pool): void 
       from: { type: 'string', maxLength: 10 }, to: { type: 'string', maxLength: 10 }, actor: { type: 'string', maxLength: 255 },
       person: { type: 'string', maxLength: 255 }, topic: { type: 'string', maxLength: 20 }, format: { type: 'string', enum: ['json', 'csv'] },
     } } },
+    config: { permission: 'audit.read' },
   }, async (request, reply) => {
-    reply.header('Cache-Control', 'no-store');
-    const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
-    const authorization = await app.authorizationService.resolve(session);
-    if (!authorization?.moduleEnabled || !hasLawPermission(authorization, 'audit.read')) return reply.code(403).send({ error: 'permission_denied' });
+    const { session } = lawContext(request);
     const { from, to, actor, person, topic, format } = request.query;
     if ((from !== undefined && !isAuditDay(from)) || (to !== undefined && !isAuditDay(to)) || (from && to && from > to)
       || (topic !== undefined && !(AUDIT_TOPICS as readonly string[]).includes(topic))) return reply.code(422).send({ error: 'invalid_filter' });

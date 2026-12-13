@@ -1,9 +1,9 @@
 import type { Pool, RowDataPacket } from 'mysql2/promise';
-import type { FastifyInstance, FastifyRequest } from 'fastify';
-import type { LawSession } from '@fokus/auth';
+import type { FastifyInstance } from 'fastify';
 import { hasLawPermission } from './authorization.js';
 import { isValidCnjNumber, type LawProcessPreview } from '@fokus/contracts';
 import type { CourtConsultationService } from './court-consultations.js';
+import { lawContext } from './permission-gate.js';
 
 export type CnjTableKind = 'class' | 'subject' | 'movement';
 export type CnjTableItem = { code: number; name: string; parentCode: number | null; active: boolean; version: string | null };
@@ -117,11 +117,11 @@ export function registerCnjTableRoutes(app: FastifyInstance, service: CnjTableSe
       params: { type: 'object', additionalProperties: false, required: ['kind'], properties: { kind: { type: 'string', enum: ['class', 'subject', 'movement'] } } },
       querystring: { type: 'object', additionalProperties: false, required: ['q'], properties: { q: { type: 'string', minLength: 1, maxLength: 80 } } },
     },
+    // Quem monta o catálogo ou cadastra processos: ou/ou, decidido aqui porque o gate só exige todas as permissões listadas.
+    config: { permission: 'authorized' },
   }, async (request, reply) => {
-    const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
-    const authorization = await app.authorizationService.resolve(session);
-    reply.header('Cache-Control', 'no-store');
-    if (!authorization || !(hasLawPermission(authorization, 'work.catalog.manage') || hasLawPermission(authorization, 'process.create'))) {
+    const { authorization } = lawContext(request);
+    if (!(hasLawPermission(authorization, 'work.catalog.manage') || hasLawPermission(authorization, 'process.create'))) {
       return reply.code(403).send({ error: 'permission_denied' });
     }
     const items = await service.search(request.params.kind, request.query.q);
@@ -131,11 +131,10 @@ export function registerCnjTableRoutes(app: FastifyInstance, service: CnjTableSe
   app.get<{ Params: { kind: CnjTableKind; code: string } }>('/cnj-tables/:kind/:code', {
     schema: { params: { type: 'object', additionalProperties: false, required: ['kind', 'code'], properties: {
       kind: { type: 'string', enum: ['class', 'subject', 'movement'] }, code: { type: 'string', pattern: '^\\d{1,10}$' } } } },
+    config: { permission: 'authorized' },
   }, async (request, reply) => {
-    const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
-    const authorization = await app.authorizationService.resolve(session);
-    reply.header('Cache-Control', 'no-store');
-    if (!authorization || !(hasLawPermission(authorization, 'process.read') || hasLawPermission(authorization, 'process.create'))) {
+    const { authorization } = lawContext(request);
+    if (!(hasLawPermission(authorization, 'process.read') || hasLawPermission(authorization, 'process.create'))) {
       return reply.code(403).send({ error: 'permission_denied' });
     }
     const item = await service.resolve(request.params.kind, Number(request.params.code));
@@ -155,11 +154,8 @@ export function registerProcessPreviewRoute(app: FastifyInstance, court: CourtCo
     schema: { querystring: { type: 'object', additionalProperties: false, required: ['cnj'], properties: {
       cnj: { type: 'string', minLength: 20, maxLength: 25 }, confidentialityLevel: { type: 'integer', minimum: 0, maximum: 5, default: 0 },
     } } },
+    config: { permission: 'process.create' },
   }, async (request, reply) => {
-    const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
-    const authorization = await app.authorizationService.resolve(session);
-    reply.header('Cache-Control', 'no-store');
-    if (!authorization || !hasLawPermission(authorization, 'process.create')) return reply.code(403).send({ error: 'permission_denied' });
     if (!isValidCnjNumber(request.query.cnj)) return reply.code(422).send({ error: 'invalid_cnj' });
     const empty: LawProcessPreview = { available: false, found: false, class: null, subjects: [] };
     if (!court.canDescribe || (request.query.confidentialityLevel ?? 0) >= 2) return empty;

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Pool, PoolConnection, RowDataPacket } from 'mysql2/promise';
-import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyInstance } from 'fastify';
 import {
   lawSignatureSettingsSchema,
   type LawPendingSignature,
@@ -11,13 +11,13 @@ import {
 import type { LawSession } from '@fokus/auth';
 import {
   canReadProcessInScope,
-  hasLawPermission,
   processVisibilitySql,
-  type LawPermission,
   type LawRole,
   type ProcessAccess,
 } from './authorization.js';
 import { recordConfidentialAccess } from './access-audit.js';
+import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js';
+import { lawContext } from './permission-gate.js';
 
 export class SignatureWorkspaceNotFoundError extends Error {}
 export class SignerNotFoundError extends Error {}
@@ -25,6 +25,13 @@ export class SignatureSignerMissingError extends Error {}
 export class SignatureSystemMissingError extends Error {}
 export class SignerWithoutAccessError extends Error {}
 export class SignerNoLongerEligibleError extends Error {}
+
+/** Erros das rotas de assinatura (http-errors.ts). Os erros lançados ao pedir a assinatura ficam na tabela das expedições. */
+export const signatureErrors: readonly DomainErrorMapping[] = [
+  [SignatureWorkspaceNotFoundError, 404, 'workspace_not_found'],
+];
+/** Nestas rotas o assinante inexistente é corpo inválido (422); nas expedições a mesma classe responde 409. */
+const invalidSigner: readonly DomainErrorMapping[] = [[SignerNotFoundError, 422, 'invalid_signer']];
 
 type Querier = Pool | PoolConnection;
 type SignerRow = RowDataPacket & { subject: string; displayName: string | null };
@@ -190,28 +197,19 @@ const spaceParams = {
 } as const;
 
 export function registerSignatureRoutes(app: FastifyInstance, pool: Pool, service = new SignatureService(pool)): void {
-  const handle = async <T>(request: FastifyRequest, reply: FastifyReply, permission: LawPermission,
-    action: (session: LawSession, role: LawRole) => Promise<T>) => {
-    reply.header('Cache-Control', 'no-store');
-    const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
-    const authorization = await app.authorizationService.resolve(session);
-    if (!authorization || !hasLawPermission(authorization, permission)) return reply.code(403).send({ error: 'permission_denied' });
-    try {
-      const result = await action(session, authorization.role);
-      return result === undefined ? reply.code(204).send() : reply.send(result);
-    } catch (error) {
-      if (error instanceof SignatureWorkspaceNotFoundError) return reply.code(404).send({ error: 'workspace_not_found' });
-      if (error instanceof SignerNotFoundError) return reply.code(422).send({ error: 'invalid_signer' });
-      throw error;
-    }
-  };
+  registerDomainErrors(app, signatureErrors);
   type Params = { spaceId: string };
-  app.get<{ Params: Params }>('/workspaces/:spaceId/signatures', { schema: { params: spaceParams } },
-    (request, reply) => handle(request, reply, 'work.read', (session, role) => service.pending(session, role, request.params.spaceId)));
-  app.get<{ Params: Params }>('/workspaces/:spaceId/signature-settings', { schema: { params: spaceParams } },
-    (request, reply) => handle(request, reply, 'work.read', (session) => service.readSettings(session, request.params.spaceId)));
+  app.get<{ Params: Params }>('/workspaces/:spaceId/signatures', { schema: { params: spaceParams }, config: { permission: 'work.read', errors: invalidSigner } },
+    async (request) => {
+      const { session, authorization } = lawContext(request);
+      return service.pending(session, authorization.role, request.params.spaceId);
+    });
+  app.get<{ Params: Params }>('/workspaces/:spaceId/signature-settings', { schema: { params: spaceParams }, config: { permission: 'work.read', errors: invalidSigner } },
+    async (request) => service.readSettings(lawContext(request).session, request.params.spaceId));
   app.put<{ Params: Params; Body: LawSignatureSettings }>('/workspaces/:spaceId/signature-settings',
-    { schema: { params: spaceParams, body: lawSignatureSettingsSchema } },
-    (request, reply) => handle(request, reply, 'work.catalog.manage',
-      (session) => service.saveSettings(session, request.params.spaceId, request.body)));
+    { schema: { params: spaceParams, body: lawSignatureSettingsSchema }, config: { permission: 'work.catalog.manage', errors: invalidSigner } },
+    async (request, reply) => {
+      await service.saveSettings(lawContext(request).session, request.params.spaceId, request.body);
+      return reply.code(204).send();
+    });
 }

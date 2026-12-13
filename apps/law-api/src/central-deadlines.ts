@@ -1,10 +1,12 @@
 import type { Pool, RowDataPacket } from 'mysql2/promise';
-import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyInstance } from 'fastify';
 import type { LawCentralDeadlines } from '@fokus/contracts';
 import type { LawSession } from '@fokus/auth';
-import { hasLawPermission, processVisibilitySql, type LawRole } from './authorization.js';
+import { processVisibilitySql, type LawRole } from './authorization.js';
 import { bahiaDayBounds } from './central-snapshots.js';
 import { historyRange } from './central-history.js';
+import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js';
+import { lawContext } from './permission-gate.js';
 
 export const CENTRAL_DEADLINES_DEFAULT_DAYS = 15;
 export const CENTRAL_DEADLINES_MAX_DAYS = 31;
@@ -69,24 +71,18 @@ const spaceParams = {
   properties: { spaceId: { type: 'string', minLength: 1, maxLength: 64 } },
 } as const;
 
+export const centralDeadlinesErrors: readonly DomainErrorMapping[] = [
+  [InvalidCentralDeadlinesError, 400, 'invalid_days'],
+  [CentralDeadlinesWorkspaceNotFoundError, 404, 'workspace_not_found'],
+];
+
 export function registerCentralDeadlinesRoutes(app: FastifyInstance, pool: Pool, service = new CentralDeadlinesService(pool)): void {
-  type Request = FastifyRequest<{ Params: { spaceId: string }; Querystring: { days?: string } }>;
+  registerDomainErrors(app, centralDeadlinesErrors);
   app.get<{ Params: { spaceId: string }; Querystring: { days?: string } }>('/workspaces/:spaceId/central/deadlines', {
-    schema: { params: spaceParams },
-  }, async (request: Request, reply: FastifyReply) => {
-    reply.header('Cache-Control', 'no-store');
-    const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
-    const authorization = await app.authorizationService.resolve(session);
-    if (!authorization || !hasLawPermission(authorization, 'work.read')) {
-      return reply.code(403).send({ error: 'permission_denied' });
-    }
+    schema: { params: spaceParams }, config: { permission: 'work.read' },
+  }, async (request) => {
+    const { session, authorization } = lawContext(request);
     const days = request.query.days === undefined ? CENTRAL_DEADLINES_DEFAULT_DAYS : Number(request.query.days);
-    try {
-      return await service.deadlines(session, authorization.role, request.params.spaceId, days);
-    } catch (error) {
-      if (error instanceof InvalidCentralDeadlinesError) return reply.code(400).send({ error: 'invalid_days' });
-      if (error instanceof CentralDeadlinesWorkspaceNotFoundError) return reply.code(404).send({ error: 'workspace_not_found' });
-      throw error;
-    }
+    return service.deadlines(session, authorization.role, request.params.spaceId, days);
   });
 }

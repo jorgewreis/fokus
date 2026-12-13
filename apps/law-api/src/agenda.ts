@@ -2,7 +2,9 @@ import { createCipheriv, createDecipheriv, hkdfSync, randomBytes, randomUUID } f
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { LawSession } from '@fokus/auth';
 import type { Pool, PoolConnection, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
-import { hasLawPermission, type AuthorizationSnapshot } from './authorization.js';
+import { hasLawPermission } from './authorization.js';
+import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js';
+import { lawContext } from './permission-gate.js';
 
 /**
  * Agenda da unidade (REI-715): feriados, dias sem expediente e afastamentos de servidores.
@@ -597,124 +599,93 @@ const absenceUpdateBody = {
   type: 'object', additionalProperties: false, required: ['kind', 'startsOn', 'endsOn', 'reason', 'note'], properties: absenceFields,
 } as const;
 
+/** O motivo da recusa (`retroactive`, etc.) acompanha o 422 quando o serviço o informa. */
+export const agendaErrors: readonly DomainErrorMapping[] = [
+  [AgendaInvalidError, (error) => ({ statusCode: 422, body: { error: 'invalid_agenda', reason: error.message || undefined } })],
+  [AgendaNotFoundError, 404, 'agenda_not_found'],
+  [AgendaConflictError, 409, 'agenda_conflict'],
+  [AgendaPersonNotFoundError, 422, 'invalid_person'],
+];
+
 export function registerAgendaRoutes(app: FastifyInstance, pool: Pool, secret: string,
   afterCalendarChange?: ConstructorParameters<typeof AgendaService>[2]): void {
   const service = new AgendaService(pool, secret, afterCalendarChange);
-  const session = (request: FastifyRequest) => (request as FastifyRequest & { lawSession: LawSession }).lawSession;
-  const resolve = (request: FastifyRequest): Promise<AuthorizationSnapshot | null> => app.authorizationService.resolve(session(request));
-  /** Consultar a agenda vale para quem tem perfil ativo na unidade com o módulo habilitado. */
-  const authorize = async (request: FastifyRequest, permission: 'agenda.manage' | 'absences.manage' | 'read') => {
-    const authorization = await resolve(request);
-    if (!authorization?.moduleEnabled) return false;
-    return permission === 'read' || hasLawPermission(authorization, permission);
-  };
-  const failure = (error: unknown, reply: { code(status: number): { send(body: unknown): unknown } }) => {
-    if (error instanceof AgendaInvalidError) return reply.code(422).send({ error: 'invalid_agenda', reason: error.message || undefined });
-    if (error instanceof AgendaNotFoundError) return reply.code(404).send({ error: 'agenda_not_found' });
-    if (error instanceof AgendaConflictError) return reply.code(409).send({ error: 'agenda_conflict' });
-    if (error instanceof AgendaPersonNotFoundError) return reply.code(422).send({ error: 'invalid_person' });
-    throw error;
-  };
+  registerDomainErrors(app, agendaErrors);
+  /** Consultar a agenda vale para quem tem perfil ativo na unidade com o módulo habilitado; `'authorized'` não verifica o módulo. */
+  const moduleEnabled = (request: FastifyRequest): boolean => lawContext(request).authorization.moduleEnabled;
+  const session = (request: FastifyRequest): LawSession => lawContext(request).session;
 
-  app.get<{ Querystring: { from: string; to: string } }>('/agenda/events', { schema: { querystring: rangeQuery } }, async (request, reply) => {
-    reply.header('Cache-Control', 'no-store');
-    if (!await authorize(request, 'read')) return reply.code(403).send({ error: 'permission_denied' });
-    try { return await service.listEvents(session(request), request.query.from, request.query.to); } catch (error) { return failure(error, reply); }
+  app.get<{ Querystring: { from: string; to: string } }>('/agenda/events', { schema: { querystring: rangeQuery }, config: { permission: 'authorized' } }, async (request, reply) => {
+    if (!moduleEnabled(request)) return reply.code(403).send({ error: 'permission_denied' });
+    return service.listEvents(session(request), request.query.from, request.query.to);
   });
   app.post<{ Body: CalendarEventInput; Querystring: { holidayLoad?: boolean } }>('/agenda/events', {
     schema: { body: eventBody, querystring: { type: 'object', additionalProperties: false, properties: { holidayLoad: { type: 'boolean' } } } },
-  }, async (request, reply) => {
-    reply.header('Cache-Control', 'no-store');
-    if (!await authorize(request, 'agenda.manage')) return reply.code(403).send({ error: 'permission_denied' });
-    try { return reply.code(201).send(await service.createEvent(session(request), request.body, request.query.holidayLoad === true)); } catch (error) { return failure(error, reply); }
-  });
-  app.put<{ Params: { id: string }; Body: CalendarEventInput }>('/agenda/events/:id', { schema: { params: idParams, body: eventBody } }, async (request, reply) => {
-    reply.header('Cache-Control', 'no-store');
-    if (!await authorize(request, 'agenda.manage')) return reply.code(403).send({ error: 'permission_denied' });
-    try { return await service.updateEvent(session(request), request.params.id, request.body); } catch (error) { return failure(error, reply); }
-  });
-  app.delete<{ Params: { id: string } }>('/agenda/events/:id', { schema: { params: idParams } }, async (request, reply) => {
-    reply.header('Cache-Control', 'no-store');
-    if (!await authorize(request, 'agenda.manage')) return reply.code(403).send({ error: 'permission_denied' });
-    try { await service.deleteEvent(session(request), request.params.id); return reply.code(204).send(); } catch (error) { return failure(error, reply); }
+    config: { permission: 'agenda.manage' },
+  }, async (request, reply) => reply.code(201).send(await service.createEvent(session(request), request.body, request.query.holidayLoad === true)));
+  app.put<{ Params: { id: string }; Body: CalendarEventInput }>('/agenda/events/:id', { schema: { params: idParams, body: eventBody }, config: { permission: 'agenda.manage' } },
+    async (request) => service.updateEvent(session(request), request.params.id, request.body));
+  app.delete<{ Params: { id: string } }>('/agenda/events/:id', { schema: { params: idParams }, config: { permission: 'agenda.manage' } }, async (request, reply) => {
+    await service.deleteEvent(session(request), request.params.id);
+    return reply.code(204).send();
   });
 
-  app.get<{ Querystring: { from: string; to: string } }>('/agenda/absences', { schema: { querystring: rangeQuery } }, async (request, reply) => {
-    reply.header('Cache-Control', 'no-store');
-    const authorization = await resolve(request);
-    if (!authorization?.moduleEnabled) return reply.code(403).send({ error: 'permission_denied' });
-    try {
-      return await service.listAbsences(session(request), request.query.from, request.query.to, hasLawPermission(authorization, 'absences.manage'));
-    } catch (error) { return failure(error, reply); }
+  app.get<{ Querystring: { from: string; to: string } }>('/agenda/absences', { schema: { querystring: rangeQuery }, config: { permission: 'authorized' } }, async (request, reply) => {
+    const { session: current, authorization } = lawContext(request);
+    if (!authorization.moduleEnabled) return reply.code(403).send({ error: 'permission_denied' });
+    return service.listAbsences(current, request.query.from, request.query.to, hasLawPermission(authorization, 'absences.manage'));
   });
-  app.post<{ Body: AbsenceInput & { subject: string } }>('/agenda/absences', { schema: { body: absenceCreateBody } }, async (request, reply) => {
-    reply.header('Cache-Control', 'no-store');
-    if (!await authorize(request, 'absences.manage')) return reply.code(403).send({ error: 'permission_denied' });
+  app.post<{ Body: AbsenceInput & { subject: string } }>('/agenda/absences', { schema: { body: absenceCreateBody }, config: { permission: 'absences.manage' } }, async (request, reply) => {
     const { subject, ...input } = request.body;
-    try { return reply.code(201).send(await service.createAbsence(session(request), subject, input)); } catch (error) { return failure(error, reply); }
+    return reply.code(201).send(await service.createAbsence(session(request), subject, input));
   });
-  app.put<{ Params: { id: string }; Body: AbsenceInput }>('/agenda/absences/:id', { schema: { params: idParams, body: absenceUpdateBody } }, async (request, reply) => {
-    reply.header('Cache-Control', 'no-store');
-    if (!await authorize(request, 'absences.manage')) return reply.code(403).send({ error: 'permission_denied' });
-    try { return await service.updateAbsence(session(request), request.params.id, request.body); } catch (error) { return failure(error, reply); }
-  });
-  app.get<{ Params: { id: string } }>('/agenda/absences/:id/follow-up', { schema: { params: idParams } }, async (request, reply) => {
-    reply.header('Cache-Control', 'no-store');
-    if (!await authorize(request, 'absences.manage')) return reply.code(403).send({ error: 'permission_denied' });
-    try { return await service.followUp(session(request), request.params.id); } catch (error) { return failure(error, reply); }
-  });
-  app.delete<{ Params: { id: string } }>('/agenda/absences/:id', { schema: { params: idParams } }, async (request, reply) => {
-    reply.header('Cache-Control', 'no-store');
-    if (!await authorize(request, 'absences.manage')) return reply.code(403).send({ error: 'permission_denied' });
-    try { await service.deleteAbsence(session(request), request.params.id); return reply.code(204).send(); } catch (error) { return failure(error, reply); }
+  app.put<{ Params: { id: string }; Body: AbsenceInput }>('/agenda/absences/:id', { schema: { params: idParams, body: absenceUpdateBody }, config: { permission: 'absences.manage' } },
+    async (request) => service.updateAbsence(session(request), request.params.id, request.body));
+  app.get<{ Params: { id: string } }>('/agenda/absences/:id/follow-up', { schema: { params: idParams }, config: { permission: 'absences.manage' } },
+    async (request) => service.followUp(session(request), request.params.id));
+  app.delete<{ Params: { id: string } }>('/agenda/absences/:id', { schema: { params: idParams }, config: { permission: 'absences.manage' } }, async (request, reply) => {
+    await service.deleteAbsence(session(request), request.params.id);
+    return reply.code(204).send();
   });
 
   // Pedido do próprio afastamento: qualquer pessoa da unidade pede; só a chefia (absences.manage) decide.
-  app.post<{ Body: AbsenceInput }>('/agenda/absence-requests', { schema: { body: absenceUpdateBody } }, async (request, reply) => {
-    reply.header('Cache-Control', 'no-store');
-    if (!await authorize(request, 'read')) return reply.code(403).send({ error: 'permission_denied' });
-    try { return reply.code(201).send(await service.requestAbsence(session(request), request.body)); } catch (error) { return failure(error, reply); }
+  app.post<{ Body: AbsenceInput }>('/agenda/absence-requests', { schema: { body: absenceUpdateBody }, config: { permission: 'authorized' } }, async (request, reply) => {
+    if (!moduleEnabled(request)) return reply.code(403).send({ error: 'permission_denied' });
+    return reply.code(201).send(await service.requestAbsence(session(request), request.body));
   });
-  app.get('/agenda/absence-requests', async (request, reply) => {
-    reply.header('Cache-Control', 'no-store');
-    const authorization = await resolve(request);
-    if (!authorization?.moduleEnabled) return reply.code(403).send({ error: 'permission_denied' });
-    try { return await service.listAbsenceRequests(session(request), hasLawPermission(authorization, 'absences.manage')); } catch (error) { return failure(error, reply); }
+  app.get('/agenda/absence-requests', { config: { permission: 'authorized' } }, async (request, reply) => {
+    const { session: current, authorization } = lawContext(request);
+    if (!authorization.moduleEnabled) return reply.code(403).send({ error: 'permission_denied' });
+    return service.listAbsenceRequests(current, hasLawPermission(authorization, 'absences.manage'));
   });
   for (const decision of ['approve', 'reject'] as const) {
-    app.post<{ Params: { id: string } }>(`/agenda/absence-requests/:id/${decision}`, { schema: { params: idParams } }, async (request, reply) => {
-      reply.header('Cache-Control', 'no-store');
-      if (!await authorize(request, 'absences.manage')) return reply.code(403).send({ error: 'permission_denied' });
-      try { return await service.decideAbsenceRequest(session(request), request.params.id, decision); } catch (error) { return failure(error, reply); }
-    });
+    app.post<{ Params: { id: string } }>(`/agenda/absence-requests/:id/${decision}`, { schema: { params: idParams }, config: { permission: 'absences.manage' } },
+      async (request) => service.decideAbsenceRequest(session(request), request.params.id, decision));
   }
-  app.delete<{ Params: { id: string } }>('/agenda/absence-requests/:id', { schema: { params: idParams } }, async (request, reply) => {
-    reply.header('Cache-Control', 'no-store');
-    if (!await authorize(request, 'read')) return reply.code(403).send({ error: 'permission_denied' });
-    try { await service.cancelAbsenceRequest(session(request), request.params.id); return reply.code(204).send(); } catch (error) { return failure(error, reply); }
+  app.delete<{ Params: { id: string } }>('/agenda/absence-requests/:id', { schema: { params: idParams }, config: { permission: 'authorized' } }, async (request, reply) => {
+    if (!moduleEnabled(request)) return reply.code(403).send({ error: 'permission_denied' });
+    await service.cancelAbsenceRequest(session(request), request.params.id);
+    return reply.code(204).send();
   });
 
   // Consultas para prazos e distribuição: quantos dias úteis há entre duas datas, qual é o próximo dia útil e quem está afastado.
-  app.get<{ Querystring: { from: string; to: string } }>('/agenda/business-days', { schema: { querystring: rangeQuery } }, async (request, reply) => {
-    reply.header('Cache-Control', 'no-store');
-    if (!await authorize(request, 'read')) return reply.code(403).send({ error: 'permission_denied' });
-    try {
-      const calendar = await service.calendar(session(request), request.query.from, request.query.to);
-      return { from: request.query.from, to: request.query.to, businessDays: calendar.businessDaysBetween(request.query.from, request.query.to) };
-    } catch (error) { return failure(error, reply); }
+  app.get<{ Querystring: { from: string; to: string } }>('/agenda/business-days', { schema: { querystring: rangeQuery }, config: { permission: 'authorized' } }, async (request, reply) => {
+    if (!moduleEnabled(request)) return reply.code(403).send({ error: 'permission_denied' });
+    const calendar = await service.calendar(session(request), request.query.from, request.query.to);
+    return { from: request.query.from, to: request.query.to, businessDays: calendar.businessDaysBetween(request.query.from, request.query.to) };
   });
   app.get<{ Querystring: { date: string } }>('/agenda/next-business-day', {
     schema: { querystring: { type: 'object', additionalProperties: false, required: ['date'], properties: { date: dateText } } },
+    config: { permission: 'authorized' },
   }, async (request, reply) => {
-    reply.header('Cache-Control', 'no-store');
-    if (!await authorize(request, 'read')) return reply.code(403).send({ error: 'permission_denied' });
-    try { return { date: request.query.date, nextBusinessDay: await service.nextBusinessDay(session(request), request.query.date) }; } catch (error) { return failure(error, reply); }
+    if (!moduleEnabled(request)) return reply.code(403).send({ error: 'permission_denied' });
+    return { date: request.query.date, nextBusinessDay: await service.nextBusinessDay(session(request), request.query.date) };
   });
   app.get<{ Querystring: { date: string } }>('/agenda/absent', {
     schema: { querystring: { type: 'object', additionalProperties: false, required: ['date'], properties: { date: dateText } } },
+    config: { permission: 'authorized' },
   }, async (request, reply) => {
-    reply.header('Cache-Control', 'no-store');
-    if (!await authorize(request, 'read')) return reply.code(403).send({ error: 'permission_denied' });
-    try { return await service.absentOn(session(request), request.query.date); } catch (error) { return failure(error, reply); }
+    if (!moduleEnabled(request)) return reply.code(403).send({ error: 'permission_denied' });
+    return service.absentOn(session(request), request.query.date);
   });
 }

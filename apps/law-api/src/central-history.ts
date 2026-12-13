@@ -1,9 +1,10 @@
 import type { Pool, RowDataPacket } from 'mysql2/promise';
-import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyInstance } from 'fastify';
 import type { LawCentralHistory, LawCentralHistoryDay } from '@fokus/contracts';
 import type { LawSession } from '@fokus/auth';
-import { hasLawPermission } from './authorization.js';
 import { bahiaDay } from './central-snapshots.js';
+import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js';
+import { lawContext } from './permission-gate.js';
 
 export const CENTRAL_HISTORY_MAX_DAYS = 70;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -76,23 +77,18 @@ const spaceParams = {
   properties: { spaceId: { type: 'string', minLength: 1, maxLength: 64 } },
 } as const;
 
+export const centralHistoryErrors: readonly DomainErrorMapping[] = [
+  [InvalidCentralHistoryError, 400, 'invalid_days'],
+  [CentralHistoryWorkspaceNotFoundError, 404, 'workspace_not_found'],
+];
+
 export function registerCentralHistoryRoutes(app: FastifyInstance, pool: Pool, service = new CentralHistoryService(pool)): void {
+  registerDomainErrors(app, centralHistoryErrors);
   app.get<{ Params: { spaceId: string }; Querystring: { days?: string } }>('/workspaces/:spaceId/central/history', {
-    schema: { params: spaceParams },
-  }, async (request: FastifyRequest<{ Params: { spaceId: string }; Querystring: { days?: string } }>, reply: FastifyReply) => {
-    reply.header('Cache-Control', 'no-store');
-    const session = (request as FastifyRequest & { lawSession: LawSession }).lawSession;
-    const authorization = await app.authorizationService.resolve(session);
-    if (!authorization || !hasLawPermission(authorization, 'work.read')) {
-      return reply.code(403).send({ error: 'permission_denied' });
-    }
+    schema: { params: spaceParams }, config: { permission: 'work.read' },
+  }, async (request) => {
+    const { session } = lawContext(request);
     const days = request.query.days === undefined ? CENTRAL_HISTORY_MAX_DAYS : Number(request.query.days);
-    try {
-      return await service.history(session, request.params.spaceId, days);
-    } catch (error) {
-      if (error instanceof InvalidCentralHistoryError) return reply.code(400).send({ error: 'invalid_days' });
-      if (error instanceof CentralHistoryWorkspaceNotFoundError) return reply.code(404).send({ error: 'workspace_not_found' });
-      throw error;
-    }
+    return service.history(session, request.params.spaceId, days);
   });
 }
