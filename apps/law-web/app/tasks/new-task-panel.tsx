@@ -10,6 +10,7 @@ import {
   type LawTaskCustomField,
 } from '@fokus/contracts';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { SidePanel } from '../side-panel';
 import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
 import './new-task-panel.css';
 import { DEADLINE_DISCLAIMER } from './deadline-presentation-model';
@@ -134,11 +135,6 @@ export function NewTaskPanel({ spaceId, catalog, canReadProcess, onCreated, onCl
   const summary = listedErrors(errors);
 
   useEffect(() => {
-    const element = dialog.current;
-    if (element && !element.open) element.showModal();
-  }, []);
-
-  useEffect(() => {
     if (reviewing) reviewHeading.current?.focus();
   }, [reviewing]);
 
@@ -233,8 +229,8 @@ export function NewTaskPanel({ spaceId, catalog, canReadProcess, onCreated, onCl
   const forecast = selectedModelVersion ? forecastLabel(now, String(selectedModelVersion.maximumDays)) : null;
 
   return (
-    <dialog ref={dialog} className="task-panel" aria-labelledby="new-task-title" onClose={onClose}
-      onCancel={(event) => { if (saving || !confirmDiscardEdits(dirty)) event.preventDefault(); }}>
+    <SidePanel ref={dialog} className="task-panel law-panel" aria-labelledby="new-task-title" onDismiss={onClose}
+      canDismiss={() => !saving && confirmDiscardEdits(dirty)}>
       <form onSubmit={submit} noValidate>
         <h2 id="new-task-title">Nova tarefa avulsa</h2>
         <p className="panel-note">Associe a tarefa a um processo e revise os dados antes de confirmar.</p>
@@ -315,7 +311,7 @@ export function NewTaskPanel({ spaceId, catalog, canReadProcess, onCreated, onCl
           )}
         </div>
       </form>
-    </dialog>
+    </SidePanel>
   );
 }
 

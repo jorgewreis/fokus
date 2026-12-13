@@ -12,6 +12,7 @@ import {
   type LawTaskModel,
 } from '@fokus/contracts';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { SidePanel } from '../side-panel';
 import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
 import { DEADLINE_DISCLAIMER } from './deadline-presentation-model';
 import { useExpeditionOptionCatalog } from './expedition-option-catalog';
@@ -152,11 +153,6 @@ export function NewExpeditionPanel({ spaceId, canReadProcess, onCreated, onClose
   const summary = listedErrors(errors);
 
   useEffect(() => {
-    const element = dialog.current;
-    if (element && !element.open) element.showModal();
-  }, []);
-
-  useEffect(() => {
     let active = true;
     lawGet<LawExpeditionTemplate[]>(`${base}/expedition-templates`).then(
       (result) => { if (active) setTemplates(result.filter((template) => template.status === 'active')); },
@@ -270,8 +266,8 @@ export function NewExpeditionPanel({ spaceId, canReadProcess, onCreated, onClose
     : null;
 
   return (
-    <dialog ref={dialog} className="task-panel" aria-labelledby="new-expedition-title" onClose={onClose}
-      onCancel={(event) => { if (saving || !confirmDiscardEdits(dirty)) event.preventDefault(); }}>
+    <SidePanel ref={dialog} className="task-panel law-panel" aria-labelledby="new-expedition-title" onDismiss={onClose}
+      canDismiss={() => !saving && confirmDiscardEdits(dirty)}>
       <form onSubmit={submit} noValidate>
         <h2 id="new-expedition-title">Nova expedição</h2>
         <p className="panel-note">Escolha o modelo, ajuste as etapas e revise o que será criado antes de confirmar. A versão do modelo não é alterada.</p>
@@ -428,6 +424,6 @@ export function NewExpeditionPanel({ spaceId, canReadProcess, onCreated, onClose
           )}
         </div>
       </form>
-    </dialog>
+    </SidePanel>
   );
 }

@@ -14,7 +14,8 @@ import {
   type LawUnitMember,
   type LawWorkTaskUpdate,
 } from '@fokus/contracts';
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { SidePanel } from '../side-panel';
 import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
 import { AllocationFields, type AllocationChoice } from './allocation-fields';
 import {
@@ -81,19 +82,13 @@ type Stages = readonly { code: string; name: string }[];
 function Panel({ title, saving, onClose, onSubmit, children }: {
   title: string; saving: boolean; onClose: () => void; onSubmit: () => void; children: ReactNode;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const element = dialog.current;
-    if (element && !element.open) element.showModal();
-  }, []);
   return (
-    <dialog ref={dialog} className="task-panel" aria-labelledby="item-panel-title" onClose={onClose}
-      onCancel={(event) => { if (saving) event.preventDefault(); }}>
+    <SidePanel className="task-panel law-panel" aria-labelledby="item-panel-title" onDismiss={onClose} canDismiss={() => !saving}>
       <form onSubmit={(event: FormEvent) => { event.preventDefault(); onSubmit(); }} noValidate>
         <h2 id="item-panel-title">{title}</h2>
         {children}
       </form>
-    </dialog>
+    </SidePanel>
   );
 }
 

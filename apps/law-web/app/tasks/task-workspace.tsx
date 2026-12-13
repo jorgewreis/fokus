@@ -1,5 +1,6 @@
 'use client';
 
+import { AnimatePresence } from 'motion/react';
 import type { AssignmentCandidate } from './assignment-candidate';
 
 import Button from '../action-button';
@@ -500,24 +501,27 @@ function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps)
 
       </fieldset>
 
+      {/* Os painéis saem animados: o AnimatePresence os mantém na página até o fim da saída (SidePanel). */}
+      <AnimatePresence>
       {creating === 'task' && catalog && (
-        <NewTaskPanel spaceId={spaceId} catalog={catalog} members={canAssign ? creationCandidates : null} canReadProcess={allowed('process.read')}
+        <NewTaskPanel key="new-task" spaceId={spaceId} catalog={catalog} members={canAssign ? creationCandidates : null} canReadProcess={allowed('process.read')}
           onCreated={reload} onClose={() => setCreating(null)} />
       )}
       {creating === 'expedition' && (
-        <NewExpeditionPanel spaceId={spaceId} members={canAssign ? creationCandidates : null} canReadProcess={allowed('process.read')}
+        <NewExpeditionPanel key="new-expedition" spaceId={spaceId} members={canAssign ? creationCandidates : null} canReadProcess={allowed('process.read')}
           onCreated={reload} onClose={() => setCreating(null)} />
       )}
 
       {opened && 'task' in opened && (
-        <TaskDetailPanel spaceId={spaceId} task={rows.find((row) => row.id === opened.task.id) ?? opened.task} stages={stages}
+        <TaskDetailPanel key="task-detail" spaceId={spaceId} task={rows.find((row) => row.id === opened.task.id) ?? opened.task} stages={stages}
           members={canAssign ? members : null} canChange={allowed('work.update')} canReadProcess={allowed('process.read')}
           onChanged={reload} onClose={() => setOpened(null)} />
       )}
       {opened && 'expeditionId' in opened && (
-        <ExpeditionPanel spaceId={spaceId} expeditionId={opened.expeditionId} stages={stages} canChange={allowed('work.update')}
+        <ExpeditionPanel key="expedition-detail" spaceId={spaceId} expeditionId={opened.expeditionId} stages={stages} canChange={allowed('work.update')}
           canCancel={canAssign} adding={adding} onChanged={reload} onClose={() => setOpened(null)} />
       )}
+      </AnimatePresence>
 
       {(running || (!pending && selected.length > 0)) && (canAssign || allowed('work.update')) && (
         <BulkBar

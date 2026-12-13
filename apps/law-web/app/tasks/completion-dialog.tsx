@@ -2,7 +2,8 @@
 
 import Button from '../action-button';
 import { evaluateFieldCondition, type LawTaskCustomField } from '@fokus/contracts';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
+import { SidePanel } from '../side-panel';
 import { customError, CustomFieldInput, customKey, customPayload, type CustomValue } from './new-task-panel';
 import './new-task-panel.css';
 
@@ -18,10 +19,8 @@ export function CompletionDialog({ title, fields, saving, problem, onCancel, onS
   onCancel: () => void;
   onSubmit: (values: { fieldId: string; value: unknown }[]) => void;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
   const [values, setValues] = useState<Record<string, CustomValue>>({});
   const [tried, setTried] = useState(false);
-  useEffect(() => { const element = dialog.current; if (element && !element.open) element.showModal(); }, []);
 
   const answered = Object.fromEntries(fields.map((field) => [field.id, customPayload(field, values[field.id])]));
   const shown = fields.filter((field) => evaluateFieldCondition(field.visibleWhen, answered));
@@ -39,7 +38,7 @@ export function CompletionDialog({ title, fields, saving, problem, onCancel, onS
   }
 
   return (
-    <dialog ref={dialog} className="new-task-panel completion-dialog" aria-label="Concluir tarefa" onCancel={(event) => { event.preventDefault(); onCancel(); }}>
+    <SidePanel placement="center" className="new-task-panel completion-dialog law-panel" aria-label="Concluir tarefa" onDismiss={onCancel}>
       <form onSubmit={submit} noValidate>
         <h2>Concluir tarefa</h2>
         <p className="task-muted">{title}</p>
@@ -54,6 +53,6 @@ export function CompletionDialog({ title, fields, saving, problem, onCancel, onS
           <Button type="submit" appearance="primary" isDisabled={saving}>Concluir tarefa</Button>
         </div>
       </form>
-    </dialog>
+    </SidePanel>
   );
 }

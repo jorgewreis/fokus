@@ -10,6 +10,7 @@ import {
   type LawPersonDocumentType,
 } from '@fokus/contracts';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { SidePanel } from '../side-panel';
 import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
 import Button from '../action-button';
 import { documentLabels, formatDocumentNumber, formatPhone, formatPostalCode } from './person-format';
@@ -48,12 +49,10 @@ export function PersonDialog({ target, canManage, canDelete = false, onCancel, o
   onSaved: (person: LawPersonDetail, created: boolean) => void;
   onDeleted?: (person: LawPersonDetail) => void;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
   const busy = useRef(false);
   const [loaded, setLoaded] = useState<{ status: 'loading' } | { status: 'failed' } | { status: 'ready'; person: LawPersonDetail | null }>(
     target.mode === 'create' ? { status: 'ready', person: null } : { status: 'loading' },
   );
-  useEffect(() => { const element = dialog.current; if (element && !element.open) element.showModal(); }, []);
   useEffect(() => {
     if (target.mode !== 'open') return;
     let live = true;
@@ -65,7 +64,7 @@ export function PersonDialog({ target, canManage, canDelete = false, onCancel, o
 
   const title = target.mode === 'create' ? 'Cadastrar pessoa' : canManage ? 'Editar pessoa' : 'Ficha da pessoa';
   return (
-    <dialog ref={dialog} className="task-panel people-dialog" aria-label={title} onCancel={(event) => { event.preventDefault(); if (!busy.current) onCancel(); }}>
+    <SidePanel className="task-panel people-dialog law-panel" aria-label={title} onDismiss={onCancel} canDismiss={() => !busy.current}>
       {loaded.status === 'loading' && <div className="people-dialog__state"><h2>{title}</h2><p className="panel-note" role="status">Carregando a ficha…</p></div>}
       {loaded.status === 'failed' && (
         <div className="people-dialog__state">
@@ -78,7 +77,7 @@ export function PersonDialog({ target, canManage, canDelete = false, onCancel, o
         <PersonForm title={title} person={loaded.person} editable={canManage} canDelete={canDelete} onCancel={onCancel} onSaved={onSaved} onDeleted={onDeleted}
           onBusy={(value) => { busy.current = value; }} />
       )}
-    </dialog>
+    </SidePanel>
   );
 }
 

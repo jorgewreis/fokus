@@ -3,7 +3,7 @@
 import { tipProps } from '../hint-layer';
 import { draggable, dropTargetForElements, monitorForElements } from '@atlaskit/pragmatic-drag-and-drop/element/adapter';
 import { setCustomNativeDragPreview } from '@atlaskit/pragmatic-drag-and-drop/element/set-custom-native-drag-preview';
-import { LayoutGroup } from 'motion/react';
+import { AnimatePresence, LayoutGroup } from 'motion/react';
 import * as m from 'motion/react-m';
 import { settleSpring } from '../motion-provider';
 import Button from '../action-button';
@@ -272,11 +272,13 @@ export function TaskBoard({ spaceId, rows, stages, canMove, refreshing, onMoved,
           <Button appearance="subtle" onClick={retryMove} isDisabled={busy}>Tentar novamente</Button>
         ) : null}
       </div>
+      <AnimatePresence>
       {completing ? (
-        <CompletionDialog title={shortTaskTitle(completing.row.title)} fields={completing.fields} saving={moving} problem={completionProblem}
+        <CompletionDialog key="completion" title={shortTaskTitle(completing.row.title)} fields={completing.fields} saving={moving} problem={completionProblem}
           onCancel={() => { setCompleting(null); setCompletionProblem(null); }}
           onSubmit={(values) => void move(completing.row, completing.code, values)} />
       ) : null}
+      </AnimatePresence>
       <LayoutGroup id={`task-board-${spaceId}`}>
         <div className={`task-board${drag ? ' is-dragging' : ''}`}>
           {layout.columns.map((column) => (

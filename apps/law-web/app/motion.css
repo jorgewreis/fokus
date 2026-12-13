@@ -35,3 +35,9 @@
   ::view-transition-old(*),
   ::view-transition-new(*) { animation-duration: 0s !important; animation-delay: 0s !important; }
 }
+
+/* Painéis modais (SidePanel): o fundo escurece e clareia junto com a entrada e a saída do painel. */
+.law-panel::backdrop { transition: opacity var(--law-motion-duration-fast) var(--law-motion-ease-out); }
+@starting-style { .law-panel[open]::backdrop { opacity: 0; } }
+.law-panel[data-leaving]::backdrop { opacity: 0; transition-duration: calc(var(--law-motion-duration-fast) * .8); transition-timing-function: var(--law-motion-ease-in); }
+@media (prefers-reduced-motion: reduce) { .law-panel::backdrop { transition: none; } }
