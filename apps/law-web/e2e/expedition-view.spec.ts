@@ -60,6 +60,8 @@ test('keeps the chosen expedition columns', async ({ page }) => {
   await mockApi(page, replies);
   await page.goto('/tasks');
   await page.getByRole('button', { name: 'Expedições', exact: true }).click();
+  // Depois da troca de visão: durante o cross-fade, o "Display" da lista de tarefas ainda está na tela e pode levar o clique.
+  await expect(page.getByRole('table', { name: 'Expedições' })).toBeVisible();
   await page.getByRole('button', { name: 'Display', exact: true }).click();
   await page.getByRole('group', { name: 'Display' }).getByText('Atrasos').click();
   await expect(page.getByRole('columnheader', { name: 'Atrasos' })).toHaveCount(0);

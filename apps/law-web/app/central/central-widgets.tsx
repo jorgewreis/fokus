@@ -1,5 +1,6 @@
 'use client';
 
+import { PanelHeading } from '../gsap/panel-heading';
 import type { LawCentralWidgetId, LawNotification, LawTaskList } from '@fokus/contracts';
 import Link from 'next/link';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
@@ -23,7 +24,7 @@ export function WidgetCard({ id, children }: { id: LawCentralWidgetId; children:
   return (
     <article className={`central-widget${KPI_IDS.includes(id) ? ' central-widget--kpi' : ''}`} aria-labelledby={`central-${id}`}>
       <header className="central-widget__handle">
-        <h2 id={`central-${id}`}>{CENTRAL_WIDGET_TITLES[id]}</h2>
+        <PanelHeading id={`central-${id}`} text={CENTRAL_WIDGET_TITLES[id]} />
         <p className="central-widget__sub">{CENTRAL_WIDGET_SUBTITLES[id]}</p>
       </header>
       <div className="central-widget__body">{children}</div>

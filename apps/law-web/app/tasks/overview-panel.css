@@ -54,7 +54,8 @@
 .ov-donut__value { position: absolute; left: 66px; top: 50%; transform: translate(-50%, -50%); color: #1E1A26; font-family: var(--law-font-display, 'Bebas Neue', sans-serif); font-size: 28px; font-weight: 400; line-height: 1; }
 .ov-donut svg { flex: none; }
 .ov-donut__track { fill: none; stroke: var(--law-chart-track); stroke-width: 4; }
-.ov-donut__segment { transition: stroke-dasharray 0.6s ease; animation: ov-fade 0.6s ease both; }
+/* O desenho de entrada é do GSAP (DrawSVG); aqui só a transição quando o dado muda. */
+.ov-donut__segment { transition: stroke-dasharray 0.6s ease; }
 .ov-legend { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; font-size: 13px; }
 .ov-legend li { display: grid; grid-template-columns: 10px 1fr auto; align-items: center; gap: 8px; min-width: 150px; }
 .ov-legend i { width: 10px; height: 10px; border-radius: var(--law-radius-xs); }
@@ -62,7 +63,6 @@
 
 @keyframes ov-enter { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @keyframes ov-grow { from { width: 0; } }
-@keyframes ov-fade { from { opacity: 0; } to { opacity: 1; } }
 
 @media (max-width: 1100px) {
   .ov-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }

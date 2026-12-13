@@ -1,5 +1,6 @@
 'use client';
 
+import { PanelHeading } from '../gsap/panel-heading';
 import { LAW_PROCESS_PERSON_ROLES, LAW_PROCESS_PERSON_ROLE_LABELS, type LawPeopleSummary } from '@fokus/contracts';
 import { EmptyState, KpiTile, LoadingState, PageShell } from '@fokus/ui';
 import Link from 'next/link';
@@ -68,7 +69,7 @@ function Board({ canManage }: { canManage: boolean }) {
         </div>
         {summary.byRole && (
           <section aria-label="Pessoas por papel nos processos">
-            <h2>Pessoas por papel nos processos</h2>
+            <PanelHeading text="Pessoas por papel nos processos" />
             <p className="panel-note">O papel de cada pessoa é definido no vínculo com o processo. Cada pessoa tem um só papel por processo.</p>
             <ul className="people-roles">
               {LAW_PROCESS_PERSON_ROLES.map((role) => (

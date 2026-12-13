@@ -5,7 +5,9 @@ import Button from '../action-button';
 import type { LawMessageChannelCode, LawMessageChannelState, LawMessagePreview, LawNotification, LawNotificationList, LawNotificationType } from '@fokus/contracts';
 import { ConfidentialityBadge, EmptyState, LoadingState } from '@fokus/ui';
 import Link from 'next/link';
-import { Fragment, useEffect, useId, useState, type KeyboardEvent, type MouseEvent } from 'react';
+import { Fragment, useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
+import { PanelHeading } from '../gsap/panel-heading';
+import { useFlipReflow } from '../gsap/use-gsap';
 import { ToolMenu } from './tool-menu';
 import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
 import { ActionMenu } from './task-table';
@@ -252,6 +254,9 @@ export function NotificationList({ spaceId, list, failed, onChanged, onOpenTask 
   const [chosen, setChosen] = useState('');
   const [showPreview, setShowPreview] = useState(false);
   const listId = useId();
+  // Abas, filtros de tipo e agrupamento reorganizam a lista: o Flip leva cada aviso da posição antiga à nova.
+  const listRef = useRef<HTMLDivElement>(null);
+  const reflow = useFlipReflow(listRef);
   const all = list?.items ?? [];
   const unread = all.filter((item) => !item.read);
   const view = inboxViewState(list, failed);
@@ -319,21 +324,21 @@ export function NotificationList({ spaceId, list, failed, onChanged, onOpenTask 
     <section className="notices inbox" aria-label="Avisos">
       <div className="inbox__bar">
         <div role="group" aria-label="Quais avisos mostrar" className="inbox__tabs">
-          <button type="button" aria-pressed={tab === 'unread'} onClick={() => setTab('unread')}>Não lidos · {unread.length}</button>
-          <button type="button" aria-pressed={tab === 'all'} onClick={() => setTab('all')}>Todos · {all.length}</button>
+          <button type="button" aria-pressed={tab === 'unread'} onClick={() => { reflow(); setTab('unread'); }}>Não lidos · {unread.length}</button>
+          <button type="button" aria-pressed={tab === 'all'} onClick={() => { reflow(); setTab('all'); }}>Todos · {all.length}</button>
         </div>
         <span className="inbox__spacer" />
         <ToolMenu label="Filtros">
           <div className="tool-menu__label">Tipo</div>
           {groupOf.map(([heading]) => (
             <button type="button" key={heading} aria-pressed={!hidden.includes(heading)}
-              onClick={() => setHidden((current) => current.includes(heading) ? current.filter((name) => name !== heading) : [...current, heading])}>{heading}</button>
+              onClick={() => { reflow(); setHidden((current) => current.includes(heading) ? current.filter((name) => name !== heading) : [...current, heading]); }}>{heading}</button>
           ))}
         </ToolMenu>
         <ToolMenu label="Exibir">
           <div className="tool-menu__label">Agrupar por</div>
-          <button type="button" aria-pressed={by === 'day'} data-close-menu onClick={() => setBy('day')}>Dia</button>
-          <button type="button" aria-pressed={by === 'type'} data-close-menu onClick={() => setBy('type')}>Tipo</button>
+          <button type="button" aria-pressed={by === 'day'} data-close-menu onClick={() => { reflow(); setBy('day'); }}>Dia</button>
+          <button type="button" aria-pressed={by === 'type'} data-close-menu onClick={() => { reflow(); setBy('type'); }}>Tipo</button>
         </ToolMenu>
         <ActionMenu label="Ações dos avisos">
           <li><button type="button" disabled={saving || unread.length === 0}
@@ -369,6 +374,7 @@ export function NotificationList({ spaceId, list, failed, onChanged, onOpenTask 
         <div className="inbox__body">
           <div
             className="inbox__list"
+            ref={listRef}
             id={listId}
             role="listbox"
             aria-label="Caixa de entrada"
@@ -377,7 +383,7 @@ export function NotificationList({ spaceId, list, failed, onChanged, onOpenTask 
             onKeyDown={onListKeyDown}
           >
             <header className="inbox__listhead">
-              <h2>Caixa de entrada</h2>
+              <PanelHeading text="Caixa de entrada" />
               <p className="analytics__sub">{visible.length} de {all.length} {all.length === 1 ? 'aviso' : 'avisos'}, agrupados por {by === 'day' ? 'dia' : 'tipo'}</p>
             </header>
             {showFilteredEmpty && (
@@ -387,12 +393,12 @@ export function NotificationList({ spaceId, list, failed, onChanged, onOpenTask 
             )}
             {sections.map((section) => (
               <div key={section.heading}>
-                <h3 className="inbox__day">{section.heading} · {section.items.length}</h3>
+                <h3 className="inbox__day" data-flip-id={`grupo:${section.heading}`}>{section.heading} · {section.items.length}</h3>
                 <ul className="inbox__rows">
                   {section.items.map((item) => {
                     const active = item.key === selected?.key;
                     return (
-                      <li key={item.key} role="presentation">
+                      <li key={item.key} role="presentation" data-flip-id={item.key}>
                         <button
                           type="button"
                           id={`${listId}-${item.key}`}

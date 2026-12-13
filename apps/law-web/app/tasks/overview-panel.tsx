@@ -1,5 +1,9 @@
 'use client';
 
+import { useRef } from 'react';
+import { arcDash } from '../analytics/arc-geometry';
+import { PanelHeading } from '../gsap/panel-heading';
+import { useDrawArcs } from '../gsap/use-gsap';
 import { tipProps } from '../hint-layer';
 import type { LawTaskListGroup } from '@fokus/contracts';
 import { Count, percent, stagger } from '../analytics/charts';
@@ -12,6 +16,8 @@ const situationColors = { overdue: 'var(--law-chart-status-critical)', soon: 'va
 
 /** Painel da Gestão de Expedições: indicadores, insight e gráficos calculados das expedições da consulta. */
 export function ExpeditionsOverview({ groups, total, shown = total }: Props) {
+  const donutRef = useRef<SVGSVGElement>(null);
+  useDrawArcs(donutRef);
   const scope = overviewScope(total, shown);
   const expeditions = groups.filter((group) => group.expeditionId !== null);
   const overdue = groups.reduce((sum, group) => sum + group.overdue, 0);
@@ -53,7 +59,7 @@ export function ExpeditionsOverview({ groups, total, shown = total }: Props) {
 
       <div className="ov-charts">
         <article className="ov-card" style={stagger(5)} aria-labelledby="ov-progress-title">
-          <header className="ov-card__head"><div><h2 id="ov-progress-title">Andamento por expedição</h2><p>Tarefas concluídas em cada expedição</p></div></header>
+          <header className="ov-card__head"><div><PanelHeading id="ov-progress-title" text="Andamento por expedição" /><p>Tarefas concluídas em cada expedição</p></div></header>
           {expeditions.length === 0
             ? <p className="ov-empty">Nenhuma expedição nesta consulta.</p>
             : <ul className="ov-bars">
@@ -70,10 +76,10 @@ export function ExpeditionsOverview({ groups, total, shown = total }: Props) {
         </article>
 
         <article className="ov-card" style={stagger(6)} aria-labelledby="ov-situation-title">
-          <header className="ov-card__head"><div><h2 id="ov-situation-title">Situação dos prazos</h2><p>{scope.partial ? `Sobre ${scope.base} de ${total} tarefas desta consulta` : `Sobre ${total} tarefas desta consulta`}</p></div></header>
+          <header className="ov-card__head"><div><PanelHeading id="ov-situation-title" text="Situação dos prazos" /><p>{scope.partial ? `Sobre ${scope.base} de ${total} tarefas desta consulta` : `Sobre ${total} tarefas desta consulta`}</p></div></header>
           <div className="ov-donut">
-            <svg viewBox="0 0 42 42" width="132" height="132" role="img" aria-label={`${overduePct}% das tarefas vencidas`}>
-              <circle cx="21" cy="21" r="15.9155" pathLength="100" className="ov-donut__track" />
+            <svg ref={donutRef} viewBox="0 0 42 42" width="132" height="132" role="img" aria-label={`${overduePct}% das tarefas vencidas`}>
+              <circle cx="21" cy="21" r="15.9155" className="ov-donut__track" />
               {(() => {
                 // Sem tarefas na base, a rosca fica só no trilho: antes o "no prazo" ocupava 100% e pintava o anel de verde.
                 const parts = scope.base === 0 ? [] : [
@@ -83,9 +89,12 @@ export function ExpeditionsOverview({ groups, total, shown = total }: Props) {
                 ];
                 let offset = 0;
                 return parts.filter((part) => part.value > 0).map((part) => {
+                  // Raio de circunferência 100: o percentual é o próprio comprimento do traço.
+                  const dash = arcDash(15.9155, offset, part.value);
                   const node = (
-                    <circle key={part.color} cx="21" cy="21" r="15.9155" pathLength="100" fill="none" style={{ stroke: part.color }}
-                      strokeWidth="4" strokeDasharray={`${part.value} ${100 - part.value}`} strokeDashoffset={-offset}
+                    <circle key={part.color} cx="21" cy="21" r="15.9155" fill="none" style={{ stroke: part.color }}
+                      strokeWidth="4" strokeDasharray={dash.strokeDasharray} strokeDashoffset={dash.strokeDashoffset}
+                      data-arc-start={offset} data-arc-end={offset + part.value}
                       transform="rotate(-90 21 21)" className="ov-donut__segment" />
                   );
                   offset += part.value;
