@@ -1,11 +1,12 @@
 import Fastify from 'fastify';
 import { describe, expect, it } from 'vitest';
 import type { LawSession } from '@fokus/auth';
-import { isLawBirthDate, isLawPerson, isLawPersonListItem, isLawPersonRegistration, isLawPersonUpdate, lawPersonListItemSchema } from '@fokus/contracts';
+import { isLawBirthDate, isLawPeopleListPage, isLawPerson, isLawPersonListItem, isLawPersonRegistration, isLawPersonUpdate, lawPersonListItemSchema } from '@fokus/contracts';
 import {
-  isValidCnpj, likeContains, PeopleService, PersonCompanyInvalidError, PersonDocumentProtector, PersonHasLinksError,
-  PersonNameDuplicateError, PersonNotFoundError, PersonTaxIdTakenError, summarizePeople,
+  decodePeopleCursor, InvalidPeopleCursorError, isValidCnpj, likeContains, PeopleService, PersonCompanyInvalidError, PersonDocumentProtector, PersonHasLinksError,
+  PersonNameDuplicateError, PersonNotFoundError, PersonTaxIdTakenError, registerPeopleRoutes, summarizePeople,
 } from '../src/people.js';
+import { buildRouteTestApp, syntheticAuthorization } from './helpers/route-app.js';
 import { hasLawPermission, resolveLawAuthorization } from '../src/authorization.js';
 
 const SECRET = 'synthetic-person-secret-with-at-least-32-bytes';
@@ -125,10 +126,18 @@ function createFakePool() {
         rest.shift();
         rows = rows.filter((row) => [row.full_name, row.trade_name].some((name) => String(name ?? '').toLowerCase().includes(needle)));
       }
-      if (/person_nature = \?/.test(statement)) rows = rows.filter((row) => row.person_nature === rest[0]);
+      if (/person_nature = \?/.test(statement)) { rows = rows.filter((row) => row.person_nature === rest[0]); rest.shift(); }
+      // Chave da paginação: (nome, id) depois do cursor, na mesma ordem do ORDER BY.
+      const byKey = (a: Row, b: Row) => String(a.full_name).localeCompare(String(b.full_name)) || String(a.person_id).localeCompare(String(b.person_id));
+      if (/full_name > \?/.test(statement)) {
+        const [name, , id] = rest.splice(0, 3) as string[];
+        rows = rows.filter((row) => byKey(row, { full_name: name, person_id: id }) > 0);
+      }
       rows = /ORDER BY position/.test(statement)
         ? [...rows].sort((a, b) => Number(a.position) - Number(b.position))
-        : [...rows].sort((a, b) => String(a.full_name).localeCompare(String(b.full_name)));
+        : [...rows].sort(byKey);
+      const limit = /LIMIT (\d+)/.exec(statement);
+      if (limit) rows = rows.slice(0, Number(limit[1]));
       return [rows.map((row) => project(statement, {
         ...row, trade_name: row.trade_name ?? null, birth_date: row.birth_date ?? null, birthplace: row.birthplace ?? null,
       })), []];
@@ -609,6 +618,94 @@ describe('lista com o documento mascarado (REI-771)', () => {
     const service = new PeopleService(pool, SECRET);
     await service.create(sessionFor('unit-b'), { fullName: 'Pessoa da outra unidade', documents: [{ type: 'cpf', number: CPF }] });
     expect(await service.list(session, { query: 'Pessoa' })).toEqual([]);
+  });
+});
+
+describe('paginação da lista por cursor (etapa 3)', () => {
+  const session = sessionFor('unit-a');
+  const names = ['Ana', 'Bruno', 'Carla', 'Daniel', 'Eva'];
+
+  it('entrega páginas em ordem, sem repetir nem pular, e encerra com nextCursor null', async () => {
+    const { pool } = createFakePool();
+    const service = new PeopleService(pool, SECRET);
+    for (const name of [...names].reverse()) await service.create(session, { fullName: `${name} Sintético` });
+    const first = await service.listPage(session, { limit: 2 });
+    expect(first.people.map((person) => person.fullName)).toEqual(['Ana Sintético', 'Bruno Sintético']);
+    expect(first.nextCursor).toEqual(expect.any(String));
+    const second = await service.listPage(session, { limit: 2, cursor: first.nextCursor! });
+    expect(second.people.map((person) => person.fullName)).toEqual(['Carla Sintético', 'Daniel Sintético']);
+    const third = await service.listPage(session, { limit: 2, cursor: second.nextCursor! });
+    expect(third.people.map((person) => person.fullName)).toEqual(['Eva Sintético']);
+    expect(third.nextCursor).toBeNull();
+    // Página exata: não há próxima mesmo com a lista cheia.
+    expect((await service.listPage(session, { limit: 5 })).nextCursor).toBeNull();
+  });
+
+  it('o cursor é a posição da última pessoa e a busca segue valendo nas páginas seguintes', async () => {
+    const { pool } = createFakePool();
+    const service = new PeopleService(pool, SECRET);
+    for (const name of names) await service.create(session, { fullName: `${name} Sintético` });
+    await service.create(session, { fullName: 'Fora da busca' });
+    const first = await service.listPage(session, { query: 'sintético', limit: 3 });
+    expect(decodePeopleCursor(first.nextCursor!)).toEqual({ fullName: 'Carla Sintético', id: first.people[2]!.id });
+    const second = await service.listPage(session, { query: 'sintético', limit: 3, cursor: first.nextCursor! });
+    expect(second.people.map((person) => person.fullName)).toEqual(['Daniel Sintético', 'Eva Sintético']);
+    expect(second.nextCursor).toBeNull();
+  });
+
+  it('recusa cursor fora do formato e limita o tamanho da página a 200', async () => {
+    const { pool, sql } = createFakePool();
+    const service = new PeopleService(pool, SECRET);
+    await expect(service.listPage(session, { cursor: 'não é base64url de um par' })).rejects.toBeInstanceOf(InvalidPeopleCursorError);
+    await expect(service.listPage(session, { cursor: Buffer.from('{"a":1}').toString('base64url') })).rejects.toBeInstanceOf(InvalidPeopleCursorError);
+    await service.listPage(session, { limit: 10_000 });
+    expect(sql.at(-1)).toContain('LIMIT 201');
+  });
+});
+
+describe('rotas de pessoas', () => {
+  const session = sessionFor('unit-a');
+
+  async function routeApp(permissions: Parameters<typeof syntheticAuthorization>[0]) {
+    const app = buildRouteTestApp({ session, authorization: syntheticAuthorization(permissions) });
+    const { pool } = createFakePool();
+    registerPeopleRoutes(app, pool as never, SECRET);
+    return { app, service: new PeopleService(pool, SECRET) };
+  }
+
+  it('recusa sem person.read e devolve a página com nextCursor', async () => {
+    const denied = await routeApp([]);
+    expect((await denied.app.inject('/people')).statusCode).toBe(403);
+    await denied.app.close();
+
+    const { app, service } = await routeApp(['person.read']);
+    await service.create(session, { fullName: 'Ana Sintética' });
+    await service.create(session, { fullName: 'Bruno Sintético' });
+    const first = await app.inject('/people?limit=1');
+    expect(first.statusCode).toBe(200);
+    expect(first.headers['cache-control']).toBe('no-store');
+    const page = first.json() as { people: Array<{ fullName: string }>; nextCursor: string | null };
+    expect(isLawPeopleListPage(page)).toBe(true);
+    expect(page.people.map((person) => person.fullName)).toEqual(['Ana Sintética']);
+    const second = await app.inject(`/people?limit=1&cursor=${encodeURIComponent(page.nextCursor!)}`);
+    expect((second.json() as { people: Array<{ fullName: string }> }).people.map((person) => person.fullName)).toEqual(['Bruno Sintético']);
+    expect((second.json() as { nextCursor: string | null }).nextCursor).toBeNull();
+    expect((await app.inject('/people?limit=0')).statusCode).toBe(400);
+    const bad = await app.inject('/people?cursor=xx');
+    expect(bad.statusCode).toBe(400);
+    expect(bad.json()).toEqual({ error: 'invalid_cursor' });
+    await app.close();
+  });
+
+  it('mapeia os erros do domínio: 404 pessoa ausente e 422 corpo recusado pelo serviço', async () => {
+    const { app } = await routeApp(['person.read', 'person.manage']);
+    const missing = await app.inject('/people/00000000-0000-4000-8000-000000000000');
+    expect(missing.statusCode).toBe(404);
+    expect(missing.json()).toEqual({ error: 'person_not_found' });
+    const invalid = await app.inject({ method: 'POST', url: '/people', payload: { fullName: 'X', documents: [{ type: 'cpf', number: '52998224724' }] } });
+    expect(invalid.statusCode).toBe(422);
+    expect(invalid.json()).toEqual({ error: 'invalid_person' });
+    await app.close();
   });
 });
 

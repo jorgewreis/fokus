@@ -39,9 +39,9 @@ const manager = withAccess(['person.read', 'person.manage']);
 const deleter = withAccess(['person.read', 'person.manage', 'person.delete']);
 const reads: Replies = {
   'GET /people': (url) => {
-    if (url.searchParams.get('nature') !== 'legal') return { status: 200, body: { people } };
+    if (url.searchParams.get('nature') !== 'legal') return { status: 200, body: { people, nextCursor: null } };
     const query = (url.searchParams.get('q') ?? '').toLowerCase();
-    return { status: 200, body: { people: companies.filter((company) => company.fullName.toLowerCase().includes(query)) } };
+    return { status: 200, body: { people: companies.filter((company) => company.fullName.toLowerCase().includes(query)), nextCursor: null } };
   },
   'GET /people/summary': { status: 200, body: summary },
   'GET /people/p1': { status: 200, body: { person: anaDetail } },

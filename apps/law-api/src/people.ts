@@ -13,6 +13,8 @@ import {
   lawPersonDetailSchema,
   lawPersonRegistrationSchema,
   lawPersonListItemSchema,
+  lawPeopleListPageSchema,
+  LAW_PEOPLE_CURSOR_MAX_LENGTH,
   lawPersonUpdateSchema,
   type LawPeopleSummary,
   type LawPerson,
@@ -89,7 +91,32 @@ export class PersonHasLinksError extends Error {}
 export class PersonDefendantUnderageError extends Error {}
 
 /** Filtro da lista (REI-701): busca por parte do nome (ou do nome fantasia) e, se pedido, pela natureza. */
-export type PeopleListFilter = { query?: string; nature?: LawPersonNature };
+/** Cursor recebido fora do formato emitido por `encodePeopleCursor` (ou de outra busca): a tela recomeça do início. */
+export class InvalidPeopleCursorError extends Error {}
+
+export type PeopleListFilter = { query?: string; nature?: LawPersonNature; limit?: number; cursor?: string };
+export type PeopleListPage = { people: LawPersonListItem[]; nextCursor: string | null };
+
+/**
+ * Cursor da lista (etapa 3 do plano de 12/12): a posição é o par (nome, id) da última pessoa da página, a mesma chave do
+ * ORDER BY, em base64url. Opaco para a tela; não carrega filtros, que a tela repete a cada página.
+ */
+export function encodePeopleCursor(person: Pick<LawPerson, 'fullName' | 'id'>): string {
+  return Buffer.from(JSON.stringify([person.fullName, person.id]), 'utf8').toString('base64url');
+}
+
+export function decodePeopleCursor(cursor: string): { fullName: string; id: string } {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8'));
+  } catch {
+    throw new InvalidPeopleCursorError();
+  }
+  if (!Array.isArray(parsed) || parsed.length !== 2 || typeof parsed[0] !== 'string' || typeof parsed[1] !== 'string' || !parsed[1]) {
+    throw new InvalidPeopleCursorError();
+  }
+  return { fullName: parsed[0], id: parsed[1] };
+}
 
 /** Dígitos verificadores do CNPJ numérico (14 dígitos). */
 export function isValidCnpj(value: string): boolean {
@@ -203,7 +230,17 @@ export class PeopleService {
     this.protector = new PersonDocumentProtector(secret);
   }
 
+  /** Primeira página da lista; a rota usa `listPage`, que também diz se há mais. */
   async list(session: LawSession, filter: PeopleListFilter = {}): Promise<LawPersonListItem[]> {
+    return (await this.listPage(session, filter)).people;
+  }
+
+  /**
+   * Uma página em ordem alfabética, a partir do cursor (par nome e id da última pessoa vista). Lê uma linha a mais
+   * que o pedido só para saber se há próxima página; o cursor devolvido é o da última pessoa entregue.
+   */
+  async listPage(session: LawSession, filter: PeopleListFilter = {}): Promise<PeopleListPage> {
+    const limit = Math.min(Math.max(Math.trunc(filter.limit ?? LAW_PEOPLE_LIST_LIMIT), 1), LAW_PEOPLE_LIST_LIMIT);
     const conditions = ['organization_id = ?', 'unit_id = ?'];
     const values: string[] = [session.tenant.organizationId, session.tenant.unitId];
     const query = filter.query?.trim();
@@ -215,14 +252,23 @@ export class PeopleService {
       conditions.push('person_nature = ?');
       values.push(filter.nature);
     }
+    if (filter.cursor) {
+      const after = decodePeopleCursor(filter.cursor);
+      conditions.push('(full_name > ? OR (full_name = ? AND person_id > ?))');
+      values.push(after.fullName, after.fullName, after.id);
+    }
     const [rows] = await this.pool.execute<PersonRow[]>(`${selectPerson}
       WHERE ${conditions.join(' AND ')}
       ORDER BY full_name, person_id
-      LIMIT ${LAW_PEOPLE_LIST_LIMIT}
+      LIMIT ${limit + 1}
     `, values);
-    const listed = rows.map((row) => mapPerson(session, row));
-    const hints = await this.listHints(session, listed.map((person) => person.id));
-    return listed.map((person) => ({ ...person, document: hints.documents.get(person.id) ?? null, city: hints.cities.get(person.id) ?? null }));
+    const page = rows.slice(0, limit).map((row) => mapPerson(session, row));
+    const hints = await this.listHints(session, page.map((person) => person.id));
+    const last = page.at(-1);
+    return {
+      people: page.map((person) => ({ ...person, document: hints.documents.get(person.id) ?? null, city: hints.cities.get(person.id) ?? null })),
+      nextCursor: rows.length > limit && last ? encodePeopleCursor(last) : null,
+    };
   }
 
   /**
@@ -602,6 +648,7 @@ export const peopleErrors: readonly DomainErrorMapping[] = [
   // Pessoas de mesmo nome (REI-705): a tela mostra quem já existe antes de insistir.
   [PersonNameDuplicateError, (error) => ({ statusCode: 409, body: { error: 'person_name_duplicate', matches: (error as PersonNameDuplicateError).matches } })],
   [PersonCompanyInvalidError, 422, 'invalid_company'],
+  [InvalidPeopleCursorError, 400, 'invalid_cursor'],
 ];
 const invalidPerson: readonly DomainErrorMapping[] = [[TypeError, 422, 'invalid_person']];
 
@@ -620,21 +667,27 @@ export function registerPeopleRoutes(app: FastifyInstance, pool: Pool, secret: s
     return { ...await people.summary(session, new Date(), request.query.document), byRole: await new ProcessPeopleService(pool).countByRole(session) };
   });
 
-  app.get<{ Querystring: { q?: string; nature?: LawPersonNature } }>('/people', {
+  // Lista paginada por cursor (etapa 3 do plano de 12/12): `limit` até 200 (o padrão), `cursor` o que a página anterior devolveu em `nextCursor`.
+  app.get<{ Querystring: { q?: string; nature?: LawPersonNature; limit?: number; cursor?: string } }>('/people', {
     schema: {
       querystring: {
         type: 'object', additionalProperties: false,
-        properties: { q: { type: 'string', maxLength: 255 }, nature: { type: 'string', enum: LAW_PERSON_NATURES } },
+        properties: {
+          q: { type: 'string', maxLength: 255 }, nature: { type: 'string', enum: LAW_PERSON_NATURES },
+          limit: { type: 'integer', minimum: 1, maximum: LAW_PEOPLE_LIST_LIMIT, default: LAW_PEOPLE_LIST_LIMIT },
+          cursor: { type: 'string', minLength: 1, maxLength: LAW_PEOPLE_CURSOR_MAX_LENGTH },
+        },
       },
       response: {
-        200: { type: 'object', additionalProperties: false, required: ['people'], properties: {
-          people: { type: 'array', maxItems: LAW_PEOPLE_LIST_LIMIT, items: lawPersonListItemSchema },
-        } },
+        200: { ...lawPeopleListPageSchema, properties: { ...lawPeopleListPageSchema.properties,
+          people: { type: 'array', maxItems: LAW_PEOPLE_LIST_LIMIT, items: lawPersonListItemSchema } } },
+        400: errorResponse,
         403: errorResponse,
       },
     },
     config: { permission: 'person.read' },
-  }, async (request) => ({ people: await people.list(lawContext(request).session, { query: request.query.q, nature: request.query.nature }) }));
+  }, async (request) => people.listPage(lawContext(request).session,
+    { query: request.query.q, nature: request.query.nature, limit: request.query.limit, cursor: request.query.cursor }));
 
   app.get<{ Params: { id: string } }>('/people/:id', {
     schema: { params: personIdParams, response: { 200: personResponse, 403: errorResponse, 404: errorResponse } },

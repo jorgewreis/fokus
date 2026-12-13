@@ -1,6 +1,6 @@
 import Fastify from 'fastify';
 import { describe, expect, it } from 'vitest';
-import { lawFastifyOptions, registerErrorBoundary, registerSecurityHeaders, requestIdFrom } from '../src/observability.js';
+import { LAW_BODY_LIMIT_BYTES, LAW_REQUEST_TIMEOUT_MS, lawFastifyOptions, registerErrorBoundary, registerSecurityHeaders, requestIdFrom } from '../src/observability.js';
 
 describe('requestIdFrom', () => {
   it('preserva identificador seguro e gera outro quando o recebido é inseguro', () => {
@@ -50,6 +50,20 @@ describe('logger e cabeçalhos de segurança', () => {
     expect(on.loggerInstance?.level).toBe('info');
     expect('logger' in on).toBe(false);
     expect(lawFastifyOptions(false).logger).toBe(false);
+  });
+
+  it('declara os limites do servidor e recusa corpo maior que 1 MiB com 413', async () => {
+    const options = lawFastifyOptions(false);
+    expect(options.bodyLimit).toBe(LAW_BODY_LIMIT_BYTES);
+    expect(options.requestTimeout).toBe(LAW_REQUEST_TIMEOUT_MS);
+    const app = Fastify(options);
+    registerErrorBoundary(app);
+    app.post('/echo', async (request) => ({ size: JSON.stringify(request.body).length }));
+    const tooBig = await app.inject({ method: 'POST', url: '/echo', payload: { text: 'x'.repeat(LAW_BODY_LIMIT_BYTES) } });
+    expect(tooBig.statusCode).toBe(413);
+    const fits = await app.inject({ method: 'POST', url: '/echo', payload: { text: 'x'.repeat(16_384) } });
+    expect(fits.statusCode).toBe(200);
+    await app.close();
   });
 
   it('só envia HSTS quando pedido (produção, atrás do TLS do proxy)', async () => {

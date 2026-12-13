@@ -1,6 +1,6 @@
 'use client';
 
-import type { LawPeopleSummary, LawPerson, LawPersonDetail, LawPersonNature } from '@fokus/contracts';
+import { isLawPeopleListPage, type LawPeopleSummary, type LawPerson, type LawPersonDetail, type LawPersonNature } from '@fokus/contracts';
 import { EmptyState, PageShell } from '@fokus/ui';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -12,10 +12,11 @@ import { PersonDialog, type PersonDialogTarget } from './person-dialog';
 import { natureText } from './person-form-model';
 import { ageOn, calendarDate } from './person-format';
 
-/** Mesmo teto da API (LAW_PEOPLE_LIST_LIMIT): acima dele, a lista pede uma busca mais precisa. */
-const LIST_LIMIT = 200;
+/** Tamanho de cada página (o teto da API, LAW_PEOPLE_LIST_LIMIT); "Mostrar mais" pede a seguinte pelo cursor. */
+const PAGE_SIZE = 200;
 
-type View = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; people: LawPerson[] };
+type View = { status: 'loading' } | { status: 'failed' }
+  | { status: 'ready'; people: LawPerson[]; nextCursor: string | null; loadingMore: boolean };
 
 /** Contatos (REI-701): pessoas físicas e jurídicas da unidade, com busca, filtro por natureza, ficha e cadastro. */
 export function PeopleWorkspace() {
@@ -56,20 +57,36 @@ function People({ canManage, canDelete }: { canManage: boolean; canDelete: boole
   const wantsNew = params.get('nova') === 'pessoa';
   const shown: PersonDialogTarget | null = target ?? (wantsNew && canManage ? { mode: 'create' } : null);
 
-  useEffect(() => {
-    let live = true;
-    const search = new URLSearchParams();
+  const listPath = (cursor: string | null) => {
+    const search = new URLSearchParams({ limit: String(PAGE_SIZE) });
     if (query.trim()) search.set('q', query.trim());
     if (nature) search.set('nature', nature);
-    const suffix = search.size ? `?${search.toString()}` : '';
+    if (cursor) search.set('cursor', cursor);
+    return `/people?${search.toString()}`;
+  };
+
+  useEffect(() => {
+    let live = true;
+    const path = listPath(null);
     // A busca roda no servidor, sobre todo o cadastro, e espera a digitação parar.
     const timer = window.setTimeout(() => {
-      lawGet<{ people: LawPerson[] }>(`/people${suffix}`)
-        .then((result) => { if (live) setView({ status: 'ready', people: result.people }); })
+      lawGet(path, isLawPeopleListPage)
+        .then((result) => { if (live) setView({ status: 'ready', people: result.people, nextCursor: result.nextCursor, loadingMore: false }); })
         .catch(() => { if (live) setView({ status: 'failed' }); });
     }, query ? 250 : 0);
     return () => { live = false; window.clearTimeout(timer); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- listPath só depende de query e nature, já listados.
   }, [query, nature, reloads]);
+
+  // Próxima página, acrescentada à lista já mostrada; os filtros são os mesmos da primeira página.
+  function loadMore(cursor: string) {
+    setView((current) => (current.status === 'ready' ? { ...current, loadingMore: true } : current));
+    lawGet(listPath(cursor), isLawPeopleListPage)
+      .then((result) => setView((current) => (current.status === 'ready'
+        ? { status: 'ready', people: [...current.people, ...result.people], nextCursor: result.nextCursor, loadingMore: false }
+        : current)))
+      .catch(() => setView((current) => (current.status === 'ready' ? { ...current, loadingMore: false } : current)));
+  }
 
   useEffect(() => {
     let live = true;
@@ -166,8 +183,11 @@ function People({ canManage, canDelete }: { canManage: boolean; canDelete: boole
             </table>
           </div>
         )}
-        {view.status === 'ready' && view.people.length >= LIST_LIMIT && (
-          <p className="panel-note people-limit" role="status">Mostrando as primeiras {LIST_LIMIT} pessoas em ordem alfabética. Busque pelo nome para encontrar as demais.</p>
+        {view.status === 'ready' && view.nextCursor && (
+          <div className="people-limit">
+            <p className="panel-note" role="status">Mostrando {view.people.length} pessoas em ordem alfabética. Há mais pessoas cadastradas.</p>
+            <Button onClick={() => loadMore(view.nextCursor!)} isDisabled={view.loadingMore}>{view.loadingMore ? 'Carregando…' : 'Mostrar mais'}</Button>
+          </div>
         )}
       </section>
       {shown && (

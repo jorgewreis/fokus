@@ -6,6 +6,7 @@ import type {
   LawAllocationTrailMode,
   LawAuditRecord,
   LawAuditRecordDetail,
+  LawAuditRecordsPage,
   LawWorkSpaceSummary,
 } from '@fokus/contracts';
 import { EmptyState, PageShell } from '@fokus/ui';
@@ -72,8 +73,24 @@ export function Audit() {
   const spaces = useRead<LawWorkSpaceSummary[]>('/workspaces', attempt);
   const space = spaces?.value?.find((item) => item.id === chosen) ?? spaces?.value?.[0];
   const base = space ? `/workspaces/${encodeURIComponent(space.id)}/audit/records` : null;
-  const records = useRead<LawAuditRecord[]>(base && `${base}?${new URLSearchParams({ q: query })}`, attempt);
+  const firstPage = useRead<LawAuditRecordsPage>(base && `${base}?${new URLSearchParams({ q: query })}`, attempt);
+  // Páginas seguintes da mesma busca, acrescentadas à primeira; mudar a busca (ou o espaço) descarta-as.
+  const [more, setMore] = useState<{ key: string; records: LawAuditRecord[]; nextCursor: string | null; loading: boolean } | null>(null);
+  const extra = more && firstPage && more.key === firstPage.key ? more : null;
+  const records = firstPage && (firstPage.failed || !firstPage.value ? { ...firstPage, value: null }
+    : { ...firstPage, value: [...firstPage.value.records, ...(extra?.records ?? [])] });
+  const nextCursor = extra ? extra.nextCursor : firstPage?.value?.nextCursor ?? null;
   const detail = useRead<LawAuditRecordDetail>(base && selected ? `${base}/${encodeURIComponent(selected)}` : null, attempt);
+
+  function loadMore() {
+    if (!base || !firstPage || !nextCursor) return;
+    const key = firstPage.key;
+    setMore({ key, records: extra?.records ?? [], nextCursor, loading: true });
+    lawGet<LawAuditRecordsPage>(`${base}?${new URLSearchParams({ q: query, cursor: nextCursor })}`).then(
+      (page) => setMore((current) => (current?.key === key ? { key, records: [...current.records, ...page.records], nextCursor: page.nextCursor, loading: false } : current)),
+      () => setMore((current) => (current?.key === key ? { ...current, loading: false } : current)),
+    );
+  }
 
   function search(event: FormEvent) {
     event.preventDefault();
@@ -121,6 +138,11 @@ export function Audit() {
             </li>
           ))}
         </ul>
+        {nextCursor && (
+          <p className="audit-note audit-more">
+            <Button onClick={loadMore} isDisabled={Boolean(extra?.loading)}>{extra?.loading ? 'Carregando…' : 'Mostrar mais registros'}</Button>
+          </p>
+        )}
         </section>
       )}
       {selected && !detail && <p className="audit-note" role="status">Carregando o registro…</p>}

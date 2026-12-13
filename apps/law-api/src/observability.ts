@@ -32,11 +32,22 @@ export function createLawLogger(level: string = process.env.LAW_LOG_LEVEL ?? 'in
   ], { dedupe: true }));
 }
 
+/**
+ * Limites explícitos do servidor (etapa 3 do plano de 12/12). O maior corpo legítimo da API são textos de 16 KiB e listas
+ * de 100 itens; 1 MiB (o padrão do Fastify, agora declarado) cobre isso com folga e corta despejo de carga. O tempo
+ * para receber a requisição inteira vale para cabeçalhos e corpo; o padrão do Fastify (zero) deixaria conexões lentas
+ * presas para sempre.
+ */
+export const LAW_BODY_LIMIT_BYTES = 1_048_576;
+export const LAW_REQUEST_TIMEOUT_MS = 30_000;
+
 export function lawFastifyOptions(logger: boolean, trustProxy: FastifyServerOptions['trustProxy'] = false): FastifyServerOptions {
   return {
     ...(logger ? { loggerInstance: createLawLogger() } : { logger: false }),
     genReqId: (request) => requestIdFrom(request.headers[REQUEST_ID_HEADER]),
     trustProxy,
+    bodyLimit: LAW_BODY_LIMIT_BYTES,
+    requestTimeout: LAW_REQUEST_TIMEOUT_MS,
   };
 }
 
