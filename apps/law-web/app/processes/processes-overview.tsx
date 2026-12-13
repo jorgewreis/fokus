@@ -9,8 +9,11 @@ import { plural } from '../tasks/format';
 
 const NO_SITUATION = 'Sem situação';
 const NO_CLASS = 'Classe não informada';
-const SITUATION_SHADES = ['#3B1F5C', '#6B4A91', '#9C84BA', '#C7B9D9'];
-const CLASS_COLORS = ['#B0463A', '#D9A62E', '#5F6D1A', '#B7BE7E'];
+/** Situações por tamanho: um matiz, do mais escuro (maior) ao mais claro. */
+const SITUATION_SHADES = ['var(--law-chart-seq-purple-4)', 'var(--law-chart-seq-purple-3)', 'var(--law-chart-seq-purple-2)', 'var(--law-chart-seq-purple-1)'];
+/** Classes: identidade, não situação. Antes usava vermelho, amarelo e verde, que são as cores de prazo; agora os três
+ *  primeiros tons categóricos, que se distinguem par a par também para daltonismo. */
+const CLASS_COLORS = ['var(--law-chart-cat-1)', 'var(--law-chart-cat-2)', 'var(--law-chart-cat-3)'];
 
 type Slice = { label: string; value: number; color: string };
 
@@ -24,9 +27,9 @@ function topWithRest(counts: readonly LawProcessSummaryCount[], total: number, t
 /** Fatias e indicadores do painel a partir do resumo calculado no servidor (REI-700). */
 export function overviewOf(summary: LawProcessSummary) {
   const situations = topWithRest(summary.situations, summary.total, 5, NO_SITUATION).map((slice, index): Slice => ({
-    ...slice, color: slice.label === NO_SITUATION ? '#B7BE7E' : slice.label === 'Outras' ? '#E6E3EA' : SITUATION_SHADES[Math.min(index, SITUATION_SHADES.length - 1)]!,
+    ...slice, color: slice.label === NO_SITUATION || slice.label === 'Outras' ? 'var(--law-chart-neutral)' : SITUATION_SHADES[Math.min(index, SITUATION_SHADES.length - 1)]!,
   }));
-  const classes = topWithRest(summary.classes, summary.total, 3, NO_CLASS).map((slice, index): Slice => ({ ...slice, color: CLASS_COLORS[index] ?? '#B7BE7E' }));
+  const classes = topWithRest(summary.classes, summary.total, 3, NO_CLASS).map((slice, index): Slice => ({ ...slice, color: slice.label === NO_CLASS || slice.label === 'Outras' ? 'var(--law-chart-neutral)' : CLASS_COLORS[index] ?? 'var(--law-chart-neutral)' }));
   return { total: summary.total, withNews: summary.withNews, noSituation: summary.noSituation, restricted: summary.restricted, recent: summary.recent, situations, classes };
 }
 
@@ -105,7 +108,7 @@ function ClassDonut({ slices, total, index }: { slices: Slice[]; total: number; 
               const start = offset;
               offset += share;
               return (
-                <circle key={slice.label} cx="70" cy="70" r={R} pathLength="100" stroke={slice.color} tabIndex={0}
+                <circle key={slice.label} cx="70" cy="70" r={R} pathLength="100" style={{ stroke: slice.color }} tabIndex={0}
                   className={hot && hot !== slice.label ? 'processes-donut__arc processes-donut__arc--dim' : 'processes-donut__arc'}
                   strokeDasharray={`${Math.max(0, share - 0.8)} ${100 - Math.max(0, share - 0.8)}`} strokeDashoffset={-start} transform="rotate(-90 70 70)"
                   aria-label={`${slice.label}: ${slice.value}`}

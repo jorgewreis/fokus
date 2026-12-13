@@ -186,7 +186,8 @@ function MessagePreview({ spaceId }: { spaceId: string }) {
   );
 }
 
-const meterTone: Record<string, string> = { Prazos: '#B0463A', Assinaturas: '#3B1F5C', Atribuições: '#5F6D1A', Setores: '#8A2C22' };
+/** Tipos de aviso são identidade: tons categóricos na ordem fixa dos grupos (o vermelho fica para prazo vencido). */
+const meterTone: Record<string, string> = { Prazos: 'var(--law-chart-cat-1)', Assinaturas: 'var(--law-chart-cat-2)', Atribuições: 'var(--law-chart-cat-3)', Setores: 'var(--law-chart-cat-4)' };
 
 /** Resumo dos não lidos: quatro números com unidade e contexto, a divisão por tipo e uma frase calculada. */
 function Summary({ all, unread }: { all: LawNotification[]; unread: LawNotification[] }) {
@@ -358,11 +359,11 @@ export function NotificationList({ spaceId, list, failed, onChanged, onOpenTask 
       )}
       {view === 'loading' && <LoadingState variant="list" label="Carregando avisos…" count={4} />}
       {view === 'empty' && (
-        <EmptyState title={emptyAll.title}><p>{emptyAll.body}</p></EmptyState>
+        <EmptyState illustration="inbox" title={emptyAll.title}><p>{emptyAll.body}</p></EmptyState>
       )}
       {view === 'ready' && <Summary all={all} unread={unread} />}
       {showUnreadEmpty && (
-        <EmptyState title={emptyUnread.title}><p>{emptyUnread.body}</p></EmptyState>
+        <EmptyState illustration="inbox" title={emptyUnread.title}><p>{emptyUnread.body}</p></EmptyState>
       )}
       {view === 'ready' && all.length > 0 && !showUnreadEmpty && (
         <div className="inbox__body">

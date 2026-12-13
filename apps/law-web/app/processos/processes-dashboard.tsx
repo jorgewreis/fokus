@@ -46,7 +46,7 @@ function Board({ canCreate }: { canCreate: boolean }) {
   if (view.status === 'failed') return <section className="route-state fs-card" role="alert"><h2>Não foi possível carregar os processos</h2><p>Nenhuma informação foi alterada. Tente novamente em instantes.</p></section>;
   if (view.summary.total === 0) {
     return (
-      <EmptyState title="Nenhum processo cadastrado">
+      <EmptyState illustration="processes" title="Nenhum processo cadastrado">
         <p>Os processos cadastrados na unidade aparecem aqui, com a situação e as novidades das consultas externas.</p>
         {canCreate && <Link href="/processos/novo" className="fs-btn fs-btn-primary">Cadastrar processo</Link>}
       </EmptyState>

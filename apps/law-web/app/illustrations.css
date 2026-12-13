@@ -1,0 +1,34 @@
+/* Ilustrações dos estados vazios (EmptyIllustration, @fokus/ui), Etapa 4g. Traço da marca sobre um halo
+   claro; entram uma vez, só com transform e opacity, e ficam paradas para quem pede menos movimento. */
+:root {
+  --law-illus-halo: var(--law-primary-pale);
+  --law-illus-line: var(--law-primary);
+  --law-illus-line-soft: #b5a6cb;
+  --law-illus-paper: var(--law-surface);
+  --law-illus-accent: var(--law-accent);
+  --law-illus-on-accent: var(--law-accent-ink);
+}
+
+@keyframes law-illus-halo { from { opacity: 0; transform: scale(.82); } to { opacity: 1; transform: none; } }
+@keyframes law-illus-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes law-illus-pop { 0% { opacity: 0; transform: scale(.4); } 70% { opacity: 1; transform: scale(1.08); } 100% { opacity: 1; transform: none; } }
+
+.fs-empty-state .fs-empty-state-art { margin-bottom: 14px; line-height: 0; }
+.law-illus { display: block; overflow: visible; }
+.law-illus__halo { fill: var(--law-illus-halo); transform-box: fill-box; transform-origin: center; animation: law-illus-halo var(--law-motion-duration-base) var(--law-motion-ease-out) both; }
+.law-illus__art { animation: law-illus-rise var(--law-motion-duration-base) var(--law-motion-ease-out) 80ms both; }
+.law-illus__accent-group { transform-box: fill-box; transform-origin: center; animation: law-illus-pop var(--law-motion-duration-base) var(--law-motion-ease-out) 300ms both; }
+
+.law-illus__paper, .law-illus__line, .law-illus__accent-stroke, .law-illus__on-accent { stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.law-illus__paper { fill: var(--law-illus-paper); stroke: var(--law-illus-line); }
+.law-illus__paper--back { stroke: var(--law-illus-line-soft); }
+.law-illus__line { fill: none; stroke: var(--law-illus-line); }
+.law-illus__line--soft { stroke: var(--law-illus-line-soft); }
+.law-illus__accent { fill: var(--law-illus-accent); stroke: none; }
+.law-illus__accent--dashed { fill: var(--law-accent-pale); stroke: var(--law-illus-accent); stroke-width: 2; stroke-dasharray: 4 3; }
+.law-illus__accent-stroke { fill: none; stroke: var(--law-accent-strong); }
+.law-illus__on-accent { fill: none; stroke: var(--law-illus-on-accent); }
+
+@media (prefers-reduced-motion: reduce) {
+  .law-illus__halo, .law-illus__art, .law-illus__accent-group { animation: none; }
+}

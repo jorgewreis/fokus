@@ -97,7 +97,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .fs-empty-state .fs-empty-state-text { max-width: 480px; margin: 4px 0 18px; color: var(--law-ink-soft); font-size: 13px; line-height: 1.6; }
 .fs-empty-state .fs-empty-state-text p { margin: 0 0 14px; }
 .fs-empty-state .fs-empty-state-text p:last-child { margin-bottom: 0; }
-.fs-empty-state .fs-empty-state-icon { width: 48px; height: 48px; margin-bottom: 12px; font-size: 20px; }
+/* O desenho do estado vazio fica em illustrations.css. */
 .panel, .route-state { background: var(--law-surface); border: 1px solid var(--law-border); border-radius: var(--law-radius-card); box-shadow: 0 2px 8px #21344707; }
 .panel { min-width: 0; padding: 21px; }
 .route-state { display: grid; justify-items: start; gap: 10px; max-width: 480px; margin: 8vh auto; padding: 26px; color: var(--law-ink-soft); font-size: 12px; }

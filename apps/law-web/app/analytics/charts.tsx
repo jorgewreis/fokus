@@ -11,7 +11,10 @@ export type Tone = 'overdue' | 'soon' | 'ok' | 'done';
 export type Scope = 'all' | 'open';
 export type Segment = { tone: Tone; label: string; value: number };
 
-export const toneColor: Record<Tone, string> = { overdue: '#B0463A', soon: '#D9A62E', ok: '#5F6D1A', done: '#C9D08F' };
+/** Cores de situação de prazo: papéis de status reservados (chart-tokens.css), sempre ao lado do nome. */
+export const toneColor: Record<Tone, string> = {
+  overdue: 'var(--law-chart-status-critical)', soon: 'var(--law-chart-status-warning)', ok: 'var(--law-chart-status-good)', done: 'var(--law-chart-status-done)',
+};
 export const stagger = (index: number): CSSProperties => ({ '--i': index } as CSSProperties);
 const fmt = (n: number) => n.toLocaleString('pt-BR');
 export const percent = (part: number, whole: number) => (whole > 0 ? Math.round((part / whole) * 100) : 0);
@@ -77,7 +80,7 @@ export function Ring({ value, large }: { value: number; large?: boolean }) {
   return (
     <svg className="analytics__ring" viewBox="0 0 24 24" width={size} height={size} aria-hidden="true">
       <circle cx="12" cy="12" r="9" pathLength="100" className="analytics__ring-track" />
-      <circle cx="12" cy="12" r="9" pathLength="100" className="analytics__ring-fill" stroke={tone}
+      <circle cx="12" cy="12" r="9" pathLength="100" className="analytics__ring-fill" style={{ stroke: tone }}
         strokeDasharray={`${Math.max(0, Math.min(100, value))} 100`} transform="rotate(-90 12 12)" />
     </svg>
   );
@@ -163,7 +166,7 @@ export function Donut({ counts, dueSoonDays, scope }: { counts: LawAnalyticsCoun
           offset += share;
           return (
             <circle key={s.tone} cx="70" cy="70" r={DONUT_R} pathLength="100" className={hot && hot !== s.tone ? 'analytics__arc analytics__arc--dim' : 'analytics__arc'}
-              stroke={toneColor[s.tone]} strokeDasharray={`${Math.max(0, share - 0.8)} ${100 - Math.max(0, share - 0.8)}`} strokeDashoffset={-start}
+              style={{ stroke: toneColor[s.tone] }} strokeDasharray={`${Math.max(0, share - 0.8)} ${100 - Math.max(0, share - 0.8)}`} strokeDashoffset={-start}
               transform="rotate(-90 70 70)" tabIndex={0} aria-label={`${s.label}: ${fmt(s.value)}`}
               onMouseEnter={() => setHot(s.tone)} onMouseLeave={() => setHot(null)} onFocus={() => setHot(s.tone)} onBlur={() => setHot(null)} />
           );
@@ -264,7 +267,7 @@ export function Trend({ days, range }: { days: LawCentralHistoryDay[]; range: 14
         </div>
       </dl>
       <ul className="analytics__legend">
-        <li><i className="analytics__line-sample" style={{ background: '#3B1F5C' }} aria-hidden="true" />Vencidas</li>
+        <li><i className="analytics__line-sample" style={{ background: 'var(--law-chart-line)' }} aria-hidden="true" />Vencidas</li>
         <li><i className="analytics__line-sample analytics__line-sample--dash" aria-hidden="true" />Período anterior</li>
       </ul>
       <div className="analytics__plot" ref={plotRef}>
@@ -272,8 +275,8 @@ export function Trend({ days, range }: { days: LawCentralHistoryDay[]; range: 14
           aria-label={`Vencidas por dia nos últimos ${range} dias. Use as setas para ler cada dia.`}>
           <defs>
             <linearGradient id={`${uid}-fill`} x1="0" x2="0" y1="0" y2="1">
-              <stop offset="0" stopColor="#3B1F5C" stopOpacity=".22" />
-              <stop offset="1" stopColor="#3B1F5C" stopOpacity="0" />
+              <stop offset="0" style={{ stopColor: 'var(--law-chart-line)' }} stopOpacity=".22" />
+              <stop offset="1" style={{ stopColor: 'var(--law-chart-line)' }} stopOpacity="0" />
             </linearGradient>
           </defs>
           {ticks.map((t) => (
@@ -306,7 +309,7 @@ export function Trend({ days, range }: { days: LawCentralHistoryDay[]; range: 14
             return { top: py, bottom: py, left: px, right: px };
           }}>
             <b>{dayLabel(shown.day)}</b>
-            <span><i style={{ background: '#3B1F5C' }} />Vencidas<em>{shown.value === null ? '—' : fmt(shown.value)}</em></span>
+            <span><i style={{ background: 'var(--law-chart-line)' }} />Vencidas<em>{shown.value === null ? '—' : fmt(shown.value)}</em></span>
             <span><i className="analytics__line-sample--dash-dot" />Período anterior<em>{shownPrev === null ? '—' : fmt(shownPrev)}</em></span>
           </FloatingTip>
         )}

@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react';
+import { EmptyIllustration, type EmptyIllustrationKind } from './illustrations';
 
 export { ModalDialog, useModalDialog, type ModalDialogProps } from './modal-dialog';
+export { EmptyIllustration, type EmptyIllustrationKind } from './illustrations';
 export { LoadingState, Skeleton, SkeletonLines, type LoadingStateProps, type SkeletonVariant } from './skeleton';
 export { KpiChange, KpiNumber, KpiTile, Sparkline, kpiChangeText, kpiChangeTone, sparklinePath, type KpiChangeTone, type KpiChangeValue, type KpiTileProps } from './kpi';
 
@@ -31,11 +33,12 @@ export function PageHeading({ eyebrow, title, description, actions }: {
   );
 }
 
-export function EmptyState({ title, children, action }: { title: string; children: ReactNode; action?: ReactNode }) {
+/** `illustration` escolhe o desenho pelo tipo de vazio; sem ele, os cartões genéricos. */
+export function EmptyState({ title, children, action, illustration = 'cards' }: { title: string; children: ReactNode; action?: ReactNode; illustration?: EmptyIllustrationKind }) {
   // role=status announces the empty/no-results copy the same way loading notices do.
   return (
     <section className="fs-empty-state fs-card" role="status" aria-label={title}>
-      <div className="fs-empty-state-icon" aria-hidden="true">○</div>
+      <div className="fs-empty-state-art"><EmptyIllustration kind={illustration} /></div>
       <h2 className="fs-empty-state-title">{title}</h2>
       <div className="fs-empty-state-text">{children}</div>
       {action && <div className="fs-empty-state-action">{action}</div>}

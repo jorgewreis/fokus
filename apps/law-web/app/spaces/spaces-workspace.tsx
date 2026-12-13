@@ -96,7 +96,7 @@ function Configure({ canManage }: { canManage: boolean }) {
     );
   }
   if (data === undefined) return <LoadingState variant="cards" label="Carregando configuração…" />;
-  if (data === null) return <EmptyState title="Nenhum espaço de trabalho ativo"><p>A unidade ainda não tem um espaço de Gestão de Expedições ativo.</p></EmptyState>;
+  if (data === null) return <EmptyState illustration="workspace" title="Nenhum espaço de trabalho ativo"><p>A unidade ainda não tem um espaço de Gestão de Expedições ativo.</p></EmptyState>;
   return <Sections space={data.space} configuration={data.configuration} canManage={canManage} onChanged={reload} />;
 }
 
@@ -104,7 +104,8 @@ type Selection = { kind: 'stage' | 'type' | 'field'; id: string };
 type Adding = null | 'stage' | 'type' | 'field';
 type Row = { label: string; value: number; color: string; active?: boolean };
 
-const stageColors: Record<string, string> = { open: '#B7BE7E', active: '#7F8F2A', completed: '#5F6D1A', cancelled: '#B0463A' };
+/** Etapas em ordem de andamento (um matiz, do claro ao escuro); cancelada fica neutra, porque não é alarme. */
+const stageColors: Record<string, string> = { open: 'var(--law-chart-seq-olive-2)', active: 'var(--law-chart-seq-olive-3)', completed: 'var(--law-chart-seq-olive-4)', cancelled: 'var(--law-chart-neutral)' };
 
 function RowMenu({ label, items }: { label: string; items: Array<{ label: string; onSelect: () => void; disabled?: boolean; danger?: boolean }> }) {
   return (
@@ -233,7 +234,7 @@ function Sections({ space, configuration, canManage, onChanged }: {
     detail = <StageDetail key={stage.id} stage={stage} total={workflow.stages.length} disabled={disabled}
       onRename={(name) => run(() => lawSend('PATCH', `${base}/stages/${encodeURIComponent(stage.id)}`, { name }))} />;
     distribution = <Distribution title="Itens por etapa" subtitle={`Distribuição em ${workflow.name}`}
-      rows={workflow.stages.map((entry) => ({ label: entry.name, value: entry.itemCount, color: stageColors[entry.category] ?? '#B7BE7E', active: entry.id === stage.id }))} />;
+      rows={workflow.stages.map((entry) => ({ label: entry.name, value: entry.itemCount, color: stageColors[entry.category] ?? 'var(--law-chart-neutral)', active: entry.id === stage.id }))} />;
   } else if (typeEntry) {
     const type = typeEntry;
     const workflow = configuration.workflows.find((item) => item.id === type.workflowId);
@@ -260,7 +261,7 @@ function Sections({ space, configuration, canManage, onChanged }: {
       </section>
     );
     distribution = <Distribution title="Itens por tipo" subtitle="Itens existentes de cada tipo ativo"
-      rows={types.map((item) => ({ label: item.name, value: item.itemCount, color: item.id === type.id ? '#3B1F5C' : '#B7BE7E', active: item.id === type.id }))} />;
+      rows={types.map((item) => ({ label: item.name, value: item.itemCount, color: item.id === type.id ? 'var(--law-chart-cat-1)' : 'var(--law-chart-seq-olive-2)', active: item.id === type.id }))} />;
   } else if (fieldEntry) {
     const field = fieldEntry;
     const applied = configuration.itemTypes.filter((type) => field.itemTypeIds.includes(type.id));

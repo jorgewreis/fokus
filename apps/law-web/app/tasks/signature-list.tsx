@@ -116,7 +116,7 @@ export function SignatureList({ spaceId, items, failed, canSign, canConfigure, o
       )}
       {!failed && !source && <LoadingState variant="list" label="Carregando assinaturas…" count={4} />}
       {source?.length === 0 && (
-        <EmptyState title="Nenhuma assinatura pendente">
+        <EmptyState illustration="inbox" title="Nenhuma assinatura pendente">
           <p>Nada aguarda a sua assinatura neste espaço.</p>
         </EmptyState>
       )}

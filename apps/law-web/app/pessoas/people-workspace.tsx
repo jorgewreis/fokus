@@ -144,7 +144,7 @@ function People({ canManage, canDelete }: { canManage: boolean; canDelete: boole
           </section>
         )}
         {view.status === 'ready' && view.people.length === 0 && (
-          <EmptyState title={filtering ? 'Nenhuma pessoa encontrada' : 'Nenhuma pessoa cadastrada'}
+          <EmptyState illustration={filtering ? 'search' : 'people'} title={filtering ? 'Nenhuma pessoa encontrada' : 'Nenhuma pessoa cadastrada'}
             action={filtering ? <Button onClick={() => { setQuery(''); setNature(''); }}>Limpar filtros</Button> : undefined}>
             <p>{filtering
               ? 'Confira a grafia do nome ou mude o filtro de natureza.'

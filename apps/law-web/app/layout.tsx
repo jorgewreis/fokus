@@ -10,10 +10,12 @@ import '@fontsource/google-sans/latin-700.css';
 import '@fontsource/jetbrains-mono/latin-400.css';
 import '@fontsource/jetbrains-mono/latin-600.css';
 import './styles.css';
+import './chart-tokens.css';
 import './kpi.css';
 import './motion.css';
 import './feedback.css';
 import './skeleton.css';
+import './illustrations.css';
 import './typography.css';
 import './controls.css';
 

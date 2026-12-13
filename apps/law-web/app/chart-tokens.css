@@ -1,0 +1,39 @@
+/* Tokens de visualização de dados do Law (Etapa 4g). Os gráficos usam papéis, não hexadecimais soltos.
+   Paleta categórica derivada da marca e conferida com o validador de paleta (modo claro, superfície #fff):
+   lightness band, chroma, separação para daltonismo (pior par vizinho ΔE 10,1), visão normal (ΔE ≥ 20,1)
+   e contraste ≥ 3:1. Os três primeiros tons também passam par a par: rosca e pizza usam no máximo três
+   tons categóricos, e o resto vira "Outras" em neutro. Cada papel tem uma função:
+   - categórica: identidade, sempre na mesma ordem e seguindo a entidade, nunca a posição;
+   - sequencial: grandeza, um matiz do claro ao escuro;
+   - status: reservada para situação de prazo, sempre com texto ao lado. */
+:root {
+  --law-chart-cat-1: #6f4ea3; /* roxo */
+  --law-chart-cat-2: #7d8636; /* oliva */
+  --law-chart-cat-3: #d4709f; /* rosa */
+  --law-chart-cat-4: #2c6db8; /* azul */
+  --law-chart-cat-5: #b4760a; /* âmbar */
+  --law-chart-cat-6: #00928d; /* verde-água */
+  --law-chart-neutral: #c9c4d1; /* "Outras", "Sem classe", cancelado */
+
+  --law-chart-seq-purple-1: #c7b9d9;
+  --law-chart-seq-purple-2: #9c84ba;
+  --law-chart-seq-purple-3: #6b4a91;
+  --law-chart-seq-purple-4: #3b1f5c;
+  --law-chart-seq-olive-1: #e1e5c2;
+  --law-chart-seq-olive-2: #b7be7e;
+  --law-chart-seq-olive-3: #7d8636;
+  --law-chart-seq-olive-4: #4f5a1c;
+
+  --law-chart-status-critical: var(--law-red); /* vencida; antes #B0463A, fora do token */
+  --law-chart-status-warning: #d9a62e; /* vence em breve */
+  --law-chart-status-good: var(--law-green); /* no prazo */
+  --law-chart-status-done: #c9d08f; /* concluída */
+
+  --law-chart-line: var(--law-primary);
+  --law-chart-comparison: #8e88a0; /* período anterior, tracejado */
+  --law-chart-axis: var(--law-ink-soft);
+  --law-chart-track: #eef0ee;
+  --law-chart-empty: #e4e6e2; /* marcador sem valor (dia sem prazo) */
+  --law-chart-tooltip-bg: var(--law-surface);
+  --law-chart-mark-ring: var(--law-surface);
+}

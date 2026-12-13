@@ -8,7 +8,7 @@ import './overview-panel.css';
 
 type Props = { groups: readonly LawTaskListGroup[]; total: number; shown?: number };
 
-const situationColors = { overdue: '#B0463A', soon: '#D9A62E', ok: '#5F6D1A' };
+const situationColors = { overdue: 'var(--law-chart-status-critical)', soon: 'var(--law-chart-status-warning)', ok: 'var(--law-chart-status-good)' };
 
 /** Painel da Gestão de Expedições: indicadores, insight e gráficos calculados das expedições da consulta. */
 export function ExpeditionsOverview({ groups, total, shown = total }: Props) {
@@ -75,7 +75,8 @@ export function ExpeditionsOverview({ groups, total, shown = total }: Props) {
             <svg viewBox="0 0 42 42" width="132" height="132" role="img" aria-label={`${overduePct}% das tarefas vencidas`}>
               <circle cx="21" cy="21" r="15.9155" pathLength="100" className="ov-donut__track" />
               {(() => {
-                const parts = [
+                // Sem tarefas na base, a rosca fica só no trilho: antes o "no prazo" ocupava 100% e pintava o anel de verde.
+                const parts = scope.base === 0 ? [] : [
                   { color: situationColors.overdue, value: percent(overdue, scope.base) },
                   { color: situationColors.soon, value: percent(dueToday, scope.base) },
                   { color: situationColors.ok, value: Math.max(0, 100 - percent(overdue, scope.base) - percent(dueToday, scope.base)) },
@@ -83,7 +84,7 @@ export function ExpeditionsOverview({ groups, total, shown = total }: Props) {
                 let offset = 0;
                 return parts.filter((part) => part.value > 0).map((part) => {
                   const node = (
-                    <circle key={part.color} cx="21" cy="21" r="15.9155" pathLength="100" fill="none" stroke={part.color}
+                    <circle key={part.color} cx="21" cy="21" r="15.9155" pathLength="100" fill="none" style={{ stroke: part.color }}
                       strokeWidth="4" strokeDasharray={`${part.value} ${100 - part.value}`} strokeDashoffset={-offset}
                       transform="rotate(-90 21 21)" className="ov-donut__segment" />
                   );

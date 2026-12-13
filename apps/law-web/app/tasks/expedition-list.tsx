@@ -258,9 +258,9 @@ export function ExpeditionList({ spaceId, stages, canChange, canCancel, adding }
         </section>
       )}
       {!list && (pending || !error) && <LoadingState variant="list" label="Carregando expedições…" />}
-      {list && list.visibleTotal === 0 && <EmptyState title="Nenhuma expedição"><p>Ainda não há expedições visíveis para você neste espaço.</p></EmptyState>}
+      {list && list.visibleTotal === 0 && <EmptyState illustration="tasks" title="Nenhuma expedição"><p>Ainda não há expedições visíveis para você neste espaço.</p></EmptyState>}
       {list && list.visibleTotal > 0 && list.total === 0 && (
-        <EmptyState title="Nenhuma expedição corresponde à busca" action={<Button onClick={() => { setSearch(''); change(empty); }}>Limpar filtros</Button>}>
+        <EmptyState illustration="search" title="Nenhuma expedição corresponde à busca" action={<Button onClick={() => { setSearch(''); change(empty); }}>Limpar filtros</Button>}>
           <p>Altere a busca ou os filtros para ver outras expedições.</p>
         </EmptyState>
       )}
