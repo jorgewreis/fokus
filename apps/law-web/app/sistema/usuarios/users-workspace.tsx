@@ -13,7 +13,7 @@ import { StreamIcon } from '../../stream-icon';
 import { SubstitutesCard } from './substitutes-card';
 import { dateLabel, identifier, useUnitAccess } from '../unit-access';
 
-const situationColors = { active: '#5F6D1A', suspended: '#B0463A' };
+const situationColors = { active: 'var(--law-chart-status-good)', suspended: 'var(--law-chart-status-critical)' };
 
 /**
  * Usuários (REI-713): porta de entrada de Gestão do Sistema. Quem acessa a unidade, a situação de
@@ -224,9 +224,9 @@ export function UsersWorkspace() {
           <div className="perm-donut">
             <svg viewBox="0 0 42 42" width="132" height="132" role="img" aria-label={`${activeShare}% das contas ativas`}>
               <circle cx="21" cy="21" r="15.9155" pathLength="100" className="perm-donut__track" />
-              <circle cx="21" cy="21" r="15.9155" pathLength="100" fill="none" stroke={situationColors.active}
+              <circle cx="21" cy="21" r="15.9155" pathLength="100" fill="none" style={{ stroke: situationColors.active }}
                 strokeDasharray={`${activeShare} ${100 - activeShare}`} transform="rotate(-90 21 21)" className="perm-donut__segment" />
-              <circle cx="21" cy="21" r="15.9155" pathLength="100" fill="none" stroke={situationColors.suspended}
+              <circle cx="21" cy="21" r="15.9155" pathLength="100" fill="none" style={{ stroke: situationColors.suspended }}
                 strokeDasharray={`${100 - activeShare} ${activeShare}`} strokeDashoffset={-activeShare} transform="rotate(-90 21 21)" className="perm-donut__segment" />
             </svg>
             <strong className="perm-donut__value">{activeShare}%</strong>

@@ -12,7 +12,7 @@ import {
   type LawExpeditionListRow,
 } from '@fokus/contracts';
 import { columnVisibilityFeature, createColumnHelper, tableFeatures, useTable } from '@tanstack/react-table';
-import { ConfidentialityBadge, EmptyState, WorkStatusBadge } from '@fokus/ui';
+import { ConfidentialityBadge, EmptyState, LoadingState, WorkStatusBadge } from '@fokus/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { LawApiError, lawGet } from '../../lib/law-api';
 import { plural, priorityLabels, shortDay } from './format';
@@ -257,10 +257,10 @@ export function ExpeditionList({ spaceId, stages, canChange, canCancel, adding }
           {error === 'failed' && <Button onClick={reload}>Tentar novamente</Button>}
         </section>
       )}
-      {!list && (pending || !error) && <section className="route-state fs-card" role="status"><h2>Carregando expedições…</h2></section>}
-      {list && list.visibleTotal === 0 && <EmptyState title="Nenhuma expedição"><p>Ainda não há expedições visíveis para você neste espaço.</p></EmptyState>}
+      {!list && (pending || !error) && <LoadingState variant="list" label="Carregando expedições…" />}
+      {list && list.visibleTotal === 0 && <EmptyState illustration="tasks" title="Nenhuma expedição"><p>Ainda não há expedições visíveis para você neste espaço.</p></EmptyState>}
       {list && list.visibleTotal > 0 && list.total === 0 && (
-        <EmptyState title="Nenhuma expedição corresponde à busca" action={<Button onClick={() => { setSearch(''); change(empty); }}>Limpar filtros</Button>}>
+        <EmptyState illustration="search" title="Nenhuma expedição corresponde à busca" action={<Button onClick={() => { setSearch(''); change(empty); }}>Limpar filtros</Button>}>
           <p>Altere a busca ou os filtros para ver outras expedições.</p>
         </EmptyState>
       )}

@@ -3,6 +3,7 @@
 import Button from '../action-button';
 import { useEffect, useState } from 'react';
 import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
+import { LoadingState } from '@fokus/ui';
 
 /** REI-520: registros gerenciais de cumprimento. Não há documento processual aqui; só o controle da expedição. */
 type RecipientStatus = 'pending' | 'attempted' | 'returned' | 'partial' | 'complied' | 'not_complied';
@@ -83,7 +84,7 @@ export function CompliancePanel({ path, canChange }: { path: string; canChange: 
     <section aria-label="Cumprimento da expedição" className="panel-history compliance">
       <h3>Cumprimento</h3>
       {failed && <p className="panel-note">Cumprimento indisponível no momento.</p>}
-      {!failed && !data && <p className="panel-note" role="status">Carregando cumprimento…</p>}
+      {!failed && !data && <LoadingState variant="lines" label="Carregando cumprimento…" />}
       {data && (
         <>
           {data.closed && <p className="panel-note" role="status">Cumprimento encerrado: os registros são somente leitura.</p>}

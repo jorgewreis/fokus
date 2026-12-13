@@ -1,7 +1,7 @@
 'use client';
 
 import Button from '../../../action-button';
-import { PageShell } from '@fokus/ui';
+import { LoadingState, PageShell } from '@fokus/ui';
 import { FloatingMenu } from '../../../floating-menu';
 import { useEffect, useState, type FormEvent } from 'react';
 import type { LawWorkSpaceSummary } from '@fokus/contracts';
@@ -60,7 +60,7 @@ function OptionsBoard() {
   if (spaceFailed || state.status === 'failed') {
     return <p className="panel-error" role="alert">Não foi possível carregar as opções de origem.</p>;
   }
-  if (!spaceId || state.status === 'loading') return <p className="panel-note" role="status">Carregando as opções…</p>;
+  if (!spaceId || state.status === 'loading') return <LoadingState variant="lines" label="Carregando as opções…" count={5} />;
   return (
     <div className="expedition-options">
       <OptionList kind="origin" title={titles.origin} items={catalog.origins} spaceId={spaceId} state={state} />

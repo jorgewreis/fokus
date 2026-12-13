@@ -1,7 +1,7 @@
 'use client';
 
 import Button from '../action-button';
-import { ConfidentialityBadge, EmptyState } from '@fokus/ui';
+import { ConfidentialityBadge, EmptyState, LoadingState } from '@fokus/ui';
 import { useMemo, useState } from 'react';
 import { LawApiError, lawSend } from '../../lib/law-api';
 import { SignatureFields, useSignatureDefaults } from './signature-fields';
@@ -114,9 +114,9 @@ export function SignatureList({ spaceId, items, failed, canSign, canConfigure, o
       {failed && (
         <div role="alert"><p>Não foi possível carregar as assinaturas.</p><Button onClick={onRetry}>Tentar novamente</Button></div>
       )}
-      {!failed && !source && <p role="status">Carregando assinaturas…</p>}
+      {!failed && !source && <LoadingState variant="list" label="Carregando assinaturas…" count={4} />}
       {source?.length === 0 && (
-        <EmptyState title="Nenhuma assinatura pendente">
+        <EmptyState illustration="inbox" title="Nenhuma assinatura pendente">
           <p>Nada aguarda a sua assinatura neste espaço.</p>
         </EmptyState>
       )}

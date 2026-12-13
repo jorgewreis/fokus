@@ -2,7 +2,7 @@
 
 import Button from '../action-button';
 import { LAW_LEGAL_PRIORITY_CODES, type LawLegalPriorityCode, type LawProcess, type LawProcessListItem, type LawProcessSummary } from '@fokus/contracts';
-import { ModalDialog, PageShell } from '@fokus/ui';
+import { LoadingState, ModalDialog, PageShell } from '@fokus/ui';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { addTransitionType, startTransition, useEffect, useState, ViewTransition } from 'react';
@@ -233,7 +233,7 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
         {canCreate && <Link href="/processos/novo" className="fs-btn fs-btn-primary">Cadastrar processo</Link>}
         </div>
       </div>
-      {view.status === 'loading' && <p className="panel-note" role="status" style={{ padding: 16 }}>Carregando os processos…</p>}
+      {view.status === 'loading' && <LoadingState variant="list" label="Carregando os processos…" />}
       {view.status === 'failed' && (
         <div className="route-state" role="alert" style={{ padding: 16 }}>
           <h2>Não foi possível carregar os processos</h2>

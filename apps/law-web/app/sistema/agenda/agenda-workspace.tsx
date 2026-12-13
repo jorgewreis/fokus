@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
-import { ModalDialog, PageHeading, PageShell } from '@fokus/ui';
+import { LoadingState, ModalDialog, PageHeading, PageShell } from '@fokus/ui';
 import { LawApiError, lawGet, lawSend, type LawAuthorizationView, type LawUnitMemberView } from '../../../lib/law-api';
 import { nationalHolidays, type Coverage, type EventKind } from './holidays';
 import '../sistema.css';
@@ -297,7 +297,7 @@ export function AgendaWorkspace() {
           </div>
         </div>
 
-        {!loaded ? <p className="ag-empty" role="status">Carregando a agenda…</p>
+        {!loaded ? <LoadingState variant="lines" label="Carregando a agenda…" count={6} />
           : view !== 'list' ? (
             <div className="ag-grid" role="grid" aria-label={`Calendário de ${periodTitle}`}>
               {weekdays.map((name) => <div key={name} role="columnheader" className="ag-weekday">{name}</div>)}
@@ -420,7 +420,7 @@ function FollowUpPanel({ absenceId, onClose }: { absenceId: string; onClose: () 
   const name = data ? data.absence.displayName ?? data.absence.subject : '';
   return <Drawer title="Efeitos do afastamento" subtitle={data ? `${name}: ${periodLabel(data.absence.startsOn, data.absence.endsOn)}` : undefined} onClose={onClose}>
     {failed && <p role="alert">Não foi possível carregar o acompanhamento. O afastamento já está salvo.</p>}
-    {!data && !failed && <p>Carregando…</p>}
+    {!data && !failed && <LoadingState variant="lines" label="Carregando o acompanhamento…" />}
     {data && <div className="ag-form" aria-label="Acompanhamento do afastamento">
       <p>Durante o afastamento, {name} deixa de receber tarefas por sorteio ou por regra de alocação.</p>
       {data.openTaskCount === 0 ? <p>Não há tarefas abertas atribuídas a esta pessoa.</p> : <>

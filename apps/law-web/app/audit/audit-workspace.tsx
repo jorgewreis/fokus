@@ -9,7 +9,7 @@ import type {
   LawAuditRecordsPage,
   LawWorkSpaceSummary,
 } from '@fokus/contracts';
-import { EmptyState, KpiTile, PageShell } from '@fokus/ui';
+import { EmptyState, KpiTile, LoadingState, PageShell } from '@fokus/ui';
 import { useEffect, useState, type FormEvent } from 'react';
 import { lawGet } from '../../lib/law-api';
 import { useLawSession } from '../session-context';
@@ -106,7 +106,7 @@ export function Audit() {
       </section>
     );
   }
-  if (spaces?.value && !space) return <EmptyState title="Nenhum espaço de trabalho ativo"><p>A unidade ainda não tem um espaço de Gestão de Expedições ativo.</p></EmptyState>;
+  if (spaces?.value && !space) return <EmptyState illustration="workspace" title="Nenhum espaço de trabalho ativo"><p>A unidade ainda não tem um espaço de Gestão de Expedições ativo.</p></EmptyState>;
 
   return (
     <div className="tasks-panel">
@@ -123,8 +123,8 @@ export function Audit() {
         <Button type="submit">Buscar</Button>
       </form>
       {records?.value && records.value.length > 0 && <Summary records={records.value} searching={query !== ''} />}
-      {!records ? <p className="audit-note" role="status">Carregando registros…</p> : records.value?.length === 0 ? (
-        <EmptyState title="Nenhum registro"><p>Nenhuma expedição ou tarefa visível corresponde à busca.</p></EmptyState>
+      {!records ? <LoadingState variant="list" label="Carregando registros…" /> : records.value?.length === 0 ? (
+        <EmptyState illustration="search" title="Nenhum registro"><p>Nenhuma expedição ou tarefa visível corresponde à busca.</p></EmptyState>
       ) : (
         <section className="audit-list">
         <header className="audit-list__head"><h2>Registros</h2><p>{plural(records.value?.length ?? 0, 'registro', 'registros')}{query ? ` para “${query}”` : ', do mais recente ao mais antigo'}</p></header>
@@ -145,7 +145,7 @@ export function Audit() {
         )}
         </section>
       )}
-      {selected && !detail && <p className="audit-note" role="status">Carregando o registro…</p>}
+      {selected && !detail && <LoadingState variant="lines" label="Carregando o registro…" count={5} />}
       {detail?.failed && <p className="tasks-alert" role="alert">Não foi possível abrir o registro.</p>}
       {detail?.value && <Detail record={detail.value} />}
     </div>
@@ -172,12 +172,12 @@ function Summary({ records, searching }: { records: LawAuditRecord[]; searching:
       </div>
       <div className="audit-summary__split" style={stagger(4)}>
         <ul className="audit-legend" aria-label="Composição dos registros">
-          <li><i style={{ background: '#3B1F5C' }} />Expedições {expeditions}</li>
-          <li><i style={{ background: '#B7BE7E' }} />Tarefas avulsas {loose}</li>
+          <li><i style={{ background: 'var(--law-chart-cat-1)' }} />Expedições {expeditions}</li>
+          <li><i style={{ background: 'var(--law-chart-cat-2)' }} />Tarefas avulsas {loose}</li>
         </ul>
         <div className="audit-meter" role="img" aria-label={`${percent(expeditions, total)}% expedições e ${percent(loose, total)}% tarefas avulsas`}>
-          <span style={{ width: `${percent(expeditions, total)}%`, background: '#3B1F5C' }} />
-          <span style={{ width: `${percent(loose, total)}%`, background: '#B7BE7E' }} />
+          <span style={{ width: `${percent(expeditions, total)}%`, background: 'var(--law-chart-cat-1)' }} />
+          <span style={{ width: `${percent(loose, total)}%`, background: 'var(--law-chart-cat-2)' }} />
         </div>
       </div>
       <p className="analytics__insight" style={stagger(5)}>

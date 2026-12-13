@@ -25,6 +25,7 @@ import { useNow } from './use-now';
 import { StreamIcon } from '../stream-icon';
 import { DEADLINE_ICON, type DeadlineState } from './deadline-state';
 import { TaskTitle } from './task-title';
+import { LoadingState } from '@fokus/ui';
 
 const PAGE_SIZE = 100;
 const MAX_PAGES = 5;
@@ -179,7 +180,7 @@ export function TaskCalendar({ spaceId, filters, stamp, onOpen }: TaskCalendarPr
       {current && !current.failed && (
         <p className="task-calendar-legend task-muted">{buckets.overdue} vencida(s), {buckets.today} hoje, {buckets.future} futuro(s)</p>
       )}
-      {!current && <p className="task-muted" role="status">Carregando o período…</p>}
+      {!current && <LoadingState variant="lines" label="Carregando o período…" count={4} />}
       {current?.failed && <p className="panel-error" role="alert">Não foi possível carregar o período.</p>}
       {current && !current.failed && current.total > current.rows.length && (
         <p className="panel-error" role="alert">Há {current.total} tarefas no período e {current.rows.length} aparecem. Use os filtros para reduzir.</p>

@@ -1,7 +1,7 @@
 'use client';
 
 import Button from '../../action-button';
-import { PageShell } from '@fokus/ui';
+import { LoadingState, PageShell } from '@fokus/ui';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import type { LawSector, LawSectorHealth, LawSectorInput, LawUnitMember, LawWorkSpaceSummary } from '@fokus/contracts';
 import { LawApiError, lawGet, lawSend } from '../../../lib/law-api';
@@ -97,7 +97,7 @@ function SectorsBoard() {
 
   const reload = useCallback(() => setRevision((current) => current + 1), []);
   if (failed) return <p className="panel-error" role="alert">Não foi possível carregar os setores.</p>;
-  if (!sectors) return <p className="panel-note" role="status">Carregando os setores…</p>;
+  if (!sectors) return <LoadingState variant="list" label="Carregando os setores…" count={4} />;
 
   const active = sectors.filter((sector) => sector.status === 'active');
   const archived = sectors.filter((sector) => sector.status === 'archived');

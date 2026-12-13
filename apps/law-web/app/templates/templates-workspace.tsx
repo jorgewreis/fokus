@@ -2,7 +2,7 @@
 
 import Button from '../action-button';
 import type { LawExpeditionTemplate, LawOpenTemplateExpedition, LawTaskModel, LawWorkSpaceSummary } from '@fokus/contracts';
-import { EmptyState, PageShell } from '@fokus/ui';
+import { EmptyState, LoadingState, PageShell } from '@fokus/ui';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
 import { useLawSession } from '../session-context';
@@ -158,9 +158,9 @@ function Templates() {
       </section>
     );
   }
-  if (data === undefined) return <section className="route-state fs-card" role="status"><h2>Carregando modelos…</h2></section>;
+  if (data === undefined) return <LoadingState variant="cards" label="Carregando modelos…" />;
   if (data === null) {
-    return <EmptyState title="Nenhum espaço de trabalho ativo"><p>A unidade ainda não tem um espaço de Gestão de Expedições ativo.</p></EmptyState>;
+    return <EmptyState illustration="workspace" title="Nenhum espaço de trabalho ativo"><p>A unidade ainda não tem um espaço de Gestão de Expedições ativo.</p></EmptyState>;
   }
 
   const selected = data.templates.find((template) => template.id === selectedId) ?? data.templates[0] ?? null;

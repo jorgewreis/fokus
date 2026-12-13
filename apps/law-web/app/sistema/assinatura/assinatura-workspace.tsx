@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { PageHeading, PageShell } from '@fokus/ui';
+import { LoadingState, PageHeading, PageShell } from '@fokus/ui';
 import { lawGet } from '../../../lib/law-api';
 import { expiryNotice, format, moduleStatusLabels, subscriptionStatusLabels, type ModuleStatus, type SubscriptionStatus } from './subscription-view';
 import '../sistema.css';
@@ -51,7 +51,7 @@ export function AssinaturaWorkspace() {
           <h2 id="as-plan-title">Plano e validade</h2>
           {summary?.portalUrl && <a className="fs-btn un-portal" href={`${summary.portalUrl}/assinatura`} target="_blank" rel="noreferrer">Gerenciar no portal</a>}
         </div>
-        {!summary ? <p className="un-empty" role="status">Carregando…</p>
+        {!summary ? <LoadingState variant="lines" label="Carregando…" />
           : !summary.synced || !subscription ? <p className="un-empty">O portal ainda não enviou os dados da assinatura desta unidade. Eles aparecem aqui assim que a próxima sincronização terminar. Enquanto isso, o acesso ao Law segue o que já estava liberado.</p>
             : subscription.status === 'none' ? <p className="un-empty">Esta unidade não tem assinatura do Fokus Law registrada no portal.</p>
               : <>
