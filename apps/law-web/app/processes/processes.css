@@ -92,7 +92,7 @@
 .processes-table button.processes-row { font-family: var(--law-font-mono); font-size: 12.5px; color: var(--law-text-title, #3B1F5C); }
 .processes-donut__legend { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; font-size: 13px; }
 .processes-donut__legend li { display: flex; align-items: center; gap: 8px; }
-.processes-donut__legend i { width: 8px; height: 8px; border-radius: 2px; }
+.processes-donut__legend i { width: 8px; height: 8px; border-radius: var(--law-radius-xs); }
 .processes-donut__legend b { margin-left: auto; font-family: var(--law-font-mono); font-weight: 600; }
 .processes-table td.processes-date { font-family: var(--law-font-mono); font-size: 12.5px; }
 @keyframes processes-grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
