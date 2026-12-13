@@ -66,7 +66,8 @@ test('keeps the chosen expedition columns', async ({ page }) => {
 
   await page.reload();
   await page.getByRole('button', { name: 'Expedições', exact: true }).click();
-  await expect(page.getByRole('columnheader', { name: 'Expedição' })).toBeVisible();
+  // Exact: while the views cross-fade, the task table is still there, and its group headers start with "Expedição ·".
+  await expect(page.getByRole('columnheader', { name: 'Expedição', exact: true })).toBeVisible();
   await expect(page.getByRole('columnheader', { name: 'Atrasos' })).toHaveCount(0);
 });
 

@@ -15,7 +15,7 @@ import {
 import { EmptyState, PageShell } from '@fokus/ui';
 import type { RowSelectionState } from '@tanstack/react-table';
 import { useSearchParams } from 'next/navigation';
-import { useEffect, useState, type ReactNode } from 'react';
+import { addTransitionType, startTransition, useEffect, useState, ViewTransition, type ReactNode } from 'react';
 import { lawGet } from '../../lib/law-api';
 import { useLawSession } from '../session-context';
 import { BulkBar, type BulkReport } from './bulk-bar';
@@ -145,6 +145,30 @@ type TaskListProps = {
 };
 
 /** Visão inicial pedida pela URL (itens Quadro e Calendário do menu lateral). */
+/** Transition type of a view switch: only it animates the content below the view chips. */
+const VIEW_SWITCH = 'tasks-view';
+const viewSwap = { [VIEW_SWITCH]: 'law-swap', default: 'none' };
+
+/** Switches the view in a transition tagged as a view switch, so <ViewSwap> crossfades it. */
+function switchView(change: () => void) {
+  startTransition(() => {
+    addTransitionType(VIEW_SWITCH);
+    change();
+  });
+}
+
+/**
+ * The content of one view of the list. A view switch crossfades it (motion.css, `.law-swap`): as an update within the
+ * list views and as an exit and an enter between the other views. Anything else inside a view changes at once.
+ */
+function ViewSwap({ children }: { children: ReactNode }) {
+  return (
+    <ViewTransition enter={viewSwap} exit={viewSwap} update={viewSwap} default="none">
+      <div className="tasks-view">{children}</div>
+    </ViewTransition>
+  );
+}
+
 function viewFromParam(value: string | null): 'tasks' | 'board' | 'calendar' {
   return value === 'quadro' ? 'board' : value === 'calendario' ? 'calendar' : 'tasks';
 }
@@ -293,9 +317,11 @@ function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps)
         <button type="button" key={code} className="task-chip" aria-pressed={view === code} disabled={running}
           onClick={() => {
             if (code === view) return;
-            setView(code);
-            setPage(1);
-            setStored(noChoices(query));
+            switchView(() => {
+              setView(code);
+              setPage(1);
+              setStored(noChoices(query));
+            });
             // Expeditions may change while they are shown, so the tasks are read again on the way back.
             if (view === 'expeditions') reload();
             if (code === 'signatures') signatures.reload();
@@ -309,9 +335,11 @@ function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps)
     return (
       <div className="tasks-panel">
         {views}
-        <SignatureList spaceId={spaceId} items={signatures.items} failed={signatures.failed} canSign={allowed('work.update')}
-          canConfigure={allowed('work.catalog.manage')} onRetry={signatures.reload}
-          onSigned={() => { signatures.reload(); notifications.reload(); reload(); }} />
+        <ViewSwap>
+          <SignatureList spaceId={spaceId} items={signatures.items} failed={signatures.failed} canSign={allowed('work.update')}
+            canConfigure={allowed('work.catalog.manage')} onRetry={signatures.reload}
+            onSigned={() => { signatures.reload(); notifications.reload(); reload(); }} />
+        </ViewSwap>
       </div>
     );
   }
@@ -320,13 +348,15 @@ function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps)
     return (
       <div className="tasks-panel">
         {views}
-        <NotificationList spaceId={spaceId} list={notifications.list} failed={notifications.failed} onChanged={notifications.reload}
-          onOpenTask={(notice) => {
-            // The task opens when it is on the page already; otherwise the list searches for its process.
-            const row = rows.find((item) => item.id === notice.workItemId);
-            setView('tasks');
-            if (row) setOpened({ task: row }); else { setSearch(notice.cnj); setPage(1); }
-          }} />
+        <ViewSwap>
+          <NotificationList spaceId={spaceId} list={notifications.list} failed={notifications.failed} onChanged={notifications.reload}
+            onOpenTask={(notice) => {
+              // The task opens when it is on the page already; otherwise the list searches for its process.
+              const row = rows.find((item) => item.id === notice.workItemId);
+              switchView(() => setView('tasks'));
+              if (row) setOpened({ task: row }); else { setSearch(notice.cnj); setPage(1); }
+            }} />
+        </ViewSwap>
       </div>
     );
   }
@@ -335,8 +365,10 @@ function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps)
     return (
       <div className="tasks-panel">
         {views}
-        <ExpeditionList spaceId={spaceId} stages={stages}
-          canChange={allowed('work.update')} canCancel={canAssign} adding={adding} />
+        <ViewSwap>
+          <ExpeditionList spaceId={spaceId} stages={stages}
+            canChange={allowed('work.update')} canCancel={canAssign} adding={adding} />
+        </ViewSwap>
       </div>
     );
   }
@@ -422,46 +454,48 @@ function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps)
         </div>
       )}
 
-      {!pending && error === 'forbidden' && <Notice title="Sem permissão para consultar tarefas" alert />}
-      {!pending && error === 'failed' && (
-        <Notice title={list ? 'Não foi possível atualizar a lista' : 'Não foi possível carregar as tarefas'} alert>
-          <p>{list ? 'Os dados exibidos podem estar desatualizados.' : 'O serviço do Fokus Law não respondeu.'}</p>
-          <Button onClick={reload}>Tentar novamente</Button>
-        </Notice>
-      )}
-      {!list && (pending || !error) && <Notice title="Carregando tarefas…" />}
-      {view !== 'calendar' && list && list.visibleTotal === 0 && <EmptyState title="Nenhuma tarefa"><p>Ainda não há tarefas visíveis para você neste espaço.</p></EmptyState>}
-      {view !== 'calendar' && list && list.visibleTotal > 0 && list.total === 0 && (
-        <EmptyState title="Nenhuma tarefa corresponde à busca" action={<Button onClick={clearFilters}>Limpar filtros</Button>}>
-          <p>Altere a busca ou os filtros para ver outras tarefas.</p>
-        </EmptyState>
-      )}
-      {view === 'calendar' && (list || pending) && error !== 'forbidden' && (
-        <div hidden={pending}>
-          <TaskCalendar spaceId={spaceId} filters={query} stamp={list} onOpen={(task) => setOpened({ task })} />
-        </div>
-      )}
-      {list && rows.length > 0 && view === 'board' && (
-        <TaskBoard spaceId={spaceId} rows={rows} stages={stages} canMove={allowed('work.update')} refreshing={pending || refreshing}
-          onMoved={reload} onOpen={(task) => setOpened({ task })}
-          completionFields={(row) => (catalog?.taskTypes.find((type) => type.code === row.type.code)?.customFields ?? []).filter((field) => field.moment === 'complete')} />
-      )}
-      {list && rows.length > 0 && view === 'tasks' && (
-        <fieldset className="tasks-lock" disabled={running} aria-busy={pending || refreshing}>
-          <TaskTable
-            rows={rows}
-            groups={list.groups}
-            preferences={preferences}
-            selection={choices.selection}
-            onSelectionChange={(selection) => setStored({ ...choices, selection })}
-            changed={changed}
-            isOpen={isOpen}
-            onToggle={(group) => setStored({ ...choices, groups: { ...choices.groups, [groupKey(group.expeditionId)]: !isOpen(group) } })}
-            onOpenTask={(task) => setOpened({ task })}
-            onOpenExpedition={allowed('work.update') ? (expeditionId) => setOpened({ expeditionId }) : undefined}
-          />
-        </fieldset>
-      )}
+      <ViewSwap>
+        {!pending && error === 'forbidden' && <Notice title="Sem permissão para consultar tarefas" alert />}
+        {!pending && error === 'failed' && (
+          <Notice title={list ? 'Não foi possível atualizar a lista' : 'Não foi possível carregar as tarefas'} alert>
+            <p>{list ? 'Os dados exibidos podem estar desatualizados.' : 'O serviço do Fokus Law não respondeu.'}</p>
+            <Button onClick={reload}>Tentar novamente</Button>
+          </Notice>
+        )}
+        {!list && (pending || !error) && <Notice title="Carregando tarefas…" />}
+        {view !== 'calendar' && list && list.visibleTotal === 0 && <EmptyState title="Nenhuma tarefa"><p>Ainda não há tarefas visíveis para você neste espaço.</p></EmptyState>}
+        {view !== 'calendar' && list && list.visibleTotal > 0 && list.total === 0 && (
+          <EmptyState title="Nenhuma tarefa corresponde à busca" action={<Button onClick={clearFilters}>Limpar filtros</Button>}>
+            <p>Altere a busca ou os filtros para ver outras tarefas.</p>
+          </EmptyState>
+        )}
+        {view === 'calendar' && (list || pending) && error !== 'forbidden' && (
+          <div hidden={pending}>
+            <TaskCalendar spaceId={spaceId} filters={query} stamp={list} onOpen={(task) => setOpened({ task })} />
+          </div>
+        )}
+        {list && rows.length > 0 && view === 'board' && (
+          <TaskBoard spaceId={spaceId} rows={rows} stages={stages} canMove={allowed('work.update')} refreshing={pending || refreshing}
+            onMoved={reload} onOpen={(task) => setOpened({ task })}
+            completionFields={(row) => (catalog?.taskTypes.find((type) => type.code === row.type.code)?.customFields ?? []).filter((field) => field.moment === 'complete')} />
+        )}
+        {list && rows.length > 0 && view === 'tasks' && (
+          <fieldset className="tasks-lock" disabled={running} aria-busy={pending || refreshing}>
+            <TaskTable
+              rows={rows}
+              groups={list.groups}
+              preferences={preferences}
+              selection={choices.selection}
+              onSelectionChange={(selection) => setStored({ ...choices, selection })}
+              changed={changed}
+              isOpen={isOpen}
+              onToggle={(group) => setStored({ ...choices, groups: { ...choices.groups, [groupKey(group.expeditionId)]: !isOpen(group) } })}
+              onOpenTask={(task) => setOpened({ task })}
+              onOpenExpedition={allowed('work.update') ? (expeditionId) => setOpened({ expeditionId }) : undefined}
+            />
+          </fieldset>
+        )}
+      </ViewSwap>
       <p className="visually-hidden" role="status">{changed.size > 0 ? plural(changed.size, 'tarefa alterada desde a última leitura', 'tarefas alteradas desde a última leitura') : ''}</p>
 
       </fieldset>

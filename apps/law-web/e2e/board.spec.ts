@@ -141,3 +141,111 @@ test('shows only the letters and the last six digits of the task code, with the 
   await expect(card.locator('[data-tip="ID completo: TAR2612092105091234"]')).toHaveCount(1);
   await expect(page.getByText('TAR2612092105091234')).toHaveCount(0);
 });
+
+const threeStages = {
+  'GET /workspaces/space/task-catalog': { status: 200, body: {
+    workflow: { stages: [{ code: 'open', name: 'Aberta', terminal: false }, { code: 'review', name: 'Em revisão', terminal: false }, { code: 'done', name: 'Encerrada', terminal: true }] },
+    taskTypes: [{ id: 'type-task', code: 'task', name: 'Tarefa' }],
+  } },
+};
+
+test('moves the card at once and keeps it there when the server accepts', async ({ page }) => {
+  let release: (() => void) | undefined;
+  let moved = false;
+  await mockApi(page, {
+    ...replies,
+    'GET /workspaces/space/tasks': () => ({ status: 200, body: { ...list, items: [
+      moved ? { ...waiting, stage: { code: 'done', name: 'Encerrada', category: 'completed' }, nextStages: [] } : waiting, finished,
+    ] } }),
+    'PATCH /workspaces/space/work-items/waiting/stage': () => {
+      moved = true;
+      return { status: 204, hold: new Promise<void>((resolve) => { release = resolve; }) };
+    },
+  });
+  await openBoard(page);
+  await page.locator('.task-card', { hasText: 'Preparar mandado' }).dragTo(column(page, /^Encerrada/));
+  // Before the server answers, the card and the counts already show the move, and the card says it is waiting.
+  const card = column(page, /^Encerrada: 2 tarefas/).locator('.task-card', { hasText: 'Preparar mandado' });
+  await expect(card).toHaveAttribute('aria-busy', 'true');
+  await expect(column(page, /^Aberta: 0 tarefas/)).toBeVisible();
+  await expect.poll(() => release !== undefined).toBe(true);
+  release?.();
+  await expect(page.getByRole('status').getByText('“Preparar mandado” movida para Encerrada.')).toBeVisible();
+  await expect(card).not.toHaveAttribute('aria-busy');
+  await expect(column(page, /^Encerrada: 2 tarefas/).getByRole('button', { name: 'Preparar mandado', exact: true })).toBeVisible();
+});
+
+test('brings the card back to its column when the server refuses the move', async ({ page }) => {
+  let release: (() => void) | undefined;
+  await mockApi(page, {
+    ...replies,
+    'PATCH /workspaces/space/work-items/waiting/stage': () => ({
+      status: 409, body: { error: 'invalid_stage_transition' }, hold: new Promise<void>((resolve) => { release = resolve; }),
+    }),
+  });
+  await openBoard(page);
+  await page.locator('.task-card', { hasText: 'Preparar mandado' }).dragTo(column(page, /^Encerrada/));
+  await expect(column(page, /^Encerrada: 2 tarefas/)).toBeVisible();
+  await expect.poll(() => release !== undefined).toBe(true);
+  release?.();
+  await expect(page.getByRole('alert').getByText('“Preparar mandado” não foi movida: a etapa não permite essa mudança.')).toBeVisible();
+  await expect(column(page, /^Aberta: 1 tarefa/).getByRole('button', { name: 'Preparar mandado', exact: true })).toBeVisible();
+  await expect(column(page, /^Encerrada: 1 tarefa/)).toBeVisible();
+});
+
+test('marks where the dragged card may go and moves one indicator to the column under it', async ({ page }) => {
+  await mockApi(page, { ...replies, ...threeStages });
+  await openBoard(page);
+  const open = column(page, /^Aberta/);
+  const review = column(page, /^Em revisão/);
+  const done = column(page, /^Encerrada/);
+  await expect(review).toBeVisible();
+  const card = page.locator('.task-card', { hasText: 'Preparar mandado' });
+  // Grab it by the middle, as dragTo does: a drag does not start from the title button.
+  await card.hover();
+  await page.mouse.down();
+  await done.hover({ position: { x: 40, y: 60 } });
+  await expect(card).toHaveClass(/is-dragging/);
+  await expect(done).toHaveClass(/task-board__column--allowed/);
+  await expect(review).toHaveClass(/task-board__column--blocked/);
+  await expect(open).not.toHaveClass(/task-board__column--(allowed|blocked)/);
+  await expect(page.locator('.task-board__drop')).toHaveCount(1);
+  await expect(done.locator('.task-board__drop--allowed')).toHaveCount(1);
+
+  await review.hover({ position: { x: 40, y: 60 } });
+  await expect(page.locator('.task-board__drop')).toHaveCount(1);
+  await expect(review.locator('.task-board__drop--blocked')).toHaveCount(1);
+
+  await page.mouse.up();
+  await expect(page.locator('.task-board__drop')).toHaveCount(0);
+  await expect(page.locator('.task-board__column--allowed, .task-board__column--blocked')).toHaveCount(0);
+  await expect(page.getByText('“Preparar mandado” não pode ir para Em revisão a partir de Aberta.')).toBeVisible();
+});
+
+for (const reduced of [false, true]) {
+  test(`${reduced ? 'skips' : 'runs'} the glide of the card between columns ${reduced ? 'with' : 'without'} reduced motion`, async ({ page }) => {
+    if (reduced) await page.emulateMedia({ reducedMotion: 'reduce' });
+    await mockApi(page, { ...replies, 'PATCH /workspaces/space/work-items/waiting/stage': { status: 409, body: { error: 'invalid_stage_transition' } } });
+    await openBoard(page);
+    // Records the transforms Motion wrote on the cards: an animation passes through many in-between values, an
+    // instant layout change only writes the offset of each card that moved (the dragged one and its neighbour).
+    await page.locator('.task-board').evaluate((board) => {
+      const values = new Set<string>();
+      (window as unknown as { glide: Set<string> }).glide = values;
+      new MutationObserver((records) => {
+        for (const record of records) {
+          const card = record.target as HTMLElement;
+          if (card.classList.contains('task-card') && card.style.transform && card.style.transform !== 'none') values.add(card.style.transform);
+        }
+      }).observe(board, { subtree: true, attributes: true, attributeFilter: ['style'] });
+    });
+    await page.locator('.task-card', { hasText: 'Preparar mandado' }).dragTo(column(page, /^Encerrada/));
+    await expect(page.getByRole('alert').getByText(/não foi movida/)).toBeVisible();
+    await expect(column(page, /^Aberta: 1 tarefa/).getByRole('button', { name: 'Preparar mandado', exact: true })).toBeVisible();
+    await page.waitForTimeout(600);
+    const values = await page.evaluate(() => (window as unknown as { glide: Set<string> }).glide.size);
+    // Going there and coming back: two layout changes, each moving two cards.
+    if (reduced) expect(values).toBeLessThanOrEqual(6);
+    else expect(values).toBeGreaterThan(12);
+  });
+}

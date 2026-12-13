@@ -5,7 +5,7 @@ import Button from '../action-button';
 import type { LawMessageChannelCode, LawMessageChannelState, LawMessagePreview, LawNotification, LawNotificationList, LawNotificationType } from '@fokus/contracts';
 import { ConfidentialityBadge, EmptyState } from '@fokus/ui';
 import Link from 'next/link';
-import { Fragment, useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
+import { Fragment, useEffect, useId, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { ToolMenu } from './tool-menu';
 import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
 import { ActionMenu } from './task-table';
@@ -251,7 +251,6 @@ export function NotificationList({ spaceId, list, failed, onChanged, onOpenTask 
   const [chosen, setChosen] = useState('');
   const [showPreview, setShowPreview] = useState(false);
   const listId = useId();
-  const rowRefs = useRef(new Map<string, HTMLButtonElement>());
   const all = list?.items ?? [];
   const unread = all.filter((item) => !item.read);
   const view = inboxViewState(list, failed);
@@ -301,7 +300,9 @@ export function NotificationList({ spaceId, list, failed, onChanged, onOpenTask 
       event.preventDefault();
       const key = visible[next]!.key;
       setChosen(key);
-      queueMicrotask(() => rowRefs.current.get(key)?.focus({ preventScroll: true }));
+      // By id, not by ref: right after a view switch React attaches refs late (its layout phase waits for the
+      // view transition), while the rows are already on screen and answering the keyboard.
+      queueMicrotask(() => document.getElementById(`${listId}-${key}`)?.focus({ preventScroll: true }));
       return;
     }
     if (isMarkReadKey(event.key) && selected && !selected.read && !saving) {
@@ -400,10 +401,6 @@ export function NotificationList({ spaceId, list, failed, onChanged, onOpenTask 
                           className={['inbox__row', item.read ? 'is-read' : 'is-unread', active ? 'is-selected' : ''].join(' ').trim()}
                           aria-label={noticeRowLabel(titles[item.type], item.title, item.read)}
                           data-read={item.read ? 'true' : 'false'}
-                          ref={(node) => {
-                            if (node) rowRefs.current.set(item.key, node);
-                            else rowRefs.current.delete(item.key);
-                          }}
                           onFocus={() => setChosen(item.key)}
                           onClick={() => setChosen(item.key)}
                         >

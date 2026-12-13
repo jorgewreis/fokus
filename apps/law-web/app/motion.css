@@ -1,0 +1,37 @@
+/*
+ * Transições de visão (Etapa 4b, View Transitions API via <ViewTransition> do React 19.3).
+ *
+ * A raiz fica fora da captura: o navegador não fotografa a página inteira, então trilho, barra e tudo que não está
+ * dentro de um <ViewTransition> continuam vivos e se atualizam na hora. Só o conteúdo nomeado anima. Cada classe abaixo
+ * é aplicada pelo React a partir das props enter/exit/share/update do componente.
+ *
+ * Os cliques durante a animação (no máximo a duração rápida) são descartados de propósito: deixá-los atravessar a
+ * camada de transição os levaria ao elemento de baixo, já que o navegador não acerta o elemento que está animando.
+ */
+:root { view-transition-name: none; }
+
+@keyframes law-vt-fade-in { from { opacity: 0; } }
+@keyframes law-vt-fade-out { to { opacity: 0; } }
+@keyframes law-vt-rise { from { opacity: 0; transform: translateY(8px); } }
+@keyframes law-vt-slide-in { from { opacity: 0; transform: translateX(calc(100% + 24px)); } }
+@keyframes law-vt-slide-out { to { opacity: 0; transform: translateX(calc(100% + 24px)); } }
+
+/* Mesmo lugar, outro conteúdo (lista, quadro, calendário; um processo no lugar de outro): esmaece e acende. */
+::view-transition-group(.law-swap) { animation-duration: var(--law-motion-duration-fast); }
+::view-transition-old(.law-swap) { animation: law-vt-fade-out calc(var(--law-motion-duration-fast) * .6) var(--law-motion-ease-in) both; }
+::view-transition-new(.law-swap) { animation: law-vt-fade-in var(--law-motion-duration-fast) var(--law-motion-ease-out) both; }
+
+/* Troca de módulo pelo trilho: o conteúdo antigo some e o novo sobe um pouco, sem deslizar pela tela. */
+::view-transition-old(.law-module) { animation: law-vt-fade-out calc(var(--law-motion-duration-fast) * .6) var(--law-motion-ease-in) both; }
+::view-transition-new(.law-module) { animation: law-vt-rise calc(var(--law-motion-duration-fast) * 1.3) var(--law-motion-ease-out) both; }
+
+/* Cartão lateral do processo: entra e sai pela direita, de onde ele vem. */
+::view-transition-new(.law-slide-in) { animation: law-vt-slide-in calc(var(--law-motion-duration-fast) * 1.1) var(--law-motion-ease-out) both; }
+::view-transition-old(.law-slide-out) { animation: law-vt-slide-out var(--law-motion-duration-fast) var(--law-motion-ease-in) both; }
+
+/* Sem movimento: o conteúdo troca na hora. O React continua usando a transição, mas ela dura zero. */
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) { animation-duration: 0s !important; animation-delay: 0s !important; }
+}
