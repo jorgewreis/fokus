@@ -1,13 +1,13 @@
 'use client';
 
 import { tipProps } from '../../hint-layer';
-import { Fragment, useEffect, useState, type FormEvent } from 'react';
-import { PageHeading, PageShell } from '@fokus/ui';
+import { Fragment, useState, type FormEvent } from 'react';
+import { ModalDialog, PageHeading, PageShell } from '@fokus/ui';
 import { Count, stagger } from '../../analytics/charts';
 import { lawSend, roleNames, type LawAuthorizationView, type LawRoleProfileView } from '../../../lib/law-api';
-import './permissions-panel.css';
+import '../sistema.css';
 import { StreamIcon } from '../../stream-icon';
-import { dateLabel, identifier, profileShades, useUnitAccess } from './unit-access';
+import { dateLabel, identifier, profileShades, useUnitAccess } from '../unit-access';
 
 const permissionGroups = [
   { title: 'Expedições, processos e tarefas', items: [
@@ -62,14 +62,6 @@ export function ProfilesWorkspace() {
   const [saving, setSaving] = useState(false);
   const { profiles, members, audit, failed, canManage, refresh, retry } = useUnitAccess(creating || saving);
 
-  useEffect(() => {
-    if (!creating) return;
-    function closeOnEscape(event: KeyboardEvent) {
-      if (event.key === 'Escape') setCreating(false);
-    }
-    document.addEventListener('keydown', closeOnEscape);
-    return () => document.removeEventListener('keydown', closeOnEscape);
-  }, [creating]);
 
   const currentCode = profiles?.some((profile) => profile.profileCode === activeProfileCode)
     ? activeProfileCode : profiles?.[0]?.profileCode ?? '';
@@ -146,7 +138,7 @@ export function ProfilesWorkspace() {
   }
 
   const heading = <PageHeading title="Perfis" description="O que cada perfil pode fazer na unidade, com trilha de auditoria."
-    actions={canManage && <button className="fs-btn fs-btn-primary" type="button" onClick={() => setCreating(true)}><StreamIcon name="Add-Square--Streamline-Ultimate.png" /> <span>Novo perfil</span></button>} />;
+    actions={canManage && <button className="fs-btn fs-btn-primary" type="button" onClick={() => setCreating(true)}><span>Novo perfil</span></button>} />;
 
   if (failed) {
     return <PageShell className="permissions-page perm-page">{heading}
@@ -268,8 +260,7 @@ export function ProfilesWorkspace() {
 
       {notice && <p className="permissions-live-notice" role="status">{notice}<button type="button" aria-label="Fechar aviso" onClick={() => setNotice('')}><StreamIcon name="Remove-Square--Streamline-Ultimate.png" /></button></p>}
 
-      {creating && <div className="permissions-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setCreating(false); }}>
-        <section className="permissions-dialog" role="dialog" aria-modal="true" aria-labelledby="add-profile-title">
+      {creating && <ModalDialog as="section" backdropClassName="permissions-modal-backdrop" className="permissions-dialog" aria-labelledby="add-profile-title" onClose={() => setCreating(false)}>
           <div className="permissions-dialog-heading"><div><h2 id="add-profile-title">Criar perfil</h2><p>O novo perfil herda as permissões iniciais do perfil-base.</p></div>
             <button type="button" aria-label="Fechar" onClick={() => setCreating(false)}><StreamIcon name="Remove-Square--Streamline-Ultimate.png" /></button></div>
           <form onSubmit={(event) => void createProfile(event)}>
@@ -280,8 +271,7 @@ export function ProfilesWorkspace() {
             <p className="permissions-form-note">O perfil-base continua controlando as regras de sigilo. Alterações ficam na trilha da unidade.</p>
             <div className="permissions-form-actions"><button type="button" className="fs-btn" onClick={() => setCreating(false)}>Cancelar</button><button type="submit" className="fs-btn fs-btn-primary" disabled={saving}>{saving ? 'Criando…' : 'Criar perfil'}</button></div>
           </form>
-        </section>
-      </div>}
+        </ModalDialog>}
     </PageShell>
   );
 }

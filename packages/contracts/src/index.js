@@ -1435,6 +1435,26 @@ export const lawPersonSchema = {
   properties: personRecordProperties,
 };
 
+/** Documento principal da pessoa na lista, já mascarado pelo servidor: nunca o número inteiro (REI-771). */
+export const lawPersonMaskedDocumentSchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['type', 'masked'],
+  properties: { type: { type: 'string', enum: LAW_PERSON_DOCUMENT_TYPES }, masked: { type: 'string', minLength: 1, maxLength: 32 } },
+};
+
+/** Linha da lista e da busca: a pessoa, mais o documento mascarado e a cidade que a distinguem de um homônimo. */
+export const lawPersonListItemSchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: [...lawPersonSchema.required, 'document', 'city'],
+  properties: {
+    ...personRecordProperties,
+    document: { anyOf: [lawPersonMaskedDocumentSchema, { type: 'null' }] },
+    city: optionalText(120),
+  },
+};
+
 const linkedName = { type: 'string', minLength: 1, maxLength: 255 };
 
 /**
@@ -1576,9 +1596,9 @@ export function isLawPersonCompanyLink(value) {
     && optionalString(value.role, 80);
 }
 
-/** Data de nascimento válida e não futura (comparada ao dia de hoje em UTC). */
+/** Data de nascimento válida e anterior a hoje (comparada ao dia de hoje em UTC): hoje e o futuro são recusados. */
 export function isLawBirthDate(value, today = new Date().toISOString().slice(0, 10)) {
-  return isCalendarDate(value) && value >= '1900-01-01' && value <= today;
+  return isCalendarDate(value) && value >= '1900-01-01' && value < today;
 }
 
 const absent = (value) => value === undefined || value === null;
@@ -1649,4 +1669,14 @@ export function isLawPerson(value) {
     && (value.birthplace === null || nonEmptyString(value.birthplace, 120))
     && isDateTime(value.createdAt)
     && isDateTime(value.updatedAt);
+}
+
+/** Linha da lista de pessoas: a pessoa, mais o documento mascarado e a cidade (REI-771). */
+export function isLawPersonListItem(value) {
+  if (!isRecord(value) || !('document' in value) || !('city' in value)) return false;
+  const { document, city, ...person } = value;
+  return isLawPerson(person)
+    && (city === null || nonEmptyString(city, 120))
+    && (document === null || (isRecord(document) && onlyKeys(document, ['type', 'masked'])
+      && LAW_PERSON_DOCUMENT_TYPES.includes(document.type) && nonEmptyString(document.masked, 32)));
 }

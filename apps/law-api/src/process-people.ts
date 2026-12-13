@@ -122,6 +122,54 @@ export class ProcessPeopleService {
     return found;
   }
 
+  /**
+   * Troca o papel de uma pessoa já vinculada, sem desfazer o vínculo. Valem as mesmas regras do vínculo: réu pessoa física
+   * precisa ser maior de 18 anos, e vítima menor de 18 anos marca a prioridade "criança/adolescente" no processo.
+   */
+  async changeRole(session: LawSession, processId: string, personId: string, role: LawProcessPersonRole): Promise<LawProcessPerson> {
+    const scope = [session.tenant.organizationId, session.tenant.unitId];
+    const connection = await this.pool.getConnection();
+    let previous: LawProcessPersonRole | null = null;
+    let minorVictim = false;
+    try {
+      await connection.beginTransaction();
+      const [links] = await connection.execute<RowDataPacket[]>(`
+        SELECT l.role_code AS role, p.person_nature AS nature, TIMESTAMPDIFF(YEAR, p.birth_date, CURDATE()) AS age
+        FROM law_process_people AS l
+        JOIN law_people AS p ON p.organization_id = l.organization_id AND p.unit_id = l.unit_id AND p.person_id = l.person_id
+        WHERE l.organization_id = ? AND l.unit_id = ? AND l.process_id = ? AND l.person_id = ? LIMIT 1 FOR UPDATE`,
+      [...scope, processId, personId]);
+      if (!links[0]) throw new ProcessPersonLinkNotFoundError();
+      previous = links[0].role as LawProcessPersonRole;
+      const age = links[0].age === null || links[0].age === undefined ? null : Number(links[0].age);
+      if (role === 'defendant' && links[0].nature === 'natural' && age !== null && age < LAW_ADULT_AGE) {
+        throw new ProcessDefendantUnderageError();
+      }
+      minorVictim = role === 'victim' && links[0].nature === 'natural' && age !== null && age < LAW_ADULT_AGE;
+      if (previous !== role) {
+        await connection.execute(`UPDATE law_process_people SET role_code = ?
+          WHERE organization_id = ? AND unit_id = ? AND process_id = ? AND person_id = ?`, [role, ...scope, processId, personId]);
+        if (minorVictim) {
+          await connection.execute(`INSERT IGNORE INTO law_process_legal_priorities (organization_id, unit_id, process_id, priority_code)
+            VALUES (?, ?, ?, 'child_or_adolescent')`, [...scope, processId]);
+        }
+      }
+      await connection.commit();
+    } catch (error) {
+      await connection.rollback();
+      throw error;
+    } finally {
+      connection.release();
+    }
+    if (previous !== role) {
+      await this.audit(session, 'process.person.role_changed', processId, { personId, from: previous, to: role,
+        ...(minorVictim ? { priorityApplied: 'child_or_adolescent' } : {}) });
+    }
+    const found = (await this.list(session, processId)).people.find((person) => person.personId === personId);
+    if (!found) throw new ProcessPersonLinkNotFoundError();
+    return found;
+  }
+
   async unlink(session: LawSession, processId: string, personId: string): Promise<void> {
     const [result] = await this.pool.execute<RowDataPacket[] & { affectedRows: number }>(
       'DELETE FROM law_process_people WHERE organization_id = ? AND unit_id = ? AND process_id = ? AND person_id = ?',
@@ -195,6 +243,34 @@ export function registerProcessPeopleRoutes(app: FastifyInstance, pool: Pool, fi
       if (error instanceof ProcessPersonNotFoundError) return reply.code(404).send({ error: 'person_not_found' });
       if (error instanceof ProcessPersonAlreadyLinkedError) return reply.code(409).send({ error: 'person_already_linked' });
       if (error instanceof ProcessPersonFiscalDocumentRequiredError) return reply.code(422).send({ error: 'fiscal_document_required' });
+      if (error instanceof ProcessDefendantUnderageError) return reply.code(422).send({ error: 'defendant_underage' });
+      throw error;
+    }
+  });
+
+  app.patch<{ Params: { cnj: string; personId: string }; Body: { role: LawProcessPersonRole } }>('/processes/:cnj/people/:personId', {
+    schema: {
+      params: { type: 'object', additionalProperties: false, required: ['cnj', 'personId'], properties: {
+        cnj: { type: 'string', minLength: 1, maxLength: 25 }, personId: { type: 'string', minLength: 1, maxLength: 64 } } },
+      body: { type: 'object', additionalProperties: false, required: ['role'], properties: { role: { type: 'string', enum: [...LAW_PROCESS_PERSON_ROLES] } } },
+      response: { 200: lawProcessPersonSchema },
+    },
+  }, async (request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    const authorization = await app.authorizationService.resolve(session(request));
+    if (!authorization || !hasLawPermission(authorization, 'process.create') || !hasLawPermission(authorization, 'person.read')) {
+      return reply.code(403).send({ error: 'permission_denied' });
+    }
+    if (!isValidCnj(request.params.cnj)) return reply.code(422).send({ error: 'invalid_cnj' });
+    const process = await find(session(request), authorization.role, request.params.cnj);
+    if (!process) return reply.code(404).send({ error: 'process_not_found' });
+    if (request.body.role === 'defendant' && !await defendantsEnabled(session(request))) {
+      return reply.code(403).send({ error: 'module_not_in_plan', module: 'pessoas.reus' });
+    }
+    try {
+      return await service.changeRole(session(request), process.id, request.params.personId, request.body.role);
+    } catch (error) {
+      if (error instanceof ProcessPersonLinkNotFoundError) return reply.code(404).send({ error: 'link_not_found' });
       if (error instanceof ProcessDefendantUnderageError) return reply.code(422).send({ error: 'defendant_underage' });
       throw error;
     }

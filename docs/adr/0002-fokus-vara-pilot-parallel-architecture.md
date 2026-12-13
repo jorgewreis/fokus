@@ -4,6 +4,7 @@
 - Responsável pela decisão: Jorge, desenvolvedor
 - Data da decisão: 2026-12-02
 - Registro neste repositório: 2026-12-03
+- Atualizado em: 2026-12-12 (seção "Acesso pelo site da Vara")
 - Escopo: arquitetura-alvo e fronteira de repositório do piloto Fokus Law da 1ª Vara Crime de Ilhéus
 - Substitui: ADR-0001 quanto à arquitetura-alvo e à fronteira de repositório deste piloto
 - Fontes: [PRD canônico FOKUS-VARA no Notion — decisões 1–48](https://app.notion.com/p/42a6af4c5109817f9e1ec9822189965e), [projeto ativo P-REI-25](https://linear.app/reis-developer/project/fokus-2027-fokus-law-primeira-vara-crime-de-ilheus-3eeeb1c6b3ef), [REI-502](https://linear.app/reis-developer/issue/REI-502/vara-reconciliar-adr-notion-linear-e-contratos-da-nova-stack)
@@ -46,6 +47,12 @@ O desenvolvimento e a validação inicial usarão dados sintéticos. Uso de dado
 ## Autenticação e segundo fator
 
 A identidade do piloto é a do Fokus Cloud, por OpenID Connect. Em 04/12/2026, decidiu-se que o segundo fator (TOTP) é implementado no próprio Fokus Cloud, como emissor único para o Fokus Law e para o site da 1ª Vara Crime. Não haverá implementação separada de TOTP no módulo nem no legado. As aplicações consumidoras validam as afirmações `acr` e `amr` do token antes de criar sessão, e o vínculo com a conta local se faz pelo CPF, conforme a REI-535. Esta seção substitui a alternativa de TOTP dentro do módulo, registrada em 04/12/2026 antes da decisão final.
+
+## Acesso pelo site da Vara
+
+O módulo de Expedições é acessado a partir do site da 1ª Vara Crime e, desde 05/12/2026 (conforme `deploy/law-dev/README.md`), é exibido num iframe do shell da Vara e publicado em `law.ios1vcrime.com.br`, no mesmo site do shell, de modo que os cookies de sessão (`SameSite=Strict`) são de primeira parte. O módulo só aceita ser emoldurado pelas origens `https` listadas em `LAW_WEB_FRAME_ANCESTORS`; com a lista vazia, responde `frame-ancestors 'none'` e `X-Frame-Options: DENY`. Como o Cloud não pode ser emoldurado, o login abre em página inteira e devolve o usuário por `LAW_WEB_POST_LOGIN_URL`. O item de menu no site da Vara depende de `FOKUS_MODULE_URL`, e desligá-lo é remover a variável.
+
+Isso supera o desenho de 04/12/2026 (navegação de topo e enquadramento sempre proibido). O detalhe, o histórico e os riscos estão em [vara-modulo-embutido.md](../architecture/vara-modulo-embutido.md). Esse registro não comprova que o iframe funcione em Safari, Edge e celular nem que exista publicação em produção: a validação depende da REI-691 e a esteira de produção, da REI-688.
 
 ## Consequências
 

@@ -26,7 +26,6 @@ import {
   type BoardMoveRetry,
   type BoardStage,
 } from './task-board-model';
-import { StreamIcon } from '../stream-icon';
 import { DueMark, StatusIcon } from '../stream-icon';
 import { shortTaskTitle, TaskTitle } from './task-title';
 

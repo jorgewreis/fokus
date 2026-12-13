@@ -88,9 +88,7 @@ export const lawModules: readonly LawModule[] = [
       { href: '/processos', label: 'Painel', permission: 'process.read', exact: true },
       { href: '/processos/acervo', label: 'Acervo', permission: 'process.read' },
     ],
-    settings: [
-      { href: '/processos/configuracao/setores', label: 'Setores', permission: 'process.catalog.manage' },
-    ],
+    settings: [],
     action: { href: '/processos/novo', label: 'Novo processo', permission: 'process.create' },
   },
   {
@@ -122,6 +120,8 @@ export const lawModules: readonly LawModule[] = [
       { href: '/sistema/agenda', label: 'Agenda', anyPermission: ['work.read', 'process.read', 'person.read', 'profiles.read', 'audit.read'] },
       // Unidade é de consulta para quem tem perfil ativo; só gerencia as políticas quem tem unit.policies.manage.
       { href: '/sistema/unidade', label: 'Unidade', anyPermission: ['work.read', 'process.read', 'person.read', 'profiles.read', 'audit.read'] },
+      // Setores é a estrutura da unidade (lotação, permissões, sigilo), usada por Expedições e Tarefas; Processos só o consome.
+      { href: '/sistema/setores', label: 'Setores', permission: 'process.catalog.manage' },
       { href: '/sistema/assinatura', label: 'Assinatura', permission: 'subscription.read' },
       { href: '/sistema/auditoria', label: 'Auditoria', permission: 'audit.read' },
     ],

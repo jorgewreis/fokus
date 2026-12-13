@@ -1,4 +1,5 @@
-import type { LawProcessDefendant } from '@fokus/contracts';
+import type { LawPersonListItem, LawProcessDefendant } from '@fokus/contracts';
+import { documentLabels } from '../pessoas/person-format';
 
 /** Níveis de sigilo padrão do CNJ (0 a 5), na ordem do seletor aprovado no protótipo da REI-657. */
 export const secrecyLevels = [
@@ -48,3 +49,15 @@ export const sourceNames = { datajud: 'DataJud', djen: 'DJEN' } as const;
 
 /** Data sem hora (AAAA-MM-DD) em dd/mm/aaaa, sem passar por fuso. */
 export const plainDate = (value: string): string => value.split('-').reverse().join('/');
+
+/**
+ * Linha do resultado da busca em Vincular pessoa: natureza, documento já mascarado pelo servidor, cidade e nascimento.
+ * É o que distingue dois homônimos; o número completo nunca chega ao navegador (REI-771).
+ */
+export function searchResultLine(entry: LawPersonListItem): string {
+  const parts = [entry.nature === 'legal' ? 'Pessoa jurídica' : 'Pessoa física',
+    entry.document ? `${documentLabels[entry.document.type]} ${entry.document.masked}` : 'Sem documento'];
+  if (entry.city) parts.push(entry.city);
+  if (entry.birthDate && entry.nature !== 'legal') parts.push(`nascida em ${entry.birthDate.split('-').reverse().join('/')}`);
+  return parts.join(' · ');
+}

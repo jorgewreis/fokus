@@ -2,11 +2,11 @@
 .analytics__toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
 .analytics__menu { position: relative; }
 .analytics__panel { position: absolute; z-index: 10; top: calc(100% + 4px); left: 0; width: 300px; padding: 12px; display: grid; gap: 10px; border-radius: var(--law-radius-card); background: var(--law-surface); box-shadow: 0 8px 24px #09132326; }
-.analytics__panel fieldset { border: 1px solid var(--task-line); border-radius: 6px; padding: 8px; display: grid; gap: 6px; }
+.analytics__panel fieldset { border: 1px solid var(--task-line); border-radius: var(--law-radius-sm); padding: 8px; display: grid; gap: 6px; }
 .analytics__panel legend { font-size: 12px; color: var(--law-ink-soft); padding: 0 4px; }
 .analytics__option { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--law-ink); }
 .analytics__widget-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
-.analytics__widget-row button { width: 26px; height: 26px; border: 1px solid var(--task-line); border-radius: 4px; background: var(--law-surface); color: var(--law-ink); cursor: pointer; }
+.analytics__widget-row button { width: 26px; height: 26px; border: 1px solid var(--task-line); border-radius: var(--law-radius-xs); background: var(--law-surface); color: var(--law-ink); cursor: pointer; }
 .analytics__stamp, .analytics__note { font-size: 12px; color: var(--law-ink-soft); }
 .analytics__grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
 .analytics__card { padding: 12px; min-width: 0; }
@@ -21,10 +21,9 @@
 .analytics__table th, .analytics__table td { padding: 6px 8px; border-bottom: 1px solid var(--task-line); text-align: left; }
 .analytics__table td { text-align: right; font-variant-numeric: tabular-nums; }
 .analytics__total th, .analytics__total td { font-weight: 600; }
-@media (prefers-reduced-motion: reduce) { .analytics__bar-fill { transition: none; } }
 
 .analytics__tabs { display: flex; gap: 6px; }
-.analytics__tabs button { padding: 4px 10px; border: 1px solid #E6E3EA; border-radius: 6px; background: #fff; color: #1E1A26; font: inherit; font-size: 12px; cursor: pointer; }
+.analytics__tabs button { padding: 4px 10px; border: 1px solid #E6E3EA; border-radius: var(--law-radius-sm); background: #fff; color: #1E1A26; font: inherit; font-size: 12px; cursor: pointer; }
 .analytics__tabs button[aria-pressed='true'] { background: #ECE6F3; border-color: #D9CFE8; color: #3B1F5C; font-weight: 600; }
 .analytics__toolbar .analytics__status { flex: 1; text-align: right; }
 .analytics__panel { left: auto; right: 0; }
@@ -47,7 +46,7 @@
 .analytics__columns { display: flex; gap: 16px; margin: 0; padding: 0; list-style: none; }
 .analytics__columns li { flex: 0 1 72px; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; }
 .analytics__column-value { font-size: 13px; font-weight: 600; }
-.analytics__column-track { display: flex; align-items: flex-end; width: 100%; height: 220px; border-radius: 4px; background: #EEF0EE; overflow: hidden; }
+.analytics__column-track { display: flex; align-items: flex-end; width: 100%; height: 220px; border-radius: var(--law-radius-xs); background: #EEF0EE; overflow: hidden; }
 .analytics__column-label { font-size: 12px; color: var(--law-ink-soft); text-align: center; }
 .analytics__table th, .analytics__table td { padding: 10px 6px; border-bottom: 1px solid var(--law-border); }
 .analytics__table thead th { font-size: 11px; font-weight: 500; color: var(--law-ink-soft); }
@@ -56,12 +55,10 @@
 .analytics__table tbody th .central-dot { display: inline-block; margin-right: 10px; vertical-align: middle; }
 .analytics__sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 @media (max-width: 1100px) { .analytics__card--breakdown, .analytics__card--table { grid-column: 1 / -1; } .analytics__indicators { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (prefers-reduced-motion: reduce) { .analytics__column-fill { transition: none; } }
 
 /* Movimento: entrada escalonada, foco e atualização ao vivo. Tudo cai para o estado final se o usuário pediu menos movimento. */
 @keyframes analytics-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 @keyframes analytics-grow { from { transform: scaleY(0); } to { transform: scaleY(1); } }
-@keyframes analytics-flash { 0% { background: #DDE2BC; } 100% { background: transparent; } }
 @keyframes analytics-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
 .analytics__card, .analytics__indicator, .analytics__columns li, .analytics__table tbody tr { animation: analytics-rise 420ms cubic-bezier(.2, .7, .2, 1) both; animation-delay: calc(var(--i, 0) * 70ms); }
 .analytics__card, .analytics__indicator { transition: border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease; }
@@ -71,15 +68,14 @@
 .analytics__indicator:focus-visible { outline: 2px solid #3B1F5C; outline-offset: 2px; }
 .analytics__table tbody tr { transition: background 160ms ease; }
 .analytics__table tbody tr:hover { background: #F7F5FA; }
-.analytics__count--flash { animation: analytics-flash 1200ms ease-out; border-radius: 4px; }
 .analytics__live { display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; background: #5F6D1A; animation: analytics-pulse 1.6s ease-in-out 2; }
 .cube { transition: background 300ms ease; }
 @media (prefers-reduced-motion: reduce) {
-  .analytics__card, .analytics__indicator, .analytics__columns li, .analytics__table tbody tr, .analytics__column-fill, .analytics__count--flash, .analytics__live { animation: none; }
+  .analytics__card, .analytics__indicator, .analytics__columns li, .analytics__table tbody tr, .analytics__live { animation: none; }
   .analytics__card, .analytics__indicator { transition: none; }
 }
 /* Cubos e pontos da linguagem da Central, repetidos aqui porque o estilo da Central só carrega naquela rota. */
-.analytics .cube { display: block; width: 6px; height: 6px; border-radius: 1px; background: #EEF0EE; }
+.analytics .cube { display: block; width: 6px; height: 6px; border-radius: var(--law-radius-xs); background: #EEF0EE; }
 .analytics .cube--high { background: #5F6D1A; }
 .analytics .cube--alert { background: #B0463A; }
 .analytics .cube--soon { background: #B7BE7E; }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Pool, RowDataPacket } from 'mysql2/promise';
 import { CnjTableService, parseCnjTable } from '../src/cnj-tables.js';
-import { namesFromCodes } from '../src/processes.js';
+import { namesFromCodes } from '../src/process-routes.js';
 
 const sample = [
   { cod_item: 1116, nome: ' Execução Fiscal ', cod_item_pai: 1111, situacao: 'A', data_versao: '2026-11-01' },

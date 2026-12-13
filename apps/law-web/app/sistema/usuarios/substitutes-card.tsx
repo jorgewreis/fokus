@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { ModalDialog } from '@fokus/ui';
 import { FloatingMenu } from '../../floating-menu';
 import { stagger } from '../../analytics/charts';
 import { StreamIcon } from '../../stream-icon';
@@ -66,12 +67,6 @@ export function SubstitutesCard({ members, authorization }: { members: LawUnitMe
   const nextEnd = active.map((item) => item.validUntil).filter((value): value is string => value !== null)
     .sort((a, b) => new Date(a).getTime() - new Date(b).getTime())[0];
 
-  useEffect(() => {
-    if (!creating) return undefined;
-    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') setCreating(false); };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [creating]);
 
   if (!allowed) return null;
 
@@ -157,8 +152,7 @@ export function SubstitutesCard({ members, authorization }: { members: LawUnitMe
         </>}
       </section>
       {notice && <p className="permissions-live-notice" role="status">{notice}<button type="button" aria-label="Fechar aviso" onClick={() => setNotice('')}><StreamIcon name="Remove-Square--Streamline-Ultimate.png" /></button></p>}
-      {creating && <div className="permissions-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setCreating(false); }}>
-        <section className="permissions-dialog" role="dialog" aria-modal="true" aria-labelledby="new-sub-title">
+      {creating && <ModalDialog as="section" backdropClassName="permissions-modal-backdrop" className="permissions-dialog" aria-labelledby="new-sub-title" onClose={() => setCreating(false)}>
           <div className="permissions-dialog-heading"><div><h2 id="new-sub-title">Nova substituição</h2><p>Uma substituição por chefia; uma nova troca a anterior.</p></div>
             <button type="button" aria-label="Fechar" onClick={() => setCreating(false)}><StreamIcon name="Remove-Square--Streamline-Ultimate.png" /></button></div>
           <form onSubmit={(event) => void submit(event)}>
@@ -172,8 +166,7 @@ export function SubstitutesCard({ members, authorization }: { members: LawUnitMe
             <div className="permissions-form-actions"><button type="button" className="fs-btn" onClick={() => setCreating(false)}>Cancelar</button>
               <button type="submit" className="fs-btn fs-btn-primary" disabled={saving || !substitute}>{saving ? 'Salvando…' : 'Registrar substituição'}</button></div>
           </form>
-        </section>
-      </div>}
+        </ModalDialog>}
     </>
   );
 }

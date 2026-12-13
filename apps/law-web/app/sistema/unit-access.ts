@@ -7,7 +7,7 @@ import {
   type LawProfileAuditView,
   type LawRoleProfileView,
   type LawUnitMemberView,
-} from '../../../lib/law-api';
+} from '../../lib/law-api';
 
 /**
  * Dados de acesso da unidade, comuns às telas Usuários e Perfis de Gestão do Sistema (REI-713 e

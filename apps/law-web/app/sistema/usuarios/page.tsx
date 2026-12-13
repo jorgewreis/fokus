@@ -1,4 +1,4 @@
-import { UsersWorkspace } from '../../settings/permissions/users-workspace';
+import { UsersWorkspace } from './users-workspace';
 
 export default function UsersPage() {
   return <UsersWorkspace />;

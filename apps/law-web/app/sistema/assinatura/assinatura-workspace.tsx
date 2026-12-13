@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { PageHeading, PageShell } from '@fokus/ui';
 import { lawGet } from '../../../lib/law-api';
 import { expiryNotice, format, moduleStatusLabels, subscriptionStatusLabels, type ModuleStatus, type SubscriptionStatus } from './subscription-view';
-import '../../settings/permissions/permissions-panel.css';
+import '../sistema.css';
 import '../unidade/unidade.css';
 
 type Subscription = {

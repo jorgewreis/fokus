@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { expectModalKeyboard } from './modal';
 import { mockApi, signedIn, type Replies } from './support';
 
 // REI-716: Agenda da unidade. A data do navegador fica fixa para o mês exibido não depender do dia da execução.
@@ -30,7 +31,7 @@ test('lets a reader consult the month without the type or the reason of an absen
 
   await expect(page.getByRole('heading', { name: 'Agenda', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'dezembro de 2026' })).toBeVisible();
-  await expect(page.getByRole('region', { name: 'Afastados hoje' })).toContainText('Maria Sintética');
+  await expect(page.getByRole('region', { name: 'Aviso de afastamentos' })).toContainText('Maria Sintética');
   await expect(page.getByRole('button', { name: 'Feriado sintético' })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Escala de afastamentos' })).toBeVisible();
   for (const name of ['Novo evento', 'Novo afastamento', 'Carregar feriados nacionais']) await expect(page.getByRole('button', { name })).toHaveCount(0);
@@ -59,10 +60,42 @@ test('marks the days without office hours and moves between months and views', a
   await expect(page.getByRole('heading', { name: 'janeiro de 2027' })).toBeVisible();
 });
 
+test('announces an absence that starts within the next 15 days', async ({ page }) => {
+  const soon = { ...anonymous, startsOn: '2026-12-20', endsOn: '2026-12-22' };
+  await mockApi(page, replies(reader, { absences: [soon] }));
+  await page.goto('/sistema/agenda');
+  const banner = page.getByRole('region', { name: 'Aviso de afastamentos' });
+  await expect(banner).toContainText('Próximos 15 dias');
+  await expect(banner).toContainText('Maria Sintética');
+  await expect(banner).not.toContainText('Afastados hoje');
+});
+
+test('shows the week view, moves week by week and keeps the buttons in place', async ({ page }) => {
+  await mockApi(page, replies(reader, { events: [holiday], absences: [anonymous] }));
+  await page.goto('/sistema/agenda');
+  await page.getByRole('button', { name: 'Semana' }).click();
+  // 11/12/2026 é sexta: a semana vai de domingo 06/12 a sábado 12/12.
+  await expect(page.getByRole('heading', { name: '06/12 – 12/12/2026' })).toBeVisible();
+  await expect(page.getByRole('gridcell')).toHaveCount(7);
+  await expect(page.getByRole('button', { name: 'Feriado sintético' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Maria Sintética' }).first()).toBeVisible();
+  const next = page.getByRole('button', { name: 'Próxima semana' });
+  const before = await next.boundingBox();
+  await next.click();
+  await expect(page.getByRole('heading', { name: '13/12 – 19/12/2026' })).toBeVisible();
+  expect(await next.boundingBox()).toEqual(before);
+  await page.getByRole('button', { name: 'Hoje' }).click();
+  await expect(page.getByRole('heading', { name: '06/12 – 12/12/2026' })).toBeVisible();
+  await page.getByRole('button', { name: 'Mês', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'dezembro de 2026' })).toBeVisible();
+});
+
 test('shows the empty and the failure states', async ({ page }) => {
   await mockApi(page, replies(reader));
   await page.goto('/sistema/agenda');
-  await expect(page.getByRole('region', { name: 'Afastados hoje' })).toContainText('Ninguém afastado hoje');
+  // Sem ninguém afastado nem prestes a se afastar, o aviso não aparece.
+  await expect(page.getByRole('heading', { name: 'Agenda', exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Aviso de afastamentos' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Lista' }).click();
   await expect(page.getByText('Nada na agenda neste mês.')).toBeVisible();
 
@@ -264,4 +297,13 @@ test('lets the lead correct the reason of an absence that already ended, keeping
   await dialog.getByLabel(/Motivo/).fill('Motivo corrigido');
   await dialog.getByRole('button', { name: /Salvar/ }).click();
   await expect.poll(() => calls.some((call) => call.key === 'PUT /agenda/absences/a1')).toBe(true);
+});
+
+test('the Agenda windows close with Escape, keep the focus inside and give it back (REI-770)', async ({ page }) => {
+  await mockApi(page, replies(manager, { events: [holiday] }));
+  await page.goto('/sistema/agenda');
+  for (const name of ['Novo evento', 'Novo afastamento']) {
+    const trigger = page.getByRole('button', { name, exact: true });
+    await expectModalKeyboard(page, { open: () => trigger.click(), dialog: page.getByRole('dialog', { name }), returnTo: trigger });
+  }
 });

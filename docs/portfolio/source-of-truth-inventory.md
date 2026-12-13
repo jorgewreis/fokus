@@ -37,3 +37,30 @@ No mesmo checkout isolado do Cloud `5a34b4d`, com o lockfile instalado, o cenár
 - “Presente no código” significa somente que arquivos ou rotas existem em uma revisão identificada; não prova que foram executados, aceitos ou publicados.
 - “Publicado” requer evidência do artefato/revisão servida e do fluxo correspondente; não inferir a partir de branch, pacote ou workflow configurado.
 - O inventário interno detalhado e os registros de trabalho ficam nos espaços privados do projeto. Atualizar esta visão pública somente quando houver evidência verificável e apropriada para publicação.
+
+## Atualização documental · 12/12/2026
+
+**Método e limites.** Resume a diferença desde o snapshot de 23/11/2026. A base é o registro privado do inventário, atualizado em 12/12/2026, que cita leitura da branch `develop` deste repositório em 10/12/2026 (revisão `e5aa32b8`) e registros de trabalho até 12/12/2026. Esta atualização não repetiu a leitura do código: nenhum código foi executado, nenhum banco foi consultado e nenhum segredo foi lido. Presença de código ou configuração não prova implantação, uso efetivo nem isolamento. Detalhes de infraestrutura (hosts, portas, bancos, credenciais) e identificadores de backlog permanecem nos registros privados, conforme o escopo deste documento.
+
+### Estrutura das fontes
+
+- **Cloud:** passou a residir em `apps/cloud` neste repositório, e o repositório `jorgewreis/fokus-cloud` foi arquivado. O PR #137, registrado em 23/11 como não integrado, foi incorporado. Isso supera a linha "Fokus Cloud" da tabela principal e o snapshot de 23/11, mantidos acima como registro histórico.
+- **Styles:** o código aparece em `packages/styles`, mas o consumo observado é o do pacote npm `3.0.0`, fora dos workspaces.
+- **Pacotes internos:** o monorepo mantém `auth`, `contracts`, `ui` e `config`. O `@fokus/auth` é importado por `law-web` e `law-api` sem estar declarado nos respectivos `package.json`; é uma lacuna de manifesto a corrigir ou justificar.
+
+### Dependências não inventariadas até 23/11
+
+- O Cloud atua como emissor OIDC e de MFA para o módulo da Vara.
+- Existe um ambiente Cloud de desenvolvimento, servido a partir do código de `develop`, com envio de e-mail por SMTP do provedor de hospedagem.
+- O módulo da Vara em desenvolvimento é exibido em iframe no site da Vara, roda em Node sob gerenciador de processos e usa um banco MySQL de desenvolvimento que compartilha servidor com o banco do site da Vara.
+- O GitHub mantém os ambientes `production` e `law-dev`.
+- Na Cloudflare, há uma regra de WAF e uma credencial de CI para limpeza de cache. O workflow de backup depende de um segredo gerenciado no GitHub.
+- O Cloud está configurado para PostgreSQL (Lead e métricas do Lead), Mercado Pago, DataJud, DJEN, GA4, armazenamento S3 e Redis. O uso efetivo de cada integração em produção não foi verificado.
+
+### Versão publicada
+
+A produção continua servindo uma revisão anterior à `main` e à `develop`. A correção de suporte mais recente (PR #385) está apenas em `develop`, desde 10/12/2026. "Publicado" segue exigindo evidência do artefato servido, conforme o "Critério de leitura" acima.
+
+### Relação com a homologação da governança
+
+Com o escopo dividido confirmado em 12/12/2026, os itens operacionais e institucionais seguem em registro privado, fora deste inventário e do aceite da governança de trabalho: inventário sanitizado de contêineres e exposição de serviços, publicação da `main`, sessão de suporte real em homologação, política de retenção e recuperação, e identidade institucional com base legal para dados reais (LGPD).

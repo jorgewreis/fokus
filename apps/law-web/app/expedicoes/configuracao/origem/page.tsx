@@ -1,4 +1,4 @@
-import { ExpeditionOptionsWorkspace } from '../../../settings/expedition-options/expedition-options-workspace';
+import { ExpeditionOptionsWorkspace } from './expedition-options-workspace';
 
 export default function ExpeditionOptionsPage() {
   return <ExpeditionOptionsWorkspace />;

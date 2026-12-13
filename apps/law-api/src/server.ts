@@ -6,13 +6,13 @@ import cors from '@fastify/cors';
 import { randomBytes } from 'node:crypto';
 import { healthResponseSchema } from '@fokus/contracts';
 import { createCloudOidcVerifier } from '@fokus/auth/oidc';
-import { registerLawAuthentication } from './auth.js';
-import { registerAuthorization } from './authorization.js';
+import { DEFAULT_AUTH_RATE_LIMITS, registerLawAuthentication } from './auth.js';
+import { registerAuthorization } from './authorization-routes.js';
 import { ModuleAccessService, registerModuleGate } from './module-access.js';
-import { registerProcessRoutes } from './processes.js';
+import { registerProcessRoutes } from './process-routes.js';
 import { registerPeopleRoutes } from './people.js';
 import { registerTaskCatalogRoutes } from './task-catalog.js';
-import { registerExpeditionRoutes } from './expeditions.js';
+import { registerExpeditionRoutes } from './expedition-routes.js';
 import { registerComplianceRoutes } from './compliance.js';
 import { registerHierarchyRuleRoutes } from './hierarchy-rules.js';
 import { registerTaskModelRoutes } from './task-models.js';
@@ -37,7 +37,8 @@ import { TaskEscalationService } from './task-escalation.js';
 import { registerCentralHistoryRoutes } from './central-history.js';
 import { registerCentralDeadlinesRoutes } from './central-deadlines.js';
 import { registerSpaceConfigurationRoutes } from './space-configuration.js';
-import { lawFastifyOptions, registerErrorBoundary } from './observability.js';
+import { lawFastifyOptions, parseTrustProxy, registerErrorBoundary, registerSecurityHeaders } from './observability.js';
+import { readRateLimit } from './rate-limit.js';
 import { createLawDatabase, readLawDatabaseConfig } from './database.js';
 import { registerUnitProjectionRoutes } from './unit-projection.js';
 import { parseCloudServiceConfig, registerUnitInvitationRoutes, UnitInvitationService } from './unit-invitations.js';
@@ -47,9 +48,14 @@ import { registerUnitSummaryIngestRoute, registerUnitSummaryRoutes } from './uni
 import { MysqlLawSessionStore } from './mysql-session-store.js';
 import { createMysqlTenantScopedRepository, MysqlLawProfileStore, MysqlTenantContextResolver } from './tenancy.js';
 
-const app = Fastify(lawFastifyOptions(true));
-registerErrorBoundary(app);
 const nodeEnv = process.env.NODE_ENV ?? 'development';
+const trustProxy = parseTrustProxy(process.env.LAW_TRUST_PROXY);
+const app = Fastify(lawFastifyOptions(true, trustProxy));
+registerErrorBoundary(app);
+registerSecurityHeaders(app);
+if (nodeEnv === 'production' && trustProxy === false) {
+  app.log.warn('LAW_TRUST_PROXY não definido: atrás de um proxy reverso todos os clientes dividem o mesmo limite de tentativas de login.');
+}
 const corsOrigin = process.env.CORS_ORIGIN;
 
 if (corsOrigin) {
@@ -93,6 +99,10 @@ registerLawAuthentication(app, {
   cpfIdentitySecret,
   allowedOrigin: corsOrigin || null,
   secureCookies: nodeEnv === 'production',
+  rateLimits: {
+    perIp: readRateLimit(process.env.LAW_AUTH_RATE_LIMIT_PER_IP, DEFAULT_AUTH_RATE_LIMITS.perIp),
+    perAccount: readRateLimit(process.env.LAW_AUTH_RATE_LIMIT_PER_ACCOUNT, DEFAULT_AUTH_RATE_LIMITS.perAccount),
+  },
   oidcVerifier,
   supportUnitResolver: async (tenant) => {
     const [rows] = await database.execute<RowDataPacket[]>(`SELECT 1 FROM law_units AS u

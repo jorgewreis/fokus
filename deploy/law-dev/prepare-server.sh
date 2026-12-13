@@ -64,6 +64,7 @@ LAW_DATABASE_PASSWORD=${app_pw}
 LAW_CPF_IDENTITY_SECRET=$(openssl rand -base64 48)
 LAW_CSRF_SECRET=$(openssl rand -base64 48)
 CORS_ORIGIN=https://law.ios1vcrime.com.br
+LAW_TRUST_PROXY=loopback
 LAW_COOKIE_SITE=strict
 ENV
 fi

@@ -58,7 +58,10 @@ LAW_CSRF_SECRET=...
 CORS_ORIGIN=https://law.ios1vcrime.com.br
 CLOUD_OIDC_ISSUER=https://dev.fokuscloud.com.br
 CLOUD_OIDC_AUDIENCE=...            # audiência definida pelo Cloud para o módulo
+LAW_TRUST_PROXY=loopback           # o nginx está na mesma máquina; sem isso todos dividem o limite de login
 ```
+
+`LAW_TRUST_PROXY` é o que faz o limite de tentativas de `/auth/exchange` e `/auth/support-exchange` (30 por minuto por endereço e 10 por conta; `LAW_AUTH_RATE_LIMIT_PER_IP` e `LAW_AUTH_RATE_LIMIT_PER_ACCOUNT` ajustam) contar cada pessoa separadamente. O login passa pelo servidor do Next, que repassa o `X-Forwarded-For` do nginx à API (`app/auth/callback`). Depois de subir, confira que o endereço real chega à API: faça um login e, no log da API, a linha de `POST /auth/exchange` deve trazer o `remoteAddress` do seu computador, não `127.0.0.1`. Se aparecer `127.0.0.1`, todos dividem o mesmo limite e o `LAW_TRUST_PROXY` ou o cabeçalho precisam ser revistos. Valor recusado (`true`, `*`) impede a API de subir. Sem a variável em produção, a API registra um aviso na partida.
 
 `shared/migrate.env`: as mesmas linhas `LAW_DATABASE_*`, com `LAW_DATABASE_USER=fokus_migr`.
 

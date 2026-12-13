@@ -31,6 +31,7 @@ return [
             ['code' => 'expedicoes', 'label' => 'Expedições'],
             ['code' => 'tarefas', 'label' => 'Tarefas'],
             ['code' => 'audiencias', 'label' => 'Audiências'],
+            ['code' => 'pessoas.reus', 'label' => 'Réus (adicional de Contatos)'],
         ],
         'lead' => [
             ['code' => 'pessoas', 'label' => 'Pessoas'],
@@ -83,6 +84,10 @@ return [
             ['code' => 'alertas', 'label' => 'Alertas'],
             ['code' => 'pendencias', 'label' => 'Pendências'],
             ['code' => 'fluxos_trabalho', 'label' => 'Fluxos de trabalho'],
+        ],
+        'pessoas.reus' => [
+            ['code' => 'reus_do_processo', 'label' => 'Réus do processo'],
+            ['code' => 'reus_antigos_e_novos', 'label' => 'Réus antigos e novos sem repetição'],
         ],
         'audiencias' => [
             ['code' => 'agenda_audiencias', 'label' => 'Agenda de audiências'],

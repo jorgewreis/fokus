@@ -35,7 +35,7 @@
 .ov-kpi--soon > strong { color: #8A6A10; }
 
 .ov-insight {
-  margin: 0; padding: 10px 14px; border-radius: 6px; border: 1px solid #DCD6E6;
+  margin: 0; padding: 10px 14px; border-radius: var(--law-radius-sm); border: 1px solid #DCD6E6;
   background: linear-gradient(90deg, #ECE7F3 0%, #F1F3E6 100%); color: #3B1F5C; font-size: 13px;
   animation: ov-enter 0.42s ease both; animation-delay: 240ms;
 }
@@ -45,8 +45,8 @@
 .ov-bars { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .ov-bars li { display: grid; grid-template-columns: 180px minmax(0, 1fr) 40px; align-items: center; gap: 10px; font-size: 13px; color: #1E1A26; }
 .ov-bars__label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ov-bars__track { height: 10px; border-radius: 4px; background: #F0EEF4; overflow: hidden; }
-.ov-bars__fill { display: block; height: 100%; border-radius: 4px; background: #5F6D1A; transition: width 0.6s ease; animation: ov-grow 0.6s ease both; transform-origin: left; }
+.ov-bars__track { height: 10px; border-radius: var(--law-radius-xs); background: #F0EEF4; overflow: hidden; }
+.ov-bars__fill { display: block; height: 100%; border-radius: var(--law-radius-xs); background: #5F6D1A; transition: width 0.6s ease; animation: ov-grow 0.6s ease both; transform-origin: left; }
 .ov-bars__fill.is-late { background: #B0463A; }
 .ov-bars b { font-family: 'JetBrains Mono', ui-monospace, monospace; font-weight: 500; text-align: right; }
 
@@ -57,7 +57,7 @@
 .ov-donut__segment { transition: stroke-dasharray 0.6s ease; animation: ov-fade 0.6s ease both; }
 .ov-legend { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; font-size: 13px; }
 .ov-legend li { display: grid; grid-template-columns: 10px 1fr auto; align-items: center; gap: 8px; min-width: 150px; }
-.ov-legend i { width: 10px; height: 10px; border-radius: 2px; }
+.ov-legend i { width: 10px; height: 10px; border-radius: var(--law-radius-xs); }
 .ov-legend b { font-family: 'JetBrains Mono', ui-monospace, monospace; font-weight: 500; }
 
 @keyframes ov-enter { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
@@ -71,4 +71,11 @@
 
 @media (prefers-reduced-motion: reduce) {
   .ov-panel *, .ov-panel *::before, .ov-panel *::after { animation: none !important; transition: none !important; }
+}
+
+/* Aviso de que os indicadores de situação cobrem só a página aberta da consulta (REI-706). */
+.ov-scope {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: #5F5870;
 }

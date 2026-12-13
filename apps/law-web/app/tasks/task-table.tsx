@@ -13,7 +13,7 @@ import {
   type RowSelectionState,
 } from '@tanstack/react-table';
 import { ConfidentialityBadge, WorkStatusBadge } from '@fokus/ui';
-import { Fragment, useRef, useState } from 'react';
+import { Fragment, useState } from 'react';
 import { deadlineKindFromExpedition, deadlineListHint } from './deadline-presentation-model';
 import { columnLabels, criterionLabel, dueLabel, groupKey, groupTitle, legalPriorityLabels, plural } from './format';
 import { AssigneeName } from './assignee-name';
@@ -91,10 +91,6 @@ function Ranking({ row }: { row: LawTaskListRow }) {
 }
 
 
-/** Kept for callers that closed the old <details> menu; the floating menu now closes itself on any action. */
-function closeMenu(_event: { currentTarget: HTMLElement }) {
-  // no-op: ActionMenu closes when a button inside its list is pressed.
-}
 
 /** A "⋯" menu rendered in a portal, so scroll areas and cards never clip it; closes on Escape, outside click and after an action. */
 export function ActionMenu({ label, children }: { label: string; children: React.ReactNode }) {
@@ -186,7 +182,7 @@ export function TaskTable({ rows, groups, preferences, selection, onSelectionCha
                       <ActionMenu label={`Ações da expedição ${group.title ?? 'sem título'}`}>
                         <ul>
                           <li><button type="button" aria-label={`Dados da expedição ${group.title ?? 'sem título'}`}
-                            onClick={(event) => { closeMenu(event); onOpenExpedition(group.expeditionId!); }}>Dados da expedição</button></li>
+                            onClick={() => onOpenExpedition(group.expeditionId!)}>Dados da expedição</button></li>
                         </ul>
                       </ActionMenu>
                     )}
@@ -204,7 +200,7 @@ export function TaskTable({ rows, groups, preferences, selection, onSelectionCha
                         {cell.column.id === 'title' && (
                           <ActionMenu label={`Ações de ${shortTaskTitle(row.original.title)}`}>
                             <ul>
-                              <li><button type="button" onClick={(event) => { closeMenu(event); onOpenTask(row.original); }}>Detalhes de {shortTaskTitle(row.original.title)}</button></li>
+                              <li><button type="button" onClick={() => onOpenTask(row.original)}>Detalhes de {shortTaskTitle(row.original.title)}</button></li>
                               <li><button type="button" aria-expanded={explained === row.id} aria-label={`Critérios da posição de ${shortTaskTitle(row.original.title)}`}
                                 onClick={() => setExplained((current) => current === row.id ? '' : row.id)}>Critérios da posição</button></li>
                             </ul>

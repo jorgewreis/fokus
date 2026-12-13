@@ -12,6 +12,7 @@ import {
 } from '@fokus/auth';
 import type { CloudOidcVerifier } from '@fokus/auth/oidc';
 import type { LawProfileStore, MysqlTenantScopedRepository, TenantContextResolver } from './tenancy.js';
+import { FixedWindowLimiter, type RateLimit } from './rate-limit.js';
 
 const SESSION_BYTES = 32;
 const SESSION_COOKIE_MAX_LENGTH = 64;
@@ -24,6 +25,11 @@ export const SUPPORT_ROUTES: ReadonlySet<string> = new Set([
   'PUT /workspaces/:spaceId/workflows/:workflowId/transitions',
 ]);
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+/** Tentativas de troca de identidade por minuto: por endereço (antes de olhar o token) e por conta (depois de validá-lo). */
+export const DEFAULT_AUTH_RATE_LIMITS: AuthRateLimits = {
+  perIp: { max: 30, windowMs: 60_000 },
+  perAccount: { max: 10, windowMs: 60_000 },
+};
 
 export type AuthOptions = {
   store: SessionStore;
@@ -38,7 +44,11 @@ export type AuthOptions = {
   /** Conta um acesso do chamado (ADR-0003). Falso quando o limite de acessos do chamado foi atingido. */
   supportTicketGate?: (tenant: TenantContext, identity: { issuer: string; subject: string }, ticket: string) => Promise<boolean>;
   profileStore: LawProfileStore;
+  /** Limites das rotas de troca de identidade (REI-773). Sem valor, vale `DEFAULT_AUTH_RATE_LIMITS`. */
+  rateLimits?: AuthRateLimits;
 };
+
+export type AuthRateLimits = { perIp: RateLimit; perAccount: RateLimit };
 
 export type LawSessionAuthority = ReturnType<typeof createLawSessionAuthority>;
 
@@ -205,8 +215,27 @@ export function registerLawAuthentication(app: FastifyInstance, options: AuthOpt
   app.decorateRequest('lawSession', null);
   app.decorate('lawSessionAuthority', authority);
 
+  const limits = options.rateLimits ?? DEFAULT_AUTH_RATE_LIMITS;
+  const ipLimiter = new FixedWindowLimiter(limits.perIp);
+  const accountLimiter = new FixedWindowLimiter(limits.perAccount);
+  const tooManyRequests = (request: FastifyRequest, reply: FastifyReply, scope: 'ip' | 'account', retryAfterSeconds: number) => {
+    // Sem tenant não há trilha de auditoria da unidade; o registro vai para o log estruturado, sem token nem cookie.
+    request.log.warn({ event: 'auth_rate_limited', scope, route: request.routeOptions.url, ip: request.ip }, 'auth attempts limited');
+    return reply.header('Cache-Control', 'no-store').header('Retry-After', String(retryAfterSeconds)).code(429).send({ error: 'too_many_requests' });
+  };
+  // Roda antes de ler o corpo e de validar o token: recusar barato é o ponto.
+  const limitByAddress = async (request: FastifyRequest, reply: FastifyReply) => {
+    const decision = ipLimiter.hit(request.ip);
+    if (!decision.allowed) return tooManyRequests(request, reply, 'ip', decision.retryAfterSeconds);
+  };
+  const limitByAccount = (request: FastifyRequest, reply: FastifyReply, identity: { issuer: string; subject: string }) => {
+    const decision = accountLimiter.hit(`${identity.issuer}|${identity.subject}`);
+    return decision.allowed ? null : tooManyRequests(request, reply, 'account', decision.retryAfterSeconds);
+  };
+
   app.post<{ Body: { idToken: string; nonce: string } }>('/auth/exchange', {
     config: { auth: 'public' },
+    onRequest: limitByAddress,
     schema: {
       body: {
         type: 'object', additionalProperties: false, required: ['idToken', 'nonce'],
@@ -224,6 +253,8 @@ export function registerLawAuthentication(app: FastifyInstance, options: AuthOpt
     } catch {
       return reply.header('Cache-Control', 'no-store').code(401).send({ error: 'invalid_identity_token' });
     }
+    const limited = limitByAccount(request, reply, identity);
+    if (limited) return limited;
     try {
       const resolver = options.tenantContextResolver;
       let tenant: TenantContext | null;
@@ -258,6 +289,7 @@ export function registerLawAuthentication(app: FastifyInstance, options: AuthOpt
 
   app.post<{ Body: { idToken: string; nonce: string; organizationId: string; unitId: string; reason: string; ticket: string } }>('/auth/support-exchange', {
     config: { auth: 'public' },
+    onRequest: limitByAddress,
     schema: {
       body: {
         type: 'object', additionalProperties: false, required: ['idToken', 'nonce', 'organizationId', 'unitId', 'reason', 'ticket'],
@@ -282,6 +314,8 @@ export function registerLawAuthentication(app: FastifyInstance, options: AuthOpt
     }
     // Só o claim assinado do Cloud abre sessão de suporte: nunca um parâmetro do cliente.
     if (identity.platformSupport !== true) return reply.code(403).send({ error: 'support_not_authorized' });
+    const limited = limitByAccount(request, reply, identity);
+    if (limited) return limited;
     const reason = request.body.reason.trim();
     if (reason.length < 10) return reply.code(422).send({ error: 'support_reason_required' });
     try {

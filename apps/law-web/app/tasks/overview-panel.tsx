@@ -3,20 +3,22 @@
 import { tipProps } from '../hint-layer';
 import type { LawTaskListGroup } from '@fokus/contracts';
 import { Count, percent, stagger } from '../analytics/charts';
+import { overviewScope } from './overview-scope';
 import './overview-panel.css';
 
-type Props = { groups: readonly LawTaskListGroup[]; total: number };
+type Props = { groups: readonly LawTaskListGroup[]; total: number; shown?: number };
 
 const situationColors = { overdue: '#B0463A', soon: '#D9A62E', ok: '#5F6D1A' };
 
 /** Painel da Gestão de Expedições: indicadores, insight e gráficos calculados das expedições da consulta. */
-export function ExpeditionsOverview({ groups, total }: Props) {
+export function ExpeditionsOverview({ groups, total, shown = total }: Props) {
+  const scope = overviewScope(total, shown);
   const expeditions = groups.filter((group) => group.expeditionId !== null);
   const overdue = groups.reduce((sum, group) => sum + group.overdue, 0);
   const dueToday = groups.reduce((sum, group) => sum + group.dueToday, 0);
-  const onTrack = Math.max(0, total - overdue - dueToday);
+  const onTrack = Math.max(0, scope.base - overdue - dueToday);
   const lateExpeditions = expeditions.filter((group) => group.overdue > 0).length;
-  const overduePct = percent(overdue, total);
+  const overduePct = percent(overdue, scope.base);
 
   return (
     <section className="ov-panel" aria-label="Resumo das expedições">
@@ -43,6 +45,8 @@ export function ExpeditionsOverview({ groups, total }: Props) {
         </article>
       </div>
 
+      {scope.note && <p className="ov-scope">{scope.note}</p>}
+
       <p className="ov-insight" role="note" style={stagger(4)}>
         <strong>Insight:</strong> {lateExpeditions} de {expeditions.length} expedições têm tarefa vencida. {overdue} {overdue === 1 ? 'tarefa está vencida' : 'tarefas estão vencidas'} e {dueToday} {dueToday === 1 ? 'vence' : 'vencem'} hoje.
       </p>
@@ -66,15 +70,15 @@ export function ExpeditionsOverview({ groups, total }: Props) {
         </article>
 
         <article className="ov-card" style={stagger(6)} aria-labelledby="ov-situation-title">
-          <header className="ov-card__head"><div><h2 id="ov-situation-title">Situação dos prazos</h2><p>Sobre {total} tarefas desta consulta</p></div></header>
+          <header className="ov-card__head"><div><h2 id="ov-situation-title">Situação dos prazos</h2><p>{scope.partial ? `Sobre ${scope.base} de ${total} tarefas desta consulta` : `Sobre ${total} tarefas desta consulta`}</p></div></header>
           <div className="ov-donut">
             <svg viewBox="0 0 42 42" width="132" height="132" role="img" aria-label={`${overduePct}% das tarefas vencidas`}>
               <circle cx="21" cy="21" r="15.9155" pathLength="100" className="ov-donut__track" />
               {(() => {
                 const parts = [
-                  { color: situationColors.overdue, value: percent(overdue, total) },
-                  { color: situationColors.soon, value: percent(dueToday, total) },
-                  { color: situationColors.ok, value: Math.max(0, 100 - percent(overdue, total) - percent(dueToday, total)) },
+                  { color: situationColors.overdue, value: percent(overdue, scope.base) },
+                  { color: situationColors.soon, value: percent(dueToday, scope.base) },
+                  { color: situationColors.ok, value: Math.max(0, 100 - percent(overdue, scope.base) - percent(dueToday, scope.base)) },
                 ];
                 let offset = 0;
                 return parts.filter((part) => part.value > 0).map((part) => {

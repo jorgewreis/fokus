@@ -23,6 +23,13 @@ Aplicar pirâmide proporcional ao risco: unitários para regras isoladas; integr
 
 Manuais de aceitação descrevem pré-condições, perfil e permissões, massa sintética, passos, resultado esperado, evidência, critérios de bloqueio e limpeza. Não usar execução manual como substituto permanente para controles automatizados repetíveis.
 
+## Migrações de banco (law-api)
+
+- Os arquivos ficam em `apps/law-api/database/migrations` e se chamam `NNN_descricao.sql`, com três dígitos. O executor grava o **nome completo** em `law_schema_migrations`.
+- **Nunca renomear** uma migração já aplicada: o nome é a chave, e renomear faria o banco aplicá-la de novo.
+- Antes de abrir o PR, conferir o último número em `develop` e usar o próximo livre. Duas branches paralelas que escolhem o mesmo número só se descobrem na hora do merge, então reconferir depois de atualizar a branch.
+- Os prefixos 010, 014 e 038 aparecem duas vezes por motivo histórico. Nenhum prefixo novo pode repetir: `apps/law-api/test/migration-names.test.ts` falha se isso acontecer.
+
 ## Ciclo de vida das branches
 
 - Toda branch criada tem destino: depois do merge do PR ou do deploy, ela é removida (local, GitHub e worktree) ou integrada a `develop` ou `main`, conforme o caso. A tarefa não está concluída antes disso.

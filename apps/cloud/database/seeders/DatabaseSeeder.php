@@ -52,6 +52,8 @@ class DatabaseSeeder extends Seeder
                 'audiencias-juizado' => ['Gestão de Audiências para Juizados', 'audiencias', 27.90, 'setor_publico', 'juizado', 'setor-publico-juizado', false],
                 'audiencias-orgao-publico' => ['Gestão de Audiências para Órgãos Públicos', 'audiencias', 29.90, 'setor_publico', 'orgao_publico', 'setor-publico-orgao-publico', false],
                 'audiencias-externo' => ['Acompanhamento Externo de Audiências', 'audiencias_externo', 9.90, 'setor_publico', 'orgao_publico', 'setor-publico-audiencias-externo', false],
+                // Adicional pago (REI-746), só para varas criminais: fora de todos os planos, contratado à parte. Preço estimado até Jorge fechar no backoffice.
+                'reus-vara-criminal' => ['Réus para Varas Criminais', 'pessoas.reus', 9.90, 'setor_publico', 'vara_criminal', 'setor-publico-vara-criminal', true],
             ],
             'lead' => [
                 'pessoas' => ['Gestão de Pessoas', 4.90, 'one,team', 'pessoas', false],
@@ -107,6 +109,17 @@ class DatabaseSeeder extends Seeder
                 foreach (config('catalog.capabilities.'.$moduleCode, []) as $capability) {
                     DB::table('module_capabilities')->insert(['id' => PrefixedUlid::make('MCF'), 'module_id' => $moduleId, 'code' => $capability['code'], 'name' => $capability['label'], 'optional' => (bool) ($capability['optional'] ?? false), 'created_at' => now(), 'updated_at' => now()]);
                 }
+            }
+        }
+
+        // Réus é exclusivo de varas criminais (decisão de Jorge, 13/12/2026): só pode ser contratado junto
+        // com Processos para Varas Criminais e com Contatos para Varas, de que o cadastro de réus depende.
+        $lawProductId = DB::table('products')->where('code', 'law')->value('id');
+        foreach (['reus-vara-criminal' => ['processos-vara-criminal', 'contatos-vara']] as $code => $requiredCodes) {
+            $moduleId = DB::table('modules')->where('product_id', $lawProductId)->where('code', $code)->value('id');
+            DB::table('module_dependencies')->where('module_id', $moduleId)->delete();
+            foreach (DB::table('modules')->where('product_id', $lawProductId)->whereIn('code', $requiredCodes)->pluck('id') as $dependencyId) {
+                DB::table('module_dependencies')->insert(['module_id' => $moduleId, 'dependency_module_id' => $dependencyId, 'created_at' => now(), 'updated_at' => now()]);
             }
         }
 

@@ -1,5 +1,5 @@
 /* Gestão de Contatos (REI-701): lista de contatos e partes, ficha da pessoa e painel. */
-.people-saved { margin: 0 0 12px; padding: 10px 14px; border: 1px solid var(--law-border); border-radius: 8px; background: var(--law-surface); font-size: 13px; }
+.people-saved { margin: 0 0 12px; padding: 10px 14px; border: 1px solid var(--law-border); border-radius: var(--law-radius-md); background: var(--law-surface); font-size: 13px; }
 .people-toolbar__search { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .people-table .people-name { font-weight: 500; color: var(--law-ink); }
 .people-limit { padding: 10px 16px; }
@@ -14,8 +14,18 @@
 .people-form__row--document { grid-template-columns: 120px minmax(0, 1fr) 140px; }
 .people-form__row--street { grid-template-columns: minmax(0, 1fr) 100px; }
 .people-form__row--city { grid-template-columns: minmax(0, 1fr) 80px 120px; }
-.people-form__item { position: relative; display: grid; gap: 6px; padding: 10px; border: 1px solid var(--task-line, var(--law-border)); border-radius: 8px; background: var(--law-canvas, var(--law-surface)); }
+.people-form__item { position: relative; display: grid; gap: 6px; padding: 10px; border: 1px solid var(--task-line, var(--law-border)); border-radius: var(--law-radius-md); background: var(--law-canvas, var(--law-surface)); }
 .people-form__item .people-form__remove { justify-self: end; }
+.people-form__row--birthplace { grid-template-columns: 120px minmax(0, 1fr); }
+.people-form__entry { display: grid; gap: 8px; padding: 10px; border: 1px solid var(--task-line, var(--law-border)); border-radius: var(--law-radius-md); background: var(--law-canvas, var(--law-surface)); }
+.people-form__entry-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.people-form__list { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.people-form__list-item { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; padding: 6px 10px; border: 1px solid var(--task-line, var(--law-border)); border-radius: var(--law-radius-sm); background: var(--law-surface); color: var(--law-ink); font-size: 13px; }
+.people-form__list-text { min-width: 0; overflow-wrap: anywhere; }
+.people-form__list-text span { color: var(--law-ink-soft); }
+.people-form__list-text .people-form__badge { color: var(--law-primary); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+.people-form__list-actions { display: inline-flex; gap: 12px; }
+.people-form__list-error { flex-basis: 100%; margin: 0; }
 .people-form__add, .people-form__remove { all: unset; cursor: pointer; justify-self: start; color: var(--law-primary); font-size: 12px; font-weight: 500; }
 .people-form__remove { color: var(--law-ink-soft); }
 .people-form__add:hover, .people-form__remove:hover { text-decoration: underline; }
@@ -40,4 +50,4 @@
 .people-toolbar__search select { min-width: 170px; }
 
 .people-roles { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
-.people-roles li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; border: 1px solid var(--law-border); border-radius: 8px; background: var(--law-surface); font-size: 14px; }
+.people-roles li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; border: 1px solid var(--law-border); border-radius: var(--law-radius-md); background: var(--law-surface); font-size: 14px; }

@@ -27,10 +27,9 @@ export function segmentsOf(counts: LawAnalyticsCounts, dueSoonDays: number, scop
   return list;
 }
 
-/** Número que transita até o novo valor e acende por instantes quando muda. Sem movimento se o usuário pediu menos. */
+/** Número que transita até o novo valor, sem efeito no fundo. Sem movimento se o usuário pediu menos. */
 export function Count({ value }: { value: number }) {
   const [shown, setShown] = useState(value);
-  const [flash, setFlash] = useState(0);
   const from = useRef(value);
   useEffect(() => {
     if (from.current === value) return;
@@ -44,13 +43,12 @@ export function Count({ value }: { value: number }) {
     const step = (now: number) => {
       const progress = duration === 0 ? 1 : Math.min(1, (now - t0) / duration);
       setShown(Math.round(start + (target - start) * progress));
-      if (progress === 1) setFlash((n) => n + 1);
       if (progress < 1) raf = requestAnimationFrame(step);
     };
     raf = requestAnimationFrame(step);
     return () => cancelAnimationFrame(raf);
   }, [value]);
-  return <span key={flash} className={flash > 0 ? 'analytics__count analytics__count--flash' : 'analytics__count'}>{shown.toLocaleString('pt-BR')}</span>;
+  return <span className="analytics__count">{shown.toLocaleString('pt-BR')}</span>;
 }
 
 export function Pills<T extends string>({ label, value, options, onChange }: {
