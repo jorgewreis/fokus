@@ -32,6 +32,7 @@
   --law-motion-duration-base: 420ms;
   --law-motion-duration-slow: 600ms;
   --law-motion-ease-out: cubic-bezier(.2, .7, .2, 1);
+  --law-motion-ease-in: cubic-bezier(.4, 0, 1, 1);
   --law-motion-stagger: 60ms;
   --law-fs-page-title: 36px;
   --law-fs-card-title: 18px;

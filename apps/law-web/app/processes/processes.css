@@ -106,10 +106,12 @@
 /* Card do processo (redesenho aprovado em 11/12/2026): flutuante, raio 16px, entra e sai pela direita.
    Abas Dados/Pessoas/Tarefas; só o miolo rola. Campos, botões e caixa de edição com raio 8px;
    etiquetas, badges e contadores com 6px e sem quebra de linha. */
-.processes-detail { --pd-line: #ebe7f0; position: fixed; top: 72px; right: 16px; z-index: 20; display: flex; flex-direction: column; width: 480px; max-width: calc(100vw - 32px); max-height: calc(100vh - 88px); overflow: hidden; background: var(--law-surface); border: 1px solid rgb(255 255 255 / .9); border-radius: var(--law-radius-xl); box-shadow: 0 2px 4px rgb(59 31 92 / .08), 0 16px 36px rgb(59 31 92 / .14); animation: pd-enter 220ms cubic-bezier(.2, .7, .2, 1) backwards; outline: none; }
-.processes-detail.is-leaving { animation: pd-leave 200ms cubic-bezier(.4, 0, 1, 1) both; }
-@keyframes pd-enter { from { opacity: 0; transform: translateX(calc(100% + 24px)); } to { opacity: 1; transform: none; } }
-@keyframes pd-leave { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateX(calc(100% + 24px)); } }
+.processes-detail { --pd-line: #ebe7f0; position: fixed; top: 72px; right: 16px; z-index: 20; display: flex; flex-direction: column; width: 480px; max-width: calc(100vw - 32px); max-height: calc(100vh - 88px); overflow: hidden; background: var(--law-surface); border: 1px solid rgb(255 255 255 / .9); border-radius: var(--law-radius-xl); box-shadow: 0 2px 4px rgb(59 31 92 / .08), 0 16px 36px rgb(59 31 92 / .14); outline: none; }
+/* Entrada e saída vêm do <ViewTransition> do card (motion.css). Sem View Transitions no navegador, só a entrada anima. */
+@supports not (view-transition-name: none) {
+  .processes-detail { animation: pd-enter 220ms var(--law-motion-ease-out) backwards; }
+  @keyframes pd-enter { from { opacity: 0; transform: translateX(calc(100% + 24px)); } to { opacity: 1; transform: none; } }
+}
 .processes-detail .pd-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 18px 20px 12px; border-bottom: 1px solid var(--pd-line); }
 .processes-detail .pd-title { flex: 1 1 260px; min-width: 0; }
 .processes-detail .pd-title h2 { margin: 0; font-family: var(--law-font-mono); font-size: 16px; font-weight: 600; white-space: nowrap; color: var(--law-text-title, #3B1F5C); font-variant-numeric: tabular-nums; }
@@ -208,4 +210,4 @@
   .processes-detail { top: 8px; right: 8px; left: 8px; width: auto; max-width: none; max-height: calc(100vh - 16px); }
   .processes-detail .pd-row { grid-template-columns: 96px minmax(0, 1fr); }
 }
-@media (prefers-reduced-motion: reduce) { .processes-detail, .processes-detail.is-leaving, .processes-detail .pd-modal { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .processes-detail, .processes-detail .pd-modal { animation: none; } }

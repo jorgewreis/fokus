@@ -5,7 +5,7 @@ import { isLawAuthorizationView, isLawSessionView } from '../lib/payload-guards'
 import Button from './action-button';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, ViewTransition, type ReactNode } from 'react';
 import {
   clearLoginRedirectMark,
   LawApiError,
@@ -108,6 +108,9 @@ function ModulePanel({ module, pathname, onNavigate }: { module: LawModule; path
   );
 }
 
+/** Tipo de transição das navegações do trilho: só elas animam o conteúdo principal (motion.css, `.law-module`). */
+const MODULE_SWITCH = ['module-switch'];
+
 /** Trilho de módulos (círculos) e painel do módulo atual, no visual C1 "roxo Law". */
 function ModuleNavigation({ pathname, permissions, locks }: { pathname: string; permissions: readonly string[]; locks: ReadonlyMap<ModuleId, string> }) {
   const modules = visibleModules(permissions, LEGACY, locks);
@@ -131,6 +134,7 @@ function ModuleNavigation({ pathname, permissions, locks }: { pathname: string; 
     return (
       <li key={module.id}>
         <Link className={`module-rail__module${module.id === 'inicio' ? ' module-rail__module--home' : ''}${current ? ' is-active' : ''}`} href={moduleHome(module)} style={module.id === 'inicio' ? undefined : { background: module.color }}
+          transitionTypes={MODULE_SWITCH}
           aria-label={module.name} aria-current={current && routeModule === module.id ? 'true' : undefined} {...tipProps(module.name)}>
           {module.id === 'inicio' ? <HouseIcon /> : <span aria-hidden="true">{module.mark}</span>}
         </Link>
@@ -326,7 +330,10 @@ function Frame({ pathname, unit, user, permissions = [], children }: FrameProps)
             {user}
           </header>
           <main id="main-content" className="app-main" tabIndex={-1}>
-            {children}
+            {/* Só a troca de módulo pelo trilho anima o conteúdo; as demais navegações e atualizações trocam na hora. */}
+            <ViewTransition update={{ [MODULE_SWITCH[0]]: 'law-module', default: 'none' }} default="none">
+              <div className="app-main__view">{children}</div>
+            </ViewTransition>
           </main>
           <footer className="app-footer">
             <span className="environment-indicator" aria-hidden="true" />

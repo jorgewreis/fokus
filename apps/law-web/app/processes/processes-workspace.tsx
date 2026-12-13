@@ -5,7 +5,7 @@ import { LAW_LEGAL_PRIORITY_CODES, type LawLegalPriorityCode, type LawProcess, t
 import { ModalDialog, PageShell } from '@fokus/ui';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
+import { addTransitionType, startTransition, useEffect, useState, ViewTransition } from 'react';
 import { createPortal } from 'react-dom';
 import { lawGet, lawSend } from '../../lib/law-api';
 import { ActionMenu } from '../tasks/task-table';
@@ -29,6 +29,10 @@ function daysAgo(iso: string): string {
 }
 
 type View = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; items: LawProcessListItem[] };
+
+/** Tipo da transição que troca um processo por outro no card aberto: só ela esmaece o conteúdo do card. */
+const PROCESS_SWAP = 'process-swap';
+const processSwap = { [PROCESS_SWAP]: 'law-swap', default: 'none' };
 
 export function ProcessesWorkspace() {
   const { authorization } = useLawSession();
@@ -161,29 +165,23 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
     writeParams({ setor: null, classe: null, prioridade: null, cnj: null });
   }
 
+  // Abrir, trocar e fechar o card acontecem numa transição: o <ViewTransition> do card desliza para dentro, para fora ou
+  // esmaece de um processo para o outro (motion.css). Sem movimento, a transição dura zero e o card troca na hora.
   function openProcess(item: LawProcessListItem) {
-    window.clearTimeout(leaving.current);
-    setClosing(false);
-    setSelectedCnj(item.cnj);
-    setPanelPatch(null);
-    writeCnjParam(item.cnj);
+    startTransition(() => {
+      if (selectedCnj && selectedCnj !== item.cnj) addTransitionType(PROCESS_SWAP);
+      setSelectedCnj(item.cnj);
+      setPanelPatch(null);
+      writeCnjParam(item.cnj);
+    });
   }
 
-  const leaving = useRef<number | undefined>(undefined);
-  // O card sai deslizando pela direita; sem movimento (preferência do sistema), fecha na hora.
-  const [closing, setClosing] = useState(false);
   function closeProcess() {
-    if (closing) return;
-    const still = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    const finish = () => {
-      setClosing(false);
+    startTransition(() => {
       setSelectedCnj(null);
       setPanelPatch(null);
       writeCnjParam(null);
-    };
-    if (still) { finish(); return; }
-    setClosing(true);
-    leaving.current = window.setTimeout(finish, 200);
+    });
   }
 
   const toggle = (column: Column) => setShown((current) =>
@@ -293,38 +291,40 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
         </div>
       )}
       {open && typeof document !== 'undefined' && createPortal(
-        <ModalDialog as="aside" key={open.cnj} className={`processes-detail${closing ? ' is-leaving' : ''}`} aria-label="Detalhe do processo" onClose={closeProcess}>
-          <header className="pd-head">
-            <div className="pd-title">
-              <h2>{open.cnj}</h2>
-              <p>{[open.className ?? 'Classe não informada', ...open.subjects].join(' · ')}</p>
-            </div>
-            {open.situation && <span className="pd-chip pd-chip--status">{open.situation.text}</span>}
-          </header>
-          <ProcessDetailBody
-            canRegisterPeople={Boolean(authorization?.permissions.includes('person.manage'))}
-            item={open}
-            canCreate={canCreate}
-            canManageInclusions={canManageInclusions}
-            onMetadataSaved={(process: LawProcess) => {
-              if (process.cnj !== selectedCnj) return;
-              setPanelPatch((current) => ({
-                ...current,
-                className: process.className,
-                subjects: process.subjects,
-                confidentialityLevel: process.confidentialityLevel,
-              }));
-              setReloads((count) => count + 1);
-            }}
-            onSituationSaved={(situation) => {
-              setPanelPatch((current) => ({ ...current, situation }));
-              setReloads((count) => count + 1);
-            }}
-          />
-          <footer className="pd-foot">
-            <button type="button" className="fs-btn" onClick={closeProcess}>Fechar</button>
-          </footer>
-        </ModalDialog>,
+        <ViewTransition enter="law-slide-in" exit="law-slide-out" update={processSwap} default="none">
+          <ModalDialog as="aside" key={open.cnj} className="processes-detail" aria-label="Detalhe do processo" onClose={closeProcess}>
+            <header className="pd-head">
+              <div className="pd-title">
+                <h2>{open.cnj}</h2>
+                <p>{[open.className ?? 'Classe não informada', ...open.subjects].join(' · ')}</p>
+              </div>
+              {open.situation && <span className="pd-chip pd-chip--status">{open.situation.text}</span>}
+            </header>
+            <ProcessDetailBody
+              canRegisterPeople={Boolean(authorization?.permissions.includes('person.manage'))}
+              item={open}
+              canCreate={canCreate}
+              canManageInclusions={canManageInclusions}
+              onMetadataSaved={(process: LawProcess) => {
+                if (process.cnj !== selectedCnj) return;
+                setPanelPatch((current) => ({
+                  ...current,
+                  className: process.className,
+                  subjects: process.subjects,
+                  confidentialityLevel: process.confidentialityLevel,
+                }));
+                setReloads((count) => count + 1);
+              }}
+              onSituationSaved={(situation) => {
+                setPanelPatch((current) => ({ ...current, situation }));
+                setReloads((count) => count + 1);
+              }}
+            />
+            <footer className="pd-foot">
+              <button type="button" className="fs-btn" onClick={closeProcess}>Fechar</button>
+            </footer>
+          </ModalDialog>
+        </ViewTransition>,
         document.body,
       )}
     </section>
