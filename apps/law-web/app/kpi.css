@@ -1,0 +1,50 @@
+/* Cartão de indicador único (KpiTile, @fokus/ui), Etapa 4. Substitui processes-kpi, audit-kpi e hierarchy-kpi.
+   Só anima transform e opacity; tudo respeita prefers-reduced-motion. */
+@keyframes kpi-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes kpi-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+
+.kpi-tile {
+  display: grid; align-content: start; gap: 2px; min-width: 0; padding: 14px 16px;
+  background: rgb(255 255 255 / .68); border: 1px solid rgb(255 255 255 / .9); border-radius: var(--law-radius-card);
+  box-shadow: 0 1px 2px rgb(59 31 92 / .06), 0 10px 28px rgb(59 31 92 / .07);
+  backdrop-filter: blur(14px) saturate(1.15); -webkit-backdrop-filter: blur(14px) saturate(1.15);
+  transition: box-shadow var(--law-motion-duration-fast), border-color var(--law-motion-duration-fast);
+  animation: kpi-rise var(--law-motion-duration-base) var(--law-motion-ease-out) calc(var(--i, 0) * var(--law-motion-stagger)) both;
+}
+.kpi-tile:hover { border-color: #fff; box-shadow: 0 2px 4px rgb(59 31 92 / .08), 0 16px 36px rgb(59 31 92 / .12); }
+.kpi-tile__title { margin: 0; font-size: 13px; font-weight: 600; color: var(--law-text-main); }
+.kpi-tile__value {
+  margin: 6px 0 2px; display: flex; align-items: baseline; gap: 8px; min-width: 0;
+  font-family: var(--law-font-display); font-size: var(--law-fs-number-xl); line-height: 40px; letter-spacing: .02em;
+  color: var(--law-text-title); font-variant-numeric: tabular-nums;
+}
+.kpi-tile__value--alert { color: var(--law-text-error); }
+.kpi-tile__unit { font-family: var(--law-font-text); font-size: 13px; letter-spacing: 0; color: var(--law-text-support); }
+.kpi-tile__hint, .kpi-tile__change { margin: 0; font-size: 12px; line-height: 16px; color: var(--law-text-support); }
+
+/* Número animado: em repouso é texto simples; o odômetro só existe durante a transição, fora da árvore de acessibilidade.
+   Antes da entrada fica transparente (continua no DOM e na árvore de acessibilidade com o valor real). */
+.kpi-number { position: relative; display: inline-flex; font-variant-numeric: tabular-nums; }
+.kpi-number--pending { opacity: 0; }
+.kpi-number__flow { display: inline-flex; }
+/* O NumberFlow reserva a altura da máscara acima e abaixo dos dígitos (metade no número, metade em cada dígito); a margem
+   negativa devolve o espaço para a
+   linha não crescer durante a contagem e o cartão não pular de altura ao voltar ao texto simples. */
+.kpi-number__flow > number-flow-react { margin-block: calc(-1 * var(--number-flow-mask-height, .25em)); }
+
+.kpi-change { display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px; border-radius: var(--law-radius-xs); font-size: 11px; line-height: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.kpi-change--worse { background: var(--law-alert-error-bg); color: var(--law-alert-error-ink); }
+.kpi-change--better { background: var(--law-alert-success-bg); color: var(--law-alert-success-ink); }
+.kpi-change--flat { padding: 0; color: var(--law-text-support); font-weight: 500; }
+
+.kpi-spark { display: block; color: var(--law-text-title); width: 100%; height: 28px; margin-top: 4px; overflow: visible; }
+.kpi-spark path {
+  fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke;
+  stroke-dasharray: 1; animation: kpi-draw var(--law-motion-duration-slow) var(--law-motion-ease-out) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kpi-tile { animation: none; transition: none; }
+  .kpi-spark path { animation: none; stroke-dasharray: none; }
+  .kpi-number--pending { opacity: 1; }
+}

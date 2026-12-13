@@ -9,12 +9,12 @@ import type {
   LawAuditRecordsPage,
   LawWorkSpaceSummary,
 } from '@fokus/contracts';
-import { EmptyState, PageShell } from '@fokus/ui';
+import { EmptyState, KpiTile, PageShell } from '@fokus/ui';
 import { useEffect, useState, type FormEvent } from 'react';
 import { lawGet } from '../../lib/law-api';
 import { useLawSession } from '../session-context';
 import { personName, plural } from '../tasks/format';
-import { Count, percent, stagger } from '../analytics/charts';
+import { percent, stagger } from '../analytics/charts';
 
 const modeNames: Record<LawAllocationTrailMode, string> = {
   manual: 'Atribuição manual',
@@ -167,11 +167,7 @@ function Summary({ records, searching }: { records: LawAuditRecord[]; searching:
     <section className="audit-summary" aria-label="Resumo da auditoria">
       <div className="audit-summary__kpis">
         {cards.map((card, index) => (
-          <article key={card.title} className="audit-kpi" style={stagger(index)}>
-            <h2>{card.title}</h2>
-            <p className="audit-kpi__num"><Count value={card.value} /><span className="audit-kpi__unit">{card.unit}</span></p>
-            <p className="audit-kpi__hint">{card.hint}</p>
-          </article>
+          <KpiTile key={card.title} title={card.title} value={card.value} unit={card.unit} hint={card.hint} index={index} />
         ))}
       </div>
       <div className="audit-summary__split" style={stagger(4)}>

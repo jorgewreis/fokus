@@ -8,5 +8,8 @@
   },
   "peerDependencies": {
     "react": "^19.3.0"
+  },
+  "dependencies": {
+    "@number-flow/react": "^0.6.2"
   }
 }

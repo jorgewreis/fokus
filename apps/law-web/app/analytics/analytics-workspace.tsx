@@ -10,13 +10,13 @@ import type {
   LawWorkSpaceSummary,
 } from '@fokus/contracts';
 import { LAW_ANALYTICS_DEFAULT_LAYOUT, isLawAnalyticsLayout } from '@fokus/contracts';
-import { EmptyState, PageShell } from '@fokus/ui';
+import { EmptyState, KpiChange, PageShell, Sparkline } from '@fokus/ui';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { lawApiBaseUrl, lawGet, lawSend } from '../../lib/law-api';
 import { FloatingMenu } from '../floating-menu';
 import { useLawSession } from '../session-context';
 import { CardHead, Count, Donut, Pills, Ring, StackedColumns, Trend, percent, stagger, type Scope } from './charts';
-import { GlyphText, StreamIcon } from '../stream-icon';
+import { StreamIcon } from '../stream-icon';
 
 const dimensionNames: Record<LawAnalyticsDimension, string> = {
   stage: 'Etapa',
@@ -354,11 +354,13 @@ function Indicators({ report, history }: { report: LawAnalyticsReport; history: 
     return <p className="analytics__note">Totais ocultos: há um grupo com poucas tarefas. Remova o agrupamento para ver os totais.</p>;
   }
   const week = weekDelta(history);
-  const cards: { label: string; value: number; unit: string; context: string; tone: 'high' | 'alert' | 'soon'; alert?: boolean; trend?: string }[] = [
+  // Vencidas da unidade nos últimos 30 dias gravados, para a sparkline do indicador.
+  const overdueSeries = history ? history.days.slice(-30).map((day) => day.unit?.overdue ?? null) : undefined;
+  const cards: { label: string; value: number; unit: string; context: string; tone: 'high' | 'alert' | 'soon'; alert?: boolean; change?: number; series?: (number | null)[] }[] = [
     { label: 'Tarefas', value: counts.total, unit: 'tarefas', context: `${counts.open} abertas · ${Math.max(0, counts.total - counts.open)} concluídas`, tone: 'high' },
     { label: 'Abertas', value: counts.open, unit: 'abertas', context: `${percent(counts.open, counts.total)}% do total da unidade`, tone: 'high' },
     { label: 'Vencidas', value: counts.overdue, unit: 'vencidas', context: `${percent(counts.overdue, counts.open)}% das abertas`, tone: 'alert', alert: true,
-      trend: week && week.delta !== 0 ? `${week.delta > 0 ? '▲' : '▼'} ${Math.abs(week.delta)} em 7 dias` : undefined },
+      change: week && week.delta !== 0 ? week.delta : undefined, series: overdueSeries },
     { label: 'Prazo próximo', value: counts.dueSoon, unit: `em ${dueSoonDays} dias`, context: `Hoje ou nos próximos ${dueSoonDays} dias`, tone: 'soon' },
   ];
   return (
@@ -366,13 +368,14 @@ function Indicators({ report, history }: { report: LawAnalyticsReport; history: 
       <dl className="analytics__indicators">
         {cards.map((card, index) => (
           <div key={card.label} className="analytics__indicator" style={stagger(index)} tabIndex={0}>
-            <dt>{card.label}{card.trend && <span className={week && week.delta > 0 ? 'analytics__chip analytics__chip--up' : 'analytics__chip analytics__chip--down'}><GlyphText text={card.trend} /></span>}</dt>
+            <dt>{card.label}{card.change !== undefined && <KpiChange delta={card.change} period="7 dias" worseWhenUp />}</dt>
             <div className="analytics__indicator-row">
               <dd className={card.alert && card.value > 0 ? 'analytics__indicator--red' : undefined}>
                 <Count value={card.value} /><small>{card.unit}</small>
               </dd>
               <Share value={card.value} total={counts.total} tone={card.tone} />
             </div>
+            {card.series && <Sparkline values={card.series} label={`${card.label} nos últimos 30 dias`} />}
             <p className="analytics__ctx">{card.context}</p>
           </div>
         ))}

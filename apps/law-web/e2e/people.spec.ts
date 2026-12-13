@@ -60,10 +60,10 @@ const shot = async (page: import('@playwright/test').Page, name: string) => {
 test('shows the panel from the server summary, without person kinds (REI-701)', async ({ page }) => {
   const calls = await mockApi(page, { ...manager, 'GET /people/summary': { status: 200, body: { ...summary, total: 640, natural: 610, legal: 30, recent: 12, byRole: { defendant: 7, victim: 3 } } } });
   await page.goto('/pessoas');
-  await expect(page.locator('.processes-kpi').filter({ hasText: 'Pessoas cadastradas' })).toContainText('640');
-  await expect(page.locator('.processes-kpi').filter({ hasText: 'Pessoas físicas' })).toContainText('610');
-  await expect(page.locator('.processes-kpi').filter({ hasText: 'Pessoas jurídicas' })).toContainText('30');
-  await expect(page.locator('.processes-kpi').filter({ hasText: 'Novas no mês' })).toContainText('12');
+  await expect(page.getByRole('article', { name: 'Pessoas cadastradas', exact: true })).toContainText('640');
+  await expect(page.getByRole('article', { name: 'Pessoas físicas', exact: true })).toContainText('610');
+  await expect(page.getByRole('article', { name: 'Pessoas jurídicas', exact: true })).toContainText('30');
+  await expect(page.getByRole('article', { name: 'Novas no mês', exact: true })).toContainText('12');
   const roles = page.getByRole('region', { name: 'Pessoas por papel nos processos' });
   await expect(roles).toContainText('Réu7');
   await expect(roles).toContainText('Vítima3');
