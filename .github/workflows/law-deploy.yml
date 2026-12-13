@@ -1,6 +1,7 @@
 name: Fokus Law — publicar (reutilizável)
 
-# Chamado por law-dev-deploy.yml, law-staging-deploy.yml e law-prod-deploy.yml; nunca dispara sozinho.
+# Chamado por law-dev-deploy.yml e law-prod-deploy.yml; nunca dispara sozinho. Não há staging (decisão de 13/12/2026): o
+# ensaio do que vai a produção é um run do DEV com o mesmo SHA.
 # Publica law-api + law-web no site do CloudPanel do ambiente, em $LAW_PATH/releases/<sha>, e troca o symlink `current`.
 # Reversão: `rollback_to` com o SHA de uma release que ainda está no servidor troca `current` e recarrega o PM2, sem
 # build, sem rsync e sem migração (as migrações são só de expansão; a release antiga continua válida com o esquema novo).
@@ -8,7 +9,7 @@ name: Fokus Law — publicar (reutilizável)
 # Segredos do environment (nomes genéricos; o DEV ainda aceita os antigos LAW_DEV_*):
 #   LAW_SSH_KEY_B64 (chave privada ed25519 em base64), LAW_SSH_HOST, LAW_SSH_USER (usuário do site no CloudPanel),
 #   LAW_SSH_KNOWN_HOSTS (linha de known_hosts conferida no console), LAW_PATH (raiz do site Node)
-# Variáveis do environment: LAW_WEB_ORIGIN (https://law...), LAW_FRAME_ANCESTORS (origem do shell da Vara),
+# Variáveis do environment: LAW_WEB_ORIGIN (produção: https://law.fokuscloud.com.br), LAW_FRAME_ANCESTORS (origem do shell da Vara),
 #   LAW_LEGACY_SITE_ORIGIN (site antigo embutido; `off` para não embutir)
 # Layout no servidor: $LAW_PATH/{releases/<sha>, current -> releases/<sha>, shared/{api,web,migrate}.env, shared/deploy.env opcional}
 
@@ -16,7 +17,7 @@ on:
   workflow_call:
     inputs:
       environment:
-        description: Environment do GitHub (law-dev, law-staging ou law-prod)
+        description: Environment do GitHub (law-dev ou law-prod)
         required: true
         type: string
       ref:
