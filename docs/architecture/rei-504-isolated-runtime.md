@@ -18,7 +18,7 @@ Os exemplos de variáveis vivem nos respectivos apps e em `infra/law/.env.exampl
 
 ## Limites de publicação
 
-- Nenhum hostname, domínio, provedor, credencial ou endereço de produção foi aprovado no ADR. Permanecem em aberto até decisão explícita e provisionamento isolado.
+- Nenhum hostname, domínio, provedor, credencial ou endereço de produção foi aprovado no ADR. Permanecem em aberto até decisão explícita e provisionamento isolado. Atualização de 13/12/2026: o Jorge definiu o endereço de produção `law.fokuscloud.com.br` e decidiu não ter staging (o DEV é o ensaio); a esteira está em `.github/workflows/law-prod-deploy.yml` e o provisionamento continua pendente (`docs/security/checklist-entrada-producao-law.md`).
 - O deploy deve ser acionado por pipeline próprio do piloto, protegido por aprovação e restrito aos caminhos da nova aplicação. Workflows Cloud e Styles não devem ser alterados por este escopo.
 - O endpoint da API não deve ficar publicamente acessível sem autenticação e autorização server-side verificadas. No Compose local, não há porta de host para API.
 - Não reutilizar secrets, redes, DNS, bancos ou destinos de deploy do legado.

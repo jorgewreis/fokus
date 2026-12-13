@@ -4,9 +4,10 @@
 # As senhas das contas do MySQL são lidas sem eco. Uso, como root: bash prepare-server.sh
 set -euo pipefail
 
-# Parâmetros por ambiente (REI-688). O DEV usa os padrões; staging e produção passam os próprios valores pelo ambiente:
-#   SITE_USER=law-fokus-prod BASE=/home/law-fokus-prod/law-modulo DB_NAME=fokus_prod WEB_ORIGIN=https://law.ios1vcrime.com.br \
+# Parâmetros por ambiente (REI-688). O DEV usa os padrões; a produção (law.fokuscloud.com.br) passa os próprios valores:
+#   SITE_USER=law-fokus-prod BASE=/home/law-fokus-prod/law-modulo DB_NAME=fokus_prod WEB_ORIGIN=https://law.fokuscloud.com.br \
 #   CLOUD_ISSUER=https://fokuscloud.com.br API_PORT=3411 bash prepare-server.sh
+# Só com o ok explícito do Jorge; não há staging (decisão de 13/12/2026).
 SITE_USER="${SITE_USER:-law-fokus}"
 BASE="${BASE:-/home/${SITE_USER}/law-modulo}"
 DB_NAME="${DB_NAME:-fokus_dev}"
@@ -97,7 +98,7 @@ CLOUD_OIDC_REDIRECT_URI=${WEB_ORIGIN}/auth/callback
 LAW_API_INTERNAL_URL=http://127.0.0.1:${API_PORT}
 ENV
 
-# Ambiente no PM2 (REI-688): o DEV usa os padrões (sem sufixo, portas 3401/3400). Staging ou produção no mesmo servidor
+# Ambiente no PM2 (REI-688): o DEV usa os padrões (sem sufixo, portas 3401/3400). A produção no mesmo servidor
 # preenchem LAW_PM2_SUFFIX e portas próprias; os nomes no PM2 viram fokus-law-api-<sufixo> e fokus-law-web-<sufixo>.
 write_secret_file deploy.env <<ENV
 # LAW_PM2_SUFFIX=
