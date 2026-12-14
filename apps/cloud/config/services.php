@@ -53,11 +53,6 @@ return [
         'scope' => env('MERCADO_PAGO_SCOPE'),
     ],
 
-    'usage' => [
-        'ingestion_secret' => env('FOKUS_USAGE_INGESTION_SECRET'),
-        'ingestion_previous_secrets' => array_filter(explode(',', (string) env('FOKUS_USAGE_INGESTION_PREVIOUS_SECRETS', ''))),
-    ],
-
     'ga4' => [
         'measurement_id' => env('FOKUS_GA4_MEASUREMENT_ID'),
     ],

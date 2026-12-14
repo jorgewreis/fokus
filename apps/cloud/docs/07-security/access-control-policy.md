@@ -132,7 +132,7 @@ Rotas isentas, cada uma autenticada por outro meio:
 | `POST /api/oauth/token` | Troca servidor a servidor com PKCE e codigo de uso unico. |
 | `POST /api/internal/law/people/registrations` e `/invitations` | Assinatura HMAC do law-api (`VerifyLawServiceSignature`), sem sessao. |
 | `POST /api/webhooks/mercado-pago` | Assinatura `x-signature` do Mercado Pago, com limite de taxa. |
-| `POST /api/integrations/usage` | Segredo compartilhado no cabecalho `X-Fokus-Usage-Secret`, com limite de taxa. |
+| `POST /api/integrations/usage` | Credencial da origem nos cabecalhos `X-Fokus-Usage-Key` e `X-Fokus-Usage-Secret`, presa a um produto e, quando definido, a uma empresa; com limite de taxa (REI-176). |
 
 O teste `test_every_api_mutation_is_csrf_protected_or_explicitly_exempt`
 falha se uma rota nova de escrita escapar do CSRF sem entrar nesta tabela.

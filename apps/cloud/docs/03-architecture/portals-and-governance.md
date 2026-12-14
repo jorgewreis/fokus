@@ -34,11 +34,28 @@ definida diretamente pelo backoffice.
 
 ## Métricas de uso
 
-Law e Lead enviam `POST /api/integrations/usage` com o cabeçalho
-`X-Fokus-Usage-Secret`. O payload diário inclui `company_id`, `product_code`,
-`reported_on`, `active_users`, `licensed_seats`, `used_seats`, `key_records`,
-`last_activity_at` e métricas agregadas opcionais. O segredo é definido em
-`FOKUS_USAGE_INGESTION_SECRET`; ele não deve ser exposto ao navegador.
+Law e Lead enviam `POST /api/integrations/usage` com os cabeçalhos
+`X-Fokus-Usage-Key` (id da credencial da origem) e `X-Fokus-Usage-Secret`. O
+payload diário inclui `company_id`, `product_code`, `reported_on`, `active_users`,
+`licensed_seats`, `used_seats`, `key_records`, `last_activity_at` e métricas
+agregadas opcionais.
+
+Cada origem tem credencial própria (REI-176), criada com
+`php artisan usage:credentials create --product=law --name="<origem>"`. O
+segredo aparece uma única vez e o Cloud guarda só o hash. A credencial:
+
+- só grava métricas do produto dela;
+- quando criada com `--company=<id>`, só grava métricas dessa empresa;
+- sem `--company`, grava de qualquer empresa com assinatura do produto em
+  `ativa`, `inadimplente`, `suspensa` ou `cancelamento_agendado`.
+
+Fora disso a resposta é 403, a mesma para empresa sem assinatura e para empresa
+inexistente, e a recusa fica na auditoria da plataforma
+(`usage_ingestion_denied`). Cada snapshot guarda em `credential_id` a origem da
+última gravação. `metrics` aceita até 32 pares com nome em snake_case de até 64
+caracteres e valor numérico ou booleano. Rotação e revogação: ver
+`docs/09-operations/production-security-runbook.md`. O segredo não deve ser
+exposto ao navegador.
 
 ## Implantação
 

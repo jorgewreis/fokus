@@ -109,14 +109,7 @@ class ProductionSecurityHardeningTest extends TestCase
 
         Config::set('services.mercado_pago.webhook_previous_secrets', []);
         $this->withHeaders($headers)->postJson("/api/webhooks/mercado-pago?data.id={$dataId}", ['type' => 'unknown'])->assertUnauthorized();
-
-        Config::set('services.usage.ingestion_secret', 'new-usage-secret');
-        Config::set('services.usage.ingestion_previous_secrets', ['old-usage-secret']);
-        $this->withHeader('X-Fokus-Usage-Secret', 'old-usage-secret')
-            ->postJson('/api/integrations/usage', [])->assertUnprocessable();
-        Config::set('services.usage.ingestion_previous_secrets', []);
-        $this->withHeader('X-Fokus-Usage-Secret', 'old-usage-secret')
-            ->postJson('/api/integrations/usage', [])->assertUnauthorized();
+        // A rotação das credenciais de métricas de uso fica em UsageIngestionCredentialTest (REI-176).
     }
 
     public function test_security_headers_cover_public_and_unauthorized_api_responses(): void
