@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\LawInternalSignature;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -178,12 +179,11 @@ final class LawUnitSummaryProjection
         $organizationId = (string) $unit->law_organization_id;
         $unitId = (string) $unit->law_unit_id;
         $encoded = base64_encode(json_encode($this->payload($unit), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
-        $timestamp = (string) (int) round(microtime(true) * 1000);
-        $signature = hash_hmac('sha256', implode("\n", [$timestamp, $issuer, $organizationId, $unitId, $encoded]), (string) $settings['projection_secret']);
+        $headers = LawInternalSignature::headers((string) $settings['projection_secret'], '/internal/unit-summaries', [$issuer, $organizationId, $unitId, $encoded]);
 
         try {
             $response = Http::timeout(5)->acceptJson()
-                ->withHeaders(['x-fokus-timestamp' => $timestamp, 'x-fokus-signature' => $signature])
+                ->withHeaders($headers)
                 ->post(rtrim((string) $settings['url'], '/').'/internal/unit-summaries', [
                     'issuer' => $issuer, 'organization_id' => $organizationId, 'unit_id' => $unitId, 'payload' => $encoded,
                 ]);

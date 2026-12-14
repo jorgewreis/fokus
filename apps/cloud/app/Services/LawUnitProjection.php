@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\LawInternalSignature;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -13,6 +14,9 @@ use Illuminate\Support\Facades\Log;
  */
 final class LawUnitProjection
 {
+    /** Caminho da rota na law-api, também assinado. */
+    public const PATH = '/internal/unit-projections';
+
     /** Mapa decidido pela chefia do projeto em 06/12/2026: somente leitura não recebe acesso ao Law. */
     public const ROLE_MAP = [
         'unit_admin' => 'administrator',
@@ -59,14 +63,13 @@ final class LawUnitProjection
     {
         $settings = config('services.law_api');
         $issuer = (string) $settings['issuer'];
-        $timestamp = (string) (int) round(microtime(true) * 1000);
-        $signature = hash_hmac('sha256', implode("\n", [$timestamp, $issuer, $subject, $organizationId, $unitId, $roleCode ?? '-']), (string) $settings['projection_secret']);
+        $headers = LawInternalSignature::headers((string) $settings['projection_secret'], self::PATH, [$issuer, $subject, $organizationId, $unitId, $roleCode ?? '-']);
 
-        // O aceite do convite não deve falhar por indisponibilidade do Law: a projeção pode ser refeita pelo comando.
+        // O aceite do convite não deve falhar por indisponibilidade do Law: a projeção é refeita por php artisan law:project-memberships.
         try {
             $response = Http::timeout(5)->acceptJson()
-                ->withHeaders(['x-fokus-timestamp' => $timestamp, 'x-fokus-signature' => $signature])
-                ->post(rtrim((string) $settings['url'], '/').'/internal/unit-projections', [
+                ->withHeaders($headers)
+                ->post(rtrim((string) $settings['url'], '/').self::PATH, [
                     'issuer' => $issuer, 'subject' => $subject, 'organization_id' => $organizationId,
                     'unit_id' => $unitId, 'role_code' => $roleCode,
                 ]);

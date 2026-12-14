@@ -14,6 +14,9 @@ use Symfony\Component\HttpFoundation\Response;
  * o carimbo de tempo, um identificador de uso único, o método, o caminho e o hash do corpo; assim a
  * mensagem não pode ser alterada nem reaproveitada em outra rota. O identificador só vale uma vez
  * dentro da janela de tolerância, o que impede a repetição de uma chamada capturada.
+ *
+ * A query string não entra na assinatura e o Laravel a mistura ao corpo na validação, então qualquer
+ * parâmetro na URL é recusado (REI-791, I7): as rotas de serviço recebem dados só pelo corpo assinado.
  */
 class VerifyLawServiceSignature
 {
@@ -31,6 +34,10 @@ class VerifyLawServiceSignature
         if (strlen($secret) < 32) {
             // Sem credencial configurada o canal fica fechado; nunca aceita chamadas sem assinatura.
             return response()->json(['message' => 'Canal de serviço do Law indisponível.'], 503);
+        }
+
+        if ($request->getQueryString() !== null) {
+            return response()->json(['message' => 'Assinatura de serviço inválida.'], 401);
         }
 
         $timestamp = (string) $request->header('x-fokus-timestamp', '');

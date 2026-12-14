@@ -18,6 +18,7 @@ import { TaskEscalationService } from './task-escalation.js';
 import { lawFastifyOptions, parseTrustProxy, registerErrorBoundary, registerSecurityHeaders } from './observability.js';
 import { readRateLimit, registerGlobalRateLimit } from './rate-limit.js';
 import { createLawDatabase, readLawDatabaseConfig } from './database.js';
+import { deleteExpiredInternalNonces } from './internal-request-nonce.js';
 import { MysqlLawSessionStore } from './mysql-session-store.js';
 import { createMysqlTenantScopedRepository, MysqlLawProfileStore, MysqlTenantContextResolver } from './tenancy.js';
 
@@ -158,6 +159,9 @@ jobs.dailyAtBahia('deadline-adjustment', 0, 5, () => deadlineAdjuster.run());
 jobs.every('session-cleanup', Number(process.env.LAW_SESSION_CLEANUP_INTERVAL_MS ?? 15 * 60 * 1000), async () => {
   const removed = await sessionStore.deleteExpired(Date.now());
   if (removed > 0) app.log.info({ removed }, 'expired sessions removed');
+  // Identificadores de uso único das chamadas internas do Cloud (REI-791) já fora da janela de tolerância.
+  const nonces = await deleteExpiredInternalNonces(database, Date.now());
+  if (nonces > 0) app.log.info({ removed: nonces }, 'expired internal nonces removed');
 }, 60_000);
 
 const port = Number(process.env.PORT ?? 3401);
