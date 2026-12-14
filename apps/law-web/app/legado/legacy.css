@@ -4,7 +4,9 @@
 .legacy-page__eyebrow { margin: 0 0 4px; color: var(--law-ink-soft); font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
 .legacy-page__heading h1 { margin: 0; }
 .legacy-page__open { flex: none; color: var(--law-ink-soft); font-size: 12px; text-decoration: underline; text-underline-offset: 2px; }
-.legacy-page__frame { position: relative; flex: 1; min-height: 560px; overflow: hidden; border: 1px solid rgb(43 21 68 / .08); border-radius: var(--law-radius-lg); background: #fff; }
-.legacy-page__frame iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.legacy-page__frame { position: relative; flex: 1; min-height: 560px; overflow: hidden; border: 1px solid light-dark(rgb(43 21 68 / .08), oklch(0.897 0.06 302.2 / 0.08)); border-radius: var(--law-radius-lg); background: light-dark(#fff, oklch(0.245 0.012 300)); }
+.legacy-page__frame iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: light-dark(#fff, #fff); }
+/* A tela do site da Vara é clara e não conhece o tema escuro: o fundo branco acima fica nos dois temas, para que o texto
+   escuro dela nunca caia sobre o fundo escuro do Law (uma página sem fundo próprio mostraria o que está atrás do iframe). */
 .legacy-page__frame[data-loaded='false'] iframe { opacity: 0; }
 .legacy-page__loading { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 10px; color: var(--law-ink-soft); font-size: 13px; }

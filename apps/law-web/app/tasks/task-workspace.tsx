@@ -18,6 +18,7 @@ import type { RowSelectionState } from '@tanstack/react-table';
 import { useSearchParams } from 'next/navigation';
 import { addTransitionType, startTransition, useEffect, useState, ViewTransition, type ReactNode } from 'react';
 import { lawGet } from '../../lib/law-api';
+import { useWorkspaces } from '../../lib/law-query';
 import { useLawSession } from '../session-context';
 import { BulkBar, type BulkReport } from './bulk-bar';
 import { ColumnMenu } from './column-menu';
@@ -101,9 +102,9 @@ export function WorkspaceSelect({ spaces, value, disabled, onChange }: {
 }
 
 function Workspaces({ allowed }: { allowed: Allowed }) {
-  const [spaces, setSpaces] = useState<LawWorkSpaceSummary[] | null>(null);
-  const [failed, setFailed] = useState(false);
-  const [attempt, setAttempt] = useState(0);
+  const spacesQuery = useWorkspaces();
+  const spaces = spacesQuery.data ?? null;
+  const failed = spacesQuery.isError && !spaces;
   const [chosen, setChosen] = useState('');
   const [running, setRunning] = useState(false);
   // Um clique em Quadro, Calendário ou Nova expedição no menu lateral reabre a lista na visão pedida.
@@ -111,19 +112,11 @@ function Workspaces({ allowed }: { allowed: Allowed }) {
   // A paleta de comandos (Etapa 4i) também chega aqui com `?q=TAR-…&abrir=<id>`, inclusive com esta página já aberta.
   const listEntry = ['visao', 'nova', 'q', 'abrir'].map((name) => entryParams.get(name) ?? '').join('|');
 
-  useEffect(() => {
-    let active = true;
-    lawGet<LawWorkSpaceSummary[]>('/workspaces').then(
-      (result) => { if (active) { setSpaces(result); setFailed(false); } },
-      () => { if (active) setFailed(true); },
-    );
-    return () => { active = false; };
-  }, [attempt]);
 
   if (failed) {
     return (
       <Notice title="Não foi possível carregar os espaços de trabalho" alert>
-        <Button onClick={() => setAttempt((current) => current + 1)}>Tentar novamente</Button>
+        <Button onClick={() => void spacesQuery.refetch()}>Tentar novamente</Button>
       </Notice>
     );
   }

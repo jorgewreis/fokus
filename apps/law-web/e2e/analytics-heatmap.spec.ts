@@ -75,6 +75,9 @@ test('downloads the share chart as SVG with its title and named legend, and as P
   expect(markup).toContain('Vencidas');
   // As cores saem resolvidas: o arquivo não depende da folha de estilo da página.
   expect(markup).not.toContain('var(--');
+  // E em sRGB: o navegador calcula os tokens oklch do tema em lab(), que nem todo editor de SVG lê.
+  expect(markup).not.toMatch(/\b(?:ok)?la?b\(|\b(?:ok)?lch\(|light-dark|lightningcss/);
+  expect(markup).toMatch(/<rect width="100%" height="100%" fill="rgb\(255, 255, 255\)"\/>/);
   await expect(page.getByText('Situação do prazo: SVG baixado.')).toBeVisible();
 
   await share.getByRole('button', { name: 'Baixar o gráfico Situação do prazo' }).click();
