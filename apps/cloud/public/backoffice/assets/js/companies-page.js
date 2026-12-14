@@ -370,8 +370,15 @@ export async function mount(root, context = {}) {
             if (company && isPageActive()) { openDrawer(company, type === "details" ? "view" : "edit"); normalizeDrawer(); }
             return;
         }
-        const labels = { deactivate: "desativar", activate: "reativar", remove: "remover" };
-        if (!window.confirm(`Deseja ${labels[type]} esta empresa?`)) return;
+        // Diálogo do sistema de design no lugar do confirm do navegador (REI-793).
+        const prompts = {
+            deactivate: { title: "Desativar esta empresa?", message: "A empresa fica inativa até ser reativada.", confirmText: "Desativar empresa", variant: "danger" },
+            activate: { title: "Reativar esta empresa?", message: "A empresa volta a ficar ativa.", confirmText: "Reativar empresa", variant: "primary" },
+            remove: { title: "Remover esta empresa?", message: "A empresa sai da listagem do backoffice.", confirmText: "Remover empresa", variant: "danger" },
+        };
+        if (!prompts[type]) return;
+        const confirmed = await (window.FokusStyles?.confirm?.({ ...prompts[type], cancelText: "Voltar" }) ?? Promise.resolve(false));
+        if (!confirmed || !isPageActive()) return;
         const epoch = operationEpoch;
         try {
             const endpoint = type === "remove" ? `/backoffice/companies/${id}` : `/backoffice/companies/${id}/${type}`;

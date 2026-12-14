@@ -10,7 +10,6 @@ class FormDesignSystemTest extends TestCase
     {
         $pages = [
             'public/backoffice/ativar.html',
-            'public/backoffice/pages/security.html',
             'public/backoffice/pages/subscription-plans.html',
             'public/backoffice/pages/companies.html',
             'public/backoffice/pages/modules.html',
@@ -51,7 +50,10 @@ class FormDesignSystemTest extends TestCase
         $css = file_get_contents(base_path('public/backoffice/assets/css/components/form-admin.css'));
         $script = file_get_contents(base_path('public/backoffice/assets/js/form-system.js'));
 
-        $this->assertMatchesRegularExpression('/const pageVersion = "20\\d{6}-[a-z0-9-]+";/', $panel);
+        // Um só mapa de rotas e uma só versão de fragmentos, no router (REI-793).
+        $this->assertMatchesRegularExpression('/const ASSET_VERSION = "20\\d{6}-[a-z0-9-]+";/', file_get_contents(base_path('public/backoffice/assets/js/backoffice-router.js')));
+        $this->assertStringNotContainsString('const pageVersion', $panel);
+        $this->assertStringNotContainsString('routePageMap', $panel);
         $this->assertStringContainsString('(() => {', $panel);
         $this->assertStringContainsString('20260923-form-edit-guards-v3', file_get_contents(base_path('public/backoffice/pages/modules.html')));
         $this->assertStringContainsString('module: "/backoffice/assets/js/modules-page.js"', file_get_contents(base_path('public/backoffice/assets/js/backoffice-router.js')));
@@ -86,11 +88,13 @@ class FormDesignSystemTest extends TestCase
     public function test_admin_invite_form_does_not_reuse_sidebar_admin_id(): void
     {
         $panel = $this->backofficeShellSource();
-        $security = file_get_contents(base_path('public/backoffice/pages/security.html'));
+        // O convite de administrador fica na página de Usuários; a antiga página de segurança saiu (REI-793).
+        $users = file_get_contents(base_path('public/backoffice/pages/users.html'));
 
         $this->assertStringNotContainsString('id="admin-name"', $panel);
-        $this->assertStringNotContainsString('id="admin-name"', $security);
-        $this->assertStringContainsString('id="invite-admin-name"', $security);
+        $this->assertStringNotContainsString('id="admin-name"', $users);
+        $this->assertStringContainsString('id="user-name"', $users);
+        $this->assertFileDoesNotExist(base_path('public/backoffice/pages/security.html'));
     }
 
     public function test_catalog_and_voucher_actions_use_accessible_dialogs_and_shared_icons(): void
@@ -281,8 +285,8 @@ class FormDesignSystemTest extends TestCase
         $this->assertStringNotContainsString('class="create-drawer', $modulePage);
 
         $this->assertStringContainsString('data-sidebar-item="modules"', $panel);
-        $this->assertStringContainsString('modulos: "modules"', $panel);
-        $this->assertStringContainsString('modules: "modules"', $panel);
+        $this->assertStringContainsString('modulos: "modules"', file_get_contents(base_path('public/backoffice/assets/js/backoffice-router.js')));
+        $this->assertStringContainsString('modules: "modules"', file_get_contents(base_path('public/backoffice/assets/js/backoffice-router.js')));
         $this->assertStringNotContainsString('disabled title="Em breve">\n                                <span class="sidebar-button-label text-subtitle-sm">Módulos e funcionalidades', $panel);
     }
 

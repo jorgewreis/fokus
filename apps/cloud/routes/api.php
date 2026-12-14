@@ -223,6 +223,7 @@ Route::middleware(EnsurePlatformAdmin::class)->prefix('backoffice')->group(funct
     Route::post('/mfa-recuperacao/{recovery}/aprovar', [MfaRecoveryController::class, 'approveAsPlatform'])->middleware([EnsurePlatformPermission::class.':platform.companies.manage', 'throttle:20,1']);
     Route::get('/dashboard', [BackofficeController::class, 'dashboard'])->middleware(EnsurePlatformPermission::class.':platform.dashboard.view');
     Route::get('/search', [BackofficeController::class, 'search'])->middleware(EnsurePlatformPermission::class.':platform.dashboard.view');
+    Route::get('/alerts', [BackofficeController::class, 'alerts'])->middleware(EnsurePlatformPermission::class.':platform.dashboard.view');
     Route::get('/catalog', [BackofficeController::class, 'catalog'])->middleware(EnsurePlatformPermission::class.':platform.catalog.manage');
     Route::middleware(EnsurePlatformSuperadmin::class)->group(function (): void {
         Route::get('/support/law-context', [PlatformSupportController::class, 'lawContext']);

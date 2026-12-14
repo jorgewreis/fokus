@@ -14,9 +14,9 @@ test('sidebar recolhida após saída do ponteiro mantém ordem inicial de teclad
     // trusted mouseover to the sidebar; move it away after navigation too.
     await page.mouse.move(901, 800);
     await expect(page.locator('#sidebar')).not.toHaveCSS('display', 'none');
-    // Advance the existing 60-second idle timer and its collapse transition;
-    // this exercises the real mouseleave handler without altering its classes.
-    await page.clock.fastForward(60_000);
+    // A lateral recolhe 400 ms depois que o ponteiro sai (REI-793); avança o
+    // atraso e a transição pelo handler real de mouseleave.
+    await page.clock.fastForward(500);
     await page.clock.fastForward(600);
     await expect(page.locator('#sidebar')).toHaveClass(/single/);
     await expect(page.locator('#sidebar')).not.toHaveClass(/expanded/);
@@ -38,7 +38,7 @@ test('sidebar expande no hover e recolhe após saída do ponteiro', async ({ pag
     await page.locator('#sidebar [data-sidebar-item="companies"]').hover();
     await expect(page.locator('#sidebar')).toHaveClass(/expanded/);
     await page.mouse.move(900, 800);
-    await page.clock.fastForward(60_000);
+    await page.clock.fastForward(500);
     await page.clock.fastForward(600);
     await expect(page.locator('#sidebar')).toHaveClass(/single/);
     await expect(page.locator('#sidebar')).not.toHaveClass(/expanded/);
@@ -51,7 +51,8 @@ test('sidebar mantém nomes e foco visível ao navegar por teclado', async ({ pa
     await page.mouse.move(900, 800);
     await page.route('**/api/backoffice/auth/me', (route) => route.fulfill({ json: { admin: {
         id: 'PAD_TEST', name: 'Admin Teste', role: 'superadministrador',
-        permissions: ['platform.security.manage', 'platform.catalog.manage', 'platform.catalog.publish', 'platform.users.view', 'platform.subscriptions.manage', 'platform.payments.view'],
+        // O menu só mostra o que o perfil pode abrir (REI-793); Vouchers exige a própria permissão.
+        permissions: ['platform.security.manage', 'platform.catalog.manage', 'platform.catalog.publish', 'platform.users.view', 'platform.subscriptions.manage', 'platform.payments.view', 'platform.vouchers.manage'],
     } } }));
     await page.goto('/backoffice/empresas');
     await expect(page.locator('[data-backoffice-page="companies"]').first()).toBeVisible();
@@ -101,8 +102,10 @@ test('após navegar, o menu recolhe sozinho quando ponteiro e foco saem', async 
     await expect(sidebar).toHaveClass(/expanded/);
     await page.mouse.move(1100, 700);
     expect(await sidebar.evaluate(element => ({ hovered: element.matches(':hover'), focus: element.contains(document.activeElement) }))).toEqual({ hovered: false, focus: false });
-    await page.clock.fastForward(59_000);
-    await expect(sidebar).toHaveClass(/expanded/);
+    // 400 ms depois da saída começa a transição de recolher (REI-793); a classe
+    // expanded só sai quando a transição termina, no avanço seguinte do relógio.
+    await page.clock.fastForward(500);
+    await expect(sidebar).toHaveClass(/is-collapsing/);
     await page.clock.fastForward(1_600);
     await expect(sidebar).toHaveClass(/single/);
     await expect(sidebar).not.toHaveClass(/expanded/);

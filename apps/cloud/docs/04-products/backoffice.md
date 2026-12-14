@@ -112,6 +112,18 @@ perfis de empresa como `admin`, `gestor` ou `usuario`.
 | Usuarios e suporte | Diretorio de usuarios, convites, redefinicoes assistidas e acesso de suporte ao Fokus Law. |
 | Auditoria | Registrar e consultar eventos sensiveis do Backoffice conforme perfil interno. |
 | Usuarios internos | Gerenciar contas e perfis internos do Backoffice, apenas por superadministrador. |
+| Interessados | Acompanhar pedidos de interesse em produtos, com a permissao `platform.product_interests.manage`. |
+
+### Navegacao por permissao
+
+Decisao de 14/12/2026 (REI-793): o menu mostra so o que o perfil pode abrir, com a
+mesma permissao que a API exige. O administrador comercial ve Planos e Modulos
+(`platform.catalog.manage`); Produtos continua com o superadministrador. Um grupo do
+menu sem nenhum item visivel some inteiro. Rota negada mostra "Voce nao tem acesso a
+esta pagina" e endereco desconhecido mostra "Pagina nao encontrada", os dois sem
+trocar de pagina em silencio. Itens sem tela pronta (Configuracoes, Editar perfil,
+Alterar senha, Sessoes ativas, Eventos do sistema e Relatorios) sairam do menu e voltam
+quando a tela existir.
 
 ## Catalogo comercial
 

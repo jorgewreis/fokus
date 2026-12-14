@@ -37,7 +37,10 @@ class BackofficeUiContractTest extends TestCase
         $panel = $this->backofficeShellSource();
 
         $this->assertStringContainsString('FokusApi.request("/backoffice/auth/logout", { method: "POST" })', $panel);
-        $this->assertStringContainsString('location.assign("https://www.fokuscloud.com.br/")', $panel);
+        // A página pública é a raiz do mesmo domínio: DEV e produção voltam cada um para a sua (REI-793).
+        $this->assertStringContainsString('location.assign("/")', $panel);
+        $this->assertStringNotContainsString('fokuscloud.com.br', $panel);
+        $this->assertStringNotContainsString('window.alert(', $panel);
         $this->assertStringNotContainsString('location.assign("/backoffice/login")', $panel);
         $this->assertStringNotContainsString('fetch("/backoffice/auth/logout"', $panel);
     }

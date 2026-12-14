@@ -302,6 +302,6 @@ class PlatformAuthController extends Controller
     {
         $admin->loadMissing('role.permissions');
 
-        return ['id' => $admin->id, 'name' => $admin->name, 'email' => $admin->email, 'role' => $admin->role?->code, 'permissions' => $admin->role?->permissions->pluck('code')->values() ?? []];
+        return ['id' => $admin->id, 'name' => $admin->name, 'email' => $admin->email, 'role' => $admin->role?->code, 'role_name' => $admin->role?->name, 'permissions' => $admin->role?->permissions->pluck('code')->values() ?? []];
     }
 }

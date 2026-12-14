@@ -503,7 +503,8 @@ test('logout e novo login não preservam aviso de operação anterior', async ({
     await page.evaluate(() => window.__backofficeRouter.navigate('platform-dashboard-final'));
     await page.locator('.admin-user-details').click();
     await page.locator('[data-dashboard-logout]').click();
-    await page.waitForURL('https://www.fokuscloud.com.br/');
+    // A saída volta para a raiz do próprio domínio (REI-793).
+    await page.waitForURL((url) => url.pathname === '/');
     await page.goto('/backoffice/empresas');
     expect(await page.evaluate(() => sessionStorage.getItem('audit-logout-event'))).toBe('confirmed');
     await expect(page.locator('#company-operation-page-status')).toBeHidden();

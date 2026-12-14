@@ -293,14 +293,22 @@ html[data-role="admin"] .sidebar-institutional img {
     cursor: pointer;
 }
 .admin-final-dashboard .admin-user-details,
-.admin-final-dashboard .admin-user-details:focus,
-.admin-final-dashboard .admin-user-details:focus-visible,
+.admin-final-dashboard .admin-user-details:focus:not(:focus-visible),
 .admin-final-dashboard .admin-user-details:active {
     outline: 0 !important;
     border: 0 !important;
     box-shadow: none !important;
     -webkit-appearance: none;
     appearance: none;
+}
+/* Foco de teclado visível nos controles do cabeçalho (REI-164). O clique de mouse não
+   aciona :focus-visible, então não há anel indevido ao abrir o menu com o ponteiro. */
+.admin-final-dashboard .admin-user-details:focus-visible,
+.admin-final-dashboard .admin-header-user .admin-notifications-button:focus-visible {
+    outline: 3px solid var(--fs-focus-color) !important;
+    outline-offset: 3px;
+    border-radius: 4px !important;
+    box-shadow: none !important;
 }
 .admin-final-dashboard .admin-user-menu {
     position: absolute;
@@ -437,8 +445,7 @@ html[data-role="admin"] .sidebar-institutional img {
     box-shadow: none !important;
     outline: none !important;
 }
-.admin-final-dashboard .admin-header-user .admin-notifications-button:focus,
-.admin-final-dashboard .admin-header-user .admin-notifications-button:focus-visible,
+.admin-final-dashboard .admin-header-user .admin-notifications-button:focus:not(:focus-visible),
 .admin-final-dashboard .admin-header-user .admin-notifications-button:active {
     outline: none !important;
     box-shadow: none !important;
