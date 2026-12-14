@@ -104,6 +104,6 @@ O layout da raiz (`app/layout.tsx`) lê a sessão e a autorização antes da pri
 ### Consequências de ler cabeçalhos no layout da raiz
 
 - **Páginas dinâmicas:** todas as páginas passam a ser renderizadas a cada pedido. A leitura acontece sempre, mesmo sem a API configurada. Se fosse condicional, o build pré-renderizaria as páginas e a leitura no servidor nunca rodaria.
-- **404 decidido antes do envio:** com a página dinâmica, o `loading.tsx` da raiz começa a ser enviado antes de a página rodar, e um `notFound()` dentro dela manteria o status `200`. A lista fechada das telas do site antigo é conferida no `proxy.ts`, que reescreve uma chave desconhecida para um caminho sem rota. Rotas inexistentes continuam respondendo `404`.
+- **404 decidido antes do envio:** com a página dinâmica, o `loading.tsx` da raiz começa a ser enviado antes de a página rodar, e um `notFound()` dentro dela manteria o status `200`. A lista fechada das telas do site antigo é conferida no `proxy.ts`, que responde ali mesmo com `404` e uma página curta. Uma reescrita para outra rota não serve: atrás do nginx, o host do `request.url` (`localhost`) difere do `HOSTNAME` do servidor (`127.0.0.1`), e o Next trata o destino como externo e responde `500`. Rotas inexistentes continuam respondendo `404` pelo roteador.
 - **Testes:** nos testes de navegador a API interna não está configurada, então eles exercitam o caminho do navegador. O caminho do servidor é coberto por `lib/server-session.test.ts`.
 
