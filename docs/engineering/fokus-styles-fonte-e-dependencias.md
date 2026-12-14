@@ -16,6 +16,15 @@ O pacote inteiro (`import 'fokus-styles'`) tem 441 KB de CSS, e o Law usa uns 30
 - O teste `apps/law-web/app/fokus-styles.test.ts` compila o arquivo e falha se o Law usar uma classe `fs-*` do pacote que ficou de fora, com o nome da classe. Ao usar um componente novo do Fokus Styles, acrescente o módulo dele no `.scss`.
 - Resultado: o CSS do Fokus Styles caiu de 323 KB para 62 KB minificado (44 KB para 12 KB com gzip), e o CSS inicial de uma tela, de cerca de 515 KB para cerca de 250 KB. Os estilos computados de 23 telas, nos temas claro e escuro, ficaram idênticos antes e depois.
 
+## Marca `law`
+O `<html>` do Law usa `data-fs-brand="law"`. A marca fica em [`apps/law-web/app/brand-law.css`](../../apps/law-web/app/brand-law.css), na camada `tokens` do pacote. Ela liga os tokens `--fs-*` que os componentes do pacote leem às cores e escalas do Law (`--law-*`, em `styles.css`):
+
+- primária, sucesso, alerta e perigo, com os pares de texto sobre elas (`--fs-color-on-*`);
+- neutros: texto, texto apagado, borda, superfície e fundo de passagem do mouse;
+- fonte e raios.
+
+As cores continuam nos `--law-*`, já com o par escuro em `light-dark()`, então uma regra só serve aos dois temas. O seletor `html[data-fs-brand="law"]` vence o tema escuro do pacote. Com cores forçadas (alto contraste do Windows), os neutros ficam com as cores de sistema do pacote. Uma cor nova do Law entra em `styles.css`; a marca só aponta para ela.
+
 Não copie arquivos de `dist/` do pacote para o Law e não aponte o Law para a pasta local: isso criaria uma segunda versão do tema sem proveniência. Para testar uma mudança antes de publicar, gere o pacote com `npm pack` em `packages/styles` e instale o `.tgz` só na sua máquina, sem commitar.
 
 ## Vulnerabilidades moderadas do `npm audit`
