@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { startOidcLogin } from '../../oidc-start';
+import { isSameOriginPost } from '../same-origin';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -12,6 +13,10 @@ const TICKET = /^[A-Za-z0-9_.:-]{3,40}$/;
  * O motivo vai por POST, nunca na URL, para não parar em registro de acesso.
  */
 export async function POST(request: NextRequest) {
+  // Recusa o formulário enviado por outro site, que poderia abrir sessão de suporte com unidade e motivo escolhidos por terceiros.
+  if (!isSameOriginPost(request.headers, process.env.CLOUD_OIDC_REDIRECT_URI)) {
+    return NextResponse.json({ error: 'cross_origin_request' }, { status: 403 });
+  }
   const form = await request.formData();
   const organizationId = String(form.get('organizationId') ?? '').trim();
   const unitId = String(form.get('unitId') ?? '').trim();

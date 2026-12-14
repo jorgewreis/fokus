@@ -3,6 +3,7 @@ import type { LawSession } from '@fokus/auth';
 import type { Pool } from 'mysql2/promise';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { AuthorizationSnapshot } from '../src/authorization.js';
+import { memoryInternalNonceRegistry } from '../src/internal-request-nonce.js';
 import { PROJECTION_MAX_SKEW_MS } from '../src/unit-projection.js';
 import {
   parseSummaryEnvelope, parseSummaryPayload, registerUnitSummaryIngestRoute, registerUnitSummaryRoutes, summarySignature, verifySummarySignature,
@@ -14,6 +15,7 @@ const secret = 'segredo-de-teste-com-mais-de-trinta-e-dois-bytes';
 const issuer = 'https://dev.fokuscloud.com.br';
 const timestamp = String(Date.UTC(2026, 11, 11, 12, 0, 0));
 const now = Date.UTC(2026, 11, 11, 12, 0, 30);
+const nonce = 'nonce-sintetico-do-resumo-01';
 const content = {
   updated_at: '2026-12-11T11:00:00Z',
   unit: { name: '1ª Vara Crime', public_name: 'Primeira Vara Crime de Ilhéus', organization_name: 'Tribunal sintético', document: '00.000.000/0001-00', address: 'Rua Sintética, 1', city: 'Ilhéus', contact: 'vara@example.test' },
@@ -25,13 +27,15 @@ const envelope = (payload = encode(content)): UnitSummaryEnvelope => ({ issuer, 
 
 describe('assinatura do resumo da unidade', () => {
   it('aceita a assinatura dentro da janela e recusa segredo, conteúdo, unidade ou horário trocados', () => {
-    const signature = summarySignature(secret, timestamp, envelope());
-    expect(verifySummarySignature(secret, timestamp, signature, envelope(), now)).toBe(true);
-    expect(verifySummarySignature('outro-segredo-com-mais-de-trinta-e-dois-bytes', timestamp, signature, envelope(), now)).toBe(false);
-    expect(verifySummarySignature(secret, timestamp, signature, envelope(encode({ ...content, unit: { ...content.unit, name: 'Outra' } })), now)).toBe(false);
-    expect(verifySummarySignature(secret, timestamp, signature, { ...envelope(), organizationId: 'outra-org' }, now)).toBe(false);
-    expect(verifySummarySignature(secret, timestamp, signature, envelope(), now + PROJECTION_MAX_SKEW_MS + 1)).toBe(false);
-    expect(verifySummarySignature(secret, timestamp, 'zz', envelope(), now)).toBe(false);
+    const signature = summarySignature(secret, timestamp, nonce, envelope());
+    expect(verifySummarySignature(secret, timestamp, nonce, signature, envelope(), now)).toBe(true);
+    expect(verifySummarySignature('outro-segredo-com-mais-de-trinta-e-dois-bytes', timestamp, nonce, signature, envelope(), now)).toBe(false);
+    expect(verifySummarySignature(secret, timestamp, nonce, signature, envelope(encode({ ...content, unit: { ...content.unit, name: 'Outra' } })), now)).toBe(false);
+    expect(verifySummarySignature(secret, timestamp, nonce, signature, { ...envelope(), organizationId: 'outra-org' }, now)).toBe(false);
+    expect(verifySummarySignature(secret, timestamp, nonce, signature, envelope(), now + PROJECTION_MAX_SKEW_MS + 1)).toBe(false);
+    expect(verifySummarySignature(secret, timestamp, nonce, 'zz', envelope(), now)).toBe(false);
+    expect(verifySummarySignature(secret, timestamp, 'outro-nonce-sintetico-01', signature, envelope(), now)).toBe(false);
+    expect(verifySummarySignature(secret, timestamp, 'curto', summarySignature(secret, timestamp, 'curto', envelope()), envelope(), now)).toBe(false);
   });
 });
 
@@ -93,15 +97,17 @@ function fakePool(options: { knownUnit?: string; storedAt?: Date } = {}) {
 describe('rotas do resumo da unidade', () => {
   let app: FastifyInstance;
   afterEach(async () => app.close());
+  let sequence = 0;
   const signed = (payload = encode(content), unit = '1vcrime-ilheus', at = timestamp) => {
     const body = { issuer, organization_id: 'tjba', unit_id: unit, payload };
-    const signature = summarySignature(secret, at, { issuer, organizationId: 'tjba', unitId: unit, payload });
-    return { body, headers: { 'x-fokus-timestamp': at, 'x-fokus-signature': signature } };
+    const requestNonce = `nonce-sintetico-${String(++sequence).padStart(8, '0')}`;
+    const signature = summarySignature(secret, at, requestNonce, { issuer, organizationId: 'tjba', unitId: unit, payload });
+    return { body, headers: { 'x-fokus-timestamp': at, 'x-fokus-nonce': requestNonce, 'x-fokus-signature': signature } };
   };
 
   async function buildIngest(db = fakePool()) {
     app = Fastify();
-    registerUnitSummaryIngestRoute(app, db.pool, { secret, issuer, now: () => now });
+    registerUnitSummaryIngestRoute(app, db.pool, { secret, issuer, now: () => now, nonces: memoryInternalNonceRegistry() });
     await app.ready();
     return db;
   }
@@ -127,6 +133,18 @@ describe('rotas do resumo da unidade', () => {
     expect(db.writes).toEqual([]);
     const old = signed(encode(content), '1vcrime-ilheus', String(Date.UTC(2026, 11, 11, 11, 0, 0)));
     expect((await app.inject({ method: 'POST', url: '/internal/unit-summaries', payload: old.body, headers: old.headers })).statusCode).toBe(401);
+  });
+  it('recusa a repetição de uma chamada e o identificador trocado ou ausente', async () => {
+    await buildIngest();
+    const { body, headers } = signed();
+    expect((await app.inject({ method: 'POST', url: '/internal/unit-summaries', payload: body, headers })).statusCode).toBe(200);
+    const replay = await app.inject({ method: 'POST', url: '/internal/unit-summaries', payload: body, headers });
+    expect(replay.statusCode).toBe(409);
+    expect(replay.json()).toEqual({ error: 'replayed_summary' });
+    const other = signed();
+    expect((await app.inject({ method: 'POST', url: '/internal/unit-summaries', payload: other.body, headers: { ...other.headers, 'x-fokus-nonce': 'nonce-sintetico-trocado-99' } })).statusCode).toBe(401);
+    const { 'x-fokus-nonce': _omitted, ...withoutNonce } = signed().headers;
+    expect((await app.inject({ method: 'POST', url: '/internal/unit-summaries', payload: body, headers: withoutNonce })).statusCode).toBe(401);
   });
   it('não substitui por um resumo mais antigo que o guardado', async () => {
     const db = await buildIngest(fakePool({ storedAt: new Date('2026-12-11T11:30:00Z') }));

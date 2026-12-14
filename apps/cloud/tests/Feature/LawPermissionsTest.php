@@ -9,6 +9,7 @@ use App\Services\LawAuthorizationService;
 use App\Services\LawUnitProjection;
 use App\Services\LawUnitSummaryProjection;
 use App\Services\PrefixedUlid;
+use App\Support\LawInternalSignature;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -85,9 +86,8 @@ class LawPermissionsTest extends TestCase
 
         Http::assertSent(function ($request): bool {
             $body = $request->data();
-            $expected = hash_hmac('sha256', implode("\n", [
-                $request->header('x-fokus-timestamp')[0], 'fokus-cloud', 'tjba', '1vcrime-ilheus', $body['payload'],
-            ]), 'segredo-de-teste');
+            $expected = LawInternalSignature::sign('segredo-de-teste', $request->header('x-fokus-timestamp')[0],
+                $request->header('x-fokus-nonce')[0], '/internal/unit-summaries', ['fokus-cloud', 'tjba', '1vcrime-ilheus', $body['payload']]);
             $payload = json_decode(base64_decode($body['payload']), true);
 
             return str_ends_with($request->url(), '/internal/unit-summaries')
@@ -272,6 +272,32 @@ class LawPermissionsTest extends TestCase
             && $request->hasHeader('x-fokus-signature') && $request->hasHeader('x-fokus-timestamp'));
     }
 
+    public function test_projection_signature_covers_a_single_use_nonce_method_and_path(): void
+    {
+        Http::fake(['*' => Http::response(['status' => 'active'], 200)]);
+        $secret = str_repeat('s', 40);
+        config(['services.law_api' => ['url' => 'http://law.test', 'issuer' => 'https://cloud.test', 'projection_secret' => $secret]]);
+        DB::table('law_units')->where('id', $this->unitId)->update(['law_organization_id' => 'tjba', 'law_unit_id' => '1vcrime-ilheus']);
+        $operator = $this->user('Operador Assinado', '74682489070', 'operador-assinado@example.test');
+        $membershipId = $this->membership($operator, 'usuario');
+        $this->lawMembership($membershipId, $this->roles['operator']);
+
+        app(LawUnitProjection::class)->forMembership($membershipId);
+        app(LawUnitProjection::class)->forMembership($membershipId);
+
+        $nonces = [];
+        Http::assertSent(function ($request) use ($secret, $operator, &$nonces): bool {
+            $nonce = $request->header('x-fokus-nonce')[0] ?? '';
+            $nonces[] = $nonce;
+            $expected = LawInternalSignature::sign($secret, $request->header('x-fokus-timestamp')[0], $nonce, '/internal/unit-projections',
+                ['https://cloud.test', $operator->id, 'tjba', '1vcrime-ilheus', 'server']);
+
+            return preg_match('/^[A-Za-z0-9_-]{16,64}$/', $nonce) === 1 && hash_equals($expected, $request->header('x-fokus-signature')[0]);
+        });
+        Http::assertSentCount(2);
+        $this->assertCount(2, array_unique($nonces));
+    }
+
     public function test_projection_survives_law_being_unreachable(): void
     {
         Http::fake(['*' => Http::failedConnection()]);
@@ -282,6 +308,23 @@ class LawPermissionsTest extends TestCase
         $this->lawMembership($membershipId, $this->roles['operator']);
 
         $this->assertSame(0, app(LawUnitProjection::class)->forMembership($membershipId));
+    }
+
+    public function test_command_reprojects_every_membership_in_linked_units(): void
+    {
+        Http::fake(['*' => Http::response(['status' => 'active'], 200)]);
+        config(['services.law_api' => ['url' => 'http://law.test', 'issuer' => 'https://cloud.test', 'projection_secret' => str_repeat('s', 40)]]);
+        DB::table('law_units')->where('id', $this->unitId)->update(['law_organization_id' => 'tjba', 'law_unit_id' => '1vcrime-ilheus']);
+        $operator = $this->user('Operador Reenvio', '15350946056', 'operador-reenvio@example.test');
+        $this->lawMembership($this->membership($operator, 'usuario'), $this->roles['operator']);
+        $expected = DB::table('law_unit_memberships')->where('law_unit_id', $this->unitId)->distinct()->count('company_membership_id');
+
+        $this->artisan('law:project-memberships')
+            ->expectsOutputToContain('vínculos consultados: '.$expected)
+            ->assertSuccessful();
+
+        Http::assertSentCount($expected);
+        Http::assertSent(fn ($request): bool => $request['subject'] === $operator->id && $request['role_code'] === 'server');
     }
 
     public function test_read_only_profile_is_projected_as_suspended_in_law(): void
@@ -411,6 +454,25 @@ class LawPermissionsTest extends TestCase
 
         $this->signedLawServicePost('/api/internal/law/people/registrations', $payload, nonce: 'nonce-repetido-0123456')->assertCreated();
         $this->signedLawServicePost('/api/internal/law/people/registrations', $payload, nonce: 'nonce-repetido-0123456')->assertStatus(409);
+    }
+
+    public function test_law_service_rejects_parameters_outside_the_signed_body(): void
+    {
+        $this->configureLawService();
+        $path = '/api/internal/law/people/registrations';
+        $payload = $this->registrationPayload($this->admin->id);
+        unset($payload['email']);
+        $body = (string) json_encode($payload);
+        $timestamp = (string) (int) round(microtime(true) * 1000);
+        $nonce = 'nonce-com-query-0123456';
+        $signature = VerifyLawServiceSignature::signature(str_repeat('s', 40), $timestamp, $nonce, 'POST', $path, $body);
+
+        // A assinatura confere com o corpo, mas o e-mail chega pela URL, fora do que foi assinado.
+        $this->call('POST', $path.'?email=intrusa%40example.test', [], [], [], [
+            'CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json',
+            'HTTP_X_FOKUS_TIMESTAMP' => $timestamp, 'HTTP_X_FOKUS_NONCE' => $nonce, 'HTTP_X_FOKUS_SIGNATURE' => $signature,
+        ], $body)->assertUnauthorized();
+        $this->assertDatabaseMissing('users', ['email' => 'intrusa@example.test']);
     }
 
     public function test_law_service_enforces_the_actor_permission_and_assignable_roles(): void

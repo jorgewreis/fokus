@@ -3,6 +3,7 @@ import type { Pool, RowDataPacket } from 'mysql2/promise';
 import type { FastifyInstance } from 'fastify';
 import { hasLawPermission } from './authorization.js';
 import { lawContext } from './permission-gate.js';
+import { INTERNAL_NONCE_PATTERN, mysqlInternalNonceRegistry, type InternalNonceRegistry } from './internal-request-nonce.js';
 import { PROJECTION_MAX_SKEW_MS } from './unit-projection.js';
 import { lockOrganizationUnit } from './production-policy-lock.js';
 
@@ -28,15 +29,24 @@ export type UnitSummary = {
 
 export type UnitSummaryEnvelope = { issuer: string; organizationId: string; unitId: string; payload: string };
 
-/** HMAC-SHA256 do envelope: o conteúdo viaja como texto base64, assinado como veio, sem depender de como cada lado serializa JSON. */
-export function summarySignature(secret: string, timestamp: string, envelope: UnitSummaryEnvelope): string {
-  return createHmac('sha256', secret).update([timestamp, envelope.issuer, envelope.organizationId, envelope.unitId, envelope.payload].join('\n')).digest('hex');
+/** Caminho lógico assinado, igual nos dois lados mesmo quando um proxy acrescenta prefixo à URL. */
+export const UNIT_SUMMARY_PATH = '/internal/unit-summaries';
+
+/**
+ * HMAC-SHA256 do envelope: o conteúdo viaja como texto base64, assinado como veio, sem depender de como cada lado serializa JSON.
+ * Cobre também o identificador de uso único, o método e o caminho (REI-791, I2).
+ */
+export function summarySignature(secret: string, timestamp: string, nonce: string, envelope: UnitSummaryEnvelope): string {
+  return createHmac('sha256', secret)
+    .update([timestamp, nonce, 'POST', UNIT_SUMMARY_PATH, envelope.issuer, envelope.organizationId, envelope.unitId, envelope.payload].join('\n'))
+    .digest('hex');
 }
 
-export function verifySummarySignature(secret: string, timestamp: string, signature: string, envelope: UnitSummaryEnvelope, now: number): boolean {
+export function verifySummarySignature(secret: string, timestamp: string, nonce: string, signature: string, envelope: UnitSummaryEnvelope, now: number): boolean {
   const sentAt = Number(timestamp);
   if (!Number.isSafeInteger(sentAt) || Math.abs(now - sentAt) > PROJECTION_MAX_SKEW_MS) return false;
-  const expected = Buffer.from(summarySignature(secret, timestamp, envelope), 'hex');
+  if (!INTERNAL_NONCE_PATTERN.test(nonce)) return false;
+  const expected = Buffer.from(summarySignature(secret, timestamp, nonce, envelope), 'hex');
   const received = Buffer.from(signature, 'hex');
   return received.length === expected.length && timingSafeEqual(received, expected);
 }
@@ -196,13 +206,17 @@ export async function readUnitSummary(pool: Pool, scope: { organizationId: strin
 }
 
 /** Endpoint interno chamado pelo Fokus Cloud, sem sessão de usuário e só com assinatura válida. */
-export function registerUnitSummaryIngestRoute(app: FastifyInstance, pool: Pool, options: { secret: string; issuer: string; now?: () => number }): void {
+export function registerUnitSummaryIngestRoute(app: FastifyInstance, pool: Pool, options: { secret: string; issuer: string; now?: () => number; nonces?: InternalNonceRegistry }): void {
   const now = options.now ?? Date.now;
+  const nonces = options.nonces ?? mysqlInternalNonceRegistry(pool);
+  // Caminho literal: a checagem de cobertura de autorização lê as rotas no código-fonte. Igual a UNIT_SUMMARY_PATH.
   app.post('/internal/unit-summaries', { config: { auth: 'public' } }, async (request, reply) => {
     const timestamp = String(request.headers['x-fokus-timestamp'] ?? '');
+    const nonce = String(request.headers['x-fokus-nonce'] ?? '');
     const signature = String(request.headers['x-fokus-signature'] ?? '');
     const envelope = parseSummaryEnvelope(request.body, options.issuer);
-    if (!envelope || !verifySummarySignature(options.secret, timestamp, signature, envelope, now())) return reply.code(401).send({ error: 'invalid_summary' });
+    if (!envelope || !verifySummarySignature(options.secret, timestamp, nonce, signature, envelope, now())) return reply.code(401).send({ error: 'invalid_summary' });
+    if (!await nonces.claim(nonce, Number(timestamp) + PROJECTION_MAX_SKEW_MS)) return reply.code(409).send({ error: 'replayed_summary' });
     const summary = parseSummaryPayload(envelope.payload);
     if (!summary) return reply.code(422).send({ error: 'invalid_summary_payload' });
     const result = await storeUnitSummary(pool, envelope, summary);

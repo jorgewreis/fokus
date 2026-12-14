@@ -14,19 +14,27 @@ const request: UnitProjectionRequest = {
 };
 const timestamp = String(Date.UTC(2026, 11, 6, 20, 0, 0));
 const now = Date.UTC(2026, 11, 6, 20, 0, 30);
+const nonce = 'nonce-sintetico-da-projecao';
 
 describe('projeção de lotação do Cloud para o Law', () => {
   it('aceita assinatura válida dentro da janela de tempo', () => {
-    const signature = projectionSignature(secret, timestamp, request);
-    expect(verifyProjectionSignature(secret, timestamp, signature, request, now)).toBe(true);
+    const signature = projectionSignature(secret, timestamp, nonce, request);
+    expect(verifyProjectionSignature(secret, timestamp, nonce, signature, request, now)).toBe(true);
   });
 
   it('rejeita assinatura de outro segredo, de outro papel ou de carimbo antigo', () => {
-    const signature = projectionSignature(secret, timestamp, request);
-    expect(verifyProjectionSignature('outro-segredo-com-mais-de-trinta-e-dois-bytes', timestamp, signature, request, now)).toBe(false);
-    expect(verifyProjectionSignature(secret, timestamp, signature, { ...request, roleCode: 'administrator' }, now)).toBe(false);
-    expect(verifyProjectionSignature(secret, timestamp, signature, request, now + PROJECTION_MAX_SKEW_MS + 1)).toBe(false);
-    expect(verifyProjectionSignature(secret, timestamp, 'zz', request, now)).toBe(false);
+    const signature = projectionSignature(secret, timestamp, nonce, request);
+    expect(verifyProjectionSignature('outro-segredo-com-mais-de-trinta-e-dois-bytes', timestamp, nonce, signature, request, now)).toBe(false);
+    expect(verifyProjectionSignature(secret, timestamp, nonce, signature, { ...request, roleCode: 'administrator' }, now)).toBe(false);
+    expect(verifyProjectionSignature(secret, timestamp, nonce, signature, request, now + PROJECTION_MAX_SKEW_MS + 1)).toBe(false);
+    expect(verifyProjectionSignature(secret, timestamp, nonce, 'zz', request, now)).toBe(false);
+  });
+
+  it('liga a assinatura ao identificador de uso único e recusa identificador fora do formato', () => {
+    const signature = projectionSignature(secret, timestamp, nonce, request);
+    expect(verifyProjectionSignature(secret, timestamp, 'outro-nonce-sintetico-01', signature, request, now)).toBe(false);
+    expect(verifyProjectionSignature(secret, timestamp, 'curto', projectionSignature(secret, timestamp, 'curto', request), request, now)).toBe(false);
+    expect(verifyProjectionSignature(secret, timestamp, 'com espaço inválido!!', projectionSignature(secret, timestamp, 'com espaço inválido!!', request), request, now)).toBe(false);
   });
 
   it('aceita apenas os papéis do Law e o emissor configurado', () => {

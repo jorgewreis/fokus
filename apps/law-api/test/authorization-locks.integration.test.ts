@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AuthorizationDeniedError, AuthorizationService, LAW_PERMISSIONS } from '../src/authorization.js';
 import { createLawDatabase } from '../src/database.js';
 import { ProductionPolicyService } from '../src/production-policy.js';
+import { memoryInternalNonceRegistry } from '../src/internal-request-nonce.js';
 import { projectionSignature, registerUnitProjectionRoutes } from '../src/unit-projection.js';
 
 const enabled = process.env.LAW_MYSQL_INTEGRATION === '1';
@@ -125,11 +126,12 @@ integration('authorization writer serialization in disposable MySQL', { timeout:
     } } as unknown as Pool;
     const app = Fastify();
     const secret = 'synthetic-projection-secret-32-characters';
-    registerUnitProjectionRoutes(app, delayedPool, { secret, issuer });
+    registerUnitProjectionRoutes(app, delayedPool, { secret, issuer, nonces: memoryInternalNonceRegistry() });
     const request = { issuer, subject: leadSubject, organizationId: org, unitId: unit, roleCode: null };
     const timestamp = String(Date.now());
+    const nonce = 'nonce-sintetico-da-trava-01';
     const projecting = app.inject({ method: 'POST', url: '/internal/unit-projections',
-      headers: { 'x-fokus-timestamp': timestamp, 'x-fokus-signature': projectionSignature(secret, timestamp, request) },
+      headers: { 'x-fokus-timestamp': timestamp, 'x-fokus-nonce': nonce, 'x-fokus-signature': projectionSignature(secret, timestamp, nonce, request) },
       payload: { issuer, subject: leadSubject, organization_id: org, unit_id: unit, role_code: null } });
     await locked;
     let finished = false;

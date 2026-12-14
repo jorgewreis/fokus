@@ -11,7 +11,7 @@ O Law abre as páginas **Convidar pessoa** e **Cadastrar pessoa** em Sistema > U
 | Rotas | `POST /api/internal/law/people/registrations` (cadastrar) e `POST /api/internal/law/people/invitations` (convidar) |
 | Autenticação | HMAC-SHA256 com `LAW_SERVICE_SECRET` (mínimo 32 bytes), distinto de `LAW_UNIT_PROJECTION_SECRET` |
 | Cabeçalhos | `x-fokus-timestamp` (ms; tolerância de 5 min), `x-fokus-nonce` (16 a 64 caracteres, uso único por 10 min), `x-fokus-signature` |
-| Texto assinado | `timestamp \n nonce \n MÉTODO \n caminho \n sha256(corpo)`; o caminho e o corpo entram na assinatura, então a mensagem não vale em outra rota nem alterada |
+| Texto assinado | `timestamp \n nonce \n MÉTODO \n caminho \n sha256(corpo)`; o caminho e o corpo entram na assinatura, então a mensagem não vale em outra rota nem alterada. A query string não entra na assinatura, por isso o Cloud recusa (401) qualquer chamada com parâmetro na URL (REI-791, I7) |
 | Autorização | O corpo traz `actor_subject` (id da conta no Cloud de quem pediu no Law). O Cloud exige `law.users.manage` no setor e só atribui perfis que essa pessoa pode atribuir (`actorMayAssignRole`), como no portal |
 | Corpo (cadastrar) | `actor_subject`, `organization_id`, `unit_id`, `role_code` (`unit_admin`, `chief_clerk` ou `operator`), `name`, `cpf`, `email` |
 | Corpo (convidar) | os mesmos campos de escopo e `email`; só funciona para conta que já existe no Cloud |
@@ -20,6 +20,21 @@ O Law abre as páginas **Convidar pessoa** e **Cadastrar pessoa** em Sistema > U
 | Idempotência | O Cloud recusa o segundo vínculo da mesma pessoa na empresa (409). O Law não repete a chamada sozinho, para não duplicar convites |
 | Timeout | 8 s no Law; sem nova tentativa automática |
 | Logs permitidos | ids, perfil, e-mail mascarado e resultado. **Nunca** CPF nem e-mail inteiro no Law; o Cloud audita o ator e o canal sem o CPF |
+
+## Contrato da interface Cloud → Law (REI-791, I2)
+
+| Item | Valor |
+| --- | --- |
+| Consumidor / produtor | Fokus Cloud (`LawUnitProjection`, `LawUnitSummaryProjection`) / law-api |
+| Rotas | `POST /internal/unit-projections` (lotação e papel no aceite do convite) e `POST /internal/unit-summaries` (resumo da unidade, a cada 15 min) |
+| Autenticação | HMAC-SHA256 com `LAW_UNIT_PROJECTION_SECRET`, o mesmo valor nos dois lados |
+| Cabeçalhos | `x-fokus-timestamp` (ms; tolerância de 5 min), `x-fokus-nonce` (16 a 64 caracteres de `A-Za-z0-9_-`), `x-fokus-signature` |
+| Texto assinado (lotação) | `timestamp \n nonce \n POST \n /internal/unit-projections \n issuer \n subject \n organization_id \n unit_id \n role_code` (papel nulo vira `-`) |
+| Texto assinado (resumo) | `timestamp \n nonce \n POST \n /internal/unit-summaries \n issuer \n organization_id \n unit_id \n payload` (o conteúdo em base64, como enviado) |
+| Uso único | A law-api grava o identificador em `law_internal_request_nonces` (migração 074) e recusa a repetição com 409; a limpeza de sessões apaga os vencidos a cada 15 min |
+| Erros | 401 assinatura, carimbo ou identificador inválido; 409 identificador repetido; 422 unidade inexistente ou conteúdo inválido |
+| Falha do Law | O aceite do convite não falha quando o Law está fora do ar; o Cloud registra o erro e `php artisan law:project-memberships` reenvia as lotações (todas, ou um vínculo pelo id) |
+| Publicação | Mudança incompatível com a versão anterior: Cloud e law-api sobem juntos, com a migração 074 aplicada antes. Enquanto só um lado estiver novo, as projeções são recusadas com 401; depois da publicação, `law:project-memberships` reenvia as lotações e `law:project-unit-summaries` (agendado a cada 15 min) os resumos |
 
 ## Efeito para a pessoa convidada
 

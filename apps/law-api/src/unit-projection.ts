@@ -1,6 +1,7 @@
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import type { Pool, RowDataPacket } from 'mysql2/promise';
 import type { FastifyInstance } from 'fastify';
+import { INTERNAL_NONCE_PATTERN, mysqlInternalNonceRegistry, type InternalNonceRegistry } from './internal-request-nonce.js';
 import { lockOrganizationUnit } from './production-policy-lock.js';
 
 /** Papéis do Law aceitos na projeção. A correspondência com os perfis do Cloud fica no próprio Cloud. */
@@ -9,6 +10,9 @@ export type ProjectedLawRole = (typeof PROJECTED_LAW_ROLES)[number];
 
 /** Tolerância para o carimbo de tempo da assinatura, em milissegundos. */
 export const PROJECTION_MAX_SKEW_MS = 5 * 60 * 1000;
+
+/** Caminho lógico assinado, igual nos dois lados mesmo quando um proxy acrescenta prefixo à URL. */
+export const UNIT_PROJECTION_PATH = '/internal/unit-projections';
 
 export type UnitProjectionRequest = {
   issuer: string;
@@ -19,16 +23,20 @@ export type UnitProjectionRequest = {
   roleCode: ProjectedLawRole | null;
 };
 
-/** Assinatura HMAC-SHA256 dos campos canônicos, separados por quebra de linha. */
-export function projectionSignature(secret: string, timestamp: string, request: UnitProjectionRequest): string {
-  const canonical = [timestamp, request.issuer, request.subject, request.organizationId, request.unitId, request.roleCode ?? '-'].join('\n');
+/**
+ * Assinatura HMAC-SHA256 dos campos canônicos, separados por quebra de linha. Cobre o carimbo de tempo, o identificador
+ * de uso único, o método e o caminho (REI-791, I2), além dos campos do corpo.
+ */
+export function projectionSignature(secret: string, timestamp: string, nonce: string, request: UnitProjectionRequest): string {
+  const canonical = [timestamp, nonce, 'POST', UNIT_PROJECTION_PATH, request.issuer, request.subject, request.organizationId, request.unitId, request.roleCode ?? '-'].join('\n');
   return createHmac('sha256', secret).update(canonical).digest('hex');
 }
 
-export function verifyProjectionSignature(secret: string, timestamp: string, signature: string, request: UnitProjectionRequest, now: number): boolean {
+export function verifyProjectionSignature(secret: string, timestamp: string, nonce: string, signature: string, request: UnitProjectionRequest, now: number): boolean {
   const sentAt = Number(timestamp);
   if (!Number.isSafeInteger(sentAt) || Math.abs(now - sentAt) > PROJECTION_MAX_SKEW_MS) return false;
-  const expected = Buffer.from(projectionSignature(secret, timestamp, request), 'hex');
+  if (!INTERNAL_NONCE_PATTERN.test(nonce)) return false;
+  const expected = Buffer.from(projectionSignature(secret, timestamp, nonce, request), 'hex');
   const received = Buffer.from(signature, 'hex');
   return received.length === expected.length && timingSafeEqual(received, expected);
 }
@@ -53,15 +61,22 @@ export function parseUnitProjectionBody(body: unknown, expectedIssuer: string): 
  * Só responde a chamadas com assinatura válida do segredo compartilhado, e grava de forma idempotente
  * a lotação e o papel, de modo que a repetição de uma chamada não altera o resultado.
  */
-export function registerUnitProjectionRoutes(app: FastifyInstance, pool: Pool, options: { secret: string; issuer: string; now?: () => number }): void {
+export function registerUnitProjectionRoutes(app: FastifyInstance, pool: Pool, options: { secret: string; issuer: string; now?: () => number; nonces?: InternalNonceRegistry }): void {
   const now = options.now ?? Date.now;
+  const nonces = options.nonces ?? mysqlInternalNonceRegistry(pool);
 
+  // Caminho literal: a checagem de cobertura de autorização lê as rotas no código-fonte. Igual a UNIT_PROJECTION_PATH.
   app.post('/internal/unit-projections', { config: { auth: 'public' } }, async (request, reply) => {
     const timestamp = String(request.headers['x-fokus-timestamp'] ?? '');
+    const nonce = String(request.headers['x-fokus-nonce'] ?? '');
     const signature = String(request.headers['x-fokus-signature'] ?? '');
     const parsed = parseUnitProjectionBody(request.body, options.issuer);
-    if (!parsed || !verifyProjectionSignature(options.secret, timestamp, signature, parsed, now())) {
+    if (!parsed || !verifyProjectionSignature(options.secret, timestamp, nonce, signature, parsed, now())) {
       return reply.code(401).send({ error: 'invalid_projection' });
+    }
+    // Uma chamada capturada não pode ser repetida: o identificador só vale uma vez durante a janela de tolerância.
+    if (!await nonces.claim(nonce, Number(timestamp) + PROJECTION_MAX_SKEW_MS)) {
+      return reply.code(409).send({ error: 'replayed_projection' });
     }
 
     const connection = await pool.getConnection();
