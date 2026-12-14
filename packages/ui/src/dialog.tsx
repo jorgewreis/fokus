@@ -130,13 +130,16 @@ export function Dialog({ placement = 'side', modal = true, dismissOnBackdrop = f
         event.preventDefault();
         requestDismiss();
       }}
+      // `cancel` e `close` não borbulham no DOM, mas o React os repassa pela árvore de componentes: o de uma janela aberta
+      // dentro desta chegaria aqui e fecharia as duas. Só valem os da própria janela.
       onCancel={(event) => {
+        if (event.target !== event.currentTarget) return;
         event.preventDefault();
         requestDismiss();
       }}
       // Chrome closes a dialog without asking (no cancel event) when Escape is pressed again with no user activation
       // in between; the parent still has to know the dialog is gone.
-      onClose={() => { if (present) dismissRef.current.onDismiss(); }}
+      onClose={(event) => { if (event.target === event.currentTarget && present) dismissRef.current.onDismiss(); }}
     >
       {children}
     </m.dialog>
