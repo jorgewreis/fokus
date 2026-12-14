@@ -9,7 +9,9 @@ class SubscriptionBillingManager
 {
     public function checkoutChange(string $subscriptionId, array $result, string $payerEmail, string $returnPath, ?string $adminId = null): array
     {
-        if ($result['status'] !== 'aguardando_pagamento') return [...$result, 'checkout_url' => null];
+        if ($result['status'] !== 'aguardando_pagamento') {
+            return [...$result, 'checkout_url' => null];
+        }
         $subscription = DB::table('subscriptions')->where('id', $subscriptionId)->first();
         $client = app(MercadoPagoClient::class);
         $paymentId = null;
@@ -35,6 +37,7 @@ class SubscriptionBillingManager
                 abort_unless(is_string($url) && $url !== '' && ! empty($preference['id']), 502, 'Não foi possível obter o link de pagamento.');
                 DB::table('payments')->where('id', $paymentId)->update(['provider_preference_id' => $preference['id'],
                     'provider_checkout_url' => $url, 'provider_payload_sanitized' => json_encode($client->sanitizePayload($preference)), 'updated_at' => now()]);
+
                 return [...$result, 'checkout_url' => $url];
             }
             if ($subscription->provider_subscription_id) {
@@ -45,10 +48,13 @@ class SubscriptionBillingManager
                 ]], 'law-change-'.$result['id']);
             }
             $applied = app(SubscriptionChangeManager::class)->applyApprovedChange($result['id'], $adminId);
+
             return [...$result, 'status' => 'aplicada', 'after' => $applied['after'], 'checkout_url' => null];
         } catch (\Throwable $exception) {
             DB::table('subscription_changes')->where('id', $result['id'])->where('status', 'aguardando_pagamento')->update(['status' => 'falhou', 'updated_at' => now()]);
-            if ($paymentId) DB::table('payments')->where('id', $paymentId)->update(['status' => 'cancelado', 'updated_at' => now()]);
+            if ($paymentId) {
+                DB::table('payments')->where('id', $paymentId)->update(['status' => 'cancelado', 'updated_at' => now()]);
+            }
             $this->releaseChangeVoucher($result['after'] ?? []);
             throw $exception;
         }
@@ -56,7 +62,9 @@ class SubscriptionBillingManager
 
     private function releaseChangeVoucher(array $snapshot): void
     {
-        if (! empty($snapshot['upgrade_voucher_reservation_id'])) app(VoucherManager::class)->release($snapshot['upgrade_voucher_reservation_id']);
+        if (! empty($snapshot['upgrade_voucher_reservation_id'])) {
+            app(VoucherManager::class)->release($snapshot['upgrade_voucher_reservation_id']);
+        }
     }
 
     /**
@@ -82,7 +90,7 @@ class SubscriptionBillingManager
             $subscription = DB::table('subscriptions')->where('id', $payment->subscription_id)->lockForUpdate()->first();
             if (empty($payment->subscription_change_id) && $subscription && ! $subscription->provider_subscription_id && DB::table('voucher_redemptions as redemption')
                 ->join('vouchers as voucher', 'voucher.id', '=', 'redemption.voucher_id')
-                ->where('redemption.subscription_id', $subscription->id)->where(fn ($query) => \App\Services\VoucherManager::freeBenefit($query))
+                ->where('redemption.subscription_id', $subscription->id)->where(fn ($query) => VoucherManager::freeBenefit($query))
                 ->exists()) {
                 return [$subscription, null];
             }
@@ -118,6 +126,7 @@ class SubscriptionBillingManager
                     if (! empty($remote['id'])) {
                         return [$subscription, ['type' => 'refund_cancelled_change', 'payment_id' => $payment->id, 'provider_payment_id' => (string) $remote['id'], 'change_id' => $change->id]];
                     }
+
                     return [$subscription, null];
                 }
                 if ($change && $change->status === 'aguardando_pagamento') {
@@ -127,6 +136,7 @@ class SubscriptionBillingManager
                             $reservation = DB::table('voucher_redemption_reservations')->where('id', $after['upgrade_voucher_reservation_id'])->lockForUpdate()->first();
                             if (! $reservation || $reservation->status !== 'pending' || now()->gt($reservation->expires_at)) {
                                 abort_unless(! empty($remote['id']), 422, 'Pagamento sem identificação para devolver a cobrança de voucher expirado.');
+
                                 return [$subscription, ['type' => 'refund_expired_voucher_change', 'payment_id' => $payment->id, 'provider_payment_id' => (string) $remote['id'], 'change_id' => $change->id]];
                             }
                         }

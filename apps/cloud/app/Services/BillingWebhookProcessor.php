@@ -20,8 +20,7 @@ class BillingWebhookProcessor
         private readonly MercadoPagoClient $client,
         private readonly SubscriptionBillingManager $billing,
         private readonly VoucherManager $vouchers,
-    ) {
-    }
+    ) {}
 
     public function process(Request $request): string
     {
@@ -48,6 +47,7 @@ class BillingWebhookProcessor
         try {
             if (! $resourceId) {
                 $this->mark($eventId, 'ignored');
+
                 return 'ignored';
             }
             if (in_array($type, ['subscription_preapproval', 'preapproval'], true)) {
@@ -58,9 +58,11 @@ class BillingWebhookProcessor
                 $this->processPayment($resourceId, $requestId);
             } else {
                 $this->mark($eventId, 'ignored');
+
                 return 'ignored';
             }
             $this->mark($eventId, 'processed');
+
             return 'processed';
         } catch (\Throwable $exception) {
             $this->mark($eventId, 'failed', app(AuditSanitizer::class)->sanitizeText(mb_substr($exception->getMessage(), 0, 1000)));
@@ -129,7 +131,7 @@ class BillingWebhookProcessor
             && DB::table('voucher_redemption_reservations as reservation')
                 ->join('vouchers as voucher', 'voucher.id', '=', 'reservation.voucher_id')
                 ->where('reservation.subscription_id', $subscription->id)->where('reservation.status', 'pending')
-                ->where(fn ($query) => \App\Services\VoucherManager::freeBenefit($query, 'reservation'))->exists()) {
+                ->where(fn ($query) => VoucherManager::freeBenefit($query, 'reservation'))->exists()) {
             return;
         }
         DB::table('subscriptions')->where('id', $subscription->id)->update([
@@ -230,7 +232,10 @@ class BillingWebhookProcessor
     private function safeIdentifier(string $value): ?string
     {
         $value = app(AuditSanitizer::class)->sanitizeText(trim($value));
-        if ($value === '' || ! preg_match('/^[A-Za-z0-9._:-]{1,128}$/', $value) || str_contains($value, '[redigido]')) return null;
+        if ($value === '' || ! preg_match('/^[A-Za-z0-9._:-]{1,128}$/', $value) || str_contains($value, '[redigido]')) {
+            return null;
+        }
+
         return $value;
     }
 
@@ -238,6 +243,7 @@ class BillingWebhookProcessor
     {
         $value = app(AuditSanitizer::class)->sanitizeText(trim($value));
         $value = preg_replace('/[^A-Za-z0-9_.:-]/', '', $value) ?? '';
+
         return $value === '' ? null : mb_substr($value, 0, 160);
     }
 }

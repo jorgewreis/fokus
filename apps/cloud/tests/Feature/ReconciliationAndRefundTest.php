@@ -324,7 +324,7 @@ class ReconciliationAndRefundTest extends TestCase
         $admin = $this->admin('superadministrador');
         $id = $this->actingAs($requester, 'platform')->postJson('/api/backoffice/refunds', ['payment_id' => $fixture['payment_id'], 'amount' => 10, 'allowed_case' => 'erro_tecnico', 'reason' => 'Teste'])->assertCreated()->json('id');
         $this->actingAs($admin, 'platform')->patchJson('/api/backoffice/refunds/'.$id, ['action' => 'aprovar', 'reason' => 'Teste'])->assertOk();
-        Http::fake(fn () => throw new \RuntimeException('timeout simulado'));
+        Http::fake(fn () => throw new RuntimeException('timeout simulado'));
         $this->actingAs($admin, 'platform')->patchJson('/api/backoffice/refunds/'.$id, ['action' => 'executar', 'reason' => 'Teste'])->assertStatus(202)->assertJsonPath('status', 'executando');
         $this->actingAs($admin, 'platform')->patchJson('/api/backoffice/refunds/'.$id, ['action' => 'executar', 'reason' => 'Teste'])->assertStatus(409);
         $this->actingAs($admin, 'platform')->patchJson('/api/backoffice/refunds/'.$id, ['action' => 'recusar', 'reason' => 'Teste'])->assertUnprocessable();
