@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -72,11 +73,34 @@ class OidcController extends Controller
     {
         $details = openssl_pkey_get_details($this->privateKey());
         abort_unless(is_array($details) && isset($details['rsa']['n'], $details['rsa']['e']), 503);
+        $keys = [$this->publicJwk($this->keyId(), $details)];
 
-        return response()->json(['keys' => [[
-            'kty' => 'RSA', 'use' => 'sig', 'alg' => 'RS256', 'kid' => $this->keyId(),
+        // Rotação (REI-791, I8): chaves só de verificação, publicadas antes e depois da troca da chave de assinatura.
+        // Uma chave adicional ilegível sai da lista com aviso no log, sem derrubar o login.
+        foreach (config('services.fokus_oidc.published_public_keys', []) as $kid => $path) {
+            if ($kid === $this->keyId() || count($keys) >= 8) {
+                continue;
+            }
+            $public = is_file($path) ? openssl_pkey_get_public((string) file_get_contents($path)) : false;
+            $extra = $public ? openssl_pkey_get_details($public) : false;
+            if (! is_array($extra) || ($extra['type'] ?? null) !== OPENSSL_KEYTYPE_RSA || ! isset($extra['rsa']['n'], $extra['rsa']['e'])) {
+                Log::warning('Chave pública adicional do OIDC ignorada: arquivo ausente ou inválido.', ['kid' => $kid]);
+
+                continue;
+            }
+            $keys[] = $this->publicJwk((string) $kid, $extra);
+        }
+
+        return response()->json(['keys' => $keys])->header('Cache-Control', 'public, max-age=300');
+    }
+
+    /** @param  array{rsa: array{n: string, e: string}}  $details */
+    private function publicJwk(string $kid, array $details): array
+    {
+        return [
+            'kty' => 'RSA', 'use' => 'sig', 'alg' => 'RS256', 'kid' => $kid,
             'n' => $this->base64url($details['rsa']['n']), 'e' => $this->base64url($details['rsa']['e']),
-        ]]])->header('Cache-Control', 'public, max-age=300');
+        ];
     }
 
     public function authorize(Request $request): Response
