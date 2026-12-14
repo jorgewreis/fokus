@@ -1,6 +1,6 @@
 'use client';
 
-import { Button, EmptyState, LoadingState, PageShell, StateCard } from '@fokus/ui';
+import { Button, DataTable, EmptyState, LoadingState, PageShell, StateCard } from '@fokus/ui';
 import type { LawExpeditionTemplate, LawOpenTemplateExpedition, LawTaskModel, LawWorkSpaceSummary } from '@fokus/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
@@ -510,14 +510,13 @@ function TemplateDetail({ spaceId, template, onNewVersion, onChanged, onRemoved 
         {viewed && (
           <>
             <p className="templates-meta">Publicada em {new Date(viewed.publishedAt).toLocaleString('pt-BR', { timeZone: 'America/Bahia' })}</p>
-            <table className="task-table task-table--comfortable" aria-label={`Tarefas da versão ${viewed.number}`}>
-              <thead><tr><th scope="col">Ordem</th><th scope="col">Tarefa</th><th scope="col">Prazo</th></tr></thead>
-              <tbody>
-                {viewed.tasks.map((task) => (
-                  <tr key={task.position}><td>{task.position}</td><td>{task.title}</td><td>{task.dueInDays} dias</td></tr>
-                ))}
-              </tbody>
-            </table>
+            <DataTable className="task-table task-table--comfortable" aria-label={`Tarefas da versão ${viewed.number}`} rows={viewed.tasks}
+              getRowId={(task) => String(task.position)}
+              columns={[
+                { id: 'position', header: 'Ordem', cell: (task) => task.position },
+                { id: 'title', header: 'Tarefa', cell: (task) => task.title },
+                { id: 'due', header: 'Prazo', cell: (task) => `${task.dueInDays} dias` },
+              ]} />
           </>
         )}
       </section>

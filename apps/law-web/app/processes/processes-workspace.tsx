@@ -1,6 +1,6 @@
 'use client';
 
-import { Button, Dialog, LoadingState, PageShell, StateCard } from '@fokus/ui';
+import { Button, DataTable, Dialog, LoadingState, PageShell, StateCard } from '@fokus/ui';
 import { LAW_LEGAL_PRIORITY_CODES, type LawLegalPriorityCode, type LawProcess, type LawProcessListItem, type LawProcessSummary } from '@fokus/contracts';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -239,46 +239,35 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
       )}
       {moveFailed && <p className="processes-help" role="alert" style={{ padding: '0 16px' }}>Não foi possível mover o processo.</p>}
       {view.status === 'ready' && view.items.length > 0 && (
-        <div className="task-table-scroll">
-          <table className="task-table processes-table">
-            <thead><tr>
-              <th>Número CNJ</th>
-              {show('sector') && <th>Setor</th>}
-              {show('subjects') && <th>Assuntos</th>}
-              {show('situation') && <th>Situação</th>}
-              {show('lastConsulted') && <th>Última consulta</th>}
-              {show('secrecy') && <th>Sigilo</th>}
-              {canCreate && targets.length > 0 && <th aria-label="Ações" />}
-            </tr></thead>
-            <tbody>
-              {view.items.map((item) => (
-                <tr key={item.id} className={open?.id === item.id ? 'is-open' : undefined}>
-                  <td><span className="processes-number"><button type="button" className="processes-row" onClick={() => openProcess(item)}>{item.cnj}</button>{item.hasNews && <NewMark />}</span>
-                    <span className={item.className ? 'processes-class' : 'processes-class processes-class--empty'}>{item.className ?? 'Classe não informada'}</span></td>
-                  {show('sector') && <td>{item.sector ? (
-                    <span className="processes-sector"><span className={`processes-tag ${SECTOR_CLASS(item.sector.name)}`}>{item.sector.name}</span>
-                      {item.sector.since && item.sector.origin && <span className="processes-sector-note">{`${daysAgo(item.sector.since)} · ${item.sector.act ? `${item.sector.act} · ` : ''}${originLabel[item.sector.origin]}`}</span>}</span>
-                  ) : '—'}</td>}
-                  {show('subjects') && <td>{item.subjects.length > 0 ? item.subjects.join(' · ') : '—'}</td>}
-                  {show('situation') && <td>{item.situation
-                    ? item.situation.text : '—'}</td>}
-                  {show('lastConsulted') && <td className="processes-date">{item.lastConsultedAt && item.lastConsultedSource
-                    ? shortDate(item.lastConsultedAt) : '—'}</td>}
-                  {show('secrecy') && <td><span className={`processes-tag${item.confidentialityLevel > 0 ? ' processes-tag--secret' : ''}`}>
-                    {secrecyLabel(item.confidentialityLevel)}</span></td>}
-                  {canCreate && targets.length > 0 && (() => {
-                    const other = targets.find((target) => target.id !== item.sector?.id);
-                    return <td>{other && (
-                      <ActionMenu label={`Ações do processo ${item.cnj}`}>
-                        <li><button type="button" onClick={() => void moveTo(item, other.id)}>Mover para o {other.name}</button></li>
-                      </ActionMenu>
-                    )}</td>;
-                  })()}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <DataTable className="task-table processes-table" scroll={{ className: 'task-table-scroll' }} rows={view.items} getRowId={(item) => item.id}
+          rowClassName={(item) => (open?.id === item.id ? 'is-open' : undefined)}
+          hidden={[...allColumns.filter((column) => !show(column)), ...(canCreate && targets.length > 0 ? [] : ['actions'])]}
+          columns={[
+            { id: 'cnj', header: 'Número CNJ', cell: (item) => (
+              <>
+                <span className="processes-number"><button type="button" className="processes-row" onClick={() => openProcess(item)}>{item.cnj}</button>{item.hasNews && <NewMark />}</span>
+                <span className={item.className ? 'processes-class' : 'processes-class processes-class--empty'}>{item.className ?? 'Classe não informada'}</span>
+              </>
+            ) },
+            { id: 'sector', header: 'Setor', cell: (item) => (item.sector ? (
+                <span className="processes-sector"><span className={`processes-tag ${SECTOR_CLASS(item.sector.name)}`}>{item.sector.name}</span>
+                  {item.sector.since && item.sector.origin && <span className="processes-sector-note">{`${daysAgo(item.sector.since)} · ${item.sector.act ? `${item.sector.act} · ` : ''}${originLabel[item.sector.origin]}`}</span>}</span>
+              ) : '—') },
+            { id: 'subjects', header: 'Assuntos', cell: (item) => (item.subjects.length > 0 ? item.subjects.join(' · ') : '—') },
+            { id: 'situation', header: 'Situação', cell: (item) => item.situation?.text ?? '—' },
+            { id: 'lastConsulted', header: 'Última consulta', className: 'processes-date', cell: (item) => (item.lastConsultedAt && item.lastConsultedSource ? shortDate(item.lastConsultedAt) : '—') },
+            { id: 'secrecy', header: 'Sigilo', cell: (item) => (
+              <span className={`processes-tag${item.confidentialityLevel > 0 ? ' processes-tag--secret' : ''}`}>{secrecyLabel(item.confidentialityLevel)}</span>
+            ) },
+            { id: 'actions', header: 'Ações', hiddenHeader: true, cell: (item) => {
+              const other = targets.find((target) => target.id !== item.sector?.id);
+              return other && (
+                <ActionMenu label={`Ações do processo ${item.cnj}`}>
+                  <li><button type="button" onClick={() => void moveTo(item, other.id)}>Mover para o {other.name}</button></li>
+                </ActionMenu>
+              );
+            } },
+          ]} />
       )}
       {open && typeof document !== 'undefined' && createPortal(
         <ViewTransition enter="law-slide-in" exit="law-slide-out" update={processSwap} default="none">

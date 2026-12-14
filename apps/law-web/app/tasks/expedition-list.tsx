@@ -3,15 +3,14 @@
 import { AnimatePresence } from 'motion/react';
 import type { AssignmentCandidate } from './assignment-candidate';
 
-import { Button, Checkbox, ConfidentialityBadge, EmptyState, LoadingState, StateCard, WorkStatusBadge } from '@fokus/ui';
+import { Button, Checkbox, ConfidentialityBadge, DataTable, EmptyState, LoadingState, StateCard, WorkStatusBadge, type DataColumn } from '@fokus/ui';
 import {
   EXPEDITION_PRIORITIES,
   LAW_TASK_LIST_DEFAULT_PAGE_SIZE,
   type LawExpeditionList,
   type LawExpeditionListRow,
 } from '@fokus/contracts';
-import { columnVisibilityFeature, createColumnHelper, tableFeatures, useTable } from '@tanstack/react-table';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { LawApiError, lawGet } from '../../lib/law-api';
 import { plural, priorityLabels, shortDay } from './format';
 import { ExpeditionPanel } from './item-panel';
@@ -26,9 +25,6 @@ import { ActionMenu } from './task-table';
 import { ToolMenu } from './tool-menu';
 import { StreamIcon } from '../stream-icon';
 import { DEADLINE_ICON } from './deadline-state';
-
-const features = tableFeatures({ columnVisibilityFeature });
-const helper = createColumnHelper<typeof features, LawExpeditionListRow>();
 
 const labels: Record<string, string> = {
   title: 'Expedição', document: 'Documento', recipient: 'Destinatário', origin: 'Origem', priority: 'Prioridade', stage: 'Situação',
@@ -48,71 +44,71 @@ function loadDisplay(): ExpeditionDisplayPreferences {
   };
 }
 
-const columnsFor = (onOpen: (row: LawExpeditionListRow) => void) => helper.columns([
-  helper.display({
+const columnsFor = (onOpen: (row: LawExpeditionListRow) => void): DataColumn<LawExpeditionListRow>[] => ([
+  {
     id: 'title',
-    cell: ({ row }) => (
+    cell: (row) => (
       <span className="expedition-title">
-        <b>{row.original.title}</b>
+        <b>{row.title}</b>
         <span className="task-cnj">
-          {row.original.cnj}
-          {row.original.confidentialityLevel > 0 && <ConfidentialityBadge level={row.original.confidentialityLevel} compact />}
+          {row.cnj}
+          {row.confidentialityLevel > 0 && <ConfidentialityBadge level={row.confidentialityLevel} compact />}
         </span>
       </span>
     ),
-  }),
-  helper.display({
+  },
+  {
     id: 'document',
-    cell: ({ row }) => row.original.document
-      ? <span className="expedition-document"><span className="task-tag">{row.original.document.type}</span>{row.original.document.number && <b> {row.original.document.number}</b>}</span>
+    cell: (row) => row.document
+      ? <span className="expedition-document"><span className="task-tag">{row.document.type}</span>{row.document.number && <b> {row.document.number}</b>}</span>
       : <span className="task-muted">—</span>,
-  }),
-  helper.display({
+  },
+  {
     id: 'recipient',
-    cell: ({ row }) => row.original.document?.recipient
+    cell: (row) => row.document?.recipient
       ? (
         <span className="expedition-recipient">
-          {row.original.document.recipient}
-          {row.original.document.fulfillmentSector && <span className="task-muted"> Cumpre: {row.original.document.fulfillmentSector}</span>}
+          {row.document.recipient}
+          {row.document.fulfillmentSector && <span className="task-muted"> Cumpre: {row.document.fulfillmentSector}</span>}
         </span>
       )
       : <span className="task-muted">—</span>,
-  }),
-  helper.display({ id: 'origin', cell: ({ row }) => <span className="task-muted">{row.original.origin}</span> }),
-  helper.display({ id: 'priority', cell: ({ row }) => <span className="task-tag">{priorityLabels[row.original.priority]}</span> }),
-  helper.display({ id: 'stage', cell: ({ row }) => <WorkStatusBadge name={row.original.stage.name} category={row.original.stage.category} /> }),
-  helper.display({
+  },
+  { id: 'origin', cell: (row) => <span className="task-muted">{row.origin}</span> },
+  { id: 'priority', cell: (row) => <span className="task-tag">{priorityLabels[row.priority]}</span> },
+  { id: 'stage', cell: (row) => <WorkStatusBadge name={row.stage.name} category={row.stage.category} /> },
+  {
     id: 'progress',
-    cell: ({ row }) => (
+    cell: (row) => (
       <span className="expedition-progress">
-        <span className="expedition-progress__bar" aria-hidden="true"><i style={{ width: `${row.original.progress}%` }} /></span>
-        <span className="task-muted">{row.original.completed} de {row.original.tasks} · {row.original.progress}%</span>
+        <span className="expedition-progress__bar" aria-hidden="true"><i style={{ width: `${row.progress}%` }} /></span>
+        <span className="task-muted">{row.completed} de {row.tasks} · {row.progress}%</span>
       </span>
     ),
-  }),
-  helper.display({
+  },
+  {
     id: 'overdue',
-    cell: ({ row }) => row.original.overdue > 0
-      ? <span className="task-due--overdue"><StreamIcon name={DEADLINE_ICON.overdue} /> {plural(row.original.overdue, 'vencida', 'vencidas')}</span>
-      : <span className="task-muted">{row.original.dueToday > 0 ? `${row.original.dueToday} a vencer hoje` : 'nenhuma'}</span>,
-  }),
-  helper.display({
+    cell: (row) => row.overdue > 0
+      ? <span className="task-due--overdue"><StreamIcon name={DEADLINE_ICON.overdue} /> {plural(row.overdue, 'vencida', 'vencidas')}</span>
+      : <span className="task-muted">{row.dueToday > 0 ? `${row.dueToday} a vencer hoje` : 'nenhuma'}</span>,
+  },
+  {
     id: 'pending',
-    cell: ({ row }) => row.original.pendingConfirmation > 0
-      ? <span className="task-pending">{row.original.pendingConfirmation} aguardando</span>
+    cell: (row) => row.pendingConfirmation > 0
+      ? <span className="task-pending">{row.pendingConfirmation} aguardando</span>
       : <span className="task-muted">nenhuma</span>,
-  }),
-  helper.display({ id: 'due', cell: ({ row }) => row.original.nextDueAt ? shortDay(row.original.nextDueAt) : <span className="task-muted">—</span> }),
-  helper.display({ id: 'created', cell: ({ row }) => <span className="task-muted">{shortDay(row.original.createdAt)}</span> }),
-  helper.display({
+  },
+  { id: 'due', cell: (row) => row.nextDueAt ? shortDay(row.nextDueAt) : <span className="task-muted">—</span> },
+  { id: 'created', cell: (row) => <span className="task-muted">{shortDay(row.createdAt)}</span> },
+  {
     id: 'open',
-    cell: ({ row }) => (
-      <ActionMenu label={`Ações de ${row.original.title}`}>
-        <li><button type="button" aria-label={`Dados da expedição ${row.original.title}`} onClick={() => onOpen(row.original)}>Abrir expedição</button></li>
+    cell: (row) => (
+      <ActionMenu label={`Ações de ${row.title}`}>
+        <li><button type="button" aria-label={`Dados da expedição ${row.title}`} onClick={() => onOpen(row)}>Abrir expedição</button></li>
       </ActionMenu>
     ),
-  }),
-]);
+  },
+] satisfies Omit<DataColumn<LawExpeditionListRow>, 'header'>[]).map((column) => ({ ...column, header: labels[column.id], className: `task-col task-col--${column.id}` }));
 
 type Filters = { q: string; mine: boolean; due: '' | 'overdue' | 'today'; pending: boolean; priority: string; sort: string };
 const empty: Filters = { q: '', mine: false, due: '', pending: false, priority: '', sort: '' };
@@ -192,13 +188,7 @@ export function ExpeditionList({ spaceId, stages, canChange, canCancel, adding }
   const setDensity = (density: ListDensity) => saveDisplay({ ...display, density });
   const setWidth = (width: ListWidth) => saveDisplay({ ...display, width });
 
-  const table = useTable({
-    features,
-    columns: columnsFor((row) => setOpened(row.id)),
-    data: list?.items ?? [],
-    getRowId: (row) => row.id,
-    state: { columnVisibility: Object.fromEntries(columnIds.map((id) => [id, shown(id)])) },
-  });
+  const columns = useMemo(() => columnsFor((row) => setOpened(row.id)), []);
   const chip = (text: string, pressed: boolean, next: Partial<Filters>, count?: number) => (
     <button type="button" className="task-chip" aria-pressed={pressed} onClick={() => change(next)}>
       {text}{count === undefined ? null : <> <b>{count}</b></>}
@@ -262,22 +252,9 @@ export function ExpeditionList({ spaceId, stages, canChange, canCancel, adding }
         </EmptyState>
       )}
       {list && list.items.length > 0 && (
-        <div className="task-table-scroll" role="region" aria-label="Lista de expedições; role horizontalmente para ver as colunas" tabIndex={0} aria-busy={pending}>
-          <table className={`task-table task-table--${display.density}`} aria-label="Expedições">
-            <thead>
-              <tr>{table.getVisibleLeafColumns().map((column) => (
-                <th key={column.id} scope="col" className={`task-col task-col--${column.id}`}>{labels[column.id]}</th>
-              ))}</tr>
-            </thead>
-            <tbody>
-              {table.getRowModel().rows.map((row) => (
-                <tr key={row.id}>{row.getVisibleCells().map((cell) => (
-                  <td key={cell.id} className={`task-col task-col--${cell.column.id}`}><table.FlexRender cell={cell} /></td>
-                ))}</tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <DataTable className={`task-table task-table--${display.density}`} aria-label="Expedições" columns={columns} rows={list.items}
+          getRowId={(row) => row.id} hidden={columnIds.filter((id) => !shown(id))}
+          scroll={{ className: 'task-table-scroll', label: 'Lista de expedições; role horizontalmente para ver as colunas', busy: pending }} />
       )}
       {list && list.total > 0 && (
         <footer className="tasks-footer">

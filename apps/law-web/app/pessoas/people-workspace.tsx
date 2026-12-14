@@ -2,7 +2,7 @@
 
 import { AnimatePresence } from 'motion/react';
 import { isLawPeopleListPage, type LawPeopleSummary, type LawPerson, type LawPersonDetail, type LawPersonNature } from '@fokus/contracts';
-import { Button, EmptyState, LoadingState, PageShell, StateCard } from '@fokus/ui';
+import { Button, DataTable, EmptyState, LoadingState, PageShell, StateCard } from '@fokus/ui';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
@@ -144,35 +144,22 @@ function People({ canManage, canDelete }: { canManage: boolean; canDelete: boole
           </EmptyState>
         )}
         {view.status === 'ready' && view.people.length > 0 && (
-          <div className="task-table-scroll">
-            <table className="task-table people-table">
-              <thead><tr>
-                <th>Nome</th>
-                <th>Natureza</th>
-                <th>Nascimento ou constituição</th>
-                <th>Naturalidade</th>
-                <th>Cadastro</th>
-                <th>Última alteração</th>
-              </tr></thead>
-              <tbody>
-                {view.people.map((person) => (
-                  <tr key={person.id}>
-                    <td className="people-name">
-                      <button type="button" className="processes-row" onClick={() => setTarget({ mode: 'open', personId: person.id })}>{person.fullName}</button>
-                      {person.tradeName && <span className="people-trade-name">{person.tradeName}</span>}
-                    </td>
-                    <td>{natureText[person.nature].label}</td>
-                    <td className="processes-date">{!person.birthDate ? '—' : person.nature === 'legal'
-                      ? calendarDate(person.birthDate)
-                      : `${calendarDate(person.birthDate)} · ${ageOn(person.birthDate, today)} anos`}</td>
-                    <td>{person.birthplace ?? '—'}</td>
-                    <td className="processes-date">{shortDate(person.createdAt)}</td>
-                    <td className="processes-date">{person.updatedAt === person.createdAt ? '—' : shortDate(person.updatedAt)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <DataTable className="task-table people-table" scroll={{ className: 'task-table-scroll' }} rows={view.people} getRowId={(person) => person.id}
+            columns={[
+              { id: 'name', header: 'Nome', className: 'people-name', cell: (person) => (
+                <>
+                  <button type="button" className="processes-row" onClick={() => setTarget({ mode: 'open', personId: person.id })}>{person.fullName}</button>
+                  {person.tradeName && <span className="people-trade-name">{person.tradeName}</span>}
+                </>
+              ) },
+              { id: 'nature', header: 'Natureza', cell: (person) => natureText[person.nature].label },
+              { id: 'birth', header: 'Nascimento ou constituição', className: 'processes-date', cell: (person) => (!person.birthDate ? '—' : person.nature === 'legal'
+                ? calendarDate(person.birthDate)
+                : `${calendarDate(person.birthDate)} · ${ageOn(person.birthDate, today)} anos`) },
+              { id: 'birthplace', header: 'Naturalidade', cell: (person) => person.birthplace ?? '—' },
+              { id: 'created', header: 'Cadastro', className: 'processes-date', cell: (person) => shortDate(person.createdAt) },
+              { id: 'updated', header: 'Última alteração', className: 'processes-date', cell: (person) => (person.updatedAt === person.createdAt ? '—' : shortDate(person.updatedAt)) },
+            ]} />
         )}
         {view.status === 'ready' && view.nextCursor && (
           <div className="people-limit">

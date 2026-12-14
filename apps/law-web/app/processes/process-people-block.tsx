@@ -1,7 +1,7 @@
 'use client';
 
 import { LAW_PROCESS_PERSON_ROLES, LAW_PROCESS_PERSON_ROLE_LABELS, type LawPersonListItem, type LawProcessPeople, type LawProcessPerson, type LawProcessPersonRole } from '@fokus/contracts';
-import { Dialog } from '@fokus/ui';
+import { DataTable, Dialog } from '@fokus/ui';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
@@ -82,31 +82,23 @@ export function ProcessPeopleBlock({ cnj, canLink, canRegister, onCount }: {
         )}
       </div>
       {people.length > 0 && (
-        <table className="pd-table">
-          <thead><tr><th>Pessoa</th><th>Papel</th><th>Documento</th>{canLink && <th aria-label="Ações" />}</tr></thead>
-          <tbody>
-            {people.map((person) => (
-              <tr key={person.personId}>
-                <td className="pd-name">{person.fullName}</td>
-                <td className="pd-role">{LAW_PROCESS_PERSON_ROLE_LABELS[person.role]}</td>
-                <td className="pd-doc">{identityOf(person)}</td>
-                {canLink && (
-                  <td className="pd-menu-cell">
-                    <FloatingMenu label={`Ações de ${person.fullName}`} triggerClassName="pd-dots" triggerContent={<span aria-hidden="true">···</span>}
-                      menuClassName="pd-row-menu" menuWidth={190}>
-                      {({ close }) => (
-                        <ul>
-                          <li><button type="button" role="menuitem" onClick={() => { close(); setError(null); setChanging(person); }}>Alterar papel</button></li>
-                          <li><button type="button" role="menuitem" className="pd-danger" onClick={() => { close(); void unlink(person); }}>Remover do processo</button></li>
-                        </ul>
-                      )}
-                    </FloatingMenu>
-                  </td>
+        <DataTable className="pd-table" rows={people} getRowId={(person) => person.personId} hidden={canLink ? [] : ['actions']}
+          columns={[
+            { id: 'person', header: 'Pessoa', className: 'pd-name', cell: (person) => person.fullName },
+            { id: 'role', header: 'Papel', className: 'pd-role', cell: (person) => LAW_PROCESS_PERSON_ROLE_LABELS[person.role] },
+            { id: 'doc', header: 'Documento', className: 'pd-doc', cell: (person) => identityOf(person) },
+            { id: 'actions', header: 'Ações', hiddenHeader: true, className: 'pd-menu-cell', cell: (person) => (
+              <FloatingMenu label={`Ações de ${person.fullName}`} triggerClassName="pd-dots" triggerContent={<span aria-hidden="true">···</span>}
+                menuClassName="pd-row-menu" menuWidth={190}>
+                {({ close }) => (
+                  <ul>
+                    <li><button type="button" role="menuitem" onClick={() => { close(); setError(null); setChanging(person); }}>Alterar papel</button></li>
+                    <li><button type="button" role="menuitem" className="pd-danger" onClick={() => { close(); void unlink(person); }}>Remover do processo</button></li>
+                  </ul>
                 )}
-              </tr>
-            ))}
-          </tbody>
-        </table>
+              </FloatingMenu>
+            ) },
+          ]} />
       )}
       {error && <p className="pd-error" role="alert">{error}</p>}
       {view.status === 'ready' && view.data.formerDefendants.length > 0 && (
