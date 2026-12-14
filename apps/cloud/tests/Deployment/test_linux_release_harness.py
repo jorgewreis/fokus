@@ -34,12 +34,12 @@ class CoverageComposition(unittest.TestCase):
         return report
 
     def test_measured_composition_preserves_all_law_and_main_tests(self):
-        self.assertEqual(suite.EXPECTED_TESTS, 543)
-        self.assertEqual(suite.MINIMUM_ASSERTIONS, 3959)
+        self.assertEqual(suite.EXPECTED_TESTS, 542)
+        self.assertEqual(suite.MINIMUM_ASSERTIONS, 3957)
         self.assertEqual(len(suite.MAIN_IDENTITY_TESTS), 19)
         self.assertEqual(sum(suite.MAIN_IDENTITY_TESTS.values()), 32)
-        self.assertEqual(suite.coverage(self.report(), 'sqlite')['tests'], 543)
-        self.assertEqual(suite.coverage(self.report(), 'sqlite')['assertions'], 3959)
+        self.assertEqual(suite.coverage(self.report(), 'sqlite')['tests'], 542)
+        self.assertEqual(suite.coverage(self.report(), 'sqlite')['assertions'], 3957)
 
     def test_application_junit_checker_accepts_only_the_reviewed_composition(self):
         import subprocess
@@ -51,12 +51,12 @@ class CoverageComposition(unittest.TestCase):
             ET.ElementTree(report).write(path, encoding='utf-8', xml_declaration=True)
             accepted = subprocess.run([sys.executable, str(script), str(path)], capture_output=True, text=True)
             self.assertEqual(accepted.returncode, 0, accepted.stderr)
-            self.assertIn('543 tests', accepted.stdout)
+            self.assertIn('542 tests', accepted.stdout)
             report[0].set('tests', '435')
             ET.ElementTree(report).write(path, encoding='utf-8', xml_declaration=True)
             rejected = subprocess.run([sys.executable, str(script), str(path)], capture_output=True, text=True)
             self.assertEqual(rejected.returncode, 1)
-            self.assertIn('435/543', rejected.stderr)
+            self.assertIn('435/542', rejected.stderr)
 
     def test_omission_duplicate_or_weakened_identity_is_rejected_even_with_green_totals(self):
         for mutation in ('omit', 'duplicate', 'rename', 'assertions'):
@@ -227,6 +227,7 @@ class HarnessContracts(unittest.TestCase):
             self.assertEqual([a['source'] for a in adapters], ['tests/Feature/CatalogAdminTest.php'])
             self.assertNotIn('HOMOLOGATION_WALL_CLOCK_LOG', env)
             self.assertFalse((temporary / 'PlatformSecurityTest.php').exists())
+            self.assertFalse((temporary / 'BackofficeSecurityFindingsTest.php').exists())
             excludes = {pathlib.Path(node.text).name for node in tree.findall('.//exclude')}
             self.assertEqual(excludes, {'CatalogAdminTest.php', *[path.name for path in suite.MYSQL_LAB_TEST_FILES]})
             original = (common.ROOT / 'tests/Feature/PlatformSecurityTest.php').read_text(encoding='utf-8')
@@ -240,13 +241,14 @@ class HarnessContracts(unittest.TestCase):
             tree = ET.parse(common.ROOT / 'phpunit.xml')
             with patch.object(suite, 'REPORT', temporary):
                 adapters = suite.prepare_adapters('mysql', env, tree, temporary)
-            self.assertEqual(len(adapters), 2)
-            adapted = (temporary / 'PlatformSecurityTest.php').read_text(encoding='utf-8')
-            self.assertIn('sleep(61);', adapted)
-            self.assertNotIn('$this->travel(61)->seconds();', adapted)
-            self.assertIn("'cache_deleted_before_assertion' => false", adapted)
+            self.assertEqual(len(adapters), 3)
+            for name in ('PlatformSecurityTest.php', 'BackofficeSecurityFindingsTest.php'):
+                adapted = (temporary / name).read_text(encoding='utf-8')
+                self.assertIn('sleep(61);', adapted)
+                self.assertNotIn('$this->travel(61)->seconds();', adapted)
+                self.assertIn("'cache_deleted_before_assertion' => false", adapted)
             excludes = {pathlib.Path(node.text).name for node in tree.findall('.//exclude')}
-            self.assertEqual(excludes, {'CatalogAdminTest.php', 'PlatformSecurityTest.php', *[path.name for path in suite.MYSQL_LAB_TEST_FILES]})
+            self.assertEqual(excludes, {'CatalogAdminTest.php', 'PlatformSecurityTest.php', 'BackofficeSecurityFindingsTest.php', *[path.name for path in suite.MYSQL_LAB_TEST_FILES]})
             for record in adapters:
                 source = common.ROOT / record['source']
                 # Adapter text cannot remove or weaken any original assertion.
@@ -445,7 +447,7 @@ class HarnessContracts(unittest.TestCase):
         self.assertIn('require_new_migrations(new)', source)
         self.assertIn("evidence['reversal_authorized_delta']", source)
 
-    def test_upgrade_requires_exact_eleven_names_not_just_count(self):
+    def test_upgrade_requires_exact_eighteen_names_not_just_count(self):
         upgrade.require_new_migrations(upgrade.EXPECTED_NEW_MIGRATIONS)
         for names in (upgrade.EXPECTED_NEW_MIGRATIONS[:-1], list(reversed(upgrade.EXPECTED_NEW_MIGRATIONS)),
                       ['2026_11_06_000200_unreviewed.php', *upgrade.EXPECTED_NEW_MIGRATIONS[1:]]):
@@ -580,6 +582,7 @@ class HarnessContracts(unittest.TestCase):
         anchors = {
             'tests/Feature/CatalogAdminTest.php': "DB::table('catalog_publications')->where('id', $publication->id)->update(['snapshot' => $stored]);",
             'tests/Feature/PlatformSecurityTest.php': '$this->travel(61)->seconds();',
+            'tests/Feature/BackofficeSecurityFindingsTest.php': '$this->travel(61)->seconds();',
             'tests/Deployment/reversal-harness.php': 'str_contains(strtolower($event->sql), $failAt)',
         }
         for filename, anchor in anchors.items():

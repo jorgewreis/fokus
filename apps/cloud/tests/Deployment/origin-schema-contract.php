@@ -37,8 +37,51 @@ function originAllowedColumns(): array
         ['law_cases', 'internal_confidentiality_level', 'varchar(24)', 'YES'],
         ['law_cases', 'source_confidentiality_level', 'varchar(24)', 'YES'],
         ['law_cases', 'last_official_movement_at', 'timestamp', 'YES'],
+        // Customer TOTP for OIDC (2026_12_03) and platform admin link for Law support (2026_12_09).
+        ['users', 'oidc_totp_secret', 'text', 'YES'],
+        ['users', 'oidc_totp_enabled_at', 'timestamp', 'YES'],
+        ['users', 'oidc_totp_last_counter', 'bigint unsigned', 'YES'],
+        ['users', 'platform_admin_id', 'char(30)', 'YES'],
+        // Law projection keys (2026_12_06).
+        ['law_units', 'law_organization_id', 'varchar(64)', 'YES'],
+        ['law_units', 'law_unit_id', 'varchar(64)', 'YES'],
+        // Platform admin TOTP (2026_12_10) and session generation (2026_12_13).
+        ['platform_admins', 'totp_secret', 'text', 'YES'],
+        ['platform_admins', 'totp_enabled_at', 'timestamp', 'YES'],
+        ['platform_admins', 'totp_last_counter', 'bigint unsigned', 'YES'],
+        ['platform_admins', 'session_generation', 'int unsigned', 'NO'],
+        // Usage ingestion credential reference (2026_12_14).
+        ['usage_snapshots', 'credential_id', 'char(30)', 'YES'],
     ];
     $tables = [
+        'oidc_authorization_codes' => [
+            'code_hash' => ['char(64)', 'NO'], 'user_id' => ['char(30)', 'NO'], 'client_id' => ['varchar(100)', 'NO'],
+            'redirect_uri' => ['varchar(2048)', 'NO'], 'nonce' => ['varchar(256)', 'NO'], 'code_challenge' => ['char(43)', 'NO'],
+            'mfa_method' => ['varchar(32)', 'NO'], 'law_organization_id' => ['varchar(64)', 'YES'], 'law_unit_id' => ['varchar(64)', 'YES'],
+            'authenticated_at' => ['timestamp', 'NO'], 'expires_at' => ['timestamp', 'NO'], 'consumed_at' => ['timestamp', 'YES'],
+            'created_at' => ['timestamp', 'YES'], 'updated_at' => ['timestamp', 'YES'],
+        ],
+        'oidc_recovery_codes' => [
+            'id' => ['bigint unsigned', 'NO'], 'user_id' => ['char(30)', 'NO'], 'code_hash' => ['char(64)', 'NO'],
+            'used_at' => ['timestamp', 'YES'], 'created_at' => ['timestamp', 'YES'], 'updated_at' => ['timestamp', 'YES'],
+        ],
+        'oidc_mfa_recovery_requests' => [
+            'id' => ['bigint unsigned', 'NO'], 'user_id' => ['char(30)', 'NO'], 'company_id' => ['char(30)', 'NO'],
+            'status' => ['varchar(20)', 'NO'], 'requested_at' => ['timestamp', 'NO'], 'deadline_at' => ['timestamp', 'NO'],
+            'decided_by_user_id' => ['char(30)', 'YES'], 'decided_by_platform_admin_id' => ['char(30)', 'YES'],
+            'decided_at' => ['timestamp', 'YES'], 'created_at' => ['timestamp', 'YES'], 'updated_at' => ['timestamp', 'YES'],
+        ],
+        'platform_mfa_reset_tokens' => [
+            'id' => ['char(30)', 'NO'], 'platform_admin_id' => ['char(30)', 'NO'], 'token_hash' => ['char(64)', 'NO'],
+            'expires_at' => ['timestamp', 'NO'], 'used_at' => ['timestamp', 'YES'],
+            'created_at' => ['timestamp', 'YES'], 'updated_at' => ['timestamp', 'YES'],
+        ],
+        'usage_ingestion_credentials' => [
+            'id' => ['char(30)', 'NO'], 'name' => ['varchar(120)', 'NO'], 'product_id' => ['char(30)', 'NO'],
+            'company_id' => ['char(30)', 'YES'], 'secret_hash' => ['char(64)', 'NO'], 'previous_secret_hash' => ['char(64)', 'YES'],
+            'previous_expires_at' => ['timestamp', 'YES'], 'last_used_at' => ['timestamp', 'YES'], 'revoked_at' => ['timestamp', 'YES'],
+            'created_at' => ['timestamp', 'YES'], 'updated_at' => ['timestamp', 'YES'],
+        ],
         'law_beta_applications' => [
             'id' => ['char(30)', 'NO'], 'campaign_code' => ['varchar(80)', 'NO'], 'name' => ['varchar(160)', 'NO'],
             'email' => ['varchar(255)', 'NO'], 'organization' => ['varchar(180)', 'YES'], 'profile' => ['varchar(80)', 'NO'],
@@ -172,7 +215,7 @@ function originAssertSchemaDelta(array $before, array $after, bool $reversed = f
         return ['scope' => 'Exact origin metadata contract requires MySQL; SQLite exercises functional compatibility only'];
     }
     $rei60 = originRei60Schema();
-    $newTables = $reversed ? [] : ['company_idempotency_requests', 'interest_product_index', 'interest_product_index_state', 'law_beta_applications', 'law_case_publication_reviews', 'law_contact_import_batches', 'law_task_events', 'law_tasks', 'platform_session_authorities'];
+    $newTables = $reversed ? [] : ['company_idempotency_requests', 'interest_product_index', 'interest_product_index_state', 'law_beta_applications', 'law_case_publication_reviews', 'law_contact_import_batches', 'law_task_events', 'law_tasks', 'oidc_authorization_codes', 'oidc_mfa_recovery_requests', 'oidc_recovery_codes', 'platform_mfa_reset_tokens', 'platform_session_authorities', 'usage_ingestion_credentials'];
     $added = [];
     foreach ($after['columns'] as $row) {
         if (! in_array($row, $before['columns'], true)) {
@@ -184,13 +227,31 @@ function originAssertSchemaDelta(array $before, array $after, bool $reversed = f
     }
     sort($added);
     $expected = $reversed ? [['payments', 'provider_checkout_url', 'varchar(512)', 'YES']] : originAllowedColumns();
-    originRequire($added === $expected, 'column additions differ from exact authorized allowlist');
+    if ($added !== $expected) {
+        // Names and types only: lets a reviewer compare the migrations with the allowlist without rerunning.
+        throw new RuntimeException('Origin fixture: column additions differ from exact authorized allowlist: '.json_encode([
+            'unexpected' => array_values(array_filter($added, fn ($row) => ! in_array($row, $expected, true))),
+            'missing' => array_values(array_filter($expected, fn ($row) => ! in_array($row, $added, true))),
+        ], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
+    }
     $checkout = array_values(array_filter($after['columns'], fn ($row) => $row[0] === 'payments' && $row[1] === 'provider_checkout_url'));
     originRequire($checkout === [['payments', 'provider_checkout_url', 'varchar(512)', 'YES', null, '', 'utf8mb4', 'utf8mb4_unicode_ci', '']], 'checkout full definition/default/extra/collation/generation changed');
+    // Keys the 2026_12_09 and 2026_12_14 migrations add to existing tables; their definitions are checked below.
+    $reviewedKeys = [
+        ['users', 'users_platform_admin_id_unique'], ['users', 'users_platform_admin_id_foreign'],
+        ['usage_snapshots', 'usage_snapshots_credential_id_foreign'],
+    ];
     foreach (['indexes', 'foreign_keys', 'tables'] as $kind) {
         $retained = array_values(array_filter($after[$kind], fn ($row) => ! in_array($row[0], $newTables, true)
-            && ! ($kind === 'indexes' && ! $reversed && $row[0] === 'law_cases' && $row[1] === 'law_cases_last_official_movement_at_index')));
-        originRequire($retained === $before[$kind], 'existing '.$kind.' metadata changed');
+            && ! ($kind === 'indexes' && ! $reversed && $row[0] === 'law_cases' && $row[1] === 'law_cases_last_official_movement_at_index')
+            && ! (! $reversed && in_array($kind, ['indexes', 'foreign_keys'], true) && in_array([$row[0], $row[1]], $reviewedKeys, true))));
+        $unchanged = $retained === $before[$kind];
+        if (! $unchanged) {
+            throw new RuntimeException('Origin fixture: existing '.$kind.' metadata changed: '.json_encode([
+                'unexpected' => array_values(array_filter($retained, fn ($row) => ! in_array($row, $before[$kind], true))),
+                'missing' => array_values(array_filter($before[$kind], fn ($row) => ! in_array($row, $retained, true))),
+            ], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
+        }
     }
     if (! $reversed) {
         $tables = array_values(array_map(fn ($row) => $row[0], array_filter($after['tables'], fn ($row) => in_array($row[0], $newTables, true))));
@@ -199,6 +260,14 @@ function originAssertSchemaDelta(array $before, array $after, bool $reversed = f
             $actual = array_values(array_filter($after[$kind], fn ($row) => in_array($row[0], ['company_idempotency_requests', 'platform_session_authorities'], true)));
             originRequireRei60Metadata($actual, $rei60[$kind], $kind);
         }
+        $adminUnique = array_values(array_filter($after['indexes'], fn ($row) => $row[0] === 'users' && $row[1] === 'users_platform_admin_id_unique'));
+        originRequire(count($adminUnique) === 1 && $adminUnique[0][2] === 0 && $adminUnique[0][4] === 'platform_admin_id', 'users platform admin unique key changed');
+        $adminForeign = array_values(array_filter($after['foreign_keys'], fn ($row) => $row[0] === 'users' && $row[1] === 'users_platform_admin_id_foreign'));
+        originRequire(count($adminForeign) === 1 && $adminForeign[0][2] === 'platform_admin_id' && $adminForeign[0][4] === 'platform_admins' && $adminForeign[0][5] === 'id' && $adminForeign[0][7] === 'SET NULL', 'users platform admin foreign key changed');
+        $credentialForeign = array_values(array_filter($after['foreign_keys'], fn ($row) => $row[0] === 'usage_snapshots' && $row[1] === 'usage_snapshots_credential_id_foreign'));
+        originRequire(count($credentialForeign) === 1 && $credentialForeign[0][2] === 'credential_id' && $credentialForeign[0][4] === 'usage_ingestion_credentials' && $credentialForeign[0][5] === 'id' && $credentialForeign[0][7] === 'RESTRICT', 'usage credential foreign key changed');
+        $credentialIndex = array_values(array_filter($after['indexes'], fn ($row) => $row[0] === 'usage_snapshots' && $row[1] === 'usage_snapshots_credential_id_foreign'));
+        originRequire(count($credentialIndex) === 1 && $credentialIndex[0][4] === 'credential_id', 'usage credential index changed');
         $index = array_values(array_filter($after['indexes'], fn ($row) => $row[0] === 'law_cases' && $row[1] === 'law_cases_last_official_movement_at_index'));
         originRequire(count($index) === 1 && $index[0][2] === 1 && $index[0][3] === 1 && $index[0][4] === 'last_official_movement_at', 'projection index definition changed');
         $productIndex = array_values(array_filter($after['indexes'], fn ($row) => $row[0] === 'interest_product_index' && $row[1] === 'interest_product_index_product_code_interest_id_index'));

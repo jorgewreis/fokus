@@ -77,7 +77,7 @@ checks={
  'substantive_assertions':all(t['status']=='passed' and t['assertions']>0 for t in main['tests']),
  'no_uncaught_js':not main['consoleErrors'],
  'disabled_four_assertions':disabled['status']=='passed' and disabled['assertions']==4,
- 'reviewed_59_assertions':main['assertions']+disabled['assertions']==59,
+ 'reviewed_61_assertions':main['assertions']+disabled['assertions']==61,
  'two_processes_successful':len(outcomes)==2 and all(x['exit_code']==0 for x in outcomes),
  'versions_recorded':all(main['versions'].get(k) for k in ['chrome','node','playwright']),
 }

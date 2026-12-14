@@ -3,29 +3,16 @@
 namespace Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Process;
 use Tests\TestCase;
 
 /**
- * Validação do formulário /entrar no navegador (CPF com dígitos verificadores, senha de 7+ caracteres).
- * É conforto: o servidor continua conferindo CPF e senha, e o teste abaixo confirma que ele não foi afrouxado.
+ * Validação do formulário /entrar (CPF com dígitos verificadores, senha de 7+ caracteres).
+ * A parte do navegador roda com node no estágio estático da homologação (tests/Frontend/login-validation.cjs), porque o ambiente
+ * isolado da homologação desliga shell_exec e proc_open. Aqui fica a prova de que o servidor não foi afrouxado.
  */
 class LoginFormValidationTest extends TestCase
 {
     use RefreshDatabase;
-
-    public function test_browser_validation_blocks_invalid_cpf_and_short_password(): void
-    {
-        $node = trim((string) shell_exec('command -v node'));
-        if ($node === '') {
-            $this->markTestSkipped('Node.js não está disponível neste ambiente.');
-        }
-
-        $result = Process::path(base_path())->run([$node, 'tests/Frontend/login-validation.cjs']);
-
-        $this->assertTrue($result->successful(), $result->output().$result->errorOutput());
-        $this->assertStringContainsString('login-validation: ok', $result->output());
-    }
 
     public function test_server_still_rejects_invalid_credentials_without_revealing_the_account(): void
     {
