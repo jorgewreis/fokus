@@ -3,12 +3,10 @@
 import { useQuery } from '@tanstack/react-query';
 import { unitSummaryQuery } from '../lib/law-query';
 import { HintLayer, tipProps } from './hint-layer';
-import { ConfirmProvider } from './confirm-dialog';
 import { MotionProvider } from './motion-provider';
 import { LawQueryProvider } from './query-provider';
-import { ToastProvider } from './toaster';
 import { isLawAuthorizationView, isLawSessionView } from '../lib/payload-guards';
-import { Button, LoadingState } from '@fokus/ui';
+import { Button, ConfirmProvider, LoadingState, ToastProvider } from '@fokus/ui';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState, ViewTransition, type ReactNode } from 'react';

@@ -1,9 +1,8 @@
 'use client';
 
-import { Button } from '@fokus/ui';
+import { Button, Dialog } from '@fokus/ui';
 import { evaluateFieldCondition, type LawTaskCustomField } from '@fokus/contracts';
 import { useState } from 'react';
-import { SidePanel } from '../side-panel';
 import { customError, CustomFieldInput, customKey, customPayload, type CustomValue } from './new-task-panel';
 import './new-task-panel.css';
 
@@ -38,7 +37,7 @@ export function CompletionDialog({ title, fields, saving, problem, onCancel, onS
   }
 
   return (
-    <SidePanel placement="center" className="new-task-panel completion-dialog law-panel" aria-label="Concluir tarefa" onDismiss={onCancel}>
+    <Dialog placement="center" className="new-task-panel completion-dialog law-panel" aria-label="Concluir tarefa" onDismiss={onCancel}>
       <form onSubmit={submit} noValidate>
         <h2>Concluir tarefa</h2>
         <p className="task-muted">{title}</p>
@@ -53,6 +52,6 @@ export function CompletionDialog({ title, fields, saving, problem, onCancel, onS
           <Button type="submit" appearance="primary" isDisabled={saving}>Concluir tarefa</Button>
         </div>
       </form>
-    </SidePanel>
+    </Dialog>
   );
 }

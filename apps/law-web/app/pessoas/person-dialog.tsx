@@ -10,9 +10,8 @@ import {
   type LawPersonDocumentType,
 } from '@fokus/contracts';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { SidePanel } from '../side-panel';
 import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
-import { Button, Checkbox, LoadingState } from '@fokus/ui';
+import { Button, Checkbox, Dialog, LoadingState } from '@fokus/ui';
 import { documentLabels, formatDocumentNumber, formatPhone, formatPostalCode } from './person-format';
 import {
   categoryOfNumber, checkEntry, draftOf, emptyDocument, emptyEntries, formatPersonName, ensurePrimary, isEntryBlank, natureText,
@@ -64,7 +63,7 @@ export function PersonDialog({ target, canManage, canDelete = false, onCancel, o
 
   const title = target.mode === 'create' ? 'Cadastrar pessoa' : canManage ? 'Editar pessoa' : 'Ficha da pessoa';
   return (
-    <SidePanel className="task-panel people-dialog law-panel" aria-label={title} onDismiss={onCancel} canDismiss={() => !busy.current}>
+    <Dialog className="task-panel people-dialog law-panel" aria-label={title} onDismiss={onCancel} canDismiss={() => !busy.current}>
       {loaded.status === 'loading' && <div className="people-dialog__state"><h2>{title}</h2><LoadingState variant="lines" label="Carregando a ficha…" count={6} /></div>}
       {loaded.status === 'failed' && (
         <div className="people-dialog__state">
@@ -77,7 +76,7 @@ export function PersonDialog({ target, canManage, canDelete = false, onCancel, o
         <PersonForm title={title} person={loaded.person} editable={canManage} canDelete={canDelete} onCancel={onCancel} onSaved={onSaved} onDeleted={onDeleted}
           onBusy={(value) => { busy.current = value; }} />
       )}
-    </SidePanel>
+    </Dialog>
   );
 }
 
