@@ -10,7 +10,7 @@
 
 .backoffice-records-page #billing-tabs .fs-nav-link {
     border: none;
-    border-radius: 8px 8px 0 0;
+    border-radius: var(--radius-md) var(--radius-md) 0 0;
     background-color: transparent;
     font-family: "Google Sans", sans-serif;
 }

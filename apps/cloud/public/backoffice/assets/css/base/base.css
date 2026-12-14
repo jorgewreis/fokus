@@ -2,13 +2,13 @@
 @import url("../../../../assets/css/shared/main.css?v=20261008-primary-outline-buttons-v1");
 
 /* NORMALIZE BROWSER DEFAULTS */
-@import url("reset.css?v=20260922-backoffice-layer-reset-v1");
+@import url("reset.css?v=20261214-rei-792-tokens");
 
 /* DEFINE COLOR TOKENS */
 @import url("colors.css?v=20261213-paleta-carvao-couro");
 
 /* DEFINE GLOBAL DESIGN TOKENS */
-@import url("variables.css?v=20260916-disabled-label-standard-v2");
+@import url("variables.css?v=20261214-rei-792-tokens");
 
 /* DEFINE TYPOGRAPHY SYSTEM */
-@import url("typography.css?v=20260916-fokus-styles-migration-v3");
+@import url("typography.css?v=20261214-rei-792-tokens");

@@ -46,7 +46,7 @@
     visibility: hidden;
     pointer-events: none;
     transform: translateX(calc(100% + 24px));
-    transition: opacity 180ms ease, transform 180ms ease, visibility 180ms ease;
+    transition: opacity var(--motion-duration-fast) var(--motion-ease-out), transform var(--motion-duration-fast) var(--motion-ease-out), visibility var(--motion-duration-fast) var(--motion-ease-out);
 }
 
 .security-page #invite-dialog[aria-hidden="true"] {
@@ -173,7 +173,7 @@
 .fs-form-label {
     margin-left: 15px;
     font-size: 10px;
-    font-family: "Syne Mono", monospace;
+    font-family: var(--font-mono);
     font-weight: 500;
     color: var(--text-color-muted, var(--theme-text-muted, var(--color-gray-700)));
     text-transform: uppercase;
@@ -184,7 +184,7 @@
 .metric-label,
 .admin-product-label {
     margin-left: 15px;
-    font-family: "Syne Mono", monospace;
+    font-family: var(--font-mono);
     font-weight: 500;
     text-transform: uppercase;
 }
@@ -212,9 +212,9 @@
 
     /* ANIMATION */
     transition:
-        border-color 200ms ease,
-        box-shadow 200ms ease,
-        background-color 200ms ease;
+        border-color var(--motion-duration-fast) var(--motion-ease-out),
+        box-shadow var(--motion-duration-fast) var(--motion-ease-out),
+        background-color var(--motion-duration-fast) var(--motion-ease-out);
 }
 
 .fc-form input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
@@ -282,7 +282,7 @@ textarea,
     border: 1px solid var(--theme-border-alt);
     border: 1px solid color-mix(in srgb, var(--notice-accent) 30%, var(--theme-border-alt));
     border-left: 3px solid var(--notice-accent);
-    border-radius: 4px;
+    border-radius: var(--radius-xs);
     background-color: var(--notice-bg);
     color: var(--notice-text);
     font-size: 12px;
@@ -379,10 +379,10 @@ textarea,
 
     /* ANIMATION */
     transition:
-        border-color 200ms ease,
-        background-color 200ms ease,
-        color 200ms ease,
-        box-shadow 200ms ease;
+        border-color var(--motion-duration-fast) var(--motion-ease-out),
+        background-color var(--motion-duration-fast) var(--motion-ease-out),
+        color var(--motion-duration-fast) var(--motion-ease-out),
+        box-shadow var(--motion-duration-fast) var(--motion-ease-out);
 }
 
 .submit:hover {
@@ -443,7 +443,7 @@ textarea,
 
 .table-panel::-webkit-scrollbar-thumb {
     border: 2px solid transparent;
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     background-color: color-mix(in srgb, var(--role-color-300) 34%, transparent);
     background-clip: content-box;
 }
@@ -495,7 +495,7 @@ textarea,
     width: 74px;
     height: 26px;
     padding: 0 8px;
-    border-radius: 4px;
+    border-radius: var(--radius-xs);
     font-size: 11px;
     font-weight: 500;
 }
@@ -541,7 +541,7 @@ textarea,
     background-color: transparent;
     color: var(--theme-text-muted);
     cursor: pointer;
-    transition: border-color 200ms ease, background-color 200ms ease, opacity 200ms ease;
+    transition: border-color var(--motion-duration-fast) var(--motion-ease-out), background-color var(--motion-duration-fast) var(--motion-ease-out), opacity var(--motion-duration-fast) var(--motion-ease-out);
 }
 
 .icon-button img {
@@ -737,10 +737,10 @@ textarea,
     width: 34px;
     height: 20px;
     border: 1px solid var(--theme-border-alt);
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     background: var(--theme-surface-alt);
     cursor: pointer;
-    transition: background-color 200ms ease, border-color 200ms ease;
+    transition: background-color var(--motion-duration-fast) var(--motion-ease-out), border-color var(--motion-duration-fast) var(--motion-ease-out);
 }
 
 .form-switch input::after {
@@ -752,7 +752,7 @@ textarea,
     height: 12px;
     border-radius: 50%;
     background: var(--theme-text-muted);
-    transition: transform 200ms ease, background-color 200ms ease;
+    transition: transform var(--motion-duration-fast) var(--motion-ease-out), background-color var(--motion-duration-fast) var(--motion-ease-out);
 }
 
 .form-switch input:checked {
@@ -776,9 +776,9 @@ textarea,
 }
 
 .fs-form-range:focus-visible { outline: 2px solid var(--role-color-400); outline-offset: 2px; }
-.fs-form-range::-webkit-slider-runnable-track { height: 4px; border-radius: 4px; background: transparent; }
+.fs-form-range::-webkit-slider-runnable-track { height: 4px; border-radius: var(--radius-xs); background: transparent; }
 .fs-form-range::-webkit-slider-thumb { width: 16px; height: 16px; margin-top: -6px; appearance: none; border: 2px solid var(--theme-surface); border-radius: 50%; background: var(--role-color-500); box-shadow: 0 0 0 1px var(--role-color-500); }
-.fs-form-range::-moz-range-track { height: 4px; border-radius: 4px; background: transparent; }
+.fs-form-range::-moz-range-track { height: 4px; border-radius: var(--radius-xs); background: transparent; }
 .fs-form-range::-moz-range-thumb { width: 12px; height: 12px; border: 2px solid var(--theme-surface); border-radius: 50%; background: var(--role-color-500); box-shadow: 0 0 0 1px var(--role-color-500); }
 
 .range-value { color: var(--theme-text-muted); font-size: 11px; }
@@ -906,7 +906,7 @@ textarea,
     margin: var(--space-3);
     padding: var(--space-4);
     border: 1px solid var(--theme-border-alt);
-    border-radius: 4px;
+    border-radius: var(--radius-xs);
     background: var(--theme-surface);
     box-shadow: 0 10px 25px var(--theme-shadow);
 }
