@@ -75,3 +75,19 @@ Quando a chave muda por causa de um filtro e a tela depende do resultado anterio
 ## Listas paginadas
 
 Use `useInfiniteQuery`, com `initialPageParam: null` e `getNextPageParam: (página) => página.nextCursor`. A chave termina em `'pages'`, para não se confundir com a consulta simples do mesmo caminho, e o `invalidateLaw(prefixo)` também a alcança. Uma página seguinte que falha mantém as já carregadas: a tela só mostra falha quando não há página nenhuma.
+
+## Erros por área (`error.tsx`)
+
+Uma falha ao montar uma tela não leva mais a aplicação inteira junto.
+
+| Arquivo | Pega | Mostra |
+|---|---|---|
+| `app/expedicoes/error.tsx`, `app/processos/error.tsx`, `app/pessoas/error.tsx`, `app/sistema/error.tsx` | erro dentro da área | o nome da área, "Tentar novamente" e um link para o painel da área |
+| `app/error.tsx` | erro fora dessas áreas (Início, Central, telas avulsas) | "Tentar novamente" |
+| `app/global-error.tsx` | erro no próprio layout (menu, sessão, provedores) | a página inteira, com `html` e `body` próprios |
+
+- **Menu preservado:** nos quatro primeiros casos, o menu lateral e as outras áreas continuam funcionando. Só o conteúdo da área é trocado.
+- **Componente comum:** todos usam `RouteError` (`app/route-error.tsx`). Ele diz se os dados chegaram num formato inesperado (`TypeError`) ou se foi outra falha, mostra o código do erro para o suporte (`digest`) e manda o detalhe para o console.
+- **"Tentar novamente" relê do servidor:** quando a tela quebra, as consultas dela saem de uso. `RouteError` apaga essas consultas inativas (`removeQueries({ type: 'inactive' })`) antes de remontar a tela. Sem isso, a nova tentativa montaria a tela com a mesma resposta guardada no cache e quebraria de novo.
+- **Falha de leitura não é erro de tela:** uma leitura que falha continua aparecendo na própria tela, com o aviso dela, sem acionar o `error.tsx`. As consultas não usam `throwOnError`.
+
