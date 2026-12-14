@@ -262,6 +262,38 @@ class VoucherRedemptionTest extends TestCase
         Http::assertSentCount(1);
     }
 
+    public function test_invalid_voucher_does_not_leave_a_started_checkout_attempt(): void
+    {
+        [$user, $companyId] = $this->customerContext();
+        $admin = $this->platformAdmin();
+        [$product, $plan] = $this->voucher($admin, 'VALIDCODE');
+        Http::fake([
+            'https://api.mercadopago.com/preapproval' => Http::response(['id' => 'preapproval-after-invalid', 'init_point' => 'https://mercadopago.test/checkout'], 201),
+        ]);
+        $payload = [
+            'product_code' => $product->code,
+            'items' => $this->planItems(),
+            'cycle' => 'monthly',
+            'selection_mode' => 'plan',
+            'plan_code' => $plan->code,
+            'voucher_code' => 'NAOEXISTE',
+        ];
+        $headers = ['Idempotency-Key' => 'checkout-invalid-voucher-key'];
+
+        foreach ([1, 2] as $attempt) {
+            $this->actingAs($user)->withSession(['active_company_id' => $companyId])
+                ->withHeaders($headers)->postJson('/api/subscriptions/checkout', $payload)
+                ->assertUnprocessable()->assertJsonPath('message', 'Voucher inválido ou indisponível.');
+        }
+        $this->assertDatabaseCount('billing_checkout_attempts', 0);
+        Http::assertNothingSent();
+
+        $this->actingAs($user)->withSession(['active_company_id' => $companyId])
+            ->withHeaders($headers)->postJson('/api/subscriptions/checkout', [...$payload, 'voucher_code' => 'VALIDCODE'])
+            ->assertCreated();
+        $this->assertDatabaseHas('billing_checkout_attempts', ['company_id' => $companyId, 'status' => 'completed']);
+    }
+
     public function test_repeated_preapproval_webhook_does_not_change_subscription_version_or_duplicate_redemption(): void
     {
         [$user, $companyId] = $this->customerContext();
