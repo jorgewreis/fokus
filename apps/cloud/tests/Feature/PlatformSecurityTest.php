@@ -2,10 +2,12 @@
 
 namespace Tests\Feature;
 
+use App\Http\Middleware\EnforcePlatformSessionGeneration;
 use App\Models\PlatformAdmin;
 use App\Models\PlatformRole;
 use App\Models\User;
 use App\Services\PlatformAudit;
+use App\Services\PlatformSecurity;
 use App\Services\PrefixedUlid;
 use App\Support\Totp;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -139,6 +141,34 @@ class PlatformSecurityTest extends TestCase
             'web_user_id' => $webUser->id,
             'state' => 'active',
         ]);
+    }
+
+    public function test_revoking_sessions_ends_a_backoffice_session_opened_before_the_revocation(): void
+    {
+        $target = $this->admin();
+        $this->admin();
+
+        $this->actingAs($target, 'platform')->getJson('/api/backoffice/auth/me')->assertOk();
+        app(PlatformSecurity::class)->revokeSessions($target->id);
+
+        $this->getJson('/api/backoffice/auth/me')->assertUnauthorized();
+        $this->assertGuest('platform');
+        $this->assertSame(1, (int) DB::table('platform_admins')->where('id', $target->id)->value('session_generation'));
+    }
+
+    public function test_login_records_the_current_session_generation_so_only_later_revocations_end_it(): void
+    {
+        $admin = $this->admin();
+        $secret = $this->secretFor($admin);
+        DB::table('platform_admins')->where('id', $admin->id)->update(['session_generation' => 2]);
+
+        $this->withSession(['platform_pending_admin_id' => $admin->id, 'platform_pending_until' => now()->addMinutes(10)->timestamp])->postJson('/api/backoffice/auth/verify-mfa', ['code' => Totp::codeAt($secret)])->assertOk();
+        $this->assertSame(2, session(EnforcePlatformSessionGeneration::SESSION_KEY));
+        $this->getJson('/api/backoffice/auth/me')->assertOk();
+
+        app(PlatformSecurity::class)->revokeSessions($admin->id);
+        $this->getJson('/api/backoffice/auth/me')->assertUnauthorized();
+        $this->assertGuest('platform');
     }
 
     public function test_invalid_totp_is_refused(): void
