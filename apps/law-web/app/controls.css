@@ -2,12 +2,19 @@
    Vale só para o que tem classe explícita; nunca por seletor genérico de `button`. */
 :root { --law-control-h: 36px; --law-control-r: var(--law-radius-md); }
 
-/* Botão de ação com texto (componente ActionButton, ou classe em botão nativo). */
+/* Botão de ação com texto (`Button` do @fokus/ui, ou classe em botão nativo). */
 .law-action, [data-testid='law-action'][data-testid='law-action'], .fs-btn {
   box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   height: var(--law-control-h); min-height: var(--law-control-h); padding-block: 0; padding-inline: 12px;
   border-radius: var(--law-control-r); font-size: 13px; line-height: 20px;
 }
+/* Botão sem moldura (`Button appearance="subtle"` do @fokus/ui): fica fora da altura padrão, como no Atlaskit. */
+.fs-btn.fs-btn-subtle {
+  --fs-btn-bg: transparent; --fs-btn-border-color: transparent; --fs-btn-hover-bg: var(--fs-color-subtle);
+  height: 32px; min-height: 32px; min-block-size: 32px;
+}
+/* Caixa marcada e desabilitada (coluna essencial, por exemplo) continua mostrando a marca; o rótulo já fica esmaecido. */
+.fs-check-input:disabled:checked + .fs-check-label::before { border-color: var(--fs-color-primary); background-color: var(--fs-color-primary); }
 /* Ícone PNG em botão escuro fica claro. */
 :is(.spaces-add, .fs-btn-primary) .stream-icon { filter: brightness(0) invert(1); }
 .spaces-add { display: inline-flex; align-items: center; gap: 6px; }

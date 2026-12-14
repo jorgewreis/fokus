@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useEffect } from 'react';
 import { getLawQueryClient } from '../lib/law-query';
-import Button from './action-button';
+import { Button } from '@fokus/ui';
 
 export type RouteErrorProps = { error: Error & { digest?: string }; reset: () => void };
 

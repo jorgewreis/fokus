@@ -3,7 +3,7 @@
 import { AnimatePresence } from 'motion/react';
 import type { AssignmentCandidate } from './assignment-candidate';
 
-import Button from '../action-button';
+import { Button, EmptyState, LoadingState, PageShell } from '@fokus/ui';
 import {
   EXPEDITION_PRIORITIES,
   LAW_TASK_LIST_DEFAULT_PAGE_SIZE,
@@ -12,7 +12,6 @@ import {
   type LawTaskListRow,
   type LawWorkSpaceSummary,
 } from '@fokus/contracts';
-import { EmptyState, LoadingState, PageShell } from '@fokus/ui';
 import type { RowSelectionState } from '@tanstack/react-table';
 import { useSearchParams } from 'next/navigation';
 import { addTransitionType, startTransition, useEffect, useState, ViewTransition, type ReactNode } from 'react';

@@ -2,8 +2,7 @@
 
 import { TypeMovements } from './type-movements';
 import { FloatingMenu } from '../floating-menu';
-import Button from '../action-button';
-import { EmptyState, LoadingState, PageShell } from '@fokus/ui';
+import { Button, EmptyState, LoadingState, PageShell } from '@fokus/ui';
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
 import { fetchWorkspaces } from '../../lib/law-query';

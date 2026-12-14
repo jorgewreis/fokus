@@ -1,7 +1,6 @@
 'use client';
 
-import Button from '../../../action-button';
-import { LoadingState, PageShell } from '@fokus/ui';
+import { Button, LoadingState, PageShell } from '@fokus/ui';
 import { FloatingMenu } from '../../../floating-menu';
 import { useState, type FormEvent } from 'react';
 import { useWorkspaces } from '../../../../lib/law-query';

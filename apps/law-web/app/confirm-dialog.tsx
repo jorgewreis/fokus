@@ -2,7 +2,7 @@
 
 import { AnimatePresence } from 'motion/react';
 import { createContext, useCallback, useContext, useId, useRef, useState, type ReactNode } from 'react';
-import Button from './action-button';
+import { Button } from '@fokus/ui';
 import { SidePanel } from './side-panel';
 
 export type ConfirmOptions = {

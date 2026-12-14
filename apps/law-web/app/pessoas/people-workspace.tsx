@@ -2,13 +2,12 @@
 
 import { AnimatePresence } from 'motion/react';
 import { isLawPeopleListPage, type LawPeopleSummary, type LawPerson, type LawPersonDetail, type LawPersonNature } from '@fokus/contracts';
-import { EmptyState, LoadingState, PageShell } from '@fokus/ui';
+import { Button, EmptyState, LoadingState, PageShell } from '@fokus/ui';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { lawGet } from '../../lib/law-api';
 import { invalidateLaw, lawQuery, lawQueryKey } from '../../lib/law-query';
-import Button from '../action-button';
 import { shortDate } from '../processes/labels';
 import { useLawSession } from '../session-context';
 import { PersonDialog, type PersonDialogTarget } from './person-dialog';

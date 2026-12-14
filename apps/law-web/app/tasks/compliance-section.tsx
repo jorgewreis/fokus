@@ -1,9 +1,8 @@
 'use client';
 
-import Button from '../action-button';
+import { Button, LoadingState } from '@fokus/ui';
 import { useEffect, useState } from 'react';
 import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
-import { LoadingState } from '@fokus/ui';
 
 /** REI-520: registros gerenciais de cumprimento. Não há documento processual aqui; só o controle da expedição. */
 type RecipientStatus = 'pending' | 'attempted' | 'returned' | 'partial' | 'complied' | 'not_complied';

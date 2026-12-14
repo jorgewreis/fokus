@@ -1,8 +1,7 @@
 'use client';
 
-import Button from '../action-button';
+import { Button, LoadingState, ModalDialog, PageShell } from '@fokus/ui';
 import { LAW_LEGAL_PRIORITY_CODES, type LawLegalPriorityCode, type LawProcess, type LawProcessListItem, type LawProcessSummary } from '@fokus/contracts';
-import { LoadingState, ModalDialog, PageShell } from '@fokus/ui';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';

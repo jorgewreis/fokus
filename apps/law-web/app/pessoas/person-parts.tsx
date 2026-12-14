@@ -1,7 +1,7 @@
 'use client';
 
 /** Hooks e peças de apresentação da ficha de contato, separados do formulário (REI-777). */
-import Button from '../action-button';
+import { Button } from '@fokus/ui';
 import { type LawPerson, type LawPersonDetail, type LawPersonDocumentType, type LawPersonProcesses } from '@fokus/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -126,6 +126,3 @@ export function EntryItem({ name, children, editable, error, primary, onPrimary,
   );
 }
 
-export function RemoveButton({ label, onClick }: { label: string; onClick: () => void }) {
-  return <button type="button" className="people-form__remove" aria-label={label} onClick={onClick}>Remover</button>;
-}

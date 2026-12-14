@@ -1,6 +1,6 @@
 'use client';
 
-import Button from '../action-button';
+import { Button } from '@fokus/ui';
 import type { LawTaskModelStageState } from '@fokus/contracts';
 import { useEffect, useState } from 'react';
 import { LawApiError, lawGet, lawSend } from '../../lib/law-api';

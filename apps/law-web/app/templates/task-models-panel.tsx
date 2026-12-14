@@ -1,6 +1,6 @@
 'use client';
 
-import Button from '../action-button';
+import { Button, LoadingState } from '@fokus/ui';
 import type { LawTaskModel, LawUnitMember, LawWorkSpaceSummary } from '@fokus/contracts';
 import { useCallback, useEffect, useState } from 'react';
 import { LawApiError, lawSend } from '../../lib/law-api';
@@ -11,7 +11,6 @@ import {
 } from './task-model-form';
 import { StreamIcon } from '../stream-icon';
 import { useAbsentToday, withAbsence } from '../tasks/absent-today';
-import { LoadingState } from '@fokus/ui';
 
 type Data = { space: LawWorkSpaceSummary; models: LawTaskModel[]; members: LawUnitMember[] };
 

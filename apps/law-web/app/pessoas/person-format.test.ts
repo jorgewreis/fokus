@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  checkEntry, draftOf, emptyEntries, ensurePrimary, joinBirthplace, splitBirthplace, toRegistration, withEntry, withNature, withPrimary, type Draft,
+  checkEntry, draftOf, emptyEntries, ensurePrimary, formatPersonName, joinBirthplace, splitBirthplace, toRegistration, withEntry, withNature, withPrimary, type Draft,
 } from './person-form-model';
 import {
   ageOn, calendarDate, formatCnpj, formatCpf, formatPhone, formatPostalCode, isCnpjValid, isCpfValid, phoneDigits,
@@ -177,5 +177,28 @@ describe('telefones, WhatsApp e nome repetido (REI-705)', () => {
     expect(second.phones.map((phone) => phone.primary)).toEqual([false, true]);
     const edited = withEntry(second, 'phones', { ...second.phones[1]!, label: 'Trabalho', primary: false }, 1);
     expect(edited.phones.map((phone) => phone.primary)).toEqual([true, false]);
+  });
+});
+
+describe('formatPersonName', () => {
+  it('keeps only the initials in upper case, with the particles in lower case', () => {
+    expect(formatPersonName('IAN DAS NEVES SANTOS')).toBe('Ian das Neves Santos');
+    expect(formatPersonName('  maria   da silva e souza ')).toBe('Maria da Silva e Souza');
+    expect(formatPersonName('JOÃO DOS SANTOS DE OLIVEIRA')).toBe('João dos Santos de Oliveira');
+    expect(formatPersonName('DA COSTA')).toBe('Da Costa');
+  });
+
+  it('handles roman numerals, compound names and apostrophes', () => {
+    expect(formatPersonName('pedro ii')).toBe('Pedro II');
+    expect(formatPersonName('ANA-CLARA D\'ÁVILA')).toBe('Ana-Clara D\'Ávila');
+    expect(formatPersonName('ÉRICA ÁVILA')).toBe('Érica Ávila');
+  });
+
+  it('is what the registration sends for a natural person, and leaves a company name as typed', () => {
+    const today = '2026-12-14';
+    const natural = { ...draftOf(null), fullName: 'IAN DAS NEVES SANTOS' } as Draft;
+    expect(toRegistration(natural, today).body.fullName).toBe('Ian das Neves Santos');
+    const legal = { ...withNature(draftOf(null), 'legal'), fullName: 'COMÉRCIO SINTÉTICO LTDA' } as Draft;
+    expect(toRegistration(legal, today).body.fullName).toBe('COMÉRCIO SINTÉTICO LTDA');
   });
 });
