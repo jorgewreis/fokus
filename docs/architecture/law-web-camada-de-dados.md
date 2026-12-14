@@ -23,6 +23,7 @@ Desde 13/12/2026 as leituras da Law API no `apps/law-web` passam pelo TanStack Q
 | 3b-5 | Leituras de cadastro compartilhadas: membros da unidade (`/authorization/members`), membros do espaço (`…/members`), catálogo de tarefas (`…/task-catalog`) e resumo da unidade (`/unit/summary`). Os hooks atendem a Gestão de Expedições, os cartões do Início e as travas de módulo do menu; o `fetchLaw` atende as funções `load()` de Agenda, Inclusões, Modelos, Setores, Acessos, Assinatura e Unidade |
 | 3b-6 | Agenda (Sistema > Agenda). Saem a função `load()` com seis leituras em `Promise.all` e nove estados. Entram uma consulta por leitura: autorização, eventos e afastamentos do período (`keepPreviousData` ao trocar de mês ou semana), afastados hoje, próximos afastamentos (`select`), pedidos (`retry: false`, complemento) e membros ativos (`select`, só para quem gerencia afastamentos). Depois de gravar, `invalidateLaw('/agenda/')`. O painel de acompanhamento lê com `useQuery` e grava a indicação do substituto direto no cache |
 | 3b-7 | Processos e Pessoas. Acervo: lista por busca e filtros com `keepPreviousData`, classes (`select`) e setores como complementos, e `invalidateLaw('/processes')` depois de mover ou editar. Pessoas do processo: `useQuery`, com a contagem da aba avisada a cada resposta. Consultas ao tribunal: lista e vínculos com `useQuery`; o acompanhamento de consulta pendente continua com 20 releituras a cada 15 s, agora por `refetch`. Pessoas: páginas por cursor em `useInfiniteQuery`, busca com espera de 250 ms antes de virar chave, total em `useQuery` |
+| 3b-8 | Leituras restantes de dados. Histórico do painel (`staleTime: 0`, relê ao abrir) e origem do modelo; movimentos do CNJ por tipo; modelos de expedição e de tarefa na nova expedição e no editor de modelos, com as telas de cadastro lendo sempre do servidor por `fetchLaw` com `fresh`; ficha do processo, com a resposta da gravação direto no cache; processos da pessoa; nomes das tabelas do CNJ por `fetchLaw`. Ficam de fora as buscas digitadas sem dado compartilhado, a prévia do cadastro de processo, os migradores de expedição aberta e as leituras de `/auth/*` |
 
 As demais leituras continuam com `useEffect` até as próximas fatias.
 
@@ -36,6 +37,12 @@ Uma função `load()` ou um `Promise.all` que ainda não virou `useQuery` lê co
 ## Busca digitada: a espera vem antes da chave
 
 Uma busca que roda no servidor não vira chave a cada tecla. A tela guarda o texto digitado num estado e copia para um segundo estado (`term`) 250 ms depois da última tecla. Só esse segundo estado entra no caminho da consulta. Com `keepPreviousData`, a lista anterior fica na tela durante a espera e a leitura.
+
+## Quem grava lê do servidor; quem só mostra lê do cache
+
+Os modelos de expedição e de tarefa aparecem em duas telas de cadastro e em duas telas que só os mostram, a nova expedição e o editor de modelos. As telas de cadastro leem sempre do servidor (`fetchLaw` com `fresh`), como antes. A resposta atualiza o cache, e a nova expedição aberta em seguida já vê o modelo salvo, sem esperar os 30 s do `staleTime`.
+
+O histórico do painel muda a cada gravação feita no próprio painel. Por isso usa `staleTime: 0`: mostra o que está no cache e relê toda vez que o painel abre.
 
 ## Telas que releem depois de gravar
 

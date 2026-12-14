@@ -1,8 +1,9 @@
 'use client';
 
 import type { LawExpedition, LawStageHistoryEntry } from '@fokus/contracts';
-import { useEffect, useState } from 'react';
-import { LawApiError, lawGet } from '../../lib/law-api';
+import { useQuery } from '@tanstack/react-query';
+import { LawApiError } from '../../lib/law-api';
+import { lawQuery } from '../../lib/law-query';
 import {
   panelHistoryModel,
   type PanelHistoryMember,
@@ -19,16 +20,6 @@ type ExpeditionWithOrigin = LawExpedition & {
   modelOrigin?: PanelModelOriginSource;
 };
 
-type HistoryLoad =
-  | { path: string; entries: LawStageHistoryEntry[] }
-  | { path: string; failed: true; failureCode: string | null };
-
-type OriginLoad = {
-  path: string;
-  modelOrigin: PanelModelOriginSource;
-  denied: boolean;
-};
-
 export type PanelHistoryProps = {
   historyPath: string;
   stages: readonly PanelHistoryStage[];
@@ -38,58 +29,22 @@ export type PanelHistoryProps = {
 };
 
 export function PanelHistory({ historyPath, stages, members, expeditionPath = null }: PanelHistoryProps) {
-  const [history, setHistory] = useState<HistoryLoad | null>(null);
-  const [origin, setOrigin] = useState<OriginLoad | null>(null);
+  // O histórico muda a cada gravação no painel: staleTime 0 mostra o que já está no cache e relê ao abrir, como antes.
+  const history = useQuery({ ...lawQuery<LawStageHistoryEntry[]>(historyPath), staleTime: 0 });
+  const origin = useQuery({ ...lawQuery<ExpeditionWithOrigin>(expeditionPath ?? ''), enabled: Boolean(expeditionPath) });
 
-  useEffect(() => {
-    let active = true;
-    lawGet<LawStageHistoryEntry[]>(historyPath).then(
-      (result) => { if (active) setHistory({ path: historyPath, entries: result }); },
-      (error) => {
-        if (!active) return;
-        setHistory({
-          path: historyPath,
-          failed: true,
-          failureCode: error instanceof LawApiError ? error.code : null,
-        });
-      },
-    );
-    return () => { active = false; };
-  }, [historyPath]);
+  const failed = history.isError && !history.data;
+  const entries = history.data ?? null;
+  const failureCode = failed && history.error instanceof LawApiError ? history.error.code : null;
 
-  useEffect(() => {
-    if (!expeditionPath) return;
-    let active = true;
-    lawGet<ExpeditionWithOrigin>(expeditionPath).then(
-      (result) => {
-        if (!active) return;
-        // Real API payloads omit modelOrigin; the E2E demo may inject it.
-        setOrigin({
-          path: expeditionPath,
-          modelOrigin: Object.prototype.hasOwnProperty.call(result, 'modelOrigin')
-            ? result.modelOrigin ?? null
-            : undefined,
-          denied: false,
-        });
-      },
-      (error) => {
-        if (!active) return;
-        // Keep stage events visible; only hide origin details outside the simulated scope.
-        const denied = error instanceof LawApiError
-          && (error.code === 'expedition_not_found' || error.code === 'permission_denied' || error.code === 'work_item_not_found');
-        setOrigin({ path: expeditionPath, modelOrigin: undefined, denied });
-      },
-    );
-    return () => { active = false; };
-  }, [expeditionPath]);
-
-  const historyForPath = history?.path === historyPath ? history : null;
-  const failed = Boolean(historyForPath && 'failed' in historyForPath);
-  const entries = historyForPath && !('failed' in historyForPath) ? historyForPath.entries : null;
-  const failureCode = historyForPath && 'failed' in historyForPath ? historyForPath.failureCode : null;
-
-  const originForPath = expeditionPath && origin?.path === expeditionPath ? origin : null;
-  const originLoading = Boolean(expeditionPath) && !originForPath;
+  // Real API payloads omit modelOrigin; the E2E demo may inject it.
+  const modelOrigin = origin.data && Object.prototype.hasOwnProperty.call(origin.data, 'modelOrigin')
+    ? origin.data.modelOrigin ?? null
+    : undefined;
+  // Keep stage events visible; only hide origin details outside the simulated scope.
+  const originDenied = origin.isError && origin.error instanceof LawApiError
+    && (origin.error.code === 'expedition_not_found' || origin.error.code === 'permission_denied' || origin.error.code === 'work_item_not_found');
+  const originLoading = Boolean(expeditionPath) && !origin.data && !origin.isError;
 
   const model = panelHistoryModel({
     entries,
@@ -98,9 +53,9 @@ export function PanelHistory({ historyPath, stages, members, expeditionPath = nu
     stages,
     members,
     hasExpedition: Boolean(expeditionPath),
-    modelOrigin: originForPath?.modelOrigin,
+    modelOrigin,
     originLoading,
-    originDenied: originForPath?.denied,
+    originDenied: expeditionPath ? originDenied : undefined,
   });
 
   return (

@@ -3,8 +3,10 @@
 /** Hooks e peças de apresentação da ficha de contato, separados do formulário (REI-777). */
 import Button from '../action-button';
 import { type LawPerson, type LawPersonDetail, type LawPersonDocumentType, type LawPersonProcesses } from '@fokus/contracts';
+import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState, type ReactNode } from 'react';
 import { lawGet } from '../../lib/law-api';
+import { lawQuery } from '../../lib/law-query';
 
 /** Só os dígitos de um telefone formatado, mantendo o "+" do número estrangeiro. */
 export const phoneDigitsOf = (value: string) => `${value.trim().startsWith('+') ? '+' : ''}${value.replace(/\D/g, '')}`;
@@ -13,16 +15,12 @@ type ProcessesView = { status: 'loading' } | { status: 'failed' } | { status: 'r
 
 /** Processos em que a pessoa atua (REI-742); o sigilo já vem aplicado pela API. */
 export function usePersonProcesses(personId: string | null): ProcessesView {
-  const [view, setView] = useState<ProcessesView>({ status: 'loading' });
-  useEffect(() => {
-    if (!personId) return;
-    let live = true;
-    lawGet<LawPersonProcesses>(`/people/${encodeURIComponent(personId)}/processes`)
-      .then((data) => { if (live) setView({ status: 'ready', data }); })
-      .catch(() => { if (live) setView({ status: 'failed' }); });
-    return () => { live = false; };
-  }, [personId]);
-  return view;
+  const query = useQuery({
+    ...lawQuery<LawPersonProcesses>(personId ? `/people/${encodeURIComponent(personId)}/processes` : ''),
+    enabled: personId !== null,
+  });
+  if (query.data) return { status: 'ready', data: query.data };
+  return query.isError ? { status: 'failed' } : { status: 'loading' };
 }
 
 export const placeholders: Partial<Record<LawPersonDocumentType, string>> = { cpf: '000.000.000-00', cnpj: '00.000.000/0000-00' };

@@ -1,8 +1,10 @@
 'use client';
 
 import type { LawTypeMovements } from '@fokus/contracts';
-import { useCallback, useEffect, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
 import { lawGet, lawSend } from '../../lib/law-api';
+import { invalidateLaw, lawQuery } from '../../lib/law-query';
 import { StreamIcon } from '../stream-icon';
 
 type Found = { code: number; name: string };
@@ -12,22 +14,16 @@ type Found = { code: number; name: string };
  * de vínculo nas consultas externas: nada muda na tarefa nem no processo.
  */
 export function TypeMovements({ base, canManage }: { base: string; canManage: boolean }) {
-  const [types, setTypes] = useState<LawTypeMovements[] | null>(null);
-  const [problem, setProblem] = useState('');
   const [typeId, setTypeId] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [found, setFound] = useState<Found[]>([]);
 
-  const load = useCallback(async () => {
-    try { setTypes((await lawGet<{ types: LawTypeMovements[] }>(`${base}/task-types/movements`)).types); setProblem(''); }
-    catch { setProblem('Não foi possível carregar os movimentos do CNJ.'); }
-  }, [base]);
-  useEffect(() => {
-    let live = true;
-    lawGet<{ types: LawTypeMovements[] }>(`${base}/task-types/movements`)
-      .then((result) => { if (live) setTypes(result.types); }, () => { if (live) setProblem('Não foi possível carregar os movimentos do CNJ.'); });
-    return () => { live = false; };
-  }, [base]);
+  const movements = useQuery(lawQuery<{ types: LawTypeMovements[] }>(`${base}/task-types/movements`));
+  const types = movements.data?.types ?? null;
+  // Uma releitura que falha mantém a lista; o aviso aparece só sem nada para mostrar, como antes.
+  const [saveProblem, setSaveProblem] = useState('');
+  const problem = movements.isError && !movements.data ? 'Não foi possível carregar os movimentos do CNJ.' : saveProblem;
+  const load = () => invalidateLaw(`${base}/task-types/movements`);
 
   useEffect(() => {
     if (query.trim().length < 2) return;
@@ -40,8 +36,8 @@ export function TypeMovements({ base, canManage }: { base: string; canManage: bo
   }, [query]);
 
   const save = async (type: LawTypeMovements, codes: number[]) => {
-    try { await lawSend('PUT', `${base}/task-types/${encodeURIComponent(type.typeId)}/movements`, { codes }); setQuery(''); setFound([]); await load(); }
-    catch { setProblem('Não foi possível salvar os movimentos deste tipo.'); }
+    try { await lawSend('PUT', `${base}/task-types/${encodeURIComponent(type.typeId)}/movements`, { codes }); setSaveProblem(''); setQuery(''); setFound([]); await load(); }
+    catch { setSaveProblem('Não foi possível salvar os movimentos deste tipo.'); }
   };
 
   return (

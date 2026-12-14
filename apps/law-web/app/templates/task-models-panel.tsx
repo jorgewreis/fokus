@@ -3,7 +3,7 @@
 import Button from '../action-button';
 import type { LawTaskModel, LawUnitMember, LawWorkSpaceSummary } from '@fokus/contracts';
 import { useCallback, useEffect, useState } from 'react';
-import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
+import { LawApiError, lawSend } from '../../lib/law-api';
 import { fetchLaw, fetchWorkspaces } from '../../lib/law-query';
 import {
   DONE_KEY, NATURE_NAMES, NATURE_OPTIONS, NOTIFY_NAMES, NOTIFY_OPTIONS, removeStage, stageTargets, stagesTotal, toggleStageTarget, withNature, PRIORITIES, PRIORITY_NAMES, describeRule, emptyStage, draftFromVersion, emptyDraft, emptyRule, inputFromDraft, validateModelDraft,
@@ -31,7 +31,8 @@ async function load(): Promise<Data | null> {
   if (!space) return null;
   const base = `/workspaces/${encodeURIComponent(space.id)}`;
   const [models, members] = await Promise.all([
-    lawGet<LawTaskModel[]>(`${base}/task-models`),
+    // Sempre do servidor, como antes; a resposta atualiza o cache da nova expedição e do editor de modelos.
+    fetchLaw<LawTaskModel[]>(`${base}/task-models`, { fresh: true }),
     fetchLaw<LawUnitMember[]>(`${base}/members`),
   ]);
   return { space, models, members };

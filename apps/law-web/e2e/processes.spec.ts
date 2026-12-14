@@ -569,13 +569,16 @@ test('corrects secrecy, class, subjects and legal priorities from the process de
     className: 'Ação Penal',
     subjects: ['Roubo'],
   };
+  // Stateful like the API: after a save, the card reads the process again and gets the saved version.
+  let stored: unknown = processDetail(items[0]!);
   const calls = await mockApi(page, {
     ...both,
     ...detailReads,
+    [`GET /processes/${cnj}`]: () => ({ status: 200, body: stored }),
     'GET /processes': { status: 200, body: { processes: items } },
     'GET /cnj-tables/class/283': { status: 200, body: { kind: 'class', code: 283, name: 'Ação Penal', active: true } },
     'GET /cnj-tables/subject/3370': { status: 200, body: { kind: 'subject', code: 3370, name: 'Roubo', active: true } },
-    [`PATCH /processes/${cnj}`]: { status: 200, body: updated },
+    [`PATCH /processes/${cnj}`]: () => { stored = updated; return { status: 200, body: updated }; },
     [`GET /processes/${cnj}/consultations`]: { status: 200, body: { available: true, consultations: [] } },
     [`GET /processes/${cnj}/defendants`]: { status: 200, body: { defendants: [] } },
   });
