@@ -391,6 +391,23 @@ class VoucherRedemptionTest extends TestCase
             ->assertUnprocessable();
     }
 
+    public function test_voucher_with_closed_checkout_reservation_cannot_be_deleted(): void
+    {
+        [, $companyId] = $this->customerContext();
+        $admin = $this->platformAdmin();
+        [, , $voucherId] = $this->voucher($admin, 'RELEASEDHIST');
+        DB::table('voucher_redemption_reservations')->insert([
+            'id' => PrefixedUlid::make('VRR'), 'voucher_id' => $voucherId, 'company_id' => $companyId, 'request_key' => 'released-history',
+            'status' => 'released', 'snapshot' => json_encode(['code' => 'RELEASEDHIST']), 'reserved_at' => now()->subHour(),
+            'expires_at' => now()->subMinutes(30), 'released_at' => now()->subMinutes(40), 'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        $this->actingAs($admin, 'platform')->deleteJson("/api/backoffice/vouchers/{$voucherId}", ['reason' => 'Limpeza.'])
+            ->assertUnprocessable()->assertJsonPath('message', 'Vouchers já usados em checkout não podem ser excluídos. Pause o voucher para impedir novos usos.');
+        $this->assertDatabaseHas('vouchers', ['id' => $voucherId]);
+        $this->assertDatabaseHas('voucher_redemption_reservations', ['voucher_id' => $voucherId, 'status' => 'released']);
+    }
+
     public function test_voucher_bound_to_plan_cannot_be_used_on_another_plan(): void
     {
         [$user, $companyId] = $this->customerContext();
