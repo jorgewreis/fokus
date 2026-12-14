@@ -102,8 +102,10 @@ test('após navegar, o menu recolhe sozinho quando ponteiro e foco saem', async 
     await expect(sidebar).toHaveClass(/expanded/);
     await page.mouse.move(1100, 700);
     expect(await sidebar.evaluate(element => ({ hovered: element.matches(':hover'), focus: element.contains(document.activeElement) }))).toEqual({ hovered: false, focus: false });
-    await page.clock.fastForward(59_000);
-    await expect(sidebar).toHaveClass(/expanded/);
+    // 400 ms depois da saída começa a transição de recolher (REI-793); a classe
+    // expanded só sai quando a transição termina, no avanço seguinte do relógio.
+    await page.clock.fastForward(500);
+    await expect(sidebar).toHaveClass(/is-collapsing/);
     await page.clock.fastForward(1_600);
     await expect(sidebar).toHaveClass(/single/);
     await expect(sidebar).not.toHaveClass(/expanded/);
