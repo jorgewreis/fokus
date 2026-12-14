@@ -37,7 +37,7 @@ class ProductInterestBackofficeController extends Controller
         ], 'historical_index_ready' => $ready]);
     }
 
-    public function index(Request $request)
+    public function index(Request $request, PlatformAudit $audit)
     {
         $perPage = min(max((int) $request->query('per_page', 15), 1), 100);
         $query = ProductInterest::query()
@@ -46,6 +46,7 @@ class ProductInterestBackofficeController extends Controller
             ->when($request->query('status'), fn ($builder, $value) => $builder->where('status', $value))
             ->latest('last_submitted_at');
         $paginator = $query->paginate($perPage);
+        $audit->record($request->user()->id, 'backoffice.product_interests_viewed', metadata: ['page' => $paginator->currentPage()], request: $request);
 
         return response()->json(['data' => $paginator->items(), 'meta' => [
             'current_page' => $paginator->currentPage(), 'last_page' => $paginator->lastPage(),
@@ -53,9 +54,12 @@ class ProductInterestBackofficeController extends Controller
         ]]);
     }
 
-    public function show(string $interest)
+    public function show(Request $request, string $interest, PlatformAudit $audit)
     {
-        return response()->json(['interest' => ProductInterest::findOrFail($interest)]);
+        $record = ProductInterest::findOrFail($interest);
+        $audit->record($request->user()->id, 'backoffice.product_interest_viewed', 'product_interest', $record->id, request: $request);
+
+        return response()->json(['interest' => $record]);
     }
 
     public function update(Request $request, string $interest, PlatformAudit $audit)

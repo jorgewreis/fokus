@@ -166,10 +166,15 @@ class PlatformSecurityTest extends TestCase
         $admin = $this->admin();
         $secret = $this->secretFor($admin);
         $wrong = Totp::codeAt($secret) === '000000' ? '111111' : '000000';
-        $this->withSession(['platform_pending_admin_id' => $admin->id, 'platform_pending_until' => now()->addMinutes(10)->timestamp, 'platform_mfa_attempts' => 4])
+        // O contador fica na conta (REI-790): quatro falhas anteriores, de qualquer sessão, já contam.
+        foreach (range(1, 4) as $attempt) {
+            DB::table('platform_login_attempts')->insert(['id' => PrefixedUlid::make('PLA'), 'platform_admin_id' => $admin->id, 'email_hash' => hash('sha256', $admin->email), 'ip_address' => '127.0.0.1', 'device_hash' => hash('sha256', 'teste'), 'outcome' => 'mfa_failed', 'created_at' => now()->subMinute()]);
+        }
+        $this->withSession(['platform_pending_admin_id' => $admin->id, 'platform_pending_until' => now()->addMinutes(10)->timestamp])
             ->postJson('/api/backoffice/auth/verify-mfa', ['code' => $wrong])
-            ->assertUnprocessable()
+            ->assertStatus(429)
             ->assertSessionMissing('platform_pending_admin_id');
+        $this->assertNotNull($admin->fresh()->locked_until);
     }
 
     public function test_expired_pending_password_step_is_refused_even_with_a_valid_code(): void

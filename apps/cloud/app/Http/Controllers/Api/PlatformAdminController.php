@@ -18,8 +18,10 @@ use Illuminate\Validation\Rule;
 
 class PlatformAdminController extends Controller
 {
-    public function index()
+    public function index(Request $request, PlatformAudit $audit)
     {
+        $audit->record($request->user()->id, 'backoffice.platform_admins_viewed', request: $request);
+
         return response()->json(['admins' => PlatformAdmin::with('role.permissions')->orderBy('name')->get()->map(fn (PlatformAdmin $admin) => $this->payload($admin))]);
     }
 
@@ -83,6 +85,7 @@ class PlatformAdminController extends Controller
         $updated = $admin->fresh('role');
         $after = ['name' => $updated->name, 'email' => $pendingEmail['email'] ?? $updated->email, 'email_change_pending' => (bool) $pendingEmail];
         $audit->record($request->user()->id, 'backoffice.admin_profile_updated', 'platform_admin', $admin->id, reason: 'Atualização de nome e/ou solicitação de alteração de e-mail.', before: $before, after: $after, request: $request);
+
         return response()->json([
             'message' => $pendingEmail ? 'Nome atualizado. Confirme o novo e-mail para concluir a alteração; o endereço atual continua ativo até lá.' : 'Dados da conta atualizados.',
             'email_change_pending' => (bool) $pendingEmail,
@@ -103,6 +106,7 @@ class PlatformAdminController extends Controller
             DB::table('platform_admin_email_changes')->where('id', $change->id)->update(['used_at' => now(), 'updated_at' => now()]);
             $oldEmail = $admin->email;
             $admin->forceFill(['email' => $change->new_email, 'email_verified_at' => now()])->save();
+
             return ['admin' => $admin->fresh('role'), 'old_email' => $oldEmail, 'new_email' => $change->new_email];
         });
         Mail::to($result['old_email'])->send(new FokusLawSystemMail(
@@ -190,9 +194,13 @@ class PlatformAdminController extends Controller
         return response()->json(['message' => 'Conta interna desativada.']);
     }
 
-    public function securityEvents(PlatformAdmin $admin)
+    public function securityEvents(Request $request, PlatformAdmin $admin, PlatformAudit $audit)
     {
-        return response()->json(['events' => DB::table('platform_audit_events')->where('entity_type', 'platform_admin')->where('entity_id', $admin->id)->orderByDesc('created_at')->limit(100)->get()]);
+        $events = DB::table('platform_audit_events')->where('entity_type', 'platform_admin')->where('entity_id', $admin->id)->orderByDesc('created_at')->limit(100)->get();
+        // Gravado depois da leitura, para a própria consulta não aparecer na lista que ela devolve.
+        $audit->record($request->user()->id, 'backoffice.platform_admin_security_events_viewed', 'platform_admin', $admin->id, request: $request);
+
+        return response()->json(['events' => $events]);
     }
 
     private function isLastActiveSuperadmin(PlatformAdmin $admin): bool

@@ -21,6 +21,11 @@ use Illuminate\Support\Str;
 
 class PlatformAuthController extends Controller
 {
+    /** Códigos do autenticador errados, por conta, que bloqueiam o acesso por 10 minutos. */
+    private const MFA_FAILURE_LIMIT = 5;
+
+    private static ?string $dummyPasswordHash = null;
+
     public function login(Request $request, PlatformAudit $audit, PlatformSecurity $security)
     {
         $data = $request->validate(['email' => ['required', 'email:rfc'], 'password' => ['required', 'string']]);
@@ -34,7 +39,10 @@ class PlatformAuthController extends Controller
             return response()->json(['message' => 'Origem temporariamente bloqueada. Tente novamente mais tarde.'], 429);
         }
 
-        if (! $admin || ! $admin->isAvailableForLogin() || ! Hash::check($data['password'], $admin->password)) {
+        // A senha é sempre conferida, contra um hash fictício quando a conta não existe, para que o
+        // tempo de resposta não revele quais e-mails têm conta interna (mesmo padrão do login do cliente).
+        $passwordMatches = Hash::check($data['password'], $admin?->password ?: $this->dummyPasswordHash());
+        if (! $admin || ! $admin->isAvailableForLogin() || ! $passwordMatches) {
             $security->recordAttempt($admin, $email, $request, $admin && ! $admin->isAvailableForLogin() ? 'account_locked' : 'password_failed');
             if ($admin && ! $admin->manual_blocked_at && ! $admin->deactivated_at) {
                 $security->applyFailurePolicy($admin, $request, $audit);
@@ -49,7 +57,7 @@ class PlatformAuthController extends Controller
         return $this->issueMfa($request, $admin, $audit);
     }
 
-    public function verifyMfa(Request $request, PlatformAudit $audit, PlatformSessionAuthority $authority)
+    public function verifyMfa(Request $request, PlatformAudit $audit, PlatformSessionAuthority $authority, PlatformSecurity $security)
     {
         $data = $request->validate(['code' => ['required', 'digits:6']]);
         $adminId = $request->session()->get('platform_pending_admin_id');
@@ -72,13 +80,15 @@ class PlatformAuthController extends Controller
             }
         }
         if ($counter === null) {
-            $attempts = (int) $request->session()->get('platform_mfa_attempts', 0) + 1;
-            if ($attempts >= 5) {
-                $request->session()->forget(['platform_pending_admin_id', 'platform_pending_until', 'platform_mfa_attempts']);
-            } else {
-                $request->session()->put('platform_mfa_attempts', $attempts);
-            }
+            // O contador é da conta, não da sessão: um novo login não zera as tentativas.
+            $security->recordAttempt($admin, $admin->email, $request, 'mfa_failed');
             $audit->record($adminId, 'backoffice.mfa_failed', 'platform_admin', $adminId, request: $request, expiresInDays: 30);
+            if ($security->recentMfaFailures($admin) >= self::MFA_FAILURE_LIMIT) {
+                $security->lockAfterMfaFailures($admin, $request, $audit);
+                $request->session()->forget(['platform_pending_admin_id', 'platform_pending_until', 'platform_mfa_attempts']);
+
+                return response()->json(['message' => 'Muitos códigos inválidos. O acesso foi bloqueado por 10 minutos.'], 429);
+            }
 
             return response()->json(['message' => 'Código inválido ou expirado.'], 422);
         }
@@ -274,6 +284,11 @@ class PlatformAuthController extends Controller
         }
 
         return $response;
+    }
+
+    private function dummyPasswordHash(): string
+    {
+        return self::$dummyPasswordHash ??= Hash::make(Str::random(40));
     }
 
     private function denied()

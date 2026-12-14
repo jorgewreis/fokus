@@ -74,17 +74,23 @@ class PlatformSupportController extends Controller
         $security->end($request, 'Acesso anterior encerrado ao iniciar outra sessão de suporte.');
         $authority->invalidate($request);
         $id = PrefixedUlid::make('SUP');
-        DB::table('platform_support_sessions')->insert([
-            'id' => $id, 'platform_admin_id' => Auth::guard('platform')->id(), 'company_id' => $target->company_id,
-            'subscription_id' => $target->subscription_id, 'membership_id' => $target->membership_id,
-            'target_user_id' => $target->user_id, 'reason' => app(AuditSanitizer::class)->sanitizeText((string) $data['reason']), 'started_at' => now(),
-            'start_ip' => $request->ip(), 'start_user_agent' => app(AuditSanitizer::class)->sanitizeText((string) $request->userAgent()), 'created_at' => now(), 'updated_at' => now(),
-        ]);
+        $adminId = Auth::guard('platform')->id();
+        $customer = User::findOrFail($target->user_id);
+        // O registro da sessão de suporte e a auditoria são gravados juntos e antes de
+        // entrar como o cliente: se um falhar, ninguém entra sem rastro.
+        DB::transaction(function () use ($audit, $request, $data, $target, $id, $adminId): void {
+            DB::table('platform_support_sessions')->insert([
+                'id' => $id, 'platform_admin_id' => $adminId, 'company_id' => $target->company_id,
+                'subscription_id' => $target->subscription_id, 'membership_id' => $target->membership_id,
+                'target_user_id' => $target->user_id, 'reason' => app(AuditSanitizer::class)->sanitizeText((string) $data['reason']), 'started_at' => now(),
+                'start_ip' => $request->ip(), 'start_user_agent' => app(AuditSanitizer::class)->sanitizeText((string) $request->userAgent()), 'created_at' => now(), 'updated_at' => now(),
+            ]);
+            $audit->record($adminId, 'backoffice.support_access_started', 'platform_support_session', $id, $target->company_id, $data['reason'], metadata: ['subscription_id' => $target->subscription_id, 'membership_id' => $target->membership_id, 'target_user_id' => $target->user_id], after: ['status' => 'active', 'subscription_id' => $target->subscription_id], request: $request);
+        });
         $request->session()->put(['support_session_id' => $id, 'active_company_id' => $target->company_id]);
-        Auth::guard('web')->login(User::findOrFail($target->user_id));
+        Auth::guard('web')->login($customer);
         $request->session()->regenerate();
         $authority->activate($request, Auth::guard('platform')->user(), Auth::guard('web')->user());
-        $audit->record(Auth::guard('platform')->id(), 'backoffice.support_access_started', 'platform_support_session', $id, $target->company_id, $data['reason'], metadata: ['subscription_id' => $target->subscription_id, 'membership_id' => $target->membership_id, 'target_user_id' => $target->user_id], after: ['status' => 'active', 'subscription_id' => $target->subscription_id], request: $request);
 
         return response()->json(['redirect_to' => '/portal']);
     }
