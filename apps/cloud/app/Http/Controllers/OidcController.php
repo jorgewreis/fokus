@@ -25,6 +25,7 @@ class OidcController extends Controller
      * mais de 60 s antes do iat; passado o prazo, o autenticador é pedido de novo e a escolha feita é mantida.
      */
     private const UNIT_CHOICE_SECONDS = 45;
+
     /** Tempo em que o código do autenticador já confirmado vale para novos pedidos de acesso da mesma sessão (decisão de 14/12/2026). */
     private const MFA_REUSE_SECONDS = 1800;
 
