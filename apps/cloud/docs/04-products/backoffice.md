@@ -33,13 +33,26 @@ A v1 nao deve incluir suporte cadastral ou pessoal amplo para clientes.
 
 Ficam fora do escopo inicial:
 
-- alteracao de CPF ou CNPJ de empresas ou usuarios;
-- alteracao de nome civil, razao social ou dados pessoais do administrador;
+- alteracao de CPF ou CNPJ da empresa;
 - gestao de usuarios clientes, convites, vinculos e perfis do portal;
 - reset assistido de senha de clientes;
 - acesso operacional aos dados internos dos produtos Fokus Law ou Fokus Lead;
 - configuracoes gerais da plataforma fora do dominio comercial;
 - emissao fiscal, quando nao estiver vinculada ao fluxo de billing definido.
+
+### Cadastro assistido de empresas
+
+Decisao do Jorge em 14/12/2026 (REI-790, achado S10): fica no escopo, como o
+codigo ja faz.
+
+- Ao criar a empresa, o administrador interno define a senha inicial do
+  responsavel e registra o aceite dos Termos de Uso e da Politica de
+  Privacidade em nome dele. O aceite e gravado em `legal_acceptances`
+  (versao 1.0). Quem o fez fica no evento `backoffice.company_created`, porque a
+  linha de `legal_acceptances` nao guarda o autor.
+- Ao editar a empresa, o administrador pode corrigir razao social, nome, CPF e
+  e-mail do responsavel. A troca de CPF ou e-mail nao encerra as sessoes abertas
+  do cliente nem o avisa.
 
 Quando uma acao exigir correcao documental, validacao de identidade ou suporte
 direto a dados pessoais, ela deve ser documentada em fluxo proprio antes de
