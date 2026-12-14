@@ -4,26 +4,26 @@
   --law-font-text: "Google Sans", Arial, sans-serif;
   --law-font-mono: "JetBrains Mono", ui-monospace, monospace;
 
-  --law-text-title: #3b1f5c;
-  --law-text-main: #1e1a26;
-  --law-text-support: #6b6676;
-  --law-text-error: #b0463a;
-  --law-text-warning: #7f5a00;
-  --law-text-success: #5f6d1a;
-  --law-text-link: #3b1f5c;
+  --law-text-title: light-dark(#3b1f5c, oklch(0.863 0.081 301.7));
+  --law-text-main: light-dark(#1e1a26, oklch(0.913 0.024 299.8));
+  --law-text-support: light-dark(#6b6676, oklch(0.731 0.026 299.8));
+  --law-text-error: light-dark(#b0463a, oklch(0.721 0.141 29.1));
+  --law-text-warning: light-dark(#7f5a00, oklch(0.749 0.102 80.7));
+  --law-text-success: light-dark(#5f6d1a, oklch(0.741 0.106 118.8));
+  --law-text-link: light-dark(#3b1f5c, oklch(0.863 0.081 301.7));
 
-  --law-alert-error-bg: #f7e3e0;
-  --law-alert-error-ink: #8e2f25;
-  --law-alert-error-border: #ebc4bf;
-  --law-alert-warning-bg: #fbf0c4;
-  --law-alert-warning-ink: #5c4300;
-  --law-alert-warning-border: #ebd998;
-  --law-alert-success-bg: #f1f4dc;
-  --law-alert-success-ink: #4f5a14;
-  --law-alert-success-border: #dde2bc;
-  --law-alert-info-bg: #ece6f3;
-  --law-alert-info-ink: #3b1f5c;
-  --law-alert-info-border: #d9cfe8;
+  --law-alert-error-bg: light-dark(#f7e3e0, oklch(0.314 0.02 27.8));
+  --law-alert-error-ink: light-dark(#8e2f25, oklch(0.783 0.127 29.3));
+  --law-alert-error-border: light-dark(#ebc4bf, oklch(0.445 0.045 26.6));
+  --law-alert-warning-bg: light-dark(#fbf0c4, oklch(0.301 0.052 95.6));
+  --law-alert-warning-ink: light-dark(#5c4300, oklch(0.81 0.082 84.4));
+  --law-alert-warning-border: light-dark(#ebd998, oklch(0.342 0.06 94.5));
+  --law-alert-success-bg: light-dark(#f1f4dc, oklch(0.3 0.029 112.8));
+  --law-alert-success-ink: light-dark(#4f5a14, oklch(0.784 0.092 118.2));
+  --law-alert-success-border: light-dark(#dde2bc, oklch(0.334 0.046 113.5));
+  --law-alert-info-bg: light-dark(#ece6f3, oklch(0.313 0.017 306.7));
+  --law-alert-info-ink: light-dark(#3b1f5c, oklch(0.863 0.081 301.7));
+  --law-alert-info-border: light-dark(#d9cfe8, oklch(0.351 0.032 303.8));
 
   --law-fs-number-xl: 40px;
 

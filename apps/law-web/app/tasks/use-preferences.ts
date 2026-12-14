@@ -4,6 +4,7 @@ import { setGlobalTheme } from '@atlaskit/tokens/set-global-theme';
 import { defaultLawTaskListPreferences, isLawTaskListPreferences, type LawTaskListPreferences } from '@fokus/contracts';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { lawGet, lawSend } from '../../lib/law-api';
+import { useTheme } from '../theme/use-theme';
 
 const PATH = '/me/view-preferences/tasks';
 
@@ -29,13 +30,14 @@ export function useTaskPreferences() {
     return () => { active = false; };
   }, []);
 
-  // Só o tema claro é suportado (decisão de 09/12/2026): o valor salvo, mesmo "dark", é ignorado.
+  // O tema é escolhido no menu da conta e fica no aparelho (theme/theme.ts); os componentes do Atlaskit acompanham.
+  const { resolved } = useTheme();
   useEffect(() => {
-    document.documentElement.dataset.lawTheme = 'light';
-    void setGlobalTheme({ colorMode: 'light' });
-  }, []);
+    void setGlobalTheme({ colorMode: resolved });
+  }, [resolved]);
 
   const update = useCallback((input: LawTaskListPreferences) => {
+    // O campo `theme` do contrato não guia mais a tela (o tema vive no aparelho); segue gravado como claro.
     const next = { ...input, theme: 'light' as const };
     setPreferences(next);
     setProblem(null);

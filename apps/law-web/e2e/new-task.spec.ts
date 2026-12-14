@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { authorization, mockApi, preferences, signedIn, type Replies } from './support';
+import { installRgb } from './contrast';
 
 const cnj = '0000001-59.2026.8.05.0001';
 const model = { id: 'model-1', name: 'Enviar Guia para a VEP', status: 'active', currentVersion: 1, versions: [
@@ -113,12 +114,14 @@ test('keeps values while correcting, focuses the first invalid field and guards 
   await expect(panel).toHaveCount(0);
 });
 
-for (const theme of ['light'] as const) {
+for (const theme of ['light', 'dark'] as const) {
   test(`review text is readable against its surface in ${theme} theme`, async ({ page }) => {
     await mockApi(page, {
       ...withPermissions(),
-      'GET /me/view-preferences/tasks': { status: 200, body: { ...preferences, theme } },
+      'GET /me/view-preferences/tasks': { status: 200, body: preferences },
     });
+    await installRgb(page);
+    await page.addInitScript((choice) => localStorage.setItem('fokus-law.theme', choice), theme);
     await page.goto('/tasks');
     await expect(page.locator('html')).toHaveAttribute('data-law-theme', theme);
     await page.getByRole('button', { name: 'Nova', exact: true }).click();
@@ -130,9 +133,9 @@ for (const theme of ['light'] as const) {
     const review = panel.locator('.new-task-review');
     await expect(review.getByRole('heading', { name: 'Conferir tarefa' })).toBeVisible();
     const colors = await review.evaluate((element) => ({
-      background: getComputedStyle(element).backgroundColor,
+      background: window.lawRgb(getComputedStyle(element).backgroundColor),
       text: Array.from(element.querySelectorAll('h3, p, dt, dd')).map((child) => ({
-        label: child.textContent, color: getComputedStyle(child).color,
+        label: child.textContent, color: window.lawRgb(getComputedStyle(child).color),
       })),
     }));
     // The surface is opaque, so text is measured against its actual computed background.

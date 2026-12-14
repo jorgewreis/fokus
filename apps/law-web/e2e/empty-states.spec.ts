@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { authorization, emptyList, mockApi, signedIn, type Replies } from './support';
+import { installRgb } from './contrast';
 
 // Etapa 4g: estados vazios ilustrados e cores de gráfico vindas dos tokens.
 
@@ -34,8 +35,9 @@ test('paints the process classes with distinct categorical colors and folds the 
     situations: [{ label: 'Em andamento', value: 640 }],
     classes: [{ label: 'Ação penal', value: 320 }, { label: 'Inquérito policial', value: 160 }, { label: 'Execução penal', value: 96 }, { label: 'Medida protetiva', value: 64 }],
   } } });
+  await installRgb(page);
   await page.goto('/processos');
-  const stroke = (label: string) => page.locator(`circle[aria-label^="${label}:"]`).evaluate((element) => getComputedStyle(element).stroke);
+  const stroke = (label: string) => page.locator(`circle[aria-label^="${label}:"]`).evaluate((element) => window.lawRgb(getComputedStyle(element).stroke));
   await expect(page.locator('circle[aria-label^="Outras:"]')).toBeVisible();
   expect(await stroke('Ação penal')).toBe('rgb(111, 78, 163)');
   expect(await stroke('Inquérito policial')).toBe('rgb(125, 134, 54)');

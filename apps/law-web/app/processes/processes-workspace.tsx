@@ -59,8 +59,8 @@ function NewMark() {
   return (
     <svg className="processes-new" role="img" aria-label="Novidade" width="28" height="16" viewBox="0 0 28 16">
       <title>Novidade nas consultas externas</title>
-      <rect x="0.5" y="0.5" width="27" height="15" rx="4" fill="#e7ebc9" stroke="#b7be7e" />
-      <text x="14" y="11.5" textAnchor="middle" fontSize="9" fontWeight="700" fontFamily="inherit" fill="#4f5a1c">NEW</text>
+      <rect x="0.5" y="0.5" width="27" height="15" rx="4" style={{ fill: 'var(--law-accent-pale)', stroke: 'var(--law-accent)' }} />
+      <text x="14" y="11.5" textAnchor="middle" fontSize="9" fontWeight="700" fontFamily="inherit" style={{ fill: 'var(--law-accent-ink)' }}>NEW</text>
     </svg>
   );
 }

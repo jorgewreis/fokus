@@ -15,11 +15,33 @@ export interface ChartLegendItem { label: string; color: string | null }
 
 const escapeXml = (text: string) => text.replace(/[<>&"']/g, (char) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&apos;' })[char]!);
 const transparent = (color: string) => color === 'transparent' || /rgba\([^)]*,\s*0\)$/.test(color);
+const COLOR_PROPS = new Set<string>(['fill', 'stroke', 'stop-color']);
+
+let ink: CanvasRenderingContext2D | null | undefined;
+/**
+ * Cor calculada em sRGB. Os tokens do tema são pares light-dark() em oklch, e o navegador os calcula em lab();
+ * o arquivo exportado sai da página e vai para editores que nem sempre leem lab(). Pintar um pixel normaliza.
+ * Valores que não são cor (none, url(#...)) voltam como estão.
+ */
+function srgb(color: string): string {
+  if (!/^(lab|lch|oklab|oklch|color)\(/.test(color)) return color;
+  ink ??= document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+  if (!ink) return color;
+  ink.clearRect(0, 0, 1, 1);
+  ink.fillStyle = '#000';
+  ink.fillStyle = color;
+  ink.fillRect(0, 0, 1, 1);
+  const [r, g, b, a] = ink.getImageData(0, 0, 1, 1).data;
+  return a === 255 ? `rgb(${r}, ${g}, ${b})` : `rgba(${r}, ${g}, ${b}, ${Math.round((a! / 255) * 1000) / 1000})`;
+}
 
 /** Copia para o clone os estilos calculados de cada elemento do original, na mesma ordem de árvore. */
 function inlineStyles(source: Element, target: Element) {
   const computed = getComputedStyle(source);
-  const style = STYLE_PROPS.map((prop) => `${prop}:${computed.getPropertyValue(prop)}`).join(';');
+  const style = STYLE_PROPS.map((prop) => {
+    const value = computed.getPropertyValue(prop);
+    return `${prop}:${COLOR_PROPS.has(prop) ? srgb(value) : value}`;
+  }).join(';');
   target.setAttribute('style', style);
   target.removeAttribute('class');
   target.removeAttribute('tabindex');
@@ -32,15 +54,24 @@ function inlineStyles(source: Element, target: Element) {
 export function legendOf(card: Element): ChartLegendItem[] {
   return Array.from(card.querySelectorAll('.analytics__legend li, .analytics__donut-list li')).map((item) => {
     const swatch = item.querySelector('i');
-    const background = swatch ? getComputedStyle(swatch).backgroundColor : '';
+    const background = swatch ? srgb(getComputedStyle(swatch).backgroundColor) : '';
     const label = Array.from(item.childNodes).map((node) => node.textContent?.trim() ?? '').filter(Boolean).join(' ');
     return { label, color: background && !transparent(background) ? background : null };
   }).filter((item) => item.label);
 }
 
-/** Valor de um token da página. O arquivo exportado não tem a folha de estilo, então leva a cor já resolvida. */
+/**
+ * Cor de um token, já resolvida para o tema em uso. Ler a propriedade direto devolveria o texto do token
+ * (`light-dark(...)`, ou a forma compilada dele), que não serve como atributo de SVG; um elemento de prova
+ * devolve a cor calculada, que segue em sRGB para o arquivo.
+ */
 function token(name: string, fallback: string): string {
-  return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
+  const probe = document.createElement('span');
+  probe.style.color = `var(${name}, ${fallback})`;
+  document.body.append(probe);
+  const color = getComputedStyle(probe).color;
+  probe.remove();
+  return srgb(color) || fallback;
 }
 
 /** Monta um SVG autônomo com título, gráfico e legenda. */
@@ -61,6 +92,8 @@ export function composeChartSvg(chart: SVGSVGElement, title: string, legend: Cha
 
   const ink = token('--law-ink', '#1e1a26');
   const dash = token('--law-chart-comparison', '#8e88a0');
+  // O fundo acompanha o tema: no escuro, o gráfico exportado mantém o contraste que tinha na tela.
+  const ground = token('--law-surface', '#ffffff');
   // A família da fonte costuma vir com aspas ("Inter", sans-serif) e entra num atributo: precisa de escape.
   const font = escapeXml(`font-family:${getComputedStyle(chart).fontFamily || 'sans-serif'}`);
   const legendTop = PAD + TITLE_H + chartH + PAD / 2;
@@ -74,7 +107,7 @@ export function composeChartSvg(chart: SVGSVGElement, title: string, legend: Cha
 
   const markup = `<svg xmlns="${SVG_NS}" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`
     + `<title>${escapeXml(title)}</title>`
-    + `<rect width="100%" height="100%" fill="#ffffff"/>`
+    + `<rect width="100%" height="100%" fill="${ground}"/>`
     + `<text x="${PAD}" y="${PAD + 16}" fill="${ink}" style="${font};font-size:15px;font-weight:600">${escapeXml(title)}</text>`
     + new XMLSerializer().serializeToString(clone)
     + rows
