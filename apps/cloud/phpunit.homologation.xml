@@ -35,7 +35,6 @@
         <env name="MERCADO_PAGO_ACCESS_TOKEN" value="test-token-not-a-credential" force="true"/>
         <env name="MERCADO_PAGO_WEBHOOK_SECRET" value="test-webhook-not-a-credential" force="true"/>
         <env name="MERCADO_PAGO_WEBHOOK_RATE_LIMIT" value="2" force="true"/>
-        <env name="FOKUS_USAGE_INGESTION_SECRET" value="test-usage-not-a-credential" force="true"/>
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>

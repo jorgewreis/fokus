@@ -9,7 +9,7 @@ Nenhum valor deve aparecer neste documento, em commits, logs de Actions ou ticke
 | `APP_KEY` | Infraestrutura e backend | Cookies, sessões e dados cifrados pelo Laravel | A cada 12 meses ou imediatamente após suspeita de exposição. Usar `APP_PREVIOUS_KEYS` durante a transição. |
 | `MERCADO_PAGO_ACCESS_TOKEN` | Financeiro e backend | Cliente HTTP do gateway | A cada 90 dias ou após incidente; validar checkout e conciliação em homologação antes da troca. |
 | `MERCADO_PAGO_WEBHOOK_SECRET` | Financeiro e backend | Assinatura de webhooks | A cada 90 dias ou após incidente. O segredo anterior pode ficar temporariamente em `MERCADO_PAGO_WEBHOOK_PREVIOUS_SECRETS`. |
-| `FOKUS_USAGE_INGESTION_SECRET` | Backend e responsáveis pelas integrações | Envio de snapshots de uso | A cada 90 dias ou após incidente. Sobreposição temporária via `FOKUS_USAGE_INGESTION_PREVIOUS_SECRETS`. |
+| Credenciais de métricas de uso (`usage_ingestion_credentials`) | Backend e responsáveis pelas integrações | Cada origem que envia snapshots de uso (uma credencial por origem, presa a um produto) | A cada 90 dias ou após incidente: `php artisan usage:credentials rotate --id=<id> --grace=24`. O segredo anterior vale só durante a janela (0 a 168 h). Revogar com `usage:credentials revoke`. |
 | Credenciais de e-mail e AWS | Infraestrutura | Envio de MFA, confirmação e recuperação | A cada 90 dias ou conforme o provedor; validar mensagens antes de revogar a credencial antiga. |
 | SSH de deploy e token Cloudflare | Infraestrutura | GitHub Actions | A cada 90 dias ou após incidente; instalar a credencial nova, executar deploy de prova e revogar a antiga. |
 
@@ -17,7 +17,7 @@ Nenhum valor deve aparecer neste documento, em commits, logs de Actions ou ticke
 
 1. Criar a credencial nova no provedor/cofre, com acesso mínimo necessário e sem imprimi-la em terminal compartilhado ou Actions.
 2. Aplicar a credencial nova em homologação e verificar login, MFA, checkout, webhook, snapshots de uso e e-mail conforme o segredo afetado.
-3. Para HMAC de webhook ou integração de uso, registrar o valor antigo no campo `*_PREVIOUS_SECRETS`, implantar o valor novo como principal e então alterar o emissor. Manter a sobreposição somente pelo período de retries previsto; remover o valor antigo e provar que ele passa a ser rejeitado.
+3. Para HMAC de webhook, registrar o valor antigo no campo `*_PREVIOUS_SECRETS`, implantar o valor novo como principal e então alterar o emissor. Manter a sobreposição somente pelo período de retries previsto; remover o valor antigo e provar que ele passa a ser rejeitado. Para métricas de uso, rodar `usage:credentials rotate` com a janela necessária, instalar o segredo novo na origem e, ao fim da janela, conferir que o anterior é recusado (401).
 4. Para `APP_KEY`, incluir a chave antiga em `APP_PREVIOUS_KEYS`, instalar a nova `APP_KEY`, recriar o cache de configuração e verificar leitura de dados cifrados e sessões. Remover chaves antigas somente após confirmar que os dados persistidos foram recifrados ou não dependem delas. [Laravel documenta a rotação com `APP_PREVIOUS_KEYS`](https://laravel.com/framework/docs/13.x/encryption#gracefully-rotating-encryption-keys).
 5. Registrar data, responsável, testes, impacto nas sessões, rollback e momento de revogação no cofre ou registro operacional protegido. Nunca copiar o valor para o registro.
 
