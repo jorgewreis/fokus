@@ -1,5 +1,6 @@
 'use client';
 
+import { fetchLaw } from '../../lib/law-query';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { LawApiError, lawGet, lawSend, roleNames, type LawUnitMemberView } from '../../lib/law-api';
 import { useConfirm } from '../confirm-dialog';
@@ -40,7 +41,7 @@ export function InclusionsBlock({ processId, canManage }: { processId: string; c
   const load = useCallback(async () => {
     const [inclusions, members] = await Promise.all([
       lawGet<ProcessInclusion[]>(path),
-      lawGet<LawUnitMemberView[]>('/authorization/members'),
+      fetchLaw<LawUnitMemberView[]>('/authorization/members'),
     ]);
     setView({ status: 'ready', inclusions, members });
   }, [path]);
@@ -50,7 +51,7 @@ export function InclusionsBlock({ processId, canManage }: { processId: string; c
     let live = true;
     Promise.all([
       lawGet<ProcessInclusion[]>(path),
-      lawGet<LawUnitMemberView[]>('/authorization/members'),
+      fetchLaw<LawUnitMemberView[]>('/authorization/members'),
     ])
       .then(([inclusions, members]) => { if (live) setView({ status: 'ready', inclusions, members }); })
       .catch(() => { if (live) setView({ status: 'failed' }); });

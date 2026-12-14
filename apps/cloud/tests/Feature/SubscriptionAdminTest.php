@@ -198,9 +198,19 @@ class SubscriptionAdminTest extends TestCase
             ->assertOk()->assertJsonPath('companies.0.id', $fixture['company_id'])
             ->assertJsonPath('products.0.code', 'fokus-law')
             ->assertJsonPath('products.0.plans.0.code', 'law-advocacia');
-        $response = $this->actingAs($admin, 'platform')->postJson('/api/backoffice/subscriptions/checkout', [
+        $this->actingAs($admin, 'platform')->postJson('/api/backoffice/subscriptions/checkout', [
             'company_id' => $fixture['company_id'], 'product_code' => 'fokus-law', 'plan_code' => 'law-advocacia', 'cycle' => 'monthly',
-        ])->assertCreated()->assertJsonPath('checkout_url', 'https://mercadopago.test/checkout');
+        ])->assertUnprocessable()->assertJsonPath('message', 'Envie o cabeçalho Idempotency-Key (8 a 128 caracteres) para iniciar o checkout assistido.');
+        Http::assertNothingSent();
+        $this->assertDatabaseCount('billing_checkout_attempts', 0);
+        $assistedPayload = ['company_id' => $fixture['company_id'], 'product_code' => 'fokus-law', 'plan_code' => 'law-advocacia', 'cycle' => 'monthly'];
+        $response = $this->actingAs($admin, 'platform')->withHeader('Idempotency-Key', 'assisted-checkout-first')
+            ->postJson('/api/backoffice/subscriptions/checkout', $assistedPayload)
+            ->assertCreated()->assertJsonPath('checkout_url', 'https://mercadopago.test/checkout');
+        $replay = $this->actingAs($admin, 'platform')->withHeader('Idempotency-Key', 'assisted-checkout-first')
+            ->postJson('/api/backoffice/subscriptions/checkout', $assistedPayload)->assertCreated();
+        $this->assertSame($response->json('subscription_id'), $replay->json('subscription_id'));
+        Http::assertSentCount(1);
         $subscriptionId = $response->json('subscription_id');
         $this->assertDatabaseHas('subscriptions', ['id' => $subscriptionId, 'status' => 'aguardando_pagamento', 'created_by' => $fixture['user_id']]);
         $originalAmount = (float) DB::table('payments')->where('subscription_id', $subscriptionId)->value('amount');
@@ -269,7 +279,7 @@ class SubscriptionAdminTest extends TestCase
         $this->assertDatabaseHas('subscriptions', ['id' => $subscriptionId, 'status' => 'suspensa']);
         $this->actingAs($admin, 'platform')->patchJson("/api/backoffice/subscriptions/{$subscriptionId}", ['action' => 'reativacao', 'reason' => 'Tentativa sem novo pagamento.'])
             ->assertUnprocessable();
-        $newCheckout = $this->actingAs($admin, 'platform')->postJson('/api/backoffice/subscriptions/checkout', [
+        $newCheckout = $this->actingAs($admin, 'platform')->withHeader('Idempotency-Key', 'assisted-checkout-second')->postJson('/api/backoffice/subscriptions/checkout', [
             'company_id' => $fixture['company_id'], 'product_code' => 'fokus-law', 'plan_code' => 'law-advocacia', 'cycle' => 'monthly',
         ])->assertCreated();
         $this->assertDatabaseHas('subscriptions', ['id' => $subscriptionId, 'status' => 'encerrada']);

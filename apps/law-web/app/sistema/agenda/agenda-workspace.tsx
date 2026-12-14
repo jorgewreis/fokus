@@ -1,5 +1,6 @@
 'use client';
 
+import { fetchLaw } from '../../../lib/law-query';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { LoadingState, ModalDialog, PageHeading, PageShell } from '@fokus/ui';
 import { LawApiError, lawGet, lawSend, type LawAuthorizationView, type LawUnitMemberView } from '../../../lib/law-api';
@@ -125,7 +126,7 @@ export function AgendaWorkspace() {
   useEffect(() => {
     if (!canManageAbsences) return;
     let active = true;
-    void lawGet<LawUnitMemberView[]>('/authorization/members').then((list) => { if (active) setMembers(list.filter((member) => member.status === 'active')); })
+    void fetchLaw<LawUnitMemberView[]>('/authorization/members').then((list) => { if (active) setMembers(list.filter((member) => member.status === 'active')); })
       .catch(() => { if (active) setMembers([]); });
     return () => { active = false; };
   }, [canManageAbsences]);

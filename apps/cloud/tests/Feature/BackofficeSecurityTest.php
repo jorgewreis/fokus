@@ -171,6 +171,21 @@ class BackofficeSecurityTest extends TestCase
         $this->assertDatabaseHas('vouchers', ['id' => $voucherId, 'name' => 'Crédito atualizado', 'discount_value' => 300]);
     }
 
+    public function test_voucher_update_rejects_empty_body_and_keeps_percentage_voucher_without_plan(): void
+    {
+        $admin = $this->admin();
+        $voucherId = $this->actingAs($admin, 'platform')->postJson('/api/backoffice/vouchers', ['code' => 'SEMPLANO15', 'discount_type' => 'percentage', 'discount_value' => 15])
+            ->assertCreated()->json('id');
+
+        $this->actingAs($admin, 'platform')->patchJson("/api/backoffice/vouchers/{$voucherId}", [])
+            ->assertUnprocessable()->assertJsonPath('message', 'Informe ao menos um campo do voucher para atualizar.');
+        $this->actingAs($admin, 'platform')->patchJson("/api/backoffice/vouchers/{$voucherId}", ['name' => 'Percentual geral', 'discount_value' => 20])
+            ->assertOk();
+        $this->assertDatabaseHas('vouchers', ['id' => $voucherId, 'name' => 'Percentual geral', 'discount_value' => 20, 'plan_id' => null, 'base_amount' => null]);
+        $this->actingAs($admin, 'platform')->patchJson("/api/backoffice/vouchers/{$voucherId}", ['status' => 'suspensa'])->assertOk();
+        $this->assertDatabaseHas('platform_audit_events', ['action' => 'backoffice.voucher_paused', 'entity_id' => $voucherId]);
+    }
+
     public function test_final_voucher_actions_require_superadmin_permission(): void
     {
         $commercial = PlatformAdmin::create([
