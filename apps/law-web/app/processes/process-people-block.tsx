@@ -3,8 +3,10 @@
 import { LAW_PROCESS_PERSON_ROLES, LAW_PROCESS_PERSON_ROLE_LABELS, type LawPersonListItem, type LawProcessPeople, type LawProcessPerson, type LawProcessPersonRole } from '@fokus/contracts';
 import { ModalDialog } from '@fokus/ui';
 import Link from 'next/link';
-import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
+import { invalidateLaw, lawQuery } from '../../lib/law-query';
 import { FloatingMenu } from '../floating-menu';
 import { defendantIdentityLabel, searchResultLine } from './labels';
 
@@ -50,20 +52,17 @@ export function ProcessPeopleBlock({ cnj, canLink, canRegister, onCount }: {
   onCount?: (count: number) => void;
 }) {
   const path = `/processes/${encodeURIComponent(cnj)}/people`;
-  const [view, setView] = useState<View>({ status: 'loading' });
   const [error, setError] = useState<string | null>(null);
   const [linking, setLinking] = useState(false);
   const [changing, setChanging] = useState<LawProcessPerson | null>(null);
 
-  const show = useCallback((data: LawProcessPeople) => { setView({ status: 'ready', data }); onCount?.(data.people.length); }, [onCount]);
-  const load = useCallback(async () => {
-    try { show(await lawGet<LawProcessPeople>(path)); } catch { setView((current) => (current.status === 'ready' ? current : { status: 'failed' })); }
-  }, [path, show]);
-  useEffect(() => {
-    let live = true;
-    lawGet<LawProcessPeople>(path).then((data) => { if (live) show(data); }).catch(() => { if (live) setView({ status: 'failed' }); });
-    return () => { live = false; };
-  }, [path, show]);
+  const query = useQuery(lawQuery<LawProcessPeople>(path));
+  // Falha é não ter o que mostrar: uma releitura que falha mantém as pessoas já carregadas.
+  const view: View = query.data ? { status: 'ready', data: query.data } : query.isError ? { status: 'failed' } : { status: 'loading' };
+  const load = () => invalidateLaw(path);
+  // O card do processo mostra a contagem na aba: avisa a cada resposta nova.
+  const count = query.data?.people.length;
+  useEffect(() => { if (count !== undefined) onCount?.(count); }, [count, onCount]);
 
   const defendantsEnabled = view.status === 'ready' ? view.data.defendantsEnabled : true;
   const roles = LAW_PROCESS_PERSON_ROLES.filter((item) => item !== 'defendant' || defendantsEnabled);

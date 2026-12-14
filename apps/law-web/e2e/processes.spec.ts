@@ -114,7 +114,8 @@ test('shows the empty, error and no-permission states', async ({ page }) => {
 
   await mockApi(page, { ...both, 'GET /processes': { status: 500 } });
   await page.goto('/processes');
-  await expect(page.getByText('Não foi possível carregar os processos')).toBeVisible();
+  // A leitura e as duas repetições automáticas falham (1 s e 2 s de espera) antes da tela de falha (Etapa 3b).
+  await expect(page.getByText('Não foi possível carregar os processos')).toBeVisible({ timeout: 10_000 });
   await shot(page, 'lista-erro');
 });
 

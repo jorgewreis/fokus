@@ -4,8 +4,10 @@ import { AnimatePresence } from 'motion/react';
 import { isLawPeopleListPage, type LawPeopleSummary, type LawPerson, type LawPersonDetail, type LawPersonNature } from '@fokus/contracts';
 import { EmptyState, LoadingState, PageShell } from '@fokus/ui';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { lawGet } from '../../lib/law-api';
+import { invalidateLaw, lawQuery, lawQueryKey } from '../../lib/law-query';
 import Button from '../action-button';
 import { shortDate } from '../processes/labels';
 import { useLawSession } from '../session-context';
@@ -45,9 +47,8 @@ function People({ canManage, canDelete }: { canManage: boolean; canDelete: boole
   const params = useSearchParams();
   const [query, setQuery] = useState('');
   const [nature, setNature] = useState<LawPersonNature | ''>('');
-  const [view, setView] = useState<View>({ status: 'loading' });
-  const [summary, setSummary] = useState<LawPeopleSummary | null>(null);
-  const [reloads, setReloads] = useState(0);
+  // A busca roda no servidor, sobre todo o cadastro, e espera a digitação parar.
+  const [term, setTerm] = useState('');
   const [target, setTarget] = useState<PersonDialogTarget | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
 
@@ -55,45 +56,39 @@ function People({ canManage, canDelete }: { canManage: boolean; canDelete: boole
   const wantsNew = params.get('nova') === 'pessoa';
   const shown: PersonDialogTarget | null = target ?? (wantsNew && canManage ? { mode: 'create' } : null);
 
+  useEffect(() => {
+    const timer = window.setTimeout(() => setTerm(query), query ? 250 : 0);
+    return () => window.clearTimeout(timer);
+  }, [query]);
+
   const listPath = (cursor: string | null) => {
     // Sem `limit`: a página padrão da API (200) é a que a tela quer; o cursor pede a seguinte com os mesmos filtros.
     const search = new URLSearchParams();
-    if (query.trim()) search.set('q', query.trim());
+    if (term.trim()) search.set('q', term.trim());
     if (nature) search.set('nature', nature);
     if (cursor) search.set('cursor', cursor);
     return `/people?${search.toString()}`;
   };
 
-  useEffect(() => {
-    let live = true;
-    const path = listPath(null);
-    // A busca roda no servidor, sobre todo o cadastro, e espera a digitação parar.
-    const timer = window.setTimeout(() => {
-      lawGet(path, isLawPeopleListPage)
-        .then((result) => { if (live) setView({ status: 'ready', people: result.people, nextCursor: result.nextCursor, loadingMore: false }); })
-        .catch(() => { if (live) setView({ status: 'failed' }); });
-    }, query ? 250 : 0);
-    return () => { live = false; window.clearTimeout(timer); };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- listPath só depende de query e nature, já listados.
-  }, [query, nature, reloads]);
-
-  // Próxima página, acrescentada à lista já mostrada; os filtros são os mesmos da primeira página.
-  function loadMore(cursor: string) {
-    setView((current) => (current.status === 'ready' ? { ...current, loadingMore: true } : current));
-    lawGet(listPath(cursor), isLawPeopleListPage)
-      .then((result) => setView((current) => (current.status === 'ready'
-        ? { status: 'ready', people: [...current.people, ...result.people], nextCursor: result.nextCursor, loadingMore: false }
-        : current)))
-      .catch(() => setView((current) => (current.status === 'ready' ? { ...current, loadingMore: false } : current)));
-  }
-
-  useEffect(() => {
-    let live = true;
-    lawGet<LawPeopleSummary>('/people/summary')
-      .then((result) => { if (live) setSummary(result); })
-      .catch(() => { if (live) setSummary(null); });
-    return () => { live = false; };
-  }, [reloads]);
+  // Páginas por cursor, acrescentadas à lista já mostrada; os filtros são os mesmos da primeira página.
+  // Ao mudar a busca ou o filtro, a lista anterior fica na tela até chegar a nova (keepPreviousData), como antes.
+  const pages = useInfiniteQuery({
+    queryKey: [...lawQueryKey(listPath(null)), 'pages'],
+    queryFn: ({ pageParam, signal }) => lawGet(listPath(pageParam), isLawPeopleListPage, { signal }),
+    initialPageParam: null as string | null,
+    getNextPageParam: (page) => page.nextCursor,
+    placeholderData: keepPreviousData,
+  });
+  const lastPage = pages.data?.pages.at(-1);
+  // Falha é não ter o que mostrar: uma página seguinte que não vem mantém as já carregadas.
+  const view: View = pages.data
+    ? { status: 'ready', people: pages.data.pages.flatMap((page) => page.people), nextCursor: lastPage?.nextCursor ?? null, loadingMore: pages.isFetchingNextPage }
+    : pages.isError && !pages.isFetching ? { status: 'failed' } : { status: 'loading' };
+  const loadMore = () => void pages.fetchNextPage();
+  // O total é complemento: sem ele, a lista segue igual.
+  const summary = useQuery(lawQuery<LawPeopleSummary>('/people/summary')).data ?? null;
+  /** Relê a lista e o total depois de cadastrar, editar ou excluir. */
+  const reload = () => void invalidateLaw('/people');
 
   function close() {
     setTarget(null);
@@ -103,13 +98,13 @@ function People({ canManage, canDelete }: { canManage: boolean; canDelete: boole
   function done(person: LawPersonDetail, created: boolean) {
     setSaved(`${person.fullName}: ${created ? 'cadastro feito' : 'cadastro atualizado'}.`);
     close();
-    setReloads((current) => current + 1);
+    reload();
   }
 
   function deleted(person: LawPersonDetail) {
     setSaved(`${person.fullName}: pessoa excluída.`);
     close();
-    setReloads((current) => current + 1);
+    reload();
   }
 
   const today = new Date().toISOString().slice(0, 10);
@@ -140,7 +135,7 @@ function People({ canManage, canDelete }: { canManage: boolean; canDelete: boole
           <section className="route-state fs-card" role="alert">
             <h2>Não foi possível carregar as pessoas</h2>
             <p>Nenhuma informação foi alterada. Tente de novo em instantes.</p>
-            <Button onClick={() => { setView({ status: 'loading' }); setReloads((current) => current + 1); }}>Tentar de novo</Button>
+            <Button onClick={() => void pages.refetch()}>Tentar de novo</Button>
           </section>
         )}
         {view.status === 'ready' && view.people.length === 0 && (
@@ -185,7 +180,7 @@ function People({ canManage, canDelete }: { canManage: boolean; canDelete: boole
         {view.status === 'ready' && view.nextCursor && (
           <div className="people-limit">
             <p className="panel-note" role="status">Mostrando {view.people.length} pessoas em ordem alfabética. Há mais pessoas cadastradas.</p>
-            <Button onClick={() => loadMore(view.nextCursor!)} isDisabled={view.loadingMore}>{view.loadingMore ? 'Carregando…' : 'Mostrar mais'}</Button>
+            <Button onClick={loadMore} isDisabled={view.loadingMore}>{view.loadingMore ? 'Carregando…' : 'Mostrar mais'}</Button>
           </div>
         )}
       </section>
