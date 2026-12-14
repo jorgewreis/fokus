@@ -3,32 +3,7 @@
     const sidebarButtons = document.querySelectorAll(
         "[data-sidebar-item]",
     );
-    const pagePath = "./pages";
-    const pageVersion = "20261002-subscriptions-upgrade-v3";
-    const routePageMap = {
-        painel: "platform-dashboard-final",
-        empresas: "companies",
-        planos: "subscription-plans",
-        catalogo: "products",
-        produtos: "products",
-        modulos: "modules",
-        modules: "modules",
-        assinaturas: "subscriptions",
-        pagamentos: "pagamentos",
-        billing: "pagamentos",
-        vouchers: "vouchers",
-        usuarios: "users",
-        seguranca: "users",
-        interesses: "product-interests",
-        "product-interests": "product-interests",
-        auditoria: "audit-overview",
-        "atividade-recente": "audit-activity",
-        "controle-de-acessos": "audit-access",
-        "sessoes-ativas": "audit-sessions",
-        "eventos-do-sistema": "audit-events",
-        "relatorios-de-auditoria": "audit-reports",
-        componentes: "ui-components",
-    };
+    // O mapa de rotas e a versão dos fragmentos ficam só em backoffice-router.js (REI-793).
     const nameParticles = new Set([
         "de",
         "da",
@@ -48,7 +23,9 @@
     const responsiveSidebarQuery = window.matchMedia(
         "(max-width: 1919px)",
     );
-    const sidebarCollapseDelay = 60_000;
+    // A lateral recolhe logo depois que o ponteiro ou o foco saem dela, nunca sozinha
+    // minutos depois, por cima do conteúdo que o usuário está lendo (REI-793).
+    const sidebarCollapseDelay = 400;
     const sidebarRevealDelay = 320;
     const sidebarOpacityDelay = 260;
     const sidebarScaleDelay = 300;
@@ -344,7 +321,7 @@
         const name = String(admin?.name || "Administrador").trim();
         const words = name.split(/\s+/).filter(Boolean);
         document.querySelector("#dashboard-user-name").textContent = adminHeaderDisplayName(name);
-        document.querySelector("#dashboard-user-role").textContent = String(admin?.role || "Administrador");
+        document.querySelector("#dashboard-user-role").textContent = String(admin?.role_name || admin?.role || "Administrador");
         document.querySelector("#dashboard-user-initials").textContent = words.slice(0, 2).map((word) => word[0]).join("").toUpperCase() || "AD";
     };
     const adminHeaderHideToast = () => {
@@ -394,18 +371,18 @@
         try {
             await FokusApi.request("/backoffice/auth/logout", { method: "POST" });
             window.dispatchEvent(new Event("fokus:platform-logout"));
-            location.assign("https://www.fokuscloud.com.br/");
+            location.assign("/");
         } catch (error) {
             adminLogoutButton.disabled = false;
-            window.alert(error?.message || "Não foi possível encerrar a sessão do Backoffice. Tente novamente.");
+            window.FokusToast?.show(error?.message || "Não foi possível encerrar a sessão do Backoffice. Tente novamente.", "danger");
         }
     });
     window.__adminHeaderReady = true;
+    // O topo só busca os avisos; nome e papel vêm da sessão já validada (REI-793).
     const loadAdminHeaderData = async () => {
         const generation = adminHeaderGeneration;
-        const response = await FokusApi.request("/backoffice/dashboard");
+        const response = await FokusApi.request("/backoffice/alerts");
         if (generation !== adminHeaderGeneration) return;
-        adminHeaderSetUser(response.user);
         window.__adminHeaderNotifications = response.alerts || [];
         document.querySelector(".admin-notifications-button").classList.toggle("has-notifications", window.__adminHeaderNotifications.length > 0);
     };
@@ -483,8 +460,14 @@
                 .forEach((element) => {
                     element.hidden = response?.admin?.role !== element.dataset.platformRole;
                 });
+            // Grupo do menu sem nenhum item visível some inteiro.
+            document.querySelectorAll("[data-sidebar-group]").forEach((group) => {
+                if (group.hidden) return;
+                group.hidden = ![...group.querySelectorAll(".sidebar-subnav-button")].some((item) => !item.hidden);
+            });
             window.__backofficePermissions = new Set(response?.admin?.permissions || []);
             window.__backofficeAdmin = response.admin;
+            adminHeaderSetUser(response.admin);
             return response.admin;
         } catch (error) {
             location.replace("/?acesso=administrativo");

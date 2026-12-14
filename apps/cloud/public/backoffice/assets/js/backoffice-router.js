@@ -6,26 +6,23 @@
  * portalled overlays and release listeners before the next page is mounted.
  */
 (() => {
-    const ASSET_VERSION = "20261213-paleta-carvao-couro";
+    const ASSET_VERSION = "20261214-rei-793";
 
     const pages = {
         "platform-dashboard-final": { route: "painel", fragment: "platform-dashboard-final" },
         "catalog-overview": { route: "visao-geral-catalogo", fragment: "catalog-overview", module: "/backoffice/assets/js/catalog-overview-page.js", permission: "platform.catalog.manage" },
         companies: { route: "empresas", fragment: "companies", module: "/backoffice/assets/js/companies-page.js" },
-        "subscription-plans": { route: "planos", fragment: "subscription-plans", module: "/backoffice/assets/js/subscription-plans-page.js", role: "superadministrador" },
+        "subscription-plans": { route: "planos", fragment: "subscription-plans", module: "/backoffice/assets/js/subscription-plans-page.js", permission: "platform.catalog.manage" },
         products: { route: "produtos", fragment: "products", module: "/backoffice/assets/js/products-page.js", role: "superadministrador" },
-        modules: { route: "modulos", fragment: "modules", module: "/backoffice/assets/js/modules-page.js", role: "superadministrador" },
-        subscriptions: { route: "assinaturas", fragment: "subscriptions", module: "/backoffice/assets/js/subscriptions-page.js" },
+        modules: { route: "modulos", fragment: "modules", module: "/backoffice/assets/js/modules-page.js", permission: "platform.catalog.manage" },
+        subscriptions: { route: "assinaturas", fragment: "subscriptions", module: "/backoffice/assets/js/subscriptions-page.js", permission: "platform.subscriptions.manage" },
         pagamentos: { route: "pagamentos", fragment: "pagamentos", module: "/backoffice/assets/js/payments-page.js", permission: "platform.payments.view" },
         vouchers: { route: "vouchers", fragment: "vouchers", module: "/backoffice/assets/js/vouchers-page.js", permission: "platform.vouchers.manage" },
         users: { route: "usuarios", fragment: "users", module: "/backoffice/assets/js/users-page.js", permission: "platform.users.view" },
-        "product-interests": { route: "interesses", fragment: "product-interests" },
+        "product-interests": { route: "interesses", fragment: "product-interests", permission: "platform.product_interests.manage" },
         "audit-overview": { route: "auditoria", fragment: "audit-overview", module: "/backoffice/assets/js/audit-page.js", role: "superadministrador" },
         "audit-activity": { route: "atividade-recente", fragment: "audit-activity", module: "/backoffice/assets/js/audit-page.js", role: "superadministrador" },
         "audit-access": { route: "controle-de-acessos", fragment: "audit-access", module: "/backoffice/assets/js/audit-page.js", role: "superadministrador" },
-        "audit-sessions": { route: "sessoes-ativas", fragment: "audit-sessions", module: "/backoffice/assets/js/audit-page.js", role: "superadministrador" },
-        "audit-events": { route: "eventos-do-sistema", fragment: "audit-events", module: "/backoffice/assets/js/audit-page.js", role: "superadministrador" },
-        "audit-reports": { route: "relatorios-de-auditoria", fragment: "audit-reports", module: "/backoffice/assets/js/audit-page.js", role: "superadministrador" },
         "ui-components": { route: "componentes", fragment: "ui-components" },
     };
 
@@ -49,9 +46,6 @@
         auditoria: "audit-overview",
         "atividade-recente": "audit-activity",
         "controle-de-acessos": "audit-access",
-        "sessoes-ativas": "audit-sessions",
-        "eventos-do-sistema": "audit-events",
-        "relatorios-de-auditoria": "audit-reports",
         componentes: "ui-components",
     };
 
@@ -83,7 +77,13 @@
 
         pageFromLocation() {
             const route = location.pathname.split("/").filter(Boolean).pop();
-            return routeAliases[route] || "platform-dashboard-final";
+            if (!route || route === "backoffice" || route === "index.html") return "platform-dashboard-final";
+            // Endereço desconhecido vira "página não encontrada", sem trocar de página em silêncio (REI-793).
+            return routeAliases[route] || null;
+        }
+
+        firstAccessiblePage() {
+            return Object.keys(pages).find((pageId) => pageId !== "ui-components" && this.canAccess(pages[pageId])) || null;
         }
 
         canAccess(page) {
@@ -94,14 +94,22 @@
         }
 
         async navigate(pageId, { history: updateHistory = true } = {}) {
-            const page = pages[pageId] || pages.companies;
-            const allowedPage = this.canAccess(page) ? page : pages.companies;
-            const allowedPageId = this.canAccess(page) ? pageId : "companies";
+            const page = pages[pageId];
             const navigationId = ++this.navigationId;
 
             this.abortController?.abort();
             this.abortController = new AbortController();
             this.unmountCurrent();
+
+            // Rota negada ou desconhecida mostra o motivo no lugar de abrir outra página (REI-793).
+            if (!page || !this.canAccess(page)) {
+                this.setActivePage(null);
+                this.showRouteState(page ? "denied" : "not-found");
+                return;
+            }
+
+            const allowedPage = page;
+            const allowedPageId = pageId;
             this.setActivePage(allowedPageId);
             this.showLoading();
 
@@ -246,11 +254,15 @@
 
         setActivePage(pageId) {
             const catalogPages = new Set(["catalog-overview", "products", "modules", "subscription-plans"]);
-            const auditPages = new Set(["audit-overview", "audit-activity", "audit-access", "audit-sessions", "audit-events", "audit-reports"]);
+            const auditPages = new Set(["audit-overview", "audit-activity", "audit-access"]);
             this.sidebarButtons.forEach((button) => {
-                const isCatalogGroup = button.classList.contains("sidebar-group-toggle") && catalogPages.has(pageId);
-                const isAuditGroup = button.classList.contains("sidebar-group-toggle") && auditPages.has(pageId);
-                button.classList.toggle("active", button.dataset.sidebarItem === pageId || isCatalogGroup || isAuditGroup);
+                const group = button.classList.contains("sidebar-group-toggle") ? button.closest("[data-sidebar-group]")?.dataset.sidebarGroup : null;
+                const isCatalogGroup = group === "catalog" && catalogPages.has(pageId);
+                const isAuditGroup = group === "audit" && auditPages.has(pageId);
+                const isCurrent = !group && button.dataset.sidebarItem === pageId;
+                button.classList.toggle("active", isCurrent || isCatalogGroup || isAuditGroup);
+                if (isCurrent) button.setAttribute("aria-current", "page");
+                else button.removeAttribute("aria-current");
             });
         }
 
@@ -258,6 +270,42 @@
             this.root.inert = false;
             this.root.removeAttribute("aria-busy");
             this.root.innerHTML = '<div class="fs-alert fs-alert-info" role="status" aria-live="polite" aria-busy="true">Carregando página…</div>';
+        }
+
+        showRouteState(kind) {
+            const copy = kind === "denied"
+                ? { title: "Você não tem acesso a esta página", text: "O seu perfil não inclui esta área do backoffice. Se precisar dela, peça acesso a um superadministrador." }
+                : { title: "Página não encontrada", text: "Este endereço não corresponde a nenhuma página do backoffice. Confira o link ou use o menu lateral." };
+            const fallback = this.firstAccessiblePage();
+            const main = document.createElement("main");
+            main.className = "fs-container-fluid backoffice-route-state";
+            main.dataset.backofficeRouteState = kind;
+            main.setAttribute("aria-labelledby", "backoffice-route-state-title");
+            const card = document.createElement("section");
+            card.className = "fs-card fs-card-panel";
+            const body = document.createElement("div");
+            body.className = "fs-card-body fs-u-d-flex fs-u-flex-column fs-u-gap-3";
+            const heading = document.createElement("h1");
+            heading.id = "backoffice-route-state-title";
+            heading.tabIndex = -1;
+            heading.textContent = copy.title;
+            const text = document.createElement("p");
+            text.textContent = copy.text;
+            body.append(heading, text);
+            if (fallback) {
+                const button = document.createElement("button");
+                button.className = "fs-btn fs-btn-primary fs-u-align-self-start";
+                button.type = "button";
+                button.textContent = "Ir para a página inicial";
+                button.addEventListener("click", () => this.navigate(fallback), { once: true });
+                body.append(button);
+            }
+            card.append(body);
+            main.append(card);
+            this.root.inert = false;
+            this.root.removeAttribute("aria-busy");
+            this.root.replaceChildren(main);
+            heading.focus({ preventScroll: true });
         }
 
         showError(pageId, error) {

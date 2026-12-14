@@ -19,9 +19,20 @@ for (const requirement of ['fs-page-layout', 'fs-page-header-display', 'fs-card 
 
 const legacyFragments = new Set([
     'companies.html', 'modules.html', 'pagamentos.html', 'platform-dashboard-final.html',
-    'product-interests.html', 'products.html', 'security.html', 'subscription-plans.html',
+    'product-interests.html', 'products.html', 'subscription-plans.html',
     'subscriptions.html', 'vouchers.html',
 ]);
+
+// REI-164: os dois botões do cabeçalho precisam manter um anel em :focus-visible.
+const dashboardCss = await readFile(resolve(root, 'public/backoffice/assets/css/pages/admin-dashboard.css'), 'utf8');
+for (const control of ['.admin-user-details:focus-visible', '.admin-notifications-button:focus-visible']) {
+    const rule = [...dashboardCss.matchAll(/([^{}]+)\{([^}]*)\}/g)].find(([, selectors, body]) => selectors.includes(control) && /outline:\s*3px solid/.test(body));
+    if (!rule) errors.push(`O cabeçalho perdeu o foco visível obrigatório em ${control}.`);
+}
+
+// REI-793: o fokus.css já vem do index.html; fragmento que o carregue de novo reprocessa a folha a cada navegação.
+const shellUsesShared = (await readFile(resolve(root, 'public/backoffice/index.html'), 'utf8')).includes('/assets/css/shared/fokus.css');
+
 
 for (const page of pages) {
     const contents = await readFile(resolve(pagesDirectory, page), 'utf8');
@@ -30,6 +41,12 @@ for (const page of pages) {
     }
     if ((contents.includes('<style') || contents.includes('style=')) && !legacyFragments.has(page)) {
         errors.push(`${page} contém estilo local inline.`);
+    }
+    if (shellUsesShared && contents.includes('/assets/css/shared/fokus.css')) {
+        errors.push(`${page} carrega de novo o fokus.css, que o index.html já carrega.`);
+    }
+    if (/window\.(confirm|prompt|alert)\(|[^.\w](confirm|prompt|alert)\(/.test(contents)) {
+        errors.push(`${page} usa diálogo nativo do navegador.`);
     }
 }
 

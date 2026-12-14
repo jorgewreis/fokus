@@ -14,9 +14,9 @@ test('sidebar recolhida após saída do ponteiro mantém ordem inicial de teclad
     // trusted mouseover to the sidebar; move it away after navigation too.
     await page.mouse.move(901, 800);
     await expect(page.locator('#sidebar')).not.toHaveCSS('display', 'none');
-    // Advance the existing 60-second idle timer and its collapse transition;
-    // this exercises the real mouseleave handler without altering its classes.
-    await page.clock.fastForward(60_000);
+    // A lateral recolhe 400 ms depois que o ponteiro sai (REI-793); avança o
+    // atraso e a transição pelo handler real de mouseleave.
+    await page.clock.fastForward(500);
     await page.clock.fastForward(600);
     await expect(page.locator('#sidebar')).toHaveClass(/single/);
     await expect(page.locator('#sidebar')).not.toHaveClass(/expanded/);
@@ -38,7 +38,7 @@ test('sidebar expande no hover e recolhe após saída do ponteiro', async ({ pag
     await page.locator('#sidebar [data-sidebar-item="companies"]').hover();
     await expect(page.locator('#sidebar')).toHaveClass(/expanded/);
     await page.mouse.move(900, 800);
-    await page.clock.fastForward(60_000);
+    await page.clock.fastForward(500);
     await page.clock.fastForward(600);
     await expect(page.locator('#sidebar')).toHaveClass(/single/);
     await expect(page.locator('#sidebar')).not.toHaveClass(/expanded/);

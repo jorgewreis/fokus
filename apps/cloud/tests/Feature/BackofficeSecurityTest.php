@@ -62,6 +62,23 @@ class BackofficeSecurityTest extends TestCase
         $this->getJson('/api/backoffice/dashboard')->assertUnauthorized();
     }
 
+    public function test_header_alerts_skip_revenue_and_dashboard_audit(): void
+    {
+        $this->getJson('/api/backoffice/alerts')->assertUnauthorized();
+        $admin = $this->admin();
+
+        // O topo só precisa dos avisos: sem receita, sem métricas e sem registrar uma visita ao painel (REI-793).
+        $response = $this->actingAs($admin, 'platform')->getJson('/api/backoffice/alerts')->assertOk();
+        $this->assertSame(['alerts'], array_keys($response->json()));
+        $this->assertIsArray($response->json('alerts'));
+        $this->assertSame(0, DB::table('platform_audit_events')->where('action', 'backoffice.dashboard_viewed')->count());
+
+        $this->actingAs($admin, 'platform')->getJson('/api/backoffice/auth/me')
+            ->assertOk()
+            ->assertJsonPath('admin.role', 'superadministrador')
+            ->assertJsonPath('admin.role_name', PlatformRole::where('code', 'superadministrador')->value('name'));
+    }
+
     public function test_unauthenticated_browser_never_receives_backoffice_shell(): void
     {
         $this->get('/backoffice/')->assertRedirect('/?acesso=administrativo');

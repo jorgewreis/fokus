@@ -105,40 +105,6 @@ class BackofficeController extends Controller
                 'value' => $trendCounts[$month->format('Y-m')] ?? 0,
             ];
         })->values();
-        $alerts = [
-            [
-                'key' => 'declined_payments',
-                'label' => 'Pagamentos recusados',
-                'description' => 'Pagamentos que exigem acompanhamento comercial.',
-                'value' => DB::table('payments')->where('status', 'recusado')->count(),
-                'href' => '/backoffice/pagamentos?status=recusado',
-                'icon' => 'warning',
-            ],
-            [
-                'key' => 'pending_companies',
-                'label' => 'Empresas pendentes',
-                'description' => 'Cadastros que ainda não foram ativados.',
-                'value' => DB::table('companies')->whereNull('deleted_at')->where('status', 'pendente')->count(),
-                'href' => '/backoffice/empresas?status=pendente',
-                'icon' => 'company',
-            ],
-            [
-                'key' => 'scheduled_changes',
-                'label' => 'Alterações comerciais agendadas',
-                'description' => 'Mudanças comerciais aguardando processamento.',
-                'value' => DB::table('subscription_changes')->where('status', 'agendada')->where('type', '!=', 'cancelamento')->count(),
-                'href' => '/backoffice/assinaturas',
-                'icon' => 'change',
-            ],
-            [
-                'key' => 'scheduled_cancellations',
-                'label' => 'Cancelamentos agendados',
-                'description' => 'Assinaturas com encerramento programado.',
-                'value' => DB::table('subscription_changes')->where('status', 'agendada')->where('type', 'cancelamento')->count(),
-                'href' => '/backoffice/assinaturas',
-                'icon' => 'lock',
-            ],
-        ];
 
         $recentActivity = DB::table('platform_audit_events')
             ->select('action', 'entity_type', 'entity_id', 'platform_admin_id', 'company_id', 'reason', 'metadata', 'created_at', 'before_masked', 'after_masked')
@@ -383,9 +349,57 @@ class BackofficeController extends Controller
                 'mrr' => $mrr,
             ],
             'subscription_registrations_6m' => $trend,
-            'alerts' => collect($alerts)->filter(fn (array $alert): bool => $alert['value'] > 0)->values(),
+            'alerts' => $this->platformAlerts(),
             'recent_activity' => $recentActivity,
         ]);
+    }
+
+    /**
+     * Avisos do cabeçalho: contagens leves, sem receita e sem evento de auditoria (REI-793).
+     */
+    public function alerts()
+    {
+        return response()->json(['alerts' => $this->platformAlerts()]);
+    }
+
+    private function platformAlerts(): array
+    {
+        $alerts = [
+            [
+                'key' => 'declined_payments',
+                'label' => 'Pagamentos recusados',
+                'description' => 'Pagamentos que exigem acompanhamento comercial.',
+                'value' => DB::table('payments')->where('status', 'recusado')->count(),
+                'href' => '/backoffice/pagamentos?status=recusado',
+                'icon' => 'warning',
+            ],
+            [
+                'key' => 'pending_companies',
+                'label' => 'Empresas pendentes',
+                'description' => 'Cadastros que ainda não foram ativados.',
+                'value' => DB::table('companies')->whereNull('deleted_at')->where('status', 'pendente')->count(),
+                'href' => '/backoffice/empresas?status=pendente',
+                'icon' => 'company',
+            ],
+            [
+                'key' => 'scheduled_changes',
+                'label' => 'Alterações comerciais agendadas',
+                'description' => 'Mudanças comerciais aguardando processamento.',
+                'value' => DB::table('subscription_changes')->where('status', 'agendada')->where('type', '!=', 'cancelamento')->count(),
+                'href' => '/backoffice/assinaturas',
+                'icon' => 'change',
+            ],
+            [
+                'key' => 'scheduled_cancellations',
+                'label' => 'Cancelamentos agendados',
+                'description' => 'Assinaturas com encerramento programado.',
+                'value' => DB::table('subscription_changes')->where('status', 'agendada')->where('type', 'cancelamento')->count(),
+                'href' => '/backoffice/assinaturas',
+                'icon' => 'lock',
+            ],
+        ];
+
+        return collect($alerts)->filter(fn (array $alert): bool => $alert['value'] > 0)->values()->all();
     }
 
     public function companies(Request $request, PlatformAudit $audit)

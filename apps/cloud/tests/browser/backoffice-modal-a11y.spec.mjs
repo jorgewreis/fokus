@@ -1,7 +1,4 @@
 import { test, expect } from '@playwright/test';
-import { readFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 async function expectModalCycle(page, { trigger, dialog, name, description, open, expectReturnFocus = true }) {
     await open();
@@ -42,26 +39,5 @@ test('modais de Pagamentos e Componentes expõem contexto acessível', async ({ 
         name: 'Confirmar ação',
         description: 'component-modal-description',
         open: () => page.locator('[data-fs-target="#component-modal"]').click(),
-    });
-});
-
-test('convite de administrador declara e anuncia o diálogo', async ({ page }) => {
-    await page.goto('/backoffice/');
-    await page.addScriptTag({ url: '/assets/js/fokus.min.js' });
-    await page.evaluate(() => {
-        window.FokusApi = { request: async (path) => path === '/backoffice/auth/me'
-            ? { admin: { permissions: ['platform.security.manage'] } }
-            : { admins: [] } };
-    });
-    const root = resolve(fileURLToPath(new URL('../..', import.meta.url)));
-    const markup = await readFile(resolve(root, 'public/backoffice/pages/security.html'), 'utf8');
-    await page.setContent(markup);
-
-    await expectModalCycle(page, {
-        trigger: page.locator('#invite-admin'),
-        dialog: page.locator('#invite-dialog'),
-        name: 'Convidar administrador',
-        description: 'invite-dialog-description',
-        open: () => page.locator('#invite-admin').click(),
     });
 });
