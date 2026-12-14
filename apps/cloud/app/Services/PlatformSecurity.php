@@ -78,6 +78,8 @@ class PlatformSecurity
             DB::table(config('session.table', 'sessions'))->whereIn('id', $authoritySessionIds)->delete();
         }
         DB::table('sessions')->where('user_id', $adminId)->delete();
+        // A sessão de suporte aberta no Law com a conta vinculada também cai (REI-791, I4).
+        app(LawSupportRevocation::class)->afterCommitForAdmin($adminId);
     }
 
     public function maskedAdmin(PlatformAdmin $admin): array

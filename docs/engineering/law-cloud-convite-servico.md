@@ -25,12 +25,13 @@ O Law abre as páginas **Convidar pessoa** e **Cadastrar pessoa** em Sistema > U
 
 | Item | Valor |
 | --- | --- |
-| Consumidor / produtor | Fokus Cloud (`LawUnitProjection`, `LawUnitSummaryProjection`) / law-api |
-| Rotas | `POST /internal/unit-projections` (lotação e papel no aceite do convite) e `POST /internal/unit-summaries` (resumo da unidade, a cada 15 min) |
+| Consumidor / produtor | Fokus Cloud (`LawUnitProjection`, `LawUnitSummaryProjection`, `LawSupportRevocation`) / law-api |
+| Rotas | `POST /internal/unit-projections` (lotação e papel no aceite do convite), `POST /internal/unit-summaries` (resumo da unidade, a cada 15 min) e `POST /internal/support-revocations` (encerra as sessões de suporte da conta, ADR-0003) |
 | Autenticação | HMAC-SHA256 com `LAW_UNIT_PROJECTION_SECRET`, o mesmo valor nos dois lados |
 | Cabeçalhos | `x-fokus-timestamp` (ms; tolerância de 5 min), `x-fokus-nonce` (16 a 64 caracteres de `A-Za-z0-9_-`), `x-fokus-signature` |
 | Texto assinado (lotação) | `timestamp \n nonce \n POST \n /internal/unit-projections \n issuer \n subject \n organization_id \n unit_id \n role_code` (papel nulo vira `-`) |
 | Texto assinado (resumo) | `timestamp \n nonce \n POST \n /internal/unit-summaries \n issuer \n organization_id \n unit_id \n payload` (o conteúdo em base64, como enviado) |
+| Texto assinado (revogação de suporte) | `timestamp \n nonce \n POST \n /internal/support-revocations \n issuer \n subject` |
 | Uso único | A law-api grava o identificador em `law_internal_request_nonces` (migração 074) e recusa a repetição com 409; a limpeza de sessões apaga os vencidos a cada 15 min |
 | Erros | 401 assinatura, carimbo ou identificador inválido; 409 identificador repetido; 422 unidade inexistente ou conteúdo inválido |
 | Falha do Law | O aceite do convite não falha quando o Law está fora do ar; o Cloud registra o erro e `php artisan law:project-memberships` reenvia as lotações (todas, ou um vínculo pelo id) |

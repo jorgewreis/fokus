@@ -445,8 +445,9 @@ class OidcController extends Controller
             // It is not evidence that the civil identity was independently verified.
             'cpf' => BrazilianDocuments::digits((string) $user->cpf),
         ];
-        // ADR-0003: marca de suporte só para administrador da plataforma ativo, vinculado a esta conta, com permissão.
-        if ($this->hasLawSupportAuthority($user)) {
+        // ADR-0003: marca de suporte só para administrador da plataforma ativo, vinculado a esta conta, com permissão,
+        // e só no token do próprio Law: os demais clientes OIDC não precisam saber quem é da plataforma (REI-791, I5).
+        if ($input['client_id'] === config('services.fokus_oidc.client_id') && $this->hasLawSupportAuthority($user)) {
             $claims['fokus_platform_support'] = true;
         }
         if ($token->law_organization_id && $token->law_unit_id) {

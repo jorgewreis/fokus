@@ -17,7 +17,7 @@ O administrador da plataforma do Cloud é uma conta separada (`platform_admins`)
 
 ## Proposta
 
-1. **Cloud.** Ligar cada administrador da plataforma a uma conta OIDC (`users`) com MFA, por vínculo explícito e auditado, e emitir o claim `fokus_platform_support` somente quando o administrador estiver ativo, sem bloqueio e com a permissão de suporte do papel.
+1. **Cloud.** Ligar cada administrador da plataforma a uma conta OIDC (`users`) com MFA, por vínculo explícito e auditado, e emitir o claim `fokus_platform_support` somente quando o administrador estiver ativo, sem bloqueio e com a permissão de suporte do papel, e só no token pedido pelo cliente OIDC do Law (REI-791, I5).
 2. **Pacote de identidade.** `@fokus/auth` passa a ler o claim e a expô-lo na identidade verificada, sem mudar a exigência de `acr` e MFA.
 3. **Law, nova sessão.** Tabela própria `law_support_sessions` (sem as chaves estrangeiras de atribuição), com unidade escolhida, validade de 30 minutos sem renovação e vínculo ao jti do token. O Law escolhe o tipo de sessão pelo claim e nunca por parâmetro do cliente.
 4. **Autorização.** A sessão de suporte recebe um conjunto fixo e mínimo de permissões (inicialmente `work.read` e `work.catalog.manage` na unidade escolhida), sem acesso a dados de processo sigilosos, e é rejeitada em rotas fora dessa lista.
@@ -26,7 +26,7 @@ O administrador da plataforma do Cloud é uma conta separada (`platform_admins`)
 
 ## Riscos e controles
 
-- Sessão roubada: validade curta, uma unidade, sem renovação e revogação pelo Cloud.
+- Sessão roubada: validade curta, uma unidade, sem renovação e revogação pelo Cloud. A revogação (REI-791, I4) é a rota assinada `POST /internal/support-revocations` da law-api, que apaga as sessões de suporte da conta. O Cloud a chama depois do commit ao desvincular a conta e sempre que encerra as sessões do administrador (bloqueio, desativação, troca de perfil, redefinição do segundo fator e bloqueio por falhas). Se o Law estiver fora do ar, a operação no Cloud segue e o erro fica no log; a sessão de suporte vence em até 30 minutos.
 - Escalada de privilégio: conjunto fixo de permissões e rejeição por lista, não por exclusão.
 - Rastreabilidade: motivo obrigatório e auditoria com o autor em cada ação.
 

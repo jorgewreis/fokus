@@ -168,22 +168,27 @@ class OidcProtocolTest extends TestCase
         DB::table('platform_admins')->where('id', $adminId)->update(['manual_blocked_at' => null]);
         DB::table('platform_role_permissions')->where('platform_role_id', $roleId)->delete();
         $this->assertArrayNotHasKey('fokus_platform_support', $this->tokenClaimsFor($userId, 'c'));
+        // REI-791, I5: com a autoridade restaurada, outro cliente OIDC do mesmo emissor não recebe a marca.
+        DB::table('platform_role_permissions')->insert(['platform_role_id' => $roleId, 'platform_permission_id' => $permissionId]);
+        config(['services.fokus_oidc.extra_clients' => ['vara-legado' => 'https://vara.example.test/callback']]);
+        $this->assertArrayNotHasKey('fokus_platform_support', $this->tokenClaimsFor($userId, 'd', 'vara-legado', 'https://vara.example.test/callback'));
+        $this->assertTrue($this->tokenClaimsFor($userId, 'e')['fokus_platform_support'] ?? false);
     }
 
     /** @return array<string, mixed> */
-    private function tokenClaimsFor(string $userId, string $seed): array
+    private function tokenClaimsFor(string $userId, string $seed, string $clientId = 'fokus-law-web', string $redirectUri = 'https://law.example.test/auth/callback'): array
     {
         $code = str_repeat($seed, 43);
         $verifier = str_repeat('v', 43);
         $challenge = rtrim(strtr(base64_encode(hash('sha256', $verifier, true)), '+/', '-_'), '=');
         DB::table('oidc_authorization_codes')->insert([
-            'code_hash' => hash('sha256', $code), 'user_id' => $userId, 'client_id' => 'fokus-law-web',
-            'redirect_uri' => 'https://law.example.test/auth/callback', 'nonce' => str_repeat('n', 32),
+            'code_hash' => hash('sha256', $code), 'user_id' => $userId, 'client_id' => $clientId,
+            'redirect_uri' => $redirectUri, 'nonce' => str_repeat('n', 32),
             'code_challenge' => $challenge, 'mfa_method' => 'totp', 'authenticated_at' => now(),
             'expires_at' => now()->addMinute(), 'created_at' => now(), 'updated_at' => now(),
         ]);
-        $response = $this->postJson('/api/oauth/token', ['grant_type' => 'authorization_code', 'code' => $code, 'client_id' => 'fokus-law-web',
-            'redirect_uri' => 'https://law.example.test/auth/callback', 'code_verifier' => $verifier])->assertOk();
+        $response = $this->postJson('/api/oauth/token', ['grant_type' => 'authorization_code', 'code' => $code, 'client_id' => $clientId,
+            'redirect_uri' => $redirectUri, 'code_verifier' => $verifier])->assertOk();
 
         return json_decode(base64_decode(strtr(explode('.', $response->json('id_token'))[1], '-_', '+/')), true);
     }

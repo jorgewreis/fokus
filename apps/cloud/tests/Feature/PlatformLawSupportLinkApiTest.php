@@ -5,9 +5,11 @@ namespace Tests\Feature;
 use App\Models\PlatformAdmin;
 use App\Models\PlatformRole;
 use App\Services\PrefixedUlid;
+use App\Support\LawInternalSignature;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 /** REI-682: tela do Backoffice que vincula o administrador da plataforma à conta OIDC de suporte ao Fokus Law (ADR-0003). */
@@ -50,6 +52,48 @@ class PlatformLawSupportLinkApiTest extends TestCase
         $this->assertNull(DB::table('users')->where('id', $eligible)->value('platform_admin_id'));
         $this->assertDatabaseHas('platform_audit_events', ['action' => 'platform.law_support.unlinked', 'entity_id' => $eligible]);
         $this->actingAs($super, 'platform')->deleteJson("/api/backoffice/directory/platform-admins/{$target->id}/law-support")->assertStatus(422);
+    }
+
+    public function test_unlinking_or_blocking_the_admin_ends_the_law_support_session(): void
+    {
+        Http::fake(['*' => Http::response(['status' => 'revoked', 'sessions' => 1], 200)]);
+        $secret = str_repeat('s', 40);
+        config(['services.law_api' => ['url' => 'http://law.test', 'issuer' => 'https://cloud.test', 'projection_secret' => $secret]]);
+        $super = $this->admin('superadministrador', 'super@example.test');
+        $target = $this->admin('administrador_comercial', 'comercial@example.test');
+        $account = $this->account('Marina Souza', 'marina.souza@example.test');
+        $link = fn () => $this->actingAs($super, 'platform')->putJson("/api/backoffice/directory/platform-admins/{$target->id}/law-support", ['user_id' => $account])->assertOk();
+        $revocations = fn (): int => count(Http::recorded(fn ($request): bool => str_ends_with($request->url(), '/internal/support-revocations')));
+
+        $link();
+        $this->assertSame(0, $revocations());
+
+        $this->actingAs($super, 'platform')->deleteJson("/api/backoffice/directory/platform-admins/{$target->id}/law-support")->assertOk();
+        $this->assertSame(1, $revocations());
+        Http::assertSent(function ($request) use ($secret, $account): bool {
+            $expected = LawInternalSignature::sign($secret, $request->header('x-fokus-timestamp')[0], $request->header('x-fokus-nonce')[0],
+                '/internal/support-revocations', ['https://cloud.test', $account]);
+
+            return $request->url() === 'http://law.test/internal/support-revocations' && $request['subject'] === $account
+                && hash_equals($expected, $request->header('x-fokus-signature')[0]);
+        });
+
+        $link();
+        $this->actingAs($super, 'platform')->postJson("/api/backoffice/admins/{$target->id}/block", ['reason' => 'Teste de revogação do suporte.'])->assertOk();
+        $this->assertSame(2, $revocations());
+    }
+
+    public function test_unlinking_still_succeeds_when_the_law_is_unreachable(): void
+    {
+        Http::fake(['*' => Http::failedConnection()]);
+        config(['services.law_api' => ['url' => 'http://law.test', 'issuer' => 'https://cloud.test', 'projection_secret' => str_repeat('s', 40)]]);
+        $super = $this->admin('superadministrador', 'super@example.test');
+        $target = $this->admin('administrador_comercial', 'comercial@example.test');
+        $account = $this->account('Marina Souza', 'marina.souza@example.test');
+        $this->actingAs($super, 'platform')->putJson("/api/backoffice/directory/platform-admins/{$target->id}/law-support", ['user_id' => $account])->assertOk();
+
+        $this->actingAs($super, 'platform')->deleteJson("/api/backoffice/directory/platform-admins/{$target->id}/law-support")->assertOk();
+        $this->assertNull(DB::table('users')->where('id', $account)->value('platform_admin_id'));
     }
 
     public function test_refuses_accounts_that_are_not_eligible_or_already_linked_and_blocks_commercial_admins(): void
