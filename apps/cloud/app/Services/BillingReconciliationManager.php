@@ -63,7 +63,13 @@ class BillingReconciliationManager
 
     public function action(string $id, string $action, string $reason, object $admin, PlatformAudit $audit): object
     {
-        return DB::transaction(function () use ($id, $action, $reason, $admin, $audit): object {
+        // A consulta ao Mercado Pago acontece antes da transação, para não
+        // manter travas de linha abertas durante a chamada HTTP. Dentro da
+        // transação o resultado só é aceito se o identificador consultado
+        // ainda for o do registro travado.
+        $remote = $action === 'corrigir' && $admin->hasPermission('platform.reconciliation.manage') ? $this->remoteForCorrection($id) : null;
+
+        return DB::transaction(function () use ($id, $action, $reason, $admin, $audit, $remote): object {
             $alert = DB::table('payment_reconciliation_alerts')->where('id', $id)->lockForUpdate()->first();
             abort_unless($alert, 404, 'Divergência não encontrada.');
             abort_unless(in_array($action, ['revisar', 'descartar', 'corrigir'], true), 422, 'Ação de conciliação inválida.');
@@ -74,12 +80,11 @@ class BillingReconciliationManager
                 if ($alert->type === 'payment_status') {
                     $providerId = DB::table('payments')->where('id', $alert->payment_id)->lockForUpdate()->value('provider_payment_id');
                     abort_unless($providerId, 409, 'Pagamento sem identificador no provedor; execute nova conciliação.');
-                    $remote = app(MercadoPagoClient::class)->getPayment((string) $providerId);
                 } else {
                     $providerId = DB::table('subscriptions')->where('id', $alert->subscription_id)->lockForUpdate()->value('provider_subscription_id');
                     abort_unless($providerId, 409, 'Assinatura sem identificador no provedor; execute nova conciliação.');
-                    $remote = app(MercadoPagoClient::class)->getPreapproval((string) $providerId);
                 }
+                abort_unless($remote !== null && $remote['provider_id'] === (string) $providerId, 409, 'O registro mudou durante a consulta ao provedor; execute nova conciliação.');
                 abort_unless(is_string($remote['status'] ?? null) && $remote['status'] === $alert->mercado_pago_status, 409, 'O estado no provedor mudou ou não foi confirmado; execute nova conciliação.');
                 if ($alert->payment_id) {
                     $paymentStatus = match ($alert->mercado_pago_status) {
@@ -132,6 +137,29 @@ class BillingReconciliationManager
 
             return DB::table('payment_reconciliation_alerts')->where('id', $id)->first();
         });
+    }
+
+    /**
+     * Lê no provedor o estado que a correção vai conferir. Devolve null quando
+     * não há o que consultar; a transação então recusa a correção com a
+     * mensagem adequada.
+     *
+     * @return array{provider_id: string, status: mixed}|null
+     */
+    private function remoteForCorrection(string $id): ?array
+    {
+        $alert = DB::table('payment_reconciliation_alerts')->where('id', $id)->first();
+        if (! $alert || ! in_array($alert->status, ['aberta', 'em_revisao'], true) || ! in_array($alert->type, ['payment_status', 'subscription_status'], true)) {
+            return null;
+        }
+        if ($alert->type === 'payment_status') {
+            $providerId = DB::table('payments')->where('id', $alert->payment_id)->value('provider_payment_id');
+
+            return $providerId ? ['provider_id' => (string) $providerId, 'status' => app(MercadoPagoClient::class)->getPayment((string) $providerId)['status'] ?? null] : null;
+        }
+        $providerId = DB::table('subscriptions')->where('id', $alert->subscription_id)->value('provider_subscription_id');
+
+        return $providerId ? ['provider_id' => (string) $providerId, 'status' => app(MercadoPagoClient::class)->getPreapproval((string) $providerId)['status'] ?? null] : null;
     }
 
     private function open(object $subscription, string $type, string $internal, string $remote, string $impact, bool $dryRun): int
