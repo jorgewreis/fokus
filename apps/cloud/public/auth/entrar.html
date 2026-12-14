@@ -10,7 +10,7 @@
     <link rel="stylesheet" href="/marketing/products/fokus-law.css?v=20261013-law-horizontal-overflow-v1" />
     <link rel="stylesheet" href="/auth/checkout.css?v=20261014-shared-register-consent-links-v2" />
     <link rel="stylesheet" href="/auth/recuperar-senha.css?v=20261014-shared-auth-card-v1" />
-    <link rel="stylesheet" href="/auth/entrar.css?v=20261210-card-v2" />
+    <link rel="stylesheet" href="/auth/entrar.css?v=20261214-unidade-v1" />
     <script>
       // Abertura animada em toda entrada na tela (pedido de 10/12/2026), exceto com movimento reduzido.
       (function () {
@@ -43,6 +43,13 @@
           <p class="card-description" id="login-description">Use o CPF e a senha da sua conta. Em seguida, o Fokus Cloud pede o código do seu aplicativo autenticador.</p>
         </div>
         <form id="login-form" class="law-recovery-form" novalidate>
+          <label class="form-field" for="login-unit">
+            <span class="fs-form-label">Unidade</span>
+            <select class="fs-form-control field-size-md law-login-unit" id="login-unit" name="unit" autocomplete="off">
+              <option value="" selected>Selecione a unidade</option>
+              <option value="primeira-vara-crime-ilheus" data-modulos="audiencias" data-estudantes-url="https://ios1vcrime.com.br/cadastro_estudantes.php">Primeira Vara Crime de Ilhéus</option>
+            </select>
+          </label>
           <label class="form-field" for="login-cpf">
             <span class="fs-form-label">CPF</span>
             <input class="fs-form-control field-size-md" id="login-cpf" name="cpf" inputmode="numeric" maxlength="14" autocomplete="username" placeholder="000.000.000-00" aria-describedby="login-cpf-error message" required />
@@ -55,6 +62,10 @@
           </label>
           <button class="fs-btn fs-btn-primary law-submit" type="submit">Entrar</button>
         </form>
+        <div id="student-signup" class="law-login-estudantes" hidden>
+          <a class="fs-btn law-student-button" id="student-signup-link" href="#">Cadastro de estudantes</a>
+          <p>Estudantes de Direito devem se cadastrar para acompanhar audiências.</p>
+        </div>
         <div id="system-choice" class="law-system-choice" role="group" aria-label="Sistemas disponíveis" hidden></div>
         <p id="message" class="form-message law-recovery-message" role="status" aria-live="polite"></p>
         <div class="law-login-foot">
@@ -68,6 +79,7 @@
     <div class="law-login-nome law-login-nome--law" aria-hidden="true"><b>Fokus Law</b><span>Gestão Jurídica</span></div>
     <div class="law-login-nome law-login-nome--lead" aria-hidden="true"><b>Fokus Lead</b><span>Gestão Imobiliária</span></div>
     <script src="/auth/login-validation.js?v=20261211-login-validacao-v1"></script>
-    <script src="/auth/entrar.js?v=20261211-login-validacao-v1"></script>
+    <script src="/auth/login-unidade.js?v=20261214-unidade-v1"></script>
+    <script src="/auth/entrar.js?v=20261214-unidade-v1"></script>
   </body>
 </html>
