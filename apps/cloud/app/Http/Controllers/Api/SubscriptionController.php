@@ -67,6 +67,7 @@ class SubscriptionController extends Controller
         $subscriptions = DB::table('subscriptions as subscription')->join('products as product', 'product.id', '=', 'subscription.product_id')
             ->join('companies as company', 'company.id', '=', 'subscription.company_id')
             ->where('subscription.company_id', $companyId)
+            ->whereNull('subscription.deleted_at')
             ->select('subscription.id', 'subscription.public_name', DB::raw('COALESCE(NULLIF(subscription.public_name, \'\'), company.legal_name) as display_name'), 'subscription.status', 'subscription.created_at', 'subscription.billing_cycle', 'subscription.current_period_ends_at', 'subscription.cancel_at', 'product.code as product_code', 'product.name as product_name')
             ->orderByDesc('subscription.created_at')->get();
         foreach ($subscriptions as $subscription) {
@@ -161,9 +162,10 @@ class SubscriptionController extends Controller
 
     public function assistedCheckout(Request $request, CatalogManager $catalog, VoucherManager $vouchers, SubscriptionChangeManager $subscriptionChanges, MercadoPagoClient $mercadoPago, PlatformAudit $audit)
     {
-        if (! $request->header('Idempotency-Key')) {
-            $request->headers->set('Idempotency-Key', (string) Str::uuid());
-        }
+        // A chave vem do cliente e se repete nas tentativas do mesmo clique; uma chave aleatória
+        // gerada aqui anularia a deduplicação e permitiria preapprovals duplicados em retry.
+        $idempotencyKey = trim((string) $request->header('Idempotency-Key'));
+        abort_if(strlen($idempotencyKey) < 8 || strlen($idempotencyKey) > 128, 422, 'Envie o cabeçalho Idempotency-Key (8 a 128 caracteres) para iniciar o checkout assistido.');
         $input = $request->validate([
             'company_id' => ['required', 'string', 'max:64'],
             'product_code' => ['required', 'string', 'max:64', Rule::exists('products', 'code')->where('active', true)->where('status', 'ativo')],
@@ -235,6 +237,9 @@ class SubscriptionController extends Controller
         }
         $openSubscription = DB::table('subscriptions')->where('company_id', $companyId)->where('product_id', $product->id)->where('status', '!=', 'encerrada')->first();
         abort_if($openSubscription && ! $this->isExpiredFreeTrial($openSubscription), 409, 'Já existe uma assinatura não encerrada para este produto.');
+        $voucher = ! empty($data['voucher_code'])
+            ? $vouchers->findEligible($data['voucher_code'], $product->id, $companyId, array_column($data['items'], 'module_code'), $data['plan_code'] ?? null)
+            : null;
         $attemptId = $previousAttempt?->id ?: PrefixedUlid::make('BCA');
         if (! $previousAttempt) {
             DB::table('billing_checkout_attempts')->insert([
@@ -249,9 +254,6 @@ class SubscriptionController extends Controller
                 'updated_at' => now(),
             ]);
         }
-        $voucher = ! empty($data['voucher_code'])
-            ? $vouchers->findEligible($data['voucher_code'], $product->id, $companyId, array_column($data['items'], 'module_code'), $data['plan_code'] ?? null)
-            : null;
         $quoted['base_amount'] = $quoted['amount'];
         $quoted['base_monthly_amount'] = $quoted['monthly_amount'];
         $quoted['discount_amount'] = 0.0;
@@ -580,37 +582,37 @@ class SubscriptionController extends Controller
         $membership = $request->attributes->get('active_membership');
         abort_unless($membership->role === 'admin', 403, 'Apenas o administrador pode excluir a assinatura.');
         $companyId = $request->attributes->get('active_company_id');
-        $current = DB::table('subscriptions')->where('id', $subscription)->where('company_id', $companyId)->first();
-        abort_unless($current && in_array($current->status, ['encerrada', 'cancelada'], true), 422, 'Somente assinaturas canceladas ou encerradas podem ser excluídas.');
+        $userId = $request->user()->id;
 
-        app(AuditRecorder::class)->company($companyId, $request->user()->id, 'subscription', $current->id, 'delete',
-            ['status' => $current->status, 'product_id' => $current->product_id, 'public_name' => $current->public_name], null,
-            reason: 'Exclusão solicitada pelo administrador da empresa.', request: $request, actorType: 'customer');
+        // A exclusão pelo cliente só tira a assinatura da lista dele. Pagamentos,
+        // reembolsos, resgates de voucher e eventos do provedor continuam guardados
+        // para auditoria e conciliação, como pede o modelo de dados.
+        DB::transaction(function () use ($request, $subscription, $companyId, $userId): void {
+            $current = DB::table('subscriptions')->where('id', $subscription)->where('company_id', $companyId)
+                ->whereNull('deleted_at')->lockForUpdate()->first();
+            abort_unless($current && in_array($current->status, ['encerrada', 'cancelada'], true), 422, 'Somente assinaturas canceladas ou encerradas podem ser excluídas.');
 
-        DB::transaction(function () use ($subscription, $current): void {
-            $paymentIds = DB::table('payments')->where('subscription_id', $subscription)->pluck('id')->all();
-            $changeIds = DB::table('subscription_changes')->where('subscription_id', $subscription)->pluck('id')->all();
-            $refundIds = DB::table('refund_requests')->where('subscription_id', $subscription)->pluck('id')->all();
-            $historyEntityIds = array_values(array_unique(array_merge([$subscription], $paymentIds, $changeIds, $refundIds)));
-
-            if ($current->provider_subscription_id && DB::getSchemaBuilder()->hasTable('billing_provider_events')) {
-                DB::table('billing_provider_events')->where('resource_id', $current->provider_subscription_id)->delete();
-            }
-            foreach (['voucher_redemption_reservations', 'voucher_redemptions', 'subscription_changes', 'refund_requests', 'payment_reconciliation_alerts', 'billing_checkout_attempts', 'subscription_items', 'payments'] as $table) {
-                if (DB::getSchemaBuilder()->hasTable($table)) {
-                    DB::table($table)->where('subscription_id', $subscription)->delete();
-                }
-            }
-            DB::table('subscriptions')->where('id', $subscription)->delete();
+            DB::table('subscriptions')->where('id', $subscription)->update([
+                'deleted_at' => now(), 'deleted_by' => $userId, 'updated_by' => $userId,
+                'version' => DB::raw('version + 1'), 'updated_at' => now(),
+            ]);
+            app(AuditRecorder::class)->company($companyId, $userId, 'subscription', $current->id, 'delete',
+                ['status' => $current->status, 'product_id' => $current->product_id, 'public_name' => $current->public_name], ['deleted' => true],
+                reason: 'Exclusão solicitada pelo administrador da empresa.', request: $request, actorType: 'customer');
         });
 
-        return response()->json(['message' => 'Assinatura excluída definitivamente.']);
+        return response()->json(['message' => 'Assinatura removida da sua lista. O histórico de cobrança continua guardado.']);
     }
 
     public function webhook(Request $request, BillingWebhookProcessor $processor)
     {
         $this->assertWebhookSignature($request);
-        $processor->process($request);
+        if ($processor->process($request) === 'in_progress') {
+            // Outra entrega do mesmo evento está em processamento. Uma resposta
+            // de erro faz o Mercado Pago reenviar depois, quando o evento já
+            // estará processado ou terá a reserva expirada.
+            return response()->json(['received' => false, 'message' => 'Evento em processamento.'], 409);
+        }
 
         return response()->json(['received' => true]);
     }

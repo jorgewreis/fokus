@@ -63,10 +63,10 @@
 
 .security-page #invite-dialog .dialog-panel {
     width: 100%;
-    border: 1px solid var(--theme-border, #d9dee7);
-    border-top: 3px solid var(--role-color-500, #f05a24);
+    border: 1px solid var(--theme-border, var(--color-umber-200));
+    border-top: 3px solid var(--role-color-500, #6B5A4A);
     background: var(--theme-surface, #ffffff);
-    box-shadow: 0 18px 40px rgba(15, 23, 42, 0.18);
+    box-shadow: 0 18px 40px rgba(26, 23, 20, 0.18);
 }
 
 .security-page #invite-dialog .invite-admin-card {

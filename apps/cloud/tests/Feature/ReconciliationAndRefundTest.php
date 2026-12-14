@@ -5,12 +5,14 @@ namespace Tests\Feature;
 use App\Models\PlatformAdmin;
 use App\Models\PlatformRole;
 use App\Services\PrefixedUlid;
+use App\Services\SubscriptionBillingManager;
 use Illuminate\Foundation\Testing\DatabaseMigrations;
 use Illuminate\Foundation\Testing\RefreshDatabaseState;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
+use RuntimeException;
 use Tests\TestCase;
 
 class ReconciliationAndRefundTest extends TestCase
@@ -185,6 +187,31 @@ class ReconciliationAndRefundTest extends TestCase
         $this->assertDatabaseHas('payment_reconciliation_alerts', ['id' => $id, 'status' => 'aberta']);
     }
 
+    public function test_commercial_admin_can_review_but_not_correct_or_discard_reconciliation(): void
+    {
+        $fixture = $this->fixture('aprovado');
+        $commercial = $this->admin('administrador_comercial');
+        $id = PrefixedUlid::make('RCA');
+        DB::table('payment_reconciliation_alerts')->insert([
+            'id' => $id, 'company_id' => $this->companyIdForPayment($fixture['payment_id']),
+            'subscription_id' => $fixture['subscription_id'], 'fingerprint' => hash('sha256', $id),
+            'type' => 'subscription_status', 'internal_status' => 'ativa', 'mercado_pago_status' => 'paused',
+            'impact' => 'medio', 'status' => 'aberta', 'opened_at' => now(), 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        Http::fake();
+
+        foreach (['corrigir', 'descartar'] as $action) {
+            $this->actingAs($commercial, 'platform')->patchJson('/api/backoffice/reconciliation/'.$id, ['action' => $action, 'reason' => 'Análise'])
+                ->assertForbidden()->assertJsonPath('message', 'Somente o superadministrador pode corrigir ou descartar divergências.');
+        }
+        Http::assertNothingSent();
+        $this->assertDatabaseHas('payment_reconciliation_alerts', ['id' => $id, 'status' => 'aberta']);
+        $this->assertDatabaseHas('subscriptions', ['id' => $fixture['subscription_id'], 'status' => 'ativa']);
+
+        $this->actingAs($commercial, 'platform')->patchJson('/api/backoffice/reconciliation/'.$id, ['action' => 'revisar', 'reason' => 'Em análise pelo comercial.'])
+            ->assertOk()->assertJsonPath('status', 'em_revisao');
+    }
+
     public function test_reconciliation_rechecks_provider_before_applying(): void
     {
         $fixture = $this->fixture('aprovado');
@@ -199,6 +226,94 @@ class ReconciliationAndRefundTest extends TestCase
         Http::fake(['https://api.mercadopago.com/preapproval/pre-reconcile' => Http::response(['status' => 'authorized'], 200)]);
         $this->actingAs($admin, 'platform')->patchJson('/api/backoffice/reconciliation/'.$id, ['action' => 'corrigir', 'reason' => 'Análise'])->assertStatus(409);
         $this->assertDatabaseHas('subscriptions', ['id' => $fixture['subscription_id'], 'status' => 'ativa']);
+    }
+
+    public function test_reconciliation_correction_reads_provider_without_an_open_transaction(): void
+    {
+        $fixture = $this->fixture('aprovado');
+        $admin = $this->admin('superadministrador');
+        $id = PrefixedUlid::make('RCA');
+        DB::table('payment_reconciliation_alerts')->insert([
+            'id' => $id, 'company_id' => $this->companyIdForPayment($fixture['payment_id']),
+            'subscription_id' => $fixture['subscription_id'], 'fingerprint' => hash('sha256', $id),
+            'type' => 'subscription_status', 'internal_status' => 'ativa', 'mercado_pago_status' => 'paused',
+            'impact' => 'medio', 'status' => 'aberta', 'opened_at' => now(), 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $levels = [];
+        Http::fake(function () use (&$levels) {
+            $levels[] = DB::transactionLevel();
+
+            return Http::response(['status' => 'paused'], 200);
+        });
+
+        $this->actingAs($admin, 'platform')->patchJson('/api/backoffice/reconciliation/'.$id, ['action' => 'corrigir', 'reason' => 'Estado confirmado no provedor.'])->assertOk();
+
+        $this->assertSame([0], $levels);
+        $this->assertDatabaseHas('subscriptions', ['id' => $fixture['subscription_id'], 'status' => 'suspensa']);
+        $this->assertDatabaseHas('payment_reconciliation_alerts', ['id' => $id, 'status' => 'corrigida']);
+    }
+
+    public function test_backoffice_suspension_updates_provider_without_an_open_transaction(): void
+    {
+        $fixture = $this->fixture('aprovado');
+        $admin = $this->admin('superadministrador');
+        $levels = [];
+        Http::fake(function () use (&$levels) {
+            $levels[] = DB::transactionLevel();
+
+            return Http::response(['id' => 'pre-reconcile', 'status' => 'paused'], 200);
+        });
+
+        $this->actingAs($admin, 'platform')->patchJson('/api/backoffice/subscriptions/'.$fixture['subscription_id'], [
+            'action' => 'suspensao', 'reason' => 'Revisão comercial.', 'expected_version' => 1,
+        ])->assertOk()->assertJsonPath('status', 'aplicada');
+
+        $this->assertSame([0], $levels);
+        Http::assertSent(fn ($request) => $request->method() === 'PUT' && $request->url() === 'https://api.mercadopago.com/preapproval/pre-reconcile'
+            && $request['status'] === 'paused' && $request->header('X-Idempotency-Key') === ['action-'.$fixture['subscription_id'].'-1-suspensao']);
+        $this->assertDatabaseHas('subscriptions', ['id' => $fixture['subscription_id'], 'status' => 'suspensa', 'provider_status' => 'paused']);
+        $this->assertSame(1, DB::table('subscription_changes')->where('subscription_id', $fixture['subscription_id'])->count());
+    }
+
+    public function test_refund_for_cancelled_change_runs_after_commit_and_a_failed_refund_is_completed_on_retry(): void
+    {
+        $fixture = $this->fixture('aguardando_pagamento');
+        $changeId = PrefixedUlid::make('SCH');
+        DB::table('subscription_changes')->insert([
+            'id' => $changeId, 'company_id' => $this->companyIdForPayment($fixture['payment_id']), 'subscription_id' => $fixture['subscription_id'],
+            'type' => 'upgrade', 'status' => 'cancelada', 'effective_at' => now(), 'after_snapshot' => json_encode([]), 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        DB::table('payments')->where('id', $fixture['payment_id'])->update(['subscription_change_id' => $changeId]);
+        $levels = [];
+        $responses = [Http::response(['message' => 'indisponível'], 500), Http::response(['id' => 'ref-change', 'status' => 'approved'], 201)];
+        Http::fake(function () use (&$levels, &$responses) {
+            $levels[] = DB::transactionLevel();
+
+            return array_shift($responses);
+        });
+        $billing = app(SubscriptionBillingManager::class);
+        $remote = ['id' => 'pay-refund', 'status' => 'approved'];
+
+        try {
+            $billing->applyPayment($fixture['payment_id'], $remote, 'aprovado');
+            $this->fail('A falha do reembolso deveria ser propagada para o webhook tentar de novo.');
+        } catch (RuntimeException $exception) {
+            $this->assertStringContainsString('HTTP 500', $exception->getMessage());
+        }
+        // O pagamento confirmado já está gravado: a falha no provedor não desfaz o que o provedor informou.
+        $this->assertDatabaseHas('payments', ['id' => $fixture['payment_id'], 'status' => 'aprovado']);
+
+        $billing->applyPayment($fixture['payment_id'], $remote, 'aprovado');
+
+        $this->assertSame([0, 0], $levels);
+        $this->assertDatabaseHas('payments', ['id' => $fixture['payment_id'], 'status' => 'estornado']);
+        $keys = [];
+        Http::assertSent(function ($request) use (&$keys) {
+            $keys[] = $request->header('X-Idempotency-Key')[0] ?? null;
+
+            return true;
+        });
+        $this->assertSame(['law-cancelled-change-'.$changeId, 'law-cancelled-change-'.$changeId], $keys);
     }
 
     public function test_refund_unconfirmed_response_is_not_executed_or_retried(): void
@@ -234,7 +349,7 @@ class ReconciliationAndRefundTest extends TestCase
         $admin = $this->admin('superadministrador');
         $id = $this->actingAs($requester, 'platform')->postJson('/api/backoffice/refunds', ['payment_id' => $fixture['payment_id'], 'amount' => 10, 'allowed_case' => 'erro_tecnico', 'reason' => 'Teste'])->assertCreated()->json('id');
         $this->actingAs($admin, 'platform')->patchJson('/api/backoffice/refunds/'.$id, ['action' => 'aprovar', 'reason' => 'Teste'])->assertOk();
-        Http::fake(fn () => throw new \RuntimeException('timeout simulado'));
+        Http::fake(fn () => throw new RuntimeException('timeout simulado'));
         $this->actingAs($admin, 'platform')->patchJson('/api/backoffice/refunds/'.$id, ['action' => 'executar', 'reason' => 'Teste'])->assertStatus(202)->assertJsonPath('status', 'executando');
         $this->actingAs($admin, 'platform')->patchJson('/api/backoffice/refunds/'.$id, ['action' => 'executar', 'reason' => 'Teste'])->assertStatus(409);
         $this->actingAs($admin, 'platform')->patchJson('/api/backoffice/refunds/'.$id, ['action' => 'recusar', 'reason' => 'Teste'])->assertUnprocessable();

@@ -1,5 +1,6 @@
 'use client';
 
+import { fetchLaw } from '../../../lib/law-query';
 import { useCallback, useEffect, useState } from 'react';
 import { LoadingState, PageHeading, PageShell } from '@fokus/ui';
 import { lawGet, lawSend } from '../../../lib/law-api';
@@ -30,7 +31,7 @@ export function UnidadeWorkspace() {
   const [busy, setBusy] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    const [nextSummary, nextPolicies] = await Promise.all([lawGet<UnitSummary>('/unit/summary'), lawGet<PolicyList>('/unit/policies')]);
+    const [nextSummary, nextPolicies] = await Promise.all([fetchLaw<UnitSummary>('/unit/summary', { fresh: true }), lawGet<PolicyList>('/unit/policies')]);
     setSummary(nextSummary);
     setPolicies(nextPolicies);
   }, []);

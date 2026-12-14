@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\PlatformAdmin;
 use App\Models\PlatformRole;
+use App\Models\User;
 use App\Services\PrefixedUlid;
 use App\Support\PublishedLawOffers;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -607,6 +608,26 @@ class CatalogAdminTest extends TestCase
             'publication_state' => 'arquivado',
         ]);
         $this->assertDatabaseHas('platform_audit_events', ['action' => 'backoffice.catalog_item_archived']);
+    }
+
+    public function test_catalog_publication_used_by_a_subscription_cannot_be_deleted(): void
+    {
+        $admin = $this->admin();
+        $productId = DB::table('products')->where('code', 'law')->value('id');
+        $this->actingAs($admin, 'platform')->postJson("/api/backoffice/catalog/{$productId}/publish", ['reason' => 'Nova versão.'])
+            ->assertOk()->assertJsonPath('version', 2);
+        $publicationId = DB::table('catalog_publications')->where('product_id', $productId)->where('version', 2)->value('id');
+
+        $customer = User::create(['id' => PrefixedUlid::make('USR'), 'name' => 'Pessoa Cliente', 'cpf' => '52998224725', 'email' => 'cliente.catalogo@example.test', 'password' => 'SenhaCliente!2026', 'status' => 'ativa']);
+        $companyId = PrefixedUlid::make('COM');
+        DB::table('companies')->insert(['id' => $companyId, 'document_type' => 'cnpj', 'document_number' => '12345678000100', 'legal_name' => 'Empresa Cliente', 'status' => 'ativa', 'version' => 1, 'created_by' => $customer->id, 'updated_by' => $customer->id, 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('subscriptions')->insert(['id' => PrefixedUlid::make('ASS'), 'company_id' => $companyId, 'product_id' => $productId, 'status' => 'ativa', 'open_company_product' => $companyId.'-'.$productId, 'version' => 1, 'billing_cycle' => 'monthly', 'current_period_starts_at' => now(), 'current_period_ends_at' => now()->addMonth(),
+            'commercial_snapshot' => json_encode(['plan_name' => 'Essencial', 'publication_versions' => ['product_catalog_version' => 2]]), 'created_by' => $customer->id, 'updated_by' => $customer->id, 'created_at' => now(), 'updated_at' => now()]);
+
+        $this->actingAs($admin, 'platform')->deleteJson("/api/backoffice/catalog/publications/{$publicationId}", ['reason' => 'Remover versão.'])
+            ->assertUnprocessable()->assertJsonPath('message', 'Esta publicação já foi usada em contratações e não pode ser removida. Publique uma nova versão do catálogo.');
+        $this->assertDatabaseHas('catalog_publications', ['id' => $publicationId]);
+        $this->assertDatabaseHas('products', ['id' => $productId, 'published_catalog_version' => 2]);
     }
 
     public function test_superadmin_can_delete_a_catalog_publication_and_public_catalog_falls_back_to_previous_version(): void

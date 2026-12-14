@@ -20,8 +20,16 @@ Desde 13/12/2026 as leituras da Law API no `apps/law-web` passam pelo TanStack Q
 | 3b-2 | Auditoria de expedições e tarefas: os registros em `useInfiniteQuery`, com chave `['law', caminho da primeira página, 'pages']` e a página seguinte pedida pelo `cursor`; o registro aberto em `useQuery`; as alterações da unidade (Sistema > Auditoria) em `useQuery` com `keepPreviousData` |
 | 3b-3 | Central e Relatórios: prazos (`useCentralDeadlines`, que agora divide uma leitura entre os cartões do mesmo intervalo), histórico de 70 dias (a mesma chave na Central e na linha de evolução dos Relatórios), avisos, assinaturas, relatório analítico e layout salvo dos Relatórios |
 | 3b-4 | Lista de tarefas (`useTaskList`), usada na Gestão de Expedições, nos indicadores da Central e nos cartões filtrados do Início, com a mesma forma de retorno: `list`, `error`, `changed`, `pending`, `refreshing` e `reload` |
+| 3b-5 | Leituras de cadastro compartilhadas: membros da unidade (`/authorization/members`), membros do espaço (`…/members`), catálogo de tarefas (`…/task-catalog`) e resumo da unidade (`/unit/summary`). Os hooks atendem a Gestão de Expedições, os cartões do Início e as travas de módulo do menu; o `fetchLaw` atende as funções `load()` de Agenda, Inclusões, Modelos, Setores, Acessos, Assinatura e Unidade |
 
 As demais leituras continuam com `useEffect` até as próximas fatias.
+
+## Leituras fora de componentes: `fetchLaw`
+
+Uma função `load()` ou um `Promise.all` que ainda não virou `useQuery` lê com `fetchLaw(caminho)`, e não com `lawGet`. Ela usa a mesma chave dos hooks, então divide a leitura com eles e aproveita uma resposta ainda nova.
+- **Releitura depois de gravar:** use `fetchLaw(caminho, { fresh: true })`. A leitura sempre vai ao servidor, e a resposta atualiza o cache. Por exemplo, depois de salvar na Unidade, as travas de módulo do menu passam a ver o resumo novo sem uma leitura a mais.
+- **Caminhos compartilhados** ficam em `lib/law-query.ts`: `unitMembersQuery`, `spaceMembersQuery`, `taskCatalogQuery` e `unitSummaryQuery`. Use a fábrica em vez de escrever o caminho de novo, para a chave não se dividir.
+- **Leituras de `/auth/*`** ficam fora daqui. Elas passam para o servidor na fatia da sessão.
 
 ## Tempo real e "leia de novo quando X mudar"
 
