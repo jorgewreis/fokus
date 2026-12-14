@@ -3,8 +3,9 @@
 import Button from '../../action-button';
 import { LoadingState, PageShell } from '@fokus/ui';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import type { LawSector, LawSectorHealth, LawSectorInput, LawUnitMember, LawWorkSpaceSummary } from '@fokus/contracts';
+import type { LawSector, LawSectorHealth, LawSectorInput, LawUnitMember } from '@fokus/contracts';
 import { LawApiError, lawGet, lawSend } from '../../../lib/law-api';
+import { useWorkspaces } from '../../../lib/law-query';
 import { useLawSession } from '../../session-context';
 import '../../tasks/tasks.css';
 import './sectors.css';
@@ -69,21 +70,14 @@ const draftOf = (sector: LawSector): Draft => ({
 });
 
 function SectorsBoard() {
-  const [spaceId, setSpaceId] = useState('');
+  const spaces = useWorkspaces();
+  const spaceId = spaces.data?.[0]?.id ?? '';
   const [sectors, setSectors] = useState<LawSector[] | null>(null);
   const [members, setMembers] = useState<LawUnitMember[]>([]);
   const [failed, setFailed] = useState(false);
   const [selected, setSelected] = useState<string | 'new'>('');
   const [revision, setRevision] = useState(0);
 
-  useEffect(() => {
-    let active = true;
-    lawGet<LawWorkSpaceSummary[]>('/workspaces').then(
-      (spaces) => { if (active) { if (spaces[0]) setSpaceId(spaces[0].id); else setFailed(true); } },
-      () => { if (active) setFailed(true); },
-    );
-    return () => { active = false; };
-  }, []);
   useEffect(() => {
     if (!spaceId) return undefined;
     let active = true;
@@ -96,7 +90,7 @@ function SectorsBoard() {
   }, [spaceId, revision]);
 
   const reload = useCallback(() => setRevision((current) => current + 1), []);
-  if (failed) return <p className="panel-error" role="alert">Não foi possível carregar os setores.</p>;
+  if (failed || (spaces.isError && !spaces.data) || spaces.data?.length === 0) return <p className="panel-error" role="alert">Não foi possível carregar os setores.</p>;
   if (!sectors) return <LoadingState variant="list" label="Carregando os setores…" count={4} />;
 
   const active = sectors.filter((sector) => sector.status === 'active');

@@ -5,6 +5,7 @@ import type { LawHierarchyRule, LawHierarchyRuleChange, LawWorkSpaceSummary } fr
 import { EmptyState, KpiTile, LoadingState, PageShell } from '@fokus/ui';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
+import { fetchWorkspaces } from '../../lib/law-query';
 import { WorkspaceSelect } from '../tasks/task-workspace';
 import { useLawSession } from '../session-context';
 import { percent, stagger } from '../analytics/charts';
@@ -40,7 +41,7 @@ function parseLimits(draft: Draft): LawHierarchyRuleChange | string {
 }
 
 async function loadSpaces(): Promise<LawWorkSpaceSummary[]> {
-  return lawGet<LawWorkSpaceSummary[]>('/workspaces');
+  return fetchWorkspaces();
 }
 
 async function loadRules(space: LawWorkSpaceSummary): Promise<LawHierarchyRule[]> {

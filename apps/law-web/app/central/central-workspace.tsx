@@ -1,11 +1,10 @@
 'use client';
 
-import type { LawWorkSpaceSummary } from '@fokus/contracts';
 import { EmptyState, LoadingState, PageShell } from '@fokus/ui';
-import { useEffect, useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { ResponsiveGridLayout, useContainerWidth, type Layout, type LayoutItem } from 'react-grid-layout';
 import 'react-grid-layout/css/styles.css';
-import { lawGet } from '../../lib/law-api';
+import { useWorkspaces } from '../../lib/law-query';
 import { useLawSession } from '../session-context';
 import { CentralInsight, DeadlinesWidget, ExpeditionsWidget, KpiWidget, PendenciesWidget, TaskDataProvider, WidgetCard } from './central-widgets';
 import { DisplayMenu } from './display-menu';
@@ -45,20 +44,13 @@ export function CentralWorkspace() {
 
 /** The space the widgets read from: the first active one, as the expeditions page chooses it. */
 export function useSpaceBase(): { base: string | null; failed: boolean; empty: boolean } {
-  const [state, setState] = useState<{ spaces: LawWorkSpaceSummary[] | null; failed: boolean }>({ spaces: null, failed: false });
-  useEffect(() => {
-    let active = true;
-    lawGet<LawWorkSpaceSummary[]>('/workspaces').then(
-      (spaces) => { if (active) setState({ spaces, failed: false }); },
-      () => { if (active) setState({ spaces: null, failed: true }); },
-    );
-    return () => { active = false; };
-  }, []);
-  const first = state.spaces?.[0];
+  const spaces = useWorkspaces();
+  const first = spaces.data?.[0];
   return {
     base: first ? `/workspaces/${encodeURIComponent(first.id)}` : null,
-    failed: state.failed,
-    empty: state.spaces !== null && !first,
+    // Uma releitura que falha em segundo plano mantém a lista anterior: só é falha se não houver lista nenhuma.
+    failed: spaces.isError && !spaces.data,
+    empty: spaces.data !== undefined && !first,
   };
 }
 

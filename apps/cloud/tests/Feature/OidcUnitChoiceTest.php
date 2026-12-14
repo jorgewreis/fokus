@@ -159,9 +159,11 @@ class OidcUnitChoiceTest extends TestCase
 
         $this->actingAs($this->user)->withSession($session)
             ->post('/oauth/authorize/verify', ['code' => $code])->assertRedirectContains('https://law.example.test/auth/callback?code=');
-        // O Law devolveu a pessoa ao Cloud (sessão do Law não abriu): nova autorização na mesma sessão, mesmo código ainda válido.
-        $this->get('/oauth/authorize?'.http_build_query($auth))->assertOk()->assertSee('name="code"', false);
-        $this->post('/oauth/authorize/verify', ['code' => $code])->assertRedirectContains('https://law.example.test/auth/callback?code=');
+        // O Law devolveu a pessoa ao Cloud: nova autorização na mesma sessão reaproveita o autenticador recém-confirmado.
+        $this->get('/oauth/authorize?'.http_build_query($auth))->assertRedirectContains('https://law.example.test/auth/callback?code=');
+        // Reenvio do mesmo código na mesma sessão (duplo envio, botão Voltar) continua aceito.
+        $this->withSession(['oidc_authorization_request' => $auth])
+            ->post('/oauth/authorize/verify', ['code' => $code])->assertRedirectContains('https://law.example.test/auth/callback?code=');
 
         // Outra sessão com o mesmo código continua recusada (replay), e a página volta com a mensagem e o formulário.
         $this->flushSession();

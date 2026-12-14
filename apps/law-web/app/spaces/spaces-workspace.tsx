@@ -6,6 +6,7 @@ import Button from '../action-button';
 import { EmptyState, LoadingState, PageShell } from '@fokus/ui';
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
+import { fetchWorkspaces } from '../../lib/law-query';
 import { useLawSession } from '../session-context';
 import { Count, percent, stagger } from '../analytics/charts';
 import { plural } from '../tasks/format';
@@ -46,7 +47,7 @@ const messageFor = (error: unknown): string => {
 };
 
 async function load(): Promise<{ space: Space; configuration: Configuration } | null> {
-  const space = (await lawGet<Space[]>('/workspaces'))[0];
+  const space = (await fetchWorkspaces())[0];
   if (!space) return null;
   const configuration = await lawGet<Configuration>(`/workspaces/${encodeURIComponent(space.id)}/configuration`);
   return { space, configuration };

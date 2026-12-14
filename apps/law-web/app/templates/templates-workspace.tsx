@@ -5,6 +5,7 @@ import type { LawExpeditionTemplate, LawOpenTemplateExpedition, LawTaskModel, La
 import { EmptyState, LoadingState, PageShell } from '@fokus/ui';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
+import { fetchWorkspaces } from '../../lib/law-query';
 import { useLawSession } from '../session-context';
 import { Count, stagger } from '../analytics/charts';
 import { TaskModelsPanel } from './task-models-panel';
@@ -47,7 +48,7 @@ const describeChange = (change: TaskChange): string | null => {
 };
 
 async function load(): Promise<Data | null> {
-  const space = (await lawGet<LawWorkSpaceSummary[]>('/workspaces'))[0];
+  const space = (await fetchWorkspaces())[0];
   if (!space) return null;
   const templates = await lawGet<LawExpeditionTemplate[]>(`/workspaces/${encodeURIComponent(space.id)}/expedition-templates`);
   return { space, templates };

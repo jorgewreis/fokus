@@ -113,6 +113,9 @@ def promote_triggers(lines, name):
                         seen.add(mapped)
                         new_body.append(f"      - '{mapped}'")
                         k += 1
+                    # Um comentario ou linha fora do formato encerraria a lista em silencio,
+                    # e os caminhos seguintes sairiam sem o prefixo do app (REI-795).
+                    require(k >= len(body) or not re.match(r'^      ', body[k]), 'unsupported line in paths filter: ' + body[k] if k < len(body) else '')
                     if own not in seen:
                         new_body.append(f"      - '{own}'")
                     continue

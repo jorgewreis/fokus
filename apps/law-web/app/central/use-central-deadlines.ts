@@ -1,30 +1,18 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { lawGet } from '../../lib/law-api';
+import { useQuery } from '@tanstack/react-query';
+import { LAW_LIVE_EVERY_MS, lawQuery } from '../../lib/law-query';
 
 /** Mirrors LawCentralDeadlines from the API: tasks due on each of the last days, counted live. */
-export const CENTRAL_LIVE_EVERY_MS = 30_000;
+export const CENTRAL_LIVE_EVERY_MS = LAW_LIVE_EVERY_MS;
 export type CentralDeadlineDay = { day: string; due: number; open: number };
 export type CentralDeadlinesState = { days: CentralDeadlineDay[] | null; failed: boolean };
 
+/**
+ * Tempo real: a cada 30 s a contagem é lida de novo, só com a aba visível. Uma falha passageira mantém o que já está na tela.
+ * Os cartões e gráficos que pedem o mesmo intervalo dividem uma leitura só.
+ */
 export function useCentralDeadlines(base: string, days = 15): CentralDeadlinesState {
-  const [state, setState] = useState<CentralDeadlinesState>({ days: null, failed: false });
-  useEffect(() => {
-    let active = true;
-    lawGet<{ days: CentralDeadlineDay[] }>(`${base}/central/deadlines?days=${days}`).then(
-      (response) => { if (active) setState({ days: response.days, failed: false }); },
-      () => { if (active) setState({ days: null, failed: true }); },
-    );
-    // Tempo real: a cada 30 s a contagem é lida de novo. Falha passageira mantém o que já está na tela.
-    const timer = setInterval(() => {
-      if (document.visibilityState === 'hidden') return;
-      lawGet<{ days: CentralDeadlineDay[] }>(`${base}/central/deadlines?days=${days}`).then(
-        (response) => { if (active) setState({ days: response.days, failed: false }); },
-        () => undefined,
-      );
-    }, CENTRAL_LIVE_EVERY_MS);
-    return () => { active = false; clearInterval(timer); };
-  }, [base, days]);
-  return state;
+  const deadlines = useQuery({ ...lawQuery<{ days: CentralDeadlineDay[] }>(`${base}/central/deadlines?days=${days}`), refetchInterval: CENTRAL_LIVE_EVERY_MS });
+  return { days: deadlines.data?.days ?? null, failed: deadlines.isError && !deadlines.data };
 }
