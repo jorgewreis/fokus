@@ -53,18 +53,6 @@
   --law-module-antigo: light-dark(#cfc6dd, oklch(0.454 0.033 303.4));
 }
 
-/* Botões e caixas de seleção do Atlaskit leem estes tokens; o seletor mais específico vence o tema injetado em execução. */
-html:root[data-color-mode][data-theme][data-theme],
-html:root[data-fs-brand][data-fs-brand] {
-  --ds-background-brand-bold: var(--law-primary);
-  --ds-background-brand-bold-hovered: color-mix(in srgb, var(--law-primary) 88%, light-dark(#fff, oklch(0.245 0.012 300)));
-  --ds-background-brand-bold-pressed: var(--law-primary-dark);
-  --ds-background-selected-bold: var(--law-primary);
-  --ds-background-selected-bold-hovered: color-mix(in srgb, var(--law-primary) 88%, light-dark(#fff, oklch(0.245 0.012 300)));
-  --ds-background-selected-bold-pressed: var(--law-primary-dark);
-  --ds-border-selected: var(--law-primary);
-  --ds-border-focused: #ed9b33;
-}
 
 * { box-sizing: border-box; }
 body { margin: 0; min-height: 100vh; background: var(--law-canvas); }
