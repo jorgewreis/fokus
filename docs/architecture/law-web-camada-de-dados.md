@@ -18,8 +18,16 @@ Desde 13/12/2026 as leituras da Law API no `apps/law-web` passam pelo TanStack Q
 |---|---|
 | 3b-1 | A lista de espaços (`/workspaces`), que doze telas buscavam por conta própria: `useWorkspaces()` nas que a usam num componente e `fetchWorkspaces()` nas funções `load()` |
 | 3b-2 | Auditoria de expedições e tarefas: os registros em `useInfiniteQuery`, com chave `['law', caminho da primeira página, 'pages']` e a página seguinte pedida pelo `cursor`; o registro aberto em `useQuery`; as alterações da unidade (Sistema > Auditoria) em `useQuery` com `keepPreviousData` |
+| 3b-3 | Central e Relatórios: prazos (`useCentralDeadlines`, que agora divide uma leitura entre os cartões do mesmo intervalo), histórico de 70 dias (a mesma chave na Central e na linha de evolução dos Relatórios), avisos, assinaturas, relatório analítico e layout salvo dos Relatórios |
 
 As demais leituras continuam com `useEffect` até as próximas fatias.
+
+## Tempo real e "leia de novo quando X mudar"
+
+- **Leitura periódica:** use `refetchInterval: LAW_LIVE_EVERY_MS` (30 s). O TanStack Query já para a contagem com a aba escondida (`refetchIntervalInBackground` é falso por padrão). Uma falha nessa releitura mantém os dados na tela.
+- **Releitura por sinal:** quando uma tela pede "leia de novo quando este valor mudar" (um `stamp` vindo do fluxo de assinatura, por exemplo), use `useRefetchWhenChanged(stamp, consulta.refetch)`. A primeira leitura não se repete, e o `stamp` precisa ser um valor estável, como a dependência de um efeito.
+- **Preferência gravada pela própria tela:** ao gravar, ponha o valor novo no cache com `getLawQueryClient().setQueryData(lawQueryKey(caminho), valor)`, para quem voltar à tela em menos de 30 s não ver o anterior.
+- **Leitura que tem um padrão:** o layout dos Relatórios cai no padrão quando não pode ser lido. Ele usa `retry: false`, para a tela não esperar 3 s de repetições por algo que tem alternativa.
 
 ## Filtros
 

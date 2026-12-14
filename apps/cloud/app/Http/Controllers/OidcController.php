@@ -26,6 +26,9 @@ class OidcController extends Controller
      */
     private const UNIT_CHOICE_SECONDS = 45;
 
+    /** Tempo em que o código do autenticador já confirmado vale para novos pedidos de acesso da mesma sessão (decisão de 14/12/2026). */
+    private const MFA_REUSE_SECONDS = 1800;
+
     /** Última unidade escolhida neste dispositivo; só marca a opção, nunca pula a escolha. */
     private const UNIT_COOKIE = 'fokus_law_unit';
 
@@ -86,8 +89,15 @@ class OidcController extends Controller
             'code_challenge' => ['required', 'regex:/^[A-Za-z0-9_-]{43}$/'],
             'code_challenge_method' => ['required', 'in:S256'],
         ]);
+        $user = Auth::guard('web')->user();
+        // Um novo pedido de acesso (ex.: o Law aberto dentro do site da Vara) reaproveita o autenticador confirmado há
+        // pouco nesta mesma sessão e pela mesma conta; fora disso, a confirmação recomeça.
+        $reuseMfa = $hasAuthorizationParameters && $user && $this->mfaRecentlyConfirmed($request, $user);
         if ($hasAuthorizationParameters) {
-            $request->session()->forget(['oidc_authorization_request', 'oidc_mfa_method', 'oidc_authenticated_at', 'oidc_recovery_codes_display']);
+            $request->session()->forget(['oidc_authorization_request', 'oidc_recovery_codes_display']);
+            if (! $reuseMfa) {
+                $request->session()->forget(['oidc_mfa_method', 'oidc_authenticated_at', 'oidc_authenticated_user']);
+            }
         }
         $registeredRedirect = $this->registeredRedirectUri($data['client_id']);
         abort_unless($registeredRedirect !== null && hash_equals($registeredRedirect, $data['redirect_uri']), 400);
@@ -96,11 +106,13 @@ class OidcController extends Controller
         abort_unless(($redirect['scheme'] ?? '') === 'https' || ($loopback && ($redirect['scheme'] ?? '') === 'http'), 400);
         abort_if($this->issuer() === '', 503);
 
-        $user = Auth::guard('web')->user();
         if (! $user || $user->status !== 'ativa' || ! $user->email_verified_at) {
             $request->session()->put('oidc_authorization_request', $data);
 
             return redirect('/entrar');
+        }
+        if ($reuseMfa) {
+            return $this->finishAuthorization($request, $data, $user);
         }
         $request->session()->put('oidc_authorization_request', $data);
 
@@ -222,7 +234,7 @@ class OidcController extends Controller
             }
         }
         $request->session()->forget('oidc_authorization_request');
-        $request->session()->put('oidc_authenticated_at', now()->timestamp);
+        $request->session()->put(['oidc_authenticated_at' => now()->timestamp, 'oidc_authenticated_user' => (string) $user->id]);
         if (! $wasEnabled && $codes !== []) {
             $request->session()->put(['oidc_recovery_codes_display' => $codes, 'oidc_authorization_request' => $auth, 'oidc_mfa_method' => 'totp']);
 
@@ -275,6 +287,18 @@ class OidcController extends Controller
 
         return $this->issueCode($pending['auth'], $user, $unit)
             ->withCookie(cookie(self::UNIT_COOKIE, $unit['key'], 60 * 24 * 365, '/oauth', null, $request->isSecure(), true, false, 'lax'));
+    }
+
+    /** O autenticador foi confirmado por esta conta, nesta sessão, há menos de 30 min, sem códigos de recuperação pendentes. */
+    private function mfaRecentlyConfirmed(Request $request, User $user): bool
+    {
+        $at = (int) $request->session()->get('oidc_authenticated_at', 0);
+
+        return $user->oidc_totp_enabled_at !== null
+            && $at > 0 && now()->timestamp - $at <= self::MFA_REUSE_SECONDS
+            && hash_equals((string) $request->session()->get('oidc_authenticated_user', ''), (string) $user->id)
+            && $request->session()->has('oidc_mfa_method')
+            && ! $request->session()->has('oidc_recovery_codes_display');
     }
 
     private function passwordRecentlyVerified(Request $request): bool
