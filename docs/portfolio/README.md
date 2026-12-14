@@ -44,6 +44,7 @@ Quando houver conflito, preservar o histórico, registrar a decisão com fonte e
 ## Documentos relacionados
 
 - [Arquitetura conceitual do portfólio](../architecture/portfolio-architecture.md)
+- [Mapa de endereços dos produtos (ADR-0005)](../adr/0005-mapa-de-enderecos-dos-produtos.md)
 - [Reconciliação do Law on demand e sua fronteira de repositório](../architecture/law-on-demand-repository-reconciliation.md)
 - [Observação estática de arquitetura — Cloud e Admin](../architecture/cloud-admin-code-observation.md)
 - [Inventário de fontes por produto](source-of-truth-inventory.md)

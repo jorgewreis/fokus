@@ -1,9 +1,10 @@
 'use client';
 
-import type { LawTaskList, LawWorkSpaceSummary } from '@fokus/contracts';
+import type { LawTaskList } from '@fokus/contracts';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { lawGet } from '../../lib/law-api';
+import { fetchWorkspaces } from '../../lib/law-query';
 import { LoadingState } from '@fokus/ui';
 
 type View = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; rows: LawTaskList['items']; total: number; spaces: number };
@@ -25,7 +26,7 @@ export function LinkedTasksBlock({ cnj, onCount }: { cnj: string; onCount?: (cou
   useEffect(() => {
     let live = true;
     (async () => {
-      const spaces = await lawGet<LawWorkSpaceSummary[]>('/workspaces');
+      const spaces = await fetchWorkspaces();
       const lists = await Promise.all(spaces.map((space) =>
         lawGet<LawTaskList>(`/workspaces/${encodeURIComponent(space.id)}/tasks?q=${encodeURIComponent(cnj)}&pageSize=20&sort=due`)));
       const rows = lists.flatMap((list) => list.items).filter((row) => row.cnj === cnj);

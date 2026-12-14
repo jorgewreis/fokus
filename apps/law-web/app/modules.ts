@@ -32,7 +32,7 @@ export type LawModule = {
   name: string;
   /** Letra do círculo no trilho. */
   mark: string;
-  /** Cor do círculo, da paleta do Fokus Law. */
+  /** Cor do círculo: token --law-module-<id> de styles.css, com o par do tema escuro. */
   color: string;
   /** Prefixo das rotas do módulo. */
   base: string;
@@ -52,7 +52,7 @@ export const lawModules: readonly LawModule[] = [
     id: 'inicio',
     name: 'Início',
     mark: '',
-    color: '#b7be7e',
+    color: 'var(--law-module-inicio)',
     base: '/',
     items: [{ href: '/', label: 'Painel geral', anyPermission: ['work.read', 'process.read', 'person.read', 'profiles.read', 'audit.read'], exact: true }],
     settings: [],
@@ -61,7 +61,7 @@ export const lawModules: readonly LawModule[] = [
     id: 'expedicoes',
     name: 'Gestão de Expedições',
     mark: 'E',
-    color: '#b7be7e',
+    color: 'var(--law-module-expedicoes)',
     base: '/expedicoes',
     items: [
       { href: '/expedicoes', label: 'Painel', permission: 'work.read', exact: true },
@@ -82,7 +82,7 @@ export const lawModules: readonly LawModule[] = [
     id: 'processos',
     name: 'Gestão de Processos',
     mark: 'P',
-    color: '#e7ebc9',
+    color: 'var(--law-module-processos)',
     base: '/processos',
     items: [
       { href: '/processos', label: 'Painel', permission: 'process.read', exact: true },
@@ -95,7 +95,7 @@ export const lawModules: readonly LawModule[] = [
     id: 'pessoas',
     name: 'Gestão de Contatos',
     mark: 'C',
-    color: '#efe9f6',
+    color: 'var(--law-module-pessoas)',
     base: '/pessoas',
     items: [
       { href: '/pessoas', label: 'Painel', permission: 'person.read', exact: true },
@@ -108,7 +108,7 @@ export const lawModules: readonly LawModule[] = [
     id: 'sistema',
     name: 'Gestão do Sistema',
     mark: 'S',
-    color: '#d9d4e3',
+    color: 'var(--law-module-sistema)',
     base: '/sistema',
     footer: true,
     items: [
@@ -132,7 +132,7 @@ export const lawModules: readonly LawModule[] = [
     id: 'antigo',
     name: 'Antigo',
     mark: 'A',
-    color: '#cfc6dd',
+    color: 'var(--law-module-antigo)',
     base: '/legado',
     legacyOnly: true,
     items: [],

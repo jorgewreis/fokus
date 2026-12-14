@@ -7,12 +7,13 @@ import type {
   LawAnalyticsReport,
   LawAnalyticsWidgetId,
   LawCentralHistory,
-  LawWorkSpaceSummary,
 } from '@fokus/contracts';
 import { LAW_ANALYTICS_DEFAULT_LAYOUT, isLawAnalyticsLayout } from '@fokus/contracts';
 import { EmptyState, KpiChange, LoadingState, PageShell, Sparkline } from '@fokus/ui';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { lawApiBaseUrl, lawGet, lawSend } from '../../lib/law-api';
+import { useQuery } from '@tanstack/react-query';
+import { lawApiBaseUrl, lawSend } from '../../lib/law-api';
+import { getLawQueryClient, lawQuery, lawQueryKey, useWorkspaces } from '../../lib/law-query';
 import { FloatingMenu } from '../floating-menu';
 import { useLawSession } from '../session-context';
 import { CardHead, Count, Donut, Pills, Ring, StackedColumns, Trend, percent, stagger, type Scope } from './charts';
@@ -35,8 +36,7 @@ const widgetNames: Record<LawAnalyticsWidgetId, string> = {
 };
 
 type Filters = { createdFrom: string; createdTo: string };
-/** Resultado de uma leitura; `report` nulo indica falha. Vale apenas para a chave que o gerou. */
-type ReportResult = { key: string; report: LawAnalyticsReport | null };
+const ANALYTICS_LAYOUT_PATH = '/me/view-preferences/analytics';
 
 function query(dimension: LawAnalyticsDimension, filters: Filters): string {
   const params = new URLSearchParams({ dimension });
@@ -65,17 +65,18 @@ export function AnalyticsWorkspace() {
 }
 
 function Analytics() {
-  const [attempt, setAttempt] = useState(0);
-  const [initFailed, setInitFailed] = useState(false);
-  const [spaces, setSpaces] = useState<LawWorkSpaceSummary[] | null>(null);
-  const [layout, setLayout] = useState<LawAnalyticsLayout>(LAW_ANALYTICS_DEFAULT_LAYOUT);
-  const [layoutReady, setLayoutReady] = useState(false);
+  const workspaces = useWorkspaces();
+  const spaces = workspaces.data ?? null;
+  const initFailed = workspaces.isError && !spaces;
+  // Sem preferência salva (ou se ela não puder ser lida), a central abre no padrão, sem esperar repetições.
+  const savedLayout = useQuery({ ...lawQuery<LawAnalyticsLayout>(ANALYTICS_LAYOUT_PATH, isLawAnalyticsLayout), retry: false });
+  const [edited, setEdited] = useState<LawAnalyticsLayout | null>(null);
+  const layout = edited ?? savedLayout.data ?? LAW_ANALYTICS_DEFAULT_LAYOUT;
+  const layoutReady = !savedLayout.isPending;
   const [filters, setFilters] = useState<Filters>({ createdFrom: '', createdTo: '' });
-  const [result, setResult] = useState<ReportResult | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRoot = useRef<HTMLDivElement>(null);
   const [saveFailed, setSaveFailed] = useState(false);
-  const [history, setHistory] = useState<LawCentralHistory | null>(null);
   const [range, setRange] = useState<14 | 30>(30);
   const [breakdownScope, setBreakdownScope] = useState<Scope>('all');
   const [shareScope, setShareScope] = useState<Scope>('open');
@@ -100,83 +101,36 @@ function Analytics() {
     };
   }, [menuOpen]);
 
-  // Carrega espaço e layout; "Tentar novamente" repete esta leitura pela troca de `attempt`.
-  useEffect(() => {
-    let active = true;
-    Promise.all([
-      lawGet<LawWorkSpaceSummary[]>('/workspaces'),
-      // Sem preferência salva (ou se ela não puder ser lida), a central abre no padrão.
-      lawGet<LawAnalyticsLayout>('/me/view-preferences/analytics', isLawAnalyticsLayout).catch(() => LAW_ANALYTICS_DEFAULT_LAYOUT),
-    ])
-      .then(([available, saved]) => {
-        if (!active) return;
-        setSpaces(available);
-        setLayout(saved);
-        setLayoutReady(true);
-        setInitFailed(false);
-      })
-      .catch(() => { if (active) setInitFailed(true); });
-    return () => { active = false; };
-  }, [attempt]);
-
   const space = spaces?.[0] ?? null;
   const path = space ? `/workspaces/${encodeURIComponent(space.id)}/analytics/report?${query(layout.dimension, filters)}` : null;
-
-  useEffect(() => {
-    if (path === null) return;
-    const key = `${path}#${attempt}`;
-    let active = true;
-    lawGet<LawAnalyticsReport>(path).then(
-      (report) => { if (active) setResult({ key, report }); },
-      () => { if (active) setResult({ key, report: null }); },
-    );
-    return () => { active = false; };
-  }, [path, attempt]);
-
-  // Retrato diário da unidade para a linha de evolução. Falha aqui não derruba o restante da tela.
-  const trendVisible = layout.widgets.some((w) => w.id === 'trend' && w.visible);
-  const spaceId = space?.id ?? null;
-  useEffect(() => {
-    if (spaceId === null || !trendVisible) return;
-    let active = true;
-    lawGet<LawCentralHistory>(`/workspaces/${encodeURIComponent(spaceId)}/central/history?days=70`)
-      .then((value) => { if (active) setHistory(value); }, () => { if (active) setHistory(null); });
-    return () => { active = false; };
-  }, [spaceId, trendVisible, attempt]);
-
   // Tempo real: a cada 30 s a mesma consulta é lida de novo. Falha passageira mantém o que está na tela.
-  useEffect(() => {
-    if (path === null) return;
-    const key = `${path}#${attempt}`;
-    let active = true;
-    const timer = setInterval(() => {
-      if (document.visibilityState === 'hidden') return;
-      lawGet<LawAnalyticsReport>(path).then((report) => { if (active) setResult({ key, report }); }, () => undefined);
-    }, LIVE_EVERY_MS);
-    return () => { active = false; clearInterval(timer); };
-  }, [path, attempt]);
+  // A chave é o caminho: troca de período, dimensão ou espaço nunca mostra números de outra combinação.
+  const reportQuery = useQuery({ ...lawQuery<LawAnalyticsReport>(path ?? ''), enabled: path !== null, refetchInterval: LIVE_EVERY_MS });
+  const report = reportQuery.data ?? null;
+  const failed = reportQuery.isError && !reportQuery.data;
 
-  // Só vale o resultado da combinação atual: troca de período, dimensão ou espaço nunca mostra dados antigos.
-  const requestKey = path === null ? null : `${path}#${attempt}`;
-  const current = result !== null && result.key === requestKey ? result : null;
-  const report = current?.report ?? null;
-  const failed = current !== null && current.report === null;
+  // Retrato diário da unidade para a linha de evolução, o mesmo caminho que a Central lê. Falha aqui não derruba o restante da tela.
+  const trendVisible = layout.widgets.some((w) => w.id === 'trend' && w.visible);
+  const historyPath = space ? `/workspaces/${encodeURIComponent(space.id)}/central/history?days=70` : '';
+  const historyQuery = useQuery({ ...lawQuery<LawCentralHistory>(historyPath), enabled: historyPath !== '' && trendVisible });
+  const history = historyQuery.data ?? null;
 
   function retry() {
-    setInitFailed(false);
-    setResult(null);
-    setAttempt((n) => n + 1);
+    if (initFailed) void workspaces.refetch();
+    if (failed) void reportQuery.refetch();
   }
 
   // Gravações saem em fila, na ordem da interação: uma gravação antiga nunca sobrescreve a mais recente.
   const saveQueue = useRef<Promise<unknown>>(Promise.resolve());
 
   function saveLayout(next: LawAnalyticsLayout) {
-    setLayout(next);
+    setEdited(next);
+    // O cache passa a ter o layout novo: voltar à tela em menos de 30 s não mostra o anterior.
+    getLawQueryClient().setQueryData(lawQueryKey(ANALYTICS_LAYOUT_PATH), next);
     setSaveFailed(false);
     saveQueue.current = saveQueue.current
       .catch(() => undefined)
-      .then(() => lawSend('PUT', '/me/view-preferences/analytics', next))
+      .then(() => lawSend('PUT', ANALYTICS_LAYOUT_PATH, next))
       .catch(() => setSaveFailed(true));
   }
 

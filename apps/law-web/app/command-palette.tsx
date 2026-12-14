@@ -1,16 +1,24 @@
 'use client';
 
-import type { LawTaskList, LawTaskListRow, LawWorkSpaceSummary } from '@fokus/contracts';
+import type { LawTaskList, LawTaskListRow } from '@fokus/contracts';
 import { Command } from 'cmdk';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { lawGet } from '../lib/law-api';
+import { fetchWorkspaces } from '../lib/law-query';
 import { canSearchTasks, cnjQuery, paletteLinks, processHref, taskCodeQuery, taskHref, taskSearchHref } from './command-palette-model';
 import type { LawModule } from './modules';
+import { setThemeChoice, useTheme } from './theme/use-theme';
+import type { ThemeChoice } from './theme/theme';
 import { shortTaskTitle } from './tasks/task-code-display';
 import './command-palette.css';
 
 const LOOKUP_DELAY_MS = 250;
+const THEMES: ReadonlyArray<{ choice: ThemeChoice; label: string; hint: string; keyword: string }> = [
+  { choice: 'system', label: 'Do sistema', hint: 'Segue o claro ou escuro do aparelho', keyword: 'automático' },
+  { choice: 'light', label: 'Claro', hint: 'Sempre claro', keyword: 'light' },
+  { choice: 'dark', label: 'Escuro', hint: 'Sempre escuro', keyword: 'dark' },
+];
 const LOOKUP_SIZE = 5;
 
 type Lookup = { code: string; rows: readonly LawTaskListRow[] | null; failed: boolean };
@@ -27,7 +35,7 @@ function useTaskLookup(code: string | null): Lookup | null {
     let active = true;
     const timer = setTimeout(async () => {
       try {
-        if (space.current === undefined) space.current = (await lawGet<LawWorkSpaceSummary[]>('/workspaces'))[0]?.id ?? null;
+        if (space.current === undefined) space.current = (await fetchWorkspaces())[0]?.id ?? null;
         const rows = space.current
           ? (await lawGet<LawTaskList>(`/workspaces/${encodeURIComponent(space.current)}/tasks?q=${encodeURIComponent(code)}&pageSize=${LOOKUP_SIZE}`)).items
           : [];
@@ -84,6 +92,8 @@ export function CommandPalette({ modules, permissions }: { modules: readonly Law
   }, []);
   const hide = useCallback(() => dialog.current?.close(), []);
   const go = (href: string) => { hide(); router.push(href); };
+  const theme = useTheme();
+  const chooseTheme = (choice: ThemeChoice) => { hide(); setThemeChoice(choice); };
 
   // Antes da pintura: quando o botão aparece, o atalho já responde.
   useLayoutEffect(() => {
@@ -148,6 +158,14 @@ export function CommandPalette({ modules, permissions }: { modules: readonly Law
                 {links.go.map((link) => (
                   <Command.Item key={link.href} className="fs-dropdown-item command-palette__item" value={link.value} keywords={link.keywords} onSelect={() => go(link.href)}>
                     <span className="command-palette__label">{link.label}</span><span className="command-palette__where">{link.section}</span>
+                  </Command.Item>
+                ))}
+              </Command.Group>
+              <Command.Group heading="Aparência">
+                {THEMES.map((option) => (
+                  <Command.Item key={option.choice} className="fs-dropdown-item command-palette__item" value={`tema ${option.label}`} keywords={['tema', 'aparência', 'modo', option.keyword]} onSelect={() => chooseTheme(option.choice)}>
+                    <span className="command-palette__label">Tema {option.label.toLowerCase()}</span>
+                    <span className="command-palette__where">{theme.choice === option.choice ? 'Em uso' : option.hint}</span>
                   </Command.Item>
                 ))}
               </Command.Group>

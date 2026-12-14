@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { lawSend, roleNames, type LawAuthorizationView } from '../lib/law-api';
+import type { ThemeChoice } from './theme/theme';
+import { useTheme } from './theme/use-theme';
 import './profile-switcher.css';
 
 type Profile = NonNullable<LawAuthorizationView['availableProfiles']>[number];
@@ -140,6 +142,7 @@ export function ProfileSwitcher({ authorization, children, onLogout, leaving = f
               Lembrar no próximo acesso
             </label>
           )}
+          <ThemeOptions disabled={phase === 'leaving'} />
           <button type="button" className="profile-switcher__logout" disabled={leaving || busy || phase === 'leaving'} onClick={onLogout}>Sair</button>
           {failed && <p className="profile-switcher__error" role="alert">Não foi possível trocar. Tente de novo.</p>}
         </div>
@@ -191,6 +194,28 @@ export function ProfileSwitchNotice() {
           Voltar para todos os perfis
         </button>
       )}
+    </div>
+  );
+}
+
+const THEME_OPTIONS: ReadonlyArray<{ choice: ThemeChoice; label: string }> = [
+  { choice: 'system', label: 'Sistema' },
+  { choice: 'light', label: 'Claro' },
+  { choice: 'dark', label: 'Escuro' },
+];
+
+/** Tema da tela, neste aparelho: "Sistema" segue o claro ou escuro do sistema operacional. */
+function ThemeOptions({ disabled }: { disabled: boolean }) {
+  const { choice, setChoice } = useTheme();
+  return (
+    <div role="radiogroup" aria-label="Tema" className="profile-switcher__theme">
+      <span className="profile-switcher__theme-label" aria-hidden="true">Tema</span>
+      {THEME_OPTIONS.map((option) => (
+        <button key={option.choice} type="button" role="radio" aria-checked={choice === option.choice} disabled={disabled}
+          className={`profile-switcher__theme-option${choice === option.choice ? ' is-active' : ''}`} onClick={() => setChoice(option.choice)}>
+          {option.label}
+        </button>
+      ))}
     </div>
   );
 }

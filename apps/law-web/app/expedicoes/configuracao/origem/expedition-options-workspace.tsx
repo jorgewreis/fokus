@@ -3,9 +3,8 @@
 import Button from '../../../action-button';
 import { LoadingState, PageShell } from '@fokus/ui';
 import { FloatingMenu } from '../../../floating-menu';
-import { useEffect, useState, type FormEvent } from 'react';
-import type { LawWorkSpaceSummary } from '@fokus/contracts';
-import { lawGet } from '../../../../lib/law-api';
+import { useState, type FormEvent } from 'react';
+import { useWorkspaces } from '../../../../lib/law-query';
 import { useLawSession } from '../../../session-context';
 import {
   saveExpeditionOptions,
@@ -45,16 +44,9 @@ export function ExpeditionOptionsWorkspace() {
 }
 
 function OptionsBoard() {
-  const [spaceId, setSpaceId] = useState('');
-  const [spaceFailed, setSpaceFailed] = useState(false);
-  useEffect(() => {
-    let active = true;
-    lawGet<LawWorkSpaceSummary[]>('/workspaces').then(
-      (spaces) => { if (active) { if (spaces[0]) setSpaceId(spaces[0].id); else setSpaceFailed(true); } },
-      () => { if (active) setSpaceFailed(true); },
-    );
-    return () => { active = false; };
-  }, []);
+  const spaces = useWorkspaces();
+  const spaceId = spaces.data?.[0]?.id ?? '';
+  const spaceFailed = (spaces.isError && !spaces.data) || spaces.data?.length === 0;
   const state = useExpeditionOptionCatalog(spaceId);
   const catalog = state.catalog;
   if (spaceFailed || state.status === 'failed') {
