@@ -22,10 +22,10 @@ import {
 } from './task-calendar-model';
 import { ToolMenu } from './tool-menu';
 import { useNow } from './use-now';
-import { StreamIcon } from '../stream-icon';
-import { DEADLINE_ICON, type DeadlineState } from './deadline-state';
+import { Icon, LoadingState } from '@fokus/ui';
+import { type DeadlineState } from './deadline-state';
+import { DeadlineIcon } from '../law-icons';
 import { TaskTitle } from './task-title';
-import { LoadingState } from '@fokus/ui';
 
 const PAGE_SIZE = 100;
 const MAX_PAGES = 5;
@@ -73,7 +73,7 @@ export type TaskCalendarProps = {
 
 /** The tasks of the list by due date, in calendar days, with a list alternative. */
 function MarkIcon({ mark }: { mark: DeadlineState }) {
-  return <StreamIcon name={DEADLINE_ICON[mark]} />;
+  return <DeadlineIcon state={mark} />;
 }
 
 export function TaskCalendar({ spaceId, filters, stamp, onOpen }: TaskCalendarProps) {
@@ -159,9 +159,9 @@ export function TaskCalendar({ spaceId, filters, stamp, onOpen }: TaskCalendarPr
   return (
     <div className="task-calendar-area">
       <div className="task-calendar-bar">
-        <button type="button" className="task-calendar-bar__step" aria-label="Anterior" onClick={() => step(-1)}><StreamIcon name="Keyboard-Arrow-Right--Streamline-Ultimate.png" rotate={180} className="chevron" /></button>
+        <button type="button" className="task-calendar-bar__step" aria-label="Anterior" onClick={() => step(-1)}><Icon name="arrow-left" className="chevron" /></button>
         <h3 aria-live="polite">{title}</h3>
-        <button type="button" className="task-calendar-bar__step" aria-label="Próximo" onClick={() => step(1)}><StreamIcon name="Keyboard-Arrow-Right--Streamline-Ultimate.png" className="chevron" /></button>
+        <button type="button" className="task-calendar-bar__step" aria-label="Próximo" onClick={() => step(1)}><Icon name="arrow-right" className="chevron" /></button>
         <span className="task-calendar-bar__spacer" />
         <div className="task-calendar-bar__layouts" role="group" aria-label="Apresentação do calendário">
           <button type="button" aria-pressed={layout === 'grid'} onClick={() => chooseLayout('grid')}>Grade</button>

@@ -2,7 +2,7 @@
 
 import type { AssignmentCandidate } from './assignment-candidate';
 
-import { Button, Dialog, LoadingState } from '@fokus/ui';
+import { Button, Dialog, LoadingState, Icon } from '@fokus/ui';
 import {
   EXPEDITION_PRIORITIES,
   LAW_SIGNATURE_STAGE,
@@ -45,7 +45,7 @@ import { StageProgress } from './stage-progress';
 import { ModelStagePanel } from './model-stage-panel';
 import { stageProgressModel } from './stage-progress-model';
 import { useNow } from './use-now';
-import { GlyphText, StreamIcon } from '../stream-icon';
+import { GlyphText } from '../law-icons';
 
 const failures: Record<string, string> = {
   work_item_closed: 'O item já foi encerrado e não pode mais ser alterado.',
@@ -120,7 +120,7 @@ function Cancellation({ label, warning, saving, onConfirm }: {
   return (
     <fieldset className="panel-allocation">
       <legend>{label}</legend>
-      <p className="panel-note"><StreamIcon name="Alert-Circle--Streamline-Ultimate.png" /> {warning}</p>
+      <p className="panel-note"><Icon name="circle-alert" /> {warning}</p>
       <Button appearance="danger" isDisabled={saving} onClick={() => onConfirm()}>{label}</Button>
     </fieldset>
   );

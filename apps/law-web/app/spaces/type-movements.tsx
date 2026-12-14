@@ -5,8 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { lawGet, lawSend } from '../../lib/law-api';
 import { invalidateLaw, lawQuery } from '../../lib/law-query';
-import { StreamIcon } from '../stream-icon';
-import { DataTable } from '@fokus/ui';
+import { Icon, DataTable } from '@fokus/ui';
 
 type Found = { code: number; name: string };
 
@@ -58,7 +57,7 @@ export function TypeMovements({ base, canManage }: { base: string; canManage: bo
                   <li key={movement.code}>
                     <span>{movement.code} · {movement.name ?? 'fora da tabela'}</span>
                     {canManage ? <button type="button" aria-label={`Remover ${movement.code} de ${type.typeName}`}
-                      onClick={() => void save(type, type.movements.filter((item) => item.code !== movement.code).map((item) => item.code))}><StreamIcon name="Remove-Square--Streamline-Ultimate.png" /></button> : null}
+                      onClick={() => void save(type, type.movements.filter((item) => item.code !== movement.code).map((item) => item.code))}><Icon name="x" /></button> : null}
                   </li>
                 ))}
               </ul>

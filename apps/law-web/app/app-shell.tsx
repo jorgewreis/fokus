@@ -345,9 +345,9 @@ function Frame({ pathname, unit, user, permissions = [], children }: FrameProps)
             <span className="environment-indicator" aria-hidden="true" />
             <span>Ambiente piloto · Instância isolada</span>
             <span className="app-footer__credits">
-              <a href="https://www.streamlinehq.com" target="_blank" rel="noopener noreferrer">Icons by Streamline</a>
+              <a href="https://lucide.dev" target="_blank" rel="noopener noreferrer">Ícones Lucide</a>
               {' · '}
-              <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>
+              <a href="https://lucide.dev/license" target="_blank" rel="noopener noreferrer">ISC</a>
             </span>
           </footer>
         </div>
@@ -362,7 +362,7 @@ function Frame({ pathname, unit, user, permissions = [], children }: FrameProps)
   );
 }
 
-/** Casa do Início, em linha de 1,5 px como a House 1 do Streamline (desenho próprio até o arquivo oficial ser aprovado). */
+/** Casa do Início, em linha de 1,5 px (desenho próprio do trilho, fora do conjunto de ícones). */
 function HouseIcon() {
   return (
     <svg className="module-rail__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">

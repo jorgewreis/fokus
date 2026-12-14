@@ -9,7 +9,7 @@ import type {
   LawCentralHistory,
 } from '@fokus/contracts';
 import { LAW_ANALYTICS_DEFAULT_LAYOUT, isLawAnalyticsLayout } from '@fokus/contracts';
-import { EmptyState, KpiChange, LoadingState, PageShell, Sparkline, StateCard } from '@fokus/ui';
+import { EmptyState, KpiChange, LoadingState, PageShell, Sparkline, StateCard, Icon } from '@fokus/ui';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { lawApiBaseUrl, lawSend } from '../../lib/law-api';
@@ -17,7 +17,6 @@ import { getLawQueryClient, lawQuery, lawQueryKey, useWorkspaces } from '../../l
 import { FloatingMenu } from '../floating-menu';
 import { useLawSession } from '../session-context';
 import { CardHead, Count, Donut, Pills, Ring, StackedColumns, Trend, percent, stagger, type Scope } from './charts';
-import { StreamIcon } from '../stream-icon';
 import { ChartExportMenu } from './chart-export-menu';
 import { DeadlineMapCard } from './deadline-heatmap';
 
@@ -191,9 +190,9 @@ function Analytics() {
                       {widgetNames[widget.id]}
                     </label>
                     <button type="button" aria-label={`Mover ${widgetNames[widget.id]} para cima`}
-                      disabled={index === 0} onClick={() => moveWidget(index, -1)}><StreamIcon name="Reorder-Up--Streamline-Ultimate.png" /></button>
+                      disabled={index === 0} onClick={() => moveWidget(index, -1)}><Icon name="arrow-up" /></button>
                     <button type="button" aria-label={`Mover ${widgetNames[widget.id]} para baixo`}
-                      disabled={index === layout.widgets.length - 1} onClick={() => moveWidget(index, 1)}><StreamIcon name="Reorder-Down--Streamline-Ultimate.png" /></button>
+                      disabled={index === layout.widgets.length - 1} onClick={() => moveWidget(index, 1)}><Icon name="arrow-down" /></button>
                   </div>
                 ))}
               </fieldset>
@@ -252,7 +251,7 @@ function Analytics() {
                 {widget.id === 'table' && (
                   <CardHead id={head} title={`Detalhe por ${dim}`} subtitle="Contagem e proporção no prazo por grupo">
                     <div className="analytics__menu">
-                      <FloatingMenu label="Mais opções da tabela" triggerClassName="analytics__more" triggerContent={<StreamIcon name="Navigation-Menu-Horizontal--Streamline-Ultimate.png" />}
+                      <FloatingMenu label="Mais opções da tabela" triggerClassName="analytics__more" triggerContent={<Icon name="ellipsis" />}
                         menuClassName="analytics__popover fs-card" menuRole="dialog" menuWidth={220}>
                         <label className="analytics__option">
                           <input type="checkbox" checked={onlyOverdue} onChange={() => setOnlyOverdue((v) => !v)} />
@@ -357,7 +356,7 @@ function Indicators({ report, history }: { report: LawAnalyticsReport; history: 
         ))}
       </dl>
       <p className="analytics__insight" role="note">
-        <StreamIcon name="Information-Circle--Streamline-Ultimate.png" size={16} />
+        <Icon name="info" size={16} />
         {insightText(report, week)}
       </p>
     </>

@@ -23,8 +23,7 @@ import {
 } from './list-display-preferences';
 import { ActionMenu } from './task-table';
 import { ToolMenu } from './tool-menu';
-import { StreamIcon } from '../stream-icon';
-import { DEADLINE_ICON } from './deadline-state';
+import { DeadlineIcon } from '../law-icons';
 
 const labels: Record<string, string> = {
   title: 'Expedição', document: 'Documento', recipient: 'Destinatário', origin: 'Origem', priority: 'Prioridade', stage: 'Situação',
@@ -89,7 +88,7 @@ const columnsFor = (onOpen: (row: LawExpeditionListRow) => void): DataColumn<Law
   {
     id: 'overdue',
     cell: (row) => row.overdue > 0
-      ? <span className="task-due--overdue"><StreamIcon name={DEADLINE_ICON.overdue} /> {plural(row.overdue, 'vencida', 'vencidas')}</span>
+      ? <span className="task-due--overdue"><DeadlineIcon state="overdue" /> {plural(row.overdue, 'vencida', 'vencidas')}</span>
       : <span className="task-muted">{row.dueToday > 0 ? `${row.dueToday} a vencer hoje` : 'nenhuma'}</span>,
   },
   {

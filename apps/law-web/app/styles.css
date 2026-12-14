@@ -443,19 +443,25 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 
 .support-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 12px; padding: 10px 12px; border: 1px solid light-dark(#EBD998, oklch(0.342 0.06 94.5)); border-radius: var(--law-radius-sm); background: light-dark(#FBF0C4, oklch(0.301 0.052 95.6)); color: light-dark(#5C4300, oklch(0.81 0.082 84.4)); font-size: 13px; }
 
-/* Ícones Streamline (PNG em public/icons/streamline): cor herdada via filtro, tamanho na linha do texto. */
-.stream-icon { display: inline-block; width: 14px; height: 14px; vertical-align: -2px; filter: brightness(0) saturate(100%) opacity(0.72); }
-/* Ícones coloridos do conjunto (calendários, gráficos, ações de pessoa e fechar) mantêm as próprias cores. */
-.stream-icon[src*="/Calendar-"], .stream-icon[src*="/Graph-Stats-"], .stream-icon[src*="/Single-Man-Actions-"], .stream-icon[src*="/Remove-Square--"] { filter: none; }
+/* Ícones (Fokus Icons, base Lucide; componente Icon do @fokus/ui): traço em currentColor, tamanho na linha do texto.
+   Sem tom, o ícone acompanha o texto um pouco mais claro; com tom, a cor vem do token (o desenho já distingue o estado). */
+.law-icon { display: inline-block; flex: none; vertical-align: -2px; margin-inline-end: 4px; }
+.law-icon:not([data-tone]) { opacity: .72; }
+.law-icon[data-tone="neutral"] { color: var(--law-ink-soft); }
+.law-icon[data-tone="primary"] { color: var(--law-primary); }
+.law-icon[data-tone="success"] { color: var(--law-green); }
+.law-icon[data-tone="warning"] { color: var(--law-warning); }
+.law-icon[data-tone="danger"] { color: var(--law-red); }
 /* Espaço entre o ícone e o texto que o acompanha; botões só com ícone e o ícone do aviso ficam centrados. */
-.stream-icon { margin-inline-end: 4px; }
-[aria-label] > .stream-icon:only-child, .inbox__icon .stream-icon { margin-inline-end: 0; }
+[aria-label] > .law-icon:only-child, .inbox__icon .law-icon { margin-inline-end: 0; }
+/* No selo colorido do aviso, o ícone usa a cor do selo, inteira. */
+.inbox__icon .law-icon { opacity: 1; }
 .mark-dot { display: inline-block; width: 6px; height: 6px; border-radius: var(--law-radius-xs); background: currentColor; vertical-align: middle; }
 
-.stream-icon.chevron { width: 9px; height: 9px; filter: brightness(0) saturate(100%); margin-inline-end: 0; margin-inline-start: 10px; vertical-align: middle; }
-button[aria-label] > .stream-icon.chevron:only-child { margin-inline-start: 0; }
-.stream-icon[src*="/Arrow-Down-1"], .stream-icon[src*="/Keyboard-Arrow-Right"] { width: 9px; height: 9px; filter: brightness(0) saturate(100%); }
-.stream-icon[src*="/Arrow-Down-1"]:not(.chevron), .stream-icon[src*="/Keyboard-Arrow-Right"]:not(.chevron) { margin-inline-end: 10px; }
+.law-icon.chevron { opacity: 1; margin-inline-end: 0; margin-inline-start: 10px; vertical-align: middle; }
+button[aria-label] > .law-icon.chevron:only-child { margin-inline-start: 0; }
+.law-icon:is([data-icon="chevron-down"], [data-icon="arrow-right"]) { opacity: 1; }
+.law-icon:is([data-icon="chevron-down"], [data-icon="arrow-right"]):not(.chevron) { margin-inline-end: 10px; }
 a.inbox__primary { display: inline-flex; align-items: center; color: light-dark(#fff, oklch(0.245 0.012 300)); text-decoration: none; }
 
 /* REI-699: menu lateral por módulo, proposta C1 "roxo Law" aprovada em 10/12/2026.
