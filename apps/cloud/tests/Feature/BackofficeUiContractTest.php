@@ -8,7 +8,7 @@ class BackofficeUiContractTest extends TestCase
 {
     public function test_backoffice_uses_a_single_router_and_page_lifecycle_contract(): void
     {
-        $panel = file_get_contents(base_path('public/backoffice/index.html'));
+        $panel = $this->backofficeShellSource();
         $router = file_get_contents(base_path('public/backoffice/assets/js/backoffice-router.js'));
         $records = file_get_contents(base_path('public/backoffice/assets/js/records-page.js'));
 
@@ -23,7 +23,7 @@ class BackofficeUiContractTest extends TestCase
 
     public function test_backoffice_logout_uses_the_session_endpoint_and_returns_to_the_public_homepage(): void
     {
-        $panel = file_get_contents(base_path('public/backoffice/index.html'));
+        $panel = $this->backofficeShellSource();
 
         $this->assertStringContainsString('FokusApi.request("/backoffice/auth/logout", { method: "POST" })', $panel);
         $this->assertStringContainsString('location.assign("https://www.fokuscloud.com.br/")', $panel);
@@ -59,7 +59,7 @@ class BackofficeUiContractTest extends TestCase
 
     public function test_catalog_navigation_order_and_users_placement_are_current(): void
     {
-        $panel = file_get_contents(base_path('public/backoffice/index.html'));
+        $panel = $this->backofficeShellSource();
         $users = strpos($panel, 'data-sidebar-item="users"');
         $catalog = strpos($panel, 'data-sidebar-group="catalog"');
         $overview = strpos($panel, '>Visão geral<');
