@@ -96,6 +96,11 @@ try {
   // would change a tracked file the immutable build must keep byte-for-byte.
   gitHistory = false;
 }
+if (!gitHistory) {
+  // Sem historico completo as datas gravadas sao repetidas, e o --check passa sem
+  // conferi-las; o CI usa fetch-depth 0 e confere de verdade (REI-795).
+  console.warn('lastmod: sem historico git completo; datas de resources/seo/lastmod.json mantidas sem conferencia (use git fetch --unshallow).');
+}
 // Monorepo (REI-315): the history was imported with the app moved into
 // apps/cloud by one pure-rename commit. `git log -1 -- <path>` stops at that
 // move, so when the last commit is a pure rename (R100) of this file, continue
