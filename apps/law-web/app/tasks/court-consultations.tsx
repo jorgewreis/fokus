@@ -2,8 +2,10 @@
 
 import { tipProps } from '../hint-layer';
 import type { LawCourtConsultation, LawCourtConsultationList, LawCourtEntry, LawMovementLinks, LawMovementTaskRef } from '@fokus/contracts';
-import { useCallback, useEffect, useState } from 'react';
-import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
+import { useQuery } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
+import { LawApiError, lawSend } from '../../lib/law-api';
+import { invalidateLaw, lawQuery } from '../../lib/law-query';
 import { COURT_CONSULTATION_RESTRICTED_NOTE } from '../processes/labels';
 import { ActionMenu } from './task-table';
 import { TaskTitle } from './task-title';
@@ -59,11 +61,9 @@ type View = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; li
  * this block only asks for it and shows the answer. It never edits the case or its tasks.
  */
 export function CourtConsultationsBlock({ cnj, confidentialityLevel }: { cnj: string; confidentialityLevel?: number }) {
-  const [view, setView] = useState<View>({ status: 'loading' });
   const [message, setMessage] = useState<string | null>(null);
   const [watching, setWatching] = useState(0);
   const [allEntries, setAllEntries] = useState(false);
-  const [links, setLinks] = useState<LawMovementLinks>(NO_LINKS);
   const [ignored, setIgnored] = useState<readonly string[]>([]);
   const [picking, setPicking] = useState<string | null>(null);
   const [otherTask, setOtherTask] = useState('');
@@ -71,14 +71,10 @@ export function CourtConsultationsBlock({ cnj, confidentialityLevel }: { cnj: st
   const path = `/processes/${encodeURIComponent(cnj)}/consultations`;
   const linksPath = `/processes/${encodeURIComponent(cnj)}/movement-links`;
 
-  const loadLinks = useCallback(async () => {
-    try { setLinks(await lawGet<LawMovementLinks>(linksPath)); } catch { /* sem vínculos a mostrar: a linha do tempo segue igual */ }
-  }, [linksPath]);
-  useEffect(() => {
-    let live = true;
-    lawGet<LawMovementLinks>(linksPath).then((next) => { if (live) setLinks(next); }, () => { /* sem vínculos a mostrar */ });
-    return () => { live = false; };
-  }, [linksPath]);
+  // Os vínculos são um complemento: sem eles, a linha do tempo segue igual.
+  const linksQuery = useQuery(lawQuery<LawMovementLinks>(linksPath));
+  const links = linksQuery.data ?? NO_LINKS;
+  const loadLinks = () => invalidateLaw(linksPath);
 
   const bind = async (workItemId: string, movementKey: string) => {
     setMessage(null);
@@ -97,33 +93,26 @@ export function CourtConsultationsBlock({ cnj, confidentialityLevel }: { cnj: st
     try { await lawSend('DELETE', `${linksPath}/${encodeURIComponent(workItemId)}`); await loadLinks(); } catch { setMessage('Não foi possível desfazer o vínculo.'); }
   };
 
-  const load = useCallback(async () => {
-    try {
-      setView({ status: 'ready', list: await lawGet<LawCourtConsultationList>(path) });
-    } catch {
-      setView((current) => (current.status === 'ready' ? current : { status: 'failed' }));
-    }
-  }, [path]);
+  const consultations = useQuery(lawQuery<LawCourtConsultationList>(path));
+  const { refetch } = consultations;
+  // Falha é não ter o que mostrar: uma releitura que falha mantém a lista já carregada.
+  const view: View = consultations.data ? { status: 'ready', list: consultations.data }
+    : consultations.isError ? { status: 'failed' } : { status: 'loading' };
 
-  useEffect(() => {
-    let live = true;
-    lawGet<LawCourtConsultationList>(path)
-      .then((list) => {
-        if (!live) return;
-        setView({ status: 'ready', list });
-        // Consulta já pedida (por outra aba ou pelo cadastro) segue pendente: acompanhar até o resultado aparecer.
-        if (list.consultations.some((item) => item.status === 'pending' || item.status === 'running')) setWatching((count) => count || 1);
-      })
-      .catch(() => { if (live) setView({ status: 'failed' }); });
-    return () => { live = false; };
-  }, [path]);
+  // Consulta já pedida (por outra aba ou pelo cadastro) segue pendente: acompanhar até o resultado aparecer.
+  // Decidido uma vez, na primeira resposta, como antes; a decisão acontece na renderização, sem efeito.
+  const [checked, setChecked] = useState<string | null>(null);
+  if (consultations.data && checked !== path) {
+    setChecked(path);
+    if (consultations.data.consultations.some((item) => item.status === 'pending' || item.status === 'running')) setWatching((count) => count || 1);
+  }
 
   // After a request the answer takes a worker cycle: look again a few times, then stop.
   useEffect(() => {
     if (!watching || watching > WATCH_LIMIT) return;
-    const timer = setTimeout(() => { void load().then(() => setWatching((count) => count + 1)); }, WATCH_EVERY_MS);
+    const timer = setTimeout(() => { void refetch().then(() => setWatching((count) => count + 1)); }, WATCH_EVERY_MS);
     return () => clearTimeout(timer);
-  }, [watching, load]);
+  }, [watching, refetch]);
 
   const act = async (suffix: '' | '/seen', done: string | null) => {
     setMessage(null);
@@ -131,7 +120,7 @@ export function CourtConsultationsBlock({ cnj, confidentialityLevel }: { cnj: st
       await lawSend('POST', `${path}${suffix}`);
       setMessage(done);
       if (suffix === '') setWatching(1);
-      await load();
+      await invalidateLaw(path);
     } catch (error) {
       if (error instanceof LawApiError && error.status === 409) {
         setMessage(error.code === 'court_consultation_restricted'

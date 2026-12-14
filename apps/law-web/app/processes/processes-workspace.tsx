@@ -5,9 +5,11 @@ import { LAW_LEGAL_PRIORITY_CODES, type LawLegalPriorityCode, type LawProcess, t
 import { LoadingState, ModalDialog, PageShell } from '@fokus/ui';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { addTransitionType, startTransition, useEffect, useState, ViewTransition } from 'react';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { addTransitionType, startTransition, useState, ViewTransition } from 'react';
 import { createPortal } from 'react-dom';
-import { lawGet, lawSend } from '../../lib/law-api';
+import { lawSend } from '../../lib/law-api';
+import { invalidateLaw, lawQuery } from '../../lib/law-query';
 import { ActionMenu } from '../tasks/task-table';
 import { useLawSession } from '../session-context';
 import { legalPriorityLabels } from '../tasks/format';
@@ -27,6 +29,9 @@ function daysAgo(iso: string): string {
   const days = Math.floor((Date.now() - Date.parse(iso)) / 86_400_000);
   return days <= 0 ? 'hoje' : days === 1 ? 'há 1 dia' : `há ${days} dias`;
 }
+
+const noOptions: string[] = [];
+const noTargets: Array<{ id: string; name: string }> = [];
 
 type View = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; items: LawProcessListItem[] };
 
@@ -75,56 +80,43 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
   const registeredLevel = parseSecrecyLevel(params.get('sigilo') ?? '');
   const registeredOk = Boolean(registeredCnj) && registeredLevel !== null;
   const [query, setQuery] = useState(() => deepCnj ?? '');
-  const [view, setView] = useState<View>({ status: 'loading' });
-  const [reloads, setReloads] = useState(0);
   const [shown, setShown] = useState<Column[]>(allColumns);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [classOptions, setClassOptions] = useState<string[]>([]);
   // Filtros do Acervo (REI-736): ficam na URL para sobreviver ao voltar da página do processo.
   const sectorFilter = params.get('setor');
   const classFilter = params.get('classe');
   const priorityParam = params.get('prioridade');
   const priorityFilter = (LAW_LEGAL_PRIORITY_CODES as readonly string[]).includes(priorityParam ?? '') ? priorityParam as LawLegalPriorityCode : null;
-  const [targets, setTargets] = useState<Array<{ id: string; name: string }>>([]);
   const [moveFailed, setMoveFailed] = useState(false);
   // Deep-link REI-673: URL `cnj` é a fonte; selectedCnj cobre o clique antes do router atualizar.
   const [selectedCnj, setSelectedCnj] = useState<string | null>(() => deepCnj);
   const [urlCnj, setUrlCnj] = useState(deepCnj);
   const [panelPatch, setPanelPatch] = useState<PanelPatch | null>(null);
 
-  useEffect(() => {
-    let live = true;
-    const search = new URLSearchParams();
-    if (query.trim()) search.set('q', query.trim());
-    if (sectorFilter) search.set('sector', sectorFilter);
-    if (classFilter) search.set('class', classFilter);
-    if (priorityFilter) search.set('priority', priorityFilter);
-    const suffix = search.toString() ? `?${search.toString()}` : '';
-    lawGet<{ processes: LawProcessListItem[] }>(`/processes${suffix}`)
-      .then((result) => { if (live) setView({ status: 'ready', items: result.processes }); })
-      .catch(() => { if (live) setView({ status: 'failed' }); });
-    return () => { live = false; };
-  }, [query, sectorFilter, classFilter, priorityFilter, reloads]);
-
-  useEffect(() => {
-    let live = true;
-    lawGet<LawProcessSummary>('/processes/summary')
-      .then((summary) => { if (live) setClassOptions(summary.classes.flatMap((entry) => (entry.label ? [entry.label] : []))); })
-      .catch(() => undefined);
-    return () => { live = false; };
-  }, [reloads]);
-
-  useEffect(() => {
-    let live = true;
-    lawGet<{ sectors: Array<{ id: string; name: string }> }>('/process-sectors').then((result) => { if (live) setTargets(result.sectors); }).catch(() => undefined);
-    return () => { live = false; };
-  }, []);
+  const search = new URLSearchParams();
+  if (query.trim()) search.set('q', query.trim());
+  if (sectorFilter) search.set('sector', sectorFilter);
+  if (classFilter) search.set('class', classFilter);
+  if (priorityFilter) search.set('priority', priorityFilter);
+  const suffix = search.toString() ? `?${search.toString()}` : '';
+  // Ao mudar a busca ou um filtro, a lista anterior fica na tela até chegar a nova (keepPreviousData), como antes.
+  const list = useQuery({ ...lawQuery<{ processes: LawProcessListItem[] }>(`/processes${suffix}`), placeholderData: keepPreviousData });
+  const view: View = list.data ? { status: 'ready', items: list.data.processes }
+    : list.isError && !list.isFetching ? { status: 'failed' } : { status: 'loading' };
+  // Classes e setores são complementos dos filtros: sem eles, a lista segue igual.
+  const classOptions = useQuery({
+    ...lawQuery<LawProcessSummary>('/processes/summary'),
+    select: (summary) => summary.classes.flatMap((entry) => (entry.label ? [entry.label] : [])),
+  }).data ?? noOptions;
+  const targets = useQuery(lawQuery<{ sectors: Array<{ id: string; name: string }> }>('/process-sectors')).data?.sectors ?? noTargets;
+  /** Relê a lista, o resumo e o card aberto depois de uma mudança (setor, cadastro ou edição no card). */
+  const reload = () => void invalidateLaw('/processes');
 
   async function moveTo(item: LawProcessListItem, sectorId: string) {
     setMoveFailed(false);
     try {
       await lawSend('POST', `/processes/${encodeURIComponent(item.cnj)}/sector`, { sectorId });
-      setReloads((current) => current + 1);
+      reload();
     } catch { setMoveFailed(true); }
   }
 
@@ -238,7 +230,7 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
         <div className="route-state" role="alert" style={{ padding: 16 }}>
           <h2>Não foi possível carregar os processos</h2>
           <p>Tente de novo em instantes. Se persistir, avise a chefia.</p>
-          <Button onClick={() => { setView({ status: 'loading' }); setReloads((current) => current + 1); }}>Tentar de novo</Button>
+          <Button onClick={() => void list.refetch()}>Tentar de novo</Button>
         </div>
       )}
       {view.status === 'ready' && view.items.length === 0 && (
@@ -313,11 +305,11 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
                   subjects: process.subjects,
                   confidentialityLevel: process.confidentialityLevel,
                 }));
-                setReloads((count) => count + 1);
+                reload();
               }}
               onSituationSaved={(situation) => {
                 setPanelPatch((current) => ({ ...current, situation }));
-                setReloads((count) => count + 1);
+                reload();
               }}
             />
             <footer className="pd-foot">

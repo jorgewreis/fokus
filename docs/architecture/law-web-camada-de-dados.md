@@ -22,6 +22,7 @@ Desde 13/12/2026 as leituras da Law API no `apps/law-web` passam pelo TanStack Q
 | 3b-4 | Lista de tarefas (`useTaskList`), usada na Gestão de Expedições, nos indicadores da Central e nos cartões filtrados do Início, com a mesma forma de retorno: `list`, `error`, `changed`, `pending`, `refreshing` e `reload` |
 | 3b-5 | Leituras de cadastro compartilhadas: membros da unidade (`/authorization/members`), membros do espaço (`…/members`), catálogo de tarefas (`…/task-catalog`) e resumo da unidade (`/unit/summary`). Os hooks atendem a Gestão de Expedições, os cartões do Início e as travas de módulo do menu; o `fetchLaw` atende as funções `load()` de Agenda, Inclusões, Modelos, Setores, Acessos, Assinatura e Unidade |
 | 3b-6 | Agenda (Sistema > Agenda). Saem a função `load()` com seis leituras em `Promise.all` e nove estados. Entram uma consulta por leitura: autorização, eventos e afastamentos do período (`keepPreviousData` ao trocar de mês ou semana), afastados hoje, próximos afastamentos (`select`), pedidos (`retry: false`, complemento) e membros ativos (`select`, só para quem gerencia afastamentos). Depois de gravar, `invalidateLaw('/agenda/')`. O painel de acompanhamento lê com `useQuery` e grava a indicação do substituto direto no cache |
+| 3b-7 | Processos e Pessoas. Acervo: lista por busca e filtros com `keepPreviousData`, classes (`select`) e setores como complementos, e `invalidateLaw('/processes')` depois de mover ou editar. Pessoas do processo: `useQuery`, com a contagem da aba avisada a cada resposta. Consultas ao tribunal: lista e vínculos com `useQuery`; o acompanhamento de consulta pendente continua com 20 releituras a cada 15 s, agora por `refetch`. Pessoas: páginas por cursor em `useInfiniteQuery`, busca com espera de 250 ms antes de virar chave, total em `useQuery` |
 
 As demais leituras continuam com `useEffect` até as próximas fatias.
 
@@ -31,6 +32,10 @@ Uma função `load()` ou um `Promise.all` que ainda não virou `useQuery` lê co
 - **Releitura depois de gravar:** use `fetchLaw(caminho, { fresh: true })`. A leitura sempre vai ao servidor, e a resposta atualiza o cache. Por exemplo, depois de salvar na Unidade, as travas de módulo do menu passam a ver o resumo novo sem uma leitura a mais.
 - **Caminhos compartilhados** ficam em `lib/law-query.ts`: `unitMembersQuery`, `spaceMembersQuery`, `taskCatalogQuery` e `unitSummaryQuery`. Use a fábrica em vez de escrever o caminho de novo, para a chave não se dividir.
 - **Leituras de `/auth/*`** ficam fora daqui. Elas passam para o servidor na fatia da sessão.
+
+## Busca digitada: a espera vem antes da chave
+
+Uma busca que roda no servidor não vira chave a cada tecla. A tela guarda o texto digitado num estado e copia para um segundo estado (`term`) 250 ms depois da última tecla. Só esse segundo estado entra no caminho da consulta. Com `keepPreviousData`, a lista anterior fica na tela durante a espera e a leitura.
 
 ## Telas que releem depois de gravar
 
