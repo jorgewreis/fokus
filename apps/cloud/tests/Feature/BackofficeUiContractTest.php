@@ -21,6 +21,17 @@ class BackofficeUiContractTest extends TestCase
         $this->assertStringContainsString('backofficeOwner', $records);
     }
 
+    public function test_shell_images_declare_alt_text_so_decorative_icons_stay_out_of_the_accessibility_tree(): void
+    {
+        $panel = file_get_contents(base_path('public/backoffice/index.html'));
+        preg_match_all('/<img\b[^>]*>/', $panel, $images);
+
+        $this->assertNotEmpty($images[0]);
+        foreach ($images[0] as $image) {
+            $this->assertMatchesRegularExpression('/\balt="/', $image, 'Imagem sem atributo alt no shell do backoffice: '.preg_replace('/\s+/', ' ', $image));
+        }
+    }
+
     public function test_backoffice_logout_uses_the_session_endpoint_and_returns_to_the_public_homepage(): void
     {
         $panel = file_get_contents(base_path('public/backoffice/index.html'));
