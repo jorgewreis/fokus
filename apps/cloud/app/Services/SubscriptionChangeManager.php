@@ -2,18 +2,76 @@
 
 namespace App\Services;
 
+use Closure;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 class SubscriptionChangeManager
 {
+    /** Quantas escritas no provedor uma única operação pode adiar antes de desistir. */
+    private const MAX_PROVIDER_WRITES = 3;
+
+    /** @var array<string, true> escritas já enviadas ao provedor na operação corrente */
+    private array $confirmedProviderWrites = [];
+
+    private int $providerScopeDepth = 0;
+
     public function __construct(private readonly CatalogManager $catalog, private readonly VoucherManager $vouchers)
     {
     }
 
+    /**
+     * Executa $body numa transação sem nunca chamar o Mercado Pago com ela aberta.
+     *
+     * Quando o corpo chega a uma escrita no provedor (providerWrite), a
+     * transação é desfeita, a escrita é enviada e o corpo roda de novo. Na
+     * nova rodada a mesma chave é reconhecida e a escrita é pulada, então o
+     * corpo segue até gravar o estado local. A validação roda antes de toda
+     * escrita: pedido inválido nunca chega ao provedor. As chaves também vão
+     * como X-Idempotency-Key, então reenviar a mesma escrita não duplica o
+     * efeito no provedor.
+     *
+     * Chamadas aninhadas na mesma instância participam do escopo externo, que
+     * é quem envia as escritas.
+     */
+    private function transactionWithProviderWrites(Closure $body): mixed
+    {
+        if ($this->providerScopeDepth > 0) {
+            return DB::transaction($body);
+        }
+        $this->providerScopeDepth++;
+        try {
+            for ($sent = 0; ; $sent++) {
+                try {
+                    return DB::transaction($body);
+                } catch (DeferredProviderWrite $write) {
+                    abort_if($sent >= self::MAX_PROVIDER_WRITES, 409, 'A assinatura mudou durante a atualização no Mercado Pago. Atualize a página e confira o estado antes de repetir.');
+                    ($write->send)();
+                    $this->confirmedProviderWrites[$write->key] = true;
+                }
+            }
+        } finally {
+            $this->providerScopeDepth--;
+            if ($this->providerScopeDepth === 0) {
+                $this->confirmedProviderWrites = [];
+            }
+        }
+    }
+
+    private function providerWrite(string $key, Closure $send): void
+    {
+        if (! isset($this->confirmedProviderWrites[$key])) {
+            throw new DeferredProviderWrite($key, $send);
+        }
+    }
+
     public function change(string $subscriptionId, array $data, object $admin): array
     {
-        return DB::transaction(function () use ($subscriptionId, $data, $admin): array {
+        // Gerado fora do corpo para ser o mesmo em todas as rodadas: a chave
+        // da escrita em applyApprovedChange depende dele.
+        $changeId = PrefixedUlid::make('SCH');
+
+        return $this->transactionWithProviderWrites(function () use ($subscriptionId, $data, $admin, $changeId): array {
             $subscription = DB::table('subscriptions')->where('id', $subscriptionId)->lockForUpdate()->first();
             abort_unless($subscription, 404, 'Assinatura não encontrada.');
             abort_if(isset($data['expected_version']) && (int) $data['expected_version'] !== (int) $subscription->version, 409, 'A assinatura mudou desde que a página foi carregada. Atualize antes de continuar.');
@@ -117,7 +175,9 @@ class SubscriptionChangeManager
                     default => ['auto_recurring' => ['frequency' => $after['billing_cycle'] === 'annual' ? 12 : 1,
                         'frequency_type' => 'months', 'transaction_amount' => (float) $after['amount'], 'currency_id' => 'BRL']],
                 };
-                app(MercadoPagoClient::class)->updatePreapproval((string) $subscription->provider_subscription_id, $gatewayData, 'action-'.$subscriptionId.'-'.$subscription->version.'-'.$action);
+                $providerSubscriptionId = (string) $subscription->provider_subscription_id;
+                $this->providerWrite('action-'.$subscriptionId.'-'.$subscription->version.'-'.$action, fn () => app(MercadoPagoClient::class)
+                    ->updatePreapproval($providerSubscriptionId, $gatewayData, 'action-'.$subscriptionId.'-'.$subscription->version.'-'.$action));
                 $updates['provider_status'] = $gatewayData['status'] ?? $subscription->provider_status;
             }
             if ($action === 'cancelamento_imediato') $this->cancelPending($subscriptionId, $admin->id, (string) $data['reason']);
@@ -127,7 +187,6 @@ class SubscriptionChangeManager
                 DB::table('subscriptions')->where('id', $subscriptionId)->update($updates);
             }
 
-            $changeId = PrefixedUlid::make('SCH');
             $isPlatformAdmin = DB::table('platform_admins')->where('id', $admin->id)->exists();
             DB::table('subscription_changes')->insert([
                 'id' => $changeId,
@@ -276,7 +335,7 @@ class SubscriptionChangeManager
 
     public function applyApprovedChange(string $changeId, ?string $adminId = null): array
     {
-        return DB::transaction(function () use ($changeId, $adminId): array {
+        return $this->transactionWithProviderWrites(function () use ($changeId, $adminId): array {
             $change = DB::table('subscription_changes')->where('id', $changeId)->lockForUpdate()->first();
             abort_unless($change, 404, 'Alteração de assinatura não encontrada.');
             abort_unless($change->status === 'aguardando_pagamento', 422, 'A alteração não está aguardando pagamento.');
@@ -288,7 +347,9 @@ class SubscriptionChangeManager
             $items = $after['items'] ?? [];
 
             if (! empty($after['free_benefit']) && $subscription->provider_subscription_id) {
-                app(MercadoPagoClient::class)->updatePreapproval((string) $subscription->provider_subscription_id, ['status' => 'cancelled'], 'free-change-'.$changeId);
+                $providerSubscriptionId = (string) $subscription->provider_subscription_id;
+                $this->providerWrite('free-change-'.$changeId, fn () => app(MercadoPagoClient::class)
+                    ->updatePreapproval($providerSubscriptionId, ['status' => 'cancelled'], 'free-change-'.$changeId));
             }
             if (! empty($after['upgrade_voucher_reservation_id'])) {
                 $this->vouchers->confirmForSubscription($subscription->id, $adminId, $adminId ? 'admin' : 'system', 'http', reservationId: $after['upgrade_voucher_reservation_id']);
