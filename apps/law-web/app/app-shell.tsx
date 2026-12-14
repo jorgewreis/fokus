@@ -1,5 +1,7 @@
 'use client';
 
+import { useQuery } from '@tanstack/react-query';
+import { unitSummaryQuery } from '../lib/law-query';
 import { HintLayer, tipProps } from './hint-layer';
 import { ConfirmProvider } from './confirm-dialog';
 import { MotionProvider } from './motion-provider';
@@ -284,17 +286,9 @@ function SessionShell({ pathname, children }: { pathname: string; children: Reac
 
 /** Lê da API a disponibilidade dos módulos no plano da unidade; qualquer falha deixa o menu sem bloqueios. */
 export function useModuleLocks(enabled: boolean): ReadonlyMap<ModuleId, string> {
-  const [availability, setAvailability] = useState<PlanAvailability>(null);
-  useEffect(() => {
-    if (!enabled) return;
-    let active = true;
-    lawGet<{ availability?: PlanAvailability }>('/unit/summary').then(
-      (summary) => { if (active) setAvailability(summary.availability ?? null); },
-      () => { /* sem dados do Cloud, nada é esmaecido */ },
-    );
-    return () => { active = false; };
-  }, [enabled]);
-  return lockedModules(enabled ? availability : null);
+  // Sem dados do Cloud (falha na leitura), nada é esmaecido. Unidade e Assinatura atualizam este cache ao reler.
+  const summary = useQuery({ ...unitSummaryQuery<{ availability?: PlanAvailability }>(), enabled });
+  return lockedModules(enabled ? summary.data?.availability ?? null : null);
 }
 
 type FrameProps = { pathname: string; unit: string | null; user?: ReactNode; permissions?: readonly string[]; children: ReactNode };
