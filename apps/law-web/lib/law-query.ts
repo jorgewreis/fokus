@@ -4,6 +4,7 @@
  * As escritas continuam em `lawSend`; depois delas, `invalidateLaw` marca as leituras afetadas como velhas.
  */
 import { QueryClient, isServer, queryOptions, useQuery } from '@tanstack/react-query';
+import { useEffect, useRef } from 'react';
 import type { LawWorkSpaceSummary } from '@fokus/contracts';
 import { LawApiError, lawGet } from './law-api';
 
@@ -66,6 +67,25 @@ export function invalidateLaw(prefix: string): Promise<void> {
 
 const isSpaceList = (value: unknown): value is LawWorkSpaceSummary[] => Array.isArray(value);
 export const workspacesQuery = () => lawQuery<LawWorkSpaceSummary[]>('/workspaces', isSpaceList);
+
+/**
+ * Relê uma consulta quando `stamp` muda depois da primeira leitura, para telas que pedem "leia de novo quando X mudar".
+ * O `stamp` precisa ser estável entre renderizações (um número, um texto), como a dependência de um efeito.
+ */
+export function useRefetchWhenChanged(stamp: unknown, refetch: () => unknown): void {
+  const seen = useRef(stamp);
+  const latest = useRef(refetch);
+  // Declarado antes: o ref já tem a função atual quando o efeito abaixo roda.
+  useEffect(() => { latest.current = refetch; });
+  useEffect(() => {
+    if (Object.is(seen.current, stamp)) return;
+    seen.current = stamp;
+    void latest.current();
+  }, [stamp]);
+}
+
+/** A cada 30 s as telas "ao vivo" leem de novo; com a aba escondida, a contagem para. */
+export const LAW_LIVE_EVERY_MS = 30_000;
 
 /** Os espaços de trabalho da unidade, para componentes. Doze telas leem esta lista; o cache faz um pedido só. */
 export const useWorkspaces = () => useQuery(workspacesQuery());
