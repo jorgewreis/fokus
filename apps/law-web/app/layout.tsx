@@ -1,4 +1,6 @@
 import type { Metadata } from 'next';
+import { headers } from 'next/headers';
+import { readServerSession } from '../lib/server-session';
 import type { ReactNode } from 'react';
 import 'fokus-styles';
 import { AppShell } from './app-shell';
@@ -26,12 +28,20 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
+export default async function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
+  // A sessão é lida no servidor, antes da primeira pintura (Etapa 3b). Ler os cabeçalhos sempre, mesmo sem a API
+  // configurada, é o que mantém as páginas dinâmicas: uma página pré-renderizada no build nunca leria a sessão.
+  const incoming = await headers();
+  const initialSession = await readServerSession({
+    apiUrl: process.env.LAW_API_INTERNAL_URL,
+    cookie: incoming.get('cookie') ?? '',
+    forwardedFor: incoming.get('x-forwarded-for'),
+  });
   return (
     // O script marca o <html> com o tema antes da primeira pintura; os atributos que ele grava não vêm do servidor.
     <html lang="pt-BR" data-fs-brand="corporate" suppressHydrationWarning>
       <head><script dangerouslySetInnerHTML={{ __html: themeBootScript }} /></head>
-      <body><AppShell>{children}</AppShell></body>
+      <body><AppShell initialSession={initialSession}>{children}</AppShell></body>
     </html>
   );
 }

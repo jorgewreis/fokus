@@ -3,7 +3,8 @@
 import Link from 'next/link';
 import { useEffect, useState, type FormEvent } from 'react';
 import { PageHeading, PageShell } from '@fokus/ui';
-import { LawApiError, lawGet, lawSend, type LawAuthorizationView, type LawInvitationList } from '../../../lib/law-api';
+import { LawApiError, lawGet, lawSend, type LawInvitationList } from '../../../lib/law-api';
+import { useLawSession } from '../../session-context';
 import '../sistema.css';
 import './pessoa-form.css';
 import {
@@ -32,6 +33,8 @@ const copy: Record<InvitationMode, { title: string; description: string; submit:
 export function PessoaForm({ mode }: { mode: InvitationMode }) {
   const text = copy[mode];
   const [access, setAccess] = useState<Access>({ state: 'loading' });
+  // A autorização vem da sessão, já lida ao abrir a página (no servidor, quando possível).
+  const { authorization } = useLawSession();
   const [name, setName] = useState('');
   const [cpf, setCpf] = useState('');
   const [email, setEmail] = useState('');
@@ -48,20 +51,18 @@ export function PessoaForm({ mode }: { mode: InvitationMode }) {
     let active = true;
     void (async () => {
       try {
-        const [authorization, invitations] = await Promise.all([
-          lawGet<LawAuthorizationView>('/auth/authorization'),
-          lawGet<LawInvitationList>('/authorization/invitations'),
-        ]);
+        // Sem a permissão de convidar, nem pergunta pelos convites.
+        if (!authorization?.permissions.includes('members.invite')) { setAccess({ state: 'denied' }); return; }
+        const invitations = await lawGet<LawInvitationList>('/authorization/invitations');
         if (!active) return;
-        if (!authorization.permissions.includes('members.invite')) setAccess({ state: 'denied' });
-        else if (!invitations.available) setAccess({ state: 'unavailable' });
+        if (!invitations.available) setAccess({ state: 'unavailable' });
         else setAccess({ state: 'ready', roles: availableRoles(authorization.role) });
       } catch (failure) {
         if (active) setAccess(failure instanceof LawApiError && failure.status === 403 ? { state: 'denied' } : { state: 'failed' });
       }
     })();
     return () => { active = false; };
-  }, []);
+  }, [authorization]);
 
   const nameOk = mode === 'invite' || name.trim().length >= 3;
   const cpfOk = mode === 'invite' || isValidCpf(cpf);
