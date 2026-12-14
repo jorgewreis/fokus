@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\DB;
 /** ADR-0003: vínculo entre o administrador da plataforma e a conta OIDC com segundo fator usada no suporte ao Fokus Law. */
 class PlatformLawSupportLink
 {
-    public function __construct(private readonly PlatformAudit $audit) {}
+    public function __construct(private readonly PlatformAudit $audit, private readonly LawSupportRevocation $lawRevocation) {}
 
     /** Conta vinculada ao administrador, ou null. */
     public function linkedAccount(string $adminId): ?object
@@ -68,6 +68,8 @@ class PlatformLawSupportLink
                 return 'Este administrador não tem conta vinculada.';
             }
             DB::table('users')->where('id', $user->id)->update(['platform_admin_id' => null]);
+            // Sem o vínculo, a sessão de suporte já aberta no Law precisa cair também (REI-791, I4).
+            $this->lawRevocation->afterCommitForSubject((string) $user->id);
             $this->audit->record($actorId ?? $adminId, 'platform.law_support.unlinked', 'user', $user->id, null, null, null, ['platform_admin_id' => $adminId], request: $request);
 
             return null;

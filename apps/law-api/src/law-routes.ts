@@ -35,6 +35,7 @@ import { registerCentralDeadlinesRoutes } from './central-deadlines.js';
 import { registerSpaceConfigurationRoutes } from './space-configuration.js';
 import { registerUnitProjectionRoutes } from './unit-projection.js';
 import { parseCloudServiceConfig, registerUnitInvitationRoutes, UnitInvitationService } from './unit-invitations.js';
+import { registerSupportRevocationRoute } from './support-revocation.js';
 import { registerUnitAuditRoutes } from './unit-audit.js';
 import { registerUnitPolicyRoutes } from './unit-policies.js';
 import { registerUnitSummaryIngestRoute, registerUnitSummaryRoutes } from './unit-summary.js';
@@ -95,6 +96,7 @@ export function registerLawRoutes(app: FastifyInstance, deps: LawRouteDependenci
   if (deps.unitProjection) {
     registerUnitProjectionRoutes(app, database, deps.unitProjection);
     registerUnitSummaryIngestRoute(app, database, deps.unitProjection);
+    registerSupportRevocationRoute(app, database, deps.unitProjection);
   }
   registerUnitSummaryRoutes(app, database, deps.portalUrl);
   registerUnitPolicyRoutes(app, database);

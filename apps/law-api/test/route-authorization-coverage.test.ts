@@ -39,6 +39,8 @@ const intentionallyUnguarded = new Set([
   'POST /internal/unit-projections',
   // Assinatura HMAC do Fokus Cloud, como a projeção de lotação (REI-719).
   'POST /internal/unit-summaries',
+  // Revogação das sessões de suporte pelo Fokus Cloud, mesma assinatura (REI-791, I4).
+  'POST /internal/support-revocations',
 ]);
 
 function routeBlocks(source: string): Array<{ key: string; block: string; source: string }> {
