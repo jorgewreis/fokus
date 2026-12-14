@@ -17,5 +17,14 @@ Desde 13/12/2026 as leituras da Law API no `apps/law-web` passam pelo TanStack Q
 | Fatia | Leituras |
 |---|---|
 | 3b-1 | A lista de espaços (`/workspaces`), que doze telas buscavam por conta própria: `useWorkspaces()` nas que a usam num componente e `fetchWorkspaces()` nas funções `load()` |
+| 3b-2 | Auditoria de expedições e tarefas: os registros em `useInfiniteQuery`, com chave `['law', caminho da primeira página, 'pages']` e a página seguinte pedida pelo `cursor`; o registro aberto em `useQuery`; as alterações da unidade (Sistema > Auditoria) em `useQuery` com `keepPreviousData` |
 
-As demais leituras continuam com `useEffect` até as próximas fatias. A paginação da auditoria vai para `useInfiniteQuery`.
+As demais leituras continuam com `useEffect` até as próximas fatias.
+
+## Filtros
+
+Quando a chave muda por causa de um filtro e a tela depende do resultado anterior para se manter estável (opções de um select, contagens), use `placeholderData: keepPreviousData`. A lista anterior fica visível até chegar a nova, como antes da migração.
+
+## Listas paginadas
+
+Use `useInfiniteQuery`, com `initialPageParam: null` e `getNextPageParam: (página) => página.nextCursor`. A chave termina em `'pages'`, para não se confundir com a consulta simples do mesmo caminho, e o `invalidateLaw(prefixo)` também a alcança. Uma página seguinte que falha mantém as já carregadas: a tela só mostra falha quando não há página nenhuma.
