@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Dialog } from '@fokus/ui';
+import { Dialog, Field } from '@fokus/ui';
 import { FloatingMenu } from '../../floating-menu';
 import { stagger } from '../../analytics/charts';
 import { StreamIcon } from '../../stream-icon';
@@ -153,13 +153,13 @@ export function SubstitutesCard({ members, authorization }: { members: LawUnitMe
           <div className="permissions-dialog-heading"><div><h2 id="new-sub-title">Nova substituição</h2><p>Uma substituição por chefia; uma nova troca a anterior.</p></div>
             <button type="button" aria-label="Fechar" onClick={() => setCreating(false)}><StreamIcon name="Remove-Square--Streamline-Ultimate.png" /></button></div>
           <form onSubmit={(event) => void submit(event)}>
-            <label className="permissions-field">Chefia<select autoFocus required value={lead} onChange={(event) => setLead(event.target.value)}>
-              {leads.map((member) => <option key={member.subject} value={member.subject}>{member.displayName ?? member.userIdentifier}</option>)}</select></label>
-            <label className="permissions-field">Substituto<select required value={substitute} onChange={(event) => setSubstitute(event.target.value)}>
+            <Field className="permissions-field" label="Chefia">{(control) => <select {...control} autoFocus required value={lead} onChange={(event) => setLead(event.target.value)}>
+              {leads.map((member) => <option key={member.subject} value={member.subject}>{member.displayName ?? member.userIdentifier}</option>)}</select>}</Field>
+            <Field className="permissions-field" label="Substituto">{(control) => <select {...control} required value={substitute} onChange={(event) => setSubstitute(event.target.value)}>
               <option value="">Escolha uma pessoa</option>
-              {servers.map((member) => <option key={member.subject} value={member.subject}>{member.displayName ?? member.userIdentifier}</option>)}</select></label>
-            <label className="permissions-field">Início<input type="datetime-local" required value={from} onChange={(event) => setFrom(event.target.value)} /></label>
-            <label className="permissions-field">Fim (opcional)<input type="datetime-local" min={from} value={until} onChange={(event) => setUntil(event.target.value)} /></label>
+              {servers.map((member) => <option key={member.subject} value={member.subject}>{member.displayName ?? member.userIdentifier}</option>)}</select>}</Field>
+            <Field className="permissions-field" label="Início">{(control) => <input {...control} type="datetime-local" required value={from} onChange={(event) => setFrom(event.target.value)} />}</Field>
+            <Field className="permissions-field" label="Fim (opcional)">{(control) => <input {...control} type="datetime-local" min={from} value={until} onChange={(event) => setUntil(event.target.value)} />}</Field>
             <div className="permissions-form-actions"><button type="button" className="fs-btn" onClick={() => setCreating(false)}>Cancelar</button>
               <button type="submit" className="fs-btn fs-btn-primary" disabled={saving || !substitute}>{saving ? 'Salvando…' : 'Registrar substituição'}</button></div>
           </form>

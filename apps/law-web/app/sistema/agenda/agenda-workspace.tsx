@@ -3,7 +3,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { getLawQueryClient, invalidateLaw, lawQuery, lawQueryKey, unitMembersQuery } from '../../../lib/law-query';
 import { useMemo, useState, type FormEvent } from 'react';
-import { DataTable, Dialog, LoadingState, PageHeading, PageShell } from '@fokus/ui';
+import { DataTable, Dialog, Field, LoadingState, PageHeading, PageShell } from '@fokus/ui';
 import { LawApiError, lawSend, type LawUnitMemberView } from '../../../lib/law-api';
 import { useLawSession } from '../../session-context';
 import { nationalHolidays, type Coverage, type EventKind } from './holidays';
@@ -424,11 +424,10 @@ function FollowUpPanel({ absenceId, onClose }: { absenceId: string; onClose: () 
         ? <p role="status">Substituto indicado para este período.</p>
         : data.canAssignSubstitute
           ? <div className="ag-substitute">
-            <label className="permissions-field">Substituto no mesmo período
-              <select value={candidate} onChange={(changed) => setCandidate(changed.target.value)}>
+            <Field className="permissions-field" label="Substituto no mesmo período">{(control) => <select {...control} value={candidate} onChange={(changed) => setCandidate(changed.target.value)}>
                 <option value="">Escolha um servidor disponível</option>
                 {data.candidates.map((item) => <option key={item.subject} value={item.subject}>{item.displayName ?? item.subject}</option>)}
-              </select></label>
+              </select>}</Field>
             {data.candidates.length === 0 && <p>Nenhum servidor está livre durante todo o período.</p>}
             <button type="button" className="fs-btn fs-btn-primary" disabled={busy || !candidate} onClick={() => void indicate()}>{busy ? 'Indicando…' : 'Indicar substituto'}</button>
           </div>
@@ -470,21 +469,18 @@ function EventPanel({ event, canManage, saving, onClose, onSave, onDelete }: {
 
   return <Drawer title={event ? 'Editar evento' : 'Novo evento'} subtitle="Feriado, ponto facultativo, recesso ou dia sem expediente." onClose={onClose}>
     <form onSubmit={submit} className="ag-form">
-      <label className="permissions-field">Tipo
-        <select value={kind} onChange={(changed) => setKind(changed.target.value as EventKind)}>
+      <Field className="permissions-field" label="Tipo">{(control) => <select {...control} value={kind} onChange={(changed) => setKind(changed.target.value as EventKind)}>
           {(Object.keys(eventKindLabels) as EventKind[]).map((value) => <option key={value} value={value}>{eventKindLabels[value]}</option>)}
-        </select></label>
-      <label className="permissions-field">Descrição
-        <input required maxLength={160} value={description} onChange={(changed) => setDescription(changed.target.value)} placeholder="Ex.: Dois de Julho" /></label>
+        </select>}</Field>
+      <Field className="permissions-field" label="Descrição">{(control) => <input {...control} required maxLength={160} value={description} onChange={(changed) => setDescription(changed.target.value)} placeholder="Ex.: Dois de Julho" />}</Field>
       <div className="ag-dates">
-        <label className="permissions-field">Início<input type="date" required value={startsOn} min={minStart(event?.startsOn)} onChange={(changed) => setStartsOn(changed.target.value)} /></label>
-        <label className="permissions-field">Fim<input type="date" value={endsOn} min={minEnd(startsOn, event?.endsOn)} onChange={(changed) => setEndsOn(changed.target.value)} /></label>
+        <Field className="permissions-field" label="Início">{(control) => <input {...control} type="date" required value={startsOn} min={minStart(event?.startsOn)} onChange={(changed) => setStartsOn(changed.target.value)} />}</Field>
+        <Field className="permissions-field" label="Fim">{(control) => <input {...control} type="date" value={endsOn} min={minEnd(startsOn, event?.endsOn)} onChange={(changed) => setEndsOn(changed.target.value)} />}</Field>
       </div>
-      <label className="permissions-field">Abrangência
-        <select value={coverage} onChange={(changed) => setCoverage(changed.target.value as Coverage)}>
+      <Field className="permissions-field" label="Abrangência">{(control) => <select {...control} value={coverage} onChange={(changed) => setCoverage(changed.target.value as Coverage)}>
           <option value="full">Expediente integral (sem expediente)</option>
           <option value="half">Meio expediente (continua dia útil)</option>
-        </select></label>
+        </select>}</Field>
       <div className="permissions-form-actions">
         {onDelete && <button type="button" className="fs-btn ag-danger" disabled={saving} onClick={onDelete}>Excluir</button>}
         <button type="button" className="fs-btn" onClick={onClose}>Cancelar</button>
@@ -520,24 +516,20 @@ function AbsencePanel({ absence, canManage, members, saving, defaultDate, onClos
   return <Drawer title={absence ? 'Editar afastamento' : 'Novo afastamento'} subtitle="O tipo, o motivo e a observação só aparecem para quem gerencia afastamentos." onClose={onClose}>
     <form onSubmit={submit} className="ag-form">
       {absence ? <p><strong>{absence.displayName ?? absence.subject}</strong></p> : (
-        <label className="permissions-field">Pessoa
-          <select required value={subject} onChange={(changed) => setSubject(changed.target.value)}>
+        <Field className="permissions-field" label="Pessoa">{(control) => <select {...control} required value={subject} onChange={(changed) => setSubject(changed.target.value)}>
             <option value="">Escolha uma pessoa</option>
             {members.map((member) => <option key={member.subject} value={member.subject}>{member.displayName ?? member.userIdentifier}</option>)}
-          </select></label>
+          </select>}</Field>
       )}
-      <label className="permissions-field">Tipo
-        <select value={kind} onChange={(changed) => setKind(changed.target.value as AbsenceKind)}>
+      <Field className="permissions-field" label="Tipo">{(control) => <select {...control} value={kind} onChange={(changed) => setKind(changed.target.value as AbsenceKind)}>
           {(Object.keys(absenceKindLabels) as AbsenceKind[]).map((value) => <option key={value} value={value}>{absenceKindLabels[value]}</option>)}
-        </select></label>
+        </select>}</Field>
       <div className="ag-dates">
-        <label className="permissions-field">Início<input type="date" required value={startsOn} min={minStart(absence?.startsOn)} onChange={(changed) => setStartsOn(changed.target.value)} /></label>
-        <label className="permissions-field">Fim<input type="date" required value={endsOn} min={minEnd(startsOn, absence?.endsOn)} onChange={(changed) => setEndsOn(changed.target.value)} /></label>
+        <Field className="permissions-field" label="Início">{(control) => <input {...control} type="date" required value={startsOn} min={minStart(absence?.startsOn)} onChange={(changed) => setStartsOn(changed.target.value)} />}</Field>
+        <Field className="permissions-field" label="Fim">{(control) => <input {...control} type="date" required value={endsOn} min={minEnd(startsOn, absence?.endsOn)} onChange={(changed) => setEndsOn(changed.target.value)} />}</Field>
       </div>
-      <label className="permissions-field">Motivo (visível só à chefia)
-        <input maxLength={200} value={reason} onChange={(changed) => setReason(changed.target.value)} /></label>
-      <label className="permissions-field">Observação (visível só à chefia)
-        <textarea maxLength={500} rows={3} value={note} onChange={(changed) => setNote(changed.target.value)} /></label>
+      <Field className="permissions-field" label="Motivo (visível só à chefia)">{(control) => <input {...control} maxLength={200} value={reason} onChange={(changed) => setReason(changed.target.value)} />}</Field>
+      <Field className="permissions-field" label="Observação (visível só à chefia)">{(control) => <textarea {...control} maxLength={500} rows={3} value={note} onChange={(changed) => setNote(changed.target.value)} />}</Field>
       <div className="permissions-form-actions">
         {onDelete && <button type="button" className="fs-btn ag-danger" disabled={saving} onClick={onDelete}>Excluir</button>}
         <button type="button" className="fs-btn" onClick={onClose}>Cancelar</button>
@@ -563,18 +555,15 @@ function RequestPanel({ saving, defaultDate, onClose, onSave }: {
   }
   return <Drawer title="Solicitar afastamento" subtitle="O pedido vai para a chefia. Só depois de aprovado o afastamento aparece na agenda." onClose={onClose}>
     <form onSubmit={submit} className="ag-form">
-      <label className="permissions-field">Tipo
-        <select value={kind} onChange={(changed) => setKind(changed.target.value as AbsenceKind)}>
+      <Field className="permissions-field" label="Tipo">{(control) => <select {...control} value={kind} onChange={(changed) => setKind(changed.target.value as AbsenceKind)}>
           {(Object.keys(absenceKindLabels) as AbsenceKind[]).map((value) => <option key={value} value={value}>{absenceKindLabels[value]}</option>)}
-        </select></label>
+        </select>}</Field>
       <div className="ag-dates">
-        <label className="permissions-field">Início<input type="date" required value={startsOn} min={minStart()} onChange={(changed) => setStartsOn(changed.target.value)} /></label>
-        <label className="permissions-field">Fim<input type="date" required value={endsOn} min={latest(startsOn, today())} onChange={(changed) => setEndsOn(changed.target.value)} /></label>
+        <Field className="permissions-field" label="Início">{(control) => <input {...control} type="date" required value={startsOn} min={minStart()} onChange={(changed) => setStartsOn(changed.target.value)} />}</Field>
+        <Field className="permissions-field" label="Fim">{(control) => <input {...control} type="date" required value={endsOn} min={latest(startsOn, today())} onChange={(changed) => setEndsOn(changed.target.value)} />}</Field>
       </div>
-      <label className="permissions-field">Motivo (visível só à chefia)
-        <input maxLength={200} value={reason} onChange={(changed) => setReason(changed.target.value)} /></label>
-      <label className="permissions-field">Observação (visível só à chefia)
-        <textarea maxLength={500} rows={3} value={note} onChange={(changed) => setNote(changed.target.value)} /></label>
+      <Field className="permissions-field" label="Motivo (visível só à chefia)">{(control) => <input {...control} maxLength={200} value={reason} onChange={(changed) => setReason(changed.target.value)} />}</Field>
+      <Field className="permissions-field" label="Observação (visível só à chefia)">{(control) => <textarea {...control} maxLength={500} rows={3} value={note} onChange={(changed) => setNote(changed.target.value)} />}</Field>
       <div className="permissions-form-actions">
         <button type="button" className="fs-btn" onClick={onClose}>Cancelar</button>
         <button type="submit" className="fs-btn fs-btn-primary" disabled={saving || !startsOn}>{saving ? 'Enviando…' : 'Enviar pedido'}</button>
@@ -604,8 +593,7 @@ function HolidaysPanel({ year, existing, saving, onClose, onSave }: {
   }
 
   return <Drawer title="Carregar feriados nacionais" subtitle="Revise a lista antes de salvar. Estaduais da Bahia e municipais de Ilhéus se cadastram à mão." onClose={onClose}>
-    <label className="permissions-field">Ano
-      <input type="number" min={2000} max={2100} value={targetYear} onChange={(changed) => { setTargetYear(Number(changed.target.value) || year); setUnchecked(new Set()); }} /></label>
+    <Field className="permissions-field" label="Ano">{(control) => <input {...control} type="number" min={2000} max={2100} value={targetYear} onChange={(changed) => { setTargetYear(Number(changed.target.value) || year); setUnchecked(new Set()); }} />}</Field>
     <ul className="ag-suggestions">
       {suggestions.map((item) => <li key={key(item)}>
         <label>

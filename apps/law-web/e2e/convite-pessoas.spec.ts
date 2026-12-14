@@ -84,6 +84,11 @@ test('registers a person: validates the fields, sends the request and confirms',
   await expect(form.getByText('Informe o nome completo.')).toBeVisible();
   await expect(form.getByText('Informe o CPF.')).toBeVisible();
   await expect(form.getByText('Informe o e-mail.')).toBeVisible();
+  // O nome do campo é só o rótulo; o erro e a ajuda entram como descrição.
+  const cpf = form.getByRole('textbox', { name: 'CPF', exact: true });
+  await expect(cpf).toHaveAttribute('aria-invalid', 'true');
+  await expect(cpf).toHaveAccessibleDescription('Informe o CPF.');
+  await expect(form.getByRole('combobox', { name: 'Perfil na unidade', exact: true })).toHaveAccessibleDescription(/atribuídos depois, em Usuários\.$/);
   expect(calls.some((call) => call.key === 'POST /authorization/registrations')).toBe(false);
 
   // Ao sair do campo, a mensagem aparece sem esperar o envio.

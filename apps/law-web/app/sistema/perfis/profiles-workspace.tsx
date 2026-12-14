@@ -2,7 +2,7 @@
 
 import { tipProps } from '../../hint-layer';
 import { Fragment, useState, type FormEvent } from 'react';
-import { Dialog, PageHeading, PageShell } from '@fokus/ui';
+import { Dialog, Field, PageHeading, PageShell } from '@fokus/ui';
 import { Count, stagger } from '../../analytics/charts';
 import { lawSend, roleNames, type LawAuthorizationView, type LawRoleProfileView } from '../../../lib/law-api';
 import '../sistema.css';
@@ -264,10 +264,10 @@ export function ProfilesWorkspace() {
           <div className="permissions-dialog-heading"><div><h2 id="add-profile-title">Criar perfil</h2><p>O novo perfil herda as permissões iniciais do perfil-base.</p></div>
             <button type="button" aria-label="Fechar" onClick={() => setCreating(false)}><StreamIcon name="Remove-Square--Streamline-Ultimate.png" /></button></div>
           <form onSubmit={(event) => void createProfile(event)}>
-            <label className="permissions-field">Nome do perfil<input autoFocus maxLength={80} required value={profileName} onChange={(event) => setProfileName(event.target.value)} /></label>
-            <label className="permissions-field">Perfil-base<select value={baseRole} onChange={(event) => setBaseRole(event.target.value as LawAuthorizationView['role'])}>
+            <Field className="permissions-field" label="Nome do perfil">{(control) => <input {...control} autoFocus maxLength={80} required value={profileName} onChange={(event) => setProfileName(event.target.value)} />}</Field>
+            <Field className="permissions-field" label="Perfil-base">{(control) => <select {...control} value={baseRole} onChange={(event) => setBaseRole(event.target.value as LawAuthorizationView['role'])}>
               {(['judge', 'lead', 'server', 'administrator'] as const).map((role) => <option key={role} value={role}>{roleNames[role]}</option>)}
-            </select></label>
+            </select>}</Field>
             <p className="permissions-form-note">O perfil-base continua controlando as regras de sigilo. Alterações ficam na trilha da unidade.</p>
             <div className="permissions-form-actions"><button type="button" className="fs-btn" onClick={() => setCreating(false)}>Cancelar</button><button type="submit" className="fs-btn fs-btn-primary" disabled={saving}>{saving ? 'Criando…' : 'Criar perfil'}</button></div>
           </form>
