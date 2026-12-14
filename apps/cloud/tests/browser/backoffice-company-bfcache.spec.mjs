@@ -228,8 +228,9 @@ test('resposta antiga do dashboard não altera montagem nova nem cabeçalho', as
             return response;
         };
     });
+    // O cabeçalho lê /alerts desde a REI-793; a primeira chamada a /dashboard é a da montagem antiga.
     await page.route('**/api/backoffice/dashboard', async (route) => {
-        const old = ++calls === 2;
+        const old = ++calls === 1;
         if (old) { oldRequested(); await gate; }
         await route.fulfill({ json: { user: { name: old ? 'Pessoa Antiga' : 'Pessoa Atual', role: 'Administrador' }, metrics: { active_companies: old ? 991 : 17, active_people: 2, active_subscriptions: 3, mrr: 4 }, subscription_registrations_6m: [], alerts: [], recent_activity: [] } });
         if (old) completedOld();

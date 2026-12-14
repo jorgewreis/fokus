@@ -51,7 +51,8 @@ test('sidebar mantém nomes e foco visível ao navegar por teclado', async ({ pa
     await page.mouse.move(900, 800);
     await page.route('**/api/backoffice/auth/me', (route) => route.fulfill({ json: { admin: {
         id: 'PAD_TEST', name: 'Admin Teste', role: 'superadministrador',
-        permissions: ['platform.security.manage', 'platform.catalog.manage', 'platform.catalog.publish', 'platform.users.view', 'platform.subscriptions.manage', 'platform.payments.view'],
+        // O menu só mostra o que o perfil pode abrir (REI-793); Vouchers exige a própria permissão.
+        permissions: ['platform.security.manage', 'platform.catalog.manage', 'platform.catalog.publish', 'platform.users.view', 'platform.subscriptions.manage', 'platform.payments.view', 'platform.vouchers.manage'],
     } } }));
     await page.goto('/backoffice/empresas');
     await expect(page.locator('[data-backoffice-page="companies"]').first()).toBeVisible();

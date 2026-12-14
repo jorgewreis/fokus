@@ -845,7 +845,7 @@ test('acesso Fokus Law leva ao login único sem consultar e-mail antes da senha'
 });
 
 test('Fokus Law usa o mesmo toast do Backoffice para erro no acesso de suporte', async ({ page }) => {
-    await page.route('**/api/backoffice/auth/me', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ admin: { role: 'superadministrador', name: 'Superadmin Teste', email: 'superadmin@example.test' } }) }));
+    await page.route('**/api/backoffice/auth/me', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ admin: { role: 'superadministrador', name: 'Superadmin Teste', email: 'superadmin@example.test', permissions: ['platform.subscriptions.manage'] } }) }));
     await page.route('**/api/backoffice/support/law-context', (route) => route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ message: 'Erro interno.' }) }));
     await page.goto('/marketing/products/fokus-law.html');
     await page.getByRole('button', { name: 'Acesso de suporte', exact: true }).click();
