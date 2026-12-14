@@ -1,3 +1,5 @@
+import { createRequire } from 'node:module';
+import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { NextConfig } from 'next';
 
@@ -62,8 +64,12 @@ const legacyRoutes: ReadonlyArray<readonly [string, string]> = [
   ['/audit', '/sistema/auditoria'],
 ];
 
+// app/fokus-styles.scss monta só as partes do Fokus Styles que o Law usa, a partir do código-fonte do pacote.
+const fokusStylesRoot = dirname(createRequire(import.meta.url).resolve('fokus-styles/package.json'));
+
 const nextConfig: NextConfig = {
   transpilePackages: ['@fokus/ui'],
+  sassOptions: { loadPaths: [fokusStylesRoot] },
   // Build autocontido para publicar só o artefato no servidor, sem npm install lá.
   output: process.env.LAW_WEB_STANDALONE === 'true' ? 'standalone' : undefined,
   outputFileTracingRoot: fileURLToPath(new URL('../..', import.meta.url)),

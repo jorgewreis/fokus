@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { headers } from 'next/headers';
 import { readServerSession } from '../lib/server-session';
 import type { ReactNode } from 'react';
-import 'fokus-styles';
+import './fokus-styles.scss';
 import { AppShell } from './app-shell';
 import { themeBootScript } from './theme/theme';
 import '@fontsource/bebas-neue/latin-400.css';
