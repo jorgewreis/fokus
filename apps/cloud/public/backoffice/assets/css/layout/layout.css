@@ -1,5 +1,5 @@
 /* DEFINE PAGE CONTAINERS */
-@import url("container.css?v=20260916-fokus-styles-migration-v3");
+@import url("container.css?v=20261214-rei-792-tokens");
 
 /* DEFINE DISPLAY UTILITIES */
 @import url("display.css?v=20260916-fokus-styles-migration-v3");
@@ -26,4 +26,4 @@
 @import url("divider.css?v=20260916-fokus-styles-migration-v3");
 
 /* DEFINE SIDEBAR LAYOUT */
-@import url("sidebar.css?v=20260916-fokus-styles-migration-v3");
+@import url("sidebar.css?v=20261214-rei-792-tokens");
