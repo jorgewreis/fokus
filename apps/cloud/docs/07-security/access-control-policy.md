@@ -90,6 +90,30 @@ continua levando ao login.
 - Auditoria para eventos administrativos.
 - Mascaramento de dados pessoais em historicos quando nao houver necessidade operacional.
 
+## CSRF na API
+
+Toda escrita em `/api` exige o cabecalho `X-CSRF-TOKEN` igual ao token da
+sessao (`RequireApiCsrfToken`), alem do mesmo site. O token vem de
+`GET /api/csrf-token`. Login, MFA e logout trocam o token; o cliente
+`public/assets/js/api-client.js` trata a resposta 419 buscando um token novo e
+repetindo a requisicao uma unica vez. A recusa acontece antes da acao, entao a
+repeticao nao duplica efeito.
+
+Rotas isentas, cada uma autenticada por outro meio:
+
+| Rota | Autenticacao no lugar do CSRF |
+| -- | -- |
+| `POST /api/oauth/token` | Troca servidor a servidor com PKCE e codigo de uso unico. |
+| `POST /api/internal/law/people/registrations` e `/invitations` | Assinatura HMAC do law-api (`VerifyLawServiceSignature`), sem sessao. |
+| `POST /api/webhooks/mercado-pago` | Assinatura `x-signature` do Mercado Pago, com limite de taxa. |
+| `POST /api/integrations/usage` | Segredo compartilhado no cabecalho `X-Fokus-Usage-Secret`, com limite de taxa. |
+
+O teste `test_every_api_mutation_is_csrf_protected_or_explicitly_exempt`
+falha se uma rota nova de escrita escapar do CSRF sem entrar nesta tabela.
+A suite de testes desliga o middleware por padrao (ambiente `testing`); os
+testes de CSRF trocam o ambiente para `local` e exercitam a recusa e o aceite
+no portal e no backoffice.
+
 ## Testes minimos
 
 - Usuario de uma empresa nao acessa dados de outra.
