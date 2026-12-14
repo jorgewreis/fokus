@@ -27,13 +27,16 @@ auditoria.
 - Administracao do catalogo comercial.
 - Administracao de vouchers.
 - Consulta e acoes controladas sobre assinaturas.
-- Gestao comercial de empresas/clientes.
+- Gestao comercial de empresas/clientes, incluindo cadastro assistido: o
+  administrador define a senha inicial do responsavel, registra o aceite dos
+  Termos e da Politica de Privacidade em nome dele e pode corrigir razao social,
+  nome, CPF e e-mail do responsavel (decisao de 14/12/2026, REI-790).
 - Conciliacao com Mercado Pago.
 - Auditoria detalhada das acoes sensiveis.
 
 ### Fora do escopo
 
-- Alteracao de CPF, CNPJ, nome civil ou razao social.
+- Alteracao do CPF ou CNPJ da empresa.
 - Gestao de usuarios clientes, vinculos e perfis do portal.
 - Reset assistido de senha de clientes.
 - Acesso operacional aos dados dos produtos Fokus Law ou Fokus Lead.
