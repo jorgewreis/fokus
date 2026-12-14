@@ -34,7 +34,7 @@ export function bezierPoints(value: string): string | null {
 
 export function readMotionTokens(read: (name: string) => string): MotionTokens {
   return {
-    fast: seconds(read('--law-motion-duration-fast'), 0.2),
+    fast: seconds(read('--law-motion-duration-fast'), 0.22),
     base: seconds(read('--law-motion-duration-base'), 0.42),
     slow: seconds(read('--law-motion-duration-slow'), 0.6),
     stagger: seconds(read('--law-motion-stagger'), 0.06),

@@ -9,8 +9,8 @@
   border-radius: var(--law-radius-card);
   background: light-dark(rgba(255, 255, 255, 0.92), oklch(0.245 0.012 300 / 0.92));
   box-shadow: 0 1px 2px light-dark(rgba(30, 26, 38, 0.04), oklch(0.12 0.024 299.8 / 0.088));
-  animation: perm-enter 0.42s ease both;
-  animation-delay: calc(var(--i, 0) * 60ms);
+  animation: perm-enter var(--law-motion-duration-base) ease both;
+  animation-delay: calc(var(--i, 0) * var(--law-motion-stagger));
 }
 
 .perm-card__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
@@ -33,7 +33,7 @@
 .perm-insight {
   margin: 0 0 12px; padding: 10px 14px; border-radius: var(--law-radius-sm); border: 1px solid light-dark(#DCD6E6, oklch(0.342 0.02 302.9));
   background: linear-gradient(90deg, light-dark(#ECE7F3, oklch(0.312 0.015 304.8)) 0%, light-dark(#F1F3E6, oklch(0.2 0.017 113.8)) 100%); color: light-dark(#3B1F5C, oklch(0.863 0.081 301.7)); font-size: 13px;
-  animation: perm-enter 0.42s ease both; animation-delay: 240ms;
+  animation: perm-enter var(--law-motion-duration-base) ease both; animation-delay: 240ms;
 }
 
 /* Gráficos */
@@ -44,13 +44,13 @@
 .perm-bars li { display: grid; grid-template-columns: 110px minmax(0, 1fr) 32px; align-items: center; gap: 10px; font-size: 13px; color: light-dark(#1E1A26, oklch(0.913 0.024 299.8)); }
 .perm-bars__track { height: 10px; border-radius: var(--law-radius-xs); background: light-dark(#F0EEF4, oklch(0.302 0.007 301.4)); overflow: hidden; }
 /* Uma série só (pessoas por perfil): uma cor, a primeira categórica, que contrasta com a trilha nos dois temas. */
-.perm-bars__fill { display: block; height: 100%; border-radius: var(--law-radius-xs); background: var(--law-chart-cat-1); transition: width 0.6s ease; animation: perm-grow 0.6s ease both; transform-origin: left; }
+.perm-bars__fill { display: block; height: 100%; border-radius: var(--law-radius-xs); background: var(--law-chart-cat-1); transition: width var(--law-motion-duration-slow) ease; animation: perm-grow var(--law-motion-duration-slow) ease both; transform-origin: left; }
 .perm-bars b { font-family: 'JetBrains Mono', ui-monospace, monospace; font-weight: 500; text-align: right; }
 
 .perm-donut { display: flex; align-items: center; gap: 20px; position: relative; }
 .perm-donut svg { flex: none; }
 .perm-donut__track { fill: none; stroke: light-dark(#F0EEF4, oklch(0.302 0.007 301.4)); stroke-width: 4; }
-.perm-donut__segment { stroke-width: 4; transition: stroke-dasharray 0.6s ease; animation: perm-fade 0.6s ease both; }
+.perm-donut__segment { stroke-width: 4; transition: stroke-dasharray var(--law-motion-duration-slow) ease; animation: perm-fade var(--law-motion-duration-slow) ease both; }
 .perm-donut__value {
   position: absolute; left: 66px; top: 50%; transform: translate(-50%, -50%);
   color: light-dark(#1E1A26, oklch(0.913 0.024 299.8)); font-family: var(--law-font-display, 'Bebas Neue', sans-serif); font-size: 30px; font-weight: 400; line-height: 1;
@@ -76,7 +76,7 @@
 
 .perm-dot {
   width: 14px; height: 14px; padding: 0; border-radius: 50%; border: 1.5px solid light-dark(#B8B2C2, oklch(0.503 0.023 302.8)); background: transparent;
-  cursor: pointer; transition: transform 0.18s ease, background 0.18s ease, border-color 0.18s ease;
+  cursor: pointer; transition: transform var(--law-motion-duration-quick) ease, background var(--law-motion-duration-quick) ease, border-color var(--law-motion-duration-quick) ease;
 }
 .perm-dot.is-on { background: light-dark(#3B1F5C, oklch(0.863 0.081 301.7)); border-color: light-dark(#3B1F5C, oklch(0.863 0.081 301.7)); }
 .perm-dot:hover:not(:disabled) { transform: scale(1.15); }
@@ -150,7 +150,7 @@
 .perm-subs__who { display: flex; flex-direction: column; min-width: 0; }
 .perm-subs__who span { font-size: 12px; }
 .perm-subs__track { position: relative; height: 22px; background: light-dark(#F3F0F6, oklch(0.2 0.009 308.4)); border-radius: var(--law-radius-xs); }
-.perm-subs__bar { position: absolute; top: 0; bottom: 0; border-radius: var(--law-radius-xs); transform-origin: left center; animation: perm-subs-grow 480ms ease-out both; animation-delay: calc(var(--i, 0) * 60ms); }
+.perm-subs__bar { position: absolute; top: 0; bottom: 0; border-radius: var(--law-radius-xs); transform-origin: left center; animation: perm-subs-grow var(--law-motion-duration-base) ease-out both; animation-delay: calc(var(--i, 0) * var(--law-motion-stagger)); }
 .perm-subs__bar--active { background: light-dark(#5F6D1A, oklch(0.741 0.106 118.8)); }
 .perm-subs__bar--scheduled { background: light-dark(#9B84B5, oklch(0.618 0.076 305.8)); }
 .perm-subs__bar--ended, .perm-subs__bar--revoked { background: light-dark(#C5B8D6, oklch(0.482 0.044 305)); }

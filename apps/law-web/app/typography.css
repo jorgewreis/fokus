@@ -27,10 +27,19 @@
 
   --law-fs-number-xl: 40px;
 
-  /* Movimento (Etapa 4): durações e curva únicas para números, entradas e sparklines. Na fatia 3c viram alias do Fokus Styles. */
-  --law-motion-duration-fast: 200ms;
+  /* Movimento (Etapa 3c): toda transição e animação do Law usa esta escala (a guarda app/motion.test.ts recusa
+     duração solta). As duas mais curtas são as do Fokus Styles; as demais são próprias do Law.
+     - quick: resposta a passar o mouse, pressionar, trocar cor (150ms);
+     - fast: abrir e fechar menus, janelas, a paleta, trocas de visão (220ms);
+     - base: entrada de cartões e painéis (420ms);
+     - slow: barras e anéis crescendo até o valor (600ms);
+     - slower: linhas e áreas dos gráficos aparecendo (900ms).
+     Animações contínuas (`infinite`: carregando, ao vivo) têm ritmo próprio e ficam fora da escala. */
+  --law-motion-duration-quick: var(--fs-motion-duration-fast);
+  --law-motion-duration-fast: var(--fs-motion-duration-normal);
   --law-motion-duration-base: 420ms;
   --law-motion-duration-slow: 600ms;
+  --law-motion-duration-slower: 900ms;
   --law-motion-ease-out: cubic-bezier(.2, .7, .2, 1);
   --law-motion-ease-in: cubic-bezier(.4, 0, 1, 1);
   --law-motion-stagger: 60ms;
