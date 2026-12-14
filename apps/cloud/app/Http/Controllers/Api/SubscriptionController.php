@@ -611,7 +611,12 @@ class SubscriptionController extends Controller
     public function webhook(Request $request, BillingWebhookProcessor $processor)
     {
         $this->assertWebhookSignature($request);
-        $processor->process($request);
+        if ($processor->process($request) === 'in_progress') {
+            // Outra entrega do mesmo evento está em processamento. Uma resposta
+            // de erro faz o Mercado Pago reenviar depois, quando o evento já
+            // estará processado ou terá a reserva expirada.
+            return response()->json(['received' => false, 'message' => 'Evento em processamento.'], 409);
+        }
 
         return response()->json(['received' => true]);
     }
