@@ -23,6 +23,13 @@ EXPECTED_NEW_MIGRATIONS = [
     '2026_11_15_120000_create_law_beta_applications_table.php',
     '2026_12_03_000001_add_customer_totp_and_oidc_codes.php',
     '2026_12_05_000001_create_oidc_mfa_recovery_requests.php',
+    '2026_12_06_200000_add_law_projection_keys_to_law_units.php',
+    '2026_12_09_000001_link_users_to_platform_admins_for_law_support.php',
+    '2026_12_10_000001_add_totp_to_platform_admins.php',
+    '2026_12_10_000002_add_law_unit_to_oidc_authorization_codes.php',
+    '2026_12_10_000003_create_platform_mfa_reset_tokens.php',
+    '2026_12_13_000001_add_session_generation_to_platform_admins.php',
+    '2026_12_14_000001_create_usage_ingestion_credentials.php',
 ]
 EXCLUDED = {'.git', 'vendor', 'node_modules', 'storage', 'test-results', 'playwright-report', '__pycache__'}
 # These are distinct verified execution results: absence of automatic rollback in
@@ -113,7 +120,7 @@ def verify(baseline_dir, candidate_dir, baseline_manifest, candidate_manifest, e
     new = sorted(candidate_migrations - baseline_migrations)
     if (new != EXPECTED_NEW_MIGRATIONS
             or baseline_migrations - candidate_migrations or evidence.get('new_migrations') != new):
-        raise ValueError('Expected exactly eleven named new migrations including the Law Beta, forward-only authority and idempotency migrations, and no removed baseline migration')
+        raise ValueError('Expected exactly eighteen named new migrations including the Law Beta, forward-only authority and idempotency migrations, and no removed baseline migration')
     if evidence.get('recovery_strategy') not in ('roll-forward', 'validated-backup-restore'):
         raise ValueError('Unsafe or missing recovery strategy')
     if evidence.get('tasks_enabled') is not False or evidence.get('publication_authorized') is not False:
