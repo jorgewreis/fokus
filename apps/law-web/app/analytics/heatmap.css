@@ -5,7 +5,7 @@
 .heatmap__svg { display: block; overflow: visible; }
 .heatmap__axis { font-size: 10px; fill: var(--law-chart-axis); }
 .heatmap__cell { cursor: default; outline: none; }
-.heatmap__cell rect { transition: opacity 160ms ease, stroke-width 160ms ease; stroke: var(--law-chart-mark-ring); stroke-width: 0; }
+.heatmap__cell rect { transition: opacity var(--law-motion-duration-quick) ease, stroke-width var(--law-motion-duration-quick) ease; stroke: var(--law-chart-mark-ring); stroke-width: 0; }
 .heatmap__cell--dim rect { opacity: 0.45; }
 .heatmap__cell:focus-visible rect, .heatmap__cell:hover rect { stroke: var(--law-ink); stroke-width: 2; }
 .heatmap__late { fill: var(--law-chart-status-critical); stroke: var(--law-chart-mark-ring); stroke-width: 1.5; }

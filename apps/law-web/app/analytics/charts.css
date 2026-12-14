@@ -22,7 +22,7 @@
 .analytics__sub { margin: 2px 0 0; font-size: 12px; line-height: 16px; color: var(--law-text-support); }
 .analytics__head-actions { flex: none; }
 .analytics__pills { display: inline-flex; gap: 2px; padding: 2px; border-radius: var(--law-radius-sm); background: light-dark(rgb(59 31 92 / .06), oklch(0.863 0.081 301.7 / 0.06)); }
-.analytics__pills button { padding: 3px 10px; border: 0; border-radius: var(--law-radius-xs); background: transparent; color: var(--law-text-support); font: inherit; font-size: 12px; font-weight: 500; line-height: 16px; cursor: pointer; transition: background 160ms ease, color 160ms ease; }
+.analytics__pills button { padding: 3px 10px; border: 0; border-radius: var(--law-radius-xs); background: transparent; color: var(--law-text-support); font: inherit; font-size: 12px; font-weight: 500; line-height: 16px; cursor: pointer; transition: background var(--law-motion-duration-quick) ease, color var(--law-motion-duration-quick) ease; }
 .analytics__pills button:hover { color: var(--law-text-main); }
 .analytics__pills button[aria-pressed='true'] { background: light-dark(#fff, oklch(0.245 0.012 300)); color: var(--law-text-title); box-shadow: 0 1px 2px light-dark(rgb(59 31 92 / .14), oklch(0.12 0.03 301.7 / 0.308)); }
 .analytics__pills button:focus-visible, .analytics__more:focus-visible, .analytics__columns li:focus-visible, .analytics__plot svg:focus-visible { outline: 2px solid var(--law-primary); outline-offset: 2px; }
@@ -37,7 +37,7 @@
 .analytics__indicator dd { display: flex; align-items: baseline; gap: 8px; }
 .analytics__indicator dd small { font-family: var(--law-font-text); font-size: 13px; line-height: 20px; font-weight: 500; letter-spacing: 0; color: var(--law-text-support); }
 .analytics__ctx { margin: 8px 0 0; font-size: 12px; line-height: 16px; color: var(--law-text-support); }
-.analytics__insight { display: flex; align-items: flex-start; gap: 8px; margin: 12px 0 0; padding: 10px 14px; border: 0; border-radius: var(--law-radius-sm); background: light-dark(rgb(241 244 220 / .8), oklch(0.3 0.029 112.8 / 0.8)); color: var(--law-alert-success-ink); font-size: 13px; line-height: 20px; font-weight: 500; backdrop-filter: blur(10px); animation: analytics-rise 420ms cubic-bezier(.2, .7, .2, 1) 320ms both; }
+.analytics__insight { display: flex; align-items: flex-start; gap: 8px; margin: 12px 0 0; padding: 10px 14px; border: 0; border-radius: var(--law-radius-sm); background: light-dark(rgb(241 244 220 / .8), oklch(0.3 0.029 112.8 / 0.8)); color: var(--law-alert-success-ink); font-size: 13px; line-height: 20px; font-weight: 500; backdrop-filter: blur(10px); animation: analytics-rise var(--law-motion-duration-base) var(--law-motion-ease-out) 320ms both; }
 .analytics__insight .stream-icon { flex: none; margin-top: 2px; }
 
 /* Legenda, colunas empilhadas e tooltip. */
@@ -50,10 +50,10 @@
 .analytics__line-sample--dash-dot { width: 8px; height: 8px; border-radius: 50%; border: 2px solid var(--law-chart-comparison); display: inline-block; background: var(--law-chart-mark-ring); }
 .analytics__columns li { position: relative; }
 .analytics__column-track { background: light-dark(rgb(59 31 92 / .06), oklch(0.863 0.081 301.7 / 0.06)); }
-.analytics__stack { display: flex; flex-direction: column-reverse; width: 100%; gap: 2px; transform-origin: bottom; animation: analytics-grow 600ms cubic-bezier(.2, .7, .2, 1) both; animation-delay: calc(var(--i, 0) * 70ms + 120ms); transition: height 400ms ease; }
-.analytics__seg { display: block; min-height: 3px; border-radius: var(--law-radius-xs); transition: flex-grow 400ms ease; }
+.analytics__stack { display: flex; flex-direction: column-reverse; width: 100%; gap: 2px; transform-origin: bottom; animation: analytics-grow var(--law-motion-duration-slow) var(--law-motion-ease-out) both; animation-delay: calc(var(--i, 0) * 70ms + 120ms); transition: height var(--law-motion-duration-base) ease; }
+.analytics__seg { display: block; min-height: 3px; border-radius: var(--law-radius-xs); transition: flex-grow var(--law-motion-duration-base) ease; }
 .analytics__column-value--peak { padding: 0 6px; border-radius: var(--law-radius-xs); background: var(--law-text-main); color: light-dark(#fff, oklch(0.245 0.012 300)); }
-.analytics__tooltip { position: absolute; z-index: 5; bottom: calc(100% - 4px); left: 50%; transform: translateX(-50%); min-width: 150px; padding: 8px 10px; display: grid; gap: 4px; border-radius: var(--law-radius-sm); background: light-dark(#fff, oklch(0.245 0.012 300)); box-shadow: 0 8px 24px light-dark(rgb(59 31 92 / .22), oklch(0.12 0.03 301.7 / 0.484)); font-size: 12px; line-height: 16px; color: var(--law-text-main); pointer-events: none; animation: analytics-rise 140ms ease-out both; }
+.analytics__tooltip { position: absolute; z-index: 5; bottom: calc(100% - 4px); left: 50%; transform: translateX(-50%); min-width: 150px; padding: 8px 10px; display: grid; gap: 4px; border-radius: var(--law-radius-sm); background: light-dark(#fff, oklch(0.245 0.012 300)); box-shadow: 0 8px 24px light-dark(rgb(59 31 92 / .22), oklch(0.12 0.03 301.7 / 0.484)); font-size: 12px; line-height: 16px; color: var(--law-text-main); pointer-events: none; animation: analytics-rise var(--law-motion-duration-quick) ease-out both; }
 .analytics__tooltip b { font-weight: 600; }
 .analytics__tooltip span { display: flex; align-items: center; gap: 6px; }
 .analytics__tooltip i { width: 8px; height: 8px; border-radius: var(--law-radius-xs); display: inline-block; }
@@ -65,14 +65,14 @@
 .analytics__donut { width: 160px; height: 160px; }
 .analytics__donut-track { fill: none; stroke: light-dark(rgb(59 31 92 / .07), oklch(0.863 0.081 301.7 / 0.07)); stroke-width: 20; }
 /* O desenho de entrada dos arcos, do anel e da linha é do GSAP (DrawSVG, gsap/use-gsap.ts); aqui só a transição de dado. */
-.analytics__arc { fill: none; stroke-width: 20; transition: stroke-dasharray 500ms ease, stroke-dashoffset 500ms ease, opacity 160ms ease; cursor: pointer; outline: none; }
+.analytics__arc { fill: none; stroke-width: 20; transition: stroke-dasharray var(--law-motion-duration-slow) ease, stroke-dashoffset var(--law-motion-duration-slow) ease, opacity var(--law-motion-duration-quick) ease; cursor: pointer; outline: none; }
 .analytics__arc:focus-visible { stroke-width: 24; }
 .analytics__arc--dim { opacity: .35; }
 .analytics__donut-center { position: absolute; left: 0; top: 0; width: 160px; height: 160px; display: grid; place-content: center; text-align: center; pointer-events: none; }
 .analytics__donut-num { font-family: var(--law-font-display); font-size: 40px; line-height: 40px; letter-spacing: .02em; color: var(--law-text-main); }
 .analytics__donut-lab { max-width: 80px; font-size: 11px; line-height: 14px; color: var(--law-text-support); }
 .analytics__donut-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
-.analytics__donut-list li { display: grid; grid-template-columns: 10px 1fr auto 44px; align-items: center; gap: 8px; font-size: 13px; line-height: 20px; padding: 2px 4px; border-radius: var(--law-radius-xs); transition: background 160ms ease; }
+.analytics__donut-list li { display: grid; grid-template-columns: 10px 1fr auto 44px; align-items: center; gap: 8px; font-size: 13px; line-height: 20px; padding: 2px 4px; border-radius: var(--law-radius-xs); transition: background var(--law-motion-duration-quick) ease; }
 .analytics__donut-list li:hover { background: light-dark(rgb(59 31 92 / .06), oklch(0.863 0.081 301.7 / 0.06)); }
 .analytics__donut-list i { width: 8px; height: 8px; border-radius: var(--law-radius-xs); }
 .analytics__donut-list b { font-family: var(--law-font-mono); font-weight: 600; }
@@ -89,8 +89,8 @@
 .analytics__grid { stroke: light-dark(rgb(59 31 92 / .1), oklch(0.863 0.081 301.7 / 0.1)); stroke-dasharray: 2 4; }
 .analytics__axis { fill: var(--law-chart-axis); font-size: 11px; font-family: var(--law-font-mono); }
 .analytics__line { fill: none; stroke: var(--law-chart-line); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
-.analytics__line--prev { stroke: var(--law-chart-comparison); stroke-width: 2; stroke-dasharray: .018 .018; animation: analytics-fade 900ms ease both; }
-.analytics__area { animation: analytics-fade 900ms ease 200ms both; }
+.analytics__line--prev { stroke: var(--law-chart-comparison); stroke-width: 2; stroke-dasharray: .018 .018; animation: analytics-fade var(--law-motion-duration-slower) ease both; }
+.analytics__area { animation: analytics-fade var(--law-motion-duration-slower) ease 200ms both; }
 .analytics__cursor { stroke: light-dark(rgb(59 31 92 / .35), oklch(0.863 0.081 301.7 / 0.35)); stroke-dasharray: 3 3; }
 .analytics__dot { fill: var(--law-chart-line); stroke: var(--law-chart-mark-ring); stroke-width: 2; }
 .analytics__dot--prev { fill: var(--law-chart-mark-ring); stroke: var(--law-chart-comparison); }
@@ -99,7 +99,7 @@
 /* Tabela com anéis. */
 .analytics__ring { display: block; }
 .analytics__ring-track { fill: none; stroke: light-dark(rgb(59 31 92 / .1), oklch(0.863 0.081 301.7 / 0.1)); stroke-width: 3.5; }
-.analytics__ring-fill { fill: none; stroke-width: 3.5; stroke-linecap: round; transition: stroke-dasharray 500ms ease; }
+.analytics__ring-fill { fill: none; stroke-width: 3.5; stroke-linecap: round; transition: stroke-dasharray var(--law-motion-duration-slow) ease; }
 .analytics__ring-cell { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
 .analytics .central-dot--soon, .analytics .cube--soon { background: var(--law-chart-status-warning); }
 .analytics__table thead th:last-child { text-align: right; }
@@ -117,7 +117,7 @@
 
 /* O tooltip entra só com opacidade: a animação de subida zerava o translateX que o centraliza. */
 @keyframes law-tip-in { from { opacity: 0; } }
-.analytics__tooltip { animation: law-tip-in 140ms ease-out both; }
+.analytics__tooltip { animation: law-tip-in var(--law-motion-duration-quick) ease-out both; }
 .analytics__columns li:hover, .analytics__columns li:focus-visible, .deadlines-chart__bars li:hover, .deadlines-chart__bars li:focus-visible { z-index: 6; }
 @media (prefers-reduced-motion: reduce) { .analytics__tooltip { animation: none; } }
 /* Tooltip levado para o body: flutua sobre o alvo sem entrar no fluxo do card. */

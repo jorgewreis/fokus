@@ -1,7 +1,7 @@
 /* Painel geral: reaproveita a grade e os cartões da Central e acrescenta a etiqueta do módulo e o botão de remover. */
 .home-card__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
 .home-card__tools { display: inline-flex; align-items: center; gap: 2px; }
-.home-card__btn { font: inherit; font-size: 16px; line-height: 1; min-width: 24px; height: 24px; padding: 0; border: 0; border-radius: var(--law-radius-md); background: transparent; color: var(--law-text-support); cursor: pointer; opacity: 0; transition: opacity 120ms ease, background 120ms ease; }
+.home-card__btn { font: inherit; font-size: 16px; line-height: 1; min-width: 24px; height: 24px; padding: 0; border: 0; border-radius: var(--law-radius-md); background: transparent; color: var(--law-text-support); cursor: pointer; opacity: 0; transition: opacity var(--law-motion-duration-quick) ease, background var(--law-motion-duration-quick) ease; }
 .home-card__btn.is-on { opacity: 1; background: light-dark(#eef0d8, oklch(0.305 0.029 110.9)); }
 .home-card:hover .home-card__btn, .home-card:focus-within .home-card__btn, .home-card__btn:focus-visible { opacity: 1; }
 .home-card__btn:hover { background: light-dark(#efe9f7, oklch(0.307 0.018 305.3)); color: var(--law-text-main); }

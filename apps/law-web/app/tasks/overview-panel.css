@@ -13,9 +13,9 @@
   border-radius: var(--law-radius-card);
   background: light-dark(rgba(255, 255, 255, 0.92), oklch(0.245 0.012 300 / 0.92));
   box-shadow: 0 1px 2px light-dark(rgba(30, 26, 38, 0.04), oklch(0.12 0.024 299.8 / 0.088));
-  transition: box-shadow 0.2s ease, transform 0.2s ease;
-  animation: ov-enter 0.42s ease both;
-  animation-delay: calc(var(--i, 0) * 60ms);
+  transition: box-shadow var(--law-motion-duration-fast) ease, transform var(--law-motion-duration-fast) ease;
+  animation: ov-enter var(--law-motion-duration-base) ease both;
+  animation-delay: calc(var(--i, 0) * var(--law-motion-stagger));
 }
 .ov-card:focus-within, .ov-card:hover { box-shadow: 0 4px 14px light-dark(rgba(59, 31, 92, 0.10), oklch(0.12 0.03 301.7 / 0.22)); transform: translateY(-1px); }
 
@@ -37,7 +37,7 @@
 .ov-insight {
   margin: 0; padding: 10px 14px; border-radius: var(--law-radius-sm); border: 1px solid light-dark(#DCD6E6, oklch(0.342 0.02 302.9));
   background: linear-gradient(90deg, light-dark(#ECE7F3, oklch(0.312 0.015 304.8)) 0%, light-dark(#F1F3E6, oklch(0.2 0.017 113.8)) 100%); color: light-dark(#3B1F5C, oklch(0.863 0.081 301.7)); font-size: 13px;
-  animation: ov-enter 0.42s ease both; animation-delay: 240ms;
+  animation: ov-enter var(--law-motion-duration-base) ease both; animation-delay: 240ms;
 }
 
 .ov-charts { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 12px; }
@@ -46,7 +46,7 @@
 .ov-bars li { display: grid; grid-template-columns: 180px minmax(0, 1fr) 40px; align-items: center; gap: 10px; font-size: 13px; color: light-dark(#1E1A26, oklch(0.913 0.024 299.8)); }
 .ov-bars__label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ov-bars__track { height: 10px; border-radius: var(--law-radius-xs); background: var(--law-chart-track); overflow: hidden; }
-.ov-bars__fill { display: block; height: 100%; border-radius: var(--law-radius-xs); background: var(--law-chart-status-good); transition: width 0.6s ease; animation: ov-grow 0.6s ease both; transform-origin: left; }
+.ov-bars__fill { display: block; height: 100%; border-radius: var(--law-radius-xs); background: var(--law-chart-status-good); transition: width var(--law-motion-duration-slow) ease; animation: ov-grow var(--law-motion-duration-slow) ease both; transform-origin: left; }
 .ov-bars__fill.is-late { background: var(--law-chart-status-critical); }
 .ov-bars b { font-family: 'JetBrains Mono', ui-monospace, monospace; font-weight: 500; text-align: right; }
 
@@ -55,7 +55,7 @@
 .ov-donut svg { flex: none; }
 .ov-donut__track { fill: none; stroke: var(--law-chart-track); stroke-width: 4; }
 /* O desenho de entrada é do GSAP (DrawSVG); aqui só a transição quando o dado muda. */
-.ov-donut__segment { transition: stroke-dasharray 0.6s ease; }
+.ov-donut__segment { transition: stroke-dasharray var(--law-motion-duration-slow) ease; }
 .ov-legend { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; font-size: 13px; }
 .ov-legend li { display: grid; grid-template-columns: 10px 1fr auto; align-items: center; gap: 8px; min-width: 150px; }
 .ov-legend i { width: 10px; height: 10px; border-radius: var(--law-radius-xs); }

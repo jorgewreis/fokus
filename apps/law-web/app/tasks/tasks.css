@@ -218,7 +218,7 @@
 .signature-settings__fields input, .signature-settings__fields select { padding: 6px 8px; border: 1px solid var(--task-line); border-radius: var(--law-radius-md); color: var(--law-ink); background: var(--law-surface); font: inherit; }
 .notice { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; padding: 8px 10px; border: 1px solid var(--task-line); border-radius: var(--law-radius-sm); }
 .notice--read { opacity: .7; }
-.message-preview { margin-top: 16px; padding: 16px; border: 1px solid var(--task-line); border-radius: var(--law-radius-lg); background: light-dark(#fff, oklch(0.245 0.012 300)); animation: mp-in .35s ease both; }
+.message-preview { margin-top: 16px; padding: 16px; border: 1px solid var(--task-line); border-radius: var(--law-radius-lg); background: light-dark(#fff, oklch(0.245 0.012 300)); animation: mp-in var(--law-motion-duration-base) ease both; }
 .message-preview__head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
 .message-preview h2 { margin: 0 0 2px; font-size: 16px; }
 .message-preview__table { width: 100%; margin-top: 12px; border-collapse: collapse; font-size: 13px; }

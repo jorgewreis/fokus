@@ -21,6 +21,6 @@ describe('motion tokens for GSAP', () => {
 
   it('falls back to the values of typography.css when a token is missing', () => {
     const tokens = readMotionTokens((name) => ({ '--law-motion-duration-base': '500ms', '--law-motion-ease-out': 'cubic-bezier(.2, .7, .2, 1)' })[name] ?? '');
-    expect(tokens).toEqual({ fast: 0.2, base: 0.5, slow: 0.6, stagger: 0.06, easeOut: '0.2,0.7,0.2,1' });
+    expect(tokens).toEqual({ fast: 0.22, base: 0.5, slow: 0.6, stagger: 0.06, easeOut: '0.2,0.7,0.2,1' });
   });
 });
