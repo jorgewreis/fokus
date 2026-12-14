@@ -1,0 +1,74 @@
+/**
+ * Camada de leitura do front (Etapa 3b): cada GET da Law API vira uma consulta do TanStack Query, com cache,
+ * pedidos iguais unidos num só, cancelamento quando a tela sai e repetição só das falhas passageiras.
+ * As escritas continuam em `lawSend`; depois delas, `invalidateLaw` marca as leituras afetadas como velhas.
+ */
+import { QueryClient, isServer, queryOptions, useQuery } from '@tanstack/react-query';
+import type { LawWorkSpaceSummary } from '@fokus/contracts';
+import { LawApiError, lawGet } from './law-api';
+
+/** Uma leitura com menos de 30 s é reaproveitada ao trocar de tela; mais velha que isso, é refeita em segundo plano. */
+export const LAW_STALE_MS = 30_000;
+const MAX_RETRIES = 2;
+
+/**
+ * Repete só o que pode passar sozinho: rede fora (0), 408, 429 e 5xx, até duas vezes.
+ * Não repete 4xx (sessão, permissão, dado inválido), API sem endereço nem resposta com forma inesperada:
+ * a mesma pergunta daria a mesma resposta.
+ */
+export function shouldRetryLawRead(failureCount: number, error: unknown): boolean {
+  if (failureCount >= MAX_RETRIES || !(error instanceof LawApiError)) return false;
+  if (error.code === 'api_not_configured' || error.code === 'unexpected_payload') return false;
+  return error.status === 0 || error.status === 408 || error.status === 429 || error.status >= 500;
+}
+
+/** Espera 1 s e depois 2 s entre as tentativas. */
+export const lawRetryDelay = (attempt: number): number => Math.min(1_000 * 2 ** attempt, 4_000);
+
+export function createLawQueryClient(): QueryClient {
+  return new QueryClient({
+    defaultOptions: {
+      queries: { staleTime: LAW_STALE_MS, retry: shouldRetryLawRead, retryDelay: lawRetryDelay },
+      // Uma escrita repetida sozinha poderia gravar duas vezes; quem decide repetir é a pessoa.
+      mutations: { retry: false },
+    },
+  });
+}
+
+let browserClient: QueryClient | undefined;
+
+/**
+ * No navegador, um cliente só para a vida da página, que também atende código fora de componentes
+ * (funções `load()` das telas). No servidor, um novo a cada chamada, para nada de uma requisição vazar para outra.
+ */
+export function getLawQueryClient(): QueryClient {
+  if (isServer) return createLawQueryClient();
+  browserClient ??= createLawQueryClient();
+  return browserClient;
+}
+
+/** A chave é o próprio caminho, com a query string: duas telas que leem o mesmo caminho dividem a resposta. */
+export const lawQueryKey = (path: string) => ['law', path] as const;
+
+export function lawQuery<T>(path: string, guard?: (value: unknown) => value is T) {
+  return queryOptions({
+    queryKey: lawQueryKey(path),
+    queryFn: ({ signal }) => lawGet<T>(path, guard, { signal }),
+  });
+}
+
+/** Marca como velhas as leituras cujo caminho começa por `prefix`; as que estão na tela são refeitas na hora. */
+export function invalidateLaw(prefix: string): Promise<void> {
+  return getLawQueryClient().invalidateQueries({
+    predicate: (query) => query.queryKey[0] === 'law' && typeof query.queryKey[1] === 'string' && query.queryKey[1].startsWith(prefix),
+  });
+}
+
+const isSpaceList = (value: unknown): value is LawWorkSpaceSummary[] => Array.isArray(value);
+export const workspacesQuery = () => lawQuery<LawWorkSpaceSummary[]>('/workspaces', isSpaceList);
+
+/** Os espaços de trabalho da unidade, para componentes. Doze telas leem esta lista; o cache faz um pedido só. */
+export const useWorkspaces = () => useQuery(workspacesQuery());
+
+/** A mesma lista, para código fora de componentes: devolve a do cache se ainda estiver nova. */
+export const fetchWorkspaces = (): Promise<LawWorkSpaceSummary[]> => getLawQueryClient().fetchQuery(workspacesQuery());

@@ -13,6 +13,7 @@ import { LAW_ANALYTICS_DEFAULT_LAYOUT, isLawAnalyticsLayout } from '@fokus/contr
 import { EmptyState, KpiChange, LoadingState, PageShell, Sparkline } from '@fokus/ui';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { lawApiBaseUrl, lawGet, lawSend } from '../../lib/law-api';
+import { fetchWorkspaces } from '../../lib/law-query';
 import { FloatingMenu } from '../floating-menu';
 import { useLawSession } from '../session-context';
 import { CardHead, Count, Donut, Pills, Ring, StackedColumns, Trend, percent, stagger, type Scope } from './charts';
@@ -104,7 +105,7 @@ function Analytics() {
   useEffect(() => {
     let active = true;
     Promise.all([
-      lawGet<LawWorkSpaceSummary[]>('/workspaces'),
+      fetchWorkspaces(),
       // Sem preferência salva (ou se ela não puder ser lida), a central abre no padrão.
       lawGet<LawAnalyticsLayout>('/me/view-preferences/analytics', isLawAnalyticsLayout).catch(() => LAW_ANALYTICS_DEFAULT_LAYOUT),
     ])
