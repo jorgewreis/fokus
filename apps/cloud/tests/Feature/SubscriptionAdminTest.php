@@ -267,7 +267,7 @@ class SubscriptionAdminTest extends TestCase
         $this->travel(8)->days();
         $this->artisan('fokus:expire-free-voucher-subscriptions')->assertSuccessful();
         $this->assertDatabaseHas('subscriptions', ['id' => $subscriptionId, 'status' => 'suspensa']);
-        $this->actingAs($admin, 'platform')->patchJson("/api/backoffice/subscriptions/{$subscriptionId}", ['action' => 'reativacao', 'reason' => 'Tentativa sem novo pagamento.'])
+        $this->actingAs($admin, 'platform')->patchJson("/api/backoffice/subscriptions/{$subscriptionId}", ['action' => 'reativacao', 'reason' => 'Tentativa sem novo pagamento.', 'expected_version' => $this->subscriptionVersion($subscriptionId)])
             ->assertUnprocessable();
         $newCheckout = $this->actingAs($admin, 'platform')->postJson('/api/backoffice/subscriptions/checkout', [
             'company_id' => $fixture['company_id'], 'product_code' => 'fokus-law', 'plan_code' => 'law-advocacia', 'cycle' => 'monthly',
@@ -330,18 +330,21 @@ class SubscriptionAdminTest extends TestCase
         $this->actingAs($admin, 'platform')->patchJson('/api/backoffice/subscriptions/'.$fixture['subscription_id'], [
             'action' => 'suspensao',
             'reason' => 'Revisão comercial solicitada.',
+            'expected_version' => $this->subscriptionVersion($fixture['subscription_id']),
         ])->assertOk()->assertJsonPath('status', 'aplicada');
         $this->assertDatabaseHas('subscriptions', ['id' => $fixture['subscription_id'], 'status' => 'suspensa']);
 
         $this->actingAs($admin, 'platform')->patchJson('/api/backoffice/subscriptions/'.$fixture['subscription_id'], [
             'action' => 'reativacao',
             'reason' => 'Revisão concluída.',
+            'expected_version' => $this->subscriptionVersion($fixture['subscription_id']),
         ])->assertOk();
         $this->assertDatabaseHas('subscriptions', ['id' => $fixture['subscription_id'], 'status' => 'ativa']);
 
         $this->actingAs($admin, 'platform')->patchJson('/api/backoffice/subscriptions/'.$fixture['subscription_id'], [
             'action' => 'cancelamento',
             'reason' => 'Encerramento solicitado pelo cliente.',
+            'expected_version' => $this->subscriptionVersion($fixture['subscription_id']),
         ])->assertOk()->assertJsonPath('status', 'agendada');
         $this->assertDatabaseHas('subscriptions', ['id' => $fixture['subscription_id'], 'status' => 'cancelamento_agendado']);
         $this->assertDatabaseCount('subscription_changes', 3);
@@ -364,6 +367,7 @@ class SubscriptionAdminTest extends TestCase
             'target_plan_id' => $targetPlanId,
             'billing_cycle' => 'annual',
             'amount' => 0,
+            'expected_version' => $this->subscriptionVersion($fixture['subscription_id']),
         ])->assertOk()->assertJsonPath('status', 'aguardando_pagamento');
 
         $this->assertDatabaseHas('subscriptions', ['id' => $fixture['subscription_id'], 'status' => 'ativa']);
@@ -383,6 +387,7 @@ class SubscriptionAdminTest extends TestCase
         $this->actingAs($admin, 'platform')->patchJson('/api/backoffice/subscriptions/'.$fixture['subscription_id'], [
             'action' => 'cancelamento_imediato',
             'reason' => 'Encerramento imediato aprovado.',
+            'expected_version' => $this->subscriptionVersion($fixture['subscription_id']),
         ])->assertOk()->assertJsonPath('status', 'aplicada');
 
         $this->assertDatabaseHas('subscriptions', [
@@ -457,18 +462,24 @@ class SubscriptionAdminTest extends TestCase
         ]);
     }
 
-    public function test_company_admin_can_delete_only_closed_subscription(): void
+    public function test_company_admin_deleting_closed_subscription_hides_it_and_keeps_billing_history(): void
     {
         $fixture = $this->subscriptionFixture(['status' => 'encerrada']);
         $user = User::find($fixture['user_id']);
+        $id = $fixture['subscription_id'];
+        $paymentsBefore = DB::table('payments')->where('subscription_id', $id)->count();
+        $itemsBefore = DB::table('subscription_items')->where('subscription_id', $id)->count();
+        $client = $this->actingAs($user)->withSession(['active_company_id' => $fixture['company_id']]);
 
-        $this->actingAs($user)->withSession(['active_company_id' => $fixture['company_id']])
-            ->deleteJson('/api/subscriptions/'.$fixture['subscription_id'])
-            ->assertOk()->assertJsonPath('message', 'Assinatura excluída definitivamente.');
+        $client->deleteJson('/api/subscriptions/'.$id)
+            ->assertOk()->assertJsonPath('message', 'Assinatura removida da sua lista. O histórico de cobrança continua guardado.');
 
-        $this->assertDatabaseMissing('subscriptions', ['id' => $fixture['subscription_id']]);
-        $this->assertDatabaseMissing('subscription_items', ['subscription_id' => $fixture['subscription_id']]);
-        $this->assertDatabaseMissing('payments', ['subscription_id' => $fixture['subscription_id']]);
+        $this->assertNotNull(DB::table('subscriptions')->where('id', $id)->value('deleted_at'));
+        $this->assertSame($user->id, DB::table('subscriptions')->where('id', $id)->value('deleted_by'));
+        $this->assertSame($paymentsBefore, DB::table('payments')->where('subscription_id', $id)->count());
+        $this->assertSame($itemsBefore, DB::table('subscription_items')->where('subscription_id', $id)->count());
+        $this->assertNotContains($id, array_column($client->getJson('/api/subscriptions')->assertOk()->json(), 'id'));
+        $client->deleteJson('/api/subscriptions/'.$id)->assertStatus(422);
     }
 
     public function test_company_admin_cannot_delete_active_subscription(): void
@@ -480,6 +491,22 @@ class SubscriptionAdminTest extends TestCase
             ->deleteJson('/api/subscriptions/'.$fixture['subscription_id'])
             ->assertStatus(422);
         $this->assertDatabaseHas('subscriptions', ['id' => $fixture['subscription_id'], 'status' => 'ativa']);
+    }
+
+    public function test_backoffice_change_without_expected_version_is_refused(): void
+    {
+        $admin = $this->platformAdmin();
+        $fixture = $this->subscriptionFixture(['provider_subscription_id' => 'pre-version']);
+        Http::fake();
+
+        $this->actingAs($admin, 'platform')->patchJson('/api/backoffice/subscriptions/'.$fixture['subscription_id'], [
+            'action' => 'suspensao',
+            'reason' => 'Revisão comercial solicitada.',
+        ])->assertUnprocessable()->assertJsonValidationErrors('expected_version');
+
+        $this->assertDatabaseHas('subscriptions', ['id' => $fixture['subscription_id'], 'status' => 'ativa']);
+        $this->assertDatabaseCount('subscription_changes', 0);
+        Http::assertNothingSent();
     }
 
     public function test_downgrade_is_scheduled_and_command_applies_it_at_period_end(): void
@@ -496,6 +523,7 @@ class SubscriptionAdminTest extends TestCase
             'action' => 'downgrade',
             'reason' => 'Redução de escopo.',
             'target_plan_id' => $targetPlanId,
+            'expected_version' => $this->subscriptionVersion($fixture['subscription_id']),
         ])->assertOk()->assertJsonPath('status', 'agendada');
 
         $this->artisan('fokus:apply-subscription-changes')->expectsOutput('Alterações aplicadas: 1')->assertSuccessful();
@@ -509,7 +537,7 @@ class SubscriptionAdminTest extends TestCase
         $commercial = $this->platformAdmin('administrador_comercial');
         $superadmin = $this->platformAdmin();
         $fixture = $this->subscriptionFixture();
-        $payload = ['action' => 'override', 'reason' => 'Acordo comercial aprovado.', 'override' => ['monthly_amount' => 499.90, 'billing_cycle' => 'monthly']];
+        $payload = ['action' => 'override', 'reason' => 'Acordo comercial aprovado.', 'override' => ['monthly_amount' => 499.90, 'billing_cycle' => 'monthly'], 'expected_version' => $this->subscriptionVersion($fixture['subscription_id'])];
 
         $this->actingAs($commercial, 'platform')->patchJson('/api/backoffice/subscriptions/'.$fixture['subscription_id'], $payload)->assertForbidden();
         $this->withoutExceptionHandling()->actingAs($superadmin, 'platform')->patchJson('/api/backoffice/subscriptions/'.$fixture['subscription_id'], $payload)->assertOk();
@@ -594,10 +622,15 @@ class SubscriptionAdminTest extends TestCase
         $admin = $this->platformAdmin();
         $fixture = $this->subscriptionFixture();
         $url = '/api/backoffice/subscriptions/'.$fixture['subscription_id'];
-        $this->actingAs($admin, 'platform')->patchJson($url, ['action' => 'cancelamento', 'reason' => 'Encerrar ao final.'])->assertOk()->assertJsonPath('status', 'agendada');
+        $this->actingAs($admin, 'platform')->patchJson($url, ['action' => 'cancelamento', 'reason' => 'Encerrar ao final.', 'expected_version' => $this->subscriptionVersion($fixture['subscription_id'])])->assertOk()->assertJsonPath('status', 'agendada');
         $this->actingAs($admin, 'platform')->deleteJson($url.'/change', ['reason' => 'Cliente decidiu continuar.', 'expected_version' => 2])->assertOk();
         $this->assertDatabaseHas('subscriptions', ['id' => $fixture['subscription_id'], 'status' => 'ativa', 'cancel_at' => null]);
         $this->assertDatabaseHas('subscription_changes', ['subscription_id' => $fixture['subscription_id'], 'status' => 'cancelada']);
+    }
+
+    private function subscriptionVersion(string $subscriptionId): int
+    {
+        return (int) DB::table('subscriptions')->where('id', $subscriptionId)->value('version');
     }
 
     private function freeChangeFixture(PlatformAdmin $admin, bool $restricted = false): array

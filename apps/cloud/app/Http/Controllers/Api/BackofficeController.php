@@ -683,7 +683,8 @@ class BackofficeController extends Controller
         if ($current->status === $status) {
             return response()->json(['message' => 'A empresa já está neste status.']);
         }
-        DB::table('companies')->where('id', $company)->where('version', $current->version)->update(['status' => $status, 'updated_by' => $request->user()->id, 'version' => DB::raw('version + 1'), 'updated_at' => now()]);
+        $updated = DB::table('companies')->where('id', $company)->where('version', $current->version)->update(['status' => $status, 'updated_by' => $request->user()->id, 'version' => DB::raw('version + 1'), 'updated_at' => now()]);
+        abort_if($updated === 0, 409, 'A empresa foi alterada por outra pessoa. Atualize a página e tente de novo.');
         $audit->record($request->user()->id, 'backoffice.company_status_changed', 'company', $company, $company, before: ['status' => $current->status], after: ['status' => $status], request: $request);
 
         return response()->json(['message' => $status === 'ativa' ? 'Empresa reativada.' : 'Empresa desativada.']);
@@ -1451,7 +1452,7 @@ class BackofficeController extends Controller
             'items.*.personalizations' => ['nullable', 'array'],
             'items.*.personalizations.*.type_code' => ['required', 'string', 'max:64'],
             'items.*.personalizations.*.tier_value' => ['required', 'integer', 'min:0'],
-            'expected_version' => ['nullable', 'integer', 'min:1'],
+            'expected_version' => ['required', 'integer', 'min:1'],
             'billing_cycle' => ['nullable', Rule::in(['monthly', 'annual'])],
             'voucher_code' => ['nullable', 'string', 'max:64'],
             'override' => ['required_if:action,override', 'nullable', 'array'],
@@ -2119,6 +2120,11 @@ class BackofficeController extends Controller
             'Vouchers com resgates não podem ser excluídos. Pause o voucher para impedir novos usos.',
         );
         abort_if(DB::table('voucher_redemption_reservations')->where('voucher_id', $voucher)->where('status', 'pending')->exists(), 422, 'Voucher possui uma reserva de checkout pendente. Aguarde a expiração ou arquive-o.');
+        abort_if(
+            DB::table('voucher_redemption_reservations')->where('voucher_id', $voucher)->exists(),
+            422,
+            'Vouchers já usados em checkout não podem ser excluídos. Pause o voucher para impedir novos usos.',
+        );
 
         DB::table('vouchers')->where('id', $voucher)->delete();
         $audit->record($request->user()->id, 'backoffice.voucher_deleted', 'voucher', $voucher, reason: $data['reason'], before: ['name' => $current->name, 'discount_type' => $current->discount_type, 'discount_value' => $current->discount_value, 'product_id' => $current->product_id, 'plan_id' => $current->plan_id, 'status' => $current->status], after: null, request: $request);

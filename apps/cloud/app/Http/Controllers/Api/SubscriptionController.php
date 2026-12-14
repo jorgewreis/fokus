@@ -67,6 +67,7 @@ class SubscriptionController extends Controller
         $subscriptions = DB::table('subscriptions as subscription')->join('products as product', 'product.id', '=', 'subscription.product_id')
             ->join('companies as company', 'company.id', '=', 'subscription.company_id')
             ->where('subscription.company_id', $companyId)
+            ->whereNull('subscription.deleted_at')
             ->select('subscription.id', 'subscription.public_name', DB::raw('COALESCE(NULLIF(subscription.public_name, \'\'), company.legal_name) as display_name'), 'subscription.status', 'subscription.created_at', 'subscription.billing_cycle', 'subscription.current_period_ends_at', 'subscription.cancel_at', 'product.code as product_code', 'product.name as product_name')
             ->orderByDesc('subscription.created_at')->get();
         foreach ($subscriptions as $subscription) {
@@ -580,31 +581,26 @@ class SubscriptionController extends Controller
         $membership = $request->attributes->get('active_membership');
         abort_unless($membership->role === 'admin', 403, 'Apenas o administrador pode excluir a assinatura.');
         $companyId = $request->attributes->get('active_company_id');
-        $current = DB::table('subscriptions')->where('id', $subscription)->where('company_id', $companyId)->first();
-        abort_unless($current && in_array($current->status, ['encerrada', 'cancelada'], true), 422, 'Somente assinaturas canceladas ou encerradas podem ser excluídas.');
+        $userId = $request->user()->id;
 
-        app(AuditRecorder::class)->company($companyId, $request->user()->id, 'subscription', $current->id, 'delete',
-            ['status' => $current->status, 'product_id' => $current->product_id, 'public_name' => $current->public_name], null,
-            reason: 'Exclusão solicitada pelo administrador da empresa.', request: $request, actorType: 'customer');
+        // A exclusão pelo cliente só tira a assinatura da lista dele. Pagamentos,
+        // reembolsos, resgates de voucher e eventos do provedor continuam guardados
+        // para auditoria e conciliação, como pede o modelo de dados.
+        DB::transaction(function () use ($request, $subscription, $companyId, $userId): void {
+            $current = DB::table('subscriptions')->where('id', $subscription)->where('company_id', $companyId)
+                ->whereNull('deleted_at')->lockForUpdate()->first();
+            abort_unless($current && in_array($current->status, ['encerrada', 'cancelada'], true), 422, 'Somente assinaturas canceladas ou encerradas podem ser excluídas.');
 
-        DB::transaction(function () use ($subscription, $current): void {
-            $paymentIds = DB::table('payments')->where('subscription_id', $subscription)->pluck('id')->all();
-            $changeIds = DB::table('subscription_changes')->where('subscription_id', $subscription)->pluck('id')->all();
-            $refundIds = DB::table('refund_requests')->where('subscription_id', $subscription)->pluck('id')->all();
-            $historyEntityIds = array_values(array_unique(array_merge([$subscription], $paymentIds, $changeIds, $refundIds)));
-
-            if ($current->provider_subscription_id && DB::getSchemaBuilder()->hasTable('billing_provider_events')) {
-                DB::table('billing_provider_events')->where('resource_id', $current->provider_subscription_id)->delete();
-            }
-            foreach (['voucher_redemption_reservations', 'voucher_redemptions', 'subscription_changes', 'refund_requests', 'payment_reconciliation_alerts', 'billing_checkout_attempts', 'subscription_items', 'payments'] as $table) {
-                if (DB::getSchemaBuilder()->hasTable($table)) {
-                    DB::table($table)->where('subscription_id', $subscription)->delete();
-                }
-            }
-            DB::table('subscriptions')->where('id', $subscription)->delete();
+            DB::table('subscriptions')->where('id', $subscription)->update([
+                'deleted_at' => now(), 'deleted_by' => $userId, 'updated_by' => $userId,
+                'version' => DB::raw('version + 1'), 'updated_at' => now(),
+            ]);
+            app(AuditRecorder::class)->company($companyId, $userId, 'subscription', $current->id, 'delete',
+                ['status' => $current->status, 'product_id' => $current->product_id, 'public_name' => $current->public_name], ['deleted' => true],
+                reason: 'Exclusão solicitada pelo administrador da empresa.', request: $request, actorType: 'customer');
         });
 
-        return response()->json(['message' => 'Assinatura excluída definitivamente.']);
+        return response()->json(['message' => 'Assinatura removida da sua lista. O histórico de cobrança continua guardado.']);
     }
 
     public function webhook(Request $request, BillingWebhookProcessor $processor)
