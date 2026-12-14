@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\DeploymentIdentity;
+use App\Http\Middleware\EnforcePlatformSessionGeneration;
 use App\Http\Middleware\EnsureLawPermission;
 use App\Http\Middleware\EnsureSupportSession;
 use App\Http\Middleware\ExpireIdleDatabaseSession;
@@ -24,6 +25,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->append(SecurityResponseHeaders::class);
         $middleware->web(append: [
             ExpireIdleDatabaseSession::class,
+            EnforcePlatformSessionGeneration::class,
             EnsureSupportSession::class,
             RejectLawAccessDuringSupport::class,
         ]);

@@ -161,9 +161,10 @@ class SubscriptionController extends Controller
 
     public function assistedCheckout(Request $request, CatalogManager $catalog, VoucherManager $vouchers, SubscriptionChangeManager $subscriptionChanges, MercadoPagoClient $mercadoPago, PlatformAudit $audit)
     {
-        if (! $request->header('Idempotency-Key')) {
-            $request->headers->set('Idempotency-Key', (string) Str::uuid());
-        }
+        // A chave vem do cliente e se repete nas tentativas do mesmo clique; uma chave aleatória
+        // gerada aqui anularia a deduplicação e permitiria preapprovals duplicados em retry.
+        $idempotencyKey = trim((string) $request->header('Idempotency-Key'));
+        abort_if(strlen($idempotencyKey) < 8 || strlen($idempotencyKey) > 128, 422, 'Envie o cabeçalho Idempotency-Key (8 a 128 caracteres) para iniciar o checkout assistido.');
         $input = $request->validate([
             'company_id' => ['required', 'string', 'max:64'],
             'product_code' => ['required', 'string', 'max:64', Rule::exists('products', 'code')->where('active', true)->where('status', 'ativo')],
@@ -235,6 +236,9 @@ class SubscriptionController extends Controller
         }
         $openSubscription = DB::table('subscriptions')->where('company_id', $companyId)->where('product_id', $product->id)->where('status', '!=', 'encerrada')->first();
         abort_if($openSubscription && ! $this->isExpiredFreeTrial($openSubscription), 409, 'Já existe uma assinatura não encerrada para este produto.');
+        $voucher = ! empty($data['voucher_code'])
+            ? $vouchers->findEligible($data['voucher_code'], $product->id, $companyId, array_column($data['items'], 'module_code'), $data['plan_code'] ?? null)
+            : null;
         $attemptId = $previousAttempt?->id ?: PrefixedUlid::make('BCA');
         if (! $previousAttempt) {
             DB::table('billing_checkout_attempts')->insert([
@@ -249,9 +253,6 @@ class SubscriptionController extends Controller
                 'updated_at' => now(),
             ]);
         }
-        $voucher = ! empty($data['voucher_code'])
-            ? $vouchers->findEligible($data['voucher_code'], $product->id, $companyId, array_column($data['items'], 'module_code'), $data['plan_code'] ?? null)
-            : null;
         $quoted['base_amount'] = $quoted['amount'];
         $quoted['base_monthly_amount'] = $quoted['monthly_amount'];
         $quoted['discount_amount'] = 0.0;

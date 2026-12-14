@@ -5,7 +5,7 @@ import { LoadingState, PageShell } from '@fokus/ui';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import type { LawSector, LawSectorHealth, LawSectorInput, LawUnitMember } from '@fokus/contracts';
 import { LawApiError, lawGet, lawSend } from '../../../lib/law-api';
-import { useWorkspaces } from '../../../lib/law-query';
+import { fetchLaw, useWorkspaces } from '../../../lib/law-query';
 import { useLawSession } from '../../session-context';
 import '../../tasks/tasks.css';
 import './sectors.css';
@@ -82,7 +82,8 @@ function SectorsBoard() {
     if (!spaceId) return undefined;
     let active = true;
     const base = `/workspaces/${encodeURIComponent(spaceId)}`;
-    Promise.all([lawGet<LawSector[]>(`${base}/sectors`), lawGet<LawUnitMember[]>(`${base}/members`)]).then(
+    // Depois de uma edição (revision > 0) os membros vêm do servidor: mover pessoas de setor muda essa lista.
+    Promise.all([lawGet<LawSector[]>(`${base}/sectors`), fetchLaw<LawUnitMember[]>(`${base}/members`, { fresh: revision > 0 })]).then(
       ([loaded, people]) => { if (active) { setSectors(loaded); setMembers(people); setFailed(false); } },
       () => { if (active) setFailed(true); },
     );
