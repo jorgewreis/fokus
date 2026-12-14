@@ -79,13 +79,17 @@ test('does not show old counts when a new query fails, and retries the same quer
     ...reads,
     'GET /workspaces/space/analytics/report': () => {
       attempts += 1;
-      return attempts === 1 ? { status: 200, body: report } : attempts === 2 ? { status: 500, body: { error: 'boom' } } : { status: 200, body: report };
+      // A consulta nova falha na leitura e nas duas repetições automáticas (Etapa 3b); a quinta resposta é o "Tentar novamente".
+      return attempts === 1 || attempts > 4 ? { status: 200, body: report } : { status: 500, body: { error: 'boom' } };
     },
   });
   await page.goto('/analytics');
   await expect(page.getByRole('region', { name: 'Indicadores' })).toBeVisible();
   await page.getByRole('button', { name: 'Por tipo de tarefa' }).click();
-  await expect(page.getByRole('heading', { name: 'Não foi possível atualizar esta consulta' })).toBeVisible();
+  // Enquanto as repetições correm, a tela espera: os números da consulta anterior não ficam à mostra.
+  await expect(page.getByRole('region', { name: 'Indicadores' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Não foi possível atualizar esta consulta' })).toBeVisible({ timeout: 10_000 });
+  expect(attempts).toBe(4);
   await expect(page.getByRole('region', { name: 'Indicadores' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Tentar novamente' }).click();
   await expect(page.getByRole('region', { name: 'Indicadores' })).toBeVisible();
