@@ -6,7 +6,7 @@ import { HintLayer, tipProps } from './hint-layer';
 import { MotionProvider } from './motion-provider';
 import { LawQueryProvider } from './query-provider';
 import { isLawAuthorizationView, isLawSessionView } from '../lib/payload-guards';
-import { Button, ConfirmProvider, LoadingState, ToastProvider } from '@fokus/ui';
+import { Button, ConfirmProvider, LoadingState, StateCard, ToastProvider } from '@fokus/ui';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState, ViewTransition, type ReactNode } from 'react';
@@ -184,22 +184,20 @@ function SessionNotice({ state, onRetry }: { state: Exclude<SessionState, { stat
   }
   if (state.status === 'signed-out') {
     return (
-      <section className="route-state fs-card" role="alert">
-        <h2>Entre para continuar</h2>
+      <StateCard tone="alert" title="Entre para continuar">
         <p>Sua sessão não foi reconhecida. Entre pelo Fokus Cloud; depois do login você volta para cá.</p>
         <a className="fs-btn fs-btn-primary" href="/auth/login" target="_top">Entrar</a>
-      </section>
+      </StateCard>
     );
   }
   if (state.status === 'unconfigured') {
-    return <section className="route-state fs-card" role="alert"><h2>Serviço não configurado</h2><p>O endereço da API do Fokus Law não foi definido nesta instalação.</p></section>;
+    return <StateCard tone="alert" title="Serviço não configurado"><p>O endereço da API do Fokus Law não foi definido nesta instalação.</p></StateCard>;
   }
   return (
-    <section className="route-state fs-card" role="alert">
-      <h2>Não foi possível carregar sua sessão</h2>
+    <StateCard tone="alert" title="Não foi possível carregar sua sessão">
       <p>O serviço do Fokus Law não respondeu. Nenhuma informação foi alterada.</p>
       <Button appearance="primary" onClick={onRetry}>Tentar novamente</Button>
-    </section>
+    </StateCard>
   );
 }
 

@@ -11,7 +11,7 @@ import {
 } from '@fokus/contracts';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
-import { Button, Checkbox, Dialog, LoadingState } from '@fokus/ui';
+import { Button, Checkbox, Dialog, fieldErrors, LoadingState } from '@fokus/ui';
 import { documentLabels, formatDocumentNumber, formatPhone, formatPostalCode } from './person-format';
 import {
   categoryOfNumber, checkEntry, draftOf, emptyDocument, emptyEntries, formatPersonName, ensurePrimary, isEntryBlank, natureText,
@@ -268,8 +268,9 @@ function PersonForm({ title, person, editable, canDelete, onCancel, onSaved, onD
     }
   }
 
-  const error = (key: string) => (shown[key] ? <p className="panel-error" id={`person-${key}-error`}>{shown[key]}</p> : null);
-  const invalid = (key: string) => ({ 'aria-invalid': Boolean(shown[key]), 'aria-describedby': shown[key] ? `person-${key}-error` : undefined });
+  const fields = fieldErrors('person', shown);
+  const error = (key: string) => fields.message(key, 'p');
+  const invalid = fields.described;
 
   return (
     <form onSubmit={(event) => void submit(event)} noValidate>

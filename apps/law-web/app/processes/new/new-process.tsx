@@ -1,6 +1,6 @@
 'use client';
 
-import { Button, PageShell } from '@fokus/ui';
+import { Button, PageShell, StateCard } from '@fokus/ui';
 import { isValidCnjNumber, type LawLegalPriorityCode, type LawProcess, type LawProcessPreview } from '@fokus/contracts';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -26,10 +26,9 @@ export function NewProcess() {
         <p>Informe o número CNJ. Em processos públicos (grau 0), o sistema consulta o DataJud e o DJEN em segundo plano depois de salvar. Os réus são adicionados depois, no detalhe do processo.</p>
       </header>
       {allowed ? <Form /> : (
-        <section className="route-state fs-card" role="status">
-          <h2>Sem permissão para cadastrar processos</h2>
+        <StateCard title="Sem permissão para cadastrar processos">
           <p>Seu perfil não permite cadastrar processos. Fale com a chefia.</p>
-        </section>
+        </StateCard>
       )}
     </PageShell>
   );

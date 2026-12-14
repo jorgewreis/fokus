@@ -1,5 +1,6 @@
 'use client';
 
+import { Card, Spinner } from '@fokus/ui';
 import { useState } from 'react';
 import { legacyFrameUrl, legacyOrigin } from '../legacy';
 
@@ -11,10 +12,11 @@ export function LegacyFrame({ pageKey, label, group }: { pageKey: string; label:
   const [loaded, setLoaded] = useState(false);
   if (!legacyOrigin) {
     return (
-      <section className="route-state fs-card" role="status">
+      // h1, não o h2 do StateCard: aqui o cartão é a própria página.
+      <Card className="route-state" role="status">
         <h1>{label}</h1>
         <p>As telas do site da Vara não estão ligadas nesta instalação.</p>
-      </section>
+      </Card>
     );
   }
   const src = legacyFrameUrl(legacyOrigin, pageKey);
@@ -28,7 +30,7 @@ export function LegacyFrame({ pageKey, label, group }: { pageKey: string; label:
         <a className="legacy-page__open" href={src} target="_blank" rel="noopener">Abrir em nova aba</a>
       </header>
       <div className="legacy-page__frame" data-loaded={loaded}>
-        {!loaded && <div className="legacy-page__loading" role="status"><span className="route-state__spinner" aria-hidden="true" /> Carregando a tela do site da Vara…</div>}
+        {!loaded && <div className="legacy-page__loading" role="status"><Spinner /> Carregando a tela do site da Vara…</div>}
         {/* sandbox (REI-688): a tela PHP roda com scripts, formulários, downloads e janelas, mas só navega a janela de cima
             por clique do usuário; `allow-popups-to-escape-sandbox` deixa o que ela abre em nova aba sair sem a restrição. */}
         <iframe

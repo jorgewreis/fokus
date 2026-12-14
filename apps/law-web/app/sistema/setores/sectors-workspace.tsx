@@ -1,6 +1,6 @@
 'use client';
 
-import { Button, LoadingState, PageShell } from '@fokus/ui';
+import { Button, LoadingState, PageShell, StateCard } from '@fokus/ui';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import type { LawSector, LawSectorHealth, LawSectorInput, LawUnitMember } from '@fokus/contracts';
 import { LawApiError, lawGet, lawSend } from '../../../lib/law-api';
@@ -53,10 +53,9 @@ export function SectorsWorkspace() {
         <p>Cada setor tem responsável, suplente e fila. Todo cartório começa com Cartório e Gabinete. Um setor nunca é excluído: é arquivado.</p>
       </header>
       {allowed ? <><SectorsBoard /><MoveActs /></> : (
-        <section className="route-state fs-card" role="status">
-          <h2>Sem permissão para configurar os setores</h2>
+        <StateCard title="Sem permissão para configurar os setores">
           <p>Somente a chefia e o administrador cadastram setores.</p>
-        </section>
+        </StateCard>
       )}
     </PageShell>
   );

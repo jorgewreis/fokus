@@ -2,7 +2,7 @@
 
 import type { AssignmentCandidate } from './assignment-candidate';
 
-import { Button, Dialog, useConfirm } from '@fokus/ui';
+import { Button, Dialog, fieldErrors, useConfirm } from '@fokus/ui';
 import {
   EXPEDITION_PRIORITIES,
   evaluateTemplateConditions,
@@ -252,12 +252,7 @@ export function NewExpeditionPanel({ spaceId, canReadProcess, onCreated, onClose
     else beginReview();
   };
 
-  const described = (key: keyof Errors) => errors[key]
-    ? { 'aria-invalid': true, 'aria-describedby': `new-expedition-${key}-error` } as const
-    : {};
-  const message = (key: keyof Errors) => errors[key]
-    ? <span className="panel-error" id={`new-expedition-${key}-error`}>{errors[key]}</span>
-    : null;
+  const { described, message } = fieldErrors('new-expedition', errors);
 
   return (
     <Dialog ref={dialog} className="task-panel law-panel" aria-labelledby="new-expedition-title" onDismiss={onClose}

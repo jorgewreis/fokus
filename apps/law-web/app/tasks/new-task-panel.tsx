@@ -2,7 +2,7 @@
 
 import type { AssignmentCandidate } from './assignment-candidate';
 
-import { Button, Dialog, useConfirm } from '@fokus/ui';
+import { Button, Dialog, fieldErrors, useConfirm } from '@fokus/ui';
 import {
   type LawStandaloneTaskRegistration,
   type LawTaskModel,
@@ -220,12 +220,7 @@ export function NewTaskPanel({ spaceId, catalog, canReadProcess, onCreated, onCl
     if (reviewing) void create(createAnother);
     else beginReview(false);
   };
-  const described = (key: string) => errors[key]
-    ? { 'aria-invalid': true, 'aria-describedby': `new-task-${key.replace(':', '-')}-error` } as const
-    : {};
-  const message = (key: string) => errors[key]
-    ? <span className="panel-error" id={`new-task-${key.replace(':', '-')}-error`}>{errors[key]}</span>
-    : null;
+  const { described, message } = fieldErrors('new-task', errors);
   const forecast = selectedModelVersion ? forecastLabel(now, String(selectedModelVersion.maximumDays)) : null;
 
   return (

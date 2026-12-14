@@ -117,7 +117,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .route-state h2 { margin: 0; color: var(--law-ink); font-size: 19px; }
 .route-state__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .route-state p { margin: 0; line-height: 1.6; }
-.route-state__spinner { width: 22px; height: 22px; border: 2px solid light-dark(#d7e2ec, oklch(0.329 0.016 245.4)); border-top-color: var(--law-primary); border-radius: 50%; animation: spin .85s linear infinite; }
+.law-spinner { width: 22px; height: 22px; border: 2px solid light-dark(#d7e2ec, oklch(0.329 0.016 245.4)); border-top-color: var(--law-primary); border-radius: 50%; animation: spin .85s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
 @media (max-width: 1020px) {

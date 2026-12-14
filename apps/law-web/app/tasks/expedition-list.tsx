@@ -3,7 +3,7 @@
 import { AnimatePresence } from 'motion/react';
 import type { AssignmentCandidate } from './assignment-candidate';
 
-import { Button, Checkbox, ConfidentialityBadge, EmptyState, LoadingState, WorkStatusBadge } from '@fokus/ui';
+import { Button, Checkbox, ConfidentialityBadge, EmptyState, LoadingState, StateCard, WorkStatusBadge } from '@fokus/ui';
 import {
   EXPEDITION_PRIORITIES,
   LAW_TASK_LIST_DEFAULT_PAGE_SIZE,
@@ -250,10 +250,9 @@ export function ExpeditionList({ spaceId, stages, canChange, canCancel, adding }
       </div>
 
       {!pending && error && (
-        <section className="route-state fs-card" role="alert">
-          <h2>{error === 'forbidden' ? 'Sem permissão para consultar expedições' : 'Não foi possível carregar as expedições'}</h2>
+        <StateCard tone="alert" title={error === 'forbidden' ? 'Sem permissão para consultar expedições' : 'Não foi possível carregar as expedições'}>
           {error === 'failed' && <Button onClick={reload}>Tentar novamente</Button>}
-        </section>
+        </StateCard>
       )}
       {!list && (pending || !error) && <LoadingState variant="list" label="Carregando expedições…" />}
       {list && list.visibleTotal === 0 && <EmptyState illustration="tasks" title="Nenhuma expedição"><p>Ainda não há expedições visíveis para você neste espaço.</p></EmptyState>}

@@ -1,6 +1,6 @@
 'use client';
 
-import { EmptyState, LoadingState, PageShell } from '@fokus/ui';
+import { EmptyState, LoadingState, PageShell, StateCard } from '@fokus/ui';
 import type { ReactNode } from 'react';
 import { ResponsiveGridLayout, useContainerWidth, type Layout, type LayoutItem } from 'react-grid-layout';
 import 'react-grid-layout/css/styles.css';
@@ -16,7 +16,7 @@ import './central.css';
 type Allowed = (permission: string) => boolean;
 
 function Notice({ title, children, alert }: { title: string; children?: ReactNode; alert?: boolean }) {
-  return <section className="route-state fs-card" role={alert ? 'alert' : 'status'}><h2>{title}</h2>{children}</section>;
+  return <StateCard tone={alert ? 'alert' : 'status'} title={title}>{children}</StateCard>;
 }
 
 export function CentralWorkspace() {

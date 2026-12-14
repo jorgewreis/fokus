@@ -1,6 +1,6 @@
 'use client';
 
-import { Button, EmptyState, LoadingState, PageShell } from '@fokus/ui';
+import { Button, EmptyState, LoadingState, PageShell, StateCard } from '@fokus/ui';
 import type { LawExpeditionTemplate, LawOpenTemplateExpedition, LawTaskModel, LawWorkSpaceSummary } from '@fokus/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
@@ -91,10 +91,9 @@ export function TemplatesWorkspace() {
           </div>
         </>
       ) : (
-        <section className="route-state fs-card" role="status">
-          <h2>Sem permissão para ver os modelos</h2>
+        <StateCard title="Sem permissão para ver os modelos">
           <p>Somente a chefia e o administrador criam e alteram modelos de expedição.</p>
-        </section>
+        </StateCard>
       )}
     </PageShell>
   );
@@ -156,10 +155,9 @@ function Templates() {
 
   if (failed) {
     return (
-      <section className="route-state fs-card" role="alert">
-        <h2>Não foi possível carregar os modelos</h2>
+      <StateCard tone="alert" title="Não foi possível carregar os modelos">
         <Button onClick={reload}>Tentar novamente</Button>
-      </section>
+      </StateCard>
     );
   }
   if (data === undefined) return <LoadingState variant="cards" label="Carregando modelos…" />;

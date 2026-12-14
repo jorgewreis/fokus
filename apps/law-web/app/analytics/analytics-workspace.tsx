@@ -9,7 +9,7 @@ import type {
   LawCentralHistory,
 } from '@fokus/contracts';
 import { LAW_ANALYTICS_DEFAULT_LAYOUT, isLawAnalyticsLayout } from '@fokus/contracts';
-import { EmptyState, KpiChange, LoadingState, PageShell, Sparkline } from '@fokus/ui';
+import { EmptyState, KpiChange, LoadingState, PageShell, Sparkline, StateCard } from '@fokus/ui';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { lawApiBaseUrl, lawSend } from '../../lib/law-api';
@@ -55,10 +55,9 @@ export function AnalyticsWorkspace() {
         <p>Consultas agregadas da unidade. Nenhum indicador identifica servidor ou magistrada.</p>
       </header>
       {allowed ? <Analytics /> : (
-        <section className="route-state fs-card" role="status">
-          <h2>Sem permissão para consultar a central analítica</h2>
+        <StateCard title="Sem permissão para consultar a central analítica">
           <p>Esta tela depende da permissão de leitura de trabalho do módulo.</p>
-        </section>
+        </StateCard>
       )}
     </PageShell>
   );
@@ -152,11 +151,10 @@ function Analytics() {
 
   if (initFailed) {
     return (
-      <section className="route-state fs-card" role="alert">
-        <h2>Não foi possível carregar a central analítica</h2>
+      <StateCard tone="alert" title="Não foi possível carregar a central analítica">
         <p>Tente novamente em instantes. Se o problema continuar, a sessão pode ter expirado.</p>
         <button type="button" className="fs-btn" onClick={retry}>Tentar novamente</button>
-      </section>
+      </StateCard>
     );
   }
   if (!layoutReady || !spaces) return <LoadingState variant="dashboard" label="Carregando indicadores…" />;
@@ -217,11 +215,10 @@ function Analytics() {
       </div>
 
       {failed ? (
-        <section className="route-state fs-card" role="alert">
-          <h2>Não foi possível atualizar esta consulta</h2>
+        <StateCard tone="alert" title="Não foi possível atualizar esta consulta">
           <p>Os dados anteriores não são exibidos para o recorte selecionado.</p>
           <button type="button" className="fs-btn" onClick={retry}>Tentar novamente</button>
-        </section>
+        </StateCard>
       ) : !report ? <LoadingState variant="kpis" label="Carregando indicadores…" /> : report.totals?.total === 0 ? (
         <EmptyState illustration="search" title="Nenhuma tarefa neste recorte">Ajuste o período ou as opções de exibição para ver outros dados.</EmptyState>
       ) : (

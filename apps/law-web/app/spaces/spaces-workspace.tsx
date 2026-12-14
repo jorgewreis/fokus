@@ -2,7 +2,7 @@
 
 import { TypeMovements } from './type-movements';
 import { FloatingMenu } from '../floating-menu';
-import { Button, EmptyState, LoadingState, PageShell } from '@fokus/ui';
+import { Button, EmptyState, LoadingState, PageShell, StateCard } from '@fokus/ui';
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
 import { fetchWorkspaces } from '../../lib/law-query';
@@ -63,10 +63,9 @@ export function SpacesWorkspace() {
         <p>Etapas, tipos de item e campos personalizados. Cada alteração cria uma nova versão; itens em andamento não mudam.</p>
       </header>
       {canRead ? <Configure canManage={canManage} /> : (
-        <section className="route-state fs-card" role="status">
-          <h2>Sem permissão para ver a configuração</h2>
+        <StateCard title="Sem permissão para ver a configuração">
           <p>Somente perfis com acesso ao quadro de expedições veem a configuração do espaço.</p>
-        </section>
+        </StateCard>
       )}
     </PageShell>
   );
@@ -89,10 +88,9 @@ function Configure({ canManage }: { canManage: boolean }) {
 
   if (failed) {
     return (
-      <section className="route-state fs-card" role="alert">
-        <h2>Não foi possível carregar a configuração</h2>
+      <StateCard tone="alert" title="Não foi possível carregar a configuração">
         <Button onClick={reload}>Tentar novamente</Button>
-      </section>
+      </StateCard>
     );
   }
   if (data === undefined) return <LoadingState variant="cards" label="Carregando configuração…" />;

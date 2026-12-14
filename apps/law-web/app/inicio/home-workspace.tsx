@@ -1,7 +1,7 @@
 'use client';
 
 import type { LawHomeCardId, LawHomeLayout, LawHomePlacement } from '@fokus/contracts';
-import { EmptyState, LoadingState, PageShell } from '@fokus/ui';
+import { EmptyState, LoadingState, PageShell, StateCard } from '@fokus/ui';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ResponsiveGridLayout, useContainerWidth, type Layout, type LayoutItem } from 'react-grid-layout';
@@ -20,7 +20,7 @@ import { useHomeLayout } from './use-home-layout';
 import './home.css';
 
 function Notice({ title, children, alert }: { title: string; children?: ReactNode; alert?: boolean }) {
-  return <section className="route-state fs-card" role={alert ? 'alert' : 'status'}><h2>{title}</h2>{children}</section>;
+  return <StateCard tone={alert ? 'alert' : 'status'} title={title}>{children}</StateCard>;
 }
 
 /** Painel geral: a página inicial, com os cartões que o usuário escolheu dos painéis de cada módulo. */

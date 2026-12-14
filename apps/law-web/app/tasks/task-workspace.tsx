@@ -3,7 +3,7 @@
 import { AnimatePresence } from 'motion/react';
 import type { AssignmentCandidate } from './assignment-candidate';
 
-import { Button, EmptyState, LoadingState, PageShell } from '@fokus/ui';
+import { Button, EmptyState, LoadingState, PageShell, StateCard } from '@fokus/ui';
 import {
   EXPEDITION_PRIORITIES,
   LAW_TASK_LIST_DEFAULT_PAGE_SIZE,
@@ -60,7 +60,7 @@ const BOARD_PAGE_SIZE = 100;
 const noChoices = (query: string): Choices => ({ query, selection: {}, groups: {} });
 
 function Notice({ title, children, alert }: { title: string; children?: ReactNode; alert?: boolean }) {
-  return <section className="route-state fs-card" role={alert ? 'alert' : 'status'}><h2>{title}</h2>{children}</section>;
+  return <StateCard tone={alert ? 'alert' : 'status'} title={title}>{children}</StateCard>;
 }
 
 export function TaskWorkspace() {

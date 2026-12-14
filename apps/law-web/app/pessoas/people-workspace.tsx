@@ -2,7 +2,7 @@
 
 import { AnimatePresence } from 'motion/react';
 import { isLawPeopleListPage, type LawPeopleSummary, type LawPerson, type LawPersonDetail, type LawPersonNature } from '@fokus/contracts';
-import { Button, EmptyState, LoadingState, PageShell } from '@fokus/ui';
+import { Button, EmptyState, LoadingState, PageShell, StateCard } from '@fokus/ui';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
@@ -31,10 +31,9 @@ export function PeopleWorkspace() {
         <p>Pessoas físicas e jurídicas cadastradas na unidade. O papel de cada uma (réu, vítima, testemunha…) é definido no vínculo com o processo.</p>
       </header>
       {allowed ? <People canManage={canManage} canDelete={canDelete} /> : (
-        <section className="route-state fs-card" role="status">
-          <h2>Sem permissão para ver as pessoas</h2>
+        <StateCard title="Sem permissão para ver as pessoas">
           <p>Seu perfil não permite consultar o contatos. Fale com a chefia.</p>
-        </section>
+        </StateCard>
       )}
     </PageShell>
   );
@@ -131,11 +130,10 @@ function People({ canManage, canDelete }: { canManage: boolean; canDelete: boole
         </div>
         {view.status === 'loading' && <LoadingState variant="list" label="Carregando as pessoas…" />}
         {view.status === 'failed' && (
-          <section className="route-state fs-card" role="alert">
-            <h2>Não foi possível carregar as pessoas</h2>
+          <StateCard tone="alert" title="Não foi possível carregar as pessoas">
             <p>Nenhuma informação foi alterada. Tente de novo em instantes.</p>
             <Button onClick={() => void pages.refetch()}>Tentar de novo</Button>
-          </section>
+          </StateCard>
         )}
         {view.status === 'ready' && view.people.length === 0 && (
           <EmptyState illustration={filtering ? 'search' : 'people'} title={filtering ? 'Nenhuma pessoa encontrada' : 'Nenhuma pessoa cadastrada'}

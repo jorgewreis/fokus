@@ -1,7 +1,7 @@
 'use client';
 
 import type { LawProcessSummary } from '@fokus/contracts';
-import { EmptyState, LoadingState, PageShell } from '@fokus/ui';
+import { EmptyState, LoadingState, PageShell, StateCard } from '@fokus/ui';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { lawGet } from '../../lib/law-api';
@@ -22,10 +22,9 @@ export function ProcessesDashboard() {
         <p>Situação dos processos cadastrados na unidade.</p>
       </header>
       {allowed ? <Board canCreate={canCreate} /> : (
-        <section className="route-state fs-card" role="status">
-          <h2>Sem permissão para ver os processos</h2>
+        <StateCard title="Sem permissão para ver os processos">
           <p>Seu perfil não permite ler processos. Fale com a chefia.</p>
-        </section>
+        </StateCard>
       )}
     </PageShell>
   );
@@ -43,7 +42,7 @@ function Board({ canCreate }: { canCreate: boolean }) {
   }, []);
 
   if (view.status === 'loading') return <LoadingState variant="dashboard" label="Carregando o painel…" />;
-  if (view.status === 'failed') return <section className="route-state fs-card" role="alert"><h2>Não foi possível carregar os processos</h2><p>Nenhuma informação foi alterada. Tente novamente em instantes.</p></section>;
+  if (view.status === 'failed') return <StateCard tone="alert" title="Não foi possível carregar os processos"><p>Nenhuma informação foi alterada. Tente novamente em instantes.</p></StateCard>;
   if (view.summary.total === 0) {
     return (
       <EmptyState illustration="processes" title="Nenhum processo cadastrado">
