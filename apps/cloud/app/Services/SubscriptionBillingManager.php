@@ -9,7 +9,9 @@ class SubscriptionBillingManager
 {
     public function checkoutChange(string $subscriptionId, array $result, string $payerEmail, string $returnPath, ?string $adminId = null): array
     {
-        if ($result['status'] !== 'aguardando_pagamento') return [...$result, 'checkout_url' => null];
+        if ($result['status'] !== 'aguardando_pagamento') {
+            return [...$result, 'checkout_url' => null];
+        }
         $subscription = DB::table('subscriptions')->where('id', $subscriptionId)->first();
         $client = app(MercadoPagoClient::class);
         $paymentId = null;
@@ -35,6 +37,7 @@ class SubscriptionBillingManager
                 abort_unless(is_string($url) && $url !== '' && ! empty($preference['id']), 502, 'Não foi possível obter o link de pagamento.');
                 DB::table('payments')->where('id', $paymentId)->update(['provider_preference_id' => $preference['id'],
                     'provider_checkout_url' => $url, 'provider_payload_sanitized' => json_encode($client->sanitizePayload($preference)), 'updated_at' => now()]);
+
                 return [...$result, 'checkout_url' => $url];
             }
             if ($subscription->provider_subscription_id) {
@@ -45,10 +48,13 @@ class SubscriptionBillingManager
                 ]], 'law-change-'.$result['id']);
             }
             $applied = app(SubscriptionChangeManager::class)->applyApprovedChange($result['id'], $adminId);
+
             return [...$result, 'status' => 'aplicada', 'after' => $applied['after'], 'checkout_url' => null];
         } catch (\Throwable $exception) {
             DB::table('subscription_changes')->where('id', $result['id'])->where('status', 'aguardando_pagamento')->update(['status' => 'falhou', 'updated_at' => now()]);
-            if ($paymentId) DB::table('payments')->where('id', $paymentId)->update(['status' => 'cancelado', 'updated_at' => now()]);
+            if ($paymentId) {
+                DB::table('payments')->where('id', $paymentId)->update(['status' => 'cancelado', 'updated_at' => now()]);
+            }
             $this->releaseChangeVoucher($result['after'] ?? []);
             throw $exception;
         }
@@ -56,23 +62,37 @@ class SubscriptionBillingManager
 
     private function releaseChangeVoucher(array $snapshot): void
     {
-        if (! empty($snapshot['upgrade_voucher_reservation_id'])) app(VoucherManager::class)->release($snapshot['upgrade_voucher_reservation_id']);
+        if (! empty($snapshot['upgrade_voucher_reservation_id'])) {
+            app(VoucherManager::class)->release($snapshot['upgrade_voucher_reservation_id']);
+        }
     }
 
+    /**
+     * Aplica o estado de um pagamento confirmado pelo provedor.
+     *
+     * A transação só decide e grava o estado local. Quando a decisão exige
+     * escrever no Mercado Pago (reembolso ou novo valor da recorrência), a
+     * chamada acontece depois do commit e a consequência local é gravada numa
+     * segunda transação que confere o estado de novo. Assim um rollback nunca
+     * desfaz o registro de algo que o provedor já executou, e nenhuma trava de
+     * linha fica presa durante a chamada HTTP. As chaves de idempotência são
+     * determinísticas: o reprocessamento do webhook repete a mesma chamada sem
+     * efeito duplicado no provedor.
+     */
     public function applyPayment(string $paymentId, array $remote, string $status, ?string $correlationId = null): ?object
     {
-        return DB::transaction(function () use ($paymentId, $remote, $status, $correlationId): ?object {
+        [$subscription, $providerAction] = DB::transaction(function () use ($paymentId, $remote, $status, $correlationId): array {
             $payment = DB::table('payments')->where('id', $paymentId)->lockForUpdate()->first();
             if (! $payment) {
-                return null;
+                return [null, null];
             }
 
             $subscription = DB::table('subscriptions')->where('id', $payment->subscription_id)->lockForUpdate()->first();
             if (empty($payment->subscription_change_id) && $subscription && ! $subscription->provider_subscription_id && DB::table('voucher_redemptions as redemption')
                 ->join('vouchers as voucher', 'voucher.id', '=', 'redemption.voucher_id')
-                ->where('redemption.subscription_id', $subscription->id)->where(fn ($query) => \App\Services\VoucherManager::freeBenefit($query))
+                ->where('redemption.subscription_id', $subscription->id)->where(fn ($query) => VoucherManager::freeBenefit($query))
                 ->exists()) {
-                return $subscription;
+                return [$subscription, null];
             }
             $now = now();
             $paymentUpdates = [
@@ -104,10 +124,10 @@ class SubscriptionBillingManager
                 $change = DB::table('subscription_changes')->where('id', $payment->subscription_change_id)->lockForUpdate()->first();
                 if ($change && $change->status === 'cancelada' && $status === 'aprovado') {
                     if (! empty($remote['id'])) {
-                        app(MercadoPagoClient::class)->createRefund((string) $remote['id'], null, 'law-cancelled-change-'.$change->id);
-                        DB::table('payments')->where('id', $payment->id)->update(['status' => 'estornado', 'updated_at' => $now, 'version' => DB::raw('version + 1')]);
+                        return [$subscription, ['type' => 'refund_cancelled_change', 'payment_id' => $payment->id, 'provider_payment_id' => (string) $remote['id'], 'change_id' => $change->id]];
                     }
-                    return $subscription;
+
+                    return [$subscription, null];
                 }
                 if ($change && $change->status === 'aguardando_pagamento') {
                     if ($status === 'aprovado') {
@@ -116,23 +136,20 @@ class SubscriptionBillingManager
                             $reservation = DB::table('voucher_redemption_reservations')->where('id', $after['upgrade_voucher_reservation_id'])->lockForUpdate()->first();
                             if (! $reservation || $reservation->status !== 'pending' || now()->gt($reservation->expires_at)) {
                                 abort_unless(! empty($remote['id']), 422, 'Pagamento sem identificação para devolver a cobrança de voucher expirado.');
-                                app(MercadoPagoClient::class)->createRefund((string) $remote['id'], null, 'expired-voucher-change-'.$change->id);
-                                DB::table('payments')->where('id', $payment->id)->update(['status' => 'estornado', 'updated_at' => $now]);
-                                DB::table('subscription_changes')->where('id', $change->id)->update(['status' => 'falhou', 'updated_at' => $now]);
-                                $this->releaseChangeVoucher($after);
-                                return $subscription;
+
+                                return [$subscription, ['type' => 'refund_expired_voucher_change', 'payment_id' => $payment->id, 'provider_payment_id' => (string) $remote['id'], 'change_id' => $change->id]];
                             }
                         }
                         if ($subscription?->provider_subscription_id) {
                             $cycle = $after['billing_cycle'] ?? $subscription->billing_cycle ?? 'monthly';
-                            app(MercadoPagoClient::class)->updatePreapproval((string) $subscription->provider_subscription_id, [
-                                'auto_recurring' => [
+
+                            return [$subscription, ['type' => 'apply_change_after_preapproval', 'change_id' => $change->id,
+                                'provider_subscription_id' => (string) $subscription->provider_subscription_id, 'auto_recurring' => [
                                     'frequency' => $cycle === 'annual' ? 12 : 1,
                                     'frequency_type' => 'months',
                                     'transaction_amount' => (float) ($after['amount'] ?? 0),
                                     'currency_id' => 'BRL',
-                                ],
-                            ], 'law-change-'.$change->id);
+                                ]]];
                         }
                         app(SubscriptionChangeManager::class)->applyApprovedChange($change->id);
                     } elseif (in_array($status, ['recusado', 'cancelado', 'estornado'], true)) {
@@ -141,7 +158,7 @@ class SubscriptionBillingManager
                     }
                 }
 
-                return $subscription;
+                return [$subscription, null];
             }
 
             if ($subscription) {
@@ -168,8 +185,51 @@ class SubscriptionBillingManager
                 }
             }
 
-            return $subscription;
+            return [$subscription, null];
         });
+
+        if ($providerAction !== null) {
+            $this->runProviderAction($providerAction);
+        }
+
+        return $subscription;
+    }
+
+    /** Executa no provedor a ação decidida por applyPayment e grava a consequência. */
+    private function runProviderAction(array $action): void
+    {
+        $client = app(MercadoPagoClient::class);
+        switch ($action['type']) {
+            case 'refund_cancelled_change':
+                $client->createRefund($action['provider_payment_id'], null, 'law-cancelled-change-'.$action['change_id']);
+                DB::transaction(function () use ($action): void {
+                    $payment = DB::table('payments')->where('id', $action['payment_id'])->lockForUpdate()->first();
+                    if ($payment && $payment->status !== 'estornado') {
+                        DB::table('payments')->where('id', $payment->id)->update(['status' => 'estornado', 'updated_at' => now(), 'version' => DB::raw('version + 1')]);
+                    }
+                });
+                break;
+            case 'refund_expired_voucher_change':
+                $client->createRefund($action['provider_payment_id'], null, 'expired-voucher-change-'.$action['change_id']);
+                DB::transaction(function () use ($action): void {
+                    $change = DB::table('subscription_changes')->where('id', $action['change_id'])->lockForUpdate()->first();
+                    if (! $change || $change->status !== 'aguardando_pagamento') {
+                        return;
+                    }
+                    DB::table('payments')->where('id', $action['payment_id'])->update(['status' => 'estornado', 'updated_at' => now()]);
+                    DB::table('subscription_changes')->where('id', $change->id)->update(['status' => 'falhou', 'updated_at' => now()]);
+                    $this->releaseChangeVoucher(json_decode((string) $change->after_snapshot, true) ?: []);
+                });
+                break;
+            case 'apply_change_after_preapproval':
+                $client->updatePreapproval($action['provider_subscription_id'], ['auto_recurring' => $action['auto_recurring']], 'law-change-'.$action['change_id']);
+                // Outra notificação do mesmo pagamento pode ter aplicado a alteração
+                // entre a decisão e aqui; applyApprovedChange trava e confere de novo.
+                if (DB::table('subscription_changes')->where('id', $action['change_id'])->value('status') === 'aguardando_pagamento') {
+                    app(SubscriptionChangeManager::class)->applyApprovedChange($action['change_id']);
+                }
+                break;
+        }
     }
 
     public function expireTolerance(): int

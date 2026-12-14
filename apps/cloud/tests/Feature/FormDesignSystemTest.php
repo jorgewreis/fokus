@@ -45,7 +45,7 @@ class FormDesignSystemTest extends TestCase
 
     public function test_backoffice_required_fields_are_auto_marked_and_cache_busted(): void
     {
-        $panel = file_get_contents(base_path('public/backoffice/index.html'));
+        $panel = $this->backofficeShellSource();
         $home = file_get_contents(base_path('public/index.html'));
         $activate = file_get_contents(base_path('public/backoffice/ativar.html'));
         $css = file_get_contents(base_path('public/backoffice/assets/css/components/form-admin.css'));
@@ -85,7 +85,7 @@ class FormDesignSystemTest extends TestCase
 
     public function test_admin_invite_form_does_not_reuse_sidebar_admin_id(): void
     {
-        $panel = file_get_contents(base_path('public/backoffice/index.html'));
+        $panel = $this->backofficeShellSource();
         $security = file_get_contents(base_path('public/backoffice/pages/security.html'));
 
         $this->assertStringNotContainsString('id="admin-name"', $panel);
@@ -171,7 +171,7 @@ class FormDesignSystemTest extends TestCase
         $this->assertStringContainsString('product-view-panel', $products);
         $this->assertStringContainsString('resetDrawerState', $products);
         $this->assertStringContainsString('form.elements.namedItem("code").disabled = true', $products);
-        $this->assertStringContainsString('data-sidebar-item="products"', file_get_contents(base_path('public/backoffice/index.html')));
+        $this->assertStringContainsString('data-sidebar-item="products"', $this->backofficeShellSource());
         $this->assertStringNotContainsString('product-confirm-dialog', $products);
         $this->assertStringNotContainsString('action("deactivate"', $products);
         $this->assertStringNotContainsString('/deactivate', $products);
@@ -270,7 +270,7 @@ class FormDesignSystemTest extends TestCase
     {
         $modulePage = file_get_contents(base_path('public/backoffice/pages/modules.html'));
         $modules = $modulePage.file_get_contents(base_path('public/backoffice/assets/js/modules-page.js'));
-        $panel = file_get_contents(base_path('public/backoffice/index.html'));
+        $panel = $this->backofficeShellSource();
 
         foreach (['fs-container-fluid', 'fs-card-panel', 'fs-table-responsive', 'fs-table-records', 'fs-pagination', 'fs-offcanvas', 'fs-modal', 'fs-form-control', 'aria-describedby'] as $fragment) {
             $this->assertStringContainsString($fragment, $modules, $fragment);

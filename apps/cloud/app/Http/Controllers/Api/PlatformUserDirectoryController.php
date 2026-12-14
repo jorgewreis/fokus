@@ -117,6 +117,7 @@ class PlatformUserDirectoryController extends Controller
             'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
         ]);
         $term = trim((string) ($filters['q'] ?? ''));
+        $fullEmail = $this->seesFullEmail($request);
 
         $platform = DB::table('platform_admins as admin')
             ->join('platform_roles as role', 'role.id', '=', 'admin.platform_role_id')
@@ -124,7 +125,11 @@ class PlatformUserDirectoryController extends Controller
         $company = DB::table('users as account')
             ->selectRaw("account.id, account.name, account.email, 'empresa' as account_type, NULL as role_name, account.status");
         $directory = DB::query()->fromSub($platform->unionAll($company), 'directory')
-            ->when($term !== '', fn ($builder) => $builder->where(fn ($search) => $search->where('name', 'like', "%{$term}%")->orWhere('email', 'like', "%{$term}%")))
+            // Sem acesso ao e-mail completo, a busca por e-mail exige o endereço
+            // exato: busca parcial permitiria descobrir o endereço por tentativa.
+            ->when($term !== '', fn ($builder) => $builder->where(fn ($search) => $fullEmail
+                ? $search->where('name', 'like', "%{$term}%")->orWhere('email', 'like', "%{$term}%")
+                : $search->where('name', 'like', "%{$term}%")->orWhereRaw('LOWER(email) = ?', [Str::lower($term)])))
             ->orderBy('name')->orderBy('account_type')->orderBy('id')
             ->paginate((int) ($filters['per_page'] ?? 15));
 
@@ -141,13 +146,13 @@ class PlatformUserDirectoryController extends Controller
         $audit->record($request->user()->id, 'backoffice.user_directory_viewed', request: $request);
 
         return response()->json([
-            'data' => collect($directory->items())->map(function (object $row) use ($memberships): array {
+            'data' => collect($directory->items())->map(function (object $row) use ($memberships, $fullEmail): array {
                 $accountMemberships = $row->account_type === 'empresa' ? $memberships->get($row->id, collect()) : collect();
 
                 return [
                     'id' => $row->id,
                     'name' => $row->name,
-                    'email' => $row->email,
+                    'email' => $this->visibleEmail($row->email, $fullEmail),
                     'type' => $row->account_type,
                     'role' => $row->role_name,
                     'profile' => $row->account_type === 'empresa'
@@ -199,6 +204,7 @@ class PlatformUserDirectoryController extends Controller
         abort_unless(in_array($type, ['plataforma', 'empresa'], true), 404);
         $admin = $request->user();
         $isSuperadmin = $admin->role?->code === 'superadministrador';
+        $fullEmail = $this->seesFullEmail($request);
 
         if ($type === 'plataforma') {
             $record = PlatformAdmin::with('role')->find($id);
@@ -207,17 +213,18 @@ class PlatformUserDirectoryController extends Controller
             $result = [
                 'id' => $record->id,
                 'name' => $record->name,
-                'email' => $record->email,
+                'email' => $this->visibleEmail($record->email, $fullEmail),
                 'type' => 'plataforma',
                 'role' => $record->role?->name,
                 'status' => $status,
                 'last_login_at' => $record->last_login_at?->toIso8601String(),
-                'pending_email' => DB::table('platform_admin_email_changes')->where('platform_admin_id', $record->id)->whereNull('used_at')->whereNull('superseded_at')->where('expires_at', '>', now())->latest('created_at')->value('new_email'),
             ];
+            $pendingEmail = DB::table('platform_admin_email_changes')->where('platform_admin_id', $record->id)->whereNull('used_at')->whereNull('superseded_at')->where('expires_at', '>', now())->latest('created_at')->value('new_email');
+            $result['pending_email'] = $this->visibleEmail($pendingEmail, $fullEmail);
             $linked = $support->linkedAccount($record->id);
             $result['law_support'] = [
                 'linked' => $linked !== null,
-                'account' => $linked ? ['name' => $linked->name, 'email' => $linked->email, 'totp_enabled_at' => $linked->oidc_totp_enabled_at] : null,
+                'account' => $linked ? ['name' => $linked->name, 'email' => $this->visibleEmail($linked->email, $fullEmail), 'totp_enabled_at' => $linked->oidc_totp_enabled_at] : null,
             ];
             $audit->record($admin->id, 'backoffice.user_detail_viewed', 'platform_admin', $record->id, metadata: ['account_type' => $type], request: $request);
 
@@ -244,7 +251,7 @@ class PlatformUserDirectoryController extends Controller
         $result = [
             'id' => $record->id,
             'name' => $record->name,
-            'email' => $record->email,
+            'email' => $this->visibleEmail($record->email, $fullEmail),
             'type' => 'empresa',
             'status' => $record->status,
             'mfa' => [
@@ -279,6 +286,25 @@ class PlatformUserDirectoryController extends Controller
         $audit->record($admin->id, 'backoffice.user_detail_viewed', 'user', $record->id, metadata: ['account_type' => $type, 'company_ids' => $companyIds], request: $request);
 
         return response()->json($result);
+    }
+
+    /**
+     * E-mail completo só para quem administra contas (platform.security.manage).
+     * O perfil comercial lê o diretório com o e-mail mascarado, no mesmo
+     * formato usado na auditoria.
+     */
+    private function seesFullEmail(Request $request): bool
+    {
+        return $request->user()->hasPermission('platform.security.manage');
+    }
+
+    private function visibleEmail(?string $email, bool $full): ?string
+    {
+        if ($email === null || $full) {
+            return $email;
+        }
+
+        return preg_replace('/^(.{2}).+(@.+)$/', '$1***$2', $email);
     }
 
     /**

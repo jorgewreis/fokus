@@ -3,16 +3,18 @@
 namespace Tests\Feature;
 
 use App\Http\Middleware\ExpireIdleDatabaseSession;
+use App\Http\Middleware\RequireApiCsrfToken;
 use App\Models\User;
 use App\Services\MercadoPagoClient;
 use App\Services\PrefixedUlid;
-use Illuminate\Http\Request;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 use Mockery;
 use Tests\TestCase;
 
@@ -33,6 +35,54 @@ class ProductionSecurityHardeningTest extends TestCase
         $this->withSession(['_token' => 'valid-csrf-token'])
             ->withHeader('X-CSRF-TOKEN', 'valid-csrf-token')
             ->postJson('/api/auth/request-password-reset', $payload)->assertOk();
+    }
+
+    public function test_backoffice_api_requires_a_valid_csrf_token(): void
+    {
+        app()->instance('env', 'local');
+
+        $this->withSession(['_token' => 'backoffice-csrf-token'])
+            ->postJson('/api/backoffice/auth/login', [])->assertStatus(419);
+        $this->withSession(['_token' => 'backoffice-csrf-token'])
+            ->withHeader('X-CSRF-TOKEN', 'stale-token')
+            ->postJson('/api/backoffice/auth/login', [])->assertStatus(419);
+        $this->withSession(['_token' => 'backoffice-csrf-token'])
+            ->withHeader('X-CSRF-TOKEN', 'backoffice-csrf-token')
+            ->postJson('/api/backoffice/auth/login', [])->assertUnprocessable();
+    }
+
+    /**
+     * Uma rota nova da API que escape do CSRF precisa entrar nesta lista de
+     * propósito, com a justificativa em docs/07-security/access-control-policy.md.
+     */
+    public function test_every_api_mutation_is_csrf_protected_or_explicitly_exempt(): void
+    {
+        $exemptPaths = (new \ReflectionClassConstant(RequireApiCsrfToken::class, 'EXEMPT_PATHS'))->getValue();
+        $unprotected = [];
+        $checked = 0;
+
+        foreach (app('router')->getRoutes() as $route) {
+            $uri = $route->uri();
+            if (! str_starts_with($uri, 'api/') || array_diff($route->methods(), ['GET', 'HEAD', 'OPTIONS']) === []) {
+                continue;
+            }
+            $checked++;
+            $applied = in_array(RequireApiCsrfToken::class, $route->gatherMiddleware(), true);
+            $excluded = in_array(RequireApiCsrfToken::class, $route->excludedMiddleware(), true);
+            if (! $applied || $excluded || Str::is($exemptPaths, $uri)) {
+                $unprotected[] = $uri;
+            }
+        }
+        sort($unprotected);
+
+        $this->assertGreaterThan(50, $checked);
+        $this->assertSame([
+            'api/integrations/usage',
+            'api/internal/law/people/invitations',
+            'api/internal/law/people/registrations',
+            'api/oauth/token',
+            'api/webhooks/mercado-pago',
+        ], $unprotected);
     }
 
     public function test_webhook_bypasses_browser_csrf_but_is_rate_limited(): void

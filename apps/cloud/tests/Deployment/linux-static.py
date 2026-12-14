@@ -41,7 +41,7 @@ run('seo', ['node','tools/sync-seo.mjs','--check'])
 run('tokens', ['node','tools/validate-css-tokens.mjs'])
 run('backoffice', ['node','tools/check-backoffice-ui-contract.mjs'])
 os.environ['LAW_CHROME_PATH'] = subprocess.check_output(['node','-e',"process.stdout.write(require('playwright').chromium.executablePath())"],cwd=ROOT,text=True)
-for name in ['law-contact-import-dom','law-contact-sensitive-details','law-portfolio-dom','law-process-confidentiality-dom','law-process-confidentiality-browser','law-tasks-dom']:
+for name in ['api-client-csrf-retry','law-contact-import-dom','law-contact-sensitive-details','law-portfolio-dom','law-process-confidentiality-dom','law-process-confidentiality-browser','law-tasks-dom']:
     ext = '.cjs'
     assert (ROOT/'tests/Frontend'/(name+ext)).is_file(), 'Required contract missing: '+name
     if BACKEND_ONLY and name in {'law-process-confidentiality-browser','law-tasks-dom'}:

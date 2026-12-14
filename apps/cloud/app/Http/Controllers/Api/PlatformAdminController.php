@@ -151,11 +151,15 @@ class PlatformAdminController extends Controller
     {
         $data = $request->validate(['role' => ['required', Rule::in(['superadministrador', 'administrador_comercial'])], 'reason' => ['required', 'string', 'max:1000']]);
         $role = PlatformRole::where('code', $data['role'])->firstOrFail();
-        abort_if($admin->role?->code === 'superadministrador' && $role->code !== 'superadministrador' && $this->isLastActiveSuperadmin($admin), 422, 'A última conta ativa de superadministrador não pode ter o perfil alterado.');
-        $before = $security->maskedAdmin($admin);
-        $admin->forceFill(['platform_role_id' => $role->id])->save();
-        $security->revokeSessions($admin->id);
-        $audit->record($request->user()->id, 'backoffice.admin_role_changed', 'platform_admin', $admin->id, reason: $data['reason'], before: $before, after: $security->maskedAdmin($admin), request: $request);
+        $this->refuseOwnAccount($request, $admin);
+        DB::transaction(function () use ($request, $admin, $role, $data, $audit, $security): void {
+            $admin = $this->lockSuperadminsAndReload($admin);
+            abort_if($admin->role?->code === 'superadministrador' && $role->code !== 'superadministrador' && $this->isLastActiveSuperadmin($admin), 422, 'A última conta ativa de superadministrador não pode ter o perfil alterado.');
+            $before = $security->maskedAdmin($admin);
+            $admin->forceFill(['platform_role_id' => $role->id])->save();
+            $security->revokeSessions($admin->id);
+            $audit->record($request->user()->id, 'backoffice.admin_role_changed', 'platform_admin', $admin->id, reason: $data['reason'], before: $before, after: $security->maskedAdmin($admin), request: $request);
+        });
 
         return response()->json(['admin' => $this->payload($admin->fresh('role.permissions'))]);
     }
@@ -163,11 +167,15 @@ class PlatformAdminController extends Controller
     public function block(Request $request, PlatformAdmin $admin, PlatformAudit $audit, PlatformSecurity $security)
     {
         $data = $request->validate(['reason' => ['required', 'string', 'max:1000']]);
-        abort_if($this->isLastActiveSuperadmin($admin), 422, 'A última conta ativa de superadministrador não pode ser bloqueada.');
-        $before = $security->maskedAdmin($admin);
-        $admin->forceFill(['manual_blocked_at' => now(), 'manual_blocked_by' => $request->user()->id, 'blocked_reason' => $data['reason']])->save();
-        $security->revokeSessions($admin->id);
-        $audit->record($request->user()->id, 'backoffice.admin_blocked', 'platform_admin', $admin->id, reason: $data['reason'], before: $before, after: $security->maskedAdmin($admin), request: $request);
+        $this->refuseOwnAccount($request, $admin);
+        DB::transaction(function () use ($request, $admin, $data, $audit, $security): void {
+            $admin = $this->lockSuperadminsAndReload($admin);
+            abort_if($this->isLastActiveSuperadmin($admin), 422, 'A última conta ativa de superadministrador não pode ser bloqueada.');
+            $before = $security->maskedAdmin($admin);
+            $admin->forceFill(['manual_blocked_at' => now(), 'manual_blocked_by' => $request->user()->id, 'blocked_reason' => $data['reason']])->save();
+            $security->revokeSessions($admin->id);
+            $audit->record($request->user()->id, 'backoffice.admin_blocked', 'platform_admin', $admin->id, reason: $data['reason'], before: $before, after: $security->maskedAdmin($admin), request: $request);
+        });
 
         return response()->json(['message' => 'Conta interna bloqueada.']);
     }
@@ -185,11 +193,15 @@ class PlatformAdminController extends Controller
     public function deactivate(Request $request, PlatformAdmin $admin, PlatformAudit $audit, PlatformSecurity $security)
     {
         $data = $request->validate(['reason' => ['required', 'string', 'max:1000']]);
-        abort_if($this->isLastActiveSuperadmin($admin), 422, 'A última conta ativa de superadministrador não pode ser desativada.');
-        $before = $security->maskedAdmin($admin);
-        $admin->forceFill(['status' => 'suspenso', 'deactivated_at' => now(), 'blocked_reason' => $data['reason']])->save();
-        $security->revokeSessions($admin->id);
-        $audit->record($request->user()->id, 'backoffice.admin_deactivated', 'platform_admin', $admin->id, reason: $data['reason'], before: $before, after: $security->maskedAdmin($admin), request: $request);
+        $this->refuseOwnAccount($request, $admin);
+        DB::transaction(function () use ($request, $admin, $data, $audit, $security): void {
+            $admin = $this->lockSuperadminsAndReload($admin);
+            abort_if($this->isLastActiveSuperadmin($admin), 422, 'A última conta ativa de superadministrador não pode ser desativada.');
+            $before = $security->maskedAdmin($admin);
+            $admin->forceFill(['status' => 'suspenso', 'deactivated_at' => now(), 'blocked_reason' => $data['reason']])->save();
+            $security->revokeSessions($admin->id);
+            $audit->record($request->user()->id, 'backoffice.admin_deactivated', 'platform_admin', $admin->id, reason: $data['reason'], before: $before, after: $security->maskedAdmin($admin), request: $request);
+        });
 
         return response()->json(['message' => 'Conta interna desativada.']);
     }
@@ -201,6 +213,31 @@ class PlatformAdminController extends Controller
         $audit->record($request->user()->id, 'backoffice.platform_admin_security_events_viewed', 'platform_admin', $admin->id, request: $request);
 
         return response()->json(['events' => $events]);
+    }
+
+    /**
+     * Bloquear, desativar ou trocar o perfil da própria conta fica para outro
+     * superadministrador: evita perder o acesso por engano e exige uma
+     * segunda pessoa para reduzir privilégios de quem administra a plataforma.
+     */
+    private function refuseOwnAccount(Request $request, PlatformAdmin $admin): void
+    {
+        abort_if($request->user()->id === $admin->id, 422, 'Peça a outro superadministrador para alterar o perfil, bloquear ou desativar a sua própria conta.');
+    }
+
+    /**
+     * Trava as contas ativas de superadministrador e relê o alvo dentro da
+     * transação. Duas operações simultâneas (cada superadministrador
+     * bloqueando o outro, por exemplo) passam a ser serializadas: a segunda
+     * conta os ativos depois do commit da primeira e é recusada se o alvo for
+     * o último.
+     */
+    private function lockSuperadminsAndReload(PlatformAdmin $admin): PlatformAdmin
+    {
+        PlatformAdmin::where('status', 'ativo')->whereNull('manual_blocked_at')->whereNull('deactivated_at')
+            ->whereHas('role', fn ($query) => $query->where('code', 'superadministrador'))->orderBy('id')->lockForUpdate()->get(['id']);
+
+        return PlatformAdmin::with('role')->whereKey($admin->id)->lockForUpdate()->firstOrFail();
     }
 
     private function isLastActiveSuperadmin(PlatformAdmin $admin): bool

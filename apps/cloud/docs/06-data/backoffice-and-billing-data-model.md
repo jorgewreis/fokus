@@ -22,6 +22,21 @@ em migrations futuras.
 - FKs devem usar `ON DELETE RESTRICT` ou equivalente conservador, preservando
   historico comercial.
 
+## Exclusoes e historico financeiro
+
+- Assinatura excluida pelo administrador da empresa (somente `encerrada` ou
+  `cancelada`) recebe `deleted_at` e `deleted_by` e sai da listagem do portal.
+  Pagamentos, itens, mudancas, reembolsos, resgates de voucher, alertas de
+  conciliacao, tentativas de checkout e eventos do provedor permanecem.
+- Voucher so pode ser excluido se nunca teve resgate nem reserva de checkout,
+  em qualquer estado. Com historico, o caminho e pausar ou arquivar.
+- Publicacao de catalogo so pode ser removida se for a atual e se nenhuma
+  assinatura ou mudanca de assinatura registrar essa versao em
+  `publication_versions.product_catalog_version` do snapshot.
+- Alteracoes versionadas (status de empresa, mudanca de assinatura pelo
+  backoffice) exigem a versao esperada; se o update nao afeta a linha, a API
+  responde 409 e nada e auditado.
+
 ## Prefixos alvo
 
 | Prefixo | Entidade |

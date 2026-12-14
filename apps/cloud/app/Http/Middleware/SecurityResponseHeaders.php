@@ -11,6 +11,14 @@ class SecurityResponseHeaders
     public const CSP = "default-src 'self'; script-src 'self' 'unsafe-inline' https://www.googletagmanager.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self' https://www.google-analytics.com https://region1.google-analytics.com; frame-ancestors 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests";
 
     /**
+     * Backoffice pages run only same-origin script files: no inline script, no
+     * third-party script and no analytics. Inline style stays allowed until the
+     * shell redesign (REI-792) removes the style attributes the dashboard and
+     * the shared components still write; see docs/07-security/access-control-policy.md.
+     */
+    public const BACKOFFICE_CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; frame-ancestors 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests";
+
+    /**
      * The CSP for a page that submits a form whose response redirects to another origin: browsers apply
      * form-action to every hop of that redirect, so the registered callback origin must be allowed too.
      */
@@ -41,6 +49,9 @@ class SecurityResponseHeaders
      */
     public static function policyFor(Request $request): string
     {
+        if ($request->is('backoffice', 'backoffice/*')) {
+            return self::BACKOFFICE_CSP;
+        }
         if (! $request->is('oauth/authorize', 'oauth/authorize/*')) {
             return self::CSP;
         }

@@ -98,22 +98,56 @@
             --text-color-primary: var(--role-color-400);
         }
 
-        /* ADMIN - COBALT SAND */
-        [data-role="admin"] {
-            --role-color-050: var(--color-orange-050);
-            --role-color-100: var(--color-orange-100);
-            --role-color-200: var(--color-orange-200);
-            --role-color-300: var(--color-orange-300);
-            --role-color-400: var(--color-orange-400);
-            --role-color-500: var(--color-orange-500);
-            --role-color-600: var(--color-orange-600);
-            --role-color-700: var(--color-orange-700);
-            --role-color-800: var(--color-orange-800);
-            --role-color-900: var(--color-orange-900);
+        /* ADMIN - CARVÃO E COURO
+           Pretos e marrons de baixa saturação. A ação primária é carvão (umber-900),
+           os acentos são couro (umber-600/700) e o âmbar #ED9B33 fica reservado a sinal
+           e foco sobre fundo escuro. O seletor html[data-role] vence o :root do
+           fokus.css, que carrega depois. */
+        html[data-role="admin"] {
+            --role-color-050: var(--color-umber-050);
+            --role-color-100: var(--color-umber-100);
+            --role-color-200: var(--color-umber-200);
+            --role-color-300: var(--color-umber-300);
+            --role-color-400: var(--color-umber-400);
+            --role-color-500: var(--color-umber-500);
+            --role-color-600: var(--color-umber-600);
+            --role-color-700: var(--color-umber-700);
+            --role-color-800: var(--color-umber-800);
+            --role-color-900: var(--color-umber-900);
             --role-contrast: var(--color-white-050);
-            --text-color-primary: var(--role-color-400);
-            --text-color-info: var(--role-color-800);
-            --form-feedback-error-border: var(--role-color-500);
-            --form-feedback-error-background: var(--role-color-050);
-            --form-feedback-error-text: var(--role-color-800);
+            --text-color-primary: var(--role-color-700);
+            --text-color-info: var(--color-blue-700);
+            --form-feedback-error-border: var(--color-red-600);
+            --form-feedback-error-background: var(--color-red-050);
+            --form-feedback-error-text: var(--color-red-800);
+            --admin-signal: #ED9B33;
+            --color-secondary: var(--color-umber-700);
+
+            --fs-color-primary: var(--color-umber-900);
+            --fs-color-on-primary: var(--color-white-050);
+            --fs-alert-primary-bg: var(--color-umber-100);
+            --fs-alert-primary-text: var(--color-umber-900);
+            --fs-feedback-primary-bg: var(--color-umber-050);
+            --fs-color-secondary: var(--color-umber-600);
+            --fs-color-on-secondary: var(--color-white-050);
+            --fs-alert-secondary-bg: var(--color-umber-100);
+            --fs-alert-secondary-text: var(--color-umber-800);
+            --fs-feedback-secondary-bg: var(--color-umber-050);
+            --fs-color-info: var(--color-blue-700);
+            --fs-alert-info-bg: var(--color-blue-050);
+            --fs-alert-info-text: var(--color-blue-900);
+            --fs-feedback-info-bg: var(--color-blue-050);
+            --fs-color-text: var(--color-umber-950);
+            --fs-color-muted: var(--color-umber-600);
+            --fs-color-border: var(--color-umber-200);
+            --fs-color-subtle: var(--color-umber-050);
+            --fs-tooltip-bg: var(--color-umber-950);
+        }
+
+        /* O rótulo acima do título de página vem laranja (#ff6000) das regras do Cloud
+           anexadas ao fokus.css, que também servem ao portal; no admin ele usa couro. */
+        html[data-role="admin"] .fs-page-header > span,
+        html[data-role="admin"] .fs-page-header-display > span,
+        html[data-role="admin"] .page-header .header-title .title-heading {
+            color: var(--color-umber-600);
         }

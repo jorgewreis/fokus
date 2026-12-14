@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Http\Middleware\EnforcePlatformSessionGeneration;
 use App\Mail\FokusLawSystemMail;
 use App\Models\PlatformAdmin;
 use App\Services\PlatformAudit;
@@ -101,6 +102,7 @@ class PlatformAuthController extends Controller
         Auth::guard('platform')->login($admin);
         $request->session()->forget(['platform_pending_admin_id', 'platform_pending_until', 'platform_mfa_attempts']);
         $request->session()->regenerate();
+        $request->session()->put(EnforcePlatformSessionGeneration::SESSION_KEY, $admin->session_generation);
         $authority->activate($request, $admin, Auth::guard('web')->user());
         $admin->forceFill(['last_login_at' => now()])->save();
         $audit->record($admin->id, 'backoffice.login_succeeded', 'platform_admin', $admin->id, request: $request, expiresInDays: 30);

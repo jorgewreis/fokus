@@ -63,8 +63,16 @@ class PlatformSecurity
         $admin->forceFill(['failed_login_count' => 0, 'failed_login_window_started_at' => null, 'locked_until' => null])->save();
     }
 
+    /**
+     * Encerra todas as sessões do administrador, inclusive as abertas em
+     * outros navegadores. A coluna sessions.user_id guarda o id do guard web,
+     * então apagar por ela não alcança a sessão do backoffice; a geração é o
+     * que invalida de fato: EnforcePlatformSessionGeneration recusa qualquer
+     * sessão cuja geração gravada no login seja diferente da atual.
+     */
     public function revokeSessions(string $adminId): void
     {
+        DB::table('platform_admins')->where('id', $adminId)->increment('session_generation');
         $authoritySessionIds = app(PlatformSessionAuthority::class)->revokeForAdmin($adminId);
         if ($authoritySessionIds !== []) {
             DB::table(config('session.table', 'sessions'))->whereIn('id', $authoritySessionIds)->delete();

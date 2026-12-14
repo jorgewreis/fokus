@@ -4,13 +4,16 @@ namespace Tests\Feature;
 
 use App\Models\PlatformAdmin;
 use App\Models\PlatformRole;
+use App\Services\BillingWebhookProcessor;
 use App\Services\PrefixedUlid;
+use DateTimeInterface;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Carbon;
+use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
 class BillingSandboxTest extends TestCase
@@ -52,6 +55,55 @@ class BillingSandboxTest extends TestCase
         $this->assertStringNotContainsString('12345678901', $eventPayload);
         $this->assertStringNotContainsString('4111 1111 1111 1111', $eventPayload);
         $this->assertDatabaseHas('audit_events', ['company_id' => $fixture['company_id'], 'entity_type' => 'payment', 'entity_id' => $fixture['payment_id'], 'actor_type' => 'gateway']);
+    }
+
+    public function test_delivery_of_an_event_already_being_processed_is_refused_without_calling_gateway(): void
+    {
+        $fixture = $this->fixture();
+        Http::fake();
+        $this->insertEvent('processing', now());
+
+        $this->signedWebhook()->assertStatus(409)->assertJsonPath('received', false);
+
+        Http::assertNothingSent();
+        $this->assertDatabaseHas('payments', ['id' => $fixture['payment_id'], 'status' => 'aguardando_pagamento']);
+        $this->assertDatabaseCount('billing_provider_events', 1);
+    }
+
+    public function test_event_whose_processing_lease_expired_is_processed_by_the_next_delivery(): void
+    {
+        $fixture = $this->fixture();
+        Http::fake(['https://api.mercadopago.com/v1/payments/pay-sandbox' => Http::response([
+            'id' => 'pay-sandbox', 'status' => 'approved', 'external_reference' => $fixture['payment_id'], 'preapproval_id' => 'pre-sandbox', 'transaction_amount' => 64.70,
+        ], 200)]);
+        $eventId = $this->insertEvent('processing', now()->subSeconds(BillingWebhookProcessor::PROCESSING_LEASE_SECONDS + 60));
+
+        $this->signedWebhook()->assertOk()->assertJsonPath('received', true);
+
+        $this->assertDatabaseHas('billing_provider_events', ['id' => $eventId, 'status' => 'processed']);
+        $this->assertDatabaseHas('payments', ['id' => $fixture['payment_id'], 'status' => 'aprovado']);
+        $this->assertDatabaseCount('billing_provider_events', 1);
+    }
+
+    private function insertEvent(string $status, DateTimeInterface $updatedAt): string
+    {
+        $id = PrefixedUlid::make('BPE');
+        DB::table('billing_provider_events')->insert([
+            'id' => $id, 'provider' => 'mercado_pago', 'event_key' => hash('sha256', 'mercado_pago|payment||pay-sandbox'),
+            'event_type' => 'payment', 'resource_id' => 'pay-sandbox', 'status' => $status,
+            'signature_verified_at' => now(), 'created_at' => $updatedAt, 'updated_at' => $updatedAt,
+        ]);
+
+        return $id;
+    }
+
+    private function signedWebhook(): TestResponse
+    {
+        $timestamp = (string) now()->timestamp;
+        $signature = 'ts='.$timestamp.',v1='.hash_hmac('sha256', 'id:pay-sandbox;request-id:req-sandbox;ts:'.$timestamp.';', 'test-secret');
+
+        return $this->withHeaders(['x-signature' => $signature, 'x-request-id' => 'req-sandbox'])
+            ->postJson('/api/webhooks/mercado-pago?data.id=pay-sandbox', ['type' => 'payment']);
     }
 
     public function test_invalid_signature_does_not_call_gateway_or_change_data(): void
@@ -122,6 +174,7 @@ class BillingSandboxTest extends TestCase
     private function signedHeaders(string $dataId, string $requestId): array
     {
         $timestamp = (string) now()->timestamp;
+
         return [
             'x-signature' => 'ts='.$timestamp.',v1='.hash_hmac('sha256', 'id:'.$dataId.';request-id:'.$requestId.';ts:'.$timestamp.';', 'test-secret'),
             'x-request-id' => $requestId,
@@ -140,6 +193,7 @@ class BillingSandboxTest extends TestCase
         DB::table('subscriptions')->insert(['id' => $subscriptionId, 'company_id' => $companyId, 'product_id' => $product->id, 'status' => 'aguardando_pagamento', 'open_company_product' => $companyId.'-'.$product->id, 'version' => 1, 'billing_cycle' => 'monthly', 'current_period_starts_at' => now(), 'current_period_ends_at' => now()->addMonth(), 'provider_subscription_id' => 'pre-sandbox', 'created_by' => $userId, 'updated_by' => $userId, 'created_at' => now(), 'updated_at' => now()]);
         $paymentId = PrefixedUlid::make('PAG');
         DB::table('payments')->insert(['id' => $paymentId, 'company_id' => $companyId, 'subscription_id' => $subscriptionId, 'provider' => 'mercado_pago', 'status' => 'aguardando_pagamento', 'amount' => 64.70, 'currency' => 'BRL', 'provider_subscription_id' => 'pre-sandbox', 'version' => 1, 'created_at' => now(), 'updated_at' => now()]);
+
         return ['admin' => $admin, 'company_id' => $companyId, 'subscription_id' => $subscriptionId, 'payment_id' => $paymentId];
     }
 }
