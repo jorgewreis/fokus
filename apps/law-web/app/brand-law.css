@@ -1,0 +1,40 @@
+/* Marca `law` do Fokus Styles (Etapa 3c): os componentes fs-* (botão, cartão, selo, menu, paleta de comandos, caixa de
+   seleção) leem a paleta do Law pelos tokens --fs-*. As cores ficam nos --law-* (styles.css), já com o par escuro em
+   light-dark(), então uma regra serve aos dois temas. Fica na camada `tokens` do pacote, depois dele (layout.tsx), e
+   o seletor html[...] vence o tema escuro do pacote ([data-fs-theme=dark]), que tem especificidade menor. */
+@layer tokens {
+  html[data-fs-brand="law"] {
+    --fs-font-sans: var(--law-font-text);
+    /* Mesmos valores da escala do pacote (4, 6 e 8 px), agora vindos da escala do Law. */
+    --fs-radius-sm: var(--law-radius-xs);
+    --fs-radius-md: var(--law-radius-sm);
+    --fs-radius-lg: var(--law-radius-md);
+
+    --fs-color-primary: var(--law-primary);
+    --fs-color-on-primary: light-dark(#fff, oklch(0.245 0.012 300));
+    --fs-color-primary-bg-subtle: var(--law-primary-pale);
+    --fs-color-primary-text-emphasis: var(--law-primary-dark);
+    --fs-color-primary-border-subtle: light-dark(#d6c9e6, oklch(0.443 0.042 305.7));
+    --fs-color-success: var(--law-green);
+    --fs-color-on-success: light-dark(#fff, oklch(0.245 0.012 300));
+    --fs-color-warning: var(--law-warning);
+    --fs-color-on-warning: light-dark(#fff, oklch(0.245 0.012 300));
+    --fs-color-danger: var(--law-red);
+    --fs-color-on-danger: light-dark(#fff, oklch(0.245 0.012 300));
+  }
+
+  /* Neutros do Law. Com cores forçadas (alto contraste do Windows) valem as cores de sistema do pacote. */
+  @media not (forced-colors: active) {
+    html[data-fs-brand="law"] {
+      --fs-color-text: var(--law-ink);
+      --fs-color-muted: var(--law-ink-soft);
+      --fs-color-border: var(--law-border);
+      --fs-color-surface: var(--law-surface);
+      /* Fundo de passagem do mouse: o fundo da página no claro; no escuro, um tom acima da superfície. */
+      --fs-color-subtle: light-dark(#f6f5f1, oklch(0.305 0.007 91.5));
+    }
+  }
+}
+
+/* O selo de sucesso do pacote fixa o texto em preto (pensado para o verde claro dele); no verde do Law vale o par. */
+.fs-badge-success { --fs-badge-color: var(--fs-color-on-success); }
