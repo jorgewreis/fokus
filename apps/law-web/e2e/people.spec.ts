@@ -51,6 +51,7 @@ const reads: Replies = {
   'GET /people/p1/processes': { status: 200, body: { processes: [
     { cnj: '9000705-52.2026.8.05.0001', role: 'victim', className: 'Ação Penal', confidentialityLevel: 0, linkedAt: '2026-12-05T12:00:00.000Z' }], hiddenCount: 2 } },
   'GET /people/c1/processes': { status: 200, body: { processes: [], hiddenCount: 0 } },
+  'GET /people/postal-codes/45600000': { status: 200, body: { postalCode: '45600000', street: 'Avenida Sintética', district: 'Centro', city: 'Itabuna', state: 'BA' } },
 };
 const capture = process.env.CAPTURE_DIR;
 const shot = async (page: import('@playwright/test').Page, name: string) => {
@@ -105,8 +106,8 @@ test('lists the people, searches by name on the server and opens a read-only rec
   await expect(record.getByRole('group', { name: 'Documento 1' })).toContainText('529.982.247-25');
   await expect(record.getByRole('group', { name: 'Endereço 1' })).toContainText('45650-000');
   await expect(record.getByRole('group', { name: 'Telefone 1' })).toContainText('(73) 99999-0000');
-  await expect(record.getByRole('group', { name: 'Vínculo 1' }).getByLabel('Pessoa jurídica')).toHaveValue('c1');
-  await expect(record.getByRole('group', { name: 'Vínculo 1' }).getByLabel('Função')).toHaveValue('Sócia');
+  await expect(record.getByRole('group', { name: 'Vínculo 1' })).toContainText('Empresa Sintética Ltda · Sócia');
+  await expect(record.getByRole('group', { name: 'Novo vínculo' })).toHaveCount(0);
   await expect(record.getByRole('button', { name: /Salvar|Adicionar|Remover|Vincular/ })).toHaveCount(0);
   await record.getByRole('button', { name: 'Fechar' }).click();
   await expect(record).toHaveCount(0);
@@ -139,7 +140,10 @@ test('registers a full person from the menu action, sending clean values', async
   await dialog.getByRole('button', { name: 'Cadastrar' }).click();
   await expect(dialog).toContainText('Informe o nome completo.');
 
-  await dialog.getByLabel('Nome completo').fill('  Davi   Sintético ');
+  // Tudo em maiúsculas vira iniciais maiúsculas ao sair do campo, com as partículas em minúsculas.
+  await dialog.getByLabel('Nome completo').fill('  DAVI   DOS SANTOS SINTÉTICO ');
+  await dialog.getByLabel('Data de nascimento').focus();
+  await expect(dialog.getByLabel('Nome completo')).toHaveValue('Davi dos Santos Sintético');
   await dialog.getByLabel('Data de nascimento').fill('1985-03-02');
   await dialog.getByLabel('Naturalidade (UF)').selectOption('BA');
   await dialog.getByLabel('Naturalidade (cidade)').fill('Itabuna');
@@ -158,10 +162,19 @@ test('registers a full person from the menu action, sending clean values', async
   await dialog.getByRole('button', { name: 'Adicionar telefone' }).click();
   await expect(dialog.getByRole('group', { name: 'Telefone 1' })).toContainText('(73) 98888-7777');
   await expect(dialog.getByRole('group', { name: 'Telefone 1' })).toContainText('Principal');
+  // O CEP vem primeiro: com os oito dígitos, a consulta preenche o endereço e leva ao número.
   const addressForm = dialog.getByRole('group', { name: 'Novo endereço' });
-  await addressForm.getByLabel('Logradouro').fill('Avenida Sintética');
-  await addressForm.getByLabel('Cidade').fill('Itabuna');
   await addressForm.getByLabel('CEP').fill('45600000');
+  await expect(addressForm.getByLabel('Logradouro')).toHaveValue('Avenida Sintética');
+  await expect(addressForm.getByLabel('Bairro')).toHaveValue('Centro');
+  await expect(addressForm.getByLabel('Cidade')).toHaveValue('Itabuna');
+  await expect(addressForm.getByLabel('UF')).toHaveValue('BA');
+  await expect(addressForm.getByLabel('Número')).toBeFocused();
+  // O que o CEP devolveu fica bloqueado até o CEP mudar (dicionário de domínio); complemento e número seguem livres.
+  await expect(addressForm.getByLabel('Logradouro')).not.toBeEditable();
+  await expect(addressForm.getByLabel('UF')).toBeDisabled();
+  await expect(addressForm.getByLabel('Complemento')).toBeEditable();
+  await expect(addressForm).toContainText('Endereço preenchido pelo CEP');
   await dialog.getByRole('button', { name: 'Adicionar endereço' }).click();
   await expect(dialog.getByRole('group', { name: 'Endereço 1' })).toContainText('Avenida Sintética');
   // O Enter no formulário do item adiciona o item, sem enviar a ficha inteira.
@@ -169,14 +182,18 @@ test('registers a full person from the menu action, sending clean values', async
   await dialog.getByRole('group', { name: 'Novo e-mail' }).getByLabel('E-mail', { exact: true }).press('Enter');
   await expect(dialog.getByRole('group', { name: 'E-mail 1' })).toContainText('davi@exemplo.test');
   expect(calls.some((call) => call.key === 'POST /people')).toBe(false);
-  await dialog.getByRole('button', { name: '+ Vincular pessoa jurídica' }).click();
-  const link = dialog.getByRole('group', { name: 'Vínculo 1' });
-  await link.getByLabel('Pessoa jurídica').selectOption({ label: 'Empresa Sintética Ltda (Sintética Comércio)' });
-  // A busca vai ao servidor, e a escolha feita continua na lista mesmo fora do novo resultado.
-  await dialog.getByLabel('Buscar pessoa jurídica').fill('outra');
+  // O vínculo segue o mesmo modelo dos outros itens: mini formulário, botão de vincular e a lista logo abaixo.
+  const link = dialog.getByRole('group', { name: 'Novo vínculo' });
+  await link.getByRole('combobox', { name: /^Pessoa jurídica/ }).selectOption({ label: 'Empresa Sintética Ltda (Sintética Comércio)' });
+  // A busca vai ao servidor, e a escolha feita continua na lista mesmo fora do novo resultado; o Enter na busca não vincula.
+  await link.getByLabel('Buscar pessoa jurídica').fill('outra');
+  await link.getByLabel('Buscar pessoa jurídica').press('Enter');
   await expect.poll(() => calls.some((call) => call.key === 'GET /people' && call.query === '?nature=legal&q=outra')).toBe(true);
-  await expect(link.getByLabel('Pessoa jurídica')).toHaveValue('c1');
+  await expect(link.getByRole('combobox', { name: /^Pessoa jurídica/ })).toHaveValue('c1');
+  await expect(dialog.getByRole('group', { name: 'Vínculo 1' })).toHaveCount(0);
   await link.getByLabel('Função').fill('Representante legal');
+  await dialog.getByRole('button', { name: 'Vincular pessoa jurídica' }).click();
+  await expect(dialog.getByRole('group', { name: 'Vínculo 1' })).toContainText('Empresa Sintética Ltda (Sintética Comércio) · Representante legal');
 
   // Dados digitados num formulário de item e não adicionados não se perdem em silêncio.
   await dialog.getByRole('group', { name: 'Novo telefone' }).getByLabel('Telefone', { exact: true }).fill('7333331111');
@@ -191,13 +208,13 @@ test('registers a full person from the menu action, sending clean values', async
 
   await dialog.getByRole('button', { name: 'Cadastrar' }).click();
   await expect(dialog).toHaveCount(0);
-  await expect(page.getByRole('status').filter({ hasText: 'cadastro feito' })).toContainText('Davi Sintético: cadastro feito.');
+  await expect(page.getByRole('status').filter({ hasText: 'cadastro feito' })).toContainText('Davi dos Santos Sintético: cadastro feito.');
   const created = calls.find((call) => call.key === 'POST /people');
   expect(created?.body).toEqual({
-    nature: 'natural', fullName: 'Davi Sintético', birthDate: '1985-03-02', birthplace: 'Itabuna/BA',
+    nature: 'natural', fullName: 'Davi dos Santos Sintético', birthDate: '1985-03-02', birthplace: 'Itabuna/BA',
     companies: [{ companyId: 'c1', role: 'Representante legal' }],
     documents: [{ type: 'cpf', number: CPF, issuer: null }],
-    addresses: [{ street: 'Avenida Sintética', number: null, complement: null, district: null, city: 'Itabuna', state: 'BA', postalCode: '45600000' }],
+    addresses: [{ street: 'Avenida Sintética', number: null, complement: null, district: 'Centro', city: 'Itabuna', state: 'BA', postalCode: '45600000' }],
     phones: [{ number: '73988887777', label: null, category: 'mobile', primary: true }],
     whatsapps: [],
     emails: [{ address: 'davi@exemplo.test' }],
@@ -275,7 +292,7 @@ test('registers a legal person with CNPJ and trade name', async ({ page }) => {
   await dialog.getByLabel('Naturalidade (cidade)').fill('Salvador');
   await dialog.getByRole('radio', { name: 'Pessoa jurídica' }).check();
   await expect(dialog.getByLabel('Naturalidade (cidade)')).toHaveCount(0);
-  await expect(dialog.getByRole('button', { name: '+ Vincular pessoa jurídica' })).toHaveCount(0);
+  await expect(dialog.getByRole('group', { name: 'Novo vínculo' })).toHaveCount(0);
   await dialog.getByRole('button', { name: 'Cadastrar' }).click();
   await expect(dialog).toContainText('Informe a razão social.');
   await dialog.getByLabel('Razão social').fill('Comércio Sintético S.A.');

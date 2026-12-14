@@ -1,8 +1,7 @@
 'use client';
 
-import Button from '../action-button';
+import { Button, EmptyState, LoadingState, PageShell } from '@fokus/ui';
 import type { LawExpeditionTemplate, LawOpenTemplateExpedition, LawTaskModel, LawWorkSpaceSummary } from '@fokus/contracts';
-import { EmptyState, LoadingState, PageShell } from '@fokus/ui';
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { LawApiError, lawGet, lawSend } from '../../lib/law-api';

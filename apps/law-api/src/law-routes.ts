@@ -11,6 +11,7 @@ import { registerAuthorization } from './authorization-routes.js';
 import { ModuleAccessService, registerModuleGate } from './module-access.js';
 import { registerProcessRoutes } from './process-routes.js';
 import { registerPeopleRoutes } from './people.js';
+import { registerPostalCodeRoutes } from './postal-codes.js';
 import { registerTaskCatalogRoutes } from './task-catalog.js';
 import { registerExpeditionRoutes } from './expedition-routes.js';
 import { registerComplianceRoutes } from './compliance.js';
@@ -68,6 +69,7 @@ export function registerLawRoutes(app: FastifyInstance, deps: LawRouteDependenci
   registerAuthorization(app, database, cpfIdentitySecret);
   registerModuleGate(app, new ModuleAccessService(database));
   registerPeopleRoutes(app, database, cpfIdentitySecret);
+  registerPostalCodeRoutes(app);
   registerTaskCatalogRoutes(app, database);
   registerExpeditionRoutes(app, database);
   registerComplianceRoutes(app, database);

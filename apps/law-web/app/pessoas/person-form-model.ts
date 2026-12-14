@@ -131,6 +131,27 @@ const numberOf = (document: DocumentDraft) =>
 
 type Problems = Record<string, string>;
 
+/** Partículas que ficam em minúsculas no meio do nome: "Maria da Silva", "João dos Santos e Souza". */
+const NAME_PARTICLES = new Set(['da', 'das', 'de', 'do', 'dos', 'e', 'di', 'du', 'del', 'della', 'van', 'von']);
+const ROMAN_NUMERAL = /^(?=[ivxl]+$)(x{0,3})(ix|iv|v?i{0,3})$/;
+
+const capitalized = (part: string): string => part.charAt(0).toLocaleUpperCase('pt-BR') + part.slice(1);
+
+/**
+ * Padroniza o nome de pessoa física com iniciais maiúsculas: "IAN DAS NEVES SANTOS" e "ian das neves santos" viram
+ * "Ian das Neves Santos". As partículas (da, das, de, do, dos, e) ficam em minúsculas fora da primeira palavra, numerais
+ * romanos ficam em maiúsculas ("Pedro II") e cada parte de nome composto ou com apóstrofo ganha a inicial ("Ana-Clara",
+ * "D'Ávila"). Razão social de pessoa jurídica não passa por aqui: siglas como LTDA e S.A. ficam como foram digitadas.
+ */
+export function formatPersonName(value: string): string {
+  return clean(value).split(' ').filter(Boolean).map((word, index) => {
+    const lower = word.toLocaleLowerCase('pt-BR');
+    if (index > 0 && NAME_PARTICLES.has(lower)) return lower;
+    if (index > 0 && ROMAN_NUMERAL.test(lower)) return lower.toLocaleUpperCase('pt-BR');
+    return lower.split('-').map((part) => part.split("'").map(capitalized).join("'")).join('-');
+  }).join(' ');
+}
+
 /**
  * Converte o rascunho no corpo da API e junta os problemas por campo; linhas em branco são descartadas. A natureza só
  * vai no cadastro (`creating`), porque não muda na edição.
@@ -138,7 +159,7 @@ type Problems = Record<string, string>;
 export function toRegistration(draft: Draft, today: string, creating = true, confirmDuplicateName = false): { body: LawPersonRegistration; problems: Problems } {
   const problems: Problems = {};
   const legal = draft.nature === 'legal';
-  const fullName = clean(draft.fullName);
+  const fullName = legal ? clean(draft.fullName) : formatPersonName(draft.fullName);
   if (!fullName) problems.fullName = legal ? 'Informe a razão social.' : 'Informe o nome completo.';
   if (draft.birthDate && !isLawBirthDate(draft.birthDate, today)) {
     problems.birthDate = `Informe uma ${legal ? 'data de constituição' : 'data de nascimento'} válida, anterior a hoje.`;
@@ -214,9 +235,9 @@ export function toRegistration(draft: Draft, today: string, creating = true, con
 }
 
 /** Itens que a ficha cadastra por um mini formulário sempre visível (REI-741): o formulário vale um item por vez. */
-export type EntryList = 'documents' | 'addresses' | 'phones' | 'whatsapps' | 'emails';
+export type EntryList = 'documents' | 'addresses' | 'phones' | 'whatsapps' | 'emails' | 'companies';
 export type Entries = {
-  documents: DocumentDraft; addresses: AddressDraft; phones: PhoneDraft; whatsapps: WhatsappDraft; emails: EmailDraft;
+  documents: DocumentDraft; addresses: AddressDraft; phones: PhoneDraft; whatsapps: WhatsappDraft; emails: EmailDraft; companies: CompanyDraft;
 };
 export const emptyEntries = (nature: LawPersonNature, draft?: Draft): Entries => ({
   documents: emptyDocument(nature),
@@ -224,6 +245,7 @@ export const emptyEntries = (nature: LawPersonNature, draft?: Draft): Entries =>
   phones: emptyPhone((draft?.phones.length ?? 0) === 0),
   whatsapps: emptyWhatsapp((draft?.whatsapps.length ?? 0) === 0),
   emails: emptyEmail(),
+  companies: emptyCompany(),
 });
 
 /** O formulário está em branco? Mesmo critério com que `toRegistration` descarta linhas vazias. */
@@ -231,6 +253,7 @@ export function isEntryBlank(list: EntryList, row: Entries[EntryList]): boolean 
   if (list === 'documents') return isBlank(row as DocumentDraft, ['type']);
   if (list === 'addresses') return isBlank(row as AddressDraft, ['state']);
   if (list === 'phones' || list === 'whatsapps') return isBlank({ number: (row as PhoneDraft).number, label: (row as PhoneDraft).label });
+  if (list === 'companies') return isBlank(row as CompanyDraft);
   return isBlank(row as EmailDraft);
 }
 
@@ -240,6 +263,7 @@ const entryBlankMessage: Record<EntryList, string> = {
   phones: 'Informe o telefone com DDD para adicionar.',
   whatsapps: 'Informe o número do WhatsApp com DDD para adicionar.',
   emails: 'Informe o e-mail para adicionar.',
+  companies: 'Escolha a pessoa jurídica para vincular.',
 };
 
 /**

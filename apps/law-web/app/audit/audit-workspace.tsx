@@ -1,6 +1,6 @@
 'use client';
 
-import Button from '../action-button';
+import { Button, EmptyState, KpiTile, LoadingState, PageShell } from '@fokus/ui';
 import type {
   LawAllocationTrailEntry,
   LawAllocationTrailMode,
@@ -8,7 +8,6 @@ import type {
   LawAuditRecordDetail,
   LawAuditRecordsPage,
 } from '@fokus/contracts';
-import { EmptyState, KpiTile, LoadingState, PageShell } from '@fokus/ui';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { lawGet } from '../../lib/law-api';

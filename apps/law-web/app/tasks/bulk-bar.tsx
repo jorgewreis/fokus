@@ -2,8 +2,7 @@
 
 import type { AssignmentCandidate } from './assignment-candidate';
 
-import Button from '../action-button';
-import Checkbox from '@atlaskit/checkbox';
+import { Button, Checkbox } from '@fokus/ui';
 import type { LawAllocationMode, LawTaskListRow } from '@fokus/contracts';
 import { useState } from 'react';
 import { LawApiError, lawSend } from '../../lib/law-api';
