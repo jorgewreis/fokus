@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Services\LawUnitProjection;
 use App\Services\PlatformAudit;
 use App\Support\BrazilianDocuments;
+use App\Support\Totp;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Crypt;
@@ -127,7 +128,7 @@ class OidcController extends Controller
     {
         $askPassword = ! $this->passwordRecentlyVerified($request);
         if (! $user->oidc_totp_enabled_at) {
-            $secret = $user->oidc_totp_secret ? Crypt::decryptString($user->oidc_totp_secret) : $this->base32(random_bytes(20));
+            $secret = $user->oidc_totp_secret ? Crypt::decryptString($user->oidc_totp_secret) : Totp::generateSecret();
             $user->forceFill(['oidc_totp_secret' => Crypt::encryptString($secret)])->save();
             $issuerLabel = parse_url($this->issuer(), PHP_URL_HOST) ?: 'fokuscloud.com.br';
             $uri = 'otpauth://totp/'.rawurlencode($issuerLabel.':'.$user->email).'?'.http_build_query(['secret' => $secret, 'issuer' => $issuerLabel, 'digits' => 6, 'period' => 30]);
@@ -175,7 +176,7 @@ class OidcController extends Controller
         $secret = Crypt::decryptString((string) $user->oidc_totp_secret);
         $wasEnabled = (bool) $user->oidc_totp_enabled_at;
         $digits = preg_replace('/[\s-]+/u', '', $raw);
-        $counter = preg_match('/^[0-9]{6}$/', (string) $digits) ? $this->validTotpCounter($secret, (string) $digits) : null;
+        $counter = preg_match('/^[0-9]{6}$/', (string) $digits) ? Totp::validCounter($secret, (string) $digits) : null;
         $method = $counter === null ? 'recovery-code' : 'totp';
         $codes = [];
         if ($counter !== null) {
@@ -579,48 +580,5 @@ class OidcController extends Controller
     private function base64url(string $value): string
     {
         return rtrim(strtr(base64_encode($value), '+/', '-_'), '=');
-    }
-
-    private function base32(string $bytes): string
-    {
-        $alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
-        $bits = '';
-        $output = '';
-        foreach (str_split($bytes) as $byte) {
-            $bits .= str_pad(decbin(ord($byte)), 8, '0', STR_PAD_LEFT);
-        }
-        foreach (str_split($bits, 5) as $chunk) {
-            $output .= $alphabet[bindec(str_pad($chunk, 5, '0'))];
-        }
-
-        return $output;
-    }
-
-    private function validTotpCounter(string $secret, string $code): ?int
-    {
-        $alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
-        $bits = '';
-        foreach (str_split(strtoupper($secret)) as $char) {
-            $index = strpos($alphabet, $char);
-            if ($index === false) {
-                return null;
-            } $bits .= str_pad(decbin($index), 5, '0', STR_PAD_LEFT);
-        }
-        $binary = '';
-        foreach (str_split($bits, 8) as $byte) {
-            if (strlen($byte) === 8) {
-                $binary .= chr(bindec($byte));
-            }
-        }
-        for ($counter = intdiv(time(), 30) - 1; $counter <= intdiv(time(), 30) + 1; $counter++) {
-            $hash = hash_hmac('sha1', pack('N2', 0, $counter), $binary, true);
-            $offset = ord($hash[19]) & 15;
-            $value = ((ord($hash[$offset]) & 127) << 24) | (ord($hash[$offset + 1]) << 16) | (ord($hash[$offset + 2]) << 8) | ord($hash[$offset + 3]);
-            if (hash_equals(str_pad((string) ($value % 1000000), 6, '0', STR_PAD_LEFT), $code)) {
-                return $counter;
-            }
-        }
-
-        return null;
     }
 }

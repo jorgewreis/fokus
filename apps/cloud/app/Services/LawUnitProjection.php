@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -61,15 +62,21 @@ final class LawUnitProjection
         $timestamp = (string) (int) round(microtime(true) * 1000);
         $signature = hash_hmac('sha256', implode("\n", [$timestamp, $issuer, $subject, $organizationId, $unitId, $roleCode ?? '-']), (string) $settings['projection_secret']);
 
-        $response = Http::timeout(5)->acceptJson()
-            ->withHeaders(['x-fokus-timestamp' => $timestamp, 'x-fokus-signature' => $signature])
-            ->post(rtrim((string) $settings['url'], '/').'/internal/unit-projections', [
-                'issuer' => $issuer, 'subject' => $subject, 'organization_id' => $organizationId,
-                'unit_id' => $unitId, 'role_code' => $roleCode,
-            ]);
+        // O aceite do convite não deve falhar por indisponibilidade do Law: a projeção pode ser refeita pelo comando.
+        try {
+            $response = Http::timeout(5)->acceptJson()
+                ->withHeaders(['x-fokus-timestamp' => $timestamp, 'x-fokus-signature' => $signature])
+                ->post(rtrim((string) $settings['url'], '/').'/internal/unit-projections', [
+                    'issuer' => $issuer, 'subject' => $subject, 'organization_id' => $organizationId,
+                    'unit_id' => $unitId, 'role_code' => $roleCode,
+                ]);
+        } catch (ConnectionException $exception) {
+            Log::error('Projeção de lotação no Law não concluída: Law inacessível.', ['unit_id' => $unitId, 'error' => $exception->getMessage()]);
+
+            return false;
+        }
 
         if (! $response->successful()) {
-            // O aceite do convite não deve falhar por indisponibilidade do Law: a projeção pode ser refeita pelo comando.
             Log::error('Projeção de lotação no Law não concluída.', ['status' => $response->status(), 'unit_id' => $unitId]);
 
             return false;
