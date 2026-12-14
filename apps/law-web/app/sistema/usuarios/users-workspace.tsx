@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Dialog, PageHeading, PageShell } from '@fokus/ui';
+import { DataTable, Dialog, PageHeading, PageShell } from '@fokus/ui';
 import { FloatingMenu } from '../../floating-menu';
 import { Count, percent, stagger } from '../../analytics/charts';
 import { LawApiError, lawGet, lawSend, type LawInvitationList, type LawUnitMemberView } from '../../../lib/law-api';
@@ -152,29 +152,28 @@ export function UsersWorkspace() {
               <input aria-label="Buscar pessoas" type="search" placeholder="Buscar pessoas" value={search} onChange={(event) => setSearch(event.target.value)} />
             </label>
           </div>
-          <div className="permissions-table-scroll"><table className="permissions-table">
-            <thead><tr><th scope="col">Pessoa</th><th scope="col">Identificador</th><th scope="col">Perfis</th><th scope="col">Situação</th><th scope="col">Última alteração</th>{canManage && <th scope="col"><span className="visually-hidden">Ações</span></th>}</tr></thead>
-            <tbody>
-              {visibleMembers.map((member) => <tr key={member.subject} className={member.subject === inspectedSubject ? 'is-inspected' : undefined}>
-                <td><button type="button" className="perm4-person" aria-pressed={member.subject === inspectedSubject}
+          <DataTable className="permissions-table" scroll={{ className: 'permissions-table-scroll' }} rows={visibleMembers} getRowId={(member) => member.subject}
+            rowClassName={(member) => (member.subject === inspectedSubject ? 'is-inspected' : undefined)} hidden={canManage ? [] : ['actions']}
+            empty={members.length === 0 ? 'Nenhuma pessoa cadastrada nesta unidade.' : 'Nenhuma pessoa corresponde a essa busca.'} emptyClassName="permissions-empty"
+            columns={[
+              { id: 'person', header: 'Pessoa', cell: (member) => (
+                <button type="button" className="perm4-person" aria-pressed={member.subject === inspectedSubject}
                   onClick={() => setInspectedSubject(member.subject === inspectedSubject ? null : member.subject)}>
                   <span className="person-avatar" aria-hidden="true">{(member.displayName ?? '?').split(' ').slice(0, 2).map((part) => part[0]).join('')}</span><strong>{member.displayName ?? 'Sem nome cadastrado'}</strong>
-                </button></td>
-                <td className="muted-cell">{member.userIdentifier}</td>
-                <td className="perm-chips">{(member.profiles ?? [{ profileCode: member.profileCode, profileName: member.profileName, role: member.role }])
-                  .map((profile) => <span key={profile.profileCode} className={`perm-chip role-label role-label--${profile.role}`}>{profile.profileName}</span>)}</td>
-                <td><span className={`status-label${member.status === 'suspended' ? ' is-inactive' : ''}`}><span aria-hidden="true" />{member.status === 'active' ? 'Ativo' : 'Inativo'}</span></td>
-                <td className="muted-cell">{dateLabel(member.updatedAt)}</td>
-                {canManage && <td className="perm-row-actions">
-                  <FloatingMenu label={`Mais ações para ${member.displayName ?? identifier(member.subject)}`} triggerClassName="perm-menu-trigger"
-                    triggerContent={<StreamIcon name="Navigation-Menu-Horizontal--Streamline-Ultimate.png" />} menuClassName="perm-menu" menuWidth={168}>
-                    {({ close }) => <button type="button" role="menuitem" onClick={() => { close(); openProfileEditor(member); }}><StreamIcon name="Pencil-1--Streamline-Ultimate.png" /> Editar perfil</button>}
-                  </FloatingMenu>
-                </td>}
-              </tr>)}
-              {visibleMembers.length === 0 && <tr><td className="permissions-empty" colSpan={canManage ? 6 : 5}>{members.length === 0 ? 'Nenhuma pessoa cadastrada nesta unidade.' : 'Nenhuma pessoa corresponde a essa busca.'}</td></tr>}
-            </tbody>
-          </table></div>
+                </button>
+              ) },
+              { id: 'identifier', header: 'Identificador', className: 'muted-cell', cell: (member) => member.userIdentifier },
+              { id: 'profiles', header: 'Perfis', className: 'perm-chips', cell: (member) => (member.profiles ?? [{ profileCode: member.profileCode, profileName: member.profileName, role: member.role }])
+                .map((profile) => <span key={profile.profileCode} className={`perm-chip role-label role-label--${profile.role}`}>{profile.profileName}</span>) },
+              { id: 'status', header: 'Situação', cell: (member) => <span className={`status-label${member.status === 'suspended' ? ' is-inactive' : ''}`}><span aria-hidden="true" />{member.status === 'active' ? 'Ativo' : 'Inativo'}</span> },
+              { id: 'updated', header: 'Última alteração', className: 'muted-cell', cell: (member) => dateLabel(member.updatedAt) },
+              { id: 'actions', header: 'Ações', hiddenHeader: true, className: 'perm-row-actions', cell: (member) => (
+                <FloatingMenu label={`Mais ações para ${member.displayName ?? identifier(member.subject)}`} triggerClassName="perm-menu-trigger"
+                  triggerContent={<StreamIcon name="Navigation-Menu-Horizontal--Streamline-Ultimate.png" />} menuClassName="perm-menu" menuWidth={168}>
+                  {({ close }) => <button type="button" role="menuitem" onClick={() => { close(); openProfileEditor(member); }}><StreamIcon name="Pencil-1--Streamline-Ultimate.png" /> Editar perfil</button>}
+                </FloatingMenu>
+              ) },
+            ]} />
         </div>
 
         {inspected && <aside className="perm-card perm4-panel" aria-label={`Dados de ${inspected.displayName ?? 'pessoa'}`}>
@@ -203,16 +202,14 @@ export function UsersWorkspace() {
 
       {invitations && invitations.items.length > 0 && <section className="perm-card pf-pending" aria-labelledby="pending-invites-title">
         <div className="permissions-toolbar"><h2 id="pending-invites-title">Convites pendentes <span>{invitations.items.length}</span></h2></div>
-        <div className="permissions-table-scroll"><table className="permissions-table">
-          <thead><tr><th scope="col">Pessoa</th><th scope="col">E-mail</th><th scope="col">Perfil</th><th scope="col">Enviado</th><th scope="col">Situação</th></tr></thead>
-          <tbody>{invitations.items.map((invitation) => <tr key={invitation.invitationId}>
-            <td><strong>{invitation.displayName ?? 'Conta existente no Fokus Cloud'}</strong></td>
-            <td className="muted-cell">{invitation.emailMasked}</td>
-            <td><span className={`perm-chip role-label role-label--${invitation.roleCode}`}>{roleLabel(invitation.roleCode)}</span></td>
-            <td className="muted-cell">{dateLabel(invitation.createdAt)} · por {members.find((member) => member.subject === invitation.invitedBySubject)?.displayName ?? identifier(invitation.invitedBySubject)}</td>
-            <td><span className={`status-label${invitation.state === 'expired' ? ' is-inactive' : ''}`}><span aria-hidden="true" />{invitationStateLabel(invitation.state)}</span></td>
-          </tr>)}</tbody>
-        </table></div>
+        <DataTable className="permissions-table" scroll={{ className: 'permissions-table-scroll' }} rows={invitations.items} getRowId={(invitation) => invitation.invitationId}
+          columns={[
+            { id: 'person', header: 'Pessoa', cell: (invitation) => <strong>{invitation.displayName ?? 'Conta existente no Fokus Cloud'}</strong> },
+            { id: 'email', header: 'E-mail', className: 'muted-cell', cell: (invitation) => invitation.emailMasked },
+            { id: 'profile', header: 'Perfil', cell: (invitation) => <span className={`perm-chip role-label role-label--${invitation.roleCode}`}>{roleLabel(invitation.roleCode)}</span> },
+            { id: 'sent', header: 'Enviado', className: 'muted-cell', cell: (invitation) => `${dateLabel(invitation.createdAt)} · por ${members.find((member) => member.subject === invitation.invitedBySubject)?.displayName ?? identifier(invitation.invitedBySubject)}` },
+            { id: 'state', header: 'Situação', cell: (invitation) => <span className={`status-label${invitation.state === 'expired' ? ' is-inactive' : ''}`}><span aria-hidden="true" />{invitationStateLabel(invitation.state)}</span> },
+          ]} />
         <p className="permissions-form-note">A pessoa só ganha acesso depois de aceitar pelo e-mail. Convite vencido: envie outro pelo botão Convidar ou Cadastrar.</p>
       </section>}
 

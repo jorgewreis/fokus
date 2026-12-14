@@ -3,7 +3,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { getLawQueryClient, invalidateLaw, lawQuery, lawQueryKey, unitMembersQuery } from '../../../lib/law-query';
 import { useMemo, useState, type FormEvent } from 'react';
-import { Dialog, LoadingState, PageHeading, PageShell } from '@fokus/ui';
+import { DataTable, Dialog, LoadingState, PageHeading, PageShell } from '@fokus/ui';
 import { LawApiError, lawSend, type LawUnitMemberView } from '../../../lib/law-api';
 import { useLawSession } from '../../session-context';
 import { nationalHolidays, type Coverage, type EventKind } from './holidays';
@@ -320,21 +320,17 @@ export function AgendaWorkspace() {
           ) : (
             <div className="permissions-table-scroll">
               {visibleEvents.length + visibleAbsences.length === 0 ? <p className="ag-empty">Nada na agenda neste mês.</p> : (
-                <table className="permissions-table">
-                  <thead><tr><th scope="col">Período</th><th scope="col">O quê</th><th scope="col">Tipo</th></tr></thead>
-                  <tbody>
-                    {[...visibleEvents.map((event) => ({ key: `e-${event.id}`, from: event.startsOn, to: event.endsOn,
-                      label: event.description + (event.coverage === 'half' ? ' (meio expediente)' : ''), type: eventKindLabels[event.kind], open: () => setPanel({ type: 'event', event }) })),
-                    ...visibleAbsences.map((absence) => ({ key: `a-${absence.id}`, from: absence.startsOn, to: absence.endsOn,
-                      label: absence.displayName ?? absence.subject, type: absence.kind ? absenceKindLabels[absence.kind] : 'Afastamento', open: () => setPanel({ type: 'absence', absence }) }))]
-                      .sort((left, right) => left.from.localeCompare(right.from) || left.label.localeCompare(right.label, 'pt-BR'))
-                      .map((row) => <tr key={row.key}>
-                        <td>{periodLabel(row.from, row.to)}</td>
-                        <td><button type="button" className="ag-link" onClick={row.open}>{row.label}</button></td>
-                        <td>{row.type}</td>
-                      </tr>)}
-                  </tbody>
-                </table>
+                <DataTable className="permissions-table" getRowId={(row) => row.key}
+                  rows={[...visibleEvents.map((event) => ({ key: `e-${event.id}`, from: event.startsOn, to: event.endsOn,
+                    label: event.description + (event.coverage === 'half' ? ' (meio expediente)' : ''), type: eventKindLabels[event.kind], open: () => setPanel({ type: 'event', event }) })),
+                  ...visibleAbsences.map((absence) => ({ key: `a-${absence.id}`, from: absence.startsOn, to: absence.endsOn,
+                    label: absence.displayName ?? absence.subject, type: absence.kind ? absenceKindLabels[absence.kind] : 'Afastamento', open: () => setPanel({ type: 'absence', absence }) }))]
+                    .sort((left, right) => left.from.localeCompare(right.from) || left.label.localeCompare(right.label, 'pt-BR'))}
+                  columns={[
+                    { id: 'period', header: 'Período', cell: (row) => periodLabel(row.from, row.to) },
+                    { id: 'what', header: 'O quê', cell: (row) => <button type="button" className="ag-link" onClick={row.open}>{row.label}</button> },
+                    { id: 'type', header: 'Tipo', cell: (row) => row.type },
+                  ]} />
               )}
             </div>
           )}

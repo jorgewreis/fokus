@@ -108,3 +108,24 @@ test('builds a completion field with an and/or condition and shows it live in th
     visibleWhen: { connector: 'or', items: [{ fieldId: 'f1', test: 'equals', value: 'a' }, { fieldId: 'f1', test: 'equals', value: 'a' }] },
   });
 });
+
+test('types the movement search inside the table cell and maps the chosen movement to the type', async ({ page }) => {
+  const calls = await mockApi(page, {
+    ...replies,
+    'GET /workspaces/space/task-types/movements': { status: 200, body: { types: [{ typeId: 't1', typeName: 'Tarefa', movements: [] }] } },
+    'GET /cnj-tables/movement/search': { status: 200, body: { items: [{ code: 51, name: 'Conclusão' }] } },
+    'PUT /workspaces/space/task-types/t1/movements': { status: 204 },
+  });
+  await page.goto('/spaces');
+  await page.getByRole('button', { name: /^Tarefa/ }).click();
+  const table = page.getByRole('table').filter({ hasText: 'Movimentos do CNJ' });
+  await expect(table.getByRole('columnheader', { name: 'Tipo de tarefa' })).toBeVisible();
+  await table.getByRole('button', { name: 'Adicionar movimento' }).click();
+  const search = table.getByRole('textbox', { name: 'Buscar movimento para Tarefa' });
+  // Tecla a tecla: cada letra relê a tela, e o campo tem de continuar o mesmo, com o foco.
+  await search.pressSequentially('concl');
+  await expect(search).toBeFocused();
+  await expect(search).toHaveValue('concl');
+  await table.getByRole('button', { name: '51 · Conclusão' }).click();
+  await expect.poll(() => calls.find((call) => call.key === 'PUT /workspaces/space/task-types/t1/movements')?.body).toEqual({ codes: [51] });
+});

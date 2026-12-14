@@ -11,7 +11,7 @@ import {
 } from '@fokus/contracts';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
-import { Button, Checkbox, Dialog, fieldErrors, LoadingState } from '@fokus/ui';
+import { Button, Checkbox, DataTable, Dialog, fieldErrors, LoadingState } from '@fokus/ui';
 import { documentLabels, formatDocumentNumber, formatPhone, formatPostalCode } from './person-format';
 import {
   categoryOfNumber, checkEntry, draftOf, emptyDocument, emptyEntries, formatPersonName, ensurePrimary, isEntryBlank, natureText,
@@ -561,18 +561,12 @@ function PersonForm({ title, person, editable, canDelete, onCancel, onSaved, onD
             <p className="panel-note">Esta pessoa não está vinculada a nenhum processo.</p>
           )}
           {processes.status === 'ready' && processes.data.processes.length > 0 && (
-            <table className="task-table people-table">
-              <thead><tr><th>Processo</th><th>Papel</th><th>Classe</th></tr></thead>
-              <tbody>
-                {processes.data.processes.map((process) => (
-                  <tr key={`${process.cnj}-${process.role}`}>
-                    <td className="processes-date">{process.cnj}</td>
-                    <td>{LAW_PROCESS_PERSON_ROLE_LABELS[process.role]}</td>
-                    <td>{process.className ?? '—'}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <DataTable className="task-table people-table" rows={processes.data.processes} getRowId={(process) => `${process.cnj}-${process.role}`}
+              columns={[
+                { id: 'cnj', header: 'Processo', className: 'processes-date', cell: (process) => process.cnj },
+                { id: 'role', header: 'Papel', cell: (process) => LAW_PROCESS_PERSON_ROLE_LABELS[process.role] },
+                { id: 'class', header: 'Classe', cell: (process) => process.className ?? '—' },
+              ]} />
           )}
           {processes.status === 'ready' && processes.data.hiddenCount > 0 && (
             <p className="panel-note">
