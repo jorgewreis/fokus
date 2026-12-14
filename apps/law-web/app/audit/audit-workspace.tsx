@@ -1,6 +1,6 @@
 'use client';
 
-import { Button, EmptyState, KpiTile, LoadingState, PageShell } from '@fokus/ui';
+import { Button, EmptyState, KpiTile, LoadingState, PageShell, StateCard } from '@fokus/ui';
 import type {
   LawAllocationTrailEntry,
   LawAllocationTrailMode,
@@ -37,10 +37,9 @@ export function AuditWorkspace() {
         <p>Versão de origem das expedições e trilha de alocação das tarefas.</p>
       </header>
       {allowed ? <Audit /> : (
-        <section className="route-state fs-card" role="status">
-          <h2>Sem permissão para consultar a auditoria</h2>
+        <StateCard title="Sem permissão para consultar a auditoria">
           <p>Somente os perfis de auditoria consultam esta tela.</p>
-        </section>
+        </StateCard>
       )}
     </PageShell>
   );
@@ -88,10 +87,9 @@ export function Audit() {
 
   if (spacesFailed || recordsFailed) {
     return (
-      <section className="route-state fs-card" role="alert">
-        <h2>Não foi possível carregar a auditoria</h2>
+      <StateCard tone="alert" title="Não foi possível carregar a auditoria">
         <Button onClick={retry}>Tentar novamente</Button>
-      </section>
+      </StateCard>
     );
   }
   if (workspaces.data && !space) return <EmptyState illustration="workspace" title="Nenhum espaço de trabalho ativo"><p>A unidade ainda não tem um espaço de Gestão de Expedições ativo.</p></EmptyState>;

@@ -2,7 +2,7 @@
 
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
-import { LoadingState, PageShell } from '@fokus/ui';
+import { LoadingState, PageShell, StateCard } from '@fokus/ui';
 import { lawGetText } from '../../../lib/law-api';
 import { lawQuery } from '../../../lib/law-query';
 import { Audit } from '../../audit/audit-workspace';
@@ -45,10 +45,9 @@ export function SistemaAuditoria() {
         <p>O que mudou na unidade e a trilha de alocação das tarefas.</p>
       </header>
       {!allowed ? (
-        <section className="route-state fs-card" role="status">
-          <h2>Sem permissão para consultar a auditoria</h2>
+        <StateCard title="Sem permissão para consultar a auditoria">
           <p>Somente os perfis de auditoria consultam esta tela.</p>
-        </section>
+        </StateCard>
       ) : (
         <>
           <div className="au-tabs" role="tablist" aria-label="Tipo de auditoria">
@@ -89,10 +88,9 @@ function UnitChanges() {
 
   if (failed) {
     return (
-      <section className="route-state fs-card" role="alert">
-        <h2>Não foi possível carregar a auditoria</h2>
+      <StateCard tone="alert" title="Não foi possível carregar a auditoria">
         <button className="fs-btn" type="button" onClick={() => { setExportFailed(false); if (changes.isError) void changes.refetch(); }}>Tentar novamente</button>
-      </section>
+      </StateCard>
     );
   }
 
@@ -125,7 +123,7 @@ function UnitChanges() {
         </div>
       </form>
       {!data ? <LoadingState variant="list" label="Carregando registros…" /> : data.events.length === 0 ? (
-        <section className="route-state fs-card"><h2>Nenhum registro</h2><p>Nenhuma alteração corresponde aos filtros escolhidos.</p></section>
+        <StateCard tone="plain" title="Nenhum registro"><p>Nenhuma alteração corresponde aos filtros escolhidos.</p></StateCard>
       ) : (
         <section className="audit-list">
           <header className="audit-list__head">

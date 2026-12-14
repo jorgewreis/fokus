@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useEffect } from 'react';
 import { getLawQueryClient } from '../lib/law-query';
-import { Button } from '@fokus/ui';
+import { Button, StateCard } from '@fokus/ui';
 
 export type RouteErrorProps = { error: Error & { digest?: string }; reset: () => void };
 
@@ -28,9 +28,8 @@ export function RouteError({ error, reset, area, home }: RouteErrorProps & { are
   }
 
   return (
-    <section className="route-state fs-card" role="alert" aria-labelledby="route-error-title">
-      <p className="eyebrow">NÃO FOI POSSÍVEL ABRIR ESTA ÁREA · {area.toUpperCase()}</p>
-      <h2 id="route-error-title">{unexpectedData ? 'O servidor respondeu em um formato inesperado' : 'Algo saiu do esperado'}</h2>
+    <StateCard tone="alert" titleId="route-error-title" eyebrow={`NÃO FOI POSSÍVEL ABRIR ESTA ÁREA · ${area.toUpperCase()}`}
+      title={unexpectedData ? 'O servidor respondeu em um formato inesperado' : 'Algo saiu do esperado'}>
       <p>
         {unexpectedData
           ? 'Os dados desta área chegaram incompletos ou com campos que a tela não reconhece. Nenhuma informação foi alterada; tente novamente e, se persistir, avise o suporte.'
@@ -41,6 +40,6 @@ export function RouteError({ error, reset, area, home }: RouteErrorProps & { are
         <Button appearance="primary" onClick={retry}>Tentar novamente</Button>
         {home && <Link className="fs-btn" href={home.href}>{home.label}</Link>}
       </div>
-    </section>
+    </StateCard>
   );
 }

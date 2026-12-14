@@ -2,7 +2,7 @@
 
 import { PanelHeading } from '../gsap/panel-heading';
 import { LAW_PROCESS_PERSON_ROLES, LAW_PROCESS_PERSON_ROLE_LABELS, type LawPeopleSummary } from '@fokus/contracts';
-import { EmptyState, KpiTile, LoadingState, PageShell } from '@fokus/ui';
+import { EmptyState, KpiTile, LoadingState, PageShell, StateCard } from '@fokus/ui';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { lawGet } from '../../lib/law-api';
@@ -22,10 +22,9 @@ export function PeopleDashboard() {
         <p>Contatos processuais, pessoas físicas e jurídicas, cadastrados na unidade.</p>
       </header>
       {allowed ? <Board canManage={canManage} /> : (
-        <section className="route-state fs-card" role="status">
-          <h2>Sem permissão para ver as pessoas</h2>
+        <StateCard title="Sem permissão para ver as pessoas">
           <p>Seu perfil não permite consultar o contatos. Fale com a chefia.</p>
-        </section>
+        </StateCard>
       )}
     </PageShell>
   );
@@ -43,7 +42,7 @@ function Board({ canManage }: { canManage: boolean }) {
   }, []);
 
   if (view.status === 'loading') return <LoadingState variant="dashboard" label="Carregando o painel…" />;
-  if (view.status === 'failed') return <section className="route-state fs-card" role="alert"><h2>Não foi possível carregar as pessoas</h2><p>Nenhuma informação foi alterada. Tente novamente em instantes.</p></section>;
+  if (view.status === 'failed') return <StateCard tone="alert" title="Não foi possível carregar as pessoas"><p>Nenhuma informação foi alterada. Tente novamente em instantes.</p></StateCard>;
   const { summary } = view;
   if (summary.total === 0) {
     return (

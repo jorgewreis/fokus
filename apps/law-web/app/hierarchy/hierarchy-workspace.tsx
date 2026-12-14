@@ -1,6 +1,6 @@
 'use client';
 
-import { Button, EmptyState, KpiTile, LoadingState, PageShell } from '@fokus/ui';
+import { Button, EmptyState, KpiTile, LoadingState, PageShell, StateCard } from '@fokus/ui';
 import type { LawHierarchyRule, LawHierarchyRuleChange, LawWorkSpaceSummary } from '@fokus/contracts';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
@@ -57,10 +57,9 @@ export function HierarchyWorkspace() {
         <p>Define quais tipos de item podem conter subitens e em que quantidade. O arranjo de expedição e tarefas vem predefinido.</p>
       </header>
       {allowed ? <Hierarchy /> : (
-        <section className="route-state fs-card" role="status">
-          <h2>Sem permissão para ver a hierarquia</h2>
+        <StateCard title="Sem permissão para ver a hierarquia">
           <p>Somente a chefia e o administrador consultam e alteram a hierarquia de tipos.</p>
-        </section>
+        </StateCard>
       )}
     </PageShell>
   );
@@ -84,10 +83,9 @@ function Hierarchy() {
 
   if (failed) {
     return (
-      <section className="route-state fs-card" role="alert">
-        <h2>Não foi possível carregar a hierarquia</h2>
+      <StateCard tone="alert" title="Não foi possível carregar a hierarquia">
         <Button onClick={reload}>Tentar novamente</Button>
-      </section>
+      </StateCard>
     );
   }
   if (spaces === undefined) return <LoadingState variant="cards" label="Carregando hierarquia…" />;
@@ -119,10 +117,9 @@ function SpaceRules({ space, spaces }: { space: LawWorkSpaceSummary; spaces: Law
 
   if (failed) {
     return (
-      <section className="route-state fs-card" role="alert">
-        <h2>Não foi possível carregar a hierarquia</h2>
+      <StateCard tone="alert" title="Não foi possível carregar a hierarquia">
         <Button onClick={reload}>Tentar novamente</Button>
-      </section>
+      </StateCard>
     );
   }
   if (rules === null) return <LoadingState variant="cards" label="Carregando hierarquia…" />;

@@ -1,6 +1,6 @@
 'use client';
 
-import { Button, Dialog, LoadingState, PageShell } from '@fokus/ui';
+import { Button, Dialog, LoadingState, PageShell, StateCard } from '@fokus/ui';
 import { LAW_LEGAL_PRIORITY_CODES, type LawLegalPriorityCode, type LawProcess, type LawProcessListItem, type LawProcessSummary } from '@fokus/contracts';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -49,10 +49,9 @@ export function ProcessesWorkspace() {
         <p>Processos da unidade, com a consulta ao DataJud e ao DJEN em segundo plano.</p>
       </header>
       {allowed ? <ProcessList canCreate={canCreate} /> : (
-        <section className="route-state fs-card" role="status">
-          <h2>Sem permissão para ver os processos</h2>
+        <StateCard title="Sem permissão para ver os processos">
           <p>Seu perfil não permite ler processos. Fale com a chefia.</p>
-        </section>
+        </StateCard>
       )}
     </PageShell>
   );

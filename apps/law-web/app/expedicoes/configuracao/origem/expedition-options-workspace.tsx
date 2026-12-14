@@ -1,6 +1,6 @@
 'use client';
 
-import { Button, LoadingState, PageShell } from '@fokus/ui';
+import { Button, LoadingState, PageShell, StateCard } from '@fokus/ui';
 import { FloatingMenu } from '../../../floating-menu';
 import { useState, type FormEvent } from 'react';
 import { useWorkspaces } from '../../../../lib/law-query';
@@ -33,10 +33,9 @@ export function ExpeditionOptionsWorkspace() {
         <p>Atos de origem usados no cadastro de expedição. As alterações ficam salvas na unidade e valem para todos que criam expedições.</p>
       </header>
       {allowed ? <OptionsBoard /> : (
-        <section className="route-state fs-card" role="status">
-          <h2>Sem permissão para configurar as opções</h2>
+        <StateCard title="Sem permissão para configurar as opções">
           <p>Somente a chefia e o administrador incluem, alteram ou excluem os atos de origem.</p>
-        </section>
+        </StateCard>
       )}
     </PageShell>
   );
