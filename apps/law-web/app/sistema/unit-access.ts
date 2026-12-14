@@ -1,5 +1,6 @@
 'use client';
 
+import { fetchLaw } from '../../lib/law-query';
 import { useCallback, useEffect, useState } from 'react';
 import {
   lawGet,
@@ -25,7 +26,8 @@ export function useUnitAccess(paused: boolean) {
     const [currentAuthorization, nextProfiles, nextMembers, nextAudit] = await Promise.all([
       lawGet<LawAuthorizationView>('/auth/authorization'),
       lawGet<LawRoleProfileView[]>('/authorization/profiles'),
-      lawGet<LawUnitMemberView[]>('/authorization/members'),
+      // Sempre do servidor: esta tela grava perfis e convites, e a resposta atualiza a lista das outras telas.
+      fetchLaw<LawUnitMemberView[]>('/authorization/members', { fresh: true }),
       lawGet<LawProfileAuditView[]>('/authorization/audit'),
     ]);
     setAuthorization(currentAuthorization);

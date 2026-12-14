@@ -10,7 +10,6 @@ import {
   type LawTaskCustomField,
   type LawTaskListGroup,
   type LawTaskListRow,
-  type LawUnitMember,
   type LawWorkSpaceSummary,
 } from '@fokus/contracts';
 import { EmptyState, LoadingState, PageShell } from '@fokus/ui';
@@ -18,7 +17,8 @@ import type { RowSelectionState } from '@tanstack/react-table';
 import { useSearchParams } from 'next/navigation';
 import { addTransitionType, startTransition, useEffect, useState, ViewTransition, type ReactNode } from 'react';
 import { lawGet } from '../../lib/law-api';
-import { useWorkspaces } from '../../lib/law-query';
+import { useQuery } from '@tanstack/react-query';
+import { spaceMembersQuery, taskCatalogQuery, useWorkspaces } from '../../lib/law-query';
 import { useLawSession } from '../session-context';
 import { BulkBar, type BulkReport } from './bulk-bar';
 import { ColumnMenu } from './column-menu';
@@ -190,8 +190,6 @@ function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps)
     setLocalDisplay(next);
     writeTaskDisplayPreferences(next);
   };
-  const [catalog, setCatalog] = useState<Catalog | null>(null);
-  const [members, setMembers] = useState<LawUnitMember[] | null>(null);
   const [creationCandidates, setCreationCandidates] = useState<AssignmentCandidate[] | null>(null);
   const [manualCandidates, setManualCandidates] = useState<AssignmentCandidate[] | null>(null);
   const [candidateFailures, setCandidateFailures] = useState<string[]>([]);
@@ -241,13 +239,10 @@ function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps)
     return () => window.clearTimeout(timer);
   }, [running, search, filters.q]);
 
-  useEffect(() => {
-    let active = true;
-    // The list stays usable without these, only with fewer filter, creation and bulk options.
-    lawGet<Catalog>(`${base}/task-catalog`).then((result) => { if (active) setCatalog(result); }, () => {});
-    if (canAssign) lawGet<LawUnitMember[]>(`${base}/members`).then((result) => { if (active) setMembers(result); }, () => {});
-    return () => { active = false; };
-  }, [base, canAssign]);
+  // The list stays usable without these, only with fewer filter, creation and bulk options.
+  const catalog = useQuery(taskCatalogQuery<Catalog>(base)).data ?? null;
+  const membersQuery = useQuery({ ...spaceMembersQuery(base), enabled: canAssign });
+  const members = canAssign ? membersQuery.data ?? null : null;
 
   useEffect(() => {
     let active = true;
