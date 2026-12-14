@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { lawGet } from '../../lib/law-api';
+import { useQuery } from '@tanstack/react-query';
+import { lawQuery } from '../../lib/law-query';
 
 /** Mirrors LawCentralHistory from the API: one entry per Salvador day, oldest first; gaps are null. */
 export type CentralHistoryDay = {
@@ -12,16 +12,8 @@ export type CentralHistoryDay = {
 
 export type CentralHistoryState = { days: CentralHistoryDay[] | null; failed: boolean };
 
-/** Last `days` days of the Central snapshots for the space, read once per mount. */
+/** Last `days` days of the Central snapshots for the space. The Relatórios trend reads the same path and shares the answer. */
 export function useCentralHistory(base: string, days = 70): CentralHistoryState {
-  const [state, setState] = useState<CentralHistoryState>({ days: null, failed: false });
-  useEffect(() => {
-    let active = true;
-    lawGet<{ days: CentralHistoryDay[] }>(`${base}/central/history?days=${days}`).then(
-      (response) => { if (active) setState({ days: response.days, failed: false }); },
-      () => { if (active) setState({ days: null, failed: true }); },
-    );
-    return () => { active = false; };
-  }, [base, days]);
-  return state;
+  const history = useQuery(lawQuery<{ days: CentralHistoryDay[] }>(`${base}/central/history?days=${days}`));
+  return { days: history.data?.days ?? null, failed: history.isError && !history.data };
 }

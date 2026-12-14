@@ -18,8 +18,28 @@ Desde 13/12/2026 as leituras da Law API no `apps/law-web` passam pelo TanStack Q
 |---|---|
 | 3b-1 | A lista de espaços (`/workspaces`), que doze telas buscavam por conta própria: `useWorkspaces()` nas que a usam num componente e `fetchWorkspaces()` nas funções `load()` |
 | 3b-2 | Auditoria de expedições e tarefas: os registros em `useInfiniteQuery`, com chave `['law', caminho da primeira página, 'pages']` e a página seguinte pedida pelo `cursor`; o registro aberto em `useQuery`; as alterações da unidade (Sistema > Auditoria) em `useQuery` com `keepPreviousData` |
+| 3b-3 | Central e Relatórios: prazos (`useCentralDeadlines`, que agora divide uma leitura entre os cartões do mesmo intervalo), histórico de 70 dias (a mesma chave na Central e na linha de evolução dos Relatórios), avisos, assinaturas, relatório analítico e layout salvo dos Relatórios |
+| 3b-4 | Lista de tarefas (`useTaskList`), usada na Gestão de Expedições, nos indicadores da Central e nos cartões filtrados do Início, com a mesma forma de retorno: `list`, `error`, `changed`, `pending`, `refreshing` e `reload` |
 
 As demais leituras continuam com `useEffect` até as próximas fatias.
+
+## Tempo real e "leia de novo quando X mudar"
+
+- **Leitura periódica:** use `refetchInterval: LAW_LIVE_EVERY_MS` (30 s). O TanStack Query já para a contagem com a aba escondida (`refetchIntervalInBackground` é falso por padrão). Uma falha nessa releitura mantém os dados na tela.
+- **Releitura por sinal:** quando uma tela pede "leia de novo quando este valor mudar" (um `stamp` vindo do fluxo de assinatura, por exemplo), use `useRefetchWhenChanged(stamp, consulta.refetch)`. A primeira leitura não se repete, e o `stamp` precisa ser um valor estável, como a dependência de um efeito.
+- **Preferência gravada pela própria tela:** ao gravar, ponha o valor novo no cache com `getLawQueryClient().setQueryData(lawQueryKey(caminho), valor)`, para quem voltar à tela em menos de 30 s não ver o anterior.
+- **Leitura que tem um padrão:** o layout dos Relatórios cai no padrão quando não pode ser lido. Ele usa `retry: false`, para a tela não esperar 3 s de repetições por algo que tem alternativa.
+
+## Lista de tarefas: só a resposta da consulta atual
+
+A lista de prazos não mostra o que o cache guarda de antes. Ao montar a tela ou trocar de consulta (filtro, página, visão), ela espera uma leitura nova, como antes da migração.
+- **Como funciona:** o hook guarda os carimbos `dataUpdatedAt` e `errorUpdatedAt` do momento em que a consulta passou a ser a atual. Só uma resposta mais nova que eles conta, e `staleTime: 0` garante que essa leitura sempre saia.
+- **Por que não mostrar o cache na hora:**
+  - uma lista de prazos não deve mostrar, mesmo por um instante, uma resposta antiga como resultado dos filtros;
+  - a troca de visão (Tarefas ↔ Quadro) é uma transição de visão. Com a tabela vinda do cache no mesmo commit, o React deixa de animar a entrada, e o teste `crossfades between the task views` falha. Foi confirmado por experimento: com `gcTime: 0` o teste volta a passar.
+- **O que o cache ainda dá:** uma leitura em andamento dividida entre as telas que pedem o mesmo caminho, repetição de falhas passageiras e cancelamento de leituras abandonadas.
+- **Destaque do que mudou:** a lista marca as linhas novas ou com outro `updatedAt` desde a resposta anterior da mesma consulta. A comparação acontece quando `dataUpdatedAt` muda, e não quando muda a referência dos dados: o cache reaproveita a mesma lista quando a resposta é igual (*structural sharing*), e mesmo assim uma releitura sem alterações precisa limpar os destaques.
+- **Volta à aba:** a lista relê sempre que a aba volta a ficar visível, com o seu próprio ouvinte e `refetchOnWindowFocus: false`. O gatilho de foco do cache só relê consultas vencidas, e os dois juntos fariam duas leituras.
 
 ## Filtros
 
