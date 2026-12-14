@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Http\Middleware\SecurityResponseHeaders;
 use App\Models\PlatformAdmin;
 use App\Models\PlatformRole;
 use App\Services\PrefixedUlid;
@@ -20,6 +21,40 @@ class BackofficeSecurityTest extends TestCase
         parent::setUp();
         $this->seed();
         Mail::fake();
+    }
+
+    public function test_backoffice_pages_forbid_inline_and_third_party_script(): void
+    {
+        foreach (['/backoffice/ativar', '/backoffice/confirmar-email', '/backoffice/redefinir-autenticador', '/backoffice/painel'] as $path) {
+            $policy = (string) $this->get($path)->headers->get('Content-Security-Policy');
+            $this->assertSame(SecurityResponseHeaders::BACKOFFICE_CSP, $policy, $path);
+            $this->assertStringContainsString("script-src 'self';", $policy, $path);
+            $this->assertStringNotContainsString('googletagmanager', $policy, $path);
+        }
+
+        $public = (string) $this->get('/')->headers->get('Content-Security-Policy');
+        $this->assertSame(SecurityResponseHeaders::CSP, $public);
+
+        // Em produção o nginx troca a CSP do Laravel pela dele: as duas precisam ser iguais.
+        $nginx = (string) file_get_contents(base_path('deploy/cloudpanel-legacy-redirects.conf'));
+        $this->assertStringContainsString('~^/backoffice(/|$) "'.SecurityResponseHeaders::BACKOFFICE_CSP.'";', $nginx);
+        $this->assertStringContainsString('default "'.SecurityResponseHeaders::CSP.'";', $nginx);
+        $this->assertSame(2, substr_count($nginx, 'add_header Content-Security-Policy $fokus_content_security_policy always;'));
+        $this->assertStringNotContainsString('add_header Content-Security-Policy "', $nginx);
+    }
+
+    public function test_backoffice_markup_has_no_inline_script(): void
+    {
+        $files = array_merge(glob(public_path('backoffice/*.html')), glob(public_path('backoffice/pages/*.html')));
+        $this->assertGreaterThan(15, count($files));
+
+        foreach ($files as $file) {
+            $html = (string) file_get_contents($file);
+            $name = basename($file);
+            $this->assertDoesNotMatchRegularExpression('/<script\b(?![^>]*\bsrc=)[^>]*>/i', $html, "{$name}: script inline");
+            $this->assertDoesNotMatchRegularExpression('/\son[a-z]+\s*=\s*["\']/i', $html, "{$name}: manipulador de evento inline");
+            $this->assertStringNotContainsString('javascript:', $html, $name);
+        }
     }
 
     public function test_customer_session_cannot_access_backoffice(): void
