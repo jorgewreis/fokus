@@ -100,11 +100,14 @@ class BackofficeSecurityFindingsTest extends TestCase
         $this->assertDatabaseHas('platform_audit_events', ['action' => 'backoffice.account_temporarily_locked', 'entity_id' => $admin->id]);
 
         // Com a conta bloqueada, nem o código certo nem a senha certa abrem a sessão.
+        // Um minuto depois o limite de requisições da rota já liberou; o bloqueio de 10 minutos não.
+        $this->travel(61)->seconds();
         $this->flushSession();
         $this->withSession(['platform_pending_admin_id' => $admin->id, 'platform_pending_until' => now()->addMinutes(10)->timestamp])
             ->postJson('/api/backoffice/auth/verify-mfa', ['code' => Totp::codeAt($secret)])->assertUnauthorized();
         $this->postJson('/api/backoffice/auth/login', ['email' => $admin->email, 'password' => 'SenhaInterna!2026'])->assertUnprocessable();
         $this->assertGuest('platform');
+        $this->travelBack();
     }
 
     /** S16: % e _ digitados na busca são texto, não curinga. */
