@@ -43,7 +43,7 @@ try:
         run('browser',[sys.executable,str(runner.HERE/'browser/launch.py'),str(fixtures[0])])
         run('browser-verify',[sys.executable,str(runner.HERE/'browser/verify.py')])
         browser=json.loads((R/'browser/verified-result.json').read_text())
-        if browser['scenarios']!=9 or browser['assertions']!=59:raise RuntimeError('Browser coverage differs from reviewed 9/59')
+        if browser['scenarios']!=9 or browser['assertions']!=61:raise RuntimeError('Browser coverage differs from reviewed 9/61')
     after=runner.manifest();(R/'source-after.json').write_text(json.dumps(after,indent=2))
     if before!=after:raise RuntimeError('Source identity changed during HTTP gate')
     (R/'result.json').write_text(json.dumps({'status':'concurrency-passed-browser-required' if CONCURRENCY_ONLY else 'passed','candidate_source_sha256':before['source_sha256'],'concurrency':concurrent,'browser':browser,'release_passed':False,'scope':'Real Linux loopback HTTP only, not HTTPS or production'},indent=2))
