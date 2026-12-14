@@ -647,6 +647,8 @@ class CatalogManager
         abort_unless($publication, 404, 'Publicação não encontrada.');
         $latestVersion = (int) DB::table('catalog_publications')->where('product_id', $publication->product_id)->max('version');
         abort_unless((int) $publication->version === $latestVersion, 422, 'Somente a publicação atualmente ativa pode ser removida.');
+        abort_if($this->publicationWasSold($publication->product_id, (int) $publication->version), 422,
+            'Esta publicação já foi usada em contratações e não pode ser removida. Publique uma nova versão do catálogo.');
 
         DB::transaction(function () use ($publication, $publicationId, $latestVersion): void {
             DB::table('catalog_publications')->where('id', $publicationId)->delete();
@@ -671,6 +673,20 @@ class CatalogManager
         });
 
         return (array) $publication;
+    }
+
+    /**
+     * Cada assinatura e cada alteração de assinatura guarda no snapshot a versão
+     * do catálogo em que foi vendida. Se alguma aponta para esta publicação, ela
+     * é o registro do que foi contratado e não pode sumir.
+     */
+    private function publicationWasSold(string $productId, int $version): bool
+    {
+        $path = 'publication_versions->product_catalog_version';
+
+        return DB::table('subscriptions')->where('product_id', $productId)->where("commercial_snapshot->{$path}", $version)->exists()
+            || DB::table('subscription_changes as change')->join('subscriptions as subscription', 'subscription.id', '=', 'change.subscription_id')
+                ->where('subscription.product_id', $productId)->where("change.after_snapshot->{$path}", $version)->exists();
     }
 
     private function moduleDeletionDependencies(string $moduleId): array
