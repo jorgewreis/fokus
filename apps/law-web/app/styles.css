@@ -27,12 +27,6 @@
   --law-warning-pale: light-dark(#fff5dd, oklch(0.3 0.03 88.1));
   --law-green: light-dark(#5f6d1a, oklch(0.741 0.106 118.8));
   --law-red: light-dark(#b4232a, oklch(0.744 0.156 24.6));
-  /* O tema base (fokus-styles) lê estes tokens nos botões, alertas e selos primários. */
-  --fs-color-primary: var(--law-primary);
-  --fs-color-primary-bg-subtle: var(--law-primary-pale);
-  --fs-color-primary-text-emphasis: var(--law-primary-dark);
-  --fs-color-primary-border-subtle: light-dark(#d6c9e6, oklch(0.443 0.042 305.7));
-  --fs-color-on-primary: light-dark(#fff, oklch(0.245 0.012 300));
   font-family: var(--law-font-text, "Google Sans", Arial, sans-serif);
   color: var(--law-ink);
   background: var(--law-canvas);
