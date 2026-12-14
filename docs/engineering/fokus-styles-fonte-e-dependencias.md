@@ -8,11 +8,19 @@ O **código-fonte** do Fokus Styles vive em [`packages/styles/`](../../packages/
 2. Publicar uma versão pelo fluxo de [packages/styles/CONTRIBUTING.md](../../packages/styles/CONTRIBUTING.md#processo-de-release) (tag `styles-vX.Y.Z`, npm Trusted Publishing). A publicação é decisão do mantenedor, nunca automática.
 3. Em outro PR, subir `fokus-styles` em `apps/law-web/package.json` e atualizar o `package-lock.json` (`npm install fokus-styles@X.Y.Z --workspace @fokus/law-web`). Rodar `npm run test:e2e:ci`.
 
+## Quais partes o Law carrega
+O pacote inteiro (`import 'fokus-styles'`) tem 441 KB de CSS, e o Law usa uns 30 seletores dele. Desde 14/12/2026 o Law compila só as partes que usa, a partir do SCSS que vem dentro do próprio pacote publicado:
+
+- [`apps/law-web/app/fokus-styles.scss`](../../apps/law-web/app/fokus-styles.scss) lista os módulos, na ordem do `scss/fokus.scss` do pacote: tokens, base, caixa de seleção, botão, cartão, selo, paleta de comandos, menu, estado vazio, etiqueta e os temas (marcas e escuro).
+- O `next.config.ts` aponta o `sassOptions.loadPaths` para a raiz do pacote instalado. O `sass` é `devDependency` do `law-web` e roda só no build.
+- O teste `apps/law-web/app/fokus-styles.test.ts` compila o arquivo e falha se o Law usar uma classe `fs-*` do pacote que ficou de fora, com o nome da classe. Ao usar um componente novo do Fokus Styles, acrescente o módulo dele no `.scss`.
+- Resultado: o CSS do Fokus Styles caiu de 323 KB para 62 KB minificado (44 KB para 12 KB com gzip), e o CSS inicial de uma tela, de cerca de 515 KB para cerca de 250 KB. Os estilos computados de 23 telas, nos temas claro e escuro, ficaram idênticos antes e depois.
+
 Não copie arquivos de `dist/` do pacote para o Law e não aponte o Law para a pasta local: isso criaria uma segunda versão do tema sem proveniência. Para testar uma mudança antes de publicar, gere o pacote com `npm pack` em `packages/styles` e instale o `.tgz` só na sua máquina, sem commitar.
 
 ## Vulnerabilidades moderadas do `npm audit`
 O `npm audit` aponta 7 vulnerabilidades **moderadas**, todas na mesma cadeia: `css-what` ← `css-select` ← `svgo` ← `postcss-svgo` ← `cssnano-preset-default` ← `cssnano` ← `fokus-styles`. O `css-what` não tem versão corrigida disponível, então não há atualização que feche o alerta hoje.
 
-- **Por que ela está no Law:** `cssnano`, `sass`, `postcss` e `autoprefixer` são `dependencies` de `fokus-styles` porque a CLI publicada (`fokus`, em `packages/fokus-cli`) compila e minifica CSS. O Law só importa o CSS já pronto (`import 'fokus-styles'`) e não executa essa cadeia, nem em build nem em produção.
+- **Por que ela está no Law:** `cssnano`, `sass`, `postcss` e `autoprefixer` são `dependencies` de `fokus-styles` porque a CLI publicada (`fokus`, em `packages/fokus-cli`) compila e minifica CSS. O Law compila o SCSS do pacote com o `sass` do próprio `law-web`, só no build, e não executa a cadeia do `cssnano`, nem em build nem em produção.
 - **Por que o job de segurança passa:** ele falha apenas em nível **alto** (`npm audit --audit-level=high`). Nenhum alerta alto está aberto.
 - **Decisão:** manter como está e reavaliar quando o `css-what` publicar correção ou quando o `cssnano` trocar de dependência. Mover `cssnano` e `sass` para `devDependencies` do pacote **não** serve, porque quebraria a CLI para quem a usa; a saída certa, se a cadeia continuar, é tornar a CLI um pacote à parte ou torná-las `peerDependencies` opcionais, o que é uma mudança de versão do `fokus-styles` e segue o fluxo acima.
