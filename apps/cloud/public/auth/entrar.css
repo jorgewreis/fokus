@@ -95,6 +95,23 @@ html:has(.law-login-page){background:#1b1028}
 .law-login-glass .law-system-hint{font-size:.78rem;color:rgba(255,255,255,.6)}
 .law-login-glass .law-system-last{justify-self:start;margin-top:.15rem;padding:.08rem .5rem;border-radius:999px;font-size:.68rem;font-weight:700;color:#2b1544;background:var(--login-olive-soft)}
 .law-login-glass .law-system-option img{flex:none;filter:invert(1);opacity:.8}
+/* Select de unidade e cadastro de estudantes na tela inicial (14/12/2026). */
+.law-login-glass.law-checkout-card .form-field select.law-login-unit{
+  box-sizing:border-box;width:100%;min-height:2.9rem;padding:.7rem 1rem;border-radius:14px;color:#fff;font:400 .88rem var(--law-body);
+  background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.16);box-shadow:none;color-scheme:dark;transition:border-color .15s,box-shadow .15s
+}
+.law-login-glass.law-checkout-card .form-field select.law-login-unit:focus{outline:none;border-color:var(--login-olive);box-shadow:0 0 0 4px rgba(183,190,126,.18)}
+.law-login-glass.law-checkout-card .form-field select.law-login-unit option{color:#1b1028;background:#fff}
+.law-login-glass .law-login-estudantes{display:grid;gap:.55rem;margin-top:1rem;padding-top:1rem;border-top:1px solid rgba(255,255,255,.1)}
+.law-login-glass .law-login-estudantes[hidden]{display:none}
+.law-login-glass .law-login-estudantes p{margin:0;color:rgba(255,255,255,.6);font-size:.78rem}
+.law-login-glass .law-student-button{
+  justify-self:stretch;max-width:none;
+  display:flex;align-items:center;justify-content:center;width:100%;min-height:2.75rem;border-radius:999px;box-sizing:border-box;
+  color:#fff;text-decoration:none;font-weight:700;background:transparent;border:1px solid rgba(255,255,255,.4);transition:border-color .15s,background .15s
+}
+.law-login-glass .law-student-button:hover{background:rgba(255,255,255,.1);border-color:#fff}
+.law-login-glass .law-student-button:focus-visible{outline:2px solid var(--login-olive-soft);outline-offset:3px}
 /* Escolha da unidade do Law depois do autenticador (OidcController::unitChoicePage). */
 .law-login-glass .law-unit-list{border:0;margin:0 0 1rem;padding:0;min-width:0}
 .law-login-glass .law-visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}

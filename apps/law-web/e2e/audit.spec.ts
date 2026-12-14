@@ -101,3 +101,43 @@ test('lists what changed in the unit, filters it and exports the filtered list',
   await page.getByRole('button', { name: 'Exportar CSV' }).click();
   await expect.poll(() => calls.some((call) => call.query.includes('format=csv') && call.query.includes('topic=agenda'))).toBe(true);
 });
+
+const auditor = { ...signedIn, 'GET /auth/authorization': { status: 200, body: { ...authorization, permissions: ['work.read', 'audit.read'] } } };
+
+test('pages through the records by cursor and keeps the loaded ones (Etapa 3b)', async ({ page }) => {
+  const calls = await mockApi(page, {
+    ...auditor,
+    'GET /workspaces/space/audit/records': (url) => url.searchParams.get('cursor') === 'page-2'
+      ? { status: 200, body: { records: [{ ...record, id: 'second', title: 'Registro da segunda página' }], nextCursor: null } }
+      : { status: 200, body: { records: [record], nextCursor: 'page-2' } },
+  });
+  await page.goto('/audit');
+  await page.getByRole('tab', { name: 'Expedições e tarefas' }).click();
+  const list = page.getByRole('list', { name: 'Registros encontrados' });
+  await expect(list.getByRole('listitem')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Mostrar mais registros' }).click();
+  await expect(list.getByRole('listitem')).toHaveCount(2);
+  await expect(list).toContainText('Registro da segunda página');
+  await expect(page.getByRole('button', { name: 'Mostrar mais registros' })).toHaveCount(0);
+  expect(calls.filter((call) => call.key === 'GET /workspaces/space/audit/records').map((call) => call.query)).toEqual(['?q=', '?q=&cursor=page-2']);
+});
+
+test('retries a passing failure by itself and offers a retry when it persists (Etapa 3b)', async ({ page }) => {
+  let attempts = 0;
+  await mockApi(page, {
+    ...auditor,
+    // As três primeiras respostas falham: a leitura e as duas repetições automáticas.
+    'GET /workspaces/space/audit/records': () => {
+      attempts += 1;
+      return attempts <= 3 ? { status: 503, body: { error: 'unavailable' } } : { status: 200, body: { records: [record], nextCursor: null } };
+    },
+  });
+  await page.goto('/audit');
+  await page.getByRole('tab', { name: 'Expedições e tarefas' }).click();
+  const failure = page.getByRole('alert').filter({ hasText: 'Não foi possível carregar a auditoria' });
+  await expect(failure).toBeVisible({ timeout: 10_000 });
+  expect(attempts).toBe(3);
+  await failure.getByRole('button', { name: 'Tentar novamente' }).click();
+  await expect(page.getByRole('button', { name: /^Determinação auditada/ })).toBeVisible();
+  expect(attempts).toBe(4);
+});

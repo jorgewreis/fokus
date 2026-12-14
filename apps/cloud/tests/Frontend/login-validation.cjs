@@ -32,4 +32,19 @@ assert.match(html, /minlength="7"/);
 assert.ok(html.indexOf('login-validation.js') < html.indexOf('entrar.js'), 'a validação carrega antes do entrar.js');
 const entrar = fs.readFileSync(path.join(__dirname, '../../public/auth/entrar.js'), 'utf8');
 assert.match(entrar, /if \(!cpfOk \|\| !passwordOk\) \{[\s\S]*?return;/);
+
+// Unidade na tela inicial: o botão de estudantes só vale para unidade com o módulo de audiências.
+load('auth/login-unidade.js', context);
+const unit = window.FokusLoginUnit;
+const signup = 'https://ios1vcrime.com.br/cadastro_estudantes.php';
+assert.equal(unit.studentSignupUrl({ modulos: 'audiencias', estudantesUrl: signup }), signup);
+assert.equal(unit.studentSignupUrl({ modulos: 'processos audiencias', estudantesUrl: signup }), signup);
+for (const bad of [null, undefined, {}, { modulos: 'processos', estudantesUrl: signup }, { modulos: 'audiencias' },
+  { modulos: 'audiencias', estudantesUrl: 'javascript:alert(1)' }, { modulos: 'audiencias', estudantesUrl: '//evil.example/x' },
+  { modulos: 'audiencias', estudantesUrl: 'http://ios1vcrime.com.br/x' }]) {
+  assert.equal(unit.studentSignupUrl(bad), '', `sem botão: ${JSON.stringify(bad)}`);
+}
+assert.match(html, /<select[^>]*id="login-unit"[\s\S]*?<option value="" selected>/, 'o select abre sem unidade escolhida');
+assert.match(html, /id="student-signup"[^>]*hidden/, 'o botão de estudantes começa escondido');
+assert.ok(html.indexOf('login-unidade.js') < html.indexOf('entrar.js'), 'a regra da unidade carrega antes do entrar.js');
 console.log('login-validation: ok');

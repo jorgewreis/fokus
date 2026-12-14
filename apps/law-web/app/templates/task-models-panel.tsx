@@ -4,6 +4,7 @@ import Button from '../action-button';
 import type { LawTaskModel, LawUnitMember, LawWorkSpaceSummary } from '@fokus/contracts';
 import { useCallback, useEffect, useState } from 'react';
 import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
+import { fetchWorkspaces } from '../../lib/law-query';
 import {
   DONE_KEY, NATURE_NAMES, NATURE_OPTIONS, NOTIFY_NAMES, NOTIFY_OPTIONS, removeStage, stageTargets, stagesTotal, toggleStageTarget, withNature, PRIORITIES, PRIORITY_NAMES, describeRule, emptyStage, draftFromVersion, emptyDraft, emptyRule, inputFromDraft, validateModelDraft,
   type ModelDraft, type RuleDraft, type StageDraft,
@@ -26,7 +27,7 @@ const messageFor = (error: unknown): string =>
   (error instanceof LawApiError ? failures[error.code] : undefined) ?? 'Não foi possível concluir. Tente novamente.';
 
 async function load(): Promise<Data | null> {
-  const space = (await lawGet<LawWorkSpaceSummary[]>('/workspaces'))[0];
+  const space = (await fetchWorkspaces())[0];
   if (!space) return null;
   const base = `/workspaces/${encodeURIComponent(space.id)}`;
   const [models, members] = await Promise.all([
