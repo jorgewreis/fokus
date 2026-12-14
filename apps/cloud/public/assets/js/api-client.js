@@ -3,19 +3,30 @@ window.FokusApi = (() => {
 
   async function csrf() {
     if (csrfToken) return csrfToken;
-    const response = await fetch('/api/csrf-token', { credentials: 'same-origin' });
+    const response = await fetch('/api/csrf-token', { credentials: 'same-origin', cache: 'no-store' });
     csrfToken = (await response.json()).token;
     return csrfToken;
+  }
+
+  // 419 means the session token changed (login, MFA, logout or a new session).
+  // The server refuses before running the action, so sending it again with a
+  // fresh token is safe. One retry only, so a real failure still surfaces.
+  async function send(path, options, method, body, headers) {
+    if (method !== 'GET') headers['X-CSRF-TOKEN'] = await csrf();
+    return fetch(`/api${path}`, { ...options, body, method, headers, credentials: 'same-origin', cache: 'no-store' });
   }
 
   async function request(path, options = {}) {
     const method = (options.method || 'GET').toUpperCase();
     const headers = { Accept: 'application/json', ...(options.headers || {}) };
-    if (method !== 'GET') headers['X-CSRF-TOKEN'] = await csrf();
     let body = options.body;
     if (body && typeof body === 'object' && !(body instanceof FormData)) body = JSON.stringify(body);
     if (body && !headers['Content-Type'] && !(body instanceof FormData)) headers['Content-Type'] = 'application/json';
-    const response = await fetch(`/api${path}`, { ...options, body, method, headers, credentials: 'same-origin', cache: 'no-store' });
+    let response = await send(path, options, method, body, headers);
+    if (response.status === 419 && method !== 'GET') {
+      csrfToken = null;
+      response = await send(path, options, method, body, headers);
+    }
     const responseBody = response.status === 204 ? '' : await response.text();
     let payload = null;
     if (responseBody) {
