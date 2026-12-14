@@ -7,11 +7,11 @@ import type {
   LawAuditRecord,
   LawAuditRecordDetail,
   LawAuditRecordsPage,
-  LawWorkSpaceSummary,
 } from '@fokus/contracts';
 import { EmptyState, KpiTile, LoadingState, PageShell } from '@fokus/ui';
 import { useEffect, useState, type FormEvent } from 'react';
 import { lawGet } from '../../lib/law-api';
+import { useWorkspaces } from '../../lib/law-query';
 import { useLawSession } from '../session-context';
 import { personName, plural } from '../tasks/format';
 import { percent, stagger } from '../analytics/charts';
@@ -70,7 +70,8 @@ export function Audit() {
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<string | null>(null);
   const [chosen, setChosen] = useState('');
-  const spaces = useRead<LawWorkSpaceSummary[]>('/workspaces', attempt);
+  const workspaces = useWorkspaces();
+  const spaces = workspaces.data ? { value: workspaces.data, failed: false } : workspaces.isError ? { value: null, failed: true } : null;
   const space = spaces?.value?.find((item) => item.id === chosen) ?? spaces?.value?.[0];
   const base = space ? `/workspaces/${encodeURIComponent(space.id)}/audit/records` : null;
   const firstPage = useRead<LawAuditRecordsPage>(base && `${base}?${new URLSearchParams({ q: query })}`, attempt);
@@ -102,7 +103,7 @@ export function Audit() {
     return (
       <section className="route-state fs-card" role="alert">
         <h2>Não foi possível carregar a auditoria</h2>
-        <Button onClick={() => setAttempt((current) => current + 1)}>Tentar novamente</Button>
+        <Button onClick={() => { if (spaces?.failed) void workspaces.refetch(); setAttempt((current) => current + 1); }}>Tentar novamente</Button>
       </section>
     );
   }

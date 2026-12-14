@@ -1,10 +1,11 @@
 'use client';
 
-import type { LawTaskList, LawTaskListRow, LawWorkSpaceSummary } from '@fokus/contracts';
+import type { LawTaskList, LawTaskListRow } from '@fokus/contracts';
 import { Command } from 'cmdk';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { lawGet } from '../lib/law-api';
+import { fetchWorkspaces } from '../lib/law-query';
 import { canSearchTasks, cnjQuery, paletteLinks, processHref, taskCodeQuery, taskHref, taskSearchHref } from './command-palette-model';
 import type { LawModule } from './modules';
 import { setThemeChoice, useTheme } from './theme/use-theme';
@@ -34,7 +35,7 @@ function useTaskLookup(code: string | null): Lookup | null {
     let active = true;
     const timer = setTimeout(async () => {
       try {
-        if (space.current === undefined) space.current = (await lawGet<LawWorkSpaceSummary[]>('/workspaces'))[0]?.id ?? null;
+        if (space.current === undefined) space.current = (await fetchWorkspaces())[0]?.id ?? null;
         const rows = space.current
           ? (await lawGet<LawTaskList>(`/workspaces/${encodeURIComponent(space.current)}/tasks?q=${encodeURIComponent(code)}&pageSize=${LOOKUP_SIZE}`)).items
           : [];

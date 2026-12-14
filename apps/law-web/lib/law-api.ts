@@ -123,7 +123,9 @@ async function call(path: string, init: RequestInit): Promise<Response> {
   let response: Response;
   try {
     response = await fetch(`${lawApiBaseUrl}${path}`, { ...init, credentials: 'include', cache: 'no-store' });
-  } catch {
+  } catch (error) {
+    // Um pedido cancelado (a tela saiu, a consulta foi trocada) não é falha de rede: quem cancelou descarta o resultado.
+    if (init.signal?.aborted) throw error;
     throw new LawApiError(0, 'api_unreachable');
   }
   if (response.ok) return response;
@@ -146,8 +148,8 @@ async function request(path: string, init: RequestInit): Promise<Response> {
  * Com `guard`, a resposta só é aceita se tiver a forma esperada (sem ele, basta ser objeto ou lista); senão vira `LawApiError` 502 `unexpected_payload`
  * em vez de quebrar mais tarde numa tela (REI-695).
  */
-export async function lawGet<T>(path: string, guard?: (value: unknown) => value is T): Promise<T> {
-  const response = await request(path, { method: 'GET' });
+export async function lawGet<T>(path: string, guard?: (value: unknown) => value is T, options?: { signal?: AbortSignal }): Promise<T> {
+  const response = await request(path, { method: 'GET', signal: options?.signal });
   const body: unknown = await response.json();
   // Sem guarda específico, ao menos um objeto ou lista: `null` ou texto solto quebraria quem lê campos da resposta.
   if (guard ? !guard(body) : typeof body !== 'object' || body === null) throw new LawApiError(502, 'unexpected_payload');
