@@ -209,7 +209,8 @@ export async function readUnitSummary(pool: Pool, scope: { organizationId: strin
 export function registerUnitSummaryIngestRoute(app: FastifyInstance, pool: Pool, options: { secret: string; issuer: string; now?: () => number; nonces?: InternalNonceRegistry }): void {
   const now = options.now ?? Date.now;
   const nonces = options.nonces ?? mysqlInternalNonceRegistry(pool);
-  app.post(UNIT_SUMMARY_PATH, { config: { auth: 'public' } }, async (request, reply) => {
+  // Caminho literal: a checagem de cobertura de autorização lê as rotas no código-fonte. Igual a UNIT_SUMMARY_PATH.
+  app.post('/internal/unit-summaries', { config: { auth: 'public' } }, async (request, reply) => {
     const timestamp = String(request.headers['x-fokus-timestamp'] ?? '');
     const nonce = String(request.headers['x-fokus-nonce'] ?? '');
     const signature = String(request.headers['x-fokus-signature'] ?? '');

@@ -65,7 +65,8 @@ export function registerUnitProjectionRoutes(app: FastifyInstance, pool: Pool, o
   const now = options.now ?? Date.now;
   const nonces = options.nonces ?? mysqlInternalNonceRegistry(pool);
 
-  app.post(UNIT_PROJECTION_PATH, { config: { auth: 'public' } }, async (request, reply) => {
+  // Caminho literal: a checagem de cobertura de autorização lê as rotas no código-fonte. Igual a UNIT_PROJECTION_PATH.
+  app.post('/internal/unit-projections', { config: { auth: 'public' } }, async (request, reply) => {
     const timestamp = String(request.headers['x-fokus-timestamp'] ?? '');
     const nonce = String(request.headers['x-fokus-nonce'] ?? '');
     const signature = String(request.headers['x-fokus-signature'] ?? '');
