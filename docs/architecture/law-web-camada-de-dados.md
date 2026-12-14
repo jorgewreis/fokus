@@ -21,6 +21,7 @@ Desde 13/12/2026 as leituras da Law API no `apps/law-web` passam pelo TanStack Q
 | 3b-3 | Central e Relatórios: prazos (`useCentralDeadlines`, que agora divide uma leitura entre os cartões do mesmo intervalo), histórico de 70 dias (a mesma chave na Central e na linha de evolução dos Relatórios), avisos, assinaturas, relatório analítico e layout salvo dos Relatórios |
 | 3b-4 | Lista de tarefas (`useTaskList`), usada na Gestão de Expedições, nos indicadores da Central e nos cartões filtrados do Início, com a mesma forma de retorno: `list`, `error`, `changed`, `pending`, `refreshing` e `reload` |
 | 3b-5 | Leituras de cadastro compartilhadas: membros da unidade (`/authorization/members`), membros do espaço (`…/members`), catálogo de tarefas (`…/task-catalog`) e resumo da unidade (`/unit/summary`). Os hooks atendem a Gestão de Expedições, os cartões do Início e as travas de módulo do menu; o `fetchLaw` atende as funções `load()` de Agenda, Inclusões, Modelos, Setores, Acessos, Assinatura e Unidade |
+| 3b-6 | Agenda (Sistema > Agenda). Saem a função `load()` com seis leituras em `Promise.all` e nove estados. Entram uma consulta por leitura: autorização, eventos e afastamentos do período (`keepPreviousData` ao trocar de mês ou semana), afastados hoje, próximos afastamentos (`select`), pedidos (`retry: false`, complemento) e membros ativos (`select`, só para quem gerencia afastamentos). Depois de gravar, `invalidateLaw('/agenda/')`. O painel de acompanhamento lê com `useQuery` e grava a indicação do substituto direto no cache |
 
 As demais leituras continuam com `useEffect` até as próximas fatias.
 
@@ -30,6 +31,12 @@ Uma função `load()` ou um `Promise.all` que ainda não virou `useQuery` lê co
 - **Releitura depois de gravar:** use `fetchLaw(caminho, { fresh: true })`. A leitura sempre vai ao servidor, e a resposta atualiza o cache. Por exemplo, depois de salvar na Unidade, as travas de módulo do menu passam a ver o resumo novo sem uma leitura a mais.
 - **Caminhos compartilhados** ficam em `lib/law-query.ts`: `unitMembersQuery`, `spaceMembersQuery`, `taskCatalogQuery` e `unitSummaryQuery`. Use a fábrica em vez de escrever o caminho de novo, para a chave não se dividir.
 - **Leituras de `/auth/*`** ficam fora daqui. Elas passam para o servidor na fatia da sessão.
+
+## Telas que releem depois de gravar
+
+Quando uma tela grava e precisa mostrar o resultado, ela chama `await invalidateLaw(prefixo)`, e não uma função `load()`. O `invalidateLaw` marca como vencidas as consultas do prefixo e espera a releitura das que estão na tela. As outras são relidas quando voltarem a aparecer. Um aviso de sucesso só aparece depois disso, como antes.
+
+Uma diferença em relação ao `load()`: se a releitura falhar depois de uma gravação bem-sucedida, a tela mantém os dados anteriores e mostra o aviso de sucesso. Antes, a falha da releitura virava "não foi possível salvar", embora a gravação tivesse acontecido.
 
 ## Tempo real e "leia de novo quando X mudar"
 

@@ -1,9 +1,10 @@
 'use client';
 
-import { fetchLaw } from '../../../lib/law-query';
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { getLawQueryClient, invalidateLaw, lawQuery, lawQueryKey, unitMembersQuery } from '../../../lib/law-query';
+import { useMemo, useState, type FormEvent } from 'react';
 import { LoadingState, ModalDialog, PageHeading, PageShell } from '@fokus/ui';
-import { LawApiError, lawGet, lawSend, type LawAuthorizationView, type LawUnitMemberView } from '../../../lib/law-api';
+import { LawApiError, lawSend, type LawAuthorizationView, type LawUnitMemberView } from '../../../lib/law-api';
 import { nationalHolidays, type Coverage, type EventKind } from './holidays';
 import '../sistema.css';
 import './agenda.css';
@@ -64,6 +65,9 @@ type Panel =
  * Agenda (REI-716): feriados, dias sem expediente e afastamentos da unidade. Todos consultam; a chefia edita.
  * Sem a permissão de gerenciar afastamentos a tela não recebe nem mostra o tipo e o motivo.
  */
+/** Lista vazia estável, para os `?? none` não criarem um array novo a cada renderização. */
+const none: never[] = [];
+
 export function AgendaWorkspace() {
   const start = today();
   const [year, setYear] = useState(Number(start.slice(0, 4)));
@@ -73,21 +77,9 @@ export function AgendaWorkspace() {
   const [weekStart, setWeekStart] = useState(() => sundayOf(today()));
   const [kindFilter, setKindFilter] = useState('all');
   const [personFilter, setPersonFilter] = useState('all');
-  const [authorization, setAuthorization] = useState<LawAuthorizationView | null>(null);
-  const [events, setEvents] = useState<CalendarEvent[]>([]);
-  const [absences, setAbsences] = useState<Absence[]>([]);
-  const [absentToday, setAbsentToday] = useState<Absence[]>([]);
-  const [upcoming, setUpcoming] = useState<Absence[]>([]);
-  const [members, setMembers] = useState<LawUnitMemberView[]>([]);
-  const [requests, setRequests] = useState<AbsenceRequest[]>([]);
-  const [loaded, setLoaded] = useState(false);
-  const [failed, setFailed] = useState(false);
   const [panel, setPanel] = useState<Panel | null>(null);
   const [notice, setNotice] = useState('');
   const [saving, setSaving] = useState(false);
-
-  const canManageEvents = Boolean(authorization?.permissions.includes('agenda.manage'));
-  const canManageAbsences = Boolean(authorization?.permissions.includes('absences.manage'));
 
   const first = toIso(year, month, 1);
   const last = toIso(year, month, daysIn(year, month));
@@ -95,41 +87,48 @@ export function AgendaWorkspace() {
   // A semana pode cruzar dois meses: na visão Semana a consulta cobre os sete dias, não o mês.
   const rangeFrom = view === 'week' ? weekStart : first;
   const rangeTo = view === 'week' ? plusDays(weekStart, 6) : last;
+  const day = today();
 
-  const load = useCallback(async () => {
-    const [currentAuthorization, nextEvents, nextAbsences, nowAbsent, soonAbsent] = await Promise.all([
-      lawGet<LawAuthorizationView>('/auth/authorization'),
-      lawGet<CalendarEvent[]>(`/agenda/events?from=${rangeFrom}&to=${rangeTo}`),
-      lawGet<Absence[]>(`/agenda/absences?from=${rangeFrom}&to=${rangeTo}`),
-      lawGet<Absence[]>(`/agenda/absent?date=${today()}`),
-      // Afastamentos que começam nos próximos 15 dias (o aviso do topo só aparece com alguém afastado ou prestes a se afastar).
-      lawGet<Absence[]>(`/agenda/absences?from=${plusDays(today(), 1)}&to=${plusDays(today(), UPCOMING_DAYS)}`),
-    ]);
-    setAuthorization(currentAuthorization);
-    setEvents(nextEvents);
-    setAbsences(nextAbsences);
-    setAbsentToday(nowAbsent);
-    setUpcoming(soonAbsent.filter((absence) => absence.startsOn > today()));
-    // Os pedidos são um complemento: se falharem, a agenda continua inteira.
-    setRequests(await lawGet<AbsenceRequest[]>('/agenda/absence-requests').catch(() => []));
-    setFailed(false);
-    setLoaded(true);
-  }, [rangeFrom, rangeTo]);
+  // Cada leitura tem a sua chave. Ao trocar de mês ou de semana, o período anterior fica na tela até chegar o novo
+  // (keepPreviousData), como antes; os avisos do topo não dependem do período e não são lidos de novo.
+  const authorizationQuery = useQuery(lawQuery<LawAuthorizationView>('/auth/authorization'));
+  const eventsQuery = useQuery({ ...lawQuery<CalendarEvent[]>(`/agenda/events?from=${rangeFrom}&to=${rangeTo}`), placeholderData: keepPreviousData });
+  const absencesQuery = useQuery({ ...lawQuery<Absence[]>(`/agenda/absences?from=${rangeFrom}&to=${rangeTo}`), placeholderData: keepPreviousData });
+  const absentQuery = useQuery(lawQuery<Absence[]>(`/agenda/absent?date=${day}`));
+  // Afastamentos que começam nos próximos 15 dias (o aviso do topo só aparece com alguém afastado ou prestes a se afastar).
+  const upcomingQuery = useQuery({
+    ...lawQuery<Absence[]>(`/agenda/absences?from=${plusDays(day, 1)}&to=${plusDays(day, UPCOMING_DAYS)}`),
+    select: (list) => list.filter((absence) => absence.startsOn > day),
+  });
+  // Os pedidos são um complemento: se falharem, a agenda continua inteira, sem esperar repetições.
+  const requestsQuery = useQuery({ ...lawQuery<AbsenceRequest[]>('/agenda/absence-requests'), retry: false });
 
-  useEffect(() => {
-    let active = true;
-    void Promise.resolve().then(load).catch(() => { if (active) setFailed(true); });
-    return () => { active = false; };
-  }, [load]);
-
+  const authorization = authorizationQuery.data ?? null;
+  const canManageEvents = Boolean(authorization?.permissions.includes('agenda.manage'));
+  const canManageAbsences = Boolean(authorization?.permissions.includes('absences.manage'));
   // A lista de pessoas só serve ao formulário de afastamento, que é de quem gerencia afastamentos.
-  useEffect(() => {
-    if (!canManageAbsences) return;
-    let active = true;
-    void fetchLaw<LawUnitMemberView[]>('/authorization/members').then((list) => { if (active) setMembers(list.filter((member) => member.status === 'active')); })
-      .catch(() => { if (active) setMembers([]); });
-    return () => { active = false; };
-  }, [canManageAbsences]);
+  const membersQuery = useQuery({
+    ...unitMembersQuery(), enabled: canManageAbsences,
+    select: (list) => list.filter((member) => member.status === 'active'),
+  });
+
+  const required = [authorizationQuery, eventsQuery, absencesQuery, absentQuery, upcomingQuery];
+  // Falha é não ter o que mostrar: uma releitura que falha mantém a agenda já carregada.
+  const failed = required.some((query) => query.isError && !query.data);
+  const loaded = required.every((query) => query.data !== undefined);
+  const events = eventsQuery.data ?? none;
+  const absences = absencesQuery.data ?? none;
+  const absentToday = absentQuery.data ?? none;
+  const upcoming = upcomingQuery.data ?? none;
+  const requests = requestsQuery.data ?? none;
+  const members = membersQuery.data ?? none;
+
+  /** Relê tudo o que a agenda mostra depois de uma gravação (eventos, afastamentos, pedidos e acompanhamentos). */
+  const reload = () => invalidateLaw('/agenda/');
+
+  function retry() {
+    for (const query of required) if (query.isError) void query.refetch();
+  }
 
   function move(delta: number) {
     if (view === 'week') { setWeekStart(plusDays(weekStart, delta * 7)); return; }
@@ -167,7 +166,7 @@ export function AgendaWorkspace() {
     try {
       await action();
       setPanel(null);
-      await load();
+      await reload();
       setNotice(success);
     } catch (failure) {
       setNotice(saveFailure(failure));
@@ -180,7 +179,7 @@ export function AgendaWorkspace() {
     try {
       const response = existing ? await lawSend('PUT', `/agenda/absences/${existing.id}`, { ...input, subject: undefined }) : await lawSend('POST', '/agenda/absences', input);
       const saved = await response.json() as { id: string };
-      await load();
+      await reload();
       setNotice(existing ? 'Afastamento atualizado e auditado.' : 'Afastamento registrado e auditado.');
       setPanel({ type: 'follow-up', absenceId: saved.id });
     } catch (failure) {
@@ -193,7 +192,7 @@ export function AgendaWorkspace() {
     try {
       const response = await lawSend('POST', `/agenda/absence-requests/${item.id}/${decision}`);
       const result = await response.json() as { absence: { id: string } | null };
-      await load();
+      await reload();
       const name = item.displayName ?? item.subject;
       setNotice(decision === 'approve' ? `Afastamento de ${name} aprovado e registrado na agenda.` : `Pedido de ${name} recusado.`);
       if (result.absence) setPanel({ type: 'follow-up', absenceId: result.absence.id });
@@ -207,7 +206,7 @@ export function AgendaWorkspace() {
   if (failed) {
     return <PageShell className="permissions-page perm-page">{heading}
       <p className="permissions-live-notice" role="alert">Não foi possível carregar a agenda desta unidade. Confira sua conexão e tente novamente.</p>
-      <button className="fs-btn" type="button" onClick={() => { setFailed(false); void load().catch(() => setFailed(true)); }}>Tentar novamente</button>
+      <button className="fs-btn" type="button" onClick={retry}>Tentar novamente</button>
     </PageShell>;
   }
 
@@ -390,17 +389,12 @@ const nextDay = (iso: string) => new Date(Date.parse(`${iso}T00:00:00Z`) + 86_40
 
 /** Aviso à chefia depois do afastamento: tarefas que a pessoa segura e a indicação do substituto, que a chefia confirma. */
 function FollowUpPanel({ absenceId, onClose }: { absenceId: string; onClose: () => void }) {
-  const [data, setData] = useState<FollowUp | null>(null);
-  const [failed, setFailed] = useState(false);
+  const followUp = useQuery(lawQuery<FollowUp>(`/agenda/absences/${absenceId}/follow-up`));
+  const data = followUp.data ?? null;
+  const failed = followUp.isError && !followUp.data;
   const [candidate, setCandidate] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
-
-  useEffect(() => {
-    let active = true;
-    void lawGet<FollowUp>(`/agenda/absences/${absenceId}/follow-up`).then((next) => { if (active) setData(next); }).catch(() => { if (active) setFailed(true); });
-    return () => { active = false; };
-  }, [absenceId]);
 
   async function indicate() {
     if (!data || !candidate) return;
@@ -411,7 +405,8 @@ function FollowUpPanel({ absenceId, onClose }: { absenceId: string; onClose: () 
         leadSubject: data.absence.subject, substituteSubject: candidate, absenceId,
         validFrom: `${data.absence.startsOn}T00:00:00-03:00`, validUntil: `${nextDay(data.absence.endsOn)}T00:00:00-03:00`,
       });
-      setData({ ...data, substituteSubject: candidate });
+      // A indicação já está gravada: o cache passa a mostrá-la sem uma leitura a mais.
+      getLawQueryClient().setQueryData(lawQueryKey(`/agenda/absences/${absenceId}/follow-up`), { ...data, substituteSubject: candidate });
       setMessage('Substituição indicada para o mesmo período e auditada.');
     } catch {
       setMessage('Não foi possível indicar o substituto. A política da unidade pode não permitir substituições.');
