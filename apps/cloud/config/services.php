@@ -7,6 +7,14 @@ return [
         'redirect_uri' => env('FOKUS_OIDC_REDIRECT_URI'),
         'private_key_path' => env('FOKUS_OIDC_PRIVATE_KEY_PATH'),
         'key_id' => env('FOKUS_OIDC_KEY_ID', 'fokus-cloud-2026-01'),
+        // Chaves públicas publicadas no JWKS só para verificação, em JSON {"kid": "/caminho/publica.pem"}.
+        // Usado na rotação (REI-791, I8): a próxima chave entra antes da troca e a anterior fica até os
+        // tokens e caches vencerem. Ver docs/engineering/rotacao-chave-oidc.md. Vazio por padrão.
+        'published_public_keys' => (static function (): array {
+            $json = json_decode((string) env('FOKUS_OIDC_PUBLISHED_PUBLIC_KEYS', '{}'), true);
+
+            return is_array($json) ? array_filter($json, static fn ($path, $kid) => is_string($kid) && is_string($path) && $path !== '', ARRAY_FILTER_USE_BOTH) : [];
+        })(),
         // Clientes adicionais, em JSON {"client_id": "https://url-de-retorno"}. Usado por sites
         // que entram pelo mesmo emissor, como o legado da Vara em DEV (REI-560). Vazio por padrão.
         'extra_clients' => (static function (): array {

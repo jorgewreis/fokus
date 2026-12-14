@@ -74,6 +74,27 @@ class OidcProtocolTest extends TestCase
         $this->assertArrayNotHasKey('d', $response->json('keys.0'));
     }
 
+    public function test_jwks_publishes_rotation_keys_for_verification_only(): void
+    {
+        $next = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_RSA, 'private_key_bits' => 2048]);
+        $nextPath = tempnam(sys_get_temp_dir(), 'fokus-oidc-next-');
+        file_put_contents($nextPath, openssl_pkey_get_details($next)['key']);
+        config(['services.fokus_oidc.published_public_keys' => [
+            'next-key' => $nextPath, 'test-key' => $nextPath, 'missing-key' => '/nao/existe.pem',
+        ]]);
+
+        try {
+            $keys = $this->getJson('/api/oauth/jwks.json')->assertOk()->json('keys');
+        } finally {
+            @unlink($nextPath);
+        }
+
+        // A chave de assinatura vem primeiro; a adicional entra só com a parte pública; kid repetido e arquivo ausente ficam de fora.
+        $this->assertSame(['test-key', 'next-key'], array_column($keys, 'kid'));
+        $this->assertArrayNotHasKey('d', $keys[1]);
+        $this->assertSame(rtrim(strtr(base64_encode(openssl_pkey_get_details($next)['rsa']['n']), '+/', '-_'), '='), $keys[1]['n']);
+    }
+
     public function test_authorization_rejects_unregistered_redirect_uri(): void
     {
         $this->get('/oauth/authorize?'.http_build_query([

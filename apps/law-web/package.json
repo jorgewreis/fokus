@@ -14,6 +14,7 @@
     "@atlaskit/checkbox": "^19.3.4",
     "@atlaskit/pragmatic-drag-and-drop": "^4.0.0",
     "@atlaskit/tokens": "^20.15.0",
+    "@fokus/auth": "*",
     "@fokus/contracts": "*",
     "@fokus/ui": "*",
     "@fontsource/bebas-neue": "^5.3.1",
