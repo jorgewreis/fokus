@@ -40,6 +40,23 @@ describe('dark mode pairs', () => {
     expect(missing).toEqual([]);
   });
 
+  it('keep colors out of the components: a color in .tsx/.ts never gets its dark pair', () => {
+    // Cor em componente vai por token (styles.css, chart-tokens.css). Exceções: a exportação do gráfico, que
+    // converte cores para o canvas e tem reservas para quando o token falta, e o próprio cálculo do tema.
+    const allowed = new Set(['analytics/chart-export.ts']);
+    const scripts = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) return entry.name === 'theme' ? [] : scripts(path);
+      return /\.tsx?$/.test(entry.name) && !/\.test\.tsx?$/.test(entry.name) ? [path] : [];
+    });
+    const found = scripts(APP).flatMap((file) => {
+      const name = file.slice(APP.length).replaceAll('\\', '/');
+      if (allowed.has(name)) return [];
+      return (readFileSync(file, 'utf8').match(/['"`]#[0-9a-fA-F]{3,8}\b|rgba?\(\s*\d/g) ?? []).map((color) => `${name}: ${color}`);
+    });
+    expect(found).toEqual([]);
+  });
+
   it('turn on the dark color scheme from the document mark', () => {
     expect(readFileSync(join(APP, 'styles.css'), 'utf8')).toContain(':root[data-law-theme="dark"] { color-scheme: dark; }');
     expect(darkVariant('#fff')).toBe('oklch(0.245 0.012 300)');

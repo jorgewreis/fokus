@@ -70,5 +70,3 @@ export function identifier(subject: string): string {
   return subject.length > 16 ? `${subject.slice(0, 8)}…${subject.slice(-4)}` : subject;
 }
 
-/** Tons de uma mesma matiz (roxo do guia), com o verde oliva como último tom de apoio. */
-export const profileShades = ['#3B1F5C', '#6B4A8A', '#9B84B5', '#C5B8D6', '#B7BE7E'];
