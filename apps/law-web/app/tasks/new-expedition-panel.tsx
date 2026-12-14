@@ -11,9 +11,11 @@ import {
   type LawExpeditionTemplate,
   type LawTaskModel,
 } from '@fokus/contracts';
+import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { SidePanel } from '../side-panel';
-import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
+import { LawApiError, lawSend } from '../../lib/law-api';
+import { lawQuery } from '../../lib/law-query';
 import { DEADLINE_DISCLAIMER } from './deadline-presentation-model';
 import { useExpeditionOptionCatalog } from './expedition-option-catalog';
 import { plural, priorityLabels } from './format';
@@ -129,6 +131,8 @@ export type NewExpeditionPanelProps = {
   onClose: () => void;
 };
 
+const noTaskModels: LawTaskModel[] = [];
+
 export function NewExpeditionPanel({ spaceId, canReadProcess, onCreated, onClose }: NewExpeditionPanelProps) {
   const base = `/workspaces/${encodeURIComponent(spaceId)}`;
   const dialog = useRef<HTMLDialogElement>(null);
@@ -136,9 +140,6 @@ export function NewExpeditionPanel({ spaceId, canReadProcess, onCreated, onClose
   const reviewHeading = useRef<HTMLHeadingElement>(null);
   const cnjInput = useRef<HTMLInputElement>(null);
   const errorSummary = useRef<HTMLDivElement>(null);
-  const [templates, setTemplates] = useState<LawExpeditionTemplate[] | null>(null);
-  const [taskModels, setTaskModels] = useState<LawTaskModel[]>([]);
-  const [loadFailed, setLoadFailed] = useState(false);
   const [fields, setFields] = useState<Fields>(() => ({
     cnj: '', origin: '', priority: 'medium', templateId: '', lines: [], included: [], answers: [],
   }));
@@ -154,21 +155,14 @@ export function NewExpeditionPanel({ spaceId, canReadProcess, onCreated, onClose
   const options = optionState.catalog;
   const summary = listedErrors(errors);
 
-  useEffect(() => {
-    let active = true;
-    lawGet<LawExpeditionTemplate[]>(`${base}/expedition-templates`).then(
-      (result) => { if (active) setTemplates(result.filter((template) => template.status === 'active')); },
-      () => { if (active) setLoadFailed(true); },
-    );
-    return () => { active = false; };
-  }, [base]);
-
-  useEffect(() => {
-    let active = true;
-    // Os dados do modelo de tarefa só ilustram a tela; se faltarem, a criação segue com o que o modelo de expedição define.
-    lawGet<LawTaskModel[]>(`${base}/task-models`).then((result) => { if (active) setTaskModels(result); }, () => undefined);
-    return () => { active = false; };
-  }, [base]);
+  const templatesQuery = useQuery({
+    ...lawQuery<LawExpeditionTemplate[]>(`${base}/expedition-templates`),
+    select: (list) => list.filter((template) => template.status === 'active'),
+  });
+  const templates = templatesQuery.data ?? null;
+  const loadFailed = templatesQuery.isError && !templatesQuery.data;
+  // Os dados do modelo de tarefa só ilustram a tela; se faltarem, a criação segue com o que o modelo de expedição define.
+  const taskModels = useQuery({ ...lawQuery<LawTaskModel[]>(`${base}/task-models`), retry: false }).data ?? noTaskModels;
 
   useEffect(() => {
     if (reviewing) reviewHeading.current?.focus();

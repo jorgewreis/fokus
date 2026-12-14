@@ -9,8 +9,10 @@ import {
   type LawProcessListItem,
   type WorkItemConfidentialityLevel,
 } from '@fokus/contracts';
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
+import { useQuery } from '@tanstack/react-query';
+import { useState, type FormEvent, type ReactNode } from 'react';
+import { LawApiError, lawSend } from '../../lib/law-api';
+import { fetchLaw, getLawQueryClient, lawQuery, lawQueryKey } from '../../lib/law-query';
 import { legalPriorityLabels } from './legal-priorities';
 import { parseSecrecyLevel, plainDate, secrecyLabel, secrecyLevels, sourceNames } from './labels';
 import { codeLabel, type NamedCode } from './metadata-model';
@@ -27,7 +29,8 @@ const units = LAW_PROCESS_UNIT_SITUATIONS as readonly string[];
 
 async function resolveCode(kind: 'class' | 'subject', code: number): Promise<NamedCode> {
   try {
-    const found = await lawGet<{ name: string }>(`/cnj-tables/${kind}/${code}`);
+    // As tabelas do CNJ mudam raramente: o mesmo número digitado de novo vem do cache.
+    const found = await fetchLaw<{ name: string }>(`/cnj-tables/${kind}/${code}`);
     return { code, name: found.name };
   } catch {
     return { code, name: null };
@@ -72,7 +75,6 @@ export function ProcessSheet({
   onMetadataSaved: (process: LawProcess) => void;
   onSituationSaved: (situation: ManualSituation | null) => void;
 }) {
-  const [view, setView] = useState<View>({ status: 'loading' });
   const [editing, setEditing] = useState<Field | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -87,13 +89,9 @@ export function ProcessSheet({
   const [priorities, setPriorities] = useState<LawLegalPriorityCode[]>([]);
   const [priorityChoice, setPriorityChoice] = useState('');
 
-  useEffect(() => {
-    let live = true;
-    lawGet<LawProcess>(`/processes/${encodeURIComponent(item.cnj)}`)
-      .then((process) => { if (live) setView({ status: 'ready', process }); })
-      .catch(() => { if (live) setView({ status: 'failed' }); });
-    return () => { live = false; };
-  }, [item.cnj]);
+  const processPath = `/processes/${encodeURIComponent(item.cnj)}`;
+  const detail = useQuery(lawQuery<LawProcess>(processPath));
+  const view: View = detail.data ? { status: 'ready', process: detail.data } : detail.isError ? { status: 'failed' } : { status: 'loading' };
 
   const process = view.status === 'ready' ? view.process : null;
   const locked = process?.lockedLegalPriorities ?? [];
@@ -121,7 +119,8 @@ export function ProcessSheet({
   async function patch(body: Record<string, unknown>) {
     const response = await lawSend('PATCH', `/processes/${encodeURIComponent(item.cnj)}`, body);
     const saved = await response.json() as LawProcess;
-    setView({ status: 'ready', process: saved });
+    // A resposta da gravação já é o processo atualizado: vai direto para o cache.
+    getLawQueryClient().setQueryData(lawQueryKey(processPath), saved);
     onMetadataSaved(saved);
   }
 

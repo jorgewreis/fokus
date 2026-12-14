@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, type FormEvent } from 'react';
 import { LawApiError, lawGet, lawSend } from '../../../lib/law-api';
+import { fetchLaw } from '../../../lib/law-query';
 import { useLawSession } from '../../session-context';
 import { LAW_LEGAL_PRIORITY_CODES, legalPriorityLabels, toggleLegalPriority } from '../legal-priorities';
 import { COURT_CONSULTATION_RESTRICTED_NOTE, parseSecrecyLevel, secrecyLabel, secrecyLevels } from '../labels';
@@ -43,7 +44,8 @@ type CreatedBody = { process: Pick<LawProcess, 'cnj' | 'confidentialityLevel'>; 
 /** Nome de um número da tabela do CNJ, sempre mostrado como texto. Sem a tabela carregada o nome fica indisponível. */
 async function resolveCode(kind: 'class' | 'subject', code: number): Promise<Named> {
   try {
-    const found = await lawGet<{ name: string }>(`/cnj-tables/${kind}/${code}`);
+    // As tabelas do CNJ mudam raramente: o mesmo número digitado de novo vem do cache.
+    const found = await fetchLaw<{ name: string }>(`/cnj-tables/${kind}/${code}`);
     return { code, name: found.name };
   } catch { return { code, name: null }; }
 }

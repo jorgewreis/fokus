@@ -3,9 +3,10 @@
 import Button from '../action-button';
 import type { LawExpeditionTemplate, LawOpenTemplateExpedition, LawTaskModel, LawWorkSpaceSummary } from '@fokus/contracts';
 import { EmptyState, LoadingState, PageShell } from '@fokus/ui';
+import { useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
-import { fetchWorkspaces } from '../../lib/law-query';
+import { fetchLaw, fetchWorkspaces, lawQuery } from '../../lib/law-query';
 import { useLawSession } from '../session-context';
 import { Count, stagger } from '../analytics/charts';
 import { TaskModelsPanel } from './task-models-panel';
@@ -50,9 +51,12 @@ const describeChange = (change: TaskChange): string | null => {
 async function load(): Promise<Data | null> {
   const space = (await fetchWorkspaces())[0];
   if (!space) return null;
-  const templates = await lawGet<LawExpeditionTemplate[]>(`/workspaces/${encodeURIComponent(space.id)}/expedition-templates`);
+  // Sempre do servidor, como antes; a resposta atualiza o cache que a nova expedição lê.
+  const templates = await fetchLaw<LawExpeditionTemplate[]>(`/workspaces/${encodeURIComponent(space.id)}/expedition-templates`, { fresh: true });
   return { space, templates };
 }
+
+const noModels: LawTaskModel[] = [];
 
 const templatesPath = (spaceId: string) => `/workspaces/${encodeURIComponent(spaceId)}/expedition-templates`;
 
@@ -220,14 +224,12 @@ function TemplateEditor({ spaceId, base, onCancel, onSaved }: {
   const [questions, setQuestions] = useState<string[]>(() => [...(current?.questions ?? [])]);
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const [models, setModels] = useState<LawTaskModel[] | null>(null);
-  useEffect(() => {
-    let alive = true;
-    lawGet<LawTaskModel[]>(`/workspaces/${encodeURIComponent(spaceId)}/task-models`)
-      .then((list) => { if (alive) setModels(list.filter((model) => model.status === 'active')); })
-      .catch(() => { if (alive) setModels([]); });
-    return () => { alive = false; };
-  }, [spaceId]);
+  const modelsQuery = useQuery({
+    ...lawQuery<LawTaskModel[]>(`/workspaces/${encodeURIComponent(spaceId)}/task-models`),
+    select: (list) => list.filter((model) => model.status === 'active'),
+  });
+  // Sem o cadastro de tarefas, o editor segue com títulos livres, como antes.
+  const models = modelsQuery.data ?? (modelsQuery.isError ? noModels : null);
   const daysOf = (model: LawTaskModel) => model.versions.find((version) => version.number === model.currentVersion)?.maximumDays ?? 7;
   const choose = (index: number, title: string) => {
     const model = models?.find((item) => item.name === title);
