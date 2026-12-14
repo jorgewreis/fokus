@@ -2,16 +2,25 @@
 
 namespace App\Services;
 
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+
 class BillingWebhookProcessor
 {
+    /**
+     * Tempo em que um evento em processamento fica reservado ao request que o
+     * reivindicou. Depois disso, uma nova entrega pode retomá-lo (o processo
+     * anterior pode ter morrido sem marcar falha).
+     */
+    public const PROCESSING_LEASE_SECONDS = 120;
+
     public function __construct(
         private readonly MercadoPagoClient $client,
         private readonly SubscriptionBillingManager $billing,
         private readonly VoucherManager $vouchers,
-    ) {
-    }
+    ) {}
 
     public function process(Request $request): string
     {
@@ -22,33 +31,23 @@ class BillingWebhookProcessor
         $notificationId = $this->safeIdentifier((string) ($request->input('id') ?: $request->header('x-notification-id')));
         $eventIdentity = $notificationId ?: implode('|', [$type, $action, $resourceId]);
         $eventKey = hash('sha256', implode('|', ['mercado_pago', $eventIdentity]));
-        $event = DB::table('billing_provider_events')->where('event_key', $eventKey)->first();
-        if ($event?->status === 'processed' || $event?->status === 'ignored') {
-            return 'duplicate';
-        }
-
-        $eventId = $event?->id ?: PrefixedUlid::make('BPE');
-        if (! $event) {
-            DB::table('billing_provider_events')->insert([
-                'id' => $eventId,
-                'provider' => 'mercado_pago',
-                'event_key' => $eventKey,
-                'notification_id' => $notificationId ?: null,
-                'request_id' => $requestId ?: null,
-                'event_type' => $type ?: null,
-                'action' => $action ?: null,
-                'resource_id' => $resourceId ?: null,
-                'status' => 'received',
-                'payload_sanitized' => json_encode($this->client->sanitizePayload($request->all())),
-                'signature_verified_at' => now(),
-                'created_at' => now(),
-                'updated_at' => now(),
-            ]);
+        [$outcome, $eventId] = $this->claim($eventKey, [
+            'provider' => 'mercado_pago',
+            'notification_id' => $notificationId ?: null,
+            'request_id' => $requestId ?: null,
+            'event_type' => $type ?: null,
+            'action' => $action ?: null,
+            'resource_id' => $resourceId ?: null,
+            'payload_sanitized' => json_encode($this->client->sanitizePayload($request->all())),
+        ]);
+        if ($outcome !== null) {
+            return $outcome;
         }
 
         try {
             if (! $resourceId) {
                 $this->mark($eventId, 'ignored');
+
                 return 'ignored';
             }
             if (in_array($type, ['subscription_preapproval', 'preapproval'], true)) {
@@ -59,14 +58,53 @@ class BillingWebhookProcessor
                 $this->processPayment($resourceId, $requestId);
             } else {
                 $this->mark($eventId, 'ignored');
+
                 return 'ignored';
             }
             $this->mark($eventId, 'processed');
+
             return 'processed';
         } catch (\Throwable $exception) {
             $this->mark($eventId, 'failed', app(AuditSanitizer::class)->sanitizeText(mb_substr($exception->getMessage(), 0, 1000)));
             throw $exception;
         }
+    }
+
+    /**
+     * Reivindica o evento de forma atômica. A unicidade de event_key decide a
+     * corrida da primeira entrega; a trava da linha decide as seguintes. Só
+     * quem reivindica processa; entregas concorrentes recebem in_progress.
+     *
+     * @return array{0: ?string, 1: string} [resultado antecipado ou null, id do evento]
+     */
+    private function claim(string $eventKey, array $attributes): array
+    {
+        try {
+            DB::table('billing_provider_events')->insert([
+                ...$attributes,
+                'id' => PrefixedUlid::make('BPE'),
+                'event_key' => $eventKey,
+                'status' => 'received',
+                'signature_verified_at' => now(),
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        } catch (UniqueConstraintViolationException) {
+            // Outra entrega do mesmo evento já criou a linha; a trava abaixo decide.
+        }
+
+        return DB::transaction(function () use ($eventKey): array {
+            $event = DB::table('billing_provider_events')->where('event_key', $eventKey)->lockForUpdate()->first();
+            if (in_array($event->status, ['processed', 'ignored'], true)) {
+                return ['duplicate', $event->id];
+            }
+            if ($event->status === 'processing' && Carbon::parse($event->updated_at)->gt(now()->subSeconds(self::PROCESSING_LEASE_SECONDS))) {
+                return ['in_progress', $event->id];
+            }
+            DB::table('billing_provider_events')->where('id', $event->id)->update(['status' => 'processing', 'error_message' => null, 'updated_at' => now()]);
+
+            return [null, $event->id];
+        });
     }
 
     private function processPreapproval(string $providerId, ?string $requestId = null): void
@@ -78,6 +116,13 @@ class BillingWebhookProcessor
             'cancelled' => 'encerrada',
             default => 'aguardando_pagamento',
         };
+        // A consulta ao provedor fica fora da transação; a trava da assinatura
+        // e todas as escritas locais ficam dentro dela.
+        DB::transaction(fn () => $this->applyPreapproval($providerId, $remote, $status, $requestId));
+    }
+
+    private function applyPreapproval(string $providerId, array $remote, string $status, ?string $requestId): void
+    {
         $subscription = DB::table('subscriptions')->where('provider_subscription_id', $providerId)->lockForUpdate()->first();
         if (! $subscription) {
             return;
@@ -86,7 +131,7 @@ class BillingWebhookProcessor
             && DB::table('voucher_redemption_reservations as reservation')
                 ->join('vouchers as voucher', 'voucher.id', '=', 'reservation.voucher_id')
                 ->where('reservation.subscription_id', $subscription->id)->where('reservation.status', 'pending')
-                ->where(fn ($query) => \App\Services\VoucherManager::freeBenefit($query, 'reservation'))->exists()) {
+                ->where(fn ($query) => VoucherManager::freeBenefit($query, 'reservation'))->exists()) {
             return;
         }
         DB::table('subscriptions')->where('id', $subscription->id)->update([
@@ -125,17 +170,17 @@ class BillingWebhookProcessor
         if (! $payment) {
             return;
         }
+        // applyPayment controla a própria transação e chama o provedor só
+        // depois de confirmá-la; por isso não é envolvida em outra.
         $this->billing->applyPayment($payment->id, [...$paymentRemote, 'preapproval_id' => $remote['preapproval_id'] ?? $paymentRemote['preapproval_id'] ?? null], $status, $requestId);
-        DB::table('payments')->where('id', $payment->id)->update([
-            'provider_authorized_payment_id' => $authorizedId,
-            'provider_payload_sanitized' => json_encode($this->client->sanitizePayload($remote)),
-            'updated_at' => now(),
-        ]);
-        if (in_array($status, ['recusado', 'cancelado'], true)) {
-            $this->vouchers->releaseForSubscription($payment->subscription_id, $requestId);
-        } elseif ($status === 'aprovado') {
-            $this->vouchers->confirmForSubscription($payment->subscription_id, channel: 'webhook', correlationId: $requestId);
-        }
+        DB::transaction(function () use ($payment, $authorizedId, $remote, $status, $requestId): void {
+            DB::table('payments')->where('id', $payment->id)->update([
+                'provider_authorized_payment_id' => $authorizedId,
+                'provider_payload_sanitized' => json_encode($this->client->sanitizePayload($remote)),
+                'updated_at' => now(),
+            ]);
+            $this->settleVoucher($payment->subscription_id, $status, $requestId);
+        });
     }
 
     private function processPayment(string $providerId, ?string $requestId = null): void
@@ -150,10 +195,15 @@ class BillingWebhookProcessor
             return;
         }
         $this->billing->applyPayment($payment->id, $remote, $status, $requestId);
+        $this->settleVoucher($payment->subscription_id, $status, $requestId);
+    }
+
+    private function settleVoucher(string $subscriptionId, string $status, ?string $requestId): void
+    {
         if (in_array($status, ['recusado', 'cancelado'], true)) {
-            $this->vouchers->releaseForSubscription($payment->subscription_id, $requestId);
+            $this->vouchers->releaseForSubscription($subscriptionId, $requestId);
         } elseif ($status === 'aprovado') {
-            $this->vouchers->confirmForSubscription($payment->subscription_id, channel: 'webhook', correlationId: $requestId);
+            $this->vouchers->confirmForSubscription($subscriptionId, channel: 'webhook', correlationId: $requestId);
         }
     }
 
@@ -182,7 +232,10 @@ class BillingWebhookProcessor
     private function safeIdentifier(string $value): ?string
     {
         $value = app(AuditSanitizer::class)->sanitizeText(trim($value));
-        if ($value === '' || ! preg_match('/^[A-Za-z0-9._:-]{1,128}$/', $value) || str_contains($value, '[redigido]')) return null;
+        if ($value === '' || ! preg_match('/^[A-Za-z0-9._:-]{1,128}$/', $value) || str_contains($value, '[redigido]')) {
+            return null;
+        }
+
         return $value;
     }
 
@@ -190,6 +243,7 @@ class BillingWebhookProcessor
     {
         $value = app(AuditSanitizer::class)->sanitizeText(trim($value));
         $value = preg_replace('/[^A-Za-z0-9_.:-]/', '', $value) ?? '';
+
         return $value === '' ? null : mb_substr($value, 0, 160);
     }
 }

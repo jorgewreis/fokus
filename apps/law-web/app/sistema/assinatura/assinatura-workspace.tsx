@@ -1,8 +1,8 @@
 'use client';
 
+import { fetchLaw } from '../../../lib/law-query';
 import { useCallback, useEffect, useState } from 'react';
 import { LoadingState, PageHeading, PageShell } from '@fokus/ui';
-import { lawGet } from '../../../lib/law-api';
 import { expiryNotice, format, moduleStatusLabels, subscriptionStatusLabels, type ModuleStatus, type SubscriptionStatus } from './subscription-view';
 import '../sistema.css';
 import '../unidade/unidade.css';
@@ -23,7 +23,7 @@ export function AssinaturaWorkspace() {
   const [summary, setSummary] = useState<Summary | null>(null);
   const [failed, setFailed] = useState(false);
 
-  const load = useCallback(async () => { setSummary(await lawGet<Summary>('/unit/summary')); }, []);
+  const load = useCallback(async () => { setSummary(await fetchLaw<Summary>('/unit/summary', { fresh: true })); }, []);
   useEffect(() => {
     let active = true;
     void Promise.resolve().then(load).catch(() => { if (active) setFailed(true); });

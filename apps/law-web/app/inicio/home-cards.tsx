@@ -4,6 +4,8 @@ import { tipProps } from '../hint-layer';
 import { EXPEDITION_PRIORITIES, LAW_HOME_FILTER_KEYS, LAW_HOME_TITLE_MAX, type ExpeditionPriority, type LawHomeCardFilter, type LawHomeCardId, type LawPeopleSummary, type LawProcessSummary, type LawSystemSummary } from '@fokus/contracts';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { lawGet } from '../../lib/law-api';
+import { useQuery } from '@tanstack/react-query';
+import { taskCatalogQuery } from '../../lib/law-query';
 import { Count } from '../analytics/charts';
 import { DeadlinesWidget, ExpeditionsWidget, KpiWidget, PendenciesWidget } from '../central/central-widgets';
 import { CENTRAL_LIVE_EVERY_MS } from '../central/use-central-deadlines';
@@ -82,17 +84,13 @@ type FilterCatalog = { taskTypes: { code: string; name: string }[]; stages: { co
 
 /** Tipos e etapas da unidade, lidos do catálogo do espaço de trabalho, para os nomes e para as opções do filtro. */
 function useFilterCatalog(base: string | null): FilterCatalog | null {
-  const [catalog, setCatalog] = useState<FilterCatalog | null>(null);
-  useEffect(() => {
-    if (!base) return;
-    let live = true;
-    lawGet<{ taskTypes?: { code: string; name: string }[]; workflow?: { stages?: { code: string; name: string }[] } }>(`${base}/task-catalog`).then(
-      (result) => { if (live) setCatalog({ taskTypes: result.taskTypes ?? [], stages: result.workflow?.stages ?? [] }); },
-      () => {},
-    );
-    return () => { live = false; };
-  }, [base]);
-  return catalog;
+  // A mesma chave da Gestão de Expedições: o catálogo é lido uma vez para as duas telas.
+  const catalog = useQuery({
+    ...taskCatalogQuery<{ taskTypes?: { code: string; name: string }[]; workflow?: { stages?: { code: string; name: string }[] } }>(base ?? ''),
+    enabled: base !== null,
+    select: (result): FilterCatalog => ({ taskTypes: result.taskTypes ?? [], stages: result.workflow?.stages ?? [] }),
+  });
+  return catalog.data ?? null;
 }
 
 const FILTER_UNIT: Record<string, { unit: string; context: string }> = {

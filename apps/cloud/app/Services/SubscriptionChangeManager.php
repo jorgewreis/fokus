@@ -2,18 +2,74 @@
 
 namespace App\Services;
 
+use Closure;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 class SubscriptionChangeManager
 {
-    public function __construct(private readonly CatalogManager $catalog, private readonly VoucherManager $vouchers)
+    /** Quantas escritas no provedor uma única operação pode adiar antes de desistir. */
+    private const MAX_PROVIDER_WRITES = 3;
+
+    /** @var array<string, true> escritas já enviadas ao provedor na operação corrente */
+    private array $confirmedProviderWrites = [];
+
+    private int $providerScopeDepth = 0;
+
+    public function __construct(private readonly CatalogManager $catalog, private readonly VoucherManager $vouchers) {}
+
+    /**
+     * Executa $body numa transação sem nunca chamar o Mercado Pago com ela aberta.
+     *
+     * Quando o corpo chega a uma escrita no provedor (providerWrite), a
+     * transação é desfeita, a escrita é enviada e o corpo roda de novo. Na
+     * nova rodada a mesma chave é reconhecida e a escrita é pulada, então o
+     * corpo segue até gravar o estado local. A validação roda antes de toda
+     * escrita: pedido inválido nunca chega ao provedor. As chaves também vão
+     * como X-Idempotency-Key, então reenviar a mesma escrita não duplica o
+     * efeito no provedor.
+     *
+     * Chamadas aninhadas na mesma instância participam do escopo externo, que
+     * é quem envia as escritas.
+     */
+    private function transactionWithProviderWrites(Closure $body): mixed
     {
+        if ($this->providerScopeDepth > 0) {
+            return DB::transaction($body);
+        }
+        $this->providerScopeDepth++;
+        try {
+            for ($sent = 0; ; $sent++) {
+                try {
+                    return DB::transaction($body);
+                } catch (DeferredProviderWrite $write) {
+                    abort_if($sent >= self::MAX_PROVIDER_WRITES, 409, 'A assinatura mudou durante a atualização no Mercado Pago. Atualize a página e confira o estado antes de repetir.');
+                    ($write->send)();
+                    $this->confirmedProviderWrites[$write->key] = true;
+                }
+            }
+        } finally {
+            $this->providerScopeDepth--;
+            if ($this->providerScopeDepth === 0) {
+                $this->confirmedProviderWrites = [];
+            }
+        }
+    }
+
+    private function providerWrite(string $key, Closure $send): void
+    {
+        if (! isset($this->confirmedProviderWrites[$key])) {
+            throw new DeferredProviderWrite($key, $send);
+        }
     }
 
     public function change(string $subscriptionId, array $data, object $admin): array
     {
-        return DB::transaction(function () use ($subscriptionId, $data, $admin): array {
+        // Gerado fora do corpo para ser o mesmo em todas as rodadas: a chave
+        // da escrita em applyApprovedChange depende dele.
+        $changeId = PrefixedUlid::make('SCH');
+
+        return $this->transactionWithProviderWrites(function () use ($subscriptionId, $data, $admin, $changeId): array {
             $subscription = DB::table('subscriptions')->where('id', $subscriptionId)->lockForUpdate()->first();
             abort_unless($subscription, 404, 'Assinatura não encontrada.');
             abort_if(isset($data['expected_version']) && (int) $data['expected_version'] !== (int) $subscription->version, 409, 'A assinatura mudou desde que a página foi carregada. Atualize antes de continuar.');
@@ -23,7 +79,7 @@ class SubscriptionChangeManager
             $action = (string) $data['action'];
             if (in_array($action, ['reativacao', 'upgrade', 'downgrade'], true) && $subscription->status === 'suspensa' && ! $subscription->provider_subscription_id) {
                 abort_if(DB::table('voucher_redemptions as redemption')->join('vouchers as voucher', 'voucher.id', '=', 'redemption.voucher_id')
-                    ->where('redemption.subscription_id', $subscriptionId)->where(fn ($query) => \App\Services\VoucherManager::freeBenefit($query))
+                    ->where('redemption.subscription_id', $subscriptionId)->where(fn ($query) => VoucherManager::freeBenefit($query))
                     ->where('redemption.benefit_ends_at', '<=', now())->exists() && $subscription->current_period_ends_at && now()->gte($subscription->current_period_ends_at), 422, 'O benefício gratuito terminou. Inicie uma nova contratação paga.');
             }
             if (! in_array($action, ['upgrade', 'downgrade', 'cancelamento_imediato'], true)) {
@@ -94,7 +150,9 @@ class SubscriptionChangeManager
                 $after = $this->overrideSnapshot($before, $data['override'] ?? []);
                 $benefit = $this->changeVoucher($subscription, $after, []);
                 abort_if($benefit['blocked'], 422, $benefit['message']);
-                if ($benefit['free']) $after = [...$after, ...$benefit['snapshot']];
+                if ($benefit['free']) {
+                    $after = [...$after, ...$benefit['snapshot']];
+                }
                 if (array_key_exists('items', $data['override'] ?? [])) {
                     $this->replaceItems($subscription, $after['items'], $admin->id);
                 }
@@ -117,17 +175,20 @@ class SubscriptionChangeManager
                     default => ['auto_recurring' => ['frequency' => $after['billing_cycle'] === 'annual' ? 12 : 1,
                         'frequency_type' => 'months', 'transaction_amount' => (float) $after['amount'], 'currency_id' => 'BRL']],
                 };
-                app(MercadoPagoClient::class)->updatePreapproval((string) $subscription->provider_subscription_id, $gatewayData, 'action-'.$subscriptionId.'-'.$subscription->version.'-'.$action);
+                $providerSubscriptionId = (string) $subscription->provider_subscription_id;
+                $this->providerWrite('action-'.$subscriptionId.'-'.$subscription->version.'-'.$action, fn () => app(MercadoPagoClient::class)
+                    ->updatePreapproval($providerSubscriptionId, $gatewayData, 'action-'.$subscriptionId.'-'.$subscription->version.'-'.$action));
                 $updates['provider_status'] = $gatewayData['status'] ?? $subscription->provider_status;
             }
-            if ($action === 'cancelamento_imediato') $this->cancelPending($subscriptionId, $admin->id, (string) $data['reason']);
+            if ($action === 'cancelamento_imediato') {
+                $this->cancelPending($subscriptionId, $admin->id, (string) $data['reason']);
+            }
             if (in_array($action, ['suspensao', 'reativacao', 'cancelamento', 'cancelamento_imediato', 'override'], true)) {
                 $after['status'] = $updates['status'] ?? $subscription->status;
                 $updates['commercial_snapshot'] = json_encode($after);
                 DB::table('subscriptions')->where('id', $subscriptionId)->update($updates);
             }
 
-            $changeId = PrefixedUlid::make('SCH');
             $isPlatformAdmin = DB::table('platform_admins')->where('id', $admin->id)->exists();
             DB::table('subscription_changes')->insert([
                 'id' => $changeId,
@@ -174,7 +235,9 @@ class SubscriptionChangeManager
             $isPlatformActor = $actorId && DB::table('platform_admins')->where('id', $actorId)->exists();
             foreach ($pending as $change) {
                 $after = json_decode((string) $change->after_snapshot, true) ?: [];
-                if (! empty($after['upgrade_voucher_reservation_id'])) $this->vouchers->release($after['upgrade_voucher_reservation_id'], actorId: $actorId, actorType: $isPlatformActor ? 'admin' : ($actorId ? 'customer' : 'system'));
+                if (! empty($after['upgrade_voucher_reservation_id'])) {
+                    $this->vouchers->release($after['upgrade_voucher_reservation_id'], actorId: $actorId, actorType: $isPlatformActor ? 'admin' : ($actorId ? 'customer' : 'system'));
+                }
                 DB::table('subscription_changes')->where('id', $change->id)->update(['status' => 'cancelada', 'updated_at' => now(), 'version' => DB::raw('version + 1')]);
                 DB::table('payments')->where('subscription_change_id', $change->id)->where('status', 'aguardando_pagamento')->update(['status' => 'cancelado', 'updated_at' => now(), 'version' => DB::raw('version + 1')]);
             }
@@ -188,6 +251,7 @@ class SubscriptionChangeManager
             $after = $this->snapshot(DB::table('subscriptions')->where('id', $subscriptionId)->first());
             app(AuditRecorder::class)->company($subscription->company_id, $isPlatformActor ? null : $actorId, 'subscription', $subscriptionId, 'update', $before, $after, reason: $reason,
                 actorType: $isPlatformActor ? 'admin' : ($actorId ? 'customer' : 'system'));
+
             return ['before' => $before, 'after' => $after, 'count' => $pending->count()];
         });
     }
@@ -216,8 +280,11 @@ class SubscriptionChangeManager
         }
         $target = [...$target, ...$benefit['snapshot']];
         $charge = $action === 'upgrade' ? $this->proration([...$before, 'monthly_amount' => $currentMonthlyBase], $target, $effectiveAt) : 0;
-        if ($benefit['free']) $charge = 0;
+        if ($benefit['free']) {
+            $charge = 0;
+        }
         $discount = $benefit['voucher'] && ! $benefit['free'] ? $this->vouchers->discount($benefit['voucher'], $charge) : ($benefit['free'] ? (float) $target['base_amount'] : 0);
+
         return [
             'action' => $action, 'current' => $before, 'target' => $target, 'effective_at' => $effectiveAt,
             'charge_now' => round(max(0, $charge - ($benefit['free'] ? 0 : $discount)), 2),
@@ -231,10 +298,12 @@ class SubscriptionChangeManager
     {
         $codes = array_column(array_column($target['items'], 'conditions'), 'catalog_module_code');
         $redemption = DB::table('voucher_redemptions as redemption')->join('vouchers as voucher', 'voucher.id', '=', 'redemption.voucher_id')
-            ->where('redemption.subscription_id', $subscription->id)->where(fn ($query) => \App\Services\VoucherManager::freeBenefit($query))
+            ->where('redemption.subscription_id', $subscription->id)->where(fn ($query) => VoucherManager::freeBenefit($query))
             ->orderByDesc('redemption.created_at')->orderByDesc('redemption.id')
             ->select('redemption.*', 'voucher.product_id as eligible_product_id', 'voucher.plan_id as eligible_plan_id', 'voucher.module_codes as eligible_module_codes', 'voucher.code')->first();
-        if ($redemption && (! $redemption->benefit_ends_at || now()->gte($redemption->benefit_ends_at) || ($redemption->benefit_starts_at && now()->lt($redemption->benefit_starts_at)))) $redemption = null;
+        if ($redemption && (! $redemption->benefit_ends_at || now()->gte($redemption->benefit_ends_at) || ($redemption->benefit_starts_at && now()->lt($redemption->benefit_starts_at)))) {
+            $redemption = null;
+        }
         $voucher = ! empty($data['voucher_code']) ? $this->vouchers->findEligible($data['voucher_code'], $subscription->product_id, $subscription->company_id, $codes, $target['plan_code'] ?? null) : null;
         $free = $voucher ? $voucher->discount_type === 'trial_free' : (bool) $redemption;
         $blocked = false;
@@ -271,12 +340,13 @@ class SubscriptionChangeManager
             $snapshot = [...$snapshot, 'base_amount' => (float) $target['amount'], 'base_monthly_amount' => (float) $target['monthly_amount'],
                 'discount_amount' => 0.0, 'free_benefit_ends_at' => null, 'free_voucher_code' => null];
         }
+
         return ['snapshot' => $snapshot, 'free' => $free && ! $blocked, 'blocked' => $blocked, 'message' => $message, 'voucher' => $voucher];
     }
 
     public function applyApprovedChange(string $changeId, ?string $adminId = null): array
     {
-        return DB::transaction(function () use ($changeId, $adminId): array {
+        return $this->transactionWithProviderWrites(function () use ($changeId, $adminId): array {
             $change = DB::table('subscription_changes')->where('id', $changeId)->lockForUpdate()->first();
             abort_unless($change, 404, 'Alteração de assinatura não encontrada.');
             abort_unless($change->status === 'aguardando_pagamento', 422, 'A alteração não está aguardando pagamento.');
@@ -288,7 +358,9 @@ class SubscriptionChangeManager
             $items = $after['items'] ?? [];
 
             if (! empty($after['free_benefit']) && $subscription->provider_subscription_id) {
-                app(MercadoPagoClient::class)->updatePreapproval((string) $subscription->provider_subscription_id, ['status' => 'cancelled'], 'free-change-'.$changeId);
+                $providerSubscriptionId = (string) $subscription->provider_subscription_id;
+                $this->providerWrite('free-change-'.$changeId, fn () => app(MercadoPagoClient::class)
+                    ->updatePreapproval($providerSubscriptionId, ['status' => 'cancelled'], 'free-change-'.$changeId));
             }
             if (! empty($after['upgrade_voucher_reservation_id'])) {
                 $this->vouchers->confirmForSubscription($subscription->id, $adminId, $adminId ? 'admin' : 'system', 'http', reservationId: $after['upgrade_voucher_reservation_id']);
@@ -478,16 +550,22 @@ class SubscriptionChangeManager
         abort_if(in_array('', $moduleCodes, true) || count($moduleCodes) !== count(array_unique($moduleCodes)), 422, 'Cada módulo pode ser selecionado somente uma vez.');
         foreach ($moduleCodes as $code) {
             abort_unless($publishedModules->has($code), 422, 'Há um módulo indisponível no catálogo publicado.');
-            if ($plan && ! in_array($code, $publishedPlan['module_codes'] ?? [], true)) abort_unless((bool) ($publishedModules->get($code)['available_standalone'] ?? false), 422, 'Um dos módulos selecionados só pode ser contratado como adicional de um plano publicado.');
+            if ($plan && ! in_array($code, $publishedPlan['module_codes'] ?? [], true)) {
+                abort_unless((bool) ($publishedModules->get($code)['available_standalone'] ?? false), 422, 'Um dos módulos selecionados só pode ser contratado como adicional de um plano publicado.');
+            }
         }
         $moduleCatalog = $publishedModules;
         foreach ($requestedItems as $requested) {
             $module = $moduleCatalog->get((string) $requested['module_code']);
             abort_if($plan && in_array((string) $requested['module_code'], $publishedPlan['module_codes'] ?? [], true) && (int) ($requested['quantity'] ?? 1) !== 1, 422, 'Módulos incluídos no plano devem ter quantidade unitária.');
             $moduleDependencies = collect($module['dependencies'] ?? [])->pluck('code')->all();
-            foreach ($moduleDependencies as $dependency) abort_unless(in_array($dependency, $moduleCodes, true), 422, 'A composição precisa incluir todos os módulos dependentes.');
+            foreach ($moduleDependencies as $dependency) {
+                abort_unless(in_array($dependency, $moduleCodes, true), 422, 'A composição precisa incluir todos os módulos dependentes.');
+            }
             $moduleIncompatibilities = collect($module['incompatibilities'] ?? [])->pluck('code')->all();
-            foreach ($moduleIncompatibilities as $incompatible) abort_if(in_array($incompatible, $moduleCodes, true), 422, 'A composição inclui módulos incompatíveis.');
+            foreach ($moduleIncompatibilities as $incompatible) {
+                abort_if(in_array($incompatible, $moduleCodes, true), 422, 'A composição inclui módulos incompatíveis.');
+            }
             abort_unless((int) ($requested['quantity'] ?? 1) >= 1 && (int) ($requested['quantity'] ?? 1) <= 1000, 422, 'Quantidade de módulo inválida.');
         }
 
@@ -574,20 +652,35 @@ class SubscriptionChangeManager
         $selections = [];
         $delta = 0.0;
         foreach ($module['personalizations'] ?? [] as $personalization) {
-            if (empty($personalization['active'])) continue;
+            if (empty($personalization['active'])) {
+                continue;
+            }
             $tiers = collect($personalization['tiers'] ?? [])->where('active', true)->sortBy('value')->values();
-            if ($tiers->isEmpty()) continue;
+            if ($tiers->isEmpty()) {
+                continue;
+            }
             $planDefault = $defaultsById->get($personalization['id']);
             $default = $planDefault ? $tiers->firstWhere('id', $planDefault['tier_id']) : ($personalization['required'] ? $tiers->first() : null);
             $choice = $requestedByType->get($personalization['type_code']);
             $tier = $choice ? $tiers->firstWhere('value', (int) $choice['tier_value']) : $default;
-            if ($personalization['required']) abort_unless($tier && $default, 422, 'Personalização obrigatória sem faixa padrão disponível.');
-            if (! $tier) continue;
-            if ($default) abort_if((int) $tier['value'] < (int) $default['value'], 422, 'A faixa selecionada é inferior à faixa mínima do plano.');
-            if ($default) $delta += (float) $tier['additional_monthly_amount'] - (float) $default['additional_monthly_amount'];
+            if ($personalization['required']) {
+                abort_unless($tier && $default, 422, 'Personalização obrigatória sem faixa padrão disponível.');
+            }
+            if (! $tier) {
+                continue;
+            }
+            if ($default) {
+                abort_if((int) $tier['value'] < (int) $default['value'], 422, 'A faixa selecionada é inferior à faixa mínima do plano.');
+            }
+            if ($default) {
+                $delta += (float) $tier['additional_monthly_amount'] - (float) $default['additional_monthly_amount'];
+            }
             $selections[] = ['personalization_id' => $personalization['id'], 'type_code' => $personalization['type_code'], 'tier_id' => $tier['id'], 'value' => (int) $tier['value'], 'additional_monthly_amount' => (float) $tier['additional_monthly_amount']];
         }
-        foreach ($requestedByType as $typeCode => $choice) abort_unless(collect($module['personalizations'] ?? [])->pluck('type_code')->contains($typeCode), 422, 'Personalização inválida para este módulo.');
+        foreach ($requestedByType as $typeCode => $choice) {
+            abort_unless(collect($module['personalizations'] ?? [])->pluck('type_code')->contains($typeCode), 422, 'Personalização inválida para este módulo.');
+        }
+
         return [$selections, $delta];
     }
 
