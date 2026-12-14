@@ -72,4 +72,13 @@ Para uma restauração operacional, baixar um artefato de execução bem-sucedid
 
 O arquivo `deploy/cloudpanel-legacy-redirects.conf` contém as regras NGINX do vhost HTTPS para headers de arquivos estáticos e passagem das rotas `/backoffice/` ao Laravel. Após aplicar a configuração ativa, executar `nginx -t`, recarregar NGINX e verificar GET anônimo em `/backoffice/` (redirecionamento) e `/api/backoffice/auth/me` (401). Conferir HSTS, CSP, `nosniff`, anti-frame e referrer em página, API, erro, redirecionamento e arquivo estático. O middleware Laravel cobre respostas geradas pela aplicação.
 
-A CSP atual restringe origens, objetos, base, formulários e enquadramento, mas ainda permite scripts inline porque as páginas existentes os utilizam. Migrar esses scripts para arquivos externos ou hashes/nonces antes de remover `unsafe-inline`; validar a política no navegador em todas as páginas públicas, portal e Backoffice.
+Há duas CSP, escolhidas pelo caminho (`SecurityResponseHeaders::policyFor` no Laravel e o `map $uri $fokus_content_security_policy` no NGINX):
+
+- Backoffice (`/backoffice` e `/backoffice/*`), desde 14/12/2026 (REI-788): `script-src 'self'`, sem script inline, sem Google Tag Manager e com `connect-src 'self'`. O shell, a ativação de convite e os fragmentos de página carregam o código por arquivo em `public/backoffice/assets/js/`. `BackofficeSecurityTest` reprova script inline, manipulador `on...=` ou `javascript:` nas páginas do Backoffice.
+- Demais páginas (site público, portal e Fokus Law): continuam com `unsafe-inline` em script, porque ainda usam scripts inline. Migrar esses scripts para arquivos antes de removê-lo.
+
+Exceção com prazo: o Backoffice ainda permite `style-src 'unsafe-inline'`, porque o painel e componentes compartilhados escrevem atributos `style`. A remoção fica com a etapa de shell do redesenho (REI-792); o prazo será fixado quando essa etapa for agendada. O risco restante é injeção de CSS, bem menor que a de script.
+
+Em produção o NGINX esconde a CSP do Laravel e envia a sua. Por isso a política do Backoffice só vale no ar depois de aplicar o `map` do topo de `deploy/cloudpanel-legacy-redirects.conf` no vhost (fora de qualquer `server`) e trocar os dois `add_header Content-Security-Policy` pela variável. Depois: `nginx -t`, recarregar e conferir com `curl -sI https://www.fokuscloud.com.br/backoffice/ativar` que `script-src` é só `'self'`, e com `curl -sI https://www.fokuscloud.com.br/` que o site público mantém a política anterior. `BackofficeSecurityTest` confere que as duas políticas do arquivo NGINX são iguais às do Laravel.
+
+A fonte do Google importada em `public/backoffice/assets/css/base/typography.css` já é bloqueada pela CSP atual (`style-src` não libera `fonts.googleapis.com`); o Backoffice usa as fontes locais.
