@@ -4,7 +4,7 @@
 import { Button } from '@fokus/ui';
 import { type LawPerson, type LawPersonDetail, type LawPersonDocumentType, type LawPersonProcesses } from '@fokus/contracts';
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { lawGet } from '../../lib/law-api';
 import { lawQuery } from '../../lib/law-query';
 
@@ -67,37 +67,69 @@ export function companyChoices(companies: Companies, selected: readonly string[]
   return [...options].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
 }
 
-export function Section({ title, children, empty, count, add, addLabel }: {
+function PlusIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+      <path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+/**
+ * Seção da ficha. Com `onAdd`, o título ganha o botão "+" que abre o formulário do item (como o lápis do card de
+ * processo): o formulário só aparece quando pedido, para a ficha não mostrar todos os campos de uma vez.
+ */
+export function Section({ title, children, empty, count, onAdd, addLabel, adding = false, addId }: {
   title: string;
   children: ReactNode;
   empty?: string;
   count?: number;
-  add?: () => void;
+  onAdd?: () => void;
+  /** Nome acessível do "+", igual ao nome do formulário que ele abre (ex.: "Novo documento"). */
   addLabel?: string;
+  /** O formulário do item está aberto. */
+  adding?: boolean;
+  addId?: string;
 }) {
   return (
     <section className="people-form__section" aria-label={title}>
-      <h3>{title}</h3>
+      <div className="people-form__section-head">
+        <h3>{title}</h3>
+        {onAdd && addLabel && (
+          <button id={addId} type="button" className="people-form__plus" aria-label={addLabel} title={addLabel} aria-expanded={adding} onClick={onAdd}>
+            <PlusIcon />
+          </button>
+        )}
+      </div>
       {children}
       {count === 0 && empty && <p className="panel-note">{empty}</p>}
-      {add && <button type="button" className="people-form__add" onClick={add}>+ {addLabel}</button>}
     </section>
   );
 }
 
-/** Mini formulário sempre visível: o Enter adiciona o item (e não envia a ficha inteira). */
+/**
+ * Formulário de um item, aberto pelo "+" da seção ou pelo Editar de um item. Abre com o foco no primeiro campo; o Enter
+ * adiciona o item (e não envia a ficha inteira); Cancelar fecha sem guardar.
+ */
 export function EntryBox({ label, addLabel, updateLabel, editing, error, full, onAdd, onCancel, children }: {
   label: string; addLabel: string; updateLabel: string; editing: boolean; error?: string; full: boolean; onAdd: () => void; onCancel: () => void; children: ReactNode;
 }) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    box.current?.querySelector<HTMLElement>('input:not([readonly]), select:not(:disabled)')?.focus();
+  }, []);
   return (
-    <div className="people-form__entry" role="group" aria-label={label}
-      onKeyDown={(event) => { if (event.key === 'Enter' && event.target instanceof HTMLInputElement) { event.preventDefault(); onAdd(); } }}>
+    <div ref={box} className="people-form__entry" role="group" aria-label={label}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter' && event.target instanceof HTMLInputElement) { event.preventDefault(); onAdd(); }
+        if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); onCancel(); }
+      }}>
       {children}
       {error && <p className="panel-error" role="alert">{error}</p>}
       {full && <p className="panel-note">Limite de itens atingido. Remova um item para adicionar outro.</p>}
       <div className="people-form__entry-actions">
         <Button onClick={onAdd} isDisabled={full}>{editing ? updateLabel : addLabel}</Button>
-        {editing && <Button appearance="subtle" onClick={onCancel}>Cancelar edição</Button>}
+        <Button appearance="subtle" onClick={onCancel}>{editing ? 'Cancelar edição' : 'Cancelar'}</Button>
       </div>
     </div>
   );

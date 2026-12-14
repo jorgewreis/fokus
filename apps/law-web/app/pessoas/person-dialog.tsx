@@ -32,6 +32,8 @@ const failures: Record<string, string> = {
   permission_denied: 'Seu perfil não permite alterar contatos.',
 };
 
+const PENDING_ENTRIES = 'Há dados digitados que ainda não foram adicionados à lista. Adicione-os ou limpe os campos antes de salvar.';
+
 export type PersonDialogTarget = { mode: 'create' } | { mode: 'open'; personId: string };
 
 /**
@@ -103,9 +105,22 @@ function PersonForm({ title, person, editable, canDelete, onCancel, onSaved, onD
   // A data de nascimento é anterior a hoje: o último dia aceito é ontem.
   const lastBirthDate = new Date(Date.parse(`${today}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
   const { body, problems } = toRegistration(draft, today, !person);
-  // Mini formulário sempre visível de cada lista (um item por vez), com o botão de adicionar; a lista fica logo abaixo.
+  // Mini formulário de cada lista (um item por vez): só aparece quando o "+" da seção é clicado ou um item é editado,
+  // para a ficha não mostrar todos os campos de uma vez. A lista fica logo abaixo.
   const [entries, setEntries] = useState<Entries>(() => emptyEntries(draft.nature, draft));
   const [editingAt, setEditingAt] = useState<Partial<Record<EntryList, number>>>({});
+  const [opened, setOpened] = useState<Partial<Record<EntryList, boolean>>>({});
+  const showing = (list: EntryList) => editable && (opened[list] === true || editingAt[list] !== undefined);
+  // O "+" de cada seção tem id próprio, para o foco voltar a ele quando o formulário fecha.
+  const plusId = (list: EntryList) => `person-add-${list}`;
+  // Com o formulário já aberto, o "+" só leva o foco a ele: fechar é pelo Cancelar, para nada digitado se perder.
+  const openEntry = (list: EntryList) => {
+    if (showing(list)) {
+      document.getElementById(plusId(list))?.closest('section')?.querySelector<HTMLElement>('.people-form__entry input:not([readonly]), .people-form__entry select:not(:disabled)')?.focus();
+      return;
+    }
+    setOpened((current) => ({ ...current, [list]: true }));
+  };
   const [entryError, setEntryError] = useState<Partial<Record<EntryList, string>>>({});
   const shown = tried ? problems : {};
   const legal = draft.nature === 'legal';
@@ -171,6 +186,11 @@ function PersonForm({ title, person, editable, canDelete, onCancel, onSaved, onD
     }
     setEditingAt((current) => ({ ...current, [list]: undefined }));
     setEntryError((current) => ({ ...current, [list]: undefined }));
+    // O formulário fecha e o foco volta ao "+" da seção, de onde o próximo item pode ser aberto.
+    setOpened((current) => ({ ...current, [list]: false }));
+    // O aviso de dados pendentes deixa de valer quando o formulário que o causou fecha.
+    setProblem((current) => (current === PENDING_ENTRIES ? null : current));
+    requestAnimationFrame(() => document.getElementById(plusId(list))?.focus());
   };
   function addEntry(list: EntryList) {
     const editing = editingAt[list] ?? null;
@@ -212,7 +232,7 @@ function PersonForm({ title, person, editable, canDelete, onCancel, onSaved, onD
     const pending = (Object.keys(entries) as EntryList[]).filter((list) => !isEntryBlank(list, entries[list]));
     if (pending.length > 0) {
       setEntryError(Object.fromEntries(pending.map((list) => [list, editingAt[list] !== undefined ? 'Clique em Atualizar para guardar a alteração, ou cancele a edição.' : 'Clique em Adicionar para incluir este item, ou limpe os campos.'])));
-      setProblem('Há dados digitados que ainda não foram adicionados à lista. Adicione-os ou limpe os campos antes de salvar.');
+      setProblem(PENDING_ENTRIES);
       return;
     }
     if (Object.keys(problems).length > 0) return;
@@ -268,6 +288,8 @@ function PersonForm({ title, person, editable, canDelete, onCancel, onSaved, onD
                     setDraft((current) => withNature(current, nature));
                     // A lista de documentos muda com a natureza: o item em edição e o aviso do formulário deixam de valer.
                     setEntries((current) => ({ ...current, documents: emptyDocument(nature) }));
+                    // O formulário de documento segue aberto se estava (mesmo que por um item em edição), agora vazio.
+                    setOpened((current) => ({ ...current, documents: current.documents === true || editingAt.documents !== undefined }));
                     setEditingAt((current) => ({ ...current, documents: undefined }));
                     setEntryError((current) => ({ ...current, documents: undefined }));
                   }} />
@@ -312,8 +334,9 @@ function PersonForm({ title, person, editable, canDelete, onCancel, onSaved, onD
           {error('birthplace')}
         </Section>
 
-        <Section title="Documentos" empty="Nenhum documento informado." count={draft.documents.length}>
-          {editable && (
+        <Section title="Documentos" empty="Nenhum documento informado." count={draft.documents.length}
+          onAdd={editable ? () => openEntry('documents') : undefined} addLabel="Novo documento" adding={showing('documents')} addId={plusId('documents')}>
+          {showing('documents') && (
             <EntryBox label="Novo documento" addLabel="Adicionar documento" updateLabel="Atualizar documento" editing={editingAt.documents !== undefined} error={entryError.documents}
               full={draft.documents.length >= LAW_PERSON_LIST_MAX && editingAt.documents === undefined} onAdd={() => addEntry('documents')} onCancel={() => clearEntry('documents', draft)}>
               <div className="people-form__row people-form__row--document">
@@ -347,8 +370,9 @@ function PersonForm({ title, person, editable, canDelete, onCancel, onSaved, onD
           </EntryItems>
         </Section>
 
-        <Section title="Endereços" empty="Nenhum endereço informado." count={draft.addresses.length}>
-          {editable && (
+        <Section title="Endereços" empty="Nenhum endereço informado." count={draft.addresses.length}
+          onAdd={editable ? () => openEntry('addresses') : undefined} addLabel="Novo endereço" adding={showing('addresses')} addId={plusId('addresses')}>
+          {showing('addresses') && (
             <EntryBox label="Novo endereço" addLabel="Adicionar endereço" updateLabel="Atualizar endereço" editing={editingAt.addresses !== undefined} error={entryError.addresses}
               full={draft.addresses.length >= LAW_PERSON_LIST_MAX && editingAt.addresses === undefined} onAdd={() => addEntry('addresses')} onCancel={() => clearEntry('addresses', draft)}>
               <div className="people-form__row people-form__row--postal">
@@ -390,8 +414,9 @@ function PersonForm({ title, person, editable, canDelete, onCancel, onSaved, onD
           </EntryItems>
         </Section>
 
-        <Section title="Telefones" empty="Nenhum telefone informado." count={draft.phones.length}>
-          {editable && (
+        <Section title="Telefones" empty="Nenhum telefone informado." count={draft.phones.length}
+          onAdd={editable ? () => openEntry('phones') : undefined} addLabel="Novo telefone" adding={showing('phones')} addId={plusId('phones')}>
+          {showing('phones') && (
             <EntryBox label="Novo telefone" addLabel="Adicionar telefone" updateLabel="Atualizar telefone" editing={editingAt.phones !== undefined} error={entryError.phones}
               full={draft.phones.length >= LAW_PERSON_LIST_MAX && editingAt.phones === undefined} onAdd={() => addEntry('phones')} onCancel={() => clearEntry('phones', draft)}>
               <div className="people-form__row">
@@ -424,8 +449,9 @@ function PersonForm({ title, person, editable, canDelete, onCancel, onSaved, onD
           </EntryItems>
         </Section>
 
-        <Section title="Canais WhatsApp" empty="Nenhum canal WhatsApp informado." count={draft.whatsapps.length}>
-          {editable && (
+        <Section title="Canais WhatsApp" empty="Nenhum canal WhatsApp informado." count={draft.whatsapps.length}
+          onAdd={editable ? () => openEntry('whatsapps') : undefined} addLabel="Novo canal WhatsApp" adding={showing('whatsapps')} addId={plusId('whatsapps')}>
+          {showing('whatsapps') && (
             <EntryBox label="Novo canal WhatsApp" addLabel="Adicionar canal WhatsApp" updateLabel="Atualizar canal WhatsApp" editing={editingAt.whatsapps !== undefined} error={entryError.whatsapps}
               full={draft.whatsapps.length >= LAW_PERSON_LIST_MAX && editingAt.whatsapps === undefined} onAdd={() => addEntry('whatsapps')} onCancel={() => clearEntry('whatsapps', draft)}>
               <div className="people-form__row">
@@ -448,8 +474,9 @@ function PersonForm({ title, person, editable, canDelete, onCancel, onSaved, onD
           {draft.whatsapps.length > 0 && <p className="panel-note">O cadastro só guarda o número. O sistema não envia mensagens por WhatsApp.</p>}
         </Section>
 
-        <Section title="E-mails" empty="Nenhum e-mail informado." count={draft.emails.length}>
-          {editable && (
+        <Section title="E-mails" empty="Nenhum e-mail informado." count={draft.emails.length}
+          onAdd={editable ? () => openEntry('emails') : undefined} addLabel="Novo e-mail" adding={showing('emails')} addId={plusId('emails')}>
+          {showing('emails') && (
             <EntryBox label="Novo e-mail" addLabel="Adicionar e-mail" updateLabel="Atualizar e-mail" editing={editingAt.emails !== undefined} error={entryError.emails}
               full={draft.emails.length >= LAW_PERSON_LIST_MAX && editingAt.emails === undefined} onAdd={() => addEntry('emails')} onCancel={() => clearEntry('emails', draft)}>
               <label>E-mail<input type="email" value={entries.emails.address} maxLength={254} onChange={(event) => setEntry('emails', { address: event.target.value })} /></label>
@@ -466,14 +493,16 @@ function PersonForm({ title, person, editable, canDelete, onCancel, onSaved, onD
         </Section>
 
         {!legal && (
-          <Section title="Pessoas jurídicas vinculadas" empty="Nenhuma pessoa jurídica vinculada." count={draft.companies.length}>
+          <Section title="Pessoas jurídicas vinculadas" empty="Nenhuma pessoa jurídica vinculada." count={draft.companies.length}
+            onAdd={editable && (companyOptions.length > 0 || companyQuery) ? () => openEntry('companies') : undefined}
+            addLabel="Novo vínculo" adding={showing('companies')} addId={plusId('companies')}>
             {editable && companies.status === 'failed' && <p className="panel-error">Não foi possível carregar as pessoas jurídicas da unidade.</p>}
             {editable && companies.status === 'ready' && companies.list.length === 0 && (
               <p className="panel-note">{companyQuery.trim()
                 ? 'Nenhuma pessoa jurídica encontrada com essa busca.'
                 : 'Cadastre primeiro a pessoa jurídica para vinculá-la aqui.'}</p>
             )}
-            {editable && (companyOptions.length > 0 || companyQuery) && (
+            {showing('companies') && (
               <EntryBox label="Novo vínculo" addLabel="Vincular pessoa jurídica" updateLabel="Atualizar vínculo" editing={editingAt.companies !== undefined} error={entryError.companies}
                 full={draft.companies.length >= LAW_PERSON_LIST_MAX && editingAt.companies === undefined} onAdd={() => addEntry('companies')} onCancel={() => clearEntry('companies', draft)}>
                 {/* O Enter na busca só busca: não vincula a pessoa jurídica que estiver escolhida. */}

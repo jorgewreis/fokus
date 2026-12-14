@@ -1,7 +1,15 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator } from '@playwright/test';
 import { authorization, mockApi, signedIn, type Replies } from './support';
 
 const CPF = '52998224725';
+
+/** Abre o formulário de um item pelo "+" da seção: ele só aparece quando pedido, com o foco no primeiro campo. */
+async function openEntry(dialog: Locator, name: string) {
+  await dialog.getByRole('button', { name, exact: true }).click();
+  const form = dialog.getByRole('group', { name, exact: true });
+  await expect(form).toBeVisible();
+  return form;
+}
 const CNPJ = '11222333000181';
 const person = (id: string, fullName: string, extra: Record<string, unknown> = {}) => ({
   organizationId: 'org', unitId: 'unit', id, nature: 'natural', fullName, tradeName: null, birthDate: null, birthplace: null,
@@ -108,6 +116,7 @@ test('lists the people, searches by name on the server and opens a read-only rec
   await expect(record.getByRole('group', { name: 'Telefone 1' })).toContainText('(73) 99999-0000');
   await expect(record.getByRole('group', { name: 'Vínculo 1' })).toContainText('Empresa Sintética Ltda · Sócia');
   await expect(record.getByRole('group', { name: 'Novo vínculo' })).toHaveCount(0);
+  await expect(record.getByRole('button', { name: /^Novo / })).toHaveCount(0);
   await expect(record.getByRole('button', { name: /Salvar|Adicionar|Remover|Vincular/ })).toHaveCount(0);
   await record.getByRole('button', { name: 'Fechar' }).click();
   await expect(record).toHaveCount(0);
@@ -134,7 +143,9 @@ test('registers a full person from the menu action, sending clean values', async
   await page.getByRole('navigation', { name: 'Navegação principal' }).getByRole('link', { name: 'Nova pessoa' }).click();
   const dialog = page.getByRole('dialog', { name: 'Cadastrar pessoa' });
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByRole('group', { name: 'Novo documento' }).getByLabel('Tipo')).toHaveValue('cpf');
+  // Os formulários de item ficam fechados: cada seção mostra só o "+" que abre o seu.
+  await expect(dialog.getByRole('group', { name: 'Novo documento' })).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: 'Novo documento', exact: true })).toHaveAttribute('aria-expanded', 'false');
   await expect(dialog.getByRole('radio', { name: 'Pessoa física' })).toBeChecked();
 
   await dialog.getByRole('button', { name: 'Cadastrar' }).click();
@@ -147,9 +158,11 @@ test('registers a full person from the menu action, sending clean values', async
   await dialog.getByLabel('Data de nascimento').fill('1985-03-02');
   await dialog.getByLabel('Naturalidade (UF)').selectOption('BA');
   await dialog.getByLabel('Naturalidade (cidade)').fill('Itabuna');
-  // Os formulários de documento, telefone, endereço e e-mail já estão na tela; o botão adiciona o item à lista logo abaixo.
-  const documentForm = dialog.getByRole('group', { name: 'Novo documento' });
-  await expect(documentForm).toBeVisible();
+  // O "+" abre o formulário com o foco no primeiro campo; o botão adiciona o item à lista logo abaixo e fecha o formulário.
+  const documentForm = await openEntry(dialog, 'Novo documento');
+  await expect(documentForm.getByLabel('Tipo')).toHaveValue('cpf');
+  await expect(documentForm.getByLabel('Tipo')).toBeFocused();
+  await expect(dialog.getByRole('button', { name: 'Novo documento', exact: true })).toHaveAttribute('aria-expanded', 'true');
   await documentForm.getByLabel('Número').fill('52998224724');
   await dialog.getByRole('button', { name: 'Adicionar documento' }).click();
   await expect(documentForm).toContainText('CPF inválido');
@@ -157,13 +170,15 @@ test('registers a full person from the menu action, sending clean values', async
   await expect(documentForm.getByLabel('Número')).toHaveValue('529.982.247-25');
   await dialog.getByRole('button', { name: 'Adicionar documento' }).click();
   await expect(dialog.getByRole('group', { name: 'Documento 1' })).toContainText('529.982.247-25');
-  await expect(documentForm.getByLabel('Número')).toHaveValue('');
-  await dialog.getByRole('group', { name: 'Novo telefone' }).getByLabel('Telefone', { exact: true }).fill('73988887777');
+  await expect(documentForm).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: 'Novo documento', exact: true })).toBeFocused();
+  await (await openEntry(dialog, 'Novo telefone')).getByLabel('Telefone', { exact: true }).fill('73988887777');
   await dialog.getByRole('button', { name: 'Adicionar telefone' }).click();
   await expect(dialog.getByRole('group', { name: 'Telefone 1' })).toContainText('(73) 98888-7777');
   await expect(dialog.getByRole('group', { name: 'Telefone 1' })).toContainText('Principal');
   // O CEP vem primeiro: com os oito dígitos, a consulta preenche o endereço e leva ao número.
-  const addressForm = dialog.getByRole('group', { name: 'Novo endereço' });
+  const addressForm = await openEntry(dialog, 'Novo endereço');
+  await expect(addressForm.getByLabel('CEP')).toBeFocused();
   await addressForm.getByLabel('CEP').fill('45600000');
   await expect(addressForm.getByLabel('Logradouro')).toHaveValue('Avenida Sintética');
   await expect(addressForm.getByLabel('Bairro')).toHaveValue('Centro');
@@ -178,12 +193,13 @@ test('registers a full person from the menu action, sending clean values', async
   await dialog.getByRole('button', { name: 'Adicionar endereço' }).click();
   await expect(dialog.getByRole('group', { name: 'Endereço 1' })).toContainText('Avenida Sintética');
   // O Enter no formulário do item adiciona o item, sem enviar a ficha inteira.
-  await dialog.getByRole('group', { name: 'Novo e-mail' }).getByLabel('E-mail', { exact: true }).fill('davi@exemplo.test');
-  await dialog.getByRole('group', { name: 'Novo e-mail' }).getByLabel('E-mail', { exact: true }).press('Enter');
+  const emailForm = await openEntry(dialog, 'Novo e-mail');
+  await emailForm.getByLabel('E-mail', { exact: true }).fill('davi@exemplo.test');
+  await emailForm.getByLabel('E-mail', { exact: true }).press('Enter');
   await expect(dialog.getByRole('group', { name: 'E-mail 1' })).toContainText('davi@exemplo.test');
   expect(calls.some((call) => call.key === 'POST /people')).toBe(false);
   // O vínculo segue o mesmo modelo dos outros itens: mini formulário, botão de vincular e a lista logo abaixo.
-  const link = dialog.getByRole('group', { name: 'Novo vínculo' });
+  const link = await openEntry(dialog, 'Novo vínculo');
   await link.getByRole('combobox', { name: /^Pessoa jurídica/ }).selectOption({ label: 'Empresa Sintética Ltda (Sintética Comércio)' });
   // A busca vai ao servidor, e a escolha feita continua na lista mesmo fora do novo resultado; o Enter na busca não vincula.
   await link.getByLabel('Buscar pessoa jurídica').fill('outra');
@@ -196,11 +212,17 @@ test('registers a full person from the menu action, sending clean values', async
   await expect(dialog.getByRole('group', { name: 'Vínculo 1' })).toContainText('Empresa Sintética Ltda (Sintética Comércio) · Representante legal');
 
   // Dados digitados num formulário de item e não adicionados não se perdem em silêncio.
-  await dialog.getByRole('group', { name: 'Novo telefone' }).getByLabel('Telefone', { exact: true }).fill('7333331111');
+  const pendingPhone = await openEntry(dialog, 'Novo telefone');
+  await pendingPhone.getByLabel('Telefone', { exact: true }).fill('7333331111');
   await dialog.getByRole('button', { name: 'Cadastrar' }).click();
-  await expect(dialog.getByRole('group', { name: 'Novo telefone' })).toContainText('Clique em Adicionar');
+  await expect(pendingPhone).toContainText('Clique em Adicionar');
   expect(calls.some((call) => call.key === 'POST /people')).toBe(false);
-  await dialog.getByRole('group', { name: 'Novo telefone' }).getByLabel('Telefone', { exact: true }).fill('');
+  // O Esc no formulário do item só fecha o formulário (sem guardar), não a ficha.
+  await pendingPhone.getByLabel('Telefone', { exact: true }).press('Escape');
+  await expect(pendingPhone).toHaveCount(0);
+  await expect(dialog).toBeVisible();
+  await expect(dialog).not.toContainText('Há dados digitados');
+  await expect(dialog.getByRole('list', { name: 'Telefones informados' }).locator('li')).toHaveCount(1);
   await dialog.evaluate((element) => { element.scrollTop = 0; });
   await shot(page, 'pessoas-cadastro-1');
   await dialog.evaluate((element) => { element.scrollTop = element.scrollHeight; });
@@ -223,7 +245,7 @@ test('registers a full person from the menu action, sending clean values', async
   await expect(page).toHaveURL(/\/pessoas\/lista$/);
 });
 
-test('splits a saved Cidade/UF into UF and city and edits a listed phone in the always-visible form', async ({ page }) => {
+test('splits a saved Cidade/UF into UF and city and edits a listed phone in the form that its Editar opens', async ({ page }) => {
   const calls = await mockApi(page, { ...manager, ...reads, 'PATCH /people/p1': (_url, body) => ({ status: 200, body: { person: { ...people[0], ...(body as object) } } }) });
   await page.goto('/pessoas/lista');
   await page.getByRole('table').getByRole('button', { name: 'Ana Sintética' }).click();
@@ -253,8 +275,13 @@ test('does not add an eleventh item with Enter when the list is full', async ({ 
   const dialog = page.getByRole('dialog', { name: 'Cadastrar pessoa' });
   const form = dialog.getByRole('group', { name: 'Novo e-mail' });
   const field = form.getByLabel('E-mail', { exact: true });
-  for (let index = 1; index <= 10; index += 1) { await field.fill(`pessoa${index}@exemplo.test`); await field.press('Enter'); }
+  for (let index = 1; index <= 10; index += 1) {
+    await openEntry(dialog, 'Novo e-mail');
+    await field.fill(`pessoa${index}@exemplo.test`);
+    await field.press('Enter');
+  }
   await expect(dialog.getByRole('list', { name: 'E-mails informados' }).locator('li')).toHaveCount(10);
+  await openEntry(dialog, 'Novo e-mail');
   await expect(dialog.getByRole('button', { name: 'Adicionar e-mail' })).toBeDisabled();
   await field.fill('onze@exemplo.test');
   await field.press('Enter');
@@ -267,15 +294,17 @@ test('drops the document being edited when the nature changes, so the update add
   await page.goto('/pessoas/lista');
   await page.getByRole('button', { name: 'Cadastrar pessoa' }).click();
   const dialog = page.getByRole('dialog', { name: 'Cadastrar pessoa' });
-  const form = dialog.getByRole('group', { name: 'Novo documento' });
+  const form = await openEntry(dialog, 'Novo documento');
   await form.getByLabel('Número').fill(CPF);
   await dialog.getByRole('button', { name: 'Adicionar documento' }).click();
+  await openEntry(dialog, 'Novo documento');
   await form.getByLabel('Tipo').selectOption('other');
   await form.getByLabel('Número').fill('1234567');
   await dialog.getByRole('button', { name: 'Adicionar documento' }).click();
   await dialog.getByRole('button', { name: 'Editar documento 1' }).click();
   await dialog.getByRole('radio', { name: 'Pessoa jurídica' }).check();
   await expect(dialog.getByRole('button', { name: 'Atualizar documento' })).toHaveCount(0);
+  await expect(form).toBeVisible();
   await form.getByLabel('Número').fill(CNPJ);
   await dialog.getByRole('button', { name: 'Adicionar documento' }).click();
   await expect(dialog.getByRole('list', { name: 'Documentos informados' }).locator('li')).toHaveCount(2);
@@ -298,7 +327,7 @@ test('registers a legal person with CNPJ and trade name', async ({ page }) => {
   await dialog.getByLabel('Razão social').fill('Comércio Sintético S.A.');
   await dialog.getByLabel('Nome fantasia').fill('Loja Sintética');
   await dialog.getByLabel('Data de constituição').fill('2010-07-15');
-  const document = dialog.getByRole('group', { name: 'Novo documento' });
+  const document = await openEntry(dialog, 'Novo documento');
   await expect(document.getByLabel('Tipo')).toHaveValue('cnpj');
   await expect(document.getByLabel('Tipo').locator('option')).toHaveText(['CNPJ', 'Outro']);
   await document.getByLabel('Número').fill('11222333000182');
@@ -377,7 +406,7 @@ test('rejects invalid DDD and mismatched phone category before sending (REI-705)
   await page.getByRole('button', { name: 'Cadastrar pessoa' }).click();
   const dialog = page.getByRole('dialog', { name: 'Cadastrar pessoa' });
   await dialog.getByLabel('Nome completo').fill('Eva Sintética');
-  const phone = dialog.getByRole('group', { name: 'Novo telefone' });
+  const phone = await openEntry(dialog, 'Novo telefone');
   await phone.getByLabel('Telefone', { exact: true }).fill('10999990000');
   await dialog.getByRole('button', { name: 'Adicionar telefone' }).click();
   await expect(phone).toContainText('DDD ou número inválido');
@@ -386,7 +415,7 @@ test('rejects invalid DDD and mismatched phone category before sending (REI-705)
   await phone.getByLabel('Categoria').selectOption('mobile');
   await dialog.getByRole('button', { name: 'Adicionar telefone' }).click();
   await expect(phone).toContainText('telefone fixo');
-  const whatsapp = dialog.getByRole('group', { name: 'Novo canal WhatsApp' });
+  const whatsapp = await openEntry(dialog, 'Novo canal WhatsApp');
   await whatsapp.getByLabel('Número do WhatsApp').fill('7333330000');
   await dialog.getByRole('button', { name: 'Adicionar canal WhatsApp' }).click();
   await expect(whatsapp).toContainText('celular');

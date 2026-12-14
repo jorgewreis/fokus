@@ -11,6 +11,14 @@
 .people-form { display: grid; gap: 14px; margin: 0; padding: 0; border: 0; min-width: 0; }
 .people-form__section { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid var(--task-line, var(--law-border)); }
 .people-form__section h3 { margin: 0; color: var(--law-ink); font-size: 13px; font-weight: 600; }
+.people-form__section-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px; }
+/* "+" da seção: abre o formulário do item, no mesmo desenho do lápis do card de processo, mas sempre visível. */
+.people-form__plus { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 1px solid var(--law-border); border-radius: var(--law-radius-md); background: var(--law-surface); color: var(--law-primary); cursor: pointer; transition: background-color 120ms, border-color 120ms; }
+.people-form__plus:hover { border-color: var(--law-primary); }
+.people-form__plus[aria-expanded="true"] { background: var(--law-canvas, var(--law-surface)); border-color: var(--law-primary); }
+.people-form__plus:focus-visible { outline: 2px solid var(--law-primary); outline-offset: 2px; }
+.people-form:disabled .people-form__plus { cursor: default; opacity: .55; }
+@media (prefers-reduced-motion: reduce) { .people-form__plus { transition: none; } }
 .people-form__row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .people-form__row--document { grid-template-columns: 120px minmax(0, 1fr) 140px; }
 .people-form__row--street { grid-template-columns: minmax(0, 1fr) 100px; }
