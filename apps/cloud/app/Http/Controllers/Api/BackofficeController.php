@@ -435,7 +435,7 @@ class BackofficeController extends Controller
 
         $paginator = DB::table('companies as company')
             ->whereNull('company.deleted_at')
-            ->when($query, fn ($builder) => $builder->where(fn ($filter) => $filter->where('company.legal_name', 'like', "%{$query}%")->orWhere('company.document_number', 'like', "%{$query}%")))
+            ->when($query, fn ($builder) => $builder->whereAnyContains(['company.legal_name', 'company.document_number'], $query))
             ->when(in_array($status, ['pendente', 'ativa', 'suspensa', 'encerrando', 'encerrada'], true), fn ($builder) => $builder->where('company.status', $status))
             ->select('company.id', 'company.legal_name', 'company.document_type', 'company.document_number', 'company.status')
             ->selectSub($latestSubscription, 'plan_snapshot')
@@ -711,10 +711,9 @@ class BackofficeController extends Controller
             return response()->json(['groups' => []]);
         }
 
-        $term = "%{$query}%";
         $companies = $request->user()->hasPermission('platform.companies.view') ? DB::table('companies')
             ->whereNull('deleted_at')
-            ->where(fn ($builder) => $builder->where('legal_name', 'like', $term)->orWhere('document_number', 'like', $term))
+            ->whereAnyContains(['legal_name', 'document_number'], $query)
             ->orderBy('legal_name')
             ->limit(6)
             ->get(['id', 'legal_name', 'document_number', 'status'])
@@ -731,7 +730,7 @@ class BackofficeController extends Controller
             ->leftJoin('companies as company', function ($join): void {
                 $join->on('company.id', '=', 'membership.company_id')->whereNull('company.deleted_at');
             })
-            ->where(fn ($builder) => $builder->where('user.name', 'like', $term)->orWhere('user.email', 'like', $term))
+            ->whereAnyContains(['user.name', 'user.email'], $query)
             ->select('user.id', 'user.name', 'user.email')->distinct()
             ->orderBy('user.name')
             ->limit(6)
@@ -743,7 +742,7 @@ class BackofficeController extends Controller
             ])->values() : collect();
 
         $internalUsers = $request->user()->hasPermission('platform.users.view') ? DB::table('platform_admins as admin')
-            ->where(fn ($builder) => $builder->where('admin.name', 'like', $term)->orWhere('admin.email', 'like', $term))
+            ->whereAnyContains(['admin.name', 'admin.email'], $query)
             ->orderBy('admin.name')->limit(6)->get(['admin.id', 'admin.name', 'admin.email'])
             ->map(fn (object $user): array => [
                 'title' => $user->name,
@@ -755,7 +754,7 @@ class BackofficeController extends Controller
             ->join('companies as company', 'company.id', '=', 'subscription.company_id')
             ->join('products as product', 'product.id', '=', 'subscription.product_id')
             ->whereNull('company.deleted_at')
-            ->where(fn ($builder) => $builder->where('company.legal_name', 'like', $term)->orWhere('product.name', 'like', $term)->orWhere('subscription.id', 'like', $term))
+            ->whereAnyContains(['company.legal_name', 'product.name', 'subscription.id'], $query)
             ->orderByDesc('subscription.created_at')
             ->limit(6)
             ->get(['subscription.id', 'subscription.status', 'company.legal_name as company_name', 'product.name as product_name'])
@@ -803,7 +802,7 @@ class BackofficeController extends Controller
             ->join('companies as company', 'company.id', '=', 'subscription.company_id')
             ->join('products as product', 'product.id', '=', 'subscription.product_id')
             ->whereNull('company.deleted_at')
-            ->when($query, fn ($builder) => $builder->where(fn ($filter) => $filter->where('company.legal_name', 'like', "%{$query}%")->orWhere('subscription.public_name', 'like', "%{$query}%")->orWhere('product.name', 'like', "%{$query}%")))
+            ->when($query, fn ($builder) => $builder->whereAnyContains(['company.legal_name', 'subscription.public_name', 'product.name'], $query))
             ->when($status, fn ($builder) => $builder->where('subscription.status', $status))
             ->when($productId, fn ($builder) => $builder->where('subscription.product_id', $productId))
             ->select('subscription.*', 'company.legal_name as company_name', 'product.code as product_code', 'product.name as product_name');
@@ -879,16 +878,9 @@ class BackofficeController extends Controller
             ->whereNull('company.deleted_at')
             ->when($request->query('status'), fn ($query, $status) => $query->where('payment.status', $status))
             ->when($request->query('company_id'), fn ($query, $companyId) => $query->where('payment.company_id', $companyId))
-            ->when($filters['q'] ?? null, function ($query, string $term): void {
-                $like = '%'.trim($term).'%';
-                $query->where(function ($search) use ($like): void {
-                    $search->where('company.legal_name', 'like', $like)
-                        ->orWhere('payment.id', 'like', $like)
-                        ->orWhere('payment.provider_payment_id', 'like', $like)
-                        ->orWhere('payment.provider_subscription_id', 'like', $like)
-                        ->orWhere('payment.subscription_id', 'like', $like);
-                });
-            })
+            ->when($filters['q'] ?? null, fn ($query, string $term) => $query->whereAnyContains(
+                ['company.legal_name', 'payment.id', 'payment.provider_payment_id', 'payment.provider_subscription_id', 'payment.subscription_id'], $term,
+            ))
             ->when($filters['date_from'] ?? null, fn ($query, string $date) => $query->whereDate('payment.created_at', '>=', $date))
             ->when($filters['date_to'] ?? null, fn ($query, string $date) => $query->whereDate('payment.created_at', '<=', $date))
             ->select('payment.*', 'company.legal_name as company_name', 'subscription.provider_subscription_id')
@@ -960,14 +952,7 @@ class BackofficeController extends Controller
             $query->where('refund.status', $request->query('status'));
         }
         if ($filters['q'] ?? null) {
-            $like = '%'.trim($filters['q']).'%';
-            $query->where(function ($search) use ($like): void {
-                $search->where('company.legal_name', 'like', $like)
-                    ->orWhere('refund.id', 'like', $like)
-                    ->orWhere('refund.payment_id', 'like', $like)
-                    ->orWhere('payment.provider_payment_id', 'like', $like)
-                    ->orWhere('refund.subscription_id', 'like', $like);
-            });
+            $query->whereAnyContains(['company.legal_name', 'refund.id', 'refund.payment_id', 'payment.provider_payment_id', 'refund.subscription_id'], $filters['q']);
         }
         if ($filters['date_from'] ?? null) {
             $query->whereDate('refund.requested_at', '>=', $filters['date_from']);
@@ -1510,12 +1495,7 @@ class BackofficeController extends Controller
             ->select('voucher.*', 'product.name as product_name', 'plan.name as plan_name')
             ->selectSub(DB::table('voucher_redemptions')->selectRaw('count(*)')->whereColumn('voucher_id', 'voucher.id'), 'redemptions_count');
         if ($request->filled('search')) {
-            $term = '%'.mb_strtolower(trim((string) $request->input('search'))).'%';
-            $query->where(function ($q) use ($term): void {
-                foreach (['voucher.code', 'voucher.name', 'voucher.origin', 'product.name', 'plan.name'] as $column) {
-                    $q->orWhereRaw("LOWER($column) LIKE ?", [$term]);
-                }
-            });
+            $query->whereAnyContains(['voucher.code', 'voucher.name', 'voucher.origin', 'product.name', 'plan.name'], (string) $request->input('search'), caseInsensitive: true);
         }
         foreach (['product_id', 'discount_type'] as $filter) {
             if ($request->filled($filter)) {
@@ -1799,7 +1779,7 @@ class BackofficeController extends Controller
         return substr($local, 0, 1).'***@'.$domain;
     }
 
-    public function voucher(Request $request, string $voucher)
+    public function voucher(Request $request, string $voucher, PlatformAudit $audit)
     {
         $current = DB::table('vouchers as voucher')
             ->leftJoin('products as product', 'product.id', '=', 'voucher.product_id')
@@ -1808,6 +1788,8 @@ class BackofficeController extends Controller
             ->select('voucher.*', 'product.name as product_name', 'plan.name as plan_name')
             ->first();
         abort_unless($current, 404, 'Voucher não encontrado.');
+        // Os resgates trazem empresa e assinatura de quem usou o voucher.
+        $audit->record($request->user()->id, 'backoffice.voucher_viewed', 'voucher', $voucher, request: $request);
 
         return response()->json([
             'voucher' => $current,
@@ -2210,10 +2192,7 @@ class BackofficeController extends Controller
             ->select('event.*', 'customer_user.name as customer_name', 'customer_user.email as customer_email', 'admin.name as admin_name', 'admin.email as admin_email', 'company.legal_name as company_name');
 
         if ($request->filled('user')) {
-            $term = '%'.mb_strtolower(trim((string) $request->input('user'))).'%';
-            $query->where(function ($builder) use ($term): void {
-                $builder->whereRaw('LOWER(customer_user.name) LIKE ?', [$term])->orWhereRaw('LOWER(customer_user.email) LIKE ?', [$term])->orWhereRaw('LOWER(admin.name) LIKE ?', [$term])->orWhereRaw('LOWER(admin.email) LIKE ?', [$term]);
-            });
+            $query->whereAnyContains(['customer_user.name', 'customer_user.email', 'admin.name', 'admin.email'], (string) $request->input('user'), caseInsensitive: true);
         }
         if ($request->filled('company_id')) {
             $query->where('event.company_id', $request->input('company_id'));
