@@ -2,7 +2,7 @@ name: Fokus Law API CI
 
 on:
   pull_request:
-    branches: [develop]
+    branches: [develop, main]
     paths:
       - 'apps/law-api/**'
       - 'packages/auth/**'

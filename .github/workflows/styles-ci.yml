@@ -2,7 +2,7 @@ name: Styles CI
 
 on:
   pull_request:
-    branches: [main]
+    branches: [develop, main]
     paths:
       - 'packages/styles/**'
       - '.github/workflows/styles-ci.yml'
