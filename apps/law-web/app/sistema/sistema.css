@@ -43,7 +43,8 @@
 .perm-bars { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
 .perm-bars li { display: grid; grid-template-columns: 110px minmax(0, 1fr) 32px; align-items: center; gap: 10px; font-size: 13px; color: light-dark(#1E1A26, oklch(0.913 0.024 299.8)); }
 .perm-bars__track { height: 10px; border-radius: var(--law-radius-xs); background: light-dark(#F0EEF4, oklch(0.302 0.007 301.4)); overflow: hidden; }
-.perm-bars__fill { display: block; height: 100%; border-radius: var(--law-radius-xs); transition: width 0.6s ease; animation: perm-grow 0.6s ease both; transform-origin: left; }
+/* Uma série só (pessoas por perfil): uma cor, a primeira categórica, que contrasta com a trilha nos dois temas. */
+.perm-bars__fill { display: block; height: 100%; border-radius: var(--law-radius-xs); background: var(--law-chart-cat-1); transition: width 0.6s ease; animation: perm-grow 0.6s ease both; transform-origin: left; }
 .perm-bars b { font-family: 'JetBrains Mono', ui-monospace, monospace; font-weight: 500; text-align: right; }
 
 .perm-donut { display: flex; align-items: center; gap: 20px; position: relative; }

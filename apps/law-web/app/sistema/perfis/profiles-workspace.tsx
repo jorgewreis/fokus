@@ -7,7 +7,7 @@ import { Count, stagger } from '../../analytics/charts';
 import { lawSend, roleNames, type LawAuthorizationView, type LawRoleProfileView } from '../../../lib/law-api';
 import '../sistema.css';
 import { StreamIcon } from '../../stream-icon';
-import { dateLabel, identifier, profileShades, useUnitAccess } from '../unit-access';
+import { dateLabel, identifier, useUnitAccess } from '../unit-access';
 
 const permissionGroups = [
   { title: 'Expedições, processos e tarefas', items: [
@@ -180,11 +180,11 @@ export function ProfilesWorkspace() {
             <div><h2 id="perm-profiles-chart-title">Pessoas por perfil</h2><p>Quantidade de contas em cada perfil; uma pessoa com dois perfis conta nos dois</p></div>
           </header>
           <ul className="perm-bars">
-            {profileBars.map((bar, index) => (
+            {profileBars.map((bar) => (
               <li key={bar.profile.profileCode} {...tipProps(`${bar.profile.displayName}: ${bar.count}`)}>
                 <span className="perm-bars__label">{bar.profile.displayName}</span>
                 <span className="perm-bars__track" aria-hidden="true">
-                  <span className="perm-bars__fill" style={{ width: `${(bar.count / largestProfile) * 100}%`, background: profileShades[index % profileShades.length] }} />
+                  <span className="perm-bars__fill" style={{ width: `${(bar.count / largestProfile) * 100}%` }} />
                 </span>
                 <b>{bar.count}</b>
               </li>

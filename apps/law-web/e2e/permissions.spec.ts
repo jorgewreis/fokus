@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { installRgb } from './contrast';
 import { expectModalKeyboard } from './modal';
 import { mockApi, session, signedIn, type Replies } from './support';
 
@@ -200,4 +201,37 @@ test('the permission windows close with Escape, keep the focus inside and give i
   await expectModalKeyboard(page, { open: () => linkCpf.click(), dialog: page.getByRole('dialog', { name: 'Vincular CPF' }), returnTo: linkCpf });
   const newSubstitution = page.getByRole('region', { name: 'Substituições de chefia' }).getByRole('button', { name: 'Nova substituição' });
   await expectModalKeyboard(page, { open: () => newSubstitution.click(), dialog: page.getByRole('dialog', { name: 'Nova substituição' }), returnTo: newSubstitution });
+});
+
+test('draws the people-per-profile bars in one chart color that stands out from the track in both themes', async ({ page }) => {
+  await installRgb(page);
+  const members = ['a', 'b', 'c'].map((id, index) => ({ subject: `member-${id}`, displayName: `Pessoa ${id}`, role: 'server',
+    userIdentifier: id, cpfLinked: true, profileCode: index ? 'server' : 'administrator', profileName: index ? 'Servidor' : 'Administrador',
+    status: 'active', updatedAt: '2026-12-03T10:00:00.000Z',
+    profiles: [{ profileCode: index ? 'server' : 'administrator', profileName: index ? 'Servidor' : 'Administrador', role: 'server' }] }));
+  await mockApi(page, {
+    ...signedIn,
+    'GET /auth/authorization': { status: 200, body: adminAuth },
+    'GET /authorization/profiles': { status: 200, body: panelProfiles },
+    'GET /authorization/members': { status: 200, body: members },
+    'GET /authorization/audit': { status: 200, body: [] },
+  });
+  for (const scheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' });
+    await page.goto('/sistema/perfis');
+    const fills = page.locator('.perm-bars__fill');
+    await expect(fills).toHaveCount(2);
+    const colors = await fills.evaluateAll((items) => items.map((item) => {
+      const track = item.parentElement!;
+      const rgb = (value: string) => window.lawRgb(value).match(/\d+/g)!.slice(0, 3).map(Number);
+      const luminance = ([r, g, b]: number[]) => [r, g, b].map((v) => { const c = v! / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; })
+        .reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i]!, 0);
+      const fill = getComputedStyle(item).backgroundColor;
+      const [a, b] = [luminance(rgb(fill)), luminance(rgb(getComputedStyle(track).backgroundColor))].sort((x, y) => y - x);
+      return { fill: window.lawRgb(fill), ratio: (a! + 0.05) / (b! + 0.05) };
+    }));
+    // Uma série só: a mesma cor em todas as barras (cor não segue a posição), com 3:1 sobre a trilha (WCAG 1.4.11).
+    expect(new Set(colors.map((item) => item.fill)).size, scheme).toBe(1);
+    for (const item of colors) expect(item.ratio, scheme).toBeGreaterThanOrEqual(3);
+  }
 });
