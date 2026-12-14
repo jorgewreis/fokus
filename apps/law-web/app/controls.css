@@ -8,7 +8,7 @@
   height: var(--law-control-h); min-height: var(--law-control-h); padding-block: 0; padding-inline: 12px;
   border-radius: var(--law-control-r); font-size: 13px; line-height: 20px;
 }
-/* Botão sem moldura (`Button appearance="subtle"` do @fokus/ui): fica fora da altura padrão, como no Atlaskit. */
+/* Botão sem moldura (`Button appearance="subtle"` do @fokus/ui): fica fora da altura padrão, como era no botão antigo. */
 .fs-btn.fs-btn-subtle {
   --fs-btn-bg: transparent; --fs-btn-border-color: transparent; --fs-btn-hover-bg: var(--fs-color-subtle);
   height: 32px; min-height: 32px; min-block-size: 32px;

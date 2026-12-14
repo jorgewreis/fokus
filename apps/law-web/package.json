@@ -11,7 +11,6 @@
   },
   "dependencies": {
     "@atlaskit/pragmatic-drag-and-drop": "^4.0.1",
-    "@atlaskit/tokens": "^20.15.0",
     "@fokus/auth": "*",
     "@fokus/contracts": "*",
     "@fokus/ui": "*",
