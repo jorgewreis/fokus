@@ -88,7 +88,7 @@ com prefixo e ULID em maiúsculas. Os IDs são imutáveis.
 | `user_sessions` | SES | Sessoes web e dispositivos autenticados. |
 | `mobile_refresh_tokens` | RFT | Refresh tokens moveis rotativos e revogaveis. |
 | `platform_admins` | PAD | Contas internas do Backoffice, separadas de `users`. |
-| `platform_login_challenges` | MFA | Desafios de MFA por e-mail para contas internas. |
+| `platform_login_challenges` | MFA | Desafios legados de MFA por e-mail; o login interno usa TOTP. |
 | `platform_audit_events` | AUD | Auditoria de acoes internas do Backoffice. |
 | `vouchers` | VCH | Beneficios comerciais administraveis pelo Backoffice. |
 

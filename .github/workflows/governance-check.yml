@@ -3,6 +3,7 @@ name: Governance check
 on:
   pull_request:
     branches:
+      - develop
       - main
   workflow_dispatch:
 
@@ -14,7 +15,7 @@ jobs:
     name: repository-governance
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Check mandatory governance files
         shell: bash
         run: |

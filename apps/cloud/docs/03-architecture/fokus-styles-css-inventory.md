@@ -8,7 +8,7 @@ quando o carregamento ou a responsabilidade de um arquivo mudar.
 
 | Arquivo ou origem | Classificação | Regra |
 | --- | --- | --- |
-| `node_modules/fokus-styles` | Pacote instalado | Cloud fixa a faixa `^2.7.0`; lockfile e pacote instalado resolvem `2.7.0`. Confirme a versão carregada antes de usar uma API. |
+| `node_modules/fokus-styles` | Pacote instalado | Cloud fixa a faixa `^3.0.0`; lockfile e pacote instalado resolvem `3.0.0`. Confirme a versão carregada antes de usar uma API. |
 | [`fokus.css`](../../public/assets/css/shared/fokus.css) | CSS compilado e sincronizado | Gerado por `tools/sync-fokus-styles.mjs`. Não editar diretamente; corrigir no pacote ou no contrato consumidor e sincronizar. |
 | Repositório `fokus-styles`, tag [`v2.7.0`](https://github.com/jorgewreis/fokus-styles/tree/v2.7.0) | Fonte canônica da versão instalada | Mudanças genéricas de componentes, tokens ou estados pertencem ao CSS-fonte do pacote. O checkout antigo denominado `FokusCloud - Styles` aponta para outro repositório (`clarus-css`) e não representa essa versão. |
 

@@ -2,7 +2,7 @@ name: Fokus Law Web CI
 
 on:
   pull_request:
-    branches: [develop]
+    branches: [develop, main]
     paths:
       - 'apps/law-web/**'
       - 'packages/auth/**'

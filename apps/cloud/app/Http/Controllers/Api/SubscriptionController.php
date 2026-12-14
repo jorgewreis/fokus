@@ -746,22 +746,6 @@ class SubscriptionController extends Controller
         return [$total, $selections, $delta];
     }
 
-    private function voucherFor(string $code, string $productId, string $companyId, array $moduleCodes): ?object
-    {
-        $voucher = DB::table('vouchers')->where('code', strtoupper($code))->where('status', 'ativa')->first();
-        abort_unless($voucher, 422, 'Voucher inválido ou indisponível.');
-        abort_if(($voucher->starts_at && now()->lt($voucher->starts_at)) || ($voucher->ends_at && now()->gt($voucher->ends_at)), 422, 'Voucher fora do período de validade.');
-        abort_if($voucher->product_id && $voucher->product_id !== $productId, 422, 'Voucher não é elegível para este produto.');
-        $eligibleModules = $voucher->module_codes ? json_decode($voucher->module_codes, true) : [];
-        abort_if($eligibleModules && ! array_intersect($eligibleModules, $moduleCodes), 422, 'Voucher não é elegível para os módulos selecionados.');
-        $total = DB::table('voucher_redemptions')->where('voucher_id', $voucher->id)->count();
-        $companyTotal = DB::table('voucher_redemptions')->where('voucher_id', $voucher->id)->where('company_id', $companyId)->count();
-        abort_if($voucher->redemption_limit && $total >= $voucher->redemption_limit, 422, 'Voucher atingiu o limite de uso.');
-        abort_if($voucher->redemption_limit_per_company && $companyTotal >= $voucher->redemption_limit_per_company, 422, 'Voucher já atingiu o limite para esta empresa.');
-
-        return $voucher;
-    }
-
     private function jsonArray(?string $value): array
     {
         $decoded = $value ? json_decode($value, true) : [];
