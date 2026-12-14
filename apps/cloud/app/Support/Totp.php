@@ -3,8 +3,8 @@
 namespace App\Support;
 
 /**
- * TOTP (RFC 6238, SHA-1, 6 dígitos, 30 s) usado pelo acesso interno do Backoffice.
- * Mesmo algoritmo do OidcController, aqui isolado para não depender do controller de clientes.
+ * TOTP (RFC 6238, SHA-1, 6 dígitos, 30 s), única implementação do Cloud: usada pelo acesso interno do
+ * Backoffice e pelo login dos clientes no emissor OIDC.
  */
 final class Totp
 {

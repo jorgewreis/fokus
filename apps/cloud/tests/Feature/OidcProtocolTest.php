@@ -249,6 +249,16 @@ class OidcProtocolTest extends TestCase
         $this->assertSame(0, DB::table('oidc_authorization_codes')->count());
     }
 
+    public function test_continue_after_recovery_codes_is_rate_limited(): void
+    {
+        $user = $this->mfaUser('usr_continue_throttle', '11144477735');
+
+        for ($attempt = 0; $attempt < 10; $attempt++) {
+            $this->actingAs($user)->post('/oauth/authorize/continue')->assertStatus(400);
+        }
+        $this->actingAs($user)->post('/oauth/authorize/continue')->assertStatus(429);
+    }
+
     private function mfaUser(string $id, string $cpf): User
     {
         DB::table('users')->insert([

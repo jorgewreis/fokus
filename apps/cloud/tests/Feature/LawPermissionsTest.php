@@ -272,6 +272,18 @@ class LawPermissionsTest extends TestCase
             && $request->hasHeader('x-fokus-signature') && $request->hasHeader('x-fokus-timestamp'));
     }
 
+    public function test_projection_survives_law_being_unreachable(): void
+    {
+        Http::fake(['*' => Http::failedConnection()]);
+        config(['services.law_api' => ['url' => 'http://law.test', 'issuer' => 'https://cloud.test', 'projection_secret' => str_repeat('s', 40)]]);
+        DB::table('law_units')->where('id', $this->unitId)->update(['law_organization_id' => 'tjba', 'law_unit_id' => '1vcrime-ilheus']);
+        $operator = $this->user('Operadora Offline', '52998224725', 'operadora-offline@example.test');
+        $membershipId = $this->membership($operator, 'usuario');
+        $this->lawMembership($membershipId, $this->roles['operator']);
+
+        $this->assertSame(0, app(LawUnitProjection::class)->forMembership($membershipId));
+    }
+
     public function test_read_only_profile_is_projected_as_suspended_in_law(): void
     {
         Http::fake(['*' => Http::response(['status' => 'suspended'], 200)]);
