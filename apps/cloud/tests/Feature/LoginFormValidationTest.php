@@ -7,7 +7,7 @@ use Tests\TestCase;
 
 /**
  * Validação do formulário /entrar (CPF com dígitos verificadores, senha de 7+ caracteres).
- * A parte do navegador roda no passo Node da CI (tests/Frontend/login-validation.cjs), porque o ambiente
+ * A parte do navegador roda com node no estágio estático da homologação (tests/Frontend/login-validation.cjs), porque o ambiente
  * isolado da homologação desliga shell_exec e proc_open. Aqui fica a prova de que o servidor não foi afrouxado.
  */
 class LoginFormValidationTest extends TestCase

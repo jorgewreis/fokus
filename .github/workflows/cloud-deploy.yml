@@ -119,9 +119,6 @@ jobs:
       - name: Install Node dependencies
         run: npm ci
 
-      - name: Run login form browser validation
-        run: node tests/Frontend/login-validation.cjs
-
       - name: Validate generated Fokus Styles contract
         run: |
           npm run styles:sync

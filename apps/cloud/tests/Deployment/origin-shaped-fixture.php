@@ -221,11 +221,18 @@ if ($mode === 'fresh-noop') {
         '2026_11_15_120000_create_law_beta_applications_table',
         '2026_12_03_000001_add_customer_totp_and_oidc_codes',
         '2026_12_05_000001_create_oidc_mfa_recovery_requests',
+        '2026_12_06_200000_add_law_projection_keys_to_law_units',
+        '2026_12_09_000001_link_users_to_platform_admins_for_law_support',
+        '2026_12_10_000001_add_totp_to_platform_admins',
+        '2026_12_10_000002_add_law_unit_to_oidc_authorization_codes',
+        '2026_12_10_000003_create_platform_mfa_reset_tokens',
+        '2026_12_13_000001_add_session_generation_to_platform_admins',
+        '2026_12_14_000001_create_usage_ingestion_credentials',
     ];
     $expectedLedgerNames = array_merge(array_column($oldLedger, 'migration'), $expectedNewMigrations);
     sort($expectedLedgerNames, SORT_STRING);
     $actualLedgerNames = DB::table('migrations')->orderBy('migration')->pluck('migration')->all();
-    originRequire(count($oldLedger) === 79 && count($expectedLedgerNames) === 90 && $actualLedgerNames === $expectedLedgerNames, 'exact 79 original plus eleven named candidate migrations');
+    originRequire(count($oldLedger) === 79 && count($expectedLedgerNames) === 97 && $actualLedgerNames === $expectedLedgerNames, 'exact 79 original plus eighteen named candidate migrations');
     $snapshot = ['metadata' => originMetadata(), 'ledger' => DB::table('migrations')->orderBy('id')->get()->toJson(), 'payments' => DB::table('payments')->orderBy('id')->get()->toJson(), 'changes' => DB::table('subscription_changes')->orderBy('id')->get()->toJson()];
     if ($mode === 'verify-up') {
         $save('origin-upgraded', $snapshot);
