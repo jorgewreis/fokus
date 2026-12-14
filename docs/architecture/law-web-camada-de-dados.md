@@ -91,3 +91,19 @@ Uma falha ao montar uma tela não leva mais a aplicação inteira junto.
 - **"Tentar novamente" relê do servidor:** quando a tela quebra, as consultas dela saem de uso. `RouteError` apaga essas consultas inativas (`removeQueries({ type: 'inactive' })`) antes de remontar a tela. Sem isso, a nova tentativa montaria a tela com a mesma resposta guardada no cache e quebraria de novo.
 - **Falha de leitura não é erro de tela:** uma leitura que falha continua aparecendo na própria tela, com o aviso dela, sem acionar o `error.tsx`. As consultas não usam `throwOnError`.
 
+## Sessão lida no servidor
+
+O layout da raiz (`app/layout.tsx`) lê a sessão e a autorização antes da primeira pintura, por `readServerSession` (`lib/server-session.ts`).
+
+- **Caminho:** o servidor do Next chama a API no loopback (`LAW_API_INTERNAL_URL`, já presente no `web.env` dos servidores e no `compose.yaml`). Repassa o cabeçalho `Cookie` do pedido e o `X-Forwarded-For`, faz as duas leituras ao mesmo tempo e desiste em 1,5 s.
+- **Resultado:** com a sessão lida, o `AppShell` já nasce pronto e não mostra "Carregando sua sessão…". Com `null`, o navegador lê a sessão como antes.
+- **O servidor nunca decide que a pessoa saiu:** o cookie de sessão é `SameSite=Strict`, e quem chega por um link de outro site não o envia na primeira página. Um `401` no servidor vira `null`, e só o navegador mostra "Entre para continuar".
+- **Só na carga completa:** layouts não rodam de novo na navegação. A troca de perfil recarrega a página, e por isso a sessão lida continua valendo até a próxima carga.
+- **Telas que liam `/auth/*` por conta própria** passam a usar `useLawSession()`: Agenda, convite de pessoa e substituições. `useUnitAccess` continua relendo a autorização a cada 30 s, porque a tela de Usuários e Perfis pode mudar o perfil de quem está usando.
+
+### Consequências de ler cabeçalhos no layout da raiz
+
+- **Páginas dinâmicas:** todas as páginas passam a ser renderizadas a cada pedido. A leitura acontece sempre, mesmo sem a API configurada. Se fosse condicional, o build pré-renderizaria as páginas e a leitura no servidor nunca rodaria.
+- **404 decidido antes do envio:** com a página dinâmica, o `loading.tsx` da raiz começa a ser enviado antes de a página rodar, e um `notFound()` dentro dela manteria o status `200`. A lista fechada das telas do site antigo é conferida no `proxy.ts`, que reescreve uma chave desconhecida para um caminho sem rota. Rotas inexistentes continuam respondendo `404`.
+- **Testes:** nos testes de navegador a API interna não está configurada, então eles exercitam o caminho do navegador. O caminho do servidor é coberto por `lib/server-session.test.ts`.
+

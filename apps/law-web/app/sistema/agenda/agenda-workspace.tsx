@@ -4,7 +4,8 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { getLawQueryClient, invalidateLaw, lawQuery, lawQueryKey, unitMembersQuery } from '../../../lib/law-query';
 import { useMemo, useState, type FormEvent } from 'react';
 import { LoadingState, ModalDialog, PageHeading, PageShell } from '@fokus/ui';
-import { LawApiError, lawSend, type LawAuthorizationView, type LawUnitMemberView } from '../../../lib/law-api';
+import { LawApiError, lawSend, type LawUnitMemberView } from '../../../lib/law-api';
+import { useLawSession } from '../../session-context';
 import { nationalHolidays, type Coverage, type EventKind } from './holidays';
 import '../sistema.css';
 import './agenda.css';
@@ -91,7 +92,6 @@ export function AgendaWorkspace() {
 
   // Cada leitura tem a sua chave. Ao trocar de mês ou de semana, o período anterior fica na tela até chegar o novo
   // (keepPreviousData), como antes; os avisos do topo não dependem do período e não são lidos de novo.
-  const authorizationQuery = useQuery(lawQuery<LawAuthorizationView>('/auth/authorization'));
   const eventsQuery = useQuery({ ...lawQuery<CalendarEvent[]>(`/agenda/events?from=${rangeFrom}&to=${rangeTo}`), placeholderData: keepPreviousData });
   const absencesQuery = useQuery({ ...lawQuery<Absence[]>(`/agenda/absences?from=${rangeFrom}&to=${rangeTo}`), placeholderData: keepPreviousData });
   const absentQuery = useQuery(lawQuery<Absence[]>(`/agenda/absent?date=${day}`));
@@ -103,7 +103,8 @@ export function AgendaWorkspace() {
   // Os pedidos são um complemento: se falharem, a agenda continua inteira, sem esperar repetições.
   const requestsQuery = useQuery({ ...lawQuery<AbsenceRequest[]>('/agenda/absence-requests'), retry: false });
 
-  const authorization = authorizationQuery.data ?? null;
+  // A autorização vem da sessão, já lida ao abrir a página (no servidor, quando possível).
+  const { authorization } = useLawSession();
   const canManageEvents = Boolean(authorization?.permissions.includes('agenda.manage'));
   const canManageAbsences = Boolean(authorization?.permissions.includes('absences.manage'));
   // A lista de pessoas só serve ao formulário de afastamento, que é de quem gerencia afastamentos.
@@ -112,7 +113,7 @@ export function AgendaWorkspace() {
     select: (list) => list.filter((member) => member.status === 'active'),
   });
 
-  const required = [authorizationQuery, eventsQuery, absencesQuery, absentQuery, upcomingQuery];
+  const required = [eventsQuery, absencesQuery, absentQuery, upcomingQuery];
   // Falha é não ter o que mostrar: uma releitura que falha mantém a agenda já carregada.
   const failed = required.some((query) => query.isError && !query.data);
   const loaded = required.every((query) => query.data !== undefined);

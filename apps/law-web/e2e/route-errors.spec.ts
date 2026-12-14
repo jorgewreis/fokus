@@ -32,3 +32,10 @@ test('a broken answer keeps the menu and offers a retry that reads the server ag
   await expect(page.getByRole('button', { name: item.cnj })).toBeVisible();
   expect(calls.filter((call) => call.key === 'GET /processes').length).toBeGreaterThan(before);
 });
+
+test('an address without a screen still answers 404 with the not-found page', async ({ page }) => {
+  // Pages read the session on the server, so they are dynamic; an unknown address must still be a real 404.
+  await mockApi(page, signedIn);
+  const response = await page.goto('/endereco-que-nao-existe');
+  expect(response?.status()).toBe(404);
+});

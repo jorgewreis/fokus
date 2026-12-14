@@ -5,7 +5,8 @@ import { ModalDialog } from '@fokus/ui';
 import { FloatingMenu } from '../../floating-menu';
 import { stagger } from '../../analytics/charts';
 import { StreamIcon } from '../../stream-icon';
-import { lawGet, lawSend, type LawAuthorizationView, type LawSessionView, type LawSubstituteView, type LawUnitMemberView } from '../../../lib/law-api';
+import { lawGet, lawSend, type LawAuthorizationView, type LawSubstituteView, type LawUnitMemberView } from '../../../lib/law-api';
+import { useLawSession } from '../../session-context';
 
 const DAY = 86_400_000;
 const WINDOW_DAYS = 60;
@@ -26,7 +27,8 @@ export function SubstitutesCard({ members, authorization }: { members: LawUnitMe
   const allowed = authorization.permissions.includes('substitutes.manage');
   const isAdministrator = authorization.role === 'administrator';
   const [items, setItems] = useState<LawSubstituteView[] | null>(null);
-  const [self, setSelf] = useState('');
+  // Quem está usando vem da sessão, já lida ao abrir a página.
+  const self = useLawSession().session.subject;
   const [failed, setFailed] = useState(false);
   const [creating, setCreating] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -38,12 +40,7 @@ export function SubstitutesCard({ members, authorization }: { members: LawUnitMe
   const [windowStart] = useState(() => new Date().setHours(0, 0, 0, 0));
 
   const refresh = useCallback(async () => {
-    const [list, session] = await Promise.all([
-      lawGet<LawSubstituteView[]>('/authorization/substitutes'),
-      lawGet<LawSessionView>('/auth/session'),
-    ]);
-    setItems(list);
-    setSelf(session.subject);
+    setItems(await lawGet<LawSubstituteView[]>('/authorization/substitutes'));
     setFailed(false);
   }, []);
 

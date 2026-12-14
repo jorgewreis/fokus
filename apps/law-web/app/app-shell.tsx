@@ -206,13 +206,19 @@ function SessionNotice({ state, onRetry }: { state: Exclude<SessionState, { stat
   );
 }
 
-function SessionShell({ pathname, children }: { pathname: string; children: ReactNode }) {
-  const [state, setState] = useState<SessionState>({ status: 'loading' });
+function SessionShell({ pathname, initialSession, children }: { pathname: string; initialSession: LawSessionContextValue | null; children: ReactNode }) {
+  // Com a sessão lida no servidor, a página já nasce pronta; sem ela, o navegador lê como antes.
+  const [state, setState] = useState<SessionState>(() => (initialSession ? { status: 'ready', value: initialSession } : { status: 'loading' }));
   const [attempt, setAttempt] = useState(0);
+  const [serverRead] = useState(initialSession !== null);
   const [logoutFailed, setLogoutFailed] = useState(false);
   const [leaving, setLeaving] = useState(false);
 
   useEffect(() => {
+    if (serverRead && attempt === 0) {
+      clearLoginRedirectMark();
+      return undefined;
+    }
     let active = true;
     loadSession().then(
       (value) => {
@@ -223,7 +229,7 @@ function SessionShell({ pathname, children }: { pathname: string; children: Reac
       (error: unknown) => { if (active) setState(stateFor(error)); },
     );
     return () => { active = false; };
-  }, [attempt]);
+  }, [attempt, serverRead]);
 
   const retry = useCallback(() => {
     setState({ status: 'loading' });
@@ -370,11 +376,11 @@ function HouseIcon() {
   );
 }
 
-export function AppShell({ children }: { children: ReactNode }) {
+export function AppShell({ children, initialSession = null }: { children: ReactNode; initialSession?: LawSessionContextValue | null }) {
   const pathname = usePathname();
   // The farewell page must not ask for a session, or it would send the user straight back to the login.
   const shell = pathname === SIGNED_OUT_PATH || pathname === SUPPORT_PATH
     ? <Frame pathname={pathname} unit={null}>{children}</Frame>
-    : <SessionShell pathname={pathname}>{children}</SessionShell>;
+    : <SessionShell pathname={pathname} initialSession={initialSession}>{children}</SessionShell>;
   return <LawQueryProvider><MotionProvider><ToastProvider><ConfirmProvider>{shell}</ConfirmProvider></ToastProvider></MotionProvider></LawQueryProvider>;
 }
