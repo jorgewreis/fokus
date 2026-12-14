@@ -2,7 +2,7 @@
 .create-drawer {
     box-sizing: border-box;
     padding: 26px;
-    background: var(--color-background, #f5ffff);
+    background: var(--color-background, var(--color-umber-050));
 }
 
 /* Reusable records-page anatomy shared by Backoffice management pages. */
@@ -31,12 +31,12 @@ body > .backoffice-records-drawer.fs-offcanvas-end { width: 480px; max-width: ca
 .fs-confirmation-dialog .fs-modal-content { overflow: hidden; }
 .fs-confirmation-dialog .fs-modal-header { align-items: flex-start; gap: 16px; padding: 20px; }
 .fs-confirmation-dialog-heading { display: flex; flex: 1 1 auto; flex-direction: column; min-width: 0; }
-.fs-confirmation-dialog-kicker { color: var(--color-secondary, #ff6000); font-family: "Bebas Neue", sans-serif; font-size: .875rem; font-weight: 400; letter-spacing: 1.5px; line-height: 1; }
+.fs-confirmation-dialog-kicker { color: var(--color-secondary, #5A4C3F); font-family: "Bebas Neue", sans-serif; font-size: .875rem; font-weight: 400; letter-spacing: 1.5px; line-height: 1; }
 .fs-confirmation-dialog .fs-modal-title { margin: 4px 0 0; color: var(--color-text, #252525); font-family: "Bebas Neue", sans-serif; font-size: 1.5rem; font-weight: 500; letter-spacing: 1px; line-height: 1.05; }
-.fs-confirmation-dialog-description { margin: 8px 0 0; color: var(--color-muted, #58758a); font: 400 .8rem/1.4 "Google Sans", sans-serif; }
+.fs-confirmation-dialog-description { margin: 8px 0 0; color: var(--color-muted, var(--color-umber-600)); font: 400 .8rem/1.4 "Google Sans", sans-serif; }
 .fs-confirmation-dialog-form { display: flex; flex-direction: column; min-height: 0; }
 .fs-confirmation-dialog .fs-confirmation-dialog-body { display: flex; flex-direction: column; gap: 12px; padding: 20px; overflow: visible; }
-.fs-confirmation-dialog-field { display: flex; flex-direction: column; gap: 6px; width: 100%; margin: 0; color: var(--color-muted, #58758a); font: 400 .75rem/1.2 "Google Sans", sans-serif; }
+.fs-confirmation-dialog-field { display: flex; flex-direction: column; gap: 6px; width: 100%; margin: 0; color: var(--color-muted, var(--color-umber-600)); font: 400 .75rem/1.2 "Google Sans", sans-serif; }
 .fs-confirmation-dialog-field .fs-form-select { box-sizing: border-box; flex: 0 0 38px; width: 100%; min-height: 38px; height: 38px; margin: 0; }
 .fs-confirmation-dialog-field .fs-form-text { min-height: 0; margin: 0; padding: 0; }
 .fs-confirmation-dialog .fs-modal-footer { justify-content: flex-end; gap: 10px; padding: 16px 20px; }
@@ -71,7 +71,7 @@ body > .backoffice-records-drawer.fs-offcanvas-end { width: 480px; max-width: ca
     font-weight: 400;
     letter-spacing: 2px;
     line-height: 1;
-    color: var(--color-secondary, #ff6000);
+    color: var(--color-secondary, #5A4C3F);
 }
 
 .create-drawer .painel-header-text {
@@ -91,7 +91,7 @@ body > .backoffice-records-drawer.fs-offcanvas-end { width: 480px; max-width: ca
     font-size: .8rem;
     font-weight: 400;
     line-height: 1.35;
-    color: var(--color-muted, #58758a);
+    color: var(--color-muted, var(--color-umber-600));
 }
 
 .create-drawer .painel-header-button {
@@ -107,19 +107,19 @@ body > .backoffice-records-drawer.fs-offcanvas-end { width: 480px; max-width: ca
     align-items: center;
     justify-content: center;
     padding: 0;
-    border: 2px solid var(--color-border, #bed0d3);
+    border: 2px solid var(--color-border, var(--color-umber-200));
     border-radius: 6px;
-    background: var(--color-background, #f5ffff);
-    color: var(--color-secondary, #ff6000);
+    background: var(--color-background, var(--color-umber-050));
+    color: var(--color-secondary, #5A4C3F);
     font: 400 1rem/1 "Google Sans", sans-serif;
     cursor: pointer;
 }
 
 .create-drawer .drawer-close:hover,
 .create-drawer .drawer-close:focus-visible {
-    border-color: var(--color-secondary, #ff6000);
-    background: var(--color-secondary, #ff6000);
-    color: var(--color-background, #f5ffff);
+    border-color: var(--color-secondary, #5A4C3F);
+    background: var(--color-secondary, #5A4C3F);
+    color: var(--color-background, var(--color-umber-050));
 }
 
 .create-drawer .painel-form {
@@ -160,8 +160,8 @@ body > .backoffice-records-drawer.fs-offcanvas-end { width: 480px; max-width: ca
     margin: 0 0 -1px 10px;
     padding: 2px 5px;
     font: 400 .725rem/1 "Google Sans", sans-serif;
-    color: var(--color-muted, #58758a);
-    background: var(--color-background, #f5ffff);
+    color: var(--color-muted, var(--color-umber-600));
+    background: var(--color-background, var(--color-umber-050));
 }
 
 .create-drawer .painel-form :is(.input-label, .fs-form-control),
@@ -171,17 +171,17 @@ body > .backoffice-records-drawer.fs-offcanvas-end { width: 480px; max-width: ca
     min-height: 38px;
     margin: 0;
     padding: 0 15px;
-    border: 1px solid var(--color-border, #bed0d3);
+    border: 1px solid var(--color-border, var(--color-umber-200));
     border-radius: 6px;
-    background: var(--color-background, #f5ffff);
+    background: var(--color-background, var(--color-umber-050));
     color: var(--color-text, #252525);
     font: 500 .85rem/1 "Google Sans", sans-serif;
 }
 
 .create-drawer .painel-form :is(.form-select, .fs-form-select) { padding: 0 10px; }
-.create-drawer .painel-form :is(.input-label, .fs-form-control)::placeholder { color: var(--color-muted, #58758a); opacity: .4; }
+.create-drawer .painel-form :is(.input-label, .fs-form-control)::placeholder { color: var(--color-muted, var(--color-umber-600)); opacity: .4; }
 .create-drawer .painel-form :is(.input-label, .fs-form-control):disabled,
-.create-drawer .painel-form :is(.form-select, .fs-form-select):disabled { background: var(--color-surface-light, #edf7f7); color: var(--color-muted, #58758a); }
+.create-drawer .painel-form :is(.form-select, .fs-form-select):disabled { background: var(--color-surface-light, var(--color-umber-050)); color: var(--color-muted, var(--color-umber-600)); }
 
 .create-drawer .painel-form .form-line { margin-bottom: 10px; }
 .create-drawer .painel-form .fs-width-400 { width: 180px !important; }
@@ -393,8 +393,8 @@ body > .backoffice-records-drawer.fs-offcanvas-end { width: 480px; max-width: ca
     border: 1px solid var(--color-border, #cbcbcb);
     border-right: 0;
     border-radius: 6px 0 0 6px;
-    background: var(--surface-subtle, #eef8f8);
-    color: var(--color-text-secondary, #55717a);
+    background: var(--surface-subtle, var(--color-umber-050));
+    color: var(--color-text-secondary, var(--color-umber-600));
     font: 500 .75rem/1 "Google Sans", sans-serif;
     white-space: nowrap;
 }
@@ -433,11 +433,11 @@ body > .backoffice-records-drawer.fs-offcanvas-end { width: 480px; max-width: ca
     overflow: visible;
     clip-path: none;
     white-space: normal;
-    border: 1px solid #58758a;
+    border: 1px solid var(--color-umber-600);
     visibility: visible;
     opacity: 1;
     appearance: auto;
-    accent-color: #18478f;
+    accent-color: var(--color-umber-700);
 }
 
 .create-drawer .painel-form > .form-section:not(#company-legal-section) > .section-description {
@@ -495,7 +495,7 @@ body > .backoffice-records-drawer.fs-offcanvas-end { width: 480px; max-width: ca
 .create-drawer .backoffice-records-view-panel .fs-card-body dt,
 .create-drawer .backoffice-records-view-panel .fs-card-body .fs-form-label {
     margin: 0;
-    color: var(--color-muted, #58758a);
+    color: var(--color-muted, var(--color-umber-600));
     font: 400 .725rem/1.35 "Google Sans", sans-serif;
 }
 
@@ -524,10 +524,10 @@ body > .backoffice-records-drawer.fs-offcanvas-end { width: 480px; max-width: ca
 .backoffice-drawer-actions { display: flex; align-items: flex-start; gap: 8px; }
 .backoffice-drawer-menu { position: relative; }
 .backoffice-drawer-menu-trigger { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; padding: 0; }
-.backoffice-drawer-menu-list { position: absolute; right: 0; top: 46px; z-index: 5; min-width: 260px; padding: 6px; background: #fff; border: 1px solid #d9dce3; border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, .14); }
+.backoffice-drawer-menu-list { position: absolute; right: 0; top: 46px; z-index: 5; min-width: 260px; padding: 6px; background: #fff; border: 1px solid var(--color-umber-200); border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, .14); }
 .backoffice-drawer-menu-list[hidden] { display: none; }
 .backoffice-drawer-menu-list button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 10px; border: 0; border-radius: 6px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.backoffice-drawer-menu-list button:hover:not(:disabled), .backoffice-drawer-menu-list button:focus-visible { background: #f1f4fa; }
+.backoffice-drawer-menu-list button:hover:not(:disabled), .backoffice-drawer-menu-list button:focus-visible { background: var(--color-umber-050); }
 .backoffice-drawer-menu-list button:disabled { opacity: .5; cursor: not-allowed; }
 #user-action-dialog { z-index: 2100 !important; }
 #user-action-effects { list-style: disc; padding-left: 18px; line-height: 1.6; }
