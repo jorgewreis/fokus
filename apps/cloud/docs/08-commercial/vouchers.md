@@ -51,7 +51,7 @@ Cada voucher pode possuir:
 
 - limite total de resgates;
 - limite de resgates por empresa;
-- lote de codigos individuais.
+- lote de codigos individuais (planejado, REI-798; ainda nao implementado).
 
 O codigo pode ser gerado automaticamente ou informado manualmente, sempre com validacao de unicidade.
 

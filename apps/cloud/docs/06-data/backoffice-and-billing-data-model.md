@@ -62,7 +62,7 @@ em migrations futuras.
 | Entidade | Finalidade |
 | --- | --- |
 | `platform_admins` | Contas internas do Backoffice. |
-| `platform_login_challenges` | Desafios de MFA por e-mail. |
+| `platform_login_challenges` | Desafios legados de MFA por e-mail. O login interno usa TOTP; a tabela so e limpa pela rotina de expiracao. |
 | `platform_audit_events` | Auditoria das acoes internas do Backoffice. |
 | `platform_alerts` | Alertas operacionais por fila, severidade e estado. |
 | `platform_alert_comments` | Comentarios e historico de suporte interno do alerta. |
@@ -108,7 +108,9 @@ Evolucao necessaria:
 
 ### `platform_login_challenges`
 
-Registra cada desafio de MFA por e-mail.
+Registrava cada desafio de MFA por e-mail. Desde a troca para aplicativo
+autenticador (TOTP), o login interno nao grava novos desafios; a rotina
+`PruneExpiredData` apaga os expirados.
 
 Campos alvo:
 

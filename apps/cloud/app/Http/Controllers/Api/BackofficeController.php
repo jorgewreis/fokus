@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Integrations\Lead\LeadUsageReader;
 use App\Mail\FokusLawSystemMail;
-use App\Models\PlatformAdmin;
 use App\Models\User;
 use App\Services\AuditSanitizer;
 use App\Services\BillingReconciliationManager;
@@ -1905,24 +1904,6 @@ class BackofficeController extends Controller
         };
     }
 
-    public function createAdmin(Request $request, PlatformAudit $audit)
-    {
-        $data = $request->validate(['name' => ['required', 'string', 'max:255'], 'email' => ['required', 'email:rfc', 'max:255', 'unique:platform_admins,email'], 'password' => ['required', 'string', 'min:12', 'confirmed']]);
-        $admin = PlatformAdmin::create(['id' => PrefixedUlid::make('PAD'), 'name' => $data['name'], 'email' => strtolower($data['email']), 'password' => Hash::make($data['password']), 'status' => 'ativo', 'email_verified_at' => now()]);
-        Mail::to($admin->email)->send(new FokusLawSystemMail(
-            subjectLine: 'Fokus Cloud: acesso ao backoffice criado',
-            title: 'Seu acesso foi criado',
-            intro: 'Uma conta de superadministrador do Backoffice Fokus Cloud foi criada para você. Use a senha recebida por canal seguro; o código de acesso será enviado por e-mail durante o login.',
-            preheader: 'Sua conta de superadministrador do Backoffice está pronta.',
-            securityTitle: 'Cuide das suas credenciais.',
-            securityText: ' Nunca compartilhe sua senha ou o código de confirmação de acesso.',
-            details: [['label' => 'PRODUTO', 'value' => 'Fokus Law · Fokus Cloud'], ['label' => 'PERFIL', 'value' => 'Superadministrador']],
-        ));
-        $audit->record($request->user()->id, 'backoffice.admin_created', 'platform_admin', $admin->id, reason: 'Criação de superadministrador', after: ['name' => $admin->name, 'email' => $admin->email, 'status' => $admin->status], request: $request);
-
-        return response()->json(['id' => $admin->id, 'message' => 'Superadministrador criado.'], 201);
-    }
-
     public function createVoucher(Request $request, PlatformAudit $audit)
     {
         $data = $request->validate([
@@ -2039,6 +2020,9 @@ class BackofficeController extends Controller
             'notes' => ['sometimes', 'nullable', 'string', 'max:2000'],
         ]);
         abort_if($data === [], 422, 'Informe ao menos um campo do voucher para atualizar.');
+        if (array_key_exists('status', $data)) {
+            $this->ensureVoucherSuperadmin($request);
+        }
         $redemptions = DB::table('voucher_redemptions')->where('voucher_id', $voucher)->count();
         $editableFields = array_diff(array_keys($data), ['status']);
         abort_if($redemptions && $editableFields !== [], 422, 'Voucher com resgate não pode ter suas regras comerciais alteradas.');
@@ -2090,6 +2074,7 @@ class BackofficeController extends Controller
 
     public function archiveVoucher(Request $request, string $voucher, PlatformAudit $audit)
     {
+        $this->ensureVoucherSuperadmin($request);
         $data = $request->validate(['reason' => ['required', 'string', 'max:1000']]);
         $current = DB::table('vouchers')->where('id', $voucher)->first();
         abort_unless($current, 404, 'Voucher não encontrado.');
@@ -2101,6 +2086,7 @@ class BackofficeController extends Controller
 
     public function deleteVoucher(Request $request, string $voucher, PlatformAudit $audit)
     {
+        $this->ensureVoucherSuperadmin($request);
         $data = $request->validate(['reason' => ['required', 'string', 'max:1000']]);
         $current = DB::table('vouchers')->where('id', $voucher)->first();
         abort_unless($current, 404, 'Voucher não encontrado.');
@@ -2120,6 +2106,18 @@ class BackofficeController extends Controller
         $audit->record($request->user()->id, 'backoffice.voucher_deleted', 'voucher', $voucher, reason: $data['reason'], before: ['name' => $current->name, 'discount_type' => $current->discount_type, 'discount_value' => $current->discount_value, 'product_id' => $current->product_id, 'plan_id' => $current->plan_id, 'status' => $current->status], after: null, request: $request);
 
         return response()->noContent();
+    }
+
+    /**
+     * Pausar, reativar, arquivar e excluir voucher cabem só ao superadministrador (REI-794).
+     */
+    private function ensureVoucherSuperadmin(Request $request): void
+    {
+        abort_unless(
+            $request->user()?->role()->where('code', 'superadministrador')->exists(),
+            403,
+            'Somente o superadministrador pode pausar, reativar, arquivar ou excluir vouchers.',
+        );
     }
 
     public function forcePasswordReset(Request $request, string $user, AuthController $auth, PlatformAudit $audit)
