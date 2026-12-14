@@ -1,0 +1,55 @@
+name: PR gate
+
+# Check único exigido pelo ruleset da develop (REI-795). Os workflows do monorepo
+# só rodam quando o PR toca os arquivos deles; um check obrigatório que não roda
+# trava o PR para sempre. Este job sempre roda, espera os demais checks do mesmo
+# commit terminarem e falha se algum falhar.
+on:
+  pull_request:
+    branches: [develop, main]
+
+permissions:
+  checks: read
+  contents: read
+
+concurrency:
+  group: pr-gate-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  all-checks:
+    name: all-checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Aguardar os demais checks do commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Dá tempo para todos os workflows do commit se registrarem.
+          sleep 60
+          for attempt in $(seq 1 170); do
+            # filter=latest considera só a execução mais recente de cada check.
+            runs=$(gh api --paginate "repos/$REPO/commits/$SHA/check-runs?filter=latest&per_page=100" \
+              --jq '.check_runs[] | select(.name != "all-checks") | [.name, .status, (.conclusion // "")] | @tsv')
+            failed=$(printf '%s\n' "$runs" | awk -F '\t' 'NF && $2 == "completed" && $3 !~ /^(success|skipped|neutral)$/')
+            if [ -n "$failed" ]; then
+              echo "Checks com falha:"
+              printf '%s\n' "$failed"
+              exit 1
+            fi
+            pending=$(printf '%s\n' "$runs" | awk -F '\t' 'NF && $2 != "completed"' | wc -l)
+            if [ "$pending" -eq 0 ]; then
+              echo "Todos os checks terminaram sem falha:"
+              printf '%s\n' "$runs"
+              exit 0
+            fi
+            echo "Aguardando $pending check(s) (tentativa $attempt)."
+            sleep 30
+          done
+          echo "Tempo esgotado esperando os checks do commit."
+          exit 1

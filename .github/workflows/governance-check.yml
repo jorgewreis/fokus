@@ -3,6 +3,7 @@ name: Governance check
 on:
   pull_request:
     branches:
+      - develop
       - main
   workflow_dispatch:
 

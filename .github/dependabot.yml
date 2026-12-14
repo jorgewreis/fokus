@@ -1,7 +1,30 @@
 version: 2
 updates:
+  # Todas as atualizações abrem PR para a develop, a branch de integração (REI-795).
   - package-ecosystem: "npm"
     directory: "/packages/styles"
+    target-branch: "develop"
+    schedule:
+      interval: "weekly"
+    groups:
+      dev-dependencies:
+        dependency-type: "development"
+    open-pull-requests-limit: 10
+
+  # Workspaces npm do Law (law-web, law-api e pacotes compartilhados), pelo lockfile da raiz.
+  - package-ecosystem: "npm"
+    directory: "/"
+    target-branch: "develop"
+    schedule:
+      interval: "weekly"
+    groups:
+      dev-dependencies:
+        dependency-type: "development"
+    open-pull-requests-limit: 10
+
+  - package-ecosystem: "composer"
+    directory: "/apps/cloud"
+    target-branch: "develop"
     schedule:
       interval: "weekly"
     groups:
@@ -11,5 +34,6 @@ updates:
 
   - package-ecosystem: "github-actions"
     directory: "/"
+    target-branch: "develop"
     schedule:
       interval: "weekly"
