@@ -935,6 +935,11 @@ class BackofficeController extends Controller
     public function updateReconciliation(Request $request, string $alert, BillingReconciliationManager $manager, PlatformAudit $audit)
     {
         $data = $request->validate(['action' => ['required', Rule::in(['revisar', 'descartar', 'corrigir'])], 'reason' => ['required', 'string', 'max:1000']]);
+        // A rota aceita reconciliation.view porque revisar é permitido ao perfil
+        // comercial. Corrigir e descartar exigem manage e são recusados aqui,
+        // antes de o serviço abrir transação ou consultar o provedor.
+        abort_if(in_array($data['action'], ['corrigir', 'descartar'], true) && ! $request->user()->hasPermission('platform.reconciliation.manage'),
+            403, 'Somente o superadministrador pode corrigir ou descartar divergências.');
 
         return response()->json($manager->action($alert, $data['action'], $data['reason'], $request->user(), $audit));
     }
@@ -2051,6 +2056,7 @@ class BackofficeController extends Controller
             'origin' => ['sometimes', 'nullable', 'string', 'max:120'],
             'notes' => ['sometimes', 'nullable', 'string', 'max:2000'],
         ]);
+        abort_if($data === [], 422, 'Informe ao menos um campo do voucher para atualizar.');
         $redemptions = DB::table('voucher_redemptions')->where('voucher_id', $voucher)->count();
         $editableFields = array_diff(array_keys($data), ['status']);
         abort_if($redemptions && $editableFields !== [], 422, 'Voucher com resgate não pode ter suas regras comerciais alteradas.');
@@ -2076,7 +2082,9 @@ class BackofficeController extends Controller
             if (($merged['plan_id'] ?? null) === null) {
                 abort_if(($merged['discount_type'] ?? null) !== 'percentage', 422, 'Este tipo de voucher exige um plano específico.');
             }
-            $data['base_amount'] = $this->voucherBaseAmount($merged['plan_id'], $merged['benefit_duration'] ?? null);
+            $data['base_amount'] = empty($merged['plan_id'])
+                ? null
+                : $this->voucherBaseAmount($merged['plan_id'], $merged['benefit_duration'] ?? null);
             if (isset($data['code'])) {
                 $data['code'] = strtoupper($data['code']);
             }
