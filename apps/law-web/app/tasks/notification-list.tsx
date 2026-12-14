@@ -1,7 +1,7 @@
 'use client';
 
 import { tipProps } from '../hint-layer';
-import { Button, ConfidentialityBadge, EmptyState, LoadingState } from '@fokus/ui';
+import { Button, ConfidentialityBadge, EmptyState, LoadingState, Icon, type IconName } from '@fokus/ui';
 import type { LawMessageChannelCode, LawMessageChannelState, LawMessagePreview, LawNotification, LawNotificationList, LawNotificationType } from '@fokus/contracts';
 import Link from 'next/link';
 import { Fragment, useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
@@ -26,7 +26,7 @@ import {
   noticeRowLabel,
   type InboxFeedback,
 } from './notification-inbox-model';
-import { GlyphText, StreamIcon, type StreamIconName } from '../stream-icon';
+import { GlyphText } from '../law-icons';
 import { DEADLINE_ICON, deadlineState } from './deadline-state';
 
 const day = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Bahia', dateStyle: 'short' });
@@ -42,14 +42,15 @@ function dayLabel(iso: string, now: Date): string {
 }
 
 /** Ícone do aviso: prazos seguem o padrão calendário (próximo, vencido, vencido há mais de 3 dias). */
-function noticeIcon(item: LawNotification): StreamIconName {
+function noticeIcon(item: LawNotification): { name: IconName; strong?: boolean } {
   if (item.type === 'overdue') {
-    return DEADLINE_ICON[deadlineState({ dueStatus: 'overdue', daysUntilDue: item.daysUntilDue })];
+    const icon = DEADLINE_ICON[deadlineState({ dueStatus: 'overdue', daysUntilDue: item.daysUntilDue })];
+    return { name: icon.name, strong: icon.strong };
   }
-  return glyph[item.type] as StreamIconName;
+  return { name: glyph[item.type] };
 }
 
-const glyph: Record<LawNotificationType, string> = { signature: 'Single-Man-Actions-Edit-1--Streamline-Ultimate.png', overdue: 'Single-Man-Actions-Warning--Streamline-Ultimate.png', due_soon: DEADLINE_ICON.near, confirmation: 'Single-Man-Actions-Check-1--Streamline-Ultimate.png', assignment: 'Keyboard-Arrow-Right--Streamline-Ultimate.png', priority_raised: 'Single-Man-Actions-Warning--Streamline-Ultimate.png', stage_overdue: 'Single-Man-Actions-Warning--Streamline-Ultimate.png', sector_unattended: 'Single-Man-Actions-Warning--Streamline-Ultimate.png' };
+const glyph: Record<LawNotificationType, IconName> = { signature: 'signature', overdue: 'triangle-alert', due_soon: DEADLINE_ICON.near.name, confirmation: 'user-check', assignment: 'arrow-right', priority_raised: 'triangle-alert', stage_overdue: 'triangle-alert', sector_unattended: 'triangle-alert' };
 const tone: Record<LawNotificationType, string> = {
   signature: 'pu', overdue: 'red', due_soon: 'ol', confirmation: 'pu', assignment: 'pu', priority_raised: 'red', stage_overdue: 'red', sector_unattended: 'red',
 };
@@ -227,7 +228,7 @@ function Summary({ all, unread }: { all: LawNotification[]; unread: LawNotificat
         </span>
       </div>
       <p className="analytics__insight" role="note">
-        <StreamIcon name="Information-Circle--Streamline-Ultimate.png" size={16} />
+        <Icon name="info" size={16} />
         {text}
       </p>
     </div>
@@ -346,8 +347,8 @@ export function NotificationList({ spaceId, list, failed, onChanged, onOpenTask 
             onClick={(event) => { closeRowMenu(event); setShowPreview((value) => !value); }}>Prévia das mensagens externas</button></li>
         </ActionMenu>
       </div>
-      <p className="inbox__note panel-note"><StreamIcon name="Alert-Circle--Streamline-Ultimate.png" /> {NOTICE_NATURE} {NOTICE_DISCLAIMER}</p>
-      <p className="inbox__hint task-muted"><StreamIcon name="Question-Circle--Streamline-Ultimate.png" /> Teclado na lista: <GlyphText text="↑ ↓" /> Home End para mover; R marca o aviso focado como lido.</p>
+      <p className="inbox__note panel-note"><Icon name="circle-alert" /> {NOTICE_NATURE} {NOTICE_DISCLAIMER}</p>
+      <p className="inbox__hint task-muted"><Icon name="circle-help" /> Teclado na lista: <GlyphText text="↑ ↓" /> Home End para mover; R marca o aviso focado como lido.</p>
       <div
         className="inbox__live"
         role={feedback?.tone === 'alert' ? 'alert' : 'status'}
@@ -410,7 +411,7 @@ export function NotificationList({ spaceId, list, failed, onChanged, onOpenTask 
                           onFocus={() => setChosen(item.key)}
                           onClick={() => setChosen(item.key)}
                         >
-                          <span className={`inbox__icon inbox__icon--${tone[item.type]}`} aria-hidden="true"><StreamIcon name={noticeIcon(item)} /></span>
+                          <span className={`inbox__icon inbox__icon--${tone[item.type]}`} aria-hidden="true"><Icon {...noticeIcon(item)} /></span>
                           <span className="inbox__text">
                             <b>{titles[item.type]} · {item.title}</b>
                             <small>{item.sector ? 'Sem responsável nem suplente · avisado à chefia' : `${item.cnj}${due(item)}`} · {noticeReadLabel(item.read)}</small>

@@ -1,6 +1,6 @@
 'use client';
 
-import { Button, LoadingState } from '@fokus/ui';
+import { Button, LoadingState, Icon } from '@fokus/ui';
 import type { LawTaskModel, LawUnitMember, LawWorkSpaceSummary } from '@fokus/contracts';
 import { useCallback, useEffect, useState } from 'react';
 import { LawApiError, lawSend } from '../../lib/law-api';
@@ -9,7 +9,6 @@ import {
   DONE_KEY, NATURE_NAMES, NATURE_OPTIONS, NOTIFY_NAMES, NOTIFY_OPTIONS, removeStage, stageTargets, stagesTotal, toggleStageTarget, withNature, PRIORITIES, PRIORITY_NAMES, describeRule, emptyStage, draftFromVersion, emptyDraft, emptyRule, inputFromDraft, validateModelDraft,
   type ModelDraft, type RuleDraft, type StageDraft,
 } from './task-model-form';
-import { StreamIcon } from '../stream-icon';
 import { useAbsentToday, withAbsence } from '../tasks/absent-today';
 
 type Data = { space: LawWorkSpaceSummary; models: LawTaskModel[]; members: LawUnitMember[] };
@@ -184,7 +183,7 @@ function ModelForm({ spaceId, model, members, onSaved, onGone }: {
                 <span className="task-models__n">{index + 1}</span>
                 <div className="task-models__rule-body">
                   <strong>{text.when}</strong><span>{text.who}</span>
-                  <details className="task-models__edit"><summary><StreamIcon name="Pencil-1--Streamline-Ultimate.png" /> Editar regra</summary>
+                  <details className="task-models__edit"><summary><Icon name="pencil" /> Editar regra</summary>
                   <div className="task-models__rule-fields">
                     <label>Quem recebe
                       <select value={rule.criterion} onChange={(event) => setRule(index, { criterion: event.target.value as RuleDraft['criterion'] })}>
@@ -220,10 +219,10 @@ function ModelForm({ spaceId, model, members, onSaved, onGone }: {
                   </details>
                 </div>
                 <span className="task-models__rule-actions">
-                  <Button appearance="subtle" aria-label={`Subir regra ${index + 1}`} isDisabled={index === 0} onClick={() => move(index, -1)}><StreamIcon name="Reorder-Up--Streamline-Ultimate.png" /></Button>
-                  <Button appearance="subtle" aria-label={`Descer regra ${index + 1}`} isDisabled={index === draft.rules.length - 1} onClick={() => move(index, 1)}><StreamIcon name="Reorder-Down--Streamline-Ultimate.png" /></Button>
+                  <Button appearance="subtle" aria-label={`Subir regra ${index + 1}`} isDisabled={index === 0} onClick={() => move(index, -1)}><Icon name="arrow-up" /></Button>
+                  <Button appearance="subtle" aria-label={`Descer regra ${index + 1}`} isDisabled={index === draft.rules.length - 1} onClick={() => move(index, 1)}><Icon name="arrow-down" /></Button>
                   <Button appearance="subtle" aria-label={`Remover regra ${index + 1}`} isDisabled={draft.rules.length === 1}
-                    onClick={() => set({ rules: draft.rules.filter((_, position) => position !== index) })}><StreamIcon name="Remove-Square-1--Streamline-Ultimate.png" /></Button>
+                    onClick={() => set({ rules: draft.rules.filter((_, position) => position !== index) })}><Icon name="square-x" /></Button>
                 </span>
               </li>
             );
@@ -263,9 +262,9 @@ function ModelForm({ spaceId, model, members, onSaved, onGone }: {
                 {NOTIFY_OPTIONS.map((option) => <option key={option} value={option}>{NOTIFY_NAMES[option]}</option>)}
               </select>
               <span className="task-models__rule-actions">
-                <Button appearance="subtle" aria-label={`Subir estado ${index + 1}`} isDisabled={index === 0} onClick={() => moveStage(index, -1)}><StreamIcon name="Reorder-Up--Streamline-Ultimate.png" /></Button>
-                <Button appearance="subtle" aria-label={`Descer estado ${index + 1}`} isDisabled={index === draft.stages.length - 1} onClick={() => moveStage(index, 1)}><StreamIcon name="Reorder-Down--Streamline-Ultimate.png" /></Button>
-                <Button appearance="subtle" aria-label={`Remover estado ${index + 1}`} onClick={() => set({ stages: removeStage(draft.stages, index) })}><StreamIcon name="Remove-Square-1--Streamline-Ultimate.png" /></Button>
+                <Button appearance="subtle" aria-label={`Subir estado ${index + 1}`} isDisabled={index === 0} onClick={() => moveStage(index, -1)}><Icon name="arrow-up" /></Button>
+                <Button appearance="subtle" aria-label={`Descer estado ${index + 1}`} isDisabled={index === draft.stages.length - 1} onClick={() => moveStage(index, 1)}><Icon name="arrow-down" /></Button>
+                <Button appearance="subtle" aria-label={`Remover estado ${index + 1}`} onClick={() => set({ stages: removeStage(draft.stages, index) })}><Icon name="square-x" /></Button>
               </span>
               <div className="task-models__stage-sub">
                 <fieldset className="task-models__targets">

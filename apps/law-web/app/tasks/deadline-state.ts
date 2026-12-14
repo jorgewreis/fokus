@@ -1,4 +1,4 @@
-import type { StreamIconName } from '../stream-icon';
+import type { IconName, IconTone } from '@fokus/ui';
 
 /** Estado visual de um prazo: no prazo, próximo, vencido, vencido há mais de 3 dias, concluído, sem prazo ou cancelado. */
 export type DeadlineState = 'ok' | 'near' | 'overdue' | 'severe' | 'closed' | 'none' | 'cancelled';
@@ -8,14 +8,18 @@ export const SEVERE_OVERDUE_DAYS = 3;
 
 export const DEADLINE_STATES: readonly DeadlineState[] = ['ok', 'near', 'overdue', 'severe', 'closed', 'none', 'cancelled'];
 
-export const DEADLINE_ICON: Record<DeadlineState, StreamIconName> = {
-  ok: 'Calendar-Clock--Streamline-Ultimate.png',
-  near: 'Calendar-Warning--Streamline-Ultimate.png',
-  overdue: 'Calendar-Disable-1--Streamline-Ultimate.png',
-  severe: 'Calendar-Skull--Streamline-Ultimate.png',
-  closed: 'Calendar-Check-1--Streamline-Ultimate.png',
-  none: 'Calendar-Question--Streamline-Ultimate.png',
-  cancelled: 'Calendar-Remove--Streamline-Ultimate.png',
+/**
+ * Ícone de cada estado: um desenho por estado (a cor reforça, nunca é o único sinal). "Vencido há mais de 3 dias" usa o
+ * calendário com o X no canto, em traço mais grosso.
+ */
+export const DEADLINE_ICON: Record<DeadlineState, { name: IconName; tone: IconTone; strong?: boolean }> = {
+  ok: { name: 'calendar', tone: 'neutral' },
+  near: { name: 'calendar-clock', tone: 'warning' },
+  overdue: { name: 'calendar-x', tone: 'danger' },
+  severe: { name: 'calendar-x-2', tone: 'danger', strong: true },
+  closed: { name: 'calendar-check', tone: 'success' },
+  none: { name: 'calendar-off', tone: 'neutral' },
+  cancelled: { name: 'calendar-minus', tone: 'neutral' },
 };
 
 export const DEADLINE_LABEL: Record<DeadlineState, string> = {

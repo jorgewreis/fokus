@@ -2,7 +2,7 @@
 
 import type { AssignmentCandidate } from './assignment-candidate';
 
-import { Button, Dialog, fieldErrors, useConfirm } from '@fokus/ui';
+import { Button, Dialog, fieldErrors, useConfirm, Icon } from '@fokus/ui';
 import {
   EXPEDITION_PRIORITIES,
   evaluateTemplateConditions,
@@ -23,7 +23,6 @@ import { confirmDiscardEdits, focusFirstInvalid, listedErrors } from './panel-fo
 import { ProcessBlock, useProcess } from './process-block';
 import { forecastLabel, parseDays } from './schedule';
 import { useNow } from './use-now';
-import { StreamIcon } from '../stream-icon';
 
 /** Somente leitura: prazo, pontuação, prioridade mínima e regra vêm do modelo; a criação não altera nada disso. */
 type Line = { title: string; days: string; position: number; entry: 'always' | 'optional' | 'conditional'; question?: number;
@@ -376,7 +375,7 @@ export function NewExpeditionPanel({ spaceId, canReadProcess, onCreated, onClose
                         </label>
                       )}
                       {current && <span>{plural(current.points, 'pt', 'pts')} · {priorityOfModel[current.minimumPriority]}</span>}
-                      <span role="img" aria-label={allocation} data-tip={allocation}><StreamIcon name="Information-Circle--Streamline-Ultimate.png" /></span>
+                      <span role="img" aria-label={allocation} data-tip={allocation}><Icon name="info" /></span>
                     </span>
                     <span className="panel-task-due">{forecast ? `Conclusão prevista para ${forecast}` : 'Sem previsão'}</span>
                     {stages.length > 0 && (

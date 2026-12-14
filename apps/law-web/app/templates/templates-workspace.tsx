@@ -1,6 +1,6 @@
 'use client';
 
-import { Button, DataTable, EmptyState, LoadingState, PageShell, StateCard } from '@fokus/ui';
+import { Button, DataTable, EmptyState, LoadingState, PageShell, StateCard, Icon } from '@fokus/ui';
 import type { LawExpeditionTemplate, LawOpenTemplateExpedition, LawTaskModel, LawWorkSpaceSummary } from '@fokus/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
@@ -13,7 +13,6 @@ import { FloatingMenu } from '../floating-menu';
 import {
   ENTRY_NAMES, MAX_CONDITIONS, MAX_QUESTIONS, compareVersions, draftFromVersion, summarizeChanges, tasksPayload, validateDraft, type DraftCondition, type DraftTask, type TaskChange, type TaskEntry,
 } from './template-versions';
-import { StreamIcon } from '../stream-icon';
 import { describeMigration, migrationChangesAnything, previewMigration } from './migration-preview';
 
 type Data = { space: LawWorkSpaceSummary; templates: LawExpeditionTemplate[] };
@@ -334,8 +333,8 @@ function TemplateEditor({ spaceId, base, onCancel, onSaved }: {
             </select>
             <span className="templates-task__due" aria-label={`Prazo da tarefa ${index + 1}`}>{task.dueInDays} dias</span>
             <span className="templates-actions">
-              <button type="button" className="task-chip" aria-label={`Subir tarefa ${index + 1}`} disabled={index === 0} onClick={() => move(index, -1)}><StreamIcon name="Reorder-Up--Streamline-Ultimate.png" /></button>
-              <button type="button" className="task-chip" aria-label={`Descer tarefa ${index + 1}`} disabled={index === tasks.length - 1} onClick={() => move(index, 1)}><StreamIcon name="Reorder-Down--Streamline-Ultimate.png" /></button>
+              <button type="button" className="task-chip" aria-label={`Subir tarefa ${index + 1}`} disabled={index === 0} onClick={() => move(index, -1)}><Icon name="arrow-up" /></button>
+              <button type="button" className="task-chip" aria-label={`Descer tarefa ${index + 1}`} disabled={index === tasks.length - 1} onClick={() => move(index, 1)}><Icon name="arrow-down" /></button>
               <button type="button" className="task-chip" aria-label={`Remover tarefa ${index + 1}`} disabled={tasks.length === 1} onClick={() => remove(index)}>Remover</button>
             </span>
             <div className="templates-task__entry">
@@ -459,7 +458,7 @@ function TemplateDetail({ spaceId, template, onNewVersion, onChanged, onRemoved 
         <span className="templates-meta">Versão atual: {template.currentVersion}</span>
         <span className="templates-buttons">
           {active && <Button appearance="primary" onClick={onNewVersion} isDisabled={busy}>Nova versão</Button>}
-          <FloatingMenu label="Mais ações do modelo" triggerClassName="templates-more" triggerContent={<StreamIcon name="Navigation-Menu-Horizontal--Streamline-Ultimate.png" />} menuClassName="templates-more__list"
+          <FloatingMenu label="Mais ações do modelo" triggerClassName="templates-more" triggerContent={<Icon name="ellipsis" />} menuClassName="templates-more__list"
             menuRole="dialog" menuWidth={200} panelLabel="Mais ações do modelo">
             {({ close }) => <>
               {active && <Button onClick={() => { close(); setConfirm('archive'); setNotice(null); }} isDisabled={busy}>Arquivar</Button>}

@@ -10,7 +10,7 @@ import {
   type PanelHistoryStage,
   type PanelModelOriginSource,
 } from './panel-history-model';
-import { GlyphText } from '../stream-icon';
+import { GlyphText } from '../law-icons';
 
 export type { PanelHistoryModel, PanelHistoryEvent } from './panel-history-model';
 export { panelHistoryModel } from './panel-history-model';

@@ -27,6 +27,15 @@ As cores continuam nos `--law-*`, já com o par escuro em `light-dark()`, então
 
 Não copie arquivos de `dist/` do pacote para o Law e não aponte o Law para a pasta local: isso criaria uma segunda versão do tema sem proveniência. Para testar uma mudança antes de publicar, gere o pacote com `npm pack` em `packages/styles` e instale o `.tgz` só na sua máquina, sem commitar.
 
+## Ícones
+
+Desde 14/12/2026 os ícones vêm do Fokus Icons (conjunto Lucide, licença ISC), distribuído pelo próprio `fokus-styles`. Os PNGs Streamline de `public/icons/streamline` saíram.
+
+- **Componente.** O componente é o `Icon` do `@fokus/ui` (`packages/ui/src/icons.tsx`). Cada ícone usado é importado de `fokus-styles/icons/<nome>.js`, então só eles entram no bundle. A declaração de tipos desses módulos fica em `packages/ui/src/fokus-icons.d.ts`, incluída pelo `tsconfig` do law-web.
+- **Ícone novo.** Para usar outro ícone, acrescente o nome à lista de `icons.tsx`. Os nomes estão em `node_modules/fokus-styles/packages/fokus-icons/svg`.
+- **Cor.** O traço usa `currentColor`. A prop `tone` (`neutral`, `primary`, `success`, `warning`, `danger`) liga a cor a um token do Law em `styles.css`. Estado nunca é sinalizado só pela cor: cada estado tem um desenho próprio. Os prazos ficam em `tasks/deadline-state.ts` e as etapas em `law-icons.tsx`.
+- **Guarda.** O teste `packages/ui/src/icons.test.tsx` falha se voltar algum PNG Streamline ao código.
+
 ## Vulnerabilidades moderadas do `npm audit`
 O `npm audit` aponta 7 vulnerabilidades **moderadas**, todas na mesma cadeia: `css-what` ← `css-select` ← `svgo` ← `postcss-svgo` ← `cssnano-preset-default` ← `cssnano` ← `fokus-styles`. O `css-what` não tem versão corrigida disponível, então não há atualização que feche o alerta hoje.
 

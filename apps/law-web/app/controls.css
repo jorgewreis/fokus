@@ -15,8 +15,8 @@
 }
 /* Caixa marcada e desabilitada (coluna essencial, por exemplo) continua mostrando a marca; o rótulo já fica esmaecido. */
 .fs-check-input:disabled:checked + .fs-check-label::before { border-color: var(--fs-color-primary); background-color: var(--fs-color-primary); }
-/* Ícone PNG em botão escuro fica claro. */
-:is(.spaces-add, .fs-btn-primary) .stream-icon { filter: brightness(0) invert(1); }
+/* Em botão escuro o ícone segue o texto claro, sem esmaecer. */
+:is(.spaces-add, .fs-btn-primary) .law-icon { opacity: 1; }
 .spaces-add { display: inline-flex; align-items: center; gap: 6px; }
 
 /* Campos de formulário e das barras de filtro. */

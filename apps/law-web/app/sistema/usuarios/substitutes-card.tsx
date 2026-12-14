@@ -1,10 +1,9 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Dialog, Field } from '@fokus/ui';
+import { Dialog, Field, Icon } from '@fokus/ui';
 import { FloatingMenu } from '../../floating-menu';
 import { stagger } from '../../analytics/charts';
-import { StreamIcon } from '../../stream-icon';
 import { lawGet, lawSend, type LawAuthorizationView, type LawSubstituteView, type LawUnitMemberView } from '../../../lib/law-api';
 import { useLawSession } from '../../session-context';
 
@@ -135,9 +134,9 @@ export function SubstitutesCard({ members, authorization }: { members: LawUnitMe
                     title={`${stateLabels[item.state]} · ${day(item.validFrom)} a ${item.validUntil ? day(item.validUntil) : 'sem prazo'}`} />
                 </div>
                 <div className="perm-row-actions">{endable && <FloatingMenu label={`Mais ações da substituição de ${item.leadName ?? item.leadSubject}`}
-                  triggerClassName="perm-menu-trigger" triggerContent={<StreamIcon name="Navigation-Menu-Horizontal--Streamline-Ultimate.png" />}
+                  triggerClassName="perm-menu-trigger" triggerContent={<Icon name="ellipsis" />}
                   menuClassName="perm-menu" menuWidth={200}>
-                  {({ close }) => <button type="button" role="menuitem" onClick={() => { close(); void end(item); }}><StreamIcon name="Remove-Square--Streamline-Ultimate.png" /> Encerrar substituição</button>}
+                  {({ close }) => <button type="button" role="menuitem" onClick={() => { close(); void end(item); }}><Icon name="x" /> Encerrar substituição</button>}
                 </FloatingMenu>}</div>
               </li>;
             })}</ul>}
@@ -148,10 +147,10 @@ export function SubstitutesCard({ members, authorization }: { members: LawUnitMe
           </p>
         </>}
       </section>
-      {notice && <p className="permissions-live-notice" role="status">{notice}<button type="button" aria-label="Fechar aviso" onClick={() => setNotice('')}><StreamIcon name="Remove-Square--Streamline-Ultimate.png" /></button></p>}
+      {notice && <p className="permissions-live-notice" role="status">{notice}<button type="button" aria-label="Fechar aviso" onClick={() => setNotice('')}><Icon name="x" /></button></p>}
       {creating && <Dialog placement="center" dismissOnBackdrop className="permissions-dialog law-panel" aria-labelledby="new-sub-title" onDismiss={() => setCreating(false)}>
           <div className="permissions-dialog-heading"><div><h2 id="new-sub-title">Nova substituição</h2><p>Uma substituição por chefia; uma nova troca a anterior.</p></div>
-            <button type="button" aria-label="Fechar" onClick={() => setCreating(false)}><StreamIcon name="Remove-Square--Streamline-Ultimate.png" /></button></div>
+            <button type="button" aria-label="Fechar" onClick={() => setCreating(false)}><Icon name="x" /></button></div>
           <form onSubmit={(event) => void submit(event)}>
             <Field className="permissions-field" label="Chefia">{(control) => <select {...control} autoFocus required value={lead} onChange={(event) => setLead(event.target.value)}>
               {leads.map((member) => <option key={member.subject} value={member.subject}>{member.displayName ?? member.userIdentifier}</option>)}</select>}</Field>
