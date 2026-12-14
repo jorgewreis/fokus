@@ -88,6 +88,7 @@
       ? 'Sua conta tem acesso aos sistemas abaixo. O segundo fator e a unidade são pedidos em seguida.'
       : 'Sua conta ainda não tem acesso a nenhum sistema. Fale com o responsável pela sua unidade.';
     form.hidden = true;
+    studentBox.hidden = true;
     message.textContent = '';
     const chosen = systems.find((system) => system.code === chosenSystem());
     if (chosen) { slide('out').then(() => goTo(chosen)); return; }
@@ -129,6 +130,19 @@
     }));
     choice.hidden = false;
   };
+  // Select de unidade: o botão de cadastro de estudantes só aparece depois de escolher uma unidade com o módulo
+  // de audiências (14/12/2026). Sem escolha, ou com unidade sem o módulo, ele fica escondido.
+  const unitSelect = document.querySelector('#login-unit');
+  const studentBox = document.querySelector('#student-signup');
+  const studentLink = document.querySelector('#student-signup-link');
+  const syncStudentSignup = () => {
+    const option = unitSelect?.selectedOptions?.[0];
+    const url = option && option.value ? window.FokusLoginUnit.studentSignupUrl(option.dataset) : '';
+    if (url) studentLink.href = url; else studentLink.removeAttribute('href');
+    studentBox.hidden = !url;
+  };
+  unitSelect?.addEventListener('change', syncStudentSignup);
+  syncStudentSignup();
   window.FokusDocuments.bind(cpfInput, 'cpf');
   const passwordInput = form.querySelector('#login-password');
   const cpfError = document.querySelector('#login-cpf-error');

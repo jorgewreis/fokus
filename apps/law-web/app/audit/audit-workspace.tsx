@@ -9,9 +9,10 @@ import type {
   LawAuditRecordsPage,
 } from '@fokus/contracts';
 import { EmptyState, KpiTile, LoadingState, PageShell } from '@fokus/ui';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { useState, type FormEvent } from 'react';
 import { lawGet } from '../../lib/law-api';
-import { useWorkspaces } from '../../lib/law-query';
+import { lawQuery, lawQueryKey, useWorkspaces } from '../../lib/law-query';
 import { useLawSession } from '../session-context';
 import { personName, plural } from '../tasks/format';
 import { percent, stagger } from '../analytics/charts';
@@ -46,51 +47,38 @@ export function AuditWorkspace() {
   );
 }
 
-type Loaded<T> = { key: string; value: T | null; failed: boolean };
-
-/** Reads a path whenever it changes; a null path reads nothing. */
-function useRead<T>(path: string | null, attempt: number): Loaded<T> | null {
-  const [loaded, setLoaded] = useState<Loaded<T> | null>(null);
-  const key = path === null ? null : `${attempt} ${path}`;
-  useEffect(() => {
-    if (path === null || key === null) return;
-    let active = true;
-    lawGet<T>(path).then(
-      (value) => { if (active) setLoaded({ key, value, failed: false }); },
-      () => { if (active) setLoaded({ key, value: null, failed: true }); },
-    );
-    return () => { active = false; };
-  }, [path, key]);
-  return loaded?.key === key ? loaded : null;
-}
+const recordsPath = (base: string, query: string, cursor: string | null): string =>
+  `${base}?${new URLSearchParams(cursor ? { q: query, cursor } : { q: query })}`;
 
 export function Audit() {
-  const [attempt, setAttempt] = useState(0);
   const [text, setText] = useState('');
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<string | null>(null);
   const [chosen, setChosen] = useState('');
   const workspaces = useWorkspaces();
-  const spaces = workspaces.data ? { value: workspaces.data, failed: false } : workspaces.isError ? { value: null, failed: true } : null;
-  const space = spaces?.value?.find((item) => item.id === chosen) ?? spaces?.value?.[0];
+  const space = workspaces.data?.find((item) => item.id === chosen) ?? workspaces.data?.[0];
   const base = space ? `/workspaces/${encodeURIComponent(space.id)}/audit/records` : null;
-  const firstPage = useRead<LawAuditRecordsPage>(base && `${base}?${new URLSearchParams({ q: query })}`, attempt);
-  // Páginas seguintes da mesma busca, acrescentadas à primeira; mudar a busca (ou o espaço) descarta-as.
-  const [more, setMore] = useState<{ key: string; records: LawAuditRecord[]; nextCursor: string | null; loading: boolean } | null>(null);
-  const extra = more && firstPage && more.key === firstPage.key ? more : null;
-  const records = firstPage && (firstPage.failed || !firstPage.value ? { ...firstPage, value: null }
-    : { ...firstPage, value: [...firstPage.value.records, ...(extra?.records ?? [])] });
-  const nextCursor = extra ? extra.nextCursor : firstPage?.value?.nextCursor ?? null;
-  const detail = useRead<LawAuditRecordDetail>(base && selected ? `${base}/${encodeURIComponent(selected)}` : null, attempt);
+  // Uma busca é uma consulta paginada: a chave leva o espaço e o texto, e cada página pede a seguinte pelo cursor.
+  // Mudar a busca ou o espaço troca a chave e começa de novo da primeira página.
+  const recordPages = useInfiniteQuery({
+    queryKey: [...lawQueryKey(base ? recordsPath(base, query, null) : ''), 'pages'],
+    queryFn: ({ pageParam, signal }) => lawGet<LawAuditRecordsPage>(recordsPath(base ?? '', query, pageParam), undefined, { signal }),
+    initialPageParam: null as string | null,
+    getNextPageParam: (page) => page.nextCursor,
+    enabled: base !== null,
+  });
+  const records = recordPages.data?.pages.flatMap((page) => page.records);
+  const detail = useQuery({
+    ...lawQuery<LawAuditRecordDetail>(base && selected ? `${base}/${encodeURIComponent(selected)}` : ''),
+    enabled: Boolean(base && selected),
+  });
+  // Falha é não ter nada para mostrar: uma página seguinte que não vem mantém as já carregadas.
+  const spacesFailed = workspaces.isError && !workspaces.data;
+  const recordsFailed = recordPages.isError && !recordPages.data;
 
-  function loadMore() {
-    if (!base || !firstPage || !nextCursor) return;
-    const key = firstPage.key;
-    setMore({ key, records: extra?.records ?? [], nextCursor, loading: true });
-    lawGet<LawAuditRecordsPage>(`${base}?${new URLSearchParams({ q: query, cursor: nextCursor })}`).then(
-      (page) => setMore((current) => (current?.key === key ? { key, records: [...current.records, ...page.records], nextCursor: page.nextCursor, loading: false } : current)),
-      () => setMore((current) => (current?.key === key ? { ...current, loading: false } : current)),
-    );
+  function retry() {
+    if (spacesFailed) void workspaces.refetch();
+    if (recordsFailed) void recordPages.refetch();
   }
 
   function search(event: FormEvent) {
@@ -99,22 +87,22 @@ export function Audit() {
     setQuery(text.trim());
   }
 
-  if (spaces?.failed || records?.failed) {
+  if (spacesFailed || recordsFailed) {
     return (
       <section className="route-state fs-card" role="alert">
         <h2>Não foi possível carregar a auditoria</h2>
-        <Button onClick={() => { if (spaces?.failed) void workspaces.refetch(); setAttempt((current) => current + 1); }}>Tentar novamente</Button>
+        <Button onClick={retry}>Tentar novamente</Button>
       </section>
     );
   }
-  if (spaces?.value && !space) return <EmptyState illustration="workspace" title="Nenhum espaço de trabalho ativo"><p>A unidade ainda não tem um espaço de Gestão de Expedições ativo.</p></EmptyState>;
+  if (workspaces.data && !space) return <EmptyState illustration="workspace" title="Nenhum espaço de trabalho ativo"><p>A unidade ainda não tem um espaço de Gestão de Expedições ativo.</p></EmptyState>;
 
   return (
     <div className="tasks-panel">
-      {spaces?.value && spaces.value.length > 1 && (
+      {workspaces.data && workspaces.data.length > 1 && (
         <label className="tasks-space">Espaço de trabalho
           <select value={space?.id} onChange={(event) => { setSelected(null); setChosen(event.target.value); }}>
-            {spaces.value.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+            {workspaces.data.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
           </select>
         </label>
       )}
@@ -123,14 +111,14 @@ export function Audit() {
           maxLength={100} value={text} onChange={(event) => setText(event.target.value)} />
         <Button type="submit">Buscar</Button>
       </form>
-      {records?.value && records.value.length > 0 && <Summary records={records.value} searching={query !== ''} />}
-      {!records ? <LoadingState variant="list" label="Carregando registros…" /> : records.value?.length === 0 ? (
+      {records && records.length > 0 && <Summary records={records} searching={query !== ''} />}
+      {!records ? <LoadingState variant="list" label="Carregando registros…" /> : records.length === 0 ? (
         <EmptyState illustration="search" title="Nenhum registro"><p>Nenhuma expedição ou tarefa visível corresponde à busca.</p></EmptyState>
       ) : (
         <section className="audit-list">
-        <header className="audit-list__head"><h2>Registros</h2><p>{plural(records.value?.length ?? 0, 'registro', 'registros')}{query ? ` para “${query}”` : ', do mais recente ao mais antigo'}</p></header>
+        <header className="audit-list__head"><h2>Registros</h2><p>{plural(records.length, 'registro', 'registros')}{query ? ` para “${query}”` : ', do mais recente ao mais antigo'}</p></header>
         <ul className="audit-records" aria-label="Registros encontrados">
-          {records.value?.map((record) => (
+          {records.map((record) => (
             <li key={record.id}>
               <button type="button" aria-pressed={selected === record.id} onClick={() => setSelected(record.id)}>
                 <strong>{record.title}</strong>
@@ -139,16 +127,18 @@ export function Audit() {
             </li>
           ))}
         </ul>
-        {nextCursor && (
+        {recordPages.hasNextPage && (
           <p className="audit-note audit-more">
-            <Button onClick={loadMore} isDisabled={Boolean(extra?.loading)}>{extra?.loading ? 'Carregando…' : 'Mostrar mais registros'}</Button>
+            <Button onClick={() => void recordPages.fetchNextPage()} isDisabled={recordPages.isFetchingNextPage}>
+              {recordPages.isFetchingNextPage ? 'Carregando…' : 'Mostrar mais registros'}
+            </Button>
           </p>
         )}
         </section>
       )}
-      {selected && !detail && <LoadingState variant="lines" label="Carregando o registro…" count={5} />}
-      {detail?.failed && <p className="tasks-alert" role="alert">Não foi possível abrir o registro.</p>}
-      {detail?.value && <Detail record={detail.value} />}
+      {selected && !detail.data && !detail.isError && <LoadingState variant="lines" label="Carregando o registro…" count={5} />}
+      {selected && detail.isError && !detail.data && <p className="tasks-alert" role="alert">Não foi possível abrir o registro.</p>}
+      {selected && detail.data && <Detail record={detail.data} />}
     </div>
   );
 }

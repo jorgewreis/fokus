@@ -1,8 +1,10 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { useMemo, useState } from 'react';
 import { LoadingState, PageShell } from '@fokus/ui';
-import { lawGet, lawGetText } from '../../../lib/law-api';
+import { lawGetText } from '../../../lib/law-api';
+import { lawQuery } from '../../../lib/law-query';
 import { Audit } from '../../audit/audit-workspace';
 import { useLawSession } from '../../session-context';
 import '../sistema.css';
@@ -62,18 +64,15 @@ export function SistemaAuditoria() {
 
 function UnitChanges() {
   const [filters, setFilters] = useState<Filters>(empty);
-  const [data, setData] = useState<AuditList | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [exportFailed, setExportFailed] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
   const path = useMemo(() => queryOf(filters), [filters]);
 
-  const load = useCallback(() => lawGet<AuditList>(path).then(setData), [path]);
-  useEffect(() => {
-    let active = true;
-    void lawGet<AuditList>(path).then((next) => { if (active) { setData(next); setFailed(false); } }, () => { if (active) setFailed(true); });
-    return () => { active = false; };
-  }, [path]);
+  // Ao trocar um filtro, a lista anterior fica na tela até chegar a nova: os selects não perdem as opções no meio.
+  const changes = useQuery({ ...lawQuery<AuditList>(path), placeholderData: keepPreviousData });
+  const data = changes.data ?? null;
+  const failed = exportFailed || (changes.isError && !changes.data);
 
   const set = (key: keyof Filters) => (value: string) => { setOpen(null); setFilters((current) => ({ ...current, [key]: value })); };
 
@@ -85,14 +84,14 @@ function UnitChanges() {
       const link = document.createElement('a');
       link.href = url; link.download = 'auditoria-sistema.csv'; link.click();
       URL.revokeObjectURL(url);
-    } catch { setFailed(true); } finally { setExporting(false); }
+    } catch { setExportFailed(true); } finally { setExporting(false); }
   }
 
   if (failed) {
     return (
       <section className="route-state fs-card" role="alert">
         <h2>Não foi possível carregar a auditoria</h2>
-        <button className="fs-btn" type="button" onClick={() => { setFailed(false); void load().catch(() => setFailed(true)); }}>Tentar novamente</button>
+        <button className="fs-btn" type="button" onClick={() => { setExportFailed(false); if (changes.isError) void changes.refetch(); }}>Tentar novamente</button>
       </section>
     );
   }
