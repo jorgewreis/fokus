@@ -218,6 +218,58 @@ class OidcProtocolTest extends TestCase
         $this->assertStringNotContainsString($code, $event->metadata);
     }
 
+    public function test_recent_authenticator_confirmation_is_reused_by_a_new_authorization_request_of_the_same_session(): void
+    {
+        $user = $this->mfaUser('USR'.str_repeat('C', 27), '12345678903');
+        $query = $this->authorizationQuery();
+
+        $reused = $this->actingAs($user)
+            ->withSession(['oidc_authenticated_at' => now()->subMinutes(5)->timestamp, 'oidc_authenticated_user' => (string) $user->id, 'oidc_mfa_method' => 'totp'])
+            ->get('/oauth/authorize?'.http_build_query($query));
+
+        $reused->assertRedirect();
+        $this->assertStringStartsWith('https://law.example.test/auth/callback?code=', (string) $reused->headers->get('Location'));
+        $this->assertSame(now()->subMinutes(5)->timestamp, (int) strtotime((string) DB::table('oidc_authorization_codes')->value('authenticated_at')));
+    }
+
+    public function test_authenticator_is_asked_again_when_confirmation_is_old_or_from_another_account(): void
+    {
+        $user = $this->mfaUser('USR'.str_repeat('D', 27), '12345678904');
+        $query = $this->authorizationQuery();
+
+        $old = $this->actingAs($user)
+            ->withSession(['oidc_authenticated_at' => now()->subMinutes(31)->timestamp, 'oidc_authenticated_user' => (string) $user->id, 'oidc_mfa_method' => 'totp'])
+            ->get('/oauth/authorize?'.http_build_query($query));
+        $old->assertOk()->assertSee('Confirme sua identidade');
+
+        $other = $this->actingAs($user)
+            ->withSession(['oidc_authenticated_at' => now()->timestamp, 'oidc_authenticated_user' => 'USR'.str_repeat('Z', 27), 'oidc_mfa_method' => 'totp'])
+            ->get('/oauth/authorize?'.http_build_query($query));
+        $other->assertOk()->assertSee('Confirme sua identidade');
+        $this->assertSame(0, DB::table('oidc_authorization_codes')->count());
+    }
+
+    private function mfaUser(string $id, string $cpf): User
+    {
+        DB::table('users')->insert([
+            'id' => $id, 'name' => 'Synthetic MFA User', 'cpf' => $cpf, 'email' => $id.'@example.test',
+            'password' => Hash::make('synthetic-password'), 'status' => 'ativa', 'email_verified_at' => now(),
+            'oidc_totp_secret' => Crypt::encryptString('JBSWY3DPEHPK3PXP'), 'oidc_totp_enabled_at' => now(), 'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        return User::findOrFail($id);
+    }
+
+    /** @return array<string, string> */
+    private function authorizationQuery(): array
+    {
+        return [
+            'response_type' => 'code', 'client_id' => 'fokus-law-web', 'redirect_uri' => 'https://law.example.test/auth/callback',
+            'scope' => 'openid', 'state' => str_repeat('s', 20), 'nonce' => str_repeat('n', 20),
+            'code_challenge' => str_repeat('A', 43), 'code_challenge_method' => 'S256',
+        ];
+    }
+
     private function decodeBase32(string $secret): string
     {
         $alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
