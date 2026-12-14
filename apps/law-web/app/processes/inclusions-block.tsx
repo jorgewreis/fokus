@@ -3,7 +3,6 @@
 import { fetchLaw } from '../../lib/law-query';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { LawApiError, lawGet, lawSend, roleNames, type LawUnitMemberView } from '../../lib/law-api';
-import { useConfirm } from '../confirm-dialog';
 import { shortDate } from './labels';
 import {
   activeInclusions,
@@ -14,7 +13,7 @@ import {
   validityLabel,
   type ProcessInclusion,
 } from './inclusions-model';
-import { LoadingState } from '@fokus/ui';
+import { LoadingState, useConfirm } from '@fokus/ui';
 
 type View =
   | { status: 'loading' }

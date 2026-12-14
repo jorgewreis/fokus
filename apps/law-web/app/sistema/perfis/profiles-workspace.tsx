@@ -2,7 +2,7 @@
 
 import { tipProps } from '../../hint-layer';
 import { Fragment, useState, type FormEvent } from 'react';
-import { ModalDialog, PageHeading, PageShell } from '@fokus/ui';
+import { Dialog, PageHeading, PageShell } from '@fokus/ui';
 import { Count, stagger } from '../../analytics/charts';
 import { lawSend, roleNames, type LawAuthorizationView, type LawRoleProfileView } from '../../../lib/law-api';
 import '../sistema.css';
@@ -260,7 +260,7 @@ export function ProfilesWorkspace() {
 
       {notice && <p className="permissions-live-notice" role="status">{notice}<button type="button" aria-label="Fechar aviso" onClick={() => setNotice('')}><StreamIcon name="Remove-Square--Streamline-Ultimate.png" /></button></p>}
 
-      {creating && <ModalDialog as="section" backdropClassName="permissions-modal-backdrop" className="permissions-dialog" aria-labelledby="add-profile-title" onClose={() => setCreating(false)}>
+      {creating && <Dialog placement="center" dismissOnBackdrop className="permissions-dialog law-panel" aria-labelledby="add-profile-title" onDismiss={() => setCreating(false)}>
           <div className="permissions-dialog-heading"><div><h2 id="add-profile-title">Criar perfil</h2><p>O novo perfil herda as permissões iniciais do perfil-base.</p></div>
             <button type="button" aria-label="Fechar" onClick={() => setCreating(false)}><StreamIcon name="Remove-Square--Streamline-Ultimate.png" /></button></div>
           <form onSubmit={(event) => void createProfile(event)}>
@@ -271,7 +271,7 @@ export function ProfilesWorkspace() {
             <p className="permissions-form-note">O perfil-base continua controlando as regras de sigilo. Alterações ficam na trilha da unidade.</p>
             <div className="permissions-form-actions"><button type="button" className="fs-btn" onClick={() => setCreating(false)}>Cancelar</button><button type="submit" className="fs-btn fs-btn-primary" disabled={saving}>{saving ? 'Criando…' : 'Criar perfil'}</button></div>
           </form>
-        </ModalDialog>}
+        </Dialog>}
     </PageShell>
   );
 }

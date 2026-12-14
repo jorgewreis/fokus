@@ -1,5 +1,6 @@
 /**
- * Para onde o foco vai quando a pessoa aperta Tab (ou Shift+Tab) dentro de uma janela modal.
+ * Para onde o foco vai quando a pessoa aperta Tab (ou Shift+Tab) dentro do card não modal (o `<dialog>` modal já prende
+ * o foco sozinho).
  * Devolve o elemento que deve receber o foco, ou nulo para deixar o navegador seguir a ordem natural:
  * só é preciso intervir nas pontas (último → primeiro, primeiro → último), quando o foco está na própria
  * janela ou quando ele escapou dela.
@@ -15,15 +16,10 @@ export function tabTarget<T>(focusables: readonly T[], active: T | null, contain
   return null;
 }
 
-/** Pilha das janelas abertas: com uma janela sobre a outra, só a de cima responde a Escape e prende o Tab. */
-export function createDialogStack() {
-  const open: symbol[] = [];
-  return {
-    push(id: symbol): void { open.push(id); },
-    remove(id: symbol): void {
-      const index = open.indexOf(id);
-      if (index >= 0) open.splice(index, 1);
-    },
-    isTop(id: symbol): boolean { return open.length > 0 && open[open.length - 1] === id; },
-  };
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
+
+/** Controles visíveis que recebem foco dentro de `container`. */
+export function focusablesIn(container: HTMLElement): HTMLElement[] {
+  return Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE))
+    .filter((element) => element.getClientRects().length > 0 && element.getAttribute('aria-hidden') !== 'true');
 }

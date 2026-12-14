@@ -125,7 +125,7 @@ test('closes the card with Escape through the same exit transition', async ({ pa
   await expect(detail.getByRole('heading', { name: cnj })).toBeVisible();
   // O Escape vale a partir de quando o foco entra no card. Na primeira abertura o React espera a fonte do título carregar
   // antes dos efeitos de layout, então o card pode aparecer alguns milissegundos antes de receber o foco.
-  await expect.poll(() => page.evaluate(() => Boolean(document.querySelector('[role="dialog"]')?.contains(document.activeElement)))).toBe(true);
+  await expect.poll(() => page.evaluate(() => Boolean(document.querySelector('dialog[open]')?.contains(document.activeElement)))).toBe(true);
   await page.keyboard.press('Escape');
   await expect(detail).toHaveCount(0);
   expect(names(await transitions.at(1))).toContain('law-vt-slide-out');

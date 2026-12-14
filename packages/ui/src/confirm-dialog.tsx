@@ -2,8 +2,8 @@
 
 import { AnimatePresence } from 'motion/react';
 import { createContext, useCallback, useContext, useId, useRef, useState, type ReactNode } from 'react';
-import { Button } from '@fokus/ui';
-import { SidePanel } from './side-panel';
+import { Button } from './button';
+import { Dialog } from './dialog';
 
 export type ConfirmOptions = {
   title: string;
@@ -60,7 +60,7 @@ function ConfirmDialog({ title, message, confirmLabel, cancelLabel = 'Cancelar',
   const id = useId();
   return (
     // A <dialog> of its own: opened with showModal it stacks above the panel that asked, in the top layer.
-    <SidePanel placement="center" role="alertdialog" className="confirm-dialog law-panel" aria-labelledby={`${id}-title`} aria-describedby={`${id}-message`}
+    <Dialog placement="center" role="alertdialog" className="confirm-dialog law-panel" aria-labelledby={`${id}-title`} aria-describedby={`${id}-message`}
       onDismiss={() => onAnswer(false)}>
       <h2 id={`${id}-title`}>{title}</h2>
       <p id={`${id}-message`}>{message}</p>
@@ -69,6 +69,6 @@ function ConfirmDialog({ title, message, confirmLabel, cancelLabel = 'Cancelar',
         <Button autoFocus onClick={() => onAnswer(false)}>{cancelLabel}</Button>
         <Button appearance={tone === 'danger' ? 'danger' : 'primary'} onClick={() => onAnswer(true)}>{confirmLabel}</Button>
       </div>
-    </SidePanel>
+    </Dialog>
   );
 }

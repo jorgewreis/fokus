@@ -2,7 +2,7 @@
 
 import type { AssignmentCandidate } from './assignment-candidate';
 
-import { Button } from '@fokus/ui';
+import { Button, Dialog, useConfirm } from '@fokus/ui';
 import {
   EXPEDITION_PRIORITIES,
   evaluateTemplateConditions,
@@ -13,14 +13,12 @@ import {
 } from '@fokus/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { SidePanel } from '../side-panel';
 import { LawApiError, lawSend } from '../../lib/law-api';
 import { lawQuery } from '../../lib/law-query';
 import { DEADLINE_DISCLAIMER } from './deadline-presentation-model';
 import { useExpeditionOptionCatalog } from './expedition-option-catalog';
 import { plural, priorityLabels } from './format';
 import './new-task-panel.css';
-import { useConfirm } from '../confirm-dialog';
 import { confirmDiscardEdits, focusFirstInvalid, listedErrors } from './panel-form';
 import { ProcessBlock, useProcess } from './process-block';
 import { forecastLabel, parseDays } from './schedule';
@@ -262,7 +260,7 @@ export function NewExpeditionPanel({ spaceId, canReadProcess, onCreated, onClose
     : null;
 
   return (
-    <SidePanel ref={dialog} className="task-panel law-panel" aria-labelledby="new-expedition-title" onDismiss={onClose}
+    <Dialog ref={dialog} className="task-panel law-panel" aria-labelledby="new-expedition-title" onDismiss={onClose}
       canDismiss={() => !saving && confirmDiscardEdits(dirty, confirm)}>
       <form onSubmit={submit} noValidate>
         <h2 id="new-expedition-title">Nova expedição</h2>
@@ -420,6 +418,6 @@ export function NewExpeditionPanel({ spaceId, canReadProcess, onCreated, onClose
           )}
         </div>
       </form>
-    </SidePanel>
+    </Dialog>
   );
 }

@@ -497,7 +497,7 @@ function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps)
 
       </fieldset>
 
-      {/* Os painéis saem animados: o AnimatePresence os mantém na página até o fim da saída (SidePanel). */}
+      {/* Os painéis saem animados: o AnimatePresence os mantém na página até o fim da saída (Dialog do @fokus/ui). */}
       <AnimatePresence>
       {creating === 'task' && catalog && (
         <NewTaskPanel key="new-task" spaceId={spaceId} catalog={catalog} members={canAssign ? creationCandidates : null} canReadProcess={allowed('process.read')}

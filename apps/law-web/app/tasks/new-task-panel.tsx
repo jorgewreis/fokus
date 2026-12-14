@@ -2,7 +2,7 @@
 
 import type { AssignmentCandidate } from './assignment-candidate';
 
-import { Button } from '@fokus/ui';
+import { Button, Dialog, useConfirm } from '@fokus/ui';
 import {
   type LawStandaloneTaskRegistration,
   type LawTaskModel,
@@ -10,11 +10,9 @@ import {
   type LawTaskCustomField,
 } from '@fokus/contracts';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { SidePanel } from '../side-panel';
 import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
 import './new-task-panel.css';
 import { DEADLINE_DISCLAIMER } from './deadline-presentation-model';
-import { useConfirm } from '../confirm-dialog';
 import { confirmDiscardEdits, focusFirstInvalid, listedErrors } from './panel-form';
 import { ProcessBlock, useProcess } from './process-block';
 import { forecastLabel } from './schedule';
@@ -231,7 +229,7 @@ export function NewTaskPanel({ spaceId, catalog, canReadProcess, onCreated, onCl
   const forecast = selectedModelVersion ? forecastLabel(now, String(selectedModelVersion.maximumDays)) : null;
 
   return (
-    <SidePanel ref={dialog} className="task-panel law-panel" aria-labelledby="new-task-title" onDismiss={onClose}
+    <Dialog ref={dialog} className="task-panel law-panel" aria-labelledby="new-task-title" onDismiss={onClose}
       canDismiss={() => !saving && confirmDiscardEdits(dirty, confirm)}>
       <form onSubmit={submit} noValidate>
         <h2 id="new-task-title">Nova tarefa avulsa</h2>
@@ -313,7 +311,7 @@ export function NewTaskPanel({ spaceId, catalog, canReadProcess, onCreated, onCl
           )}
         </div>
       </form>
-    </SidePanel>
+    </Dialog>
   );
 }
 
