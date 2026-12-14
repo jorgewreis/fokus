@@ -178,6 +178,16 @@ test('the permission windows close with Escape, keep the focus inside and give i
   await page.goto('/sistema/perfis');
   const newProfile = page.getByRole('button', { name: 'Novo perfil' });
   await expectModalKeyboard(page, { open: () => newProfile.click(), dialog: page.getByRole('dialog', { name: 'Criar perfil' }), returnTo: newProfile });
+  // A janela é um <dialog> modal: a página atrás fica inerte e um clique no fundo fecha, como antes do Dialog do @fokus/ui.
+  await newProfile.click();
+  const create = page.getByRole('dialog', { name: 'Criar perfil' });
+  await expect(create).toBeVisible();
+  expect(await create.evaluate((element) => element instanceof HTMLDialogElement && element.matches(':modal'))).toBe(true);
+  await create.getByRole('heading', { name: 'Criar perfil' }).click();
+  await expect(create).toBeVisible();
+  await page.mouse.click(4, 4);
+  await expect(create).toBeHidden();
+  await expect(newProfile).toBeFocused();
 
   await page.goto('/sistema/usuarios');
   const more = page.getByRole('button', { name: 'Mais ações para Servidora Sintética' });

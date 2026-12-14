@@ -1,6 +1,6 @@
 'use client';
 
-import { Button, LoadingState, ModalDialog, PageShell } from '@fokus/ui';
+import { Button, Dialog, LoadingState, PageShell } from '@fokus/ui';
 import { LAW_LEGAL_PRIORITY_CODES, type LawLegalPriorityCode, type LawProcess, type LawProcessListItem, type LawProcessSummary } from '@fokus/contracts';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -283,7 +283,7 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
       )}
       {open && typeof document !== 'undefined' && createPortal(
         <ViewTransition enter="law-slide-in" exit="law-slide-out" update={processSwap} default="none">
-          <ModalDialog as="aside" key={open.cnj} className="processes-detail" aria-label="Detalhe do processo" onClose={closeProcess}>
+          <Dialog placement="none" modal={false} key={open.cnj} className="processes-detail" aria-label="Detalhe do processo" onDismiss={closeProcess}>
             <header className="pd-head">
               <div className="pd-title">
                 <h2>{open.cnj}</h2>
@@ -314,7 +314,7 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
             <footer className="pd-foot">
               <button type="button" className="fs-btn" onClick={closeProcess}>Fechar</button>
             </footer>
-          </ModalDialog>
+          </Dialog>
         </ViewTransition>,
         document.body,
       )}

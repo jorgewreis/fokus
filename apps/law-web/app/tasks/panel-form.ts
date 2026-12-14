@@ -1,5 +1,5 @@
+import type { AskConfirm } from '@fokus/ui';
 /** Helpers compartilhados pelos painéis de criação (tarefa avulsa e expedição). */
-import type { AskConfirm } from '../confirm-dialog';
 
 export const DISCARD_EDITS_MESSAGE = 'Há edições não salvas. Deseja descartá-las e fechar?';
 

@@ -6,8 +6,7 @@ import { setCustomNativeDragPreview } from '@atlaskit/pragmatic-drag-and-drop/el
 import { AnimatePresence, LayoutGroup } from 'motion/react';
 import * as m from 'motion/react-m';
 import { settleSpring } from '../motion-provider';
-import { useToast } from '../toaster';
-import { Button, ConfidentialityBadge } from '@fokus/ui';
+import { Button, ConfidentialityBadge, useToast } from '@fokus/ui';
 import { ActionMenu } from './task-table';
 import type { LawTaskCustomField, LawTaskListRow } from '@fokus/contracts';
 import { useEffect, useRef, useState } from 'react';

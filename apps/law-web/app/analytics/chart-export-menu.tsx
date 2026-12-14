@@ -3,8 +3,8 @@
 import { useRef } from 'react';
 import { FloatingMenu } from '../floating-menu';
 import { StreamIcon } from '../stream-icon';
-import { useToast } from '../toaster';
 import { downloadChartPng, downloadChartSvg, legendOf } from './chart-export';
+import { useToast } from '@fokus/ui';
 
 /** Gráficos SVG que podem ser baixados. O de colunas é HTML e já tem a tabela e o CSV auditado. */
 const CHART_SELECTOR = 'svg.analytics__donut, .analytics__plot svg, svg.heatmap__svg';

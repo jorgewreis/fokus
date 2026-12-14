@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
-import { ModalDialog } from '@fokus/ui';
+import { Dialog } from '@fokus/ui';
 import { FloatingMenu } from '../../floating-menu';
 import { stagger } from '../../analytics/charts';
 import { StreamIcon } from '../../stream-icon';
@@ -149,7 +149,7 @@ export function SubstitutesCard({ members, authorization }: { members: LawUnitMe
         </>}
       </section>
       {notice && <p className="permissions-live-notice" role="status">{notice}<button type="button" aria-label="Fechar aviso" onClick={() => setNotice('')}><StreamIcon name="Remove-Square--Streamline-Ultimate.png" /></button></p>}
-      {creating && <ModalDialog as="section" backdropClassName="permissions-modal-backdrop" className="permissions-dialog" aria-labelledby="new-sub-title" onClose={() => setCreating(false)}>
+      {creating && <Dialog placement="center" dismissOnBackdrop className="permissions-dialog law-panel" aria-labelledby="new-sub-title" onDismiss={() => setCreating(false)}>
           <div className="permissions-dialog-heading"><div><h2 id="new-sub-title">Nova substituição</h2><p>Uma substituição por chefia; uma nova troca a anterior.</p></div>
             <button type="button" aria-label="Fechar" onClick={() => setCreating(false)}><StreamIcon name="Remove-Square--Streamline-Ultimate.png" /></button></div>
           <form onSubmit={(event) => void submit(event)}>
@@ -163,7 +163,7 @@ export function SubstitutesCard({ members, authorization }: { members: LawUnitMe
             <div className="permissions-form-actions"><button type="button" className="fs-btn" onClick={() => setCreating(false)}>Cancelar</button>
               <button type="submit" className="fs-btn fs-btn-primary" disabled={saving || !substitute}>{saving ? 'Salvando…' : 'Registrar substituição'}</button></div>
           </form>
-        </ModalDialog>}
+        </Dialog>}
     </>
   );
 }

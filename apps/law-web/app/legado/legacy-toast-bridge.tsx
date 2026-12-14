@@ -2,7 +2,7 @@
 
 import { useEffect } from 'react';
 import { legacyOrigin, readLegacyMessage } from '../legacy';
-import { useToast } from '../toaster';
+import { useToast } from '@fokus/ui';
 
 /** Mostra no Fokus os avisos que as telas do site da Vara mandam à janela de cima (APP_TOAST), na fila de avisos. */
 export function LegacyToastBridge() {

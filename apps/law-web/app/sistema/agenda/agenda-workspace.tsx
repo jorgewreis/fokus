@@ -3,7 +3,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { getLawQueryClient, invalidateLaw, lawQuery, lawQueryKey, unitMembersQuery } from '../../../lib/law-query';
 import { useMemo, useState, type FormEvent } from 'react';
-import { LoadingState, ModalDialog, PageHeading, PageShell } from '@fokus/ui';
+import { Dialog, LoadingState, PageHeading, PageShell } from '@fokus/ui';
 import { LawApiError, lawSend, type LawUnitMemberView } from '../../../lib/law-api';
 import { useLawSession } from '../../session-context';
 import { nationalHolidays, type Coverage, type EventKind } from './holidays';
@@ -444,11 +444,11 @@ function FollowUpPanel({ absenceId, onClose }: { absenceId: string; onClose: () 
 }
 
 function Drawer({ title, subtitle, onClose, children }: { title: string; subtitle?: string; onClose: () => void; children: React.ReactNode }) {
-  return <ModalDialog as="section" backdropClassName="permissions-modal-backdrop ag-backdrop" className="permissions-dialog ag-drawer" aria-label={title} onClose={onClose}>
+  return <Dialog placement="side" dismissOnBackdrop className="permissions-dialog ag-drawer law-panel" aria-label={title} onDismiss={onClose}>
       <div className="permissions-dialog-heading"><div><h2>{title}</h2>{subtitle && <p>{subtitle}</p>}</div>
         <button type="button" aria-label="Fechar" onClick={onClose}>×</button></div>
       {children}
-  </ModalDialog>;
+  </Dialog>;
 }
 
 function EventPanel({ event, canManage, saving, onClose, onSave, onDelete }: {

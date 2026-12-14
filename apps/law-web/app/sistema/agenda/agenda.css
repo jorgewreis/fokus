@@ -52,8 +52,7 @@
 }
 .ag-scale-bar { grid-row: 1; border: 0; border-radius: var(--law-radius-xs); background: light-dark(#5F6D1A, oklch(0.741 0.106 118.8)); cursor: pointer; }
 
-.ag-backdrop { justify-content: flex-end; }
-.ag-drawer { width: min(440px, 100%); max-height: 100vh; height: 100%; margin: 0; border-radius: 0; overflow-y: auto; }
+.ag-drawer { width: min(440px, 100%); max-width: 100%; max-height: 100%; height: 100%; margin: 0 0 0 auto; border-radius: 0; overflow-y: auto; }
 .ag-form { display: grid; gap: 12px; }
 .ag-dates { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .ag-form select, .ag-form textarea, .ag-drawer select { width: 100%; font: inherit; border: 1px solid light-dark(#DCD6E6, oklch(0.342 0.02 302.9)); border-radius: var(--law-radius-md); padding: 6px 8px; background: light-dark(#fff, oklch(0.245 0.012 300)); }

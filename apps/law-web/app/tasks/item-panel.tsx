@@ -2,7 +2,7 @@
 
 import type { AssignmentCandidate } from './assignment-candidate';
 
-import { Button, LoadingState } from '@fokus/ui';
+import { Button, Dialog, LoadingState } from '@fokus/ui';
 import {
   EXPEDITION_PRIORITIES,
   LAW_SIGNATURE_STAGE,
@@ -15,7 +15,6 @@ import {
   type LawWorkTaskUpdate,
 } from '@fokus/contracts';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { SidePanel } from '../side-panel';
 import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
 import { AllocationFields, type AllocationChoice } from './allocation-fields';
 import {
@@ -83,12 +82,12 @@ function Panel({ title, saving, onClose, onSubmit, children }: {
   title: string; saving: boolean; onClose: () => void; onSubmit: () => void; children: ReactNode;
 }) {
   return (
-    <SidePanel className="task-panel law-panel" aria-labelledby="item-panel-title" onDismiss={onClose} canDismiss={() => !saving}>
+    <Dialog className="task-panel law-panel" aria-labelledby="item-panel-title" onDismiss={onClose} canDismiss={() => !saving}>
       <form onSubmit={(event: FormEvent) => { event.preventDefault(); onSubmit(); }} noValidate>
         <h2 id="item-panel-title">{title}</h2>
         {children}
       </form>
-    </SidePanel>
+    </Dialog>
   );
 }
 

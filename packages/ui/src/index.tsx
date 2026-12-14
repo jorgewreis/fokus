@@ -2,7 +2,9 @@ import type { ReactNode } from 'react';
 import { EmptyIllustration, type EmptyIllustrationKind } from './illustrations';
 
 export { Button, Checkbox, buttonClassName, type ButtonAppearance, type ButtonProps, type CheckboxProps } from './button';
-export { ModalDialog, useModalDialog, type ModalDialogProps } from './modal-dialog';
+export { Dialog, type DialogPlacement, type DialogProps } from './dialog';
+export { ConfirmProvider, useConfirm, type AskConfirm, type ConfirmOptions } from './confirm-dialog';
+export { TOAST_MS, ToastProvider, VISIBLE_TOASTS, useToast, type ToastInput } from './toaster';
 export { EmptyIllustration, type EmptyIllustrationKind } from './illustrations';
 export { LoadingState, Skeleton, SkeletonLines, type LoadingStateProps, type SkeletonVariant } from './skeleton';
 export { KpiChange, KpiNumber, KpiTile, Sparkline, kpiChangeText, kpiChangeTone, sparklinePath, type KpiChangeTone, type KpiChangeValue, type KpiTileProps } from './kpi';

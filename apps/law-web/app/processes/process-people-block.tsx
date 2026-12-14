@@ -1,7 +1,7 @@
 'use client';
 
 import { LAW_PROCESS_PERSON_ROLES, LAW_PROCESS_PERSON_ROLE_LABELS, type LawPersonListItem, type LawProcessPeople, type LawProcessPerson, type LawProcessPersonRole } from '@fokus/contracts';
-import { ModalDialog } from '@fokus/ui';
+import { Dialog } from '@fokus/ui';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
@@ -34,10 +34,10 @@ export const peopleCountText = (count: number) => (count === 0 ? 'Nenhuma pessoa
 /** Janela sobre o card (Vincular pessoa, Alterar papel): erro dentro da janela e botões de mesma altura no rodapé. */
 function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   return (
-    <ModalDialog backdropClassName="pd-modal-backdrop" className="pd-modal" aria-label={title} onClose={onClose}>
+    <Dialog placement="none" dismissOnBackdrop className="pd-modal" aria-label={title} onDismiss={onClose}>
       <h3>{title}</h3>
       {children}
-    </ModalDialog>
+    </Dialog>
   );
 }
 
