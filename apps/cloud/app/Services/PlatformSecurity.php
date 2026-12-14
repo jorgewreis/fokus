@@ -46,6 +46,18 @@ class PlatformSecurity
         }
     }
 
+    public function recentMfaFailures(PlatformAdmin $admin): int
+    {
+        return DB::table('platform_login_attempts')->where('platform_admin_id', $admin->id)->where('outcome', 'mfa_failed')
+            ->where('created_at', '>=', now()->subMinutes(10))->count();
+    }
+
+    public function lockAfterMfaFailures(PlatformAdmin $admin, Request $request, PlatformAudit $audit): void
+    {
+        $admin->forceFill(['locked_until' => now()->addMinutes(10)])->save();
+        $audit->record($admin->id, 'backoffice.account_temporarily_locked', 'platform_admin', $admin->id, reason: 'Cinco códigos do autenticador inválidos em dez minutos.', after: $this->maskedAdmin($admin), request: $request);
+    }
+
     public function resetFailures(PlatformAdmin $admin): void
     {
         $admin->forceFill(['failed_login_count' => 0, 'failed_login_window_started_at' => null, 'locked_until' => null])->save();

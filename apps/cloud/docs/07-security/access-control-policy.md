@@ -81,6 +81,32 @@ e o shell Law mostram aviso acessivel e o encerramento da sessao, e o botao Sair
 encerra o suporte em vez do logout do cliente. Sem sessao de suporte, o 401
 continua levando ao login.
 
+O registro da sessao de suporte e o evento `backoffice.support_access_started`
+sao gravados na mesma transacao e antes de autenticar como o cliente. Se a
+auditoria falhar, a sessao nao e criada e ninguem entra sem rastro (REI-790, S11).
+
+### Leituras auditadas
+
+Telas que mostram dados pessoais gravam um evento de leitura em
+`platform_audit_events`, alem das listagens comerciais que ja faziam isso:
+
+| Leitura | Evento |
+| -- | -- |
+| Lista de interessados em produto | `backoffice.product_interests_viewed` |
+| Detalhe de um interessado | `backoffice.product_interest_viewed` |
+| Lista de contas internas | `backoffice.platform_admins_viewed` |
+| Eventos de seguranca de uma conta interna | `backoffice.platform_admin_security_events_viewed` |
+| Detalhe de voucher, com os resgates | `backoffice.voucher_viewed` |
+
+O evento dos eventos de seguranca e gravado depois da consulta, para nao
+aparecer na propria lista que ela devolve.
+
+### Busca por trecho
+
+As buscas do Backoffice usam `whereAnyContains`, que trata `%` e `_` digitados
+como texto e escapa com `ESCAPE '!'` (igual em MySQL e SQLite). As colunas vem
+sempre do codigo, nunca da requisicao (REI-790, S16).
+
 ## Controles obrigatorios
 
 - Middleware de autenticacao.

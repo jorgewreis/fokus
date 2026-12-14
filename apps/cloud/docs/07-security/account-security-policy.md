@@ -48,9 +48,18 @@ revogados individualmente. Nao poderao contornar exigencias especificas para
 
 ## Identidades internas do Backoffice
 
-Esta secao prevalece para `platform_admins`: o MFA por e-mail e obrigatorio,
-mesmo que o MFA de contas clientes permaneça opcional. O desafio tem seis
-digitos, validade de 10 minutos, cinco tentativas e reenvio apos 60 segundos.
+Esta secao prevalece para `platform_admins`: o MFA por aplicativo autenticador
+(TOTP) e obrigatorio, mesmo que o MFA de contas clientes permaneça opcional. A
+etapa da senha vale 10 minutos e cada codigo so pode ser usado uma vez.
+
+As falhas de codigo contam por conta, em `platform_login_attempts` com
+`outcome = mfa_failed`, e nao pela sessao: refazer o login nao zera o contador.
+Cinco codigos invalidos em 10 minutos bloqueiam a conta por 10 minutos, encerram
+a etapa pendente e geram `backoffice.account_temporarily_locked` (REI-790, S12).
+
+O login confere a senha mesmo quando o e-mail nao tem conta interna, contra um
+hash ficticio, para que o tempo de resposta nao revele quais e-mails estao
+cadastrados (REI-790, S17). O login de clientes ja seguia esse padrao.
 
 Tres falhas de senha em 10 minutos causam bloqueio temporario de 10 minutos;
 cinco falhas em 24 horas exigem desbloqueio por superadministrador. Cinco

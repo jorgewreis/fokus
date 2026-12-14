@@ -18,8 +18,10 @@ use Illuminate\Validation\Rule;
 
 class PlatformAdminController extends Controller
 {
-    public function index()
+    public function index(Request $request, PlatformAudit $audit)
     {
+        $audit->record($request->user()->id, 'backoffice.platform_admins_viewed', request: $request);
+
         return response()->json(['admins' => PlatformAdmin::with('role.permissions')->orderBy('name')->get()->map(fn (PlatformAdmin $admin) => $this->payload($admin))]);
     }
 
@@ -204,9 +206,13 @@ class PlatformAdminController extends Controller
         return response()->json(['message' => 'Conta interna desativada.']);
     }
 
-    public function securityEvents(PlatformAdmin $admin)
+    public function securityEvents(Request $request, PlatformAdmin $admin, PlatformAudit $audit)
     {
-        return response()->json(['events' => DB::table('platform_audit_events')->where('entity_type', 'platform_admin')->where('entity_id', $admin->id)->orderByDesc('created_at')->limit(100)->get()]);
+        $events = DB::table('platform_audit_events')->where('entity_type', 'platform_admin')->where('entity_id', $admin->id)->orderByDesc('created_at')->limit(100)->get();
+        // Gravado depois da leitura, para a própria consulta não aparecer na lista que ela devolve.
+        $audit->record($request->user()->id, 'backoffice.platform_admin_security_events_viewed', 'platform_admin', $admin->id, request: $request);
+
+        return response()->json(['events' => $events]);
     }
 
     /**
