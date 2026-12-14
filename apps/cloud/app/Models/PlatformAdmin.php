@@ -19,7 +19,7 @@ class PlatformAdmin extends Authenticatable
 
     protected function casts(): array
     {
-        return ['password' => 'hashed', 'email_verified_at' => 'datetime', 'last_login_at' => 'datetime', 'failed_login_window_started_at' => 'datetime', 'locked_until' => 'datetime', 'manual_blocked_at' => 'datetime', 'deactivated_at' => 'datetime', 'totp_enabled_at' => 'datetime'];
+        return ['password' => 'hashed', 'email_verified_at' => 'datetime', 'last_login_at' => 'datetime', 'failed_login_window_started_at' => 'datetime', 'locked_until' => 'datetime', 'manual_blocked_at' => 'datetime', 'deactivated_at' => 'datetime', 'totp_enabled_at' => 'datetime', 'session_generation' => 'integer'];
     }
 
     public function role()

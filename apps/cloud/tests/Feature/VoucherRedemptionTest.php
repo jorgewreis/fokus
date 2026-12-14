@@ -262,6 +262,38 @@ class VoucherRedemptionTest extends TestCase
         Http::assertSentCount(1);
     }
 
+    public function test_invalid_voucher_does_not_leave_a_started_checkout_attempt(): void
+    {
+        [$user, $companyId] = $this->customerContext();
+        $admin = $this->platformAdmin();
+        [$product, $plan] = $this->voucher($admin, 'VALIDCODE');
+        Http::fake([
+            'https://api.mercadopago.com/preapproval' => Http::response(['id' => 'preapproval-after-invalid', 'init_point' => 'https://mercadopago.test/checkout'], 201),
+        ]);
+        $payload = [
+            'product_code' => $product->code,
+            'items' => $this->planItems(),
+            'cycle' => 'monthly',
+            'selection_mode' => 'plan',
+            'plan_code' => $plan->code,
+            'voucher_code' => 'NAOEXISTE',
+        ];
+        $headers = ['Idempotency-Key' => 'checkout-invalid-voucher-key'];
+
+        foreach ([1, 2] as $attempt) {
+            $this->actingAs($user)->withSession(['active_company_id' => $companyId])
+                ->withHeaders($headers)->postJson('/api/subscriptions/checkout', $payload)
+                ->assertUnprocessable()->assertJsonPath('message', 'Voucher inválido ou indisponível.');
+        }
+        $this->assertDatabaseCount('billing_checkout_attempts', 0);
+        Http::assertNothingSent();
+
+        $this->actingAs($user)->withSession(['active_company_id' => $companyId])
+            ->withHeaders($headers)->postJson('/api/subscriptions/checkout', [...$payload, 'voucher_code' => 'VALIDCODE'])
+            ->assertCreated();
+        $this->assertDatabaseHas('billing_checkout_attempts', ['company_id' => $companyId, 'status' => 'completed']);
+    }
+
     public function test_repeated_preapproval_webhook_does_not_change_subscription_version_or_duplicate_redemption(): void
     {
         [$user, $companyId] = $this->customerContext();
@@ -357,6 +389,23 @@ class VoucherRedemptionTest extends TestCase
 
         $this->actingAs($admin, 'platform')->deleteJson("/api/backoffice/vouchers/{$pendingVoucherId}", ['reason' => 'Reserva pendente.'])
             ->assertUnprocessable();
+    }
+
+    public function test_voucher_with_closed_checkout_reservation_cannot_be_deleted(): void
+    {
+        [, $companyId] = $this->customerContext();
+        $admin = $this->platformAdmin();
+        [, , $voucherId] = $this->voucher($admin, 'RELEASEDHIST');
+        DB::table('voucher_redemption_reservations')->insert([
+            'id' => PrefixedUlid::make('VRR'), 'voucher_id' => $voucherId, 'company_id' => $companyId, 'request_key' => 'released-history',
+            'status' => 'released', 'snapshot' => json_encode(['code' => 'RELEASEDHIST']), 'reserved_at' => now()->subHour(),
+            'expires_at' => now()->subMinutes(30), 'released_at' => now()->subMinutes(40), 'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        $this->actingAs($admin, 'platform')->deleteJson("/api/backoffice/vouchers/{$voucherId}", ['reason' => 'Limpeza.'])
+            ->assertUnprocessable()->assertJsonPath('message', 'Vouchers já usados em checkout não podem ser excluídos. Pause o voucher para impedir novos usos.');
+        $this->assertDatabaseHas('vouchers', ['id' => $voucherId]);
+        $this->assertDatabaseHas('voucher_redemption_reservations', ['voucher_id' => $voucherId, 'status' => 'released']);
     }
 
     public function test_voucher_bound_to_plan_cannot_be_used_on_another_plan(): void

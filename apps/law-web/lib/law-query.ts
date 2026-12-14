@@ -5,8 +5,8 @@
  */
 import { QueryClient, isServer, queryOptions, useQuery } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
-import type { LawWorkSpaceSummary } from '@fokus/contracts';
-import { LawApiError, lawGet } from './law-api';
+import type { LawUnitMember, LawWorkSpaceSummary } from '@fokus/contracts';
+import { LawApiError, lawGet, type LawUnitMemberView } from './law-api';
 
 /** Uma leitura com menos de 30 s é reaproveitada ao trocar de tela; mais velha que isso, é refeita em segundo plano. */
 export const LAW_STALE_MS = 30_000;
@@ -64,6 +64,22 @@ export function invalidateLaw(prefix: string): Promise<void> {
     predicate: (query) => query.queryKey[0] === 'law' && typeof query.queryKey[1] === 'string' && query.queryKey[1].startsWith(prefix),
   });
 }
+
+/**
+ * Uma leitura qualquer pelo cache, para código fora de componentes (funções `load()`, `Promise.all`).
+ * Sem `fresh`, devolve a resposta do cache se ainda estiver nova. Com `fresh`, sempre lê do servidor; a resposta
+ * também atualiza o cache, então as outras telas que mostram o mesmo recurso passam a ver o valor novo.
+ * Use `fresh` em telas que releem o que acabaram de gravar.
+ */
+export function fetchLaw<T>(path: string, options: { fresh?: boolean; guard?: (value: unknown) => value is T } = {}): Promise<T> {
+  return getLawQueryClient().fetchQuery({ ...lawQuery<T>(path, options.guard), staleTime: options.fresh ? 0 : LAW_STALE_MS });
+}
+
+/** Leituras de cadastro que várias telas pedem: uma chave para cada caminho, dividida por todas. */
+export const unitMembersQuery = () => lawQuery<LawUnitMemberView[]>('/authorization/members');
+export const spaceMembersQuery = (base: string) => lawQuery<LawUnitMember[]>(`${base}/members`);
+export const taskCatalogQuery = <T>(base: string) => lawQuery<T>(`${base}/task-catalog`);
+export const unitSummaryQuery = <T>() => lawQuery<T>('/unit/summary');
 
 const isSpaceList = (value: unknown): value is LawWorkSpaceSummary[] => Array.isArray(value);
 export const workspacesQuery = () => lawQuery<LawWorkSpaceSummary[]>('/workspaces', isSpaceList);

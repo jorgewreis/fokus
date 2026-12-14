@@ -62,7 +62,7 @@
             try { const response = await FokusApi.request(`/subscriptions/${button.dataset.cancel}/change`, { method: 'POST', body: { type: button.dataset.type } }); message.textContent = response.message; location.reload(); } catch (error) { message.textContent = error.message; }
           });
           document.querySelectorAll('[data-delete]').forEach((button) => button.onclick = async () => {
-            if (!confirm('Esta ação excluirá definitivamente a assinatura e seus registros relacionados. Deseja continuar?')) return;
+            if (!confirm('A assinatura sairá da sua lista. O histórico de cobrança continua guardado pela Fokus para auditoria. Deseja continuar?')) return;
             try { const response = await FokusApi.request(`/subscriptions/${button.dataset.delete}`, { method: 'DELETE' }); message.textContent = response.message; location.reload(); } catch (error) { message.textContent = error.message; }
           });
         } catch (error) {

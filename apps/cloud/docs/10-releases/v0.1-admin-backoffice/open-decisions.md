@@ -61,7 +61,7 @@ Toda nova duvida deve ser classificada como:
 | Escopo do voucher | Fluxo completo de reserva, confirmação e snapshot; Mercado Pago billing avançado permanece no Marco 6. |
 | commercial_credit | Crédito fixo limitado à primeira cobrança, sem carteira ou recorrência. |
 | Edição | Permitida antes do primeiro resgate; após resgate, somente pausa, reativação e encerramento. |
-| Publicação | Apenas atual pode ser removida; restaura a anterior e protege histórico. |
+| Publicação | Apenas atual pode ser removida, e só se nenhuma assinatura foi vendida nela; restaura a anterior e protege histórico. Desde 14/12/2026 (REI-789), assinatura excluída pelo cliente é exclusão lógica. |
 | Contrato | Catálogo público permanece em 0.0.3; release do conjunto é 0.0.4. |
 
 ## Decisoes fechadas no Marco 5 / 0.0.5
