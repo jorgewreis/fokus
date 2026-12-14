@@ -102,7 +102,8 @@ test('shows the empty and the failure states', async ({ page }) => {
   const failing = await page.context().newPage();
   await mockApi(failing, { ...replies(reader), 'GET /agenda/events': { status: 500, body: { error: 'boom' } } });
   await failing.goto('/sistema/agenda');
-  await expect(failing.getByRole('alert').filter({ hasText: 'agenda' })).toContainText('Não foi possível carregar a agenda');
+  // A leitura e as duas repetições automáticas falham (1 s e 2 s de espera) antes da tela de falha (Etapa 3b).
+  await expect(failing.getByRole('alert').filter({ hasText: 'agenda' })).toContainText('Não foi possível carregar a agenda', { timeout: 10_000 });
   await expect(failing.getByRole('button', { name: 'Tentar novamente' })).toBeVisible();
 });
 
