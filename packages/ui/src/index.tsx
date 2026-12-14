@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { EmptyIllustration, type EmptyIllustrationKind } from './illustrations';
 
+export { Button, Checkbox, buttonClassName, type ButtonAppearance, type ButtonProps, type CheckboxProps } from './button';
 export { ModalDialog, useModalDialog, type ModalDialogProps } from './modal-dialog';
 export { EmptyIllustration, type EmptyIllustrationKind } from './illustrations';
 export { LoadingState, Skeleton, SkeletonLines, type LoadingStateProps, type SkeletonVariant } from './skeleton';

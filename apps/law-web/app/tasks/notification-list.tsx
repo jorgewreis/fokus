@@ -1,9 +1,8 @@
 'use client';
 
 import { tipProps } from '../hint-layer';
-import Button from '../action-button';
+import { Button, ConfidentialityBadge, EmptyState, LoadingState } from '@fokus/ui';
 import type { LawMessageChannelCode, LawMessageChannelState, LawMessagePreview, LawNotification, LawNotificationList, LawNotificationType } from '@fokus/contracts';
-import { ConfidentialityBadge, EmptyState, LoadingState } from '@fokus/ui';
 import Link from 'next/link';
 import { Fragment, useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { PanelHeading } from '../gsap/panel-heading';

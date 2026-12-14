@@ -12,16 +12,15 @@ import {
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { SidePanel } from '../side-panel';
 import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
-import Button from '../action-button';
+import { Button, Checkbox, LoadingState } from '@fokus/ui';
 import { documentLabels, formatDocumentNumber, formatPhone, formatPostalCode } from './person-format';
 import {
-  categoryOfNumber, checkEntry, draftOf, emptyCompany, emptyDocument, emptyEntries, ensurePrimary, isEntryBlank, natureText,
+  categoryOfNumber, checkEntry, draftOf, emptyDocument, emptyEntries, formatPersonName, ensurePrimary, isEntryBlank, natureText,
   toRegistration, withEntry, withNature, withPrimary,
-  type Draft, type DraftList, type EntryList, type Entries,
+  type Draft, type EntryList, type Entries,
 } from './person-form-model';
 
-import { phoneDigitsOf, usePersonProcesses, placeholders, COMPANY_LIMIT, useCompanies, companyChoices, Section, EntryBox, EntryItems, EntryItem, RemoveButton } from './person-parts';
-import { LoadingState } from '@fokus/ui';
+import { phoneDigitsOf, usePersonProcesses, placeholders, COMPANY_LIMIT, useCompanies, companyChoices, Section, EntryBox, EntryItems, EntryItem } from './person-parts';
 
 const failures: Record<string, string> = {
   invalid_person: 'Confira os dados informados. Telefone brasileiro precisa de DDD válido (celular com 9 dígitos, fixo com 8) e a data de nascimento precisa ser anterior a hoje.',
@@ -113,15 +112,49 @@ function PersonForm({ title, person, editable, canDelete, onCancel, onSaved, onD
   const text = natureText[draft.nature];
   const [companyQuery, setCompanyQuery] = useState('');
   const companies = useCompanies(editable && !legal, companyQuery, person);
-  const companyOptions = companyChoices(companies, draft.companies.map((company) => company.companyId));
+  const companyOptions = companyChoices(companies, [...draft.companies.map((company) => company.companyId), entries.companies.companyId]);
+  const companyLabel = (id: string) => companyOptions.find((option) => option.id === id)?.name ?? companies.names.get(id) ?? id;
+
+  // Consulta do CEP (ViaCEP pela API): com os oito dígitos, preenche logradouro, bairro, cidade e UF e leva ao número.
+  // Como pede o dicionário de domínio, o que o CEP devolveu fica bloqueado até o CEP mudar; o que veio vazio segue editável.
+  const [postal, setPostal] = useState<{ text: string; tone: 'note' | 'error' }>({ text: 'Digite o CEP para preencher o endereço.', tone: 'note' });
+  const [postalLocked, setPostalLocked] = useState<ReadonlySet<'street' | 'district' | 'city' | 'state'>>(new Set());
+  const postalAsked = useRef('');
+  const addressNumber = useRef<HTMLInputElement>(null);
+  async function lookUpPostalCode(postalCode: string) {
+    const digits = postalCode.replace(/\D/g, '');
+    if (postalAsked.current !== digits) setPostalLocked(new Set());
+    if (digits.length !== 8) {
+      postalAsked.current = '';
+      setPostal({ text: 'Digite o CEP para preencher o endereço.', tone: 'note' });
+      return;
+    }
+    if (postalAsked.current === digits) return;
+    postalAsked.current = digits;
+    setPostal({ text: 'Buscando o endereço do CEP…', tone: 'note' });
+    try {
+      const found = await lawGet<{ street: string; district: string; city: string; state: string }>(`/people/postal-codes/${digits}`);
+      if (postalAsked.current !== digits) return;
+      // CEP de cidade inteira vem sem logradouro e bairro: o que já foi digitado nesses campos fica.
+      setEntries((current) => ({ ...current, addresses: {
+        ...current.addresses,
+        street: found.street || current.addresses.street,
+        district: found.district || current.addresses.district,
+        city: found.city,
+        state: found.state,
+      } }));
+      setPostalLocked(new Set([...(found.street ? ['street' as const] : []), ...(found.district ? ['district' as const] : []), 'city', 'state']));
+      setPostal({ text: found.street ? 'Endereço preenchido pelo CEP; para mudá-lo, mude o CEP. Informe o número.' : 'CEP da cidade inteira: informe o logradouro e o bairro.', tone: 'note' });
+      addressNumber.current?.focus();
+    } catch (failure) {
+      if (postalAsked.current !== digits) return;
+      setPostal(failure instanceof LawApiError && failure.status === 404
+        ? { text: 'CEP não encontrado. Confira o número ou preencha o endereço.', tone: 'error' }
+        : { text: 'A consulta de CEP não respondeu. Preencha o endereço.', tone: 'error' });
+    }
+  }
 
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft((current) => ({ ...current, [key]: value }));
-  const setRow = <K extends DraftList>(key: K, index: number, patch: Partial<Draft[K][number]>) =>
-    setDraft((current) => ({ ...current, [key]: current[key].map((row, at) => (at === index ? { ...row, ...patch } : row)) }));
-  const addRow = <K extends DraftList>(key: K, row: Draft[K][number]) =>
-    setDraft((current) => ({ ...current, [key]: [...current[key], row] }));
-  const removeRow = (key: DraftList, index: number) =>
-    setDraft((current) => ({ ...current, [key]: current[key].filter((_, at) => at !== index) }));
   const busy = (value: boolean) => { setSaving(value); onBusy(value); };
 
   const setEntry = <K extends EntryList>(list: K, patch: Partial<Entries[K]>) => {
@@ -130,6 +163,12 @@ function PersonForm({ title, person, editable, canDelete, onCancel, onSaved, onD
   };
   const clearEntry = (list: EntryList, from: Draft) => {
     setEntries((current) => ({ ...current, [list]: emptyEntries(from.nature, from)[list] }));
+    if (list === 'companies') setCompanyQuery('');
+    if (list === 'addresses') {
+      postalAsked.current = '';
+      setPostalLocked(new Set());
+      setPostal({ text: 'Digite o CEP para preencher o endereço.', tone: 'note' });
+    }
     setEditingAt((current) => ({ ...current, [list]: undefined }));
     setEntryError((current) => ({ ...current, [list]: undefined }));
   };
@@ -147,6 +186,12 @@ function PersonForm({ title, person, editable, canDelete, onCancel, onSaved, onD
     clearEntry(list, next);
   }
   function editEntry(list: EntryList, index: number) {
+    if (list === 'addresses') {
+      // Endereço já salvo volta todo editável; o CEP só é consultado de novo se mudar.
+      postalAsked.current = draft.addresses[index].postalCode.replace(/\D/g, '');
+      setPostalLocked(new Set());
+      setPostal({ text: 'Mude o CEP para preencher o endereço de novo.', tone: 'note' });
+    }
     setEntries((current) => ({ ...current, [list]: { ...draft[list][index] } }));
     setEditingAt((current) => ({ ...current, [list]: index }));
     setEntryError((current) => ({ ...current, [list]: undefined }));
@@ -234,7 +279,9 @@ function PersonForm({ title, person, editable, canDelete, onCancel, onSaved, onD
         <Section title={text.section}>
           <label>{text.name}
             <input type="text" value={draft.fullName} maxLength={255} autoFocus={editable} {...invalid('fullName')}
-              onChange={(event) => set('fullName', event.target.value)} />
+              onChange={(event) => set('fullName', event.target.value)}
+              // Pessoa física: ao sair do campo, o nome fica com iniciais maiúsculas, como será gravado.
+              onBlur={(event) => { if (!legal) set('fullName', formatPersonName(event.target.value)); }} />
           </label>
           {error('fullName')}
           <div className="people-form__row">
@@ -304,24 +351,31 @@ function PersonForm({ title, person, editable, canDelete, onCancel, onSaved, onD
           {editable && (
             <EntryBox label="Novo endereço" addLabel="Adicionar endereço" updateLabel="Atualizar endereço" editing={editingAt.addresses !== undefined} error={entryError.addresses}
               full={draft.addresses.length >= LAW_PERSON_LIST_MAX && editingAt.addresses === undefined} onAdd={() => addEntry('addresses')} onCancel={() => clearEntry('addresses', draft)}>
+              <div className="people-form__row people-form__row--postal">
+                <label>CEP<input type="text" inputMode="numeric" value={entries.addresses.postalCode} placeholder="00000-000" aria-describedby="people-form-postal-status"
+                  onChange={(event) => {
+                    const postalCode = formatPostalCode(event.target.value);
+                    setEntry('addresses', { postalCode });
+                    void lookUpPostalCode(postalCode);
+                  }} /></label>
+                <p id="people-form-postal-status" className={postal.tone === 'error' ? 'panel-error' : 'panel-note'} aria-live="polite">{postal.text}</p>
+              </div>
               <div className="people-form__row people-form__row--street">
-                <label>Logradouro<input type="text" value={entries.addresses.street} maxLength={200}
+                <label>Logradouro<input type="text" value={entries.addresses.street} maxLength={200} readOnly={postalLocked.has('street')}
                   onChange={(event) => setEntry('addresses', { street: event.target.value })} /></label>
-                <label>Número<input type="text" value={entries.addresses.number} maxLength={20} onChange={(event) => setEntry('addresses', { number: event.target.value })} /></label>
+                <label>Número<input ref={addressNumber} type="text" value={entries.addresses.number} maxLength={20} onChange={(event) => setEntry('addresses', { number: event.target.value })} /></label>
               </div>
               <div className="people-form__row">
                 <label>Complemento<input type="text" value={entries.addresses.complement} maxLength={120} onChange={(event) => setEntry('addresses', { complement: event.target.value })} /></label>
-                <label>Bairro<input type="text" value={entries.addresses.district} maxLength={120} onChange={(event) => setEntry('addresses', { district: event.target.value })} /></label>
+                <label>Bairro<input type="text" value={entries.addresses.district} maxLength={120} readOnly={postalLocked.has('district')} onChange={(event) => setEntry('addresses', { district: event.target.value })} /></label>
               </div>
               <div className="people-form__row people-form__row--city">
-                <label>Cidade<input type="text" value={entries.addresses.city} maxLength={120} onChange={(event) => setEntry('addresses', { city: event.target.value })} /></label>
+                <label>Cidade<input type="text" value={entries.addresses.city} maxLength={120} readOnly={postalLocked.has('city')} onChange={(event) => setEntry('addresses', { city: event.target.value })} /></label>
                 <label>UF
-                  <select value={entries.addresses.state} onChange={(event) => setEntry('addresses', { state: event.target.value })}>
+                  <select value={entries.addresses.state} disabled={postalLocked.has('state')} onChange={(event) => setEntry('addresses', { state: event.target.value })}>
                     {LAW_BRAZIL_STATES.map((state) => <option key={state} value={state}>{state}</option>)}
                   </select>
                 </label>
-                <label>CEP<input type="text" inputMode="numeric" value={entries.addresses.postalCode} placeholder="00000-000"
-                  onChange={(event) => setEntry('addresses', { postalCode: formatPostalCode(event.target.value) })} /></label>
               </div>
             </EntryBox>
           )}
@@ -357,10 +411,7 @@ function PersonForm({ title, person, editable, canDelete, onCancel, onSaved, onD
                 <label>Descrição<input type="text" value={entries.phones.label} maxLength={40} placeholder="Recado, trabalho…"
                   onChange={(event) => setEntry('phones', { label: event.target.value })} /></label>
               </div>
-              <label className="people-form__nature-option">
-                <input type="checkbox" checked={entries.phones.primary} onChange={(event) => setEntry('phones', { primary: event.target.checked })} />
-                Telefone principal
-              </label>
+              <Checkbox label="Telefone principal" isChecked={entries.phones.primary} onChange={(event) => setEntry('phones', { primary: event.target.checked })} />
             </EntryBox>
           )}
           <EntryItems label="Telefones informados">
@@ -383,10 +434,7 @@ function PersonForm({ title, person, editable, canDelete, onCancel, onSaved, onD
                 <label>Descrição<input type="text" value={entries.whatsapps.label} maxLength={40} placeholder="Pessoal, trabalho…"
                   onChange={(event) => setEntry('whatsapps', { label: event.target.value })} /></label>
               </div>
-              <label className="people-form__nature-option">
-                <input type="checkbox" checked={entries.whatsapps.primary} onChange={(event) => setEntry('whatsapps', { primary: event.target.checked })} />
-                Canal principal
-              </label>
+              <Checkbox label="Canal principal" isChecked={entries.whatsapps.primary} onChange={(event) => setEntry('whatsapps', { primary: event.target.checked })} />
             </EntryBox>
           )}
           <EntryItems label="Canais WhatsApp informados">
@@ -418,43 +466,47 @@ function PersonForm({ title, person, editable, canDelete, onCancel, onSaved, onD
         </Section>
 
         {!legal && (
-          <Section title="Pessoas jurídicas vinculadas" empty="Nenhuma pessoa jurídica vinculada." count={draft.companies.length}
-            add={editable && draft.companies.length < LAW_PERSON_LIST_MAX && (companyOptions.length > 0 || companyQuery) ? () => addRow('companies', emptyCompany()) : undefined}
-            addLabel="Vincular pessoa jurídica">
-            {editable && (companies.list.length > 0 || companyQuery) && (
-              <label>Buscar pessoa jurídica
-                <input type="search" value={companyQuery} maxLength={255} placeholder="Razão social ou nome fantasia"
-                  onChange={(event) => setCompanyQuery(event.target.value)} />
-              </label>
-            )}
+          <Section title="Pessoas jurídicas vinculadas" empty="Nenhuma pessoa jurídica vinculada." count={draft.companies.length}>
             {editable && companies.status === 'failed' && <p className="panel-error">Não foi possível carregar as pessoas jurídicas da unidade.</p>}
             {editable && companies.status === 'ready' && companies.list.length === 0 && (
               <p className="panel-note">{companyQuery.trim()
                 ? 'Nenhuma pessoa jurídica encontrada com essa busca.'
                 : 'Cadastre primeiro a pessoa jurídica para vinculá-la aqui.'}</p>
             )}
-            {editable && companies.list.length >= COMPANY_LIMIT && (
-              <p className="panel-note">Mostrando as primeiras {COMPANY_LIMIT} pessoas jurídicas. Busque pelo nome para encontrar as demais.</p>
-            )}
-            {draft.companies.map((company, index) => (
-              <div key={index} className="people-form__item" role="group" aria-label={`Vínculo ${index + 1}`}>
+            {editable && (companyOptions.length > 0 || companyQuery) && (
+              <EntryBox label="Novo vínculo" addLabel="Vincular pessoa jurídica" updateLabel="Atualizar vínculo" editing={editingAt.companies !== undefined} error={entryError.companies}
+                full={draft.companies.length >= LAW_PERSON_LIST_MAX && editingAt.companies === undefined} onAdd={() => addEntry('companies')} onCancel={() => clearEntry('companies', draft)}>
+                {/* O Enter na busca só busca: não vincula a pessoa jurídica que estiver escolhida. */}
+                <label>Buscar pessoa jurídica
+                  <input type="search" value={companyQuery} maxLength={255} placeholder="Razão social ou nome fantasia"
+                    onChange={(event) => setCompanyQuery(event.target.value)}
+                    onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); event.stopPropagation(); } }} />
+                </label>
+                {companies.list.length >= COMPANY_LIMIT && (
+                  <p className="panel-note">Mostrando as primeiras {COMPANY_LIMIT} pessoas jurídicas. Busque pelo nome para encontrar as demais.</p>
+                )}
                 <div className="people-form__row">
                   <label>Pessoa jurídica
-                    <select value={company.companyId} {...invalid(`companies.${index}`)}
-                      onChange={(event) => setRow('companies', index, { companyId: event.target.value })}>
+                    <select value={entries.companies.companyId} onChange={(event) => setEntry('companies', { companyId: event.target.value })}>
                       <option value="">Escolha…</option>
                       {companyOptions.map((option) => <option key={option.id} value={option.id}>{option.name}</option>)}
                     </select>
                   </label>
                   <label>Função
-                    <input type="text" value={company.role} maxLength={80} placeholder="Sócio, representante legal, empregado…"
-                      onChange={(event) => setRow('companies', index, { role: event.target.value })} />
+                    <input type="text" value={entries.companies.role} maxLength={80} placeholder="Sócio, representante legal, empregado…"
+                      onChange={(event) => setEntry('companies', { role: event.target.value })} />
                   </label>
                 </div>
-                {error(`companies.${index}`)}
-                {editable && <RemoveButton label={`Remover vínculo ${index + 1}`} onClick={() => removeRow('companies', index)} />}
-              </div>
-            ))}
+              </EntryBox>
+            )}
+            <EntryItems label="Pessoas jurídicas vinculadas">
+              {draft.companies.map((company, index) => (
+                <EntryItem key={index} name={`Vínculo ${index + 1}`} editable={editable} error={shown[`companies.${index}`]}
+                  onEdit={() => editEntry('companies', index)} onRemove={() => removeEntry('companies', index)}>
+                  <strong>{companyLabel(company.companyId)}</strong>{company.role ? <span> · {company.role}</span> : null}
+                </EntryItem>
+              ))}
+            </EntryItems>
           </Section>
         )}
 

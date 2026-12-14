@@ -8,7 +8,7 @@ quando o carregamento ou a responsabilidade de um arquivo mudar.
 
 | Arquivo ou origem | Classificação | Regra |
 | --- | --- | --- |
-| `node_modules/fokus-styles` | Pacote instalado | Cloud fixa a faixa `^2.7.0`; lockfile e pacote instalado resolvem `2.7.0`. Confirme a versão carregada antes de usar uma API. |
+| `node_modules/fokus-styles` | Pacote instalado | Cloud fixa a faixa `^3.0.0`; lockfile e pacote instalado resolvem `3.0.0`. Confirme a versão carregada antes de usar uma API. |
 | [`fokus.css`](../../public/assets/css/shared/fokus.css) | CSS compilado e sincronizado | Gerado por `tools/sync-fokus-styles.mjs`. Não editar diretamente; corrigir no pacote ou no contrato consumidor e sincronizar. |
 | Repositório `fokus-styles`, tag [`v2.7.0`](https://github.com/jorgewreis/fokus-styles/tree/v2.7.0) | Fonte canônica da versão instalada | Mudanças genéricas de componentes, tokens ou estados pertencem ao CSS-fonte do pacote. O checkout antigo denominado `FokusCloud - Styles` aponta para outro repositório (`clarus-css`) e não representa essa versão. |
 
@@ -21,8 +21,9 @@ quando o carregamento ou a responsabilidade de um arquivo mudar.
 | `public/backoffice/assets/css/components/drawer-form.css` | Composição compartilhada de registros | Anatomia do drawer e da página de registros do Backoffice; manter hooks de produto e estilos do contrato compartilhado, sem copiar a implementação do offcanvas oficial. |
 | `public/backoffice/assets/css/components/toast.css` | Composição compartilhada do Cloud | Apresentação das notificações do shell; comportamento e semântica seguem a API Fokus Styles. |
 | `public/backoffice/assets/css/pages/*.css` | Complemento de página | Layout e conteúdo exclusivos da página. Seletores de página não devem redefinir componentes comuns. |
-| `public/backoffice/assets/css/components/refinements.css` | Legado sem carregamento confirmado | Não aparece no grafo de imports de `main.css` nem nos entrypoints HTML pesquisados nesta auditoria. Não usar como referência de comportamento ativo sem confirmar novo consumidor. |
-| `public/backoffice/assets/css/components/buttons.css`, `cards.css` e `form-admin.css` | Folhas específicas ou legadas | `form-admin.css` é carregado por `ativar.html` e `confirmar-email.html`; as demais não aparecem no grafo principal atual. Antes de alterá-las como padrão do Backoffice, confirme consumidores e ordem de carregamento. |
+| `public/backoffice/assets/css/components/form-admin.css` | Folha das telas de ativação | Carregada por `ativar.html`, `confirmar-email.html` e `redefinir-autenticador.html`. Rótulos usam `var(--font-mono)`. |
+| Tokens de raio e movimento em `base/variables.css` | Escala do Fokus Law (REI-792, etapa 2) | Raios `--radius-xs` 4, `sm` 6, `md` 8, `lg` 12 e `xl` 16, com `--radius-control` e `--radius-card`; movimento `--motion-duration-*` e `--motion-ease-*`. O bloco `html[data-role="admin"]` repassa os mesmos valores aos tokens `--fs-*`. Valor literal novo de raio ou de duração deve usar esses tokens. |
+| Folhas removidas em 14/12/2026 | Legado sem carregamento | 21 folhas de `components/` (accordion, avatars, badges, breadcrumbs, buttons, cards, dialogs, dropdowns, feedback, filters, metrics, pagination, popover, progress, refinements, selection, tabs, timeline, toasts, tooltips, upload) e `pages/page-overrides.css` com `pages/pages.css` não entravam em nenhum import nem página. Os componentes vêm do Fokus Styles. |
 
 ## Shell Fokus Law integrado ao Cloud
 

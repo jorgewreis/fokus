@@ -1,6 +1,6 @@
 'use client';
 
-import Button from '../action-button';
+import { Button } from '@fokus/ui';
 import { evaluateFieldCondition, type LawTaskCustomField } from '@fokus/contracts';
 import { useState } from 'react';
 import { SidePanel } from '../side-panel';

@@ -79,6 +79,33 @@ for (const [name, viewport] of viewports) {
     }
 }
 
+test('perfil comercial vê o menu da sua permissão e rota negada ou desconhecida explica o motivo (REI-793)', async ({ page }) => {
+    await page.route('**/api/backoffice/auth/me', (route) => route.fulfill({ json: { admin: {
+        id: 'PAD_COMERCIAL', name: 'Comercial Teste', role: 'administrador_comercial', role_name: 'Administrador comercial',
+        permissions: ['platform.access', 'platform.dashboard.view', 'platform.catalog.manage', 'platform.companies.view', 'platform.subscriptions.manage', 'platform.vouchers.manage', 'platform.audit.view_commercial'],
+    } } }));
+    await page.route('**/api/backoffice/dashboard', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(dashboardPayload) }));
+    await page.route('**/api/backoffice/subscriptions?**', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(dashboardSubscriptions) }));
+
+    await page.goto('/backoffice/produtos');
+    await expect(page.locator('[data-backoffice-route-state="denied"]')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Você não tem acesso a esta página' })).toBeFocused();
+    expect(new URL(page.url()).pathname).toBe('/backoffice/produtos');
+    for (const [item, hidden] of [['products', true], ['modules', false], ['subscription-plans', false], ['subscriptions', false], ['vouchers', false], ['pagamentos', true], ['users', true]]) {
+        await expect(page.locator(`#sidebar [data-sidebar-item="${item}"]:not(.sidebar-group-toggle)`)).toHaveJSProperty('hidden', hidden);
+    }
+    await expect(page.locator('#dashboard-user-role')).toHaveText('Administrador comercial');
+
+    await page.goto('/backoffice/modulos');
+    await expect(page.locator('#page-content')).toHaveAttribute('data-backoffice-page', 'modules');
+
+    await page.goto('/backoffice/endereco-que-nao-existe');
+    await expect(page.locator('[data-backoffice-route-state="not-found"]')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Página não encontrada' })).toBeFocused();
+    await page.getByRole('button', { name: 'Ir para a página inicial' }).click();
+    await expect(page.locator('#page-content')).toHaveAttribute('data-backoffice-page', 'platform-dashboard-final');
+});
+
 test('navegação cancela a página anterior e mantém somente um drawer portaled', async ({ page }) => {
     await page.goto('/backoffice/produtos');
     await expect(page.locator('#page-content')).toHaveAttribute('data-backoffice-page', 'products');
@@ -89,7 +116,7 @@ test('navegação cancela a página anterior e mantém somente um drawer portale
     await expect(page.locator('body > #company-drawer')).toHaveCount(1);
 });
 
-test('menu lateral abre no Dashboard, mantém Catálogo como alternador e desativa destinos pendentes', async ({ page }) => {
+test('menu lateral abre no Dashboard, mantém Catálogo como alternador e esconde destinos sem permissão', async ({ page }) => {
     await page.setViewportSize({ width: 1920, height: 1080 });
     await page.route('**/api/backoffice/dashboard', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(dashboardPayload) }));
     await page.route('**/api/backoffice/subscriptions?**', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(dashboardSubscriptions) }));
@@ -109,9 +136,10 @@ test('menu lateral abre no Dashboard, mantém Catálogo como alternador e desati
     await expect(catalogToggle).toHaveAttribute('aria-expanded', 'true');
     await expect(page.locator('#catalog-subnav')).toBeVisible();
 
-    await expect(page.locator('[data-sidebar-item="product-interests"]')).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Interessados' })).toBeDisabled();
-    await expect(page.getByRole('button', { name: 'Configurações' })).toBeDisabled();
+    // Interessados só aparece com platform.product_interests.manage; itens sem página saíram do menu (REI-793).
+    await expect(page.locator('[data-sidebar-item="product-interests"]')).toHaveJSProperty('hidden', true);
+    await expect(page.getByRole('button', { name: 'Configurações' })).toHaveCount(0);
+    await expect(page.locator('[data-sidebar-item="audit-sessions"], [data-sidebar-item="audit-events"], [data-sidebar-item="audit-reports"]')).toHaveCount(0);
     const menuLayout = await page.locator('#catalog-subnav').evaluate((subnav) => {
         const group = subnav.getBoundingClientRect();
         const link = subnav.querySelector('.sidebar-subnav-button').getBoundingClientRect();
@@ -817,7 +845,7 @@ test('acesso Fokus Law leva ao login único sem consultar e-mail antes da senha'
 });
 
 test('Fokus Law usa o mesmo toast do Backoffice para erro no acesso de suporte', async ({ page }) => {
-    await page.route('**/api/backoffice/auth/me', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ admin: { role: 'superadministrador', name: 'Superadmin Teste', email: 'superadmin@example.test' } }) }));
+    await page.route('**/api/backoffice/auth/me', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ admin: { role: 'superadministrador', name: 'Superadmin Teste', email: 'superadmin@example.test', permissions: ['platform.subscriptions.manage'] } }) }));
     await page.route('**/api/backoffice/support/law-context', (route) => route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ message: 'Erro interno.' }) }));
     await page.goto('/marketing/products/fokus-law.html');
     await page.getByRole('button', { name: 'Acesso de suporte', exact: true }).click();
@@ -1652,6 +1680,8 @@ test('Vouchers cria campanha e limita ações comerciais às permissões documen
     await expect(page.getByRole('button', { name: 'Novo voucher' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Arquivar voucher' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Excluir voucher' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Pausar voucher' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Reativar voucher' })).toHaveCount(0);
     await page.getByRole('button', { name: 'Novo voucher' }).click();
     await expect(page.locator('#voucher-drawer')).toBeVisible();
     await page.locator('#voucher-name').fill('Campanha de boas-vindas');

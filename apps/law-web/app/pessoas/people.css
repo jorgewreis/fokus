@@ -14,9 +14,11 @@
 .people-form__row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .people-form__row--document { grid-template-columns: 120px minmax(0, 1fr) 140px; }
 .people-form__row--street { grid-template-columns: minmax(0, 1fr) 100px; }
-.people-form__row--city { grid-template-columns: minmax(0, 1fr) 80px 120px; }
-.people-form__item { position: relative; display: grid; gap: 6px; padding: 10px; border: 1px solid var(--task-line, var(--law-border)); border-radius: var(--law-radius-md); background: var(--law-canvas, var(--law-surface)); }
-.people-form__item .people-form__remove { justify-self: end; }
+.people-form__row--city { grid-template-columns: minmax(0, 1fr) 80px; }
+.people-form__row--postal { grid-template-columns: 140px minmax(0, 1fr); align-items: end; }
+.people-form__row--postal p { margin: 0 0 9px; }
+/* Campo preenchido pela consulta de CEP: bloqueado até o CEP mudar. */
+.people-form input[readonly], .people-form select:disabled { background: var(--law-canvas, var(--law-surface)); color: var(--law-ink-soft); cursor: default; }
 .people-form__row--birthplace { grid-template-columns: 120px minmax(0, 1fr); }
 .people-form__entry { display: grid; gap: 8px; padding: 10px; border: 1px solid var(--task-line, var(--law-border)); border-radius: var(--law-radius-md); background: var(--law-canvas, var(--law-surface)); }
 .people-form__entry-actions { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -33,10 +35,10 @@
 .people-form__add:focus-visible, .people-form__remove:focus-visible { outline: 2px solid var(--law-primary); outline-offset: 2px; }
 .people-form:disabled input, .people-form:disabled select { background: var(--law-canvas-deep); color: var(--law-ink); opacity: 1; }
 @media (max-width: 620px) {
-  .people-form__row, .people-form__row--document, .people-form__row--street, .people-form__row--city { grid-template-columns: minmax(0, 1fr); }
+  .people-form__row, .people-form__row--document, .people-form__row--street, .people-form__row--city, .people-form__row--postal { grid-template-columns: minmax(0, 1fr); }
 }
 .people-form label { min-width: 0; }
-.people-form input, .people-form select { box-sizing: border-box; width: 100%; min-width: 0; }
+.people-form input:not([type='checkbox'], [type='radio']), .people-form select { box-sizing: border-box; width: 100%; min-width: 0; }
 .people-table button.processes-row { all: unset; cursor: pointer; font-weight: 500; color: var(--law-ink); }
 .people-table button.processes-row:hover { color: var(--law-primary); text-decoration: underline; }
 .people-table button.processes-row:focus-visible { outline: 2px solid var(--law-primary); outline-offset: 2px; }

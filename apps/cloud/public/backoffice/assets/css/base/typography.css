@@ -1,5 +1,31 @@
-/* FONTS */
-@import url("https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Mono:ital,wght@0,200..800;1,200..800&family=Bebas+Neue&family=Outfit:wght@100..900&family=Syne+Mono&display=swap");
+/* FONTS
+   Todas locais: a CSP do backoffice (font-src 'self') bloqueava o import do Google Fonts.
+   Google Sans 400 e 600 vêm do fokus.css; aqui ficam o 700, o Bebas Neue dos títulos e o
+   JetBrains Mono dos números, as mesmas famílias do Fokus Law (REI-792). */
+@font-face {
+    font-family: "Google Sans";
+    src: url("/assets/fonts/google/google-sans-700.woff2") format("woff2");
+    font-weight: 700;
+    font-display: swap;
+}
+@font-face {
+    font-family: "Bebas Neue";
+    src: url("/assets/fonts/google/bebas-neue-original.woff2") format("woff2");
+    font-weight: 400;
+    font-display: swap;
+}
+@font-face {
+    font-family: "JetBrains Mono";
+    src: url("/assets/fonts/jetbrains-mono/jetbrains-mono-latin-400.woff2") format("woff2");
+    font-weight: 400;
+    font-display: swap;
+}
+@font-face {
+    font-family: "JetBrains Mono";
+    src: url("/assets/fonts/jetbrains-mono/jetbrains-mono-latin-600.woff2") format("woff2");
+    font-weight: 500 600;
+    font-display: swap;
+}
 
 body {
     font-family: var(--font-body);

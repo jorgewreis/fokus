@@ -1,7 +1,6 @@
 'use client';
 
-import Button from '../../action-button';
-import { LoadingState, PageShell } from '@fokus/ui';
+import { Button, LoadingState, PageShell } from '@fokus/ui';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import type { LawSector, LawSectorHealth, LawSectorInput, LawUnitMember } from '@fokus/contracts';
 import { LawApiError, lawGet, lawSend } from '../../../lib/law-api';

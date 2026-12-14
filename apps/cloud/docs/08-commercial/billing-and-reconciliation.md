@@ -276,7 +276,10 @@ Devem gerar auditoria:
 - Pausa administrativa bloqueia acesso sem cancelar recorrencia.
 - Reativacao administrativa libera acesso mantendo recorrencia.
 - Solicitacao de reembolso exige motivo e caso permitido.
-- Apenas superadministrador aprova e executa reembolso.
+- Apenas superadministrador aprova e executa reembolso. O mesmo
+  superadministrador pode aprovar e executar o mesmo reembolso: risco aceito
+  pelo Jorge em 14/12/2026 (REI-794), compensado por motivo obrigatorio e
+  auditoria antes e depois. A aprovacao em duas pessoas segue como evolucao.
 - Divergencia exige revisao manual.
 - Apenas superadministrador aplica correcao de divergencia.
 - Indicadores financeiros diferenciam receita recebida do Mercado Pago e

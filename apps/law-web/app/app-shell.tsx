@@ -8,7 +8,7 @@ import { MotionProvider } from './motion-provider';
 import { LawQueryProvider } from './query-provider';
 import { ToastProvider } from './toaster';
 import { isLawAuthorizationView, isLawSessionView } from '../lib/payload-guards';
-import Button from './action-button';
+import { Button, LoadingState } from '@fokus/ui';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState, ViewTransition, type ReactNode } from 'react';
@@ -28,7 +28,6 @@ import { isCurrentLink, lockedModules, moduleForPath, moduleHome, visibleModules
 import { legacyOrigin } from './legacy';
 import { LegacyToastBridge } from './legado/legacy-toast-bridge';
 import { CommandPalette } from './command-palette';
-import { LoadingState } from '@fokus/ui';
 
 const LEGACY: LegacyOptions = { enabled: legacyOrigin !== null };
 

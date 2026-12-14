@@ -2,7 +2,7 @@
 
 import type { AssignmentCandidate } from './assignment-candidate';
 
-import Button from '../action-button';
+import { Button, LoadingState } from '@fokus/ui';
 import {
   EXPEDITION_PRIORITIES,
   LAW_SIGNATURE_STAGE,
@@ -47,7 +47,6 @@ import { ModelStagePanel } from './model-stage-panel';
 import { stageProgressModel } from './stage-progress-model';
 import { useNow } from './use-now';
 import { GlyphText, StreamIcon } from '../stream-icon';
-import { LoadingState } from '@fokus/ui';
 
 const failures: Record<string, string> = {
   work_item_closed: 'O item já foi encerrado e não pode mais ser alterado.',

@@ -2,7 +2,7 @@
 
 import type { AssignmentCandidate } from './assignment-candidate';
 
-import Button from '../action-button';
+import { Button } from '@fokus/ui';
 import {
   EXPEDITION_PRIORITIES,
   evaluateTemplateConditions,

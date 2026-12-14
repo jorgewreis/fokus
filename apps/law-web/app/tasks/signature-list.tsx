@@ -1,7 +1,6 @@
 'use client';
 
-import Button from '../action-button';
-import { ConfidentialityBadge, EmptyState, LoadingState } from '@fokus/ui';
+import { Button, ConfidentialityBadge, EmptyState, LoadingState } from '@fokus/ui';
 import { useMemo, useState } from 'react';
 import { LawApiError, lawSend } from '../../lib/law-api';
 import { SignatureFields, useSignatureDefaults } from './signature-fields';

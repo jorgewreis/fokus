@@ -31,15 +31,15 @@ auditoria.
   administrador define a senha inicial do responsavel, registra o aceite dos
   Termos e da Politica de Privacidade em nome dele e pode corrigir razao social,
   nome, CPF e e-mail do responsavel (decisao de 14/12/2026, REI-790).
+- Suporte a clientes: diretorio e convite de usuarios do portal, redefinicao
+  assistida de senha e do autenticador, e acesso de suporte ao Fokus Law
+  (decisao de 14/12/2026, REI-794).
 - Conciliacao com Mercado Pago.
 - Auditoria detalhada das acoes sensiveis.
 
 ### Fora do escopo
 
-- Alteracao do CPF ou CNPJ da empresa.
-- Gestao de usuarios clientes, vinculos e perfis do portal.
-- Reset assistido de senha de clientes.
-- Acesso operacional aos dados dos produtos Fokus Law ou Fokus Lead.
+- Acesso operacional aos dados do Fokus Lead.
 - Emissao fiscal.
 - Configuracoes gerais da plataforma fora do dominio comercial.
 
@@ -47,7 +47,7 @@ auditoria.
 
 | Codigo | Requisito | Criterio de aceite |
 | --- | --- | --- |
-| RF-BO-001 | Permitir login interno no cartão administrativo da home (`/?acesso=administrativo`) com `platform_admins`, e-mail, senha e MFA obrigatorio por e-mail. | Uma conta de cliente em `users` nao autentica no Backoffice, e uma conta interna nao autentica no portal do cliente. |
+| RF-BO-001 | Permitir login interno no cartão administrativo da home (`/?acesso=administrativo`) com `platform_admins`, e-mail, senha e MFA obrigatorio por aplicativo autenticador (TOTP). | Uma conta de cliente em `users` nao autentica no Backoffice, e uma conta interna nao autentica no portal do cliente. |
 | RF-BO-002 | Bloquear rigidamente conta interna apos tentativas invalidas conforme politica definida. | Conta bloqueada nao acessa o Backoffice ate desbloqueio por superadministrador, com auditoria. |
 | RF-BO-003 | Permitir que superadministrador gerencie usuarios internos e perfis do Backoffice. | Administrador comercial nao consegue criar, alterar, bloquear ou desbloquear usuarios internos. |
 | RF-BO-004 | Permitir que administrador comercial crie e edite produtos, planos, funcionalidades, precos e vouchers. | Produtos, funcionalidades e planos so podem ser editados em status pausado ou inativo. A edicao deixa o catalogo do produto pendente de republicacao. |
@@ -59,14 +59,15 @@ auditoria.
 | RF-BO-010 | Aplicar upgrade imediatamente e agendar downgrade ou cancelamento para fim da vigencia. | O status da assinatura e o historico registram vigencia, tipo de mudanca e data prevista. |
 | RF-BO-011 | Recalcular alteracoes de assinatura pelo catalogo publicado. | Valores enviados pela interface nao sao aceitos como fonte de preco. |
 | RF-BO-012 | Permitir override manual comercial apenas ao superadministrador. | Alteracao manual de valor, ciclo, limites ou datas exige motivo, diff completo e auditoria. |
-| RF-BO-013 | Permitir criar, editar, pausar, arquivar e consultar uso de vouchers. | O sistema suporta `trial_free`, `percentage`, `fixed` e `commercial_credit`. |
+| RF-BO-013 | Permitir criar, editar, pausar, arquivar e consultar uso de vouchers. | O sistema suporta `trial_free`, `percentage`, `fixed` e `commercial_credit`. Pausar, reativar, arquivar e excluir cabem so ao superadministrador; excluir exige voucher sem resgate e sem reserva. O lote de codigos individuais esta planejado (REI-798). |
 | RF-BO-014 | Preservar snapshot no resgate de voucher. | O snapshot registra voucher, plano, preco-base, beneficio, desconto, preco final, periodo e empresa. |
-| RF-BO-015 | Permitir gestao comercial de empresas/clientes. | O Backoffice pode alterar plano, ciclo, valor final, limites, voucher, datas comerciais, observacoes e status comercial, sem alterar dados cadastrais ou pessoais. |
+| RF-BO-015 | Permitir gestao comercial de empresas/clientes. | O Backoffice pode alterar plano, ciclo, valor final, limites, voucher, datas comerciais, observacoes e status comercial, alem do cadastro assistido do responsavel (razao social, nome, CPF e e-mail). |
 | RF-BO-016 | Exibir dashboard inicial com operacao comercial, governanca, risco e indicadores financeiros. | O painel mostra pendencias comerciais, eventos sensiveis, bloqueios, indicadores de assinatura e divergencias de pagamento. |
 | RF-BO-017 | Integrar indicadores financeiros com Mercado Pago e dados internos. | O indicador deve diferenciar dado interno, dado do gateway e divergencia detectada. |
 | RF-BO-018 | Conciliar divergencias de pagamento e recorrencia usando Mercado Pago como referencia prevalente. | Divergencias geram alerta e revisao manual; apenas superadministrador aplica correcao com origem, estado anterior, estado aplicado, motivo e auditoria. |
 | RF-BO-019 | Permitir consulta de auditoria conforme perfil interno. | Superadministrador ve auditoria completa; administrador comercial ve apenas eventos comerciais sob sua permissao. |
 | RF-BO-020 | Registrar auditoria detalhada para acoes sensiveis. | Evento contem operador, data, entidade, acao, motivo quando aplicavel, valores antes/depois e metadados minimos. |
+| RF-BO-021 | Permitir suporte a clientes pelo Backoffice. | Convite de usuario do portal, redefinicao assistida de senha e do autenticador exigem `platform.security.manage`; o acesso de suporte ao Fokus Law e exclusivo do superadministrador e exige motivo. Nenhuma acao mostra senha, segredo ou token, e todas geram auditoria. |
 
 ## Requisitos nao funcionais
 
@@ -89,7 +90,7 @@ auditoria.
 | Publicar catalogo | Sim | Nao |
 | Pausar ou arquivar catalogo publicado | Sim | Nao |
 | Criar e editar vouchers | Sim | Sim |
-| Pausar ou arquivar vouchers publicados | Sim | Nao |
+| Pausar, reativar, arquivar ou excluir vouchers | Sim | Nao |
 | Consultar assinaturas | Sim | Sim |
 | Pausar, reativar, cancelar ou trocar plano | Sim | Sim, sem override manual |
 | Fazer override manual comercial | Sim | Nao |
@@ -109,7 +110,7 @@ auditoria.
 | RN-BO-005 | Upgrade vale imediatamente; downgrade e cancelamento ficam agendados para o fim da vigencia. |
 | RN-BO-006 | Mercado Pago e a referencia prevalente em divergencias de pagamento e recorrencia, mas correcao interna exige revisao manual. |
 | RN-BO-007 | Override manual de valor, ciclo, limites ou datas comerciais e excecao exclusiva do superadministrador. |
-| RN-BO-008 | Dados cadastrais e pessoais de clientes nao sao alterados na v1 do Backoffice. |
+| RN-BO-008 | Dados cadastrais e pessoais de clientes so mudam pelo cadastro assistido e pelos fluxos de suporte documentados, sempre com auditoria. |
 | RN-BO-009 | Auditoria expira em 180 dias, mas snapshots essenciais de assinatura e resgate permanecem. |
 
 ## Dados envolvidos
@@ -137,7 +138,9 @@ Devem gerar auditoria:
 - bloqueio e desbloqueio de conta interna;
 - criacao, edicao, publicacao, pausa e arquivamento de item comercial;
 - alteracao de preco, composicao, limite, dependencia ou status;
-- criacao, edicao, pausa, arquivamento e uso de voucher;
+- criacao, edicao, pausa, reativacao, arquivamento, exclusao e uso de voucher;
+- convite de usuario do portal, redefinicao assistida de senha ou do autenticador
+  e inicio e fim de acesso de suporte ao Fokus Law;
 - pausa, reativacao, cancelamento e troca de plano em assinatura;
 - override manual comercial;
 - divergencia e ajuste de conciliacao com Mercado Pago;
@@ -157,6 +160,7 @@ do gateway não podem persistir em auditoria nem em logs.
 - Conta interna nao aparece no portal do cliente.
 - Administrador comercial nao gerencia usuarios internos nem seguranca.
 - Administrador comercial cria e edita catalogo, mas nao publica, pausa ou arquiva item publicado.
+- Administrador comercial cria e edita voucher, mas nao pausa, reativa, arquiva nem exclui.
 - Superadministrador publica catalogo com confirmacao e auditoria.
 - Catalogo publico e checkout ignoram item nao publicado, pausado, arquivado ou invalido.
 - Upgrade de assinatura aplica imediatamente; downgrade e cancelamento ficam agendados.

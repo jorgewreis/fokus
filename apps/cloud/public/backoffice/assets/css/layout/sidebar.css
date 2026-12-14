@@ -22,7 +22,7 @@
     justify-content: space-between;
 
     /* theme */
-    border-radius: 8px;
+    border-radius: var(--radius-md);
     box-shadow: 0 10px 25px var(--theme-shadow);
     background-color: var(--theme-sidebar);
 
@@ -78,7 +78,7 @@
     justify-content: flex-start;
 
     /* theme */
-    border-radius: 2px;
+    border-radius: var(--radius-xs);
     color: var(--theme-text);
     cursor: pointer;
 }
@@ -142,9 +142,9 @@
     opacity: 0;
     transform: translateX(-6px);
     transition:
-        max-width 300ms ease,
-        opacity 200ms ease,
-        transform 300ms ease;
+        max-width 300ms var(--motion-ease-out),
+        opacity var(--motion-duration-fast) var(--motion-ease-out),
+        transform 300ms var(--motion-ease-out);
 }
 
 .fs-sidebar.expanded .sidebar-button .sidebar-button-label,
@@ -172,6 +172,6 @@
     .fs-sidebar,
     .fs-sidebar .sidebar-button .sidebar-button-label,
     .fs-sidebar .side-button .single-button {
-        transition-duration: 300ms !important;
+        transition-duration: 0.01ms !important;
     }
 }

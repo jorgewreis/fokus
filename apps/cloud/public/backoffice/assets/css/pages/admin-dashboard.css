@@ -15,12 +15,6 @@ html[data-role="admin"] {
     font-weight: 400;
     font-display: swap;
 }
-@font-face {
-    font-family: "Google Sans";
-    src: url("/assets/fonts/google/google-sans-700.woff2") format("woff2");
-    font-weight: 700;
-    font-display: swap;
-}
 
 /* Approved dashboard composition: isolated from shared backoffice components. */
 html[data-role="admin"] .fs-sidebar {
@@ -161,7 +155,7 @@ html[data-role="admin"] .sidebar-institutional img {
     gap: 12px;
     padding: 0 12px;
     border: 1px solid var(--color-umber-200);
-    border-radius: 8px;
+    border-radius: var(--radius-md);
     background: #fff;
 }
 .admin-global-search-results {
@@ -172,7 +166,7 @@ html[data-role="admin"] .sidebar-institutional img {
     width: min(620px, calc(100% - 56px));
     padding: 8px;
     border: 1px solid var(--color-umber-200);
-    border-radius: 8px;
+    border-radius: var(--radius-md);
     background: #fff;
     box-shadow: 0 12px 30px rgb(16 43 81 / 14%);
 }
@@ -187,7 +181,7 @@ html[data-role="admin"] .sidebar-institutional img {
 .admin-global-search-results a {
     display: block;
     padding: 8px;
-    border-radius: 5px;
+    border-radius: var(--radius-sm);
     color: var(--color-umber-900);
     text-decoration: none;
 }
@@ -213,7 +207,7 @@ html[data-role="admin"] .sidebar-institutional img {
 .admin-global-search kbd {
     padding: 3px 6px;
     border: 1px solid var(--color-umber-200);
-    border-radius: 4px;
+    border-radius: var(--radius-xs);
     color: var(--color-umber-600);
     background: var(--color-umber-050);
     font: inherit;
@@ -299,14 +293,22 @@ html[data-role="admin"] .sidebar-institutional img {
     cursor: pointer;
 }
 .admin-final-dashboard .admin-user-details,
-.admin-final-dashboard .admin-user-details:focus,
-.admin-final-dashboard .admin-user-details:focus-visible,
+.admin-final-dashboard .admin-user-details:focus:not(:focus-visible),
 .admin-final-dashboard .admin-user-details:active {
     outline: 0 !important;
     border: 0 !important;
     box-shadow: none !important;
     -webkit-appearance: none;
     appearance: none;
+}
+/* Foco de teclado visível nos controles do cabeçalho (REI-164). O clique de mouse não
+   aciona :focus-visible, então não há anel indevido ao abrir o menu com o ponteiro. */
+.admin-final-dashboard .admin-user-details:focus-visible,
+.admin-final-dashboard .admin-header-user .admin-notifications-button:focus-visible {
+    outline: 3px solid var(--fs-focus-color) !important;
+    outline-offset: 3px;
+    border-radius: 4px !important;
+    box-shadow: none !important;
 }
 .admin-final-dashboard .admin-user-menu {
     position: absolute;
@@ -316,7 +318,7 @@ html[data-role="admin"] .sidebar-institutional img {
     width: 190px;
     padding: 6px;
     border: 1px solid var(--color-umber-200);
-    border-radius: 8px;
+    border-radius: var(--radius-md);
     background: #fff;
     box-shadow: 0 12px 30px rgb(16 43 81 / 14%);
 }
@@ -327,7 +329,7 @@ html[data-role="admin"] .sidebar-institutional img {
     max-width: 100%;
     padding: 9px 10px;
     border: 0 !important;
-    border-radius: 5px;
+    border-radius: var(--radius-sm);
     color: var(--color-umber-800) !important;
     background: transparent !important;
     font: inherit;
@@ -362,13 +364,13 @@ html[data-role="admin"] .sidebar-institutional img {
     width: min(340px, calc(100vw - 32px));
     padding: 14px 16px;
     border: 1px solid var(--color-umber-200);
-    border-radius: 8px;
+    border-radius: var(--radius-md);
     color: var(--color-umber-800);
     background: #fff;
     box-shadow: 0 12px 30px rgb(16 43 81 / 16%);
     opacity: 0;
     transform: translateX(18px);
-    transition: opacity 220ms ease, transform 220ms ease;
+    transition: opacity var(--motion-duration-fast) var(--motion-ease-out), transform var(--motion-duration-fast) var(--motion-ease-out);
 }
 .admin-final-dashboard .admin-header-toast.is-visible {
     opacity: 1;
@@ -443,8 +445,7 @@ html[data-role="admin"] .sidebar-institutional img {
     box-shadow: none !important;
     outline: none !important;
 }
-.admin-final-dashboard .admin-header-user .admin-notifications-button:focus,
-.admin-final-dashboard .admin-header-user .admin-notifications-button:focus-visible,
+.admin-final-dashboard .admin-header-user .admin-notifications-button:focus:not(:focus-visible),
 .admin-final-dashboard .admin-header-user .admin-notifications-button:active {
     outline: none !important;
     box-shadow: none !important;
@@ -492,7 +493,7 @@ html[data-role="admin"] .container-page.single .container-content {
 
     html[data-role="admin"] .fs-sidebar.single {
         opacity: 0.8 !important;
-        transition: opacity 180ms ease !important;
+        transition: opacity var(--motion-duration-fast) var(--motion-ease-out) !important;
     }
 
     html[data-role="admin"] .fs-sidebar.single:hover,
@@ -625,7 +626,7 @@ html[data-role="admin"] .container-page.single .container-content {
     html[data-role="admin"] .fs-sidebar .sidebar-institutional {
         visibility: hidden;
         opacity: 0;
-        transition: opacity 160ms ease;
+        transition: opacity var(--motion-duration-fast) var(--motion-ease-out);
     }
     html[data-role="admin"] .fs-sidebar.sidebar-footer-ready .sidebar-institutional {
         visibility: visible;
@@ -715,7 +716,7 @@ html[data-role="admin"] .fs-sidebar.single {
         left: 0;
         width: 248px;
         height: 100%;
-        border-radius: 0 8px 8px 0;
+        border-radius: 0 var(--radius-md) var(--radius-md) 0;
         box-shadow: 5px 0 16px rgba(26, 23, 20, 0.18);
         transition: width 300ms ease, box-shadow 300ms ease;
     }
@@ -794,7 +795,7 @@ html[data-role="admin"] .fs-sidebar.single {
         width: 56px;
         height: 56px;
         padding: 0;
-        border-radius: 8px;
+        border-radius: var(--radius-md);
     }
     html[data-role="admin"] .fs-sidebar.single .top {
         width: 100%;
@@ -816,7 +817,7 @@ html[data-role="admin"] .fs-sidebar.single .bottom {
         margin: 0;
         padding: 0;
         border: 0;
-        border-radius: 8px;
+        border-radius: var(--radius-md);
         background: transparent;
         cursor: pointer;
     }
@@ -870,7 +871,7 @@ html[data-role="admin"] .fs-sidebar.single {
         left: 0;
         width: 248px;
         height: 100%;
-        border-radius: 0 8px 8px 0;
+        border-radius: 0 var(--radius-md) var(--radius-md) 0;
         box-shadow: 5px 0 16px rgba(26, 23, 20, 0.18);
         transition: width 300ms ease, box-shadow 300ms ease;
     }
@@ -903,9 +904,9 @@ html[data-role="admin"] .container-page.single .container-content {
     html[data-role="admin"] .fs-sidebar .sidebar-nav .sidebar-button-label,
 html[data-role="admin"] .fs-sidebar .bottom .sidebar-button-label {
         transition:
-            max-width 300ms ease,
-            opacity 200ms ease,
-            transform 300ms ease;
+            max-width 300ms var(--motion-ease-out),
+            opacity var(--motion-duration-fast) var(--motion-ease-out),
+            transform 300ms var(--motion-ease-out);
     }
 }
 
@@ -941,7 +942,7 @@ html[data-role="admin"] .fs-sidebar.single {
         width: 56px;
         height: 56px;
         padding: 0;
-        border-radius: 8px;
+        border-radius: var(--radius-md);
     }
     html[data-role="admin"] .fs-sidebar.single .top {
         width: 100%;
@@ -963,7 +964,7 @@ html[data-role="admin"] .fs-sidebar.single .bottom {
         margin: 0;
         padding: 0;
         border: 0;
-        border-radius: 8px;
+        border-radius: var(--radius-md);
         background: transparent;
         cursor: pointer;
     }
@@ -1016,11 +1017,6 @@ html[data-role="admin"] .fs-sidebar .sidebar-institutional img {
 
 /* Approved table and recent-activity density. */
 
-@font-face {
-    font-family: "Bebas Neue";
-    src: url("/assets/fonts/google/bebas-neue-original.woff2") format("woff2");
-    font-display: swap;
-}
 html[data-role="admin"] .fs-sidebar {
     box-sizing: border-box;
     top: 0;
@@ -1055,10 +1051,10 @@ html[data-role="admin"] .fs-sidebar .line-hr-single {
 html[data-role="admin"] .fs-sidebar .sidebar-button {
     min-height: 43px;
     color: rgba(255, 255, 255, 0.78);
-    border-radius: 6px;
+    border-radius: var(--radius-sm);
     transition:
-        background-color 160ms ease,
-        color 160ms ease;
+        background-color var(--motion-duration-fast) var(--motion-ease-out),
+        color var(--motion-duration-fast) var(--motion-ease-out);
 }
 html[data-role="admin"] .fs-sidebar .sidebar-button.active {
     border-left: 0;
@@ -1279,7 +1275,7 @@ html[data-role="admin"] .container-page.single .container-content {
     html[data-role="admin"] .fs-sidebar .bottom .sidebar-institutional > span {
         visibility: hidden !important;
         opacity: 0 !important;
-        transition: opacity 180ms ease, visibility 0s linear 180ms !important;
+        transition: opacity var(--motion-duration-fast) var(--motion-ease-out), visibility 0s linear var(--motion-duration-fast) !important;
     }
 
     html[data-role="admin"] .fs-sidebar .bottom .sidebar-institutional {
@@ -1314,12 +1310,12 @@ html[data-role="admin"] .container-page.single .container-content {
         transform: translateX(-8px) scale(0.1);
         transform-origin: left center;
         transition:
-            width 220ms ease,
-            max-width 220ms ease,
-            margin-left 220ms ease,
-            opacity 180ms ease,
-            transform 220ms ease,
-            visibility 0s linear 180ms !important;
+            width var(--motion-duration-fast) var(--motion-ease-out),
+            max-width var(--motion-duration-fast) var(--motion-ease-out),
+            margin-left var(--motion-duration-fast) var(--motion-ease-out),
+            opacity var(--motion-duration-fast) var(--motion-ease-out),
+            transform var(--motion-duration-fast) var(--motion-ease-out),
+            visibility 0s linear var(--motion-duration-fast) !important;
     }
 
     html[data-role="admin"] .fs-sidebar.sidebar-footer-ready .bottom .sidebar-institutional > span {
@@ -1330,11 +1326,11 @@ html[data-role="admin"] .container-page.single .container-content {
         opacity: 0 !important;
         transform: translateX(0) scale(1);
         transition:
-            width 220ms ease,
-            max-width 220ms ease,
-            margin-left 220ms ease,
-            opacity 180ms ease,
-            transform 220ms ease,
+            width var(--motion-duration-fast) var(--motion-ease-out),
+            max-width var(--motion-duration-fast) var(--motion-ease-out),
+            margin-left var(--motion-duration-fast) var(--motion-ease-out),
+            opacity var(--motion-duration-fast) var(--motion-ease-out),
+            transform var(--motion-duration-fast) var(--motion-ease-out),
             visibility 0s linear 0s !important;
     }
 
@@ -1375,10 +1371,10 @@ html[data-role="admin"] .container-page.single .container-content {
         transform: translateX(-6px) scale(0.1) !important;
         pointer-events: none;
         transition:
-            max-width 220ms ease,
-            opacity 180ms ease,
-            transform 220ms ease,
-            visibility 0s linear 180ms !important;
+            max-width var(--motion-duration-fast) var(--motion-ease-out),
+            opacity var(--motion-duration-fast) var(--motion-ease-out),
+            transform var(--motion-duration-fast) var(--motion-ease-out),
+            visibility 0s linear var(--motion-duration-fast) !important;
     }
 
     html[data-role="admin"] .fs-sidebar.sidebar-labels-ready .sidebar-nav .sidebar-button-label {
@@ -1388,9 +1384,9 @@ html[data-role="admin"] .container-page.single .container-content {
         transform: translateX(0) scale(1) !important;
         pointer-events: auto;
         transition:
-            max-width 220ms ease,
-            opacity 300ms ease,
-            transform 260ms ease,
+            max-width var(--motion-duration-fast) var(--motion-ease-out),
+            opacity 300ms var(--motion-ease-out),
+            transform 260ms var(--motion-ease-out),
             visibility 0s linear 0s !important;
     }
 
@@ -1455,7 +1451,7 @@ html[data-role="admin"] .fs-sidebar > .sidebar-nav::-webkit-scrollbar-track {
     background: transparent;
 }
 html[data-role="admin"] .fs-sidebar > .sidebar-nav::-webkit-scrollbar-thumb {
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     background: rgba(255, 255, 255, .42);
 }
 
@@ -1595,7 +1591,7 @@ html[data-role="admin"] .fs-sidebar .sidebar-subnav-button {
     gap: 0;
     overflow: hidden;
     border: 1px solid transparent;
-    border-radius: 8px;
+    border-radius: var(--radius-md);
     box-shadow: none;
 }
 .admin-final-dashboard .admin-metric-card::before {
@@ -1642,7 +1638,7 @@ html[data-role="admin"] .fs-sidebar .sidebar-subnav-button {
     width: 40px;
     height: 40px;
     margin: 0;
-    border-radius: 5px;
+    border-radius: var(--radius-sm);
     background: var(--color-umber-100);
 }
 .admin-final-dashboard .admin-metric-people .admin-metric-icon { background: var(--color-umber-100); }
@@ -1693,7 +1689,7 @@ html[data-role="admin"] .fs-sidebar .sidebar-subnav-button {
 .admin-final-dashboard .admin-subscriptions-card {
     min-width: 0;
     padding: 0;
-    border-radius: 8px;
+    border-radius: var(--radius-md);
 }
 .admin-final-dashboard .admin-panel-card > .admin-card-heading,
 .admin-final-dashboard .admin-subscriptions-card > .fs-card-header {
@@ -1850,7 +1846,7 @@ html[data-role="admin"] .fs-sidebar .sidebar-subnav-button {
     min-height: 24px;
     padding: 3px 9px;
     border: 1px solid #d6eadc;
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     color: #28734b;
     background: #eef8f1;
     font-size: .75rem;
@@ -1900,7 +1896,7 @@ html[data-role="admin"] .fs-sidebar .sidebar-subnav-button {
     place-items: center;
     width: 32px;
     height: 32px;
-    border-radius: 8px;
+    border-radius: var(--radius-md);
     background: var(--color-umber-050);
 }
 .admin-final-dashboard .admin-activity-symbol img { width: 22px; height: 22px; object-fit: contain; }

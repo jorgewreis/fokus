@@ -13,7 +13,7 @@
 .catalog-overview-quick-links { display: flex; flex-wrap: wrap; gap: 8px; }
 #catalog-overview-content { width: 100%; min-width: 0; }
 .catalog-overview-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: start; gap: var(--fs-space-3, 16px); width: 100%; min-width: 0; margin: 0 0 var(--fs-space-3, 16px); }
-.catalog-overview-metric { position: relative; overflow: hidden; border: 1px solid transparent; border-radius: 8px; box-shadow: none; }
+.catalog-overview-metric { position: relative; overflow: hidden; border: 1px solid transparent; border-radius: var(--radius-md); box-shadow: none; }
 .catalog-overview-metric::before { position: absolute; inset: 0 auto 0 0; width: 3px; background: var(--catalog-metric-accent, var(--color-umber-600)); content: ""; }
 .catalog-overview-metric-products { --catalog-metric-accent: var(--color-umber-600); grid-column: span 2; background: radial-gradient(circle at 92% 10%, rgba(112, 96, 81, .1) 0 22%, transparent 22.5%), var(--color-umber-050); }
 .catalog-overview-metric-modules { --catalog-metric-accent: var(--color-umber-700); background: var(--color-umber-050); }
@@ -22,7 +22,7 @@
 .catalog-overview-metric-products .fs-card-body { grid-template-rows: auto auto auto auto 1fr; min-height: 148px; }
 .catalog-overview-metric-heading { display: flex; min-height: 20px; align-items: flex-start; justify-content: space-between; gap: 8px; }
 .catalog-overview-metric-heading .fs-card-title { margin: 0; color: var(--color-umber-600); font-size: .75rem; font-weight: 500; line-height: 1.4; }
-.catalog-overview-metric-icon { display: grid; flex: 0 0 28px; width: 28px; height: 28px; place-items: center; margin: -2px 0 0; border-radius: 5px; background: var(--color-umber-100); }
+.catalog-overview-metric-icon { display: grid; flex: 0 0 28px; width: 28px; height: 28px; place-items: center; margin: -2px 0 0; border-radius: var(--radius-sm); background: var(--color-umber-100); }
 .catalog-overview-metric-modules .catalog-overview-metric-icon { background: var(--color-umber-100); }
 .catalog-overview-metric-plans .catalog-overview-metric-icon { background: var(--color-umber-100); }
 .catalog-overview-metric-icon img { width: 16px; height: 16px; object-fit: contain; }
@@ -30,7 +30,7 @@
 .catalog-overview-statuses { display: flex; flex-wrap: wrap; align-content: end; gap: 3px 8px; min-width: 0; padding-top: 4px; }
 .catalog-overview-status { color: var(--color-umber-500); font-size: .6875rem; line-height: 1.35; }
 .catalog-overview-feature-note { margin: 4px 0 0; color: var(--color-umber-700); font-size: .75rem; line-height: 1.35; }
-.catalog-overview-distribution { display: flex; height: 8px; gap: 2px; overflow: hidden; margin: 8px 0 2px; border-radius: 99px; background: var(--color-umber-100); }
+.catalog-overview-distribution { display: flex; height: 8px; gap: 2px; overflow: hidden; margin: 8px 0 2px; border-radius: var(--radius-pill); background: var(--color-umber-100); }
 .catalog-overview-distribution-segment { min-width: 2px; height: 100%; background: var(--color-umber-600); }
 .catalog-overview-distribution-rascunho { background: var(--color-umber-300); }
 .catalog-overview-distribution-inativo { background: var(--color-umber-500); }

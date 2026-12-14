@@ -3,8 +3,7 @@
 import { AnimatePresence } from 'motion/react';
 import type { AssignmentCandidate } from './assignment-candidate';
 
-import Button from '../action-button';
-import Checkbox from '@atlaskit/checkbox';
+import { Button, Checkbox, ConfidentialityBadge, EmptyState, LoadingState, WorkStatusBadge } from '@fokus/ui';
 import {
   EXPEDITION_PRIORITIES,
   LAW_TASK_LIST_DEFAULT_PAGE_SIZE,
@@ -12,7 +11,6 @@ import {
   type LawExpeditionListRow,
 } from '@fokus/contracts';
 import { columnVisibilityFeature, createColumnHelper, tableFeatures, useTable } from '@tanstack/react-table';
-import { ConfidentialityBadge, EmptyState, LoadingState, WorkStatusBadge } from '@fokus/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { LawApiError, lawGet } from '../../lib/law-api';
 import { plural, priorityLabels, shortDay } from './format';

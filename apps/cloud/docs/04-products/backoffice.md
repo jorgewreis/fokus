@@ -29,14 +29,14 @@ O escopo inicial cobre:
 
 ## Fora do escopo da v1
 
-A v1 nao deve incluir suporte cadastral ou pessoal amplo para clientes.
+Decisao do Jorge em 14/12/2026 (REI-794): o suporte a clientes que o codigo ja
+implementa fica no escopo da v1 e esta descrito em [Cadastro assistido de
+empresas](#cadastro-assistido-de-empresas) e em [Suporte a
+clientes](#suporte-a-clientes).
 
 Ficam fora do escopo inicial:
 
-- alteracao de CPF ou CNPJ da empresa;
-- gestao de usuarios clientes, convites, vinculos e perfis do portal;
-- reset assistido de senha de clientes;
-- acesso operacional aos dados internos dos produtos Fokus Law ou Fokus Lead;
+- acesso operacional aos dados internos do Fokus Lead;
 - configuracoes gerais da plataforma fora do dominio comercial;
 - emissao fiscal, quando nao estiver vinculada ao fluxo de billing definido.
 
@@ -54,8 +54,21 @@ codigo ja faz.
   e-mail do responsavel. A troca de CPF ou e-mail nao encerra as sessoes abertas
   do cliente nem o avisa.
 
-Quando uma acao exigir correcao documental, validacao de identidade ou suporte
-direto a dados pessoais, ela deve ser documentada em fluxo proprio antes de
+### Suporte a clientes
+
+Decisao do Jorge em 14/12/2026 (REI-794): fica no escopo, como o codigo ja faz.
+Toda acao abaixo exige a permissao indicada, gera auditoria e nunca expoe senha,
+segredo do autenticador ou token.
+
+| Acao | Quem pode | Como funciona |
+| --- | --- | --- |
+| Usuarios do portal | `platform.users.view` consulta; `platform.security.manage` cria | O diretorio lista contas internas e de empresas. A criacao convida um usuario `gestor` ou `usuario` para uma empresa ativa com assinatura do Fokus Law, conferindo CPF e e-mail contra contas existentes. |
+| Redefinicao assistida de senha | `platform.security.manage` | Exige motivo e numero de chamado. O cliente recebe um link de criacao de senha e um aviso de que o pedido partiu do suporte; o administrador nunca ve nem define a nova senha por esse fluxo. |
+| Redefinicao do autenticador do cliente | `platform.security.manage` | Apaga o segredo TOTP, invalida codigos de recuperacao e encerra as sessoes do cliente, numa unica transacao com a auditoria. O sistema gera o numero de chamado. |
+| Acesso de suporte ao Fokus Law | Superadministrador | Exige assinatura do Law, vinculo ativo do usuario na empresa e motivo com pelo menos 10 caracteres. A sessao de suporte tem origem registrada, assinatura de uso unico e e encerrada pelo Cloud. |
+
+Quando uma acao exigir correcao documental ou validacao de identidade alem do
+que esta descrito aqui, ela deve ser documentada em fluxo proprio antes de
 entrar no Backoffice.
 
 ## Acesso e identidade interna
@@ -65,7 +78,8 @@ O acesso ao Backoffice usa o cartão administrativo exibido na home por
 protegida em `/backoffice`.
 
 A identidade interna deve usar `platform_admins`, e-mail, senha e MFA
-obrigatorio por e-mail. Essa identidade e separada da conta global de cliente
+obrigatorio por aplicativo autenticador (TOTP). O e-mail serve apenas para o
+convite e para a redefinicao do autenticador. Essa identidade e separada da conta global de cliente
 em `users`.
 
 As sessoes do Backoffice usam guard separado do portal do cliente. Uma sessao
@@ -94,9 +108,22 @@ perfis de empresa como `admin`, `gestor` ou `usuario`.
 | Catalogo comercial | Administrar produtos, planos, funcionalidades, precos, composicoes, status e publicacao. |
 | Assinaturas | Consultar assinaturas, historico, snapshots, status, troca de plano e acoes controladas. |
 | Vouchers | Administrar vouchers, regras de beneficio, validade, limites, status e uso. |
-| Empresas e clientes | Consultar e gerir informacoes comerciais da empresa sem alterar dados cadastrais ou pessoais. |
+| Empresas e clientes | Consultar e gerir informacoes comerciais da empresa e o cadastro assistido do responsavel. |
+| Usuarios e suporte | Diretorio de usuarios, convites, redefinicoes assistidas e acesso de suporte ao Fokus Law. |
 | Auditoria | Registrar e consultar eventos sensiveis do Backoffice conforme perfil interno. |
 | Usuarios internos | Gerenciar contas e perfis internos do Backoffice, apenas por superadministrador. |
+| Interessados | Acompanhar pedidos de interesse em produtos, com a permissao `platform.product_interests.manage`. |
+
+### Navegacao por permissao
+
+Decisao de 14/12/2026 (REI-793): o menu mostra so o que o perfil pode abrir, com a
+mesma permissao que a API exige. O administrador comercial ve Planos e Modulos
+(`platform.catalog.manage`); Produtos continua com o superadministrador. Um grupo do
+menu sem nenhum item visivel some inteiro. Rota negada mostra "Voce nao tem acesso a
+esta pagina" e endereco desconhecido mostra "Pagina nao encontrada", os dois sem
+trocar de pagina em silencio. Itens sem tela pronta (Configuracoes, Editar perfil,
+Alterar senha, Sessoes ativas, Eventos do sistema e Relatorios) sairam do menu e voltam
+quando a tela existir.
 
 ## Catalogo comercial
 
@@ -149,12 +176,21 @@ O Backoffice deve administrar vouchers dos seguintes tipos iniciais:
 
 Vouchers podem ser criados, editados, pausados, arquivados e consultados no
 Backoffice. A operacao deve preservar regras de beneficio, validade, limites,
-uso por empresa, lote de codigos e snapshot do resgate.
+uso por empresa e snapshot do resgate.
+
+O administrador comercial cria e edita vouchers. Pausar, reativar, arquivar e
+excluir voucher cabem so ao superadministrador. A exclusao so e aceita para
+voucher sem resgate e sem reserva de checkout; nos demais casos, o voucher deve
+ser pausado ou arquivado.
+
+O lote de codigos individuais, um por empresa, esta planejado e ainda nao
+existe (REI-798). Hoje cada voucher tem um unico codigo, com limite total e
+limite por empresa.
 
 ## Empresas e clientes
 
-A v1 permite gestao comercial da empresa cliente, sem suporte cadastral ou
-pessoal direto.
+A v1 permite gestao comercial da empresa cliente, o cadastro assistido do
+responsavel e o suporte descrito em [Suporte a clientes](#suporte-a-clientes).
 
 Podem ser tratados no Backoffice:
 
@@ -167,13 +203,10 @@ Podem ser tratados no Backoffice:
 - observacoes internas;
 - status comercial da assinatura.
 
-Nao podem ser alterados neste escopo:
-
-- CPF ou CNPJ;
-- razao social ou nome civil;
-- e-mail pessoal ou profissional do usuario;
-- senha ou credencial do cliente;
-- usuarios, vinculos e perfis do portal.
+Fora da gestao comercial, a edicao da empresa tambem corrige razao social,
+nome, CPF e e-mail do responsavel, conforme [Cadastro assistido de
+empresas](#cadastro-assistido-de-empresas). Senha e credencial do cliente so
+mudam pelos fluxos de redefinicao assistida.
 
 ## Dashboard
 
@@ -236,7 +269,6 @@ plano, preco e condicao aplicada.
 
 Depois da v1, o Backoffice pode evoluir para:
 
-- suporte assistido a contas de clientes;
 - correcao cadastral com validacao documental;
 - emissao fiscal;
 - filas de revisao e aprovacao em duas pessoas;

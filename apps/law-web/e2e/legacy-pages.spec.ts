@@ -37,5 +37,7 @@ test.describe('telas do site antigo no círculo Antigo', () => {
     await mockApi(page, signedIn);
     const response = await page.goto('/legado/naoexiste');
     expect(response?.status()).toBe(404);
+    await expect(page.getByRole('heading', { name: 'Tela não encontrada' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Voltar ao início' })).toHaveAttribute('href', '/');
   });
 });

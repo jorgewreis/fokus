@@ -1,7 +1,7 @@
 'use client';
 
 import { tipProps } from '../hint-layer';
-import Checkbox from '@atlaskit/checkbox';
+import { Checkbox, ConfidentialityBadge, WorkStatusBadge } from '@fokus/ui';
 import type { LawTaskListGroup, LawTaskListPreferences, LawTaskListRow } from '@fokus/contracts';
 import {
   columnOrderingFeature,
@@ -12,7 +12,6 @@ import {
   useTable,
   type RowSelectionState,
 } from '@tanstack/react-table';
-import { ConfidentialityBadge, WorkStatusBadge } from '@fokus/ui';
 import { Fragment, useState } from 'react';
 import { deadlineKindFromExpedition, deadlineListHint } from './deadline-presentation-model';
 import { columnLabels, criterionLabel, dueLabel, groupKey, groupTitle, legalPriorityLabels, plural } from './format';

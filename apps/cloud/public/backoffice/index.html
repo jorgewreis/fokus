@@ -19,15 +19,15 @@
         <!-- IMPORT CSS -->
         <link
             rel="stylesheet"
-            href="/backoffice/assets/css/main.css?v=20261213-paleta-carvao-couro"
+            href="/backoffice/assets/css/main.css?v=20261214-rei-792-tokens"
         />
         <link
             rel="stylesheet"
-            href="/backoffice/assets/css/layout/container.css?v=20260918-container-height-v2"
+            href="/backoffice/assets/css/layout/container.css?v=20261214-rei-792-tokens"
         />
         <link
             rel="stylesheet"
-            href="/backoffice/assets/css/pages/admin-dashboard.css?v=20261213-paleta-carvao-couro"
+            href="/backoffice/assets/css/pages/admin-dashboard.css?v=20261214-rei-793"
         />
         <link
             rel="stylesheet"
@@ -42,7 +42,7 @@
         <script src="/assets/js/brazilian-documents.js?v=20260930-document-validation-v1"></script>
         <script src="/backoffice/assets/js/currency-input.js?v=20260902-currency-prefix-fix"></script>
         <script src="/backoffice/assets/js/records-page.js?v=20261113-page-owner-v1"></script>
-        <script src="/backoffice/assets/js/backoffice-router.js?v=20261213-paleta-carvao-couro"></script>
+        <script src="/backoffice/assets/js/backoffice-router.js?v=20261214-rei-793"></script>
         <template id="backoffice-app-template">
         <div class="container-page expanded">
             <div class="fs-sidebar expanded" id="sidebar">
@@ -131,10 +131,10 @@
                             <button class="sidebar-button sidebar-subnav-button" type="button" data-sidebar-item="products" data-platform-role="superadministrador">
                                 <span class="sidebar-button-label text-subtitle-sm">Produtos</span>
                             </button>
-                            <button class="sidebar-button sidebar-subnav-button" type="button" data-sidebar-item="modules">
+                            <button class="sidebar-button sidebar-subnav-button" type="button" data-sidebar-item="modules" data-platform-permission="platform.catalog.manage">
                                 <span class="sidebar-button-label text-subtitle-sm">Módulos</span>
                             </button>
-                            <button class="sidebar-button sidebar-subnav-button" type="button" data-sidebar-item="subscription-plans">
+                            <button class="sidebar-button sidebar-subnav-button" type="button" data-sidebar-item="subscription-plans" data-platform-permission="platform.catalog.manage">
                                 <span class="sidebar-button-label text-subtitle-sm">Planos</span>
                             </button>
                         </div>
@@ -143,6 +143,7 @@
                         class="sidebar-button"
                         type="button"
                         data-sidebar-item="subscriptions" aria-label="Assinaturas"
+                        data-platform-permission="platform.subscriptions.manage"
                     >
                         <img
                             src="/backoffice/assets/icons/Seo-Search--Streamline-Ultimate.png?v=20260915-sidebar-icons-v2"
@@ -170,6 +171,7 @@
                         class="sidebar-button"
                         type="button"
                         data-sidebar-item="vouchers" aria-label="Vouchers"
+                        data-platform-permission="platform.vouchers.manage"
                     >
                         <img
                             src="/backoffice/assets/icons/Tickets--Streamline-Ultimate.png?v=20260915-sidebar-icons-v2"
@@ -188,17 +190,13 @@
                         <div class="sidebar-subnav" id="audit-subnav" role="group" aria-label="Seções da auditoria">
                             <button class="sidebar-button sidebar-subnav-button" type="button" data-sidebar-item="audit-activity" data-platform-role="superadministrador"><span class="sidebar-button-label text-subtitle-sm">Atividade recente</span></button>
                             <button class="sidebar-button sidebar-subnav-button" type="button" data-sidebar-item="audit-access" data-platform-role="superadministrador"><span class="sidebar-button-label text-subtitle-sm">Controle de acessos</span></button>
-                            <button class="sidebar-button sidebar-subnav-button" type="button" data-sidebar-item="audit-sessions" data-platform-role="superadministrador"><span class="sidebar-button-label text-subtitle-sm">Sessões ativas</span></button>
-                            <button class="sidebar-button sidebar-subnav-button" type="button" data-sidebar-item="audit-events" data-platform-role="superadministrador"><span class="sidebar-button-label text-subtitle-sm">Eventos do sistema</span></button>
-                            <button class="sidebar-button sidebar-subnav-button" type="button" data-sidebar-item="audit-reports" data-platform-role="superadministrador"><span class="sidebar-button-label text-subtitle-sm">Relatórios</span></button>
                         </div>
                     </div>
                     <button
                         class="sidebar-button"
                         type="button"
-                        disabled
-                        aria-disabled="true"
-                        title="Interessados (indisponível)"
+                        data-sidebar-item="product-interests" aria-label="Interessados"
+                        data-platform-permission="platform.product_interests.manage"
                     >
                         <img
                             src="/backoffice/assets/icons/Programming-User-Chat--Streamline-Ultimate.png?v=20260915-sidebar-icons-v2"
@@ -206,21 +204,6 @@
                         />
                         <span class="sidebar-button-label text-subtitle-sm"
                             >Interessados</span
-                        >
-                    </button>
-                    <button
-                        class="sidebar-button"
-                        type="button"
-                        disabled
-                        aria-disabled="true"
-                        title="Configurações"
-                    >
-                        <img
-                            src="/backoffice/assets/icons/Cog--Streamline-Ultimate.png?v=20260915-sidebar-icons-v2"
-                            alt=""
-                        />
-                        <span class="sidebar-button-label text-subtitle-sm"
-                            >Configurações</span
                         >
                     </button>
                 </nav>
@@ -256,8 +239,6 @@
                                 <span id="dashboard-user-role">Administrador</span>
                             </button>
                             <nav class="admin-user-menu" id="admin-user-menu" hidden aria-label="Menu do usuário">
-                                <button type="button" disabled>Editar perfil</button>
-                                <button type="button" disabled>Alterar senha</button>
                                 <button type="button" data-dashboard-logout>Sair</button>
                             </nav>
                         </div>
@@ -271,7 +252,7 @@
             </div>
         </div>
 
-        <script src="/backoffice/assets/js/backoffice-shell.js?v=20261214-csp-v1"></script>
+        <script src="/backoffice/assets/js/backoffice-shell.js?v=20261214-rei-793"></script>
         </template>
         <script src="/backoffice/assets/js/backoffice-bootstrap.js?v=20261214-csp-v1"></script>
     </body>

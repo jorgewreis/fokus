@@ -1,8 +1,7 @@
 'use client';
 
-import Button from '../action-button';
+import { Button, EmptyState, KpiTile, LoadingState, PageShell } from '@fokus/ui';
 import type { LawHierarchyRule, LawHierarchyRuleChange, LawWorkSpaceSummary } from '@fokus/contracts';
-import { EmptyState, KpiTile, LoadingState, PageShell } from '@fokus/ui';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
 import { fetchWorkspaces } from '../../lib/law-query';

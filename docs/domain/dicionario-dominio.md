@@ -38,7 +38,7 @@ Cadastro de uma pessoa física ou jurídica. O nome é obrigatório; o identific
 |---|---|---|
 | Identificador interno | Gerado automaticamente, estável e independente de documento pessoal. | Aprovado; PRD §4.3. Tipo físico pendente para schema. |
 | Classificação | Pessoa Física ou Pessoa Jurídica; fixa após criação. | Aprovado; decisão do PRD de 19/11/2026. Não há fluxo de correção aprovado. |
-| Nome | Obrigatório. Busca de Pessoas somente por nome. | Aprovado; REI-206, cadastro de Pessoas. |
+| Nome | Obrigatório. Busca de Pessoas somente por nome. Pessoa física: gravado com iniciais maiúsculas e partículas (da, das, de, do, dos, e) em minúsculas, numerais romanos em maiúsculas; o formulário padroniza ao sair do campo e ao salvar. Razão social de pessoa jurídica fica como foi digitada (siglas como LTDA e S.A.). | Aprovado; REI-206, cadastro de Pessoas. Padronização decidida por Jorge em 14/12/2026. |
 | Documentos | Zero ou vários tipos permitidos, somente tipos aplicáveis à classificação; no máximo um número por tipo e todos opcionais. Catálogo abaixo. | Aprovado; PRD §4.3. |
 | Endereço | Exatamente um no MVP. | Aprovado; PRD §4.3. |
 | Telefones | Zero ou vários, sem limite de quantidade; cada telefone tem categoria Celular/Fixo. Se houver telefone, exatamente um é principal. | Aprovado; decisão do PRD de 19/11/2026 e regras de contato. |
@@ -63,6 +63,8 @@ Identificador de WhatsApp ligado a Pessoa. O tipo é telefone ou nome de usuári
 #### Endereço
 
 Objeto de valor único da Pessoa no MVP. CEP, logradouro, número, cidade e UF são obrigatórios; complemento e bairro são opcionais. Consulta pública individual envia somente o CEP; após sucesso, os campos retornados ficam bloqueados. Em falha ou ausência de resultado, permitir preenchimento manual e registrar a ocorrência. O PRD restringe ViaCEP a consultas individuais iniciadas pelo usuário no MVP sintético, sem consultas em lote; antes de qualquer uso institucional ou com dados reais, seus termos e garantias devem ser reavaliados. Múltiplos endereços são futuros.
+
+Implementação no piloto (14/12/2026): o CEP é o primeiro campo do endereço. Com os oito dígitos, o formulário chama `GET /people/postal-codes/:cep` da law-api (permissão `person.manage`), que consulta o ViaCEP pelo servidor, guarda a resposta por 24 h na memória e devolve logradouro, bairro, cidade e UF. Os campos que vieram preenchidos ficam bloqueados até o CEP mudar; CEP inexistente (404) ou serviço fora (503, registrado no log da API) deixam o preenchimento manual.
 
 ### 2.2 ContaUsuario e vínculo com Pessoa
 
