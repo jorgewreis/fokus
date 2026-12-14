@@ -934,6 +934,11 @@ class BackofficeController extends Controller
     public function updateReconciliation(Request $request, string $alert, BillingReconciliationManager $manager, PlatformAudit $audit)
     {
         $data = $request->validate(['action' => ['required', Rule::in(['revisar', 'descartar', 'corrigir'])], 'reason' => ['required', 'string', 'max:1000']]);
+        // A rota aceita reconciliation.view porque revisar é permitido ao perfil
+        // comercial. Corrigir e descartar exigem manage e são recusados aqui,
+        // antes de o serviço abrir transação ou consultar o provedor.
+        abort_if(in_array($data['action'], ['corrigir', 'descartar'], true) && ! $request->user()->hasPermission('platform.reconciliation.manage'),
+            403, 'Somente o superadministrador pode corrigir ou descartar divergências.');
 
         return response()->json($manager->action($alert, $data['action'], $data['reason'], $request->user(), $audit));
     }

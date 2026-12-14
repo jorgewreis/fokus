@@ -477,6 +477,53 @@ class PlatformSecurityTest extends TestCase
         $this->actingAs($admin, 'platform')->postJson("/api/backoffice/admins/{$admin->id}/deactivate", ['reason' => 'Teste'])->assertUnprocessable();
     }
 
+    public function test_admin_cannot_change_role_block_or_deactivate_own_account_even_with_another_superadmin(): void
+    {
+        $admin = $this->admin();
+        $other = $this->admin();
+
+        $this->actingAs($admin, 'platform')->patchJson("/api/backoffice/admins/{$admin->id}/role", ['role' => 'administrador_comercial', 'reason' => 'Teste'])
+            ->assertUnprocessable()->assertJsonPath('message', 'Peça a outro superadministrador para alterar o perfil, bloquear ou desativar a sua própria conta.');
+        $this->actingAs($admin, 'platform')->postJson("/api/backoffice/admins/{$admin->id}/block", ['reason' => 'Teste'])->assertUnprocessable();
+        $this->actingAs($admin, 'platform')->postJson("/api/backoffice/admins/{$admin->id}/deactivate", ['reason' => 'Teste'])->assertUnprocessable();
+
+        $fresh = $admin->fresh('role');
+        $this->assertSame('superadministrador', $fresh->role->code);
+        $this->assertNull($fresh->manual_blocked_at);
+        $this->assertNull($fresh->deactivated_at);
+
+        // Outro superadministrador pode bloquear, porque não é o último ativo.
+        $this->actingAs($other, 'platform')->postJson("/api/backoffice/admins/{$admin->id}/block", ['reason' => 'Revisão de acesso.'])->assertOk();
+        $this->assertNotNull($admin->fresh()->manual_blocked_at);
+        $this->assertDatabaseHas('platform_audit_events', ['action' => 'backoffice.admin_blocked', 'entity_id' => $admin->id, 'platform_admin_id' => $other->id]);
+    }
+
+    public function test_directory_masks_emails_and_refuses_partial_email_search_without_security_management(): void
+    {
+        $commercial = $this->admin('administrador_comercial');
+        $super = $this->admin();
+        $customer = User::create(['id' => PrefixedUlid::make('USR'), 'name' => 'Pessoa Cliente', 'cpf' => '12345678901', 'email' => 'pessoa.cliente@example.test', 'password' => 'SenhaCliente!2026', 'status' => 'ativa']);
+
+        $list = $this->actingAs($commercial, 'platform')->getJson('/api/backoffice/directory/users')->assertOk();
+        $this->assertContains('pe***@example.test', array_column($list->json('data'), 'email'));
+        $this->assertStringNotContainsString('pessoa.cliente@example.test', $list->getContent());
+        $this->assertStringNotContainsString($super->email, $list->getContent());
+        $this->actingAs($commercial, 'platform')->getJson("/api/backoffice/directory/users/empresa/{$customer->id}")
+            ->assertOk()->assertJsonPath('email', 'pe***@example.test');
+        $this->actingAs($commercial, 'platform')->getJson("/api/backoffice/directory/users/plataforma/{$super->id}")
+            ->assertOk()->assertJsonPath('email', preg_replace('/^(.{2}).+(@.+)$/', '$1***$2', $super->email));
+
+        $this->actingAs($commercial, 'platform')->getJson('/api/backoffice/directory/users?q=pessoa.cli')
+            ->assertOk()->assertJsonCount(0, 'data');
+        $this->actingAs($commercial, 'platform')->getJson('/api/backoffice/directory/users?q=Pessoa.Cliente@example.test')
+            ->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $customer->id);
+
+        $this->actingAs($super, 'platform')->getJson("/api/backoffice/directory/users/empresa/{$customer->id}")
+            ->assertOk()->assertJsonPath('email', 'pessoa.cliente@example.test');
+        $this->actingAs($super, 'platform')->getJson('/api/backoffice/directory/users?q=pessoa.cli')
+            ->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.email', 'pessoa.cliente@example.test');
+    }
+
     public function test_security_audit_masks_sensitive_values_and_expires_after_180_days(): void
     {
         $admin = $this->admin();

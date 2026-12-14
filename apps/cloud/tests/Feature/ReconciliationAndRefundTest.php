@@ -185,6 +185,31 @@ class ReconciliationAndRefundTest extends TestCase
         $this->assertDatabaseHas('payment_reconciliation_alerts', ['id' => $id, 'status' => 'aberta']);
     }
 
+    public function test_commercial_admin_can_review_but_not_correct_or_discard_reconciliation(): void
+    {
+        $fixture = $this->fixture('aprovado');
+        $commercial = $this->admin('administrador_comercial');
+        $id = PrefixedUlid::make('RCA');
+        DB::table('payment_reconciliation_alerts')->insert([
+            'id' => $id, 'company_id' => $this->companyIdForPayment($fixture['payment_id']),
+            'subscription_id' => $fixture['subscription_id'], 'fingerprint' => hash('sha256', $id),
+            'type' => 'subscription_status', 'internal_status' => 'ativa', 'mercado_pago_status' => 'paused',
+            'impact' => 'medio', 'status' => 'aberta', 'opened_at' => now(), 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        Http::fake();
+
+        foreach (['corrigir', 'descartar'] as $action) {
+            $this->actingAs($commercial, 'platform')->patchJson('/api/backoffice/reconciliation/'.$id, ['action' => $action, 'reason' => 'Análise'])
+                ->assertForbidden()->assertJsonPath('message', 'Somente o superadministrador pode corrigir ou descartar divergências.');
+        }
+        Http::assertNothingSent();
+        $this->assertDatabaseHas('payment_reconciliation_alerts', ['id' => $id, 'status' => 'aberta']);
+        $this->assertDatabaseHas('subscriptions', ['id' => $fixture['subscription_id'], 'status' => 'ativa']);
+
+        $this->actingAs($commercial, 'platform')->patchJson('/api/backoffice/reconciliation/'.$id, ['action' => 'revisar', 'reason' => 'Em análise pelo comercial.'])
+            ->assertOk()->assertJsonPath('status', 'em_revisao');
+    }
+
     public function test_reconciliation_rechecks_provider_before_applying(): void
     {
         $fixture = $this->fixture('aprovado');
