@@ -1652,6 +1652,8 @@ test('Vouchers cria campanha e limita ações comerciais às permissões documen
     await expect(page.getByRole('button', { name: 'Novo voucher' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Arquivar voucher' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Excluir voucher' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Pausar voucher' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Reativar voucher' })).toHaveCount(0);
     await page.getByRole('button', { name: 'Novo voucher' }).click();
     await expect(page.locator('#voucher-drawer')).toBeVisible();
     await page.locator('#voucher-name').fill('Campanha de boas-vindas');

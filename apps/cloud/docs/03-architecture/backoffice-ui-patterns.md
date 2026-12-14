@@ -1,6 +1,6 @@
 # Padrões de interface do Backoffice
 
-O Backoffice usa o Fokus Styles `2.7.0` como fonte de componentes visuais. O
+O Backoffice usa o Fokus Styles `3.0.0` (faixa `^3.0.0` no `package.json`) como fonte de componentes visuais. O
 HTML de cada página deve reutilizar a anatomia abaixo e alterar apenas conteúdo,
 dados, permissões e regras de negócio.
 

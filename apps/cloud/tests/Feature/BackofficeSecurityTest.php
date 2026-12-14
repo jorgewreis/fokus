@@ -240,6 +240,16 @@ class BackofficeSecurityTest extends TestCase
 
         $this->actingAs($commercial, 'platform')->postJson("/api/backoffice/vouchers/{$voucherId}/archive", ['reason' => 'Não permitido.'])->assertForbidden();
         $this->actingAs($commercial, 'platform')->deleteJson("/api/backoffice/vouchers/{$voucherId}", ['reason' => 'Não permitido.'])->assertForbidden();
+
+        // Pausar e reativar também cabem só ao superadministrador (REI-794); editar segue liberado.
+        foreach (['suspensa', 'ativa'] as $status) {
+            $this->actingAs($commercial, 'platform')->patchJson("/api/backoffice/vouchers/{$voucherId}", ['status' => $status])
+                ->assertForbidden()
+                ->assertJsonPath('message', 'Somente o superadministrador pode pausar, reativar, arquivar ou excluir vouchers.');
+        }
+        $this->actingAs($commercial, 'platform')->patchJson("/api/backoffice/vouchers/{$voucherId}", ['name' => 'Editado pelo comercial'])->assertOk();
+        $this->assertDatabaseHas('vouchers', ['id' => $voucherId, 'status' => 'ativa', 'name' => 'Editado pelo comercial']);
+        $this->assertDatabaseMissing('platform_audit_events', ['action' => 'backoffice.voucher_paused', 'entity_id' => $voucherId]);
     }
 
     public function test_vouchers_paginate_and_filter_beyond_the_first_hundred(): void

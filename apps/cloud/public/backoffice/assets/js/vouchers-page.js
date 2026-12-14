@@ -66,6 +66,8 @@ export async function mount(root, context = {}) {
     const api = context.api || window.FokusApi;
     const permissions = context.permissions || new Set();
     const canPublish = permissions.has?.("platform.catalog.publish") ?? false;
+    // Pausar, reativar, arquivar e excluir voucher cabem só ao superadministrador (REI-794).
+    const canChangeVoucherStatus = (context.admin || window.__backofficeAdmin)?.role === "superadministrador";
     const form = $("#voucher-form");
     const list = $("#voucher-list");
     const pagination = $("#voucher-pagination");
@@ -124,9 +126,9 @@ export async function mount(root, context = {}) {
         const redemptions = Number(voucher.redemptions_count || 0);
         const actions = [actionButton("view", voucher, "Ver detalhes do voucher")];
         if (permissionLabel(voucher) && voucher.status !== "encerrada") actions.push(actionButton("edit", voucher, "Editar voucher"));
-        if (status === "ativa") actions.push(actionButton("pause", voucher, "Pausar voucher"));
-        if (status === "suspensa") actions.push(actionButton("reactivate", voucher, "Reativar voucher"));
-        if (canPublish && voucher.status !== "encerrada") {
+        if (canChangeVoucherStatus && status === "ativa") actions.push(actionButton("pause", voucher, "Pausar voucher"));
+        if (canChangeVoucherStatus && status === "suspensa") actions.push(actionButton("reactivate", voucher, "Reativar voucher"));
+        if (canChangeVoucherStatus && canPublish && voucher.status !== "encerrada") {
             actions.push(actionButton("archive", voucher, "Arquivar voucher"));
             if (redemptions === 0) actions.push(actionButton("delete", voucher, "Excluir voucher"));
         }
