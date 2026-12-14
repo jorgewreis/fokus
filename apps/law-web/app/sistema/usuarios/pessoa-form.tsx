@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useState, type FormEvent } from 'react';
-import { PageHeading, PageShell } from '@fokus/ui';
+import { Field, PageHeading, PageShell } from '@fokus/ui';
 import { LawApiError, lawGet, lawSend, type LawInvitationList } from '../../../lib/law-api';
 import { useLawSession } from '../../session-context';
 import '../sistema.css';
@@ -123,27 +123,28 @@ export function PessoaForm({ mode }: { mode: InvitationMode }) {
       {heading}
       <form className="perm-card pf-card" onSubmit={(event) => void submit(event)} noValidate aria-label={text.title}>
         {mode === 'register' && <>
-          <label className="permissions-field">Nome completo
-            <input required autoComplete="off" maxLength={255} value={name} onChange={(event) => setName(event.target.value)} onBlur={() => visit('name')} aria-invalid={showName} />
-            {showName && <span className="pf-error" role="alert">Informe o nome completo.</span>}
-          </label>
-          <label className="permissions-field">CPF
-            <input required inputMode="numeric" autoComplete="off" maxLength={14} placeholder="000.000.000-00" value={cpf}
-              onChange={(event) => setCpf(maskCpf(event.target.value))} onBlur={() => visit('cpf')} aria-invalid={showCpf} />
-            {showCpf && <span className="pf-error" role="alert">{cpf.trim() ? 'Esse CPF não é válido. Confira os números.' : 'Informe o CPF.'}</span>}
-          </label>
+          <Field className="permissions-field" label="Nome completo" errorClassName="pf-error" announceError error={showName && 'Informe o nome completo.'}>
+            {(control) => <input {...control} required autoComplete="off" maxLength={255} value={name} onChange={(event) => setName(event.target.value)} onBlur={() => visit('name')} />}
+          </Field>
+          <Field className="permissions-field" label="CPF" errorClassName="pf-error" announceError
+            error={showCpf && (cpf.trim() ? 'Esse CPF não é válido. Confira os números.' : 'Informe o CPF.')}>
+            {(control) => <input {...control} required inputMode="numeric" autoComplete="off" maxLength={14} placeholder="000.000.000-00" value={cpf}
+              onChange={(event) => setCpf(maskCpf(event.target.value))} onBlur={() => visit('cpf')} />}
+          </Field>
         </>}
-        <label className="permissions-field">E-mail
-          <input required type="email" autoComplete="off" maxLength={255} placeholder="pessoa@exemplo.com.br" value={email}
-            onChange={(event) => setEmail(event.target.value)} onBlur={() => visit('email')} aria-invalid={showEmail} />
-          {showEmail && <span className="pf-error" role="alert">{email.trim() ? 'Esse e-mail não é válido. Confira o endereço.' : 'Informe o e-mail.'}</span>}
-        </label>
-        <label className="permissions-field">Perfil na unidade
-          <select value={role} onChange={(event) => setRole(event.target.value as InvitableRole)}>
-            {access.roles.map((option) => <option key={option} value={option}>{roleLabel(option)}</option>)}
-          </select>
-          <span className="pf-hint">{roleHints[role]} Perfis personalizados e a Magistrada são atribuídos depois, em Usuários.</span>
-        </label>
+        <Field className="permissions-field" label="E-mail" errorClassName="pf-error" announceError
+          error={showEmail && (email.trim() ? 'Esse e-mail não é válido. Confira o endereço.' : 'Informe o e-mail.')}>
+          {(control) => <input {...control} required type="email" autoComplete="off" maxLength={255} placeholder="pessoa@exemplo.com.br" value={email}
+            onChange={(event) => setEmail(event.target.value)} onBlur={() => visit('email')} />}
+        </Field>
+        <Field className="permissions-field" label="Perfil na unidade" hintClassName="pf-hint"
+          hint={`${roleHints[role]} Perfis personalizados e a Magistrada são atribuídos depois, em Usuários.`}>
+          {(control) => (
+            <select {...control} value={role} onChange={(event) => setRole(event.target.value as InvitableRole)}>
+              {access.roles.map((option) => <option key={option} value={option}>{roleLabel(option)}</option>)}
+            </select>
+          )}
+        </Field>
         {error && <p className="pf-alert" role="alert">{error}</p>}
         <div className="pf-actions">
           <Link className="fs-btn pf-link" href="/sistema/usuarios">Cancelar</Link>

@@ -4,6 +4,7 @@ import { EmptyIllustration, type EmptyIllustrationKind } from './illustrations';
 export { Button, Checkbox, buttonClassName, type ButtonAppearance, type ButtonProps, type CheckboxProps } from './button';
 export { Card, Spinner, StateCard, type CardProps, type StateCardProps, type StateCardTone } from './card';
 export { fieldErrors } from './field';
+export { Field, type FieldControlProps, type FieldProps } from './field-control';
 export { DataTable, type DataColumn, type DataTableProps } from './data-table';
 export { Dialog, type DialogPlacement, type DialogProps } from './dialog';
 export { ConfirmProvider, useConfirm, type AskConfirm, type ConfirmOptions } from './confirm-dialog';

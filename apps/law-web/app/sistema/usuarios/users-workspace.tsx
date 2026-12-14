@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { DataTable, Dialog, PageHeading, PageShell } from '@fokus/ui';
+import { DataTable, Dialog, Field, PageHeading, PageShell } from '@fokus/ui';
 import { FloatingMenu } from '../../floating-menu';
 import { Count, percent, stagger } from '../../analytics/charts';
 import { LawApiError, lawGet, lawSend, type LawInvitationList, type LawUnitMemberView } from '../../../lib/law-api';
@@ -262,7 +262,7 @@ export function UsersWorkspace() {
           <div className="permissions-dialog-heading"><div><h2 id="link-cpf-title">Vincular CPF</h2><p>{linkingMember.displayName ?? 'Servidor'} · o CPF será usado como identificador desta pessoa.</p></div>
             <button type="button" aria-label="Fechar" onClick={() => setLinkingMember(null)}><StreamIcon name="Remove-Square--Streamline-Ultimate.png" /></button></div>
           <form onSubmit={(event) => void linkCpf(event)}>
-            <label className="permissions-field">CPF<input autoFocus required inputMode="numeric" autoComplete="off" maxLength={14} placeholder="000.000.000-00" value={cpf} onChange={(event) => setCpf(event.target.value)} /></label>
+            <Field className="permissions-field" label="CPF">{(control) => <input {...control} autoFocus required inputMode="numeric" autoComplete="off" maxLength={14} placeholder="000.000.000-00" value={cpf} onChange={(event) => setCpf(event.target.value)} />}</Field>
             <p className="permissions-form-note">O sistema valida os dígitos, guarda somente um identificador criptográfico e registra a alteração na auditoria.</p>
             <div className="permissions-form-actions"><button type="button" className="fs-btn" onClick={() => setLinkingMember(null)}>Cancelar</button><button type="submit" className="fs-btn fs-btn-primary" disabled={saving}>{saving ? 'Vinculando…' : 'Vincular CPF'}</button></div>
           </form>
