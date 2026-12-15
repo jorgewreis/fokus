@@ -54,7 +54,8 @@ const openDetail = async (page, id = 'VCH_LOTE') => {
     await expect(page.locator('#voucher-batch-section')).toBeVisible();
 };
 
-const confirmDialog = (page) => page.locator('.fs-alert-dialog');
+// Confirmação do backoffice (REI-792 etapa 5b): <dialog> nativo com role="alertdialog".
+const confirmDialog = (page) => page.getByRole('alertdialog');
 
 test('cadastro em lote gera o arquivo, exige o download e a confirmação e ativa o lote', async ({ page }) => {
     let activated = false;
@@ -271,7 +272,7 @@ test('pausar e arquivar voucher de lote mostram as contagens reais antes de vale
     const pauseText = `Novos resgates ficarão bloqueados. Os 7 códigos ainda não usados deixarão de ser aceitos em novos checkouts. ${PAYMENTS} Os 5 resgates confirmados não são afetados.`;
     await page.goto('/backoffice/vouchers');
     await page.locator('[data-voucher-action="pause"]').click();
-    await expect(confirmDialog(page).locator('.fs-alert-dialog-message')).toHaveText(pauseText);
+    await expect(page.getByRole('alertdialog', { name: 'Pausar voucher?' })).toHaveAccessibleDescription(pauseText);
     await confirmDialog(page).getByRole('button', { name: 'Voltar' }).click();
     expect(patches).toEqual([]);
     await page.locator('[data-voucher-action="pause"]').click();

@@ -27,10 +27,11 @@ const openingTag = (html, id) => {
     return match[0];
 };
 
+// REI-792 etapa 5b: alertdialog e <dialog> nativo também contam como diálogo.
 const found = [];
 for (const file of fs.readdirSync(pagesDir).filter((name) => name.endsWith('.html')).sort()) {
     const html = fs.readFileSync(path.join(pagesDir, file), 'utf8');
-    for (const tag of html.match(/<[a-z][a-z0-9]*\b[^>]*\brole="dialog"[^>]*>/g) || []) {
+    for (const tag of html.match(/<(?:dialog\b[^>]*|[a-z][a-z0-9]*\b[^>]*\brole="(?:alert)?dialog"[^>]*)>/g) || []) {
         found.push(`${file}#${tag.match(/\bid="([^"]+)"/)?.[1] ?? '(sem id)'}`);
     }
 }
@@ -52,4 +53,56 @@ for (const [file, id, titleId, descriptionId] of dialogs) {
     }
 }
 
-console.log(`backoffice-modal-a11y-contract: ${dialogs.length} diálogos com semântica e referências válidas`);
+// REI-792 etapa 5b: diálogos fora dos fragmentos. O shell tem um único <dialog>
+// (menu do celular, etapa 4a) e só a primitiva backoffice-dialog.js cria diálogos
+// por script; toda confirmação passa por ela.
+const shellHtml = fs.readFileSync(path.join(root, 'public/backoffice/index.html'), 'utf8');
+const shellDialogs = [['backoffice-mobile-navigation', 'backoffice-mobile-navigation-title']];
+const shellFound = (shellHtml.match(/<(?:dialog\b[^>]*|[a-z][a-z0-9]*\b[^>]*\brole="(?:alert)?dialog"[^>]*)>/g) || [])
+    .map((tag) => tag.match(/\bid="([^"]+)"/)?.[1] ?? '(sem id)');
+assert.deepEqual(shellFound.sort(), shellDialogs.map(([id]) => id).sort(), 'Todo diálogo do shell precisa estar no contrato.');
+for (const [id, titleId] of shellDialogs) {
+    assert.match(openingTag(shellHtml, id), /^<dialog\b/, `${id} deve ser um <dialog> nativo.`);
+    assert.match(openingTag(shellHtml, id), new RegExp(`\\baria-labelledby="${titleId}"`), `${id} deve referenciar seu título.`);
+    openingTag(shellHtml, titleId);
+}
+
+const scriptsDir = path.join(root, 'public/backoffice/assets/js');
+const primitive = 'backoffice-dialog.js';
+const scriptDialogs = [];
+for (const file of fs.readdirSync(scriptsDir).filter((name) => name.endsWith('.js')).sort()) {
+    // Comentários podem citar a API antiga; só o código conta.
+    const js = fs.readFileSync(path.join(scriptsDir, file), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '$1');
+    assert.doesNotMatch(js, /FokusStyles\??\.confirm\b/, `${file}: use window.BackofficeDialog.confirm no lugar do FokusStyles.confirm.`);
+    assert.doesNotMatch(js, /\bwindow\.(?:confirm|alert|prompt)\(|(?<![.\w$]|function\s)(?:confirm|alert|prompt)\(/, `${file}: diálogo nativo do navegador.`);
+    if (/createElement\(\s*["']dialog["']\s*\)|role["'],\s*["'](?:alert)?dialog["']/.test(js)) scriptDialogs.push(file);
+}
+assert.deepEqual(scriptDialogs, [primitive], 'Só a primitiva backoffice-dialog.js cria diálogos por script.');
+
+const dialogScript = fs.readFileSync(path.join(scriptsDir, primitive), 'utf8');
+for (const [requirement, reason] of [
+    ['setAttribute("role", "alertdialog")', 'expor role="alertdialog"'],
+    ['setAttribute("aria-modal", "true")', 'declarar modalidade'],
+    ['setAttribute("aria-labelledby"', 'referenciar o título'],
+    ['setAttribute("aria-describedby"', 'referenciar a mensagem'],
+    ['.showModal()', 'abrir com showModal() (foco preso e resto da página inerte)'],
+    ['cancel.autofocus = true', 'começar o foco em Cancelar'],
+    ['fokus:backoffice-suspend', 'fechar com false quando o backoffice é suspenso (bfcache)'],
+]) {
+    assert.ok(dialogScript.includes(requirement), `${primitive} deve ${reason}.`);
+}
+assert.doesNotMatch(dialogScript, /innerHTML/, `${primitive} monta o markup com textContent, nunca com innerHTML.`);
+const shellScripts = [...shellHtml.matchAll(/<script\b[^>]*\bsrc="([^"?]+)/g)].map(([, src]) => src);
+assert.ok(shellScripts.includes(`/backoffice/assets/js/${primitive}`), `index.html deve carregar ${primitive}.`);
+assert.ok(shellScripts.indexOf(`/backoffice/assets/js/${primitive}`) < shellScripts.indexOf('/backoffice/assets/js/backoffice-router.js'), `${primitive} carrega antes do router e das páginas.`);
+
+// Uma região viva educada e uma assertiva no shell, desde o carregamento; o toast não é região própria.
+const liveRegions = [...shellHtml.matchAll(/<[a-z][a-z0-9]*\b[^>]*\baria-live="(polite|assertive)"[^>]*>/g)];
+const shellRegion = (politeness) => liveRegions.filter(([tag, value]) => value === politeness && /\bdata-backoffice-live=/.test(tag));
+assert.equal(shellRegion('polite').length, 1, 'O shell precisa de uma região viva educada (data-backoffice-live="polite").');
+assert.equal(shellRegion('assertive').length, 1, 'O shell precisa de uma região viva assertiva (data-backoffice-live="assertive").');
+assert.match(openingTag(shellHtml, 'backoffice-live-polite'), /\bdata-backoffice-live="polite"/);
+assert.match(openingTag(shellHtml, 'backoffice-live-assertive'), /\bdata-backoffice-live="assertive"/);
+assert.doesNotMatch(openingTag(shellHtml, 'backoffice-toast-container'), /\baria-live=/, 'A pilha de toasts é só visual; o anúncio sai das regiões do shell.');
+
+console.log(`backoffice-modal-a11y-contract: ${dialogs.length} diálogos de página, ${shellDialogs.length} do shell e a primitiva ${primitive} com semântica válida`);

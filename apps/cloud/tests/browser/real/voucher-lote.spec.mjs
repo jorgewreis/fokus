@@ -168,8 +168,8 @@ test('lote de dois códigos: arquivo baixado na página, ativação, resgate ún
     await page.getByRole('button', { name: 'Filtrar' }).click();
     const row = page.locator(`[data-voucher-action="pause"][data-voucher-id="${voucherId}"]`);
     await row.click();
-    const confirm = page.locator('.fs-alert-dialog');
-    await expect(confirm.locator('.fs-alert-dialog-message')).toHaveText(`Novos resgates ficarão bloqueados. Os 1 códigos ainda não usados deixarão de ser aceitos em novos checkouts. ${PAYMENTS} Os 1 resgates confirmados não são afetados.`);
+    const confirm = page.getByRole('alertdialog', { name: 'Pausar voucher?' });
+    await expect(confirm).toHaveAccessibleDescription(`Novos resgates ficarão bloqueados. Os 1 códigos ainda não usados deixarão de ser aceitos em novos checkouts. ${PAYMENTS} Os 1 resgates confirmados não são afetados.`);
     const paused = page.waitForResponse(isPath('PATCH', `/api/backoffice/vouchers/${voucherId}`));
     await confirm.getByRole('button', { name: 'Pausar voucher' }).click();
     expect((await paused).status()).toBe(200);

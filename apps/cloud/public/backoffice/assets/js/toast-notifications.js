@@ -8,14 +8,45 @@
     const active = new Map();
     let suspended = false;
 
+    /*
+     * REI-792 etapa 5b: o shell tem uma região viva educada e uma assertiva,
+     * as duas no index.html desde o carregamento. O toast é só visual e
+     * interativo; o texto dele é anunciado por uma dessas regiões (erro na
+     * assertiva, o resto na educada), sem um segundo anúncio do próprio toast.
+     */
+    const regionIds = { polite: "backoffice-live-polite", assertive: "backoffice-live-assertive" };
+    const region = (politeness) => {
+        let node = document.getElementById(regionIds[politeness]);
+        if (!node) {
+            node = document.createElement("div");
+            node.id = regionIds[politeness];
+            node.className = "fs-u-visually-hidden";
+            node.setAttribute("aria-live", politeness);
+            node.dataset.backofficeLive = politeness;
+            document.body.append(node);
+        }
+        return node;
+    };
+
+    // Cada anúncio entra como um nó novo (a mesma frase repetida volta a ser lida);
+    // anúncios seguidos não apagam o anterior e só os últimos ficam no DOM.
+    const maxAnnouncements = 5;
+    const announce = (value, { assertive = false } = {}) => {
+        const message = String(value || "").trim();
+        if (!message || suspended) return;
+        const target = region(assertive ? "assertive" : "polite");
+        const line = document.createElement("p");
+        line.textContent = message;
+        target.append(line);
+        while (target.children.length > maxAnnouncements) target.firstElementChild.remove();
+    };
+
     const container = () => {
         let node = document.querySelector("#backoffice-toast-container");
         if (!node) {
             node = document.createElement("div");
             node.id = "backoffice-toast-container";
             node.className = "fs-toast-container fs-backoffice-toast-container";
-            node.setAttribute("aria-live", "polite");
-            node.setAttribute("aria-relevant", "additions");
             document.body.append(node);
         }
         return node;
@@ -41,7 +72,6 @@
         toast.dataset.toastKey = key;
         toast.dataset.toastPersistent = persistent ? "true" : "false";
         toast.className = `fs-toast fs-toast-${variant} fs-backoffice-toast`;
-        toast.setAttribute("role", variant === "danger" ? "alert" : "status");
         // REI-792 etapa 5a: erro e aviso ficam até o usuário fechar (WCAG 2.2.1).
         toast.setAttribute("data-delay", String(delay));
         toast.setAttribute("data-autohide", persistent ? "false" : "true");
@@ -53,11 +83,10 @@
 
         const instance = new window.FokusStyles.Toast(toast);
         // O construtor do FokusStyles grava role="status" e aria-live="polite" em
-        // todo toast; o erro precisa ser anunciado na hora.
-        if (variant === "danger") {
-            toast.setAttribute("role", "alert");
-            toast.setAttribute("aria-live", "assertive");
-        }
+        // todo toast: cada toast virava uma região viva a mais, e o erro saía educado.
+        toast.removeAttribute("role");
+        toast.removeAttribute("aria-live");
+        announce(`${titleMap[variant]}: ${message}`, { assertive: variant === "danger" });
         active.set(toast, instance);
         toast.addEventListener("fs:toast:hidden", () => {
             instance.dispose();
@@ -84,7 +113,7 @@
     };
 
     const bridgeAll = () => document.querySelectorAll(".fs-alert[role='status'][id$='-message']").forEach(bridge);
-    window.FokusToast = { show };
+    window.FokusToast = { show, announce };
 
     window.addEventListener("fokus:backoffice-suspend", () => {
         suspended = true;
@@ -94,6 +123,7 @@
         });
         active.clear();
         document.querySelector("#backoffice-toast-container")?.replaceChildren();
+        Object.values(regionIds).forEach((id) => document.getElementById(id)?.replaceChildren());
     });
     window.addEventListener("fokus:backoffice-resume", () => {
         suspended = false;
