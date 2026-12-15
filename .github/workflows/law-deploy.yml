@@ -91,7 +91,7 @@ jobs:
             echo "Neste ambiente ref precisa ser um SHA completo ou uma tag law-vX.Y.Z, nunca um nome de branch." >&2; exit 1
           fi
 
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: env.MODE == 'deploy'
         with:
           ref: ${{ inputs.ref }}
@@ -100,7 +100,7 @@ jobs:
         if: env.MODE == 'deploy'
         run: echo "RELEASE=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: env.MODE == 'deploy'
         with:
           node-version: '24'
@@ -128,7 +128,7 @@ jobs:
           fi
           [ "$LEGACY_ORIGIN" = off ] && LEGACY_ORIGIN=
           NEXT_PUBLIC_LAW_LEGACY_SITE_ORIGIN="$LEGACY_ORIGIN" bash scripts/deploy/build-law-bundle.sh "$RUNNER_TEMP/law-bundle"
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: env.MODE == 'deploy' && inputs.keep_artifact
         with:
           name: law-bundle-${{ inputs.environment }}-${{ env.RELEASE }}
@@ -282,7 +282,7 @@ jobs:
         id: rehearsal
         if: inputs.record_rehearsal && env.MODE == 'deploy' && github.ref == 'refs/heads/develop' && steps.publication.outcome == 'success'
         run: printf '%s\n' "$RELEASE" > "$RUNNER_TEMP/law-dev-rehearsal.txt"
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: steps.rehearsal.outcome == 'success'
         with:
           name: law-dev-rehearsal-${{ env.RELEASE }}
