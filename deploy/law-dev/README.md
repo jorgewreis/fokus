@@ -71,7 +71,25 @@ CLOUD_OIDC_AUDIENCE=...            # audiência definida pelo Cloud para o módu
 LAW_TRUST_PROXY=loopback           # o nginx está na mesma máquina; sem isso todos dividem o limite de login
 # LAW_SESSION_MAX_AGE_MS=43200000  # sessão comum: 12 h no total (padrão)
 # LAW_SESSION_IDLE_MS=3600000      # e 60 min sem uso (padrão); vencidas saem do banco a cada 15 min
+# Avisos por e-mail (REI-692). Sem estas linhas nada é enviado. Veja a seção "Avisos por e-mail" abaixo.
+# LAW_MESSAGING_MODE=live
+# LAW_MESSAGING_COURT_AUTHORIZATION=confirmed
+# SMTP_HOST=...
+# SMTP_PORT=465
+# SMTP_USER=suporte@fokuscloud.com.br
+# SMTP_PASSWORD=...                # só aqui, modo 600; nunca no repositório nem em chat
+# SMTP_FROM=Fokus Law <suporte@fokuscloud.com.br>
 ```
+
+### Avisos por e-mail (SMTP)
+
+Remetente: `suporte@fokuscloud.com.br`. Use o mesmo servidor, a mesma porta e a mesma conta que o Cloud usa para enviar e-mail (os valores estão no ambiente do Cloud). Passos no DEV, como o usuário do site:
+
+1. Acrescente ao `shared/api.env` as linhas `LAW_MESSAGING_MODE`, `LAW_MESSAGING_COURT_AUTHORIZATION`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` e `SMTP_FROM` (modelo acima) e confira `chmod 600`.
+2. Reinicie a API: `pm2 restart fokus-law-api-<sufixo> --update-env` (ou publique de novo).
+3. Cadastre e verifique, em `law_message_contacts`, o contato de e-mail de teste `suporte@fokuscloud.com.br` do usuário de teste (`channel='email'`, `enabled`, `verified_at` preenchido).
+4. Com um prazo próximo e um escalonamento (prioridade elevada ou etapa acima do tempo) entre os avisos não lidos do usuário, acione `POST /workspaces/:spaceId/notifications/dispatch`. A resposta traz `sent`/`failed`; o e-mail de resumo chega ao destino de teste.
+5. Se `failed` for maior que zero, o motivo está em `law_message_deliveries.failure_code` (e na tela de canais): `smtp_auth`, `smtp_connection`, `smtp_timeout`, `smtp_tls` etc. A tabela de códigos está em `apps/law-api/MENSAGERIA.md`. A entrega pode ser repetida até cinco vezes.
 
 `LAW_TRUST_PROXY` é o que faz o limite de tentativas de `/auth/exchange` e `/auth/support-exchange` (30 por minuto por endereço e 10 por conta; `LAW_AUTH_RATE_LIMIT_PER_IP` e `LAW_AUTH_RATE_LIMIT_PER_ACCOUNT` ajustam) contar cada pessoa separadamente. O login passa pelo servidor do Next, que repassa o `X-Forwarded-For` do nginx à API (`app/auth/callback`). Depois de subir, confira que o endereço real chega à API: faça um login e, no log da API, a linha de `POST /auth/exchange` deve trazer o `remoteAddress` do seu computador, não `127.0.0.1`. Se aparecer `127.0.0.1`, todos dividem o mesmo limite e o `LAW_TRUST_PROXY` ou o cabeçalho precisam ser revistos. Valor recusado (`true`, `*`) impede a API de subir. Sem a variável em produção, a API registra um aviso na partida.
 
