@@ -2,9 +2,11 @@ import type { LawSession } from '@fokus/auth';
 import type { Pool, RowDataPacket } from 'mysql2/promise';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createLawDatabase } from '../src/database.js';
-import { PeopleService, PersonDefendantUnderageError, PersonHasLinksError, PersonNameDuplicateError, PersonNotFoundError } from '../src/people.js';
+import { PeopleService, PersonDefendantUnderageError, PersonHasLinksError, PersonNameDuplicateError, PersonNotFoundError, registerPeopleRoutes } from '../src/people.js';
 import { ProcessDefendantUnderageError, ProcessPeopleService, ProcessPersonLinkNotFoundError } from '../src/process-people.js';
 import { ProcessPriorityLockedError, ProcessService } from '../src/processes.js';
+import { resolveLawAuthorization, type LawRole } from '../src/authorization.js';
+import { buildRouteTestApp } from './helpers/route-app.js';
 
 const enabled = process.env.LAW_MYSQL_INTEGRATION === '1';
 if (enabled && (process.env.LAW_DATABASE_HOST !== '127.0.0.1'
@@ -14,9 +16,9 @@ if (enabled && (process.env.LAW_DATABASE_HOST !== '127.0.0.1'
 }
 const integration = enabled ? describe : describe.skip;
 const SECRET = 'synthetic-person-secret-with-at-least-32-bytes';
-const sessionFor = (subject: string): LawSession => ({
+const sessionFor = (subject: string, unitId = 'synthetic-unit'): LawSession => ({
   issuer: 'https://cloud.synthetic.test', subject, cpfHash: 'a'.repeat(64), issuedAt: Date.now(), authenticatedAt: Date.now(), mfaVerifiedAt: Date.now(),
-  mfaMethods: ['totp'], tenant: { organizationId: 'synthetic-org', unitId: 'synthetic-unit' },
+  mfaMethods: ['totp'], tenant: { organizationId: 'synthetic-org', unitId },
 });
 const cnjOf = (sequence: string) => `${sequence}-${String(98n - (BigInt(`${sequence}2026805000100`) % 97n)).padStart(2, '0')}.2026.8.05.0001`;
 
@@ -60,16 +62,38 @@ integration('people rules in isolated MySQL (REI-705, REI-742, REI-746)', { time
     const secret = await processes.createOrReuse(lead, 'lead', { cnj: cnjOf('9000706'), defendantName: 'Réu sigiloso', confidentialityLevel: 3, legalPriorities: [] });
     const person = await people.create(lead, { fullName: 'Atuante Sintética', documents: [{ type: 'cpf', number: '52998224725' }] });
     await links.link(lead, open.process.id, { personId: person.id, role: 'victim' });
-    await links.link(lead, secret.process.id, { personId: person.id, role: 'defense_witness' });
+    const appFor = (session: LawSession, role: LawRole) => {
+      const authorization = resolveLawAuthorization({ role, entitlementActive: true, overrides: [{ permission: 'person.delete', effect: 'grant' }], policies: {}, substitute: false });
+      const app = buildRouteTestApp({ session, authorization });
+      registerPeopleRoutes(app, pool, SECRET);
+      return app;
+    };
+    const path = `/people/${person.id}`;
+    const serverApp = appFor(server, 'server');
+    const leadApp = appFor(lead, 'lead');
+    const otherApp = appFor(sessionFor('server-synthetic', 'other-unit'), 'server');
+    try {
+      const before = await serverApp.inject(`${path}/processes`);
+      const summaryBefore = await serverApp.inject('/people/summary');
+      expect(before.json()).toEqual({ processes: [expect.objectContaining({ cnj: open.process.cnj, role: 'victim' })] });
+      expect(summaryBefore.json().byRole).toMatchObject({ victim: 1, defense_witness: 0 });
+      const deniedBefore = await serverApp.inject({ method: 'DELETE', url: path });
+      expect(deniedBefore.statusCode).toBe(403);
 
-    const asLead = await people.processesOf(lead, 'lead', person.id);
-    expect(asLead.hiddenCount).toBe(0);
-    expect(asLead.processes.map((process) => process.role).sort()).toEqual(['defense_witness', 'victim']);
-    // O servidor não lê o grau 3: o processo sigiloso entra só na contagem, sem número nem classe.
-    const asServer = await people.processesOf(server, 'server', person.id);
-    expect(asServer.processes.map((process) => process.cnj)).toEqual([open.process.cnj]);
-    expect(asServer.hiddenCount).toBe(1);
-    expect(JSON.stringify(asServer)).not.toContain(secret.process.cnj);
+      await links.link(lead, secret.process.id, { personId: person.id, role: 'defense_witness' });
+      const after = await serverApp.inject(`${path}/processes`);
+      const summaryAfter = await serverApp.inject('/people/summary');
+      expect(after.json()).toEqual(before.json());
+      expect(summaryAfter.json().byRole).toEqual(summaryBefore.json().byRole);
+      expect((await serverApp.inject({ method: 'DELETE', url: path })).json()).toEqual(deniedBefore.json());
+      const leadResponse = await leadApp.inject(`${path}/processes`);
+      expect(leadResponse.json().processes.map((process: { role: string }) => process.role).sort()).toEqual(['defense_witness', 'victim']);
+      expect((await leadApp.inject('/people/summary')).json().byRole).toMatchObject({ victim: 1, defense_witness: 1 });
+      expect((await otherApp.inject(`${path}/processes`)).statusCode).toBe(404);
+      expect((await otherApp.inject('/people/summary')).json().byRole).toMatchObject({ victim: 0, defense_witness: 0 });
+    } finally {
+      await Promise.all([serverApp.close(), leadApp.close(), otherApp.close()]);
+    }
 
     await expect(people.remove(lead, person.id)).rejects.toBeInstanceOf(PersonHasLinksError);
     await links.unlink(lead, open.process.id, person.id);
@@ -79,6 +103,26 @@ integration('people rules in isolated MySQL (REI-705, REI-742, REI-746)', { time
     const [audit] = await pool.execute<RowDataPacket[]>(`SELECT COUNT(*) AS total FROM law_audit_events
       WHERE resource_type = 'person' AND resource_id = ? AND action_code = 'person.deleted'`, [person.id]);
     expect(Number(audit[0]!.total)).toBe(1);
+  });
+
+  it('rolls back unlink when the audit actor cannot be written and records a successful unlink exactly once (REI-822)', async () => {
+    const processes = new ProcessService(pool);
+    const links = new ProcessPeopleService(pool);
+    const { process } = await processes.createOrReuse(lead, 'lead', { cnj: cnjOf('9000822'), confidentialityLevel: 0, legalPriorities: [] });
+    const person = await people.create(lead, { fullName: 'Vínculo Sintético 822' });
+    await links.link(lead, process.id, { personId: person.id, role: 'victim', provisionalId: 'Identificação sintética' });
+
+    // A chave estrangeira do ator força a falha real do INSERT, após o DELETE na mesma conexão.
+    await expect(links.unlink(sessionFor('actor-without-assignment'), process.id, person.id)).rejects.toMatchObject({ code: 'ER_NO_REFERENCED_ROW_2' });
+    expect((await links.list(lead, process.id)).people).toMatchObject([{ personId: person.id }]);
+
+    await links.unlink(lead, process.id, person.id);
+    expect((await links.list(lead, process.id)).people).toEqual([]);
+    await expect(links.unlink(lead, process.id, person.id)).rejects.toBeInstanceOf(ProcessPersonLinkNotFoundError);
+    const [audit] = await pool.execute<RowDataPacket[]>(`SELECT actor_subject AS actor, event_data AS data FROM law_audit_events
+      WHERE organization_id = ? AND unit_id = ? AND resource_type = 'process' AND resource_id = ? AND action_code = 'process.person.unlinked'`,
+    [lead.tenant.organizationId, lead.tenant.unitId, process.id]);
+    expect(audit).toEqual([{ actor: lead.subject, data: { personId: person.id } }]);
   });
   it('refuses to delete a company that still has members, so their affiliations are not erased by the cascade', async () => {
     const company = await people.create(lead, { nature: 'legal', fullName: 'Empresa Sintética 746' });

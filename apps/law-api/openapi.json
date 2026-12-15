@@ -3524,8 +3524,7 @@
                   "type": "object",
                   "additionalProperties": false,
                   "required": [
-                    "processes",
-                    "hiddenCount"
+                    "processes"
                   ],
                   "properties": {
                     "processes": {
@@ -3583,10 +3582,6 @@
                           }
                         }
                       }
-                    },
-                    "hiddenCount": {
-                      "type": "integer",
-                      "minimum": 0
                     }
                   }
                 }
