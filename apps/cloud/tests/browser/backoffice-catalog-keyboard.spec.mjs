@@ -69,6 +69,8 @@ const setup = async (page, { failures = 0, products, plans, interests } = {}) =>
         const record = collection.find((item) => item.id === id);
         if (record && action === 'pause') record.status = 'pausado';
         if (record && action === 'activate') record.status = 'ativo';
+        // Exclusão confirmada: o registro sai da lista, como no servidor.
+        if (record && request.method() === 'DELETE') collection.splice(collection.indexOf(record), 1);
         return route.fulfill({ json: { ok: true } });
     });
     await page.route((url) => url.pathname.startsWith('/api/backoffice/product-interests'), (route) => {
@@ -481,4 +483,40 @@ test('Planos: atualização da lista com o foco numa linha mantém o foco nela',
     await page.locator('#plan-search').focus();
     await page.locator('#plan-filter-form').evaluate((form) => form.requestSubmit());
     await expect(page.locator('#plan-search')).toBeFocused();
+});
+
+test('Produtos: excluir pede confirmação; Esc não exclui e confirmar exclui uma única vez', async ({ page }) => {
+    const state = await setup(page);
+    await page.goto('/backoffice/produtos');
+    const remove = page.getByRole('button', { name: 'Excluir produto Fokus Academy', exact: true });
+    await page.locator('#product-filter-submit').focus();
+    await tabUntil(page, remove, { limit: 20 });
+    await page.keyboard.press('Enter');
+    const dialog = page.getByRole('alertdialog', { name: 'Excluir produto?' });
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText('Esta ação não pode ser desfeita.');
+    // Ação destrutiva: o foco começa em "Voltar".
+    await expect(dialog.getByRole('button', { name: 'Voltar' })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('dialog.backoffice-dialog')).toHaveCount(0);
+    await expect(remove).toBeFocused();
+    expect(state.mutations).toHaveLength(0);
+
+    // "Voltar" também não exclui.
+    await page.keyboard.press('Enter');
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('dialog.backoffice-dialog')).toHaveCount(0);
+    expect(state.mutations).toHaveLength(0);
+
+    // Confirmar exclui uma única vez e a linha sai da lista.
+    await remove.focus();
+    await page.keyboard.press('Enter');
+    await expect(dialog).toBeVisible();
+    await tabUntil(page, dialog.getByRole('button', { name: 'Excluir produto', exact: true }), { limit: 4 });
+    await page.keyboard.press('Enter');
+    await expect.poll(() => state.mutations.length).toBe(1);
+    expect(state.mutations[0]).toEqual({ method: 'DELETE', path: '/api/backoffice/catalog/products/PRD_ACAD' });
+    await expect(page.getByRole('button', { name: 'Excluir produto Fokus Academy', exact: true })).toHaveCount(0);
+    expect(state.mutations).toHaveLength(1);
 });
