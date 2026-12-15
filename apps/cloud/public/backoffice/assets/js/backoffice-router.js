@@ -6,7 +6,7 @@
  * portalled overlays and release listeners before the next page is mounted.
  */
 (() => {
-    const ASSET_VERSION = "20261215-rei-792-etapa-4c-auditoria";
+    const ASSET_VERSION = "20261215-rei-792-etapa-4c-catalogo";
     const ICON_BASE = "/backoffice/assets/icons/";
     const ICON_VERSION = "20260915-sidebar-icons-v2";
 

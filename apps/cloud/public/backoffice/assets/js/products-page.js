@@ -56,18 +56,20 @@ export async function mount(root, context = {}) {
     const iconsPath = "/backoffice/assets/icons/";
     const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#039;" }[character]));
     const showMessage = (text, tone = "danger") => { const node = $("#products-message"); node.textContent = text || ""; node.dataset.tone = tone; node.hidden = !text; };
-    const action = (type, product, label, icon) => `<button class="fs-btn fs-btn-icon fs-btn-icon-plain fs-table-action" type="button" data-product-action="${type}" data-product-id="${escapeHtml(product.id)}" aria-label="${label}" title="${label}"><img src="${iconsPath}${icon}" alt="" /></button>`;
+    // Botão de ícone de 32px da Página de lista: o nome acessível diz a ação e o produto; a dica mostra só a ação.
+    const action = (type, product, label, icon) => `<button class="fs-btn fs-btn-icon fs-btn-icon-plain fs-table-action backoffice-row-action" type="button" data-product-action="${type}" data-product-id="${escapeHtml(product.id)}" aria-label="${escapeHtml(`${label} ${product.name || product.code || "sem nome"}`)}" title="${label}"><img src="${iconsPath}${icon}" alt="" /></button>`;
     const filteredProducts = () => {
         const query = $("#product-search").value.trim().toLowerCase();
         const status = $("#product-status-filter").value;
         return state.products.filter((product) => (!query || `${product.name} ${product.code}`.toLowerCase().includes(query)) && (!status || product.status === status));
     };
     const catalogPublicationLabel = (product) => product.publication_pending ? (Number(product.published_catalog_version) > 0 ? "Republicação pendente" : "Pendente") : Number(product.published_catalog_version) > 0 ? "Publicado" : "Não publicado";
-    const catalogPublicationBadge = (product) => { const label = catalogPublicationLabel(product); const tone = label === "Publicado" ? "success" : label.includes("pendente") || label === "Pendente" ? "warning" : "secondary"; return `<span class="fs-badge fs-badge-soft-${tone}">${escapeHtml(label)}</span>`; };
+    // Status por tom da Página de lista: o texto diz o estado; o data-tone só reforça. "secondary" é o neutro.
+    const catalogPublicationBadge = (product) => { const label = catalogPublicationLabel(product); const tone = label === "Publicado" ? "success" : label.includes("pendente") || label === "Pendente" ? "warning" : "secondary"; return `<span class="fs-badge fs-badge-soft-${tone} backoffice-status" data-tone="${tone}">${escapeHtml(label)}</span>`; };
     const statusBadge = (status) => {
         const tone = { ativo: "success", pausado: "warning" }[status] || "secondary";
         const label = { ativo: "Ativo", pausado: "Pausado" }[status] || status || "Sem status";
-        return `<span class="fs-badge fs-badge-width-80 fs-badge-soft-${tone}">${escapeHtml(label)}</span>`;
+        return `<span class="fs-badge fs-badge-soft-${tone} backoffice-status" data-tone="${tone}">${escapeHtml(label)}</span>`;
     };
     const productActions = (product) => {
         const needsCatalogPublication = product.publication_pending || Number(product.published_catalog_version) === 0;
@@ -80,17 +82,71 @@ export async function mount(root, context = {}) {
     const renderPagination = (currentPage, totalPages) => {
         pagination.innerHTML = `${compact({ attribute: "data-product-page", current: currentPage, last: totalPages })}`;
     };
+    const table = root.querySelector(".backoffice-data-table");
+    const listTitle = $("#product-list-title");
+    const hasActiveFilters = () => Boolean($("#product-search").value.trim() || $("#product-status-filter").value);
+    // "Limpar filtros" só aparece com algum filtro aplicado.
+    const syncClearFilters = () => { $("#product-filter-clear").hidden = !hasActiveFilters(); };
+    // Foco depois de redesenhar a lista: volta à mesma ação do mesmo produto; se ela sumiu,
+    // à ação equivalente (pausar e ativar se alternam) ou a "Ver detalhes"; se a linha
+    // sumiu, ao título da lista. Só age quando o foco estava na lista: nunca rouba o foco.
+    const EQUIVALENT_ACTION = { pause: "activate", activate: "pause" };
+    const focusedRowAction = () => {
+        const active = document.activeElement;
+        if (!active || !list.contains(active)) return null;
+        const button = active.closest("[data-product-action]") || active.closest("tr")?.querySelector("[data-product-action]");
+        return { id: button?.dataset.productId ?? "", action: active.closest("[data-product-action]")?.dataset.productAction || "view" };
+    };
+    const focusRowAction = (target) => {
+        if (!target || !alive()) return;
+        const buttons = [...list.querySelectorAll("[data-product-action]")].filter((button) => button.dataset.productId === String(target.id) && !button.disabled);
+        const next = [target.action, EQUIVALENT_ACTION[target.action], "view"].filter(Boolean)
+            .map((name) => buttons.find((button) => button.dataset.productAction === name))
+            .find(Boolean);
+        (next || listTitle).focus();
+    };
+    const setListState = ({ loading = false, error = "" } = {}) => {
+        table.setAttribute("aria-busy", loading ? "true" : "false");
+        // O esqueleto só aparece sem linhas: recarregar depois de uma ação mantém as linhas no lugar.
+        $("[data-fs-datatable-loading]").hidden = !loading || list.children.length > 0;
+        $("[data-fs-datatable-error]").hidden = !error;
+        $("[data-fs-datatable-error-message]").textContent = error;
+        if (loading || error) $("[data-fs-datatable-empty]").hidden = true;
+    };
     const render = () => {
+        const focused = focusedRowAction();
         const products = filteredProducts();
         const totalPages = Math.max(1, Math.ceil(products.length / pageSize));
         state.page = Math.min(state.page, totalPages);
         const offset = (state.page - 1) * pageSize;
         const rows = products.slice(offset, offset + pageSize);
-        list.innerHTML = rows.length ? rows.map((product) => `<tr><td class="fs-width-600" data-label="Produto"><strong>${escapeHtml(product.name)}</strong><small class="fs-u-d-block fs-u-fs-sm">${escapeHtml(product.code)}</small></td><td class="fs-width-300" data-label="Status">${statusBadge(product.status)}</td><td class="fs-width-300" data-label="Publicação">${catalogPublicationBadge(product)}</td><td class="fs-width-300" data-label="Versão do catálogo">${Number(product.published_catalog_version) > 0 ? escapeHtml(product.release_version || `v${Number(product.published_catalog_version)}.0`) : "—"}</td><td class="fs-width-400" data-label="Planos cadastrados"><strong>${(product.plans || []).length}</strong></td><td class="fs-width-400" data-label="Ações"><div class="fs-u-d-flex fs-u-gap-2">${productActions(product)}</div></td></tr>`).join("") : '<tr><td colspan="6">Nenhum produto encontrado.</td></tr>';
-        $("#product-table-summary").textContent = `${products.length} registros encontrados`;
+        const currentPage = state.page;
+        // Coluna principal como cabeçalho da linha (th[scope=row]); o data-label de cada célula
+        // vira rótulo quando a linha é cartão (painel abaixo de 720px). Lista vazia: nenhuma
+        // linha, e o DataTable mostra o estado vazio.
+        list.innerHTML = rows.map((product) => `<tr><th class="backoffice-col--primary" scope="row" data-label="Produto"><strong>${escapeHtml(product.name)}</strong><small class="backoffice-mono">${escapeHtml(product.code)}</small></th><td class="backoffice-col--status" data-label="Status">${statusBadge(product.status)}</td><td class="backoffice-col--status" data-label="Publicação">${catalogPublicationBadge(product)}</td><td class="backoffice-col--number" data-label="Versão do catálogo">${Number(product.published_catalog_version) > 0 ? escapeHtml(product.release_version || `v${Number(product.published_catalog_version)}.0`) : "—"}</td><td class="backoffice-col--number" data-label="Planos cadastrados">${(product.plans || []).length}</td><td class="backoffice-col--actions" data-label="Ações"><div class="backoffice-row-actions">${productActions(product)}</div></td></tr>`).join("");
+        $("#product-table-summary").textContent = `${products.length} ${products.length === 1 ? "registro encontrado" : "registros encontrados"}`;
         $("#product-table-footer-summary").textContent = `Mostrando página ${state.page} de ${totalPages} com ${rows.length} registros, de um total de ${totalPages} páginas.`;
-        renderPagination(state.page, totalPages);
+        renderPagination(currentPage, totalPages);
+        // O vazio explica o motivo: com filtro, revisar ou limpar; sem filtro, cadastrar o primeiro produto.
+        const filtered = hasActiveFilters();
+        $("#product-empty-title").textContent = filtered ? "Nenhum produto encontrado com os filtros informados." : "Nenhum produto cadastrado.";
+        $("#product-empty-text").textContent = filtered ? "Revise a busca ou o status, ou limpe os filtros para ver todos os produtos." : "Use Novo produto para cadastrar o primeiro.";
+        syncClearFilters();
+        setListState();
+        $("[data-fs-datatable-empty]").hidden = rows.length > 0;
         window.refreshFokusDataTables?.(root);
+        focusRowAction(focused);
+    };
+    // Erro ao carregar: a lista vira o estado de erro com "Tentar novamente".
+    const renderError = (text) => {
+        const focused = focusedRowAction();
+        list.innerHTML = "";
+        pagination.innerHTML = "";
+        $("#product-table-summary").textContent = "Lista indisponível";
+        $("#product-table-footer-summary").textContent = "Use Tentar novamente para carregar a lista.";
+        setListState({ error: text });
+        if (focused) listTitle.focus();
     };
     const setDescription = (selector, value, emptyText) => { $(selector).textContent = String(value || "").trim() || emptyText; };
     const resetDrawerState = () => {
@@ -104,7 +160,7 @@ export async function mount(root, context = {}) {
         $("#product-display-order-field").hidden = true;
         form.hidden = false;
         $("#product-view-panel").hidden = true;
-        $("#product-drawer-kicker").textContent = "CATÁLOGO";
+        $("#product-drawer-kicker").textContent = "Catálogo";
         $("#product-drawer-title").textContent = "Novo produto";
         $("#product-drawer-description").textContent = "Cadastre os dados de identificação e disponibilidade do produto.";
         $("#product-form-submit").textContent = "Cadastrar produto";
@@ -127,7 +183,7 @@ export async function mount(root, context = {}) {
         order.value = String(Math.max(1, currentPosition));
         order.disabled = false;
         $("#product-display-order-field").hidden = false;
-        $("#product-drawer-kicker").textContent = "EDITAR PRODUTO";
+        $("#product-drawer-kicker").textContent = "Editar produto";
         $("#product-drawer-title").textContent = "Editar dados do produto";
         $("#product-drawer-description").textContent = "Altere a identificação, a ordem e as descrições permitidas.";
         $("#product-form-submit").textContent = "Salvar alterações";
@@ -143,7 +199,7 @@ export async function mount(root, context = {}) {
         drawer.setState({ mode: "view", record: product });
         form.hidden = true;
         $("#product-view-panel").hidden = false;
-        $("#product-drawer-kicker").textContent = "CONSULTA";
+        $("#product-drawer-kicker").textContent = "Consulta";
         $("#product-drawer-title").textContent = "Detalhes do produto";
         $("#product-drawer-description").textContent = "Consulte os dados, as descrições e os vínculos do produto.";
         $("#product-view-name").textContent = product.name || "-";
@@ -159,6 +215,7 @@ export async function mount(root, context = {}) {
     const closeDrawer = () => { drawer.close(); resetDrawerState(); };
     const load = async () => {
         const reconciliationEpoch = mutation.uncertain && !mutation.inFlight ? mutation.epoch : null;
+        setListState({ loading: true });
         try {
             const response = await api.request("/backoffice/catalog/products");
             if (context.signal?.aborted) return;
@@ -170,19 +227,34 @@ export async function mount(root, context = {}) {
             return true;
         } catch (error) {
             catalogLoaded = false;
-            if (alive()) { syncMutation(); showMessage(error.message || "Não foi possível carregar os produtos."); }
+            if (alive()) { renderError(error.message || "Não foi possível carregar os produtos."); syncMutation(); showMessage(error.message || "Não foi possível carregar os produtos."); }
             return false;
         }
     };
-    const runAction = async (product, type, releaseType = "minor") => {
+    const runAction = async (product, type, releaseType = "minor", origin = null) => {
         const endpoint = type === "publish" ? `/backoffice/catalog/${product.id}/publish` : type === "pause" ? `/backoffice/catalog/products/${product.id}/pause` : type === "activate" ? `/backoffice/catalog/products/${product.id}/activate` : `/backoffice/catalog/products/${product.id}`;
         try {
             const response = await api.request(endpoint, { method: type === "delete" ? "DELETE" : "POST", body: type === "publish" ? { release_type: releaseType } : undefined });
             await load();
+            // Depois da confirmação o foco estava no diálogo: volta à linha de origem (ou à ação equivalente).
+            if (origin && (document.activeElement === document.body || !document.activeElement)) focusRowAction(origin);
             showMessage(type === "publish" ? `Catálogo publicado na versão ${response.release_version || `v${Number(response.version)}.0`}.` : type === "pause" ? "Produto pausado." : type === "activate" ? "Produto ativado. Publique a nova versão do catálogo." : "Produto excluído.", "success");
         } catch (error) {
             showMessage(error.message || "Não foi possível concluir a ação.");
         }
+    };
+    // Pausar não tem campos: usa o diálogo único do backoffice (alertdialog, foco em "Voltar").
+    // Só "Pausar produto" chama a API; Esc ou Voltar não alteram nada e devolvem o foco à linha.
+    const confirmPause = async (product, origin) => {
+        const confirmed = await (window.BackofficeDialog?.confirm({
+            title: "Pausar produto?",
+            message: `O catálogo de ${product.name || product.code} ficará indisponível até a nova publicação.`,
+            confirmText: "Pausar produto",
+            cancelText: "Voltar",
+            variant: "warning",
+            returnFocus: () => list.querySelector(`[data-product-action="pause"][data-product-id="${String(product.id).replace(/["\\]/g, "")}"]`) || listTitle,
+        }) ?? Promise.resolve(false));
+        if (confirmed && alive()) await runAction(product, "pause", "minor", origin);
     };
     const submit = async (event) => {
         event.preventDefault();
@@ -222,7 +294,7 @@ export async function mount(root, context = {}) {
         }
     };
 
-    createTrigger.addEventListener("click", openCreate);
+    createTrigger.addEventListener("click", () => { drawerOrigin = null; openCreate(); });
     $("#product-drawer-close").addEventListener("click", closeDrawer);
     $("#product-form-cancel").addEventListener("click", closeDrawer);
     form.addEventListener("submit", submit);
@@ -236,10 +308,12 @@ export async function mount(root, context = {}) {
         const product = state.products.find((item) => String(item.id) === button.dataset.productId);
         if (!product) return;
         const type = button.dataset.productAction;
-        if (type === "view") openView(product);
-        else if (type === "edit" && ["pausado", "inativo"].includes(product.status)) openEdit(product);
-        else if (["pause", "publish"].includes(type)) {
-            state.pendingAction = { product, type };
+        const origin = { id: String(product.id), action: type };
+        if (type === "view") { drawerOrigin = origin; openView(product); }
+        else if (type === "edit" && ["pausado", "inativo"].includes(product.status)) { drawerOrigin = origin; openEdit(product); }
+        else if (type === "pause") confirmPause(product, origin);
+        else if (type === "publish") {
+            state.pendingAction = { product, type, origin };
             $("#product-action-title").textContent = type === "publish" ? (Number(product.published_catalog_version) > 0 ? "Publicar nova versão" : "Publicação inicial do catálogo") : "Pausar produto";
             $("#product-action-description").textContent = type === "publish" ? "A publicação gera uma versão do catálogo com os módulos e planos publicados e libera o produto para novas contratações." : "O catálogo do produto ficará indisponível até a nova publicação.";
             $("#product-release-choice").hidden = type !== "publish";
@@ -247,23 +321,46 @@ export async function mount(root, context = {}) {
             $("#product-action-submit").textContent = type === "publish" ? "Publicar catálogo" : "Confirmar pausa";
             actionModal?.show();
         }
-        else runAction(product, type);
+        else runAction(product, type, "minor", origin);
     });
     $("#product-action-form").addEventListener("submit", async (event) => {
         event.preventDefault();
         if (!state.pendingAction) return;
-        const { product, type } = state.pendingAction;
+        const { product, type, origin } = state.pendingAction;
         state.pendingAction = null;
         actionModal?.hide();
         const releaseType = new FormData(event.currentTarget).get("release_type") || "minor";
-        await runAction(product, type, releaseType);
+        await runAction(product, type, releaseType, origin);
     });
+    // Cancelar a publicação (Esc, Fechar ou Cancelar): o foco volta ao botão da linha que abriu o diálogo.
+    const onActionDialogHidden = () => {
+        const origin = state.pendingAction?.origin;
+        state.pendingAction = null;
+        if (origin && (document.activeElement === document.body || document.activeElement === $("#product-action-trigger") || $("#product-action-dialog").contains(document.activeElement))) focusRowAction(origin);
+    };
+    $("#product-action-trigger").addEventListener("fs:hidden", onActionDialogHidden);
+    $("#product-filter-clear").addEventListener("click", () => { $("#product-filter-form").reset(); $("#product-search").focus(); state.page = 1; render(); });
+    // Tentar novamente: recarrega o catálogo e, se deu certo, leva o foco ao título da lista.
+    $("#product-list-retry").addEventListener("click", async () => { if (await load() && alive()) listTitle.focus(); });
+    // Drawer aberto por uma linha: ao fechar, o foco volta ao botão daquela linha (o Offcanvas
+    // devolveria ao "Novo produto", que é o gatilho registrado). O de criação continua no "Novo produto".
+    let drawerOrigin = null;
+    const returnFocusToRow = () => {
+        const origin = drawerOrigin;
+        drawerOrigin = null;
+        if (!origin || !alive()) return;
+        if (document.activeElement !== createTrigger && document.activeElement !== document.body) return;
+        focusRowAction(origin);
+    };
+    createTrigger.addEventListener("fs:hidden", returnFocusToRow);
 
     syncMutation();
     await load();
     return () => {
         disposed = true;
         mutation.listeners.delete(syncMutation);
+        createTrigger.removeEventListener("fs:hidden", returnFocusToRow);
+        $("#product-action-trigger").removeEventListener("fs:hidden", onActionDialogHidden);
         drawer.dispose();
         actionModal?.dispose?.();
         window.disposeBackofficeRecordsPage?.(root);
