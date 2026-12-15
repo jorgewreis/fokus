@@ -50,6 +50,20 @@ for (const page of pages) {
     }
 }
 
+// REI-793: a paginação das listas sai de um só lugar. Página que volte a montar
+// a sua própria lista de páginas reabre as 10 cópias que divergiam em rótulo e foco.
+const scriptsDirectory = resolve(root, 'public/backoffice/assets/js');
+const pagination = await readFile(resolve(scriptsDirectory, 'backoffice-pagination.js'), 'utf8');
+for (const requirement of ['export const compact', 'export const numbered', 'aria-current="page"', 'Página anterior', 'Próxima página']) {
+    if (!pagination.includes(requirement)) errors.push(`backoffice-pagination.js perdeu o contrato obrigatório: ${requirement}`);
+}
+for (const script of (await readdir(scriptsDirectory)).filter((file) => file.endsWith('-page.js'))) {
+    const contents = await readFile(resolve(scriptsDirectory, script), 'utf8');
+    if (contents.includes('fs-pagination')) {
+        errors.push(`${script} monta a própria paginação; use backoffice-pagination.js.`);
+    }
+}
+
 if (errors.length) {
     console.error('Contrato visual do Backoffice inválido:\n- ' + errors.join('\n- '));
     process.exitCode = 1;

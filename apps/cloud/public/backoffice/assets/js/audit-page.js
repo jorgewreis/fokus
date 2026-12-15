@@ -1,3 +1,4 @@
+import { compact } from "./backoffice-pagination.js";
 const escapeHtml = (value) => String(value ?? "").replace(/[&<>'"]/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#039;", '"': "&quot;" })[character]);
 const AUDIT_TIME_ZONE = "America/Bahia";
 const dateTime = (value) => {
@@ -53,7 +54,7 @@ export async function mount(root, context = {}) {
         const renderPagination = (meta = {}) => {
             const current = Math.max(1, Number(meta.current_page || 1));
             const last = Math.max(1, Number(meta.last_page || 1));
-            pagination.innerHTML = `<ul class="fs-pagination fs-pagination-compact"><li class="fs-page-item"><button class="fs-page-link" type="button" data-access-page="${current - 1}" aria-label="Página anterior" ${current <= 1 ? "disabled" : ""}><img src="/assets/icons/Keyboard-Arrow-Left--Streamline-Ultimate.png" alt="" width="16" height="16"></button></li><li class="fs-page-item is-active" aria-current="page"><span class="fs-page-link" aria-label="Página ${current} de ${last}">${current}</span></li><li class="fs-page-item"><button class="fs-page-link" type="button" data-access-page="${current + 1}" aria-label="Próxima página" ${current >= last ? "disabled" : ""}><img src="/assets/icons/Keyboard-Arrow-Right--Streamline-Ultimate.png" alt="" width="16" height="16"></button></li></ul>`;
+            pagination.innerHTML = `${compact({ attribute: "data-access-page", current: current, last: last })}`;
         };
         const showDetail = (item) => {
             const detail = root.querySelector("#access-detail");
@@ -116,7 +117,7 @@ export async function mount(root, context = {}) {
         const renderPagination = (meta) => {
             const current = Number(meta.current_page || 1);
             const last = Math.max(1, Number(meta.last_page || 1));
-            pagination.innerHTML = `<ul class="fs-pagination fs-pagination-compact"><li class="fs-page-item"><button class="fs-page-link" type="button" data-audit-page="${current - 1}" aria-label="Página anterior" ${current <= 1 ? "disabled" : ""}><img src="/assets/icons/Keyboard-Arrow-Left--Streamline-Ultimate.png" alt="" width="16" height="16"></button></li><li class="fs-page-item is-active"><span class="fs-page-link" aria-current="page" aria-label="Página ${current}">${current}</span></li><li class="fs-page-item"><button class="fs-page-link" type="button" data-audit-page="${current + 1}" aria-label="Próxima página" ${current >= last ? "disabled" : ""}><img src="/assets/icons/Keyboard-Arrow-Right--Streamline-Ultimate.png" alt="" width="16" height="16"></button></li></ul>`;
+            pagination.innerHTML = `${compact({ attribute: "data-audit-page", current: current, last: last })}`;
         };
         const onPageClick = (event) => {
             const button = event.target.closest("[data-audit-page]");

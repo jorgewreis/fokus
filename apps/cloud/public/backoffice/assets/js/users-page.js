@@ -1,4 +1,5 @@
 import { createRecordsDrawer } from "./records-drawer.js";
+import { compact } from "./backoffice-pagination.js";
 
 let mutationState = null;
 const mutationListeners = new Set();
@@ -56,7 +57,7 @@ export async function mount(root, context = {}) {
         const page = Number(meta.current_page || 1), perPage = Number(meta.per_page || 15), total = Number(meta.total || 0), last = Math.max(1, Number(meta.last_page || 1));
         $("#users-table-summary").textContent = `${total.toLocaleString("pt-BR")} conta(s)`;
         $("#users-table-footer-summary").textContent = total ? `Mostrando ${(page - 1) * perPage + 1} a ${Math.min(page * perPage, total)} de ${total} contas` : "Nenhuma conta encontrada";
-        $("#users-pagination").innerHTML = `<ul class="fs-pagination fs-pagination-compact"><li class="fs-page-item"><button class="fs-page-link" type="button" data-users-page="${page - 1}" aria-label="Página anterior" ${page === 1 ? "disabled" : ""}>‹</button></li><li class="fs-page-item is-active" aria-current="page"><button class="fs-page-link" type="button" data-users-page="${page}" aria-label="Página ${page}" aria-current="page">${page}</button></li><li class="fs-page-item"><button class="fs-page-link" type="button" data-users-page="${page + 1}" aria-label="Próxima página" ${page === last ? "disabled" : ""}>›</button></li></ul>`;
+        $("#users-pagination").innerHTML = `${compact({ attribute: "data-users-page", current: page, last: last })}`;
         window.refreshFokusDataTables?.();
     };
     const load = async ({ preserveMessage = false } = {}) => {

@@ -1,8 +1,9 @@
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
+import { inlineBackofficePagination } from './support/inline-backoffice-pagination.mjs';
 
 const html = readFileSync(new URL('../../public/backoffice/pages/users.html', import.meta.url), 'utf8');
-const source = readFileSync(new URL('../../public/backoffice/assets/js/users-page.js', import.meta.url), 'utf8')
+const source = inlineBackofficePagination(readFileSync(new URL('../../public/backoffice/assets/js/users-page.js', import.meta.url), 'utf8'))
     .replace('import { createRecordsDrawer } from "./records-drawer.js";', 'const createRecordsDrawer = () => ({ show() { window.drawerShown = (window.drawerShown || 0) + 1; }, close() {}, dispose() {}, setState() {}, getState() { return {}; } });');
 const result = (name) => ({ data: [{ id: name, name, type: 'plataforma', status: 'ativo' }], meta: { total: 30, current_page: 1, last_page: 2, per_page: 15 } });
 

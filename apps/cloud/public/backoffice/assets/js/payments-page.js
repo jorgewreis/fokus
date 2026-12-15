@@ -1,4 +1,5 @@
 import { createRecordsDrawer } from "./records-drawer.js";
+import { compact } from "./backoffice-pagination.js";
 
 const PAGE_SIZE = 15;
 const STATUS_LABELS = {
@@ -91,7 +92,7 @@ export function mount(root, context = {}) {
         const last = Math.max(1, Number(meta.last_page || 1));
         const previous = current - 1;
         const next = current + 1;
-        nav.innerHTML = `<ul class="fs-pagination fs-pagination-compact"><li class="fs-page-item"><button class="fs-page-link" type="button" data-billing-page="${kind}:${previous}" aria-label="Página anterior" ${current <= 1 ? "disabled" : ""}>‹</button></li><li class="fs-page-item is-active" aria-current="page"><button class="fs-page-link" type="button" aria-current="page" aria-label="Página ${current}">${current}</button></li><li class="fs-page-item"><button class="fs-page-link" type="button" data-billing-page="${kind}:${next}" aria-label="Próxima página" ${current >= last ? "disabled" : ""}>›</button></li></ul>`;
+        nav.innerHTML = `${compact({ attribute: "data-billing-page", current: current, last: last, value: (page) => `${kind}:${page}` })}`;
         const from = Number(meta.total) ? ((current - 1) * Number(meta.per_page)) + 1 : 0;
         const to = Math.min(current * Number(meta.per_page || PAGE_SIZE), Number(meta.total || 0));
         $(`#billing-${kind}-page-summary`).textContent = `Mostrando ${from} a ${to} de ${Number(meta.total || 0)} registros · página ${current} de ${last}`;
