@@ -60,3 +60,96 @@ jobs:
       - run: npm run tokens:check
       - run: npm run seo:check
       - run: npm run backoffice:contract:check
+
+  # Backoffice real (REI-793): interface de verdade contra Laravel servido por
+  # `php artisan serve`, MySQL descartável, login interno com TOTP e stub local
+  # do Mercado Pago. Credenciais sintéticas geradas a cada execução, fora do checkout.
+  backoffice-real-server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          # Banco efêmero do job, acessível só dentro do runner: sem senha versionada.
+          MYSQL_ALLOW_EMPTY_PASSWORD: 'yes'
+          MYSQL_DATABASE: fokus_backoffice_real
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 --silent"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 30
+    env:
+      APP_ENV: local
+      APP_DEBUG: 'false'
+      APP_URL: https://localhost:8443
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: '3306'
+      DB_DATABASE: fokus_backoffice_real
+      DB_USERNAME: root
+      DB_PASSWORD: ''
+      SESSION_DRIVER: database
+      SESSION_SECURE_COOKIE: 'true'
+      SESSION_COOKIE: __Host-fokuscloud-session
+      CACHE_STORE: database
+      MAIL_MAILER: array
+      QUEUE_CONNECTION: sync
+      MERCADO_PAGO_API_BASE_URL: http://127.0.0.1:8765
+      MERCADO_PAGO_ACCESS_TOKEN: test-only
+      MERCADO_PAGO_TIMEOUT: '2'
+      FOKUS_PLATFORM_SESSION_AUTHORITY_ENABLED: 'true'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: pdo_mysql
+          coverage: none
+      - name: Prepare isolated application
+        run: |
+          set -euo pipefail
+          mkdir -p storage/framework/cache storage/framework/sessions storage/framework/views storage/logs
+          cp .env.example .env
+          composer install --no-interaction --prefer-dist
+          npm ci
+          npx playwright install --with-deps chromium
+          php artisan key:generate --force
+          npm run law:assets:prepare
+      - name: Generate the temporary HTTPS certificate outside the checkout
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/backoffice-real"
+          mkdir -p "$dir"
+          chmod 700 "$dir"
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=localhost' \
+            -addext 'subjectAltName=DNS:localhost' -keyout "$dir/proxy.key" -out "$dir/proxy.crt"
+          {
+            echo "SECURITY_PROXY_CERT=$dir/proxy.crt"
+            echo "SECURITY_PROXY_KEY=$dir/proxy.key"
+            echo "BACKOFFICE_REAL_CREDENTIALS=$dir/credenciais.json"
+          } >> "$GITHUB_ENV"
+      - name: Migrate the disposable MySQL and create the synthetic fixture
+        run: |
+          set -euo pipefail
+          php artisan migrate:fresh --seed --force
+          php tests/browser/real/fixture.php
+      - name: Run the backoffice against the real server
+        run: npx playwright test -c playwright.backoffice-real.config.mjs --reporter=line,html --trace off
+      - name: Upload the report on failure
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: backoffice-real-report-${{ github.sha }}
+          path: |
+            playwright-report/
+            test-results/backoffice-real/
+          if-no-files-found: ignore
+          retention-days: 7

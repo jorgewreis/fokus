@@ -2,7 +2,8 @@ import { defineConfig } from '@playwright/test';
 
 export default defineConfig({
     testDir: './tests/browser',
-    testIgnore: '**/security-homologation.spec.mjs',
+    // A suíte com servidor real tem configuração própria (playwright.backoffice-real.config.mjs).
+    testIgnore: ['**/security-homologation.spec.mjs', '**/real/**'],
     timeout: 30_000,
     workers: process.env.CI ? 1 : undefined,
     retries: process.env.CI ? 2 : 0,
