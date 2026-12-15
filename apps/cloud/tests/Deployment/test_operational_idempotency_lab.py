@@ -69,10 +69,12 @@ class IdempotencyLabMonorepo(unittest.TestCase):
         self.assertIn('composer.lock is missing', script)
         release = RELEASE.read_text(encoding='utf-8')
         self.assertIn("cwd=ROOT", release)
-        self.assertIn("def run(label,command,check=True,cwd=None):", release)
-        self.assertIn("subprocess.run(command,stdout=log,stderr=subprocess.STDOUT,cwd=cwd)", release)
+        self.assertIn("def run(label,command,check=True,cwd=None,env=None):", release)
+        self.assertIn("subprocess.run(command,stdout=log,stderr=subprocess.STDOUT,cwd=cwd,env=env)", release)
         self.assertIn(
-            "run('idempotency-mysql-lab',['bash',str(ROOT/'tests/Isolated/run-company-idempotency-api-mysql-lab.sh')],check=False,cwd=ROOT)",
+            # O lab recebe os rótulos da execução do harness (REI-174), além de rodar a partir de ROOT.
+            "run('idempotency-mysql-lab',['bash',str(ROOT/'tests/Isolated/run-company-idempotency-api-mysql-lab.sh')],check=False,cwd=ROOT,"
+            "env=dict(os.environ,FOKUS_RELEASE_LAB_LABELS=' '.join(ownership.label_args(run_id,'idempotency-lab'))))",
             release,
         )
 
