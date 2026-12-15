@@ -37,8 +37,14 @@ const options = (config) => {
     return { attribute, value, ...bounds(config.current, config.last) };
 };
 
-const navButton = ({ attribute, value }, page, label, text, disabled) =>
-    `<li class="fs-page-item"><button class="fs-page-link" type="button" ${attribute}="${escapeAttribute(value(page))}" aria-label="${label}"${disabled ? " disabled" : ""}>${text}</button></li>`;
+// apps/cloud/AGENTS.md: setas são PNG do Streamline Ultimate, nunca caracteres.
+const arrow = (direction) =>
+    `<img src="/assets/icons/Keyboard-Arrow-${direction}--Streamline-Ultimate.png" alt="" width="16" height="16">`;
+const ICON_PREVIOUS = arrow("Left");
+const ICON_NEXT = arrow("Right");
+
+const navButton = ({ attribute, value }, page, label, icon, disabled) =>
+    `<li class="fs-page-item"><button class="fs-page-link" type="button" ${attribute}="${escapeAttribute(value(page))}" aria-label="${label}"${disabled ? " disabled" : ""}>${icon}</button></li>`;
 
 const currentItem = (current, last) =>
     `<li class="fs-page-item is-active"><button class="fs-page-link" type="button" aria-current="page" aria-label="Página ${current} de ${last}">${current}</button></li>`;
@@ -47,7 +53,7 @@ const currentItem = (current, last) =>
 export const compact = (config) => {
     const state = options(config);
     const { current, last } = state;
-    return `<ul class="fs-pagination fs-pagination-compact">${navButton(state, current - 1, "Página anterior", "‹", current <= 1)}${currentItem(current, last)}${navButton(state, current + 1, "Próxima página", "›", current >= last)}</ul>`;
+    return `<ul class="fs-pagination fs-pagination-compact">${navButton(state, current - 1, "Página anterior", ICON_PREVIOUS, current <= 1)}${currentItem(current, last)}${navButton(state, current + 1, "Próxima página", ICON_NEXT, current >= last)}</ul>`;
 };
 
 // Janela de até cinco números, com a primeira e a última página nas pontas.
