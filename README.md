@@ -22,7 +22,7 @@ Até o corte do deploy, a publicação em produção do Cloud continua saindo do
 
 ## Fokus Law (piloto da 1ª Vara Crime de Ilhéus)
 
-O piloto vive em quatro pacotes; o scaffold Laravel de `apps/law/` é histórico e não é o piloto.
+O piloto vive em dois apps e três pacotes compartilhados, listados abaixo; `packages/config` e `packages/workspace` guardam a configuração comum do monorepo. O scaffold Laravel de `apps/law/` é histórico e não é o piloto.
 
 | Parte | Pasta | Tecnologia |
 |---|---|---|
