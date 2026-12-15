@@ -87,13 +87,30 @@ type Claimed = RowDataPacket & {
   organizationId: string; unitId: string; processId: string; source: LawCourtSourceCode; attempts: number; cnjDigits: string;
   resultHash: string | null; confidentialityLevel: number; resultEntries: unknown;
 };
+type Locked = RowDataPacket & { resultEntries: unknown; resultHash: string | null; movementStatus: string; movementTitles: unknown; issuer: string; subject: string };
+type PendingMovement = RowDataPacket & {
+  organizationId: string; unitId: string; processId: string; source: LawCourtSourceCode; titles: unknown; movementKey: string; attempts: number;
+  issuer: string; subject: string;
+};
+
+function readTitles(raw: unknown): string[] {
+  let value: unknown = raw;
+  if (typeof raw === 'string') { try { value = JSON.parse(raw); } catch { return []; } }
+  return Array.isArray(value) ? value.filter((title): title is string => typeof title === 'string') : [];
+}
+
+/** Causa de uma falha da movimentação, curta o bastante para a coluna e sem dado do processo. */
+export function classifyMovementFailure(error: unknown): string {
+  const code = (error as { code?: unknown } | null)?.code;
+  return typeof code === 'string' && /^[A-Z0-9_]+$/.test(code) ? code.slice(0, 24) : 'unexpected';
+}
 
 export class CourtConsultationService {
   private readonly processes: ProcessService;
   private readonly options: CourtOptions;
 
   constructor(private readonly pool: Pool, private readonly sources: readonly CourtSource[] = [],
-    options: Partial<CourtOptions> = {}) {
+    options: Partial<CourtOptions> = {}, private readonly moves: SectorMoveService = new SectorMoveService(pool)) {
     this.processes = new ProcessService(pool);
     this.options = { ...defaults, ...options };
   }
@@ -148,20 +165,26 @@ export class CourtConsultationService {
     // A restricted process number is not sent to an external base without a decision about it.
     if (process.confidentialityLevel > 0) throw new CourtConsultationRestrictedError();
     if (!this.sources.length) throw new CourtConsultationUnavailableError();
-    for (const source of this.sources) {
-      await this.pool.execute(`INSERT INTO law_court_consultations
-        (organization_id, unit_id, process_id, source, requested_by_issuer, requested_by_subject)
-        VALUES (?, ?, ?, ?, ?, ?)
-        ON DUPLICATE KEY UPDATE attempts = IF(status IN ('done', 'failed'), 0, attempts),
-          next_attempt_at = IF(status IN ('done', 'failed'), CURRENT_TIMESTAMP(3), next_attempt_at),
-          requested_at = CURRENT_TIMESTAMP(3), status = IF(status IN ('done', 'failed'), 'pending', status)`,
-      [session.tenant.organizationId, session.tenant.unitId, process.id, source.code, session.issuer, session.subject]);
-    }
-    await this.pool.execute(`INSERT INTO law_audit_events
-      (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
-      VALUES (?, ?, ?, ?, ?, 'process.consultation.requested', 'process', ?, ?)`,
-    [randomUUID(), session.tenant.organizationId, session.tenant.unitId, session.issuer, session.subject, process.id,
-      JSON.stringify({ sources: this.sources.map((source) => source.code) })]);
+    // A fila e a auditoria do pedido entram juntas, ou nenhuma entra.
+    const connection = await this.pool.getConnection();
+    try {
+      await connection.beginTransaction();
+      for (const source of this.sources) {
+        await connection.execute(`INSERT INTO law_court_consultations
+          (organization_id, unit_id, process_id, source, requested_by_issuer, requested_by_subject)
+          VALUES (?, ?, ?, ?, ?, ?)
+          ON DUPLICATE KEY UPDATE attempts = IF(status IN ('done', 'failed'), 0, attempts),
+            next_attempt_at = IF(status IN ('done', 'failed'), CURRENT_TIMESTAMP(3), next_attempt_at),
+            requested_at = CURRENT_TIMESTAMP(3), status = IF(status IN ('done', 'failed'), 'pending', status)`,
+        [session.tenant.organizationId, session.tenant.unitId, process.id, source.code, session.issuer, session.subject]);
+      }
+      await connection.execute(`INSERT INTO law_audit_events
+        (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
+        VALUES (?, ?, ?, ?, ?, 'process.consultation.requested', 'process', ?, ?)`,
+      [randomUUID(), session.tenant.organizationId, session.tenant.unitId, session.issuer, session.subject, process.id,
+        JSON.stringify({ sources: this.sources.map((source) => source.code) })]);
+      await connection.commit();
+    } catch (error) { await connection.rollback(); throw error; } finally { connection.release(); }
   }
 
   async markSeen(session: LawSession, role: LawRole, cnj: string): Promise<void> {
@@ -198,6 +221,8 @@ export class CourtConsultationService {
       if (rows[0]) await this.run(rows[0], token, clock);
       done += 1;
     }
+    // Movimentações pendentes de consultas anteriores (erro transitório ou worker interrompido) têm sua própria fila.
+    for (let moved = 0; moved < limit && await this.applyMovement(clock, codes); moved += 1);
     return done;
   }
 
@@ -218,15 +243,43 @@ export class CourtConsultationService {
       ])).slice(0, MAX_ENTRIES);
       const hash = fingerprint(entries);
       const news = consultationHasNews(row.resultHash, hash, entries.length);
-      await this.pool.execute(`UPDATE law_court_consultations SET status = 'done', claim_token = NULL, attempts = 0,
-        consulted_at = ?, result_entries = ?, result_hash = ?, has_news = has_news OR ?, last_error = NULL ${where}`,
-      [clock(), JSON.stringify(entries), hash, news ? 1 : 0, ...key]);
-      // Andamentos novos do DataJud que citam um ato (Despacho, Sentença...) levam o processo ao Cartório. A primeira consulta é só linha de base.
-      if (row.source === 'datajud' && row.resultHash !== null) {
-        const before = new Set(previousEntryKeys(row.resultEntries));
-        const fresh = entries.filter((entry) => !before.has(`${entry.date}|${entry.title}`)).map((entry) => entry.title);
-        await new SectorMoveService(this.pool).applyActs({ organizationId: row.organizationId, unitId: row.unitId }, row.processId, fresh, 'datajud').catch(() => false);
-      }
+      const scope = { organizationId: row.organizationId, unitId: row.unitId };
+      let movementKey: string | null = null;
+      const connection = await this.pool.getConnection();
+      try {
+        await connection.beginTransaction();
+        // Relê a linha travada: o que conta como andamento novo é o resultado gravado agora, não o lido no início.
+        const [locked] = await connection.execute<Locked[]>(`SELECT result_entries AS resultEntries, result_hash AS resultHash,
+            movement_status AS movementStatus, movement_titles AS movementTitles, requested_by_issuer AS issuer, requested_by_subject AS subject
+          FROM law_court_consultations ${where} FOR UPDATE`, key);
+        const current = locked[0];
+        if (!current) { await connection.rollback(); return; }
+        // Andamentos novos do DataJud que citam um ato (Despacho, Sentença...) levam o processo ao Cartório. A primeira consulta é só linha de base.
+        let titles: string[] = [];
+        if (row.source === 'datajud' && current.resultHash !== null) {
+          const before = new Set(previousEntryKeys(current.resultEntries));
+          titles = entries.filter((entry) => !before.has(`${entry.date}|${entry.title}`)).map((entry) => entry.title);
+        }
+        // Uma movimentação ainda pendente não se perde quando chega outra resposta.
+        if (current.movementStatus === 'pending') titles = [...new Set([...readTitles(current.movementTitles), ...titles])];
+        if (titles.length) {
+          movementKey = createHash('sha256').update(JSON.stringify([row.organizationId, row.unitId, row.processId, row.source, hash, titles])).digest('hex');
+        }
+        const movement = movementKey ? `, movement_status = 'pending', movement_titles = ?, movement_key = ?, movement_attempts = 0,
+          movement_next_at = ?, movement_claim_token = NULL, movement_error = NULL` : '';
+        const [updated] = await connection.execute(`UPDATE law_court_consultations SET status = 'done', claim_token = NULL, attempts = 0,
+          consulted_at = ?, result_entries = ?, result_hash = ?, has_news = has_news OR ?, last_error = NULL${movement} ${where}`,
+        [clock(), JSON.stringify(entries), hash, news ? 1 : 0, ...(movementKey ? [JSON.stringify(titles), movementKey, clock()] : []), ...key]);
+        if ((updated as { affectedRows: number }).affectedRows !== 1) { await connection.rollback(); return; }
+        await connection.execute(`INSERT INTO law_audit_events
+          (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
+          VALUES (?, ?, ?, ?, ?, 'process.consultation.completed', 'process', ?, ?)`,
+        [randomUUID(), scope.organizationId, scope.unitId, current.issuer, current.subject, row.processId,
+          JSON.stringify({ source: row.source, entries: entries.length, news, movement: movementKey ? 'pending' : 'none' })]);
+        await connection.commit();
+      } catch (error) { await connection.rollback(); throw error; } finally { connection.release(); }
+      // A movimentação já está gravada como pendente: se esta tentativa falhar no meio, a fila a retoma quando a reserva vencer.
+      if (movementKey) await this.applyMovement(clock, [row.source], [row.organizationId, row.unitId, row.processId]).catch(() => undefined);
     } catch (error) {
       // The earlier result stays: a failure says nothing about the process. Only its cause is recorded.
       const attempts = row.attempts + 1;
@@ -235,6 +288,58 @@ export class CourtConsultationService {
         next_attempt_at = ?, last_error = ? ${where}`,
       [attempts >= this.options.maxAttempts ? 'failed' : 'pending', attempts, next, classifyCourtFailure(error), ...key]);
     }
+  }
+
+  /**
+   * Aplica uma movimentação pendente, se houver uma vencida. Retorna se pegou alguma. A chave de idempotência garante que o processo
+   * mude de setor uma única vez, mesmo depois de erro transitório ou de duas execuções ao mesmo tempo. Falha fica auditada.
+   */
+  private async applyMovement(clock: () => Date, codes: readonly LawCourtSourceCode[], only?: readonly [string, string, string]): Promise<boolean> {
+    const claimedAt = clock();
+    // O prazo da reserva fica em movement_next_at: se o worker cair, a movimentação volta à fila sozinha.
+    const lease = new Date(claimedAt.getTime() + this.options.staleClaimMs);
+    const token = randomUUID();
+    const target = only ? ' AND organization_id = ? AND unit_id = ? AND process_id = ?' : '';
+    const [claim] = await this.pool.execute(`UPDATE law_court_consultations SET movement_claim_token = ?, movement_next_at = ?
+      WHERE source IN (${codes.map(() => '?').join(', ')}) AND movement_status = 'pending' AND movement_next_at <= ?${target}
+      ORDER BY movement_next_at LIMIT 1`, [token, lease, ...codes, claimedAt, ...(only ?? [])]);
+    if (!(claim as { affectedRows: number }).affectedRows) return false;
+    const [rows] = await this.pool.execute<PendingMovement[]>(`SELECT organization_id AS organizationId, unit_id AS unitId, process_id AS processId,
+        source, movement_titles AS titles, movement_key AS movementKey, movement_attempts AS attempts,
+        requested_by_issuer AS issuer, requested_by_subject AS subject
+      FROM law_court_consultations WHERE movement_claim_token = ? LIMIT 1`, [token]);
+    const row = rows[0];
+    if (!row) return true;
+    const scope = { organizationId: row.organizationId, unitId: row.unitId };
+    const where = 'WHERE organization_id = ? AND unit_id = ? AND process_id = ? AND source = ? AND movement_claim_token = ?';
+    const key = [row.organizationId, row.unitId, row.processId, row.source, token];
+    let outcome: 'applied' | 'skipped' | 'failed' | 'pending';
+    let failure: string | null = null;
+    let attempts = row.attempts;
+    try {
+      outcome = await this.moves.applyActs(scope, row.processId, readTitles(row.titles), 'datajud', row.movementKey) ? 'applied' : 'skipped';
+    } catch (error) {
+      attempts += 1;
+      failure = classifyMovementFailure(error);
+      outcome = attempts >= this.options.maxAttempts ? 'failed' : 'pending';
+    }
+    const next = new Date(clock().getTime() + this.options.retryBaseMs * 2 ** Math.max(0, attempts - 1));
+    const connection = await this.pool.getConnection();
+    try {
+      await connection.beginTransaction();
+      const [updated] = await connection.execute(`UPDATE law_court_consultations SET movement_status = ?, movement_attempts = ?, movement_next_at = ?,
+        movement_claim_token = NULL, movement_error = ? ${where}`, [outcome, attempts, outcome === 'pending' ? next : null, failure, ...key]);
+      // Só o resultado final vai à auditoria; uma nova tentativa fica no status da consulta.
+      if ((updated as { affectedRows: number }).affectedRows === 1 && outcome !== 'pending') {
+        await connection.execute(`INSERT INTO law_audit_events
+          (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
+          VALUES (?, ?, ?, ?, ?, 'process.consultation.movement', 'process', ?, ?)`,
+        [randomUUID(), scope.organizationId, scope.unitId, row.issuer, row.subject, row.processId,
+          JSON.stringify({ source: row.source, outcome, attempts, failure })]);
+      }
+      await connection.commit();
+    } catch (error) { await connection.rollback(); throw error; } finally { connection.release(); }
+    return true;
   }
 }
 
