@@ -19,6 +19,20 @@ O envio é desligado por padrão. Nenhuma variável abaixo vai ao repositório: 
 | `SMTP_FROM` | `Fokus Law <conta@dominio>` | obrigatória para ativar o e-mail |
 | `SMTP_REPLY_TO` | `suporte@dominio` | opcional; endereço para respostas quando o remetente é de não-resposta |
 
+### Motivo da falha de e-mail (REI-692)
+
+Quando o envio falha, a entrega fica `failed` e o motivo vai para `failure_code`, para a auditoria (`message.sent`) e para a tela de canais. O código é curto e nunca traz texto do servidor:
+
+| Código | Significado |
+| --- | --- |
+| `smtp_auth` | usuário ou senha recusados (`SMTP_USER`, `SMTP_PASSWORD`) |
+| `smtp_connection` | não conectou: `SMTP_HOST` ou `SMTP_PORT` errados, ou rede bloqueada |
+| `smtp_timeout` | o servidor não respondeu a tempo |
+| `smtp_tls` | falha de TLS: confira a porta (465 TLS direto, 587 STARTTLS) |
+| `smtp_recipient_rejected` / `smtp_rejected` | destino ou remetente recusado pelo servidor |
+| `smtp_<código>` | resposta temporária do servidor (4xx/5xx), com o número |
+| `transport` | falha não classificada |
+
 ## Telegram e WhatsApp
 
 - Telegram: `TELEGRAM_BOT_TOKEN`. O destino é o chat registrado para a pessoa.

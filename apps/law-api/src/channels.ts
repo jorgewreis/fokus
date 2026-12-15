@@ -76,6 +76,25 @@ export function createWhatsAppAdapter(options: { phoneNumberId: string; accessTo
   };
 }
 
+/**
+ * REI-692. Reduz a falha do transporte a um código curto e estável (nunca a mensagem do servidor, que pode trazer
+ * endereço ou credencial). É o motivo que fica em `failure_code` e aparece ao usuário e à auditoria.
+ */
+export function classifyEmailFailure(error: unknown): string {
+  const code = typeof error === 'object' && error !== null && 'code' in error ? String((error as { code: unknown }).code) : '';
+  const response = typeof error === 'object' && error !== null && 'responseCode' in error
+    ? Number((error as { responseCode: unknown }).responseCode) : 0;
+  if (code === 'EAUTH' || response === 535 || response === 534) return 'smtp_auth';
+  if (code === 'ETIMEDOUT' || code === 'ESOCKETTIMEDOUT') return 'smtp_timeout';
+  if (code === 'ECONNREFUSED' || code === 'ECONNECTION' || code === 'ECONNRESET' || code === 'EDNS'
+    || code === 'ENOTFOUND' || code === 'EAI_AGAIN' || code === 'ESOCKET') return 'smtp_connection';
+  if (code === 'ETLS' || code.startsWith('ERR_SSL') || code.startsWith('ERR_TLS') || code === 'DEPTH_ZERO_SELF_SIGNED_CERT') return 'smtp_tls';
+  if (code === 'EENVELOPE') return 'smtp_recipient_rejected';
+  if (response === 550 || response === 553 || response === 554) return 'smtp_rejected';
+  if (response >= 400) return `smtp_${response}`;
+  return 'transport';
+}
+
 /** E-mail depends on a transport (SMTP or API) that is still to be chosen: the caller supplies it. */
 export function createEmailAdapter(transport: (message: { to: string; subject: string; text: string }) =>
   Promise<{ messageId?: string | null }>): ChannelAdapter {
@@ -86,8 +105,8 @@ export function createEmailAdapter(transport: (message: { to: string; subject: s
       try {
         const result = await transport({ to, subject: subject ?? 'Fokus Law', text });
         return { providerMessageId: result.messageId ?? null };
-      } catch {
-        throw new ChannelError('email', 'transport');
+      } catch (error) {
+        throw new ChannelError('email', classifyEmailFailure(error));
       }
     },
   };
@@ -97,6 +116,7 @@ export function createEmailAdapter(transport: (message: { to: string; subject: s
 export function createSmtpTransport(options: { host: string; port: number; user?: string; password?: string }) {
   const transport = nodemailer.createTransport({
     host: options.host, port: options.port, secure: options.port === 465,
+    connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 20_000,
     auth: options.user ? { user: options.user, pass: options.password ?? '' } : undefined,
   });
   return async (message: { to: string; subject: string; text: string; from: string; replyTo?: string }) => {

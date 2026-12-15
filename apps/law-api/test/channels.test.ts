@@ -47,6 +47,21 @@ describe('messaging adapters', () => {
     expect((error as Error).message).not.toContain('FICTÍCIAS');
   });
 
+  it('tells why an SMTP send failed with a stable code and no server text', async () => {
+    const failWith = (props: Record<string, unknown>) => createEmailAdapter(async () => {
+      throw Object.assign(new Error('detalhe FICTÍCIO do servidor'), props);
+    }).send({ to: 'a@example.test', text: 'x' }).catch((caught: unknown) => caught as ChannelError);
+    expect((await failWith({ code: 'EAUTH', responseCode: 535 })).code).toBe('smtp_auth');
+    expect((await failWith({ code: 'ETIMEDOUT' })).code).toBe('smtp_timeout');
+    expect((await failWith({ code: 'ECONNREFUSED' })).code).toBe('smtp_connection');
+    expect((await failWith({ code: 'ESOCKET' })).code).toBe('smtp_connection');
+    expect((await failWith({ code: 'EENVELOPE', responseCode: 550 })).code).toBe('smtp_recipient_rejected');
+    expect((await failWith({ responseCode: 550 })).code).toBe('smtp_rejected');
+    expect((await failWith({ responseCode: 452 })).code).toBe('smtp_452');
+    const error = await failWith({ code: 'EAUTH' });
+    expect(error.message).not.toContain('FICTÍCIO');
+  });
+
   it('marks simulated deliveries as simulated', async () => {
     const adapter = createSimulatedAdapter('email');
     expect(adapter.simulated).toBe(true);
