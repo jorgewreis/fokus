@@ -11,7 +11,13 @@ const STATUS_LABELS = {
     authorized: "Autorizado", paused: "Pausado", payment_status: "Status do pagamento",
     subscription_status: "Status da assinatura", alto: "Alto", medio: "Médio", baixo: "Baixo",
 };
-const TONES = { aprovado: "success", ativa: "success", executado: "success", corrigida: "success", recusado: "danger", cancelado: "secondary", estornado: "secondary", descartada: "secondary", aberta: "warning", em_revisao: "info", solicitado: "warning", aprovado_reembolso: "success", alto: "danger", medio: "warning", baixo: "secondary" };
+const TONES = {
+    aprovado: "success", ativa: "success", executado: "success", corrigida: "success", aprovado_reembolso: "success", approved: "success",
+    recusado: "danger", rejected: "danger", alto: "danger",
+    aberta: "warning", solicitado: "warning", em_disputa: "warning", medio: "warning", paused: "warning",
+    em_revisao: "info", aguardando_pagamento: "info", executando: "info", authorized: "info",
+    cancelado: "secondary", estornado: "secondary", descartada: "secondary", cancelled: "secondary", refunded: "secondary", baixo: "secondary",
+};
 const CASE_LABELS = { cobranca_duplicada: "Cobrança duplicada", erro_tecnico: "Erro técnico de cobrança", acordo_comercial: "Acordo comercial excepcional", arrependimento_7_dias: "Arrependimento em até 7 dias" };
 const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[character]));
 const money = (value, currency = "BRL") => Number(value || 0).toLocaleString("pt-BR", { style: "currency", currency: currency || "BRL" });
@@ -21,7 +27,13 @@ const date = (value, withTime = false) => {
     return Number.isNaN(parsed.getTime()) ? "—" : parsed.toLocaleString("pt-BR", withTime ? { dateStyle: "short", timeStyle: "short" } : { dateStyle: "short" });
 };
 const label = (value) => STATUS_LABELS[value] || String(value || "Não informado").replaceAll("_", " ");
-const badge = (value) => `<span class="fs-badge fs-badge-soft-${TONES[value] || "secondary"}">${escapeHtml(label(value))}</span>`;
+// O tom vem dos tokens da Página de lista (list-page.css); o texto diz o status sem depender da cor.
+const badge = (value) => {
+    const tone = TONES[value] || "secondary";
+    return `<span class="fs-badge fs-badge-soft-${tone} backoffice-status" data-tone="${tone}">${escapeHtml(label(value))}</span>`;
+};
+const ICON_DETAIL = "/backoffice/assets/icons/Folder-File--Streamline-Ultimate.png";
+const rowAction = (key, label, title) => `<button class="fs-btn fs-btn-icon fs-btn-icon-plain fs-table-action backoffice-row-action" type="button" data-billing-detail="${escapeHtml(key)}" aria-label="${escapeHtml(label)}" title="${escapeHtml(title)}"><img src="${ICON_DETAIL}" alt="" /></button>`;
 
 export function mount(root, context = {}) {
     const $ = (selector) => root.querySelector(selector) || document.querySelector(selector);
@@ -99,28 +111,30 @@ export function mount(root, context = {}) {
         $(`#billing-${kind}-summary`).textContent = `${Number(meta.total || 0)} registros`;
     };
 
+    // Coluna principal como cabeçalho da linha (th[scope=row]); o botão da linha diz a ação e o registro.
+    const companyOf = (item) => item.company_name || "Empresa não informada";
     const paymentRows = (items) => items.map((item) => `<tr>
-        <td class="fs-width-600" data-label="Empresa"><strong>${escapeHtml(item.company_name || "Empresa não informada")}</strong><small class="fs-u-d-block fs-u-fs-sm fs-u-color-secondary">${escapeHtml(item.subscription_id || "Assinatura sem vínculo")}</small></td>
-        <td class="fs-width-400" data-label="Valor">${escapeHtml(money(item.amount, item.currency))}</td>
-        <td class="fs-width-400" data-label="Status">${badge(item.status)}</td>
-        <td class="fs-width-500" data-label="Período">${escapeHtml(date(item.billing_period_starts_at))} – ${escapeHtml(date(item.billing_period_ends_at))}</td>
-        <td class="fs-width-300" data-label="Ações"><button class="fs-btn fs-btn-icon fs-btn-icon-plain fs-table-action" type="button" data-billing-detail="payments:${escapeHtml(item.id)}" aria-label="Ver detalhes do pagamento" title="Ver detalhes do pagamento"><img src="/backoffice/assets/icons/Folder-File--Streamline-Ultimate.png" alt="" /></button></td>
+        <th class="backoffice-col--primary" scope="row" data-label="Empresa"><strong>${escapeHtml(companyOf(item))}</strong><small>${escapeHtml(item.subscription_id || "Assinatura sem vínculo")}</small></th>
+        <td class="backoffice-col--number" data-label="Valor">${escapeHtml(money(item.amount, item.currency))}</td>
+        <td class="backoffice-col--status" data-label="Status">${badge(item.status)}</td>
+        <td class="backoffice-col--number" data-label="Período">${escapeHtml(date(item.billing_period_starts_at))} – ${escapeHtml(date(item.billing_period_ends_at))}</td>
+        <td class="backoffice-col--action" data-label="Ações">${rowAction(`payments:${item.id}`, `Ver detalhes do pagamento de ${companyOf(item)}`, "Ver detalhes do pagamento")}</td>
     </tr>`).join("");
     const reconciliationRows = (items) => items.map((item) => `<tr>
-        <td class="fs-width-600" data-label="Empresa"><strong>${escapeHtml(item.company_name || "Empresa não informada")}</strong><small class="fs-u-d-block fs-u-fs-sm fs-u-color-secondary">${escapeHtml(item.company_id || "—")}</small></td>
-        <td class="fs-width-400" data-label="Tipo">${escapeHtml(label(item.type))}</td>
-        <td class="fs-width-400" data-label="Status local">${badge(item.internal_status)}</td>
-        <td class="fs-width-500" data-label="Mercado Pago">${badge(item.mercado_pago_status)}</td>
-        <td class="fs-width-300" data-label="Impacto">${badge(item.impact)}</td>
-        <td class="fs-width-300" data-label="Ações"><button class="fs-btn fs-btn-icon fs-btn-icon-plain fs-table-action" type="button" data-billing-detail="reconciliation:${escapeHtml(item.id)}" aria-label="Analisar divergência" title="Analisar divergência"><img src="/backoffice/assets/icons/Folder-File--Streamline-Ultimate.png" alt="" /></button></td>
+        <th class="backoffice-col--primary" scope="row" data-label="Empresa"><strong>${escapeHtml(companyOf(item))}</strong><small>${escapeHtml(item.company_id || "—")}</small></th>
+        <td data-label="Tipo">${escapeHtml(label(item.type))}</td>
+        <td class="backoffice-col--status" data-label="Status local">${badge(item.internal_status)}</td>
+        <td class="backoffice-col--status" data-label="Mercado Pago">${badge(item.mercado_pago_status)}</td>
+        <td class="backoffice-col--status" data-label="Impacto">${badge(item.impact)}</td>
+        <td class="backoffice-col--action" data-label="Ações">${rowAction(`reconciliation:${item.id}`, `Analisar divergência de ${companyOf(item)}`, "Analisar divergência")}</td>
     </tr>`).join("");
     const refundRows = (items) => items.map((item) => `<tr>
-        <td class="fs-width-600" data-label="Empresa"><strong>${escapeHtml(item.company_name || "Empresa não informada")}</strong><small class="fs-u-d-block fs-u-fs-sm fs-u-color-secondary">${escapeHtml(item.id)}</small></td>
-        <td class="fs-width-400" data-label="Pagamento">${escapeHtml(item.provider_payment_id || item.payment_id || "—")}</td>
-        <td class="fs-width-400" data-label="Valor">${escapeHtml(money(item.amount))}</td>
-        <td class="fs-width-500" data-label="Caso">${escapeHtml(CASE_LABELS[item.allowed_case] || item.allowed_case || "—")}</td>
-        <td class="fs-width-300" data-label="Status">${badge(item.status)}</td>
-        <td class="fs-width-300" data-label="Ações"><button class="fs-btn fs-btn-icon fs-btn-icon-plain fs-table-action" type="button" data-billing-detail="refunds:${escapeHtml(item.id)}" aria-label="Ver detalhes do reembolso" title="Ver detalhes do reembolso"><img src="/backoffice/assets/icons/Folder-File--Streamline-Ultimate.png" alt="" /></button></td>
+        <th class="backoffice-col--primary" scope="row" data-label="Empresa"><strong>${escapeHtml(companyOf(item))}</strong><small>${escapeHtml(item.id)}</small></th>
+        <td class="backoffice-col--number" data-label="Pagamento">${escapeHtml(item.provider_payment_id || item.payment_id || "—")}</td>
+        <td class="backoffice-col--number" data-label="Valor">${escapeHtml(money(item.amount))}</td>
+        <td data-label="Caso">${escapeHtml(CASE_LABELS[item.allowed_case] || item.allowed_case || "—")}</td>
+        <td class="backoffice-col--status" data-label="Status">${badge(item.status)}</td>
+        <td class="backoffice-col--action" data-label="Ações">${rowAction(`refunds:${item.id}`, `Ver detalhes do reembolso de ${companyOf(item)}`, "Ver detalhes do reembolso")}</td>
     </tr>`).join("");
     const renderers = { payments: paymentRows, reconciliation: reconciliationRows, refunds: refundRows };
 
@@ -132,12 +146,18 @@ export function mount(root, context = {}) {
         const empty = table.querySelector("[data-fs-datatable-empty]");
         const error = table.querySelector("[data-fs-datatable-error]");
         table.setAttribute("aria-busy", String(Boolean(list.loading)));
+        // Esqueleto ao carregar, orientação quando vazia e erro com "Tentar novamente".
         loading.hidden = !list.loading;
         empty.hidden = list.loading || Boolean(list.error) || list.data.length > 0;
         error.hidden = !list.error;
-        error.textContent = list.error || "";
+        error.querySelector("[data-fs-datatable-error-message]").textContent = list.error || "";
         tbody.innerHTML = list.loading || list.error ? "" : renderers[kind](list.data);
         if (list.meta) renderPagination(kind);
+        else if (list.error && !list.loading) {
+            // Falha no primeiro carregamento: o resumo deixa de dizer "Carregando".
+            $(`#billing-${kind}-summary`).textContent = "Lista indisponível";
+            $(`#billing-${kind}-page-summary`).textContent = "Nenhum registro carregado.";
+        }
     };
 
     async function load(kind, { force = false } = {}) {
@@ -171,7 +191,8 @@ export function mount(root, context = {}) {
     }
 
     const detailPairs = (entries) => `<dl class="fs-detail-list">${entries.map(([term, value]) => `<div><dt class="fs-form-label">${escapeHtml(term)}</dt><dd>${value}</dd></div>`).join("")}</dl>`;
-    const card = (title, body) => `<section class="fs-card fs-card-panel"><div class="fs-card-header"><div class="fs-card-header-title"><h3 class="fs-card-title">${escapeHtml(title)}</h3></div></div><div class="fs-card-body">${body}</div></section>`;
+    // Seções do drawer: cartões planos da Página de lista (backoffice-list-drawer).
+    const card = (title, body) => `<section class="fs-card"><div class="fs-card-header"><div class="fs-card-header-title"><h3 class="fs-card-title">${escapeHtml(title)}</h3></div></div><div class="fs-card-body">${body}</div></section>`;
     const value = (input) => escapeHtml(input === null || input === undefined || input === "" ? "—" : input);
 
     const paymentDetails = (item) => {
@@ -188,7 +209,7 @@ export function mount(root, context = {}) {
             <label class="fs-form-label" for="billing-refund-case"><span>Motivo permitido</span><select class="fs-form-select" id="billing-refund-case" name="allowed_case" required><option value="">Selecione</option><option value="cobranca_duplicada">Cobrança duplicada</option><option value="erro_tecnico">Erro técnico de cobrança</option><option value="acordo_comercial">Acordo comercial excepcional</option><option value="arrependimento_7_dias">Arrependimento em até 7 dias</option></select></label>
             <label class="fs-form-label" for="billing-refund-reason"><span>Justificativa</span><textarea class="fs-form-control" id="billing-refund-reason" name="reason" maxlength="1000" required></textarea></label>
             <div class="fs-alert fs-alert-danger" id="billing-refund-form-error" role="alert" hidden></div><button class="fs-btn fs-btn-primary" type="submit">Enviar solicitação</button></form>` : "";
-        return `${details}${requestButton ? `<div class="fs-card fs-card-panel"><div class="fs-card-body fs-u-d-flex fs-u-flex-column fs-u-gap-3">${requestButton}${requestForm}</div></div>` : ""}`;
+        return `${details}${requestButton ? `<div class="fs-card"><div class="fs-card-body fs-u-d-flex fs-u-flex-column fs-u-gap-3">${requestButton}${requestForm}</div></div>` : ""}`;
     };
     const reconciliationDetails = (item) => {
         const pairs = detailPairs([
@@ -338,12 +359,29 @@ export function mount(root, context = {}) {
         }
     }
 
+    // "Limpar filtros" só aparece com algum filtro ativo na lista da aba.
+    const syncClearFilters = (kind) => {
+        $(`#billing-${kind}-filter-clear`).hidden = Object.keys(state.lists[kind].filters).length === 0;
+    };
     const updateFilters = (kind, event) => {
         event.preventDefault();
         state.lists[kind].filters = currentFilters(event.currentTarget);
         state.lists[kind].page = 1;
         state.lists[kind].loaded = false;
+        syncClearFilters(kind);
         load(kind, { force: true });
+    };
+    // Limpar zera campos e página, recarrega a lista e devolve o foco à busca.
+    const clearFilters = (kind) => {
+        const form = $(`#billing-${kind}-filter-form`);
+        form.reset();
+        $(`#billing-${kind}-query`).focus();
+        form.requestSubmit();
+    };
+    // Depois de "Tentar novamente" o botão some com o erro: o foco vai para o título da lista.
+    const retryList = async (kind) => {
+        await load(kind, { force: true });
+        if (!state.lists[kind].error && !pageSignal?.aborted) $(`#billing-${kind}-title`).focus();
     };
     const pageClick = (event) => {
         const button = event.target.closest("[data-billing-page]");
@@ -405,6 +443,9 @@ export function mount(root, context = {}) {
     };
     const onDrawerHidden = () => {
         state.detailController?.abort();
+        // Com o diálogo de motivo aberto, o foco é dele: o drawer pode terminar de fechar
+        // depois que o diálogo abriu, e devolver o foco à linha tiraria o foco do motivo.
+        if (state.pendingAction) return;
         returnTarget()?.focus?.();
     };
 
@@ -412,7 +453,10 @@ export function mount(root, context = {}) {
         $(`#billing-${kind}-filter-form`).addEventListener("submit", (event) => updateFilters(kind, event), { signal: pageSignal });
         $(`#billing-${kind}-pagination`).addEventListener("click", pageClick, { signal: pageSignal });
         $(`#billing-${kind}-list`).addEventListener("click", detailClick, { signal: pageSignal });
+        $(`#billing-${kind}-filter-clear`).addEventListener("click", () => clearFilters(kind), { signal: pageSignal });
+        $(`#billing-${kind}-retry`).addEventListener("click", () => retryList(kind), { signal: pageSignal });
         setFormValues(kind);
+        syncClearFilters(kind);
     }
     tabsElement.addEventListener("fs:tab:changed", onTabChanged, { signal: pageSignal });
     tabsElement.addEventListener("click", onTabClick, { signal: pageSignal });

@@ -1,7 +1,7 @@
 /*
  * Página de lista do backoffice no padrão do Fokus Law (REI-792, etapa 4b).
  *
- * Primeira página: Assinaturas. Pagamentos, Reembolsos, Vouchers e as demais
+ * Primeira página: Assinaturas; a segunda, Pagamentos (com abas). Vouchers e as demais
  * listagens reutilizam as mesmas classes (backoffice-list-*, backoffice-data-table,
  * backoffice-status, backoffice-list-drawer); o roteiro está em
  * docs/03-architecture/backoffice-ui-patterns.md, seção "Página de lista".
@@ -142,6 +142,55 @@ html[data-role="admin"] .backoffice-list-page .fs-btn-primary > img {
     filter: brightness(0) invert(1);
 }
 
+/* ---------- Abas entre listas da mesma página (Pagamentos) ---------- */
+/* Controle segmentado como no Law: a aba ativa é preenchida em carvão. O Tabs do
+   Fokus Styles cuida de role, aria-selected, tabindex e setas; aqui só o visual.
+   Sem rolagem própria (que cortaria o anel de foco): em tela muito estreita as abas quebram linha. */
+html[data-role="admin"] .backoffice-list-page .fs-tabs.backoffice-list-tabs {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-self: flex-start;
+    gap: 2px;
+    max-inline-size: 100%;
+    margin: 0;
+    padding: 3px;
+    overflow: visible;
+    border: 1px solid var(--backoffice-list-line);
+    border-radius: var(--radius-control);
+    background: var(--backoffice-list-canvas);
+}
+html[data-role="admin"] .backoffice-list-tabs .fs-nav-link {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    min-height: 30px;
+    margin: 0;
+    padding: 0 14px;
+    border: 0;
+    border-radius: calc(var(--radius-control) - 2px);
+    background: transparent;
+    color: var(--backoffice-list-ink);
+    font-family: var(--font-body);
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 18px;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color var(--motion-duration-fast) var(--motion-ease-out), color var(--motion-duration-fast) var(--motion-ease-out);
+}
+html[data-role="admin"] .backoffice-list-tabs .fs-nav-link:hover {
+    background: var(--backoffice-list-line-soft);
+}
+html[data-role="admin"] .backoffice-list-tabs .fs-nav-link.is-active {
+    background: var(--backoffice-list-ink);
+    color: var(--backoffice-list-surface);
+}
+html[data-role="admin"] .backoffice-list-tabs .fs-nav-link[hidden] {
+    display: none;
+}
+
 /* ---------- Painel da lista: cabeçalho, filtros, tabela e rodapé ---------- */
 html[data-role="admin"] .backoffice-list-panel {
     container: backoffice-list / inline-size;
@@ -214,6 +263,10 @@ html[data-role="admin"] .backoffice-list-toolbar .fs-form-label.backoffice-list-
 }
 html[data-role="admin"] .backoffice-list-toolbar .fs-form-label.backoffice-list-field--search {
     flex-basis: 300px;
+}
+/* Campo de data (período): mais estreito que um select. */
+html[data-role="admin"] .backoffice-list-toolbar .fs-form-label.backoffice-list-field--date {
+    flex-basis: 168px;
 }
 html[data-role="admin"] .backoffice-list-toolbar .fs-form-label.backoffice-list-field > span:first-child {
     margin: 0;
@@ -512,6 +565,9 @@ html[data-role="admin"] .backoffice-data-table .fs-table-action.backoffice-row-a
     }
     html[data-role="admin"] .backoffice-list-toolbar .fs-form-label.backoffice-list-field--search {
         flex: 1 1 100%;
+    }
+    html[data-role="admin"] .backoffice-list-toolbar .fs-form-label.backoffice-list-field--date {
+        flex: 1 1 140px;
     }
 }
 
@@ -881,11 +937,21 @@ html[data-role="admin"] .backoffice-list-drawer textarea.fs-form-control {
         font-size: 32px;
         line-height: 36px;
     }
+    /* Abas na largura toda: as três de Pagamentos cabem lado a lado até 320px. */
+    html[data-role="admin"] .backoffice-list-page .fs-tabs.backoffice-list-tabs {
+        display: flex;
+        align-self: stretch;
+    }
+    html[data-role="admin"] .backoffice-list-tabs .fs-nav-link {
+        flex: 1 1 auto;
+        padding-inline: 10px;
+    }
 }
 
 @media (prefers-reduced-motion: reduce) {
     html[data-role="admin"] .backoffice-data-table .fs-table tbody tr > *,
     html[data-role="admin"] .backoffice-data-table .fs-table-action.backoffice-row-action,
+    html[data-role="admin"] .backoffice-list-tabs .fs-nav-link,
     html[data-role="admin"] .backoffice-list-drawer details > summary::before {
         transition: none;
     }
@@ -899,8 +965,14 @@ html[data-role="admin"] .backoffice-list-drawer textarea.fs-form-control {
     }
     html[data-role="admin"] .backoffice-list-panel,
     html[data-role="admin"] .backoffice-list-drawer .fs-card,
-    html[data-role="admin"] .fs-badge.backoffice-status {
+    html[data-role="admin"] .fs-badge.backoffice-status,
+    html[data-role="admin"] .backoffice-list-page .fs-tabs.backoffice-list-tabs {
         border-color: CanvasText;
+    }
+    /* A aba ativa não depende da cor de fundo: ganha borda própria. */
+    html[data-role="admin"] .backoffice-list-tabs .fs-nav-link.is-active {
+        outline: 2px solid CanvasText;
+        outline-offset: -2px;
     }
     html[data-role="admin"] .backoffice-data-table .fs-table thead th {
         background: Canvas;

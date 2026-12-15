@@ -99,8 +99,10 @@ oficial quando o conjunto de dados permitir.
 
 Padrão das listagens do backoffice no visual do Fokus Law (REI-792, etapa 4b),
 na paleta carvão e couro. A primeira página migrada é Assinaturas
-(`pages/subscriptions.html` e `assets/js/subscriptions-page.js`); Pagamentos,
-Reembolsos, Vouchers e as demais listagens seguem o mesmo roteiro. As classes
+(`pages/subscriptions.html` e `assets/js/subscriptions-page.js`); a segunda é
+Pagamentos (`pages/pagamentos.html` e `assets/js/payments-page.js`), com três
+listas em abas (Pagamentos, Conciliação e Reembolsos). Vouchers e as demais
+listagens seguem o mesmo roteiro. As classes
 ficam em `assets/css/components/list-page.css`, importado por `components.css`;
 a página não traz CSS próprio para a anatomia abaixo.
 
@@ -118,10 +120,11 @@ main.backoffice-records-page.backoffice-list-page.container-page.fs-container-fl
 │   └── ação principal            .fs-btn-primary.backoffice-list-header__action, ícone PNG + texto
 ├── #<pagina>-message             .fs-alert role="status" (vira toast pelo shell)
 ├── linha de KPIs                 só se a página já mostra esses números (Assinaturas não mostra)
+├── nav.fs-tabs.backoffice-list-tabs  só com mais de uma lista na página (Pagamentos); um painel por aba
 └── section.backoffice-list-panel  aria-labelledby no título da lista
     ├── .backoffice-list-panel__head    h2 (tabindex="-1"), subtítulo e contagem (__count, mono)
     ├── form.fs-filter-form.backoffice-list-toolbar  role="search" e aria-label
-    │   ├── label.fs-form-label.backoffice-list-field[--search] > span + controle
+    │   ├── label.fs-form-label.backoffice-list-field[--search|--date] > span + controle
     │   └── .backoffice-list-toolbar__actions  Filtrar (outline) e Limpar filtros (.backoffice-btn-ghost, hidden sem filtro ativo)
     ├── .fs-table-responsive.fs-datatable.backoffice-data-table[data-fs="datatable"]
     │   ├── table.fs-table.fs-table-records   aria-labelledby no h2
@@ -139,9 +142,20 @@ main.backoffice-records-page.backoffice-list-page.container-page.fs-container-fl
   O texto de apoio usa `--color-umber-700` (não o cinza `#909090` do Fokus
   Styles, que fica abaixo de 4,5:1 no fundo creme).
 - **Filtros**: todo campo tem rótulo visível; a ordem do Tab é a ordem visual
-  (busca, selects, Filtrar, Limpar filtros). Filtrar grava os filtros na URL
-  com `history.replaceState`; Limpar filtros só aparece com algum filtro ativo,
-  zera campos, URL e página e devolve o foco à busca.
+  (busca, selects, datas, Filtrar, Limpar filtros). Campo de data usa
+  `backoffice-list-field--date`, mais estreito que um select. Filtrar grava os
+  filtros na URL com `history.replaceState`; Limpar filtros só aparece com algum
+  filtro ativo, zera campos, URL e página e devolve o foco à busca. Em
+  Pagamentos, que já não levava os filtros à URL, cada aba guarda os próprios
+  filtros na memória da página e não há estado na URL.
+- **Abas**: quando a página reúne mais de uma lista, `nav.fs-tabs.backoffice-list-tabs`
+  fica entre o cabeçalho e os painéis, como controle segmentado do Law (aba
+  ativa preenchida em carvão, texto branco). O Tabs do Fokus Styles cuida de
+  `role`, `aria-selected`, `tabindex` e das setas, que ativam a aba ao focar.
+  As abas não rolam (a rolagem cortaria o anel de foco): abaixo de 760px ocupam
+  a largura toda e, se faltar espaço, quebram linha. Cada aba tem o seu
+  `section.backoffice-list-panel`, com título, barra de filtros, tabela e
+  rodapé próprios. Em cores forçadas a aba ativa ganha contorno.
 - **Tabela**: cabeçalho fixo no rolar da página (`position: sticky` no `th`;
   por isso o painel não usa `overflow: hidden` e a tabela não tem rolagem
   própria), linhas com hover e `:focus-within`, números em JetBrains Mono, a
@@ -159,6 +173,10 @@ main.backoffice-records-page.backoffice-list-page.container-page.fs-container-fl
   sem `prefers-reduced-motion`); vazio explica o motivo e o próximo passo; erro
   é `role="alert"`, mostra a mensagem do servidor e oferece "Tentar novamente",
   que recarrega a lista e devolve o foco ao título da lista.
+- **Tabela renderizada pelo servidor**: `data-fs="datatable"` só fica onde a
+  página já usava o controlador DataTable (Assinaturas). Pagamentos pagina no
+  servidor e não ganha o controlador, que criaria uma segunda paginação no
+  cliente; os estados `[data-fs-datatable-*]` são ligados pelo script da página.
 - **Detalhe e criação**: drawers `fs-offcanvas backoffice-records-drawer
   backoffice-list-drawer` (480px, ou a largura da tela menos 16px). Cabeçalho
   com contexto, título Bebas 28px e descrição; seções em cartões planos com
@@ -169,7 +187,10 @@ main.backoffice-records-page.backoffice-list-page.container-page.fs-container-fl
   que pediu a confirmação). Diálogo com campos continua `fs-modal` e entra no
   contrato `tests/Frontend/backoffice-modal-a11y-contract.cjs`. Em Assinaturas,
   o encerramento imediato passou para `BackofficeDialog.confirm` e pede a
-  confirmação a cada envio.
+  confirmação a cada envio. Em Pagamentos toda decisão financeira (revisar,
+  descartar ou corrigir divergência; aprovar, recusar, executar ou consultar
+  reembolso) pede motivo obrigatório: `billing-action-modal` continua `fs-modal`
+  e no contrato.
 - **Foco e cor**: anel âmbar de 3px (`--admin-signal`) com contorno carvão de
   1px, porque o âmbar sozinho fica abaixo de 3:1 no branco. O anel segue
   `:focus-visible`: o foco levado pelo clique (o Fechar do drawer aberto com o
@@ -189,8 +210,9 @@ main.backoffice-records-page.backoffice-list-page.container-page.fs-container-fl
    de diálogos os `fs-modal` que saírem da página.
 4. Subir `ASSET_VERSION` no router e a versão de `main.css`/`components.css`.
 5. Teclado: cobrir filtros, tabela, detalhe, ação, confirmação e retorno do
-   foco em uma spec do conjunto simulado (modelo:
-   `tests/browser/backoffice-subscriptions-keyboard.spec.mjs`).
+   foco em uma spec do conjunto simulado (modelos:
+   `tests/browser/backoffice-subscriptions-keyboard.spec.mjs` e, com abas,
+   `tests/browser/backoffice-payments-keyboard.spec.mjs`).
 6. Linhas de base visuais só no contêiner Linux do Playwright, com
    `--update-snapshots=changed`.
 
