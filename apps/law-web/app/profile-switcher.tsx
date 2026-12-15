@@ -111,9 +111,10 @@ export function ProfileSwitcher({ authorization, children, onLogout, leaving = f
   return (
     <span ref={root} className="profile-switcher">
       <button ref={trigger} type="button" className="profile-switcher__identity" aria-haspopup="true" aria-expanded={open}
-        aria-controls="profile-switcher-menu" aria-label={activeLabel ? `Perfil em uso: ${activeLabel}. Trocar de perfil ou sair` : 'Menu da sua conta'}
-        onClick={() => (open ? close() : setPhase('open'))}>
+        aria-controls="profile-switcher-menu" onClick={() => (open ? close() : setPhase('open'))}>
         {children}
+        {/* O nome acessível começa pelo texto visível (WCAG 2.5.3, rótulo no nome) e acrescenta o que o botão faz. */}
+        <span className="visually-hidden">{activeLabel ? `Perfil em uso: ${activeLabel}. Trocar de perfil ou sair` : 'Menu da sua conta'}</span>
         <span className="profile-switcher__chevron" aria-hidden="true" />
       </button>
       {phase !== 'closed' && (
