@@ -329,7 +329,8 @@ html[data-role="admin"] .backoffice-list-toolbar .fs-input-group-subtle > .fs-in
     border: 1px solid var(--backoffice-list-control-line);
     border-right: 0;
     border-radius: var(--radius-control) 0 0 var(--radius-control);
-    background: var(--backoffice-list-canvas);
+    /* Mesmo fundo do campo: ícone e texto formam um único controle, como no Law. */
+    background: var(--backoffice-list-surface);
 }
 html[data-role="admin"] .backoffice-list-toolbar .fs-input-group-subtle .fs-input-group-icon {
     width: 18px;
