@@ -390,9 +390,22 @@ export function mount(root, context = {}) {
         // a free voucher from subscription details) appear without a reload button.
         load(kind, { force: true });
     };
+    // A lista é redesenhada depois de cada ação, e o botão da linha guardado
+    // sai do DOM. O foco volta para o botão novo da mesma linha ou para a aba.
+    const returnTarget = () => {
+        const trigger = state.lastTrigger;
+        if (trigger?.isConnected) return trigger;
+        const key = trigger?.dataset?.billingDetail || "";
+        const kind = key.split(":")[0];
+        const replacement = panelSelectors[kind]
+            ? [...$(`#billing-${kind}-list`).querySelectorAll("[data-billing-detail]")].find((button) => button.dataset.billingDetail === key)
+            : null;
+        if (replacement) state.lastTrigger = replacement;
+        return replacement || tabButtons[state.active] || null;
+    };
     const onDrawerHidden = () => {
         state.detailController?.abort();
-        state.lastTrigger?.focus?.();
+        returnTarget()?.focus?.();
     };
 
     for (const kind of Object.keys(panelSelectors)) {
