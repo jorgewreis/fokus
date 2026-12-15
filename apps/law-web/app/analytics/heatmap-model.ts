@@ -1,10 +1,11 @@
 import { scaleQuantize } from '@visx/scale';
 import type { CentralDeadlineDay } from '../central/use-central-deadlines';
+import { weekdayOf } from '../../lib/dates';
 
 /** Modelo do mapa de prazos: posição de cada dia, texto acessível e faixas da legenda. Sem React, para testar direto. */
-/** Ordem das linhas: segunda a domingo. `getUTCDay` devolve 0 no domingo. */
+/** Ordem das linhas: segunda a domingo. `weekdayOf` devolve 0 no domingo. */
 export const WEEKDAYS = ['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom'] as const;
-const weekdayIndex = (day: string) => (new Date(`${day}T12:00:00Z`).getUTCDay() + 6) % 7;
+const weekdayIndex = (day: string) => (weekdayOf(day) + 6) % 7;
 /** Rampa sequencial de um matiz só (chart-tokens.css): mais prazos, mais escuro. Zero fica no trilho. */
 export const STEPS = ['var(--law-chart-seq-purple-1)', 'var(--law-chart-seq-purple-2)', 'var(--law-chart-seq-purple-3)', 'var(--law-chart-seq-purple-4)'] as const;
 export type HeatCell = CentralDeadlineDay & { week: number; weekday: number; past: boolean };

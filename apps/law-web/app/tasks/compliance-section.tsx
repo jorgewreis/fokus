@@ -4,6 +4,7 @@ import { Button, LoadingState } from '@fokus/ui';
 import { useEffect, useState } from 'react';
 import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
 import './compliance-section.css';
+import { formatInCourt } from '../../lib/dates';
 
 /** REI-520: registros gerenciais de cumprimento. Não há documento processual aqui; só o controle da expedição. */
 type RecipientStatus = 'pending' | 'attempted' | 'returned' | 'partial' | 'complied' | 'not_complied';
@@ -157,7 +158,7 @@ export function CompliancePanel({ path, canChange }: { path: string; canChange: 
                 return (
                   <li key={event.eventId}>
                     {kindLabels[event.kind]}
-                    <span className="panel-note"> · {recipient?.name ?? 'Expedição'} · {new Date(event.occurredAt).toLocaleString('pt-BR')}</span>
+                    <span className="panel-note"> · {recipient?.name ?? 'Expedição'} · {formatInCourt(event.occurredAt)}</span>
                     {event.reason && <span className="panel-note"> · Motivo: {event.reason}</span>}
                     {event.observation && <span className="panel-note"> · {event.observation}</span>}
                   </li>

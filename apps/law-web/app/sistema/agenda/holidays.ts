@@ -1,3 +1,4 @@
+import { addDays } from '../../../lib/dates';
 /**
  * Feriados nacionais de um ano (REI-716): os fixos e os que dependem da Páscoa. É só uma sugestão para a
  * chefia revisar antes de salvar; estaduais (Bahia) e municipais (Ilhéus) são cadastrados à mão.
@@ -16,7 +17,6 @@ export type SuggestedHoliday = {
 };
 
 const pad = (value: number) => String(value).padStart(2, '0');
-const iso = (date: Date) => date.toISOString().slice(0, 10);
 
 /** Domingo de Páscoa (calendário gregoriano), pelo algoritmo de Meeus, Jones e Butcher. */
 export function easterSunday(year: number): string {
@@ -37,9 +37,7 @@ export function easterSunday(year: number): string {
   return `${year}-${pad(month)}-${pad(day)}`;
 }
 
-function shift(date: string, days: number): string {
-  return iso(new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000));
-}
+const shift = addDays;
 
 export function nationalHolidays(year: number): SuggestedHoliday[] {
   const easter = easterSunday(year);

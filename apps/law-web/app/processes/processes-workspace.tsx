@@ -15,6 +15,7 @@ import { legalPriorityLabels } from '../tasks/format';
 import { applyPanelPatch, ProcessDetailBody, type PanelPatch } from './process-detail';
 import { parseSecrecyLevel, secrecyLabel, shortDate } from './labels';
 import './processes-workspace.css';
+import { elapsedDays } from '../../lib/dates';
 
 type Column = 'sector' | 'subjects' | 'situation' | 'lastConsulted' | 'secrecy';
 const columnNames: Record<Column, string> = {
@@ -26,7 +27,7 @@ const originLabel = { manual: 'movido manualmente', model: 'modelo', datajud: 'D
 const SECTOR_CLASS = (name: string) => (name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase() === 'gabinete' ? 'processes-sector--gabinete' : 'processes-sector--cartorio');
 
 function daysAgo(iso: string): string {
-  const days = Math.floor((Date.now() - Date.parse(iso)) / 86_400_000);
+  const days = elapsedDays(iso);
   return days <= 0 ? 'hoje' : days === 1 ? 'há 1 dia' : `há ${days} dias`;
 }
 

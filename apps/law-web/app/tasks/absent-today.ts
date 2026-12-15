@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { lawGet } from '../../lib/law-api';
+import { todayInCourt } from '../../lib/dates';
 
 /** Quem está afastado hoje, pela Agenda da unidade (REI-718). Uma consulta por minuto serve a todas as telas abertas. */
 const REFRESH_MS = 60_000;
@@ -9,11 +10,9 @@ const none: ReadonlySet<string> = new Set();
 let cached: { at: number; subjects: ReadonlySet<string> } | null = null;
 let pending: Promise<ReadonlySet<string>> | null = null;
 
-const localDay = (now: Date): string => `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-
 function absentToday(): Promise<ReadonlySet<string>> {
   if (cached && Date.now() - cached.at < REFRESH_MS) return Promise.resolve(cached.subjects);
-  pending ??= lawGet<Array<{ subject: string }>>(`/agenda/absent?date=${localDay(new Date())}`)
+  pending ??= lawGet<Array<{ subject: string }>>(`/agenda/absent?date=${todayInCourt()}`)
     .then((rows) => new Set(rows.map((row) => row.subject)) as ReadonlySet<string>)
     // Sem a Agenda (módulo desligado ou erro), ninguém aparece como afastado.
     .catch(() => none)

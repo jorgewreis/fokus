@@ -26,6 +26,7 @@ import { isCurrentLink, lockedModules, moduleForPath, moduleHome, visibleModules
 import { legacyOrigin } from './legacy';
 import { LegacyToastBridge } from './legado/legacy-toast-bridge';
 import { CommandPalette } from './command-palette';
+import { formatCourtClock } from '../lib/dates';
 
 const LEGACY: LegacyOptions = { enabled: legacyOrigin !== null };
 
@@ -272,7 +273,7 @@ function SessionShell({ pathname, initialSession, children }: { pathname: string
         <div className="support-banner" role="status">
           <span>
             <strong>Sessão de suporte da plataforma</strong>
-            {' '}· chamado {ready.session.support.ticket} · expira às {new Date(ready.session.support.expiresAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
+            {' '}· chamado {ready.session.support.ticket} · expira às {formatCourtClock(ready.session.support.expiresAt)}
           </span>
           <Button appearance="primary" onClick={logout} isDisabled={leaving}>Sair do suporte</Button>
         </div>

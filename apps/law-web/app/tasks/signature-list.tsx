@@ -11,9 +11,8 @@ import {
   type SignatureListSource,
 } from './signature-stage-model';
 import './signature-list.css';
+import { formatCourtDate } from '../../lib/dates';
 
-const TIME_ZONE = 'America/Bahia';
-const day = new Intl.DateTimeFormat('pt-BR', { timeZone: TIME_ZONE, dateStyle: 'short' });
 
 const failures: Record<string, string> = {
   signature_closed: 'a pendência já não está aberta',
@@ -144,7 +143,7 @@ export function SignatureList({ spaceId, items, failed, canSign, canConfigure, o
                         {item.confidentialityLevel > 0 && <ConfidentialityBadge level={item.confidentialityLevel} compact />}
                       </span>
                       <span className="signature-item__meta task-muted">
-                        {item.systemName} · pedido em {day.format(new Date(item.requestedAt))}
+                        {item.systemName} · pedido em {formatCourtDate(item.requestedAt)}
                         {item.requestedBy ? ` por ${item.requestedBy}` : ''}
                       </span>
                       <p className="signature-item__next" role="status">
@@ -164,7 +163,7 @@ export function SignatureList({ spaceId, items, failed, canSign, canConfigure, o
                         ))}
                       </ol>
                     </th>
-                    <td>{item.dueAt ? day.format(new Date(item.dueAt)) : 'Sem prazo'}</td>
+                    <td>{item.dueAt ? formatCourtDate(item.dueAt) : 'Sem prazo'}</td>
                     <td>
                       <span className={`signature-outcome is-${model.outcome}`} aria-label={model.accessibleStatus}>
                         {model.statusLabel}

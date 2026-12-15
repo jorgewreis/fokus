@@ -14,6 +14,7 @@ import { DeadlinesChart } from './deadlines-chart';
 import { CENTRAL_WIDGET_SUBTITLES, CENTRAL_WIDGET_TITLES } from './grid-layout';
 import { CENTRAL_LIVE_EVERY_MS, useCentralDeadlines } from './use-central-deadlines';
 import { useCentralHistory, type CentralHistoryDay } from './use-central-history';
+import { formatCourtDayMonth } from '../../lib/dates';
 
 type KpiId = 'mine' | 'overdue' | 'dueToday' | 'pendingConfirmation';
 const KPI_IDS: readonly LawCentralWidgetId[] = ['mine', 'overdue', 'dueToday', 'pendingConfirmation'];
@@ -112,7 +113,7 @@ export function DeadlinesWidget({ base }: WidgetProps) {
 }
 
 const dayMonth = (iso: string | null) => (iso
-  ? new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', timeZone: 'America/Bahia' })
+  ? formatCourtDayMonth(iso)
   : '');
 
 function pendency(item: LawNotification): { dot: string; meta: string } {

@@ -11,6 +11,7 @@ import { Count, percent, stagger } from '../analytics/chart-basics';
 import { plural } from '../tasks/format';
 import type { LawFieldCondition } from '@fokus/contracts';
 import { ConditionEditor, describeCondition, FieldFormPreview } from './field-condition';
+import { formatInCourt } from '../../lib/dates';
 
 type Stage = { id: string; code: string; name: string; category: string; position: number; terminal: boolean; itemCount: number };
 type Configuration = {
@@ -159,7 +160,7 @@ function Timeline({ versions }: { versions: Configuration['versions'] }) {
           {versions.slice(0, 8).map((item, index) => (
             <li key={item.number} className={index === 0 ? 'is-current' : undefined}>
               <b>Versão {item.number}</b> · {item.action} em {item.resourceType}
-              <small>{new Date(item.createdAt).toLocaleString('pt-BR', { timeZone: 'America/Bahia' })} · {item.actorSubject}</small>
+              <small>{formatInCourt(item.createdAt)} · {item.actorSubject}</small>
             </li>
           ))}
         </ol>

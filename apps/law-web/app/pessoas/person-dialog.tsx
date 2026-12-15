@@ -20,6 +20,7 @@ import {
 } from './person-form-model';
 
 import { phoneDigitsOf, usePersonProcesses, placeholders, COMPANY_LIMIT, useCompanies, companyChoices, Section, EntryBox, EntryItems, EntryItem } from './person-parts';
+import { addDays, todayInCourt } from '../../lib/dates';
 
 const failures: Record<string, string> = {
   invalid_person: 'Confira os dados informados. Telefone brasileiro precisa de DDD válido (celular com 9 dígitos, fixo com 8) e a data de nascimento precisa ser anterior a hoje.',
@@ -100,9 +101,10 @@ function PersonForm({ title, person, editable, canDelete, onCancel, onSaved, onD
   const [homonyms, setHomonyms] = useState<ReadonlyArray<{ id: string; fullName: string }> | null>(null);
   const processes = usePersonProcesses(person?.id ?? null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
-  const today = new Date().toISOString().slice(0, 10);
+  // Hoje no calendário da unidade: depois das 21h, o dia em UTC já é o seguinte.
+  const today = todayInCourt();
   // A data de nascimento é anterior a hoje: o último dia aceito é ontem.
-  const lastBirthDate = new Date(Date.parse(`${today}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+  const lastBirthDate = addDays(today, -1);
   const { body, problems } = toRegistration(draft, today, !person);
   // Mini formulário de cada lista (um item por vez): só aparece quando o "+" da seção é clicado ou um item é editado,
   // para a ficha não mostrar todos os campos de uma vez. A lista fica logo abaixo.

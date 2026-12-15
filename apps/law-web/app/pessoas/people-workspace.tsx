@@ -13,6 +13,7 @@ import { useLawSession } from '../session-context';
 import { PersonDialog, type PersonDialogTarget } from './person-dialog';
 import { natureText } from './person-form-model';
 import { ageOn, calendarDate } from './person-format';
+import { todayInCourt } from '../../lib/dates';
 
 type View = { status: 'loading' } | { status: 'failed' }
   | { status: 'ready'; people: LawPerson[]; nextCursor: string | null; loadingMore: boolean };
@@ -105,7 +106,7 @@ function People({ canManage, canDelete }: { canManage: boolean; canDelete: boole
     reload();
   }
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayInCourt();
   const filtering = Boolean(query.trim() || nature);
   return (
     <>

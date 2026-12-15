@@ -6,6 +6,8 @@ import { LoadingState, PageHeading, PageShell } from '@fokus/ui';
 import { expiryNotice, format, moduleStatusLabels, subscriptionStatusLabels, type ModuleStatus, type SubscriptionStatus } from './subscription-view';
 import '../sistema.css';
 import '../unidade/unidade.css';
+import { formatCourtMoment } from '../../../lib/dates';
+import { todayInCourt } from '../../../lib/dates';
 
 type Subscription = {
   planCode: string | null; planName: string | null; status: SubscriptionStatus; startedOn: string | null; validUntil: string | null; graceUntil: string | null;
@@ -13,7 +15,7 @@ type Subscription = {
 };
 type Summary = { synced: boolean; syncedAt: string | null; portalUrl: string | null; subscription?: Subscription };
 
-const today = () => { const now = new Date(); return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`; };
+const today = () => todayInCourt();
 
 /**
  * Assinatura (REI-721): plano, situação, validade e módulos contratados, recebidos do Cloud. Só consulta, só do administrador;
@@ -62,7 +64,7 @@ export function AssinaturaWorkspace() {
                   <div><dt>Validade</dt><dd>{subscription.validUntil ? format(subscription.validUntil) : <span className="un-missing">Não informada</span>}</dd></div>
                   {subscription.graceUntil && <div><dt>Tolerância até</dt><dd>{format(subscription.graceUntil)}</dd></div>}
                 </dl>
-                {summary.syncedAt && <p className="un-sub">Atualizado pelo portal em {new Date(summary.syncedAt).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}.</p>}
+                {summary.syncedAt && <p className="un-sub">Atualizado pelo portal em {formatCourtMoment(summary.syncedAt)}.</p>}
               </>}
       </section>
       {subscription && subscription.status !== 'none' && (

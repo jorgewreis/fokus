@@ -1,11 +1,6 @@
 import type { LawPendingSignature } from '@fokus/contracts';
+import { formatCourtMoment } from '../../lib/dates';
 
-const TIME_ZONE = 'America/Bahia';
-const moment = new Intl.DateTimeFormat('pt-BR', {
-  timeZone: TIME_ZONE,
-  dateStyle: 'short',
-  timeStyle: 'short',
-});
 
 /** Pendência de assinatura: aguarda, já registrada ou bloqueada neste perfil. */
 export type SignatureOutcome = 'waiting' | 'registered' | 'blocked';
@@ -62,7 +57,7 @@ function formatMoment(iso: string | null | undefined): string | null {
   if (!iso) return null;
   const time = Date.parse(iso);
   if (Number.isNaN(time)) return iso;
-  return moment.format(new Date(time));
+  return formatCourtMoment(time);
 }
 
 export function resolveSignatureOutcome(

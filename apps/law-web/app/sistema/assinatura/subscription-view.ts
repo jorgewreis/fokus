@@ -1,3 +1,4 @@
+import { daysBetween } from '../../../lib/dates';
 export type SubscriptionStatus = 'active' | 'grace' | 'suspended' | 'cancelled' | 'none';
 export type ModuleStatus = 'active' | 'suspended' | 'expired';
 
@@ -8,7 +9,7 @@ export const moduleStatusLabels: Record<ModuleStatus, string> = { active: 'Ativo
 
 /** Dias inteiros entre hoje e a data de validade (negativo quando já venceu); datas de calendário, sem horário. */
 export function daysUntil(validUntil: string, today: string): number {
-  return Math.round((Date.parse(`${validUntil}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000);
+  return daysBetween(today, validUntil);
 }
 
 export const EXPIRY_WARNING_DAYS = 30;

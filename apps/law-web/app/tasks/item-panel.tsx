@@ -47,6 +47,7 @@ import { stageProgressModel } from './stage-progress-model';
 import { useNow } from './use-now';
 import { GlyphText } from '../law-icons';
 import './item-panel.css';
+import { courtDay } from '../../lib/dates';
 
 const failures: Record<string, string> = {
   work_item_closed: 'O item já foi encerrado e não pode mais ser alterado.',
@@ -74,8 +75,6 @@ function failureMessage(error: unknown): string {
   return failures[code] ?? (refusal ? `A assinatura não foi pedida: ${refusal}.` : 'Não foi possível concluir. Tente novamente.');
 }
 
-const TIME_ZONE = 'America/Bahia';
-const dayInBahia = new Intl.DateTimeFormat('en-CA', { timeZone: TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' });
 
 type Stages = readonly { code: string; name: string }[];
 
@@ -166,7 +165,7 @@ export type TaskDetailPanelProps = {
 export function TaskDetailPanel({ spaceId, task, stages, members, canChange, canReadProcess, onChanged, onClose }: TaskDetailPanelProps) {
   // The values the panel opened with: a reload of the list must not turn them into pending edits.
   const [opened] = useState(task);
-  const openedDay = opened.dueAt ? dayInBahia.format(new Date(opened.dueAt)) : '';
+  const openedDay = opened.dueAt ? courtDay(opened.dueAt) : '';
   const [title, setTitle] = useState(opened.title);
   const [day, setDay] = useState(openedDay);
   const { saving, error, apply } = useChange(onChanged, onClose);

@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 import { lawGet } from '../../lib/law-api';
 import { ProcessesOverview } from '../processes/processes-overview';
 import { useLawSession } from '../session-context';
+import { formatCourtClock } from '../../lib/dates';
 
 type View = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; summary: LawProcessSummary };
 
@@ -55,7 +56,7 @@ function Board({ canCreate }: { canCreate: boolean }) {
     <>
       <ProcessesOverview summary={view.summary} />
       <p className="module-dashboard__note">
-        Atualizado às {new Date(view.summary.generatedAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}.
+        Atualizado às {formatCourtClock(view.summary.generatedAt)}.
       </p>
     </>
   );

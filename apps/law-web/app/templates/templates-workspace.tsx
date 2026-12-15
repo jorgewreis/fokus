@@ -15,6 +15,7 @@ import {
 } from './template-versions';
 import { describeMigration, migrationChangesAnything, previewMigration } from './migration-preview';
 import './templates-workspace.css';
+import { formatInCourt } from '../../lib/dates';
 
 type Data = { space: LawWorkSpaceSummary; templates: LawExpeditionTemplate[] };
 type Mode = { kind: 'view' } | { kind: 'create' } | { kind: 'version' };
@@ -509,7 +510,7 @@ function TemplateDetail({ spaceId, template, onNewVersion, onChanged, onRemoved 
         </div>
         {viewed && (
           <>
-            <p className="templates-meta">Publicada em {new Date(viewed.publishedAt).toLocaleString('pt-BR', { timeZone: 'America/Bahia' })}</p>
+            <p className="templates-meta">Publicada em {formatInCourt(viewed.publishedAt)}</p>
             <DataTable className="task-table task-table--comfortable" aria-label={`Tarefas da versão ${viewed.number}`} rows={viewed.tasks}
               getRowId={(task) => String(task.position)}
               columns={[

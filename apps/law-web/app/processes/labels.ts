@@ -1,5 +1,6 @@
 import type { LawPersonListItem, LawProcessDefendant } from '@fokus/contracts';
 import { documentLabels } from '../pessoas/person-format';
+import { formatCourtDate } from '../../lib/dates';
 
 /** Níveis de sigilo padrão do CNJ (0 a 5), na ordem do seletor aprovado no protótipo da REI-657. */
 export const secrecyLevels = [
@@ -43,8 +44,7 @@ export const formatCpfInput = (value: string): string => {
     .replace(/^(\d{3})\.(\d{3})\.(\d{3})(\d)/, '$1.$2.$3-$4');
 };
 
-const stamp = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeZone: 'America/Bahia' });
-export const shortDate = (iso: string): string => stamp.format(new Date(iso));
+export const shortDate = (iso: string): string => formatCourtDate(iso);
 export const sourceNames = { datajud: 'DataJud', djen: 'DJEN' } as const;
 
 /** Data sem hora (AAAA-MM-DD) em dd/mm/aaaa, sem passar por fuso. */

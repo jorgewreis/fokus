@@ -7,17 +7,16 @@ import { stagger } from '../../analytics/chart-basics';
 import { lawGet, lawSend, type LawAuthorizationView, type LawSubstituteView, type LawUnitMemberView } from '../../../lib/law-api';
 import { useLawSession } from '../../session-context';
 import './substitutes-card.css';
+import { addCalendarDays, courtMidnight, formatCourtDate, formatCourtDayMonth, fromCourtLocal, toCourtLocal, todayInCourt } from '../../../lib/dates';
 
-const DAY = 86_400_000;
 const WINDOW_DAYS = 60;
 const stateLabels: Record<LawSubstituteView['state'], string> = {
   active: 'Em vigor', scheduled: 'Agendada', ended: 'Encerrada', revoked: 'Encerrada antes do prazo',
 };
 
 const rolesOf = (member: LawUnitMemberView) => (member.profiles ?? [{ role: member.role }]).map((profile) => profile.role);
-const day = (value: string | number) => new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short' }).format(new Date(value));
-const shortDay = (value: number) => new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit' }).format(new Date(value));
-const localInput = (date: Date) => new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+const day = (value: string | number) => formatCourtDate(value);
+const shortDay = (value: number) => formatCourtDayMonth(value);
 
 /**
  * Substituições de chefia em linha do tempo (REI-674, proposta C aprovada em 09/12/2026).
@@ -37,7 +36,8 @@ export function SubstitutesCard({ members, authorization }: { members: LawUnitMe
   const [substitute, setSubstitute] = useState('');
   const [from, setFrom] = useState('');
   const [until, setUntil] = useState('');
-  const [windowStart] = useState(() => new Date().setHours(0, 0, 0, 0));
+  // A linha do tempo começa na meia-noite de hoje na unidade, e os campos de data e hora leem a hora da unidade.
+  const [windowStart] = useState(() => Date.parse(courtMidnight(todayInCourt())));
 
   const refresh = useCallback(async () => {
     setItems(await lawGet<LawSubstituteView[]>('/authorization/substitutes'));
@@ -57,7 +57,7 @@ export function SubstitutesCard({ members, authorization }: { members: LawUnitMe
   const servers = useMemo(() => members.filter((member) => member.status === 'active'
     && rolesOf(member).includes('server') && member.subject !== lead), [members, lead]);
 
-  const windowEnd = windowStart + WINDOW_DAYS * DAY;
+  const windowEnd = addCalendarDays(windowStart, WINDOW_DAYS).getTime();
   const visible = (items ?? []).filter((item) => new Date(item.validFrom).getTime() < windowEnd
     && (item.validUntil === null || new Date(item.validUntil).getTime() > windowStart));
   const active = (items ?? []).filter((item) => item.state === 'active');
@@ -70,7 +70,7 @@ export function SubstitutesCard({ members, authorization }: { members: LawUnitMe
   function openDialog() {
     setLead(leads[0]?.subject ?? '');
     setSubstitute('');
-    setFrom(localInput(new Date()));
+    setFrom(toCourtLocal(new Date()));
     setUntil('');
     setCreating(true);
   }
@@ -81,7 +81,7 @@ export function SubstitutesCard({ members, authorization }: { members: LawUnitMe
     try {
       await lawSend('POST', '/authorization/substitutes', {
         leadSubject: lead, substituteSubject: substitute,
-        validFrom: new Date(from).toISOString(), validUntil: until ? new Date(until).toISOString() : null,
+        validFrom: fromCourtLocal(from).toISOString(), validUntil: until ? fromCourtLocal(until).toISOString() : null,
       });
       setCreating(false);
       await refresh();
@@ -106,7 +106,7 @@ export function SubstitutesCard({ members, authorization }: { members: LawUnitMe
     }
   }
 
-  const ticks = [0, 15, 30, 45, 60].map((offset) => windowStart + offset * DAY);
+  const ticks = [0, 15, 30, 45, 60].map((offset) => addCalendarDays(windowStart, offset).getTime());
 
   return (
     <>
@@ -123,8 +123,8 @@ export function SubstitutesCard({ members, authorization }: { members: LawUnitMe
             : <ul className="perm-subs__list">{visible.map((item, index) => {
               const start = Math.max(windowStart, new Date(item.validFrom).getTime());
               const stop = Math.min(windowEnd, item.validUntil === null ? windowEnd : new Date(item.validUntil).getTime());
-              const left = ((start - windowStart) / (WINDOW_DAYS * DAY)) * 100;
-              const width = Math.max(1.5, ((stop - start) / (WINDOW_DAYS * DAY)) * 100);
+              const left = ((start - windowStart) / (windowEnd - windowStart)) * 100;
+              const width = Math.max(1.5, ((stop - start) / (windowEnd - windowStart)) * 100);
               const endable = item.state === 'active' || item.state === 'scheduled';
               return <li key={`${item.leadSubject}-${item.validFrom}`} className="perm-subs__row" style={stagger(index)}>
                 <div className="perm-subs__who"><strong>{item.leadName ?? item.leadSubject}</strong>
