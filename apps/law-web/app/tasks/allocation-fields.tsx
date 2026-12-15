@@ -9,6 +9,7 @@ import {
 } from './allocation-choice';
 import { personName } from './format';
 import { useAbsentToday, withAbsence } from './absent-today';
+import './allocation-fields.css';
 
 export type { AllocationChoice };
 export { allocationLabels, allocationPayload, allocationSummary };

@@ -10,6 +10,7 @@ import { fetchLaw } from '../../../lib/law-query';
 import { useLawSession } from '../../session-context';
 import { LAW_LEGAL_PRIORITY_CODES, legalPriorityLabels, toggleLegalPriority } from '../legal-priorities';
 import { COURT_CONSULTATION_RESTRICTED_NOTE, parseSecrecyLevel, secrecyLabel, secrecyLevels } from '../labels';
+import './new-process.css';
 
 const failures: Record<string, string> = {
   invalid_cnj: 'Número CNJ inválido: o dígito verificador não confere.',

@@ -3,9 +3,10 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Dialog, Field, Icon } from '@fokus/ui';
 import { FloatingMenu } from '../../floating-menu';
-import { stagger } from '../../analytics/charts';
+import { stagger } from '../../analytics/chart-basics';
 import { lawGet, lawSend, type LawAuthorizationView, type LawSubstituteView, type LawUnitMemberView } from '../../../lib/law-api';
 import { useLawSession } from '../../session-context';
+import './substitutes-card.css';
 
 const DAY = 86_400_000;
 const WINDOW_DAYS = 60;

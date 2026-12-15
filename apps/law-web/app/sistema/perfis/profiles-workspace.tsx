@@ -3,9 +3,10 @@
 import { tipProps } from '../../hint-layer';
 import { Fragment, useState, type FormEvent } from 'react';
 import { Dialog, Field, PageHeading, PageShell, Icon } from '@fokus/ui';
-import { Count, stagger } from '../../analytics/charts';
+import { Count, stagger } from '../../analytics/chart-basics';
 import { lawSend, roleNames, type LawAuthorizationView, type LawRoleProfileView } from '../../../lib/law-api';
 import '../sistema.css';
+import './profiles-workspace.css';
 import { dateLabel, identifier, useUnitAccess } from '../unit-access';
 
 const permissionGroups = [

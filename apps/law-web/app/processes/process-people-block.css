@@ -1,0 +1,7 @@
+/* Regras vindas de processes.css (REI-777): só este componente as desenha, então carregam com ele. */
+.pd-row-menu { padding: 4px; border: 1px solid light-dark(#e3deea, oklch(0.328 0.015 304.8)); border-radius: var(--law-radius-md); background: var(--law-surface); box-shadow: 0 8px 24px light-dark(rgb(30 26 38 / .14), oklch(0.12 0.024 299.8 / 0.308)); z-index: 40; }
+.pd-row-menu ul { margin: 0; padding: 0; list-style: none; }
+.pd-row-menu li + li { border-top: 1px solid light-dark(#ebe7f0, oklch(0.313 0.011 306)); }
+.pd-row-menu button { display: block; width: 100%; padding: 8px 10px; border: 0; border-radius: var(--law-radius-sm); background: transparent; color: var(--law-ink); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.pd-row-menu button:hover, .pd-row-menu button:focus-visible { background: var(--law-primary-pale); }
+.pd-row-menu button.pd-danger { color: var(--law-red); }

@@ -4,6 +4,7 @@ import { Button, Checkbox, Icon } from '@fokus/ui';
 import { LAW_TASK_LIST_ESSENTIAL_COLUMNS, type LawTaskListPreferences } from '@fokus/contracts';
 import { useEffect, useId, useRef, useState } from 'react';
 import { columnLabels } from './format';
+import './column-menu.css';
 
 type Columns = LawTaskListPreferences['columns'];
 

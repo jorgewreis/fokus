@@ -1,6 +1,7 @@
 'use client';
 
 import type { SignatureStageModel } from './signature-stage-model';
+import './signature-stage-panel.css';
 
 /** Situação, próximo passo e histórico sintético da etapa de assinatura. */
 export function SignatureStagePanel({

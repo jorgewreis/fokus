@@ -5,6 +5,7 @@ import type { LawTaskModelStageState } from '@fokus/contracts';
 import { useEffect, useState } from 'react';
 import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
 import { canGoBack, canGoForward, modelStageDelay, modelStageRows, NATURE_LABEL, otherStages } from './model-stage-model';
+import './model-stage-panel.css';
 
 /**
  * Etapas do modelo de tarefa em andamento: linha do tempo com o tempo máximo de cada etapa e a ação na linha atual.

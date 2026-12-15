@@ -14,6 +14,7 @@ import { useLawSession } from '../session-context';
 import { legalPriorityLabels } from '../tasks/format';
 import { applyPanelPatch, ProcessDetailBody, type PanelPatch } from './process-detail';
 import { parseSecrecyLevel, secrecyLabel, shortDate } from './labels';
+import './processes-workspace.css';
 
 type Column = 'sector' | 'subjects' | 'situation' | 'lastConsulted' | 'secrecy';
 const columnNames: Record<Column, string> = {

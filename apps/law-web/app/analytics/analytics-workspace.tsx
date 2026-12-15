@@ -19,6 +19,7 @@ import { useLawSession } from '../session-context';
 import { CardHead, Count, Donut, Pills, Ring, StackedColumns, Trend, percent, stagger, type Scope } from './charts';
 import { ChartExportMenu } from './chart-export-menu';
 import { DeadlineMapCard } from './deadline-heatmap';
+import './analytics-workspace.css';
 
 const dimensionNames: Record<LawAnalyticsDimension, string> = {
   stage: 'Etapa',

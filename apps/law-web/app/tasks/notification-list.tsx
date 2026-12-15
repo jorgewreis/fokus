@@ -10,7 +10,7 @@ import { useFlipReflow } from '../gsap/use-gsap';
 import { ToolMenu } from './tool-menu';
 import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
 import { ActionMenu } from './task-table';
-import { Count, percent, stagger } from '../analytics/charts';
+import { Count, percent, stagger } from '../analytics/chart-basics';
 import {
   NOTICE_DISCLAIMER,
   NOTICE_NATURE,

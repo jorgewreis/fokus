@@ -14,7 +14,7 @@ import { lawGet } from '../../lib/law-api';
 import { lawQuery, lawQueryKey, useWorkspaces } from '../../lib/law-query';
 import { useLawSession } from '../session-context';
 import { personName, plural } from '../tasks/format';
-import { percent, stagger } from '../analytics/charts';
+import { percent, stagger } from '../analytics/chart-basics';
 
 const modeNames: Record<LawAllocationTrailMode, string> = {
   manual: 'Atribuição manual',

@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import { lawGet } from '../../lib/law-api';
 import { fetchWorkspaces } from '../../lib/law-query';
 import { LoadingState } from '@fokus/ui';
+import './linked-tasks-block.css';
 
 type View = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; rows: LawTaskList['items']; total: number; spaces: number };
 

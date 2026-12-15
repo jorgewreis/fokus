@@ -1,0 +1,6 @@
+/* Regras vindas de tasks.css (REI-777): só este componente as desenha, então carregam com ele. */
+.panel-deadline { display: grid; gap: 4px; margin: 0; }
+.panel-deadline .panel-note { margin: 0; }
+.expedition-document-data { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 0; font-size: 13px; }
+.expedition-document-data dt { color: var(--fokus-text-muted, light-dark(#5b5666, oklch(0.77 0.026 299.6))); }
+.expedition-document-data dd { margin: 0; }

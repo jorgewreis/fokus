@@ -6,7 +6,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 import { lawGet } from '../../lib/law-api';
 import { useQuery } from '@tanstack/react-query';
 import { taskCatalogQuery } from '../../lib/law-query';
-import { Count } from '../analytics/charts';
+import { Count } from '../analytics/chart-basics';
 import { DeadlinesWidget, ExpeditionsWidget, KpiWidget, PendenciesWidget } from '../central/central-widgets';
 import { CENTRAL_LIVE_EVERY_MS } from '../central/use-central-deadlines';
 import { FloatingMenu } from '../floating-menu';

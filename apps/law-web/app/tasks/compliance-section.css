@@ -1,0 +1,9 @@
+/* Regras vindas de tasks.css (REI-777): só este componente as desenha, então carregam com ele. */
+/* REI-520: cumprimento da expedição. Etiquetas com raio de 4px, sem pílulas. */
+.compliance-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; font-size: 12px; }
+.compliance-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.compliance-status { padding: 2px 6px; border: 1px solid currentColor; border-radius: var(--law-radius-xs); font-size: 11px; white-space: nowrap; }
+.compliance-status-complied { color: var(--task-done); }
+.compliance-status-not_complied, .compliance-status-returned { color: var(--task-overdue); }
+.compliance-form { display: grid; gap: 6px; margin-top: 8px; font-size: 12px; }
+.compliance-timeline { display: grid; gap: 6px; margin: 8px 0 0; padding-left: 18px; font-size: 12px; }

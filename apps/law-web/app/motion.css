@@ -16,6 +16,9 @@
 @keyframes law-vt-slide-in { from { opacity: 0; transform: translateX(calc(100% + 24px)); } }
 @keyframes law-vt-slide-out { to { opacity: 0; transform: translateX(calc(100% + 24px)); } }
 
+/* Entrada dos cartões (subida curta com esmaecimento). Quase todo módulo a usa, então mora aqui e não no CSS dos gráficos. */
+@keyframes analytics-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+
 /* Mesmo lugar, outro conteúdo (lista, quadro, calendário; um processo no lugar de outro): esmaece e acende. */
 ::view-transition-group(.law-swap) { animation-duration: var(--law-motion-duration-fast); }
 ::view-transition-old(.law-swap) { animation: law-vt-fade-out calc(var(--law-motion-duration-fast) * .6) var(--law-motion-ease-in) both; }

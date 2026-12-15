@@ -4,11 +4,12 @@ import Link from 'next/link';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { DataTable, Dialog, Field, PageHeading, PageShell, Icon } from '@fokus/ui';
 import { FloatingMenu } from '../../floating-menu';
-import { Count, percent, stagger } from '../../analytics/charts';
+import { Count, percent, stagger } from '../../analytics/chart-basics';
 import { LawApiError, lawGet, lawSend, type LawInvitationList, type LawUnitMemberView } from '../../../lib/law-api';
 import { invitationStateLabel, roleLabel } from './invitation-view';
 import './pessoa-form.css';
 import '../sistema.css';
+import './users-workspace.css';
 import { SubstitutesCard } from './substitutes-card';
 import { dateLabel, identifier, useUnitAccess } from '../unit-access';
 

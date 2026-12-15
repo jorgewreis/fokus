@@ -5,8 +5,9 @@ import { tipProps } from '../hint-layer';
 import type { LawProcessSummary, LawProcessSummaryCount } from '@fokus/contracts';
 import { useState } from 'react';
 import { KpiTile } from '@fokus/ui';
-import { percent, stagger } from '../analytics/charts';
+import { percent, stagger } from '../analytics/chart-basics';
 import { plural } from '../tasks/format';
+import './processes-overview.css';
 
 const NO_SITUATION = 'Sem situação';
 const NO_CLASS = 'Classe não informada';

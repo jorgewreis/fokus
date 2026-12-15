@@ -1,0 +1,4 @@
+/* Regras vindas de ../tasks/tasks.css (REI-777): só este componente as desenha, então carregam com ele. */
+.panel-tasks { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.panel-tasks li { display: grid; grid-template-columns: 90px 1fr; gap: 6px 10px; padding: 8px 10px; border: 1px solid var(--task-line); border-radius: var(--law-radius-sm); }
+.panel-tasks li > strong, .panel-tasks li > span, .panel-tasks li > ol { grid-column: 1 / -1; }

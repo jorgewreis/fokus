@@ -7,7 +7,7 @@ import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from
 import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
 import { fetchWorkspaces } from '../../lib/law-query';
 import { useLawSession } from '../session-context';
-import { Count, percent, stagger } from '../analytics/charts';
+import { Count, percent, stagger } from '../analytics/chart-basics';
 import { plural } from '../tasks/format';
 import type { LawFieldCondition } from '@fokus/contracts';
 import { ConditionEditor, describeCondition, FieldFormPreview } from './field-condition';

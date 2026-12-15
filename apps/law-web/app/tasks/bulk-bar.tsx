@@ -9,6 +9,7 @@ import { LawApiError, lawSend } from '../../lib/law-api';
 import { personName, plural } from './format';
 import { maySelfClaim } from './self-claim-policy';
 import { signatureRefusals } from './signature-refusals';
+import './bulk-bar.css';
 
 export type BulkReport = { done: number; total: number; failures: { id: string; title: string; reason: string }[] };
 
