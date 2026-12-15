@@ -105,10 +105,12 @@ listas em abas (Pagamentos, Conciliação e Reembolsos); a terceira é Vouchers
 (`pages/vouchers.html` e `assets/js/vouchers-page.js`), com várias ações por
 linha e o fluxo do arquivo do lote no drawer; a quarta é Empresas
 (`pages/companies.html` e `assets/js/companies-page.js`, etapa 4c), que mantém
-o foco ao redesenhar a lista e leva os filtros à URL. As demais listagens seguem o
+o foco ao redesenhar a lista e leva os filtros à URL; a quinta é Usuários
+(`pages/users.html` e `assets/js/users-page.js`, etapa 4c), que segue Empresas no
+foco e devolve o foco à linha também depois do modal com motivo. As demais listagens seguem o
 mesmo roteiro. As classes ficam em `assets/css/components/list-page.css`,
 importado por `components.css`; a página não traz CSS próprio para a anatomia
-abaixo. Peças que só uma página tem ficam no CSS da página (`pages/vouchers.css`, `pages/companies.css`,
+abaixo. Peças que só uma página tem ficam no CSS da página (`pages/vouchers.css`, `pages/companies.css`, `pages/users.css`,
 carregado pelo `<link data-page-css>` do fragmento), também só com tokens.
 
 Referência no Law (só leitura, nada é importado do React):
@@ -155,7 +157,10 @@ main.backoffice-records-page.backoffice-list-page.container-page.fs-container-fl
   filtros na memória da página e não há estado na URL. Vouchers também não
   levava e continua assim: filtros na memória, busca com espera de 250ms e os
   selects filtrando ao mudar. Empresas já abria com `?q=` vindo da busca global
-  e agora segue Assinaturas: busca e status lidos e gravados na URL.
+  e agora segue Assinaturas: busca e status lidos e gravados na URL. Usuários
+  também abria com `?q=` e agora grava a busca na URL; a API só filtra por nome
+  ou e-mail, então a barra tem só a busca, e "Limpar filtros" aparece com ela
+  preenchida.
 - **Abas**: quando a página reúne mais de uma lista, `nav.fs-tabs.backoffice-list-tabs`
   fica entre o cabeçalho e os painéis, como controle segmentado do Law (aba
   ativa preenchida em carvão, texto branco). O Tabs do Fokus Styles cuida de
@@ -180,7 +185,18 @@ main.backoffice-records-page.backoffice-list-page.container-page.fs-container-fl
   anterior) segue a mesma regra: mesma ação da mesma linha, depois a equivalente
   (Suspender e Reativar se alternam), depois "Ver dados"; se a linha saiu da
   lista, o foco vai ao título da lista. Só vale quando o foco estava na lista:
-  redesenhar nunca tira o foco da busca, do drawer ou de outro diálogo.
+  redesenhar nunca tira o foco da busca, do drawer ou de outro diálogo. Usuários
+  segue a mesma regra (Bloquear e Desbloquear se alternam; Desativar cai em "Ver
+  detalhes") e também a aplica ao fechar o modal com motivo e o drawer, cujos
+  gatilhos são botões ocultos: o foco volta ao botão da linha que os abriu, ou ao
+  "Novo usuário". Com uma alteração em andamento os botões da linha ficam
+  desabilitados, e o foco espera o fim dela para voltar. Ao trocar a busca ou a
+  página as linhas antigas saem logo (uma resposta atrasada de outra busca não
+  aparece); só a recarga depois de uma alteração mantém as linhas no lugar.
+- **Larguras legadas**: células com `fs-width-*` dentro de `.backoffice-data-table`
+  ficam com largura automática (a regra fica em `list-page.css`). Usuários mantém
+  essas classes porque o contrato de marcação as exige; as colunas
+  `backoffice-col--*` continuam mandando.
 - **Telas estreitas**: o painel é um contêiner (`container: backoffice-list`).
   Abaixo de 720px de largura do painel as linhas viram cartões: a coluna
   principal e a ação no topo, os demais campos como pares rótulo/valor a partir
@@ -218,7 +234,11 @@ main.backoffice-records-page.backoffice-list-page.container-page.fs-container-fl
   `fs-modal` e no contrato. A guarda de saída do arquivo do lote (fechar o
   drawer, trocar de página ou recarregar sem confirmar o arquivo) não mudou.
   Em Empresas, suspender, reativar e remover já usavam `BackofficeDialog.confirm`
-  e continuam; o cadastro e a edição seguem no drawer.
+  e continuam; o cadastro e a edição seguem no drawer. Em Usuários, bloquear,
+  desbloquear, desativar e redefinir o segundo fator pedem motivo (obrigatório,
+  ou opcional no segundo fator) em `user-action-dialog`, que continua `fs-modal`
+  e no contrato; convite e edição seguem no drawer, cujo cabeçalho tem "Mais
+  ações" e Fechar como botões de ícone de 32px.
 - **Foco e cor**: anel âmbar de 3px (`--admin-signal`) com contorno carvão de
   1px, porque o âmbar sozinho fica abaixo de 3:1 no branco. O anel segue
   `:focus-visible`: o foco levado pelo clique (o Fechar do drawer aberto com o
@@ -242,7 +262,8 @@ main.backoffice-records-page.backoffice-list-page.container-page.fs-container-fl
    `tests/browser/backoffice-subscriptions-keyboard.spec.mjs`; com abas,
    `tests/browser/backoffice-payments-keyboard.spec.mjs`; com várias ações
    por linha e confirmação sem campo, `tests/browser/backoffice-vouchers-keyboard.spec.mjs`;
-   com foco preservado depois de redesenhar, `tests/browser/backoffice-companies-keyboard.spec.mjs`).
+   com foco preservado depois de redesenhar, `tests/browser/backoffice-companies-keyboard.spec.mjs`;
+   com confirmação por modal com motivo, `tests/browser/backoffice-users-keyboard.spec.mjs`).
 6. Linhas de base visuais só no contêiner Linux do Playwright, com
    `--update-snapshots=changed`.
 
