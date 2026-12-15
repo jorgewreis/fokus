@@ -112,13 +112,17 @@ class VoucherManager
     }
 
     /** Decisão D3 (padrão): uma empresa usa no máximo um código de cada lote. */
-    private function companyHoldsCodeFromBatch(string $batchId, string $companyId): bool
+    private function companyHoldsCodeFromBatch(string $batchId, string $companyId, bool $locking = false): bool
     {
-        return DB::table('voucher_codes')->where('batch_id', $batchId)->where('redeemed_company_id', $companyId)->exists()
-            || DB::table('voucher_redemption_reservations as reservation')
-                ->join('voucher_codes as code', 'code.id', '=', 'reservation.voucher_code_id')
-                ->where('code.batch_id', $batchId)->where('reservation.company_id', $companyId)
-                ->where('reservation.status', 'pending')->where('reservation.expires_at', '>', now())->exists();
+        $redeemed = DB::table('voucher_codes')->where('batch_id', $batchId)->where('redeemed_company_id', $companyId);
+        $reserved = DB::table('voucher_redemption_reservations as reservation')
+            ->join('voucher_codes as code', 'code.id', '=', 'reservation.voucher_code_id')
+            ->where('code.batch_id', $batchId)->where('reservation.company_id', $companyId)
+            ->where('reservation.status', 'pending')->where('reservation.expires_at', '>', now());
+
+        return $locking
+            ? $redeemed->sharedLock()->first(['id']) !== null || $reserved->sharedLock()->first(['reservation.id']) !== null
+            : $redeemed->exists() || $reserved->exists();
     }
 
     public function discount(object $voucher, float $amount): float
@@ -146,17 +150,20 @@ class VoucherManager
             if ($codeId !== null) {
                 // Ordem de travas: voucher, código, reserva.
                 $code = DB::table('voucher_codes')->where('id', $codeId)->lockForUpdate()->first();
-                $batch = $code ? DB::table('voucher_code_batches')->where('id', $code->batch_id)->first() : null;
+                $batch = $code ? DB::table('voucher_code_batches')->where('id', $code->batch_id)->sharedLock()->first() : null;
                 abort_unless($code && $batch && $code->voucher_id === $lockedVoucher->id && $code->status === 'disponivel'
-                    && $batch->status === 'ativo' && ! $this->liveCodeReservations($code->id)->exists(), 422, 'Voucher inválido ou indisponível.');
-                abort_if($this->companyHoldsCodeFromBatch($batch->id, $companyId), 422, 'Voucher já atingiu o limite para esta empresa.');
+                    && $batch->status === 'ativo' && $this->liveCodeReservations($code->id)->sharedLock()->first(['id']) === null, 422, 'Voucher inválido ou indisponível.');
+                abort_if($this->companyHoldsCodeFromBatch($batch->id, $companyId, locking: true), 422, 'Voucher já atingiu o limite para esta empresa.');
                 $codeSnapshot = ['voucher_code_id' => $code->id, 'voucher_code_batch_id' => $batch->id, 'voucher_code_serial' => (int) $code->serial, 'voucher_code_hint' => $code->code_hint];
             }
 
-            $total = DB::table('voucher_redemptions')->where('voucher_id', $lockedVoucher->id)->count()
-                + DB::table('voucher_redemption_reservations')->where('voucher_id', $lockedVoucher->id)->where('status', 'pending')->where('expires_at', '>', now())->count();
-            $companyTotal = DB::table('voucher_redemptions')->where('voucher_id', $lockedVoucher->id)->where('company_id', $companyId)->count()
-                + DB::table('voucher_redemption_reservations')->where('voucher_id', $lockedVoucher->id)->where('company_id', $companyId)->where('status', 'pending')->where('expires_at', '>', now())->count();
+            // Leituras com trava (FOR SHARE): no MySQL em REPEATABLE READ uma leitura
+            // simples usaria a fotografia tirada antes de esperar a trava do voucher
+            // e não veria a reserva que o concorrente acabou de gravar.
+            $total = DB::table('voucher_redemptions')->where('voucher_id', $lockedVoucher->id)->sharedLock()->count()
+                + DB::table('voucher_redemption_reservations')->where('voucher_id', $lockedVoucher->id)->where('status', 'pending')->where('expires_at', '>', now())->sharedLock()->count();
+            $companyTotal = DB::table('voucher_redemptions')->where('voucher_id', $lockedVoucher->id)->where('company_id', $companyId)->sharedLock()->count()
+                + DB::table('voucher_redemption_reservations')->where('voucher_id', $lockedVoucher->id)->where('company_id', $companyId)->where('status', 'pending')->where('expires_at', '>', now())->sharedLock()->count();
             abort_if($lockedVoucher->redemption_limit && $total >= $lockedVoucher->redemption_limit, 422, 'Voucher atingiu o limite de uso.');
             abort_if($lockedVoucher->redemption_limit_per_company && $companyTotal >= $lockedVoucher->redemption_limit_per_company, 422, 'Voucher já atingiu o limite para esta empresa.');
 
@@ -227,7 +234,7 @@ class VoucherManager
             }
             $voucher = DB::table('vouchers')->where('id', $probe->voucher_id)->lockForUpdate()->first();
             $code = $probe->voucher_code_id ? DB::table('voucher_codes')->where('id', $probe->voucher_code_id)->lockForUpdate()->first() : null;
-            $batch = $code ? DB::table('voucher_code_batches')->where('id', $code->batch_id)->first() : null;
+            $batch = $code ? DB::table('voucher_code_batches')->where('id', $code->batch_id)->sharedLock()->first() : null;
             $reservation = DB::table('voucher_redemption_reservations')->where('id', $probe->id)->lockForUpdate()->first();
             if (! $reservation || $reservation->status !== 'pending') {
                 return;
