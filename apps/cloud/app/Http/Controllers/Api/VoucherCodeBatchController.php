@@ -113,14 +113,16 @@ class VoucherCodeBatchController extends Controller
 
     public function lookup(Request $request, PlatformAudit $audit)
     {
-        $data = $request->validate(['code' => ['required', 'string', 'max:64']]);
+        $data = $request->validate(['code' => ['required', 'string', 'max:64'], 'voucher_id' => ['nullable', 'string', 'max:30']]);
         $key = 'voucher-code-lookup:admin:'.$request->user()->id;
         abort_if(RateLimiter::tooManyAttempts($key, self::LOOKUP_LIMIT), 429, 'Muitas consultas. Aguarde um minuto e tente novamente.');
         RateLimiter::hit($key, 60);
-        $found = $this->batches->lookup($data['code']);
+        // Na tela do voucher a consulta fica restrita a ele: código de outro voucher responde como inexistente.
+        $voucherId = $data['voucher_id'] ?? null;
+        $found = $this->batches->lookup($data['code'], $voucherId);
         $audit->record($request->user()->id, 'backoffice.voucher_code_batch_code_looked_up', 'voucher_code_batch', $found['batch_id'] ?? null, reason: 'Consulta por código exato.',
-            metadata: ['found' => $found !== null, 'serial' => $found['serial'] ?? null, 'code_hint' => $found['final'] ?? null], request: $request);
-        abort_unless($found, 404, 'Nenhum código de lote corresponde ao valor informado.');
+            metadata: ['found' => $found !== null, 'voucher_id' => $voucherId, 'serial' => $found['serial'] ?? null, 'code_hint' => $found['final'] ?? null], request: $request);
+        abort_unless($found, 404, $voucherId !== null ? 'Código não encontrado neste voucher.' : 'Nenhum código de lote corresponde ao valor informado.');
 
         return response()->json(['data' => $found]);
     }

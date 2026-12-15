@@ -1,4 +1,4 @@
-// Stub local da API de reembolsos do Mercado Pago para a suíte do backoffice
+// Stub local das APIs de reembolsos e de pré-aprovações do Mercado Pago para a suíte do backoffice
 // com servidor real (playwright.backoffice-real.config.mjs). Escuta somente em
 // 127.0.0.1 e nunca encaminha nada ao Mercado Pago de verdade.
 //
@@ -12,6 +12,12 @@
 //   pay-real-timeout  recebe a chamada e não responde antes do tempo limite do
 //                     cliente (use MERCADO_PAGO_TIMEOUT=2 na aplicação).
 // Qualquer outro caminho ou pagamento responde 404.
+//
+// Pré-aprovações (checkout do cliente, usado pelo lote de vouchers, REI-798):
+//   POST /preapproval       201 com id pre-real-<n>, init_point e status pending;
+//   GET  /preapproval/{id}  devolve a pré-aprovação já autorizada (o cliente pagou);
+//   PUT  /preapproval/{id}  aplica o status enviado (cancelamento compensatório).
+// O registro das chamadas traz preapproval_id e external_reference, nunca o e-mail.
 //
 // Rotas de controle: GET /__health, GET /__requests (registro das chamadas
 // recebidas, sem cabeçalhos de autorização) e POST /__reset.
@@ -28,6 +34,7 @@ const BEHAVIOURS = {
 
 let requests = [];
 let refunds = new Map();
+let preapprovals = new Map();
 let sequence = 0;
 const held = new Set();
 
@@ -73,6 +80,7 @@ const server = createServer(async (request, response) => {
     if (request.method === 'POST' && path === '/__reset') {
         requests = [];
         refunds = new Map();
+        preapprovals = new Map();
         sendJson(response, 200, { reset: true });
         return;
     }
@@ -130,6 +138,46 @@ const server = createServer(async (request, response) => {
         // Na consulta, o reembolso pendente já foi processado pelo provedor.
         if (refund.status === 'in_process') refund.status = 'approved';
         sendJson(response, 200, refund);
+        return;
+    }
+
+    const preapproval = path.match(/^\/preapproval\/([^/]+)$/);
+    if (request.method === 'POST' && path === '/preapproval') {
+        const payload = parseJson(body);
+        const externalReference = payload && typeof payload.external_reference === 'string' ? payload.external_reference : null;
+        if (!authorized || !externalReference) {
+            record({ method: 'POST', path, payment_id: null, amount: null, idempotency_key: request.headers['x-idempotency-key'] || null, authorized, preapproval_id: null, external_reference: externalReference });
+            sendJson(response, 400, { message: 'invalid request', status: 400 });
+            return;
+        }
+        sequence += 1;
+        const id = `pre-real-${sequence}`;
+        const created = {
+            id, status: 'pending', external_reference: externalReference,
+            auto_recurring: payload.auto_recurring ?? null,
+            init_point: `https://mercado-pago-stub.example.test/checkout/${id}`,
+        };
+        preapprovals.set(id, created);
+        record({ method: 'POST', path, payment_id: null, amount: payload.auto_recurring?.transaction_amount ?? null, idempotency_key: request.headers['x-idempotency-key'] || null, authorized, preapproval_id: id, external_reference: externalReference });
+        sendJson(response, 201, created);
+        return;
+    }
+    if ((request.method === 'GET' || request.method === 'PUT') && preapproval) {
+        const id = decodeURIComponent(preapproval[1]);
+        const stored = preapprovals.get(id);
+        record({ method: request.method, path, payment_id: null, amount: null, idempotency_key: request.headers['x-idempotency-key'] || null, authorized, preapproval_id: id, external_reference: stored?.external_reference ?? null });
+        if (!stored || !authorized) {
+            sendJson(response, 404, { message: 'preapproval not found', status: 404 });
+            return;
+        }
+        if (request.method === 'PUT') {
+            const payload = parseJson(body);
+            if (payload && typeof payload.status === 'string') stored.status = payload.status;
+        } else if (stored.status === 'pending') {
+            // Na consulta do webhook, o cliente já autorizou a assinatura no provedor.
+            stored.status = 'authorized';
+        }
+        sendJson(response, 200, stored);
         return;
     }
 

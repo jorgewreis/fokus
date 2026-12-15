@@ -18,10 +18,15 @@ class VoucherCodeBatchManager
 {
     public const LABELS = ['disponivel' => 'disponível', 'reservado' => 'reservado', 'resgatado' => 'resgatado', 'revogado' => 'revogado'];
 
+    /** Recusa da revogação de um código com reserva viva; o texto é o mesmo da tela do lote. */
+    public const CODE_IN_PAYMENT = 'Este código está em pagamento agora; tente novamente após a conclusão ou expiração (até 30 min).';
+
     /** @return list<array<string, mixed>> */
     public function summaries(string $voucherId): array
     {
-        $batches = DB::table('voucher_code_batches')->where('voucher_id', $voucherId)->orderBy('created_at')->orderBy('id')->get();
+        $batches = DB::table('voucher_code_batches as batch')->leftJoin('platform_admins as admin', 'admin.id', '=', 'batch.created_by_platform_admin_id')
+            ->where('batch.voucher_id', $voucherId)->orderBy('batch.created_at')->orderBy('batch.id')
+            ->select('batch.*', 'admin.name as generated_by_name')->get();
         $counts = DB::table('voucher_codes')->where('voucher_id', $voucherId)
             ->selectRaw('batch_id, status, count(*) as total')->groupBy('batch_id', 'status')->get()
             ->groupBy('batch_id');
@@ -111,7 +116,7 @@ class VoucherCodeBatchManager
             abort_unless($code, 404, 'Código não encontrado neste lote.');
             abort_unless($code->status === 'disponivel', 409, 'Só um código disponível pode ser revogado.');
             abort_if(DB::table('voucher_redemption_reservations')->where('voucher_code_id', $code->id)->where('status', 'pending')
-                ->where('expires_at', '>', now())->sharedLock()->first(['id']) !== null, 409, 'O código tem um pagamento em andamento e não pode ser revogado agora.');
+                ->where('expires_at', '>', now())->sharedLock()->first(['id']) !== null, 409, self::CODE_IN_PAYMENT);
             DB::table('voucher_codes')->where('id', $code->id)->where('status', 'disponivel')
                 ->update(['status' => 'revogado', 'revoked_at' => now(), 'updated_at' => now()]);
 
@@ -132,16 +137,27 @@ class VoucherCodeBatchManager
         return implode("\n", $lines)."\n";
     }
 
-    /** Consulta por código exato. Devolve null quando o código não existe. */
-    public function lookup(string $input): ?array
+    /**
+     * Consulta por código exato. Devolve null quando o código não existe ou,
+     * com $voucherId, quando pertence a outro voucher. Só o código resgatado
+     * leva o nome da empresa que o usou.
+     */
+    public function lookup(string $input, ?string $voucherId = null): ?array
     {
         $normalized = VoucherCodeGenerator::normalize($input);
         if ($normalized === null) {
             return null;
         }
-        $code = $this->codesWithState(null)->where('code.code_hash', VoucherCodeGenerator::digest($normalized))->first();
+        $code = $this->codesWithState(null)->where('code.code_hash', VoucherCodeGenerator::digest($normalized))
+            ->when($voucherId !== null, fn (Builder $query) => $query->where('code.voucher_id', $voucherId))->first();
+        if (! $code) {
+            return null;
+        }
+        $company = $code->state === 'resgatado' && $code->redeemed_company_id
+            ? DB::table('companies')->where('id', $code->redeemed_company_id)->selectRaw('coalesce(display_name, legal_name) as name')->value('name')
+            : null;
 
-        return $code ? ['voucher_id' => $code->voucher_id, 'batch_id' => $code->batch_id, ...$this->presentCode($code)] : null;
+        return ['voucher_id' => $code->voucher_id, 'batch_id' => $code->batch_id, ...$this->presentCode($code), 'company_name' => $company];
     }
 
     /** @return array<string, mixed> */
@@ -150,6 +166,9 @@ class VoucherCodeBatchManager
         return [
             'id' => $batch->id, 'voucher_id' => $batch->voucher_id, 'quantity' => (int) $batch->quantity, 'prefix' => $batch->prefix,
             'status' => $batch->status, 'reason' => $batch->reason, 'file_sha256' => $batch->file_sha256,
+            'generated_by_name' => property_exists($batch, 'generated_by_name')
+                ? $batch->generated_by_name
+                : DB::table('platform_admins')->where('id', $batch->created_by_platform_admin_id)->value('name'),
             'created_at' => $batch->created_at, 'activated_at' => $batch->activated_at, 'revoked_at' => $batch->revoked_at,
         ];
     }
@@ -166,7 +185,7 @@ class VoucherCodeBatchManager
     {
         return DB::table('voucher_codes as code')
             ->when($batchId, fn (Builder $query) => $query->where('code.batch_id', $batchId))
-            ->select('code.id', 'code.voucher_id', 'code.batch_id', 'code.serial', 'code.code_hint', 'code.status', 'code.redeemed_at')
+            ->select('code.id', 'code.voucher_id', 'code.batch_id', 'code.serial', 'code.code_hint', 'code.status', 'code.redeemed_company_id', 'code.redeemed_at')
             ->selectRaw("case when code.status = 'disponivel' and exists (select 1 from voucher_redemption_reservations as reservation where reservation.voucher_code_id = code.id and reservation.status = 'pending' and reservation.expires_at > ?) then 'reservado' else code.status end as state", [now()])
             ->orderBy('code.serial');
     }

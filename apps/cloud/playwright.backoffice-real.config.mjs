@@ -5,6 +5,9 @@ import { defineConfig } from '@playwright/test';
 // local do Mercado Pago. Pré-requisitos e ordem de execução em
 // docs/09-operations/testing-and-quality.md.
 const stubPort = process.env.MERCADO_PAGO_STUB_PORT || '8765';
+// Segredo só de teste do webhook do Mercado Pago: o spec do lote de vouchers (REI-798)
+// assina o webhook do checkout com ele. Fica no processo para o spec e para o servidor.
+process.env.MERCADO_PAGO_WEBHOOK_SECRET ||= 'test-only-backoffice-real-webhook';
 
 export default defineConfig({
     testDir: './tests/browser/real',
@@ -40,7 +43,7 @@ export default defineConfig({
             // permite vários workers; sem ele o servidor relê só o arquivo .env.
             command: 'php artisan serve --host=127.0.0.1 --port=8000 --no-reload',
             url: 'http://127.0.0.1:8000/up',
-            env: { PHP_CLI_SERVER_WORKERS: '4' },
+            env: { PHP_CLI_SERVER_WORKERS: '4', MERCADO_PAGO_WEBHOOK_SECRET: process.env.MERCADO_PAGO_WEBHOOK_SECRET },
             reuseExistingServer: false,
             timeout: 60_000,
             // Com workers, o `php -S` abre um grupo de processos próprio e sobreviveria ao

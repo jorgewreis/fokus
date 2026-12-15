@@ -51,7 +51,7 @@ Cada voucher pode possuir:
 
 - limite total de resgates;
 - limite de resgates por empresa;
-- lote de codigos individuais (planejado, REI-798; ainda nao implementado).
+- lote de códigos individuais, um por empresa (REI-798; veja [Lote de códigos individuais](#lote-de-códigos-individuais)). No voucher de lote a tela não pede limite total: cada código vale uma vez, então os resgates ficam limitados aos códigos emitidos.
 
 O codigo pode ser gerado automaticamente ou informado manualmente, sempre com validacao de unicidade.
 
@@ -78,7 +78,7 @@ Pausa e arquivamento bloqueiam reservas novas. Uma reserva feita antes, cujo pag
 
 ## Lote de códigos individuais
 
-Um voucher com `code_mode=batch` não é resgatado pelo próprio código: cada empresa usa um código individual do lote. Regras do domínio (a API e a tela do lote chegam em PRs seguintes):
+Um voucher com `code_mode=batch` não é resgatado pelo próprio código: cada empresa usa um código individual do lote. Regras do domínio:
 
 - cada código tem um prefixo de 2 a 6 caracteres e 20 símbolos Crockford base32 sorteados com `random_int`, no formato `FKS-XXXX-XXXX-XXXX-XXXX-XXXX`;
 - o banco guarda só o digest SHA-256 do código normalizado (maiúsculas, sem espaços nem hífens), o número de série e os 4 últimos símbolos; o código em claro sai uma única vez, no CSV da geração;
@@ -99,15 +99,36 @@ Todas as rotas ficam em `/api/backoffice` e exigem `platform.vouchers.manage`. G
 |---|---|---|
 | Criar voucher de lote | `POST /vouchers` com `code_mode=batch` | sem código compartilhado; `code` é recusado |
 | Gerar lote | `POST /vouchers/{voucher}/code-batches` `{quantity, prefix?, reason}` | 201, CSV `nº;código` com BOM, `no-store`, `X-Fokus-File-Sha256` e `X-Fokus-Batch-Id` |
-| Listar lotes | `GET /vouchers/{voucher}/code-batches` | lotes com contagens por situação, inclusive `reservado` |
+| Listar lotes | `GET /vouchers/{voucher}/code-batches` | lotes com contagens por situação, inclusive `reservado`, e `generated_by_name` |
 | Ativar | `POST …/code-batches/{batch}/activate` `{confirm_saved: true}` | 409 fora de `aguardando_confirmacao` |
 | Descartar | `POST …/code-batches/{batch}/discard` `{reason}` | todos os códigos revogados; 409 depois da ativação |
 | Revogar lote | `POST …/code-batches/{batch}/revoke` `{reason}` | `{revogados, em_pagamento, resgatados}`; códigos com pagamento em andamento ficam de fora |
-| Revogar um código | `POST …/code-batches/{batch}/codes/{serial}/revoke` `{reason}` | 409 com pagamento em andamento ou fora de disponível; revogado é definitivo |
+| Revogar um código | `POST …/code-batches/{batch}/codes/{serial}/revoke` `{reason}` | 409 "Este código está em pagamento agora; tente novamente após a conclusão ou expiração (até 30 min)." com pagamento em andamento, e 409 fora de disponível; revogado é definitivo |
 | Relatório | `GET …/code-batches/{batch}/report` | CSV `nº;final;situação;resgatado em`, sem código em claro |
-| Consulta | `POST /vouchers/code-lookup` `{code}` | número de série, final e situação, ou 404; 20 consultas por minuto por admin |
+| Consulta | `POST /vouchers/code-lookup` `{code, voucher_id?}` | número de série, final, situação, data do resgate e, só para código resgatado, `company_name`; com `voucher_id`, só procura naquele voucher e o 404 diz "Código não encontrado neste voucher."; 20 consultas por minuto por admin |
+
+Permissões por ação:
+
+| Ação | Quem pode |
+|---|---|
+| Gerar, ativar, descartar, revogar lote, revogar um código | superadministrador (com `platform.vouchers.manage`) |
+| Listar lotes, baixar o relatório, consultar um código | qualquer perfil com `platform.vouchers.manage` |
+
+A listagem de vouchers (`GET /vouchers`) traz `batch_code_count` (códigos emitidos, sem os lotes descartados) e `pending_batch_count` (lotes que aguardam a confirmação do arquivo).
 
 Cada ação grava um evento `backoffice.voucher_code_batch_*` sem código em claro nem digest. O sanitizador de auditoria também redige chaves `code_hash` e `plain_code`.
+
+### Tela do lote no Backoffice
+
+Na página Vouchers, o cadastro oferece "Código único compartilhado" ou "Lote de códigos individuais". No lote, a pessoa informa a quantidade (1 a 1.000; "Cada código pode ser usado uma única vez, por uma empresa.") e não há código compartilhado.
+
+- Ao criar, a tela gera o lote e mostra um painel com "{N} códigos gerados. Este arquivo só pode ser baixado agora; o Fokus não guarda os códigos.", a impressão do arquivo (8 primeiros caracteres de `X-Fokus-File-Sha256`) e o botão "Baixar códigos (CSV)", que passa a "Baixar novamente". O arquivo fica só na memória da página; fechar o painel revoga a URL e apaga os bytes.
+- "Ativar lote" só fica disponível depois do download e da caixa "Salvei o arquivo em local seguro". "Descartar lote" pede confirmação.
+- Sair antes de ativar (Esc, fechar o painel, trocar de página ou fechar a aba) pede confirmação: "Os códigos ainda não foram confirmados como salvos. Sair mesmo assim? O lote ficará inativo até ser descartado." Um lote pendente reaberto depois só pode ser descartado, porque o arquivo não existe mais.
+- O detalhe mostra "Lote · {N} códigos · {R} resgatados · {D} disponíveis" e, por lote, "Gerado por {nome} em {data} · arquivo emitido uma única vez · impressão do arquivo {8 caracteres}", com relatório de situação, revogação do lote e revogação de um código pelo número.
+- A consulta aceita só o código exato e nunca lista os códigos: mostra número, final, situação e data do resgate, e a empresa quando o código foi resgatado.
+- Pausar ou arquivar um voucher de lote mostra as contagens reais antes de valer: os códigos ainda não usados deixam de ser aceitos, pagamentos já iniciados podem ser concluídos em até 30 minutos e os resgates confirmados não são afetados. Revogar o lote avisa que códigos já enviados a clientes deixam de funcionar e informa à parte os que estavam em pagamento.
+- A lista mostra o selo "Lote · {N} códigos", o uso `{R} / {N}` e o selo "Aguardando confirmação" enquanto houver lote pendente.
 
 O checkout aceita até 10 tentativas falhas de voucher em 10 minutos para a mesma empresa, o mesmo usuário ou o mesmo IP; a seguinte responde 429 com "Muitas tentativas. Aguarde alguns minutos e tente novamente.", inclusive para um código válido. Só a falha conta. Os valores vêm de `VOUCHER_FAILED_ATTEMPTS` e `VOUCHER_FAILED_ATTEMPTS_DECAY_SECONDS`. A contagem acontece fora de transação, porque com o cache em banco um rollback apagaria o contador. commercial_credit é um valor fixo aplicado somente à primeira cobrança, limitado ao valor cobrado, sem saldo remanescente ou recorrência.
 
