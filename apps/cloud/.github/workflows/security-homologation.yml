@@ -100,6 +100,7 @@ jobs:
           test "$GITHUB_SHA" = "$EXPECTED_CANDIDATE"
           python3 tests/Deployment/baseline-gate.py "$EXPECTED_BASELINE"
           python3 -m unittest discover -s tests/Deployment -p test_linux_release_harness.py
+          python3 -m unittest discover -s tests/Deployment -p test_release_resources.py
           python3 -m unittest discover -s tests/Deployment -p test_legacy_publication_guard.py
           python3 -m unittest discover -s tests/Deployment -p test_interest_index_guard.py
           python3 -m unittest discover -s tests/Deployment -p test_upgrade_fixture_guard.py
@@ -121,10 +122,14 @@ jobs:
           node --test tests/Deployment/font-cache.test.mjs
       - name: Validate isolated Linux backend and actual rsync
         shell: bash
-        run: python3 tests/Deployment/linux-release.py --build --backend-only --profile "${{ matrix.runtime }}" --image "${{ matrix.image }}" --dockerfile "${{ matrix.dockerfile }}" --report "$RUNNER_TEMP/linux-release-evidence"
+        run: python3 tests/Deployment/linux-release.py --build --backend-only --profile "${{ matrix.runtime }}" --image "${{ matrix.image }}" --dockerfile "${{ matrix.dockerfile }}" --report "$RUNNER_TEMP/linux-release-evidence" --defer-finalization
       - name: Require sandboxed host browser and aggregate exact source evidence
         shell: bash
-        run: python3 tests/Deployment/host-browser/run-ci-host.py --backend-report "$RUNNER_TEMP/linux-release-evidence" --report "$RUNNER_TEMP/linux-release-host-browser" --chrome /usr/bin/google-chrome
+        run: python3 tests/Deployment/host-browser/run-ci-host.py --backend-report "$RUNNER_TEMP/linux-release-evidence" --report "$RUNNER_TEMP/linux-release-host-browser" --chrome /usr/bin/google-chrome --defer-finalization
+      - name: Finalize owned Docker resources, host browser before backend
+        if: ${{ always() }}
+        shell: bash
+        run: python3 tests/Deployment/release_resources.py finalize --report "$RUNNER_TEMP/linux-release-host-browser" --report "$RUNNER_TEMP/linux-release-evidence"
       - name: Scan all collected evidence before upload
         id: canary_scan
         if: ${{ always() }}

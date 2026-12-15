@@ -46,18 +46,22 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# Rótulos da execução do harness de release (REI-174), quando chamado por ele: um lab encerrado
+# sem passar pelo trap deixa recursos identificáveis pela finalização, em vez de órfãos sem dono.
+read -r -a release_labels <<< "${FOKUS_RELEASE_LAB_LABELS:-}"
+
 docker build -q -t "$runtime_image" -f tests/Deployment/linux-runtime/Dockerfile . >/dev/null
-docker volume create "$source_volume" >/dev/null
+docker volume create ${release_labels[@]+"${release_labels[@]}"} "$source_volume" >/dev/null
 # git archive deliberately excludes ignored working files such as .env and vendor.
-archive_app_tree | docker run --rm -i --network none -v "$source_volume:/workspace" composer:2.8 sh -c 'tar -xf - -C /workspace'
+archive_app_tree | docker run --rm ${release_labels[@]+"${release_labels[@]}"} -i --network none -v "$source_volume:/workspace" composer:2.8 sh -c 'tar -xf - -C /workspace'
 # The archive also omits empty runtime directories. Create mount targets before
 # overlaying them with tmpfs in the read-only test container.
-docker run --rm --network none -v "$source_volume:/workspace" composer:2.8 \
+docker run --rm ${release_labels[@]+"${release_labels[@]}"} --network none -v "$source_volume:/workspace" composer:2.8 \
   sh -c 'mkdir -p /workspace/storage /workspace/bootstrap/cache'
-docker run --rm -v "$source_volume:/workspace" -w /workspace "$runtime_image" \
+docker run --rm ${release_labels[@]+"${release_labels[@]}"} -v "$source_volume:/workspace" -w /workspace "$runtime_image" \
   composer install --no-interaction --prefer-dist --no-scripts --no-plugins --no-progress
 
-mysql_id="$(docker run -d --network none --tmpfs /var/lib/mysql:rw,size=1g \
+mysql_id="$(docker run -d ${release_labels[@]+"${release_labels[@]}"} --network none --tmpfs /var/lib/mysql:rw,size=1g \
   -e "MYSQL_ROOT_PASSWORD=$password" -e MYSQL_DATABASE=fokus_idempotency_api_test "$mysql_image")"
 [[ "$mysql_id" =~ ^[0-9a-f]{64}$ ]]
 test "$(docker inspect --format '{{.HostConfig.NetworkMode}}' "$mysql_id")" = none
@@ -76,7 +80,7 @@ uuid="$(docker exec -e "MYSQL_PWD=$password" "$mysql_id" mysql -h127.0.0.1 -P330
 [[ "$uuid" =~ ^[0-9a-fA-F-]{36}$ ]]
 
 run_phpunit() {
-  docker run --rm --network "container:$mysql_id" --read-only \
+  docker run --rm ${release_labels[@]+"${release_labels[@]}"} --network "container:$mysql_id" --read-only \
   --tmpfs /tmp:rw,size=128m --tmpfs /workspace/storage:rw,size=128m \
   --tmpfs /workspace/bootstrap/cache:rw,size=16m -v "$source_volume:/workspace:ro" -w /workspace \
   -e FOKUS_COMPANY_IDEMPOTENCY_LAB=1 -e APP_ENV=testing -e APP_BASE_PATH=/workspace \
