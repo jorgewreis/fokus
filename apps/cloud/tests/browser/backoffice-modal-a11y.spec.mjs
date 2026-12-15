@@ -64,6 +64,29 @@ test('modais de Pagamentos e Componentes expõem contexto acessível', async ({ 
     });
 });
 
+test('aviso repetido não se acumula e no máximo três avisos persistentes ficam abertos', async ({ page }) => {
+    await page.goto('/backoffice/assinaturas');
+    await expect(page.locator('#page-content')).toHaveAttribute('data-backoffice-page', 'subscriptions');
+    const container = page.locator('#backoffice-toast-container');
+
+    await page.evaluate(() => {
+        for (let i = 0; i < 4; i += 1) window.FokusToast.show('Há uma ação em andamento.', 'warning');
+    });
+    await expect(container.locator('.fs-toast-warning')).toHaveCount(1);
+
+    await page.evaluate(() => {
+        ['Erro 1.', 'Erro 2.', 'Erro 3.'].forEach((message) => window.FokusToast.show(message, 'danger'));
+    });
+    const persistent = container.locator('[data-toast-persistent="true"]');
+    await expect(persistent).toHaveCount(3);
+    await expect(container.getByText('Há uma ação em andamento.')).toHaveCount(0);
+    await expect(persistent.locator('.fs-toast-body')).toHaveText(['Erro 1.', 'Erro 2.', 'Erro 3.']);
+
+    // O mesmo texto em outro tom é outra mensagem.
+    await page.evaluate(() => window.FokusToast.show('Erro 3.', 'warning'));
+    await expect(persistent.locator('.fs-toast-body')).toHaveText(['Erro 2.', 'Erro 3.', 'Erro 3.']);
+});
+
 test('erro e aviso ficam até o usuário fechar; sucesso some sozinho', async ({ page }) => {
     await page.clock.install();
     await page.goto('/backoffice/assinaturas');

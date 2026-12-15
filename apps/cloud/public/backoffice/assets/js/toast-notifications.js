@@ -2,6 +2,9 @@
     const toneMap = { success: "success", warning: "warning", danger: "danger", error: "danger", info: "info", primary: "primary", secondary: "secondary" };
     const titleMap = { success: "Sucesso", warning: "Aviso", danger: "Erro", info: "Informação", primary: "Informação", secondary: "Informação" };
     const delay = 5000;
+    // Erro e aviso não somem sozinhos; para não cobrirem a tela, a mesma
+    // mensagem não se repete e no máximo três ficam abertas ao mesmo tempo.
+    const maxPersistent = 3;
     const active = new Map();
     let suspended = false;
 
@@ -23,11 +26,23 @@
         if (!message || suspended) return;
 
         const variant = toneMap[tone] || "info";
+        const persistent = variant === "danger" || variant === "warning";
+        const key = `${variant}:${message}`;
+        if (persistent) {
+            const open = [...active.keys()].filter((node) => node.dataset.toastPersistent === "true");
+            if (open.some((node) => node.dataset.toastKey === key)) return;
+            open.slice(0, Math.max(0, open.length - maxPersistent + 1)).forEach((node) => {
+                try { active.get(node)?.dispose(); } catch (_) { /* Remove the oldest toast even if its cleanup fails. */ }
+                active.delete(node);
+                node.remove();
+            });
+        }
         const toast = document.createElement("div");
+        toast.dataset.toastKey = key;
+        toast.dataset.toastPersistent = persistent ? "true" : "false";
         toast.className = `fs-toast fs-toast-${variant} fs-backoffice-toast`;
         toast.setAttribute("role", variant === "danger" ? "alert" : "status");
         // REI-792 etapa 5a: erro e aviso ficam até o usuário fechar (WCAG 2.2.1).
-        const persistent = variant === "danger" || variant === "warning";
         toast.setAttribute("data-delay", String(delay));
         toast.setAttribute("data-autohide", persistent ? "false" : "true");
         toast.setAttribute("data-toast-progress", persistent ? "false" : "true");

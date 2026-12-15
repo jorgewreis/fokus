@@ -1349,8 +1349,16 @@ test('planos impedem ações repetidas enquanto a ativação está em andamento'
     await expect.poll(() => requests).toBe(1);
     await page.waitForTimeout(200);
     expect(requests).toBe(1);
+    const toasts = page.locator('#backoffice-toast-container');
+    await expect(toasts.getByText('Há uma ação de plano em andamento. Aguarde o resultado.')).toHaveCount(1);
     release();
     await expect(activate).toBeEnabled();
+    // Erro e aviso ficam até o usuário fechar (REI-792 etapa 5a); fechados, a ação volta a ficar alcançável.
+    await expect(toasts.locator('.fs-toast-danger').filter({ hasText: 'Não foi possível ativar.' })).toHaveCount(1);
+    for (const toast of await toasts.locator('[data-toast-persistent="true"]').all()) {
+        await toast.getByRole('button', { name: 'Fechar mensagem' }).click();
+    }
+    await expect(toasts.locator('[data-toast-persistent="true"]')).toHaveCount(0);
     await activate.click();
     await expect.poll(() => requests).toBe(2);
     release();
