@@ -4,9 +4,10 @@ import { Button, PageShell, StateCard } from '@fokus/ui';
 import { isValidCnjNumber, type LawLegalPriorityCode, type LawProcess, type LawProcessPreview } from '@fokus/contracts';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useState, type FormEvent } from 'react';
-import { LawApiError, lawGet, lawSend } from '../../../lib/law-api';
-import { fetchLaw } from '../../../lib/law-query';
+import { useQuery } from '@tanstack/react-query';
+import { useState, type FormEvent } from 'react';
+import { LawApiError, lawSend } from '../../../lib/law-api';
+import { fetchLaw, lawQuery } from '../../../lib/law-query';
 import { useLawSession } from '../../session-context';
 import { LAW_LEGAL_PRIORITY_CODES, legalPriorityLabels, toggleLegalPriority } from '../legal-priorities';
 import { COURT_CONSULTATION_RESTRICTED_NOTE, parseSecrecyLevel, secrecyLabel, secrecyLevels } from '../labels';
@@ -35,7 +36,6 @@ export function NewProcess() {
   );
 }
 
-type Answer = { key: string; data: LawProcessPreview | null };
 type Preview = { status: 'idle' | 'loading' | 'failed' } | { status: 'ready'; data: LawProcessPreview };
 type Named = { code: number; name: string | null };
 type CreatedBody = { process: Pick<LawProcess, 'cnj' | 'confidentialityLevel'>; reused: boolean };
@@ -56,7 +56,6 @@ function Form() {
   const [level, setLevel] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const [answer, setAnswer] = useState<Answer | null>(null);
   const [manualClass, setManualClass] = useState<Named | null>(null);
   const [manualSubjects, setManualSubjects] = useState<Named[]>([]);
   const [classInput, setClassInput] = useState('');
@@ -72,18 +71,15 @@ function Form() {
   const blocksConsultation = level >= 1;
 
   // Assim que o número é válido, a consulta ao DataJud preenche classe e assuntos. Processo restrito não é enviado à fonte.
-  const key = `${typed}|${level}`;
-  useEffect(() => {
-    if (!valid || !allowsPreview) return;
-    let live = true;
-    lawGet<LawProcessPreview>(`/processes/preview?cnj=${encodeURIComponent(typed)}&confidentialityLevel=${level}`)
-      .then((data) => { if (live) setAnswer({ key, data }); })
-      .catch(() => { if (live) setAnswer({ key, data: null }); });
-    return () => { live = false; };
-  }, [typed, valid, allowsPreview, level, key]);
+  const answer = useQuery({
+    ...lawQuery<LawProcessPreview>(`/processes/preview?cnj=${encodeURIComponent(typed)}&confidentialityLevel=${level}`),
+    enabled: valid && allowsPreview,
+    // A fonte externa responde na hora ou não responde: uma falha aparece já, e a pessoa pode tentar de novo.
+    retry: false,
+  });
   const preview: Preview = !valid || !allowsPreview ? { status: 'idle' }
-    : answer?.key !== key ? { status: 'loading' }
-      : answer.data ? { status: 'ready', data: answer.data } : { status: 'failed' };
+    : answer.isSuccess ? { status: 'ready', data: answer.data }
+      : answer.isError ? { status: 'failed' } : { status: 'loading' };
 
   const fromSource = preview.status === 'ready' && preview.data.found ? preview.data : null;
   const classValue: Named | null = fromSource ? fromSource.class : manualClass;

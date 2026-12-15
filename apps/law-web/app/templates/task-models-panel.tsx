@@ -2,9 +2,10 @@
 
 import { Button, LoadingState, Icon } from '@fokus/ui';
 import type { LawTaskModel, LawUnitMember, LawWorkSpaceSummary } from '@fokus/contracts';
-import { useCallback, useEffect, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { useCallback, useState } from 'react';
 import { LawApiError, lawSend } from '../../lib/law-api';
-import { fetchLaw, fetchWorkspaces } from '../../lib/law-query';
+import { lawQuery, spaceMembersQuery, useWorkspaces } from '../../lib/law-query';
 import {
   DONE_KEY, NATURE_NAMES, NATURE_OPTIONS, NOTIFY_NAMES, NOTIFY_OPTIONS, removeStage, stageTargets, stagesTotal, toggleStageTarget, withNature, PRIORITIES, PRIORITY_NAMES, describeRule, emptyStage, draftFromVersion, emptyDraft, emptyRule, inputFromDraft, validateModelDraft,
   type ModelDraft, type RuleDraft, type StageDraft,
@@ -25,33 +26,24 @@ const failures: Record<string, string> = {
 const messageFor = (error: unknown): string =>
   (error instanceof LawApiError ? failures[error.code] : undefined) ?? 'Não foi possível concluir. Tente novamente.';
 
-async function load(): Promise<Data | null> {
-  const space = (await fetchWorkspaces())[0];
-  if (!space) return null;
-  const base = `/workspaces/${encodeURIComponent(space.id)}`;
-  const [models, members] = await Promise.all([
-    // Sempre do servidor, como antes; a resposta atualiza o cache da nova expedição e do editor de modelos.
-    fetchLaw<LawTaskModel[]>(`${base}/task-models`, { fresh: true }),
-    fetchLaw<LawUnitMember[]>(`${base}/members`),
-  ]);
-  return { space, models, members };
-}
 
 const currentOf = (model: LawTaskModel) => model.versions.find((version) => version.number === model.currentVersion);
 const dateLabel = (iso: string) => formatCourtDate(iso);
 
 export function TaskModelsPanel() {
-  const [data, setData] = useState<Data | null | undefined>(undefined);
-  const [failed, setFailed] = useState(false);
-  const [revision, setRevision] = useState(0);
+  const spaces = useWorkspaces();
+  const space: LawWorkSpaceSummary | undefined = spaces.data?.[0];
+  const base = `/workspaces/${encodeURIComponent(space?.id ?? '')}`;
+  // Sempre do servidor ao abrir, como antes; a resposta atualiza o cache da nova expedição e do editor de modelos.
+  const modelsQuery = useQuery({ ...lawQuery<LawTaskModel[]>(`${base}/task-models`), enabled: Boolean(space), staleTime: 0 });
+  const membersQuery = useQuery({ ...spaceMembersQuery(base), enabled: Boolean(space) });
   const [selectedId, setSelectedId] = useState<string | 'new' | null>(null);
-  const reload = useCallback(() => setRevision((value) => value + 1), []);
-
-  useEffect(() => {
-    let active = true;
-    load().then((result) => { if (active) { setData(result); setFailed(false); } }, () => { if (active) setFailed(true); });
-    return () => { active = false; };
-  }, [revision]);
+  const { refetch: refetchSpaces } = spaces;
+  const { refetch: refetchModels } = modelsQuery;
+  const reload = useCallback(() => { void refetchSpaces(); if (space) void refetchModels(); }, [refetchSpaces, refetchModels, space]);
+  const failed = [spaces, modelsQuery, membersQuery].some((query) => query.isError && !query.data);
+  const data: Data | null | undefined = !spaces.data ? undefined : !space ? null
+    : modelsQuery.data && membersQuery.data ? { space, models: modelsQuery.data, members: membersQuery.data } : undefined;
 
   if (failed) {
     return (

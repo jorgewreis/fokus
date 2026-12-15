@@ -3,9 +3,10 @@
 import { TypeMovements } from './type-movements';
 import { FloatingMenu } from '../floating-menu';
 import { Button, EmptyState, LoadingState, PageShell, StateCard, Icon } from '@fokus/ui';
-import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
-import { fetchWorkspaces } from '../../lib/law-query';
+import { useQuery } from '@tanstack/react-query';
+import { useCallback, useState, type FormEvent, type ReactNode } from 'react';
+import { LawApiError, lawSend } from '../../lib/law-api';
+import { lawQuery, useWorkspaces } from '../../lib/law-query';
 import { useLawSession } from '../session-context';
 import { Count, percent, stagger } from '../analytics/chart-basics';
 import { plural } from '../tasks/format';
@@ -45,12 +46,6 @@ const messageFor = (error: unknown): string => {
   return failureMessages[error.code] ?? 'Não foi possível salvar. Confira os campos e tente novamente.';
 };
 
-async function load(): Promise<{ space: Space; configuration: Configuration } | null> {
-  const space = (await fetchWorkspaces())[0];
-  if (!space) return null;
-  const configuration = await lawGet<Configuration>(`/workspaces/${encodeURIComponent(space.id)}/configuration`);
-  return { space, configuration };
-}
 
 export function SpacesWorkspace() {
   const { authorization } = useLawSession();
@@ -72,19 +67,17 @@ export function SpacesWorkspace() {
 }
 
 function Configure({ canManage }: { canManage: boolean }) {
-  const [data, setData] = useState<{ space: Space; configuration: Configuration } | null | undefined>(undefined);
-  const [failed, setFailed] = useState(false);
-  const [version, setVersion] = useState(0);
-  const reload = useCallback(() => setVersion((current) => current + 1), []);
-
-  useEffect(() => {
-    let active = true;
-    load().then(
-      (result) => { if (active) { setData(result); setFailed(false); } },
-      () => { if (active) setFailed(true); },
-    );
-    return () => { active = false; };
-  }, [version]);
+  const spaces = useWorkspaces();
+  const space: Space | undefined = spaces.data?.[0];
+  // Sempre conferida no servidor ao abrir: outras telas também criam versões da configuração.
+  const configuration = useQuery({
+    ...lawQuery<Configuration>(`/workspaces/${encodeURIComponent(space?.id ?? '')}/configuration`), enabled: Boolean(space), staleTime: 0,
+  });
+  const { refetch: refetchSpaces } = spaces;
+  const { refetch: refetchConfiguration } = configuration;
+  const reload = useCallback(() => { void refetchSpaces(); if (space) void refetchConfiguration(); }, [refetchSpaces, refetchConfiguration, space]);
+  const failed = (spaces.isError && !spaces.data) || (configuration.isError && !configuration.data);
+  const data = !spaces.data ? undefined : !space ? null : configuration.data ? { space, configuration: configuration.data } : undefined;
 
   if (failed) {
     return (

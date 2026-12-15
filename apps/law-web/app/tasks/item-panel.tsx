@@ -14,8 +14,10 @@ import {
   type LawUnitMember,
   type LawWorkTaskUpdate,
 } from '@fokus/contracts';
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
+import { useQuery } from '@tanstack/react-query';
+import { useState, type FormEvent, type ReactNode } from 'react';
+import { LawApiError, lawSend } from '../../lib/law-api';
+import { lawQuery } from '../../lib/law-query';
 import { AllocationFields, type AllocationChoice } from './allocation-fields';
 import {
   DEADLINE_DISCLAIMER,
@@ -331,27 +333,18 @@ function NewTaskOfExpedition({ path, adding, onAdded }: {
 }
 
 export function ExpeditionPanel({ spaceId, expeditionId, stages, canChange, canCancel, adding, onChanged, onClose }: ExpeditionPanelProps) {
-  const [version, setVersion] = useState(0);
-  const [expedition, setExpedition] = useState<LawExpedition | null>(null);
-  const [failed, setFailed] = useState('');
-  const [fields, setFields] = useState({ determinationTitle: '', origin: '', priority: 'medium' as ExpeditionPriority });
   const { saving, error, apply } = useChange(onChanged, onClose);
   const root = `/workspaces/${encodeURIComponent(spaceId)}`;
   const path = `${root}/expeditions/${encodeURIComponent(expeditionId)}`;
-
-  useEffect(() => {
-    let active = true;
-    lawGet<LawExpedition>(path).then(
-      (result) => {
-        if (!active) return;
-        setExpedition(result);
-        // Reading again after adding a task must not discard what is being typed.
-        if (version === 0) setFields({ determinationTitle: result.determination.title, origin: result.origin, priority: result.priority });
-      },
-      (failure) => { if (active) setFailed(failureMessage(failure)); },
-    );
-    return () => { active = false; };
-  }, [path, version]);
+  // Sempre conferida no servidor ao abrir (staleTime 0); uma cópia do cache aparece enquanto isso.
+  const query = useQuery({ ...lawQuery<LawExpedition>(path), staleTime: 0 });
+  const expedition = query.data ?? null;
+  const failed = query.isError && !expedition ? failureMessage(query.error) : '';
+  // Until something is typed, the fields follow what was read; reading again after adding a task keeps what is typed.
+  const [edited, setFields] = useState<{ determinationTitle: string; origin: string; priority: ExpeditionPriority } | null>(null);
+  const fields = edited ?? (expedition
+    ? { determinationTitle: expedition.determination.title, origin: expedition.origin, priority: expedition.priority }
+    : { determinationTitle: '', origin: '', priority: 'medium' as ExpeditionPriority });
 
   const closed = expedition ? expedition.stage === 'completed' || expedition.stage === 'cancelled' : false;
   const editable = Boolean(expedition) && canChange && !closed;
@@ -420,7 +413,7 @@ export function ExpeditionPanel({ spaceId, expeditionId, stages, canChange, canC
       )}
       {expedition && <CompliancePanel path={path} canChange={canChange && !closed} />}
       {expedition && !closed && adding && (
-        <NewTaskOfExpedition path={path} adding={adding} onAdded={() => { setVersion((current) => current + 1); onChanged(); }} />
+        <NewTaskOfExpedition path={path} adding={adding} onAdded={() => { void query.refetch(); onChanged(); }} />
       )}
       {editable && canCancel && (
         <Cancellation label="Cancelar expedição" saving={saving}

@@ -2,8 +2,10 @@
 
 import { tipProps } from '../hint-layer';
 import type { LawTaskList, LawTaskListRow } from '@fokus/contracts';
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { useId, useRef, useState, type KeyboardEvent } from 'react';
 import { lawGet } from '../../lib/law-api';
+import { useRefetchWhenChanged } from '../../lib/law-query';
 import { addDays, courtDay, formatCivilDay, monthStart, todayInCourt } from '../../lib/dates';
 import { calendarDays } from './calendar-days';
 import { plural } from './format';
@@ -80,7 +82,6 @@ export function TaskCalendar({ spaceId, filters, stamp, onOpen }: TaskCalendarPr
   const [mode, setMode] = useState<'month' | 'week'>('month');
   const [layout, setLayout] = useState<CalendarLayout>(readLayout);
   const [anchor, setAnchor] = useState(today);
-  const [read, setRead] = useState<Read | null>(null);
   const [selectedDay, setSelectedDay] = useState<string | null>(today);
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
   const [focusDay, setFocusDay] = useState(today);
@@ -98,17 +99,11 @@ export function TaskCalendar({ spaceId, filters, stamp, onOpen }: TaskCalendarPr
   query.set('sort', 'due');
   const path = `/workspaces/${encodeURIComponent(spaceId)}/tasks?${query.toString()}`;
 
-  useEffect(() => {
-    let active = true;
-    readPeriod(path).then(
-      (result) => { if (active) setRead({ key: path, ...result, failed: false }); },
-      () => { if (active) setRead({ key: path, rows: [], total: 0, failed: true }); },
-    );
-    return () => { active = false; };
-    // The server classifies deadlines against the current court day, so a new day reads them again.
-  }, [path, stamp, today]);
-
-  const current = read?.key === path ? read : null;
+  // The server classifies deadlines against the current court day, so a new day reads them again (the day is in the key).
+  const period = useQuery({ queryKey: ['law-calendar', path, today], queryFn: () => readPeriod(path), staleTime: 0, refetchOnWindowFocus: false });
+  useRefetchWhenChanged(stamp, period.refetch);
+  const current: Read | null = period.isSuccess ? { key: path, ...period.data, failed: false }
+    : period.isError ? { key: path, rows: [], total: 0, failed: true } : null;
   const byDay = new Map<string, LawTaskListRow[]>();
   for (const row of current?.rows ?? []) {
     if (!row.dueAt) continue;

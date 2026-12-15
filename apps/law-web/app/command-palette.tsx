@@ -2,10 +2,11 @@
 
 import type { LawTaskList, LawTaskListRow } from '@fokus/contracts';
 import { Command } from 'cmdk';
+import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { lawGet } from '../lib/law-api';
-import { fetchWorkspaces } from '../lib/law-query';
+import { useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { fetchLaw, fetchWorkspaces } from '../lib/law-query';
+import { useDebouncedValue } from '../lib/use-debounced-value';
 import { canSearchTasks, cnjQuery, paletteLinks, processHref, taskCodeQuery, taskHref, taskSearchHref } from './command-palette-model';
 import type { LawModule } from './modules';
 import { setThemeChoice, useTheme } from './theme/use-theme';
@@ -25,29 +26,21 @@ type Lookup = { code: string; rows: readonly LawTaskListRow[] | null; failed: bo
 
 /**
  * Tarefas com o código digitado. Espera a pessoa parar de digitar e lê o primeiro espaço de trabalho, o mesmo que a
- * lista de tarefas abre por padrão. O espaço é lido uma vez por sessão da paleta.
+ * lista de tarefas abre por padrão. Os espaços vêm do cache compartilhado.
  */
+async function lookupTasks(code: string): Promise<readonly LawTaskListRow[]> {
+  const space = (await fetchWorkspaces())[0]?.id;
+  if (!space) return [];
+  return (await fetchLaw<LawTaskList>(`/workspaces/${encodeURIComponent(space)}/tasks?q=${encodeURIComponent(code)}&pageSize=${LOOKUP_SIZE}`)).items;
+}
+
 function useTaskLookup(code: string | null): Lookup | null {
-  const [result, setResult] = useState<Lookup | null>(null);
-  const space = useRef<string | null | undefined>(undefined);
-  useEffect(() => {
-    if (!code) return undefined;
-    let active = true;
-    const timer = setTimeout(async () => {
-      try {
-        if (space.current === undefined) space.current = (await fetchWorkspaces())[0]?.id ?? null;
-        const rows = space.current
-          ? (await lawGet<LawTaskList>(`/workspaces/${encodeURIComponent(space.current)}/tasks?q=${encodeURIComponent(code)}&pageSize=${LOOKUP_SIZE}`)).items
-          : [];
-        if (active) setResult({ code, rows, failed: false });
-      } catch {
-        if (active) setResult({ code, rows: null, failed: true });
-      }
-    }, LOOKUP_DELAY_MS);
-    return () => { active = false; clearTimeout(timer); };
-  }, [code]);
+  const settled = useDebouncedValue(code, LOOKUP_DELAY_MS);
+  const ready = Boolean(code) && settled === code;
+  const lookup = useQuery({ queryKey: ['law-task-lookup', settled], queryFn: () => lookupTasks(settled ?? ''), enabled: ready });
   if (!code) return null;
-  return result?.code === code ? result : { code, rows: null, failed: false };
+  if (!ready || lookup.isPending) return { code, rows: null, failed: false };
+  return { code, rows: lookup.isError ? null : lookup.data, failed: lookup.isError };
 }
 
 const subscribeNothing = () => () => undefined;

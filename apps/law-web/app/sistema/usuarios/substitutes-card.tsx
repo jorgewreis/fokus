@@ -1,10 +1,12 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { useCallback, useMemo, useState, type FormEvent } from 'react';
 import { Dialog, Field, Icon } from '@fokus/ui';
 import { FloatingMenu } from '../../floating-menu';
 import { stagger } from '../../analytics/chart-basics';
-import { lawGet, lawSend, type LawAuthorizationView, type LawSubstituteView, type LawUnitMemberView } from '../../../lib/law-api';
+import { fetchLaw, LAW_LIVE_EVERY_MS, lawQuery } from '../../../lib/law-query';
+import { lawSend, type LawAuthorizationView, type LawSubstituteView, type LawUnitMemberView } from '../../../lib/law-api';
 import { useLawSession } from '../../session-context';
 import './substitutes-card.css';
 import { addCalendarDays, courtMidnight, formatCourtDate, formatCourtDayMonth, fromCourtLocal, toCourtLocal, todayInCourt } from '../../../lib/dates';
@@ -18,6 +20,8 @@ const rolesOf = (member: LawUnitMemberView) => (member.profiles ?? [{ role: memb
 const day = (value: string | number) => formatCourtDate(value);
 const shortDay = (value: number) => formatCourtDayMonth(value);
 
+const SUBSTITUTES = '/authorization/substitutes';
+
 /**
  * Substituições de chefia em linha do tempo (REI-674, proposta C aprovada em 09/12/2026).
  * Só aparece para quem tem `substitutes.manage`: o administrador da unidade gerencia todas; a chefia, só a própria.
@@ -25,10 +29,8 @@ const shortDay = (value: number) => formatCourtDayMonth(value);
 export function SubstitutesCard({ members, authorization }: { members: LawUnitMemberView[]; authorization: LawAuthorizationView }) {
   const allowed = authorization.permissions.includes('substitutes.manage');
   const isAdministrator = authorization.role === 'administrator';
-  const [items, setItems] = useState<LawSubstituteView[] | null>(null);
   // Quem está usando vem da sessão, já lida ao abrir a página.
   const self = useLawSession().session.subject;
-  const [failed, setFailed] = useState(false);
   const [creating, setCreating] = useState(false);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState('');
@@ -39,18 +41,13 @@ export function SubstitutesCard({ members, authorization }: { members: LawUnitMe
   // A linha do tempo começa na meia-noite de hoje na unidade, e os campos de data e hora leem a hora da unidade.
   const [windowStart] = useState(() => Date.parse(courtMidnight(todayInCourt())));
 
-  const refresh = useCallback(async () => {
-    setItems(await lawGet<LawSubstituteView[]>('/authorization/substitutes'));
-    setFailed(false);
-  }, []);
-
-  useEffect(() => {
-    if (!allowed) return undefined;
-    let active = true;
-    void Promise.resolve().then(refresh).catch(() => { if (active) setFailed(true); });
-    const timer = window.setInterval(() => { if (!creating) void refresh().catch(() => undefined); }, 30000);
-    return () => { active = false; window.clearInterval(timer); };
-  }, [allowed, refresh, creating]);
+  // Lida ao abrir e a cada 30 s, menos enquanto uma substituição está sendo criada.
+  const query = useQuery({
+    ...lawQuery<LawSubstituteView[]>(SUBSTITUTES), enabled: allowed, staleTime: 0, refetchInterval: creating ? false : LAW_LIVE_EVERY_MS,
+  });
+  const items = query.data ?? null;
+  const failed = query.isError && !query.data;
+  const refresh = useCallback(() => fetchLaw<LawSubstituteView[]>(SUBSTITUTES, { fresh: true }), []);
 
   const leads = useMemo(() => members.filter((member) => member.status === 'active'
     && rolesOf(member).includes('lead') && (isAdministrator || member.subject === self)), [members, isAdministrator, self]);

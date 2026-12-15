@@ -41,6 +41,8 @@ type SessionState =
   | { status: 'unconfigured' }
   | { status: 'unavailable' };
 
+const SESSION_KEY = ['law-session'] as const;
+
 async function loadSession(): Promise<LawSessionContextValue> {
   const session = await lawGet<LawSessionView>('/auth/session', isLawSessionView);
   const authorization = await lawGet<LawAuthorizationView>('/auth/authorization', isLawAuthorizationView).catch((error: unknown) => {
@@ -204,33 +206,21 @@ function SessionNotice({ state, onRetry }: { state: Exclude<SessionState, { stat
 
 function SessionShell({ pathname, initialSession, children }: { pathname: string; initialSession: LawSessionContextValue | null; children: ReactNode }) {
   // Com a sessão lida no servidor, a página já nasce pronta; sem ela, o navegador lê como antes.
-  const [state, setState] = useState<SessionState>(() => (initialSession ? { status: 'ready', value: initialSession } : { status: 'loading' }));
-  const [attempt, setAttempt] = useState(0);
-  const [serverRead] = useState(initialSession !== null);
+  // Lida uma vez por página: trocar de perfil ou sair recarrega a página inteira. Sem repetição automática: um 401
+  // leva ao login, e a falha do serviço mostra o botão de tentar de novo.
+  const session = useQuery({
+    queryKey: SESSION_KEY, queryFn: loadSession, initialData: initialSession ?? undefined,
+    staleTime: Infinity, retry: false, refetchOnWindowFocus: false, refetchOnReconnect: false,
+  });
+  const state: SessionState = session.isSuccess ? { status: 'ready', value: session.data }
+    : session.isError && !session.isFetching ? stateFor(session.error) : { status: 'loading' };
   const [logoutFailed, setLogoutFailed] = useState(false);
   const [leaving, setLeaving] = useState(false);
 
-  useEffect(() => {
-    if (serverRead && attempt === 0) {
-      clearLoginRedirectMark();
-      return undefined;
-    }
-    let active = true;
-    loadSession().then(
-      (value) => {
-        if (!active) return;
-        clearLoginRedirectMark();
-        setState({ status: 'ready', value });
-      },
-      (error: unknown) => { if (active) setState(stateFor(error)); },
-    );
-    return () => { active = false; };
-  }, [attempt, serverRead]);
+  useEffect(() => { if (session.isSuccess) clearLoginRedirectMark(); }, [session.isSuccess]);
 
-  const retry = useCallback(() => {
-    setState({ status: 'loading' });
-    setAttempt((current) => current + 1);
-  }, []);
+  const { refetch } = session;
+  const retry = useCallback(() => { void refetch(); }, [refetch]);
 
   async function logout() {
     setLeaving(true);

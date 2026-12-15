@@ -1,44 +1,33 @@
 'use client';
 
 import { defaultLawTaskListPreferences, isLawTaskListPreferences, type LawTaskListPreferences } from '@fokus/contracts';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { lawGet, lawSend } from '../../lib/law-api';
+import { useQuery } from '@tanstack/react-query';
+import { useCallback, useMemo, useRef, useState } from 'react';
+import { lawSend } from '../../lib/law-api';
+import { getLawQueryClient, lawQuery, lawQueryKey } from '../../lib/law-query';
 
 const PATH = '/me/view-preferences/tasks';
 
 /** Column order, visibility, density and theme of the signed-in user, saved in the unit. */
 export function useTaskPreferences() {
-  const [preferences, setPreferences] = useState<LawTaskListPreferences>(defaultLawTaskListPreferences);
-  const [loaded, setLoaded] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
+  // Lida uma vez por sessão: só esta pessoa muda as próprias preferências, e cada gravação já atualiza o cache.
+  const stored = useQuery({ ...lawQuery<unknown>(PATH), staleTime: Infinity });
+  const [saveProblem, setSaveProblem] = useState<string | null>(null);
   const saving = useRef<Promise<unknown>>(Promise.resolve());
-
-  useEffect(() => {
-    let active = true;
-    lawGet<unknown>(PATH).then(
-      (stored) => {
-        if (!active) return;
-        if (isLawTaskListPreferences(stored)) setPreferences(stored);
-        setLoaded(true);
-      },
-      () => {
-        if (active) setProblem('Não foi possível ler suas preferências de exibição.');
-      },
-    );
-    return () => { active = false; };
-  }, []);
+  const preferences = useMemo(() => (isLawTaskListPreferences(stored.data) ? stored.data : defaultLawTaskListPreferences()), [stored.data]);
 
   const update = useCallback((input: LawTaskListPreferences) => {
     // O campo `theme` do contrato não guia mais a tela (o tema vive no aparelho); segue gravado como claro.
     const next = { ...input, theme: 'light' as const };
-    setPreferences(next);
-    setProblem(null);
+    getLawQueryClient().setQueryData(lawQueryKey(PATH), next);
+    setSaveProblem(null);
     // Saved one after the other, so an older choice never overwrites a newer one.
     saving.current = saving.current
       .then(() => lawSend('PUT', PATH, next))
-      .catch(() => setProblem('Não foi possível salvar suas preferências de exibição.'));
+      .catch(() => setSaveProblem('Não foi possível salvar suas preferências de exibição.'));
   }, []);
 
+  const problem = saveProblem ?? (stored.isError ? 'Não foi possível ler suas preferências de exibição.' : null);
   // Changes stay disabled until the stored choice is read, so the defaults never replace it.
-  return { preferences, loaded, problem, update };
+  return { preferences, loaded: stored.isSuccess, problem, update };
 }

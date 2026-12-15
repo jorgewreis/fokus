@@ -9,8 +9,10 @@ import {
   type LawPersonDetail,
   type LawPersonDocumentType,
 } from '@fokus/contracts';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { useRef, useState, type FormEvent } from 'react';
 import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
+import { lawQuery } from '../../lib/law-query';
 import { Button, Checkbox, DataTable, Dialog, fieldErrors, LoadingState } from '@fokus/ui';
 import { documentLabels, formatDocumentNumber, formatPhone, formatPostalCode } from './person-format';
 import {
@@ -53,17 +55,15 @@ export function PersonDialog({ target, canManage, canDelete = false, onCancel, o
   onDeleted?: (person: LawPersonDetail) => void;
 }) {
   const busy = useRef(false);
-  const [loaded, setLoaded] = useState<{ status: 'loading' } | { status: 'failed' } | { status: 'ready'; person: LawPersonDetail | null }>(
-    target.mode === 'create' ? { status: 'ready', person: null } : { status: 'loading' },
-  );
-  useEffect(() => {
-    if (target.mode !== 'open') return;
-    let live = true;
-    lawGet<{ person: LawPersonDetail }>(`/people/${encodeURIComponent(target.personId)}`)
-      .then((result) => { if (live) setLoaded({ status: 'ready', person: result.person }); })
-      .catch(() => { if (live) setLoaded({ status: 'failed' }); });
-    return () => { live = false; };
-  }, [target]);
+  // A ficha é lida a cada abertura (gcTime 0): o formulário parte dela, então não pode nascer de uma cópia velha.
+  const opened = target.mode === 'open' ? target.personId : null;
+  const detail = useQuery({
+    ...lawQuery<{ person: LawPersonDetail }>(`/people/${encodeURIComponent(opened ?? '')}`),
+    enabled: opened !== null, gcTime: 0, refetchOnWindowFocus: false,
+  });
+  const loaded: { status: 'loading' } | { status: 'failed' } | { status: 'ready'; person: LawPersonDetail | null } = opened === null
+    ? { status: 'ready', person: null }
+    : detail.isSuccess ? { status: 'ready', person: detail.data.person } : detail.isError ? { status: 'failed' } : { status: 'loading' };
 
   const title = target.mode === 'create' ? 'Cadastrar pessoa' : canManage ? 'Editar pessoa' : 'Ficha da pessoa';
   return (
