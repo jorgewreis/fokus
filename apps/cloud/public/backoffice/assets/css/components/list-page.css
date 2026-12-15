@@ -1,9 +1,10 @@
 /*
  * Página de lista do backoffice no padrão do Fokus Law (REI-792, etapa 4b).
  *
- * Primeira página: Assinaturas; a segunda, Pagamentos (com abas). Vouchers e as demais
- * listagens reutilizam as mesmas classes (backoffice-list-*, backoffice-data-table,
- * backoffice-status, backoffice-list-drawer); o roteiro está em
+ * Primeira página: Assinaturas; a segunda, Pagamentos (com abas); a terceira, Vouchers
+ * (várias ações por linha). As demais listagens reutilizam as mesmas classes
+ * (backoffice-list-*, backoffice-data-table, backoffice-status, backoffice-list-drawer);
+ * o roteiro está em
  * docs/03-architecture/backoffice-ui-patterns.md, seção "Página de lista".
  *
  * Só tokens da paleta carvão e couro (umber) e dos tons de estado; nenhuma cor
@@ -462,6 +463,24 @@ html[data-role="admin"] .backoffice-data-table .backoffice-col--action {
     width: 52px;
     text-align: right;
 }
+/*
+ * Várias ações na linha (Vouchers): a célula .backoffice-col--actions encolhe até
+ * caber os botões de 32px, lado a lado e alinhados à direita. No cartão, vira uma
+ * linha rótulo/valor ("Ações"), com os botões quebrando linha se faltar espaço.
+ */
+html[data-role="admin"] .backoffice-data-table .backoffice-col--actions {
+    width: 1%;
+    text-align: right;
+    white-space: nowrap;
+}
+html[data-role="admin"] .backoffice-data-table .backoffice-row-actions {
+    display: inline-flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 4px;
+    vertical-align: middle;
+}
 
 /* Ação da linha: botão de ícone de 32px, com nome acessível próprio. */
 html[data-role="admin"] .backoffice-data-table .fs-table-action.backoffice-row-action {
@@ -531,6 +550,13 @@ html[data-role="admin"] .backoffice-data-table .fs-table-action.backoffice-row-a
     html[data-role="admin"] .backoffice-data-table .fs-table tbody tr > :is(th, td):is(:first-child, :last-child) {
         padding-inline: 0;
     }
+    /* Valor com texto de apoio (strong + small, texto + small): tudo fica na coluna do valor. */
+    html[data-role="admin"] .backoffice-data-table .fs-table tbody tr > td {
+        row-gap: 0;
+    }
+    html[data-role="admin"] .backoffice-data-table .fs-table tbody tr > td > * {
+        grid-column: 2;
+    }
     html[data-role="admin"] .backoffice-data-table .fs-table tbody tr > *::before {
         content: attr(data-label);
         color: var(--backoffice-list-ink-soft);
@@ -554,6 +580,16 @@ html[data-role="admin"] .backoffice-data-table .fs-table-action.backoffice-row-a
     html[data-role="admin"] .backoffice-data-table .fs-table tbody tr > .backoffice-col--action {
         grid-column: 2;
         width: auto;
+    }
+    html[data-role="admin"] .backoffice-data-table .fs-table tbody tr > .backoffice-col--actions {
+        align-items: center;
+        width: auto;
+        text-align: left;
+        white-space: normal;
+    }
+    html[data-role="admin"] .backoffice-data-table .backoffice-row-actions {
+        flex-wrap: wrap;
+        justify-content: flex-start;
     }
     html[data-role="admin"] .backoffice-list-panel__head,
     html[data-role="admin"] .backoffice-list-page .fs-filter-form.backoffice-list-toolbar,

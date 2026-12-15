@@ -1,0 +1,96 @@
+/*
+ * Vouchers no padrão "Página de lista" (REI-792, etapa 4b, terceira página).
+ *
+ * A anatomia (cabeçalho, painel, barra de filtros, tabela, estados e drawer) vem de
+ * components/list-page.css. Aqui ficam só as peças próprias de Vouchers: o aviso de
+ * mutação em andamento, a marca de lote pendente na linha e o fluxo do arquivo do
+ * lote no drawer (baixar, confirmar, ativar). Só tokens; nenhuma cor literal.
+ *
+ * O drawer vai para o <body> (records-page.js): as regras do drawer usam a classe
+ * .backoffice-list-drawer como escopo, não a página.
+ */
+
+/* Aviso de alteração em andamento, logo acima do painel. */
+html[data-role="admin"] .backoffice-vouchers-page .backoffice-vouchers-progress {
+    margin: 0 0 12px;
+    color: var(--backoffice-list-ink-soft);
+    font-size: 13px;
+    line-height: 18px;
+}
+html[data-role="admin"] .backoffice-vouchers-page .backoffice-vouchers-progress[hidden] {
+    display: none;
+}
+
+/* Quatro filtros e o botão numa linha só no desktop: os selects ficam um pouco mais estreitos. */
+html[data-role="admin"] .backoffice-vouchers-page .backoffice-list-toolbar .fs-form-label.backoffice-list-field:not(.backoffice-list-field--search) {
+    flex-basis: 180px;
+}
+
+/* Lote aguardando confirmação: a marca fica abaixo do tamanho do lote, na célula principal. */
+html[data-role="admin"] .backoffice-data-table .backoffice-vouchers-row-flag {
+    display: block;
+    margin-top: 6px;
+}
+
+/* ---------- Arquivo do lote (drawer) ---------- */
+/* O cartão do arquivo leva a borda do tom de atenção: é o único momento em que os códigos existem. */
+html[data-role="admin"] .backoffice-list-drawer .fs-card.backoffice-vouchers-batch-file {
+    border-color: var(--color-yellow-300);
+}
+html[data-role="admin"] .backoffice-list-drawer .backoffice-vouchers-fingerprint {
+    font-family: var(--font-mono);
+}
+/* Aviso fixo no cartão (não é .fs-alert, que o shell transformaria em toast). */
+html[data-role="admin"] .backoffice-list-drawer .backoffice-vouchers-notice {
+    margin: 0;
+    padding: 10px 12px;
+    border: 1px solid color-mix(in srgb, var(--color-yellow-900) 22%, transparent);
+    border-radius: var(--radius-md);
+    background: var(--color-yellow-100);
+    color: var(--color-yellow-900);
+    font-size: 13px;
+    line-height: 1.5;
+}
+html[data-role="admin"] .backoffice-list-drawer .backoffice-vouchers-notice:empty {
+    display: none;
+}
+html[data-role="admin"] .backoffice-list-drawer .backoffice-vouchers-batch-step {
+    display: grid;
+    gap: 8px;
+}
+html[data-role="admin"] .backoffice-list-drawer .backoffice-vouchers-batch-step + .backoffice-vouchers-batch-step {
+    padding-top: 12px;
+    border-top: 1px solid var(--backoffice-list-line-soft);
+}
+html[data-role="admin"] .backoffice-list-drawer .backoffice-vouchers-batch-step__title {
+    margin: 0;
+    color: var(--backoffice-list-ink);
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 18px;
+}
+
+/* Formulários curtos do lote (novo lote, revogar código): campo estreito e botão na mesma linha. */
+html[data-role="admin"] .backoffice-list-drawer .backoffice-vouchers-inline-form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 8px 12px;
+}
+html[data-role="admin"] .backoffice-list-drawer .backoffice-vouchers-inline-form[hidden] {
+    display: none;
+}
+html[data-role="admin"] .backoffice-list-drawer .backoffice-vouchers-inline-form > .fs-form-label {
+    flex: 0 1 180px;
+    min-width: 140px;
+}
+html[data-role="admin"] .backoffice-list-drawer .backoffice-vouchers-inline-form > .fs-u-fs-sm {
+    flex: 1 1 100%;
+}
+
+@media (forced-colors: active) {
+    html[data-role="admin"] .backoffice-list-drawer .backoffice-vouchers-notice,
+    html[data-role="admin"] .backoffice-list-drawer .fs-card.backoffice-vouchers-batch-file {
+        border-color: CanvasText;
+    }
+}

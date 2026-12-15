@@ -1620,9 +1620,10 @@ test('Vouchers filtra, pagina e consulta regras, resgates e reservas em drawer r
         await expect(page.locator('#voucher-list tr')).toHaveCount(15);
         await expect(page.locator('.fs-table thead th')).toHaveCount(7);
         await expect(page.locator('.fs-table thead')).not.toContainText('Código');
-        await expect(page.locator('#voucher-list tr').first().locator('td').first()).toContainText('Campanha visual 1');
-        await expect(page.locator('#voucher-list tr').first().locator('td').first().locator('strong')).toHaveText('Campanha visual 1');
-        await expect(page.locator('#voucher-list tr').first().locator('td').first().locator('small')).toHaveText('CAMPANHA1');
+        // REI-792 4b: o voucher é o cabeçalho da linha (<th scope="row">), primeira célula da linha.
+        await expect(page.locator('#voucher-list tr').first().locator('th, td').first()).toContainText('Campanha visual 1');
+        await expect(page.locator('#voucher-list tr').first().locator('th, td').first().locator('strong')).toHaveText('Campanha visual 1');
+        await expect(page.locator('#voucher-list tr').first().locator('th, td').first().locator('small')).toHaveText('CAMPANHA1');
         await expect(page.locator('#voucher-product-filter option')).toHaveCount(2);
         await expect(page.locator('#voucher-table-footer-summary')).toContainText('página 1 de 2');
         await expect(page.locator('#voucher-pagination')).toHaveAccessibleName('Paginação de vouchers');
