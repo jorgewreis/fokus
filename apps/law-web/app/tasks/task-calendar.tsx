@@ -2,11 +2,13 @@
 
 import { tipProps } from '../hint-layer';
 import type { LawTaskList, LawTaskListRow } from '@fokus/contracts';
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { useId, useRef, useState, type KeyboardEvent } from 'react';
 import { lawGet } from '../../lib/law-api';
-import { addDays, addMonths, calendarDays } from './calendar-days';
+import { useRefetchWhenChanged } from '../../lib/law-query';
+import { addDays, courtDay, formatCivilDay, monthStart, todayInCourt } from '../../lib/dates';
+import { calendarDays } from './calendar-days';
 import { plural } from './format';
-import { todayInCourt } from './schedule';
 import {
   CALENDAR_DISCLAIMER,
   CALENDAR_NATURE,
@@ -22,10 +24,11 @@ import {
 } from './task-calendar-model';
 import { ToolMenu } from './tool-menu';
 import { useNow } from './use-now';
-import { StreamIcon } from '../stream-icon';
-import { DEADLINE_ICON, type DeadlineState } from './deadline-state';
+import { Icon, LoadingState } from '@fokus/ui';
+import { type DeadlineState } from './deadline-state';
+import { DeadlineIcon } from '../law-icons';
 import { TaskTitle } from './task-title';
-import { LoadingState } from '@fokus/ui';
+import './task-calendar.css';
 
 const PAGE_SIZE = 100;
 const MAX_PAGES = 5;
@@ -34,9 +37,7 @@ const LAYOUT_STORAGE = 'law.calendar-layout';
 const NEAR_DAYS = 3;
 
 const weekdays = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
-const monthName = new Intl.DateTimeFormat('pt-BR', { timeZone: 'UTC', month: 'long', year: 'numeric' });
-const longDay = new Intl.DateTimeFormat('pt-BR', { timeZone: 'UTC', day: 'numeric', month: 'long' });
-const utc = (day: string) => new Date(`${day}T00:00:00.000Z`);
+const LONG_DAY: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'long' };
 
 function readLayout(): CalendarLayout {
   try {
@@ -73,7 +74,7 @@ export type TaskCalendarProps = {
 
 /** The tasks of the list by due date, in calendar days, with a list alternative. */
 function MarkIcon({ mark }: { mark: DeadlineState }) {
-  return <StreamIcon name={DEADLINE_ICON[mark]} />;
+  return <DeadlineIcon state={mark} />;
 }
 
 export function TaskCalendar({ spaceId, filters, stamp, onOpen }: TaskCalendarProps) {
@@ -81,7 +82,6 @@ export function TaskCalendar({ spaceId, filters, stamp, onOpen }: TaskCalendarPr
   const [mode, setMode] = useState<'month' | 'week'>('month');
   const [layout, setLayout] = useState<CalendarLayout>(readLayout);
   const [anchor, setAnchor] = useState(today);
-  const [read, setRead] = useState<Read | null>(null);
   const [selectedDay, setSelectedDay] = useState<string | null>(today);
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
   const [focusDay, setFocusDay] = useState(today);
@@ -99,28 +99,22 @@ export function TaskCalendar({ spaceId, filters, stamp, onOpen }: TaskCalendarPr
   query.set('sort', 'due');
   const path = `/workspaces/${encodeURIComponent(spaceId)}/tasks?${query.toString()}`;
 
-  useEffect(() => {
-    let active = true;
-    readPeriod(path).then(
-      (result) => { if (active) setRead({ key: path, ...result, failed: false }); },
-      () => { if (active) setRead({ key: path, rows: [], total: 0, failed: true }); },
-    );
-    return () => { active = false; };
-    // The server classifies deadlines against the current court day, so a new day reads them again.
-  }, [path, stamp, today]);
-
-  const current = read?.key === path ? read : null;
+  // The server classifies deadlines against the current court day, so a new day reads them again (the day is in the key).
+  const period = useQuery({ queryKey: ['law-calendar', path, today], queryFn: () => readPeriod(path), staleTime: 0, refetchOnWindowFocus: false });
+  useRefetchWhenChanged(stamp, period.refetch);
+  const current: Read | null = period.isSuccess ? { key: path, ...period.data, failed: false }
+    : period.isError ? { key: path, rows: [], total: 0, failed: true } : null;
   const byDay = new Map<string, LawTaskListRow[]>();
   for (const row of current?.rows ?? []) {
     if (!row.dueAt) continue;
-    const day = todayInCourt(new Date(row.dueAt));
+    const day = courtDay(row.dueAt);
     byDay.set(day, [...(byDay.get(day) ?? []), row]);
   }
 
   const visibleSelection = syncSelectionToPeriod(selectedDay, selectedTaskId, days, byDay);
   const visibleFocus = days.includes(focusDay) ? focusDay : (visibleSelection.day ?? days[0] ?? today);
-  const title = mode === 'month' ? monthName.format(utc(anchor)) : `${longDay.format(utc(days[0]!))} a ${longDay.format(utc(days[6]!))}`;
-  const step = (direction: -1 | 1) => setAnchor(mode === 'month' ? addMonths(anchor, direction) : addDays(anchor, 7 * direction));
+  const title = mode === 'month' ? formatCivilDay(anchor, { month: 'long', year: 'numeric' }) : `${formatCivilDay(days[0]!, LONG_DAY)} a ${formatCivilDay(days[6]!, LONG_DAY)}`;
+  const step = (direction: -1 | 1) => setAnchor(mode === 'month' ? monthStart(anchor, direction) : addDays(anchor, 7 * direction));
   const chooseLayout = (value: CalendarLayout) => {
     setLayout(value);
     try { window.localStorage.setItem(LAYOUT_STORAGE, value); } catch { /* the choice just is not kept */ }
@@ -159,9 +153,9 @@ export function TaskCalendar({ spaceId, filters, stamp, onOpen }: TaskCalendarPr
   return (
     <div className="task-calendar-area">
       <div className="task-calendar-bar">
-        <button type="button" className="task-calendar-bar__step" aria-label="Anterior" onClick={() => step(-1)}><StreamIcon name="Keyboard-Arrow-Right--Streamline-Ultimate.png" rotate={180} className="chevron" /></button>
+        <button type="button" className="task-calendar-bar__step" aria-label="Anterior" onClick={() => step(-1)}><Icon name="arrow-left" className="chevron" /></button>
         <h3 aria-live="polite">{title}</h3>
-        <button type="button" className="task-calendar-bar__step" aria-label="Próximo" onClick={() => step(1)}><StreamIcon name="Keyboard-Arrow-Right--Streamline-Ultimate.png" className="chevron" /></button>
+        <button type="button" className="task-calendar-bar__step" aria-label="Próximo" onClick={() => step(1)}><Icon name="arrow-right" className="chevron" /></button>
         <span className="task-calendar-bar__spacer" />
         <div className="task-calendar-bar__layouts" role="group" aria-label="Apresentação do calendário">
           <button type="button" aria-pressed={layout === 'grid'} onClick={() => chooseLayout('grid')}>Grade</button>

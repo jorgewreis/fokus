@@ -1,0 +1,5 @@
+/* Regras vindas de tasks.css (REI-777): só este componente as desenha, então carregam com ele. */
+.task-columns { position: relative; }
+.task-columns__moves { display: flex; gap: 4px; }
+.task-columns__moves button { width: 26px; height: 26px; border: 1px solid var(--task-line); border-radius: var(--law-radius-xs); color: var(--law-ink); background: var(--law-surface); cursor: pointer; }
+.task-columns__moves button:disabled { opacity: .4; cursor: default; }

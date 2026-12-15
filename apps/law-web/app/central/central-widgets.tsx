@@ -7,14 +7,14 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 import { useNotifications } from '../tasks/use-notifications';
 import { useSignatures } from '../tasks/use-signatures';
 import { useTaskList } from '../tasks/use-task-list';
-import { KpiChange, LoadingState } from '@fokus/ui';
+import { KpiChange, LoadingState, Icon } from '@fokus/ui';
 import { Count, Pills, Ring } from '../analytics/charts';
 import { CubeMatrix } from './cube-matrix';
 import { DeadlinesChart } from './deadlines-chart';
 import { CENTRAL_WIDGET_SUBTITLES, CENTRAL_WIDGET_TITLES } from './grid-layout';
 import { CENTRAL_LIVE_EVERY_MS, useCentralDeadlines } from './use-central-deadlines';
 import { useCentralHistory, type CentralHistoryDay } from './use-central-history';
-import { StreamIcon } from '../stream-icon';
+import { formatCourtDayMonth } from '../../lib/dates';
 
 type KpiId = 'mine' | 'overdue' | 'dueToday' | 'pendingConfirmation';
 const KPI_IDS: readonly LawCentralWidgetId[] = ['mine', 'overdue', 'dueToday', 'pendingConfirmation'];
@@ -113,7 +113,7 @@ export function DeadlinesWidget({ base }: WidgetProps) {
 }
 
 const dayMonth = (iso: string | null) => (iso
-  ? new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', timeZone: 'America/Bahia' })
+  ? formatCourtDayMonth(iso)
   : '');
 
 function pendency(item: LawNotification): { dot: string; meta: string } {
@@ -191,7 +191,7 @@ export function CentralInsight() {
   if (change !== null && change !== 0) parts.push(`As vencidas ${change > 0 ? 'subiram' : 'caíram'} ${Math.abs(change)} em 7 dias.`);
   return (
     <p className="analytics__insight" role="note">
-      <StreamIcon name="Information-Circle--Streamline-Ultimate.png" size={16} />
+      <Icon name="info" size={16} />
       {parts.join(' ')}
     </p>
   );

@@ -61,7 +61,7 @@ cleanup() {
     tail -n 60 "$report_dir/compose-up.log" >&2
   fi
   if [ "$result" -ne 0 ]; then
-    for evidence_log in migrations.log seed.log security-tests.log issuer-tests.log candidate-tests.log production-repository-tests.log stage-heads-tests.log production-policy-tests.log authorization-locks-tests.log people-tests.log session-store-tests.log; do
+    for evidence_log in migration-preview.log migrations.log seed.log security-tests.log issuer-tests.log candidate-tests.log production-repository-tests.log stage-heads-tests.log production-policy-tests.log authorization-locks-tests.log people-tests.log session-store-tests.log; do
       if [ -s "$report_dir/$evidence_log" ]; then
         printf 'MySQL integration failed; %s follows:\n' "$evidence_log" >&2
         tail -n 100 "$report_dir/$evidence_log" >&2
@@ -119,8 +119,48 @@ port_mapping="$(compose port mysql 3306)"
 export LAW_DATABASE_PORT="${port_mapping##*:}"
 export LAW_MYSQL_INTEGRATION=1
 
+preview_user=fokus_law_preview
+preview_password="$(openssl rand -hex 32)"
+legacy_database=fokus_law_preview_legacy
+all_migrations="$report_dir/expected-migration-list.txt"
+find apps/law-api/database/migrations -maxdepth 1 -name '*.sql' -printf '%f\n' | LC_ALL=C sort > "$all_migrations"
+first_migration="$(head -n 1 "$all_migrations")"
+test -n "$first_migration"
+compose exec --no-TTY mysql sh -lc 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -u root' <<SQL
+CREATE DATABASE $legacy_database;
+CREATE TABLE $legacy_database.law_schema_migrations (
+  migration_name VARCHAR(190) CHARACTER SET ascii COLLATE ascii_bin NOT NULL PRIMARY KEY,
+  applied_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+);
+INSERT INTO $legacy_database.law_schema_migrations (migration_name) VALUES ('$first_migration');
+CREATE USER '$preview_user'@'%' IDENTIFIED BY '$preview_password';
+GRANT SELECT ON $LAW_TEST_DATABASE.* TO '$preview_user'@'%';
+GRANT SELECT ON $legacy_database.* TO '$preview_user'@'%';
+SQL
+
+schema_snapshot() {
+  compose exec --no-TTY mysql sh -lc 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysqldump -u root --no-data --skip-dump-date "$1"' sh "$1"
+}
+check_migration_preview() {
+  local state="$1" database="$2" expected="$3"
+  schema_snapshot "$database" > "$report_dir/$state-schema-before.sql"
+  (
+    cd apps/law-api
+    LAW_DATABASE_NAME="$database" LAW_DATABASE_USER="$preview_user" LAW_DATABASE_PASSWORD="$preview_password" \
+      node --import tsx scripts/migrate.ts --list
+  ) > "$report_dir/$state-migration-list.txt" 2>> "$report_dir/migration-preview.log"
+  diff -u "$expected" "$report_dir/$state-migration-list.txt"
+  schema_snapshot "$database" > "$report_dir/$state-schema-after.sql"
+  cmp "$report_dir/$state-schema-before.sql" "$report_dir/$state-schema-after.sql"
+  printf 'Read-only migration preview verified without schema changes: %s\n' "$state" | tee -a "$report_dir/migration-preview.log"
+}
+
+tail -n +2 "$all_migrations" > "$report_dir/expected-legacy-migration-list.txt"
+check_migration_preview empty "$LAW_TEST_DATABASE" "$all_migrations"
+check_migration_preview legacy "$legacy_database" "$report_dir/expected-legacy-migration-list.txt"
 npm run db:migrate --workspace @fokus/law-api > "$report_dir/migrations.log" 2>&1
 cat "$report_dir/migrations.log"
+check_migration_preview current "$LAW_TEST_DATABASE" /dev/null
 node apps/law-api/scripts/seed-synthetic-test.mjs > "$report_dir/seed.log" 2>&1
 cat "$report_dir/seed.log"
 if ! npm run test --workspace @fokus/law-api -- test/security.integration.test.ts > "$report_dir/security-tests.log" 2>&1; then

@@ -1,4 +1,5 @@
 import { createRecordsDrawer } from "./records-drawer.js";
+import { compact } from "./backoffice-pagination.js";
 
 let mutationState = null;
 const mutationListeners = new Set();
@@ -33,12 +34,66 @@ export async function mount(root, context = {}) {
     let pendingAction = null;
     const esc = (value) => String(value ?? "").replace(/[&<>\x27"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\x27": "&#039;", "\"": "&quot;" })[c]);
     const labels = { plataforma: "Usuário interno - FokusCloud", empresa: "Usuário Externo - Assinatura", administrador_comercial: "Administrador comercial", superadministrador: "Superadministrador", Administrador: "Administrador", Gestor: "Gerente", Usuário: "Usuário comum", ativo: "Ativo", ativa: "Ativo", active: "Ativo", bloqueado: "Bloqueado", bloqueada: "Bloqueado", bloqueio_temporario: "Bloqueado", blocked: "Bloqueado", suspenso: "Suspenso", suspensa: "Suspenso", suspended: "Suspenso", pendente: "Pendente", pending: "Pendente", desativado: "Encerrado", desativada: "Encerrado", encerrado: "Encerrado", encerrada: "Encerrado", closed: "Encerrado", cancelamento_agendado: "Cancelamento agendado", inadimplente: "Inadimplente", aguardando_pagamento: "Aguardando pagamento" };
-    const status = (value) => { const tone = ["ativo", "ativa", "active"].includes(value) ? "success" : ["pendente", "pending"].includes(value) ? "info" : ["bloqueado", "bloqueada", "bloqueio_temporario", "blocked", "suspenso", "suspensa", "suspended"].includes(value) ? "warning" : "secondary"; return `<span class="fs-badge fs-badge-soft-${tone}">${esc(labels[value] || value || "Sem status")}</span>`; };
+    // Status por tom da Página de lista: o texto diz o estado; o data-tone só reforça. "secondary" é o neutro.
+    const status = (value) => { const tone = ["ativo", "ativa", "active"].includes(value) ? "success" : ["pendente", "pending"].includes(value) ? "info" : ["bloqueado", "bloqueada", "bloqueio_temporario", "blocked", "suspenso", "suspensa", "suspended"].includes(value) ? "warning" : "secondary"; return `<span class="fs-badge fs-badge-soft-${tone} backoffice-status" data-tone="${tone}">${esc(labels[value] || value || "Sem status")}</span>`; };
     const showMessage = (text, tone = "danger") => { message.textContent = text || ""; message.dataset.tone = tone; message.hidden = !text; };
-    const actionButton = (action, id, label) => `<button class="fs-btn fs-btn-icon fs-btn-icon-plain fs-table-action${action === "deactivate" ? " fs-btn-danger" : ""}" type="button" data-user-action="${action}" data-user-id="${esc(id)}" aria-label="${esc(label)}" title="${esc(label)}"><img src="${iconBase}${actionIcons[action]}?v=20260923-user-management-law-context-v1" alt=""></button>`;
+    // Botão de ícone de 32px: o nome acessível diz a ação e a conta; a dica (title) mostra só a ação.
+    // Com uma alteração em andamento o botão já nasce desabilitado, como o syncMutation o deixaria.
+    const accessibleNames = { details: (name) => `Ver detalhes de ${name}`, edit: (name) => `Editar conta de ${name}`, block: (name) => `Bloquear conta de ${name}`, unblock: (name) => `Desbloquear conta de ${name}`, deactivate: (name) => `Desativar conta de ${name}` };
+    const rowAction = (action, id, label, name) => `<button class="fs-btn fs-btn-icon fs-btn-icon-plain fs-table-action backoffice-row-action${action === "deactivate" ? " fs-btn-danger" : ""}" type="button" data-user-action="${action}" data-user-id="${esc(id)}" aria-label="${esc(accessibleNames[action](name))}" title="${esc(label)}"${mutationState && action !== "details" ? " disabled" : ""}><img src="${iconBase}${actionIcons[action]}?v=20260923-user-management-law-context-v1" alt=""></button>`;
+    const table = root.querySelector(".backoffice-data-table") || document.querySelector(".backoffice-users-page .backoffice-data-table");
+    const listTitle = $("#users-list-title");
+    const filterForm = $("#users-filter-form");
+    const hasActiveFilters = () => Boolean(state.query);
+    // "Limpar filtros" só aparece com a busca aplicada.
+    const syncClearFilters = () => { $("#users-filter-clear").hidden = !hasActiveFilters(); };
+    // Foco depois de redesenhar a lista (como em Empresas): volta à mesma ação da mesma conta; se ela
+    // sumiu, à equivalente (bloquear e desbloquear se alternam) ou a "Ver detalhes"; se a linha sumiu,
+    // ao título da lista. Só age quando o foco estava na lista ou ficou sem dono (o modal e o drawer
+    // devolvem o foco a gatilhos ocultos): nunca tira o foco da busca, do drawer ou de outro diálogo.
+    const EQUIVALENT_ACTION = { block: "unblock", unblock: "block" };
+    let pendingFocus = null;
+    const focusIsFree = () => {
+        const element = document.activeElement;
+        // Também conta como livre o foco que ficou para trás num drawer ou modal já fechado (ainda na
+        // transição de saída) ou num elemento que deixou de ser exibido.
+        const closedOverlay = [drawer, $("#user-action-dialog")].some((overlay) => overlay?.contains(element) && !overlay.classList.contains("is-open"));
+        return !element || element === document.body || list.contains(element) || element === trigger || element === $("#user-action-trigger") || closedOverlay || !element.getClientRects().length;
+    };
+    const focusedRowAction = () => {
+        const element = document.activeElement;
+        if (!element || !list.contains(element)) return null;
+        const button = element.closest("[data-user-action]") || element.closest("tr")?.querySelector("[data-user-action]");
+        return button ? { id: button.dataset.userId, action: element.closest("[data-user-action]")?.dataset.userAction || "details" } : null;
+    };
+    const flushFocus = () => {
+        const target = pendingFocus;
+        if (!target || !active || context.signal?.aborted) return;
+        if (!focusIsFree()) { pendingFocus = null; return; }
+        if (target.invite) {
+            const invite = $("#user-invite");
+            // Com a alteração ainda em andamento o botão está desabilitado: o foco espera o fim dela.
+            if (invite.disabled && mutationState === "pending") return;
+            pendingFocus = null;
+            (invite.disabled || invite.hidden ? listTitle : invite).focus();
+            return;
+        }
+        const id = CSS.escape(String(target.id));
+        const candidates = [target.action, EQUIVALENT_ACTION[target.action], "details"].filter(Boolean)
+            .map((name) => list.querySelector(`[data-user-id="${id}"][data-user-action="${name}"]`))
+            .filter(Boolean);
+        if (candidates[0]?.disabled && mutationState === "pending") return;
+        pendingFocus = null;
+        (candidates.find((button) => !button.disabled) || listTitle).focus();
+    };
     const render = (response) => {
         const rows = response.data || [];
-        list.innerHTML = rows.length ? rows.map((user) => {
+        pendingFocus = focusedRowAction() || pendingFocus;
+        // Coluna principal como cabeçalho da linha (th[scope=row]); o data-label de cada célula vira
+        // rótulo quando a linha é cartão (painel abaixo de 720px).
+        list.innerHTML = rows.map((user) => {
+            // A chamada fica igual à do contrato (BackofficeUiContractTest); o nome da conta entra no rótulo acessível.
+            const actionButton = (action, id, label) => rowAction(action, id, label, user.name || user.email || "conta sem nome");
             const actions = [actionButton("details", user.id, "Ver detalhes")];
             if (user.type === "plataforma" && canManage) {
                 actions.push(actionButton("edit", user.id, "Editar"));
@@ -50,20 +105,64 @@ export async function mount(root, context = {}) {
             const profile = rawProfile ? rawProfile.split(" / ").map((item) => labels[item] || item).join(" / ") : (user.type === "plataforma" ? "Sem perfil" : "Sem perfil atual");
             const companyNames = (user.company_names || []).map((name) => String(name).trim()).filter(Boolean);
             const profileSubline = user.type === "empresa" ? (companyNames.length ? companyNames.join(" · ") : "Sem empresa vinculada") : "";
-            return `<tr data-account-type="${esc(user.type)}"><td class="fs-width-600" data-label="Usuário"><strong>${esc(user.name || "-")}</strong><small class="fs-u-d-block fs-u-fs-sm">${esc(user.email || "-")}</small></td><td class="fs-width-400" data-label="Tipo">${esc(labels[user.type] || user.type)}</td><td class="fs-width-500" data-label="Perfil ou vínculos"><strong>${esc(profile)}</strong>${profileSubline ? `<small class="fs-u-d-block fs-u-fs-sm">${esc(profileSubline)}</small>` : ""}</td><td class="fs-width-300" data-label="Status">${status(user.status)}</td><td class="fs-width-400" data-label="Ações"><div class="fs-u-d-flex fs-u-flex-wrap fs-u-gap-2">${actions.join("")}</div></td></tr>`;
-        }).join("") : '<tr><td colspan="5">Nenhuma conta encontrada.</td></tr>';
+            return `<tr data-account-type="${esc(user.type)}">
+                <th class="backoffice-col--primary fs-width-600" data-label="Usuário" scope="row"><strong>${esc(user.name || "-")}</strong><small>${esc(user.email || "-")}</small></th>
+                <td class="fs-width-400" data-label="Tipo">${esc(labels[user.type] || user.type)}</td>
+                <td class="fs-width-500" data-label="Perfil ou vínculos"><strong>${esc(profile)}</strong>${profileSubline ? `<small>${esc(profileSubline)}</small>` : ""}</td>
+                <td class="backoffice-col--status fs-width-300" data-label="Status">${status(user.status)}</td>
+                <td class="backoffice-col--actions fs-width-400" data-label="Ações"><div class="backoffice-row-actions">${actions.join("")}</div></td>
+            </tr>`;
+        }).join("");
         const meta = response.meta || {};
         const page = Number(meta.current_page || 1), perPage = Number(meta.per_page || 15), total = Number(meta.total || 0), last = Math.max(1, Number(meta.last_page || 1));
-        $("#users-table-summary").textContent = `${total.toLocaleString("pt-BR")} conta(s)`;
+        $("#users-table-summary").textContent = `${total.toLocaleString("pt-BR")} ${total === 1 ? "conta encontrada" : "contas encontradas"}`;
         $("#users-table-footer-summary").textContent = total ? `Mostrando ${(page - 1) * perPage + 1} a ${Math.min(page * perPage, total)} de ${total} contas` : "Nenhuma conta encontrada";
-        $("#users-pagination").innerHTML = `<ul class="fs-pagination fs-pagination-compact"><li class="fs-page-item"><button class="fs-page-link" type="button" data-users-page="${page - 1}" aria-label="Página anterior" ${page === 1 ? "disabled" : ""}>‹</button></li><li class="fs-page-item is-active" aria-current="page"><button class="fs-page-link" type="button" data-users-page="${page}" aria-label="Página ${page}" aria-current="page">${page}</button></li><li class="fs-page-item"><button class="fs-page-link" type="button" data-users-page="${page + 1}" aria-label="Próxima página" ${page === last ? "disabled" : ""}>›</button></li></ul>`;
+        $("#users-pagination").innerHTML = `${compact({ attribute: "data-users-page", current: page, last: last })}`;
+        // O vazio explica o motivo: com busca, revisar ou limpar; sem busca, convidar a primeira conta.
+        const filtered = hasActiveFilters();
+        $("#users-empty-title").textContent = filtered ? "Nenhuma conta encontrada para a busca." : "Nenhuma conta cadastrada.";
+        $("#users-empty-text").textContent = filtered ? "Revise o nome ou o e-mail, ou limpe os filtros para ver todas as contas." : (canManage ? "Use Novo usuário para convidar a primeira conta." : "As contas aparecem aqui depois do primeiro convite.");
+        table?.setAttribute("aria-busy", "false");
+        $("[data-fs-datatable-loading]").hidden = true;
+        $("[data-fs-datatable-empty]").hidden = rows.length > 0;
+        $("[data-fs-datatable-error]").hidden = true;
         window.refreshFokusDataTables?.();
+        flushFocus();
+    };
+    // Erro ao carregar: a lista vira o estado de erro com "Tentar novamente" (role="alert").
+    const renderError = (value) => {
+        const target = focusedRowAction() || pendingFocus;
+        pendingFocus = null;
+        list.innerHTML = "";
+        $("#users-table-footer-summary").textContent = "Use Tentar novamente para carregar a lista.";
+        table?.setAttribute("aria-busy", "false");
+        $("[data-fs-datatable-loading]").hidden = true;
+        $("[data-fs-datatable-empty]").hidden = true;
+        $("[data-fs-datatable-error-message]").textContent = value;
+        $("[data-fs-datatable-error]").hidden = false;
+        if (target && focusIsFree()) listTitle.focus();
+    };
+    const writeFiltersToUrl = () => {
+        // Documento sem endereço próprio (about:blank, como no teste de corrida): não há URL para gravar.
+        if (!/^https?:$/.test(location.protocol)) return;
+        const params = new URLSearchParams(location.search);
+        state.query ? params.set("q", state.query) : params.delete("q");
+        const queryString = params.toString();
+        history.replaceState(history.state, "", `${location.pathname}${queryString ? `?${queryString}` : ""}${location.hash}`);
     };
     const load = async ({ preserveMessage = false } = {}) => {
         if (!active || context.signal?.aborted) return;
         const version = ++listVersion;
         ++detailVersion;
-        list.innerHTML = '<tr><td colspan="5">Carregando usuários...</td></tr>';
+        syncClearFilters();
+        // Nova consulta (busca, página, nova tentativa): as linhas antigas saem e o esqueleto aparece.
+        // Recarga depois de uma alteração (preserveMessage): as linhas ficam no lugar até a resposta.
+        pendingFocus = focusedRowAction() || pendingFocus;
+        if (!preserveMessage) list.innerHTML = "";
+        table?.setAttribute("aria-busy", "true");
+        $("[data-fs-datatable-loading]").hidden = list.children.length > 0;
+        $("[data-fs-datatable-empty]").hidden = true;
+        $("[data-fs-datatable-error]").hidden = true;
         $("#users-table-summary").textContent = "";
         $("#users-table-footer-summary").textContent = "";
         $("#users-pagination").innerHTML = "";
@@ -78,8 +177,7 @@ export async function mount(root, context = {}) {
             return true;
         } catch (error) {
             if (!current(version, listVersion) || error?.name === "AbortError") return;
-            list.innerHTML = '<tr><td colspan="5"><button class="fs-btn fs-btn-outline-primary fs-btn-sm" type="button" data-users-retry>Tentar novamente</button></td></tr>';
-            list.querySelector("[data-users-retry]").addEventListener("click", load, { once: true });
+            renderError(error.message || "Não foi possível carregar os usuários.");
             showMessage(error.message || "Não foi possível carregar os usuários.");
             if (mutationState) syncMutation();
             return false;
@@ -127,7 +225,7 @@ export async function mount(root, context = {}) {
     };
     const openForm = (mode, record = null) => {
         resetForm(); selected = record; drawerController.setState({ mode, record });
-        $("#user-drawer-kicker").textContent = mode === "invite" ? "NOVO USUÁRIO" : "EDIÇÃO INTERNA";
+        $("#user-drawer-kicker").textContent = mode === "invite" ? "Novo usuário" : "Edição interna";
         $("#user-drawer-title").textContent = mode === "invite" ? "Novo usuário" : "Editar conta interna";
         $("#user-drawer-description").textContent = mode === "invite" ? "Convide uma conta interna ou vincule um usuário a uma empresa." : "O nome será atualizado imediatamente. A troca de e-mail exige confirmação.";
         $("#user-form-help").textContent = mode === "invite" ? "Escolha o tipo de conta e informe os dados necessários." : "A alteração de e-mail será enviada para confirmação.";
@@ -141,14 +239,15 @@ export async function mount(root, context = {}) {
     };
     $("#user-account-type").addEventListener("change", (event) => setAccountType(event.target.value));
     $("#user-cpf").addEventListener("input", (event) => { event.target.value = window.FokusDocuments?.formatCpf(event.target.value) || event.target.value; });
-    const card = (title, content) => `<section class="fs-card fs-card-panel"><div class="fs-card-header"><div class="fs-card-header-title"><h3 class="fs-card-title">${esc(title)}</h3></div></div><div class="fs-card-body">${content}</div></section>`;
-    const field = (label, value) => `<div><dt class="fs-u-fs-sm fs-u-color-secondary">${esc(label)}</dt><dd class="fs-u-m-0">${esc(value || "-")}</dd></div>`;
+    // Seções do drawer em cartões planos com pares rótulo/valor (fs-detail-list), como em Empresas.
+    const card = (title, content) => `<section class="fs-card"><div class="fs-card-header"><h3 class="fs-card-title">${esc(title)}</h3></div><div class="fs-card-body">${content}</div></section>`;
+    const field = (label, value) => `<div><dt>${esc(label)}</dt><dd>${esc(value || "-")}</dd></div>`;
     const openDetails = (record) => {
         resetForm(); selected = record; form.hidden = true; $("#user-view-panel").hidden = false;
         drawerController.setState({ mode: "view", record });
-        $("#user-drawer-kicker").textContent = "CONSULTA"; $("#user-drawer-title").textContent = record.name || "Detalhes do usuário";
+        $("#user-drawer-kicker").textContent = "Consulta"; $("#user-drawer-title").textContent = record.name || "Detalhes do usuário";
         $("#user-drawer-description").textContent = labels[record.type] || "Dados da conta";
-        let content = card("Dados da conta", `<dl class="fs-u-d-grid fs-u-gap-3">${field("Nome", record.name)}${field("E-mail", record.email)}${field("Tipo", labels[record.type] || record.type)}${field("Status", labels[record.status] || record.status)}${record.type === "plataforma" ? field("Perfil interno", labels[record.role] || record.role) : ""}${record.last_login_at ? field("Último acesso", new Date(record.last_login_at).toLocaleString("pt-BR")) : ""}${record.pending_email ? field("E-mail aguardando confirmação", record.pending_email) : ""}${record.type === "empresa" && record.mfa ? field("Segundo fator", record.mfa.enabled ? `Ativo desde ${new Date(record.mfa.enabled_at).toLocaleDateString("pt-BR")}${record.mfa.pending_recovery ? " · recuperação pendente" : ""}` : "Não cadastrado") : ""}${record.cpf ? field("CPF", window.FokusDocuments?.formatCpf(record.cpf) || record.cpf) : ""}</dl>`);
+        let content = card("Dados da conta", `<dl class="fs-detail-list">${field("Nome", record.name)}${field("E-mail", record.email)}${field("Tipo", labels[record.type] || record.type)}${field("Status", labels[record.status] || record.status)}${record.type === "plataforma" ? field("Perfil interno", labels[record.role] || record.role) : ""}${record.last_login_at ? field("Último acesso", new Date(record.last_login_at).toLocaleString("pt-BR")) : ""}${record.pending_email ? field("E-mail aguardando confirmação", record.pending_email) : ""}${record.type === "empresa" && record.mfa ? field("Segundo fator", record.mfa.enabled ? `Ativo desde ${new Date(record.mfa.enabled_at).toLocaleDateString("pt-BR")}${record.mfa.pending_recovery ? " · recuperação pendente" : ""}` : "Não cadastrado") : ""}${record.cpf ? field("CPF", window.FokusDocuments?.formatCpf(record.cpf) || record.cpf) : ""}</dl>`);
         const menu = $("#user-drawer-menu"), menuList = $("#user-drawer-menu-list"), menuItem = $("#user-reset-mfa-item");
         menuList.hidden = true; $("#user-drawer-menu-trigger").setAttribute("aria-expanded", "false");
         menu.hidden = !(record.type === "empresa" && canManage);
@@ -157,9 +256,9 @@ export async function mount(root, context = {}) {
             const memberships = record.memberships || [];
             content += memberships.length ? memberships.map((membership) => {
                 const plans = membership.subscriptions || [];
-                const planHtml = plans.length ? `<h4>Assinaturas da empresa</h4><ul>${plans.map((plan) => `<li><strong>${esc(plan.plan_name)}</strong> · ${esc(plan.product_name)} · ${esc(labels[plan.status] || plan.status)} · ${esc(plan.billing_cycle === "monthly" ? "Mensal" : plan.billing_cycle === "annual" ? "Anual" : plan.billing_cycle || "")}</li>`).join("")}</ul>` : '<p class="fs-u-fs-sm">Nenhuma assinatura atual da empresa.</p>';
-                return card(membership.company_name, `<dl class="fs-u-d-grid fs-u-gap-3">${field("Papel", membership.role)}${field("Status do vínculo", labels[membership.status] || membership.status)}</dl>${planHtml}`);
-            }).join("") : card("Vínculos atuais", "Este usuário não possui vínculos atuais com empresas.");
+                const planHtml = plans.length ? `<h4>Assinaturas da empresa</h4><ul class="backoffice-users-plans">${plans.map((plan) => `<li><strong>${esc(plan.plan_name)}</strong> · ${esc(plan.product_name)} · ${esc(labels[plan.status] || plan.status)} · ${esc(plan.billing_cycle === "monthly" ? "Mensal" : plan.billing_cycle === "annual" ? "Anual" : plan.billing_cycle || "")}</li>`).join("")}</ul>` : '<p class="fs-u-m-0 fs-u-fs-sm fs-u-color-secondary">Nenhuma assinatura atual da empresa.</p>';
+                return card(membership.company_name, `<dl class="fs-detail-list">${field("Papel", membership.role)}${field("Status do vínculo", labels[membership.status] || membership.status)}</dl>${planHtml}`);
+            }).join("") : card("Vínculos atuais", '<p class="fs-u-m-0 fs-u-fs-sm fs-u-color-secondary">Este usuário não possui vínculos atuais com empresas.</p>');
         }
         if (record.type === "plataforma" && record.law_support && canManage) content += `<div data-law-support></div>`;
         $("#user-view-panel").innerHTML = content;
@@ -174,7 +273,7 @@ export async function mount(root, context = {}) {
         let picking = false, confirmingUnlink = false, candidates = [], chosen = "", busy = false, feedback = "", searchTimer = 0;
         const date = (value) => value ? new Date(value).toLocaleDateString("pt-BR") : "-";
         const row = (label, value) => `<div class="fs-u-d-flex fs-u-justify-content-between fs-u-gap-3"><dt class="fs-u-fs-sm fs-u-color-secondary">${esc(label)}</dt><dd class="fs-u-m-0">${value}</dd></div>`;
-        const badge = (tone, text) => `<span class="fs-badge fs-badge-soft-${tone}">${esc(text)}</span>`;
+        const badge = (tone, text) => `<span class="fs-badge fs-badge-soft-${tone} backoffice-status" data-tone="${tone}">${esc(text)}</span>`;
         const render = () => {
             const alert = feedback ? `<div class="fs-alert fs-u-mb-3" role="status" data-tone="${feedback.startsWith("!") ? "danger" : "success"}">${esc(feedback.replace(/^!/, ""))}</div>` : "";
             let body;
@@ -252,8 +351,12 @@ export async function mount(root, context = {}) {
     };
     const actionLabels = { block: ["Bloquear conta", "A conta perderá acesso ao Backoffice."], unblock: ["Desbloquear conta", "A conta poderá voltar a acessar o Backoffice."], deactivate: ["Desativar conta", "A conta interna será desativada."] };
     const mfaEffects = ["O aplicativo autenticador e os códigos de recuperação atuais deixam de valer.", "As sessões abertas do usuário no Cloud são encerradas.", "No próximo acesso ele cadastra um novo fator e recebe um e-mail de aviso.", "O número do chamado é gerado automaticamente e fica na auditoria."];
-    const openActionDialog = (action, id, title, description) => {
+    // De onde veio o pedido de confirmação: ao fechar o modal (Esc, Cancelar ou depois de confirmar),
+    // o foco volta ao botão da linha, ou ao equivalente depois que a lista for redesenhada.
+    let actionOrigin = null;
+    const openActionDialog = (action, id, title, description, origin = null) => {
         pendingAction = { action, id };
+        actionOrigin = origin;
         const mfa = action === "reset-mfa";
         $("#user-action-title").textContent = title; $("#user-action-description").textContent = description; $("#user-action-reason").value = "";
         $("#user-action-reason").required = !mfa; $("#user-action-reason-label").textContent = mfa ? "Motivo (opcional)" : "Motivo obrigatório";
@@ -309,6 +412,8 @@ export async function mount(root, context = {}) {
         progress.textContent = mutationState === "pending" ? "Há uma alteração de usuário em andamento. Aguarde o resultado." : "";
         progress.hidden = mutationState !== "pending";
         if (mutationState === "uncertain") showMessage("Atualize a página e confira a situação da conta antes de tentar novamente.");
+        // O foco que esperava o fim da alteração (botões desabilitados) segue agora para o botão da linha.
+        if (mutationState !== "pending") flushFocus();
     };
     mutationListeners.add(syncMutation);
     const submitForm = async (event) => {
@@ -354,8 +459,32 @@ export async function mount(root, context = {}) {
     };
     $("#users-query").value = state.query;
     if (!canManage) $("#user-invite").hidden = true;
-    $("#users-filter-form").addEventListener("submit", (event) => { event.preventDefault(); state.query = $("#users-query").value.trim(); state.page = 1; load(); });
-    $("#user-invite").addEventListener("click", () => { ++detailVersion; openForm("invite"); });
+    // Busca na URL (como em Empresas): a busca global já abre a página com ?q=; Buscar grava o termo.
+    filterForm.addEventListener("submit", (event) => { event.preventDefault(); state.query = $("#users-query").value.trim(); state.page = 1; writeFiltersToUrl(); load(); });
+    // Limpar filtros: esvazia a busca, devolve o foco a ela e recarrega a lista sem filtro.
+    $("#users-filter-clear").addEventListener("click", () => { filterForm.reset(); $("#users-query").focus(); filterForm.requestSubmit(); });
+    // Tentar novamente: recarrega a mesma página e, se deu certo, leva o foco ao título da lista.
+    $("#users-list-retry").addEventListener("click", async () => { await load(); if ($("[data-fs-datatable-error]").hidden && active && !context.signal?.aborted) listTitle.focus(); });
+    // Drawer aberto por uma linha devolve o foco ao botão dela; o de convite, ao "Novo usuário".
+    // O Offcanvas devolveria o foco ao gatilho oculto do drawer, que não recebe foco.
+    let drawerOrigin = null;
+    const returnFocusFromDrawer = () => {
+        const origin = drawerOrigin;
+        drawerOrigin = null;
+        if (!origin || !active || context.signal?.aborted || !focusIsFree()) return;
+        pendingFocus = origin;
+        flushFocus();
+    };
+    trigger?.addEventListener("fs:hidden", returnFocusFromDrawer);
+    const returnFocusFromAction = () => {
+        const origin = actionOrigin;
+        actionOrigin = null;
+        if (!origin || !active || context.signal?.aborted || !focusIsFree()) return;
+        pendingFocus = origin;
+        flushFocus();
+    };
+    $("#user-action-trigger")?.addEventListener("fs:hidden", returnFocusFromAction);
+    $("#user-invite").addEventListener("click", () => { ++detailVersion; drawerOrigin = { invite: true }; openForm("invite"); });
     $("#user-invite").disabled = !canManage || Boolean(mutationState);
     const closeMenu = () => { $("#user-drawer-menu-list").hidden = true; $("#user-drawer-menu-trigger").setAttribute("aria-expanded", "false"); };
     $("#user-drawer-menu-trigger").addEventListener("click", () => { const list = $("#user-drawer-menu-list"); list.hidden = !list.hidden; $("#user-drawer-menu-trigger").setAttribute("aria-expanded", String(!list.hidden)); });
@@ -363,8 +492,8 @@ export async function mount(root, context = {}) {
         if (mutationState || !selected || selected.type !== "empresa" || !selected.mfa?.enabled) return;
         const target = selected;
         closeMenu(); ++detailVersion; drawerController.close();
-        // A janela de confirmação abre sobre a tabela, com a gaveta já fechada.
-        window.setTimeout(() => { if (active && !context.signal?.aborted) openActionDialog("reset-mfa", target.id, "Redefinir segundo fator?", `${target.name} · ${target.email}`); }, 250);
+        // A janela de confirmação abre sobre a tabela, com a gaveta já fechada; ao fechar, o foco volta ao "Ver detalhes" da conta.
+        window.setTimeout(() => { if (active && !context.signal?.aborted) openActionDialog("reset-mfa", target.id, "Redefinir segundo fator?", `${target.name} · ${target.email}`, { id: target.id, action: "details" }); }, 250);
     });
     const closeMenuOnOutsideClick = (event) => { if (!event.target.closest("#user-drawer-menu")) closeMenu(); };
     document.addEventListener("click", closeMenuOnOutsideClick);
@@ -372,15 +501,16 @@ export async function mount(root, context = {}) {
     $("#user-drawer-close").addEventListener("click", () => { ++detailVersion; drawerController.close(); });
     $("#user-form-cancel").addEventListener("click", () => { ++detailVersion; drawerController.close(); });
     form.addEventListener("submit", submitForm);
-    $("#users-pagination").addEventListener("click", (event) => { const button = event.target.closest("[data-users-page]"); if (!button || button.disabled) return; state.page = Number(button.dataset.usersPage); load(); });
+    // Paginação: o redesenho troca os botões; o foco volta ao botão equivalente ou ao título da lista.
+    $("#users-pagination").addEventListener("click", async (event) => { const button = event.target.closest("[data-users-page]"); if (!button || button.disabled) return; const label = button.getAttribute("aria-label"); state.page = Number(button.dataset.usersPage); await load(); if (!active || context.signal?.aborted || document.activeElement !== document.body) return; const same = [...$("#users-pagination").querySelectorAll("button")].find((node) => node.getAttribute("aria-label") === label && !node.disabled); (same || listTitle).focus(); });
     list.addEventListener("click", async (event) => {
         const button = event.target.closest("[data-user-action]"); if (!button) return;
         const { userAction, userId } = button.dataset;
         if (mutationState && userAction !== "details") return;
-        if (userAction === "details" || userAction === "edit") { await openUser(userId, button.closest("tr").dataset.accountType, userAction === "edit" ? "edit" : "view"); return; }
+        if (userAction === "details" || userAction === "edit") { drawerOrigin = { id: userId, action: userAction }; await openUser(userId, button.closest("tr").dataset.accountType, userAction === "edit" ? "edit" : "view"); return; }
         if (!actionLabels[userAction]) return;
         ++detailVersion;
-        openActionDialog(userAction, userId, actionLabels[userAction][0], actionLabels[userAction][1]);
+        openActionDialog(userAction, userId, actionLabels[userAction][0], actionLabels[userAction][1], { id: userId, action: userAction });
     });
     $("#user-action-form").addEventListener("submit", submitAction);
     const invalidateDetail = () => { ++detailVersion; };
@@ -389,7 +519,7 @@ export async function mount(root, context = {}) {
     document.addEventListener("keydown", invalidateOnEscape);
     if (mutationState) syncMutation();
     load();
-    const dispose = () => { if (!active) return; mutationListeners.delete(syncMutation); trigger?.removeEventListener("fs:hide", invalidateDetail); document.removeEventListener("keydown", invalidateOnEscape); document.removeEventListener("click", closeMenuOnOutsideClick); active = false; ++listVersion; ++detailVersion; drawerController.dispose(); modal?.dispose?.(); window.disposeBackofficeRecordsPage?.(root); };
+    const dispose = () => { if (!active) return; mutationListeners.delete(syncMutation); trigger?.removeEventListener("fs:hide", invalidateDetail); trigger?.removeEventListener("fs:hidden", returnFocusFromDrawer); $("#user-action-trigger")?.removeEventListener("fs:hidden", returnFocusFromAction); document.removeEventListener("keydown", invalidateOnEscape); document.removeEventListener("click", closeMenuOnOutsideClick); active = false; ++listVersion; ++detailVersion; drawerController.dispose(); modal?.dispose?.(); window.disposeBackofficeRecordsPage?.(root); };
     context.signal?.addEventListener("abort", dispose, { once: true });
     return dispose;
 }

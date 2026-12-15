@@ -530,4 +530,7 @@ body > .backoffice-records-drawer.fs-offcanvas-end { width: 480px; max-width: ca
 .backoffice-drawer-menu-list button:hover:not(:disabled), .backoffice-drawer-menu-list button:focus-visible { background: var(--color-umber-050); }
 .backoffice-drawer-menu-list button:disabled { opacity: .5; cursor: not-allowed; }
 #user-action-dialog { z-index: 2100 !important; }
+/* Diálogos abertos de dentro do drawer de registros ficam acima dele e do fundo (REI-798).
+   A confirmação do backoffice é <dialog> na camada do topo e não precisa de z-index (REI-792 etapa 5b). */
+#voucher-action-dialog { z-index: 2100 !important; }
 #user-action-effects { list-style: disc; padding-left: 18px; line-height: 1.6; }

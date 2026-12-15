@@ -40,6 +40,12 @@ return [
         'key' => env('POSTMARK_API_KEY'),
     ],
 
+    'vouchers' => [
+        // Tentativas falhas de voucher no checkout por empresa, usuário e IP.
+        'failed_attempts' => (int) env('VOUCHER_FAILED_ATTEMPTS', 10),
+        'failed_attempts_decay_seconds' => (int) env('VOUCHER_FAILED_ATTEMPTS_DECAY_SECONDS', 600),
+    ],
+
     'mercado_pago' => [
         'access_token' => env('MERCADO_PAGO_ACCESS_TOKEN'),
         'webhook_secret' => env('MERCADO_PAGO_WEBHOOK_SECRET'),

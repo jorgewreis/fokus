@@ -1,75 +1,91 @@
-<link data-page-css="products" rel="stylesheet" href="/backoffice/assets/css/pages/products.css?v=20260922-backoffice-contract-v14" />
+<link data-page-css="products" rel="stylesheet" href="/backoffice/assets/css/pages/products.css?v=20261215-rei-792-etapa-4c-catalogo" />
 
-<main class="backoffice-products-page backoffice-records-page container-page fs-container-fluid" aria-labelledby="products-page-title">
-    <header class="fs-page-layout">
+<main class="backoffice-products-page backoffice-records-page backoffice-list-page container-page fs-container-fluid" aria-labelledby="products-page-title">
+    <header class="fs-page-layout backoffice-list-header">
         <div class="fs-page-header-display">
             <span>Catálogo</span>
             <h1 id="products-page-title">Produtos</h1>
             <p>Gerencie a identificação, a disponibilidade e a organização dos produtos da plataforma.</p>
         </div>
-        <button class="fs-btn fs-btn-primary fs-width-300" type="button" id="product-new" data-fs-target="#product-drawer">Novo produto</button>
+        <button class="fs-btn fs-btn-primary backoffice-list-header__action" type="button" id="product-new" data-fs-target="#product-drawer"><img src="/backoffice/assets/icons/Add-Square--Streamline-Ultimate.png" alt="" />Novo produto</button>
     </header>
 
     <div class="fs-alert" id="products-message" role="status" aria-live="polite" hidden></div>
 
-    <section class="fs-card fs-card-panel" aria-labelledby="product-filter-title">
-        <div class="fs-card-header">
-            <div class="fs-card-header-title">
-                <h2 class="fs-card-title" id="product-filter-title">Filtros</h2>
-                <p class="fs-card-subtitle">Encontre produtos por nome, código ou status.</p>
+    <section class="backoffice-list-panel" aria-labelledby="product-list-title">
+        <div class="backoffice-list-panel__head">
+            <div>
+                <h2 class="backoffice-list-panel__title" id="product-list-title" tabindex="-1">Produtos cadastrados</h2>
+                <p class="backoffice-list-panel__subtitle">Consulte os planos vinculados e as ações administrativas disponíveis.</p>
             </div>
+            <span class="backoffice-list-panel__count" id="product-table-summary">Carregando produtos...</span>
         </div>
-        <form class="fs-card-body fs-filter-form" id="product-filter-form">
-            <label class="fs-form-label" for="product-search">
+
+        <form class="fs-filter-form backoffice-list-toolbar" id="product-filter-form" role="search" aria-label="Filtrar produtos">
+            <label class="fs-form-label backoffice-list-field backoffice-list-field--search" for="product-search">
                 <span>Nome ou código</span>
                 <span class="fs-input-group fs-input-group-subtle">
                     <span class="fs-input-group-text" aria-hidden="true"><img class="fs-input-group-icon" src="/backoffice/assets/icons/Search-Bar--Streamline-Ultimate.png" alt="" /></span>
-                    <input class="fs-form-control fs-width-800" id="product-search" name="q" type="search" placeholder="Nome ou código do produto" autocomplete="off" />
+                    <input class="fs-form-control" id="product-search" name="q" type="search" placeholder="Nome ou código do produto" autocomplete="off" />
                 </span>
             </label>
-            <label class="fs-form-label" for="product-status-filter">
+            <label class="fs-form-label backoffice-list-field" for="product-status-filter">
                 <span>Status</span>
-                <select class="fs-form-select fs-width-500" id="product-status-filter">
+                <select class="fs-form-select" id="product-status-filter">
                     <option value="">Todos os status</option>
                     <option value="ativo">Ativos</option>
                     <option value="pausado">Pausados</option>
                 </select>
             </label>
-            <button class="fs-btn fs-btn-outline-primary fs-width-300 fs-form-action" type="submit">Filtrar</button>
+            <div class="backoffice-list-toolbar__actions">
+                <button class="fs-btn fs-btn-outline-primary" id="product-filter-submit" type="submit">Filtrar</button>
+                <button class="fs-btn backoffice-btn-ghost" id="product-filter-clear" type="button" hidden>Limpar filtros</button>
+            </div>
         </form>
-    </section>
 
-    <section class="fs-card fs-card-panel" aria-labelledby="product-list-title">
-        <div class="fs-card-header">
-            <div class="fs-card-header-title">
-                <h2 class="fs-card-title" id="product-list-title">Produtos cadastrados</h2>
-                <p class="fs-card-subtitle">Consulte os planos vinculados e as ações administrativas disponíveis.</p>
+        <div class="fs-table-responsive fs-datatable backoffice-data-table" data-fs="datatable" data-fs-page-size="1000" aria-busy="true">
+            <table class="fs-table fs-table-records fs-table-hover" aria-label="Produtos do catálogo">
+                <thead>
+                    <tr>
+                        <th class="backoffice-col--primary" scope="col">Produto</th>
+                        <th class="backoffice-col--status" scope="col">Status</th>
+                        <th class="backoffice-col--status" scope="col">Publicação</th>
+                        <th class="backoffice-col--number" scope="col">Versão do catálogo</th>
+                        <th class="backoffice-col--number" scope="col">Planos cadastrados</th>
+                        <th class="backoffice-col--actions" scope="col"><span class="fs-u-visually-hidden">Ações</span></th>
+                    </tr>
+                </thead>
+                <tbody id="product-list"></tbody>
+            </table>
+            <div data-fs-datatable-loading class="backoffice-list-skeleton">
+                <span class="fs-u-visually-hidden">Carregando produtos...</span>
+                <div class="backoffice-list-skeleton__row" aria-hidden="true"><span class="backoffice-skeleton"></span><span class="backoffice-skeleton backoffice-skeleton--tag"></span><span class="backoffice-skeleton backoffice-skeleton--tag"></span><span class="backoffice-skeleton backoffice-skeleton--short"></span><span class="backoffice-skeleton backoffice-skeleton--action"></span></div>
+                <div class="backoffice-list-skeleton__row" aria-hidden="true"><span class="backoffice-skeleton backoffice-skeleton--short"></span><span class="backoffice-skeleton backoffice-skeleton--tag"></span><span class="backoffice-skeleton backoffice-skeleton--tag"></span><span class="backoffice-skeleton backoffice-skeleton--short"></span><span class="backoffice-skeleton backoffice-skeleton--action"></span></div>
+                <div class="backoffice-list-skeleton__row" aria-hidden="true"><span class="backoffice-skeleton"></span><span class="backoffice-skeleton backoffice-skeleton--tag"></span><span class="backoffice-skeleton backoffice-skeleton--tag"></span><span class="backoffice-skeleton backoffice-skeleton--short"></span><span class="backoffice-skeleton backoffice-skeleton--action"></span></div>
             </div>
-            <span class="fs-card-header-info" id="product-table-summary">0 registros encontrados</span>
-        </div>
-        <div class="fs-card-body fs-u-p-0">
-            <div class="fs-table-responsive fs-datatable" data-fs="datatable" data-fs-page-size="1000">
-                <table class="fs-table fs-table-records fs-table-hover" aria-label="Produtos do catálogo">
-                    <thead><tr><th class="fs-width-600" scope="col">Produto</th><th class="fs-width-300" scope="col">Status</th><th class="fs-width-300" scope="col">Publicação</th><th class="fs-width-300" scope="col">Versão do catálogo</th><th class="fs-width-400" scope="col">Planos cadastrados</th><th class="fs-width-400" scope="col">Ações</th></tr></thead>
-                    <tbody id="product-list"><tr><td colspan="6">Carregando produtos...</td></tr></tbody>
-                </table>
-                <p data-fs-datatable-empty class="fs-table-empty" hidden>Nenhum produto encontrado com os filtros informados.</p>
-                <p data-fs-datatable-loading class="fs-table-empty" hidden>Carregando produtos...</p>
-                <div data-fs-datatable-error class="fs-alert fs-alert-danger" hidden><span data-fs-datatable-error-message></span></div>
+            <div data-fs-datatable-empty class="backoffice-list-state" hidden>
+                <p class="backoffice-list-state__title" id="product-empty-title">Nenhum produto encontrado com os filtros informados.</p>
+                <p class="backoffice-list-state__text" id="product-empty-text">Revise a busca ou o status, ou limpe os filtros para ver todos os produtos.</p>
+            </div>
+            <div data-fs-datatable-error class="backoffice-list-state backoffice-list-state--error" role="alert" hidden>
+                <p class="backoffice-list-state__title">Não foi possível carregar os produtos.</p>
+                <p class="backoffice-list-state__text" data-fs-datatable-error-message></p>
+                <button class="fs-btn fs-btn-outline-primary" id="product-list-retry" type="button">Tentar novamente</button>
             </div>
         </div>
-        <div class="fs-card-footer fs-u-d-flex fs-u-flex-wrap fs-u-align-items-center fs-u-justify-content-between fs-u-gap-3">
-            <span class="fs-u-fs-sm fs-u-color-secondary" id="product-table-footer-summary">Mostrando página 1 de 1 com 0 registros, de um total de 1 páginas.</span>
+
+        <div class="backoffice-list-panel__footer">
+            <span id="product-table-footer-summary">Carregando resultados...</span>
             <nav id="product-pagination" aria-label="Paginação de produtos"></nav>
         </div>
     </section>
 
-    <aside class="fs-offcanvas fs-offcanvas-end backoffice-records-drawer" id="product-drawer" aria-labelledby="product-drawer-title" tabindex="-1">
+    <aside class="fs-offcanvas fs-offcanvas-end backoffice-records-drawer backoffice-list-drawer" id="product-drawer" aria-labelledby="product-drawer-title" tabindex="-1">
         <div class="fs-offcanvas-header">
             <div class="fs-u-d-flex fs-u-flex-column fs-u-gap-1">
-                <span class="fs-u-fs-xs fs-u-color-secondary" id="product-drawer-kicker">CATÁLOGO</span>
+                <span class="backoffice-list-drawer__kicker" id="product-drawer-kicker">Catálogo</span>
                 <h2 class="fs-offcanvas-title" id="product-drawer-title">Novo produto</h2>
-                <p class="fs-u-m-0 fs-u-fs-sm fs-u-color-secondary" id="product-drawer-description">Cadastre os dados de identificação e disponibilidade do produto.</p>
+                <p class="backoffice-list-drawer__description" id="product-drawer-description">Cadastre os dados de identificação e disponibilidade do produto.</p>
             </div>
             <button class="fs-btn-close" id="product-drawer-close" type="button" data-fs-dismiss="offcanvas" aria-label="Fechar painel"></button>
         </div>
@@ -98,7 +114,7 @@
         </form>
 
         <section class="fs-offcanvas-body fs-u-d-flex fs-u-flex-column fs-u-gap-4 backoffice-records-view-panel" id="product-view-panel" aria-label="Detalhes do produto" hidden>
-            <div class="fs-card"><div class="fs-card-header"><h3 class="fs-card-title">Dados do produto</h3></div><div class="fs-card-body"><dl><div><dt class="fs-form-label">Produto</dt><dd id="product-view-name">-</dd></div><div><dt class="fs-form-label">Código</dt><dd id="product-view-code">-</dd></div><div><dt class="fs-form-label">Status</dt><dd id="product-view-status">-</dd></div><div><dt class="fs-form-label">Versão do catálogo</dt><dd id="product-view-version">—</dd></div><div><dt class="fs-form-label">Publicação</dt><dd id="product-view-publication">—</dd></div><div><dt class="fs-form-label">Planos cadastrados</dt><dd id="product-view-plans">0</dd></div></dl></div></div>
+            <div class="fs-card"><div class="fs-card-header"><h3 class="fs-card-title">Dados do produto</h3></div><div class="fs-card-body"><dl class="fs-detail-list"><div><dt class="fs-form-label">Produto</dt><dd id="product-view-name">-</dd></div><div><dt class="fs-form-label">Código</dt><dd class="backoffice-mono" id="product-view-code">-</dd></div><div><dt class="fs-form-label">Status</dt><dd id="product-view-status">-</dd></div><div><dt class="fs-form-label">Versão do catálogo</dt><dd class="backoffice-mono" id="product-view-version">—</dd></div><div><dt class="fs-form-label">Publicação</dt><dd id="product-view-publication">—</dd></div><div><dt class="fs-form-label">Planos cadastrados</dt><dd id="product-view-plans">0</dd></div></dl></div></div>
             <div class="fs-card"><div class="fs-card-header"><h3 class="fs-card-title">Descrição técnica</h3></div><div class="fs-card-body"><p class="fs-u-text-pre-wrap" id="product-view-technical-description">Nenhuma descrição técnica informada.</p></div></div>
             <div class="fs-card"><div class="fs-card-header"><h3 class="fs-card-title">Descrição comercial</h3></div><div class="fs-card-body"><p class="fs-u-text-pre-wrap" id="product-view-commercial-content">Nenhuma descrição comercial informada.</p></div></div>
         </section>

@@ -20,8 +20,10 @@ use App\Services\PrefixedUlid;
 use App\Services\RefundManager;
 use App\Services\SubscriptionBillingManager;
 use App\Services\SubscriptionChangeManager;
+use App\Services\VoucherCodeGenerator;
 use App\Support\BrazilianDocuments;
 use Carbon\Carbon;
+use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -33,6 +35,19 @@ use InvalidArgumentException;
 
 class BackofficeController extends Controller
 {
+    /** Eventos de acesso que o Controle de acessos lê (login, saída, falhas e MFA). */
+    private const ACCESS_AUDIT_ACTIONS = [
+        'customer.login_succeeded', 'customer.login_failed', 'customer.logout',
+        'backoffice.login_succeeded', 'backoffice.login_failed', 'backoffice.logout',
+        'backoffice.mfa_failed', 'backoffice.mfa_requested', 'backoffice.login_origin_locked',
+    ];
+
+    /** Ações que quem só tem platform.audit.view_commercial pode ver na auditoria. */
+    private const COMMERCIAL_AUDIT_ACTIONS = ['backoffice.dashboard_%', 'backoffice.compan%', 'backoffice.plan_%', 'backoffice.subscription_%', 'backoffice.voucher_%'];
+
+    /** Origens dos eventos do sistema (REI-792): rotinas internas e o gateway de pagamento. */
+    private const SYSTEM_EVENT_ACTORS = ['system', 'gateway'];
+
     public function dashboard(Request $request, PlatformAudit $audit)
     {
         $audit->record($request->user()->id, 'backoffice.dashboard_viewed', request: $request);
@@ -1506,7 +1521,12 @@ class BackofficeController extends Controller
             ->leftJoin('products as product', 'product.id', '=', 'voucher.product_id')
             ->leftJoin('plans as plan', 'plan.id', '=', 'voucher.plan_id')
             ->select('voucher.*', 'product.name as product_name', 'plan.name as plan_name')
-            ->selectSub(DB::table('voucher_redemptions')->selectRaw('count(*)')->whereColumn('voucher_id', 'voucher.id'), 'redemptions_count');
+            // O código interno do voucher de lote não é exibido: ele nunca resgata nada.
+            ->selectRaw("case when voucher.code_mode = 'batch' then null else voucher.code end as code")
+            ->selectSub(DB::table('voucher_redemptions')->selectRaw('count(*)')->whereColumn('voucher_id', 'voucher.id'), 'redemptions_count')
+            // Lote de códigos (REI-798): total de códigos emitidos, sem os lotes descartados, e lotes que aguardam a confirmação do arquivo.
+            ->selectSub(DB::table('voucher_code_batches')->selectRaw('coalesce(sum(quantity), 0)')->whereColumn('voucher_id', 'voucher.id')->where('status', '!=', 'descartado'), 'batch_code_count')
+            ->selectSub(DB::table('voucher_code_batches')->selectRaw('count(*)')->whereColumn('voucher_id', 'voucher.id')->where('status', 'aguardando_confirmacao'), 'pending_batch_count');
         if ($request->filled('search')) {
             $query->whereAnyContains(['voucher.code', 'voucher.name', 'voucher.origin', 'product.name', 'plan.name'], (string) $request->input('search'), caseInsensitive: true);
         }
@@ -1799,6 +1819,7 @@ class BackofficeController extends Controller
             ->leftJoin('plans as plan', 'plan.id', '=', 'voucher.plan_id')
             ->where('voucher.id', $voucher)
             ->select('voucher.*', 'product.name as product_name', 'plan.name as plan_name')
+            ->selectRaw("case when voucher.code_mode = 'batch' then null else voucher.code end as code")
             ->first();
         abort_unless($current, 404, 'Voucher não encontrado.');
         // Os resgates trazem empresa e assinatura de quem usou o voucher.
@@ -1922,7 +1943,8 @@ class BackofficeController extends Controller
     {
         $data = $request->validate([
             'name' => ['nullable', 'string', 'max:120'],
-            'code' => ['nullable', 'string', 'max:64', 'alpha_num', 'unique:vouchers,code'],
+            'code_mode' => ['nullable', Rule::in(['single', 'batch'])],
+            'code' => ['nullable', 'prohibited_if:code_mode,batch', 'string', 'max:64', 'alpha_num', 'unique:vouchers,code', $this->singleVoucherCodeRule()],
             'discount_type' => ['required', Rule::in(['trial_free', 'percentage', 'fixed', 'commercial_credit'])],
             'discount_value' => ['required', 'numeric', 'gt:0'],
             'product_id' => ['nullable', 'string', 'size:30'],
@@ -1938,7 +1960,12 @@ class BackofficeController extends Controller
             'origin' => ['nullable', 'string', 'max:120'],
             'notes' => ['nullable', 'string', 'max:2000'],
         ]);
-        $data['code'] = ($data['code'] ?? null) ?: $this->generateVoucherCode($data['name'] ?? 'VOUCHER');
+        $data['code_mode'] = $data['code_mode'] ?? 'single';
+        // Voucher de lote recebe um código interno que a busca ignora (code_mode=batch):
+        // a coluna continua NOT NULL e única sem nunca aceitar resgate pelo código compartilhado.
+        $data['code'] = $data['code_mode'] === 'batch'
+            ? 'LOTE'.Str::upper(Str::random(20))
+            : (($data['code'] ?? null) ?: $this->generateVoucherCode($data['name'] ?? 'VOUCHER'));
         if ($data['discount_type'] === 'percentage') {
             abort_if($data['discount_value'] > 100, 422, 'O percentual não pode exceder 100%.');
         }
@@ -1961,7 +1988,17 @@ class BackofficeController extends Controller
         DB::table('vouchers')->insert([...$data, 'id' => $id, 'code' => strtoupper($data['code']), 'module_codes' => isset($data['module_codes']) ? json_encode($data['module_codes']) : null, 'status' => $data['status'] ?? 'ativa', 'created_by_platform_admin_id' => $request->user()->id, 'created_at' => now(), 'updated_at' => now()]);
         $audit->record($request->user()->id, 'backoffice.voucher_created', 'voucher', $id, reason: 'Criação de voucher', after: ['name' => $data['name'] ?? null, 'discount_type' => $data['discount_type'], 'discount_value' => $data['discount_value'], 'product_id' => $data['product_id'] ?? null, 'plan_id' => $data['plan_id'] ?? null, 'status' => $data['status'] ?? 'ativa'], request: $request);
 
-        return response()->json(['id' => $id, 'code' => $data['code'], 'message' => 'Voucher criado.'], 201);
+        return response()->json(['id' => $id, 'code' => $data['code_mode'] === 'batch' ? null : $data['code'], 'code_mode' => $data['code_mode'], 'message' => 'Voucher criado.'], 201);
+    }
+
+    /** Um código único não pode ter o formato dos códigos de lote, para a busca nunca ficar ambígua. */
+    private function singleVoucherCodeRule(): Closure
+    {
+        return static function (string $attribute, mixed $value, Closure $fail): void {
+            if (is_string($value) && VoucherCodeGenerator::normalize($value) !== null) {
+                $fail('Este código tem o formato reservado aos lotes de códigos. Use até 21 caracteres.');
+            }
+        };
     }
 
     private function generateVoucherCode(string $name): string
@@ -2016,10 +2053,11 @@ class BackofficeController extends Controller
     {
         $current = DB::table('vouchers')->where('id', $voucher)->first();
         abort_unless($current, 404, 'Voucher não encontrado.');
+        abort_if(($current->code_mode ?? 'single') === 'batch' && $request->has('code'), 422, 'Voucher de lote não tem código compartilhado. Gere um lote de códigos.');
 
         $data = $request->validate([
             'name' => ['sometimes', 'nullable', 'string', 'max:120'],
-            'code' => ['sometimes', 'nullable', 'string', 'max:64', 'alpha_num', Rule::unique('vouchers', 'code')->ignore($voucher, 'id')],
+            'code' => ['sometimes', 'nullable', 'string', 'max:64', 'alpha_num', Rule::unique('vouchers', 'code')->ignore($voucher, 'id'), $this->singleVoucherCodeRule()],
             'discount_type' => ['sometimes', Rule::in(['trial_free', 'percentage', 'fixed', 'commercial_credit'])],
             'discount_value' => ['sometimes', 'numeric', 'gt:0'],
             'product_id' => ['sometimes', 'nullable', 'string', 'size:30'],
@@ -2036,6 +2074,7 @@ class BackofficeController extends Controller
         abort_if($data === [], 422, 'Informe ao menos um campo do voucher para atualizar.');
         if (array_key_exists('status', $data)) {
             $this->ensureVoucherSuperadmin($request);
+            abort_if($current->status === 'encerrada', 422, 'Voucher arquivado não pode ser reativado nem pausado.');
         }
         $redemptions = DB::table('voucher_redemptions')->where('voucher_id', $voucher)->count();
         $editableFields = array_diff(array_keys($data), ['status']);
@@ -2161,11 +2200,7 @@ class BackofficeController extends Controller
             ->orderByDesc('event.created_at')
             ->select('event.*', 'admin.name as actor_name');
         if (! $request->user()->hasPermission('platform.audit.view_all')) {
-            $query->where(function ($commercial) {
-                foreach (['backoffice.dashboard_%', 'backoffice.compan%', 'backoffice.plan_%', 'backoffice.subscription_%', 'backoffice.voucher_%'] as $action) {
-                    $commercial->orWhere('action', 'like', $action);
-                }
-            });
+            $this->onlyCommercialAuditActions($query);
         }
 
         $events = $query->paginate($perPage);
@@ -2195,11 +2230,7 @@ class BackofficeController extends Controller
             ->leftJoin('platform_admins as admin', 'admin.id', '=', 'event.entity_id')
             ->leftJoin('companies as company', 'company.id', '=', 'event.company_id')
             ->where('event.expires_at', '>', now())
-            ->whereIn('event.action', [
-                'customer.login_succeeded', 'customer.login_failed', 'customer.logout',
-                'backoffice.login_succeeded', 'backoffice.login_failed', 'backoffice.logout',
-                'backoffice.mfa_failed', 'backoffice.mfa_requested', 'backoffice.login_origin_locked',
-            ])
+            ->whereIn('event.action', self::ACCESS_AUDIT_ACTIONS)
             ->orderByDesc('event.created_at')
             ->select('event.*', 'customer_user.name as customer_name', 'customer_user.email as customer_email', 'admin.name as admin_name', 'admin.email as admin_email', 'company.legal_name as company_name');
 
@@ -2217,22 +2248,7 @@ class BackofficeController extends Controller
         }
 
         if ($request->filled('status')) {
-            $status = (string) $request->input('status');
-            $query->where(function ($q) use ($status): void {
-                $q->where('event.metadata->status', $status)
-                    ->orWhere(function ($fallback) use ($status): void {
-                        $fallback->whereNull('event.metadata->status');
-                        if ($status === 'failed') {
-                            $fallback->where(function ($actions): void {
-                                $actions->where('event.action', 'like', '%failed%')->orWhere('event.action', 'like', '%locked%');
-                            });
-                        } elseif ($status === 'success') {
-                            $fallback->where('event.action', 'not like', '%failed%')->where('event.action', 'not like', '%locked%');
-                        } else {
-                            $fallback->whereRaw('1 = 0');
-                        }
-                    });
-            });
+            $this->whereAccessStatus($query, (string) $request->input('status'));
         }
         $events = $query->orderByDesc('event.id')->paginate($perPage, ['*'], 'page', $page);
         $items = $events->getCollection()->map(function (object $event): array {
@@ -2253,5 +2269,134 @@ class BackofficeController extends Controller
         });
 
         return response()->json(['data' => $items, 'meta' => ['total' => $events->total(), 'per_page' => $perPage, 'current_page' => $page, 'last_page' => $events->lastPage(), 'retention_days' => 30]]);
+    }
+
+    /**
+     * Eventos do sistema (REI-792): só leitura, só eventos de rotinas internas e do gateway.
+     * Exige platform.audit.view_all na rota, porque esses eventos tocam dados não comerciais.
+     * Devolve só os campos que a tela mostra: nada de metadata, estados mascarados, IP ou
+     * navegador.
+     */
+    public function systemEvents(Request $request)
+    {
+        $data = $request->validate([
+            'actor_type' => ['nullable', Rule::in(self::SYSTEM_EVENT_ACTORS)],
+            'action' => ['nullable', 'string', 'max:100'],
+            'from' => ['nullable', 'date_format:Y-m-d'],
+            'to' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:from'],
+        ]);
+        $perPage = min(max((int) $request->input('per_page', 20), 1), 100);
+        $page = max((int) $request->input('page', 1), 1);
+        $query = DB::table('platform_audit_events as event')
+            ->leftJoin('companies as company', 'company.id', '=', 'event.company_id')
+            ->whereIn('event.actor_type', isset($data['actor_type']) ? [$data['actor_type']] : self::SYSTEM_EVENT_ACTORS)
+            ->select('event.id', 'event.action', 'event.actor_type', 'event.entity_type', 'event.entity_id', 'event.company_id', 'company.legal_name as company_name', 'event.reason', 'event.origin_channel', 'event.origin_context', 'event.correlation_id', 'event.created_at');
+        // Ação: trecho digitado, sem caracteres de controle e com % e _ tratados como texto
+        // (whereAnyContains escapa o curinga e liga o valor como parâmetro).
+        $action = trim(preg_replace('/\p{C}+/u', '', (string) ($data['action'] ?? '')) ?? '');
+        if ($action !== '') {
+            $query->whereAnyContains(['event.action'], $action, caseInsensitive: true);
+        }
+        // As datas da tela são dias no fuso de exibição (America/Bahia); a consulta usa o
+        // intervalo equivalente em UTC sobre created_at, sem função na coluna.
+        if (isset($data['from'])) {
+            $query->where('event.created_at', '>=', Carbon::createFromFormat('Y-m-d', $data['from'], 'America/Bahia')->startOfDay()->utc());
+        }
+        if (isset($data['to'])) {
+            $query->where('event.created_at', '<', Carbon::createFromFormat('Y-m-d', $data['to'], 'America/Bahia')->startOfDay()->addDay()->utc());
+        }
+        $events = $query->orderByDesc('event.created_at')->orderByDesc('event.id')->paginate($perPage, ['*'], 'page', $page);
+        $items = $events->getCollection()->map(fn (object $event): array => [
+            'id' => $event->id,
+            'action' => $event->action,
+            'actor_type' => $event->actor_type,
+            'entity_type' => $event->entity_type,
+            'entity_id' => $event->entity_id,
+            'company_id' => $event->company_id,
+            'company_name' => $event->company_name,
+            'reason' => $event->reason,
+            'origin_channel' => $event->origin_channel,
+            'origin_context' => $event->origin_context,
+            'correlation_id' => $event->correlation_id,
+            'created_at' => Carbon::parse((string) $event->created_at, 'UTC')->toIso8601String(),
+        ]);
+
+        return response()->json(['data' => $items, 'meta' => [
+            'current_page' => $events->currentPage(),
+            'per_page' => $events->perPage(),
+            'total' => $events->total(),
+            'last_page' => $events->lastPage(),
+        ]]);
+    }
+
+    /**
+     * Números das últimas 24 horas da Visão geral da Auditoria (REI-792), em janela móvel.
+     * A rota exige platform.audit.view_commercial, como /audit. Número que o perfil não pode
+     * ver volta null e não é calculado: acessos seguem o Controle de acessos (só
+     * superadministrador); falhas de login pedem também platform.audit.view_all; ações de
+     * administradores sem view_all contam só as ações comerciais, com o mesmo filtro de
+     * audit(); eventos do sistema pedem view_all.
+     */
+    public function auditSummary(Request $request)
+    {
+        $admin = $request->user();
+        $viewAll = $admin->hasPermission('platform.audit.view_all');
+        $superadmin = $admin->role()->where('code', 'superadministrador')->exists();
+        $to = now()->utc();
+        $from = $to->copy()->subDay();
+        $window = fn () => DB::table('platform_audit_events')->where('created_at', '>=', $from);
+        $access = fn () => $window()->whereIn('action', self::ACCESS_AUDIT_ACTIONS)->where('expires_at', '>', now());
+
+        $adminActions = $window()->where('actor_type', 'admin');
+        if (! $viewAll) {
+            $this->onlyCommercialAuditActions($adminActions);
+        }
+
+        return response()->json([
+            'data' => [
+                'accesses' => $superadmin ? $access()->count() : null,
+                'login_failures' => $superadmin && $viewAll ? $this->whereAccessStatus($access(), 'failed', '')->count() : null,
+                'admin_actions' => $adminActions->count(),
+                'system_events' => $viewAll ? $window()->whereIn('actor_type', self::SYSTEM_EVENT_ACTORS)->count() : null,
+            ],
+            'meta' => [
+                'window_hours' => 24,
+                'from' => $from->toIso8601String(),
+                'to' => $to->toIso8601String(),
+            ],
+        ]);
+    }
+
+    /** Filtro comercial da auditoria: só as ações de COMMERCIAL_AUDIT_ACTIONS. */
+    private function onlyCommercialAuditActions($query)
+    {
+        return $query->where(function ($commercial) {
+            foreach (self::COMMERCIAL_AUDIT_ACTIONS as $action) {
+                $commercial->orWhere('action', 'like', $action);
+            }
+        });
+    }
+
+    /**
+     * Situação de um evento de acesso: metadata.status quando registrado; sem ele, a ação
+     * com "failed" ou "locked" é falha e as demais são sucesso.
+     */
+    private function whereAccessStatus($query, string $status, string $table = 'event.')
+    {
+        return $query->where(function ($q) use ($status, $table): void {
+            $q->where("{$table}metadata->status", $status)
+                ->orWhere(function ($fallback) use ($status, $table): void {
+                    $fallback->whereNull("{$table}metadata->status");
+                    if ($status === 'failed') {
+                        $fallback->where(function ($actions) use ($table): void {
+                            $actions->where("{$table}action", 'like', '%failed%')->orWhere("{$table}action", 'like', '%locked%');
+                        });
+                    } elseif ($status === 'success') {
+                        $fallback->where("{$table}action", 'not like', '%failed%')->where("{$table}action", 'not like', '%locked%');
+                    } else {
+                        $fallback->whereRaw('1 = 0');
+                    }
+                });
+        });
     }
 }

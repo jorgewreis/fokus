@@ -2,16 +2,27 @@
 
 import type { LawTaskList } from '@fokus/contracts';
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
-import { lawGet } from '../../lib/law-api';
-import { fetchWorkspaces } from '../../lib/law-query';
+import { useQuery } from '@tanstack/react-query';
+import { useEffect } from 'react';
+import { fetchLaw, fetchWorkspaces } from '../../lib/law-query';
 import { LoadingState } from '@fokus/ui';
+import './linked-tasks-block.css';
+import { formatCourtDate } from '../../lib/dates';
 
 type View = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; rows: LawTaskList['items']; total: number; spaces: number };
 
+/** As tarefas do processo em todos os espaços: cada lista vem pelo cache, então reabrir o card não pede de novo. */
+async function linkedTasks(cnj: string) {
+  const spaces = await fetchWorkspaces();
+  const lists = await Promise.all(spaces.map((space) =>
+    fetchLaw<LawTaskList>(`/workspaces/${encodeURIComponent(space.id)}/tasks?q=${encodeURIComponent(cnj)}&pageSize=20&sort=due`)));
+  const rows = lists.flatMap((list) => list.items).filter((row) => row.cnj === cnj);
+  return { rows, total: rows.length, spaces: spaces.length };
+}
+
 const dueLabel = (value: string | null): string => {
   if (!value) return 'sem prazo';
-  return new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeZone: 'America/Bahia' }).format(new Date(value));
+  return formatCourtDate(value);
 };
 
 /**
@@ -21,19 +32,11 @@ const dueLabel = (value: string | null): string => {
 export const tasksCountText = (count: number) => (count === 1 ? '1 tarefa vinculada' : `${count} tarefas vinculadas`);
 
 export function LinkedTasksBlock({ cnj, onCount }: { cnj: string; onCount?: (count: number) => void }) {
-  const [view, setView] = useState<View>({ status: 'loading' });
-
-  useEffect(() => {
-    let live = true;
-    (async () => {
-      const spaces = await fetchWorkspaces();
-      const lists = await Promise.all(spaces.map((space) =>
-        lawGet<LawTaskList>(`/workspaces/${encodeURIComponent(space.id)}/tasks?q=${encodeURIComponent(cnj)}&pageSize=20&sort=due`)));
-      const rows = lists.flatMap((list) => list.items).filter((row) => row.cnj === cnj);
-      if (live) { setView({ status: 'ready', rows, total: rows.length, spaces: spaces.length }); onCount?.(rows.length); }
-    })().catch(() => { if (live) setView({ status: 'failed' }); });
-    return () => { live = false; };
-  }, [cnj, onCount]);
+  const query = useQuery({ queryKey: ['law-linked-tasks', cnj], queryFn: () => linkedTasks(cnj) });
+  const view: View = query.isSuccess ? { status: 'ready', ...query.data } : query.isError ? { status: 'failed' } : { status: 'loading' };
+  const count = query.data?.total;
+  // Avisa o card do processo, que mostra a contagem no título da seção.
+  useEffect(() => { if (count !== undefined) onCount?.(count); }, [count, onCount]);
 
   return (
     <section aria-label="Tarefas vinculadas" className="processes-linked">

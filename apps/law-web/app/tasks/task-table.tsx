@@ -1,7 +1,7 @@
 'use client';
 
 import { tipProps } from '../hint-layer';
-import { Checkbox, ConfidentialityBadge, WorkStatusBadge } from '@fokus/ui';
+import { Checkbox, ConfidentialityBadge, WorkStatusBadge, Icon } from '@fokus/ui';
 import type { LawTaskListGroup, LawTaskListPreferences, LawTaskListRow } from '@fokus/contracts';
 import {
   columnOrderingFeature,
@@ -17,9 +17,9 @@ import { deadlineKindFromExpedition, deadlineListHint } from './deadline-present
 import { columnLabels, criterionLabel, dueLabel, groupKey, groupTitle, legalPriorityLabels, plural } from './format';
 import { AssigneeName } from './assignee-name';
 import { FloatingMenu } from '../floating-menu';
-import { StreamIcon } from '../stream-icon';
-import { DueMark, StatusIcon } from '../stream-icon';
+import { DueMark, StatusIcon } from '../law-icons';
 import { shortTaskTitle, TaskTitle } from './task-title';
+import './task-table.css';
 
 const features = tableFeatures({ columnOrderingFeature, columnVisibilityFeature, rowSelectionFeature });
 const helper = createColumnHelper<typeof features, LawTaskListRow>();
@@ -94,7 +94,7 @@ function Ranking({ row }: { row: LawTaskListRow }) {
 /** A "⋯" menu rendered in a portal, so scroll areas and cards never clip it; closes on Escape, outside click and after an action. */
 export function ActionMenu({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <FloatingMenu label={label} triggerClassName="task-menu-trigger" triggerContent={<StreamIcon name="Navigation-Menu-Horizontal--Streamline-Ultimate.png" />}
+    <FloatingMenu label={label} triggerClassName="task-menu-trigger" triggerContent={<Icon name="ellipsis" />}
       menuClassName="task-menu-panel" menuWidth={200}>
       {({ close }) => (
         <ul onClick={(event) => { if ((event.target as HTMLElement).closest('button')) close(); }}>{children}</ul>
@@ -163,7 +163,7 @@ export function TaskTable({ rows, groups, preferences, selection, onSelectionCha
                 <th colSpan={visible.length} scope="colgroup">
                   <div className="task-group__line">
                     <button type="button" aria-expanded={open} onClick={() => onToggle(group)}>
-                      <StreamIcon name="Arrow-Down-1--Streamline-Ultimate.png" rotate={open ? 0 : -90} />
+                      <Icon name="chevron-down" rotate={open ? 0 : -90} />
                       {groupTitle(group)}
                     </button>
                     {group.origin && <span className="task-muted">Origem: {group.origin}</span>}

@@ -1,4 +1,5 @@
 import type { LawTaskModelStageState } from '@fokus/contracts';
+import { elapsedDays, formatCourtDayMonth } from '../../lib/dates';
 
 /** Linha da linha do tempo das etapas do modelo de tarefa na tela da tarefa (REI-662). */
 export type ModelStageRow = {
@@ -14,9 +15,7 @@ const NOTICE: Record<LawTaskModelStageState['stages'][number]['notify'], string>
   assignee: 'avisa o responsável', lead: 'avisa a chefia', both: 'avisa o responsável e a chefia', nobody: 'sem aviso',
 };
 
-const day = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Bahia', day: '2-digit', month: '2-digit' });
 const days = (value: number) => `${value} ${value === 1 ? 'dia' : 'dias'}`;
-const DAY_MS = 86_400_000;
 
 export function modelStageRows(state: LawTaskModelStageState, now: Date): ModelStageRow[] {
   return state.stages.map((stage): ModelStageRow => {
@@ -25,7 +24,7 @@ export function modelStageRows(state: LawTaskModelStageState, now: Date): ModelS
     const due = new Date(state.dueAt);
     const verb = due.getTime() < now.getTime() ? 'venceu' : 'vence';
     return { position: stage.position, name: stage.name, status: 'current',
-      detail: `${days(stage.maximumDays)} · entrou em ${day.format(new Date(state.enteredAt))} · ${verb} em ${day.format(due)}`, notice: NOTICE[stage.notify], nature: stage.nature };
+      detail: `${days(stage.maximumDays)} · entrou em ${formatCourtDayMonth(state.enteredAt)} · ${verb} em ${formatCourtDayMonth(due)}`, notice: NOTICE[stage.notify], nature: stage.nature };
   });
 }
 
@@ -33,7 +32,7 @@ export function modelStageRows(state: LawTaskModelStageState, now: Date): ModelS
 export function modelStageDelay(state: LawTaskModelStageState, now: Date): string | null {
   if (!state.overdue) return null;
   const current = state.stages.find((stage) => stage.position === state.current);
-  const late = Math.max(1, Math.floor((now.getTime() - new Date(state.dueAt).getTime()) / DAY_MS));
+  const late = Math.max(1, elapsedDays(state.dueAt, now));
   return `${current?.name ?? 'A etapa'} passou ${days(late)} do máximo`;
 }
 

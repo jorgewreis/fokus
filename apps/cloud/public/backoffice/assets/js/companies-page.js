@@ -1,4 +1,5 @@
 import { createRecordsDrawer } from "./records-drawer.js";
+import { compact } from "./backoffice-pagination.js";
 
 // Only an outcome code is retained across SPA mounts; no form data or server
 // message is shared. Scope notices to the authenticated platform admin.
@@ -113,7 +114,9 @@ export async function mount(root, context = {}) {
     const ownedDrawer = root.querySelector('#company-drawer') || [...document.querySelectorAll('body > #company-drawer')].find((node) => owner && node.dataset.backofficeOwner === owner);
     const $ = (selector) => root.querySelector(selector) || (ownedDrawer?.matches(selector) ? ownedDrawer : ownedDrawer?.querySelector(selector));
     const api = context.api || window.FokusApi;
-    const state = { page: 1, query: new URLSearchParams(location.search).get("q")?.trim() || "", status: "" };
+    // Filtros na URL (como em Assinaturas): a busca global já abre a página com ?q=; o status também é lido e gravado.
+    const initialParams = new URLSearchParams(location.search);
+    const state = { page: 1, query: initialParams.get("q")?.trim() || "", status: initialParams.get("status") || "" };
     const list = $("#company-list");
     const pagination = $("#company-pagination");
     const tableSummary = $("#company-table-summary");
@@ -172,16 +175,106 @@ export async function mount(root, context = {}) {
     const documents = window.FokusDocuments;
     const formatDocument = (value, type) => type === "cpf" ? documents.formatCpf(value) || "-" : documents.formatCnpj(value) || "-";
     const moneyStatus = { pendente: "Pendente", ativa: "Ativa", suspensa: "Suspensa", encerrando: "Em encerramento", encerrada: "Encerrada" };
-    const statusBadge = (value) => { const tone = { ativa: "success", suspensa: "warning", pendente: "info", encerrando: "warning", encerrada: "secondary" }[value] || "secondary"; return `<span class="fs-badge fs-badge-width-80 fs-badge-soft-${tone}">${escapeHtml(moneyStatus[value] || value || "Sem status")}</span>`; };
+    // Status por tom da Página de lista: o texto diz o estado; o data-tone só reforça. "secondary" é o neutro.
+    const statusBadge = (value) => { const tone = { ativa: "success", suspensa: "warning", pendente: "info", encerrando: "warning", encerrada: "secondary" }[value] || "secondary"; return `<span class="fs-badge fs-badge-soft-${tone} backoffice-status" data-tone="${tone}">${escapeHtml(moneyStatus[value] || value || "Sem status")}</span>`; };
     const formatBytes = (value) => { if (value == null || value === "") return "Não disponível"; const bytes = Number(value); if (!Number.isFinite(bytes) || bytes < 0) return "Não disponível"; if (bytes < 1024) return `${bytes.toLocaleString("pt-BR")} bytes`; const units = ["KB", "MB", "GB", "TB"]; let size = bytes; let index = -1; do { size /= 1024; index += 1; } while (size >= 1024 && index < units.length - 1); return `${size.toLocaleString("pt-BR", { minimumFractionDigits: index === 0 ? 0 : 2, maximumFractionDigits: 2 })} ${units[index]}`; };
-    const action = (name, id, label) => `<button class="fs-btn fs-btn-icon fs-btn-icon-plain fs-table-action" type="button" data-company-action="${name}" data-company-id="${escapeHtml(id)}" aria-label="${label}" title="${label}"><img src="${B}${icons[name]}" alt="" /></button>`;
+    // Botão de ícone de 32px: o nome acessível diz a ação e a empresa; a dica mostra só a ação.
+    const action = (name, company, label) => `<button class="fs-btn fs-btn-icon fs-btn-icon-plain fs-table-action backoffice-row-action" type="button" data-company-action="${name}" data-company-id="${escapeHtml(company.id)}" aria-label="${escapeHtml(`${label} ${company.legal_name || company.name || "sem nome"}`)}" title="${escapeHtml(label)}"><img src="${B}${icons[name]}" alt="" /></button>`;
     const showMessage = (value, tone = "danger") => { message.textContent = value || ""; message.dataset.tone = tone; message.hidden = !value; };
     const setSummary = (summary = {}) => { $("#company-summary-total").textContent = Number(summary.total || 0).toLocaleString("pt-BR"); $("#company-summary-active").textContent = Number(summary.active || 0).toLocaleString("pt-BR"); $("#company-summary-suspended").textContent = Number(summary.suspended || 0).toLocaleString("pt-BR"); $("#company-summary-pending").textContent = Number(summary.pending || 0).toLocaleString("pt-BR"); };
-    const renderPagination = (meta = {}) => { const lastPage = Math.max(1, Number(meta.last_page || 1)); const currentPage = Math.min(lastPage, Math.max(1, Number(meta.current_page || 1))); pagination.innerHTML = `<ul class="fs-pagination fs-pagination-compact"><li class="fs-page-item"><button class="fs-page-link" type="button" data-company-page="${currentPage - 1}" aria-label="Página anterior" ${currentPage === 1 ? "disabled" : ""}>‹</button></li><li class="fs-page-item is-active" aria-current="page"><button class="fs-page-link" type="button" data-company-page="${currentPage}" aria-label="Página ${currentPage}" aria-current="page">${currentPage}</button></li><li class="fs-page-item"><button class="fs-page-link" type="button" data-company-page="${currentPage + 1}" aria-label="Próxima página" ${currentPage === lastPage ? "disabled" : ""}>›</button></li></ul>`; };
-    const companyActions = (company) => { const shared = [action("details", company.id, "Ver dados da empresa"), action("edit", company.id, "Editar empresa")]; const contextual = { ativa: Number(company.active_subscriptions || 0) === 0 ? [action("deactivate", company.id, "Suspender empresa")] : [], suspensa: [action("activate", company.id, "Reativar empresa"), action("remove", company.id, "Excluir empresa")] }; return [...shared, ...(contextual[company.status] || [])].join(""); };
-    const render = (response) => { const rows = response.data || []; list.innerHTML = rows.length ? rows.map((company) => { const actions = companyActions(company); const type = company.document_type === "cpf" ? "CPF" : "CNPJ"; return `<tr><td class="fs-width-600" data-label="Empresa"><strong>${escapeHtml(company.legal_name || "-")}</strong><small class="fs-u-d-block fs-u-fs-sm">${escapeHtml(company.name || "Cadastro comercial")}</small></td><td class="fs-width-400" data-label="Documento"><strong>${escapeHtml(formatDocument(company.document_number, company.document_type))}</strong><small class="fs-u-d-block fs-u-fs-sm">${type}</small></td><td class="fs-width-300" data-label="Status">${statusBadge(company.status)}</td><td class="fs-width-200" data-label="Assinaturas">${Number(company.active_subscriptions || 0).toLocaleString("pt-BR")}</td><td class="fs-width-600" data-label="Administrador"><strong class="fs-u-fw-semibold">${escapeHtml(company.admin_name || "-")}</strong><small class="fs-u-d-block fs-u-fs-sm">${escapeHtml(company.admin_email || "-")}</small></td><td class="fs-width-400" data-label="Ações"><div class="fs-u-d-flex fs-u-gap-2">${actions}</div></td></tr>`; }).join("") : '<tr><td colspan="6">Nenhuma empresa encontrada.</td></tr>'; const meta = response.meta || {}; const total = Number(meta.total || 0); const currentPage = Math.max(1, Number(meta.current_page || 1)); const perPage = Number(meta.per_page || rows.length || 1); const totalPages = Math.max(1, Number(meta.last_page || 1)); const recordsOnPage = rows.length; tableSummary.textContent = total ? `Mostrando ${(currentPage - 1) * perPage + 1} a ${Math.min(currentPage * perPage, total)} de ${total} empresas` : "Nenhuma empresa encontrada"; $("#company-table-footer-summary").textContent = `Mostrando página ${currentPage} de ${totalPages} com ${recordsOnPage} registros, de um total de ${totalPages} páginas.`; renderPagination(meta); setSummary(response.summary); window.refreshFokusDataTables?.(); };
+    const renderPagination = (meta = {}) => { const lastPage = Math.max(1, Number(meta.last_page || 1)); const currentPage = Math.min(lastPage, Math.max(1, Number(meta.current_page || 1))); pagination.innerHTML = `${compact({ attribute: "data-company-page", current: currentPage, last: lastPage })}`; };
+    const companyActions = (company) => { const shared = [action("details", company, "Ver dados da empresa"), action("edit", company, "Editar empresa")]; const contextual = { ativa: Number(company.active_subscriptions || 0) === 0 ? [action("deactivate", company, "Suspender empresa")] : [], suspensa: [action("activate", company, "Reativar empresa"), action("remove", company, "Excluir empresa")] }; return [...shared, ...(contextual[company.status] || [])].join(""); };
+    const table = root.querySelector(".backoffice-data-table");
+    const listTitle = $("#company-list-title");
+    const filterForm = $("#company-filter-form");
+    const hasActiveFilters = () => Boolean(state.query || state.status);
+    // "Limpar filtros" só aparece com algum filtro aplicado.
+    const syncClearFilters = () => { $("#company-filter-clear").hidden = !hasActiveFilters(); };
+    // Foco depois de redesenhar a lista: volta à mesma ação da mesma empresa; se ela sumiu,
+    // à ação equivalente (suspender e reativar se alternam) ou a "Ver dados"; se a linha
+    // sumiu, ao título da lista. Só age quando o foco estava na lista: nunca rouba o foco.
+    const EQUIVALENT_ACTION = { deactivate: "activate", activate: "deactivate" };
+    const focusedRowAction = () => {
+        const active = document.activeElement;
+        if (!active || !list.contains(active)) return null;
+        const row = active.closest("tr");
+        const button = active.closest("[data-company-action]") || row?.querySelector("[data-company-action]");
+        return { id: button?.dataset.companyId ?? "", action: active.closest("[data-company-action]")?.dataset.companyAction || "details" };
+    };
+    const focusRowAction = (target) => {
+        if (!target || !isPageActive()) return;
+        const id = CSS.escape(String(target.id));
+        const next = [target.action, EQUIVALENT_ACTION[target.action], "details"].filter(Boolean)
+            .map((name) => list.querySelector(`[data-company-id="${id}"][data-company-action="${name}"]`))
+            .find(Boolean);
+        (next || listTitle).focus();
+    };
+    const render = (response) => {
+        const rows = response.data || [];
+        const focused = focusedRowAction();
+        // Coluna principal como cabeçalho da linha (th[scope=row]); o data-label de cada célula
+        // vira rótulo quando a linha é cartão (painel abaixo de 720px).
+        list.innerHTML = rows.map((company) => {
+            const type = company.document_type === "cpf" ? "CPF" : "CNPJ";
+            return `<tr>
+                <th class="backoffice-col--primary" scope="row" data-label="Empresa"><strong>${escapeHtml(company.legal_name || "-")}</strong><small>${escapeHtml(company.name || "Cadastro comercial")}</small></th>
+                <td class="backoffice-col--number" data-label="Documento">${escapeHtml(formatDocument(company.document_number, company.document_type))}<small>${type}</small></td>
+                <td class="backoffice-col--status" data-label="Status">${statusBadge(company.status)}</td>
+                <td class="backoffice-col--number" data-label="Assinaturas">${Number(company.active_subscriptions || 0).toLocaleString("pt-BR")}</td>
+                <td data-label="Administrador"><strong>${escapeHtml(company.admin_name || "-")}</strong><small>${escapeHtml(company.admin_email || "-")}</small></td>
+                <td class="backoffice-col--actions" data-label="Ações"><div class="backoffice-row-actions">${companyActions(company)}</div></td>
+            </tr>`;
+        }).join("");
+        const meta = response.meta || {};
+        const total = Number(meta.total || 0);
+        const currentPage = Math.max(1, Number(meta.current_page || 1));
+        const totalPages = Math.max(1, Number(meta.last_page || 1));
+        tableSummary.textContent = `${total.toLocaleString("pt-BR")} ${total === 1 ? "empresa encontrada" : "empresas encontradas"}`;
+        $("#company-table-footer-summary").textContent = `Mostrando página ${currentPage} de ${totalPages} com ${rows.length} registros.`;
+        renderPagination(meta);
+        setSummary(response.summary);
+        // O vazio explica o motivo: com filtro, revisar ou limpar; sem filtro, cadastrar a primeira empresa.
+        const filtered = hasActiveFilters();
+        $("#company-empty-title").textContent = filtered ? "Nenhuma empresa encontrada com os filtros informados." : "Nenhuma empresa cadastrada.";
+        $("#company-empty-text").textContent = filtered ? "Revise a busca ou o status, ou limpe os filtros para ver todas as empresas." : "Use Nova empresa para cadastrar a primeira.";
+        table.setAttribute("aria-busy", "false");
+        $("[data-fs-datatable-loading]").hidden = true;
+        $("[data-fs-datatable-empty]").hidden = rows.length > 0;
+        $("[data-fs-datatable-error]").hidden = true;
+        window.refreshFokusDataTables?.(root);
+        focusRowAction(focused);
+    };
+    // Erro ao carregar: a lista vira o estado de erro com "Tentar novamente".
+    const renderError = (value) => {
+        const focused = focusedRowAction();
+        list.innerHTML = "";
+        pagination.innerHTML = "";
+        tableSummary.textContent = "Lista indisponível";
+        $("#company-table-footer-summary").textContent = "Use Tentar novamente para carregar a lista.";
+        table.setAttribute("aria-busy", "false");
+        $("[data-fs-datatable-loading]").hidden = true;
+        $("[data-fs-datatable-empty]").hidden = true;
+        $("[data-fs-datatable-error-message]").textContent = value;
+        $("[data-fs-datatable-error]").hidden = false;
+        if (focused) listTitle.focus();
+    };
+    const writeFiltersToUrl = () => {
+        const params = new URLSearchParams(location.search);
+        for (const [key, value] of [["q", state.query], ["status", state.status]]) value ? params.set(key, value) : params.delete(key);
+        const queryString = params.toString();
+        history.replaceState(history.state, "", `${location.pathname}${queryString ? `?${queryString}` : ""}${location.hash}`);
+    };
     const load = async ({ silent = false } = {}) => {
         const sequence = ++loadSequence;
+        syncClearFilters();
+        if (!silent) {
+            table.setAttribute("aria-busy", "true");
+            // O esqueleto só aparece sem linhas: recarregar depois de uma ação mantém as linhas
+            // (e o foco) no lugar até a resposta chegar.
+            $("[data-fs-datatable-loading]").hidden = list.children.length > 0;
+            $("[data-fs-datatable-empty]").hidden = true;
+            $("[data-fs-datatable-error]").hidden = true;
+        }
         try {
             const params = new URLSearchParams({ page: String(state.page), per_page: "15" });
             if (state.query) params.set("q", state.query);
@@ -195,6 +288,7 @@ export async function mount(root, context = {}) {
         } catch (error) {
             if (!isPageActive() || sequence !== loadSequence) return;
             if (!silent) {
+                renderError(error.message || "Não foi possível carregar as empresas.");
                 showMessage(error.message || "Não foi possível carregar as empresas.");
             } else {
                 refreshError = "Não foi possível atualizar a lista de empresas. Use os filtros para tentar novamente.";
@@ -234,7 +328,7 @@ export async function mount(root, context = {}) {
     operationDrawerStatus.querySelector("[data-company-operation-ack]").addEventListener("click", acknowledgeOperation);
     operationPageStatus.querySelector("[data-company-operation-ack]").addEventListener("click", acknowledgeOperation);
     syncRefreshStatus(false);
-    const resetForm = () => { form.reset(); form.hidden = false; $("#company-view-panel").hidden = true; form.querySelectorAll("input, select").forEach((field) => { field.disabled = false; }); $("#company-document-type").value = "cnpj"; $("#company-version").value = ""; $("#company-document-number").readOnly = false; $("#company-password-field").hidden = false; $("#company-admin-password").required = true; $("#company-form-submit").hidden = false; $("#company-form-submit").disabled = submitting; $("#company-form-cancel").textContent = "Cancelar"; $("#company-form-submit").textContent = "Cadastrar empresa"; $("#company-drawer-kicker").textContent = "EMPRESAS"; $("#company-drawer-title").textContent = "Nova empresa"; $("#company-drawer-description").textContent = "Cadastre os dados da empresa e do administrador responsável."; $("#company-name-label").textContent = "Razão social"; currentCompany = null; };
+    const resetForm = () => { form.reset(); form.hidden = false; $("#company-view-panel").hidden = true; form.querySelectorAll("input, select").forEach((field) => { field.disabled = false; }); $("#company-document-type").value = "cnpj"; $("#company-version").value = ""; $("#company-document-number").readOnly = false; $("#company-password-field").hidden = false; $("#company-admin-password").required = true; $("#company-form-submit").hidden = false; $("#company-form-submit").disabled = submitting; $("#company-form-cancel").textContent = "Cancelar"; $("#company-form-submit").textContent = "Cadastrar empresa"; $("#company-drawer-kicker").textContent = "Empresas"; $("#company-drawer-title").textContent = "Nova empresa"; $("#company-drawer-description").textContent = "Cadastre os dados da empresa e do administrador responsável."; $("#company-name-label").textContent = "Razão social"; currentCompany = null; };
     const renderLeadUsage = (usage) => {
         const panel = $("#company-view-lead-metrics");
         const status = $("#company-view-lead-status");
@@ -347,8 +441,24 @@ export async function mount(root, context = {}) {
         }
     };
     $("#company-query").value = state.query;
-    $("#company-filter-form").addEventListener("submit", (event) => { event.preventDefault(); const data = new FormData(event.currentTarget); state.query = data.get("q")?.trim() || ""; state.status = data.get("status") || ""; state.page = 1; load(); });
-    $("#company-create").addEventListener("click", () => { detailSequence++; openDrawer(); });
+    if ([...$("#company-status").options].some((option) => option.value === state.status)) $("#company-status").value = state.status; else state.status = "";
+    filterForm.addEventListener("submit", (event) => { event.preventDefault(); const data = new FormData(event.currentTarget); state.query = data.get("q")?.trim() || ""; state.status = data.get("status") || ""; state.page = 1; writeFiltersToUrl(); load(); });
+    // Limpar filtros: esvazia o formulário, devolve o foco à busca e recarrega a lista sem filtro.
+    $("#company-filter-clear").addEventListener("click", () => { filterForm.reset(); $("#company-query").focus(); filterForm.requestSubmit(); });
+    // Tentar novamente: recarrega a mesma página e, se deu certo, leva o foco ao título da lista.
+    $("#company-list-retry").addEventListener("click", async () => { await load(); if ($("[data-fs-datatable-error]").hidden && isPageActive()) listTitle.focus(); });
+    // Drawer aberto por uma linha: ao fechar, o foco volta ao botão daquela linha (o Offcanvas
+    // devolveria ao "Nova empresa", que é o gatilho registrado). O de criação continua no "Nova empresa".
+    let drawerOrigin = null;
+    const returnFocusToRow = () => {
+        const origin = drawerOrigin;
+        drawerOrigin = null;
+        if (!origin || !isPageActive()) return;
+        if (document.activeElement !== createTrigger && document.activeElement !== document.body) return;
+        focusRowAction(origin);
+    };
+    createTrigger.addEventListener("fs:hidden", returnFocusToRow);
+    $("#company-create").addEventListener("click", () => { detailSequence++; drawerOrigin = null; openDrawer(); });
     $("#company-drawer-close").addEventListener("click", closeDrawer);
     $("#company-form-cancel").addEventListener("click", closeDrawer);
     form.addEventListener("submit", submit);
@@ -359,7 +469,8 @@ export async function mount(root, context = {}) {
     $("#company-document-number").addEventListener("blur", (event) => { if (!event.target.readOnly && !event.target.disabled) validateDocument(event.target, $("#company-document-type").value, "#company-document-error"); });
     $("#company-admin-cpf").addEventListener("input", (event) => { event.target.value = documents.formatCpf(event.target.value); });
     $("#company-admin-cpf").addEventListener("blur", (event) => validateDocument(event.target, "cpf", "#company-admin-cpf-error"));
-    pagination.addEventListener("click", (event) => { const button = event.target.closest("[data-company-page]"); if (!button) return; state.page = Number(button.dataset.companyPage); load(); });
+    // Paginação: o redesenho troca os botões; o foco volta ao botão equivalente ou ao título da lista.
+    pagination.addEventListener("click", async (event) => { const button = event.target.closest("[data-company-page]"); if (!button || button.disabled) return; const label = button.getAttribute("aria-label"); state.page = Number(button.dataset.companyPage); await load(); if (!isPageActive() || document.activeElement !== document.body) return; const same = [...pagination.querySelectorAll("button")].find((node) => node.getAttribute("aria-label") === label && !node.disabled); (same || listTitle).focus(); });
     list.addEventListener("click", async (event) => {
         const button = event.target.closest("[data-company-action]");
         if (!button || !isPageActive()) return;
@@ -367,17 +478,17 @@ export async function mount(root, context = {}) {
         const type = button.dataset.companyAction;
         if (type === "details" || type === "edit") {
             const company = await loadCompany(id);
-            if (company && isPageActive()) { openDrawer(company, type === "details" ? "view" : "edit"); normalizeDrawer(); }
+            if (company && isPageActive()) { openDrawer(company, type === "details" ? "view" : "edit"); drawerOrigin = { id, action: type }; normalizeDrawer(); }
             return;
         }
-        // Diálogo do sistema de design no lugar do confirm do navegador (REI-793).
+        // Diálogo de confirmação do backoffice (REI-792 etapa 5b; antes, REI-793).
         const prompts = {
-            deactivate: { title: "Desativar esta empresa?", message: "A empresa fica inativa até ser reativada.", confirmText: "Desativar empresa", variant: "danger" },
+            deactivate: { title: "Suspender esta empresa?", message: "A empresa fica suspensa até ser reativada.", confirmText: "Suspender empresa", variant: "danger" },
             activate: { title: "Reativar esta empresa?", message: "A empresa volta a ficar ativa.", confirmText: "Reativar empresa", variant: "primary" },
             remove: { title: "Remover esta empresa?", message: "A empresa sai da listagem do backoffice.", confirmText: "Remover empresa", variant: "danger" },
         };
         if (!prompts[type]) return;
-        const confirmed = await (window.FokusStyles?.confirm?.({ ...prompts[type], cancelText: "Voltar" }) ?? Promise.resolve(false));
+        const confirmed = await (window.BackofficeDialog?.confirm({ ...prompts[type], cancelText: "Voltar" }) ?? Promise.resolve(false));
         if (!confirmed || !isPageActive()) return;
         const epoch = operationEpoch;
         try {
@@ -395,24 +506,13 @@ export async function mount(root, context = {}) {
     });
     const normalizeDrawer = () => { if (drawer.hidden) return; const mode = drawer.dataset.mode; const typeField = $("#company-document-type"); const documentField = $("#company-document-number"); const submitButton = $("#company-form-submit"); submitButton.textContent = mode === "edit" ? "Salvar alterações" : "Cadastrar empresa"; if (mode === "edit") { $("#company-drawer-title").textContent = "Editar dados da empresa"; $("#company-drawer-description").textContent = "Altere somente os dados cadastrais e do administrador permitidos."; typeField.disabled = true; documentField.disabled = true; documentField.value = formatDocument(documentField.value, typeField.value); } if (mode === "view") { const viewDocument = $("#company-view-document"); const viewAdminCpf = $("#company-view-admin-cpf"); const viewType = documents.compact(viewDocument.textContent).length === 11 ? "cpf" : typeField.value; viewDocument.textContent = formatDocument(viewDocument.textContent, viewType); viewAdminCpf.textContent = formatDocument(viewAdminCpf.textContent, "cpf"); } };
     load();
-    const summary = root.querySelector('#company-table-summary');
-    const normalizeSummary = () => {
-        const match = summary?.textContent.match(/^Mostrando \d+ a \d+ de (\d+) empresas$/);
-        if (!match) return;
-        const value = `${match[1]} registros encontrados`;
-        if (summary.textContent !== value) summary.textContent = value;
-    };
-    const summaryObserver = summary ? new MutationObserver(normalizeSummary) : null;
-    summaryObserver?.observe(root, { childList: true, subtree: true, characterData: true });
-    normalizeSummary();
-    context.signal?.addEventListener('abort', () => summaryObserver?.disconnect(), { once: true });
     return () => {
         operationDrawerStatus.querySelector("[data-company-operation-ack]").removeEventListener("click", acknowledgeOperation);
         operationPageStatus.querySelector("[data-company-operation-ack]").removeEventListener("click", acknowledgeOperation);
         removeOperationListener();
         createTrigger.removeEventListener("fs:shown", drawerShown);
         createTrigger.removeEventListener("fs:hidden", drawerHidden);
-        summaryObserver?.disconnect();
+        createTrigger.removeEventListener("fs:hidden", returnFocusToRow);
         drawerController.dispose();
         window.disposeBackofficeRecordsPage?.(root);
     };

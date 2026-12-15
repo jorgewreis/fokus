@@ -1,23 +1,26 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Dialog, Field } from '@fokus/ui';
+import { useQuery } from '@tanstack/react-query';
+import { useCallback, useMemo, useState, type FormEvent } from 'react';
+import { Dialog, Field, Icon } from '@fokus/ui';
 import { FloatingMenu } from '../../floating-menu';
-import { stagger } from '../../analytics/charts';
-import { StreamIcon } from '../../stream-icon';
-import { lawGet, lawSend, type LawAuthorizationView, type LawSubstituteView, type LawUnitMemberView } from '../../../lib/law-api';
+import { stagger } from '../../analytics/chart-basics';
+import { fetchLaw, LAW_LIVE_EVERY_MS, lawQuery } from '../../../lib/law-query';
+import { lawSend, type LawAuthorizationView, type LawSubstituteView, type LawUnitMemberView } from '../../../lib/law-api';
 import { useLawSession } from '../../session-context';
+import './substitutes-card.css';
+import { addCalendarDays, courtMidnight, formatCourtDate, formatCourtDayMonth, fromCourtLocal, toCourtLocal, todayInCourt } from '../../../lib/dates';
 
-const DAY = 86_400_000;
 const WINDOW_DAYS = 60;
 const stateLabels: Record<LawSubstituteView['state'], string> = {
   active: 'Em vigor', scheduled: 'Agendada', ended: 'Encerrada', revoked: 'Encerrada antes do prazo',
 };
 
 const rolesOf = (member: LawUnitMemberView) => (member.profiles ?? [{ role: member.role }]).map((profile) => profile.role);
-const day = (value: string | number) => new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short' }).format(new Date(value));
-const shortDay = (value: number) => new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit' }).format(new Date(value));
-const localInput = (date: Date) => new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+const day = (value: string | number) => formatCourtDate(value);
+const shortDay = (value: number) => formatCourtDayMonth(value);
+
+const SUBSTITUTES = '/authorization/substitutes';
 
 /**
  * Substituições de chefia em linha do tempo (REI-674, proposta C aprovada em 09/12/2026).
@@ -26,10 +29,8 @@ const localInput = (date: Date) => new Date(date.getTime() - date.getTimezoneOff
 export function SubstitutesCard({ members, authorization }: { members: LawUnitMemberView[]; authorization: LawAuthorizationView }) {
   const allowed = authorization.permissions.includes('substitutes.manage');
   const isAdministrator = authorization.role === 'administrator';
-  const [items, setItems] = useState<LawSubstituteView[] | null>(null);
   // Quem está usando vem da sessão, já lida ao abrir a página.
   const self = useLawSession().session.subject;
-  const [failed, setFailed] = useState(false);
   const [creating, setCreating] = useState(false);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState('');
@@ -37,27 +38,23 @@ export function SubstitutesCard({ members, authorization }: { members: LawUnitMe
   const [substitute, setSubstitute] = useState('');
   const [from, setFrom] = useState('');
   const [until, setUntil] = useState('');
-  const [windowStart] = useState(() => new Date().setHours(0, 0, 0, 0));
+  // A linha do tempo começa na meia-noite de hoje na unidade, e os campos de data e hora leem a hora da unidade.
+  const [windowStart] = useState(() => Date.parse(courtMidnight(todayInCourt())));
 
-  const refresh = useCallback(async () => {
-    setItems(await lawGet<LawSubstituteView[]>('/authorization/substitutes'));
-    setFailed(false);
-  }, []);
-
-  useEffect(() => {
-    if (!allowed) return undefined;
-    let active = true;
-    void Promise.resolve().then(refresh).catch(() => { if (active) setFailed(true); });
-    const timer = window.setInterval(() => { if (!creating) void refresh().catch(() => undefined); }, 30000);
-    return () => { active = false; window.clearInterval(timer); };
-  }, [allowed, refresh, creating]);
+  // Lida ao abrir e a cada 30 s, menos enquanto uma substituição está sendo criada.
+  const query = useQuery({
+    ...lawQuery<LawSubstituteView[]>(SUBSTITUTES), enabled: allowed, staleTime: 0, refetchInterval: creating ? false : LAW_LIVE_EVERY_MS,
+  });
+  const items = query.data ?? null;
+  const failed = query.isError && !query.data;
+  const refresh = useCallback(() => fetchLaw<LawSubstituteView[]>(SUBSTITUTES, { fresh: true }), []);
 
   const leads = useMemo(() => members.filter((member) => member.status === 'active'
     && rolesOf(member).includes('lead') && (isAdministrator || member.subject === self)), [members, isAdministrator, self]);
   const servers = useMemo(() => members.filter((member) => member.status === 'active'
     && rolesOf(member).includes('server') && member.subject !== lead), [members, lead]);
 
-  const windowEnd = windowStart + WINDOW_DAYS * DAY;
+  const windowEnd = addCalendarDays(windowStart, WINDOW_DAYS).getTime();
   const visible = (items ?? []).filter((item) => new Date(item.validFrom).getTime() < windowEnd
     && (item.validUntil === null || new Date(item.validUntil).getTime() > windowStart));
   const active = (items ?? []).filter((item) => item.state === 'active');
@@ -70,7 +67,7 @@ export function SubstitutesCard({ members, authorization }: { members: LawUnitMe
   function openDialog() {
     setLead(leads[0]?.subject ?? '');
     setSubstitute('');
-    setFrom(localInput(new Date()));
+    setFrom(toCourtLocal(new Date()));
     setUntil('');
     setCreating(true);
   }
@@ -81,7 +78,7 @@ export function SubstitutesCard({ members, authorization }: { members: LawUnitMe
     try {
       await lawSend('POST', '/authorization/substitutes', {
         leadSubject: lead, substituteSubject: substitute,
-        validFrom: new Date(from).toISOString(), validUntil: until ? new Date(until).toISOString() : null,
+        validFrom: fromCourtLocal(from).toISOString(), validUntil: until ? fromCourtLocal(until).toISOString() : null,
       });
       setCreating(false);
       await refresh();
@@ -106,7 +103,7 @@ export function SubstitutesCard({ members, authorization }: { members: LawUnitMe
     }
   }
 
-  const ticks = [0, 15, 30, 45, 60].map((offset) => windowStart + offset * DAY);
+  const ticks = [0, 15, 30, 45, 60].map((offset) => addCalendarDays(windowStart, offset).getTime());
 
   return (
     <>
@@ -123,8 +120,8 @@ export function SubstitutesCard({ members, authorization }: { members: LawUnitMe
             : <ul className="perm-subs__list">{visible.map((item, index) => {
               const start = Math.max(windowStart, new Date(item.validFrom).getTime());
               const stop = Math.min(windowEnd, item.validUntil === null ? windowEnd : new Date(item.validUntil).getTime());
-              const left = ((start - windowStart) / (WINDOW_DAYS * DAY)) * 100;
-              const width = Math.max(1.5, ((stop - start) / (WINDOW_DAYS * DAY)) * 100);
+              const left = ((start - windowStart) / (windowEnd - windowStart)) * 100;
+              const width = Math.max(1.5, ((stop - start) / (windowEnd - windowStart)) * 100);
               const endable = item.state === 'active' || item.state === 'scheduled';
               return <li key={`${item.leadSubject}-${item.validFrom}`} className="perm-subs__row" style={stagger(index)}>
                 <div className="perm-subs__who"><strong>{item.leadName ?? item.leadSubject}</strong>
@@ -135,9 +132,9 @@ export function SubstitutesCard({ members, authorization }: { members: LawUnitMe
                     title={`${stateLabels[item.state]} · ${day(item.validFrom)} a ${item.validUntil ? day(item.validUntil) : 'sem prazo'}`} />
                 </div>
                 <div className="perm-row-actions">{endable && <FloatingMenu label={`Mais ações da substituição de ${item.leadName ?? item.leadSubject}`}
-                  triggerClassName="perm-menu-trigger" triggerContent={<StreamIcon name="Navigation-Menu-Horizontal--Streamline-Ultimate.png" />}
+                  triggerClassName="perm-menu-trigger" triggerContent={<Icon name="ellipsis" />}
                   menuClassName="perm-menu" menuWidth={200}>
-                  {({ close }) => <button type="button" role="menuitem" onClick={() => { close(); void end(item); }}><StreamIcon name="Remove-Square--Streamline-Ultimate.png" /> Encerrar substituição</button>}
+                  {({ close }) => <button type="button" role="menuitem" onClick={() => { close(); void end(item); }}><Icon name="x" /> Encerrar substituição</button>}
                 </FloatingMenu>}</div>
               </li>;
             })}</ul>}
@@ -148,10 +145,10 @@ export function SubstitutesCard({ members, authorization }: { members: LawUnitMe
           </p>
         </>}
       </section>
-      {notice && <p className="permissions-live-notice" role="status">{notice}<button type="button" aria-label="Fechar aviso" onClick={() => setNotice('')}><StreamIcon name="Remove-Square--Streamline-Ultimate.png" /></button></p>}
+      {notice && <p className="permissions-live-notice" role="status">{notice}<button type="button" aria-label="Fechar aviso" onClick={() => setNotice('')}><Icon name="x" /></button></p>}
       {creating && <Dialog placement="center" dismissOnBackdrop className="permissions-dialog law-panel" aria-labelledby="new-sub-title" onDismiss={() => setCreating(false)}>
           <div className="permissions-dialog-heading"><div><h2 id="new-sub-title">Nova substituição</h2><p>Uma substituição por chefia; uma nova troca a anterior.</p></div>
-            <button type="button" aria-label="Fechar" onClick={() => setCreating(false)}><StreamIcon name="Remove-Square--Streamline-Ultimate.png" /></button></div>
+            <button type="button" aria-label="Fechar" onClick={() => setCreating(false)}><Icon name="x" /></button></div>
           <form onSubmit={(event) => void submit(event)}>
             <Field className="permissions-field" label="Chefia">{(control) => <select {...control} autoFocus required value={lead} onChange={(event) => setLead(event.target.value)}>
               {leads.map((member) => <option key={member.subject} value={member.subject}>{member.displayName ?? member.userIdentifier}</option>)}</select>}</Field>

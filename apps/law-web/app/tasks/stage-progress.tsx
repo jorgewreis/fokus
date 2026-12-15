@@ -1,6 +1,7 @@
 'use client';
 
 import type { StageProgressModel, StageProgressStep } from './stage-progress-model';
+import './stage-progress.css';
 
 export type { StageProgressModel, StageProgressStep } from './stage-progress-model';
 export { stageProgressModel } from './stage-progress-model';

@@ -1,20 +1,21 @@
 'use client';
 
-import { Button, DataTable, EmptyState, LoadingState, PageShell, StateCard } from '@fokus/ui';
+import { Button, DataTable, EmptyState, LoadingState, PageShell, StateCard, Icon } from '@fokus/ui';
 import type { LawExpeditionTemplate, LawOpenTemplateExpedition, LawTaskModel, LawWorkSpaceSummary } from '@fokus/contracts';
 import { useQuery } from '@tanstack/react-query';
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
-import { fetchLaw, fetchWorkspaces, lawQuery } from '../../lib/law-query';
+import { useCallback, useState, type FormEvent } from 'react';
+import { LawApiError, lawSend } from '../../lib/law-api';
+import { lawQuery, useRefetchWhenChanged, useWorkspaces } from '../../lib/law-query';
 import { useLawSession } from '../session-context';
-import { Count, stagger } from '../analytics/charts';
+import { Count, stagger } from '../analytics/chart-basics';
 import { TaskModelsPanel } from './task-models-panel';
 import { FloatingMenu } from '../floating-menu';
 import {
   ENTRY_NAMES, MAX_CONDITIONS, MAX_QUESTIONS, compareVersions, draftFromVersion, summarizeChanges, tasksPayload, validateDraft, type DraftCondition, type DraftTask, type TaskChange, type TaskEntry,
 } from './template-versions';
-import { StreamIcon } from '../stream-icon';
 import { describeMigration, migrationChangesAnything, previewMigration } from './migration-preview';
+import './templates-workspace.css';
+import { formatInCourt } from '../../lib/dates';
 
 type Data = { space: LawWorkSpaceSummary; templates: LawExpeditionTemplate[] };
 type Mode = { kind: 'view' } | { kind: 'create' } | { kind: 'version' };
@@ -46,14 +47,6 @@ const describeChange = (change: TaskChange): string | null => {
     case 'unchanged': return null;
   }
 };
-
-async function load(): Promise<Data | null> {
-  const space = (await fetchWorkspaces())[0];
-  if (!space) return null;
-  // Sempre do servidor, como antes; a resposta atualiza o cache que a nova expedição lê.
-  const templates = await fetchLaw<LawExpeditionTemplate[]>(`/workspaces/${encodeURIComponent(space.id)}/expedition-templates`, { fresh: true });
-  return { space, templates };
-}
 
 const noModels: LawTaskModel[] = [];
 
@@ -137,21 +130,18 @@ function Summary({ templates }: { templates: LawExpeditionTemplate[] }) {
 }
 
 function Templates() {
-  const [data, setData] = useState<Data | null | undefined>(undefined);
-  const [failed, setFailed] = useState(false);
-  const [revision, setRevision] = useState(0);
+  const spaces = useWorkspaces();
+  const space = spaces.data?.[0];
+  // Sempre do servidor ao abrir, como antes; a resposta atualiza o cache que a nova expedição lê.
+  const templatesQuery = useQuery({ ...lawQuery<LawExpeditionTemplate[]>(templatesPath(space?.id ?? '')), enabled: Boolean(space), staleTime: 0 });
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [mode, setMode] = useState<Mode>({ kind: 'view' });
-  const reload = useCallback(() => setRevision((current) => current + 1), []);
-
-  useEffect(() => {
-    let active = true;
-    load().then(
-      (result) => { if (active) { setData(result); setFailed(false); } },
-      () => { if (active) setFailed(true); },
-    );
-    return () => { active = false; };
-  }, [revision]);
+  const { refetch: refetchSpaces } = spaces;
+  const { refetch: refetchTemplates } = templatesQuery;
+  const reload = useCallback(() => { void refetchSpaces(); if (space) void refetchTemplates(); }, [refetchSpaces, refetchTemplates, space]);
+  const failed = (spaces.isError && !spaces.data) || (templatesQuery.isError && !templatesQuery.data);
+  const data: Data | null | undefined = !spaces.data ? undefined : !space ? null
+    : templatesQuery.data ? { space, templates: templatesQuery.data } : undefined;
 
   if (failed) {
     return (
@@ -334,8 +324,8 @@ function TemplateEditor({ spaceId, base, onCancel, onSaved }: {
             </select>
             <span className="templates-task__due" aria-label={`Prazo da tarefa ${index + 1}`}>{task.dueInDays} dias</span>
             <span className="templates-actions">
-              <button type="button" className="task-chip" aria-label={`Subir tarefa ${index + 1}`} disabled={index === 0} onClick={() => move(index, -1)}><StreamIcon name="Reorder-Up--Streamline-Ultimate.png" /></button>
-              <button type="button" className="task-chip" aria-label={`Descer tarefa ${index + 1}`} disabled={index === tasks.length - 1} onClick={() => move(index, 1)}><StreamIcon name="Reorder-Down--Streamline-Ultimate.png" /></button>
+              <button type="button" className="task-chip" aria-label={`Subir tarefa ${index + 1}`} disabled={index === 0} onClick={() => move(index, -1)}><Icon name="arrow-up" /></button>
+              <button type="button" className="task-chip" aria-label={`Descer tarefa ${index + 1}`} disabled={index === tasks.length - 1} onClick={() => move(index, 1)}><Icon name="arrow-down" /></button>
               <button type="button" className="task-chip" aria-label={`Remover tarefa ${index + 1}`} disabled={tasks.length === 1} onClick={() => remove(index)}>Remover</button>
             </span>
             <div className="templates-task__entry">
@@ -459,7 +449,7 @@ function TemplateDetail({ spaceId, template, onNewVersion, onChanged, onRemoved 
         <span className="templates-meta">Versão atual: {template.currentVersion}</span>
         <span className="templates-buttons">
           {active && <Button appearance="primary" onClick={onNewVersion} isDisabled={busy}>Nova versão</Button>}
-          <FloatingMenu label="Mais ações do modelo" triggerClassName="templates-more" triggerContent={<StreamIcon name="Navigation-Menu-Horizontal--Streamline-Ultimate.png" />} menuClassName="templates-more__list"
+          <FloatingMenu label="Mais ações do modelo" triggerClassName="templates-more" triggerContent={<Icon name="ellipsis" />} menuClassName="templates-more__list"
             menuRole="dialog" menuWidth={200} panelLabel="Mais ações do modelo">
             {({ close }) => <>
               {active && <Button onClick={() => { close(); setConfirm('archive'); setNotice(null); }} isDisabled={busy}>Arquivar</Button>}
@@ -509,7 +499,7 @@ function TemplateDetail({ spaceId, template, onNewVersion, onChanged, onRemoved 
         </div>
         {viewed && (
           <>
-            <p className="templates-meta">Publicada em {new Date(viewed.publishedAt).toLocaleString('pt-BR', { timeZone: 'America/Bahia' })}</p>
+            <p className="templates-meta">Publicada em {formatInCourt(viewed.publishedAt)}</p>
             <DataTable className="task-table task-table--comfortable" aria-label={`Tarefas da versão ${viewed.number}`} rows={viewed.tasks}
               getRowId={(task) => String(task.position)}
               columns={[
@@ -549,24 +539,17 @@ function TemplateDetail({ spaceId, template, onNewVersion, onChanged, onRemoved 
 
 /** Expedições abertas em versão anterior: a chefia revisa o efeito e confirma a migração, uma expedição por vez (REI-677). */
 function OpenExpeditions({ spaceId, template }: { spaceId: string; template: LawExpeditionTemplate }) {
-  const [items, setItems] = useState<LawOpenTemplateExpedition[] | null>(null);
-  const [failed, setFailed] = useState(false);
   const [reviewing, setReviewing] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [reload, setReload] = useState(0);
   const path = `${templatesPath(spaceId)}/${encodeURIComponent(template.id)}`;
   const current = template.versions.find((version) => version.number === template.currentVersion);
-
-  useEffect(() => {
-    let active = true;
-    lawGet<LawOpenTemplateExpedition[]>(`${path}/open-expeditions`).then(
-      (result) => { if (active) { setItems(result); setFailed(false); } },
-      () => { if (active) setFailed(true); },
-    );
-    return () => { active = false; };
-  }, [path, reload, template.currentVersion]);
+  // Uma versão nova muda quais expedições ficaram para trás: a lista é lida de novo.
+  const open = useQuery({ ...lawQuery<LawOpenTemplateExpedition[]>(`${path}/open-expeditions`), staleTime: 0 });
+  const items = open.data ?? null;
+  const failed = open.isError;
+  useRefetchWhenChanged(template.currentVersion, open.refetch);
 
   async function migrate(item: LawOpenTemplateExpedition) {
     setBusy(true);
@@ -576,7 +559,7 @@ function OpenExpeditions({ spaceId, template }: { spaceId: string; template: Law
       await lawSend('POST', `/workspaces/${encodeURIComponent(spaceId)}/expeditions/${encodeURIComponent(item.id)}/migrate-template`, { templateId: template.id });
       setReviewing(null);
       setNotice(`A expedição do processo ${item.processCnj} passou para a versão ${template.currentVersion}. A migração ficou registrada na auditoria.`);
-      setReload((value) => value + 1);
+      void open.refetch();
     } catch (error) {
       setProblem(messageFor(error));
     } finally {

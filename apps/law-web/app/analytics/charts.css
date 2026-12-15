@@ -1,25 +1,15 @@
 /* Elementos de painel compartilhados pela Central analítica e pela Central: cabeçalho de card, filtros, legenda, tooltip, anel, insight, gradiente e vidro. */
-@keyframes analytics-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 @keyframes analytics-grow { from { transform: scaleY(0); } to { transform: scaleY(1); } }
 /* Painel no estilo da referência: fundo em gradiente suave, cards translúcidos, raio 6px, uma matiz com tons de apoio. */
 .analytics { position: relative; }
 .law-app-shell:has(.analytics), .law-app-shell:has(.central) { background: var(--law-page-bg-rich); background-attachment: fixed; }
 .analytics .analytics__card { background: light-dark(rgb(255 255 255 / .68), oklch(0.245 0.012 300 / 0.68)); border: 1px solid light-dark(rgb(255 255 255 / .9), oklch(0.245 0.012 300 / 0.9)); border-radius: var(--law-radius-card); box-shadow: 0 1px 2px light-dark(rgb(59 31 92 / .06), oklch(0.12 0.03 301.7 / 0.132)), 0 10px 28px light-dark(rgb(59 31 92 / .07), oklch(0.12 0.03 301.7 / 0.154)); backdrop-filter: blur(14px) saturate(1.15); -webkit-backdrop-filter: blur(14px) saturate(1.15); }
-.analytics .analytics__card--indicators { background: transparent; border: 0; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
-.analytics .analytics__indicators .analytics__indicator { background: light-dark(rgb(255 255 255 / .68), oklch(0.245 0.012 300 / 0.68)); border: 1px solid light-dark(rgb(255 255 255 / .9), oklch(0.245 0.012 300 / 0.9)); box-shadow: 0 1px 2px light-dark(rgb(59 31 92 / .06), oklch(0.12 0.03 301.7 / 0.132)), 0 10px 28px light-dark(rgb(59 31 92 / .07), oklch(0.12 0.03 301.7 / 0.154)); backdrop-filter: blur(14px) saturate(1.15); -webkit-backdrop-filter: blur(14px) saturate(1.15); }
 @supports not (backdrop-filter: blur(1px)) { .analytics .analytics__card, .analytics .analytics__indicators .analytics__indicator { background: light-dark(rgb(255 255 255 / .92), oklch(0.245 0.012 300 / 0.92)); } }
 .analytics .analytics__card:hover, .analytics .analytics__card:focus-within, .analytics .analytics__indicator:hover, .analytics .analytics__indicator:focus-visible { border-color: light-dark(#fff, oklch(0.245 0.012 300)); box-shadow: 0 2px 4px light-dark(rgb(59 31 92 / .08), oklch(0.12 0.03 301.7 / 0.176)), 0 16px 36px light-dark(rgb(59 31 92 / .12), oklch(0.12 0.03 301.7 / 0.264)); }
-.analytics .analytics__card--indicators:hover, .analytics .analytics__card--indicators:focus-within { box-shadow: none; }
-.analytics__dash { grid-template-columns: repeat(12, minmax(0, 1fr)); }
-.analytics__card--breakdown, .analytics__card--trend { grid-column: span 7; }
-.analytics__card--share, .analytics__card--table { grid-column: span 5; }
-.analytics__card--indicators { grid-column: 1 / -1; }
-@media (max-width: 1100px) { .analytics__card--breakdown, .analytics__card--trend, .analytics__card--share, .analytics__card--table { grid-column: 1 / -1; } }
 
 /* Cabeçalho do card: título, subtítulo e controle. */
 .analytics__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
 .analytics__head h2 { margin: 0; }
-.analytics__sub { margin: 2px 0 0; font-size: 12px; line-height: 16px; color: var(--law-text-support); }
 .analytics__head-actions { flex: none; }
 .analytics__pills { display: inline-flex; gap: 2px; padding: 2px; border-radius: var(--law-radius-sm); background: light-dark(rgb(59 31 92 / .06), oklch(0.863 0.081 301.7 / 0.06)); }
 .analytics__pills button { padding: 3px 10px; border: 0; border-radius: var(--law-radius-xs); background: transparent; color: var(--law-text-support); font: inherit; font-size: 12px; font-weight: 500; line-height: 16px; cursor: pointer; transition: background var(--law-motion-duration-quick) ease, color var(--law-motion-duration-quick) ease; }
@@ -31,20 +21,7 @@
 .analytics__popover { position: fixed; z-index: 10; min-width: 220px; padding: 10px 12px; display: grid; gap: 8px; border-radius: var(--law-radius-sm); background: light-dark(#fff, oklch(0.245 0.012 300)); box-shadow: 0 8px 24px light-dark(rgb(59 31 92 / .18), oklch(0.12 0.03 301.7 / 0.396)); font-size: 13px; }
 .analytics__popover a { color: var(--law-text-link); font-weight: 500; text-decoration: underline; }
 
-/* Indicadores: número com unidade e contexto. */
-.analytics__indicator dt { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.analytics__indicator-row { margin-top: 10px; }
-.analytics__indicator dd { display: flex; align-items: baseline; gap: 8px; }
-.analytics__indicator dd small { font-family: var(--law-font-text); font-size: 13px; line-height: 20px; font-weight: 500; letter-spacing: 0; color: var(--law-text-support); }
-.analytics__ctx { margin: 8px 0 0; font-size: 12px; line-height: 16px; color: var(--law-text-support); }
-.analytics__insight { display: flex; align-items: flex-start; gap: 8px; margin: 12px 0 0; padding: 10px 14px; border: 0; border-radius: var(--law-radius-sm); background: light-dark(rgb(241 244 220 / .8), oklch(0.3 0.029 112.8 / 0.8)); color: var(--law-alert-success-ink); font-size: 13px; line-height: 20px; font-weight: 500; backdrop-filter: blur(10px); animation: analytics-rise var(--law-motion-duration-base) var(--law-motion-ease-out) 320ms both; }
-.analytics__insight .stream-icon { flex: none; margin-top: 2px; }
-
 /* Legenda, colunas empilhadas e tooltip. */
-.analytics__legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0 0 12px; padding: 0; list-style: none; font-size: 12px; line-height: 16px; color: var(--law-text-support); }
-.analytics__legend li { display: inline-flex; align-items: center; gap: 6px; }
-.analytics__legend i { width: 8px; height: 8px; border-radius: var(--law-radius-xs); display: inline-block; }
-.analytics__legend b { font-family: var(--law-font-mono); font-weight: 600; color: var(--law-text-main); }
 .analytics__line-sample { width: 16px !important; height: 3px !important; border-radius: var(--law-radius-xs); }
 .analytics__line-sample--dash { background: repeating-linear-gradient(90deg, var(--law-chart-comparison) 0 4px, transparent 4px 7px); }
 .analytics__line-sample--dash-dot { width: 8px; height: 8px; border-radius: 50%; border: 2px solid var(--law-chart-comparison); display: inline-block; background: var(--law-chart-mark-ring); }
@@ -94,26 +71,20 @@
 .analytics__cursor { stroke: light-dark(rgb(59 31 92 / .35), oklch(0.863 0.081 301.7 / 0.35)); stroke-dasharray: 3 3; }
 .analytics__dot { fill: var(--law-chart-line); stroke: var(--law-chart-mark-ring); stroke-width: 2; }
 .analytics__dot--prev { fill: var(--law-chart-mark-ring); stroke: var(--law-chart-comparison); }
-.analytics__tooltip--plot { top: 0; bottom: auto; transform: translateX(-50%); }
 
 /* Tabela com anéis. */
 .analytics__ring { display: block; }
 .analytics__ring-track { fill: none; stroke: light-dark(rgb(59 31 92 / .1), oklch(0.863 0.081 301.7 / 0.1)); stroke-width: 3.5; }
 .analytics__ring-fill { fill: none; stroke-width: 3.5; stroke-linecap: round; transition: stroke-dasharray var(--law-motion-duration-slow) ease; }
-.analytics__ring-cell { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
 .analytics .central-dot--soon, .analytics .cube--soon { background: var(--law-chart-status-warning); }
 .analytics__table thead th:last-child { text-align: right; }
 
 @keyframes analytics-fade { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
-  .analytics__stack, .analytics__seg, .analytics__arc, .analytics__ring-fill, .analytics__line, .analytics__area, .analytics__insight, .analytics__tooltip { animation: none; transition: none; }
+  .analytics__stack, .analytics__seg, .analytics__arc, .analytics__ring-fill, .analytics__line, .analytics__area, .analytics__tooltip { animation: none; transition: none; }
 }
 
 .analytics__columns { gap: 20px; }
-.analytics__card--share { display: flex; flex-direction: column; }
-.analytics__card--share .analytics__donut-wrap { flex: 1; align-content: center; grid-template-columns: 190px 1fr; }
-.analytics__card--share .analytics__donut, .analytics__card--share .analytics__donut-center, .analytics__card--share .analytics__donut-box { width: 190px; height: 190px; }
-.analytics__card--share .analytics__donut-list { gap: 12px; }
 
 /* O tooltip entra só com opacidade: a animação de subida zerava o translateX que o centraliza. */
 @keyframes law-tip-in { from { opacity: 0; } }

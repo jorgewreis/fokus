@@ -6,9 +6,11 @@ import { FloatingTip, type TipRect } from './floating-tip';
 import { arcDash } from './arc-geometry';
 import { PanelHeading } from '../gsap/panel-heading';
 import { useDrawArcs, useDrawLine } from '../gsap/use-gsap';
-import { KpiNumber } from '@fokus/ui';
-import { useId, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
+import { useId, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
+import { Count, percent, stagger } from './chart-basics';
 import './charts.css';
+
+export { Count, percent, stagger };
 
 export type Tone = 'overdue' | 'soon' | 'ok' | 'done';
 export type Scope = 'all' | 'open';
@@ -18,9 +20,7 @@ export type Segment = { tone: Tone; label: string; value: number };
 export const toneColor: Record<Tone, string> = {
   overdue: 'var(--law-chart-status-critical)', soon: 'var(--law-chart-status-warning)', ok: 'var(--law-chart-status-good)', done: 'var(--law-chart-status-done)',
 };
-export const stagger = (index: number): CSSProperties => ({ '--i': index } as CSSProperties);
 const fmt = (n: number) => n.toLocaleString('pt-BR');
-export const percent = (part: number, whole: number) => (whole > 0 ? Math.round((part / whole) * 100) : 0);
 
 /** Situação do prazo das tarefas de um grupo. Vencidas e "em breve" são subconjuntos das abertas. */
 export function segmentsOf(counts: LawAnalyticsCounts, dueSoonDays: number, scope: Scope = 'all'): Segment[] {
@@ -32,11 +32,6 @@ export function segmentsOf(counts: LawAnalyticsCounts, dueSoonDays: number, scop
   ];
   if (scope === 'all') list.push({ tone: 'done', label: 'Concluídas', value: Math.max(0, counts.total - open) });
   return list;
-}
-
-/** Número animado do módulo (NumberFlow via @fokus/ui), com o valor real em texto acessível. */
-export function Count({ value }: { value: number }) {
-  return <KpiNumber value={value} className="analytics__count" />;
 }
 
 export function Pills<T extends string>({ label, value, options, onChange }: {

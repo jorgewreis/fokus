@@ -2,6 +2,7 @@ import type { LawTaskListRow } from '@fokus/contracts';
 import { DEADLINE_DISCLAIMER, DEADLINE_NATURE } from './deadline-presentation-model';
 import { plural } from './format';
 import { DEADLINE_LABEL, DEADLINE_STATES, deadlineState, type DeadlineState } from './deadline-state';
+import { formatCivilDay } from '../../lib/dates';
 
 export type CalendarLayout = 'grid' | 'list';
 export type CalendarMode = 'month' | 'week';
@@ -34,15 +35,7 @@ export type CalendarListSection = {
   rows: readonly LawTaskListRow[];
 };
 
-const longDay = new Intl.DateTimeFormat('pt-BR', {
-  timeZone: 'UTC',
-  weekday: 'long',
-  day: 'numeric',
-  month: 'long',
-  year: 'numeric',
-});
-
-const utc = (day: string) => new Date(`${day}T00:00:00.000Z`);
+const LONG_DAY: Intl.DateTimeFormatOptions = { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' };
 
 export const CALENDAR_NATURE = DEADLINE_NATURE;
 export const CALENDAR_DISCLAIMER = DEADLINE_DISCLAIMER;
@@ -74,7 +67,7 @@ export function calendarDayLabel(
   taskCount: number,
   options: { outside?: boolean } = {},
 ): CalendarDayLabel {
-  const long = longDay.format(utc(day));
+  const long = formatCivilDay(day, LONG_DAY);
   const parts = [long];
   if (day === today) parts.push('hoje');
   if (options.outside) parts.push('fora do mês');

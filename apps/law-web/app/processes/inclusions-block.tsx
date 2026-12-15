@@ -1,8 +1,9 @@
 'use client';
 
-import { fetchLaw } from '../../lib/law-query';
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
-import { LawApiError, lawGet, lawSend, roleNames, type LawUnitMemberView } from '../../lib/law-api';
+import { useQuery } from '@tanstack/react-query';
+import { fetchLaw, lawQuery, unitMembersQuery } from '../../lib/law-query';
+import { useCallback, useMemo, useState, type FormEvent } from 'react';
+import { LawApiError, lawSend, roleNames, type LawUnitMemberView } from '../../lib/law-api';
 import { shortDate } from './labels';
 import {
   activeInclusions,
@@ -31,37 +32,23 @@ const failures: Record<string, string> = {
 export function InclusionsBlock({ processId, canManage }: { processId: string; canManage: boolean }) {
   const path = `/processes/${encodeURIComponent(processId)}/inclusions`;
   const confirm = useConfirm();
-  const [view, setView] = useState<View>({ status: 'loading' });
+  const inclusionsQuery = useQuery({ ...lawQuery<ProcessInclusion[]>(path), enabled: canManage });
+  const membersQuery = useQuery({ ...unitMembersQuery(), enabled: canManage });
+  const view: View = inclusionsQuery.data && membersQuery.data
+    ? { status: 'ready', inclusions: inclusionsQuery.data, members: membersQuery.data }
+    : inclusionsQuery.isError || membersQuery.isError ? { status: 'failed' } : { status: 'loading' };
   const [subject, setSubject] = useState('');
   const [untilLocal, setUntilLocal] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const load = useCallback(async () => {
-    const [inclusions, members] = await Promise.all([
-      lawGet<ProcessInclusion[]>(path),
-      fetchLaw<LawUnitMemberView[]>('/authorization/members'),
-    ]);
-    setView({ status: 'ready', inclusions, members });
-  }, [path]);
-
-  useEffect(() => {
-    if (!canManage) return;
-    let live = true;
-    Promise.all([
-      lawGet<ProcessInclusion[]>(path),
-      fetchLaw<LawUnitMemberView[]>('/authorization/members'),
-    ])
-      .then(([inclusions, members]) => { if (live) setView({ status: 'ready', inclusions, members }); })
-      .catch(() => { if (live) setView({ status: 'failed' }); });
-    return () => { live = false; };
-  }, [canManage, path]);
+  // Depois de conceder ou revogar, a lista vem do servidor (e atualiza o cache).
+  const load = useCallback(() => fetchLaw<ProcessInclusion[]>(path, { fresh: true }), [path]);
 
   const open = view.status === 'ready' ? activeInclusions(view.inclusions) : [];
-  const candidates = useMemo(
-    () => (view.status === 'ready' ? grantableMembers(view.members, view.inclusions) : []),
-    [view],
-  );
+  const { data: inclusions } = inclusionsQuery;
+  const { data: members } = membersQuery;
+  const candidates = useMemo(() => (inclusions && members ? grantableMembers(members, inclusions) : []), [inclusions, members]);
   const selected = view.status === 'ready' ? view.members.find((member) => member.subject === subject) : undefined;
   const needsDeadline = selected ? requiresValidUntil(selected.role) : false;
 

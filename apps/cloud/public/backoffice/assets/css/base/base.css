@@ -8,7 +8,7 @@
 @import url("colors.css?v=20261213-paleta-carvao-couro");
 
 /* DEFINE GLOBAL DESIGN TOKENS */
-@import url("variables.css?v=20261214-rei-792-tokens");
+@import url("variables.css?v=20261214-rei-792-shell");
 
 /* DEFINE TYPOGRAPHY SYSTEM */
-@import url("typography.css?v=20261214-rei-792-tokens");
+@import url("typography.css?v=20261214-rei-792-shell");

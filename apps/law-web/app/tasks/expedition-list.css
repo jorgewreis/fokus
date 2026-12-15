@@ -1,0 +1,9 @@
+/* Regras vindas de tasks.css (REI-777): só este componente as desenha, então carregam com ele. */
+.expedition-title { display: grid; gap: 2px; }
+.expedition-title b { font-weight: 600; }
+.expedition-progress { display: grid; gap: 4px; min-width: 120px; font-size: 12px; }
+.expedition-progress__bar { height: 6px; border-radius: var(--law-radius-xs); background: light-dark(#EEEBF3, oklch(0.306 0.01 303.1)); overflow: hidden; }
+.expedition-progress__bar i { display: block; height: 100%; background: light-dark(#B7BE7E, oklch(0.498 0.085 113.5)); }
+
+.expedition-document { display: inline-flex; gap: 4px; align-items: baseline; font-size: 12px; white-space: nowrap; }
+.expedition-recipient { display: grid; gap: 2px; font-size: 12px; }

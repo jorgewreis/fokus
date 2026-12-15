@@ -2,6 +2,7 @@
 
 import { useAbsentToday } from './absent-today';
 import { personName } from './format';
+import './assignee-name.css';
 
 /** Responsável da tarefa nas listas, com o aviso quando está afastado hoje (REI-718). */
 export function AssigneeName({ assignee }: { assignee: { subject: string; displayName: string | null } | null }) {

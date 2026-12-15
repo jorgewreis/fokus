@@ -181,7 +181,7 @@ const shutdown = (signal: NodeJS.Signals): void => {
   app.log.info({ signal }, 'shutting down');
   const forced = setTimeout(() => { app.log.error('shutdown timed out; exiting'); process.exit(1); }, SHUTDOWN_TIMEOUT_MS);
   forced.unref();
-  app.close().then(() => { clearTimeout(forced); process.exit(0); }, (error) => { app.log.error(error); process.exit(1); });
+  app.close().then(() => { clearTimeout(forced); process.exit(0); }, (error) => { app.log.error({ err: error }, 'shutdown failed'); process.exit(1); });
 };
 process.once('SIGTERM', shutdown);
 process.once('SIGINT', shutdown);
@@ -191,6 +191,6 @@ try {
   // PM2 com wait_ready só derruba a instância anterior quando esta já atende (deploy/law-dev/ecosystem.config.cjs).
   process.send?.('ready');
 } catch (error) {
-  app.log.error(error);
+  app.log.error({ err: error }, 'listen failed');
   process.exitCode = 1;
 }

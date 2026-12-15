@@ -10,18 +10,17 @@ import { COURT_CONSULTATION_RESTRICTED_NOTE } from '../processes/labels';
 import { ActionMenu } from './task-table';
 import { TaskTitle } from './task-title';
 import { LoadingState } from '@fokus/ui';
+import './court-consultations.css';
+import { courtDay, formatCivilDay, formatCourtClock, formatCourtDate, formatCourtMoment, relativeDay } from '../../lib/dates';
 
 const sourceNames: Record<LawCourtConsultation['source'], string> = { datajud: 'DataJud', djen: 'DJEN' };
-const stamp = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Bahia' });
 const WATCH_EVERY_MS = 15_000;
 const WATCH_LIMIT = 20;
 const SHOWN_ENTRIES = 5;
-const dayKey = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bahia', year: 'numeric', month: '2-digit', day: '2-digit' });
-const hour = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Bahia', hour: '2-digit', minute: '2-digit' });
 
 /** Same key the API builds: the DataJud gives no id of its own, so the code with its date and time stands for the movement. */
 const keyOf = (entry: LawCourtEntry): string | null => entry.code ? `${entry.code}:${entry.at ?? entry.date ?? ''}` : null;
-const when = (iso: string | null): string => iso ? `${dayKey.format(new Date(iso)).split('-').reverse().join('/')} ${hour.format(new Date(iso))}` : 'sem data';
+const when = (iso: string | null): string => iso ? `${formatCourtDate(iso)} ${formatCourtClock(iso)}` : 'sem data';
 const NO_LINKS: LawMovementLinks = { links: [], suggestions: [], candidates: [] };
 
 function TaskFacts({ task }: { task: LawMovementTaskRef }) {
@@ -39,13 +38,11 @@ function TaskFacts({ task }: { task: LawMovementTaskRef }) {
 type Merged = LawCourtEntry & { source: LawCourtConsultation['source'] };
 
 /** The calendar day of an entry in the unit time zone: from its instant when it has one, else its date. */
-const entryDay = (entry: LawCourtEntry): string => entry.at ? dayKey.format(new Date(entry.at)) : (entry.date ?? '');
+const entryDay = (entry: LawCourtEntry): string => entry.at ? courtDay(entry.at) : (entry.date ?? '');
 
 const dayHeading = (key: string, now: Date): string => {
   if (!key) return 'Sem data';
-  if (key === dayKey.format(now)) return 'Hoje';
-  if (key === dayKey.format(new Date(now.getTime() - 86_400_000))) return 'Ontem';
-  return key.split('-').reverse().join('/');
+  return relativeDay(key, now) ?? formatCivilDay(key);
 };
 
 const counted = (item: LawCourtConsultation): string => {
@@ -181,7 +178,7 @@ export function CourtConsultationsBlock({ cnj, confidentialityLevel }: { cnj: st
       )}
       {consulted.length > 0 && (
         <p className="panel-stamp consult__pad">
-          Consultado em {stamp.format(new Date(lastConsultedAt!))}
+          Consultado em {formatCourtMoment(lastConsultedAt!)}
           {sources.map((item) => ` · ${counted(item)}`).join('')}
         </p>
       )}
@@ -200,7 +197,7 @@ export function CourtConsultationsBlock({ cnj, confidentialityLevel }: { cnj: st
           <ul className="panel-entries consult__rows">
             {day.entries.map((entry, index) => (
               <li key={index}>
-                <span className="consult__time">{entry.at ? hour.format(new Date(entry.at)) : '—'}</span>
+                <span className="consult__time">{entry.at ? formatCourtClock(entry.at) : '—'}</span>
                 <span className="consult__title">{entry.title}{entry.code ? <small>código {entry.code}</small> : null}</span>
                 <span className="panel-source-tag" {...tipProps(`Origem: ${sourceNames[entry.source]}`)}>{sourceNames[entry.source]}</span>
                 {entry.source === 'datajud' && (() => {

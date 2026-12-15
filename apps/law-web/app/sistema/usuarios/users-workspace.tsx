@@ -1,15 +1,17 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { DataTable, Dialog, Field, PageHeading, PageShell } from '@fokus/ui';
+import { useQuery } from '@tanstack/react-query';
+import { useMemo, useState, type FormEvent } from 'react';
+import { DataTable, Dialog, Field, PageHeading, PageShell, Icon } from '@fokus/ui';
 import { FloatingMenu } from '../../floating-menu';
-import { Count, percent, stagger } from '../../analytics/charts';
-import { LawApiError, lawGet, lawSend, type LawInvitationList, type LawUnitMemberView } from '../../../lib/law-api';
+import { Count, percent, stagger } from '../../analytics/chart-basics';
+import { LawApiError, lawSend, type LawInvitationList, type LawUnitMemberView } from '../../../lib/law-api';
+import { lawQuery, useRefetchWhenChanged } from '../../../lib/law-query';
 import { invitationStateLabel, roleLabel } from './invitation-view';
 import './pessoa-form.css';
 import '../sistema.css';
-import { StreamIcon } from '../../stream-icon';
+import './users-workspace.css';
 import { SubstitutesCard } from './substitutes-card';
 import { dateLabel, identifier, useUnitAccess } from '../unit-access';
 
@@ -34,13 +36,10 @@ export function UsersWorkspace() {
 
   // Convidar e cadastrar (REI-727): só chefia e administrador; sem a ligação com o Cloud os botões ficam ocultos.
   const canInvite = Boolean(authorization?.permissions.includes('members.invite'));
-  const [invitations, setInvitations] = useState<LawInvitationList | null>(null);
-  useEffect(() => {
-    if (!canInvite) return;
-    let active = true;
-    void lawGet<LawInvitationList>('/authorization/invitations').then((list) => { if (active) setInvitations(list); }).catch(() => undefined);
-    return () => { active = false; };
-  }, [canInvite, members]);
+  const invitationsQuery = useQuery({ ...lawQuery<LawInvitationList>('/authorization/invitations'), enabled: canInvite });
+  const invitations = invitationsQuery.data ?? null;
+  // Um convite aceito vira membro: quando a lista de membros muda, os convites são lidos de novo.
+  useRefetchWhenChanged(members, () => (canInvite ? invitationsQuery.refetch() : undefined));
   const inviteEnabled = canInvite && invitations?.available === true;
 
   const normalizedSearch = search.trim().toLocaleLowerCase('pt-BR');
@@ -148,7 +147,7 @@ export function UsersWorkspace() {
         <div className="perm-card">
           <div className="permissions-toolbar">
             <h2 id="people-list-title">Pessoas da unidade <span>{members.length}</span></h2>
-            <label className="permissions-search"><StreamIcon name="Search-1--Streamline-Ultimate.png" />
+            <label className="permissions-search"><Icon name="search" />
               <input aria-label="Buscar pessoas" type="search" placeholder="Buscar pessoas" value={search} onChange={(event) => setSearch(event.target.value)} />
             </label>
           </div>
@@ -169,8 +168,8 @@ export function UsersWorkspace() {
               { id: 'updated', header: 'Última alteração', className: 'muted-cell', cell: (member) => dateLabel(member.updatedAt) },
               { id: 'actions', header: 'Ações', hiddenHeader: true, className: 'perm-row-actions', cell: (member) => (
                 <FloatingMenu label={`Mais ações para ${member.displayName ?? identifier(member.subject)}`} triggerClassName="perm-menu-trigger"
-                  triggerContent={<StreamIcon name="Navigation-Menu-Horizontal--Streamline-Ultimate.png" />} menuClassName="perm-menu" menuWidth={168}>
-                  {({ close }) => <button type="button" role="menuitem" onClick={() => { close(); openProfileEditor(member); }}><StreamIcon name="Pencil-1--Streamline-Ultimate.png" /> Editar perfil</button>}
+                  triggerContent={<Icon name="ellipsis" />} menuClassName="perm-menu" menuWidth={168}>
+                  {({ close }) => <button type="button" role="menuitem" onClick={() => { close(); openProfileEditor(member); }}><Icon name="pencil" /> Editar perfil</button>}
                 </FloatingMenu>
               ) },
             ]} />
@@ -179,7 +178,7 @@ export function UsersWorkspace() {
         {inspected && <aside className="perm-card perm4-panel" aria-label={`Dados de ${inspected.displayName ?? 'pessoa'}`}>
           <div className="perm4-panel__heading">
             <div><h3>{inspected.displayName ?? 'Sem nome cadastrado'}</h3><p className="task-muted">{inspected.userIdentifier}</p></div>
-            <button type="button" className="perm4-panel__close" aria-label="Fechar painel" onClick={() => setInspectedSubject(null)}><StreamIcon name="Remove-Square--Streamline-Ultimate.png" /></button>
+            <button type="button" className="perm4-panel__close" aria-label="Fechar painel" onClick={() => setInspectedSubject(null)}><Icon name="x" /></button>
           </div>
           <dl className="perm4-panel__facts">
             <div><dt>Perfil</dt><dd>{inspected.profileName}</dd></div>
@@ -238,11 +237,11 @@ export function UsersWorkspace() {
       {authorization && <SubstitutesCard members={members} authorization={authorization} />}
 
 
-      {notice && <p className="permissions-live-notice" role="status">{notice}<button type="button" aria-label="Fechar aviso" onClick={() => setNotice('')}><StreamIcon name="Remove-Square--Streamline-Ultimate.png" /></button></p>}
+      {notice && <p className="permissions-live-notice" role="status">{notice}<button type="button" aria-label="Fechar aviso" onClick={() => setNotice('')}><Icon name="x" /></button></p>}
 
       {editingMember && <Dialog placement="center" dismissOnBackdrop className="permissions-dialog perm-dialog law-panel" aria-labelledby="edit-profile-title" onDismiss={() => setEditingMember(null)}>
           <div className="permissions-dialog-heading"><div><h2 id="edit-profile-title">Editar perfil</h2><p>{editingMember.displayName ?? 'Servidor'} · as permissões são a união dos perfis marcados.</p></div>
-            <button type="button" aria-label="Fechar" onClick={() => setEditingMember(null)}><StreamIcon name="Remove-Square--Streamline-Ultimate.png" /></button></div>
+            <button type="button" aria-label="Fechar" onClick={() => setEditingMember(null)}><Icon name="x" /></button></div>
           <fieldset className="perm-profile-options">
             <legend>Perfis</legend>
             {(profiles ?? []).map((profile) => <label key={profile.profileCode} className="perm-profile-option">
@@ -260,7 +259,7 @@ export function UsersWorkspace() {
         </Dialog>}
       {linkingMember && <Dialog placement="center" dismissOnBackdrop className="permissions-dialog law-panel" aria-labelledby="link-cpf-title" onDismiss={() => setLinkingMember(null)}>
           <div className="permissions-dialog-heading"><div><h2 id="link-cpf-title">Vincular CPF</h2><p>{linkingMember.displayName ?? 'Servidor'} · o CPF será usado como identificador desta pessoa.</p></div>
-            <button type="button" aria-label="Fechar" onClick={() => setLinkingMember(null)}><StreamIcon name="Remove-Square--Streamline-Ultimate.png" /></button></div>
+            <button type="button" aria-label="Fechar" onClick={() => setLinkingMember(null)}><Icon name="x" /></button></div>
           <form onSubmit={(event) => void linkCpf(event)}>
             <Field className="permissions-field" label="CPF">{(control) => <input {...control} autoFocus required inputMode="numeric" autoComplete="off" maxLength={14} placeholder="000.000.000-00" value={cpf} onChange={(event) => setCpf(event.target.value)} />}</Field>
             <p className="permissions-form-note">O sistema valida os dígitos, guarda somente um identificador criptográfico e registra a alteração na auditoria.</p>

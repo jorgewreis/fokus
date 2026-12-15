@@ -11,6 +11,8 @@ export { ConfirmProvider, useConfirm, type AskConfirm, type ConfirmOptions } fro
 export { TOAST_MS, ToastProvider, VISIBLE_TOASTS, useToast, type ToastInput } from './toaster';
 export { EmptyIllustration, type EmptyIllustrationKind } from './illustrations';
 export { LoadingState, Skeleton, SkeletonLines, type LoadingStateProps, type SkeletonVariant } from './skeleton';
+import { Icon } from './icons';
+export { Icon, iconNames, type IconName, type IconTone } from './icons';
 export { KpiChange, KpiNumber, KpiTile, Sparkline, kpiChangeText, kpiChangeTone, sparklinePath, type KpiChangeTone, type KpiChangeValue, type KpiTileProps } from './kpi';
 
 export interface PageShellProps {
@@ -67,7 +69,7 @@ export function ConfidentialityBadge({ level, compact }: { level: 0 | 1 | 2 | 3 
     const label = 'Processo sigiloso';
     return (
       <span className="confidentiality-lock" role="img" aria-label={label} data-tip={label}>
-        <img src="/icons/streamline/Lock-1--Streamline-Ultimate.png" width={12} height={12} alt="" aria-hidden="true" className="confidentiality-lock__icon" />
+        <Icon name="lock" tone="warning" size={12} className="confidentiality-lock__icon" />
       </span>
     );
   }

@@ -30,10 +30,10 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           registry-url: "https://registry.npmjs.org"
@@ -52,7 +52,10 @@ jobs:
 
       - name: Ensure npm >= 11.5.1 for Trusted Publishing
         run: |
-          npm install -g npm@latest
+          # Linha 11 fixa: o npm 12 mudou o formato do --json de pack e view, e
+          # npm@latest quebrou a publicação da 3.0.1 sem aviso. Trocar de linha
+          # pede revalidar scripts/publish-package.mjs.
+          npm install -g npm@11
           node --version
           npm --version
           NPM_VERSION="$(npm --version)"

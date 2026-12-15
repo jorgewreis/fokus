@@ -1,7 +1,8 @@
 @charset "UTF-8";
 // Só as partes do Fokus Styles que o Law usa, na mesma ordem do pacote completo (scss/fokus.scss): tokens, base,
 // caixa de seleção, os componentes de cima (botão, cartão, selo, paleta de comandos, menu, estado vazio, etiqueta) e
-// os temas (marcas e escuro). O pacote inteiro tem 441 KB de CSS. Uma classe fs-* nova no Law precisa do módulo
+// o tema escuro. As marcas de exemplo do pacote (violet, corporate, vibrant) ficam de fora: a do Law está em
+// brand-law.css. O pacote inteiro tem 441 KB de CSS. Uma classe fs-* nova no Law precisa do módulo
 // dela aqui; a lista sai da busca por `fs-` em apps/law-web e packages/ui.
 // Caminhos a partir da raiz do pacote fokus-styles (sassOptions.loadPaths em next.config.ts).
 @use "packages/fokus-core/scss/tokens";
@@ -14,4 +15,4 @@
 @use "packages/fokus-components/scss/components/dropdown";
 @use "packages/fokus-components/scss/components/empty-state";
 @use "packages/fokus-components/scss/components/tag";
-@use "packages/fokus-core/scss/themes";
+@use "packages/fokus-core/scss/themes/dark";

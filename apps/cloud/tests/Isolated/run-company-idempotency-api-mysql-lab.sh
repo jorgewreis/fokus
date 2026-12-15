@@ -98,6 +98,7 @@ docker exec -e "MYSQL_PWD=$password" "$mysql_id" mysql -h127.0.0.1 -P3306 -uroot
   'DROP DATABASE `fokus_idempotency_api_test`; CREATE DATABASE `fokus_idempotency_api_test`;'
 run_phpunit \
   tests/Isolated/CompanyIdempotencyApiConcurrencyTest.php \
+  tests/Isolated/VoucherConcurrencyMySqlLabTest.php \
   tests/Feature/CompanyIdempotencyApiLabTest.php \
   tests/Feature/CompanyIdempotencyDisabledTest.php \
   tests/Feature/PlatformSessionAuthorityTest.php

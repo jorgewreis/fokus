@@ -44,9 +44,9 @@ const withAccess = (permissions: string[]): Replies => ({
   ...signedIn,
   'GET /auth/authorization': { status: 200, body: { ...authorization, permissions: [...authorization.permissions, ...permissions] } },
 });
-const reader = withAccess(['person.read']);
-const manager = withAccess(['person.read', 'person.manage']);
-const deleter = withAccess(['person.read', 'person.manage', 'person.delete']);
+const reader = withAccess(['person.read', 'process.read']);
+const manager = withAccess(['person.read', 'person.manage', 'process.read']);
+const deleter = withAccess(['person.read', 'person.manage', 'person.delete', 'process.read']);
 const reads: Replies = {
   'GET /people': (url) => {
     if (url.searchParams.get('nature') !== 'legal') return { status: 200, body: { people, nextCursor: null } };
@@ -57,8 +57,8 @@ const reads: Replies = {
   'GET /people/p1': { status: 200, body: { person: anaDetail } },
   'GET /people/c1': { status: 200, body: { person: companyDetail } },
   'GET /people/p1/processes': { status: 200, body: { processes: [
-    { cnj: '9000705-52.2026.8.05.0001', role: 'victim', className: 'Ação Penal', confidentialityLevel: 0, linkedAt: '2026-12-05T12:00:00.000Z' }], hiddenCount: 2 } },
-  'GET /people/c1/processes': { status: 200, body: { processes: [], hiddenCount: 0 } },
+    { cnj: '9000705-52.2026.8.05.0001', role: 'victim', className: 'Ação Penal', confidentialityLevel: 0, linkedAt: '2026-12-05T12:00:00.000Z' }] } },
+  'GET /people/c1/processes': { status: 200, body: { processes: [] } },
   'GET /people/postal-codes/45600000': { status: 200, body: { postalCode: '45600000', street: 'Avenida Sintética', district: 'Centro', city: 'Itabuna', state: 'BA' } },
 };
 const capture = process.env.CAPTURE_DIR;
@@ -365,7 +365,7 @@ test('edits a person and explains a CPF that belongs to someone else', async ({ 
   await expect(dialog).toHaveCount(0);
 });
 
-test('shows the processes of the person, with the secret ones only counted (REI-742)', async ({ page }) => {
+test('shows visible process links without disclosing restricted links (REI-820)', async ({ page }) => {
   await mockApi(page, { ...reader, ...reads });
   await page.goto('/pessoas/lista');
   await page.getByRole('table').getByRole('button', { name: 'Ana Sintética' }).click();
@@ -374,7 +374,8 @@ test('shows the processes of the person, with the secret ones only counted (REI-
   await expect(processes).toContainText('9000705-52.2026.8.05.0001');
   await expect(processes).toContainText('Vítima');
   await expect(processes).toContainText('Ação Penal');
-  await expect(processes).toContainText('2 processos com sigilo que seu perfil não pode ver');
+  await expect(processes.getByRole('row')).toHaveCount(2);
+  await expect(processes).not.toContainText('sigilo');
   await expect(record.getByRole('button', { name: 'Excluir pessoa' })).toHaveCount(0);
 });
 
@@ -426,7 +427,7 @@ test('deletes a person with no process link, with confirmation, only with the pe
   const free = { ...people[2], documents: [], addresses: [], phones: [], whatsapps: [], emails: [], companies: [], members: [] };
   const calls = await mockApi(page, { ...deleter, ...reads,
     'GET /people/p3': { status: 200, body: { person: free } },
-    'GET /people/p3/processes': { status: 200, body: { processes: [], hiddenCount: 0 } },
+    'GET /people/p3/processes': { status: 200, body: { processes: [] } },
     'DELETE /people/p3': { status: 204 } });
   await page.goto('/pessoas/lista');
   await page.getByRole('table').getByRole('button', { name: 'Carla Sintética' }).click();
@@ -443,14 +444,14 @@ test('hides the delete button without person.delete (servidor) and from a person
   const free = { ...people[2], documents: [], addresses: [], phones: [], whatsapps: [], emails: [], companies: [], members: [] };
   await mockApi(page, {
     ...manager, ...reads,
-    'GET /auth/authorization': { status: 200, body: { ...authorization, role: 'server', permissions: [...authorization.permissions, 'person.read', 'person.manage'] } },
+    'GET /auth/authorization': { status: 200, body: { ...authorization, role: 'server', permissions: [...authorization.permissions, 'person.read', 'person.manage', 'process.read'] } },
     'GET /people/p3': { status: 200, body: { person: free } },
-    'GET /people/p3/processes': { status: 200, body: { processes: [], hiddenCount: 0 } },
+    'GET /people/p3/processes': { status: 200, body: { processes: [] } },
   });
   await page.goto('/pessoas/lista');
   await page.getByRole('table').getByRole('button', { name: 'Carla Sintética' }).click();
   const dialog = page.getByRole('dialog', { name: 'Editar pessoa' });
-  await expect(dialog.getByRole('region', { name: 'Processos em que atua' })).toContainText('não está vinculada a nenhum processo');
+  await expect(dialog.getByRole('region', { name: 'Processos em que atua' })).toContainText('Nenhum processo disponível para consulta nesta ficha.');
   await expect(dialog.getByRole('button', { name: 'Excluir pessoa' })).toHaveCount(0);
 });
 

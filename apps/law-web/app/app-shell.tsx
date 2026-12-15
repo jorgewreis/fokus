@@ -26,6 +26,7 @@ import { isCurrentLink, lockedModules, moduleForPath, moduleHome, visibleModules
 import { legacyOrigin } from './legacy';
 import { LegacyToastBridge } from './legado/legacy-toast-bridge';
 import { CommandPalette } from './command-palette';
+import { formatCourtClock } from '../lib/dates';
 
 const LEGACY: LegacyOptions = { enabled: legacyOrigin !== null };
 
@@ -39,6 +40,8 @@ type SessionState =
   | { status: 'signed-out' }
   | { status: 'unconfigured' }
   | { status: 'unavailable' };
+
+const SESSION_KEY = ['law-session'] as const;
 
 async function loadSession(): Promise<LawSessionContextValue> {
   const session = await lawGet<LawSessionView>('/auth/session', isLawSessionView);
@@ -203,33 +206,21 @@ function SessionNotice({ state, onRetry }: { state: Exclude<SessionState, { stat
 
 function SessionShell({ pathname, initialSession, children }: { pathname: string; initialSession: LawSessionContextValue | null; children: ReactNode }) {
   // Com a sessão lida no servidor, a página já nasce pronta; sem ela, o navegador lê como antes.
-  const [state, setState] = useState<SessionState>(() => (initialSession ? { status: 'ready', value: initialSession } : { status: 'loading' }));
-  const [attempt, setAttempt] = useState(0);
-  const [serverRead] = useState(initialSession !== null);
+  // Lida uma vez por página: trocar de perfil ou sair recarrega a página inteira. Sem repetição automática: um 401
+  // leva ao login, e a falha do serviço mostra o botão de tentar de novo.
+  const session = useQuery({
+    queryKey: SESSION_KEY, queryFn: loadSession, initialData: initialSession ?? undefined,
+    staleTime: Infinity, retry: false, refetchOnWindowFocus: false, refetchOnReconnect: false,
+  });
+  const state: SessionState = session.isSuccess ? { status: 'ready', value: session.data }
+    : session.isError && !session.isFetching ? stateFor(session.error) : { status: 'loading' };
   const [logoutFailed, setLogoutFailed] = useState(false);
   const [leaving, setLeaving] = useState(false);
 
-  useEffect(() => {
-    if (serverRead && attempt === 0) {
-      clearLoginRedirectMark();
-      return undefined;
-    }
-    let active = true;
-    loadSession().then(
-      (value) => {
-        if (!active) return;
-        clearLoginRedirectMark();
-        setState({ status: 'ready', value });
-      },
-      (error: unknown) => { if (active) setState(stateFor(error)); },
-    );
-    return () => { active = false; };
-  }, [attempt, serverRead]);
+  useEffect(() => { if (session.isSuccess) clearLoginRedirectMark(); }, [session.isSuccess]);
 
-  const retry = useCallback(() => {
-    setState({ status: 'loading' });
-    setAttempt((current) => current + 1);
-  }, []);
+  const { refetch } = session;
+  const retry = useCallback(() => { void refetch(); }, [refetch]);
 
   async function logout() {
     setLeaving(true);
@@ -272,7 +263,7 @@ function SessionShell({ pathname, initialSession, children }: { pathname: string
         <div className="support-banner" role="status">
           <span>
             <strong>Sessão de suporte da plataforma</strong>
-            {' '}· chamado {ready.session.support.ticket} · expira às {new Date(ready.session.support.expiresAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
+            {' '}· chamado {ready.session.support.ticket} · expira às {formatCourtClock(ready.session.support.expiresAt)}
           </span>
           <Button appearance="primary" onClick={logout} isDisabled={leaving}>Sair do suporte</Button>
         </div>
@@ -345,9 +336,9 @@ function Frame({ pathname, unit, user, permissions = [], children }: FrameProps)
             <span className="environment-indicator" aria-hidden="true" />
             <span>Ambiente piloto · Instância isolada</span>
             <span className="app-footer__credits">
-              <a href="https://www.streamlinehq.com" target="_blank" rel="noopener noreferrer">Icons by Streamline</a>
+              <a href="https://lucide.dev" target="_blank" rel="noopener noreferrer">Ícones Lucide</a>
               {' · '}
-              <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>
+              <a href="https://lucide.dev/license" target="_blank" rel="noopener noreferrer">ISC</a>
             </span>
           </footer>
         </div>
@@ -362,7 +353,7 @@ function Frame({ pathname, unit, user, permissions = [], children }: FrameProps)
   );
 }
 
-/** Casa do Início, em linha de 1,5 px como a House 1 do Streamline (desenho próprio até o arquivo oficial ser aprovado). */
+/** Casa do Início, em linha de 1,5 px (desenho próprio do trilho, fora do conjunto de ícones). */
 function HouseIcon() {
   return (
     <svg className="module-rail__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">

@@ -1,14 +1,21 @@
 'use client';
 
-import { fetchLaw } from '../../lib/law-query';
-import { useCallback, useEffect, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { fetchLaw, LAW_LIVE_EVERY_MS, lawQuery, unitMembersQuery } from '../../lib/law-query';
+import { useCallback, useState } from 'react';
 import {
-  lawGet,
   type LawAuthorizationView,
   type LawProfileAuditView,
   type LawRoleProfileView,
   type LawUnitMemberView,
 } from '../../lib/law-api';
+import { formatCourtMoment } from '../../lib/dates';
+
+const AUTHORIZATION = '/auth/authorization';
+const PROFILES = '/authorization/profiles';
+const AUDIT = '/authorization/audit';
+const NO_MEMBERS: LawUnitMemberView[] = [];
+const NO_AUDIT: LawProfileAuditView[] = [];
 
 /**
  * Dados de acesso da unidade, comuns às telas Usuários e Perfis de Gestão do Sistema (REI-713 e
@@ -16,40 +23,32 @@ import {
  * Recarrega a cada 30 s enquanto nada estiver sendo editado (`paused`).
  */
 export function useUnitAccess(paused: boolean) {
-  const [authorization, setAuthorization] = useState<LawAuthorizationView | null>(null);
-  const [profiles, setProfiles] = useState<LawRoleProfileView[] | null>(null);
-  const [members, setMembers] = useState<LawUnitMemberView[]>([]);
-  const [audit, setAudit] = useState<LawProfileAuditView[]>([]);
-  const [failed, setFailed] = useState(false);
+  // Sempre do servidor ao abrir (staleTime 0): esta tela grava perfis e convites, e a resposta atualiza a lista das
+  // outras telas. Uma releitura que falha mantém o que já está na tela.
+  const live = { staleTime: 0, refetchInterval: paused ? false : LAW_LIVE_EVERY_MS } as const;
+  const authorizationQuery = useQuery({ ...lawQuery<LawAuthorizationView>(AUTHORIZATION), ...live });
+  const profilesQuery = useQuery({ ...lawQuery<LawRoleProfileView[]>(PROFILES), ...live });
+  const membersQuery = useQuery({ ...unitMembersQuery(), ...live });
+  const auditQuery = useQuery({ ...lawQuery<LawProfileAuditView[]>(AUDIT), ...live });
+  const [actionFailed, setFailed] = useState(false);
+  const all = [authorizationQuery, profilesQuery, membersQuery, auditQuery];
+  const failed = actionFailed || all.some((query) => query.isError && query.data === undefined);
+  const authorization = authorizationQuery.data ?? null;
+  const profiles = profilesQuery.data ?? null;
+  const members = membersQuery.data ?? NO_MEMBERS;
+  const audit = auditQuery.data ?? NO_AUDIT;
 
+  /** Lê tudo de novo do servidor; quem chama trata a falha. Devolve os perfis lidos. */
   const refresh = useCallback(async () => {
-    const [currentAuthorization, nextProfiles, nextMembers, nextAudit] = await Promise.all([
-      lawGet<LawAuthorizationView>('/auth/authorization'),
-      lawGet<LawRoleProfileView[]>('/authorization/profiles'),
-      // Sempre do servidor: esta tela grava perfis e convites, e a resposta atualiza a lista das outras telas.
+    const [, nextProfiles] = await Promise.all([
+      fetchLaw<LawAuthorizationView>(AUTHORIZATION, { fresh: true }),
+      fetchLaw<LawRoleProfileView[]>(PROFILES, { fresh: true }),
       fetchLaw<LawUnitMemberView[]>('/authorization/members', { fresh: true }),
-      lawGet<LawProfileAuditView[]>('/authorization/audit'),
+      fetchLaw<LawProfileAuditView[]>(AUDIT, { fresh: true }),
     ]);
-    setAuthorization(currentAuthorization);
-    setProfiles(nextProfiles);
-    setMembers(nextMembers);
-    setAudit(nextAudit);
     setFailed(false);
     return nextProfiles;
   }, []);
-
-  useEffect(() => {
-    let active = true;
-    void Promise.resolve().then(refresh).catch(() => { if (active) setFailed(true); });
-    return () => { active = false; };
-  }, [refresh]);
-
-  useEffect(() => {
-    const timer = window.setInterval(() => {
-      if (!paused) void refresh().catch(() => undefined);
-    }, 30000);
-    return () => window.clearInterval(timer);
-  }, [refresh, paused]);
 
   const canManage = Boolean(authorization && authorization.role === 'administrator' && authorization.permissions.includes('profiles.manage'));
 
@@ -62,8 +61,7 @@ export function useUnitAccess(paused: boolean) {
 }
 
 export function dateLabel(value: string): string {
-  const date = new Date(value);
-  return Number.isNaN(date.valueOf()) ? '—' : new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' }).format(date);
+  return formatCourtMoment(value) || '—';
 }
 
 export function identifier(subject: string): string {

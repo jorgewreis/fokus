@@ -2,9 +2,8 @@
 
 import { useRef } from 'react';
 import { FloatingMenu } from '../floating-menu';
-import { StreamIcon } from '../stream-icon';
+import { Icon, useToast } from '@fokus/ui';
 import { downloadChartPng, downloadChartSvg, legendOf } from './chart-export';
-import { useToast } from '@fokus/ui';
 
 /** Gráficos SVG que podem ser baixados. O de colunas é HTML e já tem a tabela e o CSV auditado. */
 const CHART_SELECTOR = 'svg.analytics__donut, .analytics__plot svg, svg.heatmap__svg';
@@ -32,7 +31,7 @@ export function ChartExportMenu({ title }: { title: string }) {
 
   return (
     <span ref={anchor} className="analytics__menu">
-      <FloatingMenu label={`Baixar o gráfico ${title}`} triggerClassName="analytics__more" triggerContent={<StreamIcon name="Arrow-Down-1--Streamline-Ultimate.png" />}
+      <FloatingMenu label={`Baixar o gráfico ${title}`} triggerClassName="analytics__more" triggerContent={<Icon name="chevron-down" />}
         menuClassName="analytics__popover fs-card chart-export" menuRole="dialog" menuWidth={200} panelLabel={`Baixar ${title}`}>
         {({ close }) => <>
           <button type="button" className="chart-export__item" onClick={() => { close(); void run('png'); }}>Baixar PNG</button>

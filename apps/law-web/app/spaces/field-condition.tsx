@@ -1,7 +1,7 @@
 'use client';
 
 import { evaluateFieldCondition, LAW_FIELD_CONDITION_MAX_DEPTH, type LawFieldCondition } from '@fokus/contracts';
-import { StreamIcon } from '../stream-icon';
+import { Icon } from '@fokus/ui';
 
 /** Campo como o construtor o vê: o que basta para citar numa condição e para compor a prévia. */
 export interface ConditionField {
@@ -63,7 +63,7 @@ export function ConditionEditor({ value, onChange, fields, disabled }: {
 }) {
   if (fields.length === 0) return <p className="spaces-muted">Cadastre outro campo para poder condicionar este.</p>;
   if (!value) {
-    return <button type="button" className="spaces-add" disabled={disabled} onClick={() => onChange({ connector: 'and', items: [newLeaf(fields)] })}><StreamIcon name="Add-Square--Streamline-Ultimate.png" /> Condição</button>;
+    return <button type="button" className="spaces-add" disabled={disabled} onClick={() => onChange({ connector: 'and', items: [newLeaf(fields)] })}><Icon name="square-plus" /> Condição</button>;
   }
   // A raiz precisa ser um grupo para o editor oferecer o conector; uma condição solta vira um grupo "e" de um item.
   const root: Group = isGroup(value) ? value : { connector: 'and', items: [value] };
@@ -87,7 +87,7 @@ export function ConditionEditor({ value, onChange, fields, disabled }: {
           ))}
           <div className="cond-actions">
             <button type="button" disabled={disabled}
-              onClick={() => edit(path, (target) => isGroup(target) ? { ...target, items: [...target.items, newLeaf(fields)] } : target)}><StreamIcon name="Add-Square--Streamline-Ultimate.png" /> Condição</button>
+              onClick={() => edit(path, (target) => isGroup(target) ? { ...target, items: [...target.items, newLeaf(fields)] } : target)}><Icon name="square-plus" /> Condição</button>
             {depth < LAW_FIELD_CONDITION_MAX_DEPTH ? (
               <button type="button" disabled={disabled}
                 onClick={() => edit(path, (target) => isGroup(target)
@@ -128,7 +128,7 @@ export function ConditionEditor({ value, onChange, fields, disabled }: {
           )
         ) : null}
         <button type="button" className="cond-remove" aria-label="Remover condição" disabled={disabled}
-          onClick={() => edit(path, () => null)}><StreamIcon name="Remove-Square--Streamline-Ultimate.png" /></button>
+          onClick={() => edit(path, () => null)}><Icon name="x" /></button>
       </span>
     );
   };

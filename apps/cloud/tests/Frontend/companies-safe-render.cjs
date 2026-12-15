@@ -7,7 +7,7 @@ const vm = require('node:vm');
 
 const root = path.resolve(__dirname, '../..');
 const page = fs.readFileSync(path.join(root, 'public/portal/companies.html'), 'utf8');
-const script = [...page.matchAll(/<script>([\s\S]*?)<\/script>/g)].at(-1)?.[1];
+const script = [...page.matchAll(/<script>([\s\S]*?)<\/script>/gi)].at(-1)?.[1];
 
 assert.ok(script, 'O script de seleção de empresa não foi encontrado.');
 assert.doesNotMatch(script, /innerHTML/, 'Dados de empresa não podem ser interpolados como HTML.');

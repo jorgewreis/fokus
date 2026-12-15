@@ -1,0 +1,5 @@
+/* Regras vindas de tasks.css (REI-777): só este componente as desenha, então carregam com ele. */
+.signature-stage { display: grid; gap: 6px; margin: 10px 0; padding: 10px; border: 1px solid var(--task-line); border-radius: var(--law-radius-sm); font-size: 13px; }
+.signature-stage__title { margin: 0; font-size: 13px; }
+.signature-stage__status, .signature-stage__next, .signature-stage__blocked, .signature-stage__disclaimer { margin: 0; }
+.signature-stage__history { margin: 0; padding-left: 18px; color: var(--law-ink-soft); font-size: 12px; }

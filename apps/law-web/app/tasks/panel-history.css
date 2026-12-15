@@ -1,0 +1,16 @@
+/* Regras vindas de tasks.css (REI-777): só este componente as desenha, então carregam com ele. */
+/* REI-635: origem do modelo + alteração, responsável e data legíveis. */
+.panel-change-history { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--task-line); border-radius: var(--law-radius-sm); background: var(--law-surface); }
+.panel-change-history h3 { margin: 0; font-size: 13px; font-weight: 600; }
+.panel-change-history__origin { margin: 0; color: var(--law-ink); font-size: 12px; line-height: 1.4; }
+.panel-change-history__list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; counter-reset: history; }
+.panel-change-history__event { display: grid; gap: 4px; padding: 8px 10px; border: 1px solid var(--task-line); border-radius: var(--law-radius-sm); background: var(--task-soft); font-size: 12px; counter-increment: history; }
+.panel-change-history__event::before { content: counter(history) "."; color: var(--law-ink-soft); font-weight: 600; }
+.panel-change-history__change { color: var(--law-ink); font-weight: 600; }
+.panel-change-history__meta { display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--law-ink-soft); }
+.panel-change-history__date { font-variant-numeric: tabular-nums; }
+.panel-change-history__actor { color: var(--law-ink); }
+@media (max-width: 480px) {
+  .panel-change-history { padding: 10px; }
+  .panel-change-history__meta { gap: 2px 8px; }
+}

@@ -35,6 +35,14 @@ Desde 05/12/2026 o módulo é exibido num iframe do shell da Vara e publicado em
 
 3. Instale o PM2 para o usuário do site (`npm install -g pm2`) e registre a inicialização automática (`pm2 startup`).
 
+### Logs do vhost do Law
+
+Use o formato `law_private` e o `map` de [`infra/law/nginx.conf`](../../infra/law/nginx.conf) no contexto `http` do Nginx. Aplique esse formato apenas ao `access_log` do vhost Law, preservando o caminho e a rotação dos arquivos de cada ambiente. O formato registra método, serviço, status, duração e identificadores gerados. `upstreamRequestId` permite localizar a mesma requisição no log da API.
+
+Configure `error_log /dev/null;` no bloco `server` do Law. O log de erro HTTP nativo do Nginx pode incluir a URL completa. Consulte os status 4xx e 5xx pelo log de acesso sanitizado, erros da aplicação no PM2 e erros de inicialização do Nginx no log global. Confira o vhost de 80 e 443 e a configuração herdada de locais e includes para evitar um segundo log de acesso com a URL.
+
+Em DEV, verifique a sintaxe e confira uma requisição sintética com marcadores de caminho, query, cabeçalho e corpo. O registro deve conter apenas os campos do formato, com o `upstreamRequestId` igual ao `x-request-id` da resposta da API. A configuração do CloudPanel é aplicada separadamente ao deploy do código.
+
 ## 3. Cliente OIDC no Fokus Cloud
 
 O administrador do Fokus Cloud cadastra um cliente OIDC para o módulo, com redirect URI `https://law.ios1vcrime.com.br/auth/callback`, escopo `openid`, PKCE obrigatório e MFA exigido. O token deve trazer `email_verified=true`, `acr` e `amr` com MFA, além da claim de CPF, conforme o REI-505 e o REI-535. Guarde o `client_id` e o emissor para os arquivos de ambiente.
@@ -170,12 +178,14 @@ Mais de um ambiente no mesmo VPS: cada um tem o próprio usuário do site no Clo
 
 ## 12. Publicar e reverter
 
-Publicação: rode o workflow do ambiente com `ref`. O job confere entradas, (em produção) exige que os checks do GitHub Actions do commit tenham terminado em sucesso, roda typecheck e testes da API, monta o bundle, envia para `releases/<sha>` e, no servidor:
+Publicação: rode o workflow do ambiente com `ref`. O job confere entradas, roda typecheck e testes da API, monta o bundle, envia para `releases/<sha>` e, no servidor:
 
-1. lista as migrações pendentes (`migrate.mjs --list`). Se houver e `apply_migrations` for `false`, para ali e nada muda; com `true`, aplica com a conta `fokus_migr`;
+1. lista as migrações pendentes (`migrate.mjs --list`) com a conta da aplicação. A prévia funciona em banco vazio, com o registro antigo sem checksum ou com o registro atual. Se houver pendências e `apply_migrations` for `false`, para antes da ativação. Com `true`, usa `fokus_migr` para aplicar sob trava;
 2. troca `current` para a release nova;
 3. `pm2 startOrReload` com o `ecosystem.config.cjs` da própria release (`wait_ready`: a instância antiga da API só cai quando a nova já atende) e confere no `pm2 jlist` que os processos assumiram a pasta nova; se o PM2 não trocar, cai para `delete` + `start`;
 4. espera `/health/ready` da API e `/signed-out` do web; mantém as 5 releases mais recentes.
+
+Promoção: acione a [publicação DEV](../../.github/workflows/law-dev-deploy.yml) em `develop` com o SHA completo. Quando a publicação e a conferência do vhost passam, ela guarda a evidência `law-dev-rehearsal-<sha>` no run. A produção aceita esse mesmo SHA, ou uma tag `law-vX.Y.Z` que aponte para ele, se o commit já estiver integrado na `main` que iniciou o workflow. O gate também exige CI verde em `develop` para cada workflow Law cujos filtros de push sejam atingidos pelo diff do commit com seu primeiro pai. Refaça o ensaio se o artefato expirar. A revisão no environment `law-prod` e o aceite da REI-694 continuam obrigatórios. A configuração administrativa do environment e a proteção da `main` seguem o aceite operacional.
 
 Reversão: rode o mesmo workflow com `rollback_to=<sha completo>` de uma release ainda em `releases/`. Não há build, rsync nem migração; só a troca de `current` e a recarga. Por isso toda migração precisa ser de expansão (criar coluna/tabela/índice, nunca remover nem renomear o que a release anterior usa); a remoção vem numa migração posterior, depois que nenhuma release em uso depende do que sai (expand/contract). O log do deploy que falhou já indica o `rollback_to` da release anterior.
 

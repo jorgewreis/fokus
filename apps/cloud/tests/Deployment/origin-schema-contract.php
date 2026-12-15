@@ -52,6 +52,10 @@ function originAllowedColumns(): array
         ['platform_admins', 'session_generation', 'int unsigned', 'NO'],
         // Usage ingestion credential reference (2026_12_14).
         ['usage_snapshots', 'credential_id', 'char(30)', 'YES'],
+        // Voucher code batches (2026_12_15): additive columns only; no existing column changes.
+        ['vouchers', 'code_mode', "enum('single','batch')", 'NO'],
+        ['voucher_redemption_reservations', 'voucher_code_id', 'char(30)', 'YES'],
+        ['voucher_redemptions', 'voucher_code_id', 'char(30)', 'YES'],
     ];
     $tables = [
         'oidc_authorization_codes' => [
@@ -80,6 +84,21 @@ function originAllowedColumns(): array
             'id' => ['char(30)', 'NO'], 'name' => ['varchar(120)', 'NO'], 'product_id' => ['char(30)', 'NO'],
             'company_id' => ['char(30)', 'YES'], 'secret_hash' => ['char(64)', 'NO'], 'previous_secret_hash' => ['char(64)', 'YES'],
             'previous_expires_at' => ['timestamp', 'YES'], 'last_used_at' => ['timestamp', 'YES'], 'revoked_at' => ['timestamp', 'YES'],
+            'created_at' => ['timestamp', 'YES'], 'updated_at' => ['timestamp', 'YES'],
+        ],
+        'voucher_code_batches' => [
+            'id' => ['char(30)', 'NO'], 'voucher_id' => ['char(30)', 'NO'], 'quantity' => ['int unsigned', 'NO'],
+            'prefix' => ['varchar(6)', 'NO'], 'status' => ["enum('aguardando_confirmacao','ativo','revogado','descartado')", 'NO'],
+            'reason' => ['text', 'YES'], 'file_sha256' => ['char(64)', 'YES'], 'created_by_platform_admin_id' => ['char(30)', 'NO'],
+            'activated_by_platform_admin_id' => ['char(30)', 'YES'], 'activated_at' => ['timestamp', 'YES'],
+            'revoked_by_platform_admin_id' => ['char(30)', 'YES'], 'revoked_at' => ['timestamp', 'YES'],
+            'created_at' => ['timestamp', 'YES'], 'updated_at' => ['timestamp', 'YES'],
+        ],
+        'voucher_codes' => [
+            'id' => ['char(30)', 'NO'], 'batch_id' => ['char(30)', 'NO'], 'voucher_id' => ['char(30)', 'NO'],
+            'serial' => ['int unsigned', 'NO'], 'code_hash' => ['char(64)', 'NO'], 'hash_version' => ['tinyint unsigned', 'NO'],
+            'code_hint' => ['char(4)', 'NO'], 'status' => ["enum('disponivel','resgatado','revogado')", 'NO'],
+            'redeemed_company_id' => ['char(30)', 'YES'], 'redeemed_at' => ['timestamp', 'YES'], 'revoked_at' => ['timestamp', 'YES'],
             'created_at' => ['timestamp', 'YES'], 'updated_at' => ['timestamp', 'YES'],
         ],
         'law_beta_applications' => [
@@ -215,7 +234,7 @@ function originAssertSchemaDelta(array $before, array $after, bool $reversed = f
         return ['scope' => 'Exact origin metadata contract requires MySQL; SQLite exercises functional compatibility only'];
     }
     $rei60 = originRei60Schema();
-    $newTables = $reversed ? [] : ['company_idempotency_requests', 'interest_product_index', 'interest_product_index_state', 'law_beta_applications', 'law_case_publication_reviews', 'law_contact_import_batches', 'law_task_events', 'law_tasks', 'oidc_authorization_codes', 'oidc_mfa_recovery_requests', 'oidc_recovery_codes', 'platform_mfa_reset_tokens', 'platform_session_authorities', 'usage_ingestion_credentials'];
+    $newTables = $reversed ? [] : ['company_idempotency_requests', 'interest_product_index', 'interest_product_index_state', 'law_beta_applications', 'law_case_publication_reviews', 'law_contact_import_batches', 'law_task_events', 'law_tasks', 'oidc_authorization_codes', 'oidc_mfa_recovery_requests', 'oidc_recovery_codes', 'platform_mfa_reset_tokens', 'platform_session_authorities', 'usage_ingestion_credentials', 'voucher_code_batches', 'voucher_codes'];
     $added = [];
     foreach ($after['columns'] as $row) {
         if (! in_array($row, $before['columns'], true)) {
@@ -240,6 +259,10 @@ function originAssertSchemaDelta(array $before, array $after, bool $reversed = f
     $reviewedKeys = [
         ['users', 'users_platform_admin_id_unique'], ['users', 'users_platform_admin_id_foreign'],
         ['usage_snapshots', 'usage_snapshots_credential_id_foreign'],
+        ['voucher_redemption_reservations', 'voucher_reservations_code_status_idx'], ['voucher_redemption_reservations', 'voucher_reservations_voucher_code_id_foreign'],
+        ['voucher_redemptions', 'voucher_redemptions_voucher_code_unique'], ['voucher_redemptions', 'voucher_redemptions_voucher_code_id_foreign'],
+        // Audit system-events and summary filter (2026_12_15_000002): additive index only.
+        ['platform_audit_events', 'pae_actor_created_idx'],
     ];
     foreach (['indexes', 'foreign_keys', 'tables'] as $kind) {
         $retained = array_values(array_filter($after[$kind], fn ($row) => ! in_array($row[0], $newTables, true)
@@ -268,6 +291,27 @@ function originAssertSchemaDelta(array $before, array $after, bool $reversed = f
         originRequire(count($credentialForeign) === 1 && $credentialForeign[0][2] === 'credential_id' && $credentialForeign[0][4] === 'usage_ingestion_credentials' && $credentialForeign[0][5] === 'id' && $credentialForeign[0][7] === 'RESTRICT', 'usage credential foreign key changed');
         $credentialIndex = array_values(array_filter($after['indexes'], fn ($row) => $row[0] === 'usage_snapshots' && $row[1] === 'usage_snapshots_credential_id_foreign'));
         originRequire(count($credentialIndex) === 1 && $credentialIndex[0][4] === 'credential_id', 'usage credential index changed');
+        $reservationCodeIndex = array_values(array_filter($after['indexes'], fn ($row) => $row[0] === 'voucher_redemption_reservations' && $row[1] === 'voucher_reservations_code_status_idx'));
+        originRequire(count($reservationCodeIndex) === 2 && $reservationCodeIndex[0][2] === 1 && $reservationCodeIndex[0][4] === 'voucher_code_id' && $reservationCodeIndex[1][4] === 'status', 'voucher reservation code index changed');
+        $reservationCodeForeign = array_values(array_filter($after['foreign_keys'], fn ($row) => $row[0] === 'voucher_redemption_reservations' && $row[1] === 'voucher_reservations_voucher_code_id_foreign'));
+        originRequire(count($reservationCodeForeign) === 1 && $reservationCodeForeign[0][2] === 'voucher_code_id' && $reservationCodeForeign[0][4] === 'voucher_codes' && $reservationCodeForeign[0][5] === 'id' && $reservationCodeForeign[0][7] === 'RESTRICT', 'voucher reservation code foreign key changed');
+        $redemptionCodeUnique = array_values(array_filter($after['indexes'], fn ($row) => $row[0] === 'voucher_redemptions' && $row[1] === 'voucher_redemptions_voucher_code_unique'));
+        originRequire(count($redemptionCodeUnique) === 1 && $redemptionCodeUnique[0][2] === 0 && $redemptionCodeUnique[0][4] === 'voucher_code_id', 'voucher redemption single-use key changed');
+        $redemptionCodeForeign = array_values(array_filter($after['foreign_keys'], fn ($row) => $row[0] === 'voucher_redemptions' && $row[1] === 'voucher_redemptions_voucher_code_id_foreign'));
+        originRequire(count($redemptionCodeForeign) === 1 && $redemptionCodeForeign[0][2] === 'voucher_code_id' && $redemptionCodeForeign[0][4] === 'voucher_codes' && $redemptionCodeForeign[0][5] === 'id' && $redemptionCodeForeign[0][7] === 'RESTRICT', 'voucher redemption code foreign key changed');
+        $codeKeys = array_values(array_filter($after['indexes'], fn ($row) => $row[0] === 'voucher_codes' && in_array($row[1], ['voucher_codes_code_hash_unique', 'voucher_codes_batch_serial_unique', 'voucher_codes_batch_company_unique'], true)));
+        originRequire(originNormalizeMetadata($codeKeys) === originNormalizeMetadata([
+            ['voucher_codes', 'voucher_codes_batch_company_unique', 0, 1, 'batch_id', 'A', null, 'BTREE', 'YES', null],
+            ['voucher_codes', 'voucher_codes_batch_company_unique', 0, 2, 'redeemed_company_id', 'A', null, 'BTREE', 'YES', null],
+            ['voucher_codes', 'voucher_codes_batch_serial_unique', 0, 1, 'batch_id', 'A', null, 'BTREE', 'YES', null],
+            ['voucher_codes', 'voucher_codes_batch_serial_unique', 0, 2, 'serial', 'A', null, 'BTREE', 'YES', null],
+            ['voucher_codes', 'voucher_codes_code_hash_unique', 0, 1, 'code_hash', 'A', null, 'BTREE', 'YES', null],
+        ]), 'voucher code unique keys changed');
+        $auditActorIndex = array_values(array_filter($after['indexes'], fn ($row) => $row[0] === 'platform_audit_events' && $row[1] === 'pae_actor_created_idx'));
+        originRequire(originNormalizeMetadata($auditActorIndex) === originNormalizeMetadata([
+            ['platform_audit_events', 'pae_actor_created_idx', 1, 1, 'actor_type', 'A', null, 'BTREE', 'YES', null],
+            ['platform_audit_events', 'pae_actor_created_idx', 1, 2, 'created_at', 'A', null, 'BTREE', 'YES', null],
+        ]), 'audit actor and period index changed');
         $index = array_values(array_filter($after['indexes'], fn ($row) => $row[0] === 'law_cases' && $row[1] === 'law_cases_last_official_movement_at_index'));
         originRequire(count($index) === 1 && $index[0][2] === 1 && $index[0][3] === 1 && $index[0][4] === 'last_official_movement_at', 'projection index definition changed');
         $productIndex = array_values(array_filter($after['indexes'], fn ($row) => $row[0] === 'interest_product_index' && $row[1] === 'interest_product_index_product_code_interest_id_index'));

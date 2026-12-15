@@ -1,13 +1,13 @@
-<link data-page-css="companies" rel="stylesheet" href="/backoffice/assets/css/pages/companies.css?v=20261115-placeholder-contrast-v1" />
+<link data-page-css="companies" rel="stylesheet" href="/backoffice/assets/css/pages/companies.css?v=20261215-rei-792-etapa-4c-empresas" />
 
-<main class="backoffice-companies-page backoffice-records-page container-page fs-container-fluid" aria-labelledby="companies-page-title">
-    <header class="fs-page-layout">
+<main class="backoffice-companies-page backoffice-records-page backoffice-list-page container-page fs-container-fluid" aria-labelledby="companies-page-title">
+    <header class="fs-page-layout backoffice-list-header">
         <div class="fs-page-header-display">
-            <span>Admin</span>
+            <span>Cadastros</span>
             <h1 id="companies-page-title">Empresas</h1>
-            <p>Gestão e cadastro de Pessoas Físicas e Jurídicas</p>
+            <p>Cadastre e acompanhe pessoas físicas e jurídicas, seus administradores e assinaturas.</p>
         </div>
-        <button class="fs-btn fs-btn-primary fs-width-300" id="company-create" type="button" data-fs-target="#company-drawer">Nova empresa</button>
+        <button class="fs-btn fs-btn-primary backoffice-list-header__action" id="company-create" type="button" data-fs-target="#company-drawer"><img src="/backoffice/assets/icons/Add-Square--Streamline-Ultimate.png" alt="" />Nova empresa</button>
     </header>
 
     <section class="fs-row" aria-label="Resumo das empresas" hidden>
@@ -41,75 +41,90 @@
         </article>
     </section>
 
-    <div id="company-message" class="fs-alert" role="status" aria-live="polite" hidden></div>
+    <div id="company-message" class="fs-alert" role="status" aria-live="polite" aria-atomic="true" hidden></div>
     <div id="company-refresh-page-status" class="fs-alert fs-alert-warning" role="status" aria-live="polite" hidden></div>
-    <div id="company-operation-page-status" class="fs-alert fs-alert-warning" hidden><span data-company-operation-text role="status" aria-live="polite"></span> <button type="button" class="fs-btn fs-btn-outline-primary" data-company-operation-ack>Entendi</button></div>
+    <div id="company-operation-page-status" class="fs-alert fs-alert-warning backoffice-companies-notice" hidden><span data-company-operation-text role="status" aria-live="polite"></span> <button type="button" class="fs-btn fs-btn-outline-primary" data-company-operation-ack>Entendi</button></div>
 
-    <section class="fs-card fs-card-panel" aria-labelledby="company-filter-title">
-        <div class="fs-card-header">
-            <div class="fs-card-header-title">
-                <h2 class="fs-card-title" id="company-filter-title">Filtros</h2>
-                <p class="fs-card-subtitle">Encontre rapidamente um cadastro filtrando por nome, documento ou status.</p>
+    <section class="backoffice-list-panel" aria-labelledby="company-list-title">
+        <div class="backoffice-list-panel__head">
+            <div>
+                <h2 class="backoffice-list-panel__title" id="company-list-title" tabindex="-1">Empresas cadastradas</h2>
+                <p class="backoffice-list-panel__subtitle">Consulte dados, responsáveis, assinaturas e ações disponíveis.</p>
             </div>
+            <span class="backoffice-list-panel__count" id="company-table-summary">Carregando empresas...</span>
         </div>
-        <form id="company-filter-form" class="fs-card-body fs-filter-form">
-                <label class="fs-form-label" for="company-query">
-                    <span>Nome ou termo relevante</span>
-                    <span class="fs-input-group fs-input-group-subtle">
-                        <span class="fs-input-group-text" aria-hidden="true"><img class="fs-input-group-icon" src="/backoffice/assets/icons/Search-Bar--Streamline-Ultimate.png" alt="" /></span>
-                        <input class="fs-form-control fs-width-800" id="company-query" name="q" type="search" placeholder="Nome, CPF ou CNPJ" autocomplete="off" />
-                    </span>
-                </label>
-                <label class="fs-form-label" for="company-status">
-                    <span>Status</span>
-                    <select class="fs-form-select fs-width-500" id="company-status" name="status">
-                        <option value="">Todos os status</option>
-                        <option value="ativa">Ativas</option>
-                        <option value="suspensa">Suspensas</option>
-                        <option value="pendente">Pendentes</option>
-                        <option value="encerrando">Em encerramento</option>
-                        <option value="encerrada">Encerradas</option>
-                    </select>
-                </label>
-                <button class="fs-btn fs-btn-outline-primary fs-width-300 fs-form-action" type="submit">Filtrar</button>
+
+        <form id="company-filter-form" class="fs-filter-form backoffice-list-toolbar" role="search" aria-label="Filtrar empresas">
+            <label class="fs-form-label backoffice-list-field backoffice-list-field--search" for="company-query">
+                <span>Nome ou documento</span>
+                <span class="fs-input-group fs-input-group-subtle">
+                    <span class="fs-input-group-text" aria-hidden="true"><img class="fs-input-group-icon" src="/backoffice/assets/icons/Search-Bar--Streamline-Ultimate.png" alt="" /></span>
+                    <input class="fs-form-control" id="company-query" name="q" type="search" placeholder="Buscar por nome, CPF ou CNPJ" autocomplete="off" />
+                </span>
+            </label>
+            <label class="fs-form-label backoffice-list-field" for="company-status">
+                <span>Status</span>
+                <select class="fs-form-select" id="company-status" name="status">
+                    <option value="">Todos os status</option>
+                    <option value="ativa">Ativas</option>
+                    <option value="suspensa">Suspensas</option>
+                    <option value="pendente">Pendentes</option>
+                    <option value="encerrando">Em encerramento</option>
+                    <option value="encerrada">Encerradas</option>
+                </select>
+            </label>
+            <div class="backoffice-list-toolbar__actions">
+                <button class="fs-btn fs-btn-outline-primary" id="company-filter-submit" type="submit">Filtrar</button>
+                <button class="fs-btn backoffice-btn-ghost" id="company-filter-clear" type="button" hidden>Limpar filtros</button>
+            </div>
         </form>
-    </section>
 
-    <section class="fs-card fs-card-panel" aria-labelledby="company-list-title">
-        <div class="fs-card-header">
-            <div class="fs-card-header-title">
-                <h2 class="fs-card-title" id="company-list-title">Empresas cadastradas</h2>
-                <p class="fs-card-subtitle">Consulte dados, responsáveis, assinaturas e ações disponíveis.</p>
+        <div class="fs-table-responsive fs-datatable backoffice-data-table" data-fs="datatable" data-fs-page-size="1000" aria-busy="true">
+            <table class="fs-table fs-table-records fs-table-hover" aria-labelledby="company-list-title">
+                <thead>
+                    <tr>
+                        <th class="backoffice-col--primary" scope="col">Empresa</th>
+                        <th class="backoffice-col--number" scope="col">Documento</th>
+                        <th class="backoffice-col--status" scope="col">Status</th>
+                        <th class="backoffice-col--number" scope="col">Assinaturas</th>
+                        <th scope="col">Administrador</th>
+                        <th class="backoffice-col--actions" scope="col"><span class="fs-u-visually-hidden">Ações</span></th>
+                    </tr>
+                </thead>
+                <tbody id="company-list"></tbody>
+            </table>
+            <div data-fs-datatable-loading class="backoffice-list-skeleton">
+                <span class="fs-u-visually-hidden">Carregando empresas...</span>
+                <div class="backoffice-list-skeleton__row" aria-hidden="true"><span class="backoffice-skeleton"></span><span class="backoffice-skeleton backoffice-skeleton--short"></span><span class="backoffice-skeleton backoffice-skeleton--short"></span><span class="backoffice-skeleton backoffice-skeleton--tag"></span><span class="backoffice-skeleton backoffice-skeleton--action"></span></div>
+                <div class="backoffice-list-skeleton__row" aria-hidden="true"><span class="backoffice-skeleton backoffice-skeleton--short"></span><span class="backoffice-skeleton"></span><span class="backoffice-skeleton backoffice-skeleton--short"></span><span class="backoffice-skeleton backoffice-skeleton--tag"></span><span class="backoffice-skeleton backoffice-skeleton--action"></span></div>
+                <div class="backoffice-list-skeleton__row" aria-hidden="true"><span class="backoffice-skeleton"></span><span class="backoffice-skeleton backoffice-skeleton--short"></span><span class="backoffice-skeleton"></span><span class="backoffice-skeleton backoffice-skeleton--tag"></span><span class="backoffice-skeleton backoffice-skeleton--action"></span></div>
+                <div class="backoffice-list-skeleton__row" aria-hidden="true"><span class="backoffice-skeleton backoffice-skeleton--short"></span><span class="backoffice-skeleton backoffice-skeleton--short"></span><span class="backoffice-skeleton"></span><span class="backoffice-skeleton backoffice-skeleton--tag"></span><span class="backoffice-skeleton backoffice-skeleton--action"></span></div>
             </div>
-            <span class="fs-card-header-info" id="company-table-summary">Mostrando 0 a 0 de 0 empresas</span>
-        </div>
-        <div class="fs-card-body fs-u-p-0">
-            <div class="fs-table-responsive fs-datatable" data-fs="datatable" data-fs-page-size="1000">
-                <table class="fs-table fs-table-records fs-table-hover" aria-label="Empresas cadastradas">
-                    <thead>
-                <tr><th class="fs-width-600" scope="col">Empresa</th><th class="fs-width-400" scope="col">Documento</th><th class="fs-width-300" scope="col">Status</th><th class="fs-width-200" scope="col">Assinaturas</th><th class="fs-width-600" scope="col">Administrador</th><th class="fs-width-400" scope="col">Ações</th></tr>
-                    </thead>
-                    <tbody id="company-list"><tr><td colspan="6">Carregando empresas...</td></tr></tbody>
-                </table>
-                <p data-fs-datatable-empty class="fs-table-empty" hidden>Nenhuma empresa encontrada com os filtros informados.</p>
-                <p data-fs-datatable-loading class="fs-table-empty" hidden>Carregando empresas...</p>
-                <div data-fs-datatable-error class="fs-alert fs-alert-danger" hidden><span data-fs-datatable-error-message></span></div>
+            <div data-fs-datatable-empty class="backoffice-list-state" hidden>
+                <p class="backoffice-list-state__title" id="company-empty-title">Nenhuma empresa encontrada com os filtros informados.</p>
+                <p class="backoffice-list-state__text" id="company-empty-text">Revise a busca ou o status, ou limpe os filtros para ver todas as empresas.</p>
+            </div>
+            <div data-fs-datatable-error class="backoffice-list-state backoffice-list-state--error" role="alert" hidden>
+                <p class="backoffice-list-state__title">Não foi possível carregar as empresas.</p>
+                <p class="backoffice-list-state__text" data-fs-datatable-error-message></p>
+                <button class="fs-btn fs-btn-outline-primary" id="company-list-retry" type="button">Tentar novamente</button>
             </div>
         </div>
-        <div class="fs-card-footer fs-u-d-flex fs-u-flex-wrap fs-u-align-items-center fs-u-justify-content-between fs-u-gap-3">
-            <span class="fs-u-fs-sm fs-u-color-secondary" id="company-table-footer-summary">Mostrando página 1 de 1 com 0 registros, de um total de 1 páginas.</span>
+
+        <div class="backoffice-list-panel__footer">
+            <span id="company-table-footer-summary">Carregando resultados...</span>
             <nav id="company-pagination" aria-label="Paginação de empresas"></nav>
         </div>
     </section>
 
-    <aside class="fs-offcanvas fs-offcanvas-end backoffice-records-drawer" id="company-drawer" aria-labelledby="company-drawer-title" tabindex="-1">
+    <aside class="fs-offcanvas fs-offcanvas-end backoffice-records-drawer backoffice-list-drawer" id="company-drawer" aria-labelledby="company-drawer-title" tabindex="-1">
         <div class="fs-offcanvas-header">
             <div class="fs-u-d-flex fs-u-flex-column fs-u-gap-1">
-                <span class="fs-u-fs-xs fs-u-color-secondary" id="company-drawer-kicker">EMPRESAS</span>
+                <span class="backoffice-list-drawer__kicker" id="company-drawer-kicker">Empresas</span>
                 <h2 class="fs-offcanvas-title" id="company-drawer-title">Nova empresa</h2>
-                <p class="fs-u-m-0 fs-u-fs-sm fs-u-color-secondary" id="company-drawer-description">Cadastre os dados da empresa e do administrador responsável.</p>
-                <p id="company-refresh-status" class="fs-u-m-0 fs-u-fs-sm" role="status" aria-live="polite" hidden></p>
-                <div id="company-operation-drawer-status" class="fs-u-m-0 fs-u-fs-sm" hidden><span data-company-operation-text role="status" aria-live="polite"></span> <button type="button" class="fs-btn fs-btn-outline-primary" data-company-operation-ack>Entendi</button></div>
+                <p class="backoffice-list-drawer__description" id="company-drawer-description">Cadastre os dados da empresa e do administrador responsável.</p>
+                <p id="company-refresh-status" class="backoffice-list-drawer__description backoffice-companies-drawer-status" role="status" aria-live="polite" hidden></p>
+                <div id="company-operation-drawer-status" class="backoffice-companies-notice backoffice-companies-notice--drawer" hidden><span data-company-operation-text role="status" aria-live="polite"></span> <button type="button" class="fs-btn fs-btn-outline-primary" data-company-operation-ack>Entendi</button></div>
             </div>
             <button class="fs-btn-close" id="company-drawer-close" type="button" data-fs-dismiss="offcanvas" aria-label="Fechar painel"></button>
         </div>
@@ -141,14 +156,23 @@
             </section>
             <div class="fs-offcanvas-footer"><button class="fs-btn fs-btn-outline-primary fs-width-300" id="company-form-cancel" type="button">Cancelar</button><button class="fs-btn fs-btn-primary fs-width-400" type="submit" id="company-form-submit">Cadastrar empresa</button></div>
         </form>
-        <section class="fs-offcanvas-body fs-u-d-flex fs-u-flex-column fs-u-gap-4 backoffice-records-view-panel" id="company-view-panel" aria-label="Dados da empresa" hidden>
-            <div class="fs-card"><div class="fs-card-header"><h3 class="fs-card-title">Dados da empresa</h3></div><div class="fs-card-body"><dl><div><dt class="fs-form-label">Empresa</dt><dd id="company-view-name">-</dd></div><div><dt class="fs-form-label">Documento</dt><dd id="company-view-document">-</dd></div><div><dt class="fs-form-label">Status</dt><dd id="company-view-status">-</dd></div></dl></div></div>
-            <div class="fs-card"><div class="fs-card-header"><h3 class="fs-card-title">Administrador responsável</h3></div><div class="fs-card-body"><dl><div><dt class="fs-form-label">Nome completo</dt><dd id="company-view-admin-name">-</dd></div><div><dt class="fs-form-label">CPF</dt><dd id="company-view-admin-cpf">-</dd></div><div><dt class="fs-form-label">E-mail profissional</dt><dd id="company-view-admin-email">-</dd></div><div><dt class="fs-form-label">Assinaturas ativas</dt><dd id="company-view-subscriptions">0</dd></div><div><dt class="fs-form-label">Cadastro</dt><dd id="company-view-created">-</dd></div></dl></div></div>
-            <div class="fs-card"><div class="fs-card-header"><h3 class="fs-card-title">Fokus Law — volume de dados</h3><p class="fs-card-subtitle">Contatos cadastrados e estimativa dos dados desta empresa.</p></div><div class="fs-card-body"><dl><div><dt class="fs-form-label">Cadastros contabilizados</dt><dd id="company-view-contacts-used">-</dd></div><div><dt class="fs-form-label">Limite do módulo assinado</dt><dd id="company-view-contacts-limit">-</dd></div><div><dt class="fs-form-label">Uso da capacidade</dt><dd id="company-view-contacts-percentage">-</dd></div><div><dt class="fs-form-label">Dados dos contatos (estimativa)</dt><dd id="company-view-contacts-storage-estimate">-</dd></div></dl></div></div>
+        <section class="fs-offcanvas-body fs-u-d-flex fs-u-flex-column fs-u-gap-3 backoffice-records-view-panel" id="company-view-panel" aria-label="Dados da empresa" hidden>
+            <section class="fs-card">
+                <div class="fs-card-header"><h3 class="fs-card-title">Dados da empresa</h3></div>
+                <div class="fs-card-body"><dl class="fs-detail-list"><div><dt>Empresa</dt><dd id="company-view-name">-</dd></div><div><dt>Documento</dt><dd id="company-view-document">-</dd></div><div><dt>Status</dt><dd id="company-view-status">-</dd></div></dl></div>
+            </section>
+            <section class="fs-card">
+                <div class="fs-card-header"><h3 class="fs-card-title">Administrador responsável</h3></div>
+                <div class="fs-card-body"><dl class="fs-detail-list"><div><dt>Nome completo</dt><dd id="company-view-admin-name">-</dd></div><div><dt>CPF</dt><dd id="company-view-admin-cpf">-</dd></div><div><dt>E-mail profissional</dt><dd id="company-view-admin-email">-</dd></div><div><dt>Assinaturas ativas</dt><dd id="company-view-subscriptions">0</dd></div><div><dt>Cadastro</dt><dd id="company-view-created">-</dd></div></dl></div>
+            </section>
+            <section class="fs-card">
+                <div class="fs-card-header"><div class="fs-card-header-title"><h3 class="fs-card-title">Fokus Law — volume de dados</h3><p class="fs-card-subtitle">Contatos cadastrados e estimativa dos dados desta empresa.</p></div></div>
+                <div class="fs-card-body"><dl class="fs-detail-list"><div><dt>Cadastros contabilizados</dt><dd id="company-view-contacts-used">-</dd></div><div><dt>Limite do módulo assinado</dt><dd id="company-view-contacts-limit">-</dd></div><div><dt>Uso da capacidade</dt><dd id="company-view-contacts-percentage">-</dd></div><div><dt>Dados dos contatos (estimativa)</dt><dd id="company-view-contacts-storage-estimate">-</dd></div></dl></div>
+            </section>
             <section class="fs-card" aria-labelledby="company-lead-volume-title">
-                <div class="fs-card-header"><h3 class="fs-card-title" id="company-lead-volume-title">Fokus Lead — volume de dados</h3><p class="fs-card-subtitle">Indicadores da operação imobiliária desta empresa.</p></div>
+                <div class="fs-card-header"><div class="fs-card-header-title"><h3 class="fs-card-title" id="company-lead-volume-title">Fokus Lead — volume de dados</h3><p class="fs-card-subtitle">Indicadores da operação imobiliária desta empresa.</p></div></div>
                 <div class="fs-card-body">
-                    <p id="company-view-lead-status" role="status">Não disponível</p>
+                    <p class="fs-u-m-0 fs-u-fs-sm fs-u-color-secondary" id="company-view-lead-status" role="status">Não disponível</p>
                     <dl class="fs-detail-list" id="company-view-lead-metrics" hidden>
                         <div><dt>Imóveis</dt><dd id="company-view-lead-properties">-</dd></div>
                         <div><dt>Empreendimentos</dt><dd id="company-view-lead-developments">-</dd></div>

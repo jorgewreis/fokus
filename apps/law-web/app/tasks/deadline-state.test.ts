@@ -18,9 +18,11 @@ describe('deadlineState', () => {
   });
 
   it('usa um ícone de calendário e um texto para cada estado', () => {
-    expect(DEADLINE_ICON.severe).toBe('Calendar-Skull--Streamline-Ultimate.png');
-    expect(DEADLINE_ICON.none).toBe('Calendar-Question--Streamline-Ultimate.png');
-    expect(DEADLINE_ICON.cancelled).toBe('Calendar-Remove--Streamline-Ultimate.png');
+    expect(DEADLINE_ICON.severe).toEqual({ name: 'calendar-x-2', tone: 'danger', strong: true });
+    expect(DEADLINE_ICON.none.name).toBe('calendar-off');
+    expect(DEADLINE_ICON.cancelled.name).toBe('calendar-minus');
+    // Cada estado tem um desenho próprio: a cor nunca é o único sinal.
+    expect(new Set(Object.values(DEADLINE_ICON).map((icon) => icon.name)).size).toBe(Object.keys(DEADLINE_ICON).length);
     expect(DEADLINE_LABEL.severe).toBe('Vencido há mais de 3 dias');
   });
 });

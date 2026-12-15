@@ -32,12 +32,40 @@ from linux_release_common import ROOT, REPORT, guard, environment, php, run, ada
 # Law service endpoints for registering and inviting people on behalf of the signed in person (REI-728), adds 4 tests and 81 assertions.
 # Second factor retry/normalisation and login form validation (OidcUnitChoiceTest, LoginFormValidationTest), adds 7 tests and 35 assertions.
 # The login form browser check runs in the Node step of CI instead of PHPUnit (LoginFormValidationTest): removes 1 test and 2 assertions.
-EXPECTED_TESTS = 542
-MINIMUM_ASSERTIONS = 3957
+# Voucher confirmation honours paid reservations after pause, audits the status, expires at the exact instant and refuses reactivating archived vouchers (REI-798), adds 4 tests and at least 20 assertions.
+# Failed voucher attempts are limited per company, user and IP in checkout and a valid lookup never consumes the limit (REI-798), adds 2 tests and at least 14 assertions.
+# Voucher code batches: digest-only generation, generator limits, single-use redemption after activation, single codes kept out of the batch format and a refused rollback over generated codes (REI-798), adds 5 tests and at least 53 assertions.
+# Voucher code batch API: one-time CSV, superadmin-only changes, activation gate, discard, revocation that keeps codes in payment, single-code revocation, report and limited lookup, and no shared code on batch vouchers (REI-798), adds 8 tests and at least 126 assertions.
+# Voucher code batch lookup scoped to the voucher naming the redeeming company only for redeemed codes, list batch counts and the generator name (REI-798), adds 2 tests and at least 64 assertions.
+# Audit system events and 24-hour summary: view_all-only system events with a closed field list, literal % and _ in the action filter, clamped pagination, and null counts for restricted profiles (REI-792), adds 8 tests and at least 99 assertions.
+EXPECTED_TESTS = 572
+MINIMUM_ASSERTIONS = 4350
 MAIN_IDENTITY_TESTS = {'Tests\\Unit\\Deployment\\ReleaseIdentityTest::test_valid_snapshot_is_accepted': 1, 'Tests\\Unit\\Deployment\\ReleaseIdentityTest::test_missing_identity_is_rejected': 1, 'Tests\\Unit\\Deployment\\ReleaseIdentityTest::test_invalid_release_is_rejected_without_echoing_input': 1, 'Tests\\Unit\\Deployment\\ReleaseIdentityTest::test_stale_captured_manifest_is_rejected': 1, 'Tests\\Unit\\Deployment\\ReleaseIdentityTest::test_in_place_code_change_is_rejected': 1, 'Tests\\Unit\\Deployment\\ReleaseIdentityTest::test_added_code_is_rejected': 1, 'Tests\\Unit\\Deployment\\ReleaseIdentityTest::test_asset_storage_link_does_not_change_runtime_identity': 1, 'Tests\\Feature\\Deployment\\DeploymentIdentityTest::test_unsealed_checkout_fails_closed_without_debug_details': 4, 'Tests\\Feature\\Deployment\\DeploymentIdentityTest::test_invalid_or_missing_nonce_is_not_reflected': 11, 'Tests\\Feature\\Deployment\\DeploymentIdentityTest::test_existing_health_endpoint_is_preserved': 1, 'Tests\\Feature\\MfaRecoveryTest::test_user_requests_recovery_with_password_and_deadline_is_seven_days': 1, 'Tests\\Feature\\MfaRecoveryTest::test_recovery_request_rejects_wrong_password': 1, 'Tests\\Feature\\MfaRecoveryTest::test_company_admin_approval_revokes_totp_and_unused_codes': 1, 'Tests\\Feature\\MfaRecoveryTest::test_non_admin_member_cannot_approve': 1, 'Tests\\Feature\\MfaRecoveryTest::test_admin_cannot_approve_own_request': 1, 'Tests\\Feature\\MfaRecoveryTest::test_expired_request_cannot_be_approved': 1, 'Tests\\Feature\\MfaRecoveryTest::test_approval_is_cancelled_when_requester_lost_membership_in_the_company': 1, 'Tests\\Feature\\MfaRecoveryTest::test_support_session_cannot_approve_recovery_on_behalf_of_the_company': 1, 'Tests\\Feature\\MfaRecoveryPlatformTest::test_platform_admin_approves_recovery_with_own_identity': 1}
 
 LEAD_TESTS = {'Tests\\Feature\\CompanyAdminTest::test_company_detail_exposes_separate_lead_usage_only_after_platform_authorization': 5, 'Tests\\Feature\\CompanyAdminTest::test_company_detail_permission_is_checked_before_reading_lead_usage': 2, 'Tests\\Feature\\LeadConnectionsTest::test_superuser_credentials_never_execute_application_operation': 7, 'Tests\\Feature\\LeadConnectionsTest::test_runtime_context_is_transaction_local_and_disconnects_on_application_failure': 10, 'Tests\\Feature\\LeadConnectionsTest::test_insecure_configuration_is_rejected_before_connecting': 1, 'Tests\\Feature\\LeadConnectionsTest::test_transaction_pooler_and_missing_ca_are_rejected_before_connecting': 3, 'Tests\\Feature\\LeadConnectionsTest::test_disabled_runtime_never_opens_connection': 1, 'Tests\\Feature\\LeadDatabaseTest::test_context_comes_from_server_session_and_fresh_membership': 2, 'Tests\\Feature\\LeadDatabaseTest::test_manager_role_is_resolved_from_current_membership': 2, 'Tests\\Feature\\LeadDatabaseTest::test_access_revocations_are_checked_before_any_lead_connection': 12, 'Tests\\Feature\\LeadDatabaseTest::test_support_and_cross_company_context_are_blocked': 4, 'Tests\\Feature\\LeadUsageReaderTest::test_unconfigured_metrics_are_unavailable_without_connecting': 1, 'Tests\\Feature\\LeadUsageReaderTest::test_reader_filters_company_and_distinguishes_missing_company_from_zero_usage': 5, 'Tests\\Feature\\LeadUsageReaderTest::test_outage_has_no_fabricated_counts': 3}
 BILLING_TESTS = {
+    'Tests\\Feature\\VoucherRedemptionTest::test_pause_blocks_new_reservations_but_honours_a_paid_reservation_and_audits_the_status': 8,
+    'Tests\\Feature\\VoucherRedemptionTest::test_active_voucher_confirmation_audits_the_active_status': 4,
+    'Tests\\Feature\\VoucherRedemptionTest::test_reservation_at_the_exact_expiry_instant_is_expired_not_confirmed': 6,
+    'Tests\\Feature\\VoucherRedemptionTest::test_archived_voucher_cannot_be_reactivated_or_paused': 6,
+    'Tests\\Feature\\VoucherRedemptionTest::test_repeated_failed_voucher_attempts_are_limited_and_the_limit_expires': 11,
+    'Tests\\Feature\\VoucherRedemptionTest::test_successful_voucher_lookup_does_not_consume_the_failure_limit': 4,
+    'Tests\\Feature\\VoucherRedemptionTest::test_batch_generator_keeps_only_digest_serial_and_hint_and_delivers_codes_once': 20,
+    'Tests\\Feature\\VoucherRedemptionTest::test_batch_generator_refuses_bad_quantity_prefix_and_single_code_vouchers': 6,
+    'Tests\\Feature\\VoucherRedemptionTest::test_batch_code_is_redeemed_once_and_only_after_activation': 22,
+    'Tests\\Feature\\VoucherRedemptionTest::test_paused_or_archived_batch_voucher_refuses_every_code_of_the_batch': 17,
+    'Tests\\Feature\\VoucherRedemptionTest::test_single_voucher_code_cannot_use_the_batch_format': 3,
+    'Tests\\Feature\\VoucherRedemptionTest::test_batch_migration_refuses_to_roll_back_over_generated_codes': 2,
+    'Tests\\Feature\\VoucherCodeBatchApiTest::test_superadmin_generates_a_one_time_csv_with_audit_and_no_plaintext_at_rest': 25,
+    'Tests\\Feature\\VoucherCodeBatchApiTest::test_commercial_admin_lists_batches_but_cannot_change_them': 12,
+    'Tests\\Feature\\VoucherCodeBatchApiTest::test_activation_requires_the_saved_file_confirmation_and_happens_once': 11,
+    'Tests\\Feature\\VoucherCodeBatchApiTest::test_discard_only_before_activation_and_invalidates_every_code': 13,
+    'Tests\\Feature\\VoucherCodeBatchApiTest::test_batch_revocation_keeps_codes_in_payment_and_reports_the_counts': 12,
+    'Tests\\Feature\\VoucherCodeBatchApiTest::test_single_code_revocation_refuses_codes_in_payment_and_is_terminal': 14,
+    'Tests\\Feature\\VoucherCodeBatchApiTest::test_report_and_lookup_show_only_serial_and_final_and_lookup_is_limited': 30,
+    'Tests\\Feature\\VoucherCodeBatchApiTest::test_batch_voucher_never_takes_a_shared_code': 9,
+    'Tests\\Feature\\VoucherCodeBatchApiTest::test_lookup_names_the_redeeming_company_only_for_redeemed_codes_and_stays_inside_the_voucher': 35,
+    'Tests\\Feature\\VoucherCodeBatchApiTest::test_listing_shows_batch_size_pending_state_and_who_generated_the_file': 29,
     'Tests\\Feature\\ReconciliationAndRefundTest::test_closed_or_stale_reconciliation_cannot_change_subscription': 5,
     'Tests\\Feature\\ReconciliationAndRefundTest::test_reconciliation_rechecks_provider_before_applying': 3,
     'Tests\\Feature\\ReconciliationAndRefundTest::test_refund_unconfirmed_response_is_not_executed_or_retried': 10,

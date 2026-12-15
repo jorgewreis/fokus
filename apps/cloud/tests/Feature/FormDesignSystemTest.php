@@ -59,7 +59,9 @@ class FormDesignSystemTest extends TestCase
         $this->assertStringContainsString('module: "/backoffice/assets/js/modules-page.js"', file_get_contents(base_path('public/backoffice/assets/js/backoffice-router.js')));
         $this->assertStringContainsString("document.addEventListener('fs:show'", file_get_contents(base_path('public/backoffice/assets/js/records-page.js')));
         $this->assertStringContainsString('BackofficeRouter.create', $panel);
-        $this->assertStringContainsString('data-sidebar-item="companies"', $panel);
+        // O item de menu de Empresas vem do registro de páginas (REI-792 etapa 4a).
+        $this->assertStringContainsString('route: "empresas", label: "Empresas"', $this->backofficeRegistryEntry('companies'));
+        $this->assertStringContainsString('BackofficeNavigation', $panel);
         $this->assertStringContainsString('data-platform-access-card', $home);
         $this->assertStringContainsString('platform-access.js?v=20261210-mfa-self-reset', $home);
         $this->assertStringContainsString('platform-totp-enroll.js?v=20261210-totp-enroll1', $home);
@@ -175,7 +177,8 @@ class FormDesignSystemTest extends TestCase
         $this->assertStringContainsString('product-view-panel', $products);
         $this->assertStringContainsString('resetDrawerState', $products);
         $this->assertStringContainsString('form.elements.namedItem("code").disabled = true', $products);
-        $this->assertStringContainsString('data-sidebar-item="products"', $this->backofficeShellSource());
+        $this->assertStringContainsString('route: "produtos", aliases: ["catalogo"], label: "Produtos"', $this->backofficeRegistryEntry('products'));
+        $this->assertStringContainsString('role: "superadministrador"', $this->backofficeRegistryEntry('products'));
         $this->assertStringNotContainsString('product-confirm-dialog', $products);
         $this->assertStringNotContainsString('action("deactivate"', $products);
         $this->assertStringNotContainsString('/deactivate', $products);
@@ -275,18 +278,21 @@ class FormDesignSystemTest extends TestCase
         $modules = $modulePage.file_get_contents(base_path('public/backoffice/assets/js/modules-page.js'));
         $panel = $this->backofficeShellSource();
 
-        foreach (['fs-container-fluid', 'fs-card-panel', 'fs-table-responsive', 'fs-table-records', 'fs-pagination', 'fs-offcanvas', 'fs-modal', 'fs-form-control', 'aria-describedby'] as $fragment) {
+        foreach (['fs-container-fluid', 'fs-card-panel', 'fs-table-responsive', 'fs-table-records', 'fs-offcanvas', 'fs-modal', 'fs-form-control', 'aria-describedby'] as $fragment) {
             $this->assertStringContainsString($fragment, $modules, $fragment);
         }
+        // REI-793: fs-pagination é montada só pelo componente único.
+        $this->assertStringContainsString('compact({ attribute: "data-module-page", current: state.page, last: pages })', $modules);
+        $this->assertStringContainsString('<ul class="fs-pagination fs-pagination-compact">', file_get_contents(base_path('public/backoffice/assets/js/backoffice-pagination.js')));
 
         $this->assertStringNotContainsString('<script', $modulePage);
         $this->assertStringNotContainsString('class="form-label', $modulePage);
         $this->assertStringNotContainsString('class="input-label', $modulePage);
         $this->assertStringNotContainsString('class="create-drawer', $modulePage);
 
-        $this->assertStringContainsString('data-sidebar-item="modules"', $panel);
-        $this->assertStringContainsString('modulos: "modules"', file_get_contents(base_path('public/backoffice/assets/js/backoffice-router.js')));
-        $this->assertStringContainsString('modules: "modules"', file_get_contents(base_path('public/backoffice/assets/js/backoffice-router.js')));
+        // Rota /modulos e o endereço antigo /modules abrem a mesma página, pelo registro.
+        $this->assertStringContainsString('route: "modulos", aliases: ["modules"], label: "Módulos"', $this->backofficeRegistryEntry('modules'));
+        $this->assertStringContainsString('module: "/backoffice/assets/js/modules-page.js"', $this->backofficeRegistryEntry('modules'));
         $this->assertStringNotContainsString('disabled title="Em breve">\n                                <span class="sidebar-button-label text-subtitle-sm">Módulos e funcionalidades', $panel);
     }
 
@@ -323,7 +329,8 @@ class FormDesignSystemTest extends TestCase
         $this->assertStringContainsString('backoffice-records-page', $products);
         $this->assertStringContainsString('fs-filter-form', $products);
         $this->assertStringContainsString('fs-table-records', $products);
-        $this->assertStringContainsString('fs-pagination', $productSource);
+        $this->assertStringContainsString('compact({ attribute: "data-product-page", current: currentPage, last: totalPages })', $productSource);
+        $this->assertStringContainsString('<ul class="fs-pagination fs-pagination-compact">', file_get_contents(base_path('public/backoffice/assets/js/backoffice-pagination.js')));
         $this->assertStringContainsString('fs-card fs-card-panel', $products);
         $this->assertStringNotContainsString('<script', $products);
         $this->assertStringNotContainsString('class="form-label', $products);

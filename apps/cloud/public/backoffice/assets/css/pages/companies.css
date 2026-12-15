@@ -1,49 +1,39 @@
-/* Empresas only composes the shared Backoffice record contract. */
-.backoffice-companies-page {
-    box-sizing: border-box;
-    width: min(100% - 40px, 1480px);
-    margin: 0 auto;
-    padding: var(--fs-space-4, 24px) 0 var(--fs-space-6, 60px);
-}
+/*
+ * Empresas no padrão "Página de lista" (REI-792, etapa 4c, quarta página).
+ *
+ * A anatomia (cabeçalho, painel, barra de filtros, tabela, estados e drawer) vem de
+ * components/list-page.css. Aqui ficam só as peças próprias de Empresas: os avisos de
+ * operação anterior (com o botão "Entendi") e de falha na atualização silenciosa da
+ * lista, na página e no drawer. Só tokens; nenhuma cor literal.
+ *
+ * O drawer vai para o <body> (records-page.js): as regras do drawer usam a classe
+ * .backoffice-list-drawer como escopo, não a página.
+ */
 
-.backoffice-companies-page > .fs-page-layout {
-    width: 100%;
-    padding: 0 var(--fs-space-4, 24px) var(--fs-space-3, 16px);
-}
-
-.backoffice-companies-page #company-query::placeholder {
-    opacity: 1;
-}
-
-.backoffice-companies-page > section.fs-card-panel {
-    width: calc(100% - var(--fs-space-3, 16px));
-    margin-inline: auto;
-}
-
-.backoffice-companies-page > .fs-row {
+/* Aviso de operação anterior na página: texto e "Entendi" na mesma linha quando cabem. */
+html[data-role="admin"] .backoffice-companies-page .backoffice-companies-notice:not([hidden]) {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--fs-space-3, 16px);
-    margin-bottom: var(--fs-space-4, 24px);
+    align-items: center;
+    gap: 8px 12px;
 }
 
-.backoffice-companies-page > .fs-row > .fs-card {
-    flex: 1 1 calc(25% - var(--fs-space-3, 16px));
-    min-width: 0;
-    min-height: 132px;
+/* No drawer, os avisos ficam abaixo da descrição, no mesmo corpo de texto. */
+html[data-role="admin"] .backoffice-list-drawer .backoffice-companies-notice--drawer:not([hidden]) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    margin: 4px 0 0;
+    color: var(--backoffice-list-ink);
+    font-size: 13px;
+    line-height: 18px;
+}
+html[data-role="admin"] .backoffice-list-drawer .backoffice-companies-drawer-status {
+    color: var(--backoffice-list-ink);
 }
 
-.backoffice-companies-page > .fs-row .fs-card-body {
-    justify-content: space-between;
-    min-height: 132px;
-}
-
-@media (max-width: 1100px) {
-    .backoffice-companies-page > .fs-row > .fs-card { flex-basis: calc(50% - var(--fs-space-2, 8px)); }
-}
-
-@media (max-width: 680px) {
-    .backoffice-companies-page { width: 100%; padding: var(--fs-space-4, 24px) var(--fs-space-3, 16px) var(--fs-space-5, 32px); }
-    .backoffice-companies-page > .fs-page-layout { padding-inline: 0; }
-    .backoffice-companies-page > .fs-row > .fs-card { flex-basis: 100%; }
+/* A busca mostra o exemplo com opacidade cheia em qualquer largura (company-placeholder-contrast). */
+.backoffice-companies-page #company-query::placeholder {
+    opacity: 1;
 }

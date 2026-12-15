@@ -93,12 +93,12 @@
     --font-size-heading-4: 1.125rem;
     --font-size-heading-5: 1rem;
     --font-size-heading-6: 0.875rem;
-    --font-size-body: 0.75rem;
+    --font-size-body: 0.875rem;
     --font-size-subtitle: 1rem;
     --font-size-subtitle-sm: 0.8rem;
-    --font-size-caption: 0.7rem;
-    --font-size-caption-sm: 0.5rem;
-    --font-size-overline: 0.6875rem;
+    --font-size-caption: 0.75rem;
+    --font-size-caption-sm: 0.75rem;
+    --font-size-overline: 0.75rem;
 
     /* LINE HEIGHTS */
     --line-height-display-1: 4.375rem;

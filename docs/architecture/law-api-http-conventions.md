@@ -20,6 +20,7 @@ Como toda rota da API declara permissão, erros e limites, e o que o servidor ga
   O teto por endereço é o `@fastify/rate-limit` global (REI-688); o login mantém o limite próprio por conta.
 - **Cabeçalhos.** `x-request-id` em toda resposta; `nosniff`, `no-referrer`, CSP `default-src 'none'` e, em produção,
   HSTS (`registerSecurityHeaders`).
+- **Logs de requisição.** A API gera o `x-request-id`, registra o padrão da rota, o método, o status e a duração. O proxy correlaciona pelo `x-request-id` da resposta. Erros registram categorias e códigos de diagnóstico, sem mensagem, SQL ou corpo da requisição.
 
 ## `config.permission`
 

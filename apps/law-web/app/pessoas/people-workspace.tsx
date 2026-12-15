@@ -13,6 +13,7 @@ import { useLawSession } from '../session-context';
 import { PersonDialog, type PersonDialogTarget } from './person-dialog';
 import { natureText } from './person-form-model';
 import { ageOn, calendarDate } from './person-format';
+import { todayInCourt } from '../../lib/dates';
 
 type View = { status: 'loading' } | { status: 'failed' }
   | { status: 'ready'; people: LawPerson[]; nextCursor: string | null; loadingMore: boolean };
@@ -22,7 +23,7 @@ export function PeopleWorkspace() {
   const { authorization } = useLawSession();
   const allowed = Boolean(authorization?.moduleEnabled && authorization.permissions.includes('person.read'));
   const canManage = Boolean(allowed && authorization?.permissions.includes('person.manage'));
-  // Exclusão (REI-746): permissão person.delete, por padrão da magistrada e da chefia; a API confere de novo.
+  // A API só concede person.delete a perfis com acesso a todos os graus de sigilo (REI-820).
   const canDelete = Boolean(canManage && authorization?.permissions.includes('person.delete'));
   return (
     <PageShell className="tasks processes people">
@@ -105,7 +106,7 @@ function People({ canManage, canDelete }: { canManage: boolean; canDelete: boole
     reload();
   }
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayInCourt();
   const filtering = Boolean(query.trim() || nature);
   return (
     <>

@@ -1,7 +1,7 @@
-<link data-page-css="catalog-overview" rel="stylesheet" href="/backoffice/assets/css/pages/catalog-overview.css?v=20261214-rei-792-tokens" />
+<link data-page-css="catalog-overview" rel="stylesheet" href="/backoffice/assets/css/pages/catalog-overview.css?v=20261215-rei-792-etapa-4c-catalogo" />
 
-<main class="backoffice-catalog-overview-page backoffice-records-page container-page fs-container-fluid" aria-labelledby="catalog-overview-title">
-    <header class="fs-page-layout">
+<main class="backoffice-catalog-overview-page backoffice-records-page backoffice-list-page container-page fs-container-fluid" aria-labelledby="catalog-overview-title">
+    <header class="fs-page-layout backoffice-list-header">
         <div class="fs-page-header-display">
             <span>Catálogo</span>
             <h1 id="catalog-overview-title">Visao geral</h1>
@@ -14,11 +14,17 @@
         </nav>
     </header>
 
-    <div class="fs-alert fs-alert-danger" id="catalog-overview-error" role="alert" hidden>
-        <span id="catalog-overview-error-message"></span>
+    <div class="backoffice-list-state backoffice-list-state--error" id="catalog-overview-error" role="alert" hidden>
+        <p class="backoffice-list-state__title">Não foi possível carregar a visão geral do catálogo.</p>
+        <p class="backoffice-list-state__text" id="catalog-overview-error-message"></p>
         <button class="fs-btn fs-btn-outline-primary" type="button" id="catalog-overview-retry">Tentar novamente</button>
     </div>
-    <div class="fs-alert fs-alert-info" id="catalog-overview-loading" role="status" aria-live="polite" aria-busy="true">Carregando visão geral do catálogo…</div>
+    <div class="backoffice-list-panel backoffice-list-skeleton" id="catalog-overview-loading" role="status" aria-live="polite" aria-busy="true">
+        <span class="fs-u-visually-hidden">Carregando visão geral do catálogo…</span>
+        <div class="backoffice-list-skeleton__row" aria-hidden="true"><span class="backoffice-skeleton"></span><span class="backoffice-skeleton backoffice-skeleton--short"></span><span class="backoffice-skeleton backoffice-skeleton--short"></span><span class="backoffice-skeleton backoffice-skeleton--tag"></span></div>
+        <div class="backoffice-list-skeleton__row" aria-hidden="true"><span class="backoffice-skeleton backoffice-skeleton--short"></span><span class="backoffice-skeleton"></span><span class="backoffice-skeleton backoffice-skeleton--tag"></span><span class="backoffice-skeleton backoffice-skeleton--short"></span></div>
+        <div class="backoffice-list-skeleton__row" aria-hidden="true"><span class="backoffice-skeleton"></span><span class="backoffice-skeleton backoffice-skeleton--short"></span><span class="backoffice-skeleton"></span><span class="backoffice-skeleton backoffice-skeleton--tag"></span></div>
+    </div>
 
     <div id="catalog-overview-content" hidden>
         <section class="catalog-overview-metrics" aria-label="Resumo do catálogo">
@@ -47,35 +53,35 @@
             </article>
         </section>
 
-        <section class="fs-card fs-card-panel catalog-overview-section" aria-labelledby="catalog-pending-title">
-            <div class="fs-card-header">
-                <div class="fs-card-header-title"><h2 class="fs-card-title" id="catalog-pending-title">Estado da publicação por produto</h2><p class="fs-card-subtitle">Pendências aparecem primeiro; a versão publicada é exibida para cada produto.</p></div>
-                <span class="fs-card-header-info" id="catalog-pending-count">0 pendentes</span>
+        <section class="backoffice-list-panel catalog-overview-section" aria-labelledby="catalog-pending-title">
+            <div class="backoffice-list-panel__head">
+                <div><h2 class="backoffice-list-panel__title" id="catalog-pending-title" tabindex="-1">Estado da publicação por produto</h2><p class="backoffice-list-panel__subtitle">Pendências aparecem primeiro; a versão publicada é exibida para cada produto.</p></div>
+                <span class="backoffice-list-panel__count" id="catalog-pending-count">0 pendentes</span>
             </div>
-            <div class="fs-card-body fs-u-p-0">
+            <div class="catalog-overview-table">
                 <div class="fs-table-responsive">
                     <table class="fs-table fs-table-records fs-table-hover" aria-label="Produtos pendentes de publicação">
                         <thead><tr><th scope="col">Produto</th><th scope="col">Disponibilidade</th><th scope="col">Publicação</th><th scope="col">Versão publicada</th><th scope="col">Ação</th></tr></thead>
                         <tbody id="catalog-pending-list"></tbody>
                     </table>
                 </div>
-                <p class="catalog-overview-empty fs-table-empty" id="catalog-pending-empty" hidden>Nenhum produto cadastrado.</p>
+                <div class="backoffice-list-state catalog-overview-empty" id="catalog-pending-empty" hidden><p class="backoffice-list-state__title">Nenhum produto cadastrado.</p><p class="backoffice-list-state__text">Cadastre um produto em Produtos para acompanhar a publicação.</p></div>
             </div>
         </section>
 
-        <section class="fs-card fs-card-panel catalog-overview-section" aria-labelledby="catalog-history-title">
-            <div class="fs-card-header">
-                <div class="fs-card-header-title"><h2 class="fs-card-title" id="catalog-history-title">Publicações recentes</h2><p class="fs-card-subtitle">Últimas versões registradas para os produtos.</p></div>
-                <span class="fs-card-header-info" id="catalog-history-count">0 publicações</span>
+        <section class="backoffice-list-panel catalog-overview-section" aria-labelledby="catalog-history-title">
+            <div class="backoffice-list-panel__head">
+                <div><h2 class="backoffice-list-panel__title" id="catalog-history-title">Publicações recentes</h2><p class="backoffice-list-panel__subtitle">Últimas versões registradas para os produtos.</p></div>
+                <span class="backoffice-list-panel__count" id="catalog-history-count">0 publicações</span>
             </div>
-            <div class="fs-card-body fs-u-p-0">
+            <div class="catalog-overview-table">
                 <div class="fs-table-responsive">
                     <table class="fs-table fs-table-records fs-table-hover" aria-label="Histórico recente de publicações do catálogo">
                         <thead><tr><th scope="col">Produto</th><th scope="col">Versão</th><th scope="col">Data</th><th scope="col">Responsável</th><th scope="col">Motivo</th></tr></thead>
                         <tbody id="catalog-history-list"></tbody>
                     </table>
                 </div>
-                <p class="catalog-overview-empty fs-table-empty" id="catalog-history-empty" hidden>Nenhuma publicação registrada.</p>
+                <div class="backoffice-list-state catalog-overview-empty" id="catalog-history-empty" hidden><p class="backoffice-list-state__title">Nenhuma publicação registrada.</p><p class="backoffice-list-state__text">As versões publicadas em Produtos aparecem aqui.</p></div>
             </div>
         </section>
     </div>

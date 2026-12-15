@@ -1,40 +1,42 @@
 
-<main class="backoffice-records-page container-page fs-container-fluid" aria-labelledby="subscriptions-page-title">
-    <header class="fs-page-layout">
+<main class="backoffice-records-page backoffice-list-page container-page fs-container-fluid" aria-labelledby="subscriptions-page-title">
+    <header class="fs-page-layout backoffice-list-header">
         <div class="fs-page-header-display">
             <span>Comercial</span>
             <h1 id="subscriptions-page-title">Assinaturas</h1>
             <p>Consulte contratos, pagamentos, histórico e ações comerciais.</p>
         </div>
-        <button class="fs-btn fs-btn-primary fs-width-300" id="subscription-create-open" type="button">Nova assinatura</button>
+        <button class="fs-btn fs-btn-primary backoffice-list-header__action" id="subscription-create-open" type="button"><img src="/backoffice/assets/icons/Add-Square--Streamline-Ultimate.png" alt="" />Nova assinatura</button>
     </header>
 
     <div class="fs-alert" id="subscription-message" role="status" aria-live="polite" aria-atomic="true" hidden></div>
 
-    <section class="fs-card fs-card-panel" aria-labelledby="subscription-filter-title">
-        <div class="fs-card-header">
-            <div class="fs-card-header-title">
-                <h2 class="fs-card-title" id="subscription-filter-title">Filtros</h2>
-                <p class="fs-card-subtitle">Encontre assinaturas por empresa, produto ou status.</p>
+    <section class="backoffice-list-panel" aria-labelledby="subscription-list-title">
+        <div class="backoffice-list-panel__head">
+            <div>
+                <h2 class="backoffice-list-panel__title" id="subscription-list-title" tabindex="-1">Assinaturas cadastradas</h2>
+                <p class="backoffice-list-panel__subtitle">Consulte a situação comercial e os dados de cada contrato.</p>
             </div>
+            <span class="backoffice-list-panel__count" id="subscription-table-summary">Carregando assinaturas...</span>
         </div>
-        <form class="fs-card-body fs-filter-form" id="subscription-filter-form">
-            <label class="fs-form-label" for="subscription-query">
+
+        <form class="fs-filter-form backoffice-list-toolbar" id="subscription-filter-form" role="search" aria-label="Filtrar assinaturas">
+            <label class="fs-form-label backoffice-list-field backoffice-list-field--search" for="subscription-query">
                 <span>Empresa ou produto</span>
                 <span class="fs-input-group fs-input-group-subtle">
                     <span class="fs-input-group-text" aria-hidden="true"><img class="fs-input-group-icon" src="/backoffice/assets/icons/Search-Bar--Streamline-Ultimate.png" alt="" /></span>
-                    <input class="fs-form-control fs-width-400" id="subscription-query" name="q" type="search" placeholder="Empresa ou produto" autocomplete="off" />
+                    <input class="fs-form-control" id="subscription-query" name="q" type="search" placeholder="Buscar por empresa ou produto" autocomplete="off" />
                 </span>
             </label>
-            <label class="fs-form-label" for="subscription-product">
+            <label class="fs-form-label backoffice-list-field" for="subscription-product">
                 <span>Produto</span>
-                <select class="fs-form-select fs-width-500" id="subscription-product" name="product_id">
+                <select class="fs-form-select" id="subscription-product" name="product_id">
                     <option value="">Todos os produtos</option>
                 </select>
             </label>
-            <label class="fs-form-label" for="subscription-status">
+            <label class="fs-form-label backoffice-list-field" for="subscription-status">
                 <span>Status</span>
-                <select class="fs-form-select fs-width-500" id="subscription-status" name="status">
+                <select class="fs-form-select" id="subscription-status" name="status">
                     <option value="">Todos os status</option>
                     <option value="aguardando_pagamento">Aguardando pagamento</option>
                     <option value="ativa">Ativa</option>
@@ -44,49 +46,55 @@
                     <option value="encerrada">Encerrada</option>
                 </select>
             </label>
-            <button class="fs-btn fs-btn-outline-primary fs-width-300 fs-form-action" type="submit">Filtrar</button>
+            <div class="backoffice-list-toolbar__actions">
+                <button class="fs-btn fs-btn-outline-primary" id="subscription-filter-submit" type="submit">Filtrar</button>
+                <button class="fs-btn backoffice-btn-ghost" id="subscription-filter-clear" type="button" hidden>Limpar filtros</button>
+            </div>
         </form>
-    </section>
 
-    <section class="fs-card fs-card-panel" aria-labelledby="subscription-list-title">
-        <div class="fs-card-header">
-            <div class="fs-card-header-title">
-                <h2 class="fs-card-title" id="subscription-list-title">Assinaturas cadastradas</h2>
-                <p class="fs-card-subtitle">Consulte a situação comercial e os dados de cada contrato.</p>
+        <div class="fs-table-responsive fs-datatable backoffice-data-table" data-fs="datatable" data-fs-page-size="15" aria-busy="true">
+            <table class="fs-table fs-table-records fs-table-hover" aria-labelledby="subscription-list-title">
+                <thead>
+                    <tr>
+                        <th class="backoffice-col--primary" scope="col">Empresa</th>
+                        <th scope="col">Produto</th>
+                        <th scope="col">Plano</th>
+                        <th class="backoffice-col--status" scope="col">Status</th>
+                        <th scope="col">Vigência</th>
+                        <th scope="col">Valor</th>
+                        <th class="backoffice-col--action" scope="col"><span class="fs-u-visually-hidden">Ações</span></th>
+                    </tr>
+                </thead>
+                <tbody id="subscription-list"></tbody>
+            </table>
+            <div data-fs-datatable-loading class="backoffice-list-skeleton">
+                <span class="fs-u-visually-hidden">Carregando assinaturas...</span>
+                <div class="backoffice-list-skeleton__row" aria-hidden="true"><span class="backoffice-skeleton"></span><span class="backoffice-skeleton backoffice-skeleton--short"></span><span class="backoffice-skeleton backoffice-skeleton--short"></span><span class="backoffice-skeleton backoffice-skeleton--tag"></span><span class="backoffice-skeleton backoffice-skeleton--action"></span></div>
+                <div class="backoffice-list-skeleton__row" aria-hidden="true"><span class="backoffice-skeleton backoffice-skeleton--short"></span><span class="backoffice-skeleton"></span><span class="backoffice-skeleton backoffice-skeleton--short"></span><span class="backoffice-skeleton backoffice-skeleton--tag"></span><span class="backoffice-skeleton backoffice-skeleton--action"></span></div>
+                <div class="backoffice-list-skeleton__row" aria-hidden="true"><span class="backoffice-skeleton"></span><span class="backoffice-skeleton backoffice-skeleton--short"></span><span class="backoffice-skeleton"></span><span class="backoffice-skeleton backoffice-skeleton--tag"></span><span class="backoffice-skeleton backoffice-skeleton--action"></span></div>
+                <div class="backoffice-list-skeleton__row" aria-hidden="true"><span class="backoffice-skeleton backoffice-skeleton--short"></span><span class="backoffice-skeleton backoffice-skeleton--short"></span><span class="backoffice-skeleton"></span><span class="backoffice-skeleton backoffice-skeleton--tag"></span><span class="backoffice-skeleton backoffice-skeleton--action"></span></div>
             </div>
-            <span class="fs-card-header-info" id="subscription-table-summary">Carregando assinaturas...</span>
-        </div>
-        <div class="fs-card-body fs-u-p-0">
-            <div class="fs-table-responsive fs-datatable" data-fs="datatable" data-fs-page-size="15" aria-busy="true">
-                <table class="fs-table fs-table-records fs-table-hover" aria-label="Assinaturas cadastradas">
-                    <thead>
-                        <tr>
-                            <th class="fs-width-600" scope="col">Empresa</th>
-                            <th class="fs-width-400" scope="col">Produto</th>
-                            <th class="fs-width-400" scope="col">Plano</th>
-                            <th class="fs-width-500" scope="col">Status</th>
-                            <th class="fs-width-400" scope="col">Vigência</th>
-                            <th class="fs-width-300" scope="col">Valor</th>
-                            <th class="fs-width-400" scope="col">Ações</th>
-                        </tr>
-                    </thead>
-                    <tbody id="subscription-list"></tbody>
-                </table>
-                <p data-fs-datatable-empty class="fs-table-empty" hidden>Nenhuma assinatura encontrada com os filtros informados.</p>
-                <p data-fs-datatable-loading class="fs-table-empty">Carregando assinaturas...</p>
-                <div data-fs-datatable-error class="fs-alert fs-alert-danger" role="alert" hidden><span data-fs-datatable-error-message></span></div>
+            <div data-fs-datatable-empty class="backoffice-list-state" hidden>
+                <p class="backoffice-list-state__title">Nenhuma assinatura encontrada com os filtros informados.</p>
+                <p class="backoffice-list-state__text">Revise a busca, o produto ou o status, ou limpe os filtros para ver todas as assinaturas.</p>
+            </div>
+            <div data-fs-datatable-error class="backoffice-list-state backoffice-list-state--error" role="alert" hidden>
+                <p class="backoffice-list-state__title">Não foi possível carregar as assinaturas.</p>
+                <p class="backoffice-list-state__text" data-fs-datatable-error-message></p>
+                <button class="fs-btn fs-btn-outline-primary" id="subscription-list-retry" type="button">Tentar novamente</button>
             </div>
         </div>
-        <div class="fs-card-footer fs-u-d-flex fs-u-flex-wrap fs-u-align-items-center fs-u-justify-content-between fs-u-gap-3">
-            <span class="fs-u-fs-sm fs-u-color-secondary" id="subscription-table-footer-summary">Carregando resultados...</span>
+
+        <div class="backoffice-list-panel__footer">
+            <span id="subscription-table-footer-summary">Carregando resultados...</span>
             <nav id="subscription-pagination" aria-label="Paginação de assinaturas"></nav>
         </div>
     </section>
 
     <button id="subscription-create-trigger" type="button" data-fs="offcanvas" data-fs-target="#subscription-create-drawer" aria-label="Abrir criação de assinatura" hidden></button>
-    <aside class="fs-offcanvas fs-offcanvas-end backoffice-records-drawer" id="subscription-create-drawer" aria-labelledby="subscription-create-title" tabindex="-1">
+    <aside class="fs-offcanvas fs-offcanvas-end backoffice-records-drawer backoffice-list-drawer" id="subscription-create-drawer" aria-labelledby="subscription-create-title" tabindex="-1">
         <div class="fs-offcanvas-header">
-            <div class="fs-u-d-flex fs-u-flex-column fs-u-gap-1"><span class="fs-u-fs-xs fs-u-color-secondary">CHECKOUT ASSISTIDO</span><h2 class="fs-offcanvas-title" id="subscription-create-title">Nova assinatura</h2><p class="fs-u-m-0 fs-u-fs-sm fs-u-color-secondary">Selecione a empresa e uma oferta publicada.</p></div>
+            <div class="fs-u-d-flex fs-u-flex-column fs-u-gap-1"><span class="backoffice-list-drawer__kicker">Checkout assistido</span><h2 class="fs-offcanvas-title" id="subscription-create-title">Nova assinatura</h2><p class="backoffice-list-drawer__description">Selecione a empresa e uma oferta publicada.</p></div>
             <button class="fs-btn-close" type="button" data-fs-dismiss="offcanvas" aria-label="Fechar painel"></button>
         </div>
         <form id="subscription-create-form" class="fs-offcanvas-body fs-form">
@@ -114,12 +122,12 @@
     </aside>
 
     <button id="subscription-drawer-trigger" type="button" data-fs="offcanvas" data-fs-target="#subscription-drawer" aria-label="Abrir detalhes da assinatura" hidden></button>
-    <aside class="fs-offcanvas fs-offcanvas-end backoffice-records-drawer" id="subscription-drawer" aria-labelledby="subscription-drawer-title" tabindex="-1">
+    <aside class="fs-offcanvas fs-offcanvas-end backoffice-records-drawer backoffice-list-drawer" id="subscription-drawer" aria-labelledby="subscription-drawer-title" tabindex="-1">
         <div class="fs-offcanvas-header">
             <div class="fs-u-d-flex fs-u-flex-column fs-u-gap-1">
-                <span class="fs-u-fs-xs fs-u-color-secondary" id="subscription-drawer-kicker">CONSULTA COMERCIAL</span>
+                <span class="backoffice-list-drawer__kicker" id="subscription-drawer-kicker">Consulta comercial</span>
                 <h2 class="fs-offcanvas-title" id="subscription-drawer-title">Detalhes da assinatura</h2>
-                <p class="fs-u-m-0 fs-u-fs-sm fs-u-color-secondary" id="subscription-drawer-description">Consulte os dados comerciais, pagamentos e histórico.</p>
+                <p class="backoffice-list-drawer__description" id="subscription-drawer-description">Consulte os dados comerciais, pagamentos e histórico.</p>
             </div>
             <button class="fs-btn-close" id="subscription-drawer-close" type="button" data-fs-dismiss="offcanvas" aria-label="Fechar painel"></button>
         </div>
@@ -199,20 +207,6 @@
         <div class="fs-offcanvas-footer" id="subscription-action-footer" hidden>
             <button class="fs-btn fs-btn-outline-primary" id="subscription-action-reset" type="reset" form="subscription-change-form">Limpar ação</button>
             <button class="fs-btn fs-btn-primary" id="subscription-action-submit" type="submit" form="subscription-change-form">Revisar alteração</button>
-        </div>
-        <button id="subscription-confirm-trigger" type="button" data-fs="modal" data-fs-target="#subscription-confirm-dialog" aria-label="Confirmar encerramento" hidden></button>
-        <div class="fs-modal fs-confirmation-dialog" id="subscription-confirm-dialog" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="subscription-confirm-title" aria-describedby="subscription-confirm-description">
-            <div class="fs-modal-dialog"><div class="fs-modal-content">
-                <div class="fs-modal-header">
-                    <div class="fs-confirmation-dialog-heading"><span class="fs-confirmation-dialog-kicker">AÇÃO COMERCIAL</span><h2 class="fs-modal-title" id="subscription-confirm-title">Encerrar assinatura imediatamente?</h2><p class="fs-confirmation-dialog-description" id="subscription-confirm-description">A assinatura será encerrada agora. Confira o motivo informado antes de confirmar.</p></div>
-                    <button class="fs-btn-close" type="button" data-fs-dismiss="modal" aria-label="Fechar confirmação"></button>
-                </div>
-                <div class="fs-modal-body fs-confirmation-dialog-body"><p id="subscription-confirm-reason"></p></div>
-                <div class="fs-modal-footer">
-                    <button class="fs-btn fs-btn-outline-primary" id="subscription-confirm-cancel" type="button" data-fs-dismiss="modal">Voltar</button>
-                    <button class="fs-btn fs-btn-danger" id="subscription-confirm-submit" type="button">Confirmar encerramento</button>
-                </div>
-            </div></div>
         </div>
     </aside>
 </main>

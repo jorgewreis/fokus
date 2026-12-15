@@ -1,0 +1,2 @@
+/* Regras vindas de tasks.css (REI-777): só este componente as desenha, então carregam com ele. */
+.panel-allocation__check { display: flex; align-items: flex-start; gap: 8px; color: var(--law-ink); font-size: 13px; }

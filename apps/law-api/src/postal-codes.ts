@@ -29,7 +29,7 @@ export class PostalCodeService {
     if (cached && this.now() - cached.at < CACHE_TTL_MS) return cached.address;
     let body: unknown;
     try {
-      const response = await this.transport(`${VIACEP}/${digits}/json/`, { signal: AbortSignal.timeout(TIMEOUT_MS), headers: { accept: 'application/json' } });
+      const response = await this.transport(`${VIACEP}/${encodeURIComponent(digits)}/json/`, { signal: AbortSignal.timeout(TIMEOUT_MS), headers: { accept: 'application/json' } });
       // O ViaCEP responde 400 para formato inválido; o formato já foi conferido aqui, então trata como CEP inexistente.
       if (response.status === 400) return this.remember(digits, null);
       if (!response.ok) throw new PostalCodeUnavailableError(`viacep answered ${response.status}`);

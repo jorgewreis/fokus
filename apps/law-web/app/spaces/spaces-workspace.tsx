@@ -2,16 +2,17 @@
 
 import { TypeMovements } from './type-movements';
 import { FloatingMenu } from '../floating-menu';
-import { Button, EmptyState, LoadingState, PageShell, StateCard } from '@fokus/ui';
-import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
-import { fetchWorkspaces } from '../../lib/law-query';
+import { Button, EmptyState, LoadingState, PageShell, StateCard, Icon } from '@fokus/ui';
+import { useQuery } from '@tanstack/react-query';
+import { useCallback, useState, type FormEvent, type ReactNode } from 'react';
+import { LawApiError, lawSend } from '../../lib/law-api';
+import { lawQuery, useWorkspaces } from '../../lib/law-query';
 import { useLawSession } from '../session-context';
-import { Count, percent, stagger } from '../analytics/charts';
+import { Count, percent, stagger } from '../analytics/chart-basics';
 import { plural } from '../tasks/format';
 import type { LawFieldCondition } from '@fokus/contracts';
 import { ConditionEditor, describeCondition, FieldFormPreview } from './field-condition';
-import { StreamIcon } from '../stream-icon';
+import { formatInCourt } from '../../lib/dates';
 
 type Stage = { id: string; code: string; name: string; category: string; position: number; terminal: boolean; itemCount: number };
 type Configuration = {
@@ -45,12 +46,6 @@ const messageFor = (error: unknown): string => {
   return failureMessages[error.code] ?? 'Não foi possível salvar. Confira os campos e tente novamente.';
 };
 
-async function load(): Promise<{ space: Space; configuration: Configuration } | null> {
-  const space = (await fetchWorkspaces())[0];
-  if (!space) return null;
-  const configuration = await lawGet<Configuration>(`/workspaces/${encodeURIComponent(space.id)}/configuration`);
-  return { space, configuration };
-}
 
 export function SpacesWorkspace() {
   const { authorization } = useLawSession();
@@ -72,19 +67,17 @@ export function SpacesWorkspace() {
 }
 
 function Configure({ canManage }: { canManage: boolean }) {
-  const [data, setData] = useState<{ space: Space; configuration: Configuration } | null | undefined>(undefined);
-  const [failed, setFailed] = useState(false);
-  const [version, setVersion] = useState(0);
-  const reload = useCallback(() => setVersion((current) => current + 1), []);
-
-  useEffect(() => {
-    let active = true;
-    load().then(
-      (result) => { if (active) { setData(result); setFailed(false); } },
-      () => { if (active) setFailed(true); },
-    );
-    return () => { active = false; };
-  }, [version]);
+  const spaces = useWorkspaces();
+  const space: Space | undefined = spaces.data?.[0];
+  // Sempre conferida no servidor ao abrir: outras telas também criam versões da configuração.
+  const configuration = useQuery({
+    ...lawQuery<Configuration>(`/workspaces/${encodeURIComponent(space?.id ?? '')}/configuration`), enabled: Boolean(space), staleTime: 0,
+  });
+  const { refetch: refetchSpaces } = spaces;
+  const { refetch: refetchConfiguration } = configuration;
+  const reload = useCallback(() => { void refetchSpaces(); if (space) void refetchConfiguration(); }, [refetchSpaces, refetchConfiguration, space]);
+  const failed = (spaces.isError && !spaces.data) || (configuration.isError && !configuration.data);
+  const data = !spaces.data ? undefined : !space ? null : configuration.data ? { space, configuration: configuration.data } : undefined;
 
   if (failed) {
     return (
@@ -107,7 +100,7 @@ const stageColors: Record<string, string> = { open: 'var(--law-chart-seq-olive-2
 
 function RowMenu({ label, items }: { label: string; items: Array<{ label: string; onSelect: () => void; disabled?: boolean; danger?: boolean }> }) {
   return (
-    <FloatingMenu label={label} triggerClassName="spaces-dots" triggerContent={<StreamIcon name="Navigation-Menu-Horizontal--Streamline-Ultimate.png" />} menuClassName="spaces-menu__list" menuWidth={220} panelLabel={label}>
+    <FloatingMenu label={label} triggerClassName="spaces-dots" triggerContent={<Icon name="ellipsis" />} menuClassName="spaces-menu__list" menuWidth={220} panelLabel={label}>
       {({ close }) => items.map((item) => (
         <button key={item.label} type="button" role="menuitem" disabled={item.disabled} className={item.danger ? 'is-danger' : undefined}
           onClick={() => { close(); item.onSelect(); }}>{item.label}</button>
@@ -160,7 +153,7 @@ function Timeline({ versions }: { versions: Configuration['versions'] }) {
           {versions.slice(0, 8).map((item, index) => (
             <li key={item.number} className={index === 0 ? 'is-current' : undefined}>
               <b>Versão {item.number}</b> · {item.action} em {item.resourceType}
-              <small>{new Date(item.createdAt).toLocaleString('pt-BR', { timeZone: 'America/Bahia' })} · {item.actorSubject}</small>
+              <small>{formatInCourt(item.createdAt)} · {item.actorSubject}</small>
             </li>
           ))}
         </ol>
@@ -377,7 +370,7 @@ function Sections({ space, configuration, canManage, onChanged }: {
         {canManage ? (
           <div className="spaces-menu" onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setAddOpen(false); }}
             onKeyDown={(event) => { if (event.key === 'Escape') setAddOpen(false); }}>
-            <button type="button" className="spaces-add" aria-haspopup="menu" aria-expanded={addOpen} onClick={() => setAddOpen((value) => !value)}><StreamIcon name="Add-Square--Streamline-Ultimate.png" /> Adicionar <StreamIcon name="Arrow-Down-1--Streamline-Ultimate.png" /></button>
+            <button type="button" className="spaces-add" aria-haspopup="menu" aria-expanded={addOpen} onClick={() => setAddOpen((value) => !value)}><Icon name="square-plus" /> Adicionar <Icon name="chevron-down" /></button>
             {addOpen ? (
               <div className="spaces-menu__list" role="menu" aria-label="Adicionar">
                 <button type="button" role="menuitem" onClick={() => open('stage')}>Nova etapa</button>
@@ -469,7 +462,7 @@ function TransitionFlow({ base, workflow, disabled, run }: {
                   disabled={disabled || finalStage}
                   aria-label={`${allowed(stage.id, next.id) ? 'Bloquear' : 'Permitir'} saída de ${stage.name} para ${next.name}`}
                   aria-pressed={allowed(stage.id, next.id)}
-                  onClick={() => toggle(stage.id, next.id)}><StreamIcon name="Keyboard-Arrow-Right--Streamline-Ultimate.png" /></button>
+                  onClick={() => toggle(stage.id, next.id)}><Icon name="arrow-right" /></button>
               ) : null}
             </span>
           );

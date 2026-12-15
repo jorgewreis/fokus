@@ -827,7 +827,7 @@ test('the old process page address opens the process card in the Acervo', async 
   await expect(panel.getByRole('heading', { name: 'Processo' })).toHaveCount(0);
 });
 
-test('the process card and the link-person window close with Escape, one at a time, and give the focus back (REI-770)', async ({ page }) => {
+test('the non-modal process card and its modal keep separate keyboard behavior (REI-824)', async ({ page }) => {
   await mockApi(page, {
     ...both,
     ...detailReads,
@@ -838,9 +838,28 @@ test('the process card and the link-person window close with Escape, one at a ti
     'GET /people': { status: 200, body: { people: [] } },
   });
   await page.goto('/processes');
-  const row = page.getByRole('button', { name: cnj });
+  const row = page.getByRole('button', { name: cnj, exact: true });
+  const anotherRow = page.getByRole('button', { name: cnj2, exact: true });
   const detail = page.getByRole('dialog', { name: 'Detalhe do processo' });
-  await expectModalKeyboard(page, { open: () => row.click(), dialog: detail, returnTo: row });
+  await row.focus();
+  await row.press('Enter');
+  await expect(detail).toBeVisible();
+  await expect(detail).not.toHaveAttribute('aria-modal', 'true');
+  await expect(detail).toHaveAccessibleDescription(cnj);
+  await expect(row).toHaveAttribute('aria-expanded', 'true');
+  await expect.poll(() => detail.evaluate((element) => element.contains(document.activeElement))).toBe(true);
+  const close = detail.getByRole('button', { name: 'Fechar', exact: true });
+  await close.focus();
+  await page.keyboard.press('Tab');
+  await expect.poll(() => detail.evaluate((element) => element.contains(document.activeElement))).toBe(false);
+  await anotherRow.focus();
+  await anotherRow.press('Enter');
+  await expect(detail).toHaveAccessibleDescription(cnj2);
+  await expect(anotherRow).toHaveAttribute('aria-expanded', 'true');
+  await expect(row).toHaveAttribute('aria-expanded', 'false');
+  await page.keyboard.press('Escape');
+  await expect(detail).toBeHidden();
+  await expect(anotherRow).toBeFocused();
 
   // Com a janela de vincular pessoa sobre o card, Escape fecha só a de cima e o foco volta ao botão que a abriu.
   await row.click();

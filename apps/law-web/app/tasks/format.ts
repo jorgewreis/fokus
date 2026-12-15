@@ -6,6 +6,7 @@ import type {
   LawTaskListRow,
   LawTaskRankingCriterion,
 } from '@fokus/contracts';
+import { formatCourtDate } from '../../lib/dates';
 
 export type TaskFilters = {
   q: string;
@@ -95,13 +96,11 @@ export function criterionLabel(criterion: LawTaskRankingCriterion): string {
   }
 }
 
-const shortDate = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Bahia' });
-
-export const shortDay = (instant: string): string => shortDate.format(new Date(instant));
+export const shortDay = (instant: string): string => formatCourtDate(instant);
 
 export function groupTitle(group: Pick<LawTaskListGroup, 'expeditionId' | 'title' | 'createdAt'>): string {
   if (!group.expeditionId) return 'Tarefas avulsas';
-  const created = group.createdAt ? ` · criada em ${shortDate.format(new Date(group.createdAt))}` : '';
+  const created = group.createdAt ? ` · criada em ${formatCourtDate(group.createdAt)}` : '';
   return `Expedição · ${group.title ?? 'sem título'}${created}`;
 }
 

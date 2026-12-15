@@ -6,6 +6,7 @@ import { LoadingState, PageHeading, PageShell } from '@fokus/ui';
 import { lawGet, lawSend } from '../../../lib/law-api';
 import '../sistema.css';
 import './unidade.css';
+import { formatCourtMoment } from '../../../lib/dates';
 
 type UnitData = { name: string; publicName: string | null; organizationName: string | null; document: string | null; address: string | null; city: string | null; contact: string | null };
 type UnitSummary = { synced: boolean; syncedAt: string | null; portalUrl: string | null; unit?: UnitData };
@@ -17,7 +18,7 @@ const fields: Array<[keyof UnitData, string]> = [
   ['address', 'Endereço'], ['city', 'Comarca ou cidade'], ['contact', 'Contato institucional'],
 ];
 
-const syncedLabel = (iso: string) => new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+const syncedLabel = (iso: string) => formatCourtMoment(iso);
 
 /**
  * Unidade (REI-720): dados cadastrais recebidos do Cloud, só para consulta, e as políticas da própria unidade.

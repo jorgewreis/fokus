@@ -2,11 +2,11 @@
 
 import { tipProps } from '../../hint-layer';
 import { Fragment, useState, type FormEvent } from 'react';
-import { Dialog, Field, PageHeading, PageShell } from '@fokus/ui';
-import { Count, stagger } from '../../analytics/charts';
+import { Dialog, Field, PageHeading, PageShell, Icon } from '@fokus/ui';
+import { Count, stagger } from '../../analytics/chart-basics';
 import { lawSend, roleNames, type LawAuthorizationView, type LawRoleProfileView } from '../../../lib/law-api';
 import '../sistema.css';
-import { StreamIcon } from '../../stream-icon';
+import './profiles-workspace.css';
 import { dateLabel, identifier, useUnitAccess } from '../unit-access';
 
 const permissionGroups = [
@@ -258,11 +258,11 @@ export function ProfilesWorkspace() {
             </li>)}</ol>}
       </section>
 
-      {notice && <p className="permissions-live-notice" role="status">{notice}<button type="button" aria-label="Fechar aviso" onClick={() => setNotice('')}><StreamIcon name="Remove-Square--Streamline-Ultimate.png" /></button></p>}
+      {notice && <p className="permissions-live-notice" role="status">{notice}<button type="button" aria-label="Fechar aviso" onClick={() => setNotice('')}><Icon name="x" /></button></p>}
 
       {creating && <Dialog placement="center" dismissOnBackdrop className="permissions-dialog law-panel" aria-labelledby="add-profile-title" onDismiss={() => setCreating(false)}>
           <div className="permissions-dialog-heading"><div><h2 id="add-profile-title">Criar perfil</h2><p>O novo perfil herda as permissões iniciais do perfil-base.</p></div>
-            <button type="button" aria-label="Fechar" onClick={() => setCreating(false)}><StreamIcon name="Remove-Square--Streamline-Ultimate.png" /></button></div>
+            <button type="button" aria-label="Fechar" onClick={() => setCreating(false)}><Icon name="x" /></button></div>
           <form onSubmit={(event) => void createProfile(event)}>
             <Field className="permissions-field" label="Nome do perfil">{(control) => <input {...control} autoFocus maxLength={80} required value={profileName} onChange={(event) => setProfileName(event.target.value)} />}</Field>
             <Field className="permissions-field" label="Perfil-base">{(control) => <select {...control} value={baseRole} onChange={(event) => setBaseRole(event.target.value as LawAuthorizationView['role'])}>

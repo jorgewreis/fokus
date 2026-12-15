@@ -1,10 +1,11 @@
 'use client';
 
 import { Button, LoadingState, PageShell, StateCard } from '@fokus/ui';
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { useCallback, useState, type FormEvent } from 'react';
 import type { LawSector, LawSectorHealth, LawSectorInput, LawUnitMember } from '@fokus/contracts';
-import { LawApiError, lawGet, lawSend } from '../../../lib/law-api';
-import { fetchLaw, useWorkspaces } from '../../../lib/law-query';
+import { LawApiError, lawSend } from '../../../lib/law-api';
+import { getLawQueryClient, invalidateLaw, lawQuery, lawQueryKey, spaceMembersQuery, useWorkspaces } from '../../../lib/law-query';
 import { useLawSession } from '../../session-context';
 import '../../tasks/tasks.css';
 import './sectors.css';
@@ -70,25 +71,16 @@ const draftOf = (sector: LawSector): Draft => ({
 function SectorsBoard() {
   const spaces = useWorkspaces();
   const spaceId = spaces.data?.[0]?.id ?? '';
-  const [sectors, setSectors] = useState<LawSector[] | null>(null);
-  const [members, setMembers] = useState<LawUnitMember[]>([]);
-  const [failed, setFailed] = useState(false);
   const [selected, setSelected] = useState<string | 'new'>('');
-  const [revision, setRevision] = useState(0);
+  const base = `/workspaces/${encodeURIComponent(spaceId)}`;
+  const sectorsQuery = useQuery({ ...lawQuery<LawSector[]>(`${base}/sectors`), enabled: Boolean(spaceId) });
+  const membersQuery = useQuery({ ...spaceMembersQuery(base), enabled: Boolean(spaceId) });
+  const failed = sectorsQuery.isError || membersQuery.isError;
+  const sectors = sectorsQuery.data && membersQuery.data ? sectorsQuery.data : null;
+  const members: LawUnitMember[] = membersQuery.data ?? [];
 
-  useEffect(() => {
-    if (!spaceId) return undefined;
-    let active = true;
-    const base = `/workspaces/${encodeURIComponent(spaceId)}`;
-    // Depois de uma edição (revision > 0) os membros vêm do servidor: mover pessoas de setor muda essa lista.
-    Promise.all([lawGet<LawSector[]>(`${base}/sectors`), fetchLaw<LawUnitMember[]>(`${base}/members`, { fresh: revision > 0 })]).then(
-      ([loaded, people]) => { if (active) { setSectors(loaded); setMembers(people); setFailed(false); } },
-      () => { if (active) setFailed(true); },
-    );
-    return () => { active = false; };
-  }, [spaceId, revision]);
-
-  const reload = useCallback(() => setRevision((current) => current + 1), []);
+  // Depois de uma edição, setores e membros vêm do servidor: mover pessoas de setor muda as duas listas.
+  const reload = useCallback(() => { void invalidateLaw(`${base}/sectors`); void invalidateLaw(`${base}/members`); }, [base]);
   if (failed || (spaces.isError && !spaces.data) || spaces.data?.length === 0) return <p className="panel-error" role="alert">Não foi possível carregar os setores.</p>;
   if (!sectors) return <LoadingState variant="list" label="Carregando os setores…" count={4} />;
 
@@ -247,24 +239,22 @@ function SectorEditor({ spaceId, sector, members, elsewhere, onSaved, onArchived
   );
 }
 
+const ACTS_PATH = '/sector-move-acts';
+
 /** Atos que movem o processo do Gabinete para o Cartório (REI-683). Valem para modelos e para nova consulta ao DataJud. */
 function MoveActs() {
-  const [acts, setActs] = useState<Array<{ act: string; enabled: boolean }> | null>(null);
+  const query = useQuery(lawQuery<{ acts: Array<{ act: string; enabled: boolean }> }>(ACTS_PATH));
+  const acts = query.data?.acts ?? null;
   const [draft, setDraft] = useState('');
   const [message, setMessage] = useState<string | null>(null);
-  useEffect(() => {
-    let live = true;
-    lawGet<{ acts: Array<{ act: string; enabled: boolean }> }>('/sector-move-acts').then((result) => { if (live) setActs(result.acts); }, () => { if (live) setMessage('Não foi possível carregar os atos.'); });
-    return () => { live = false; };
-  }, []);
   async function save(next: Array<{ act: string; enabled: boolean }>) {
     setMessage(null);
     try {
-      await lawSend('PUT', '/sector-move-acts', { acts: next });
-      setActs(next);
+      await lawSend('PUT', ACTS_PATH, { acts: next });
+      getLawQueryClient().setQueryData(lawQueryKey(ACTS_PATH), { acts: next });
     } catch { setMessage('Não foi possível salvar. Confira se o ato já não está na lista.'); }
   }
-  if (!acts) return message ? <p className="panel-error" role="alert">{message}</p> : null;
+  if (!acts) return query.isError ? <p className="panel-error" role="alert">Não foi possível carregar os atos.</p> : null;
   return (
     <section className="tasks-panel sectors-acts" aria-label="Atos que movem o processo">
       <h2>Atos que movem o processo para o Cartório</h2>

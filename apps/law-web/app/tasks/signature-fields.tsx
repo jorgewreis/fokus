@@ -1,32 +1,22 @@
 'use client';
 
 import type { LawSignatureSettingsView } from '@fokus/contracts';
-import { useEffect, useState } from 'react';
-import { lawGet } from '../../lib/law-api';
+import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
+import { lawQuery } from '../../lib/law-query';
 import { personName } from './format';
 
 export type SignatureValue = { signerSubject: string; systemName: string };
 
 /** Reads the defaults of the space; `value` starts filled with them. */
 export function useSignatureDefaults(base: string, enabled: boolean) {
-  const [settings, setSettings] = useState<LawSignatureSettingsView | null>(null);
-  const [value, setValue] = useState<SignatureValue>({ signerSubject: '', systemName: '' });
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    if (!enabled) return;
-    let active = true;
-    lawGet<LawSignatureSettingsView>(`${base}/signature-settings`).then(
-      (result) => {
-        if (!active) return;
-        setSettings(result);
-        const only = result.signers.length === 1 ? result.signers[0]!.subject : '';
-        setValue({ signerSubject: result.signerSubject ?? only, systemName: result.systemName ?? '' });
-      },
-      () => { if (active) setFailed(true); },
-    );
-    return () => { active = false; };
-  }, [base, enabled]);
-  return { settings, value, setValue, failed };
+  const query = useQuery({ ...lawQuery<LawSignatureSettingsView>(`${base}/signature-settings`), enabled });
+  const settings = query.data ?? null;
+  // Até a pessoa mexer, o valor é o padrão do espaço (com um signatário só, ele já vem escolhido).
+  const [edited, setValue] = useState<SignatureValue | null>(null);
+  const only = settings?.signers.length === 1 ? settings.signers[0]!.subject : '';
+  const value: SignatureValue = edited ?? { signerSubject: settings?.signerSubject ?? only, systemName: settings?.systemName ?? '' };
+  return { settings, value, setValue, failed: query.isError };
 }
 
 export function SignatureFields({ settings, value, disabled, onChange }: {

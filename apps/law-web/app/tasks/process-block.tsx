@@ -1,8 +1,9 @@
 'use client';
 
 import { isValidCnjNumber, type LawProcess } from '@fokus/contracts';
-import { useEffect, useState } from 'react';
-import { LawApiError, lawGet } from '../../lib/law-api';
+import { useQuery } from '@tanstack/react-query';
+import { LawApiError } from '../../lib/law-api';
+import { lawQuery } from '../../lib/law-query';
 import { legalPriorityLabels } from './format';
 
 export type ProcessState =
@@ -15,23 +16,13 @@ const COMPLETE_DIGITS = 20;
 export function useProcess(value: string, allowed: boolean): ProcessState {
   const cnj = value.trim();
   const valid = allowed && isValidCnjNumber(cnj);
-  const [found, setFound] = useState<{ cnj: string; state: ProcessState } | null>(null);
-
-  useEffect(() => {
-    if (!valid) return;
-    let active = true;
-    lawGet<LawProcess>(`/processes/${encodeURIComponent(cnj)}`).then(
-      (process) => { if (active) setFound({ cnj, state: { status: 'found', process } }); },
-      (error: unknown) => {
-        if (active) setFound({ cnj, state: { status: error instanceof LawApiError && error.status === 404 ? 'missing' : 'failed' } });
-      },
-    );
-    return () => { active = false; };
-  }, [cnj, valid]);
+  const query = useQuery({ ...lawQuery<LawProcess>(`/processes/${encodeURIComponent(cnj)}`), enabled: valid });
 
   if (!allowed) return { status: 'idle' };
   if (!valid) return { status: cnj.replace(/\D/g, '').length >= COMPLETE_DIGITS ? 'invalid' : 'idle' };
-  return found?.cnj === cnj ? found.state : { status: 'loading' };
+  if (query.isSuccess) return { status: 'found', process: query.data };
+  if (query.isError) return { status: query.error instanceof LawApiError && query.error.status === 404 ? 'missing' : 'failed' };
+  return { status: 'loading' };
 }
 
 const messages = {

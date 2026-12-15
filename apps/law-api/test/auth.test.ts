@@ -66,7 +66,9 @@ describe('Law API session boundary', () => {
     app.get('/private', async (request) => ({ subject: request.lawSession!.subject }));
     app.post('/private', async (request) => ({ subject: request.lawSession!.subject }));
     app.post('/__test/issue', { config: { auth: 'public' } }, async (_request, reply) => {
-      const session = await app.lawSessionAuthority.issue(identity, tenant, reply);
+      // O relógio dos testes de expiração é fixo e pode anteceder o início real da execução da suíte.
+      const now = Date.now();
+      const session = await app.lawSessionAuthority.issue({ ...identity, authenticatedAt: now - 1000, mfaVerifiedAt: now - 500 }, tenant, reply);
       return { subject: session.subject, tenant: session.tenant };
     });
     app.post('/__test/issue-invalid', { config: { auth: 'public' } }, async (_request, reply) => {

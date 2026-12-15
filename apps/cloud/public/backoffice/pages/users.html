@@ -1,73 +1,85 @@
-<main class="backoffice-records-page fs-container-fluid fs-u-d-flex fs-u-flex-column fs-u-gap-4" aria-labelledby="users-page-title">
-    <header class="fs-page-layout">
+<link data-page-css="users" rel="stylesheet" href="/backoffice/assets/css/pages/users.css?v=20261215-rei-792-etapa-4c-usuarios" />
+
+<main class="backoffice-users-page backoffice-records-page backoffice-list-page container-page fs-container-fluid" aria-labelledby="users-page-title">
+    <header class="fs-page-layout backoffice-list-header">
         <div class="fs-page-header-display">
-            <span>Plataforma</span>
+            <span>Cadastros</span>
             <h1 id="users-page-title">Usuarios</h1>
             <p>Consulte contas internas e usuários vinculados às empresas.</p>
         </div>
-        <button class="fs-btn fs-btn-primary fs-width-300" id="user-invite" type="button" disabled>Novo usuário</button>
+        <button class="fs-btn fs-btn-primary backoffice-list-header__action" id="user-invite" type="button" disabled>Novo usuário</button>
     </header>
 
-    <div id="users-message" class="fs-alert" role="status" aria-live="polite" hidden></div>
-    <p id="user-invite-progress" role="status" aria-live="polite" hidden></p>
+    <div id="users-message" class="fs-alert" role="status" aria-live="polite" aria-atomic="true" hidden></div>
+    <p id="user-invite-progress" class="backoffice-users-progress" role="status" aria-live="polite" hidden></p>
 
-    <section class="fs-card fs-card-panel" aria-labelledby="users-filter-title">
-        <div class="fs-card-header">
-            <div class="fs-card-header-title">
-                <h2 class="fs-card-title" id="users-filter-title">Buscar usuários</h2>
-                <p class="fs-card-subtitle">Pesquise por nome ou e-mail.</p>
+    <section class="backoffice-list-panel" aria-labelledby="users-list-title">
+        <div class="backoffice-list-panel__head">
+            <div>
+                <h2 class="backoffice-list-panel__title" id="users-list-title" tabindex="-1">Contas cadastradas</h2>
+                <p class="backoffice-list-panel__subtitle">Cada linha representa uma conta da plataforma ou de uma empresa.</p>
             </div>
+            <span class="backoffice-list-panel__count" id="users-table-summary">Carregando usuários...</span>
         </div>
-        <form id="users-filter-form" class="fs-card-body fs-filter-form">
-            <label class="fs-form-label" for="users-query">
+
+        <form id="users-filter-form" class="fs-filter-form backoffice-list-toolbar" role="search" aria-label="Buscar usuários">
+            <label class="fs-form-label backoffice-list-field backoffice-list-field--search" for="users-query">
                 <span>Nome ou e-mail</span>
-                <input class="fs-form-control fs-width-800" id="users-query" name="q" type="search" placeholder="Nome ou e-mail" autocomplete="off">
+                <span class="fs-input-group fs-input-group-subtle">
+                    <span class="fs-input-group-text" aria-hidden="true"><img class="fs-input-group-icon" src="/backoffice/assets/icons/Search-Bar--Streamline-Ultimate.png" alt="" /></span>
+                    <input class="fs-form-control" id="users-query" name="q" type="search" placeholder="Buscar por nome ou e-mail" autocomplete="off">
+                </span>
             </label>
-            <button class="fs-btn fs-btn-outline-primary fs-width-300 fs-form-action" type="submit">Buscar</button>
+            <div class="backoffice-list-toolbar__actions">
+                <button class="fs-btn fs-btn-outline-primary" id="users-filter-submit" type="submit">Buscar</button>
+                <button class="fs-btn backoffice-btn-ghost" id="users-filter-clear" type="button" hidden>Limpar filtros</button>
+            </div>
         </form>
-    </section>
 
-    <section class="fs-card fs-card-panel" aria-labelledby="users-list-title">
-        <div class="fs-card-header">
-            <div class="fs-card-header-title">
-                <h2 class="fs-card-title" id="users-list-title">Contas cadastradas</h2>
-                <p class="fs-card-subtitle">Cada linha representa uma conta da plataforma ou de uma empresa.</p>
+        <div class="fs-table-responsive fs-datatable backoffice-data-table" data-fs="datatable" data-fs-page-size="1000" aria-busy="true">
+            <table class="fs-table fs-table-records fs-table-hover" aria-labelledby="users-list-title">
+                <thead><tr><th class="fs-width-600" scope="col">Usuário</th><th class="fs-width-400" scope="col">Tipo de conta</th><th class="fs-width-500" scope="col">Perfil ou vínculos</th><th class="fs-width-300" scope="col">Status</th><th class="fs-width-400" scope="col"><span class="fs-u-visually-hidden">Ações</span></th></tr></thead>
+                <tbody id="users-list"></tbody>
+            </table>
+            <div data-fs-datatable-loading class="backoffice-list-skeleton">
+                <span class="fs-u-visually-hidden">Carregando usuários...</span>
+                <div class="backoffice-list-skeleton__row" aria-hidden="true"><span class="backoffice-skeleton"></span><span class="backoffice-skeleton backoffice-skeleton--short"></span><span class="backoffice-skeleton backoffice-skeleton--short"></span><span class="backoffice-skeleton backoffice-skeleton--tag"></span><span class="backoffice-skeleton backoffice-skeleton--action"></span></div>
+                <div class="backoffice-list-skeleton__row" aria-hidden="true"><span class="backoffice-skeleton backoffice-skeleton--short"></span><span class="backoffice-skeleton"></span><span class="backoffice-skeleton backoffice-skeleton--short"></span><span class="backoffice-skeleton backoffice-skeleton--tag"></span><span class="backoffice-skeleton backoffice-skeleton--action"></span></div>
+                <div class="backoffice-list-skeleton__row" aria-hidden="true"><span class="backoffice-skeleton"></span><span class="backoffice-skeleton backoffice-skeleton--short"></span><span class="backoffice-skeleton"></span><span class="backoffice-skeleton backoffice-skeleton--tag"></span><span class="backoffice-skeleton backoffice-skeleton--action"></span></div>
             </div>
-            <span class="fs-card-header-info" id="users-table-summary">Carregando usuários...</span>
-        </div>
-        <div class="fs-card-body fs-u-p-0">
-            <div class="fs-table-responsive fs-datatable" data-fs="datatable" data-fs-page-size="1000">
-                <table class="fs-table fs-table-records fs-table-hover" aria-label="Usuários cadastrados">
-                    <thead><tr><th class="fs-width-600" scope="col">Usuário</th><th class="fs-width-400" scope="col">Tipo de conta</th><th class="fs-width-500" scope="col">Perfil ou vínculos</th><th class="fs-width-300" scope="col">Status</th><th class="fs-width-400" scope="col">Ações</th></tr></thead>
-                    <tbody id="users-list"><tr><td colspan="5">Carregando usuários...</td></tr></tbody>
-                </table>
-                <p data-fs-datatable-empty class="fs-table-empty" hidden>Nenhuma conta encontrada.</p>
-                <p data-fs-datatable-loading class="fs-table-empty" hidden>Carregando usuários...</p>
-                <div data-fs-datatable-error class="fs-alert fs-alert-danger" hidden><span data-fs-datatable-error-message></span></div>
+            <div data-fs-datatable-empty class="backoffice-list-state" hidden>
+                <p class="backoffice-list-state__title" id="users-empty-title">Nenhuma conta encontrada.</p>
+                <p class="backoffice-list-state__text" id="users-empty-text">Revise a busca ou limpe os filtros para ver todas as contas.</p>
+            </div>
+            <div data-fs-datatable-error class="backoffice-list-state backoffice-list-state--error" role="alert" hidden>
+                <p class="backoffice-list-state__title">Não foi possível carregar os usuários.</p>
+                <p class="backoffice-list-state__text" data-fs-datatable-error-message></p>
+                <button class="fs-btn fs-btn-outline-primary" id="users-list-retry" type="button">Tentar novamente</button>
             </div>
         </div>
-        <div class="fs-card-footer fs-u-d-flex fs-u-flex-wrap fs-u-align-items-center fs-u-justify-content-between fs-u-gap-3">
-            <span class="fs-u-fs-sm fs-u-color-secondary" id="users-table-footer-summary"></span>
+
+        <div class="backoffice-list-panel__footer">
+            <span id="users-table-footer-summary"></span>
             <nav id="users-pagination" aria-label="Paginação de usuários"></nav>
         </div>
     </section>
 
     <button id="user-drawer-trigger" type="button" data-fs="offcanvas" data-fs-target="#user-drawer" hidden aria-hidden="true" tabindex="-1"></button>
-    <aside class="fs-offcanvas fs-offcanvas-end backoffice-records-drawer" id="user-drawer" aria-labelledby="user-drawer-title" tabindex="-1">
+    <aside class="fs-offcanvas fs-offcanvas-end backoffice-records-drawer backoffice-list-drawer" id="user-drawer" aria-labelledby="user-drawer-title" tabindex="-1">
         <div class="fs-offcanvas-header">
             <div class="fs-u-d-flex fs-u-flex-column fs-u-gap-1">
-                <span class="fs-u-fs-xs fs-u-color-secondary" id="user-drawer-kicker">USUÁRIOS</span>
+                <span class="backoffice-list-drawer__kicker" id="user-drawer-kicker">Usuários</span>
                 <h2 class="fs-offcanvas-title" id="user-drawer-title">Detalhes do usuário</h2>
-                <p class="fs-u-m-0 fs-u-fs-sm fs-u-color-secondary" id="user-drawer-description">Consulte os dados da conta.</p>
+                <p class="backoffice-list-drawer__description" id="user-drawer-description">Consulte os dados da conta.</p>
             </div>
             <div class="backoffice-drawer-actions">
                 <div class="backoffice-drawer-menu" id="user-drawer-menu" hidden>
-                    <button class="fs-btn fs-btn-outline-primary backoffice-drawer-menu-trigger" id="user-drawer-menu-trigger" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="user-drawer-menu-list" aria-label="Mais ações" title="Mais ações"><img src="/backoffice/assets/icons/Single-Man-Actions-Setting--Streamline-Ultimate.png" alt="" width="22" height="22"></button>
+                    <button class="fs-btn backoffice-drawer-menu-trigger" id="user-drawer-menu-trigger" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="user-drawer-menu-list" aria-label="Mais ações" title="Mais ações"><img src="/backoffice/assets/icons/Single-Man-Actions-Setting--Streamline-Ultimate.png" alt="" width="22" height="22"></button>
                     <div class="backoffice-drawer-menu-list" id="user-drawer-menu-list" role="menu" hidden>
                         <button type="button" role="menuitem" id="user-reset-mfa-item"><img src="/backoffice/assets/icons/Single-Man-Actions-Refresh--Streamline-Ultimate.png" alt="" width="20" height="20">Redefinir segundo fator</button>
                     </div>
                 </div>
-            <button class="fs-btn-close" id="user-drawer-close" type="button" data-fs-dismiss="offcanvas" aria-label="Fechar painel"></button>
+                <button class="fs-btn-close" id="user-drawer-close" type="button" data-fs-dismiss="offcanvas" aria-label="Fechar painel"></button>
             </div>
         </div>
         <form id="user-form" class="fs-offcanvas-body fs-form" hidden novalidate>
@@ -87,18 +99,18 @@
                     <p class="fs-u-fs-sm fs-u-color-secondary" id="user-email-change-help" hidden>O e-mail atual continua ativo até o titular confirmar o novo endereço. O link expira em 24 horas.</p>
                 </div>
             </section>
-            <footer class="fs-u-d-flex fs-u-justify-content-end fs-u-gap-2 fs-u-mt-3" id="user-form-footer">
+            <footer class="fs-offcanvas-footer" id="user-form-footer">
                 <button class="fs-btn fs-btn-outline-primary" id="user-form-cancel" type="button">Cancelar</button>
                 <button class="fs-btn fs-btn-primary" id="user-form-submit" type="submit">Enviar convite</button>
             </footer>
         </form>
-        <div class="fs-offcanvas-body fs-u-d-flex fs-u-flex-column fs-u-gap-4" id="user-view-panel" hidden></div>
+        <div class="fs-offcanvas-body fs-u-d-flex fs-u-flex-column fs-u-gap-3 backoffice-records-view-panel" id="user-view-panel" hidden></div>
     </aside>
 
     <button id="user-action-trigger" type="button" data-fs="modal" data-fs-target="#user-action-dialog" hidden></button>
     <div class="fs-modal" id="user-action-dialog" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="user-action-title">
         <div class="fs-modal-dialog"><div class="fs-modal-content">
-            <div class="fs-modal-header"><div><span class="fs-u-fs-xs fs-u-color-secondary">SEGURANÇA</span><h2 class="fs-modal-title" id="user-action-title">Confirmar ação</h2><p id="user-action-description">Informe o motivo para registrar esta ação.</p></div><button class="fs-btn-close" type="button" data-fs-dismiss="modal" aria-label="Fechar"></button></div>
+            <div class="fs-modal-header"><div><span class="fs-u-fs-sm fs-u-color-secondary">SEGURANÇA</span><h2 class="fs-modal-title" id="user-action-title">Confirmar ação</h2><p id="user-action-description">Informe o motivo para registrar esta ação.</p></div><button class="fs-btn-close" type="button" data-fs-dismiss="modal" aria-label="Fechar"></button></div>
             <form class="fs-form fs-modal-body fs-u-d-flex fs-u-flex-column fs-u-gap-3" id="user-action-form">
                 <ul class="fs-u-fs-sm fs-u-m-0" id="user-action-effects" hidden></ul>
                 <label class="fs-form-label" for="user-action-reason"><span id="user-action-reason-label">Motivo obrigatório</span><textarea class="fs-form-control" id="user-action-reason" name="reason" rows="3" maxlength="1000" required></textarea></label>

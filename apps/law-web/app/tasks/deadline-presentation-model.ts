@@ -1,9 +1,7 @@
 import type { LawTaskDueStatus } from '@fokus/contracts';
 import { dueLabel, plural } from './format';
+import { addCalendarDays, formatCourtDate } from '../../lib/dates';
 
-const TIME_ZONE = 'America/Bahia';
-const DAY_MS = 86_400_000;
-const dayFormat = new Intl.DateTimeFormat('pt-BR', { timeZone: TIME_ZONE });
 
 /** Kind of managerial deadline origin in the pilot. */
 export type DeadlineKind = 'standalone' | 'expedition';
@@ -34,15 +32,15 @@ export function deadlineExampleLine(start: Date, days: number): string {
   if (!Number.isFinite(days) || days < 0 || Number.isNaN(start.getTime())) {
     return 'Informe os dias corridos para ver um exemplo de conclusão prevista.';
   }
-  const conclusion = new Date(start.getTime() + days * DAY_MS);
-  return `Exemplo: ${plural(days, 'dia corrido', 'dias corridos')} a partir de ${dayFormat.format(start)} → conclusão prevista ${dayFormat.format(conclusion)}.`;
+  const conclusion = addCalendarDays(start, days);
+  return `Exemplo: ${plural(days, 'dia corrido', 'dias corridos')} a partir de ${formatCourtDate(start)} → conclusão prevista ${formatCourtDate(conclusion)}.`;
 }
 
 export function formatDeadlineDay(iso: string | null | undefined): string | null {
   if (!iso) return null;
   const time = Date.parse(iso);
   if (Number.isNaN(time)) return null;
-  return dayFormat.format(new Date(time));
+  return formatCourtDate(time);
 }
 
 export type DeadlineStatusInput = {

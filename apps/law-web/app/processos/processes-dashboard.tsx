@@ -3,12 +3,11 @@
 import type { LawProcessSummary } from '@fokus/contracts';
 import { EmptyState, LoadingState, PageShell, StateCard } from '@fokus/ui';
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
-import { lawGet } from '../../lib/law-api';
+import { useQuery } from '@tanstack/react-query';
+import { lawQuery } from '../../lib/law-query';
 import { ProcessesOverview } from '../processes/processes-overview';
 import { useLawSession } from '../session-context';
-
-type View = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; summary: LawProcessSummary };
+import { formatCourtClock } from '../../lib/dates';
 
 /** Painel de Gestão de Processos (REI-699): a situação dos processos cadastrados na unidade. */
 export function ProcessesDashboard() {
@@ -31,19 +30,12 @@ export function ProcessesDashboard() {
 }
 
 function Board({ canCreate }: { canCreate: boolean }) {
-  const [view, setView] = useState<View>({ status: 'loading' });
-  useEffect(() => {
-    let live = true;
-    // Contagens de todos os processos visíveis ao perfil, calculadas no servidor (REI-700).
-    lawGet<LawProcessSummary>('/processes/summary')
-      .then((summary) => { if (live) setView({ status: 'ready', summary }); })
-      .catch(() => { if (live) setView({ status: 'failed' }); });
-    return () => { live = false; };
-  }, []);
+  // Contagens de todos os processos visíveis ao perfil, calculadas no servidor (REI-700).
+  const query = useQuery(lawQuery<LawProcessSummary>('/processes/summary'));
 
-  if (view.status === 'loading') return <LoadingState variant="dashboard" label="Carregando o painel…" />;
-  if (view.status === 'failed') return <StateCard tone="alert" title="Não foi possível carregar os processos"><p>Nenhuma informação foi alterada. Tente novamente em instantes.</p></StateCard>;
-  if (view.summary.total === 0) {
+  if (query.isPending) return <LoadingState variant="dashboard" label="Carregando o painel…" />;
+  if (query.isError) return <StateCard tone="alert" title="Não foi possível carregar os processos"><p>Nenhuma informação foi alterada. Tente novamente em instantes.</p></StateCard>;
+  if (query.data.total === 0) {
     return (
       <EmptyState illustration="processes" title="Nenhum processo cadastrado">
         <p>Os processos cadastrados na unidade aparecem aqui, com a situação e as novidades das consultas externas.</p>
@@ -53,9 +45,9 @@ function Board({ canCreate }: { canCreate: boolean }) {
   }
   return (
     <>
-      <ProcessesOverview summary={view.summary} />
+      <ProcessesOverview summary={query.data} />
       <p className="module-dashboard__note">
-        Atualizado às {new Date(view.summary.generatedAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}.
+        Atualizado às {formatCourtClock(query.data.generatedAt)}.
       </p>
     </>
   );

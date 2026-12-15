@@ -36,8 +36,9 @@ import {
   type BoardStage,
   type OptimisticMove,
 } from './task-board-model';
-import { DueMark, StatusIcon } from '../stream-icon';
+import { DueMark, StatusIcon } from '../law-icons';
 import { shortTaskTitle, TaskTitle } from './task-title';
+import './task-board.css';
 
 // Status is shown by an icon, so the card reads at a glance; the name stays in the accessible label.
 

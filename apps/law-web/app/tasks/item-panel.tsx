@@ -2,7 +2,7 @@
 
 import type { AssignmentCandidate } from './assignment-candidate';
 
-import { Button, Dialog, LoadingState } from '@fokus/ui';
+import { Button, Dialog, LoadingState, Icon } from '@fokus/ui';
 import {
   EXPEDITION_PRIORITIES,
   LAW_SIGNATURE_STAGE,
@@ -14,8 +14,10 @@ import {
   type LawUnitMember,
   type LawWorkTaskUpdate,
 } from '@fokus/contracts';
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
+import { useQuery } from '@tanstack/react-query';
+import { useState, type FormEvent, type ReactNode } from 'react';
+import { LawApiError, lawSend } from '../../lib/law-api';
+import { lawQuery } from '../../lib/law-query';
 import { AllocationFields, type AllocationChoice } from './allocation-fields';
 import {
   DEADLINE_DISCLAIMER,
@@ -45,7 +47,9 @@ import { StageProgress } from './stage-progress';
 import { ModelStagePanel } from './model-stage-panel';
 import { stageProgressModel } from './stage-progress-model';
 import { useNow } from './use-now';
-import { GlyphText, StreamIcon } from '../stream-icon';
+import { GlyphText } from '../law-icons';
+import './item-panel.css';
+import { courtDay } from '../../lib/dates';
 
 const failures: Record<string, string> = {
   work_item_closed: 'O item já foi encerrado e não pode mais ser alterado.',
@@ -73,8 +77,6 @@ function failureMessage(error: unknown): string {
   return failures[code] ?? (refusal ? `A assinatura não foi pedida: ${refusal}.` : 'Não foi possível concluir. Tente novamente.');
 }
 
-const TIME_ZONE = 'America/Bahia';
-const dayInBahia = new Intl.DateTimeFormat('en-CA', { timeZone: TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' });
 
 type Stages = readonly { code: string; name: string }[];
 
@@ -120,7 +122,7 @@ function Cancellation({ label, warning, saving, onConfirm }: {
   return (
     <fieldset className="panel-allocation">
       <legend>{label}</legend>
-      <p className="panel-note"><StreamIcon name="Alert-Circle--Streamline-Ultimate.png" /> {warning}</p>
+      <p className="panel-note"><Icon name="circle-alert" /> {warning}</p>
       <Button appearance="danger" isDisabled={saving} onClick={() => onConfirm()}>{label}</Button>
     </fieldset>
   );
@@ -165,7 +167,7 @@ export type TaskDetailPanelProps = {
 export function TaskDetailPanel({ spaceId, task, stages, members, canChange, canReadProcess, onChanged, onClose }: TaskDetailPanelProps) {
   // The values the panel opened with: a reload of the list must not turn them into pending edits.
   const [opened] = useState(task);
-  const openedDay = opened.dueAt ? dayInBahia.format(new Date(opened.dueAt)) : '';
+  const openedDay = opened.dueAt ? courtDay(opened.dueAt) : '';
   const [title, setTitle] = useState(opened.title);
   const [day, setDay] = useState(openedDay);
   const { saving, error, apply } = useChange(onChanged, onClose);
@@ -331,27 +333,18 @@ function NewTaskOfExpedition({ path, adding, onAdded }: {
 }
 
 export function ExpeditionPanel({ spaceId, expeditionId, stages, canChange, canCancel, adding, onChanged, onClose }: ExpeditionPanelProps) {
-  const [version, setVersion] = useState(0);
-  const [expedition, setExpedition] = useState<LawExpedition | null>(null);
-  const [failed, setFailed] = useState('');
-  const [fields, setFields] = useState({ determinationTitle: '', origin: '', priority: 'medium' as ExpeditionPriority });
   const { saving, error, apply } = useChange(onChanged, onClose);
   const root = `/workspaces/${encodeURIComponent(spaceId)}`;
   const path = `${root}/expeditions/${encodeURIComponent(expeditionId)}`;
-
-  useEffect(() => {
-    let active = true;
-    lawGet<LawExpedition>(path).then(
-      (result) => {
-        if (!active) return;
-        setExpedition(result);
-        // Reading again after adding a task must not discard what is being typed.
-        if (version === 0) setFields({ determinationTitle: result.determination.title, origin: result.origin, priority: result.priority });
-      },
-      (failure) => { if (active) setFailed(failureMessage(failure)); },
-    );
-    return () => { active = false; };
-  }, [path, version]);
+  // Sempre conferida no servidor ao abrir (staleTime 0); uma cópia do cache aparece enquanto isso.
+  const query = useQuery({ ...lawQuery<LawExpedition>(path), staleTime: 0 });
+  const expedition = query.data ?? null;
+  const failed = query.isError && !expedition ? failureMessage(query.error) : '';
+  // Until something is typed, the fields follow what was read; reading again after adding a task keeps what is typed.
+  const [edited, setFields] = useState<{ determinationTitle: string; origin: string; priority: ExpeditionPriority } | null>(null);
+  const fields = edited ?? (expedition
+    ? { determinationTitle: expedition.determination.title, origin: expedition.origin, priority: expedition.priority }
+    : { determinationTitle: '', origin: '', priority: 'medium' as ExpeditionPriority });
 
   const closed = expedition ? expedition.stage === 'completed' || expedition.stage === 'cancelled' : false;
   const editable = Boolean(expedition) && canChange && !closed;
@@ -420,7 +413,7 @@ export function ExpeditionPanel({ spaceId, expeditionId, stages, canChange, canC
       )}
       {expedition && <CompliancePanel path={path} canChange={canChange && !closed} />}
       {expedition && !closed && adding && (
-        <NewTaskOfExpedition path={path} adding={adding} onAdded={() => { setVersion((current) => current + 1); onChanged(); }} />
+        <NewTaskOfExpedition path={path} adding={adding} onAdded={() => { void query.refetch(); onChanged(); }} />
       )}
       {editable && canCancel && (
         <Cancellation label="Cancelar expedição" saving={saving}

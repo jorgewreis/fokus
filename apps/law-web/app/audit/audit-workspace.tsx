@@ -14,7 +14,8 @@ import { lawGet } from '../../lib/law-api';
 import { lawQuery, lawQueryKey, useWorkspaces } from '../../lib/law-query';
 import { useLawSession } from '../session-context';
 import { personName, plural } from '../tasks/format';
-import { percent, stagger } from '../analytics/charts';
+import { percent, stagger } from '../analytics/chart-basics';
+import { formatInCourt } from '../../lib/dates';
 
 const modeNames: Record<LawAllocationTrailMode, string> = {
   manual: 'Atribuição manual',
@@ -25,7 +26,7 @@ const modeNames: Record<LawAllocationTrailMode, string> = {
   confirmation: 'Confirmação da chefia',
 };
 
-const moment = (value: string): string => new Date(value).toLocaleString('pt-BR', { timeZone: 'America/Bahia' });
+const moment = (value: string): string => formatInCourt(value);
 
 export function AuditWorkspace() {
   const { authorization } = useLawSession();

@@ -1,16 +1,18 @@
 'use client';
 
 import { tipProps } from '../hint-layer';
-import { Button, ConfidentialityBadge, EmptyState, LoadingState } from '@fokus/ui';
+import { Button, ConfidentialityBadge, EmptyState, LoadingState, Icon, type IconName } from '@fokus/ui';
 import type { LawMessageChannelCode, LawMessageChannelState, LawMessagePreview, LawNotification, LawNotificationList, LawNotificationType } from '@fokus/contracts';
 import Link from 'next/link';
-import { Fragment, useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
+import { Fragment, useId, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { PanelHeading } from '../gsap/panel-heading';
 import { useFlipReflow } from '../gsap/use-gsap';
 import { ToolMenu } from './tool-menu';
-import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
+import { useQuery } from '@tanstack/react-query';
+import { LawApiError, lawSend } from '../../lib/law-api';
+import { lawQuery } from '../../lib/law-query';
 import { ActionMenu } from './task-table';
-import { Count, percent, stagger } from '../analytics/charts';
+import { Count, percent, stagger } from '../analytics/chart-basics';
 import {
   NOTICE_DISCLAIMER,
   NOTICE_NATURE,
@@ -26,30 +28,27 @@ import {
   noticeRowLabel,
   type InboxFeedback,
 } from './notification-inbox-model';
-import { GlyphText, StreamIcon, type StreamIconName } from '../stream-icon';
+import { GlyphText } from '../law-icons';
 import { DEADLINE_ICON, deadlineState } from './deadline-state';
+import './notification-list.css';
+import { courtDay, formatCourtClock, formatCourtDate, relativeDay } from '../../lib/dates';
 
-const day = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Bahia', dateStyle: 'short' });
-const dayKey = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bahia', year: 'numeric', month: '2-digit', day: '2-digit' });
-const clock = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Bahia', hour: '2-digit', minute: '2-digit' });
 
 /** Today, yesterday or the date, in the unit calendar. */
 function dayLabel(iso: string, now: Date): string {
-  const key = dayKey.format(new Date(iso));
-  if (key === dayKey.format(now)) return 'Hoje';
-  if (key === dayKey.format(new Date(now.getTime() - 86_400_000))) return 'Ontem';
-  return day.format(new Date(iso));
+  return relativeDay(courtDay(iso), now) ?? formatCourtDate(iso);
 }
 
 /** Ícone do aviso: prazos seguem o padrão calendário (próximo, vencido, vencido há mais de 3 dias). */
-function noticeIcon(item: LawNotification): StreamIconName {
+function noticeIcon(item: LawNotification): { name: IconName; strong?: boolean } {
   if (item.type === 'overdue') {
-    return DEADLINE_ICON[deadlineState({ dueStatus: 'overdue', daysUntilDue: item.daysUntilDue })];
+    const icon = DEADLINE_ICON[deadlineState({ dueStatus: 'overdue', daysUntilDue: item.daysUntilDue })];
+    return { name: icon.name, strong: icon.strong };
   }
-  return glyph[item.type] as StreamIconName;
+  return { name: glyph[item.type] };
 }
 
-const glyph: Record<LawNotificationType, string> = { signature: 'Single-Man-Actions-Edit-1--Streamline-Ultimate.png', overdue: 'Single-Man-Actions-Warning--Streamline-Ultimate.png', due_soon: DEADLINE_ICON.near, confirmation: 'Single-Man-Actions-Check-1--Streamline-Ultimate.png', assignment: 'Keyboard-Arrow-Right--Streamline-Ultimate.png', priority_raised: 'Single-Man-Actions-Warning--Streamline-Ultimate.png', stage_overdue: 'Single-Man-Actions-Warning--Streamline-Ultimate.png', sector_unattended: 'Single-Man-Actions-Warning--Streamline-Ultimate.png' };
+const glyph: Record<LawNotificationType, IconName> = { signature: 'signature', overdue: 'triangle-alert', due_soon: DEADLINE_ICON.near.name, confirmation: 'user-check', assignment: 'arrow-right', priority_raised: 'triangle-alert', stage_overdue: 'triangle-alert', sector_unattended: 'triangle-alert' };
 const tone: Record<LawNotificationType, string> = {
   signature: 'pu', overdue: 'red', due_soon: 'ol', confirmation: 'pu', assignment: 'pu', priority_raised: 'red', stage_overdue: 'red', sector_unattended: 'red',
 };
@@ -81,7 +80,7 @@ function closeRowMenu(event: MouseEvent<HTMLButtonElement>) {
 /** Most keys the API accepts in one request. */
 const readBatch = 500;
 
-const due = (item: LawNotification) => item.dueAt ? ` · prazo ${day.format(new Date(item.dueAt))}` : '';
+const due = (item: LawNotification) => item.dueAt ? ` · prazo ${formatCourtDate(item.dueAt)}` : '';
 
 const channelNames: Record<LawMessageChannelCode, string> = { email: 'E-mail', whatsapp: 'WhatsApp', telegram: 'Telegram' };
 const channelOrder: LawMessageChannelCode[] = ['email', 'whatsapp', 'telegram'];
@@ -105,28 +104,14 @@ function failureText(code: string | null): string {
 }
 
 function MessagePreview({ spaceId }: { spaceId: string }) {
-  const [preview, setPreview] = useState<LawMessagePreview | null>(null);
-  const [problem, setProblem] = useState('');
+  // Sempre montada no servidor ao abrir; uma releitura que falha mantém a prévia anterior, menos sem permissão.
+  const query = useQuery({ ...lawQuery<LawMessagePreview>(`/workspaces/${encodeURIComponent(spaceId)}/notifications/message-preview`), staleTime: 0 });
+  const denied = query.error instanceof LawApiError && query.error.status === 403;
+  const preview = denied ? null : query.data ?? null;
+  const problem = query.isError ? 'Não foi possível montar a prévia.' : '';
+  const read = () => query.refetch();
   const [open, setOpen] = useState<LawMessageChannelCode | null>('email');
 
-  async function fetchPreview() {
-    const path = `/workspaces/${encodeURIComponent(spaceId)}/notifications/message-preview`;
-    try {
-      return { preview: await lawGet<LawMessagePreview>(path), problem: '' };
-    } catch (error) {
-      return { preview: error instanceof LawApiError && error.status === 403 ? null : undefined, problem: 'Não foi possível montar a prévia.' };
-    }
-  }
-  function apply(result: { preview: LawMessagePreview | null | undefined; problem: string }) {
-    if (result.preview !== undefined) setPreview(result.preview);
-    setProblem(result.problem);
-  }
-  async function read() { apply(await fetchPreview()); }
-  useEffect(() => {
-    let live = true;
-    void fetchPreview().then((result) => { if (live) apply(result); });
-    return () => { live = false; };
-  }, [spaceId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const channels = preview?.channels ?? channelOrder.map((channel) => ({ channel, state: 'not_configured' as const, recipient: null, lastFailure: null }));
   const ordered = channelOrder.map((code) => channels.find((item) => item.channel === code)).filter((item): item is LawMessageChannelState => Boolean(item));
@@ -227,7 +212,7 @@ function Summary({ all, unread }: { all: LawNotification[]; unread: LawNotificat
         </span>
       </div>
       <p className="analytics__insight" role="note">
-        <StreamIcon name="Information-Circle--Streamline-Ultimate.png" size={16} />
+        <Icon name="info" size={16} />
         {text}
       </p>
     </div>
@@ -346,8 +331,8 @@ export function NotificationList({ spaceId, list, failed, onChanged, onOpenTask 
             onClick={(event) => { closeRowMenu(event); setShowPreview((value) => !value); }}>Prévia das mensagens externas</button></li>
         </ActionMenu>
       </div>
-      <p className="inbox__note panel-note"><StreamIcon name="Alert-Circle--Streamline-Ultimate.png" /> {NOTICE_NATURE} {NOTICE_DISCLAIMER}</p>
-      <p className="inbox__hint task-muted"><StreamIcon name="Question-Circle--Streamline-Ultimate.png" /> Teclado na lista: <GlyphText text="↑ ↓" /> Home End para mover; R marca o aviso focado como lido.</p>
+      <p className="inbox__note panel-note"><Icon name="circle-alert" /> {NOTICE_NATURE} {NOTICE_DISCLAIMER}</p>
+      <p className="inbox__hint task-muted"><Icon name="circle-help" /> Teclado na lista: <GlyphText text="↑ ↓" /> Home End para mover; R marca o aviso focado como lido.</p>
       <div
         className="inbox__live"
         role={feedback?.tone === 'alert' ? 'alert' : 'status'}
@@ -410,14 +395,14 @@ export function NotificationList({ spaceId, list, failed, onChanged, onOpenTask 
                           onFocus={() => setChosen(item.key)}
                           onClick={() => setChosen(item.key)}
                         >
-                          <span className={`inbox__icon inbox__icon--${tone[item.type]}`} aria-hidden="true"><StreamIcon name={noticeIcon(item)} /></span>
+                          <span className={`inbox__icon inbox__icon--${tone[item.type]}`} aria-hidden="true"><Icon {...noticeIcon(item)} /></span>
                           <span className="inbox__text">
                             <b>{titles[item.type]} · {item.title}</b>
                             <small>{item.sector ? 'Sem responsável nem suplente · avisado à chefia' : `${item.cnj}${due(item)}`} · {noticeReadLabel(item.read)}</small>
                           </span>
                           <span className={`inbox__state inbox__state--${item.read ? 'read' : 'unread'}`}>{noticeReadLabel(item.read)}</span>
                           <span className="inbox__tag">{kindOf(item)}</span>
-                          <time className="inbox__time" dateTime={item.firstSeenAt}>{clock.format(new Date(item.firstSeenAt))}</time>
+                          <time className="inbox__time" dateTime={item.firstSeenAt}>{formatCourtClock(item.firstSeenAt)}</time>
                           <span className={item.read ? 'inbox__dot inbox__dot--read' : 'inbox__dot'} aria-hidden="true" />
                         </button>
                       </li>
@@ -433,14 +418,14 @@ export function NotificationList({ spaceId, list, failed, onChanged, onOpenTask 
               <>
                 <div className="inbox__head">
                   <span className={`inbox__chip inbox__chip--${tone[selected.type]}`}>{titles[selected.type]}</span>
-                  <time className="inbox__when" dateTime={selected.firstSeenAt}>{dayLabel(selected.firstSeenAt, now)}, {clock.format(new Date(selected.firstSeenAt))}</time>
+                  <time className="inbox__when" dateTime={selected.firstSeenAt}>{dayLabel(selected.firstSeenAt, now)}, {formatCourtClock(selected.firstSeenAt)}</time>
                 </div>
                 <h2>{selected.title}</h2>
                 {selected.sector ? (
                   <>
                     <p className="task-muted">{selected.sector.headTitle ? `Chefe: ${selected.sector.headTitle} · ` : ''}sem responsável ativo nem suplente</p>
                     <dl>
-                      <div><dt>Desde</dt><dd>{dayLabel(selected.firstSeenAt, now)}, {clock.format(new Date(selected.firstSeenAt))}</dd></div>
+                      <div><dt>Desde</dt><dd>{dayLabel(selected.firstSeenAt, now)}, {formatCourtClock(selected.firstSeenAt)}</dd></div>
                       <div><dt>Processos no setor</dt><dd>{selected.sector.processCount}</dd></div>
                       <div><dt>Avisado</dt><dd>Chefia, no mesmo dia</dd></div>
                       <div><dt>Situação</dt><dd><span className={`inbox__state inbox__state--${selected.read ? 'read' : 'unread'}`}>{noticeReadLabel(selected.read)}</span></dd></div>
@@ -454,7 +439,7 @@ export function NotificationList({ spaceId, list, failed, onChanged, onOpenTask 
                 <>
                 <p className="task-muted">{selected.cnj}</p>
                 <dl>
-                  <div><dt>Prazo</dt><dd>{selected.dueAt ? `${day.format(new Date(selected.dueAt))}${deadlineNote(selected)}` : 'Sem prazo'}</dd></div>
+                  <div><dt>Prazo</dt><dd>{selected.dueAt ? `${formatCourtDate(selected.dueAt)}${deadlineNote(selected)}` : 'Sem prazo'}</dd></div>
                   <div><dt>Responsável</dt><dd>{selected.assigneeName ?? 'Sem responsável'}</dd></div>
                   <div>
                     <dt>Situação</dt>

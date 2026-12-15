@@ -1,4 +1,5 @@
 import { createRecordsDrawer } from "./records-drawer.js";
+import { compact } from "./backoffice-pagination.js";
 
 const SUBSCRIPTIONS_PER_PAGE = 15;
 const ICONS_PATH = "/backoffice/assets/icons/";
@@ -97,7 +98,8 @@ const formatDate = (value, withTime = false) => {
 const badge = (value, labels = STATUS_LABELS) => {
     const tone = STATUS_TONES[value] || "secondary";
     const label = labels[value] || String(value || "Não informado").replaceAll("_", " ");
-    return `<span class="fs-badge fs-badge-soft-${tone}">${escapeHtml(label)}</span>`;
+    // O tom vem dos tokens da Página de lista (list-page.css); o texto diz o status sem depender da cor.
+    return `<span class="fs-badge fs-badge-soft-${tone} backoffice-status" data-tone="${tone}">${escapeHtml(label)}</span>`;
 };
 
 const valueForDisplay = (key, value) => {
@@ -178,9 +180,6 @@ export function mount(root, context = {}) {
     const drawer = createRecordsDrawer({ trigger: drawerTrigger, drawer: drawerElement });
     const createTrigger = $("#subscription-create-trigger");
     const createDrawer = createRecordsDrawer({ trigger: createTrigger, drawer: $("#subscription-create-drawer") });
-    const confirmTrigger = $("#subscription-confirm-trigger");
-    const confirmDialog = $("#subscription-confirm-dialog");
-    const confirmModal = window.FokusStyles?.Modal?.getOrCreateInstance(confirmTrigger);
     const pageAbort = new AbortController();
     const listeners = new AbortController();
     const state = {
@@ -234,11 +233,7 @@ export function mount(root, context = {}) {
     const renderPagination = (meta = {}) => {
         const lastPage = Math.max(1, Number(meta.last_page) || 1);
         const currentPage = Math.min(lastPage, Math.max(1, Number(meta.current_page) || 1));
-        pagination.innerHTML = `<ul class="fs-pagination fs-pagination-compact" aria-label="Páginas de assinaturas">
-            <li class="fs-page-item"><button class="fs-page-link" type="button" data-subscription-page="${currentPage - 1}" aria-label="Página anterior" ${currentPage <= 1 ? "disabled" : ""}>‹</button></li>
-            <li class="fs-page-item is-active" aria-current="page"><span class="fs-page-link" aria-label="Página ${currentPage} de ${lastPage}">${currentPage}</span></li>
-            <li class="fs-page-item"><button class="fs-page-link" type="button" data-subscription-page="${currentPage + 1}" aria-label="Próxima página" ${currentPage >= lastPage ? "disabled" : ""}>›</button></li>
-        </ul>`;
+        pagination.innerHTML = `${compact({ attribute: "data-subscription-page", current: currentPage, last: lastPage })}`;
     };
 
     const renderList = (response) => {
@@ -250,13 +245,13 @@ export function mount(root, context = {}) {
         const total = Number(meta.total) || 0;
         state.page = currentPage;
         list.innerHTML = rows.length ? rows.map((subscription) => `<tr>
-            <td class="fs-width-600" data-label="Empresa"><strong>${escapeHtml(subscription.company_name || "—")}</strong>${subscription.public_name ? `<small class="fs-u-d-block fs-u-fs-sm">Nome público: ${escapeHtml(subscription.public_name)}</small>` : ""}</td>
-            <td class="fs-width-400" data-label="Produto">${escapeHtml(subscription.product_name || "—")}</td>
-            <td class="fs-width-400" data-label="Plano">${escapeHtml(subscription.plan_name || "—")}</td>
-            <td class="fs-width-500" data-label="Status">${badge(subscription.status)}</td>
-            <td class="fs-width-400" data-label="Vigência">${escapeHtml(formatDate(subscription.current_period_ends_at))}</td>
-            <td class="fs-width-300 cell-value" data-label="Valor"><strong>${escapeHtml(money(subscription.amount))}</strong>${subscription.has_active_free_benefit && subscription.base_amount !== null ? `<small class="fs-u-d-block fs-u-fs-sm">Preço-base: ${escapeHtml(money(subscription.base_amount))}</small>` : ""}</td>
-            <td class="fs-width-400" data-label="Ações"><div class="fs-u-d-flex fs-u-gap-2"><button class="fs-btn fs-btn-icon fs-btn-icon-plain fs-table-action" type="button" data-subscription-id="${escapeHtml(subscription.id)}" aria-label="Ver detalhes da assinatura de ${escapeHtml(subscription.company_name || "empresa")}" title="Ver detalhes da assinatura"><img src="${ICONS_PATH}Folder-File--Streamline-Ultimate.png" alt="" /></button></div></td>
+            <th class="backoffice-col--primary" scope="row" data-label="Empresa"><strong>${escapeHtml(subscription.company_name || "—")}</strong>${subscription.public_name ? `<small>Nome público: ${escapeHtml(subscription.public_name)}</small>` : ""}</th>
+            <td data-label="Produto">${escapeHtml(subscription.product_name || "—")}</td>
+            <td data-label="Plano">${escapeHtml(subscription.plan_name || "—")}</td>
+            <td class="backoffice-col--status" data-label="Status">${badge(subscription.status)}</td>
+            <td class="backoffice-col--number" data-label="Vigência">${escapeHtml(formatDate(subscription.current_period_ends_at))}</td>
+            <td class="backoffice-col--number" data-label="Valor"><strong>${escapeHtml(money(subscription.amount))}</strong>${subscription.has_active_free_benefit && subscription.base_amount !== null ? `<small>Preço-base: ${escapeHtml(money(subscription.base_amount))}</small>` : ""}</td>
+            <td class="backoffice-col--action" data-label="Ações"><button class="fs-btn fs-btn-icon fs-btn-icon-plain fs-table-action backoffice-row-action" type="button" data-subscription-id="${escapeHtml(subscription.id)}" aria-label="Ver detalhes da assinatura de ${escapeHtml(subscription.company_name || "empresa")}" title="Ver detalhes da assinatura"><img src="${ICONS_PATH}Folder-File--Streamline-Ultimate.png" alt="" /></button></td>
         </tr>`).join("") : "";
         $("#subscription-table-summary").textContent = `${total.toLocaleString("pt-BR")} ${total === 1 ? "assinatura encontrada" : "assinaturas encontradas"}`;
         const from = total ? (currentPage - 1) * perPage + 1 : 0;
@@ -674,7 +669,6 @@ export function mount(root, context = {}) {
                 signal: pageAbort.signal,
             });
             state.pendingAction = null;
-            confirmModal?.hide?.();
             setMessage(response?.message || "Alteração registrada.", "success");
             if (response?.checkout_url) {
                 const message = $("#subscription-message");
@@ -742,7 +736,22 @@ export function mount(root, context = {}) {
         params.delete("page");
         const queryString = params.toString();
         history.replaceState(history.state, "", `${location.pathname}${queryString ? `?${queryString}` : ""}${location.hash}`);
+        syncClearFilters();
         loadList();
+    };
+
+    // "Limpar filtros" só aparece com algum filtro ativo; ao limpar, a lista volta à
+    // primeira página sem filtros e o foco vai para a busca, primeiro campo da barra.
+    const syncClearFilters = () => {
+        $("#subscription-filter-clear").hidden = !(state.query || state.status || state.productId);
+    };
+    const onFilterClear = () => {
+        const filterForm = $("#subscription-filter-form");
+        filterForm.reset();
+        $("#subscription-product").value = "";
+        $("#subscription-status").value = "";
+        $("#subscription-query").focus();
+        filterForm.requestSubmit();
     };
 
     const onListClick = async (event) => {
@@ -786,7 +795,12 @@ export function mount(root, context = {}) {
         updateActionFields();
         if (!form.reportValidity()) return;
         const body = actionBody(new FormData(form));
-        if (state.pendingAction && JSON.stringify(state.pendingAction) === JSON.stringify(body)) { executeAction(); return; }
+        if (state.pendingAction && JSON.stringify(state.pendingAction) === JSON.stringify(body)) {
+            // O encerramento imediato pede a confirmação de novo a cada envio, mesmo depois de "Voltar".
+            if (body.action === "cancelamento_imediato") await confirmImmediateClosing(state.pendingAction);
+            else executeAction();
+            return;
+        }
         const submit = $("#subscription-action-submit");
         const preview = $("#subscription-change-preview");
         submit.disabled = true;
@@ -805,17 +819,28 @@ export function mount(root, context = {}) {
             state.pendingAction = body;
             preview.hidden = false;
             submit.textContent = "Confirmar alteração";
-            if (body.action === "cancelamento_imediato") {
-                $("#subscription-confirm-reason").textContent = `Motivo informado: ${body.reason}`;
-                confirmModal?.show?.();
-            } else submit.focus();
+            if (body.action !== "cancelamento_imediato") submit.focus();
         } catch (error) {
             if (error.name !== "AbortError") { $("#subscription-form-error").textContent = error.message || "Não foi possível revisar a alteração."; $("#subscription-form-error").hidden = false; }
+            return;
         } finally { state.saving = false; submit.disabled = false; }
+        if (body.action === "cancelamento_imediato") await confirmImmediateClosing(body);
     };
 
-    const onConfirm = () => executeAction();
-    const onConfirmHidden = () => $("#subscription-action-submit").focus();
+    // Encerramento imediato não tem campos a preencher: usa o diálogo único do
+    // backoffice (destrutivo, foco em "Voltar"). Ao fechar, o foco volta ao botão
+    // de envio do drawer; só "Confirmar encerramento" registra a ação.
+    const confirmImmediateClosing = async (body) => {
+        const confirmed = await window.BackofficeDialog?.confirm?.({
+            title: "Encerrar assinatura imediatamente?",
+            message: `A assinatura será encerrada agora. Motivo informado: ${body.reason}`,
+            confirmText: "Confirmar encerramento",
+            cancelText: "Voltar",
+            variant: "danger",
+            returnFocus: () => $("#subscription-action-submit"),
+        });
+        if (confirmed && state.pendingAction === body) await executeAction();
+    };
     const onDrawerHidden = () => restoreFocus();
     const onReset = () => {
         queueMicrotask(() => {
@@ -835,6 +860,7 @@ export function mount(root, context = {}) {
 
     $("#subscription-query").value = state.query;
     $("#subscription-status").value = state.status;
+    syncClearFilters();
     const overrideOption = $("#subscription-override-option");
     if (overrideOption) {
         overrideOption.hidden = !canOverride;
@@ -877,8 +903,12 @@ export function mount(root, context = {}) {
     $("#subscription-target-plan").addEventListener("change", () => { renderChangeModules(true); invalidatePreview(); }, { signal: listeners.signal });
     $("#subscription-action").addEventListener("change", onActionChange, { signal: listeners.signal });
     form.addEventListener("reset", onReset, { signal: listeners.signal });
-    $("#subscription-confirm-submit").addEventListener("click", onConfirm, { signal: listeners.signal });
-    confirmTrigger.addEventListener("fs:hidden", onConfirmHidden, { signal: listeners.signal });
+    $("#subscription-filter-clear").addEventListener("click", onFilterClear, { signal: listeners.signal });
+    // Depois de "Tentar novamente" o botão some com o erro: o foco vai para o título da lista.
+    $("#subscription-list-retry").addEventListener("click", async () => {
+        await loadList();
+        if (tableError.hidden && !pageAbort.signal.aborted) $("#subscription-list-title").focus();
+    }, { signal: listeners.signal });
     drawerTrigger.addEventListener("fs:hidden", onDrawerHidden, { signal: listeners.signal });
 
     const abortOnRouterNavigation = () => pageAbort.abort();
@@ -895,7 +925,6 @@ export function mount(root, context = {}) {
         clearTimeout(companySearchTimer);
         createDrawer.dispose();
         drawer.dispose();
-        confirmModal?.dispose?.();
         window.disposeBackofficeRecordsPage?.(root);
     };
 }

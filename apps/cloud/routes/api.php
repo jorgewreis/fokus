@@ -26,6 +26,7 @@ use App\Http\Controllers\Api\ProductInterestBackofficeController;
 use App\Http\Controllers\Api\ProductInterestController;
 use App\Http\Controllers\Api\SubscriptionController;
 use App\Http\Controllers\Api\UsageSnapshotController;
+use App\Http\Controllers\Api\VoucherCodeBatchController;
 use App\Http\Controllers\MfaRecoveryController;
 use App\Http\Controllers\OidcController;
 use App\Http\Middleware\EnsureCompanyContext;
@@ -288,6 +289,15 @@ Route::middleware(EnsurePlatformAdmin::class)->prefix('backoffice')->group(funct
     Route::get('/vouchers/{voucher}', [BackofficeController::class, 'voucher'])->middleware(EnsurePlatformPermission::class.':platform.vouchers.manage');
     Route::post('/vouchers/{voucher}/archive', [BackofficeController::class, 'archiveVoucher'])->middleware(EnsurePlatformPermission::class.':platform.catalog.publish');
     Route::delete('/vouchers/{voucher}', [BackofficeController::class, 'deleteVoucher'])->middleware(EnsurePlatformPermission::class.':platform.catalog.publish');
+    // Lote de códigos individuais (REI-798). Gerar, ativar, descartar e revogar exigem também o superadministrador, verificado no controller.
+    Route::post('/vouchers/code-lookup', [VoucherCodeBatchController::class, 'lookup'])->middleware(EnsurePlatformPermission::class.':platform.vouchers.manage');
+    Route::get('/vouchers/{voucher}/code-batches', [VoucherCodeBatchController::class, 'index'])->middleware(EnsurePlatformPermission::class.':platform.vouchers.manage');
+    Route::post('/vouchers/{voucher}/code-batches', [VoucherCodeBatchController::class, 'store'])->middleware(EnsurePlatformPermission::class.':platform.vouchers.manage');
+    Route::post('/vouchers/{voucher}/code-batches/{batch}/activate', [VoucherCodeBatchController::class, 'activate'])->middleware(EnsurePlatformPermission::class.':platform.vouchers.manage');
+    Route::post('/vouchers/{voucher}/code-batches/{batch}/discard', [VoucherCodeBatchController::class, 'discard'])->middleware(EnsurePlatformPermission::class.':platform.vouchers.manage');
+    Route::post('/vouchers/{voucher}/code-batches/{batch}/revoke', [VoucherCodeBatchController::class, 'revoke'])->middleware(EnsurePlatformPermission::class.':platform.vouchers.manage');
+    Route::post('/vouchers/{voucher}/code-batches/{batch}/codes/{serial}/revoke', [VoucherCodeBatchController::class, 'revokeCode'])->whereNumber('serial')->middleware(EnsurePlatformPermission::class.':platform.vouchers.manage');
+    Route::get('/vouchers/{voucher}/code-batches/{batch}/report', [VoucherCodeBatchController::class, 'report'])->middleware(EnsurePlatformPermission::class.':platform.vouchers.manage');
     Route::get('/admins', [PlatformAdminController::class, 'index'])->middleware(EnsurePlatformPermission::class.':platform.security.manage');
     Route::post('/admins/invitations', [PlatformAdminController::class, 'invite'])->middleware(EnsurePlatformPermission::class.':platform.security.manage');
     Route::get('/directory/users', [PlatformUserDirectoryController::class, 'index'])->middleware(EnsurePlatformPermission::class.':platform.users.view');
@@ -307,6 +317,10 @@ Route::middleware(EnsurePlatformAdmin::class)->prefix('backoffice')->group(funct
     Route::post('/users/{user}/force-password-reset', [BackofficeController::class, 'forcePasswordReset'])->middleware(EnsurePlatformPermission::class.':platform.security.manage');
     Route::get('/audit', [BackofficeController::class, 'audit'])->middleware(EnsurePlatformPermission::class.':platform.audit.view_commercial');
     Route::get('/audit/access-control', [BackofficeController::class, 'accessControl'])->middleware(EnsurePlatformSuperadmin::class);
+    // Auditoria (REI-792): números das últimas 24 horas da Visão geral, com a permissão de /audit
+    // (cada número que o perfil não pode ver volta null), e os eventos do sistema, que exigem view_all.
+    Route::get('/audit/summary', [BackofficeController::class, 'auditSummary'])->middleware(EnsurePlatformPermission::class.':platform.audit.view_commercial');
+    Route::get('/audit/system-events', [BackofficeController::class, 'systemEvents'])->middleware(EnsurePlatformPermission::class.':platform.audit.view_all');
     Route::get('/product-interests', [ProductInterestBackofficeController::class, 'index'])->middleware(EnsurePlatformPermission::class.':platform.product_interests.manage');
     Route::get('/product-interests-options', [ProductInterestBackofficeController::class, 'options'])->middleware(EnsurePlatformPermission::class.':platform.product_interests.manage');
     Route::get('/product-interests/{interest}', [ProductInterestBackofficeController::class, 'show'])->middleware(EnsurePlatformPermission::class.':platform.product_interests.manage');

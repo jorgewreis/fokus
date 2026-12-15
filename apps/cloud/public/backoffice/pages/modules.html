@@ -1,59 +1,66 @@
 <link data-page-css="modules" rel="stylesheet" href="/backoffice/assets/css/pages/modules.css?v=20260923-form-edit-guards-v3" />
 
-<main class="backoffice-modules-page backoffice-records-page container-page fs-container-fluid" aria-labelledby="modules-page-title">
-    <header class="fs-page-layout">
+<main class="backoffice-modules-page backoffice-records-page backoffice-list-page container-page fs-container-fluid" aria-labelledby="modules-page-title">
+    <header class="fs-page-layout backoffice-list-header">
         <div class="fs-page-header-display">
             <span>Catálogo</span>
             <h1 id="modules-page-title">Modulos</h1>
             <p>Gerencie os componentes comerciais, suas funcionalidades e personalizações.</p>
         </div>
-        <button class="fs-btn fs-btn-primary fs-width-300" id="module-new" type="button" data-fs-target="#module-drawer">Novo módulo</button>
+        <button class="fs-btn fs-btn-primary backoffice-list-header__action" id="module-new" type="button" data-fs-target="#module-drawer"><img src="/backoffice/assets/icons/Add-Square--Streamline-Ultimate.png" alt="" />Novo módulo</button>
     </header>
 
     <div class="fs-alert" id="modules-message" role="status" aria-live="polite" hidden></div>
 
-    <section class="fs-card fs-card-panel" aria-labelledby="module-filter-title">
-        <div class="fs-card-header">
-            <div class="fs-card-header-title">
-                <h2 class="fs-card-title" id="module-filter-title">Filtros</h2>
-                <p class="fs-card-subtitle">Encontre módulos por nome, código, produto, contexto ou situação.</p>
+    <section class="backoffice-list-panel" aria-labelledby="module-list-title">
+        <div class="backoffice-list-panel__head">
+            <div>
+                <h2 class="backoffice-list-panel__title" id="module-list-title" tabindex="-1">Módulos cadastrados</h2>
+                <p class="backoffice-list-panel__subtitle">Consulte funcionalidades, preços, publicação e planos vinculados.</p>
             </div>
+            <span class="backoffice-list-panel__count" id="module-table-summary">Carregando módulos...</span>
         </div>
-        <form class="fs-card-body fs-filter-form" id="module-filter-form">
-            <label class="fs-form-label" for="module-query">
+
+        <form class="fs-filter-form backoffice-list-toolbar" id="module-filter-form" role="search" aria-label="Filtrar módulos">
+            <label class="fs-form-label backoffice-list-field backoffice-list-field--search" for="module-query">
                 <span>Nome ou código</span>
                 <span class="fs-input-group fs-input-group-subtle">
                     <span class="fs-input-group-text" aria-hidden="true"><img class="fs-input-group-icon" src="/backoffice/assets/icons/Search-Bar--Streamline-Ultimate.png" alt="" /></span>
-                    <input class="fs-form-control fs-width-800" id="module-query" type="search" placeholder="Nome ou código do módulo" autocomplete="off" />
+                    <input class="fs-form-control" id="module-query" type="search" placeholder="Nome ou código do módulo" autocomplete="off" />
                 </span>
             </label>
-            <label class="fs-form-label" for="module-product-filter"><span>Produto</span><select class="fs-form-select fs-width-500" id="module-product-filter"><option value="">Todos os produtos</option></select></label>
-            <label class="fs-form-label" for="module-status-filter"><span>Status</span><select class="fs-form-select fs-width-500" id="module-status-filter"><option value="">Todos os status</option><option value="ativo">Ativos</option><option value="inativo">Inativos</option><option value="rascunho">Rascunhos</option><option value="pausado">Pausados</option><option value="arquivado">Arquivados</option></select></label>
-            <button class="fs-btn fs-btn-outline-primary fs-width-300 fs-form-action" type="submit">Filtrar</button>
+            <label class="fs-form-label backoffice-list-field" for="module-product-filter"><span>Produto</span><select class="fs-form-select" id="module-product-filter"><option value="">Todos os produtos</option></select></label>
+            <label class="fs-form-label backoffice-list-field" for="module-status-filter"><span>Status</span><select class="fs-form-select" id="module-status-filter"><option value="">Todos os status</option><option value="ativo">Ativos</option><option value="inativo">Inativos</option><option value="rascunho">Rascunhos</option><option value="pausado">Pausados</option><option value="arquivado">Arquivados</option></select></label>
+            <div class="backoffice-list-toolbar__actions">
+                <button class="fs-btn fs-btn-outline-primary" id="module-filter-submit" type="submit">Filtrar</button>
+                <button class="fs-btn backoffice-btn-ghost" id="module-filter-clear" type="button" hidden>Limpar filtros</button>
+            </div>
         </form>
-    </section>
 
-    <section class="fs-card fs-card-panel" aria-labelledby="module-list-title">
-        <div class="fs-card-header">
-            <div class="fs-card-header-title">
-                <h2 class="fs-card-title" id="module-list-title">Módulos cadastrados</h2>
-                <p class="fs-card-subtitle">Consulte funcionalidades, preços, publicação e planos vinculados.</p>
+        <div class="fs-table-responsive fs-datatable backoffice-data-table" data-fs="datatable" data-fs-page-size="1000" aria-busy="true">
+            <table class="fs-table fs-table-records fs-table-hover" aria-label="Módulos cadastrados">
+                <thead><tr><th class="backoffice-col--primary" scope="col">Módulo e funcionalidade</th><th scope="col">Produto</th><th class="backoffice-col--number" scope="col">Preço mensal</th><th class="backoffice-col--status" scope="col">Status</th><th class="backoffice-col--status" scope="col">Publicação</th><th class="backoffice-col--number" scope="col">Versão</th><th class="backoffice-col--actions" scope="col"><span class="fs-u-visually-hidden">Ações</span></th></tr></thead>
+                <tbody id="module-list"></tbody>
+            </table>
+            <div data-fs-datatable-loading class="backoffice-list-skeleton">
+                <span class="fs-u-visually-hidden">Carregando módulos...</span>
+                <div class="backoffice-list-skeleton__row" aria-hidden="true"><span class="backoffice-skeleton"></span><span class="backoffice-skeleton backoffice-skeleton--short"></span><span class="backoffice-skeleton backoffice-skeleton--short"></span><span class="backoffice-skeleton backoffice-skeleton--tag"></span><span class="backoffice-skeleton backoffice-skeleton--action"></span></div>
+                <div class="backoffice-list-skeleton__row" aria-hidden="true"><span class="backoffice-skeleton backoffice-skeleton--short"></span><span class="backoffice-skeleton"></span><span class="backoffice-skeleton backoffice-skeleton--short"></span><span class="backoffice-skeleton backoffice-skeleton--tag"></span><span class="backoffice-skeleton backoffice-skeleton--action"></span></div>
+                <div class="backoffice-list-skeleton__row" aria-hidden="true"><span class="backoffice-skeleton"></span><span class="backoffice-skeleton backoffice-skeleton--short"></span><span class="backoffice-skeleton"></span><span class="backoffice-skeleton backoffice-skeleton--tag"></span><span class="backoffice-skeleton backoffice-skeleton--action"></span></div>
             </div>
-            <span class="fs-card-header-info" id="module-table-summary">0 registros encontrados</span>
-        </div>
-        <div class="fs-card-body fs-u-p-0">
-            <div class="fs-table-responsive fs-datatable" data-fs="datatable" data-fs-page-size="1000">
-                <table class="fs-table fs-table-records fs-table-hover" aria-label="Módulos cadastrados">
-                    <thead><tr><th class="fs-width-600" scope="col">Produto</th><th class="fs-width-600" scope="col">Módulo e funcionalidade</th><th class="fs-width-300" scope="col">Preço mensal</th><th class="fs-width-300" scope="col">Status</th><th class="fs-width-300" scope="col">Publicação</th><th class="fs-width-300" scope="col">Versão</th><th class="fs-width-400" scope="col">Ações</th></tr></thead>
-                    <tbody id="module-list"><tr><td colspan="7">Carregando módulos...</td></tr></tbody>
-                </table>
-                <p data-fs-datatable-empty class="fs-table-empty" hidden>Nenhum módulo encontrado com os filtros informados.</p>
-                <p data-fs-datatable-loading class="fs-table-empty" hidden>Carregando módulos...</p>
-                <div data-fs-datatable-error class="fs-alert fs-alert-danger" hidden><span data-fs-datatable-error-message></span></div>
+            <div data-fs-datatable-empty class="backoffice-list-state" hidden>
+                <p class="backoffice-list-state__title" id="module-empty-title">Nenhum módulo encontrado com os filtros informados.</p>
+                <p class="backoffice-list-state__text" id="module-empty-text">Revise a busca, o produto ou o status, ou limpe os filtros para ver todos os módulos.</p>
+            </div>
+            <div data-fs-datatable-error class="backoffice-list-state backoffice-list-state--error" role="alert" hidden>
+                <p class="backoffice-list-state__title">Não foi possível carregar os módulos.</p>
+                <p class="backoffice-list-state__text" data-fs-datatable-error-message></p>
+                <button class="fs-btn fs-btn-outline-primary" id="module-list-retry" type="button">Tentar novamente</button>
             </div>
         </div>
-        <div class="fs-card-footer fs-u-d-flex fs-u-flex-wrap fs-u-align-items-center fs-u-justify-content-between fs-u-gap-3">
-            <span class="fs-u-fs-sm fs-u-color-secondary" id="module-table-footer-summary">Mostrando página 1 de 1 com 0 registros, de um total de 1 páginas.</span>
+
+        <div class="backoffice-list-panel__footer">
+            <span id="module-table-footer-summary">Carregando resultados...</span>
             <nav id="module-pagination" aria-label="Paginação de módulos"></nav>
         </div>
     </section>
@@ -66,12 +73,12 @@
         </div></div>
     </div>
 
-    <aside class="fs-offcanvas fs-offcanvas-end backoffice-records-drawer" id="module-drawer" aria-labelledby="module-drawer-title" tabindex="-1">
+    <aside class="fs-offcanvas fs-offcanvas-end backoffice-records-drawer backoffice-list-drawer" id="module-drawer" aria-labelledby="module-drawer-title" tabindex="-1">
         <div class="fs-offcanvas-header">
             <div class="fs-u-d-flex fs-u-flex-column fs-u-gap-1">
-                <span class="fs-u-fs-xs fs-u-color-secondary" id="module-drawer-kicker">CATÁLOGO</span>
+                <span class="backoffice-list-drawer__kicker" id="module-drawer-kicker">Catálogo</span>
                 <h2 class="fs-offcanvas-title" id="module-drawer-title">Novo módulo</h2>
-                <p class="fs-u-m-0 fs-u-fs-sm fs-u-color-secondary" id="module-drawer-description">Cadastre um componente comercial e suas funcionalidades.</p>
+                <p class="backoffice-list-drawer__description" id="module-drawer-description">Cadastre um componente comercial e suas funcionalidades.</p>
             </div>
             <button class="fs-btn-close" id="module-drawer-close" type="button" data-fs-dismiss="offcanvas" aria-label="Fechar painel"></button>
         </div>
@@ -130,7 +137,7 @@
         <section class="fs-offcanvas-body fs-u-d-flex fs-u-flex-column fs-u-gap-4 backoffice-records-view-panel" id="module-view-panel" aria-label="Detalhes do módulo" hidden></section>
 
         <aside class="fs-offcanvas fs-offcanvas-end backoffice-records-drawer" data-backoffice-overlay="personalizations" data-fs-portal="false" id="module-personalizations-drawer" aria-labelledby="module-personalizations-title" tabindex="-1">
-            <div class="fs-offcanvas-header"><div class="fs-u-d-flex fs-u-flex-column fs-u-gap-1"><span class="fs-u-fs-xs fs-u-color-secondary">CATÁLOGO</span><h2 class="fs-offcanvas-title" id="module-personalizations-title">Personalizações</h2><p class="fs-u-m-0 fs-u-fs-sm fs-u-color-secondary">Defina tipos, obrigatoriedade e faixas de preço.</p></div><button class="fs-btn-close" id="module-personalizations-close" type="button" data-fs-dismiss="offcanvas" aria-label="Fechar painel"></button></div>
+            <div class="fs-offcanvas-header"><div class="fs-u-d-flex fs-u-flex-column fs-u-gap-1"><span class="fs-u-fs-sm fs-u-color-secondary">CATÁLOGO</span><h2 class="fs-offcanvas-title" id="module-personalizations-title">Personalizações</h2><p class="fs-u-m-0 fs-u-fs-sm fs-u-color-secondary">Defina tipos, obrigatoriedade e faixas de preço.</p></div><button class="fs-btn-close" id="module-personalizations-close" type="button" data-fs-dismiss="offcanvas" aria-label="Fechar painel"></button></div>
             <div class="fs-offcanvas-body fs-form"><div id="personalizations-list"></div><div class="fs-offcanvas-footer"><button class="fs-btn fs-btn-outline-primary fs-width-400" id="personalization-add" type="button">Adicionar personalização</button><button class="fs-btn fs-btn-primary fs-width-400" id="personalizations-save" type="button">Concluir</button></div></div>
         </aside>
     </aside>
