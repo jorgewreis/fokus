@@ -317,6 +317,10 @@ Route::middleware(EnsurePlatformAdmin::class)->prefix('backoffice')->group(funct
     Route::post('/users/{user}/force-password-reset', [BackofficeController::class, 'forcePasswordReset'])->middleware(EnsurePlatformPermission::class.':platform.security.manage');
     Route::get('/audit', [BackofficeController::class, 'audit'])->middleware(EnsurePlatformPermission::class.':platform.audit.view_commercial');
     Route::get('/audit/access-control', [BackofficeController::class, 'accessControl'])->middleware(EnsurePlatformSuperadmin::class);
+    // Auditoria (REI-792): números das últimas 24 horas da Visão geral, com a permissão de /audit
+    // (cada número que o perfil não pode ver volta null), e os eventos do sistema, que exigem view_all.
+    Route::get('/audit/summary', [BackofficeController::class, 'auditSummary'])->middleware(EnsurePlatformPermission::class.':platform.audit.view_commercial');
+    Route::get('/audit/system-events', [BackofficeController::class, 'systemEvents'])->middleware(EnsurePlatformPermission::class.':platform.audit.view_all');
     Route::get('/product-interests', [ProductInterestBackofficeController::class, 'index'])->middleware(EnsurePlatformPermission::class.':platform.product_interests.manage');
     Route::get('/product-interests-options', [ProductInterestBackofficeController::class, 'options'])->middleware(EnsurePlatformPermission::class.':platform.product_interests.manage');
     Route::get('/product-interests/{interest}', [ProductInterestBackofficeController::class, 'show'])->middleware(EnsurePlatformPermission::class.':platform.product_interests.manage');

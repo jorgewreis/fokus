@@ -3,10 +3,11 @@
 import { LAW_PROCESS_PERSON_ROLES, LAW_PROCESS_PERSON_ROLE_LABELS, type LawPersonListItem, type LawProcessPeople, type LawProcessPerson, type LawProcessPersonRole } from '@fokus/contracts';
 import { DataTable, Dialog } from '@fokus/ui';
 import Link from 'next/link';
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
+import { LawApiError, lawSend } from '../../lib/law-api';
 import { invalidateLaw, lawQuery } from '../../lib/law-query';
+import { useDebouncedValue } from '../../lib/use-debounced-value';
 import { FloatingMenu } from '../floating-menu';
 import { defendantIdentityLabel, searchResultLine } from './labels';
 import './process-people-block.css';
@@ -132,7 +133,6 @@ function LinkPersonDialog({ path, roles, canRegister, onClose, onLinked }: {
   onLinked: () => Promise<void>;
 }) {
   const [search, setSearch] = useState('');
-  const [found, setFound] = useState<LawPersonListItem[]>([]);
   const [person, setPerson] = useState<LawPersonListItem | null>(null);
   const [role, setRole] = useState<LawProcessPersonRole>('victim');
   const [provisional, setProvisional] = useState(false);
@@ -140,15 +140,10 @@ function LinkPersonDialog({ path, roles, canRegister, onClose, onLinked }: {
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => {
-    const text = search.trim();
-    if (text.length < 2) return undefined;
-    let live = true;
-    const timer = setTimeout(() => {
-      lawGet<{ people: LawPersonListItem[] }>(`/people?q=${encodeURIComponent(text)}`).then((result) => { if (live) setFound(result.people); }).catch(() => { if (live) setFound([]); });
-    }, 250);
-    return () => { live = false; clearTimeout(timer); };
-  }, [search]);
+  const term = useDebouncedValue(search.trim(), 250);
+  // Enquanto a nova busca não chega, os resultados anteriores ficam na lista.
+  const people = useQuery({ ...lawQuery<{ people: LawPersonListItem[] }>(`/people?q=${encodeURIComponent(term)}`), enabled: term.length >= 2, placeholderData: keepPreviousData });
+  const found = people.isError ? [] : people.data?.people ?? [];
 
   const searching = search.trim().length >= 2 && person === null;
   const results = searching ? found : [];

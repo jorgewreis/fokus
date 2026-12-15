@@ -1,0 +1,58 @@
+/*
+ * Usuários no padrão "Página de lista" (REI-792, etapa 4c, segunda página).
+ *
+ * A anatomia (cabeçalho, painel, barra de busca, tabela, estados e drawer) vem de
+ * components/list-page.css. Aqui ficam só as peças próprias de Usuários: o ícone do
+ * "Novo usuário", o aviso de alteração em andamento e as listas do drawer (assinaturas
+ * da empresa e suporte ao Fokus Law). Só tokens; nenhuma cor literal.
+ *
+ * O drawer vai para o <body> (records-page.js): as regras do drawer usam a classe
+ * .backoffice-list-drawer como escopo, não a página.
+ */
+
+/*
+ * Ícone do "Novo usuário": o texto do botão é fixado pelo contrato
+ * (BackofficeUiContractTest), sem espaço para um <img>; o PNG do Streamline entra
+ * como fundo do ::before e fica claro sobre o carvão, como nas outras listas.
+ */
+html[data-role="admin"] .backoffice-users-page #user-invite::before {
+    flex: 0 0 auto;
+    width: 16px;
+    height: 16px;
+    background: url("/backoffice/assets/icons/Add-Square--Streamline-Ultimate.png") center / contain no-repeat;
+    content: "";
+    filter: brightness(0) invert(1);
+}
+
+/* Alteração em andamento: uma linha de apoio, sem o peso de um alerta. */
+html[data-role="admin"] .backoffice-users-page .backoffice-users-progress:not([hidden]) {
+    margin: 0;
+    color: var(--backoffice-list-ink-soft);
+    font-size: 13px;
+    line-height: 18px;
+}
+
+/* Assinaturas da empresa no drawer: lista sem marcador, uma por linha. */
+html[data-role="admin"] .backoffice-list-drawer .backoffice-users-plans {
+    display: grid;
+    gap: 4px;
+    margin: 0;
+    padding: 0;
+    color: var(--backoffice-list-ink);
+    font-size: 13px;
+    line-height: 18px;
+    list-style: none;
+}
+
+/* Suporte ao Fokus Law: contas elegíveis com o mesmo corpo de texto do drawer. */
+html[data-role="admin"] .backoffice-list-drawer [data-law-support] [role="radiogroup"] label {
+    color: var(--backoffice-list-ink);
+    font-size: 13px;
+    line-height: 18px;
+}
+
+@media (forced-colors: active) {
+    html[data-role="admin"] .backoffice-users-page #user-invite::before {
+        filter: none;
+    }
+}

@@ -59,11 +59,14 @@ export function readRateLimit(value: string | undefined, fallback: RateLimit): R
  * Teto global por endereço (REI-688): protege o VPS de 1 vCPU de rajadas e varreduras antes de qualquer rota. Contador em
  * memória, como o do login; com mais de uma instância, cada uma conta à parte. O login mantém o limite próprio por conta
  * (`DEFAULT_AUTH_RATE_LIMITS`). As rotas de saúde ficam fora: o PM2 e o monitor as consultam sem parar e não podem
- * virar 429. Deve ser registrado antes das rotas, como todo plugin do Fastify que decora o ciclo da requisição.
+ * virar 429. Deve ser registrado antes do gancho de autenticação: o limitador entra como gancho onRequest da aplicação,
+ * e ganchos da aplicação rodam na ordem de registro. Com `global: true` o plugin o poria como gancho de cada rota, que
+ * roda depois dos ganchos da aplicação: a requisição com sessão inválida consultava o banco, levava 401 e nem era contada,
+ * e endereço inexistente (404) ficava fora do limite.
  */
 export async function registerGlobalRateLimit(app: FastifyInstance, limit: RateLimit): Promise<void> {
   await app.register(rateLimit, {
-    global: true,
+    global: false,
     max: limit.max,
     timeWindow: limit.windowMs,
     allowList: (request) => request.url === '/health' || request.url.startsWith('/health/'),
@@ -76,4 +79,5 @@ export async function registerGlobalRateLimit(app: FastifyInstance, limit: RateL
       return error;
     },
   });
+  app.addHook('onRequest', app.rateLimit());
 }

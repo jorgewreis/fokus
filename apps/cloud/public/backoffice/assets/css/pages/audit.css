@@ -1,88 +1,212 @@
-[data-audit-mode] .fs-table-records thead tr,
-[data-audit-mode] .fs-table-records tbody tr {
-    height: auto;
-    min-height: 52px;
-}
+/*
+ * Auditoria no padrão "Página de lista" (REI-792, etapa 4c): Visão geral, Atividade recente,
+ * Controle de acessos e Eventos do sistema.
+ *
+ * A anatomia (cabeçalho, painel, barra de filtros, tabela, estados e drawer) vem de
+ * components/list-page.css. Aqui ficam só as peças próprias da Visão geral: a Central de
+ * auditoria com os cartões de atalho e os números das últimas 24 horas. Só tokens; nenhuma
+ * cor literal.
+ */
 
-[data-audit-mode] .fs-table-records th,
-[data-audit-mode] .fs-table-records td {
-    height: auto;
-    min-height: 52px;
-    padding-top: 8px;
-    padding-bottom: 8px;
-}
-
-[data-audit-mode] .fs-table-records td strong,
-[data-audit-mode] .fs-table-records td small {
-    width: auto;
-    max-width: 100%;
-    height: auto;
-    overflow: visible;
-    white-space: normal;
-    overflow-wrap: anywhere;
-    text-overflow: clip;
-}
-
-[data-audit-mode] .fs-table-records td small {
-    line-height: 1.35;
-}
-
-[data-audit-mode] .audit-activity-table,
-[data-audit-mode] .audit-access-table {
+/* Central de auditoria: título, a linha da janela de 24 horas, os cartões e o erro. */
+html[data-role="admin"] .backoffice-audit-page .backoffice-audit-shortcuts {
+    display: grid;
+    gap: 12px;
+    /* A página é uma coluna flex: a central ocupa a largura toda, como o painel. */
+    align-self: stretch;
+    box-sizing: border-box;
     width: 100%;
-    min-width: 920px;
-    table-layout: fixed;
-}
-
-[data-audit-mode] .audit-activity-table thead tr,
-[data-audit-mode] .audit-activity-table tbody tr {
-    display: grid;
-    grid-template-columns: 36% 22% 22% 20%;
-}
-
-[data-audit-mode] .audit-access-table thead tr,
-[data-audit-mode] .audit-access-table tbody tr {
-    display: grid;
-    grid-template-columns: 22% 15% 14% 17% 10% 13% 9%;
-}
-
-[data-audit-mode] .audit-activity-table th,
-[data-audit-mode] .audit-activity-table td,
-[data-audit-mode] .audit-access-table th,
-[data-audit-mode] .audit-access-table td {
     min-width: 0;
-    overflow-wrap: anywhere;
+    margin: 0;
 }
-
-.audit-filter-form {
-    display: grid;
-    grid-template-columns: minmax(200px, 1.6fr) repeat(3, minmax(150px, 1fr)) auto;
-    align-items: end;
-    gap: 16px;
-}
-
-.audit-filter-form > label {
-    display: flex;
-    min-width: 0;
-    flex-direction: column;
-    gap: 6px;
-    color: var(--theme-text-secondary);
-    font-size: 12px;
-    font-weight: 600;
-}
-
-.audit-filter-actions {
+html[data-role="admin"] .backoffice-audit-page .backoffice-audit-shortcuts__head {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 4px 16px;
+}
+html[data-role="admin"] .backoffice-audit-page .backoffice-audit-shortcuts__title {
+    margin: 0;
+    color: var(--backoffice-list-ink);
+    font-family: var(--font-body);
+    font-size: 16px;
+    font-weight: 600;
+    letter-spacing: 0;
+    line-height: 22px;
+    text-transform: none;
+}
+html[data-role="admin"] .backoffice-audit-page .backoffice-audit-shortcuts__title:focus {
+    outline: none;
+}
+html[data-role="admin"] .backoffice-audit-page .backoffice-audit-shortcuts__title:focus-visible {
+    outline: 3px solid var(--backoffice-list-focus);
+    outline-offset: 2px;
+    box-shadow: none;
+}
+html[data-role="admin"] .backoffice-audit-page .backoffice-audit-shortcuts__window {
+    margin: 0;
+    color: var(--backoffice-list-ink-soft);
+    font-size: 13px;
+    line-height: 18px;
 }
 
-@media (max-width: 900px) {
-    .audit-filter-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .audit-filter-actions { grid-column: 1 / -1; }
+/* Cartões: o cartão inteiro é o link; cabem três por linha e quebram se faltar espaço. */
+html[data-role="admin"] .backoffice-audit-page .backoffice-audit-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 12px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+html[data-role="admin"] .backoffice-audit-page .backoffice-audit-cards__item {
+    display: flex;
+    min-width: 0;
+    margin: 0;
+}
+html[data-role="admin"] .backoffice-audit-page .backoffice-audit-cards__item[hidden] {
+    display: none;
+}
+html[data-role="admin"] .backoffice-audit-page .backoffice-audit-card {
+    display: grid;
+    flex: 1 1 auto;
+    grid-template-columns: 32px minmax(0, 1fr);
+    grid-template-areas:
+        "icon title"
+        "icon text"
+        "icon metric"
+        "icon detail";
+    align-content: start;
+    column-gap: 14px;
+    row-gap: 4px;
+    min-width: 0;
+    padding: 16px 20px;
+    border: 1px solid var(--backoffice-list-line);
+    border-radius: var(--radius-card);
+    background: var(--backoffice-list-surface);
+    box-shadow: 0 1px 2px color-mix(in srgb, var(--color-umber-950) 6%, transparent);
+    color: var(--backoffice-list-ink);
+    text-decoration: none;
+    transition: border-color var(--motion-duration-fast) var(--motion-ease-out), background-color var(--motion-duration-fast) var(--motion-ease-out);
+}
+html[data-role="admin"] .backoffice-audit-page .backoffice-audit-card:hover {
+    border-color: var(--backoffice-list-control-line);
+    background: var(--backoffice-list-hover);
+}
+html[data-role="admin"] .backoffice-audit-page .backoffice-audit-card__icon {
+    grid-area: icon;
+    width: 32px;
+    height: 32px;
+    object-fit: contain;
+}
+html[data-role="admin"] .backoffice-audit-page .backoffice-audit-card__title {
+    grid-area: title;
+    color: var(--backoffice-list-ink);
+    font-family: var(--font-body);
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 20px;
+}
+html[data-role="admin"] .backoffice-audit-page .backoffice-audit-card__text {
+    grid-area: text;
+    color: var(--backoffice-list-ink-soft);
+    font-size: 13px;
+    line-height: 18px;
+}
+html[data-role="admin"] .backoffice-audit-page .backoffice-audit-card__metric {
+    grid-area: metric;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 6px;
+    min-height: 32px;
+    margin-top: 8px;
+    color: var(--backoffice-list-ink-soft);
+    font-size: 13px;
+    line-height: 18px;
+}
+html[data-role="admin"] .backoffice-audit-page .backoffice-audit-card__detail {
+    grid-area: detail;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 4px;
+    color: var(--backoffice-list-ink-soft);
+    font-size: 13px;
+    line-height: 18px;
+}
+html[data-role="admin"] .backoffice-audit-page .backoffice-audit-card__metric[hidden],
+html[data-role="admin"] .backoffice-audit-page .backoffice-audit-card__detail[hidden] {
+    display: none;
+}
+/* O número da janela em JetBrains Mono, grande no atalho e do tamanho do texto na linha de apoio. */
+html[data-role="admin"] .backoffice-audit-page .backoffice-audit-card__value {
+    color: var(--backoffice-list-ink);
+    font-family: var(--font-mono);
+    font-size: 26px;
+    font-variant-numeric: tabular-nums;
+    font-weight: 500;
+    line-height: 32px;
+}
+html[data-role="admin"] .backoffice-audit-page .backoffice-audit-card__detail .backoffice-audit-card__value {
+    color: var(--backoffice-list-ink);
+    font-size: 13px;
+    line-height: 18px;
+}
+html[data-role="admin"] .backoffice-audit-page .backoffice-audit-card__skeleton {
+    width: 72px;
+    height: 24px;
+    align-self: center;
+}
+html[data-role="admin"] .backoffice-audit-page .backoffice-audit-card__detail .backoffice-audit-card__skeleton {
+    width: 120px;
+    height: 12px;
+}
+
+/* Erro dos números: uma mensagem e um só "Tentar novamente"; os cartões seguem como links. */
+html[data-role="admin"] .backoffice-audit-page .backoffice-audit-shortcuts__error {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 16px;
+    padding: 12px 16px;
+    border: 1px solid color-mix(in srgb, var(--color-red-800) 22%, transparent);
+    border-radius: var(--radius-card);
+    background: var(--color-red-050);
+    color: var(--color-red-800);
+    font-size: 13px;
+    line-height: 18px;
+}
+html[data-role="admin"] .backoffice-audit-page .backoffice-audit-shortcuts__error[hidden] {
+    display: none;
+}
+html[data-role="admin"] .backoffice-audit-page .backoffice-audit-shortcuts__error p {
+    margin: 0;
 }
 
 @media (max-width: 520px) {
-    .audit-filter-form { grid-template-columns: minmax(0, 1fr); }
-    .audit-filter-actions { grid-column: auto; }
+    html[data-role="admin"] .backoffice-audit-page .backoffice-audit-cards {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    html[data-role="admin"] .backoffice-audit-page .backoffice-audit-card {
+        padding-inline: 16px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    html[data-role="admin"] .backoffice-audit-page .backoffice-audit-card {
+        transition: none;
+    }
+}
+
+@media (forced-colors: active) {
+    html[data-role="admin"] .backoffice-audit-page .backoffice-audit-card,
+    html[data-role="admin"] .backoffice-audit-page .backoffice-audit-shortcuts__error {
+        border-color: CanvasText;
+    }
+    html[data-role="admin"] .backoffice-audit-page .backoffice-audit-card:hover {
+        border-color: Highlight;
+    }
 }

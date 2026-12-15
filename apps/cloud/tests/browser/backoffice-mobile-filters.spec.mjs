@@ -13,7 +13,8 @@ test('campos de busca de planos e usuários permanecem dentro dos cartões no ce
             await expect(field).toBeVisible();
             const bounds = await field.evaluate((element) => {
                 const fieldRect = element.getBoundingClientRect();
-                const cardRect = element.closest('.fs-card').getBoundingClientRect();
+                // Usuários passou para a Página de lista (REI-792 4c): a busca fica no .backoffice-list-panel, não num .fs-card.
+                const cardRect = element.closest('.fs-card, .backoffice-list-panel').getBoundingClientRect();
                 return { left: fieldRect.left, right: fieldRect.right, cardLeft: cardRect.left, cardRight: cardRect.right };
             });
             expect(bounds.left).toBeGreaterThanOrEqual(bounds.cardLeft);

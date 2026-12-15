@@ -83,7 +83,9 @@ for (const group of navigation?.groups || []) {
 }
 const shellRoutes = /->where\('page', '([^']+)'\)/.exec(await readFile(resolve(root, 'routes/web.php'), 'utf8'))?.[1].split('|') || [];
 // Endereços antigos que o servidor ainda serve; no backoffice abrem "Página não encontrada" (REI-793).
-const legacyServerRoutes = new Set(['sessoes-ativas', 'eventos-do-sistema', 'relatorios-de-auditoria']);
+// eventos-do-sistema saiu desta lista porque voltou como página do registro (REI-792); agora a
+// verificação exige que ela continue no registro.
+const legacyServerRoutes = new Set(['sessoes-ativas', 'relatorios-de-auditoria']);
 const registryRoutes = new Set();
 for (const page of registry) {
     for (const field of ['id', 'route', 'label', 'icon', 'fragment']) {

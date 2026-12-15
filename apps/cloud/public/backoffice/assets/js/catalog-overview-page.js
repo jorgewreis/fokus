@@ -6,7 +6,8 @@ const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (character
 const statusLabel = (status) => STATUS_ITEM_LABELS[status] || (status ? String(status).replaceAll("_", " ") : "Situação não informada");
 const statusBadge = (status) => {
     const tone = { ativo: "success", publicado: "success", pausado: "warning", rascunho: "secondary", inativo: "secondary", arquivado: "danger" }[status] || "secondary";
-    return `<span class="fs-badge fs-badge-soft-${tone}">${escapeHtml(statusLabel(status))}</span>`;
+    // Status por tom da Página de lista: o texto diz o estado; o data-tone só reforça.
+    return `<span class="fs-badge fs-badge-soft-${tone} backoffice-status" data-tone="${tone}">${escapeHtml(statusLabel(status))}</span>`;
 };
 
 export async function mount(root, context = {}) {
@@ -55,10 +56,10 @@ export async function mount(root, context = {}) {
                 : version > 0 ? "Publicado" : isPending(product) ? "Publicação inicial pendente" : "Não publicado";
             const publicationTone = isPending(product) ? "warning" : version > 0 ? "success" : "secondary";
             return `<tr>
-                <td><span class="catalog-overview-product"><strong>${escapeHtml(product.name || "Produto sem nome")}</strong><small>${escapeHtml(product.code || "Código não informado")}</small></span></td>
+                <td><span class="catalog-overview-product"><strong>${escapeHtml(product.name || "Produto sem nome")}</strong><small class="backoffice-mono">${escapeHtml(product.code || "Código não informado")}</small></span></td>
                 <td>${statusBadge(product.status)}</td>
-                <td><span class="fs-badge fs-badge-soft-${publicationTone}">${escapeHtml(publication)}</span></td>
-                <td>${version > 0 ? escapeHtml(product.release_version || `v${version}.0`) : "—"}</td>
+                <td><span class="fs-badge fs-badge-soft-${publicationTone} backoffice-status" data-tone="${publicationTone}">${escapeHtml(publication)}</span></td>
+                <td class="backoffice-mono">${version > 0 ? escapeHtml(product.release_version || `v${version}.0`) : "—"}</td>
                 <td>${isPending(product) && canOpenCatalogManagement ? `<button class="fs-btn fs-btn-outline-primary fs-btn-sm" type="button" data-catalog-nav="products" aria-label="Gerenciar produto ${escapeHtml(product.name || product.code || "")}">Abrir Produtos</button>` : "—"}</td>
             </tr>`;
         }).join("");
@@ -77,8 +78,8 @@ export async function mount(root, context = {}) {
             const formattedDate = validDate ? parsed.toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : "Data não informada";
             return `<tr>
                 <td><strong>${escapeHtml(publication.product_name || "Produto removido")}</strong></td>
-                <td>${escapeHtml(publication.release_version || `v${publication.version || "—"}.0`)}</td>
-                <td>${validDate ? `<time datetime="${escapeHtml(parsed.toISOString())}">${escapeHtml(formattedDate)}</time>` : escapeHtml(formattedDate)}</td>
+                <td class="backoffice-mono">${escapeHtml(publication.release_version || `v${publication.version || "—"}.0`)}</td>
+                <td class="backoffice-mono">${validDate ? `<time datetime="${escapeHtml(parsed.toISOString())}">${escapeHtml(formattedDate)}</time>` : escapeHtml(formattedDate)}</td>
                 <td>${escapeHtml(publication.published_by || "Responsável não informado")}</td>
                 <td class="catalog-overview-reason">${escapeHtml(publication.reason || "Motivo não informado")}</td>
             </tr>`;
@@ -98,6 +99,7 @@ export async function mount(root, context = {}) {
         $("#catalog-overview-error").hidden = true;
         $("#catalog-overview-content").hidden = true;
         $("#catalog-overview-loading").hidden = false;
+        $("#catalog-overview-loading").setAttribute("aria-busy", "true");
         try {
             const response = await api.request("/backoffice/catalog", { signal: context.signal });
             if (context.signal?.aborted || currentRequest !== requestId) return;
@@ -110,6 +112,7 @@ export async function mount(root, context = {}) {
             renderPending(products);
             renderHistory(Array.isArray(response.publications) ? response.publications : []);
             $("#catalog-overview-loading").hidden = true;
+            $("#catalog-overview-loading").setAttribute("aria-busy", "false");
             $("#catalog-overview-content").hidden = false;
         } catch (error) {
             if (context.signal?.aborted || currentRequest !== requestId) return;
@@ -123,6 +126,10 @@ export async function mount(root, context = {}) {
         if (!button || !root.contains(button)) return;
         router?.navigate(button.dataset.catalogNav);
     }, { signal: context.signal });
-    $("#catalog-overview-retry").addEventListener("click", load, { signal: context.signal });
+    // Tentar novamente: recarrega e, se deu certo, leva o foco ao primeiro painel (o botão some com o erro).
+    $("#catalog-overview-retry").addEventListener("click", async () => {
+        await load();
+        if (!context.signal?.aborted && $("#catalog-overview-error").hidden) $("#catalog-pending-title").focus();
+    }, { signal: context.signal });
     await load();
 }

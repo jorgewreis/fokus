@@ -2,8 +2,10 @@
 
 import { Button } from '@fokus/ui';
 import type { LawTaskModelStageState } from '@fokus/contracts';
-import { useEffect, useState } from 'react';
-import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
+import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
+import { LawApiError, lawSend } from '../../lib/law-api';
+import { getLawQueryClient, lawQuery, lawQueryKey } from '../../lib/law-query';
 import { canGoBack, canGoForward, modelStageDelay, modelStageRows, NATURE_LABEL, otherStages } from './model-stage-model';
 import './model-stage-panel.css';
 
@@ -13,21 +15,17 @@ import './model-stage-panel.css';
  */
 export function ModelStagePanel({ base, canChange }: { base: string; canChange: boolean }) {
   const path = `${base}/model-stage`;
-  const [state, setState] = useState<LawTaskModelStageState | null>(null);
+  // Tarefa sem modelo de etapas responde 404: a leitura falha e a seção não aparece.
+  const state = useQuery(lawQuery<LawTaskModelStageState>(path)).data;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  useEffect(() => {
-    let current = true;
-    lawGet<LawTaskModelStageState>(path).then((value) => { if (current) setState(value); }, () => { if (current) setState(null); });
-    return () => { current = false; };
-  }, [path]);
   if (!state) return null;
 
   async function move(step: { direction: 'next' | 'previous' } | { toPosition: number }) {
     setBusy(true); setError('');
     try {
       const response = await lawSend('POST', path, step);
-      setState(await response.json() as LawTaskModelStageState);
+      getLawQueryClient().setQueryData(lawQueryKey(path), await response.json() as LawTaskModelStageState);
     } catch (failure) {
       setError(failure instanceof LawApiError && failure.code === 'permission_denied'
         ? 'Só o responsável ou a chefia muda a etapa.' : 'Não foi possível mudar a etapa. Tente novamente.');

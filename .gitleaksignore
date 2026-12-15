@@ -1,0 +1,4 @@
+# Vetor de teste público do apêndice B da RFC 6238 (base32 de "12345678901234567890"),
+# usado em apps/cloud/tests/browser/real/support/totp.mjs para conferir a implementação
+# de TOTP dos testes. Não é segredo. Exceção exata: só este commit, arquivo, regra e linha.
+48d51f6d3e705f3cb2e9cdae7291948b8f41a85f:apps/cloud/tests/browser/real/support/totp.mjs:generic-api-key:44

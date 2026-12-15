@@ -2,9 +2,10 @@
 
 import { Button, EmptyState, KpiTile, LoadingState, PageShell, StateCard } from '@fokus/ui';
 import type { LawHierarchyRule, LawHierarchyRuleChange, LawWorkSpaceSummary } from '@fokus/contracts';
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
-import { fetchWorkspaces } from '../../lib/law-query';
+import { useQuery } from '@tanstack/react-query';
+import { useState, type FormEvent } from 'react';
+import { LawApiError, lawSend } from '../../lib/law-api';
+import { lawQuery, useWorkspaces } from '../../lib/law-query';
 import { WorkspaceSelect } from '../tasks/workspace-select';
 import { useLawSession } from '../session-context';
 import { percent, stagger } from '../analytics/chart-basics';
@@ -39,13 +40,7 @@ function parseLimits(draft: Draft): LawHierarchyRuleChange | string {
   return { minChildren, maxChildren };
 }
 
-async function loadSpaces(): Promise<LawWorkSpaceSummary[]> {
-  return fetchWorkspaces();
-}
-
-async function loadRules(space: LawWorkSpaceSummary): Promise<LawHierarchyRule[]> {
-  return lawGet<LawHierarchyRule[]>(`/workspaces/${encodeURIComponent(space.id)}/hierarchy-rules`);
-}
+const rulesPath = (space: LawWorkSpaceSummary) => `/workspaces/${encodeURIComponent(space.id)}/hierarchy-rules`;
 
 export function HierarchyWorkspace() {
   const { authorization } = useLawSession();
@@ -66,25 +61,14 @@ export function HierarchyWorkspace() {
 }
 
 function Hierarchy() {
-  const [spaces, setSpaces] = useState<LawWorkSpaceSummary[] | null | undefined>(undefined);
+  const query = useWorkspaces();
+  const spaces = query.data;
   const [chosen, setChosen] = useState('');
-  const [failed, setFailed] = useState(false);
-  const [version, setVersion] = useState(0);
-  const reload = useCallback(() => setVersion((current) => current + 1), []);
 
-  useEffect(() => {
-    let active = true;
-    loadSpaces().then(
-      (result) => { if (active) { setSpaces(result); setFailed(false); } },
-      () => { if (active) setFailed(true); },
-    );
-    return () => { active = false; };
-  }, [version]);
-
-  if (failed) {
+  if (query.isError && !spaces) {
     return (
       <StateCard tone="alert" title="Não foi possível carregar a hierarquia">
-        <Button onClick={reload}>Tentar novamente</Button>
+        <Button onClick={() => void query.refetch()}>Tentar novamente</Button>
       </StateCard>
     );
   }
@@ -101,21 +85,11 @@ function Hierarchy() {
 
 /** Lê e altera as regras de um espaço. Cada espaço tem a própria hierarquia (REI-541). */
 function SpaceRules({ space, spaces }: { space: LawWorkSpaceSummary; spaces: LawWorkSpaceSummary[] }) {
-  const [rules, setRules] = useState<LawHierarchyRule[] | null>(null);
-  const [failed, setFailed] = useState(false);
-  const [version, setVersion] = useState(0);
-  const reload = useCallback(() => setVersion((current) => current + 1), []);
+  const query = useQuery(lawQuery<LawHierarchyRule[]>(rulesPath(space)));
+  const rules = query.data ?? null;
+  const reload = () => void query.refetch();
 
-  useEffect(() => {
-    let active = true;
-    loadRules(space).then(
-      (result) => { if (active) { setRules(result); setFailed(false); } },
-      () => { if (active) setFailed(true); },
-    );
-    return () => { active = false; };
-  }, [space, version]);
-
-  if (failed) {
+  if (query.isError && !rules) {
     return (
       <StateCard tone="alert" title="Não foi possível carregar a hierarquia">
         <Button onClick={reload}>Tentar novamente</Button>

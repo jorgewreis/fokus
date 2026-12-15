@@ -3,9 +3,8 @@
 import { tipProps } from '../hint-layer';
 import { EXPEDITION_PRIORITIES, LAW_HOME_FILTER_KEYS, LAW_HOME_TITLE_MAX, type ExpeditionPriority, type LawHomeCardFilter, type LawHomeCardId, type LawPeopleSummary, type LawProcessSummary, type LawSystemSummary } from '@fokus/contracts';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
-import { lawGet } from '../../lib/law-api';
 import { useQuery } from '@tanstack/react-query';
-import { taskCatalogQuery } from '../../lib/law-query';
+import { lawQuery, taskCatalogQuery } from '../../lib/law-query';
 import { Count } from '../analytics/chart-basics';
 import { DeadlinesWidget, ExpeditionsWidget, KpiWidget, PendenciesWidget } from '../central/central-widgets';
 import { CENTRAL_LIVE_EVERY_MS } from '../central/use-central-deadlines';
@@ -22,18 +21,11 @@ type Summaries = { processes: Load<LawProcessSummary>; people: Load<LawPeopleSum
 const SummaryContext = createContext<Summaries>({ processes: { status: 'idle' }, people: { status: 'idle' }, system: { status: 'idle' } });
 
 function useSummary<T>(path: string, wanted: boolean): Load<T> {
-  const [state, setState] = useState<Load<T>>({ status: 'idle' });
-  useEffect(() => {
-    if (!wanted) return;
-    let live = true;
-    lawGet<T>(path).then(
-      (value) => { if (live) setState({ status: 'ready', value }); },
-      () => { if (live) setState({ status: 'failed' }); },
-    );
-    return () => { live = false; };
-  }, [path, wanted]);
+  const query = useQuery({ ...lawQuery<T>(path), enabled: wanted });
+  if (!wanted) return { status: 'idle' };
   // Pedido ainda não respondido (ou cartão recém-adicionado): aparece como carregando.
-  return wanted && state.status === 'idle' ? { status: 'loading' } : state;
+  if (query.isSuccess) return { status: 'ready', value: query.data };
+  return query.isError ? { status: 'failed' } : { status: 'loading' };
 }
 
 /** Lê os resumos de Processos, Pessoas e Sistema só se algum cartão deles estiver no painel (o servidor aplica as permissões). */

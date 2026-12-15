@@ -4,12 +4,10 @@ import { PanelHeading } from '../gsap/panel-heading';
 import { LAW_PROCESS_PERSON_ROLES, LAW_PROCESS_PERSON_ROLE_LABELS, type LawPeopleSummary } from '@fokus/contracts';
 import { EmptyState, KpiTile, LoadingState, PageShell, StateCard } from '@fokus/ui';
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
-import { lawGet } from '../../lib/law-api';
+import { useQuery } from '@tanstack/react-query';
+import { lawQuery } from '../../lib/law-query';
 import { useLawSession } from '../session-context';
 import { formatCourtClock } from '../../lib/dates';
-
-type View = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; summary: LawPeopleSummary };
 
 /** Painel de Gestão de Contatos (REI-699, REI-701): contatos e partes processuais cadastrados na unidade. */
 export function PeopleDashboard() {
@@ -32,19 +30,12 @@ export function PeopleDashboard() {
 }
 
 function Board({ canManage }: { canManage: boolean }) {
-  const [view, setView] = useState<View>({ status: 'loading' });
-  useEffect(() => {
-    let live = true;
-    // Contagens de todo o cadastro da unidade, calculadas no servidor (REI-701).
-    lawGet<LawPeopleSummary>('/people/summary')
-      .then((summary) => { if (live) setView({ status: 'ready', summary }); })
-      .catch(() => { if (live) setView({ status: 'failed' }); });
-    return () => { live = false; };
-  }, []);
+  // Contagens de todo o cadastro da unidade, calculadas no servidor (REI-701).
+  const query = useQuery(lawQuery<LawPeopleSummary>('/people/summary'));
 
-  if (view.status === 'loading') return <LoadingState variant="dashboard" label="Carregando o painel…" />;
-  if (view.status === 'failed') return <StateCard tone="alert" title="Não foi possível carregar as pessoas"><p>Nenhuma informação foi alterada. Tente novamente em instantes.</p></StateCard>;
-  const { summary } = view;
+  if (query.isPending) return <LoadingState variant="dashboard" label="Carregando o painel…" />;
+  if (query.isError) return <StateCard tone="alert" title="Não foi possível carregar as pessoas"><p>Nenhuma informação foi alterada. Tente novamente em instantes.</p></StateCard>;
+  const summary = query.data;
   if (summary.total === 0) {
     return (
       <EmptyState illustration="people" title="Nenhuma pessoa cadastrada"

@@ -1,9 +1,13 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 
+// O relatório pode ser um JSON do Vitest ou uma pasta com um JSON por suíte (o runner roda cada uma em processo próprio).
 const [report, ...specs] = process.argv.slice(2);
-const { testResults } = JSON.parse(readFileSync(report, 'utf8'));
-const results = new Map(testResults.map((suite) => [resolve(suite.name), suite.assertionResults]));
+const reports = statSync(report).isDirectory()
+  ? readdirSync(report).filter((name) => name.endsWith('.json')).map((name) => join(report, name))
+  : [report];
+const results = new Map(reports.flatMap((file) => JSON.parse(readFileSync(file, 'utf8')).testResults)
+  .map((suite) => [resolve(suite.name), suite.assertionResults]));
 const omitted = [];
 for (const spec of specs) {
   const assertions = results.get(resolve('apps/law-api', spec)) ?? [];

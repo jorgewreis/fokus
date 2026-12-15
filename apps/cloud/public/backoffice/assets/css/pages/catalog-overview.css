@@ -1,66 +1,69 @@
-.backoffice-catalog-overview-page {
-    box-sizing: border-box;
-    width: min(100% - 40px, 1480px);
-    margin: 0 auto;
-    padding: var(--fs-space-4, 24px) 0 var(--fs-space-6, 60px);
-}
-
-.backoffice-catalog-overview-page > .fs-page-layout {
-    width: 100%;
-    padding: 0 var(--fs-space-4, 24px) var(--fs-space-3, 16px);
-}
-
+/*
+ * Visão geral do Catálogo no padrão "Página de lista" (REI-792, etapa 4c, sétima migração).
+ *
+ * É uma página de resumo: cabeçalho da página de lista, métricas que já existiam e dois
+ * painéis (backoffice-list-panel) com tabelas curtas. As tabelas não usam
+ * .backoffice-data-table: as linhas não viram cartões, porque o contrato visual exige o
+ * cabeçalho alinhado às células em qualquer largura, com rolagem horizontal no painel.
+ * Estados de carregamento, erro e vazio vêm de components/list-page.css.
+ * Só tokens; nenhuma cor literal.
+ */
 .catalog-overview-quick-links { display: flex; flex-wrap: wrap; gap: 8px; }
-#catalog-overview-content { width: 100%; min-width: 0; }
-.catalog-overview-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: start; gap: var(--fs-space-3, 16px); width: 100%; min-width: 0; margin: 0 0 var(--fs-space-3, 16px); }
-.catalog-overview-metric { position: relative; overflow: hidden; border: 1px solid transparent; border-radius: var(--radius-md); box-shadow: none; }
+#catalog-overview-content { display: flex; flex-direction: column; gap: 20px; width: 100%; min-width: 0; }
+
+/* Métricas: os totais que a página já mostrava, em cartões planos com acento à esquerda. */
+.catalog-overview-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: start; gap: 16px; width: 100%; min-width: 0; margin: 0; }
+.catalog-overview-metric { position: relative; overflow: hidden; border: 1px solid var(--color-umber-200); border-radius: var(--radius-md); background: var(--color-white-050); box-shadow: none; }
 .catalog-overview-metric::before { position: absolute; inset: 0 auto 0 0; width: 3px; background: var(--catalog-metric-accent, var(--color-umber-600)); content: ""; }
-.catalog-overview-metric-products { --catalog-metric-accent: var(--color-umber-600); grid-column: span 2; background: radial-gradient(circle at 92% 10%, rgba(112, 96, 81, .1) 0 22%, transparent 22.5%), var(--color-umber-050); }
-.catalog-overview-metric-modules { --catalog-metric-accent: var(--color-umber-700); background: var(--color-umber-050); }
-.catalog-overview-metric-plans { --catalog-metric-accent: var(--color-umber-500); background: var(--color-umber-050); }
+.catalog-overview-metric-products { --catalog-metric-accent: var(--color-umber-600); grid-column: span 2; }
+.catalog-overview-metric-modules { --catalog-metric-accent: var(--color-umber-700); }
+.catalog-overview-metric-plans { --catalog-metric-accent: var(--color-umber-500); }
 .catalog-overview-metric .fs-card-body { display: grid; grid-template-rows: auto auto 1fr; gap: 3px; min-height: 106px; padding: 12px 14px 11px 17px; }
 .catalog-overview-metric-products .fs-card-body { grid-template-rows: auto auto auto auto 1fr; min-height: 148px; }
 .catalog-overview-metric-heading { display: flex; min-height: 20px; align-items: flex-start; justify-content: space-between; gap: 8px; }
-.catalog-overview-metric-heading .fs-card-title { margin: 0; color: var(--color-umber-600); font-size: .75rem; font-weight: 500; line-height: 1.4; }
+.catalog-overview-metric-heading .fs-card-title { margin: 0; color: var(--color-umber-700); font-family: var(--font-body); font-size: .75rem; font-weight: 500; line-height: 1.4; }
 .catalog-overview-metric-icon { display: grid; flex: 0 0 28px; width: 28px; height: 28px; place-items: center; margin: -2px 0 0; border-radius: var(--radius-sm); background: var(--color-umber-100); }
-.catalog-overview-metric-modules .catalog-overview-metric-icon { background: var(--color-umber-100); }
-.catalog-overview-metric-plans .catalog-overview-metric-icon { background: var(--color-umber-100); }
 .catalog-overview-metric-icon img { width: 16px; height: 16px; object-fit: contain; }
-.catalog-overview-total { color: var(--color-umber-900); font-size: 1.375rem; font-weight: 650; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.catalog-overview-total { color: var(--color-umber-950); font-family: var(--font-mono); font-size: 1.375rem; font-weight: 600; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .catalog-overview-statuses { display: flex; flex-wrap: wrap; align-content: end; gap: 3px 8px; min-width: 0; padding-top: 4px; }
-.catalog-overview-status { color: var(--color-umber-500); font-size: .75rem; line-height: 1.35; }
+.catalog-overview-status { color: var(--color-umber-700); font-size: .75rem; line-height: 1.35; }
 .catalog-overview-feature-note { margin: 4px 0 0; color: var(--color-umber-700); font-size: .75rem; line-height: 1.35; }
 .catalog-overview-distribution { display: flex; height: 8px; gap: 2px; overflow: hidden; margin: 8px 0 2px; border-radius: var(--radius-pill); background: var(--color-umber-100); }
 .catalog-overview-distribution-segment { min-width: 2px; height: 100%; background: var(--color-umber-600); }
 .catalog-overview-distribution-rascunho { background: var(--color-umber-300); }
 .catalog-overview-distribution-inativo { background: var(--color-umber-500); }
-.catalog-overview-distribution-pausado { background: #d1994d; }
+.catalog-overview-distribution-pausado { background: var(--color-yellow-400); }
 .catalog-overview-distribution-arquivado { background: var(--color-umber-500); }
 .catalog-overview-distribution-sem_situacao { background: var(--color-umber-300); }
 .catalog-overview-distribution-empty { width: 100%; background: var(--color-umber-100); }
-.catalog-overview-section { width: 100%; min-width: 0; margin: 0 0 var(--fs-space-3, 16px); }
-.catalog-overview-section .fs-table { width: 100%; min-width: 760px; }
+
+/* Painéis com tabela: cabeçalho alinhado às células (grade nas linhas) e rolagem no painel. */
+.catalog-overview-section { width: 100%; min-width: 0; margin: 0; }
+.catalog-overview-table { min-width: 0; }
+.catalog-overview-section .fs-table { width: 100%; min-width: 760px; margin: 0; }
+/* O html[data-role="admin"] vence o fs-table-records do fokus.css (bordas pontilhadas entre colunas e texto em negrito). */
+html[data-role="admin"] .catalog-overview-section .fs-table.fs-table-records { border: 0; background: var(--color-white-050); }
+html[data-role="admin"] .catalog-overview-section .fs-table.fs-table-records :is(thead, tbody, tr) { border: 0; background: none; box-shadow: none; }
+html[data-role="admin"] .catalog-overview-section .fs-table.fs-table-records :is(th, td) { padding: 10px 12px; border: 0; border-bottom: 1px solid var(--color-umber-100); background: none; box-shadow: none; color: var(--color-umber-950); font-family: var(--font-body); font-size: 13px; font-weight: 400; text-transform: none; vertical-align: middle; }
+html[data-role="admin"] .catalog-overview-section .fs-table.fs-table-records thead th { border-bottom-color: var(--color-umber-200); color: var(--color-umber-700); font-size: 12px; font-weight: 500; letter-spacing: 0; }
+html[data-role="admin"] .catalog-overview-section .fs-table.fs-table-records :is(th, td):first-child { padding-left: 20px; }
+html[data-role="admin"] .catalog-overview-section .fs-table.fs-table-records tbody tr:last-child > td { border-bottom: 0; }
+html[data-role="admin"] .catalog-overview-section .fs-table.fs-table-records td strong { width: auto; font-weight: 600; }
+html[data-role="admin"] .catalog-overview-section .fs-table.fs-table-records .backoffice-mono { font-family: var(--font-mono); font-size: 12px; }
 .catalog-overview-section[aria-labelledby="catalog-pending-title"] .fs-table thead tr,
 .catalog-overview-section[aria-labelledby="catalog-pending-title"] .fs-table tbody tr { display: grid; grid-template-columns: 30% 17% 17% 20% 16%; }
 .catalog-overview-section[aria-labelledby="catalog-history-title"] .fs-table thead tr,
 .catalog-overview-section[aria-labelledby="catalog-history-title"] .fs-table tbody tr { display: grid; grid-template-columns: 19% 12% 18% 23% 28%; }
-.catalog-overview-section:last-child { margin-bottom: 0; }
 .catalog-overview-empty { margin: 0; }
 .catalog-overview-product { display: flex; flex-direction: column; gap: 2px; }
-.catalog-overview-product small { color: var(--fs-color-text-secondary, var(--color-umber-500)); }
+html[data-role="admin"] .catalog-overview-section .catalog-overview-product small { color: var(--color-umber-700); font-weight: 400; }
 .catalog-overview-reason { min-width: 180px; max-width: 420px; white-space: normal; }
-#catalog-overview-error { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 var(--fs-space-3, 16px) var(--fs-space-3, 16px); }
-#catalog-overview-loading { margin: 0 var(--fs-space-3, 16px) var(--fs-space-3, 16px); }
 
 @media (max-width: 760px) {
-    .backoffice-catalog-overview-page { width: 100%; padding: var(--fs-space-4, 24px) var(--fs-space-3, 16px) var(--fs-space-5, 32px); }
-    .backoffice-catalog-overview-page > .fs-page-layout { padding-inline: 0; }
     .catalog-overview-quick-links { width: 100%; }
     .catalog-overview-quick-links .fs-btn { flex: 1 1 auto; }
     .catalog-overview-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .catalog-overview-metric-products { grid-column: span 2; }
-    .catalog-overview-section { width: 100%; }
-    #catalog-overview-error, #catalog-overview-loading { margin-inline: 0; }
 }
 
 @media (max-width: 480px) {

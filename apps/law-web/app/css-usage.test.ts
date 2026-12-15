@@ -22,7 +22,7 @@ const used = new Map<string, boolean>();
 function isUsed(name: string): boolean {
   const cached = used.get(name);
   if (cached !== undefined) return cached;
-  const escape = (text: string) => text.replace(/[-]/g, '\\-');
+  const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\-]/g, '\\$&');
   let found = THIRD_PARTY.test(name) || new RegExp(`(^|[^\\w-])${escape(name)}(?![\\w-])`).test(code);
   // Classe montada no código, como `inbox__icon--${tom}`: basta o prefixo aparecer seguido da parte variável.
   for (let end = name.lastIndexOf('-'); !found && end > 0; end = name.lastIndexOf('-', end - 1)) {

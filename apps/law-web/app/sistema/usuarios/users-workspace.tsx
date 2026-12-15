@@ -1,11 +1,13 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { useMemo, useState, type FormEvent } from 'react';
 import { DataTable, Dialog, Field, PageHeading, PageShell, Icon } from '@fokus/ui';
 import { FloatingMenu } from '../../floating-menu';
 import { Count, percent, stagger } from '../../analytics/chart-basics';
-import { LawApiError, lawGet, lawSend, type LawInvitationList, type LawUnitMemberView } from '../../../lib/law-api';
+import { LawApiError, lawSend, type LawInvitationList, type LawUnitMemberView } from '../../../lib/law-api';
+import { lawQuery, useRefetchWhenChanged } from '../../../lib/law-query';
 import { invitationStateLabel, roleLabel } from './invitation-view';
 import './pessoa-form.css';
 import '../sistema.css';
@@ -34,13 +36,10 @@ export function UsersWorkspace() {
 
   // Convidar e cadastrar (REI-727): só chefia e administrador; sem a ligação com o Cloud os botões ficam ocultos.
   const canInvite = Boolean(authorization?.permissions.includes('members.invite'));
-  const [invitations, setInvitations] = useState<LawInvitationList | null>(null);
-  useEffect(() => {
-    if (!canInvite) return;
-    let active = true;
-    void lawGet<LawInvitationList>('/authorization/invitations').then((list) => { if (active) setInvitations(list); }).catch(() => undefined);
-    return () => { active = false; };
-  }, [canInvite, members]);
+  const invitationsQuery = useQuery({ ...lawQuery<LawInvitationList>('/authorization/invitations'), enabled: canInvite });
+  const invitations = invitationsQuery.data ?? null;
+  // Um convite aceito vira membro: quando a lista de membros muda, os convites são lidos de novo.
+  useRefetchWhenChanged(members, () => (canInvite ? invitationsQuery.refetch() : undefined));
   const inviteEnabled = canInvite && invitations?.available === true;
 
   const normalizedSearch = search.trim().toLocaleLowerCase('pt-BR');

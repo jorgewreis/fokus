@@ -23,6 +23,15 @@ O Law trabalha no fuso da unidade (`America/Bahia`, UTC-3, sem horário de verã
 
 O teste `lib/dates-usage.test.ts` recusa fora desse arquivo as fórmulas que erravam o dia: milissegundos de um dia, `toISOString().slice(0, 10)` (o dia em UTC vira às 21h na Bahia), meia-noite com deslocamento escrito à mão e formatadores sem fuso. Não usar o `TZDate` do `@date-fns/tz`: ele estende `Date`, e o relógio falso do Playwright (que troca o `Date` global) o devolve como um `Date` comum, no fuso do navegador. O Temporal ficou para depois: o Safari ainda não o traz e o polyfill pesaria em toda tela; quando chegar, a troca fica toda em `lib/dates.ts`.
 
+## Leituras da API no Law Web
+
+Toda leitura da API no `law-web` passa pelo TanStack Query (REI-777, etapa 3b), com as fábricas de `apps/law-web/lib/law-query.ts`:
+
+- **Leitura:** `useQuery(lawQuery<T>(caminho))`. A chave é o próprio caminho, então duas telas que leem o mesmo caminho dividem a resposta. O estado da tela (carregando, falhou, pronta) sai de `isPending`, `isError` e `data`.
+- **Depois de gravar:** a resposta vai para o cache com `getLawQueryClient().setQueryData(lawQueryKey(caminho), valor)`, ou a leitura é refeita com `refetch` ou `invalidateLaw(prefixo)`.
+- **Busca digitada:** `useDebouncedValue` (`lib/use-debounced-value.ts`) espera a pessoa parar de digitar, e o valor estável entra na chave da consulta.
+- **Guarda:** o ESLint (`no-restricted-syntax` em `eslint.config.mjs`) recusa `useEffect` que chame `lawGet`, `lawSend`, `fetchLaw`, `fetchWorkspaces` ou `fetch`. Escrita sai do evento que pediu a mudança.
+
 ## API e webservices
 
 Para cada interface registrar consumidor/produtor, versão, autenticação e autorização, dados, schema, validação, erros, idempotência, timeouts, limites, retries, logs permitidos e política de descontinuação. Testes de contrato devem verificar compatibilidade producer/consumer com exemplos seguros e sintéticos.

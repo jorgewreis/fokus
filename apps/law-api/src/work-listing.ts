@@ -263,7 +263,7 @@ export class WorkListingService {
       ORDER BY ${query.sort === 'due'
         ? 'groupDueAt IS NULL, groupDueAt, groupCreatedAt, ranked.expeditionId, ranked.openDueAt IS NULL, ranked.openDueAt, ranked.createdAt, ranked.id'
         : 'groupScore DESC, groupCreatedAt, ranked.expeditionId, ranked.score DESC, ranked.createdAt, ranked.id'}
-      LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}`,
+      LIMIT ${Number(pageSize)} OFFSET ${(page - 1) * pageSize}`,
     [day.start, day.start, day.end, ...ranking.columnValues, ...ranking.legalJoinValues, ...values]);
 
     const [groups, priorities, transitions] = await Promise.all([
@@ -340,6 +340,9 @@ export class WorkListingService {
     if (!Number.isInteger(page) || page < 1 || !Number.isInteger(pageSize) || pageSize < 1 || pageSize > 100) {
       throw new TypeError('Invalid pagination.');
     }
+    // O schema da rota já restringe a ordem a um enum; conferir de novo impede que uma chave do protótipo vá ao ORDER BY.
+    const sort = query.sort ?? 'attention';
+    if (!Object.hasOwn(expeditionOrder, sort)) throw new TypeError('Invalid sort.');
     const scope = [session.tenant.organizationId, session.tenant.unitId, spaceId];
     const visibility = processVisibilitySql('p', session, role);
     const base = `(SELECT wi.work_item_id AS id, p.process_id AS processId, p.cnj_digits AS cnjDigits,
@@ -404,7 +407,7 @@ export class WorkListingService {
       `SELECT COUNT(*) AS total FROM ${base} ${where}`, [...baseValues, ...values]);
     // The order comes from a closed list; LIMIT and OFFSET are validated integers.
     const [rows] = await this.pool.execute<ExpeditionRow[]>(`SELECT * FROM ${base} ${where}
-      ORDER BY ${expeditionOrder[query.sort ?? 'attention']} LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}`,
+      ORDER BY ${expeditionOrder[sort]} LIMIT ${Number(pageSize)} OFFSET ${(page - 1) * pageSize}`,
     [...baseValues, ...values]);
     await recordConfidentialAccess(this.pool, session, rows, 'expedition.list');
 

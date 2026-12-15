@@ -196,7 +196,10 @@ $serveBackofficeShell = function () {
         return redirect('/?acesso=administrativo');
     }
 
-    return response()->file(public_path('backoffice/index.html'));
+    // O shell define a versão de todos os assets (ASSET_VERSION do roteador). Sem
+    // no-cache, o navegador reaproveita um shell antigo por heurística e junta JS
+    // antigo com HTML novo, como o esqueleto que nunca some.
+    return response()->file(public_path('backoffice/index.html'), ['Cache-Control' => 'no-cache, private']);
 };
 Route::get('/backoffice/index.html', $serveBackofficeShell);
 Route::get('/backoffice/{page?}', $serveBackofficeShell)
