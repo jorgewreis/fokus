@@ -21,6 +21,9 @@ test('sidebar recolhida após saída do ponteiro mantém ordem inicial de teclad
     await expect(page.locator('#sidebar')).toHaveClass(/single/);
     await expect(page.locator('#sidebar')).not.toHaveClass(/expanded/);
     expect(await page.locator('#sidebar').evaluate((element) => element.matches(':hover'))).toBe(false);
+    // O primeiro Tab mostra "Pular para o conteúdo" (REI-792); a lateral vem logo depois.
+    await page.keyboard.press('Tab');
+    await expect(page.locator('.admin-skip-link')).toBeFocused();
     await page.keyboard.press('Tab');
     await expect(page.locator('#sidebar [data-sidebar-item="platform-dashboard-final"]')).toBeFocused();
     await expect(page.locator('#sidebar [data-sidebar-item="platform-dashboard-final"]')).toHaveCSS('outline-width', '3px');
