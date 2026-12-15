@@ -29,6 +29,8 @@ const weekdays = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 const toIso = civilDay;
 const daysIn = daysInMonth;
 const dayLabel = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
+/** A grade em semanas de sete dias: cada uma vira uma linha (role=row) para leitores de tela. */
+const weeksOf = <T,>(days: T[]): T[][] => Array.from({ length: Math.ceil(days.length / 7) }, (_, week) => days.slice(week * 7, week * 7 + 7));
 const periodLabel = (from: string, to: string) => (from === to ? dayLabel(from) : `${dayLabel(from)} a ${dayLabel(to)}`);
 /** Hoje no fuso da unidade, igual ao que o servidor usa para recusar data retroativa. */
 const today = () => todayInCourt();
@@ -300,21 +302,23 @@ export function AgendaWorkspace() {
         {!loaded ? <LoadingState variant="lines" label="Carregando a agenda…" count={6} />
           : view !== 'list' ? (
             <div className="ag-grid" role="grid" aria-label={`Calendário de ${periodTitle}`}>
-              {weekdays.map((name) => <div key={name} role="columnheader" className="ag-weekday">{name}</div>)}
-              {(view === 'week' ? Array.from({ length: 7 }, (_, index) => plusDays(weekStart, index)) : cells).map((iso, index) => {
+              <div role="row" className="ag-row">{weekdays.map((name) => <div key={name} role="columnheader" className="ag-weekday">{name}</div>)}</div>
+              {weeksOf(view === 'week' ? Array.from({ length: 7 }, (_, index) => plusDays(weekStart, index)) : cells).map((week, row) => <div key={row} role="row" className="ag-row">{week.map((iso, column) => {
+                const index = row * 7 + column;
                 if (!iso) return <div key={`blank-${index}`} role="gridcell" className="ag-cell ag-cell--blank" />;
                 const dayEvents = visibleEvents.filter((event) => covers(event, iso));
                 const dayAbsences = visibleAbsences.filter((absence) => covers(absence, iso));
                 const closed = [0, 6].includes(weekdayOf(iso)) || events.some((event) => event.coverage === 'full' && covers(event, iso));
-                return <div key={iso} role="gridcell" aria-label={dayLabel(iso)} className={`ag-cell${view === 'week' ? ' ag-cell--week' : ''}${closed ? ' is-closed' : ''}${iso === start ? ' is-today' : ''}`}>
-                  <span className="ag-day">{Number(iso.slice(8, 10))}</span>
+                return <div key={iso} role="gridcell" className={`ag-cell${view === 'week' ? ' ag-cell--week' : ''}${closed ? ' is-closed' : ''}${iso === start ? ' is-today' : ''}`}>
+                  <span className="ag-day" aria-hidden="true">{Number(iso.slice(8, 10))}</span>
+                  <span className="visually-hidden">{dayLabel(iso)}</span>
                   {dayEvents.map((event) => <button key={event.id} type="button" className={`ag-chip ag-chip--${event.kind}`}
                     onClick={() => setPanel({ type: 'event', event })}>{event.description}{event.coverage === 'half' ? ' (meio expediente)' : ''}</button>)}
                   {dayAbsences.slice(0, view === 'week' ? dayAbsences.length : 2).map((absence) => <button key={absence.id} type="button" className="ag-chip ag-chip--absence"
                     onClick={() => setPanel({ type: 'absence', absence })}>{absence.displayName ?? absence.subject}</button>)}
                   {view !== 'week' && dayAbsences.length > 2 && <span className="ag-more">+{dayAbsences.length - 2} afastados</span>}
                 </div>;
-              })}
+              })}</div>)}
             </div>
           ) : (
             <div className="permissions-table-scroll">
