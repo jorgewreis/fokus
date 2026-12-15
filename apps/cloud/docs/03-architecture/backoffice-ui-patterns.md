@@ -107,10 +107,13 @@ linha e o fluxo do arquivo do lote no drawer; a quarta é Empresas
 (`pages/companies.html` e `assets/js/companies-page.js`, etapa 4c), que mantém
 o foco ao redesenhar a lista e leva os filtros à URL; a quinta é Usuários
 (`pages/users.html` e `assets/js/users-page.js`, etapa 4c), que segue Empresas no
-foco e devolve o foco à linha também depois do modal com motivo. As demais listagens seguem o
+foco e devolve o foco à linha também depois do modal com motivo; a sexta é Auditoria
+(`pages/audit-overview.html`, `audit-activity.html` e `audit-access.html`, com
+`assets/js/audit-page.js`, etapa 4c), três páginas de consulta com paginação no servidor,
+sem nenhuma ação que altere dados. As demais listagens seguem o
 mesmo roteiro. As classes ficam em `assets/css/components/list-page.css`,
 importado por `components.css`; a página não traz CSS próprio para a anatomia
-abaixo. Peças que só uma página tem ficam no CSS da página (`pages/vouchers.css`, `pages/companies.css`, `pages/users.css`,
+abaixo. Peças que só uma página tem ficam no CSS da página (`pages/vouchers.css`, `pages/companies.css`, `pages/users.css`, `pages/audit.css`,
 carregado pelo `<link data-page-css>` do fragmento), também só com tokens.
 
 Referência no Law (só leitura, nada é importado do React):
@@ -126,7 +129,8 @@ main.backoffice-records-page.backoffice-list-page.container-page.fs-container-fl
 │   ├── .fs-page-header-display   contexto (12px), h1 Bebas 36px, uma linha de descrição (13px)
 │   └── ação principal            .fs-btn-primary.backoffice-list-header__action, ícone PNG + texto
 ├── #<pagina>-message             .fs-alert role="status" (vira toast pelo shell)
-├── linha de KPIs                 só se a página já mostra esses números (Assinaturas não mostra)
+├── linha de KPIs                 só se a página já mostra esses números (Assinaturas não mostra;
+│                                 a Visão geral da Auditoria mostra quatro fatos fixos, não contadores)
 ├── nav.fs-tabs.backoffice-list-tabs  só com mais de uma lista na página (Pagamentos); um painel por aba
 └── section.backoffice-list-panel  aria-labelledby no título da lista
     ├── .backoffice-list-panel__head    h2 (tabindex="-1"), subtítulo e contagem (__count, mono)
@@ -160,7 +164,10 @@ main.backoffice-records-page.backoffice-list-page.container-page.fs-container-fl
   e agora segue Assinaturas: busca e status lidos e gravados na URL. Usuários
   também abria com `?q=` e agora grava a busca na URL; a API só filtra por nome
   ou e-mail, então a barra tem só a busca, e "Limpar filtros" aparece com ela
-  preenchida.
+  preenchida. Em Auditoria, Controle de acessos não levava os filtros à URL e
+  continua assim: usuário, status e período ficam na memória da página e só valem
+  ao clicar em Filtrar (mudar o select não consulta). Atividade recente não tem
+  filtros (a API só pagina), então não tem barra de busca.
 - **Abas**: quando a página reúne mais de uma lista, `nav.fs-tabs.backoffice-list-tabs`
   fica entre o cabeçalho e os painéis, como controle segmentado do Law (aba
   ativa preenchida em carvão, texto branco). O Tabs do Fokus Styles cuida de
@@ -180,7 +187,9 @@ main.backoffice-records-page.backoffice-list-page.container-page.fs-container-fl
   `td.backoffice-col--actions` e os botões ficam em `.backoffice-row-actions`,
   lado a lado; no cartão a célula vira o par "Ações" com os botões quebrando
   linha. Depois de uma ação que redesenha a lista, o foco vai para o botão
-  equivalente da mesma linha (pausar devolve o foco a Reativar). Em Empresas
+  equivalente da mesma linha (pausar devolve o foco a Reativar). Carimbos de data e
+  hora vão em `td.backoffice-col--number` (JetBrains Mono); fora de uma coluna, como o
+  IP e a data e hora no drawer do acesso em Auditoria, o valor leva `.backoffice-mono`. Em Empresas
   qualquer redesenho (ação, filtro, atualização silenciosa depois de uma operação
   anterior) segue a mesma regra: mesma ação da mesma linha, depois a equivalente
   (Suspender e Reativar se alternam), depois "Ver dados"; se a linha saiu da
@@ -215,6 +224,11 @@ main.backoffice-records-page.backoffice-list-page.container-page.fs-container-fl
   página já usava o controlador DataTable (Assinaturas, Vouchers e Empresas). Pagamentos pagina no
   servidor e não ganha o controlador, que criaria uma segunda paginação no
   cliente; os estados `[data-fs-datatable-*]` são ligados pelo script da página.
+  Em Auditoria o Controle de acessos já tinha `data-fs="datatable"` e o mantém com
+  `data-fs-page-size="1000"`, como Empresas, para não paginar de novo no cliente;
+  a Atividade recente não tinha e segue sem. Nas duas, trocar de página tira as
+  linhas antigas e mostra o esqueleto; o resumo do rodapé recebe o foco ao paginar
+  e anuncia carregamento, resultado e erro.
 - **Detalhe e criação**: drawers `fs-offcanvas backoffice-records-drawer
   backoffice-list-drawer` (480px, ou a largura da tela menos 16px). Cabeçalho
   com contexto, título Bebas 28px e descrição; seções em cartões planos com
@@ -238,7 +252,10 @@ main.backoffice-records-page.backoffice-list-page.container-page.fs-container-fl
   desbloquear, desativar e redefinir o segundo fator pedem motivo (obrigatório,
   ou opcional no segundo fator) em `user-action-dialog`, que continua `fs-modal`
   e no contrato; convite e edição seguem no drawer, cujo cabeçalho tem "Mais
-  ações" e Fechar como botões de ícone de 32px.
+  ações" e Fechar como botões de ícone de 32px. Auditoria não tem confirmação nem
+  diálogo: as três páginas só consultam. O detalhe do acesso é um drawer
+  `backoffice-list-drawer` aberto por um gatilho oculto; ao fechar (Esc ou Fechar),
+  o foco volta ao "Ver detalhes" da linha.
 - **Foco e cor**: anel âmbar de 3px (`--admin-signal`) com contorno carvão de
   1px, porque o âmbar sozinho fica abaixo de 3:1 no branco. O anel segue
   `:focus-visible`: o foco levado pelo clique (o Fechar do drawer aberto com o
@@ -263,7 +280,8 @@ main.backoffice-records-page.backoffice-list-page.container-page.fs-container-fl
    `tests/browser/backoffice-payments-keyboard.spec.mjs`; com várias ações
    por linha e confirmação sem campo, `tests/browser/backoffice-vouchers-keyboard.spec.mjs`;
    com foco preservado depois de redesenhar, `tests/browser/backoffice-companies-keyboard.spec.mjs`;
-   com confirmação por modal com motivo, `tests/browser/backoffice-users-keyboard.spec.mjs`).
+   com confirmação por modal com motivo, `tests/browser/backoffice-users-keyboard.spec.mjs`;
+   só consulta, com paginação no servidor e drawer de detalhe, `tests/browser/backoffice-audit-keyboard.spec.mjs`).
 6. Linhas de base visuais só no contêiner Linux do Playwright, com
    `--update-snapshots=changed`.
 

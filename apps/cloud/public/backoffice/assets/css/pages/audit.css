@@ -1,88 +1,86 @@
-[data-audit-mode] .fs-table-records thead tr,
-[data-audit-mode] .fs-table-records tbody tr {
-    height: auto;
-    min-height: 52px;
-}
+/*
+ * Auditoria no padrão "Página de lista" (REI-792, etapa 4c, terceira página): Visão geral,
+ * Atividade recente e Controle de acessos.
+ *
+ * A anatomia (cabeçalho, painel, barra de filtros, tabela, estados e drawer) vem de
+ * components/list-page.css. Aqui ficam só as peças próprias da Visão geral: a faixa de
+ * resumo, que já mostrava estes quatro fatos (não são contadores), e os atalhos da
+ * Central de auditoria. Só tokens; nenhuma cor literal.
+ */
 
-[data-audit-mode] .fs-table-records th,
-[data-audit-mode] .fs-table-records td {
-    height: auto;
-    min-height: 52px;
-    padding-top: 8px;
-    padding-bottom: 8px;
-}
-
-[data-audit-mode] .fs-table-records td strong,
-[data-audit-mode] .fs-table-records td small {
-    width: auto;
-    max-width: 100%;
-    height: auto;
-    overflow: visible;
-    white-space: normal;
-    overflow-wrap: anywhere;
-    text-overflow: clip;
-}
-
-[data-audit-mode] .fs-table-records td small {
-    line-height: 1.35;
-}
-
-[data-audit-mode] .audit-activity-table,
-[data-audit-mode] .audit-access-table {
+/* Faixa de resumo: rótulo, valor e uma linha de apoio por bloco, como os KPIs do Law. */
+html[data-role="admin"] .backoffice-audit-page .backoffice-audit-summary {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+    /* A página é uma coluna flex: a faixa ocupa a largura toda, como o painel. */
+    align-self: stretch;
+    box-sizing: border-box;
     width: 100%;
-    min-width: 920px;
-    table-layout: fixed;
+    margin: 0;
 }
-
-[data-audit-mode] .audit-activity-table thead tr,
-[data-audit-mode] .audit-activity-table tbody tr {
+html[data-role="admin"] .backoffice-audit-page .backoffice-audit-summary__tile {
     display: grid;
-    grid-template-columns: 36% 22% 22% 20%;
-}
-
-[data-audit-mode] .audit-access-table thead tr,
-[data-audit-mode] .audit-access-table tbody tr {
-    display: grid;
-    grid-template-columns: 22% 15% 14% 17% 10% 13% 9%;
-}
-
-[data-audit-mode] .audit-activity-table th,
-[data-audit-mode] .audit-activity-table td,
-[data-audit-mode] .audit-access-table th,
-[data-audit-mode] .audit-access-table td {
+    align-content: start;
+    gap: 4px;
     min-width: 0;
+    margin: 0;
+    padding: 16px 20px;
+    border: 1px solid var(--backoffice-list-line);
+    border-radius: var(--radius-card);
+    background: var(--backoffice-list-surface);
+    box-shadow: 0 1px 2px color-mix(in srgb, var(--color-umber-950) 6%, transparent);
+}
+html[data-role="admin"] .backoffice-audit-page .backoffice-audit-summary__label {
+    color: var(--backoffice-list-ink-soft);
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 16px;
+}
+html[data-role="admin"] .backoffice-audit-page .backoffice-audit-summary__value {
+    color: var(--backoffice-list-ink);
+    font-family: var(--font-display);
+    font-size: 28px;
+    font-weight: 400;
+    letter-spacing: 0.02em;
+    line-height: 32px;
     overflow-wrap: anywhere;
 }
-
-.audit-filter-form {
-    display: grid;
-    grid-template-columns: minmax(200px, 1.6fr) repeat(3, minmax(150px, 1fr)) auto;
-    align-items: end;
-    gap: 16px;
+html[data-role="admin"] .backoffice-audit-page .backoffice-audit-summary__hint {
+    margin: 0;
+    color: var(--backoffice-list-ink-soft);
+    font-size: 13px;
+    line-height: 18px;
 }
 
-.audit-filter-form > label {
-    display: flex;
-    min-width: 0;
-    flex-direction: column;
-    gap: 6px;
-    color: var(--theme-text-secondary);
-    font-size: 12px;
-    font-weight: 600;
-}
-
-.audit-filter-actions {
+/* Central de auditoria: atalhos para as outras visões, quebrando linha se faltar espaço. */
+html[data-role="admin"] .backoffice-audit-page .backoffice-audit-central {
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
+    padding: 12px 20px 20px;
+    border-top: 1px solid var(--backoffice-list-line-soft);
 }
 
-@media (max-width: 900px) {
-    .audit-filter-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .audit-filter-actions { grid-column: 1 / -1; }
+@media (max-width: 1100px) {
+    html[data-role="admin"] .backoffice-audit-page .backoffice-audit-summary {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
 }
-
 @media (max-width: 520px) {
-    .audit-filter-form { grid-template-columns: minmax(0, 1fr); }
-    .audit-filter-actions { grid-column: auto; }
+    html[data-role="admin"] .backoffice-audit-page .backoffice-audit-summary {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    html[data-role="admin"] .backoffice-audit-page .backoffice-audit-central {
+        padding-inline: 16px;
+    }
+    html[data-role="admin"] .backoffice-audit-page .backoffice-audit-central > .fs-btn {
+        flex: 1 1 100%;
+    }
+}
+
+@media (forced-colors: active) {
+    html[data-role="admin"] .backoffice-audit-page .backoffice-audit-summary__tile {
+        border-color: CanvasText;
+    }
 }
