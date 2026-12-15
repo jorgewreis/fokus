@@ -343,9 +343,21 @@ class AuthController extends Controller
     public function selectCompany(Request $request)
     {
         $data = $request->validate(['company_id' => ['required', 'string', 'size:30']]);
-        $membership = DB::table('company_memberships')->where('company_id', $data['company_id'])
-            ->where('user_id', $request->user()->id)->where('status', 'ativo')->whereNull('deleted_at')->first();
-        abort_unless($membership, 403, 'Sem acesso a esta empresa.');
+        // Mesma regra do EnsureCompanyContext: vínculo ativo com empresa ativa e não removida.
+        $membership = DB::table('company_memberships as membership')
+            ->join('companies as company', 'company.id', '=', 'membership.company_id')
+            ->where('membership.company_id', $data['company_id'])->where('membership.user_id', $request->user()->id)
+            ->where('membership.status', 'ativo')->whereNull('membership.deleted_at')
+            ->where('company.status', 'ativa')->whereNull('company.deleted_at')
+            ->select('membership.id')->first();
+        if (! $membership) {
+            // Empresa indisponível não pode continuar como contexto desta sessão.
+            if ($request->session()->get('active_company_id') === $data['company_id']) {
+                $request->session()->forget('active_company_id');
+                $request->session()->save();
+            }
+            abort(403, 'Sem acesso a esta empresa.');
+        }
         $request->session()->put('active_company_id', $data['company_id']);
         $request->session()->save();
 
@@ -754,7 +766,8 @@ class AuthController extends Controller
 
         return DB::table('company_memberships as membership')->join('companies as company', 'company.id', '=', 'membership.company_id')
             ->join('roles as role', 'role.id', '=', 'membership.role_id')->where('membership.user_id', $user->id)
-            ->where('membership.status', 'ativo')->whereNull('membership.deleted_at')->whereNull('company.deleted_at')
+            ->where('membership.status', 'ativo')->whereNull('membership.deleted_at')
+            ->where('company.status', 'ativa')->whereNull('company.deleted_at')
             ->leftJoinSub($lawNames, 'law_name', 'law_name.company_id', '=', 'company.id')
             ->select('company.id', DB::raw('COALESCE(law_name.public_name, company.legal_name) as name'), 'company.legal_name as legal_name', 'role.code as role')
             ->orderBy('company.legal_name')->get()->unique('id')->values()->all();
