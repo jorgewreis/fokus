@@ -85,11 +85,39 @@ test('falls back to the default layout when the stored one no longer fits', asyn
   await expect(page.getByRole('heading', { name: 'Pendências', level: 2 })).toBeVisible();
 });
 
-test('names the failure when the saved layout cannot be read', async ({ page }) => {
-  await mockApi(page, { ...withReplies(defaults), [KEY]: { status: 500, body: { error: 'failed' } } });
+test('shows the default Central during a read failure and restores saved preferences without writing (REI-827)', async ({ page }) => {
+  const stored = { ...defaults, widgets: defaults.widgets.map((widget) => ({ ...widget, visible: widget.id !== 'pendencies' })) };
+  const replies: Replies = { ...withReplies(stored), [KEY]: { status: 500, body: { error: 'failed' } } };
+  const calls = await mockApi(page, replies);
   await page.goto('/central');
 
   await expect(page.getByRole('alert').filter({ hasText: 'Não foi possível ler a disposição salva do painel.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Pendências', level: 2 })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Exibir' })).toHaveCount(0);
+  replies[KEY] = { status: 200, body: stored };
+  await page.getByRole('button', { name: 'Tentar ler novamente' }).click();
+  await expect(page.getByRole('button', { name: 'Exibir' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Pendências', level: 2 })).toHaveCount(0);
+  expect(savedLayouts(calls)).toHaveLength(0);
+});
+
+test('moves a Central card with the keyboard and retries the failed save with its draft (REI-827)', async ({ page }) => {
+  const replies = withReplies(defaults);
+  replies[SAVE] = { status: 500 };
+  const calls = await mockApi(page, replies);
+  await page.goto('/central');
+  const editor = page.getByText('Ajustar disposição', { exact: true });
+  await editor.focus();
+  await editor.press('Enter');
+  await page.getByRole('combobox', { name: 'Cartão' }).selectOption('mine');
+  await page.getByRole('button', { name: 'Mover depois' }).press('Enter');
+  await expect(page.getByRole('status').filter({ hasText: 'Minhas tarefas movido para a posição 2.' })).toBeVisible();
+  await expect(page.getByText('As alterações continuam abertas nesta tela.', { exact: false })).toBeVisible();
+  const draft = savedLayouts(calls)[0];
+  expect(draft?.widgets.find((card) => card.id === 'mine')).toMatchObject({ x: 3, y: 0, w: 3 });
+  replies[SAVE] = { status: 204 };
+  await page.getByRole('button', { name: 'Tentar salvar novamente' }).click();
+  await expect.poll(() => savedLayouts(calls)).toEqual([draft, draft]);
 });
 
 const historyDays = Array.from({ length: 70 }, (_, index) => {

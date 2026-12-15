@@ -1,8 +1,9 @@
 'use client';
 
 import { defaultLawHomeLayout, isLawHomeLayout, LAW_HOME_CARD_IDS, type LawHomeCardId, type LawHomeLayout, type LawHomeSettings } from '@fokus/contracts';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { lawGet, lawSend } from '../../lib/law-api';
+import { usePanelPreference } from '../central/use-panel-preference';
 
 const PATH = '/me/view-preferences/home';
 const NO_SETTINGS: LawHomeSettings = { locked: [], canManage: false };
@@ -13,65 +14,44 @@ function readSettings(value: unknown): LawHomeSettings {
   return { canManage: found.canManage, locked: found.locked.filter((id): id is LawHomeCardId => (LAW_HOME_CARD_IDS as readonly string[]).includes(id)) };
 }
 
+async function readHomeLayout() {
+  // Sem conhecer as travas da chefia, a disposição só pode ser consultada.
+  const [found, stored] = await Promise.all([lawGet<unknown>('/home/settings'), lawGet<unknown>(PATH)]);
+  return { settings: readSettings(found), layout: isLawHomeLayout(stored) ? stored : defaultLawHomeLayout() };
+}
+
 /**
  * A disposição do Painel geral do usuário, guardada na API só para exibição: cada cartão pede os próprios dados,
  * então uma disposição guardada nunca dá acesso a nada.
  */
 export function useHomeLayout() {
-  const [layout, setLayout] = useState<LawHomeLayout>(defaultLawHomeLayout);
-  const [settings, setSettings] = useState<LawHomeSettings>(NO_SETTINGS);
-  const [loaded, setLoaded] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
-  const saving = useRef<Promise<unknown>>(Promise.resolve());
-
-  useEffect(() => {
-    let active = true;
-    // O painel só abre para edição com as travas conhecidas: sem elas, um cartão travado poderia ser removido na tela e a API recusaria o salvamento.
-    Promise.all([lawGet<unknown>('/home/settings'), lawGet<unknown>(PATH)]).then(
-      ([found, stored]) => {
-        if (!active) return;
-        setSettings(readSettings(found));
-        setLayout(isLawHomeLayout(stored) ? stored : defaultLawHomeLayout());
-        setLoaded(true);
-      },
-      () => { if (active) setProblem('Não foi possível ler a disposição salva do painel.'); },
-    );
-    return () => { active = false; };
-  }, []);
-
-  // As alterações esperam a leitura, para que o padrão nunca substitua o que está guardado. Os envios seguem em fila.
-  const commit = useCallback((next: LawHomeLayout) => {
-    setLayout(next);
-    setProblem(null);
-    saving.current = saving.current
-      .then(() => lawSend('PUT', PATH, next))
-      .catch(() => setProblem('Não foi possível salvar a disposição do painel.'));
-  }, []);
+  const { settings = NO_SETTINGS, setSettings, ...preference } = usePanelPreference(PATH, defaultLawHomeLayout, readHomeLayout);
+  const [unitProblem, setUnitProblem] = useState<string | null>(null);
 
   /** Grava a disposição atual e os cartões travados como o padrão da unidade (só quem gere o catálogo). */
-  const saveUnitDefault = useCallback(async (next: LawHomeLayout, locked: readonly LawHomeCardId[]) => {
+  async function saveUnitDefault(next: LawHomeLayout, locked: readonly LawHomeCardId[]) {
     try {
       await lawSend('PUT', '/home/unit-default', { version: 1, cards: next.cards, locked });
-      setSettings((current) => ({ ...current, locked }));
-      setProblem(null);
+      setSettings((current) => ({ ...(current ?? NO_SETTINGS), locked }));
+      setUnitProblem(null);
       return true;
     } catch {
-      setProblem('Não foi possível salvar o padrão da unidade.');
+      setUnitProblem('Não foi possível salvar o padrão da unidade.');
       return false;
     }
-  }, []);
+  }
 
-  const clearUnitDefault = useCallback(async () => {
+  async function clearUnitDefault() {
     try {
       await lawSend('DELETE', '/home/unit-default');
-      setSettings((current) => ({ ...current, locked: [] }));
-      setProblem(null);
+      setSettings((current) => ({ ...(current ?? NO_SETTINGS), locked: [] }));
+      setUnitProblem(null);
       return true;
     } catch {
-      setProblem('Não foi possível remover o padrão da unidade.');
+      setUnitProblem('Não foi possível remover o padrão da unidade.');
       return false;
     }
-  }, []);
+  }
 
-  return { layout, settings, loaded, problem, commit, saveUnitDefault, clearUnitDefault };
+  return { ...preference, settings, unitProblem, saveUnitDefault, clearUnitDefault };
 }
