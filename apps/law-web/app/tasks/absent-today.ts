@@ -1,22 +1,23 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { lawQuery } from '../../lib/law-query';
+import { lawGet } from '../../lib/law-api';
 import { todayInCourt } from '../../lib/dates';
 
 /** Quem está afastado hoje, pela Agenda da unidade (REI-718). Uma consulta por minuto serve a todas as telas abertas. */
 const REFRESH_MS = 60_000;
 const none: ReadonlySet<string> = new Set();
-// Fora do componente: o cache só refaz o conjunto quando a resposta muda.
-const toSubjects = (rows: Array<{ subject: string }>): ReadonlySet<string> => new Set(rows.map((row) => row.subject));
+
+/** Sem a Agenda (módulo desligado ou erro), ninguém aparece como afastado: a falha também fica no cache por um minuto. */
+const absentOn = (day: string): Promise<ReadonlySet<string>> =>
+  lawGet<Array<{ subject: string }>>(`/agenda/absent?date=${day}`)
+    .then((rows): ReadonlySet<string> => new Set(rows.map((row) => row.subject)))
+    .catch(() => none);
 
 export function useAbsentToday(): ReadonlySet<string> {
   // A chave leva o dia da unidade: depois da meia-noite, a consulta é outra.
-  const query = useQuery({
-    ...lawQuery<Array<{ subject: string }>>(`/agenda/absent?date=${todayInCourt()}`),
-    staleTime: REFRESH_MS, retry: false, select: toSubjects,
-  });
-  // Sem a Agenda (módulo desligado ou erro), ninguém aparece como afastado.
+  const day = todayInCourt();
+  const query = useQuery({ queryKey: ['law-absent-today', day], queryFn: () => absentOn(day), staleTime: REFRESH_MS });
   return query.data ?? none;
 }
 
