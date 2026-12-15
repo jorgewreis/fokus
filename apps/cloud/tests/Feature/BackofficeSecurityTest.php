@@ -87,9 +87,13 @@ class BackofficeSecurityTest extends TestCase
 
     public function test_authenticated_platform_admin_can_receive_backoffice_shell(): void
     {
-        $this->actingAs($this->admin(), 'platform')
-            ->get('/backoffice/')
-            ->assertOk();
+        $this->actingAs($this->admin(), 'platform');
+
+        foreach (['/backoffice/', '/backoffice/index.html', '/backoffice/empresas'] as $uri) {
+            $response = $this->get($uri)->assertOk();
+            // O shell sempre é revalidado: um shell antigo carregaria JS antigo com HTML novo.
+            $this->assertStringContainsString('no-cache', (string) $response->headers->get('Cache-Control'));
+        }
     }
 
     public function test_backoffice_login_requires_totp_after_password(): void
