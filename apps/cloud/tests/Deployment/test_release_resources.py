@@ -5,6 +5,7 @@ cada chamada, para provar a ordem (exportar antes de remover) e que nada fora da
 execução é tocado.
 """
 import ast
+import hashlib
 import json
 import os
 import pathlib
@@ -262,7 +263,13 @@ class Success(Scenario):
         self.assertNotIn('Env', inventory)
         manifest = json.loads((evidence / 'evidence-sha256.json').read_text(encoding='utf-8'))
         paths = {x['path'] for x in manifest['files']}
-        self.assertTrue({'gate.json', 'commands.json', rr.LEDGER, 'container-evidence/evidence.txt'} <= paths)
+        self.assertTrue({'gate.json', 'commands.json', 'container-evidence/evidence.txt'} <= paths)
+        # O livro-razão é regravado depois do manifesto, a cada remoção: fica fora, declarado, e cada hash
+        # do manifesto confere com o arquivo que vai para o upload.
+        self.assertNotIn(rr.LEDGER, paths)
+        self.assertEqual(manifest['excluded'], [rr.LEDGER, rr.RESULT])
+        for item in manifest['files']:
+            self.assertEqual(hashlib.sha256((report / item['path']).read_bytes()).hexdigest(), item['sha256'], item['path'])
         # Contêineres antes dos volumes e da rede; sem -f nem prune (verificado pelo fake).
         removals = [c for c in self.fake.calls if c[0] == 'rm' or c[1:2] == ('rm',)]
         self.assertEqual([c[0] for c in removals[:3]], ['rm'] * 3)
@@ -605,6 +612,24 @@ class WiringContract(unittest.TestCase):
         self.assertNotIn("'-f'", code)
         self.assertNotIn("'--force'", code)
 
+
+
+class IdempotencyLabContract(unittest.TestCase):
+    """O lab de idempotência roda dentro do backend e cria recursos fora do livro-razão (REI-174)."""
+
+    APP = pathlib.Path(__file__).resolve().parents[2]
+
+    def test_every_lab_resource_carries_the_run_labels(self):
+        script = (self.APP / 'tests/Isolated/run-company-idempotency-api-mysql-lab.sh').read_text(encoding='utf-8')
+        creations = re.findall(r'docker (?:run|volume create)\b[^\n]*', script)
+        self.assertGreaterEqual(len(creations), 5)
+        for line in creations:
+            self.assertIn('${release_labels[@]+"${release_labels[@]}"}', line, line)
+        self.assertIn('read -r -a release_labels <<< "${FOKUS_RELEASE_LAB_LABELS:-}"', script)
+
+    def test_harness_passes_the_run_labels_to_the_lab(self):
+        harness = (self.APP / 'tests/Deployment/linux-release.py').read_text(encoding='utf-8')
+        self.assertIn("FOKUS_RELEASE_LAB_LABELS=' '.join(ownership.label_args(run_id,'idempotency-lab'))", harness)
 
 if __name__ == '__main__':
     unittest.main(verbosity=2)

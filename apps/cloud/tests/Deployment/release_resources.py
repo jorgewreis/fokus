@@ -446,12 +446,14 @@ def _export(ledger, report, docker, inventory, reasons):
             (target / (name + '.log')).write_text((result.stdout or '') + (result.stderr or ''), encoding='utf-8', newline='\n')
         _write_json(target / 'inventory.json', {'run_id': ledger.run_id, 'role': ledger.role,
                                                 'resources': [_redact(e['kind'], o) for e, o in inventory.values()]})
-        skip = {manifest_path.resolve(), (report / RESULT).resolve()}
+        # O livro-razão é regravado a cada remoção, depois deste manifesto: o hash dele não valeria para o
+        # arquivo final. O estado final dos recursos fica no próprio owned-resources.json.
+        skip = {manifest_path.resolve(), (report / RESULT).resolve(), (report / LEDGER).resolve()}
         files = []
         for path in sorted(report.rglob('*')):
             if path.is_file() and not path.is_symlink() and path.resolve() not in skip and not path.name.endswith('.tmp'):
                 files.append({'path': path.relative_to(report).as_posix(), 'sha256': _sha(path)})
-        _write_json(manifest_path, {'run_id': ledger.run_id, 'files': files})
+        _write_json(manifest_path, {'run_id': ledger.run_id, 'files': files, 'excluded': [LEDGER, RESULT]})
         if _read_json(manifest_path)['files'] != files or not files:
             reasons.append('export-failed: manifesto de hashes não confere')
     except (OSError, ValueError) as error:
