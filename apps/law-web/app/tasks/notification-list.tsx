@@ -28,6 +28,7 @@ import {
 } from './notification-inbox-model';
 import { GlyphText } from '../law-icons';
 import { DEADLINE_ICON, deadlineState } from './deadline-state';
+import './notification-list.css';
 
 const day = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Bahia', dateStyle: 'short' });
 const dayKey = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bahia', year: 'numeric', month: '2-digit', day: '2-digit' });

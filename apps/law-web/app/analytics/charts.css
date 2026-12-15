@@ -94,7 +94,6 @@
 .analytics__cursor { stroke: light-dark(rgb(59 31 92 / .35), oklch(0.863 0.081 301.7 / 0.35)); stroke-dasharray: 3 3; }
 .analytics__dot { fill: var(--law-chart-line); stroke: var(--law-chart-mark-ring); stroke-width: 2; }
 .analytics__dot--prev { fill: var(--law-chart-mark-ring); stroke: var(--law-chart-comparison); }
-.analytics__tooltip--plot { top: 0; bottom: auto; transform: translateX(-50%); }
 
 /* Tabela com anéis. */
 .analytics__ring { display: block; }
