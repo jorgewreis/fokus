@@ -59,9 +59,16 @@ html[data-role="admin"] .backoffice-dialog__footer {
     padding: 14px 22px 18px;
     border-top: 1px solid var(--color-umber-100);
 }
+/* O fs-btn do Fokus Styles desenha o próprio anel azul com box-shadow; aqui o anel é
+   o âmbar de 3px com o contorno carvão de 1px, que garante o 3:1 contra o fundo branco. */
 html[data-role="admin"] .backoffice-dialog__footer .fs-btn:focus-visible {
     outline: 3px solid var(--admin-signal);
     outline-offset: 2px;
+    box-shadow: 0 0 0 1px var(--color-umber-950);
+}
+html[data-role="admin"] .backoffice-dialog__footer .fs-btn:focus:not(:focus-visible) {
+    outline: none;
+    box-shadow: none;
 }
 
 /* Celular: botões em coluna, a confirmação por cima e a saída segura embaixo. */
@@ -104,5 +111,6 @@ html[data-role="admin"] .backoffice-dialog__footer .fs-btn:focus-visible {
     }
     html[data-role="admin"] .backoffice-dialog__footer .fs-btn:focus-visible {
         outline-color: Highlight;
+        box-shadow: none;
     }
 }

@@ -123,6 +123,10 @@
         };
         // Com o backoffice suspenso (bfcache) a página inteira está inerte: um
         // diálogo aberto agora não receberia foco e prenderia quem espera a resposta.
+        // Diálogo já fechado (Esc, Cancelar) cujo evento "close" ainda não chegou: o
+        // navegador o entrega depois, numa tarefa à parte. Sem resolver aqui, um pedido
+        // logo em seguida (Esc e Enter em sequência, por exemplo) seria recusado sem abrir.
+        if (current && !current.dialog.open) current.settle();
         if (suspended || isInert(document.documentElement) || current) return Promise.resolve(false);
 
         // Pedido feito pelo próprio Esc (fechar o drawer com um lote pendente, por
@@ -188,6 +192,7 @@
             document.body.append(dialog);
             current = {
                 dialog,
+                settle: () => finish({ restoreFocus: !suspended }),
                 dismiss: () => {
                     dialog.returnValue = cancelValue;
                     finish({ restoreFocus: false });
