@@ -275,9 +275,12 @@ class FormDesignSystemTest extends TestCase
         $modules = $modulePage.file_get_contents(base_path('public/backoffice/assets/js/modules-page.js'));
         $panel = $this->backofficeShellSource();
 
-        foreach (['fs-container-fluid', 'fs-card-panel', 'fs-table-responsive', 'fs-table-records', 'fs-pagination', 'fs-offcanvas', 'fs-modal', 'fs-form-control', 'aria-describedby'] as $fragment) {
+        foreach (['fs-container-fluid', 'fs-card-panel', 'fs-table-responsive', 'fs-table-records', 'fs-offcanvas', 'fs-modal', 'fs-form-control', 'aria-describedby'] as $fragment) {
             $this->assertStringContainsString($fragment, $modules, $fragment);
         }
+        // REI-793: fs-pagination é montada só pelo componente único.
+        $this->assertStringContainsString('compact({ attribute: "data-module-page", current: state.page, last: pages })', $modules);
+        $this->assertStringContainsString('<ul class="fs-pagination fs-pagination-compact">', file_get_contents(base_path('public/backoffice/assets/js/backoffice-pagination.js')));
 
         $this->assertStringNotContainsString('<script', $modulePage);
         $this->assertStringNotContainsString('class="form-label', $modulePage);
@@ -323,7 +326,8 @@ class FormDesignSystemTest extends TestCase
         $this->assertStringContainsString('backoffice-records-page', $products);
         $this->assertStringContainsString('fs-filter-form', $products);
         $this->assertStringContainsString('fs-table-records', $products);
-        $this->assertStringContainsString('fs-pagination', $productSource);
+        $this->assertStringContainsString('compact({ attribute: "data-product-page", current: currentPage, last: totalPages })', $productSource);
+        $this->assertStringContainsString('<ul class="fs-pagination fs-pagination-compact">', file_get_contents(base_path('public/backoffice/assets/js/backoffice-pagination.js')));
         $this->assertStringContainsString('fs-card fs-card-panel', $products);
         $this->assertStringNotContainsString('<script', $products);
         $this->assertStringNotContainsString('class="form-label', $products);
