@@ -61,7 +61,7 @@ cleanup() {
     tail -n 60 "$report_dir/compose-up.log" >&2
   fi
   if [ "$result" -ne 0 ]; then
-    for evidence_log in migration-preview.log migrations.log seed.log security-tests.log issuer-tests.log candidate-tests.log production-repository-tests.log stage-heads-tests.log production-policy-tests.log authorization-locks-tests.log people-tests.log session-store-tests.log; do
+    for evidence_log in migration-preview.log migrations.log seed.log mysql-tests.log; do
       if [ -s "$report_dir/$evidence_log" ]; then
         printf 'MySQL integration failed; %s follows:\n' "$evidence_log" >&2
         tail -n 100 "$report_dir/$evidence_log" >&2
@@ -163,51 +163,22 @@ cat "$report_dir/migrations.log"
 check_migration_preview current "$LAW_TEST_DATABASE" /dev/null
 node apps/law-api/scripts/seed-synthetic-test.mjs > "$report_dir/seed.log" 2>&1
 cat "$report_dir/seed.log"
-if ! npm run test --workspace @fokus/law-api -- test/security.integration.test.ts > "$report_dir/security-tests.log" 2>&1; then
-  cat "$report_dir/security-tests.log"
-  exit 1
-fi
-cat "$report_dir/security-tests.log"
-if ! npm run test --workspace @fokus/law-api -- test/allocation-rule-issuer.test.ts > "$report_dir/issuer-tests.log" 2>&1; then
-  cat "$report_dir/issuer-tests.log"
-  exit 1
-fi
-cat "$report_dir/issuer-tests.log"
-if ! npm run test --workspace @fokus/law-api -- test/assignment-candidates.test.ts > "$report_dir/candidate-tests.log" 2>&1; then
-  cat "$report_dir/candidate-tests.log"
-  exit 1
-fi
-cat "$report_dir/candidate-tests.log"
-if ! npm run test --workspace @fokus/law-api -- test/production-repository.integration.test.ts > "$report_dir/production-repository-tests.log" 2>&1; then
-  cat "$report_dir/production-repository-tests.log"
-  exit 1
-fi
-cat "$report_dir/production-repository-tests.log"
-if ! npm run test --workspace @fokus/law-api -- test/stage-heads.integration.test.ts > "$report_dir/stage-heads-tests.log" 2>&1; then
-  cat "$report_dir/stage-heads-tests.log"
-  exit 1
-fi
-cat "$report_dir/stage-heads-tests.log"
-if ! npm run test --workspace @fokus/law-api -- test/production-policy.integration.test.ts > "$report_dir/production-policy-tests.log" 2>&1; then
-  cat "$report_dir/production-policy-tests.log"
-  exit 1
-fi
-cat "$report_dir/production-policy-tests.log"
-if ! npm run test --workspace @fokus/law-api -- test/authorization-locks.integration.test.ts > "$report_dir/authorization-locks-tests.log" 2>&1; then
-  cat "$report_dir/authorization-locks-tests.log"
-  exit 1
-fi
-cat "$report_dir/authorization-locks-tests.log"
-if ! npm run test --workspace @fokus/law-api -- test/people.integration.test.ts > "$report_dir/people-tests.log" 2>&1; then
-  cat "$report_dir/people-tests.log"
-  exit 1
-fi
-cat "$report_dir/people-tests.log"
-if ! npm run test --workspace @fokus/law-api -- test/session-store.integration.test.ts > "$report_dir/session-store-tests.log" 2>&1; then
-  cat "$report_dir/session-store-tests.log"
-  exit 1
-fi
-cat "$report_dir/session-store-tests.log"
+# A convenção cobre as suítes de integração. A marca de execução inclui também suítes híbridas com nome histórico.
+mapfile -t specs < <(
+  cd apps/law-api
+  { find test -maxdepth 1 -name '*.integration.test.ts' -print; grep -l 'LAW_MYSQL_INTEGRATION' test/*.test.ts; } | LC_ALL=C sort -u
+)
+test "${#specs[@]}" -gt 0
+printf '%s\n' "${specs[@]}" > "$report_dir/mysql-suites.txt"
+
+test_status=0
+npm run test --workspace @fokus/law-api -- --no-file-parallelism \
+  --reporter=default --reporter=json --outputFile.json="$report_dir/mysql-results.json" \
+  "${specs[@]}" > "$report_dir/mysql-tests.log" 2>&1 || test_status=$?
+cat "$report_dir/mysql-tests.log"
+node scripts/test/check-law-mysql-results.mjs "$report_dir/mysql-results.json" "${specs[@]}" \
+  | tee "$report_dir/mysql-summary.txt"
+test "$test_status" -eq 0
 
 compose exec --no-TTY mysql sh -lc 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -N -B -u root "$MYSQL_DATABASE" -e "SELECT COUNT(*) FROM law_work_items"' > "$report_dir/expected-restore-work-item-count.txt"
 expected_work_item_count="$(cat "$report_dir/expected-restore-work-item-count.txt")"
