@@ -41,6 +41,8 @@ com prefixo e ULID em maiúsculas. Os IDs são imutáveis.
 | NTF | Notificacao operacional |
 | PAG | Pagamento |
 | VCH | Voucher |
+| VCB | Lote de códigos de voucher |
+| VCD | Código individual de voucher (só digest) |
 | VRD | Resgate de voucher |
 | SCH | Mudanca de assinatura |
 | REE | Reembolso |
@@ -91,6 +93,8 @@ com prefixo e ULID em maiúsculas. Os IDs são imutáveis.
 | `platform_login_challenges` | MFA | Desafios legados de MFA por e-mail; o login interno usa TOTP. |
 | `platform_audit_events` | AUD | Auditoria de acoes internas do Backoffice. |
 | `vouchers` | VCH | Beneficios comerciais administraveis pelo Backoffice. |
+| `voucher_code_batches` | VCB | Lotes de códigos individuais de um voucher (`code_mode=batch`); nascem aguardando confirmação. |
+| `voucher_codes` | VCD | Um código por linha: digest SHA-256, número de série e os 4 últimos símbolos; nunca o código em claro. |
 
 Os aceites legais ficam vinculados à conta global, com versão e data dos
 Termos de Uso e da Política de Privacidade.

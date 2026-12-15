@@ -20,8 +20,10 @@ use App\Services\PrefixedUlid;
 use App\Services\RefundManager;
 use App\Services\SubscriptionBillingManager;
 use App\Services\SubscriptionChangeManager;
+use App\Services\VoucherCodeGenerator;
 use App\Support\BrazilianDocuments;
 use Carbon\Carbon;
+use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -1922,7 +1924,7 @@ class BackofficeController extends Controller
     {
         $data = $request->validate([
             'name' => ['nullable', 'string', 'max:120'],
-            'code' => ['nullable', 'string', 'max:64', 'alpha_num', 'unique:vouchers,code'],
+            'code' => ['nullable', 'string', 'max:64', 'alpha_num', 'unique:vouchers,code', $this->singleVoucherCodeRule()],
             'discount_type' => ['required', Rule::in(['trial_free', 'percentage', 'fixed', 'commercial_credit'])],
             'discount_value' => ['required', 'numeric', 'gt:0'],
             'product_id' => ['nullable', 'string', 'size:30'],
@@ -1962,6 +1964,16 @@ class BackofficeController extends Controller
         $audit->record($request->user()->id, 'backoffice.voucher_created', 'voucher', $id, reason: 'Criação de voucher', after: ['name' => $data['name'] ?? null, 'discount_type' => $data['discount_type'], 'discount_value' => $data['discount_value'], 'product_id' => $data['product_id'] ?? null, 'plan_id' => $data['plan_id'] ?? null, 'status' => $data['status'] ?? 'ativa'], request: $request);
 
         return response()->json(['id' => $id, 'code' => $data['code'], 'message' => 'Voucher criado.'], 201);
+    }
+
+    /** Um código único não pode ter o formato dos códigos de lote, para a busca nunca ficar ambígua. */
+    private function singleVoucherCodeRule(): Closure
+    {
+        return static function (string $attribute, mixed $value, Closure $fail): void {
+            if (is_string($value) && VoucherCodeGenerator::normalize($value) !== null) {
+                $fail('Este código tem o formato reservado aos lotes de códigos. Use até 21 caracteres.');
+            }
+        };
     }
 
     private function generateVoucherCode(string $name): string
@@ -2019,7 +2031,7 @@ class BackofficeController extends Controller
 
         $data = $request->validate([
             'name' => ['sometimes', 'nullable', 'string', 'max:120'],
-            'code' => ['sometimes', 'nullable', 'string', 'max:64', 'alpha_num', Rule::unique('vouchers', 'code')->ignore($voucher, 'id')],
+            'code' => ['sometimes', 'nullable', 'string', 'max:64', 'alpha_num', Rule::unique('vouchers', 'code')->ignore($voucher, 'id'), $this->singleVoucherCodeRule()],
             'discount_type' => ['sometimes', Rule::in(['trial_free', 'percentage', 'fixed', 'commercial_credit'])],
             'discount_value' => ['sometimes', 'numeric', 'gt:0'],
             'product_id' => ['sometimes', 'nullable', 'string', 'size:30'],

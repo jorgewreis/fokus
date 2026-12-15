@@ -53,6 +53,8 @@ em migrations futuras.
 | SCH | Mudanca de assinatura |
 | PAG | Pagamento |
 | VCH | Voucher |
+| VCB | Lote de códigos de voucher |
+| VCD | Código individual de voucher (só digest) |
 | VRD | Resgate de voucher |
 | REE | Reembolso |
 | RCA | Alerta de conciliacao |
