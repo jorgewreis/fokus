@@ -256,6 +256,19 @@ export async function mount(root, context = {}) {
         }) ?? Promise.resolve(false));
         if (confirmed && alive()) await runAction(product, "pause", "minor", origin);
     };
+    // Excluir não tem campos e não se desfaz: usa o diálogo único em tom de perigo, com o foco
+    // inicial em "Voltar". Só "Excluir produto" chama a API; Esc ou Voltar não alteram nada.
+    const confirmDelete = async (product, origin) => {
+        const confirmed = await (window.BackofficeDialog?.confirm({
+            title: "Excluir produto?",
+            message: `${product.name || product.code} sai do catálogo. Esta ação não pode ser desfeita.`,
+            confirmText: "Excluir produto",
+            cancelText: "Voltar",
+            variant: "danger",
+            returnFocus: () => list.querySelector(`[data-product-action="delete"][data-product-id="${String(product.id).replace(/["\\]/g, "")}"]`) || listTitle,
+        }) ?? Promise.resolve(false));
+        if (confirmed && alive()) await runAction(product, "delete", "minor", origin);
+    };
     const submit = async (event) => {
         event.preventDefault();
         if (!alive() || mutation.inFlight || mutation.uncertain) return;
@@ -312,6 +325,7 @@ export async function mount(root, context = {}) {
         if (type === "view") { drawerOrigin = origin; openView(product); }
         else if (type === "edit" && ["pausado", "inativo"].includes(product.status)) { drawerOrigin = origin; openEdit(product); }
         else if (type === "pause") confirmPause(product, origin);
+        else if (type === "delete") confirmDelete(product, origin);
         else if (type === "publish") {
             state.pendingAction = { product, type, origin };
             $("#product-action-title").textContent = type === "publish" ? (Number(product.published_catalog_version) > 0 ? "Publicar nova versão" : "Publicação inicial do catálogo") : "Pausar produto";
