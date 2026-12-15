@@ -2,14 +2,16 @@
 
 import { EmptyState, LoadingState, PageShell, StateCard } from '@fokus/ui';
 import type { ReactNode } from 'react';
-import { ResponsiveGridLayout, useContainerWidth, type Layout, type LayoutItem } from 'react-grid-layout';
+import { ResponsiveGridLayout, useContainerWidth, type Layout } from 'react-grid-layout';
 import 'react-grid-layout/css/styles.css';
 import { useWorkspaces } from '../../lib/law-query';
 import { useLawSession } from '../session-context';
 import { CentralInsight, DeadlinesWidget, ExpeditionsWidget, KpiWidget, PendenciesWidget, TaskDataProvider, WidgetCard } from './central-widgets';
 import { DisplayMenu } from './display-menu';
 import { useCentralLayout } from './use-central-layout';
-import { applyGridItems, CENTRAL_ROW_HEIGHT, CENTRAL_NARROW_BREAKPOINT, gridItems, stackedItems } from './grid-layout';
+import { applyGridItems, CENTRAL_ROW_HEIGHT, CENTRAL_NARROW_BREAKPOINT, CENTRAL_WIDGET_TITLES, gridItems, stackedItems } from './grid-layout';
+import { LayoutControls } from './layout-controls';
+import { PanelPreferenceNotice } from './panel-preference-notice';
 import { isLawCentralLayout, type LawCentralLayout, type LawCentralWidgetId } from '@fokus/contracts';
 import './central.css';
 
@@ -56,20 +58,30 @@ export function useSpaceBase(): { base: string | null; failed: boolean; empty: b
 
 function CentralBoard() {
   const { base, failed, empty } = useSpaceBase();
-  const { layout, loaded, problem, commit } = useCentralLayout();
+  const preference = useCentralLayout();
+  const { layout, loaded, usingDefault, commit } = preference;
 
   if (failed) return <Notice title="Não foi possível carregar o painel" alert><p>O serviço do Fokus Law não respondeu. Nenhuma informação foi alterada.</p></Notice>;
   if (empty) return <EmptyState illustration="workspace" title="Nenhum espaço de trabalho ativo"><p>A unidade ainda não tem um espaço de Gestão de Expedições ativo.</p></EmptyState>;
-  if (!loaded && problem) return <Notice title="Não foi possível carregar o painel" alert><p>{problem}</p></Notice>;
-  if (!base || !loaded) return <LoadingState variant="cards" label="Carregando o painel…" count={6} />;
+  if (!base || (!loaded && !usingDefault)) return <LoadingState variant="cards" label="Carregando o painel…" count={6} />;
+
+  function changeGrid(items: Layout) {
+    const updated = applyGridItems(layout, items);
+    if (!loaded || !isLawCentralLayout(updated) || JSON.stringify(updated.widgets) === JSON.stringify(layout.widgets)) return false;
+    commit(updated);
+    return true;
+  }
 
   return (
     <>
       <div className="central-toolbar">
-        {problem && <p className="central-problem" role="alert">{problem}</p>}
-        <DisplayMenu layout={layout} onChange={commit} />
+        <PanelPreferenceNotice {...preference} />
+        {loaded && <>
+          <LayoutControls items={gridItems(layout)} title={(id) => CENTRAL_WIDGET_TITLES[id as LawCentralWidgetId]} onChange={changeGrid} />
+          <DisplayMenu layout={layout} onChange={commit} />
+        </>}
       </div>
-      <TaskDataProvider base={base}><CentralInsight /><Grid layout={layout} onCommit={commit} base={base} /></TaskDataProvider>
+      <TaskDataProvider base={base}><CentralInsight /><Grid layout={layout} onCommit={changeGrid} canEdit={loaded} base={base} /></TaskDataProvider>
     </>
   );
 }
@@ -86,21 +98,16 @@ function WidgetBody({ id, base }: { id: string; base: string }) {
   }
 }
 
-type GridProps = { layout: LawCentralLayout; onCommit: (next: LawCentralLayout) => void; base: string };
+type GridProps = { layout: LawCentralLayout; onCommit: (items: Layout) => boolean; canEdit: boolean; base: string };
 
-function Grid({ layout, onCommit, base }: GridProps) {
+function Grid({ layout, onCommit, canEdit, base }: GridProps) {
   const { width, containerRef, mounted } = useContainerWidth({ measureBeforeMount: true });
   const narrow = width < CENTRAL_NARROW_BREAKPOINT;
-  const visible = layout.widgets.filter((widget) => widget.visible);
+  const visible = layout.widgets.filter((widget) => widget.visible).sort((a, b) => a.y - b.y || a.x - b.x);
 
   // Positions are saved only from the wide grid; the narrow one is one column derived from them and does not move.
   const saveFrom = (next: Layout) => {
-    if (narrow) return;
-    const placed = next.map((item: LayoutItem) => ({ i: item.i as LawCentralWidgetId, x: item.x, y: item.y, w: item.w, h: item.h }));
-    const updated = applyGridItems(layout, placed);
-    // Only a layout the API accepts is shown and saved; anything else is ignored and the last valid one stays.
-    if (!isLawCentralLayout(updated) || JSON.stringify(updated.widgets) === JSON.stringify(layout.widgets)) return;
-    onCommit(updated);
+    if (!narrow && canEdit) onCommit(next);
   };
 
   return (
@@ -115,8 +122,8 @@ function Grid({ layout, onCommit, base }: GridProps) {
           rowHeight={CENTRAL_ROW_HEIGHT}
           margin={[12, 12]}
           containerPadding={[0, 0]}
-          dragConfig={{ enabled: !narrow, bounded: true, handle: '.central-widget__handle', cancel: 'button, a, input, select, textarea' }}
-          resizeConfig={{ enabled: !narrow, handles: ['se'] }}
+          dragConfig={{ enabled: !narrow && canEdit, bounded: true, handle: '.central-widget__handle', cancel: 'button, a, input, select, textarea' }}
+          resizeConfig={{ enabled: !narrow && canEdit, handles: ['se'] }}
           onDragStop={saveFrom}
           onResizeStop={saveFrom}
         >

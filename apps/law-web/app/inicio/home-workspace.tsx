@@ -1,14 +1,16 @@
 'use client';
 
-import type { LawHomeCardId, LawHomeLayout, LawHomePlacement } from '@fokus/contracts';
-import { EmptyState, LoadingState, PageShell, StateCard } from '@fokus/ui';
+import { isLawHomeLayout, type LawHomeCardId, type LawHomeLayout, type LawHomePlacement } from '@fokus/contracts';
+import { EmptyState, LoadingState, PageShell } from '@fokus/ui';
 import { useRouter } from 'next/navigation';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ResponsiveGridLayout, useContainerWidth, type Layout, type LayoutItem } from 'react-grid-layout';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ResponsiveGridLayout, useContainerWidth, type Layout } from 'react-grid-layout';
 import 'react-grid-layout/css/styles.css';
 import { CENTRAL_NARROW_BREAKPOINT } from '../central/grid-layout';
 import { TaskDataProvider } from '../central/central-widgets';
 import { useSpaceBase } from '../central/central-workspace';
+import { LayoutControls } from '../central/layout-controls';
+import { PanelPreferenceNotice } from '../central/panel-preference-notice';
 import '../central/central.css';
 import { landingPath } from '../modules';
 import { useLawSession } from '../session-context';
@@ -18,10 +20,6 @@ import { useModuleLocks } from '../app-shell';
 import { addCard, applyGridItems, availableToAdd, gridItems, HOME_ROW_HEIGHT, removeCard, renameCard, resetLayout, setCardFilter, shownCards, stackedItems } from './home-layout';
 import { useHomeLayout } from './use-home-layout';
 import './home.css';
-
-function Notice({ title, children, alert }: { title: string; children?: ReactNode; alert?: boolean }) {
-  return <StateCard tone={alert ? 'alert' : 'status'} title={title}>{children}</StateCard>;
-}
 
 /** Painel geral: a página inicial, com os cartões que o usuário escolheu dos painéis de cada módulo. */
 export function HomeWorkspace() {
@@ -51,34 +49,46 @@ export function HomeWorkspace() {
 }
 
 function Board({ permissions }: { permissions: readonly string[] }) {
-  const { layout, settings, loaded, problem, commit, saveUnitDefault, clearUnitDefault } = useHomeLayout();
+  const preference = useHomeLayout();
+  const { layout, settings, loaded, usingDefault, unitProblem, commit, saveUnitDefault, clearUnitDefault } = preference;
   // Quem gere o padrão escolhe os travados antes de salvar; os demais só veem o que a chefia salvou.
   const [draftLocked, setDraftLocked] = useState<LawHomeCardId[] | null>(null);
   const locked: readonly LawHomeCardId[] = settings.canManage ? draftLocked ?? settings.locked : settings.locked;
   const toggleLock = (id: LawHomeCardId) => setDraftLocked(locked.includes(id) ? locked.filter((item) => item !== id) : [...locked, id]);
   const { base, failed, empty: noSpace } = useSpaceBase();
   const baseNote = failed ? 'Não foi possível carregar.' : noSpace ? 'A unidade não tem espaço de trabalho ativo.' : null;
-  const cards = shownCards(layout, permissions);
+  const cards = shownCards(layout, permissions).sort((a, b) => a.y - b.y || a.x - b.x);
+  const titles = new Map<string, string>(cards.map((card) => [card.id, card.title ?? HOME_CARDS[card.id].title]));
   const needsExpeditions = cards.some((card) => HOME_CARDS[card.id].module === 'Expedições');
 
-  if (!loaded && problem) return <Notice title="Não foi possível carregar o painel" alert><p>{problem}</p></Notice>;
-  if (!loaded) return <LoadingState variant="cards" label="Carregando o painel…" count={6} />;
+  if (!loaded && !usingDefault) return <LoadingState variant="cards" label="Carregando o painel…" count={6} />;
+
+  function changeGrid(items: Layout) {
+    const updated = applyGridItems(layout, items);
+    if (!loaded || !isLawHomeLayout(updated) || JSON.stringify(updated.cards) === JSON.stringify(layout.cards)) return false;
+    commit(updated);
+    return true;
+  }
 
   const toolbar = (
     <div className="central-toolbar">
-      {problem && <p className="central-problem" role="alert">{problem}</p>}
-      <AddMenu layout={layout} permissions={permissions} onChange={commit} canManage={settings.canManage} hasLocks={locked.length > 0} persistedLocked={settings.locked}
-        onSaveDefault={async () => { if (await saveUnitDefault(layout, locked.filter((id) => layout.cards.some((card) => card.id === id)))) setDraftLocked(null); }}
-        onClearDefault={async () => { if (await clearUnitDefault()) setDraftLocked(null); }} />
+      <PanelPreferenceNotice {...preference} />
+      {unitProblem && <p className="central-problem" role="alert">{unitProblem}</p>}
+      {loaded && <>
+        <LayoutControls items={gridItems(cards)} title={(id) => titles.get(id) ?? id} onChange={changeGrid} />
+        <AddMenu layout={layout} permissions={permissions} onChange={commit} canManage={settings.canManage} hasLocks={locked.length > 0} persistedLocked={settings.locked}
+          onSaveDefault={async () => { if (await saveUnitDefault(layout, locked.filter((id) => layout.cards.some((card) => card.id === id)))) setDraftLocked(null); }}
+          onClearDefault={async () => { if (await clearUnitDefault()) setDraftLocked(null); }} />
+      </>}
     </div>
   );
   const empty = cards.length === 0
-    ? <EmptyState title="Nenhum cartão no painel"><p>Use “Adicionar cartão” para trazer os números dos painéis de cada módulo.</p></EmptyState>
+    ? <EmptyState title="Nenhum cartão no painel">{loaded && <p>Use “Adicionar cartão” para trazer os números dos painéis de cada módulo.</p>}</EmptyState>
     : null;
 
   const grid = (
     <SummaryProvider processes={cards.some((card) => HOME_CARDS[card.id].module === 'Processos')} people={cards.some((card) => HOME_CARDS[card.id].module === 'Pessoas')} system={cards.some((card) => HOME_CARDS[card.id].module === 'Sistema')}>
-      <Grid layout={layout} cards={cards} base={base} baseNote={baseNote} locked={locked} persistedLocked={settings.locked} canManage={settings.canManage} onToggleLock={toggleLock} onCommit={commit} />
+      <Grid layout={layout} cards={cards} base={base} baseNote={baseNote} locked={locked} persistedLocked={settings.locked} canManage={settings.canManage} canEdit={loaded} onToggleLock={toggleLock} onCommit={commit} onGridChange={changeGrid} />
     </SummaryProvider>
   );
   return (
@@ -90,18 +100,15 @@ function Board({ permissions }: { permissions: readonly string[] }) {
   );
 }
 
-type GridProps = { layout: LawHomeLayout; cards: LawHomePlacement[]; base: string | null; baseNote: string | null; locked: readonly LawHomeCardId[]; persistedLocked: readonly LawHomeCardId[]; canManage: boolean; onToggleLock: (id: LawHomeCardId) => void; onCommit: (next: LawHomeLayout) => void };
+type GridProps = { layout: LawHomeLayout; cards: LawHomePlacement[]; base: string | null; baseNote: string | null; locked: readonly LawHomeCardId[]; persistedLocked: readonly LawHomeCardId[]; canManage: boolean; canEdit: boolean; onToggleLock: (id: LawHomeCardId) => void; onCommit: (next: LawHomeLayout) => void; onGridChange: (items: Layout) => boolean };
 
-function Grid({ layout, cards, base, baseNote, locked, persistedLocked, canManage, onToggleLock, onCommit }: GridProps) {
+function Grid({ layout, cards, base, baseNote, locked, persistedLocked, canManage, canEdit, onToggleLock, onCommit, onGridChange }: GridProps) {
   const { width, containerRef, mounted } = useContainerWidth({ measureBeforeMount: true });
   const narrow = width < CENTRAL_NARROW_BREAKPOINT;
 
   // As posições só são guardadas pela grade larga; a estreita é uma coluna derivada delas e não se move.
   const saveFrom = (next: Layout) => {
-    if (narrow) return;
-    const updated = applyGridItems(layout, next.map((item: LayoutItem) => ({ i: item.i, x: item.x, y: item.y, w: item.w, h: item.h })));
-    if (JSON.stringify(updated.cards) === JSON.stringify(layout.cards)) return;
-    onCommit(updated);
+    if (!narrow && canEdit) onGridChange(next);
   };
 
   return (
@@ -116,14 +123,14 @@ function Grid({ layout, cards, base, baseNote, locked, persistedLocked, canManag
           rowHeight={HOME_ROW_HEIGHT}
           margin={[12, 12]}
           containerPadding={[0, 0]}
-          dragConfig={{ enabled: !narrow, bounded: true, handle: '.home-card__handle', cancel: 'button, a, input, select, textarea' }}
-          resizeConfig={{ enabled: !narrow, handles: ['se'] }}
+          dragConfig={{ enabled: !narrow && canEdit, bounded: true, handle: '.home-card__handle', cancel: 'button, a, input, select, textarea' }}
+          resizeConfig={{ enabled: !narrow && canEdit, handles: ['se'] }}
           onDragStop={saveFrom}
           onResizeStop={saveFrom}
         >
           {cards.map((card) => (
             <div key={card.id} data-card={card.id}>
-              <HomeCard id={card.id} base={base} baseNote={baseNote} title={card.title} filter={card.filter} locked={locked.includes(card.id)} removable={!persistedLocked.includes(card.id)} canManage={canManage}
+              <HomeCard id={card.id} base={base} baseNote={baseNote} title={card.title} filter={card.filter} locked={locked.includes(card.id)} removable={!persistedLocked.includes(card.id)} canManage={canManage} canEdit={canEdit}
                 onRemove={(id: LawHomeCardId) => onCommit(removeCard(layout, id))} onRename={(id: LawHomeCardId, title: string) => onCommit(renameCard(layout, id, title))} onToggleLock={onToggleLock}
                 onFilter={(id: LawHomeCardId, filter) => onCommit(setCardFilter(layout, id, filter))} />
             </div>

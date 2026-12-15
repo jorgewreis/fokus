@@ -54,7 +54,7 @@ export function gridItems(layout: LawCentralLayout): CentralGridItem[] {
 }
 
 /** Stores the positions react-grid-layout reports. Hidden widgets keep the place they had. */
-export function applyGridItems(layout: LawCentralLayout, items: readonly CentralGridItem[]): LawCentralLayout {
+export function applyGridItems(layout: LawCentralLayout, items: readonly { i: string; x: number; y: number; w: number; h: number }[]): LawCentralLayout {
   const placed = new Map(items.map((item) => [item.i, item]));
   return {
     ...layout,

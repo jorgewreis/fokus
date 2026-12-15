@@ -4,6 +4,18 @@
 
 .central-toolbar { display: flex; justify-content: flex-end; align-items: center; gap: 12px; margin: 12px 0; flex-wrap: wrap; }
 .central-problem { margin: 0; color: var(--law-red); font-size: 13px; flex: 1; }
+.central-preference-notice { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.central-preference-notice .central-problem { flex: 1 1 240px; }
+.central-layout-controls[open] { flex: 1 1 100%; }
+.central-layout-controls summary { width: fit-content; min-height: 28px; box-sizing: border-box; }
+.central-layout-controls__fields {
+  display: grid; gap: 8px; margin-top: 6px; padding: 12px;
+  border: 1px solid var(--law-border); border-radius: var(--law-radius-sm); background: var(--law-surface);
+}
+.central-layout-controls__fields label,
+.central-layout-controls__fields [role='group'] { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.central-layout-controls__fields select { max-width: 100%; min-width: 0; color: inherit; background: var(--law-surface); }
+.central-layout-controls__fields [aria-disabled='true'] { opacity: .55; cursor: default; }
 
 .central-display { position: relative; }
 .central-display__trigger {

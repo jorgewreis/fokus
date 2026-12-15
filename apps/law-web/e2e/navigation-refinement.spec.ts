@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { authorization, mockApi, preferences, signedIn, type Replies } from './support';
+import { authorization, mockApi, preferences, session, signedIn, type Replies } from './support';
 import { installRgb } from './contrast';
 
 const dockReplies: Replies = {
@@ -113,7 +113,11 @@ test('mobile menu closes on Escape, returns focus and does not overflow the view
 
 for (const theme of ['light', 'dark'] as const) {
   test(`module rail and menu text contrast on the ${theme} theme`, async ({ page }) => {
-    await mockApi(page, { ...signedIn, 'GET /me/view-preferences/tasks': { status: 200, body: preferences } });
+    await mockApi(page, {
+      ...signedIn,
+      'GET /auth/session': () => ({ status: 200, body: session, hold: new Promise((resolve) => setTimeout(resolve, theme === 'light' ? 600 : 150)) }),
+      'GET /me/view-preferences/tasks': { status: 200, body: preferences },
+    });
     await installRgb(page);
     await page.addInitScript((choice) => localStorage.setItem('fokus-law.theme', choice), theme);
     await page.goto('/tasks');
@@ -134,7 +138,9 @@ for (const theme of ['light', 'dark'] as const) {
     }
 
     // The module circles keep their dark letter readable on each module color.
-    const circles = await page.locator('.module-rail__module:not(.module-rail__module--home)').evaluateAll((links) => links.map((link) => [window.lawRgb(getComputedStyle(link).color), window.lawRgb(getComputedStyle(link).backgroundColor)]));
+    const moduleCircles = page.locator('.module-rail__module:not(.module-rail__module--home)');
+    await expect(moduleCircles.nth(1)).toBeVisible();
+    const circles = await moduleCircles.evaluateAll((links) => links.map((link) => [window.lawRgb(getComputedStyle(link).color), window.lawRgb(getComputedStyle(link).backgroundColor)]));
     expect(circles.length).toBeGreaterThanOrEqual(2);
     circles.forEach(([fg, bg]) => expect(ratio(fg!, bg!)).toBeGreaterThanOrEqual(4.5));
     // A casa do Início não tem círculo: o traço claro precisa ler bem sobre o roxo do trilho.
@@ -143,6 +149,7 @@ for (const theme of ['light', 'dark'] as const) {
 
     await page.setViewportSize({ width: 375, height: 800 });
     await page.getByRole('button', { name: 'Abrir menu de navegação' }).click();
+    await expect(page.getByRole('dialog', { name: 'Navegação' }).locator('.module-panel__link').first()).toBeVisible();
     const mobile = await page.locator('.module-mobile__section').evaluateAll((sections) => sections.flatMap((section) => {
       const background = window.lawRgb(getComputedStyle(section).backgroundColor);
       return [...section.querySelectorAll('.module-panel__link, .module-panel__caption, .module-panel__title')].map((item) => [window.lawRgb(getComputedStyle(item).color), background]);

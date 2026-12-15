@@ -5,6 +5,7 @@ import { AllocationService, NoAllocationCandidateError } from '../src/allocation
 import { AllocationRuleService, InvalidAllocationRuleError, resolveRuleAssignee } from '../src/allocation-rules.js';
 import { resolveLawAuthorization } from '../src/authorization.js';
 import { createLawDatabase } from '../src/database.js';
+import { ExpeditionService } from '../src/expeditions.js';
 
 const issuer = 'https://issuer-a.synthetic';
 const session = { issuer, subject: 'lead', tenant: { organizationId: 'org', unitId: 'unit' } } as LawSession;
@@ -146,12 +147,21 @@ integration('allocation rule issuer in disposable MySQL', () => {
   it('does not substitute a different issuer with the same subject', async () => {
     const pool = createLawDatabase({ host: process.env.LAW_DATABASE_HOST!, port: Number(process.env.LAW_DATABASE_PORT),
       database: process.env.LAW_DATABASE_NAME!, user: process.env.LAW_DATABASE_USER!, password: process.env.LAW_DATABASE_PASSWORD! });
-    const connection = await pool.getConnection();
     const issuerA = 'https://cloud.synthetic.test';
     const issuerB = 'https://other-issuer.synthetic.test';
     const scope = { organizationId: 'synthetic-org', unitId: 'synthetic-unit' };
     const actor = { ...session, issuer: issuerA, subject: 'lead-synthetic', tenant: scope };
-    const spaceId = 'allocation-rules-synthetic';
+    // A suíte prepara a própria regra: roda num banco recém-semeado, sem depender do que outra suíte deixou.
+    const spaceId = 'allocation-issuer-synthetic';
+    const lead: LawSession = { issuer: issuerA, subject: 'lead-synthetic', cpfHash: 'a'.repeat(64), issuedAt: Date.now(), authenticatedAt: Date.now(),
+      mfaVerifiedAt: Date.now(), mfaMethods: ['totp'], tenant: scope };
+    await pool.execute(`INSERT INTO law_work_spaces (organization_id, unit_id, space_id, code, name, status)
+      VALUES (?, ?, ?, 'allocation-issuer', 'Allocation Issuer', 'active')`, [scope.organizationId, scope.unitId, spaceId]);
+    await new ExpeditionService(pool).initializeCatalog(lead, spaceId);
+    const allocationRules = new AllocationRuleService(pool);
+    const taskTypeId = (await allocationRules.list(lead, spaceId)).taskTypes[0]!.id;
+    await allocationRules.create(lead, spaceId, { taskTypeId, criterion: 'user', assigneeSubject: 'lead-synthetic' });
+    const connection = await pool.getConnection();
     try {
       await connection.beginTransaction();
       const [rules] = await connection.execute<Array<RowDataPacket & { typeId: string; ruleId: string }>>(`SELECT

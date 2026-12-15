@@ -193,6 +193,7 @@ type HomeCardProps = {
   removable: boolean;
   /** Quem gere o padrão da unidade vê o cadeado e pode trocá-lo. */
   canManage: boolean;
+  canEdit: boolean;
   onRemove: (id: LawHomeCardId) => void;
   onRename: (id: LawHomeCardId, title: string) => void;
   onToggleLock: (id: LawHomeCardId) => void;
@@ -200,7 +201,7 @@ type HomeCardProps = {
 };
 
 /** A moldura de todo cartão: o cabeçalho é a alça de arrastar e leva a etiqueta do módulo e os botões de renomear, travar e remover. */
-export function HomeCard({ id, base, baseNote, title, filter, locked, removable, canManage, onRemove, onRename, onToggleLock, onFilter }: HomeCardProps) {
+export function HomeCard({ id, base, baseNote, title, filter, locked, removable, canManage, canEdit, onRemove, onRename, onToggleLock, onFilter }: HomeCardProps) {
   const info = HOME_CARDS[id];
   const shown = title ?? info.title;
   const [editing, setEditing] = useState(false);
@@ -218,16 +219,16 @@ export function HomeCard({ id, base, baseNote, title, filter, locked, removable,
           <span className="home-card__spacer" aria-hidden="true" />
           <span className="home-card__tools">
             {locked && !canManage && <span className="home-card__lock" role="img" aria-label="Cartão fixado pela chefia" {...tipProps('Fixado pela chefia')}>🔒</span>}
-            {canManage && (
+            {canEdit && canManage && (
               <button type="button" className={`home-card__btn${locked ? ' is-on' : ''}`} aria-pressed={locked} aria-label={`${locked ? 'Destravar' : 'Travar'} o cartão ${shown}`} {...tipProps(locked ? 'Travado: ninguém o remove' : 'Travar para toda a unidade')} onClick={() => onToggleLock(id)}>🔒</button>
             )}
-            {isFilterable(id) && (id.startsWith('exp.') ? base : true) && (
+            {canEdit && isFilterable(id) && (id.startsWith('exp.') ? base : true) && (
               <FloatingMenu label={`Filtrar o cartão ${shown}`} triggerClassName={`home-card__btn${filter ? ' is-on' : ''}`} triggerContent={<FunnelIcon />} menuClassName="home-filter" menuRole="dialog" menuWidth={260} panelLabel={`Filtro do cartão ${shown}`}>
                 {({ close }) => <FilterPanel id={id} base={base} filter={filter} onFilter={onFilter} close={close} />}
               </FloatingMenu>
             )}
-            <button type="button" className="home-card__btn" aria-label={`Renomear o cartão ${shown}`} {...tipProps('Renomear')} onClick={() => { setDraft(shown); setEditing(true); }}>✎</button>
-            {removable && !locked && <button type="button" className="home-card__btn" aria-label={`Remover o cartão ${shown}`} {...tipProps('Remover')} onClick={() => onRemove(id)}>×</button>}
+            {canEdit && <button type="button" className="home-card__btn" aria-label={`Renomear o cartão ${shown}`} {...tipProps('Renomear')} onClick={() => { setDraft(shown); setEditing(true); }}>✎</button>}
+            {canEdit && removable && !locked && <button type="button" className="home-card__btn" aria-label={`Remover o cartão ${shown}`} {...tipProps('Remover')} onClick={() => onRemove(id)}>×</button>}
           </span>
         </div>
         {editing ? (
