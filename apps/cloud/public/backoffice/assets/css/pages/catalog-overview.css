@@ -28,7 +28,7 @@
 .catalog-overview-metric-icon img { width: 16px; height: 16px; object-fit: contain; }
 .catalog-overview-total { color: var(--color-umber-900); font-size: 1.375rem; font-weight: 650; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .catalog-overview-statuses { display: flex; flex-wrap: wrap; align-content: end; gap: 3px 8px; min-width: 0; padding-top: 4px; }
-.catalog-overview-status { color: var(--color-umber-500); font-size: .6875rem; line-height: 1.35; }
+.catalog-overview-status { color: var(--color-umber-500); font-size: .75rem; line-height: 1.35; }
 .catalog-overview-feature-note { margin: 4px 0 0; color: var(--color-umber-700); font-size: .75rem; line-height: 1.35; }
 .catalog-overview-distribution { display: flex; height: 8px; gap: 2px; overflow: hidden; margin: 8px 0 2px; border-radius: var(--radius-pill); background: var(--color-umber-100); }
 .catalog-overview-distribution-segment { min-width: 2px; height: 100%; background: var(--color-umber-600); }

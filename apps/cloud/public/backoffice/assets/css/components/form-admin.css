@@ -172,7 +172,7 @@
 .fc-form label,
 .fs-form-label {
     margin-left: 15px;
-    font-size: 10px;
+    font-size: 12px;
     font-family: var(--font-mono);
     font-weight: 500;
     color: var(--text-color-muted, var(--theme-text-muted, var(--color-gray-700)));
@@ -262,7 +262,7 @@ textarea,
 .form-help {
     min-height: 14px;
     margin-left: 4px;
-    font-size: 10px;
+    font-size: 12px;
     line-height: 1.4;
     color: var(--text-color-muted, var(--theme-text-muted, var(--color-gray-700)));
 }
@@ -482,7 +482,7 @@ textarea,
 }
 
 .data-table th {
-    font-size: 10px;
+    font-size: 12px;
     font-weight: 500;
     color: var(--theme-text-muted);
     text-transform: uppercase;
@@ -496,7 +496,7 @@ textarea,
     height: 26px;
     padding: 0 8px;
     border-radius: var(--radius-xs);
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 500;
 }
 
@@ -573,7 +573,7 @@ textarea,
     align-items: baseline;
     gap: 4px;
     margin-left: 4px;
-    font-size: 10px;
+    font-size: 12px;
     font-weight: 500;
     color: var(--theme-text);
 }
@@ -612,7 +612,7 @@ textarea,
     display: block;
     min-height: 14px;
     margin-left: 4px;
-    font-size: 10px;
+    font-size: 12px;
     line-height: 1.4;
 }
 
@@ -781,7 +781,7 @@ textarea,
 .fs-form-range::-moz-range-track { height: 4px; border-radius: var(--radius-xs); background: transparent; }
 .fs-form-range::-moz-range-thumb { width: 12px; height: 12px; border: 2px solid var(--theme-surface); border-radius: 50%; background: var(--role-color-500); box-shadow: 0 0 0 1px var(--role-color-500); }
 
-.range-value { color: var(--theme-text-muted); font-size: 11px; }
+.range-value { color: var(--theme-text-muted); font-size: 12px; }
 
 .fs-input-group {
     display: flex;

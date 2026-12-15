@@ -140,7 +140,7 @@ html[data-role="admin"] .sidebar-institutional img {
 .admin-user-details span {
     display: block;
     color: var(--color-umber-500);
-    font-size: 10px;
+    font-size: 12px;
 }
 .admin-user-details strong {
     display: block;
@@ -175,7 +175,7 @@ html[data-role="admin"] .sidebar-institutional img {
     display: block;
     padding: 5px 8px;
     color: var(--color-umber-500);
-    font-size: 10px;
+    font-size: 12px;
     text-transform: uppercase;
 }
 .admin-global-search-results a {
@@ -190,7 +190,7 @@ html[data-role="admin"] .sidebar-institutional img {
 .admin-global-search-results a span,
 .admin-global-search-results a small { display: block; }
 .admin-global-search-results a small,
-.admin-global-search-empty { color: var(--color-umber-500); font-size: 11px; }
+.admin-global-search-empty { color: var(--color-umber-500); font-size: 12px; }
 .admin-global-search img {
     width: 17px;
     height: 17px;
@@ -211,7 +211,43 @@ html[data-role="admin"] .sidebar-institutional img {
     color: var(--color-umber-600);
     background: var(--color-umber-050);
     font: inherit;
-    font-size: 11px;
+    font-size: 12px;
+}
+/* ESTRUTURA E TECLADO (REI-792, etapa 3)
+   O campo tirava o contorno (outline: 0) sem pôr outro no lugar: o foco fica no rótulo inteiro.
+   O atalho some em telas de toque, que não têm Ctrl nem Cmd. */
+.admin-global-search:focus-within {
+    outline: 3px solid var(--fs-focus-color);
+    outline-offset: 3px;
+}
+.admin-global-search-shortcut { flex: none; white-space: nowrap; }
+@media (max-width: 760px), (pointer: coarse) {
+    .admin-global-search-shortcut { display: none; }
+}
+/* Escondido até receber foco pelo teclado; é o primeiro item focável da página, como no Law. */
+.admin-skip-link {
+    position: fixed;
+    z-index: 1000;
+    top: 8px;
+    left: 8px;
+    padding: 10px 14px;
+    border-radius: var(--radius-sm);
+    color: var(--color-umber-900);
+    background: #fff;
+    box-shadow: 0 2px 12px rgb(40 28 20 / 20%);
+    font-weight: 700;
+    text-decoration: none;
+    transform: translateY(-160%);
+}
+.admin-skip-link:focus {
+    outline: 3px solid var(--fs-focus-color);
+    outline-offset: 2px;
+    transform: translateY(0);
+}
+/* Alvos de foco programático (link de pular e troca de página), não controles: sem contorno. */
+#page-content:focus,
+#page-content h1[tabindex="-1"]:focus {
+    outline: none;
 }
 .admin-header-user {
     justify-content: flex-end;
@@ -400,8 +436,8 @@ html[data-role="admin"] .sidebar-institutional img {
 .admin-final-dashboard .admin-header-toast ul { display: grid; gap: 9px; margin: 10px 0 0; }
 .admin-final-dashboard .admin-header-toast li { display: grid; gap: 2px; }
 .admin-final-dashboard .admin-header-toast li b { font-size: 12px; }
-.admin-final-dashboard .admin-header-toast li span { color: var(--color-umber-500); font-size: 11px; }
-.admin-global-search-empty { color: var(--color-umber-500); font-size: 11px; }
+.admin-final-dashboard .admin-header-toast li span { color: var(--color-umber-500); font-size: 12px; }
+.admin-global-search-empty { color: var(--color-umber-500); font-size: 12px; }
 .admin-final-dashboard .admin-notifications-button {
     display: grid;
     width: 36px;
@@ -1143,7 +1179,7 @@ html[data-role="admin"] .container-page.single .container-content {
 }
 .admin-header-user small {
     color: rgba(255, 255, 255, 0.64);
-    font-size: 10px;
+    font-size: 12px;
 }
 @media (max-width: 760px) {
     .admin-header-user {
@@ -1660,7 +1696,7 @@ html[data-role="admin"] .fs-sidebar .sidebar-subnav-button {
 }
 .admin-final-dashboard .admin-metric-card small {
     color: var(--color-umber-500);
-    font-size: .6875rem;
+    font-size: .75rem;
     line-height: 1.35;
 }
 .admin-final-dashboard .admin-dashboard-overview-grid,
@@ -1774,14 +1810,14 @@ html[data-role="admin"] .fs-sidebar .sidebar-subnav-button {
     flex-direction: column;
     justify-content: space-between;
     color: var(--color-umber-500);
-    font-size: .7rem;
+    font-size: .75rem;
 }
 .admin-final-dashboard .admin-chart-labels {
     display: grid;
     grid-template-columns: repeat(6, minmax(0, 1fr));
     margin-left: 3px;
     color: var(--color-umber-500);
-    font-size: .7rem;
+    font-size: .75rem;
     text-align: center;
 }
 .admin-final-dashboard .admin-chart-labels span { min-width: 0; }
