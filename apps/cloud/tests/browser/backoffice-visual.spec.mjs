@@ -516,7 +516,8 @@ test('superadministrador salva o nome público da assinatura pelo drawer', async
     });
 
     await page.goto('/backoffice/assinaturas');
-    const companyCell = page.locator('#subscription-list tr').first().locator('td').first();
+    // REI-792 4b: a empresa é o cabeçalho da linha (<th scope="row">), primeira célula da linha.
+    const companyCell = page.locator('#subscription-list tr').first().locator('th, td').first();
     await expect(companyCell.locator('strong')).toHaveText('Empresa de Demonstração');
     await expect(companyCell.locator('small')).toHaveText('Nome público: Empresa Alpha');
     await page.getByRole('button', { name: /Ver detalhes da assinatura/ }).first().click();
@@ -738,10 +739,13 @@ test('encerramento imediato de assinatura exige confirmação e atualiza detalhe
     await page.locator('#subscription-action').selectOption('cancelamento_imediato');
     await page.getByLabel('Motivo').fill('Encerramento solicitado pela empresa.');
     await page.getByRole('button', { name: 'Revisar alteração' }).click();
-    await expect(page.locator('#subscription-confirm-dialog')).toBeVisible();
+    // REI-792 4b: confirmação sem campos usa o diálogo único do backoffice.
+    const confirmation = page.getByRole('alertdialog', { name: 'Encerrar assinatura imediatamente?' });
+    await expect(confirmation).toBeVisible();
+    await expect(confirmation).toContainText('Motivo informado: Encerramento solicitado pela empresa.');
     expect(patchCount).toBe(0);
 
-    await page.locator('#subscription-confirm-submit').click();
+    await confirmation.getByRole('button', { name: 'Confirmar encerramento' }).click();
     await expect(page.locator('#backoffice-toast-container .fs-toast-body')).toContainText('Alteração comercial registrada.');
     await expect(page.locator('#subscription-detail-summary')).toContainText('Encerrada');
     await expect(page.locator('#subscription-list')).toContainText('Encerrada');

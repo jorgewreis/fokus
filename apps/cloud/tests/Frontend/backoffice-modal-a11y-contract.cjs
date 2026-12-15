@@ -10,12 +10,13 @@ const path = require('node:path');
 const root = path.resolve(__dirname, '../..');
 const pagesDir = path.join(root, 'public/backoffice/pages');
 
+// REI-792 etapa 4b: o encerramento imediato de Assinaturas não tem campos e passou
+// para window.BackofficeDialog.confirm; o fs-modal subscription-confirm-dialog saiu da página.
 const dialogs = [
     ['modules.html', 'module-destructive-dialog', 'module-dialog-title', null],
     ['pagamentos.html', 'billing-action-modal', 'billing-action-title', 'billing-action-description'],
     ['products.html', 'product-action-dialog', 'product-action-title', null],
     ['subscription-plans.html', 'plan-destructive-dialog', 'plan-dialog-title', null],
-    ['subscriptions.html', 'subscription-confirm-dialog', 'subscription-confirm-title', 'subscription-confirm-description'],
     ['ui-components.html', 'component-modal', 'component-modal-title', 'component-modal-description'],
     ['users.html', 'user-action-dialog', 'user-action-title', null],
     ['vouchers.html', 'voucher-action-dialog', 'voucher-action-title', 'voucher-action-description'],
