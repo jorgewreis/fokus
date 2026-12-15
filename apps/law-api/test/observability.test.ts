@@ -1,23 +1,17 @@
 import Fastify from 'fastify';
+import { Writable } from 'node:stream';
+import pino from 'pino';
 import { describe, expect, it } from 'vitest';
-import { LAW_BODY_LIMIT_BYTES, LAW_REQUEST_TIMEOUT_MS, lawFastifyOptions, registerErrorBoundary, registerSecurityHeaders, requestIdFrom } from '../src/observability.js';
-
-describe('requestIdFrom', () => {
-  it('preserva identificador seguro e gera outro quando o recebido é inseguro', () => {
-    expect(requestIdFrom('abc-123_x.y:z')).toBe('abc-123_x.y:z');
-    expect(requestIdFrom('a'.repeat(129))).not.toBe('a'.repeat(129));
-    expect(requestIdFrom('ok\nInjected: 1')).toMatch(/^[0-9a-f-]{36}$/);
-    expect(requestIdFrom(undefined)).toMatch(/^[0-9a-f-]{36}$/);
-  });
-});
+import { LAW_BODY_LIMIT_BYTES, LAW_REQUEST_TIMEOUT_MS, lawFastifyOptions, lawLoggerOptions, registerErrorBoundary, registerSecurityHeaders } from '../src/observability.js';
 
 describe('observabilidade da API', () => {
-  it('devolve o identificador da requisição no cabeçalho de resposta', async () => {
+  it('gera o identificador da requisição sem copiar o cabeçalho recebido', async () => {
     const app = Fastify(lawFastifyOptions(false));
     registerErrorBoundary(app);
     app.get('/ping', async () => ({ ok: true }));
     const response = await app.inject({ method: 'GET', url: '/ping', headers: { 'x-request-id': 'trace-42' } });
-    expect(response.headers['x-request-id']).toBe('trace-42');
+    expect(response.headers['x-request-id']).toMatch(/^[0-9a-f-]{36}$/);
+    expect(response.headers['x-request-id']).not.toBe('trace-42');
     await app.close();
   });
 
@@ -28,7 +22,7 @@ describe('observabilidade da API', () => {
     const response = await app.inject({ method: 'GET', url: '/boom', headers: { 'x-request-id': 'trace-7' } });
     expect(response.statusCode).toBe(500);
     expect(response.headers['cache-control']).toBe('no-store');
-    expect(response.json()).toEqual({ error: 'internal_error', requestId: 'trace-7' });
+    expect(response.json()).toEqual({ error: 'internal_error', requestId: response.headers['x-request-id'] });
     expect(response.body).not.toContain('segredo');
     await app.close();
   });
@@ -40,6 +34,32 @@ describe('observabilidade da API', () => {
     const response = await app.inject({ method: 'GET', url: '/bad' });
     expect(response.statusCode).toBe(400);
     await app.close();
+  });
+
+  it('registra rota parametrizada, status e duração sem dados da requisição ou do erro', async () => {
+    const logs: string[] = [];
+    const sink = new Writable({ write(chunk: Buffer, _encoding, done) { logs.push(chunk.toString()); done(); } });
+    const app = Fastify({ ...lawFastifyOptions(false), logger: undefined, loggerInstance: pino({ ...lawLoggerOptions, level: 'trace' }, sink) });
+    registerErrorBoundary(app);
+    app.post('/processes/:cnj', async () => {
+      throw Object.assign(new Error('marcador-erro', { cause: new Error('marcador-causa') }), {
+        code: 'ER_BAD_FIELD_ERROR', sql: 'marcador-sql', rawPacket: Buffer.from('marcador-pacote'),
+      });
+    });
+    try {
+      const response = await app.inject({ method: 'POST', url: '/processes/marcador-caminho?q=marcador-query', payload: { data: 'marcador-corpo' },
+        headers: { 'x-request-id': 'marcador-id', authorization: 'marcador-credencial', cookie: 'session=marcador-cookie' } });
+      const missing = await app.inject({ url: '/sem-rota/marcador-404' });
+      expect(response.statusCode).toBe(500);
+      expect(missing.statusCode).toBe(404);
+      expect(logs.join('')).not.toContain('marcador-');
+      const entries: unknown[] = logs.map((line) => JSON.parse(line));
+      expect(entries).toEqual(expect.arrayContaining([
+        expect.objectContaining({ reqId: response.headers['x-request-id'], err: { type: 'error', code: 'ER_BAD_FIELD_ERROR' } }),
+        expect.objectContaining({ reqId: response.headers['x-request-id'], method: 'POST', route: '/processes/:cnj', statusCode: 500, responseTime: expect.any(Number) }),
+        expect.objectContaining({ reqId: missing.headers['x-request-id'], route: '<unmatched>', statusCode: 404 }),
+      ]));
+    } finally { await app.close(); }
   });
 });
 
