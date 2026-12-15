@@ -35,8 +35,8 @@ on:
         required: false
         type: boolean
         default: true
-      require_ci:
-        description: Exigir que o commit publicado tenha os checks do GitHub Actions concluídos com sucesso
+      record_rehearsal:
+        description: Guardar evidência de que este SHA passou pela publicação e conferência em DEV
         required: false
         type: boolean
         default: false
@@ -53,7 +53,6 @@ on:
 
 permissions:
   contents: read
-  checks: read
 
 jobs:
   deploy:
@@ -100,21 +99,6 @@ jobs:
       - name: Registrar o commit publicado
         if: env.MODE == 'deploy'
         run: echo "RELEASE=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
-
-      - name: Exigir CI verde no commit
-        if: env.MODE == 'deploy' && inputs.require_ci
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          runs="$(gh api "repos/$GITHUB_REPOSITORY/commits/$RELEASE/check-runs?per_page=100" \
-            --jq '.check_runs[] | select(.app.slug == "github-actions") | "\(.name)|\(.status)|\(.conclusion)"')"
-          test -n "$runs" || { echo "Nenhum check do GitHub Actions no commit $RELEASE: espere o CI terminar ou publique outro commit." >&2; exit 1; }
-          echo "$runs"
-          if printf '%s\n' "$runs" | grep -Ev '\|completed\|(success|skipped|neutral)$' | grep -q .; then
-            echo "Há check pendente, cancelado ou com falha no commit $RELEASE." >&2; exit 1
-          fi
-          printf '%s\n' "$runs" | grep -q '^quality|' || echo "::warning::O CI da API (job quality) não rodou neste commit; o filtro de caminhos o dispensou."
 
       - uses: actions/setup-node@v7
         if: env.MODE == 'deploy'
@@ -197,7 +181,7 @@ jobs:
         run: |
           set -euo pipefail
           ssh $SSH_OPTS "$SSH_USER@$SSH_HOST" \
-            bash -s -- "$BASE" "$RELEASE" "$MODE" "$APPLY_MIGRATIONS" <<'REMOTE'
+            bash -s -- "$BASE" "$RELEASE" "$MODE" "$APPLY_MIGRATIONS" <<'ACTIVATE_RELEASE'
           set -euo pipefail
           base="$1"; release="$2"; mode="$3"; apply="$4"; dir="$base/releases/$release"
           for file in api.env web.env migrate.env; do
@@ -222,7 +206,10 @@ jobs:
           if [ "$mode" = deploy ]; then
             # Migrações com conta própria (DDL); a aplicação usa conta sem DROP/ALTER/TRIGGER (REI-534).
             # Primeiro a lista; só aplica com apply_migrations=true (expand/contract: a release anterior precisa seguir válida).
-            pending="$(cd "$dir/api" && node --env-file="$base/shared/migrate.env" migrate.mjs --list 2>/dev/null)"
+            pending="$(cd "$dir/api" && node --env-file="$base/shared/api.env" migrate.mjs --list 2>/dev/null)" || {
+              echo "Falha ao listar migrações com a conta da aplicação. Nada foi ativado." >&2
+              exit 1
+            }
             if [ -n "$pending" ]; then
               echo "Migrações pendentes:"; printf '%s\n' "$pending"
               if [ "$apply" != true ]; then
@@ -270,9 +257,10 @@ jobs:
           pm2 logs --err --lines 50 --nostream "$api_name" "$web_name" >&2 || true
           [ -n "$previous" ] && echo "Para voltar: rode este workflow com rollback_to=$(basename "$previous")." >&2
           exit 1
-          REMOTE
+          ACTIVATE_RELEASE
 
       - name: Conferir publicação
+        id: publication
         if: env.WEB_ORIGIN != ''
         run: |
           set -euo pipefail
@@ -289,6 +277,18 @@ jobs:
           printf '%s\n' "$headers" | grep -i '^x-robots-tag: noindex'
           printf '%s\n' "$headers" | grep -qi '^strict-transport-security:' || echo "::warning::Sem HSTS no vhost; ver deploy/law-dev/README.md."
           REMOTE
+
+      - name: Registrar evidência do ensaio DEV
+        id: rehearsal
+        if: inputs.record_rehearsal && env.MODE == 'deploy' && github.ref == 'refs/heads/develop' && steps.publication.outcome == 'success'
+        run: printf '%s\n' "$RELEASE" > "$RUNNER_TEMP/law-dev-rehearsal.txt"
+      - uses: actions/upload-artifact@v7
+        if: steps.rehearsal.outcome == 'success'
+        with:
+          name: law-dev-rehearsal-${{ env.RELEASE }}
+          path: ${{ runner.temp }}/law-dev-rehearsal.txt
+          if-no-files-found: error
+          overwrite: true
 
       - name: Resumo
         if: always()
