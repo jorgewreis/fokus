@@ -133,7 +133,13 @@ class BackofficeUiContractTest extends TestCase
         foreach (['Single-Man-Actions-Text--Streamline-Ultimate.png', 'Single-Man-Actions-Edit-1--Streamline-Ultimate.png', 'Single-Man-Actions-Subtract--Streamline-Ultimate.png', 'Single-Neutral-Actions-Remove--Streamline-Ultimate.png', 'Single-Man-Actions-Key--Streamline-Ultimate.png'] as $icon) {
             $this->assertStringContainsString($icon, $module);
         }
-        $this->assertStringContainsString('fs-page-item is-active" aria-current="page"><button class="fs-page-link"', $module);
-        $this->assertStringContainsString('data-users-page="${page}"', $module);
+        // REI-793: a paginação vem do componente único; a página só informa o atributo de clique.
+        $pager = file_get_contents(base_path('public/backoffice/assets/js/backoffice-pagination.js'));
+        $this->assertStringContainsString('import { compact } from "./backoffice-pagination.js";', $module);
+        $this->assertStringContainsString('compact({ attribute: "data-users-page", current: page, last: last })', $module);
+        $this->assertStringContainsString('closest("[data-users-page]")', $module);
+        $this->assertStringNotContainsString('fs-page-item', $module);
+        $this->assertStringContainsString('<li class="fs-page-item is-active"><button class="fs-page-link" type="button" aria-current="page" aria-label="Página ${current} de ${last}">', $pager);
+        $this->assertStringContainsString('${attribute}="${escapeAttribute(value(page))}"', $pager);
     }
 }

@@ -1,7 +1,8 @@
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
+import { inlineBackofficePagination } from './support/inline-backoffice-pagination.mjs';
 
-const source = readFileSync(new URL('../../public/backoffice/assets/js/audit-page.js', import.meta.url), 'utf8');
+const source = inlineBackofficePagination(readFileSync(new URL('../../public/backoffice/assets/js/audit-page.js', import.meta.url), 'utf8'));
 
 for (const mode of ['access', 'activity']) {
     test(`${mode}: somente a consulta atual altera a tela, inclusive após erro e desmontagem`, async ({ page }) => {

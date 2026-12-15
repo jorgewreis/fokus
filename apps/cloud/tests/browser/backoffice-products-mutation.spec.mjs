@@ -1,7 +1,8 @@
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
+import { inlineBackofficePagination } from './support/inline-backoffice-pagination.mjs';
 const html = readFileSync(new URL('../../public/backoffice/pages/products.html', import.meta.url), 'utf8');
-const source = readFileSync(new URL('../../public/backoffice/assets/js/products-page.js', import.meta.url), 'utf8').replace('import { createRecordsDrawer } from "./records-drawer.js";', `const createRecordsDrawer = () => { let state = {}; return { setState(v){state=v}, getState(){return state}, show(){}, close(){}, dispose(){} }; };`);
+const source = inlineBackofficePagination(readFileSync(new URL('../../public/backoffice/assets/js/products-page.js', import.meta.url), 'utf8')).replace('import { createRecordsDrawer } from "./records-drawer.js";', `const createRecordsDrawer = () => { let state = {}; return { setState(v){state=v}, getState(){return state}, show(){}, close(){}, dispose(){} }; };`);
 async function setup(page) {
   await page.setContent(html);
   await page.evaluate(async source => {
@@ -49,6 +50,7 @@ test('roteador importa o módulo e drawer reais',async({page})=>{
   '/backoffice/assets/js/backoffice-router.js':readFileSync(new URL('../../public/backoffice/assets/js/backoffice-router.js',import.meta.url),'utf8'),
   '/backoffice/assets/js/products-page.js':readFileSync(new URL('../../public/backoffice/assets/js/products-page.js',import.meta.url),'utf8'),
   '/backoffice/assets/js/records-drawer.js':readFileSync(new URL('../../public/backoffice/assets/js/records-drawer.js',import.meta.url),'utf8'),
+  '/backoffice/assets/js/backoffice-pagination.js':readFileSync(new URL('../../public/backoffice/assets/js/backoffice-pagination.js',import.meta.url),'utf8'),
   '/backoffice/pages/products.html':html,
  };
  const fetched=[];
@@ -58,5 +60,5 @@ test('roteador importa o módulo e drawer reais',async({page})=>{
  await page.addScriptTag({url:'http://fokus.test/backoffice/assets/js/backoffice-router.js'});
  await page.evaluate(async()=>{window.router=window.BackofficeRouter.create({root:document.querySelector('#app'),sidebarButtons:[],admin:{id:'a',role:'superadministrador'}});await window.router.navigate('products',{history:false});});
  await expect(page.locator('#product-new')).toBeAttached();
- expect(fetched).toContain('/backoffice/assets/js/products-page.js');expect(fetched).toContain('/backoffice/assets/js/records-drawer.js');
+ expect(fetched).toContain('/backoffice/assets/js/products-page.js');expect(fetched).toContain('/backoffice/assets/js/records-drawer.js');expect(fetched).toContain('/backoffice/assets/js/backoffice-pagination.js');
 });

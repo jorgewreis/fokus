@@ -1,4 +1,5 @@
 import { createRecordsDrawer } from "./records-drawer.js";
+import { compact } from "./backoffice-pagination.js";
 
 const mutationStates = new Map();
 
@@ -77,7 +78,7 @@ export async function mount(root, context = {}) {
         return `${action("view", product, "Ver detalhes do produto", "Folder-File--Streamline-Ultimate.png")}${edit}${lifecycle}`;
     };
     const renderPagination = (currentPage, totalPages) => {
-        pagination.innerHTML = `<ul class="fs-pagination fs-pagination-compact"><li class="fs-page-item"><button class="fs-page-link" type="button" data-product-page="${currentPage - 1}" aria-label="Página anterior" ${currentPage === 1 ? "disabled" : ""}>‹</button></li><li class="fs-page-item is-active" aria-current="page"><button class="fs-page-link" type="button" data-product-page="${currentPage}" aria-label="Página ${currentPage}" aria-current="page">${currentPage}</button></li><li class="fs-page-item"><button class="fs-page-link" type="button" data-product-page="${currentPage + 1}" aria-label="Próxima página" ${currentPage === totalPages ? "disabled" : ""}>›</button></li></ul>`;
+        pagination.innerHTML = `${compact({ attribute: "data-product-page", current: currentPage, last: totalPages })}`;
     };
     const render = () => {
         const products = filteredProducts();

@@ -1,7 +1,8 @@
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
+import { inlineBackofficePagination } from './support/inline-backoffice-pagination.mjs';
 const html = readFileSync(new URL('../../public/backoffice/pages/modules.html', import.meta.url), 'utf8');
-const source = readFileSync(new URL('../../public/backoffice/assets/js/modules-page.js', import.meta.url), 'utf8').replace('import { createRecordsDrawer } from "./records-drawer.js";', `const createRecordsDrawer = () => { let state = {}; return { setState(value) { state = value; }, getState() { return state; }, show() {}, close() {}, dispose() {} }; };`);
+const source = inlineBackofficePagination(readFileSync(new URL('../../public/backoffice/assets/js/modules-page.js', import.meta.url), 'utf8')).replace('import { createRecordsDrawer } from "./records-drawer.js";', `const createRecordsDrawer = () => { let state = {}; return { setState(value) { state = value; }, getState() { return state; }, show() {}, close() {}, dispose() {} }; };`);
 const catalog = { products: [{ id:'p1', name:'Produto', code:'law', plans:[], modules:[{ id:'m1', product_id:'p1', name:'Módulo', code:'mod', status:'ativo', publication_state:'rascunho' }] }], options:{} };
 async function setup(page) {
     await page.setContent(html);

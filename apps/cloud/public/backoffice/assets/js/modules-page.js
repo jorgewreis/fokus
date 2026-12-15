@@ -1,4 +1,5 @@
 import { createRecordsDrawer } from "./records-drawer.js";
+import { compact } from "./backoffice-pagination.js";
 
 const mutationStates = new Map();
 
@@ -175,7 +176,7 @@ export async function mount(root, context = {}) {
         selectValues("#module-incompatibilities", module.incompatibility_ids);
     };
     const renderPagination = (pages) => {
-        $("#module-pagination").innerHTML = `<ul class="fs-pagination fs-pagination-compact"><li class="fs-page-item"><button class="fs-page-link" type="button" data-module-page="${state.page - 1}" aria-label="Página anterior" ${state.page === 1 ? "disabled" : ""}>‹</button></li><li class="fs-page-item is-active" aria-current="page"><button class="fs-page-link" type="button" data-module-page="${state.page}" aria-label="Página ${state.page}" aria-current="page">${state.page}</button></li><li class="fs-page-item"><button class="fs-page-link" type="button" data-module-page="${state.page + 1}" aria-label="Próxima página" ${state.page === pages ? "disabled" : ""}>›</button></li></ul>`;
+        $("#module-pagination").innerHTML = `${compact({ attribute: "data-module-page", current: state.page, last: pages })}`;
     };
     const render = () => {
         const query = $("#module-query").value.trim().toLowerCase();

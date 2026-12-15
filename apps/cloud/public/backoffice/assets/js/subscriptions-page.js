@@ -1,4 +1,5 @@
 import { createRecordsDrawer } from "./records-drawer.js";
+import { compact } from "./backoffice-pagination.js";
 
 const SUBSCRIPTIONS_PER_PAGE = 15;
 const ICONS_PATH = "/backoffice/assets/icons/";
@@ -234,11 +235,7 @@ export function mount(root, context = {}) {
     const renderPagination = (meta = {}) => {
         const lastPage = Math.max(1, Number(meta.last_page) || 1);
         const currentPage = Math.min(lastPage, Math.max(1, Number(meta.current_page) || 1));
-        pagination.innerHTML = `<ul class="fs-pagination fs-pagination-compact" aria-label="Páginas de assinaturas">
-            <li class="fs-page-item"><button class="fs-page-link" type="button" data-subscription-page="${currentPage - 1}" aria-label="Página anterior" ${currentPage <= 1 ? "disabled" : ""}>‹</button></li>
-            <li class="fs-page-item is-active" aria-current="page"><span class="fs-page-link" aria-label="Página ${currentPage} de ${lastPage}">${currentPage}</span></li>
-            <li class="fs-page-item"><button class="fs-page-link" type="button" data-subscription-page="${currentPage + 1}" aria-label="Próxima página" ${currentPage >= lastPage ? "disabled" : ""}>›</button></li>
-        </ul>`;
+        pagination.innerHTML = `${compact({ attribute: "data-subscription-page", current: currentPage, last: lastPage })}`;
     };
 
     const renderList = (response) => {
