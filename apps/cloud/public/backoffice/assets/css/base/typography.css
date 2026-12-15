@@ -205,3 +205,23 @@ h6,
 .fs-u-color-info {
     color: var(--text-color-info, var(--color-blue-700));
 }
+
+/* ESCALA DO ADMIN (REI-792, etapa 3)
+   Corpo em 14px, como no Fokus Law, e nenhum texto abaixo de 12px. Os componentes fs-*
+   do Fokus Styles ficam em camadas (@layer); estas regras sem camada prevalecem sem
+   !important e valem só no admin (data-role="admin"), não no portal das empresas. */
+html[data-role="admin"] :is(
+    .fs-table thead th,
+    .fs-badge,
+    .fs-form-label,
+    .fs-form-label :is(span, small),
+    .fs-form-text,
+    .admin-metrics-grid small
+) {
+    font-size: 0.75rem;
+}
+/* O rótulo do filtro tem regra própria mais específica (0,725rem). Os rótulos de seção
+   das gavetas usam fs-u-fs-sm: fs-u-fs-xs é !important numa camada e não aceita piso. */
+html[data-role="admin"] .fs-filter-form .fs-form-label > span:first-child {
+    font-size: 0.75rem;
+}
