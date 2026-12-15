@@ -1508,6 +1508,8 @@ class BackofficeController extends Controller
             ->leftJoin('products as product', 'product.id', '=', 'voucher.product_id')
             ->leftJoin('plans as plan', 'plan.id', '=', 'voucher.plan_id')
             ->select('voucher.*', 'product.name as product_name', 'plan.name as plan_name')
+            // O código interno do voucher de lote não é exibido: ele nunca resgata nada.
+            ->selectRaw("case when voucher.code_mode = 'batch' then null else voucher.code end as code")
             ->selectSub(DB::table('voucher_redemptions')->selectRaw('count(*)')->whereColumn('voucher_id', 'voucher.id'), 'redemptions_count');
         if ($request->filled('search')) {
             $query->whereAnyContains(['voucher.code', 'voucher.name', 'voucher.origin', 'product.name', 'plan.name'], (string) $request->input('search'), caseInsensitive: true);
@@ -1801,6 +1803,7 @@ class BackofficeController extends Controller
             ->leftJoin('plans as plan', 'plan.id', '=', 'voucher.plan_id')
             ->where('voucher.id', $voucher)
             ->select('voucher.*', 'product.name as product_name', 'plan.name as plan_name')
+            ->selectRaw("case when voucher.code_mode = 'batch' then null else voucher.code end as code")
             ->first();
         abort_unless($current, 404, 'Voucher não encontrado.');
         // Os resgates trazem empresa e assinatura de quem usou o voucher.
@@ -1924,7 +1927,8 @@ class BackofficeController extends Controller
     {
         $data = $request->validate([
             'name' => ['nullable', 'string', 'max:120'],
-            'code' => ['nullable', 'string', 'max:64', 'alpha_num', 'unique:vouchers,code', $this->singleVoucherCodeRule()],
+            'code_mode' => ['nullable', Rule::in(['single', 'batch'])],
+            'code' => ['nullable', 'prohibited_if:code_mode,batch', 'string', 'max:64', 'alpha_num', 'unique:vouchers,code', $this->singleVoucherCodeRule()],
             'discount_type' => ['required', Rule::in(['trial_free', 'percentage', 'fixed', 'commercial_credit'])],
             'discount_value' => ['required', 'numeric', 'gt:0'],
             'product_id' => ['nullable', 'string', 'size:30'],
@@ -1940,7 +1944,12 @@ class BackofficeController extends Controller
             'origin' => ['nullable', 'string', 'max:120'],
             'notes' => ['nullable', 'string', 'max:2000'],
         ]);
-        $data['code'] = ($data['code'] ?? null) ?: $this->generateVoucherCode($data['name'] ?? 'VOUCHER');
+        $data['code_mode'] = $data['code_mode'] ?? 'single';
+        // Voucher de lote recebe um código interno que a busca ignora (code_mode=batch):
+        // a coluna continua NOT NULL e única sem nunca aceitar resgate pelo código compartilhado.
+        $data['code'] = $data['code_mode'] === 'batch'
+            ? 'LOTE'.Str::upper(Str::random(20))
+            : (($data['code'] ?? null) ?: $this->generateVoucherCode($data['name'] ?? 'VOUCHER'));
         if ($data['discount_type'] === 'percentage') {
             abort_if($data['discount_value'] > 100, 422, 'O percentual não pode exceder 100%.');
         }
@@ -1963,7 +1972,7 @@ class BackofficeController extends Controller
         DB::table('vouchers')->insert([...$data, 'id' => $id, 'code' => strtoupper($data['code']), 'module_codes' => isset($data['module_codes']) ? json_encode($data['module_codes']) : null, 'status' => $data['status'] ?? 'ativa', 'created_by_platform_admin_id' => $request->user()->id, 'created_at' => now(), 'updated_at' => now()]);
         $audit->record($request->user()->id, 'backoffice.voucher_created', 'voucher', $id, reason: 'Criação de voucher', after: ['name' => $data['name'] ?? null, 'discount_type' => $data['discount_type'], 'discount_value' => $data['discount_value'], 'product_id' => $data['product_id'] ?? null, 'plan_id' => $data['plan_id'] ?? null, 'status' => $data['status'] ?? 'ativa'], request: $request);
 
-        return response()->json(['id' => $id, 'code' => $data['code'], 'message' => 'Voucher criado.'], 201);
+        return response()->json(['id' => $id, 'code' => $data['code_mode'] === 'batch' ? null : $data['code'], 'code_mode' => $data['code_mode'], 'message' => 'Voucher criado.'], 201);
     }
 
     /** Um código único não pode ter o formato dos códigos de lote, para a busca nunca ficar ambígua. */
@@ -2028,6 +2037,7 @@ class BackofficeController extends Controller
     {
         $current = DB::table('vouchers')->where('id', $voucher)->first();
         abort_unless($current, 404, 'Voucher não encontrado.');
+        abort_if(($current->code_mode ?? 'single') === 'batch' && $request->has('code'), 422, 'Voucher de lote não tem código compartilhado. Gere um lote de códigos.');
 
         $data = $request->validate([
             'name' => ['sometimes', 'nullable', 'string', 'max:120'],

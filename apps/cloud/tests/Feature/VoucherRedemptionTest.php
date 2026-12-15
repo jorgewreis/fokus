@@ -618,14 +618,14 @@ class VoucherRedemptionTest extends TestCase
         $result = app(VoucherCodeGenerator::class)->generate($voucherId, 3, 'fks', $admin->id);
 
         $lines = explode("\n", trim($result['csv']));
-        $this->assertSame("n\u{00BA},codigo", $lines[0]);
+        $this->assertSame("\u{FEFF}n\u{00BA};código", $lines[0]);
         $this->assertCount(4, $lines);
         $this->assertSame('aguardando_confirmacao', $result['batch']->status);
         $this->assertSame(hash('sha256', $result['csv']), $result['batch']->file_sha256);
         $stored = DB::table('voucher_codes')->where('batch_id', $result['batch']->id)->orderBy('serial')->get();
         $this->assertSame([1, 2, 3], $stored->pluck('serial')->map(fn ($serial) => (int) $serial)->all());
         foreach (array_slice($lines, 1) as $index => $line) {
-            [$serial, $code] = explode(',', $line);
+            [$serial, $code] = explode(';', $line);
             $this->assertSame($index + 1, (int) $serial);
             $this->assertMatchesRegularExpression('/^FKS(-[0-9A-HJKMNP-TV-Z]{4}){5}$/', $code);
             $row = $stored[$index];
@@ -752,7 +752,7 @@ class VoucherRedemptionTest extends TestCase
     private function generatedBatch(string $voucherId, PlatformAdmin $admin, int $quantity): array
     {
         $result = app(VoucherCodeGenerator::class)->generate($voucherId, $quantity, 'FKS', $admin->id);
-        $codes = array_map(fn (string $line) => explode(',', $line)[1], array_slice(explode("\n", trim($result['csv'])), 1));
+        $codes = array_map(fn (string $line) => explode(';', $line)[1], array_slice(explode("\n", trim($result['csv'])), 1));
 
         return [$result['batch'], $codes];
     }
