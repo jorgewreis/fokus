@@ -35,9 +35,18 @@ function toExportName(name) {
   return RESERVED_WORDS.has(camel) ? `${camel}Icon` : camel;
 }
 
+// Remove comentários até não sobrar nenhum: uma só passada deixaria "<!--" se um comentário estivesse dentro de outro.
+function stripComments(svg) {
+  let previous;
+  do {
+    previous = svg;
+    svg = svg.replace(/<!--[\s\S]*?-->/g, "");
+  } while (svg !== previous);
+  return svg;
+}
+
 function cleanSvg(raw) {
-  return raw
-    .replace(/<!--[\s\S]*?-->/g, "")
+  return stripComments(raw)
     .replace(/\sclass="lucide[^"]*"/, ' class="fs-icon"')
     .replace(/\s+/g, " ")
     .replace(/> </g, "><")
