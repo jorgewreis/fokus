@@ -87,6 +87,8 @@ Um voucher com `code_mode=batch` não é resgatado pelo próprio código: cada e
 - código desconhecido, já resgatado, revogado, reservado por outra tentativa ou de lote não ativado recebe a mesma mensagem: "Voucher inválido ou indisponível.";
 - o código compartilhado só é comparado em vouchers `single`; um código único com formato de lote (22 a 26 caracteres do alfabeto dos lotes) é recusado no cadastro;
 - a ordem de travas é voucher, código e reserva; "reservado" é derivado das reservas vivas, nunca gravado;
+- depois da trava do voucher, as contagens de limite, a reserva viva do código e a regra D3 usam leitura com trava (`FOR SHARE`): no MySQL em REPEATABLE READ uma leitura simples veria a fotografia tirada antes da espera e deixaria passar a segunda reserva;
+- o laboratório `tests/Isolated/VoucherConcurrencyMySqlLabTest.php` prova no MySQL descartável três corridas (duas empresas no mesmo código, uma empresa com dois códigos do lote, confirmação duplicada) e roda junto do laboratório de idempotência na homologação Linux;
 - a migração é aditiva e a reversão recusa apagar códigos gerados.
 
 O checkout aceita até 10 tentativas falhas de voucher em 10 minutos para a mesma empresa, o mesmo usuário ou o mesmo IP; a seguinte responde 429 com "Muitas tentativas. Aguarde alguns minutos e tente novamente.", inclusive para um código válido. Só a falha conta. Os valores vêm de `VOUCHER_FAILED_ATTEMPTS` e `VOUCHER_FAILED_ATTEMPTS_DECAY_SECONDS`. A contagem acontece fora de transação, porque com o cache em banco um rollback apagaria o contador. commercial_credit é um valor fixo aplicado somente à primeira cobrança, limitado ao valor cobrado, sem saldo remanescente ou recorrência.
