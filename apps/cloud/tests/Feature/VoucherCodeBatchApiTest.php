@@ -207,6 +207,77 @@ class VoucherCodeBatchApiTest extends TestCase
         $this->assertSame(0, DB::table('vouchers')->where('code', 'CAMPANHA10')->count());
     }
 
+    public function test_lookup_names_the_redeeming_company_only_for_redeemed_codes_and_stays_inside_the_voucher(): void
+    {
+        $admin = $this->admin('superadministrador');
+        $voucherId = $this->batchVoucher($admin);
+        [$batchId, $codes] = $this->generate($admin, $voucherId, 2);
+        $otherVoucherId = $this->batchVoucher($admin);
+        [, $otherCodes] = $this->generate($admin, $otherVoucherId, 1);
+        $this->actingAs($admin, 'platform')->postJson('/api/backoffice/vouchers/'.$voucherId.'/code-batches/'.$batchId.'/activate', ['confirm_saved' => true])->assertOk();
+        $companyId = $this->company();
+        DB::table('companies')->where('id', $companyId)->update(['display_name' => 'Escritório Resgate']);
+        // Estado sintético de código resgatado; o fluxo de resgate tem os próprios testes.
+        DB::table('voucher_codes')->where('batch_id', $batchId)->where('serial', 1)
+            ->update(['status' => 'resgatado', 'redeemed_company_id' => $companyId, 'redeemed_at' => now()]);
+        $lookup = fn (array $body) => $this->actingAs($admin, 'platform')->postJson('/api/backoffice/vouchers/code-lookup', $body);
+
+        $lookup(['code' => $codes[0], 'voucher_id' => $voucherId])->assertOk()
+            ->assertJsonPath('data.serial', 1)->assertJsonPath('data.situacao', 'resgatado')
+            ->assertJsonPath('data.company_name', 'Escritório Resgate')->assertJsonPath('data.final', substr($codes[0], -4));
+        $this->assertNotNull($lookup(['code' => $codes[0], 'voucher_id' => $voucherId])->json('data.redeemed_at'));
+        $lookup(['code' => $codes[1], 'voucher_id' => $voucherId])->assertOk()
+            ->assertJsonPath('data.situacao', 'disponível')->assertJsonPath('data.company_name', null)->assertJsonPath('data.redeemed_at', null);
+        $lookup(['code' => $otherCodes[0], 'voucher_id' => $voucherId])->assertNotFound()
+            ->assertJsonPath('message', 'Código não encontrado neste voucher.');
+        $lookup(['code' => $otherCodes[0]])->assertOk()->assertJsonPath('data.voucher_id', $otherVoucherId)->assertJsonPath('data.company_name', null);
+
+        $events = DB::table('platform_audit_events')->where('action', 'backoffice.voucher_code_batch_code_looked_up')->pluck('metadata')
+            ->map(fn ($metadata) => json_decode((string) $metadata, true));
+        $this->assertCount(5, $events);
+        $this->assertSame(1, $events->where('found', false)->count());
+        $this->assertSame($voucherId, $events->firstWhere('found', false)['voucher_id']);
+        $this->assertSame(1, $events->filter(fn (array $event) => $event['voucher_id'] === null)->count());
+        $audit = json_encode(DB::table('platform_audit_events')->get());
+        foreach ([...$codes, ...$otherCodes] as $code) {
+            $this->assertStringNotContainsString(str_replace('-', '', $code), $audit);
+            $this->assertStringNotContainsString($code, $audit);
+        }
+        $this->assertStringNotContainsString('Escritório Resgate', $audit);
+    }
+
+    public function test_listing_shows_batch_size_pending_state_and_who_generated_the_file(): void
+    {
+        $admin = $this->admin('superadministrador');
+        $voucherId = $this->batchVoucher($admin);
+        [$batchId, $codes] = $this->generate($admin, $voucherId, 3);
+        $listed = fn (string $id) => collect($this->actingAs($admin, 'platform')->getJson('/api/backoffice/vouchers?paginate=1&per_page=100')->assertOk()->json('data'))->firstWhere('id', $id);
+        $row = fn () => $listed($voucherId);
+
+        $this->assertSame([3, 1], [(int) $row()['batch_code_count'], (int) $row()['pending_batch_count']]);
+        $this->assertNull($row()['code']);
+        $base = '/api/backoffice/vouchers/'.$voucherId.'/code-batches/';
+        $this->actingAs($admin, 'platform')->postJson($base.$batchId.'/activate', ['confirm_saved' => true])->assertOk()
+            ->assertJsonPath('data.generated_by_name', 'Equipe Fokus');
+        [$discardedId] = $this->generate($admin, $voucherId, 2);
+        $this->assertSame([5, 1], [(int) $row()['batch_code_count'], (int) $row()['pending_batch_count']]);
+        $this->actingAs($admin, 'platform')->postJson($base.$discardedId.'/discard', ['reason' => 'Arquivo não salvo'])->assertOk()
+            ->assertJsonPath('data.generated_by_name', 'Equipe Fokus');
+        $this->assertSame([3, 0], [(int) $row()['batch_code_count'], (int) $row()['pending_batch_count']]);
+
+        $batches = collect($this->actingAs($admin, 'platform')->getJson('/api/backoffice/vouchers/'.$voucherId.'/code-batches')->assertOk()->json('data'))->keyBy('id');
+        $this->assertSame(['ativo', 'descartado'], [$batches[$batchId]['status'], $batches[$discardedId]['status']]);
+        $this->assertSame(['Equipe Fokus'], $batches->pluck('generated_by_name')->unique()->values()->all());
+        $single = $this->actingAs($admin, 'platform')->postJson('/api/backoffice/vouchers', ['name' => 'Campanha única', 'discount_type' => 'percentage', 'discount_value' => 5])->assertCreated()->json('id');
+        $singleRow = $listed($single);
+        $this->assertSame([0, 0], [(int) $singleRow['batch_code_count'], (int) $singleRow['pending_batch_count']]);
+
+        $this->reserve($codes[0], $this->company());
+        $this->actingAs($admin, 'platform')->postJson($base.$batchId.'/codes/1/revoke', ['reason' => 'Enviado errado'])->assertStatus(409)
+            ->assertJsonPath('message', 'Este código está em pagamento agora; tente novamente após a conclusão ou expiração (até 30 min).');
+        $this->assertSame('disponivel', DB::table('voucher_codes')->where('batch_id', $batchId)->where('serial', 1)->value('status'));
+    }
+
     private function admin(string $role): PlatformAdmin
     {
         return PlatformAdmin::create([

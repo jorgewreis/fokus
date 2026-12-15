@@ -94,8 +94,8 @@ superadministrador e gerar auditoria.
 
 | Perfil | Papel | Limite principal |
 | --- | --- | --- |
-| `superadministrador` | Governa o Backoffice, usuarios internos, seguranca, publicacao final, auditoria completa e excecoes comerciais. | Deve ser usado apenas por pessoas responsaveis pela operacao da plataforma. |
-| `administrador_comercial` | Cria e edita catalogo, planos, funcionalidades, precos e vouchers. Consulta auditoria do dominio comercial permitido. | Nao gerencia usuarios internos, seguranca, publicacao final nem auditoria completa. |
+| `superadministrador` | Governa o Backoffice, usuarios internos, seguranca, publicacao final, auditoria completa e excecoes comerciais. Gera, ativa, descarta e revoga lotes de códigos de voucher. | Deve ser usado apenas por pessoas responsaveis pela operacao da plataforma. |
+| `administrador_comercial` | Cria e edita catalogo, planos, funcionalidades, precos e vouchers. Consulta os lotes de códigos, o relatório de situação e um código exato. Consulta auditoria do dominio comercial permitido. | Nao gerencia usuarios internos, seguranca, publicacao final nem auditoria completa. |
 
 Permissoes internas possuem escopo `platform` e nao podem ser concedidas por
 perfis de empresa como `admin`, `gestor` ou `usuario`.
@@ -107,7 +107,7 @@ perfis de empresa como `admin`, `gestor` ou `usuario`.
 | Dashboard | Exibir situacao comercial, riscos operacionais e indicadores financeiros. |
 | Catalogo comercial | Administrar produtos, planos, funcionalidades, precos, composicoes, status e publicacao. |
 | Assinaturas | Consultar assinaturas, historico, snapshots, status, troca de plano e acoes controladas. |
-| Vouchers | Administrar vouchers, regras de beneficio, validade, limites, status e uso. |
+| Vouchers | Administrar vouchers, regras de beneficio, validade, limites, status e uso, inclusive lotes de códigos individuais. |
 | Empresas e clientes | Consultar e gerir informacoes comerciais da empresa e o cadastro assistido do responsavel. |
 | Usuarios e suporte | Diretorio de usuarios, convites, redefinicoes assistidas e acesso de suporte ao Fokus Law. |
 | Auditoria | Registrar e consultar eventos sensiveis do Backoffice conforme perfil interno. |
@@ -183,9 +183,15 @@ excluir voucher cabem so ao superadministrador. A exclusao so e aceita para
 voucher sem resgate e sem reserva de checkout; nos demais casos, o voucher deve
 ser pausado ou arquivado.
 
-O lote de codigos individuais, um por empresa, esta planejado e ainda nao
-existe (REI-798). Hoje cada voucher tem um unico codigo, com limite total e
-limite por empresa.
+Um voucher pode ter um código único compartilhado, com limite total e limite
+por empresa, ou um lote de códigos individuais, em que cada código vale uma vez
+e cada empresa usa no máximo um código do lote (REI-798). Gerar, ativar,
+descartar e revogar lote ou código cabem só ao superadministrador; listar os
+lotes, baixar o relatório de situação e consultar um código exato exigem
+`platform.vouchers.manage`. O arquivo com os códigos é baixado uma única vez,
+na própria tela, e o lote só aceita resgates depois que a pessoa confirma que
+salvou o arquivo. Regras e rotas em
+[docs/08-commercial/vouchers.md](../08-commercial/vouchers.md#lote-de-códigos-individuais).
 
 ## Empresas e clientes
 

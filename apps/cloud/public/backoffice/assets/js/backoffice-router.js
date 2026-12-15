@@ -6,7 +6,7 @@
  * portalled overlays and release listeners before the next page is mounted.
  */
 (() => {
-    const ASSET_VERSION = "20261215-rei-792-etapa-5a";
+    const ASSET_VERSION = "20261215-rei-798-lote-ui";
 
     const pages = {
         "platform-dashboard-final": { route: "painel", fragment: "platform-dashboard-final" },
@@ -61,7 +61,31 @@
             this.disposeCurrent = null;
             this.currentPage = null;
             this.navigationId = 0;
+            this.leaveGuard = null;
+            this.leavePending = null;
             this.handlePopState = this.handlePopState.bind(this);
+        }
+
+        // Uma página pode pedir confirmação antes de sair (por exemplo, com o arquivo
+        // de um lote de códigos ainda não confirmado). A guarda devolve true para sair.
+        setLeaveGuard(guard) {
+            this.leaveGuard = typeof guard === "function" ? guard : null;
+            return () => {
+                if (this.leaveGuard === guard) this.leaveGuard = null;
+            };
+        }
+
+        async confirmLeave() {
+            if (!this.leaveGuard || !this.currentPage) return true;
+            if (this.leavePending) return false;
+            this.leavePending = Promise.resolve().then(() => this.leaveGuard());
+            try {
+                return Boolean(await this.leavePending);
+            } catch {
+                return false;
+            } finally {
+                this.leavePending = null;
+            }
         }
 
         start() {
@@ -93,7 +117,13 @@
             return true;
         }
 
-        async navigate(pageId, { history: updateHistory = true } = {}) {
+        async navigate(pageId, { history: updateHistory = true, popState = false } = {}) {
+            if (this.leaveGuard && this.currentPage && !await this.confirmLeave()) {
+                // O botão voltar do navegador já trocou o endereço: devolve o da página que ficou.
+                const current = pages[this.currentPage];
+                if (popState && current) window.history.pushState({ backofficePage: this.currentPage }, "", `/backoffice/${current.route}`);
+                return;
+            }
             const page = pages[pageId];
             const navigationId = ++this.navigationId;
 
@@ -317,7 +347,7 @@
         }
 
         handlePopState() {
-            this.navigate(this.pageFromLocation(), { history: false });
+            this.navigate(this.pageFromLocation(), { history: false, popState: true });
         }
     }
 

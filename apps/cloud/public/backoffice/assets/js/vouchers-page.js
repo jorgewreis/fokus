@@ -35,6 +35,84 @@ const RESERVATION_STATUS = {
 
 const DURATION = { d7: "7 dias", m1: "1 mês", m3: "3 meses", m6: "6 meses", a1: "1 ano" };
 
+// Lote de códigos individuais (REI-798).
+const BATCH_STATUS = {
+    aguardando_confirmacao: ["Aguardando confirmação", "warning"],
+    ativo: ["Ativo", "success"],
+    revogado: ["Revogado", "danger"],
+    descartado: ["Descartado", "secondary"],
+};
+const CODE_SITUATION = {
+    "disponível": ["Disponível", "success"],
+    reservado: ["Reservado", "warning"],
+    resgatado: ["Resgatado", "info"],
+    revogado: ["Revogado", "danger"],
+};
+// Frase única sobre pagamentos em andamento: pausar, arquivar e revogar usam o mesmo texto.
+const PAYMENTS_IN_PROGRESS = "Pagamentos já iniciados com este voucher podem ser concluídos em até 30 minutos.";
+const LEAVE_BATCH_MESSAGE = "Os códigos ainda não foram confirmados como salvos. Sair mesmo assim? O lote ficará inativo até ser descartado.";
+const CODE_NOT_FOUND = "Código não encontrado neste voucher.";
+const MAX_BATCH_QUANTITY = 1000;
+
+const batchTotals = (batches) => (batches || []).reduce((totals, batch) => {
+    const counts = batch.counts || {};
+    if (batch.status !== "descartado") totals.codes += Number(batch.quantity || 0);
+    totals.redeemed += Number(counts.resgatado || 0);
+    if (batch.status === "ativo") {
+        totals.available += Number(counts.disponivel || 0);
+        totals.inPayment += Number(counts.reservado || 0);
+        totals.active += 1;
+    }
+    if (batch.status === "aguardando_confirmacao") totals.pending += 1;
+    return totals;
+}, { codes: 0, redeemed: 0, available: 0, inPayment: 0, active: 0, pending: 0 });
+
+const pauseImpact = (totals) => `Novos resgates ficarão bloqueados. Os ${totals.available} códigos ainda não usados deixarão de ser aceitos em novos checkouts. ${PAYMENTS_IN_PROGRESS} Os ${totals.redeemed} resgates confirmados não são afetados.`;
+
+// O FokusApi devolve só JSON; o arquivo do lote e o relatório precisam dos bytes e dos cabeçalhos.
+let fileCsrfToken = null;
+const fileCsrf = async (refresh) => {
+    if (fileCsrfToken && !refresh) return fileCsrfToken;
+    const response = await fetch("/api/csrf-token", { credentials: "same-origin", cache: "no-store" });
+    fileCsrfToken = (await response.json()).token;
+    return fileCsrfToken;
+};
+const requestFile = async (path, { method = "GET", body, signal } = {}) => {
+    const send = async (refresh) => {
+        const headers = { Accept: "text/csv, application/json" };
+        if (method !== "GET") {
+            headers["X-CSRF-TOKEN"] = await fileCsrf(refresh);
+            headers["Content-Type"] = "application/json";
+        }
+        return fetch(`/api${path}`, { method, headers, body: body ? JSON.stringify(body) : undefined, credentials: "same-origin", cache: "no-store", signal });
+    };
+    let response = await send(false);
+    // 419: o token da sessão mudou e o servidor recusou antes de agir; uma nova tentativa é segura.
+    if (response.status === 419 && method !== "GET") response = await send(true);
+    if (!response.ok) {
+        let payload = null;
+        try { payload = await response.json(); } catch { payload = null; }
+        const validation = payload?.errors ? Object.values(payload.errors).flat().find(Boolean) : null;
+        const error = new Error(validation || payload?.message || `Não foi possível concluir a solicitação (HTTP ${response.status}).`);
+        error.status = response.status;
+        error.errors = payload?.errors || {};
+        error.payload = payload;
+        throw error;
+    }
+    return { bytes: new Uint8Array(await response.arrayBuffer()), headers: response.headers };
+};
+const fileName = (headers, fallback) => /filename="([^"]+)"/.exec(headers.get("Content-Disposition") || "")?.[1] || fallback;
+// O link nasce dentro do drawer: um clique fora dele fecharia o painel.
+const clickDownload = (url, name, container) => {
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = name;
+    link.hidden = true;
+    (container || document.body).append(link);
+    link.click();
+    link.remove();
+};
+
 const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (character) => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;",
 }[character]));
@@ -77,6 +155,9 @@ export async function mount(root, context = {}) {
     const drawerElement = $("#voucher-drawer");
     const drawer = createRecordsDrawer({ trigger: createTrigger, drawer: drawerElement });
     const actionTrigger = $("#voucher-action-trigger");
+    // O diálogo de ação também abre de dentro do drawer, que vive no body: fica no body para ficar acima dele.
+    const actionDialog = $("#voucher-action-dialog");
+    if (actionDialog && actionDialog.parentElement !== document.body) document.body.append(actionDialog);
     const actionModal = window.FokusStyles?.Modal?.getOrCreateInstance(actionTrigger);
     const pageSignal = context.signal;
     let disposed = false;
@@ -94,6 +175,10 @@ export async function mount(root, context = {}) {
         pendingAction: null,
         actionTrigger: null,
         codeCustom: false,
+        batches: [],
+        batchController: null,
+        // Arquivo do lote recém-gerado: só em memória, enquanto o painel estiver aberto.
+        generated: null,
     };
     const listen = (target, event, handler) => target?.addEventListener(event, handler, pageSignal ? { signal: pageSignal } : undefined);
     const permissionLabel = (voucher) => Number(voucher.redemptions_count || 0) === 0;
@@ -136,6 +221,14 @@ export async function mount(root, context = {}) {
         return actions.join("");
     };
 
+    const isBatch = (voucher) => voucher?.code_mode === "batch";
+    const batchBadges = (voucher) => {
+        const pending = Number(voucher.pending_batch_count || 0) > 0
+            ? '<span class="fs-badge fs-badge-soft-warning">Aguardando confirmação</span>'
+            : "";
+        return `<span class="fs-u-d-flex fs-u-flex-wrap fs-u-gap-1"><span class="fs-badge fs-badge-soft-info">Lote · ${Number(voucher.batch_code_count || 0)} códigos</span>${pending}</span>`;
+    };
+
     const renderPagination = (currentPage, totalPages) => {
         pagination.innerHTML = `${compact({ attribute: "data-voucher-page", current: currentPage, last: totalPages })}`;
     };
@@ -146,11 +239,16 @@ export async function mount(root, context = {}) {
         list.innerHTML = rows.length ? rows.map((voucher) => {
             const product = voucher.product_name || "Produto não informado";
             const plan = voucher.plan_name || "Todos os planos";
-            const usage = voucher.redemption_limit
-                ? `${Number(voucher.redemptions_count || 0)} / ${Number(voucher.redemption_limit)}`
-                : `${Number(voucher.redemptions_count || 0)} / Sem limite`;
+            const usage = isBatch(voucher)
+                ? `${Number(voucher.redemptions_count || 0)} / ${Number(voucher.batch_code_count || 0)}`
+                : voucher.redemption_limit
+                    ? `${Number(voucher.redemptions_count || 0)} / ${Number(voucher.redemption_limit)}`
+                    : `${Number(voucher.redemptions_count || 0)} / Sem limite`;
+            const codeLine = isBatch(voucher)
+                ? batchBadges(voucher)
+                : `<small class="fs-u-d-block fs-u-fs-sm fs-u-color-secondary">${escapeHtml(voucher.code || "—")}</small>`;
             return `<tr>
-                <td class="fs-width-500" data-label="Voucher"><strong class="fs-u-d-block">${escapeHtml(voucher.name || "Voucher")}</strong><small class="fs-u-d-block fs-u-fs-sm fs-u-color-secondary">${escapeHtml(voucher.code || "—")}</small></td>
+                <td class="fs-width-500" data-label="Voucher"><strong class="fs-u-d-block">${escapeHtml(voucher.name || "Voucher")}</strong>${codeLine}</td>
                 <td class="fs-width-500" data-label="Produto e plano"><strong>${escapeHtml(product)}</strong><small class="fs-u-d-block fs-u-fs-sm fs-u-color-secondary">${escapeHtml(plan)}</small></td>
                 <td class="fs-width-500" data-label="Benefício">${escapeHtml(benefitLabel(voucher))}${voucher.benefit_duration ? `<small class="fs-u-d-block fs-u-fs-sm fs-u-color-secondary">${escapeHtml(DURATION[voucher.benefit_duration] || voucher.benefit_duration)}</small>` : ""}</td>
                 <td class="fs-width-300" data-label="Utilização">${escapeHtml(usage)}</td>
@@ -227,9 +325,11 @@ export async function mount(root, context = {}) {
         const productLabel = voucher.product_name || state.products.find((product) => product.id === voucher.product_id)?.name || "—";
         const planLabel = voucher.plan_name || "Todos os planos";
         const activeReservations = reservations.filter((reservation) => reservation.status === "pending").length;
-        const usageLimit = voucher.redemption_limit ? `${redemptions.length} de ${voucher.redemption_limit}` : `${redemptions.length} de ilimitados`;
+        const usageLimit = isBatch(voucher)
+            ? `${redemptions.length}, um por código do lote`
+            : voucher.redemption_limit ? `${redemptions.length} de ${voucher.redemption_limit}` : `${redemptions.length} de ilimitados`;
         setDl("#voucher-detail-commercial", [
-            ["Código", `<span class="fs-u-text-uppercase">${textValue(voucher.code)}</span>`],
+            ["Código", isBatch(voucher) ? "Lote de códigos individuais" : `<span class="fs-u-text-uppercase">${textValue(voucher.code)}</span>`],
             ["Campanha", textValue(voucher.name)],
             ["Produto", textValue(productLabel)],
             ["Plano aplicável", textValue(planLabel)],
@@ -252,9 +352,169 @@ export async function mount(root, context = {}) {
         $("#voucher-detail-redemptions").innerHTML = redemptions.length ? redemptions.map(redemptionCard).join("") : '<p class="fs-u-m-0 fs-u-color-secondary">Nenhum resgate confirmado.</p>';
         $("#voucher-detail-reservations").innerHTML = reservations.length ? reservations.map(reservationCard).join("") : '<p class="fs-u-m-0 fs-u-color-secondary">Nenhuma reserva de checkout registrada.</p>';
         const editable = canPublish || permissions.has?.("platform.vouchers.manage");
-        $("#voucher-view-edit").hidden = !editable || Number(redemptions.length) > 0 || voucher.status === "encerrada";
-        $("#voucher-view-edit").disabled = Boolean(voucherMutation) || !editable || Number(redemptions.length) > 0 || voucher.status === "encerrada";
+        // Com o arquivo do lote aberto, a edição esconderia o painel e os códigos em memória.
+        const editBlocked = !editable || Number(redemptions.length) > 0 || voucher.status === "encerrada" || Boolean(state.generated);
+        $("#voucher-view-edit").hidden = editBlocked;
+        $("#voucher-view-edit").disabled = Boolean(voucherMutation) || editBlocked;
         $("#voucher-drawer-content")?.setAttribute("aria-busy", "false");
+    };
+
+    const batchCard = (batch, voucher) => {
+        const id = String(batch.id);
+        const counts = batch.counts || {};
+        const [label, tone] = BATCH_STATUS[batch.status] || [String(batch.status || "Não informado"), "secondary"];
+        const inPanel = state.generated?.batchId === id;
+        const pending = batch.status === "aguardando_confirmacao";
+        const open = voucher.status !== "encerrada";
+        const origin = `Gerado por ${batch.generated_by_name || "administrador não identificado"} em ${date(batch.created_at, true)} · arquivo emitido uma única vez · impressão do arquivo ${String(batch.file_sha256 || "").slice(0, 8)}`;
+        const button = (action, text, tone = "outline-primary") => `<button class="fs-btn fs-btn-${tone} fs-width-300" type="button" data-batch-action="${action}" data-batch-id="${escapeHtml(id)}">${text}</button>`;
+        const actions = [];
+        if (pending) {
+            if (canChangeVoucherStatus && !inPanel) actions.push(button("discard", "Descartar lote", "outline-danger"));
+        } else {
+            actions.push(button("report", "Relatório de situação"));
+            if (canChangeVoucherStatus && open && batch.status === "ativo") actions.push(button("revoke", "Revogar códigos disponíveis", "outline-danger"));
+        }
+        const stateText = pending
+            ? (inPanel
+                ? "Baixe o arquivo e confirme que ele foi salvo para ativar o lote."
+                : "O arquivo deste lote não foi confirmado como salvo. Nenhum código dele vale: descarte o lote e gere outro.")
+            : `${Number(counts.resgatado || 0)} resgatados · ${Number(counts.disponivel || 0)} disponíveis · ${Number(counts.reservado || 0)} em pagamento · ${Number(counts.revogado || 0)} revogados`;
+        const revokeCode = canChangeVoucherStatus && open && batch.status === "ativo"
+            ? `<form class="fs-form fs-u-d-flex fs-u-flex-wrap fs-u-align-items-end fs-u-gap-2" data-batch-revoke-code="${escapeHtml(id)}" novalidate><label class="fs-form-label" for="voucher-revoke-serial-${escapeHtml(id)}"><span>Nº do código</span><input class="fs-form-control fs-width-300" id="voucher-revoke-serial-${escapeHtml(id)}" name="serial" type="number" min="1" max="${Number(batch.quantity || MAX_BATCH_QUANTITY)}" step="1" inputmode="numeric" required /></label><button class="fs-btn fs-btn-outline-danger fs-width-300" type="submit">Revogar código</button></form>`
+            : "";
+        return `<article class="fs-card fs-card-sm" data-batch-card="${escapeHtml(id)}" aria-label="Lote de ${Number(batch.quantity || 0)} códigos"><div class="fs-card-body fs-u-d-flex fs-u-flex-column fs-u-gap-2">
+            <div class="fs-u-d-flex fs-u-flex-wrap fs-u-align-items-center fs-u-gap-2"><strong>${Number(batch.quantity || 0)} códigos</strong><span class="fs-badge fs-badge-soft-${tone}">${escapeHtml(label)}</span></div>
+            <p class="fs-u-m-0 fs-u-fs-sm fs-u-color-secondary" data-batch-origin>${escapeHtml(origin)}</p>
+            <p class="fs-u-m-0 fs-u-fs-sm" data-batch-state>${escapeHtml(stateText)}</p>
+            ${actions.length ? `<div class="fs-u-d-flex fs-u-flex-wrap fs-u-gap-2">${actions.join("")}</div>` : ""}
+            ${revokeCode}
+        </div></article>`;
+    };
+
+    const renderBatches = (voucher) => {
+        const totals = batchTotals(state.batches);
+        $("#voucher-batch-summary").textContent = `Lote · ${totals.codes} códigos · ${totals.redeemed} resgatados · ${totals.available} disponíveis`;
+        const visible = state.batches.filter((batch) => batch.status !== "descartado");
+        $("#voucher-batch-list").innerHTML = visible.length
+            ? visible.map((batch) => batchCard(batch, voucher)).join("")
+            : '<p class="fs-u-m-0 fs-u-color-secondary">Nenhum lote vale neste voucher. Gere um lote para distribuir os códigos.</p>';
+        $("#voucher-batch-new-form").hidden = !canChangeVoucherStatus || voucher.status === "encerrada"
+            || totals.pending > 0 || totals.active > 0 || Boolean(state.generated);
+        syncVoucherMutation();
+    };
+
+    const loadBatches = async (voucher, signal) => {
+        const section = $("#voucher-batch-section");
+        state.batches = [];
+        section.hidden = !isBatch(voucher);
+        $("#voucher-batch-error").hidden = true;
+        $("#voucher-lookup-result").hidden = true;
+        $("#voucher-lookup-error").hidden = true;
+        if (section.hidden) return;
+        $("#voucher-batch-list").innerHTML = "";
+        $("#voucher-batch-summary").textContent = "";
+        $("#voucher-batch-new-form").hidden = true;
+        $("#voucher-batch-loading").hidden = false;
+        try {
+            const response = await api.request(`/backoffice/vouchers/${encodeURIComponent(voucher.id)}/code-batches`, { signal });
+            if (signal?.aborted || !live()) return;
+            state.batches = response.data || [];
+            renderBatches(voucher);
+        } catch (error) {
+            if (error.name === "AbortError" || signal?.aborted) return;
+            $("#voucher-batch-error").textContent = error.message || "Não foi possível carregar o lote de códigos.";
+            $("#voucher-batch-error").hidden = false;
+        } finally {
+            if (!signal?.aborted) $("#voucher-batch-loading").hidden = true;
+        }
+    };
+
+    // Contagens reais do lote para os avisos de pausar e arquivar.
+    const fetchBatchTotals = async (voucher) => {
+        const response = await api.request(`/backoffice/vouchers/${encodeURIComponent(voucher.id)}/code-batches`, { signal: pageSignal });
+        return batchTotals(response.data || []);
+    };
+
+    const renderGenerated = () => {
+        const generated = state.generated;
+        const saved = $("#voucher-batch-saved");
+        $("#voucher-batch-generated").hidden = !generated;
+        if (!generated) {
+            saved.checked = false;
+            saved.disabled = true;
+            $("#voucher-batch-activate").disabled = true;
+            $("#voucher-batch-download").textContent = "Baixar códigos (CSV)";
+            $("#voucher-batch-generated-error").hidden = true;
+            $("#voucher-batch-fingerprint").textContent = "";
+            return;
+        }
+        $("#voucher-batch-generated-message").textContent = `${generated.quantity} códigos gerados. Este arquivo só pode ser baixado agora; o Fokus não guarda os códigos.`;
+        $("#voucher-batch-fingerprint").textContent = `Impressão do arquivo ${generated.sha.slice(0, 8)}`;
+        $("#voucher-batch-download").textContent = generated.downloaded ? "Baixar novamente" : "Baixar códigos (CSV)";
+        saved.disabled = !generated.downloaded;
+        if (!generated.downloaded) saved.checked = false;
+        $("#voucher-batch-activate").disabled = !saved.checked || Boolean(voucherMutation);
+        $("#voucher-batch-generated-discard").disabled = Boolean(voucherMutation);
+    };
+
+    const guardUnload = (event) => {
+        if (!state.generated) return;
+        event.preventDefault();
+        event.returnValue = "";
+    };
+
+    // Fechar o painel apaga os bytes e revoga o endereço do arquivo: o código não sobra na página.
+    const releaseGenerated = () => {
+        const generated = state.generated;
+        if (!generated) return;
+        if (generated.url) URL.revokeObjectURL(generated.url);
+        generated.bytes?.fill(0);
+        generated.bytes = null;
+        generated.blob = null;
+        generated.url = null;
+        state.generated = null;
+        window.removeEventListener("beforeunload", guardUnload);
+        if (live()) renderGenerated();
+    };
+
+    let leavePrompt = null;
+    const confirmLeave = () => {
+        if (!state.generated) return Promise.resolve(true);
+        if (leavePrompt) return leavePrompt;
+        const prompt = window.FokusStyles?.confirm?.({
+            title: "Lote ainda não confirmado",
+            message: LEAVE_BATCH_MESSAGE,
+            confirmText: "Sair mesmo assim",
+            cancelText: "Continuar no lote",
+            variant: "danger",
+        }) ?? Promise.resolve(false);
+        leavePrompt = Promise.resolve(prompt).then((confirmed) => {
+            leavePrompt = null;
+            if (confirmed) releaseGenerated();
+            return Boolean(confirmed);
+        });
+        return leavePrompt;
+    };
+
+    const generateBatch = async (voucherId, quantity, reason) => {
+        const { bytes, headers } = await requestFile(`/backoffice/vouchers/${encodeURIComponent(voucherId)}/code-batches`, {
+            method: "POST", body: { quantity, reason },
+        });
+        const batchId = headers.get("X-Fokus-Batch-Id") || "";
+        state.generated = {
+            voucherId: String(voucherId),
+            batchId,
+            quantity,
+            sha: headers.get("X-Fokus-File-Sha256") || "",
+            bytes,
+            blob: new Blob([bytes], { type: "text/csv;charset=utf-8" }),
+            url: null,
+            name: fileName(headers, `voucher-${voucherId}-lote-${batchId}.csv`),
+            downloaded: false,
+        };
+        window.addEventListener("beforeunload", guardUnload);
+        if (!live()) releaseGenerated();
     };
 
     const setStatus = async (isLoading, errorText = "") => {
@@ -289,7 +549,21 @@ export async function mount(root, context = {}) {
         $("#voucher-start-date").value = new Date().toISOString().slice(0, 10);
         $("#voucher-end-date").min = $("#voucher-start-date").value;
         $("#voucher-company-limit").value = "1";
+        syncCodeMode();
         syncBenefitFields();
+    };
+
+    // Código único ou lote: o lote dispensa o código compartilhado e o limite total (a quantidade limita).
+    const syncCodeMode = () => {
+        const editing = state.mode === "edit";
+        const batch = editing ? isBatch(state.currentVoucher) : canChangeVoucherStatus && $("#voucher-code-mode-batch").checked;
+        $("#voucher-code-mode").hidden = editing || !canChangeVoucherStatus;
+        $("#voucher-quantity-field").hidden = editing || !batch;
+        $("#voucher-quantity").required = !editing && batch;
+        $("#voucher-code-field").hidden = batch;
+        $("#voucher-code").required = !batch;
+        $("#voucher-total-field").hidden = batch;
+        $("#voucher-total").required = !batch;
     };
 
     const updatePlans = () => {
@@ -492,6 +766,7 @@ export async function mount(root, context = {}) {
         $("#voucher-company-limit").value = voucher.redemption_limit_per_company || "";
         $("#voucher-origin").value = voucher.origin || "";
         $("#voucher-notes").value = voucher.notes || "";
+        syncCodeMode();
         syncBenefitFields();
         if (["fixed", "commercial_credit"].includes(voucher.discount_type)) $("#voucher-discount-amount").value = formatMoneyInput(voucher.discount_value);
         if (voucher.discount_type === "percentage") $("#voucher-discount-percent").value = String(voucher.discount_value || "");
@@ -503,6 +778,9 @@ export async function mount(root, context = {}) {
     const openView = async (voucher, trigger = null) => {
         state.detailController?.abort();
         state.detailController = new AbortController();
+        $("#voucher-lookup-form").reset();
+        $("#voucher-batch-section").hidden = true;
+        renderGenerated();
         state.mode = "view";
         state.currentVoucher = voucher;
         state.lastTrigger = trigger || state.lastTrigger;
@@ -523,6 +801,7 @@ export async function mount(root, context = {}) {
             if (signal.aborted || pageSignal?.aborted) return;
             renderDetails(response);
             $("#voucher-drawer-description").textContent = "Consulte as regras, o uso e o histórico operacional do voucher.";
+            await loadBatches(response.voucher || response, signal);
         } catch (error) {
             if (error.name === "AbortError" || signal.aborted) return;
             $("#voucher-detail-loading").hidden = true;
@@ -535,21 +814,34 @@ export async function mount(root, context = {}) {
     };
 
     const closeDrawer = () => {
+        // Com o arquivo do lote aberto, quem decide é a confirmação de saída do drawer.
+        if (state.generated) { drawer.close(); return; }
         state.detailController?.abort();
         drawer.close();
         state.mode = null;
         state.currentVoucher = null;
     };
 
-    const openActionDialog = (action, voucher, trigger) => {
-        state.pendingAction = { action, voucher };
+    const actionCopy = (action, { totals, serial } = {}) => {
+        if (action === "delete") return ["Excluir voucher?", "A exclusão remove o cadastro. O servidor impede essa ação quando há resgates ou reservas pendentes.", "Confirmar exclusão"];
+        if (action === "archive") return ["Arquivar voucher?", totals
+            ? `${pauseImpact(totals)} Um voucher arquivado não pode ser reativado.`
+            : "O voucher será encerrado e não poderá receber novos resgates. O histórico será preservado.", "Confirmar arquivamento"];
+        if (action === "discard") return ["Descartar lote?", "Nenhum código deste lote valerá, nem os que já tenham sido copiados do arquivo. Depois do descarte, gere outro lote.", "Descartar lote"];
+        if (action === "revoke-batch") {
+            const inPayment = totals.inPayment ? ` ${totals.inPayment} códigos estão em pagamento agora e ficam de fora da revogação. ${PAYMENTS_IN_PROGRESS}` : "";
+            return ["Revogar os códigos disponíveis?", `Os ${totals.available} códigos ainda não usados deste lote deixarão de valer, inclusive os que já foram enviados a clientes. Use quando o arquivo foi perdido ou exposto.${inPayment} Os ${totals.redeemed} resgates confirmados não são afetados.`, "Revogar códigos"];
+        }
+        return [`Revogar o código nº ${serial}?`, "O código deixa de valer, inclusive se já foi enviado a um cliente. Um código resgatado não muda.", "Revogar código"];
+    };
+
+    const openActionDialog = (action, voucher, trigger, extra = {}) => {
+        state.pendingAction = { action, voucher, ...extra };
         state.actionTrigger = trigger;
-        const deleting = action === "delete";
-        $("#voucher-action-title").textContent = deleting ? "Excluir voucher?" : "Arquivar voucher?";
-        $("#voucher-action-description").textContent = deleting
-            ? "A exclusão remove o cadastro. O servidor impede essa ação quando há resgates ou reservas pendentes."
-            : "O voucher será encerrado e não poderá receber novos resgates. O histórico será preservado.";
-        $("#voucher-action-submit").textContent = deleting ? "Confirmar exclusão" : "Confirmar arquivamento";
+        const [title, description, submit] = actionCopy(action, extra);
+        $("#voucher-action-title").textContent = title;
+        $("#voucher-action-description").textContent = description;
+        $("#voucher-action-submit").textContent = submit;
         $("#voucher-action-error").hidden = true;
         $("#voucher-action-reason").value = "";
         actionModal?.show();
@@ -571,6 +863,8 @@ export async function mount(root, context = {}) {
         $("#voucher-action-submit").disabled = Boolean(voucherMutation);
         $("#voucher-view-edit").disabled = Boolean(voucherMutation) || $("#voucher-view-edit").hidden;
         list.querySelectorAll('[data-voucher-action]:not([data-voucher-action="view"])').forEach((button) => { button.disabled = Boolean(voucherMutation); });
+        document.querySelectorAll("#voucher-batch-list button, #voucher-batch-new-submit").forEach((button) => { button.disabled = Boolean(voucherMutation); });
+        renderGenerated();
         const progress = $("#voucher-mutation-progress");
         progress.textContent = voucherMutation === "pending" ? "Há uma alteração de voucher em andamento. Aguarde o resultado." : "";
         progress.hidden = voucherMutation !== "pending";
@@ -599,16 +893,36 @@ export async function mount(root, context = {}) {
         const actionForm = $("#voucher-action-form");
         if (!window.FokusForm?.validate(actionForm) && window.FokusForm) return;
         if (!actionForm.reportValidity()) return;
-        const { action, voucher } = state.pendingAction;
+        const { action, voucher, batchId, serial } = state.pendingAction;
         const reason = new FormData(actionForm).get("reason");
         if (!beginVoucherMutation()) return;
         $("#voucher-action-error").hidden = true;
+        const base = `/backoffice/vouchers/${encodeURIComponent(voucher.id)}`;
+        const batchBase = `${base}/code-batches/${encodeURIComponent(batchId || "")}`;
+        const requests = {
+            delete: () => api.request(base, { method: "DELETE", body: { reason } }),
+            archive: () => api.request(`${base}/archive`, { method: "POST", body: { reason } }),
+            discard: () => api.request(`${batchBase}/discard`, { method: "POST", body: { reason } }),
+            "revoke-batch": () => api.request(`${batchBase}/revoke`, { method: "POST", body: { reason } }),
+            "revoke-code": () => api.request(`${batchBase}/codes/${encodeURIComponent(serial)}/revoke`, { method: "POST", body: { reason } }),
+        };
+        const done = {
+            delete: "Voucher excluído.",
+            archive: "Voucher arquivado.",
+            discard: "Lote descartado. Nenhum código dele vale.",
+            "revoke-code": "Código revogado.",
+        };
         try {
-            const response = action === "delete"
-                ? await api.request(`/backoffice/vouchers/${encodeURIComponent(voucher.id)}`, { method: "DELETE", body: { reason } })
-                : await api.request(`/backoffice/vouchers/${encodeURIComponent(voucher.id)}/archive`, { method: "POST", body: { reason } });
+            const response = await requests[action]();
+            if (action === "discard" && state.generated?.batchId === String(batchId)) releaseGenerated();
             if (live()) actionModal?.hide();
-            if (await finishVoucherMutation()) showMessage(response?.message || (action === "delete" ? "Voucher excluído." : "Voucher arquivado."), "success");
+            const revoked = response?.data || {};
+            const inPayment = Number(revoked.em_pagamento || 0);
+            const text = action === "revoke-batch"
+                ? `Lote revogado: ${Number(revoked.revogados || 0)} códigos revogados.${inPayment ? ` ${inPayment} códigos em pagamento ficaram de fora. ${PAYMENTS_IN_PROGRESS}` : ""}`
+                : ["delete", "archive"].includes(action) ? response?.message || done[action] : done[action];
+            if (await finishVoucherMutation()) showMessage(text, "success");
+            if (["discard", "revoke-batch", "revoke-code"].includes(action) && live() && state.currentVoucher) openView(state.currentVoucher);
         } catch (error) {
             failVoucherMutation(error);
             if (live() && !voucherMutation) { $("#voucher-action-error").textContent = error.message || "Não foi possível concluir a ação."; $("#voucher-action-error").hidden = false; }
@@ -647,6 +961,20 @@ export async function mount(root, context = {}) {
             origin: $("#voucher-origin").value.trim() || null,
             notes: $("#voucher-notes").value.trim() || null,
         };
+        const createBatch = !editId && canChangeVoucherStatus && $("#voucher-code-mode-batch").checked;
+        const quantity = Number($("#voucher-quantity").value);
+        if (createBatch || (editId && isBatch(state.currentVoucher))) {
+            delete payload.code;
+            delete payload.redemption_limit;
+        }
+        if (createBatch) {
+            payload.code_mode = "batch";
+            if (!Number.isInteger(quantity) || quantity < 1 || quantity > MAX_BATCH_QUANTITY) {
+                await setStatus(false, `Informe de 1 a ${MAX_BATCH_QUANTITY} códigos.`);
+                $("#voucher-quantity").focus();
+                return;
+            }
+        }
         if (type !== "trial_free" && type !== "percentage" && (amount === null || amount <= 0)) {
             await setStatus(false, "Informe um valor de benefício maior que zero.");
             $("#voucher-discount-amount").focus();
@@ -655,9 +983,13 @@ export async function mount(root, context = {}) {
         if (!beginVoucherMutation()) return;
         try {
             const editing = Boolean(editId);
-            await api.request(editing ? `/backoffice/vouchers/${encodeURIComponent(editId)}` : "/backoffice/vouchers", {
+            const created = await api.request(editing ? `/backoffice/vouchers/${encodeURIComponent(editId)}` : "/backoffice/vouchers", {
                 method: editing ? "PATCH" : "POST", body: payload,
             });
+            if (createBatch) {
+                await createdBatchVoucher(String(created?.id || ""), quantity);
+                return;
+            }
             if (live()) closeDrawer();
             if (await finishVoucherMutation()) showMessage(editing ? "Voucher atualizado." : "Voucher cadastrado.", "success");
         } catch (error) {
@@ -665,6 +997,139 @@ export async function mount(root, context = {}) {
             if (live() && !voucherMutation) { window.FokusForm?.mapServerErrors(form, error.errors); await setStatus(false, error.message || "Não foi possível salvar o voucher."); }
         } finally { notifyVoucherMutation(); }
     };
+
+    // Voucher de lote recém-criado: gera o lote e abre o painel do arquivo no lugar de fechar o drawer.
+    async function createdBatchVoucher(voucherId, quantity) {
+        let failure = null;
+        try {
+            await generateBatch(voucherId, quantity, "Lote gerado no cadastro do voucher.");
+        } catch (error) {
+            failure = error;
+        }
+        // A criação do voucher é certa; a lista só é recarregada. A ativação não pode ficar travada.
+        await finishVoucherMutation();
+        voucherMutation = null;
+        notifyVoucherMutation();
+        if (!live()) { releaseGenerated(); return; }
+        showMessage(failure
+            ? `Voucher cadastrado, mas o lote não foi gerado: ${failure.message} Abra o voucher para gerar o lote ou descartar o que ficou pendente.`
+            : "Voucher cadastrado. Baixe o arquivo e confirme que ele foi salvo para ativar o lote.", failure ? "danger" : "success");
+        const voucher = state.vouchers.find((item) => String(item.id) === voucherId) || { id: voucherId, code_mode: "batch" };
+        await openView(voucher);
+        requestAnimationFrame(() => (state.generated ? $("#voucher-batch-download") : $("#voucher-drawer-title"))?.focus?.());
+    }
+
+    async function generateFromDetail(event) {
+        event.preventDefault();
+        const voucher = state.currentVoucher;
+        const quantity = Number($("#voucher-batch-new-quantity").value);
+        if (!voucher || !canChangeVoucherStatus || state.generated) return;
+        if (!Number.isInteger(quantity) || quantity < 1 || quantity > MAX_BATCH_QUANTITY) {
+            $("#voucher-batch-error").textContent = `Informe de 1 a ${MAX_BATCH_QUANTITY} códigos.`;
+            $("#voucher-batch-error").hidden = false;
+            $("#voucher-batch-new-quantity").focus();
+            return;
+        }
+        if (!beginVoucherMutation()) return;
+        let failure = null;
+        try {
+            await generateBatch(voucher.id, quantity, "Novo lote gerado no detalhe do voucher.");
+        } catch (error) {
+            failure = error;
+        }
+        await finishVoucherMutation();
+        voucherMutation = null;
+        notifyVoucherMutation();
+        if (!live()) { releaseGenerated(); return; }
+        await openView(voucher);
+        if (failure) {
+            $("#voucher-batch-error").textContent = failure.message || "Não foi possível gerar o lote.";
+            $("#voucher-batch-error").hidden = false;
+        } else requestAnimationFrame(() => $("#voucher-batch-download")?.focus());
+    }
+
+    async function activateGenerated() {
+        const generated = state.generated;
+        if (!generated || !$("#voucher-batch-saved").checked || !beginVoucherMutation()) return;
+        $("#voucher-batch-generated-error").hidden = true;
+        try {
+            const response = await api.request(`/backoffice/vouchers/${encodeURIComponent(generated.voucherId)}/code-batches/${encodeURIComponent(generated.batchId)}/activate`, {
+                method: "POST", body: { confirm_saved: true },
+            });
+            releaseGenerated();
+            if (await finishVoucherMutation()) showMessage(response?.message || "Lote ativado. Os códigos já podem ser usados.", "success");
+            if (live() && state.currentVoucher) await openView(state.currentVoucher);
+        } catch (error) {
+            // O arquivo continua em memória: uma nova tentativa não depende de baixar de novo.
+            voucherMutation = null;
+            if (live()) {
+                $("#voucher-batch-generated-error").textContent = error.message || "Não foi possível ativar o lote. O arquivo continua disponível nesta tela; tente novamente.";
+                $("#voucher-batch-generated-error").hidden = false;
+            }
+        } finally { notifyVoucherMutation(); }
+    }
+
+    async function downloadReport(batchId) {
+        const voucher = state.currentVoucher;
+        if (!voucher) return;
+        const confirmed = await (window.FokusStyles?.confirm?.({
+            title: "Baixar o relatório de situação?",
+            message: "O relatório traz o nº, o final e a situação de cada código do lote, sem os códigos completos. O download fica registrado na auditoria.",
+            confirmText: "Baixar relatório",
+            cancelText: "Voltar",
+            variant: "primary",
+        }) ?? Promise.resolve(false));
+        if (!confirmed || !live()) return;
+        $("#voucher-batch-error").hidden = true;
+        try {
+            const { bytes, headers } = await requestFile(`/backoffice/vouchers/${encodeURIComponent(voucher.id)}/code-batches/${encodeURIComponent(batchId)}/report`, { signal: pageSignal });
+            const url = URL.createObjectURL(new Blob([bytes], { type: "text/csv;charset=utf-8" }));
+            clickDownload(url, fileName(headers, `voucher-${voucher.id}-lote-${batchId}-situacao.csv`), drawerElement);
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+        } catch (error) {
+            if (error.name === "AbortError" || !live()) return;
+            $("#voucher-batch-error").textContent = error.message || "Não foi possível baixar o relatório.";
+            $("#voucher-batch-error").hidden = false;
+        }
+    }
+
+    async function lookupCode(event) {
+        event.preventDefault();
+        const voucher = state.currentVoucher;
+        const code = $("#voucher-lookup-code").value.trim();
+        const result = $("#voucher-lookup-result");
+        const failure = $("#voucher-lookup-error");
+        result.hidden = true;
+        failure.hidden = true;
+        if (!voucher) return;
+        if (!code) {
+            failure.textContent = "Informe o código completo.";
+            failure.hidden = false;
+            $("#voucher-lookup-code").focus();
+            return;
+        }
+        $("#voucher-lookup-submit").disabled = true;
+        try {
+            const response = await api.request("/backoffice/vouchers/code-lookup", { method: "POST", body: { code, voucher_id: voucher.id }, signal: pageSignal });
+            if (!live() || state.currentVoucher !== voucher) return;
+            const found = response?.data || {};
+            const [label, tone] = CODE_SITUATION[found.situacao] || [String(found.situacao || "Não informado"), "secondary"];
+            setDl("#voucher-lookup-result", [
+                ["Nº do código", escapeHtml(String(found.serial ?? "—"))],
+                ["Final", escapeHtml(found.final || "—")],
+                ["Situação", `<span class="fs-badge fs-badge-soft-${tone}">${escapeHtml(label)}</span>`],
+                ["Resgatado em", escapeHtml(date(found.redeemed_at, true))],
+                ...(found.company_name ? [["Empresa", escapeHtml(found.company_name)]] : []),
+            ]);
+            result.hidden = false;
+        } catch (error) {
+            if (error.name === "AbortError" || !live()) return;
+            failure.textContent = error.status === 404 ? CODE_NOT_FOUND : error.message || "Não foi possível consultar o código.";
+            failure.hidden = false;
+        } finally {
+            if (live()) $("#voucher-lookup-submit").disabled = false;
+        }
+    }
 
     listen(createTrigger, "click", openCreate);
     listen($("#voucher-drawer-close"), "click", closeDrawer);
@@ -738,9 +1203,55 @@ export async function mount(root, context = {}) {
         const action = button.dataset.voucherAction;
         if (action === "view") openView(voucher, button);
         else if (action === "edit") openEdit(voucher, button);
+        else if (action === "archive" && isBatch(voucher)) archiveBatchVoucher(voucher, button);
         else if (action === "archive" || action === "delete") openActionDialog(action, voucher, button);
         else if (action === "pause" || action === "reactivate") updateVoucherStatus(voucher, action, button);
     });
+    listen($("#voucher-batch-list"), "click", (event) => {
+        const button = event.target.closest("[data-batch-action]");
+        const voucher = state.currentVoucher;
+        if (!button || !voucher || button.disabled || voucherMutation) return;
+        const batchId = button.dataset.batchId;
+        const action = button.dataset.batchAction;
+        if (action === "report") downloadReport(batchId);
+        else if (action === "discard") openActionDialog("discard", voucher, button, { batchId });
+        else if (action === "revoke") {
+            const batch = state.batches.find((item) => String(item.id) === batchId);
+            openActionDialog("revoke-batch", voucher, button, { batchId, totals: batchTotals(batch ? [batch] : []) });
+        }
+    });
+    listen($("#voucher-batch-list"), "submit", (event) => {
+        const revokeForm = event.target.closest("[data-batch-revoke-code]");
+        if (!revokeForm) return;
+        event.preventDefault();
+        const voucher = state.currentVoucher;
+        const input = revokeForm.querySelector('input[name="serial"]');
+        const serial = Number(input.value);
+        if (!voucher || voucherMutation) return;
+        if (!Number.isInteger(serial) || serial < 1 || !input.checkValidity()) {
+            input.reportValidity();
+            return;
+        }
+        openActionDialog("revoke-code", voucher, revokeForm.querySelector("button"), { batchId: revokeForm.dataset.batchRevokeCode, serial });
+    });
+    listen($("#voucher-batch-new-form"), "submit", generateFromDetail);
+    listen($("#voucher-lookup-form"), "submit", lookupCode);
+    listen($("#voucher-batch-download"), "click", () => {
+        const generated = state.generated;
+        if (!generated?.blob) return;
+        generated.url ||= URL.createObjectURL(generated.blob);
+        clickDownload(generated.url, generated.name, drawerElement);
+        generated.downloaded = true;
+        renderGenerated();
+    });
+    listen($("#voucher-batch-saved"), "change", renderGenerated);
+    listen($("#voucher-batch-activate"), "click", activateGenerated);
+    listen($("#voucher-batch-generated-discard"), "click", () => {
+        const generated = state.generated;
+        if (!generated || voucherMutation || !state.currentVoucher) return;
+        openActionDialog("discard", state.currentVoucher, $("#voucher-batch-generated-discard"), { batchId: generated.batchId });
+    });
+    ["#voucher-code-mode-single", "#voucher-code-mode-batch"].forEach((selector) => listen($(selector), "change", syncCodeMode));
     listen($("#voucher-view-edit"), "click", () => {
         if (voucherMutation || !state.currentVoucher) return;
         openEdit(state.currentVoucher, $("#voucher-view-edit"));
@@ -748,11 +1259,40 @@ export async function mount(root, context = {}) {
     listen($("#voucher-action-form"), "submit", submitAction);
     listen(actionTrigger, "fs:hidden", resetActionDialog);
     listen(createTrigger, "fs:hidden", () => {
+        releaseGenerated();
         if (state.lastTrigger?.isConnected) state.lastTrigger.focus();
         state.lastTrigger = null;
     });
 
+    async function archiveBatchVoucher(voucher, trigger) {
+        try {
+            const totals = await fetchBatchTotals(voucher);
+            if (live() && !voucherMutation) openActionDialog("archive", voucher, trigger, { totals });
+        } catch (error) {
+            if (error.name !== "AbortError" && live()) showMessage(error.message || "Não foi possível consultar o lote do voucher.");
+        }
+    }
+
     async function updateVoucherStatus(voucher, action, trigger) {
+        if (voucherMutation) return;
+        // Voucher de lote: a pausa mostra o efeito com as contagens reais antes de valer.
+        if (action === "pause" && isBatch(voucher)) {
+            let totals;
+            try {
+                totals = await fetchBatchTotals(voucher);
+            } catch (error) {
+                if (error.name !== "AbortError" && live()) showMessage(error.message || "Não foi possível consultar o lote do voucher.");
+                return;
+            }
+            const confirmed = await (window.FokusStyles?.confirm?.({
+                title: "Pausar voucher?",
+                message: pauseImpact(totals),
+                confirmText: "Pausar voucher",
+                cancelText: "Voltar",
+                variant: "warning",
+            }) ?? Promise.resolve(false));
+            if (!confirmed || !live()) return;
+        }
         if (!beginVoucherMutation()) return;
         const status = action === "pause" ? "suspensa" : "ativa";
         try {
@@ -769,22 +1309,42 @@ export async function mount(root, context = {}) {
 
     listen($("#voucher-action-form"), "reset", () => { $("#voucher-action-error").hidden = true; });
     listen($("#voucher-drawer"), "fs:hidden", () => {
+        releaseGenerated();
         state.detailController?.abort();
         state.mode = null;
         state.currentVoucher = null;
         resetDrawerPanels();
     });
 
+    // Guarda de saída do painel do arquivo: fechar o drawer (botão, Esc, clique fora) e trocar de página pedem confirmação.
+    const offcanvas = window.FokusStyles?.Offcanvas?.getInstance?.(createTrigger);
+    if (offcanvas) {
+        const hide = offcanvas.hide.bind(offcanvas);
+        offcanvas.hide = () => {
+            if (!state.generated) return hide();
+            // Outro diálogo aberto por cima (a própria confirmação, inclusive) responde primeiro.
+            if (leavePrompt || document.querySelector(".fs-modal.is-open")) return undefined;
+            confirmLeave().then((confirmed) => { if (confirmed) hide(); });
+            return undefined;
+        };
+    }
+    const releaseRouterGuard = context.router?.setLeaveGuard?.(confirmLeave);
+
     window.FokusCurrency?.bind(root);
     await Promise.all([loadCatalog(), loadVouchers()]);
     if (voucherMutation) syncVoucherMutation();
     return () => {
         disposed = true;
+        releaseRouterGuard?.();
+        releaseGenerated();
+        window.removeEventListener("beforeunload", guardUnload);
+        if (offcanvas) delete offcanvas.hide;
         voucherMutationListeners.delete(syncVoucherMutation);
         clearTimeout(searchTimer);
         state.detailController?.abort();
         drawer.dispose();
         actionModal?.dispose?.();
+        actionDialog?.remove();
         window.disposeBackofficeRecordsPage?.(root);
     };
 }

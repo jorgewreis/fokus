@@ -13,6 +13,10 @@
  * cujos identificadores no provedor escolhem o comportamento do stub do
  * Mercado Pago (tools/mercado-pago-stub.mjs). As credenciais vão para o arquivo
  * indicado, fora do repositório; nada aqui é segredo de produção.
+ *
+ * Para o lote de códigos de voucher (REI-798), cria também duas empresas sem
+ * assinatura, cada uma com uma administradora de senha gerada agora, que fazem
+ * o checkout do cliente com os códigos do lote.
  */
 
 use App\Models\PlatformAdmin;
@@ -136,12 +140,26 @@ for ($index = 1; $index <= 16; $index++) {
     DB::table('refund_requests')->insert(['id' => PrefixedUlid::make('RFD'), 'company_id' => $companyId, 'subscription_id' => $subscriptionId, 'payment_id' => $payments['history']['id'], 'requested_by_platform_admin_id' => $admins['requester']['id'], 'approved_by_platform_admin_id' => $admins['approver']['id'], 'reason' => 'Histórico sintético recusado '.$index.'.', 'allowed_case' => 'erro_tecnico', 'amount' => $index, 'status' => 'recusado', 'requested_at' => $when, 'refused_at' => $when, 'created_at' => $when, 'updated_at' => $when]);
 }
 
+// Clientes do lote de vouchers: empresas sem assinatura, administradora com e-mail confirmado.
+$adminRoleId = DB::table('roles')->where('code', 'admin')->value('id');
+$customers = [];
+foreach (['b' => ['11144477735', '12345678000281', 'Empresa Lote B'], 'c' => ['39053344705', '12345678000362', 'Empresa Lote C']] as $key => [$cpf, $cnpj, $legalName]) {
+    $password = 'Cliente-'.bin2hex(random_bytes(12)).'!9';
+    $customer = User::create(['id' => PrefixedUlid::make('USR'), 'name' => 'Administradora '.$legalName, 'cpf' => $cpf, 'email' => 'cliente-'.$key.'@backoffice-real.example.test', 'password' => Hash::make($password), 'status' => 'ativa', 'email_verified_at' => now()]);
+    $customerCompanyId = PrefixedUlid::make('COM');
+    DB::table('companies')->insert(['id' => $customerCompanyId, 'document_type' => 'cnpj', 'document_number' => $cnpj, 'legal_name' => $legalName, 'status' => 'ativa', 'version' => 1, 'created_by' => $customer->id, 'updated_by' => $customer->id, 'created_at' => now(), 'updated_at' => now()]);
+    DB::table('company_memberships')->insert(['id' => PrefixedUlid::make('MBS'), 'company_id' => $customerCompanyId, 'user_id' => $customer->id, 'role_id' => $adminRoleId, 'status' => 'ativo', 'active_admin_company_id' => $customerCompanyId, 'version' => 1, 'created_by' => $customer->id, 'updated_by' => $customer->id, 'created_at' => now(), 'updated_at' => now()]);
+    $customers[$key] = ['user_id' => $customer->id, 'cpf' => $cpf, 'password' => $password, 'company_id' => $customerCompanyId, 'legal_name' => $legalName];
+}
+
 $credentials = [
     'admins' => $admins,
     'company' => ['id' => $companyId, 'legal_name' => 'Empresa Real Homologação'],
     'subscription' => ['id' => $subscriptionId, 'amount' => $amount, 'current_period_ends_at' => $endsAt->toISOString()],
     'payments' => $payments,
+    'customers' => $customers,
 ];
 file_put_contents($output, json_encode($credentials, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)."\n");
 chmod($output, 0600);
 fwrite(STDOUT, 'Fixture criada: 3 administradores, 1 assinatura, '.count($payments)." pagamentos.\n");
+fwrite(STDOUT, 'Clientes do lote de vouchers: '.count($customers)." empresas sem assinatura.\n");

@@ -1510,7 +1510,10 @@ class BackofficeController extends Controller
             ->select('voucher.*', 'product.name as product_name', 'plan.name as plan_name')
             // O código interno do voucher de lote não é exibido: ele nunca resgata nada.
             ->selectRaw("case when voucher.code_mode = 'batch' then null else voucher.code end as code")
-            ->selectSub(DB::table('voucher_redemptions')->selectRaw('count(*)')->whereColumn('voucher_id', 'voucher.id'), 'redemptions_count');
+            ->selectSub(DB::table('voucher_redemptions')->selectRaw('count(*)')->whereColumn('voucher_id', 'voucher.id'), 'redemptions_count')
+            // Lote de códigos (REI-798): total de códigos emitidos, sem os lotes descartados, e lotes que aguardam a confirmação do arquivo.
+            ->selectSub(DB::table('voucher_code_batches')->selectRaw('coalesce(sum(quantity), 0)')->whereColumn('voucher_id', 'voucher.id')->where('status', '!=', 'descartado'), 'batch_code_count')
+            ->selectSub(DB::table('voucher_code_batches')->selectRaw('count(*)')->whereColumn('voucher_id', 'voucher.id')->where('status', 'aguardando_confirmacao'), 'pending_batch_count');
         if ($request->filled('search')) {
             $query->whereAnyContains(['voucher.code', 'voucher.name', 'voucher.origin', 'product.name', 'plan.name'], (string) $request->input('search'), caseInsensitive: true);
         }

@@ -105,7 +105,13 @@
                 <div class="fs-card-header"><div class="fs-card-header-title"><h3 class="fs-card-title" id="voucher-identification-title">Identificação</h3><p class="fs-card-subtitle">O código pode ser informado ou gerado a partir do nome da campanha.</p></div></div>
                 <div class="fs-card-body fs-u-mx-2 fs-u-mt-2 fs-u-mb-3 fs-u-d-flex fs-u-flex-column fs-u-gap-2">
                     <label class="fs-form-label fs-u-mt-3" for="voucher-name"><span class="fs-u-ml-2">Nome da campanha</span><input class="fs-form-control fs-width-600" id="voucher-name" name="name" type="text" maxlength="120" autocomplete="off" required /></label>
-                    <label class="fs-form-label fs-u-mt-3" for="voucher-code"><span class="fs-u-ml-2">Código do voucher</span><input class="fs-form-control fs-width-500 fs-u-text-uppercase" id="voucher-code" name="code" type="text" maxlength="64" autocomplete="off" required aria-describedby="voucher-code-help" /><span class="fs-u-ml-2 fs-u-fs-sm fs-u-color-secondary" id="voucher-code-help">Use apenas letras e números. A unicidade será confirmada pelo servidor.</span></label>
+                    <fieldset class="fs-form-fieldset fs-u-mt-3" id="voucher-code-mode">
+                        <legend>Tipo de código</legend>
+                        <label class="fs-radio"><input class="fs-radio-input" type="radio" name="code_mode" value="single" id="voucher-code-mode-single" checked /><span class="fs-radio-label">Código único compartilhado</span></label>
+                        <label class="fs-radio"><input class="fs-radio-input" type="radio" name="code_mode" value="batch" id="voucher-code-mode-batch" /><span class="fs-radio-label">Lote de códigos individuais</span></label>
+                    </fieldset>
+                    <label class="fs-form-label fs-u-mt-3" id="voucher-quantity-field" for="voucher-quantity" hidden><span class="fs-u-ml-2">Quantidade de códigos</span><input class="fs-form-control fs-width-300" id="voucher-quantity" name="quantity" type="number" min="1" max="1000" step="1" inputmode="numeric" aria-describedby="voucher-quantity-help" /><span class="fs-u-ml-2 fs-u-fs-sm fs-u-color-secondary" id="voucher-quantity-help">Cada código pode ser usado uma única vez, por uma empresa.</span></label>
+                    <label class="fs-form-label fs-u-mt-3" id="voucher-code-field" for="voucher-code"><span class="fs-u-ml-2">Código do voucher</span><input class="fs-form-control fs-width-500 fs-u-text-uppercase" id="voucher-code" name="code" type="text" maxlength="64" autocomplete="off" required aria-describedby="voucher-code-help" /><span class="fs-u-ml-2 fs-u-fs-sm fs-u-color-secondary" id="voucher-code-help">Use apenas letras e números. A unicidade será confirmada pelo servidor.</span></label>
                 </div>
             </section>
 
@@ -134,7 +140,7 @@
                 <div class="fs-card-body fs-u-mx-2 fs-u-mt-2 fs-u-mb-3 fs-u-d-flex fs-u-flex-column fs-u-gap-2">
                     <label class="fs-form-label fs-u-mt-3" for="voucher-start-date"><span class="fs-u-ml-2">Início da validade</span><input class="fs-form-control fs-width-400" id="voucher-start-date" name="starts_at" type="date" required /></label>
                     <label class="fs-form-label fs-u-mt-3" for="voucher-end-date"><span class="fs-u-ml-2">Fim da validade</span><input class="fs-form-control fs-width-400" id="voucher-end-date" name="ends_at" type="date" required /></label>
-                    <label class="fs-form-label fs-u-mt-3" for="voucher-total"><span class="fs-u-ml-2">Limite total de resgates</span><input class="fs-form-control fs-width-300" id="voucher-total" name="redemption_limit" type="number" min="1" step="1" required /></label>
+                    <label class="fs-form-label fs-u-mt-3" id="voucher-total-field" for="voucher-total"><span class="fs-u-ml-2">Limite total de resgates</span><input class="fs-form-control fs-width-300" id="voucher-total" name="redemption_limit" type="number" min="1" step="1" required /></label>
                     <label class="fs-form-label fs-u-mt-3" for="voucher-company-limit"><span class="fs-u-ml-2">Limite por empresa</span><input class="fs-form-control fs-width-300" id="voucher-company-limit" name="redemption_limit_per_company" type="number" min="1" step="1" value="1" required /></label>
                 </div>
             </section>
@@ -157,7 +163,46 @@
         <div class="fs-offcanvas-body fs-u-d-flex fs-u-flex-column fs-u-gap-3 backoffice-records-view-panel" id="voucher-view-panel" aria-label="Detalhes do voucher" hidden>
             <div class="fs-alert fs-alert-info" id="voucher-detail-loading" role="status" aria-live="polite" hidden>Carregando detalhes do voucher...</div>
             <div class="fs-alert fs-alert-danger" id="voucher-detail-error" role="alert" hidden></div>
+            <section class="fs-card fs-card-panel" id="voucher-batch-generated" aria-labelledby="voucher-batch-generated-title" hidden>
+                <div class="fs-card-header"><div class="fs-card-header-title"><h3 class="fs-card-title" id="voucher-batch-generated-title">Arquivo do lote</h3><p class="fs-card-subtitle" id="voucher-batch-fingerprint"></p></div></div>
+                <div class="fs-card-body fs-u-d-flex fs-u-flex-column fs-u-gap-3">
+                    <div class="fs-alert fs-alert-warning" id="voucher-batch-generated-message" role="status" aria-live="polite"></div>
+                    <div class="fs-u-d-flex fs-u-flex-wrap fs-u-gap-2">
+                        <button class="fs-btn fs-btn-primary fs-width-400" id="voucher-batch-download" type="button">Baixar códigos (CSV)</button>
+                        <button class="fs-btn fs-btn-outline-danger fs-width-300" id="voucher-batch-generated-discard" type="button">Descartar lote</button>
+                    </div>
+                    <label class="fs-check"><input class="fs-check-input" id="voucher-batch-saved" type="checkbox" required disabled aria-describedby="voucher-batch-saved-help" /><span class="fs-check-label">Salvei o arquivo em local seguro</span></label>
+                    <p class="fs-u-m-0 fs-u-fs-sm fs-u-color-secondary" id="voucher-batch-saved-help">Baixe o arquivo antes de confirmar. Os códigos só passam a valer depois da ativação.</p>
+                    <div class="fs-alert fs-alert-danger" id="voucher-batch-generated-error" role="alert" hidden></div>
+                    <div class="fs-u-d-flex fs-u-flex-wrap fs-u-gap-2"><button class="fs-btn fs-btn-primary fs-width-400" id="voucher-batch-activate" type="button" disabled>Ativar lote</button></div>
+                </div>
+            </section>
             <div id="voucher-detail-sections" class="fs-u-d-flex fs-u-flex-column fs-u-gap-3" hidden>
+                <section class="fs-card" id="voucher-batch-section" aria-labelledby="voucher-batch-title" hidden>
+                    <div class="fs-card-header"><div class="fs-card-header-title"><h3 class="fs-card-title" id="voucher-batch-title">Lote de códigos</h3><p class="fs-card-subtitle" id="voucher-batch-summary"></p></div></div>
+                    <div class="fs-card-body fs-u-d-flex fs-u-flex-column fs-u-gap-3">
+                        <div class="fs-alert fs-alert-info" id="voucher-batch-loading" role="status" aria-live="polite" hidden>Carregando o lote de códigos...</div>
+                        <div class="fs-alert fs-alert-danger" id="voucher-batch-error" role="alert" hidden></div>
+                        <div class="fs-u-d-flex fs-u-flex-column fs-u-gap-2" id="voucher-batch-list"></div>
+                        <form class="fs-form fs-u-d-flex fs-u-flex-wrap fs-u-align-items-end fs-u-gap-2" id="voucher-batch-new-form" novalidate hidden>
+                            <label class="fs-form-label" for="voucher-batch-new-quantity"><span>Quantidade de códigos</span><input class="fs-form-control fs-width-300" id="voucher-batch-new-quantity" name="quantity" type="number" min="1" max="1000" step="1" inputmode="numeric" required aria-describedby="voucher-batch-new-help" /></label>
+                            <button class="fs-btn fs-btn-primary fs-width-300" id="voucher-batch-new-submit" type="submit">Gerar novo lote</button>
+                            <span class="fs-u-fs-sm fs-u-color-secondary" id="voucher-batch-new-help">Cada código pode ser usado uma única vez, por uma empresa.</span>
+                        </form>
+                        <form class="fs-form fs-u-d-flex fs-u-flex-column fs-u-gap-2" id="voucher-lookup-form" role="search" aria-label="Consultar código do lote" novalidate>
+                            <label class="fs-form-label" for="voucher-lookup-code"><span>Consultar código</span>
+                                <span class="fs-input-group fs-input-group-subtle">
+                                    <span class="fs-input-group-text" aria-hidden="true"><img class="fs-input-group-icon" src="/backoffice/assets/icons/Search-Bar--Streamline-Ultimate.png" alt="" /></span>
+                                    <input class="fs-form-control fs-width-600 fs-u-text-uppercase" id="voucher-lookup-code" name="code" type="text" maxlength="64" autocomplete="off" spellcheck="false" required aria-describedby="voucher-lookup-help" />
+                                </span>
+                                <span class="fs-u-fs-sm fs-u-color-secondary" id="voucher-lookup-help">Informe o código completo. A consulta não lista códigos.</span>
+                            </label>
+                            <div><button class="fs-btn fs-btn-outline-primary fs-width-300" id="voucher-lookup-submit" type="submit">Consultar código</button></div>
+                            <div class="fs-alert fs-alert-danger" id="voucher-lookup-error" role="alert" hidden></div>
+                            <dl class="fs-detail-list" id="voucher-lookup-result" aria-live="polite" hidden></dl>
+                        </form>
+                    </div>
+                </section>
                 <section class="fs-card" aria-labelledby="voucher-detail-commercial-title">
                     <div class="fs-card-header"><h3 class="fs-card-title" id="voucher-detail-commercial-title">Dados comerciais</h3></div>
                     <div class="fs-card-body"><dl class="fs-detail-list" id="voucher-detail-commercial"></dl></div>
