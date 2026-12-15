@@ -5,9 +5,9 @@ import type { LawHierarchyRule, LawHierarchyRuleChange, LawWorkSpaceSummary } fr
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
 import { fetchWorkspaces } from '../../lib/law-query';
-import { WorkspaceSelect } from '../tasks/task-workspace';
+import { WorkspaceSelect } from '../tasks/workspace-select';
 import { useLawSession } from '../session-context';
-import { percent, stagger } from '../analytics/charts';
+import { percent, stagger } from '../analytics/chart-basics';
 import { plural } from '../tasks/format';
 
 type Data = { spaces: LawWorkSpaceSummary[]; rules: LawHierarchyRule[]; space: LawWorkSpaceSummary };

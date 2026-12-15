@@ -2,6 +2,7 @@
 
 import { ConfidentialityBadge } from '@fokus/ui';
 import type { DetailHeaderModel } from './detail-header-model';
+import './detail-header.css';
 
 export type { DetailHeaderModel, DetailPrimaryAction } from './detail-header-model';
 export { detailHeaderModel, primaryActionLabels } from './detail-header-model';

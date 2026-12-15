@@ -1,0 +1,28 @@
+/* Regras vindas de processes.css (REI-777): só este componente as desenha, então carregam com ele. */
+.processes-charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.processes-card:hover, .processes-card:focus-within { border-color: light-dark(#fff, oklch(0.245 0.012 300)); box-shadow: 0 2px 4px light-dark(rgb(59 31 92 / .08), oklch(0.12 0.03 301.7 / 0.176)), 0 16px 36px light-dark(rgb(59 31 92 / .12), oklch(0.12 0.03 301.7 / 0.264)); }
+.processes-insight { margin: 0; }
+.processes-card { padding: 16px; min-height: 190px; }
+.processes-card__head { margin-bottom: 14px; }
+.processes-card__head h2 { margin: 0; font-size: 16px; font-weight: 600; }
+.processes-card__head p { margin: 2px 0 0; font-size: 12px; color: var(--law-ink-soft); }
+.processes-bars { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.processes-bars li { display: grid; grid-template-columns: minmax(110px, 1fr) 2.4fr 40px; align-items: center; gap: 10px; font-size: 13px; }
+.processes-bars__track { height: 10px; border-radius: var(--law-radius-xs); background: light-dark(rgb(59 31 92 / .07), oklch(0.863 0.081 301.7 / 0.07)); overflow: hidden; }
+.processes-bars__track i { display: block; height: 100%; border-radius: var(--law-radius-xs); transition: width var(--law-motion-duration-base) var(--law-motion-ease-out); animation: processes-grow var(--law-motion-duration-slow) var(--law-motion-ease-out) both; transform-origin: left; }
+.processes-bars b { font-family: var(--law-font-mono); font-weight: 600; text-align: right; }
+.processes-donut { display: grid; grid-template-columns: 150px 1fr; gap: 20px; align-items: center; }
+.processes-donut__box { position: relative; width: 150px; height: 150px; }
+.processes-donut__box svg { width: 150px; height: 150px; }
+.processes-donut__track { fill: none; stroke: light-dark(rgb(59 31 92 / .07), oklch(0.863 0.081 301.7 / 0.07)); stroke-width: 20; }
+.processes-donut__arc { fill: none; stroke-width: 20; cursor: pointer; transition: opacity var(--law-motion-duration-fast), stroke-dasharray var(--law-motion-duration-slow), stroke-dashoffset var(--law-motion-duration-slow); outline: none; }
+.processes-donut__arc--dim { opacity: .35; }
+.processes-donut__arc:focus-visible { stroke-width: 24; }
+.processes-donut__center { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; pointer-events: none; }
+.processes-donut__center span { font-family: var(--law-font-display); font-size: 30px; line-height: 30px; letter-spacing: .02em; }
+.processes-donut__center small { max-width: 70px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: var(--law-ink-soft); }
+.processes-donut__legend { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; font-size: 13px; }
+.processes-donut__legend li { display: flex; align-items: center; gap: 8px; }
+.processes-donut__legend i { width: 8px; height: 8px; border-radius: var(--law-radius-xs); }
+.processes-donut__legend b { margin-left: auto; font-family: var(--law-font-mono); font-weight: 600; }
+@media (max-width: 1000px) { .processes-charts { grid-template-columns: 1fr; } }

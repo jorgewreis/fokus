@@ -6,7 +6,7 @@ import { PanelHeading } from '../gsap/panel-heading';
 import { useDrawArcs } from '../gsap/use-gsap';
 import { tipProps } from '../hint-layer';
 import type { LawTaskListGroup } from '@fokus/contracts';
-import { Count, percent, stagger } from '../analytics/charts';
+import { Count, percent, stagger } from '../analytics/chart-basics';
 import { overviewScope } from './overview-scope';
 import './overview-panel.css';
 

@@ -9,6 +9,7 @@ import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
 import { invalidateLaw, lawQuery } from '../../lib/law-query';
 import { FloatingMenu } from '../floating-menu';
 import { defendantIdentityLabel, searchResultLine } from './labels';
+import './process-people-block.css';
 
 type View = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; data: LawProcessPeople };
 

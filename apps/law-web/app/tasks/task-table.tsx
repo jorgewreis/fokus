@@ -19,6 +19,7 @@ import { AssigneeName } from './assignee-name';
 import { FloatingMenu } from '../floating-menu';
 import { DueMark, StatusIcon } from '../law-icons';
 import { shortTaskTitle, TaskTitle } from './task-title';
+import './task-table.css';
 
 const features = tableFeatures({ columnOrderingFeature, columnVisibilityFeature, rowSelectionFeature });
 const helper = createColumnHelper<typeof features, LawTaskListRow>();

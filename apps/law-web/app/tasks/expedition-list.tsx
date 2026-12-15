@@ -24,6 +24,7 @@ import {
 import { ActionMenu } from './task-table';
 import { ToolMenu } from './tool-menu';
 import { DeadlineIcon } from '../law-icons';
+import './expedition-list.css';
 
 const labels: Record<string, string> = {
   title: 'Expedição', document: 'Documento', recipient: 'Destinatário', origin: 'Origem', priority: 'Prioridade', stage: 'Situação',

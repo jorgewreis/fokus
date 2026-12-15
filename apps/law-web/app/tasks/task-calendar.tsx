@@ -26,6 +26,7 @@ import { Icon, LoadingState } from '@fokus/ui';
 import { type DeadlineState } from './deadline-state';
 import { DeadlineIcon } from '../law-icons';
 import { TaskTitle } from './task-title';
+import './task-calendar.css';
 
 const PAGE_SIZE = 100;
 const MAX_PAGES = 5;

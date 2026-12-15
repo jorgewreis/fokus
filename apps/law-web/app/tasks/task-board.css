@@ -1,0 +1,31 @@
+/* Regras vindas de tasks.css (REI-777): só este componente as desenha, então carregam com ele. */
+.task-board-area { padding: 8px 12px; font-size: 13px; }
+.task-board-area > p { margin: 0 0 8px; }
+.task-board-feedback { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 1.4em; margin: 0 0 8px; }
+.task-board-feedback > p { margin: 0; }
+.task-board-feedback--recoverable { padding: 6px 8px; border: 1px solid var(--task-line); border-radius: var(--law-radius-sm); background: var(--law-surface); }
+.task-board__column { position: relative; min-height: 140px; padding: 8px; border: 1px solid var(--task-line); border-radius: var(--law-radius-sm); background: var(--task-soft); transition: border-color var(--law-motion-duration-fast) var(--law-motion-ease-out), opacity var(--law-motion-duration-fast) var(--law-motion-ease-out); }
+/* While a card is dragged, the columns it may go to are marked and the others step back. */
+.task-board__column--allowed { border-style: dashed; border-color: var(--task-accent); }
+.task-board__column--blocked { opacity: .55; }
+/* The indicator glides between columns (Motion layoutId); it sits over the column and never takes the pointer. */
+.task-board__drop { position: absolute; inset: -1px; z-index: 1; border: 2px solid var(--task-accent); border-radius: var(--law-radius-sm); background: color-mix(in srgb, var(--task-accent) 7%, transparent); pointer-events: none; }
+.task-board__drop--blocked { border-color: var(--task-overdue); background: color-mix(in srgb, var(--task-overdue) 6%, transparent); }
+/* The drag image: a copy of the card, lifted. The frame gives room to the shadow and the tilt. */
+.task-card-preview { --task-accent: var(--law-primary); --task-line: var(--law-border); width: max-content; }
+.task-card-preview .task-card { transform: rotate(-1.5deg); border-color: var(--task-accent); box-shadow: 0 10px 22px light-dark(rgb(9 19 35 / .18), oklch(0.12 0.03 259.4 / 0.396)); }
+.task-board__column h3 { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 0 0 6px; font-size: 13px; font-weight: 600; }
+.task-board__column-name { min-width: 0; }
+.task-board__column-count { flex: none; min-width: 1.5em; padding: 0 6px; border-radius: var(--law-radius-xs); background: var(--law-surface); color: var(--law-ink-soft); font-variant-numeric: tabular-nums; font-weight: 600; text-align: center; }
+.task-board__column ul { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.task-card { display: grid; gap: 4px; justify-items: start; padding: 8px; border: 1px solid var(--task-line); border-radius: var(--law-radius-card); background: var(--law-surface); }
+.task-card--movable { cursor: grab; }
+.task-card__title { padding: 0; border: 0; color: var(--law-ink); background: transparent; font-weight: 600; text-align: left; cursor: pointer; }
+.task-card .task-cnj { flex-wrap: wrap; white-space: normal; }
+
+/* Quadro, opção 3 (REI-631): cartão compacto, status por ícone e ações num menu por cartão. */
+.task-card { gap: 3px; padding: 7px 8px; font-size: 12.5px; }
+.task-card__head { display: flex; align-items: center; gap: 6px; width: 100%; min-width: 0; }
+.task-card__status { color: var(--task-accent); font-size: 13px; line-height: 1; }
+.task-card__head .task-card__title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; }
+.task-card__meta { font-size: 11.5px; }

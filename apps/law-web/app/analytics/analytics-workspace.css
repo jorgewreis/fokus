@@ -1,0 +1,62 @@
+/* Regras vindas de analytics.css (REI-777): só este componente as desenha, então carregam com ele. */
+/* Tags e badges usam raio de 4 a 8 px; nunca 999 px. */.analytics__toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.analytics__panel { position: absolute; z-index: 10; top: calc(100% + 4px); left: 0; width: 300px; padding: 12px; display: grid; gap: 10px; border-radius: var(--law-radius-card); background: var(--law-surface); box-shadow: 0 8px 24px light-dark(#09132326, oklch(0.12 0.03 259.4 / 0.328)); }
+.analytics__panel fieldset { border: 1px solid var(--task-line); border-radius: var(--law-radius-sm); padding: 8px; display: grid; gap: 6px; }
+.analytics__panel legend { font-size: 12px; color: var(--law-ink-soft); padding: 0 4px; }
+.analytics__option { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--law-ink); }
+.analytics__widget-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.analytics__widget-row button { width: 26px; height: 26px; border: 1px solid var(--task-line); border-radius: var(--law-radius-xs); background: var(--law-surface); color: var(--law-ink); cursor: pointer; }
+.analytics__indicators { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0; }
+.analytics__indicator { border: 1px solid var(--task-line); border-radius: var(--law-radius-card); padding: 8px; }
+.analytics__indicator dt { font-size: 12px; color: var(--law-ink-soft); }
+.analytics__indicator dd { margin: 2px 0 0; font-size: 22px; font-weight: 600; color: var(--law-ink); }
+.analytics__table-wrap { overflow-x: auto; }
+.analytics__total th, .analytics__total td { font-weight: 600; }
+
+.analytics__tabs { display: flex; gap: 6px; }
+.analytics__tabs button { padding: 4px 10px; border: 1px solid light-dark(#E6E3EA, oklch(0.321 0.009 305.4)); border-radius: var(--law-radius-sm); background: light-dark(#fff, oklch(0.245 0.012 300)); color: light-dark(#1E1A26, oklch(0.913 0.024 299.8)); font: inherit; font-size: 12px; cursor: pointer; }
+.analytics__tabs button[aria-pressed='true'] { background: light-dark(#ECE6F3, oklch(0.313 0.017 306.7)); border-color: light-dark(#D9CFE8, oklch(0.351 0.032 303.8)); color: light-dark(#3B1F5C, oklch(0.863 0.081 301.7)); font-weight: 600; }
+.analytics__toolbar .analytics__status { flex: 1; text-align: right; }
+.analytics__panel { left: auto; right: 0; }
+/* Linguagem da Central aprovada: indicadores com cubos, colunas sobre trilha cinza e lista com pontos. */
+.analytics__dash { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 12px; align-items: stretch; }
+.analytics__card--indicators { grid-column: 1 / -1; padding: 0; border: 0; background: transparent; box-shadow: none; }
+.analytics__card--breakdown { grid-column: span 7; }
+.analytics__card--table { grid-column: span 5; }
+.analytics__indicators { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 0; }
+.analytics__indicators .analytics__indicator { padding: 16px 18px; border: 1px solid var(--law-border); border-radius: var(--law-radius-card); background: var(--law-surface); }
+.analytics__indicator dt { font-size: 12px; color: var(--law-ink-soft); }
+.analytics__indicator-row { display: flex; align-items: flex-end; justify-content: space-between; margin-top: 18px; }
+.analytics__indicator dd { margin: 0; font-size: 28px; font-weight: 600; line-height: 1; }
+.analytics__indicator dd.analytics__indicator--red, .analytics__indicator--red { color: light-dark(#B0463A, oklch(0.721 0.141 29.1)); }
+.analytics__cubes { display: grid; grid-template-columns: repeat(10, 6px); gap: 2px; }
+@media (max-width: 1100px) { .analytics__card--breakdown, .analytics__card--table { grid-column: 1 / -1; } .analytics__indicators { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.analytics__card--indicators { animation: none; }
+.analytics__indicator:hover, .analytics__indicator:focus-visible { transform: translateY(-2px); }
+.analytics__indicator:focus-visible { outline: 2px solid light-dark(#3B1F5C, oklch(0.863 0.081 301.7)); outline-offset: 2px; }
+.analytics__live { display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; background: light-dark(#5F6D1A, oklch(0.741 0.106 118.8)); animation: analytics-pulse 1.6s ease-in-out 2; }
+.analytics__indicator dd { font-family: var(--law-font-display); font-size: var(--law-fs-number-xl); line-height: 40px; font-weight: 400; letter-spacing: .02em; color: var(--law-text-main); }
+.analytics__indicator dd.analytics__indicator--red, .analytics__indicator--red { color: var(--law-text-error); }
+.analytics__stamp { font-family: var(--law-font-text); font-size: 12px; line-height: 16px; color: var(--law-text-support); }
+
+/* Regras vindas de charts.css (REI-777): só este componente as desenha, então carregam com ele. */
+.analytics .analytics__card--indicators { background: transparent; border: 0; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.analytics .analytics__indicators .analytics__indicator { background: light-dark(rgb(255 255 255 / .68), oklch(0.245 0.012 300 / 0.68)); border: 1px solid light-dark(rgb(255 255 255 / .9), oklch(0.245 0.012 300 / 0.9)); box-shadow: 0 1px 2px light-dark(rgb(59 31 92 / .06), oklch(0.12 0.03 301.7 / 0.132)), 0 10px 28px light-dark(rgb(59 31 92 / .07), oklch(0.12 0.03 301.7 / 0.154)); backdrop-filter: blur(14px) saturate(1.15); -webkit-backdrop-filter: blur(14px) saturate(1.15); }
+.analytics .analytics__card--indicators:hover, .analytics .analytics__card--indicators:focus-within { box-shadow: none; }
+.analytics__dash { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+.analytics__card--breakdown, .analytics__card--trend { grid-column: span 7; }
+.analytics__card--share, .analytics__card--table { grid-column: span 5; }
+.analytics__card--indicators { grid-column: 1 / -1; }
+@media (max-width: 1100px) { .analytics__card--breakdown, .analytics__card--trend, .analytics__card--share, .analytics__card--table { grid-column: 1 / -1; } }
+
+/* Indicadores: número com unidade e contexto. */
+.analytics__indicator dt { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.analytics__indicator-row { margin-top: 10px; }
+.analytics__indicator dd { display: flex; align-items: baseline; gap: 8px; }
+.analytics__indicator dd small { font-family: var(--law-font-text); font-size: 13px; line-height: 20px; font-weight: 500; letter-spacing: 0; color: var(--law-text-support); }
+.analytics__ctx { margin: 8px 0 0; font-size: 12px; line-height: 16px; color: var(--law-text-support); }
+.analytics__ring-cell { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+.analytics__card--share { display: flex; flex-direction: column; }
+.analytics__card--share .analytics__donut-wrap { flex: 1; align-content: center; grid-template-columns: 190px 1fr; }
+.analytics__card--share .analytics__donut, .analytics__card--share .analytics__donut-center, .analytics__card--share .analytics__donut-box { width: 190px; height: 190px; }
+.analytics__card--share .analytics__donut-list { gap: 12px; }

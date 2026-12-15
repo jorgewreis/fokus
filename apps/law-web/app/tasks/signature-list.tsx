@@ -10,6 +10,7 @@ import {
   signatureStageModel,
   type SignatureListSource,
 } from './signature-stage-model';
+import './signature-list.css';
 
 const TIME_ZONE = 'America/Bahia';
 const day = new Intl.DateTimeFormat('pt-BR', { timeZone: TIME_ZONE, dateStyle: 'short' });

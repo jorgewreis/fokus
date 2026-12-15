@@ -2,6 +2,7 @@
 
 import { Icon } from '@fokus/ui';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import './tool-menu.css';
 
 /** A toolbar menu: one visible button that opens a panel of actions, closed by Escape or an outside press. */
 export function ToolMenu({ label, disabled, children }: { label: string; disabled?: boolean; children: ReactNode }) {

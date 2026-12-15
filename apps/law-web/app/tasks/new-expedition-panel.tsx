@@ -23,6 +23,7 @@ import { confirmDiscardEdits, focusFirstInvalid, listedErrors } from './panel-fo
 import { ProcessBlock, useProcess } from './process-block';
 import { forecastLabel, parseDays } from './schedule';
 import { useNow } from './use-now';
+import './new-expedition-panel.css';
 
 /** Somente leitura: prazo, pontuação, prioridade mínima e regra vêm do modelo; a criação não altera nada disso. */
 type Line = { title: string; days: string; position: number; entry: 'always' | 'optional' | 'conditional'; question?: number;

@@ -39,10 +39,12 @@ Desde 14/12/2026 os ícones vêm do Fokus Icons (conjunto Lucide, licença ISC),
 
 ## CSS inicial por rota
 
-A meta do plano é que cada rota carregue menos de 150 KB de CSS ao abrir. Em 14/12/2026 o maior valor caiu de 274 KB para 182 KB, e 16 das 27 rotas já estão abaixo da meta.
+A meta do plano é que cada rota carregue menos de 150 KB de CSS ao abrir. Em 14/12/2026 o maior valor caiu de 274 KB para 141 KB, e as 27 rotas estão abaixo da meta.
 
 - **Navegadores.** O `apps/law-web/package.json` declara em `browserslist` os navegadores que o Law atende: Chrome e Edge 111, Firefox 121, Safari 16.4. O Firefox 121 é o primeiro com `:has()`, que o Law já usa. Sem essa lista, o Next mirava o Firefox 111, que não conhece `oklch()`, e o CSS repetia cada cor em hex e em `lab()`: um quarto do CSS do Law era essa repetição.
-- **CSS junto do componente.** O `styles.css` guarda só o que vale para todas as telas: o shell, os tokens e o que vários módulos usam. Regra que só um componente desenha vai para um CSS importado pelo próprio componente (por exemplo `tasks/notification-list.css`), e assim só carrega nas rotas que o mostram.
+- **CSS junto do componente.** O `styles.css` guarda só o que vale para todas as telas: o shell, os tokens e o que vários módulos usam. Regra que só um componente desenha vai para um CSS com o nome dele, importado por ele (por exemplo `tasks/task-calendar.css`), e assim só carrega nas rotas que o mostram. O CSS do módulo (`tasks.css`, `processes.css`, `sistema.css`) fica com o que vários componentes dividem.
+- **Importar não é de graça.** No Next, importar qualquer coisa de um arquivo traz junto o CSS que ele importa, e o dos arquivos que ele importa. Por isso ajudantes usados em muitas telas moram em arquivos leves: `analytics/chart-basics.tsx` (`stagger`, `percent`, `Count`) em vez de `analytics/charts.tsx`, e `tasks/workspace-select.tsx` em vez de `tasks/task-workspace.tsx`. A animação de entrada `analytics-rise`, usada por quase todo módulo, fica em `motion.css`.
+- **Visões sob demanda.** Em Tarefas, quadro, calendário, avisos e assinaturas carregam com `next/dynamic` quando são pedidas, e são buscadas logo depois da primeira pintura. O CSS que chega assim entra depois do resto na cascata: um empate de especificidade com outro arquivo passa a ser ganho por ele, então confira os estilos computados ao mover uma visão para carga sob demanda.
 - **Regras mortas.** O teste `apps/law-web/app/css-usage.test.ts` falha se uma regra só usa classes que nenhum componente desenha. Classes que bibliotecas põem no DOM (`react-grid-*`) ficam liberadas.
 - **Orçamento.** `npm run check:css-budget` (depois do build) mostra o CSS de cada rota e falha se alguma passar do limite de `scripts/ci/css-budget.mjs`. O CI roda esse passo depois do E2E. O limite é uma catraca: quando um PR reduzir o CSS, baixe o limite para perto do novo máximo, e nunca o suba sem justificar no PR.
 

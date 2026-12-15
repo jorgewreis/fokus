@@ -1,0 +1,8 @@
+/* Regras vindas de tasks.css (REI-777): só este componente as desenha, então carregam com ele. */
+.tasks-lock { min-width: 0; margin: 0; padding: 0; border: 0; }
+.tasks-filters[hidden] { display: none; }
+.tasks-filters label { display: flex; align-items: center; gap: 6px; color: var(--law-ink-soft); font-size: 12px; }
+.tasks-active-filters { padding: 8px 12px; border-bottom: 1px solid var(--task-line); color: var(--law-ink-soft); font-size: 12px; overflow-wrap: anywhere; }
+.tasks-active-filters strong { color: var(--law-ink); }
+.tasks-report p { margin: 0 0 4px; }
+.tasks-views { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 12px 0; }

@@ -10,13 +10,14 @@ import {
   type LawTaskCustomField,
   type LawTaskListGroup,
   type LawTaskListRow,
-  type LawWorkSpaceSummary,
 } from '@fokus/contracts';
 import type { RowSelectionState } from '@tanstack/react-table';
+import dynamic from 'next/dynamic';
 import { useSearchParams } from 'next/navigation';
 import { addTransitionType, startTransition, useEffect, useState, ViewTransition, type ReactNode } from 'react';
 import { lawGet } from '../../lib/law-api';
 import { useQuery } from '@tanstack/react-query';
+import { WorkspaceSelect } from './workspace-select';
 import { spaceMembersQuery, taskCatalogQuery, useWorkspaces } from '../../lib/law-query';
 import { useLawSession } from '../session-context';
 import { BulkBar, type BulkReport } from './bulk-bar';
@@ -26,12 +27,8 @@ import { ExpeditionList } from './expedition-list';
 import { ExpeditionPanel, TaskDetailPanel } from './item-panel';
 import { NewExpeditionPanel } from './new-expedition-panel';
 import { NewTaskPanel, type NewTaskCatalog } from './new-task-panel';
-import { NotificationList } from './notification-list';
 import { ExpeditionsOverview } from './overview-panel';
 import { emptyFilters, groupKey, hasFilters, personName, plural, priorityLabels, taskQuery, type TaskFilters } from './format';
-import { SignatureList } from './signature-list';
-import { TaskBoard } from './task-board';
-import { TaskCalendar } from './task-calendar';
 import { TaskTable } from './task-table';
 import {
   readTaskDisplayPreferences,
@@ -43,7 +40,21 @@ import { useTaskPreferences } from './use-preferences';
 import { useNotifications } from './use-notifications';
 import { useSignatures } from './use-signatures';
 import { useTaskList } from './use-task-list';
+
+// Quadro, calendário, avisos e assinaturas não abrem com a página: cada visão traz o seu JS e o seu CSS quando é pedida
+// (REI-777, CSS inicial abaixo de 150 KB). Logo depois da primeira pintura o navegador já as busca, então a troca de
+// visão não espera a rede.
+const loadBoard = () => import('./task-board').then((module) => module.TaskBoard);
+const loadCalendar = () => import('./task-calendar').then((module) => module.TaskCalendar);
+const loadNotices = () => import('./notification-list').then((module) => module.NotificationList);
+const loadSignatures = () => import('./signature-list').then((module) => module.SignatureList);
+const viewLoading = () => <LoadingState variant="list" label="Carregando…" />;
+const TaskBoard = dynamic(loadBoard, { loading: viewLoading });
+const TaskCalendar = dynamic(loadCalendar, { loading: viewLoading });
+const NotificationList = dynamic(loadNotices, { loading: viewLoading });
+const SignatureList = dynamic(loadSignatures, { loading: viewLoading });
 import { useAbsentToday, withAbsence } from './absent-today';
+import './task-workspace.css';
 
 type Catalog = {
   workflow: NewTaskCatalog['workflow'];
@@ -85,21 +96,6 @@ export function TaskWorkspace() {
 }
 
 /** Seletor de espaço de trabalho, usado quando a unidade tem mais de um espaço ativo (REI-541). */
-export function WorkspaceSelect({ spaces, value, disabled, onChange }: {
-  spaces: readonly LawWorkSpaceSummary[];
-  value: string;
-  disabled?: boolean;
-  onChange: (spaceId: string) => void;
-}) {
-  return (
-    <label className="tasks-space">Espaço de trabalho
-      <select value={value} disabled={disabled} onChange={(event) => onChange(event.target.value)}>
-        {spaces.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-      </select>
-    </label>
-  );
-}
-
 function Workspaces({ allowed }: { allowed: Allowed }) {
   const spacesQuery = useWorkspaces();
   const spaces = spacesQuery.data ?? null;
@@ -168,6 +164,7 @@ function viewFromParam(value: string | null): 'tasks' | 'board' | 'calendar' {
 }
 
 function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps) {
+  useEffect(() => { void Promise.all([loadBoard(), loadCalendar(), loadNotices(), loadSignatures()]); }, []);
   const absent = useAbsentToday();
   const { session, authorization } = useLawSession();
   const base = `/workspaces/${encodeURIComponent(spaceId)}`;

@@ -8,6 +8,7 @@ import { InclusionsBlock } from './inclusions-block';
 import { LinkedTasksBlock } from './linked-tasks-block';
 import { ProcessSheet } from './process-sheet';
 import { COURT_CONSULTATION_RESTRICTED_NOTE } from './labels';
+import './process-detail.css';
 
 export type PanelPatch = Partial<Pick<LawProcessListItem, 'situation' | 'className' | 'subjects' | 'confidentialityLevel'>>;
 

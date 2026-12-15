@@ -1,0 +1,17 @@
+/* Regras vindas de tasks.css (REI-777): só este componente as desenha, então carregam com ele. */
+.signature-area { padding: 8px 12px; font-size: 13px; }
+.signature-area > p { margin: 0 0 8px; }
+.signature-scroll { overflow-x: auto; }
+.signature-table { width: 100%; border-collapse: collapse; }
+.signature-table th, .signature-table td { padding: 6px 8px; border-bottom: 1px solid var(--task-line); text-align: left; vertical-align: middle; }
+.signature-settings__fields { display: grid; gap: 8px; justify-items: start; max-width: 420px; margin-top: 8px; }
+.signature-settings__fields label { display: grid; gap: 4px; width: 100%; }
+.signature-settings__fields input, .signature-settings__fields select { padding: 6px 8px; border: 1px solid var(--task-line); border-radius: var(--law-radius-md); color: var(--law-ink); background: var(--law-surface); font: inherit; }
+.signature-item__title { font-weight: 600; }
+.signature-item__meta { display: block; margin-top: 2px; font-size: 12px; }
+.signature-item__next, .signature-item__blocked { margin: 6px 0 0; font-size: 12px; font-weight: 400; color: var(--law-ink-soft); }
+.signature-item__history { margin: 6px 0 0; padding-left: 18px; font-size: 12px; font-weight: 400; color: var(--law-ink-soft); }
+.signature-outcome { font-weight: 600; }
+.signature-outcome.is-waiting { color: var(--task-accent, light-dark(#5b3d8f, oklch(0.788 0.123 297.6))); }
+.signature-outcome.is-registered { color: var(--task-done, light-dark(#3d6b4f, oklch(0.755 0.068 156.1))); }
+.signature-outcome.is-blocked { color: var(--task-overdue, light-dark(#a33b2d, oklch(0.747 0.141 30.4))); }

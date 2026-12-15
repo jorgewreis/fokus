@@ -15,7 +15,7 @@
 .inbox__row.is-selected { background: light-dark(#F3EFF8, oklch(0.198 0.013 306)); box-shadow: inset 3px 0 0 light-dark(#3B1F5C, oklch(0.12 0.03 301.7 / 0.6)); }
 .inbox__row.is-read { opacity: .72; }
 .inbox__row.is-unread { font-weight: 500; }
-.inbox__note { margin: 0 0 6px; max-width: 72ch; }
+.inbox__note { margin: 0; max-width: 72ch; }
 .inbox__hint { margin: 0 0 10px; font-size: 12px; }
 .inbox__live { min-height: 1.25em; margin: 0 0 10px; }
 .inbox__live p { margin: 0; }
@@ -78,3 +78,24 @@
 /* No selo colorido do aviso, o ícone usa a cor do selo, inteira. */
 .inbox__icon .law-icon { opacity: 1; }
 a.inbox__primary { display: inline-flex; align-items: center; color: light-dark(#fff, oklch(0.245 0.012 300)); text-decoration: none; }
+
+/* Regras vindas de tasks.css (REI-777): só este componente as desenha, então carregam com ele. */
+.message-preview { margin-top: 16px; padding: 16px; border: 1px solid var(--task-line); border-radius: var(--law-radius-lg); background: light-dark(#fff, oklch(0.245 0.012 300)); animation: mp-in var(--law-motion-duration-base) ease both; }
+.message-preview__head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.message-preview h2 { margin: 0 0 2px; font-size: 16px; }
+.message-preview__table { width: 100%; margin-top: 12px; border-collapse: collapse; font-size: 13px; }
+.message-preview__table th { padding: 6px 8px; text-align: left; font-size: 12px; font-weight: 600; color: light-dark(#5E6B7A, oklch(0.729 0.029 252.1)); }
+.message-preview__table td { padding: 5px 8px; border-top: 1px solid var(--task-line); vertical-align: top; min-height: 28px; }
+.message-preview__table td[colspan] { padding: 0 8px 10px; border-top: 0; }
+.message-preview pre { margin: 6px 0 0; padding: 10px 12px; border: 0; border-radius: var(--law-radius-sm); background: light-dark(#f3f0f6, oklch(0.2 0.009 308.4)); white-space: pre-wrap; font: inherit; font-size: 13px; }
+.message-preview__tag { display: inline-block; padding: 2px 8px; border-radius: var(--law-radius-xs); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.message-preview__tag--ok { color: light-dark(#2f5d1a, oklch(0.792 0.11 137.5)); background: light-dark(#e9f0d9, oklch(0.307 0.028 120.8)); }
+.message-preview__tag--err { color: light-dark(#8f2f25, oklch(0.782 0.127 29.2)); background: light-dark(#f8e3df, oklch(0.314 0.021 30.5)); }
+.message-preview__tag--info { color: light-dark(#3B1F5C, oklch(0.863 0.081 301.7)); background: light-dark(#ece5f4, oklch(0.314 0.019 306.8)); }
+.message-preview__tag--muted { color: light-dark(#5E6B7A, oklch(0.729 0.029 252.1)); background: light-dark(#efedf1, oklch(0.304 0.005 308.4)); }
+.message-preview__toggle { text-align: right; white-space: nowrap; }
+.message-preview__link { padding: 0; border: 0; background: none; font: inherit; font-size: 12px; font-weight: 600; color: light-dark(#3B1F5C, oklch(0.863 0.081 301.7)); cursor: pointer; }
+.message-preview__link:focus-visible { outline: 2px solid light-dark(#3B1F5C, oklch(0.863 0.081 301.7)); outline-offset: 2px; }
+.message-preview__insight { margin: 12px 0 0; padding: 10px 12px; border-radius: var(--law-radius-sm); background: light-dark(#f3f4e6, oklch(0.203 0.018 110.1)); font-size: 13px; }
+@media (prefers-reduced-motion: reduce) { .message-preview { animation: none; } }
+@media (max-width: 720px) { .message-preview__table thead { display: none; } .message-preview__table tr { display: block; padding: 6px 0; } .message-preview__table td { display: block; border: 0; padding: 2px 0; } .message-preview__toggle { text-align: left; } }

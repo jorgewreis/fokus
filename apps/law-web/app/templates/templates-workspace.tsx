@@ -7,13 +7,14 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
 import { fetchLaw, fetchWorkspaces, lawQuery } from '../../lib/law-query';
 import { useLawSession } from '../session-context';
-import { Count, stagger } from '../analytics/charts';
+import { Count, stagger } from '../analytics/chart-basics';
 import { TaskModelsPanel } from './task-models-panel';
 import { FloatingMenu } from '../floating-menu';
 import {
   ENTRY_NAMES, MAX_CONDITIONS, MAX_QUESTIONS, compareVersions, draftFromVersion, summarizeChanges, tasksPayload, validateDraft, type DraftCondition, type DraftTask, type TaskChange, type TaskEntry,
 } from './template-versions';
 import { describeMigration, migrationChangesAnything, previewMigration } from './migration-preview';
+import './templates-workspace.css';
 
 type Data = { space: LawWorkSpaceSummary; templates: LawExpeditionTemplate[] };
 type Mode = { kind: 'view' } | { kind: 'create' } | { kind: 'version' };

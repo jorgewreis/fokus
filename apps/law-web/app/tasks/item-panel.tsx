@@ -46,6 +46,7 @@ import { ModelStagePanel } from './model-stage-panel';
 import { stageProgressModel } from './stage-progress-model';
 import { useNow } from './use-now';
 import { GlyphText } from '../law-icons';
+import './item-panel.css';
 
 const failures: Record<string, string> = {
   work_item_closed: 'O item já foi encerrado e não pode mais ser alterado.',

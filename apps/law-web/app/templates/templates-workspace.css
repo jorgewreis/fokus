@@ -1,0 +1,4 @@
+/* Regras vindas de ../tasks/tasks.css (REI-777): só este componente as desenha, então carregam com ele. */
+.task-table--comfortable th, .task-table--comfortable td { padding: 0 12px; }
+.task-table--comfortable thead th { height: 36px; }
+.task-table--comfortable tbody td { height: 48px; }
