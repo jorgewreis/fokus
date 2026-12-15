@@ -6,6 +6,13 @@ for (const width of [320, 375, 700, 760]) {
     test(`o menu móvel não cobre o cabeçalho ou o conteúdo em ${width}px`, async ({ page }) => {
         await page.setViewportSize({ width, height: 812 });
         await page.mouse.move(width - 10, 800);
+        // Empresas passou para a Página de lista (REI-792 4c): com a lista vazia do servidor simulado
+        // a página cabe em 812px e não haveria o que rolar. Algumas empresas sintéticas garantem a
+        // rolagem que a verificação do cabeçalho fixo, no fim deste teste, precisa.
+        await page.route('**/api/backoffice/companies?**', (route) => route.fulfill({ json: {
+            data: Array.from({ length: 6 }, (_, index) => ({ id: `CMP_SHELL_${index}`, legal_name: `Empresa sintética ${index + 1}`, document_type: 'cnpj', document_number: '11222333000181', status: 'ativa', active_subscriptions: 1, admin_name: 'Admin sintético', admin_email: 'admin@example.test' })),
+            meta: { total: 6, current_page: 1, per_page: 15, last_page: 1 }, summary: {},
+        } }));
         await page.goto('/backoffice/empresas');
         const toggle = page.getByRole('button', { name: 'Abrir menu de navegação' });
         const dialog = page.locator('#backoffice-mobile-navigation');
@@ -98,7 +105,8 @@ for (const width of [320, 375]) {
             await expect(input).toBeVisible();
             const boxes = await input.evaluate((element) => {
                 const rect = (item) => { const r = item.getBoundingClientRect(); return { left: r.left, right: r.right, width: r.width }; };
-                return { input: rect(element), group: rect(element.closest('.fs-input-group')), card: rect(element.closest('.fs-card-panel')) };
+                // Empresas passou para a Página de lista (REI-792 4c): o filtro fica no .backoffice-list-panel, não num .fs-card-panel.
+                return { input: rect(element), group: rect(element.closest('.fs-input-group')), card: rect(element.closest('.fs-card-panel, .backoffice-list-panel')) };
             });
             expect(boxes.input.width).toBeGreaterThan(100);
             expect(boxes.input.right).toBeLessThanOrEqual(boxes.group.right + 1);
