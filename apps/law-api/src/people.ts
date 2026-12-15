@@ -35,7 +35,7 @@ import {
   type LawProcessPersonRole,
 } from '@fokus/contracts';
 import { isValidCpf, type LawSession } from '@fokus/auth';
-import { processVisibilitySql, type LawRole } from './authorization.js';
+import { hasLawPermission, processVisibilitySql, type LawRole } from './authorization.js';
 import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js';
 import { lawContext } from './permission-gate.js';
 import { maskDocument, pickMainDocument } from './document-mask.js';
@@ -60,7 +60,7 @@ type AddressRow = RowDataPacket & {
 type PhoneRow = RowDataPacket & { phoneNumber: string; label: string | null; category: LawPhoneCategory | null; isPrimary: number | boolean };
 type WhatsappRow = RowDataPacket & { phoneNumber: string; label: string | null; isPrimary: number | boolean };
 type LinkedProcessRow = RowDataPacket & {
-  cnjDigits: string; role: LawProcessPersonRole; className: string | null; confidentialityLevel: number; linkedAt: Date | string; readable: number | boolean;
+  cnjDigits: string; role: LawProcessPersonRole; className: string | null; confidentialityLevel: number; linkedAt: Date | string;
 };
 type DuplicateRow = RowDataPacket & { personId: string; fullName: string };
 type EmailRow = RowDataPacket & { email: string };
@@ -445,8 +445,7 @@ export class PeopleService {
   }
 
   /**
-   * Processos em que a pessoa atua, com o papel em cada um (REI-742). O sigilo é aplicado no banco com a mesma regra da
-   * lista de processos; os que o perfil não lê entram só na contagem, sem número nem classe.
+   * Processos que o perfil pode ler, com o papel da pessoa. A mesma regra do Acervo limita os vínculos no banco.
    */
   async processesOf(session: LawSession, role: LawRole, personId: string): Promise<LawPersonProcesses> {
     const key = [session.tenant.organizationId, session.tenant.unitId, personId];
@@ -455,18 +454,16 @@ export class PeopleService {
     const visibility = processVisibilitySql('p', session, role);
     const [rows] = await this.pool.execute<LinkedProcessRow[]>(`
       SELECT p.cnj_digits AS cnjDigits, l.role_code AS role, p.class_name AS className,
-        p.confidentiality_level AS confidentialityLevel, l.created_at AS linkedAt, ${visibility.sql} AS readable
+        p.confidentiality_level AS confidentialityLevel, l.created_at AS linkedAt
       FROM law_process_people l
       JOIN law_processes p ON p.organization_id = l.organization_id AND p.unit_id = l.unit_id AND p.process_id = l.process_id
-      WHERE l.organization_id = ? AND l.unit_id = ? AND l.person_id = ?
-      ORDER BY l.created_at DESC, p.cnj_digits`, [...visibility.values, ...key]);
-    const readable = rows.filter((row) => Boolean(row.readable));
+      WHERE l.organization_id = ? AND l.unit_id = ? AND l.person_id = ? AND ${visibility.sql}
+      ORDER BY l.created_at DESC, p.cnj_digits`, [...key, ...visibility.values]);
     return {
-      processes: readable.map((row) => ({
+      processes: rows.map((row) => ({
         cnj: formatCnjNumber(row.cnjDigits), role: row.role, className: row.className,
         confidentialityLevel: Number(row.confidentialityLevel), linkedAt: toIso(row.linkedAt),
       })),
-      hiddenCount: rows.length - readable.length,
     };
   }
 
@@ -663,8 +660,10 @@ export function registerPeopleRoutes(app: FastifyInstance, pool: Pool, secret: s
     },
     config: { permission: 'person.read' },
   }, async (request) => {
-    const { session } = lawContext(request);
-    return { ...await people.summary(session, new Date(), request.query.document), byRole: await new ProcessPeopleService(pool).countByRole(session) };
+    const { session, authorization } = lawContext(request);
+    const summary = await people.summary(session, new Date(), request.query.document);
+    if (!hasLawPermission(authorization, 'process.read')) return summary;
+    return { ...summary, byRole: await new ProcessPeopleService(pool).countByRole(session, authorization.role) };
   });
 
   // Lista paginada por cursor (etapa 3 do plano de 12/12): `limit` até 200 (o padrão), `cursor` o que a página anterior devolveu em `nextCursor`.
@@ -713,13 +712,13 @@ export function registerPeopleRoutes(app: FastifyInstance, pool: Pool, secret: s
 
   app.get<{ Params: { id: string } }>('/people/:id/processes', {
     schema: { params: personIdParams, response: { 200: lawPersonProcessesSchema, 403: errorResponse, 404: errorResponse } },
-    config: { permission: 'person.read', errors: invalidPerson },
+    config: { permission: ['person.read', 'process.read'], errors: invalidPerson },
   }, async (request) => {
     const { session, authorization } = lawContext(request);
     return people.processesOf(session, authorization.role, request.params.id);
   });
 
-  // Exclusão (REI-746): quem tem a permissão person.delete (por padrão magistrada e chefia), e só de pessoa sem vínculo com processo.
+  // Exclusão (REI-746/820): person.delete é efetiva para quem pode ver todos os graus de sigilo da unidade.
   app.delete<{ Params: { id: string } }>('/people/:id', {
     schema: { params: personIdParams, response: { 403: errorResponse, 404: errorResponse, 409: errorResponse } },
     config: { permission: 'person.delete', errors: invalidPerson },

@@ -21,6 +21,7 @@ import {
 
 import { phoneDigitsOf, usePersonProcesses, placeholders, COMPANY_LIMIT, useCompanies, companyChoices, Section, EntryBox, EntryItems, EntryItem } from './person-parts';
 import { addDays, todayInCourt } from '../../lib/dates';
+import { useLawSession } from '../session-context';
 
 const failures: Record<string, string> = {
   invalid_person: 'Confira os dados informados. Telefone brasileiro precisa de DDD válido (celular com 9 dígitos, fixo com 8) e a data de nascimento precisa ser anterior a hoje.',
@@ -45,7 +46,7 @@ export type PersonDialogTarget = { mode: 'create' } | { mode: 'open'; personId: 
 export function PersonDialog({ target, canManage, canDelete = false, onCancel, onSaved, onDeleted }: {
   target: PersonDialogTarget;
   canManage: boolean;
-  /** Quem tem a permissão person.delete (por padrão magistrada e chefia) exclui pessoa sem vínculo com processo (REI-746). */
+  /** Permissão efetiva de exclusão, sujeita à integridade dos vínculos na API (REI-746/820). */
   canDelete?: boolean;
   onCancel: () => void;
   onSaved: (person: LawPersonDetail, created: boolean) => void;
@@ -99,7 +100,9 @@ function PersonForm({ title, person, editable, canDelete, onCancel, onSaved, onD
   const [problem, setProblem] = useState<string | null>(null);
   // Pessoas de mesmo nome apontadas pela API; o cadastro só segue com a confirmação (REI-705).
   const [homonyms, setHomonyms] = useState<ReadonlyArray<{ id: string; fullName: string }> | null>(null);
-  const processes = usePersonProcesses(person?.id ?? null);
+  const { authorization } = useLawSession();
+  const canReadProcesses = Boolean(authorization?.permissions.includes('process.read'));
+  const processes = usePersonProcesses(canReadProcesses ? person?.id ?? null : null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   // Hoje no calendário da unidade: depois das 21h, o dia em UTC já é o seguinte.
   const today = todayInCourt();
@@ -554,13 +557,13 @@ function PersonForm({ title, person, editable, canDelete, onCancel, onSaved, onD
           </Section>
         )}
       </fieldset>
-      {person && (
+      {person && canReadProcesses && (
         <section className="people-form__section" aria-label="Processos em que atua">
           <h3>Processos em que atua</h3>
           {processes.status === 'loading' && <LoadingState variant="list" label="Carregando os processos…" count={3} />}
           {processes.status === 'failed' && <p className="panel-error" role="alert">Não foi possível carregar os processos desta pessoa.</p>}
-          {processes.status === 'ready' && processes.data.processes.length === 0 && processes.data.hiddenCount === 0 && person.members.length === 0 && (
-            <p className="panel-note">Esta pessoa não está vinculada a nenhum processo.</p>
+          {processes.status === 'ready' && processes.data.processes.length === 0 && (
+            <p className="panel-note">Nenhum processo disponível para consulta nesta ficha.</p>
           )}
           {processes.status === 'ready' && processes.data.processes.length > 0 && (
             <DataTable className="task-table people-table" rows={processes.data.processes} getRowId={(process) => `${process.cnj}-${process.role}`}
@@ -569,11 +572,6 @@ function PersonForm({ title, person, editable, canDelete, onCancel, onSaved, onD
                 { id: 'role', header: 'Papel', cell: (process) => LAW_PROCESS_PERSON_ROLE_LABELS[process.role] },
                 { id: 'class', header: 'Classe', cell: (process) => process.className ?? '—' },
               ]} />
-          )}
-          {processes.status === 'ready' && processes.data.hiddenCount > 0 && (
-            <p className="panel-note">
-              Atua também em {processes.data.hiddenCount} {processes.data.hiddenCount === 1 ? 'processo' : 'processos'} com sigilo que seu perfil não pode ver.
-            </p>
           )}
         </section>
       )}
@@ -592,7 +590,7 @@ function PersonForm({ title, person, editable, canDelete, onCancel, onSaved, onD
         <Button appearance="subtle" onClick={onCancel} isDisabled={saving}>{editable ? 'Cancelar' : 'Fechar'}</Button>
         {editable && <Button type="submit" appearance="primary" isDisabled={saving}>{person ? 'Salvar alterações' : 'Cadastrar'}</Button>}
       </div>
-      {person && canDelete && processes.status === 'ready' && processes.data.processes.length === 0 && processes.data.hiddenCount === 0 && (
+      {person && canDelete && processes.status === 'ready' && processes.data.processes.length === 0 && (
         <div className="people-form__section">
           {confirmingDelete ? (
             <>

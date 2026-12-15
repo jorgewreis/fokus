@@ -70,7 +70,7 @@ function Board({ canManage }: { canManage: boolean }) {
         {summary.byRole && (
           <section aria-label="Pessoas por papel nos processos">
             <PanelHeading text="Pessoas por papel nos processos" />
-            <p className="panel-note">O papel de cada pessoa é definido no vínculo com o processo. Cada pessoa tem um só papel por processo.</p>
+            <p className="panel-note">Os totais incluem os processos que seu perfil pode consultar. Cada pessoa tem um só papel por processo.</p>
             <ul className="people-roles">
               {LAW_PROCESS_PERSON_ROLES.map((role) => (
                 <li key={role}><span>{LAW_PROCESS_PERSON_ROLE_LABELS[role]}</span><strong>{summary.byRole?.[role] ?? 0}</strong></li>

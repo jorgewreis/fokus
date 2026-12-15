@@ -1258,7 +1258,7 @@ export interface LawPersonProcess {
   confidentialityLevel: number;
   linkedAt: string;
 }
-export interface LawPersonProcesses { processes: LawPersonProcess[]; hiddenCount: number }
+export interface LawPersonProcesses { processes: LawPersonProcess[] }
 export declare const lawPersonProcessSchema: Record<string, unknown>;
 export declare const lawPersonProcessesSchema: Record<string, unknown>;
 export declare const lawPersonWhatsappSchema: Record<string, unknown>;

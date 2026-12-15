@@ -174,17 +174,20 @@ export function resolveLawAuthorization(input: {
     if (override.effect === 'grant') permissions.add(override.permission);
     else permissions.delete(override.permission);
   }
+  const role = primaryRole(roles);
   if (input.substitute) {
     for (const permission of ['work.assign', 'work.confirm_assignment'] as const) {
       if (!input.overrides.some((override) => override.permission === permission && override.effect === 'deny')) permissions.add(permission);
     }
   }
   // Capacidades de alto impacto ficam presas aos perfis que as devem ter, mesmo com ajustes na união.
-  if (!roles.some((role) => ['judge', 'lead'].includes(role))) {
+  if (!readsEveryGrade(role)) {
     permissions.delete('process.inclusions.manage');
     // O motivo de um afastamento é dado sensível: só a magistrada e a chefia o gerenciam (REI-715).
     permissions.delete('absences.manage');
   }
+  // Uma tentativa de exclusão distinguiria contatos com vínculos invisíveis dos demais (REI-820).
+  if (!readsEveryGrade(role) || !permissions.has('process.read')) permissions.delete('person.delete');
   // Convidar e cadastrar pessoas (REI-727) é da chefia e do administrador; o magistrado e o servidor não herdam.
   if (!roles.some((role) => ['administrator', 'lead'].includes(role))) permissions.delete('members.invite');
   if (!roles.includes('administrator')) {
@@ -195,7 +198,6 @@ export function resolveLawAuthorization(input: {
   } else {
     permissions.add('profiles.manage');
   }
-  const role = primaryRole(roles);
   return {
     role,
     roles,

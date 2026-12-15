@@ -1514,11 +1514,9 @@ export const lawPersonProcessSchema = {
   },
 };
 export const lawPersonProcessesSchema = {
-  type: 'object', additionalProperties: false, required: ['processes', 'hiddenCount'],
+  type: 'object', additionalProperties: false, required: ['processes'],
   properties: {
     processes: { type: 'array', items: lawPersonProcessSchema },
-    /** Vínculos em processos que o perfil não pode ler; só o total, sem identificar. */
-    hiddenCount: { type: 'integer', minimum: 0 },
   },
 };
 

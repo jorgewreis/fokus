@@ -289,7 +289,7 @@ export function registerLawAuthentication(app: FastifyInstance, options: AuthOpt
   const accountLimiter = new FixedWindowLimiter(limits.perAccount);
   const tooManyRequests = (request: FastifyRequest, reply: FastifyReply, scope: 'ip' | 'account', retryAfterSeconds: number) => {
     // Sem tenant não há trilha de auditoria da unidade; o registro vai para o log estruturado, sem token nem cookie.
-    request.log.warn({ event: 'auth_rate_limited', scope, route: request.routeOptions.url, ip: request.ip }, 'auth attempts limited');
+    request.log.warn({ event: 'auth_rate_limited', scope, route: request.routeOptions.url }, 'auth attempts limited');
     return reply.header('Cache-Control', 'no-store').header('Retry-After', String(retryAfterSeconds)).code(429).send({ error: 'too_many_requests' });
   };
   // Roda antes de ler o corpo e de validar o token: recusar barato é o ponto.

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
-import type { Pool, RowDataPacket } from 'mysql2/promise';
+import type { Pool, PoolConnection, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
 import {
   LAW_PROCESS_PERSON_ROLES,
   lawProcessPeopleSchema,
@@ -13,7 +13,7 @@ import {
   type LawProcessPersonRole,
 } from '@fokus/contracts';
 import type { LawSession } from '@fokus/auth';
-import type { LawRole } from './authorization.js';
+import { processVisibilitySql, type LawRole } from './authorization.js';
 import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js';
 import { ModuleAccessService } from './module-access.js';
 import { lawContext } from './permission-gate.js';
@@ -173,24 +173,38 @@ export class ProcessPeopleService {
   }
 
   async unlink(session: LawSession, processId: string, personId: string): Promise<void> {
-    const [result] = await this.pool.execute<RowDataPacket[] & { affectedRows: number }>(
-      'DELETE FROM law_process_people WHERE organization_id = ? AND unit_id = ? AND process_id = ? AND person_id = ?',
-      [session.tenant.organizationId, session.tenant.unitId, processId, personId]);
-    if (!(result as unknown as { affectedRows: number }).affectedRows) throw new ProcessPersonLinkNotFoundError();
-    await this.audit(session, 'process.person.unlinked', processId, { personId });
+    const connection = await this.pool.getConnection();
+    try {
+      await connection.beginTransaction();
+      const [result] = await connection.execute<ResultSetHeader>(
+        'DELETE FROM law_process_people WHERE organization_id = ? AND unit_id = ? AND process_id = ? AND person_id = ?',
+        [session.tenant.organizationId, session.tenant.unitId, processId, personId]);
+      if (result.affectedRows !== 1) throw new ProcessPersonLinkNotFoundError();
+      await this.audit(session, 'process.person.unlinked', processId, { personId }, connection);
+      await connection.commit();
+    } catch (error) {
+      await connection.rollback();
+      throw error;
+    } finally {
+      connection.release();
+    }
   }
 
-  private async audit(session: LawSession, action: string, processId: string, data: Record<string, unknown>): Promise<void> {
-    await this.pool.execute(`INSERT INTO law_audit_events (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
+  private async audit(session: LawSession, action: string, processId: string, data: Record<string, unknown>, database: Pool | PoolConnection = this.pool): Promise<void> {
+    await database.execute(`INSERT INTO law_audit_events (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
       VALUES (?, ?, ?, ?, ?, ?, 'process', ?, ?)`, [randomUUID(), session.tenant.organizationId, session.tenant.unitId, session.issuer, session.subject, action, processId, JSON.stringify(data)]);
   }
 
-  /** Pessoas distintas por papel em toda a unidade, para o painel de Pessoas. */
-  async countByRole(session: LawSession): Promise<Record<LawProcessPersonRole, number>> {
+  /** Pessoas distintas por papel nos processos que o perfil pode ler. */
+  async countByRole(session: LawSession, role: LawRole): Promise<Record<LawProcessPersonRole, number>> {
+    const counts = Object.fromEntries(LAW_PROCESS_PERSON_ROLES.map((key) => [key, 0])) as Record<LawProcessPersonRole, number>;
+    const visibility = processVisibilitySql('p', session, role);
     const [rows] = await this.pool.execute<Array<RowDataPacket & { role: LawProcessPersonRole; total: number | string }>>(
-      `SELECT role_code AS role, COUNT(DISTINCT person_id) AS total FROM law_process_people WHERE organization_id = ? AND unit_id = ? GROUP BY role_code`,
-      [session.tenant.organizationId, session.tenant.unitId]);
-    const counts = Object.fromEntries(LAW_PROCESS_PERSON_ROLES.map((role) => [role, 0])) as Record<LawProcessPersonRole, number>;
+      `SELECT l.role_code AS role, COUNT(DISTINCT l.person_id) AS total FROM law_process_people AS l
+       JOIN law_processes AS p ON p.organization_id = l.organization_id AND p.unit_id = l.unit_id AND p.process_id = l.process_id
+       WHERE l.organization_id = ? AND l.unit_id = ? AND ${visibility.sql}
+       GROUP BY l.role_code`,
+      [session.tenant.organizationId, session.tenant.unitId, ...visibility.values]);
     for (const row of rows) counts[row.role] = Number(row.total);
     return counts;
   }

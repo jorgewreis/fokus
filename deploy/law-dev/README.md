@@ -35,6 +35,14 @@ Desde 05/12/2026 o módulo é exibido num iframe do shell da Vara e publicado em
 
 3. Instale o PM2 para o usuário do site (`npm install -g pm2`) e registre a inicialização automática (`pm2 startup`).
 
+### Logs do vhost do Law
+
+Use o formato `law_private` e o `map` de [`infra/law/nginx.conf`](../../infra/law/nginx.conf) no contexto `http` do Nginx. Aplique esse formato apenas ao `access_log` do vhost Law, preservando o caminho e a rotação dos arquivos de cada ambiente. O formato registra método, serviço, status, duração e identificadores gerados. `upstreamRequestId` permite localizar a mesma requisição no log da API.
+
+Configure `error_log /dev/null;` no bloco `server` do Law. O log de erro HTTP nativo do Nginx pode incluir a URL completa. Consulte os status 4xx e 5xx pelo log de acesso sanitizado, erros da aplicação no PM2 e erros de inicialização do Nginx no log global. Confira o vhost de 80 e 443 e a configuração herdada de locais e includes para evitar um segundo log de acesso com a URL.
+
+Em DEV, verifique a sintaxe e confira uma requisição sintética com marcadores de caminho, query, cabeçalho e corpo. O registro deve conter apenas os campos do formato, com o `upstreamRequestId` igual ao `x-request-id` da resposta da API. A configuração do CloudPanel é aplicada separadamente ao deploy do código.
+
 ## 3. Cliente OIDC no Fokus Cloud
 
 O administrador do Fokus Cloud cadastra um cliente OIDC para o módulo, com redirect URI `https://law.ios1vcrime.com.br/auth/callback`, escopo `openid`, PKCE obrigatório e MFA exigido. O token deve trazer `email_verified=true`, `acr` e `amr` com MFA, além da claim de CPF, conforme o REI-505 e o REI-535. Guarde o `client_id` e o emissor para os arquivos de ambiente.
