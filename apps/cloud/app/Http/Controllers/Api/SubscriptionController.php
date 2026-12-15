@@ -13,6 +13,7 @@ use App\Services\PendingSubscriptionVoucher;
 use App\Services\PlatformAudit;
 use App\Services\PrefixedUlid;
 use App\Services\SubscriptionChangeManager;
+use App\Services\VoucherAttemptLimiter;
 use App\Services\VoucherManager;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -238,7 +239,8 @@ class SubscriptionController extends Controller
         $openSubscription = DB::table('subscriptions')->where('company_id', $companyId)->where('product_id', $product->id)->where('status', '!=', 'encerrada')->first();
         abort_if($openSubscription && ! $this->isExpiredFreeTrial($openSubscription), 409, 'Já existe uma assinatura não encerrada para este produto.');
         $voucher = ! empty($data['voucher_code'])
-            ? $vouchers->findEligible($data['voucher_code'], $product->id, $companyId, array_column($data['items'], 'module_code'), $data['plan_code'] ?? null)
+            ? app(VoucherAttemptLimiter::class)->attempt($companyId, $request->user()?->id, $request->ip(),
+                fn () => $vouchers->findEligible($data['voucher_code'], $product->id, $companyId, array_column($data['items'], 'module_code'), $data['plan_code'] ?? null))
             : null;
         $attemptId = $previousAttempt?->id ?: PrefixedUlid::make('BCA');
         if (! $previousAttempt) {
