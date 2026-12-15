@@ -1,42 +1,42 @@
 {
-  "measuredAt": "2026-11-22T17:23:46.106Z",
+  "measuredAt": "2026-12-15T16:40:17.545Z",
   "unit": "bytes",
   "files": {
     "css/layout.min.css": {
-      "bytes": 31306,
-      "gzipBytes": 6350
+      "bytes": 31263,
+      "gzipBytes": 6406
     },
     "css/forms.min.css": {
-      "bytes": 46394,
-      "gzipBytes": 8855
+      "bytes": 45885,
+      "gzipBytes": 8795
     },
     "css/components.min.css": {
-      "bytes": 118131,
-      "gzipBytes": 20401
+      "bytes": 116758,
+      "gzipBytes": 20312
     },
     "css/helpers.min.css": {
-      "bytes": 187467,
-      "gzipBytes": 23414
+      "bytes": 181525,
+      "gzipBytes": 23231
     },
     "css/fokus-utilities.min.css": {
-      "bytes": 187475,
-      "gzipBytes": 23417
+      "bytes": 181533,
+      "gzipBytes": 23234
     },
     "css/fokus-helpers.min.css": {
-      "bytes": 21258,
-      "gzipBytes": 5020
+      "bytes": 21249,
+      "gzipBytes": 5018
     },
     "css/fonts.min.css": {
-      "bytes": 1505,
-      "gzipBytes": 409
+      "bytes": 1453,
+      "gzipBytes": 404
     },
     "css/fokus.min.css": {
-      "bytes": 323088,
-      "gzipBytes": 43573
+      "bytes": 315248,
+      "gzipBytes": 43295
     },
     "js/fokus.min.js": {
-      "bytes": 121659,
-      "gzipBytes": 26883
+      "bytes": 122146,
+      "gzipBytes": 27001
     }
   }
 }

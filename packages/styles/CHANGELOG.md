@@ -2,8 +2,30 @@
 
 ## [Unreleased]
 
+## [3.0.1] - 2026-12-15
+
+Primeira publicação a partir do monorepo `jorgewreis/fokus`, pela tag
+`styles-v3.0.1`.
+
+### Security
+
+- `cssnano` sobe de 8 para 10. O preset do cssnano 8 trazia
+  `postcss-svgo` → `svgo` 4.1 → `css-what` 7, afetado pelos avisos
+  GHSA-2xp8-p559-r942, GHSA-4x64-245j-54h4 e GHSA-9j36-46c5-8qff (sem correção
+  na linha do svgo). O cssnano 10 não depende mais do svgo, e o `npm audit`
+  das dependências de produção do pacote fica zerado. O CSS minificado sai
+  cerca de 2% menor (`fokus.min.css`: 323.088 → 315.248 bytes).
+- Dependências de desenvolvimento: `glob` 14.0.9 e `minimatch` 11.0.13
+  (GHSA-cf2h-pxjq-68xw, GHSA-c859-jr93-m5j4, GHSA-c6wh-w8c3-cv3g,
+  GHSA-qxr8-q827-836c). Não entram no pacote publicado.
+
 ### Changed
 
+- `.fs-tag-rounded` usa `var(--fs-radius-sm)` no lugar de `999px`: nenhuma
+  tag ou badge do sistema usa raio de pílula (REI-536).
+- `engines.node` passa a `^22.22.3 || ^24.15.0 || >=26.0.0`, alinhado às
+  versões em que o CI do monorepo roda. Só faz diferença para quem instala
+  com `--engine-strict`.
 - A publicação de `fokus-styles` em `.github/workflows/styles-release.yml`
   passa a usar npm Trusted Publishing (OIDC): Node 24, npm >= 11.5.1,
   `id-token: write` e `npm publish --provenance --access public`, sem secret
