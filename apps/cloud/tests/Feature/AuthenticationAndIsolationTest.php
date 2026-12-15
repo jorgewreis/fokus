@@ -224,6 +224,17 @@ class AuthenticationAndIsolationTest extends TestCase
         $this->assertSame(5, $during->failed_login_attempts);
         $this->assertTrue($lockedUntil->equalTo($during->locked_until), 'O bloqueio não pode ser renovado por tentativas durante ele.');
 
+        // A senha correta durante o bloqueio também recebe a mesma resposta, sem renovar o bloqueio.
+        $this->postJson('/api/auth/login', ['document' => '111.444.777-35', 'password' => 'SenhaSegura!2026'])
+            ->assertStatus(422)->assertExactJson($expected);
+        $this->assertGuest();
+        $stillLocked = $user->fresh();
+        $this->assertSame(5, $stillLocked->failed_login_attempts);
+        $this->assertTrue($lockedUntil->equalTo($stillLocked->locked_until), 'O bloqueio não pode ser renovado pela senha correta durante ele.');
+
+        // Todas as falhas, inclusive as do período bloqueado, continuam auditadas.
+        $this->assertSame(3, DB::table('platform_audit_events')->where('action', 'customer.login_failed')->where('entity_id', $user->id)->count());
+
         // Passados os 30 minutos da quinta falha, a senha correta entra e zera o contador.
         $this->travel(21)->minutes();
         $this->postJson('/api/auth/login', ['document' => '111.444.777-35', 'password' => 'SenhaSegura!2026'])->assertOk();

@@ -20,12 +20,17 @@ class EnsureCompanyContext
             return response()->json(['message' => 'Selecione a empresa ativa para continuar.'], 409);
         }
 
+        // O vínculo só vale com a própria empresa ativa e não removida: empresa suspensa ou removida pelo
+        // backoffice não mantém contexto, mesmo que o vínculo da pessoa continue ativo.
         $membership = DB::table('company_memberships as membership')
             ->join('roles', 'roles.id', '=', 'membership.role_id')
+            ->join('companies as company', 'company.id', '=', 'membership.company_id')
             ->where('membership.company_id', $companyId)
             ->where('membership.user_id', $request->user()->id)
             ->where('membership.status', 'ativo')
             ->whereNull('membership.deleted_at')
+            ->where('company.status', 'ativa')
+            ->whereNull('company.deleted_at')
             ->select('membership.*', 'roles.code as role')
             ->first();
 

@@ -343,9 +343,21 @@ class AuthController extends Controller
     public function selectCompany(Request $request)
     {
         $data = $request->validate(['company_id' => ['required', 'string', 'size:30']]);
-        $membership = DB::table('company_memberships')->where('company_id', $data['company_id'])
-            ->where('user_id', $request->user()->id)->where('status', 'ativo')->whereNull('deleted_at')->first();
-        abort_unless($membership, 403, 'Sem acesso a esta empresa.');
+        // Mesma regra do EnsureCompanyContext: vínculo ativo com empresa ativa e não removida.
+        $membership = DB::table('company_memberships as membership')
+            ->join('companies as company', 'company.id', '=', 'membership.company_id')
+            ->where('membership.company_id', $data['company_id'])->where('membership.user_id', $request->user()->id)
+            ->where('membership.status', 'ativo')->whereNull('membership.deleted_at')
+            ->where('company.status', 'ativa')->whereNull('company.deleted_at')
+            ->select('membership.id')->first();
+        if (! $membership) {
+            // Empresa indisponível não pode continuar como contexto desta sessão.
+            if ($request->session()->get('active_company_id') === $data['company_id']) {
+                $request->session()->forget('active_company_id');
+                $request->session()->save();
+            }
+            abort(403, 'Sem acesso a esta empresa.');
+        }
         $request->session()->put('active_company_id', $data['company_id']);
         $request->session()->save();
 
@@ -366,11 +378,14 @@ class AuthController extends Controller
         if (! empty($payload['new_email'])) {
             app(AuditRecorder::class)->platform(null, 'customer.email_change.confirmed', 'user', $user->id, metadata: ['fields' => ['email']], after: ['fields' => ['email']], request: $request, actorType: 'customer');
         }
-        if (! empty($payload['company_id'])) {
-            DB::table('companies')->where('id', $payload['company_id'])->where('created_by', $user->id)
+        // A empresa criada no cadastro fica pendente até o e-mail ser confirmado. Sem company_id no token
+        // (reenvio feito depois de a sessão perder o contexto), vale a empresa pendente da própria pessoa.
+        $pendingCompanyId = ! empty($payload['company_id']) ? $payload['company_id'] : $this->pendingOwnCompanyId($user);
+        if ($pendingCompanyId) {
+            DB::table('companies')->where('id', $pendingCompanyId)->where('created_by', $user->id)
                 ->where('status', 'pendente')->update(['status' => 'ativa', 'updated_at' => now(), 'version' => DB::raw('version + 1')]);
         }
-        $companyId = ! empty($payload['company_id']) ? $payload['company_id'] : $this->firstCompanyId($user);
+        $companyId = $pendingCompanyId ?: $this->firstCompanyId($user);
         $this->authenticateIntoSession($request, $user, $companyId);
         $returnTo = data_get($payload, 'return_to', '/portal');
         if (! in_array($returnTo, ['/portal', '/portal/fokus-law', '/portal/fokus-law/assinatura', '/contratar/fokus-law', '/assinaturas/fokus-law', '/assinaturas/fokus-lead'], true)) {
@@ -386,7 +401,9 @@ class AuthController extends Controller
             'return_to' => ['nullable', Rule::in(['/portal', '/portal/fokus-law', '/portal/fokus-law/assinatura', '/contratar/fokus-law', '/assinaturas/fokus-lead'])],
         ])['return_to'] ?? '/portal';
         $this->sendToken($request->user(), 'email_verification', '/verificar-email', [
-            'company_id' => $request->session()->get('active_company_id'),
+            // O contexto de empresa pendente não sobrevive às rotas com EnsureCompanyContext (REI-175), então
+            // a empresa a ativar vem do banco, e a sessão fica como alternativa.
+            'company_id' => $this->pendingOwnCompanyId($request->user()) ?? $request->session()->get('active_company_id'),
             'return_to' => $returnTo,
             'offer_intent' => $request->session()->get('law_offer_intent'),
         ]);
@@ -754,7 +771,8 @@ class AuthController extends Controller
 
         return DB::table('company_memberships as membership')->join('companies as company', 'company.id', '=', 'membership.company_id')
             ->join('roles as role', 'role.id', '=', 'membership.role_id')->where('membership.user_id', $user->id)
-            ->where('membership.status', 'ativo')->whereNull('membership.deleted_at')->whereNull('company.deleted_at')
+            ->where('membership.status', 'ativo')->whereNull('membership.deleted_at')
+            ->where('company.status', 'ativa')->whereNull('company.deleted_at')
             ->leftJoinSub($lawNames, 'law_name', 'law_name.company_id', '=', 'company.id')
             ->select('company.id', DB::raw('COALESCE(law_name.public_name, company.legal_name) as name'), 'company.legal_name as legal_name', 'role.code as role')
             ->orderBy('company.legal_name')->get()->unique('id')->values()->all();
@@ -801,7 +819,20 @@ class AuthController extends Controller
 
     private function firstCompanyId(User $user): ?string
     {
-        return DB::table('company_memberships')->where('user_id', $user->id)->where('status', 'ativo')->whereNull('deleted_at')->value('company_id');
+        // Mesma regra do EnsureCompanyContext: só empresa ativa e não removida vira contexto.
+        return DB::table('company_memberships as membership')->join('companies as company', 'company.id', '=', 'membership.company_id')
+            ->where('membership.user_id', $user->id)->where('membership.status', 'ativo')->whereNull('membership.deleted_at')
+            ->where('company.status', 'ativa')->whereNull('company.deleted_at')
+            ->orderBy('company.legal_name')->value('membership.company_id');
+    }
+
+    /** Empresa que a própria pessoa cadastrou e que aguarda a confirmação do e-mail para ser ativada. */
+    private function pendingOwnCompanyId(User $user): ?string
+    {
+        return DB::table('companies as company')->join('company_memberships as membership', 'membership.company_id', '=', 'company.id')
+            ->where('company.created_by', $user->id)->where('company.status', 'pendente')->whereNull('company.deleted_at')
+            ->where('membership.user_id', $user->id)->where('membership.status', 'ativo')->whereNull('membership.deleted_at')
+            ->orderByDesc('company.created_at')->value('company.id');
     }
 
     private function authenticateIntoSession(Request $request, User $user, ?string $companyId = null, bool $recordAccess = true): void
