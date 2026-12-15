@@ -50,6 +50,26 @@ test('summarises the expedition list with indicators, insight and charts', async
   await expect(summary.getByRole('img', { name: '33% das tarefas vencidas' })).toBeVisible();
 });
 
+test('the task legend reflows at 320px independently of the scrollable table (REI-825)', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  await mockApi(page, signedIn);
+  await page.goto('/tasks');
+
+  const chart = page.getByRole('article', { name: 'Situação dos prazos' });
+  await expect(chart.getByRole('img', { name: '33% das tarefas vencidas' })).toBeVisible();
+  await expect(chart.getByRole('listitem')).toHaveText(['Vencidas1', 'Vencem hoje0', 'No prazo2']);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  const legend = await chart.getByRole('list').boundingBox();
+  const donut = await chart.getByRole('img').boundingBox();
+  expect(legend!.y).toBeGreaterThanOrEqual(donut!.y + donut!.height);
+  expect(legend!.x + legend!.width).toBeLessThanOrEqual(320);
+  const filter = page.getByRole('button', { name: 'Filtros', exact: true });
+  await expect(filter).toBeEnabled();
+  await expect.poll(() => page.locator('.task-table-scroll').evaluate((table) => table.scrollWidth > table.clientWidth)).toBe(true);
+  await filter.press('Enter');
+  await expect(filter).toHaveAttribute('aria-expanded', 'true');
+});
+
 test('shows the criteria behind the position of a task', async ({ page }) => {
   await mockApi(page, signedIn);
   await page.goto('/tasks');
