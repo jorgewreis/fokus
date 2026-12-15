@@ -2036,6 +2036,7 @@ class BackofficeController extends Controller
         abort_if($data === [], 422, 'Informe ao menos um campo do voucher para atualizar.');
         if (array_key_exists('status', $data)) {
             $this->ensureVoucherSuperadmin($request);
+            abort_if($current->status === 'encerrada', 422, 'Voucher arquivado não pode ser reativado nem pausado.');
         }
         $redemptions = DB::table('voucher_redemptions')->where('voucher_id', $voucher)->count();
         $editableFields = array_diff(array_keys($data), ['status']);
