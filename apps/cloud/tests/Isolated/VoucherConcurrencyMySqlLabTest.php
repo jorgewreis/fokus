@@ -25,7 +25,7 @@ require_once __DIR__.'/CompanyIdempotencyMySqlLabGuard.php';
  *
  * Cada cenário abre uma transação no processo pai, faz a primeira operação e
  * só libera o processo filho depois que o MySQL mostra o filho esperando uma
- * trava (innodb_trx em LOCK WAIT). Assim a corrida é provada, não suposta.
+ * trava (performance_schema.data_lock_waits). Assim a corrida é provada, não suposta.
  */
 class VoucherConcurrencyMySqlLabTest extends TestCase
 {
@@ -124,27 +124,32 @@ class VoucherConcurrencyMySqlLabTest extends TestCase
             throw new RuntimeException('Unable to create race barrier.');
         }
         if ($pid === 0) {
-            fclose($pair[0]);
-            stream_set_timeout($pair[1], 90);
-            if (trim((string) fgets($pair[1])) !== 'go') {
-                exit(2);
-            }
+            // O filho nunca volta ao PHPUnit: se voltasse, rodaria o resto da
+            // suíte em paralelo com o pai, sobre o mesmo banco.
+            $code = 3;
             try {
-                $result = ['status' => 0, 'message' => ''];
-                try {
-                    $second();
-                } catch (HttpException $exception) {
-                    $result = ['status' => $exception->getStatusCode(), 'message' => $exception->getMessage()];
+                fclose($pair[0]);
+                stream_set_timeout($pair[1], 90);
+                if (trim((string) fgets($pair[1])) !== 'go') {
+                    $code = 2;
+                } else {
+                    $result = ['status' => 0, 'message' => ''];
+                    try {
+                        $second();
+                    } catch (HttpException $exception) {
+                        $result = ['status' => $exception->getStatusCode(), 'message' => $exception->getMessage()];
+                    }
+                    $code = @fwrite($pair[1], json_encode($result, JSON_THROW_ON_ERROR)."\n") === false ? 4 : 0;
                 }
-                fwrite($pair[1], json_encode($result, JSON_THROW_ON_ERROR)."\n");
-                exit(0);
             } catch (Throwable $exception) {
-                fwrite($pair[1], json_encode(['status' => -1, 'message' => $exception::class], JSON_THROW_ON_ERROR)."\n");
-                exit(3);
+                @fwrite($pair[1], json_encode(['status' => -1, 'message' => $exception::class.': '.$exception->getMessage()])."\n");
+            } finally {
+                exit($code);
             }
         }
         fclose($pair[1]);
         stream_set_timeout($pair[0], 90);
+        $status = null;
         try {
             DB::beginTransaction();
             try {
@@ -157,26 +162,33 @@ class VoucherConcurrencyMySqlLabTest extends TestCase
                 throw $exception;
             }
             $child = json_decode((string) fgets($pair[0]), true, 512, JSON_THROW_ON_ERROR);
-            pcntl_waitpid($pid, $status);
-            self::assertTrue(pcntl_wifexited($status) && pcntl_wexitstatus($status) === 0, 'Processo concorrente falhou.');
-
-            return $child;
         } finally {
             fclose($pair[0]);
+            pcntl_waitpid($pid, $status);
         }
+        self::assertTrue(pcntl_wifexited($status) && pcntl_wexitstatus($status) === 0, 'Processo concorrente falhou: '.json_encode($child));
+
+        return $child;
     }
 
     /** Prova a disputa: outra transação precisa estar esperando uma trava desta. */
     private function waitForLockWait(): void
     {
         for ($attempt = 0; $attempt < 200; $attempt++) {
-            $waiting = (int) DB::selectOne("SELECT COUNT(*) AS waiting FROM information_schema.innodb_trx WHERE trx_state = 'LOCK WAIT'")->waiting;
+            // data_lock_waits mostra a espera de trava de linha mesmo quando o
+            // innodb_trx ainda não lista a transação que espera (busca por chave
+            // primária presa na fase "statistics").
+            $waiting = (int) DB::selectOne('SELECT COUNT(*) AS waiting FROM performance_schema.data_lock_waits WHERE BLOCKING_THREAD_ID <> REQUESTING_THREAD_ID')->waiting;
             if ($waiting >= 1) {
                 return;
             }
             usleep(50_000);
         }
-        throw new RuntimeException('O processo concorrente não chegou a esperar a trava.');
+        $transactions = DB::select('SELECT trx_mysql_thread_id AS thread, trx_state AS state, trx_query AS query FROM information_schema.innodb_trx');
+        $threads = DB::select("SELECT id, state, info FROM information_schema.processlist WHERE command <> 'Sleep' AND id <> CONNECTION_ID()");
+        $locks = DB::select('SELECT OBJECT_NAME AS object, INDEX_NAME AS index_name, LOCK_MODE AS mode, LOCK_STATUS AS status FROM performance_schema.data_locks');
+        throw new RuntimeException('O processo concorrente não chegou a esperar a trava. Transações: '
+            .json_encode($transactions).' Conexões ativas: '.json_encode($threads).' Travas: '.json_encode($locks));
     }
 
     /** @return array{0: string, 1: list<string>} */
