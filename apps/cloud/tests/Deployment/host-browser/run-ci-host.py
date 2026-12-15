@@ -1,9 +1,13 @@
 """Mandatory host-browser half of the Linux gate. No production access or deploy."""
-import argparse, hashlib, json, os, pathlib, re, shutil, subprocess, sys, tarfile, tempfile, time, urllib.request, uuid
+import argparse, hashlib, json, os, pathlib, re, shutil, subprocess, sys, tarfile, tempfile, time, urllib.request
 
 ROOT=pathlib.Path(__file__).resolve().parents[3]
 HERE=pathlib.Path(__file__).resolve().parent
+sys.dont_write_bytecode=True;sys.path.insert(0,str(HERE.parent))
+import release_resources as ownership
 p=argparse.ArgumentParser();p.add_argument('--backend-report',type=pathlib.Path,required=True);p.add_argument('--report',type=pathlib.Path,required=True);p.add_argument('--chrome',type=pathlib.Path,required=True)
+# REI-174: retenção opt-in; na CI a finalização é coordenada (este consumidor antes do backend).
+p.add_argument('--keep-resources',action='store_true');p.add_argument('--defer-finalization',action='store_true')
 a=p.parse_args();R=a.report.resolve();B=a.backend_report.resolve()
 assert os.environ.get('RELEASE_DISPOSABLE_TESTS')=='1' and sys.platform=='linux'
 assert not R.exists() or not any(R.iterdir());R.mkdir(parents=True,exist_ok=True)
@@ -19,7 +23,9 @@ assert profile['cache_limiter']==CACHE_STORE and profile['session_driver']=='dat
 assert resources['profile_versions']['cache_store']==CACHE_STORE, 'Backend/host cache profile differs'
 MYSQLIMAGE=resources['mysql'];REDISIMAGE=resources['redis']
 assert MYSQLIMAGE==profile['mysql_image'] and REDISIMAGE==profile['redis_image']
-tag='fokus-law-hosthttp-'+uuid.uuid4().hex[:10];vol=tag+'-files';net=tag+'-bridge';mysql=tag+'-mysql';redis=tag+'-redis';app=tag+'-app'
+ownership.install_interrupt_handlers()
+run_id=ownership.new_run_id();LABELS=ownership.label_args(run_id,'host-browser');DOCKER=ownership.Docker()
+tag='fokus-law-hosthttp-'+run_id[:10];vol=tag+'-files';net=tag+'-bridge';mysql=tag+'-mysql';redis=tag+'-redis';app=tag+'-app'
 containers=[];manager=None;handle=None;outcomes=[];error=None
 def write(path,data):path.write_text(json.dumps(data,indent=2),encoding='utf-8',newline='\n')
 def cap(*args):return subprocess.check_output(['docker',*args],text=True)
@@ -29,21 +35,31 @@ def run(name,command,check=True):
     if check and result.returncode:raise RuntimeError(name+' failed')
     return result.returncode
 def docker(name,*args,check=True):return run(name,['docker',*args],check)
+# Consumidor declarado do volume do backend: o backend só é finalizado depois deste.
+ledger=ownership.Ledger.start(R,run_id,'host-browser','release-gate.json',['release-gate.json','commands.json','linux-evidence'],consumes=[{'run_id':resources.get('run_id'),'volume':source_volume}])
+def own(kind,name,label,*args):return ownership.create_resource(ledger,DOCKER,kind,name,lambda:docker(label,*args))
+def data_mounts(name,image,covered=()):
+    # VOLUME declarado pela imagem vira volume nomeado e rotulado, nunca anônimo.
+    paths=[x for x in DOCKER.declared_volumes(image) if x not in covered];mounts=[]
+    for index,path in enumerate(paths):
+        data=name+'-data' if len(paths)==1 else name+'-data-'+str(index+1)
+        own('volume',data,'create-'+data[len(tag)+1:],'volume','create',*LABELS,data);mounts+=['--mount','type=volume,src='+data+',dst='+path]
+    return mounts
 def exists(path):return subprocess.run(['docker','exec',app,'test','-f',path],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode==0
 
 with tempfile.TemporaryDirectory(prefix='fokus-private-handoff-') as private:
     private=pathlib.Path(private)
     try:
-        docker('volume','volume','create','--label','fokus.release.disposable=true',vol)
-        docker('network','network','create','--driver','bridge','--label','fokus.release.disposable=true',net)
-        docker('mysql','run','-d','--name',mysql,'--restart=no','--network',net,'--memory=1g','--cpus=2','-p','127.0.0.1::18081','-p','127.0.0.1::18082','-p','127.0.0.1::18083','-e','MYSQL_ROOT_PASSWORD=security-test-only',MYSQLIMAGE);containers.append(mysql)
-        docker('redis','run','-d','--name',redis,'--restart=no','--network','container:'+mysql,'--memory=256m','--cpus=1',REDISIMAGE);containers.append(redis)
-        docker('app','run','-d','--name',app,'--restart=no','--network','container:'+mysql,'--memory=3g','--cpus=2','--mount','type=volume,src='+vol+',dst=/work','--mount','type=volume,src='+source_volume+',dst=/input,readonly','-e','RELEASE_DISPOSABLE_TESTS=1','-e','RELEASE_CACHE_STORE='+CACHE_STORE,'-e','CACHE_STORE='+CACHE_STORE,'-e','CACHE_LIMITER='+CACHE_STORE,'-e','SESSION_DRIVER=database','-e','PYTHONDONTWRITEBYTECODE=1','-e','HOME=/work/home','-e','RELEASE_REPORT_DIR=/work/reports','-w','/work/release',image,'sleep','infinity');containers.append(app)
+        own('volume',vol,'volume','volume','create',*LABELS,vol)
+        own('network',net,'network','network','create','--driver','bridge',*LABELS,net)
+        containers.append(mysql);own('container',mysql,'mysql','run','-d','--name',mysql,*LABELS,'--restart=no','--network',net,'--memory=1g','--cpus=2','-p','127.0.0.1::18081','-p','127.0.0.1::18082','-p','127.0.0.1::18083','-e','MYSQL_ROOT_PASSWORD=security-test-only',*data_mounts(mysql,MYSQLIMAGE),MYSQLIMAGE)
+        containers.append(redis);own('container',redis,'redis','run','-d','--name',redis,*LABELS,'--restart=no','--network','container:'+mysql,'--memory=256m','--cpus=1',*data_mounts(redis,REDISIMAGE),REDISIMAGE)
+        containers.append(app);own('container',app,'app','run','-d','--name',app,*LABELS,'--restart=no','--network','container:'+mysql,'--memory=3g','--cpus=2','--mount','type=volume,src='+vol+',dst=/work','--mount','type=volume,src='+source_volume+',dst=/input,readonly','-e','RELEASE_DISPOSABLE_TESTS=1','-e','RELEASE_CACHE_STORE='+CACHE_STORE,'-e','CACHE_STORE='+CACHE_STORE,'-e','CACHE_LIMITER='+CACHE_STORE,'-e','SESSION_DRIVER=database','-e','PYTHONDONTWRITEBYTECODE=1','-e','HOME=/work/home','-e','RELEASE_REPORT_DIR=/work/reports','-w','/work/release',*data_mounts(app,image,('/work','/input')),image,'sleep','infinity')
         docker('copy-runtime','exec',app,'bash','-o','pipefail','-ec',"mkdir -p /work/release /work/private /work/reports /work/home; cd /input/release; tar --exclude='*/__pycache__' --exclude='*.pyc' --exclude='*.pyo' --exclude=./storage --exclude=./test-results --exclude=./playwright-report --exclude='./bootstrap/cache/*.php' -cf - . | tar -xf - -C /work/release; mkdir -p /work/release/storage/framework/cache/data /work/release/storage/framework/sessions /work/release/storage/framework/views /work/release/storage/logs /work/release/storage/app/private /work/release/storage/app/public /work/release/bootstrap/cache; chown -R 1000:1000 /work")
         docker('copy-helper','cp',str(HERE/'linux-servers.py'),app+':/work/linux-servers.py')
         bindings={str(port):cap('port',mysql,str(port)+'/tcp').strip() for port in [18081,18082,18083]}
         assert all(re.fullmatch(r'127\.0\.0\.1:[1-9][0-9]{0,4}',v) for v in bindings.values())
-        write(R/'resources.json',{'volume':vol,'network':net,'containers':containers,'bindings':bindings,'source_volume_read_only':source_volume,'cache_store':CACHE_STORE,'cache_limiter':CACHE_STORE,'session_driver':'database','redis_role':profile['redis_role'],'security_changes':False})
+        write(R/'resources.json',{'run_id':run_id,'labels':ownership.labels(run_id,'host-browser'),'volume':vol,'network':net,'containers':containers,'bindings':bindings,'source_volume_read_only':source_volume,'cache_store':CACHE_STORE,'cache_limiter':CACHE_STORE,'session_driver':'database','redis_role':profile['redis_role'],'security_changes':False})
         for _ in range(150):
             ready=subprocess.run(['docker','exec',mysql,'mysqladmin','ping','-h127.0.0.1','-uroot','--password=security-test-only'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
             if ready.returncode==0:break
@@ -106,5 +122,11 @@ try:
 except BaseException as e:
     checks={'complete_evidence':False};error=error or type(e).__name__+': '+str(e)
 passed=all(checks.values())
-write(R/'release-gate.json',{'passed':passed,'checks':checks,'source_git_manifest_sha256':backend['source_sha256'],'built_source_manifest_sha256':contract['candidate_source_sha256'] if 'contract' in locals() else None,'built_archive_sha256':artifact_sha if 'artifact_sha' in locals() else None,'commit':subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip(),'error':error,'scope':'Linux backend and sandboxed Ubuntu host Chrome; synthetic HTTP only; production/HTTPS readiness remains separate'})
-sys.exit(0 if passed else 1)
+write(R/'release-gate.json',{'passed':passed,'run_id':run_id,'checks':checks,'source_git_manifest_sha256':backend['source_sha256'],'built_source_manifest_sha256':contract['candidate_source_sha256'] if 'contract' in locals() else None,'built_archive_sha256':artifact_sha if 'artifact_sha' in locals() else None,'commit':subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip(),'error':error,'scope':'Linux backend and sandboxed Ubuntu host Chrome; synthetic HTTP only; production/HTTPS readiness remains separate'})
+# REI-174: desfecho gravado depois do gate agregado; só 'passed' permite remover.
+interrupted=bool(error) and error.split(':',1)[0] in {'KeyboardInterrupt','Interrupted'}
+ledger.record_outcome('passed' if passed else ('interrupted' if interrupted else 'failed'),error)
+final=None
+if a.defer_finalization:print('Finalização adiada: finalize este relatório antes do backend com tests/Deployment/release_resources.py finalize --report '+str(R)+' --report '+str(B),flush=True)
+else:final=ownership.finalize(R,DOCKER,keep=ownership.keep_requested(a.keep_resources))
+sys.exit(0 if passed and (final is None or ownership.acceptable(final)) else 1)
