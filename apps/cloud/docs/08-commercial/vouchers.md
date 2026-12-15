@@ -76,6 +76,19 @@ A tentativa de checkout cria uma reserva temporária de 30 minutos. Ela consome 
 
 Pausa e arquivamento bloqueiam reservas novas. Uma reserva feita antes, cujo pagamento já começou, é confirmada se a aprovação chegar dentro dos 30 minutos: o cliente já pagou com o desconto. O evento `billing.voucher_redemption_confirmed` grava `voucher_status_at_confirm` com a situação do voucher nesse momento. A reserva vale enquanto `expires_at` for maior que o instante atual; no instante exato do vencimento ela já está expirada. A confirmação trava o voucher antes da reserva, na mesma ordem do checkout.
 
+## Lote de códigos individuais
+
+Um voucher com `code_mode=batch` não é resgatado pelo próprio código: cada empresa usa um código individual do lote. Regras do domínio (a API e a tela do lote chegam em PRs seguintes):
+
+- cada código tem um prefixo de 2 a 6 caracteres e 20 símbolos Crockford base32 sorteados com `random_int`, no formato `FKS-XXXX-XXXX-XXXX-XXXX-XXXX`;
+- o banco guarda só o digest SHA-256 do código normalizado (maiúsculas, sem espaços nem hífens), o número de série e os 4 últimos símbolos; o código em claro sai uma única vez, no CSV da geração;
+- o lote nasce `aguardando_confirmacao` e só aceita resgate depois de `ativo`;
+- o código vale uma vez (UNIQUE em `voucher_redemptions.voucher_code_id`) e uma empresa usa no máximo um código de cada lote (decisão D3, padrão);
+- código desconhecido, já resgatado, revogado, reservado por outra tentativa ou de lote não ativado recebe a mesma mensagem: "Voucher inválido ou indisponível.";
+- o código compartilhado só é comparado em vouchers `single`; um código único com formato de lote (22 a 26 caracteres do alfabeto dos lotes) é recusado no cadastro;
+- a ordem de travas é voucher, código e reserva; "reservado" é derivado das reservas vivas, nunca gravado;
+- a migração é aditiva e a reversão recusa apagar códigos gerados.
+
 O checkout aceita até 10 tentativas falhas de voucher em 10 minutos para a mesma empresa, o mesmo usuário ou o mesmo IP; a seguinte responde 429 com "Muitas tentativas. Aguarde alguns minutos e tente novamente.", inclusive para um código válido. Só a falha conta. Os valores vêm de `VOUCHER_FAILED_ATTEMPTS` e `VOUCHER_FAILED_ATTEMPTS_DECAY_SECONDS`. A contagem acontece fora de transação, porque com o cache em banco um rollback apagaria o contador. commercial_credit é um valor fixo aplicado somente à primeira cobrança, limitado ao valor cobrado, sem saldo remanescente ou recorrência.
 
 Após o primeiro resgate, regras comerciais, elegibilidade e valor são imutáveis. O snapshot confirmado inclui também código, produto, plano, ciclo, empresa, assinatura, base, desconto, valor final e período do benefício.

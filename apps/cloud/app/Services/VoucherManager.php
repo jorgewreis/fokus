@@ -6,6 +6,7 @@ use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use RuntimeException;
 
 class VoucherManager
 {
@@ -46,7 +47,12 @@ class VoucherManager
     {
         $this->expireReservations();
 
-        $voucher = DB::table('vouchers')->where('code', strtoupper(trim($code)))->where('status', 'ativa')->first();
+        // O código compartilhado só é comparado em vouchers de código único; o
+        // voucher de lote nunca é encontrado pelo nome, por texto vazio ou por "NULL".
+        $voucher = DB::table('vouchers')->where('code', strtoupper(trim($code)))->where('code_mode', 'single')->where('status', 'ativa')->first();
+        if (! $voucher) {
+            $voucher = $this->findBatchCode($code, $companyId);
+        }
         abort_unless($voucher, 422, 'Voucher inválido ou indisponível.');
         abort_if(($voucher->starts_at && now()->lt($voucher->starts_at)) || ($voucher->ends_at && now()->gt($voucher->ends_at)), 422, 'Voucher fora do período de validade.');
         abort_if($voucher->product_id && $voucher->product_id !== $productId, 422, 'Voucher não é elegível para este produto.');
@@ -69,6 +75,52 @@ class VoucherManager
         return $voucher;
     }
 
+    /**
+     * Código individual de lote: digest do código normalizado, código disponível,
+     * lote ativo, voucher ativo e nenhuma reserva viva de outra tentativa. Todos
+     * os motivos de recusa usam a mesma mensagem genérica de quem chama.
+     */
+    private function findBatchCode(string $code, string $companyId): ?object
+    {
+        $normalized = VoucherCodeGenerator::normalize($code);
+        if ($normalized === null) {
+            return null;
+        }
+        $row = DB::table('voucher_codes as code')
+            ->join('voucher_code_batches as batch', 'batch.id', '=', 'code.batch_id')
+            ->join('vouchers as voucher', 'voucher.id', '=', 'code.voucher_id')
+            ->where('code.code_hash', VoucherCodeGenerator::digest($normalized))
+            ->where('code.status', 'disponivel')->where('batch.status', 'ativo')
+            ->where('voucher.status', 'ativa')->where('voucher.code_mode', 'batch')
+            ->select('voucher.*', 'code.id as voucher_code_id', 'code.batch_id as voucher_code_batch_id',
+                'code.serial as voucher_code_serial', 'code.code_hint as voucher_code_hint', 'batch.prefix as voucher_code_prefix')
+            ->first();
+        if (! $row || $this->liveCodeReservations($row->voucher_code_id)->exists()) {
+            return null;
+        }
+        abort_if($this->companyHoldsCodeFromBatch($row->voucher_code_batch_id, $companyId), 422, 'Voucher já atingiu o limite para esta empresa.');
+        // O snapshot guarda só o final do código, nunca o código em claro.
+        $row->code = $row->voucher_code_prefix.'-…-'.$row->voucher_code_hint;
+
+        return $row;
+    }
+
+    private function liveCodeReservations(string $voucherCodeId): Builder
+    {
+        return DB::table('voucher_redemption_reservations')->where('voucher_code_id', $voucherCodeId)
+            ->where('status', 'pending')->where('expires_at', '>', now());
+    }
+
+    /** Decisão D3 (padrão): uma empresa usa no máximo um código de cada lote. */
+    private function companyHoldsCodeFromBatch(string $batchId, string $companyId): bool
+    {
+        return DB::table('voucher_codes')->where('batch_id', $batchId)->where('redeemed_company_id', $companyId)->exists()
+            || DB::table('voucher_redemption_reservations as reservation')
+                ->join('voucher_codes as code', 'code.id', '=', 'reservation.voucher_code_id')
+                ->where('code.batch_id', $batchId)->where('reservation.company_id', $companyId)
+                ->where('reservation.status', 'pending')->where('reservation.expires_at', '>', now())->exists();
+    }
+
     public function discount(object $voucher, float $amount): float
     {
         return match ($voucher->discount_type) {
@@ -88,6 +140,18 @@ class VoucherManager
 
             $lockedVoucher = DB::table('vouchers')->where('id', $voucher->id)->lockForUpdate()->first();
             abort_unless($lockedVoucher && $lockedVoucher->status === 'ativa', 422, 'Voucher inválido ou indisponível.');
+            $codeId = $voucher->voucher_code_id ?? null;
+            abort_unless(($lockedVoucher->code_mode === 'batch') === ($codeId !== null), 422, 'Voucher inválido ou indisponível.');
+            $codeSnapshot = [];
+            if ($codeId !== null) {
+                // Ordem de travas: voucher, código, reserva.
+                $code = DB::table('voucher_codes')->where('id', $codeId)->lockForUpdate()->first();
+                $batch = $code ? DB::table('voucher_code_batches')->where('id', $code->batch_id)->first() : null;
+                abort_unless($code && $batch && $code->voucher_id === $lockedVoucher->id && $code->status === 'disponivel'
+                    && $batch->status === 'ativo' && ! $this->liveCodeReservations($code->id)->exists(), 422, 'Voucher inválido ou indisponível.');
+                abort_if($this->companyHoldsCodeFromBatch($batch->id, $companyId), 422, 'Voucher já atingiu o limite para esta empresa.');
+                $codeSnapshot = ['voucher_code_id' => $code->id, 'voucher_code_batch_id' => $batch->id, 'voucher_code_serial' => (int) $code->serial, 'voucher_code_hint' => $code->code_hint];
+            }
 
             $total = DB::table('voucher_redemptions')->where('voucher_id', $lockedVoucher->id)->count()
                 + DB::table('voucher_redemption_reservations')->where('voucher_id', $lockedVoucher->id)->where('status', 'pending')->where('expires_at', '>', now())->count();
@@ -100,10 +164,11 @@ class VoucherManager
             DB::table('voucher_redemption_reservations')->insert([
                 'id' => $id,
                 'voucher_id' => $lockedVoucher->id,
+                'voucher_code_id' => $codeId,
                 'company_id' => $companyId,
                 'request_key' => Str::limit($requestKey, 128, ''),
                 'status' => 'pending',
-                'snapshot' => json_encode([...$snapshot, 'eligibility' => ['product_id' => $lockedVoucher->product_id, 'plan_id' => $lockedVoucher->plan_id, 'module_codes' => json_decode((string) ($lockedVoucher->module_codes ?? ''), true) ?: []]]),
+                'snapshot' => json_encode([...$snapshot, ...$codeSnapshot, 'eligibility' => ['product_id' => $lockedVoucher->product_id, 'plan_id' => $lockedVoucher->plan_id, 'module_codes' => json_decode((string) ($lockedVoucher->module_codes ?? ''), true) ?: []]]),
                 'reserved_at' => now(),
                 'expires_at' => now()->addMinutes(self::RESERVATION_MINUTES),
                 'created_at' => now(),
@@ -161,6 +226,8 @@ class VoucherManager
                 return;
             }
             $voucher = DB::table('vouchers')->where('id', $probe->voucher_id)->lockForUpdate()->first();
+            $code = $probe->voucher_code_id ? DB::table('voucher_codes')->where('id', $probe->voucher_code_id)->lockForUpdate()->first() : null;
+            $batch = $code ? DB::table('voucher_code_batches')->where('id', $code->batch_id)->first() : null;
             $reservation = DB::table('voucher_redemption_reservations')->where('id', $probe->id)->lockForUpdate()->first();
             if (! $reservation || $reservation->status !== 'pending') {
                 return;
@@ -173,7 +240,17 @@ class VoucherManager
             // Pausa e arquivamento bloqueiam reservas novas. Uma reserva já feita, com
             // pagamento iniciado, é honrada dentro do prazo e a situação do voucher
             // no momento da confirmação fica na auditoria.
-            $voucherStatusAtConfirm = $voucher?->status;
+            $statusAtConfirm = ['voucher_status_at_confirm' => $voucher?->status];
+            if ($probe->voucher_code_id) {
+                $statusAtConfirm += ['batch_status_at_confirm' => $batch?->status, 'code_status_at_confirm' => $code?->status,
+                    'voucher_code_batch_id' => $code?->batch_id, 'voucher_code_serial' => $code ? (int) $code->serial : null, 'voucher_code_hint' => $code?->code_hint];
+                // Uso único: o código precisa sair de disponível nesta transação.
+                $claimed = DB::table('voucher_codes')->where('id', $probe->voucher_code_id)->where('status', 'disponivel')
+                    ->update(['status' => 'resgatado', 'redeemed_company_id' => $reservation->company_id, 'redeemed_at' => now(), 'updated_at' => now()]);
+                if ($claimed !== 1) {
+                    throw new RuntimeException('Código de voucher do lote não está disponível para confirmar o resgate.');
+                }
+            }
 
             $snapshot = json_decode($reservation->snapshot, true) ?: [];
             $startsAt = now();
@@ -191,6 +268,7 @@ class VoucherManager
             DB::table('voucher_redemptions')->insert([
                 'id' => $redemptionId,
                 'voucher_id' => $reservation->voucher_id,
+                'voucher_code_id' => $reservation->voucher_code_id,
                 'company_id' => $reservation->company_id,
                 'subscription_id' => $subscriptionId,
                 'discount_amount' => (float) ($snapshot['discount_amount'] ?? 0),
@@ -203,7 +281,7 @@ class VoucherManager
             $after = ['status' => 'confirmed', 'voucher_id' => $reservation->voucher_id, 'subscription_id' => $subscriptionId, 'discount_amount' => (float) ($snapshot['discount_amount'] ?? 0), 'benefit_ends_at' => $endsAt?->toISOString()];
             if ($actorType === 'admin' || $actorType === 'gateway' || $actorType === 'system') {
                 app(AuditRecorder::class)->platform($actorId, 'billing.voucher_redemption_confirmed', 'voucher_redemption', $redemptionId, $reservation->company_id,
-                    'Resgate de voucher confirmado na assinatura.', metadata: ['reservation_id' => $reservation->id, 'voucher_status_at_confirm' => $voucherStatusAtConfirm], after: $after, request: $request, actorType: $actorType,
+                    'Resgate de voucher confirmado na assinatura.', metadata: ['reservation_id' => $reservation->id, ...$statusAtConfirm], after: $after, request: $request, actorType: $actorType,
                     channel: $channel, originContext: $channel === 'webhook' ? '/api/webhooks/mercado-pago' : null, correlationId: $correlationId);
             }
             app(AuditRecorder::class)->company($reservation->company_id, $actorType === 'customer' ? $actorId : null, 'voucher_redemption', $redemptionId, 'create', null, $after,

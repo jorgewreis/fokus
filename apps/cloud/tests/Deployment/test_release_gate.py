@@ -11,7 +11,7 @@ spec.loader.exec_module(gate)
 
 
 class ReleaseEvidenceContracts(unittest.TestCase):
-    def exercise(self, count=18, repair=True, missing_check=None, substitute=False):
+    def exercise(self, count=19, repair=True, missing_check=None, substitute=False):
         with tempfile.TemporaryDirectory() as temporary:
             root = pathlib.Path(temporary)
             base, candidate = root / 'base', root / 'candidate'
@@ -47,17 +47,17 @@ class ReleaseEvidenceContracts(unittest.TestCase):
                 (root / name).write_text(json.dumps(data))
             return gate.verify(base, candidate, root / 'base.json', root / 'candidate.json', root / 'evidence.json')
 
-    def test_eighteen_migrations_require_independent_review_not_publication(self):
+    def test_nineteen_migrations_require_independent_review_not_publication(self):
         result = self.exercise()
         self.assertFalse(result['publication_authorized'])
         self.assertEqual(result['status'], 'local-evidence-consistent-review-required')
 
-    def test_seventeen_migrations_rejected(self):
-        with self.assertRaisesRegex(ValueError, 'exactly eighteen'):
-            self.exercise(count=17)
+    def test_eighteen_migrations_rejected(self):
+        with self.assertRaisesRegex(ValueError, 'exactly nineteen'):
+            self.exercise(count=18)
 
-    def test_eighteen_without_repair_rejected(self):
-        with self.assertRaisesRegex(ValueError, 'exactly eighteen named'):
+    def test_nineteen_without_repair_rejected(self):
+        with self.assertRaisesRegex(ValueError, 'exactly nineteen named'):
             self.exercise(repair=False)
 
     def test_repair_evidence_cannot_be_omitted(self):
@@ -71,7 +71,7 @@ class ReleaseEvidenceContracts(unittest.TestCase):
                 self.exercise(missing_check=check)
 
     def test_other_named_migration_cannot_be_substituted(self):
-        with self.assertRaisesRegex(ValueError, 'exactly eighteen named'):
+        with self.assertRaisesRegex(ValueError, 'exactly nineteen named'):
             self.exercise(substitute=True)
 
 

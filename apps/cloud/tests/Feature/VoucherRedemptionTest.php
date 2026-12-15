@@ -7,6 +7,7 @@ use App\Models\PlatformRole;
 use App\Models\User;
 use App\Services\PrefixedUlid;
 use App\Services\VoucherAttemptLimiter;
+use App\Services\VoucherCodeGenerator;
 use App\Services\VoucherManager;
 use Illuminate\Cache\RateLimiter as CacheRateLimiter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -607,6 +608,164 @@ class VoucherRedemptionTest extends TestCase
         $this->assertSame(0, RateLimiter::attempts('voucher-failures:company:'.$companyId));
         $this->assertSame(0, RateLimiter::attempts('voucher-failures:user:'.$user->id));
         $this->assertFalse(RateLimiter::tooManyAttempts('voucher-failures:company:'.$companyId, 1));
+    }
+
+    public function test_batch_generator_keeps_only_digest_serial_and_hint_and_delivers_codes_once(): void
+    {
+        $admin = $this->platformAdmin();
+        $voucherId = $this->batchVoucher($admin);
+
+        $result = app(VoucherCodeGenerator::class)->generate($voucherId, 3, 'fks', $admin->id);
+
+        $lines = explode("\n", trim($result['csv']));
+        $this->assertSame("n\u{00BA},codigo", $lines[0]);
+        $this->assertCount(4, $lines);
+        $this->assertSame('aguardando_confirmacao', $result['batch']->status);
+        $this->assertSame(hash('sha256', $result['csv']), $result['batch']->file_sha256);
+        $stored = DB::table('voucher_codes')->where('batch_id', $result['batch']->id)->orderBy('serial')->get();
+        $this->assertSame([1, 2, 3], $stored->pluck('serial')->map(fn ($serial) => (int) $serial)->all());
+        foreach (array_slice($lines, 1) as $index => $line) {
+            [$serial, $code] = explode(',', $line);
+            $this->assertSame($index + 1, (int) $serial);
+            $this->assertMatchesRegularExpression('/^FKS(-[0-9A-HJKMNP-TV-Z]{4}){5}$/', $code);
+            $row = $stored[$index];
+            $this->assertSame(hash('sha256', str_replace('-', '', $code)), $row->code_hash);
+            $this->assertSame(substr($code, -4), $row->code_hint);
+            $this->assertSame('disponivel', $row->status);
+            $this->assertStringNotContainsString(str_replace('-', '', $code), json_encode(DB::table('voucher_codes')->get()));
+            $this->assertStringNotContainsString($code, json_encode(DB::table('voucher_code_batches')->get()));
+        }
+    }
+
+    public function test_batch_generator_refuses_bad_quantity_prefix_and_single_code_vouchers(): void
+    {
+        $admin = $this->platformAdmin();
+        $voucherId = $this->batchVoucher($admin);
+        foreach ([[0, 'FKS'], [1001, 'FKS'], [1, 'FOKUS'], [1, 'A'], [1, 'ABCDEFG']] as [$quantity, $prefix]) {
+            try {
+                app(VoucherCodeGenerator::class)->generate($voucherId, $quantity, $prefix, $admin->id);
+                $this->fail('Lote inválido aceito: '.$quantity.' '.$prefix);
+            } catch (\InvalidArgumentException) {
+                $this->assertSame(0, DB::table('voucher_code_batches')->count());
+            }
+        }
+        [, , $singleId] = $this->voucher($admin, 'UNICO5A');
+        try {
+            app(VoucherCodeGenerator::class)->generate($singleId, 1, 'FKS', $admin->id);
+            $this->fail('Voucher de código único recebeu lote.');
+        } catch (HttpException $exception) {
+            $this->assertSame(422, $exception->getStatusCode());
+        }
+        $this->assertSame(0, DB::table('voucher_codes')->count());
+    }
+
+    public function test_batch_code_is_redeemed_once_and_only_after_activation(): void
+    {
+        [$user, $companyId] = $this->customerContext();
+        $admin = $this->platformAdmin();
+        $voucherId = $this->batchVoucher($admin);
+        [$batch, $codes] = $this->generatedBatch($voucherId, $admin, 2);
+        $product = DB::table('products')->where('code', 'law')->first();
+        $manager = app(VoucherManager::class);
+
+        $this->assertVoucherRefused(fn () => $manager->findEligible($codes[0], $product->id, $companyId, $this->moduleCodes(), 'law-advocacia'));
+        DB::table('voucher_code_batches')->where('id', $batch->id)->update(['status' => 'ativo', 'activated_at' => now()]);
+        foreach (['LOTE5A', '', 'NULL', 'LOTEINTERNO5A'] as $guess) {
+            $this->assertVoucherRefused(fn () => $manager->findEligible($guess, $product->id, $companyId, $this->moduleCodes(), 'law-advocacia'));
+        }
+        $typed = strtolower(str_replace('-', ' ', $codes[0]));
+        $this->assertSame($voucherId, $manager->findEligible($typed, $product->id, $companyId, $this->moduleCodes(), 'law-advocacia')->id);
+
+        $subscriptionId = $this->checkoutWithVoucher($user, $companyId, $typed);
+        $code = DB::table('voucher_codes')->where('batch_id', $batch->id)->where('serial', 1)->first();
+        $this->assertDatabaseHas('voucher_redemption_reservations', ['subscription_id' => $subscriptionId, 'voucher_code_id' => $code->id, 'status' => 'pending']);
+        [, $rivalCompanyId] = $this->customerContext();
+        $this->assertVoucherRefused(fn () => $manager->findEligible($codes[0], $product->id, $rivalCompanyId, $this->moduleCodes(), 'law-advocacia'));
+
+        $this->confirmPreapprovalWebhook('req-batch');
+
+        $this->assertDatabaseHas('voucher_codes', ['id' => $code->id, 'status' => 'resgatado', 'redeemed_company_id' => $companyId]);
+        $redemption = DB::table('voucher_redemptions')->where('subscription_id', $subscriptionId)->first();
+        $this->assertSame($code->id, $redemption->voucher_code_id);
+        $snapshot = json_decode((string) $redemption->snapshot, true);
+        $this->assertSame('FKS-…-'.$code->code_hint, $snapshot['code']);
+        $this->assertSame(1, $snapshot['voucher_code_serial']);
+        $this->assertStringNotContainsString(str_replace('-', '', $codes[0]), (string) $redemption->snapshot);
+        $metadata = json_decode((string) DB::table('platform_audit_events')->where('action', 'billing.voucher_redemption_confirmed')->value('metadata'), true);
+        $this->assertSame('ativo', $metadata['batch_status_at_confirm']);
+        $this->assertSame('disponivel', $metadata['code_status_at_confirm']);
+        $this->assertSame($batch->id, $metadata['voucher_code_batch_id']);
+
+        // Código já resgatado: mesma mensagem genérica para outra empresa.
+        $this->assertVoucherRefused(fn () => $manager->findEligible($codes[0], $product->id, $rivalCompanyId, $this->moduleCodes(), 'law-advocacia'));
+        // D3: a mesma empresa não usa um segundo código do mesmo lote.
+        try {
+            $manager->findEligible($codes[1], $product->id, $companyId, $this->moduleCodes(), 'law-advocacia');
+            $this->fail('Empresa usou dois códigos do mesmo lote.');
+        } catch (HttpException $exception) {
+            $this->assertSame('Voucher já atingiu o limite para esta empresa.', $exception->getMessage());
+        }
+    }
+
+    public function test_single_voucher_code_cannot_use_the_batch_format(): void
+    {
+        $admin = $this->platformAdmin();
+        $this->actingAs($admin, 'platform')->postJson('/api/backoffice/vouchers', [
+            'code' => 'FKS0123456789ABCDEFGHJK', 'discount_type' => 'percentage', 'discount_value' => 10,
+        ])->assertUnprocessable()->assertJsonValidationErrors('code');
+        $this->assertSame(0, DB::table('vouchers')->where('code', 'FKS0123456789ABCDEFGHJK')->count());
+    }
+
+    public function test_batch_migration_refuses_to_roll_back_over_generated_codes(): void
+    {
+        $admin = $this->platformAdmin();
+        $voucherId = $this->batchVoucher($admin);
+        $this->generatedBatch($voucherId, $admin, 1);
+        $migration = require database_path('migrations/2026_12_15_000001_add_voucher_code_batches.php');
+
+        try {
+            $migration->down();
+            $this->fail('A reversão apagaria códigos gerados.');
+        } catch (\RuntimeException $exception) {
+            $this->assertStringContainsString('Corrija para frente', $exception->getMessage());
+        }
+        $this->assertSame(1, DB::table('voucher_codes')->count());
+    }
+
+    private function batchVoucher(PlatformAdmin $admin): string
+    {
+        $product = DB::table('products')->where('code', 'law')->first();
+        $plan = DB::table('plans')->where('product_id', $product->id)->where('code', 'law-advocacia')->first();
+        $voucherId = PrefixedUlid::make('VCH');
+        DB::table('vouchers')->insert([
+            'id' => $voucherId, 'code' => 'LOTEINTERNO5A', 'code_mode' => 'batch', 'name' => 'LOTE5A',
+            'discount_type' => 'commercial_credit', 'discount_value' => 500, 'product_id' => $product->id, 'plan_id' => $plan->id,
+            'base_amount' => 64.70, 'benefit_duration' => 'm1', 'redemption_limit' => null, 'redemption_limit_per_company' => 1,
+            'starts_at' => now()->subDay(), 'ends_at' => now()->addMonth(), 'status' => 'ativa',
+            'created_by_platform_admin_id' => $admin->id, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        return $voucherId;
+    }
+
+    /** @return array{0: object, 1: list<string>} */
+    private function generatedBatch(string $voucherId, PlatformAdmin $admin, int $quantity): array
+    {
+        $result = app(VoucherCodeGenerator::class)->generate($voucherId, $quantity, 'FKS', $admin->id);
+        $codes = array_map(fn (string $line) => explode(',', $line)[1], array_slice(explode("\n", trim($result['csv'])), 1));
+
+        return [$result['batch'], $codes];
+    }
+
+    private function assertVoucherRefused(\Closure $lookup): void
+    {
+        try {
+            $lookup();
+            $this->fail('Voucher aceito quando devia ser recusado.');
+        } catch (HttpException $exception) {
+            $this->assertSame(422, $exception->getStatusCode());
+            $this->assertSame('Voucher inválido ou indisponível.', $exception->getMessage());
+        }
     }
 
     private function checkoutWithVoucher(User $user, string $companyId, string $code): string
