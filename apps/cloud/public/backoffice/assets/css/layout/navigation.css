@@ -25,7 +25,7 @@ html[data-role="admin"] .admin-navigation {
     display: flex;
     width: var(--admin-navigation-width);
     box-sizing: border-box;
-    color: var(--color-umber-050);
+    color: var(--bo-sidebar-ink);
     font-family: var(--font-body);
 }
 /* Sem animar a largura: recolher o painel não pode redimensionar a página aos poucos. */
@@ -46,7 +46,7 @@ html[data-role="admin"] .admin-rail {
     box-sizing: border-box;
     width: var(--admin-rail-width);
     padding: 20px 0 16px;
-    background: var(--color-umber-950);
+    background: var(--bo-sidebar-rail);
 }
 html[data-role="admin"] .admin-rail__brand {
     flex: 0 0 auto;
@@ -75,15 +75,15 @@ html[data-role="admin"] .admin-rail__module {
     height: 42px;
     place-items: center;
     border-radius: 50%;
-    background: color-mix(in srgb, var(--color-umber-050) 8%, transparent);
+    background: color-mix(in srgb, var(--bo-sidebar-ink) 8%, transparent);
     transition: background-color var(--motion-duration-fast) var(--motion-ease-out);
 }
 html[data-role="admin"] .admin-rail__module:hover {
-    background: color-mix(in srgb, var(--color-umber-050) 18%, transparent);
+    background: color-mix(in srgb, var(--bo-sidebar-ink) 18%, transparent);
 }
 html[data-role="admin"] .admin-rail__module.is-active {
-    background: var(--color-umber-050);
-    outline: 2px solid var(--color-umber-050);
+    background: var(--bo-sidebar-active);
+    outline: 2px solid var(--bo-sidebar-active);
     outline-offset: 3px;
 }
 html[data-role="admin"] .admin-rail__icon {
@@ -112,13 +112,13 @@ html[data-role="admin"] .admin-rail .admin-rail__toggle {
     margin: 0;
     padding: 0;
     place-items: center;
-    border: 1px solid color-mix(in srgb, var(--color-umber-050) 22%, transparent);
+    border: 1px solid color-mix(in srgb, var(--bo-sidebar-ink) 22%, transparent);
     border-radius: var(--radius-md);
     background: transparent;
     cursor: pointer;
 }
 html[data-role="admin"] .admin-rail .admin-rail__toggle:hover {
-    background: color-mix(in srgb, var(--color-umber-050) 12%, transparent);
+    background: color-mix(in srgb, var(--bo-sidebar-ink) 12%, transparent);
 }
 html[data-role="admin"] .admin-rail .admin-rail__toggle img {
     width: 22px;
@@ -136,7 +136,7 @@ html[data-role="admin"] .admin-panel {
     width: var(--admin-panel-width);
     min-width: 0;
     padding: 24px 12px 18px;
-    background: var(--color-umber-900);
+    background: var(--bo-sidebar-panel);
 }
 html[data-role="admin"] .admin-shell[data-panel-state="collapsed"] .admin-panel {
     display: none;
@@ -144,7 +144,7 @@ html[data-role="admin"] .admin-shell[data-panel-state="collapsed"] .admin-panel 
 html[data-role="admin"] .admin-panel__brand {
     margin: 0;
     padding: 0 10px;
-    color: var(--color-umber-050);
+    color: var(--bo-sidebar-ink);
     font-size: 15px;
     font-weight: 500;
     letter-spacing: 0.06em;
@@ -158,12 +158,12 @@ html[data-role="admin"] .admin-panel__nav {
     min-height: 0;
     overflow-y: auto;
     scrollbar-width: thin;
-    scrollbar-color: var(--color-umber-700) transparent;
+    scrollbar-color: var(--bo-sidebar-scrollbar) transparent;
 }
 html[data-role="admin"] .admin-panel__title {
     margin: 0 0 10px;
     padding: 0 10px;
-    color: var(--color-umber-300);
+    color: var(--bo-sidebar-ink-muted);
     font-size: 12px;
     font-weight: 600;
     letter-spacing: 0.08em;
@@ -186,7 +186,7 @@ html[data-role="admin"] .admin-panel__link {
     box-sizing: border-box;
     padding: 8px 10px;
     border-radius: var(--radius-md);
-    color: var(--color-umber-100);
+    color: var(--bo-sidebar-ink-soft);
     font-size: 14px;
     font-weight: 500;
     line-height: 1.3;
@@ -194,12 +194,12 @@ html[data-role="admin"] .admin-panel__link {
     transition: background-color var(--motion-duration-fast) var(--motion-ease-out);
 }
 html[data-role="admin"] .admin-panel__link:hover {
-    background: color-mix(in srgb, var(--color-umber-050) 10%, transparent);
-    color: var(--color-umber-050);
+    background: color-mix(in srgb, var(--bo-sidebar-ink) 10%, transparent);
+    color: var(--bo-sidebar-ink);
 }
 html[data-role="admin"] .admin-panel__link.is-active {
-    background: var(--color-umber-050);
-    color: var(--color-umber-950);
+    background: var(--bo-sidebar-active);
+    color: var(--bo-sidebar-on-active);
     font-weight: 600;
 }
 html[data-role="admin"] .admin-panel__link-icon {
@@ -214,7 +214,7 @@ html[data-role="admin"] .admin-panel__link.is-active .admin-panel__link-icon {
 html[data-role="admin"] .admin-panel__footer {
     margin: 0;
     padding: 0 10px;
-    color: var(--color-umber-300);
+    color: var(--bo-sidebar-ink-muted);
     font-size: 12px;
     line-height: 1.45;
 }
@@ -237,9 +237,9 @@ html[data-role="admin"] .admin-final-header .admin-menu-button {
     padding: 0;
     place-items: center;
     align-self: center;
-    border: 1px solid var(--color-umber-200);
+    border: 1px solid var(--bo-line);
     border-radius: var(--radius-md);
-    background: var(--color-umber-050);
+    background: var(--bo-surface-subtle);
     cursor: pointer;
 }
 html[data-role="admin"] .admin-final-header .admin-menu-button img {
@@ -258,12 +258,12 @@ html[data-role="admin"] .admin-mobile-menu {
     padding: 20px 16px;
     overflow-y: auto;
     border: 0;
-    background: var(--color-umber-900);
-    color: var(--color-umber-050);
+    background: var(--bo-sidebar-panel);
+    color: var(--bo-sidebar-ink);
     font-family: var(--font-body);
 }
 html[data-role="admin"] .admin-mobile-menu::backdrop {
-    background: color-mix(in srgb, var(--color-umber-950) 55%, transparent);
+    background: color-mix(in srgb, var(--bo-scrim) 55%, transparent);
 }
 html[data-role="admin"] .admin-mobile-menu__heading {
     display: flex;
@@ -278,10 +278,10 @@ html[data-role="admin"] .admin-mobile-menu .admin-mobile-menu__close {
     min-height: 40px;
     margin: 0;
     padding: 8px 14px;
-    border: 1px solid color-mix(in srgb, var(--color-umber-050) 30%, transparent);
+    border: 1px solid color-mix(in srgb, var(--bo-sidebar-ink) 30%, transparent);
     border-radius: var(--radius-md);
     background: transparent;
-    color: var(--color-umber-050);
+    color: var(--bo-sidebar-ink);
     font: inherit;
     font-size: 14px;
     cursor: pointer;

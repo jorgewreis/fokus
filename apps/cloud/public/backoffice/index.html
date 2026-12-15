@@ -10,6 +10,9 @@
             content="Backoffice administrativo do Fokus Cloud."
         />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <!-- REI-792 etapa 6: tema antes da primeira pintura (claro, escuro ou do sistema). Síncrono
+             e externo: a CSP não aceita script inline. -->
+        <script src="/backoffice/assets/js/theme-boot.js?v=20261215-rei-792-etapa-6-modo-escuro"></script>
         <style>
             html[data-backoffice-auth="pending"] body {
                 visibility: hidden;
@@ -19,7 +22,7 @@
         <!-- IMPORT CSS -->
         <link
             rel="stylesheet"
-            href="/backoffice/assets/css/main.css?v=20261215-rei-792-cache-shell"
+            href="/backoffice/assets/css/main.css?v=20261215-rei-792-etapa-6-modo-escuro"
         />
         <link
             rel="stylesheet"
@@ -27,11 +30,11 @@
         />
         <link
             rel="stylesheet"
-            href="/backoffice/assets/css/pages/admin-dashboard.css?v=20261215-rei-792-etapa-4a"
+            href="/backoffice/assets/css/pages/admin-dashboard.css?v=20261215-rei-792-etapa-6-modo-escuro"
         />
         <link
             rel="stylesheet"
-            href="/backoffice/assets/css/layout/navigation.css?v=20261215-rei-792-etapa-4a"
+            href="/backoffice/assets/css/layout/navigation.css?v=20261215-rei-792-etapa-6-modo-escuro"
         />
         <link
             rel="stylesheet"
@@ -48,7 +51,7 @@
         <script src="/backoffice/assets/js/currency-input.js?v=20260902-currency-prefix-fix"></script>
         <script src="/backoffice/assets/js/records-page.js?v=20261113-page-owner-v1"></script>
         <script type="module" src="/backoffice/assets/js/backoffice-pagination.js?v=20261214-rei-793-paginacao"></script>
-        <script src="/backoffice/assets/js/backoffice-router.js?v=20261215-rei-792-auditoria-eventos"></script>
+        <script src="/backoffice/assets/js/backoffice-router.js?v=20261215-rei-792-etapa-6-modo-escuro"></script>
         <template id="backoffice-app-template">
         <a class="admin-skip-link" href="#page-content" data-skip-to-content>Pular para o conteúdo</a>
         <div class="admin-shell" data-panel-state="expanded">
@@ -109,6 +112,13 @@
                                 <span id="dashboard-user-role">Administrador</span>
                             </button>
                             <nav class="admin-user-menu" id="admin-user-menu" hidden aria-label="Menu do usuário">
+                                <!-- REI-792 etapa 6: tema claro, escuro ou do sistema (theme-boot.js guarda a escolha). -->
+                                <div class="admin-theme-choice" role="radiogroup" aria-labelledby="admin-theme-choice-label" data-backoffice-theme-choice>
+                                    <span class="admin-theme-choice__label" id="admin-theme-choice-label">Tema</span>
+                                    <button type="button" role="radio" aria-checked="false" data-backoffice-theme-option="light">Claro</button>
+                                    <button type="button" role="radio" aria-checked="false" data-backoffice-theme-option="dark">Escuro</button>
+                                    <button type="button" role="radio" aria-checked="true" data-backoffice-theme-option="system">Sistema</button>
+                                </div>
                                 <button type="button" data-dashboard-logout>Sair</button>
                             </nav>
                         </div>
@@ -129,7 +139,7 @@
             <nav aria-label="Navegação móvel" data-backoffice-mobile-navigation></nav>
         </dialog>
 
-        <script src="/backoffice/assets/js/backoffice-shell.js?v=20261215-rei-792-etapa-4a"></script>
+        <script src="/backoffice/assets/js/backoffice-shell.js?v=20261215-rei-792-etapa-6-modo-escuro"></script>
         <!-- REI-792 etapa 5a: a pilha de toasts existe antes da primeira mensagem. -->
         <div id="backoffice-toast-container" class="fs-toast-container fs-backoffice-toast-container"></div>
         <!-- REI-792 etapa 5b: as duas regiões vivas do shell, uma educada e uma assertiva (erros). -->

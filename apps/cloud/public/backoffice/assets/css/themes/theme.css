@@ -39,6 +39,20 @@
     }
 
 
+    /* MODO ESCURO (REI-792, etapa 6)
+       Mesmo mecanismo do Fokus Law (apps/law-web/app/styles.css): o script
+       assets/js/theme-boot.js marca o <html> com data-theme antes da primeira pintura,
+       o CSS troca o color-scheme e cada token declara light-dark(claro, escuro).
+       O ramo claro aponta para o valor que a página já usava; o escuro é oklch na
+       mesma família carvão e couro (matiz 64°, croma baixo), sem roxo. */
+    html {
+        color-scheme: light;
+    }
+    html[data-theme="dark"] {
+        color-scheme: dark;
+    }
+
+
     /* DATA-THEME */
         /* LIGHT */
         :root,
@@ -60,23 +74,23 @@
             --text-color-info: var(--color-blue-700);
         }
 
-        /* DARK */
+        /* DARK: os nomes legados apontam para os tokens semânticos do admin. */
         [data-theme="dark"] {
-            --theme-background: var(--color-gray-900);
-            --theme-sidebar: var(--color-gray-950);
-            --theme-surface: var(--color-black-050);
-            --theme-surface-alt: var(--role-color-700);
-            --theme-border: var(--role-color-600);
-            --theme-border-alt: var(--role-color-700);
-            --theme-text: var(--color-gray-100);
-            --theme-text-muted: var(--color-gray-400);
-            --theme-shadow: var(--color-black-200);
-            --theme-overlay: var(--color-black-300);
+            --theme-background: var(--bo-canvas);
+            --theme-sidebar: var(--bo-sidebar-panel);
+            --theme-surface: var(--bo-surface);
+            --theme-surface-alt: var(--bo-surface-subtle);
+            --theme-border: var(--role-color-300);
+            --theme-border-alt: var(--bo-line);
+            --theme-text: var(--bo-ink);
+            --theme-text-muted: var(--bo-ink-muted);
+            --theme-shadow: var(--bo-shadow-drawer);
+            --theme-overlay: color-mix(in srgb, var(--bo-scrim) 70%, transparent);
             --text-color-muted: var(--theme-text-muted);
-            --text-color-success: var(--color-green-400);
-            --text-color-danger: var(--color-red-400);
-            --text-color-warning: var(--color-yellow-400);
-            --text-color-info: var(--color-blue-300);
+            --text-color-success: var(--bo-success-ink);
+            --text-color-danger: var(--bo-danger-ink);
+            --text-color-warning: var(--bo-warning-ink);
+            --text-color-info: var(--bo-info-ink);
         }
 
 
@@ -101,47 +115,232 @@
         /* ADMIN - CARVÃO E COURO
            Pretos e marrons de baixa saturação. A ação primária é carvão (umber-900),
            os acentos são couro (umber-600/700) e o âmbar #ED9B33 fica reservado a sinal
-           e foco sobre fundo escuro. O seletor html[data-role] vence o :root do
-           fokus.css, que carrega depois. */
+           e foco. No escuro a ação primária vira couro claro sobre carvão e a escala de
+           papel (role-color) se espelha: 050 é o fundo mais escuro, 900 o texto mais claro.
+           O seletor html[data-role] vence o :root do fokus.css, que carrega depois. */
         html[data-role="admin"] {
-            --role-color-050: var(--color-umber-050);
-            --role-color-100: var(--color-umber-100);
-            --role-color-200: var(--color-umber-200);
-            --role-color-300: var(--color-umber-300);
-            --role-color-400: var(--color-umber-400);
-            --role-color-500: var(--color-umber-500);
-            --role-color-600: var(--color-umber-600);
-            --role-color-700: var(--color-umber-700);
-            --role-color-800: var(--color-umber-800);
-            --role-color-900: var(--color-umber-900);
-            --role-contrast: var(--color-white-050);
-            --text-color-primary: var(--role-color-700);
-            --text-color-info: var(--color-blue-700);
-            --form-feedback-error-border: var(--color-red-600);
-            --form-feedback-error-background: var(--color-red-050);
-            --form-feedback-error-text: var(--color-red-800);
-            --admin-signal: #ED9B33;
-            --color-secondary: var(--color-umber-700);
+            /* Tokens semânticos do backoffice: light-dark(claro, escuro). */
+            /* Fundo e superfícies */
+            --bo-canvas: light-dark(#F7F4EF, oklch(0.205 0.007 64));
+            --bo-canvas-alt: light-dark(var(--color-umber-050), oklch(0.215 0.008 64));
+            --bo-header: light-dark(#FBFAF8, oklch(0.235 0.009 64));
+            --bo-surface: light-dark(var(--color-white-050), oklch(0.25 0.01 64));
+            --bo-surface-raised: light-dark(#FEFEFE, oklch(0.255 0.01 64));
+            --bo-surface-subtle: light-dark(var(--color-umber-050), oklch(0.285 0.011 64));
+            --bo-surface-muted: light-dark(var(--color-umber-100), oklch(0.32 0.012 64));
+            --bo-surface-neutral: light-dark(#EFEFEF, oklch(0.31 0.008 64));
+            --bo-surface-gray: light-dark(var(--color-gray-100), oklch(0.31 0.008 64));
+            --bo-table-head: light-dark(#DCDCDC, oklch(0.3 0.008 64));
+            --bo-fill-strong: light-dark(var(--color-umber-300), oklch(0.46 0.02 64));
+            /* Linhas: as decorativas separam conteúdo; a de controle delimita campo (3:1). */
+            --bo-line: light-dark(var(--color-umber-200), oklch(0.36 0.012 64));
+            --bo-line-soft: light-dark(var(--color-umber-100), oklch(0.305 0.01 64));
+            --bo-line-header: light-dark(#E9E3DB, oklch(0.32 0.011 64));
+            --bo-line-neutral: light-dark(#CBCBCB, oklch(0.4 0.01 64));
+            --bo-line-gray: light-dark(var(--color-gray-200), oklch(0.37 0.008 64));
+            --bo-line-hairline: light-dark(rgb(42 35 30 / 12%), oklch(0.94 0.01 75 / 0.12));
+            --bo-control-line: light-dark(var(--color-umber-500), oklch(0.6 0.025 64));
+            --bo-control-line-strong: light-dark(var(--color-umber-600), oklch(0.64 0.028 64));
+            /* Texto */
+            --bo-ink: light-dark(var(--color-umber-950), oklch(0.94 0.01 75));
+            --bo-ink-emphasis: light-dark(var(--color-umber-900), oklch(0.915 0.012 72));
+            --bo-ink-body: light-dark(var(--color-umber-800), oklch(0.87 0.014 68));
+            --bo-ink-soft: light-dark(var(--color-umber-700), oklch(0.82 0.018 66));
+            --bo-ink-muted: light-dark(var(--color-umber-600), oklch(0.78 0.022 64));
+            --bo-ink-subtle: light-dark(var(--color-umber-500), oklch(0.74 0.024 64));
+            --bo-ink-disabled: light-dark(var(--color-umber-400), oklch(0.56 0.018 64));
+            --bo-ink-neutral: light-dark(#252525, oklch(0.93 0.008 75));
+            --bo-ink-neutral-soft: light-dark(var(--color-umber-600), oklch(0.76 0.02 64));
+            --bo-ink-gray: light-dark(var(--color-gray-700), oklch(0.8 0.01 64));
+            /* Couro: acentos, gráficos e marcadores */
+            --bo-accent: light-dark(var(--color-umber-600), oklch(0.76 0.045 64));
+            --bo-accent-strong: light-dark(var(--color-umber-700), oklch(0.8 0.04 64));
+            --bo-accent-soft: light-dark(var(--color-umber-500), oklch(0.66 0.035 64));
+            --bo-on-accent: light-dark(var(--color-umber-050), oklch(0.205 0.008 64));
+            /* Ação */
+            --bo-primary: light-dark(var(--color-umber-900), oklch(0.87 0.03 70));
+            --bo-on-primary: light-dark(var(--color-white-050), oklch(0.205 0.008 64));
+            --bo-secondary: light-dark(var(--color-umber-600), oklch(0.76 0.04 64));
+            --bo-on-secondary: light-dark(var(--color-white-050), oklch(0.205 0.008 64));
+            /* Foco: anel âmbar com contorno de 1px que o separa do fundo. */
+            --bo-focus: light-dark(#ED9B33, #ED9B33);
+            --bo-focus-keyline: light-dark(var(--color-umber-950), oklch(0.16 0.006 64));
+            --bo-focus-strong: light-dark(var(--color-umber-900), oklch(0.9 0.012 64));
+            /* Véu, sombra e esqueleto */
+            --bo-scrim: light-dark(var(--color-umber-950), oklch(0.12 0.006 64));
+            --bo-shadow: light-dark(var(--color-umber-950), oklch(0.08 0.004 64));
+            --bo-shadow-popover: light-dark(rgb(16 43 81 / 14%), oklch(0.08 0.004 64 / 0.5));
+            --bo-shadow-toast: light-dark(rgb(16 43 81 / 16%), oklch(0.08 0.004 64 / 0.55));
+            --bo-shadow-skip: light-dark(rgb(40 28 20 / 20%), oklch(0.08 0.004 64 / 0.6));
+            --bo-shadow-drawer: light-dark(rgb(26 23 20 / 18%), oklch(0.08 0.004 64 / 0.55));
+            --bo-shadow-card: light-dark(#CBCBCB60, oklch(0.08 0.004 64 / 0.45));
+            --bo-shadow-subtle: light-dark(rgb(0 0 0 / 4%), oklch(0 0 0 / 0.3));
+            --bo-shadow-menu: light-dark(rgb(0 0 0 / 14%), oklch(0 0 0 / 0.5));
+            --bo-skeleton: light-dark(var(--color-umber-100), oklch(0.305 0.01 64));
+            --bo-skeleton-shine: light-dark(var(--color-white-300), oklch(1 0 0 / 0.08));
+            /* Navegação lateral: carvão nos dois temas, um pouco mais funda no escuro. */
+            --bo-sidebar-rail: light-dark(var(--color-umber-950), oklch(0.165 0.006 64));
+            --bo-sidebar-panel: light-dark(var(--color-umber-900), oklch(0.195 0.008 64));
+            --bo-sidebar-ink: light-dark(var(--color-umber-050), oklch(0.955 0.004 68));
+            --bo-sidebar-ink-soft: light-dark(var(--color-umber-100), oklch(0.905 0.008 64));
+            --bo-sidebar-ink-muted: light-dark(var(--color-umber-300), oklch(0.79 0.016 64));
+            --bo-sidebar-active: light-dark(var(--color-umber-050), oklch(0.905 0.012 64));
+            --bo-sidebar-on-active: light-dark(var(--color-umber-950), oklch(0.195 0.008 64));
+            --bo-sidebar-scrollbar: light-dark(var(--color-umber-700), oklch(0.4 0.016 64));
+            /* Tons de estado: texto (ink), fundo (bg), linha (line) e preenchimento (fill).
+               Os sufixos -2 e -3 guardam variações claras já aprovadas; no escuro convergem. */
+            --bo-success-ink: light-dark(var(--color-green-900), oklch(0.82 0.11 160));
+            --bo-success-ink-2: light-dark(var(--color-green-800), oklch(0.82 0.11 160));
+            --bo-success-ink-3: light-dark(#28734B, oklch(0.82 0.11 160));
+            --bo-success-bg: light-dark(var(--color-green-050), oklch(0.29 0.045 160));
+            --bo-success-bg-2: light-dark(#EEF8F1, oklch(0.29 0.045 160));
+            --bo-success-bg-3: light-dark(#EAF8EF, oklch(0.29 0.045 160));
+            --bo-success-line: light-dark(var(--color-green-200), oklch(0.45 0.06 160));
+            --bo-success-line-2: light-dark(#D6EADC, oklch(0.45 0.06 160));
+            --bo-success-fill: light-dark(var(--color-green-600), oklch(0.7 0.13 160));
+            --bo-success-fill-2: light-dark(#18845B, oklch(0.7 0.13 160));
+            --bo-success-fill-3: light-dark(#00965F, oklch(0.7 0.13 160));
+            --bo-warning-ink: light-dark(var(--color-yellow-900), oklch(0.84 0.1 80));
+            --bo-warning-ink-2: light-dark(var(--color-yellow-800), oklch(0.84 0.1 80));
+            --bo-warning-ink-3: light-dark(#8D641D, oklch(0.84 0.1 80));
+            --bo-warning-ink-4: light-dark(var(--color-yellow-700), oklch(0.84 0.1 80));
+            --bo-warning-ink-5: light-dark(var(--color-yellow-950), oklch(0.84 0.1 80));
+            --bo-warning-bg: light-dark(var(--color-yellow-100), oklch(0.3 0.045 75));
+            --bo-warning-bg-2: light-dark(#FFF8E9, oklch(0.3 0.045 75));
+            --bo-warning-bg-3: light-dark(#FFF5DD, oklch(0.3 0.045 75));
+            --bo-warning-bg-4: light-dark(var(--color-yellow-050), oklch(0.3 0.045 75));
+            --bo-warning-line: light-dark(var(--color-yellow-300), oklch(0.47 0.07 75));
+            --bo-warning-line-2: light-dark(#F0DFBD, oklch(0.47 0.07 75));
+            --bo-warning-line-3: light-dark(var(--color-yellow-200), oklch(0.47 0.07 75));
+            --bo-warning-fill: light-dark(var(--color-yellow-400), oklch(0.76 0.13 75));
+            --bo-warning-fill-2: light-dark(var(--color-yellow-600), oklch(0.76 0.13 75));
+            --bo-warning-fill-3: light-dark(var(--color-yellow-700), oklch(0.76 0.13 75));
+            --bo-warning-fill-4: light-dark(var(--color-yellow-500), oklch(0.76 0.13 75));
+            --bo-danger-ink: light-dark(var(--color-red-800), oklch(0.8 0.1 25));
+            --bo-danger-ink-2: light-dark(#A74740, oklch(0.8 0.1 25));
+            --bo-danger-ink-3: light-dark(#C53D35, oklch(0.8 0.1 25));
+            --bo-danger-bg: light-dark(var(--color-red-050), oklch(0.29 0.05 25));
+            --bo-danger-bg-2: light-dark(#FFF2F0, oklch(0.29 0.05 25));
+            --bo-danger-bg-3: light-dark(#FFF0EE, oklch(0.29 0.05 25));
+            --bo-danger-line: light-dark(var(--color-red-200), oklch(0.47 0.08 25));
+            --bo-danger-line-2: light-dark(#F3D4D0, oklch(0.47 0.08 25));
+            --bo-danger-fill: light-dark(var(--color-red-600), oklch(0.68 0.16 25));
+            --bo-danger-fill-2: light-dark(#C53D4B, oklch(0.68 0.16 25));
+            --bo-info-ink: light-dark(var(--color-blue-900), oklch(0.82 0.07 235));
+            --bo-info-ink-2: light-dark(var(--color-blue-700), oklch(0.82 0.07 235));
+            --bo-info-bg: light-dark(var(--color-blue-050), oklch(0.29 0.04 235));
+            --bo-info-line: light-dark(var(--color-blue-200), oklch(0.46 0.06 235));
+            --bo-signal-bg: light-dark(#FFF1E9, oklch(0.3 0.04 55));
+            /* Selos (fs-badge.backoffice-status e fs-badge-soft-*). */
+            --bo-badge-neutral-bg: light-dark(var(--color-umber-100), oklch(0.32 0.012 64));
+            --bo-badge-neutral-ink: light-dark(var(--color-umber-800), oklch(0.87 0.014 68));
 
-            --fs-color-primary: var(--color-umber-900);
-            --fs-color-on-primary: var(--color-white-050);
-            --fs-alert-primary-bg: var(--color-umber-100);
-            --fs-alert-primary-text: var(--color-umber-900);
-            --fs-feedback-primary-bg: var(--color-umber-050);
-            --fs-color-secondary: var(--color-umber-600);
-            --fs-color-on-secondary: var(--color-white-050);
-            --fs-alert-secondary-bg: var(--color-umber-100);
-            --fs-alert-secondary-text: var(--color-umber-800);
-            --fs-feedback-secondary-bg: var(--color-umber-050);
-            --fs-color-info: var(--color-blue-700);
-            --fs-alert-info-bg: var(--color-blue-050);
-            --fs-alert-info-text: var(--color-blue-900);
-            --fs-feedback-info-bg: var(--color-blue-050);
-            --fs-color-text: var(--color-umber-950);
-            --fs-color-muted: var(--color-umber-600);
-            --fs-color-border: var(--color-umber-200);
-            --fs-color-subtle: var(--color-umber-050);
-            --fs-tooltip-bg: var(--color-umber-950);
+            /* Escala de papel: espelhada no escuro (050 escuro, 900 claro). */
+            --role-color-050: light-dark(var(--color-umber-050), oklch(0.24 0.009 64));
+            --role-color-100: light-dark(var(--color-umber-100), oklch(0.28 0.011 64));
+            --role-color-200: light-dark(var(--color-umber-200), oklch(0.34 0.013 64));
+            --role-color-300: light-dark(var(--color-umber-300), oklch(0.42 0.017 64));
+            --role-color-400: light-dark(var(--color-umber-400), oklch(0.54 0.022 64));
+            --role-color-500: light-dark(var(--color-umber-500), oklch(0.66 0.03 64));
+            --role-color-600: light-dark(var(--color-umber-600), oklch(0.72 0.032 64));
+            --role-color-700: light-dark(var(--color-umber-700), oklch(0.8 0.028 64));
+            --role-color-800: light-dark(var(--color-umber-800), oklch(0.86 0.02 64));
+            --role-color-900: light-dark(var(--color-umber-900), oklch(0.92 0.012 64));
+            --role-contrast: light-dark(var(--color-white-050), oklch(0.205 0.008 64));
+            --text-color-primary: var(--bo-ink-soft);
+            --text-color-info: var(--bo-info-ink-2);
+            --text-color-success: var(--bo-success-ink-2);
+            --text-color-danger: var(--bo-danger-ink);
+            --form-feedback-error-border: var(--bo-danger-fill);
+            --form-feedback-error-background: var(--bo-danger-bg);
+            --form-feedback-error-text: var(--bo-danger-ink);
+            --form-feedback-success-border: var(--bo-success-fill);
+            --form-feedback-success-background: var(--bo-success-bg);
+            --form-feedback-success-text: var(--bo-success-ink-2);
+            --form-feedback-warning-border: var(--bo-warning-fill);
+            --form-feedback-warning-background: var(--bo-warning-bg);
+            --form-feedback-warning-text: var(--bo-warning-ink-5);
+            --admin-signal: var(--bo-focus);
+            --color-secondary: var(--bo-accent-strong);
+
+            /* Ícones monocromáticos do Streamline (PNG escuro): no escuro ficam claros. */
+            --bo-icon-filter: none;
+            --bo-icon-on-primary-filter: brightness(0) invert(1);
+        }
+        html[data-role="admin"][data-theme="dark"] {
+            --bo-icon-filter: brightness(0) invert(0.9);
+            --bo-icon-on-primary-filter: brightness(0) invert(0.12);
+        }
+
+        /* Tokens do Fokus Styles no admin. Os componentes portáteis do Fokus Styles (menu,
+           dica, calendário) copiam data-fs-theme do <html> para o elemento levado ao <body>;
+           por isso o bloco vale também para [data-fs-theme], senão o elemento receberia a
+           paleta escura padrão do Fokus Styles (azul e roxo) em vez de carvão e couro. */
+        html[data-role="admin"],
+        html[data-role="admin"] [data-fs-theme] {
+            --fs-color-primary: var(--bo-primary);
+            --fs-color-on-primary: var(--bo-on-primary);
+            --fs-alert-primary-bg: light-dark(var(--color-umber-100), oklch(0.32 0.012 64));
+            --fs-alert-primary-text: light-dark(var(--color-umber-900), oklch(0.915 0.012 72));
+            --fs-feedback-primary-bg: var(--bo-surface-subtle);
+            --fs-color-secondary: var(--bo-secondary);
+            --fs-color-on-secondary: var(--bo-on-secondary);
+            --fs-alert-secondary-bg: light-dark(var(--color-umber-100), oklch(0.32 0.012 64));
+            --fs-alert-secondary-text: var(--bo-ink-body);
+            --fs-feedback-secondary-bg: var(--bo-surface-subtle);
+            --fs-color-info: light-dark(var(--color-blue-700), oklch(0.72 0.09 235));
+            --fs-alert-info-bg: var(--bo-info-bg);
+            --fs-alert-info-text: var(--bo-info-ink);
+            --fs-feedback-info-bg: var(--bo-info-bg);
+            --fs-color-text: var(--bo-ink);
+            --fs-color-muted: var(--bo-ink-muted);
+            --fs-color-border: var(--bo-line);
+            --fs-color-subtle: var(--bo-surface-subtle);
+            --fs-tooltip-bg: light-dark(var(--color-umber-950), oklch(0.94 0.01 75));
+        }
+        /* Tokens que o tema claro herda do Fokus Styles: só o escuro os redefine, para
+           não usar o tema escuro padrão do Fokus Styles (cinza azulado, alertas roxos). */
+        html[data-role="admin"][data-theme="dark"],
+        html[data-role="admin"][data-theme="dark"] [data-fs-theme] {
+            --fs-color-surface: var(--bo-surface);
+            --fs-color-bg-surface: var(--bo-surface);
+            --fs-color-bg-subtle: var(--bo-surface-subtle);
+            --fs-color-surface-raised: var(--bo-surface);
+            --fs-color-surface-interactive: var(--bo-surface-subtle);
+            --fs-color-text-primary: var(--bo-ink);
+            --fs-color-text-muted: var(--bo-ink-muted);
+            --fs-color-border-default: var(--bo-line);
+            --fs-color-focus: var(--bo-focus);
+            --fs-color-action-primary: var(--bo-primary);
+            --fs-control-bg: var(--bo-surface);
+            --fs-control-border-color: var(--bo-control-line);
+            --fs-control-hover-bg: var(--bo-surface-subtle);
+            --fs-control-placeholder-color: var(--bo-ink-subtle);
+            --fs-control-addon-bg: var(--bo-surface-subtle);
+            --fs-tooltip-text: oklch(0.205 0.008 64);
+            --fs-color-success: oklch(0.7 0.13 160);
+            --fs-alert-success-bg: var(--bo-success-bg);
+            --fs-alert-success-text: var(--bo-success-ink);
+            --fs-feedback-success-bg: var(--bo-success-bg);
+            --fs-color-warning: oklch(0.76 0.13 75);
+            --fs-alert-warning-bg: var(--bo-warning-bg);
+            --fs-alert-warning-text: var(--bo-warning-ink);
+            --fs-feedback-warning-bg: var(--bo-warning-bg);
+            --fs-color-danger: oklch(0.68 0.16 25);
+            --fs-color-action-danger: oklch(0.68 0.16 25);
+            --fs-color-on-danger: oklch(0.205 0.008 64);
+            --fs-alert-danger-bg: var(--bo-danger-bg);
+            --fs-alert-danger-text: var(--bo-danger-ink);
+            --fs-feedback-danger-bg: var(--bo-danger-bg);
+            --fs-shadow-sm: 0 1px 3px oklch(0 0 0 / 0.5), 0 1px 2px oklch(0 0 0 / 0.4);
+            --fs-shadow-md: 0 6px 12px oklch(0 0 0 / 0.55), 0 3px 6px oklch(0 0 0 / 0.45);
+            --fs-shadow-lg: 0 15px 30px oklch(0 0 0 / 0.6), 0 6px 12px oklch(0 0 0 / 0.5);
+        }
+
+        /* Ícones de conteúdo no escuro: os monocromáticos ficam claros; os coloridos
+           (-Colors) e os da navegação lateral, que já têm filtro próprio, não mudam. */
+        html[data-role="admin"][data-theme="dark"] :is(.admin-shell-content, .backoffice-list-drawer, .fs-offcanvas, .fs-modal, .backoffice-dialog, .auth-shell) img:not([src*="-Colors"]):not(.fs-btn-primary > img) {
+            filter: var(--bo-icon-filter);
         }
 
         /* O rótulo acima do título de página vem laranja (#ff6000) das regras do Cloud
@@ -149,5 +348,5 @@
         html[data-role="admin"] .fs-page-header > span,
         html[data-role="admin"] .fs-page-header-display > span,
         html[data-role="admin"] .page-header .header-title .title-heading {
-            color: var(--color-umber-600);
+            color: var(--bo-accent);
         }

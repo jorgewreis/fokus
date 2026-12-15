@@ -24,8 +24,8 @@ body {
 	line-height: 1.5;
 	-webkit-text-size-adjust: 100%;
 	font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial;
-	color: #111;
-	background: #fff;
+	color: var(--bo-ink);
+	background: var(--bo-surface);
 }
 
 /* Improve media defaults */

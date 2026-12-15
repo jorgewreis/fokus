@@ -19,12 +19,12 @@
 .backoffice-plans-page .fs-check { display: flex; align-items: flex-start; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--fs-color-border); }
 .backoffice-plans-page .fs-check:last-child { border-bottom: 0; }
 .backoffice-plans-page .plan-module-meta { display: flex; flex-direction: column; gap: 3px; }
-.backoffice-plans-page .plan-module-meta small { color: var(--color-umber-700); }
+.backoffice-plans-page .plan-module-meta small { color: var(--bo-ink-soft); }
 .backoffice-plans-page .plan-personalization-row { display: grid; grid-template-columns: minmax(0, 1fr) 180px; gap: 12px; align-items: end; padding: 12px 0; border-bottom: 1px solid var(--fs-color-border); }
 .backoffice-plans-page .plan-personalization-row:last-child { border-bottom: 0; }
 .backoffice-plans-page .fs-detail-list { display: grid; gap: 12px; margin: 0; }
 .backoffice-plans-page .fs-detail-list > div { display: grid; grid-template-columns: minmax(130px, 0.45fr) minmax(0, 1fr); gap: 12px; }
-.backoffice-plans-page .fs-detail-list dt { color: var(--color-umber-700); font-weight: 600; }
+.backoffice-plans-page .fs-detail-list dt { color: var(--bo-ink-soft); font-weight: 600; }
 .backoffice-plans-page .fs-detail-list dd { margin: 0; }
 
 /* No cartão (painel estreito), os valores ficam alinhados à esquerda, como o rótulo. */

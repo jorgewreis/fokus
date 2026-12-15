@@ -85,7 +85,7 @@ html[data-role="admin"] .backoffice-audit-page .backoffice-audit-card {
     border: 1px solid var(--backoffice-list-line);
     border-radius: var(--radius-card);
     background: var(--backoffice-list-surface);
-    box-shadow: 0 1px 2px color-mix(in srgb, var(--color-umber-950) 6%, transparent);
+    box-shadow: 0 1px 2px color-mix(in srgb, var(--bo-shadow) 6%, transparent);
     color: var(--backoffice-list-ink);
     text-decoration: none;
     transition: border-color var(--motion-duration-fast) var(--motion-ease-out), background-color var(--motion-duration-fast) var(--motion-ease-out);
@@ -172,10 +172,10 @@ html[data-role="admin"] .backoffice-audit-page .backoffice-audit-shortcuts__erro
     justify-content: space-between;
     gap: 8px 16px;
     padding: 12px 16px;
-    border: 1px solid color-mix(in srgb, var(--color-red-800) 22%, transparent);
+    border: 1px solid color-mix(in srgb, var(--bo-danger-ink) 22%, transparent);
     border-radius: var(--radius-card);
-    background: var(--color-red-050);
-    color: var(--color-red-800);
+    background: var(--bo-danger-bg);
+    color: var(--bo-danger-ink);
     font-size: 13px;
     line-height: 18px;
 }
