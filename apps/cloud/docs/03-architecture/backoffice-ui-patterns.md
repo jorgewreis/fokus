@@ -110,7 +110,9 @@ o foco ao redesenhar a lista e leva os filtros à URL; a quinta é Usuários
 foco e devolve o foco à linha também depois do modal com motivo; a sexta é Auditoria
 (`pages/audit-overview.html`, `audit-activity.html` e `audit-access.html`, com
 `assets/js/audit-page.js`, etapa 4c), três páginas de consulta com paginação no servidor,
-sem nenhuma ação que altere dados; a sétima e última é o Catálogo (etapa 4c):
+sem nenhuma ação que altere dados, e a elas se somou Eventos do sistema
+(`pages/audit-events.html`, mesmo módulo, modo `events`), que lista só eventos de rotinas
+internas e do gateway; a sétima e última é o Catálogo (etapa 4c):
 Visão geral (`pages/catalog-overview.html`), Produtos (`pages/products.html`),
 Módulos (`pages/modules.html`), Planos (`pages/subscription-plans.html`) e
 Interessados (`pages/product-interests.html`, script legado
@@ -135,7 +137,7 @@ main.backoffice-records-page.backoffice-list-page.container-page.fs-container-fl
 │   └── ação principal            .fs-btn-primary.backoffice-list-header__action, ícone PNG + texto
 ├── #<pagina>-message             .fs-alert role="status" (vira toast pelo shell)
 ├── linha de KPIs                 só se a página já mostra esses números (Assinaturas não mostra;
-│                                 a Visão geral da Auditoria mostra quatro fatos fixos, não contadores;
+│                                 a Visão geral da Auditoria mostra cartões de atalho com contagens de 24 horas;
 │                                 a Visão geral do Catálogo mantém os três totais que já mostrava)
 ├── nav.fs-tabs.backoffice-list-tabs  só com mais de uma lista na página (Pagamentos); um painel por aba
 └── section.backoffice-list-panel  aria-labelledby no título da lista
@@ -180,6 +182,9 @@ main.backoffice-records-page.backoffice-list-page.container-page.fs-container-fl
   Filtrar. Em Interessados, o aviso do índice de produtos e "Produtos anteriores"
   e "Mais produtos" ficam numa linha de dica (`.backoffice-list-toolbar__hint`)
   depois das ações, na mesma ordem do Tab.
+  Eventos do sistema segue o
+  Controle de acessos: origem (Sistema ou Gateway), ação (trecho), "A partir de" e "Até"
+  ficam na memória e só valem ao clicar em Filtrar; Limpar filtros devolve o foco à origem.
 - **Abas**: quando a página reúne mais de uma lista, `nav.fs-tabs.backoffice-list-tabs`
   fica entre o cabeçalho e os painéis, como controle segmentado do Law (aba
   ativa preenchida em carvão, texto branco). O Tabs do Fokus Styles cuida de
@@ -293,6 +298,29 @@ main.backoffice-records-page.backoffice-list-page.container-page.fs-container-fl
   mouse) não ganha o contorno azul do navegador. Só tokens no CSS e no
   JavaScript da página, sem cor literal.
 
+### Cartões de atalho com contagem (Visão geral da Auditoria)
+
+A Visão geral da Auditoria (REI-792) não tem lista: a Central de auditoria mostra um cartão
+por página do grupo (Controle de acessos, Atividade recente e Eventos do sistema).
+
+- Cada cartão é um `<a href>` de verdade (`.backoffice-audit-card`, com `data-audit-nav`):
+  o clique comum navega pelo router; Ctrl, Shift, botão do meio e "abrir em nova aba"
+  seguem o endereço, como no menu. O cartão inteiro é o alvo e recebe o anel âmbar.
+- Anatomia: ícone PNG do Streamline (32px, `alt=""`), título, uma linha de descrição e o
+  número em JetBrains Mono no formato pt-BR, com a unidade no singular ou no plural
+  ("1 ação de administrador", "1.234 acessos"). Controle de acessos tem uma linha de
+  apoio com as falhas de login.
+- Os números vêm de `GET /api/backoffice/audit/summary` (janela móvel de 24 horas) e a
+  central diz isso numa linha ("Os números cobrem as últimas 24 horas."). Número `null`
+  (o perfil não pode ver) não mostra número nem zero; a descrição continua.
+- Cartão de página que o perfil não pode abrir não aparece, com a mesma regra do menu
+  (`router.canAccess` sobre o registro): sem `platform.audit.view_all`, o cartão de
+  Eventos do sistema some.
+- Estados: carregando mostra esqueleto no lugar dos números (os cartões já funcionam,
+  porque a página não espera os números para ficar ativa); erro mostra "—" com
+  "indisponível" visualmente oculto em cada número, uma mensagem `role="alert"` e um só
+  "Tentar novamente", que recarrega os números e leva o foco ao título da central.
+
 ### Migrar outra listagem
 
 1. Trocar a raiz por `backoffice-records-page backoffice-list-page` e montar
@@ -312,7 +340,8 @@ main.backoffice-records-page.backoffice-list-page.container-page.fs-container-fl
    por linha e confirmação sem campo, `tests/browser/backoffice-vouchers-keyboard.spec.mjs`;
    com foco preservado depois de redesenhar, `tests/browser/backoffice-companies-keyboard.spec.mjs`;
    com confirmação por modal com motivo, `tests/browser/backoffice-users-keyboard.spec.mjs`;
-   só consulta, com paginação no servidor e drawer de detalhe, `tests/browser/backoffice-audit-keyboard.spec.mjs`;
+   só consulta, com paginação no servidor e drawer de detalhe, `tests/browser/backoffice-audit-keyboard.spec.mjs`,
+   que também cobre Eventos do sistema e os cartões da Visão geral;
    várias páginas de um mesmo grupo, com gatilho oculto e script legado,
    `tests/browser/backoffice-catalog-keyboard.spec.mjs`).
 6. Linhas de base visuais só no contêiner Linux do Playwright, com

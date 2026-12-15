@@ -32,6 +32,31 @@ const statusBadge = (value) => value === "success"
     : '<span class="fs-badge fs-badge-soft-danger backoffice-status" data-tone="danger">Falha</span>';
 const plural = (total, one, many) => `${total.toLocaleString("pt-BR")} ${total === 1 ? one : many}`;
 const DETAIL_ICON = "/backoffice/assets/icons/Single-Man-Actions-Information--Streamline-Ultimate.png";
+const EVENT_DETAIL_ICON = "/backoffice/assets/icons/Folder-File--Streamline-Ultimate.png";
+// Eventos do sistema (REI-792): rótulos das ações que rotinas internas e o gateway registram.
+const SYSTEM_EVENT_LABELS = {
+    "billing.checkout_compensation_confirmed": "Cancelamento de cobrança órfã confirmado", "billing.payment_status_updated": "Situação do pagamento atualizada",
+    "billing.reconciliation_alert_opened": "Alerta de conciliação aberto", "billing.subscription_status_updated": "Situação da assinatura atualizada",
+    "billing.subscription_suspended_for_delinquency": "Assinatura suspensa por inadimplência", "billing.subscription_trial_expired": "Período de teste da assinatura encerrado",
+    "billing.voucher_redemption_released": "Reserva de voucher liberada", "backoffice.support_access_ended": "Acesso de suporte encerrado",
+    subscription_change_applied: "Alteração agendada da assinatura aplicada", usage_credential_created: "Credencial de uso criada",
+    usage_credential_revoked: "Credencial de uso revogada", usage_credential_rotated: "Credencial de uso renovada", usage_ingestion_denied: "Envio de uso recusado",
+};
+// Ação sem rótulo conhecido: o código legível, com a primeira letra maiúscula.
+const systemEventLabel = (value) => {
+    if (!value) return "Evento do sistema";
+    if (SYSTEM_EVENT_LABELS[value] || EVENT_LABELS[value]) return SYSTEM_EVENT_LABELS[value] || EVENT_LABELS[value];
+    const text = value.replace(/[._]+/g, " ").trim();
+    return text ? `${text[0].toUpperCase()}${text.slice(1)}` : "Evento do sistema";
+};
+// Origem por tom: o texto diz a origem; Sistema fica neutro e Gateway em informação.
+const SYSTEM_ORIGINS = { system: { label: "Sistema", tone: "neutral" }, gateway: { label: "Gateway", tone: "info" } };
+const originBadge = (value) => {
+    const origin = SYSTEM_ORIGINS[value] || { label: "Não identificada", tone: "neutral" };
+    return `<span class="fs-badge backoffice-status" data-tone="${origin.tone}">${origin.label}</span>`;
+};
+const CHANNEL_LABELS = { scheduler: "Rotina agendada", webhook: "Aviso do gateway", cli: "Comando interno", http: "Requisição ao servidor" };
+const channelLabel = (value) => CHANNEL_LABELS[value] || "Canal não identificado";
 
 // Estados da tabela (Página de lista): esqueleto, vazio e erro com "Tentar novamente".
 // A página pagina no servidor; o esqueleto só aparece quando a lista está sem linhas.
@@ -73,10 +98,17 @@ export async function mount(root, context = {}) {
     const isActive = () => active && !context.signal?.aborted;
     const isCurrent = (version) => isActive() && version === requestVersion;
     disposers.push(() => { active = false; requestVersion++; });
-    root.querySelectorAll("[data-audit-nav]").forEach((button) => {
-        const handler = () => context.router?.navigate(button.dataset.auditNav);
-        button.addEventListener("click", handler);
-        disposers.push(() => button.removeEventListener("click", handler));
+    // Atalhos entre as páginas da Auditoria. Os cartões da Visão geral são links de verdade:
+    // só o clique comum vira navegação interna; Ctrl, Shift, botão do meio e "abrir em nova
+    // aba" seguem o endereço, como no menu (backoffice-shell.js).
+    root.querySelectorAll("[data-audit-nav]").forEach((control) => {
+        const handler = (event) => {
+            if (control.tagName === "A" && (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)) return;
+            event.preventDefault();
+            context.router?.navigate(control.dataset.auditNav);
+        };
+        control.addEventListener("click", handler);
+        disposers.push(() => control.removeEventListener("click", handler));
     });
     const listen = (element, type, handler) => {
         if (!element) return;
@@ -288,6 +320,219 @@ export async function mount(root, context = {}) {
         listen(pagination, "click", onPageClick);
         listen(root.querySelector("#audit-activity-retry"), "click", retry);
         await load();
+    }
+    if (mode === "events") {
+        const body = root.querySelector("#system-events-body");
+        const summary = root.querySelector("#system-events-summary");
+        const pageSummary = root.querySelector("#system-events-page-summary");
+        const pagination = root.querySelector("#system-events-pagination");
+        const filters = root.querySelector("#system-events-filters");
+        const message = root.querySelector("#system-events-message");
+        const clearButton = root.querySelector("#system-events-clear");
+        const listTitle = root.querySelector("#system-events-list-title");
+        const table = body.closest(".backoffice-data-table");
+        const states = listStates(table);
+        const drawer = $("#system-event-detail");
+        const trigger = $("#system-event-detail-trigger");
+        const drawerController = trigger && drawer ? createRecordsDrawer({ trigger, drawer }) : null;
+        // Filtros na memória da página, como no Controle de acessos: só valem ao clicar em Filtrar.
+        const state = { page: 1, filters: {} };
+        let items = [];
+        pageSummary.tabIndex = -1;
+        pageSummary.setAttribute("aria-live", "polite");
+        const showMessage = (text, tone = "danger") => { message.textContent = text || ""; message.dataset.tone = tone; message.hidden = !text; };
+        const hasActiveFilters = () => Object.keys(state.filters).length > 0;
+        const syncClearFilters = () => { if (clearButton) clearButton.hidden = !hasActiveFilters(); };
+        const renderPagination = (meta = {}) => {
+            const current = Math.max(1, Number(meta.current_page || 1));
+            const last = Math.max(1, Number(meta.last_page || 1));
+            pagination.innerHTML = `${compact({ attribute: "data-system-events-page", current: current, last: last })}`;
+        };
+        // Foco depois de redesenhar a lista: volta ao "Ver detalhes" do mesmo evento; se ele saiu
+        // da lista, ao título da lista. Só age quando o foco estava na lista.
+        const focusedRow = () => {
+            const element = document.activeElement;
+            if (!element || !body.contains(element)) return null;
+            const button = element.closest("tr")?.querySelector("[data-system-event-detail]");
+            return button ? { id: button.dataset.systemEventId } : { id: null };
+        };
+        const focusRow = (target) => {
+            if (!target || !isActive()) return;
+            const next = target.id === null ? null : body.querySelector(`[data-system-event-id="${CSS.escape(String(target.id))}"]`);
+            (next || listTitle)?.focus();
+        };
+        const row = (item, index) => {
+            const label = systemEventLabel(item.action);
+            const origin = SYSTEM_ORIGINS[item.actor_type]?.label || "origem não identificada";
+            // Coluna principal como cabeçalho da linha; o data-label vira rótulo quando a linha é cartão.
+            return `<tr>
+                <th class="backoffice-col--primary" scope="row" data-label="Evento"><strong>${escapeHtml(label)}</strong><small>${escapeHtml(item.company_name || item.entity_type || "Sem registro associado")}</small></th>
+                <td class="backoffice-col--status" data-label="Origem">${originBadge(item.actor_type)}</td>
+                <td data-label="Contexto">${escapeHtml(channelLabel(item.origin_channel))}</td>
+                <td class="backoffice-col--number" data-label="Data e hora">${escapeHtml(dateTime(item.created_at))}</td>
+                <td class="backoffice-col--action" data-label="Ações"><button class="fs-btn fs-btn-icon fs-btn-icon-plain fs-table-action backoffice-row-action" type="button" data-system-event-detail="${index}" data-system-event-id="${escapeHtml(String(item.id ?? `linha-${index}`))}" aria-label="${escapeHtml(`Ver detalhes do evento ${label} (${origin}, ${dateTime(item.created_at)})`)}" title="Ver detalhes do evento"><img src="${EVENT_DETAIL_ICON}" alt="" /></button></td>
+            </tr>`;
+        };
+        let detailOrigin = null;
+        const pair = (label, value, mono = false) => `<div><dt>${label}</dt><dd${mono ? ' class="backoffice-mono"' : ""}>${escapeHtml(value)}</dd></div>`;
+        const showDetail = (item, origin) => {
+            if (!item) return;
+            detailOrigin = origin;
+            $("#system-event-detail-description").textContent = `${systemEventLabel(item.action)} · ${dateTime(item.created_at)}`;
+            const entity = [item.entity_type, item.entity_id].filter(Boolean).join(" · ");
+            $("#system-event-detail-body").innerHTML = `<section class="fs-card"><div class="fs-card-header"><h3 class="fs-card-title">Evento</h3></div><div class="fs-card-body"><dl class="fs-detail-list">${pair("Evento", systemEventLabel(item.action))}${pair("Código da ação", item.action || "Não informado", true)}<div><dt>Origem</dt><dd>${originBadge(item.actor_type)}</dd></div>${pair("Data e hora", dateTime(item.created_at), true)}${pair("Motivo", item.reason || "Não informado")}</dl></div></section><section class="fs-card"><div class="fs-card-header"><h3 class="fs-card-title">Registro e contexto</h3></div><div class="fs-card-body"><dl class="fs-detail-list">${pair("Empresa", item.company_name || "Não se aplica")}${pair("Registro", entity || "Não se aplica", Boolean(entity))}${pair("Canal", channelLabel(item.origin_channel))}${pair("Contexto", item.origin_context || "Não informado", Boolean(item.origin_context))}${pair("Correlação", item.correlation_id || "Não informada", Boolean(item.correlation_id))}</dl></div></section>`;
+            drawerController?.setState({ mode: "view", record: item });
+            drawerController?.show();
+        };
+        // Ao fechar o drawer o Offcanvas devolveria o foco ao gatilho oculto: o foco volta ao
+        // "Ver detalhes" da linha que o abriu (ou ao título da lista, se a linha saiu).
+        const returnFocusFromDetail = () => {
+            const origin = detailOrigin;
+            detailOrigin = null;
+            if (!origin || !isActive()) return;
+            const element = document.activeElement;
+            if (element && element !== document.body && element !== trigger && !drawer?.contains(element)) return;
+            focusRow(origin);
+        };
+        listen(trigger, "fs:hidden", returnFocusFromDetail);
+        listen($("#system-event-detail-close"), "click", () => drawerController?.close());
+        const load = async (preserveFocus = false) => {
+            if (!isActive()) return;
+            const version = ++requestVersion;
+            const focused = focusedRow();
+            syncClearFilters();
+            if (preserveFocus) { pageSummary.textContent = "Carregando eventos do sistema..."; pageSummary.focus(); }
+            // Filtro ou página novos: as linhas antigas saem logo e o esqueleto ocupa o lugar.
+            body.innerHTML = "";
+            items = [];
+            states.loading();
+            summary.textContent = "";
+            if (!preserveFocus) pageSummary.textContent = "";
+            pagination.innerHTML = "";
+            showMessage("");
+            try {
+                const params = new URLSearchParams({ page: String(state.page), per_page: "20", ...state.filters });
+                const response = await api.request(`/backoffice/audit/system-events?${params}`, { signal: context.signal });
+                if (!isCurrent(version)) return;
+                items = response.data || [];
+                const meta = response.meta || {};
+                const total = Number(meta.total || 0);
+                const current = Number(meta.current_page || 1);
+                const perPage = Number(meta.per_page || 20);
+                summary.textContent = plural(total, "evento registrado", "eventos registrados");
+                pageSummary.textContent = items.length ? `Mostrando ${((current - 1) * perPage) + 1}–${((current - 1) * perPage) + items.length} de ${total}` : "Nenhum evento encontrado.";
+                body.innerHTML = items.map(row).join("");
+                // O vazio explica o motivo: com filtro, revisar ou limpar; sem filtro, quando aparecem.
+                const filtered = hasActiveFilters();
+                const emptyTitle = $("#system-events-empty-title");
+                const emptyText = $("#system-events-empty-text");
+                if (emptyTitle) emptyTitle.textContent = filtered ? "Nenhum evento encontrado nos filtros informados." : "Nenhum evento do sistema registrado.";
+                if (emptyText) emptyText.textContent = filtered ? "Revise a origem, a ação ou o período, ou limpe os filtros para ver todos os eventos." : "Os eventos das rotinas internas e do gateway aparecem aqui assim que acontecem.";
+                states.ready(items.length === 0);
+                renderPagination(meta);
+                // As linhas antigas saíram no início da recarga; se nesse meio-tempo o foco foi
+                // para outro lugar (filtros, drawer), fica onde está.
+                const element = document.activeElement;
+                if (!element || element === document.body || body.contains(element)) focusRow(focused);
+            } catch (error) {
+                if (!isCurrent(version) || error?.name === "AbortError") return;
+                const text = error.message || "Não foi possível carregar os eventos do sistema.";
+                states.error(text);
+                if (preserveFocus) pageSummary.textContent = "Não foi possível carregar os eventos do sistema.";
+                else if (focused && (document.activeElement === document.body || !document.activeElement)) listTitle?.focus();
+                showMessage(text);
+            }
+        };
+        const onPageClick = (event) => {
+            const button = event.target.closest("[data-system-events-page]");
+            if (!button || button.disabled) return;
+            state.page = Number(button.dataset.systemEventsPage);
+            load(pagination.contains(document.activeElement));
+        };
+        const onDetailClick = (event) => {
+            const button = event.target.closest("[data-system-event-detail]");
+            if (!button) return;
+            showDetail(items[Number(button.dataset.systemEventDetail)], { id: button.dataset.systemEventId });
+        };
+        const submit = (event) => {
+            event.preventDefault();
+            state.page = 1;
+            state.filters = Object.fromEntries([...new FormData(filters)].map(([key, value]) => [key, String(value).trim()]).filter(([, value]) => value));
+            load();
+        };
+        // Limpar filtros: esvazia os campos, devolve o foco ao primeiro filtro e recarrega sem filtro.
+        const clear = () => { filters.reset(); $("#system-events-actor")?.focus(); state.page = 1; state.filters = {}; load(); };
+        // Tentar novamente: recarrega a mesma página e, se deu certo, leva o foco ao título da lista.
+        const retry = async () => { await load(); if (isActive() && table?.querySelector("[data-fs-datatable-error]")?.hidden) listTitle?.focus(); };
+        listen(filters, "submit", submit);
+        listen(pagination, "click", onPageClick);
+        listen(body, "click", onDetailClick);
+        listen(clearButton, "click", clear);
+        listen($("#system-events-retry"), "click", retry);
+        disposers.push(() => drawerController?.dispose());
+        await load();
+    }
+    if (mode === "overview") {
+        const section = root.querySelector("#audit-shortcuts");
+        const errorBox = root.querySelector("#audit-summary-error");
+        const retryButton = root.querySelector("#audit-summary-retry");
+        const title = root.querySelector("#audit-overview-central-title");
+        const metrics = [...root.querySelectorAll("[data-audit-metric]")];
+        // Cartão de página que o perfil não pode abrir não aparece, com a mesma regra do menu.
+        const registry = window.BackofficePageRegistry || {};
+        root.querySelectorAll("[data-audit-card]").forEach((card) => {
+            const page = registry[card.dataset.auditCard];
+            if (page && typeof context.router?.canAccess === "function") card.hidden = !context.router.canAccess(page);
+        });
+        // Número em JetBrains Mono, no formato pt-BR; null (o perfil não pode ver) não mostra
+        // número nem zero; erro mostra um traço com "indisponível" para o leitor de tela.
+        const renderMetric = (element, status, value) => {
+            element.dataset.state = status;
+            if (status === "loading") {
+                element.hidden = false;
+                element.innerHTML = '<span class="backoffice-skeleton backoffice-audit-card__skeleton" aria-hidden="true"></span>';
+                return;
+            }
+            if (status === "error") {
+                element.hidden = false;
+                element.innerHTML = '<span class="backoffice-audit-card__value" aria-hidden="true">—</span><span class="fs-u-visually-hidden">indisponível</span>';
+                return;
+            }
+            if (value === null || value === undefined || !Number.isFinite(Number(value))) {
+                element.hidden = true;
+                element.innerHTML = "";
+                return;
+            }
+            const total = Number(value);
+            element.hidden = false;
+            element.innerHTML = `<span class="backoffice-audit-card__value">${escapeHtml(total.toLocaleString("pt-BR"))}</span> <span class="backoffice-audit-card__unit">${escapeHtml(total === 1 ? element.dataset.one : element.dataset.many)}</span>`;
+        };
+        const loadSummary = async () => {
+            if (!isActive()) return false;
+            const version = ++requestVersion;
+            section?.setAttribute("aria-busy", "true");
+            if (errorBox) errorBox.hidden = true;
+            metrics.forEach((element) => renderMetric(element, "loading"));
+            try {
+                const response = await api.request("/backoffice/audit/summary", { signal: context.signal });
+                if (!isCurrent(version)) return false;
+                const data = response?.data || {};
+                metrics.forEach((element) => renderMetric(element, "ready", data[element.dataset.auditMetric]));
+                section?.setAttribute("aria-busy", "false");
+                return true;
+            } catch (error) {
+                if (!isCurrent(version) || error?.name === "AbortError") return false;
+                // Os cartões continuam funcionando como links; só os números ficam indisponíveis.
+                metrics.forEach((element) => renderMetric(element, "error"));
+                section?.setAttribute("aria-busy", "false");
+                if (errorBox) errorBox.hidden = false;
+                return false;
+            }
+        };
+        // Tentar novamente: recarrega os números e, se deu certo, leva o foco ao título da central.
+        listen(retryButton, "click", async () => { if (await loadSummary() && isActive()) title?.focus(); });
+        // Sem await: os cartões são links e funcionam enquanto os números carregam.
+        loadSummary();
     }
     return () => disposers.forEach((dispose) => dispose());
 }

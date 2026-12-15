@@ -6,7 +6,7 @@
  * portalled overlays and release listeners before the next page is mounted.
  */
 (() => {
-    const ASSET_VERSION = "20261215-rei-792-cache-shell";
+    const ASSET_VERSION = "20261215-rei-792-auditoria-eventos";
     const ICON_BASE = "/backoffice/assets/icons/";
     const ICON_VERSION = "20260915-sidebar-icons-v2";
 
@@ -57,6 +57,8 @@
         { id: "audit-overview", route: "auditoria", label: "Visão geral", group: "auditoria", icon: "Lock-1--Streamline-Ultimate.png", module: "/backoffice/assets/js/audit-page.js", role: "superadministrador" },
         { id: "audit-activity", route: "atividade-recente", label: "Atividade recente", group: "auditoria", icon: "Single-Man-Actions-Time--Streamline-Ultimate.png", module: "/backoffice/assets/js/audit-page.js", role: "superadministrador" },
         { id: "audit-access", route: "controle-de-acessos", label: "Controle de acessos", group: "auditoria", icon: "Single-Man-Actions-Key--Streamline-Ultimate.png", module: "/backoffice/assets/js/audit-page.js", role: "superadministrador" },
+        // Eventos do sistema (REI-792): a permissão é a mesma do endpoint /audit/system-events.
+        { id: "audit-events", route: "eventos-do-sistema", label: "Eventos do sistema", group: "auditoria", icon: "Cog--Streamline-Ultimate.png", module: "/backoffice/assets/js/audit-page.js", permission: "platform.audit.view_all" },
         { id: "ui-components", route: "componentes", label: "Componentes", icon: "File-Code-2--Streamline-Ultimate.png", navigation: false, navigationExclusion: "Vitrine interna dos componentes visuais: abre pelo endereço direto e não é área de operação." },
     ];
 

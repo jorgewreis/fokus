@@ -1,0 +1,95 @@
+<link rel="stylesheet" data-page-css href="/backoffice/assets/css/pages/audit.css?v=20261215-rei-792-auditoria-eventos">
+<main class="backoffice-audit-page backoffice-records-page backoffice-list-page container-page fs-container-fluid" data-audit-mode="events" aria-labelledby="audit-events-page-title">
+    <header class="fs-page-layout backoffice-list-header">
+        <div class="fs-page-header-display">
+            <span>Auditoria</span>
+            <h1 id="audit-events-page-title">Eventos do sistema</h1>
+            <p>Consulte o que as rotinas internas e o gateway de pagamento registraram.</p>
+        </div>
+    </header>
+
+    <div class="fs-alert" id="system-events-message" role="status" aria-live="polite" aria-atomic="true" hidden></div>
+
+    <section class="backoffice-list-panel" aria-labelledby="system-events-list-title">
+        <div class="backoffice-list-panel__head">
+            <div>
+                <h2 class="backoffice-list-panel__title" id="system-events-list-title" tabindex="-1">Eventos registrados</h2>
+                <p class="backoffice-list-panel__subtitle">Rotinas agendadas, comandos internos e avisos do gateway, do mais recente para o mais antigo.</p>
+            </div>
+            <span class="backoffice-list-panel__count" id="system-events-summary"></span>
+        </div>
+
+        <form class="fs-filter-form backoffice-list-toolbar" id="system-events-filters" role="search" aria-label="Filtrar eventos do sistema">
+            <label class="fs-form-label backoffice-list-field" for="system-events-actor">
+                <span>Origem</span>
+                <select class="fs-form-select" id="system-events-actor" name="actor_type">
+                    <option value="">Todas</option>
+                    <option value="system">Sistema</option>
+                    <option value="gateway">Gateway</option>
+                </select>
+            </label>
+            <label class="fs-form-label backoffice-list-field backoffice-list-field--search" for="system-events-action">
+                <span>Ação</span>
+                <span class="fs-input-group fs-input-group-subtle">
+                    <span class="fs-input-group-text" aria-hidden="true"><img class="fs-input-group-icon" src="/backoffice/assets/icons/Search-Bar--Streamline-Ultimate.png" alt="" /></span>
+                    <input class="fs-form-control" id="system-events-action" name="action" type="search" placeholder="Trecho da ação, como billing" autocomplete="off" maxlength="100" />
+                </span>
+            </label>
+            <label class="fs-form-label backoffice-list-field backoffice-list-field--date" for="system-events-from"><span>A partir de</span><input class="fs-form-control" id="system-events-from" type="date" name="from" /></label>
+            <label class="fs-form-label backoffice-list-field backoffice-list-field--date" for="system-events-to"><span>Até</span><input class="fs-form-control" id="system-events-to" type="date" name="to" /></label>
+            <div class="backoffice-list-toolbar__actions">
+                <button class="fs-btn fs-btn-outline-primary" id="system-events-filter-submit" type="submit">Filtrar</button>
+                <button class="fs-btn backoffice-btn-ghost" id="system-events-clear" type="button" hidden>Limpar filtros</button>
+            </div>
+        </form>
+
+        <div class="fs-table-responsive fs-datatable backoffice-data-table" id="system-events-table" aria-busy="true">
+            <table class="fs-table fs-table-records fs-table-hover" aria-labelledby="system-events-list-title">
+                <thead>
+                    <tr>
+                        <th class="backoffice-col--primary" scope="col">Evento</th>
+                        <th class="backoffice-col--status" scope="col">Origem</th>
+                        <th scope="col">Contexto</th>
+                        <th class="backoffice-col--number" scope="col">Data e hora</th>
+                        <th class="backoffice-col--action" scope="col"><span class="fs-u-visually-hidden">Ações</span></th>
+                    </tr>
+                </thead>
+                <tbody id="system-events-body"></tbody>
+            </table>
+            <div data-fs-datatable-loading class="backoffice-list-skeleton">
+                <span class="fs-u-visually-hidden">Carregando eventos do sistema...</span>
+                <div class="backoffice-list-skeleton__row" aria-hidden="true"><span class="backoffice-skeleton"></span><span class="backoffice-skeleton backoffice-skeleton--tag"></span><span class="backoffice-skeleton backoffice-skeleton--short"></span><span class="backoffice-skeleton backoffice-skeleton--short"></span><span class="backoffice-skeleton backoffice-skeleton--action"></span></div>
+                <div class="backoffice-list-skeleton__row" aria-hidden="true"><span class="backoffice-skeleton backoffice-skeleton--short"></span><span class="backoffice-skeleton backoffice-skeleton--tag"></span><span class="backoffice-skeleton"></span><span class="backoffice-skeleton backoffice-skeleton--short"></span><span class="backoffice-skeleton backoffice-skeleton--action"></span></div>
+                <div class="backoffice-list-skeleton__row" aria-hidden="true"><span class="backoffice-skeleton"></span><span class="backoffice-skeleton backoffice-skeleton--tag"></span><span class="backoffice-skeleton backoffice-skeleton--short"></span><span class="backoffice-skeleton"></span><span class="backoffice-skeleton backoffice-skeleton--action"></span></div>
+                <div class="backoffice-list-skeleton__row" aria-hidden="true"><span class="backoffice-skeleton backoffice-skeleton--short"></span><span class="backoffice-skeleton backoffice-skeleton--tag"></span><span class="backoffice-skeleton"></span><span class="backoffice-skeleton backoffice-skeleton--short"></span><span class="backoffice-skeleton backoffice-skeleton--action"></span></div>
+            </div>
+            <div data-fs-datatable-empty class="backoffice-list-state" hidden>
+                <p class="backoffice-list-state__title" id="system-events-empty-title">Nenhum evento do sistema registrado.</p>
+                <p class="backoffice-list-state__text" id="system-events-empty-text">Os eventos das rotinas internas e do gateway aparecem aqui assim que acontecem.</p>
+            </div>
+            <div data-fs-datatable-error class="backoffice-list-state backoffice-list-state--error" role="alert" hidden>
+                <p class="backoffice-list-state__title">Não foi possível carregar os eventos do sistema.</p>
+                <p class="backoffice-list-state__text" data-fs-datatable-error-message></p>
+                <button class="fs-btn fs-btn-outline-primary" id="system-events-retry" type="button">Tentar novamente</button>
+            </div>
+        </div>
+
+        <div class="backoffice-list-panel__footer">
+            <span id="system-events-page-summary"></span>
+            <nav id="system-events-pagination" aria-label="Paginação dos eventos do sistema"></nav>
+        </div>
+    </section>
+
+    <button id="system-event-detail-trigger" type="button" data-fs="offcanvas" data-fs-target="#system-event-detail" hidden aria-hidden="true" tabindex="-1"></button>
+    <aside class="fs-offcanvas fs-offcanvas-end backoffice-records-drawer backoffice-list-drawer" id="system-event-detail" tabindex="-1" aria-labelledby="system-event-detail-title">
+        <div class="fs-offcanvas-header">
+            <div class="fs-u-d-flex fs-u-flex-column fs-u-gap-1">
+                <span class="backoffice-list-drawer__kicker">Eventos do sistema</span>
+                <h2 id="system-event-detail-title" class="fs-offcanvas-title">Detalhes do evento</h2>
+                <p class="backoffice-list-drawer__description" id="system-event-detail-description">Evento, origem e registro afetado.</p>
+            </div>
+            <button class="fs-btn-close" id="system-event-detail-close" type="button" data-fs-dismiss="offcanvas" aria-label="Fechar painel"></button>
+        </div>
+        <div class="fs-offcanvas-body fs-u-d-flex fs-u-flex-column fs-u-gap-3" id="system-event-detail-body"></div>
+    </aside>
+</main>

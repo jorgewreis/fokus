@@ -10,7 +10,8 @@ const commercialPermissions = [
     'platform.payments.view', 'platform.reconciliation.view', 'platform.refunds.request',
     'platform.product_interests.manage', 'platform.users.view',
 ];
-const allPages = ['platform-dashboard-final', 'companies', 'users', 'product-interests', 'catalog-overview', 'products', 'modules', 'subscription-plans', 'subscriptions', 'pagamentos', 'vouchers', 'audit-overview', 'audit-activity', 'audit-access'];
+// Eventos do sistema (REI-792) entra no fim do grupo Auditoria, com platform.audit.view_all.
+const allPages = ['platform-dashboard-final', 'companies', 'users', 'product-interests', 'catalog-overview', 'products', 'modules', 'subscription-plans', 'subscriptions', 'pagamentos', 'vouchers', 'audit-overview', 'audit-activity', 'audit-access', 'audit-events'];
 const profiles = [
     {
         name: 'superadministrador',

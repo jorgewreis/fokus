@@ -22,6 +22,15 @@ const profiles = {
     superadministrador: {
         admin: { role: 'superadministrador' },
         permissions: [...commercialPermissions, 'platform.audit.view_all', 'platform.security.manage', 'platform.catalog.publish', 'platform.commercial.override', 'platform.reconciliation.manage', 'platform.refunds.manage', 'platform.companies.manage', 'platform.law_support'],
+        // Eventos do sistema (REI-792) exige platform.audit.view_all, que o superadministrador tem.
+        visible: ['platform-dashboard-final', 'companies', 'users', 'product-interests', 'catalog-overview', 'products', 'modules', 'subscription-plans', 'subscriptions', 'pagamentos', 'vouchers', 'audit-overview', 'audit-activity', 'audit-access', 'audit-events'],
+        groups: ['inicio', 'cadastros', 'catalogo', 'financeiro', 'auditoria'],
+    },
+    // Superadministrador cujo papel perdeu platform.audit.view_all: abre as outras telas da
+    // Auditoria, mas não Eventos do sistema (REI-792).
+    'superadministrador sem platform.audit.view_all': {
+        admin: { role: 'superadministrador' },
+        permissions: [...commercialPermissions, 'platform.security.manage', 'platform.catalog.publish'],
         visible: ['platform-dashboard-final', 'companies', 'users', 'product-interests', 'catalog-overview', 'products', 'modules', 'subscription-plans', 'subscriptions', 'pagamentos', 'vouchers', 'audit-overview', 'audit-activity', 'audit-access'],
         groups: ['inicio', 'cadastros', 'catalogo', 'financeiro', 'auditoria'],
     },
@@ -46,7 +55,7 @@ const sidebarItems = (markup) => [...markup.matchAll(/data-sidebar-item="([^"]+)
 const navigablePages = Object.values(registry).filter((page) => page.navigation !== false);
 
 test('registro declara rota, rótulo, ícone, grupo e regra de acesso de cada página', () => {
-    assert.ok(navigablePages.length >= 14);
+    assert.ok(navigablePages.length >= 15);
     const groupIds = navigation.groups.map((group) => group.id);
     for (const page of Object.values(registry)) {
         assert.match(page.route, /^[a-z0-9-]+$/, page.id);
@@ -83,6 +92,8 @@ test('regras de acesso do registro são as mesmas de antes do trilho', () => {
         'audit-overview': [null, 'superadministrador'],
         'audit-activity': [null, 'superadministrador'],
         'audit-access': [null, 'superadministrador'],
+        // Página nova (REI-792), com a permissão do endpoint /audit/system-events.
+        'audit-events': ['platform.audit.view_all', null],
         'ui-components': [null, null],
     });
 });
