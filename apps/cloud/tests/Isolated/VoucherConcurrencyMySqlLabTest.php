@@ -199,7 +199,7 @@ class VoucherConcurrencyMySqlLabTest extends TestCase
             'starts_at' => now()->subDay(), 'ends_at' => now()->addMonth(), 'status' => 'ativa',
             'created_by_platform_admin_id' => $admin->id, 'created_at' => now(), 'updated_at' => now(),
         ]);
-        $result = app(VoucherCodeGenerator::class)->generate($voucherId, $quantity, 'LAB', $admin->id);
+        $result = app(VoucherCodeGenerator::class)->generate($voucherId, $quantity, 'FKS', $admin->id);
         DB::table('voucher_code_batches')->where('id', $result['batch']->id)->update(['status' => 'ativo', 'activated_at' => now()]);
         $codes = array_map(fn (string $line) => explode(',', $line)[1], array_slice(explode("\n", trim($result['csv'])), 1));
 
