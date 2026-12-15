@@ -1,7 +1,8 @@
 name: Security
 
-# Etapa 5 do plano (REI-777): análise estática, revisão de dependências e busca de segredos.
-# Os três jobs entram no all-checks do PR gate, que espera todos os checks do commit.
+# Etapa 5 do plano (REI-777): análise estática e busca de segredos.
+# O dependency review volta quando o dependency graph do repositório for ligado.
+# Os jobs entram no all-checks do PR gate, que espera todos os checks do commit.
 on:
   pull_request:
     branches: [develop, main]
