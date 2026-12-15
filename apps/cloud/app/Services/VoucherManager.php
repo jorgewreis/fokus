@@ -2,16 +2,17 @@
 
 namespace App\Services;
 
+use Illuminate\Database\Query\Builder;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Illuminate\Http\Request;
 
 class VoucherManager
 {
     public const RESERVATION_MINUTES = 30;
 
     /** The granted benefit survives edits to the voucher's commercial record. */
-    public static function freeBenefit(\Illuminate\Database\Query\Builder $query, string $alias = 'redemption'): \Illuminate\Database\Query\Builder
+    public static function freeBenefit(Builder $query, string $alias = 'redemption'): Builder
     {
         return $query->where(function ($benefit) use ($alias): void {
             $benefit->where($alias.'.snapshot->discount_type', 'trial_free')->orWhere(function ($legacy) use ($alias): void {
@@ -118,6 +119,7 @@ class VoucherManager
                 app(AuditRecorder::class)->company($companyId, $actorId, 'voucher_redemption_reservation', $id, 'create', null, $after,
                     reason: 'Voucher reservado durante o checkout.', request: $request, actorType: $actorType);
             }
+
             return $reservation;
         });
     }
@@ -133,7 +135,9 @@ class VoucherManager
     public function release(string $reservationId, string $status = 'released', ?string $actorId = null, ?Request $request = null, string $actorType = 'system', string $channel = 'http'): void
     {
         $reservation = DB::table('voucher_redemption_reservations')->where('id', $reservationId)->where('status', 'pending')->first();
-        if (! $reservation) return;
+        if (! $reservation) {
+            return;
+        }
         DB::table('voucher_redemption_reservations')->where('id', $reservationId)->where('status', 'pending')->update([
             'status' => $status,
             'released_at' => now(),
@@ -163,6 +167,7 @@ class VoucherManager
             }
             if (! self::isLiveReservation($reservation)) {
                 DB::table('voucher_redemption_reservations')->where('id', $reservation->id)->where('status', 'pending')->update(['status' => 'expired', 'released_at' => now(), 'updated_at' => now()]);
+
                 return;
             }
             // Pausa e arquivamento bloqueiam reservas novas. Uma reserva já feita, com
