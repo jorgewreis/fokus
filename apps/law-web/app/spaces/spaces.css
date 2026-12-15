@@ -1,3 +1,11 @@
+/* Regras vindas de styles.css (REI-777): só este componente as usa, então carregam com ele. */
+.movement-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 6px; padding: 0; list-style: none; }
+.movement-chips li { display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px; border-radius: var(--law-radius-xs); background: light-dark(#ECE6F3, oklch(0.313 0.017 306.7)); color: light-dark(#3B1F5C, oklch(0.863 0.081 301.7)); font-size: 12px; }
+.movement-chips button { border: 0; background: none; color: inherit; cursor: pointer; font: inherit; }
+.movement-search ul { margin: 4px 0 0; padding: 0; list-style: none; border: 1px solid light-dark(#E6E3EA, oklch(0.321 0.009 305.4)); border-radius: var(--law-radius-sm); max-height: 180px; overflow: auto; }
+.movement-search li button { display: block; width: 100%; padding: 6px 10px; border: 0; background: light-dark(#fff, oklch(0.245 0.012 300)); text-align: left; font: inherit; font-size: 12px; cursor: pointer; }
+.movement-add { border: 0; background: none; color: light-dark(#3B1F5C, oklch(0.863 0.081 301.7)); font: inherit; font-size: 12px; cursor: pointer; text-decoration: underline; }
+
 .spaces-section { display: grid; gap: 12px; padding: 16px; }
 .spaces-section h2 { font-size: 16px; font-weight: 600; margin: 0; }
 .spaces-table { width: 100%; border-collapse: collapse; font-size: 14px; }

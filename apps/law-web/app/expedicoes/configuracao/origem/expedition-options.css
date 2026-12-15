@@ -1,7 +1,4 @@
 .expedition-options { display: grid; gap: 12px; }
-.expedition-options__tabs { display: flex; gap: 4px; }
-.expedition-options__tabs button { height: 32px; padding: 0 12px; border: 1px solid var(--task-line); border-radius: var(--law-radius-sm); background: var(--law-surface); font: inherit; font-size: 13px; cursor: pointer; }
-.expedition-options__tabs button[aria-selected='true'] { border: 2px solid var(--law-accent, light-dark(#3b1f5c, oklch(0.863 0.081 301.7))); font-weight: 600; }
 .expedition-options__trigger { width: 28px; height: 28px; display: inline-grid; place-items: center; padding: 0; border: 1px solid var(--task-line); border-radius: var(--law-radius-sm); background: transparent; font: inherit; cursor: pointer; }
 .expedition-options__menu-list { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px; border: 1px solid var(--task-line); border-radius: var(--law-radius-sm); background: var(--law-surface); box-shadow: 0 4px 12px light-dark(rgba(30,26,38,.08), oklch(0.12 0.024 299.8 / 0.176)); }
 .expedition-options__panel { display: grid; gap: 12px; align-content: start; padding: 16px; border: 1px solid var(--task-line); border-radius: var(--law-radius-card); background: var(--law-surface); }

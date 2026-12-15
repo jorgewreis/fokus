@@ -12,6 +12,7 @@ O **código-fonte** do Fokus Styles vive em [`packages/styles/`](../../packages/
 O pacote inteiro (`import 'fokus-styles'`) tem 441 KB de CSS, e o Law usa uns 30 seletores dele. Desde 14/12/2026 o Law compila só as partes que usa, a partir do SCSS que vem dentro do próprio pacote publicado:
 
 - [`apps/law-web/app/fokus-styles.scss`](../../apps/law-web/app/fokus-styles.scss) lista os módulos, na ordem do `scss/fokus.scss` do pacote: tokens, base, caixa de seleção, botão, cartão, selo, paleta de comandos, menu, estado vazio, etiqueta e os temas (marcas e escuro).
+- O tema escuro entra sozinho (`themes/dark`). As marcas de exemplo do pacote (violet, corporate, vibrant) ficam de fora, porque a do Law está em `brand-law.css`.
 - O `next.config.ts` aponta o `sassOptions.loadPaths` para a raiz do pacote instalado. O `sass` é `devDependency` do `law-web` e roda só no build.
 - O teste `apps/law-web/app/fokus-styles.test.ts` compila o arquivo e falha se o Law usar uma classe `fs-*` do pacote que ficou de fora, com o nome da classe. Ao usar um componente novo do Fokus Styles, acrescente o módulo dele no `.scss`.
 - Resultado: o CSS do Fokus Styles caiu de 323 KB para 62 KB minificado (44 KB para 12 KB com gzip), e o CSS inicial de uma tela, de cerca de 515 KB para cerca de 250 KB. Os estilos computados de 23 telas, nos temas claro e escuro, ficaram idênticos antes e depois.
@@ -35,6 +36,15 @@ Desde 14/12/2026 os ícones vêm do Fokus Icons (conjunto Lucide, licença ISC),
 - **Ícone novo.** Para usar outro ícone, acrescente o nome à lista de `icons.tsx`. Os nomes estão em `node_modules/fokus-styles/packages/fokus-icons/svg`.
 - **Cor.** O traço usa `currentColor`. A prop `tone` (`neutral`, `primary`, `success`, `warning`, `danger`) liga a cor a um token do Law em `styles.css`. Estado nunca é sinalizado só pela cor: cada estado tem um desenho próprio. Os prazos ficam em `tasks/deadline-state.ts` e as etapas em `law-icons.tsx`.
 - **Guarda.** O teste `packages/ui/src/icons.test.tsx` falha se voltar algum PNG Streamline ao código.
+
+## CSS inicial por rota
+
+A meta do plano é que cada rota carregue menos de 150 KB de CSS ao abrir. Em 14/12/2026 o maior valor caiu de 274 KB para 182 KB, e 16 das 27 rotas já estão abaixo da meta.
+
+- **Navegadores.** O `apps/law-web/package.json` declara em `browserslist` os navegadores que o Law atende: Chrome e Edge 111, Firefox 121, Safari 16.4. O Firefox 121 é o primeiro com `:has()`, que o Law já usa. Sem essa lista, o Next mirava o Firefox 111, que não conhece `oklch()`, e o CSS repetia cada cor em hex e em `lab()`: um quarto do CSS do Law era essa repetição.
+- **CSS junto do componente.** O `styles.css` guarda só o que vale para todas as telas: o shell, os tokens e o que vários módulos usam. Regra que só um componente desenha vai para um CSS importado pelo próprio componente (por exemplo `tasks/notification-list.css`), e assim só carrega nas rotas que o mostram.
+- **Regras mortas.** O teste `apps/law-web/app/css-usage.test.ts` falha se uma regra só usa classes que nenhum componente desenha. Classes que bibliotecas põem no DOM (`react-grid-*`) ficam liberadas.
+- **Orçamento.** `npm run check:css-budget` (depois do build) mostra o CSS de cada rota e falha se alguma passar do limite de `scripts/ci/css-budget.mjs`. O CI roda esse passo depois do E2E. O limite é uma catraca: quando um PR reduzir o CSS, baixe o limite para perto do novo máximo, e nunca o suba sem justificar no PR.
 
 ## Vulnerabilidades moderadas do `npm audit`
 O `npm audit` aponta 7 vulnerabilidades **moderadas**, todas na mesma cadeia: `css-what` ← `css-select` ← `svgo` ← `postcss-svgo` ← `cssnano-preset-default` ← `cssnano` ← `fokus-styles`. O `css-what` não tem versão corrigida disponível, então não há atualização que feche o alerta hoje.

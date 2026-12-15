@@ -3,6 +3,12 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
+  "browserslist": [
+    "chrome >= 111",
+    "edge >= 111",
+    "firefox >= 121",
+    "safari >= 16.4"
+  ],
   "scripts": {
     "dev": "next dev --hostname 127.0.0.1 --port 3400",
     "build": "next build",
