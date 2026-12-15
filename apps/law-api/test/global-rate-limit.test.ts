@@ -21,3 +21,42 @@ describe('teto global de requisições', () => {
     await app.close();
   });
 });
+
+describe('teto global antes da sessão', () => {
+  // Como em server.ts: o limitador entra antes do gancho de autenticação, que consulta o banco a cada requisição.
+  async function appWithSession(max: number) {
+    const app = Fastify();
+    let lookups = 0;
+    app.get('/before', async () => ({ ok: true }));
+    await registerGlobalRateLimit(app, { max, windowMs: 60_000 });
+    app.addHook('onRequest', async (request, reply) => {
+      if (request.url.startsWith('/health')) return;
+      lookups += 1;
+      return reply.code(401).send({ error: 'unauthenticated' });
+    });
+    app.get('/work', async () => ({ ok: true }));
+    await app.ready();
+    return { app, lookups: () => lookups };
+  }
+
+  it('conta e barra a requisição com sessão inválida antes de ela chegar ao banco', async () => {
+    const { app, lookups } = await appWithSession(2);
+    const codes = [];
+    for (let i = 0; i < 5; i += 1) {
+      codes.push((await app.inject({ method: 'GET', url: '/work', headers: { cookie: 'law_session=forjado' } })).statusCode);
+    }
+    expect(codes).toEqual([401, 401, 429, 429, 429]);
+    expect(lookups()).toBe(2);
+    await app.close();
+  });
+
+  it('limita também endereço inexistente e rota registrada antes do limitador', async () => {
+    const { app, lookups } = await appWithSession(2);
+    const codes = [];
+    for (const url of ['/nao-existe', '/before', '/before', '/nao-existe']) codes.push((await app.inject({ method: 'GET', url })).statusCode);
+    expect(codes).toEqual([401, 401, 429, 429]);
+    expect(lookups()).toBe(2);
+    for (let i = 0; i < 5; i += 1) expect((await app.inject({ method: 'GET', url: '/health/live' })).statusCode).toBe(404);
+    await app.close();
+  });
+});
