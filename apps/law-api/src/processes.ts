@@ -202,11 +202,12 @@ export class ProcessService {
         const validUntil = role === 'administrator'
           ? new Date(Date.now() + ADMINISTRATOR_CREATOR_INCLUSION_MS).toISOString()
           : null;
+        // O MySQL recusa o texto ISO com "Z" numa coluna TIMESTAMP; o Date vai convertido em UTC pelo driver (REI-693).
         await connection.execute(`INSERT INTO law_process_inclusions
           (inclusion_id, organization_id, unit_id, process_id, included_issuer, included_subject,
            granted_by_issuer, granted_by_subject, valid_until)
           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, [randomUUID(), session.tenant.organizationId, session.tenant.unitId,
-          row.processId, session.issuer, session.subject, session.issuer, session.subject, validUntil]);
+          row.processId, session.issuer, session.subject, session.issuer, session.subject, validUntil && new Date(validUntil)]);
         row.hasActiveInclusion = 1;
         const [inclusionAudit] = await connection.execute<ResultSetHeader>(`
           INSERT INTO law_audit_events
@@ -349,7 +350,7 @@ export class ProcessService {
             (inclusion_id, organization_id, unit_id, process_id, included_issuer, included_subject,
              granted_by_issuer, granted_by_subject, valid_until)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, [randomUUID(), session.tenant.organizationId, session.tenant.unitId,
-            row.processId, session.issuer, session.subject, session.issuer, session.subject, validUntil]);
+            row.processId, session.issuer, session.subject, session.issuer, session.subject, validUntil && new Date(validUntil)]);
           row.hasActiveInclusion = 1;
           const [inclusionAudit] = await connection.execute<ResultSetHeader>(`
             INSERT INTO law_audit_events

@@ -1,0 +1,60 @@
+{
+  "version": 1,
+  "issuer": "https://dev.fokuscloud.com.br",
+  "organizationId": "tjba",
+  "unitId": "1vcrime-ilheus",
+  "members": [
+    { "subject": "USRsintetico0001", "displayName": "Magistrada Sintética", "profiles": ["judge"] },
+    { "subject": "USRsintetico0002", "displayName": "Diretor Sintético", "profiles": ["lead", "administrator"] },
+    { "subject": "USRsintetico0003", "displayName": "Servidora Sintética A", "profiles": ["server"] },
+    { "subject": "USRsintetico0004", "displayName": "Servidor Sintético B", "profiles": ["server"] },
+    { "subject": "USRsintetico0005", "displayName": "Assessora Sintética C", "profiles": ["server"] },
+    { "subject": "USRsintetico0006", "displayName": "Assessor Sintético D", "profiles": ["server"] }
+  ],
+  "spaces": [
+    { "spaceId": "expedicoes-1vcrime-ilheus", "code": "expedicoes", "name": "Expedições", "initializeTaskCatalog": true }
+  ],
+  "sectors": [
+    {
+      "spaceId": "expedicoes-1vcrime-ilheus", "name": "Cartório", "headTitle": "Diretor de Secretaria",
+      "responsible": "USRsintetico0002", "deputy": "USRsintetico0003", "queue": ["USRsintetico0003", "USRsintetico0004"]
+    },
+    {
+      "spaceId": "expedicoes-1vcrime-ilheus", "name": "Gabinete", "headTitle": "Magistrado",
+      "responsible": "USRsintetico0001", "deputy": "USRsintetico0005", "queue": ["USRsintetico0005", "USRsintetico0006"]
+    }
+  ],
+  "taskModels": [
+    {
+      "spaceId": "expedicoes-1vcrime-ilheus", "name": "Expedir mandado de citação", "points": 3, "minimumPriority": "medium", "maximumDays": 10,
+      "rules": [{ "criterion": "least_loaded", "role": "server" }]
+    },
+    { "spaceId": "expedicoes-1vcrime-ilheus", "name": "Cumprir despacho", "points": 2, "minimumPriority": "low", "maximumDays": 5 },
+    { "spaceId": "expedicoes-1vcrime-ilheus", "name": "Requisitar réu preso", "points": 2, "minimumPriority": "high", "maximumDays": 3, "overdueDaysPerLevel": 2 }
+  ],
+  "expeditionTemplates": [
+    {
+      "spaceId": "expedicoes-1vcrime-ilheus", "name": "Citação do réu",
+      "tasks": [
+        { "title": "Expedir mandado de citação", "dueInDays": 5 },
+        { "title": "Certificar o cumprimento do mandado", "dueInDays": 30, "entry": "optional" }
+      ]
+    },
+    {
+      "spaceId": "expedicoes-1vcrime-ilheus", "name": "Audiência de instrução",
+      "questions": ["Há réu preso?"],
+      "tasks": [
+        { "title": "Intimar as partes da audiência", "dueInDays": 10 },
+        { "title": "Requisitar réu preso", "dueInDays": 5, "entry": "conditional", "conditions": [{ "question": 1, "answer": "yes" }] }
+      ]
+    }
+  ],
+  "processes": [
+    { "cnj": "9069301-52.2026.8.05.0001", "confidentialityLevel": 0, "defendantName": "Réu Sintético 01", "className": "Ação Penal - Procedimento Ordinário", "classCode": 283 },
+    { "cnj": "9069302-37.2026.8.05.0001", "confidentialityLevel": 0, "defendantName": "Réu Sintético 02", "sector": "Gabinete" },
+    { "cnj": "9069303-22.2026.8.05.0001", "confidentialityLevel": 0, "defendantName": "Ré Sintética 03", "legalPriorities": ["detained_defendant"] },
+    { "cnj": "9069304-07.2026.8.05.0001", "confidentialityLevel": 0, "sector": "Cartório" },
+    { "cnj": "9069305-89.2026.8.05.0001", "confidentialityLevel": 1, "defendantName": "Réu Sintético 05" },
+    { "cnj": "9069306-74.2026.8.05.0001", "confidentialityLevel": 3, "sector": "Gabinete" }
+  ]
+}

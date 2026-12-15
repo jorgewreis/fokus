@@ -139,6 +139,8 @@ No DEV, `deploy/law-dev/provision-member.sh` faz essa carga para uma conta do Cl
 
 O espaço de trabalho "Expedições" é criado por `deploy/law-dev/seed-work-space.sh` (idempotente, depois do `provision-member.sh`). O catálogo em si, com o fluxo "ciclo-operacional" e o tipo "Tarefa", é carregado pela API em `POST /workspaces/expedicoes-1vcrime-ilheus/task-catalog/initialize`, por um administrador ou líder.
 
+Para o primeiro uso real, a carga inicial da Vara (pessoas e perfis, espaço e catálogo, Cartório e Gabinete com responsável e suplente, modelos de tarefa e de expedição, processos em andamento e a fila do DataJud) é feita de uma vez, a partir da planilha, por `apps/law-api/scripts/initial-load.ts` (no bundle, `initial-load.mjs`). Roteiro, ensaio e leitura do relatório: [`carga-inicial.md`](carga-inicial.md) (REI-693). Ela pressupõe a organização e a unidade já criadas.
+
 ## 9. Backup e restauração do banco (REI-534)
 
 Conta de backup, criada pelo administrador do MySQL, somente leitura sobre `fokus_dev`:

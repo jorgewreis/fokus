@@ -71,6 +71,33 @@ const conditionsOf = (task: TemplateTask): readonly LawExpeditionCondition[] =>
   task.conditions ?? (task.question !== undefined ? [{ question: task.question, answer: 'yes' as const }] : []);
 type ExpeditionTemplateSource = { templateId: string; version: number; tasks: readonly TemplateTask[] };
 
+/** Regras de um modelo de expedição antes de gravar (usadas também pela carga inicial, REI-693). Lança TypeError. */
+export function validateExpeditionTemplateInput(input: LawExpeditionTemplateRegistration): void {
+  if (!input.name.trim() || input.name.trim() !== input.name || input.name.length > 160 || input.tasks.length < 1 || input.tasks.length > 100
+    || input.tasks.some((task) => !task.title.trim() || task.title.trim() !== task.title || task.title.length > 500
+      || !Number.isInteger(task.dueInDays) || task.dueInDays < 1 || task.dueInDays > 3650)) {
+    throw new TypeError('Invalid expedition template.');
+  }
+  const questions = input.questions ?? [];
+  if (questions.length > 20 || questions.some((text) => !text.trim() || text.trim() !== text || text.length > 200)
+    || new Set(questions.map((text) => text.toLowerCase())).size !== questions.length) throw new TypeError('Invalid expedition template questions.');
+  for (const task of input.tasks) {
+    const entry = task.entry ?? 'always';
+    if (entry === 'conditional') {
+      const conditions = conditionsOf(task);
+      if (conditions.length < 1 || conditions.length > 6) throw new TypeError('A conditional task needs from one to six conditions.');
+      conditions.forEach((condition, index) => {
+        if (!Number.isInteger(condition.question) || condition.question < 1 || condition.question > questions.length
+          || (condition.answer !== 'yes' && condition.answer !== 'no')
+          || (index === 0 ? condition.join !== undefined : condition.join !== 'and' && condition.join !== 'or')) {
+          throw new TypeError('A conditional task needs valid conditions on the template questions.');
+        }
+      });
+    } else if (task.question !== undefined || task.conditions !== undefined) throw new TypeError('Only a conditional task depends on a question.');
+  }
+  if (!input.tasks.some((task) => (task.entry ?? 'always') === 'always')) throw new TypeError('A template needs at least one task that always enters.');
+}
+
 const DOCUMENT_TEXT_LIMITS = { type: 80, number: 60, recipient: 200, originSector: 80, fulfillmentSector: 80 } as const;
 
 /** Rejects blank or padded text and impossible dates before anything is written. */
@@ -1351,29 +1378,7 @@ export class ExpeditionService {
   }
 
   private validateTemplateInput(input: LawExpeditionTemplateRegistration): void {
-    if (!input.name.trim() || input.name.trim() !== input.name || input.name.length > 160 || input.tasks.length < 1 || input.tasks.length > 100
-      || input.tasks.some((task) => !task.title.trim() || task.title.trim() !== task.title || task.title.length > 500
-        || !Number.isInteger(task.dueInDays) || task.dueInDays < 1 || task.dueInDays > 3650)) {
-      throw new TypeError('Invalid expedition template.');
-    }
-    const questions = input.questions ?? [];
-    if (questions.length > 20 || questions.some((text) => !text.trim() || text.trim() !== text || text.length > 200)
-      || new Set(questions.map((text) => text.toLowerCase())).size !== questions.length) throw new TypeError('Invalid expedition template questions.');
-    for (const task of input.tasks) {
-      const entry = task.entry ?? 'always';
-      if (entry === 'conditional') {
-        const conditions = conditionsOf(task);
-        if (conditions.length < 1 || conditions.length > 6) throw new TypeError('A conditional task needs from one to six conditions.');
-        conditions.forEach((condition, index) => {
-          if (!Number.isInteger(condition.question) || condition.question < 1 || condition.question > questions.length
-            || (condition.answer !== 'yes' && condition.answer !== 'no')
-            || (index === 0 ? condition.join !== undefined : condition.join !== 'and' && condition.join !== 'or')) {
-            throw new TypeError('A conditional task needs valid conditions on the template questions.');
-          }
-        });
-      } else if (task.question !== undefined || task.conditions !== undefined) throw new TypeError('Only a conditional task depends on a question.');
-    }
-    if (!input.tasks.some((task) => (task.entry ?? 'always') === 'always')) throw new TypeError('A template needs at least one task that always enters.');
+    validateExpeditionTemplateInput(input);
   }
 
   private async requireActiveSpace(connection: PoolConnection, session: LawSession, spaceId: string): Promise<void> {

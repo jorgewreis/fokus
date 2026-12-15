@@ -20,6 +20,9 @@ npx esbuild apps/law-api/src/server.ts --bundle --platform=node --format=esm --t
   --packages=external --outfile="$out/api/server.mjs"
 npx esbuild apps/law-api/scripts/migrate.ts --bundle --platform=node --format=esm --target=node22 \
   --packages=external --outfile="$out/api/migrate.mjs"
+# Carga inicial da Vara (REI-693): roda no servidor com o arquivo preparado; ver deploy/law-dev/carga-inicial.md.
+npx esbuild apps/law-api/scripts/initial-load.ts --bundle --platform=node --format=esm --target=node22 \
+  --packages=external --outfile="$out/api/initial-load.mjs"
 cp -R apps/law-api/database "$out/api/database"
 
 node --input-type=module -e '
