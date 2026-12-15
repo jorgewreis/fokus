@@ -29,7 +29,7 @@ export type DialogProps = Omit<ComponentProps<typeof m.dialog>, 'onCancel' | 'on
   /**
    * Modal (padrão): `showModal`, a página atrás fica inerte e o Tab não sai da janela. Não modal: `show`, a página
    * continua clicável com o mouse (o card do processo, que troca de processo com um clique na lista); o foco entra no
-   * card e o Escape fecha (REI-770). Nas duas, o Tab circula dentro da janela.
+   * card e o Escape fecha. Somente o modal mantém o Tab dentro da janela.
    */
   modal?: boolean;
   /** Um clique no fundo (fora da caixa) pede para fechar, como o Escape. Só vale para janela modal. */
@@ -88,7 +88,7 @@ export function Dialog({ placement = 'side', modal = true, dismissOnBackdrop = f
       if (event.key === 'Escape' && !modal) {
         event.preventDefault();
         requestDismiss();
-      } else if (event.key === 'Tab') {
+      } else if (event.key === 'Tab' && modal) {
         const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
         const target = tabTarget(focusablesIn(element), active, element, event.shiftKey);
         if (target) { event.preventDefault(); target.focus(); }
@@ -112,8 +112,7 @@ export function Dialog({ placement = 'side', modal = true, dismissOnBackdrop = f
         if (typeof ref === 'function') ref(node);
         else if (ref) ref.current = node;
       }}
-      // Explícito para quem lê só o atributo; o card não modal também o declara, como antes (REI-770): o Tab não sai dele.
-      aria-modal
+      aria-modal={modal ? true : undefined}
       tabIndex={modal ? undefined : -1}
       data-leaving={present ? undefined : ''}
       initial={motion.initial}

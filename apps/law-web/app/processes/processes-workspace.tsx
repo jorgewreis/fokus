@@ -247,7 +247,12 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
           columns={[
             { id: 'cnj', header: 'Número CNJ', cell: (item) => (
               <>
-                <span className="processes-number"><button type="button" className="processes-row" onClick={() => openProcess(item)}>{item.cnj}</button>{item.hasNews && <NewMark />}</span>
+                <span className="processes-number"><button type="button" className="processes-row"
+                  aria-expanded={open?.id === item.id} aria-controls={open?.id === item.id ? 'process-detail' : undefined}
+                  onClick={(event) => {
+                    event.currentTarget.focus({ preventScroll: true });
+                    openProcess(item);
+                  }}>{item.cnj}</button>{item.hasNews && <NewMark />}</span>
                 <span className={item.className ? 'processes-class' : 'processes-class processes-class--empty'}>{item.className ?? 'Classe não informada'}</span>
               </>
             ) },
@@ -273,10 +278,11 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
       )}
       {open && typeof document !== 'undefined' && createPortal(
         <ViewTransition enter="law-slide-in" exit="law-slide-out" update={processSwap} default="none">
-          <Dialog placement="none" modal={false} key={open.cnj} className="processes-detail" aria-label="Detalhe do processo" onDismiss={closeProcess}>
+          <Dialog placement="none" modal={false} key={open.cnj} id="process-detail" className="processes-detail"
+            aria-label="Detalhe do processo" aria-describedby="process-detail-number" onDismiss={closeProcess}>
             <header className="pd-head">
               <div className="pd-title">
-                <h2>{open.cnj}</h2>
+                <h2 id="process-detail-number">{open.cnj}</h2>
                 <p>{[open.className ?? 'Classe não informada', ...open.subjects].join(' · ')}</p>
               </div>
               {open.situation && <span className="pd-chip pd-chip--status">{open.situation.text}</span>}
