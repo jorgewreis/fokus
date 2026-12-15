@@ -18,12 +18,12 @@ import { processVisibilitySql, type LawRole } from './authorization.js';
 import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js';
 import { lawContext } from './permission-gate.js';
 import { localDayBounds, namedDayBounds } from './work-listing.js';
+import { addCivilDays, unitTimeZones, zonedDay, zonedDayStart, type UnitTimeZoneSource } from './unit-time-zone.js';
 
 /** Grupos menores que este número de tarefas não expõem contagens, para evitar inferência sobre poucos casos. */
 export const ANALYTICS_MINIMUM_GROUP_SIZE = 3;
 export const ANALYTICS_DUE_SOON_DAYS = 3;
 const ANALYTICS_VIEW = 'analytics';
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 const DUE_WINDOW_ORDER = ['overdue', 'soon', 'later', 'none', 'closed'] as const;
 const DUE_WINDOW_LABELS: Record<(typeof DUE_WINDOW_ORDER)[number], string> = {
@@ -46,7 +46,7 @@ type GroupRow = RowDataPacket & { groupKey: string; groupLabel: string; total: n
 type Sql = { text: string; values: (string | number | Date)[] };
 
 /** Expressões SQL fixas por dimensão. Nenhum valor do cliente entra no texto da consulta. */
-/** `start` é o início do dia útil de Bahia; `soonEnd` fecha a janela "hoje ou em até N dias". */
+/** `start` é o início do dia no fuso da unidade; `soonEnd` fecha a janela "hoje ou em até N dias". */
 function dimensionSql(dimension: LawAnalyticsDimension | null, start: Date, soonEnd: Date): { key: Sql; label: Sql } {
   if (dimension === 'stage') return { key: { text: 's.state_id', values: [] }, label: { text: 's.name', values: [] } };
   if (dimension === 'taskType') return { key: { text: 't.item_type_id', values: [] }, label: { text: 't.name', values: [] } };
@@ -140,14 +140,20 @@ export function parseAnalyticsFilter(query: { dimension?: string; createdFrom?: 
 }
 
 export class AnalyticsService {
-  constructor(private readonly pool: Pool, private readonly now: () => Date = () => new Date()) {}
+  constructor(
+    private readonly pool: Pool,
+    private readonly now: () => Date = () => new Date(),
+    private readonly zones: UnitTimeZoneSource = unitTimeZones(pool),
+  ) {}
 
   async report(session: LawSession, role: LawRole, spaceId: string, filter: AnalyticsFilter): Promise<LawAnalyticsReport> {
     await this.requireWorkspace(session, spaceId);
     const now = this.now();
     // Mesma fronteira de dia de listTasks(): vencida é a tarefa com prazo anterior ao início de hoje.
-    const day = localDayBounds(now);
-    const soonEnd = new Date(day.start.getTime() + (ANALYTICS_DUE_SOON_DAYS + 1) * DAY_MS);
+    const zone = await this.zones.zoneOf(session.tenant);
+    const day = localDayBounds(now, zone);
+    // Fim da janela "em breve": início do dia civil N+1 dias depois, no fuso da unidade (dias de 23 ou 25 h contam como um).
+    const soonEnd = zonedDayStart(addCivilDays(zonedDay(now, zone), ANALYTICS_DUE_SOON_DAYS + 1), zone);
     const { key, label } = dimensionSql(filter.dimension, day.start, soonEnd);
     const visibility = processVisibilitySql('p', session, role);
     const where: string[] = [
@@ -157,9 +163,9 @@ export class AnalyticsService {
       ...key.values, ...label.values,
       session.tenant.organizationId, session.tenant.unitId, spaceId, ...visibility.values,
     ];
-    // Datas de criação usam o dia de Bahia, como os filtros da lista de tarefas, e não a sessão do banco.
-    if (filter.createdFrom) { where.push('wi.created_at >= ?'); innerValues.push(namedDayBounds(filter.createdFrom).start); }
-    if (filter.createdTo) { where.push('wi.created_at < ?'); innerValues.push(namedDayBounds(filter.createdTo).end); }
+    // Datas de criação usam o dia no fuso da unidade, como os filtros da lista de tarefas, e não a sessão do banco.
+    if (filter.createdFrom) { where.push('wi.created_at >= ?'); innerValues.push(namedDayBounds(filter.createdFrom, zone).start); }
+    if (filter.createdTo) { where.push('wi.created_at < ?'); innerValues.push(namedDayBounds(filter.createdTo, zone).end); }
 
     const [rows] = await this.pool.execute<GroupRow[]>(`SELECT x.groupKey, MAX(x.groupLabel) AS groupLabel,
         COUNT(*) AS total,

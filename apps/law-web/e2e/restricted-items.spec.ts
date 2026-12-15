@@ -18,6 +18,7 @@ function syntheticRow(
 ): LawTaskListRow {
   return {
     id,
+    spaceId: 'space-synthetic',
     expeditionId,
     cnj: `000000${level}-11.2026.8.05.0099`,
     title: `Item sintético sigilo ${level}`,

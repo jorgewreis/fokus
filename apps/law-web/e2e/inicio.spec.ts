@@ -133,7 +133,7 @@ test('filtra o número de um cartão de Expedições por tipo e prioridade, most
   await page.setViewportSize({ width: 1280, height: 900 });
   const replies: Replies = {
     ...withReplies(stored),
-    'GET /workspaces/space/tasks': (url) => ({ status: 200, body: { ...list, total: url.searchParams.get('priority') === 'high' ? 2 : 5, quickCounts: { ...list.quickCounts, overdue: 5 } } }),
+    'GET /workspaces/all/tasks': (url) => ({ status: 200, body: { ...list, total: url.searchParams.get('priority') === 'high' ? 2 : 5, quickCounts: { ...list.quickCounts, overdue: 5 } } }),
   };
   const calls = await mockApi(page, replies);
   await page.goto('/');
@@ -146,7 +146,7 @@ test('filtra o número de um cartão de Expedições por tipo e prioridade, most
   await expect(card.getByText('Filtrado')).toBeVisible();
   await expect(card.getByText('Tipo: Tarefa · Prioridade: Alta')).toBeVisible();
   await expect(card.locator('.central-kpi__value')).toContainText('2');
-  await expect.poll(() => calls.some((call) => call.key === 'GET /workspaces/space/tasks' && call.query.includes('due=overdue') && call.query.includes('priority=high') && call.query.includes('type=task'))).toBe(true);
+  await expect.poll(() => calls.some((call) => call.key === 'GET /workspaces/all/tasks' && call.query.includes('due=overdue') && call.query.includes('priority=high') && call.query.includes('type=task'))).toBe(true);
   await expect.poll(() => (saved(calls).at(-1)?.cards.find((item) => item.id === 'exp.overdue') as { filter?: unknown } | undefined)?.filter).toEqual({ type: 'task', priority: 'high' });
 
   await panel.getByRole('button', { name: 'Limpar filtro' }).click();

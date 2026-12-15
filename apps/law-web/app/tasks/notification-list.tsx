@@ -2,6 +2,7 @@
 
 import { tipProps } from '../hint-layer';
 import { Button, ConfidentialityBadge, EmptyState, LoadingState, Icon, type IconName } from '@fokus/ui';
+import { isAllSpaces, readsBySpace } from '../../lib/space-scope';
 import type { LawMessageChannelCode, LawMessageChannelState, LawMessagePreview, LawNotification, LawNotificationList, LawNotificationType } from '@fokus/contracts';
 import Link from 'next/link';
 import { Fragment, useId, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
@@ -248,18 +249,21 @@ export function NotificationList({ spaceId, list, failed, onChanged, onOpenTask 
   const emptyUnread = inboxEmptyCopy('unread');
   const emptyFiltered = inboxEmptyCopy('filtered');
 
-  async function mark(keys: string[]) {
-    if (keys.length === 0) {
+  async function mark(items: readonly LawNotification[]) {
+    if (items.length === 0) {
       setFeedback(markReadSuccess(0));
       return;
     }
     setSaving(true);
     setFeedback(null);
     try {
-      for (let from = 0; from < keys.length; from += readBatch) {
-        await lawSend('POST', `/workspaces/${encodeURIComponent(spaceId)}/notifications/read`, { keys: keys.slice(from, from + readBatch) });
+      // A leitura é guardada no espaço do aviso: com todos os espaços na lista (REI-830), cada um recebe os seus.
+      for (const [space, keys] of readsBySpace(items, spaceId)) {
+        for (let from = 0; from < keys.length; from += readBatch) {
+          await lawSend('POST', `/workspaces/${encodeURIComponent(space)}/notifications/read`, { keys: keys.slice(from, from + readBatch) });
+        }
       }
-      setFeedback(markReadSuccess(keys.length));
+      setFeedback(markReadSuccess(items.length));
     } catch {
       setFeedback(markReadFailure());
     } finally {
@@ -297,7 +301,7 @@ export function NotificationList({ spaceId, list, failed, onChanged, onOpenTask 
     }
     if (isMarkReadKey(event.key) && selected && !selected.read && !saving) {
       event.preventDefault();
-      void mark([selected.key]);
+      void mark([selected]);
     }
   }
 
@@ -326,9 +330,9 @@ export function NotificationList({ spaceId, list, failed, onChanged, onOpenTask 
         </ToolMenu>
         <ActionMenu label="Ações dos avisos">
           <li><button type="button" disabled={saving || unread.length === 0}
-            onClick={(event) => { closeRowMenu(event); void mark(unread.map((item) => item.key)); }}>Marcar todos como lidos</button></li>
-          <li><button type="button" aria-pressed={showPreview}
-            onClick={(event) => { closeRowMenu(event); setShowPreview((value) => !value); }}>Prévia das mensagens externas</button></li>
+            onClick={(event) => { closeRowMenu(event); void mark(unread); }}>Marcar todos como lidos</button></li>
+          {!isAllSpaces(spaceId) && <li><button type="button" aria-pressed={showPreview}
+            onClick={(event) => { closeRowMenu(event); setShowPreview((value) => !value); }}>Prévia das mensagens externas</button></li>}
         </ActionMenu>
       </div>
       <p className="inbox__note panel-note"><Icon name="circle-alert" /> {NOTICE_NATURE} {NOTICE_DISCLAIMER}</p>
@@ -432,7 +436,7 @@ export function NotificationList({ spaceId, list, failed, onChanged, onOpenTask 
                     </dl>
                     <div className="inbox__actions">
                       <Link className="inbox__primary" href="/sistema/setores">Definir responsável em Setores</Link>
-                      {!selected.read && <Button isDisabled={saving} onClick={() => void mark([selected.key])}>Marcar como lido</Button>}
+                      {!selected.read && <Button isDisabled={saving} onClick={() => void mark([selected])}>Marcar como lido</Button>}
                     </div>
                   </>
                 ) : (
@@ -455,7 +459,7 @@ export function NotificationList({ spaceId, list, failed, onChanged, onOpenTask 
                 <div className="inbox__actions">
                   {onOpenTask && <button type="button" className="inbox__primary" onClick={() => onOpenTask(selected)}>Abrir tarefa</button>}
                   {!selected.read && (
-                    <Button isDisabled={saving} onClick={() => void mark([selected.key])}>Marcar como lido</Button>
+                    <Button isDisabled={saving} onClick={() => void mark([selected])}>Marcar como lido</Button>
                   )}
                 </div>
                 </>
@@ -466,7 +470,7 @@ export function NotificationList({ spaceId, list, failed, onChanged, onOpenTask 
         </div>
       )}
       {/* Leaves with the notices when access to them is refused, taking what it had read. */}
-      {list && showPreview && <MessagePreview key={spaceId} spaceId={spaceId} />}
+      {list && showPreview && !isAllSpaces(spaceId) && <MessagePreview key={spaceId} spaceId={spaceId} />}
     </section>
   );
 }

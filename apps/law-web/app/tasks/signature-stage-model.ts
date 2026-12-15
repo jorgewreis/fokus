@@ -164,6 +164,8 @@ export function signatureStageModel(
 
 /** Resumo da etapa no detalhe da tarefa, com permissões simuladas. */
 export function signatureDetailModel(input: {
+  /** Espaço da tarefa; o resumo do detalhe não escreve nada com ele. */
+  spaceId?: string;
   stageCode: string;
   stageCategory: string;
   systemName?: string | null;
@@ -180,6 +182,7 @@ export function signatureDetailModel(input: {
 
   const synthetic: SignatureListSource = {
     id: 'detail-signature',
+    spaceId: input.spaceId ?? '',
     workItemId: 'detail',
     title: 'Assinatura',
     expeditionTitle: null,

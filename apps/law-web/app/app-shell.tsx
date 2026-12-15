@@ -26,7 +26,7 @@ import { isCurrentLink, lockedModules, moduleForPath, moduleHome, visibleModules
 import { legacyOrigin } from './legacy';
 import { LegacyToastBridge } from './legado/legacy-toast-bridge';
 import { CommandPalette } from './command-palette';
-import { formatCourtClock } from '../lib/dates';
+import { applyCourtTimeZone, formatCourtClock } from '../lib/dates';
 
 const LEGACY: LegacyOptions = { enabled: legacyOrigin !== null };
 
@@ -238,6 +238,9 @@ function SessionShell({ pathname, initialSession, children }: { pathname: string
   }
 
   const ready = state.status === 'ready' ? state.value : null;
+  // REI-830: o fuso da unidade vale antes das telas renderizarem, para os cortes de dia e as datas já saírem nele.
+  // É idempotente (só guarda o fuso em lib/dates.ts) e não faz nada no servidor.
+  if (ready) applyCourtTimeZone(ready.session.unitTimeZone);
   const userName = ready?.session.displayName ?? 'Sem nome cadastrado';
   const manyProfiles = (ready?.authorization?.availableProfiles?.length ?? 0) > 1;
   const role = !ready?.authorization ? 'Sem perfil na unidade'
@@ -261,7 +264,8 @@ function SessionShell({ pathname, initialSession, children }: { pathname: string
       {manyProfiles && <ProfileSwitchNotice />}
       {ready?.session.support && (
         <div className="support-banner" role="status">
-          <span>
+          {/* O servidor desenha no fuso padrão e o navegador no da unidade: o horário pode diferir só na hidratação. */}
+          <span suppressHydrationWarning>
             <strong>Sessão de suporte da plataforma</strong>
             {' '}· chamado {ready.session.support.ticket} · expira às {formatCourtClock(ready.session.support.expiresAt)}
           </span>

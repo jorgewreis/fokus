@@ -82,6 +82,15 @@ export const signedIn: Replies = {
   'PUT /me/view-preferences/tasks': { status: 204 },
 };
 
+/**
+ * A Central e o Painel geral leem todos os espaços da unidade em `/workspaces/all/...` (REI-830). A unidade sintética
+ * destas respostas tem um espaço só ('space'), e com um espaço só o agregado é esse espaço: sem resposta própria para
+ * `all`, vale a do espaço. Os testes com mais de um espaço respondem `all` explicitamente.
+ */
+function unitWideFallback(key: string): string {
+  return key.replace(/^GET \/workspaces\/all\/(tasks|central\/history|central\/deadlines|notifications|signatures)$/, 'GET /workspaces/space/$1');
+}
+
 export async function mockApi(page: Page, replies: Replies): Promise<Call[]> {
   const calls: Call[] = [];
   await page.route(`${API}/**`, async (route: Route) => {
@@ -90,7 +99,7 @@ export async function mockApi(page: Page, replies: Replies): Promise<Call[]> {
     const key = `${request.method()} ${url.pathname}`;
     const sent: unknown = request.postData() ? request.postDataJSON() : undefined;
     calls.push({ key, query: url.search, csrf: request.headers()['x-csrf-token'], body: sent });
-    const entry = replies[key] ?? { status: 404, body: { error: 'not_found' } };
+    const entry = replies[key] ?? replies[unitWideFallback(key)] ?? { status: 404, body: { error: 'not_found' } };
     const reply = typeof entry === 'function' ? entry(url, sent) : entry;
     await reply.hold;
     await route.fulfill({ status: reply.status, headers: cors, contentType: 'application/json', body: reply.body === undefined ? '' : JSON.stringify(reply.body) });

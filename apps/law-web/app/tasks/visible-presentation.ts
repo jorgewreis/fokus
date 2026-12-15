@@ -65,6 +65,7 @@ function quickCountsOf(items: readonly LawTaskListRow[], subject: string): LawTa
 function groupsOf(visible: readonly PresentationSourceItem[]): LawTaskListGroup[] {
   const order: string[] = [];
   const buckets = new Map<string, {
+    spaceId: string;
     expeditionId: string | null;
     title: string | null;
     createdAt: string | null;
@@ -74,10 +75,12 @@ function groupsOf(visible: readonly PresentationSourceItem[]): LawTaskListGroup[
   }>();
 
   for (const item of visible) {
-    const key = item.row.expeditionId ?? 'standalone';
+    // Como no servidor, o grupo é do espaço e da expedição (REI-830).
+    const key = `${item.row.spaceId}/${item.row.expeditionId ?? 'standalone'}`;
     let bucket = buckets.get(key);
     if (!bucket) {
       bucket = {
+        spaceId: item.row.spaceId,
         expeditionId: item.row.expeditionId,
         title: item.group.title,
         createdAt: item.group.createdAt,
@@ -94,6 +97,7 @@ function groupsOf(visible: readonly PresentationSourceItem[]): LawTaskListGroup[
   return order.map((key) => {
     const bucket = buckets.get(key)!;
     return {
+      spaceId: bucket.spaceId,
       expeditionId: bucket.expeditionId,
       title: bucket.title,
       createdAt: bucket.createdAt,

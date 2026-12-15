@@ -2,8 +2,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   addCalendarDays,
   addDays,
+  COURT_TIME_ZONE,
   courtDay,
   courtMidnight,
+  courtNoon,
+  courtTimeZone,
+  isKnownTimeZone,
+  setCourtTimeZoneForTests,
   daysBetween,
   daysInMonth,
   elapsedDays,
@@ -92,5 +97,39 @@ describe('com o relógio falso dos testes', () => {
     expect(courtMidnight('2026-12-22')).toBe('2026-12-22T00:00:00-03:00');
     expect(addDays('2026-12-30', 1)).toBe('2026-12-31');
     expect(toCourtLocal(new Date())).toBe('2026-12-14T22:30');
+  });
+});
+
+describe('fuso da unidade da sessão (REI-830)', () => {
+  afterEach(() => setCourtTimeZoneForTests(COURT_TIME_ZONE));
+
+  it('começa na Bahia e volta a ela com um fuso desconhecido', () => {
+    expect(courtTimeZone()).toBe('America/Bahia');
+    setCourtTimeZoneForTests('Lua/Mar_da_Tranquilidade');
+    expect(courtTimeZone()).toBe('America/Bahia');
+    expect(isKnownTimeZone('America/Manaus')).toBe(true);
+    expect(isKnownTimeZone('')).toBe(false);
+  });
+
+  it('corta o dia e formata no fuso da unidade', () => {
+    // 03:30 UTC de 15/12 já é 15/12 em Salvador e ainda 14/12 em Manaus.
+    expect(todayInCourt(new Date('2026-12-15T03:30:00Z'))).toBe('2026-12-15');
+    setCourtTimeZoneForTests('America/Manaus');
+    expect(courtTimeZone()).toBe('America/Manaus');
+    expect(todayInCourt(new Date('2026-12-15T03:30:00Z'))).toBe('2026-12-14');
+    expect(courtMidnight('2026-12-15')).toBe('2026-12-15T00:00:00-04:00');
+    expect(courtNoon('2026-12-15')).toBe('2026-12-15T12:00:00-04:00');
+    expect(formatInCourt('2026-12-15T03:30:00Z', { dateStyle: 'short', timeStyle: 'short' })).toBe('14/12/2026, 23:30');
+  });
+
+  it('respeita o horário de verão de uma zona que o tem', () => {
+    setCourtTimeZoneForTests('America/New_York');
+    expect(courtMidnight('2026-03-08')).toBe('2026-03-08T00:00:00-05:00');
+    expect(courtMidnight('2026-03-09')).toBe('2026-03-09T00:00:00-04:00');
+    expect(addCalendarDays('2026-03-07T17:00:00Z', 1).toISOString()).toBe('2026-03-08T16:00:00.000Z');
+  });
+
+  it('mantém o meio-dia de Salvador no fuso padrão', () => {
+    expect(courtNoon('2026-12-14')).toBe('2026-12-14T12:00:00-03:00');
   });
 });

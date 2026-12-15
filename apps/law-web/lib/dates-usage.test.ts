@@ -13,9 +13,11 @@ const OWNER = join(WEB, 'lib', 'dates.ts');
 
 const forbidden: Array<[RegExp, string]> = [
   [/86_?400_?000/, 'milissegundos de um dia: use addDays, addCalendarDays ou elapsedDays'],
-  [/['"]America\/Bahia['"]/, 'fuso escrito à mão: use COURT_TIME_ZONE ou os formatadores de lib/dates'],
+  [/['"]America\/Bahia['"]/, 'fuso escrito à mão: use courtTimeZone() ou os formatadores de lib/dates'],
   [/toISOString\(\)\.slice\(0,\s*10\)/, 'dia em UTC: use todayInCourt ou courtDay'],
   [/T00:00:00/, 'meia-noite escrita à mão: use courtMidnight ou as funções de dia civil'],
+  [/T\d{2}:\d{2}(:\d{2})?[+-]\d{2}:\d{2}/, 'deslocamento de fuso escrito à mão: use courtMidnight ou courtNoon'],
+  [/timeZone:\s*['"]/, 'fuso escrito à mão: o fuso da unidade vem da sessão (lib/dates)'],
   [/\bDateTimeFormat\(/, 'formatador próprio: use formatInCourt ou formatCivilDay'],
   [/\.toLocale(Date|Time)String\(/, 'formatação no fuso do navegador: use os formatadores de lib/dates'],
   [/new Date\([^)]*\)\.toLocaleString\(/, 'formatação no fuso do navegador: use formatInCourt'],

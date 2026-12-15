@@ -1,6 +1,7 @@
 'use client';
 
-import type { LawTaskList } from '@fokus/contracts';
+import { LAW_ALL_SPACES, type LawTaskList } from '@fokus/contracts';
+import { taskRowKey } from './format';
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useState } from 'react';
 import { LawApiError } from '../../lib/law-api';
@@ -8,10 +9,14 @@ import { lawQuery } from '../../lib/law-query';
 
 const none: ReadonlySet<string> = new Set();
 
-/** Rows that are new or have another `updatedAt` since the previous load of the same query. */
-export function changedRows(previous: LawTaskList, next: LawTaskList): Set<string> {
-  const stamps = new Map(previous.items.map((row) => [row.id, row.updatedAt]));
-  return new Set(next.items.filter((row) => stamps.get(row.id) !== row.updatedAt).map((row) => row.id));
+/**
+ * Rows that are new or have another `updatedAt` since the previous load of the same query. With every space of the
+ * unit (REI-830) a row is told by its space and id, as the table keys it.
+ */
+export function changedRows(previous: LawTaskList, next: LawTaskList, aggregate = false): Set<string> {
+  const key = (row: LawTaskList['items'][number]) => taskRowKey(row, aggregate);
+  const stamps = new Map(previous.items.map((row) => [key(row), row.updatedAt]));
+  return new Set(next.items.filter((row) => stamps.get(key(row)) !== row.updatedAt).map(key));
 }
 
 /**
@@ -60,7 +65,7 @@ export function useTaskList(path: string) {
   // `dataUpdatedAt` muda a cada leitura bem-sucedida, mesmo quando o cache reaproveita a mesma lista:
   // uma releitura sem alterações também limpa os destaques, como antes.
   if (seen.path === path && answered && seen.updatedAt !== tasks.dataUpdatedAt) {
-    const changed = seen.list && tasks.data ? changedRows(seen.list, tasks.data) : none;
+    const changed = seen.list && tasks.data ? changedRows(seen.list, tasks.data, path.startsWith(`/workspaces/${LAW_ALL_SPACES}/`)) : none;
     setSeen({ ...seen, list: tasks.data, updatedAt: tasks.dataUpdatedAt, changed });
   }
 

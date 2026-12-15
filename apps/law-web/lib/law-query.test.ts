@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // O endereço da API é lido quando o módulo carrega (no build, `next build` o embute).
 vi.stubEnv('NEXT_PUBLIC_LAW_API_BASE_URL', 'https://api.test');
 const { LawApiError } = await import('./law-api');
-const { createLawQueryClient, lawQueryKey, lawRetryDelay, shouldRetryLawRead, workspacesQuery } = await import('./law-query');
+const { createLawQueryClient, lawQueryKey, lawRetryDelay, markSpaceReadsStale, shouldRetryLawRead, workspacesQuery } = await import('./law-query');
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
@@ -74,5 +74,25 @@ describe('consultas da Law API', () => {
     const pending = lawGet('/workspaces', undefined, { signal: controller.signal });
     controller.abort();
     await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+  });
+});
+
+describe('markSpaceReadsStale', () => {
+  it('uma gravação num espaço deixa velhas as leituras de todos os espaços e as do próprio espaço, sem reler', async () => {
+    const client = createLawQueryClient();
+    const keys = ['/workspaces/all/notifications', '/workspaces/a/tasks?page=1', '/processes'];
+    for (const key of keys) client.setQueryData(lawQueryKey(key), { ok: true });
+    await markSpaceReadsStale(client, '/workspaces/a/notifications/read');
+    const stale = (key: string) => client.getQueryState(lawQueryKey(key))?.isInvalidated;
+    expect(keys.map(stale)).toEqual([true, true, false]);
+    expect(client.getQueryState(lawQueryKey('/workspaces/all/notifications'))?.fetchStatus).toBe('idle');
+  });
+  it('a atribuição em /work-items também alcança o agregado; outras gravações não', async () => {
+    const client = createLawQueryClient();
+    client.setQueryData(lawQueryKey('/workspaces/all/tasks'), { ok: true });
+    await markSpaceReadsStale(client, '/people/p1');
+    expect(client.getQueryState(lawQueryKey('/workspaces/all/tasks'))?.isInvalidated).toBe(false);
+    await markSpaceReadsStale(client, '/work-items/w1/assignment');
+    expect(client.getQueryState(lawQueryKey('/workspaces/all/tasks'))?.isInvalidated).toBe(true);
   });
 });

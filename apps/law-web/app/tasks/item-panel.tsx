@@ -49,7 +49,7 @@ import { stageProgressModel } from './stage-progress-model';
 import { useNow } from './use-now';
 import { GlyphText } from '../law-icons';
 import './item-panel.css';
-import { courtDay } from '../../lib/dates';
+import { courtDay, courtNoon } from '../../lib/dates';
 
 const failures: Record<string, string> = {
   work_item_closed: 'O item já foi encerrado e não pode mais ser alterado.',
@@ -178,8 +178,8 @@ export function TaskDetailPanel({ spaceId, task, stages, members, canChange, can
 
   const changes: LawWorkTaskUpdate = {
     ...(title.trim() && title.trim() !== opened.title ? { title: title.trim() } : {}),
-    // A date typed here means the whole day, so it is stored at noon to read the same in any nearby zone.
-    ...(day && day !== openedDay ? { dueAt: `${day}T12:00:00-03:00` } : {}),
+    // A date typed here means the whole day, so it is stored at noon of the unit's zone to read the same in any nearby zone.
+    ...(day && day !== openedDay ? { dueAt: courtNoon(day) } : {}),
   };
   const dirty = Object.keys(changes).length > 0;
   const save = () => { if (editable && dirty && title.trim()) void apply(() => lawSend('PATCH', base, changes)); };

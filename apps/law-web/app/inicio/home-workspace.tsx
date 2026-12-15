@@ -55,7 +55,7 @@ function Board({ permissions }: { permissions: readonly string[] }) {
   const [draftLocked, setDraftLocked] = useState<LawHomeCardId[] | null>(null);
   const locked: readonly LawHomeCardId[] = settings.canManage ? draftLocked ?? settings.locked : settings.locked;
   const toggleLock = (id: LawHomeCardId) => setDraftLocked(locked.includes(id) ? locked.filter((item) => item !== id) : [...locked, id]);
-  const { base, failed, empty: noSpace } = useSpaceBase();
+  const { base, failed, empty: noSpace, scope } = useSpaceBase();
   const baseNote = failed ? 'Não foi possível carregar.' : noSpace ? 'A unidade não tem espaço de trabalho ativo.' : null;
   const cards = shownCards(layout, permissions).sort((a, b) => a.y - b.y || a.x - b.x);
   const titles = new Map<string, string>(cards.map((card) => [card.id, card.title ?? HOME_CARDS[card.id].title]));
@@ -72,6 +72,7 @@ function Board({ permissions }: { permissions: readonly string[] }) {
 
   const toolbar = (
     <div className="central-toolbar">
+      {needsExpeditions && scope && <p className="central-scope" data-testid="home-scope">Expedições: {scope.charAt(0).toLowerCase() + scope.slice(1)}</p>}
       <PanelPreferenceNotice {...preference} />
       {unitProblem && <p className="central-problem" role="alert">{unitProblem}</p>}
       {loaded && <>

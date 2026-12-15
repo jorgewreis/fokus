@@ -5,7 +5,8 @@ import type { LawMessageChannelState, LawMessagePreview, LawNotification, LawNot
 import type { LawSession } from '@fokus/auth';
 import { hasLawPermission, type LawRole } from './authorization.js';
 import { registerDomainErrors } from './http-errors.js';
-import { notificationErrors, NotificationService } from './notifications.js';
+import { notificationErrors, NotificationService, NotificationWorkspaceNotFoundError } from './notifications.js';
+import { isAllSpaces } from './space-scope.js';
 import { lawContext } from './permission-gate.js';
 import { SignatureService } from './signatures.js';
 import { ChannelError, MESSAGE_CHANNELS, readMessagingConfig, type ChannelAdapter, type MessageChannel, type MessagingConfig } from './channels.js';
@@ -72,6 +73,8 @@ export class MessagePreviewService {
 
   /** What would be said to this user about their own unread notices. */
   async preview(session: LawSession, role: LawRole, spaceId: string, canConfirm: boolean): Promise<LawMessagePreview> {
+    // A prévia e o envio falam de um espaço real: o agregado é só leitura e não entra no registro de entregas.
+    if (isAllSpaces(spaceId)) throw new NotificationWorkspaceNotFoundError();
     // The notices already carry only what the user reads now.
     const unread = (await this.notifications.list(session, role, spaceId, canConfirm)).items.filter((item) => !item.read && item.type !== 'sector_unattended');
     const email = composeEmailSummary(unread);

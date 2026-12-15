@@ -917,6 +917,18 @@ export const LAW_TASK_LIST_COLUMNS = Object.freeze(['select', 'cnj', 'type', 'ti
 export const LAW_TASK_LIST_ESSENTIAL_COLUMNS = Object.freeze(['select', 'cnj', 'title']);
 export const LAW_TASK_LIST_DEFAULT_PAGE_SIZE = 25;
 
+/**
+ * Identificador reservado de espaço (REI-830): `/workspaces/all/...` soma, nas leituras que o aceitam (lista de tarefas,
+ * prazos e histórico da Central, avisos e assinaturas), todos os espaços ativos da unidade da sessão.
+ */
+export const LAW_ALL_SPACES = 'all';
+
+/** Parâmetro de rota das leituras que aceitam um espaço ou o escopo agregado. */
+export const lawSpaceScopeParamsSchema = deepFreeze({
+  type: 'object', additionalProperties: false, required: ['spaceId'],
+  properties: { spaceId: { type: 'string', minLength: 1, maxLength: 64 } },
+});
+
 export const lawTaskListQuerySchema = {
   type: 'object', additionalProperties: false,
   properties: {
