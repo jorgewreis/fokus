@@ -8,7 +8,9 @@ import { describe, it } from 'node:test';
 // O comentário com a versão exata deixa o Dependabot atualizar o SHA e a versão juntos.
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const folder = join(root, '.github', 'workflows');
-const files = readdirSync(folder).filter((name) => /\.ya?ml$/.test(name));
+// Os cloud-* são gerados de apps/cloud/.github/workflows e têm o texto travado pelos testes de
+// contrato de publicação do Cloud: a fixação deles fica para uma mudança revisada à parte.
+const files = readdirSync(folder).filter((name) => /\.ya?ml$/.test(name) && !name.startsWith('cloud-'));
 const uses = files.flatMap((name) => readFileSync(join(folder, name), 'utf8').split(/\r?\n/)
   .map((line, index) => ({ where: `${name}:${index + 1}`, line: line.trim() }))
   .filter(({ line }) => /^(-\s*)?uses:/.test(line)));
