@@ -735,7 +735,7 @@ class WorkflowContract(unittest.TestCase):
         # derivada por tools/ci/promote-workflows.py e conferida em
         # test_operational_workflow_promotion.py.
         self.assert_workflow_preserved(reviewed_workflow_path('deploy.yml').read_text())
-        self.assertEqual(hashlib.sha256(reviewed_workflow_path('application-quality.yml').read_bytes()).hexdigest(), 'd0101cacc7fd75f78e82bf100d19ffba4178983b163e332260eaceb8f8572561')
+        self.assertEqual(hashlib.sha256(reviewed_workflow_path('application-quality.yml').read_bytes()).hexdigest(), '1a925d9c5191ee9971b16fbdf2745810d5b795858d03894d4a424a8e526a2c4a')
 
     def test_publish_install_discovers_packages_without_shipping_a_runner_database(self):
         workflow = workflow_path('deploy.yml').read_text()
@@ -955,6 +955,22 @@ class WorkflowContract(unittest.TestCase):
             self.assertIn(command, quality)
         self.assertIn('vendor/bin/pint --test', quality)
         self.assertIn('persist-credentials: false', quality)
+
+        # Backoffice real (REI-793): a interface roda contra Laravel, MySQL
+        # descartável e login com TOTP reais, sem credencial gravada no checkout.
+        self.assertIn('\n  backoffice-real-server:\n', quality)
+        real = quality.split('\n  backoffice-real-server:\n', 1)[1]
+        for fragment in (
+            'image: mysql:8.4',
+            'persist-credentials: false',
+            'composer install --no-interaction --prefer-dist',
+            'php artisan migrate:fresh --seed --force',
+            'php tests/browser/real/fixture.php',
+            'BACKOFFICE_REAL_CREDENTIALS=$dir/credenciais.json',
+            'npx playwright test -c playwright.backoffice-real.config.mjs',
+        ):
+            self.assertIn(fragment, real)
+        self.assertNotIn('secrets.', real)
 
 
 if __name__ == '__main__':
