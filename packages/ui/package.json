@@ -7,7 +7,7 @@
     ".": "./src/index.tsx"
   },
   "peerDependencies": {
-    "fokus-styles": "^3.0.0",
+    "fokus-styles": "^3.0.1",
     "react": "^19.3.0"
   },
   "dependencies": {
