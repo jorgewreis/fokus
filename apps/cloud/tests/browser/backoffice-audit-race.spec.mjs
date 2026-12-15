@@ -2,14 +2,22 @@ import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { inlineBackofficePagination } from './support/inline-backoffice-pagination.mjs';
 
-const source = inlineBackofficePagination(readFileSync(new URL('../../public/backoffice/assets/js/audit-page.js', import.meta.url), 'utf8'));
+// A página também importa o records-drawer.js (drawer do detalhe do acesso, REI-792 etapa 4c).
+// Fora do shell (data: URL) a importação relativa não resolve: entra o próprio código do módulo,
+// sem o `export`, como o auxiliar já faz com a paginação.
+const RECORDS_DRAWER_SOURCE = readFileSync(new URL('../../public/backoffice/assets/js/records-drawer.js', import.meta.url), 'utf8')
+    .replace(/^export function /m, 'function ');
+const source = inlineBackofficePagination(readFileSync(new URL('../../public/backoffice/assets/js/audit-page.js', import.meta.url), 'utf8'))
+    .replace('import { createRecordsDrawer } from "./records-drawer.js";\n', `${RECORDS_DRAWER_SOURCE}\n`);
+// Os fragmentos reais das páginas (REI-792 etapa 4c): a tabela tem os estados da Página de lista
+// (esqueleto, vazio e erro com "Tentar novamente") fora do <tbody>.
+const fragment = (mode) => readFileSync(new URL(`../../public/backoffice/pages/audit-${mode}.html`, import.meta.url), 'utf8')
+    .replace(/<link[^>]*data-page-css[^>]*>/, '');
 
 for (const mode of ['access', 'activity']) {
     test(`${mode}: somente a consulta atual altera a tela, inclusive após erro e desmontagem`, async ({ page }) => {
-        await page.setContent(`<main id="root"><div data-audit-mode="${mode}"></div>
-            <form id="access-filters"><input name="search"><button>Filtrar</button></form><button id="access-clear">Limpar</button>
-            <div id="access-message" hidden></div><div id="access-summary"></div><div id="access-page-summary"></div><table><tbody id="access-body"></tbody></table><div id="access-pagination"></div>
-            <div id="audit-activity-summary"></div><div id="audit-activity-page-summary"></div><table><tbody id="audit-events-body"></tbody></table><div id="audit-activity-pagination"></div></main>`);
+        // Antes a fixture era uma marcação mínima com os ids; agora é o fragmento real da página.
+        await page.setContent(`<div id="root">${fragment(mode)}</div>`);
         await page.evaluate(async ({ source }) => {
             const module = await import(`data:text/javascript;base64,${btoa(unescape(encodeURIComponent(source)))}`);
             window.pending = [];
@@ -21,6 +29,9 @@ for (const mode of ['access', 'activity']) {
         const summary = page.locator(mode === 'access' ? '#access-summary' : '#audit-activity-summary');
         const pageSummary = page.locator(mode === 'access' ? '#access-page-summary' : '#audit-activity-page-summary');
         const pagination = page.locator(mode === 'access' ? '#access-pagination' : '#audit-activity-pagination');
+        // Estados da Página de lista: carregando e erro ficam fora do <tbody>, no contêiner da tabela.
+        const loading = page.locator('.backoffice-data-table [data-fs-datatable-loading]');
+        const errorState = page.locator('.backoffice-data-table [data-fs-datatable-error]');
         await page.evaluate((value) => window.pending[0].resolve(value), data('Primeiro'));
         await expect(body).toContainText('Primeiro');
         await page.evaluate(async () => { window.disposeAudit = await window.mountPromise; });
@@ -51,7 +62,8 @@ for (const mode of ['access', 'activity']) {
         await expect(pageSummary).toBeEmpty();
         await expect(pagination).toBeEmpty();
         if (mode === 'access') await expect(page.locator('#access-message')).toHaveText('Erro atual');
-        else await expect(body).toContainText('Erro atual');
+        // O erro saiu do <tbody> para o estado de erro da tabela (role="alert"); a mensagem é a mesma.
+        else await expect(errorState).toContainText('Erro atual');
         if (mode === 'access') await page.locator('#access-filters').evaluate((form) => form.requestSubmit());
         else await page.getByRole('button', { name: 'Tentar novamente' }).click();
         await page.evaluate((value) => window.pending[5].resolve(value), data('Recuperado'));
@@ -59,16 +71,16 @@ for (const mode of ['access', 'activity']) {
         if (mode === 'access') await page.locator('#access-filters').evaluate((form) => form.requestSubmit());
         else await pagination.locator('[data-audit-page="2"]').click();
         await page.evaluate(() => { window.abortController.abort(); window.disposeAudit(); window.pending[6].resolve({ data: [], meta: {} }); });
-        await expect(body).toContainText(mode === 'access' ? 'Carregando acessos' : 'Carregando eventos');
+        // O texto de carregamento saiu do <tbody> para o esqueleto da tabela; a lista fica vazia.
+        await expect(loading).toContainText(mode === 'access' ? 'Carregando acessos' : 'Carregando eventos');
+        await expect(body).toBeEmpty();
     });
 }
 
 for (const mode of ['access', 'activity']) {
     test(`${mode}: navegação mantém foco e informa carregamento, resultado e erro`, async ({ page }) => {
-        await page.setContent(`<main id="root"><div data-audit-mode="${mode}"></div>
-            <form id="access-filters"></form><button id="access-clear">Limpar</button><div id="access-message" hidden></div>
-            <div id="access-summary"></div><span id="access-page-summary"></span><table><tbody id="access-body"></tbody></table><nav id="access-pagination"></nav>
-            <div id="audit-activity-summary"></div><span id="audit-activity-page-summary"></span><table><tbody id="audit-events-body"></tbody></table><nav id="audit-activity-pagination"></nav></main>`);
+        // Antes a fixture era uma marcação mínima com os ids; agora é o fragmento real da página.
+        await page.setContent(`<div id="root">${fragment(mode)}</div>`);
         await page.evaluate(async ({ source }) => {
             const module = await import(`data:text/javascript;base64,${btoa(unescape(encodeURIComponent(source)))}`);
             window.pending = [];

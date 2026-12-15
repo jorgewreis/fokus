@@ -3,7 +3,8 @@
  *
  * Primeira página: Assinaturas; a segunda, Pagamentos (com abas); a terceira, Vouchers
  * (várias ações por linha); a quarta, Empresas (foco preservado ao redesenhar); a quinta, Usuários
- * (larguras legadas fs-width-* nas células e ações no cabeçalho do drawer). As demais listagens reutilizam as mesmas classes
+ * (larguras legadas fs-width-* nas células e ações no cabeçalho do drawer); a sexta, Auditoria
+ * (três páginas, paginação no servidor e .backoffice-mono no drawer). As demais listagens reutilizam as mesmas classes
  * (backoffice-list-*, backoffice-data-table, backoffice-status, backoffice-list-drawer);
  * o roteiro está em
  * docs/03-architecture/backoffice-ui-patterns.md, seção "Página de lista".
@@ -469,6 +470,15 @@ html[data-role="admin"] .backoffice-data-table td.backoffice-col--number {
 }
 html[data-role="admin"] .backoffice-data-table td.backoffice-col--number small {
     font-family: var(--font-body);
+}
+/*
+ * Data e hora, IP e identificadores fora de uma coluna numérica (o valor de um dd no drawer,
+ * por exemplo): .backoffice-mono leva o texto para o JetBrains Mono, como as colunas
+ * backoffice-col--number. Primeiro uso: o detalhe do acesso, em Auditoria.
+ */
+html[data-role="admin"] :is(.backoffice-data-table, .backoffice-list-drawer) .backoffice-mono {
+    font-family: var(--font-mono);
+    font-size: 12px;
 }
 html[data-role="admin"] .backoffice-data-table .backoffice-col--action {
     width: 52px;
