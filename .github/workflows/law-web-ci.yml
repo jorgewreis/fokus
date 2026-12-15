@@ -53,7 +53,8 @@ jobs:
       - run: npm run lint:law-web
       - run: npm run typecheck:law-web
       # Testes unitários do front e de @fokus/ui (vitest); até 12/12/2026 só rodavam localmente.
-      - run: npm run test:law-web
+      # Com --coverage: falha se a cobertura cair abaixo do piso de vitest.config.mjs (etapa 5, REI-777).
+      - run: npm run test:law-web:coverage
       - run: npx playwright install --with-deps chromium
       # Constrói o front com as variáveis de scripts/test/e2e-env.mjs e roda o Playwright: um só lugar define o build do E2E.
       # O artefato gerado usa API sintética e é somente para testes; não promover nem usar em deploy.
