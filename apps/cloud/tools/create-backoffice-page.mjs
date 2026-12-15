@@ -33,4 +33,4 @@ const page = source
 await mkdir(moduleDirectory, { recursive: true });
 await writeFile(pageTarget, page, 'utf8');
 await writeFile(moduleTarget, `export function mount(root, context) {\n    root.dataset.${id.replace(/-([a-z])/g, (_, letter) => letter.toUpperCase())}Ready = 'true';\n    return () => { delete root.dataset.${id.replace(/-([a-z])/g, (_, letter) => letter.toUpperCase())}Ready; };\n}\n\nexport function unmount() {}\n`, 'utf8');
-console.log(`Criados: ${pageTarget} e ${moduleTarget}. Registre a rota no BackofficePageRegistry antes de publicar.`);
+console.log(`Criados: ${pageTarget} e ${moduleTarget}. Declare a página no registro (pageList em backoffice-router.js: route, label, icon, group, permission/role) e a rota em routes/web.php antes de publicar.`);

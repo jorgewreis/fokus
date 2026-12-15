@@ -161,7 +161,21 @@ test('filtro e paginação permanecem visíveis em larguras estreitas', async ({
     }
 });
 
-for (const width of [701, 768, 1280, 1440, 1919, 1920]) test(`controles acessíveis com a barra lateral aberta em ${width}px`, async ({ page }) => {
+// REI-792 etapa 4a: com o painel de navegação aberto (ou, no celular, com o botão
+// do menu no cabeçalho), os controles da página seguem visíveis e clicáveis.
+const openNavigationPanel = async (page, width) => {
+    if (width <= 760) {
+        await expect(page.locator('#sidebar')).toBeHidden();
+        await expect(page.getByRole('button', { name: 'Abrir menu de navegação' })).toBeVisible();
+        return;
+    }
+    const toggle = page.locator('[data-backoffice-panel-toggle]');
+    if (await toggle.getAttribute('aria-expanded') !== 'true') await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.locator('#backoffice-panel')).toBeVisible();
+};
+
+for (const width of [701, 768, 1280, 1440, 1919, 1920]) test(`controles acessíveis com o painel de navegação aberto em ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 720 });
     await page.route('**/api/backoffice/auth/me', route => route.fulfill({ json: { admin: { role: 'superadministrador', name: 'Teste', permissions: ['platform.product_interests.manage'] } } }));
     await page.route('**/api/backoffice/product-interests-options?*', route => {
@@ -170,8 +184,8 @@ for (const width of [701, 768, 1280, 1440, 1919, 1920]) test(`controles acessív
     });
     await page.route('**/api/backoffice/product-interests?*', route => route.fulfill({ json: { data: [], meta: { total: 0, current_page: 1, last_page: 1 } } }));
     await page.goto('/backoffice/interesses');
-    await page.locator('#sidebar [data-sidebar-item="companies"]').hover();
-    await expect(page.locator('#sidebar')).toHaveClass(/expanded/);
+    await expect(page.getByRole('button', { name: 'Mais produtos' })).toBeVisible();
+    await openNavigationPanel(page, width);
     const search = await page.locator('.admin-global-search').boundingBox();
     const account = await page.locator('.admin-header-user').boundingBox();
     expect(search.x + search.width).toBeLessThanOrEqual(account.x + 1);
@@ -185,8 +199,7 @@ for (const width of [701, 768, 1280, 1440, 1919, 1920]) test(`controles acessív
     await expect(page.locator('#interest-product-options option')).toHaveAttribute('value', 'p2');
     await page.getByRole('button', { name: 'Produtos anteriores' }).click();
     await expect(page.locator('#interest-product-options option')).toHaveAttribute('value', 'p1');
-    await page.locator('#sidebar [data-sidebar-item="companies"]').hover();
-    await expect(page.locator('#sidebar')).toHaveClass(/expanded/);
+    await openNavigationPanel(page, width);
     await button.click({ timeout: 5000 });
     await expect(page.locator('#interest-product-options option')).toHaveAttribute('value', 'p2');
 });

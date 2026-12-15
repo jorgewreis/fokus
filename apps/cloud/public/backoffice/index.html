@@ -19,7 +19,7 @@
         <!-- IMPORT CSS -->
         <link
             rel="stylesheet"
-            href="/backoffice/assets/css/main.css?v=20261214-rei-792-shell"
+            href="/backoffice/assets/css/main.css?v=20261215-rei-792-etapa-4a"
         />
         <link
             rel="stylesheet"
@@ -27,7 +27,11 @@
         />
         <link
             rel="stylesheet"
-            href="/backoffice/assets/css/pages/admin-dashboard.css?v=20261214-rei-792-shell"
+            href="/backoffice/assets/css/pages/admin-dashboard.css?v=20261215-rei-792-etapa-4a"
+        />
+        <link
+            rel="stylesheet"
+            href="/backoffice/assets/css/layout/navigation.css?v=20261215-rei-792-etapa-4a"
         />
         <link
             rel="stylesheet"
@@ -43,182 +47,30 @@
         <script src="/backoffice/assets/js/currency-input.js?v=20260902-currency-prefix-fix"></script>
         <script src="/backoffice/assets/js/records-page.js?v=20261113-page-owner-v1"></script>
         <script type="module" src="/backoffice/assets/js/backoffice-pagination.js?v=20261214-rei-793-paginacao"></script>
-        <script src="/backoffice/assets/js/backoffice-router.js?v=20261215-rei-798-lote-ui"></script>
+        <script src="/backoffice/assets/js/backoffice-router.js?v=20261215-rei-792-etapa-4a"></script>
         <template id="backoffice-app-template">
         <a class="admin-skip-link" href="#page-content" data-skip-to-content>Pular para o conteúdo</a>
-        <div class="container-page expanded">
-            <aside class="fs-sidebar expanded" id="sidebar" aria-label="Área de navegação">
-                <div class="top">
+        <div class="admin-shell" data-panel-state="expanded">
+            <!-- REI-792 etapa 4a: trilho e painel gerados do registro de páginas (backoffice-router.js). -->
+            <aside class="admin-navigation" id="sidebar" aria-label="Área de navegação">
+                <div class="admin-rail">
+                    <img class="admin-rail__brand" src="/backoffice/assets/icons/Amazon-Web-Service-Private--Streamline-Ultimate-Regular.png" alt="" width="30" height="30" />
+                    <nav class="admin-rail__nav" aria-label="Módulos" data-backoffice-rail></nav>
                     <button
-                        class="mobile-sidebar-toggle"
+                        class="admin-rail__toggle"
                         type="button"
-                        aria-label="Abrir menu lateral"
-                        aria-expanded="false"
+                        aria-controls="backoffice-panel"
+                        aria-expanded="true"
+                        aria-label="Recolher painel de navegação"
+                        data-backoffice-panel-toggle
                     >
-                        <img
-                            src="/backoffice/assets/icons/Sidebar-Collapes--Streamline-Ultimate.png?v=20260915-sidebar-icons-v2"
-                            alt=""
-                        />
+                        <img src="/backoffice/assets/icons/Sidebar-Collapes--Streamline-Ultimate.png?v=20260915-sidebar-icons-v2" alt="" width="22" height="22" />
                     </button>
-                    <div class="sidebar-brand">
-                        FOKUS CLOUD <strong>ADMIN</strong>
-                    </div>
-                    <div class="line-hr-single"></div>
                 </div>
-
-                <nav
-                    class="content sidebar-nav"
-                    aria-label="Navegação administrativa"
-                >
-                    <button
-                        class="sidebar-button active"
-                        type="button"
-                        data-sidebar-item="platform-dashboard-final" aria-label="Dashboard"
-                    >
-                        <img
-                            src="/backoffice/assets/icons/Layout-Dashboard--Streamline-Ultimate.png?v=20260915-sidebar-icons-v2"
-                            alt=""
-                        />
-                        <span class="sidebar-button-label text-subtitle-sm"
-                            >Dashboard</span
-                        >
-                    </button>
-                    <button
-                        class="sidebar-button"
-                        type="button"
-                        data-sidebar-item="companies" aria-label="Empresas"
-                    >
-                        <img
-                            src="/backoffice/assets/icons/Small-Office-Tall-Building--Streamline-Ultimate.png?v=20260915-sidebar-icons-v2"
-                            alt=""
-                        />
-                        <span class="sidebar-button-label text-subtitle-sm"
-                            >Empresas</span
-                        >
-                    </button>
-                    <button
-                        class="sidebar-button"
-                        type="button"
-                        data-sidebar-item="users" aria-label="Usuários"
-                        data-platform-permission="platform.users.view"
-                    >
-                        <img
-                            src="/backoffice/assets/icons/Multiple-Actions-Setting--Streamline-Ultimate.png?v=20260915-sidebar-icons-v2"
-                            alt=""
-                        />
-                        <span class="sidebar-button-label text-subtitle-sm"
-                            >Usuários</span
-                        >
-                    </button>
-                    <div class="sidebar-nav-group" data-sidebar-group="catalog">
-                        <button
-                            class="sidebar-button sidebar-group-toggle"
-                            type="button"
-                            data-sidebar-item="products"
-                            aria-label="Catálogo"
-                            aria-expanded="true"
-                            aria-controls="catalog-subnav"
-                        >
-                            <img
-                                src="/backoffice/assets/icons/Customer-Relationship-Management-List-Document-Share--Streamline-Ultimate.png?v=20260915-sidebar-icons-v2"
-                                alt=""
-                            />
-                            <span class="sidebar-button-label text-subtitle-sm">Catálogo</span>
-                            <img class="sidebar-group-chevron" src="/backoffice/assets/icons/Arrow-Down-1--Streamline-Ultimate.png?v=20260916-catalog-arrow-v2" alt="" aria-hidden="true" />
-                        </button>
-                        <div class="sidebar-subnav" id="catalog-subnav" role="group" aria-label="Seções do catálogo">
-                            <button class="sidebar-button sidebar-subnav-button" type="button" data-sidebar-item="catalog-overview" data-platform-permission="platform.catalog.manage">
-                                <span class="sidebar-button-label text-subtitle-sm">Visão geral</span>
-                            </button>
-                            <button class="sidebar-button sidebar-subnav-button" type="button" data-sidebar-item="products" data-platform-role="superadministrador">
-                                <span class="sidebar-button-label text-subtitle-sm">Produtos</span>
-                            </button>
-                            <button class="sidebar-button sidebar-subnav-button" type="button" data-sidebar-item="modules" data-platform-permission="platform.catalog.manage">
-                                <span class="sidebar-button-label text-subtitle-sm">Módulos</span>
-                            </button>
-                            <button class="sidebar-button sidebar-subnav-button" type="button" data-sidebar-item="subscription-plans" data-platform-permission="platform.catalog.manage">
-                                <span class="sidebar-button-label text-subtitle-sm">Planos</span>
-                            </button>
-                        </div>
-                    </div>
-                    <button
-                        class="sidebar-button"
-                        type="button"
-                        data-sidebar-item="subscriptions" aria-label="Assinaturas"
-                        data-platform-permission="platform.subscriptions.manage"
-                    >
-                        <img
-                            src="/backoffice/assets/icons/Seo-Search--Streamline-Ultimate.png?v=20260915-sidebar-icons-v2"
-                            alt=""
-                        />
-                        <span class="sidebar-button-label text-subtitle-sm"
-                            >Assinaturas</span
-                        >
-                    </button>
-                    <button
-                        class="sidebar-button"
-                        type="button"
-                        data-sidebar-item="pagamentos" aria-label="Pagamentos"
-                        data-platform-permission="platform.payments.view"
-                    >
-                        <img
-                            src="/backoffice/assets/icons/Accounting-Coins--Streamline-Ultimate.png?v=20260915-sidebar-icons-v2"
-                            alt=""
-                        />
-                        <span class="sidebar-button-label text-subtitle-sm"
-                            >Pagamentos</span
-                        >
-                    </button>
-                    <button
-                        class="sidebar-button"
-                        type="button"
-                        data-sidebar-item="vouchers" aria-label="Vouchers"
-                        data-platform-permission="platform.vouchers.manage"
-                    >
-                        <img
-                            src="/backoffice/assets/icons/Tickets--Streamline-Ultimate.png?v=20260915-sidebar-icons-v2"
-                            alt=""
-                        />
-                        <span class="sidebar-button-label text-subtitle-sm"
-                            >Vouchers</span
-                        >
-                    </button>
-                    <div class="sidebar-nav-group" data-sidebar-group="audit" data-platform-role="superadministrador">
-                        <button class="sidebar-button sidebar-group-toggle" type="button" data-sidebar-item="audit-overview" aria-label="Auditoria" data-platform-role="superadministrador" aria-expanded="true" aria-controls="audit-subnav">
-                            <img src="/backoffice/assets/icons/Lock-1--Streamline-Ultimate.png?v=20260930-audit" alt="" />
-                            <span class="sidebar-button-label text-subtitle-sm">Auditoria</span>
-                            <img class="sidebar-group-chevron" src="/backoffice/assets/icons/Arrow-Down-1--Streamline-Ultimate.png?v=20260916-catalog-arrow-v2" alt="" aria-hidden="true" />
-                        </button>
-                        <div class="sidebar-subnav" id="audit-subnav" role="group" aria-label="Seções da auditoria">
-                            <button class="sidebar-button sidebar-subnav-button" type="button" data-sidebar-item="audit-activity" data-platform-role="superadministrador"><span class="sidebar-button-label text-subtitle-sm">Atividade recente</span></button>
-                            <button class="sidebar-button sidebar-subnav-button" type="button" data-sidebar-item="audit-access" data-platform-role="superadministrador"><span class="sidebar-button-label text-subtitle-sm">Controle de acessos</span></button>
-                        </div>
-                    </div>
-                    <button
-                        class="sidebar-button"
-                        type="button"
-                        data-sidebar-item="product-interests" aria-label="Interessados"
-                        data-platform-permission="platform.product_interests.manage"
-                    >
-                        <img
-                            src="/backoffice/assets/icons/Programming-User-Chat--Streamline-Ultimate.png?v=20260915-sidebar-icons-v2"
-                            alt=""
-                        />
-                        <span class="sidebar-button-label text-subtitle-sm"
-                            >Interessados</span
-                        >
-                    </button>
-                </nav>
-
-                <div class="bottom">
-                    <div class="line-hr-single"></div>
-                    <div class="sidebar-institutional">
-                        <img
-                            src="/backoffice/assets/icons/Amazon-Web-Service-Private--Streamline-Ultimate-Regular.png"
-                            alt=""
-                        />
-                        <span>Tecnologia para um futuro mais humano.</span>
-                    </div>
+                <div class="admin-panel" id="backoffice-panel">
+                    <p class="admin-panel__brand">FOKUS CLOUD <strong>ADMIN</strong></p>
+                    <nav class="admin-panel__nav" aria-label="Navegação administrativa" data-backoffice-panel></nav>
+                    <p class="admin-panel__footer">Tecnologia para um futuro mais humano.</p>
                 </div>
             </aside>
 
@@ -226,6 +78,18 @@
             <div class="container-content">
                 <div class="admin-final-dashboard admin-shell-content">
                     <header class="admin-final-header">
+                        <!-- No celular o trilho some; este botão abre o menu completo (diálogo abaixo). -->
+                        <button
+                            class="admin-menu-button"
+                            type="button"
+                            aria-label="Abrir menu de navegação"
+                            aria-haspopup="dialog"
+                            aria-controls="backoffice-mobile-navigation"
+                            aria-expanded="false"
+                            data-backoffice-mobile-open
+                        >
+                            <img src="/backoffice/assets/icons/Navigation-Menu-3--Streamline-Ultimate-Bold.png" alt="" width="22" height="22" />
+                        </button>
                         <label class="admin-global-search">
                             <img src="/backoffice/assets/icons/Seo-Search--Streamline-Ultimate.png" alt="" />
                             <input type="search" placeholder="Buscar empresas, usuários, clientes, assinaturas..." aria-label="Buscar na plataforma" aria-controls="admin-global-search-results" aria-expanded="false" aria-keyshortcuts="Control+K Meta+K" autocomplete="off" />
@@ -256,8 +120,15 @@
                 </div>
             </div>
         </div>
+        <dialog class="admin-mobile-menu" id="backoffice-mobile-navigation" aria-labelledby="backoffice-mobile-navigation-title">
+            <div class="admin-mobile-menu__heading">
+                <strong id="backoffice-mobile-navigation-title">Navegação</strong>
+                <button class="admin-mobile-menu__close" type="button" data-backoffice-mobile-close>Fechar</button>
+            </div>
+            <nav aria-label="Navegação móvel" data-backoffice-mobile-navigation></nav>
+        </dialog>
 
-        <script src="/backoffice/assets/js/backoffice-shell.js?v=20261214-rei-792-shell"></script>
+        <script src="/backoffice/assets/js/backoffice-shell.js?v=20261215-rei-792-etapa-4a"></script>
         <!-- REI-792 etapa 5a: a região viva existe antes da primeira mensagem. -->
         <div id="backoffice-toast-container" class="fs-toast-container fs-backoffice-toast-container" aria-live="polite" aria-relevant="additions"></div>
         </template>
