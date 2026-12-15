@@ -115,6 +115,11 @@ function createFakePool() {
         && String(row.full_name).toLowerCase() === String(name).toLowerCase() && row.person_id !== except)
         .map((row) => ({ personId: row.person_id, fullName: row.full_name })), []];
     }
+    if (/FROM law_people WHERE organization_id = \? AND unit_id = \? AND parent_person_id = \?/.test(statement)) {
+      const [organizationId, unitId, parentId] = values as string[];
+      return [rowsOf('law_people').filter((row) => samePerson(row, [organizationId, unitId]) && row.parent_person_id === parentId)
+        .map(() => ({ one: 1 })), []];
+    }
     const select = /FROM (\w+)/.exec(statement);
     if (select) {
       const [organizationId, unitId, ...rest] = values as string[];

@@ -1326,6 +1326,10 @@ export const LAW_BRAZIL_STATES = Object.freeze(['AC', 'AL', 'AM', 'AP', 'BA', 'C
   'PB', 'PE', 'PI', 'PR', 'RJ', 'RN', 'RO', 'RR', 'RS', 'SC', 'SE', 'SP', 'TO']);
 /** Quantos documentos, endereços, telefones e e-mails cada pessoa pode ter. */
 export const LAW_PERSON_LIST_MAX = 10;
+/** Níveis da árvore de órgãos (REI-799): do órgão de nível mais alto ao último subordinado, contando os dois. */
+export const LAW_ORGAN_MAX_DEPTH = 6;
+/** Separador do caminho de um órgão na busca e nas listas: "Polícia Civil › DPM › 1ª DT". */
+export const LAW_ORGAN_PATH_SEPARATOR = ' › ';
 
 const optionalText = (maxLength) => ({ anyOf: [{ type: 'string', minLength: 1, maxLength }, { type: 'null' }] });
 
@@ -1404,6 +1408,8 @@ const personDataProperties = {
   tradeName: optionalText(255),
   birthDate: { anyOf: [{ type: 'string', format: 'date' }, { type: 'null' }] },
   birthplace: optionalText(120),
+  /** Órgão superior (REI-799): id de outra pessoa jurídica da mesma unidade, ou nulo. Só a pessoa jurídica tem um. */
+  parentId: { anyOf: [{ type: 'string', minLength: 1, maxLength: 64 }, { type: 'null' }] },
 };
 const personListProperties = {
   documents: { type: 'array', maxItems: LAW_PERSON_LIST_MAX, items: lawPersonDocumentSchema },
@@ -1449,7 +1455,7 @@ const personRecordProperties = {
 export const lawPersonSchema = {
   type: 'object',
   additionalProperties: false,
-  required: ['organizationId', 'unitId', 'id', 'nature', 'fullName', 'tradeName', 'birthDate', 'birthplace', 'createdAt', 'updatedAt'],
+  required: ['organizationId', 'unitId', 'id', 'nature', 'fullName', 'tradeName', 'birthDate', 'birthplace', 'parentId', 'createdAt', 'updatedAt'],
   properties: personRecordProperties,
 };
 
@@ -1465,11 +1471,13 @@ export const lawPersonMaskedDocumentSchema = {
 export const lawPersonListItemSchema = {
   type: 'object',
   additionalProperties: false,
-  required: [...lawPersonSchema.required, 'document', 'city'],
+  required: [...lawPersonSchema.required, 'document', 'city', 'parentPath'],
   properties: {
     ...personRecordProperties,
     document: { anyOf: [lawPersonMaskedDocumentSchema, { type: 'null' }] },
     city: optionalText(120),
+    /** Caminho abreviado dos órgãos acima, do mais alto ao imediato ("Polícia Civil › DPM"); nulo sem órgão superior. */
+    parentPath: optionalText(400),
   },
 };
 
@@ -1499,10 +1507,15 @@ const linkedName = { type: 'string', minLength: 1, maxLength: 255 };
 export const lawPersonDetailSchema = {
   type: 'object',
   additionalProperties: false,
-  required: [...lawPersonSchema.required, 'documents', 'addresses', 'phones', 'whatsapps', 'emails', 'companies', 'members'],
+  required: [...lawPersonSchema.required, 'documents', 'addresses', 'phones', 'whatsapps', 'emails', 'companies', 'members', 'parent'],
   properties: {
     ...personRecordProperties,
     ...personListProperties,
+    /** Órgão superior com o caminho completo até ele, para o campo da ficha mostrar o nome sem nova consulta. */
+    parent: { anyOf: [{
+      type: 'object', additionalProperties: false, required: ['id', 'label'],
+      properties: { id: { type: 'string', minLength: 1, maxLength: 64 }, label: { type: 'string', minLength: 1, maxLength: 400 } },
+    }, { type: 'null' }] },
     companies: { type: 'array', items: {
       type: 'object', additionalProperties: false, required: ['companyId', 'companyName', 'role'],
       properties: { companyId: { type: 'string', minLength: 1, maxLength: 64 }, companyName: linkedName, role: optionalText(80) },
@@ -1529,6 +1542,34 @@ export const lawPersonProcessesSchema = {
   type: 'object', additionalProperties: false, required: ['processes'],
   properties: {
     processes: { type: 'array', items: lawPersonProcessSchema },
+  },
+};
+
+/**
+ * Árvore de órgãos da ficha (REI-799, modelo B). Lista plana em profundidade, na ordem alfabética de cada nível, do órgão
+ * de nível mais alto até o último subordinado: cada linha traz o pai (`parentId`) e o nível (1 a 6). `subordinates` conta
+ * os subordinados diretos; `processes` conta os processos em que o órgão atua que o perfil pode ler, ou é nulo quando o
+ * perfil não lê processos. `truncated` avisa que a árvore passou do teto de linhas e foi cortada.
+ */
+export const lawOrganNodeSchema = {
+  type: 'object', additionalProperties: false, required: ['id', 'parentId', 'level', 'fullName', 'tradeName', 'subordinates', 'processes'],
+  properties: {
+    id: { type: 'string', minLength: 1, maxLength: 64 },
+    parentId: { anyOf: [{ type: 'string', minLength: 1, maxLength: 64 }, { type: 'null' }] },
+    level: { type: 'integer', minimum: 1, maximum: LAW_ORGAN_MAX_DEPTH },
+    fullName: { type: 'string', minLength: 1, maxLength: 255 },
+    tradeName: optionalText(255),
+    subordinates: { type: 'integer', minimum: 0 },
+    processes: { anyOf: [{ type: 'integer', minimum: 0 }, { type: 'null' }] },
+  },
+};
+export const lawOrganStructureSchema = {
+  type: 'object', additionalProperties: false, required: ['currentId', 'rootId', 'truncated', 'nodes'],
+  properties: {
+    currentId: { type: 'string', minLength: 1, maxLength: 64 },
+    rootId: { type: 'string', minLength: 1, maxLength: 64 },
+    truncated: { type: 'boolean' },
+    nodes: { type: 'array', items: lawOrganNodeSchema },
   },
 };
 
@@ -1658,7 +1699,8 @@ function personDataValid(value) {
     && whatsappsPrimaryValid(value.whatsapps)
     && (value.confirmDuplicateName === undefined || typeof value.confirmDuplicateName === 'boolean')
     && listOf(value.emails, isLawPersonEmail)
-    && listOf(value.companies, isLawPersonCompanyLink);
+    && listOf(value.companies, isLawPersonCompanyLink)
+    && (absent(value.parentId) || nonEmptyString(value.parentId, 64));
 }
 
 /**
@@ -1700,6 +1742,7 @@ export function isLawPerson(value) {
     && (value.tradeName === null || nonEmptyString(value.tradeName, 255))
     && (value.birthDate === null || isCalendarDate(value.birthDate))
     && (value.birthplace === null || nonEmptyString(value.birthplace, 120))
+    && (absent(value.parentId) || nonEmptyString(value.parentId, 64))
     && isDateTime(value.createdAt)
     && isDateTime(value.updatedAt);
 }
@@ -1711,11 +1754,31 @@ export function isLawPeopleListPage(value) {
     && (value.nextCursor === null || nonEmptyString(value.nextCursor, LAW_PEOPLE_CURSOR_MAX_LENGTH));
 }
 
+/** Árvore de órgãos da ficha (REI-799): linhas planas em profundidade, cada uma ligada ao pai por `parentId`. */
+export function isLawOrganNode(value) {
+  return isRecord(value) && onlyKeys(value, lawOrganNodeSchema.required)
+    && nonEmptyString(value.id, 64)
+    && (value.parentId === null || nonEmptyString(value.parentId, 64))
+    && Number.isInteger(value.level) && value.level >= 1 && value.level <= LAW_ORGAN_MAX_DEPTH
+    && nonEmptyString(value.fullName, 255)
+    && (value.tradeName === null || nonEmptyString(value.tradeName, 255))
+    && Number.isInteger(value.subordinates) && value.subordinates >= 0
+    && (value.processes === null || (Number.isInteger(value.processes) && value.processes >= 0));
+}
+
+export function isLawOrganStructure(value) {
+  return isRecord(value) && onlyKeys(value, lawOrganStructureSchema.required)
+    && nonEmptyString(value.currentId, 64) && nonEmptyString(value.rootId, 64)
+    && typeof value.truncated === 'boolean'
+    && Array.isArray(value.nodes) && value.nodes.every(isLawOrganNode);
+}
+
 export function isLawPersonListItem(value) {
   if (!isRecord(value) || !('document' in value) || !('city' in value)) return false;
-  const { document, city, ...person } = value;
+  const { document, city, parentPath, ...person } = value;
   return isLawPerson(person)
     && (city === null || nonEmptyString(city, 120))
+    && (absent(parentPath) || nonEmptyString(parentPath, 400))
     && (document === null || (isRecord(document) && onlyKeys(document, ['type', 'masked'])
       && LAW_PERSON_DOCUMENT_TYPES.includes(document.type) && nonEmptyString(document.masked, 32)));
 }

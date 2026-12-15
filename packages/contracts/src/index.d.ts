@@ -1281,6 +1281,30 @@ export interface LawPersonProcess {
 export interface LawPersonProcesses { processes: LawPersonProcess[] }
 export declare const lawPersonProcessSchema: Record<string, unknown>;
 export declare const lawPersonProcessesSchema: Record<string, unknown>;
+/** Uma linha da árvore de órgãos da ficha (REI-799): o pai, o nível (1 a 6) e as contagens. */
+export interface LawOrganNode {
+  id: string;
+  parentId: string | null;
+  level: number;
+  fullName: string;
+  tradeName: string | null;
+  /** Subordinados diretos. */
+  subordinates: number;
+  /** Processos em que o órgão atua e que o perfil pode ler; nulo quando o perfil não lê processos. */
+  processes: number | null;
+}
+/** Árvore recuada do órgão de nível mais alto até o último subordinado, em profundidade e em ordem alfabética. */
+export interface LawOrganStructure {
+  currentId: string;
+  rootId: string;
+  /** A árvore passou do teto de linhas e foi cortada. */
+  truncated: boolean;
+  nodes: LawOrganNode[];
+}
+export declare const lawOrganNodeSchema: { type: 'object'; additionalProperties: false; required: readonly string[]; properties: Record<string, unknown> };
+export declare const lawOrganStructureSchema: { type: 'object'; additionalProperties: false; required: readonly string[]; properties: Record<string, unknown> };
+export declare function isLawOrganNode(value: unknown): value is LawOrganNode;
+export declare function isLawOrganStructure(value: unknown): value is LawOrganStructure;
 export declare const lawPersonWhatsappSchema: Record<string, unknown>;
 export declare function isLawPersonWhatsapp(value: unknown): value is LawPersonWhatsapp;
 export interface LawPersonEmail {
@@ -1292,6 +1316,10 @@ export interface LawPersonCompanyLink {
   /** Função no vínculo: sócio, representante legal, empregado… */
   role?: string | null;
 }
+/** Níveis da árvore de órgãos (REI-799), contando o de cima e o último subordinado. */
+export declare const LAW_ORGAN_MAX_DEPTH: 6;
+/** Separador do caminho de um órgão: "Polícia Civil › DPM › 1ª DT". */
+export declare const LAW_ORGAN_PATH_SEPARATOR: ' › ';
 export interface LawPerson {
   organizationId: string;
   unitId: string;
@@ -1305,6 +1333,8 @@ export interface LawPerson {
   birthDate: string | null;
   /** Naturalidade, por exemplo "Salvador/BA"; só da pessoa física. */
   birthplace: string | null;
+  /** Órgão superior (REI-799): outra pessoa jurídica da mesma unidade; só a jurídica tem. */
+  parentId?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -1317,6 +1347,8 @@ export interface LawPersonMaskedDocument {
 export interface LawPersonListItem extends LawPerson {
   document: LawPersonMaskedDocument | null;
   city: string | null;
+  /** Caminho abreviado dos órgãos acima ("Polícia Civil › DPM"); nulo ou ausente sem órgão superior (REI-799). */
+  parentPath?: string | null;
 }
 export declare const lawPersonMaskedDocumentSchema: { type: 'object'; additionalProperties: false; required: readonly string[]; properties: Record<string, unknown> };
 export declare const lawPersonListItemSchema: { type: 'object'; additionalProperties: false; required: readonly string[]; properties: Record<string, unknown> };
@@ -1337,6 +1369,8 @@ export interface LawPersonDetail extends LawPerson {
   companies: { companyId: string; companyName: string; role: string | null }[];
   /** Pessoas físicas vinculadas a esta pessoa jurídica. */
   members: { personId: string; fullName: string; role: string | null }[];
+  /** Órgão superior com o caminho completo até ele ("Polícia Civil › DPM"); nulo sem órgão superior (REI-799). */
+  parent?: { id: string; label: string } | null;
 }
 export interface LawPersonRegistration {
   /** Sem natureza, a pessoa é física. */
@@ -1353,6 +1387,8 @@ export interface LawPersonRegistration {
   companies?: LawPersonCompanyLink[];
   /** Confirma o cadastro mesmo havendo pessoa de mesmo nome na unidade; fica na auditoria, não no cadastro. */
   confirmDuplicateName?: boolean;
+  /** Órgão superior (REI-799): só pessoa jurídica, da mesma unidade, sem ciclo e até 6 níveis. Nulo desvincula. */
+  parentId?: string | null;
 }
 export type LawPersonUpdate = Partial<Omit<LawPersonRegistration, 'nature'>>;
 export declare const lawPersonDocumentSchema: Record<string, unknown>;

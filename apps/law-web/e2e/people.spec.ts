@@ -543,3 +543,195 @@ test('shows the empty, not found, error and no-permission states', async ({ page
   await page.goto('/pessoas/lista');
   await expect(page.getByRole('heading', { name: 'Sem permissão para ver as pessoas' })).toBeVisible();
 });
+
+// Hierarquia entre órgãos (REI-799, modelo B): aba Estrutura, campo Órgão superior e exclusão com subordinados.
+const organ = (id: string, fullName: string, tradeName: string | null, extra: Record<string, unknown> = {}) =>
+  person(id, fullName, { nature: 'legal', tradeName, parentId: null, parentPath: null, ...extra });
+const organDetail = (id: string, fullName: string, tradeName: string | null, parent: { id: string; label: string } | null) => ({
+  ...companyDetail, ...organ(id, fullName, tradeName, { parentId: parent?.id ?? null }), documents: [], members: [], parent,
+});
+const node = (id: string, parentId: string | null, level: number, fullName: string, tradeName: string | null, subordinates: number, processes: number | null) =>
+  ({ id, parentId, level, fullName, tradeName, subordinates, processes });
+// Polícia Civil ─ DPM ─ 1ª DT (a aberta), 2ª DT
+//              └ SPT ─ Laboratório
+const treeNodes = [
+  node('o1', null, 1, 'Polícia Civil Sintética', null, 2, 7),
+  node('o2', 'o1', 2, 'Departamento de Polícia Metropolitana Sintético', 'DPM', 2, 3),
+  node('o3', 'o2', 3, 'Primeira Delegacia Territorial Sintética', '1ª DT', 0, 2),
+  node('o4', 'o2', 3, 'Segunda Delegacia Territorial Sintética', '2ª DT', 0, 1),
+  node('o5', 'o1', 2, 'Superintendência de Polícia Técnica Sintética', 'SPT', 1, 0),
+  node('o6', 'o5', 3, 'Laboratório Sintético', null, 0, 0),
+];
+const dt1 = organ('o3', 'Primeira Delegacia Territorial Sintética', '1ª DT', { parentId: 'o2', parentPath: 'Polícia Civil Sintética › DPM' });
+const dt2 = organ('o4', 'Segunda Delegacia Territorial Sintética', '2ª DT', { parentId: 'o2', parentPath: 'Polícia Civil Sintética › DPM' });
+const parentLabel = { id: 'o2', label: 'Polícia Civil Sintética › DPM' };
+const organReads: Replies = {
+  ...reads,
+  'GET /people': (url) => {
+    if (url.searchParams.get('nature') !== 'legal') return { status: 200, body: { people: [dt1, dt2], nextCursor: null } };
+    return { status: 200, body: { nextCursor: null, people: [
+      organ('o1', 'Polícia Civil Sintética', null),
+      organ('o2', 'Departamento de Polícia Metropolitana Sintético', 'DPM', { parentId: 'o1', parentPath: 'Polícia Civil Sintética' }),
+      organ('o5', 'Superintendência de Polícia Técnica Sintética', 'SPT', { parentId: 'o1', parentPath: 'Polícia Civil Sintética' }),
+    ] } };
+  },
+  'GET /people/o3': { status: 200, body: { person: organDetail('o3', 'Primeira Delegacia Territorial Sintética', '1ª DT', parentLabel) } },
+  'GET /people/o3/processes': { status: 200, body: { processes: [] } },
+  'GET /people/o3/structure': { status: 200, body: { currentId: 'o3', rootId: 'o1', truncated: false, nodes: treeNodes } },
+  'GET /people/o4': { status: 200, body: { person: organDetail('o4', 'Segunda Delegacia Territorial Sintética', '2ª DT', parentLabel) } },
+  'GET /people/o4/processes': { status: 200, body: { processes: [] } },
+  'GET /people/o4/structure': { status: 200, body: { currentId: 'o4', rootId: 'o1', truncated: false, nodes: treeNodes } },
+};
+const openDt1 = async (page: import('@playwright/test').Page) => {
+  await page.goto('/pessoas/lista');
+  await page.getByRole('table').getByRole('button', { name: 'Primeira Delegacia Territorial Sintética' }).click();
+  return page.getByRole('dialog', { name: 'Editar pessoa' });
+};
+
+test('shows the caminho of the organ in the list and the Estrutura tab as a keyboard tree (REI-799)', async ({ page }) => {
+  await mockApi(page, { ...manager, ...organReads });
+  const dialog = await openDt1(page);
+  await expect(page.getByRole('table')).toContainText('Polícia Civil Sintética › DPM');
+  await expect(dialog.getByRole('tab', { name: 'Cadastro' })).toHaveAttribute('aria-selected', 'true');
+  await dialog.getByRole('tab', { name: 'Estrutura' }).click();
+  const tree = dialog.getByRole('tree', { name: 'Estrutura de órgãos' });
+  // O ramo do órgão aberto abre expandido; o outro ramo começa recolhido.
+  await expect(tree.getByRole('treeitem')).toHaveCount(5);
+  const current = tree.getByRole('treeitem', { name: /1ª DT/ });
+  await expect(current).toHaveAttribute('aria-selected', 'true');
+  await expect(current).toHaveAttribute('aria-level', '3');
+  await expect(current).toContainText('você está aqui');
+  await expect(current).toContainText('0 subordinados · 2 processos');
+  await expect(tree.getByRole('treeitem', { name: /DPM/ })).toContainText('2 subordinados · 3 processos');
+  const spt = tree.getByRole('treeitem', { name: /SPT/ });
+  await expect(spt).toHaveAttribute('aria-expanded', 'false');
+
+  // Só um item entra no Tab (o aberto); as setas andam pela árvore, abrem e recolhem ramos.
+  await expect(tree.locator('[role="treeitem"][tabindex="0"]')).toHaveCount(1);
+  await expect(current).toHaveAttribute('tabindex', '0');
+  await current.focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(tree.getByRole('treeitem', { name: /2ª DT/ })).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(spt).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(spt).toHaveAttribute('aria-expanded', 'true');
+  await expect(tree.getByRole('treeitem')).toHaveCount(6);
+  await page.keyboard.press('ArrowRight');
+  await expect(tree.getByRole('treeitem', { name: /Laboratório/ })).toBeFocused();
+  await page.keyboard.press('ArrowLeft');
+  await expect(spt).toBeFocused();
+  await page.keyboard.press('ArrowLeft');
+  await expect(spt).toHaveAttribute('aria-expanded', 'false');
+  await expect(tree.getByRole('treeitem')).toHaveCount(5);
+  await page.keyboard.press('Home');
+  await expect(tree.getByRole('treeitem').first()).toBeFocused();
+  await page.keyboard.press('ArrowLeft');
+  await expect(tree.getByRole('treeitem')).toHaveCount(1);
+  // Reabrir a raiz devolve os ramos que já estavam abertos: o do órgão aberto aparece de novo.
+  await page.keyboard.press('ArrowRight');
+  await expect(tree.getByRole('treeitem')).toHaveCount(5);
+  await page.keyboard.press('End');
+  await expect(tree.getByRole('treeitem').last()).toBeFocused();
+  await shot(page, 'pessoas-estrutura');
+});
+
+test('opens the record of another organ with Enter, and asks before discarding unsaved changes (REI-799)', async ({ page }) => {
+  await mockApi(page, { ...manager, ...organReads });
+  const dialog = await openDt1(page);
+  await dialog.getByLabel('Razão social').fill('Primeira Delegacia Alterada');
+  await dialog.getByRole('tab', { name: 'Estrutura' }).click();
+  const tree = dialog.getByRole('tree', { name: 'Estrutura de órgãos' });
+  const second = tree.getByRole('treeitem', { name: /2ª DT/ });
+  await second.focus();
+  await page.keyboard.press('Enter');
+  await expect(dialog.getByRole('alert')).toContainText('alterações na ficha que ainda não foram salvas');
+  await dialog.getByRole('button', { name: 'Continuar nesta ficha' }).click();
+  await expect(dialog.getByRole('alert')).toHaveCount(0);
+  await dialog.getByRole('tab', { name: 'Cadastro' }).click();
+  await expect(dialog.getByLabel('Razão social')).toHaveValue('Primeira Delegacia Alterada');
+  await dialog.getByRole('tab', { name: 'Estrutura' }).click();
+  await second.focus();
+  await page.keyboard.press('Enter');
+  await dialog.getByRole('button', { name: 'Descartar e abrir' }).click();
+  await expect(dialog.getByLabel('Razão social')).toHaveValue('Segunda Delegacia Territorial Sintética');
+  // Sem alterações, abrir outro órgão é direto; o órgão que já está aberto não navega.
+  await dialog.getByRole('tab', { name: 'Estrutura' }).click();
+  await dialog.getByRole('tree').getByRole('treeitem', { name: /1ª DT/ }).click();
+  await expect(dialog.getByLabel('Razão social')).toHaveValue('Primeira Delegacia Territorial Sintética');
+});
+
+test('Adicionar subordinado opens the registration with the parent chosen, and Mudar órgão superior goes to the field (REI-799)', async ({ page }) => {
+  const calls = await mockApi(page, { ...manager, ...organReads,
+    'POST /people': (_url, body) => ({ status: 201, body: { person: { ...organDetail('o7', 'Posto Sintético', null, parentLabel), ...(body as object) } } }) });
+  const dialog = await openDt1(page);
+  await dialog.getByRole('tab', { name: 'Estrutura' }).click();
+  await dialog.getByRole('button', { name: 'Mudar órgão superior' }).click();
+  await expect(dialog.getByRole('tab', { name: 'Cadastro' })).toHaveAttribute('aria-selected', 'true');
+  await expect(dialog.getByRole('combobox', { name: 'Órgão superior' })).toBeFocused();
+  await dialog.getByRole('tab', { name: 'Estrutura' }).click();
+  await dialog.getByRole('button', { name: 'Adicionar subordinado' }).click();
+  const created = page.getByRole('dialog', { name: 'Cadastrar pessoa' });
+  await expect(created.getByRole('radio', { name: 'Pessoa jurídica' })).toBeChecked();
+  const select = created.getByRole('combobox', { name: 'Órgão superior' });
+  await expect(select).toHaveValue('o3');
+  await expect(select.locator('option:checked')).toHaveText('Polícia Civil Sintética › DPM › 1ª DT');
+  await created.getByLabel('Razão social').fill('Posto Sintético');
+  await created.getByRole('button', { name: 'Cadastrar' }).click();
+  await expect(created).toHaveCount(0);
+  expect(calls.find((call) => call.key === 'POST /people')?.body).toMatchObject({ nature: 'legal', fullName: 'Posto Sintético', parentId: 'o3' });
+});
+
+test('changes the parent organ in the field, listing each option with its caminho and without the organ itself (REI-799)', async ({ page }) => {
+  const calls = await mockApi(page, { ...manager, ...organReads,
+    'PATCH /people/o3': (_url, body) => ((body as { parentId?: string | null }).parentId === 'o5'
+      ? { status: 422, body: { error: 'organ_cycle' } } : { status: 200, body: { person: organDetail('o3', 'Primeira Delegacia Territorial Sintética', '1ª DT', null) } }) });
+  const dialog = await openDt1(page);
+  const select = dialog.getByRole('combobox', { name: 'Órgão superior' });
+  await expect(select).toHaveValue('o2');
+  await expect(select.locator('option')).toHaveText([
+    'Nenhum (órgão de nível mais alto)', 'Polícia Civil Sintética', 'Polícia Civil Sintética › DPM', 'Polícia Civil Sintética › SPT']);
+  // A busca já pede ao servidor que deixe de fora o órgão e os seus subordinados.
+  expect(calls.some((call) => call.key === 'GET /people' && call.query.includes('nature=legal') && call.query.includes('excludeSubtreeOf=o3'))).toBe(true);
+  await select.selectOption({ label: 'Polícia Civil Sintética › SPT' });
+  await dialog.getByRole('button', { name: 'Salvar alterações' }).click();
+  await expect(dialog.getByRole('alert')).toContainText('Um órgão não pode ficar abaixo dele mesmo nem de um subordinado seu');
+  await select.selectOption('');
+  await dialog.getByRole('button', { name: 'Salvar alterações' }).click();
+  await expect(dialog).toHaveCount(0);
+  const patches = calls.filter((call) => call.key === 'PATCH /people/o3').map((call) => (call.body as { parentId: string | null }).parentId);
+  expect(patches).toEqual(['o5', null]);
+});
+
+test('explains each refusal of the parent organ and that an organ with subordinates cannot be deleted (REI-799)', async ({ page }) => {
+  const refusals: Record<string, string> = {
+    organ_too_deep: 'no máximo 6 níveis', organ_parent_not_found: 'não está mais no cadastro desta unidade',
+    organ_parent_not_legal: 'precisa ser uma pessoa jurídica', organ_conflict: 'alterando a estrutura de órgãos ao mesmo tempo',
+  };
+  let next = Object.keys(refusals);
+  await mockApi(page, { ...deleter, ...organReads,
+    'PATCH /people/o3': () => ({ status: 422, body: { error: next.shift() } }),
+    'DELETE /people/o3': { status: 409, body: { error: 'person_has_subordinates' } } });
+  const dialog = await openDt1(page);
+  for (const text of Object.values(refusals)) {
+    await dialog.getByRole('button', { name: 'Salvar alterações' }).click();
+    await expect(dialog.getByRole('alert')).toContainText(text);
+  }
+  next = [];
+  await dialog.getByRole('button', { name: 'Excluir pessoa' }).click();
+  await dialog.getByRole('button', { name: 'Confirmar exclusão' }).click();
+  await expect(dialog.getByRole('alert')).toContainText('tem subordinados e não pode ser excluído');
+});
+
+test('a reader sees the structure without the actions, and a natural person has no Estrutura tab (REI-799)', async ({ page }) => {
+  await mockApi(page, { ...reader, ...organReads });
+  const dialog = await openDt1(page).then(() => page.getByRole('dialog', { name: 'Ficha da pessoa' }));
+  await expect(dialog.getByRole('combobox', { name: 'Órgão superior' })).toBeDisabled();
+  await dialog.getByRole('tab', { name: 'Estrutura' }).click();
+  await expect(dialog.getByRole('tree')).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Adicionar subordinado' })).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: 'Mudar órgão superior' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await mockApi(page, { ...reader, ...reads });
+});

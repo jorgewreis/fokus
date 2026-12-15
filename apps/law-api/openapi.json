@@ -1006,6 +1006,16 @@
             "in": "query",
             "name": "cursor",
             "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 36
+            },
+            "in": "query",
+            "name": "excludeSubtreeOf",
+            "required": false
           }
         ],
         "responses": {
@@ -1036,10 +1046,12 @@
                           "tradeName",
                           "birthDate",
                           "birthplace",
+                          "parentId",
                           "createdAt",
                           "updatedAt",
                           "document",
-                          "city"
+                          "city",
+                          "parentPath"
                         ],
                         "properties": {
                           "organizationId": {
@@ -1104,6 +1116,18 @@
                               }
                             ]
                           },
+                          "parentId": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 64
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "createdAt": {
                             "type": "string",
                             "format": "date-time"
@@ -1152,6 +1176,18 @@
                                 "type": "string",
                                 "minLength": 1,
                                 "maxLength": 120
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "parentPath": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 400
                               },
                               {
                                 "type": "null"
@@ -1274,6 +1310,18 @@
                         "type": "string",
                         "minLength": 1,
                         "maxLength": 120
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "parentId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 64
                       },
                       {
                         "type": "null"
@@ -1585,6 +1633,7 @@
                         "tradeName",
                         "birthDate",
                         "birthplace",
+                        "parentId",
                         "createdAt",
                         "updatedAt",
                         "documents",
@@ -1593,7 +1642,8 @@
                         "whatsapps",
                         "emails",
                         "companies",
-                        "members"
+                        "members",
+                        "parent"
                       ],
                       "properties": {
                         "organizationId": {
@@ -1652,6 +1702,18 @@
                               "type": "string",
                               "minLength": 1,
                               "maxLength": 120
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "parentId": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 64
                             },
                             {
                               "type": "null"
@@ -1944,6 +2006,33 @@
                               }
                             }
                           }
+                        },
+                        "parent": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "required": [
+                                "id",
+                                "label"
+                              ],
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 64
+                                },
+                                "label": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 400
+                                }
+                              }
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         },
                         "members": {
                           "type": "array",
@@ -2108,6 +2197,7 @@
                         "tradeName",
                         "birthDate",
                         "birthplace",
+                        "parentId",
                         "createdAt",
                         "updatedAt",
                         "documents",
@@ -2116,7 +2206,8 @@
                         "whatsapps",
                         "emails",
                         "companies",
-                        "members"
+                        "members",
+                        "parent"
                       ],
                       "properties": {
                         "organizationId": {
@@ -2175,6 +2266,18 @@
                               "type": "string",
                               "minLength": 1,
                               "maxLength": 120
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "parentId": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 64
                             },
                             {
                               "type": "null"
@@ -2468,6 +2571,33 @@
                             }
                           }
                         },
+                        "parent": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "required": [
+                                "id",
+                                "label"
+                              ],
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 64
+                                },
+                                "label": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 400
+                                }
+                              }
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "members": {
                           "type": "array",
                           "items": {
@@ -2598,6 +2728,18 @@
                         "type": "string",
                         "minLength": 1,
                         "maxLength": 120
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "parentId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 64
                       },
                       {
                         "type": "null"
@@ -2921,6 +3063,7 @@
                         "tradeName",
                         "birthDate",
                         "birthplace",
+                        "parentId",
                         "createdAt",
                         "updatedAt",
                         "documents",
@@ -2929,7 +3072,8 @@
                         "whatsapps",
                         "emails",
                         "companies",
-                        "members"
+                        "members",
+                        "parent"
                       ],
                       "properties": {
                         "organizationId": {
@@ -2988,6 +3132,18 @@
                               "type": "string",
                               "minLength": 1,
                               "maxLength": 120
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "parentId": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 64
                             },
                             {
                               "type": "null"
@@ -3281,6 +3437,33 @@
                             }
                           }
                         },
+                        "parent": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "required": [
+                                "id",
+                                "label"
+                              ],
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 64
+                                },
+                                "label": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 400
+                                }
+                              }
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "members": {
                           "type": "array",
                           "items": {
@@ -3477,6 +3660,188 @@
             }
           },
           "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/people/{id}/structure": {
+      "get": {
+        "tags": [
+          "Pessoas"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 36
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "currentId",
+                    "rootId",
+                    "truncated",
+                    "nodes"
+                  ],
+                  "properties": {
+                    "currentId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    "rootId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    "truncated": {
+                      "type": "boolean"
+                    },
+                    "nodes": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "id",
+                          "parentId",
+                          "level",
+                          "fullName",
+                          "tradeName",
+                          "subordinates",
+                          "processes"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 64
+                          },
+                          "parentId": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 64
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "level": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 6
+                          },
+                          "fullName": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 255
+                          },
+                          "tradeName": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 255
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "subordinates": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "processes": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
             "description": "Default Response",
             "content": {
               "application/json": {

@@ -1,7 +1,7 @@
 'use client';
 
 import { AnimatePresence } from 'motion/react';
-import { isLawPeopleListPage, type LawPeopleSummary, type LawPerson, type LawPersonDetail, type LawPersonNature } from '@fokus/contracts';
+import { isLawPeopleListPage, type LawPeopleSummary, type LawPersonDetail, type LawPersonListItem, type LawPersonNature } from '@fokus/contracts';
 import { Button, DataTable, EmptyState, LoadingState, PageShell, StateCard } from '@fokus/ui';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
@@ -16,7 +16,7 @@ import { ageOn, calendarDate } from './person-format';
 import { todayInCourt } from '../../lib/dates';
 
 type View = { status: 'loading' } | { status: 'failed' }
-  | { status: 'ready'; people: LawPerson[]; nextCursor: string | null; loadingMore: boolean };
+  | { status: 'ready'; people: LawPersonListItem[]; nextCursor: string | null; loadingMore: boolean };
 
 /** Contatos (REI-701): pessoas físicas e jurídicas da unidade, com busca, filtro por natureza, ficha e cadastro. */
 export function PeopleWorkspace() {
@@ -151,6 +151,7 @@ function People({ canManage, canDelete }: { canManage: boolean; canDelete: boole
                 <>
                   <button type="button" className="processes-row" onClick={() => setTarget({ mode: 'open', personId: person.id })}>{person.fullName}</button>
                   {person.tradeName && <span className="people-trade-name">{person.tradeName}</span>}
+                  {person.parentPath && <span className="people-trade-name">{person.parentPath}</span>}
                 </>
               ) },
               { id: 'nature', header: 'Natureza', cell: (person) => natureText[person.nature].label },
@@ -171,7 +172,8 @@ function People({ canManage, canDelete }: { canManage: boolean; canDelete: boole
       </section>
       <AnimatePresence>
         {shown && (
-          <PersonDialog key={shown.mode === 'open' ? shown.personId : 'new'} target={shown} canManage={canManage} canDelete={canDelete} onCancel={close} onSaved={done} onDeleted={deleted} />
+          <PersonDialog key="person-dialog" target={shown} canManage={canManage} canDelete={canDelete}
+            onCancel={close} onSaved={done} onDeleted={deleted} onNavigate={setTarget} />
         )}
       </AnimatePresence>
     </>
