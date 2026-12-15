@@ -7,7 +7,7 @@ const vm = require('node:vm');
 
 const root = path.resolve(__dirname, '../..');
 const dashboard = fs.readFileSync(path.join(root, 'public/portal/dashboard.html'), 'utf8');
-const inlineScript = [...dashboard.matchAll(/<script>([\s\S]*?)<\/script>/g)].at(-1)?.[1];
+const inlineScript = [...dashboard.matchAll(/<script>([\s\S]*?)<\/script>/gi)].at(-1)?.[1];
 
 assert.ok(inlineScript, 'O script do resumo do portal não foi encontrado.');
 
@@ -68,7 +68,7 @@ async function render(role, support = false) {
   assert.equal(support.elements.shortcuts.hidden, true);
 
   const subscriptionsPage = fs.readFileSync(path.join(root, 'public/portal/subscriptions.html'), 'utf8');
-  const subscriptionsScript = [...subscriptionsPage.matchAll(/<script>([\s\S]*?)<\/script>/g)].at(-1)[1];
+  const subscriptionsScript = [...subscriptionsPage.matchAll(/<script>([\s\S]*?)<\/script>/gi)].at(-1)[1];
   const denialMessage = { textContent: '' };
   let redirected = false;
   const denied = new Error('Forbidden'); denied.status = 403;

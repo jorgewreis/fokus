@@ -68,7 +68,7 @@ function refreshPreviewState() {
 function buildPreviewSource(source, theme, selector) {
   const params = new URLSearchParams({ theme });
   if (selector) params.set("showcase-only", selector);
-  return `${source}${source.includes("?") ? "&" : "?"}${params.toString()}`;
+  return `${encodeURI(source)}${source.includes("?") ? "&" : "?"}${params.toString()}`;
 }
 
 Object.entries(stateControls).forEach(([key, button]) => {
@@ -318,9 +318,10 @@ function accessibilityContract(item) {
 }
 
 function documentationPath(item) {
+  const id = encodeURIComponent(item.id);
   return guideComponents.has(item.id)
-    ? `../docs/guides/${item.id === "js-foundation" ? "javascript" : item.id}.md`
-    : `../docs/components/${item.id}.md`;
+    ? `../docs/guides/${item.id === "js-foundation" ? "javascript" : id}.md`
+    : `../docs/components/${id}.md`;
 }
 
 function apiCategory(entry) {
@@ -647,7 +648,7 @@ function renderExampleApi(section, document, source) {
     const message = target.ownerDocument.createElement("p");
     message.textContent = "O navegador isolou o iframe deste arquivo local. Consulte o exemplo executável para ver a lista de classes e atributos aplicada.";
     const link = target.ownerDocument.createElement("a");
-    link.href = source;
+    link.href = encodeURI(source);
     link.textContent = "Abrir HTML do exemplo";
     target.append(message, link);
     return;
@@ -701,7 +702,12 @@ function createSection(item) {
   const section = document.createElement("section");
   section.className = "showcase-section";
   section.id = item.id;
-  section.innerHTML = `<h2>${item.title}</h2><p class="showcase-description">${item.description}</p>`;
+  const title = document.createElement("h2");
+  title.textContent = item.title;
+  const description = document.createElement("p");
+  description.className = "showcase-description";
+  description.textContent = item.description;
+  section.append(title, description);
   const resources = document.createElement("p");
   resources.className = "showcase-resources";
   const resourcesData = [
@@ -787,7 +793,7 @@ function createSection(item) {
 
 for (const item of catalog) {
   const link = document.createElement("a");
-  link.href = `#${item.id}`;
+  link.href = `#${encodeURIComponent(item.id)}`;
   link.textContent = item.title;
   navigation?.append(link);
   sections?.append(createSection(item));
