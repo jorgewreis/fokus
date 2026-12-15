@@ -57,7 +57,7 @@ class VoucherCodeGenerator
     /**
      * @return array{batch: object, csv: string}
      */
-    public function generate(string $voucherId, int $quantity, string $prefix, string $adminId): array
+    public function generate(string $voucherId, int $quantity, string $prefix, string $adminId, ?string $reason = null): array
     {
         if ($quantity < 1 || $quantity > self::MAX_QUANTITY) {
             throw new InvalidArgumentException('A quantidade de códigos vai de 1 a '.self::MAX_QUANTITY.'.');
@@ -67,7 +67,7 @@ class VoucherCodeGenerator
             throw new InvalidArgumentException('O prefixo tem de 2 a 6 caracteres do alfabeto dos códigos.');
         }
 
-        return DB::transaction(function () use ($voucherId, $quantity, $prefix, $adminId): array {
+        return DB::transaction(function () use ($voucherId, $quantity, $prefix, $adminId, $reason): array {
             // A linha do voucher é o mutex de toda escrita de lote e de código.
             $voucher = DB::table('vouchers')->where('id', $voucherId)->lockForUpdate()->first();
             abort_unless($voucher && $voucher->code_mode === 'batch', 422, 'O voucher não usa lote de códigos.');
@@ -76,15 +76,16 @@ class VoucherCodeGenerator
             $batchId = PrefixedUlid::make('VCB');
             DB::table('voucher_code_batches')->insert([
                 'id' => $batchId, 'voucher_id' => $voucherId, 'quantity' => $quantity, 'prefix' => $prefix,
-                'status' => 'aguardando_confirmacao', 'created_by_platform_admin_id' => $adminId,
+                'status' => 'aguardando_confirmacao', 'reason' => $reason, 'created_by_platform_admin_id' => $adminId,
                 'created_at' => now(), 'updated_at' => now(),
             ]);
 
-            $lines = ["n\u{00BA},codigo"];
+            // BOM e ponto e vírgula: o Excel em português abre o arquivo sem trocar acentos nem colunas.
+            $lines = ["\u{FEFF}n\u{00BA};código"];
             for ($start = 1; $start <= $quantity; $start += self::CHUNK) {
                 $serials = range($start, min($quantity, $start + self::CHUNK - 1));
                 foreach ($this->insertChunk($batchId, $voucherId, $prefix, $serials) as $serial => $code) {
-                    $lines[] = $serial.','.$code;
+                    $lines[] = $serial.';'.$code;
                 }
             }
             $csv = implode("\n", $lines)."\n";

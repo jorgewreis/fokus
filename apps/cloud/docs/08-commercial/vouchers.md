@@ -91,6 +91,24 @@ Um voucher com `code_mode=batch` não é resgatado pelo próprio código: cada e
 - o laboratório `tests/Isolated/VoucherConcurrencyMySqlLabTest.php` prova no MySQL descartável três corridas (duas empresas no mesmo código, uma empresa com dois códigos do lote, confirmação duplicada) e roda junto do laboratório de idempotência na homologação Linux;
 - a migração é aditiva e a reversão recusa apagar códigos gerados.
 
+### API do lote
+
+Todas as rotas ficam em `/api/backoffice` e exigem `platform.vouchers.manage`. Gerar, ativar, descartar e revogar exigem também o superadministrador (403 para os demais).
+
+| Ação | Rota | Resultado |
+|---|---|---|
+| Criar voucher de lote | `POST /vouchers` com `code_mode=batch` | sem código compartilhado; `code` é recusado |
+| Gerar lote | `POST /vouchers/{voucher}/code-batches` `{quantity, prefix?, reason}` | 201, CSV `nº;código` com BOM, `no-store`, `X-Fokus-File-Sha256` e `X-Fokus-Batch-Id` |
+| Listar lotes | `GET /vouchers/{voucher}/code-batches` | lotes com contagens por situação, inclusive `reservado` |
+| Ativar | `POST …/code-batches/{batch}/activate` `{confirm_saved: true}` | 409 fora de `aguardando_confirmacao` |
+| Descartar | `POST …/code-batches/{batch}/discard` `{reason}` | todos os códigos revogados; 409 depois da ativação |
+| Revogar lote | `POST …/code-batches/{batch}/revoke` `{reason}` | `{revogados, em_pagamento, resgatados}`; códigos com pagamento em andamento ficam de fora |
+| Revogar um código | `POST …/code-batches/{batch}/codes/{serial}/revoke` `{reason}` | 409 com pagamento em andamento ou fora de disponível; revogado é definitivo |
+| Relatório | `GET …/code-batches/{batch}/report` | CSV `nº;final;situação;resgatado em`, sem código em claro |
+| Consulta | `POST /vouchers/code-lookup` `{code}` | número de série, final e situação, ou 404; 20 consultas por minuto por admin |
+
+Cada ação grava um evento `backoffice.voucher_code_batch_*` sem código em claro nem digest. O sanitizador de auditoria também redige chaves `code_hash` e `plain_code`.
+
 O checkout aceita até 10 tentativas falhas de voucher em 10 minutos para a mesma empresa, o mesmo usuário ou o mesmo IP; a seguinte responde 429 com "Muitas tentativas. Aguarde alguns minutos e tente novamente.", inclusive para um código válido. Só a falha conta. Os valores vêm de `VOUCHER_FAILED_ATTEMPTS` e `VOUCHER_FAILED_ATTEMPTS_DECAY_SECONDS`. A contagem acontece fora de transação, porque com o cache em banco um rollback apagaria o contador. commercial_credit é um valor fixo aplicado somente à primeira cobrança, limitado ao valor cobrado, sem saldo remanescente ou recorrência.
 
 Após o primeiro resgate, regras comerciais, elegibilidade e valor são imutáveis. O snapshot confirmado inclui também código, produto, plano, ciclo, empresa, assinatura, base, desconto, valor final e período do benefício.

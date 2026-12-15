@@ -4,7 +4,7 @@ namespace App\Services;
 
 class AuditSanitizer
 {
-    private const SENSITIVE_KEY = '/password|passwd|secret|token|authorization|cookie|mfa|otp|verification.?code|access.?code|security.?code|cvv|cvc|card.?number|pan|cpf|cnpj|document.?number|identification.?number|raw.?payload/i';
+    private const SENSITIVE_KEY = '/password|passwd|secret|token|authorization|cookie|mfa|otp|verification.?code|access.?code|security.?code|cvv|cvc|card.?number|pan|cpf|cnpj|document.?number|identification.?number|raw.?payload|code.?hash|plain.?code/i';
 
     public function sanitize(mixed $value, ?string $key = null): mixed
     {
@@ -23,14 +23,17 @@ class AuditSanitizer
             foreach ($value as $childKey => $child) {
                 $result[$childKey] = $this->sanitize($child, (string) $childKey);
             }
+
             return $result;
         }
         if (is_string($value)) {
             if ($key !== null && str_contains(strtolower($key), 'email')) {
                 return preg_replace('/^(.{2}).+(@.+)$/', '$1***$2', $value) ?? '[redigido]';
             }
+
             return $this->sanitizeText($value);
         }
+
         return $value;
     }
 
@@ -42,6 +45,7 @@ class AuditSanitizer
         $value = preg_replace('/\b(?:APP_USR|TEST|PROD)[-_][A-Za-z0-9_-]{16,}\b/i', '[credencial redigida]', $value) ?? $value;
         $value = preg_replace('/(?<!\d)(?:\d[ .\/-]?){10}\d(?!\d)|(?<!\d)(?:\d[ .\/-]?){13,18}\d(?!\d)/', '[documento/cartão redigido]', $value) ?? $value;
         $value = preg_replace('/([\w.+-])[\w.+-]*(@[\w.-]+\.[A-Za-z]{2,})/', '$1***$2', $value) ?? $value;
+
         return trim($value);
     }
 
@@ -52,12 +56,18 @@ class AuditSanitizer
         }
         if (is_array($value)) {
             $safe = [];
-            foreach ($value as $key => $child) $safe[$key] = $child instanceof \Throwable
-                ? $this->sanitizeLogValue($child)
-                : $this->sanitizeLogValue($this->sanitize($child, (string) $key));
+            foreach ($value as $key => $child) {
+                $safe[$key] = $child instanceof \Throwable
+                    ? $this->sanitizeLogValue($child)
+                    : $this->sanitizeLogValue($this->sanitize($child, (string) $key));
+            }
+
             return $safe;
         }
-        if (is_object($value)) return $this->sanitizeLogValue((array) $value);
+        if (is_object($value)) {
+            return $this->sanitizeLogValue((array) $value);
+        }
+
         return is_string($value) ? $this->sanitizeText($value) : $value;
     }
 
@@ -80,6 +90,7 @@ class AuditSanitizer
                 $result[$name] = is_array($child) || is_object($child) ? $this->providerPayload($child) : $this->sanitize($child, $name);
             }
         }
+
         return $result;
     }
 }
