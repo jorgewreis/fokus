@@ -9,6 +9,7 @@ import { useLawSession } from '../../session-context';
 import { nationalHolidays, type Coverage, type EventKind } from './holidays';
 import '../sistema.css';
 import './agenda.css';
+import { addDays, civilDay, courtMidnight, daysInMonth, monthStart, todayInCourt, weekdayOf } from '../../../lib/dates';
 
 type CalendarEvent = { id: string; kind: EventKind; startsOn: string; endsOn: string; description: string; coverage: Coverage };
 type AbsenceKind = 'vacation' | 'medical_leave' | 'license' | 'training' | 'travel' | 'other';
@@ -25,18 +26,16 @@ const absenceKindLabels: Record<AbsenceKind, string> = {
 const monthNames = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 const weekdays = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 
-const pad = (value: number) => String(value).padStart(2, '0');
-const toIso = (year: number, month: number, day: number) => `${year}-${pad(month + 1)}-${pad(day)}`;
-const daysIn = (year: number, month: number) => new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
-const weekdayOf = (iso: string) => new Date(`${iso}T00:00:00Z`).getUTCDay();
+const toIso = civilDay;
+const daysIn = daysInMonth;
 const dayLabel = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 const periodLabel = (from: string, to: string) => (from === to ? dayLabel(from) : `${dayLabel(from)} a ${dayLabel(to)}`);
-/** Hoje no fuso da unidade (America/Bahia), igual ao que o servidor usa para recusar data retroativa. */
-const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bahia', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+/** Hoje no fuso da unidade, igual ao que o servidor usa para recusar data retroativa. */
+const today = () => todayInCourt();
 function saveFailure(failure: unknown): string {
   return failure instanceof LawApiError && failure.detail === 'retroactive' ? retroactiveMessage : 'Não foi possível salvar. Confira os dados e tente novamente.';
 }
-const plusDays = (iso: string, days: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+const plusDays = addDays;
 const UPCOMING_DAYS = 15;
 const sundayOf = (iso: string) => plusDays(iso, -weekdayOf(iso));
 const latest = (left: string, right: string) => (left > right ? left : right);
@@ -133,9 +132,9 @@ export function AgendaWorkspace() {
 
   function move(delta: number) {
     if (view === 'week') { setWeekStart(plusDays(weekStart, delta * 7)); return; }
-    const next = new Date(Date.UTC(year, month + delta, 1));
-    setYear(next.getUTCFullYear());
-    setMonth(next.getUTCMonth());
+    const next = monthStart(civilDay(year, month, 1), delta);
+    setYear(Number(next.slice(0, 4)));
+    setMonth(Number(next.slice(5, 7)) - 1);
   }
 
   function goToday() {
@@ -382,7 +381,6 @@ type FollowUp = {
   isLead: boolean; canAssignSubstitute: boolean; candidates: Array<{ subject: string; displayName: string | null }>; substituteSubject: string | null;
 };
 
-const nextDay = (iso: string) => new Date(Date.parse(`${iso}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
 
 /** Aviso à chefia depois do afastamento: tarefas que a pessoa segura e a indicação do substituto, que a chefia confirma. */
 function FollowUpPanel({ absenceId, onClose }: { absenceId: string; onClose: () => void }) {
@@ -397,10 +395,10 @@ function FollowUpPanel({ absenceId, onClose }: { absenceId: string; onClose: () 
     if (!data || !candidate) return;
     setBusy(true);
     try {
-      // O dia inteiro do afastamento, no horário de Salvador: do começo do primeiro dia ao começo do dia seguinte ao último.
+      // O dia inteiro do afastamento, no horário da unidade: do começo do primeiro dia ao começo do dia seguinte ao último.
       await lawSend('POST', '/authorization/substitutes', {
         leadSubject: data.absence.subject, substituteSubject: candidate, absenceId,
-        validFrom: `${data.absence.startsOn}T00:00:00-03:00`, validUntil: `${nextDay(data.absence.endsOn)}T00:00:00-03:00`,
+        validFrom: courtMidnight(data.absence.startsOn), validUntil: courtMidnight(addDays(data.absence.endsOn, 1)),
       });
       // A indicação já está gravada: o cache passa a mostrá-la sem uma leitura a mais.
       getLawQueryClient().setQueryData(lawQueryKey(`/agenda/absences/${absenceId}/follow-up`), { ...data, substituteSubject: candidate });

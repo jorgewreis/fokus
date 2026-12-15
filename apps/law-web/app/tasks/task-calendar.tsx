@@ -4,9 +4,9 @@ import { tipProps } from '../hint-layer';
 import type { LawTaskList, LawTaskListRow } from '@fokus/contracts';
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { lawGet } from '../../lib/law-api';
-import { addDays, addMonths, calendarDays } from './calendar-days';
+import { addDays, courtDay, formatCivilDay, monthStart, todayInCourt } from '../../lib/dates';
+import { calendarDays } from './calendar-days';
 import { plural } from './format';
-import { todayInCourt } from './schedule';
 import {
   CALENDAR_DISCLAIMER,
   CALENDAR_NATURE,
@@ -35,9 +35,7 @@ const LAYOUT_STORAGE = 'law.calendar-layout';
 const NEAR_DAYS = 3;
 
 const weekdays = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
-const monthName = new Intl.DateTimeFormat('pt-BR', { timeZone: 'UTC', month: 'long', year: 'numeric' });
-const longDay = new Intl.DateTimeFormat('pt-BR', { timeZone: 'UTC', day: 'numeric', month: 'long' });
-const utc = (day: string) => new Date(`${day}T00:00:00.000Z`);
+const LONG_DAY: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'long' };
 
 function readLayout(): CalendarLayout {
   try {
@@ -114,14 +112,14 @@ export function TaskCalendar({ spaceId, filters, stamp, onOpen }: TaskCalendarPr
   const byDay = new Map<string, LawTaskListRow[]>();
   for (const row of current?.rows ?? []) {
     if (!row.dueAt) continue;
-    const day = todayInCourt(new Date(row.dueAt));
+    const day = courtDay(row.dueAt);
     byDay.set(day, [...(byDay.get(day) ?? []), row]);
   }
 
   const visibleSelection = syncSelectionToPeriod(selectedDay, selectedTaskId, days, byDay);
   const visibleFocus = days.includes(focusDay) ? focusDay : (visibleSelection.day ?? days[0] ?? today);
-  const title = mode === 'month' ? monthName.format(utc(anchor)) : `${longDay.format(utc(days[0]!))} a ${longDay.format(utc(days[6]!))}`;
-  const step = (direction: -1 | 1) => setAnchor(mode === 'month' ? addMonths(anchor, direction) : addDays(anchor, 7 * direction));
+  const title = mode === 'month' ? formatCivilDay(anchor, { month: 'long', year: 'numeric' }) : `${formatCivilDay(days[0]!, LONG_DAY)} a ${formatCivilDay(days[6]!, LONG_DAY)}`;
+  const step = (direction: -1 | 1) => setAnchor(mode === 'month' ? monthStart(anchor, direction) : addDays(anchor, 7 * direction));
   const chooseLayout = (value: CalendarLayout) => {
     setLayout(value);
     try { window.localStorage.setItem(LAYOUT_STORAGE, value); } catch { /* the choice just is not kept */ }

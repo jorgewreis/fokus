@@ -10,6 +10,7 @@ import {
   type ModelDraft, type RuleDraft, type StageDraft,
 } from './task-model-form';
 import { useAbsentToday, withAbsence } from '../tasks/absent-today';
+import { formatCourtDate } from '../../lib/dates';
 
 type Data = { space: LawWorkSpaceSummary; models: LawTaskModel[]; members: LawUnitMember[] };
 
@@ -37,7 +38,7 @@ async function load(): Promise<Data | null> {
 }
 
 const currentOf = (model: LawTaskModel) => model.versions.find((version) => version.number === model.currentVersion);
-const dateLabel = (iso: string) => new Date(iso).toLocaleDateString('pt-BR', { timeZone: 'America/Bahia' });
+const dateLabel = (iso: string) => formatCourtDate(iso);
 
 export function TaskModelsPanel() {
   const [data, setData] = useState<Data | null | undefined>(undefined);

@@ -20,6 +20,7 @@ import { CardHead, Count, Donut, Pills, Ring, StackedColumns, Trend, percent, st
 import { ChartExportMenu } from './chart-export-menu';
 import { DeadlineMapCard } from './deadline-heatmap';
 import './analytics-workspace.css';
+import { formatInCourt } from '../../lib/dates';
 
 const dimensionNames: Record<LawAnalyticsDimension, string> = {
   stage: 'Etapa',
@@ -173,7 +174,7 @@ function Analytics() {
         </div>
         <div className="analytics__status">
           {saveFailed && <span role="alert" className="analytics__note">Não foi possível salvar a exibição.</span>}
-          {report && <span className="analytics__stamp" key={report.generatedAt}><i className="analytics__live" aria-hidden="true" />Atualizado em {new Date(report.generatedAt).toLocaleString('pt-BR', { timeZone: 'America/Bahia' })}</span>}
+          {report && <span className="analytics__stamp" key={report.generatedAt}><i className="analytics__live" aria-hidden="true" />Atualizado em {formatInCourt(report.generatedAt)}</span>}
         </div>
         <div className="analytics__menu" ref={menuRoot}>
           <button type="button" className="fs-btn" aria-expanded={menuOpen} aria-controls="analytics-display"

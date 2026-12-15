@@ -29,17 +29,12 @@ import {
 import { GlyphText } from '../law-icons';
 import { DEADLINE_ICON, deadlineState } from './deadline-state';
 import './notification-list.css';
+import { courtDay, formatCourtClock, formatCourtDate, relativeDay } from '../../lib/dates';
 
-const day = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Bahia', dateStyle: 'short' });
-const dayKey = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bahia', year: 'numeric', month: '2-digit', day: '2-digit' });
-const clock = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Bahia', hour: '2-digit', minute: '2-digit' });
 
 /** Today, yesterday or the date, in the unit calendar. */
 function dayLabel(iso: string, now: Date): string {
-  const key = dayKey.format(new Date(iso));
-  if (key === dayKey.format(now)) return 'Hoje';
-  if (key === dayKey.format(new Date(now.getTime() - 86_400_000))) return 'Ontem';
-  return day.format(new Date(iso));
+  return relativeDay(courtDay(iso), now) ?? formatCourtDate(iso);
 }
 
 /** Ícone do aviso: prazos seguem o padrão calendário (próximo, vencido, vencido há mais de 3 dias). */
@@ -83,7 +78,7 @@ function closeRowMenu(event: MouseEvent<HTMLButtonElement>) {
 /** Most keys the API accepts in one request. */
 const readBatch = 500;
 
-const due = (item: LawNotification) => item.dueAt ? ` · prazo ${day.format(new Date(item.dueAt))}` : '';
+const due = (item: LawNotification) => item.dueAt ? ` · prazo ${formatCourtDate(item.dueAt)}` : '';
 
 const channelNames: Record<LawMessageChannelCode, string> = { email: 'E-mail', whatsapp: 'WhatsApp', telegram: 'Telegram' };
 const channelOrder: LawMessageChannelCode[] = ['email', 'whatsapp', 'telegram'];
@@ -419,7 +414,7 @@ export function NotificationList({ spaceId, list, failed, onChanged, onOpenTask 
                           </span>
                           <span className={`inbox__state inbox__state--${item.read ? 'read' : 'unread'}`}>{noticeReadLabel(item.read)}</span>
                           <span className="inbox__tag">{kindOf(item)}</span>
-                          <time className="inbox__time" dateTime={item.firstSeenAt}>{clock.format(new Date(item.firstSeenAt))}</time>
+                          <time className="inbox__time" dateTime={item.firstSeenAt}>{formatCourtClock(item.firstSeenAt)}</time>
                           <span className={item.read ? 'inbox__dot inbox__dot--read' : 'inbox__dot'} aria-hidden="true" />
                         </button>
                       </li>
@@ -435,14 +430,14 @@ export function NotificationList({ spaceId, list, failed, onChanged, onOpenTask 
               <>
                 <div className="inbox__head">
                   <span className={`inbox__chip inbox__chip--${tone[selected.type]}`}>{titles[selected.type]}</span>
-                  <time className="inbox__when" dateTime={selected.firstSeenAt}>{dayLabel(selected.firstSeenAt, now)}, {clock.format(new Date(selected.firstSeenAt))}</time>
+                  <time className="inbox__when" dateTime={selected.firstSeenAt}>{dayLabel(selected.firstSeenAt, now)}, {formatCourtClock(selected.firstSeenAt)}</time>
                 </div>
                 <h2>{selected.title}</h2>
                 {selected.sector ? (
                   <>
                     <p className="task-muted">{selected.sector.headTitle ? `Chefe: ${selected.sector.headTitle} · ` : ''}sem responsável ativo nem suplente</p>
                     <dl>
-                      <div><dt>Desde</dt><dd>{dayLabel(selected.firstSeenAt, now)}, {clock.format(new Date(selected.firstSeenAt))}</dd></div>
+                      <div><dt>Desde</dt><dd>{dayLabel(selected.firstSeenAt, now)}, {formatCourtClock(selected.firstSeenAt)}</dd></div>
                       <div><dt>Processos no setor</dt><dd>{selected.sector.processCount}</dd></div>
                       <div><dt>Avisado</dt><dd>Chefia, no mesmo dia</dd></div>
                       <div><dt>Situação</dt><dd><span className={`inbox__state inbox__state--${selected.read ? 'read' : 'unread'}`}>{noticeReadLabel(selected.read)}</span></dd></div>
@@ -456,7 +451,7 @@ export function NotificationList({ spaceId, list, failed, onChanged, onOpenTask 
                 <>
                 <p className="task-muted">{selected.cnj}</p>
                 <dl>
-                  <div><dt>Prazo</dt><dd>{selected.dueAt ? `${day.format(new Date(selected.dueAt))}${deadlineNote(selected)}` : 'Sem prazo'}</dd></div>
+                  <div><dt>Prazo</dt><dd>{selected.dueAt ? `${formatCourtDate(selected.dueAt)}${deadlineNote(selected)}` : 'Sem prazo'}</dd></div>
                   <div><dt>Responsável</dt><dd>{selected.assigneeName ?? 'Sem responsável'}</dd></div>
                   <div>
                     <dt>Situação</dt>

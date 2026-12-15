@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { lawGet } from '../../lib/law-api';
 import { useLawSession } from '../session-context';
+import { formatCourtClock } from '../../lib/dates';
 
 type View = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; summary: LawPeopleSummary };
 
@@ -79,7 +80,7 @@ function Board({ canManage }: { canManage: boolean }) {
         )}
       </div>
       <p className="module-dashboard__note">
-        Atualizado às {new Date(summary.generatedAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}.
+        Atualizado às {formatCourtClock(summary.generatedAt)}.
       </p>
     </>
   );

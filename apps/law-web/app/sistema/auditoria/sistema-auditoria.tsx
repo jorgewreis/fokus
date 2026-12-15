@@ -10,6 +10,7 @@ import { useLawSession } from '../../session-context';
 import '../sistema.css';
 import '../unidade/unidade.css';
 import './auditoria.css';
+import { formatCourtMoment } from '../../../lib/dates';
 
 type Change = { label: string; before: string; after: string };
 type AuditEvent = {
@@ -20,7 +21,7 @@ type AuditList = { events: AuditEvent[]; truncated: boolean; people: Array<{ sub
 type Filters = { from: string; to: string; topic: string; actor: string; person: string };
 
 const empty: Filters = { from: '', to: '', topic: '', actor: '', person: '' };
-const moment = (iso: string) => new Date(iso).toLocaleString('pt-BR', { timeZone: 'America/Bahia', dateStyle: 'short', timeStyle: 'short' });
+const moment = (iso: string) => formatCourtMoment(iso);
 
 function queryOf(filters: Filters, format?: 'csv'): string {
   const params = new URLSearchParams();

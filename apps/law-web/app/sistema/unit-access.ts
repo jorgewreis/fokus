@@ -9,6 +9,7 @@ import {
   type LawRoleProfileView,
   type LawUnitMemberView,
 } from '../../lib/law-api';
+import { formatCourtMoment } from '../../lib/dates';
 
 /**
  * Dados de acesso da unidade, comuns às telas Usuários e Perfis de Gestão do Sistema (REI-713 e
@@ -62,8 +63,7 @@ export function useUnitAccess(paused: boolean) {
 }
 
 export function dateLabel(value: string): string {
-  const date = new Date(value);
-  return Number.isNaN(date.valueOf()) ? '—' : new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' }).format(date);
+  return formatCourtMoment(value) || '—';
 }
 
 export function identifier(subject: string): string {

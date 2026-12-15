@@ -7,12 +7,13 @@ import { lawGet } from '../../lib/law-api';
 import { fetchWorkspaces } from '../../lib/law-query';
 import { LoadingState } from '@fokus/ui';
 import './linked-tasks-block.css';
+import { formatCourtDate } from '../../lib/dates';
 
 type View = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; rows: LawTaskList['items']; total: number; spaces: number };
 
 const dueLabel = (value: string | null): string => {
   if (!value) return 'sem prazo';
-  return new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeZone: 'America/Bahia' }).format(new Date(value));
+  return formatCourtDate(value);
 };
 
 /**

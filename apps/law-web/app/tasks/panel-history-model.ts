@@ -1,12 +1,7 @@
 import type { LawStageHistoryEntry } from '@fokus/contracts';
 import { personName } from './format';
+import { formatCourtMoment } from '../../lib/dates';
 
-const TIME_ZONE = 'America/Bahia';
-const moment = new Intl.DateTimeFormat('pt-BR', {
-  timeZone: TIME_ZONE,
-  dateStyle: 'short',
-  timeStyle: 'short',
-});
 
 export type PanelHistoryStage = { code: string; name: string };
 
@@ -75,7 +70,7 @@ export function sortHistoryEntries(
 export function formatHistoryMoment(iso: string): string {
   const time = Date.parse(iso);
   if (Number.isNaN(time)) return iso;
-  return moment.format(new Date(time));
+  return formatCourtMoment(time);
 }
 
 export function changeDescription(

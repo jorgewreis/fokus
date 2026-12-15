@@ -1,3 +1,4 @@
+import { todayInCourt } from '../../lib/dates';
 /**
  * Exportação de gráfico em SVG e PNG (Etapa 4h). O arquivo leva o título do cartão, o gráfico e a legenda: sem a
  * legenda, as cores ficariam sem nome. As cores vêm de tokens CSS (`var(--law-chart-*)`), que não existem fora da
@@ -118,7 +119,7 @@ export function composeChartSvg(chart: SVGSVGElement, title: string, legend: Cha
 /** Nome de arquivo seguro, sem acento nem espaço: "situacao-do-prazo-2026-12-13". */
 export function chartFileName(title: string, now = new Date()): string {
   const slug = title.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'grafico';
-  return `${slug}-${now.toISOString().slice(0, 10)}`;
+  return `${slug}-${todayInCourt(now)}`;
 }
 
 function download(blob: Blob, name: string) {

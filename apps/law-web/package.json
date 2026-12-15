@@ -28,6 +28,7 @@
     "@visx/group": "^4.0.0",
     "@visx/scale": "^4.0.0",
     "cmdk": "^1.1.1",
+    "date-fns": "^4.4.0",
     "fokus-styles": "^3.0.0",
     "gsap": "^3.15.1",
     "motion": "^15.0.2",
