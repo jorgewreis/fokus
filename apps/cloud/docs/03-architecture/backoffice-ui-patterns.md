@@ -456,8 +456,170 @@ superadministrador, administrador comercial e um perfil só com
 `platform.access`.
 
 Os estilos ficam em `public/backoffice/assets/css/layout/navigation.css`, com
-os tokens da paleta carvão e couro (`--color-umber-*`) e foco âmbar de 3px
-(`--admin-signal`). Ícones do menu são PNGs Streamline com `alt=""`.
+os tokens `--bo-sidebar-*` da paleta carvão e couro (ver "Temas claro e
+escuro") e foco âmbar de 3px (`--admin-signal`). Ícones do menu são PNGs Streamline com `alt=""`.
+
+## Temas claro e escuro
+
+O admin tem tema claro e escuro (REI-792, etapa 6). O padrão segue
+`prefers-color-scheme`; o menu da conta, no cabeçalho, oferece **Claro**,
+**Escuro** e **Sistema**, e a escolha fica no `localStorage`.
+
+### Tokens
+
+- Toda cor de tela sai de um token semântico `--bo-*`, declarado uma vez em
+  `public/backoffice/assets/css/themes/theme.css` (bloco
+  `html[data-role="admin"]`) como `light-dark(claro, escuro)`. O valor claro é
+  o que o admin já usava; o escuro é oklch na matiz 64 (couro), com croma baixo.
+  Nada de roxo, e a matiz não é a do Fokus Law.
+- `color-scheme` vem do `data-theme` do `<html>`
+  (`html[data-theme="dark"] { color-scheme: dark }`); é isso que escolhe o
+  lado do `light-dark()`. Controles nativos (select, scrollbar) acompanham.
+- Papéis: tela (`--bo-canvas`, `--bo-canvas-alt`, `--bo-header`), superfície
+  (`--bo-surface`, `-raised`, `-subtle`, `-muted`, `-neutral`, `-gray`),
+  texto (`--bo-ink`, `-emphasis`, `-body`, `-soft`, `-muted`, `-subtle`,
+  `-disabled`, `-neutral`, `-neutral-soft`, `-gray`), linhas (`--bo-line`,
+  `-soft`, `-header`, `-neutral`, `-gray`, `-hairline`), linha de controle
+  (`--bo-control-line`, `-strong`), acento couro (`--bo-accent`, `-strong`,
+  `-soft`, `--bo-on-accent`), ação (`--bo-primary`, `--bo-on-primary`,
+  `--bo-secondary`, `--bo-on-secondary`), foco (`--bo-focus`, âmbar #ED9B33
+  nos dois temas, com `--bo-focus-keyline`), navegação (`--bo-sidebar-*`),
+  status (`--bo-success-*`, `--bo-warning-*`, `--bo-danger-*`, `--bo-info-*`),
+  selos (`--bo-badge-neutral-*`), esqueleto (`--bo-skeleton`, `-shine`),
+  sombras e fundo de diálogo e gaveta (`--bo-shadow-*`, `--bo-scrim`).
+- Os tokens do Fokus Styles que o admin usa (`--fs-color-*`, `--fs-alert-*`,
+  `--fs-tooltip-*`) são repostos no mesmo arquivo a partir dos `--bo-*`, para
+  `html[data-role="admin"]` e para `[data-fs-theme]` (componentes levados ao
+  `<body>`). As regras do Cloud que o `fokus.css` gerado traz com cor fixa
+  (`fs-card-panel`, `fs-filter-form`, `fs-table-records`, selos de 80 px) são
+  repostas em `themes/fokus-cloud.css`, já que o `fokus.css` não se edita.
+- Ícones Streamline monocromáticos ficam claros no escuro por
+  `--bo-icon-filter`; os coloridos (`*-Colors*.png`) não mudam. Ícone sobre o
+  botão primário usa `--bo-icon-on-primary-filter`.
+- Página nova não declara cor: usa os `--bo-*`. `npm run backoffice:contract:check`
+  rejeita hex, `rgb()` e `rgba()` literais em `public/backoffice/assets/css`
+  fora de `base/colors.css`, `base/variables.css` e `themes/theme.css`
+  (inclusive como fallback de `var()`). A única exceção é
+  `utilities/print.css` com `#fff` e `#000`: impressão sai em branco e preto
+  puros em qualquer tema.
+
+### Script de boot
+
+`public/backoffice/assets/js/theme-boot.js` é carregado de forma síncrona no
+`<head>`, antes do CSS, em `index.html`, `ativar.html`,
+`confirmar-email.html` e `redefinir-autenticador.html`. É arquivo externo
+porque a CSP só aceita `script-src 'self'`. Antes do primeiro desenho ele põe
+no `<html>`:
+
+- `data-theme` (`light` ou `dark`) e `data-fs-theme` com o mesmo valor;
+- `data-theme-choice` (`system`, `light` ou `dark`).
+
+A escolha fica em `localStorage["fokus-cloud-admin.theme"]`. Em **Sistema**,
+ele acompanha a mudança de `prefers-color-scheme` sem recarregar; o evento
+`storage` leva a escolha para as outras abas. A API é
+`window.FokusBackofficeTheme` (`getChoice`, `getTheme`, `setChoice`) e cada
+troca dispara `fokus:backoffice-theme`. Só o `<html>` leva `data-theme`:
+componentes do Fokus Styles levados ao `<body>` copiam o `data-fs-theme`, e
+`tests/browser/backoffice-theme.spec.mjs` falha se outro elemento ganhar
+`data-theme`.
+
+### Escolha no menu da conta
+
+O menu da conta tem um `role="radiogroup"` rotulado "Tema" com três botões
+`role="radio"` e `aria-checked`. Só o item marcado entra no Tab; setas, Home e
+End mudam a escolha e o foco; Esc fecha o menu e devolve o foco ao botão da
+conta. O círculo do rádio é desenhado em CSS (não há ícone Streamline para
+tema). A lógica fica em `backoffice-shell.js`.
+
+### Contraste (WCAG AA)
+
+`node tools/check-backoffice-theme-contrast.mjs` (parte de
+`npm run backoffice:contract:check`) resolve cada par nos dois temas e falha
+abaixo de 4,5:1 para texto e 3:1 para limites de componente e foco. Fundos
+translúcidos são compostos sobre a superfície onde aparecem. Para o anel de
+foco, basta o âmbar ou o contorno atingir 3:1. Tabela gerada com
+`--markdown` (frente / fundo resolvidos):
+
+| Uso | Mínimo | Claro | Escuro |
+| --- | --- | --- | --- |
+| Texto principal na tela | 4.5:1 | 16.27:1 (#1a1714 / #f7f4ef) | 15.02:1 (#efeae4 / #191714) |
+| Texto principal na superfície | 4.5:1 | 17.85:1 (#1a1714 / #ffffff) | 13.43:1 (#efeae4 / #25211d) |
+| Texto principal em linha sob o ponteiro | 4.5:1 | 16.41:1 (#1a1714 / #f7f5f3) | 12.05:1 (#efeae4 / #2e2925) |
+| Texto de ênfase no cabeçalho | 4.5:1 | 14.33:1 (#2c2620 / #fbfaf8) | 12.96:1 (#e8e2da / #211d1a) |
+| Texto de corpo na superfície | 4.5:1 | 11.54:1 (#42372f / #ffffff) | 10.79:1 (#dbd3cb / #25211d) |
+| Texto secundário (ink-soft) na superfície | 4.5:1 | 8.27:1 (#5a4c3f / #ffffff) | 9.15:1 (#ccc2b8 / #25211d) |
+| Texto secundário (ink-soft) no fundo da lista | 4.5:1 | 7.60:1 (#5a4c3f / #f7f5f3) | 10.02:1 (#ccc2b8 / #1c1916) |
+| Texto apagado (ink-muted) na superfície | 4.5:1 | 6.03:1 (#706051 / #ffffff) | 7.98:1 (#c2b5a9 / #25211d) |
+| Texto apagado (ink-muted) em superfície suave | 4.5:1 | 5.55:1 (#706051 / #f7f5f3) | 7.16:1 (#c2b5a9 / #2e2925) |
+| Texto sutil (ink-subtle) na superfície | 4.5:1 | 4.80:1 (#816f5f / #ffffff) | 6.92:1 (#b6a89c / #25211d) |
+| Texto sutil (ink-subtle) no cabeçalho | 4.5:1 | 4.60:1 (#816f5f / #fbfaf8) | 7.21:1 (#b6a89c / #211d1a) |
+| Cartão de métrica: legenda (ink-muted) | 4.5:1 | 5.55:1 (#706051 / #f7f5f3) | 7.16:1 (#c2b5a9 / #2e2925) |
+| Cartão de métrica: valor | 4.5:1 | 13.74:1 (#2c2620 / #f7f5f3) | 11.16:1 (#e8e2da / #2e2925) |
+| Título neutro no painel | 4.5:1 | 13.97:1 (#252525 / #f7f4ef) | 14.58:1 (#ebe7e2 / #191714) |
+| Título neutro em cartão | 4.5:1 | 15.20:1 (#252525 / #fefefe) | 12.84:1 (#ebe7e2 / #26221e) |
+| Subtítulo neutro no painel | 4.5:1 | 5.50:1 (#706051 / #f7f4ef) | 8.32:1 (#bbafa4 / #191714) |
+| Subtítulo neutro em cartão | 4.5:1 | 5.98:1 (#706051 / #fefefe) | 7.33:1 (#bbafa4 / #26221e) |
+| Texto cinza legado em fundo cinza | 4.5:1 | 4.80:1 (#686868 / #eeeeee) | 7.04:1 (#c2bcb7 / #33302c) |
+| Acento couro como texto na tela | 4.5:1 | 5.50:1 (#706051 / #f7f4ef) | 8.28:1 (#c6ac94 / #191714) |
+| Acento couro forte como texto na superfície | 4.5:1 | 8.27:1 (#5a4c3f / #ffffff) | 8.52:1 (#d1b9a4 / #25211d) |
+| Avatar: iniciais sobre couro claro | 4.5:1 | 12.50:1 (#2c2620 / #eeeae7) | 9.87:1 (#e8e2da / #37322d) |
+| Selo neutro | 4.5:1 | 9.65:1 (#42372f / #eeeae7) | 8.56:1 (#dbd3cb / #37322d) |
+| Botão primário: texto | 4.5:1 | 14.94:1 (#ffffff / #2c2620) | 12.06:1 (#1a1613 / #e1d1c0) |
+| Botão primário: limite contra a superfície | 3:1 | 14.94:1 (#2c2620 / #ffffff) | 10.77:1 (#e1d1c0 / #25211d) |
+| Botão secundário: texto | 4.5:1 | 6.03:1 (#ffffff / #706051) | 8.29:1 (#1a1613 / #c4ac97) |
+| Passo selecionado: texto sobre couro | 4.5:1 | 7.60:1 (#f7f5f3 / #5a4c3f) | 9.53:1 (#1a1613 / #d1b9a4) |
+| Linha de controle (campo) na superfície | 3:1 | 4.80:1 (#816f5f / #ffffff) | 4.04:1 (#8b7d71 / #25211d) |
+| Linha de controle (campo) em superfície suave | 3:1 | 4.42:1 (#816f5f / #f7f5f3) | 3.62:1 (#8b7d71 / #2e2925) |
+| Foco (âmbar ou contorno) na superfície | 3:1 | 17.85:1 (#1a1714 / #ffffff) | 7.12:1 (#ed9b33 / #25211d) |
+| Foco (âmbar ou contorno) na tela | 3:1 | 16.27:1 (#1a1714 / #f7f4ef) | 7.97:1 (#ed9b33 / #191714) |
+| Foco (âmbar ou contorno) em superfície suave | 3:1 | 16.41:1 (#1a1714 / #f7f5f3) | 6.39:1 (#ed9b33 / #2e2925) |
+| Foco âmbar na navegação | 3:1 | 6.64:1 (#ed9b33 / #2c2620) | 8.14:1 (#ed9b33 / #181411) |
+| Contorno do anel contra o âmbar | 3:1 | 7.94:1 (#1a1714 / #ed9b33) | 8.63:1 (#0f0d0b / #ed9b33) |
+| Foco do cabeçalho (fs-focus-color) na superfície | 3:1 | 14.33:1 (#2c2620 / #fbfaf8) | 11.22:1 (#e1d1c0 / #211d1a) |
+| Linha do gráfico na superfície | 3:1 | 6.03:1 (#706051 / #ffffff) | 7.40:1 (#c6ac94 / #25211d) |
+| Navegação: texto no trilho | 4.5:1 | 16.41:1 (#f7f5f3 / #1a1714) | 16.90:1 (#f2f0ed / #100e0c) |
+| Navegação: título no painel | 4.5:1 | 13.74:1 (#f7f5f3 / #2c2620) | 16.05:1 (#f2f0ed / #181411) |
+| Navegação: link no painel | 4.5:1 | 12.50:1 (#eeeae7 / #2c2620) | 13.78:1 (#e4dfda / #181411) |
+| Navegação: rótulo de grupo e rodapé | 4.5:1 | 8.02:1 (#c7bcb3 / #2c2620) | 9.44:1 (#c2b9b0 / #181411) |
+| Navegação: link sob o ponteiro | 4.5:1 | 10.21:1 (#f7f5f3 / #403b35) | 12.47:1 (#f2f0ed / #2d2a27) |
+| Navegação: item ativo | 4.5:1 | 16.41:1 (#1a1714 / #f7f5f3) | 13.77:1 (#181411 / #e6ded8) |
+| Sucesso: selo de status | 4.5:1 | 7.34:1 (#076042 / #edfff8) | 8.30:1 (#80daac / #153223) |
+| Sucesso: aviso de formulário | 4.5:1 | 5.27:1 (#06754e / #e8f9f3) | 8.32:1 (#80daac / #282e26) |
+| Sucesso: status de assinatura (painel) | 4.5:1 | 5.31:1 (#28734b / #eef8f1) | 8.30:1 (#80daac / #153223) |
+| Atenção: selo de status | 4.5:1 | 8.30:1 (#623b21 / #f5eecc) | 8.33:1 (#edc47d / #3b2a12) |
+| Atenção: aviso de formulário | 4.5:1 | 7.55:1 (#724621 / #fbf8eb) | 8.33:1 (#edc47d / #3b2a12) |
+| Atenção: status de assinatura (painel) | 4.5:1 | 5.00:1 (#8d641d / #fff8e9) | 8.33:1 (#edc47d / #3b2a12) |
+| Atenção: retorno de campo | 4.5:1 | 13.21:1 (#381e10 / #f5eecc) | 8.33:1 (#edc47d / #3b2a12) |
+| Erro: selo de status e caixa de erro | 4.5:1 | 6.67:1 (#af0505 / #fff0f0) | 7.41:1 (#f8a49d / #41211e) |
+| Erro: status de assinatura (painel) | 4.5:1 | 5.31:1 (#a74740 / #fff2f0) | 7.41:1 (#f8a49d / #41211e) |
+| Erro: Sair no menu da conta | 4.5:1 | 5.13:1 (#c53d35 / #ffffff) | 8.25:1 (#f8a49d / #25211d) |
+| Erro: Sair sob o ponteiro | 4.5:1 | 4.63:1 (#c53d35 / #fff0ee) | 7.41:1 (#f8a49d / #41211e) |
+| Erro: retorno de campo | 4.5:1 | 6.67:1 (#af0505 / #fff0f0) | 7.41:1 (#f8a49d / #41211e) |
+| Informação: selo de status | 4.5:1 | 8.64:1 (#0a4c70 / #f0f9ff) | 8.13:1 (#98cceb / #162e3c) |
+| Informação: aviso de formulário | 4.5:1 | 5.61:1 (#00699e / #f0f9ff) | 8.13:1 (#98cceb / #162e3c) |
+| Diálogo: título | 4.5:1 | 17.85:1 (#1a1714 / #ffffff) | 13.43:1 (#efeae4 / #25211d) |
+| Diálogo: borda de perigo | 3:1 | 4.06:1 (#fc0606 / #ffffff) | 5.17:1 (#ea6a64 / #25211d) |
+| Diálogo: borda padrão (couro) | 3:1 | 8.27:1 (#5a4c3f / #ffffff) | 8.52:1 (#d1b9a4 / #25211d) |
+| Gaveta: rótulo em superfície suave | 4.5:1 | 5.55:1 (#706051 / #f7f5f3) | 7.16:1 (#c2b5a9 / #2e2925) |
+| Marcador de atividade: criação | 3:1 | 4.68:1 (#18845b / #ffffff) | 6.35:1 (#44b782 / #25211d) |
+| Marcador de atividade: pausa | 3:1 | 3.96:1 (#ab7523 / #ffffff) | 7.33:1 (#e1a447 / #25211d) |
+| Marcador de atividade: exclusão | 3:1 | 5.07:1 (#c53d4b / #ffffff) | 5.17:1 (#ea6a64 / #25211d) |
+| Fokus Styles: alerta primário | 4.5:1 | 12.50:1 (#2c2620 / #eeeae7) | 9.87:1 (#e8e2da / #37322d) |
+| Fokus Styles: alerta secundário | 4.5:1 | 9.65:1 (#42372f / #eeeae7) | 8.56:1 (#dbd3cb / #37322d) |
+| Fokus Styles: alerta de informação | 4.5:1 | 8.64:1 (#0a4c70 / #f0f9ff) | 8.13:1 (#98cceb / #162e3c) |
+| Fokus Styles: alerta de sucesso | 4.5:1 | 8.82:1 (#02501c / #e5f9e7) | 8.30:1 (#80daac / #153223) |
+| Fokus Styles: alerta de atenção | 4.5:1 | 8.25:1 (#61440d / #fff5e5) | 8.33:1 (#edc47d / #3b2a12) |
+| Fokus Styles: alerta de erro | 4.5:1 | 12.35:1 (#4e0d0e / #fce2e0) | 7.41:1 (#f8a49d / #41211e) |
+| Fokus Styles: dica (tooltip) | 4.5:1 | 17.85:1 (#ffffff / #1a1714) | 15.03:1 (#1a1613 / #efeae4) |
+| Fokus Styles: botão de perigo | 4.5:1 | 5.13:1 (#ffffff / #cc3335) | 5.79:1 (#1a1613 / #ea6a64) |
+| Selo fs-badge-soft-primary | 4.5:1 | 12.65:1 (#221e19 / #e1e1e0) | 8.60:1 (#e9dfd4 / #403934) |
+| Selo fs-badge-soft-secondary | 4.5:1 | 9.47:1 (#41382f / #ebe9e7) | 7.94:1 (#dccec1 / #3b342e) |
+| Selo fs-badge-soft-success | 4.5:1 | 5.92:1 (#146b32 / #ddf9e7) | 7.60:1 (#a2d3b8 / #2a362b) |
+| Selo fs-badge-soft-warning | 4.5:1 | 5.46:1 (#7f5f22 / #fef5e2) | 7.86:1 (#e9cb9d / #3f3323) |
+| Selo fs-badge-soft-danger | 4.5:1 | 9.03:1 (#6a2423 / #f8e2e3) | 7.17:1 (#edb1ab / #412b27) |
+| Selo fs-badge-soft-info | 4.5:1 | 9.56:1 (#0e3c52 / #dbeaf1) | 7.71:1 (#b3cfdd / #2f3437) |
+
+76 pares de tokens atendem ao WCAG AA nos temas claro e escuro.
 
 ## Processo para novas páginas
 

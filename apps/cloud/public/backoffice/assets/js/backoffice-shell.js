@@ -235,6 +235,48 @@
     const adminHeaderUserMenu = document.querySelector("#admin-user-menu");
     adminHeaderUserDetails.addEventListener("click", () => { const open = adminHeaderUserMenu.hidden; adminHeaderUserMenu.hidden = !open; adminHeaderUserDetails.setAttribute("aria-expanded", String(open)); });
     document.addEventListener("click", (event) => { if (!event.target.closest(".admin-global-search") && !event.target.closest(".admin-global-search-results")) adminSearchSetOpen(false); if (!event.target.closest(".admin-header-user")) { adminHeaderUserMenu.hidden = true; adminHeaderUserDetails.setAttribute("aria-expanded", "false"); } });
+    // Tema (REI-792, etapa 6): grupo de rádio no menu da conta. theme-boot.js, carregado no
+    // <head>, aplica e guarda a escolha; aqui só o controle. Setas mudam a escolha e o foco
+    // (padrão de radiogroup da WAI-ARIA), Espaço e Enter confirmam; só o item marcado entra no Tab.
+    const themeOptions = [...document.querySelectorAll("[data-backoffice-theme-option]")];
+    const syncThemeOptions = () => {
+        const choice = window.FokusBackofficeTheme?.getChoice() || "system";
+        themeOptions.forEach((option) => {
+            const checked = option.dataset.backofficeThemeOption === choice;
+            option.setAttribute("aria-checked", String(checked));
+            option.tabIndex = checked ? 0 : -1;
+        });
+    };
+    const chooseTheme = (option) => {
+        window.FokusBackofficeTheme?.setChoice(option.dataset.backofficeThemeOption);
+        syncThemeOptions();
+    };
+    themeOptions.forEach((option, index) => {
+        option.addEventListener("click", () => chooseTheme(option));
+        option.addEventListener("keydown", (event) => {
+            const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[event.key];
+            if (step) {
+                event.preventDefault();
+                const next = themeOptions[(index + step + themeOptions.length) % themeOptions.length];
+                chooseTheme(next);
+                next.focus();
+            } else if (event.key === "Home" || event.key === "End") {
+                event.preventDefault();
+                const next = themeOptions[event.key === "Home" ? 0 : themeOptions.length - 1];
+                chooseTheme(next);
+                next.focus();
+            }
+        });
+    });
+    window.addEventListener("fokus:backoffice-theme", syncThemeOptions);
+    syncThemeOptions();
+    // Escape fecha o menu da conta e devolve o foco ao botão que o abriu.
+    adminHeaderUserMenu.addEventListener("keydown", (event) => {
+        if (event.key !== "Escape") return;
+        adminHeaderUserMenu.hidden = true;
+        adminHeaderUserDetails.setAttribute("aria-expanded", "false");
+        adminHeaderUserDetails.focus();
+    });
     const adminLogoutButton = document.querySelector("[data-dashboard-logout]");
     adminLogoutButton.addEventListener("click", async () => {
         if (adminLogoutButton.disabled) return;

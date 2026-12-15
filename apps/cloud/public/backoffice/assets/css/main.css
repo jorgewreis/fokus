@@ -1,14 +1,14 @@
 /* LOAD BASE FOUNDATION */
-@import url("base/base.css?v=20261214-rei-792-shell");
+@import url("base/base.css?v=20261215-rei-792-etapa-6-modo-escuro");
 
 /* LOAD THEME TOKENS */
-@import url("themes/themes.css?v=20261213-paleta-carvao-couro");
+@import url("themes/themes.css?v=20261215-rei-792-etapa-6-modo-escuro");
 
 /* LOAD STRUCTURAL LAYOUT */
 @import url("layout/layout.css?v=20261214-rei-792-tokens");
 
 /* LOAD REUSABLE COMPONENTS */
-@import url("components/components.css?v=20261215-rei-792-cache-shell");
+@import url("components/components.css?v=20261215-rei-792-etapa-6-modo-escuro");
 
 /* LOAD UTILITY CLASSES */
 @import url("utilities/utilities.css?v=20260916-fokus-styles-migration-v3");

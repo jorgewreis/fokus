@@ -120,6 +120,36 @@ for (const [index, source] of shellSources.entries()) {
     }
 }
 
+// REI-792 etapa 6: cor de tela só sai de token, para o modo escuro valer em todo o admin.
+// Fora dos arquivos de token, CSS do backoffice não pode ter hex, rgb() nem rgba() literais
+// (nem como fallback de var()). Exceções exigem arquivo e valor exatos, com o motivo.
+const cssDirectory = resolve(root, 'public/backoffice/assets/css');
+const tokenFiles = new Set([
+    'base/colors.css', // paleta de base (umber, gray, blue...)
+    'base/variables.css', // variáveis globais legadas
+    'themes/theme.css', // tokens semânticos --bo-* em light-dark(claro, escuro)
+]);
+const rawColorAllowlist = new Map([
+    // Impressão sai sempre em branco e preto puros, seja qual for o tema da tela.
+    ['utilities/print.css', new Set(['#fff', '#000'])],
+]);
+const cssFiles = (await readdir(cssDirectory, { recursive: true }))
+    .map((file) => file.replaceAll('\\', '/'))
+    .filter((file) => file.endsWith('.css'));
+for (const file of cssFiles) {
+    if (tokenFiles.has(file)) continue;
+    const css = (await readFile(resolve(cssDirectory, file), 'utf8')).replace(/\/\*[\s\S]*?\*\//g, (comment) => comment.replace(/[^\n]/g, ' '));
+    const allowed = rawColorAllowlist.get(file) || new Set();
+    for (const match of css.matchAll(/#[0-9a-fA-F]{3,8}\b|\brgba?\(/g)) {
+        const value = match[0].toLowerCase();
+        if (allowed.has(value)) continue;
+        // Seletor de id (#admin-menu) não é cor: só vale como cor depois de ":" de declaração.
+        if (value.startsWith('#') && !/:[^;{}]*$/.test(css.slice(css.lastIndexOf('\n', match.index) + 1, match.index))) continue;
+        const line = css.slice(0, match.index).split('\n').length;
+        errors.push(`${file}:${line} usa cor literal ${match[0]}; use um token --bo-* de themes/theme.css.`);
+    }
+}
+
 if (errors.length) {
     console.error('Contrato visual do Backoffice inválido:\n- ' + errors.join('\n- '));
     process.exitCode = 1;

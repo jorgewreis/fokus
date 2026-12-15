@@ -21,7 +21,7 @@ html[data-role="admin"] .backoffice-users-page #user-invite::before {
     height: 16px;
     background: url("/backoffice/assets/icons/Add-Square--Streamline-Ultimate.png") center / contain no-repeat;
     content: "";
-    filter: brightness(0) invert(1);
+    filter: var(--bo-icon-on-primary-filter);
 }
 
 /* Alteração em andamento: uma linha de apoio, sem o peso de um alerta. */

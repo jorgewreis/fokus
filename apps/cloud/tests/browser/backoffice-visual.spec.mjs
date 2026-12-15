@@ -76,6 +76,22 @@ for (const [name, viewport] of viewports) {
     }
 }
 
+// Modo escuro (REI-792 etapa 6): a mesma lista de empresas, com o sistema em escuro.
+for (const [name, viewport] of viewports.filter(([viewportName]) => ['desktop', 'mobile'].includes(viewportName))) {
+    test(`visual companies dark ${name}`, async ({ page }) => {
+        await page.emulateMedia({ colorScheme: 'dark' });
+        await page.setViewportSize(viewport);
+        await page.mouse.move(viewport.width - 20, viewport.height - 20);
+        await page.goto('/backoffice/empresas');
+        await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+        await expect(page.locator('#page-content')).toHaveAttribute('data-backoffice-page', 'companies');
+        await expect(page.locator('.backoffice-records-page')).toBeVisible();
+        await expectNavigationAtRest(page, viewport.width);
+        await expect(page).toHaveScreenshot(`companies-dark-${name}.png`, { fullPage: true, animations: 'disabled', maxDiffPixelRatio: 0.08 });
+        await page.mouse.move(0, 0);
+    });
+}
+
 test('perfil comercial vê o menu da sua permissão e rota negada ou desconhecida explica o motivo (REI-793)', async ({ page }) => {
     await page.route('**/api/backoffice/auth/me', (route) => route.fulfill({ json: { admin: {
         id: 'PAD_COMERCIAL', name: 'Comercial Teste', role: 'administrador_comercial', role_name: 'Administrador comercial',

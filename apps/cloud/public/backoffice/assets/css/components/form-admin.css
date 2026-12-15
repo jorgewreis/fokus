@@ -63,14 +63,14 @@
 
 .security-page #invite-dialog .dialog-panel {
     width: 100%;
-    border: 1px solid var(--theme-border, var(--color-umber-200));
-    border-top: 3px solid var(--role-color-500, #6B5A4A);
-    background: var(--theme-surface, #ffffff);
-    box-shadow: 0 18px 40px rgba(26, 23, 20, 0.18);
+    border: 1px solid var(--theme-border);
+    border-top: 3px solid var(--role-color-500);
+    background: var(--theme-surface);
+    box-shadow: 0 18px 40px var(--bo-shadow-drawer);
 }
 
 .security-page #invite-dialog .invite-admin-card {
-    background: var(--theme-surface, #ffffff);
+    background: var(--theme-surface);
 }
 
 .form-panel {
@@ -175,7 +175,7 @@
     font-size: 12px;
     font-family: var(--font-mono);
     font-weight: 500;
-    color: var(--text-color-muted, var(--theme-text-muted, var(--color-gray-700)));
+    color: var(--text-color-muted, var(--theme-text-muted, var(--bo-ink-gray)));
     text-transform: uppercase;
 }
 
@@ -264,7 +264,7 @@ textarea,
     margin-left: 4px;
     font-size: 12px;
     line-height: 1.4;
-    color: var(--text-color-muted, var(--theme-text-muted, var(--color-gray-700)));
+    color: var(--text-color-muted, var(--theme-text-muted, var(--bo-ink-gray)));
 }
 
 .system-notice {
@@ -287,7 +287,7 @@ textarea,
     color: var(--notice-text);
     font-size: 12px;
     line-height: 1.45;
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+    box-shadow: 0 1px 2px var(--bo-shadow-subtle);
 }
 
 .system-notice:empty {
@@ -295,10 +295,10 @@ textarea,
 }
 
 .system-notice[data-tone="success"] {
-    --notice-accent: var(--color-green-600);
-    --notice-text: var(--color-green-800);
+    --notice-accent: var(--bo-success-fill);
+    --notice-text: var(--bo-success-ink-2);
     --notice-bg: var(--theme-surface);
-    --notice-bg: color-mix(in srgb, var(--color-green-600) 9%, var(--theme-surface));
+    --notice-bg: color-mix(in srgb, var(--bo-success-fill) 9%, var(--theme-surface));
 }
 
 .system-notice[data-tone="danger"] {
@@ -309,9 +309,9 @@ textarea,
 }
 
 .system-notice[data-tone="warning"] {
-    --notice-accent: var(--color-yellow-500);
-    --notice-text: var(--color-yellow-800);
-    --notice-bg: var(--color-yellow-050);
+    --notice-accent: var(--bo-warning-fill-4);
+    --notice-text: var(--bo-warning-ink-2);
+    --notice-bg: var(--bo-warning-bg-4);
 }
 
 .system-notice[data-tone="info"] {
@@ -322,21 +322,21 @@ textarea,
 }
 
 .status-draft {
-    border: 1px solid var(--color-gray-200);
-    background-color: var(--color-gray-100);
-    color: var(--color-gray-700);
+    border: 1px solid var(--bo-line-gray);
+    background-color: var(--bo-surface-gray);
+    color: var(--bo-ink-gray);
 }
 
 .status-published {
-    border: 1px solid var(--color-blue-200);
-    background-color: var(--color-blue-050);
-    color: var(--color-blue-700);
+    border: 1px solid var(--bo-info-line);
+    background-color: var(--bo-info-bg);
+    color: var(--bo-info-ink-2);
 }
 
 .status-inactive {
-    border: 1px solid var(--color-gray-200);
-    background-color: var(--color-gray-100);
-    color: var(--color-gray-700);
+    border: 1px solid var(--bo-line-gray);
+    background-color: var(--bo-surface-gray);
+    color: var(--bo-ink-gray);
 }
 
 .status-featured {
@@ -346,9 +346,9 @@ textarea,
 }
 
 .status-archived {
-    border: 1px solid var(--color-gray-200);
-    background-color: var(--color-gray-100);
-    color: var(--color-gray-700);
+    border: 1px solid var(--bo-line-gray);
+    background-color: var(--bo-surface-gray);
+    color: var(--bo-ink-gray);
 }
 
 .form-actions {
@@ -501,27 +501,27 @@ textarea,
 }
 
 .status-active {
-    border: 1px solid var(--color-green-200);
-    background-color: var(--color-green-050);
-    color: var(--color-green-700);
+    border: 1px solid var(--bo-success-line);
+    background-color: var(--bo-success-bg);
+    color: var(--bo-success-ink-2);
 }
 
 .status-paused {
-    border: 1px solid var(--color-yellow-200);
-    background-color: var(--color-yellow-050);
-    color: var(--color-yellow-700);
+    border: 1px solid var(--bo-warning-line-3);
+    background-color: var(--bo-warning-bg-4);
+    color: var(--bo-warning-ink-4);
 }
 
 .status-expired {
-    border: 1px solid var(--color-gray-200);
-    background-color: var(--color-gray-100);
-    color: var(--color-gray-700);
+    border: 1px solid var(--bo-line-gray);
+    background-color: var(--bo-surface-gray);
+    color: var(--bo-ink-gray);
 }
 
 .status-cancelled {
-    border: 1px solid var(--color-red-200);
-    background-color: var(--color-red-050);
-    color: var(--color-red-600);
+    border: 1px solid var(--bo-danger-line);
+    background-color: var(--bo-danger-bg);
+    color: var(--bo-danger-ink);
 }
 
 .voucher-actions {
@@ -582,14 +582,14 @@ textarea,
     content: "*";
     display: inline-block;
     margin-left: 3px;
-    color: var(--form-feedback-error-text, var(--text-color-danger, var(--color-red-600)));
+    color: var(--form-feedback-error-text, var(--text-color-danger, var(--bo-danger-ink)));
 }
 
 /* Required controls mark their own field label without page-specific classes. */
 .form-field:has(> :is(input, select, textarea)[required]) > label:not(.form-label-required)::after,
 .form-field:has(> :is(input, select, textarea)[required]) > legend:not(.form-label-required)::after {
     content: "*";
-    color: var(--form-feedback-error-text, var(--text-color-danger, var(--color-red-600)));
+    color: var(--form-feedback-error-text, var(--text-color-danger, var(--bo-danger-ink)));
 }
 
 .form-label-optional::after {
@@ -630,9 +630,9 @@ textarea,
 .form-error-summary ul { margin: var(--space-2) 0 0 var(--space-4); padding: 0; }
 .form-error-summary a { color: inherit; text-decoration: none; }
 
-.form-error { color: var(--form-feedback-error-text, var(--text-color-danger, var(--color-red-600))); }
-.form-success { color: var(--text-color-success, var(--color-green-700)); }
-.form-warning { color: var(--form-feedback-warning-text, var(--text-color-warning, var(--color-yellow-700))); }
+.form-error { color: var(--form-feedback-error-text, var(--text-color-danger, var(--bo-danger-ink))); }
+.form-success { color: var(--text-color-success, var(--bo-success-ink-2)); }
+.form-warning { color: var(--form-feedback-warning-text, var(--text-color-warning, var(--bo-warning-ink-4))); }
 
 .form-input-text,
 .fs-form-select,
@@ -660,7 +660,7 @@ textarea,
 .form-field.is-valid input,
 .form-field.is-valid select,
 .form-field.is-valid textarea {
-    border-color: var(--color-green-600);
+    border-color: var(--bo-success-fill);
 }
 
 .fc-form.is-validated input:invalid,
@@ -673,7 +673,7 @@ textarea,
 .fc-form.is-validated input:valid,
 .fc-form.is-validated select:valid,
 .fc-form.is-validated textarea:valid {
-    border-color: var(--color-green-600);
+    border-color: var(--bo-success-fill);
 }
 
 .form-field.is-warning input,

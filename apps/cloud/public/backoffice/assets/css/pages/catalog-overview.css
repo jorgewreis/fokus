@@ -13,39 +13,39 @@
 
 /* Métricas: os totais que a página já mostrava, em cartões planos com acento à esquerda. */
 .catalog-overview-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: start; gap: 16px; width: 100%; min-width: 0; margin: 0; }
-.catalog-overview-metric { position: relative; overflow: hidden; border: 1px solid var(--color-umber-200); border-radius: var(--radius-md); background: var(--color-white-050); box-shadow: none; }
-.catalog-overview-metric::before { position: absolute; inset: 0 auto 0 0; width: 3px; background: var(--catalog-metric-accent, var(--color-umber-600)); content: ""; }
-.catalog-overview-metric-products { --catalog-metric-accent: var(--color-umber-600); grid-column: span 2; }
-.catalog-overview-metric-modules { --catalog-metric-accent: var(--color-umber-700); }
-.catalog-overview-metric-plans { --catalog-metric-accent: var(--color-umber-500); }
+.catalog-overview-metric { position: relative; overflow: hidden; border: 1px solid var(--bo-line); border-radius: var(--radius-md); background: var(--bo-surface); box-shadow: none; }
+.catalog-overview-metric::before { position: absolute; inset: 0 auto 0 0; width: 3px; background: var(--catalog-metric-accent, var(--bo-accent)); content: ""; }
+.catalog-overview-metric-products { --catalog-metric-accent: var(--bo-accent); grid-column: span 2; }
+.catalog-overview-metric-modules { --catalog-metric-accent: var(--bo-accent-strong); }
+.catalog-overview-metric-plans { --catalog-metric-accent: var(--bo-accent-soft); }
 .catalog-overview-metric .fs-card-body { display: grid; grid-template-rows: auto auto 1fr; gap: 3px; min-height: 106px; padding: 12px 14px 11px 17px; }
 .catalog-overview-metric-products .fs-card-body { grid-template-rows: auto auto auto auto 1fr; min-height: 148px; }
 .catalog-overview-metric-heading { display: flex; min-height: 20px; align-items: flex-start; justify-content: space-between; gap: 8px; }
-.catalog-overview-metric-heading .fs-card-title { margin: 0; color: var(--color-umber-700); font-family: var(--font-body); font-size: .75rem; font-weight: 500; line-height: 1.4; }
-.catalog-overview-metric-icon { display: grid; flex: 0 0 28px; width: 28px; height: 28px; place-items: center; margin: -2px 0 0; border-radius: var(--radius-sm); background: var(--color-umber-100); }
+.catalog-overview-metric-heading .fs-card-title { margin: 0; color: var(--bo-ink-soft); font-family: var(--font-body); font-size: .75rem; font-weight: 500; line-height: 1.4; }
+.catalog-overview-metric-icon { display: grid; flex: 0 0 28px; width: 28px; height: 28px; place-items: center; margin: -2px 0 0; border-radius: var(--radius-sm); background: var(--bo-surface-muted); }
 .catalog-overview-metric-icon img { width: 16px; height: 16px; object-fit: contain; }
-.catalog-overview-total { color: var(--color-umber-950); font-family: var(--font-mono); font-size: 1.375rem; font-weight: 600; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.catalog-overview-total { color: var(--bo-ink); font-family: var(--font-mono); font-size: 1.375rem; font-weight: 600; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .catalog-overview-statuses { display: flex; flex-wrap: wrap; align-content: end; gap: 3px 8px; min-width: 0; padding-top: 4px; }
-.catalog-overview-status { color: var(--color-umber-700); font-size: .75rem; line-height: 1.35; }
-.catalog-overview-feature-note { margin: 4px 0 0; color: var(--color-umber-700); font-size: .75rem; line-height: 1.35; }
-.catalog-overview-distribution { display: flex; height: 8px; gap: 2px; overflow: hidden; margin: 8px 0 2px; border-radius: var(--radius-pill); background: var(--color-umber-100); }
-.catalog-overview-distribution-segment { min-width: 2px; height: 100%; background: var(--color-umber-600); }
-.catalog-overview-distribution-rascunho { background: var(--color-umber-300); }
-.catalog-overview-distribution-inativo { background: var(--color-umber-500); }
-.catalog-overview-distribution-pausado { background: var(--color-yellow-400); }
-.catalog-overview-distribution-arquivado { background: var(--color-umber-500); }
-.catalog-overview-distribution-sem_situacao { background: var(--color-umber-300); }
-.catalog-overview-distribution-empty { width: 100%; background: var(--color-umber-100); }
+.catalog-overview-status { color: var(--bo-ink-soft); font-size: .75rem; line-height: 1.35; }
+.catalog-overview-feature-note { margin: 4px 0 0; color: var(--bo-ink-soft); font-size: .75rem; line-height: 1.35; }
+.catalog-overview-distribution { display: flex; height: 8px; gap: 2px; overflow: hidden; margin: 8px 0 2px; border-radius: var(--radius-pill); background: var(--bo-surface-muted); }
+.catalog-overview-distribution-segment { min-width: 2px; height: 100%; background: var(--bo-accent); }
+.catalog-overview-distribution-rascunho { background: var(--bo-fill-strong); }
+.catalog-overview-distribution-inativo { background: var(--bo-accent-soft); }
+.catalog-overview-distribution-pausado { background: var(--bo-warning-fill); }
+.catalog-overview-distribution-arquivado { background: var(--bo-accent-soft); }
+.catalog-overview-distribution-sem_situacao { background: var(--bo-fill-strong); }
+.catalog-overview-distribution-empty { width: 100%; background: var(--bo-surface-muted); }
 
 /* Painéis com tabela: cabeçalho alinhado às células (grade nas linhas) e rolagem no painel. */
 .catalog-overview-section { width: 100%; min-width: 0; margin: 0; }
 .catalog-overview-table { min-width: 0; }
 .catalog-overview-section .fs-table { width: 100%; min-width: 760px; margin: 0; }
 /* O html[data-role="admin"] vence o fs-table-records do fokus.css (bordas pontilhadas entre colunas e texto em negrito). */
-html[data-role="admin"] .catalog-overview-section .fs-table.fs-table-records { border: 0; background: var(--color-white-050); }
+html[data-role="admin"] .catalog-overview-section .fs-table.fs-table-records { border: 0; background: var(--bo-surface); }
 html[data-role="admin"] .catalog-overview-section .fs-table.fs-table-records :is(thead, tbody, tr) { border: 0; background: none; box-shadow: none; }
-html[data-role="admin"] .catalog-overview-section .fs-table.fs-table-records :is(th, td) { padding: 10px 12px; border: 0; border-bottom: 1px solid var(--color-umber-100); background: none; box-shadow: none; color: var(--color-umber-950); font-family: var(--font-body); font-size: 13px; font-weight: 400; text-transform: none; vertical-align: middle; }
-html[data-role="admin"] .catalog-overview-section .fs-table.fs-table-records thead th { border-bottom-color: var(--color-umber-200); color: var(--color-umber-700); font-size: 12px; font-weight: 500; letter-spacing: 0; }
+html[data-role="admin"] .catalog-overview-section .fs-table.fs-table-records :is(th, td) { padding: 10px 12px; border: 0; border-bottom: 1px solid var(--bo-line-soft); background: none; box-shadow: none; color: var(--bo-ink); font-family: var(--font-body); font-size: 13px; font-weight: 400; text-transform: none; vertical-align: middle; }
+html[data-role="admin"] .catalog-overview-section .fs-table.fs-table-records thead th { border-bottom-color: var(--bo-line); color: var(--bo-ink-soft); font-size: 12px; font-weight: 500; letter-spacing: 0; }
 html[data-role="admin"] .catalog-overview-section .fs-table.fs-table-records :is(th, td):first-child { padding-left: 20px; }
 html[data-role="admin"] .catalog-overview-section .fs-table.fs-table-records tbody tr:last-child > td { border-bottom: 0; }
 html[data-role="admin"] .catalog-overview-section .fs-table.fs-table-records td strong { width: auto; font-weight: 600; }
@@ -56,7 +56,7 @@ html[data-role="admin"] .catalog-overview-section .fs-table.fs-table-records .ba
 .catalog-overview-section[aria-labelledby="catalog-history-title"] .fs-table tbody tr { display: grid; grid-template-columns: 19% 12% 18% 23% 28%; }
 .catalog-overview-empty { margin: 0; }
 .catalog-overview-product { display: flex; flex-direction: column; gap: 2px; }
-html[data-role="admin"] .catalog-overview-section .catalog-overview-product small { color: var(--color-umber-700); font-weight: 400; }
+html[data-role="admin"] .catalog-overview-section .catalog-overview-product small { color: var(--bo-ink-soft); font-weight: 400; }
 .catalog-overview-reason { min-width: 180px; max-width: 420px; white-space: normal; }
 
 @media (max-width: 760px) {

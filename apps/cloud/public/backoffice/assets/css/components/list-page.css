@@ -22,16 +22,16 @@
  */
 html[data-role="admin"] .backoffice-list-page,
 html[data-role="admin"] .backoffice-list-drawer {
-    --backoffice-list-ink: var(--color-umber-950);
-    --backoffice-list-ink-soft: var(--color-umber-700);
-    --backoffice-list-line: var(--color-umber-200);
-    --backoffice-list-line-soft: var(--color-umber-100);
-    --backoffice-list-control-line: var(--color-umber-500);
-    --backoffice-list-surface: var(--color-white-050);
-    --backoffice-list-canvas: var(--color-umber-050);
-    --backoffice-list-hover: var(--color-umber-050);
-    --backoffice-list-focus: var(--admin-signal);
-    --backoffice-list-focus-keyline: var(--color-umber-950);
+    --backoffice-list-ink: var(--bo-ink);
+    --backoffice-list-ink-soft: var(--bo-ink-soft);
+    --backoffice-list-line: var(--bo-line);
+    --backoffice-list-line-soft: var(--bo-line-soft);
+    --backoffice-list-control-line: var(--bo-control-line);
+    --backoffice-list-surface: var(--bo-surface);
+    --backoffice-list-canvas: var(--bo-canvas-alt);
+    --backoffice-list-hover: var(--bo-surface-subtle);
+    --backoffice-list-focus: var(--bo-focus);
+    --backoffice-list-focus-keyline: var(--bo-focus-keyline);
     --backoffice-list-control-height: 36px;
 }
 
@@ -86,7 +86,7 @@ html[data-role="admin"] .backoffice-list-header .fs-page-header-display {
 }
 html[data-role="admin"] .backoffice-list-header .fs-page-header-display > span {
     margin: 0;
-    color: var(--color-umber-600);
+    color: var(--bo-ink-muted);
     font-family: var(--font-body);
     font-size: 12px;
     font-weight: 600;
@@ -153,7 +153,7 @@ html[data-role="admin"] .backoffice-list-page .fs-btn > img {
 }
 /* Ícone escuro do Streamline sobre o botão carvão: fica claro como o texto. */
 html[data-role="admin"] .backoffice-list-page .fs-btn-primary > img {
-    filter: brightness(0) invert(1);
+    filter: var(--bo-icon-on-primary-filter);
 }
 
 /* ---------- Abas entre listas da mesma página (Pagamentos) ---------- */
@@ -216,7 +216,7 @@ html[data-role="admin"] .backoffice-list-panel {
     border: 1px solid var(--backoffice-list-line);
     border-radius: var(--radius-card);
     background: var(--backoffice-list-surface);
-    box-shadow: 0 1px 2px color-mix(in srgb, var(--color-umber-950) 6%, transparent);
+    box-shadow: 0 1px 2px color-mix(in srgb, var(--bo-shadow) 6%, transparent);
 }
 html[data-role="admin"] .backoffice-list-panel__head {
     display: flex;
@@ -311,7 +311,7 @@ html[data-role="admin"] :is(.backoffice-list-toolbar, .backoffice-list-drawer) :
     height: var(--backoffice-list-control-height);
 }
 html[data-role="admin"] :is(.backoffice-list-toolbar, .backoffice-list-drawer) .fs-form-control::placeholder {
-    color: var(--color-umber-600);
+    color: var(--bo-ink-muted);
     opacity: 1;
 }
 html[data-role="admin"] .backoffice-list-toolbar .fs-input-group-subtle > .fs-form-control {
@@ -668,7 +668,7 @@ html[data-role="admin"] .backoffice-skeleton {
     width: 100%;
     height: 12px;
     border-radius: var(--radius-sm);
-    background: var(--backoffice-list-line-soft);
+    background: var(--bo-skeleton);
 }
 html[data-role="admin"] .backoffice-skeleton--short {
     width: 60%;
@@ -698,7 +698,7 @@ html[data-role="admin"] .backoffice-skeleton--action {
     html[data-role="admin"] .backoffice-skeleton::after {
         position: absolute;
         inset: 0;
-        background: linear-gradient(90deg, transparent, var(--color-white-300), transparent);
+        background: linear-gradient(90deg, transparent, var(--bo-skeleton-shine), transparent);
         content: "";
         transform: translateX(-100%);
         animation: backoffice-skeleton-shine 1.6s ease-in-out infinite;
@@ -751,13 +751,13 @@ html[data-role="admin"] .backoffice-list-state > .fs-btn {
 html[data-role="admin"] .backoffice-list-state--error {
     margin: 16px 20px;
     padding: 20px;
-    border: 1px solid var(--color-red-200);
+    border: 1px solid var(--bo-danger-line);
     border-radius: var(--radius-md);
-    background: var(--color-red-050);
+    background: var(--bo-danger-bg);
 }
 html[data-role="admin"] .backoffice-list-state--error .backoffice-list-state__title,
 html[data-role="admin"] .backoffice-list-state--error .backoffice-list-state__text {
-    color: var(--color-red-800);
+    color: var(--bo-danger-ink);
 }
 
 /* Rodapé: resumo à esquerda, paginação compartilhada à direita. */
@@ -822,9 +822,9 @@ html[data-role="admin"] .backoffice-list-panel__footer {
 /* ---------- Status por tom ---------- */
 /* O texto do status continua legível sem cor; o ponto é só decorativo. */
 html[data-role="admin"] .fs-badge.backoffice-status {
-    --fs-badge-bg: var(--color-umber-100);
-    --fs-badge-color: var(--color-umber-800);
-    --fs-badge-border: color-mix(in srgb, var(--color-umber-800) 22%, transparent);
+    --fs-badge-bg: var(--bo-badge-neutral-bg);
+    --fs-badge-color: var(--bo-badge-neutral-ink);
+    --fs-badge-border: color-mix(in srgb, var(--bo-badge-neutral-ink) 22%, transparent);
     gap: 6px;
     min-height: 22px;
     padding: 2px 9px 2px 8px;
@@ -843,24 +843,24 @@ html[data-role="admin"] .fs-badge.backoffice-status::before {
     content: "";
 }
 html[data-role="admin"] .fs-badge.backoffice-status[data-tone="success"] {
-    --fs-badge-bg: var(--color-green-050);
-    --fs-badge-color: var(--color-green-900);
-    --fs-badge-border: color-mix(in srgb, var(--color-green-900) 22%, transparent);
+    --fs-badge-bg: var(--bo-success-bg);
+    --fs-badge-color: var(--bo-success-ink);
+    --fs-badge-border: color-mix(in srgb, var(--bo-success-ink) 22%, transparent);
 }
 html[data-role="admin"] .fs-badge.backoffice-status[data-tone="info"] {
-    --fs-badge-bg: var(--color-blue-050);
-    --fs-badge-color: var(--color-blue-900);
-    --fs-badge-border: color-mix(in srgb, var(--color-blue-900) 22%, transparent);
+    --fs-badge-bg: var(--bo-info-bg);
+    --fs-badge-color: var(--bo-info-ink);
+    --fs-badge-border: color-mix(in srgb, var(--bo-info-ink) 22%, transparent);
 }
 html[data-role="admin"] .fs-badge.backoffice-status[data-tone="warning"] {
-    --fs-badge-bg: var(--color-yellow-100);
-    --fs-badge-color: var(--color-yellow-900);
-    --fs-badge-border: color-mix(in srgb, var(--color-yellow-900) 22%, transparent);
+    --fs-badge-bg: var(--bo-warning-bg);
+    --fs-badge-color: var(--bo-warning-ink);
+    --fs-badge-border: color-mix(in srgb, var(--bo-warning-ink) 22%, transparent);
 }
 html[data-role="admin"] .fs-badge.backoffice-status[data-tone="danger"] {
-    --fs-badge-bg: var(--color-red-050);
-    --fs-badge-color: var(--color-red-800);
-    --fs-badge-border: color-mix(in srgb, var(--color-red-800) 22%, transparent);
+    --fs-badge-bg: var(--bo-danger-bg);
+    --fs-badge-color: var(--bo-danger-ink);
+    --fs-badge-border: color-mix(in srgb, var(--bo-danger-ink) 22%, transparent);
 }
 
 /* ---------- Drawer de detalhe e de criação ---------- */
@@ -877,7 +877,7 @@ html[data-role="admin"] .backoffice-list-drawer > .fs-offcanvas-header {
     background: var(--backoffice-list-surface);
 }
 html[data-role="admin"] .backoffice-list-drawer__kicker {
-    color: var(--color-umber-600);
+    color: var(--bo-ink-muted);
     font-size: 12px;
     font-weight: 600;
     letter-spacing: 0.08em;
@@ -1055,6 +1055,7 @@ html[data-role="admin"] .backoffice-list-drawer details > summary::before {
     height: 14px;
     background: url("/backoffice/assets/icons/Arrow-Button-Down--Streamline-Ultimate-Bold.png") center / contain no-repeat;
     content: "";
+    filter: var(--bo-icon-filter);
     transform: rotate(-90deg);
     transition: transform var(--motion-duration-fast) var(--motion-ease-out);
 }
