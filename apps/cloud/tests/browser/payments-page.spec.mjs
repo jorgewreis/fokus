@@ -122,6 +122,9 @@ test('console financeiro pagina, filtra e conclui ações pelos drawers', async 
     await expect(page.locator('#billing-message')).toContainText('concluída');
     await expect(page.locator('#billing-detail-sections')).toContainText('Em revisão');
     await page.locator('#billing-drawer-close').click();
+    // REI-792 etapa 5a: a lista foi redesenhada; o foco vai para o botão novo da mesma linha.
+    await expect(page.locator('#billing-drawer')).toBeHidden();
+    await expect(page.locator('#billing-reconciliation-list [data-billing-detail="reconciliation:RCA_VISUAL_01"]')).toBeFocused();
 
     await page.locator('#billing-refunds-tab').click();
     await expect(page.locator('#billing-refunds-panel')).toBeVisible();

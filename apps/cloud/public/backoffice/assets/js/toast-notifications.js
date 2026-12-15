@@ -26,14 +26,23 @@
         const toast = document.createElement("div");
         toast.className = `fs-toast fs-toast-${variant} fs-backoffice-toast`;
         toast.setAttribute("role", variant === "danger" ? "alert" : "status");
+        // REI-792 etapa 5a: erro e aviso ficam até o usuário fechar (WCAG 2.2.1).
+        const persistent = variant === "danger" || variant === "warning";
         toast.setAttribute("data-delay", String(delay));
-        toast.setAttribute("data-toast-progress", "true");
+        toast.setAttribute("data-autohide", persistent ? "false" : "true");
+        toast.setAttribute("data-toast-progress", persistent ? "false" : "true");
         toast.innerHTML = `<div class="fs-toast-header"><div class="fs-toast-heading"><span class="fs-toast-title"></span></div><button class="fs-btn-close fs-toast-close" type="button" data-fs-dismiss="toast" aria-label="Fechar mensagem"></button></div><div class="fs-toast-body"></div><div class="fs-toast-progress" aria-hidden="true"></div>`;
         toast.querySelector(".fs-toast-title").textContent = titleMap[variant];
         toast.querySelector(".fs-toast-body").textContent = message;
         container().append(toast);
 
         const instance = new window.FokusStyles.Toast(toast);
+        // O construtor do FokusStyles grava role="status" e aria-live="polite" em
+        // todo toast; o erro precisa ser anunciado na hora.
+        if (variant === "danger") {
+            toast.setAttribute("role", "alert");
+            toast.setAttribute("aria-live", "assertive");
+        }
         active.set(toast, instance);
         toast.addEventListener("fs:toast:hidden", () => {
             instance.dispose();
