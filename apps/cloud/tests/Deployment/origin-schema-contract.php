@@ -261,6 +261,8 @@ function originAssertSchemaDelta(array $before, array $after, bool $reversed = f
         ['usage_snapshots', 'usage_snapshots_credential_id_foreign'],
         ['voucher_redemption_reservations', 'voucher_reservations_code_status_idx'], ['voucher_redemption_reservations', 'voucher_reservations_voucher_code_id_foreign'],
         ['voucher_redemptions', 'voucher_redemptions_voucher_code_unique'], ['voucher_redemptions', 'voucher_redemptions_voucher_code_id_foreign'],
+        // Audit system-events and summary filter (2026_12_15_000002): additive index only.
+        ['platform_audit_events', 'pae_actor_created_idx'],
     ];
     foreach (['indexes', 'foreign_keys', 'tables'] as $kind) {
         $retained = array_values(array_filter($after[$kind], fn ($row) => ! in_array($row[0], $newTables, true)
@@ -305,6 +307,11 @@ function originAssertSchemaDelta(array $before, array $after, bool $reversed = f
             ['voucher_codes', 'voucher_codes_batch_serial_unique', 0, 2, 'serial', 'A', null, 'BTREE', 'YES', null],
             ['voucher_codes', 'voucher_codes_code_hash_unique', 0, 1, 'code_hash', 'A', null, 'BTREE', 'YES', null],
         ]), 'voucher code unique keys changed');
+        $auditActorIndex = array_values(array_filter($after['indexes'], fn ($row) => $row[0] === 'platform_audit_events' && $row[1] === 'pae_actor_created_idx'));
+        originRequire(originNormalizeMetadata($auditActorIndex) === originNormalizeMetadata([
+            ['platform_audit_events', 'pae_actor_created_idx', 1, 1, 'actor_type', 'A', null, 'BTREE', 'YES', null],
+            ['platform_audit_events', 'pae_actor_created_idx', 1, 2, 'created_at', 'A', null, 'BTREE', 'YES', null],
+        ]), 'audit actor and period index changed');
         $index = array_values(array_filter($after['indexes'], fn ($row) => $row[0] === 'law_cases' && $row[1] === 'law_cases_last_official_movement_at_index'));
         originRequire(count($index) === 1 && $index[0][2] === 1 && $index[0][3] === 1 && $index[0][4] === 'last_official_movement_at', 'projection index definition changed');
         $productIndex = array_values(array_filter($after['indexes'], fn ($row) => $row[0] === 'interest_product_index' && $row[1] === 'interest_product_index_product_code_interest_id_index'));

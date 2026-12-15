@@ -134,6 +134,10 @@ class AuditContractTest extends TestCase
     public function test_historical_audit_rows_are_scrubbed_and_get_180_day_expiration(): void
     {
         $migration = require base_path('database/migrations/2026_09_24_000100_unify_audit_contract_and_scrub_legacy_data.php');
+        // Ordem real de rollback: o índice de origem e período (2026_12_15_000002) usa
+        // actor_type e sai antes da migração que cria a coluna.
+        $actorIndex = require base_path('database/migrations/2026_12_15_000002_add_actor_created_index_to_platform_audit_events.php');
+        $actorIndex->down();
         $migration->down();
         Schema::table('platform_audit_events', function (\Illuminate\Database\Schema\Blueprint $table): void {
             $table->timestamp('expires_at')->nullable()->change();
@@ -146,6 +150,7 @@ class AuditContractTest extends TestCase
             'created_at' => $createdAt, 'expires_at' => null,
         ]);
         $migration->up();
+        $actorIndex->up();
 
         $event = DB::table('platform_audit_events')->where('action', 'billing.legacy_event')->first();
         $this->assertSame('system', $event->actor_type);

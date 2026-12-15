@@ -159,6 +159,8 @@ Campos alvo:
 
 Retencao: 180 dias.
 
+Índices: `(company_id, created_at)`, `(action, created_at)`, `pae_expires_idx` (`expires_at`), a chave estrangeira de `platform_admin_id` e `pae_actor_created_idx` (`actor_type`, `created_at`), usado por Eventos do sistema e pelas contagens da Auditoria (`2026_12_15_000002`).
+
 O serviço de auditoria compartilhado grava também em `audit_events` para ações
 no contexto da empresa, preservando os limites de leitura atuais. Os dois
 gravadores produzem estados JSON, representam lados inexistentes como `{}` e
