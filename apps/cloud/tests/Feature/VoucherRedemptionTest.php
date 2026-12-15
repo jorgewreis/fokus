@@ -6,6 +6,7 @@ use App\Models\PlatformAdmin;
 use App\Models\PlatformRole;
 use App\Models\User;
 use App\Services\PrefixedUlid;
+use App\Services\VoucherAttemptLimiter;
 use App\Services\VoucherManager;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Config;
@@ -13,6 +14,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Str;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
 
@@ -543,6 +546,50 @@ class VoucherRedemptionTest extends TestCase
                 ->assertJsonPath('message', 'Voucher arquivado não pode ser reativado nem pausado.');
             $this->assertSame('encerrada', DB::table('vouchers')->where('id', $voucherId)->value('status'));
         }
+    }
+
+    public function test_repeated_failed_voucher_attempts_are_limited_and_the_limit_expires(): void
+    {
+        Config::set('services.vouchers.failed_attempts', 3);
+        Config::set('services.vouchers.failed_attempts_decay_seconds', 600);
+        [$user, $companyId] = $this->customerContext();
+        $admin = $this->platformAdmin();
+        [$product, $plan] = $this->voucher($admin, 'LIMITEVALIDO');
+        Http::fake();
+        $payload = [
+            'product_code' => $product->code, 'items' => $this->planItems(), 'cycle' => 'monthly',
+            'selection_mode' => 'plan', 'plan_code' => $plan->code,
+        ];
+        $checkout = fn (string $code) => $this->actingAs($user)->withSession(['active_company_id' => $companyId])
+            ->postJson('/api/subscriptions/checkout', [...$payload, 'voucher_code' => $code.'-'.Str::random(6)]);
+
+        foreach ([1, 2, 3] as $attempt) {
+            $checkout('NAOEXISTE')->assertUnprocessable()->assertJsonPath('message', 'Voucher inválido ou indisponível.');
+        }
+        $checkout('NAOEXISTE')->assertStatus(429)->assertJsonPath('message', VoucherAttemptLimiter::MESSAGE);
+        // Bloqueado também para um código válido: o limite vale para a empresa, não para o código.
+        $this->actingAs($user)->withSession(['active_company_id' => $companyId])
+            ->postJson('/api/subscriptions/checkout', [...$payload, 'voucher_code' => 'LIMITEVALIDO'])
+            ->assertStatus(429);
+        $this->assertDatabaseCount('billing_checkout_attempts', 0);
+        $this->assertDatabaseCount('voucher_redemption_reservations', 0);
+        Http::assertNothingSent();
+
+        $this->travel(601)->seconds();
+        $checkout('NAOEXISTE')->assertUnprocessable()->assertJsonPath('message', 'Voucher inválido ou indisponível.');
+    }
+
+    public function test_successful_voucher_lookup_does_not_consume_the_failure_limit(): void
+    {
+        Config::set('services.vouchers.failed_attempts', 1);
+        [$user, $companyId] = $this->customerContext();
+        $admin = $this->platformAdmin();
+        $this->voucher($admin, 'SUCESSO5A', limit: 5);
+        $this->checkoutWithVoucher($user, $companyId, 'SUCESSO5A');
+
+        $this->assertSame(0, RateLimiter::attempts('voucher-failures:company:'.$companyId));
+        $this->assertSame(0, RateLimiter::attempts('voucher-failures:user:'.$user->id));
+        $this->assertFalse(RateLimiter::tooManyAttempts('voucher-failures:company:'.$companyId, 1));
     }
 
     private function checkoutWithVoucher(User $user, string $companyId, string $code): string
