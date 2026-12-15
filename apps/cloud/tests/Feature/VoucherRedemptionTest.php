@@ -707,6 +707,39 @@ class VoucherRedemptionTest extends TestCase
         }
     }
 
+    public function test_paused_or_archived_batch_voucher_refuses_every_code_of_the_batch(): void
+    {
+        [, $companyId] = $this->customerContext();
+        $admin = $this->platformAdmin();
+        $voucherId = $this->batchVoucher($admin);
+        [$batch, $codes] = $this->generatedBatch($voucherId, $admin, 2);
+        DB::table('voucher_code_batches')->where('id', $batch->id)->update(['status' => 'ativo', 'activated_at' => now()]);
+        $product = DB::table('products')->where('code', 'law')->first();
+        $manager = app(VoucherManager::class);
+        $find = fn (string $code) => fn () => $manager->findEligible($code, $product->id, $companyId, $this->moduleCodes(), 'law-advocacia');
+        $this->assertSame($voucherId, $find($codes[0])()->id);
+
+        // Pausa pela API do backoffice: nenhum código do lote vale, nem os que ninguém usou.
+        $this->actingAs($admin, 'platform')->patchJson('/api/backoffice/vouchers/'.$voucherId, ['status' => 'suspensa'])->assertOk();
+        $this->assertDatabaseHas('vouchers', ['id' => $voucherId, 'status' => 'suspensa']);
+        foreach ($codes as $code) {
+            $this->assertVoucherRefused($find($code));
+        }
+
+        // Reativado, o lote volta a valer.
+        $this->actingAs($admin, 'platform')->patchJson('/api/backoffice/vouchers/'.$voucherId, ['status' => 'ativa'])->assertOk();
+        $this->assertSame($voucherId, $find($codes[1])()->id);
+
+        // Arquivado, o lote não vale mais e o voucher não pode ser reativado.
+        $this->actingAs($admin, 'platform')->postJson('/api/backoffice/vouchers/'.$voucherId.'/archive', ['reason' => 'Campanha encerrada.'])->assertOk();
+        $this->assertDatabaseHas('vouchers', ['id' => $voucherId, 'status' => 'encerrada']);
+        foreach ($codes as $code) {
+            $this->assertVoucherRefused($find($code));
+        }
+        $this->actingAs($admin, 'platform')->patchJson('/api/backoffice/vouchers/'.$voucherId, ['status' => 'ativa'])->assertUnprocessable();
+        $this->assertSame(0, DB::table('voucher_redemption_reservations')->where('voucher_id', $voucherId)->count());
+    }
+
     public function test_single_voucher_code_cannot_use_the_batch_format(): void
     {
         $admin = $this->platformAdmin();
