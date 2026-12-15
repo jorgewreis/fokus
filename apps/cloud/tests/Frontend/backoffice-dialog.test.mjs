@@ -327,6 +327,33 @@ test('um segundo pedido com um diálogo aberto devolve false sem abrir outro', a
     assert.equal(await first, true);
 });
 
+test('a resposta sai no clique, antes do evento close do navegador', async () => {
+    for (const button of ['cancel', 'confirm']) {
+        const env = createEnvironment();
+        let answered = null;
+        const answer = env.api.confirm(destructive).then((value) => { answered = value; return value; });
+        env.click(env.button(button));
+        // Só microtarefas: o close do FakeDialog, como o do navegador, chega numa tarefa depois.
+        for (let i = 0; i < 5; i += 1) await Promise.resolve();
+        assert.equal(answered, button === 'confirm', `${button}: respondido antes do evento close`);
+        assert.equal(env.api.isOpen(), false);
+        await answer;
+    }
+});
+
+test('pedido logo depois de fechar, antes do evento close, abre o novo diálogo', async () => {
+    const env = createEnvironment();
+    const first = env.api.confirm(destructive);
+    // Cancelar fecha o <dialog> na hora; o evento close só chega numa tarefa seguinte.
+    env.click(env.button('cancel'));
+    const second = env.api.confirm({ title: 'Sair sem salvar?' });
+    assert.equal(await first, false);
+    assert.equal(await pending(second), 'pendente', 'o segundo pedido abriu em vez de ser recusado');
+    assert.equal(env.document.body.children.filter((node) => node instanceof FakeDialog).length, 1);
+    env.click(env.button('confirm'));
+    assert.equal(await second, true);
+});
+
 test('guarda do bfcache: suspensão fecha com false e documento inerte não abre diálogo', async () => {
     const env = createEnvironment();
     const answer = env.api.confirm(destructive);
