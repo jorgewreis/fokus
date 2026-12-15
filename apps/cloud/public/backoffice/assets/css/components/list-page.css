@@ -1,8 +1,8 @@
 /*
- * Página de lista do backoffice no padrão do Fokus Law (REI-792, etapa 4b).
+ * Página de lista do backoffice no padrão do Fokus Law (REI-792, etapas 4b e 4c).
  *
  * Primeira página: Assinaturas; a segunda, Pagamentos (com abas); a terceira, Vouchers
- * (várias ações por linha). As demais listagens reutilizam as mesmas classes
+ * (várias ações por linha); a quarta, Empresas (foco preservado ao redesenhar). As demais listagens reutilizam as mesmas classes
  * (backoffice-list-*, backoffice-data-table, backoffice-status, backoffice-list-drawer);
  * o roteiro está em
  * docs/03-architecture/backoffice-ui-patterns.md, seção "Página de lista".
