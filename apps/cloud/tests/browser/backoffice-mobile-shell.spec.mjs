@@ -1,16 +1,19 @@
 import { test, expect } from '@playwright/test';
 
-for (const width of [320, 375, 700]) {
+// REI-792 etapa 4a: no celular o trilho sai e o botão do cabeçalho abre o menu
+// completo num diálogo nativo (como no Law), gerado do registro de páginas.
+for (const width of [320, 375, 700, 760]) {
     test(`o menu móvel não cobre o cabeçalho ou o conteúdo em ${width}px`, async ({ page }) => {
         await page.setViewportSize({ width, height: 812 });
         await page.mouse.move(width - 10, 800);
         await page.goto('/backoffice/empresas');
-        const sidebar = page.locator('#sidebar');
-        const toggle = page.locator('.mobile-sidebar-toggle');
+        const toggle = page.getByRole('button', { name: 'Abrir menu de navegação' });
+        const dialog = page.locator('#backoffice-mobile-navigation');
         const title = page.locator('#companies-page-title');
         const user = page.locator('.admin-header-user');
-        await expect(sidebar).toHaveClass(/single/);
+        await expect(page.locator('#sidebar')).toBeHidden();
         await expect(title).toBeVisible();
+        await expect(toggle).toBeVisible();
         const boxes = await Promise.all([toggle.boundingBox(), title.boundingBox(), user.boundingBox()]);
         const [menuBox, titleBox, userBox] = boxes;
         expect(menuBox).not.toBeNull();
@@ -18,19 +21,37 @@ for (const width of [320, 375, 700]) {
         expect(userBox).not.toBeNull();
         expect(menuBox.y + menuBox.height).toBeLessThanOrEqual(titleBox.y);
         expect(menuBox.x + menuBox.width).toBeLessThanOrEqual(userBox.x);
+        expect(menuBox.x).toBeGreaterThanOrEqual(0);
         const avatarBox = await page.locator('.admin-user-avatar').boundingBox();
         expect(avatarBox.width).toBe(36);
         expect(avatarBox.height).toBe(36);
         expect(userBox.x + userBox.width).toBeLessThanOrEqual(width);
+        // O conteúdo começa na borda: nada reservado para o trilho escondido.
+        expect((await page.locator('.container-content').boundingBox()).x).toBe(0);
+
         await toggle.focus();
         await expect(toggle).toBeFocused();
-        await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-        await page.keyboard.press('Enter');
         await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+        await expect(toggle).toHaveAttribute('aria-haspopup', 'dialog');
+        await expect(toggle).toHaveCSS('outline-width', '3px');
+        await page.keyboard.press('Enter');
+        await expect(dialog).toBeVisible();
+        await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+        await expect(dialog.getByRole('link', { name: 'Empresas' })).toHaveAttribute('aria-current', 'page');
+        await expect(dialog.getByRole('link', { name: 'Empresas' })).toBeFocused();
+        // Só um item atual visível: o painel escondido não duplica o menu do diálogo.
+        await expect(page.locator('[data-page-link][aria-current="page"]:visible')).toHaveCount(1);
+        await page.keyboard.press('Escape');
+        await expect(dialog).toBeHidden();
+        await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+        await expect(toggle).toBeFocused();
+        await expect(dialog.getByRole('link')).toHaveCount(0);
         await page.keyboard.press('Enter');
         await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-        await page.keyboard.press('Enter');
+        await dialog.getByRole('button', { name: 'Fechar' }).click();
         await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+        await expect(toggle).toBeFocused();
+
         const content = page.locator('.container-content');
         await content.evaluate((element) => { element.scrollTop = 250; });
         await expect.poll(() => content.evaluate((element) => Math.round(element.scrollTop))).toBeGreaterThan(0);
@@ -41,6 +62,31 @@ for (const width of [320, 375, 700]) {
         expect(header.y + header.height).toBeGreaterThanOrEqual(afterScroll.y + afterScroll.height);
     });
 }
+
+test('o menu móvel lista todos os módulos do perfil e navega pelo link', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto('/backoffice/empresas');
+    await expect(page.locator('#companies-page-title')).toBeVisible();
+    await page.getByRole('button', { name: 'Abrir menu de navegação' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Navegação' });
+    await expect(dialog).toBeVisible();
+    const menu = dialog.getByRole('navigation', { name: 'Navegação móvel' });
+    await expect(menu.getByRole('heading')).toHaveText(['Início', 'Cadastros', 'Catálogo', 'Financeiro', 'Auditoria']);
+    // O perfil padrão do servidor de teste não tem pagamentos, vouchers nem interessados.
+    await expect(menu.getByRole('link', { name: 'Pagamentos' })).toHaveCount(0);
+    await expect(menu.getByRole('link', { name: 'Vouchers' })).toHaveCount(0);
+    await expect(menu.getByRole('link', { name: 'Interessados' })).toHaveCount(0);
+    const menuBox = await dialog.boundingBox();
+    expect(menuBox.x).toBe(0);
+    expect(menuBox.width).toBeLessThanOrEqual(375);
+    await menu.getByRole('link', { name: 'Módulos', exact: true }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page.locator('#page-content')).toHaveAttribute('data-backoffice-page', 'modules');
+    await expect(page).toHaveURL(/\/backoffice\/modulos$/);
+    await page.getByRole('button', { name: 'Abrir menu de navegação' }).click();
+    await expect(dialog.getByRole('link', { name: 'Módulos', exact: true })).toHaveAttribute('aria-current', 'page');
+    await expect(dialog.getByRole('link', { name: 'Módulos', exact: true })).toBeFocused();
+});
 
 for (const width of [320, 375]) {
     for (const [route, inputId] of [['empresas', 'company-query'], ['produtos', 'product-search'], ['modulos', 'module-query']]) {

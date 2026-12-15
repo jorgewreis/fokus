@@ -85,12 +85,3 @@
     border: 0;
     background: transparent;
 }
-
-    .container-page.single .container-content {
-        width: calc(100% - 110px);
-        left: 100px;
-    }
-    .container-page.expanded .container-content {
-        width: calc(100% - 330px);
-        left: 320px;
-    }

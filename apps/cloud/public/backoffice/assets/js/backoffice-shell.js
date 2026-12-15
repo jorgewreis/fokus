@@ -1,290 +1,104 @@
 (() => {
     const pageContent = document.querySelector("#page-content");
-    const sidebarButtons = document.querySelectorAll(
-        "[data-sidebar-item]",
-    );
     // O mapa de rotas e a versão dos fragmentos ficam só em backoffice-router.js (REI-793).
-    const nameParticles = new Set([
-        "de",
-        "da",
-        "do",
-        "das",
-        "dos",
-        "e",
-    ]);
-    const sidebar = document.querySelector("#sidebar");
-    const containerPage = document.querySelector(".container-page");
-    const mobileSidebarToggle = document.querySelector(
-        ".mobile-sidebar-toggle",
-    );
-    const mobileSidebarToggleIcon = mobileSidebarToggle.querySelector(
-        "img",
-    );
-    const responsiveSidebarQuery = window.matchMedia(
-        "(max-width: 1919px)",
-    );
-    // A lateral recolhe logo depois que o ponteiro ou o foco saem dela, nunca sozinha
-    // minutos depois, por cima do conteúdo que o usuário está lendo (REI-793).
-    const sidebarCollapseDelay = 400;
-    const sidebarRevealDelay = 320;
-    const sidebarOpacityDelay = 260;
-    const sidebarScaleDelay = 300;
-    const sidebarCollapseTransitionDelay = 520;
-    let sidebarCollapseTimer;
-    let sidebarFooterRevealTimer;
-    let sidebarFooterOpacityTimer;
-    let sidebarFooterScaleTimer;
-    let sidebarCollapseTransitionTimer;
-    let sidebarViewportSyncTimer;
+    /*
+     * Navegação (REI-792, etapa 4a): trilho de módulos, painel e menu do
+     * celular são desenhados a partir do registro de páginas do router
+     * (window.BackofficeNavigation). O shell não guarda lista de páginas.
+     */
+    const navigation = window.BackofficeNavigation;
+    const shell = document.querySelector(".admin-shell");
+    const railNav = document.querySelector("[data-backoffice-rail]");
+    const panelNav = document.querySelector("[data-backoffice-panel]");
+    const panelToggle = document.querySelector("[data-backoffice-panel-toggle]");
+    const panelToggleIcon = panelToggle?.querySelector("img");
+    const mobileMenu = document.querySelector("#backoffice-mobile-navigation");
+    const mobileMenuNav = mobileMenu?.querySelector("[data-backoffice-mobile-navigation]");
+    const mobileMenuOpen = document.querySelector("[data-backoffice-mobile-open]");
+    const mobileMenuClose = mobileMenu?.querySelector("[data-backoffice-mobile-close]");
+    // Painel aberto em telas largas; em tablet e notebook começa recolhido.
+    const widePanelQuery = window.matchMedia("(min-width: 1280px)");
+    const panelIcons = {
+        expanded: "/backoffice/assets/icons/Sidebar-Collapes--Streamline-Ultimate.png?v=20260915-sidebar-icons-v2",
+        collapsed: "/backoffice/assets/icons/Sidebar-Expand--Streamline-Ultimate.png?v=20260915-sidebar-icons-v2",
+    };
+    let navigationModel = [];
+    let activeNavigation = { activePageId: null, requestedPageId: null };
+    let panelChoice = null;
 
-    function isSidebarResponsive() {
-        return responsiveSidebarQuery.matches;
+    function setPanelState(state) {
+        shell.dataset.panelState = state;
+        const expanded = state === "expanded";
+        panelToggle?.setAttribute("aria-expanded", String(expanded));
+        panelToggle?.setAttribute("aria-label", expanded ? "Recolher painel de navegação" : "Expandir painel de navegação");
+        if (panelToggleIcon) panelToggleIcon.src = expanded ? panelIcons.expanded : panelIcons.collapsed;
     }
 
-    function cancelSidebarCollapse() {
-        window.clearTimeout(sidebarCollapseTimer);
-        sidebarCollapseTimer = undefined;
+    function syncPanelToViewport() {
+        setPanelState(panelChoice || (widePanelQuery.matches ? "expanded" : "collapsed"));
     }
 
-    function cancelSidebarCollapseTransition() {
-        window.clearTimeout(sidebarCollapseTransitionTimer);
-        sidebarCollapseTransitionTimer = undefined;
-        window.clearTimeout(sidebarFooterScaleTimer);
-        sidebarFooterScaleTimer = undefined;
-        sidebar.classList.remove("is-collapsing");
+    function renderNavigation() {
+        const { activePageId, requestedPageId } = activeNavigation;
+        railNav.innerHTML = navigation.railMarkup(navigationModel, activePageId);
+        panelNav.innerHTML = navigation.panelMarkup(navigationModel, activePageId, requestedPageId);
+        if (mobileMenu?.open) mobileMenuNav.innerHTML = navigation.mobileMarkup(navigationModel, activePageId);
     }
 
-    function cancelSidebarFooterReveal() {
-        window.clearTimeout(sidebarFooterRevealTimer);
-        window.clearTimeout(sidebarFooterOpacityTimer);
-        window.clearTimeout(sidebarFooterScaleTimer);
-        sidebarFooterRevealTimer = undefined;
-        sidebarFooterOpacityTimer = undefined;
-        sidebarFooterScaleTimer = undefined;
-        sidebar.classList.remove("sidebar-footer-ready");
-        sidebar.classList.remove("sidebar-footer-visible");
-        sidebar.classList.remove("sidebar-labels-ready");
-        sidebar.classList.remove("sidebar-labels-visible");
-        sidebar.classList.remove("sidebar-interactive-ready");
+    function closeMobileMenu({ restoreFocus = true } = {}) {
+        if (!mobileMenu?.open) return;
+        if (!restoreFocus) mobileMenu.dataset.skipFocusRestore = "true";
+        mobileMenu.close();
     }
 
-    function expandSidebar() {
-        if (!isSidebarResponsive()) {
-            return;
-        }
-
-        cancelSidebarCollapse();
-        cancelSidebarCollapseTransition();
-        sidebar.classList.add("expanded");
-        sidebar.classList.remove("single");
-        if (!sidebar.classList.contains("sidebar-labels-ready")) {
-            cancelSidebarFooterReveal();
-            sidebarFooterRevealTimer = window.setTimeout(() => {
-                sidebar.classList.add("sidebar-footer-ready");
-                sidebar.classList.add("sidebar-labels-ready");
-                sidebarFooterOpacityTimer = window.setTimeout(() => {
-                    sidebar.classList.add("sidebar-footer-visible");
-                    sidebar.classList.add("sidebar-labels-visible");
-                    sidebar.classList.add("sidebar-interactive-ready");
-                    sidebarFooterOpacityTimer = undefined;
-                }, sidebarOpacityDelay);
-                sidebarFooterRevealTimer = undefined;
-            }, sidebarRevealDelay);
-        } else if (!sidebar.classList.contains("sidebar-labels-visible")) {
-            window.clearTimeout(sidebarFooterOpacityTimer);
-            sidebarFooterOpacityTimer = window.setTimeout(() => {
-                sidebar.classList.add("sidebar-footer-visible");
-                sidebar.classList.add("sidebar-labels-visible");
-                sidebar.classList.add("sidebar-interactive-ready");
-                sidebarFooterOpacityTimer = undefined;
-            }, sidebarOpacityDelay);
-        }
-        mobileSidebarToggle.setAttribute("aria-expanded", "true");
-        mobileSidebarToggle.setAttribute(
-            "aria-label",
-            "Fechar menu lateral",
-        );
-        mobileSidebarToggleIcon.src =
-            "/backoffice/assets/icons/Sidebar-Expand--Streamline-Ultimate.png?v=20260915-sidebar-icons-v2";
-    }
-
-    function collapseSidebar() {
-        if (!isSidebarResponsive()) {
-            return;
-        }
-
-        const compactCatalogToggle = document.querySelector(
-            '[data-sidebar-group="catalog"] .sidebar-group-toggle',
-        );
-        const compactCatalogSubnav = document.querySelector(
-            '[data-sidebar-group="catalog"] .sidebar-subnav',
-        );
-        compactCatalogToggle?.setAttribute("aria-expanded", "false");
-        if (compactCatalogSubnav) {
-            compactCatalogSubnav.hidden = true;
-        }
-        const compactAuditToggle = document.querySelector('[data-sidebar-group="audit"] .sidebar-group-toggle');
-        const compactAuditSubnav = document.querySelector('[data-sidebar-group="audit"] .sidebar-subnav');
-        compactAuditToggle?.setAttribute("aria-expanded", "false");
-        if (compactAuditSubnav) compactAuditSubnav.hidden = true;
-
-        window.clearTimeout(sidebarFooterRevealTimer);
-        window.clearTimeout(sidebarFooterOpacityTimer);
-        sidebarFooterRevealTimer = undefined;
-        sidebarFooterOpacityTimer = undefined;
-        sidebar.classList.remove("sidebar-footer-visible");
-        sidebar.classList.remove("sidebar-labels-visible");
-        sidebar.classList.remove("sidebar-interactive-ready");
-        if (window.innerWidth > 700 && sidebar.classList.contains("expanded")) {
-            sidebar.classList.add("is-collapsing");
-            sidebarFooterScaleTimer = window.setTimeout(() => {
-                sidebar.classList.remove("sidebar-footer-ready");
-                sidebar.classList.remove("sidebar-labels-ready");
-                sidebar.classList.remove("sidebar-interactive-ready");
-                sidebarFooterScaleTimer = undefined;
-            }, sidebarScaleDelay);
-            sidebarCollapseTransitionTimer = window.setTimeout(() => {
-                sidebar.classList.add("single");
-                sidebar.classList.remove("expanded");
-                sidebar.classList.remove("sidebar-footer-ready");
-                sidebar.classList.remove("sidebar-labels-ready");
-                sidebar.classList.remove("is-collapsing");
-                sidebarCollapseTransitionTimer = undefined;
-            }, sidebarCollapseTransitionDelay);
-        } else {
-            cancelSidebarFooterReveal();
-            sidebar.classList.add("single");
-            sidebar.classList.remove("expanded");
-        }
-        mobileSidebarToggle.setAttribute("aria-expanded", "false");
-        mobileSidebarToggle.setAttribute(
-            "aria-label",
-            "Abrir menu lateral",
-        );
-        mobileSidebarToggleIcon.src =
-            "/backoffice/assets/icons/Sidebar-Collapes--Streamline-Ultimate.png?v=20260915-sidebar-icons-v2";
-    }
-
-    function scheduleSidebarCollapse() {
-        if (!isSidebarResponsive()) {
-            return;
-        }
-
-        cancelSidebarCollapse();
-        sidebarCollapseTimer = window.setTimeout(() => {
-            if (
-                !sidebar.matches(":hover") &&
-                !sidebar.contains(document.activeElement)
-            ) {
-                collapseSidebar();
-            }
-        }, sidebarCollapseDelay);
-    }
-
-    function syncSidebarToViewport() {
-        cancelSidebarCollapse();
-        cancelSidebarCollapseTransition();
-
-        if (isSidebarResponsive()) {
-            collapseSidebar();
-            return;
-        }
-
-        cancelSidebarFooterReveal();
-        sidebar.classList.add("expanded");
-        sidebar.classList.remove("single");
-        sidebar.classList.add("sidebar-footer-ready");
-        sidebar.classList.add("sidebar-labels-ready");
-        sidebar.classList.add("sidebar-footer-visible");
-        sidebar.classList.add("sidebar-labels-visible");
-        sidebar.classList.add("sidebar-interactive-ready");
-    }
-
-    function scheduleSidebarViewportSync() {
-        window.clearTimeout(sidebarViewportSyncTimer);
-        sidebarViewportSyncTimer = window.setTimeout(() => {
-            syncSidebarToViewport();
-            sidebarViewportSyncTimer = undefined;
-        }, 120);
-    }
-
-    sidebar.addEventListener("mouseenter", expandSidebar);
-    sidebar.addEventListener("mouseleave", scheduleSidebarCollapse);
-    sidebar.addEventListener("focusin", expandSidebar);
-    sidebar.addEventListener("focusout", (event) => {
-        if (!sidebar.contains(event.relatedTarget)) {
-            scheduleSidebarCollapse();
-        }
-    });
-    sidebar.addEventListener("pointerdown", (event) => {
-        if (!event.target.closest(".mobile-sidebar-toggle")) {
-            expandSidebar();
-        }
-    });
-    sidebar.addEventListener("click", () => {
-        if (isSidebarResponsive()) {
-            expandSidebar();
-            scheduleSidebarCollapse();
-        }
-    });
-    mobileSidebarToggle.addEventListener("click", (event) => {
+    // Só o clique comum vira navegação interna; Ctrl, Shift, botão do meio e
+    // "abrir em nova aba" seguem o link normal, que o servidor também atende.
+    function handleNavigationClick(event) {
+        const link = event.target.closest("a[data-page-link]");
+        if (!link || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
         event.preventDefault();
-        event.stopPropagation();
-
-        if (isSidebarResponsive() && window.innerWidth <= 700) {
-            if (sidebar.classList.contains("expanded")) {
-                cancelSidebarCollapse();
-                collapseSidebar();
-            } else {
-                expandSidebar();
-                scheduleSidebarCollapse();
-            }
-        }
-    });
-    document.addEventListener("pointerdown", (event) => {
-        if (isSidebarResponsive() && !sidebar.contains(event.target)) {
-            cancelSidebarCollapse();
-            collapseSidebar();
-        }
-    });
-    responsiveSidebarQuery.addEventListener(
-        "change",
-        syncSidebarToViewport,
-    );
-    window.addEventListener("resize", scheduleSidebarViewportSync);
-    syncSidebarToViewport();
-
-    function formatSidebarAdminName(fullName) {
-        const words = String(fullName || "")
-            .trim()
-            .split(/\s+/)
-            .filter(Boolean);
-
-        if (!words.length) {
-            return "";
-        }
-
-        const parts = [words[0]];
-
-        for (let index = 1; index < words.length; index += 1) {
-            const word = words[index];
-            const lower = word.toLowerCase();
-
-            if (nameParticles.has(lower)) {
-                const next = words[index + 1];
-                if (next && !nameParticles.has(next.toLowerCase())) {
-                    parts.push(`${word} ${next}`);
-                    break;
-                }
-                continue;
-            }
-
-            parts.push(word);
-            break;
-        }
-
-        return parts.join(" ").trim();
+        const pageId = link.dataset.pageLink;
+        if (mobileMenu?.contains(link)) closeMobileMenu({ restoreFocus: false });
+        window.__backofficeRouter?.navigate(pageId);
     }
+
+    railNav.addEventListener("click", handleNavigationClick);
+    panelNav.addEventListener("click", handleNavigationClick);
+    mobileMenuNav?.addEventListener("click", handleNavigationClick);
+    panelToggle?.addEventListener("click", () => {
+        panelChoice = shell.dataset.panelState === "expanded" ? "collapsed" : "expanded";
+        setPanelState(panelChoice);
+    });
+    widePanelQuery.addEventListener("change", () => {
+        panelChoice = null;
+        syncPanelToViewport();
+    });
+    mobileMenuOpen?.addEventListener("click", () => {
+        mobileMenuNav.innerHTML = navigation.mobileMarkup(navigationModel, activeNavigation.activePageId);
+        mobileMenu.showModal();
+        mobileMenuOpen.setAttribute("aria-expanded", "true");
+        (mobileMenuNav.querySelector('[aria-current="page"]') || mobileMenuClose)?.focus();
+    });
+    mobileMenuClose?.addEventListener("click", () => closeMobileMenu());
+    // Clique no fundo escurecido (fora da caixa do diálogo) fecha o menu, como o Esc.
+    mobileMenu?.addEventListener("click", (event) => {
+        if (event.target !== mobileMenu) return;
+        const box = mobileMenu.getBoundingClientRect();
+        const outside = event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom;
+        if (outside) closeMobileMenu();
+    });
+    mobileMenu?.addEventListener("close", () => {
+        // O conteúdo sai junto para não duplicar os links do painel na página.
+        mobileMenuNav.innerHTML = "";
+        mobileMenuOpen?.setAttribute("aria-expanded", "false");
+        const skipFocusRestore = mobileMenu.dataset.skipFocusRestore === "true";
+        delete mobileMenu.dataset.skipFocusRestore;
+        if (!skipFocusRestore) mobileMenuOpen?.focus();
+    });
+    syncPanelToViewport();
+    window.matchMedia("(max-width: 760px)").addEventListener("change", (event) => {
+        if (!event.matches) closeMobileMenu({ restoreFocus: false });
+    });
 
     function initFokusStylesComponents() {
         const definitions = [
@@ -309,10 +123,6 @@
             window.FokusStyles?.DataTable?.getInstance(element)?.refresh();
         });
     };
-
-    async function loadSidebarPage(pageName) {
-        return window.__backofficeRouter?.navigate(pageName);
-    }
 
     window.__adminHeaderNotifications = [];
     const adminHeaderEscape = (value) => String(value ?? "").replace(/[&<>'"]/g, (char) => ({"&":"&amp;","<":"&lt;",">":"&gt;","'":"&#039;","\"":"&quot;"}[char]));
@@ -468,66 +278,15 @@
         loadAdminHeaderData().catch(() => {});
     });
 
-    sidebarButtons.forEach((button) => {
-        if (button.classList.contains("sidebar-group-toggle")) {
-            return;
-        }
-        button.addEventListener("click", (event) => {
-            event.stopPropagation();
-            loadSidebarPage(button.dataset.sidebarItem);
-
-            if (isSidebarResponsive()) {
-                cancelSidebarCollapse();
-                collapseSidebar();
-            }
-        });
-    });
-
-    const catalogGroup = document.querySelector("[data-sidebar-group=\"catalog\"]");
-    const catalogToggle = catalogGroup?.querySelector(".sidebar-group-toggle");
-    const catalogSubnav = catalogGroup?.querySelector(".sidebar-subnav");
-    catalogToggle?.addEventListener("click", (event) => {
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        const expanded = catalogToggle.getAttribute("aria-expanded") === "true";
-        const nextExpanded = !expanded;
-        catalogToggle.setAttribute("aria-expanded", String(nextExpanded));
-        catalogSubnav.hidden = expanded;
-    });
-    const auditGroup = document.querySelector("[data-sidebar-group=\"audit\"]");
-    const auditToggle = auditGroup?.querySelector(".sidebar-group-toggle");
-    const auditSubnav = auditGroup?.querySelector(".sidebar-subnav");
-    auditToggle?.addEventListener("click", (event) => {
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        const expanded = auditToggle.getAttribute("aria-expanded") === "true";
-        auditToggle.setAttribute("aria-expanded", String(!expanded));
-        auditSubnav.hidden = expanded;
-    });
-
     async function hydrateAdmin() {
         try {
             const response = window.__backofficeBootstrapResponse;
             if (!response?.admin) throw new Error("Não autorizado.");
-                document
-                .querySelectorAll("[data-platform-permission]")
-                .forEach((element) => {
-                    element.hidden = !(
-                        response?.admin?.permissions || []
-                        ).includes(element.dataset.platformPermission);
-                });
-            document
-                .querySelectorAll('[data-platform-role]')
-                .forEach((element) => {
-                    element.hidden = response?.admin?.role !== element.dataset.platformRole;
-                });
-            // Grupo do menu sem nenhum item visível some inteiro.
-            document.querySelectorAll("[data-sidebar-group]").forEach((group) => {
-                if (group.hidden) return;
-                group.hidden = ![...group.querySelectorAll(".sidebar-subnav-button")].some((item) => !item.hidden);
-            });
             window.__backofficePermissions = new Set(response?.admin?.permissions || []);
             window.__backofficeAdmin = response.admin;
+            // O menu mostra só o que o perfil pode abrir; quem autoriza é o servidor.
+            navigationModel = navigation.model(response.admin, window.__backofficePermissions);
+            renderNavigation();
             adminHeaderSetUser(response.admin);
             return response.admin;
         } catch (error) {
@@ -544,9 +303,12 @@
         document.documentElement.dataset.backofficeAuth = "authorized";
         window.__backofficeRouter = window.BackofficeRouter.create({
             root: pageContent,
-            sidebarButtons,
             admin,
             onComponentsReady: initFokusStylesComponents,
+            onActivePage: (state) => {
+                activeNavigation = state;
+                renderNavigation();
+            },
         });
         loadAdminHeaderData().catch(() => {});
         window.__backofficeRouter.start();

@@ -6,14 +6,23 @@ Manter todos os icones do menu lateral visualmente uniformes e evitar que uma
 troca futura reintroduza diferencas de tonalidade, opacidade, escala ou
 alinhamento.
 
+Desde o REI-792 (etapa 4a) o menu lateral e o trilho de modulos mais o painel,
+gerados do registro de paginas em `public/backoffice/assets/js/backoffice-router.js`.
+O icone de cada pagina e de cada grupo e o campo `icon` desse registro; o
+`index.html` so guarda os icones fixos do shell (marca, botao de recolher o
+painel e botao do menu no celular).
+
 ## Padrao obrigatorio
 
 - Fonte: conjunto `Ultimate Regular` da Streamline.
 - Formato versionado no repositorio: PNG com transparencia.
 - Canvas: `48x48` pixels para icones de navegacao e controles do sidebar.
-- Exibicao no CSS: tamanho visual definido pelo layout, atualmente `22x22px`.
-- Cor: aplicada pela regra CSS comum do sidebar; nao criar filtro, opacidade ou
-  excecao especifica para um item.
+- Exibicao no CSS: tamanho visual definido pelo layout, atualmente `22x22px`
+  no trilho e `18x18px` no painel (`layout/navigation.css`).
+- Cor: aplicada pela regra CSS comum do menu (`layout/navigation.css`); nao
+  criar filtro, opacidade ou excecao especifica para um item.
+- Ícones decorativos sempre com `alt=""`; nunca usar caractere de texto
+  (seta, chevron, marcador) como ícone.
 - Arquivos: manter os nomes semanticos existentes em
   `public/backoffice/assets/icons/`, mesmo quando o icone escolhido for
   substituido.
@@ -27,19 +36,15 @@ alinhamento.
    dimensoes diferentes.
 3. Normalize o arquivo para um canvas `48x48` antes de copia-lo para
    `public/backoffice/assets/icons/`.
-4. Atualize a referencia no `public/backoffice/index.html` com o mesmo sufixo
-   de cache dos icones do sidebar, por exemplo:
-
-   ```html
-   <img src="/backoffice/assets/icons/Nome--Streamline-Ultimate.png?v=20260915-sidebar-icons-v1" alt="">
-   ```
-
+4. Atualize o campo `icon` da pagina ou do grupo no registro de paginas
+   (`pageList` / `navigationGroups` em `backoffice-router.js`). O
+   `backoffice:contract:check` falha se o arquivo nao existir.
 5. Se o arquivo for alterado, incremente o identificador de cache do conjunto
-   e atualize tambem `pageVersion` no `index.html` e a versao da folha
-   `admin-dashboard.css`.
+   (`ICON_VERSION` no router e os `?v=` dos icones fixos do `index.html`) e
+   a `ASSET_VERSION` do router.
 6. Nao adicione seletores como `[data-sidebar-item="..."] img` para corrigir
    cor ou opacidade. Se houver diferenca visual, corrija o arquivo PNG ou a
-   regra comum do sidebar.
+   regra comum do menu.
 
 ## Itens atualmente cobertos
 

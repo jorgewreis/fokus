@@ -19,6 +19,19 @@ abstract class TestCase extends BaseTestCase
         ]));
     }
 
+    /**
+     * One entry of the Backoffice page registry (backoffice-router.js), which is
+     * the only list of pages: route, label, icon, group, permission and role
+     * (REI-792 etapa 4a). Returns the entry's source line.
+     */
+    protected function backofficeRegistryEntry(string $pageId): string
+    {
+        $router = (string) file_get_contents(base_path('public/backoffice/assets/js/backoffice-router.js'));
+        $this->assertSame(1, preg_match_all('/^\s*\{ id: "'.preg_quote($pageId, '/').'",[^\n]*\},?$/m', $router, $matches), "Página {$pageId} deve aparecer uma vez no registro.");
+
+        return $matches[0][0];
+    }
+
     protected function tearDown(): void
     {
         try {

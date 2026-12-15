@@ -101,21 +101,82 @@ Todo controle deve ter nome acessível, foco visível, estado de carregamento e
 mensagem de erro anunciável. Overlays devem usar os componentes oficiais para
 travar foco, fechar com Escape e devolver foco ao acionador.
 
+## Registro de páginas e navegação
+
+O registro de páginas em `public/backoffice/assets/js/backoffice-router.js`
+(`pageList` e `navigationGroups`) é a única lista de páginas do Backoffice.
+Cada página é declarada uma vez, com:
+
+| Campo | Uso |
+| --- | --- |
+| `id` | Identificador estável, igual ao fragmento `pages/<id>.html`. |
+| `route` | Endereço canônico `/backoffice/<route>`. |
+| `aliases` | Endereços antigos que continuam abrindo a página. |
+| `label` e `icon` | Texto e ícone Streamline (PNG em `assets/icons`) no menu. |
+| `group` | Grupo do trilho de módulos (`navigationGroups`). |
+| `module` | Módulo ES da página, quando ela já saiu do script legado. |
+| `permission` | Permissão da plataforma exigida (`platform.*`). |
+| `role` | Papel exigido, para áreas restritas a um papel. |
+| `navigation: false` | Página fora do menu, com o motivo em `navigationExclusion`. |
+
+Desse registro saem a lista de rotas aceitas pelo router
+(`BackofficeRouteAliases`), o trilho de módulos, o painel e o menu do celular
+(`window.BackofficeNavigation`). O shell (`index.html` e
+`backoffice-shell.js`) não tem lista de páginas, permissões ou rotas própria, e
+`npm run backoffice:contract:check` falha se uma lista assim voltar.
+
+A navegação segue o Fokus Law:
+
+- **Trilho de módulos** (`<nav aria-label="Módulos">`): um círculo por grupo,
+  com o nome do grupo como nome acessível e `aria-current="true"` no grupo da
+  página aberta. O clique abre a primeira página do grupo que o perfil pode
+  abrir.
+- **Painel** (`<nav aria-label="Navegação administrativa">`): título do grupo
+  e as páginas dele, com `aria-current="page"` na página aberta. Abre por
+  padrão a partir de 1280 px e recolhe pelo botão do trilho
+  (`aria-expanded`, `aria-controls="backoffice-panel"`).
+- **Celular** (até 760 px): o trilho sai da tela e o botão do cabeçalho abre um
+  `<dialog>` com todos os grupos e páginas; Esc, "Fechar" ou clique no fundo
+  fecham e o foco volta ao botão. O cabeçalho fica fixo no topo ao rolar.
+
+Grupo sem página acessível ao perfil não aparece. Página que o perfil não pode
+abrir não é desenhada; o endereço direto mostra "Você não tem acesso a esta
+página". O menu só esconde: quem autoriza é o servidor, em cada endpoint. A
+regra de acesso (`role` e `permission`) é uma só, usada pelo router e pelo
+menu, e `tests/Frontend/backoffice-navigation-registry.test.mjs` e
+`tests/browser/backoffice-navigation-parity.spec.mjs` conferem a paridade para
+superadministrador, administrador comercial e um perfil só com
+`platform.access`.
+
+Os estilos ficam em `public/backoffice/assets/css/layout/navigation.css`, com
+os tokens da paleta carvão e couro (`--color-umber-*`) e foco âmbar de 3px
+(`--admin-signal`). Ícones do menu são PNGs Streamline com `alt=""`.
+
 ## Processo para novas páginas
 
 1. Criar a base com `npm run backoffice:page:new -- --id=... --title="..."`.
-   O gerador cria o fragmento declarativo e o módulo de ciclo de vida; a rota
-   só pode ser publicada após o registro em `BackofficePageRegistry`.
-2. Implementar `mount(root, context)` e retornar uma função de descarte. O
+   O gerador cria o fragmento declarativo e o módulo de ciclo de vida.
+2. Declarar a página no registro (`pageList` em `backoffice-router.js`):
+   `id`, `route`, `label`, `icon`, `group`, `module` e a regra de acesso
+   (`permission` e/ou `role`). A posição na lista é a posição no menu. Não
+   edite `index.html` nem `backoffice-shell.js`: o menu aparece sozinho.
+3. Incluir a rota (e os `aliases`) na lista de `/backoffice/{page?}` em
+   `routes/web.php`; sem isso o endereço direto responde 404. O
+   `backoffice:contract:check` confere as duas listas.
+4. Conferir a regra de acesso com a permissão que o servidor exige no endpoint
+   e acrescentar a página às expectativas de perfil em
+   `tests/Frontend/backoffice-navigation-registry.test.mjs` e
+   `tests/browser/backoffice-navigation-parity.spec.mjs`.
+5. Implementar `mount(root, context)` e retornar uma função de descarte. O
    descarte remove listeners, timers, requests e overlays criados pela página.
-3. Escolher somente classes oficiais e composições desta página; hooks de
+6. Escolher somente classes oficiais e composições desta página; hooks de
    dados não podem ser usados como classes visuais.
-4. Executar `npm run backoffice:contract:check`, `npm run tokens:check` e os
+7. Executar `npm run backoffice:contract:check`, `npm run tokens:check` e os
    testes da aplicação antes de solicitar revisão visual.
-5. Validar desktop, tablet, mobile, teclado, carregamento, vazio, erro,
+8. Validar desktop, tablet, mobile, teclado, carregamento, vazio, erro,
    criação, edição e detalhes. O shell nunca pode renderizar antes da resposta
    autorizada de `/backoffice/auth/me`.
-6. Criar CSS local somente para um caso exclusivo do shell e registrar a
+9. Criar CSS local somente para um caso exclusivo do shell e registrar a
    razão. Necessidades genéricas pertencem ao repositório `fokus-styles`.
 
 ## Contrato imutável de ciclo de vida

@@ -1,6 +1,7 @@
-import { readFile, readdir } from 'node:fs/promises';
+import { access, readFile, readdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import process from 'node:process';
+import vm from 'node:vm';
 
 const root = resolve(import.meta.dirname, '..');
 const pagesDirectory = resolve(root, 'public/backoffice/pages');
@@ -61,6 +62,59 @@ for (const script of (await readdir(scriptsDirectory)).filter((file) => file.end
     const contents = await readFile(resolve(scriptsDirectory, script), 'utf8');
     if (contents.includes('fs-pagination')) {
         errors.push(`${script} monta a própria paginação; use backoffice-pagination.js.`);
+    }
+}
+
+// REI-792 etapa 4a: o registro de páginas do router é a única lista de páginas.
+// Rota, rótulo, ícone, grupo, permissão e papel saem dele para o router, o trilho,
+// o painel e o menu do celular; o shell não pode voltar a ter lista própria.
+const registryWindow = {};
+vm.runInNewContext(router, { window: registryWindow, DOMException: class extends Error {} });
+const registry = Object.values(registryWindow.BackofficePageRegistry || {});
+const navigation = registryWindow.BackofficeNavigation;
+if (!registry.length || !navigation) errors.push('Router não expõe BackofficePageRegistry e BackofficeNavigation.');
+const groupIds = new Set((navigation?.groups || []).map((group) => group.id));
+const iconsDirectory = resolve(root, 'public/backoffice/assets/icons');
+const exists = (path) => access(path).then(() => true, () => false);
+for (const group of navigation?.groups || []) {
+    if (!group.label || !group.icon) errors.push(`Grupo ${group.id} do menu sem rótulo ou ícone.`);
+    else if (!(await exists(resolve(iconsDirectory, group.icon)))) errors.push(`Grupo ${group.id} usa ícone inexistente: ${group.icon}`);
+    if (!registry.some((page) => page.group === group.id && page.navigation !== false)) errors.push(`Grupo ${group.id} do menu não tem página.`);
+}
+const shellRoutes = /->where\('page', '([^']+)'\)/.exec(await readFile(resolve(root, 'routes/web.php'), 'utf8'))?.[1].split('|') || [];
+// Endereços antigos que o servidor ainda serve; no backoffice abrem "Página não encontrada" (REI-793).
+const legacyServerRoutes = new Set(['sessoes-ativas', 'eventos-do-sistema', 'relatorios-de-auditoria']);
+const registryRoutes = new Set();
+for (const page of registry) {
+    for (const field of ['id', 'route', 'label', 'icon', 'fragment']) {
+        if (!page[field]) errors.push(`Página ${page.id || '?'} do registro sem ${field}.`);
+    }
+    if (page.icon && !(await exists(resolve(iconsDirectory, page.icon)))) errors.push(`Página ${page.id} usa ícone inexistente: ${page.icon}`);
+    if (page.navigation === false) {
+        if (!page.navigationExclusion) errors.push(`Página ${page.id} fica fora do menu sem navigationExclusion explicando o motivo.`);
+    } else if (!groupIds.has(page.group)) {
+        errors.push(`Página ${page.id} aponta para grupo inexistente: ${page.group}`);
+    }
+    if (page.permission !== undefined && !/^platform\.[a-z_.]+$/.test(page.permission)) errors.push(`Página ${page.id} com permissão inválida: ${page.permission}`);
+    if (page.role !== undefined && !['superadministrador', 'administrador_comercial'].includes(page.role)) errors.push(`Página ${page.id} com papel inválido: ${page.role}`);
+    if (!(await exists(resolve(pagesDirectory, `${page.fragment}.html`)))) errors.push(`Página ${page.id} sem fragmento pages/${page.fragment}.html.`);
+    for (const route of [page.route, ...(page.aliases || [])]) {
+        if (registryRoutes.has(route)) errors.push(`Rota ${route} declarada duas vezes no registro.`);
+        registryRoutes.add(route);
+        if (!shellRoutes.includes(route)) errors.push(`Rota ${route} (${page.id}) não está na lista de routes/web.php; o endereço direto daria 404.`);
+    }
+}
+for (const route of shellRoutes) {
+    if (!registryRoutes.has(route) && !legacyServerRoutes.has(route)) errors.push(`routes/web.php serve /backoffice/${route}, que não existe no registro de páginas.`);
+}
+const shellSources = await Promise.all(['public/backoffice/index.html', 'public/backoffice/assets/js/backoffice-shell.js'].map((path) => readFile(resolve(root, path), 'utf8')));
+for (const [index, source] of shellSources.entries()) {
+    const file = index === 0 ? 'index.html' : 'backoffice-shell.js';
+    for (const forbidden of ['data-sidebar-item=', 'data-platform-permission', 'data-platform-role', 'data-sidebar-group']) {
+        if (source.includes(forbidden)) errors.push(`${file} voltou a ter lista de menu própria (${forbidden}); o menu sai do registro de páginas.`);
+    }
+    for (const page of registry) {
+        if (source.includes(`/backoffice/${page.route}"`) || source.includes(`"${page.route}": "${page.id}"`)) errors.push(`${file} repete a rota ${page.route}; use o registro de páginas.`);
     }
 }
 

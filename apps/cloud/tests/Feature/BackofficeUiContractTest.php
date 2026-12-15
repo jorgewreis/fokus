@@ -73,23 +73,38 @@ class BackofficeUiContractTest extends TestCase
 
     public function test_catalog_navigation_order_and_users_placement_are_current(): void
     {
+        // O menu é gerado do registro de páginas do router (REI-792 etapa 4a): a
+        // ordem do registro é a ordem do trilho e do painel.
         $panel = $this->backofficeShellSource();
-        $users = strpos($panel, 'data-sidebar-item="users"');
-        $catalog = strpos($panel, 'data-sidebar-group="catalog"');
-        $overview = strpos($panel, '>Visão geral<');
-        $products = strpos($panel, '>Produtos<');
-        $modules = strpos($panel, '>Módulos<');
-        $plans = strpos($panel, '>Planos<');
+        $router = (string) file_get_contents(base_path('public/backoffice/assets/js/backoffice-router.js'));
+        $users = strpos($router, $this->backofficeRegistryEntry('users'));
+        $overview = strpos($router, $this->backofficeRegistryEntry('catalog-overview'));
+        $products = strpos($router, $this->backofficeRegistryEntry('products'));
+        $modules = strpos($router, $this->backofficeRegistryEntry('modules'));
+        $plans = strpos($router, $this->backofficeRegistryEntry('subscription-plans'));
+        $cadastrosGroup = strpos($router, '{ id: "cadastros", label: "Cadastros"');
+        $catalogGroup = strpos($router, '{ id: "catalogo", label: "Catálogo"');
 
-        $this->assertNotFalse($users);
-        $this->assertNotFalse($catalog);
-        $this->assertLessThan($catalog, $users, 'Usuários deve aparecer antes do grupo Catálogo.');
+        $this->assertNotFalse($cadastrosGroup);
+        $this->assertNotFalse($catalogGroup);
+        $this->assertLessThan($catalogGroup, $cadastrosGroup, 'Cadastros (com Usuários) deve aparecer antes do grupo Catálogo.');
+        $this->assertStringContainsString('group: "cadastros"', $this->backofficeRegistryEntry('users'));
+        $this->assertLessThan($overview, $users, 'Usuários deve aparecer antes do Catálogo.');
         $this->assertLessThan($products, $overview, 'Visão geral deve anteceder Produtos.');
         $this->assertLessThan($modules, $products, 'Produtos deve anteceder Módulos.');
         $this->assertLessThan($plans, $modules, 'Módulos deve anteceder Planos.');
-        $this->assertStringNotContainsString('Publicações e versões', $panel);
-        $this->assertStringContainsString('data-sidebar-item="catalog-overview" data-platform-permission="platform.catalog.manage"', $panel);
-        $this->assertStringNotContainsString('data-sidebar-item="catalog-overview" type="button" disabled', $panel);
+        foreach (['catalog-overview' => 'Visão geral', 'products' => 'Produtos', 'modules' => 'Módulos', 'subscription-plans' => 'Planos'] as $pageId => $label) {
+            $entry = $this->backofficeRegistryEntry($pageId);
+            $this->assertStringContainsString('label: "'.$label.'"', $entry);
+            $this->assertStringContainsString('group: "catalogo"', $entry);
+        }
+        $this->assertStringNotContainsString('Publicações e versões', $panel.$router);
+        $this->assertStringContainsString('permission: "platform.catalog.manage"', $this->backofficeRegistryEntry('catalog-overview'));
+        $this->assertStringNotContainsString('navigation: false', $this->backofficeRegistryEntry('catalog-overview'));
+        // Nenhuma lista de páginas ou permissões duplicada no shell.
+        $this->assertStringNotContainsString('data-sidebar-item=', $panel);
+        $this->assertStringNotContainsString('data-platform-permission', $panel);
+        $this->assertStringNotContainsString('data-platform-role', $panel);
     }
 
     public function test_catalog_overview_has_its_own_permission_gated_route_and_summary_regions(): void

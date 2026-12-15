@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect } from '@playwright/test';
+import { navigateByMenu } from '../../support/backoffice-navigation.mjs';
 
 // Utilitários compartilhados pela suíte do backoffice com servidor real.
 export const BASE_URL = 'https://localhost:8443';
@@ -62,7 +63,8 @@ export async function stubCalls(providerPaymentId) {
 export const isRefundList = (response) => response.request().method() === 'GET' && /\/api\/backoffice\/refunds\?/.test(response.url());
 
 /**
- * Entra pela raiz do backoffice e abre a página pelo menu lateral, como uma pessoa faria.
+ * Entra pela raiz do backoffice e abre a página pelo menu (trilho de módulos e painel,
+ * REI-792 etapa 4a), como uma pessoa faria. O item é o id da página no registro.
  * Sob `php artisan serve`, o servidor embutido do PHP trata /backoffice/<página> como
  * PATH_INFO de public/backoffice/index.html e responde 404 antes de chegar à rota do
  * Laravel; por isso a suíte não usa links diretos nem recarrega uma rota profunda.
@@ -70,8 +72,11 @@ export const isRefundList = (response) => response.request().method() === 'GET' 
 export async function gotoBackofficePage(page, sidebarItem, pageId) {
     await page.goto('/backoffice');
     await expect(page.locator('#page-content')).toHaveAttribute('data-backoffice-page', /.+/);
-    await page.locator(`[data-sidebar-item="${sidebarItem}"]`).click();
+    await navigateByMenu(page, sidebarItem);
     await expect(page.locator('#page-content')).toHaveAttribute('data-backoffice-page', pageId);
+    // A troca de página é interna (pushState): o endereço muda sem recarregar o shell.
+    const route = await page.evaluate((id) => window.BackofficePageRegistry[id].route, pageId);
+    await expect(page).toHaveURL(new RegExp(`/backoffice/${route}$`));
 }
 
 export async function gotoPayments(page) {
