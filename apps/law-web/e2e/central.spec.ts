@@ -27,8 +27,8 @@ const withReplies = (stored: unknown): Replies => ({
   ...signedIn,
   [KEY]: { status: 200, body: stored },
   [SAVE]: { status: 204 },
-  'GET /workspaces/space/notifications': { status: 200, body: { items: [{ id: 'n1' }], unread: 2 } },
-  'GET /workspaces/space/signatures': { status: 200, body: [] },
+  'GET /workspaces/all/notifications': { status: 200, body: { items: [{ id: 'n1' }], unread: 2 } },
+  'GET /workspaces/all/signatures': { status: 200, body: [] },
 });
 
 const savedLayouts = (calls: Call[]) => calls.filter((call) => call.key === SAVE).map((call) => call.body as typeof defaults);
@@ -50,7 +50,7 @@ test('shows the widgets of the stored layout and saves a widget hidden from the 
   await expect.poll(() => savedLayouts(calls).length).toBe(1);
   const [saved] = savedLayouts(calls);
   expect(saved.widgets.find((widget) => widget.id === 'pendencies')).toMatchObject({ visible: false, x: 8, y: 2, w: 4, h: 4 });
-  expect(calls.filter((call) => call.key === 'GET /workspaces/space/notifications').length).toBeGreaterThan(0);
+  expect(calls.filter((call) => call.key === 'GET /workspaces/all/notifications').length).toBeGreaterThan(0);
 });
 
 test('keeps the last visible widget on the page', async ({ page }) => {
@@ -141,9 +141,9 @@ test('draws the 70-day cubes and the 15-day deadline bars from the API', async (
   await page.setViewportSize({ width: 1280, height: 900 });
   await mockApi(page, {
     ...withReplies(defaults),
-    'GET /workspaces/space/central/history': { status: 200, body: { spaceId: 'space', from: '', to: '', days: historyDays } },
-    'GET /workspaces/space/central/deadlines': { status: 200, body: { spaceId: 'space', from: '2026-11-24', to: '2026-12-08', days: deadlineDays } },
-    'GET /workspaces/space/notifications': { status: 200, body: { unread: 2, items: [
+    'GET /workspaces/all/central/history': { status: 200, body: { spaceId: 'all', spaces: 1, timeZone: 'America/Bahia', from: '', to: '', days: historyDays } },
+    'GET /workspaces/all/central/deadlines': { status: 200, body: { spaceId: 'all', spaces: 1, timeZone: 'America/Bahia', from: '2026-11-24', to: '2026-12-08', days: deadlineDays } },
+    'GET /workspaces/all/notifications': { status: 200, body: { unread: 2, items: [
       { key: 'a', type: 'overdue', workItemId: 'w1', title: 'Enviar intimação', cnj: '', confidentialityLevel: 0, dueAt: '2026-12-01T15:00:00Z', daysUntilDue: -7, read: false },
       { key: 'b', type: 'due_soon', workItemId: 'w2', title: 'Certificar prazo', cnj: '', confidentialityLevel: 0, dueAt: '2026-12-10T15:00:00Z', daysUntilDue: 2, read: false },
     ] } },
@@ -164,8 +164,8 @@ test('keeps today numbers when the history and deadlines cannot be read', async 
   await page.setViewportSize({ width: 1280, height: 900 });
   await mockApi(page, {
     ...withReplies(defaults),
-    'GET /workspaces/space/central/history': { status: 500, body: {} },
-    'GET /workspaces/space/central/deadlines': { status: 500, body: {} },
+    'GET /workspaces/all/central/history': { status: 500, body: {} },
+    'GET /workspaces/all/central/deadlines': { status: 500, body: {} },
   });
   await page.goto('/central');
 
@@ -175,9 +175,9 @@ test('keeps today numbers when the history and deadlines cannot be read', async 
 
 const panelReplies = (counts = { mine: 7, overdue: 6, dueToday: 3, pendingConfirmation: 2 }): Replies => ({
   ...withReplies(defaults),
-  'GET /workspaces/space/tasks': { status: 200, body: { ...list, quickCounts: counts } },
-  'GET /workspaces/space/central/history': { status: 200, body: { spaceId: 'space', from: '', to: '', days: historyDays } },
-  'GET /workspaces/space/central/deadlines': { status: 200, body: { spaceId: 'space', from: '2026-11-24', to: '2026-12-08', days: deadlineDays } },
+  'GET /workspaces/all/tasks': { status: 200, body: { ...list, quickCounts: counts } },
+  'GET /workspaces/all/central/history': { status: 200, body: { spaceId: 'all', spaces: 1, timeZone: 'America/Bahia', from: '', to: '', days: historyDays } },
+  'GET /workspaces/all/central/deadlines': { status: 200, body: { spaceId: 'all', spaces: 1, timeZone: 'America/Bahia', from: '2026-11-24', to: '2026-12-08', days: deadlineDays } },
 });
 
 test('shows each indicator with unit, week change and a computed insight', async ({ page }) => {
@@ -210,7 +210,7 @@ test('reads the numbers again every 30 seconds and moves them to the new value',
   await page.clock.install();
   await mockApi(page, {
     ...panelReplies(),
-    'GET /workspaces/space/tasks': () => { reads += 1; return { status: 200, body: { ...list, quickCounts: { mine: 7, overdue: reads === 1 ? 6 : 9, dueToday: 3, pendingConfirmation: 2 } } }; },
+    'GET /workspaces/all/tasks': () => { reads += 1; return { status: 200, body: { ...list, quickCounts: { mine: 7, overdue: reads === 1 ? 6 : 9, dueToday: 3, pendingConfirmation: 2 } } }; },
   });
   await page.goto('/central');
   const overdue = page.getByRole('article', { name: 'Vencidas' });

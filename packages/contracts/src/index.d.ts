@@ -685,6 +685,8 @@ export interface LawExpeditionList {
 
 export interface LawTaskListRow {
   id: string;
+  /** Espaço da tarefa (REI-830). No escopo agregado as escritas usam este espaço, nunca `all`. */
+  spaceId: string;
   /** Null for standalone tasks. */
   expeditionId: string | null;
   cnj: string;
@@ -700,7 +702,7 @@ export interface LawTaskListRow {
   allowSelfClaimWhenAllocated: boolean;
   dueAt: string | null;
   dueStatus: LawTaskDueStatus;
-  /** Calendar days in America/Bahia until the due date; negative when past. */
+  /** Calendar days in the unit's time zone until the due date; negative when past. */
   daysUntilDue: number | null;
   priority: ExpeditionPriority;
   legalPriorities: readonly LawLegalPriorityCode[];
@@ -747,6 +749,8 @@ export interface LawTaskOrderingWeights {
 }
 
 export interface LawTaskListGroup {
+  /** Espaço do grupo: no escopo agregado, o grupo é identificado por espaço e expedição. */
+  spaceId: string;
   /** Null for the group of standalone tasks. */
   expeditionId: string | null;
   title: string | null;
@@ -786,6 +790,9 @@ export interface LawTaskListPreferences {
 export declare const LAW_TASK_LIST_COLUMNS: readonly LawTaskListColumn[];
 export declare const LAW_TASK_LIST_ESSENTIAL_COLUMNS: readonly LawTaskListColumn[];
 export declare const LAW_TASK_LIST_DEFAULT_PAGE_SIZE: number;
+/** Espaço reservado das leituras agregadas da unidade (REI-830): `/workspaces/all/...`. */
+export declare const LAW_ALL_SPACES: 'all';
+export declare const lawSpaceScopeParamsSchema: Readonly<Record<string, unknown>>;
 export declare const lawTaskListQuerySchema: Record<string, unknown>;
 export declare const lawTaskListPreferencesSchema: Record<string, unknown>;
 export declare function defaultLawTaskListPreferences(): LawTaskListPreferences;
@@ -1037,6 +1044,8 @@ export interface LawSignatureSettingsView extends LawSignatureSettings {
 }
 export interface LawPendingSignature {
   id: string;
+  /** Espaço da assinatura (REI-830); no escopo agregado indica onde assinar. */
+  spaceId: string;
   workItemId: string;
   title: string;
   expeditionTitle: string | null;
@@ -1053,6 +1062,8 @@ export declare const LAW_NOTIFICATION_TYPES: readonly LawNotificationType[];
 export declare const lawNotificationReadSchema: Readonly<Record<string, unknown>>;
 export interface LawNotification {
   key: string;
+  /** Espaço do aviso (REI-830): a marcação de lido vai para este espaço. */
+  spaceId: string;
   type: LawNotificationType;
   workItemId: string;
   title: string;
@@ -1156,16 +1167,25 @@ export interface LawCentralHistoryDay {
   unit: { overdue: number; dueToday: number; pendingConfirmation: number } | null;
   person: { open: number; overdue: number; dueToday: number; pendingConfirmation: number } | null;
 }
-/** Prazos de um dia civil de Salvador: tarefas com prazo no dia e quantas seguem abertas. */
+/** Prazos de um dia civil da unidade: tarefas com prazo no dia e quantas seguem abertas. */
 export interface LawCentralDeadlineDay { day: string; due: number; open: number }
 export interface LawCentralDeadlines {
+  /** O espaço pedido, ou `all` no escopo agregado. */
   spaceId: string;
+  /** Espaços somados (REI-830): um no escopo de espaço, todos os ativos da unidade em `all`. */
+  spaces: number;
+  /** Fuso da unidade em que os dias foram cortados. */
+  timeZone: string;
   from: string;
   to: string;
   days: LawCentralDeadlineDay[];
 }
 export interface LawCentralHistory {
+  /** O espaço pedido, ou `all` no escopo agregado. */
   spaceId: string;
+  /** Espaços somados (REI-830). */
+  spaces: number;
+  timeZone: string;
   from: string;
   to: string;
   days: LawCentralHistoryDay[];

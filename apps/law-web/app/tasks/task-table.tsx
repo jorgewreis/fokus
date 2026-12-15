@@ -14,7 +14,7 @@ import {
 } from '@tanstack/react-table';
 import { Fragment, useState } from 'react';
 import { deadlineKindFromExpedition, deadlineListHint } from './deadline-presentation-model';
-import { columnLabels, criterionLabel, dueLabel, groupKey, groupTitle, legalPriorityLabels, plural } from './format';
+import { columnLabels, criterionLabel, dueLabel, groupKey, groupTitle, legalPriorityLabels, plural, taskRowKey } from './format';
 import { AssigneeName } from './assignee-name';
 import { FloatingMenu } from '../floating-menu';
 import { DueMark, StatusIcon } from '../law-icons';
@@ -114,16 +114,19 @@ export type TaskTableProps = {
   onToggle: (group: LawTaskListGroup) => void;
   onOpenTask: (row: LawTaskListRow) => void;
   /** Absent when the user cannot change expeditions. */
-  onOpenExpedition?: (expeditionId: string) => void;
+  onOpenExpedition?: (expeditionId: string, spaceId: string) => void;
+  /** Every space of the unit in one list (REI-830): rows and groups are told by space, and each group names its space. */
+  aggregate?: boolean;
+  spaceName?: (spaceId: string) => string;
 };
 
-export function TaskTable({ rows, groups, preferences, selection, onSelectionChange, changed, isOpen, onToggle, onOpenTask, onOpenExpedition }: TaskTableProps) {
+export function TaskTable({ rows, groups, preferences, selection, onSelectionChange, changed, isOpen, onToggle, onOpenTask, onOpenExpedition, aggregate = false, spaceName }: TaskTableProps) {
   const [explained, setExplained] = useState('');
   const table = useTable({
     features,
     columns,
     data: rows,
-    getRowId: (row) => row.id,
+    getRowId: (row) => taskRowKey(row, aggregate),
     state: {
       columnOrder: preferences.columns.map((column) => column.id),
       columnVisibility: Object.fromEntries(preferences.columns.map((column) => [column.id, column.visible])),
@@ -158,7 +161,7 @@ export function TaskTable({ rows, groups, preferences, selection, onSelectionCha
         {groups.map((group) => {
           const open = isOpen(group);
           return (
-            <tbody key={groupKey(group.expeditionId)}>
+            <tbody key={groupKey(group.expeditionId, aggregate ? group.spaceId : null)}>
               <tr className="task-group">
                 <th colSpan={visible.length} scope="colgroup">
                   <div className="task-group__line">
@@ -166,6 +169,7 @@ export function TaskTable({ rows, groups, preferences, selection, onSelectionCha
                       <Icon name="chevron-down" rotate={open ? 0 : -90} />
                       {groupTitle(group)}
                     </button>
+                    {aggregate && <span className="task-muted task-space">Espaço: {spaceName?.(group.spaceId) ?? group.spaceId}</span>}
                     {group.origin && <span className="task-muted">Origem: {group.origin}</span>}
                     <span className="task-muted">{plural(group.total, 'tarefa', 'tarefas')}</span>
                     {group.overdue > 0 && <span className="task-due--overdue">{plural(group.overdue, 'vencida', 'vencidas')}</span>}
@@ -181,14 +185,15 @@ export function TaskTable({ rows, groups, preferences, selection, onSelectionCha
                       <ActionMenu label={`Ações da expedição ${group.title ?? 'sem título'}`}>
                         <ul>
                           <li><button type="button" aria-label={`Dados da expedição ${group.title ?? 'sem título'}`}
-                            onClick={() => onOpenExpedition(group.expeditionId!)}>Dados da expedição</button></li>
+                            onClick={() => onOpenExpedition(group.expeditionId!, group.spaceId)}>Dados da expedição</button></li>
                         </ul>
                       </ActionMenu>
                     )}
                   </div>
                 </th>
               </tr>
-              {open && tableRows.filter((row) => row.original.expeditionId === group.expeditionId).map((row) => (
+              {open && tableRows.filter((row) => row.original.expeditionId === group.expeditionId
+                && (!aggregate || row.original.spaceId === group.spaceId)).map((row) => (
                 <Fragment key={row.id}>
                   <tr className={[row.getIsSelected() ? 'is-selected' : '', changed.has(row.id) ? 'is-changed' : ''].join(' ').trim() || undefined}>
                     {row.getVisibleCells().map((cell) => (

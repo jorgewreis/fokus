@@ -18,6 +18,7 @@ import {
 import { recordConfidentialAccess } from './access-audit.js';
 import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js';
 import { lawContext } from './permission-gate.js';
+import { readSpaceScope, spaceScopeSql } from './space-scope.js';
 
 export class SignatureWorkspaceNotFoundError extends Error {}
 export class SignerNotFoundError extends Error {}
@@ -159,13 +160,18 @@ export class SignatureService {
     } finally { connection.release(); }
   }
 
-  /** What waits for the signature of whoever asks, and only for them. */
+  /**
+   * What waits for the signature of whoever asks, and only for them. With the space `all` (REI-830), the requests of
+   * every active space of the unit, each one with its space, where the signature is given.
+   */
   async pending(session: LawSession, role: LawRole, spaceId: string): Promise<LawPendingSignature[]> {
-    await this.assertSpace(this.pool, session, spaceId);
+    const scope = await readSpaceScope(this.pool, session, spaceId);
+    if (!scope) throw new SignatureWorkspaceNotFoundError();
+    const spaces = spaceScopeSql('s', scope);
     const visibility = processVisibilitySql('p', session, role);
     const [rows] = await this.pool.execute<Array<RowDataPacket & Omit<LawPendingSignature, 'requestedAt' | 'dueAt' | 'cnj'> & {
       processId: string; cnjDigits: string; requestedAt: Date; dueAt: Date | null;
-    }>>(`SELECT s.signature_id AS id, p.process_id AS processId, wi.work_item_id AS workItemId, wi.title, parent.title AS expeditionTitle,
+    }>>(`SELECT s.signature_id AS id, s.space_id AS spaceId, p.process_id AS processId, wi.work_item_id AS workItemId, wi.title, parent.title AS expeditionTitle,
         p.cnj_digits AS cnjDigits, p.confidentiality_level AS confidentialityLevel, s.system_name AS systemName,
         requester.display_name AS requestedBy, s.requested_at AS requestedAt, wi.due_at AS dueAt
       FROM law_signature_requests AS s
@@ -178,13 +184,13 @@ export class SignatureService {
       LEFT JOIN law_user_unit_assignments AS requester ON requester.issuer = s.requested_by_issuer
         AND requester.subject = s.requested_by_subject AND requester.organization_id = s.organization_id
         AND requester.unit_id = s.unit_id
-      WHERE s.organization_id = ? AND s.unit_id = ? AND s.space_id = ? AND s.status = 'pending'
+      WHERE s.organization_id = ? AND s.unit_id = ? AND ${spaces.sql} AND s.status = 'pending'
         AND s.signer_issuer = ? AND s.signer_subject = ? AND ${visibility.sql}
-      ORDER BY wi.due_at IS NULL, wi.due_at, s.requested_at, s.signature_id`,
-    [session.tenant.organizationId, session.tenant.unitId, spaceId, session.issuer, session.subject, ...visibility.values]);
+      ORDER BY wi.due_at IS NULL, wi.due_at, s.requested_at, s.space_id, s.signature_id`,
+    [session.tenant.organizationId, session.tenant.unitId, ...spaces.values, session.issuer, session.subject, ...visibility.values]);
     await recordConfidentialAccess(this.pool, session, rows, 'signature.list');
     return rows.map(({ cnjDigits, requestedAt, dueAt, ...row }) => ({
-      id: row.id, workItemId: row.workItemId, title: row.title, expeditionTitle: row.expeditionTitle,
+      id: row.id, spaceId: row.spaceId ?? spaceId, workItemId: row.workItemId, title: row.title, expeditionTitle: row.expeditionTitle,
       cnj: cnj(cnjDigits), confidentialityLevel: row.confidentialityLevel, systemName: row.systemName,
       requestedBy: row.requestedBy, requestedAt: requestedAt.toISOString(), dueAt: dueAt?.toISOString() ?? null,
     }));

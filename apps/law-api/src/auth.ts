@@ -452,6 +452,8 @@ export function registerLawAuthentication(app: FastifyInstance, options: AuthOpt
             userIdentifier: { type: 'string', minLength: 1, maxLength: 32 },
             displayName: { anyOf: [{ type: 'string' }, { type: 'null' }] },
             unitName: { anyOf: [{ type: 'string' }, { type: 'null' }] },
+            // REI-830: fuso da unidade para os cortes de dia da interface. Opcional: perfis sem ele usam o padrão.
+            unitTimeZone: { type: 'string', minLength: 1, maxLength: 64 },
             mfaMethods: { type: 'array', items: { type: 'string', enum: ['totp', 'webauthn', 'recovery-code'] } },
             authenticatedAt: { type: 'integer', minimum: 0 },
             tenant: {

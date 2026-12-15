@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { Pool, RowDataPacket } from 'mysql2/promise';
 import type { ExecuteValues } from 'mysql2';
 import { createCpfIdentityHash, isLawSession, type LawSession, type TenantContext } from '@fokus/auth';
+import { safeTimeZone } from './unit-time-zone.js';
 
 /** Unidade ativa a que a identidade está lotada, com os nomes para a tela de escolha. */
 export type LawUnitOption = TenantContext & { unitName: string; organizationName: string; roleCode: string };
@@ -115,7 +116,11 @@ export class MysqlTenantContextResolver implements TenantContextResolver {
   }
 }
 
-export type LawUserProfile = { displayName: string | null; unitName: string | null; userIdentifier: string };
+export type LawUserProfile = {
+  displayName: string | null; unitName: string | null; userIdentifier: string;
+  /** Fuso da unidade (REI-830), já validado: a interface corta os dias com ele. */
+  unitTimeZone?: string;
+};
 
 export interface LawProfileStore {
   saveDisplayName(issuer: string, subject: string, tenant: TenantContext, displayName: string): Promise<void>;
@@ -134,7 +139,7 @@ export class MysqlLawProfileStore implements LawProfileStore {
 
   async read(session: LawSession): Promise<LawUserProfile> {
     const [rows] = await this.pool.execute<Array<RowDataPacket & LawUserProfile>>(`
-      SELECT a.display_name AS displayName, u.display_name AS unitName, i.cpf_last_four AS cpfLastFour
+      SELECT a.display_name AS displayName, u.display_name AS unitName, u.time_zone AS unitTimeZone, i.cpf_last_four AS cpfLastFour
       FROM law_user_unit_assignments AS a
       INNER JOIN law_units AS u ON u.organization_id = a.organization_id AND u.unit_id = a.unit_id
       INNER JOIN law_user_identity_links AS i ON i.issuer = a.issuer AND i.subject = a.subject
@@ -143,7 +148,7 @@ export class MysqlLawProfileStore implements LawProfileStore {
     `, [session.issuer, session.subject, session.tenant.organizationId, session.tenant.unitId]);
     const lastFour = rows[0]?.cpfLastFour ?? '';
     return { displayName: rows[0]?.displayName ?? null, unitName: rows[0]?.unitName ?? null,
-      userIdentifier: `CPF •••• ${lastFour}` };
+      userIdentifier: `CPF •••• ${lastFour}`, unitTimeZone: safeTimeZone(rows[0]?.unitTimeZone) };
   }
 }
 

@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { ResponsiveGridLayout, useContainerWidth, type Layout } from 'react-grid-layout';
 import 'react-grid-layout/css/styles.css';
 import { useWorkspaces } from '../../lib/law-query';
+import { spaceScopeLabel } from '../../lib/space-scope';
 import { useLawSession } from '../session-context';
 import { CentralInsight, DeadlinesWidget, ExpeditionsWidget, KpiWidget, PendenciesWidget, TaskDataProvider, WidgetCard } from './central-widgets';
 import { DisplayMenu } from './display-menu';
@@ -12,7 +13,7 @@ import { useCentralLayout } from './use-central-layout';
 import { applyGridItems, CENTRAL_ROW_HEIGHT, CENTRAL_NARROW_BREAKPOINT, CENTRAL_WIDGET_TITLES, gridItems, stackedItems } from './grid-layout';
 import { LayoutControls } from './layout-controls';
 import { PanelPreferenceNotice } from './panel-preference-notice';
-import { isLawCentralLayout, type LawCentralLayout, type LawCentralWidgetId } from '@fokus/contracts';
+import { isLawCentralLayout, LAW_ALL_SPACES, type LawCentralLayout, type LawCentralWidgetId } from '@fokus/contracts';
 import './central.css';
 
 type Allowed = (permission: string) => boolean;
@@ -44,20 +45,24 @@ export function CentralWorkspace() {
   );
 }
 
-/** The space the widgets read from: the first active one, as the expeditions page chooses it. */
-export function useSpaceBase(): { base: string | null; failed: boolean; empty: boolean } {
+/**
+ * De onde os indicadores leem: todos os espaços ativos da unidade da sessão, pelo escopo agregado `/workspaces/all`
+ * (REI-830). Antes era o primeiro espaço ativo, sem aviso; agora o escopo vai escrito na tela.
+ */
+export function useSpaceBase(): { base: string | null; failed: boolean; empty: boolean; scope: string | null } {
   const spaces = useWorkspaces();
-  const first = spaces.data?.[0];
+  const count = spaces.data?.length ?? 0;
   return {
-    base: first ? `/workspaces/${encodeURIComponent(first.id)}` : null,
+    base: count > 0 ? `/workspaces/${LAW_ALL_SPACES}` : null,
     // Uma releitura que falha em segundo plano mantém a lista anterior: só é falha se não houver lista nenhuma.
     failed: spaces.isError && !spaces.data,
-    empty: spaces.data !== undefined && !first,
+    empty: spaces.data !== undefined && count === 0,
+    scope: count > 0 ? spaceScopeLabel(count) : null,
   };
 }
 
 function CentralBoard() {
-  const { base, failed, empty } = useSpaceBase();
+  const { base, failed, empty, scope } = useSpaceBase();
   const preference = useCentralLayout();
   const { layout, loaded, usingDefault, commit } = preference;
 
@@ -75,6 +80,7 @@ function CentralBoard() {
   return (
     <>
       <div className="central-toolbar">
+        {scope && <p className="central-scope" data-testid="central-scope">{scope}</p>}
         <PanelPreferenceNotice {...preference} />
         {loaded && <>
           <LayoutControls items={gridItems(layout)} title={(id) => CENTRAL_WIDGET_TITLES[id as LawCentralWidgetId]} onChange={changeGrid} />
