@@ -27,7 +27,6 @@ on:
 
 permissions:
   contents: read
-  checks: read
 
 jobs:
   deploy:
@@ -37,4 +36,5 @@ jobs:
       ref: ${{ inputs.ref }}
       rollback_to: ${{ inputs.rollback_to }}
       apply_migrations: ${{ inputs.apply_migrations }}
+      record_rehearsal: true
     secrets: inherit

@@ -26,3 +26,7 @@ jobs:
           test -s docs/architecture/monorepo.md
           test -s docs/governance/migration-plan.md
           echo "Governance documentation present."
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - run: node --test scripts/ci/law-promotion.test.mjs scripts/ci/law-release-rollback.test.mjs

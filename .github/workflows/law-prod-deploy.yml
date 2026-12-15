@@ -1,9 +1,7 @@
 name: Fokus Law — deploy PRODUÇÃO
 
-# Só manual, e só com aprovação: o environment "law-prod" deve ter revisores obrigatórios no GitHub (Settings →
-# Environments → law-prod → Required reviewers); o job fica suspenso até alguém aprovar. Nada aqui publica sozinho, e
-# nenhum push dispara este workflow. Regras adicionais, aplicadas por law-deploy.yml:
-#   - ref precisa ser SHA completo ou tag law-vX.Y.Z (nunca branch), com os checks do GitHub Actions verdes;
+# Só manual, pela main, e com aprovação no environment "law-prod". Nenhum push dispara este workflow.
+#   - ref precisa ser SHA completo ou tag law-vX.Y.Z na main, com ensaio do mesmo SHA no DEV e CI aplicável verde;
 #   - migrações pendentes só são aplicadas com apply_migrations=true; o padrão lista e para;
 #   - o bundle publicado fica guardado como artefato do run por 14 dias.
 # Endereço de produção: https://law.fokuscloud.com.br (decisão do Jorge, 13/12/2026). Não há staging: o ensaio é o DEV
@@ -35,26 +33,44 @@ on:
 
 permissions:
   contents: read
-  checks: read
+  actions: read
 
 jobs:
   confirmar:
     runs-on: ubuntu-latest
-    timeout-minutes: 2
+    timeout-minutes: 5
+    outputs:
+      sha: ${{ steps.politica.outputs.sha }}
     steps:
       - env:
           CONFIRMACAO: ${{ inputs.confirmacao }}
         run: |
+          test "$GITHUB_REF" = refs/heads/main || { echo "Acione este workflow pela main." >&2; exit 1; }
           test "$CONFIRMACAO" = "publicar em producao" || { echo "Confirmação ausente ou diferente de 'publicar em producao'. Nada foi feito." >&2; exit 1; }
+      - uses: actions/checkout@v7
+        if: inputs.rollback_to == ''
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        if: inputs.rollback_to == ''
+        with:
+          node-version: '24'
+      - id: politica
+        name: Conferir ensaio do mesmo SHA e CI aplicável
+        if: inputs.rollback_to == ''
+        env:
+          RELEASE_REF: ${{ inputs.ref }}
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/law-promotion.mjs
   deploy:
     needs: confirmar
     uses: ./.github/workflows/law-deploy.yml
     with:
       environment: law-prod
-      ref: ${{ inputs.ref }}
+      ref: ${{ needs.confirmar.outputs.sha }}
       rollback_to: ${{ inputs.rollback_to }}
       apply_migrations: ${{ inputs.apply_migrations }}
-      require_ci: true
       immutable_ref: true
       keep_artifact: true
     secrets: inherit
