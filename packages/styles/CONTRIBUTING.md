@@ -138,7 +138,8 @@ monorepo.
    `fokus-styles` no npm com `npm publish --provenance --access public`.
    A autenticação é npm Trusted Publishing (OIDC). O job `publish` declara
    `id-token: write` e `contents: read`, roda em Node 24 e exige npm >= 11.5.1
-   (`npm install -g npm@latest` no workflow). O trusted publisher no npmjs.com
+   (`npm install -g npm@11` no workflow; o npm 12 mudou o formato do `--json`
+   de `pack` e `view`). O trusted publisher no npmjs.com
    é `jorgewreis/fokus` + o arquivo `styles-release.yml`, sem environment.
    Ícones, CLI e React são subpaths do mesmo pacote e seguem a versão da tag.
    Tags `v*.*.*` não disparam esta publicação. A `3.0.0` já foi publicada em

@@ -78,6 +78,7 @@ async function executeWith({ view = noMatch(), pack = {}, packOutput, onView, en
     calls.push(args);
     if (args[0] === 'pack') {
       const destination = args[args.indexOf('--pack-destination') + 1];
+      if (typeof packOutput === 'function') return successfulPack(await packOutput(destination));
       return successfulPack(packOutput ?? await packedOutput(destination, pack));
     }
     if (args[0] === 'view') {
@@ -111,10 +112,10 @@ describe('release publish gate (offline process boundary)', () => {
     expect(job).toContain('id-token: write');
     expect(job).toContain('contents: read');
     expect(job).toContain('node-version: 24');
-    expect(job).toContain('npm install -g npm@latest');
+    expect(job).toContain('npm install -g npm@11');
     expect(job).toContain('11.5.1');
     expect(job).not.toMatch(/^\s*environment:/m);
-    const npmFloor = job.indexOf('npm install -g npm@latest');
+    const npmFloor = job.indexOf('npm install -g npm@11');
     const publishStep = workflow.indexOf('run: node scripts/publish-package-cli.mjs');
     expect(npmFloor).toBeGreaterThan(-1);
     expect(publishStep).toBeGreaterThan(npmFloor);
@@ -145,6 +146,38 @@ describe('release publish gate (offline process boundary)', () => {
     expect(calls[2]).toContain('public');
   });
 
+
+  it('accepts the npm 12 pack shape (object keyed by package name)', async () => {
+    const { action, calls } = await executeWith({ packOutput: async (destination) => {
+      const [entry] = JSON.parse(await packedOutput(destination));
+      return JSON.stringify({ [packageName]: entry });
+    } });
+    expect((await action).published).toBe(true);
+    expect(calls.filter((args) => args[0] === 'publish')).toHaveLength(1);
+  });
+
+  it.each([
+    ['two packages keyed by name', (entry) => ({ [packageName]: entry, other: entry })],
+    ['another package name', (entry) => ({ 'other-package': entry })],
+    ['two array entries', (entry) => [entry, entry]],
+  ])('refuses an ambiguous pack result: %s', async (_label, shape) => {
+    const { action, calls } = await executeWith({ packOutput: async (destination) => {
+      const [entry] = JSON.parse(await packedOutput(destination));
+      return JSON.stringify(shape(entry));
+    } });
+    await expect(action).rejects.toThrow('npm pack returned invalid or unexpected JSON');
+    expect(calls.filter((args) => args[0] === 'publish')).toHaveLength(0);
+  });
+
+  it('reads npm 12 view metadata wrapped in a one-item array', async () => {
+    const view = existingMetadata();
+    const wrapped = { ...view, stdout: JSON.stringify([JSON.parse(view.stdout)]) };
+    const plain = await executeWith({ view });
+    const npm12 = await executeWith({ view: wrapped });
+    const [a, b] = await Promise.allSettled([plain.action, npm12.action]);
+    expect(b.status).toBe(a.status);
+    expect(npm12.calls.map((args) => args[0])).toEqual(plain.calls.map((args) => args[0]));
+  });
 
   it('replays captured Node22.23.4/npm10.9.9 output without calling real npm publish', async () => {
     const capture = JSON.parse(await readFile(path.join(process.cwd(), 'tests/fixtures/release/npm10-exact-version-e404.json'), 'utf8'));

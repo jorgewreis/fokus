@@ -86,6 +86,25 @@ function isExactMissingVersion(result, name, version) {
     ].includes(error.detail.split('\n')[0]);
 }
 
+// npm 10/11 devolvem um objeto em `view --json` e um array com um item em
+// `pack --json`; o npm 12 devolve um array com um item no view e um objeto
+// indexado pelo nome do pacote no pack. Só a forma com exatamente um item conta.
+function singlePlainObject(value) {
+  return value && typeof value === 'object' && !Array.isArray(value) ? value : null;
+}
+
+function onlyPackedEntry(parsed, name) {
+  if (Array.isArray(parsed)) return parsed.length === 1 ? singlePlainObject(parsed[0]) : null;
+  const byName = singlePlainObject(parsed);
+  if (!byName || Object.keys(byName).length !== 1 || !Object.hasOwn(byName, name)) return null;
+  return singlePlainObject(byName[name]);
+}
+
+function onlyViewEntry(parsed) {
+  if (Array.isArray(parsed)) return parsed.length === 1 ? singlePlainObject(parsed[0]) : null;
+  return singlePlainObject(parsed);
+}
+
 function escapeRegExp(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
@@ -94,11 +113,11 @@ function parseMetadata(result, name, version) {
   requireSuccess(result, 'npm view');
   let metadata;
   try {
-    metadata = JSON.parse(result.stdout);
+    metadata = onlyViewEntry(JSON.parse(result.stdout));
   } catch {
     throw new Error('npm view returned invalid JSON; refusing to publish');
   }
-  if (!metadata || Array.isArray(metadata) || typeof metadata !== 'object') {
+  if (!metadata) {
     throw new Error('npm view returned unexpected JSON; refusing to publish');
   }
   if (metadata.name !== name || metadata.version !== version) {
@@ -160,9 +179,8 @@ export async function publishBuiltPackage({
 
   let packed;
   try {
-    const parsed = JSON.parse(packedResult.stdout);
-    if (!Array.isArray(parsed) || parsed.length !== 1) throw new Error('expected one package tarball');
-    [packed] = parsed;
+    packed = onlyPackedEntry(JSON.parse(packedResult.stdout), manifest.name);
+    if (!packed) throw new Error('expected one package tarball');
   } catch {
     throw new Error('npm pack returned invalid or unexpected JSON; refusing to publish');
   }
