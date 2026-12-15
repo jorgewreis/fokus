@@ -39,8 +39,8 @@ No resgate, `benefit_starts_at` recebe a data efetiva da ativacao e `benefit_end
 Status comerciais:
 
 - `ativa`: pode ser resgatado;
-- `suspensa`: temporariamente bloqueado;
-- `encerrada`: cancelado;
+- `suspensa`: temporariamente bloqueado para reservas novas;
+- `encerrada`: arquivado; não volta a `ativa` nem a `suspensa` (a API responde 422);
 - `expirada`: derivado automaticamente quando a data final passou.
 
 O estado expirado nao deve depender de alteracao manual.
@@ -72,7 +72,9 @@ Cada resgate deve preservar, no minimo:
 Isso preserva a auditoria mesmo depois de alteracoes no catalogo.
 ## Reserva e crédito comercial
 
-A tentativa de checkout cria uma reserva temporária de 30 minutos. Ela consome os limites para impedir concorrência, mas não é resgate confirmado. Aprovação confirma uma única reserva; abandono, falha, cancelamento ou expiração a libera. commercial_credit é um valor fixo aplicado somente à primeira cobrança, limitado ao valor cobrado, sem saldo remanescente ou recorrência.
+A tentativa de checkout cria uma reserva temporária de 30 minutos. Ela consome os limites para impedir concorrência, mas não é resgate confirmado. Aprovação confirma uma única reserva; abandono, falha, cancelamento ou expiração a libera.
+
+Pausa e arquivamento bloqueiam reservas novas. Uma reserva feita antes, cujo pagamento já começou, é confirmada se a aprovação chegar dentro dos 30 minutos: o cliente já pagou com o desconto. O evento `billing.voucher_redemption_confirmed` grava `voucher_status_at_confirm` com a situação do voucher nesse momento. A reserva vale enquanto `expires_at` for maior que o instante atual; no instante exato do vencimento ela já está expirada. A confirmação trava o voucher antes da reserva, na mesma ordem do checkout. commercial_credit é um valor fixo aplicado somente à primeira cobrança, limitado ao valor cobrado, sem saldo remanescente ou recorrência.
 
 Após o primeiro resgate, regras comerciais, elegibilidade e valor são imutáveis. O snapshot confirmado inclui também código, produto, plano, ciclo, empresa, assinatura, base, desconto, valor final e período do benefício.
 

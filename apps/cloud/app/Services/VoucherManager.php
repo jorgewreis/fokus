@@ -2,22 +2,32 @@
 
 namespace App\Services;
 
+use Illuminate\Database\Query\Builder;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Illuminate\Http\Request;
 
 class VoucherManager
 {
     public const RESERVATION_MINUTES = 30;
 
     /** The granted benefit survives edits to the voucher's commercial record. */
-    public static function freeBenefit(\Illuminate\Database\Query\Builder $query, string $alias = 'redemption'): \Illuminate\Database\Query\Builder
+    public static function freeBenefit(Builder $query, string $alias = 'redemption'): Builder
     {
         return $query->where(function ($benefit) use ($alias): void {
             $benefit->where($alias.'.snapshot->discount_type', 'trial_free')->orWhere(function ($legacy) use ($alias): void {
                 $legacy->whereNull($alias.'.snapshot->discount_type')->where('voucher.discount_type', 'trial_free');
             });
         });
+    }
+
+    /**
+     * A reserva ainda vale enquanto estiver pendente e antes do vencimento.
+     * O sweeper usa o complemento exato (expires_at <= now()).
+     */
+    public static function isLiveReservation(object $reservation): bool
+    {
+        return $reservation->status === 'pending' && (! $reservation->expires_at || now()->lt($reservation->expires_at));
     }
 
     public function expireReservations(): int
@@ -109,6 +119,7 @@ class VoucherManager
                 app(AuditRecorder::class)->company($companyId, $actorId, 'voucher_redemption_reservation', $id, 'create', null, $after,
                     reason: 'Voucher reservado durante o checkout.', request: $request, actorType: $actorType);
             }
+
             return $reservation;
         });
     }
@@ -124,7 +135,9 @@ class VoucherManager
     public function release(string $reservationId, string $status = 'released', ?string $actorId = null, ?Request $request = null, string $actorType = 'system', string $channel = 'http'): void
     {
         $reservation = DB::table('voucher_redemption_reservations')->where('id', $reservationId)->where('status', 'pending')->first();
-        if (! $reservation) return;
+        if (! $reservation) {
+            return;
+        }
         DB::table('voucher_redemption_reservations')->where('id', $reservationId)->where('status', 'pending')->update([
             'status' => $status,
             'released_at' => now(),
@@ -142,13 +155,25 @@ class VoucherManager
     public function confirmForSubscription(string $subscriptionId, ?string $actorId = null, string $actorType = 'gateway', string $channel = 'webhook', ?string $correlationId = null, ?Request $request = null, ?string $reservationId = null): void
     {
         DB::transaction(function () use ($subscriptionId, $actorId, $actorType, $channel, $correlationId, $request, $reservationId): void {
-            $reservation = DB::table('voucher_redemption_reservations')->where('subscription_id', $subscriptionId)->where('status', 'pending')->when($reservationId, fn ($query) => $query->where('id', $reservationId))->lockForUpdate()->first();
-            if (! $reservation || ($reservation->expires_at && now()->gt($reservation->expires_at))) {
-                if ($reservation) {
-                    DB::table('voucher_redemption_reservations')->where('id', $reservation->id)->update(['status' => 'expired', 'released_at' => now(), 'updated_at' => now()]);
-                }
+            // Mesma ordem de travas de reserve(): primeiro o voucher, depois a reserva.
+            $probe = DB::table('voucher_redemption_reservations')->where('subscription_id', $subscriptionId)->where('status', 'pending')->when($reservationId, fn ($query) => $query->where('id', $reservationId))->first();
+            if (! $probe) {
                 return;
             }
+            $voucher = DB::table('vouchers')->where('id', $probe->voucher_id)->lockForUpdate()->first();
+            $reservation = DB::table('voucher_redemption_reservations')->where('id', $probe->id)->lockForUpdate()->first();
+            if (! $reservation || $reservation->status !== 'pending') {
+                return;
+            }
+            if (! self::isLiveReservation($reservation)) {
+                DB::table('voucher_redemption_reservations')->where('id', $reservation->id)->where('status', 'pending')->update(['status' => 'expired', 'released_at' => now(), 'updated_at' => now()]);
+
+                return;
+            }
+            // Pausa e arquivamento bloqueiam reservas novas. Uma reserva já feita, com
+            // pagamento iniciado, é honrada dentro do prazo e a situação do voucher
+            // no momento da confirmação fica na auditoria.
+            $voucherStatusAtConfirm = $voucher?->status;
 
             $snapshot = json_decode($reservation->snapshot, true) ?: [];
             $startsAt = now();
@@ -178,7 +203,7 @@ class VoucherManager
             $after = ['status' => 'confirmed', 'voucher_id' => $reservation->voucher_id, 'subscription_id' => $subscriptionId, 'discount_amount' => (float) ($snapshot['discount_amount'] ?? 0), 'benefit_ends_at' => $endsAt?->toISOString()];
             if ($actorType === 'admin' || $actorType === 'gateway' || $actorType === 'system') {
                 app(AuditRecorder::class)->platform($actorId, 'billing.voucher_redemption_confirmed', 'voucher_redemption', $redemptionId, $reservation->company_id,
-                    'Resgate de voucher confirmado na assinatura.', metadata: ['reservation_id' => $reservation->id], after: $after, request: $request, actorType: $actorType,
+                    'Resgate de voucher confirmado na assinatura.', metadata: ['reservation_id' => $reservation->id, 'voucher_status_at_confirm' => $voucherStatusAtConfirm], after: $after, request: $request, actorType: $actorType,
                     channel: $channel, originContext: $channel === 'webhook' ? '/api/webhooks/mercado-pago' : null, correlationId: $correlationId);
             }
             app(AuditRecorder::class)->company($reservation->company_id, $actorType === 'customer' ? $actorId : null, 'voucher_redemption', $redemptionId, 'create', null, $after,

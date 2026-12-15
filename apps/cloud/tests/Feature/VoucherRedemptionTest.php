@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
 
 class VoucherRedemptionTest extends TestCase
@@ -470,6 +471,111 @@ class VoucherRedemptionTest extends TestCase
             'platform_role_id' => PlatformRole::where('code', 'superadministrador')->value('id'),
             'email_verified_at' => now(),
         ]);
+    }
+
+    public function test_pause_blocks_new_reservations_but_honours_a_paid_reservation_and_audits_the_status(): void
+    {
+        [$user, $companyId] = $this->customerContext();
+        $admin = $this->platformAdmin();
+        [, , $voucherId] = $this->voucher($admin, 'PAUSADO5A', limit: 5);
+        $subscriptionId = $this->checkoutWithVoucher($user, $companyId, 'PAUSADO5A');
+
+        DB::table('vouchers')->where('id', $voucherId)->update(['status' => 'suspensa', 'updated_at' => now()]);
+        $this->confirmPreapprovalWebhook('req-pause');
+
+        $this->assertDatabaseHas('voucher_redemption_reservations', ['subscription_id' => $subscriptionId, 'status' => 'confirmed']);
+        $this->assertSame(1, DB::table('voucher_redemptions')->where('voucher_id', $voucherId)->count());
+        $event = DB::table('platform_audit_events')->where('action', 'billing.voucher_redemption_confirmed')->latest('created_at')->first();
+        $this->assertNotNull($event);
+        $this->assertSame('suspensa', json_decode((string) $event->metadata, true)['voucher_status_at_confirm']);
+
+        [, $otherCompanyId] = $this->customerContext();
+        $voucher = DB::table('vouchers')->where('id', $voucherId)->first();
+        try {
+            app(VoucherManager::class)->reserve($voucher, $otherCompanyId, 'request-after-pause', ['subscription_id' => null]);
+            $this->fail('Voucher pausado aceitou uma reserva nova.');
+        } catch (HttpException $exception) {
+            $this->assertSame(422, $exception->getStatusCode());
+        }
+        $this->assertSame(0, DB::table('voucher_redemption_reservations')->where('request_key', 'request-after-pause')->count());
+    }
+
+    public function test_active_voucher_confirmation_audits_the_active_status(): void
+    {
+        [$user, $companyId] = $this->customerContext();
+        $admin = $this->platformAdmin();
+        $this->voucher($admin, 'ATIVO5A', limit: 5);
+        $subscriptionId = $this->checkoutWithVoucher($user, $companyId, 'ATIVO5A');
+        $this->confirmPreapprovalWebhook('req-active');
+
+        $this->assertDatabaseHas('voucher_redemption_reservations', ['subscription_id' => $subscriptionId, 'status' => 'confirmed']);
+        $event = DB::table('platform_audit_events')->where('action', 'billing.voucher_redemption_confirmed')->latest('created_at')->first();
+        $this->assertSame('ativa', json_decode((string) $event->metadata, true)['voucher_status_at_confirm']);
+    }
+
+    public function test_reservation_at_the_exact_expiry_instant_is_expired_not_confirmed(): void
+    {
+        $this->freezeTime();
+        [$user, $companyId] = $this->customerContext();
+        $admin = $this->platformAdmin();
+        [, , $voucherId] = $this->voucher($admin, 'LIMITE5A', limit: 5);
+        $subscriptionId = $this->checkoutWithVoucher($user, $companyId, 'LIMITE5A');
+        DB::table('voucher_redemption_reservations')->where('subscription_id', $subscriptionId)->update(['expires_at' => now()]);
+
+        $this->confirmPreapprovalWebhook('req-boundary');
+
+        $this->assertDatabaseHas('voucher_redemption_reservations', ['subscription_id' => $subscriptionId, 'status' => 'expired']);
+        $this->assertSame(0, DB::table('voucher_redemptions')->where('voucher_id', $voucherId)->count());
+        $this->assertFalse(VoucherManager::isLiveReservation((object) ['status' => 'pending', 'expires_at' => now()]));
+        $this->assertTrue(VoucherManager::isLiveReservation((object) ['status' => 'pending', 'expires_at' => now()->addSecond()]));
+        $this->assertFalse(VoucherManager::isLiveReservation((object) ['status' => 'confirmed', 'expires_at' => now()->addMinute()]));
+    }
+
+    public function test_archived_voucher_cannot_be_reactivated_or_paused(): void
+    {
+        $admin = $this->platformAdmin();
+        [, , $voucherId] = $this->voucher($admin, 'ARQUIVADO5A');
+        DB::table('vouchers')->where('id', $voucherId)->update(['status' => 'encerrada', 'updated_at' => now()]);
+
+        foreach (['ativa', 'suspensa'] as $status) {
+            $this->actingAs($admin, 'platform')->patchJson("/api/backoffice/vouchers/{$voucherId}", ['status' => $status])
+                ->assertUnprocessable()
+                ->assertJsonPath('message', 'Voucher arquivado não pode ser reativado nem pausado.');
+            $this->assertSame('encerrada', DB::table('vouchers')->where('id', $voucherId)->value('status'));
+        }
+    }
+
+    private function checkoutWithVoucher(User $user, string $companyId, string $code): string
+    {
+        Http::fake([
+            'https://api.mercadopago.com/preapproval' => Http::response(['id' => 'preapproval-test', 'init_point' => 'https://mercadopago.test/checkout'], 201),
+            'https://api.mercadopago.com/preapproval/preapproval-test' => Http::response(['status' => 'authorized'], 200),
+        ]);
+        $response = $this->actingAs($user)->withSession(['active_company_id' => $companyId])->postJson('/api/subscriptions/checkout', [
+            'product_code' => 'law',
+            'items' => [
+                ['module_code' => 'processos-advocacia', 'quantity' => 1],
+                ['module_code' => 'contatos-advocacia', 'quantity' => 1],
+                ['module_code' => 'tarefas-advocacia', 'quantity' => 1],
+            ],
+            'cycle' => 'monthly',
+            'selection_mode' => 'plan',
+            'plan_code' => 'law-advocacia',
+            'voucher_code' => $code,
+        ])->assertCreated();
+        $subscriptionId = $response->json('subscription_id');
+        $this->assertDatabaseHas('voucher_redemption_reservations', ['subscription_id' => $subscriptionId, 'status' => 'pending']);
+
+        return $subscriptionId;
+    }
+
+    private function confirmPreapprovalWebhook(string $requestId): void
+    {
+        $timestamp = (string) now()->timestamp;
+        $signature = 'ts='.$timestamp.',v1='.hash_hmac('sha256', 'id:preapproval-test;request-id:'.$requestId.';ts:'.$timestamp.';', 'test-secret');
+        $this->withHeaders(['x-signature' => $signature, 'x-request-id' => $requestId])
+            ->postJson('/api/webhooks/mercado-pago?data.id=preapproval-test', ['type' => 'preapproval'])
+            ->assertOk();
     }
 
     private function voucher(PlatformAdmin $admin, string $code, int $limit = 10): array
