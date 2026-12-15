@@ -4,11 +4,13 @@ import { tipProps } from '../hint-layer';
 import { Button, ConfidentialityBadge, EmptyState, LoadingState, Icon, type IconName } from '@fokus/ui';
 import type { LawMessageChannelCode, LawMessageChannelState, LawMessagePreview, LawNotification, LawNotificationList, LawNotificationType } from '@fokus/contracts';
 import Link from 'next/link';
-import { Fragment, useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
+import { Fragment, useId, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { PanelHeading } from '../gsap/panel-heading';
 import { useFlipReflow } from '../gsap/use-gsap';
 import { ToolMenu } from './tool-menu';
-import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
+import { useQuery } from '@tanstack/react-query';
+import { LawApiError, lawSend } from '../../lib/law-api';
+import { lawQuery } from '../../lib/law-query';
 import { ActionMenu } from './task-table';
 import { Count, percent, stagger } from '../analytics/chart-basics';
 import {
@@ -102,28 +104,14 @@ function failureText(code: string | null): string {
 }
 
 function MessagePreview({ spaceId }: { spaceId: string }) {
-  const [preview, setPreview] = useState<LawMessagePreview | null>(null);
-  const [problem, setProblem] = useState('');
+  // Sempre montada no servidor ao abrir; uma releitura que falha mantém a prévia anterior, menos sem permissão.
+  const query = useQuery({ ...lawQuery<LawMessagePreview>(`/workspaces/${encodeURIComponent(spaceId)}/notifications/message-preview`), staleTime: 0 });
+  const denied = query.error instanceof LawApiError && query.error.status === 403;
+  const preview = denied ? null : query.data ?? null;
+  const problem = query.isError ? 'Não foi possível montar a prévia.' : '';
+  const read = () => query.refetch();
   const [open, setOpen] = useState<LawMessageChannelCode | null>('email');
 
-  async function fetchPreview() {
-    const path = `/workspaces/${encodeURIComponent(spaceId)}/notifications/message-preview`;
-    try {
-      return { preview: await lawGet<LawMessagePreview>(path), problem: '' };
-    } catch (error) {
-      return { preview: error instanceof LawApiError && error.status === 403 ? null : undefined, problem: 'Não foi possível montar a prévia.' };
-    }
-  }
-  function apply(result: { preview: LawMessagePreview | null | undefined; problem: string }) {
-    if (result.preview !== undefined) setPreview(result.preview);
-    setProblem(result.problem);
-  }
-  async function read() { apply(await fetchPreview()); }
-  useEffect(() => {
-    let live = true;
-    void fetchPreview().then((result) => { if (live) apply(result); });
-    return () => { live = false; };
-  }, [spaceId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const channels = preview?.channels ?? channelOrder.map((channel) => ({ channel, state: 'not_configured' as const, recipient: null, lastFailure: null }));
   const ordered = channelOrder.map((code) => channels.find((item) => item.channel === code)).filter((item): item is LawMessageChannelState => Boolean(item));

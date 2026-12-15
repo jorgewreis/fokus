@@ -9,8 +9,10 @@ import {
   evaluateFieldCondition,
   type LawTaskCustomField,
 } from '@fokus/contracts';
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
+import { useQuery } from '@tanstack/react-query';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { LawApiError, lawSend } from '../../lib/law-api';
+import { lawQuery } from '../../lib/law-query';
 import './new-task-panel.css';
 import { DEADLINE_DISCLAIMER } from './deadline-presentation-model';
 import { confirmDiscardEdits, focusFirstInvalid, listedErrors } from './panel-form';
@@ -102,8 +104,9 @@ export function NewTaskPanel({ spaceId, catalog, canReadProcess, onCreated, onCl
   const dialog = useRef<HTMLDialogElement>(null);
   const confirm = useConfirm();
   const [fields, setFields] = useState<Fields>(initialFields);
-  const [taskModels, setTaskModels] = useState<LawTaskModel[]>([]);
-  const [modelsFailed, setModelsFailed] = useState(false);
+  const modelsQuery = useQuery(lawQuery<LawTaskModel[]>(`/workspaces/${encodeURIComponent(spaceId)}/task-models`));
+  const taskModels = useMemo(() => (modelsQuery.data ?? []).filter((model) => model.status === 'active'), [modelsQuery.data]);
+  const modelsFailed = modelsQuery.isError;
   const [errors, setErrors] = useState<Errors>({});
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -116,14 +119,6 @@ export function NewTaskPanel({ spaceId, catalog, canReadProcess, onCreated, onCl
   // The server counts the days from the submission, so an open panel must not keep yesterday as base.
   const now = useNow();
   const process = useProcess(fields.cnj, canReadProcess);
-  useEffect(() => {
-    let active = true;
-    lawGet<LawTaskModel[]>(`/workspaces/${encodeURIComponent(spaceId)}/task-models`).then(
-      (result) => { if (active) setTaskModels(result.filter((model) => model.status === 'active')); },
-      () => { if (active) setModelsFailed(true); },
-    );
-    return () => { active = false; };
-  }, [spaceId]);
   const selectedModel = taskModels.find((model) => model.id === fields.taskModelId);
   const selectedModelVersion = selectedModel?.versions.find((version) => version.number === selectedModel.currentVersion);
   // O tipo de item não é escolhido: a tarefa de modelo nasce no tipo padrão "task" (o modelo de tarefa não depende de tipo de item).

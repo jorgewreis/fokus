@@ -2,9 +2,10 @@
 
 import type { LawTypeMovements } from '@fokus/contracts';
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
-import { lawGet, lawSend } from '../../lib/law-api';
+import { useState } from 'react';
+import { lawSend } from '../../lib/law-api';
 import { invalidateLaw, lawQuery } from '../../lib/law-query';
+import { useDebouncedValue } from '../../lib/use-debounced-value';
 import { Icon, DataTable } from '@fokus/ui';
 
 type Found = { code: number; name: string };
@@ -16,7 +17,6 @@ type Found = { code: number; name: string };
 export function TypeMovements({ base, canManage }: { base: string; canManage: boolean }) {
   const [typeId, setTypeId] = useState<string | null>(null);
   const [query, setQuery] = useState('');
-  const [found, setFound] = useState<Found[]>([]);
 
   const movements = useQuery(lawQuery<{ types: LawTypeMovements[] }>(`${base}/task-types/movements`));
   const types = movements.data?.types ?? null;
@@ -25,18 +25,13 @@ export function TypeMovements({ base, canManage }: { base: string; canManage: bo
   const problem = movements.isError && !movements.data ? 'Não foi possível carregar os movimentos do CNJ.' : saveProblem;
   const load = () => invalidateLaw(`${base}/task-types/movements`);
 
-  useEffect(() => {
-    if (query.trim().length < 2) return;
-    let live = true;
-    const timer = setTimeout(() => {
-      lawGet<{ items: Found[] }>(`/cnj-tables/movement/search?q=${encodeURIComponent(query.trim())}`)
-        .then((result) => { if (live) setFound(result.items); }).catch(() => { if (live) setFound([]); });
-    }, 250);
-    return () => { live = false; clearTimeout(timer); };
-  }, [query]);
+  const term = useDebouncedValue(query.trim(), 250);
+  const searchable = term.length >= 2 && query.trim().length >= 2;
+  const search = useQuery({ ...lawQuery<{ items: Found[] }>(`/cnj-tables/movement/search?q=${encodeURIComponent(term)}`), enabled: searchable });
+  const found = searchable ? search.data?.items ?? [] : [];
 
   const save = async (type: LawTypeMovements, codes: number[]) => {
-    try { await lawSend('PUT', `${base}/task-types/${encodeURIComponent(type.typeId)}/movements`, { codes }); setSaveProblem(''); setQuery(''); setFound([]); await load(); }
+    try { await lawSend('PUT', `${base}/task-types/${encodeURIComponent(type.typeId)}/movements`, { codes }); setSaveProblem(''); setQuery(''); await load(); }
     catch { setSaveProblem('Não foi possível salvar os movimentos deste tipo.'); }
   };
 
@@ -75,7 +70,7 @@ export function TypeMovements({ base, canManage }: { base: string; canManage: bo
                       </ul>
                     ) : null}
                   </div>
-                ) : <button type="button" className="movement-add" onClick={() => { setTypeId(type.typeId); setQuery(''); setFound([]); }}>Adicionar movimento</button>
+                ) : <button type="button" className="movement-add" onClick={() => { setTypeId(type.typeId); setQuery(''); }}>Adicionar movimento</button>
               ) : null}
             </>
           ) },

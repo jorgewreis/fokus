@@ -1,7 +1,9 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
-import { lawGet, lawSend } from '../../lib/law-api';
+import { useQuery } from '@tanstack/react-query';
+import { useCallback } from 'react';
+import { lawSend } from '../../lib/law-api';
+import { getLawQueryClient, lawQuery, lawQueryKey } from '../../lib/law-query';
 
 export type ExpeditionOptionKind = 'origin';
 
@@ -56,6 +58,8 @@ export async function saveExpeditionOptions(spaceId: string, kind: ExpeditionOpt
   return await response.json() as ExpeditionOptionCatalog;
 }
 
+const NO_OPTIONS: ExpeditionOptionCatalog = { origins: [] };
+
 export type ExpeditionOptionState = {
   catalog: ExpeditionOptionCatalog;
   status: 'loading' | 'ready' | 'failed';
@@ -64,17 +68,10 @@ export type ExpeditionOptionState = {
 
 /** Lê a origem do banco da unidade; sem resposta, as listas ficam vazias e a falha aparece na tela. */
 export function useExpeditionOptionCatalog(spaceId: string): ExpeditionOptionState {
-  const [catalog, setCatalog] = useState<ExpeditionOptionCatalog>({ origins: [] });
-  const [status, setStatus] = useState<ExpeditionOptionState['status']>('loading');
-  useEffect(() => {
-    if (!spaceId) return;
-    let active = true;
-    lawGet<ExpeditionOptionCatalog>(optionsPath(spaceId)).then(
-      (result) => { if (active) { setCatalog(result); setStatus('ready'); } },
-      () => { if (active) setStatus('failed'); },
-    );
-    return () => { active = false; };
-  }, [spaceId]);
-  const replace = useCallback((next: ExpeditionOptionCatalog) => setCatalog(next), []);
-  return { catalog, status, replace };
+  const path = optionsPath(spaceId);
+  const query = useQuery({ ...lawQuery<ExpeditionOptionCatalog>(path), enabled: Boolean(spaceId) });
+  // Depois de gravar, a resposta do servidor substitui a lista no cache: toda tela aberta vê a mesma.
+  const replace = useCallback((next: ExpeditionOptionCatalog) => getLawQueryClient().setQueryData(lawQueryKey(path), next), [path]);
+  const status: ExpeditionOptionState['status'] = query.isSuccess ? 'ready' : query.isError ? 'failed' : 'loading';
+  return { catalog: query.data ?? NO_OPTIONS, status, replace };
 }

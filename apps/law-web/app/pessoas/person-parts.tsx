@@ -3,10 +3,10 @@
 /** Hooks e peças de apresentação da ficha de contato, separados do formulário (REI-777). */
 import { Button } from '@fokus/ui';
 import { type LawPerson, type LawPersonDetail, type LawPersonDocumentType, type LawPersonProcesses } from '@fokus/contracts';
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { lawGet } from '../../lib/law-api';
 import { lawQuery } from '../../lib/law-query';
+import { useDebouncedValue } from '../../lib/use-debounced-value';
 
 /** Só os dígitos de um telefone formatado, mantendo o "+" do número estrangeiro. */
 export const phoneDigitsOf = (value: string) => `${value.trim().startsWith('+') ? '+' : ''}${value.replace(/\D/g, '')}`;
@@ -37,27 +37,21 @@ type Companies = { status: 'idle' | 'loading' | 'ready' | 'failed'; list: LawPer
  * uma nova busca.
  */
 export function useCompanies(enabled: boolean, query: string, person: LawPersonDetail | null): Companies {
-  const [state, setState] = useState<{ status: Companies['status']; list: LawPerson[] }>({ status: 'idle', list: [] });
+  const text = useDebouncedValue(query.trim(), query ? 250 : 0);
+  const search = new URLSearchParams({ nature: 'legal' });
+  if (text) search.set('q', text);
+  // Enquanto a nova busca não chega, a lista anterior continua na tela.
+  const companies = useQuery({ ...lawQuery<{ people: LawPerson[] }>(`/people?${search.toString()}`), enabled, placeholderData: keepPreviousData });
   const [names, setNames] = useState<ReadonlyMap<string, string>>(
     () => new Map((person?.companies ?? []).map((company) => [company.companyId, company.companyName])),
   );
-  useEffect(() => {
-    if (!enabled) return;
-    let live = true;
-    const search = new URLSearchParams({ nature: 'legal' });
-    if (query.trim()) search.set('q', query.trim());
-    const timer = window.setTimeout(() => {
-      lawGet<{ people: LawPerson[] }>(`/people?${search.toString()}`)
-        .then((result) => {
-          if (!live) return;
-          setState({ status: 'ready', list: result.people });
-          setNames((current) => new Map([...current, ...result.people.map((company) => [company.id, companyName(company)] as const)]));
-        })
-        .catch(() => { if (live) setState({ status: 'failed', list: [] }); });
-    }, query ? 250 : 0);
-    return () => { live = false; window.clearTimeout(timer); };
-  }, [enabled, query]);
-  return { ...state, names };
+  const [named, setNamed] = useState<unknown>(null);
+  if (companies.data && companies.data !== named) {
+    setNamed(companies.data);
+    setNames((current) => new Map([...current, ...companies.data.people.map((company) => [company.id, companyName(company)] as const)]));
+  }
+  const status: Companies['status'] = companies.isError ? 'failed' : companies.data ? 'ready' : enabled && companies.isFetching ? 'loading' : 'idle';
+  return { status, list: companies.isError ? [] : companies.data?.people ?? [], names };
 }
 
 /** Opções do vínculo: o resultado da busca e as jurídicas já escolhidas no rascunho, mesmo fora do resultado. */

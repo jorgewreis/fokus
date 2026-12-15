@@ -1,9 +1,11 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { useState, type FormEvent } from 'react';
 import { Field, PageHeading, PageShell } from '@fokus/ui';
-import { LawApiError, lawGet, lawSend, type LawInvitationList } from '../../../lib/law-api';
+import { LawApiError, lawSend, type LawInvitationList } from '../../../lib/law-api';
+import { lawQuery } from '../../../lib/law-query';
 import { useLawSession } from '../../session-context';
 import '../sistema.css';
 import './pessoa-form.css';
@@ -32,9 +34,15 @@ const copy: Record<InvitationMode, { title: string; description: string; submit:
  */
 export function PessoaForm({ mode }: { mode: InvitationMode }) {
   const text = copy[mode];
-  const [access, setAccess] = useState<Access>({ state: 'loading' });
   // A autorização vem da sessão, já lida ao abrir a página (no servidor, quando possível).
   const { authorization } = useLawSession();
+  // Sem a permissão de convidar, nem pergunta pelos convites.
+  const canInvite = Boolean(authorization?.permissions.includes('members.invite'));
+  const invitations = useQuery({ ...lawQuery<LawInvitationList>('/authorization/invitations'), enabled: canInvite });
+  const access: Access = !canInvite || !authorization ? { state: 'denied' }
+    : invitations.isSuccess ? (invitations.data.available ? { state: 'ready', roles: availableRoles(authorization.role) } : { state: 'unavailable' })
+    : invitations.isError ? (invitations.error instanceof LawApiError && invitations.error.status === 403 ? { state: 'denied' } : { state: 'failed' })
+    : { state: 'loading' };
   const [name, setName] = useState('');
   const [cpf, setCpf] = useState('');
   const [email, setEmail] = useState('');
@@ -46,23 +54,6 @@ export function PessoaForm({ mode }: { mode: InvitationMode }) {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
   const [done, setDone] = useState<{ email: string } | null>(null);
-
-  useEffect(() => {
-    let active = true;
-    void (async () => {
-      try {
-        // Sem a permissão de convidar, nem pergunta pelos convites.
-        if (!authorization?.permissions.includes('members.invite')) { setAccess({ state: 'denied' }); return; }
-        const invitations = await lawGet<LawInvitationList>('/authorization/invitations');
-        if (!active) return;
-        if (!invitations.available) setAccess({ state: 'unavailable' });
-        else setAccess({ state: 'ready', roles: availableRoles(authorization.role) });
-      } catch (failure) {
-        if (active) setAccess(failure instanceof LawApiError && failure.status === 403 ? { state: 'denied' } : { state: 'failed' });
-      }
-    })();
-    return () => { active = false; };
-  }, [authorization]);
 
   const nameOk = mode === 'invite' || name.trim().length >= 3;
   const cpfOk = mode === 'invite' || isValidCpf(cpf);

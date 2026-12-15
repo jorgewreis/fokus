@@ -17,6 +17,18 @@ export default defineConfig([
     },
   },
   {
+    // Leitura da API só pelo TanStack Query (REI-777, etapa 3b): efeito com fetch à mão é onde nasciam a corrida entre
+    // respostas, a falta de cancelamento e a mesma lista lida várias vezes. Escrita sai de um evento, não de um efeito.
+    files: ['apps/law-web/**/*.{ts,tsx}'],
+    ignores: ['apps/law-web/**/*.test.{ts,tsx}', 'apps/law-web/e2e/**'],
+    rules: {
+      'no-restricted-syntax': ['error', {
+        selector: "CallExpression[callee.name=/^use(Layout)?Effect$/] CallExpression[callee.name=/^(lawGet|lawSend|fetchLaw|fetchWorkspaces|fetch)$/]",
+        message: 'Leia a API com useQuery (lib/law-query) e grave a partir do evento que pediu a mudança, não dentro de um efeito.',
+      }],
+    },
+  },
+  {
     // Ícones PNG pequenos, estáticos e já dimensionados (width/height): next/image não traria ganho
     // e exigiria um loader só para eles. Qualquer outro <img> continua avisando.
     files: ['apps/law-web/app/app-shell.tsx', 'apps/law-web/app/stream-icon.tsx', 'packages/ui/src/index.tsx'],

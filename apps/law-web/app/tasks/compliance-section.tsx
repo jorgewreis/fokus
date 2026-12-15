@@ -1,8 +1,10 @@
 'use client';
 
 import { Button, LoadingState } from '@fokus/ui';
-import { useEffect, useState } from 'react';
-import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
+import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
+import { LawApiError, lawSend } from '../../lib/law-api';
+import { lawQuery } from '../../lib/law-query';
 import './compliance-section.css';
 import { formatInCourt } from '../../lib/dates';
 
@@ -38,30 +40,19 @@ const failureMessage = (error: unknown): string =>
   (error instanceof LawApiError && failures[error.code]) || 'Não foi possível concluir. Tente novamente.';
 
 export function CompliancePanel({ path, canChange }: { path: string; canChange: boolean }) {
-  const [data, setData] = useState<Compliance | null>(null);
-  const [failed, setFailed] = useState('');
+  const query = useQuery(lawQuery<Compliance>(`${path}/compliance`));
+  const data = query.data ?? null;
+  const failed = query.isError ? failureMessage(query.error) : '';
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
-  const [version, setVersion] = useState(0);
   const [newRecipient, setNewRecipient] = useState('');
-  const [recipientId, setRecipientId] = useState('');
+  // O destinatário escolhido vale enquanto estiver na lista; senão, o primeiro dela.
+  const [picked, setRecipientId] = useState('');
+  const recipientId = data?.recipients.some((item) => item.recipientId === picked) ? picked : data?.recipients[0]?.recipientId ?? '';
   const [kind, setKind] = useState<EventKind>('attempt');
   const [reason, setReason] = useState('');
   const [observation, setObservation] = useState('');
   const [closureObservation, setClosureObservation] = useState('');
-
-  useEffect(() => {
-    let active = true;
-    lawGet<Compliance>(`${path}/compliance`).then(
-      (result) => {
-        if (!active) return;
-        setData(result);
-        setRecipientId((current) => (result.recipients.some((item) => item.recipientId === current) ? current : result.recipients[0]?.recipientId ?? ''));
-      },
-      (failure) => { if (active) setFailed(failureMessage(failure)); },
-    );
-    return () => { active = false; };
-  }, [path, version]);
 
   async function run(send: () => Promise<unknown>, done: () => void) {
     setSaving(true);
@@ -69,7 +60,7 @@ export function CompliancePanel({ path, canChange }: { path: string; canChange: 
     try {
       await send();
       done();
-      setVersion((current) => current + 1);
+      await query.refetch();
     } catch (failure) {
       setError(failureMessage(failure));
     } finally {

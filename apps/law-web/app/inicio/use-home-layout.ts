@@ -1,10 +1,13 @@
 'use client';
 
 import { defaultLawHomeLayout, isLawHomeLayout, LAW_HOME_CARD_IDS, type LawHomeCardId, type LawHomeLayout, type LawHomeSettings } from '@fokus/contracts';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { lawGet, lawSend } from '../../lib/law-api';
+import { useQuery } from '@tanstack/react-query';
+import { useCallback, useMemo, useRef, useState } from 'react';
+import { lawSend } from '../../lib/law-api';
+import { getLawQueryClient, lawQuery, lawQueryKey } from '../../lib/law-query';
 
 const PATH = '/me/view-preferences/home';
+const SETTINGS_PATH = '/home/settings';
 const NO_SETTINGS: LawHomeSettings = { locked: [], canManage: false };
 
 function readSettings(value: unknown): LawHomeSettings {
@@ -13,35 +16,30 @@ function readSettings(value: unknown): LawHomeSettings {
   return { canManage: found.canManage, locked: found.locked.filter((id): id is LawHomeCardId => (LAW_HOME_CARD_IDS as readonly string[]).includes(id)) };
 }
 
+/** As travas mudam só por quem gere o padrão da unidade; a resposta da gravação atualiza o cache. */
+function setSettings(change: (current: LawHomeSettings) => LawHomeSettings) {
+  getLawQueryClient().setQueryData(lawQueryKey(SETTINGS_PATH), (current: unknown) => change(readSettings(current)));
+}
+
 /**
  * A disposição do Painel geral do usuário, guardada na API só para exibição: cada cartão pede os próprios dados,
  * então uma disposição guardada nunca dá acesso a nada.
  */
 export function useHomeLayout() {
-  const [layout, setLayout] = useState<LawHomeLayout>(defaultLawHomeLayout);
-  const [settings, setSettings] = useState<LawHomeSettings>(NO_SETTINGS);
-  const [loaded, setLoaded] = useState(false);
+  // Lidas uma vez por sessão: cada gravação já atualiza o cache.
+  const storedSettings = useQuery({ ...lawQuery<unknown>(SETTINGS_PATH), staleTime: Infinity });
+  const stored = useQuery({ ...lawQuery<unknown>(PATH), staleTime: Infinity });
   const [problem, setProblem] = useState<string | null>(null);
   const saving = useRef<Promise<unknown>>(Promise.resolve());
-
-  useEffect(() => {
-    let active = true;
-    // O painel só abre para edição com as travas conhecidas: sem elas, um cartão travado poderia ser removido na tela e a API recusaria o salvamento.
-    Promise.all([lawGet<unknown>('/home/settings'), lawGet<unknown>(PATH)]).then(
-      ([found, stored]) => {
-        if (!active) return;
-        setSettings(readSettings(found));
-        setLayout(isLawHomeLayout(stored) ? stored : defaultLawHomeLayout());
-        setLoaded(true);
-      },
-      () => { if (active) setProblem('Não foi possível ler a disposição salva do painel.'); },
-    );
-    return () => { active = false; };
-  }, []);
+  // O painel só abre para edição com as travas conhecidas: sem elas, um cartão travado poderia ser removido na tela e a API recusaria o salvamento.
+  const loaded = storedSettings.isSuccess && stored.isSuccess;
+  const settings = useMemo(() => (loaded ? readSettings(storedSettings.data) : NO_SETTINGS), [loaded, storedSettings.data]);
+  const layout = useMemo(() => (loaded && isLawHomeLayout(stored.data) ? stored.data : defaultLawHomeLayout()), [loaded, stored.data]);
+  const readProblem = storedSettings.isError || stored.isError ? 'Não foi possível ler a disposição salva do painel.' : null;
 
   // As alterações esperam a leitura, para que o padrão nunca substitua o que está guardado. Os envios seguem em fila.
   const commit = useCallback((next: LawHomeLayout) => {
-    setLayout(next);
+    getLawQueryClient().setQueryData(lawQueryKey(PATH), next);
     setProblem(null);
     saving.current = saving.current
       .then(() => lawSend('PUT', PATH, next))
@@ -73,5 +71,5 @@ export function useHomeLayout() {
     }
   }, []);
 
-  return { layout, settings, loaded, problem, commit, saveUnitDefault, clearUnitDefault };
+  return { layout, settings, loaded, problem: problem ?? readProblem, commit, saveUnitDefault, clearUnitDefault };
 }

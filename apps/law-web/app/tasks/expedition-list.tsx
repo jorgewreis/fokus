@@ -10,8 +10,10 @@ import {
   type LawExpeditionList,
   type LawExpeditionListRow,
 } from '@fokus/contracts';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { LawApiError, lawGet } from '../../lib/law-api';
+import { LawApiError } from '../../lib/law-api';
+import { lawQuery } from '../../lib/law-query';
 import { plural, priorityLabels, shortDay } from './format';
 import { ExpeditionPanel } from './item-panel';
 import {
@@ -124,31 +126,24 @@ function queryOf(filters: Filters, page: number): string {
   return params.toString();
 }
 
-type Loaded = { path: string; list: LawExpeditionList | null; error: 'forbidden' | 'failed' | null };
-
 function useExpeditions(path: string) {
-  const [state, setState] = useState<Loaded>({ path: '', list: null, error: null });
-  const [version, setVersion] = useState(0);
-  const reload = useCallback(() => setVersion((current) => current + 1), []);
-  useEffect(() => {
-    let active = true;
-    lawGet<LawExpeditionList>(path).then(
-      (list) => { if (active) setState({ path, list, error: null }); },
-      (error: unknown) => {
-        if (!active) return;
-        const forbidden = error instanceof LawApiError && error.status === 403;
-        // Old rows are kept only for a failed refresh of the same query, never after access is refused.
-        setState((current) => ({ path, list: !forbidden && current.path === path ? current.list : null, error: forbidden ? 'forbidden' : 'failed' }));
-      },
-    );
-    return () => { active = false; };
-  }, [path, version]);
+  // staleTime 0: toda montagem e troca de filtro lê de novo; enquanto isso, as linhas anteriores ficam na tela.
+  const query = useQuery({ ...lawQuery<LawExpeditionList>(path), staleTime: 0, refetchOnWindowFocus: false, placeholderData: keepPreviousData });
+  const { refetch } = query;
+  const reload = useCallback(() => void refetch(), [refetch]);
   useEffect(() => {
     const refresh = () => { if (document.visibilityState === 'visible') reload(); };
     document.addEventListener('visibilitychange', refresh);
     return () => document.removeEventListener('visibilitychange', refresh);
   }, [reload]);
-  return { ...state, pending: state.path !== path, reload };
+  // Old rows are kept only for a failed refresh of the same query, never after access is refused.
+  const forbidden = query.isError && query.error instanceof LawApiError && query.error.status === 403;
+  return {
+    list: forbidden ? null : query.data ?? null,
+    error: (forbidden ? 'forbidden' : query.isError ? 'failed' : null) as 'forbidden' | 'failed' | null,
+    pending: query.isPending || query.isPlaceholderData,
+    reload,
+  };
 }
 
 export type ExpeditionListProps = {

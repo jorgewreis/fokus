@@ -15,10 +15,9 @@ import type { RowSelectionState } from '@tanstack/react-table';
 import dynamic from 'next/dynamic';
 import { useSearchParams } from 'next/navigation';
 import { addTransitionType, startTransition, useEffect, useState, ViewTransition, type ReactNode } from 'react';
-import { lawGet } from '../../lib/law-api';
 import { useQuery } from '@tanstack/react-query';
 import { WorkspaceSelect } from './workspace-select';
-import { spaceMembersQuery, taskCatalogQuery, useWorkspaces } from '../../lib/law-query';
+import { lawQuery, spaceMembersQuery, taskCatalogQuery, useWorkspaces } from '../../lib/law-query';
 import { useLawSession } from '../session-context';
 import { BulkBar, type BulkReport } from './bulk-bar';
 import { ColumnMenu } from './column-menu';
@@ -186,10 +185,6 @@ function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps)
     setLocalDisplay(next);
     writeTaskDisplayPreferences(next);
   };
-  const [creationCandidates, setCreationCandidates] = useState<AssignmentCandidate[] | null>(null);
-  const [manualCandidates, setManualCandidates] = useState<AssignmentCandidate[] | null>(null);
-  const [candidateFailures, setCandidateFailures] = useState<string[]>([]);
-  const [candidateVersion, setCandidateVersion] = useState(0);
   const [report, setReport] = useState<BulkReport | null>(null);
   const [creating, setCreating] = useState<'task' | 'expedition' | null>(null);
   const [opened, setOpened] = useState<{ task: LawTaskListRow } | { expeditionId: string } | null>(null);
@@ -219,12 +214,19 @@ function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps)
     if (row) setOpened({ task: row });
   }
   const canAssign = allowed('work.assign');
+  const canCreate = allowed('work.create');
+  // Quem pode receber a tarefa: na atribuição manual e na regra de criação (sem permissão de criar, só a manual).
+  const manualQuery = useQuery({ ...lawQuery<AssignmentCandidate[]>(`${base}/assignment-candidates?purpose=manual`), enabled: canAssign });
+  const creationQuery = useQuery({ ...lawQuery<AssignmentCandidate[]>(`${base}/assignment-candidates?purpose=creation_rule`), enabled: canAssign && canCreate });
+  const manualCandidates = manualQuery.data ?? null;
+  const creationCandidates = creationQuery.data ?? null;
+  const candidateFailures = [manualQuery.isError && 'manual', creationQuery.isError && 'creation_rule'].filter(Boolean);
+  const retryCandidates = () => { if (manualQuery.isError) void manualQuery.refetch(); if (creationQuery.isError) void creationQuery.refetch(); };
   useEffect(() => {
     if (!wantsNewExpedition || newHandled || !allowed('work.create') || (canAssign && !creationCandidates)) return;
     setNewHandled(true);
     setCreating('expedition');
   }, [wantsNewExpedition, newHandled, allowed, canAssign, creationCandidates]);
-  const canCreate = allowed('work.create');
 
   useEffect(() => {
     if (running || search === filters.q) return;
@@ -240,23 +242,6 @@ function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps)
   const membersQuery = useQuery({ ...spaceMembersQuery(base), enabled: canAssign });
   const members = canAssign ? membersQuery.data ?? null : null;
 
-  useEffect(() => {
-    let active = true;
-    setCreationCandidates(null);
-    setManualCandidates(null);
-    setCandidateFailures([]);
-    const read = (purpose: 'manual' | 'creation_rule') => {
-      lawGet<AssignmentCandidate[]>(`${base}/assignment-candidates?purpose=${purpose}`).then(
-        (result) => { if (active) (purpose === 'manual' ? setManualCandidates : setCreationCandidates)(result); },
-        () => { if (active) setCandidateFailures((current) => [...current, purpose]); },
-      );
-    };
-    if (canAssign) {
-      read('manual');
-      if (canCreate) read('creation_rule');
-    }
-    return () => { active = false; };
-  }, [base, canAssign, canCreate, candidateVersion]);
 
   const lastPage = list ? Math.max(1, Math.ceil(list.total / list.pageSize)) : 1;
   // A page emptied by changes made elsewhere falls back to the last page that has rows.
@@ -410,7 +395,7 @@ function TaskList({ spaceId, allowed, running, onRunningChange }: TaskListProps)
 
       {candidateFailures.length > 0 && (
         <p className="tasks-alert" role="alert">Não foi possível carregar as pessoas disponíveis para atribuição.{' '}
-          <button type="button" className="fs-btn fs-btn-sm" onClick={() => setCandidateVersion((value) => value + 1)}>Tentar novamente</button>
+          <button type="button" className="fs-btn fs-btn-sm" onClick={retryCandidates}>Tentar novamente</button>
         </p>
       )}
 
