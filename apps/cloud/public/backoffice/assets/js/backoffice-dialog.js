@@ -169,6 +169,16 @@
                 event.stopPropagation();
                 if (confirmButton.contains(event.target)) dialog.close(confirmValue);
                 else if (cancel.contains(event.target) || isBackdropClick(dialog, event)) dialog.close(cancelValue);
+                else return;
+                // A resposta sai já no clique, sem esperar o evento close, que o navegador
+                // entrega numa tarefa seguinte: um pedido feito nesse intervalo (trocar de
+                // página logo depois de "Continuar no lote") receberia a resposta antiga.
+                finish({ restoreFocus: !suspended });
+            };
+            // Esc: o evento cancel chega antes de o navegador fechar o diálogo.
+            const onCancel = () => {
+                dialog.returnValue = cancelValue;
+                queueMicrotask(() => finish({ restoreFocus: !suspended }));
             };
 
             const finish = ({ restoreFocus = true } = {}) => {
@@ -178,6 +188,7 @@
                 window.removeEventListener("click", onClick, true);
                 dialog.removeEventListener("keydown", onKeydown);
                 dialog.removeEventListener("close", onClose);
+                dialog.removeEventListener("cancel", onCancel);
                 if (dialog.open) dialog.close(cancelValue);
                 dialog.remove();
                 current = null;
@@ -188,6 +199,7 @@
 
             dialog.addEventListener("keydown", onKeydown);
             dialog.addEventListener("close", onClose);
+            dialog.addEventListener("cancel", onCancel);
             window.addEventListener("click", onClick, true);
             document.body.append(dialog);
             current = {
