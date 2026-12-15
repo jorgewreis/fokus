@@ -117,6 +117,9 @@ const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (character
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;",
 }[character]));
 
+// Situação com tom da Página de lista (backoffice-status + data-tone); o texto continua sendo o rótulo.
+const toneBadge = (label, tone) => `<span class="fs-badge fs-badge-soft-${tone} backoffice-status" data-tone="${tone}">${escapeHtml(label)}</span>`;
+
 const money = (value) => Number(value || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
 const date = (value, withTime = false) => {
@@ -190,10 +193,16 @@ export async function mount(root, context = {}) {
         message.hidden = !text;
     };
 
+    // Filtros ficam em memória, como antes da migração: a página não os lê nem grava na URL.
+    const FILTER_FIELDS = ["#voucher-search", "#voucher-product-filter", "#voucher-type-filter", "#voucher-status-filter"];
+    const hasActiveFilters = () => FILTER_FIELDS.some((selector) => $(selector).value.trim() !== "");
+    // "Limpar filtros" só aparece com algum filtro preenchido.
+    const syncClearFilters = () => { $("#voucher-filter-clear").hidden = !hasActiveFilters(); };
+
     const currentStatus = (voucher) => voucher.computed_status || voucher.status || "";
     const statusBadge = (value) => {
         const [label, tone] = STATUS[value] || [String(value || "Não informado"), "secondary"];
-        return `<span class="fs-badge fs-badge-soft-${tone}">${escapeHtml(label)}</span>`;
+        return toneBadge(label, tone);
     };
 
     const benefitLabel = (voucher) => {
@@ -205,7 +214,9 @@ export async function mount(root, context = {}) {
         return "—";
     };
 
-    const actionButton = (type, voucher, label) => `<button class="fs-btn fs-btn-icon fs-btn-icon-plain fs-table-action" type="button" data-voucher-action="${type}" data-voucher-id="${escapeHtml(voucher.id)}" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}"><img src="${ICONS_PATH}${ICONS[type]}" alt="" /></button>`;
+    // Botão de ícone de 32px da Página de lista: o nome acessível diz a ação e o voucher; a dica mostra só a ação.
+    const voucherName = (voucher) => voucher.name || voucher.code || "sem nome";
+    const actionButton = (type, voucher, label) => `<button class="fs-btn fs-btn-icon fs-btn-icon-plain fs-table-action backoffice-row-action" type="button" data-voucher-action="${type}" data-voucher-id="${escapeHtml(voucher.id)}" aria-label="${escapeHtml(`${label} ${voucherName(voucher)}`)}" title="${escapeHtml(label)}"><img src="${ICONS_PATH}${ICONS[type]}" alt="" /></button>`;
 
     const actionsFor = (voucher) => {
         const status = currentStatus(voucher);
@@ -222,11 +233,12 @@ export async function mount(root, context = {}) {
     };
 
     const isBatch = (voucher) => voucher?.code_mode === "batch";
+    // Na linha, o tamanho do lote é texto de apoio; só o lote pendente é situação, com tom.
     const batchBadges = (voucher) => {
         const pending = Number(voucher.pending_batch_count || 0) > 0
-            ? '<span class="fs-badge fs-badge-soft-warning">Aguardando confirmação</span>'
+            ? `<span class="backoffice-vouchers-row-flag">${toneBadge("Aguardando confirmação", "warning")}</span>`
             : "";
-        return `<span class="fs-u-d-flex fs-u-flex-wrap fs-u-gap-1"><span class="fs-badge fs-badge-soft-info">Lote · ${Number(voucher.batch_code_count || 0)} códigos</span>${pending}</span>`;
+        return `<small>Lote · ${Number(voucher.batch_code_count || 0)} códigos</small>${pending}`;
     };
 
     const renderPagination = (currentPage, totalPages) => {
@@ -246,20 +258,29 @@ export async function mount(root, context = {}) {
                     : `${Number(voucher.redemptions_count || 0)} / Sem limite`;
             const codeLine = isBatch(voucher)
                 ? batchBadges(voucher)
-                : `<small class="fs-u-d-block fs-u-fs-sm fs-u-color-secondary">${escapeHtml(voucher.code || "—")}</small>`;
+                : `<small>${escapeHtml(voucher.code || "—")}</small>`;
+            // Coluna principal como cabeçalho da linha (th[scope=row]); cada célula leva o
+            // data-label que vira rótulo quando a linha é cartão (painel abaixo de 720px).
             return `<tr>
-                <td class="fs-width-500" data-label="Voucher"><strong class="fs-u-d-block">${escapeHtml(voucher.name || "Voucher")}</strong>${codeLine}</td>
-                <td class="fs-width-500" data-label="Produto e plano"><strong>${escapeHtml(product)}</strong><small class="fs-u-d-block fs-u-fs-sm fs-u-color-secondary">${escapeHtml(plan)}</small></td>
-                <td class="fs-width-500" data-label="Benefício">${escapeHtml(benefitLabel(voucher))}${voucher.benefit_duration ? `<small class="fs-u-d-block fs-u-fs-sm fs-u-color-secondary">${escapeHtml(DURATION[voucher.benefit_duration] || voucher.benefit_duration)}</small>` : ""}</td>
-                <td class="fs-width-300" data-label="Utilização">${escapeHtml(usage)}</td>
-                <td class="fs-width-400" data-label="Validade">${escapeHtml(date(voucher.starts_at))}<small class="fs-u-d-block fs-u-fs-sm fs-u-color-secondary">até ${escapeHtml(date(voucher.ends_at))}</small></td>
-                <td class="fs-width-300" data-label="Status">${statusBadge(currentStatus(voucher))}</td>
-                <td class="fs-width-500" data-label="Ações"><div class="fs-u-d-flex fs-u-flex-wrap fs-u-gap-2">${actionsFor(voucher)}</div></td>
+                <th class="backoffice-col--primary" scope="row" data-label="Voucher"><strong>${escapeHtml(voucher.name || "Voucher")}</strong>${codeLine}</th>
+                <td data-label="Produto e plano"><strong>${escapeHtml(product)}</strong><small>${escapeHtml(plan)}</small></td>
+                <td data-label="Benefício">${escapeHtml(benefitLabel(voucher))}${voucher.benefit_duration ? `<small>${escapeHtml(DURATION[voucher.benefit_duration] || voucher.benefit_duration)}</small>` : ""}</td>
+                <td class="backoffice-col--number" data-label="Utilização">${escapeHtml(usage)}</td>
+                <td class="backoffice-col--number" data-label="Validade">${escapeHtml(date(voucher.starts_at))}<small>até ${escapeHtml(date(voucher.ends_at))}</small></td>
+                <td class="backoffice-col--status" data-label="Status">${statusBadge(currentStatus(voucher))}</td>
+                <td class="backoffice-col--actions" data-label="Ações"><div class="backoffice-row-actions">${actionsFor(voucher)}</div></td>
             </tr>`;
-        }).join("") : '<tr><td colspan="7">Nenhum voucher encontrado com os filtros informados.</td></tr>';
-        $("#voucher-table-summary").textContent = `${state.meta.total} vouchers encontrados`;
+        }).join("") : "";
+        const total = Number(state.meta.total) || 0;
+        $("#voucher-table-summary").textContent = `${total.toLocaleString("pt-BR")} ${total === 1 ? "voucher encontrado" : "vouchers encontrados"}`;
         $("#voucher-table-footer-summary").textContent = `Mostrando página ${state.page} de ${totalPages} com ${rows.length} registros.`;
         renderPagination(state.page, totalPages);
+        // O vazio explica o motivo: com filtro, revisar ou limpar; sem filtro, cadastrar o primeiro voucher.
+        const filtered = hasActiveFilters();
+        $("#voucher-empty-title").textContent = filtered ? "Nenhum voucher encontrado com os filtros informados." : "Nenhum voucher cadastrado.";
+        $("#voucher-empty-text").textContent = filtered
+            ? "Revise a busca, o produto, o benefício ou o status, ou limpe os filtros para ver todos os vouchers."
+            : "Use Novo voucher para cadastrar a primeira campanha.";
         table.setAttribute("aria-busy", "false");
         $("[data-fs-datatable-loading]").hidden = true;
         $("[data-fs-datatable-empty]").hidden = rows.length > 0;
@@ -281,7 +302,7 @@ export async function mount(root, context = {}) {
     const reservationBadge = (reservation) => {
         const status = reservation.status || "";
         const tone = { pending: "warning", confirmed: "success", released: "secondary", expired: "secondary" }[status] || "secondary";
-        return `<span class="fs-badge fs-badge-soft-${tone}">${escapeHtml(RESERVATION_STATUS[status] || status || "Não informado")}</span>`;
+        return toneBadge(RESERVATION_STATUS[status] || status || "Não informado", tone);
     };
 
     const redemptionCard = (redemption) => {
@@ -367,7 +388,7 @@ export async function mount(root, context = {}) {
         const pending = batch.status === "aguardando_confirmacao";
         const open = voucher.status !== "encerrada";
         const origin = `Gerado por ${batch.generated_by_name || "administrador não identificado"} em ${date(batch.created_at, true)} · arquivo emitido uma única vez · impressão do arquivo ${String(batch.file_sha256 || "").slice(0, 8)}`;
-        const button = (action, text, tone = "outline-primary") => `<button class="fs-btn fs-btn-${tone} fs-width-300" type="button" data-batch-action="${action}" data-batch-id="${escapeHtml(id)}">${text}</button>`;
+        const button = (action, text, tone = "outline-primary") => `<button class="fs-btn fs-btn-${tone}" type="button" data-batch-action="${action}" data-batch-id="${escapeHtml(id)}">${text}</button>`;
         const actions = [];
         if (pending) {
             if (canChangeVoucherStatus && !inPanel) actions.push(button("discard", "Descartar lote", "outline-danger"));
@@ -381,10 +402,10 @@ export async function mount(root, context = {}) {
                 : "O arquivo deste lote não foi confirmado como salvo. Nenhum código dele vale: descarte o lote e gere outro.")
             : `${Number(counts.resgatado || 0)} resgatados · ${Number(counts.disponivel || 0)} disponíveis · ${Number(counts.reservado || 0)} em pagamento · ${Number(counts.revogado || 0)} revogados`;
         const revokeCode = canChangeVoucherStatus && open && batch.status === "ativo"
-            ? `<form class="fs-form fs-u-d-flex fs-u-flex-wrap fs-u-align-items-end fs-u-gap-2" data-batch-revoke-code="${escapeHtml(id)}" novalidate><label class="fs-form-label" for="voucher-revoke-serial-${escapeHtml(id)}"><span>Nº do código</span><input class="fs-form-control fs-width-300" id="voucher-revoke-serial-${escapeHtml(id)}" name="serial" type="number" min="1" max="${Number(batch.quantity || MAX_BATCH_QUANTITY)}" step="1" inputmode="numeric" required /></label><button class="fs-btn fs-btn-outline-danger fs-width-300" type="submit">Revogar código</button></form>`
+            ? `<form class="fs-form backoffice-vouchers-inline-form" data-batch-revoke-code="${escapeHtml(id)}" novalidate><label class="fs-form-label" for="voucher-revoke-serial-${escapeHtml(id)}"><span>Nº do código</span><input class="fs-form-control" id="voucher-revoke-serial-${escapeHtml(id)}" name="serial" type="number" min="1" max="${Number(batch.quantity || MAX_BATCH_QUANTITY)}" step="1" inputmode="numeric" required /></label><button class="fs-btn fs-btn-outline-danger" type="submit">Revogar código</button></form>`
             : "";
         return `<article class="fs-card fs-card-sm" data-batch-card="${escapeHtml(id)}" aria-label="Lote de ${Number(batch.quantity || 0)} códigos"><div class="fs-card-body fs-u-d-flex fs-u-flex-column fs-u-gap-2">
-            <div class="fs-u-d-flex fs-u-flex-wrap fs-u-align-items-center fs-u-gap-2"><strong>${Number(batch.quantity || 0)} códigos</strong><span class="fs-badge fs-badge-soft-${tone}">${escapeHtml(label)}</span></div>
+            <div class="fs-u-d-flex fs-u-flex-wrap fs-u-align-items-center fs-u-gap-2"><strong>${Number(batch.quantity || 0)} códigos</strong>${toneBadge(label, tone)}</div>
             <p class="fs-u-m-0 fs-u-fs-sm fs-u-color-secondary" data-batch-origin>${escapeHtml(origin)}</p>
             <p class="fs-u-m-0 fs-u-fs-sm" data-batch-state>${escapeHtml(stateText)}</p>
             ${actions.length ? `<div class="fs-u-d-flex fs-u-flex-wrap fs-u-gap-2">${actions.join("")}</div>` : ""}
@@ -534,7 +555,7 @@ export async function mount(root, context = {}) {
         state.codeCustom = false;
         state.codeSuffix = "";
         drawer.setState({ mode: "create" });
-        $("#voucher-drawer-kicker").textContent = "COMERCIAL";
+        $("#voucher-drawer-kicker").textContent = "Comercial";
         $("#voucher-drawer-title").textContent = "Novo voucher";
         $("#voucher-drawer-description").textContent = "Configure a campanha e o benefício comercial.";
         $("#voucher-form-submit").textContent = "Cadastrar voucher";
@@ -679,8 +700,11 @@ export async function mount(root, context = {}) {
         clearTimeout(searchTimer);
         searchTimer = undefined;
         requestedSearch = $("#voucher-search").value.trim();
+        syncClearFilters();
         table.setAttribute("aria-busy", "true");
-        $("[data-fs-datatable-loading]").hidden = false;
+        // O esqueleto só aparece quando não há linhas: recarregar depois de uma ação mantém as
+        // linhas (e o foco) no lugar até a resposta chegar.
+        $("[data-fs-datatable-loading]").hidden = list.children.length > 0;
         $("[data-fs-datatable-empty]").hidden = true;
         $("[data-fs-datatable-error]").hidden = true;
         const requestId = ++state.requestId;
@@ -704,9 +728,10 @@ export async function mount(root, context = {}) {
             return true;
         } catch (error) {
             if (error.name === "AbortError" || pageSignal?.aborted || requestId !== state.requestId) return;
-            list.innerHTML = '<tr><td colspan="8">Não foi possível carregar os vouchers.</td></tr>';
-            $("#voucher-table-summary").textContent = "Falha ao carregar";
-            $("#voucher-table-footer-summary").textContent = "Atualize a listagem para tentar novamente.";
+            list.innerHTML = "";
+            pagination.innerHTML = "";
+            $("#voucher-table-summary").textContent = "Lista indisponível";
+            $("#voucher-table-footer-summary").textContent = "Use Tentar novamente para carregar a lista.";
             $("[data-fs-datatable-loading]").hidden = true;
             $("[data-fs-datatable-error-message]").textContent = error.message || "Não foi possível carregar os vouchers.";
             $("[data-fs-datatable-error]").hidden = false;
@@ -748,7 +773,7 @@ export async function mount(root, context = {}) {
         form.dataset.mode = "edit";
         form.dataset.recordId = String(voucher.id);
         drawer.setState({ mode: "edit", record: voucher });
-        $("#voucher-drawer-kicker").textContent = "EDITAR VOUCHER";
+        $("#voucher-drawer-kicker").textContent = "Editar voucher";
         $("#voucher-drawer-title").textContent = "Editar voucher";
         $("#voucher-drawer-description").textContent = "Altere as regras comerciais disponíveis para este voucher.";
         $("#voucher-form-submit").textContent = "Salvar alterações";
@@ -790,7 +815,7 @@ export async function mount(root, context = {}) {
         $("#voucher-detail-error").hidden = true;
         $("#voucher-detail-sections").hidden = true;
         $("#voucher-view-footer").hidden = true;
-        $("#voucher-drawer-kicker").textContent = "CONSULTA COMERCIAL";
+        $("#voucher-drawer-kicker").textContent = "Consulta comercial";
         $("#voucher-drawer-title").textContent = "Carregando voucher...";
         $("#voucher-drawer-description").textContent = "Consultando regras comerciais, resgates e reservas.";
         drawer.setState({ mode: "view", record: voucher });
@@ -1117,7 +1142,7 @@ export async function mount(root, context = {}) {
             setDl("#voucher-lookup-result", [
                 ["Nº do código", escapeHtml(String(found.serial ?? "—"))],
                 ["Final", escapeHtml(found.final || "—")],
-                ["Situação", `<span class="fs-badge fs-badge-soft-${tone}">${escapeHtml(label)}</span>`],
+                ["Situação", toneBadge(label, tone)],
                 ["Resgatado em", escapeHtml(date(found.redeemed_at, true))],
                 ...(found.company_name ? [["Empresa", escapeHtml(found.company_name)]] : []),
             ]);
@@ -1174,8 +1199,19 @@ export async function mount(root, context = {}) {
         state.page = 1;
         loadVouchers();
     });
+    listen($("#voucher-filter-clear"), "click", () => {
+        $("#voucher-filter-form").reset();
+        $("#voucher-search").focus();
+        $("#voucher-filter-form").requestSubmit();
+    });
+    // Tentar novamente: recarrega a mesma página e, se deu certo, leva o foco ao título da lista.
+    listen($("#voucher-list-retry"), "click", async () => {
+        await loadVouchers();
+        if ($("[data-fs-datatable-error]").hidden && live()) $("#voucher-list-title").focus();
+    });
     pageSignal?.addEventListener("abort", () => clearTimeout(searchTimer), { once: true });
     listen($("#voucher-search"), "input", () => {
+        syncClearFilters();
         const hadPendingSearch = searchTimer !== undefined;
         clearTimeout(searchTimer);
         searchTimer = undefined;
@@ -1295,16 +1331,28 @@ export async function mount(root, context = {}) {
         }
         if (!beginVoucherMutation()) return;
         const status = action === "pause" ? "suspensa" : "ativa";
+        let restoreFocus = null;
         try {
             await api.request(`/backoffice/vouchers/${encodeURIComponent(voucher.id)}`, { method: "PATCH", body: { status } });
             if (await finishVoucherMutation()) {
                 showMessage(action === "pause" ? "Voucher pausado." : "Voucher reativado.", "success");
-                if (trigger.isConnected) trigger.focus();
+                // A lista foi redesenhada: o foco vai para a ação oposta da mesma linha (ou para "Ver detalhes").
+                // Só depois de liberar a mutação, que reabilita os botões da linha.
+                restoreFocus = () => {
+                    const id = CSS.escape(String(voucher.id));
+                    const next = trigger.isConnected ? trigger
+                        : list.querySelector(`[data-voucher-id="${id}"][data-voucher-action="${action === "pause" ? "reactivate" : "pause"}"]`)
+                            || list.querySelector(`[data-voucher-id="${id}"][data-voucher-action="view"]`);
+                    if (live()) next?.focus();
+                };
             }
         } catch (error) {
             failVoucherMutation(error);
             if (live() && !voucherMutation) showMessage(error.message || "Não foi possível atualizar o voucher.");
-        } finally { notifyVoucherMutation(); }
+        } finally {
+            notifyVoucherMutation();
+            restoreFocus?.();
+        }
     }
 
     listen($("#voucher-action-form"), "reset", () => { $("#voucher-action-error").hidden = true; });
