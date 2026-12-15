@@ -4,7 +4,9 @@
  * Primeira página: Assinaturas; a segunda, Pagamentos (com abas); a terceira, Vouchers
  * (várias ações por linha); a quarta, Empresas (foco preservado ao redesenhar); a quinta, Usuários
  * (larguras legadas fs-width-* nas células e ações no cabeçalho do drawer); a sexta, Auditoria
- * (três páginas, paginação no servidor e .backoffice-mono no drawer). As demais listagens reutilizam as mesmas classes
+ * (três páginas, paginação no servidor e .backoffice-mono no drawer); a sétima, o Catálogo
+ * (Visão geral, Produtos, Módulos, Planos e Interessados: margem legada neutralizada, linha
+ * de estado dentro do tbody, dica abaixo da barra de filtros e painel de detalhe na página). As demais listagens reutilizam as mesmas classes
  * (backoffice-list-*, backoffice-data-table, backoffice-status, backoffice-list-drawer);
  * o roteiro está em
  * docs/03-architecture/backoffice-ui-patterns.md, seção "Página de lista".
@@ -56,6 +58,15 @@ html[data-role="admin"] .backoffice-list-page {
     padding: 28px 32px 40px;
     color: var(--backoffice-list-ink);
     font-family: var(--font-body);
+}
+
+/*
+ * Folha de página legada que não pode mudar (modules.css tem a versão fixada pelo contrato
+ * PHP): a página de lista fica sempre encostada à esquerda, como as demais, mesmo com um
+ * "margin: 0 auto" antigo. Primeiro uso: Módulos, no Catálogo.
+ */
+html[data-role="admin"] .backoffice-list-page.backoffice-records-page {
+    margin: 0;
 }
 
 /* Cabeçalho: contexto, título, uma linha de descrição e a ação principal. */
@@ -474,9 +485,10 @@ html[data-role="admin"] .backoffice-data-table td.backoffice-col--number small {
 /*
  * Data e hora, IP e identificadores fora de uma coluna numérica (o valor de um dd no drawer,
  * por exemplo): .backoffice-mono leva o texto para o JetBrains Mono, como as colunas
- * backoffice-col--number. Primeiro uso: o detalhe do acesso, em Auditoria.
+ * backoffice-col--number. Primeiro uso: o detalhe do acesso, em Auditoria. Vale em toda a
+ * página de lista (Catálogo: códigos e versões nas tabelas de resumo da Visão geral).
  */
-html[data-role="admin"] :is(.backoffice-data-table, .backoffice-list-drawer) .backoffice-mono {
+html[data-role="admin"] :is(.backoffice-list-page, .backoffice-list-drawer) .backoffice-mono {
     font-family: var(--font-mono);
     font-size: 12px;
 }
@@ -579,6 +591,8 @@ html[data-role="admin"] .backoffice-data-table .fs-table-action.backoffice-row-a
         grid-column: 2;
     }
     html[data-role="admin"] .backoffice-data-table .fs-table tbody tr > *::before {
+        /* Rótulo longo ("Versão do catálogo") quebra linha, mesmo numa célula numérica em nowrap. */
+        white-space: normal;
         content: attr(data-label);
         color: var(--backoffice-list-ink-soft);
         font-family: var(--font-body);
@@ -746,6 +760,51 @@ html[data-role="admin"] .backoffice-list-state--error .backoffice-list-state__te
 }
 
 /* Rodapé: resumo à esquerda, paginação compartilhada à direita. */
+/*
+ * Linha de estado dentro do tbody (Interessados): quando o tbody precisa continuar visível
+ * com a lista vazia, a mensagem vai numa linha única com o mesmo visual do estado vazio.
+ */
+html[data-role="admin"] .backoffice-data-table .fs-table tbody tr.backoffice-list-state-row > td {
+    padding: 0;
+    border-bottom: 0;
+}
+@container backoffice-list (max-width: 719px) {
+    html[data-role="admin"] .backoffice-data-table .fs-table tbody tr.backoffice-list-state-row > td {
+        display: block;
+    }
+    html[data-role="admin"] .backoffice-data-table .fs-table tbody tr.backoffice-list-state-row > td::before {
+        content: none;
+    }
+}
+
+/*
+ * Dica da barra de filtros (Interessados: aviso do índice de produtos e "Mais produtos"):
+ * ocupa uma linha inteira depois das ações, na mesma ordem do Tab; some quando vazia.
+ */
+html[data-role="admin"] .backoffice-list-toolbar .backoffice-list-toolbar__hint {
+    display: flex;
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    color: var(--backoffice-list-ink-soft);
+    font-size: 12px;
+    line-height: 18px;
+}
+html[data-role="admin"] .backoffice-list-toolbar .backoffice-list-toolbar__hint > p {
+    margin: 0;
+}
+html[data-role="admin"] .backoffice-list-toolbar .backoffice-list-toolbar__hint:not(:has(> :not([hidden]))) {
+    display: none;
+}
+
+/* Corpo de um painel sem tabela (detalhe de Interessados, na própria página). */
+html[data-role="admin"] .backoffice-list-panel__body {
+    padding: 16px 20px 20px;
+    font-size: 13px;
+    line-height: 1.5;
+}
+
 html[data-role="admin"] .backoffice-list-panel__footer {
     display: flex;
     flex-wrap: wrap;

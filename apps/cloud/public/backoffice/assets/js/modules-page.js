@@ -142,7 +142,8 @@ export async function mount(root, context = {}) {
     const badge = (value) => {
         const normalized = String(value || "").toLowerCase();
         const tone = normalized === "ativo" || normalized === "publicado" ? "success" : normalized === "pausado" ? "warning" : normalized === "arquivado" ? "danger" : "secondary";
-        return `<span class="fs-badge fs-badge-width-80 fs-badge-soft-${tone}">${escapeHtml(value || "-")}</span>`;
+        // Status por tom da Página de lista: o texto diz o estado; o data-tone só reforça.
+        return `<span class="fs-badge fs-badge-soft-${tone} backoffice-status" data-tone="${tone}">${escapeHtml(value || "-")}</span>`;
     };
     const allModules = () => state.catalog.products.flatMap((product) => (product.modules || []).map((module) => ({ ...module, product_name: product.name, product_code: product.code, linked_plans: (product.plans || []).filter((plan) => (plan.modules || []).some((item) => item.id === module.id)) })));
     const statusLabel = (module) => labels[module.status] || module.status || "-";
@@ -178,7 +179,46 @@ export async function mount(root, context = {}) {
     const renderPagination = (pages) => {
         $("#module-pagination").innerHTML = `${compact({ attribute: "data-module-page", current: state.page, last: pages })}`;
     };
+    const list = $("#module-list");
+    const table = root.querySelector(".backoffice-data-table");
+    const listTitle = $("#module-list-title");
+    const hasActiveFilters = () => Boolean($("#module-query").value.trim() || $("#module-product-filter").value || $("#module-status-filter").value);
+    // "Limpar filtros" só aparece com algum filtro aplicado.
+    const syncClearFilters = () => { $("#module-filter-clear").hidden = !hasActiveFilters(); };
+    // Foco depois de redesenhar a lista: volta à mesma ação do mesmo módulo; se ela sumiu, à ação
+    // equivalente (pausar e reativar se alternam; publicar vira pausar; arquivar vira excluir) ou a
+    // "Ver detalhes"; se a linha sumiu, ao título da lista. Só age quando o foco estava na lista:
+    // nunca rouba o foco (o teste de paginação em JSDOM confere isso). Sem CSS.escape: o JSDOM não tem.
+    const EQUIVALENT_ACTION = { pause: "activate", activate: "pause", publish: "pause", archive: "delete" };
+    const focusedRowAction = () => {
+        const active = document.activeElement;
+        if (!active || !list.contains(active)) return null;
+        const button = active.closest("[data-module-action]") || active.closest("tr")?.querySelector("[data-module-action]");
+        return { id: button?.dataset.moduleId ?? "", action: active.closest("[data-module-action]")?.dataset.moduleAction || "view" };
+    };
+    const focusRowAction = (target) => {
+        if (!target || !alive()) return;
+        const buttons = [...list.querySelectorAll("[data-module-action]")].filter((button) => button.dataset.moduleId === String(target.id) && !button.disabled);
+        const next = [target.action, EQUIVALENT_ACTION[target.action], "view"].filter(Boolean)
+            .map((name) => buttons.find((button) => button.dataset.moduleAction === name))
+            .find(Boolean);
+        (next || listTitle)?.focus();
+    };
+    const focusLost = () => !document.activeElement || document.activeElement === document.body;
+    const setListState = ({ loading = false, error = "" } = {}) => {
+        table?.setAttribute("aria-busy", loading ? "true" : "false");
+        const loadingState = table?.querySelector("[data-fs-datatable-loading]");
+        const errorState = table?.querySelector("[data-fs-datatable-error]");
+        // O esqueleto só aparece sem linhas: recarregar depois de uma ação mantém as linhas no lugar.
+        if (loadingState) loadingState.hidden = !loading || list.children.length > 0;
+        if (errorState) errorState.hidden = !error;
+        const message = table?.querySelector("[data-fs-datatable-error-message]");
+        if (message) message.textContent = error;
+        const empty = table?.querySelector("[data-fs-datatable-empty]");
+        if (empty && (loading || error)) empty.hidden = true;
+    };
     const render = () => {
+        const focused = focusedRowAction();
         const query = $("#module-query").value.trim().toLowerCase();
         const product = $("#module-product-filter").value;
         const status = $("#module-status-filter").value;
@@ -186,7 +226,8 @@ export async function mount(root, context = {}) {
         const pages = Math.max(1, Math.ceil(rows.length / pageSize));
         state.page = Math.min(Math.max(state.page, 1), pages);
         const visible = rows.slice((state.page - 1) * pageSize, state.page * pageSize);
-        const action = (type, label, file, module, danger = false) => `<button class="fs-btn fs-btn-icon fs-btn-icon-plain fs-table-action${danger ? " fs-btn-danger" : ""}" type="button" data-module-action="${type}" data-module-id="${escapeHtml(module.id)}" aria-label="${label}" title="${label}"><img src="/backoffice/assets/icons/${file}" alt="" /></button>`;
+        // Botão de ícone de 32px da Página de lista: o nome acessível diz a ação e o módulo; a dica mostra só a ação.
+        const action = (type, label, file, module, danger = false) => `<button class="fs-btn fs-btn-icon fs-btn-icon-plain fs-table-action backoffice-row-action${danger ? " fs-btn-danger" : ""}" type="button" data-module-action="${type}" data-module-id="${escapeHtml(module.id)}" aria-label="${escapeHtml(`${label} ${module.name || module.code || "sem nome"}`)}" title="${label}"><img src="/backoffice/assets/icons/${file}" alt="" /></button>`;
         const actions = (module) => {
             const canPublish = context.permissions?.has("platform.catalog.publish") || window.__backofficePermissions?.has("platform.catalog.publish");
             const items = [action("view", "Ver detalhes do módulo", "Folder-File--Streamline-Ultimate.png", module)];
@@ -198,11 +239,34 @@ export async function mount(root, context = {}) {
             if (module.status === "arquivado" && canPublish) items.push(action("delete", "Excluir módulo", "Common-File-Remove--Streamline-Ultimate.png", module, true));
             return items.join("");
         };
-        $("#module-list").innerHTML = visible.length ? visible.map((module) => `<tr><td class="fs-width-600" data-label="Produto"><strong>${escapeHtml(module.product_name)}</strong><small class="fs-u-d-block fs-u-fs-sm">${escapeHtml([module.module_code, ...(module.segments || []), module.context_code].filter(Boolean).join(" / ") || "Contexto não informado")}</small></td><td class="fs-width-600" data-label="Módulo e funcionalidade"><strong>${escapeHtml(module.name)}</strong><small class="fs-u-d-block fs-u-fs-sm module-capability-list">${escapeHtml((module.capabilities || []).join(", ") || "Sem funcionalidades descritas")}</small></td><td class="fs-width-300" data-label="Preço mensal">${money(module.monthly_price)}</td><td class="fs-width-300" data-label="Status">${badge(statusLabel(module))}</td><td class="fs-width-300" data-label="Publicação">${badge(publicationLabel(module))}</td><td class="fs-width-300" data-label="Versão">${escapeHtml(publicationVersion(module))}</td><td class="fs-width-400" data-label="Ações"><div class="fs-u-d-flex fs-u-gap-2">${actions(module)}</div></td></tr>`).join("") : '<tr><td colspan="7">Nenhum módulo encontrado com os filtros informados.</td></tr>';
-        $("#module-table-summary").textContent = `${rows.length} registros encontrados`;
+        // Módulo como cabeçalho da linha (th[scope=row]); o data-label de cada célula vira rótulo
+        // quando a linha é cartão (painel abaixo de 720px). Lista vazia: nenhuma linha, e o
+        // DataTable mostra o estado vazio.
+        list.innerHTML = visible.map((module) => `<tr><th class="backoffice-col--primary" scope="row" data-label="Módulo e funcionalidade"><strong>${escapeHtml(module.name)}</strong><small class="module-capability-list">${escapeHtml((module.capabilities || []).join(", ") || "Sem funcionalidades descritas")}</small></th><td data-label="Produto">${escapeHtml(module.product_name)}<small class="backoffice-mono">${escapeHtml([module.module_code, ...(module.segments || []), module.context_code].filter(Boolean).join(" / ") || "Contexto não informado")}</small></td><td class="backoffice-col--number" data-label="Preço mensal">${money(module.monthly_price)}</td><td class="backoffice-col--status" data-label="Status">${badge(statusLabel(module))}</td><td class="backoffice-col--status" data-label="Publicação">${badge(publicationLabel(module))}</td><td class="backoffice-col--number" data-label="Versão">${escapeHtml(publicationVersion(module))}</td><td class="backoffice-col--actions" data-label="Ações"><div class="backoffice-row-actions">${actions(module)}</div></td></tr>`).join("");
+        $("#module-table-summary").textContent = `${rows.length} ${rows.length === 1 ? "registro encontrado" : "registros encontrados"}`;
         $("#module-table-footer-summary").textContent = `Mostrando página ${state.page} de ${pages} com ${visible.length} registros, de um total de ${pages} páginas.`;
         renderPagination(pages);
+        // O vazio explica o motivo: com filtro, revisar ou limpar; sem filtro, cadastrar o primeiro módulo.
+        const filtered = hasActiveFilters();
+        const emptyTitle = $("#module-empty-title"); const emptyText = $("#module-empty-text");
+        if (emptyTitle) emptyTitle.textContent = filtered ? "Nenhum módulo encontrado com os filtros informados." : "Nenhum módulo cadastrado.";
+        if (emptyText) emptyText.textContent = filtered ? "Revise a busca, o produto ou o status, ou limpe os filtros para ver todos os módulos." : "Use Novo módulo para cadastrar o primeiro.";
+        syncClearFilters();
+        setListState();
+        const empty = table?.querySelector("[data-fs-datatable-empty]");
+        if (empty) empty.hidden = visible.length > 0;
         window.refreshFokusDataTables?.(root);
+        focusRowAction(focused);
+    };
+    // Erro ao carregar: a lista vira o estado de erro com "Tentar novamente".
+    const renderError = (text) => {
+        const focused = focusedRowAction();
+        list.innerHTML = "";
+        $("#module-pagination").innerHTML = "";
+        $("#module-table-summary").textContent = "Lista indisponível";
+        $("#module-table-footer-summary").textContent = "Use Tentar novamente para carregar a lista.";
+        setListState({ error: text });
+        if (focused) listTitle.focus();
     };
     const renderPersonalizations = () => {
         const types = state.catalog.options.personalization_types || [];
@@ -254,9 +318,9 @@ export async function mount(root, context = {}) {
         $("#module-view-panel").hidden = false;
     };
     const setDrawerHeader = (kicker, title, description) => { $("#module-drawer-kicker").textContent = kicker; $("#module-drawer-title").textContent = title; $("#module-drawer-description").textContent = description; };
-    const openCreate = () => { drawerGeneration += 1; fillForm(); drawer.setState({ mode: "create" }); setDrawerHeader("CATÁLOGO", "Novo módulo", "Cadastre um componente comercial e suas funcionalidades."); drawer.show(); field("name").focus(); };
-    const openEdit = (module) => { drawerGeneration += 1; fillForm(module); state.editing = String(module.id); drawer.setState({ mode: "edit", record: module }); setDrawerHeader("EDITAR MÓDULO", "Editar dados do módulo", "Altere os dados comerciais, técnicos e as regras permitidas."); $("#module-form-submit").textContent = "Salvar alterações"; drawer.show(); field("name").focus(); };
-    const openView = (module) => { drawerGeneration += 1; state.editing = null; showDetails(module); drawer.setState({ mode: "view", record: module }); setDrawerHeader("CONSULTA", "Detalhes do módulo", "Consulte os dados, regras, publicação e vínculos do módulo."); drawer.show(); };
+    const openCreate = () => { drawerGeneration += 1; fillForm(); drawer.setState({ mode: "create" }); setDrawerHeader("Catálogo", "Novo módulo", "Cadastre um componente comercial e suas funcionalidades."); drawer.show(); field("name").focus(); };
+    const openEdit = (module) => { drawerGeneration += 1; fillForm(module); state.editing = String(module.id); drawer.setState({ mode: "edit", record: module }); setDrawerHeader("Editar módulo", "Editar dados do módulo", "Altere os dados comerciais, técnicos e as regras permitidas."); $("#module-form-submit").textContent = "Salvar alterações"; drawer.show(); field("name").focus(); };
+    const openView = (module) => { drawerGeneration += 1; state.editing = null; showDetails(module); drawer.setState({ mode: "view", record: module }); setDrawerHeader("Consulta", "Detalhes do módulo", "Consulte os dados, regras, publicação e vínculos do módulo."); drawer.show(); };
     const closeDrawer = () => { drawerGeneration += 1; drawer.close(); };
     const invalidateDrawer = () => { drawerGeneration += 1; };
     const onEscape = (event) => { if (event.key === "Escape") invalidateDrawer(); };
@@ -264,6 +328,7 @@ export async function mount(root, context = {}) {
     document.addEventListener("keydown", onEscape);
     const load = async () => {
         const generationAtLoad = drawerGeneration;
+        setListState({ loading: true });
         try {
             state.catalog = await api.request("/backoffice/catalog");
             if (!alive()) return;
@@ -276,12 +341,12 @@ export async function mount(root, context = {}) {
             if (mutation.uncertain) onMutationChange(); else showMessage("");
             return true;
         } catch (error) {
-            if (alive()) { catalogLoaded = false; if (mutation.uncertain) onMutationChange(); else showMessage(error.message || "Não foi possível carregar os módulos."); }
+            if (alive()) { catalogLoaded = false; renderError(error.message || "Não foi possível carregar os módulos."); if (mutation.uncertain) onMutationChange(); else showMessage(error.message || "Não foi possível carregar os módulos."); }
             return false;
         }
     };
 
-    $("#module-new").addEventListener("click", openCreate);
+    $("#module-new").addEventListener("click", () => { drawerOrigin = null; openCreate(); });
     $("#module-drawer-close").addEventListener("click", closeDrawer);
     $("#module-form-cancel").addEventListener("click", closeDrawer);
     $("#module-filter-form").addEventListener("submit", (event) => { event.preventDefault(); state.page = 1; render(); });
@@ -340,10 +405,32 @@ export async function mount(root, context = {}) {
         const module = state.modules.find((item) => String(item.id) === control.dataset.moduleId);
         if (!module) return;
         const type = control.dataset.moduleAction;
-        if (type === "view") return openView(module);
-        if (type === "edit" && ["pausado", "inativo"].includes(module.status)) return openEdit(module);
-        if (["archive", "delete", "pause", "publish"].includes(type)) {
-            state.pending = { type, module };
+        const origin = { id: String(module.id), action: type };
+        if (type === "view") { drawerOrigin = origin; return openView(module); }
+        if (type === "edit" && ["pausado", "inativo"].includes(module.status)) { drawerOrigin = origin; return openEdit(module); }
+        // Pausar não tem campos: usa o diálogo único do backoffice (alertdialog, foco em "Voltar").
+        // Só "Pausar módulo" chama a API; Esc ou Voltar não alteram nada e devolvem o foco à linha.
+        if (type === "pause") {
+            const confirmed = await (window.BackofficeDialog?.confirm({
+                title: "Pausar módulo?",
+                message: `O catálogo de ${module.product_name || "do produto"} ficará indisponível até a nova publicação em Produtos. Módulo: ${module.name}.`,
+                confirmText: "Pausar módulo",
+                cancelText: "Voltar",
+                variant: "warning",
+                returnFocus: () => listTitle,
+            }) ?? Promise.resolve(false));
+            if (!confirmed || !alive() || !beginMutation()) return;
+            try {
+                await api.request(`/backoffice/catalog/modules/${module.id}/pause`, { method: "POST" });
+                if (!alive()) { mutation.confirmedStale = true; mutation.uncertain = true; notifyMutation(); return; }
+                const refreshed = await load();
+                if (!refreshed) { mutation.confirmedStale = true; mutation.uncertain = true; notifyMutation(); return; }
+                if (alive()) showMessage("Módulo pausado. O catálogo está pendente de republicação.", "success");
+            } catch (error) { mutationError(error, "Não foi possível concluir a ação."); } finally { finishMutation(); if (alive() && (focusLost() || list.contains(document.activeElement))) focusRowAction(origin); }
+            return;
+        }
+        if (["archive", "delete", "publish"].includes(type)) {
+            state.pending = { type, module, origin };
             const needsReason = ["archive", "delete"].includes(type);
             $("#module-dialog-title").textContent = { archive: "Arquivar módulo", delete: "Excluir módulo", pause: "Pausar módulo", publish: "Publicar módulo" }[type];
             $("#module-dialog-description").textContent = needsReason ? "Informe o motivo para registrar esta ação." : "O catálogo do produto ficará indisponível até a nova publicação em Produtos.";
@@ -357,7 +444,7 @@ export async function mount(root, context = {}) {
             return;
         }
         if (!beginMutation()) return;
-        try { await api.request(`/backoffice/catalog/modules/${module.id}/activate`, { method: "POST" }); if (!alive()) { mutation.confirmedStale = true; mutation.uncertain = true; notifyMutation(); return; } const refreshed = await load(); if (!refreshed) { mutation.confirmedStale = true; mutation.uncertain = true; notifyMutation(); return; } if (alive()) showMessage("Módulo ativado. Publique o módulo e o catálogo em Produtos.", "success"); } catch (error) { mutationError(error, "Não foi possível atualizar o módulo."); } finally { finishMutation(); }
+        try { await api.request(`/backoffice/catalog/modules/${module.id}/activate`, { method: "POST" }); if (!alive()) { mutation.confirmedStale = true; mutation.uncertain = true; notifyMutation(); return; } const refreshed = await load(); if (!refreshed) { mutation.confirmedStale = true; mutation.uncertain = true; notifyMutation(); return; } if (alive()) showMessage("Módulo ativado. Publique o módulo e o catálogo em Produtos.", "success"); } catch (error) { mutationError(error, "Não foi possível atualizar o módulo."); } finally { finishMutation(); if (alive() && (focusLost() || list.contains(document.activeElement))) focusRowAction(origin); }
     });
     $("#module-pagination").addEventListener("click", (event) => {
         const button = event.target.closest("[data-module-page]");
@@ -372,7 +459,7 @@ export async function mount(root, context = {}) {
     $("#module-destructive-form").addEventListener("submit", async (event) => {
         event.preventDefault();
         if (!state.pending || !beginMutation()) return;
-        const { type, module } = state.pending;
+        const { type, module, origin } = state.pending;
         const formData = new FormData(event.currentTarget);
         const reason = formData.get("reason");
         const needsReason = ["archive", "delete"].includes(type);
@@ -382,8 +469,19 @@ export async function mount(root, context = {}) {
             destructiveModal?.hide(); state.pending = null; const refreshed = await load();
             if (!refreshed) { mutation.confirmedStale = true; mutation.uncertain = true; notifyMutation(); return; }
             if (alive()) showMessage(type === "publish" ? `Módulo publicado na versão ${response.release_version || `v${Number(response.published_version)}.0`}. Publique também o catálogo em Produtos.` : type === "pause" ? "Módulo pausado. O catálogo está pendente de republicação." : "Ação concluída.", "success");
-        } catch (error) { mutationError(error, "Não foi possível concluir a ação."); } finally { finishMutation(); }
+        } catch (error) { mutationError(error, "Não foi possível concluir a ação."); } finally { finishMutation(); if (origin && alive() && focusLost()) focusRowAction(origin); }
     });
+    // Cancelar arquivar, excluir ou publicar (Esc, Fechar ou Cancelar): o foco volta ao botão da linha.
+    const onDialogHidden = () => { const origin = state.pending?.origin; if (!origin || !alive() || mutation.inFlight) return; state.pending = null; if (focusLost() || document.activeElement === $("#module-destructive-trigger") || $("#module-destructive-dialog").contains(document.activeElement)) focusRowAction(origin); };
+    $("#module-destructive-trigger").addEventListener("fs:hidden", onDialogHidden);
+    $("#module-filter-clear").addEventListener("click", () => { $("#module-filter-form").reset(); $("#module-query").focus(); state.page = 1; render(); });
+    // Tentar novamente: recarrega o catálogo e, se deu certo, leva o foco ao título da lista.
+    $("#module-list-retry").addEventListener("click", async () => { if (await load() && alive()) listTitle.focus(); });
+    // Drawer aberto por uma linha: ao fechar, o foco volta ao botão daquela linha (o Offcanvas
+    // devolveria ao "Novo módulo", que é o gatilho registrado).
+    let drawerOrigin = null;
+    const returnFocusToRow = () => { const origin = drawerOrigin; drawerOrigin = null; if (!origin || !alive()) return; if (document.activeElement !== $("#module-new") && !focusLost() && !drawerElement.contains(document.activeElement)) return; focusRowAction(origin); };
+    $("#module-new").addEventListener("fs:hidden", returnFocusToRow);
 
     await load();
     if (alive()) onMutationChange();
@@ -391,6 +489,8 @@ export async function mount(root, context = {}) {
         disposed = true;
         document.removeEventListener("keydown", onEscape);
         $("#module-new").removeEventListener("fs:hide", invalidateDrawer);
+        $("#module-new").removeEventListener("fs:hidden", returnFocusToRow);
+        $("#module-destructive-trigger").removeEventListener("fs:hidden", onDialogHidden);
         mutation.listeners.delete(onMutationChange);
         personalizationsDrawer?.dispose?.();
         destructiveModal?.dispose?.();

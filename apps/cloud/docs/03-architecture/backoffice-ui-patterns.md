@@ -110,10 +110,15 @@ o foco ao redesenhar a lista e leva os filtros à URL; a quinta é Usuários
 foco e devolve o foco à linha também depois do modal com motivo; a sexta é Auditoria
 (`pages/audit-overview.html`, `audit-activity.html` e `audit-access.html`, com
 `assets/js/audit-page.js`, etapa 4c), três páginas de consulta com paginação no servidor,
-sem nenhuma ação que altere dados. As demais listagens seguem o
+sem nenhuma ação que altere dados; a sétima e última é o Catálogo (etapa 4c):
+Visão geral (`pages/catalog-overview.html`), Produtos (`pages/products.html`),
+Módulos (`pages/modules.html`), Planos (`pages/subscription-plans.html`) e
+Interessados (`pages/product-interests.html`, script legado
+`assets/js/product-interests-page.js`). As demais listagens seguem o
 mesmo roteiro. As classes ficam em `assets/css/components/list-page.css`,
 importado por `components.css`; a página não traz CSS próprio para a anatomia
 abaixo. Peças que só uma página tem ficam no CSS da página (`pages/vouchers.css`, `pages/companies.css`, `pages/users.css`, `pages/audit.css`,
+`pages/products.css`, `pages/subscription-plans.css`, `pages/catalog-overview.css`,
 carregado pelo `<link data-page-css>` do fragmento), também só com tokens.
 
 Referência no Law (só leitura, nada é importado do React):
@@ -130,7 +135,8 @@ main.backoffice-records-page.backoffice-list-page.container-page.fs-container-fl
 │   └── ação principal            .fs-btn-primary.backoffice-list-header__action, ícone PNG + texto
 ├── #<pagina>-message             .fs-alert role="status" (vira toast pelo shell)
 ├── linha de KPIs                 só se a página já mostra esses números (Assinaturas não mostra;
-│                                 a Visão geral da Auditoria mostra quatro fatos fixos, não contadores)
+│                                 a Visão geral da Auditoria mostra quatro fatos fixos, não contadores;
+│                                 a Visão geral do Catálogo mantém os três totais que já mostrava)
 ├── nav.fs-tabs.backoffice-list-tabs  só com mais de uma lista na página (Pagamentos); um painel por aba
 └── section.backoffice-list-panel  aria-labelledby no título da lista
     ├── .backoffice-list-panel__head    h2 (tabindex="-1"), subtítulo e contagem (__count, mono)
@@ -167,7 +173,13 @@ main.backoffice-records-page.backoffice-list-page.container-page.fs-container-fl
   preenchida. Em Auditoria, Controle de acessos não levava os filtros à URL e
   continua assim: usuário, status e período ficam na memória da página e só valem
   ao clicar em Filtrar (mudar o select não consulta). Atividade recente não tem
-  filtros (a API só pagina), então não tem barra de busca.
+  filtros (a API só pagina), então não tem barra de busca. No Catálogo nenhuma
+  página levava os filtros à URL e nenhuma passa a levar: Produtos e Módulos
+  filtram na memória enquanto se digita ou se troca o select, Planos ao digitar e
+  ao clicar em Filtrar, e Interessados consulta o servidor só ao clicar em
+  Filtrar. Em Interessados, o aviso do índice de produtos e "Produtos anteriores"
+  e "Mais produtos" ficam numa linha de dica (`.backoffice-list-toolbar__hint`)
+  depois das ações, na mesma ordem do Tab.
 - **Abas**: quando a página reúne mais de uma lista, `nav.fs-tabs.backoffice-list-tabs`
   fica entre o cabeçalho e os painéis, como controle segmentado do Law (aba
   ativa preenchida em carvão, texto branco). O Tabs do Fokus Styles cuida de
@@ -203,7 +215,11 @@ main.backoffice-records-page.backoffice-list-page.container-page.fs-container-fl
   página as linhas antigas saem logo (uma resposta atrasada de outra busca não
   aparece); só a recarga depois de uma alteração mantém as linhas no lugar.
 - **Larguras legadas**: células com `fs-width-*` dentro de `.backoffice-data-table`
-  ficam com largura automática (a regra fica em `list-page.css`). Usuários mantém
+  ficam com largura automática (a regra fica em `list-page.css`). Uma folha de
+  página que não pode mudar (`pages/modules.css`, com versão fixada pelo contrato
+  PHP) ainda traz `margin: 0 auto` e `min-width: 1260px` na tabela: a margem é
+  zerada por `.backoffice-list-page.backoffice-records-page` e a largura mínima
+  já cede à regra `.backoffice-data-table .fs-table`. Usuários mantém
   essas classes porque o contrato de marcação as exige; as colunas
   `backoffice-col--*` continuam mandando.
 - **Telas estreitas**: o painel é um contêiner (`container: backoffice-list`).
@@ -219,7 +235,12 @@ main.backoffice-records-page.backoffice-list-page.container-page.fs-container-fl
   linhas ficam no lugar e o esqueleto não aparece); vazio explica o motivo e o
   próximo passo (com filtro, revisar ou limpar; sem filtro, cadastrar); erro
   é `role="alert"`, mostra a mensagem do servidor e oferece "Tentar novamente",
-  que recarrega a lista e devolve o foco ao título da lista.
+  que recarrega a lista e devolve o foco ao título da lista. Quando o `tbody`
+  precisa continuar visível com a lista vazia (Interessados, cujo contrato de
+  bfcache confere a lista visível), o vazio vai numa linha única
+  `tr.backoffice-list-state-row` com o mesmo visual. Em Interessados o "Tentar
+  novamente" é único e fica no estado de erro (antes ficava na paginação); com o
+  foco na paginação, a falha leva o foco a ele, e o sucesso, à página atual.
 - **Tabela renderizada pelo servidor**: `data-fs="datatable"` só fica onde a
   página já usava o controlador DataTable (Assinaturas, Vouchers e Empresas). Pagamentos pagina no
   servidor e não ganha o controlador, que criaria uma segunda paginação no
@@ -255,7 +276,17 @@ main.backoffice-records-page.backoffice-list-page.container-page.fs-container-fl
   ações" e Fechar como botões de ícone de 32px. Auditoria não tem confirmação nem
   diálogo: as três páginas só consultam. O detalhe do acesso é um drawer
   `backoffice-list-drawer` aberto por um gatilho oculto; ao fechar (Esc ou Fechar),
-  o foco volta ao "Ver detalhes" da linha.
+  o foco volta ao "Ver detalhes" da linha. No Catálogo, pausar produto, módulo ou
+  plano não tem campo e passou para `BackofficeDialog.confirm` ("Pausar produto?",
+  "Pausar módulo?", "Pausar plano?"; Esc ou Voltar não chamam a API). Publicar
+  (tipo de atualização), arquivar e excluir com motivo seguem em `fs-modal`
+  (`product-action-dialog`, `module-destructive-dialog`, `plan-destructive-dialog`)
+  e no contrato; ao cancelar, o foco volta ao botão da linha. Ativar e excluir
+  produto e ativar módulo e plano continuam sem confirmação, como antes. O
+  detalhe de Interessados continua um painel na página (não é drawer): abrir leva
+  o foco ao nome da pessoa e "Fechar" o devolve ao botão da linha. A Visão geral
+  não usa `.backoffice-data-table`: as tabelas curtas mantêm o cabeçalho alinhado
+  às células em qualquer largura, com rolagem no painel, em vez de cartões.
 - **Foco e cor**: anel âmbar de 3px (`--admin-signal`) com contorno carvão de
   1px, porque o âmbar sozinho fica abaixo de 3:1 no branco. O anel segue
   `:focus-visible`: o foco levado pelo clique (o Fechar do drawer aberto com o
@@ -281,7 +312,9 @@ main.backoffice-records-page.backoffice-list-page.container-page.fs-container-fl
    por linha e confirmação sem campo, `tests/browser/backoffice-vouchers-keyboard.spec.mjs`;
    com foco preservado depois de redesenhar, `tests/browser/backoffice-companies-keyboard.spec.mjs`;
    com confirmação por modal com motivo, `tests/browser/backoffice-users-keyboard.spec.mjs`;
-   só consulta, com paginação no servidor e drawer de detalhe, `tests/browser/backoffice-audit-keyboard.spec.mjs`).
+   só consulta, com paginação no servidor e drawer de detalhe, `tests/browser/backoffice-audit-keyboard.spec.mjs`;
+   várias páginas de um mesmo grupo, com gatilho oculto e script legado,
+   `tests/browser/backoffice-catalog-keyboard.spec.mjs`).
 6. Linhas de base visuais só no contêiner Linux do Playwright, com
    `--update-snapshots=changed`.
 

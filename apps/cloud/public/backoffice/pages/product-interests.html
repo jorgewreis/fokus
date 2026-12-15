@@ -1,8 +1,84 @@
-<div class="company-page fs-container-fluid fs-u-d-flex fs-u-flex-column fs-u-gap-4">
-    <div class="fs-col fs-u-gap-3 fs-u-mb-3"><h1 class="fs-u-fs-h1">Interesses de produtos</h1><p class="fs-u-fs-h5 fs-u-color-secondary">Diagnósticos recebidos para os produtos da plataforma.</p></div><hr>
+<main class="company-page backoffice-interests-page backoffice-list-page container-page fs-container-fluid" aria-labelledby="interests-page-title">
+    <header class="fs-page-layout backoffice-list-header">
+        <div class="fs-page-header-display">
+            <span>Catálogo</span>
+            <h1 id="interests-page-title">Interesses de produtos</h1>
+            <p>Diagnósticos recebidos para os produtos da plataforma.</p>
+        </div>
+    </header>
+
     <div id="interest-message" class="fs-alert" role="status" aria-live="polite" hidden></div>
-    <form class="fs-form fs-card fs-u-p-3" id="interest-filter-form"><div class="fs-form-row fs-u-align-items-end"><div class="fs-form-col"><label class="fs-form-label" for="interest-product-filter">Produto</label><input class="fs-form-control" id="interest-product-filter" name="product" list="interest-product-options" autocomplete="off" maxlength="120" placeholder="Código do produto"><datalist id="interest-product-options"></datalist><p id="interest-product-error" role="status" aria-live="polite" hidden></p><div class="fs-u-d-flex fs-u-gap-2"><button class="fs-btn fs-btn-outline-primary" id="interest-products-previous" type="button" hidden>Produtos anteriores</button><button class="fs-btn fs-btn-outline-primary" id="interest-products-next" type="button" hidden>Mais produtos</button></div></div><div class="fs-form-col"><label class="fs-form-label" for="interest-profile-filter">Perfil</label><input class="fs-form-control" id="interest-profile-filter" name="profile" placeholder="Ex.: Advocacia"></div><div class="fs-form-col"><label class="fs-form-label" for="interest-status-filter">Status</label><select class="fs-form-select" id="interest-status-filter" name="status"><option value="">Todos</option><option value="novo">Novo</option><option value="contatado">Contatado</option><option value="qualificado">Qualificado</option><option value="arquivado">Arquivado</option></select></div><div class="fs-u-d-flex fs-u-flex-wrap fs-u-justify-content-end fs-u-gap-2"><button class="fs-btn fs-btn-outline-primary" type="submit">Filtrar</button></div></div></form>
-    <p id="interest-loading" role="status" hidden>Carregando interesses...</p><div class="fs-table-responsive fs-datatable" data-fs="datatable" data-fs-page-size="1000"><table class="fs-table" aria-label="Interesses de produtos"><thead><tr><th>Nome</th><th>E-mail</th><th>Produtos</th><th>Perfil</th><th>Status</th><th>Último envio</th><th></th></tr></thead><tbody id="interest-list"><tr><td colspan="7">Carregando interesses...</td></tr></tbody></table></div><nav id="interest-pagination" class="fs-pagination" aria-label="Paginação de interesses"></nav>
-    <section class="fs-card fs-u-p-3" id="interest-detail" hidden aria-live="polite"><div class="fs-u-d-flex fs-u-justify-content-between fs-u-align-items-center fs-u-gap-3"><div class="fs-col fs-u-gap-1"><h2 class="fs-u-fs-h3" id="interest-detail-name"></h2><p class="fs-u-fs-md fs-u-color-secondary" id="interest-detail-email"></p></div><button class="fs-btn fs-btn-outline-primary" id="interest-detail-close" type="button">Fechar</button></div><div id="interest-detail-content" class="fs-col fs-u-gap-2 fs-u-mt-3"></div></section>
-</div>
-<script src="/backoffice/assets/js/product-interests-page.js?v=20261214-rei-793-paginacao"></script>
+
+    <section class="backoffice-list-panel" aria-labelledby="interest-list-title">
+        <div class="backoffice-list-panel__head">
+            <div>
+                <h2 class="backoffice-list-panel__title" id="interest-list-title" tabindex="-1">Interessados</h2>
+                <p class="backoffice-list-panel__subtitle">Filtre por produto, perfil ou status e abra o detalhe para atualizar o atendimento.</p>
+            </div>
+        </div>
+
+        <form class="fs-form fs-filter-form backoffice-list-toolbar" id="interest-filter-form" role="search" aria-label="Filtrar interesses">
+            <label class="fs-form-label backoffice-list-field backoffice-list-field--search" for="interest-product-filter">
+                <span>Produto</span>
+                <input class="fs-form-control" id="interest-product-filter" name="product" list="interest-product-options" autocomplete="off" maxlength="120" placeholder="Código do produto" />
+                <datalist id="interest-product-options"></datalist>
+            </label>
+            <label class="fs-form-label backoffice-list-field" for="interest-profile-filter"><span>Perfil</span><input class="fs-form-control" id="interest-profile-filter" name="profile" placeholder="Ex.: Advocacia" /></label>
+            <label class="fs-form-label backoffice-list-field" for="interest-status-filter"><span>Status</span><select class="fs-form-select" id="interest-status-filter" name="status"><option value="">Todos</option><option value="novo">Novo</option><option value="contatado">Contatado</option><option value="qualificado">Qualificado</option><option value="arquivado">Arquivado</option></select></label>
+            <div class="backoffice-list-toolbar__actions">
+                <button class="fs-btn fs-btn-outline-primary" id="interest-filter-submit" type="submit">Filtrar</button>
+                <button class="fs-btn backoffice-btn-ghost" id="interest-filter-clear" type="button" hidden>Limpar filtros</button>
+            </div>
+            <div class="backoffice-list-toolbar__hint">
+                <p id="interest-product-error" role="status" aria-live="polite" hidden></p>
+                <button class="fs-btn fs-btn-outline-primary" id="interest-products-previous" type="button" hidden>Produtos anteriores</button>
+                <button class="fs-btn fs-btn-outline-primary" id="interest-products-next" type="button" hidden>Mais produtos</button>
+            </div>
+        </form>
+
+        <div class="fs-table-responsive fs-datatable backoffice-data-table" data-fs="datatable" data-fs-page-size="1000" aria-busy="true">
+            <table class="fs-table fs-table-records fs-table-hover" aria-label="Interesses de produtos">
+                <thead>
+                    <tr>
+                        <th class="backoffice-col--primary" scope="col">Nome</th>
+                        <th scope="col">E-mail</th>
+                        <th scope="col">Produtos</th>
+                        <th scope="col">Perfil</th>
+                        <th class="backoffice-col--status" scope="col">Status</th>
+                        <th class="backoffice-col--number" scope="col">Último envio</th>
+                        <th class="backoffice-col--action" scope="col"><span class="fs-u-visually-hidden">Ações</span></th>
+                    </tr>
+                </thead>
+                <tbody id="interest-list"></tbody>
+            </table>
+            <div id="interest-loading" class="backoffice-list-skeleton" role="status" hidden>
+                <span class="fs-u-visually-hidden">Carregando interesses...</span>
+                <div class="backoffice-list-skeleton__row" aria-hidden="true"><span class="backoffice-skeleton"></span><span class="backoffice-skeleton backoffice-skeleton--short"></span><span class="backoffice-skeleton backoffice-skeleton--tag"></span><span class="backoffice-skeleton backoffice-skeleton--short"></span><span class="backoffice-skeleton backoffice-skeleton--action"></span></div>
+                <div class="backoffice-list-skeleton__row" aria-hidden="true"><span class="backoffice-skeleton backoffice-skeleton--short"></span><span class="backoffice-skeleton"></span><span class="backoffice-skeleton backoffice-skeleton--tag"></span><span class="backoffice-skeleton backoffice-skeleton--short"></span><span class="backoffice-skeleton backoffice-skeleton--action"></span></div>
+                <div class="backoffice-list-skeleton__row" aria-hidden="true"><span class="backoffice-skeleton"></span><span class="backoffice-skeleton backoffice-skeleton--short"></span><span class="backoffice-skeleton backoffice-skeleton--tag"></span><span class="backoffice-skeleton"></span><span class="backoffice-skeleton backoffice-skeleton--action"></span></div>
+            </div>
+            <div id="interest-list-error" class="backoffice-list-state backoffice-list-state--error" role="alert" hidden>
+                <p class="backoffice-list-state__title">Não foi possível carregar os interesses.</p>
+                <p class="backoffice-list-state__text" id="interest-list-error-message"></p>
+                <button class="fs-btn fs-btn-outline-primary" id="interest-list-retry" type="button">Tentar novamente</button>
+            </div>
+        </div>
+
+        <div class="backoffice-list-panel__footer">
+            <nav id="interest-pagination" class="fs-pagination" aria-label="Paginação de interesses"></nav>
+        </div>
+    </section>
+
+    <section class="backoffice-list-panel backoffice-interest-detail" id="interest-detail" hidden aria-labelledby="interest-detail-name">
+        <div class="backoffice-list-panel__head">
+            <div>
+                <span class="backoffice-list-drawer__kicker">Detalhe do interesse</span>
+                <h2 class="backoffice-list-panel__title" id="interest-detail-name" tabindex="-1"></h2>
+                <p class="backoffice-list-panel__subtitle" id="interest-detail-email"></p>
+            </div>
+            <button class="fs-btn fs-btn-outline-primary" id="interest-detail-close" type="button">Fechar</button>
+        </div>
+        <div id="interest-detail-content" class="backoffice-list-panel__body"></div>
+    </section>
+</main>
+<script src="/backoffice/assets/js/product-interests-page.js?v=20261215-rei-792-etapa-4c-catalogo"></script>
