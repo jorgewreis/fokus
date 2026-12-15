@@ -24,7 +24,9 @@
     "openapi:law-api": "npm run openapi --workspace @fokus/law-api",
     "test": "npm run test:maintenance && npm run test:workspace && npm run test:law-api && npm run test:law-web && npm run test:law-api:integration && npm run test:e2e",
     "test:law-api": "npm run test --workspace @fokus/law-api",
+    "test:law-api:coverage": "npm run test --workspace @fokus/law-api -- --coverage",
     "test:law-web": "vitest run apps/law-web/app apps/law-web/lib packages/ui/src",
+    "test:law-web:coverage": "npm run test:law-web -- --coverage",
     "test:law-api:integration": "bash scripts/test/run-law-api-mysql-integration.sh",
     "test:e2e": "playwright test --config=playwright.config.ts",
     "test:e2e:ci": "node scripts/test/run-e2e.mjs",
@@ -40,6 +42,7 @@
   },
   "devDependencies": {
     "@playwright/test": "^1.66.0",
+    "@vitest/coverage-v8": "^5.1.2",
     "eslint": "^10.16.0",
     "eslint-config-next": "^16.5.1",
     "vitest": "^5.1.2"

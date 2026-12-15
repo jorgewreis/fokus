@@ -53,7 +53,8 @@ jobs:
       - run: npm run lint:law-api
       - run: npm run typecheck:law-api
       - run: npm run test:workspace
-      - run: npm run test:law-api
+      # Com --coverage: falha se a cobertura cair abaixo do piso de apps/law-api/vitest.config.mjs (etapa 5, REI-777).
+      - run: npm run test:law-api:coverage
       - run: npm run test:law-api:integration
       - run: npm run build:law-api
       - run: npm run security
