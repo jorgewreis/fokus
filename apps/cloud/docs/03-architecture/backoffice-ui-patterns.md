@@ -95,6 +95,105 @@ Filtros específicos do domínio permanecem no JavaScript da página; ordenaçã
 filtragem textual, foco de células e paginação local devem usar a DataTable
 oficial quando o conjunto de dados permitir.
 
+## Página de lista
+
+Padrão das listagens do backoffice no visual do Fokus Law (REI-792, etapa 4b),
+na paleta carvão e couro. A primeira página migrada é Assinaturas
+(`pages/subscriptions.html` e `assets/js/subscriptions-page.js`); Pagamentos,
+Reembolsos, Vouchers e as demais listagens seguem o mesmo roteiro. As classes
+ficam em `assets/css/components/list-page.css`, importado por `components.css`;
+a página não traz CSS próprio para a anatomia abaixo.
+
+Referência no Law (só leitura, nada é importado do React):
+`apps/law-web/app/audit/audit-workspace.tsx` e `audit.css`,
+`packages/ui/src/data-table.tsx`, `skeleton.tsx`, `kpi.tsx`, `card.tsx` e
+`confirm-dialog.tsx`.
+
+### Anatomia
+
+```text
+main.backoffice-records-page.backoffice-list-page.container-page.fs-container-fluid
+├── header.fs-page-layout.backoffice-list-header
+│   ├── .fs-page-header-display   contexto (12px), h1 Bebas 36px, uma linha de descrição (13px)
+│   └── ação principal            .fs-btn-primary.backoffice-list-header__action, ícone PNG + texto
+├── #<pagina>-message             .fs-alert role="status" (vira toast pelo shell)
+├── linha de KPIs                 só se a página já mostra esses números (Assinaturas não mostra)
+└── section.backoffice-list-panel  aria-labelledby no título da lista
+    ├── .backoffice-list-panel__head    h2 (tabindex="-1"), subtítulo e contagem (__count, mono)
+    ├── form.fs-filter-form.backoffice-list-toolbar  role="search" e aria-label
+    │   ├── label.fs-form-label.backoffice-list-field[--search] > span + controle
+    │   └── .backoffice-list-toolbar__actions  Filtrar (outline) e Limpar filtros (.backoffice-btn-ghost, hidden sem filtro ativo)
+    ├── .fs-table-responsive.fs-datatable.backoffice-data-table[data-fs="datatable"]
+    │   ├── table.fs-table.fs-table-records   aria-labelledby no h2
+    │   │   ├── thead th[scope="col"]        coluna de ação com rótulo visualmente oculto
+    │   │   └── tbody                        th[scope="row"] na coluna principal; td[data-label]
+    │   ├── [data-fs-datatable-loading].backoffice-list-skeleton   texto oculto + linhas aria-hidden
+    │   ├── [data-fs-datatable-empty].backoffice-list-state        título + orientação
+    │   └── [data-fs-datatable-error].backoffice-list-state--error role="alert", mensagem e "Tentar novamente"
+    └── .backoffice-list-panel__footer   resumo e paginação compartilhada (backoffice-pagination.js)
+```
+
+### Regras
+
+- **Cabeçalho**: título, uma linha de descrição e no máximo uma ação principal.
+  O texto de apoio usa `--color-umber-700` (não o cinza `#909090` do Fokus
+  Styles, que fica abaixo de 4,5:1 no fundo creme).
+- **Filtros**: todo campo tem rótulo visível; a ordem do Tab é a ordem visual
+  (busca, selects, Filtrar, Limpar filtros). Filtrar grava os filtros na URL
+  com `history.replaceState`; Limpar filtros só aparece com algum filtro ativo,
+  zera campos, URL e página e devolve o foco à busca.
+- **Tabela**: cabeçalho fixo no rolar da página (`position: sticky` no `th`;
+  por isso o painel não usa `overflow: hidden` e a tabela não tem rolagem
+  própria), linhas com hover e `:focus-within`, números em JetBrains Mono, a
+  coluna principal como `<th scope="row">`. A ação da linha é um botão de
+  ícone de 32px com `aria-label` que diz a ação e o registro ("Ver detalhes da
+  assinatura de Empresa X") e um PNG do Streamline com `alt=""`.
+- **Telas estreitas**: o painel é um contêiner (`container: backoffice-list`).
+  Abaixo de 720px de largura do painel as linhas viram cartões: a coluna
+  principal e a ação no topo, os demais campos como pares rótulo/valor a partir
+  do `data-label` de cada célula. Não há rolagem horizontal.
+- **Status**: `fs-badge backoffice-status` com `data-tone` (`success`, `info`,
+  `warning`, `danger`; sem tom é neutro). O texto diz o status; o ponto é
+  decorativo e em cores forçadas a borda e o ponto usam `CanvasText`.
+- **Estados**: carregando mostra o esqueleto (aparece após 120ms e brilha só
+  sem `prefers-reduced-motion`); vazio explica o motivo e o próximo passo; erro
+  é `role="alert"`, mostra a mensagem do servidor e oferece "Tentar novamente",
+  que recarrega a lista e devolve o foco ao título da lista.
+- **Detalhe e criação**: drawers `fs-offcanvas backoffice-records-drawer
+  backoffice-list-drawer` (480px, ou a largura da tela menos 16px). Cabeçalho
+  com contexto, título Bebas 28px e descrição; seções em cartões planos com
+  título Google Sans 15px; listas `fs-detail-list` em pares rótulo/valor;
+  rodapé fixo com a ação do drawer. Ao fechar, o foco volta ao botão da linha.
+- **Confirmações**: confirmação sem campos usa `window.BackofficeDialog.confirm`
+  (destrutiva com `variant: "danger"`, foco começa no Cancelar e volta ao botão
+  que pediu a confirmação). Diálogo com campos continua `fs-modal` e entra no
+  contrato `tests/Frontend/backoffice-modal-a11y-contract.cjs`. Em Assinaturas,
+  o encerramento imediato passou para `BackofficeDialog.confirm` e pede a
+  confirmação a cada envio.
+- **Foco e cor**: anel âmbar de 3px (`--admin-signal`) com contorno carvão de
+  1px, porque o âmbar sozinho fica abaixo de 3:1 no branco. O anel segue
+  `:focus-visible`: o foco levado pelo clique (o Fechar do drawer aberto com o
+  mouse) não ganha o contorno azul do navegador. Só tokens no CSS e no
+  JavaScript da página, sem cor literal.
+
+### Migrar outra listagem
+
+1. Trocar a raiz por `backoffice-records-page backoffice-list-page` e montar
+   cabeçalho, painel, barra de filtros e tabela como na anatomia acima,
+   mantendo os ids que o JavaScript e os testes usam.
+2. No script da página: coluna principal em `<th scope="row">`, classes
+   `backoffice-col--*` nas células (`--primary`, `--status`, `--number`,
+   `--action`), `backoffice-row-action` no botão da linha, `backoffice-status`
+   com `data-tone` no badge, Limpar filtros e Tentar novamente.
+3. Confirmações sem campos para `BackofficeDialog.confirm`; retirar do contrato
+   de diálogos os `fs-modal` que saírem da página.
+4. Subir `ASSET_VERSION` no router e a versão de `main.css`/`components.css`.
+5. Teclado: cobrir filtros, tabela, detalhe, ação, confirmação e retorno do
+   foco em uma spec do conjunto simulado (modelo:
+   `tests/browser/backoffice-subscriptions-keyboard.spec.mjs`).
+6. Linhas de base visuais só no contêiner Linux do Playwright, com
+   `--update-snapshots=changed`.
+
 ## Acessibilidade
 
 Todo controle deve ter nome acessível, foco visível, estado de carregamento e
