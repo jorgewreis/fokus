@@ -2,7 +2,8 @@
  * Página de lista do backoffice no padrão do Fokus Law (REI-792, etapas 4b e 4c).
  *
  * Primeira página: Assinaturas; a segunda, Pagamentos (com abas); a terceira, Vouchers
- * (várias ações por linha); a quarta, Empresas (foco preservado ao redesenhar). As demais listagens reutilizam as mesmas classes
+ * (várias ações por linha); a quarta, Empresas (foco preservado ao redesenhar); a quinta, Usuários
+ * (larguras legadas fs-width-* nas células e ações no cabeçalho do drawer). As demais listagens reutilizam as mesmas classes
  * (backoffice-list-*, backoffice-data-table, backoffice-status, backoffice-list-drawer);
  * o roteiro está em
  * docs/03-architecture/backoffice-ui-patterns.md, seção "Página de lista".
@@ -443,6 +444,16 @@ html[data-role="admin"] .backoffice-data-table .fs-table tbody :is(th, td):focus
     box-shadow: inset 0 0 0 4px var(--backoffice-list-focus-keyline);
 }
 
+/*
+ * Larguras legadas (fs-width-*) nas células: a tabela da lista se ajusta ao conteúdo e não
+ * rola de lado, então elas não valem aqui. Usuários mantém essas classes porque o contrato
+ * de marcação (BackofficeUiContractTest) as exige. :where() deixa a regra com o peso de
+ * uma classe da tabela, e as colunas abaixo (backoffice-col--*) continuam valendo.
+ */
+html[data-role="admin"] .backoffice-data-table .fs-table :where(th, td):where([class*="fs-width-"]) {
+    width: auto;
+}
+
 /* Colunas */
 html[data-role="admin"] .backoffice-data-table .backoffice-col--primary {
     min-width: 200px;
@@ -818,7 +829,8 @@ html[data-role="admin"] .backoffice-list-drawer__description {
     font-size: 13px;
     line-height: 1.5;
 }
-html[data-role="admin"] .backoffice-list-drawer .fs-offcanvas-header > .fs-btn-close {
+html[data-role="admin"] .backoffice-list-drawer .fs-offcanvas-header > .fs-btn-close,
+html[data-role="admin"] .backoffice-list-drawer .fs-offcanvas-header > .backoffice-drawer-actions > .fs-btn-close {
     flex: 0 0 32px;
     width: 32px;
     height: 32px;
@@ -827,9 +839,40 @@ html[data-role="admin"] .backoffice-list-drawer .fs-offcanvas-header > .fs-btn-c
     background: transparent;
     color: var(--backoffice-list-ink);
 }
-html[data-role="admin"] .backoffice-list-drawer .fs-offcanvas-header > .fs-btn-close:hover {
+html[data-role="admin"] .backoffice-list-drawer .fs-offcanvas-header > .fs-btn-close:hover,
+html[data-role="admin"] .backoffice-list-drawer .fs-offcanvas-header > .backoffice-drawer-actions > .fs-btn-close:hover,
+html[data-role="admin"] .backoffice-list-drawer .backoffice-drawer-actions .backoffice-drawer-menu-trigger:hover {
     border-color: var(--backoffice-list-line);
     background: var(--backoffice-list-canvas);
+}
+/*
+ * Ações no cabeçalho do drawer (Usuários: "Mais ações" e Fechar): botões de ícone de 32px,
+ * lado a lado, como o Fechar sozinho. O menu abre logo abaixo do botão.
+ */
+html[data-role="admin"] .backoffice-list-drawer .backoffice-drawer-actions {
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 4px;
+}
+html[data-role="admin"] .backoffice-list-drawer .backoffice-drawer-actions .backoffice-drawer-menu-trigger {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    width: 32px;
+    min-width: 32px;
+    height: 32px;
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: var(--radius-control);
+    background: transparent;
+}
+html[data-role="admin"] .backoffice-list-drawer .backoffice-drawer-actions .backoffice-drawer-menu-trigger > img {
+    width: 18px;
+    height: 18px;
+}
+html[data-role="admin"] .backoffice-list-drawer .backoffice-drawer-actions .backoffice-drawer-menu-list {
+    top: 38px;
 }
 html[data-role="admin"] .backoffice-list-drawer .fs-offcanvas-body {
     background: var(--backoffice-list-canvas);
@@ -1020,7 +1063,8 @@ html[data-role="admin"] .backoffice-list-drawer textarea.fs-form-control {
         border: 1px solid CanvasText;
         background: Canvas;
     }
-    html[data-role="admin"] .backoffice-data-table .fs-table-action.backoffice-row-action {
+    html[data-role="admin"] .backoffice-data-table .fs-table-action.backoffice-row-action,
+    html[data-role="admin"] .backoffice-list-drawer .backoffice-drawer-actions .backoffice-drawer-menu-trigger {
         border-color: ButtonText;
     }
 }
