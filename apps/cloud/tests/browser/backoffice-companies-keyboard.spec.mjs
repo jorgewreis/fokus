@@ -170,7 +170,7 @@ for (const [name, viewport] of [['desktop', { width: 1440, height: 900 }], ['mob
         await tabUntil(page, suspend, { limit: 3 });
         await expectAmberRing(suspend);
         await page.keyboard.press('Enter');
-        const dialog = page.getByRole('alertdialog', { name: 'Desativar esta empresa?' });
+        const dialog = page.getByRole('alertdialog', { name: 'Suspender esta empresa?' });
         await expect(dialog).toBeVisible();
         // O foco começa em Voltar: Enter por engano não suspende.
         await expect(dialog.getByRole('button', { name: 'Voltar' })).toBeFocused();
@@ -179,10 +179,10 @@ for (const [name, viewport] of [['desktop', { width: 1440, height: 900 }], ['mob
         await expect(suspend).toBeFocused();
         expect(state.mutations).toHaveLength(1);
 
-        // De novo: Tab até Desativar empresa e Enter confirma uma única vez.
+        // De novo: Tab até Suspender empresa e Enter confirma uma única vez.
         await page.keyboard.press('Enter');
         await expect(dialog).toBeVisible();
-        await tabUntil(page, dialog.getByRole('button', { name: 'Desativar empresa', exact: true }), { limit: 4 });
+        await tabUntil(page, dialog.getByRole('button', { name: 'Suspender empresa', exact: true }), { limit: 4 });
         await page.keyboard.press('Enter');
         await expect.poll(() => state.mutations.length).toBe(2);
         expect(state.mutations[1]).toMatchObject({ method: 'POST', id: 'CMP_ALPHA', action: 'deactivate' });

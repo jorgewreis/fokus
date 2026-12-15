@@ -483,7 +483,7 @@ export async function mount(root, context = {}) {
         }
         // Diálogo de confirmação do backoffice (REI-792 etapa 5b; antes, REI-793).
         const prompts = {
-            deactivate: { title: "Desativar esta empresa?", message: "A empresa fica inativa até ser reativada.", confirmText: "Desativar empresa", variant: "danger" },
+            deactivate: { title: "Suspender esta empresa?", message: "A empresa fica suspensa até ser reativada.", confirmText: "Suspender empresa", variant: "danger" },
             activate: { title: "Reativar esta empresa?", message: "A empresa volta a ficar ativa.", confirmText: "Reativar empresa", variant: "primary" },
             remove: { title: "Remover esta empresa?", message: "A empresa sai da listagem do backoffice.", confirmText: "Remover empresa", variant: "danger" },
         };
