@@ -317,9 +317,10 @@ function Frame({ pathname, unit, user, permissions = [], children }: FrameProps)
         <div className="app-column">
           <header className="app-topbar">
             <button type="button" className="app-menu-button" aria-label="Abrir menu de navegação" aria-haspopup="dialog" aria-controls="mobile-navigation" aria-expanded={menuOpen} onClick={() => { if (!mobileMenu.current) return; mobileMenu.current.dataset.embedded = shell.current?.dataset.legacyHost ?? 'false'; mobileMenu.current.showModal(); setMenuOpen(true); }}>Menu</button>
-            <Link className="brand-lockup" href="/" aria-label="Fokus Law, início">
+            <Link className="brand-lockup" href="/">
               <span className="brand-lockup__symbol" aria-hidden="true">F</span>
               <span><strong>fokus</strong><small>LAW</small></span>
+              <span className="visually-hidden">, início</span>
             </Link>
             {unit && (
               <div className="unit-context" role="group" aria-label="Contexto da unidade">
