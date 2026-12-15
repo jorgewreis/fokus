@@ -482,7 +482,7 @@ export async function mount(root, context = {}) {
     const confirmLeave = () => {
         if (!state.generated) return Promise.resolve(true);
         if (leavePrompt) return leavePrompt;
-        const prompt = window.FokusStyles?.confirm?.({
+        const prompt = window.BackofficeDialog?.confirm({
             title: "Lote ainda não confirmado",
             message: LEAVE_BATCH_MESSAGE,
             confirmText: "Sair mesmo assim",
@@ -1072,7 +1072,7 @@ export async function mount(root, context = {}) {
     async function downloadReport(batchId) {
         const voucher = state.currentVoucher;
         if (!voucher) return;
-        const confirmed = await (window.FokusStyles?.confirm?.({
+        const confirmed = await (window.BackofficeDialog?.confirm({
             title: "Baixar o relatório de situação?",
             message: "O relatório traz o nº, o final e a situação de cada código do lote, sem os códigos completos. O download fica registrado na auditoria.",
             confirmText: "Baixar relatório",
@@ -1284,7 +1284,7 @@ export async function mount(root, context = {}) {
                 if (error.name !== "AbortError" && live()) showMessage(error.message || "Não foi possível consultar o lote do voucher.");
                 return;
             }
-            const confirmed = await (window.FokusStyles?.confirm?.({
+            const confirmed = await (window.BackofficeDialog?.confirm({
                 title: "Pausar voucher?",
                 message: pauseImpact(totals),
                 confirmText: "Pausar voucher",
@@ -1323,7 +1323,7 @@ export async function mount(root, context = {}) {
         offcanvas.hide = () => {
             if (!state.generated) return hide();
             // Outro diálogo aberto por cima (a própria confirmação, inclusive) responde primeiro.
-            if (leavePrompt || document.querySelector(".fs-modal.is-open")) return undefined;
+            if (leavePrompt || window.BackofficeDialog?.isOpen() || document.querySelector(".fs-modal.is-open")) return undefined;
             confirmLeave().then((confirmed) => { if (confirmed) hide(); });
             return undefined;
         };

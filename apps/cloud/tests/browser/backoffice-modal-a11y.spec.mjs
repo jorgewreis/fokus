@@ -92,8 +92,18 @@ test('erro e aviso ficam até o usuário fechar; sucesso some sozinho', async ({
     await page.goto('/backoffice/assinaturas');
     await expect(page.locator('#page-content')).toHaveAttribute('data-backoffice-page', 'subscriptions');
     const container = page.locator('#backoffice-toast-container');
-    await expect(container).toHaveAttribute('aria-live', 'polite');
+    // REI-792 etapa 5b: uma região educada e uma assertiva no shell, desde o
+    // carregamento; a pilha de toasts é só visual e não anuncia de novo.
+    const polite = page.locator('#backoffice-live-polite');
+    const assertive = page.locator('#backoffice-live-assertive');
+    await expect(container).not.toHaveAttribute('aria-live');
+    await expect(polite).toHaveAttribute('aria-live', 'polite');
+    await expect(assertive).toHaveAttribute('aria-live', 'assertive');
+    await expect(page.locator('[aria-live="polite"][data-backoffice-live]')).toHaveCount(1);
+    await expect(page.locator('[aria-live="assertive"]')).toHaveCount(1);
     await expect(container).toBeEmpty();
+    await expect(polite).toBeEmpty();
+    await expect(assertive).toBeEmpty();
 
     await page.evaluate(() => {
         window.FokusToast.show('Falha ao executar o reembolso.', 'danger');
@@ -103,9 +113,13 @@ test('erro e aviso ficam até o usuário fechar; sucesso some sozinho', async ({
     const danger = container.locator('.fs-toast-danger');
     const warning = container.locator('.fs-toast-warning');
     const success = container.locator('.fs-toast-success');
-    await expect(danger).toHaveAttribute('role', 'alert');
-    await expect(danger).toHaveAttribute('aria-live', 'assertive');
-    await expect(success).toHaveAttribute('role', 'status');
+    // O erro é anunciado na hora pela região assertiva; aviso e sucesso pela educada.
+    await expect(assertive).toHaveText('Erro: Falha ao executar o reembolso.');
+    await expect(polite.locator('p')).toHaveText(['Aviso: Conferir o pagamento antes de nova ação.', 'Sucesso: Ação financeira concluída e registrada.']);
+    for (const toast of [danger, warning, success]) {
+        await expect(toast).not.toHaveAttribute('role');
+        await expect(toast).not.toHaveAttribute('aria-live');
+    }
     await expect(danger).toHaveAttribute('data-autohide', 'false');
     await expect(warning).toHaveAttribute('data-autohide', 'false');
     await expect(success).toHaveAttribute('data-autohide', 'true');

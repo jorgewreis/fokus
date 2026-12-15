@@ -65,7 +65,7 @@ ficam em cards; listagens ficam em `fs-datatable`; mensagens usam alert ou toast
 | Mensagem | `fs-alert` ou `fs-toast` | Informar sucesso, erro, vazio e carregamento. |
 | Paginação | `fs-pagination`, `fs-page-item`, `fs-page-link` | Preservar nome acessível e página atual. |
 | Painel lateral | `fs-offcanvas` | Usar foco contido, Escape e botão de fechamento. |
-| Confirmação | `fs-modal` | Ações destrutivas exigem confirmação clara. |
+| Confirmação | `window.BackofficeDialog.confirm` | Ações destrutivas exigem confirmação clara; veja [Diálogos de confirmação](#diálogos-de-confirmação). |
 
 ## Composições compartilhadas do Fokus Cloud
 
@@ -100,6 +100,61 @@ oficial quando o conjunto de dados permitir.
 Todo controle deve ter nome acessível, foco visível, estado de carregamento e
 mensagem de erro anunciável. Overlays devem usar os componentes oficiais para
 travar foco, fechar com Escape e devolver foco ao acionador.
+
+## Diálogos de confirmação
+
+Toda pergunta "tem certeza?" do Backoffice passa por uma única primitiva,
+`window.BackofficeDialog.confirm` (`public/backoffice/assets/js/backoffice-dialog.js`,
+carregada pelo `index.html` antes do router). Ela substitui o
+`FokusStyles.confirm` e o `confirm()` do navegador, que o
+`backoffice:contract:check` recusa em qualquer script do Backoffice.
+
+```js
+const confirmed = await window.BackofficeDialog.confirm({
+    title: "Remover esta empresa?",
+    message: "A empresa sai da listagem do backoffice.",
+    confirmText: "Remover empresa",
+    cancelText: "Voltar",
+    variant: "danger", // danger (padrão), warning ou primary
+    returnFocus: () => list.querySelector(`[data-company-id="${id}"]`), // opcional
+});
+```
+
+| Regra | Comportamento |
+| --- | --- |
+| Resposta | `Promise<boolean>`. Só o botão de confirmar devolve `true`. |
+| Saídas | Esc, clique no fundo escurecido e Cancelar (inclusive Enter, onde o foco começa) devolvem `false`. |
+| Foco | Começa em Cancelar, circula só entre os botões com Tab e Shift+Tab e volta para quem abriu o diálogo. Se esse elemento saiu do DOM, vai para `returnFocus`, para um elemento com o mesmo `id` ou para `#page-content`. |
+| Semântica | `<dialog>` nativo aberto com `showModal()`, `role="alertdialog"`, título em `aria-labelledby` e mensagem em `aria-describedby`. O resto da página fica inerte e o diálogo fica na camada do topo, sem `z-index`. |
+| Overlays por baixo | Teclas e cliques do diálogo não chegam ao documento: o drawer ou modal do Fokus Styles que abriu a pergunta não fecha junto. O Esc que pediu a confirmação (fechar um drawer com dados pendentes) não fecha o diálogo recém-aberto. |
+| Concorrência | Um segundo pedido com um diálogo aberto devolve `false` sem abrir outro. |
+| bfcache | Na suspensão (`fokus:backoffice-suspend`, quando a guarda deixa o `<html>` inerte) o diálogo aberto fecha com `false`, e nenhum abre enquanto o Backoffice está suspenso ou o documento está inerte. |
+| Texto | Título, mensagem e botões entram por `textContent`; nunca HTML. |
+
+A guarda de saída do router (`router.setLeaveGuard(guarda)`) deve devolver a
+resposta da primitiva: `confirmLeave()` converte o resultado em booleano e só
+sai da página com `true`. Os estilos ficam em
+`public/backoffice/assets/css/components/dialog.css`, com os tokens da paleta
+carvão e couro, foco âmbar de 3px (`--admin-signal`), animação apenas sem
+movimento reduzido e bordas visíveis em cores forçadas.
+
+Diálogos com campos (motivo, valor, justificativa) continuam como `fs-modal`
+nas páginas e são migrados página a página. Todo diálogo de página está em
+`tests/Frontend/backoffice-modal-a11y-contract.cjs`; diálogo novo fora da lista,
+`<dialog>` novo no shell ou outro script que crie diálogos reprovam o contrato.
+
+## Mensagens e regiões vivas
+
+As mensagens do shell saem de duas regiões vivas, presentes desde o carregamento:
+`#backoffice-live-polite` (`aria-live="polite"`) e `#backoffice-live-assertive`
+(`aria-live="assertive"`). `window.FokusToast.show(mensagem, tom)` mostra o
+toast e anuncia "Título: mensagem" pela região educada (sucesso, informação,
+aviso) ou pela assertiva (erro). A pilha `#backoffice-toast-container` é só
+visual: os toasts não têm `role` nem `aria-live` próprios, para que cada
+mensagem seja lida uma única vez. Para anunciar sem toast, use
+`window.FokusToast.announce(texto, { assertive })`. Estados locais de um
+componente (carregamento da página, contagem de resultados da busca) ficam
+junto do componente.
 
 ## Registro de páginas e navegação
 
