@@ -2033,13 +2033,14 @@ export function lawProfileMayHold(baseRole, permission) {
  * Central de avisos (REI-840). Avisos do sistema vêm de eventos de domínio (`emit` na API); `tasks` reúne os avisos de
  * tarefas, que já existiam e são calculados a partir do trabalho. O sino do shell lê os dois.
  */
-export const LAW_SYSTEM_NOTICE_TYPES = Object.freeze(['invite', 'permission_changed', 'deadline_adjusted', 'calendar_changed', 'consultation_failed', 'test']);
+export const LAW_SYSTEM_NOTICE_TYPES = Object.freeze(['invite', 'permission_changed', 'deadline_adjusted', 'calendar_changed', 'consultation_failed', 'access_lifecycle', 'test']);
 export const LAW_NOTICE_PREFERENCE_TYPES = Object.freeze([...LAW_SYSTEM_NOTICE_TYPES, 'tasks']);
 export const LAW_NOTICE_CHANNELS = Object.freeze(['email', 'telegram', 'whatsapp']);
 export const LAW_NOTICE_FREQUENCIES = Object.freeze(['immediate', 'digest', 'off']);
 export const LAW_NOTICE_TYPE_LABELS = Object.freeze({
   invite: 'Convites para a unidade', permission_changed: 'Mudanças nos seus perfis e permissões', deadline_adjusted: 'Prazos ajustados pelo calendário',
-  calendar_changed: 'Mudanças na agenda da unidade', consultation_failed: 'Falhas de consulta ao tribunal', test: 'Aviso de teste', tasks: 'Avisos de tarefas',
+  calendar_changed: 'Mudanças na agenda da unidade', consultation_failed: 'Falhas de consulta ao tribunal',
+  access_lifecycle: 'Validade do acesso e sessões', test: 'Aviso de teste', tasks: 'Avisos de tarefas',
 });
 /** Padrão sem preferência gravada: e-mail em resumo, mensageiros na hora. Tarefas só vão no envio diário (sem `immediate`). */
 export function lawDefaultNoticeFrequency(type, channel) {
@@ -2049,6 +2050,17 @@ export function lawDefaultNoticeFrequency(type, channel) {
 export function lawNoticeFrequencyAllowed(type, frequency) {
   return LAW_NOTICE_FREQUENCIES.includes(frequency) && !(type === 'tasks' && frequency === 'immediate');
 }
+
+/**
+ * Tipos de vínculo da lotação (REI-845, Decisão 3). O Cloud decide a validade; os temporários a exigem por padrão. A mesma
+ * lista está em apps/cloud/app/Support/LawBondTypes.php, conferida em teste.
+ */
+export const LAW_BOND_TYPES = Object.freeze(['effective', 'commissioned', 'intern', 'resident', 'seconded', 'volunteer', 'outsourced']);
+export const LAW_TEMPORARY_BOND_TYPES = Object.freeze(['intern', 'resident', 'seconded', 'volunteer', 'outsourced']);
+export const LAW_BOND_TYPE_LABELS = Object.freeze({
+  effective: 'Efetivo', commissioned: 'Comissionado', intern: 'Estagiário', resident: 'Residente', seconded: 'Cedido',
+  volunteer: 'Voluntário', outsourced: 'Terceirizado',
+});
 
 /**
  * Motor de prazos (REI-841). CPP_798: dias corridos, o vencimento em dia sem prazo vai ao próximo dia em que o prazo corre

@@ -44,6 +44,9 @@ export type LawUnitMemberView = {
   profiles: Array<{ profileCode: string; profileName: string; role: LawAuthorizationView['role'] }>;
   status: 'active' | 'suspended';
   updatedAt: string;
+  /** Último dia de validade da lotação (AAAA-MM-DD) e tipo de vínculo, decididos no Cloud (REI-845). */
+  validUntil?: string | null;
+  bondType?: string | null;
 };
 
 /** Convite ou cadastro ainda sem aceite (REI-727). Nunca traz CPF nem o e-mail inteiro. */

@@ -15,7 +15,9 @@ const sources = readdirSync(sourceDir).filter((name) => name.endsWith('.ts')).ma
 /** Tabelas sem organization_id: identidade, sessão, nonces e catálogos nacionais do CNJ. */
 const GLOBAL_TABLES = ['law_sessions', 'law_support_sessions', 'law_consumed_oidc_tokens', 'law_internal_request_nonces', 'law_cnj_table_items', 'law_cnj_sync_runs', 'law_user_identity_links',
   // Execuções do arquivamento da auditoria (REI-839): job entre unidades, sem dado de unidade.
-  'law_audit_archive_runs'];
+  'law_audit_archive_runs',
+  // Contadores do limite de requisições (REI-845): chave em hash, sem unidade.
+  'law_rate_limit_buckets'];
 /** Fragmentos interpolados que carregam o escopo (WHERE organization_id = ? AND unit_id = ? ...). */
 const SCOPE_FRAGMENTS = ['${byPerson}', '${where}', '${where.sql}'];
 /** Rotinas que percorrem todas as unidades de propósito; cada uma localiza a linha pelo identificador próprio já reservado. */

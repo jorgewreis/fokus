@@ -1566,7 +1566,11 @@ export declare function lawPermissionLockAllows(permission: LawPermissionId, pri
 export declare function lawProfileMayHold(baseRole: LawRoleCode, permission: LawPermissionId): boolean;
 
 /** Central de avisos (REI-840). */
-export type LawSystemNoticeType = 'invite' | 'permission_changed' | 'deadline_adjusted' | 'calendar_changed' | 'consultation_failed' | 'test';
+export type LawBondType = 'effective' | 'commissioned' | 'intern' | 'resident' | 'seconded' | 'volunteer' | 'outsourced';
+export declare const LAW_BOND_TYPES: readonly LawBondType[];
+export declare const LAW_TEMPORARY_BOND_TYPES: readonly LawBondType[];
+export declare const LAW_BOND_TYPE_LABELS: Readonly<Record<LawBondType, string>>;
+export type LawSystemNoticeType = 'invite' | 'permission_changed' | 'deadline_adjusted' | 'calendar_changed' | 'consultation_failed' | 'access_lifecycle' | 'test';
 export type LawNoticePreferenceType = LawSystemNoticeType | 'tasks';
 export type LawNoticeChannel = 'email' | 'telegram' | 'whatsapp';
 export type LawNoticeFrequency = 'immediate' | 'digest' | 'off';

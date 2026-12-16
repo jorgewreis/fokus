@@ -5,6 +5,8 @@ import { INTERNAL_NONCE_PATTERN, mysqlInternalNonceRegistry, type InternalNonceR
 import { LAW_PROJECTED_ROLES } from '@fokus/contracts';
 import { lockOrganizationUnit } from './production-policy-lock.js';
 import { recordAudit } from './audit-log.js';
+import { endUnitSessions } from './session-end.js';
+import { addCivilDays, safeTimeZone, zonedDayStart } from './unit-time-zone.js';
 
 /**
  * Papéis do Law aceitos na projeção, do catálogo de papéis (REI-838): os que têm perfil correspondente no Cloud. A
@@ -26,6 +28,11 @@ export type UnitProjectionRequest = {
   unitId: string;
   /** Papel do Law concedido. Nulo suspende a lotação sem apagar o histórico. */
   roleCode: ProjectedLawRole | null;
+  /**
+   * Ciclo de vida (REI-845): tipo de vínculo e último dia de validade da lotação, decididos no Cloud. Ausentes nas chamadas
+   * de versões anteriores do Cloud, que seguem assinadas do jeito antigo; presentes (mesmo nulos), entram na assinatura.
+   */
+  lifecycle?: { bondType: string | null; validUntil: string | null };
 };
 
 /**
@@ -33,7 +40,9 @@ export type UnitProjectionRequest = {
  * de uso único, o método e o caminho (REI-791, I2), além dos campos do corpo.
  */
 export function projectionSignature(secret: string, timestamp: string, nonce: string, request: UnitProjectionRequest): string {
-  const canonical = [timestamp, nonce, 'POST', UNIT_PROJECTION_PATH, request.issuer, request.subject, request.organizationId, request.unitId, request.roleCode ?? '-'].join('\n');
+  const fields = [timestamp, nonce, 'POST', UNIT_PROJECTION_PATH, request.issuer, request.subject, request.organizationId, request.unitId, request.roleCode ?? '-'];
+  if (request.lifecycle) fields.push(request.lifecycle.bondType ?? '-', request.lifecycle.validUntil ?? '-');
+  const canonical = fields.join('\n');
   return createHmac('sha256', secret).update(canonical).digest('hex');
 }
 
@@ -48,17 +57,37 @@ export function verifyProjectionSignature(secret: string, timestamp: string, non
 
 const SUBJECT_PATTERN = /^[A-Za-z0-9_-]{1,255}$/;
 const SCOPE_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
+const BOND_PATTERN = /^[a-z][a-z_]{0,23}$/;
+
+/** Data civil válida no formato AAAA-MM-DD. */
+export function isCivilDate(value: unknown): value is string {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const parsed = new Date(`${value}T00:00:00.000Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
+
+/** Fim do acesso: o início do dia seguinte ao último dia de validade, no fuso da unidade. */
+export const accessEndsAt = (validUntil: string, zone: string): number => zonedDayStart(addCivilDays(validUntil, 1), safeTimeZone(zone)).getTime();
 
 /** Valida o corpo antes de qualquer consulta ao banco. Retorna nulo quando algum campo não atende ao contrato. */
 export function parseUnitProjectionBody(body: unknown, expectedIssuer: string): UnitProjectionRequest | null {
   if (typeof body !== 'object' || body === null) return null;
   const { issuer, subject, organization_id: organizationId, unit_id: unitId, role_code: roleCode } = body as Record<string, unknown>;
+  const record = body as Record<string, unknown>;
+  let lifecycle: UnitProjectionRequest['lifecycle'];
+  if ('valid_until' in record || 'bond_type' in record) {
+    const bondType = record.bond_type ?? null;
+    const validUntil = record.valid_until ?? null;
+    if (bondType !== null && (typeof bondType !== 'string' || !BOND_PATTERN.test(bondType))) return null;
+    if (validUntil !== null && !isCivilDate(validUntil)) return null;
+    lifecycle = { bondType: bondType as string | null, validUntil: validUntil as string | null };
+  }
   if (issuer !== expectedIssuer) return null;
   if (typeof subject !== 'string' || !SUBJECT_PATTERN.test(subject)) return null;
   if (typeof organizationId !== 'string' || !SCOPE_PATTERN.test(organizationId)) return null;
   if (typeof unitId !== 'string' || !SCOPE_PATTERN.test(unitId)) return null;
   if (roleCode !== null && !(PROJECTED_LAW_ROLES as readonly unknown[]).includes(roleCode)) return null;
-  return { issuer: expectedIssuer, subject, organizationId, unitId, roleCode: roleCode as ProjectedLawRole | null };
+  return { issuer: expectedIssuer, subject, organizationId, unitId, roleCode: roleCode as ProjectedLawRole | null, ...(lifecycle ? { lifecycle } : {}) };
 }
 
 /**
@@ -92,15 +121,29 @@ export function registerUnitProjectionRoutes(app: FastifyInstance, pool: Pool, o
         return reply.code(422).send({ error: 'unit_not_found' });
       }
       const [units] = await connection.execute<RowDataPacket[]>(
-        'SELECT 1 FROM law_units WHERE organization_id = ? AND unit_id = ? LIMIT 1', [parsed.organizationId, parsed.unitId]);
+        'SELECT time_zone AS timeZone FROM law_units WHERE organization_id = ? AND unit_id = ? LIMIT 1', [parsed.organizationId, parsed.unitId]);
       if (!units.length) {
         await connection.rollback();
         return reply.code(422).send({ error: 'unit_not_found' });
       }
 
+      const [before] = await connection.execute<RowDataPacket[]>(`SELECT a.status, r.role_code AS roleCode FROM law_user_unit_assignments AS a
+        LEFT JOIN law_user_unit_roles AS r ON r.issuer = a.issuer AND r.subject = a.subject AND r.organization_id = a.organization_id AND r.unit_id = a.unit_id
+        WHERE a.issuer = ? AND a.subject = ? AND a.organization_id = ? AND a.unit_id = ? FOR UPDATE`,
+      [parsed.issuer, parsed.subject, parsed.organizationId, parsed.unitId]);
       await connection.execute(`INSERT INTO law_user_unit_assignments (issuer, subject, organization_id, unit_id, status)
         VALUES (?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE status = VALUES(status)`,
       [parsed.issuer, parsed.subject, parsed.organizationId, parsed.unitId, parsed.roleCode ? 'active' : 'suspended']);
+      if (parsed.lifecycle) {
+        const endsAt = parsed.lifecycle.validUntil ? accessEndsAt(parsed.lifecycle.validUntil, String(units[0]!.timeZone ?? '')) : null;
+        await connection.execute(`UPDATE law_user_unit_assignments SET bond_type = ?, valid_until = ?, access_ends_at_ms = ?
+          WHERE issuer = ? AND subject = ? AND organization_id = ? AND unit_id = ?`,
+        [parsed.lifecycle.bondType, parsed.lifecycle.validUntil, endsAt, parsed.issuer, parsed.subject, parsed.organizationId, parsed.unitId]);
+      }
+      // Decisões 1 e 8 (REI-845): suspensão ou troca de papel encerra as sessões da pessoa nesta unidade na hora.
+      const previous = before[0] as { status?: string; roleCode?: string | null } | undefined;
+      const changedAccess = previous && (!parsed.roleCode || previous.status !== 'active' || (previous.roleCode ?? null) !== parsed.roleCode);
+      const endedSessions = changedAccess ? await endUnitSessions(connection, parsed) : 0;
 
       if (parsed.roleCode) {
         // Quando a origem troca o papel, o perfil antigo que ela havia projetado sai; perfis extras permanecem.
@@ -126,7 +169,8 @@ export function registerUnitProjectionRoutes(app: FastifyInstance, pool: Pool, o
       }
 
       // A auditoria exige que o ator tenha lotação na unidade (chave estrangeira); o ator é o próprio servidor projetado, já gravado acima.
-      await recordAudit(connection, { organizationId: parsed.organizationId, unitId: parsed.unitId, issuer: parsed.issuer, subject: parsed.subject }, { action: 'authorization.unit.projected', resourceType: 'law_user_unit_role', resourceId: parsed.subject, data: { source: 'cloud_membership_acceptance', role: parsed.roleCode } });
+      await recordAudit(connection, { organizationId: parsed.organizationId, unitId: parsed.unitId, issuer: parsed.issuer, subject: parsed.subject }, { action: 'authorization.unit.projected', resourceType: 'law_user_unit_role', resourceId: parsed.subject, data: { source: 'cloud_membership_acceptance', role: parsed.roleCode,
+        ...(parsed.lifecycle ? { bondType: parsed.lifecycle.bondType, validUntil: parsed.lifecycle.validUntil } : {}), endedSessions } });
 
       await connection.commit();
       return reply.code(200).send({ status: parsed.roleCode ? 'active' : 'suspended', role: parsed.roleCode });

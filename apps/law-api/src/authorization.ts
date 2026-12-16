@@ -10,6 +10,7 @@ import { lockOrganizationUnit } from './production-policy-lock.js';
 import { AuthorizationDeniedError, UnitPolicyDeniedError, InvalidAssignmentError, WorkItemNotFoundError, WorkItemClosedError, ProcessInclusionTargetNotFoundError, InvalidRoleProfileError, RoleProfileNotFoundError, UnitMemberNotFoundError, ActiveProfileUnavailableError, LastAdministratorError, InvalidMemberCpfError, MemberCpfAlreadyLinkedError, InvalidSectorPermissionsError, SectorScopeNotFoundError } from './authorization-errors.js';
 import { activeSectorNamesOf, ProfileLeavesManySectorsError, sectorsBlockingProfileChange } from './profile-sectors.js';
 import { recordAudit } from './audit-log.js';
+import { endUnitSessions } from './session-end.js';
 import { emit, type DomainEvent } from './domain-events.js';
 export * from './authorization-errors.js';
 
@@ -50,6 +51,9 @@ export type LawUnitMember = {
   profiles: Array<{ profileCode: string; profileName: string; role: LawRole }>;
   status: 'active' | 'suspended';
   updatedAt: string;
+  /** Último dia de validade da lotação (AAAA-MM-DD) e tipo de vínculo, decididos no Cloud (REI-845). */
+  validUntil?: string | null;
+  bondType?: string | null;
 };
 
 /** Permissões do perfil padrão de cada papel, do catálogo de papéis (REI-838). */
@@ -554,8 +558,10 @@ export class AuthorizationService {
     const [rows] = await this.pool.execute<Array<RowDataPacket & {
       subject: string; displayName: string | null; role: LawRole; profileCode: string | null;
       profileName: string | null; status: 'active' | 'suspended'; updatedAt: Date | string; cpfLastFour: string | null;
+      validUntil: string | null; bondType: string | null;
     }>>(`SELECT a.subject, a.display_name AS displayName, r.role_code AS role, r.profile_code AS profileCode,
-        p.display_name AS profileName, r.status, r.updated_at AS updatedAt, i.cpf_last_four AS cpfLastFour
+        p.display_name AS profileName, r.status, r.updated_at AS updatedAt, i.cpf_last_four AS cpfLastFour,
+        DATE_FORMAT(a.valid_until, '%Y-%m-%d') AS validUntil, a.bond_type AS bondType
       FROM law_user_unit_assignments AS a
       JOIN law_user_unit_roles AS r ON r.issuer = a.issuer AND r.subject = a.subject
         AND r.organization_id = a.organization_id AND r.unit_id = a.unit_id
@@ -593,6 +599,9 @@ export class AuthorizationService {
       profileName: row.profileName ?? roleDisplayNames[row.role],
       status: row.status,
       updatedAt: row.updatedAt instanceof Date ? row.updatedAt.toISOString() : new Date(row.updatedAt).toISOString(),
+      // Ciclo de vida (REI-845): vêm da projeção do Cloud; nulos para quem não tem validade.
+      validUntil: row.validUntil ?? null,
+      bondType: row.bondType ?? null,
     }));
   }
 
@@ -775,6 +784,12 @@ export class AuthorizationService {
         await connection.execute(`UPDATE law_user_unit_roles SET role_code = ?, profile_code = ?
           WHERE issuer = ? AND subject = ? AND organization_id = ? AND unit_id = ?`, [principal,
           principalCode === principal ? null : principalCode, session.issuer, subject, session.tenant.organizationId, session.tenant.unitId]);
+        // REI-845, Decisão 8: a troca de perfil encerra as sessões de quem mudou. A de quem fez a troca em si mesmo fica:
+        // as permissões são relidas a cada requisição, e sair no meio da tela seria só incômodo.
+        const sameProfiles = [...current.map((row) => row.profileKey)].sort().join(',') === [...codes].sort().join(',');
+        if (!sameProfiles && subject !== session.subject) {
+          change.endedSessions = await endUnitSessions(connection, { issuer: session.issuer, subject, ...session.tenant });
+        }
       }, permissionNotice(session, subject, `profiles:${codes.join(',')}`));
   }
 
@@ -803,6 +818,8 @@ export class AuthorizationService {
         change.previousStatus = members[0]!.status;
         await connection.execute(`UPDATE law_user_unit_roles SET status = ? WHERE issuer = ? AND subject = ?
           AND organization_id = ? AND unit_id = ?`, [status, session.issuer, subject, session.tenant.organizationId, session.tenant.unitId]);
+        // REI-845, Decisão 8: a suspensão encerra as sessões da pessoa nesta unidade.
+        if (status === 'suspended') change.endedSessions = await endUnitSessions(connection, { issuer: session.issuer, subject, ...session.tenant });
       });
   }
 

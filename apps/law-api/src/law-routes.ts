@@ -31,6 +31,7 @@ import { registerNoticeRoutes } from './system-notices.js';
 import { registerMovementLinkRoutes } from './movement-links.js';
 import { CourtConsultationService, registerCourtConsultationRoutes } from './court-consultations.js';
 import { registerIntegrationRoutes, type IntegrationRefreshPolicy } from './integrations.js';
+import { registerSessionDeviceRoutes, SessionDeviceService } from './session-devices.js';
 import { registerAuditTrailRoutes } from './audit-trail.js';
 import { registerAnalyticsRoutes } from './analytics.js';
 import { registerCentralHistoryRoutes } from './central-history.js';
@@ -92,6 +93,8 @@ export function registerLawRoutes(app: FastifyInstance, deps: LawRouteDependenci
   registerMessageRoutes(app, database);
   registerNoticeRoutes(app, database);
   registerCourtConsultationRoutes(app, database, deps.courtService);
+  // Minhas sessões e o encerramento pelo administrador (REI-845).
+  registerSessionDeviceRoutes(app, new SessionDeviceService(database));
   registerCnjTableRoutes(app, deps.cnjTables);
   registerIntegrationRoutes(app, { court: deps.courtService, tables: deps.cnjTables,
     ...(deps.integrations ?? { tpuConfigured: false, refresh: { enabled: false, maxAgeHours: 0, workerIntervalMs: 0 } }) });

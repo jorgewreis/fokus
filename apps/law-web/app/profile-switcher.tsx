@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { lawSend, roleNames, type LawAuthorizationView } from '../lib/law-api';
 import type { ThemeChoice } from './theme/theme';
@@ -144,6 +145,8 @@ export function ProfileSwitcher({ authorization, children, onLogout, leaving = f
             </label>
           )}
           <ThemeOptions disabled={phase === 'leaving'} />
+          {/* REI-845: onde a pessoa vê e encerra as próprias sessões. */}
+          <Link className="profile-switcher__link" href="/minhas-sessoes">Minhas sessões</Link>
           <button type="button" className="profile-switcher__logout" disabled={leaving || busy || phase === 'leaving'} onClick={onLogout}>Sair</button>
           {failed && <p className="profile-switcher__error" role="alert">Não foi possível trocar. Tente de novo.</p>}
         </div>

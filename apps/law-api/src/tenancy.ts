@@ -55,9 +55,10 @@ export class MysqlTenantContextResolver implements TenantContextResolver {
       INNER JOIN law_units AS u
         ON u.organization_id = a.organization_id AND u.unit_id = a.unit_id AND u.status = 'active'
       WHERE a.issuer = ? AND a.subject = ? AND a.status = 'active'
+        AND (a.access_ends_at_ms IS NULL OR a.access_ends_at_ms > ?)
       ORDER BY o.display_name, u.display_name, a.organization_id, a.unit_id
       LIMIT 50
-    `, [issuer, subject]);
+    `, [issuer, subject, Date.now()]);
 
     if (!rows.length) return [];
     const first = rows[0]!;

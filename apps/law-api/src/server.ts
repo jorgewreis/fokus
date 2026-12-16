@@ -19,7 +19,8 @@ import { CentralSnapshotService } from './central-snapshots.js';
 import { activeUnitZones } from './unit-time-zone.js';
 import { TaskEscalationService } from './task-escalation.js';
 import { lawFastifyOptions, parseTrustProxy, registerErrorBoundary, registerSecurityHeaders } from './observability.js';
-import { readRateLimit, registerGlobalRateLimit } from './rate-limit.js';
+import { MysqlFixedWindowLimiter, mysqlRateLimitStore, pruneRateLimitBuckets, readRateLimit, registerGlobalRateLimit } from './rate-limit.js';
+import { AccessExpiryNotifier } from './access-expiry.js';
 import { createLawDatabase, readLawDatabaseConfig } from './database.js';
 import { deleteExpiredInternalNonces } from './internal-request-nonce.js';
 import { MysqlLawSessionStore } from './mysql-session-store.js';
@@ -93,7 +94,8 @@ await app.register(cors, {
   maxAge: 600,
 });
 // Teto global por endereço, antes de qualquer rota (REI-688). O login mantém o limite próprio por conta; /health fica fora.
-await registerGlobalRateLimit(app, readRateLimit(process.env.LAW_RATE_LIMIT_PER_MINUTE, { max: 600, windowMs: 60_000 }));
+// REI-845: os contadores ficam no MySQL, compartilhados por todas as instâncias.
+await registerGlobalRateLimit(app, readRateLimit(process.env.LAW_RATE_LIMIT_PER_MINUTE, { max: 600, windowMs: 60_000 }), mysqlRateLimitStore(database));
 const sessionStore = new MysqlLawSessionStore(database);
 registerLawAuthentication(app, {
   store: sessionStore,
@@ -108,6 +110,8 @@ registerLawAuthentication(app, {
     perAccount: readRateLimit(process.env.LAW_AUTH_RATE_LIMIT_PER_ACCOUNT, DEFAULT_AUTH_RATE_LIMITS.perAccount),
   },
   sessionTtl,
+  rateLimiter: (scope, limit) => new MysqlFixedWindowLimiter(database, scope, limit),
+  auditDatabase: database,
   oidcVerifier,
   supportUnitResolver: async (tenant) => {
     const [rows] = await database.execute<RowDataPacket[]>(`SELECT 1 FROM law_units AS u
@@ -181,7 +185,11 @@ jobs.dailyInZones('audit-archive', 3, 30, async () => ['UTC'], () => auditArchiv
 // com os avisos de tarefas que antes só saíam pelo botão. Sem canal configurado, os dois jobs não enviam nada.
 const noticeDispatcher = new NoticeDispatcher(database, new AuthorizationService(database, cpfIdentitySecret), readMessagingConfig(process.env).adapters);
 jobs.every('notice-immediate', Number(process.env.LAW_NOTICE_INTERVAL_MS ?? 5 * 60 * 1000), () => noticeDispatcher.runImmediate());
+// Avisos de vencimento da lotação (REI-845) antes do resumo diário, para entrarem no e-mail do mesmo dia.
+const accessExpiry = new AccessExpiryNotifier(database);
+jobs.dailyInZones('access-expiry-notices', 6, 30, unitZones, (zone) => accessExpiry.runInZone(zone));
 jobs.dailyInZones('notice-digest', 7, 0, unitZones, (zone) => noticeDispatcher.runDigest(zone));
+jobs.every('rate-limit-prune', 10 * 60 * 1000, () => pruneRateLimitBuckets(database));
 // Pessoa mestre (REI-842): sinal de documento parcial das linhas antigas, em lotes de 500 a cada 6 horas; sem linhas, não faz nada.
 const documentHints = new PersonDocumentHintBackfill(database, cpfIdentitySecret);
 jobs.every('person-document-hints', Number(process.env.LAW_PERSON_HINT_INTERVAL_MS ?? 6 * 60 * 60 * 1000), () => documentHints.run());

@@ -5,11 +5,13 @@ namespace Tests\Feature;
 use App\Http\Middleware\VerifyLawServiceSignature;
 use App\Mail\FokusLawSystemMail;
 use App\Models\User;
+use App\Services\LawAccessLifecycle;
 use App\Services\LawAuthorizationService;
 use App\Services\LawUnitProjection;
 use App\Services\LawUnitSummaryProjection;
 use App\Services\PrefixedUlid;
 use App\Support\LawInternalSignature;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -339,7 +341,7 @@ class LawPermissionsTest extends TestCase
             $nonce = $request->header('x-fokus-nonce')[0] ?? '';
             $nonces[] = $nonce;
             $expected = LawInternalSignature::sign($secret, $request->header('x-fokus-timestamp')[0], $nonce, '/internal/unit-projections',
-                ['https://cloud.test', $operator->id, 'tjba', '1vcrime-ilheus', 'server']);
+                ['https://cloud.test', $operator->id, 'tjba', '1vcrime-ilheus', 'server', '-', '-']);
 
             return preg_match('/^[A-Za-z0-9_-]{16,64}$/', $nonce) === 1 && hash_equals($expected, $request->header('x-fokus-signature')[0]);
         });
@@ -640,6 +642,140 @@ class LawPermissionsTest extends TestCase
             'HTTP_X_FOKUS_TIMESTAMP' => $timestamp, 'HTTP_X_FOKUS_NONCE' => $nonce,
             'HTTP_X_FOKUS_SIGNATURE' => VerifyLawServiceSignature::signature($secret, $timestamp, $nonce, 'POST', $path, $body),
         ], $body);
+    }
+
+    public function test_temporary_bond_requires_a_future_end_date_unless_the_unit_changed_the_rule(): void
+    {
+        $session = ['active_company_id' => $this->companyId];
+        $today = CarbonImmutable::parse(app(LawAccessLifecycle::class)->today());
+        $intern = $this->user('Estagiária', '86288366757', 'estagiaria@example.test');
+        $membershipId = $this->membership($intern, 'usuario');
+        $url = "/api/portal/users/{$membershipId}/law-access";
+        $payload = ['law_unit_id' => $this->unitId, 'law_access_role_id' => $this->roles['operator'], 'bond_type' => 'intern'];
+
+        $this->actingAs($this->admin)->withSession($session)->putJson($url, $payload)
+            ->assertStatus(422)->assertJsonPath('message', 'Este tipo de vínculo exige data de término do acesso.');
+        $this->actingAs($this->admin)->withSession($session)->putJson($url, [...$payload, 'valid_until' => $today->toDateString()])
+            ->assertStatus(422)->assertJsonPath('message', 'A data de término do acesso precisa ser futura.');
+        $this->actingAs($this->admin)->withSession($session)->putJson($url, [...$payload, 'bond_type' => 'cargo-inventado', 'valid_until' => $today->addMonth()->toDateString()])
+            ->assertStatus(422)->assertJsonPath('message', 'Tipo de vínculo inválido.');
+        $this->actingAs($this->admin)->withSession($session)->putJson($url, [...$payload, 'valid_until' => $today->addMonths(6)->toDateString()])->assertCreated();
+        $stored = DB::table('law_unit_memberships')->where('company_membership_id', $membershipId)->first();
+        $this->assertSame('intern', $stored->bond_type);
+        $this->assertSame($today->addMonths(6)->toDateString(), substr((string) $stored->valid_until, 0, 10));
+
+        // O setor pode dispensar a data para um tipo temporário; efetivo nunca exige.
+        DB::table('law_unit_bond_policies')->insert(['company_id' => $this->companyId, 'law_unit_id' => $this->unitId, 'bond_type' => 'volunteer',
+            'requires_validity' => false, 'created_at' => now(), 'updated_at' => now()]);
+        $volunteer = $this->membership($this->user('Voluntário', '28625587887', 'voluntario@example.test'), 'usuario');
+        $this->actingAs($this->admin)->withSession($session)->putJson("/api/portal/users/{$volunteer}/law-access", [...$payload, 'bond_type' => 'volunteer'])->assertCreated();
+        $effective = $this->membership($this->user('Efetiva', '71428793860', 'efetiva@example.test'), 'usuario');
+        $this->actingAs($this->admin)->withSession($session)->putJson("/api/portal/users/{$effective}/law-access", [...$payload, 'bond_type' => 'effective'])->assertCreated();
+    }
+
+    public function test_expired_access_is_suspended_projected_and_reactivated_only_with_a_new_date(): void
+    {
+        Http::fake(['*' => Http::response(['status' => 'active'], 200)]);
+        config(['services.law_api' => ['url' => 'http://law.test', 'issuer' => 'https://cloud.test', 'projection_secret' => str_repeat('s', 40)]]);
+        DB::table('law_units')->where('id', $this->unitId)->update(['law_organization_id' => 'tjba', 'law_unit_id' => '1vcrime-ilheus']);
+        $today = CarbonImmutable::parse(app(LawAccessLifecycle::class)->today());
+        $person = $this->user('Residente', '45317828791', 'residente@example.test');
+        $membershipId = $this->membership($person, 'usuario');
+        $this->lawMembership($membershipId, $this->roles['operator']);
+        DB::table('law_unit_memberships')->where('company_membership_id', $membershipId)->update(['bond_type' => 'resident', 'valid_until' => $today->subDay()->toDateString()]);
+
+        $this->artisan('law:expire-memberships')->assertSuccessful();
+        $suspended = DB::table('law_unit_memberships')->where('company_membership_id', $membershipId)->first();
+        $this->assertSame('suspenso', $suspended->status);
+        $this->assertSame(LawAccessLifecycle::EXPIRED_REASON, $suspended->suspended_reason);
+        Http::assertSent(fn ($request): bool => $request['subject'] === $person->id && $request['role_code'] === null
+            && $request['bond_type'] === 'resident' && $request['valid_until'] === $today->subDay()->toDateString());
+        $this->assertTrue(DB::table('audit_events')->where('entity_id', $suspended->id)->where('operation', 'suspend')->exists());
+
+        $session = ['active_company_id' => $this->companyId];
+        $url = "/api/portal/users/{$membershipId}/law-access";
+        $this->actingAs($this->admin)->withSession($session)->putJson($url, ['law_unit_id' => $this->unitId, 'status' => 'ativo', 'version' => (int) $suspended->version])
+            ->assertStatus(422)->assertJsonPath('message', 'O acesso venceu. Informe uma nova data de término para reativar.');
+        $newDate = $today->addMonths(3)->toDateString();
+        $this->actingAs($this->admin)->withSession($session)->putJson($url, ['law_unit_id' => $this->unitId, 'status' => 'ativo', 'valid_until' => $newDate, 'version' => (int) $suspended->version])
+            ->assertOk();
+        $reactivated = DB::table('law_unit_memberships')->where('company_membership_id', $membershipId)->first();
+        $this->assertSame('ativo', $reactivated->status);
+        $this->assertNull($reactivated->suspended_reason);
+        Http::assertSent(fn ($request): bool => $request['subject'] === $person->id && $request['role_code'] === 'server' && $request['valid_until'] === $newDate);
+    }
+
+    public function test_expiry_never_suspends_the_last_unit_admin_and_warns_the_company_admin_once_a_day(): void
+    {
+        Mail::fake();
+        Http::fake(['*' => Http::response(['status' => 'active'], 200)]);
+        config(['services.law_api' => ['url' => 'http://law.test', 'issuer' => 'https://cloud.test', 'projection_secret' => str_repeat('s', 40)]]);
+        DB::table('law_units')->where('id', $this->unitId)->update(['law_organization_id' => 'tjba', 'law_unit_id' => '1vcrime-ilheus']);
+        $yesterday = CarbonImmutable::parse(app(LawAccessLifecycle::class)->today())->subDay()->toDateString();
+        $first = $this->user('Gestora cedida', '93541134780', 'gestora-cedida@example.test');
+        $firstMembership = $this->membership($first, 'usuario');
+        $this->lawMembership($firstMembership, $this->roles['unit_admin']);
+        DB::table('law_unit_memberships')->where('company_membership_id', $firstMembership)->update(['bond_type' => 'seconded', 'valid_until' => $yesterday]);
+
+        $this->artisan('law:expire-memberships')->assertSuccessful();
+        $this->artisan('law:expire-memberships')->assertSuccessful();
+        $this->assertSame('ativo', DB::table('law_unit_memberships')->where('company_membership_id', $firstMembership)->value('status'));
+        Mail::assertSent(FokusLawSystemMail::class, fn (FokusLawSystemMail $mail): bool => $mail->hasTo('law-admin@example.test') && str_contains($mail->intro, 'Setor Central'));
+        Mail::assertSent(FokusLawSystemMail::class, 1);
+        // No Law, o último administrador vai sem data de término, para o acesso não ser cortado.
+        Http::assertSent(fn ($request): bool => $request['subject'] === $first->id && $request['role_code'] === 'administrator' && $request['valid_until'] === null);
+
+        // Com outra administradora ativa, a próxima execução suspende.
+        $second = $this->user('Gestora titular', '20357658604', 'gestora-titular@example.test');
+        $this->lawMembership($this->membership($second, 'usuario'), $this->roles['unit_admin']);
+        $this->artisan('law:expire-memberships')->assertSuccessful();
+        $this->assertSame('suspenso', DB::table('law_unit_memberships')->where('company_membership_id', $firstMembership)->value('status'));
+    }
+
+    public function test_semestral_access_review_opens_blocks_self_review_and_escalates_without_touching_pending_access(): void
+    {
+        Mail::fake();
+        $session = ['active_company_id' => $this->companyId];
+        $adminMembership = (string) DB::table('company_memberships')->where('user_id', $this->admin->id)->where('company_id', $this->companyId)->value('id');
+        $this->lawMembership($adminMembership, $this->roles['unit_admin']);
+        $confirmed = $this->membership($this->user('Servidora confirmada', '62648716050', 'revisao-confirmada@example.test'), 'usuario');
+        $this->lawMembership($confirmed, $this->roles['operator']);
+        $revoked = $this->membership($this->user('Servidor revogado', '87748248800', 'revisao-revogada@example.test'), 'usuario');
+        $this->lawMembership($revoked, $this->roles['operator']);
+
+        $this->artisan('law:access-reviews')->assertSuccessful();
+        $this->artisan('law:access-reviews')->assertSuccessful();
+        $review = DB::table('law_access_reviews')->where('law_unit_id', $this->unitId)->sole();
+        $this->assertSame('aberta', $review->status);
+        $today = CarbonImmutable::parse(app(LawAccessLifecycle::class)->today());
+        $this->assertSame($today->addDays(15)->toDateString(), substr((string) $review->due_on, 0, 10));
+        $items = collect($this->actingAs($this->admin)->withSession($session)->getJson("/api/portal/law-access-reviews/{$review->id}")->assertOk()->json('data.items'));
+        $this->assertCount(3, $items);
+        $itemOf = fn (string $membershipId): string => (string) DB::table('law_access_review_items')->where('review_id', $review->id)->where('company_membership_id', $membershipId)->value('id');
+        $decide = fn (string $membershipId, array $body): TestResponse => $this->actingAs($this->admin)->withSession($session)
+            ->postJson('/api/portal/law-access-reviews/'.$review->id.'/items/'.$itemOf($membershipId).'/decision', $body);
+
+        $decide($confirmed, ['decision' => 'confirmar'])->assertOk();
+        $decide($confirmed, ['decision' => 'revogar'])->assertStatus(409);
+        $decide($revoked, ['decision' => 'revogar', 'note' => 'Saiu do setor em novembro.'])->assertOk();
+        $this->assertSame('suspenso', DB::table('law_unit_memberships')->where('company_membership_id', $revoked)->value('status'));
+        // Perfil elevado não revisa o próprio acesso.
+        $decide($adminMembership, ['decision' => 'confirmar'])->assertStatus(403)
+            ->assertJsonPath('message', 'Perfis elevados não revisam o próprio acesso. Peça a outra pessoa da administração.');
+
+        // Passado o prazo, a campanha escala e o acesso pendente continua como estava.
+        $this->travel(16)->days();
+        $this->artisan('law:access-reviews')->assertSuccessful();
+        $this->assertSame('escalada', DB::table('law_access_reviews')->where('id', $review->id)->value('status'));
+        $this->assertSame('ativo', DB::table('law_unit_memberships')->where('company_membership_id', $adminMembership)->value('status'));
+        $this->assertSame('ativo', DB::table('law_unit_memberships')->where('company_membership_id', $confirmed)->value('status'));
+        Mail::assertSent(FokusLawSystemMail::class, fn (FokusLawSystemMail $mail): bool => $mail->hasTo('law-admin@example.test')
+            && str_contains($mail->intro, '1 acesso(s) sem decisão'));
+
+        $csv = $this->actingAs($this->admin)->withSession($session)->get("/api/portal/law-access-reviews/{$review->id}/export")->assertOk();
+        $this->assertStringContainsString('text/csv', (string) $csv->headers->get('Content-Type'));
+        $this->assertStringContainsString('"pendente"', $csv->getContent());
+        $this->assertStringContainsString('"revogar"', $csv->getContent());
     }
 
     private function user(string $name, string $cpf, string $email): User
