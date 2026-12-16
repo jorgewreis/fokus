@@ -11,6 +11,7 @@ import { ProcessService } from './processes.js';
 import { SectorMoveService } from './sector-moves.js';
 import { DEFAULT_UNIT_TIME_ZONE, safeTimeZone, unitTimeZones } from './unit-time-zone.js';
 import { recordAudit } from './audit-log.js';
+import { emit } from './domain-events.js';
 
 export class CourtProcessNotFoundError extends Error {}
 export class CourtConsultationUnavailableError extends Error {}
@@ -90,6 +91,7 @@ function previousEntryKeys(raw: unknown): string[] {
 type Claimed = RowDataPacket & {
   organizationId: string; unitId: string; processId: string; source: LawCourtSourceCode; attempts: number; cnjDigits: string;
   resultHash: string | null; confidentialityLevel: number; resultEntries: unknown;
+  requestedByIssuer?: string | null; requestedBySubject?: string | null;
 };
 type Locked = RowDataPacket & { resultEntries: unknown; resultHash: string | null; movementStatus: string; movementTitles: unknown; issuer: string; subject: string };
 type PendingMovement = RowDataPacket & {
@@ -215,7 +217,7 @@ export class CourtConsultationService {
       if (!(claim as { affectedRows: number }).affectedRows) break;
       const [rows] = await this.pool.execute<Claimed[]>(`SELECT c.organization_id AS organizationId, c.unit_id AS unitId,
           c.process_id AS processId, c.source, c.attempts, c.result_hash AS resultHash, c.result_entries AS resultEntries, p.cnj_digits AS cnjDigits,
-          p.confidentiality_level AS confidentialityLevel
+          p.confidentiality_level AS confidentialityLevel, c.requested_by_issuer AS requestedByIssuer, c.requested_by_subject AS requestedBySubject
         FROM law_court_consultations AS c JOIN law_processes AS p ON p.organization_id = c.organization_id
           AND p.unit_id = c.unit_id AND p.process_id = c.process_id
         WHERE c.claim_token = ? LIMIT 1`, [token]);
@@ -284,6 +286,13 @@ export class CourtConsultationService {
       await this.pool.execute(`UPDATE law_court_consultations SET status = ?, claim_token = NULL, attempts = ?,
         next_attempt_at = ?, last_error = ? ${where}`,
       [attempts >= this.options.maxAttempts ? 'failed' : 'pending', attempts, next, classifyCourtFailure(error), ...key]);
+      // Esgotadas as tentativas, quem pediu a consulta recebe o aviso (REI-840). Um erro aqui não muda o resultado da consulta.
+      if (attempts >= this.options.maxAttempts && row.requestedByIssuer && row.requestedBySubject) {
+        await emit(this.pool, { type: 'consultation_failed', organizationId: row.organizationId, unitId: row.unitId,
+          recipients: [{ issuer: row.requestedByIssuer, subject: row.requestedBySubject }], processId: row.processId, link: '/processos',
+          title: 'Uma consulta ao tribunal não respondeu depois de todas as tentativas.', dedupeKey: `consultation:${row.processId}:${row.source}:${token}` })
+          .catch(() => undefined);
+      }
     }
   }
 

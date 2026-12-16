@@ -1534,3 +1534,36 @@ export interface LawPermissionLock {
 export declare const LAW_PERMISSION_LOCKS: Readonly<Partial<Record<LawPermissionId, LawPermissionLock>>>;
 export declare function lawPermissionLockAllows(permission: LawPermissionId, primary: LawRoleCode, roles: readonly LawRoleCode[], permissions?: readonly LawPermissionId[]): boolean;
 export declare function lawProfileMayHold(baseRole: LawRoleCode, permission: LawPermissionId): boolean;
+
+/** Central de avisos (REI-840). */
+export type LawSystemNoticeType = 'invite' | 'permission_changed' | 'deadline_adjusted' | 'consultation_failed' | 'test';
+export type LawNoticePreferenceType = LawSystemNoticeType | 'tasks';
+export type LawNoticeChannel = 'email' | 'telegram' | 'whatsapp';
+export type LawNoticeFrequency = 'immediate' | 'digest' | 'off';
+export declare const LAW_SYSTEM_NOTICE_TYPES: readonly LawSystemNoticeType[];
+export declare const LAW_NOTICE_PREFERENCE_TYPES: readonly LawNoticePreferenceType[];
+export declare const LAW_NOTICE_CHANNELS: readonly LawNoticeChannel[];
+export declare const LAW_NOTICE_FREQUENCIES: readonly LawNoticeFrequency[];
+export declare const LAW_NOTICE_TYPE_LABELS: Readonly<Record<LawNoticePreferenceType, string>>;
+export declare function lawDefaultNoticeFrequency(type: LawNoticePreferenceType, channel: LawNoticeChannel): LawNoticeFrequency;
+export declare function lawNoticeFrequencyAllowed(type: LawNoticePreferenceType, frequency: string): frequency is LawNoticeFrequency;
+export interface LawSystemNotice {
+  id: string;
+  type: LawSystemNoticeType;
+  title: string;
+  link: string | null;
+  createdAt: string;
+  read: boolean;
+}
+export interface LawNoticeBell {
+  /** Avisos do sistema e de tarefas ainda não lidos. */
+  unread: number;
+  notices: LawSystemNotice[];
+  /** Avisos de tarefas não lidos, somados de todos os espaços; nulo para quem não lê tarefas. */
+  tasksUnread: number | null;
+}
+export interface LawNoticePreference {
+  type: LawNoticePreferenceType;
+  channel: LawNoticeChannel;
+  frequency: LawNoticeFrequency;
+}

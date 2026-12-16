@@ -2,6 +2,7 @@ import type { Pool, PoolConnection, RowDataPacket } from 'mysql2/promise';
 import { UnitCalendar, addDays, type CalendarEvent } from './agenda.js';
 import { DEFAULT_UNIT_TIME_ZONE, activeUnitsIn, addCivilDays, safeTimeZone, zonedDay, zonedDayStart } from './unit-time-zone.js';
 import { recordAudit } from './audit-log.js';
+import { emit } from './domain-events.js';
 
 /**
  * Prazos e Agenda (REI-717). Os prazos continuam em dias corridos; o vencimento que cai em dia sem expediente da unidade
@@ -74,7 +75,10 @@ export async function absentSubjectsOn(db: Queryable, scope: UnitScope, day: str
   return new Set(rows.map((row) => row.subject));
 }
 
-type OpenTaskRow = RowDataPacket & { organizationId: string; unitId: string; spaceId: string; taskId: string; dueAt: Date };
+type OpenTaskRow = RowDataPacket & {
+  organizationId: string; unitId: string; spaceId: string; taskId: string; dueAt: Date;
+  assigneeIssuer?: string | null; assigneeSubject?: string | null; processId?: string | null;
+};
 
 /**
  * Transição (REI-717): leva ao próximo dia útil as tarefas abertas cujo vencimento caiu em dia sem expediente, com registro
@@ -93,8 +97,11 @@ export class DeadlineAdjuster {
 
   async run(scope?: UnitScope): Promise<number> {
     const [rows] = await this.pool.execute<OpenTaskRow[]>(`SELECT wi.organization_id AS organizationId, wi.unit_id AS unitId,
-        wi.space_id AS spaceId, wi.work_item_id AS taskId, wi.due_at AS dueAt
+        wi.space_id AS spaceId, wi.work_item_id AS taskId, wi.due_at AS dueAt,
+        wi.assignee_issuer AS assigneeIssuer, wi.assignee_subject AS assigneeSubject, COALESCE(parent.process_id, wi.process_id) AS processId
       FROM law_work_items AS wi
+      LEFT JOIN law_work_items AS parent ON parent.organization_id = wi.organization_id AND parent.unit_id = wi.unit_id
+        AND parent.space_id = wi.space_id AND parent.work_item_id = wi.parent_item_id
       JOIN law_workflow_states AS s ON s.organization_id = wi.organization_id AND s.unit_id = wi.unit_id AND s.space_id = wi.space_id
         AND s.workflow_id = wi.workflow_id AND s.state_id = wi.state_id AND s.is_terminal = FALSE
       WHERE wi.due_at IS NOT NULL AND wi.parent_item_id IS NOT NULL
@@ -120,6 +127,13 @@ export class DeadlineAdjuster {
           await recordAudit(connection, { organizationId: task.organizationId, unitId: task.unitId, issuer: 'system', subject: 'unit-calendar' }, { action: 'work.task.updated', resourceType: 'work_item', resourceId: task.taskId, data: {
             reason: 'unit_calendar', changes: { dueAt: { from: new Date(task.dueAt).toISOString(), to: to.toISOString() } },
           } });
+          // Quem responde pela tarefa recebe o aviso (REI-840); o aviso é de processo, então respeita o sigilo de quem lê.
+          if (task.assigneeIssuer && task.assigneeSubject) {
+            await emit(connection, { type: 'deadline_adjusted', organizationId: task.organizationId, unitId: task.unitId,
+              recipients: [{ issuer: task.assigneeIssuer, subject: task.assigneeSubject }], processId: task.processId ?? null,
+              link: '/expedicoes/tarefas', title: `Um prazo de tarefa foi levado ao dia útil seguinte (${calendarDayOf(to, calendar.zone).split('-').reverse().join('/')}).`,
+              dedupeKey: `deadline:${task.taskId}:${to.toISOString()}` });
+          }
           adjusted += 1;
         }
         await connection.commit();

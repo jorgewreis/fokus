@@ -90,3 +90,12 @@ Manuais de aceitação descrevem pré-condições, perfil e permissões, massa s
 - Estratégia padrão proposta: branch curta, PR pequeno, CI obrigatório e `main` integrável continuamente; nenhum branch de longa duração sem razão registrada.
 - Cada produto e biblioteca tem versão/artefato rastreável, changelog e fluxo independente de promoção e rollback.
 - Proteções, credenciais, checks, release e deploy devem ser conferidos no estado real antes de depender deles. Este documento não habilita promoção ou deploy.
+
+## Central de avisos (REI-840)
+
+- **Sino no shell.** `GET /notices` devolve os avisos do sistema da pessoa e o total de avisos de tarefas não lidos de todos os espaços (`tasksUnread`, nulo para quem não lê tarefas). O sino fica no topo de toda tela, fora dos módulos, e some na sessão de suporte.
+- **Eventos de domínio.** Quem muda algo que outra pessoa precisa saber chama `emit(connection, evento)` de `src/domain-events.ts`, na mesma transação da mudança. Produtores atuais: convite ou cadastro (avisa os administradores da unidade), mudança de perfis ou de permissões por setor (avisa a pessoa), prazo levado ao dia útil pelo calendário (avisa o responsável pela tarefa) e consulta ao tribunal que esgotou as tentativas (avisa quem pediu). A chave `dedupeKey` impede aviso repetido.
+- **Sigilo.** O aviso guarda só um título genérico, sem nome de parte nem conteúdo de processo. Aviso ligado a processo traz o `process_id` e só aparece no sino, ou sai num canal, para quem lê aquele processo no momento da leitura ou do envio (`readableNotices`, com `canReadProcessInScope`).
+- **Preferências.** `GET|PUT /me/notice-preferences`: tipo × canal × frequência (`immediate`, `digest`, `off`). Sem linha gravada vale o padrão do contrato: e-mail em resumo, Telegram e WhatsApp na hora. Avisos de tarefas não têm `immediate`.
+- **Envio.** O job `notice-immediate` roda a cada 5 minutos (`LAW_NOTICE_INTERVAL_MS`). O job `notice-digest` roda às 07:00 do fuso de cada unidade e manda o resumo dos avisos do sistema e os avisos de tarefas de cada espaço (o que antes só saía por `POST .../notifications/dispatch`, que continua existindo). Os dois usam a fila idempotente de `law_message_deliveries` e só enviam a contatos verificados. Sem canal configurado, nada sai.
+- **Teste.** `POST /notices/test` grava um aviso de teste para a própria pessoa, para conferir o sino e os canais.

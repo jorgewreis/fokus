@@ -21,6 +21,7 @@ import {
   type LawSessionView,
 } from '../lib/law-api';
 import { activeProfileLabel, ProfileSwitcher, ProfileSwitchNotice, releaseActiveProfile } from './profile-switcher';
+import { NoticeBell } from './notice-bell';
 import { LawSessionContext, type LawSessionContextValue } from './session-context';
 import { isCurrentLink, lockedModules, moduleForPath, moduleHome, visibleModules, type LawModule, type LegacyOptions, type ModuleId, type ModuleLink, type PlanAvailability } from './modules';
 import { legacyOrigin } from './legacy';
@@ -252,14 +253,16 @@ function SessionShell({ pathname, initialSession, children }: { pathname: string
       pathname={pathname}
       permissions={ready?.authorization?.moduleEnabled ? ready.authorization.permissions : []}
       unit={ready ? ready.session.unitName ?? 'Unidade sem nome cadastrado' : null}
-      user={ready && (
+      user={ready && (<>
+        {/* Central de avisos (REI-840): fica no shell, independente de módulo. A sessão de suporte não tem avisos próprios. */}
+        {!ready.session.support && <NoticeBell />}
         <div className="app-topbar__user" role="group" aria-label="Sua sessão">
           <ProfileSwitcher authorization={ready.authorization} onLogout={logout} leaving={leaving}>
             <span className="app-topbar__avatar" aria-hidden="true">{ready.session.displayName ? initials(ready.session.displayName) : '?'}</span>
             <span className="app-topbar__identity"><strong>{userName}</strong><small>{identifier ? `${role} · ${identifier}` : role}</small></span>
           </ProfileSwitcher>
         </div>
-      )}
+      </>)}
     >
       {manyProfiles && <ProfileSwitchNotice />}
       {ready?.session.support && (

@@ -10,6 +10,7 @@ import { lockOrganizationUnit } from './production-policy-lock.js';
 import { AuthorizationDeniedError, UnitPolicyDeniedError, InvalidAssignmentError, WorkItemNotFoundError, WorkItemClosedError, ProcessInclusionTargetNotFoundError, InvalidRoleProfileError, RoleProfileNotFoundError, UnitMemberNotFoundError, ActiveProfileUnavailableError, LastAdministratorError, InvalidMemberCpfError, MemberCpfAlreadyLinkedError, InvalidSectorPermissionsError, SectorScopeNotFoundError } from './authorization-errors.js';
 import { activeSectorNamesOf, ProfileLeavesManySectorsError, sectorsBlockingProfileChange } from './profile-sectors.js';
 import { recordAudit } from './audit-log.js';
+import { emit, type DomainEvent } from './domain-events.js';
 export * from './authorization-errors.js';
 
 /** Papéis do Law: o vocabulário único com o Cloud fica em @fokus/contracts (REI-838). */
@@ -52,6 +53,13 @@ export type LawUnitMember = {
 };
 
 /** Permissões do perfil padrão de cada papel, do catálogo de papéis (REI-838). */
+/** Aviso à pessoa cujo acesso mudou (REI-840). A chave leva a hora, para que a mesma mudança repetida no dia volte a avisar. */
+const permissionNotice = (session: LawSession, subject: string, what: string): DomainEvent => ({
+  type: 'permission_changed', ...session.tenant, recipients: [{ issuer: session.issuer, subject }], link: '/',
+  title: 'Seus perfis ou permissões nesta unidade foram alterados.',
+  dedupeKey: `permission:${what}:${new Date().toISOString().slice(0, 16)}`.slice(0, 160),
+});
+
 const rolePermissions = Object.fromEntries(LAW_ROLE_CATALOG.map((role) => [role.code, role.defaultPermissions])) as Record<LawRole, readonly LawPermission[]>;
 const roleDisplayNames = Object.fromEntries(LAW_ROLE_CATALOG.map((role) => [role.code, role.label])) as Record<LawRole, string>;
 
@@ -237,12 +245,15 @@ export class AuthorizationService {
     resourceId: string,
     eventData: Record<string, unknown>,
     operation: (connection: PoolConnection) => Promise<T>,
+    notice?: DomainEvent,
   ): Promise<T> {
     const connection = await this.pool.getConnection();
     try {
       await connection.beginTransaction();
       const result = await operation(connection);
       await recordAudit(connection, session, { action: actionCode, resourceType: resourceType, resourceId: resourceId, data: eventData });
+      // Aviso ao interessado (REI-840) na mesma transação: sem a mudança não há aviso, e vice-versa.
+      if (notice) await emit(connection, notice);
       await connection.commit();
       return result;
     } catch (error) {
@@ -431,7 +442,7 @@ export class AuthorizationService {
             (issuer, subject, organization_id, unit_id, space_id, sector_id, permission_code, effect) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
           [session.issuer, subject, ...scope, spaceId, sectorId, override.permission, override.effect]);
         }
-      });
+      }, permissionNotice(session, subject, `sector:${spaceId}:${sectorId}`));
   }
 
   /**
@@ -764,7 +775,7 @@ export class AuthorizationService {
         await connection.execute(`UPDATE law_user_unit_roles SET role_code = ?, profile_code = ?
           WHERE issuer = ? AND subject = ? AND organization_id = ? AND unit_id = ?`, [principal,
           principalCode === principal ? null : principalCode, session.issuer, subject, session.tenant.organizationId, session.tenant.unitId]);
-      });
+      }, permissionNotice(session, subject, `profiles:${codes.join(',')}`));
   }
 
   async setMemberStatus(session: LawSession, subject: string, status: 'active' | 'suspended'): Promise<void> {

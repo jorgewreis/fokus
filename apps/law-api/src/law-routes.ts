@@ -27,6 +27,7 @@ import { registerAllocationRoutes } from './allocation.js';
 import { registerSignatureRoutes } from './signatures.js';
 import { registerNotificationRoutes } from './notifications.js';
 import { registerMessageRoutes } from './messages.js';
+import { registerNoticeRoutes } from './system-notices.js';
 import { registerMovementLinkRoutes } from './movement-links.js';
 import { CourtConsultationService, registerCourtConsultationRoutes } from './court-consultations.js';
 import { registerAuditTrailRoutes } from './audit-trail.js';
@@ -86,6 +87,7 @@ export function registerLawRoutes(app: FastifyInstance, deps: LawRouteDependenci
   registerSignatureRoutes(app, database);
   registerNotificationRoutes(app, database);
   registerMessageRoutes(app, database);
+  registerNoticeRoutes(app, database);
   registerCourtConsultationRoutes(app, database, deps.courtService);
   registerCnjTableRoutes(app, deps.cnjTables);
   registerProcessPreviewRoute(app, deps.courtService, deps.cnjTables);

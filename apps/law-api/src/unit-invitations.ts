@@ -7,6 +7,7 @@ import { AuthorizationDeniedError, hasLawPermission, type AuthorizationSnapshot 
 import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js';
 import { lawSessionOf } from './permission-gate.js';
 import { recordAudit } from './audit-log.js';
+import { emit } from './domain-events.js';
 
 /**
  * Convite e cadastro de pessoas pelo Law (REI-727). O Law não guarda conta, CPF nem senha: ele pede ao Fokus Cloud,
@@ -191,6 +192,10 @@ export class UnitInvitationService {
         result.subject, maskEmail(audit.email), audit.name, audit.role, session.subject, expiresAt]);
       await this.insertEvent(connection, session, `authorization.member.${kind === 'invite' ? 'invited' : 'registered'}`, invitationId,
         { kind, emailMasked: maskEmail(audit.email), role: audit.role, target: result.subject });
+      // Os administradores da unidade ficam sabendo de cada convite (REI-840). O título não leva o endereço.
+      await emit(connection, { type: 'invite', ...session.tenant, recipients: 'unit_administrators', link: '/sistema',
+        title: kind === 'invite' ? 'Um novo convite para a unidade foi enviado.' : 'Uma nova pessoa foi cadastrada na unidade.',
+        dedupeKey: `invite:${invitationId}` });
       await connection.commit();
     } catch (error) {
       await connection.rollback();

@@ -45,3 +45,7 @@ Quando o envio falha, a entrega fica `failed` e o motivo vai para `failure_code`
 3. Chamar `POST /workspaces/:spaceId/notifications/dispatch` pelo próprio usuário. Sem canal configurado a rota responde 409 com o motivo.
 
 Cada envio gera um evento `message.sent` na auditoria. Falhas ficam como `failed` e podem ser retentadas até cinco vezes.
+
+## Envio automático (REI-840)
+
+Além do botão, dois jobs enviam sem ação manual: `notice-immediate` (a cada 5 minutos, avisos do sistema que a pessoa quer na hora) e `notice-digest` (às 07:00 do fuso de cada unidade, resumo do dia e avisos de tarefas). Cada pessoa escolhe por tipo e canal em `/me/notice-preferences`. Os detalhes estão em `docs/engineering/engineering-practices.md`, seção "Central de avisos (REI-840)".

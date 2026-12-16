@@ -24,6 +24,9 @@ import { MysqlLawSessionStore } from './mysql-session-store.js';
 import { createMysqlTenantScopedRepository, MysqlLawProfileStore, MysqlTenantContextResolver } from './tenancy.js';
 import { registerAuditContext } from './audit-log.js';
 import { AuditArchiver } from './audit-retention.js';
+import { AuthorizationService } from './authorization.js';
+import { readMessagingConfig } from './channels.js';
+import { NoticeDispatcher } from './system-notices.js';
 
 const nodeEnv = process.env.NODE_ENV ?? 'development';
 const trustProxy = parseTrustProxy(process.env.LAW_TRUST_PROXY);
@@ -165,6 +168,11 @@ jobs.dailyInZones('deadline-adjustment', 0, 5, unitZones, (zone) => deadlineAdju
 // Auditoria (REI-839): todo dia às 03:30 UTC copia para o arquivo frio os eventos que passaram da janela da tela, sem alterar o registro.
 const auditArchiver = new AuditArchiver(database);
 jobs.dailyInZones('audit-archive', 3, 30, async () => ['UTC'], () => auditArchiver.run());
+// Central de avisos (REI-840): os avisos "na hora" saem a cada 5 minutos e o resumo do dia às 07:00 do fuso de cada unidade,
+// com os avisos de tarefas que antes só saíam pelo botão. Sem canal configurado, os dois jobs não enviam nada.
+const noticeDispatcher = new NoticeDispatcher(database, new AuthorizationService(database, cpfIdentitySecret), readMessagingConfig(process.env).adapters);
+jobs.every('notice-immediate', Number(process.env.LAW_NOTICE_INTERVAL_MS ?? 5 * 60 * 1000), () => noticeDispatcher.runImmediate());
+jobs.dailyInZones('notice-digest', 7, 0, unitZones, (zone) => noticeDispatcher.runDigest(zone));
 // Sessões vencidas (prazo total ou inatividade), sessões de suporte vencidas e tokens OIDC consumidos saem do banco a cada 15 min.
 jobs.every('session-cleanup', Number(process.env.LAW_SESSION_CLEANUP_INTERVAL_MS ?? 15 * 60 * 1000), async () => {
   const removed = await sessionStore.deleteExpired(Date.now());

@@ -133,7 +133,8 @@ export type DispatchInput = {
   adapters: Partial<Record<MessageChannel, ChannelAdapter>>; now?: Date;
 };
 
-type Scope = { organizationId: string; unitId: string; spaceId: string; issuer: string; subject: string };
+export type DeliveryScope = { organizationId: string; unitId: string; spaceId: string; issuer: string; subject: string };
+type Scope = DeliveryScope;
 
 /** A claim not finished within this lease is reclaimed; the provider may then receive the message twice, which is preferred to losing it. */
 export const CLAIM_LEASE_MINUTES = 10;
@@ -142,7 +143,7 @@ const isDuplicate = (error: unknown): boolean =>
   typeof error === 'object' && error !== null && 'code' in error && error.code === 'ER_DUP_ENTRY';
 
 /** Claims a delivery: a new row, a failed one still under the attempt limit, or a claim whose lease has expired. */
-async function claimDelivery(pool: Pool, scope: Scope, channel: MessageChannel, key: string): Promise<string | null> {
+export async function claimDelivery(pool: Pool, scope: Scope, channel: MessageChannel, key: string): Promise<string | null> {
   const where = 'organization_id = ? AND unit_id = ? AND space_id = ? AND issuer = ? AND subject = ? AND channel = ? AND notification_key = ?';
   const args = [scope.organizationId, scope.unitId, scope.spaceId, scope.issuer, scope.subject, channel, key];
   const deliveryId = randomUUID();
@@ -165,7 +166,7 @@ async function claimDelivery(pool: Pool, scope: Scope, channel: MessageChannel, 
   return rows[0]?.deliveryId ?? null;
 }
 
-async function recordDelivery(pool: Pool, scope: Scope, deliveryId: string, status: 'sent' | 'simulated' | 'failed',
+export async function recordDelivery(pool: Pool, scope: Scope, deliveryId: string, status: 'sent' | 'simulated' | 'failed',
   providerMessageId: string | null, failureCode: string | null): Promise<void> {
   await pool.execute(`UPDATE law_message_deliveries
     SET status = ?, provider_message_id = ?, failure_code = ?, finished_at = CURRENT_TIMESTAMP(3)
