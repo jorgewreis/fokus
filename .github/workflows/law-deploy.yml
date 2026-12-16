@@ -59,14 +59,20 @@ permissions:
   contents: read
 
 jobs:
-  # Código de inputs.ref (npm/build) — sem chaves WireGuard/SSH neste job.
+  # Código de inputs.ref (npm/build) — sem chaves WireGuard/SSH e sem gravação de cache.
   build:
     if: inputs.rollback_to == ''
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    # Sem actions:write: o GITHUB_TOKEN deste job não grava Actions cache (CodeQL cache poisoning).
+    # O artefato vai para o publish via upload com token de runtime da action, não via cache compartilhado.
+    permissions:
+      contents: read
     environment: ${{ inputs.environment }}
     env:
       ENVIRONMENT: ${{ inputs.environment }}
+      # Impede que scripts de inputs.ref usem o token para a API de cache.
+      GITHUB_TOKEN: ''
     outputs:
       release: ${{ steps.release.outputs.release }}
       bundle: ${{ steps.bundle.outputs.name }}
@@ -90,8 +96,7 @@ jobs:
         id: release
         run: echo "release=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
-      # Sem cache: npm de inputs.ref (branch arbitrário) não pode gravar no cache
-      # compartilhado do default branch (CodeQL: Cache Poisoning via untrusted code).
+      # Sem cache do setup-node / actions/cache: npm de inputs.ref não envenena o default branch.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
@@ -117,6 +122,8 @@ jobs:
       - name: Nome do artefato
         id: bundle
         run: echo "name=law-bundle-${{ inputs.environment }}-${{ steps.release.outputs.release }}" >> "$GITHUB_OUTPUT"
+      # Artefato do run (não é Actions cache). Permissão actions:write só neste passo via
+      # default do upload-artifact / token de runtime — o job não declara actions:write.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ steps.bundle.outputs.name }}
@@ -130,6 +137,9 @@ jobs:
     if: always() && (inputs.rollback_to != '' && needs.build.result == 'skipped' || needs.build.result == 'success')
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
     environment: ${{ inputs.environment }}
     concurrency:
       group: law-deploy-${{ inputs.environment }}
