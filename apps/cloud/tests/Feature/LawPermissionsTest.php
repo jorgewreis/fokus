@@ -104,6 +104,43 @@ class LawPermissionsTest extends TestCase
         });
     }
 
+    public function test_the_last_unit_admin_keeps_law_access_until_another_admin_exists(): void
+    {
+        $first = $this->user('Primeira gestora', '52998224725', 'unit-admin-first@example.test');
+        $firstMembership = $this->membership($first, 'usuario');
+        $this->lawMembership($firstMembership, $this->roles['unit_admin']);
+        $session = ['active_company_id' => $this->companyId];
+        $version = fn (string $id): int => (int) DB::table('company_memberships')->where('id', $id)->value('version');
+        $lawVersion = fn (string $id): int => (int) DB::table('law_unit_memberships')->where('company_membership_id', $id)->value('version');
+
+        // Única administradora do setor: não perde o perfil, nem é suspensa ou removida da empresa.
+        $this->actingAs($this->admin)->withSession($session)->putJson("/api/portal/users/{$firstMembership}/law-access", [
+            'law_unit_id' => $this->unitId, 'law_access_role_id' => $this->roles['operator'], 'version' => $lawVersion($firstMembership),
+        ])->assertStatus(422)->assertJsonPath('message', 'O setor precisa manter ao menos um administrador ativo.');
+        // Mandar o próprio perfil de administrador junto com a suspensão também não passa.
+        $this->actingAs($this->admin)->withSession($session)->putJson("/api/portal/users/{$firstMembership}/law-access", [
+            'law_unit_id' => $this->unitId, 'law_access_role_id' => $this->roles['unit_admin'], 'status' => 'suspenso', 'version' => $lawVersion($firstMembership),
+        ])->assertStatus(422)->assertJsonPath('message', 'O setor precisa manter ao menos um administrador ativo.');
+        foreach (['suspenso', 'removido'] as $status) {
+            $this->actingAs($this->admin)->withSession($session)->patchJson("/api/portal/users/{$firstMembership}", [
+                'status' => $status, 'version' => $version($firstMembership),
+            ])->assertStatus(422)->assertJsonPath('message', 'O setor precisa manter ao menos um administrador ativo.');
+        }
+        $this->assertSame('ativo', DB::table('company_memberships')->where('id', $firstMembership)->value('status'));
+
+        // Com outra administradora ativa no setor, a primeira pode ser suspensa.
+        $second = $this->user('Segunda gestora', '16899535009', 'unit-admin-second@example.test');
+        $secondMembership = $this->membership($second, 'usuario');
+        $this->lawMembership($secondMembership, $this->roles['unit_admin']);
+        $this->actingAs($this->admin)->withSession($session)->patchJson("/api/portal/users/{$firstMembership}", [
+            'status' => 'suspenso', 'version' => $version($firstMembership),
+        ])->assertOk();
+        // Agora a segunda é a única ativa.
+        $this->actingAs($this->admin)->withSession($session)->patchJson("/api/portal/users/{$secondMembership}", [
+            'status' => 'removido', 'version' => $version($secondMembership),
+        ])->assertStatus(422);
+    }
+
     public function test_unit_summary_skips_units_not_linked_to_law(): void
     {
         Http::fake();
@@ -381,6 +418,51 @@ class LawPermissionsTest extends TestCase
             'status' => 'ativo', 'active_admin_company_id' => $this->companyId,
         ]);
         $this->assertDatabaseMissing('law_unit_memberships', ['company_membership_id' => $oldMembershipId, 'status' => 'ativo']);
+    }
+
+    public function test_transfer_without_keeping_access_hands_the_unit_administration_to_the_new_admin(): void
+    {
+        $this->assertTransferKeepsAUnitAdmin(false);
+    }
+
+    public function test_transfer_keeping_access_as_operator_hands_the_unit_administration_to_the_new_admin(): void
+    {
+        $this->assertTransferKeepsAUnitAdmin(true);
+    }
+
+    /** Onde a administradora anterior era a única do setor, a sucessora assume; onde havia outra, nada muda. */
+    private function assertTransferKeepsAUnitAdmin(bool $keepAccess): void
+    {
+        $oldMembershipId = DB::table('company_memberships')->where('user_id', $this->admin->id)->where('company_id', $this->companyId)->value('id');
+        DB::table('company_memberships')->where('id', $oldMembershipId)->update(['active_admin_company_id' => $this->companyId]);
+        $this->lawMembership($oldMembershipId, $this->roles['unit_admin']);
+        $otherUnit = PrefixedUlid::make('LUN');
+        DB::table('law_units')->insert([
+            'id' => $otherUnit, 'company_id' => $this->companyId, 'name' => 'Setor com outra gestora',
+            'status' => 'ativo', 'created_by' => $this->admin->id, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $otherRoles = app(LawAuthorizationService::class)->provisionUnitRoles($this->companyId, $otherUnit, $this->admin->id);
+        $colleague = $this->membership($this->user('Outra gestora', '16899535009', 'colleague-admin@example.test'), 'usuario');
+        foreach ([$oldMembershipId, $colleague] as $membershipId) {
+            DB::table('law_unit_memberships')->insert([
+                'id' => PrefixedUlid::make('LUM'), 'company_id' => $this->companyId, 'law_unit_id' => $otherUnit,
+                'company_membership_id' => $membershipId, 'law_access_role_id' => $otherRoles['unit_admin'], 'status' => 'ativo', 'version' => 1,
+                'created_by' => $this->admin->id, 'updated_by' => $this->admin->id, 'created_at' => now(), 'updated_at' => now(),
+            ]);
+        }
+        $target = $this->user('Sucessora', '52998224725', 'successor@example.test');
+        $targetMembership = $this->membership($target, 'usuario');
+
+        $this->postJson('/api/auth/accept-admin-transfer', ['token' => $this->transferToken($target, $targetMembership, $keepAccess)])->assertOk();
+
+        $this->assertDatabaseHas('law_unit_memberships', [
+            'company_membership_id' => $targetMembership, 'law_unit_id' => $this->unitId,
+            'law_access_role_id' => $this->roles['unit_admin'], 'status' => 'ativo',
+        ]);
+        $this->assertDatabaseMissing('law_unit_memberships', ['company_membership_id' => $targetMembership, 'law_unit_id' => $otherUnit]);
+        $this->assertDatabaseHas('law_unit_memberships', [
+            'company_membership_id' => $colleague, 'law_unit_id' => $otherUnit, 'law_access_role_id' => $otherRoles['unit_admin'], 'status' => 'ativo',
+        ]);
     }
 
     public function test_transfer_can_be_declined_without_changing_admin_and_is_audited(): void

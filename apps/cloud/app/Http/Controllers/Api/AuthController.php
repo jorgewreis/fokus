@@ -531,6 +531,12 @@ class AuthController extends Controller
             $from = DB::table('company_memberships')->where('id', $payload['from_membership_id'])->where('company_id', $payload['company_id'])
                 ->whereNotNull('active_admin_company_id')->lockForUpdate()->first();
             abort_unless($target && $from, 422, 'A transferência não pode mais ser concluída.');
+            // Cada setor mantém ao menos um administrador ativo: onde a pessoa anterior era a única, quem assume a empresa
+            // assume também a administração do setor, antes de ela virar operadora ou sair da empresa.
+            $unitRoles = app(LawAuthorizationService::class);
+            $orphanUnits = DB::table('law_unit_memberships')->where('company_id', $payload['company_id'])->where('company_membership_id', $from->id)
+                ->lockForUpdate()->get()->filter(fn (object $access): bool => $unitRoles->isLastUnitAdmin($access, (string) $access->law_unit_id, (string) $payload['company_id']))
+                ->pluck('law_unit_id')->map(fn ($unitId): string => (string) $unitId)->all();
             DB::table('company_memberships')->where('id', $from->id)->update([
                 'role_id' => ! empty($payload['keep_previous_access']) ? DB::table('roles')->where('code', 'usuario')->value('id') : $from->role_id,
                 'active_admin_company_id' => null,
@@ -548,8 +554,24 @@ class AuthController extends Controller
                 'updated_at' => now(),
                 'version' => $target->version + 1,
             ]);
+            foreach ($orphanUnits as $unitId) {
+                $adminRole = $unitRoles->provisionUnitRoles((string) $payload['company_id'], $unitId, (string) $token->user_id)['unit_admin'];
+                $existing = DB::table('law_unit_memberships')->where('company_id', $payload['company_id'])->where('law_unit_id', $unitId)
+                    ->where('company_membership_id', $target->id)->first();
+                if ($existing) {
+                    DB::table('law_unit_memberships')->where('id', $existing->id)->update([
+                        'law_access_role_id' => $adminRole, 'status' => 'ativo', 'deleted_at' => null,
+                        'updated_by' => $token->user_id, 'updated_at' => now(), 'version' => $existing->version + 1,
+                    ]);
+                } else {
+                    DB::table('law_unit_memberships')->insert([
+                        'id' => PrefixedUlid::make('LUM'), 'company_id' => $payload['company_id'], 'law_unit_id' => $unitId,
+                        'company_membership_id' => $target->id, 'law_access_role_id' => $adminRole, 'status' => 'ativo', 'version' => 1,
+                        'created_by' => $token->user_id, 'updated_by' => $token->user_id, 'created_at' => now(), 'updated_at' => now(),
+                    ]);
+                }
+            }
             if (! empty($payload['keep_previous_access'])) {
-                $unitRoles = app(LawAuthorizationService::class);
                 $units = DB::table('law_units')->where('company_id', $payload['company_id'])->where('status', 'ativo')->get(['id']);
                 foreach ($units as $unit) {
                     $roleIds = $unitRoles->provisionUnitRoles((string) $payload['company_id'], (string) $unit->id, (string) $token->user_id);
@@ -570,8 +592,11 @@ class AuthController extends Controller
                     }
                 }
             }
-            $this->audit($payload['company_id'], $token->user_id, 'company_membership', $target->id, 'admin_transfer_accepted', ['previous_membership_id' => $from->id], ['new_admin_membership_id' => $target->id, 'previous_access_kept' => (bool) ($payload['keep_previous_access'] ?? false)]);
+            $this->audit($payload['company_id'], $token->user_id, 'company_membership', $target->id, 'admin_transfer_accepted', ['previous_membership_id' => $from->id], ['new_admin_membership_id' => $target->id, 'previous_access_kept' => (bool) ($payload['keep_previous_access'] ?? false), 'unit_admin_assumed_in' => $orphanUnits]);
         });
+        // Avisa o Law na ordem que mantém um administrador ativo em cada setor: primeiro quem assume, depois quem sai.
+        app(LawUnitProjection::class)->forMembership((string) $payload['to_membership_id']);
+        app(LawUnitProjection::class)->forMembership((string) $payload['from_membership_id']);
         $previousAdmin = DB::table('company_memberships as membership')->join('users', 'users.id', '=', 'membership.user_id')->where('membership.id', $payload['from_membership_id'])->value('users.email');
         $newAdmin = User::findOrFail($token->user_id);
         Mail::to($newAdmin->email)->send(new FokusLawSystemMail(

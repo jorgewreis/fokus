@@ -235,6 +235,13 @@ class CompanyUserController extends Controller
         $current = DB::table('company_memberships')->where('id', $membership)->where('company_id', $companyId)->first();
         abort_unless($current, 404, 'Vínculo não encontrado.');
         abort_if($current->active_admin_company_id, 422, 'Use a transferência formal para alterar o administrador.');
+        // Suspender ou remover o vínculo tira também o acesso ao Law: cada setor precisa manter ao menos um administrador ativo.
+        if (in_array($data['status'] ?? null, ['suspenso', 'removido'], true)) {
+            $lawAccesses = DB::table('law_unit_memberships')->where('company_id', $companyId)->where('company_membership_id', $membership)->get();
+            foreach ($lawAccesses as $lawAccess) {
+                $this->assertNotLastUnitAdmin($lawAccess, (string) $lawAccess->law_unit_id, $companyId);
+            }
+        }
         $changes = ['updated_by' => $request->user()->id, 'updated_at' => now(), 'version' => $current->version + 1];
         if (! empty($data['role'])) {
             $changes['role_id'] = DB::table('roles')->where('code', $data['role'])->value('id');
@@ -290,7 +297,9 @@ class CompanyUserController extends Controller
             if ($role->code !== 'unit_admin') {
                 $this->assertNotLastUnitAdmin($lawMembership, $data['law_unit_id'], $companyId);
             }
-        } elseif (($data['status'] ?? null) !== 'ativo') {
+        }
+        // Independente do perfil: mandar unit_admin junto com a suspensão não deixa o setor sem administrador.
+        if (! empty($data['status']) && $data['status'] !== 'ativo') {
             $this->assertNotLastUnitAdmin($lawMembership, $data['law_unit_id'], $companyId);
         }
         $changes = ['updated_by' => $request->user()->id, 'updated_at' => now(), 'version' => $lawMembership->version + 1];
@@ -398,28 +407,7 @@ class CompanyUserController extends Controller
 
     private function assertNotLastUnitAdmin(object $membership, string $unitId, string $companyId): void
     {
-        if ($membership->status !== 'ativo' || $membership->deleted_at !== null) {
-            return;
-        }
-        $companyMembershipActive = DB::table('company_memberships')->where('id', $membership->company_membership_id)
-            ->where('company_id', $companyId)->where('status', 'ativo')->whereNull('deleted_at')->exists();
-        if (! $companyMembershipActive) {
-            return;
-        }
-
-        $roleCode = DB::table('law_access_roles')->where('id', $membership->law_access_role_id)->value('code');
-        if ($roleCode !== 'unit_admin') {
-            return;
-        }
-        $remaining = DB::table('law_unit_memberships as lum')
-            ->join('company_memberships as member', function ($join): void {
-                $join->on('member.id', '=', 'lum.company_membership_id')->on('member.company_id', '=', 'lum.company_id');
-            })
-            ->join('law_access_roles as role', 'role.id', '=', 'lum.law_access_role_id')
-            ->where('lum.company_id', $companyId)->where('lum.law_unit_id', $unitId)->where('lum.status', 'ativo')
-            ->where('member.status', 'ativo')->whereNull('member.deleted_at')
-            ->whereNull('lum.deleted_at')->where('role.code', 'unit_admin')->where('lum.id', '!=', $membership->id)->exists();
-        abort_unless($remaining, 422, 'O setor precisa manter ao menos um administrador ativo.');
+        abort_if(app(LawAuthorizationService::class)->isLastUnitAdmin($membership, $unitId, $companyId), 422, 'O setor precisa manter ao menos um administrador ativo.');
     }
 
     private function adminOnly(Request $request): void
