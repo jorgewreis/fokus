@@ -15,6 +15,7 @@ import { evaluateTemplateConditions, isValidCnjNumber, type LawExpeditionConditi
 import { normalizeRegisteredTaskPoints } from './production-score.js';
 import { requestSignature, withdrawSignature, assertStillSigner } from './signatures.js';
 import { ExpeditionWorkspaceNotFoundError, ExpeditionCatalogConflictError, ExpeditionAssigneeRequiredError, ExpeditionCustomFieldError, ExpeditionProcessNotFoundError, ExpeditionAssigneeNotFoundError, ExpeditionInvalidStateError, ExpeditionRuleLimitError, ExpeditionTemplateChangedError, ExpeditionItemNotFoundError, ExpeditionTemplateNotFoundError, ExpeditionTemplateInUseError, ExpeditionClosedError, ExpeditionChangeNotAllowedError, SignatureRequiredError, SignatureNotFoundError, SignatureClosedError } from './expedition-errors.js';
+import { recordAudit } from './audit-log.js';
 export * from './expedition-errors.js';
 
 type CorrectableRow = RowDataPacket & {
@@ -935,10 +936,7 @@ export class ExpeditionService {
     if (!rows.length) return null;
     const root = rows.find((row) => row.typeCode === 'expedition');
     if (!root || !root.processId) return null;
-    if (root.processConfidentialityLevel >= 2) await this.pool.execute(`INSERT INTO law_audit_events
-      (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
-      VALUES (?, ?, ?, ?, ?, 'process.content.accessed', 'process', ?, JSON_OBJECT('source', 'expedition.read'))`,
-    [randomUUID(), session.tenant.organizationId, session.tenant.unitId, session.issuer, session.subject, root.processId]);
+    if (root.processConfidentialityLevel >= 2) await recordAudit(this.pool, session, { action: 'process.content.accessed', resourceType: 'process', resourceId: root.processId, data: { source: 'expedition.read' } });
     const [documents] = await this.pool.execute<Array<RowDataPacket & { type: string; number: string | null; recipient: string | null;
       fulfillmentSector: string | null; plannedSendDate: string | null }>>(`SELECT document_type AS type, document_number AS number,
       recipient, fulfillment_sector AS fulfillmentSector, DATE_FORMAT(planned_send_date, '%Y-%m-%d') AS plannedSendDate
@@ -1046,10 +1044,7 @@ export class ExpeditionService {
       FROM law_processes WHERE organization_id = ? AND unit_id = ? AND process_id = ? LIMIT 1`,
     [session.tenant.organizationId, session.tenant.unitId, processId]);
     if (!processes[0] || !await canReadProcessInScope(this.pool, processes[0], session, role)) return null;
-    if (processes[0].confidentialityLevel >= 2) await this.pool.execute(`INSERT INTO law_audit_events
-      (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
-      VALUES (?, ?, ?, ?, ?, 'process.content.accessed', 'process', ?, JSON_OBJECT('source', 'task.stage_history'))`,
-    [randomUUID(), session.tenant.organizationId, session.tenant.unitId, session.issuer, session.subject, processes[0].processId]);
+    if (processes[0].confidentialityLevel >= 2) await recordAudit(this.pool, session, { action: 'process.content.accessed', resourceType: 'process', resourceId: processes[0].processId, data: { source: 'task.stage_history' } });
     const [history] = await this.pool.execute<Array<RowDataPacket & {
       fromStage: string; toStage: string; actorSubject: string; occurredAt: Date | string; reason: string | null;
     }>>(`SELECT fromState.code AS fromStage, toState.code AS toStage, history.actor_subject AS actorSubject, history.reason,
@@ -1371,10 +1366,7 @@ export class ExpeditionService {
   }
 
   private async audit(connection: PoolConnection, session: LawSession, action: string, resourceType: string, resourceId: string, eventData: Record<string, unknown>): Promise<void> {
-    await connection.execute(`INSERT INTO law_audit_events
-      (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, [randomUUID(), session.tenant.organizationId, session.tenant.unitId,
-      session.issuer, session.subject, action, resourceType, resourceId, JSON.stringify(eventData)]);
+    await recordAudit(connection, session, { action: action, resourceType: resourceType, resourceId: resourceId, data: eventData });
   }
 
   private validateTemplateInput(input: LawExpeditionTemplateRegistration): void {

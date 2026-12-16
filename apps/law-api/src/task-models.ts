@@ -8,6 +8,7 @@ import { openTaskDemand } from './allocation-rules.js';
 import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js';
 import { lawContext } from './permission-gate.js';
 import { effectiveTransitions, stageFlowProblem, STAGE_NATURES, type StageFlowInput, type StageNature } from './task-stage-flow.js';
+import { recordAudit } from './audit-log.js';
 
 /**
  * Modelo de tarefa (REI-662). Pontuação, prioridade mínima, prazo máximo e regras de alocação pertencem ao modelo e
@@ -372,10 +373,7 @@ export class TaskModelService {
   }
 
   private async audit(connection: PoolConnection, session: LawSession, action: string, resourceId: string, eventData: Record<string, unknown>): Promise<void> {
-    await connection.execute(`INSERT INTO law_audit_events
-      (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
-      VALUES (?, ?, ?, ?, ?, ?, 'task_model', ?, ?)`, [randomUUID(), session.tenant.organizationId, session.tenant.unitId,
-      session.issuer, session.subject, action, resourceId, JSON.stringify(eventData)]);
+    await recordAudit(connection, session, { action: action, resourceType: 'task_model', resourceId: resourceId, data: eventData });
   }
 
   private async requireActiveSpace(connection: PoolConnection, session: LawSession, spaceId: string): Promise<void> {

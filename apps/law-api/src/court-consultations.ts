@@ -10,6 +10,7 @@ import { lawContext } from './permission-gate.js';
 import { ProcessService } from './processes.js';
 import { SectorMoveService } from './sector-moves.js';
 import { DEFAULT_UNIT_TIME_ZONE, safeTimeZone, unitTimeZones } from './unit-time-zone.js';
+import { recordAudit } from './audit-log.js';
 
 export class CourtProcessNotFoundError extends Error {}
 export class CourtConsultationUnavailableError extends Error {}
@@ -182,11 +183,7 @@ export class CourtConsultationService {
             requested_at = CURRENT_TIMESTAMP(3), status = IF(status IN ('done', 'failed'), 'pending', status)`,
         [session.tenant.organizationId, session.tenant.unitId, process.id, source.code, session.issuer, session.subject]);
       }
-      await connection.execute(`INSERT INTO law_audit_events
-        (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
-        VALUES (?, ?, ?, ?, ?, 'process.consultation.requested', 'process', ?, ?)`,
-      [randomUUID(), session.tenant.organizationId, session.tenant.unitId, session.issuer, session.subject, process.id,
-        JSON.stringify({ sources: this.sources.map((source) => source.code) })]);
+      await recordAudit(connection, session, { action: 'process.consultation.requested', resourceType: 'process', resourceId: process.id, data: { sources: this.sources.map((source) => source.code) } });
       await connection.commit();
     } catch (error) { await connection.rollback(); throw error; } finally { connection.release(); }
   }
@@ -275,11 +272,7 @@ export class CourtConsultationService {
           consulted_at = ?, result_entries = ?, result_hash = ?, has_news = has_news OR ?, last_error = NULL${movement} ${where}`,
         [clock(), JSON.stringify(entries), hash, news ? 1 : 0, ...(movementKey ? [JSON.stringify(titles), movementKey, clock()] : []), ...key]);
         if ((updated as { affectedRows: number }).affectedRows !== 1) { await connection.rollback(); return; }
-        await connection.execute(`INSERT INTO law_audit_events
-          (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
-          VALUES (?, ?, ?, ?, ?, 'process.consultation.completed', 'process', ?, ?)`,
-        [randomUUID(), scope.organizationId, scope.unitId, current.issuer, current.subject, row.processId,
-          JSON.stringify({ source: row.source, entries: entries.length, news, movement: movementKey ? 'pending' : 'none' })]);
+        await recordAudit(connection, { organizationId: scope.organizationId, unitId: scope.unitId, issuer: current.issuer, subject: current.subject }, { action: 'process.consultation.completed', resourceType: 'process', resourceId: row.processId, data: { source: row.source, entries: entries.length, news, movement: movementKey ? 'pending' : 'none' } });
         await connection.commit();
       } catch (error) { await connection.rollback(); throw error; } finally { connection.release(); }
       // A movimentação já está gravada como pendente: se esta tentativa falhar no meio, a fila a retoma quando a reserva vencer.
@@ -335,11 +328,7 @@ export class CourtConsultationService {
         movement_claim_token = NULL, movement_error = ? ${where}`, [outcome, attempts, outcome === 'pending' ? next : null, failure, ...key]);
       // Só o resultado final vai à auditoria; uma nova tentativa fica no status da consulta.
       if ((updated as { affectedRows: number }).affectedRows === 1 && outcome !== 'pending') {
-        await connection.execute(`INSERT INTO law_audit_events
-          (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
-          VALUES (?, ?, ?, ?, ?, 'process.consultation.movement', 'process', ?, ?)`,
-        [randomUUID(), scope.organizationId, scope.unitId, row.issuer, row.subject, row.processId,
-          JSON.stringify({ source: row.source, outcome, attempts, failure })]);
+        await recordAudit(connection, { organizationId: scope.organizationId, unitId: scope.unitId, issuer: row.issuer, subject: row.subject }, { action: 'process.consultation.movement', resourceType: 'process', resourceId: row.processId, data: { source: row.source, outcome, attempts, failure } });
       }
       await connection.commit();
     } catch (error) { await connection.rollback(); throw error; } finally { connection.release(); }

@@ -1,9 +1,10 @@
-import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
+import { createHmac, timingSafeEqual } from 'node:crypto';
 import type { Pool, RowDataPacket } from 'mysql2/promise';
 import type { FastifyInstance } from 'fastify';
 import { INTERNAL_NONCE_PATTERN, mysqlInternalNonceRegistry, type InternalNonceRegistry } from './internal-request-nonce.js';
 import { LAW_PROJECTED_ROLES } from '@fokus/contracts';
 import { lockOrganizationUnit } from './production-policy-lock.js';
+import { recordAudit } from './audit-log.js';
 
 /**
  * Papéis do Law aceitos na projeção, do catálogo de papéis (REI-838): os que têm perfil correspondente no Cloud. A
@@ -125,11 +126,7 @@ export function registerUnitProjectionRoutes(app: FastifyInstance, pool: Pool, o
       }
 
       // A auditoria exige que o ator tenha lotação na unidade (chave estrangeira); o ator é o próprio servidor projetado, já gravado acima.
-      await connection.execute(`INSERT INTO law_audit_events
-        (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
-        VALUES (?, ?, ?, ?, ?, 'authorization.unit.projected', 'law_user_unit_role', ?, ?)`,
-      [randomUUID(), parsed.organizationId, parsed.unitId, parsed.issuer, parsed.subject, parsed.subject,
-        JSON.stringify({ source: 'cloud_membership_acceptance', role: parsed.roleCode })]);
+      await recordAudit(connection, { organizationId: parsed.organizationId, unitId: parsed.unitId, issuer: parsed.issuer, subject: parsed.subject }, { action: 'authorization.unit.projected', resourceType: 'law_user_unit_role', resourceId: parsed.subject, data: { source: 'cloud_membership_acceptance', role: parsed.roleCode } });
 
       await connection.commit();
       return reply.code(200).send({ status: parsed.roleCode ? 'active' : 'suspended', role: parsed.roleCode });

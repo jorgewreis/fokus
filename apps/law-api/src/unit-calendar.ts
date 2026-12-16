@@ -1,7 +1,7 @@
-import { randomUUID } from 'node:crypto';
 import type { Pool, PoolConnection, RowDataPacket } from 'mysql2/promise';
 import { UnitCalendar, addDays, type CalendarEvent } from './agenda.js';
 import { DEFAULT_UNIT_TIME_ZONE, activeUnitsIn, addCivilDays, safeTimeZone, zonedDay, zonedDayStart } from './unit-time-zone.js';
+import { recordAudit } from './audit-log.js';
 
 /**
  * Prazos e Agenda (REI-717). Os prazos continuam em dias corridos; o vencimento que cai em dia sem expediente da unidade
@@ -117,12 +117,9 @@ export class DeadlineAdjuster {
             WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND work_item_id = ? AND due_at = ?`,
           [to, task.organizationId, task.unitId, task.spaceId, task.taskId, task.dueAt]);
           if ((updated as unknown as { affectedRows: number }).affectedRows !== 1) continue;
-          await connection.execute(`INSERT INTO law_audit_events
-            (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
-            VALUES (?, ?, ?, 'system', 'unit-calendar', 'work.task.updated', 'work_item', ?, ?)`,
-          [randomUUID(), task.organizationId, task.unitId, task.taskId, JSON.stringify({
+          await recordAudit(connection, { organizationId: task.organizationId, unitId: task.unitId, issuer: 'system', subject: 'unit-calendar' }, { action: 'work.task.updated', resourceType: 'work_item', resourceId: task.taskId, data: {
             reason: 'unit_calendar', changes: { dueAt: { from: new Date(task.dueAt).toISOString(), to: to.toISOString() } },
-          })]);
+          } });
           adjusted += 1;
         }
         await connection.commit();

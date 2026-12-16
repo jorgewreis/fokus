@@ -1,5 +1,5 @@
 import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes, randomUUID } from 'node:crypto';
-import type { Pool, PoolConnection, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
+import type { Pool, PoolConnection, RowDataPacket } from 'mysql2/promise';
 import type { FastifyInstance } from 'fastify';
 import {
   LAW_PERSON_DOCUMENT_TYPES,
@@ -47,6 +47,7 @@ import {
 } from './organ-hierarchy.js';
 import { ProcessPeopleService } from './process-people.js';
 import { formatCnjNumber } from './processes.js';
+import { recordAudit } from './audit-log.js';
 
 type PersonRow = RowDataPacket & {
   personId: string;
@@ -474,12 +475,7 @@ export class PeopleService {
         if ((error as { code?: string }).code === 'ER_ROW_IS_REFERENCED_2') throw new PersonHasSubordinatesError();
         throw error;
       }
-      await connection.execute(`
-        INSERT INTO law_audit_events
-          (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
-        VALUES (?, ?, ?, ?, ?, ?, 'person', ?, ?)
-      `, [randomUUID(), session.tenant.organizationId, session.tenant.unitId, session.issuer, session.subject, 'person.deleted', personId,
-        JSON.stringify({ nature: existing[0].nature })]);
+      await recordAudit(connection, session, { action: 'person.deleted', resourceType: 'person', resourceId: personId, data: { nature: existing[0].nature } });
       await connection.commit();
     } catch (error) {
       await connection.rollback();
@@ -636,12 +632,7 @@ export class PeopleService {
       await connection.beginTransaction();
       const person = await operation(connection, personId);
       // A auditoria registra quais campos mudaram, nunca os dados pessoais.
-      const [audit] = await connection.execute<ResultSetHeader>(`
-        INSERT INTO law_audit_events
-          (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
-        VALUES (?, ?, ?, ?, ?, ?, 'person', ?, ?)
-      `, [randomUUID(), session.tenant.organizationId, session.tenant.unitId, session.issuer, session.subject,
-        actionCode, personId, JSON.stringify(eventData())]);
+      const audit = await recordAudit(connection, session, { action: actionCode, resourceType: 'person', resourceId: personId, data: eventData() });
       if (audit.affectedRows !== 1) throw new Error('Person audit event was not recorded.');
       await connection.commit();
       return person;

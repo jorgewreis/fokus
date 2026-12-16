@@ -52,7 +52,8 @@ function createFakePool() {
     sql.push(statement);
     const insert = /INSERT INTO (\w+)\s*\(([^)]+)\)/.exec(statement);
     if (insert && insert[1] === 'law_audit_events') {
-      audit.push({ action: values[5] as string, resourceId: values[6] as string, data: values[7] as string });
+      // recordAudit (REI-839): [id, org, unit, issuer, subject, action, resourceType, resourceId, data, requestId, ip, userAgent].
+      audit.push({ action: values[5] as string, resourceId: values[7] as string, data: values[8] as string });
       return [{ affectedRows: 1 }, []];
     }
     if (insert) {

@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import type { Pool, RowDataPacket } from 'mysql2/promise';
 import type { FastifyInstance } from 'fastify';
 import { isValidCnjNumber, type LawCourtEntry, type LawMovementLink, type LawMovementLinks, type LawMovementSuggestion,
@@ -10,6 +9,7 @@ import { lawContext } from './permission-gate.js';
 import { ProcessService } from './processes.js';
 import type { CnjTableService } from './cnj-tables.js';
 import { DEFAULT_UNIT_TIME_ZONE, unitTimeZones, zonedDay, zonedDayStart } from './unit-time-zone.js';
+import { recordAudit } from './audit-log.js';
 
 export class MovementProcessNotFoundError extends Error {}
 export class MovementLinkConflictError extends Error {}
@@ -196,10 +196,7 @@ export class MovementLinkService {
   }
 
   private async audit(session: LawSession, action: string, resourceId: string, data: Record<string, unknown>): Promise<void> {
-    await this.pool.execute(`INSERT INTO law_audit_events
-      (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
-      VALUES (?, ?, ?, ?, ?, ?, 'work_item', ?, ?)`,
-    [randomUUID(), session.tenant.organizationId, session.tenant.unitId, session.issuer, session.subject, action, resourceId, JSON.stringify(data)]);
+    await recordAudit(this.pool, session, { action: action, resourceType: 'work_item', resourceId: resourceId, data: data });
   }
 
   /** O mapa de códigos do CNJ por tipo de tarefa do espaço. */

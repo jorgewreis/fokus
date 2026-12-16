@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { Pool, PoolConnection, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
+import type { Pool, PoolConnection, RowDataPacket } from 'mysql2/promise';
 import type { FastifyInstance } from 'fastify';
 import {
   initialTaskCatalogPreset,
@@ -13,6 +13,7 @@ import {
 import type { LawSession } from '@fokus/auth';
 import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js';
 import { lawContext } from './permission-gate.js';
+import { recordAudit } from './audit-log.js';
 
 type SpaceRow = RowDataPacket & { status: 'active' | 'archived' };
 type TaskTypeRow = RowDataPacket & {
@@ -265,14 +266,7 @@ export class TaskCatalogService {
     eventData: Readonly<Record<string, unknown>>,
     resourceType: 'work_space' | 'work_item_type' = 'work_space',
   ): Promise<void> {
-    const [result] = await connection.execute<ResultSetHeader>(`
-      INSERT INTO law_audit_events
-        (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `, [
-      randomUUID(), session.tenant.organizationId, session.tenant.unitId, session.issuer, session.subject,
-      actionCode, resourceType, resourceId, JSON.stringify(eventData),
-    ]);
+    const result = await recordAudit(connection, session, { action: actionCode, resourceType: resourceType, resourceId: resourceId, data: eventData });
     if (result.affectedRows !== 1) throw new Error('Task catalog audit event was not recorded.');
   }
 }

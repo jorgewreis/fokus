@@ -10,6 +10,7 @@ import { isAllSpaces } from './space-scope.js';
 import { lawContext } from './permission-gate.js';
 import { SignatureService } from './signatures.js';
 import { ChannelError, MESSAGE_CHANNELS, readMessagingConfig, type ChannelAdapter, type MessageChannel, type MessagingConfig } from './channels.js';
+import { recordAudit } from './audit-log.js';
 
 // REI-539: textos, planejamento e envio. Sem canal configurado (padrão) nada sai do sistema.
 
@@ -97,10 +98,7 @@ export class MessagePreviewService {
     const processes = new Map(rows.map((row) => [row.workItemId, row]));
     const secret = new Set(rows.filter((row) => row.confidentialityLevel >= 2).map((row) => row.processId));
     for (const processId of secret) {
-      await this.pool.execute(`INSERT INTO law_audit_events
-        (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
-        VALUES (?, ?, ?, ?, ?, 'process.content.accessed', 'process', ?, JSON_OBJECT('source', 'message.preview'))`,
-      [randomUUID(), session.tenant.organizationId, session.tenant.unitId, session.issuer, session.subject, processId]);
+      await recordAudit(this.pool, session, { action: 'process.content.accessed', resourceType: 'process', resourceId: processId, data: { source: 'message.preview' } });
     }
     return {
       sendingEnabled: this.sendingEnabled,
@@ -172,11 +170,7 @@ async function recordDelivery(pool: Pool, scope: Scope, deliveryId: string, stat
   await pool.execute(`UPDATE law_message_deliveries
     SET status = ?, provider_message_id = ?, failure_code = ?, finished_at = CURRENT_TIMESTAMP(3)
     WHERE delivery_id = ?`, [status, providerMessageId, failureCode, deliveryId]);
-  await pool.execute(`INSERT INTO law_audit_events
-    (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
-    VALUES (?, ?, ?, ?, ?, 'message.sent', 'message_delivery', ?, ?)`,
-  [randomUUID(), scope.organizationId, scope.unitId, scope.issuer, scope.subject, deliveryId,
-    JSON.stringify({ status, failureCode })]);
+  await recordAudit(pool, { organizationId: scope.organizationId, unitId: scope.unitId, issuer: scope.issuer, subject: scope.subject }, { action: 'message.sent', resourceType: 'message_delivery', resourceId: deliveryId, data: { status, failureCode } });
 }
 
 /**

@@ -5,6 +5,7 @@ import type { Pool, PoolConnection, RowDataPacket } from 'mysql2/promise';
 import { hasLawPermission, type AuthorizationSnapshot } from './authorization.js';
 import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js';
 import { lawContext } from './permission-gate.js';
+import { recordAudit } from './audit-log.js';
 
 /**
  * Setores da vara (REI-681): Cartório, Gabinete, Secretaria. Cada setor tem responsável, suplente e fila.
@@ -282,10 +283,7 @@ export class SectorService {
   }
 
   private async audit(connection: PoolConnection, session: LawSession, action: string, resourceId: string, eventData: Record<string, unknown>): Promise<void> {
-    await connection.execute(`INSERT INTO law_audit_events
-      (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
-      VALUES (?, ?, ?, ?, ?, ?, 'sector', ?, ?)`, [randomUUID(), session.tenant.organizationId, session.tenant.unitId,
-      session.issuer, session.subject, action, resourceId, JSON.stringify(eventData)]);
+    await recordAudit(connection, session, { action: action, resourceType: 'sector', resourceId: resourceId, data: eventData });
   }
 }
 

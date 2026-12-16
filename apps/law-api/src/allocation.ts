@@ -1,4 +1,4 @@
-import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import type { Pool, PoolConnection, RowDataPacket } from 'mysql2/promise';
 import type { FastifyInstance } from 'fastify';
 import {
@@ -20,6 +20,7 @@ import {
   type LawRole,
   type ProcessAccess,
 } from './authorization.js';
+import { recordAudit } from './audit-log.js';
 
 export class AllocationItemNotFoundError extends Error {}
 export class AllocationNotAllowedError extends Error {}
@@ -93,11 +94,7 @@ export async function drawLottery(connection: PoolConnection, session: LawSessio
 
 async function audit(connection: PoolConnection, session: LawSession, mode: LawAllocationMode, workItemId: string,
   data: Readonly<Record<string, unknown>>): Promise<void> {
-  await connection.execute(`INSERT INTO law_audit_events
-    (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
-    VALUES (?, ?, ?, ?, ?, ?, 'work_item', ?, ?)`,
-  [randomUUID(), session.tenant.organizationId, session.tenant.unitId, session.issuer, session.subject,
-    `work.allocation.${mode}`, workItemId, JSON.stringify(data)]);
+  await recordAudit(connection, session, { action: `work.allocation.${mode}`, resourceType: 'work_item', resourceId: workItemId, data: data });
 }
 
 /** Replaces the assignee of a task already locked by the caller. Any earlier confirmation is discarded. */

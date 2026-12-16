@@ -9,6 +9,7 @@ import {
 import { lockOrganizationUnit } from './production-policy-lock.js';
 import { AuthorizationDeniedError, UnitPolicyDeniedError, InvalidAssignmentError, WorkItemNotFoundError, WorkItemClosedError, ProcessInclusionTargetNotFoundError, InvalidRoleProfileError, RoleProfileNotFoundError, UnitMemberNotFoundError, ActiveProfileUnavailableError, LastAdministratorError, InvalidMemberCpfError, MemberCpfAlreadyLinkedError, InvalidSectorPermissionsError, SectorScopeNotFoundError } from './authorization-errors.js';
 import { activeSectorNamesOf, ProfileLeavesManySectorsError, sectorsBlockingProfileChange } from './profile-sectors.js';
+import { recordAudit } from './audit-log.js';
 export * from './authorization-errors.js';
 
 /** Papéis do Law: o vocabulário único com o Cloud fica em @fokus/contracts (REI-838). */
@@ -241,12 +242,7 @@ export class AuthorizationService {
     try {
       await connection.beginTransaction();
       const result = await operation(connection);
-      await connection.execute(`INSERT INTO law_audit_events
-        (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, [
-        randomUUID(), session.tenant.organizationId, session.tenant.unitId, session.issuer, session.subject,
-        actionCode, resourceType, resourceId, JSON.stringify(eventData),
-      ]);
+      await recordAudit(connection, session, { action: actionCode, resourceType: resourceType, resourceId: resourceId, data: eventData });
       await connection.commit();
       return result;
     } catch (error) {

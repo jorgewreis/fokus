@@ -7,13 +7,14 @@ import {
 } from './audit-text.js';
 
 /**
- * Auditoria do Sistema (REI-722): acessos, perfis, substituições, agenda, afastamentos e políticas da unidade, com filtros e
- * exportação em CSV. A lista de assuntos é fechada: eventos de processos, mensagens e alocação têm as próprias telas.
+ * Auditoria do Sistema (REI-722): todos os assuntos da unidade (REI-839), com filtros e exportação em CSV. Cada evento traz
+ * quem fez, a frase, o antes e o depois e o request id, que liga o evento ao log da API.
  */
 export type AuditFilters = { from?: string; to?: string; actor?: string; person?: string; topic?: AuditTopic };
 export type AuditEventView = {
   id: string; occurredAt: string; topic: AuditTopic; topicLabel: string; text: string;
   actor: { subject: string; name: string }; affected: { subject: string; name: string } | null; changes: AuditChange[];
+  requestId: string | null;
 };
 
 const PERSON_RESOURCES = ['law_user_unit_role', 'unit_substitute', 'law_user_identity_link'] as const;
@@ -25,7 +26,7 @@ export const isAuditDay = (value: unknown): value is string => {
   return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value);
 };
 
-type Row = RowDataPacket & { id: string; occurredAt: Date | string; action: string; resourceType: string; resourceId: string; actorSubject: string; eventData: unknown };
+type Row = RowDataPacket & { id: string; occurredAt: Date | string; action: string; resourceType: string; resourceId: string; actorSubject: string; eventData: unknown; requestId: string | null };
 
 function parseData(value: unknown): Record<string, unknown> {
   let data = value;
@@ -54,7 +55,7 @@ export function auditWhere(scope: { organizationId: string; unitId: string }, fi
 export async function listUnitAudit(pool: Pool, scope: { organizationId: string; unitId: string }, filters: AuditFilters, limit: number): Promise<{ events: AuditEventView[]; truncated: boolean; people: Array<{ subject: string; name: string }> }> {
   const where = auditWhere(scope, filters, await unitTimeZones(pool).zoneOf(scope));
   const [rows] = await pool.execute<Row[]>(`SELECT event_id AS id, occurred_at AS occurredAt, action_code AS action, resource_type AS resourceType,
-      resource_id AS resourceId, actor_subject AS actorSubject, event_data AS eventData
+      resource_id AS resourceId, actor_subject AS actorSubject, event_data AS eventData, request_id AS requestId
     FROM law_audit_events WHERE ${where.sql} ORDER BY occurred_at DESC, event_id DESC LIMIT ${Number(limit) + 1}`, where.params);
   const [members] = await pool.execute<Array<RowDataPacket & { subject: string; name: string | null }>>(`SELECT subject, display_name AS name
     FROM law_user_unit_assignments WHERE organization_id = ? AND unit_id = ? ORDER BY display_name, subject`, [scope.organizationId, scope.unitId]);
@@ -66,12 +67,13 @@ export async function listUnitAudit(pool: Pool, scope: { organizationId: string;
     const data = parseData(row.eventData);
     const affectedSubject = (PERSON_RESOURCES as readonly string[]).includes(row.resourceType) ? row.resourceId
       : row.resourceType === 'staff_absence' && typeof data.subject === 'string' ? data.subject : null;
-    const described = describeAudit(row.action, row.resourceId, data, { actor: nameOf(row.actorSubject), affected: affectedSubject ? nameOf(affectedSubject) : null });
-    if (!described) continue;
+    const described = describeAudit(row.action, row.resourceId, data, { actor: nameOf(row.actorSubject), affected: affectedSubject ? nameOf(affectedSubject) : null }, row.resourceType);
+    if (!described || (filters.topic && described.topic !== filters.topic)) continue;
     events.push({
       id: row.id, occurredAt: new Date(row.occurredAt).toISOString(), topic: described.topic, topicLabel: AUDIT_TOPIC_LABELS[described.topic],
       text: described.text, actor: { subject: row.actorSubject, name: nameOf(row.actorSubject) },
       affected: affectedSubject ? { subject: affectedSubject, name: nameOf(affectedSubject) } : null, changes: described.changes,
+      requestId: row.requestId ?? null,
     });
   }
   return { events, truncated: rows.length > limit, people: members.map((member) => ({ subject: member.subject, name: nameOf(member.subject) })) };
@@ -85,11 +87,11 @@ export function csvCell(value: string): string {
 
 export function auditCsv(events: readonly AuditEventView[], zone: string = DEFAULT_UNIT_TIME_ZONE): string {
   const moment = (iso: string) => new Date(iso).toLocaleString('pt-BR', { timeZone: safeTimeZone(zone) });
-  const lines = [['Data e hora', 'Assunto', 'Quem fez', 'Pessoa afetada', 'Descrição', 'Antes e depois'].map(csvCell).join(';')];
+  const lines = [['Data e hora', 'Assunto', 'Quem fez', 'Pessoa afetada', 'Descrição', 'Antes e depois', 'Request id'].map(csvCell).join(';')];
   for (const event of events) {
     lines.push([
       moment(event.occurredAt), event.topicLabel, event.actor.name, event.affected?.name ?? '', event.text,
-      event.changes.map((change) => `${change.label}: ${change.before} → ${change.after}`).join(' | '),
+      event.changes.map((change) => `${change.label}: ${change.before} → ${change.after}`).join(' | '), event.requestId ?? '',
     ].map(csvCell).join(';'));
   }
   return `﻿${lines.join('\r\n')}\r\n`;

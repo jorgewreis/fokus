@@ -111,10 +111,10 @@ function createFakePool() {
       return [[...(row ? [row] : [])] as Array<RowDataPacket & typeof row>, []];
     }
     if (sql.includes('INSERT INTO law_audit_events')) {
-      const fixedAction = ['process.inclusion.autogranted', 'process.content.accessed'].find((value) => sql.includes(`'${value}'`));
-      const action = fixedAction ?? values[5];
-      const resourceId = values[fixedAction ? 5 : 6];
-      const eventData = values[values.length - 1];
+      // recordAudit (REI-839): [id, org, unit, issuer, subject, action, resourceType, resourceId, data, requestId, ip, userAgent].
+      const action = values[5];
+      const resourceId = values[7];
+      const eventData = values[8];
       audit.push({ action: String(action), resourceId: String(resourceId), eventData: String(eventData) });
       return [{ affectedRows: 1 } as ResultSetHeader, []];
     }

@@ -52,6 +52,15 @@ Para cada interface registrar consumidor/produtor, versão, autenticação e aut
 - **Travas como metadado**: `LAW_PERMISSION_LOCKS` descreve, por permissão, os papéis que podem tê-la, a permissão que ela exige junto, se pode ser delegada (`nonDelegable`) e os papéis que sempre a têm. A resolução da autorização, a gravação de perfis, os ajustes por setor e a matriz de perfis aplicam a mesma tabela.
 - **Escopo por setor**: `law_user_sector_permission_overrides` (migração 079) guarda concessões e restrições de uma pessoa em um setor. Rotas com `config.sectorScoped` resolvem a permissão com os ajustes daquele setor, então o concedido no setor A não vale no B. Permissão com trava não se concede por setor; restringir sempre pode. Toda troca gera `authorization.member.sector_permissions.changed` na auditoria, com o antes e o depois.
 
+## Auditoria central (REI-839)
+
+- **Uma função só**: toda gravação em `law_audit_events` passa por `recordAudit` (`apps/law-api/src/audit-log.ts`). `test/audit-log.test.ts` falha se outro arquivo gravar na tabela. Grave na mesma conexão da transação da mudança.
+- **Contexto da requisição**: cada evento leva `request_id` (o `reqId` do log da API, para correlacionar com o log, que já redige identificadores), o IP parcial (sem o último octeto do IPv4 e sem os 80 bits finais do IPv6) e o navegador e sistema resumidos. Fora de requisição (jobs), os três ficam nulos.
+- **Antes e depois**: passe `before` e `after` e o helper grava em `changes` só os campos que mudaram. Campos de documento, contato, endereço, motivo, observação e segredo saem como `[protegido]`.
+- **Tela**: a Auditoria do Sistema cobre todos os assuntos. `test/audit-topics.test.ts` falha se um código de evento novo não cair em exatamente um assunto de `AUDIT_TOPIC_PATTERNS`. Evento sem frase própria recebe uma frase genérica e o antes e depois legível. A exportação CSV leva o request id.
+- **Retenção** (`audit-retention.ts`): acesso a sigilo e inclusões, 20 anos. Acessos, perfis e políticas, 10 anos. Processos e pessoas, 10 anos. Tarefas, expedições, agenda e relatórios, 5 anos. Mensagens, 2 anos. Demais eventos, 5 anos. Depois de 400 dias, o job `audit-archive` (todo dia às 03:30 UTC) copia o evento para `law_audit_events_archive` com a categoria e a data de guarda. Arquivar é copiar: as duas tabelas recusam UPDATE e DELETE por gatilho, e nada é apagado. Apagar eventos vencidos exigiria uma migração de contração aprovada.
+- **Fora do registro**: login sem unidade não tem autor lotado para a chave estrangeira e segue só no log da aplicação.
+
 ## Testes e aceitação
 
 Aplicar pirâmide proporcional ao risco: unitários para regras isoladas; integração para persistência/serviços; contrato para interfaces; ponta a ponta para jornadas essenciais. Acrescentar casos negativos de autorização, tenancy, replay, duplicidade, concorrência, falha de dependência e recuperação conforme o produto.

@@ -1,11 +1,12 @@
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes, randomUUID } from 'node:crypto';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { LawSession } from '@fokus/auth';
-import type { Pool, PoolConnection, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
+import type { Pool, PoolConnection, RowDataPacket } from 'mysql2/promise';
 import { hasLawPermission } from './authorization.js';
 import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js';
 import { lawContext } from './permission-gate.js';
 import { DEFAULT_UNIT_TIME_ZONE, safeTimeZone, unitTimeZones, zonedDay } from './unit-time-zone.js';
+import { recordAudit } from './audit-log.js';
 
 /**
  * Agenda da unidade (REI-715): feriados, dias sem expediente e afastamentos de servidores.
@@ -560,10 +561,7 @@ export class AgendaService {
 
   private async audit(connection: PoolConnection, session: LawSession, action: string, resourceType: string, resourceId: string,
     eventData: Record<string, unknown>): Promise<void> {
-    await connection.execute<ResultSetHeader>(`INSERT INTO law_audit_events
-      (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, [randomUUID(), session.tenant.organizationId, session.tenant.unitId, session.issuer,
-      session.subject, action, resourceType, resourceId, JSON.stringify(eventData)]);
+    await recordAudit(connection, session, { action: action, resourceType: resourceType, resourceId: resourceId, data: eventData });
   }
 }
 

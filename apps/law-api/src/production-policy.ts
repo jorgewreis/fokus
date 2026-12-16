@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { Pool, PoolConnection, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
 import type { LawSession } from '@fokus/auth';
 import { AuthorizationDeniedError, AuthorizationService, hasLawPermission, resolveLawAuthorization, type LawRole } from './authorization.js';
+import { recordAudit } from './audit-log.js';
 
 type ComplexityLevel = '1' | '2' | '3' | '4' | '5';
 type PriorityLevel = 'low' | 'medium' | 'high' | 'urgent' | 'critical';
@@ -138,10 +139,7 @@ export class ProductionPolicyService {
         JSON.stringify(values.complexityWeightsTenths), JSON.stringify(values.taskPriorityWeightsTenths),
         values.defaultComplexityLevel, issuer, subject]);
       if (insert.affectedRows !== 1) throw new Error('Production policy version was not created.');
-      const [audit] = await connection.execute<ResultSetHeader>(`INSERT INTO law_audit_events
-        (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
-        VALUES (?, ?, ?, ?, ?, 'work.production_policy.created', 'production_policy', ?, ?)`,
-      [randomUUID(), organizationId, unitId, issuer, subject, id, JSON.stringify(values)]);
+      const audit = await recordAudit(connection, { organizationId: organizationId, unitId: unitId, issuer: issuer, subject: subject }, { action: 'work.production_policy.created', resourceType: 'production_policy', resourceId: id, data: values });
       if (audit.affectedRows !== 1) throw new Error('Production policy audit was not recorded.');
       return { id, ...values };
     });

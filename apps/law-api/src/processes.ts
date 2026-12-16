@@ -20,6 +20,7 @@ import {
 } from '@fokus/contracts';
 import { isValidCpf, type LawSession } from '@fokus/auth';
 import { canReadProcessInScope, processVisibilitySql, type LawRole } from './authorization.js';
+import { recordAudit } from './audit-log.js';
 
 type ProcessRow = RowDataPacket & {
   processId: string;
@@ -209,36 +210,20 @@ export class ProcessService {
           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, [randomUUID(), session.tenant.organizationId, session.tenant.unitId,
           row.processId, session.issuer, session.subject, session.issuer, session.subject, validUntil && new Date(validUntil)]);
         row.hasActiveInclusion = 1;
-        const [inclusionAudit] = await connection.execute<ResultSetHeader>(`
-          INSERT INTO law_audit_events
-            (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
-          VALUES (?, ?, ?, ?, ?, 'process.inclusion.autogranted', 'process', ?, ?)
-        `, [randomUUID(), session.tenant.organizationId, session.tenant.unitId, session.issuer, session.subject,
-          row.processId, JSON.stringify({
+        const inclusionAudit = await recordAudit(connection, session, { action: 'process.inclusion.autogranted', resourceType: 'process', resourceId: row.processId, data: {
             includedIssuer: session.issuer, includedSubject: session.subject, reason: 'creator',
             validUntil,
-          })]);
+          } });
         if (inclusionAudit.affectedRows !== 1) throw new Error('Process inclusion audit event was not recorded.');
       }
       // No cadastro novo, devolve o processo mesmo se o perfil não listar o grau depois (ex.: admin no grau 1).
       // Na reutilização, esconde existência de processo fora do alcance do perfil.
       if (!created && !await canReadProcessInScope(connection, row, session, role)) throw new ProcessNotFoundError();
-      if (!created && row.confidentialityLevel >= 2) await connection.execute(`INSERT INTO law_audit_events
-        (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
-        VALUES (?, ?, ?, ?, ?, 'process.content.accessed', 'process', ?, JSON_OBJECT('source', 'process.registry_reuse'))`,
-      [randomUUID(), session.tenant.organizationId, session.tenant.unitId, session.issuer, session.subject, row.processId]);
+      if (!created && row.confidentialityLevel >= 2) await recordAudit(connection, session, { action: 'process.content.accessed', resourceType: 'process', resourceId: row.processId, data: { source: 'process.registry_reuse' } });
       if (created) await insertDetails(connection, session, row.processId, input);
       const details = await readDetails(connection, session, row.processId);
 
-      const [audit] = await connection.execute<ResultSetHeader>(`
-        INSERT INTO law_audit_events
-          (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
-        VALUES (?, ?, ?, ?, ?, ?, 'process', ?, ?)
-      `, [
-        randomUUID(), session.tenant.organizationId, session.tenant.unitId, session.issuer, session.subject,
-        created ? 'process.created' : 'process.reused', row.processId,
-        JSON.stringify({ confidentialityLevel: row.confidentialityLevel }),
-      ]);
+      const audit = await recordAudit(connection, session, { action: created ? 'process.created' : 'process.reused', resourceType: 'process', resourceId: row.processId, data: { confidentialityLevel: row.confidentialityLevel } });
       if (audit.affectedRows !== 1) throw new Error('Process audit event was not recorded.');
       await connection.commit();
       return { process: mapProcess(session, row, details), reused: !created };
@@ -266,10 +251,7 @@ export class ProcessService {
     `, [session.issuer, session.subject, session.tenant.organizationId, session.tenant.unitId, cnjDigits]);
     const row = rows[0];
     if (!row || !await canReadProcessInScope(this.pool, row, session, role)) return null;
-    if (row.confidentialityLevel >= 2) await this.pool.execute(`INSERT INTO law_audit_events
-      (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
-      VALUES (?, ?, ?, ?, ?, 'process.content.accessed', 'process', ?, JSON_OBJECT('source', 'process.lookup'))`,
-    [randomUUID(), session.tenant.organizationId, session.tenant.unitId, session.issuer, session.subject, row.processId]);
+    if (row.confidentialityLevel >= 2) await recordAudit(this.pool, session, { action: 'process.content.accessed', resourceType: 'process', resourceId: row.processId, data: { source: 'process.lookup' } });
     return mapProcess(session, row, await readDetails(this.pool, session, row.processId));
   }
 
@@ -352,15 +334,10 @@ export class ProcessService {
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, [randomUUID(), session.tenant.organizationId, session.tenant.unitId,
             row.processId, session.issuer, session.subject, session.issuer, session.subject, validUntil && new Date(validUntil)]);
           row.hasActiveInclusion = 1;
-          const [inclusionAudit] = await connection.execute<ResultSetHeader>(`
-            INSERT INTO law_audit_events
-              (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
-            VALUES (?, ?, ?, ?, ?, 'process.inclusion.autogranted', 'process', ?, ?)
-          `, [randomUUID(), session.tenant.organizationId, session.tenant.unitId, session.issuer, session.subject,
-            row.processId, JSON.stringify({
+          const inclusionAudit = await recordAudit(connection, session, { action: 'process.inclusion.autogranted', resourceType: 'process', resourceId: row.processId, data: {
               includedIssuer: session.issuer, includedSubject: session.subject, reason: 'update',
               validUntil,
-            })]);
+            } });
           if (inclusionAudit.affectedRows !== 1) throw new Error('Process inclusion audit event was not recorded.');
         }
       }
@@ -378,14 +355,7 @@ export class ProcessService {
         eventData.previousConfidentialityLevel = previousLevel;
         eventData.confidentialityLevel = nextLevel;
       }
-      const [audit] = await connection.execute<ResultSetHeader>(`
-        INSERT INTO law_audit_events
-          (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
-        VALUES (?, ?, ?, ?, ?, ?, 'process', ?, ?)
-      `, [
-        randomUUID(), session.tenant.organizationId, session.tenant.unitId, session.issuer, session.subject,
-        'process.updated', row.processId, JSON.stringify(eventData),
-      ]);
+      const audit = await recordAudit(connection, session, { action: 'process.updated', resourceType: 'process', resourceId: row.processId, data: eventData });
       if (audit.affectedRows !== 1) throw new Error('Process update audit event was not recorded.');
       await connection.commit();
       return mapProcess(session, row, details);
@@ -662,11 +632,7 @@ export class DefendantService {
       if ((error as { code?: string }).code === 'ER_DUP_ENTRY') throw new DuplicateDefendantError();
       throw error;
     }
-    await this.pool.execute(`
-      INSERT INTO law_audit_events (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
-      VALUES (?, ?, ?, ?, ?, 'process.defendant.added', 'process', ?, JSON_OBJECT('defendantId', ?, 'hasCpf', ?))
-    `, [randomUUID(), session.tenant.organizationId, session.tenant.unitId, session.issuer, session.subject, processId, defendantId,
-      withCpf ? 1 : 0]);
+    await recordAudit(this.pool, session, { action: 'process.defendant.added', resourceType: 'process', resourceId: processId, data: { defendantId: defendantId, hasCpf: withCpf ? 1 : 0 } });
     const [rows] = await this.pool.execute<DefendantRow[]>(`
       SELECT defendant_id AS defendantId, full_name AS fullName, cpf_last4 AS cpfLast4,
         alternative_id AS alternativeId, created_at AS createdAt

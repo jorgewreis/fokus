@@ -22,11 +22,15 @@ import { createLawDatabase, readLawDatabaseConfig } from './database.js';
 import { deleteExpiredInternalNonces } from './internal-request-nonce.js';
 import { MysqlLawSessionStore } from './mysql-session-store.js';
 import { createMysqlTenantScopedRepository, MysqlLawProfileStore, MysqlTenantContextResolver } from './tenancy.js';
+import { registerAuditContext } from './audit-log.js';
+import { AuditArchiver } from './audit-retention.js';
 
 const nodeEnv = process.env.NODE_ENV ?? 'development';
 const trustProxy = parseTrustProxy(process.env.LAW_TRUST_PROXY);
 const app = Fastify(lawFastifyOptions(true, trustProxy));
 registerErrorBoundary(app);
+// Request id, IP parcial e navegador resumido em cada evento de auditoria gravado durante a requisição (REI-839).
+registerAuditContext(app);
 registerSecurityHeaders(app, { strictTransportSecurity: nodeEnv === 'production' });
 // OpenAPI gerado dos schemas das rotas; /openapi.json e /docs só com LAW_API_DOCS=on (desenvolvimento e homologação).
 await registerOpenApi(app, { serveDocs: process.env.LAW_API_DOCS === 'on' });
@@ -158,6 +162,9 @@ jobs.dailyInZones('task-escalation', 0, 10, unitZones, (zone) => taskEscalation.
 // Prazos e Agenda (REI-717): ao subir o servidor e depois todo dia às 00:05 do fuso da unidade, leva ao dia útil as tarefas abertas que vencem em dia sem expediente.
 jobs.after('deadline-adjustment-initial', 15_000, () => deadlineAdjuster.run());
 jobs.dailyInZones('deadline-adjustment', 0, 5, unitZones, (zone) => deadlineAdjuster.runInZone(zone));
+// Auditoria (REI-839): todo dia às 03:30 UTC copia para o arquivo frio os eventos que passaram da janela da tela, sem alterar o registro.
+const auditArchiver = new AuditArchiver(database);
+jobs.dailyInZones('audit-archive', 3, 30, async () => ['UTC'], () => auditArchiver.run());
 // Sessões vencidas (prazo total ou inatividade), sessões de suporte vencidas e tokens OIDC consumidos saem do banco a cada 15 min.
 jobs.every('session-cleanup', Number(process.env.LAW_SESSION_CLEANUP_INTERVAL_MS ?? 15 * 60 * 1000), async () => {
   const removed = await sessionStore.deleteExpired(Date.now());
