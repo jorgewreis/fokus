@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\Log;
 
 /**
  * Projeta no Fokus Law a lotação de um vínculo aceito no Cloud, chamando o endpoint interno do law-api.
- * Perfis não listados em ROLE_MAP, ou vínculos com acesso não ativo, são projetados como suspensos.
+ * Perfis não listados em ROLE_MAP, ou vínculos com acesso não ativo (inclusive vínculo da empresa removido ou suspenso), são projetados como suspensos.
  */
 final class LawUnitProjection
 {
@@ -46,11 +46,13 @@ final class LawUnitProjection
             ->get([
                 'membership.user_id as subject', 'unit.law_organization_id', 'unit.law_unit_id',
                 'role.code as role_code', 'lum.status as status',
+                'membership.status as membership_status', 'membership.deleted_at as membership_deleted_at',
             ]);
 
         $sent = 0;
         foreach ($rows as $row) {
-            $roleCode = $row->status === 'ativo' ? (self::ROLE_MAP[$row->role_code] ?? null) : null;
+            $active = $row->status === 'ativo' && $row->membership_status === 'ativo' && $row->membership_deleted_at === null;
+            $roleCode = $active ? (self::ROLE_MAP[$row->role_code] ?? null) : null;
             if ($this->send((string) $row->subject, (string) $row->law_organization_id, (string) $row->law_unit_id, $roleCode)) {
                 $sent++;
             }

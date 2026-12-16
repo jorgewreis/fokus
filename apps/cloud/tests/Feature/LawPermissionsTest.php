@@ -377,6 +377,20 @@ class LawPermissionsTest extends TestCase
         Http::assertSent(fn ($request): bool => $request['role_code'] === null);
     }
 
+    public function test_removed_company_membership_is_projected_as_suspended_in_law(): void
+    {
+        Http::fake(['*' => Http::response(['status' => 'suspended'], 200)]);
+        config(['services.law_api' => ['url' => 'http://law.test', 'issuer' => 'https://cloud.test', 'projection_secret' => str_repeat('s', 40)]]);
+        DB::table('law_units')->where('id', $this->unitId)->update(['law_organization_id' => 'tjba', 'law_unit_id' => '1vcrime-ilheus']);
+        $operator = $this->user('Removida', '39053344705', 'removida-projecao@example.test');
+        $membershipId = $this->membership($operator, 'usuario');
+        $this->lawMembership($membershipId, $this->roles['operator']);
+        DB::table('company_memberships')->where('id', $membershipId)->update(['status' => 'removido', 'deleted_at' => now()]);
+
+        $this->assertSame(1, app(LawUnitProjection::class)->forMembership($membershipId));
+        Http::assertSent(fn ($request): bool => $request['role_code'] === null);
+    }
+
     public function test_transfer_acceptance_keeps_previous_admin_as_operator_when_requested(): void
     {
         $target = $this->user('Sucessor', '52998224725', 'successor@example.test');
