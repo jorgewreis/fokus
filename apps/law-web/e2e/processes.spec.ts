@@ -73,14 +73,17 @@ test('marks news as seen in bulk for the selected processes with NEW (REI-852)',
   const calls = await mockApi(page, {
     ...both,
     'GET /processes': () => ({ status: 200, body: { processes } }),
+    'GET /process-sectors': { status: 200, body: { sectors: [] } },
+    'GET /processes/summary': { status: 200, body: summary },
     [`POST /processes/${cnj}/consultations/seen`]: { status: 202 },
     [`POST /processes/${cnj3}/consultations/seen`]: { status: 202 },
   });
   await page.goto('/processos/acervo');
   const table = page.getByRole('table');
   await expect(table.getByRole('button', { name: cnj })).toBeVisible();
-  await table.getByLabel(`Selecionar ${cnj}`).check();
-  await table.getByLabel(`Selecionar ${cnj3}`).check();
+  // O selo NEW ao lado do número anima; force evita flaky por “element is not stable”.
+  await table.getByLabel(`Selecionar processo ${cnj}`).setChecked(true, { force: true });
+  await table.getByLabel(`Selecionar processo ${cnj3}`).setChecked(true, { force: true });
   const bar = page.getByRole('region', { name: 'Ações em lote' });
   await expect(bar).toContainText('2 com novidade selecionados');
   processes = withTwoNews.map((item) => (item.hasNews ? { ...item, hasNews: false } : item));

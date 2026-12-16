@@ -323,14 +323,14 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
                   isChecked={allNewsPicked}
                   isIndeterminate={pickedNews.length > 0 && !allNewsPicked}
                   onChange={togglePickAllNews}
-                  label={<span className="visually-hidden">Selecionar todos com novidade nesta página</span>}
+                  label={<span className="visually-hidden">Selecionar todos com NEW nesta página</span>}
                 />
               ) : <span className="visually-hidden">Seleção</span>
             ), cell: (item) => (item.hasNews ? (
               <Checkbox
                 isChecked={picked.has(item.id)}
                 onChange={() => togglePick(item.id)}
-                label={<span className="visually-hidden">Selecionar {item.cnj}</span>}
+                label={<span className="visually-hidden">Selecionar processo {item.cnj}</span>}
               />
             ) : null) },
             { id: 'cnj', header: 'Número CNJ', cell: (item) => (
