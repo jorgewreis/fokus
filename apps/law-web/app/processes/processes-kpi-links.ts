@@ -1,0 +1,19 @@
+/** Destino do Acervo para cada KPI do painel (REI-849). */
+export type ProcessKpiKind = 'total' | 'withNews' | 'noSituation' | 'restricted';
+
+export function acervoHrefForKpi(kind: ProcessKpiKind): string {
+  switch (kind) {
+    case 'total':
+      return '/processos/acervo';
+    case 'withNews':
+      return '/processos/acervo?novidade=1';
+    case 'noSituation':
+      return '/processos/acervo?situacao=none';
+    case 'restricted':
+      return '/processos/acervo?restritos=1';
+    default: {
+      const _exhaustive: never = kind;
+      return _exhaustive;
+    }
+  }
+}

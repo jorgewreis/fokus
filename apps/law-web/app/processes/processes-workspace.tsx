@@ -87,6 +87,10 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
   const classFilter = params.get('classe');
   const priorityParam = params.get('prioridade');
   const priorityFilter = (LAW_LEGAL_PRIORITY_CODES as readonly string[]).includes(priorityParam ?? '') ? priorityParam as LawLegalPriorityCode : null;
+  // Drill-down dos KPIs do painel (REI-849).
+  const newsFilter = params.get('novidade') === '1';
+  const restrictedFilter = params.get('restritos') === '1';
+  const situationFilter = params.get('situacao');
   const [moveFailed, setMoveFailed] = useState(false);
   // Deep-link REI-673: URL `cnj` é a fonte; selectedCnj cobre o clique antes do router atualizar.
   const [selectedCnj, setSelectedCnj] = useState<string | null>(() => deepCnj);
@@ -98,6 +102,9 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
   if (sectorFilter) search.set('sector', sectorFilter);
   if (classFilter) search.set('class', classFilter);
   if (priorityFilter) search.set('priority', priorityFilter);
+  if (newsFilter) search.set('hasNews', 'true');
+  if (restrictedFilter) search.set('restricted', 'true');
+  if (situationFilter === 'none') search.set('situation', 'none');
   const suffix = search.toString() ? `?${search.toString()}` : '';
   // Ao mudar a busca ou um filtro, a lista anterior fica na tela até chegar a nova (keepPreviousData), como antes.
   const list = useQuery({ ...lawQuery<{ processes: LawProcessListItem[] }>(`/processes${suffix}`), placeholderData: keepPreviousData });
@@ -151,10 +158,10 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
     router.replace(qs ? `/processos/acervo?${qs}` : '/processos/acervo', { scroll: false });
   }
   const writeCnjParam = (cnj: string | null) => writeParams({ cnj });
-  const filtering = Boolean(query.trim() || sectorFilter || classFilter || priorityFilter);
+  const filtering = Boolean(query.trim() || sectorFilter || classFilter || priorityFilter || newsFilter || restrictedFilter || situationFilter === 'none');
   function clearFilters() {
     setQuery('');
-    writeParams({ setor: null, classe: null, prioridade: null, cnj: null });
+    writeParams({ setor: null, classe: null, prioridade: null, cnj: null, novidade: null, restritos: null, situacao: null });
   }
 
   // Abrir, trocar e fechar o card acontecem numa transição: o <ViewTransition> do card desliza para dentro, para fora ou
