@@ -5,6 +5,10 @@ name: Fokus Law — deploy DEV (módulo no site da Vara)
 # com a produção; aqui só se escolhe o environment e as entradas. O DEV também é o ensaio de produção (não há staging,
 # decisão de 13/12/2026): antes de publicar em produção, rode aqui o mesmo SHA e confira o checklist da REI-694.
 #
+# Escolha a branch no seletor do Run workflow (não há input de ref livre): o build usa só github.sha, para o CodeQL
+# não marcar checkout privilegiado de inputs.ref (cache poisoning na default branch). O ensaio válido para promoção
+# exige head_branch=develop.
+#
 # Environment GitHub "law-dev": os segredos antigos LAW_DEV_SSH_KEY_B64, LAW_DEV_SSH_HOST, LAW_DEV_SSH_USER,
 # LAW_DEV_SSH_KNOWN_HOSTS e LAW_DEV_PATH e as variáveis LAW_DEV_WEB_ORIGIN, LAW_DEV_FRAME_ANCESTORS e
 # LAW_DEV_LEGACY_SITE_ORIGIN continuam valendo; os nomes genéricos (LAW_SSH_*, LAW_PATH, LAW_WEB_ORIGIN...) têm prioridade.
@@ -12,12 +16,8 @@ name: Fokus Law — deploy DEV (módulo no site da Vara)
 on:
   workflow_dispatch:
     inputs:
-      ref:
-        description: Branch ou commit a publicar
-        type: string
-        default: develop
       rollback_to:
-        description: 'Reverter: SHA completo de uma release já no servidor (ignora ref; sem build nem migração)'
+        description: 'Reverter: SHA completo de uma release já no servidor (sem build nem migração)'
         type: string
         default: ''
       apply_migrations:
@@ -34,7 +34,6 @@ jobs:
     uses: ./.github/workflows/law-deploy.yml
     with:
       environment: law-dev
-      ref: ${{ inputs.ref }}
       rollback_to: ${{ inputs.rollback_to }}
       apply_migrations: ${{ inputs.apply_migrations }}
       record_rehearsal: true

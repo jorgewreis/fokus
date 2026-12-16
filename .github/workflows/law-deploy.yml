@@ -6,8 +6,12 @@ name: Fokus Law — publicar (reutilizável)
 # Reversão: `rollback_to` com o SHA de uma release que ainda está no servidor troca `current` e recarrega o PM2, sem
 # build, sem rsync e sem migração (as migrações são só de expansão; a release antiga continua válida com o esquema novo).
 #
-# Isolamento de secrets: o job `build` executa código de inputs.ref (npm) sem chaves WireGuard/SSH. O job `publish`
-# só faz checkout de github.sha (helper confiável), baixa o artefato e usa os secrets — nunca roda npm do ref.
+# Isolamento / cache poisoning (CodeQL):
+#   - O job `build` NUNCA faz checkout de inputs.ref (nem de qualquer ref livre de workflow_dispatch).
+#   - DEV: checkout só de github.sha (branch escolhida no seletor do Run workflow).
+#   - PROD: baixa artefato `source_artifact` empacotado pelo job `confirmar` (git archive do SHA validado).
+#   - Sem actions/cache e sem cache do setup-node; npm não grava cache reutilizável pela default branch.
+#   - O job `publish` só faz checkout de github.sha (helper confiável), baixa o bundle e usa os secrets — nunca roda npm.
 #
 # Segredos do environment (nomes genéricos; o DEV ainda aceita os antigos LAW_DEV_*):
 #   LAW_SSH_KEY_B64 (chave privada ed25519 em base64), LAW_SSH_HOST, LAW_SSH_USER (usuário do site no CloudPanel),
@@ -24,13 +28,18 @@ on:
         description: Environment do GitHub (law-dev ou law-prod)
         required: true
         type: string
-      ref:
-        description: Branch, tag ou commit a publicar
+      source_artifact:
+        description: Artefato tar.gz da fonte (job confirmar). Vazio = checkout de github.sha
+        required: false
+        type: string
+        default: ''
+      release_sha:
+        description: SHA completo da release quando a fonte vem de source_artifact
         required: false
         type: string
         default: ''
       rollback_to:
-        description: SHA completo de uma release já no servidor. Troca current e recarrega; ignora ref, sem build nem migração
+        description: SHA completo de uma release já no servidor. Troca current e recarrega; ignora fonte, sem build nem migração
         required: false
         type: string
         default: ''
@@ -44,11 +53,6 @@ on:
         required: false
         type: boolean
         default: false
-      immutable_ref:
-        description: Exigir ref imutável (SHA completo ou tag law-vX.Y.Z)
-        required: false
-        type: boolean
-        default: false
       keep_artifact:
         description: Guardar o bundle publicado como artefato do run (evidência; ocupa cota de armazenamento)
         required: false
@@ -59,53 +63,91 @@ permissions:
   contents: read
 
 jobs:
-  # Código de inputs.ref (npm/build) — sem chaves WireGuard/SSH e sem gravação de cache.
+  # Fonte confiável (github.sha ou artefato do confirmar) — sem chaves WireGuard/SSH e sem cache compartilhado.
   build:
     if: inputs.rollback_to == ''
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    # Sem actions:write: o GITHUB_TOKEN deste job não grava Actions cache (CodeQL cache poisoning).
-    # O artefato vai para o publish via upload com token de runtime da action, não via cache compartilhado.
+    # Sem actions:write: este job não grava Actions cache (CodeQL cache poisoning).
     permissions:
       contents: read
+      actions: read
     environment: ${{ inputs.environment }}
     env:
       ENVIRONMENT: ${{ inputs.environment }}
-      # Impede que scripts de inputs.ref usem o token para a API de cache.
-      GITHUB_TOKEN: ''
     outputs:
       release: ${{ steps.release.outputs.release }}
       bundle: ${{ steps.bundle.outputs.name }}
     steps:
       - name: Conferir entradas do build
         env:
-          REF: ${{ inputs.ref }}
-          IMMUTABLE: ${{ inputs.immutable_ref }}
+          SOURCE_ARTIFACT: ${{ inputs.source_artifact }}
+          RELEASE_SHA: ${{ inputs.release_sha }}
         run: |
           set -euo pipefail
-          test -n "$REF" || { echo "Informe ref (branch, tag ou commit) ou rollback_to." >&2; exit 1; }
-          if [ "$IMMUTABLE" = true ] && ! [[ "$REF" =~ ^[0-9a-f]{40}$ || "$REF" =~ ^law-v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "Neste ambiente ref precisa ser um SHA completo ou uma tag law-vX.Y.Z, nunca um nome de branch." >&2; exit 1
+          if [ -n "$SOURCE_ARTIFACT" ]; then
+            [[ "$RELEASE_SHA" =~ ^[0-9a-f]{40}$ ]] || {
+              echo "Com source_artifact, informe release_sha (SHA completo de 40 hex)." >&2
+              exit 1
+            }
+          elif [ -n "$RELEASE_SHA" ]; then
+            echo "release_sha só é válido junto com source_artifact." >&2
+            exit 1
           fi
 
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Nunca: ref: ${{ inputs.* }} — CodeQL marca checkout privilegiado de ref livre (cache poisoning).
+      - name: Checkout confiável (github.sha)
+        if: inputs.source_artifact == ''
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.ref }}
+          ref: ${{ github.sha }}
           persist-credentials: false
+
+      - name: Baixar fonte empacotada
+        if: inputs.source_artifact != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ inputs.source_artifact }}
+          path: ${{ runner.temp }}/law-src
+
+      - name: Extrair fonte empacotada
+        if: inputs.source_artifact != ''
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/law-src/law-src.tar.gz"
+          test -f "$archive"
+          tar -xzf "$archive" -C "$GITHUB_WORKSPACE"
+
       - name: Registrar o commit publicado
         id: release
-        run: echo "release=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+        env:
+          SOURCE_ARTIFACT: ${{ inputs.source_artifact }}
+          RELEASE_SHA: ${{ inputs.release_sha }}
+        run: |
+          set -euo pipefail
+          if [ -n "$SOURCE_ARTIFACT" ]; then
+            echo "release=$RELEASE_SHA" >> "$GITHUB_OUTPUT"
+          else
+            echo "release=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          fi
 
-      # Sem cache do setup-node / actions/cache: npm de inputs.ref não envenena o default branch.
+      # Sem cache do setup-node / actions/cache: o default branch não restaura cache deste job.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
       - run: npm ci
+        env:
+          GITHUB_TOKEN: ''
       - run: npm run typecheck
+        env:
+          GITHUB_TOKEN: ''
       - run: npm run test:law-api
+        env:
+          GITHUB_TOKEN: ''
 
       - name: Montar artefato
         env:
+          GITHUB_TOKEN: ''
           NEXT_PUBLIC_LAW_API_BASE_URL: /api
           LAW_WEB_FRAME_ANCESTORS: ${{ vars.LAW_FRAME_ANCESTORS || vars.LAW_DEV_FRAME_ANCESTORS }}
           LEGACY_ORIGIN: ${{ vars.LAW_LEGACY_SITE_ORIGIN || vars.LAW_DEV_LEGACY_SITE_ORIGIN }}
@@ -122,8 +164,7 @@ jobs:
       - name: Nome do artefato
         id: bundle
         run: echo "name=law-bundle-${{ inputs.environment }}-${{ steps.release.outputs.release }}" >> "$GITHUB_OUTPUT"
-      # Artefato do run (não é Actions cache). Permissão actions:write só neste passo via
-      # default do upload-artifact / token de runtime — o job não declara actions:write.
+      # Artefato do run (não é Actions cache).
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ steps.bundle.outputs.name }}
@@ -131,7 +172,7 @@ jobs:
           retention-days: ${{ inputs.keep_artifact && 14 || 1 }}
           if-no-files-found: error
 
-  # Só github.sha + artefato. Chaves WireGuard/SSH nunca convivem com npm de inputs.ref.
+  # Só github.sha + artefato. Chaves WireGuard/SSH nunca convivem com npm da release.
   publish:
     needs: build
     if: always() && (inputs.rollback_to != '' && needs.build.result == 'skipped' || needs.build.result == 'success')
