@@ -7,6 +7,7 @@ import { ProcessDefendantUnderageError, ProcessPeopleService, ProcessPersonLinkN
 import { ProcessPriorityLockedError, ProcessService } from '../src/processes.js';
 import { resolveLawAuthorization, type LawRole } from '../src/authorization.js';
 import { buildRouteTestApp } from './helpers/route-app.js';
+import { PersonMergeAlreadyUndoneError, PersonMergeConflictError, PersonMergeService } from '../src/person-merge.js';
 
 const enabled = process.env.LAW_MYSQL_INTEGRATION === '1';
 if (enabled && (process.env.LAW_DATABASE_HOST !== '127.0.0.1'
@@ -178,5 +179,63 @@ integration('people rules in isolated MySQL (REI-705, REI-742, REI-746)', { time
     await links.changeRole(lead, third.process.id, minor.id, 'victim');
     expect((await processes.findByCnj(lead, 'lead', third.process.cnj))!.lockedLegalPriorities).toEqual(['child_or_adolescent']);
     await expect(links.changeRole(lead, third.process.id, adult.id, 'defense_witness')).rejects.toBeInstanceOf(ProcessPersonLinkNotFoundError);
+  });
+
+  it('unifica duas pessoas preservando todos os vínculos, audita e desfaz pela foto (REI-842)', async () => {
+    const merges = new PersonMergeService(pool, SECRET);
+    const processes = new ProcessService(pool);
+    const links = new ProcessPeopleService(pool);
+    const company = await people.create(lead, { nature: 'legal', fullName: 'Empresa Unificação Sintética' });
+    const survivor = await people.create(lead, { fullName: 'Maria Sintética Unificada', birthDate: '1980-02-03',
+      documents: [{ type: 'cpf', number: '84284284258' }], phones: [{ number: '73999990001' }] });
+    const absorbed = await people.create(lead, { fullName: 'Maria Souza Unificada', birthDate: '1980-02-03',
+      documents: [{ type: 'rg', number: '998877', issuer: 'SSP/BA' }], phones: [{ number: '73999990001' }, { number: '73999990002' }],
+      emails: [{ address: 'maria.unificada@exemplo.test' }], companies: [{ companyId: company.id, role: 'Sócia' }] });
+    const first = await processes.createOrReuse(lead, 'lead', { cnj: cnjOf('9000842'), defendantName: 'Réu 842 A', confidentialityLevel: 0, legalPriorities: [] });
+    const second = await processes.createOrReuse(lead, 'lead', { cnj: cnjOf('9000843'), defendantName: 'Réu 842 B', confidentialityLevel: 0, legalPriorities: [] });
+    await links.link(lead, first.process.id, { personId: absorbed.id, role: 'victim' });
+    await links.link(lead, second.process.id, { personId: survivor.id, role: 'victim' });
+
+    const signals = await merges.duplicates(lead, survivor.id, 'lead');
+    expect(signals).toEqual([expect.objectContaining({ id: absorbed.id, reasons: ['name_birth_date'] })]);
+
+    const merge = await merges.merge(lead, survivor.id, { absorbedId: absorbed.id, reason: 'Mesma pessoa, conferida pelo RG nos autos' });
+    expect(merge.moved).toEqual({ documents: 1, phones: 1, emails: 1, processes: 1, affiliations: 1 });
+    await expect(people.detail(lead, absorbed.id)).rejects.toBeInstanceOf(PersonNotFoundError);
+    const merged = await people.detail(lead, survivor.id, 'lead');
+    expect(merged.documents.map((document) => document.type)).toEqual(['cpf', 'rg']);
+    expect(merged.phones.map((phone) => phone.number)).toEqual(['73999990001', '73999990002']);
+    expect(merged.phones.filter((phone) => phone.primary)).toHaveLength(1);
+    expect(merged.emails).toEqual([{ address: 'maria.unificada@exemplo.test' }]);
+    expect(merged.companies).toEqual([{ companyId: company.id, companyName: company.fullName, role: 'Sócia' }]);
+    const linked = await people.processesOf(lead, 'lead', survivor.id);
+    expect(linked.processes.map((process) => process.cnj).sort()).toEqual([first.process.cnj, second.process.cnj].sort());
+    const [audit] = await pool.execute<RowDataPacket[]>(`SELECT event_data AS data FROM law_audit_events
+      WHERE resource_type = 'person' AND resource_id = ? AND action_code = 'person.merged'`, [survivor.id]);
+    expect(JSON.parse(JSON.stringify(audit[0]!.data))).toMatchObject({ mergeId: merge.id, absorbedId: absorbed.id });
+    expect(JSON.stringify(audit[0]!.data)).not.toContain('conferida');
+
+    const undone = await merges.undo(lead, merge.id);
+    expect(undone.undoneAt).not.toBeNull();
+    const back = await people.detail(lead, absorbed.id, 'lead');
+    expect(back).toMatchObject({ fullName: 'Maria Souza Unificada', birthDate: '1980-02-03',
+      phones: [{ number: '73999990001' }, { number: '73999990002' }], emails: [{ address: 'maria.unificada@exemplo.test' }],
+      companies: [{ companyId: company.id, role: 'Sócia' }] });
+    expect(await people.revealDocuments(lead, absorbed.id, 'lead')).toEqual([{ type: 'rg', number: '998877', issuer: 'SSP/BA' }]);
+    expect((await people.processesOf(lead, 'lead', absorbed.id)).processes.map((process) => process.cnj)).toEqual([first.process.cnj]);
+    const restored = await people.detail(lead, survivor.id, 'lead');
+    expect(restored.documents.map((document) => document.type)).toEqual(['cpf']);
+    expect(restored.phones.map((phone) => phone.number)).toEqual(['73999990001']);
+    expect(restored.companies).toEqual([]);
+    expect((await people.processesOf(lead, 'lead', survivor.id)).processes.map((process) => process.cnj)).toEqual([second.process.cnj]);
+    await expect(merges.undo(lead, merge.id)).rejects.toBeInstanceOf(PersonMergeAlreadyUndoneError);
+    expect((await merges.list(lead, survivor.id)).map((entry) => entry.id)).toEqual([merge.id]);
+
+    // CPFs diferentes não são a mesma pessoa sem conferência: a unificação é recusada e nada muda.
+    const other = await people.create(lead, { fullName: 'Maria Outra Unificada', documents: [{ type: 'cpf', number: '84384384319' }] });
+    const refused = await merges.merge(lead, survivor.id, { absorbedId: other.id, reason: 'Teste de documentos diferentes' }).catch((error: unknown) => error);
+    expect(refused).toBeInstanceOf(PersonMergeConflictError);
+    expect((refused as PersonMergeConflictError).refusal).toBe('documents');
+    await expect(people.detail(lead, other.id)).resolves.toBeTruthy();
   });
 });

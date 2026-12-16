@@ -70,7 +70,7 @@ export type ProcessAccess = {
 };
 
 /** The magistrate and the lead answer for the whole unit, so they read every grade of secrecy. */
-const readsEveryGrade = (role: LawRole): boolean => role === 'judge' || role === 'lead';
+export const readsEveryGrade = (role: LawRole): boolean => role === 'judge' || role === 'lead';
 
 export function canReadProcess(process: ProcessAccess, session: LawSession, role: LawRole): boolean {
   if (readsEveryGrade(role) || process.confidentialityLevel === 0) return true;

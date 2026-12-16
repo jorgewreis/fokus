@@ -107,3 +107,34 @@ Manuais de aceitação descrevem pré-condições, perfil e permissões, massa s
 - **Suspensão é dado.** `law_unit_calendar_events.suspends_deadlines` grava a decisão do tribunal para o evento. Nulo vale o padrão do contrato (`lawEventSuspendsDeadlines`): expediente integral suspende, meio expediente não. `UnitCalendar.isBusinessDay` (expediente, para a distribuição) e `isDeadlineDay` (prazo) são perguntas separadas.
 - **Recálculo.** Quando a Agenda muda (criar, alterar ou excluir evento) e todo dia às 00:05 do fuso da unidade, o `DeadlineAdjuster` reconta pela regra as tarefas abertas com origem e leva ao próximo dia em que o prazo corre as demais. Cada mudança é auditada como `work.task.updated`, com `reason: unit_calendar`, e avisa o responsável (`deadline_adjusted`). A mudança da Agenda também avisa os administradores (`calendar_changed`).
 - **Feriados nacionais.** O catálogo (`lawNationalHolidays`, fixos e móveis pela Páscoa) mora no contrato. A API o serve em `GET /agenda/holiday-catalog?year=AAAA` e a tela da Agenda usa o mesmo código. A importação para a unidade continua com revisão humana: o recesso e os pontos facultativos dependem do regimento do tribunal.
+
+## Pessoa mestre (REI-842)
+
+- **Documento mascarado por padrão.** A ficha, a lista e as respostas de cadastro e edição devolvem o documento mascarado (`masked: true`). O número inteiro só sai por `POST /people/:id/documents/reveal`, que exige `person.document.reveal` (Cloud: `law.contacts.sensitive.view`) e grava `person.document.revealed` na auditoria, com os tipos e sem os números. Na edição, o mascarado volta como chegou e a API mantém o gravado do mesmo tipo e máscara. Um mascarado sem par é recusado.
+- **Sigilo da pessoa.** `law_people.confidentiality_level` usa a régua de graus do processo (REI-533). Quem não lê o grau vê o nome e os vínculos, mas não os documentos, os contatos, a edição nem a revelação. Só juiz e chefe marcam ou mudam o sigilo.
+- **Procedência por contato.** Endereços, telefones, WhatsApp e e-mails guardam `source`, `informed_by` e `informed_at`. `verified_at` só é gravado pela rota `POST /people/:id/{lista}/:posicao/verify`; o valor mandado pelo cliente é ignorado. Regravar a lista mantém a conferência dos itens que não mudaram, comparados pelo conteúdo. As rotas `POST`, `PUT` e `DELETE /people/:id/{lista}[/:posicao]` mexem num item só.
+- **Sinal de duplicata, sem bloqueio.** `GET /people/:id/duplicates` aponta, até 10 resultados:
+  - o mesmo nome;
+  - o mesmo primeiro e último nome com a mesma data de nascimento;
+  - o mesmo final de CPF ou CNPJ junto com o mesmo primeiro nome ou a mesma data.
+
+  O final do documento é comparado por `number_hint`, um HMAC da máscara. A rotina `person-document-hints` preenche, a cada 6 horas e em lotes de 500, as linhas gravadas antes da migração 083.
+- **Unificação manual e reversível.** `POST /people/:id/merge` exige `person.merge` (Cloud: `law.contacts.merge`; só juiz e chefe, sem delegação) e um motivo. A ficha da rota fica. A absorvida passa para ela, numa transação:
+  - documentos e contatos que a que fica não tem;
+  - processos;
+  - vínculos com pessoas jurídicas;
+  - órgãos subordinados, com a conferência de ciclo e de 6 níveis.
+
+  Recusa com 409 o que pede decisão humana: CPF ou CNPJ diferentes, papéis diferentes no mesmo processo, lista acima de 10 itens, naturezas diferentes. `law_person_merges.snapshot` guarda as linhas da absorvida para `POST /people/merges/:id/undo` devolvê-la com o mesmo id. A auditoria (`person.merged`, `person.merge.undone`) guarda os ids e as contagens, sem o motivo nem os dados pessoais. A foto contém dados pessoais cifrados como estavam (o documento continua cifrado) e segue a retenção do cadastro de pessoas, não a da auditoria.
+- **Convergência para `person_id` (Decisão 25: sem migração agora).** Três campos ainda repetem a pessoa por nome:
+  - `law_processes.defendant_name`;
+  - `law_process_defendants`, que `process-people.ts` junta só pelo nome;
+  - `law_expedition_recipients.name`.
+
+  O plano é:
+  1. acrescentar `person_id` anulável nas três tabelas (expand), preenchido quando a tela vincular a pessoa do cadastro;
+  2. ler pelo `person_id` quando houver e pelo nome no restante;
+  3. preencher o legado por conferência manual, sem casar só pelo nome;
+  4. quando não houver linha sem `person_id`, tornar o nome derivado (contract), numa release própria.
+
+  A unificação passa a mover esses vínculos assim que o passo 1 existir.

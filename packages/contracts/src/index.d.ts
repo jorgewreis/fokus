@@ -1242,7 +1242,23 @@ export interface LawPersonDocument {
   number: string;
   /** Órgão emissor e UF, por exemplo "SSP/BA". */
   issuer?: string | null;
+  /** REI-842: número mascarado pela ficha; na edição, o item mascarado mantém o número gravado. */
+  masked?: boolean;
 }
+export type LawContactSource = 'person' | 'case_file' | 'police' | 'court_system' | 'third_party' | 'other';
+export declare const LAW_CONTACT_SOURCES: readonly LawContactSource[];
+export declare const LAW_CONTACT_SOURCE_LABELS: Readonly<Record<LawContactSource, string>>;
+/** Procedência de um contato (REI-842). */
+export interface LawContactProvenance {
+  source: LawContactSource;
+  informedBy?: string | null;
+  /** AAAA-MM-DD. */
+  informedAt?: string | null;
+  /** Instante da conferência; nulo enquanto não conferido. */
+  verifiedAt?: string | null;
+}
+export declare const lawContactProvenanceSchema: Record<string, unknown>;
+export declare function isLawContactProvenance(value: unknown): value is LawContactProvenance;
 export interface LawPersonAddress {
   street: string;
   number?: string | null;
@@ -1253,6 +1269,7 @@ export interface LawPersonAddress {
   state: string;
   /** CEP só com os 8 dígitos. */
   postalCode?: string | null;
+  provenance?: LawContactProvenance | null;
 }
 export type LawPhoneCategory = 'mobile' | 'landline';
 export declare const LAW_PHONE_CATEGORIES: readonly LawPhoneCategory[];
@@ -1267,12 +1284,14 @@ export interface LawPersonPhone {
   category?: LawPhoneCategory | null;
   /** Telefone principal; no máximo um por pessoa. */
   primary?: boolean;
+  provenance?: LawContactProvenance | null;
 }
 /** Canal WhatsApp: só registra o número, sem envio de mensagens. */
 export interface LawPersonWhatsapp {
   number: string;
   label?: string | null;
   primary?: boolean;
+  provenance?: LawContactProvenance | null;
 }
 export interface LawPersonProcess {
   cnj: string;
@@ -1312,6 +1331,7 @@ export declare const lawPersonWhatsappSchema: Record<string, unknown>;
 export declare function isLawPersonWhatsapp(value: unknown): value is LawPersonWhatsapp;
 export interface LawPersonEmail {
   address: string;
+  provenance?: LawContactProvenance | null;
 }
 /** Vínculo de uma pessoa física com uma pessoa jurídica, como enviado no cadastro. */
 export interface LawPersonCompanyLink {
@@ -1338,6 +1358,8 @@ export interface LawPerson {
   birthplace: string | null;
   /** Órgão superior (REI-799): outra pessoa jurídica da mesma unidade; só a jurídica tem. */
   parentId?: string | null;
+  /** Sigilo da pessoa (REI-842), de 0 a 5 como o do processo. */
+  confidentialityLevel?: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -1374,6 +1396,8 @@ export interface LawPersonDetail extends LawPerson {
   members: { personId: string; fullName: string; role: string | null }[];
   /** Órgão superior com o caminho completo até ele ("Polícia Civil › DPM"); nulo sem órgão superior (REI-799). */
   parent?: { id: string; label: string } | null;
+  /** Sigilo acima do que o perfil lê: documentos e contatos vêm vazios (REI-842). */
+  restricted?: boolean;
 }
 export interface LawPersonRegistration {
   /** Sem natureza, a pessoa é física. */
@@ -1392,6 +1416,8 @@ export interface LawPersonRegistration {
   confirmDuplicateName?: boolean;
   /** Órgão superior (REI-799): só pessoa jurídica, da mesma unidade, sem ciclo e até 6 níveis. Nulo desvincula. */
   parentId?: string | null;
+  /** Sigilo da pessoa (REI-842); só quem lê todos os graus muda. */
+  confidentialityLevel?: number;
 }
 export type LawPersonUpdate = Partial<Omit<LawPersonRegistration, 'nature'>>;
 export declare const lawPersonDocumentSchema: Record<string, unknown>;
@@ -1478,7 +1504,8 @@ export type LawPermissionId =
   | 'work.read' | 'work.create' | 'work.update' | 'work.assign' | 'work.confirm_assignment' | 'work.catalog.manage'
   | 'process.read' | 'process.create' | 'person.read' | 'person.manage' | 'profiles.read' | 'profiles.manage'
   | 'unit.policies.manage' | 'substitutes.manage' | 'process.inclusions.manage' | 'audit.read' | 'agenda.manage'
-  | 'absences.manage' | 'subscription.read' | 'members.invite' | 'process.catalog.manage' | 'person.delete';
+  | 'absences.manage' | 'subscription.read' | 'members.invite' | 'process.catalog.manage' | 'person.delete'
+  | 'person.document.reveal' | 'person.merge';
 export type LawPermissionGroupId = 'work' | 'governance' | 'agenda';
 export interface LawPermissionCatalogEntry { id: LawPermissionId; label: string; group: LawPermissionGroupId | null }
 export declare const LAW_PERMISSION_CATALOG: readonly LawPermissionCatalogEntry[];
@@ -1588,3 +1615,32 @@ export interface LawSuggestedHoliday {
 }
 export declare function lawEasterSunday(year: number): string;
 export declare function lawNationalHolidays(year: number): LawSuggestedHoliday[];
+
+export type LawPersonDuplicateReason = 'same_name' | 'name_birth_date' | 'document_hint';
+export declare const LAW_PERSON_DUPLICATE_REASONS: readonly LawPersonDuplicateReason[];
+export declare const LAW_PERSON_DUPLICATE_REASON_LABELS: Readonly<Record<LawPersonDuplicateReason, string>>;
+/** Possível duplicata (REI-842): sinal para a unificação manual, nunca um bloqueio. */
+export interface LawPersonDuplicate {
+  id: string;
+  fullName: string;
+  birthDate: string | null;
+  document: LawPersonMaskedDocument | null;
+  reasons: LawPersonDuplicateReason[];
+}
+export interface LawPersonMergeInput { absorbedId: string; reason: string }
+/** Unificação registrada (REI-842); desfazer devolve a absorvida com os vínculos que tinha. */
+export interface LawPersonMerge {
+  id: string;
+  survivorId: string;
+  absorbedId: string;
+  absorbedName: string;
+  reason: string;
+  mergedAt: string;
+  undoneAt: string | null;
+  moved: Record<string, number>;
+}
+export declare const lawPersonDuplicatesSchema: Record<string, unknown>;
+export declare const lawPersonMergeInputSchema: Record<string, unknown>;
+export declare const lawPersonMergeSchema: Record<string, unknown>;
+export declare const lawPersonMergesSchema: Record<string, unknown>;
+export declare const lawPersonRevealedDocumentsSchema: Record<string, unknown>;

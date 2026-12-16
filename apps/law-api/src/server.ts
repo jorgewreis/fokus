@@ -11,6 +11,7 @@ import { CnjTableService } from './cnj-tables.js';
 import { CourtConsultationService } from './court-consultations.js';
 import { parseCloudServiceConfig } from './unit-invitations.js';
 import { registerLawRoutes } from './law-routes.js';
+import { PersonDocumentHintBackfill } from './person-merge.js';
 import { registerOpenApi } from './openapi.js';
 import { courtSourcesFromEnv } from './court-sources.js';
 import { CentralSnapshotService } from './central-snapshots.js';
@@ -173,6 +174,9 @@ jobs.dailyInZones('audit-archive', 3, 30, async () => ['UTC'], () => auditArchiv
 const noticeDispatcher = new NoticeDispatcher(database, new AuthorizationService(database, cpfIdentitySecret), readMessagingConfig(process.env).adapters);
 jobs.every('notice-immediate', Number(process.env.LAW_NOTICE_INTERVAL_MS ?? 5 * 60 * 1000), () => noticeDispatcher.runImmediate());
 jobs.dailyInZones('notice-digest', 7, 0, unitZones, (zone) => noticeDispatcher.runDigest(zone));
+// Pessoa mestre (REI-842): sinal de documento parcial das linhas antigas, em lotes de 500 a cada 6 horas; sem linhas, não faz nada.
+const documentHints = new PersonDocumentHintBackfill(database, cpfIdentitySecret);
+jobs.every('person-document-hints', Number(process.env.LAW_PERSON_HINT_INTERVAL_MS ?? 6 * 60 * 60 * 1000), () => documentHints.run());
 // Sessões vencidas (prazo total ou inatividade), sessões de suporte vencidas e tokens OIDC consumidos saem do banco a cada 15 min.
 jobs.every('session-cleanup', Number(process.env.LAW_SESSION_CLEANUP_INTERVAL_MS ?? 15 * 60 * 1000), async () => {
   const removed = await sessionStore.deleteExpired(Date.now());

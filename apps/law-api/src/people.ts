@@ -17,6 +17,13 @@ import {
   LAW_PEOPLE_CURSOR_MAX_LENGTH,
   lawPersonUpdateSchema,
   lawOrganStructureSchema,
+  lawPersonRevealedDocumentsSchema,
+  lawPersonAddressSchema,
+  lawPersonPhoneSchema,
+  lawPersonWhatsappSchema,
+  lawPersonEmailSchema,
+  type LawContactProvenance,
+  type LawContactSource,
   type LawOrganStructure,
   type LawPeopleSummary,
   type LawPerson,
@@ -37,7 +44,7 @@ import {
   type LawProcessPersonRole,
 } from '@fokus/contracts';
 import { isValidCpf, type LawSession } from '@fokus/auth';
-import { hasLawPermission, processVisibilitySql, type LawRole } from './authorization.js';
+import { hasLawPermission, processVisibilitySql, readsEveryGrade, type LawRole } from './authorization.js';
 import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js';
 import { lawContext } from './permission-gate.js';
 import { maskDocument, pickMainDocument } from './document-mask.js';
@@ -48,6 +55,7 @@ import {
 import { ProcessPeopleService } from './process-people.js';
 import { formatCnjNumber } from './processes.js';
 import { recordAudit } from './audit-log.js';
+import { registerPersonMergeRoutes } from './person-merge.js';
 
 type PersonRow = RowDataPacket & {
   personId: string;
@@ -57,21 +65,24 @@ type PersonRow = RowDataPacket & {
   birthDate: Date | string | null;
   birthplace: string | null;
   parentId: string | null;
+  confidentialityLevel?: number | string | null;
   createdAt: Date | string;
   updatedAt: Date | string;
 };
+/** Colunas de procedência de um contato (REI-842). */
+type ProvenanceColumns = { source?: LawContactSource | null; informedBy?: string | null; informedAt?: Date | string | null; verifiedAt?: Date | string | null };
 type DocumentRow = RowDataPacket & { documentType: LawPersonDocumentType; numberCiphertext: Buffer; issuer: string | null };
-type AddressRow = RowDataPacket & {
+type AddressRow = RowDataPacket & ProvenanceColumns & {
   street: string; streetNumber: string | null; complement: string | null; district: string | null;
   city: string; state: string; postalCode: string | null;
 };
-type PhoneRow = RowDataPacket & { phoneNumber: string; label: string | null; category: LawPhoneCategory | null; isPrimary: number | boolean };
-type WhatsappRow = RowDataPacket & { phoneNumber: string; label: string | null; isPrimary: number | boolean };
+type PhoneRow = RowDataPacket & ProvenanceColumns & { phoneNumber: string; label: string | null; category: LawPhoneCategory | null; isPrimary: number | boolean };
+type WhatsappRow = RowDataPacket & ProvenanceColumns & { phoneNumber: string; label: string | null; isPrimary: number | boolean };
 type LinkedProcessRow = RowDataPacket & {
   cnjDigits: string; role: LawProcessPersonRole; className: string | null; confidentialityLevel: number; linkedAt: Date | string;
 };
 type DuplicateRow = RowDataPacket & { personId: string; fullName: string };
-type EmailRow = RowDataPacket & { email: string };
+type EmailRow = RowDataPacket & ProvenanceColumns & { email: string };
 type CompanyRow = RowDataPacket & { companyId: string; companyName: string; role: string | null };
 type MemberRow = RowDataPacket & { personId: string; fullName: string; role: string | null };
 type NatureRow = RowDataPacket & { personId: string; nature: LawPersonNature };
@@ -101,6 +112,27 @@ export class PersonDefendantUnderageError extends Error {}
 /** Filtro da lista (REI-701): busca por parte do nome (ou do nome fantasia) e, se pedido, pela natureza. */
 /** Cursor recebido fora do formato emitido por `encodePeopleCursor` (ou de outra busca): a tela recomeça do início. */
 export class InvalidPeopleCursorError extends Error {}
+/** A pessoa tem sigilo acima do que o perfil lê (REI-842): não se revela nem se edita o que está protegido. */
+export class PersonRestrictedError extends Error {}
+/** Só quem lê todos os graus de sigilo marca ou muda o sigilo de uma pessoa (REI-842). */
+export class PersonConfidentialityForbiddenError extends Error {}
+/** O contato pedido (tipo e posição) não existe na pessoa. */
+export class PersonContactNotFoundError extends Error {}
+
+/**
+ * Sigilo da pessoa (REI-842), na mesma regra dos graus do processo (REI-533): quem lê todos os graus (magistrada e chefia)
+ * vê tudo; grau 0 é de todos; grau 1, também do servidor; do 2 ao 5, só de quem lê todos os graus.
+ */
+export function canReadPersonData(level: number, role: LawRole): boolean {
+  return readsEveryGrade(role) || level === 0 || (level === 1 && role === 'server');
+}
+
+/** Contatos editados item a item (REI-842). */
+export const LAW_PERSON_CONTACT_KINDS = ['addresses', 'phones', 'whatsapps', 'emails'] as const;
+export type PersonContactKind = typeof LAW_PERSON_CONTACT_KINDS[number];
+const CONTACT_TABLES: Record<PersonContactKind, string> = {
+  addresses: 'law_person_addresses', phones: 'law_person_phones', whatsapps: 'law_person_whatsapps', emails: 'law_person_emails',
+};
 
 /** `excludeSubtreeOf` (REI-799): deixa de fora a pessoa e todos os seus subordinados, para a busca do campo Órgão superior. */
 export type PeopleListFilter = { query?: string; nature?: LawPersonNature; limit?: number; cursor?: string; excludeSubtreeOf?: string };
@@ -174,6 +206,15 @@ export class PersonDocumentProtector {
   taxIdHmac(type: 'cpf' | 'cnpj', number: string): string {
     return createHmac('sha256', this.secret).update(`fokus-law:person-${type}:v1:${number}`, 'utf8').digest('hex');
   }
+
+  /**
+   * Sinal de documento parcial (REI-842): HMAC do final que a máscara mostra, só para CPF e CNPJ (nos demais, o final é
+   * curto demais e só traria ruído). Serve para achar possíveis duplicatas sem guardar nem comparar o número.
+   */
+  hint(type: LawPersonDocumentType, number: string): string | null {
+    if (type !== 'cpf' && type !== 'cnpj') return null;
+    return createHmac('sha256', this.secret).update(`fokus-law:person-document-hint:v1:${type}:${maskDocument(type, number)}`, 'utf8').digest('hex');
+  }
 }
 
 function toIso(value: Date | string): string {
@@ -201,6 +242,7 @@ function mapPerson(session: LawSession, row: PersonRow): LawPerson {
     birthDate: toCalendarDate(row.birthDate),
     birthplace: row.birthplace,
     parentId: row.parentId ?? null,
+    confidentialityLevel: Number(row.confidentialityLevel ?? 0),
     createdAt: toIso(row.createdAt),
     updatedAt: toIso(row.updatedAt),
   };
@@ -222,7 +264,7 @@ function companiesUnique(companies: readonly LawPersonCompanyLink[] | undefined)
 
 const selectPerson = `
   SELECT person_id AS personId, person_nature AS nature, full_name AS fullName, trade_name AS tradeName,
-    birth_date AS birthDate, birthplace, parent_person_id AS parentId,
+    birth_date AS birthDate, birthplace, parent_person_id AS parentId, confidentiality_level AS confidentialityLevel,
     created_at AS createdAt, updated_at AS updatedAt
   FROM law_people
 `;
@@ -241,15 +283,15 @@ export class PeopleService {
   }
 
   /** Primeira página da lista; a rota usa `listPage`, que também diz se há mais. */
-  async list(session: LawSession, filter: PeopleListFilter = {}): Promise<LawPersonListItem[]> {
-    return (await this.listPage(session, filter)).people;
+  async list(session: LawSession, filter: PeopleListFilter = {}, role: LawRole = 'server'): Promise<LawPersonListItem[]> {
+    return (await this.listPage(session, filter, role)).people;
   }
 
   /**
    * Uma página em ordem alfabética, a partir do cursor (par nome e id da última pessoa vista). Lê uma linha a mais
    * que o pedido só para saber se há próxima página; o cursor devolvido é o da última pessoa entregue.
    */
-  async listPage(session: LawSession, filter: PeopleListFilter = {}): Promise<PeopleListPage> {
+  async listPage(session: LawSession, filter: PeopleListFilter = {}, role: LawRole = 'server'): Promise<PeopleListPage> {
     const limit = Math.min(Math.max(Math.trunc(filter.limit ?? LAW_PEOPLE_LIST_LIMIT), 1), LAW_PEOPLE_LIST_LIMIT);
     const conditions = ['organization_id = ?', 'unit_id = ?'];
     const values: string[] = [session.tenant.organizationId, session.tenant.unitId];
@@ -278,7 +320,8 @@ export class PeopleService {
       LIMIT ${limit + 1}
     `, values);
     const page = rows.slice(0, limit).map((row) => mapPerson(session, row));
-    const hints = await this.listHints(session, page.map((person) => person.id));
+    // Pessoa com sigilo acima do perfil (REI-842): o nome aparece, o documento mascarado e a cidade não.
+    const hints = await this.listHints(session, page.filter((person) => canReadPersonData(person.confidentialityLevel ?? 0, role)).map((person) => person.id));
     const paths = await organPaths(this.pool, session, page.flatMap((person) => (person.parentId ? [person.parentId] : [])));
     const last = page.at(-1);
     return {
@@ -335,8 +378,65 @@ export class PeopleService {
     return summarizePeople(rows[0], now);
   }
 
-  async detail(session: LawSession, personId: string): Promise<LawPersonDetail> {
-    return this.readDetail(this.pool, session, personId);
+  async detail(session: LawSession, personId: string, role: LawRole = 'server'): Promise<LawPersonDetail> {
+    return this.readDetail(this.pool, session, personId, role);
+  }
+
+  /**
+   * Documentos inteiros (REI-842), só pela rota com person.document.reveal. Cada revelação fica na auditoria, com os tipos
+   * revelados e nunca os números. Pessoa com sigilo acima do perfil não se revela.
+   */
+  async revealDocuments(session: LawSession, personId: string, role: LawRole): Promise<LawPersonDocument[]> {
+    const key = [session.tenant.organizationId, session.tenant.unitId, personId];
+    const [people] = await this.pool.execute<PersonRow[]>(`${selectPerson} ${byPerson}`, key);
+    if (!people[0]) throw new PersonNotFoundError();
+    if (!canReadPersonData(Number(people[0].confidentialityLevel ?? 0), role)) throw new PersonRestrictedError();
+    const [rows] = await this.pool.execute<DocumentRow[]>(`
+      SELECT document_type AS documentType, number_ciphertext AS numberCiphertext, issuer
+      FROM law_person_documents ${byPerson} ORDER BY position`, key);
+    const documents = rows.map((row): LawPersonDocument => ({
+      type: row.documentType, number: this.protector.open(Buffer.from(row.numberCiphertext)), issuer: row.issuer,
+    }));
+    const audit = await recordAudit(this.pool, session, { action: 'person.document.revealed', resourceType: 'person', resourceId: personId,
+      data: { types: documents.map((document) => document.type) } });
+    if (audit.affectedRows !== 1) throw new Error('Document reveal audit event was not recorded.');
+    return documents;
+  }
+
+  /**
+   * Edição item a item de um contato (REI-842): acrescenta, troca ou retira um item, ou registra a conferência, sem
+   * regravar os demais à mão. A procedência e a conferência dos itens que não mudaram ficam como estavam.
+   */
+  async changeContact(session: LawSession, personId: string, kind: PersonContactKind,
+    change: { op: 'add'; item: unknown } | { op: 'replace'; position: number; item: unknown } | { op: 'remove'; position: number } | { op: 'verify'; position: number },
+    role: LawRole = 'server'): Promise<LawPersonDetail> {
+    return this.withAudit(session, 'person.updated', async (connection) => {
+      const key = [session.tenant.organizationId, session.tenant.unitId, personId];
+      const [existing] = await connection.execute<PersonRow[]>(`${selectPerson} ${byPerson} FOR UPDATE`, key);
+      if (!existing[0]) throw new PersonNotFoundError();
+      if (!canReadPersonData(Number(existing[0].confidentialityLevel ?? 0), role)) throw new PersonRestrictedError();
+      const current = await this.readDetail(connection, session, personId, role);
+      const list = [...current[kind]] as unknown[];
+      if (change.op !== 'add' && (change.position < 0 || change.position >= list.length)) throw new PersonContactNotFoundError();
+      if (change.op === 'verify') {
+        // A posição gravada pode ter lacunas (unificação desfeita): a da tela é a ordem, e a do banco sai da mesma ordem.
+        const [positions] = await connection.execute<Array<RowDataPacket & { position: number }>>(
+          `SELECT position FROM ${CONTACT_TABLES[kind]} ${byPerson} ORDER BY position`, key);
+        const stored = positions[change.position];
+        if (!stored) throw new PersonContactNotFoundError();
+        await connection.execute(`UPDATE ${CONTACT_TABLES[kind]} SET verified_at = CURRENT_TIMESTAMP(3), source = COALESCE(source, 'other')
+          ${byPerson} AND position = ?`, [...key, stored.position]);
+      } else {
+        if (change.op === 'add') list.push(change.item);
+        if (change.op === 'replace') list[change.position] = change.item;
+        if (change.op === 'remove') list.splice(change.position, 1);
+        const input = { [kind]: list } as LawPersonUpdate;
+        if (!isLawPersonUpdate(input)) throw new TypeError('Person contact is invalid.');
+        await this.writeLists(connection, session, personId, input);
+      }
+      await connection.execute(`UPDATE law_people SET updated_at = CURRENT_TIMESTAMP(3) ${byPerson}`, key);
+      return this.readDetail(connection, session, personId, role);
+    }, () => ({ changed: [kind], contact: { op: change.op, ...('position' in change ? { position: change.position } : {}) } }), personId);
   }
 
   /** Árvore de órgãos da ficha de uma pessoa jurídica (REI-799): do órgão de nível mais alto até o último subordinado. */
@@ -348,10 +448,12 @@ export class PeopleService {
     return readOrganStructure(this.pool, session, role, canReadProcesses, personId);
   }
 
-  async create(session: LawSession, input: LawPersonRegistration): Promise<LawPersonDetail> {
-    if (!isLawPersonRegistration(input) || !documentsValid(input.documents) || !companiesUnique(input.companies)) {
+  async create(session: LawSession, input: LawPersonRegistration, role: LawRole = 'server'): Promise<LawPersonDetail> {
+    if (!isLawPersonRegistration(input) || !documentsValid(input.documents) || !companiesUnique(input.companies)
+      || input.documents?.some((document) => document.masked)) {
       throw new TypeError('Person registration is invalid.');
     }
+    if ((input.confidentialityLevel ?? 0) > 0 && !readsEveryGrade(role)) throw new PersonConfidentialityForbiddenError();
     let duplicateConfirmed = false;
     return this.withAudit(session, 'person.created', async (connection, personId) => {
       duplicateConfirmed = await this.checkDuplicateName(connection, session, input.fullName, input.nature ?? 'natural', undefined, input.confirmDuplicateName);
@@ -360,12 +462,13 @@ export class PeopleService {
       await connection.execute(`
         INSERT INTO law_people
           (organization_id, unit_id, person_id, person_nature, full_name, trade_name, birth_date, birthplace, parent_person_id,
-           created_by_issuer, created_by_subject)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           created_by_issuer, created_by_subject, confidentiality_level)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `, [session.tenant.organizationId, session.tenant.unitId, personId, input.nature ?? 'natural', input.fullName,
-        input.tradeName ?? null, input.birthDate ?? null, input.birthplace ?? null, input.parentId ?? null, session.issuer, session.subject]);
+        input.tradeName ?? null, input.birthDate ?? null, input.birthplace ?? null, input.parentId ?? null, session.issuer, session.subject,
+        input.confidentialityLevel ?? 0]);
       await this.writeLists(connection, session, personId, input);
-      return this.readDetail(connection, session, personId);
+      return this.readDetail(connection, session, personId, role);
     }, () => ({ fields: Object.keys(input).filter((key) => key !== 'confirmDuplicateName').sort(), ...(duplicateConfirmed ? { duplicateNameConfirmed: true } : {}) }));
   }
 
@@ -373,17 +476,35 @@ export class PeopleService {
    * Edição parcial: cada campo enviado substitui o anterior; uma lista enviada é regravada por inteiro. A data de
    * alteração é gravada sempre, porque o ON UPDATE do MySQL não avança quando só as listas mudam.
    */
-  async update(session: LawSession, personId: string, input: LawPersonUpdate): Promise<LawPersonDetail> {
-    if (!isLawPersonUpdate(input) || !documentsValid(input.documents) || !companiesUnique(input.companies)) {
+  async update(session: LawSession, personId: string, given: LawPersonUpdate, role: LawRole = 'server'): Promise<LawPersonDetail> {
+    if (!isLawPersonUpdate(given) || !documentsValid(given.documents?.filter((document) => !document.masked)) || !companiesUnique(given.companies)) {
       throw new TypeError('Person update is invalid.');
     }
+    let input = given;
     let duplicateConfirmed = false;
+    let documentsKept = false;
     let organChange: { from: string | null; to: string | null } | null = null;
+    let confidentialityChange: { from: number; to: number } | null = null;
     return this.withAudit(session, 'person.updated', async (connection) => {
       const [existing] = await connection.execute<PersonRow[]>(`${selectPerson} ${byPerson} FOR UPDATE`,
         [session.tenant.organizationId, session.tenant.unitId, personId]);
       const current = existing[0];
       if (!current) throw new PersonNotFoundError();
+      const level = Number(current.confidentialityLevel ?? 0);
+      if (!canReadPersonData(level, role)) throw new PersonRestrictedError();
+      if (input.confidentialityLevel !== undefined && input.confidentialityLevel !== level) {
+        if (!readsEveryGrade(role)) throw new PersonConfidentialityForbiddenError();
+        await connection.execute(`UPDATE law_people SET confidentiality_level = ? ${byPerson}`,
+          [input.confidentialityLevel, session.tenant.organizationId, session.tenant.unitId, personId]);
+        confidentialityChange = { from: level, to: input.confidentialityLevel };
+      }
+      // Documento mascarado (REI-842): o item devolvido como a ficha mostrou mantém o número gravado.
+      if (input.documents) {
+        const resolved = await this.resolveMaskedDocuments(connection, session, personId, input.documents);
+        if (!documentsValid(resolved.documents)) throw new TypeError('Person update is invalid.');
+        input = { ...input, documents: resolved.documents };
+        documentsKept = resolved.unchanged;
+      }
       if (!isLawPersonDataOfNature(input, current.nature)) throw new TypeError('Person update does not fit its nature.');
       if (input.fullName !== undefined && input.fullName !== current.fullName) {
         duplicateConfirmed = await this.checkDuplicateName(connection, session, input.fullName, current.nature, personId, input.confirmDuplicateName);
@@ -403,14 +524,40 @@ export class PeopleService {
           [input.parentId ?? null, session.tenant.organizationId, session.tenant.unitId, personId]);
         organChange = { from: current.parentId ?? null, to: input.parentId ?? null };
       }
-      await this.writeLists(connection, session, personId, input);
+      await this.writeLists(connection, session, personId, documentsKept ? { ...input, documents: undefined } : input);
       if (input.birthDate !== undefined) await this.applyBirthDateRules(connection, session, personId);
-      return this.readDetail(connection, session, personId);
+      return this.readDetail(connection, session, personId, role);
     }, () => ({
-      changed: Object.keys(input).filter((key) => key !== 'confirmDuplicateName').sort(),
+      changed: Object.keys(input).filter((key) => key !== 'confirmDuplicateName' && !(key === 'documents' && documentsKept)
+        && !(key === 'confidentialityLevel' && !confidentialityChange)).sort(),
       ...(duplicateConfirmed ? { duplicateNameConfirmed: true } : {}),
       ...(organChange ? { parentChange: organChange } : {}),
+      ...(confidentialityChange ? { confidentialityChange } : {}),
     }), personId);
+  }
+
+  /**
+   * Troca cada documento mascarado pelo gravado de mesmo tipo e mesma máscara, na ordem. Máscara sem par gravado é
+   * recusada. `unchanged` diz se a lista ficou igual à gravada, para a auditoria não registrar troca que não houve.
+   */
+  private async resolveMaskedDocuments(connection: PoolConnection, session: LawSession, personId: string,
+    documents: readonly LawPersonDocument[]): Promise<{ documents: LawPersonDocument[]; unchanged: boolean }> {
+    const [rows] = await connection.execute<DocumentRow[]>(`
+      SELECT document_type AS documentType, number_ciphertext AS numberCiphertext, issuer
+      FROM law_person_documents ${byPerson} ORDER BY position`, [session.tenant.organizationId, session.tenant.unitId, personId]);
+    const stored = rows.map((row) => ({ type: row.documentType, number: this.protector.open(Buffer.from(row.numberCiphertext)), issuer: row.issuer ?? null }));
+    const used = new Set<number>();
+    const resolved = documents.map((document): LawPersonDocument => {
+      if (!document.masked) return { type: document.type, number: document.number, issuer: document.issuer ?? null };
+      const index = stored.findIndex((candidate, position) => !used.has(position) && candidate.type === document.type
+        && maskDocument(candidate.type, candidate.number) === document.number);
+      if (index < 0) throw new TypeError('Masked document does not match a stored one.');
+      used.add(index);
+      return { type: document.type, number: stored[index]!.number, issuer: document.issuer ?? null };
+    });
+    const unchanged = resolved.length === stored.length && resolved.every((document, index) => document.type === stored[index]!.type
+      && document.number === stored[index]!.number && (document.issuer ?? null) === stored[index]!.issuer);
+    return { documents: resolved, unchanged };
   }
 
   /**
@@ -418,16 +565,7 @@ export class PeopleService {
    * "criança/adolescente" nos processos dela. A data só entra na conta se for de pessoa física.
    */
   private async applyBirthDateRules(connection: PoolConnection, session: LawSession, personId: string): Promise<void> {
-    const key = [session.tenant.organizationId, session.tenant.unitId, personId];
-    const [rows] = await connection.execute<RowDataPacket[]>(
-      `SELECT 1 AS minor FROM law_people ${byPerson} AND person_nature = 'natural' AND birth_date IS NOT NULL AND TIMESTAMPDIFF(YEAR, birth_date, CURDATE()) < 18`, key);
-    if (rows.length === 0) return;
-    const [defendant] = await connection.execute<RowDataPacket[]>(
-      "SELECT 1 FROM law_process_people WHERE organization_id = ? AND unit_id = ? AND person_id = ? AND role_code = 'defendant' LIMIT 1", key);
-    if (defendant.length > 0) throw new PersonDefendantUnderageError();
-    await connection.execute(`INSERT IGNORE INTO law_process_legal_priorities (organization_id, unit_id, process_id, priority_code)
-      SELECT organization_id, unit_id, process_id, 'child_or_adolescent' FROM law_process_people
-      WHERE organization_id = ? AND unit_id = ? AND person_id = ? AND role_code = 'victim'`, key);
+    await applyPersonBirthDateRules(connection, session, personId);
   }
 
   /**
@@ -510,7 +648,21 @@ export class PeopleService {
 
   private async writeLists(connection: PoolConnection, session: LawSession, personId: string, input: LawPersonUpdate): Promise<void> {
     const key = [session.tenant.organizationId, session.tenant.unitId, personId];
-    const replace = async (table: string, columns: string[], rows: Array<Array<string | number | Buffer | null>>) => {
+    /**
+     * Procedência do contato (REI-842). A conferência não vem do cliente: o item igual a um já gravado mantém a dele, e o
+     * item novo ou mudado volta a não conferido (a rota de conferência é que registra).
+     */
+    const withProvenance = async <T extends { provenance?: LawContactProvenance | null }>(table: string, contentColumns: string,
+      items: readonly T[], keyOf: (item: T) => string, keyOfRow: (row: RowDataPacket) => string,
+      base: (item: T) => Array<string | number | Buffer | null>) => {
+      const [stored] = await connection.execute<RowDataPacket[]>(`SELECT ${contentColumns}, verified_at AS verifiedAt FROM ${table} ${byPerson}`, key);
+      const verified = new Map<string, Date | null>();
+      for (const row of stored) if (row.verifiedAt) verified.set(keyOfRow(row), row.verifiedAt as Date);
+      return items.map((item) => [...base(item), item.provenance?.source ?? null, item.provenance?.informedBy ?? null,
+        item.provenance?.informedAt ?? null, (verified.get(keyOf(item)) ?? null) as Date | null] as Array<string | number | Buffer | Date | null>);
+    };
+    const provenanceColumns = ['source', 'informed_by', 'informed_at', 'verified_at'];
+    const replace = async (table: string, columns: string[], rows: Array<Array<string | number | Buffer | Date | null>>) => {
       await connection.execute(`DELETE FROM ${table} ${byPerson}`, key);
       for (const [position, row] of rows.entries()) {
         await connection.execute(
@@ -522,32 +674,41 @@ export class PeopleService {
     };
     if (input.documents) {
       try {
-        await replace('law_person_documents', ['document_type', 'number_ciphertext', 'issuer', 'tax_id_hmac'],
+        await replace('law_person_documents', ['document_type', 'number_ciphertext', 'issuer', 'tax_id_hmac', 'number_hint'],
           input.documents.map((document) => [document.type, this.protector.seal(document.number), document.issuer ?? null,
-            document.type === 'cpf' || document.type === 'cnpj' ? this.protector.taxIdHmac(document.type, document.number) : null]));
+            document.type === 'cpf' || document.type === 'cnpj' ? this.protector.taxIdHmac(document.type, document.number) : null,
+            this.protector.hint(document.type, document.number)]));
       } catch (error) {
         if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'ER_DUP_ENTRY') throw new PersonTaxIdTakenError();
         throw error;
       }
     }
     if (input.addresses) {
-      await replace('law_person_addresses', ['street', 'street_number', 'complement', 'district', 'city', 'state', 'postal_code'],
-        input.addresses.map((address) => [address.street, address.number ?? null, address.complement ?? null,
-          address.district ?? null, address.city, address.state, address.postalCode ?? null]));
+      const addressKey = (parts: unknown[]) => parts.map((part) => String(part ?? '').trim().toLowerCase()).join('|');
+      await replace('law_person_addresses', ['street', 'street_number', 'complement', 'district', 'city', 'state', 'postal_code', ...provenanceColumns],
+        await withProvenance('law_person_addresses', 'street, street_number AS streetNumber, city, state, postal_code AS postalCode', input.addresses,
+          (address) => addressKey([address.street, address.number, address.city, address.state, address.postalCode]),
+          (row) => addressKey([row.street, row.streetNumber, row.city, row.state, row.postalCode]),
+          (address) => [address.street, address.number ?? null, address.complement ?? null,
+            address.district ?? null, address.city, address.state, address.postalCode ?? null]));
     }
     if (input.phones) {
       // Sem principal marcado, o primeiro telefone é o principal; a categoria, se omitida, sai do número brasileiro.
       const primary = input.phones.some((phone) => phone.primary) ? input.phones.findIndex((phone) => phone.primary) : 0;
-      await replace('law_person_phones', ['phone_number', 'label', 'category', 'is_primary'], input.phones.map((phone, index) =>
-        [phone.number, phone.label ?? null, phone.category ?? lawPhoneCategoryOf(phone.number), index === primary ? 1 : 0]));
+      await replace('law_person_phones', ['phone_number', 'label', 'category', 'is_primary', ...provenanceColumns],
+        await withProvenance('law_person_phones', 'phone_number AS phoneNumber', input.phones, (phone) => phone.number, (row) => String(row.phoneNumber),
+          (phone) => [phone.number, phone.label ?? null, phone.category ?? lawPhoneCategoryOf(phone.number), input.phones!.indexOf(phone) === primary ? 1 : 0]));
     }
     if (input.whatsapps) {
       const primary = input.whatsapps.some((channel) => channel.primary) ? input.whatsapps.findIndex((channel) => channel.primary) : 0;
-      await replace('law_person_whatsapps', ['phone_number', 'label', 'is_primary'], input.whatsapps.map((channel, index) =>
-        [channel.number, channel.label ?? null, index === primary ? 1 : 0]));
+      await replace('law_person_whatsapps', ['phone_number', 'label', 'is_primary', ...provenanceColumns],
+        await withProvenance('law_person_whatsapps', 'phone_number AS phoneNumber', input.whatsapps, (channel) => channel.number, (row) => String(row.phoneNumber),
+          (channel) => [channel.number, channel.label ?? null, input.whatsapps!.indexOf(channel) === primary ? 1 : 0]));
     }
     if (input.emails) {
-      await replace('law_person_emails', ['email'], input.emails.map((email) => [email.address]));
+      await replace('law_person_emails', ['email', ...provenanceColumns],
+        await withProvenance('law_person_emails', 'email', input.emails, (email) => email.address.toLowerCase(), (row) => String(row.email).toLowerCase(),
+          (email) => [email.address]));
     }
     if (input.companies) {
       await this.assertCompanies(connection, session, personId, input.companies);
@@ -571,22 +732,29 @@ export class PeopleService {
     if (!ids.every((id) => legal.has(id))) throw new PersonCompanyInvalidError();
   }
 
-  private async readDetail(connection: Pool | PoolConnection, session: LawSession, personId: string): Promise<LawPersonDetail> {
+  private async readDetail(connection: Pool | PoolConnection, session: LawSession, personId: string, role: LawRole = 'server'): Promise<LawPersonDetail> {
     const key = [session.tenant.organizationId, session.tenant.unitId, personId];
     const [people] = await connection.execute<PersonRow[]>(`${selectPerson} ${byPerson}`, key);
     if (!people[0]) throw new PersonNotFoundError();
+    // Sigilo acima do perfil (REI-842): nome e vínculos, sem documentos nem contatos.
+    const restricted = !canReadPersonData(Number(people[0].confidentialityLevel ?? 0), role);
+    const provenanceSelect = 'source, informed_by AS informedBy, informed_at AS informedAt, verified_at AS verifiedAt';
     const [documents] = await connection.execute<DocumentRow[]>(`
       SELECT document_type AS documentType, number_ciphertext AS numberCiphertext, issuer
       FROM law_person_documents ${byPerson} ORDER BY position`, key);
     const [addresses] = await connection.execute<AddressRow[]>(`
-      SELECT street, street_number AS streetNumber, complement, district, city, state, postal_code AS postalCode
+      SELECT street, street_number AS streetNumber, complement, district, city, state, postal_code AS postalCode, ${provenanceSelect}
       FROM law_person_addresses ${byPerson} ORDER BY position`, key);
     const [phones] = await connection.execute<PhoneRow[]>(`
-      SELECT phone_number AS phoneNumber, label, category, is_primary AS isPrimary FROM law_person_phones ${byPerson} ORDER BY position`, key);
+      SELECT phone_number AS phoneNumber, label, category, is_primary AS isPrimary, ${provenanceSelect} FROM law_person_phones ${byPerson} ORDER BY position`, key);
     const [whatsapps] = await connection.execute<WhatsappRow[]>(`
-      SELECT phone_number AS phoneNumber, label, is_primary AS isPrimary FROM law_person_whatsapps ${byPerson} ORDER BY position`, key);
+      SELECT phone_number AS phoneNumber, label, is_primary AS isPrimary, ${provenanceSelect} FROM law_person_whatsapps ${byPerson} ORDER BY position`, key);
     const [emails] = await connection.execute<EmailRow[]>(`
-      SELECT email FROM law_person_emails ${byPerson} ORDER BY position`, key);
+      SELECT email, ${provenanceSelect} FROM law_person_emails ${byPerson} ORDER BY position`, key);
+    const provenance = (row: ProvenanceColumns): { provenance?: LawContactProvenance } => (row.source || row.verifiedAt ? { provenance: {
+      source: row.source ?? 'other', informedBy: row.informedBy ?? null, informedAt: toCalendarDate(row.informedAt ?? null),
+      verifiedAt: row.verifiedAt ? toIso(row.verifiedAt) : null,
+    } } : {});
     const [companies] = await connection.execute<CompanyRow[]>(`
       SELECT a.company_id AS companyId, c.full_name AS companyName, a.role
       FROM law_person_affiliations a
@@ -599,21 +767,25 @@ export class PeopleService {
       WHERE a.organization_id = ? AND a.unit_id = ? AND a.company_id = ? ORDER BY p.full_name, a.person_id`, key);
     const parentId = people[0].parentId ?? null;
     const parentLabel = parentId ? (await organPaths(connection, session, [parentId])).get(parentId) : undefined;
+    const visible = <T>(rows: T[]): T[] => (restricted ? [] : rows);
     return {
       ...mapPerson(session, people[0]),
+      ...(restricted ? { restricted: true } : {}),
       parent: parentId && parentLabel ? { id: parentId, label: parentLabel } : null,
-      documents: documents.map((row): LawPersonDocument => ({
-        type: row.documentType, number: this.protector.open(Buffer.from(row.numberCiphertext)), issuer: row.issuer,
+      // O número só sai mascarado (REI-842): o inteiro, só pela revelação auditada.
+      documents: visible(documents).map((row): LawPersonDocument => ({
+        type: row.documentType, number: maskDocument(row.documentType, this.protector.open(Buffer.from(row.numberCiphertext))), issuer: row.issuer,
+        masked: true,
       })),
-      addresses: addresses.map((row): LawPersonAddress => ({
+      addresses: visible(addresses).map((row): LawPersonAddress => ({
         street: row.street, number: row.streetNumber, complement: row.complement, district: row.district,
-        city: row.city, state: row.state, postalCode: row.postalCode,
+        city: row.city, state: row.state, postalCode: row.postalCode, ...provenance(row),
       })),
-      phones: phones.map((row): LawPersonPhone => ({
-        number: row.phoneNumber, label: row.label, category: row.category, primary: Boolean(row.isPrimary),
+      phones: visible(phones).map((row): LawPersonPhone => ({
+        number: row.phoneNumber, label: row.label, category: row.category, primary: Boolean(row.isPrimary), ...provenance(row),
       })),
-      whatsapps: whatsapps.map((row): LawPersonWhatsapp => ({ number: row.phoneNumber, label: row.label, primary: Boolean(row.isPrimary) })),
-      emails: emails.map((row): LawPersonEmail => ({ address: row.email })),
+      whatsapps: visible(whatsapps).map((row): LawPersonWhatsapp => ({ number: row.phoneNumber, label: row.label, primary: Boolean(row.isPrimary), ...provenance(row) })),
+      emails: visible(emails).map((row): LawPersonEmail => ({ address: row.email, ...provenance(row) })),
       companies: companies.map((row) => ({ companyId: row.companyId, companyName: row.companyName, role: row.role })),
       members: members.map((row) => ({ personId: row.personId, fullName: row.fullName, role: row.role })),
     };
@@ -643,6 +815,23 @@ export class PeopleService {
       connection.release();
     }
   }
+}
+
+/**
+ * A idade vale nos vínculos já feitos (REI-705): menor de 18 anos não pode ser réu, e como vítima marca a prioridade
+ * "criança/adolescente" nos processos dela. A data só entra na conta se for de pessoa física. Também usada na unificação (REI-842).
+ */
+export async function applyPersonBirthDateRules(connection: PoolConnection, session: LawSession, personId: string): Promise<void> {
+  const key = [session.tenant.organizationId, session.tenant.unitId, personId];
+  const [rows] = await connection.execute<RowDataPacket[]>(
+    `SELECT 1 AS minor FROM law_people ${byPerson} AND person_nature = 'natural' AND birth_date IS NOT NULL AND TIMESTAMPDIFF(YEAR, birth_date, CURDATE()) < 18`, key);
+  if (rows.length === 0) return;
+  const [defendant] = await connection.execute<RowDataPacket[]>(
+    "SELECT 1 FROM law_process_people WHERE organization_id = ? AND unit_id = ? AND person_id = ? AND role_code = 'defendant' LIMIT 1", key);
+  if (defendant.length > 0) throw new PersonDefendantUnderageError();
+  await connection.execute(`INSERT IGNORE INTO law_process_legal_priorities (organization_id, unit_id, process_id, priority_code)
+    SELECT organization_id, unit_id, process_id, 'child_or_adolescent' FROM law_process_people
+    WHERE organization_id = ? AND unit_id = ? AND person_id = ? AND role_code = 'victim'`, key);
 }
 
 /** O banco devolve COUNT e SUM como número ou texto (DECIMAL), e SUM sem linhas como NULL. */
@@ -689,6 +878,9 @@ export const peopleErrors: readonly DomainErrorMapping[] = [
   [PersonOrganError, (error) => ({ statusCode: 422, body: { error: ORGAN_REFUSAL_CODES[(error as PersonOrganError).refusal] } })],
   [PersonHasSubordinatesError, 409, 'person_has_subordinates'],
   [PersonOrganConflictError, 409, 'organ_conflict'],
+  [PersonRestrictedError, 403, 'person_restricted'],
+  [PersonConfidentialityForbiddenError, 403, 'person_confidentiality_forbidden'],
+  [PersonContactNotFoundError, 404, 'person_contact_not_found'],
 ];
 const invalidPerson: readonly DomainErrorMapping[] = [[TypeError, 422, 'invalid_person']];
 
@@ -731,12 +923,12 @@ export function registerPeopleRoutes(app: FastifyInstance, pool: Pool, secret: s
     config: { permission: 'person.read' },
   }, async (request) => people.listPage(lawContext(request).session,
     { query: request.query.q, nature: request.query.nature, limit: request.query.limit, cursor: request.query.cursor,
-      excludeSubtreeOf: request.query.excludeSubtreeOf }));
+      excludeSubtreeOf: request.query.excludeSubtreeOf }, lawContext(request).authorization.role));
 
   app.get<{ Params: { id: string } }>('/people/:id', {
     schema: { params: personIdParams, response: { 200: personResponse, 403: errorResponse, 404: errorResponse } },
     config: { permission: 'person.read', errors: invalidPerson },
-  }, async (request) => ({ person: await people.detail(lawContext(request).session, request.params.id) }));
+  }, async (request) => ({ person: await people.detail(lawContext(request).session, request.params.id, lawContext(request).authorization.role) }));
 
   app.post<{ Body: LawPersonRegistration }>('/people', {
     schema: {
@@ -744,7 +936,7 @@ export function registerPeopleRoutes(app: FastifyInstance, pool: Pool, secret: s
       response: { 201: personResponse, 403: errorResponse, 409: duplicateNameResponse, 422: errorResponse },
     },
     config: { permission: 'person.manage', errors: invalidPerson },
-  }, async (request, reply) => reply.code(201).send({ person: await people.create(lawContext(request).session, request.body) }));
+  }, async (request, reply) => reply.code(201).send({ person: await people.create(lawContext(request).session, request.body, lawContext(request).authorization.role) }));
 
   app.patch<{ Params: { id: string }; Body: LawPersonUpdate }>('/people/:id', {
     schema: {
@@ -753,7 +945,48 @@ export function registerPeopleRoutes(app: FastifyInstance, pool: Pool, secret: s
       response: { 200: personResponse, 403: errorResponse, 404: errorResponse, 409: duplicateNameResponse, 422: errorResponse },
     },
     config: { permission: 'person.manage', errors: invalidPerson },
-  }, async (request) => ({ person: await people.update(lawContext(request).session, request.params.id, request.body) }));
+  }, async (request) => ({ person: await people.update(lawContext(request).session, request.params.id, request.body, lawContext(request).authorization.role) }));
+
+  // Documento inteiro (REI-842): só com person.document.reveal, e cada revelação fica na auditoria.
+  app.post<{ Params: { id: string } }>('/people/:id/documents/reveal', {
+    schema: { params: personIdParams, response: { 200: lawPersonRevealedDocumentsSchema, 403: errorResponse, 404: errorResponse } },
+    config: { permission: 'person.document.reveal', errors: invalidPerson },
+  }, async (request) => {
+    const { session, authorization } = lawContext(request);
+    return { documents: await people.revealDocuments(session, request.params.id, authorization.role) };
+  });
+
+  // Contatos item a item (REI-842): acrescentar, trocar, retirar e conferir um endereço, telefone, WhatsApp ou e-mail.
+  const contactItemSchemas: Record<PersonContactKind, Record<string, unknown>> = {
+    addresses: lawPersonAddressSchema, phones: lawPersonPhoneSchema, whatsapps: lawPersonWhatsappSchema, emails: lawPersonEmailSchema,
+  };
+  for (const kind of LAW_PERSON_CONTACT_KINDS) {
+    const itemParams = { type: 'object', additionalProperties: false, required: ['id', 'position'],
+      properties: { ...personIdParams.properties, position: { type: 'integer', minimum: 0, maximum: 9 } } };
+    const contactResponse = { 200: personResponse, 403: errorResponse, 404: errorResponse, 409: errorResponse, 422: errorResponse };
+    app.post<{ Params: { id: string }; Body: unknown }>(`/people/:id/${kind}`, {
+      schema: { params: personIdParams, body: contactItemSchemas[kind], response: contactResponse },
+      config: { permission: 'person.manage', errors: invalidPerson },
+    }, async (request) => ({ person: await people.changeContact(lawContext(request).session, request.params.id, kind,
+      { op: 'add', item: request.body }, lawContext(request).authorization.role) }));
+    app.put<{ Params: { id: string; position: number }; Body: unknown }>(`/people/:id/${kind}/:position`, {
+      schema: { params: itemParams, body: contactItemSchemas[kind], response: contactResponse },
+      config: { permission: 'person.manage', errors: invalidPerson },
+    }, async (request) => ({ person: await people.changeContact(lawContext(request).session, request.params.id, kind,
+      { op: 'replace', position: request.params.position, item: request.body }, lawContext(request).authorization.role) }));
+    app.delete<{ Params: { id: string; position: number } }>(`/people/:id/${kind}/:position`, {
+      schema: { params: itemParams, response: contactResponse },
+      config: { permission: 'person.manage', errors: invalidPerson },
+    }, async (request) => ({ person: await people.changeContact(lawContext(request).session, request.params.id, kind,
+      { op: 'remove', position: request.params.position }, lawContext(request).authorization.role) }));
+    app.post<{ Params: { id: string; position: number } }>(`/people/:id/${kind}/:position/verify`, {
+      schema: { params: itemParams, response: contactResponse },
+      config: { permission: 'person.manage', errors: invalidPerson },
+    }, async (request) => ({ person: await people.changeContact(lawContext(request).session, request.params.id, kind,
+      { op: 'verify', position: request.params.position }, lawContext(request).authorization.role) }));
+  }
+
+  registerPersonMergeRoutes(app, pool, secret);
 
   // Árvore de órgãos (REI-799). Os processos de cada órgão só entram na contagem para quem lê processos, com o sigilo aplicado.
   app.get<{ Params: { id: string } }>('/people/:id/structure', {
