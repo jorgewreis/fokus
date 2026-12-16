@@ -16,6 +16,8 @@ import {
   lawPeopleListPageSchema,
   LAW_PEOPLE_CURSOR_MAX_LENGTH,
   lawPersonUpdateSchema,
+  lawOrganStructureSchema,
+  type LawOrganStructure,
   type LawPeopleSummary,
   type LawPerson,
   type LawPersonListItem,
@@ -39,6 +41,10 @@ import { hasLawPermission, processVisibilitySql, type LawRole } from './authoriz
 import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js';
 import { lawContext } from './permission-gate.js';
 import { maskDocument, pickMainDocument } from './document-mask.js';
+import {
+  assertOrganParent, excludeSubtreeSql, ORGAN_REFUSAL_CODES, organPaths, PersonHasSubordinatesError, PersonOrganConflictError, PersonOrganError,
+  readOrganStructure,
+} from './organ-hierarchy.js';
 import { ProcessPeopleService } from './process-people.js';
 import { formatCnjNumber } from './processes.js';
 
@@ -49,6 +55,7 @@ type PersonRow = RowDataPacket & {
   tradeName: string | null;
   birthDate: Date | string | null;
   birthplace: string | null;
+  parentId: string | null;
   createdAt: Date | string;
   updatedAt: Date | string;
 };
@@ -94,7 +101,8 @@ export class PersonDefendantUnderageError extends Error {}
 /** Cursor recebido fora do formato emitido por `encodePeopleCursor` (ou de outra busca): a tela recomeça do início. */
 export class InvalidPeopleCursorError extends Error {}
 
-export type PeopleListFilter = { query?: string; nature?: LawPersonNature; limit?: number; cursor?: string };
+/** `excludeSubtreeOf` (REI-799): deixa de fora a pessoa e todos os seus subordinados, para a busca do campo Órgão superior. */
+export type PeopleListFilter = { query?: string; nature?: LawPersonNature; limit?: number; cursor?: string; excludeSubtreeOf?: string };
 export type PeopleListPage = { people: LawPersonListItem[]; nextCursor: string | null };
 
 /**
@@ -191,6 +199,7 @@ function mapPerson(session: LawSession, row: PersonRow): LawPerson {
     tradeName: row.tradeName,
     birthDate: toCalendarDate(row.birthDate),
     birthplace: row.birthplace,
+    parentId: row.parentId ?? null,
     createdAt: toIso(row.createdAt),
     updatedAt: toIso(row.updatedAt),
   };
@@ -212,7 +221,7 @@ function companiesUnique(companies: readonly LawPersonCompanyLink[] | undefined)
 
 const selectPerson = `
   SELECT person_id AS personId, person_nature AS nature, full_name AS fullName, trade_name AS tradeName,
-    birth_date AS birthDate, birthplace,
+    birth_date AS birthDate, birthplace, parent_person_id AS parentId,
     created_at AS createdAt, updated_at AS updatedAt
   FROM law_people
 `;
@@ -252,6 +261,11 @@ export class PeopleService {
       conditions.push('person_nature = ?');
       values.push(filter.nature);
     }
+    if (filter.excludeSubtreeOf) {
+      const excluded = excludeSubtreeSql(session, filter.excludeSubtreeOf);
+      conditions.push(excluded.sql);
+      values.push(...excluded.values);
+    }
     if (filter.cursor) {
       const after = decodePeopleCursor(filter.cursor);
       conditions.push('(full_name > ? OR (full_name = ? AND person_id > ?))');
@@ -264,9 +278,13 @@ export class PeopleService {
     `, values);
     const page = rows.slice(0, limit).map((row) => mapPerson(session, row));
     const hints = await this.listHints(session, page.map((person) => person.id));
+    const paths = await organPaths(this.pool, session, page.flatMap((person) => (person.parentId ? [person.parentId] : [])));
     const last = page.at(-1);
     return {
-      people: page.map((person) => ({ ...person, document: hints.documents.get(person.id) ?? null, city: hints.cities.get(person.id) ?? null })),
+      people: page.map((person) => ({
+        ...person, document: hints.documents.get(person.id) ?? null, city: hints.cities.get(person.id) ?? null,
+        parentPath: person.parentId ? paths.get(person.parentId) ?? null : null,
+      })),
       nextCursor: rows.length > limit && last ? encodePeopleCursor(last) : null,
     };
   }
@@ -320,6 +338,15 @@ export class PeopleService {
     return this.readDetail(this.pool, session, personId);
   }
 
+  /** Árvore de órgãos da ficha de uma pessoa jurídica (REI-799): do órgão de nível mais alto até o último subordinado. */
+  async structure(session: LawSession, role: LawRole, canReadProcesses: boolean, personId: string): Promise<LawOrganStructure> {
+    const [people] = await this.pool.execute<PersonRow[]>(`${selectPerson} ${byPerson}`,
+      [session.tenant.organizationId, session.tenant.unitId, personId]);
+    if (!people[0]) throw new PersonNotFoundError();
+    if (people[0].nature !== 'legal') throw new PersonOrganError('child_not_legal');
+    return readOrganStructure(this.pool, session, role, canReadProcesses, personId);
+  }
+
   async create(session: LawSession, input: LawPersonRegistration): Promise<LawPersonDetail> {
     if (!isLawPersonRegistration(input) || !documentsValid(input.documents) || !companiesUnique(input.companies)) {
       throw new TypeError('Person registration is invalid.');
@@ -327,13 +354,15 @@ export class PeopleService {
     let duplicateConfirmed = false;
     return this.withAudit(session, 'person.created', async (connection, personId) => {
       duplicateConfirmed = await this.checkDuplicateName(connection, session, input.fullName, input.nature ?? 'natural', undefined, input.confirmDuplicateName);
+      // O órgão superior é conferido antes do INSERT: a chave estrangeira só garante que ele existe na unidade.
+      if (input.parentId) await assertOrganParent(connection, session, personId, input.nature ?? 'natural', input.parentId, false);
       await connection.execute(`
         INSERT INTO law_people
-          (organization_id, unit_id, person_id, person_nature, full_name, trade_name, birth_date, birthplace,
+          (organization_id, unit_id, person_id, person_nature, full_name, trade_name, birth_date, birthplace, parent_person_id,
            created_by_issuer, created_by_subject)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `, [session.tenant.organizationId, session.tenant.unitId, personId, input.nature ?? 'natural', input.fullName,
-        input.tradeName ?? null, input.birthDate ?? null, input.birthplace ?? null, session.issuer, session.subject]);
+        input.tradeName ?? null, input.birthDate ?? null, input.birthplace ?? null, input.parentId ?? null, session.issuer, session.subject]);
       await this.writeLists(connection, session, personId, input);
       return this.readDetail(connection, session, personId);
     }, () => ({ fields: Object.keys(input).filter((key) => key !== 'confirmDuplicateName').sort(), ...(duplicateConfirmed ? { duplicateNameConfirmed: true } : {}) }));
@@ -348,6 +377,7 @@ export class PeopleService {
       throw new TypeError('Person update is invalid.');
     }
     let duplicateConfirmed = false;
+    let organChange: { from: string | null; to: string | null } | null = null;
     return this.withAudit(session, 'person.updated', async (connection) => {
       const [existing] = await connection.execute<PersonRow[]>(`${selectPerson} ${byPerson} FOR UPDATE`,
         [session.tenant.organizationId, session.tenant.unitId, personId]);
@@ -365,10 +395,21 @@ export class PeopleService {
         input.birthplace === undefined ? current.birthplace : input.birthplace,
         session.tenant.organizationId, session.tenant.unitId, personId,
       ]);
+      // Troca de órgão superior (REI-799): só se mudou; a auditoria guarda os ids de antes e de depois, não nomes.
+      if (input.parentId !== undefined && (input.parentId ?? null) !== (current.parentId ?? null)) {
+        if (input.parentId) await assertOrganParent(connection, session, personId, current.nature, input.parentId, true);
+        await connection.execute(`UPDATE law_people SET parent_person_id = ? ${byPerson}`,
+          [input.parentId ?? null, session.tenant.organizationId, session.tenant.unitId, personId]);
+        organChange = { from: current.parentId ?? null, to: input.parentId ?? null };
+      }
       await this.writeLists(connection, session, personId, input);
       if (input.birthDate !== undefined) await this.applyBirthDateRules(connection, session, personId);
       return this.readDetail(connection, session, personId);
-    }, () => ({ changed: Object.keys(input).filter((key) => key !== 'confirmDuplicateName').sort(), ...(duplicateConfirmed ? { duplicateNameConfirmed: true } : {}) }), personId);
+    }, () => ({
+      changed: Object.keys(input).filter((key) => key !== 'confirmDuplicateName').sort(),
+      ...(duplicateConfirmed ? { duplicateNameConfirmed: true } : {}),
+      ...(organChange ? { parentChange: organChange } : {}),
+    }), personId);
   }
 
   /**
@@ -423,10 +464,14 @@ export class PeopleService {
       const [members] = await connection.execute<RowDataPacket[]>(
         'SELECT 1 FROM law_person_affiliations WHERE organization_id = ? AND unit_id = ? AND company_id = ? LIMIT 1', key);
       if (members.length > 0) throw new PersonHasLinksError();
+      // Órgão com subordinados (REI-799): cada um precisa ser movido ou desvinculado antes. A chave RESTRICT é a última barreira.
+      const [subordinates] = await connection.execute<RowDataPacket[]>(
+        'SELECT 1 FROM law_people WHERE organization_id = ? AND unit_id = ? AND parent_person_id = ? LIMIT 1', key);
+      if (subordinates.length > 0) throw new PersonHasSubordinatesError();
       try {
         await connection.execute(`DELETE FROM law_people ${byPerson}`, key);
       } catch (error) {
-        if ((error as { code?: string }).code === 'ER_ROW_IS_REFERENCED_2') throw new PersonHasLinksError();
+        if ((error as { code?: string }).code === 'ER_ROW_IS_REFERENCED_2') throw new PersonHasSubordinatesError();
         throw error;
       }
       await connection.execute(`
@@ -556,8 +601,11 @@ export class PeopleService {
       FROM law_person_affiliations a
       JOIN law_people p ON p.organization_id = a.organization_id AND p.unit_id = a.unit_id AND p.person_id = a.person_id
       WHERE a.organization_id = ? AND a.unit_id = ? AND a.company_id = ? ORDER BY p.full_name, a.person_id`, key);
+    const parentId = people[0].parentId ?? null;
+    const parentLabel = parentId ? (await organPaths(connection, session, [parentId])).get(parentId) : undefined;
     return {
       ...mapPerson(session, people[0]),
+      parent: parentId && parentLabel ? { id: parentId, label: parentLabel } : null,
       documents: documents.map((row): LawPersonDocument => ({
         type: row.documentType, number: this.protector.open(Buffer.from(row.numberCiphertext)), issuer: row.issuer,
       })),
@@ -646,6 +694,10 @@ export const peopleErrors: readonly DomainErrorMapping[] = [
   [PersonNameDuplicateError, (error) => ({ statusCode: 409, body: { error: 'person_name_duplicate', matches: (error as PersonNameDuplicateError).matches } })],
   [PersonCompanyInvalidError, 422, 'invalid_company'],
   [InvalidPeopleCursorError, 400, 'invalid_cursor'],
+  // Hierarquia entre órgãos (REI-799): cada recusa tem o seu código, para a tela explicar o motivo.
+  [PersonOrganError, (error) => ({ statusCode: 422, body: { error: ORGAN_REFUSAL_CODES[(error as PersonOrganError).refusal] } })],
+  [PersonHasSubordinatesError, 409, 'person_has_subordinates'],
+  [PersonOrganConflictError, 409, 'organ_conflict'],
 ];
 const invalidPerson: readonly DomainErrorMapping[] = [[TypeError, 422, 'invalid_person']];
 
@@ -667,7 +719,7 @@ export function registerPeopleRoutes(app: FastifyInstance, pool: Pool, secret: s
   });
 
   // Lista paginada por cursor (etapa 3 do plano de 12/12): `limit` até 200 (o padrão), `cursor` o que a página anterior devolveu em `nextCursor`.
-  app.get<{ Querystring: { q?: string; nature?: LawPersonNature; limit?: number; cursor?: string } }>('/people', {
+  app.get<{ Querystring: { q?: string; nature?: LawPersonNature; limit?: number; cursor?: string; excludeSubtreeOf?: string } }>('/people', {
     schema: {
       querystring: {
         type: 'object', additionalProperties: false,
@@ -675,6 +727,7 @@ export function registerPeopleRoutes(app: FastifyInstance, pool: Pool, secret: s
           q: { type: 'string', maxLength: 255 }, nature: { type: 'string', enum: LAW_PERSON_NATURES },
           limit: { type: 'integer', minimum: 1, maximum: LAW_PEOPLE_LIST_LIMIT, default: LAW_PEOPLE_LIST_LIMIT },
           cursor: { type: 'string', minLength: 1, maxLength: LAW_PEOPLE_CURSOR_MAX_LENGTH },
+          excludeSubtreeOf: { type: 'string', minLength: 1, maxLength: 36 },
         },
       },
       response: {
@@ -686,7 +739,8 @@ export function registerPeopleRoutes(app: FastifyInstance, pool: Pool, secret: s
     },
     config: { permission: 'person.read' },
   }, async (request) => people.listPage(lawContext(request).session,
-    { query: request.query.q, nature: request.query.nature, limit: request.query.limit, cursor: request.query.cursor }));
+    { query: request.query.q, nature: request.query.nature, limit: request.query.limit, cursor: request.query.cursor,
+      excludeSubtreeOf: request.query.excludeSubtreeOf }));
 
   app.get<{ Params: { id: string } }>('/people/:id', {
     schema: { params: personIdParams, response: { 200: personResponse, 403: errorResponse, 404: errorResponse } },
@@ -709,6 +763,15 @@ export function registerPeopleRoutes(app: FastifyInstance, pool: Pool, secret: s
     },
     config: { permission: 'person.manage', errors: invalidPerson },
   }, async (request) => ({ person: await people.update(lawContext(request).session, request.params.id, request.body) }));
+
+  // Árvore de órgãos (REI-799). Os processos de cada órgão só entram na contagem para quem lê processos, com o sigilo aplicado.
+  app.get<{ Params: { id: string } }>('/people/:id/structure', {
+    schema: { params: personIdParams, response: { 200: lawOrganStructureSchema, 403: errorResponse, 404: errorResponse, 422: errorResponse } },
+    config: { permission: 'person.read', errors: invalidPerson },
+  }, async (request) => {
+    const { session, authorization } = lawContext(request);
+    return people.structure(session, authorization.role, hasLawPermission(authorization, 'process.read'), request.params.id);
+  });
 
   app.get<{ Params: { id: string } }>('/people/:id/processes', {
     schema: { params: personIdParams, response: { 200: lawPersonProcessesSchema, 403: errorResponse, 404: errorResponse } },

@@ -1,0 +1,22 @@
+# Roteiro curto de teste nos aparelhos (REI-691)
+
+Use **somente dados sintéticos**. Para cada aparelho, anote "ok" ou o defeito e anexe uma captura quando falhar. Cada falha vira uma issue. O protocolo completo e o modelo de evidência estão em `docs/quality/protocolo-validacao-cross-browser-acessibilidade.md`. A parte automatizada já feita está em `docs/quality/evidencias/2026-12-15-rei-691-automatizado.md`.
+
+**Aparelhos:** Chrome e Edge no computador; Chrome no Android; Safari no iPhone. Registre versão do navegador e do sistema, data e o commit do DEV (rodapé ou `deploy/law-dev`).
+
+**Atenção especial:** cookies de primeira parte dentro do iframe (Fokus Law embutido no site da Vara) e o redirecionamento de página inteira do login.
+
+| # | Passo | Resultado esperado | Chrome PC | Edge PC | Chrome Android | Safari iPhone |
+|---|---|---|---|---|---|---|
+| 1 | Abrir o site da Vara e entrar com CPF e senha | segue para o 2º fator, sem página em branco | | | | |
+| 2 | Informar o código TOTP | entra no Fokus Law dentro do site; a sessão se mantém ao recarregar | | | | |
+| 3 | Sair e entrar de novo (retorno do login) | volta à tela de onde saiu, sem laço de redirecionamento | | | | |
+| 4 | Tarefas: lista, quadro e calendário | as três visões abrem; "Mover para" muda a etapa | | | | |
+| 5 | Nova tarefa e nova expedição por modelo | aparecem na lista; erro de campo é anunciado e legível | | | | |
+| 6 | Acervo: abrir um processo, trocar de processo, Esc | o card abre e fecha; o foco volta ao gatilho | | | | |
+| 7 | Avisos e Central: abrir um aviso e marcar como lido | a contagem muda | | | | |
+| 8 | Perfis e permissões: trocar de perfil | o menu mostra só o que o perfil permite | | | | |
+| 9 | Suporte da plataforma | abre sem erro | | | | |
+| 10 | Girar o aparelho e dar zoom até 200% (400% no computador) | nada cortado nem com rolagem horizontal da página | | | | |
+| 11 | Só teclado no computador (Tab, Shift+Tab, Esc, Enter) | todo controle é alcançável, com foco visível | | | | |
+| 12 | VoiceOver (iPhone) ou TalkBack (Android) no login e em Tarefas | rótulo, função e estado lidos; botão de busca tem nome | | | | |

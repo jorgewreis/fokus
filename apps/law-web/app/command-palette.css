@@ -20,4 +20,5 @@
 .command-trigger:hover { color: var(--law-ink); }
 .command-trigger:focus-visible { outline: 2px solid var(--law-primary); outline-offset: 2px; }
 .command-trigger__keys { padding: 2px 6px; border-radius: var(--law-radius-xs); background: var(--law-chart-track); font: inherit; font-size: 11px; color: var(--law-ink); }
-@media (max-width: 760px) { .command-trigger__label { display: none; } }
+/* Some só da vista; o nome acessível do botão continua (display:none o deixava sem nome, REI-691). */
+@media (max-width: 760px) { .command-trigger__label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }

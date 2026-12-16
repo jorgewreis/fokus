@@ -78,6 +78,14 @@ LAW_CSRF_SECRET=$(openssl rand -base64 48)
 CORS_ORIGIN=${WEB_ORIGIN}
 LAW_TRUST_PROXY=loopback
 LAW_COOKIE_SITE=strict
+# Avisos por e-mail (REI-692): preencha e descomente; veja deploy/law-dev/README.md.
+# LAW_MESSAGING_MODE=live
+# LAW_MESSAGING_COURT_AUTHORIZATION=confirmed
+# SMTP_HOST=
+# SMTP_PORT=465
+# SMTP_USER=suporte@fokuscloud.com.br
+# SMTP_PASSWORD=
+# SMTP_FROM=Fokus Law <suporte@fokuscloud.com.br>
 ENV
 fi
 if [[ -n "$migr_pw" ]]; then
