@@ -28248,8 +28248,15 @@
           {
             "schema": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 120
+              "enum": [
+                "none",
+                "Em fase de Inquérito",
+                "Em andamento",
+                "Suspenso",
+                "Em Grau de Recurso",
+                "Arquivado Provisoriamente",
+                "Arquivado Definitivamente"
+              ]
             },
             "in": "query",
             "name": "situation",

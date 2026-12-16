@@ -1,7 +1,7 @@
 'use client';
 
 import { Button, DataTable, Dialog, LoadingState, PageShell, StateCard } from '@fokus/ui';
-import { LAW_LEGAL_PRIORITY_CODES, type LawLegalPriorityCode, type LawProcess, type LawProcessListItem, type LawProcessSummary } from '@fokus/contracts';
+import { LAW_LEGAL_PRIORITY_CODES, LAW_PROCESS_UNIT_SITUATIONS, type LawLegalPriorityCode, type LawProcess, type LawProcessListItem, type LawProcessSummary } from '@fokus/contracts';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
@@ -104,7 +104,10 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
   if (priorityFilter) search.set('priority', priorityFilter);
   if (newsFilter) search.set('hasNews', 'true');
   if (restrictedFilter) search.set('restricted', 'true');
-  if (situationFilter === 'none') search.set('situation', 'none');
+  // Filtro por situação (REI-850): `none` = sem situação; demais = rótulo manual ou derivado.
+  const situationOk = situationFilter === 'none'
+    || (LAW_PROCESS_UNIT_SITUATIONS as readonly string[]).includes(situationFilter ?? '');
+  if (situationOk && situationFilter) search.set('situation', situationFilter);
   const suffix = search.toString() ? `?${search.toString()}` : '';
   // Ao mudar a busca ou um filtro, a lista anterior fica na tela até chegar a nova (keepPreviousData), como antes.
   const list = useQuery({ ...lawQuery<{ processes: LawProcessListItem[] }>(`/processes${suffix}`), placeholderData: keepPreviousData });
@@ -158,7 +161,7 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
     router.replace(qs ? `/processos/acervo?${qs}` : '/processos/acervo', { scroll: false });
   }
   const writeCnjParam = (cnj: string | null) => writeParams({ cnj });
-  const filtering = Boolean(query.trim() || sectorFilter || classFilter || priorityFilter || newsFilter || restrictedFilter || situationFilter === 'none');
+  const filtering = Boolean(query.trim() || sectorFilter || classFilter || priorityFilter || newsFilter || restrictedFilter || situationOk);
   function clearFilters() {
     setQuery('');
     writeParams({ setor: null, classe: null, prioridade: null, cnj: null, novidade: null, restritos: null, situacao: null });
@@ -207,6 +210,11 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
             <option value="">Todas as classes</option>
             {classFilter && !classOptions.includes(classFilter) && <option value={classFilter}>{classFilter}</option>}
             {classOptions.map((name) => <option key={name} value={name}>{name}</option>)}
+          </select>
+          <select aria-label="Filtrar por situação" value={situationOk ? (situationFilter ?? '') : ''} onChange={(event) => writeParams({ situacao: event.target.value || null })}>
+            <option value="">Todas as situações</option>
+            <option value="none">Sem situação</option>
+            {LAW_PROCESS_UNIT_SITUATIONS.map((name) => <option key={name} value={name}>{name}</option>)}
           </select>
           <select aria-label="Filtrar por setor" value={sectorFilter ?? ''} onChange={(event) => writeParams({ setor: event.target.value || null })}>
             <option value="">Todos os setores</option>

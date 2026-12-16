@@ -552,10 +552,13 @@ export class ProcessListService {
       : { sql: '', values: [] as string[] };
     const datajudDone = `(SELECT c.result_entries FROM law_court_consultations c WHERE c.organization_id = p.organization_id AND c.unit_id = p.unit_id AND c.process_id = p.process_id AND c.source = 'datajud' AND c.status = 'done')`;
     const hasUsableDatajud = `(${datajudDone} IS NOT NULL AND JSON_VALID(${datajudDone}) AND JSON_TYPE(${datajudDone}) = 'ARRAY' AND JSON_LENGTH(${datajudDone}) > 0)`;
-    // Só `none` neste PR (KPI “Sem situação”); demais valores de situação ficam para o filtro do Acervo (REI-850).
+    // `none` (REI-849/850): pré-filtro SQL. Situações nomeadas (REI-850) usam a mesma regra do summary em memória.
     const bySituation = options.situation === 'none'
       ? { sql: ` AND p.manual_situation IS NULL AND NOT ${hasUsableDatajud}`, values: [] as string[] }
       : { sql: '', values: [] as string[] };
+    // Com filtro de situação nomeada, a derivação do DataJud só existe depois do map — sem LIMIT no SQL.
+    const namedSituation = options.situation !== undefined && options.situation !== 'none';
+    const limitSql = namedSituation ? '' : `LIMIT ${Math.trunc(options.limit)}`;
     const [rows] = await this.pool.execute<ListRow[]>(`
       SELECT p.process_id AS processId, p.cnj_digits AS cnjDigits, p.class_name AS className,
         p.confidentiality_level AS confidentialityLevel, p.created_at AS createdAt, p.manual_situation AS manualSituation,
@@ -574,10 +577,10 @@ export class ProcessListService {
       FROM law_processes p
       WHERE p.organization_id = ? AND p.unit_id = ? AND ${visibility.sql}${search}${bySector.sql}${byClass.sql}${byPriority.sql}${byNews.sql}${byRestricted.sql}${bySituation.sql}
       ORDER BY p.created_at DESC, p.process_id
-      LIMIT ${Math.trunc(options.limit)}
+      ${limitSql}
     `, [session.tenant.organizationId, session.tenant.unitId, ...visibility.values, ...(digits ? [`${digits}%`] : []), ...bySector.values, ...byClass.values, ...byPriority.values, ...byNews.values, ...byRestricted.values, ...bySituation.values]);
     const sectors = await moves.currentFor(session.tenant, rows.map((row) => row.processId));
-    return rows.map((row) => {
+    const items = rows.map((row) => {
       const movement = latestMovement(row.datajudEntries);
       // Situação da unidade tem prioridade; sem ela, usa o último andamento do DataJud.
       const situation: LawProcessListItem['situation'] = row.manualSituation
@@ -600,6 +603,11 @@ export class ProcessListService {
       createdAt: isoDate(row.createdAt),
       };
     });
+    if (options.situation === 'none') return items.filter((item) => item.situation === null);
+    if (namedSituation) {
+      return items.filter((item) => item.situation?.text === options.situation).slice(0, Math.trunc(options.limit));
+    }
+    return items;
   }
 
   /** Cadastro manual da situação da unidade. Texto vazio limpa. Permanece editável mesmo após consulta ao DataJud. */
