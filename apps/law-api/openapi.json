@@ -7252,6 +7252,13 @@
                     "minimum": 1,
                     "maximum": 3650
                   },
+                  "deadlineRule": {
+                    "type": "string",
+                    "enum": [
+                      "CPP_798",
+                      "CPC_219"
+                    ]
+                  },
                   "overdueDaysPerLevel": {
                     "type": "integer",
                     "minimum": 1,
@@ -7444,6 +7451,13 @@
                     "type": "integer",
                     "minimum": 1,
                     "maximum": 3650
+                  },
+                  "deadlineRule": {
+                    "type": "string",
+                    "enum": [
+                      "CPP_798",
+                      "CPC_219"
+                    ]
                   },
                   "overdueDaysPerLevel": {
                     "type": "integer",
@@ -7909,6 +7923,30 @@
         }
       }
     },
+    "/agenda/holiday-catalog": {
+      "get": {
+        "tags": [
+          "Agenda"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 2000,
+              "maximum": 2100
+            },
+            "in": "query",
+            "name": "year",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
     "/agenda/events": {
       "get": {
         "tags": [
@@ -7989,6 +8027,16 @@
                       "full",
                       "half"
                     ]
+                  },
+                  "suspendsDeadlines": {
+                    "anyOf": [
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   }
                 }
               }
@@ -8061,6 +8109,16 @@
                     "enum": [
                       "full",
                       "half"
+                    ]
+                  },
+                  "suspendsDeadlines": {
+                    "anyOf": [
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "null"
+                      }
                     ]
                   }
                 }
@@ -10528,7 +10586,7 @@
                 "properties": {
                   "preferences": {
                     "type": "array",
-                    "maxItems": 18,
+                    "maxItems": 21,
                     "items": {
                       "type": "object",
                       "additionalProperties": false,
@@ -10544,6 +10602,7 @@
                             "invite",
                             "permission_changed",
                             "deadline_adjusted",
+                            "calendar_changed",
                             "consultation_failed",
                             "test",
                             "tasks"

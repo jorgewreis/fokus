@@ -216,7 +216,10 @@ export function NewTaskPanel({ spaceId, catalog, canReadProcess, onCreated, onCl
     else beginReview(false);
   };
   const { described, message } = fieldErrors('new-task', errors);
-  const forecast = selectedModelVersion ? forecastLabel(now, String(selectedModelVersion.maximumDays)) : null;
+  // Dias úteis dependem da Agenda da unidade (REI-841): a data exata sai do servidor na criação; aqui vai só a quantidade.
+  const forecast = !selectedModelVersion ? null : selectedModelVersion.deadlineRule === 'CPC_219'
+    ? `${selectedModelVersion.maximumDays} dias úteis (pela agenda da unidade)`
+    : forecastLabel(now, String(selectedModelVersion.maximumDays));
 
   return (
     <Dialog ref={dialog} className="task-panel law-panel" aria-labelledby="new-task-title" onDismiss={onClose}

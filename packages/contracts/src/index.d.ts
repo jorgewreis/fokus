@@ -72,6 +72,8 @@ export interface LawTaskModelRule {
 }
 export interface LawTaskModelInput {
   name: string; points: number; minimumPriority: LawTaskPriority; maximumDays: number;
+  /** Como o prazo máximo é contado (REI-841). Padrão CPP_798. */
+  deadlineRule?: LawDeadlineRule;
   overdueDaysPerLevel?: number; rules: readonly LawTaskModelRule[]; stages?: readonly LawTaskModelStage[];
 }
 export type LawTaskModelStageNotify = 'assignee' | 'lead' | 'both' | 'nobody';
@@ -83,6 +85,7 @@ export interface LawTaskModelStage {
 }
 export interface LawTaskModelVersion {
   number: number; publishedAt: string; points: number; minimumPriority: LawTaskPriority; maximumDays: number;
+  deadlineRule: LawDeadlineRule;
   overdueDaysPerLevel: number; rules: readonly (LawTaskModelRule & { position: number })[];
   stages: readonly (LawTaskModelStage & { position: number; nature: LawTaskModelStageNature; transitions: readonly number[] })[];
 }
@@ -1536,7 +1539,7 @@ export declare function lawPermissionLockAllows(permission: LawPermissionId, pri
 export declare function lawProfileMayHold(baseRole: LawRoleCode, permission: LawPermissionId): boolean;
 
 /** Central de avisos (REI-840). */
-export type LawSystemNoticeType = 'invite' | 'permission_changed' | 'deadline_adjusted' | 'consultation_failed' | 'test';
+export type LawSystemNoticeType = 'invite' | 'permission_changed' | 'deadline_adjusted' | 'calendar_changed' | 'consultation_failed' | 'test';
 export type LawNoticePreferenceType = LawSystemNoticeType | 'tasks';
 export type LawNoticeChannel = 'email' | 'telegram' | 'whatsapp';
 export type LawNoticeFrequency = 'immediate' | 'digest' | 'off';
@@ -1567,3 +1570,21 @@ export interface LawNoticePreference {
   channel: LawNoticeChannel;
   frequency: LawNoticeFrequency;
 }
+
+/** Motor de prazos (REI-841). */
+export type LawDeadlineRule = 'CPP_798' | 'CPC_219';
+export declare const LAW_DEADLINE_RULES: readonly LawDeadlineRule[];
+export declare const LAW_DEADLINE_RULE_LABELS: Readonly<Record<LawDeadlineRule, string>>;
+export declare function lawEventSuspendsDeadlines(event: { coverage: 'full' | 'half'; suspendsDeadlines?: boolean | null }): boolean;
+export type LawHolidayKind = 'national_holiday' | 'state_holiday' | 'municipal_holiday' | 'optional_point' | 'recess' | 'no_office_day';
+export interface LawSuggestedHoliday {
+  startsOn: string;
+  endsOn: string;
+  kind: LawHolidayKind;
+  description: string;
+  coverage: 'full' | 'half';
+  /** Começa desmarcado: depende do regimento do tribunal e muda os prazos. */
+  optional?: boolean;
+}
+export declare function lawEasterSunday(year: number): string;
+export declare function lawNationalHolidays(year: number): LawSuggestedHoliday[];

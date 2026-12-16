@@ -1,4 +1,5 @@
 import { adjustToBusinessDay, loadCalendarFor } from './unit-calendar.js';
+import { DEFAULT_DEADLINE_RULE, DeadlineEngine, type DeadlineRule } from './deadline-engine.js';
 import { randomUUID } from 'node:crypto';
 import type { Pool, PoolConnection, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
 import { expeditionWorkspacePreset, type LawAllocationDraw, type LawAllocationCreationMode, type LawAllocationOrigin, type LawExpedition, type LawExpeditionDocument, type LawExpeditionFromTemplate, type LawExpeditionRegistration, type LawExpeditionTemplate, type LawExpeditionTemplateRegistration, type LawStandaloneTaskRegistration, type ExpeditionPriority, type LawExpeditionTaskAddition, type LawExpeditionUpdate, type LawWorkTaskUpdate, LAW_SIGNATURE_STAGE, type LawSignatureChoice, type LawFieldCondition, type LawFieldMoment } from '@fokus/contracts';
@@ -553,12 +554,14 @@ export class ExpeditionService {
     // O modelo de tarefa dá a pontuação, o piso de prioridade, a regra de alocação e o prazo máximo; quem cria não os ajusta.
     let terms: ModelTaskTerms | undefined;
     let maximumDays = 0;
+    let deadlineRule: DeadlineRule = DEFAULT_DEADLINE_RULE;
     let modelName = '';
     if (input.taskModelId) {
       const model = (await new TaskModelService(this.pool).list(session, spaceId)).find((candidate) => candidate.id === input.taskModelId && candidate.status === 'active');
       const current = model?.versions.find((candidate) => candidate.number === model.currentVersion);
       if (!model || !current) throw new TypeError('Unknown task model.');
       maximumDays = current.maximumDays;
+      deadlineRule = current.deadlineRule;
       modelName = model.name;
       terms = { priority: effectivePriority('medium', current.minimumPriority), points: current.points, rules: current.rules, modelId: model.id,
         version: current.number, daysPerLevel: current.overdueDaysPerLevel, hasStages: current.stages.length > 0 };
@@ -569,7 +572,14 @@ export class ExpeditionService {
       throw new TypeError('Invalid standalone task.');
     }
     // O limite do modelo vale para o prazo pedido; o dia sem expediente só empurra o vencimento para o dia útil seguinte.
-    const dueAt = await this.businessDue(this.pool, session, requestedDue);
+    // Prazo em dias (do modelo ou pedido) passa pelo motor de prazos com a regra do modelo (REI-841) e guarda a origem da
+    // contagem, para ser recalculado quando a Agenda mudar. Prazo com data marcada só vai ao próximo dia em que o prazo corre.
+    const countedDays = input.dueAt === undefined ? (input.dueInDays ?? (terms ? maximumDays : undefined)) : undefined;
+    const deadlineStart = new Date();
+    const deadlineOrigin = countedDays === undefined ? null : { rule: deadlineRule, startedAt: deadlineStart, days: countedDays };
+    const dueAt = deadlineOrigin
+      ? await new DeadlineEngine(this.pool).count(session.tenant, deadlineStart, deadlineOrigin.days, deadlineOrigin.rule)
+      : await this.businessDue(this.pool, session, requestedDue);
     const initialStage = input.stage ?? 'pending';
     // Waiting for a signature is reached by asking for it, so that the request exists.
     if (initialStage === LAW_SIGNATURE_STAGE) throw new TypeError('Unknown initial stage.');
@@ -633,6 +643,9 @@ export class ExpeditionService {
         title, process.processId, terms?.priority ?? 'medium', process.confidentialityLevel, allocation.subject && session.issuer, allocation.subject,
         allocation.origin, awaitsConfirmation(allocation), allowSelfClaimWhenAllocated, dueAt,
       ]);
+      if (deadlineOrigin) await connection.execute(`UPDATE law_work_items SET deadline_rule = ?, deadline_started_at = ?, deadline_days = ?
+        WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND work_item_id = ?`,
+      [deadlineOrigin.rule, deadlineOrigin.startedAt, deadlineOrigin.days, session.tenant.organizationId, session.tenant.unitId, spaceId, id]);
       if (terms) await connection.execute(`INSERT INTO law_task_model_tracking
         (organization_id, unit_id, space_id, task_id, model_id, model_version_number, base_priority, days_per_level, stage_position)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, [session.tenant.organizationId, session.tenant.unitId, spaceId, id, terms.modelId,
@@ -1185,6 +1198,9 @@ export class ExpeditionService {
       await connection.execute(`UPDATE law_work_items SET title = ?, due_at = ?
         WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND work_item_id = ?`,
       [input.title ?? item.title, dueAt ?? item.dueAt, session.tenant.organizationId, session.tenant.unitId, spaceId, item.id]);
+      // Prazo marcado à mão deixa de ser contagem (REI-841): a mudança da Agenda não o recalcula mais.
+      if (changes.dueAt) await connection.execute(`UPDATE law_work_items SET deadline_rule = NULL, deadline_started_at = NULL, deadline_days = NULL
+        WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND work_item_id = ?`, [session.tenant.organizationId, session.tenant.unitId, spaceId, item.id]);
       await this.audit(connection, session, 'work.task.updated', 'work_item', item.id, { changes });
     });
   }

@@ -1978,13 +1978,13 @@ export function lawProfileMayHold(baseRole, permission) {
  * Central de avisos (REI-840). Avisos do sistema vêm de eventos de domínio (`emit` na API); `tasks` reúne os avisos de
  * tarefas, que já existiam e são calculados a partir do trabalho. O sino do shell lê os dois.
  */
-export const LAW_SYSTEM_NOTICE_TYPES = Object.freeze(['invite', 'permission_changed', 'deadline_adjusted', 'consultation_failed', 'test']);
+export const LAW_SYSTEM_NOTICE_TYPES = Object.freeze(['invite', 'permission_changed', 'deadline_adjusted', 'calendar_changed', 'consultation_failed', 'test']);
 export const LAW_NOTICE_PREFERENCE_TYPES = Object.freeze([...LAW_SYSTEM_NOTICE_TYPES, 'tasks']);
 export const LAW_NOTICE_CHANNELS = Object.freeze(['email', 'telegram', 'whatsapp']);
 export const LAW_NOTICE_FREQUENCIES = Object.freeze(['immediate', 'digest', 'off']);
 export const LAW_NOTICE_TYPE_LABELS = Object.freeze({
   invite: 'Convites para a unidade', permission_changed: 'Mudanças nos seus perfis e permissões', deadline_adjusted: 'Prazos ajustados pelo calendário',
-  consultation_failed: 'Falhas de consulta ao tribunal', test: 'Aviso de teste', tasks: 'Avisos de tarefas',
+  calendar_changed: 'Mudanças na agenda da unidade', consultation_failed: 'Falhas de consulta ao tribunal', test: 'Aviso de teste', tasks: 'Avisos de tarefas',
 });
 /** Padrão sem preferência gravada: e-mail em resumo, mensageiros na hora. Tarefas só vão no envio diário (sem `immediate`). */
 export function lawDefaultNoticeFrequency(type, channel) {
@@ -1993,4 +1993,68 @@ export function lawDefaultNoticeFrequency(type, channel) {
 }
 export function lawNoticeFrequencyAllowed(type, frequency) {
   return LAW_NOTICE_FREQUENCIES.includes(frequency) && !(type === 'tasks' && frequency === 'immediate');
+}
+
+/**
+ * Motor de prazos (REI-841). CPP_798: dias corridos, o vencimento em dia sem prazo vai ao próximo dia em que o prazo corre
+ * (CPP, art. 798, § 3º). CPC_219: só os dias em que o prazo corre são contados (CPC, art. 219), sem o dia do começo (art. 224).
+ */
+export const LAW_DEADLINE_RULES = Object.freeze(['CPP_798', 'CPC_219']);
+export const LAW_DEADLINE_RULE_LABELS = Object.freeze({ CPP_798: 'Dias corridos (CPP, art. 798)', CPC_219: 'Dias úteis (CPC, art. 219)' });
+/**
+ * Política de suspensão (REI-841): o evento da Agenda diz se suspende os prazos. Sem valor gravado, suspende quem fecha o
+ * expediente inteiro; meio expediente não suspende. É dado do evento, nunca exceção no código.
+ */
+export function lawEventSuspendsDeadlines(event) {
+  return typeof event.suspendsDeadlines === 'boolean' ? event.suspendsDeadlines : event.coverage === 'full';
+}
+
+const pad2 = (value) => String(value).padStart(2, '0');
+const shiftCivilDay = (day, count) => new Date(Date.parse(`${day}T00:00:00Z`) + count * 86_400_000).toISOString().slice(0, 10);
+
+/** Domingo de Páscoa (calendário gregoriano), pelo algoritmo de Meeus, Jones e Butcher. */
+export function lawEasterSunday(year) {
+  const a = year % 19;
+  const b = Math.floor(year / 100);
+  const c = year % 100;
+  const d = Math.floor(b / 4);
+  const e = b % 4;
+  const f = Math.floor((b + 8) / 25);
+  const g = Math.floor((b - f + 1) / 3);
+  const h = (19 * a + b - d - g + 15) % 30;
+  const i = Math.floor(c / 4);
+  const k = c % 4;
+  const l = (32 + 2 * e + 2 * i - h - k) % 7;
+  const m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const month = Math.floor((h + l - 7 * m + 114) / 31);
+  const day = ((h + l - 7 * m + 114) % 31) + 1;
+  return `${year}-${pad2(month)}-${pad2(day)}`;
+}
+
+/**
+ * Catálogo de feriados nacionais de um ano (REI-716, servidor desde REI-841): fixos (Lei 662/1949, Lei 6.802/1980,
+ * Lei 14.759/2023) e móveis pela Páscoa. É sugestão: a chefia revisa e importa para a unidade; estaduais e municipais
+ * da comarca são cadastrados à mão.
+ */
+export function lawNationalHolidays(year) {
+  const easter = lawEasterSunday(year);
+  const one = (startsOn, description, kind = 'national_holiday', coverage = 'full') => ({ startsOn, endsOn: startsOn, kind, description, coverage });
+  const list = [
+    one(`${year}-01-01`, 'Confraternização Universal'),
+    one(shiftCivilDay(easter, -48), 'Carnaval (segunda-feira)', 'optional_point'),
+    one(shiftCivilDay(easter, -47), 'Carnaval (terça-feira)', 'optional_point'),
+    one(shiftCivilDay(easter, -46), 'Quarta-feira de Cinzas (até as 14h)', 'optional_point', 'half'),
+    one(shiftCivilDay(easter, -2), 'Sexta-feira Santa'),
+    one(`${year}-04-21`, 'Tiradentes'),
+    one(`${year}-05-01`, 'Dia do Trabalho'),
+    one(shiftCivilDay(easter, 60), 'Corpus Christi', 'optional_point'),
+    one(`${year}-09-07`, 'Independência do Brasil'),
+    one(`${year}-10-12`, 'Nossa Senhora Aparecida'),
+    one(`${year}-11-02`, 'Finados'),
+    one(`${year}-11-15`, 'Proclamação da República'),
+    one(`${year}-11-20`, 'Dia da Consciência Negra'),
+    one(`${year}-12-25`, 'Natal'),
+    { startsOn: `${year}-12-20`, endsOn: `${year + 1}-01-06`, kind: 'recess', description: 'Recesso forense', coverage: 'full', optional: true },
+  ];
+  return list.sort((left, right) => left.startsOn.localeCompare(right.startsOn));
 }

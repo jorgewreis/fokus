@@ -3,6 +3,7 @@ import { UnitCalendar, addDays, type CalendarEvent } from './agenda.js';
 import { DEFAULT_UNIT_TIME_ZONE, activeUnitsIn, addCivilDays, safeTimeZone, zonedDay, zonedDayStart } from './unit-time-zone.js';
 import { recordAudit } from './audit-log.js';
 import { emit } from './domain-events.js';
+import type { LawDeadlineRule } from '@fokus/contracts';
 
 /**
  * Prazos e Agenda (REI-717). Os prazos continuam em dias corridos; o vencimento que cai em dia sem expediente da unidade
@@ -23,7 +24,8 @@ export const calendarDayOf = (instant: Date, zone: string = DEFAULT_UNIT_TIME_ZO
  */
 export function adjustToBusinessDay(calendar: UnitCalendar, due: Date): Date {
   const day = calendarDayOf(due, calendar.zone);
-  const next = calendar.nextBusinessDay(day);
+  // O vencimento vai ao próximo dia em que o prazo corre (REI-841): sem política gravada, é o próximo dia útil de sempre.
+  const next = calendar.nextDeadlineDay(day);
   if (next === day) return due;
   const sinceStart = due.getTime() - zonedDayStart(day, calendar.zone).getTime();
   return new Date(zonedDayStart(next, calendar.zone).getTime() + sinceStart);
@@ -35,6 +37,39 @@ export function overdueBusinessDays(calendar: UnitCalendar, due: Date, now: Date
   const today = calendarDayOf(now, calendar.zone);
   if (today <= dueDay) return 0;
   return calendar.businessDaysBetween(addDays(dueDay, 1), today);
+}
+
+/**
+ * Motor de prazos (REI-841): vencimento de `days` dias contados de `start`. CPP_798 em dias corridos com o fim levado ao próximo
+ * dia em que o prazo corre; CPC_219 só com os dias em que o prazo corre, sem o dia do começo, e fim fora de expediente reduzido.
+ */
+const DEADLINE_DAY_MS = 24 * 60 * 60 * 1000;
+
+/** O mesmo horário do relógio da unidade, em outro dia civil. */
+function atSameLocalTime(calendar: UnitCalendar, start: Date, day: string): Date {
+  const startDay = calendarDayOf(start, calendar.zone);
+  const sinceStart = start.getTime() - zonedDayStart(startDay, calendar.zone).getTime();
+  return new Date(zonedDayStart(day, calendar.zone).getTime() + sinceStart);
+}
+
+/** Vencimento de um prazo de `days` dias contado de `start`, pela regra dada, no calendário da unidade. */
+export function countDeadline(calendar: UnitCalendar, start: Date, days: number, rule: LawDeadlineRule = 'CPP_798'): Date {
+  if (!Number.isInteger(days) || days < 0 || days > 3650) throw new RangeError('Invalid deadline days.');
+  if (rule === 'CPP_798') return adjustToBusinessDay(calendar, new Date(start.getTime() + days * DEADLINE_DAY_MS));
+  let day = calendarDayOf(start, calendar.zone);
+  let counted = 0;
+  // Prazo de zero dias vence no próprio dia, se o prazo correr nele; senão no próximo em que corre.
+  if (days === 0) return atSameLocalTime(calendar, start, calendar.nextDeadlineDay(day));
+  for (let guard = 0; counted < days; guard += 1) {
+    if (guard > days + LOOKAHEAD_DAYS * 10) throw new RangeError('Deadline beyond the calendar.');
+    day = addCivilDays(day, 1);
+    if (calendar.isDeadlineDay(day)) counted += 1;
+  }
+  for (let guard = 0; calendar.isReducedDay(day); guard += 1) {
+    if (guard > LOOKAHEAD_DAYS) throw new RangeError('Deadline beyond the calendar.');
+    day = calendar.nextDeadlineDay(addCivilDays(day, 1));
+  }
+  return atSameLocalTime(calendar, start, day);
 }
 
 type Queryable = Pick<Pool, 'execute'> | Pick<PoolConnection, 'execute'>;
@@ -54,11 +89,13 @@ export async function unitToday(db: Queryable, scope: UnitScope, now: Date = new
 /** Carrega o calendário da unidade de `from` até `to` (datas AAAA-MM-DD), sem sessão: serve também às rotinas do servidor. */
 export async function loadUnitCalendar(db: Queryable, scope: UnitScope, from: string, to: string): Promise<UnitCalendar> {
   const zone = await unitZoneOf(db, scope);
-  const [rows] = await db.execute<Array<RowDataPacket & Pick<CalendarEvent, 'coverage'> & { startsOn: string; endsOn: string }>>(
-    `SELECT DATE_FORMAT(starts_on, '%Y-%m-%d') AS startsOn, DATE_FORMAT(ends_on, '%Y-%m-%d') AS endsOn, coverage
+  const [rows] = await db.execute<Array<RowDataPacket & Pick<CalendarEvent, 'coverage'> & { startsOn: string; endsOn: string; suspendsDeadlines?: number | boolean | null }>>(
+    `SELECT DATE_FORMAT(starts_on, '%Y-%m-%d') AS startsOn, DATE_FORMAT(ends_on, '%Y-%m-%d') AS endsOn, coverage,
+       suspends_deadlines AS suspendsDeadlines
      FROM law_unit_calendar_events WHERE organization_id = ? AND unit_id = ? AND starts_on <= ? AND ends_on >= ?`,
   [scope.organizationId, scope.unitId, to, from]);
-  return new UnitCalendar(rows, zone);
+  return new UnitCalendar(rows.map((row) => ({ ...row, suspendsDeadlines: row.suspendsDeadlines === null || row.suspendsDeadlines === undefined
+    ? null : Boolean(row.suspendsDeadlines) })), zone);
 }
 
 /** Calendário que cobre os vencimentos dados e a procura do próximo dia útil depois deles. */
@@ -78,7 +115,18 @@ export async function absentSubjectsOn(db: Queryable, scope: UnitScope, day: str
 type OpenTaskRow = RowDataPacket & {
   organizationId: string; unitId: string; spaceId: string; taskId: string; dueAt: Date;
   assigneeIssuer?: string | null; assigneeSubject?: string | null; processId?: string | null;
+  /** Origem da contagem (REI-841): presente, o prazo é recontado inteiro pela regra; ausente, só vai ao próximo dia em que corre. */
+  deadlineRule?: string | null; deadlineStartedAt?: Date | null; deadlineDays?: number | null;
 };
+
+/** O vencimento certo da tarefa no calendário atual: recontado pela regra quando há origem, senão só levado ao dia em que o prazo corre. */
+export function expectedDue(calendar: UnitCalendar, task: Pick<OpenTaskRow, 'dueAt' | 'deadlineRule' | 'deadlineStartedAt' | 'deadlineDays'>): Date {
+  const rule = task.deadlineRule;
+  if ((rule === 'CPP_798' || rule === 'CPC_219') && task.deadlineStartedAt && task.deadlineDays !== null && task.deadlineDays !== undefined) {
+    return countDeadline(calendar, new Date(task.deadlineStartedAt), Number(task.deadlineDays), rule);
+  }
+  return adjustToBusinessDay(calendar, new Date(task.dueAt));
+}
 
 /**
  * Transição (REI-717): leva ao próximo dia útil as tarefas abertas cujo vencimento caiu em dia sem expediente, com registro
@@ -98,13 +146,14 @@ export class DeadlineAdjuster {
   async run(scope?: UnitScope): Promise<number> {
     const [rows] = await this.pool.execute<OpenTaskRow[]>(`SELECT wi.organization_id AS organizationId, wi.unit_id AS unitId,
         wi.space_id AS spaceId, wi.work_item_id AS taskId, wi.due_at AS dueAt,
-        wi.assignee_issuer AS assigneeIssuer, wi.assignee_subject AS assigneeSubject, COALESCE(parent.process_id, wi.process_id) AS processId
+        wi.assignee_issuer AS assigneeIssuer, wi.assignee_subject AS assigneeSubject, COALESCE(parent.process_id, wi.process_id) AS processId,
+        wi.deadline_rule AS deadlineRule, wi.deadline_started_at AS deadlineStartedAt, wi.deadline_days AS deadlineDays
       FROM law_work_items AS wi
       LEFT JOIN law_work_items AS parent ON parent.organization_id = wi.organization_id AND parent.unit_id = wi.unit_id
         AND parent.space_id = wi.space_id AND parent.work_item_id = wi.parent_item_id
       JOIN law_workflow_states AS s ON s.organization_id = wi.organization_id AND s.unit_id = wi.unit_id AND s.space_id = wi.space_id
         AND s.workflow_id = wi.workflow_id AND s.state_id = wi.state_id AND s.is_terminal = FALSE
-      WHERE wi.due_at IS NOT NULL AND wi.parent_item_id IS NOT NULL
+      WHERE wi.due_at IS NOT NULL AND (wi.parent_item_id IS NOT NULL OR wi.deadline_rule IS NOT NULL)
         AND (? IS NULL OR (wi.organization_id = ? AND wi.unit_id = ?))`,
     [scope?.organizationId ?? null, scope?.organizationId ?? null, scope?.unitId ?? null]);
     const byUnit = new Map<string, OpenTaskRow[]>();
@@ -112,8 +161,9 @@ export class DeadlineAdjuster {
     let adjusted = 0;
     for (const tasks of byUnit.values()) {
       const unit = { organizationId: tasks[0]!.organizationId, unitId: tasks[0]!.unitId };
-      const calendar = await loadCalendarFor(this.pool, unit, tasks.map((task) => new Date(task.dueAt)));
-      const moves = tasks.map((task) => ({ task, to: adjustToBusinessDay(calendar, new Date(task.dueAt)) }))
+      const calendar = await loadCalendarFor(this.pool, unit, tasks.flatMap((task) => [new Date(task.dueAt),
+        ...(task.deadlineStartedAt ? [new Date(task.deadlineStartedAt)] : [])]));
+      const moves = tasks.map((task) => ({ task, to: expectedDue(calendar, task) }))
         .filter(({ task, to }) => to.getTime() !== new Date(task.dueAt).getTime());
       if (!moves.length) continue;
       const connection = await this.pool.getConnection();
@@ -125,13 +175,14 @@ export class DeadlineAdjuster {
           [to, task.organizationId, task.unitId, task.spaceId, task.taskId, task.dueAt]);
           if ((updated as unknown as { affectedRows: number }).affectedRows !== 1) continue;
           await recordAudit(connection, { organizationId: task.organizationId, unitId: task.unitId, issuer: 'system', subject: 'unit-calendar' }, { action: 'work.task.updated', resourceType: 'work_item', resourceId: task.taskId, data: {
-            reason: 'unit_calendar', changes: { dueAt: { from: new Date(task.dueAt).toISOString(), to: to.toISOString() } },
+            reason: 'unit_calendar', ...(task.deadlineRule ? { deadlineRule: task.deadlineRule } : {}),
+            changes: { dueAt: { from: new Date(task.dueAt).toISOString(), to: to.toISOString() } },
           } });
           // Quem responde pela tarefa recebe o aviso (REI-840); o aviso é de processo, então respeita o sigilo de quem lê.
           if (task.assigneeIssuer && task.assigneeSubject) {
             await emit(connection, { type: 'deadline_adjusted', organizationId: task.organizationId, unitId: task.unitId,
               recipients: [{ issuer: task.assigneeIssuer, subject: task.assigneeSubject }], processId: task.processId ?? null,
-              link: '/expedicoes/tarefas', title: `Um prazo de tarefa foi levado ao dia útil seguinte (${calendarDayOf(to, calendar.zone).split('-').reverse().join('/')}).`,
+              link: '/expedicoes/tarefas', title: `Um prazo de tarefa foi recalculado pela agenda da unidade: vence em ${calendarDayOf(to, calendar.zone).split('-').reverse().join('/')}.`,
               dedupeKey: `deadline:${task.taskId}:${to.toISOString()}` });
           }
           adjusted += 1;
