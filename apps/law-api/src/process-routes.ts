@@ -141,7 +141,7 @@ export function registerProcessRoutes(app: FastifyInstance, pool: Pool, cpfSecre
     return processes.update(session, authorization.role, request.params.cnj, { ...base, ...named, ...cleared });
   });
 
-  app.put<{ Params: { cnj: string }; Body: { text: string } }>('/processes/:cnj/situation', {
+  app.put<{ Params: { cnj: string }; Body: { text: string; origin?: 'datajud' | 'manual' } }>('/processes/:cnj/situation', {
     schema: { params: cnjParams, body: lawProcessSituationInputSchema },
     config: { permission: 'process.create' },
   }, async (request, reply) => {
@@ -153,7 +153,8 @@ export function registerProcessRoutes(app: FastifyInstance, pool: Pool, cpfSecre
     }
     const process = await processes.findByCnj(session, authorization.role, request.params.cnj);
     if (!process) return reply.code(404).send({ error: 'process_not_found' });
-    const outcome = await lists.setManualSituation(session, process.id, text);
+    const origin = request.body.origin === 'datajud' ? 'datajud' : 'manual';
+    const outcome = await lists.setManualSituation(session, process.id, text, origin);
     if (outcome === 'not_found') return reply.code(404).send({ error: 'process_not_found' });
     return reply.code(204).send();
   });

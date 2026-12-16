@@ -292,14 +292,14 @@ test('shows the latest DataJud movement as the situation and still lets the unit
   await expect(edit.getByLabel('Situação da unidade')).toHaveValue('Em andamento');
   await shot(page, 'detalhe-editando-situacao');
   await edit.getByRole('button', { name: 'Salvar' }).click();
-  await expect.poll(() => calls.find((call) => call.key === `PUT /processes/${cnj}/situation`)?.body).toEqual({ text: 'Em andamento' });
+  await expect.poll(() => calls.find((call) => call.key === `PUT /processes/${cnj}/situation`)?.body).toEqual({ text: 'Em andamento', origin: 'manual' });
 
   await page.getByRole('button', { name: cnj2 }).click();
   await expect(detail.getByRole('heading', { name: cnj2 })).toBeVisible();
   await detail.getByRole('button', { name: 'Editar situação' }).click();
   await detail.getByLabel('Situação da unidade').selectOption('Em andamento');
   await detail.getByRole('form', { name: 'Alterar situação' }).getByRole('button', { name: 'Salvar' }).click();
-  await expect.poll(() => calls.find((call) => call.key === `PUT /processes/${cnj2}/situation`)?.body).toEqual({ text: 'Em andamento' });
+  await expect.poll(() => calls.find((call) => call.key === `PUT /processes/${cnj2}/situation`)?.body).toEqual({ text: 'Em andamento', origin: 'manual' });
 });
 
 test('registers a process by CNJ number and secrecy level, then starts the background lookup', async ({ page }) => {
@@ -758,7 +758,7 @@ test('keeps the open panel situation after saving while the list reloads', async
   await detail.getByLabel('Situação da unidade').selectOption('Em andamento');
   await detail.getByRole('form', { name: 'Alterar situação' }).getByRole('button', { name: 'Salvar' }).click();
   await expect.poll(() => calls.find((call) => call.key === `PUT /processes/${cnj2}/situation`)?.body)
-    .toEqual({ text: 'Em andamento' });
+    .toEqual({ text: 'Em andamento', origin: 'manual' });
   await expect(detail.getByRole('region', { name: 'Cadastro' })).toContainText('Em andamento');
   await expect(detail.getByRole('form', { name: 'Alterar situação' })).toHaveCount(0);
   await expect(detail).toBeVisible();

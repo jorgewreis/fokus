@@ -316,7 +316,11 @@ export const LAW_PROCESS_UNIT_SITUATIONS = Object.freeze([
 
 export const lawProcessSituationInputSchema = {
   type: 'object', additionalProperties: false, required: ['text'],
-  properties: { text: { type: 'string', maxLength: 120 } },
+  properties: {
+    text: { type: 'string', maxLength: 120 },
+    // Origem da gravação (REI-851): confirmação da sugestão DataJud ou escolha manual da unidade.
+    origin: { type: 'string', enum: ['datajud', 'manual'] },
+  },
 };
 
 /**
