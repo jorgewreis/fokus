@@ -3,6 +3,7 @@ import type { Pool, RowDataPacket } from 'mysql2/promise';
 import type { FastifyInstance } from 'fastify';
 import { INTERNAL_NONCE_PATTERN, mysqlInternalNonceRegistry, type InternalNonceRegistry } from './internal-request-nonce.js';
 import { lockOrganizationUnit } from './production-policy-lock.js';
+import { hasOtherActiveAdministrator, isActiveAdministrator } from './unit-administrators.js';
 
 /** Papéis do Law aceitos na projeção. A correspondência com os perfis do Cloud fica no próprio Cloud. */
 export const PROJECTED_LAW_ROLES = ['administrator', 'lead', 'server'] as const;
@@ -93,6 +94,8 @@ export function registerUnitProjectionRoutes(app: FastifyInstance, pool: Pool, o
         return reply.code(422).send({ error: 'unit_not_found' });
       }
 
+      const member = { issuer: parsed.issuer, subject: parsed.subject, organizationId: parsed.organizationId, unitId: parsed.unitId };
+      const wasAdministrator = await isActiveAdministrator(connection, member);
       await connection.execute(`INSERT INTO law_user_unit_assignments (issuer, subject, organization_id, unit_id, status)
         VALUES (?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE status = VALUES(status)`,
       [parsed.issuer, parsed.subject, parsed.organizationId, parsed.unitId, parsed.roleCode ? 'active' : 'suspended']);
@@ -118,6 +121,13 @@ export function registerUnitProjectionRoutes(app: FastifyInstance, pool: Pool, o
         await connection.execute(`UPDATE law_user_unit_roles SET status = 'suspended'
           WHERE issuer = ? AND subject = ? AND organization_id = ? AND unit_id = ?`,
         [parsed.issuer, parsed.subject, parsed.organizationId, parsed.unitId]);
+      }
+
+      // A unidade não fica sem administrador ativo: se a origem rebaixou ou suspendeu a última pessoa administradora, nada
+      // é gravado. O Cloud só registra a falha; a administração continua com essa pessoa até outra assumir.
+      if (wasAdministrator && !await isActiveAdministrator(connection, member) && !await hasOtherActiveAdministrator(connection, member)) {
+        await connection.rollback();
+        return reply.code(409).send({ error: 'last_administrator' });
       }
 
       // A auditoria exige que o ator tenha lotação na unidade (chave estrangeira); o ator é o próprio servidor projetado, já gravado acima.

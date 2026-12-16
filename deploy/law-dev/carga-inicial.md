@@ -29,7 +29,7 @@ Rodar de novo o mesmo arquivo não grava nada: o que já está igual é mantido,
 - setor já preenchido (com responsável, suplente ou fila): responsável, suplente, fila e cargo ficam como estão. Só um setor vazio, como o Cartório e o Gabinete criados ao abrir a tela de setores, recebe o que veio do arquivo;
 - modelo de tarefa ou de expedição que já existe: fica como está, e a carga não publica versão nova.
 
-Nesses casos o registro conta como "mantido" e o relatório traz um aviso com o código (seção 6). Para mudar o que já existe, use a tela. A exceção são as **pessoas**: os perfis de quem está no arquivo passam a ser exatamente os do arquivo, porque a lotação vem da planilha da Vara, como a projeção do Cloud. Quem não está no arquivo não é tocado.
+Nesses casos o registro conta como "mantido" e o relatório traz um aviso com o código (seção 6). Para mudar o que já existe, use a tela. Vale também para os **perfis** das pessoas: quem já tem perfil na unidade fica com o que está no banco, mesmo que o arquivo diga outra coisa (aviso `profiles_differ_kept`). Rodar a carga de novo nunca desfaz uma troca de perfil feita pela chefia. Quem não está no arquivo não é tocado.
 
 ## 2. Preparar o arquivo a partir da planilha
 
@@ -47,7 +47,7 @@ Topo do arquivo:
 
 Uma linha da planilha vira um item de lista:
 
-- **Pessoas** (`members`): `subject` é o identificador da conta no Fokus Cloud (o id `USR...`), nunca o CPF nem o id do site antigo. Para achá-lo, a mesma consulta do `provision-member.sh`, no banco do Cloud: `SELECT id FROM users WHERE LOWER(email) = '<e-mail>' AND status = 'ativa'`. Quem ainda não tem conta ativa fica de fora até ter. `profiles` são os perfis na unidade: `judge` (magistrado), `lead` (chefia), `server` (servidor), `administrator` (gestão do sistema), ou um perfil próprio já cadastrado na tela. Uma pessoa pode ter mais de um, por exemplo `["lead", "administrator"]`. `displayName` é opcional: só aparece até o primeiro login, e nunca troca um nome que já veio do Cloud. O CPF não entra no arquivo: o vínculo é gravado no primeiro login. Para quem já está lotado, os perfis passam a ser exatamente os do arquivo; a troca que deixaria a unidade sem administrador ativo, ou um servidor em mais de um setor, é recusada. Quem está com a lotação ou o papel suspenso na unidade é pulado (`member_suspended`): a carga só reativa com a opção `--reactivate-suspended`, usada de propósito, depois de conferir na planilha que a pessoa volta à Vara.
+- **Pessoas** (`members`): `subject` é o identificador da conta no Fokus Cloud (o id `USR...`), nunca o CPF nem o id do site antigo. Para achá-lo, a mesma consulta do `provision-member.sh`, no banco do Cloud: `SELECT id FROM users WHERE LOWER(email) = '<e-mail>' AND status = 'ativa'`. Quem ainda não tem conta ativa fica de fora até ter. `profiles` são os perfis na unidade: `judge` (magistrado), `lead` (chefia), `server` (servidor), `administrator` (gestão do sistema), ou um perfil próprio já cadastrado na tela. Uma pessoa pode ter mais de um, por exemplo `["lead", "administrator"]`. `displayName` é opcional: só aparece até o primeiro login, e nunca troca um nome que já veio do Cloud. O CPF não entra no arquivo: o vínculo é gravado no primeiro login. Os perfis do arquivo só valem para quem ainda não tem nenhum na unidade; quem já tem fica com os seus, e a troca se faz pela tela. Dar perfil de servidor a quem já está em mais de um setor é recusado (`profile_leaves_many_sectors`). Quem está com a lotação ou o papel suspenso na unidade é pulado (`member_suspended`): a carga só reativa com a opção `--reactivate-suspended`, usada de propósito, depois de conferir na planilha que a pessoa volta à Vara.
 - **Espaços** (`spaces`): no piloto, um só: `{ "spaceId": "expedicoes-1vcrime-ilheus", "code": "expedicoes", "name": "Expedições" }`.
 - **Setores** (`sectors`): `name` ("Cartório", "Gabinete"), `headTitle` (cargo do chefe; ausente mantém o atual), `responsible` e `deputy` (o `subject` de cada um), `queue` (ordem de distribuição). Responsável e suplente têm de ser pessoas diferentes e estar na lista de pessoas ou já lotadas. Servidor atua em um setor só; chefia e magistrado podem estar em vários.
 - **Modelos de tarefa** (`taskModels`): `maximumDays` é o prazo em dias, `points` a pontuação (1 a 5), `minimumPriority` o piso: `low` (baixa), `medium` (média), `high` (alta), `urgent` (urgente), `critical` (crítica). Opcionais: `overdueDaysPerLevel` (dias de atraso para subir um nível; padrão 5) e `rules` (alocação: `{ "criterion": "least_loaded", "role": "server" }`, `{ "criterion": "role", "role": "lead" }` ou `{ "criterion": "user", "assigneeSubject": "<subject>" }`).
@@ -73,7 +73,7 @@ Localmente, a partir de `apps/law-api`, com as variáveis `LAW_DATABASE_*` de um
 npm run initial-load -- --input scripts/initial-load.example.json --dry-run
 ```
 
-O ensaio não roda as regras que só o serviço confere na hora de gravar, como servidor já presente em outro setor do banco. Essas recusas aparecem na execução, como registros pulados. A regra do último administrador vale também no ensaio, considerando as trocas do próprio arquivo, e é conferida de novo na execução, dentro da transação.
+O ensaio não roda as regras que só o serviço confere na hora de gravar, como servidor já presente em outro setor do banco. Essas recusas aparecem na execução, como registros pulados. A carga não tira a administração de ninguém: perfis já existentes são mantidos, inclusive nas lotações antigas que só têm o papel principal. A unidade precisa manter ao menos um administrador ativo, e essa regra vale para todas as trocas feitas depois, pela tela ou pelo Cloud.
 
 Opções do script:
 
@@ -135,7 +135,6 @@ O relatório JSON (`--report`, modo 600) traz as mesmas contagens, a lista de pu
 | `confidential_not_queued` | esperado: processo com sigilo não vai ao DataJud |
 | `parent_not_loaded` | o registro de que este depende foi pulado; corrigir o de cima |
 | `member_suspended` | a pessoa está suspensa na unidade; se ela volta mesmo, rodar com `--reactivate-suspended` |
-| `last_administrator` | a troca deixaria a unidade sem administrador ativo; dar a administração a outra pessoa antes |
 
 Avisos (o registro foi mantido como estava no banco):
 
@@ -145,6 +144,7 @@ Avisos (o registro foi mantido como estava no banco):
 | `sector_differs_kept` | o setor já está preenchido com outra pessoa, fila ou cargo; vale o da tela |
 | `task_model_differs_kept`, `expedition_template_differs_kept` | o modelo já existe com outros termos; vale o da tela, sem versão nova |
 | `process_sector_differs_kept` | o processo já foi movido de setor depois da carga; fica onde está |
+| `profiles_differ_kept` | a pessoa já tem perfis na unidade, diferentes dos do arquivo; valem os da tela. Para trocar, use a tela de perfis |
 
 ## 7. Auditoria
 

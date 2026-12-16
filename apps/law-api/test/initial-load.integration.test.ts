@@ -285,29 +285,52 @@ integration('initial load in isolated MySQL (REI-693)', { timeout: 180_000 }, ()
     expect(reactivated.verification?.ok).toBe(true);
   });
 
-  it('never leaves the unit without an active administrator', async () => {
-    const admins = async () => {
-      const [rows] = await pool.execute<RowDataPacket[]>(`SELECT subject FROM law_user_unit_role_profiles WHERE organization_id = ? AND unit_id = ? AND role_code = 'administrator'
-        ORDER BY subject`, [organizationId, unitId]);
-      return rows.map((row) => row.subject as string);
+  it('keeps the profiles a person already has: the file never changes them, not even the administration', async () => {
+    const profilesOf = async (subject: string) => {
+      const [rows] = await pool.execute<RowDataPacket[]>(`SELECT profile_key AS code FROM law_user_unit_role_profiles WHERE organization_id = ? AND unit_id = ?
+        AND subject = ? ORDER BY profile_key`, [organizationId, unitId, subject]);
+      return rows.map((row) => row.code as string);
     };
-    // Primeiro, dois administradores: USRsintetico0002 (chefia) e USRsintetico0005 (servidor).
-    const two = syntheticInput();
-    two.members[4] = { ...two.members[4]!, profiles: ['server', 'administrator'] };
-    expect(outcomes(await run(pool, two, { dryRun: false, sampleSize: 0 }), 'members')).toMatchObject({ updated: 1, created: 0 });
-    expect(await admins()).toEqual(['USRsintetico0002', 'USRsintetico0005']);
-
-    // O arquivo tira a administração dos dois: o primeiro sai, o segundo fica, no ensaio e na execução.
-    const none = syntheticInput();
-    none.members[1] = { ...none.members[1]!, profiles: ['lead'] };
-    none.members[4] = { ...none.members[4]!, profiles: ['server'] };
-    for (const dryRun of [true, false]) {
-      const report = await run(pool, none, { dryRun, sampleSize: 0 });
-      expect(outcomes(report, 'members')).toEqual({ created: 0, kept: 4, updated: 1, skipped: 3 });
-      expect(report.skipped.filter((item) => item.entity === 'members').map((item) => `${item.ref}:${item.reason}`))
-        .toEqual(['members[4]:last_administrator', 'members[6]:unknown_profile', 'members[7]:invalid_subject']);
+    const differs = (report: InitialLoadReport) => report.warnings.map((line) => line.split(' - ')[0]).filter((code) => code?.endsWith('profiles_differ_kept'));
+    // Pela tela, depois da carga: a chefia dá a administração a USRsintetico0005, que no arquivo é só servidora.
+    const { AuthorizationService } = await import('../src/authorization.js');
+    await new AuthorizationService(pool, 'synthetic-secret').setMemberProfiles(director, 'USRsintetico0005', ['server', 'administrator']);
+    // O arquivo também muda: tira a administração do diretor, o que antes deixaria a unidade com um administrador só.
+    const changed = syntheticInput();
+    changed.members[1] = { ...changed.members[1]!, profiles: ['lead'] };
+    const before = await snapshot();
+    for (const [input, warned] of [[syntheticInput(), ['members[4]']], [changed, ['members[1]', 'members[4]']]] as const) {
+      for (const dryRun of [true, false]) {
+        const report = await run(pool, input, { dryRun, sampleSize: 100 });
+        expect(await snapshot()).toBe(before);
+        expect(outcomes(report, 'members')).toEqual({ created: 0, kept: 6, updated: 0, skipped: 2 });
+        expect(differs(report)).toEqual(warned.map((ref) => `${ref}: profiles_differ_kept`));
+        if (!dryRun) expect(report.verification?.ok).toBe(true);
+      }
     }
-    expect(await admins()).toEqual(['USRsintetico0005']);
+    expect(await profilesOf('USRsintetico0005')).toEqual(['administrator', 'server']);
+    expect(await profilesOf('USRsintetico0002')).toEqual(['administrator', 'lead']);
+
+    // Quem está lotado mas ainda não tem perfil na unidade recebe o do arquivo.
+    for (const table of ['law_user_unit_role_profiles', 'law_user_unit_roles']) {
+      await pool.execute(`DELETE FROM ${table} WHERE organization_id = ? AND unit_id = ? AND subject = 'USRsintetico0006'`, [organizationId, unitId]);
+    }
+    const filled = await run(pool, syntheticInput(), { dryRun: false, sampleSize: 100 });
+    expect(outcomes(filled, 'members')).toEqual({ created: 0, kept: 5, updated: 1, skipped: 2 });
+    expect(differs(filled)).toEqual(['members[4]: profiles_differ_kept']);
+    expect(await profilesOf('USRsintetico0006')).toEqual(['server']);
+    expect(filled.verification?.ok).toBe(true);
+
+    // Lotação antiga, só com o papel principal de administrador e sem linhas de perfil: vale como administradora, e o
+    // arquivo (que diz servidor) não tira a administração; a carga só grava a linha de perfil que faltava.
+    await pool.execute(`DELETE FROM law_user_unit_role_profiles WHERE organization_id = ? AND unit_id = ? AND subject = 'USRsintetico0006'`, [organizationId, unitId]);
+    await pool.execute(`UPDATE law_user_unit_roles SET role_code = 'administrator', profile_code = NULL WHERE organization_id = ? AND unit_id = ?
+      AND subject = 'USRsintetico0006'`, [organizationId, unitId]);
+    const legacy = await run(pool, syntheticInput(), { dryRun: false, sampleSize: 100 });
+    expect(outcomes(legacy, 'members')).toEqual({ created: 0, kept: 5, updated: 1, skipped: 2 });
+    expect(differs(legacy)).toEqual(['members[4]: profiles_differ_kept', 'members[5]: profiles_differ_kept']);
+    expect(await profilesOf('USRsintetico0006')).toEqual(['administrator']);
+    expect(legacy.verification?.ok).toBe(true);
   });
 
   it('runs as a script: validates the file, rehearses with --dry-run and writes the report', async () => {
