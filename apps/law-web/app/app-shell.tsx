@@ -253,16 +253,17 @@ function SessionShell({ pathname, initialSession, children }: { pathname: string
       pathname={pathname}
       permissions={ready?.authorization?.moduleEnabled ? ready.authorization.permissions : []}
       unit={ready ? ready.session.unitName ?? 'Unidade sem nome cadastrado' : null}
-      user={ready && (<>
-        {/* Central de avisos (REI-840): fica no shell, independente de módulo. A sessão de suporte não tem avisos próprios. */}
-        {!ready.session.support && <NoticeBell />}
+      user={ready && (
         <div className="app-topbar__user" role="group" aria-label="Sua sessão">
+          {/* Central de avisos (REI-840): no shell, independente de módulo, e junto do perfil para não se separar dele
+              quando a barra quebra em telas estreitas. A sessão de suporte não tem avisos próprios. */}
+          {!ready.session.support && <NoticeBell />}
           <ProfileSwitcher authorization={ready.authorization} onLogout={logout} leaving={leaving}>
             <span className="app-topbar__avatar" aria-hidden="true">{ready.session.displayName ? initials(ready.session.displayName) : '?'}</span>
             <span className="app-topbar__identity"><strong>{userName}</strong><small>{identifier ? `${role} · ${identifier}` : role}</small></span>
           </ProfileSwitcher>
         </div>
-      </>)}
+      )}
     >
       {manyProfiles && <ProfileSwitchNotice />}
       {ready?.session.support && (
