@@ -1469,3 +1469,42 @@ export interface LawSector {
   health: LawSectorHealth;
 }
 export interface LawSectorInput { name: string; headTitle: string | null; responsibleSubject: string | null; deputySubject: string | null; queue: readonly string[] }
+
+/** Permissões do Law (REI-837): a lista vem de `LAW_PERMISSION_CATALOG`. */
+export type LawPermissionId =
+  | 'work.read' | 'work.create' | 'work.update' | 'work.assign' | 'work.confirm_assignment' | 'work.catalog.manage'
+  | 'process.read' | 'process.create' | 'person.read' | 'person.manage' | 'profiles.read' | 'profiles.manage'
+  | 'unit.policies.manage' | 'substitutes.manage' | 'process.inclusions.manage' | 'audit.read' | 'agenda.manage'
+  | 'absences.manage' | 'subscription.read' | 'members.invite' | 'process.catalog.manage' | 'person.delete';
+export type LawPermissionGroupId = 'work' | 'governance' | 'agenda';
+export interface LawPermissionCatalogEntry { id: LawPermissionId; label: string; group: LawPermissionGroupId | null }
+export declare const LAW_PERMISSION_CATALOG: readonly LawPermissionCatalogEntry[];
+export declare const LAW_PERMISSION_IDS: readonly LawPermissionId[];
+export declare const LAW_PERMISSION_GROUPS: readonly { id: LawPermissionGroupId; title: string }[];
+
+/** Módulos assináveis do manifesto (REI-837). */
+export type LawModuleKey = 'expedicoes' | 'processos' | 'pessoas' | 'pessoas.reus';
+export interface LawApiNestedRule { under: string; segment: string }
+export interface LawModuleManifestEntry<K extends string = LawModuleKey> {
+  key: K;
+  name: string;
+  shortName: string;
+  mark: string;
+  webBase: string;
+  readPermission: LawPermissionId;
+  planCodes: readonly string[];
+  requires: readonly K[];
+  apiPrefixes: readonly string[];
+  apiNested: readonly LawApiNestedRule[];
+  addon?: boolean;
+}
+export declare const LAW_MODULE_MANIFEST: readonly LawModuleManifestEntry[];
+export declare const LAW_CORE_MODULE: { key: 'sistema'; name: string; shortName: 'Sistema'; mark: string; webBase: string; readPermission: LawPermissionId };
+export declare const LAW_CORE_API_PREFIXES: readonly string[];
+export declare const LAW_CORE_API_NESTED: readonly LawApiNestedRule[];
+export declare function lawModuleForApiPath<K extends string = LawModuleKey>(pathname: string, manifest?: readonly LawModuleManifestEntry<K>[]): K | null;
+export interface LawPlanSnapshot { status: string; modules: ReadonlyArray<{ code: string; status: string }> }
+export type LawModulePlanDecision<K extends string = LawModuleKey> =
+  | { allowed: true }
+  | { allowed: false; module: K; reason: 'not_in_plan' | 'inactive'; status: string | null };
+export declare function lawModulePlanDecision<K extends string = LawModuleKey>(plan: LawPlanSnapshot | null, key: K, manifest?: readonly LawModuleManifestEntry<K>[]): LawModulePlanDecision<K>;

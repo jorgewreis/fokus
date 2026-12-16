@@ -1782,3 +1782,113 @@ export function isLawPersonListItem(value) {
     && (document === null || (isRecord(document) && onlyKeys(document, ['type', 'masked'])
       && LAW_PERSON_DOCUMENT_TYPES.includes(document.type) && nonEmptyString(document.masked, 32)));
 }
+
+/**
+ * Manifesto dos módulos do Fokus Law (REI-837). Um módulo se registra só aqui: o menu, a paleta, os cartões do
+ * Início, a matriz de perfis, o mapa de rotas da API e os códigos de plano saem desta lista.
+ *
+ * - `planCodes`: códigos do catálogo do Cloud que liberam o módulo; `requires`: módulos que precisam vir junto.
+ * - `apiPrefixes`: primeiro segmento das rotas da API do módulo; `apiNested`: rotas aninhadas de outro recurso
+ *   (`/processes/:id/people` é de Pessoas). `segment: '*'` vale para qualquer subrecurso que nenhuma outra regra pegue.
+ * - `addon`: adicional sem entrada própria no menu (Réus vive dentro de Pessoas).
+ */
+export const LAW_MODULE_MANIFEST = Object.freeze([
+  Object.freeze({
+    key: 'expedicoes', name: 'Gestão de Expedições', shortName: 'Expedições', mark: 'E', webBase: '/expedicoes', readPermission: 'work.read',
+    planCodes: Object.freeze(['expedicoes', 'tarefas']), requires: Object.freeze(['processos']),
+    apiPrefixes: Object.freeze(['work-items', 'ordering-weights']), apiNested: Object.freeze([{ under: 'workspaces', segment: '*' }]),
+  }),
+  Object.freeze({
+    key: 'processos', name: 'Gestão de Processos', shortName: 'Processos', mark: 'P', webBase: '/processos', readPermission: 'process.read',
+    planCodes: Object.freeze(['processos']), requires: Object.freeze([]),
+    apiPrefixes: Object.freeze(['processes', 'process-sectors', 'sector-move-acts']), apiNested: Object.freeze([{ under: 'workspaces', segment: 'sectors' }]),
+  }),
+  Object.freeze({
+    key: 'pessoas', name: 'Gestão de Contatos', shortName: 'Pessoas', mark: 'C', webBase: '/pessoas', readPermission: 'person.read',
+    planCodes: Object.freeze(['contatos']), requires: Object.freeze([]),
+    apiPrefixes: Object.freeze(['people']), apiNested: Object.freeze([{ under: 'processes', segment: 'people' }]),
+  }),
+  Object.freeze({
+    key: 'pessoas.reus', name: 'Réus', shortName: 'Réus', mark: 'R', webBase: '/pessoas', readPermission: 'person.read', addon: true,
+    planCodes: Object.freeze(['pessoas.reus']), requires: Object.freeze(['pessoas']), apiPrefixes: Object.freeze([]), apiNested: Object.freeze([]),
+  }),
+]);
+
+/** Núcleo da unidade (Gestão do Sistema): sempre contratado, sem código de plano. */
+export const LAW_CORE_MODULE = Object.freeze({
+  key: 'sistema', name: 'Gestão do Sistema', shortName: 'Sistema', mark: 'S', webBase: '/sistema', readPermission: 'profiles.read',
+});
+
+/** Primeiro segmento das rotas da API do núcleo (sessão, saúde, integração interna, unidade, perfis, agenda, Início e espaços). */
+export const LAW_CORE_API_PREFIXES = Object.freeze([
+  'agenda', 'auth', 'authorization', 'cnj-tables', 'health', 'home', 'internal', 'me', 'unit', 'workspaces',
+]);
+/** Subrecursos do espaço que são da unidade (membros do espaço seguem a unidade, não um módulo). */
+export const LAW_CORE_API_NESTED = Object.freeze([{ under: 'workspaces', segment: 'members' }]);
+
+/**
+ * Módulo dono de uma rota da API, pelo caminho, ou `null` para o núcleo. Ordem: subrecurso exato de um módulo, subrecurso
+ * do núcleo, subrecurso curinga, prefixo do módulo.
+ */
+export function lawModuleForApiPath(pathname, manifest = LAW_MODULE_MANIFEST) {
+  const [first, second, third] = String(pathname).split('?')[0].split('/').filter(Boolean);
+  if (first && second && third) {
+    const exact = manifest.find((entry) => entry.apiNested.some((rule) => rule.under === first && rule.segment === third));
+    if (exact) return exact.key;
+    if (LAW_CORE_API_NESTED.some((rule) => rule.under === first && rule.segment === third)) return null;
+    const wildcard = manifest.find((entry) => entry.apiNested.some((rule) => rule.under === first && rule.segment === '*'));
+    if (wildcard) return wildcard.key;
+  }
+  return manifest.find((entry) => entry.apiPrefixes.includes(first))?.key ?? null;
+}
+
+/**
+ * Se a assinatura libera o módulo e os que ele exige. Sem dados do Cloud, fora da situação normal ou sem módulo
+ * listado, nada é bloqueado: a habilitação do Law continua decidindo. O motivo diz qual módulo falta e por quê.
+ */
+export function lawModulePlanDecision(plan, key, manifest = LAW_MODULE_MANIFEST) {
+  if (!plan || !['active', 'grace'].includes(plan.status) || plan.modules.length === 0) return { allowed: true };
+  const byKey = new Map(manifest.map((entry) => [entry.key, entry]));
+  const entry = byKey.get(key);
+  if (!entry) return { allowed: true };
+  for (const needed of [...entry.requires, key]) {
+    const codes = byKey.get(needed)?.planCodes ?? [];
+    const owned = plan.modules.filter((module) => codes.includes(module.code));
+    if (owned.some((module) => module.status === 'active')) continue;
+    return { allowed: false, module: needed, reason: owned.length > 0 ? 'inactive' : 'not_in_plan', status: owned[0]?.status ?? null };
+  }
+  return { allowed: true };
+}
+
+/** Catálogo das permissões do Law: rótulo e grupo na matriz de perfis. Sem grupo, a permissão vem do perfil base e não se edita. */
+export const LAW_PERMISSION_CATALOG = Object.freeze([
+  { id: 'work.read', label: 'Consultar tarefas e expedições', group: 'work' },
+  { id: 'work.create', label: 'Criar tarefas e expedições', group: 'work' },
+  { id: 'work.update', label: 'Atualizar tarefas e etapas', group: 'work' },
+  { id: 'work.assign', label: 'Atribuir responsáveis', group: 'work' },
+  { id: 'work.confirm_assignment', label: 'Confirmar atribuições', group: 'work' },
+  { id: 'work.catalog.manage', label: 'Gerenciar tipos e fluxos', group: 'work' },
+  { id: 'process.read', label: 'Consultar processos', group: 'work' },
+  { id: 'process.create', label: 'Criar processos', group: 'work' },
+  { id: 'process.catalog.manage', label: 'Gerenciar setores dos processos', group: 'work' },
+  { id: 'person.delete', label: 'Excluir contatos sem vínculo com processo', group: 'work' },
+  { id: 'person.read', label: 'Consultar contatos', group: null },
+  { id: 'person.manage', label: 'Cadastrar e editar contatos', group: null },
+  { id: 'process.inclusions.manage', label: 'Conceder acesso a itens sigilosos', group: 'governance' },
+  { id: 'profiles.read', label: 'Consultar perfis da unidade', group: 'governance' },
+  { id: 'profiles.manage', label: 'Gerenciar perfis e permissões', group: 'governance' },
+  { id: 'unit.policies.manage', label: 'Gerenciar políticas da unidade', group: 'governance' },
+  { id: 'subscription.read', label: 'Consultar a assinatura da unidade', group: 'governance' },
+  { id: 'members.invite', label: 'Convidar e cadastrar pessoas', group: 'governance' },
+  { id: 'substitutes.manage', label: 'Gerenciar substituições', group: 'governance' },
+  { id: 'audit.read', label: 'Consultar a auditoria', group: 'governance' },
+  { id: 'agenda.manage', label: 'Gerenciar feriados e dias sem expediente', group: 'agenda' },
+  { id: 'absences.manage', label: 'Gerenciar afastamentos de servidores', group: 'agenda' },
+].map((entry) => Object.freeze(entry)));
+export const LAW_PERMISSION_IDS = Object.freeze(LAW_PERMISSION_CATALOG.map((entry) => entry.id));
+/** Grupos da matriz de perfis, na ordem em que aparecem. */
+export const LAW_PERMISSION_GROUPS = Object.freeze([
+  Object.freeze({ id: 'work', title: 'Expedições, processos e tarefas' }),
+  Object.freeze({ id: 'governance', title: 'Acesso e governança' }),
+  Object.freeze({ id: 'agenda', title: 'Agenda da unidade' }),
+]);

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { Pool, PoolConnection, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
 import type { LawSession } from '@fokus/auth';
 import { createCpfIdentityHash, isValidCpf } from '@fokus/auth';
-import type { LawSystemSummary } from '@fokus/contracts';
+import { LAW_PERMISSION_IDS, type LawSystemSummary } from '@fokus/contracts';
 import { lockOrganizationUnit } from './production-policy-lock.js';
 import { AuthorizationDeniedError, UnitPolicyDeniedError, InvalidAssignmentError, WorkItemNotFoundError, WorkItemClosedError, ProcessInclusionTargetNotFoundError, InvalidRoleProfileError, RoleProfileNotFoundError, UnitMemberNotFoundError, ActiveProfileUnavailableError, LastAdministratorError, InvalidMemberCpfError, MemberCpfAlreadyLinkedError } from './authorization-errors.js';
 import { activeSectorNamesOf, ProfileLeavesManySectorsError, sectorsBlockingProfileChange } from './profile-sectors.js';
@@ -10,12 +10,8 @@ export * from './authorization-errors.js';
 
 export const LAW_ROLES = ['administrator', 'judge', 'lead', 'server'] as const;
 export type LawRole = typeof LAW_ROLES[number];
-export const LAW_PERMISSIONS = [
-  'work.read', 'work.create', 'work.update', 'work.assign', 'work.confirm_assignment',
-  'work.catalog.manage', 'process.read', 'process.create', 'person.read', 'person.manage',
-  'profiles.read', 'profiles.manage', 'unit.policies.manage', 'substitutes.manage', 'process.inclusions.manage', 'audit.read',
-  'agenda.manage', 'absences.manage', 'subscription.read', 'members.invite', 'process.catalog.manage', 'person.delete',
-] as const;
+/** Permissões do Law: a lista e os rótulos vêm do catálogo único em @fokus/contracts (REI-837). */
+export const LAW_PERMISSIONS = LAW_PERMISSION_IDS;
 export type LawPermission = typeof LAW_PERMISSIONS[number];
 export const LAW_MODULE = 'fokus_law';
 export type LawRoleProfile = {

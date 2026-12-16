@@ -1,60 +1,42 @@
 import type { FastifyInstance } from 'fastify';
 import type { Pool, RowDataPacket } from 'mysql2/promise';
+import { LAW_MODULE_MANIFEST, lawModuleForApiPath, lawModulePlanDecision, type LawModuleKey, type LawModuleManifestEntry, type LawPlanSnapshot } from '@fokus/contracts';
 
 /**
- * Chaves de habilitação por módulo do Fokus Law (REI-703). A assinatura da unidade, que o Cloud envia ao Law,
- * lista os módulos contratados pelo código do catálogo do Cloud. Cada chave abaixo diz quais códigos a liberam.
- * Expedições exige Processos e Réus exige Pessoas. Réus é um adicional: só vale se a assinatura o listar.
+ * Chaves de habilitação por módulo do Fokus Law (REI-703), vindas do manifesto único (REI-837): a assinatura da unidade,
+ * que o Cloud envia ao Law, lista os módulos contratados pelo código do catálogo do Cloud, e o manifesto diz quais
+ * códigos liberam cada chave, de quais módulos ela depende e quais rotas da API são dela.
  */
-export type LawModuleKey = 'processos' | 'pessoas' | 'expedicoes' | 'pessoas.reus';
+export type { LawModuleKey };
 
-export const MODULE_PLAN_CODES: Readonly<Record<LawModuleKey, readonly string[]>> = {
-  processos: ['processos'],
-  pessoas: ['contatos'],
-  expedicoes: ['expedicoes', 'tarefas'],
-  'pessoas.reus': ['pessoas.reus'],
-};
+export const MODULE_PLAN_CODES: Readonly<Record<LawModuleKey, readonly string[]>> =
+  Object.fromEntries(LAW_MODULE_MANIFEST.map((entry) => [entry.key, entry.planCodes])) as Record<LawModuleKey, readonly string[]>;
 
 /** Módulos que precisam estar habilitados junto com o módulo. */
-export const MODULE_REQUIRES: Readonly<Partial<Record<LawModuleKey, readonly LawModuleKey[]>>> = {
-  expedicoes: ['processos'],
-  'pessoas.reus': ['pessoas'],
-};
+export const MODULE_REQUIRES: Readonly<Partial<Record<LawModuleKey, readonly LawModuleKey[]>>> =
+  Object.fromEntries(LAW_MODULE_MANIFEST.filter((entry) => entry.requires.length > 0).map((entry) => [entry.key, entry.requires]));
 
-export type PlanSnapshot = { status: string; modules: ReadonlyArray<{ code: string; status: string }> } | null;
+export type PlanSnapshot = LawPlanSnapshot | null;
 
-export type ModuleDecision = { allowed: true } | { allowed: false; module: LawModuleKey; reason: 'not_in_plan' | 'inactive' };
+export type ModuleDecision<K extends string = LawModuleKey> = { allowed: true } | { allowed: false; module: K; reason: 'not_in_plan' | 'inactive' };
 
 /**
  * Decide se a unidade pode usar o módulo. Sem dados do Cloud, com a assinatura fora da situação normal ou sem nenhum módulo
  * listado, nada é bloqueado aqui, como no menu: a validade da habilitação continua sendo decidida pela habilitação do Law.
  */
-export function decideModule(plan: PlanSnapshot, key: LawModuleKey): ModuleDecision {
-  if (!plan || !['active', 'grace'].includes(plan.status) || plan.modules.length === 0) return { allowed: true };
-  for (const needed of [...(MODULE_REQUIRES[key] ?? []), key]) {
-    const owned = plan.modules.filter((entry) => MODULE_PLAN_CODES[needed].includes(entry.code));
-    if (owned.some((entry) => entry.status === 'active')) continue;
-    return { allowed: false, module: needed, reason: owned.length > 0 ? 'inactive' : 'not_in_plan' };
-  }
-  return { allowed: true };
+export function decideModule<K extends string = LawModuleKey>(plan: PlanSnapshot, key: K,
+  manifest: readonly LawModuleManifestEntry<K>[] = LAW_MODULE_MANIFEST as unknown as readonly LawModuleManifestEntry<K>[]): ModuleDecision<K> {
+  const decision = lawModulePlanDecision(plan, key, manifest);
+  return decision.allowed ? decision : { allowed: false, module: decision.module, reason: decision.reason };
 }
 
-const SHARED_WORKSPACE_PARTS = new Set(['sectors', 'members']);
-
 /**
- * Módulo dono de uma rota, pelo caminho. Rotas da unidade (Sistema, Agenda, perfis), do usuário e do Painel geral não pertencem
- * a um módulo. Setores e membros do espaço seguem Processos e a unidade, mesmo vivendo sob /workspaces.
+ * Módulo dono de uma rota, pelo caminho (manifesto). Rotas da unidade (Sistema, Agenda, perfis), do usuário e do Painel geral
+ * não pertencem a um módulo. Setores e membros do espaço seguem Processos e a unidade, mesmo vivendo sob /workspaces.
  */
-export function moduleForPath(pathname: string): LawModuleKey | null {
-  const parts = pathname.split('/').filter(Boolean);
-  const [first, second, third] = parts;
-  // As pessoas de um processo vêm do cadastro de Pessoas: a rota segue o módulo Pessoas.
-  if (first === 'processes' && third === 'people') return 'pessoas';
-  if (first === 'processes' || first === 'process-sectors' || first === 'sector-move-acts') return 'processos';
-  if (first === 'people') return 'pessoas';
-  if (first === 'work-items' || first === 'ordering-weights') return 'expedicoes';
-  if (first === 'workspaces' && second && third) return third === 'sectors' ? 'processos' : SHARED_WORKSPACE_PARTS.has(third) ? null : 'expedicoes';
-  return null;
+export function moduleForPath<K extends string = LawModuleKey>(pathname: string,
+  manifest: readonly LawModuleManifestEntry<K>[] = LAW_MODULE_MANIFEST as unknown as readonly LawModuleManifestEntry<K>[]): K | null {
+  return lawModuleForApiPath(pathname, manifest);
 }
 
 const CACHE_MS = 30_000;
@@ -80,19 +62,21 @@ export class ModuleAccessService {
     return plan;
   }
 
-  async decide(tenant: { organizationId: string; unitId: string }, key: LawModuleKey): Promise<ModuleDecision> {
-    return decideModule(await this.plan(tenant.organizationId, tenant.unitId), key);
+  async decide<K extends string = LawModuleKey>(tenant: { organizationId: string; unitId: string }, key: K,
+    manifest?: readonly LawModuleManifestEntry<K>[]): Promise<ModuleDecision<K>> {
+    return decideModule(await this.plan(tenant.organizationId, tenant.unitId), key, manifest);
   }
 }
 
 /** Recusa, em toda rota de módulo, a unidade cujo plano não inclui o módulo (403 `module_not_in_plan`). */
-export function registerModuleGate(app: FastifyInstance, service: ModuleAccessService): void {
+export function registerModuleGate<K extends string = LawModuleKey>(app: FastifyInstance, service: ModuleAccessService,
+  manifest?: readonly LawModuleManifestEntry<K>[]): void {
   app.addHook('onRequest', async (request, reply) => {
     const session = request.lawSession;
     if (!session || session.support || request.method === 'OPTIONS') return;
-    const key = moduleForPath(request.url.split('?')[0] ?? '');
+    const key = moduleForPath(request.url.split('?')[0] ?? '', manifest);
     if (!key) return;
-    const decision = await service.decide(session.tenant, key);
+    const decision = await service.decide(session.tenant, key, manifest);
     if (decision.allowed) return;
     reply.header('Cache-Control', 'no-store').code(403).send({ error: 'module_not_in_plan', module: decision.module, reason: decision.reason });
   });

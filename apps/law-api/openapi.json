@@ -120,20 +120,20 @@
                         "work.catalog.manage",
                         "process.read",
                         "process.create",
+                        "process.catalog.manage",
+                        "person.delete",
                         "person.read",
                         "person.manage",
+                        "process.inclusions.manage",
                         "profiles.read",
                         "profiles.manage",
                         "unit.policies.manage",
-                        "substitutes.manage",
-                        "process.inclusions.manage",
-                        "audit.read",
-                        "agenda.manage",
-                        "absences.manage",
                         "subscription.read",
                         "members.invite",
-                        "process.catalog.manage",
-                        "person.delete"
+                        "substitutes.manage",
+                        "audit.read",
+                        "agenda.manage",
+                        "absences.manage"
                       ]
                     }
                   }
@@ -337,20 +337,20 @@
                         "work.catalog.manage",
                         "process.read",
                         "process.create",
+                        "process.catalog.manage",
+                        "person.delete",
                         "person.read",
                         "person.manage",
+                        "process.inclusions.manage",
                         "profiles.read",
                         "profiles.manage",
                         "unit.policies.manage",
-                        "substitutes.manage",
-                        "process.inclusions.manage",
-                        "audit.read",
-                        "agenda.manage",
-                        "absences.manage",
                         "subscription.read",
                         "members.invite",
-                        "process.catalog.manage",
-                        "person.delete"
+                        "substitutes.manage",
+                        "audit.read",
+                        "agenda.manage",
+                        "absences.manage"
                       ]
                     }
                   }
