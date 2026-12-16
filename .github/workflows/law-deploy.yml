@@ -90,10 +90,11 @@ jobs:
         id: release
         run: echo "release=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
+      # Sem cache: npm de inputs.ref (branch arbitrário) não pode gravar no cache
+      # compartilhado do default branch (CodeQL: Cache Poisoning via untrusted code).
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
-          cache: npm
       - run: npm ci
       - run: npm run typecheck
       - run: npm run test:law-api
