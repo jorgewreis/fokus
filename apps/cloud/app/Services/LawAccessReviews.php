@@ -23,9 +23,7 @@ final class LawAccessReviews
 
     public const DECISIONS = ['confirmar', 'alterar', 'revogar'];
 
-    public function __construct(private readonly LawAuthorizationService $authorization, private readonly LawUnitProjection $projection)
-    {
-    }
+    public function __construct(private readonly LawAuthorizationService $authorization, private readonly LawUnitProjection $projection) {}
 
     public static function periodOf(CarbonImmutable $day): string
     {

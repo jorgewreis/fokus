@@ -21,9 +21,7 @@ final class LawAccessLifecycle
 {
     public const EXPIRED_REASON = 'validade_vencida';
 
-    public function __construct(private readonly LawAuthorizationService $authorization, private readonly LawUnitProjection $projection)
-    {
-    }
+    public function __construct(private readonly LawAuthorizationService $authorization, private readonly LawUnitProjection $projection) {}
 
     /**
      * Dia civil de comparação. O padrão é o fuso mais a oeste do país, para que o último dia já tenha terminado em

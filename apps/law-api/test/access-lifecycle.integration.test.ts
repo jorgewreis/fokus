@@ -18,7 +18,7 @@ const subject = 'lifecycle-synthetic';
 const organizationId = 'synthetic-org';
 const unitId = 'synthetic-unit';
 const cpfHash = 'e'.repeat(64);
-const secret = 'segredo-sintetico-do-ciclo-de-vida-com-mais-de-32-bytes';
+const secret = 'synthetic-projection-secret-32-characters';
 const HOUR = 60 * 60 * 1000;
 
 integration('ciclo de vida de acesso no MySQL (REI-845)', { timeout: 60_000 }, () => {

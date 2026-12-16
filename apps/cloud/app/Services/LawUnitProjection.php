@@ -60,7 +60,7 @@ final class LawUnitProjection
             // MySQL e SQLite devolvem a data em formatos diferentes; o Law espera AAAA-MM-DD.
             $row->valid_until = $row->valid_until !== null ? substr((string) $row->valid_until, 0, 10) : null;
             // O último administrador ativo vai sem data de término, para o Law não cortar o acesso (LawAccessLifecycle).
-            $membership = (object) ['status' => $row->status, 'deleted_at' => $row->deleted_at, 'company_membership_id' => $row->company_membership_id,
+            $membership = (object) ['id' => $row->id, 'status' => $row->status, 'deleted_at' => $row->deleted_at, 'company_membership_id' => $row->company_membership_id,
                 'law_access_role_id' => $row->law_access_role_id, 'valid_until' => $row->valid_until, 'law_unit_id' => $row->cloud_unit_id, 'company_id' => $row->company_id];
             $validUntil = $active && app(LawAccessLifecycle::class)->protectedFromExpiry($membership) ? null : $row->valid_until;
             if ($this->send((string) $row->subject, (string) $row->law_organization_id, (string) $row->law_unit_id, $roleCode, $row->bond_type, $validUntil)) {

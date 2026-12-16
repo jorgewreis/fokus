@@ -3,8 +3,8 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use App\Services\PrefixedUlid;
 use App\Services\LawAuthorizationService;
+use App\Services\PrefixedUlid;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -59,13 +59,13 @@ class LawUnitController extends Controller
         $id = PrefixedUlid::make('LUN');
         DB::transaction(function () use ($companyId, $name, $request, $id, $authorization): void {
             DB::table('law_units')->insert([
-            'id' => $id,
-            'company_id' => $companyId,
-            'name' => $name,
-            'status' => 'ativo',
-            'created_by' => $request->user()->id,
-            'created_at' => now(),
-            'updated_at' => now(),
+                'id' => $id,
+                'company_id' => $companyId,
+                'name' => $name,
+                'status' => 'ativo',
+                'created_by' => $request->user()->id,
+                'created_at' => now(),
+                'updated_at' => now(),
             ]);
             $authorization->provisionUnitRoles($companyId, $id, $request->user()->id);
         });
@@ -104,7 +104,9 @@ class LawUnitController extends Controller
 
         DB::transaction(function () use ($unitId, $companyId, $name, $status, $institution): void {
             DB::table('law_units')->where('id', $unitId)->where('company_id', $companyId)->update([...$institution, 'name' => $name, 'status' => $status, 'updated_at' => now()]);
-            if ($status !== 'ativo') DB::table('law_user_active_units')->where('company_id', $companyId)->where('law_unit_id', $unitId)->delete();
+            if ($status !== 'ativo') {
+                DB::table('law_user_active_units')->where('company_id', $companyId)->where('law_unit_id', $unitId)->delete();
+            }
         });
 
         return response()->json([...$institution, 'id' => $unitId, 'name' => $name, 'status' => $status]);

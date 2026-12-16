@@ -7,8 +7,8 @@ use App\Mail\FokusLawSystemMail;
 use App\Models\User;
 use App\Services\AuditRecorder;
 use App\Services\LawAccessLifecycle;
-use App\Services\LawUnitProjection;
 use App\Services\LawAuthorizationService;
+use App\Services\LawUnitProjection;
 use App\Services\PrefixedUlid;
 use App\Support\BrazilianDocuments;
 use App\Support\DryRunRollback;
@@ -196,8 +196,10 @@ class CompanyUserController extends Controller
                 }
                 $auth->sendToken($user, $existing ? 'membership_acceptance' : 'password_creation', $existing ? '/aceitar-vinculo' : '/criar-senha', ['membership_id' => $id]);
                 $after = [
-                    'status' => 'pendente', 'law_assignments' => array_map(fn ($assignment): array => ['unit_id' => $assignment['unit_id'], 'role_id' => $assignment['role_id'],
-                        'bond_type' => $assignment['bond_type'] ?? null, 'valid_until' => $assignment['valid_until'] ?? null], $assignments),
+                    'status' => 'pendente', 'law_assignments' => array_map(fn ($assignment): array => [
+                        'unit_id' => $assignment['unit_id'], 'role_id' => $assignment['role_id'],
+                        'bond_type' => $assignment['bond_type'] ?? null, 'valid_until' => $assignment['valid_until'] ?? null,
+                    ], $assignments),
                 ];
                 if ($batchId !== null) {
                     $after['batch_id'] = $batchId;
@@ -348,8 +350,10 @@ class CompanyUserController extends Controller
         abort_unless($updated, 409, 'O acesso deste setor foi alterado por outra pessoa. Atualize a tela e tente novamente.');
         $this->audit($companyId, $request->user()->id, 'law_unit_membership', $lawMembership->id, 'update',
             ['role_id' => $lawMembership->law_access_role_id, 'status' => $lawMembership->status, 'bond_type' => $lawMembership->bond_type, 'valid_until' => $currentValidUntil],
-            ['role_id' => $data['law_access_role_id'] ?? $lawMembership->law_access_role_id, 'status' => $data['status'] ?? $lawMembership->status, 'law_unit_id' => $data['law_unit_id'],
-                'bond_type' => $bondType, 'valid_until' => $validUntil]);
+            [
+                'role_id' => $data['law_access_role_id'] ?? $lawMembership->law_access_role_id, 'status' => $data['status'] ?? $lawMembership->status,
+                'law_unit_id' => $data['law_unit_id'], 'bond_type' => $bondType, 'valid_until' => $validUntil,
+            ]);
         // REI-845: o Law recebe a mudança na hora (suspensão encerra as sessões; nova data reabre o acesso).
         app(LawUnitProjection::class)->forMembership($membership);
 
