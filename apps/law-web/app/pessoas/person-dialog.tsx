@@ -2,6 +2,8 @@
 
 import {
   LAW_BRAZIL_STATES,
+  LAW_ORGAN_MAX_DEPTH,
+  LAW_ORGAN_PATH_SEPARATOR,
   LAW_PERSON_DOCUMENT_TYPES_BY_NATURE,
   LAW_PERSON_LIST_MAX,
   LAW_PERSON_NATURES,
@@ -10,7 +12,7 @@ import {
   type LawPersonDocumentType,
 } from '@fokus/contracts';
 import { useQuery } from '@tanstack/react-query';
-import { useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
 import { lawQuery } from '../../lib/law-query';
 import { Button, Checkbox, DataTable, Dialog, fieldErrors, LoadingState } from '@fokus/ui';
@@ -21,7 +23,8 @@ import {
   type Draft, type EntryList, type Entries,
 } from './person-form-model';
 
-import { phoneDigitsOf, usePersonProcesses, placeholders, COMPANY_LIMIT, useCompanies, companyChoices, Section, EntryBox, EntryItems, EntryItem } from './person-parts';
+import { phoneDigitsOf, usePersonProcesses, placeholders, COMPANY_LIMIT, useCompanies, companyChoices, useParentOptions, organLabel, Section, EntryBox, EntryItems, EntryItem } from './person-parts';
+import { OrganStructurePanel } from './organ-tree';
 import { addDays, todayInCourt } from '../../lib/dates';
 import { useLawSession } from '../session-context';
 
@@ -33,11 +36,20 @@ const failures: Record<string, string> = {
   defendant_underage: 'Este contato está vinculado como réu em um processo e não pode constar como menor de 18 anos. Confira a data de nascimento.',
   person_has_links: 'Este contato tem vínculos (processos ou sócios) e não pode ser excluído. Remova os vínculos primeiro.',
   permission_denied: 'Seu perfil não permite alterar contatos.',
+  // Hierarquia entre órgãos (REI-799): cada recusa da API diz o motivo.
+  organ_cycle: 'Um órgão não pode ficar abaixo dele mesmo nem de um subordinado seu. Escolha outro órgão superior.',
+  organ_too_deep: `A estrutura de órgãos tem no máximo ${LAW_ORGAN_MAX_DEPTH} níveis. Com este órgão superior, o ramo passaria disso. Escolha um órgão mais alto na árvore.`,
+  organ_parent_not_found: 'O órgão superior escolhido não está mais no cadastro desta unidade. Escolha outro.',
+  organ_parent_not_legal: 'O órgão superior precisa ser uma pessoa jurídica.',
+  organ_child_not_legal: 'Só pessoa jurídica tem órgão superior.',
+  organ_conflict: 'Outra pessoa estava alterando a estrutura de órgãos ao mesmo tempo. Salve de novo.',
+  person_has_subordinates: 'Este órgão tem subordinados e não pode ser excluído. Na aba Estrutura, abra cada subordinado e mude ou retire o órgão superior dele.',
 };
 
 const PENDING_ENTRIES = 'Há dados digitados que ainda não foram adicionados à lista. Adicione-os ou limpe os campos antes de salvar.';
 
-export type PersonDialogTarget = { mode: 'create' } | { mode: 'open'; personId: string };
+/** `parent`: no cadastro de um subordinado (REI-799), o órgão superior já vem escolhido, com o caminho até ele. */
+export type PersonDialogTarget = { mode: 'create'; parent?: { id: string; label: string } } | { mode: 'open'; personId: string };
 
 /**
  * Ficha da pessoa física ou jurídica (REI-701): dados, documentos, endereços, telefones, e-mails e, na física, os
@@ -45,9 +57,11 @@ export type PersonDialogTarget = { mode: 'create' } | { mode: 'open'; personId: 
  * definido no vínculo com cada processo. Enquanto salva, a ficha não fecha (nem pelo Esc), para que a resposta não
  * caia numa ficha aberta depois.
  */
-export function PersonDialog({ target, canManage, canDelete = false, onCancel, onSaved, onDeleted }: {
+export function PersonDialog({ target, canManage, canDelete = false, onCancel, onSaved, onDeleted, onNavigate }: {
   target: PersonDialogTarget;
   canManage: boolean;
+  /** Abre outra ficha ou o cadastro de um subordinado no lugar desta, pela aba Estrutura (REI-799). */
+  onNavigate?: (target: PersonDialogTarget) => void;
   /** Permissão efetiva de exclusão, sujeita à integridade dos vínculos na API (REI-746/820). */
   canDelete?: boolean;
   onCancel: () => void;
@@ -77,16 +91,18 @@ export function PersonDialog({ target, canManage, canDelete = false, onCancel, o
         </div>
       )}
       {loaded.status === 'ready' && (
-        <PersonForm title={title} person={loaded.person} editable={canManage} canDelete={canDelete} onCancel={onCancel} onSaved={onSaved} onDeleted={onDeleted}
-          onBusy={(value) => { busy.current = value; }} />
+        <PersonForm key={target.mode === 'open' ? target.personId : `new-${target.parent?.id ?? ''}`} title={title} person={loaded.person} parentPreset={target.mode === 'create' ? target.parent ?? null : null} editable={canManage} canDelete={canDelete}
+          onCancel={onCancel} onSaved={onSaved} onDeleted={onDeleted} onNavigate={onNavigate} onBusy={(value) => { busy.current = value; }} />
       )}
     </Dialog>
   );
 }
 
-function PersonForm({ title, person, editable, canDelete, onCancel, onSaved, onDeleted, onBusy }: {
+function PersonForm({ title, person, parentPreset, editable, canDelete, onCancel, onSaved, onDeleted, onNavigate, onBusy }: {
   title: string;
   person: LawPersonDetail | null;
+  parentPreset: { id: string; label: string } | null;
+  onNavigate?: (target: PersonDialogTarget) => void;
   editable: boolean;
   canDelete: boolean;
   onCancel: () => void;
@@ -94,7 +110,8 @@ function PersonForm({ title, person, editable, canDelete, onCancel, onSaved, onD
   onDeleted?: (person: LawPersonDetail) => void;
   onBusy: (busy: boolean) => void;
 }) {
-  const [draft, setDraft] = useState<Draft>(() => draftOf(person));
+  const [initialDraft] = useState<Draft>(() => (parentPreset ? { ...draftOf(null), nature: 'legal', parentId: parentPreset.id } : draftOf(person)));
+  const [draft, setDraft] = useState<Draft>(initialDraft);
   const [tried, setTried] = useState(false);
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -133,6 +150,34 @@ function PersonForm({ title, person, editable, canDelete, onCancel, onSaved, onD
   const companies = useCompanies(editable && !legal, companyQuery, person);
   const companyOptions = companyChoices(companies, [...draft.companies.map((company) => company.companyId), entries.companies.companyId]);
   const companyLabel = (id: string) => companyOptions.find((option) => option.id === id)?.name ?? companies.names.get(id) ?? id;
+
+  // Órgão superior (REI-799): busca no servidor, com o caminho de cada opção; o escolhido fica nas opções mesmo fora da busca.
+  const [parentQuery, setParentQuery] = useState('');
+  const [parentLabels, setParentLabels] = useState<ReadonlyMap<string, string>>(
+    () => new Map([...(person?.parent ? [[person.parent.id, person.parent.label] as const] : []), ...(parentPreset ? [[parentPreset.id, parentPreset.label] as const] : [])]));
+  const parents = useParentOptions(editable && legal, parentQuery, person?.id ?? null,
+    draft.parentId ? { id: draft.parentId, label: parentLabels.get(draft.parentId) ?? draft.parentId } : null);
+  // A ficha de um órgão tem as abas Cadastro e Estrutura; o cadastro novo só o campo Órgão superior.
+  const hasStructure = person !== null && person.nature === 'legal';
+  const [tab, setTab] = useState<'cadastro' | 'estrutura'>('cadastro');
+  const [leaving, setLeaving] = useState<PersonDialogTarget | null>(null);
+  const dirty = JSON.stringify(draft) !== JSON.stringify(initialDraft)
+    || (Object.keys(entries) as EntryList[]).some((list) => !isEntryBlank(list, entries[list]));
+  // Abrir outra ficha descarta o que foi digitado aqui: com alterações, a pessoa confirma antes.
+  const go = (target: PersonDialogTarget) => { if (dirty) setLeaving(target); else onNavigate?.(target); };
+  const showTab = (next: 'cadastro' | 'estrutura') => { setTab(next); setLeaving(null); };
+  const changeParent = () => {
+    setTab('cadastro');
+    setLeaving(null);
+    requestAnimationFrame(() => document.getElementById('person-parent')?.focus());
+  };
+  const moveTab = (event: KeyboardEvent<HTMLButtonElement>) => {
+    if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
+    event.preventDefault();
+    const next = tab === 'cadastro' ? 'estrutura' : 'cadastro';
+    showTab(next);
+    document.getElementById(`person-tab-${next}`)?.focus();
+  };
 
   // Consulta do CEP (ViaCEP pela API): com os oito dígitos, preenche logradouro, bairro, cidade e UF e leva ao número.
   // Como pede o dicionário de domínio, o que o CEP devolveu fica bloqueado até o CEP mudar; o que veio vazio segue editável.
@@ -278,8 +323,18 @@ function PersonForm({ title, person, editable, canDelete, onCancel, onSaved, onD
   const invalid = fields.described;
 
   return (
+    <>
+    <h2>{title}</h2>
+    {hasStructure && (
+      <div className="people-tabs" role="tablist" aria-label="Seções da ficha">
+        {(['cadastro', 'estrutura'] as const).map((id) => (
+          <button key={id} id={`person-tab-${id}`} type="button" role="tab" aria-selected={tab === id} aria-controls={`person-panel-${id}`}
+            tabIndex={tab === id ? 0 : -1} onClick={() => showTab(id)} onKeyDown={moveTab}>{id === 'cadastro' ? 'Cadastro' : 'Estrutura'}</button>
+        ))}
+      </div>
+    )}
+    <div id="person-panel-cadastro" role={hasStructure ? 'tabpanel' : undefined} aria-labelledby={hasStructure ? 'person-tab-cadastro' : undefined} hidden={tab !== 'cadastro'}>
     <form onSubmit={(event) => void submit(event)} noValidate>
-      <h2>{title}</h2>
       <p className="panel-note">Dados da própria pessoa. O papel em cada processo (réu, vítima, testemunha…) é definido no vínculo com o processo.</p>
       <fieldset className="people-form" disabled={!editable || saving}>
         {person ? (
@@ -338,6 +393,34 @@ function PersonForm({ title, person, editable, canDelete, onCancel, onSaved, onD
           )}
           {error('birthplace')}
         </Section>
+
+        {legal && (
+          <Section title="Órgão superior">
+            {/* O Enter na busca só busca: não grava a ficha. */}
+            <label>Buscar órgão superior
+              <input type="search" value={parentQuery} maxLength={255} placeholder="Nome ou razão social do órgão"
+                onChange={(event) => setParentQuery(event.target.value)}
+                onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); event.stopPropagation(); } }} />
+            </label>
+            <label>Órgão superior
+              <select id="person-parent" value={draft.parentId}
+                onChange={(event) => {
+                  const id = event.target.value;
+                  const label = parents.options.find((option) => option.id === id)?.label;
+                  if (label) setParentLabels((current) => new Map(current).set(id, label));
+                  set('parentId', id);
+                }}>
+                <option value="">Nenhum (órgão de nível mais alto)</option>
+                {parents.options.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
+              </select>
+            </label>
+            {parents.status === 'failed' && <p className="panel-error">Não foi possível carregar os órgãos da unidade.</p>}
+            <p className="panel-note">
+              Opcional. Cada opção mostra o caminho até o órgão ({`Polícia Civil${LAW_ORGAN_PATH_SEPARATOR}DPM${LAW_ORGAN_PATH_SEPARATOR}1ª DT`}).
+              A estrutura tem no máximo {LAW_ORGAN_MAX_DEPTH} níveis, e este órgão e os seus subordinados não aparecem na lista.
+            </p>
+          </Section>
+        )}
 
         <Section title="Documentos" empty="Nenhum documento informado." count={draft.documents.length}
           onAdd={editable ? () => openEntry('documents') : undefined} addLabel="Novo documento" adding={showing('documents')} addId={plusId('documents')}>
@@ -606,5 +689,26 @@ function PersonForm({ title, person, editable, canDelete, onCancel, onSaved, onD
         </div>
       )}
     </form>
+    </div>
+    {hasStructure && person && (
+      <div id="person-panel-estrutura" role="tabpanel" aria-labelledby="person-tab-estrutura" hidden={tab !== 'estrutura'}>
+        {tab === 'estrutura' && (
+          <OrganStructurePanel personId={person.id} canManage={editable} onOpen={(id) => go({ mode: 'open', personId: id })}
+            onAddSubordinate={() => go({ mode: 'create', parent: { id: person.id, label: [person.parent?.label, organLabel(person)].filter(Boolean).join(LAW_ORGAN_PATH_SEPARATOR) } })}
+            onChangeParent={changeParent} />
+        )}
+        {leaving && (
+          <div className="panel-error" role="alert">
+            <p>Há alterações na ficha que ainda não foram salvas. Abrir outra ficha as descarta.</p>
+            <div className="panel-actions">
+              <Button appearance="subtle" onClick={() => setLeaving(null)}>Continuar nesta ficha</Button>
+              <Button appearance="primary" onClick={() => onNavigate?.(leaving)}>Descartar e abrir</Button>
+            </div>
+          </div>
+        )}
+        <div className="panel-actions"><Button appearance="subtle" onClick={onCancel}>Fechar</Button></div>
+      </div>
+    )}
+    </>
   );
 }

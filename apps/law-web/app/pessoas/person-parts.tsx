@@ -2,7 +2,7 @@
 
 /** Hooks e peças de apresentação da ficha de contato, separados do formulário (REI-777). */
 import { Button } from '@fokus/ui';
-import { type LawPerson, type LawPersonDetail, type LawPersonDocumentType, type LawPersonProcesses } from '@fokus/contracts';
+import { LAW_ORGAN_PATH_SEPARATOR, type LawPerson, type LawPersonDetail, type LawPersonDocumentType, type LawPersonListItem, type LawPersonProcesses } from '@fokus/contracts';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { lawQuery } from '../../lib/law-query';
@@ -59,6 +59,29 @@ export function companyChoices(companies: Companies, selected: readonly string[]
   const options = new Map(companies.list.map((company) => [company.id, companyName(company)]));
   for (const id of selected) if (id && !options.has(id)) options.set(id, companies.names.get(id) ?? id);
   return [...options].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+}
+
+/** Nome de um órgão nas opções e na árvore: o nome fantasia, que é como o órgão é chamado, ou a razão social. */
+export const organLabel = (organ: Pick<LawPerson, 'fullName' | 'tradeName'>): string => organ.tradeName || organ.fullName;
+
+type ParentOptions = { status: 'idle' | 'loading' | 'ready' | 'failed'; options: Array<{ id: string; label: string }> };
+
+/**
+ * Busca do campo Órgão superior (REI-799): pessoas jurídicas da unidade pelo nome, cada uma com o caminho até ela
+ * ("Polícia Civil › DPM › 1ª DT"). O servidor deixa de fora o órgão aberto e os seus subordinados, que fechariam um
+ * ciclo. O órgão já escolhido continua nas opções mesmo fora do resultado da busca, com o rótulo que a ficha trouxe.
+ */
+export function useParentOptions(enabled: boolean, query: string, personId: string | null, selected: { id: string; label: string } | null): ParentOptions {
+  const text = useDebouncedValue(query.trim(), query ? 250 : 0);
+  const search = new URLSearchParams({ nature: 'legal' });
+  if (text) search.set('q', text);
+  if (personId) search.set('excludeSubtreeOf', personId);
+  const found = useQuery({ ...lawQuery<{ people: LawPersonListItem[] }>(`/people?${search.toString()}`), enabled, placeholderData: keepPreviousData });
+  const options = new Map((found.isError ? [] : found.data?.people ?? []).map((entry): [string, string] => [entry.id,
+    [...(entry.parentPath ? [entry.parentPath] : []), organLabel(entry)].join(LAW_ORGAN_PATH_SEPARATOR)]));
+  if (selected && !options.has(selected.id)) options.set(selected.id, selected.label);
+  const status: ParentOptions['status'] = found.isError ? 'failed' : found.data ? 'ready' : enabled && found.isFetching ? 'loading' : 'idle';
+  return { status, options: [...options].map(([id, label]) => ({ id, label })).sort((a, b) => a.label.localeCompare(b.label, 'pt-BR')) };
 }
 
 function PlusIcon() {

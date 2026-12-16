@@ -57,6 +57,8 @@ export const plainDate = (value: string): string => value.split('-').reverse().j
 export function searchResultLine(entry: LawPersonListItem): string {
   const parts = [entry.nature === 'legal' ? 'Pessoa jurídica' : 'Pessoa física',
     entry.document ? `${documentLabels[entry.document.type]} ${entry.document.masked}` : 'Sem documento'];
+  // Órgão subordinado: o caminho dos órgãos acima o distingue de outro de mesmo nome (REI-799).
+  if (entry.parentPath) parts.push(entry.parentPath);
   if (entry.city) parts.push(entry.city);
   if (entry.birthDate && entry.nature !== 'legal') parts.push(`nascida em ${entry.birthDate.split('-').reverse().join('/')}`);
   return parts.join(' · ');

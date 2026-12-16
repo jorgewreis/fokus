@@ -27,6 +27,8 @@ export type Draft = {
   /** Naturalidade em dois campos (UF e cidade); a API guarda o texto "Cidade/UF". */
   birthState: string;
   birthCity: string;
+  /** Órgão superior (REI-799): id de outra pessoa jurídica da unidade, ou vazio. Só a pessoa jurídica tem. */
+  parentId: string;
   documents: DocumentDraft[];
   addresses: AddressDraft[];
   phones: PhoneDraft[];
@@ -81,7 +83,7 @@ export const natureText = {
 export function draftOf(person: LawPersonDetail | null): Draft {
   if (!person) {
     return {
-      nature: 'natural', fullName: '', tradeName: '', birthDate: '', birthState: '', birthCity: '',
+      nature: 'natural', fullName: '', tradeName: '', birthDate: '', birthState: '', birthCity: '', parentId: '',
       documents: [], addresses: [], phones: [], whatsapps: [], emails: [], companies: [],
     };
   }
@@ -91,6 +93,7 @@ export function draftOf(person: LawPersonDetail | null): Draft {
     tradeName: person.tradeName ?? '',
     birthDate: person.birthDate ?? '',
     ...(({ city, state }) => ({ birthCity: city, birthState: state }))(splitBirthplace(person.birthplace)),
+    parentId: person.parentId ?? '',
     documents: person.documents.map((document) => ({
       type: document.type, number: formatDocumentNumber(document.type, document.number), issuer: document.issuer ?? '',
     })),
@@ -117,6 +120,7 @@ export function withNature(draft: Draft, nature: LawPersonNature): Draft {
     tradeName: nature === 'legal' ? draft.tradeName : '',
     birthState: nature === 'natural' ? draft.birthState : '',
     birthCity: nature === 'natural' ? draft.birthCity : '',
+    parentId: nature === 'legal' ? draft.parentId : '',
     documents: draft.documents.filter((document) => allowed.includes(document.type)),
     companies: nature === 'natural' ? draft.companies : [],
   };
@@ -215,6 +219,8 @@ export function toRegistration(draft: Draft, today: string, creating = true, con
     ...(creating ? { nature: draft.nature } : {}),
     fullName,
     ...(legal ? { tradeName: optional(draft.tradeName) } : { birthplace: birthplace || null }),
+    // Órgão superior (REI-799): no cadastro só vai se houver; na edição, nulo desvincula.
+    ...(legal && (draft.parentId || !creating) ? { parentId: draft.parentId || null } : {}),
     birthDate: draft.birthDate || null,
     documents: documents.map(({ document }) => ({ type: document.type, number: numberOf(document), issuer: optional(document.issuer) })),
     addresses: addresses.map(({ address }) => ({

@@ -55,6 +55,10 @@ describe('searchResultLine (REI-771)', () => {
   it('says so when there is no document, and keeps the birth date of a natural person', () => {
     expect(searchResultLine({ ...base, birthDate: '1990-05-17' })).toBe('Pessoa física · Sem documento · nascida em 17/05/1990');
   });
+  it('shows the caminho of the organs above a subordinate organ (REI-799)', () => {
+    expect(searchResultLine({ ...base, nature: 'legal', document: { type: 'cnpj', masked: '**.***.***/**01-81' }, parentPath: 'Polícia Civil › DPM', city: 'Ilhéus' }))
+      .toBe('Pessoa jurídica · CNPJ **.***.***/**01-81 · Polícia Civil › DPM · Ilhéus');
+  });
   it('shows a company with its CNPJ and without a birth date', () => {
     expect(searchResultLine({ ...base, nature: 'legal', birthDate: '2001-01-01', document: { type: 'cnpj', masked: '**.***.***/**01-81' } }))
       .toBe('Pessoa jurídica · CNPJ **.***.***/**01-81');
