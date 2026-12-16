@@ -102,8 +102,6 @@ class InitialLoad {
   private readonly exemptSubjects = new Set<string>();
   private readonly processes = new Map<string, LoadedProcess>();
   /** Administração dada e tirada nesta execução: no ensaio o banco não muda, e a regra do último administrador precisa disso. */
-  private readonly administratorsAdded = new Set<string>();
-  private readonly administratorsDropped = new Set<string>();
   private systemPrincipal: InitialLoadReport['systemPrincipal'] = 'not_written';
   private readonly random: (limit: number) => number;
 
@@ -238,11 +236,11 @@ class InitialLoad {
       const roles = resolveProfileRoles(item.value.profiles, custom);
       if (!roles) { this.skip('members', item.ref, 'unknown_profile'); continue; }
       try {
-        const outcome = await this.loadMember(item.value, roles);
+        const { outcome, roles: effective } = await this.loadMember(item.ref, item.value, roles);
         this.knownSubjects.add(item.value.subject);
-        if ([...roles.values()].some((role) => MULTI_SECTOR_ROLES.includes(role))) this.exemptSubjects.add(item.value.subject);
+        if ([...effective.values()].some((role) => MULTI_SECTOR_ROLES.includes(role))) this.exemptSubjects.add(item.value.subject);
         else this.exemptSubjects.delete(item.value.subject);
-        this.outcome('members', outcome, item.ref, () => this.verifyMember(item.value, roles), () => this.memberExists(item.value.subject));
+        this.outcome('members', outcome, item.ref, () => this.verifyMember(item.value, effective), () => this.memberExists(item.value.subject));
       } catch (error) {
         if (error instanceof SkipError) this.skip('members', item.ref, error.reason, error.detail);
         else throw error;
@@ -250,7 +248,13 @@ class InitialLoad {
     }
   }
 
-  private async loadMember(member: InitialLoadMember, roles: Map<string, LawRole>): Promise<InitialLoadOutcome> {
+  /**
+   * Lotação e perfis de uma pessoa. Como no resto da carga, o arquivo semeia e a tela é a dona: quem já tem perfis na
+   * unidade fica com os do banco (aviso `profiles_differ_kept` se o arquivo diferir). Só recebe os do arquivo quem ainda
+   * não tem nenhum. Devolve os perfis que valem depois da carga, para a verificação e o controle de setores.
+   */
+  private async loadMember(ref: string, member: InitialLoadMember, fileRoles: Map<string, LawRole>):
+    Promise<{ outcome: InitialLoadOutcome; roles: Map<string, LawRole> }> {
     const key = [this.input.issuer, member.subject, ...this.scope];
     const [current] = await this.rows(`SELECT a.status AS assignmentStatus, a.display_name AS displayName, r.role_code AS roleCode,
         r.profile_code AS profileCode, r.status AS roleStatus
@@ -259,43 +263,45 @@ class InitialLoad {
       WHERE a.issuer = ? AND a.subject = ? AND a.organization_id = ? AND a.unit_id = ?`, key);
     const profiles = await this.rows(`SELECT profile_key AS profileKey, role_code AS roleCode FROM law_user_unit_role_profiles
       WHERE issuer = ? AND subject = ? AND organization_id = ? AND unit_id = ?`, key);
-    const principal = primaryRole([...roles.values()]);
-    const principalCode = [...roles.entries()].find(([, role]) => role === principal)![0];
-    const profileCode = principalCode === principal ? null : principalCode;
-    const wanted = [...roles.entries()].map(([code, role]) => `${code}:${role}`).sort().join(',');
     const stored = profiles.map((row) => `${String(row.profileKey)}:${String(row.roleCode)}`).sort().join(',');
     // Suspensão é decisão da unidade (ou do Cloud): a carga não reativa ninguém sem a opção explícita.
     const suspended = Boolean(current) && (current!.assignmentStatus !== 'active' || (current!.roleStatus != null && current!.roleStatus !== 'active'));
     if (suspended && !this.options.reactivateSuspended) throw new SkipError('member_suspended');
+    // Quem já tem papel na unidade fica com os perfis do banco. Lotação antiga sem linhas de perfil vale pelo papel principal,
+    // como em AuthorizationService.resolve: assim a carga nunca tira a administração de ninguém.
+    const keepsProfiles = current?.roleCode != null;
+    const roles = !keepsProfiles ? fileRoles : profiles.length
+      ? new Map(profiles.map((row) => [String(row.profileKey), row.roleCode as LawRole]))
+      : new Map([[String(current!.profileCode ?? current!.roleCode), current!.roleCode as LawRole]]);
+    const kept = [...roles.entries()].map(([code, role]) => `${code}:${role}`).sort().join(',');
+    if (keepsProfiles && kept !== [...fileRoles.entries()].map(([code, role]) => `${code}:${role}`).sort().join(',')) {
+      this.warn(ref, 'profiles_differ_kept');
+    }
+    const principal = primaryRole([...roles.values()]);
+    const principalCode = [...roles.entries()].find(([, role]) => role === principal)![0];
+    const profileCode = principalCode === principal ? null : principalCode;
     const fillsName = Boolean(member.displayName) && (current?.displayName ?? null) === null;
-    if (current && current.assignmentStatus === 'active' && current.roleStatus === 'active' && current.roleCode === principal
-      && (current.profileCode ?? null) === profileCode && stored === wanted && !fillsName) return 'kept';
+    if (current && current.assignmentStatus === 'active' && current.roleStatus === 'active' && keepsProfiles && stored === kept
+      && current.roleCode === principal && (current.profileCode ?? null) === profileCode && !fillsName) return { outcome: 'kept', roles };
 
-    // Mesma trava das trocas de perfil pela tela: quem não é chefia nem magistrado atua em um setor só.
-    if (current) {
+    // Mesma trava das trocas de perfil pela tela: quem não é chefia nem magistrado atua em um setor só. Só quando a carga
+    // dá perfis a quem ainda não tinha; perfis mantidos não mudam nada.
+    if (current && !keepsProfiles) {
       const connection = await this.pool.getConnection();
       try {
         const blocking = sectorsBlockingProfileChange([...roles.values()], await activeSectorNamesOf(connection, this.session, member.subject));
         if (blocking.length) throw new SkipError('profile_leaves_many_sectors');
       } finally { connection.release(); }
     }
-    // Mesma regra de setMemberProfiles: a unidade não fica sem administrador ativo. Conferida aqui para o ensaio e de novo
-    // dentro da transação, depois da trava da unidade, com leitura travada (FOR UPDATE).
-    const dropsAdministrator = Boolean(current) && current!.assignmentStatus === 'active' && current!.roleStatus === 'active'
-      && profiles.some((row) => row.roleCode === 'administrator') && ![...roles.values()].includes('administrator');
-    if (dropsAdministrator && !await this.hasOtherAdministrator(this.pool, member.subject, false)) throw new SkipError('last_administrator');
+    // A carga nunca tira perfil de ninguém (perfis existentes são mantidos), então não há como deixar a unidade sem
+    // administrador por aqui: a regra de setMemberProfiles fica com a tela.
     const outcome: InitialLoadOutcome = current ? 'updated' : 'created';
-    const track = () => {
-      if ([...roles.values()].includes('administrator')) { this.administratorsAdded.add(member.subject); this.administratorsDropped.delete(member.subject); }
-      if (dropsAdministrator) { this.administratorsDropped.add(member.subject); this.administratorsAdded.delete(member.subject); }
-    };
-    if (this.dryRun) { track(); return outcome; }
+    if (this.dryRun) return { outcome, roles };
 
     const connection = await this.pool.getConnection();
     try {
       await connection.beginTransaction();
       if (!await lockOrganizationUnit(connection, this.input.organizationId, this.input.unitId)) throw new InitialLoadUnitError('A unidade sumiu durante a carga.');
-      if (dropsAdministrator && !await this.hasOtherAdministrator(connection, member.subject, true)) throw new SkipError('last_administrator');
       await connection.execute(`INSERT INTO law_user_unit_assignments (issuer, subject, organization_id, unit_id, display_name, status)
         VALUES (?, ?, ?, ?, ?, 'active') ON DUPLICATE KEY UPDATE status = 'active', display_name = COALESCE(display_name, VALUES(display_name))`,
       [...key, member.displayName ?? null]);
@@ -311,24 +317,7 @@ class InitialLoad {
         'law_user_unit_role', member.subject, { profileCodes: [...roles.keys()], previousProfileCodes: profiles.map((row) => row.profileKey), baseRole: principal });
       await connection.commit();
     } catch (error) { await connection.rollback(); throw error; } finally { connection.release(); }
-    track();
-    return outcome;
-  }
-
-  /**
-   * Outro administrador ativo na unidade (lotação e papel ativos), além de `subject`. Fora da transação (ensaio e pré-checagem),
-   * desconta quem esta execução já tirou da administração e conta quem ela já deu. Dentro dela (`lock`), vale só o banco.
-   */
-  private async hasOtherAdministrator(executor: Pool | PoolConnection, subject: string, lock: boolean): Promise<boolean> {
-    const dropped = lock ? [] : [...this.administratorsDropped].filter((other) => other !== subject);
-    if (!lock && [...this.administratorsAdded].some((other) => other !== subject)) return true;
-    const [rows] = await executor.execute<Row[]>(`SELECT r.subject FROM law_user_unit_roles AS r
-      JOIN law_user_unit_assignments AS a ON a.issuer = r.issuer AND a.subject = r.subject AND a.organization_id = r.organization_id AND a.unit_id = r.unit_id
-      JOIN law_user_unit_role_profiles AS p ON p.issuer = r.issuer AND p.subject = r.subject AND p.organization_id = r.organization_id AND p.unit_id = r.unit_id
-      WHERE r.organization_id = ? AND r.unit_id = ? AND r.status = 'active' AND a.status = 'active' AND p.role_code = 'administrator'
-        AND NOT (r.issuer = ? AND r.subject = ?)${dropped.length ? ` AND r.subject NOT IN (${dropped.map(() => '?').join(', ')})` : ''}
-      LIMIT 1${lock ? ' FOR UPDATE' : ''}`, [...this.scope, this.input.issuer, subject, ...dropped]);
-    return rows.length > 0;
+    return { outcome, roles };
   }
 
   private async memberExists(subject: string): Promise<boolean> {

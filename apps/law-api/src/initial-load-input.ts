@@ -254,7 +254,6 @@ export const SKIP_REASONS = {
   unknown_profile: 'perfil inexistente ou inativo na unidade',
   no_profile: 'pessoa sem perfil',
   profile_leaves_many_sectors: 'o novo perfil deixaria a pessoa em mais de um setor sem ser chefia nem magistrado',
-  last_administrator: 'a troca de perfil deixaria a unidade sem administrador ativo',
   member_suspended: 'lotação ou papel suspenso na unidade; só volta com --reactivate-suspended',
   invalid_space: 'espaço com identificador ou código fora do padrão',
   space_code_mismatch: 'o espaço já existe com outro código',
@@ -288,6 +287,7 @@ export const WARNING_CODES = {
   task_model_differs_kept: 'o modelo de tarefa já existe com termos diferentes; vale o da tela e nenhuma versão nova foi publicada',
   expedition_template_differs_kept: 'o modelo de expedição já existe com tarefas ou perguntas diferentes; vale o da tela e nenhuma versão nova foi publicada',
   process_sector_differs_kept: 'o processo já tem setor registrado (movimentação depois da carga); vale o do banco',
+  profiles_differ_kept: 'a pessoa já tem perfis na unidade, diferentes dos do arquivo; vale o da tela',
 } as const;
 export type WarningCode = keyof typeof WARNING_CODES;
 
