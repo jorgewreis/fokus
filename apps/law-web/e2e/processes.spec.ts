@@ -59,6 +59,41 @@ test('lists the processes with news, secrecy and the display menu', async ({ pag
   await shot(page, 'lista-display');
 });
 
+test('marks news as seen in bulk for the selected processes with NEW (REI-852)', async ({ page }) => {
+  const cnj3 = '0000003-29.2026.8.05.0001';
+  const withTwoNews = [
+    items[0]!,
+    { ...items[1]!, hasNews: false },
+    { id: 'p3', cnj: cnj3, className: 'Ação penal sintética', confidentialityLevel: 0, lastConsultedAt: '2026-12-07T15:00:00.000Z',
+      lastConsultedSource: 'datajud' as const, hasNews: true,
+      situation: { text: 'Em andamento', movement: 'Juntada sintética', date: '2026-12-05', origin: 'datajud' as const },
+      situationEditable: true, subjects: ['Furto'], createdAt: '2026-12-03T12:00:00.000Z' },
+  ];
+  let processes = withTwoNews;
+  const calls = await mockApi(page, {
+    ...both,
+    'GET /processes': () => ({ status: 200, body: { processes } }),
+    'GET /process-sectors': { status: 200, body: { sectors: [] } },
+    'GET /processes/summary': { status: 200, body: summary },
+    [`POST /processes/${cnj}/consultations/seen`]: { status: 202 },
+    [`POST /processes/${cnj3}/consultations/seen`]: { status: 202 },
+  });
+  await page.goto('/processos/acervo');
+  const table = page.getByRole('table');
+  await expect(table.getByRole('button', { name: cnj })).toBeVisible();
+  // O selo NEW ao lado do número anima; force evita flaky por “element is not stable”.
+  await table.getByLabel(`Selecionar processo ${cnj}`).setChecked(true, { force: true });
+  await table.getByLabel(`Selecionar processo ${cnj3}`).setChecked(true, { force: true });
+  const bar = page.getByRole('region', { name: 'Ações em lote' });
+  await expect(bar).toContainText('2 com novidade selecionados');
+  processes = withTwoNews.map((item) => (item.hasNews ? { ...item, hasNews: false } : item));
+  await bar.getByRole('button', { name: 'Marcar como visto' }).click();
+  await expect.poll(() => calls.some((call) => call.key === `POST /processes/${cnj}/consultations/seen`)).toBe(true);
+  await expect.poll(() => calls.some((call) => call.key === `POST /processes/${cnj3}/consultations/seen`)).toBe(true);
+  await expect(bar).toHaveCount(0);
+  await expect(table.getByRole('img', { name: 'Novidade' })).toHaveCount(0);
+});
+
 const summary = {
   total: 2, withNews: 1, noSituation: 1, restricted: 1, recent: 2,
   situations: [{ label: 'Em andamento', value: 1 }, { label: null, value: 1 }],

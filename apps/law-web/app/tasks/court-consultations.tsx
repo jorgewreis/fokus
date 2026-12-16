@@ -118,6 +118,8 @@ export function CourtConsultationsBlock({ cnj, confidentialityLevel }: { cnj: st
       setMessage(done);
       if (suffix === '') setWatching(1);
       await invalidateLaw(path);
+      // Zerar novidade (REI-852): a lista do Acervo lê hasNews das consultas; releia o selo NEW.
+      if (suffix === '/seen') await invalidateLaw('/processes');
     } catch (error) {
       if (error instanceof LawApiError && error.status === 409) {
         setMessage(error.code === 'court_consultation_restricted'
