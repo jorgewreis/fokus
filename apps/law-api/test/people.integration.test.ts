@@ -193,7 +193,7 @@ integration('people rules in isolated MySQL (REI-705, REI-742, REI-746)', { time
       emails: [{ address: 'maria.unificada@exemplo.test' }], companies: [{ companyId: company.id, role: 'Sócia' }] });
     const first = await processes.createOrReuse(lead, 'lead', { cnj: cnjOf('9000842'), defendantName: 'Réu 842 A', confidentialityLevel: 0, legalPriorities: [] });
     const second = await processes.createOrReuse(lead, 'lead', { cnj: cnjOf('9000843'), defendantName: 'Réu 842 B', confidentialityLevel: 0, legalPriorities: [] });
-    await links.link(lead, first.process.id, { personId: absorbed.id, role: 'victim' });
+    await links.link(lead, first.process.id, { personId: absorbed.id, role: 'victim', provisionalId: 'Identificação sintética' });
     await links.link(lead, second.process.id, { personId: survivor.id, role: 'victim' });
 
     const signals = await merges.duplicates(lead, survivor.id, 'lead');

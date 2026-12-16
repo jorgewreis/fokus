@@ -7,7 +7,7 @@ import type { LawSession } from '@fokus/auth';
 import type { LawRole } from './authorization.js';
 import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js';
 import { lawContext } from './permission-gate.js';
-import { ProcessService } from './processes.js';
+import { formatCnjNumber, ProcessService } from './processes.js';
 import { SectorMoveService } from './sector-moves.js';
 import { DEFAULT_UNIT_TIME_ZONE, safeTimeZone, unitTimeZones } from './unit-time-zone.js';
 import { recordAudit } from './audit-log.js';
@@ -248,7 +248,7 @@ export class CourtConsultationService {
       WHERE organization_id = ? AND unit_id = ? GROUP BY source, status ORDER BY source, status`, tenant);
     const [failures] = await this.pool.execute<RowDataPacket[]>(`SELECT last_error AS reason, COUNT(*) AS total FROM law_court_consultations
       WHERE organization_id = ? AND unit_id = ? AND status IN ('pending', 'failed') AND last_error IS NOT NULL GROUP BY last_error ORDER BY total DESC`, tenant);
-    const [failed] = await this.pool.execute<RowDataPacket[]>(`SELECT p.cnj, c.source, c.last_error AS reason, c.attempts, c.requested_at AS requestedAt
+    const [failed] = await this.pool.execute<RowDataPacket[]>(`SELECT p.cnj_digits AS cnjDigits, c.source, c.last_error AS reason, c.attempts, c.requested_at AS requestedAt
       FROM law_court_consultations AS c JOIN law_processes AS p ON p.organization_id = c.organization_id AND p.unit_id = c.unit_id AND p.process_id = c.process_id
       WHERE c.organization_id = ? AND c.unit_id = ? AND c.status = 'failed' AND p.confidentiality_level = 0
       ORDER BY c.requested_at DESC LIMIT 20`, tenant);
@@ -262,7 +262,7 @@ export class CourtConsultationService {
       sources: this.sources.map((source) => source.code),
       counts: counts.map((row) => ({ source: row.source, status: row.status, total: Number(row.total) })),
       failures: failures.map((row) => ({ reason: row.reason, total: Number(row.total) })),
-      failed: failed.map((row) => ({ cnj: row.cnj, source: row.source, reason: row.reason ?? null, attempts: Number(row.attempts), requestedAt: iso(row.requestedAt) })),
+      failed: failed.map((row) => ({ cnj: formatCnjNumber(String(row.cnjDigits)), source: row.source, reason: row.reason ?? null, attempts: Number(row.attempts), requestedAt: iso(row.requestedAt) })),
       oldestPendingAt: iso(oldest[0]?.at),
       restrictedProcesses: Number(restricted[0]?.total ?? 0),
     };
