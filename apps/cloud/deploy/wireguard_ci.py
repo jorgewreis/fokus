@@ -26,7 +26,9 @@ DEFAULT_PEER_PUBLIC_KEY = '83ZQWbfYaFvwvemWMrnmRLO9V5tGfisfapOFFTBtgEs='
 DEFAULT_WG_HOST = '10.222.231.1'
 DEFAULT_WG_ADDRESS = '10.222.231.4/32'
 DEFAULT_WG_PORT = '51820'
-CONFIG_NAME = 'fokus-cloud-gha-wg'
+# wg-quick requires the interface basename to match [a-zA-Z0-9_=+.-]{1,15}.
+CONFIG_NAME = 'fokus-ci-wg'
+assert re.fullmatch(r'[a-zA-Z0-9_=+.-]{1,15}', CONFIG_NAME), CONFIG_NAME
 
 
 class WireGuardError(ValueError):
@@ -165,10 +167,11 @@ def bring_up() -> dict[str, str]:
 
 
 def tear_down() -> None:
+    # /etc/wireguard is root:700 after bring_up; unprivileged Path.exists() can
+    # raise PermissionError on the runner. Always clean up via sudo.
     config = Path('/etc/wireguard') / f'{CONFIG_NAME}.conf'
-    if config.exists():
-        run(['sudo', '-n', 'wg-quick', 'down', str(config)], check=False)
-        run(['sudo', '-n', 'rm', '-f', str(config)], check=False)
+    run(['sudo', '-n', 'wg-quick', 'down', str(config)], check=False)
+    run(['sudo', '-n', 'rm', '-f', str(config)], check=False)
 
 
 def main(argv: list[str]) -> int:

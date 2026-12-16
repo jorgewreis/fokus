@@ -15,6 +15,10 @@ SPEC.loader.exec_module(wg)
 
 
 class WireGuardCi(unittest.TestCase):
+    def test_config_name_fits_wg_quick_interface_limit(self):
+        self.assertRegex(wg.CONFIG_NAME, r'^[a-zA-Z0-9_=+.-]{1,15}$')
+        self.assertLessEqual(len(wg.CONFIG_NAME), 15)
+
     def test_normalize_private_key_accepts_labeled_base64(self):
         key = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA='
         self.assertEqual(wg.normalize_private_key(f'PrivateKey={key}'), key)
@@ -76,6 +80,25 @@ class WireGuardCi(unittest.TestCase):
             self.assertIn('DEPLOY_HOST=10.222.231.1\n', env_text)
             self.assertIn('DEPLOY_HOST_PUBLIC=72.60.250.46\n', env_text)
             self.assertTrue(any(cmd[:3] == ['sudo', '-n', 'wg-quick'] and 'up' in cmd for cmd in commands))
+            installed = [cmd for cmd in commands if cmd[:4] == ['sudo', '-n', 'install', '-m']]
+            self.assertTrue(any(f'{wg.CONFIG_NAME}.conf' in ' '.join(cmd) for cmd in installed))
+
+    def test_tear_down_always_uses_sudo_without_unprivileged_exists(self):
+        commands: list[list[str]] = []
+
+        def fake_run(command, check=True, text=True, capture_output=True):
+            commands.append(command)
+            return mock.Mock(returncode=0, stdout='', stderr='')
+
+        with mock.patch.object(wg, 'run', side_effect=fake_run), \
+                mock.patch.object(Path, 'exists', side_effect=PermissionError('blocked')):
+            wg.tear_down()
+
+        config = f'/etc/wireguard/{wg.CONFIG_NAME}.conf'
+        self.assertEqual(commands, [
+            ['sudo', '-n', 'wg-quick', 'down', config],
+            ['sudo', '-n', 'rm', '-f', config],
+        ])
 
 
 if __name__ == '__main__':
