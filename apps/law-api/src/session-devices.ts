@@ -3,7 +3,7 @@ import type { LawSession } from '@fokus/auth';
 import type { Pool, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
 import { recordAudit } from './audit-log.js';
 import { emit } from './domain-events.js';
-import { lawContext } from './permission-gate.js';
+import { lawContext, lawSessionOf } from './permission-gate.js';
 import { registerDomainErrors } from './http-errors.js';
 import { endUnitSessions } from './session-end.js';
 
@@ -145,20 +145,20 @@ export function registerSessionDeviceRoutes(app: FastifyInstance, service: Sessi
     config: { permission: 'session' },
     schema: { response: { 200: { type: 'object', additionalProperties: false, required: ['sessions'], properties: {
       sessions: { type: 'array', items: sessionView } } } } },
-  }, async (request) => ({ sessions: await service.list(lawContext(request).session, current(request)) }));
+  }, async (request) => ({ sessions: await service.list(lawSessionOf(request), current(request)) }));
 
   app.delete<{ Params: { id: string } }>('/me/sessions/:id', {
     config: { permission: 'session' },
     schema: { params: { type: 'object', additionalProperties: false, required: ['id'], properties: { id: { type: 'string', pattern: '^[0-9a-f]{24}$' } } } },
   }, async (request, reply) => {
-    await service.revokeOwn(lawContext(request).session, request.params.id, current(request));
+    await service.revokeOwn(lawSessionOf(request), request.params.id, current(request));
     return reply.code(204).send();
   });
 
   app.post('/me/sessions/revoke-others', {
     config: { permission: 'session' },
     schema: { response: { 200: { type: 'object', additionalProperties: false, required: ['revoked'], properties: { revoked: { type: 'integer' } } } } },
-  }, async (request) => ({ revoked: await service.revokeOthers(lawContext(request).session, current(request)) }));
+  }, async (request) => ({ revoked: await service.revokeOthers(lawSessionOf(request), current(request)) }));
 
   app.post<{ Params: { subject: string }; Body: { reason: string } }>('/authorization/members/:subject/sessions/revoke', {
     config: { permission: 'profiles.manage' },

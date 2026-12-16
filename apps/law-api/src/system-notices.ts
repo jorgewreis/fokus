@@ -180,7 +180,9 @@ export class NoticeDispatcher {
       FROM law_system_notices AS n
       JOIN law_user_unit_assignments AS a ON a.issuer = n.recipient_issuer AND a.subject = n.recipient_subject
         AND a.organization_id = n.organization_id AND a.unit_id = n.unit_id AND a.status = 'active'
-      WHERE n.read_at IS NULL AND n.created_at >= ? ORDER BY n.created_at LIMIT 500`, [new Date(now.getTime() - 2 * 24 * 60 * 60 * 1000)]);
+        AND (a.access_ends_at_ms IS NULL OR a.access_ends_at_ms > ?)
+      WHERE n.read_at IS NULL AND n.created_at >= ? ORDER BY n.created_at LIMIT 500`,
+    [now.getTime(), new Date(now.getTime() - 2 * 24 * 60 * 60 * 1000)]);
     const byMember = new Map<string, DueNoticeRow[]>();
     for (const row of rows) byMember.set(`${row.organizationId}\n${row.unitId}\n${row.issuer}\n${row.subject}`, [...(byMember.get(`${row.organizationId}\n${row.unitId}\n${row.issuer}\n${row.subject}`) ?? []), row]);
     for (const notices of byMember.values()) {
@@ -211,7 +213,8 @@ export class NoticeDispatcher {
     const day = zonedDay(now, zone);
     for (const unit of await activeUnitsIn(this.pool, zone)) {
       const [members] = await this.pool.execute<Array<RowDataPacket & NoticeRecipient>>(`SELECT issuer, subject FROM law_user_unit_assignments
-        WHERE organization_id = ? AND unit_id = ? AND status = 'active'`, [unit.organizationId, unit.unitId]);
+        WHERE organization_id = ? AND unit_id = ? AND status = 'active'
+          AND (access_ends_at_ms IS NULL OR access_ends_at_ms > ?)`, [unit.organizationId, unit.unitId, now.getTime()]);
       const [spaces] = await this.pool.execute<Array<RowDataPacket & { spaceId: string }>>(`SELECT space_id AS spaceId FROM law_work_spaces
         WHERE organization_id = ? AND unit_id = ? AND status = 'active'`, [unit.organizationId, unit.unitId]);
       for (const row of members) {

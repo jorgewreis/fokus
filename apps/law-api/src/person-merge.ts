@@ -101,6 +101,8 @@ type Snapshot = {
   movedCompanyMembers: string[];
   children: string[];
   survivorParent: { from: string | null; to: string | null } | null;
+  /** Nível de sigilo da que fica antes/depois, se a absorvida for mais restrita. */
+  survivorConfidentiality: { from: number; to: number } | null;
 };
 
 type MergeRow = RowDataPacket & {
@@ -228,8 +230,18 @@ export class PersonMergeService {
         affiliationsAsMember: [], affiliationsAsCompany: [], processLinks: [],
         appended: Object.fromEntries(LIST_TABLES.map((table) => [table, []])) as unknown as Snapshot['appended'],
         movedProcesses: [], movedMemberCompanies: [], movedCompanyMembers: [], children: [], survivorParent: null,
+        survivorConfidentiality: null,
       };
       const moved: Record<string, number> = {};
+
+      // Sigilo: se a absorvida for mais restrita, a que fica herda o nível maior (contatos/documentos transferidos).
+      const survivorLevel = Number(survivor.confidentiality_level ?? 0);
+      const absorbedLevel = Number(absorbed.confidentiality_level ?? 0);
+      if (absorbedLevel > survivorLevel) {
+        await connection.execute(`UPDATE law_people SET confidentiality_level = ? WHERE organization_id = ? AND unit_id = ? AND person_id = ?`,
+          [absorbedLevel, ...of(survivorId)]);
+        snapshot.survivorConfidentiality = { from: survivorLevel, to: absorbedLevel };
+      }
 
       // 1. Listas: o que a que fica não tem é acrescentado no fim, sem virar principal.
       const appendPlan: Array<{ table: ListTable; rows: Array<Record<string, unknown>> }> = [];
@@ -437,6 +449,10 @@ export class PersonMergeService {
       if (snapshot.survivorParent && (survivorRow.parentId ?? null) === snapshot.survivorParent.to) {
         await connection.execute(`UPDATE law_people SET parent_person_id = ? WHERE organization_id = ? AND unit_id = ? AND person_id = ?`,
           [absorbedId, ...tenant, survivorId]);
+      }
+      if (snapshot.survivorConfidentiality) {
+        await connection.execute(`UPDATE law_people SET confidentiality_level = ? WHERE organization_id = ? AND unit_id = ? AND person_id = ? AND confidentiality_level = ?`,
+          [snapshot.survivorConfidentiality.from, ...tenant, survivorId, snapshot.survivorConfidentiality.to]);
       }
       await connection.execute(`UPDATE law_people SET updated_at = CURRENT_TIMESTAMP(3) WHERE organization_id = ? AND unit_id = ? AND person_id = ?`, [...tenant, survivorId]);
 

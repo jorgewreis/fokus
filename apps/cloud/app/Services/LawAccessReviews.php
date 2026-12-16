@@ -112,15 +112,19 @@ final class LawAccessReviews
     {
         abort_unless(in_array($decision, self::DECISIONS, true), 422, 'Decisão inválida.');
         abort_if($review->status === 'concluida', 422, 'Esta revisão já foi concluída.');
-        abort_if($item->decision !== null, 409, 'Este acesso já foi revisado.');
         $subjectUserId = DB::table('company_memberships')->where('id', $item->company_membership_id)->value('user_id');
-        abort_if($item->elevated && $subjectUserId === $request->user()->id, 403, 'Perfis elevados não revisam o próprio acesso. Peça a outra pessoa da administração.');
         $companyId = (string) $review->company_id;
         $unitId = (string) $review->law_unit_id;
 
-        DB::transaction(function () use ($request, $review, $item, $decision, $roleId, $note, $companyId, $unitId): void {
-            $membership = DB::table('law_unit_memberships')->where('id', $item->law_unit_membership_id)->lockForUpdate()->first();
+        DB::transaction(function () use ($request, $review, $item, $decision, $roleId, $note, $companyId, $unitId, $subjectUserId): void {
+            $lockedItem = DB::table('law_access_review_items')->where('id', $item->id)->lockForUpdate()->first();
+            abort_unless($lockedItem, 404, 'Item de revisão não encontrado.');
+            abort_if($lockedItem->decision !== null, 409, 'Este acesso já foi revisado.');
+            $membership = DB::table('law_unit_memberships')->where('id', $lockedItem->law_unit_membership_id)->lockForUpdate()->first();
             abort_unless($membership, 404, 'Lotação não encontrada.');
+            $currentRole = (string) DB::table('law_access_roles')->where('id', $membership->law_access_role_id)->value('code');
+            $currentlyElevated = in_array($currentRole, self::ELEVATED_ROLES, true);
+            abort_if(($lockedItem->elevated || $currentlyElevated) && $subjectUserId === $request->user()->id, 403, 'Perfis elevados não revisam o próprio acesso. Peça a outra pessoa da administração.');
             $changes = null;
             if ($decision === 'revogar' && $membership->status === 'ativo') {
                 abort_if($this->authorization->isLastUnitAdmin($membership, $unitId, $companyId), 422, 'O setor precisa manter ao menos um administrador ativo.');
