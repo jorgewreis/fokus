@@ -94,12 +94,27 @@ jobs:
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # Em rollback o ref do artefato não importa; o checkout traz o helper WireGuard.
+          # Deploy monta o artefato a partir de inputs.ref (pode ser branch). O helper
+          # WireGuard usado com secrets NÃO vem desta árvore — ver o passo seguinte.
           ref: ${{ env.MODE == 'deploy' && inputs.ref || github.sha }}
           persist-credentials: false
       - name: Registrar o commit publicado
         if: env.MODE == 'deploy'
         run: echo "RELEASE=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+
+      # Helper com secrets sempre do SHA do workflow (confiável), nunca de inputs.ref.
+      # Mesmo padrão do rollback: evita branch adulterado substituir wireguard_ci.py.
+      - name: Helper WireGuard do SHA do workflow
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          path: .fokus-trusted-workflow
+          sparse-checkout: |
+            apps/cloud/deploy/wireguard_ci.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Registrar caminho do helper WireGuard
+        run: echo "WG_HELPER=$GITHUB_WORKSPACE/.fokus-trusted-workflow/apps/cloud/deploy/wireguard_ci.py" >> "$GITHUB_ENV"
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: env.MODE == 'deploy'
@@ -147,7 +162,7 @@ jobs:
           DEPLOY_WG_ADDRESS: ${{ secrets.DEPLOY_WG_ADDRESS }}
           DEPLOY_WG_PEER_PUBLIC_KEY: ${{ secrets.DEPLOY_WG_PEER_PUBLIC_KEY }}
           DEPLOY_WG_ENDPOINT: ${{ secrets.DEPLOY_WG_ENDPOINT }}
-        run: python3 apps/cloud/deploy/wireguard_ci.py up
+        run: python3 "$WG_HELPER" up
 
       - name: Preparar SSH
         env:
@@ -157,11 +172,12 @@ jobs:
           set -euo pipefail
           test -n "$KEY_B64" && test -n "$KNOWN_HOSTS" || { echo "Faltam LAW_SSH_KEY_B64 ou LAW_SSH_KNOWN_HOSTS no environment $ENVIRONMENT." >&2; exit 1; }
           test -n "$DEPLOY_HOST" && test -n "$DEPLOY_HOST_PUBLIC"
+          test -f "$WG_HELPER"
           install -d -m 700 ~/.ssh
           printf '%s' "$KEY_B64" | base64 -d > ~/.ssh/id_ed25519
           chmod 600 ~/.ssh/id_ed25519
           printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
-          python3 apps/cloud/deploy/wireguard_ci.py remap-known-hosts
+          python3 "$WG_HELPER" remap-known-hosts
           # SSH_HOST no job env ainda aponta ao IP público; o túnel exige o endereço WireGuard.
           echo "SSH_HOST=$DEPLOY_HOST" >> "$GITHUB_ENV"
 
@@ -320,4 +336,7 @@ jobs:
 
       - name: Encerrar WireGuard
         if: always()
-        run: python3 apps/cloud/deploy/wireguard_ci.py down
+        run: |
+          if [ -n "${WG_HELPER:-}" ] && [ -f "$WG_HELPER" ]; then
+            python3 "$WG_HELPER" down
+          fi
