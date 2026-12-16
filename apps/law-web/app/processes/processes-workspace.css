@@ -63,6 +63,13 @@
 .processes-detail .pd-chip { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px; border-radius: var(--law-radius-sm); background: var(--law-primary-pale); border: 1px solid light-dark(#e1d8ec, oklch(0.336 0.026 306)); color: var(--law-ink); font-size: 12px; white-space: nowrap; }
 .processes-detail .pd-chip--status { flex: none; height: 24px; background: light-dark(#eef0d9, oklch(0.305 0.027 111)); border-color: light-dark(#e3e7c4, oklch(0.324 0.042 112.6)); color: light-dark(#3e4713, oklch(0.823 0.074 118.5)); font-weight: 600; }
 .processes-detail .pd-chip--source { background: var(--law-canvas-deep); border-color: transparent; color: var(--law-ink-soft); font-size: 11px; }
+/* Banner Aceitar / Manter manual da sugestão DataJud (REI-851). */
+.processes-detail .pd-situation-suggest {
+  display: grid; gap: 8px; margin: 0 0 12px; padding: 10px 12px;
+  background: var(--law-surface); border: 1px solid var(--law-border); border-radius: var(--law-radius-md);
+}
+.processes-detail .pd-situation-suggest p { margin: 0; font-size: 13px; color: var(--law-ink); line-height: 1.4; }
+.processes-detail .pd-situation-suggest__actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .processes-detail .pd-chip-x { all: unset; cursor: pointer; padding: 0 2px; color: var(--law-ink-soft); font-size: 13px; line-height: 1; }
 .processes-detail .pd-chip-x:hover, .processes-detail .pd-chip-x:focus-visible { color: var(--law-red); }
 .processes-detail .pd-chips { display: flex; flex-wrap: wrap; gap: 6px; }

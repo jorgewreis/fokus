@@ -29208,6 +29208,13 @@
                   "text": {
                     "type": "string",
                     "maxLength": 120
+                  },
+                  "origin": {
+                    "type": "string",
+                    "enum": [
+                      "datajud",
+                      "manual"
+                    ]
                   }
                 }
               }

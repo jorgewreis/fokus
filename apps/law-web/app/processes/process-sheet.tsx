@@ -88,6 +88,8 @@ export function ProcessSheet({
   const [subjectInput, setSubjectInput] = useState('');
   const [priorities, setPriorities] = useState<LawLegalPriorityCode[]>([]);
   const [priorityChoice, setPriorityChoice] = useState('');
+  const [confirming, setConfirming] = useState(false);
+  const [confirmError, setConfirmError] = useState<string | null>(null);
 
   const processPath = `/processes/${encodeURIComponent(item.cnj)}`;
   const detail = useQuery(lawQuery<LawProcess>(processPath));
@@ -101,6 +103,7 @@ export function ProcessSheet({
   })) as NamedCode[];
   const storedSituation = item.situation?.origin === 'manual' ? item.situation.text : '';
   const legacySituation = storedSituation !== '' && !units.includes(storedSituation) ? storedSituation : null;
+  const datajudSuggestion = item.situation?.origin === 'datajud' && units.includes(item.situation.text) ? item.situation : null;
 
   function open(field: Field) {
     setError(null);
@@ -141,7 +144,7 @@ export function ProcessSheet({
       if (editing === 'priorities') await patch({ legalPriorities: [...new Set([...priorities, ...locked])] });
       if (editing === 'situation') {
         const text = situation.trim();
-        await lawSend('PUT', `/processes/${encodeURIComponent(item.cnj)}/situation`, { text });
+        await lawSend('PUT', `/processes/${encodeURIComponent(item.cnj)}/situation`, { text, origin: 'manual' });
         onSituationSaved(text ? { text, movement: null, date: null, origin: 'manual' } : null);
       }
       setEditing(null);
@@ -149,6 +152,23 @@ export function ProcessSheet({
       setError(failureText(failure));
     } finally {
       setSaving(false);
+    }
+  }
+
+  /** Aceita a sugestão do DataJud como situação da unidade (REI-851). */
+  async function acceptDatajudSuggestion() {
+    if (!datajudSuggestion || confirming || saving) return;
+    setConfirming(true);
+    setConfirmError(null);
+    try {
+      await lawSend('PUT', `/processes/${encodeURIComponent(item.cnj)}/situation`, {
+        text: datajudSuggestion.text, origin: 'datajud',
+      });
+      onSituationSaved({ text: datajudSuggestion.text, movement: null, date: null, origin: 'manual' });
+    } catch (failure) {
+      setConfirmError(failureText(failure));
+    } finally {
+      setConfirming(false);
     }
   }
 
@@ -293,6 +313,26 @@ export function ProcessSheet({
   return (
     <section aria-label="Cadastro" className="pd-sheet-section">
       {view.status === 'failed' && <p className="panel-note" role="alert">Não foi possível carregar prioridades e detalhes do cadastro.</p>}
+      {editable && datajudSuggestion && editing !== 'situation' && (
+        <div className="pd-situation-suggest" role="status">
+          <p>
+            Situação sugerida pelo {sourceNames.datajud}: <strong>{datajudSuggestion.text}</strong>
+            {datajudSuggestion.movement && (
+              <> ({datajudSuggestion.date ? `${plainDate(datajudSuggestion.date)} · ` : ''}{datajudSuggestion.movement})</>
+            )}
+            . Aceite para gravar na unidade ou mantenha a escolha manual.
+          </p>
+          <div className="pd-situation-suggest__actions">
+            <button type="button" className="fs-btn fs-btn-primary" disabled={confirming} onClick={() => void acceptDatajudSuggestion()}>
+              Aceitar
+            </button>
+            <button type="button" className="fs-btn" disabled={confirming} onClick={() => open('situation')}>
+              Manter manual
+            </button>
+          </div>
+          {confirmError && <p className="pd-error" role="alert">{confirmError}</p>}
+        </div>
+      )}
       <dl className="pd-sheet">
         {fields.map((field) => (
           <div key={field} className={`pd-row${editing === field ? ' is-editing' : ''}${editable ? ' is-editable' : ''}`}>

@@ -610,12 +610,36 @@ export class ProcessListService {
     return items;
   }
 
-  /** Cadastro manual da situação da unidade. Texto vazio limpa. Permanece editável mesmo após consulta ao DataJud. */
-  async setManualSituation(session: LawSession, processId: string, text: string): Promise<'ok' | 'not_found'> {
+  /**
+   * Cadastro da situação da unidade. Texto vazio limpa. Permanece editável mesmo após consulta ao DataJud.
+   * `origin` (REI-851): `datajud` quando a unidade aceita a sugestão da última consulta; `manual` quando escolhe sozinha.
+   */
+  async setManualSituation(
+    session: LawSession,
+    processId: string,
+    text: string,
+    origin: 'datajud' | 'manual' = 'manual',
+  ): Promise<'ok' | 'not_found'> {
+    const next = text.trim() || null;
+    const [current] = await this.pool.execute<Array<RowDataPacket & { manualSituation: string | null }>>(`
+      SELECT manual_situation AS manualSituation FROM law_processes
+      WHERE organization_id = ? AND unit_id = ? AND process_id = ?
+    `, [session.tenant.organizationId, session.tenant.unitId, processId]);
+    if (!current[0]) return 'not_found';
+    const previous = current[0].manualSituation;
     const [result] = await this.pool.execute<ResultSetHeader>(`
       UPDATE law_processes SET manual_situation = ? WHERE organization_id = ? AND unit_id = ? AND process_id = ?
-    `, [text.trim() || null, session.tenant.organizationId, session.tenant.unitId, processId]);
-    return result.affectedRows > 0 ? 'ok' : 'not_found';
+    `, [next, session.tenant.organizationId, session.tenant.unitId, processId]);
+    if (result.affectedRows === 0) return 'not_found';
+    await recordAudit(this.pool, session, {
+      action: 'process.situation.changed',
+      resourceType: 'process',
+      resourceId: processId,
+      before: { situation: previous, origin: previous ? 'manual' : null },
+      after: { situation: next, origin: next ? origin : null },
+      data: { origin: next ? origin : null },
+    });
+    return 'ok';
   }
 }
 

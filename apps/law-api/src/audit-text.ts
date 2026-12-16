@@ -79,8 +79,9 @@ const RESOURCES: Record<string, string> = {
   law_user_unit_role: 'um acesso', law_user_identity_link: 'uma identidade', unit_policy: 'uma política da unidade',
 };
 const FIELDS: Record<string, string> = {
-  dueAt: 'Prazo', title: 'Título', name: 'Nome', status: 'Situação', description: 'Descrição', assigneeSubject: 'Responsável',
+  dueAt: 'Prazo', title: 'Título', name: 'Nome', status: 'Situação', situation: 'Situação', description: 'Descrição', assigneeSubject: 'Responsável',
   confidentialityLevel: 'Grau de sigilo', priority: 'Prioridade', stage: 'Etapa', sector: 'Setor', sectorId: 'Setor', active: 'Ativo',
+  origin: 'Origem',
 };
 
 function readable(value: unknown): string {
