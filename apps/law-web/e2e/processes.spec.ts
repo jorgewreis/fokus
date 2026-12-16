@@ -823,7 +823,7 @@ test('the old process page address opens the process page, which links back to t
   await page.goto(`/processos/acervo/${cnj}`);
   await expect(page).toHaveURL(new RegExp(`/processos/${encodeURIComponent(cnj).replaceAll('.', '\\.')}$`));
   await expect(page.getByRole('heading', { level: 1, name: cnj })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Acervo', exact: true })).toHaveAttribute('href', `/processos/acervo?cnj=${encodeURIComponent(cnj)}`);
+  await expect(page.locator('.process-page__crumb').getByRole('link', { name: 'Acervo', exact: true })).toHaveAttribute('href', `/processos/acervo?cnj=${encodeURIComponent(cnj)}`);
 });
 
 test('the non-modal process card and its modal keep separate keyboard behavior (REI-824)', async ({ page }) => {
