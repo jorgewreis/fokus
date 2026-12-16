@@ -1,0 +1,7 @@
+/* Página própria do processo (REI-843): só esta rota carrega estas regras, não o Acervo. */
+.process-page__cover { display: flex; flex-wrap: wrap; gap: 16px; justify-content: space-between; align-items: flex-start; }
+.process-page__cover h1 { margin: 0; font-size: 20px; }
+.process-page__crumb { margin: 0 0 4px; font-size: 12px; }
+.process-page__facts { display: grid; grid-template-columns: repeat(2, minmax(140px, auto)); gap: 6px 20px; margin: 0; font-size: 13px; }
+.process-page__facts dt { color: var(--law-ink-soft); }
+.process-page__facts dd { margin: 0; }

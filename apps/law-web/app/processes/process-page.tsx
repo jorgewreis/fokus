@@ -9,6 +9,7 @@ import { useLawSession } from '../session-context';
 import { ProcessDetailBody } from './process-detail';
 import { secrecyLabel, shortDate } from './labels';
 import './processes.css';
+import './process-page.css';
 import '../tasks/tasks.css';
 
 const originLabel = { manual: 'movido manualmente', model: 'modelo', datajud: 'DataJud' } as const;
