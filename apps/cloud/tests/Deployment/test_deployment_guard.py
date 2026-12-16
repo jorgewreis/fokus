@@ -541,7 +541,7 @@ class WorkflowContract(unittest.TestCase):
         section_path = ROOT / 'tests/Deployment/fixtures/atomic-publication-section.yml'
         section = section_path.read_text(encoding='utf-8')
         self.assertEqual(hashlib.sha256(section.encode()).hexdigest(),
-                         '0edb8a7fedc195a309165f12c447f446257d823d16acdd2af22ed6d6a2ecdd08')
+                         '724c6b0b905a813ade7a22af6a08efac16a3555a4ed10e116c4fe4250bb1f005')
         start = workflow.index('      # The remaining legacy steps mutate DEPLOY_PATH in place')
         end = workflow.index('      - name: Apply explicitly selected PHP-FPM reload policy\n')
         workflow = workflow[:start] + section + workflow[end:]
@@ -629,7 +629,6 @@ class WorkflowContract(unittest.TestCase):
         if: ${{ failure() && (steps.switch.outcome == 'failure' || (steps.switch.outcome == 'success' && (steps.services.outcome == 'failure' || steps.release.outcome == 'failure'))) }}
         timeout-minutes: 4
         env:
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
           DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
@@ -723,7 +722,36 @@ class WorkflowContract(unittest.TestCase):
         self.assertNotEqual(collapsed, workflow)
         marker = "          PHASE_RELEASE: ${{ steps.release.outcome }}\n"
         self.assertEqual(collapsed.count(marker), 1)
-        return collapsed.replace(marker, marker + "          PHASE_RECOVERY: ${{ steps.recovery.outcome }}\n")
+        collapsed = collapsed.replace(marker, marker + "          PHASE_RECOVERY: ${{ steps.recovery.outcome }}\n")
+        old_fpm_env = """      - name: Apply explicitly selected PHP-FPM reload policy
+        id: services
+        timeout-minutes: 2
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+        run: python3 deploy/fpm_guard_cli.py activate
+"""
+        new_fpm_env = """      - name: Apply explicitly selected PHP-FPM reload policy
+        id: services
+        timeout-minutes: 2
+        env:
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+        run: python3 deploy/fpm_guard_cli.py activate
+"""
+        self.assertEqual(collapsed.count(old_fpm_env), 1)
+        collapsed = collapsed.replace(old_fpm_env, new_fpm_env, 1)
+        report = "      - name: Report each publication phase\n"
+        tear_down = """      - name: Tear down WireGuard
+        if: ${{ always() }}
+        run: python3 deploy/wireguard_ci.py down
+"""
+        self.assertEqual(collapsed.count(report), 1)
+        # Append tear-down after the report step body (summarize-deployment.py).
+        summarize = "        run: python3 tools/ci/summarize-deployment.py\n"
+        self.assertEqual(collapsed.count(summarize), 1)
+        return collapsed.replace(summarize, summarize + "\n" + tear_down, 1)
 
     def assert_workflow_preserved(self, current):
         self.assertEqual(current, self.expected_workflow(),
@@ -773,7 +801,7 @@ class WorkflowContract(unittest.TestCase):
             self.assertIn(phase, deploy)
         self.assertIn('python3 deploy/fpm_guard_cli.py preflight', deploy)
         self.assertIn('python3 deploy/fpm_guard_cli.py activate', deploy)
-        self.assertEqual(deploy.count('always()'), 1)
+        self.assertEqual(deploy.count('always()'), 2)
 
     def test_every_partial_or_reverted_delta_is_rejected(self):
         import json

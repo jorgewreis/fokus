@@ -8,7 +8,8 @@ name: Fokus Law — publicar (reutilizável)
 #
 # Segredos do environment (nomes genéricos; o DEV ainda aceita os antigos LAW_DEV_*):
 #   LAW_SSH_KEY_B64 (chave privada ed25519 em base64), LAW_SSH_HOST, LAW_SSH_USER (usuário do site no CloudPanel),
-#   LAW_SSH_KNOWN_HOSTS (linha de known_hosts conferida no console), LAW_PATH (raiz do site Node)
+#   LAW_SSH_KNOWN_HOSTS (linha de known_hosts conferida no console), LAW_PATH (raiz do site Node),
+#   WG_CLIENT_PRIVATE_KEY (peer WireGuard do CI; a porta 22 pública está restrita pelo UFW)
 # Variáveis do environment: LAW_WEB_ORIGIN (produção: https://law.fokuscloud.com.br), LAW_FRAME_ANCESTORS (origem do shell da Vara),
 #   LAW_LEGACY_SITE_ORIGIN (site antigo embutido; `off` para não embutir)
 # Layout no servidor: $LAW_PATH/{releases/<sha>, current -> releases/<sha>, shared/{api,web,migrate}.env, shared/deploy.env opcional}
@@ -92,9 +93,9 @@ jobs:
           fi
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: env.MODE == 'deploy'
         with:
-          ref: ${{ inputs.ref }}
+          # Em rollback o ref do artefato não importa; o checkout traz o helper WireGuard.
+          ref: ${{ env.MODE == 'deploy' && inputs.ref || github.sha }}
           persist-credentials: false
       - name: Registrar o commit publicado
         if: env.MODE == 'deploy'
@@ -136,6 +137,18 @@ jobs:
           retention-days: 14
           if-no-files-found: error
 
+      # A porta 22 pública só aceita um IP allowlist + a sub-rede WireGuard. O runner do GitHub
+      # entra por UDP 51820 e fala SSH com 10.222.231.1 (mesmo desenho do deploy da Vara).
+      - name: Alcançar o servidor pelo WireGuard
+        env:
+          WG_CLIENT_PRIVATE_KEY: ${{ secrets.WG_CLIENT_PRIVATE_KEY }}
+          DEPLOY_HOST: ${{ secrets.LAW_SSH_HOST || secrets.LAW_DEV_SSH_HOST }}
+          DEPLOY_WG_HOST: ${{ secrets.DEPLOY_WG_HOST }}
+          DEPLOY_WG_ADDRESS: ${{ secrets.DEPLOY_WG_ADDRESS }}
+          DEPLOY_WG_PEER_PUBLIC_KEY: ${{ secrets.DEPLOY_WG_PEER_PUBLIC_KEY }}
+          DEPLOY_WG_ENDPOINT: ${{ secrets.DEPLOY_WG_ENDPOINT }}
+        run: python3 apps/cloud/deploy/wireguard_ci.py up
+
       - name: Preparar SSH
         env:
           KEY_B64: ${{ secrets.LAW_SSH_KEY_B64 || secrets.LAW_DEV_SSH_KEY_B64 }}
@@ -143,24 +156,26 @@ jobs:
         run: |
           set -euo pipefail
           test -n "$KEY_B64" && test -n "$KNOWN_HOSTS" || { echo "Faltam LAW_SSH_KEY_B64 ou LAW_SSH_KNOWN_HOSTS no environment $ENVIRONMENT." >&2; exit 1; }
+          test -n "$DEPLOY_HOST" && test -n "$DEPLOY_HOST_PUBLIC"
           install -d -m 700 ~/.ssh
           printf '%s' "$KEY_B64" | base64 -d > ~/.ssh/id_ed25519
           chmod 600 ~/.ssh/id_ed25519
           printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          python3 apps/cloud/deploy/wireguard_ci.py remap-known-hosts
+          # SSH_HOST no job env ainda aponta ao IP público; o túnel exige o endereço WireGuard.
+          echo "SSH_HOST=$DEPLOY_HOST" >> "$GITHUB_ENV"
 
-      # O SSH do servidor já ficou fora do alcance do runner por alguns minutos (13/12/2026: "Connection timed out" na
-      # porta 22, e o run seguinte passou sem mudança nenhuma). Antes de enviar ou ativar, espera o servidor voltar com
-      # tentativas espaçadas (~4 min no total), e só então falha, com uma mensagem que aponta onde olhar.
       - name: Conferir acesso SSH
         run: |
           set -uo pipefail
           for wait in 0 15 30 45 60 90; do
             sleep "$wait"
             if ssh $SSH_OPTS "$SSH_USER@$SSH_HOST" true; then echo "SSH ok."; exit 0; fi
-            echo "::warning::Sem resposta do SSH do servidor; nova tentativa."
+            echo "::warning::Sem resposta do SSH pelo túnel WireGuard; nova tentativa."
           done
-          echo "O servidor não aceitou SSH depois de 6 tentativas (~4 min). Confira se a VPS está no ar e se o firewall" \
-            "libera a porta 22 para os IPs do GitHub Actions; depois rode o workflow de novo. Nada foi publicado." >&2
+          echo "O servidor não aceitou SSH pelo WireGuard depois de 6 tentativas (~4 min). Confira se o peer" \
+            "10.222.231.4 está em /etc/wireguard/wg0.conf, se UDP 51820 responde e se WG_CLIENT_PRIVATE_KEY" \
+            "está no environment $ENVIRONMENT. Nada foi publicado." >&2
           exit 1
 
       - name: Enviar release
@@ -302,3 +317,7 @@ jobs:
       - name: Limpar chave
         if: always()
         run: rm -f ~/.ssh/id_ed25519
+
+      - name: Encerrar WireGuard
+        if: always()
+        run: python3 apps/cloud/deploy/wireguard_ci.py down

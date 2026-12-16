@@ -9,20 +9,34 @@ name: Cloud · Inspect production security configuration
 
 jobs:
   inspect:
+    defaults:
+      run:
+        working-directory: apps/cloud
     runs-on: ubuntu-latest
     environment: production
     permissions:
       contents: read
     steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Reach the server through WireGuard
+        env:
+          WG_CLIENT_PRIVATE_KEY: ${{ secrets.WG_CLIENT_PRIVATE_KEY }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_WG_HOST: ${{ secrets.DEPLOY_WG_HOST }}
+          DEPLOY_WG_ADDRESS: ${{ secrets.DEPLOY_WG_ADDRESS }}
+          DEPLOY_WG_PEER_PUBLIC_KEY: ${{ secrets.DEPLOY_WG_PEER_PUBLIC_KEY }}
+          DEPLOY_WG_ENDPOINT: ${{ secrets.DEPLOY_WG_ENDPOINT }}
+        run: python3 deploy/wireguard_ci.py up
       - name: Configure SSH
         env:
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
           DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
           DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
         run: |
-          test -n "$DEPLOY_HOST" && test -n "$DEPLOY_PORT" && test -n "$DEPLOY_USER"
+          test -n "$DEPLOY_HOST" && test -n "$DEPLOY_HOST_PUBLIC" && test -n "$DEPLOY_PORT" && test -n "$DEPLOY_USER"
           test -n "$DEPLOY_SSH_KEY" && test -n "$DEPLOY_KNOWN_HOSTS"
           mkdir -p ~/.ssh
           chmod 700 ~/.ssh
@@ -34,10 +48,10 @@ jobs:
           fi
           printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
           chmod 600 ~/.ssh/known_hosts
+          python3 deploy/wireguard_ci.py remap-known-hosts
 
       - name: Inspect effective settings without printing secrets
         env:
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
           DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
@@ -75,3 +89,7 @@ jobs:
             }
           '
           REMOTE
+
+      - name: Tear down WireGuard
+        if: ${{ always() }}
+        run: python3 deploy/wireguard_ci.py down
