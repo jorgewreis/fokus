@@ -314,15 +314,15 @@ export function ProcessSheet({
     <section aria-label="Cadastro" className="pd-sheet-section">
       {view.status === 'failed' && <p className="panel-note" role="alert">Não foi possível carregar prioridades e detalhes do cadastro.</p>}
       {editable && datajudSuggestion && editing !== 'situation' && (
-        <div className="pd-situation-suggest" role="status">
-          <p>
+        <div className="panel-consultations" role="status">
+          <p className="pd-current">
             Situação sugerida pelo {sourceNames.datajud}: <strong>{datajudSuggestion.text}</strong>
             {datajudSuggestion.movement && (
               <> ({datajudSuggestion.date ? `${plainDate(datajudSuggestion.date)} · ` : ''}{datajudSuggestion.movement})</>
             )}
             . Aceite para gravar na unidade ou mantenha a escolha manual.
           </p>
-          <div className="pd-situation-suggest__actions">
+          <div className="pd-actions">
             <button type="button" className="fs-btn fs-btn-primary" disabled={confirming} onClick={() => void acceptDatajudSuggestion()}>
               Aceitar
             </button>
