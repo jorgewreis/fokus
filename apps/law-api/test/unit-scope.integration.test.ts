@@ -218,7 +218,7 @@ integration('unit-wide scope and unit time zone in isolated MySQL', { timeout: 6
     await expect(notices.markRead(serverA, 'server', 'all', false, [target.key])).rejects.toBeInstanceOf(NotificationWorkspaceNotFoundError);
     // A prévia e o envio de mensagens também recusam o agregado: o registro de entregas é por espaço real.
     await expect(new MessagePreviewService(pool, true).preview(serverA, 'server', 'all', false)).rejects.toBeInstanceOf(NotificationWorkspaceNotFoundError);
-    await notices.markRead(serverA, 'server', spaceA2, false, [target.key]);
+    await notices.markRead(serverA, 'server', spaceA2, false, [target.key], NOW);
     const after = await notices.list(serverA, 'server', 'all', false, NOW);
     expect(after.items.find((item) => item.key === target.key && item.spaceId === spaceA2)?.read).toBe(true);
     expect(after.unread).toBe(list.unread - 1);
