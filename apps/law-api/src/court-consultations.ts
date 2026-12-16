@@ -111,6 +111,24 @@ export function classifyMovementFailure(error: unknown): string {
   return typeof code === 'string' && /^[A-Z0-9_]+$/.test(code) ? code.slice(0, 24) : 'unexpected';
 }
 
+/**
+ * Processo ativo para a nova consulta periódica (REI-843): sem sigilo e sem situação de arquivado ou baixado. Processo com
+ * sigilo maior que 0 não é enviado a base externa (decisão registrada em engineering-practices, "Ficha 360 e integrações").
+ */
+const ACTIVE_FOR_REFRESH = `p.confidentiality_level = 0
+  AND (p.manual_situation IS NULL OR (LOWER(p.manual_situation) NOT LIKE '%arquiv%' AND LOWER(p.manual_situation) NOT LIKE '%baixad%'))`;
+
+export type CourtQueueStatus = {
+  available: boolean;
+  sources: LawCourtSourceCode[];
+  counts: Array<{ source: LawCourtSourceCode; status: LawCourtConsultation['status']; total: number }>;
+  failures: Array<{ reason: CourtFailureReason; total: number }>;
+  failed: Array<{ cnj: string; source: LawCourtSourceCode; reason: CourtFailureReason | null; attempts: number; requestedAt: string | null }>;
+  oldestPendingAt: string | null;
+  /** Processos com sigilo maior que 0: nunca vão à fonte externa. */
+  restrictedProcesses: number;
+};
+
 export class CourtConsultationService {
   private readonly processes: ProcessService;
   private readonly options: CourtOptions;
@@ -195,6 +213,77 @@ export class CourtConsultationService {
     await this.pool.execute(`UPDATE law_court_consultations SET has_news = FALSE
       WHERE organization_id = ? AND unit_id = ? AND process_id = ?`,
     [session.tenant.organizationId, session.tenant.unitId, process.id]);
+  }
+
+  /**
+   * Nova consulta periódica (REI-843): põe de volta na fila as consultas de processos ativos cuja última resposta tem mais
+   * de `maxAgeMs` e as que esgotaram as tentativas há mais desse tempo. Até `limit` por vez, as mais antigas primeiro, para
+   * não sobrepor a fila (REI-828): o worker drena 10 por ciclo. Uma consulta já pendente ou em execução não é tocada.
+   */
+  async scheduleRefresh(now = new Date(), maxAgeMs = 24 * 60 * 60 * 1000, limit = 200): Promise<number> {
+    if (!this.sources.length || maxAgeMs <= 0) return 0;
+    const codes = this.sources.map((source) => source.code);
+    const cutoff = new Date(now.getTime() - maxAgeMs);
+    const [due] = await this.pool.execute<Array<RowDataPacket & { organizationId: string; unitId: string; processId: string; source: LawCourtSourceCode }>>(`
+      SELECT c.organization_id AS organizationId, c.unit_id AS unitId, c.process_id AS processId, c.source
+      FROM law_court_consultations AS c JOIN law_processes AS p ON p.organization_id = c.organization_id
+        AND p.unit_id = c.unit_id AND p.process_id = c.process_id
+      WHERE c.source IN (${codes.map(() => '?').join(', ')}) AND ${ACTIVE_FOR_REFRESH}
+        AND ((c.status = 'done' AND c.consulted_at < ?) OR (c.status = 'failed' AND c.requested_at < ?))
+      ORDER BY COALESCE(c.consulted_at, c.requested_at) LIMIT ${Math.max(1, Math.min(1000, Math.trunc(limit)))}`, [...codes, cutoff, cutoff]);
+    let queued = 0;
+    for (const row of due) {
+      const [result] = await this.pool.execute(`UPDATE law_court_consultations SET status = 'pending', attempts = 0, next_attempt_at = ?, requested_at = ?
+        WHERE organization_id = ? AND unit_id = ? AND process_id = ? AND source = ? AND status IN ('done', 'failed')`,
+      [now, now, row.organizationId, row.unitId, row.processId, row.source]);
+      queued += Number((result as { affectedRows?: number }).affectedRows ?? 0);
+    }
+    return queued;
+  }
+
+  /** Estado da fila da unidade para Sistema › Integrações (REI-843). Só lista processos sem sigilo. */
+  async queueStatus(session: LawSession): Promise<CourtQueueStatus> {
+    const tenant = [session.tenant.organizationId, session.tenant.unitId];
+    const [counts] = await this.pool.execute<RowDataPacket[]>(`SELECT source, status, COUNT(*) AS total FROM law_court_consultations
+      WHERE organization_id = ? AND unit_id = ? GROUP BY source, status ORDER BY source, status`, tenant);
+    const [failures] = await this.pool.execute<RowDataPacket[]>(`SELECT last_error AS reason, COUNT(*) AS total FROM law_court_consultations
+      WHERE organization_id = ? AND unit_id = ? AND status IN ('pending', 'failed') AND last_error IS NOT NULL GROUP BY last_error ORDER BY total DESC`, tenant);
+    const [failed] = await this.pool.execute<RowDataPacket[]>(`SELECT p.cnj, c.source, c.last_error AS reason, c.attempts, c.requested_at AS requestedAt
+      FROM law_court_consultations AS c JOIN law_processes AS p ON p.organization_id = c.organization_id AND p.unit_id = c.unit_id AND p.process_id = c.process_id
+      WHERE c.organization_id = ? AND c.unit_id = ? AND c.status = 'failed' AND p.confidentiality_level = 0
+      ORDER BY c.requested_at DESC LIMIT 20`, tenant);
+    const [oldest] = await this.pool.execute<RowDataPacket[]>(`SELECT MIN(next_attempt_at) AS at FROM law_court_consultations
+      WHERE organization_id = ? AND unit_id = ? AND status = 'pending'`, tenant);
+    const [restricted] = await this.pool.execute<RowDataPacket[]>(`SELECT COUNT(*) AS total FROM law_processes
+      WHERE organization_id = ? AND unit_id = ? AND confidentiality_level > 0`, tenant);
+    const iso = (value: unknown) => (value ? new Date(value as string).toISOString() : null);
+    return {
+      available: this.sources.length > 0,
+      sources: this.sources.map((source) => source.code),
+      counts: counts.map((row) => ({ source: row.source, status: row.status, total: Number(row.total) })),
+      failures: failures.map((row) => ({ reason: row.reason, total: Number(row.total) })),
+      failed: failed.map((row) => ({ cnj: row.cnj, source: row.source, reason: row.reason ?? null, attempts: Number(row.attempts), requestedAt: iso(row.requestedAt) })),
+      oldestPendingAt: iso(oldest[0]?.at),
+      restrictedProcesses: Number(restricted[0]?.total ?? 0),
+    };
+  }
+
+  /** Reprocessa em lote as consultas da unidade que esgotaram as tentativas (REI-843). Auditado com a contagem. */
+  async retryFailed(session: LawSession, now = new Date()): Promise<number> {
+    if (!this.sources.length) throw new CourtConsultationUnavailableError();
+    const connection = await this.pool.getConnection();
+    try {
+      await connection.beginTransaction();
+      const [result] = await connection.execute(`UPDATE law_court_consultations AS c JOIN law_processes AS p ON p.organization_id = c.organization_id
+          AND p.unit_id = c.unit_id AND p.process_id = c.process_id
+        SET c.status = 'pending', c.attempts = 0, c.next_attempt_at = ?, c.requested_at = ?, c.requested_by_issuer = ?, c.requested_by_subject = ?
+        WHERE c.organization_id = ? AND c.unit_id = ? AND c.status = 'failed' AND p.confidentiality_level = 0`,
+      [now, now, session.issuer, session.subject, session.tenant.organizationId, session.tenant.unitId]);
+      const retried = Number((result as { affectedRows?: number }).affectedRows ?? 0);
+      await recordAudit(connection, session, { action: 'integration.consultations.retried', resourceType: 'unit', resourceId: session.tenant.unitId, data: { retried } });
+      await connection.commit();
+      return retried;
+    } catch (error) { await connection.rollback(); throw error; } finally { connection.release(); }
   }
 
   /** Runs what is due, one at a time. Several workers may call it: each row is claimed before it runs. */

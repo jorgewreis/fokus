@@ -130,6 +130,8 @@ const systemModule: LawModule = {
     { href: '/sistema/setores', label: 'Setores', permission: 'process.catalog.manage' },
     { href: '/sistema/assinatura', label: 'Assinatura', permission: 'subscription.read' },
     { href: '/sistema/auditoria', label: 'Auditoria', permission: 'audit.read' },
+    // Integrações (REI-843): fila de consultas e TPU, para quem administra a unidade.
+    { href: '/sistema/integracoes', label: 'Integrações', permission: 'unit.policies.manage' },
   ],
   settings: [],
 };

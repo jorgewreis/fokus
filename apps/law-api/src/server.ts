@@ -12,6 +12,7 @@ import { CourtConsultationService } from './court-consultations.js';
 import { parseCloudServiceConfig } from './unit-invitations.js';
 import { registerLawRoutes } from './law-routes.js';
 import { PersonDocumentHintBackfill } from './person-merge.js';
+import { courtRefreshPolicy } from './integrations.js';
 import { registerOpenApi } from './openapi.js';
 import { courtSourcesFromEnv } from './court-sources.js';
 import { CentralSnapshotService } from './central-snapshots.js';
@@ -131,8 +132,12 @@ if (unitProjectionSecret) {
   if (!oidcIssuer) throw new Error('CLOUD_OIDC_ISSUER é obrigatório para a projeção de lotação.');
 }
 
+// Consulta externa (REI-843): ligada por padrão em produção, com nova consulta diária dos processos ativos.
+const courtPolicy = courtRefreshPolicy(process.env, nodeEnv);
+
 registerLawRoutes(app, {
   database,
+  integrations: { tpuConfigured: Boolean(tpuUrl), refresh: courtPolicy },
   cpfIdentitySecret,
   courtService,
   cnjTables,
@@ -146,9 +151,12 @@ registerLawRoutes(app, {
   pingDatabase: () => database.query('SELECT 1'),
 });
 
-const courtIntervalMs = Number(process.env.LAW_COURT_WORKER_INTERVAL_MS ?? 0);
-if (Number.isInteger(courtIntervalMs) && courtIntervalMs >= 1000) {
-  jobs.every('court-consultations', courtIntervalMs, () => courtService.runDue());
+if (courtPolicy.workerIntervalMs > 0) {
+  jobs.every('court-consultations', courtPolicy.workerIntervalMs, () => courtService.runDue());
+}
+// A cada hora, até 200 consultas vencidas voltam à fila; o worker as drena 10 por ciclo, sem sobrepor a fila (REI-828).
+if (courtPolicy.enabled) {
+  jobs.every('court-refresh', 60 * 60 * 1000, () => courtService.scheduleRefresh(new Date(), courtPolicy.maxAgeHours * 60 * 60 * 1000));
 }
 if (tpuUrl) {
   jobs.after('tpu-sync-initial', 5000, () => cnjTables.syncDue());

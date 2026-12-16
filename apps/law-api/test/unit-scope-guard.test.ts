@@ -13,7 +13,7 @@ const sourceDir = fileURLToPath(new URL('../src/', import.meta.url));
 const sources = readdirSync(sourceDir).filter((name) => name.endsWith('.ts')).map((name) => ({ name, text: readFileSync(join(sourceDir, name), 'utf8') }));
 
 /** Tabelas sem organization_id: identidade, sessão, nonces e catálogos nacionais do CNJ. */
-const GLOBAL_TABLES = ['law_sessions', 'law_support_sessions', 'law_consumed_oidc_tokens', 'law_internal_request_nonces', 'law_cnj_table_items', 'law_user_identity_links',
+const GLOBAL_TABLES = ['law_sessions', 'law_support_sessions', 'law_consumed_oidc_tokens', 'law_internal_request_nonces', 'law_cnj_table_items', 'law_cnj_sync_runs', 'law_user_identity_links',
   // Execuções do arquivamento da auditoria (REI-839): job entre unidades, sem dado de unidade.
   'law_audit_archive_runs'];
 /** Fragmentos interpolados que carregam o escopo (WHERE organization_id = ? AND unit_id = ? ...). */

@@ -138,3 +138,29 @@ Manuais de aceitação descrevem pré-condições, perfil e permissões, massa s
   4. quando não houver linha sem `person_id`, tornar o nome derivado (contract), numa release própria.
 
   A unificação passa a mover esses vínculos assim que o passo 1 existir.
+
+## Ficha 360 e integrações (REI-843)
+
+- **Registro de painéis.** A ficha do processo (`apps/law-web/app/processes/process-detail.tsx`) não conhece nenhum painel:
+  lê `processPanelsFor(item, permissões)` de `process-panel-registry.ts`. Cada painel declara `{ id, label, order, permission?,
+  minConfidentiality?, preload?, Component }`. O núcleo registra Dados, Pessoas e Tarefas em `process-panels.tsx` (ordens 10, 20 e
+  30); um módulo novo registra o seu no próprio arquivo, com ordem a partir de 100, e importa esse arquivo uma vez na interface.
+  Registrar de novo pelo mesmo id troca o painel. O registro não tem JSX, para os testes o importarem.
+- **Página própria.** `/processos/[cnj]` tem capa com classe, assuntos, setor (desde quando e por qual origem), situação, sigilo e
+  última consulta, e as abas do registro. `/processos/acervo/[cnj]` redireciona para ela; o card do Acervo tem o link.
+- **Nova consulta periódica.** Em produção o worker de consultas vem ligado (`LAW_COURT_WORKER_INTERVAL_MS`, padrão 60000; `0`
+  desliga). De hora em hora o job `court-refresh` devolve à fila até 200 consultas de processos ativos cuja última resposta tem
+  mais de `LAW_COURT_REFRESH_HOURS` horas (padrão 24; `0` desliga só a nova consulta). Processo ativo é sem sigilo e sem situação
+  manual de arquivado ou baixado. A gravação só pega consulta concluída ou esgotada, então não disputa com pedido manual na fila;
+  o worker drena 10 por ciclo, o mesmo teto de concorrência do REI-828.
+- **Sistema › Integrações.** `GET /unit/integrations` (permissão `unit.policies.manage`) mostra a fila por fonte, as causas das
+  falhas, as consultas esgotadas, a política em vigor e o estado de cada tabela da TPU. `POST /unit/integrations/consultations/retry`
+  devolve as esgotadas à fila de uma vez, com o administrador como solicitante (o aviso de falha do REI-840 passa a chegar a ele)
+  e registro `integration.consultations.retried` na auditoria.
+- **TPU com histórico.** Cada sincronização grava uma linha em `law_cnj_sync_runs` (início, fim, situação, itens, desativados,
+  versão da tabela, erro). O erro guardado é só a causa (HTTP, tempo esgotado, rede), sem endereço nem corpo da resposta. Item que
+  saiu da fonte fica inativo com `removed_at`; volta a ativo se reaparecer. Se a fonte trouxer menos da metade da tabela, nada é
+  desativado: a resposta é tratada como truncada. A falha da TPU aparece na tela, mas não gera aviso (limitação conhecida).
+- **Processo com sigilo não é consultado fora.** Decisão registrada: grau de sigilo acima de 0 nunca é enviado ao DataJud nem ao
+  DJEN, nem pela nova consulta nem pelo reprocessamento em lote. A tela mostra quantos processos ficam fora. Consultar processo
+  sigiloso exige um conector autenticado ao tribunal (MNI/PJe), a tratar em subissue própria do REI-843.

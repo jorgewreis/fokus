@@ -1644,3 +1644,28 @@ export declare const lawPersonMergeInputSchema: Record<string, unknown>;
 export declare const lawPersonMergeSchema: Record<string, unknown>;
 export declare const lawPersonMergesSchema: Record<string, unknown>;
 export declare const lawPersonRevealedDocumentsSchema: Record<string, unknown>;
+
+/** Sistema › Integrações (REI-843): fila de consultas da unidade e tabelas da TPU. */
+export interface LawIntegrationStatus {
+  consultations: {
+    available: boolean;
+    sources: LawCourtSourceCode[];
+    counts: Array<{ source: LawCourtSourceCode; status: 'pending' | 'running' | 'done' | 'failed'; total: number }>;
+    failures: Array<{ reason: string; total: number }>;
+    failed: Array<{ cnj: string; source: LawCourtSourceCode; reason: string | null; attempts: number; requestedAt: string | null }>;
+    oldestPendingAt: string | null;
+    restrictedProcesses: number;
+    refresh: { enabled: boolean; maxAgeHours: number; workerIntervalMs: number };
+  };
+  tpu: {
+    configured: boolean;
+    tables: Array<{
+      kind: 'class' | 'subject' | 'movement';
+      active: number;
+      removed: number;
+      lastSuccessAt: string | null;
+      lastRun: { status: 'running' | 'ok' | 'failed'; startedAt: string; finishedAt: string | null; items: number | null;
+        deactivated: number | null; version: string | null; error: string | null } | null;
+    }>;
+  };
+}

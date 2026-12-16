@@ -30,6 +30,7 @@ import { registerMessageRoutes } from './messages.js';
 import { registerNoticeRoutes } from './system-notices.js';
 import { registerMovementLinkRoutes } from './movement-links.js';
 import { CourtConsultationService, registerCourtConsultationRoutes } from './court-consultations.js';
+import { registerIntegrationRoutes, type IntegrationRefreshPolicy } from './integrations.js';
 import { registerAuditTrailRoutes } from './audit-trail.js';
 import { registerAnalyticsRoutes } from './analytics.js';
 import { registerCentralHistoryRoutes } from './central-history.js';
@@ -58,6 +59,8 @@ export type LawRouteDependencies = {
   /** Credencial de serviço para convidar pessoas pelo Cloud (REI-727); sem ela o recurso responde 503. */
   cloudService: ReturnType<typeof parseCloudServiceConfig>;
   pingDatabase: () => Promise<unknown>;
+  /** Sistema › Integrações (REI-843): se a TPU tem endereço e a política de nova consulta em vigor. */
+  integrations?: { tpuConfigured: boolean; refresh: IntegrationRefreshPolicy };
 };
 
 /**
@@ -90,6 +93,8 @@ export function registerLawRoutes(app: FastifyInstance, deps: LawRouteDependenci
   registerNoticeRoutes(app, database);
   registerCourtConsultationRoutes(app, database, deps.courtService);
   registerCnjTableRoutes(app, deps.cnjTables);
+  registerIntegrationRoutes(app, { court: deps.courtService, tables: deps.cnjTables,
+    ...(deps.integrations ?? { tpuConfigured: false, refresh: { enabled: false, maxAgeHours: 0, workerIntervalMs: 0 } }) });
   registerProcessPreviewRoute(app, deps.courtService, deps.cnjTables);
   registerMovementLinkRoutes(app, database, deps.cnjTables);
   registerProcessRoutes(app, database, cpfIdentitySecret, { tables: deps.cnjTables, court: deps.courtService });
