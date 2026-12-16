@@ -1,6 +1,6 @@
 'use client';
 
-import { Button, DataTable, Dialog, LoadingState, PageShell, StateCard } from '@fokus/ui';
+import { Button, Checkbox, DataTable, Dialog, LoadingState, PageShell, StateCard } from '@fokus/ui';
 import { LAW_LEGAL_PRIORITY_CODES, LAW_PROCESS_UNIT_SITUATIONS, type LawLegalPriorityCode, type LawProcess, type LawProcessListItem, type LawProcessSummary } from '@fokus/contracts';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -96,6 +96,10 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
   const [selectedCnj, setSelectedCnj] = useState<string | null>(() => deepCnj);
   const [urlCnj, setUrlCnj] = useState(deepCnj);
   const [panelPatch, setPanelPatch] = useState<PanelPatch | null>(null);
+  // Seleção em lote (REI-852): só processos com novidade; um POST /consultations/seen por CNJ.
+  const [picked, setPicked] = useState<ReadonlySet<string>>(() => new Set());
+  const [markingSeen, setMarkingSeen] = useState(false);
+  const [markSeenFailed, setMarkSeenFailed] = useState(false);
 
   const search = new URLSearchParams();
   if (query.trim()) search.set('q', query.trim());
@@ -128,6 +132,45 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
       await lawSend('POST', `/processes/${encodeURIComponent(item.cnj)}/sector`, { sectorId });
       reload();
     } catch { setMoveFailed(true); }
+  }
+
+  const withNews = view.status === 'ready' ? view.items.filter((item) => item.hasNews) : [];
+  const pickedNews = withNews.filter((item) => picked.has(item.id));
+  const allNewsPicked = withNews.length > 0 && pickedNews.length === withNews.length;
+
+  function togglePick(id: string) {
+    setPicked((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function togglePickAllNews() {
+    setPicked((current) => {
+      if (withNews.length === 0) return current;
+      if (withNews.every((item) => current.has(item.id))) return new Set();
+      return new Set(withNews.map((item) => item.id));
+    });
+  }
+
+  async function markPickedSeen() {
+    if (pickedNews.length === 0 || markingSeen) return;
+    setMarkingSeen(true);
+    setMarkSeenFailed(false);
+    let failed = false;
+    for (const item of pickedNews) {
+      try {
+        await lawSend('POST', `/processes/${encodeURIComponent(item.cnj)}/consultations/seen`);
+      } catch {
+        failed = true;
+      }
+    }
+    setPicked(new Set());
+    setMarkingSeen(false);
+    setMarkSeenFailed(failed);
+    reload();
   }
 
   if (deepCnj !== urlCnj) {
@@ -255,11 +298,41 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
         </div>
       )}
       {moveFailed && <p className="processes-help" role="alert" style={{ padding: '0 16px' }}>Não foi possível mover o processo.</p>}
+      {markSeenFailed && <p className="processes-help" role="alert" style={{ padding: '0 16px' }}>Não foi possível marcar a novidade como vista em todos os selecionados.</p>}
+      {pickedNews.length > 0 && (
+        <div className="processes-filters" role="region" aria-label="Ações em lote" style={{ padding: '8px 16px' }}>
+          <strong>{pickedNews.length === 1 ? '1 com novidade selecionado' : `${pickedNews.length} com novidade selecionados`}</strong>
+          <button type="button" className="fs-btn" disabled={markingSeen} aria-busy={markingSeen || undefined} onClick={() => void markPickedSeen()}>
+            {markingSeen ? 'Marcando…' : 'Marcar como visto'}
+          </button>
+          <button type="button" className="fs-btn" disabled={markingSeen} onClick={() => setPicked(new Set())}>Limpar seleção</button>
+        </div>
+      )}
       {view.status === 'ready' && view.items.length > 0 && (
         <DataTable className="task-table processes-table" scroll={{ className: 'task-table-scroll' }} rows={view.items} getRowId={(item) => item.id}
           rowClassName={(item) => (open?.id === item.id ? 'is-open' : undefined)}
-          hidden={[...allColumns.filter((column) => !show(column)), ...(canCreate && targets.length > 0 ? [] : ['actions'])]}
+          hidden={[
+            ...allColumns.filter((column) => !show(column)),
+            ...(withNews.length > 0 ? [] : ['select']),
+            ...(canCreate && targets.length > 0 ? [] : ['actions']),
+          ]}
           columns={[
+            { id: 'select', header: (
+              withNews.length > 0 ? (
+                <Checkbox
+                  isChecked={allNewsPicked}
+                  isIndeterminate={pickedNews.length > 0 && !allNewsPicked}
+                  onChange={togglePickAllNews}
+                  label={<span className="visually-hidden">Selecionar todos com novidade nesta página</span>}
+                />
+              ) : <span className="visually-hidden">Seleção</span>
+            ), cell: (item) => (item.hasNews ? (
+              <Checkbox
+                isChecked={picked.has(item.id)}
+                onChange={() => togglePick(item.id)}
+                label={<span className="visually-hidden">Selecionar {item.cnj}</span>}
+              />
+            ) : null) },
             { id: 'cnj', header: 'Número CNJ', cell: (item) => (
               <>
                 <span className="processes-number"><button type="button" className="processes-row"
